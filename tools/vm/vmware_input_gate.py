@@ -1,85 +1,96 @@
 """The steps of `vmware-input.py gate` (only emulated devices through QMP, no test hook).
 
-Screen positions are those of the desktop bar in Arabic (right to left): the bar fills the bottom 56
-points; from the right: start (brand mark), all apps, search, then the pinned apps files, browser,
-terminal, editor, store, settings (platform/ultar-desktop model/apps.rs). The bar is found from its
-brand mark and every window from what it changed on the screen, so the steps do not depend on the
-screen's size (1280x800, 1024x768, 1920x1080); positions inside a window are counted from the
-window's own corners. Every click is checked on the screen, never assumed."""
+Screen positions are those of the desktop bar in Arabic (right to left, platform/ultar-desktop
+view/bar.rs): the bar fills the bottom `size.bar_height` points; its centre group holds, from the
+right, start (brand mark), the search button, then the pinned apps files, browser, terminal, editor,
+store, settings (model/apps.rs default_pinned), and is centred on the screen. The bar is found from
+its brand mark and every window from what it changed on the screen, so the steps do not depend on
+the screen's size (1280x800, 1024x768, 1920x1080; scale 1: QEMU reports no physical size);
+positions inside a window are counted from the window's own corners. Every click is checked on the
+screen, never assumed."""
 import os
 import re
 import time
 
-# the bar (bottom 56 points, Arabic: right to left): start (the brand mark), 52 points further the app grid,
-# then the search field (200 wide), then the pinned apps that are installed, 52 points apart, in the order
-# files, browser, terminal, editor, store, settings
-BAR_Y_FROM_BOTTOM = 28
-STEP = 52
+
+def _tokens():
+    """design/tokens.toml (the screen checks follow the design, never a copy)."""
+    import tomllib
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.environ.get("ULTAR_TOKENS") or os.path.join(root, "design", "tokens.toml"), "rb") as f:
+        return tomllib.load(f)
+
+
+def _dark(*names):
+    """Colours of the dark theme from design/tokens.toml."""
+    theme = _tokens()["theme"]["dark"]
+    return [bytes.fromhex(theme[n].lstrip("#")) for n in names]
+
+
+MARK, GROUND = _dark("accent_text", "ground")
+_SIZE = _tokens()["size"]
+# the bar (view/bar.rs): `bar_height` high, its tiles and the start square `target_touch_min` wide,
+# GAP (Space::S8) apart, centred in the bar's height
+BAR_HEIGHT = _SIZE["bar_height"]
+TOUCH = _SIZE["target_touch_min"]
+BAR_GAP = 8  # view/bar.rs GAP = Space::S8
+BAR_Y_FROM_BOTTOM = BAR_HEIGHT // 2
+STEP = TOUCH + BAR_GAP
+# model/apps.rs base_apps() = default_pinned(), in this order from the search button outwards
 PINNED_ORDER = ["files", "browser", "terminal", "editor", "store", "settings"]
-# the lock screen's sign-in button (centred, 132 points below the middle) and the phone's tile in the
-# app grid (not pinned: the grid lists it under "all apps", sorted by the Arabic names without "ال", where
-# the order changes with every app that comes in – the tile is found by its icon; the rows 95 points apart from 345 from the top).
-# Which apps stand before it changes with the build (remote view, word processor, spreadsheet, PDF reader
-# came in), so the tile is found on the screenshot of the open grid: per row, the first pixel right of the
-# panel's left edge (388 left of the middle) that is not the panel's ground. Measured at 1280x800.
+# the phone's tile: the only app of the group "communication" ([apps] phone, [app_groups]), so the
+# only symbol in the colour app_comms
+PHONE_TILE = _dark(_tokens()["app_groups"][_tokens()["apps"]["phone"][0]])[0]
+
+
+# the lock screen's sign-in button (centred, 132 points below the middle)
 def sign_in_button(w, h):
     return (w // 2, h // 2 + 132)
 
 
-# the phone's icon in the app grid: 24x24 pixels around its middle, light = 1, row by row (hex)
-PHONE_ICON = ("0000000000000fc0001fc0001860001860001860000830000cf0000cc0000cc0000663000773e0033ef801"
-              "8e1800e018007018003e18000ff80000f0000000000000000000000000")
+def start_card(w, h):
+    """The start surface's card (view/start.rs card_rect): APPS_WIDTH (640) wide but 16 from either side,
+    centred, its bottom SHEET_BOTTOM (64) above the screen's bottom, as high as the screen allows up to
+    MAX_HEIGHT (720) with 32 left above it; (x0, y0, x1, y1)."""
+    card_w = min(640, w - 2 * 16)
+    card_h = max(0, min(h - 64 - 32, 720))
+    x, y = (w - card_w) // 2, h - 64 - card_h
+    return (x, y, x + card_w, y + card_h)
 
 
-def phone_tile(w, h, grid=None):
-    if grid is None:
-        return (w // 2 - 333, 345)
-    start, end = w // 2 - 388, w // 2 + 388
+def start_all_button(w, h):
+    """The start surface's "All apps" button (view/start_parts.rs pinned, head): inside the card (start_card)
+    padding 24, the search field (`target_pointer_min` high), gap 16, then the head row (a quiet button as
+    high) with the button at the end edge (Arabic: left). The click is a button's height inside its start
+    (on the snapshot start-ar-dark.png, 1440x900, that is on the button's words)."""
+    pointer = _SIZE["target_pointer_min"]
+    x, y, _, _ = start_card(w, h)
+    return (x + 24 + pointer, y + 24 + pointer + 16 + pointer // 2)
 
-    def at(x, y):
-        i = (y * grid.w + x) * 3
-        return grid.px[i:i + 3]
 
-    def tiles(y):
-        """Left edges of the tiles of row y, from the left: a tile begins where the row leaves the
-        panel's ground after at least 30 pixels of ground (an icon may hold ground-coloured pixels)."""
-        ground, found, gap = at(start, y), [], 30
-        for x in range(start, end):
-            if sum(abs(a - b) for a, b in zip(at(x, y), ground)) > 24:
-                if gap >= 30:
-                    found.append(x)
-                gap = 0
-            else:
-                gap += 1
-        return found
+# The app grid replaces the start page's sections inside the card (the search field, the footer and the card
+# itself stay): the change is counted inside the card, since the card keeps its size while the screen grows
+# (at 1920x1080 the change between the snapshots start-ar-dark and start-all-ar-dark is 1.2% of the work
+# area, at 1280x800 2.6%). The share asked is the one the gate asked before of the work area at 1280x800
+# (2% of 1280x740), counted on that screen's card (640x704): no smaller change passes than before.
+ALLAPPS_CHANGED = 0.02 * (1280 * 740) / (640 * 704)
 
-    rows = []
-    for y in range(345, h - 160, 95):
-        row = tiles(y)
-        if not row:
-            break
-        rows.append((y, row))
 
-    def unlike_phone(cx, cy):
-        """How many of the 24x24 pixels around the icon's middle differ from the phone's icon."""
-        bits = bin(int(PHONE_ICON, 16))[2:].zfill(576)
-        light = [sum(at(x, y)) > 330 for y in range(cy - 12, cy + 12) for x in range(cx - 12, cx + 12)]
-        return sum(a != (b == "1") for a, b in zip(light, bits))
-
-    # the tile that shows the phone's icon (the order of the grid changes with every app that comes
-    # in, the icon does not); a pixel of slack for the tile's edge
-    best = None
-    for y, row in rows:
-        for x in row:
-            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-                d = unlike_phone(x + 22 + dx, y + dy)
-                if best is None or d < best[0]:
-                    best = (d, x + 22, y)
-    if best and best[0] < 60:
-        return best[1:]
-    # not recognised (another icon size): the last tile in reading order, as before
-    order = [(x, y) for y, row in rows for x in reversed(row)]
-    return (order[-1][0] + 22, order[-1][1]) if order else (w // 2 - 333, 345)
+def phone_tile(grid):
+    """The phone's tile in the open app grid: the middle of the pixels in its group's colour above
+    the bar (no other app shares the group; the bar does not pin the phone), or None."""
+    xs, ys = [], []
+    for y in range(0, grid.h - BAR_HEIGHT):
+        row = y * grid.w * 3
+        for x in range(grid.w):
+            i = row + x * 3
+            if all(abs(grid.px[i + k] - PHONE_TILE[k]) <= 12 for k in range(3)):
+                xs.append(x)
+                ys.append(y)
+    # a symbol of `target_pointer_min` with its white sign: several hundred pixels
+    if len(xs) < 200:
+        return None
+    return (sum(xs) // len(xs), sum(ys) // len(ys))
 
 
 def work(vm):
@@ -90,24 +101,43 @@ APPS = ["settings", "files", "store", "phone", "browser"]
 
 
 def bar_positions(screen):
-    """Start, app grid and the pinned apps, found from the brand mark on the bar (never assumed)."""
+    """Start and the pinned apps, found from the brand mark on the bar (never assumed). The centre
+    group is centred on the screen (view/bar.rs: the side groups share the free room), so the tile
+    at its left end (Arabic: the last pinned app) sits where the start square's mirror image is;
+    the search button's width (its word) does not enter."""
     xs = []
     w, h, px = screen.w, screen.h, screen.px
-    for y in range(h - 56, h):
+    for y in range(h - BAR_HEIGHT, h):
         row = y * w * 3
         for x in range(w // 2, w):
             i = row + x * 3
-            if abs(px[i] - 0xE3) <= 40 and abs(px[i + 1] - 0xC5) <= 40 and abs(px[i + 2] - 0x5A) <= 40:
+            if abs(px[i] - MARK[0]) <= 40 and abs(px[i + 1] - MARK[1]) <= 40 and abs(px[i + 2] - MARK[2]) <= 40:
                 xs.append(x)
     if not xs:
         return None
+    # the start square: the gold pixels within one tile of the rightmost (an active app's gold
+    # line lies further left)
+    xs = [x for x in xs if x > max(xs) - TOUCH]
     y = h - BAR_Y_FROM_BOTTOM
-    mark = sum(xs) // len(xs)
-    first = mark - STEP - 26 - 200 - 5 - 26  # right edge of the search field, then half an app button
-    pos = {"start": (mark, y), "all": (mark - STEP, y)}
-    for i, name in enumerate(PINNED_ORDER):
-        pos[name] = (first - STEP * i, y)
+    mark = (min(xs) + max(xs) + 1) // 2
+    pos = {"start": (mark, y)}
+    for i, name in enumerate(reversed(PINNED_ORDER)):
+        pos[name] = (w - mark + STEP * i, y)
     return pos
+
+
+def open_all_apps(vm, m, before):
+    """The app grid: the start button, then the start surface's "All apps" button."""
+    pos = bar_positions(before)
+    if not pos:
+        return False, before
+    vm.click(*pos["start"])
+    ok, home = m.wait_for(vm, "start-home", lambda x: x.diff(before, work(vm)) > 0.1, 30)
+    if not ok:
+        return False, home
+    vm.click(*start_all_button(*vm.size))
+    card = start_card(*vm.size)
+    return m.wait_for(vm, "allapps", lambda x: x.diff(home, card) > ALLAPPS_CHANGED, 30)
 
 
 def bright(screen, box):
@@ -761,18 +791,26 @@ def _screen_text():
 # values on every page, a change takes effect and survives a restart; the Store and Files list their content.
 # Everything below up to `installed` belongs to this block.
 #
-# The sidebar of Settings in its order (apps/ultar-settings/src/areas.rs `wide()`: group after group, the mobile
-# network hidden without a modem). The gate moves through it with the keyboard (Tab, arrows, Enter - the test
-# `the_keyboard_alone_opens_a_page_and_changes_its_first_setting` of the app holds the same keys) and reads
-# each page from the screen.
-SETTINGS_AREAS = [
-    "wifi", "network", "bluetooth", "sharing", "mesh",
-    "displays", "sound", "power", "mouse", "keyboard", "printers", "storage", "drivers",
-    "desktop", "windows", "appearance", "colour", "notifications", "search",
-    "apps", "foreign", "accounts", "users", "assistant",
-    "privacy", "cells", "emergency",
-    "region", "datetime", "updates", "backup", "accessibility", "about",
-]
+# The sidebar of Settings in its order, read from apps/ultar-settings/src/areas.rs `wide()`: the start page
+# (HOME) first, then group after group (GROUPS); the mobile network is hidden without a modem (view/shell.rs
+# `offered`: a panel settingsd does not offer on this device). The gate moves through it with the keyboard
+# (Tab, arrows, Enter - the test `the_keyboard_alone_opens_a_page_and_changes_its_first_setting` of the app
+# holds the same keys and counts the entries from `wide()` too) and reads each page from the screen.
+SETTINGS_HIDDEN = ["cellular"]
+
+
+def _settings_areas():
+    """The sidebar's entries in their order (areas.rs: HOME, then the areas of GROUPS), without SETTINGS_HIDDEN."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "apps", "ultar-settings", "src", "areas.rs")) as f:
+        src = f.read()
+    home = re.search(r'pub const HOME: &str = "([a-z_]+)";', src).group(1)
+    groups = re.search(r"pub const GROUPS: \[Group; \d+\] = \[(.*?)\n\];", src, re.S).group(1)
+    areas = [a for block in re.findall(r"areas: &\[(.*?)\]", groups, re.S) for a in re.findall(r'"([a-z_]+)"', block)]
+    return [a for a in [home] + areas if a not in SETTINGS_HIDDEN]
+
+
+SETTINGS_AREAS = _settings_areas()
 # The pages a service stands behind, with words that tell the page is the one asked for (of its title, ar.ftl
 # app.settings.area.* and app.settings.account.title, or of its first rows: the recogniser does not read every
 # large title) and words the page shows only with the service's real values (a row label or a value;
@@ -965,7 +1003,7 @@ def _ground(screen, box):
         row = y * screen.w * 3
         for x in range(x0, x1, 8):
             n += 1
-            g += screen.px[row + x * 3:row + x * 3 + 3] == bytes.fromhex("0B0D11")
+            g += screen.px[row + x * 3:row + x * 3 + 3] == GROUND
     return g / max(1, n)
 
 
@@ -1119,7 +1157,7 @@ def settings_change(vm, m, pos):
     else:
         return ["settings change: the Appearance page or its theme choice was not reached"]
     light = _light_bar(s)
-    log(f"settings change: light theme chosen, bar {light.hex() if light else None} (dark: 12151b)")
+    log(f"settings change: light theme chosen, bar {light.hex() if light else None} (dark: token bar)")
     if not light:
         close_all(vm)
         return ["settings change: choosing the light theme did not change the desktop"]
@@ -1510,6 +1548,13 @@ def run(vm, m):
         return 1
     vm.key("esc")
     vm.pump(2)
+    # the bar once more: opening the start surface read the launcher's apps again (apps installed
+    # after the sign-in get their tiles only now), and the centred group moved with them
+    pos = bar_positions(vm.shot("bar"))
+    log(f"bar after the start menu: {pos}")
+    if not pos:
+        log("VMWARE-INPUT: FEHLER no start button on the bar")
+        return 1
     # GATE_ONLY=content (for working on the gate, never a verdict): only the app content steps
     if os.environ.get("GATE_ONLY") == "content":
         failures = settings_pages(vm, m, pos) + settings_maximized(vm, m, pos) + store_and_files(vm, m, pos)
@@ -1530,11 +1575,12 @@ def run(vm, m):
             vm.move(vm.size[0] // 2, vm.size[1] // 2)
             vm.pump(1)
             before = vm.shot("before-phone")
-            vm.click(*pos["all"])
-            ok, grid = m.wait_for(vm, "allapps", lambda x: x.diff(before, work(vm)) > 0.1, 30)
+            ok, grid = open_all_apps(vm, m, before)
+            tile = phone_tile(grid) if ok else None
             clicked = time.time()
-            vm.click(*phone_tile(*vm.size, grid if ok else None))
-            if not ok or not app_window(vm, "app-phone", before, unlike=grid):
+            if tile:
+                vm.click(*tile)
+            if not tile or not app_window(vm, "app-phone", before, unlike=grid):
                 bad.append(f"open {n}: phone did not open")
             else:
                 bad += [f"open {n}: {p}" for p in phone_responds(vm, time.time() - clicked, before)]
@@ -1564,14 +1610,17 @@ def run(vm, m):
     vm.move(vm.size[0] // 2, vm.size[1] // 2)
     vm.pump(1)
     before = vm.shot("before-phone")
-    vm.click(*pos["all"])
-    ok, grid = m.wait_for(vm, "allapps", lambda x: x.diff(before, work(vm)) > 0.1, 30)
+    ok, grid = open_all_apps(vm, m, before)
     if not ok:
         failures.append("the app grid did not open")
-    # the phone's tile is found by its icon (phone_tile)
+    # the phone's tile is found by its group's colour (phone_tile)
+    tile = phone_tile(grid) if ok else None
+    if ok and not tile:
+        failures.append("no phone tile in the app grid")
     clicked = time.time()
-    vm.click(*phone_tile(*vm.size, grid if ok else None))
-    if not app_window(vm, "app-phone", before, unlike=grid):
+    if tile:
+        vm.click(*tile)
+    if not tile or not app_window(vm, "app-phone", before, unlike=grid):
         failures.append("phone did not open")
     else:
         failures += phone_responds(vm, time.time() - clicked, before)

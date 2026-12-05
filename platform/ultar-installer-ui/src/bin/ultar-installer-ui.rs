@@ -178,6 +178,17 @@ fn start(app: &mut InstallerApp) -> Option<mpsc::Receiver<Report>> {
 }
 
 /// The line `--report` writes when step, focus or the Next button changed.
+/// Writes one console line with a single `write`: `eprintln!` writes the text and the line end
+/// apart, and a line of the service manager written in between (e.g. `[ultar-init …] ready devd`)
+/// split the report so that the end-to-end test never saw it whole.
+fn say(line: &str) {
+    use std::io::Write;
+    let mut whole = String::with_capacity(line.len() + 1);
+    whole.push_str(line);
+    whole.push('\n');
+    let _ = std::io::stderr().lock().write_all(whole.as_bytes());
+}
+
 fn report_line(app: &InstallerApp) -> String {
     let focus = app.ui.focused().and_then(|node| {
         app.view
@@ -207,7 +218,7 @@ fn run(o: Options) -> Run {
     let report = o.report;
     let Some((mut window, mut app)) = open(o) else {
         if report {
-            eprintln!("[installer-ui] cannot start (compositor, bus, medium or disks missing)");
+            say("[installer-ui] cannot start (compositor, bus, medium or disks missing)");
         }
         return Run::Failed;
     };
@@ -232,8 +243,8 @@ fn run(o: Options) -> Run {
                     Err(result) => {
                         if report {
                             match &result {
-                                Ok(()) => eprintln!("[installer-ui] installation written"),
-                                Err(e) => eprintln!("[installer-ui] installation failed: {e}"),
+                                Ok(()) => say("[installer-ui] installation written"),
+                                Err(e) => say(&format!("[installer-ui] installation failed: {e}")),
                             }
                         }
                         app.finished(result).is_ok()
@@ -244,7 +255,7 @@ fn run(o: Options) -> Run {
         if report {
             let line = report_line(&app);
             if line != last {
-                eprintln!("{line}");
+                say(&line);
                 last = line;
             }
         }
@@ -286,11 +297,11 @@ fn main() -> ExitCode {
         Run::Exit(Exit::Restart) => {
             // said before the call: the service manager may end this process before the answer arrives
             if report {
-                eprintln!("[installer-ui] restart requested");
+                say("[installer-ui] restart requested");
             }
             if let Err(e) = restart(bus.as_deref()) {
                 if report {
-                    eprintln!("[installer-ui] restart not possible: {e}");
+                    say(&format!("[installer-ui] restart not possible: {e}"));
                 }
             }
             ExitCode::SUCCESS

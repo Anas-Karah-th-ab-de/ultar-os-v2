@@ -210,8 +210,8 @@ pub struct AppPaths {
     pub drives_root: Option<PathBuf>,
     /// The directory of the camera service's socket for the system's own apps
     /// (`apps_camera`; `ultar-camerad --native-socket`), bound read-only at
-    /// `/.ultar-camera` in the cell of an app that declares the camera (kernel `camera` in
-    /// its manifest). No app keeps the kernel right itself: the service alone opens the
+    /// `/.ultar-camera` in the cell of an app that declares the camera (`devices =
+    /// ["camera"]` in its manifest). No app has the kernel right: the service alone opens the
     /// camera. `None`: no camera for them.
     pub camera: Option<PathBuf>,
     /// Where language packs (packages of kind `locale`) are unpacked, `<locales_root>/<tag>`

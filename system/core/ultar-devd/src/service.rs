@@ -2,8 +2,6 @@
 
 use crate::access::ADMIN_METHODS;
 use crate::daemon::Daemon;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use ultar_bus::messages::device_service::{
     ClearQuarantine, List, Rescan, Rollback, Shutdown, ShutdownReply, Switch, SERVICE,
 };
@@ -11,28 +9,9 @@ use ultar_bus::messages::devices::DeviceIdentity;
 use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 use ultar_service::log::{Level, Record};
 
-/// Reads the kernel's device events (netlink, `ultar_sys::uevent`) on a thread of its own and raises
-/// the returned flag for each; `None` when the kernel refuses the socket (then the event counter
-/// file `/sys/kernel/uevent_seqnum` is read instead).
-fn watch_kernel_events() -> Option<Arc<AtomicBool>> {
-    let socket = ultar_sys::uevent::UeventSocket::open().ok()?;
-    let flag = Arc::new(AtomicBool::new(false));
-    let raised = flag.clone();
-    std::thread::Builder::new()
-        .name("uevents".into())
-        .spawn(move || {
-            while let Ok(event) = socket.next(None) {
-                if event.is_some() {
-                    raised.store(true, Ordering::SeqCst);
-                }
-            }
-        })
-        .ok()?;
-    Some(flag)
-}
-
-/// How often the daemon looks for kernel device events between requests (the bus endpoint and the
-/// event socket cannot be waited on together).
+/// How often the daemon looks at the kernel's event counter file between requests when the
+/// kernel refuses the event socket (`/sys/kernel/uevent_seqnum`; nothing to wait on then). With
+/// the socket it waits without a time limit ([`Daemon::serve`]).
 pub const KERNEL_EVENT_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Whether the daemon keeps serving after a request.
@@ -91,11 +70,64 @@ impl Daemon {
     }
 
     /// Serves requests until `devices.shutdown` arrives (`Ok`) or the bus connection ends
-    /// for good (`Err`). Between requests it looks at the kernel's device event counter
-    /// (every [`KERNEL_EVENT_POLL`]) and reads the hardware again when a device came, went
-    /// or changed its binding.
+    /// for good (`Err`), and reads the hardware again when a device came, went or changed its
+    /// binding. It waits for the bus endpoint and the kernel's event socket together in one
+    /// `poll` without a time limit: in the quiet the daemon does not wake at all. Without the
+    /// event socket (the kernel refuses it) or the endpoint's bell it looks at the event counter
+    /// file every [`KERNEL_EVENT_POLL`] between requests.
     pub fn serve(&mut self, endpoint: &ServiceEndpoint) -> Result<(), BusError> {
-        let events = watch_kernel_events();
+        let events = ultar_sys::uevent::UeventSocket::open().ok();
+        match (events, endpoint.bell()) {
+            (Some(events), Ok(bell)) => self.serve_polled(endpoint, bell, &events),
+            _ => self.serve_paced(endpoint),
+        }
+    }
+
+    /// [`Self::serve`] with the endpoint's bell and the event socket in one `poll`.
+    fn serve_polled(
+        &mut self,
+        endpoint: &ServiceEndpoint,
+        bell: &ultar_sys::Bell,
+        events: &ultar_sys::uevent::UeventSocket,
+    ) -> Result<(), BusError> {
+        use std::os::fd::AsFd;
+        loop {
+            // quiet first, then take every waiting request: one that comes after rings again
+            bell.quiet();
+            while let Some(request) = endpoint.try_recv()? {
+                if self.handle(request) == Flow::Stop {
+                    return Ok(());
+                }
+                self.note_kernel_events();
+            }
+            let (_, device) = ultar_sys::wait_readable(bell.as_fd(), events.as_fd())
+                .map_err(|errno| BusError::Io(std::io::Error::from_raw_os_error(errno.0)))?;
+            if device {
+                // every event that is there now, then one look at the hardware for all of them
+                let (mut changed, mut broken) = (false, false);
+                loop {
+                    match events.next(Some(std::time::Duration::ZERO)) {
+                        Ok(Some(_)) => changed = true,
+                        Ok(None) => break,
+                        Err(_) => {
+                            broken = true;
+                            break;
+                        }
+                    }
+                }
+                if changed || broken {
+                    let _ = self.rescan(None);
+                }
+                if broken {
+                    // the socket failed for good: the counter file from now on
+                    return self.serve_paced(endpoint);
+                }
+            }
+        }
+    }
+
+    /// [`Self::serve`] without the event socket: the event counter file between requests.
+    fn serve_paced(&mut self, endpoint: &ServiceEndpoint) -> Result<(), BusError> {
         loop {
             match endpoint.recv_timeout(KERNEL_EVENT_POLL) {
                 Ok(request) => {
@@ -105,12 +137,7 @@ impl Daemon {
                     self.note_kernel_events();
                 }
                 Err(BusError::Timeout) => {
-                    // the event socket says it without a file read; without it the counter file
-                    let changed = match &events {
-                        Some(flag) => flag.swap(false, Ordering::SeqCst),
-                        None => self.kernel_events_pending(),
-                    };
-                    if changed {
+                    if self.kernel_events_pending() {
                         let _ = self.rescan(None);
                     }
                 }

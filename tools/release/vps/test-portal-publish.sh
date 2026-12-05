@@ -4,7 +4,8 @@
 # keys, the service's formats). What is signed is exactly the approved ZIP, anything else ends as a failed
 # result, every request leaves the queue; a component is published, kept by a later apps publish and by
 # another component, and a forged component ZIP is refused; an upload with one app keeps the others,
-# a newer version of one app replaces only that app.
+# a newer version of one app replaces only that app; the ZIP of a published build is removed, a failed one
+# keeps its ZIP, and nothing is removed through a linked build directory.
 # Usage: bash tools/release/vps/test-portal-publish.sh      (needs python3 ≥ 3.11 with python3-cryptography)
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +40,8 @@ PY
 request() { printf '{"id":"%s","kind":"%s","sha256":"%s","approved_by":"a@b"}' "$1" "$2" "$3" >"$T/queue/$1.json"; }
 ok_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ok"])' "$T/results/$1/result.json"; }
 log_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["log"])' "$T/results/$1/result.json"; }
+# grep in the whole log (no pipe: `grep -q` ending early made the printing python fail under pipefail)
+log_has() { grep -q -- "$2" <<<"$(log_of "$1")"; }
 A=00000000-0000-7000-8000-00000000000a; B=00000000-0000-7000-8000-00000000000b; C=00000000-0000-7000-8000-00000000000c
 U=00000000-0000-7000-8000-00000000000d; X=00000000-0000-7000-8000-00000000000e
 APPS=("apps.tsv=$(printf 'files\t1.0.0\tsystem\tfiles-1.0.0\n')" "files-1.0.0.manifest.toml=id = \"files\"" "files-1.0.0.payload.tar.gz=x" "ultar-catalog.in.toml=$(printf 'format_version = 1\n[[app]]\nid = "files"\ncategory = "system"\nsource = "ultar"\nicon = "files"\npublisher = "KM Code Craft"\npackage = "files-1.0.0.uap"\n[app.name]\nar = "ملفات"\nen = "Files"\n[app.summary]\nar = "م"\nen = "s"\n[app.description]\nar = "و"\nen = "d"\n')")
@@ -80,16 +83,24 @@ import sys, tomllib
 news = tomllib.load(open(sys.argv[1], "rb"))["news"]
 assert news == {"ar": "جديد", "en": 'New: "quoted"\nsecond line', "de": "Neu"}, news
 PY
-[ "$(ok_of $B)" = False ] && log_of $B | grep -q "not the approved file" || fail "exchanged ZIP: $(log_of $B)"
-[ "$(ok_of $C)" = False ] && log_of $C | grep -q "checksums" || fail "checksum: $(log_of $C)"
-[ "$(ok_of $U)" = False ] && log_of $U | grep -q "no installed signing program" || fail "update without program: $(log_of $U)"
-[ "$(ok_of $X)" = False ] && log_of $X | grep -q "breaks the rules" || fail "path in ZIP: $(log_of $X)"
+# the published build's ZIP is gone, the failed ones keep theirs (OFFEN-PLAN 2.1b)
+[ ! -e "$T/builds/$A/upload.zip" ] || fail "the ZIP of a published build is still there"
+for id in $B $C $U $X; do [ -f "$T/builds/$id/upload.zip" ] || fail "the ZIP of failed build $id was removed"; done
+[ "$(ok_of $B)" = False ] && log_has $B "not the approved file" || fail "exchanged ZIP: $(log_of $B)"
+[ "$(ok_of $C)" = False ] && log_has $C "checksums" || fail "checksum: $(log_of $C)"
+[ "$(ok_of $U)" = False ] && log_has $U "no installed signing program" || fail "update without program: $(log_of $U)"
+[ "$(ok_of $X)" = False ] && log_has $X "breaks the rules" || fail "path in ZIP: $(log_of $X)"
 [ ! -e "$T/evil" ] && [ ! -e "$T/work/evil" ] || fail "a path left the work directory"
 [ -z "$(ls -A "$T/queue")" ] || fail "requests left in the queue: $(ls -A "$T/queue")"
 [ -z "$(ls -A "$T/work")" ] || fail "work directory not cleaned"
 [ "$(ls "$T/store/releases" | wc -l)" = 1 ] || fail "only the approved set may reach the store"
 STORE_PUB=$(cat "$T/results/$A/signatures/store-key.ed25519")
 python3 -I "$D/test-signd.py" verify-catalog "$T/web/v1/ultar-catalog.toml" "$STORE_PUB" || fail "catalogue signature"
+# a build directory that is a link: the published ZIP behind it stays (nothing is removed through a link)
+L=00000000-0000-7000-8000-00000000001f; mkdir -p "$T/elsewhere"
+shaL=$(build $L "${APPS[@]}"); mv "$T/builds/$L" "$T/elsewhere/$L"; ln -s "$T/elsewhere/$L" "$T/builds/$L"
+request $L apps "$shaL"; bash "$D/portal-publish.sh"
+[ -f "$T/elsewhere/$L/upload.zip" ] || fail "a ZIP was removed through a linked build directory"
 # a second run does nothing (no request, results stay)
 bash "$D/portal-publish.sh"; [ "$(ok_of $A)" = True ] || fail "second run"
 
@@ -196,6 +207,7 @@ K2=00000000-0000-7000-8000-0000000000c2; KF=00000000-0000-7000-8000-0000000000cf
 component $K1 linux 26.04.20261201
 bash "$D/portal-publish.sh"
 [ "$(ok_of $K1)" = True ] || fail "component not published: $(log_of $K1)"
+[ ! -e "$T/builds/$K1/upload.zip" ] || fail "the ZIP of a published component is still there"
 [ "$(live_components | cut -d' ' -f1-2)" = "foreign.linux-programs 26.04.20261201" ] || fail "component entry: $(live_components)"
 [ "$(apps_of)" = 1 ] || fail "the apps went with the component"
 check_live "component"
@@ -220,7 +232,8 @@ bash "$D/portal-publish.sh"
   || fail "two components: $(live_components)"
 [ "$(apps_of)" = 1 ] || fail "the apps went with the second component"
 check_live "two components"
-[ "$(ok_of $KF)" = False ] && log_of $KF | grep -q "archive SHA-256 differs" || fail "forged component: $(log_of $KF)"
+[ "$(ok_of $KF)" = False ] && log_has $KF "archive SHA-256 differs" || fail "forged component: $(log_of $KF)"
+[ -f "$T/builds/$KF/upload.zip" ] || fail "the ZIP of the refused component was removed"
 # 11 a newer „Linux programs“ replaces the older one (its files leave the new set)
 K3=00000000-0000-7000-8000-0000000000c3
 component $K3 linux 26.04.20261210
@@ -245,7 +258,7 @@ bash "$D/portal-publish.sh"
 [ "$(ok_of $A3)" = True ] || fail "one-app upload: $(log_of $A3)"
 [ "$(live_apps)" = "editor=editor-2.0.0.uap files=files-1.0.0.uap" ] || fail "one-app upload: $(live_apps)"
 [ "$(stat -c %i "$T/web/v1/files-1.0.0.uap")" = "$FILES_INODE" ] || fail "the kept app was copied or signed again"
-log_of $A3 | grep -q "kept app files-1.0.0.uap" || fail "one-app upload: no kept line"
+log_has $A3 "kept app files-1.0.0.uap" || fail "one-app upload: no kept line"
 [ "$(live_components | cut -d' ' -f1 | sort | tr '\n' ' ')" = "foreign.linux-programs foreign.windows-programs " ] || fail "one-app upload dropped a component"
 check_live "one-app upload"
 # 13 a newer version of one app replaces only that app (its old package leaves the set)

@@ -9,7 +9,7 @@
 use crate::state::FreeEntry;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{FreeItem, FreeKind, FreeRef, Install, Progress};
+use ultar_bus::messages::launcher::{FreeItem, FreeKind, FreeRef, Install, InstallReply, Progress};
 use ultar_bus::{BusError, Client};
 
 /// How often the wait for the launcher's answer looks whether it came.
@@ -74,14 +74,18 @@ pub struct InstallLimits {
 impl Default for InstallLimits {
     fn default() -> Self {
         Self {
-            quiet: Duration::from_secs(30),
+            // the launcher may first ask an administrator (a new app, an update with new
+            // rights): the system dialog answers within `sysdialog::CALL_TIMEOUT_MS`
+            quiet: Duration::from_millis(ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS)
+                + Duration::from_secs(10),
             total: Duration::from_secs(30 * 60),
         }
     }
 }
 
 /// `launcher.install` for `package`, telling `on` the launcher's share of the work (0–1)
-/// while it checks and unpacks.
+/// while it checks and unpacks. Answers the launcher's [`InstallReply`] (the app id and the
+/// permissions the package declares).
 ///
 /// The wait follows the work instead of a fixed time: every step of this package on
 /// `launcher.progress` is a sign of life and starts [`InstallLimits::quiet`] again, so a
@@ -98,20 +102,20 @@ pub fn install_followed(
     package: &str,
     limits: InstallLimits,
     on: &mut dyn FnMut(f32),
-) -> Result<(), BusError> {
+) -> Result<InstallReply, BusError> {
     let call = Install {
         package: package.to_owned(),
     };
     // follow before asking, so no step is missed
     let Ok(steps) = bus.subscribe::<Progress>() else {
-        return bus.call(&call, limits.quiet).map(|_| ());
+        return bus.call(&call, limits.quiet);
     };
     let (answer_tx, answer) = mpsc::channel();
     let caller = bus.clone();
     std::thread::Builder::new()
         .name("store-install".into())
         .spawn(move || {
-            let _ = answer_tx.send(caller.call(&call, limits.total).map(|_| ()));
+            let _ = answer_tx.send(caller.call(&call, limits.total));
         })
         .map_err(BusError::Io)?;
     let started = Instant::now();

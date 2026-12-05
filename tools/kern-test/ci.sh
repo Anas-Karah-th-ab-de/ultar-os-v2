@@ -18,7 +18,8 @@
 #       Unix-socket readers, writers and accept, signalfd in threaded processes,
 #   5d1. waiting per object (weckziel): an event wakes the threads waiting for exactly this object - 48 threads
 #       in read/poll/epoll_wait/select on pipes, eventfds and Unix sockets, about one wake-up per message,
-#       epoll_ctl and timerfd_settime from another thread end a wait (more threads: weckziel.sh),
+#       epoll_ctl and timerfd_settime from another thread end a wait (more threads: weckziel.sh); the same
+#       with 48 TCP/UDP sockets on the loopback (weckziel netz): a segment wakes only its socket's waiter,
 #   5d2. the AVX state (avxtest): CPUID OSXSAVE and XCR0 x87|SSE|AVX, YMM registers kept across preemption,
 #       sched_yield, signal handlers and fork (the kernel saves programs with xsave64),
 #   5e. what a compositor needs (fenstertest): memfd + seals, shared mappings across fork and processes,
@@ -51,6 +52,9 @@
 #       ultar-wayland with its own user, screenshot, stop ends the cell, removal leaves nothing,
 #   5n. descriptors and paths as on Linux (fdtest, FDTEST: ALLES OK): a file opened write-only cannot be read,
 #       *at calls against a descriptor that is no directory are ENOTDIR, a network namespace lists only lo,
+#   5o. the system call filter per process (filtertest, FILTERTEST: ALLES OK): the profile "app" refuses mount,
+#       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
+#       it only narrows, and random calls with random arguments under it do not stop the kernel,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
@@ -74,7 +78,8 @@
 #   8. the A/B start chain with the real updater (ab-test.sh; AB_TEST=0 skips it).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
-# Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs
+# Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
+# FOREIGN-APP-KERN mmdebstrap and root or `sudo -n` (the Linux area is built as root by make-linux-runtime.sh)
 # BUSCK=<file>: use this prebuilt ultar-bus selfcheck instead of building it from the workspace.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -88,16 +93,27 @@ else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
 fi
 IMG=1 bash scripts/build-kern.sh >/dev/null
+# the kernel under test is the shipped one: built without the laboratory feature ferntest (OFFEN-PLAN 7.1b)
+FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with ferntest"; exit 1; }
+echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
   echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1
 fi
 echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed' | head -1))"
+# the system call filter's bitmap and profiles (system/core/ultar-sysfilter, used by the kernel)
+if ! sfout=$(cargo test -q --manifest-path system/core/ultar-sysfilter/Cargo.toml 2>&1); then
+  echo "FAIL  ultar-sysfilter unit tests"; echo "$sfout" | tail -30; exit 1
+fi
+echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passed' | head -1))"
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
 # pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
 # pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
 # and the block runs of ext4 files read and written piece by piece (drivers/kernel/ext4)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4; do
+# and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
+# and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi
@@ -112,9 +128,9 @@ fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
 # a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/weckziel 48 300" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "WECKZIEL: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
@@ -139,17 +155,17 @@ else
   echo "FAIL  GERAETETEST with many devices (device table ${big:-0} bytes)"; grep -aE "FEHLER|GERAETETEST" "$MLOG" | tail -20; exit 1
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
-if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-/tmp/ausschalten.log}" 2>&1; then
+if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"
 else
-  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-/tmp/ausschalten.log}"; exit 1
+  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}"; exit 1
 fi
 # The kernel console runs every command with the kernel's rights and without a login: an installed system
 # offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
-if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}" 2>&1; then
-  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}")"
+if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}" 2>&1; then
+  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}")"
 else
-  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}"; exit 1
+  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}"; exit 1
 fi
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2,
 # VMware SVGA II): tools/kern-test/vmware-like.sh. VMWARE_LIKE=0 skips it.

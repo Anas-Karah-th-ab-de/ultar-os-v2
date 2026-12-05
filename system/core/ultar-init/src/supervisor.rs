@@ -162,8 +162,15 @@ impl Supervisor {
             return;
         };
         unit.note_start();
-        match start(&unit.spec, &self.env, now) {
+        // One tick may start a whole batch of services, and each start (fork, the launcher's
+        // `execve`) takes its time – under load several hundred milliseconds. Run time and
+        // readiness deadline therefore count from the moment this service was really started,
+        // never from the tick that began the batch (else the last of 14 services lost most of
+        // its deadline before it ran). `max`: tests drive the supervisor with later instants.
+        let started = now.max(Instant::now());
+        match start(&unit.spec, &self.env, started) {
             Ok(run) => {
+                let started = started.max(Instant::now());
                 let line = match (&unit.spec.life.description, unit.spec.life.oneshot) {
                     (Some(what), true) => {
                         format!("start {name} pid={} one-time step: {what}", run.pid)
@@ -172,7 +179,7 @@ impl Supervisor {
                 };
                 unit.state = if unit.spec.life.notify {
                     UnitState::Starting {
-                        deadline: now + Duration::from_millis(unit.spec.life.start_timeout_ms),
+                        deadline: started + Duration::from_millis(unit.spec.life.start_timeout_ms),
                     }
                 } else {
                     UnitState::Running
@@ -225,6 +232,19 @@ impl Supervisor {
     }
 
     fn enforce_deadlines(&mut self, now: Instant) {
+        // A readiness report may wait unread in its pipe (init was busy starting other
+        // services): read it before the deadline judges the service.
+        let expired: Vec<String> = self
+            .units
+            .iter()
+            .filter(|(_, unit)| {
+                matches!(unit.state, UnitState::Starting { deadline } if deadline <= now)
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in expired {
+            self.read_pending_ready(&name, now);
+        }
         let mut lines = Vec::new();
         for (name, unit) in &mut self.units {
             let Some(pid) = unit.run.as_ref().map(|run| run.pid) else {
@@ -299,6 +319,33 @@ impl Supervisor {
         match watch {
             Watch::Ready(name) => self.read_ready(name, now),
             Watch::Output(name, index) => self.read_output(name, *index),
+        }
+    }
+
+    /// Reads what waits in the readiness pipe of `name` without blocking.
+    fn read_pending_ready(&mut self, name: &str, now: Instant) {
+        // a bounded number of reads: a report is a few short lines
+        for _ in 0..16 {
+            let readable = {
+                let Some(unit) = self.units.get(name) else {
+                    return;
+                };
+                if !matches!(unit.state, UnitState::Starting { .. }) {
+                    return;
+                }
+                let Some(pipe) = unit.run.as_ref().and_then(|run| run.ready.as_ref()) else {
+                    return;
+                };
+                let fd = pipe.reader().as_fd();
+                ultar_sys::poll_readable(&[fd], Some(Duration::ZERO))
+                    .ok()
+                    .and_then(|flags| flags.first().copied())
+                    .unwrap_or(false)
+            };
+            if !readable {
+                return;
+            }
+            self.read_ready(name, now);
         }
     }
 

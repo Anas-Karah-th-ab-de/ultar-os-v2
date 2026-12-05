@@ -115,9 +115,30 @@ pub struct Run {
     pub outputs: Vec<OutputPipe>,
 }
 
+/// Makes the read end of a service's pipe non-blocking: init (PID 1) must never wait for a
+/// service. A pipe reported readable may hold nothing any more when it is read (the readable
+/// set of one wait is worked through while other events change the services); a blocking read
+/// then stopped init for good (QEMU, 05.12.2026: init blocked in `read` after `ready agentd`).
+fn never_block(reader: &PipeReader) {
+    use nix::fcntl::{fcntl, FcntlArg, OFlag};
+    use std::os::fd::AsRawFd;
+    let fd = reader.as_raw_fd();
+    let flags = fcntl(fd, FcntlArg::F_GETFL).map_or(OFlag::empty(), OFlag::from_bits_truncate);
+    let _ = fcntl(fd, FcntlArg::F_SETFL(flags | OFlag::O_NONBLOCK));
+}
+
+/// A read that found nothing (yet): no news, not the end of the pipe.
+fn nothing_yet(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+    )
+}
+
 impl ReadyPipe {
-    /// Wraps the read end of a readiness pipe.
+    /// Wraps the read end of a readiness pipe (made non-blocking).
     pub fn new(reader: PipeReader) -> Self {
+        never_block(&reader);
         Self {
             reader,
             line: Vec::new(),
@@ -134,6 +155,7 @@ impl ReadyPipe {
     pub fn read(&mut self) -> PipeNews {
         let mut buffer = [0u8; 256];
         let count = match self.reader.read(&mut buffer) {
+            Err(error) if nothing_yet(&error) => return PipeNews::Ready(Vec::new()),
             Ok(0) | Err(_) => return PipeNews::Closed,
             Ok(count) => count,
         };
@@ -160,8 +182,9 @@ impl ReadyPipe {
 }
 
 impl OutputPipe {
-    /// Wraps the read end of an output pipe.
+    /// Wraps the read end of an output pipe (made non-blocking).
     pub fn new(reader: PipeReader, stream: Stream) -> Self {
+        never_block(&reader);
         Self {
             reader,
             cutter: LineCutter::default(),
@@ -179,6 +202,7 @@ impl OutputPipe {
         let mut buffer = [0u8; 4096];
         let mut lines = Vec::new();
         match self.reader.read(&mut buffer) {
+            Err(error) if nothing_yet(&error) => PipeNews::Lines(lines),
             Ok(0) | Err(_) => {
                 self.cutter.finish(|line| lines.push(line));
                 if lines.is_empty() {
@@ -350,6 +374,23 @@ mod tests {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(writer);
         assert_eq!(ReadyPipe::new(reader).read(), PipeNews::Closed);
+    }
+
+    #[test]
+    fn an_empty_pipe_is_no_news_and_never_blocks_init() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let mut ready = ReadyPipe::new(reader);
+        assert_eq!(ready.read(), PipeNews::Ready(Vec::new()));
+        writer.write_all(b"READY 7\n").unwrap();
+        assert_eq!(
+            ready.read(),
+            PipeNews::Ready(vec![ReadyEvent::Ready { pid: 7 }])
+        );
+        let (reader, writer) = std::io::pipe().unwrap();
+        let mut output = OutputPipe::new(reader, Stream::Err);
+        assert_eq!(output.read(), PipeNews::Lines(Vec::new()));
+        drop(writer);
+        assert_eq!(output.read(), PipeNews::Closed);
     }
 
     #[test]

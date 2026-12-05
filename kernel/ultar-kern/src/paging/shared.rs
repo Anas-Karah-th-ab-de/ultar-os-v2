@@ -99,8 +99,8 @@ impl AddrSpace {
         *t = *e;
         *e = 0;
         self.went_stale();
-        // SAFETY: invalidates the translation of one user address; no memory is touched.
-        unsafe { core::arch::asm!("invlpg [{}]", in(reg) from) };
+        // in der Kern-Sicht und (KPTI) in der Benutzer-Sicht
+        crate::kpti::invlpg_benutzer(from);
         true
     }
 

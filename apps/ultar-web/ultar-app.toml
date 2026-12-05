@@ -27,6 +27,9 @@ multi_window = true
 files       = ["downloads:rw"]
 network     = "allowed"
 background  = false
+# sysdialog.permission: a site's request for the camera, the microphone, the location or
+# notifications is asked in the system dialog, never in a dialog of the browser (OFFEN-PLAN 7.11)
+bus         = ["sysdialog.permission"]
 # sound and videos of pages play through the sound server's stream socket
 # (/run/ultar/audio/app.browser.sock): no kernel right, the card belongs to ultar-audiod
 kernel      = []

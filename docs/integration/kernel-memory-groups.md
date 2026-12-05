@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`grenztest` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
+Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: QEMU (`grenztest` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
 
 ## Purpose
 
@@ -333,7 +333,9 @@ merged now); files and pipes are faster by orders of magnitude because small obj
 ### Limits
 
 * **CPU weight** is not implemented: the scheduler is a round-robin without weights. CPU time per group is counted
-  (`cpu.stat`, since 2026-12-03); there are no CPU limits.
+  (`cpu.stat`, since 2026-12-03); there are no CPU limits. Per process the kernel also books the time a thread
+  waited for a processor (`/proc/<pid>/schedstat` field 2) and gives a taken child's `rusage` in `wait4`
+  (2026-12-05, `kernel-process-wakeups.md`).
   IO, network and GPU limits of §3.7: not part of this stage.
 * **Not every large allocation is fallible.** Converted are the paths a process drives by a size it chooses
   (design §4). Still forced (served from the reserve / emergency heap, a panic only if those are exhausted or
@@ -389,6 +391,5 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
 
 ## Open
 
-* OFFEN-PLAN 3.3 – CPU time: waiting time and `rusage` of `wait4` are missing.
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
 * see OFFEN-PLAN 7.7.

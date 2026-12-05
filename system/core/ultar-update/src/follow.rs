@@ -27,11 +27,15 @@ const READ_PAUSE: Duration = Duration::from_secs(1);
 impl<B: BootControl> Core<B> {
     /// Stores a settings-derived policy (no caller: the service itself follows the settings).
     /// Waits for a running operation to finish, then stores through the engine – a staged
-    /// bundle of another channel goes, as for [`Core::set_policy`].
-    pub fn apply_policy(&self, policy: &Policy) -> Result<(), UpdateError> {
+    /// bundle of another channel goes, as for [`Core::set_policy`]. `derive` gets the stored
+    /// policy under the engine's lock: an administrator's change in between (the rate limit,
+    /// which is not on the page) is kept instead of being written over with an older copy.
+    pub fn apply_policy(&self, derive: impl FnOnce(&Policy) -> Policy) -> Result<(), UpdateError> {
         let engine = lock(&self.engine);
-        let changed_channel = engine.policy().channel != policy.channel;
-        engine.set_policy(policy)?;
+        let stored = engine.policy();
+        let policy = derive(&stored);
+        let changed_channel = stored.channel != policy.channel;
+        engine.set_policy(&policy)?;
         if changed_channel {
             lock(&self.snapshot).available = None;
         }
@@ -65,15 +69,7 @@ fn apply<B: BootControl>(
     settings: &UpdateSettings,
     ceiling: &Ceiling,
 ) -> Result<(), UpdateError> {
-    let stored = core.policy();
-    let base = Policy {
-        automatic: stored.automatic,
-        window: stored.window,
-        channel: stored.channel,
-        allow_metered: stored.allow_metered,
-        rate_limit_kib: stored.rate_limit_kib,
-    };
-    core.apply_policy(&settings.policy(&base, ceiling))
+    core.apply_policy(|stored| settings.policy(stored, ceiling))
 }
 
 /// Spawns the thread that follows the settings: reads them at start, applies them, and applies

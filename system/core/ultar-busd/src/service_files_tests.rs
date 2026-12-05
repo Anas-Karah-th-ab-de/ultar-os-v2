@@ -15,7 +15,7 @@ pub(crate) fn etc() -> PathBuf {
 
 /// The keys `ultar-init` accepts in a service file (`deny_unknown_fields`
 /// in `system/core/ultar-init/src/spec.rs`).
-const INIT_KEYS: [&str; 26] = [
+const INIT_KEYS: [&str; 30] = [
     "wake",
     "idle_stop",
     "name",
@@ -42,6 +42,10 @@ const INIT_KEYS: [&str; 26] = [
     "notify",
     "start_timeout_ms",
     "stop_timeout_ms",
+    "description",
+    "switch",
+    "root_on_linux",
+    "syscalls",
 ];
 
 struct Service {
@@ -95,7 +99,7 @@ fn service(name: &str) -> Service {
 }
 
 /// User ids of the services with own bus sockets (their group ids are the same).
-const IDS: [(&str, i64); 35] = [
+const IDS: [(&str, i64); 36] = [
     ("bus", 801),
     ("logd", 802),
     ("settingsd", 803),
@@ -131,6 +135,7 @@ const IDS: [(&str, i64); 35] = [
     ("foreign", 844),
     ("camerad", 846),
     ("contactsd", 847),
+    ("sshd", 850),
 ];
 
 /// The system services of docs/integration/system-services.md (own socket, own log socket).

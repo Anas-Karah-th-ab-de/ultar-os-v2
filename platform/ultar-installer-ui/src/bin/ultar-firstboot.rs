@@ -22,17 +22,27 @@ use std::process::ExitCode;
 use ultar_installer_ui::firstboot::{accounts, apply_all, Extras, Outcome};
 use ultar_installer_ui::firstboot_settings::SettingsReport;
 
+/// One console line with a single `write` (`eprintln!` writes the line end apart, and a line of
+/// the service manager could land in between; the end-to-end test reads whole lines).
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        let mut line = format!($($arg)*);
+        line.push('\n');
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+    }};
+}
+
 /// `--list`: the accounts of the account file, one line each.
 fn list_accounts(auth: &std::path::Path) -> ExitCode {
     match accounts(auth) {
         Ok(names) => {
             for n in names {
-                eprintln!("[firstboot] account {n}");
+                say!("[firstboot] account {n}");
             }
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("[firstboot] no accounts: {e}");
+            say!("[firstboot] no accounts: {e}");
             ExitCode::FAILURE
         }
     }
@@ -40,7 +50,7 @@ fn list_accounts(auth: &std::path::Path) -> ExitCode {
 
 /// One line of what part 2 did (key names only, never a value).
 fn report_settings(r: &SettingsReport) {
-    eprintln!(
+    say!(
         "[firstboot] settings stored={} kept={} refused=[{}] damaged=[{}] selection={} ssh_key={:?}",
         r.stored.len(),
         r.kept.len(),
@@ -99,14 +109,14 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
 
 fn main() -> ExitCode {
     let Some(args) = parse(std::env::args().skip(1)) else {
-        eprintln!("{USAGE}");
+        say!("{USAGE}");
         return ExitCode::from(2);
     };
     if args.list {
         return list_accounts(&args.auth);
     }
     let Some(bootctl) = args.bootctl else {
-        eprintln!("[firstboot] usage: --bootctl PATH is needed");
+        say!("[firstboot] usage: --bootctl PATH is needed");
         return ExitCode::from(2);
     };
     let extras = args.settings.map(|settings_dir| Extras {
@@ -117,20 +127,20 @@ fn main() -> ExitCode {
     });
     let result = apply_all(&bootctl, &args.auth, args.owner, extras.as_ref());
     match result {
-        Ok((Outcome::Nothing, _)) => eprintln!("[firstboot] nothing to apply"),
+        Ok((Outcome::Nothing, _)) => say!("[firstboot] nothing to apply"),
         Ok((outcome, report)) => {
             if extras.is_some() {
                 report_settings(&report);
             }
             match outcome {
                 Outcome::Created(user) => {
-                    eprintln!("[firstboot] account {user} created, answers record wiped")
+                    say!("[firstboot] account {user} created, answers record wiped")
                 }
-                _ => eprintln!("[firstboot] account file exists, kept; answers record wiped"),
+                _ => say!("[firstboot] account file exists, kept; answers record wiped"),
             }
         }
         Err(e) => {
-            eprintln!("[firstboot] failed: {e}");
+            say!("[firstboot] failed: {e}");
             return ExitCode::FAILURE;
         }
     }

@@ -1,4 +1,5 @@
-//! Lokaler APIC (Zeitgeber, Interrupt-Quittung), ACPI-MADT (Prozessorkerne) und Start weiterer Kerne (SMP).
+//! Lokaler APIC (Zeitgeber, Interrupt-Quittung) und Start weiterer Kerne (SMP); die Prozessorkerne laut
+//! ACPI-MADT liefert `acpi.rs`.
 
 use crate::arch;
 use crate::paging::{rdmsr, wrmsr};
@@ -50,10 +51,11 @@ const FAST_DIV: u64 = 40;
 /// Fast interrupts of core 0 since its last counted tick.
 static FAST_SUB: AtomicU64 = AtomicU64::new(0);
 
-/// Cores sleeping in `idle` (one bit per core).
+/// Cores sleeping in `idle` or in a kernel wait (one bit per core): only for the time counts of
+/// [`tick`] (`/proc/stat`); who is woken is decided elsewhere (`proc::nap`, `irqwait`).
 static IDLE: AtomicU64 = AtomicU64::new(0);
 
-/// This core sleeps (`true`) or works again; see [`wake_waiters`].
+/// This core sleeps (`true`) or works again (time counts, see [`IDLE`]).
 pub fn set_idle(on: bool) {
     let bit = 1u64 << (crate::percpu::id() % 64);
     if on {
@@ -63,15 +65,51 @@ pub fn set_idle(on: bool) {
     }
 }
 
-/// Something that threads wait for happened (the GPU finished a job): their waits end at the
-/// next look, and sleeping cores are woken to look now.
+/// Something that threads blocked in the scheduler wait for happened (the GPU finished a job,
+/// input arrived, a group was thawed): their waits end at the next look, and **one** core that
+/// sleeps in the scheduler is woken to look now (`proc::nap::device`). That core's wake pass moves
+/// every thread whose wait ended; a further ready thread of another address space gets a core of
+/// its own from there (`nap::picked`). A core that waits for a disk inside the kernel
+/// (`irqwait::halt_unless`) is not woken – it waits for its device, which wakes it
+/// (`irqwait::Line::fired`).
+///
+/// Before (to 05.12.) this sent the wake-up to *all* other cores as soon as any one slept, and
+/// every disk interrupt came through here: 12–16 thousand wake-ups a second on an idle machine
+/// with 16 cores (`OFFEN-PLAN.md` 3.11).
 pub fn wake_waiters() {
-    EPOCH.fetch_add(1, Ordering::Relaxed);
-    let others = IDLE.load(Ordering::Relaxed) & !(1u64 << (crate::percpu::id() % 64));
-    if others != 0 {
-        // fixed delivery, assert, to all cores but this one
-        icr(0, crate::trap::VEC_WAKE as u32 | 1 << 14 | 0b11 << 18);
+    // (a locked add, a full barrier on x86; the waiters' conditions written before are visible
+    // to the core that is woken – see `nap::device` for the wake-up itself)
+    EPOCH.fetch_add(1, Ordering::SeqCst);
+    without_interrupts(crate::proc::nap::device);
+}
+
+/// Wake-ups (vector [`crate::trap::VEC_WAKE`]) sent to single cores since the start
+/// (`/proc/ultar/zeitplan`, `weck_ipi`).
+static WAKE_IPIS: AtomicU64 = AtomicU64::new(0);
+
+/// Sends the wake-up to the core with local APIC number `apic` and counts it. Interrupts must be
+/// off: in xAPIC mode the wake-up is two register writes that another one must not split.
+pub fn send_wake(apic: u32) {
+    WAKE_IPIS.fetch_add(1, Ordering::Relaxed);
+    icr(apic, crate::trap::VEC_WAKE as u32 | 1 << 14);
+}
+
+/// Wake-ups sent since the start ([`send_wake`]).
+pub fn wake_ipis() -> u64 {
+    WAKE_IPIS.load(Ordering::Relaxed)
+}
+
+/// Runs `f` with interrupts off and restores the interrupt flag afterwards.
+pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
+    let flags: u64;
+    // SAFETY: saves the flags and masks interrupts on this core; no memory is touched.
+    unsafe { core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags) };
+    let r = f();
+    if flags & (1 << 9) != 0 {
+        // SAFETY: interrupts were on before; turning them on again is what the caller had.
+        unsafe { core::arch::asm!("sti") };
     }
+    r
 }
 
 /// TLB shootdown: the generation asked for, and the one each core has flushed.
@@ -283,68 +321,6 @@ pub unsafe fn init() {
     crate::kprintln!("[apic] {} · Zeitgeber {} Hz{}", if X2.load(Ordering::Relaxed) { "x2APIC" } else { "xAPIC" }, HZ, "");
 }
 
-// ------------------------------------------------------------------ ACPI
-
-unsafe fn sig(p: u64) -> [u8; 4] {
-    core::ptr::read_unaligned(p as *const [u8; 4])
-}
-unsafe fn u32at(p: u64) -> u32 {
-    core::ptr::read_unaligned(p as *const u32)
-}
-unsafe fn u64at(p: u64) -> u64 {
-    core::ptr::read_unaligned(p as *const u64)
-}
-
-/// ACPI-Tabelle mit Signatur suchen
-pub unsafe fn find_table(rsdp: u64, want: &[u8; 4]) -> Option<u64> {
-    if rsdp == 0 {
-        return None;
-    }
-    let rev = *((rsdp + 15) as *const u8);
-    let (root, wide) = if rev >= 2 && u64at(rsdp + 24) != 0 { (u64at(rsdp + 24), true) } else { (u32at(rsdp + 16) as u64, false) };
-    let len = u32at(root + 4) as u64;
-    let n = (len - 36) / if wide { 8 } else { 4 };
-    for i in 0..n {
-        let t = if wide { u64at(root + 36 + i * 8) } else { u32at(root + 36 + i * 4) as u64 };
-        if t != 0 && &sig(t) == want {
-            return Some(t);
-        }
-    }
-    None
-}
-
-/// APIC-Kennungen aller eingeschalteten Prozessorkerne laut MADT
-pub unsafe fn madt_cpus(rsdp: u64) -> alloc::vec::Vec<u32> {
-    let mut v = alloc::vec::Vec::new();
-    let Some(m) = find_table(rsdp, b"APIC") else { return v };
-    let len = u32at(m + 4) as u64;
-    let mut p = m + 44;
-    while p + 2 <= m + len {
-        let typ = *(p as *const u8);
-        let l = *((p + 1) as *const u8) as u64;
-        if l < 2 {
-            break;
-        }
-        match typ {
-            0 => {
-                let fl = u32at(p + 4);
-                if fl & 3 != 0 {
-                    v.push(*((p + 3) as *const u8) as u32);
-                }
-            }
-            9 => {
-                let fl = u32at(p + 8);
-                if fl & 3 != 0 {
-                    v.push(u32at(p + 4));
-                }
-            }
-            _ => {}
-        }
-        p += l;
-    }
-    v
-}
-
 // ------------------------------------------------------------------ SMP
 
 /// Stack of each further core: its scheduler loop runs on it, with everything the loop does for a
@@ -505,6 +481,8 @@ extern "sysv64" fn ap_main() -> ! {
         crate::percpu::init(idx);
         arch::load_gdt_ap();
         arch::load_tss(idx);
+        // KPTI: PCID und TSS.RSP0 auf den Eintrittsstapel dieses Kerns (CR3 noch mit Kennung 0)
+        crate::kpti::kern_an(idx);
         arch::load_idt_ap();
         crate::trap::init_msrs();
         // Schutzbits und Speichertypen wie auf dem ersten Kern
@@ -539,7 +517,7 @@ pub fn icr(dest: u32, low: u32) {
 /// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
 pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let tramp_ok = tramp != 0;
-    let cpus = madt_cpus(rsdp);
+    let cpus = crate::acpi::madt_cpus(rsdp);
     *CPUS.lock() = cpus.clone();
     let me = id();
     let pml4 = crate::paging::kernel_pml4();

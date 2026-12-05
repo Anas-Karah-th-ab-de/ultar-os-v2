@@ -8,10 +8,15 @@
 # AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux); IMG=<esp
 # image>; SHOT=<png> (default out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
 # Last line: "FOREIGN-APP-KERN: ALLES OK" (and the screenshot to look at) or "FAIL  FOREIGN-APP-KERN".
+# The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
+# copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+AS_ROOT=()
+[ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ] || TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
+[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ] \
+  || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 if [ -z "${APP_BIN:-}" ]; then
@@ -21,7 +26,7 @@ if [ -z "${APP_BIN:-}" ]; then
     -p ultar-launcher --bin ultar-launcher --example foreignapp
   APP_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
-WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+WORK=$(mktemp -d); trap '"${AS_ROOT[@]}" rm -rf "$WORK"' EXIT
 truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
@@ -31,13 +36,13 @@ for b in ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/fo
 done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
 mkdir -p "$WORK/data/foreign"
-cp -a "$AREA/linux" "$WORK/data/foreign/linux"
+"${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
 cp "$AREA/mousepad.deb" "$WORK/data/mousepad.deb"
-size=$(( $(du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
+size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
 # every block group initialised (no uninit_bg/metadata_csum): the kernel's allocator takes free blocks
 # from initialised groups only, and `-d` fills the first ones
-mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 -d "$WORK/data" "$WORK/data.ext4" "${size}M"
-rm -rf "$WORK/data"
+"${AS_ROOT[@]}" mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 -d "$WORK/data" "$WORK/data.ext4" "${size}M"
+"${AS_ROOT[@]}" rm -rf "$WORK/data"
 python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
 rm -f "$WORK/data.ext4"
 SHOT="${SHOT:-out/foreign-app-kern.png}"

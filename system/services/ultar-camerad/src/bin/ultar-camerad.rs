@@ -4,7 +4,7 @@
 //! ```text
 //! ultar-camerad --bus PATH --socket PATH --device NODE [--device-full NODE]
 //!               [--native-socket PATH] [--allow-service UID:NAME[,UID:NAME]]
-//!               [--log-socket PATH] [--token-file PATH]
+//!               [--grants PATH] [--log-socket PATH] [--token-file PATH]
 //! ```
 //! * `--socket` is the stream socket; its directory (made by the service manager) is what
 //!   the launcher binds into the cells of apps from other systems.
@@ -12,6 +12,8 @@
 //!   directory is bound into the cells of the apps that declare the camera.
 //! * `--allow-service` names system services allowed for good by user id, with the name the
 //!   green mark shows (a video call: `829:phone`).
+//! * `--grants` is the file where the system apps the person allowed "always" are kept
+//!   (without it the answers last while the service runs).
 //! * `--device` is the kernel's camera node with the small picture, `--device-full` the
 //!   node with the full picture. With `--device` the service keeps the kernel right
 //!   `camera` and nothing else.
@@ -36,6 +38,7 @@ fn main() -> ExitCode {
             "device-full",
             "native-socket",
             "allow-service",
+            "grants",
         ],
         Some(RightSet::of(&[Right::Camera])),
         |args, _| {
@@ -48,6 +51,7 @@ fn main() -> ExitCode {
                 .map(ultar_camerad::service::services)
                 .unwrap_or(Some(Vec::new()))
                 .ok_or(Msg::BadArguments)?;
+            let grants = ultar_camerad::grants::Grants::load(args.path("grants").map_err(bad)?);
             let shared = Arc::new(Shared::with_services(services));
             let node = small.clone();
             let mut engine =
@@ -56,11 +60,10 @@ fn main() -> ExitCode {
                 engine.listen(&native).map_err(|_| Msg::State)?;
             }
             // the Ultar kernel has the node only while a camera is connected
-            Ok(CameraService::new(
-                engine,
-                shared,
-                Box::new(move || node.exists()),
-            ))
+            Ok(
+                CameraService::new(engine, shared, Box::new(move || node.exists()))
+                    .with_grants(grants),
+            )
         },
     )
 }

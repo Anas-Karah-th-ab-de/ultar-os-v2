@@ -2,7 +2,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::mem::alloc_pages;
+use crate::iommu::dma_alloc;
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -33,8 +33,8 @@ impl Driver for Drv {
         let q = t.queue(0, 64)?;
         t.ready();
         let sectors = t.dev_r32(0) as u64 | (t.dev_r32(4) as u64) << 32;
-        let req = alloc_pages(1).ok_or("kein Speicher")?;
-        let data = alloc_pages(16).ok_or("kein Speicher")?;
+        let req = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
+        let data = dma_alloc(t.dma, 16).ok_or("kein Speicher")?;
         let mut bl = BLOCK.lock();
         let name = format!("vd{}", (b'a' + bl.len() as u8) as char);
         crate::kprintln!("[virtio-blk] {name}: {} MB", sectors / 2048);

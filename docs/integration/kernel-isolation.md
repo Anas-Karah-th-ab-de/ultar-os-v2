@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zelltest`, `zell-ext4.sh` in `ci.sh`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` on the device is not recorded
+Status: 2026-12-05 · checked against `main` e1545925 · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest` in `ci.sh`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -8,7 +8,8 @@ Stage 1 of process isolation (`docs/PLAN.md` §3.7): mount namespaces, pid names
 per-process rights, with escape tests. A launcher builds a cell from them: a process that sees only its own file
 tree and its own processes and holds only the rights it was left. Later stages build on it: resource groups
 (`kernel-memory-groups.md`), identities (`kernel-identities.md`), network isolation (`zell-netz.md`), single-file
-binds and `cell_chown` (`zell-chown.md`).
+binds and `cell_chown` (`zell-chown.md`), and the system call filter per process (security roadmap S4, section
+"System call filter" below).
 
 ## Structure
 
@@ -54,6 +55,43 @@ Changed:
 
 Defaults: every program started by the kernel has all rights, the initial namespaces and root `/`; for such a
 process path resolution is the same lexical normalisation as before (no extra lookups).
+
+### System call filter (security roadmap S4, 2026-12-05)
+
+An **allowlist per thread**: a bitmap over the call numbers 0–511 (`ultar_sysfilter::Filter`, 64 bytes). The logic
+(bitmap, profiles, "only narrower", inheritance) is the pure, host-tested crate `system/core/ultar-sysfilter`
+(`no_std`, 7 unit tests); the kernel part is `src/isolation/sysfilter.rs`.
+
+| Piece | Where | What |
+|---|---|---|
+| `Proc.sysfilter: Option<Arc<Filter>>` | `src/proc.rs` | `None` = unfiltered (everything the kernel starts); `clone` (thread or process) copies the parent's `Arc`, `execve` keeps it |
+| check | `proc::on_syscall` | in the lookup of the calling thread it does anyway (under `PROCS`, no lock of its own): one bit test; the result goes to `syscall::dispatch(f, allowed)`, whose first arm answers a refused call with `EPERM` before anything else runs. `syscall` and `int 0x80` both enter here |
+| `prctl(PR_ULTAR_SYSCALLS_LIMIT 0x554c5205, ptr)` | `isolation/sysfilter.rs` | new filter = the 64-byte bitmap at `ptr`, only if it is a subset of the current one; a wider one is `EPERM` and changes nothing; bad pointer `EFAULT` |
+| `prctl(PR_ULTAR_SYSCALLS_PROFILE 0x554c5206, n)` | same | current filter ∩ profile `n` (1 = `app`); unknown number `EINVAL`; can only narrow |
+| `prctl(PR_ULTAR_SYSCALLS_GET 0x554c5207, ptr)` | same | 0 unfiltered / 1 filtered; with `ptr` ≠ 0 the bitmap is written there |
+| log | same | `[filter] <pid> <name>: Aufruf <nr> verweigert (EPERM, <n> insgesamt)`, at most 8 lines per second, the rest only counted |
+| `/proc/<pid>/status` `Seccomp:` | `src/procfs.rs` | 0 without, 2 with a filter (as Linux) |
+| `/proc/ultar/rechte` column `filter` | same | number of allowed calls, `-` = none |
+
+Profile `app` (`Profil::App`): every number Linux x86_64 has assigned (0–334, 424–469) except 67 calls an app never
+needs – `ptrace`, `process_vm_readv/writev`, `kcmp`, `pidfd_getfd`, `process_madvise`; `mount`, `umount2`,
+`pivot_root`, `chroot`, `unshare`, `setns`, the new mount API (`open_tree`, `move_mount`, `fsopen`, `fsconfig`,
+`fsmount`, `fspick`, `mount_setattr`, `open_tree_attr`); `init_module`, `finit_module`, `delete_module`, `kexec_*`;
+`reboot`, `swapon/off`, `iopl`, `ioperm`, `syslog`, `acct`, `quotactl(_fd)`, setting the clock and host names;
+`bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, `name_to_handle_at`/`open_by_handle_at`, the key ring, and
+the dead legacy calls (list: `APP_VERBOTEN` in the crate). 314 numbers stay allowed. `clone3`, `statx`, `rseq` and
+other calls the kernel may not have stay allowed on purpose: the C library takes its fallback only on `ENOSYS`,
+never on `EPERM`. Numbers nobody assigned (335–423, 470 and above, x32 numbers) are refused.
+
+Who sets it: the app launcher in stage 2 of every app cell on the Ultar kernel, last in `confine` (after the view,
+the ids and the rights, which need calls the profile forbids; `--syscalls app`, `CellLimits.syscalls`, read back
+with `PR_ULTAR_SYSCALLS_GET`), and `ultar-init --launch` for every service whose file says `syscalls = "app"`
+(last step before `execve`, only on a kernel with rights). Shipped with it: `logd`, `bus`, `settingsd`.
+
+Why per thread and not per group: only the thread itself changes its filter, so the bit test needs no
+synchronisation with siblings on other cores (Linux seccomp without `TSYNC` behaves the same). Why no
+`no_new_privs` requirement: the kernel honours no set-id bits (`cred.rs`), so a filter cannot be used to make a
+privileged program fail half way.
 
 ### Design (stage 1)
 
@@ -255,7 +293,10 @@ base for paths; a namespace handle is only usable with `MOUNT`). A launcher clos
 
 ### Limits
 
-* Out of scope of this stage: uts/ipc/user/dev namespaces, system-call filter (OFFEN-PLAN C), profiles. User and
+* Out of scope of this stage: uts/ipc/user/dev namespaces, profiles. The system call filter came later (section
+  "System call filter"): numbers only, no argument checks (`clone` flags, `ioctl` requests, `prctl` options pass
+  if the number does); one profile (`app`); `unshare` with `CLONE_NEWNET` is refused in a filtered cell, so a
+  cell must make its namespaces before the filter (the launcher does). User and
   group ids came later (`kernel-identities.md`).
   (Network namespaces and the "internet only" barrier came later – `zell-netz.md`.)
   (The group tree with memory and process limits came with stage 2 – `kernel-memory-groups.md`; a cell can
@@ -305,6 +346,22 @@ fork/exec/kill/wait inside the cell (pid 2, parent 1), pid 1 shielded from `SIGK
 ends the rest of the cell, the host sees real pids and can `setns` into the cell, `unshare(CLONE_NEWPID)`,
 six cells at once (20 rounds each of files, links and forks) see only themselves.
 
+System call filter: `user/filtertest.c` (`FILTERTEST: ALLES OK`, step of `ci.sh`, QEMU TCG 2026-12-05, 25 checks):
+profile `app` refuses `mount`, `umount2`, `pivot_root`, `chroot`, `unshare`, `setns`, `ptrace`, the module and
+`kexec` calls, `bpf`, `io_uring_setup`, `open_by_handle_at`, `settimeofday`, `swapon`, `iopl`, `keyctl`, `reboot`
+(with its magic numbers), 400, 600, `1<<30` and −1 with `EPERM`; files, `mmap`, `socketpair`, the clock, `getpid`
+and `prctl` still work; a forked child, a thread and the program after `execve` carry the same bitmap; a wider
+bitmap (all bits, or one bit more) is `EPERM` and changes nothing, a narrower one holds, taking a bit back is
+`EPERM`, the profile again keeps the narrower set; the unfiltered parent is untouched; `/proc/self/status` shows
+`Seccomp: 0`/`2`. Fuzzing: 16 batches of 250 random numbers (0–1023, every 16th any 64-bit value) with random
+arguments, as user 65534 without rights in a pid namespace of its own, each batch ended after 1 s; every number
+outside the filter came back `EPERM` (counted in shared memory, also for batches a signal ended) and the kernel
+went on. With the filter on: `init-e2e.sh` (`logd`, `bus`, `settingsd` show 314 allowed calls in
+`/proc/ultar/rechte`, `devd` none; all end with code 0) and `launcher-e2e.sh` (the test app reports `syscalls=app`;
+the attack app's `unshare` and `mount` are logged as refused). Unit tests: `cargo test -p ultar-sysfilter`
+(inheritance, only narrower, unknown numbers refused, profile contents), `ultar-init` (service file key
+`syscalls`), `ultar-launcher` (`--syscalls` on the cell command line).
+
 `zelltest` (129 checks at the time of this stage, `ZELLTEST: ALLES OK`) and `tools/kern-test/zell-ext4.sh`
 (`ZELLTEST-EXT4: ALLES OK`) are steps of `tools/kern-test/ci.sh`; `zelltest` is also part of the hardware self
 test. The gate of the stage ran three times at `SMP=2` and once at `SMP=4` in QEMU (TCG). `qtest.py` decodes the
@@ -313,4 +370,4 @@ serial log incrementally since then (a UTF-8 character split across two reads ha
 ## Open
 
 * OFFEN-PLAN 3.13 – `symlink()` outside a cell's private tmpfs gives `EPERM`.
-* OFFEN-PLAN C – system-call filter per cell (no code).
+* OFFEN-PLAN 7.13 – system call filter: remaining services and cells, argument checks.

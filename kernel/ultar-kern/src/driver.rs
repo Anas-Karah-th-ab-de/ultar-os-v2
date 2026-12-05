@@ -59,6 +59,11 @@ pub trait BlockDev: Send {
     fn runs(&self) -> Option<alloc::sync::Arc<crate::lvm::Runs>> {
         None
     }
+    /// The checked view of a system partition (`verity.rs`): its sectors are read only through
+    /// [`read_dev`], each 4 KiB block checked against the hash tree; it is never written.
+    fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
+        None
+    }
     /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
     /// `None` where the driver does not know one (`/proc/ultar/ident`).
     fn serial(&self) -> Option<String> {
@@ -72,6 +77,9 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
     if let Some(runs) = dev.runs() {
         return runs.read(bl, lba, buf);
     }
+    if let Some(v) = dev.verity() {
+        return v.read(bl, lba, buf);
+    }
     match dev.mapping() {
         None => dev.read(lba, buf),
         Some(m) => m.read(bl, lba, buf),
@@ -81,6 +89,9 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    // the ext4 metadata cache drops what this write changes (before it, under this lock: a
+    // reader cannot put the old content back in between, `ext4::CACHE`)
+    crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
     match dev.mapping() {
         None => dev.write(lba, data),
         Some(m) => m.write(bl, lba, data),

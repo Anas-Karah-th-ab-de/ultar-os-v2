@@ -42,6 +42,7 @@ pub mod cell;
 pub mod clean;
 pub mod cleanup;
 pub mod config;
+pub mod confirm;
 pub mod datadir;
 pub mod defaults;
 pub mod error;

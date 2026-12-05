@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`)
+Status: 2026-12-05 · checked against `main` e1545925 · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -14,7 +14,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 
 | Where | What |
 |---|---|
-| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs`, `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs` |
+| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs` (+ `handover/`: `answer.rs`, `pick.rs`, `receive.rs`, `save.rs`, `tests.rs`), `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs` |
 | `system/hal/ultar-sys` | module `cell`: `unshare` (namespace flags only), private mounts, tmpfs, read-only/no-exec binds, proc, devtmpfs, `pivot_root`, detach, `send_signal`, `reap_any`; the device nodes a cell may see. `rustix` feature `mount` |
 | `system/core/ultar-bus` | contracts `messages::launcher` (calls below, error codes), `launcher_files.rs` (open files), `launcher_space.rs` (room on the device) |
 | `system/core/ultar-pkg` | `verify_manifest_bytes` (the **signed** manifest bytes); `permissions` may be the `[permissions]` table of the app rules (packing/signing such manifests failed before) |
@@ -56,10 +56,10 @@ user's file areas for system apps (§8).
 | `stop {app, role}` | shell, admin | `{state}` – `SIGTERM`, after `stop_grace_ms` `SIGKILL` (ends the cell) |
 | `permissions {app}` | shell, admin | `{declared: [{name, granted}], bus, files}` |
 | `grant / revoke {app, permission}` | shell, admin | `{granted, stopped}` – revoking stops the app's running instances |
-| `install {package}` | admin (+ `launcher.admin`) | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
-| `uninstall {app, keep_data}` | admin (+ `launcher.admin`) | `{stopped}` |
-| `free_items {}` | store, admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
-| `free {items: [{kind, app}]}` | store, admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `install {package}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first – "The Store's changes") | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
+| `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
+| `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
+| `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -220,13 +220,52 @@ disk blocks instead of file lengths; untested on a device and on the Ultar kerne
   at ≤ 16 384 entries of the root, lists ≤ 256 items and measures for ≤ 150 ms (an item it did not
   reach has `bytes: None`); `free` takes ≤ 256 items (more, or an invalid id: error 11, nothing
   freed) and removes ≤ 100 000 entries. Installations and these two calls exclude each other
-  (`Launcher::programs`). Callers need `launcher.admin`, like `uninstall`.
+  (`Launcher::programs`). Callers need `launcher.admin` or `launcher.store`, like `uninstall`.
 * **Topic `launcher.progress {package, app, percent}`** (not retained): published while `install`
   reads the package – the signature check is percent 0–50, the unpacking 50–100, each by the bytes
   of the package read; at most once per percent and without waiting for the broker. `package` is
   the path the caller named, `app` is empty until the signature was verified. The answer of the
   call says how it ended. The call model is unchanged: `install` is still one call that answers at
   the end.
+
+### The Store's changes (`src/confirm.rs`, OFFEN-PLAN 2.11)
+
+`launcher.admin` is the administrator's tools' alone (`system.admin`, `ulaunch`). The Store holds the
+narrower pseudo method `launcher.store`: `install`, `uninstall`, `free_items`, `free`. For a caller
+with `launcher.store` and without `launcher.admin` the launcher asks an administrator in the system
+dialog (`sysdialog.authenticate`, version 2, bound to the change – see below; the password goes from the
+dialog to `auth.verify`) before
+
+* it installs a **new** app or language pack (also one removed earlier with its data kept),
+* it installs an **update that wants more** than the installed version (`confirm::widens`: a permission,
+  a bus call, a file area or a kernel right more; the network or the local network where it had none;
+  a background service where it had none – version, limits and opening details are no rights),
+* it **removes** an app or language pack (with or without its data).
+
+An update without new rights goes through without a question: the launcher takes it only from the same
+signer and never in a lower version (`may_replace`), and the app keeps no more than it had – a question
+for every update of every app (the Store's background service installs updates by itself) would come so
+often that people confirm without reading. The package is verified first and stays open while the
+question waits, so what is installed is what was asked about; the lock of the program tree is not held
+meanwhile. Cancelled, not answered in time (55 s), or no dialog on the bus: error 16 (`ERROR_DECLINED`),
+nothing installed or removed; an unknown app or a base app is answered without a question.
+
+The question is bound to the change it asks about (version 2 of `sysdialog.authenticate`):
+`Change::subject` makes an `ActionSubject` whose tool is the kind of change and at the same time the text
+key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`) and whose arguments are app and
+version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
+only when it is "authorised" **and** carries a grant for the digest of this very change, issued after the
+question, at most a minute old and not used before (`ultar_bus::messages::sysdialog::grant::Ledger`, the
+same check the helper `ultar-agentd` makes); an "authorised" without a fitting grant (an answer of
+version 1, a grant for another app, version or kind) changes nothing. The question
+waits on a thread of its own (`ultar-launcher-confirm`), at most two at once (more: error 13), so `start`,
+`stop` and `list` go on. The texts are the catalog part `ultar-bus-launcher`
+(`launcher.confirm.install|update|uninstall|uninstall.keep`, loaded by the desktop and the phone shell);
+the dialog names the Store as the one asking. The log keeps `launcher.confirmed` / `launcher.declined`
+with the caller, the app and the kind of change.
+
+Version 2 of `sysdialog.authenticate` (bound to the action, subject and grant – a parallel branch)
+changes only `confirm::ask`: the subject is made from `confirm::Change`, the grant is checked there.
 
 ### Default apps, autostart, downloads clean-up
 
@@ -282,7 +321,7 @@ uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
   the user's choice per area), `removable` (volume service), files of one app are `0600` (umask 077) for the
   others.
 
-### Handing over one open file (`src/handover.rs`)
+### Handing over one open file (`src/handover.rs`, `src/handover/`)
 
 The launcher reaches the person's file areas; the device mesh and apps without areas do not. The launcher opens
 exactly one file and its answer carries the open descriptor – the receiver never gets a path, a folder or a wider
@@ -414,7 +453,11 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 ### Limits
 
 * **Ultar kernel gaps:** no single-file bind (whole `devtmpfs`; `/dev/console` and `/dev/tty` are `0666` there),
-  no CPU limit, no seccomp-like call filter on either kernel.
+  no CPU limit. System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since
+  2026-12-05 (stage 2 sets it last in `confine`, `--syscalls app`; refused calls are `EPERM`;
+  `kernel-isolation.md` "System call filter"; QEMU: `launcher-e2e.sh`, the test app reports `syscalls=app`).
+  Apps outside a cell, the install cells of foreign packages (`jobs.rs`) and Linux hosts have none
+  (OFFEN-PLAN 7.13).
 * Linux without a cgroup2 memory controller (this machine): memory limit not testable here (refused unless
   `groups` accepted); `RLIMIT_NPROC` bounds processes per app uid there. The memory attack runs in QEMU only.
 * `noexec`: the kernel has the mount flag (`kernel/ultar-kern/src/isolation/mount.rs`); that an app cannot run what
@@ -462,6 +505,10 @@ Tests in the tree (not run again on 2026-12-05):
   `setuid(0)`, Ultar rights, `unshare`, `mount`, writes to `/usr` and `/`, a root `0600` socket in a shared dir
   and one outside the view, the host's loopback, fork bomb (stops at 14 of 64 with `pids = 16`) – all blocked,
   the victim runs on, its secret unchanged, limits in the group; network only with the permission.
+* the Store's changes (`tests/store_confirm.rs`, `src/confirm.rs`): a stand-in system dialog; a new app,
+  an update with a bus call more and a removal are asked about, a no leaves version and data as they were,
+  a yes installs/removes; an update without new rights and the administrator's installation are not asked
+  about; an unknown app is answered without a question. Linux, 2026-12-05.
 * bus (`tests/bus.rs`): `ulaunch` as administrator and as shell; the shell cannot install/uninstall even with a
   policy line for `launcher.install` (no `launcher.admin`); a version-1 `start` is still answered; a version-2
   `start` with an undeclared URI is `11`.
@@ -476,7 +523,7 @@ Tests in the tree (not run again on 2026-12-05):
   the launcher's own run, `EDQUOT`.
 * large packages (`tests/large_package.rs`, 4 tests; `a_package_above_64_mib_installs` with 72 MiB is `#[ignore]`
   and was run by hand).
-* open files (`tests/handover.rs`, 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
+* open files (`tests/handover.rs` 10 and `tests/handover_apps.rs` 7, shared setup `tests/handover_world/`; until 2026-12-05 one file with 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
 * light sleep: `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
   the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
   start/stop/hard end/shutdown/end of a held cell, who may sleep). The reports: `src/sleep/reports_tests.rs`
@@ -505,8 +552,8 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, silence before the answer of `install`; store paths untested
-  on the device.
+- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, silence before the answer of `install`, the broker's 60 s
+  for an answer after a question; store paths and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.
@@ -521,3 +568,5 @@ Tests in the tree (not run again on 2026-12-05):
   Ultar kernel (`docs/integration/zell-netz.md`).
 - 2026-12-05: open files against tickets, `pick` for four apps, `save_begin` / `save_end`; packages are checked and
   unpacked piece by piece (before: whole in memory, 256 MiB).
+- 2026-12-05: the Store's changes (OFFEN-PLAN 2.11): `launcher.store` instead of `launcher.admin`, the question in
+  the system dialog before a new app, an update with new rights and a removal (`src/confirm.rs`, error 16).

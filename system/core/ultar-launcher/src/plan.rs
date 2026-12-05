@@ -286,12 +286,12 @@ fn foreign_cell(
 }
 
 /// The kernel rights an app keeps (`declared` in its manifest, `allowed` by its profile),
-/// and whether it declares the camera. The camera is never kept: the camera service alone
-/// opens it; an app that declares it gets the service's socket ([`camera_socket`]).
-pub fn kept_rights(declared: u64, allowed: u64) -> (u64, bool) {
-    let rights = declared & allowed;
-    let camera = rights & crate::perm::KERNEL_CAMERA != 0;
-    (rights & !crate::perm::KERNEL_CAMERA, camera)
+/// and whether it gets the camera service's socket (it declares the camera as a device and
+/// its profile offers it). The kernel right `camera` is never kept: the camera service
+/// alone opens the camera ([`camera_socket`], OFFEN-PLAN 7.10).
+pub fn kept_rights(declared: u64, allowed: u64, camera: bool, offered: bool) -> (u64, bool) {
+    let rights = declared & allowed & !crate::perm::KERNEL_CAMERA;
+    (rights, camera && offered)
 }
 
 /// The camera service's directory `dir` as an app sees it: bound into its cell (the bind)
@@ -321,7 +321,7 @@ pub(crate) fn prepare(
     // `[open] page_arg`: the page of the URI as the app's own argument (checked words only).
     if let (Role::Ui, Some(arg), Some(page)) = (
         role,
-        manifest.open_page_arg.as_ref(),
+        manifest.open.page_arg.as_ref(),
         opening.uri.as_deref().and_then(crate::open::page),
     ) {
         program.args.push(arg.clone());
@@ -359,7 +359,12 @@ pub(crate) fn prepare(
     datadir::ensure_private_dir(&root).map_err(|_| LaunchError::StartFailed)?;
     let group_dir = group(core, id, role, limits.memory_bytes, limits.pids)?;
     let dev = dev_mode(cell, platform);
-    let (keep, camera) = kept_rights(manifest.kernel_rights, profile.kernel_rights);
+    let (keep, camera) = kept_rights(
+        manifest.kernel_rights,
+        profile.kernel_rights,
+        manifest.camera,
+        profile.camera,
+    );
     // the apps' bus socket only for an app whose signed manifest declares bus access (the broker
     // knows it by its user id from the launcher's app map; nobody else is let in there)
     let mut shares = core.config.shares.clone();
@@ -436,6 +441,8 @@ pub(crate) fn prepare(
             tmp_bytes: limits.tmp_bytes,
             drop_rights: platform.ultar.then_some(!keep),
             nproc: Some(u64::from(limits.pids)),
+            // every app in a cell on the Ultar kernel: the profile "app" (security roadmap S4)
+            syscalls: (platform.ultar && cell).then_some(ultar_sys::sysfilter::Profil::App),
         },
         foreign: ForeignBinds::default(),
         program,

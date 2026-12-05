@@ -2,9 +2,10 @@
 //! (mice, absolute tablets such as QEMU's `usb-tablet`) is read in report protocol and its reports go
 //! to the device's own input node (`input.rs`).
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::hid::{self, Layout};
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
-use crate::mem::alloc_pages;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
@@ -41,7 +42,7 @@ pub(super) fn any(hc: usize) -> bool {
 /// Set up interface `d` of the device in `slot` if it is a pointing device; `Ok(None)`: it is not.
 pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> Result<Option<String>, String> {
     let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { return Ok(None) };
-    let buf = alloc_pages(1).ok_or("no memory")?;
+    let buf = dma_alloc(hc.dma, 1).ok_or("no memory")?;
     // GET_DESCRIPTOR (HID report descriptor) of the interface
     // a wireless receiver may not answer right after it was configured: ask up to three times
     let mut n = 0;
@@ -55,7 +56,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
     // SAFETY: `buf` is a fresh page of this driver; the device wrote `n` <= 4096 bytes into it.
     let desc = unsafe { core::slice::from_raw_parts(buf as *const u8, n.min(4096)) };
     let Some(layout) = hid::parse(desc) else {
-        crate::mem::free_page(buf);
+        free_dma_page(buf);
         return Ok(None);
     };
     let dci = (addr as u32 & 0xf) * 2 + 1;
@@ -123,7 +124,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = PTRS.lock();
     for p in list.iter().filter(|p| p.hc == hc.index && p.slot == slot) {
-        crate::mem::free_page(p.buf);
+        free_dma_page(p.buf);
     }
     list.retain(|p| !(p.hc == hc.index && p.slot == slot));
 }

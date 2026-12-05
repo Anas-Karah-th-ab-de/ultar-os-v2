@@ -74,7 +74,9 @@ start page).
   the raw disk on NVMe, the `.vmdk` on NVMe with the VMware SVGA II adapter, the `.vmdk` on AHCI. Verdict
   `VMWARE-CHECK: OK` needs the `[boot] slot` line of the loader, `ready` of the six services, `start` of
   both windows, `settled`, no refused or ended service, no panic, no virtio device, and at least 1 000 pixels
-  of each window colour on the screenshot.
+  of each window colour on the screenshot. A one-time step (`oneshot = true`: the app installations, `ident`,
+  `firstboot`) ends on purpose: its exit line with `code=0` and the mark `one-time step done` that ultar-init
+  writes for every oneshot unit is not counted as ended; another code or a signal is.
 
 ### Installation machine
 

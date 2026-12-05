@@ -1,9 +1,45 @@
 //! Waiting for descriptors to become readable.
 
 use crate::Errno;
-use rustix::event::{poll, PollFd, PollFlags, Timespec};
-use std::os::fd::BorrowedFd;
+use rustix::event::{eventfd, poll, EventfdFlags, PollFd, PollFlags, Timespec};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::Duration;
+
+/// A descriptor that one thread makes readable to wake another that waits in `poll` beside other
+/// descriptors (an eventfd): a queue in memory (a channel) has no descriptor of its own, its
+/// sender rings the bell after each item. The waiter calls [`Bell::quiet`] *before* it takes the
+/// items, so an item that comes after that rings again and no wake-up is lost.
+#[derive(Debug)]
+pub struct Bell {
+    fd: OwnedFd,
+}
+
+impl Bell {
+    /// A new bell, quiet.
+    pub fn new() -> Result<Self, Errno> {
+        let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
+        Ok(Self { fd })
+    }
+
+    /// Makes the bell readable (until [`Bell::quiet`]). Never blocks.
+    pub fn ring(&self) {
+        // (a full counter – 2^64 - 2 rings unread – still leaves it readable)
+        let _ = rustix::io::write(&self.fd, &1u64.to_ne_bytes());
+    }
+
+    /// Takes all rings: the bell is not readable afterwards until it rings again. Returns whether
+    /// it had rung.
+    pub fn quiet(&self) -> bool {
+        let mut buf = [0u8; 8];
+        matches!(rustix::io::read(&self.fd, &mut buf), Ok(8))
+    }
+}
+
+impl AsFd for Bell {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
+    }
+}
 
 /// Events that count as "readable": data, end of file, error, hang-up.
 fn ready_flags() -> PollFlags {

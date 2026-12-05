@@ -264,7 +264,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("anzeige [BxH]  Auflösung zeigen/umstellen (auch: bildschirm);  ton [hz] [ms]  Prüfton;  smbus [adr reg];  zufall");
             kprintln!("platten       Datenträger (platten irq [nvme|ahci=auto|on|off]);  partitionen <n>;  lesen <n> <sektor>");
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
-            kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit");
+            kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit;  iommu [probe]");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
             kprintln!("verbund [an|aus]  Ultar-Verbund: Schalter und Geräte im Netz (auch /proc/ultar/verbund)");
             kprintln!("dateien [pfad]  Dateibaum (FAT der Startpartition + RAM);  zeige <datei>");
@@ -303,6 +303,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         "zeige" => {
             let p = crate::fs::normalize(&cwd(), args.first().copied().unwrap_or(""));
+            if matches!(crate::fs::open(&p), Some(crate::fs::Node::Dev(crate::fs::EIO_NODE))) {
+                kprintln!("{p}: E/A-Fehler (EIO)");
+                return;
+            }
             match crate::fs::read_all(&p) {
                 Some(d) => kprint!("{}", String::from_utf8_lossy(&d[..d.len().min(16384)])),
                 None => kprintln!("{p}: nicht gefunden"),
@@ -313,6 +317,21 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             let word = args.get(1).copied().unwrap_or("");
             crate::syscall::trace_errors(Some(word));
             kprintln!("Spur der fehlschlagenden Systemaufrufe an ({})", if word.is_empty() { "alle Prozesse" } else { word });
+        }
+        // read throughput of one file from its disk (the measurement of the verified start, OFFEN-PLAN 7.3):
+        // file data is not cached, so every call reads (and on a verified slot checks) all of its blocks
+        "lesezeit" => {
+            let p = crate::fs::normalize(&cwd(), args.first().copied().unwrap_or(""));
+            let t0 = crate::arch::rdtsc();
+            let node = crate::fs::open(&p);
+            let us = crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
+            match node {
+                Some(crate::fs::Node::File(d)) => {
+                    kprintln!("lesezeit {p}: {} Bytes in {us} us ({} MB/s)", d.len(), if us == 0 { 0 } else { d.len() as u64 / us })
+                }
+                Some(crate::fs::Node::Dev(crate::fs::EIO_NODE)) => kprintln!("{p}: E/A-Fehler (EIO)"),
+                _ => kprintln!("{p}: keine Datei"),
+            }
         }
         "spur" => {
             let on = args.first() != Some(&"aus");
@@ -450,6 +469,21 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             Err(e) => kprintln!("{e}"),
         },
         "sicherheit" => kprint!("{}", crate::sicherheit_text()),
+        // DMA domains per device and the transition list (same text as /proc/ultar/iommu)
+        "iommu" => {
+            if args.first().copied() == Some("probe") {
+                // isolation check: virtio-rng is offered a page outside its domain (the device is
+                // switched off afterwards)
+                match crate::drivers::virtio_rng::dma_probe() {
+                    None => kprintln!("iommu probe: kein virtio-rng"),
+                    Some(kept) => {
+                        crate::iommu::report();
+                        kprintln!("iommu probe: fremde seite {}", if kept { "unberuehrt (getrennt)" } else { "BESCHRIEBEN (nicht getrennt)" });
+                    }
+                }
+            }
+            kprint!("{}", crate::iommu::text())
+        }
         // resource groups: use, limits and the dynamic rules (same text as /proc/ultar/gruppen)
         "gruppen" => kprint!("{}", crate::groups::files::table()),
         "verbund" => {

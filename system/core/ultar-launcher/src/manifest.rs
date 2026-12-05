@@ -156,6 +156,8 @@ struct RawPermissions {
     ui: Vec<String>,
     #[serde(default)]
     kernel: Vec<String>,
+    #[serde(default)]
+    devices: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -217,6 +219,19 @@ pub struct Requested {
     pub pids: Option<u32>,
 }
 
+/// What an app opens (`[open]` of its manifest).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Opens {
+    /// URI schemes the app opens (`[open] schemes`).
+    pub schemes: Vec<String>,
+    /// The app opens more than one window (`[open] multi_window`).
+    pub multi_window: bool,
+    /// The app takes the page of a URI as an argument (`[open] page_arg`, e.g. `--area`):
+    /// a start with `<scheme>://<page>[/...]` appends `<page_arg> <page>` to its program's
+    /// arguments (see `open::page`); the URI itself is still handed over as data.
+    pub page_arg: Option<String>,
+}
+
 /// A checked manifest.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Manifest {
@@ -240,18 +255,16 @@ pub struct Manifest {
     pub files: Vec<String>,
     /// Kernel rights it asks for (bit mask).
     pub kernel_rights: u64,
+    /// It uses the camera (`[permissions] devices = ["camera"]`): no kernel right – the
+    /// launcher gives it the camera service's socket, and `ultar-camerad` asks the person
+    /// once per app and shows the green mark (OFFEN-PLAN 7.10).
+    pub camera: bool,
     /// Limits it asks for.
     pub limits: Requested,
     /// The `publisher` the manifest names, if any.
     pub publisher: Option<String>,
-    /// URI schemes the app opens (`[open] schemes`).
-    pub open_schemes: Vec<String>,
-    /// The app opens more than one window (`[open] multi_window`).
-    pub multi_window: bool,
-    /// The app takes the page of a URI as an argument (`[open] page_arg`, e.g. `--area`):
-    /// a start with `<scheme>://<page>[/...]` appends `<page_arg> <page>` to its program's
-    /// arguments (see `open::page`); the URI itself is still handed over as data.
-    pub open_page_arg: Option<String>,
+    /// What the app opens (`[open]`).
+    pub open: Opens,
     /// An app from another system that may also reach the local network
     /// (`[foreign] lan`, `foreign.rs`); always `false` for native apps.
     pub lan: bool,
@@ -266,6 +279,18 @@ pub fn normalised_absolute(path: &str) -> bool {
         && path[1..]
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn opens(raw: RawOpen) -> Result<Opens, ManifestError> {
+    Ok(Opens {
+        schemes: crate::open::schemes(raw.schemes)?,
+        multi_window: raw.multi_window,
+        page_arg: match raw.page_arg {
+            Some(a) if crate::open::page_arg_ok(&a) => Some(a),
+            Some(_) => return Err(ManifestError::Permission),
+            None => None,
+        },
+    })
 }
 
 fn program(exec: String, args: Vec<String>) -> Result<Program, ManifestError> {
@@ -314,6 +339,14 @@ fn declared(raw: &RawPermissions) -> Result<(PermissionSet, bool), ManifestError
         }
     }
     Ok((set, allowed))
+}
+
+/// The devices of `[permissions] devices`: only `camera` is known; whether it is named.
+fn devices(names: &[String]) -> Result<bool, ManifestError> {
+    if names.len() > 1 || names.iter().any(|n| n != "camera") {
+        return Err(ManifestError::Permission);
+    }
+    Ok(!names.is_empty())
 }
 
 fn version_ok(version: &str) -> bool {
@@ -396,15 +429,10 @@ impl Manifest {
             files: name_list(raw.permissions.files)?,
             kernel_rights: kernel_rights(&raw.permissions.kernel)
                 .ok_or(ManifestError::Permission)?,
+            camera: devices(&raw.permissions.devices)?,
             limits: limits(&raw.limits)?,
             publisher,
-            open_schemes: crate::open::schemes(raw.open.schemes)?,
-            multi_window: raw.open.multi_window,
-            open_page_arg: match raw.open.page_arg {
-                Some(a) if crate::open::page_arg_ok(&a) => Some(a),
-                Some(_) => return Err(ManifestError::Permission),
-                None => None,
-            },
+            open: opens(raw.open)?,
             lan: false,
         })
     }

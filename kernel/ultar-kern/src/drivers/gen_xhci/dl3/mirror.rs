@@ -233,6 +233,8 @@ fn announce(n: u8, action: &str) {
 
 /// Zeroed picture memory for one dock screen (1920×1080); `None` without memory.
 fn picture() -> Option<crate::efi::Framebuffer> {
+    // CPU memory only (read, compressed and sent through the DMA buffers of `Link`): no DMA buffer
+    // of the controller, so `mem::alloc_pages` (not `iommu::dma_alloc`)
     const VISIBLE: u32 = 1080;
     let bytes = WIDTH * VISIBLE as usize * 4;
     let base = crate::mem::alloc_pages(bytes.div_ceil(4096))?;

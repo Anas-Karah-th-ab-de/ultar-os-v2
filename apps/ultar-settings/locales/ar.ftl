@@ -225,7 +225,7 @@ app.settings.drivers.class.storage = التخزين
 app.settings.drivers.class.bridge = جسر
 app.settings.drivers.class.usb = منافذ USB
 app.settings.drivers.class.usb_hub = موزّع USB
-app.settings.drivers.class.thunderbolt = Thunderbolt / USB4
+app.settings.drivers.class.thunderbolt = منافذ Thunderbolt / USB4
 app.settings.drivers.class.npu = مسرّع الذكاء الاصطناعي
 app.settings.drivers.class.card_reader = قارئ البطاقات
 app.settings.drivers.class.chipset = وظيفة في الشريحة الرئيسية
@@ -408,10 +408,10 @@ app.settings.status.net.adapter_card = محوّل Wi-Fi
 app.settings.status.net.protocol = البروتوكول
 app.settings.status.net.security = نوع الأمان
 app.settings.status.net.security.open = مفتوحة (غير مشفّرة)
-app.settings.status.net.security.wpa2 = WPA2-Personal
-app.settings.status.net.security.wpa2wpa3 = WPA2/WPA3-Personal
-app.settings.status.net.security.wpa3 = WPA3-Personal
-app.settings.status.net.security.enterprise = WPA-Enterprise (802.1X)
+app.settings.status.net.security.wpa2 = WPA2 الشخصي
+app.settings.status.net.security.wpa2wpa3 = WPA2/WPA3 الشخصي
+app.settings.status.net.security.wpa3 = WPA3 الشخصي
+app.settings.status.net.security.enterprise = WPA للمؤسسات (802.1X)
 app.settings.status.net.security.legacy = WEP/WPA (قديم)
 app.settings.status.net.security.other = أخرى
 app.settings.status.net.band = النطاق والقناة
@@ -933,10 +933,12 @@ app.settings.home.look = { $theme } · { $accent } · { $pack }
 app.settings.home.look.system = مظهر ألتار
 app.settings.home.security.protected = كل شيء محمي
 app.settings.home.security.tasks = { $count ->
+    [zero] لا شيء يحتاج إليك
     [one] أمر واحد يحتاج إليك
     [two] أمران يحتاجان إليك
     [few] { $count } أمور تحتاج إليك
-   *[other] { $count } أمرًا يحتاج إليك
+    [many] { $count } أمرًا يحتاج إليك
+   *[other] { $count } أمر يحتاج إليك
 }
 app.settings.home.security.unchecked = لم يُتحقَّق من كل شيء بعد
 app.settings.home.updates.unknown = لم يُبلِّغ المحدِّث عن حالته بعد
@@ -948,7 +950,8 @@ app.settings.home.history.count = { $count ->
     [one] تغيير واحد
     [two] تغييران
     [few] { $count } تغييرات
-   *[other] { $count } تغييرًا
+    [many] { $count } تغييرًا
+   *[other] { $count } تغيير
 }
 app.settings.history.open = افتح السجل
 app.settings.crumb.home = الرئيسية

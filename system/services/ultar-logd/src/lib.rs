@@ -29,6 +29,7 @@
 #![warn(missing_docs)]
 
 pub mod chain;
+pub mod chainkey;
 pub mod cli;
 pub mod clock;
 pub mod core;

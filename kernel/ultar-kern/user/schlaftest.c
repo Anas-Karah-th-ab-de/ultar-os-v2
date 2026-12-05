@@ -1,14 +1,19 @@
 // Light sleep of a group (OFFEN-PLAN 3.2, groups/freeze.rs): a held group gets no processor, the
 // kernel tells when data arrived on one of its connections, it goes on where it stood, and it
 // can be ended while held. Also the group's processor time (3.3, `cpu.stat`): it counts what the
-// child computed and does not fall when the child has ended. Prints "SCHLAFTEST: ALLES OK".
+// child computed and does not fall when the child has ended. Then the time a process waited for a
+// processor (3.3 a, `/proc/<pid>/schedstat` field 2) and the `rusage` that `wait4` gives for a child
+// (3.3 b: user time, largest memory). Prints "SCHLAFTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/time.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -44,6 +49,55 @@ static long cpu(const char *path, long us[2]) {
   close(fd);
   if (sscanf(b, "usage_usec %ld user_usec %ld system_usec %ld", &v, us ? &us[0] : &t[0], us ? &us[1] : &t[1]) != 3) return -1;
   return v;
+}
+
+// 3.3: more computing children than processors. Each touches 4 MiB and computes for 400 ms of
+// wall time; at least one must have waited for a processor (schedstat field 2), and wait4 must
+// report its user time and memory.
+enum { RECHNER = 8 };
+static long ms_now(void) {
+  struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+static void wartezeit_und_rusage(void) {
+  pid_t kids[RECHNER];
+  for (int k = 0; k < RECHNER; k++) {
+    kids[k] = fork();
+    if (kids[k] == 0) {
+      char *m = malloc(4 << 20);
+      if (!m) _exit(2);
+      memset(m, 1, 4 << 20);
+      long end = ms_now() + 400;
+      for (volatile unsigned long i = 0; ms_now() < end; i++) m[i % (4 << 20)]++;
+      pause(); // stays until the parent read its schedstat
+      _exit(0);
+    }
+  }
+  usleep(800000);
+  long waited = 0, ran = 0;
+  for (int k = 0; k < RECHNER; k++) {
+    char p[64]; unsigned long long run = 0, wait = 0, n = 0;
+    snprintf(p, sizeof p, "/proc/%d/schedstat", kids[k]);
+    FILE *f = fopen(p, "r");
+    CHECK(f && fscanf(f, "%llu %llu %llu", &run, &wait, &n) == 3, "schedstat von %d nicht lesbar", kids[k]);
+    if (f) fclose(f);
+    if (wait > 0) waited++;
+    if (run > 0) ran++;
+  }
+  printf("schlaftest: %d Rechner: %ld mit Rechenzeit, %ld mit Wartezeit auf einen Prozessor\n", RECHNER, ran, waited);
+  CHECK(ran == RECHNER, "schedstat: Rechenzeit fehlt (%ld von %d)", ran, RECHNER);
+  CHECK(waited > 0, "schedstat: keine Wartezeit, obwohl %d Rechner um die Prozessoren liefen", RECHNER);
+  for (int k = 0; k < RECHNER; k++) {
+    struct rusage ru; int st = 0;
+    memset(&ru, 0xff, sizeof ru);
+    kill(kids[k], SIGKILL);
+    pid_t w = wait4(kids[k], &st, 0, &ru);
+    long user_ms = ru.ru_utime.tv_sec * 1000 + ru.ru_utime.tv_usec / 1000;
+    if (k == 0) printf("schlaftest: wait4: utime %ld ms, stime %ld us, maxrss %ld KiB\n", user_ms, (long)ru.ru_stime.tv_usec + ru.ru_stime.tv_sec * 1000000L, ru.ru_maxrss);
+    CHECK(w == kids[k], "wait4 %d", kids[k]);
+    CHECK(user_ms >= 20 && user_ms <= 2000, "wait4: ru_utime %ld ms nach 400 ms Rechnen", user_ms);
+    CHECK(ru.ru_stime.tv_sec >= 0 && ru.ru_stime.tv_sec < 10 && ru.ru_stime.tv_usec >= 0 && ru.ru_stime.tv_usec < 1000000, "wait4: ru_stime ungueltig");
+    CHECK(ru.ru_maxrss >= 4096 && ru.ru_maxrss < 1 << 20, "wait4: ru_maxrss %ld KiB nach 4 MiB", ru.ru_maxrss);
+  }
 }
 
 int main(void) {
@@ -109,6 +163,8 @@ int main(void) {
   int fd = open("/sys/fs/cgroup/system/cgroup.freeze", O_WRONLY);
   CHECK(fd < 0 || write(fd, "1", 1) < 0, "die Gruppe system liess sich anhalten");
   if (fd >= 0) close(fd);
+
+  wartezeit_und_rusage();
 
   if (fails) { printf("SCHLAFTEST: %d FEHLER\n", fails); return 1; }
   printf("SCHLAFTEST: ALLES OK\n");

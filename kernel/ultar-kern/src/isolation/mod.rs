@@ -13,6 +13,7 @@ pub mod path;
 pub mod pid;
 pub mod rights;
 pub mod signals;
+pub mod sysfilter;
 pub mod tmpfs;
 
 use alloc::string::String;

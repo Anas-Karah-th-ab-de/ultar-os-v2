@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// The company portal unless the person or the image chose another.
-pub const DEFAULT_PORTAL: &str = "https://code-craft.tech";
+pub const DEFAULT_PORTAL: &str = ultar_brand::WEBSITE;
 
 /// A started sign-in: the code to show and where to confirm it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

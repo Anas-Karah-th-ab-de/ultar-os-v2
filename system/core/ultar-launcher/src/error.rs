@@ -72,6 +72,8 @@ pub enum LaunchError {
     NoOpen,
     /// A base app of the system cannot be uninstalled.
     Protected,
+    /// A change asked for by the Store needed a person's confirmation and did not get it.
+    Declined,
 }
 
 impl LaunchError {
@@ -95,6 +97,7 @@ impl LaunchError {
             Self::Busy => contract::ERROR_BUSY,
             Self::NoOpen => contract::ERROR_NO_OPEN,
             Self::Protected => contract::ERROR_PROTECTED,
+            Self::Declined => contract::ERROR_DECLINED,
         }
     }
 
@@ -124,6 +127,7 @@ impl LaunchError {
             Self::Busy => "launcher.error.busy",
             Self::NoOpen => "launcher.error.no_open",
             Self::Protected => "launcher.error.protected",
+            Self::Declined => "launcher.error.declined",
         }
     }
 }
@@ -169,6 +173,7 @@ mod tests {
             LaunchError::Busy,
             LaunchError::NoOpen,
             LaunchError::Protected,
+            LaunchError::Declined,
             LaunchError::Package(PackageError::NoSpace),
         ];
         let codes: std::collections::BTreeSet<u32> = all.iter().map(|e| e.code()).collect();

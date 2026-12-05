@@ -194,12 +194,18 @@ mod tests {
         let tkip_only = with_wpa1(rsn_group(2, &[2], &[2], 0));
         assert_eq!(security(&tkip_only, true), Security::Other);
         // a WEP group cipher, 802.1X, SAE with a TKIP group: not joined as WPA2-Personal
-        assert_eq!(security(&rsn_group(1, &[4], &[2], 0), true), Security::Other);
+        assert_eq!(
+            security(&rsn_group(1, &[4], &[2], 0), true),
+            Security::Other
+        );
         assert_eq!(
             security(&with_wpa1(rsn_group(2, &[2, 4], &[1], 0)), true),
             Security::Enterprise
         );
-        assert_eq!(security(&rsn_group(2, &[4], &[8], 0xc0), true), Security::Other);
+        assert_eq!(
+            security(&rsn_group(2, &[4], &[8], 0xc0), true),
+            Security::Other
+        );
     }
 
     #[test]

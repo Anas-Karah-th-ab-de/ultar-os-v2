@@ -1,0 +1,19 @@
+[package]
+name = "ultar-hal-vk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Vulkan-Rechen-HAL fuer den Rechenweg (ultar-infer): Geraet, Puffer mit Geraeteadresse, Rechenkerne, Befehlspuffer, Import eingeblendeter Dateien – alles unsafe hier, sichere Schnittstelle nach aussen (system HAL, Bereich 3)"
+
+[lib]
+name = "ultar_hal_vk"
+path = "src/lib.rs"
+
+[dependencies]
+# Vulkan wird zur Laufzeit geladen (dlopen libvulkan.so.1) – auf Ultar aus /pkg/grafik-laufzeit
+ash = { version = "0.38", default-features = false, features = ["loaded", "debug"] }
+# Einblendung der Modelldatei (nur lesen bzw. privat)
+memmap2 = "0.9"
+# Pod-Schranke fuer das Lesen/Schreiben eingeblendeter Puffer (keine ungueltigen Bitmuster, kein Polster)
+bytemuck = "1"

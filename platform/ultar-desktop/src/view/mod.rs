@@ -91,6 +91,8 @@ pub enum Target {
     /// Lock screen: the line "Encrypted · start chain checked" (not clickable; shown only
     /// when proven).
     LockSecured,
+    /// Lock screen: the line "SSH access on" (not clickable; while the developer access is on).
+    LockSsh,
     /// Quick settings: the switch part of a tile.
     Tile(TileId),
     /// Quick settings: the "choose" part of a tile.

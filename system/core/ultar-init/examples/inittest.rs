@@ -168,6 +168,34 @@ fn check_identities(run: &Run, running: &[(String, u32)]) -> Result<(), String> 
     Ok(())
 }
 
+/// On the Ultar kernel: every service whose shipped file names `syscalls = "app"` runs under a
+/// system call filter, every other one without (the column `filter` of `/proc/ultar/rechte`).
+fn check_filters() -> Result<(), String> {
+    let Some(table) = ultar_hal_system::SystemSource::running().kernel_rights_table() else {
+        return Ok(()); // not the Ultar kernel
+    };
+    for (name, text, _) in SERVICES {
+        let wanted = text.lines().any(|l| l.trim() == "syscalls = \"app\"");
+        let program = match name {
+            "bus" => "ultar-busd".to_owned(),
+            other => format!("ultar-{other}"),
+        };
+        let filters: Vec<&str> = table
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>())
+            .filter(|f| f.len() == 7 && f[6] == program)
+            .map(|f| f[5])
+            .collect();
+        if filters.is_empty() || filters.iter().any(|f| (*f != "-") != wanted) {
+            return Err(format!(
+                "{program}: filter {filters:?}, wanted filtered: {wanted}"
+            ));
+        }
+        println!("INIT: {program} filter {filters:?}");
+    }
+    Ok(())
+}
+
 /// The log service holds the output lines init forwarded.
 fn check_output(admin: &Client) -> Result<(), String> {
     let deadline = Instant::now() + WAIT;
@@ -213,6 +241,7 @@ fn test(run: &Run, groups: bool) -> Result<(), String> {
     let checked = run.admin().and_then(|admin| {
         let running = wait_running(&admin)?;
         check_identities(run, &running)?;
+        check_filters()?;
         check_output(&admin)?;
         println!("INIT: services running as their users: {running:?}");
         Ok(())

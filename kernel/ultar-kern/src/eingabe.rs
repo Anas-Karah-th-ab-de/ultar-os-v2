@@ -24,6 +24,10 @@ static QUEUES: Mutex<alloc::vec::Vec<(u32, u8, VecDeque<[u8; 24]>)>> = Mutex::ne
 /// Nächste Leser-Nummer (0 = nur schreibend).
 static NAECHSTER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 static E0: AtomicBool = AtomicBool::new(false);
+static ERSTE_TASTE: AtomicBool = AtomicBool::new(false);
+static ERSTE_GELESEN: AtomicBool = AtomicBool::new(false);
+/// Events were queued since the last pass: `pumpen` moves `Key::INPUT_NODES` once for them
+static NEU: AtomicBool = AtomicBool::new(false);
 /// letzter gemeldeter Mauszustand
 static MX: AtomicI32 = AtomicI32::new(-1);
 static MY: AtomicI32 = AtomicI32::new(-1);
@@ -128,6 +132,7 @@ fn ereignis(art: u8, typ: u16, code: u16, wert: i32) {
     for (_, a, q) in QUEUES.lock().iter_mut() {
         if *a == art && q.len() < 4096 && crate::heap::kernel(|| q.try_reserve(1)).is_ok() {
             q.push_back(e);
+            NEU.store(true, Ordering::Relaxed);
         }
     }
 }
@@ -184,8 +189,10 @@ pub fn pumpen() {
             }
         }
     }
-    // i8042: Tastatur roh (Satz 1 = Linux-Tastencode), Bytes der Maus an den Maustreiber
-    for _ in 0..64 {
+    // i8042: Tastatur roh (Satz 1 = Linux-Tastencode), Bytes der Maus an den Maustreiber;
+    // nur ein Leser zugleich (`ps2kbd::I8042`) – belegt: ein anderer Kern liest gerade
+    let port = crate::drivers::ps2kbd::I8042.try_lock();
+    for _ in 0..if port.is_some() { 64 } else { 0 } {
         let st = unsafe { inb(0x64) };
         // 0xff: no i8042 there (modern machines such as server3) – an absent port reads all ones,
         // which looked like a mouse byte waiting: 64 bytes 0xff per poll went to the mouse driver as
@@ -197,6 +204,11 @@ pub fn pumpen() {
         if st & 0x20 != 0 {
             crate::drivers::ps2maus::byte(b);
             continue;
+        }
+        // one line for the record: the first key byte the programs get (tells a dead keyboard apart
+        // from keys lost above the kernel)
+        if !ERSTE_TASTE.swap(true, Ordering::Relaxed) {
+            crate::kprintln!("[eingabe] i8042: erste Taste roh (Byte {b:#04x}, Status {st:#04x})");
         }
         if b == 0xe0 {
             E0.store(true, Ordering::Relaxed);
@@ -229,6 +241,7 @@ pub fn pumpen() {
         };
         taste(code, !los);
     }
+    drop(port);
     // Maus
     crate::drivers::ps2maus::abfragen();
     let (x, y, _, n) = crate::drivers::ps2maus::zustand();
@@ -252,6 +265,11 @@ pub fn pumpen() {
         }
         ereignis(MAUS, 0, 0, 0);
     }
+    // a reader waiting in poll/read on event0/event1 waits on this key (`waitkey`): without the
+    // move it saw the event only at the recheck after a second, or when another reader pumped
+    if NEU.swap(false, Ordering::Relaxed) {
+        crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
+    }
 }
 
 /// Ereignisse des Lesers `leser` lesen (24 Byte je Ereignis); None = nichts da
@@ -266,6 +284,10 @@ pub fn lesen(leser: u32, max: usize) -> Option<alloc::vec::Vec<u8>> {
     while out.len() + 24 <= max {
         let Some(e) = q.pop_front() else { break };
         out.extend_from_slice(&e);
+    }
+    if !ERSTE_GELESEN.load(Ordering::Relaxed) && out.chunks_exact(24).any(|e| e[16] == 1 && e[17] == 0 && e[19] == 0) {
+        ERSTE_GELESEN.store(true, Ordering::Relaxed);
+        crate::kprintln!("[eingabe] erste Taste gelesen (Leser {leser})");
     }
     Some(out)
 }

@@ -101,6 +101,8 @@
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
 //! | `audio.capture` / `audio.play` | calls | - | the voice service asks the audio service for the microphone stream and plays clips |
+//! | `ssh.state` | topic | yes | developer access's switch (`ultar-sshd schalter`): on, number of keys (see [`ssh`]) |
+//! | `ssh.keys`, `ssh.add_key`, `ssh.remove_key` | call | – | the developer access's key list, changed only after the system dialog's grant |
 //! | `sensor.camera` | topic | yes | camera service: who gets the camera's pictures (see [`sensor`]) |
 //! | `security.state` | topic | yes | `ultar-init`: what the start proved (see [`security`]) |
 //! | `settings.history` / `undo` | calls | – | `settingsd`: what changed, and back (see [`settings_history`]) |
@@ -164,6 +166,7 @@ mod settings_access;
 mod settings_ext;
 pub mod settings_history;
 pub mod shell;
+pub mod ssh;
 pub mod sysdialog;
 pub mod update;
 pub mod voice;

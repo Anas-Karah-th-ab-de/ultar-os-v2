@@ -8,7 +8,7 @@
 //! Auftrag: werkstatt/auftraege/hda.md · Status: ausgeschrieben, in QEMU (ich9-intel-hda + hda-duplex) geprüft.
 
 use crate::driver::{Driver, Result};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::format;
 use alloc::string::String;
@@ -333,9 +333,9 @@ impl Driver for Drv {
             Err(e) => crate::kprintln!("[hda] no interrupt ({e})"),
         }
         let gcap = r16(m + GCAP);
-        let ringe = alloc_pages(1).ok_or("kein Speicher")?;
-        let bdl = alloc_pages(1).ok_or("kein Speicher")?;
-        let buf = alloc_pages(BUF_SEITEN).ok_or("kein Speicher")?;
+        let ringe = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let bdl = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let buf = dma_alloc(DmaDev::of(d), BUF_SEITEN).ok_or("kein Speicher")?;
         if gcap & 1 == 0 && (ringe | bdl | (buf + (BUF_SEITEN * 4096) as u64)) >> 32 != 0 {
             return Err("Controller kann nur 32-Bit-Adressen, Speicher liegt darüber".into());
         }
@@ -352,8 +352,8 @@ impl Driver for Drv {
         let sd = m + 0x80 + iss as u64 * 0x20;
         // input ring on the first input stream, if the controller has one
         let inn = if iss > 0 {
-            let cbdl = alloc_pages(1).ok_or("kein Speicher")?;
-            let cbuf = alloc_pages(strom::RING_PAGES).ok_or("kein Speicher")?;
+            let cbdl = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+            let cbuf = dma_alloc(DmaDev::of(d), strom::RING_PAGES).ok_or("kein Speicher")?;
             Some(Ring::new(m + 0x80, cbdl, cbuf))
         } else {
             None

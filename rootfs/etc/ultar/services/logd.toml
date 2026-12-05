@@ -18,6 +18,12 @@
 # Bounds (all enforced, see ultar-logd): 2048 records / 1 MiB in memory,
 # 1 MiB per segment, 16 MiB on disk, 30 days, 200 records at once and
 # 50 per second per source.
+#
+# Chain key (OFFEN-PLAN 7.8): no image ships one. At the first start the
+# service makes the device's own key (32 bytes from getrandom, mode 0600,
+# user 802) in its own directory, apart from the log (an exported or copied
+# log never takes the key along); the chain is then HMAC-SHA-256. Checking
+# by hand, as root: ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key
 exec = "/usr/bin/ultar-logd"
 args = [
     "--dir", "/data/ultar/log",
@@ -56,6 +62,7 @@ args = [
     "--listen-output", "/run/ultar/log/init.sock", "--mode", "0600",
     "--bus", "/run/ultar/bus/logd.sock",
     "--policy", "/etc/ultar/bus-policy.toml",
+    "--chain-key-file", "/data/ultar/log-key/chain.key", "--chain-key-create",
     "--kernel-log", "/proc/ultar/protokoll",
     "--segment-bytes", "1048576",
     "--total-bytes", "16777216",
@@ -63,8 +70,10 @@ args = [
     "--fsync", "batch",
 ]
 user = 802
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app, belegt mit init-e2e.sh und launcher-e2e.sh
+syscalls = "app"
 groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 837, 841, 842, 843, 844, 845, 846, 847]
-dirs = ["/data/ultar/log"]
+dirs = ["/data/ultar/log", "/data/ultar/log-key"]
 public_dirs = ["/run/ultar/log"]
 notify = true
 restart = "always"

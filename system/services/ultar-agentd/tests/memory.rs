@@ -10,7 +10,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Answer, Ask, StepOutcome, ACT_KEY, INCOGNITO_KEY};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -83,13 +83,14 @@ fn serve(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         if let Ok(ask) = request.decode::<Authenticate>() {
+            let asked = ask.clone();
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&asked, result));
         }
     });
 }

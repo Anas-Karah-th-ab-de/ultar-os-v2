@@ -147,6 +147,11 @@ pub enum Command {
         app: String,
         /// Absolute path of the `.uap`.
         path: String,
+        /// The permission ids its signed catalogue entry shows (`[[app.permissions]]`). The
+        /// launcher's answer names what the package declares; a package that declares more
+        /// is refused and removed again (OFFEN-PLAN 2.12). `None` = a file the person picked
+        /// on the Install-file page: there is no catalogue entry to compare with.
+        catalog_permissions: Option<Vec<String>>,
     },
     /// Install (or update) a runtime component: fetch its two files, check them and hand
     /// them to the service `foreign`.

@@ -56,6 +56,14 @@ fn the_signs_look_as_designed() {
         let mut lock = blank_of(theme, SCREEN);
         over(&mut lock, &mut v, SCREEN, (0, 0));
         check("lock-secured", lang, theme, &lock, &mut problems);
+        // with the developer access on as well (OFFEN-PLAN 7.6)
+        s.svc.ssh = true;
+        let mut v = view::build(&s, (0, None), Look::new(lang, theme), SCREEN, &tr)
+            .unwrap()
+            .unwrap();
+        let mut lock = blank_of(theme, SCREEN);
+        over(&mut lock, &mut v, SCREEN, (0, 0));
+        check("lock-ssh", lang, theme, &lock, &mut problems);
     }
     assert!(problems.is_empty(), "{problems:#?}");
 }

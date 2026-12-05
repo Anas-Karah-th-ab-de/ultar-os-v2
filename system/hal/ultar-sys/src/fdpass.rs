@@ -54,11 +54,7 @@ pub fn send_with_fds(
 /// Reads into `buf` like a read and takes at most `limit` of the
 /// descriptors that came with the bytes; any further ones are closed and
 /// reported as [`Received::truncated`].
-pub fn recv_with_fds(
-    socket: BorrowedFd<'_>,
-    buf: &mut [u8],
-    limit: usize,
-) -> io::Result<Received> {
+pub fn recv_with_fds(socket: BorrowedFd<'_>, buf: &mut [u8], limit: usize) -> io::Result<Received> {
     let mut space = [MaybeUninit::<u8>::uninit(); rustix::cmsg_space!(ScmRights(MAX_FDS))];
     let mut control = RecvAncillaryBuffer::new(&mut space);
     let mut iov = [IoSliceMut::new(buf)];
@@ -133,7 +129,10 @@ mod tests {
         assert_eq!(send_with_fds(a.as_fd(), b"z", &[]).unwrap(), 1);
         assert_eq!(recv_with_fds(b.as_fd(), &mut buf, 0).unwrap().bytes, 1);
         drop(a);
-        assert_eq!(recv_with_fds(b.as_fd(), &mut buf, MAX_FDS).unwrap().bytes, 0);
+        assert_eq!(
+            recv_with_fds(b.as_fd(), &mut buf, MAX_FDS).unwrap().bytes,
+            0
+        );
     }
 
     #[test]

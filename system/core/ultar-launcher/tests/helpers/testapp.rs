@@ -23,6 +23,12 @@ fn out(line: &str) {
 
 fn info() {
     let rights = ultar_sys::ultar_rights().map_or("none".to_owned(), |r| format!("{r:x}"));
+    // the Ultar kernel's system call filter: "app" under the profile, "off" without one
+    let syscalls = match ultar_sys::ultar_syscalls_filtered() {
+        Ok(true) => "app",
+        Ok(false) => "off",
+        Err(_) => "none",
+    };
     let cwd = std::env::current_dir()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
@@ -32,7 +38,7 @@ fn info() {
     let tmp_ok = std::fs::write(format!("{tmp}/probe"), b"x").is_ok();
     let root_ro = std::fs::write("/probe", b"x").is_err();
     out(&format!(
-        "TESTAPP uid={} gid={} pid={} rights={rights} cwd={cwd} data_writable={data_ok} tmp_writable={tmp_ok} root_readonly={root_ro} token={} app={} device={} uri=[{}] args=[{}]",
+        "TESTAPP uid={} gid={} pid={} rights={rights} syscalls={syscalls} cwd={cwd} data_writable={data_ok} tmp_writable={tmp_ok} root_readonly={root_ro} token={} app={} device={} uri=[{}] args=[{}]",
         ultar_sys::uid(),
         ultar_sys::gid(),
         std::process::id(),

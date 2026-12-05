@@ -11,7 +11,7 @@ use ultar_bus::messages::agent::{Answer, Ask, Reach, ACT_KEY};
 use ultar_bus::messages::launcher::{InstanceState, Role, Start, StartReply};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -154,6 +154,7 @@ pub fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         if let Ok(ask) = request.decode::<Authenticate>() {
+            let shown = ask.clone();
             let mut asked = s.asked_to_confirm.lock().unwrap();
             asked.push((ask.action.key, ask.action.args));
             let result = if s.confirm.load(Ordering::SeqCst) {
@@ -161,7 +162,7 @@ pub fn serve_dialog(world: &World, seen: &Arc<Seen>) {
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&shown, result));
         }
     });
 }

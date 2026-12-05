@@ -86,6 +86,11 @@ pub const STORAGE_URI: &str = "settings://storage";
 
 #[cfg(feature = "bus")]
 const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long `launcher.uninstall` may take: the launcher first asks an administrator in the
+/// system dialog (up to `sysdialog::CALL_TIMEOUT_MS`), then ends the app.
+#[cfg(feature = "bus")]
+const UNINSTALL_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_millis(ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS + 30_000);
 
 #[cfg(feature = "bus")]
 impl SystemBackend {
@@ -307,13 +312,22 @@ impl SystemBackend {
                     .map_err(StoreError::Backend);
                 send(StoreEvent::OperationDone { app, result });
             }
-            Command::Install { app, path } => self.run_install(app, path, send),
+            Command::Install {
+                app,
+                path,
+                catalog_permissions,
+            } => self.run_install(app, path, catalog_permissions, send),
             Command::OpenStorage => self.open_storage(send),
             Command::Uninstall { app, keep_data } => {
-                match self.call(&launcher::Uninstall {
+                let remove = launcher::Uninstall {
                     app: app.clone(),
                     keep_data,
-                }) {
+                };
+                let answer = match self.bus.as_ref() {
+                    Some(bus) => bus.call(&remove, UNINSTALL_TIMEOUT).map_err(bus_error),
+                    None => Err(BackendError::NoLauncher),
+                };
+                match answer {
                     Ok(_) => send(StoreEvent::Removed(app)),
                     Err(e) => send(StoreEvent::OperationDone {
                         app,
@@ -400,6 +414,7 @@ fn bus_error(e: BusError) -> BackendError {
             launcher::ERROR_INVALID => BackendError::Invalid,
             launcher::ERROR_PROTECTED => BackendError::Protected,
             launcher::ERROR_BUSY => BackendError::Busy,
+            launcher::ERROR_DECLINED => BackendError::Declined,
             // the launcher names no numbers with it: `launcher.free_items` does
             launcher::ERROR_NO_SPACE => BackendError::NoSpace {
                 required: None,

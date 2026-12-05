@@ -23,6 +23,9 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Where the operator asks for the test (relative to a FAT start partition).
 const FLAG: &str = "ultar/ferntest";
+/// The mark of a laboratory kernel in the kernel file: `tools/release/check-kern-ferntest.sh` refuses a
+/// kernel that carries it for the system tree and the release (OFFEN-PLAN 7.1b).
+pub static KENNUNG: [u8; 25] = *b"ULTAR-KENNUNG:FERNTEST=AN";
 /// The log file on that partition (created by the operator with its size).
 const LOG: &str = "ultar/kernlog.txt";
 /// Shell of the image (busybox `sh`).
@@ -99,6 +102,7 @@ pub fn armieren() {
 
 /// Called once at start, after the file systems are mounted.
 pub fn starten() {
+    core::hint::black_box(&KENNUNG);
     // `spur:<word>` in the flag file: failing system calls of processes whose name holds the word
     // (`spur:` alone: of every process) go into the kernel log – the record of a test without console
     if let Some(text) = crate::fs::fat_read_any(FLAG) {

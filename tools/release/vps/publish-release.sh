@@ -4,6 +4,9 @@
 # Usage: publish-release.sh <version> <channel> <notes.json> <file>...
 #   notes.json: {"ar":"…","en":"…","de":"…"}  (shown with textContent on the website)
 # Only for the OS image after the lead's release decision; backup of releases.json first.
+# An installation medium (*installer*.img(.xz), its VMware *installer*.zip) gets the signature of its system's verity
+# area first (sign-verity.sh installer, update key): the release kernel mounts the installed slot only with it
+# (OFFEN-PLAN 7.3). The programs: UVERITY_SIGN, UVERITY_MK (default: installed under /usr/local/lib/ultar-sign).
 set -euo pipefail
 VER=${1:?version}; CH=${2:?channel}; NOTES=$(realpath "${3:?notes.json}"); shift 3
 [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "bad version"; exit 1; }
@@ -13,7 +16,14 @@ TS=$(date -u +%Y%m%d-%H%M%S); B=/root/ultar-backup-$TS; mkdir -p "$B"; cp -a "$D
 mkdir -p "$DST"
 for f in "$@"; do
   n=$(basename "$f"); [[ "$n" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad name $n"; exit 1; }
-  cp "$f" "$DST/$n.part" && mv "$DST/$n.part" "$DST/$n"
+  case "$n" in
+  *installer*.img|*installer*.img.xz|*installer*.zip)
+    VW=$(mktemp -d "$DST/.verity-XXXXXX"); cp "$f" "$VW/$n"
+    bash "$(dirname "$0")/sign-verity.sh" installer "${UVERITY_SIGN:-/usr/local/lib/ultar-sign/uverity-sign}" \
+      "${UVERITY_MK:-/usr/local/lib/ultar-sign/uverity-mk}" "$VW/$n" || { rm -rf "$VW"; echo "verity signature failed: $n"; exit 1; }
+    mv "$VW/$n" "$DST/$n"; rm -rf "$VW" ;;
+  *) cp "$f" "$DST/$n.part" && mv "$DST/$n.part" "$DST/$n" ;;
+  esac
   "$SIGN" sign-release "$SOCK" "$DST/$n" >/dev/null
   ssh-keygen -Y verify -f "$DL/ultar-allowed-signers" -I release@ultar.code-craft.tech -n ultar-release \
     -s "$DST/$n.sig" <"$DST/$n" >/dev/null || { echo "signature does not verify: $n"; exit 1; }

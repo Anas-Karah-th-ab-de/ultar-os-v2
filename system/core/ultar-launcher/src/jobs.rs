@@ -263,6 +263,7 @@ fn plan(
             tmp_bytes: rules.tmp_bytes,
             drop_rights: platform.ultar.then_some(u64::MAX),
             nproc: Some(u64::from(rules.pids)),
+            syscalls: None,
         },
         foreign: ForeignBinds::default(),
         program: Program {

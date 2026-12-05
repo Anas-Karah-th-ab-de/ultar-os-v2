@@ -48,8 +48,6 @@ pub enum Dialog {
         /// Name or number for the title.
         name: String,
     },
-    /// Confirmation before the screen is shared in call `id`.
-    Share(u32),
     /// The form of a new or an existing contact.
     Contact(Draft),
     /// Confirmation before the contact `id` is removed.
@@ -177,11 +175,6 @@ impl Model {
         if !state.calls.iter().any(|c| c.phase == Phase::Active) {
             self.keypad = None;
             self.pictures = Pictures::default();
-        }
-        if let Some(Dialog::Share(id)) = self.dialog {
-            if !state.calls.iter().any(|c| c.id == id) {
-                self.dialog = None;
-            }
         }
         self.state = state;
         self.received_ms = now_ms;

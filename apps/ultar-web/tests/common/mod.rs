@@ -145,3 +145,30 @@ pub fn open(b: &mut Browser<TestEngine>, url: &str) {
     b.ui_mut().set_text(field, "").unwrap();
     type_enter(b, url);
 }
+
+/// The system dialog as the tests play it: records every question; the next answer is set
+/// by the test (`None`: the person has not decided yet).
+#[derive(Clone, Default)]
+pub struct Dialog {
+    pub asked: Rc<RefCell<Vec<(String, ultar_web::engine::PermissionKind)>>>,
+    pub next: Rc<RefCell<Option<ultar_web::app::SystemAnswer>>>,
+}
+
+impl ultar_web::app::Asker for Dialog {
+    fn start(&mut self, host: &str, kind: ultar_web::engine::PermissionKind) -> bool {
+        self.asked.borrow_mut().push((host.to_owned(), kind));
+        true
+    }
+
+    fn poll(&mut self) -> Option<ultar_web::app::SystemAnswer> {
+        self.next.borrow_mut().take()
+    }
+}
+
+impl Dialog {
+    /// The person answers `answer` to the open question; the browser takes it.
+    pub fn answer(&self, b: &mut Browser<TestEngine>, answer: ultar_web::app::SystemAnswer) {
+        *self.next.borrow_mut() = Some(answer);
+        b.answers().unwrap();
+    }
+}

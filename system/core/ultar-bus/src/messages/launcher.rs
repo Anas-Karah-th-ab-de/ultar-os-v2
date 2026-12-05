@@ -5,7 +5,8 @@
 //! (its permission prompts are system dialogs), so does `ulaunch`. `install` and
 //! `uninstall` are for the installer and administrators: the policy gives
 //! them only to those identities, and the launcher checks the caller
-//! against the pseudo method [`ADMIN_METHOD`] as well.
+//! against the pseudo method [`ADMIN_METHOD`] as well. The Store holds the narrower
+//! [`STORE_METHOD`]: the launcher asks the person first (system dialog, texts in [`PART`]).
 //!
 //! Every app runs as its own user in its own cell with exactly the granted
 //! permissions its signed manifest declares (`docs/integration/ultar-launcher.md`).
@@ -15,8 +16,13 @@ use serde::{Deserialize, Serialize};
 
 /// Name of the service on the bus.
 pub const SERVICE: &str = "launcher";
-/// Pseudo method whose call right marks an installer or administrator.
+/// Pseudo method whose call right marks an administrator: installs and removes without
+/// a question.
 pub const ADMIN_METHOD: &str = "admin";
+/// Pseudo method of the Store: `install`, `uninstall`, `free_items`, `free`; a new app or pack,
+/// an update with new rights and every removal only after an administrator confirmed it in
+/// the system dialog (an update without new rights, same signer, not lower: no question).
+pub const STORE_METHOD: &str = "store";
 /// Most apps one [`ListReply`] lists: every app the launcher can hold, so
 /// nothing is left out (≈ 150 bytes each, below a bus frame).
 pub const MAX_APPS: usize = 4096;
@@ -355,6 +361,13 @@ pub const ERROR_BUSY: u32 = 13;
 /// Error code: the app is a base app of the system and is never uninstalled
 /// (updates replace it; `ultar_brand::base_apps`).
 pub const ERROR_PROTECTED: u32 = 14;
+/// Error code: a Store's change ([`STORE_METHOD`]) was not confirmed (cancelled, no answer in
+/// time, no system dialog): nothing was installed or removed.
+pub const ERROR_DECLINED: u32 = 16;
+
+/// The launcher's texts (`launcher.confirm.*`, the question before a Store change) for the
+/// system dialog: Arabic and English built in, others from the language pack's part.
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-launcher", "locales/launcher");
 
 /// A kind of thing a person opens, for which the settings name a default app
 /// (`apps.default.<word>`). The launcher resolves a URI to the app of its kind
@@ -578,9 +591,8 @@ mod tests;
 /// The prefix surfaces put before the id of an app of the system (`org.ultar.files`).
 pub const BASE_PREFIX: &str = "org.ultar.";
 
-/// The id the launcher knows an app by: the apps of the system have one-part ids
-/// (`files`, `settings`), while windows and surfaces name them `org.ultar.<id>`; a dotted
-/// id of a store publisher stays as it is.
+/// The id the launcher knows an app by: system apps have one-part ids (`files`), windows name
+/// them `org.ultar.<id>`; a dotted id of a store publisher stays as it is.
 pub fn launcher_id(app: &str) -> &str {
     app.strip_prefix(BASE_PREFIX)
         .filter(|rest| !rest.is_empty() && !rest.contains('.'))

@@ -140,6 +140,11 @@ impl Signs {
     pub fn lock_line(&self) -> bool {
         security::lock_line(self.facts.as_ref())
     }
+
+    /// Whether the lock screen says "SSH access on" (OFFEN-PLAN 7.6).
+    pub fn ssh_line(&self) -> bool {
+        security::ssh_line(self.facts.as_ref())
+    }
 }
 
 #[cfg(test)]

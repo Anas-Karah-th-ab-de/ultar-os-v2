@@ -244,15 +244,33 @@ fn without_enforcement_older_accounts_keep_working() {
     assert_eq!(s.get_as("/v1/devices", &old_token).status, 200);
 }
 
+/// A `POST` of the portal for Anna, with the assertion for `act`.
+fn portal_post(s: &TestServer, path: &str, act: &str, body: Value) -> common::Reply {
+    common::request(
+        "POST",
+        &s.url(path),
+        &[
+            ("content-type", "application/json"),
+            ("x-ultar-portal", &service(ANNA, act)),
+        ],
+        Some(&body.to_string()),
+    )
+}
+
+/// `GET /v1/portal/devices` for the customer `sub` (assertion for `devices.list`).
+fn devices_of(s: &TestServer, sub: &str) -> common::Reply {
+    s.get_with(
+        "/v1/portal/devices",
+        &[("x-ultar-portal", &service(sub, "devices.list"))],
+    )
+}
+
 #[test]
 fn portal_lists_renames_and_removes_the_customers_devices() {
     let s = start(true);
     let header = |act: &str, sub: &str| service(sub, act);
     // a customer without Ultar account yet
-    let empty = s.get_with(
-        "/v1/portal/devices",
-        &[("x-ultar-portal", &header("devices.list", ANNA))],
-    );
+    let empty = devices_of(&s, ANNA);
     assert_eq!(empty.json(), json!({"linked": false, "devices": []}));
 
     let token = portal_signin(&s, None, json!({"assertion": login(ANNA)})).json()["token"]
@@ -261,12 +279,7 @@ fn portal_lists_renames_and_removes_the_customers_devices() {
         .to_owned();
     let device = TestDevice::new(3);
     let number = device.number(&s, &token);
-    let list = s
-        .get_with(
-            "/v1/portal/devices",
-            &[("x-ultar-portal", &header("devices.list", ANNA))],
-        )
-        .json();
+    let list = devices_of(&s, ANNA).json();
     assert_eq!(list["linked"], true);
     assert_eq!(list["email"], "a@kunde.example");
     assert_eq!(list["devices"][0]["number"], number);
@@ -283,37 +296,17 @@ fn portal_lists_renames_and_removes_the_customers_devices() {
         "portal_assertion_invalid"
     );
     // another customer does not see or touch Anna's devices
-    let bert = s
-        .get_with(
-            "/v1/portal/devices",
-            &[("x-ultar-portal", &header("devices.list", BERT))],
-        )
-        .json();
+    let bert = devices_of(&s, BERT).json();
     assert_eq!(bert["devices"], json!([]));
 
-    let post = |path: &str, act: &str, body: Value| {
-        common::request(
-            "POST",
-            &s.url(path),
-            &[
-                ("content-type", "application/json"),
-                ("x-ultar-portal", &header(act, ANNA)),
-            ],
-            Some(&body.to_string()),
-        )
-    };
+    let post = |path: &str, act: &str, body: Value| portal_post(&s, path, act, body);
     let renamed = post(
         "/v1/portal/devices/rename",
         "devices.rename",
         json!({"device_id": id, "name": "Wohnzimmer"}),
     );
     assert_eq!(renamed.status, 200, "{}", renamed.text());
-    let list = s
-        .get_with(
-            "/v1/portal/devices",
-            &[("x-ultar-portal", &header("devices.list", ANNA))],
-        )
-        .json();
+    let list = devices_of(&s, ANNA).json();
     assert_eq!(list["devices"][0]["name"], "Wohnzimmer");
 
     let removed = post(

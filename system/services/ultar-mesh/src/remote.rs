@@ -12,16 +12,26 @@ use ultar_bus::messages::agent::{Step, MAX_REQUEST};
 use ultar_bus::messages::mesh::Right;
 use ultar_bus::messages::mesh_remote::MAX_STEPS;
 
+/// Requests between two devices, as this device keeps them.
+#[derive(Debug, Default)]
+pub(crate) struct Remote {
+    /// The id of the last request this device sent to another one (an action of its helper or
+    /// the answer of its model, `model.rs`).
+    pub(crate) last_id: u64,
+    /// Requests of other devices the local helper is carrying out (0 or 1).
+    pub(crate) serving: u32,
+}
+
 impl Node {
     /// Asks the helper of the paired, reachable `device` to do `text`; the id of the
     /// request, or `None` when it cannot be sent.
     pub fn act(&mut self, device: &str, text: &str) -> Option<(u64, Vec<Effect>)> {
         let fits = !text.trim().is_empty() && text.len() <= MAX_REQUEST;
-        if !fits || self.serving > 0 || !self.paired(device) {
+        if !fits || self.remote.serving > 0 || !self.paired(device) {
             return None;
         }
-        self.thinking += 1;
-        let id = self.thinking;
+        self.remote.last_id += 1;
+        let id = self.remote.last_id;
         let frame = Frame::Act {
             id,
             text: text.to_owned(),
@@ -31,7 +41,7 @@ impl Node {
 
     /// The local helper is done with (or never got) `peer`'s request `id`.
     pub fn acted(&mut self, peer: &str, id: u64, ok: bool, mut steps: Vec<Step>) -> Vec<Effect> {
-        self.serving = self.serving.saturating_sub(1);
+        self.remote.serving = self.remote.serving.saturating_sub(1);
         steps.truncate(MAX_STEPS);
         vec![Effect::Send(
             peer.to_owned(),
@@ -52,10 +62,10 @@ impl Node {
         match frame {
             Frame::Act { id, text } => {
                 let fits = !text.trim().is_empty() && text.len() <= MAX_REQUEST;
-                if !fits || self.serving > 0 || !self.allows(peer, Right::Control) {
+                if !fits || self.remote.serving > 0 || !self.allows(peer, Right::Control) {
                     return Self::not_taken(peer, id);
                 }
-                self.serving += 1;
+                self.remote.serving += 1;
                 vec![Effect::Act {
                     peer: peer.to_owned(),
                     id,

@@ -197,6 +197,13 @@ fn show<E: WebEngine>(
         program: PathBuf::from("/usr/bin/ultar-files"),
     });
     let mut browser = Browser::new(engine, ui, Some(paths), files)?;
+    // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
+    // the launcher gave, every request is refused
+    if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
+        browser = browser.with_asker(Box::new(ultar_web::app::ask::BusAsker::new(PathBuf::from(
+            bus,
+        ))));
+    }
     if a.private {
         browser.new_tab(true)?;
         browser.close_tab(0)?;

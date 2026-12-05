@@ -4,6 +4,13 @@
 use crate::arch::inb;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+/// One user of the i8042 at a time: the controller has a single output port (0x60) for keyboard bytes,
+/// mouse bytes and command answers. Two cores polling at once, or a poll during the mouse's
+/// set-up (`ps2maus::init`), took each other's bytes – under KVM the set-up read a key byte as the
+/// configuration byte, wrote it back and switched the keyboard off. Pollers use `try_lock` (busy =
+/// someone else reads the port right now), the set-up holds it for its whole exchange.
+pub static I8042: spin::Mutex<()> = spin::Mutex::new(());
+
 static SHIFT: AtomicBool = AtomicBool::new(false);
 static ALTGR: AtomicBool = AtomicBool::new(false);
 static E0: AtomicBool = AtomicBool::new(false);
@@ -62,11 +69,18 @@ pub fn poll() -> Option<char> {
     if let Some(c) = char::from_u32(PENDING.swap(0, Ordering::Relaxed)).filter(|&c| c != '\0') {
         return Some(c);
     }
+    // while a program reads the input nodes (`eingabe::roh`), the keys are its own: the kernel
+    // console keeps polling here while background services run (`shell::run`), and under KVM it
+    // won the race for the i8042 and took the installer's keys (seen as a lone release byte)
+    if crate::eingabe::roh() {
+        return None;
+    }
     let ar = ARABIC.load(Ordering::Relaxed);
     // USB-Tastaturen (xHCI) zuerst – bei arabischer Belegung liefern sie US-Zeichen, die hier umgesetzt werden
     if let Some(c) = crate::drivers::gen_xhci::poll_key() {
         return Some(if ar { arabisch(c) } else { c });
     }
+    let _port = I8042.try_lock()?;
     unsafe {
         let st = inb(0x64);
         // 0xFF = kein Tastaturcontroller (moderne Rechner ohne i8042, z. B. Beelink GTi15): nichts lesen

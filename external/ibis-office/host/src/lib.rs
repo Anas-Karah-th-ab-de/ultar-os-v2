@@ -157,11 +157,17 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
     // library's loader, both shipped in the package: no library of the device is used.
     let runtime = bundle.join(RUNTIME);
     let lib = runtime.join("lib");
-    let mut args: Vec<OsString> = vec!["--library-path".into(), lib.clone().into(), bundle.join("libexec/ibisOffice").into()];
+    let mut args: Vec<OsString> = vec![
+        "--library-path".into(),
+        lib.clone().into(),
+        bundle.join("libexec/ibisOffice").into(),
+    ];
     let lead = args.len();
     args.extend(files.into_iter().map(OsString::from));
     let program = lib.join(LOADER);
-    let drivers = DRIVERS.map(|d| runtime.join("icd").join(d).to_string_lossy().into_owned()).join(":");
+    let drivers = DRIVERS
+        .map(|d| runtime.join("icd").join(d).to_string_lossy().into_owned())
+        .join(":");
     let data = |sub: &str| OsString::from(place.data.join(sub));
     let env = vec![
         ("HOME", place.data.clone().into()),
@@ -174,13 +180,24 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         // and the system's, when it has some.
         ("FONTCONFIG_FILE", bundle.join("fonts/fonts.conf").into()),
         // The package's own file window ("Open", "Save as").
-        ("ULTAR_OFFICE_PICK", place.app.join("ultar-office-pick").into()),
+        (
+            "ULTAR_OFFICE_PICK",
+            place.app.join("ultar-office-pick").into(),
+        ),
         // The program that tells the person a link's address was copied (the window's client starts it).
-        ("ULTAR_OFFICE_AGENT", place.app.join("ultar-office-agent").into()),
+        (
+            "ULTAR_OFFICE_AGENT",
+            place.app.join("ultar-office-agent").into(),
+        ),
         // The program shows the Arabic words when the session's language is Arabic.
         ("LANG", locale_of(&place.language).into()),
     ];
-    Ok(Start { program, args, lead, env })
+    Ok(Start {
+        program,
+        args,
+        lead,
+        env,
+    })
 }
 
 /// The C locale name of a session language (the bundle ships UTF-8 only).
@@ -195,7 +212,8 @@ pub fn locale_of(language: &str) -> &'static str {
 /// Whether the package holds the program and its loader.
 pub fn bundle_ok(app: &Path) -> bool {
     let bundle = app.join(BUNDLE);
-    bundle.join("libexec/ibisOffice").is_file() && bundle.join(RUNTIME).join("lib").join(LOADER).is_file()
+    bundle.join("libexec/ibisOffice").is_file()
+        && bundle.join(RUNTIME).join("lib").join(LOADER).is_file()
 }
 
 /// The title of the notice that a link's address was copied (the desktop shell's catalogue).
@@ -207,7 +225,9 @@ pub fn link_notice(address: &str) -> Option<ultar_bus::messages::notify::Post> {
     use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
     let address = address.trim();
     let lower = address.get(..8).unwrap_or(address).to_ascii_lowercase();
-    let known = ["https://", "http://", "mailto:"].iter().any(|scheme| lower.starts_with(scheme));
+    let known = ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme));
     if !known || address.len() > 2048 || address.chars().any(char::is_control) {
         return None;
     }

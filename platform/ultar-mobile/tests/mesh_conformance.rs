@@ -40,6 +40,8 @@ struct Row {
     checked: Option<bool>,
     rect: Rect,
     rgb: Option<[u8; 3]>,
+    /// x of the colour sample (board pixels), chosen by `make_board_manifest.py` `sample_x`.
+    sx: f32,
 }
 
 fn manifest(board: &str) -> Vec<Row> {
@@ -68,6 +70,7 @@ fn manifest(board: &str) -> Vec<Row> {
                     _ => None,
                 },
                 rect: Rect::new(n(f[7]), n(f[8]), n(f[9]), n(f[10])),
+                sx: n(f[17]),
                 rgb,
             }
         })
@@ -124,7 +127,11 @@ fn compare(row: &Row, got: &Found, canvas: &ultar_ui::canvas::Canvas) -> String 
         ));
     }
     if let Some(want) = row.rgb {
-        let (x, y) = ((r.x + 6.0) as usize, (r.y + r.h / 2.0) as usize);
+        // the same place in the found box as on the board
+        let (x, y) = (
+            (r.x + (row.sx - row.rect.x)) as usize,
+            (r.y + r.h / 2.0) as usize,
+        );
         if x < canvas.width() as usize && y < canvas.height() as usize {
             let rgba = canvas.to_rgba();
             let i = (y * canvas.width() as usize + x) * 4;

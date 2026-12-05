@@ -67,15 +67,22 @@ fn rusage(who: i64, out: u64) -> i64 {
         }
     });
     let Some(Some((a, rss))) = got else { return -EINVAL };
+    if crate::syscall::put(out, &usage(&a, rss)) { 0 } else { -EFAULT }
+}
+
+/// `struct rusage` (144 bytes) of the counters `a`; `rss`: memory in use now (KiB), counted if it
+/// is more than the largest `a` saw. Also what `wait4` gives for a child it took.
+pub fn usage(a: &crate::acct::Acct, rss: u64) -> [u8; 144] {
     let (user, sys) = a.times();
     let mut b = [0u8; 144];
     b[..16].copy_from_slice(&timeval(user));
     b[16..32].copy_from_slice(&timeval(sys));
-    b[32..40].copy_from_slice(&rss.to_le_bytes());
+    // ru_maxrss in KiB
+    b[32..40].copy_from_slice(&rss.max(a.maxrss).to_le_bytes());
     // ru_nvcsw, ru_nivcsw: gave the processor up to wait / was taken off it
     b[128..136].copy_from_slice(&a.waits.to_le_bytes());
     b[136..144].copy_from_slice(&a.runs.saturating_sub(a.waits).to_le_bytes());
-    if crate::syscall::put(out, &b) { 0 } else { -EFAULT }
+    b
 }
 
 /// `times(buf)`: user/kernel time of the process and of its waited-for children, in 1/100 s.

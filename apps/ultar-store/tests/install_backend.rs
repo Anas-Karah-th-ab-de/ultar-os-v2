@@ -87,6 +87,7 @@ fn install(script: Script) -> Vec<StoreEvent> {
         Command::Install {
             app: "media".into(),
             path: "/cache/media.uap".into(),
+            catalog_permissions: Some(Vec::new()),
         },
         &mut |e| events.push(e),
     );
@@ -198,6 +199,7 @@ fn a_failed_installation_keeps_the_package_and_the_start_sweeps_what_was_left_be
     let cmd = Command::Install {
         app: "media".into(),
         path: loaded.display().to_string(),
+        catalog_permissions: Some(Vec::new()),
     };
     backend.run(cmd, &mut |e| events.push(e));
     assert_eq!(events.last(), Some(&done(BackendError::NoLauncher.into())));

@@ -18,7 +18,7 @@ static ECAM_BUSES: AtomicU64 = AtomicU64::new(0);
 pub fn init_ecam(rsdp: u64) -> u64 {
     // SICHERHEIT: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen, die im
     // 1:1-abgebildeten Speicher liegen; MCFG-Einträge werden nur innerhalb der Tabellenlänge gelesen.
-    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"MCFG") }) else {
+    let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"MCFG") }) else {
         return 0;
     };
     let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;

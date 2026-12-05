@@ -5,12 +5,14 @@
 //! drive this type headless.
 
 mod actions;
+pub mod ask;
 mod events;
 pub mod handoff;
 mod input;
 mod overlay;
 mod page;
 
+pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
 
@@ -122,7 +124,7 @@ pub struct State {
     pub private_permissions: SitePermissions,
     /// Downloads of this session.
     pub downloads: Downloads,
-    /// Requests waiting for the prompt.
+    /// Requests waiting for the system dialog.
     pub prompts: VecDeque<Pending>,
     unsaved_visits: u32,
 }
@@ -139,6 +141,10 @@ pub struct Browser<E: WebEngine> {
     page_size: Option<(TabId, u32, u32)>,
     toast_id: u32,
     closed: bool,
+    /// The way to the system dialog for site permissions.
+    asker: Box<dyn Asker>,
+    /// The request the system dialog is asked about now.
+    asking: Option<Pending>,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -188,9 +194,29 @@ impl<E: WebEngine> Browser<E> {
             page_size: None,
             toast_id: 0,
             closed: false,
+            asker: Box::new(NoDialog),
+            asking: None,
         };
         browser.new_tab(false)?;
         Ok(browser)
+    }
+
+    /// Site permissions are asked through `asker` (the system dialog); without one every
+    /// request is refused.
+    pub fn with_asker(mut self, asker: Box<dyn Asker>) -> Browser<E> {
+        self.asker = asker;
+        self
+    }
+
+    /// The request the system dialog is asked about now.
+    pub fn asking(&self) -> Option<&Pending> {
+        self.asking.as_ref()
+    }
+
+    /// Takes the system dialog's answer if it came (the window loop calls this with every
+    /// round; [`Browser::pump`] does too).
+    pub fn answers(&mut self) -> Result<(), AppError> {
+        self.take_answer()
     }
 
     /// The window tree.

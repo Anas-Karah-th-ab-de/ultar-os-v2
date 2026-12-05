@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit, click, conformance and headless window tests); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`)
+Status: 2026-12-05 · checked against `offen/7.10-7.11-7.6-rechte` (site permissions) and `main` 4eee87dd · Evidence: Linux (unit, click, conformance and headless window tests); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`)
 
 ## Purpose
 
@@ -21,7 +21,7 @@ reader engine when the host is missing or refuses, and a headless test engine.
 | `model` | tabs, history (5000, Arabic-tolerant suggestions), downloads (100, page file names made safe), site permissions (default ask; private answers in memory only), settings (search engine, protection, per-site exceptions); files written atomically (`store`) |
 | `url` | typed text → address or search; `javascript:`/`data:`/`file:` refused, control characters, length 8192, hosts checked, fuzzed |
 | `filter` | EasyList/EasyPrivacy → WebKit content-blocker JSON (port of the old `ultar-web-filter`, 150 000-rule limit keeps exceptions); bin `ultar-web-filter` |
-| `chrome` | the window tree per board *DesktopBottom* (tab strip 48+1 `raised`, chips, toolbar 48+1, start page) and `panels` (page panel, download list, menu, settings, permission prompt) |
+| `chrome` | the window tree per board *DesktopBottom* (tab strip 48+1 `raised`, chips, toolbar 48+1, start page) and `panels` (page panel, download list, menu, settings) |
 | `app` | `Browser<E: WebEngine>`: clicks, keys, pointer, engine events, overlays, page picture and size; `Handoff` ("Show in folder" → Files app `ultar-files --select`, toast when it is missing) |
 | `window` | compositor loop: one toplevel, `ui.paint` into a BGRX canvas, `Window::present` (sealed shared memory where the kernel has it), waits on compositor + engine sockets together |
 | `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private]` |
@@ -64,17 +64,24 @@ suggestions); `browser.shield` (page panel: blocked count when the engine counts
 this site" – switching reloads the page –, camera/microphone/location/notifications Ask/Allow/Block,
 connection state; opening switches nothing); `browser.downloads` (list with progress, Open – in a
 new tab –, Show in folder, Cancel, Clear). Browser menu: Menu key, F10, Alt+F, secondary click on
-the tab strip or toolbar (New tab, New private tab, Downloads, page panel, Settings). Permission
-prompt: modal, "Block" focused and Esc, "Remember for this site" (disabled in private tabs); at
-most 16 requests wait, more are refused.
+the tab strip or toolbar (New tab, New private tab, Downloads, page panel, Settings). Site
+permission requests (camera, microphone, location, notifications) are asked in the **system dialog**
+(`sysdialog.permission`, `src/app/ask.rs`, OFFEN-PLAN 7.11): the browser shows no dialog of its own;
+the dialog names the app by the caller's bus identity (`app.browser`, `ultar-dialog-core`
+`permission_from`) and the site verbatim in its own text (`dialog.permission.site`). One question at a
+time on a thread of its own (the window looks for the answer every 100 ms while asking); "Always" is
+kept for the site (in a private tab only until the window closes), "This time" answers the page only,
+"No" and no answer refuse and keep nothing. Without the bus (`ULTAR_BUS_SOCKET` unset) every request
+is refused, never allowed unasked. At most 16 requests wait, more are refused.
 
 ### Limits
 
 - **Menu button:** the board has no menu button; the menu is reachable by keyboard and secondary
   click. Proposal for the boards: a `browser.menu` icon button at the end of the toolbar.
-- **Permission prompt** is the browser's own modal dialog. A system-wide prompt (`Role::SystemDialog`)
-  needs a permission service with the right `ui.system-dialog`; the browser is an app and must not
-  hold that right. When the service exists, `Overlay::Prompt` is replaced by a bus request.
+- **Site permissions** go through the system dialog since 2026-12-05 (`[permissions] bus =
+  ["sysdialog.permission"]` in the manifest, rule `app.browser` in `bus-policy.toml`). The question is
+  shown by the system dialog service (`ultar-sysdialog`/`ultar-mobile-dialog`), which alone holds
+  `ui.system-dialog`; the browser only asks. Not run on a device.
 - **Show in folder** starts the Files app as `ultar-files --select FILE` (`src/app/handoff.rs`); the Files
   binary knows no `--select` (`docs/integration/ultar-files.md`). Open uses a `file://` tab.
 - Blocked counts appear only for engines that report them.
@@ -105,7 +112,6 @@ Counts as recorded for the first version (2026-11-24); not counted again at 4eee
 - see OFFEN-PLAN 2.5b – the engine started by the browser on the Ultar kernel.
 - see OFFEN-PLAN 9.2c – the browser does not use the picker.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
-- see OFFEN-PLAN 7.11.
 - see OFFEN-PLAN Abschnitt D.
 - see OFFEN-PLAN 9.16.
 

@@ -339,6 +339,14 @@ fn bottom(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiError> {
         let line = view.ui.add(row, line)?;
         view.mark(line, Target::LockSecured);
     }
+    // "SSH access on" while the developer access's switch is on (OFFEN-PLAN 7.6).
+    if s.svc.ssh {
+        let line = Text::new(Label::key("desk.lock.ssh"))
+            .spec(TextSpec::new(TypeSize::S13))
+            .color(ColorRole::Warning);
+        let line = view.ui.add(row, line)?;
+        view.mark(line, Target::LockSsh);
+    }
     let off = Button::new(Label::key("lock.power_off")).icon(IconId::Power);
     let off = view.ui.add(row, off)?;
     view.mark(off, Target::EmergencyOff);

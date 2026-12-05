@@ -2,11 +2,11 @@
 //! must be a command line the daemon accepts, with bounds that are valid.
 
 use std::path::Path;
-use ultar_logd::daemon::{parse, DaemonCommand};
+use ultar_logd::daemon::{parse, DaemonArgs, DaemonCommand};
 use ultar_logd::store::FsyncPolicy;
 
-#[test]
-fn the_shipped_definition_parses_with_valid_bounds() {
+/// The shipped file and the daemon's reading of its command line.
+fn shipped() -> (toml::Table, DaemonArgs) {
     let file =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services/logd.toml");
     let table: toml::Table = std::fs::read_to_string(file).unwrap().parse().unwrap();
@@ -19,6 +19,12 @@ fn the_shipped_definition_parses_with_valid_bounds() {
     let DaemonCommand::Run(args) = parse(args).unwrap() else {
         panic!("the definition must run the daemon");
     };
+    (table, *args)
+}
+
+#[test]
+fn the_shipped_definition_parses_with_valid_bounds() {
+    let (_, args) = shipped();
     assert_eq!(args.dir, Path::new("/data/ultar/log"));
     // One socket per writing service (its group) plus the output channels of init and the launcher.
     const WRITERS: [u32; 28] = [
@@ -56,8 +62,26 @@ fn the_shipped_definition_parses_with_valid_bounds() {
     );
     // Started as its own user by ultar-init: root is neither needed nor declared.
     assert!(args.policy.is_some() && !args.allow_all && !args.allow_root);
-    assert!(
-        args.chain_key.is_none(),
-        "no key file is shipped; see INTEGRATION.md"
+}
+
+#[test]
+fn the_chain_key_is_made_on_the_device_in_a_directory_of_its_own() {
+    let (table, args) = shipped();
+    // No key file is shipped: the device makes its own at the first start, in a directory
+    // of its own that the service manager makes for the service (OFFEN-PLAN 7.8).
+    assert_eq!(
+        args.chain_key,
+        Some(ultar_service::SecretSource::File(
+            "/data/ultar/log-key/chain.key".into()
+        ))
     );
+    assert!(args.chain_key_create);
+    let dirs: Vec<&str> = table["dirs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d.as_str())
+        .collect();
+    assert_eq!(dirs, ["/data/ultar/log", "/data/ultar/log-key"]);
+    assert!(!args.dir.starts_with("/data/ultar/log-key"));
 }

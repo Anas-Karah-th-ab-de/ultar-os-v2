@@ -206,6 +206,54 @@ pub struct PortalSignIn {
     password: String,
 }
 
+/// Finds or makes the account of the portal customer `a` in one transaction: their account
+/// (`existing`), the `older` one attached (`attached`) or a new one (`created`); takes over the
+/// customer's mail and paid functions and writes the audit line.
+fn link_account(
+    st: &Shared,
+    a: &Assertion,
+    older: Option<i64>,
+    now: i64,
+) -> Result<(i64, &'static str), ApiError> {
+    let mut conn = st.db.lock();
+    let tx = conn.transaction()?;
+    let found = account_of(&tx, &a.sub)?;
+    let outcome = match (found, older) {
+        (Some(id), None) => (id, "existing"),
+        (Some(id), Some(old)) if id == old => (id, "existing"),
+        // the customer has an Ultar account already: two accounts are never merged
+        (Some(_), Some(_)) => return Err(ApiError::PortalAlreadyLinked),
+        (None, Some(old)) => {
+            if link_of(&tx, old)?.is_some() {
+                return Err(ApiError::PortalAlreadyLinked);
+            }
+            (old, "attached")
+        }
+        (None, None) => {
+            tx.execute(
+                "INSERT INTO accounts(username, pw_hash, created) VALUES(?1,?2,?3)",
+                rusqlite::params![format!("{PORTAL_USER_PREFIX}{}", a.sub), NO_PASSWORD, now],
+            )?;
+            (tx.last_insert_rowid(), "created")
+        }
+    };
+    tx.execute(
+        "UPDATE accounts SET portal_user=?1, email=?2 WHERE id=?3",
+        rusqlite::params![a.sub, a.email, outcome.0],
+    )?;
+    if let Some(h) = &a.ent {
+        crate::features::apply(&tx, outcome.0, h, now)?;
+    }
+    db::audit(
+        &tx,
+        &format!("account:{}", outcome.0),
+        "portal_sign_in",
+        outcome.1,
+    )?;
+    tx.commit()?;
+    Ok(outcome)
+}
+
 /// `POST /v1/account/portal` — trades the portal's confirmation for an account token. Finds the
 /// account of the customer, or attaches an older account (token of one of its devices, or user
 /// name and password), or creates one. Answers `{account_id, token, email, linked}` with
@@ -235,45 +283,7 @@ pub async fn sign_in(
         };
         Some(accounts::password_account(&st, &b.username, b.password, asker).await?)
     };
-    let (account_id, linked) = {
-        let mut conn = st.db.lock();
-        let tx = conn.transaction()?;
-        let found = account_of(&tx, &a.sub)?;
-        let outcome = match (found, older) {
-            (Some(id), None) => (id, "existing"),
-            (Some(id), Some(old)) if id == old => (id, "existing"),
-            // the customer has an Ultar account already: two accounts are never merged
-            (Some(_), Some(_)) => return Err(ApiError::PortalAlreadyLinked),
-            (None, Some(old)) => {
-                if link_of(&tx, old)?.is_some() {
-                    return Err(ApiError::PortalAlreadyLinked);
-                }
-                (old, "attached")
-            }
-            (None, None) => {
-                tx.execute(
-                    "INSERT INTO accounts(username, pw_hash, created) VALUES(?1,?2,?3)",
-                    rusqlite::params![format!("{PORTAL_USER_PREFIX}{}", a.sub), NO_PASSWORD, now],
-                )?;
-                (tx.last_insert_rowid(), "created")
-            }
-        };
-        tx.execute(
-            "UPDATE accounts SET portal_user=?1, email=?2 WHERE id=?3",
-            rusqlite::params![a.sub, a.email, outcome.0],
-        )?;
-        if let Some(h) = &a.ent {
-            crate::features::apply(&tx, outcome.0, h, now)?;
-        }
-        db::audit(
-            &tx,
-            &format!("account:{}", outcome.0),
-            "portal_sign_in",
-            outcome.1,
-        )?;
-        tx.commit()?;
-        outcome
-    };
+    let (account_id, linked) = link_account(&st, &a, older, now)?;
     let epoch: i64 = st.db.lock().query_row(
         "SELECT token_epoch FROM accounts WHERE id=?1",
         [account_id],

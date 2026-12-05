@@ -1,0 +1,24 @@
+# The developer access's switch (ultar-sshd schalter, docs/integration/ssh.md, OFFEN-PLAN 7.6).
+# The SSH service itself is started by the Ultar kernel as root (shell.rs entwickler_starten)
+# only when the access is switched on at boot; this service is the way to switch it over the
+# system bus. It follows the setting sharing.ssh: switching on and every change of the key list
+# (ssh.add_key, ssh.remove_key) need an administrator's password in the system dialog
+# (sysdialog.authenticate with an action subject; the grant is checked here: digest, time, nonce
+# once). Without a confirmation the setting goes back. Switching off needs no question. It
+# reports ssh.state (retained); the lock screen names "SSH access on" from security.state.
+# Switching on at run time opens the port only when the SSH service already waits (it was on at
+# boot); otherwise the access opens with the next start. Switching off closes it within 2 s.
+#
+# Its own user (850), no kernel right, no group but its own; it owns /data/ultar/entwickler.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-sshd"
+args = ["schalter", "--bus", "/run/ultar/bus/sshd.sock"]
+user = 850
+dirs = ["/data/ultar/entwickler"]
+after = ["bus"]
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "8"
+"cpu.weight" = "20"

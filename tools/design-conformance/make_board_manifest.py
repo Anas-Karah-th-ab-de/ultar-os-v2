@@ -5,9 +5,10 @@ conformance tests of the apps.
 Usage: make_board_manifest.py <repo-root> <run-dir> [--check]
 <run-dir> holds `inventory.json` and `boards/<Board>.png` from board_inventory.py.
 Writes `design/conformance/boards/<Board>.tsv`: one row per clickable element of the board
-with its action, role, accessible name, flags, box (board pixels at 1x) and the board's pixel
-colour at the sample point (6 points in from the left edge of the box, vertical middle; the
-centre for boxes narrower than 16). `--check` fails when a manifest differs from the boards.
+with its action, role, accessible name, flags, box (board pixels at 1x), the board's pixel
+colour at the sample point and the sample point's x (column `sx`; the apps' tests sample at the
+same x, so both sides follow one rule, see `sample_x`). `--check` fails when a manifest differs
+from the boards.
 """
 import json
 import pathlib
@@ -47,22 +48,39 @@ ONLY_PREFIX = {
 # Boards drawn with an open modal dialog: everything behind it lies under the scrim, so their
 # colours are not the colours of the surface (no colour sample is taken).
 SCRIMMED = {"SettingsDisplay"}
-HEAD = "# board\ti\tact\trole\tname\tdisabled\tchecked\tx\ty\tw\th\trgb\tboard_w\tboard_h\ttheme\tlang\toffset"
+HEAD = "# board\ti\tact\trole\tname\tdisabled\tchecked\tx\ty\tw\th\trgb\tboard_w\tboard_h\ttheme\tlang\toffset\tsx"
 
 
-def sample(img, box):
-    x, y, w, h = box["x"], box["y"], box["w"], box["h"]
-    px = x + w / 2 if w < 16 else x + 6
-    py = y + h / 2
+def sample_x(act):
+    """x of the colour sample (board pixels), vertical middle of the box.
+
+    Boxes narrower than 16: the centre. Text fields: 6 points in from the end of their text
+    direction (left-to-right field: right edge; right-to-left field: left edge), so the point
+    lies on the field's surface and not on the placeholder or the typed value, whose
+    anti-aliased edges differ between Chrome builds. Everything else: 6 points in from the
+    left edge of the box."""
+    b = act["box"]
+    x, w = b["x"], b["w"]
+    if w < 16:
+        return round(x + w / 2, 2)
+    if act["tag"] in ("input", "textarea") and act["style"].get("dir") == "ltr":
+        return round(x + w - 6, 2)
+    return round(x + 6, 2)
+
+
+def sample(img, act):
+    b = act["box"]
+    px = sample_x(act)
+    py = b["y"] + b["h"] / 2
     if not (0 <= px < img.width and 0 <= py < img.height):
         return "-"
     r, g, b = img.getpixel((int(px), int(py)))[:3]
     return f"{r},{g},{b}"
 
 
-# A sample point can lie on the edge of a glyph (the typed value of a left-to-right field):
-# there the anti-aliased colour differs a little between Chrome builds. Everything else of a
-# row must be equal; the colour may differ by this much per channel.
+# A sample point can still lie near an anti-aliased edge (a button's rounded corner or label):
+# there the colour differs a little between Chrome builds. Everything else of a row must be
+# equal; the colour may differ by this much per channel.
 RGB_TOLERANCE = 12
 RGB_COLUMN = 11
 
@@ -92,7 +110,8 @@ def rows(board, data, img, meta):
         out.append("\t".join(str(v) for v in [
             board, a["i"], a["act"], a["role"] or a["tag"], name, int(bool(a["disabled"])),
             "-" if a["checked"] is None else str(a["checked"]).lower(), b["x"], b["y"], b["w"], b["h"],
-            "-" if board in SCRIMMED else sample(img, b), data["width"], data["height"], theme, lang, offset]))
+            "-" if board in SCRIMMED else sample(img, a), data["width"], data["height"], theme, lang, offset,
+            sample_x(a)]))
     return "\n".join(out) + "\n"
 
 

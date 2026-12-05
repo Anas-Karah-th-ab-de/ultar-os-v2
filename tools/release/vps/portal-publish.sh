@@ -16,6 +16,7 @@
 #     publish-component.sh (one runtime component: its small .uap and the catalogue through ultar-signd, the
 #     archive next to them) or publish-update.sh (system update).
 # Result for the portal (root-owned, the portal only reads):  <results>/<id>/result.json  and  signatures/.
+# After a published build (ok=true) its <builds>/<id>/upload.zip is removed; a failed one keeps it.
 set -uo pipefail
 QUEUE=${ULTAR_PORTAL_QUEUE:-/var/lib/codecraft/ultar/queue}
 BUILDS=${ULTAR_PORTAL_BUILDS:-/var/lib/codecraft/ultar/builds}
@@ -26,6 +27,9 @@ GROUP=${ULTAR_PORTAL_GROUP:-codecraft}
 STORE_LIVE=${ULTAR_STORE_LIVE:-/opt/ultar/web/store/v1}
 UPDATE_PUBLIC=${ULTAR_UPDATE_PUBLIC:-/var/lib/ultar-sign/update/km-code-craft.ed25519}
 export UUPDATE_SIGN=${UUPDATE_SIGN:-/usr/local/lib/ultar-sign/uupdate-sign}
+# the verity area of system.ext4 is signed with these (publish-update.sh → sign-verity.sh image, OFFEN-PLAN 7.3)
+export UVERITY_SIGN=${UVERITY_SIGN:-/usr/local/lib/ultar-sign/uverity-sign}
+export UVERITY_MK=${UVERITY_MK:-/usr/local/lib/ultar-sign/uverity-mk}
 MAX_ZIP=$((2 * 1024 * 1024 * 1024 + 1024 * 1024))
 umask 027
 exec 9>"${ULTAR_PORTAL_LOCK:-/run/ultar-portal-publish.lock}"
@@ -152,6 +156,7 @@ publish_components() {
 publish_update() {
   local work=$1 res=$2 channel bundle
   [ -x "$UUPDATE_SIGN" ] || { echo "PORTAL-PUBLISH: no installed signing program ($UUPDATE_SIGN); install it with install-portal-publish.sh"; return 1; }
+  [ -x "$UVERITY_SIGN" ] && [ -x "$UVERITY_MK" ] || { echo "PORTAL-PUBLISH: no installed verity programs ($UVERITY_SIGN, $UVERITY_MK); install them with install-portal-publish.sh"; return 1; }
   channel=$(sed -n 's/^channel=//p' "$work/manifest.txt")
   [[ $channel =~ ^[a-z][a-z0-9-]{0,19}$ ]] || { echo "PORTAL-PUBLISH: channel in manifest.txt"; return 1; }
   # the unpacked system image is bounded too (16 GiB)
@@ -161,6 +166,19 @@ publish_update() {
   cp "$work/manifest.txt" "$work/manifest.sig" "$res/signatures/"
   cp "$UPDATE_PUBLIC" "$res/signatures/update-key.ed25519"
   (cd "$work" && sha256sum -- "$(basename "$bundle")") >"$res/signatures/$(basename "$bundle").sha256"
+}
+
+# The approved ZIP of a published build is not needed any more (the live set and result.json hold what was
+# made of it): it is removed once result.json says ok=true. A failed build keeps it for a look and a new try.
+# The builds directory belongs to the portal's user: only a regular file named upload.zip is unlinked, never
+# through a link (rm does not follow the last name; a linked build directory is left alone).
+drop_upload() {
+  local id=$1 res=$2 dir=$BUILDS/$1
+  python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("ok") is True else 1)' \
+    "$res/result.json" 2>/dev/null || return 0
+  if [ -d "$dir" ] && [ ! -L "$dir" ] && [ -f "$dir/upload.zip" ] && [ ! -L "$dir/upload.zip" ]; then
+    rm -f -- "$dir/upload.zip"
+  fi
 }
 
 process() {
@@ -192,6 +210,7 @@ process() {
   } >"$res/log.txt" 2>&1 </dev/null
   finish $ok "$res"
   rm -rf "$work"
+  drop_upload "$id" "$res"
   logger -t ultar-portal-publish "$id $([ $ok = true ] && echo published || echo failed)" 2>/dev/null || true
 }
 

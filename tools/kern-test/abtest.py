@@ -14,6 +14,9 @@ AGENT = "/bin/ab-agent - /usr/bin/ultar-updated /usr/bin/uupdate /etc/ultar/upda
 BUNDLE = "/media/vda-0"
 PARTS = "/dev/ultar/part"
 LOADER_BUDGET_US = 50_000
+# trial deadline and TCO time-out the kernel was built with (ab-test.sh: ULTAR_PROBE_S, ULTAR_WDT_S)
+PROBE_S = int(os.environ.get("ULTAR_PROBE_S", "200"))
+WDT_S = int(os.environ.get("ULTAR_WDT_S", "20"))
 results, loader_us = [], []
 LOG = open(f"{W}/serial.log", "ab")
 
@@ -30,12 +33,15 @@ class Vm:
         shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", VARS)
         args = ["qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", os.environ.get("SMP", "2"), "-cpu", "max",
                 "-display", "none", "-no-reboot", "-serial", "stdio",
+                # the TCO watchdog of the ICH9 may restart the machine (QEMU's default holds NO_REBOOT)
+                "-global", "ICH9-LPC.noreboot=false",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive", f"if=pflash,format=raw,file={VARS}"]
         args += ["-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n"] if install else ["-nic", "none"]
         for i, (f, dev) in enumerate(disks):
             args += ["-drive", f"file={f},if=none,id=d{i},format=raw", "-device", f"{dev},drive=d{i}" + (",serial=ultar" if dev == "nvme" else "")]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.buf = b""
+        self.log = b""
         self.started = time.time()
 
     def read_until(self, pat, timeout):
@@ -49,6 +55,7 @@ class Vm:
                     self.p.wait()
                     return "exit"
                 self.buf += d
+                self.log += d
                 LOG.write(d)
                 if pat is not None and (pat.search(self.buf) if hasattr(pat, "search") else pat in self.buf):
                     return True
@@ -110,6 +117,52 @@ def table():
     return valid[0]
 
 
+def part(name):
+    """(byte offset, byte size) of GPT partition `name` on the target disk."""
+    with open(TARGET, "rb") as f:
+        f.seek(512)
+        h = f.read(512)
+        f.seek(struct.unpack_from("<Q", h, 72)[0] * 512)
+        ents = f.read(128 * 128)
+    for i in range(128):
+        e = ents[i * 128:(i + 1) * 128]
+        if e[56:128].decode("utf-16-le").rstrip("\0") == name:
+            first, last = struct.unpack_from("<QQ", e, 32)
+            return first * 512, (last + 1 - first) * 512
+    return None
+
+
+def flip_probe(slot):
+    """Flips one byte of /verity-probe in the system partition of `slot` (host side); returns its offset."""
+    off, size = part(f"ultar-system-{slot}")
+    with open(TARGET, "r+b") as f:
+        f.seek(off)
+        data = f.read(size)
+        at = data.find(b"VERITY-PROBE-")
+        if at < 0:
+            return None
+        f.seek(off + at + 3)
+        b = f.read(1)
+        f.seek(off + at + 3)
+        f.write(bytes([b[0] ^ 0x20]))
+        return off + at + 3
+
+
+def unflip(at):
+    with open(TARGET, "r+b") as f:
+        f.seek(at)
+        b = f.read(1)
+        f.seek(at)
+        f.write(bytes([b[0] ^ 0x20]))
+
+
+def verity(vm, slot, version):
+    """Checks that the running slot was mounted verified with the image's signed version."""
+    out = vm.cmd("zeige /proc/ultar/verity").replace("\r", "")
+    return check(f"verity: slot {slot} verified (signed version {version})", "zustand geprueft" in out and f"fassung {version}\n" in out
+                 and f"[verity] Slot {slot} geprueft" in vm.log.decode("utf-8", "replace"), out[-300:])
+
+
 def boot(expect_slot=None, trial=None, stick=True, timeout=180):
     """Starts the installed disk; returns (vm, slot line) once the console is there (vm None if QEMU ended)."""
     disks = ([(STICK, "virtio-blk-pci")] if stick else []) + [(TARGET, "nvme")]
@@ -158,6 +211,7 @@ def run():
     vm, _ = boot("a")
     if vm is None:
         return check("installed system starts", False)
+    verity(vm, "a", 1)
     out = vm.cmd(f"/bin/ab-agent rawcheck {PARTS}/ultar-system-a {PARTS}/ultar-system-b {PARTS}/ULTAR-BOOTCTL")
     check("raw: running slot not writable (EBUSY)", "running-write refused 16" in out, out[-200:])
     check("raw: other slot writable, fsync = device flush", "other-write ok size" in out and "fsync true" in out, out[-200:])
@@ -171,11 +225,40 @@ def run():
     vm, _ = boot("b", trial=True)
     if vm is None:
         return check("B starts", False)
+    verity(vm, "b", 2)
     out = agent(vm, "status")
     check("B confirmed after its health check", "Running version: 0.8.0 (slot b)" in out, out[-400:])
+    # read throughput: the same 32 MiB file from the verified slot (twice: hash blocks cold, then cached) and from the
+    # unverified data partition (same disk, same ext4 code)
+    mess = {}
+    for name, path in (("verity1", "/verity-mess"), ("verity2", "/verity-mess"), ("plain", "/data/verity-mess")):
+        out = vm.cmd(f"lesezeit {path}", 300).replace("\r", "")
+        m = re.search(r"lesezeit \S+: (\d+) Bytes in (\d+) us", out)
+        mess[name] = (int(m.group(1)), int(m.group(2))) if m else None
+    ok = all(v is not None and v[0] == 32 << 20 for v in mess.values())
+    line = ", ".join(f"{k} {v[0] / v[1]:.1f} MB/s" for k, v in mess.items() if v and v[1]) if ok else str(mess)
+    stat = vm.cmd("zeige /proc/ultar/verity").replace("\r", "")
+    counters = re.search(r"bloecke \d+.*", stat)
+    print(f"VERITY-MESSUNG: {line}; {counters.group(0) if counters else '-'}", flush=True)
+    check("verity: 32 MiB read from the verified slot and from the data partition (throughput measured)", ok, line)
     t = table()
     check("B is default and successful, trial over", t and t["default"] == "b" and t["trial"] is None and t["flags"][1] == 3, str(t))
     vm.reboot()
+    # --- a block of the running (confirmed) slot changed on the disk: that file reads as EIO, the rest works
+    at = flip_probe("b")
+    check("verity: probe file found in slot B on the disk", at is not None)
+    vm, _ = boot("b")
+    if vm is None:
+        return check("B starts with a changed block (regular start)", False)
+    out = vm.cmd("zeige /verity-probe").replace("\r", "")
+    stat = vm.cmd("zeige /proc/ultar/verity").replace("\r", "")
+    check("verity: changed block reads as EIO, logged, counted", "E/A-Fehler (EIO)" in out and "VERITY-PROBE" not in out
+          and "passt nicht zum Hash-Baum" in vm.log.decode("utf-8", "replace") and re.search(r"fehler [1-9]", stat) is not None, out[-200:] + stat[-200:])
+    out = vm.cmd("zeige /etc/ultar/release")
+    check("verity: other files of the slot still read", "b 0.8.0" in out, out[-200:])
+    vm.reboot()
+    if at is not None:
+        unflip(at)
     vm, _ = boot("b")
     if vm is None:
         return check("B starts again", False)
@@ -201,11 +284,17 @@ def run():
     out = agent(vm, f"offline {BUNDLE}/d.uup", "apply")
     check("D applied to slot A", "AGENT EXIT apply 0" in out, out[-400:])
     vm.reboot()
+    # nobody confirms D: each trial is ended by the TCO watchdog (no longer reloaded after PROBE_S), not by a command
     for attempt in range(3):
         vm, _ = boot("a", trial=True)
         if vm is None:
             return check(f"D attempt {attempt + 1} starts", False)
-        vm.reboot()
+        armed = b"trial watchdog armed" in vm.log and b"TCO hardware watchdog" in vm.log
+        ended = vm.read_until(None, PROBE_S + 2 * WDT_S + 180) == "exit"
+        took = time.time() - vm.started
+        vm.kill()
+        check(f"D attempt {attempt + 1}: hangs unconfirmed, the TCO restarts it after {took:.0f} s (deadline {PROBE_S} s)",
+              armed and ended and took >= PROBE_S and b"trial start of slot a failed" not in vm.log, vm.log[-300:].decode("utf-8", "replace"))
     vm, _ = boot("b")
     if vm is None:
         return check("fallback to B after D", False)
@@ -271,6 +360,26 @@ def run():
         check("F confirmed in slot B", "Running version: 0.12.0 (slot b)" in out, out[-300:])
     else:
         check("F given up (the cuts spent its attempts), E runs", "Running version: 0.11.0 (slot a)" in out, out[-300:])
+    # --- G: a block changed after signing (installed through the updater like any release): every trial start
+    # refuses the block (EIO in the kernel, the trial restarts), after 3 attempts the device returns
+    running = want
+    out = agent(vm, f"offline {BUNDLE}/g.uup", "apply")
+    check(f"G applied to slot {'a' if running == 'b' else 'b'}", "AGENT EXIT apply 0" in out, out[-400:])
+    vm.reboot()
+    refused = 0
+    for _ in range(3):
+        vm = Vm([(STICK, "virtio-blk-pci"), (TARGET, "nvme")])
+        r = vm.read_until(PROMPT, 240)
+        refused += int(r == "exit" and b"passt nicht zum Hash-Baum" in vm.log and b"failed - restarting" in vm.log)
+        vm.kill()
+    check("G: the changed block ends each of its 3 trial starts (verity, restart)", refused == 3, f"{refused} of 3")
+    vm, m = boot()
+    check("fallback after G", vm is not None and m is not None and m.group(1).decode() == running and not m.group(2),
+          m.group(0).decode() if m else "-")
+    if vm is None:
+        return
+    out = agent(vm, "status", "history 1")
+    check("G given up: history says it went back", "returned to the previous version" in out, out[-400:])
     vm.reboot()
     # QEMU without KVM on a shared host: single starts vary a lot; the median is the loader's cost
     times = sorted(loader_us)

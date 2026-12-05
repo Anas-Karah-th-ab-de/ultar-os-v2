@@ -79,7 +79,11 @@ fn office() -> Option<Office> {
     let start = plan(&place, &[]).ok()?;
     // Another program (tests, development) is started as it is, the package's through its loader.
     let other = std::env::var_os(PROGRAM_ENV).filter(|p| !p.is_empty());
-    let lead = if other.is_some() { Vec::new() } else { start.args[..start.lead].to_vec() };
+    let lead = if other.is_some() {
+        Vec::new()
+    } else {
+        start.args[..start.lead].to_vec()
+    };
     let program = other.map_or(start.program, PathBuf::from);
     let mut office = Office::new(program, place.areas, start.env);
     office.lead = lead;
@@ -147,7 +151,9 @@ fn link(mut args: impl Iterator<Item = String>) -> ExitCode {
         connect_retry_for: Duration::from_secs(2),
         ..ClientOptions::named("ultar-office-link")
     };
-    match Client::connect(&options.bus, client_options).and_then(|client| client.call(&post, Duration::from_secs(5))) {
+    match Client::connect(&options.bus, client_options)
+        .and_then(|client| client.call(&post, Duration::from_secs(5)))
+    {
         Ok(_) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("ultar-office-agent: link: {error}");

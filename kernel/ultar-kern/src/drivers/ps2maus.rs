@@ -149,6 +149,11 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     }
     X.store(breite as i32 / 2, Ordering::Relaxed);
     Y.store(hoehe as i32 / 2, Ordering::Relaxed);
+    // the whole exchange with the controller without a poller in between (see `ps2kbd::I8042`)
+    let _port = crate::drivers::ps2kbd::I8042.lock();
+    if AKTIV.load(Ordering::Relaxed) {
+        return true; // another core set it up while this one waited
+    }
     unsafe {
         // kein Tastaturcontroller (Port liest 0xFF, z. B. Beelink GTi15 ohne i8042): Maus nur über USB
         if inb(0x64) == 0xff {
@@ -166,12 +171,15 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
         warte_schreiben();
         outb(0x64, 0x20); // Steuerbyte lesen
         let Some(mut c) = warte_lesen() else { return false };
+        let gelesen = c;
         c &= !0x20; // Maus-Takt nicht sperren
         c &= !0x02; // kein IRQ12 (Abfragebetrieb)
+        c &= !0x10; // Tastatur-Takt nie sperren (die Tastatur bleibt an, was auch immer gelesen wurde)
         warte_schreiben();
         outb(0x64, 0x60);
         warte_schreiben();
         outb(0x60, c);
+        crate::kprintln!("[maus] i8042-Steuerbyte {gelesen:#04x} -> {c:#04x}");
     }
     // Standardwerte, 200 Meldungen/s, 8 Zählschritte/mm, Daten senden
     let ok = befehl(0xf6) && befehl(0xf3) && befehl(200) && befehl(0xe8) && befehl(3) && befehl(0xf4);

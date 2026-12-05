@@ -14,7 +14,7 @@ use ultar_bus::messages::settings::{
     Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
     ScopeInfo, Set, SetReply, SettingValue,
 };
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -117,6 +117,7 @@ fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         if let Ok(ask) = request.decode::<Authenticate>() {
+            let asked = ask.clone();
             s.named.lock().unwrap().push(ask.action.args.clone());
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
             let result = if s.confirm.load(Ordering::SeqCst) {
@@ -124,7 +125,7 @@ fn serve_dialog(world: &World, seen: &Arc<Seen>) {
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&asked, result));
         }
     });
 }

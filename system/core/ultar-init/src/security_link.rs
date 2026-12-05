@@ -11,6 +11,7 @@ use std::thread;
 use std::time::Duration;
 use ultar_bus::messages::firewall::FirewallState;
 use ultar_bus::messages::settings::{Changed, Get};
+use ultar_bus::messages::ssh::SshState;
 use ultar_bus::messages::update::Progress;
 use ultar_bus::{Client, RawEvent, Topic};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
@@ -24,7 +25,12 @@ const ASK_AGAIN: Duration = Duration::from_secs(30);
 /// Otherwise the thread sleeps until a report comes.
 const QUIET: Duration = Duration::from_secs(3600);
 /// What the facts are made of.
-pub const FOLLOWED: [&str; 3] = [FirewallState::TOPIC, Progress::TOPIC, Changed::TOPIC];
+pub const FOLLOWED: [&str; 4] = [
+    FirewallState::TOPIC,
+    Progress::TOPIC,
+    Changed::TOPIC,
+    SshState::TOPIC,
+];
 
 /// The thread that publishes `security.state`.
 pub struct SecurityLink {

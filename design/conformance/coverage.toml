@@ -422,7 +422,7 @@ status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
 boards = "Installer:12"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+note = "click proven; only the 7 components with a package are shown (OFFEN-PLAN 2.2): the other 5 are WITHHELD, geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.cancel"]
 status = "different"
 impl = "platform/ultar-installer-ui"

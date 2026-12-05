@@ -3,7 +3,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{Driver, Result};
-use crate::mem::alloc_pages;
+use crate::iommu::dma_alloc;
 use crate::pci::PciDev;
 use spin::Mutex;
 
@@ -29,7 +29,7 @@ impl Driver for Drv {
         t.negotiate(0)?;
         let q = t.queue(0, 8)?;
         t.ready();
-        let buf = alloc_pages(1).ok_or("kein Speicher")?;
+        let buf = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
         *RNG.lock() = Some(Rng { q, buf });
         let mut z = [0u8; 32];
         let n = fuelle(&mut z);
@@ -63,4 +63,25 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
         fertig += n;
     }
     fertig
+}
+
+/// Prüfung der DMA-Trennung (Konsole `iommu probe`, OFFEN-PLAN 7.12): bietet dem Gerät eine Seite an,
+/// die nicht in seiner Domäne liegt (gewöhnlicher Kernspeicher, `mem::alloc_pages`). Mit wirksamer
+/// Trennung schreibt es nicht hinein, die Einheit zeichnet einen Fehler auf (`iommu::report`).
+/// `Some(true)`: die Seite blieb unberührt. Das Gerät wird danach abgemeldet (der Wirt hält es nach
+/// dem Fehler für defekt). `None`: kein virtio-rng.
+pub fn dma_probe() -> Option<bool> {
+    let mut g = RNG.lock();
+    let r = g.as_mut()?;
+    let page = crate::mem::alloc_pages(1)?;
+    // SAFETY: a page just allocated for this check, identity-mapped, 4096 bytes.
+    unsafe { core::ptr::write_bytes(page as *mut u8, 0xa5, 4096) };
+    r.q.submit(&[Buf { addr: page, len: 64, write: true }]);
+    r.q.kick();
+    let _ = r.q.wait(500);
+    // SAFETY: as above; the device may have written into it, so volatile.
+    let kept = (0..64u64).all(|i| unsafe { core::ptr::read_volatile((page + i) as *const u8) } == 0xa5);
+    // the page is not given back: a device that is not isolated could still write into it
+    *g = None;
+    Some(kept)
 }

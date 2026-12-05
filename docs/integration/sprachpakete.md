@@ -1,9 +1,15 @@
 # Sprachpakete (neue Sprache ohne Neubau)
 
-Stand 04.12.2026 (UI-Plan §3.6, Leitsatz L8, Regel R10). Arabisch und Englisch sind in jedes Programm
-eingebaut (Rückfall). **Jede weitere Sprache – auch Deutsch – ist ein Datenpaket**, das zur Laufzeit gelesen wird.
+Stand: 05.12.2026 · geprüft gegen `main` e1545925 (nur die Form; Inhalt vom 04.12.2026) · Beleg: Linux (Tests von `ultar-i18n`, `test_langs.rs`)
 
-## Format
+## Zweck
+
+Arabisch und Englisch sind in jedes Programm eingebaut (Rückfall). **Jede weitere Sprache – auch Deutsch – ist ein
+Datenpaket**, das zur Laufzeit gelesen wird (UI-Plan §3.6, Leitsatz L8, Regel R10).
+
+## Aufbau
+
+### Format
 
 Ein Paket ist ein Ordner `<tag>/` (BCP-47, z. B. `fa`, `tr`, `ku-Arab`; Ordnername = `tag`):
 
@@ -32,7 +38,7 @@ version = "1"
 Unbekannte Schlüssel, falsche Werte oder eine unbekannte Pluralregel → ganzes Paket abgelehnt. Neue Pluralregel:
 Eintrag in `plural::RULES` (Bedingungen als Daten, kein Code je Sprache).
 
-## Wo Pakete liegen
+### Wo Pakete liegen
 
 | Ort | Herkunft |
 |---|---|
@@ -46,32 +52,34 @@ entfernte Pakete): `ultar-settingsd` bietet `region.language` (Typ `ValueType::L
 gerade installierten Sprachen an und prüft geschriebene Werte dagegen. Entfernt man das aktive Paket, fällt
 die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`).
 
-## Rückfallkette
-
-gewählte Sprache → Englisch → Arabisch. Ein fehlender Text zeigt nie den Schlüssel; nur ein Schlüssel, der selbst im
-arabischen Referenzkatalog fehlt (Programmierfehler, von den Tests abgefangen), erscheint als Schlüssel.
-
-## Signatur
+### Signatur
 
 Wie Themen- und App-Pakete: ein `.uap` mit `kind = "locale"`, `id = "<tag>"`, signiert mit `upkg`
 (`ultar-pkg`, ed25519 gegen `/etc/ultar/trusted-keys`). `ultar_pkg::install_at` prüft die Signatur und entpackt erst
 danach nach `/data/ultar/locales/<tag>/`. Keine eigene Kryptografie; ohne gültige Signatur keine Installation. Das
 deutsche Paket kommt mit dem signierten Systemabbild.
 
-## Eine Sprache hinzufügen – Schritte
+### Schriftpakete
 
-1. Gerüst anlegen: `ultar-i18n new fa --name فارسی --rtl --script Arab --root . --out /tmp/packs`
-   (Pluralregel nach CLDR wird gewählt; jede Datei listet alle Schlüssel aus `ar.ftl` als Kommentar mit dem arabischen Text).
-2. `lang.toml` prüfen (Kalender, Datumsformat, Trennzeichen, erster Wochentag), Texte übersetzen.
-3. Abdeckung prüfen: `ultar-i18n check --root . /tmp/packs` → `fa: 60 % (… von …)` je Sprache und je Teil.
-   Fehlendes erscheint englisch.
-4. Paket bauen und signieren: Ordnerinhalt als Payload, Manifest `kind = "locale"`, `upkg` wie bei Apps; über Store oder USB
-   installieren. Sofort wählbar in *Einstellungen › Region & Sprache* und im Installer (Liste aus der Registry, nicht fest).
-5. Soll die Sprache mit dem Abbild kommen: `rootfs/usr/share/ultar/locales/<tag>/lang.toml` anlegen und die Texte als
-   `<crate>/locales/<tag>.ftl` neben `ar.ftl` ablegen; `scripts/locale-packs.sh` (aus `tools/vm/make-vmware.sh`) setzt
-   das Paket zusammen.
+Die eingebauten Schriften decken Arabisch (Noto Naskh/Kufi/Sans Arabic) sowie – über Noto Sans und Noto Sans
+Mono – Latein, Griechisch und Kyrillisch ab (`font_packs::BUILT_IN_SCRIPTS`). Jede andere Schrift kommt als
+Schriftpaket: Ordner `<Wurzel>/<Schrift>/` (ISO 15924, z. B. `Hebr`) mit bis zu 8 Schriftdateien (`.ttf`/`.otf`,
+statisch) und der Lizenz. Wurzeln: `/data/ultar/fonts` (Store/USB, Paketart `font`, `ultar_pkg::FONT_DIR`),
+`/usr/share/ultar/fonts` (Abbild), in Debug-Bauten `assets/fonts/packs`. Die Sprache nennt nur ihre Schrift
+(`script` in `lang.toml`); das Toolkit lädt beim ersten Text dieser Sprache das Paket
+(`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht).
+Mitgeliefert im Quellbaum: `assets/fonts/packs/Hebr` (Noto Sans Hebrew 3.001, OFL 1.1, Herkunft in `SOURCES.md`).
 
-## Werkzeuge (`ultar-i18n`)
+### Store
+
+Ein Sprachpaket ist im Katalog ein Eintrag der Kategorie `languages` („اللغات“/„Languages“), seine Kennung
+ist der Sprach-Tag (`ultar_catalog::model::LANGUAGES`, `CatalogApp::is_language`). Installiert wird es wie
+jedes Paket über `launcher.install`: der Launcher erkennt `kind = "locale"`, nimmt nur Pakete mit
+**System**schlüssel (ein Sprachpaket ändert auch die Texte der Systemdialoge), prüft `lang.toml` gegen den Tag,
+weist Herabstufungen ab und entpackt nach `[paths] locales_root`. Die Sprache steht danach mit Profil
+`locale` in `launcher.list` und wird mit `launcher.uninstall <tag>` entfernt.
+
+### Werkzeuge (`ultar-i18n`)
 
 | Befehl | Wirkung |
 |---|---|
@@ -81,7 +89,7 @@ deutsche Paket kommt mit dem signierten Systemabbild.
 
 `ultar-i18n-check <ordner>` (CI, gleiche Schlüssel wie `ar.ftl`) bleibt unverändert.
 
-## Für Programmcode
+### Für Programmcode
 
 * Kataloge eines Crates: `pub const PART: Part = ultar_i18n::part!();` und `tr.add_part(&PART)` – eingebaut werden nur
   `ar.ftl` und `en.ftl`; Debug-Bauten lesen fehlende Paketdateien aus `<crate>/locales/<tag>.ftl` (Tests, Entwicklung).
@@ -97,7 +105,29 @@ deutsche Paket kommt mit dem signierten Systemabbild.
   Zeichen); der Compositor nimmt die installierte Sprache oder Englisch. Seine Bedienzeilen stehen in
   `platform/ultar-compositor/locales`.
 
-## Layout-Schutz (S29)
+## Verhalten und Grenzen
+
+### Rückfallkette
+
+gewählte Sprache → Englisch → Arabisch. Ein fehlender Text zeigt nie den Schlüssel; nur ein Schlüssel, der selbst im
+arabischen Referenzkatalog fehlt (Programmierfehler, von den Tests abgefangen), erscheint als Schlüssel.
+
+### Eine Sprache hinzufügen – Schritte
+
+1. Gerüst anlegen: `ultar-i18n new fa --name فارسی --rtl --script Arab --root . --out /tmp/packs`
+   (Pluralregel nach CLDR wird gewählt; jede Datei listet alle Schlüssel aus `ar.ftl` als Kommentar mit dem arabischen Text).
+2. `lang.toml` prüfen (Kalender, Datumsformat, Trennzeichen, erster Wochentag), Texte übersetzen.
+3. Abdeckung prüfen: `ultar-i18n check --root . /tmp/packs` → `fa: 60 % (… von …)` je Sprache und je Teil.
+   Fehlendes erscheint englisch.
+4. Paket bauen und signieren: Ordnerinhalt als Payload, Manifest `kind = "locale"`, `upkg` wie bei Apps; über Store oder USB
+   installieren. Sofort wählbar in *Einstellungen › Region & Sprache* und im Installer (Liste aus der Registry, nicht fest).
+5. Soll die Sprache mit dem Abbild kommen: `rootfs/usr/share/ultar/locales/<tag>/lang.toml` anlegen und die Texte als
+   `<crate>/locales/<tag>.ftl` neben `ar.ftl` ablegen; `scripts/locale-packs.sh` (aus `tools/vm/make-vmware.sh`) setzt
+   das Paket zusammen.
+
+## Prüfung
+
+### Layout-Schutz (S29)
 
 `ultar_ui::audit::record` zeichnet beim Malen jeden Text mit Feld, Zeilen und Ausschnitt auf;
 `audit::problems` meldet abgeschnittene Texte (ohne „…“) und überlappende Texte. Die Tests
@@ -105,29 +135,14 @@ deutsche Paket kommt mit dem signierten Systemabbild.
 `platform/ultar-desktop/tests/test_langs.rs` (Leiste, Schnelleinstellungen, App-Raster, Übersicht, Kalender,
 Menüs, Sperr-/Anmeldebildschirm, Systemdialoge; 1024×640 und 1440×900) laufen mit `xx-long` und `xx-rtl`.
 
-## Schriftpakete
-
-Die eingebauten Schriften decken Arabisch (Noto Naskh/Kufi/Sans Arabic) sowie – über Noto Sans und Noto Sans
-Mono – Latein, Griechisch und Kyrillisch ab (`font_packs::BUILT_IN_SCRIPTS`). Jede andere Schrift kommt als
-Schriftpaket: Ordner `<Wurzel>/<Schrift>/` (ISO 15924, z. B. `Hebr`) mit bis zu 8 Schriftdateien (`.ttf`/`.otf`,
-statisch) und der Lizenz. Wurzeln: `/data/ultar/fonts` (Store/USB, Paketart `font`, `ultar_pkg::FONT_DIR`),
-`/usr/share/ultar/fonts` (Abbild), in Debug-Bauten `assets/fonts/packs`. Die Sprache nennt nur ihre Schrift
-(`script` in `lang.toml`); das Toolkit lädt beim ersten Text dieser Sprache das Paket
-(`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht).
-Mitgeliefert im Quellbaum: `assets/fonts/packs/Hebr` (Noto Sans Hebrew 3.001, OFL 1.1, Herkunft in `SOURCES.md`).
-
-## Store
-
-Ein Sprachpaket ist im Katalog ein Eintrag der Kategorie `languages` („اللغات“/„Languages“), seine Kennung
-ist der Sprach-Tag (`ultar_catalog::model::LANGUAGES`, `CatalogApp::is_language`). Installiert wird es wie
-jedes Paket über `launcher.install`: der Launcher erkennt `kind = "locale"`, nimmt nur Pakete mit
-**System**schlüssel (ein Sprachpaket ändert auch die Texte der Systemdialoge), prüft `lang.toml` gegen den Tag,
-weist Herabstufungen ab und entpackt nach `[paths] locales_root`. Die Sprache steht danach mit Profil
-`locale` in `launcher.list` und wird mit `launcher.uninstall <tag>` entfernt.
+`ultar-i18n-check <ordner>` prüft in der CI je Katalog dieselben Schlüssel in jeder Sprache (Schritt „i18n check“ in
+`.github/workflows/ci.yml`).
 
 ## Offen
 
-* Wird das **aktive** Paket entfernt, fällt ein laufendes Programm erst beim nächsten Lesen der Sprache
-  (Einstellungsänderung, `registry::refresh`) auf Englisch/Arabisch zurück; ein Ereignis „Sprachpakete geändert“
-  an Hülle und Einstellungen fehlt noch.
-* `ultar_bus::msg` (Bedienzeilen von busd, init, launcher, logd) führt weiter eigene Tabellen mit Deutsch.
+- siehe OFFEN-PLAN 1.10 – Ereignis „Sprachpakete geändert“, eigene Tabellen in `ultar_bus::msg`.
+
+## Verlauf
+
+- 04.12.2026: Sprachpakete in Paketverwaltung, Abbild, Einstellungen; Store-Kategorie „Sprachen“.
+- 05.12.2026: in die feste Form der Fachdokumente gebracht (Inhalt unverändert, Offenes nach OFFEN-PLAN 1.10).

@@ -199,7 +199,10 @@ pub fn mic_of_bytes(mgmt: KeyMgmt, kck: &[u8], bytes: &[u8]) -> Option<[u8; 16]>
 
 /// The MIC the received frame `bytes` carries is right (constant-time comparison).
 pub fn received_mic_ok(mgmt: KeyMgmt, kck: &[u8], bytes: &[u8]) -> bool {
-    match (mic_of_bytes(mgmt, kck, bytes), bytes.get(MIC_AT..MIC_AT + 16)) {
+    match (
+        mic_of_bytes(mgmt, kck, bytes),
+        bytes.get(MIC_AT..MIC_AT + 16),
+    ) {
         (Some(mic), Some(carried)) => mic[..].ct_eq(carried).into(),
         _ => false,
     }

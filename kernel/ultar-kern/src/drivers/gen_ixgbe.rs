@@ -10,7 +10,7 @@
 //! Ohne Kabel prüft der Treiber beim Start Sende- und Empfangsweg über die interne MAC-Schleife (HLREG0.LPBK).
 
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -346,8 +346,8 @@ impl Driver for Drv {
         w(m, HLREG0, (r(m, HLREG0) | 1 | 2 | (1 << 10)) & !(1 << 15));
         w(m, RDRXCTL, r(m, RDRXCTL) | 2);
         w(m, FCTRL, (r(m, FCTRL) | (1 << 10)) & !((1 << 8) | (1 << 9)));
-        let rx_ring = alloc_pages(1).ok_or("kein Speicher")?;
-        let rx_bufs = alloc_pages(N * BUF / 4096).ok_or("kein Speicher")?;
+        let rx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let rx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         for i in 0..N {
             unsafe {
                 core::ptr::write_volatile((rx_ring + i as u64 * 16) as *mut u64, rx_bufs + (i * BUF) as u64);
@@ -368,8 +368,8 @@ impl Driver for Drv {
         w(m, RDT, (N - 1) as u32);
         w(m, RXCTRL, r(m, RXCTRL) | 1);
         // Senden
-        let tx_ring = alloc_pages(1).ok_or("kein Speicher")?;
-        let tx_bufs = alloc_pages(N * BUF / 4096).ok_or("kein Speicher")?;
+        let tx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let tx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         unsafe { core::ptr::write_bytes(tx_ring as *mut u8, 0, 4096) };
         w(m, DMATXCTL, r(m, DMATXCTL) | 1);
         w(m, TDBAL, tx_ring as u32);

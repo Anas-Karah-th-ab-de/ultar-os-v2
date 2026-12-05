@@ -12,10 +12,12 @@
 //! und die Übertragung neu armiert. `recv` läutet die IN-Türklingel, pumpt den Controller und nimmt
 //! aus der Warteschlange. `send` schickt synchron über Bulk-OUT.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::net_common::{rd32, wr32, InEp, RX_MAX, TD};
 use super::{w32, Desc, Hc};
 use crate::driver::{NetDev, Result, NET};
-use crate::mem::{alloc_pages, free_page};
+
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::format;
@@ -249,8 +251,8 @@ pub(super) fn attach(
     let mac = query_mac(hc, slot, ctrl_iface, buf);
 
     // Empfangsfläche + Sendepuffer, Empfang armieren
-    let in_ep = InEp::new(in_dci).ok_or("kein Speicher")?;
-    let tx = alloc_pages(1).ok_or("kein Speicher")?;
+    let in_ep = InEp::new(hc.dma, in_dci).ok_or("kein Speicher")?;
+    let tx = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
     let mut nl = NET.lock();
     let name = format!("usb{}", nl.len());
     crate::kprintln!(
@@ -287,7 +289,7 @@ pub(super) fn remove(hc_index: usize, slot: u32) {
     let mut list = NICS.lock();
     for n in list.iter().filter(|n| n.hc_index == hc_index && n.slot == slot) {
         n.in_ep.free();
-        free_page(n.tx);
+        free_dma_page(n.tx);
     }
     list.retain(|n| !(n.hc_index == hc_index && n.slot == slot));
 }

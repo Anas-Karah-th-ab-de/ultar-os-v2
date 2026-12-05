@@ -71,10 +71,19 @@ trap cleanup EXIT
 # 1) Programs
 echo "== 1/5 build"
 if [ -z "$TREE_ONLY" ]; then
-  env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
+  # verified start (OFFEN-PLAN 7.3a): the installation image and the update get the release kernel (a slot needs a
+  # verity area signed on the release server); the private VMware image of step 3 is signed here with the open
+  # development key and gets the laboratory kernel that trusts it (feature verity-labor, never published)
+  if [ -n "${INSTALLER_IMG:-}" ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
+  KERN_FEATURES=$KERN_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
   env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+# the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
+[ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+  VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
+fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 # the session: service manager, bus, log, settings, devices, seat, compositor, lock, dialogs, shell
 # the edition's own session programs (the phone and the desktop each have their own shell)
@@ -361,6 +370,11 @@ root_owned() { # image source-dir
 SYS_MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 16))
 mke2fs -q -t ext4 -L ultar-compat -d "$R" "$W/system.ext4" "${SYS_MIB}M"
 root_owned "$W/system.ext4" "$R"
+# verity area (hash tree + verity.conf, OFFEN-PLAN 7.3c): the installer copies it into slot A, the update carries
+# it. Release: unsigned here, signed on the release server (tools/release/vps/sign-verity.sh image); private image:
+# signed with the open development key for its laboratory kernel.
+bash tools/release/mkverity.sh "$W/system.ext4" "$ROLLBACK_INDEX" \
+  $([ -z "$INSTALLER_IMG" ] && echo --sign-lab) >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
 mkdir -p "$W/data-root/ultar/auth"
 # the user's file areas (ultar-launcher areas.rs makes the rest; it sets group and mode at start) with a
 # first file in the home folder, so the Files app has something to list

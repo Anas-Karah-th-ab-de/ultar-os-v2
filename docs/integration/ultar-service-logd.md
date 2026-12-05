@@ -1,6 +1,6 @@
 # ultar-service and ultar-logd – the service runtime and the log service
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
+Status: 2026-12-05 · checked against `main` e1545925 · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -134,7 +134,15 @@ Paths given to a daemon must be absolute (cwd is `/`).
 * **Bounds:** ring ≤ `ring_records` and ≤ `ring_bytes`; one segment ≤ `segment_bytes`; all segments ≤ `total_bytes`
   (room for a whole segment is made *before* a new one starts); age limit. Head file: 80 bytes.
 * **Hash chain:** `link(n) = H(link(n-1) || len || payload)`, segment `seed = H(prev_link || header)`, SHA-256 or
-  HMAC-SHA-256 with `--chain-key-file`. `ulog verify DIR [--key-file F]` detects a changed, removed, inserted,
+  HMAC-SHA-256 with `--chain-key-file`. **Device key (OFFEN-PLAN 7.8):** the shipped `logd.toml` passes
+  `--chain-key-file /data/ultar/log-key/chain.key --chain-key-create`; at the first start the service makes
+  the key (`src/chainkey.rs`: 32 bytes from `getrandom`, mode `0600`, user 802, written under a temporary
+  name, synced, renamed – never half a key) in a directory of its own (`dirs`, `0700`), apart from the log,
+  so an exported or copied log never takes it along; it logs `log.chain_key_created` once. No image ships a
+  key; an existing file is never touched, only read and checked (owner, type, no group/other bits). Segments
+  written before the key (unkeyed) show up as damage at that start and in `ulog verify`, explained by the
+  record. Checking by hand as root (the file belongs to user 802, `--key-file` wants root's own file):
+  `ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key`. `ulog verify DIR [--key-file F]` detects a changed, removed, inserted,
   duplicated or swapped record, a removed middle/last segment, a cut tail (through the authenticated head file),
   a changed header.
 * **Disk full / broken:** a failed write is cut back, the store becomes *degraded* (records stay in the ring, are
@@ -173,13 +181,17 @@ Paths given to a daemon must be absolute (cwd is `/`).
   Memory and tasks are bounded by the group (`memory.max`, `pids.max`) there.
 - A blocked signal is pending on the first thread of a group only on the Ultar kernel; handled by design (the main
   thread reads). Whether the kernel has changed this since: unchecked.
-* **Chain key:** no key file is shipped or generated; without `--chain-key-file` the chain detects damage and naive
-  edits, not an attacker who recomputes all links. Removing the *oldest* segments looks like retention (the report
-  shows the first position).
+* **Chain key:** made on the device at the first start (above). Someone with root on the device (or the disk
+  outside it) reads the key as well and can still recompute every link; the key keeps out whoever can only
+  change the log files, and anyone who has only a copy of the log. Removing the *oldest* segments looks like
+  retention (the report shows the first position).
 * **Bus tokens** end up as `String` inside `ultar_bus::ClientOptions` (not wiped); `Secret` wiping is best effort
   (`black_box`), not `mlock`ed.
 * `RLIMIT_NPROC` does nothing for root; the cgroup `pids.max` in the service files is the effective bound there.
-* `ultar-logd`: the policy is read at start only (no reload); bus queries return intact records only; a torn tail
+* `ultar-logd`: the policy (`bus-policy.toml`, who has `log.read_all`) is read at start, on `SIGHUP`, and without a
+  signal whenever its file changed – looked at every 2 s (device, inode, size, change time; like the broker looks
+  at the launcher's map of apps); a file that does not load or is gone keeps the policy in force
+  (`log.policy_reload_failed`). Bus queries return intact records only; a torn tail
   larger than one record is treated as damage (kept, new segment); the rate bucket at the socket restarts when the
   last connection of a source closes (the core's bucket does not).
 - `ultar-devd` declares no kernel right (`devd.toml`); whether binding through sysfs needs one on a device:
@@ -194,7 +206,8 @@ Paths given to a daemon must be absolute (cwd is `/`).
 
 - `system/core/ultar-service/tests/` (`runtime_process.rs`, `bus_identity_session.rs`, `log_wire_fuzz.rs`),
   `system/services/ultar-logd/tests/` (`bounds.rs`, `tamper.rs`, `disk_full.rs`, `query_and_fuzz.rs`, `daemon.rs`,
-  `daemon_reload.rs`, `daemon_tools.rs`, `fair_queue.rs`, `output.rs`, `service_file.rs`, `review3_logd.rs`), the
+  `daemon_reload.rs` (also: key made at the first start and kept, another key does not verify; a changed policy
+  file read again without a signal – Linux, 2026-12-05), `daemon_tools.rs`, `fair_queue.rs`, `output.rs`, `service_file.rs`, `review3_logd.rs`), the
   runtime tests of the daemons (`*/tests/runtime*.rs`, `ultar-busd/tests/daemon.rs`). Not run again on 2026-12-05.
 - What they cover:
 Requested tests and where they are: signals end-to-end with real binaries (`*/tests/runtime*.rs`,
@@ -218,7 +231,6 @@ build) · every single-record change and removal detected, keyed and unkeyed (`t
 - see `docs/review/OFFENE-BEFUNDE.md` for the small rests of the service reviews (S-…, L-…); OFFEN-PLAN has no own
   line for the log service.
 - see OFFEN-PLAN 3.6 – services that run all the time.
-- see OFFEN-PLAN 7.8.
 
 ## History
 
@@ -230,3 +242,5 @@ build) · every single-record change and removal detected, keyed and unkeyed (`t
   admission in logd, head file).
 - The kernel has user ids and `SO_PEERCRED` since; `ultar-init` consumes the readiness pipe and switches users, so
   the service files no longer carry `--allow-root` and sockets are per group.
+- 2026-12-05 (OFFEN-PLAN 7.8): the device's own chain key at the first start (`--chain-key-create`), the policy read
+  again when its file changed.

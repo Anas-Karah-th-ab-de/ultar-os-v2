@@ -401,21 +401,21 @@ pub async fn turn_cred(State(st): State<Shared>, h: HeaderMap) -> Result<Json<Va
     let acc = require_account(&st, &h)?;
     // calls are a paid function of the portal account
     crate::features::require(&st, acc, "calls")?;
-    if st.turn_secret.is_empty() {
+    if st.turn.secret.is_empty() {
         return Err(ApiError::TurnNotConfigured);
     }
     let exp = db::now() + 3600;
     let mut tag = [0u8; 12];
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut tag);
     let user = format!("{exp}:{}", hex::encode(tag));
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(st.turn_secret.as_bytes())
+    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(st.turn.secret.as_bytes())
         .map_err(|_| ApiError::Internal)?;
     mac.update(user.as_bytes());
     let pass = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
         mac.finalize().into_bytes(),
     );
-    let host = &st.turn_host;
+    let host = &st.turn.host;
     Ok(Json(json!({
         "urls": [
             format!("stun:{host}:3478"),

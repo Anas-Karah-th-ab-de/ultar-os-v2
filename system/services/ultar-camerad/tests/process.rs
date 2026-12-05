@@ -148,6 +148,19 @@ fn camera_files(world: &World) -> (std::path::PathBuf, std::path::PathBuf) {
     (socket, node)
 }
 
+/// The service's answer to `Prepare`, asked until it answers: the socket can be there before
+/// the service registered on the bus.
+fn prepare_when_registered(
+    client: &ultar_bus::Client,
+) -> ultar_bus::messages::camera::PrepareReply {
+    let mut prepared = None;
+    assert!(wait_until(WAIT, || {
+        prepared = client.call(&Prepare {}, WAIT).ok();
+        prepared.is_some()
+    }));
+    prepared.unwrap()
+}
+
 #[test]
 fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     let world = World::new("camerad", POLICY, &IDS);
@@ -157,7 +170,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     let mut service = start(&world, &socket, &node);
     assert!(wait_until(WAIT, || socket.exists()));
     let foreign = world.client("system.foreign");
-    assert!(foreign.call(&Prepare {}, WAIT).unwrap().present);
+    assert!(prepare_when_registered(&foreign).present);
     // the shell's green mark (S23): who gets the pictures, from the service that hands
     // them out
     let mut mark = Marks::new(&world);
@@ -205,4 +218,143 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
         code.is_some()
     }));
     assert!(code.unwrap().success());
+}
+
+const NATIVE_POLICY: &str = r#"
+[[rule]]
+identity = "system.camerad"
+register = ["camera"]
+subscribe = ["foreign.changed"]
+call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
+publish = ["sensor.camera"]
+
+[[rule]]
+identity = "system.launcher"
+register = ["launcher"]
+
+[[rule]]
+identity = "system.foreign"
+register = ["foreign"]
+
+[[rule]]
+identity = "system.sysdialog"
+register = ["sysdialog"]
+
+[[rule]]
+identity = "app.camera"
+call = ["camera.prepare"]
+"#;
+
+/// The launcher and the service for apps from other systems as the camera service asks them:
+/// the camera app is a system app with this process's user id; no app from another system.
+fn serve_launcher_and_foreign(world: &World) {
+    let uid = ultar_service::effective_uid();
+    world.serve("system.launcher", "launcher", move |request| {
+        let _ = request.respond::<List>(|_| {
+            Ok(ListReply {
+                apps: vec![AppStatus {
+                    app: "camera".into(),
+                    uid,
+                    profile: "app.system".into(),
+                    version: "1".into(),
+                    instances: Vec::new(),
+                    size_bytes: None,
+                }],
+            })
+        });
+    });
+    world.serve("system.foreign", "foreign", move |request| {
+        let _ = request.respond::<Cameras>(|_| Ok(CamerasReply { apps: Vec::new() }));
+    });
+}
+
+/// The camera service with its file of "always" answers `grants`, once its socket is there.
+fn spawn_with_grants(
+    world: &World,
+    socket: &std::path::Path,
+    node: &std::path::Path,
+    grants: &std::path::Path,
+) -> std::process::Child {
+    let token = world.subdir("t").join("camerad.token");
+    std::fs::write(&token, "system.camerad").unwrap();
+    std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ultar-camerad"));
+    cmd.arg("--bus")
+        .arg(&world.socket)
+        .arg("--token-file")
+        .arg(&token)
+        .arg("--socket")
+        .arg(socket)
+        .arg("--device")
+        .arg(node)
+        .arg("--grants")
+        .arg(grants)
+        .stdin(Stdio::null());
+    if is_root() {
+        cmd.arg("--allow-root");
+    }
+    let service = cmd.spawn().unwrap();
+    assert!(wait_until(WAIT, || socket.exists()));
+    service
+}
+
+/// OFFEN-PLAN 7.10: the system's camera app gets pictures only after the person said yes in
+/// the system dialog, asked when the app wakes the service; "always" is kept in the file.
+#[test]
+fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
+    use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, PermissionReply};
+    let ids = [
+        "system.camerad",
+        "system.launcher",
+        "system.foreign",
+        "system.sysdialog",
+        "app.camera",
+    ];
+    let world = World::new("camerad-native", NATIVE_POLICY, &ids);
+    let (socket, node) = camera_files(&world);
+    serve_launcher_and_foreign(&world);
+    // the person: "no" first, then "always"; every question is kept
+    let asked: Arc<Mutex<Vec<AskPermission>>> = Arc::default();
+    let seen = asked.clone();
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        let _ = request.respond::<AskPermission>(|ask| {
+            let mut seen = seen.lock().unwrap();
+            seen.push(ask);
+            let decision = if seen.len() == 1 {
+                Decision::Deny
+            } else {
+                Decision::AllowAlways
+            };
+            Ok(PermissionReply { decision })
+        });
+    });
+    let grants = world.dir.join("grants");
+    let mut service = spawn_with_grants(&world, &socket, &node, &grants);
+    let app = world.client("app.camera");
+
+    // not asked yet: no pictures
+    let (_, status) = connect(&socket);
+    assert_eq!(status, Status::Denied);
+    // the person says no: still none, nothing kept
+    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    let (_, status) = connect(&socket);
+    assert_eq!(status, Status::Denied);
+    assert!(!grants.exists() || std::fs::read_to_string(&grants).unwrap().is_empty());
+    // "Try again": asked again, the person says always
+    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    let (_, status) = connect(&socket);
+    assert_eq!(status, Status::Ok);
+    assert_eq!(std::fs::read_to_string(&grants).unwrap(), "camera\n");
+    {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].app_id, "camera");
+        assert_eq!(asked[0].app_name, "app.camera", "named by its identity");
+        assert_eq!(asked[0].permission, Permission::Camera);
+    }
+    // allowed: no question any more
+    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    let _ = service.kill();
+    let _ = service.wait();
 }

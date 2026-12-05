@@ -12,7 +12,7 @@ use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, AuthenticateReply, Decision, PermissionReply, SERVICE,
+    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_dialog_core::{Answer, Question};
@@ -143,14 +143,19 @@ impl DialogLink {
 
 /// The question a call asks; `None` for another method.
 fn decode(request: &IncomingRequest) -> Option<Question> {
+    let caller = request.caller();
     if let Ok(p) = request.decode::<AskPermission>() {
-        Some(Question::Permission(p))
+        Some(Question::Permission(ultar_dialog_core::permission_from(
+            p, caller,
+        )))
     } else if let Ok(p) = request.decode::<PairConfirm>() {
         Some(Question::BtPair(p))
     } else if let Ok(p) = request.decode::<AskHandoff>() {
         Some(Question::Handoff(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
-        Some(Question::Authenticate(a))
+        Some(Question::Authenticate(
+            ultar_dialog_core::authenticate_from(a, caller),
+        ))
     } else {
         None
     }
@@ -160,7 +165,7 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
 pub fn reply(call: IncomingRequest, answer: Answer) {
     let _ = match answer {
         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-        Answer::Authenticate(result) => call.reply(&AuthenticateReply { result }),
+        Answer::Authenticate(reply) => call.reply(&reply),
         Answer::Keep(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
