@@ -205,9 +205,14 @@ impl ActionSubject {
     }
 
     /// The text the dialog shows: `agent.action.<tool>` with every value verbatim,
-    /// in order.
+    /// in order. A tool with a dot is a whole text key of its caller's catalogue
+    /// (the launcher's `launcher.confirm.install`, ...); the helper's tools have none.
     pub fn text(&self) -> Text {
-        let key = format!("{ACTION_KEY_PREFIX}{}", self.tool);
+        let key = if self.tool.contains('.') {
+            self.tool.clone()
+        } else {
+            format!("{ACTION_KEY_PREFIX}{}", self.tool)
+        };
         self.args.iter().fold(Text::key(&key), |text, (_, value)| {
             text.with(crate::message::TextArg::Verbatim(value.clone()))
         })
@@ -276,6 +281,8 @@ impl AuthenticateReply {
         Self { result, grant }
     }
 }
+
+pub mod grant;
 
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
@@ -429,5 +436,19 @@ mod tests {
         assert_eq!(r.grant.map(|g| g.digest), Some(arabic.digest()));
         let no = AuthenticateReply::to(&ask, AuthResult::Cancelled, [1; 16], 5);
         assert_eq!(no.grant, None);
+    }
+
+    #[test]
+    fn a_tool_with_a_dot_is_a_whole_text_key() {
+        let s = ActionSubject::new(
+            "launcher.confirm.install",
+            &[("app", "acme"), ("version", "2")],
+        );
+        assert_eq!(s.text().key, "launcher.confirm.install");
+        assert_eq!(s.text().args.len(), 2);
+        assert_eq!(
+            ActionSubject::new("power_off", &[]).text().key,
+            "agent.action.power_off"
+        );
     }
 }

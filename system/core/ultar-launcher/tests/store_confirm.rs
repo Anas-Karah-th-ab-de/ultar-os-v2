@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{Install, List, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
@@ -54,6 +54,9 @@ fn client(world: &World, socket: &str) -> Client {
     Client::connect(&world.path(socket), options).unwrap()
 }
 
+/// Nonces of the stand-in dialog: never the same twice in this process (the launcher spends each).
+static NONCES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 fn dialog(world: &World, answers: &Arc<Dialog>) {
     let connection = client(world, "dialog.sock");
     let endpoint = connection.register("sysdialog").unwrap();
@@ -63,13 +66,18 @@ fn dialog(world: &World, answers: &Arc<Dialog>) {
         endpoint.run(|request| {
             let _ = request.respond::<Authenticate>(|ask| {
                 answers.asked.fetch_add(1, Ordering::SeqCst);
-                *answers.last.lock().unwrap() = Some(ask);
                 let result = if answers.yes.load(Ordering::SeqCst) {
                     AuthResult::Authorized
                 } else {
                     AuthResult::Cancelled
                 };
-                Ok(AuthenticateReply { result })
+                // as the system dialog answers version 2: a grant for exactly the subject shown,
+                // with a fresh nonce
+                let mut nonce = [0u8; 16];
+                nonce[..8].copy_from_slice(&NONCES.fetch_add(1, Ordering::SeqCst).to_le_bytes());
+                let reply = AuthenticateReply::to(&ask, result, nonce, grant::now_ms());
+                *answers.last.lock().unwrap() = Some(ask);
+                Ok(reply)
             });
         });
     });
@@ -130,6 +138,10 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     let asked = answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.app_id, "app.store");
     assert_eq!(asked.action.key, "launcher.confirm.install");
+    // version 2: the question is bound to the change (kind, app, version)
+    let subject = asked.subject.as_ref().expect("a subject");
+    assert_eq!(subject.tool, "launcher.confirm.install");
+    assert_eq!(asked.shown(), asked.action);
 
     // confirmed – installed
     answers.yes.store(true, Ordering::SeqCst);

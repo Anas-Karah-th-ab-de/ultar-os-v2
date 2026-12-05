@@ -233,7 +233,8 @@ disk blocks instead of file lengths; untested on a device and on the Ultar kerne
 `launcher.admin` is the administrator's tools' alone (`system.admin`, `ulaunch`). The Store holds the
 narrower pseudo method `launcher.store`: `install`, `uninstall`, `free_items`, `free`. For a caller
 with `launcher.store` and without `launcher.admin` the launcher asks an administrator in the system
-dialog (`sysdialog.authenticate`, version 1; the password goes from the dialog to `auth.verify`) before
+dialog (`sysdialog.authenticate`, version 2, bound to the change – see below; the password goes from the
+dialog to `auth.verify`) before
 
 * it installs a **new** app or language pack (also one removed earlier with its data kept),
 * it installs an **update that wants more** than the installed version (`confirm::widens`: a permission,
@@ -247,7 +248,16 @@ for every update of every app (the Store's background service installs updates b
 often that people confirm without reading. The package is verified first and stays open while the
 question waits, so what is installed is what was asked about; the lock of the program tree is not held
 meanwhile. Cancelled, not answered in time (55 s), or no dialog on the bus: error 16 (`ERROR_DECLINED`),
-nothing installed or removed; an unknown app or a base app is answered without a question. The question
+nothing installed or removed; an unknown app or a base app is answered without a question.
+
+The question is bound to the change it asks about (version 2 of `sysdialog.authenticate`):
+`Change::subject` makes an `ActionSubject` whose tool is the kind of change and at the same time the text
+key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`) and whose arguments are app and
+version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
+only when it is "authorised" **and** carries a grant for the digest of this very change, issued after the
+question, at most a minute old and not used before (`ultar_bus::messages::sysdialog::grant::Ledger`, the
+same check the helper `ultar-agentd` makes); an "authorised" without a fitting grant (an answer of
+version 1, a grant for another app, version or kind) changes nothing. The question
 waits on a thread of its own (`ultar-launcher-confirm`), at most two at once (more: error 13), so `start`,
 `stop` and `list` go on. The texts are the catalog part `ultar-bus-launcher`
 (`launcher.confirm.install|update|uninstall|uninstall.keep`, loaded by the desktop and the phone shell);

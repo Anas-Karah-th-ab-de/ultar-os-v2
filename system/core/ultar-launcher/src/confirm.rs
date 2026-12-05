@@ -19,8 +19,14 @@
 //! so the launcher keeps answering `start`, `stop` and `list` meanwhile. At most
 //! [`MAX_WAITING`] such changes wait at once; more are answered `Busy`.
 //!
-//! Version 2 of `sysdialog.authenticate` (bound to the action: a subject and a grant) only
-//! changes [`ask`]: the subject is made from the [`Change`], the grant is checked there.
+//! The question is version 2 of `sysdialog.authenticate`: bound to the action. The
+//! [`Change`] gives the subject ([`Change::subject`]: the kind of change as the tool – one
+//! text key each, `launcher.confirm.*` – and app and version as arguments), the dialog shows
+//! the text made from exactly that subject and answers with a grant for its digest. [`ask`]
+//! counts a confirmation only with a grant for this very change, issued after the question,
+//! at most a minute old and not used before ([`ultar_bus::messages::sysdialog::grant`], the
+//! check the helper `ultar-agentd` uses as well); an answer "authorised" without such a grant
+//! changes nothing.
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -28,8 +34,11 @@ use crate::manifest::Manifest;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, CALL_TIMEOUT_MS};
-use ultar_bus::{ErrorCode, IncomingRequest, Text, TextArg};
+use ultar_bus::messages::sysdialog::grant::{self, Ledger};
+use ultar_bus::messages::sysdialog::{
+    ActionSubject, AuthResult, Authenticate, AuthenticateReply, CALL_TIMEOUT_MS,
+};
+use ultar_bus::{ErrorCode, IncomingRequest, Text};
 
 /// Changes of the Store that may wait for the person at once.
 pub const MAX_WAITING: usize = 2;
@@ -64,25 +73,35 @@ pub enum Change {
 }
 
 impl Change {
-    /// The text of the question (keys `launcher.confirm.*`, `ultar_bus::messages::launcher::PART`).
-    pub fn text(&self) -> Text {
-        let verbatim = |s: &str| TextArg::Verbatim(s.chars().take(128).collect());
+    /// The change as the subject of the question: the kind of change is the tool (its text
+    /// key, `launcher.confirm.*` in `ultar_bus::messages::launcher::PART`), app and version are
+    /// the arguments, in the order the text shows them. A grant for one change fits no other:
+    /// another app, another version or another kind (install, update, remove, remove keeping
+    /// the data) gives another digest.
+    pub fn subject(&self) -> ActionSubject {
         match self {
-            Self::Install { app, version } => Text::key("launcher.confirm.install")
-                .with(verbatim(app))
-                .with(verbatim(version)),
-            Self::Widen { app, version } => Text::key("launcher.confirm.update")
-                .with(verbatim(app))
-                .with(verbatim(version)),
+            Self::Install { app, version } => ActionSubject::new(
+                "launcher.confirm.install",
+                &[("app", app), ("version", version)],
+            ),
+            Self::Widen { app, version } => ActionSubject::new(
+                "launcher.confirm.update",
+                &[("app", app), ("version", version)],
+            ),
             Self::Remove { app, keep_data } => {
-                let key = if *keep_data {
+                let kind = if *keep_data {
                     "launcher.confirm.uninstall.keep"
                 } else {
                     "launcher.confirm.uninstall"
                 };
-                Text::key(key).with(verbatim(app))
+                ActionSubject::new(kind, &[("app", app)])
             }
         }
+    }
+
+    /// The text of the question, made from [`Self::subject`] (what the dialog shows).
+    pub fn text(&self) -> Text {
+        self.subject().text()
     }
 }
 
@@ -100,19 +119,52 @@ pub fn widens(old: &Manifest, new: &Manifest) -> bool {
         || (new.service.is_some() && old.service.is_none())
 }
 
+/// The question about `change` for `caller` (version 2: with the change as its subject).
+pub fn question(caller: &str, change: &Change) -> Authenticate {
+    let subject = change.subject();
+    Authenticate {
+        app_id: caller.to_owned(),
+        app_name: caller.to_owned(),
+        action: subject.text(),
+        subject: Some(subject),
+    }
+}
+
+/// The launcher's spent grants (one per process: a grant counts once, whichever change asks).
+fn ledger() -> &'static Ledger {
+    static LEDGER: Ledger = Ledger::new();
+    &LEDGER
+}
+
+/// Whether `reply` confirms `change`: authorised, with a grant for exactly this change that was
+/// issued after the question (`asked_ms`), is at most a minute old at `now_ms` and is spent now
+/// in `ledger` (a second use is refused).
+pub fn confirms(
+    ledger: &Ledger,
+    reply: &AuthenticateReply,
+    change: &Change,
+    asked_ms: u64,
+    now_ms: u64,
+) -> bool {
+    reply.result == AuthResult::Authorized
+        && ledger
+            .spend(reply.grant.as_ref(), &change.subject(), asked_ms, now_ms)
+            .is_ok()
+}
+
 /// Asks an administrator about `change` for `caller` through the system dialog; `true` only
-/// when one confirmed it. No bus connection or no dialog: `false`.
+/// when one confirmed exactly this change ([`confirms`]). No bus connection or no dialog: `false`.
 pub fn ask(launcher: &Launcher, caller: &str, change: &Change) -> bool {
     let Some(client) = lock(&launcher.bus).clone() else {
         return false;
     };
-    let question = Authenticate {
-        app_id: caller.to_owned(),
-        app_name: caller.to_owned(),
-        action: change.text(),
-    };
-    let asked = client.call(&question, Duration::from_millis(CALL_TIMEOUT_MS));
-    let confirmed = matches!(asked.map(|r| r.result), Ok(AuthResult::Authorized));
+    let asked_ms = grant::now_ms();
+    let asked = client.call(
+        &question(caller, change),
+        Duration::from_millis(CALL_TIMEOUT_MS),
+    );
+    let confirmed =
+        asked.is_ok_and(|reply| confirms(ledger(), &reply, change, asked_ms, grant::now_ms()));
     launcher.asked(caller, change, confirmed);
     confirmed
 }
@@ -197,5 +249,98 @@ mod tests {
         for change in [install, remove, gone] {
             assert!(keys.contains(&format!("{} = ", change.text().key)));
         }
+    }
+
+    const T0: u64 = 1_800_000_000_000;
+
+    fn authorised(subject: &ActionSubject, nonce: u8, issued_ms: u64) -> AuthenticateReply {
+        let ask = Authenticate {
+            app_id: "app.store".into(),
+            app_name: "app.store".into(),
+            action: subject.text(),
+            subject: Some(subject.clone()),
+        };
+        AuthenticateReply::to(&ask, AuthResult::Authorized, [nonce; 16], issued_ms)
+    }
+
+    #[test]
+    fn the_question_carries_the_change_as_its_subject() {
+        let change = Change::Widen {
+            app: "acme.game".into(),
+            version: "2.0".into(),
+        };
+        let ask = question("app.store", &change);
+        let subject = ask.subject.clone().expect("version 2: a subject");
+        assert_eq!(subject.tool, "launcher.confirm.update");
+        assert_eq!(
+            subject.args,
+            vec![
+                ("app".to_owned(), "acme.game".to_owned()),
+                ("version".to_owned(), "2.0".to_owned())
+            ]
+        );
+        // the dialog shows the text made from the subject: the launcher's own question
+        assert_eq!(ask.shown(), change.text());
+        assert_eq!(ask.shown().key, "launcher.confirm.update");
+    }
+
+    #[test]
+    fn only_a_grant_for_this_very_change_confirms_it_once() {
+        let ledger = Ledger::new();
+        let install = Change::Install {
+            app: "acme.game".into(),
+            version: "2.0".into(),
+        };
+        let reply = authorised(&install.subject(), 1, T0 + 10);
+        // another version, another app, another kind of change: another digest
+        for other in [
+            Change::Install {
+                app: "acme.game".into(),
+                version: "2.1".into(),
+            },
+            Change::Install {
+                app: "acme.other".into(),
+                version: "2.0".into(),
+            },
+            Change::Widen {
+                app: "acme.game".into(),
+                version: "2.0".into(),
+            },
+        ] {
+            assert!(!confirms(&ledger, &reply, &other, T0, T0 + 20));
+        }
+        assert!(confirms(&ledger, &reply, &install, T0, T0 + 20));
+        assert!(
+            !confirms(&ledger, &reply, &install, T0, T0 + 30),
+            "a grant counts once"
+        );
+    }
+
+    #[test]
+    fn authorised_without_a_fitting_grant_changes_nothing() {
+        let ledger = Ledger::new();
+        let remove = Change::Remove {
+            app: "acme.game".into(),
+            keep_data: false,
+        };
+        // an answer of version 1 (no grant)
+        let plain = AuthenticateReply::plain(AuthResult::Authorized);
+        assert!(!confirms(&ledger, &plain, &remove, T0, T0 + 20));
+        // a grant for removing while keeping the data does not remove the data
+        let keep = Change::Remove {
+            app: "acme.game".into(),
+            keep_data: true,
+        };
+        let reply = authorised(&keep.subject(), 2, T0 + 10);
+        assert!(!confirms(&ledger, &reply, &remove, T0, T0 + 20));
+        // an old grant (from before the question) and an expired one do not count
+        let old = authorised(&remove.subject(), 3, T0 - 10_000);
+        assert!(!confirms(&ledger, &old, &remove, T0, T0 + 20));
+        let late = authorised(&remove.subject(), 4, T0 + 10);
+        assert!(!confirms(&ledger, &late, &remove, T0, T0 + 10 + 60_001));
+        // cancelled, even with a grant attached, is no
+        let mut cancelled = authorised(&remove.subject(), 5, T0 + 10);
+        cancelled.result = AuthResult::Cancelled;
+        assert!(!confirms(&ledger, &cancelled, &remove, T0, T0 + 20));
     }
 }

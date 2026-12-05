@@ -219,7 +219,7 @@ Dialog nur `Authorized`, ohne Bezug zur gezeigten Aktion).
   `getrandom` 0.2, wie `ultar-netd`/`ultar-sshd`). Ein von außen mitgegebener Grant wird nie übernommen; ohne
   Zufall heißt die Antwort `Unavailable`. Desktop (`ultar-sysdialog`) und Handy (`ultar-mobile-dialog`) nutzen
   beide diesen Weg.
-- **Prüfung im Helfer unmittelbar vor der Ausführung** (`src/grant.rs`, `Ledger::spend`): Digest der Aktion, wie
+- **Prüfung im Helfer unmittelbar vor der Ausführung** (`src/grant.rs`; `Ledger::spend` liegt seit dem Zusammenführen mit dem Starter in `ultar_bus::messages::sysdialog::grant`, den auch der Starter vor Store-Änderungen nutzt): Digest der Aktion, wie
   sie jetzt laufen soll, gleich dem bestätigten; Grant nicht älter als die Frage (2 s Spielraum) und höchstens
   60 s alt (`GRANT_LIFETIME_MS`); Nonce unbenutzt – sie wird dabei verbraucht (ein Speicher je Prozess, höchstens
   1024 Einträge, ältere als die Frist fallen heraus). Sonst `NotConfirmed` („the confirmation does not fit this
@@ -340,7 +340,7 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 ## Prüfung
 
 Tests im Baum (93 Testfunktionen im Crate; am 05.12.2026 mit `CARGO_BUILD_JOBS=2 cargo test -p ultar-agentd` alle
-grün, Linux): Unit-Tests (`src/grant.rs`: verändertes Argument, andere Aktion, wiederverwendete Nonce, abgelaufene
+grün, Linux): Unit-Tests (`ultar-bus` `messages/sysdialog/grant.rs`, vorher `src/grant.rs`: verändertes Argument, andere Aktion, wiederverwendete Nonce, abgelaufene
 Frist, Grant vor der Frage), (Wahl des Denkwegs,
 Werkzeuge, feste Befehle in drei Sprachen, Lesen der Modellantwort, Sitzung, Links, `flows_tests.rs`,
 `memory_tests.rs`), `tests/process.rs` (echtes Programm mit Ersatzdiensten am Testbus), `tests/grant.rs` (echtes Programm, ein Dialog,
