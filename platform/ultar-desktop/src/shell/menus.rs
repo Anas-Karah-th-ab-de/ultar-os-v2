@@ -115,6 +115,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
         MenuKind::Outputs => {
             let mut items: Vec<MenuItem> =
                 s.d.svc
+                    .more
                     .outputs
                     .iter()
                     .enumerate()
