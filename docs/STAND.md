@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Stand · Gilt: ja
+Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` 661fdf13 · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je

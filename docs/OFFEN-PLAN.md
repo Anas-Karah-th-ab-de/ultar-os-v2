@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| 1.1a, 1.7, 2.1b, 2.2, 2.12, 3.9, 3.11, 3.12, 7.1b | CI auf `main` grün; Welle 1 der Cloud-Punkte (Sicherheit, Leistung) | Offene Punkte 05.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `fix/ci-gruen`, `offen/<nr>-…` | 05.12.2026 |
+| 1.1a, 1.7, 2.1b, 2.2, 2.11, 2.12, 3.9, 3.11, 3.12, 7.1b, 7.12–7.16 | Sammelzweig Produktionsreife 1: elf Zweige auf `main` zusammengeführt, lokale CI-Prüfungen grün, QEMU-Jobs auf dem eigenen KVM-Runner | Offene Punkte 05.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `integration/produktionsreife-1` | 05.12.2026 |
 
 ## A. Reihenfolge der Arbeit
 
