@@ -1,23 +1,27 @@
-# Ultar kernel – no panic without memory, resource groups with limits: integration notes
+# Ultar kernel – no panic without memory, resource groups with limits
 
-Fix for finding **K5** ("running out of memory is a kernel panic – a cell without rights halts the whole
-machine") = stage 2 of PLAN.md §3.7 (groups with limits). Design, rules and the argument why the machine keeps
-running: the section "Design" below. Patch: `CHANGES.patch` (`patch -p1` in the repo root).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`grenztest` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
 
-Result in one line: the four attacks (`ausbruch --dos mem|tmpfs|pipe|fork`) and five more floods end with the
+## Purpose
+
+Running out of memory must not stop the machine (finding K5: "running out of memory is a kernel panic – a cell
+without rights halts the whole machine"), and every process belongs to a resource group with limits (stage 2 of
+`docs/PLAN.md` §3.7). The four attacks (`ausbruch --dos mem|tmpfs|pipe|fork`) and five more floods end with the
 attacker refused or ended, the machine alive, all memory back and nothing left charged; normal work is not
-disturbed; explicit limits are exact; the bare paths cost 5–15 % more instructions, files and pipes got much
-faster (numbers: design §9).
+disturbed; explicit limits are exact. The bare paths cost 5–15 % more instructions, files and pipes got much
+faster (numbers: Design, 9).
 
-## What changed
+## Structure
+
+### Files
 
 | File | Change |
 |---|---|
 | `src/mem.rs`, `src/buddy.rs` (rewritten, English) | page allocator: buddy with merge, two zones (DMA below 4 GiB), single-page cache, per-page owner; kernel reserve; `alloc_page` with policy |
-| `src/slab.rs`, `src/heap.rs`, `src/trybuf.rs` (new) | kernel heap on the page allocator: slabs (≤ 2 KiB), chunks (< 64 KiB), page runs; emergency heap; owner header; charge context, `scope`, `kernel`, `fallible`; `mem::try_vec`/`try_with_capacity`/`try_reserve`/`try_copy` |
-| `src/groups/` (new: `mod`, `tree`, `pids`, `stats`, `policy`, `files`) | group tree, counters, explicit limits, dynamic rules, choice of the victim, the `cgroup2`-style file tree |
-| `src/oom.rs` (new) | what happens on a refused page fault, the watch at scheduling points, end of a process over its limit |
-| `src/pipe.rs` (new) | bounded pipe (moved out of `proc.rs`), `F_SETPIPE_SZ`, largest size |
+| `src/slab.rs`, `src/heap.rs`, `src/trybuf.rs` | kernel heap on the page allocator: slabs (≤ 2 KiB), chunks (< 64 KiB), page runs; emergency heap; owner header; charge context, `scope`, `kernel`, `fallible`; `mem::try_vec`/`try_with_capacity`/`try_reserve`/`try_copy` |
+| `src/groups/` (`mod`, `tree`, `pids`, `stats`, `policy`, `files`) | group tree, counters, explicit limits, dynamic rules, choice of the victim, the `cgroup2`-style file tree |
+| `src/oom.rs` | what happens on a refused page fault, the watch at scheduling points, end of a process over its limit |
+| `src/pipe.rs` | bounded pipe (moved out of `proc.rs`), `F_SETPIPE_SZ`, largest size |
 | `src/paging.rs` | every mapping function can fail (`Option`/`Fault`); resident counter; at most 65530 reserved ranges; `unreserve` without a temporary copy |
 | `src/proc.rs` | `Group.res`, `Proc.pids`, `Proc.io_done`; programs of the kernel start in `session`/`system`; fault path; context per system call; fallible loader, kernel stack, descriptor table, argument vectors; ELF address checks; `group_members`, `move_group` |
 | `src/syscall.rs` | see "System calls" below |
@@ -26,11 +30,11 @@ faster (numbers: design §9).
 | `src/isolation/{calls,rights,mount,pid}.rs` | `mount` data argument, type `cgroup2`; right `MANAGE_GROUPS`; initial namespaces charged to the kernel |
 | `src/socket.rs` | socket buffers charged to the creator's group and fallible; per-group share of the socket table; bounded send queue and datagram backlog; network tables charged to the kernel |
 | `src/procfs.rs`, `src/shell.rs`, `src/signal.rs`, `src/percpu.rs`, `src/main.rs`, `src/selftest.rs` | `/proc/ultar/gruppen`, `/proc/<pid>/cgroup`, `/proc/sys/fs/pipe-max-size`; console command `gruppen`; partial write and signals; per-processor context; modules; `grenztest` in the hardware self test |
-| `user/grenztest*.c/.h` (new), `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
+| `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
 | `user/zelltest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0xff` now (the new right; `0x3ff` since R3-K1); nothing else |
 | `tools/kern-test/ci.sh` | step 6: `grenztest` with 512 MiB and 2 GiB (`GRENZ_MEM`, `GRENZ_LOG`) |
 
-## System calls: added / changed behaviour
+### System calls: added / changed behaviour
 
 General: a call that fails after the kernel refused it memory returns **`ENOMEM`** (also where the code's own
 error would have been `EFAULT`/`ENOENT`/`ENOEXEC`). A **page fault** that cannot get a page ends the process
@@ -70,7 +74,7 @@ New files: `/sys/fs/cgroup/**` (below), `/proc/ultar/gruppen` (tree + rules + co
 `/proc/<pid>/cgroup` (`0::<path>`; a reader inside a pid namespace sees `0::/`), `/proc/sys/fs/pipe-max-size`.
 `/` lists `sys`.
 
-### The group tree (`/sys/fs/cgroup`)
+#### The group tree (`/sys/fs/cgroup`)
 
 Directories `system`, `session`, `apps`, `cells`; `mkdir`/`rmdir` below them. Files per group:
 `cgroup.procs` (read: pids; write a pid or `0` = self to move), `cgroup.controllers`, `cgroup.events`,
@@ -80,132 +84,7 @@ protected minimum of the dynamic rules), `memory.events` (`max`, `oom_kill`), `p
 Not Linux: `memory.max` below the current use → `EBUSY`; no process directly in `/`, `apps`, `cells` → `EBUSY`;
 no `cgroup.subtree_control` (both controllers are always on), no `memory.high`/`memory.low`/`swap`, no CPU or IO files.
 
-## How to wire it
-
-* Kernel log lines of this area are codes, not sentences (rule `text` of `ultar-check`): `[mem] oom-kill group|largest-of <path> free=… procs=… used=…`
-  and `[mem] oom-end <name> pid=… group=… reason=group-limit|over-share|no-memory|over-limit`.
-* A launcher of a cell: `clone(CLONE_NEWNS|CLONE_NEWPID)` as before – the child is in `cells/cell-<pid>`
-  automatically. Set limits from outside through that directory, and **drop rights with `~0UL`**, not `0x7f`
-  (a launcher that drops the old mask keeps `MANAGE_GROUPS`).
-* `ultar-init` (group `system`) should put the surface into `session` and each app into `apps/<id>`
-  (`mkdir` + write the pid to `cgroup.procs` before `execve`); until it does, its children stay in `system`,
-  which the dynamic rules never refuse or end.
-* Kernel code that holds a table shared by all processes and grows it inside a system call: wrap the growth in
-  `heap::kernel(…)`; code that builds a buffer whose size a caller chooses: `mem::try_*` and return the error.
-* `BUSCK=<file>` for `ci.sh` as before when building outside the workspace.
-
-## Gate (final tree)
-
-Build: `IMG=1 bash scripts/build-kern.sh` → 41 compiler warnings, the same count as the untouched tree (no new
-kind of warning; `logs/gate-N.build.log`).
-
-`tools/kern-test/ci.sh` three times with `SMP=2`, once with `SMP=4` (`logs/gate-summary.txt`, full logs
-`logs/gate-N*.log`):
-
-```
-== gate run 1 (SMP=2)
-ok    alle Geräte haben einen Treiber
-ok    Ergebnis: ALLES OK
-ok    BUS SELFCHECK OK
-ok    ZELLTEST: ALLES OK
-[kern] bereit nach 158 ms
-ok    ZELLTEST-EXT4: ALLES OK
-ok    GRENZTEST: ALLES OK (512 MiB, 130 checks)
-ok    GRENZTEST: ALLES OK (2048 MiB, 130 checks)
-== gate run 2 (SMP=2)   … identical, bereit nach 158 ms
-== gate run 3 (SMP=2)   … identical, bereit nach 157 ms
-== gate run 4 (SMP=4)   … identical, bereit nach 223 ms
-```
-
-Every run: `zelltest` 129 `ok`, `grenztest` 130 `ok` at each size, 0 `FEHLER`, no panic, emergency heap used
-0 times, 0 bad frees, 5 kills by the kernel (all intended by the tests). The kernel's own charged memory before
-and after `grenztest`: 259 920 → 261 792 bytes (512 MiB), 259 920 → 265 136 bytes (2 GiB).
-Additionally once with 6 GiB (`-m 6144`, memory above 4 GiB in use): `kerntest`, `zelltest`,
-`grenztest positiv`, `grenztest grenzen` all OK.
-
-Excerpt (run 3, 512 MiB):
-
-```
-ok     Grenze: Prozess wird an der Grenze beendet (SIGKILL), nicht der Rechner
-ok     Grenze: genau bis zur Grenze – 31 MiB bekommen, das 32. nicht mehr ganz
-ok     Grenze: memory.current und memory.peak nie über memory.max
-ok     Grenze pids.max = 6: genau 5 Kinder neben dem Prozess selbst, das 6. -> EAGAIN
-DOS mem: Zelle ohne Rechte (Rechte=0) beginnt
-[mem] oom-end ausbruch pid=354 group=/cells/cell-354 reason=over-share
-DOS mem: Wirt lebt noch, Zelle endete mit Status 0x9
-ok     Angriff Speicher (3 GiB berühren): endet von selbst – abgewiesen oder beendet
-ok     Angriff Speicher (3 GiB berühren): Wirt lebt, ein normales Programm startet und endet mit Erfolg
-ok     Angriff Speicher (3 GiB berühren): Speicher ist wieder frei, `cells` beim alten Stand, kein Rest
-  tmpfs: write endete nach 60 MB mit No space left on device
-  fork: endete nach 56 Prozessen mit Cannot allocate memory
-[mem] oom-kill group /cells/cell-444 free=5260KiB procs=1 used=52605KiB
-[mem] oom-kill group /cells/cell-443 free=4096KiB procs=1 used=27981KiB
-[mem] oom-kill largest-of /session free=4096KiB procs=1 used=19660KiB
-ok     Reihenfolge: zuerst die grössere Zelle, dann die kleinere, zuletzt das Sitzungsprogramm
-ok     Reihenfolge: der Systemdienst, der den Speicher nahm, wurde nicht beendet
-ok     Abrechnung: der Kern selbst hält am Ende nicht mehr als am Anfang (± 64 KiB), apps und cells sind leer
-GRENZTEST: ALLES OK
-```
-
-## What the tests cover (`grenztest`, sections `positiv | grenzen | angriffe | dynamik`)
-
-* **Normal work is not disturbed**: 40 % of free memory (≤ 512 MiB) allocated, checked, freed, and free again;
-  200 processes in sequence, 3 × 40 at once; pipe rules (64 KiB, `EAGAIN`, atomic ≤ 4096, short counts,
-  `F_SETPIPE_SZ`), content through a pipe in odd pieces, 24 MiB through a pipe and 8 MiB through a socket pair
-  with a reader; tmpfs with `size=4m` (inside, over → `ENOSPC`, room again after delete, empty entries and
-  links count) and with the default quota; the host's RAM layer.
-* **Explicit limits**: `memory.max` 32 MiB – 31 MiB granted, the process ended at the limit, `memory.peak` ≤ max;
-  8 MiB – `brk` and file writes get `ENOMEM`, small calls and `fork` go on; `pids.max` 6 – exactly 5 children,
-  then `EAGAIN`; after the processes end `memory.current` = 0 and `pids.current` = 0; the tree's error cases;
-  everything refused without `MANAGE_GROUPS`; a cell's own group appears, counts its memory and disappears.
-* **Attacks by a cell without rights**: the reviewer's four (`mem`, `tmpfs`, `pipe`, `fork`), many 16-MiB files,
-  floods of symbolic links, 2000 full pipes, descriptors up to the table's end, 65530 mappings. After each: a
-  normal program runs, free memory is back (within 8 MiB – heap blocks kept for reuse), `cells` is charged
-  exactly what it was before, no removed group has memory left.
-* **Dynamic rules**: a cell is refused exactly where the protected minimum of `system`/`session` begins and a
-  session program still gets that minimum; with the minimums in use the largest cell is refused at the low
-  watermark while a small one still gets memory; at the critical line the kernel ends the larger cell, then
-  the smaller, then the largest session program, never the `system` process that took the memory.
-* At the end: no bad free in the page allocator, the kernel's own memory as at the start.
-
-## Not done / not tested (honest list)
-
-* **CPU weight** is not implemented: the scheduler is a round-robin without weights; no CPU files in the tree.
-  IO, network and GPU limits of §3.7: not part of this stage.
-* **Not every large allocation is fallible.** Converted are the paths a process drives by a size it chooses
-  (design §4). Still forced (served from the reserve / emergency heap, a panic only if those are exhausted or
-  too fragmented for the block): copy of the epoll list in `epoll_wait` (≤ 1 MiB), frame-buffer reads
-  (≤ 16 MiB, needs `RAW_DEVICE`), `/proc` listings and the scheduler's wake-up table (grow with the number of
-  threads), the process table, FAT/ext4 metadata and directory listings of the host's disks, the dynamic
-  loader's file. The panic handler itself is unchanged.
-* Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
-  `unshare()` of namespaces does not create a group – only `clone` does.
-* `memory.max` cannot be set below the current use (`EBUSY`); there is no reclaim, no swap, no
-  `memory.high`. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
-* A file written by a process that is **not confined** into the host's RAM layer stays charged to the writer's
-  group after that group is removed (shown as `reste` in `/proc/ultar/gruppen`); a confined cell cannot do that.
-* The quota of the host's RAM layer is `T/4` for all hosts' writers together; no per-directory quota.
-* Sockets: the per-group share is fixed at 512; socket buffers follow the group's memory rules but have no own
-  file in the tree. `SO_SNDBUF`/`SO_RCVBUF` unchanged (ignored).
-* A blocked pipe writer wakes on every pipe/network event and looks again (as readers already did).
-* The first 256 MiB of RAM stay unmanaged (window for fixed-address programs) – unchanged.
-* The dynamic numbers (shares `T/64`, `T/16`, `T/8`, `G/8`, 512 sockets) are first values, not tuned on real
-  workloads; they are constants in `groups/policy.rs` / `mem.rs`.
-* Not tested: real hardware (QEMU TCG only, no KVM here); more than 4 processors; memory above 4 GiB beyond one
-  boot with 6 GiB; nested cells (group below the starter's group – code path only); `cgroup2` mounted inside a
-  cell; threads (`CLONE_VM`) against `pids.max` (only processes); TCP under memory refusal; a group tree with
-  all 1024 slots in use; ext4 as writable root together with the quota.
-* `selftest::run` on real hardware now runs `grenztest`, which fills memory on purpose (minutes on machines
-  with much RAM).
-* RULES.md items that do not fit a `no_std` kernel binary, as in stage 1: no `cargo test`/clippy gate (the
-  checks are the ring-3 programs in QEMU), no i18n keys (kernel log and test output are German like the rest
-  of the kernel), existing German identifiers stay; `syscall.rs`/`proc.rs` were over the size rules and grew.
-
----
-
-# Design – merged from the former design document (kernel-memory-groups-design) on 2026-12-05
-
-## Ultar kernel – memory that cannot stop the machine, and resource groups (design)
+### Design
 
 Stage 2 of PLAN.md §3.7 ("Gruppen": how much a process may *consume*) and the fix for finding K5
 ("running out of memory is a kernel panic – a cell without rights halts the whole machine").
@@ -214,7 +93,7 @@ Integration notes, changed system calls and test results: the sections above.
 Owner's requirement, binding for every rule below: **limits are dynamic where nothing is configured, so that
 everything keeps running well – no fixed small caps that break normal programs – but the machine never stops.**
 
-### 1. What was wrong
+#### 1. What was wrong
 
 * The kernel heap was one fixed block (a quarter of the largest memory region, at most 256 MiB); user pages came
   from the rest. A failed allocation in either pool was `expect("kein Speicher")` or Rust's allocation error –
@@ -224,7 +103,7 @@ everything keeps running well – no fixed small caps that break normal programs
 * So one process without any right could stop the machine in four ways (reproduced with
   `tools/kern-test/attacks/ausbruch.c --dos mem|tmpfs|pipe|fork`).
 
-### 2. One pool of memory
+#### 2. One pool of memory
 
 `mem.rs`, `buddy.rs` – **page allocator.** All usable memory of the firmware map is managed by a buddy allocator (blocks of
 2^0 … 2^16 pages, merged on free), two zones (below/above 4 GiB: drivers get DMA memory from below first,
@@ -250,7 +129,7 @@ So file data, pipes, process tables and user pages all draw from the same memory
 * *emergency heap* = `T/256`, 1 … 8 MiB, set aside at start and never used otherwise. It serves a request only
   when the page allocator has nothing left; using it marks memory as critical (§6).
 
-### 3. Accounting: every byte has an owner
+#### 3. Accounting: every byte has an owner
 
 Every allocation is charged to a **resource group** (§5) – in the allocators themselves, not at selected call
 sites, so there is no kind of kernel object that escapes it:
@@ -276,7 +155,7 @@ Consequence that is tested: when the processes of a group are gone, its `memory.
 kernel's own total after thousands of processes, files, pipes and cells is where it was (± a few kB of grown
 tables).
 
-### 4. Refusing instead of panicking
+#### 4. Refusing instead of panicking
 
 Rust's collections cannot report a failed allocation. Therefore two kinds of requests:
 
@@ -302,7 +181,7 @@ What a refusal becomes:
 A request below one page is always forced: the many tiny buffers of a system call must keep working for a group
 at its limit, otherwise it could not even exit cleanly.
 
-### 5. Groups
+#### 5. Groups
 
 A tree with four fixed branches: `system` (core services), `session` (the user's surface and programs), `apps`
 (one group per app), `cells` (containers, foreign systems). Every other group is a child of a branch or of
@@ -333,7 +212,7 @@ kernel cannot take memory back. `pids.max`: the fork that would exceed it gets `
 **CPU** is not part of this stage: the scheduler is a plain round-robin over all threads and has no notion of
 weight; adding one is a scheduler change of its own (plan: "the scheduler knows the branches").
 
-### 6. Dynamic rules (nothing configured)
+#### 6. Dynamic rules (nothing configured)
 
 All derived from `T` at start (`groups/policy.rs`); with plenty of memory the whole check is one comparison.
 
@@ -381,7 +260,7 @@ Why these rules do not disturb normal work: rule 1–3 need free memory to be be
 `max(reserve + both protected minimums, low)` – about 20 % of memory on the VMs above. A process alone on the
 machine can use everything down to that line.
 
-### 7. Bounds on single objects
+#### 7. Bounds on single objects
 
 * **Pipe / Unix socket**: bounded buffer (64 KiB / 256 KiB per direction). A full buffer blocks the writer or
   gives `EAGAIN`; writes up to 4096 bytes are all-or-nothing; a blocking `write` delivers everything, continuing
@@ -399,7 +278,7 @@ machine can use everything down to that line.
   K5: a relocatable program with a wrapped segment address could place user pages over the kernel's identity
   map in its own address space.)
 
-### 8. Why the machine does not stop – and what is left
+#### 8. Why the machine does not stop – and what is left
 
 1. Every path that grows with a size the caller chooses (pages, buffers ≥ one page listed in §4) is refused by
    policy *before* memory is short and reports an error.
@@ -416,7 +295,7 @@ buffer (≤ 16 MiB, needs `RAW_DEVICE`), listings in `/proc` and the scheduler's
 the number of threads, ≤ 65536), the process table itself, ext4/FAT metadata of the host's disks. None of them
 can be driven by a cell beyond the bounds named. They are listed under "Not done".
 
-### 9. Cost
+#### 9. Cost
 
 Instruction counts in QEMU (`-icount`, one CPU, 1 ns per instruction), original kernel → this kernel:
 
@@ -435,3 +314,80 @@ Instruction counts in QEMU (`-icount`, one CPU, 1 ns per instruction), original 
 The price of accounting and of a page allocator that merges is 5–15 % on the bare paths (unmap: freed pages are
 merged now); files and pipes are faster by orders of magnitude because small objects are constant-time (slabs),
 `stat` of a directory no longer builds its listing, and pipe data is copied in bulk.
+
+## Behaviour and limits
+
+### Rules for users of this area (launcher, init, kernel code)
+
+* Kernel log lines of this area are codes, not sentences (rule `text` of `ultar-check`): `[mem] oom-kill group|largest-of <path> free=… procs=… used=…`
+  and `[mem] oom-end <name> pid=… group=… reason=group-limit|over-share|no-memory|over-limit`.
+* A launcher of a cell: `clone(CLONE_NEWNS|CLONE_NEWPID)` as before – the child is in `cells/cell-<pid>`
+  automatically. Set limits from outside through that directory, and **drop rights with `~0UL`**, not `0x7f`
+  (a launcher that drops the old mask keeps `MANAGE_GROUPS`).
+* `ultar-init` (group `system`) should put the surface into `session` and each app into `apps/<id>`
+  (`mkdir` + write the pid to `cgroup.procs` before `execve`); where it does not, its children stay in `system`,
+  which the dynamic rules never refuse or end.
+* Kernel code that holds a table shared by all processes and grows it inside a system call: wrap the growth in
+  `heap::kernel(…)`; code that builds a buffer whose size a caller chooses: `mem::try_*` and return the error.
+
+### Limits
+
+* **CPU weight** is not implemented: the scheduler is a round-robin without weights. CPU time per group is counted
+  (`cpu.stat`, since 2026-12-03); there are no CPU limits.
+  IO, network and GPU limits of §3.7: not part of this stage.
+* **Not every large allocation is fallible.** Converted are the paths a process drives by a size it chooses
+  (design §4). Still forced (served from the reserve / emergency heap, a panic only if those are exhausted or
+  too fragmented for the block): copy of the epoll list in `epoll_wait` (≤ 1 MiB), frame-buffer reads
+  (≤ 16 MiB, needs `RAW_DEVICE`), `/proc` listings and the scheduler's wake-up table (grow with the number of
+  threads), the process table, FAT/ext4 metadata and directory listings of the host's disks, the dynamic
+  loader's file. The panic handler itself is unchanged.
+* Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
+  `unshare()` of namespaces does not create a group – only `clone` does.
+* `memory.max` cannot be set below the current use (`EBUSY`); there is no reclaim, no swap, no
+  `memory.high`. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
+* A file written by a process that is **not confined** into the host's RAM layer stays charged to the writer's
+  group after that group is removed (shown as `reste` in `/proc/ultar/gruppen`); a confined cell cannot do that.
+* The quota of the host's RAM layer is `T/4` for all hosts' writers together; no per-directory quota.
+* Sockets: the per-group share is fixed at 512; socket buffers follow the group's memory rules but have no own
+  file in the tree. `SO_SNDBUF`/`SO_RCVBUF` unchanged (ignored).
+* A blocked pipe writer wakes on every pipe/network event and looks again (as readers already did).
+* The first 256 MiB of RAM stay unmanaged (window for fixed-address programs) – unchanged.
+* The dynamic numbers (shares `T/64`, `T/16`, `T/8`, `G/8`, 512 sockets) are first values, not tuned on real
+  workloads; they are constants in `groups/policy.rs` / `mem.rs`.
+* Not tested in the gate: more than 4 processors; memory above 4 GiB beyond one
+  boot with 6 GiB; nested cells (group below the starter's group – code path only); `cgroup2` mounted inside a
+  cell; threads (`CLONE_VM`) against `pids.max` (only processes); TCP under memory refusal; a group tree with
+  all 1024 slots in use; ext4 as writable root together with the quota.
+* `selftest::run` on real hardware runs `grenztest`, which fills memory on purpose (minutes on machines
+  with much RAM).
+
+## Verification
+
+### What the tests cover (`grenztest`, sections `positiv | grenzen | angriffe | dynamik`)
+
+* **Normal work is not disturbed**: 40 % of free memory (≤ 512 MiB) allocated, checked, freed, and free again;
+  200 processes in sequence, 3 × 40 at once; pipe rules (64 KiB, `EAGAIN`, atomic ≤ 4096, short counts,
+  `F_SETPIPE_SZ`), content through a pipe in odd pieces, 24 MiB through a pipe and 8 MiB through a socket pair
+  with a reader; tmpfs with `size=4m` (inside, over → `ENOSPC`, room again after delete, empty entries and
+  links count) and with the default quota; the host's RAM layer.
+* **Explicit limits**: `memory.max` 32 MiB – 31 MiB granted, the process ended at the limit, `memory.peak` ≤ max;
+  8 MiB – `brk` and file writes get `ENOMEM`, small calls and `fork` go on; `pids.max` 6 – exactly 5 children,
+  then `EAGAIN`; after the processes end `memory.current` = 0 and `pids.current` = 0; the tree's error cases;
+  everything refused without `MANAGE_GROUPS`; a cell's own group appears, counts its memory and disappears.
+* **Attacks by a cell without rights**: the reviewer's four (`mem`, `tmpfs`, `pipe`, `fork`), many 16-MiB files,
+  floods of symbolic links, 2000 full pipes, descriptors up to the table's end, 65530 mappings. After each: a
+  normal program runs, free memory is back (within 8 MiB – heap blocks kept for reuse), `cells` is charged
+  exactly what it was before, no removed group has memory left.
+* **Dynamic rules**: a cell is refused exactly where the protected minimum of `system`/`session` begins and a
+  session program still gets that minimum; with the minimums in use the largest cell is refused at the low
+  watermark while a small one still gets memory; at the critical line the kernel ends the larger cell, then
+  the smaller, then the largest session program, never the `system` process that took the memory.
+* At the end: no bad free in the page allocator, the kernel's own memory as at the start.
+
+`grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
+are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.
+
+## Open
+
+* OFFEN-PLAN 3.3 – CPU time: waiting time and `rusage` of `wait4` are missing.
+* OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
