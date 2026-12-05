@@ -8860,6 +8860,7 @@ dependencies = [
  "ultar-compositor",
  "ultar-dialog-core",
  "ultar-hal",
+ "ultar-hal-system",
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",

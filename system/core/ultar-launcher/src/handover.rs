@@ -27,7 +27,6 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 use std::fs::File;
-use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -318,9 +317,10 @@ fn numbered(name: &str, n: u32) -> String {
 /// 32 hex digits nobody can guess; `None` when the kernel gives no random bytes.
 fn random_ticket() -> Option<String> {
     let mut bytes = [0u8; 16];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
-        .ok()?;
+    let n = rustix::rand::getrandom(&mut bytes, rustix::rand::GetRandomFlags::empty()).ok()?;
+    if n != bytes.len() {
+        return None;
+    }
     Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
