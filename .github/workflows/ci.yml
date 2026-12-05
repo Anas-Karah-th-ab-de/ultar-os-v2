@@ -243,23 +243,26 @@ jobs:
           RUSTFLAGS: ""   # the checker itself is a host program
         run: cargo run --locked -p ultar-check -- budget --target-dir "target/$TARGET"
 
-  # The two QEMU jobs run on the owner's permanent runner with KVM (labels self-hosted, ultar-kvm; what the
-  # machine needs is listed at the top of tools/kern-test/runner-prep.sh). The runner keeps its build
-  # directories between runs; runner-prep.sh clears the leftovers of the last run at the start (out/ stays
-  # after a failed run for reading), installs only missing packages and stops with a clear message when a
-  # tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
+  # Where the two QEMU jobs run: GitHub's hosted runner (ubuntu-24.04, KVM through runner-prep.sh) unless
+  # the repository variable ULTAR_QEMU_RUNNER names other labels as JSON, e.g. ["self-hosted","ultar-kvm"]
+  # for the owner's permanent runners (what they need: top of tools/kern-test/runner-prep.sh; they keep
+  # their build directories between runs). runner-prep.sh clears the leftovers of the last run at the start
+  # (out/ stays after a failed run for reading), installs only missing packages and stops with a clear
+  # message when a tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
   kernel:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
-    runs-on: [self-hosted, ultar-kvm]
-    # with KVM the whole kernel chain takes about 35 minutes; the limit leaves room for a cold build
-    # (empty target/, about 15 minutes more) and a busy machine
-    timeout-minutes: 75
+    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # with KVM about 35 minutes on the owner's runner; a hosted runner has 4 processors and builds cold
+    timeout-minutes: 120
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
       - uses: actions/checkout@v4
         with:
           clean: false   # keep target/ between runs; runner-prep.sh removes the rest
+      - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
       - name: Runner check (tools, KVM, packages, leftovers)
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Build, boot and test
@@ -287,15 +290,18 @@ jobs:
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
-    runs-on: [self-hosted, ultar-kvm]
-    # with KVM about 15 minutes; room for a cold build
-    timeout-minutes: 45
+    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # with KVM about 15 minutes on the owner's runner; a hosted runner builds cold
+    timeout-minutes: 75
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
       - uses: actions/checkout@v4
         with:
           clean: false
+      - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
       - name: Runner check (tools, KVM, packages, leftovers)
         run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential acl
       - name: Install from the medium, restart, first start of the installed disk
