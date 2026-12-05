@@ -215,6 +215,7 @@ store.aria.app-icon = {name} icon
 store.app.system = System app
 store.error.protected = This is a base app of the system and cannot be removed. Updates replace it.
 store.error.app-running = This app is running. Close it, then update again – your data stays.
+store.error.declined = Nobody confirmed the change, so nothing was installed or removed.
 
 # Runtime components (Linux programs, Windows programs, Android apps): add-ons from the store
 store.component.installed = Installed. Programs of this kind can now be installed from Files.

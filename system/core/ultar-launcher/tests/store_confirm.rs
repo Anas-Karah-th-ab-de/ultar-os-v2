@@ -1,0 +1,197 @@
+//! The Store installs and removes only after a question (OFFEN-PLAN 2.11): it holds
+//! `launcher.store`, not `launcher.admin`. A new app, an update with new rights and every
+//! removal wait for an administrator in the system dialog (`sysdialog.authenticate`, here a
+//! stand-in that answers as told); a declined question leaves everything as it was. An
+//! update without new rights goes through without a question; the administrator is never
+//! asked.
+
+mod common;
+
+use common::World;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use ultar_bus::messages::launcher::{Install, List, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::{
+    Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
+};
+use ultar_launcher::service::{self, Admins};
+use ultar_service::{Lifecycle, StopCause};
+
+const POLICY: &str = r#"
+[[rule]]
+identity = "system.launcher"
+register = ["launcher"]
+call = ["sysdialog.authenticate"]
+
+[[rule]]
+identity = "system.sysdialog"
+register = ["sysdialog"]
+
+[[rule]]
+identity = "system.admin"
+call = ["launcher.*"]
+
+[[rule]]
+identity = "app.store"
+call = ["launcher.list", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.store"]
+"#;
+
+/// What the stand-in of the system dialog answers, and how often it was asked.
+#[derive(Default)]
+struct Dialog {
+    yes: AtomicBool,
+    asked: AtomicUsize,
+    last: Mutex<Option<Authenticate>>,
+}
+
+fn client(world: &World, socket: &str) -> Client {
+    let options = ClientOptions {
+        connect_retry_for: Duration::from_secs(5),
+        ..ClientOptions::named("test")
+    };
+    Client::connect(&world.path(socket), options).unwrap()
+}
+
+fn dialog(world: &World, answers: &Arc<Dialog>) {
+    let connection = client(world, "dialog.sock");
+    let endpoint = connection.register("sysdialog").unwrap();
+    let answers = Arc::clone(answers);
+    std::thread::spawn(move || {
+        let _connection = connection;
+        endpoint.run(|request| {
+            let _ = request.respond::<Authenticate>(|ask| {
+                answers.asked.fetch_add(1, Ordering::SeqCst);
+                *answers.last.lock().unwrap() = Some(ask);
+                let result = if answers.yes.load(Ordering::SeqCst) {
+                    AuthResult::Authorized
+                } else {
+                    AuthResult::Cancelled
+                };
+                Ok(AuthenticateReply { result })
+            });
+        });
+    });
+}
+
+fn version_of(store: &Client, app: &str) -> Option<String> {
+    let list = store.call(&List {}, common::WAIT).unwrap();
+    list.apps
+        .into_iter()
+        .find(|a| a.app == app)
+        .map(|a| a.version)
+}
+
+fn declined<T: std::fmt::Debug>(result: Result<T, BusError>) -> bool {
+    matches!(
+        result,
+        Err(BusError::Remote(ErrorCode::Service(ERROR_DECLINED)))
+    )
+}
+
+#[test]
+fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
+    let mut world = World::new("store-confirm");
+    let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
+    let _broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
+        .listen(&world.path("bus-launcher.sock"), fixed("system.launcher"))
+        .listen(&world.path("dialog.sock"), fixed("system.sysdialog"))
+        .listen(&world.path("admin.sock"), fixed("system.admin"))
+        .listen(&world.path("store.sock"), fixed("app.store"))
+        .start()
+        .unwrap();
+    let answers = Arc::new(Dialog::default());
+    dialog(&world, &answers);
+    let launcher = world.open_default();
+    std::fs::write(world.path("policy.toml"), POLICY).unwrap();
+    let admins = Arc::new(Mutex::new(Admins::load(Some(&world.path("policy.toml")))));
+    let life = Lifecycle::new();
+    let serving = {
+        let (launcher, life, socket) = (
+            Arc::clone(&launcher),
+            life.clone(),
+            world.path("bus-launcher.sock"),
+        );
+        std::thread::spawn(move || service::serve(socket, launcher, admins, life))
+    };
+    let store = client(&world, "store.sock");
+    assert!(common::wait_until_ok(|| store
+        .call(&List {}, Duration::from_secs(1))
+        .is_ok()));
+    let rights = "[permissions]\nnetwork = \"ask\"\n";
+    let install = |package: String| Install { package };
+
+    // a new app: declined – nothing installed
+    let first = world.package("store.good", "1.0.0", rights, false);
+    assert!(declined(store.call(&install(first.clone()), common::WAIT)));
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 1);
+    assert_eq!(version_of(&store, "store.good"), None);
+    let asked = answers.last.lock().unwrap().clone().unwrap();
+    assert_eq!(asked.app_id, "app.store");
+    assert_eq!(asked.action.key, "launcher.confirm.install");
+
+    // confirmed – installed
+    answers.yes.store(true, Ordering::SeqCst);
+    store.call(&install(first), common::WAIT).unwrap();
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.0.0"));
+
+    // an update without new rights: no question, even where the answer would be no
+    answers.yes.store(false, Ordering::SeqCst);
+    let same = world.package("store.good", "1.1.0", rights, false);
+    store.call(&install(same), common::WAIT).unwrap();
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+
+    // an update that wants more: asked, declined – the installed version stays
+    let more = "[permissions]\nnetwork = \"ask\"\nbus = [\"settings.get\"]\n";
+    let wider = world.package("store.good", "1.2.0", more, false);
+    assert!(declined(store.call(&install(wider), common::WAIT)));
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 3);
+    let asked = answers.last.lock().unwrap().clone().unwrap();
+    assert_eq!(asked.action.key, "launcher.confirm.update");
+    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+
+    // removing: declined – the app and its data stay
+    let data = world.path("appdata/store.good");
+    assert!(data.is_dir());
+    let remove = Uninstall {
+        app: "store.good".into(),
+        keep_data: false,
+    };
+    assert!(declined(store.call(&remove, common::WAIT)));
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 4);
+    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+    assert!(data.is_dir(), "the data stay");
+
+    // an app that is not there: the plain answer, no question
+    let nothing = Uninstall {
+        app: "store.nothing".into(),
+        keep_data: false,
+    };
+    assert!(matches!(
+        store.call(&nothing, common::WAIT),
+        Err(BusError::Remote(ErrorCode::Service(ERROR_UNKNOWN_APP)))
+    ));
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 4);
+
+    // confirmed – removed
+    answers.yes.store(true, Ordering::SeqCst);
+    store.call(&remove, common::WAIT).unwrap();
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 5);
+    assert_eq!(version_of(&store, "store.good"), None);
+    assert!(!data.exists());
+
+    // the administrator installs without a question
+    answers.yes.store(false, Ordering::SeqCst);
+    let admin = client(&world, "admin.sock");
+    let again = world.package("store.good", "1.3.0", rights, false);
+    admin.call(&install(again), common::WAIT).unwrap();
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 5);
+    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.3.0"));
+
+    life.request_stop(StopCause::Request);
+    drop(_broker);
+    serving.join().unwrap();
+}

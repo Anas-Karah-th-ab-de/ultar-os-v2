@@ -323,6 +323,27 @@ impl Launcher {
             .emit(Record::new(Level::Warn, "launcher.refused").id_or_invalid("caller", caller));
     }
 
+    /// Notes a question before a change of the Store and its answer (no password, no text).
+    pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
+        use crate::confirm::Change;
+        let (kind, app) = match change {
+            Change::Install { app, .. } => ("install", app),
+            Change::Widen { app, .. } => ("update", app),
+            Change::Remove { app, .. } => ("uninstall", app),
+        };
+        let key = if confirmed {
+            "launcher.confirmed"
+        } else {
+            "launcher.declined"
+        };
+        self.logger.emit(
+            Record::new(Level::Info, key)
+                .id_or_invalid("caller", caller)
+                .id_or_invalid("app", app)
+                .word("change", kind),
+        );
+    }
+
     pub(crate) fn note(&self, key: &'static str, app: &AppId) {
         self.logger
             .emit(Record::new(Level::Info, key).id_or_invalid("app", app.as_str()));
@@ -403,6 +424,32 @@ impl Launcher {
             granted: grant,
             stopped,
         })
+    }
+
+    /// Like [`Self::uninstall`], but an app or language pack that would be removed is only
+    /// removed when `ask` says yes (the Store's call, [`crate::confirm`]). What would not be
+    /// removed anyway (unknown, a base app) is answered without a question.
+    pub fn uninstall_asking(
+        &self,
+        app: &str,
+        keep_data: bool,
+        ask: &dyn Fn(&crate::confirm::Change) -> bool,
+    ) -> Result<u32, LaunchError> {
+        let removable = {
+            let core = lock(&self.core);
+            crate::locale::has_locale(&core.config, app)
+                || app_id(app).is_ok_and(|id| {
+                    core.installed(&id).is_ok() && !ultar_brand::base_apps::is_base_app(id.as_str())
+                })
+        };
+        let change = crate::confirm::Change::Remove {
+            app: app.to_owned(),
+            keep_data,
+        };
+        if removable && !ask(&change) {
+            return Err(LaunchError::Declined);
+        }
+        self.uninstall(app, keep_data)
     }
 
     /// Removes `app`: ends it and waits (bounded) until its cells are gone,

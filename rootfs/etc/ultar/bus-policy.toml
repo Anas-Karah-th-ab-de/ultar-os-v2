@@ -59,7 +59,9 @@ register = ["init"]
 identity  = "system.launcher"
 register  = ["launcher"]
 publish   = ["launcher.progress"]
-call      = ["settings.get", "foreign.android_line"]
+# sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
+# rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
+call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
 # shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
 subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
@@ -190,8 +192,12 @@ call     = ["devices.identity", "modem.imei"]
 
 # The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
 # launcher to list, start, install and uninstall. The launcher
-# still verifies every package signature itself (`launcher.admin` marks the
-# installer identity); the store never touches packages or cells directly.
+# still verifies every package signature itself; the store never touches packages or cells
+# directly. It holds `launcher.store`, not `launcher.admin` (OFFEN-PLAN 2.11): the launcher
+# installs a new app, an update that wants more than the installed version, and removes
+# any app only after an administrator confirmed it in the system dialog
+# (sysdialog.authenticate, asked by the launcher); an update without new rights goes
+# through without a question.
 # It follows updates.auto_apps (and the shared updates.metered / updates.window.*
 # rules) to install available app updates by itself, and reads net.state to know
 # whether the connection is metered. Exactly those settings, nothing else.
@@ -211,14 +217,15 @@ call     = ["devices.identity", "modem.imei"]
 identity = "app.store"
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
             "launcher.free_items", "launcher.free",
-            "launcher.admin", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
+            "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
 
 # The administrator's tools (usettings, udevctl, ulog, uupdate on the root-only
 # socket). For `update.*` the identity must also be listed as admin= in update.conf.
 # `settings.*` includes settings.admin, `devices.*` includes devices.admin,
 # `init.*` includes init.admin (uinit status|start|stop|restart),
-# `launcher.*` includes launcher.admin (ulaunch install|uninstall).
+# `launcher.*` includes launcher.admin (ulaunch install|uninstall, without a question) –
+# the only identity that holds it.
 [[rule]]
 identity  = "system.admin"
 call      = ["settings.*", "devices.*", "update.*", "init.*", "launcher.*", "auth.*", "log.query", "log.stats", "log.read_all"]
