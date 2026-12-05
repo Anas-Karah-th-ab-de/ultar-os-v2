@@ -27,6 +27,13 @@ fn wide(area: &str, signed_in: bool) -> (ultar_settings::service::fake::Shared, 
     (world, app)
 }
 
+/// Every toast closed, as after its time ran out.
+fn toasts_closed(app: &mut App) {
+    for id in app.ui.toasts() {
+        app.ui.hide_toast(id);
+    }
+}
+
 fn node(app: &App, act: Act) -> ultar_ui::ui::NodeId {
     app.view
         .node(act)
@@ -305,6 +312,10 @@ fn account_signed_in_clicks() {
         click(&mut app, n);
         assert!(last(&world).starts_with(&format!("account.set_service {s:?}")));
     }
+    // the "copied" toast floats over the bottom of the page and closes by itself after
+    // motion.toast; the test does not wait the four seconds (with Ultar Klar's type sizes
+    // the account buttons sit under it)
+    toasts_closed(&mut app);
     let change = node(&app, Act::AccountChangePassword);
     click(&mut app, change);
     let fields = app.view.dialog_fields.clone();
