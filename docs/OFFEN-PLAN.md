@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
+| P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
@@ -38,7 +38,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 
 | Nr | Punkt | Stand | Beleg · was fehlt |
 |---|---|---|---|
-| P1.1 | Kern-Speicherisolation | teilweise | SMEP/SMAP/UMIP, WP (`cpuschutz.rs`), NX für Benutzerseiten, KPTI auf betroffenen CPUs · **fehlt: W^X im Kern** – `paging.rs` `map_identity` bildet den ganzen RAM schreib- und ausführbar ab; Direktabbildung in der oberen Hälfte (3.16, 3.22) |
+| P1.1 | Kern-Speicherisolation | weitgehend | SMEP/SMAP/UMIP, WP, NX für Benutzerseiten, KPTI auf betroffenen CPUs; **W^X im Kern** (06.12., Zweig `fix/kern-wx`, `paging/wx.rs`: Code nur lesen+ausführen, Rest nicht ausführbar; QEMU, `ci.sh` prüft `pruefung ok)`) · fehlt: Direktabbildung in der oberen Hälfte (3.16, 3.22); Ausnahmen erste 2 MiB und Firmware-Laufzeitcode bleiben ausführbar |
 | P1.2 | Prozess- und Rechteisolation | teilweise | Rechte-Bits, Mount/PID/Netz-Namensräume (`zelltest` in `ci.sh`), uid je Dienst, Speichergruppen · fehlt: User-Namespaces (3.18), `CLONE_NEWIPC` (2.8), CPU-Grenzen (7.7), Rest-rlimits (7.15), `updated` als root (7.2) |
 | P1.3 | Kern/User-Grenze | teilweise | `read_user`/`write_user` über `translate` mit U-Bit-Prüfung, SMAP; Systemaufruf-Filter (`filtertest`) · fehlt: Filter für alle Dienste und Installationszellen, Argumentprüfung `clone`/`ioctl`/`prctl` (7.13) |
 | P1.4 | IOMMU vollständig | teilweise | DMAR, RMRR, Domäne je Gerät, fail-closed, 29 Host-Tests · fehlt: Übergangsliste leer (→ PR #28), Fehler-Unterbrechung (V3, 4.9), Interrupt-Remapping |

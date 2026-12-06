@@ -58,3 +58,30 @@ pub const WATCHDOG_ARMED: &str = "[wachhund] Hardware-Wachhund aktiv: Neustart, 
 pub fn ext4_device_write(disk: usize, lba: u64, len: usize, why: &str) -> alloc::string::String {
     alloc::format!("[ext4] Gerät {disk} LBA {lba} ({len} B): {why}")
 }
+
+/// W^X could not be set up: the kernel's own PE headers are not understood.
+pub const WX_NO_IMAGE: &str = "[w^x] Kernabbild nicht lesbar: Kern bleibt schreib- und ausfuehrbar";
+/// W^X is off (no NX or not set up).
+pub const WX_OFF: &str = "w^x kern AUS";
+
+/// W^X is on: pages of the image by kind.
+pub fn wx_on(code: u64, ro: u64, rw: u64) -> alloc::string::String {
+    alloc::format!("[w^x] an: kern-code {code} seiten nur lesen+ausfuehren, {ro} nur lesen, {rw} schreiben ohne ausfuehren; rest des speichers nicht ausfuehrbar")
+}
+
+/// The line of `/proc/ultar/sicherheit`.
+pub fn wx_state(code: u64, ro: u64, rw: u64, check: Result<(), &str>) -> alloc::string::String {
+    let check = match check {
+        Ok(()) => "pruefung ok".into(),
+        Err(e) => alloc::format!("pruefung FEHLER {e}"),
+    };
+    alloc::format!("w^x kern an (code {code}, nur lesen {ro}, daten {rw} seiten; {check})")
+}
+
+/// Result of the W^X self-check at start-up.
+pub fn wx_selfcheck(r: Result<(), &str>) -> alloc::string::String {
+    match r {
+        Ok(()) => "[w^x] selbsttest ok".into(),
+        Err(e) => alloc::format!("[w^x] selbsttest FEHLER: {e}"),
+    }
+}

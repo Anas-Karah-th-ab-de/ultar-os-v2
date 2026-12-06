@@ -43,6 +43,7 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
 | stac/clac an Benutzerzugriffen | nicht nötig: der Kern greift nie über Benutzeradressen zu, sondern übersetzt sie über die Seitentabelle und liest die physische Seite über die eigene Abbildung (`proc.rs` `read_user`/`write_user`). SMAP ist in jedem QEMU-Lauf mit `-cpu max` (Vorgabe von `qtest.py`) an und deckt jeden Verstoß als Seitenfehler auf |
 | NX | `paging::init` (EFER.NXE); `sicherheit` meldet jetzt den echten Zustand statt fest „nx an“ |
 | WP | weitere Kerne setzen es im Startcode (`apic.rs`, `0x80010023`); neu auch der erste Kern (`cpuschutz::wp_an`) |
+| W^X im Kern | `paging/wx.rs` `protect` (06.12.2026), gleich nach `mem::init`: das Kernabbild (PE-Abschnitte über `__ImageBase`) bekommt 4-KiB-Seiten – Code nur lesen+ausführen, Nur-Lese-Daten und Kopf nur lesen, Daten schreiben ohne ausführen; jede andere 2-MiB-Seite (Speicher, Geräte) wird nicht ausführbar. Ausnahmen, in denen Code außerhalb des Abbilds läuft: die ersten 2 MiB (Startcode der weiteren Kerne unter 1 MiB) und der Laufzeitcode der Firmware (Speichertyp 5, `ResetSystem`). Spätere `map_identity` sind nicht ausführbar. `guard::copy_pd` teilt eine Tabelle mit gemischten Rechten (Abbild) statt sie zu einer 2-MiB-Seite zusammenzulegen. `sicherheit` zeigt `w^x kern an (code …, nur lesen …, daten … seiten; pruefung ok)`; die Prüfung (`wx::selfcheck`) liest die eigene Abbildung: Code nicht schreibbar, Daten und eine frische Kern-Seite nicht ausführbar. Ohne NX oder ohne lesbaren PE-Kopf bleibt alles wie vorher (`w^x kern AUS`) |
 
 Die Übersicht prüft SMEP/SMAP/UMIP/NX/WP am laufenden Kern nach: ein nicht gesetztes Bit steht als `UNGESCHUETZT`.
 
@@ -154,12 +155,19 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
 - Nicht in QEMU prüfbar (TCG kennt `SPEC_CTRL`, `PRED_CMD`, `ARCH_CAPABILITIES` nicht, KVM fehlt auf der
   Baumaschine): die `wrmsr`-Wege für eIBRS, BHI_DIS_S, altes IBRS beim Eintritt, IBPB, AutoIBRS – nur am Gerät.
 
+- W^X (06.12.2026, QEMU TCG, `-cpu max`): `sicherheit` → `w^x kern an (code 649, nur lesen 428, daten 470 seiten;
+  pruefung ok)`; Programmliste aus `ci.sh` mit `SMP=4` (von `kerntest` bis `weckziel netz 48 300`) jeweils
+  `ALLES OK`; mit erzwungenem KPTI (`\ultar\kpti` = `an`, `SMP=2`) `kerntest`, `spawntest`, `schutztest`, `zelltest`
+  `ALLES OK`, `selbstpruefung ok`; `ausschalten.sh` (Neustart über ACPI, PIIX4, SMP4 und UEFI `ResetSystem`)
+  `AUSSCHALTEN: ALLES OK`. `ci.sh` verlangt jetzt `pruefung ok)`. Am Gerät nicht gelaufen.
+
 ## Offen
 
 OFFEN-PLAN 7.14, 7.15, 7.16.
 
 ## Verlauf
 
+- 06.12.2026: W^X im Kern (Zweig `fix/kern-wx`, PRE-PRODUCTION-READY P1.1).
 - 05.12.2026: KPTI gebaut (Zweig `fix/7.14-kpti`): zwei Sichten je Adressraum, Eintritt/Rücksprung mit CR3-Wechsel,
   PCID mit NOFLUSH, Startschalter `\ultar\kpti`/`ultar.kpti=`, `/proc/ultar/kpti` mit Selbstprüfung; QEMU ohne PCID.
 
