@@ -477,7 +477,14 @@ fn put32(b: &mut [u8], o: usize, v: u64) {
 
 fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
     let mut bl = crate::driver::BLOCK.lock();
-    crate::driver::write_dev(&mut bl, disk, lba, data).ok()
+    match crate::driver::write_dev(&mut bl, disk, lba, data) {
+        Ok(()) => Some(()),
+        Err(e) => {
+            // the caller only knows "Schreibfehler": the device's own reason goes to the log
+            crate::kprintln!("[ext4] Gerät {disk} LBA {lba} ({} B): {e}", data.len());
+            None
+        }
+    }
 }
 
 pub type WResult<T> = core::result::Result<T, &'static str>;

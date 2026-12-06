@@ -250,6 +250,20 @@ impl Queue {
             Some((id, len))
         }
     }
+    /// Waits (up to `ms`) for the request with head `head`; completions of other heads are stale
+    /// (a request whose wait ran out earlier) and are passed over, so a late completion can never
+    /// be taken for the answer to a newer request.
+    pub fn wait_for(&mut self, head: u16, ms: u64) -> Option<u32> {
+        let end = crate::arch::uptime_ms() + ms;
+        loop {
+            match self.poll() {
+                Some((id, len)) if id == head => return Some(len),
+                Some(_) => continue,
+                None if crate::arch::uptime_ms() > end => return None,
+                None => crate::arch::pause(),
+            }
+        }
+    }
     /// warten (mit Zeitgrenze in ms)
     pub fn wait(&mut self, ms: u64) -> Option<(u16, u32)> {
         let end = crate::arch::uptime_ms() + ms;
