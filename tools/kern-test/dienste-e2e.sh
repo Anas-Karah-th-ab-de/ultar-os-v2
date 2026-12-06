@@ -37,7 +37,9 @@ clean=1
 for s in logd bus authd sessiond powerd notifyd calendard audiod mediad netd btd volumed; do
   grep -aqE "exit $s pid=[0-9]+ code=0 " "$LOG" || clean=0
 done
-if grep -aq "DIENSTE: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
+# a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run
+if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
+if grep -aq "DIENSTE: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    DIENSTE: ALLES OK (system services behind the shell, every service ended with code 0)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^DIENSTE" "$LOG"; fi
 else

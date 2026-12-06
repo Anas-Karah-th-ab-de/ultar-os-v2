@@ -16,6 +16,8 @@ args = [
 # Its own user without kernel rights; its bus and log sockets are open to
 # its group (817).
 user = 817
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 notify = true
 after = ["bus", "settingsd"]
 restart = "always"

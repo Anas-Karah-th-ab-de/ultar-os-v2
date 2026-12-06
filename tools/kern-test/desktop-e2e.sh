@@ -34,7 +34,9 @@ SHOTS="${SHOTS:-$WORK/shot}"
 MACHINE="${DESK_MACHINE:-q35}" DEV="${DESK_DEV:-virtio-blk-pci}" NIC="${DESK_NIC:-virtio-net-pci}" VGA="${DESK_VGA:-std}" \
 SMP="${SMP:-2}" MEM="${MEM:-1536}" ACCEL="${DESK_ACCEL:-tcg}" timeout 1500 python3 tools/kern-test/desktop-qemu.py "$WORK/esp.img" "$SHOTS" \
   > "$LOG" 2>&1 || true
-if grep -aq "^DESKTOP: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
+# a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run
+if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
+if grep -aq "^DESKTOP: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    DESKTOP: ALLES OK${DESK_LABEL:+ ($DESK_LABEL)}"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^screen|desktoptest:" "$LOG"; fi
 else

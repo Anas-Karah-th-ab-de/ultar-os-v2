@@ -12,6 +12,8 @@ args = [
     "--log-socket", "/run/ultar/log/screend.sock",
 ]
 user = 843
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 # right input_inject: virtual pointer and keyboard (Linux: /dev/uinput; Ultar:
 # /dev/ultar/uinput); nothing else this service does needs a right.
 rights = ["input_inject"]

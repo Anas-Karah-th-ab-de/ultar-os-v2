@@ -10,6 +10,8 @@ args = [
     "--bus", "/run/ultar/bus/desktop.sock",
 ]
 user = 816
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 after = ["compositor", "launcher", "settingsd", "mobile-lock"]
 restart = "always"
 

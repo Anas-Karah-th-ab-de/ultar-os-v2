@@ -38,6 +38,8 @@ args = [
 # right camera: the camera node (the one holder); nothing else.
 rights = ["camera"]
 user = 846
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 # the person's answers for the system's own apps (one launcher id per line)
 dirs = ["/data/ultar/camerad"]
 # app.foreign: the directory of the one socket (the launcher binds exactly this directory into

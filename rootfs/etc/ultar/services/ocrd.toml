@@ -11,6 +11,8 @@ args = [
     "--log-socket", "/run/ultar/log/ocrd.sock",
 ]
 user = 845
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 notify = true
 after = ["bus"]
 manual = true

@@ -46,6 +46,8 @@ args = [
 # accountrelay (838) to read the relay token and the binding. /run/ultar/mesh holds the
 # public key only (others may read it; the account service does).
 user = 833
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 groups = [838]
 dirs = ["/data/ultar/mesh", "/data/ultar/mesh/state", "/data/ultar/mesh/inbox"]
 public_dirs = ["/run/ultar/mesh"]

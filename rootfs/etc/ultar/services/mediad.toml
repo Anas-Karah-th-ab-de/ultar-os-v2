@@ -14,6 +14,8 @@ args = [
     "--there-sink", "/run/ultar/audio/system.mediad.sock",
 ]
 user = 824
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 notify = true
 after = ["bus"]
 restart = "always"

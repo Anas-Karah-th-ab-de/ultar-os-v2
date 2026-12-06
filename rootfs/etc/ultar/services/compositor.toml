@@ -37,6 +37,8 @@ after = ["seat"]
 # right raw_device: the display (DRM/KMS or fb0) and the input devices
 # Group seat (812): the seat's device nodes are root:seat 0660 (Linux).
 user = 811
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 groups = [812]
 public_dirs = ["/run/ultar/ui"]
 rights = ["raw_device"]

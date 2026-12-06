@@ -11,6 +11,8 @@ args = [
     "--bus", "/run/ultar/bus/sysdialog.sock",
 ]
 user = 815
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 after = ["compositor", "authd", "settingsd"]
 restart = "always"
 

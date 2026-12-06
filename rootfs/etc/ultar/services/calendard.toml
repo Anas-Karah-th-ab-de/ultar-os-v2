@@ -10,6 +10,8 @@ args = [
     "--log-socket", "/run/ultar/log/calendard.sock",
 ]
 user = 822
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/data/ultar/calendar"]
 notify = true
 # Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `calendar`

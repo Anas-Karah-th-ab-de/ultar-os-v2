@@ -10,6 +10,8 @@ args = [
 # Its own user (834) without kernel rights. Its one file: the list of what it did, for
 # the person to read in Settings.
 user = 834
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/data/ultar/agentd"]
 notify = true
 after = ["bus"]
