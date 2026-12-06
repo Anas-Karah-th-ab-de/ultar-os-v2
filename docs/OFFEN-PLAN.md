@@ -24,6 +24,71 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
+
+## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
+
+**Definition:** Ultar OS erfüllt alle softwareseitigen Anforderungen, hat die automatisierten Tests bestanden, hat eine
+vollständige Sicherheits- und Update-Architektur und ist bereit für die Hardware-Prüfung. Danach folgen
+HARDWARE-VALIDATION und PRODUCTION-READY. **Nicht verlangt** (kommt in HARDWARE-VALIDATION): Start und BIOS am Beelink,
+echtes VT-d, GPU/NPU, USB4/PCIe am Gerät, Wärme, DMA-Fehler unter Last, Suspend/Resume, Langzeitlauf. Was ohne Gerät
+prüfbar ist, wird mit QEMU, Mock-Geräten, Host-Tests, Fehlerinjektion und statischer Analyse belegt; Ergebnisse
+reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026, am Code geprüft). PR #28 (offen)
+übernimmt 1.5–1.7 und die Übergangsliste der IOMMU.
+
+| Nr | Punkt | Stand | Beleg · was fehlt |
+|---|---|---|---|
+| P1.1 | Kern-Speicherisolation | teilweise | SMEP/SMAP/UMIP, WP (`cpuschutz.rs`), NX für Benutzerseiten, KPTI auf betroffenen CPUs · **fehlt: W^X im Kern** – `paging.rs` `map_identity` bildet den ganzen RAM schreib- und ausführbar ab; Direktabbildung in der oberen Hälfte (3.16, 3.22) |
+| P1.2 | Prozess- und Rechteisolation | teilweise | Rechte-Bits, Mount/PID/Netz-Namensräume (`zelltest` in `ci.sh`), uid je Dienst, Speichergruppen · fehlt: User-Namespaces (3.18), `CLONE_NEWIPC` (2.8), CPU-Grenzen (7.7), Rest-rlimits (7.15), `updated` als root (7.2) |
+| P1.3 | Kern/User-Grenze | teilweise | `read_user`/`write_user` über `translate` mit U-Bit-Prüfung, SMAP; Systemaufruf-Filter (`filtertest`) · fehlt: Filter für alle Dienste und Installationszellen, Argumentprüfung `clone`/`ioctl`/`prctl` (7.13) |
+| P1.4 | IOMMU vollständig | teilweise | DMAR, RMRR, Domäne je Gerät, fail-closed, 29 Host-Tests · fehlt: Übergangsliste leer (→ PR #28), Fehler-Unterbrechung (V3, 4.9), Interrupt-Remapping |
+| P1.5 | DMA-Mapping/Unmapping | teilweise | `dma_alloc`/`dma_free` gebunden an das Gerät · fehlt: `dma_map` für GPU VM_BIND/userptr und NPU (→ PR #28) |
+| P1.6 | IOTLB-Invalidierung mit Fehlerbehandlung | offen | `wait_clear` meldet eine Zeitüberschreitung nur, `dma_free` gibt trotzdem frei (→ PR #28) |
+| P1.7 | DMA-Quarantäne, sichere Freigabe | offen | Reihenfolge austragen–leeren–freigeben stimmt · Quarantäne fehlt; **die bekannten GPU- und NPU-Fehlerpfade** (`intel_npu/hw.rs`, `gt_mem.rs`) (→ PR #28) |
+| P1.8 | Keine ungeprüften Fehlerpfade | teilweise | 53 `unwrap` im Kern, fast alle unfehlbar · fehlt: Zustands-`unwrap` (`socket.rs`, `proc.rs`, `nvidia/memory.rs`) durch Fehler ersetzen; Baseline 43 → 0 |
+| P1.9 | Keine unkontrollierten Speicherzugriffe | teilweise | Regel `unsafe` mit `SAFETY:` · fehlt: 233 unbegründete `unsafe` im Kern (Baseline), W^X (P1.1) |
+| P1.10 | Sicherheitskritische Übergänge dokumentiert | teilweise | `iommu.md`, `kernel-isolation.md`, `kernel-cpu-schutz.md`, `SECURITY-THREAT-MODEL.md` · fehlt: Kern/User-Grenze, DMA-Fehlerpfade, W^X-Stand |
+| P2.1 | Treiber: einheitliches Sicherheitsmodell | teilweise | `Driver::can_remove`/`remove` nur in e1000, virtio-net, vmxnet3 · fehlt je Treiber: Abbau (xHCI, NVMe, AHCI, HDA, E610, GPU, NPU, iwl, USB4; 3.20), Reset/Recovery zur Laufzeit, Fehler-Simulation im Kern |
+| P2.2 | GPU, NPU, USB4, iwl, nvidia: eigene DMA-Rechte | offen | Übergangsliste mit ganzem RAM (`iommu/dma.rs`) (→ PR #28); Host-Simulatoren mit Fehlerfällen gibt es für GT (141), NPU (41), USB4 (22) |
+| P2.3 | xHCI, NVMe, AHCI, HDA, Netz, virtio: eigene DMA-Rechte, Timeouts | weitgehend | `dma_alloc` je Gerät, Fristen beim Warten · fehlt: Reset zur Laufzeit, xHCI-Unterbrechung (4.7b), Fehler-Simulation; PCIe: AER nur gelesen, kein Hotplug |
+| P3.1 | Secure Boot | offen | kein Code (S8): signierter Lader, eigene PK/KEK/db, TPM-Messung |
+| P3.2 | Signaturprüfung der Startteile | teilweise | System per signierter `verity.conf` (`verity.rs` `open_root`) · fehlt: Kern und Lader signiert und geprüft |
+| P3.3 | Downgrade-Schutz | teilweise | Rollback-Index im Updater und Kern · Zähler nur auf `ultar-data`, nicht in TPM/EFI-Variable (7.3d) |
+| P3.4 | Schlüsselverwaltung | teilweise | Rotationskette der Update-Schlüssel (`keys.rs`), `ultar-signd` · fehlt: Hauptschlüssel offline mit Unterschlüsseln, Ablauf, Widerruf; Update-Schlüssel als Datei (2.15) |
+| P3.5 | Integrität des Kerns | teilweise | Verity für das System (`ab-test.sh`), Bauprüfung `check-kern-verity.sh` · Kern-Binary beim Start ungeprüft |
+| P3.6 | Schutz der Systemkonfiguration | teilweise | `/etc` auf der Verity-Partition · Einstellungen und Zustand auf `/data` ohne Integritätsschutz |
+| P3.7 | Recovery-Boot | teilweise | A/B-Rückfall, Wachhund, Lader springt auf `RESCUE.EFI` · kein Bau eines Rettungsabbilds |
+| P3.8 | Fehler bei ungültiger Signatur | erledigt | QEMU: Release G in `ab-test.sh` fällt zurück; `verify_failures.rs` |
+| P4.1 | Kern-Tests bei jedem Commit | erledigt | Job `kernel` → `tools/kern-test/ci.sh` (push/PR auf `main`) |
+| P4.2 | Treibertests | teilweise | Host-Tests in `ci.sh`, QEMU-Geräte · fehlt: Gerätefehler-Simulation je Treiber, `fremd-platten.sh` (9.10e) |
+| P4.3 | IOMMU-Fehlerinjektion | teilweise | `iommu probe` nur von Hand in QEMU · fehlt: QEMU mit `intel-iommu` und `iommu probe` in `ci.sh` |
+| P4.4 | DMA-Fehlerinjektion | teilweise | Host-Tests (doppelte Freigabe, falsche Länge) · fehlt: Abbruch/Timeout in Treiberpfaden |
+| P4.5 | Speicherfehler-Tests | teilweise | `grenztest`, `ext4-durable.sh` · fehlt: Injektion von Zuteilungsfehlern im Kern |
+| P4.6 | Race-Condition-Tests | teilweise | SMP-Lasttests (`mehrkern`, `weckziel`, `spawntest`) · fehlt: loom/Miri für nebenläufige Crates |
+| P4.7 | Fuzzing der Systemaufrufe | teilweise | `filtertest` (Zufallsaufrufe unter dem Filter) · fehlt: Fuzzing des ganzen Eingangs |
+| P4.8 | Fuzzing der Treiberschnittstellen | teilweise | `medien-fuzz.sh`, Fuzz-Tests in exfat, intel-display, Compositor, Updater · fehlt: uAPI von GT/NPU, `medien-fuzz.sh` in der CI |
+| P4.9 | Regressionstests bei jedem Commit | erledigt | `ci.yml`: fmt, ultar-check, clippy, `cargo test --workspace`, QEMU |
+| P4.10 | Sicherheitsprüfung je Release, Ergebnisse als Artefakt | teilweise | `build-release.sh` prüft von Hand · fehlt: Release-Gate in der CI; Kern-, Installer- und VMware-Protokolle nur bei Fehlschlag hochgeladen |
+| P5.1–5.4 | Signiert, vorab geprüft, atomar, Rollback | erledigt | `ultar-update` `verify.rs`, `partctl.rs`, `power_loss.rs`, `ab-test.sh` (QEMU) |
+| P5.5 | Anti-Rollback | teilweise | wie P3.3 |
+| P5.6 | Recovery bei beschädigtem Update | erledigt | `verify_failures.rs`, `r3_crash_walk.rs`, Release G (QEMU) |
+| P5.7 | Wiederherstellung ohne Hauptsystem | teilweise | nur Stick (löscht die Platte) · fehlt: Rettungsabbild, Neuinstallation mit Erhalt der Daten |
+| P5.8 | Schlüsselrotation | teilweise | Update-Schlüssel ja · Verity-Schlüssel nur mit neuem Kern, Herausgeber-Schlüssel ohne Übergabe (2.7) |
+| P5.9 | Update-Protokoll | erledigt | `history.rs`, `journal.rs`, logd mit Hash-Kette |
+| P6.1–6.2 | Agenten-Sandbox, Prozessisolation | teilweise | eigene uid, cgroup, Busregel · fehlt: `syscalls = "app"` für `agentd`, Prozessgruppe für Office-Unterprozesse |
+| P6.3–6.5 | Dateirechte, Gerätezugriff, Bestätigung | erledigt | nur `/data/ultar/agentd`, keine Rechte, Freigabe an Digest+Nonce+Frist (`tests/grant.rs`) |
+| P6.6 | Sichere Codeausführung | teilweise | kein Werkzeug führt Code aus · Office unter dem echten Starter ungeprüft |
+| P6.7 | Schutz vor Prompt Injection | teilweise | Bestätigung, Schalter, Link-Warnung · fehlt: Werkzeugausgaben als Daten kennzeichnen, Tests mit Injektionen |
+| P6.8 | Audit-Log | teilweise | `agent.activity` (50 Einträge, Inkognito schaltet ab) · fehlt: unabschaltbares Protokoll über logd |
+| P6.9 | Abbruch und Wiederherstellung | teilweise | `agent.cancel` < 200 ms · kein Rückgängig |
+| P7.1 | Reproduzierbare Builds | teilweise | Toolchain fest, `--locked` · fehlt: `SOURCE_DATE_EPOCH`, Pfade, Vergleich zweier Baue |
+| P7.2 | Vollständige CI/CD | teilweise | sieben Jobs · OS-Release läuft außerhalb der CI |
+| P7.3–7.4 | Branch Protection, Pflicht-Reviews | offen | nicht im Repo; kein `CODEOWNERS` · Einstellung in GitHub durch den Inhaber |
+| P7.5 | Automatische Regressionstests | erledigt | wie P4.9, `ui-regress.sh`, `ui-budgets.yml` |
+| P7.6–7.7 | SBOM, Abhängigkeits- und Lizenzprüfung | offen | kein SPDX/CycloneDX, kein `cargo-deny`/`cargo-audit` |
+| P7.8 | Statische Analyse | teilweise | `ultar-check all`, clippy `-D warnings` nur für `STRICT_PACKAGES` |
+| P7.9–7.10 | Architektur und Sicherheitsgrenzen dokumentiert | teilweise | `integration/*`, ADRs, `SECURITY-THREAT-MODEL.md` · fehlt: Gesamtbild, S6 am Code |
+| P7.11 | Release- und Versionsmanagement | teilweise | `tools/release/VERSION` 0.9.0, Tag-Prüfung · fehlt: Changelog, OS-Release in CI |
 
 ## A. Reihenfolge der Arbeit
 
