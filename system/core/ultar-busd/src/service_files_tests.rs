@@ -399,10 +399,16 @@ const UNFILTERED: [(&str, &str); 11] = [
     ("foreign", "builds cells: unshare, pivot_root, mount"),
     ("ident", "root: the device identity"),
     ("installer", "mounts and writes the target disk"),
-    ("launcher", "builds the app cells: unshare, pivot_root, mount"),
+    (
+        "launcher",
+        "builds the app cells: unshare, pivot_root, mount",
+    ),
     ("netd", "sets the clock from the network: clock_settime"),
     ("powerd", "restarts and powers off: reboot"),
-    ("sshd", "the developer's shell runs whatever the developer starts"),
+    (
+        "sshd",
+        "the developer's shell runs whatever the developer starts",
+    ),
     ("updated", "root: writes the other slot (OFFEN-PLAN 7.2)"),
     ("verbund", "root: the kernel test disk's federation (v1)"),
     ("volumed", "mounts and unmounts drives"),
@@ -414,11 +420,16 @@ fn every_service_runs_under_the_system_call_filter_unless_listed() {
     let mut seen = 0;
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
-        let Some(name) = path.file_stem().and_then(|n| n.to_str()) else { continue };
+        let Some(name) = path.file_stem().and_then(|n| n.to_str()) else {
+            continue;
+        };
         let table: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
         let filtered = table.get("syscalls").and_then(|v| v.as_str()) == Some("app");
         let listed = UNFILTERED.iter().any(|(n, _)| *n == name);
-        assert!(filtered != listed, "{name}: filtered {filtered}, listed as unfiltered {listed}");
+        assert!(
+            filtered != listed,
+            "{name}: filtered {filtered}, listed as unfiltered {listed}"
+        );
         seen += 1;
     }
     assert!(seen > UNFILTERED.len());
