@@ -126,7 +126,13 @@ static int small_objects(long unused) {
     say("       (Zelle: %d volle Rohre, dann %s; %ld ms)\n", pipes, strerror(e), now_ms() - t0);
     check("Flut Rohre: jedes nimmt 64 KiB, das Ende ist eine Fehlernummer oder die Schleifengrenze", pipes > 100 && (pipes == 2000 || e == EMFILE || e == ENOMEM || e == EAGAIN));
     /* descriptors: the table has room for 65536; start near its end (the kernel looks for the lowest
-     * free number from the given one) */
+     * free number from the given one). The soft RLIMIT_NOFILE starts at 1024 as on Linux; a program
+     * that needs more raises it to the hard value, which is the table's size */
+    struct rlimit nofile;
+    if (getrlimit(RLIMIT_NOFILE, &nofile) == 0) {
+        nofile.rlim_cur = nofile.rlim_max;
+        setrlimit(RLIMIT_NOFILE, &nofile);
+    }
     n = 0, t0 = now_ms();
     while (n < 100000 && fcntl(0, F_DUPFD, 60000) >= 0) n++;
     e = errno;
