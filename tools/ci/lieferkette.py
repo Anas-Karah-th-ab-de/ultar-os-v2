@@ -8,7 +8,7 @@ Reads `cargo metadata --locked` and `Cargo.lock` and
   * writes a CycloneDX 1.5 SBOM (JSON) of every crate in the build graph: name, version, purl,
     licence, source and the SHA-256 checksum from Cargo.lock.
 
-Usage: python3 tools/ci/lieferkette.py [--sbom out/sbom/ultar-os.cdx.json]
+Usage: python3 tools/ci/lieferkette.py [--sbom out/supply-chain/ultar-os.cdx.json]
 Verdict line: "LIEFERKETTE: ALLES OK" (exit 0) or "LIEFERKETTE: FEHLER" (exit 1).
 """
 import json
