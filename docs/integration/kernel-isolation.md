@@ -373,7 +373,23 @@ interrupted with `SIGUSR1`, killed after 600 ms, and must be gone 3 s after `SIG
 runs a fixed seed (4711), a new seed per run, and the new seed under the filter profile `app`, 500 batches of
 500 calls each (about 210 000 calls per run, QEMU TCG, about 1.5 min in all); afterwards the parent checks a
 file, `mmap` and `fork`. Runs on 2026-12-06: seeds 1, 2, 7, 8, 11, 12, 13, 4711 and two time seeds, 1.25
-million calls in one boot among them – no kernel stop, no hang, no batch that could not be ended. Root, `ptrace`
+million calls in one boot among them – no kernel stop, no hang, no batch that could not be ended, **but only
+under TCG**, which lets a return to an address that is not canonical fault in user mode. On the CI runner (KVM,
+run 47696793166) batch 2 of seed 4242 (`Saat 4242012728`, call 218: `rt_sigreturn` with a stack word
+`0x5e6ceca27285084c` as instruction pointer) stopped a core: `#GP` at the `iretq` of `ultar_trap_restore`
+(`trap.rs`, the address `0x…6c2` of the stop line), the batch on that core could no longer be ended. Under TCG
+the same kernel returned to such an address about 25 times per `sysfuzz.sh` run (a signal handler, a
+ucontext's `rip`, both from random memory). Fixed 2026-12-06: `signal::deliver` ends the group with `SIGSEGV`
+for a handler outside the user half, `signal::sigreturn` does the same for such an `rip` (Linux: the faulting
+`iret` becomes `SIGSEGV`), `load_elf` refuses an entry point there (`ENOEXEC`; Linux kills after the point of
+no return), and `clone(CLONE_SETTLS)` with a thread pointer outside the user half is `EPERM` as in Linux and
+`arch_prctl` (the scheduler's `wrmsr FS_BASE` would raise `#GP` on a real processor). Since then `sysfuzz`
+first tries these edge cases once as user 65534 (`ok     Grenzfälle: …`), and `sysfuzz.sh`/`zuteilfehler.sh`
+fail on any user fault whose instruction pointer lies outside the user half (what TCG shows of such a return)
+and on `AUSNAHME im Kern`/`KERNEL EXCEPTION` (an exception stops only its core; before, the run just stopped
+reporting). After the fix (QEMU TCG, 2026-12-06): `sysfuzz.sh` with seeds 4242 and 1796592021 (twice), each
+`SYSFUZZ: ALLES OK`, 0 such faults; before it, the same image with the old kernel failed both checks. A run
+under KVM is not recorded here (no `/dev/kvm` on the test machine): the next CI run is that evidence. Root, `ptrace`
 and the other rights are not fuzzed (a root batch could end the machine or change the test image). With the filter on: `init-e2e.sh` (`logd`, `bus`, `settingsd` show 314 allowed calls in
 `/proc/ultar/rechte`, `devd` none; all end with code 0) and `launcher-e2e.sh` (the test app reports `syscalls=app`;
 the attack app's `unshare` and `mount` are logged as refused). Unit tests: `cargo test -p ultar-sysfilter`

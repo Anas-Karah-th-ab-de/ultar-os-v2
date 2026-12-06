@@ -421,6 +421,12 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
   entries (two blocks, so its reading can be refused) 60 rounds of file write, `mkdir`, `rename`, `rmdir`,
   `unlink` with 1/6 refused (553 refusals); afterwards `e2fsck -fn` clean, 150 of 150 entries, nothing left.
   Also run with "3 5", "4 6", "5 7", "8 9", "2 10" for part 2: clean each time.
+  On the CI runner (KVM, run 47696793166) the `sysfuzz` step stopped a core with `#GP` at `iretq`: a random
+  `rt_sigreturn` returned to an address that is not canonical (fixed in `signal.rs`, see
+  `kernel-isolation.md`, fuzzing). The run showed "5 of 7 runs reported", because the batch on the stopped core
+  never ended and the console waited for it; the stop line `AUSNAHME im Kern` was not among the texts the test
+  looked for. Since then `zuteilfehler.sh` fails on it and on a user fault whose instruction pointer lies outside
+  the user half; after the fix three runs `ZUTEILFEHLER: ALLES OK` (QEMU TCG, 2026-12-06, 14–18 s each).
 * **Faults it found and that are fixed** (each reproduced before the fix):
   * `fs.rs` `Fat::chain`: a refused buffer, or a FAT sector that could not be read (`Fat::next` returned "end of
     chain"), made a file read as empty or cut short – `execve` reported "kein x86_64-ELF-Programm"/"ELF
