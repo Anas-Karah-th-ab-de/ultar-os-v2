@@ -29,7 +29,7 @@ mod dma;
 mod dmar;
 mod domains;
 mod tables;
-pub use dma::{attach, dma_alloc, dma_free, text, DmaDev};
+pub use dma::{attach, check_quarantine, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
@@ -241,11 +241,16 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     // write buffer flush where the unit needs it (CAP.RWBF)
     if rd64(base, CAP) & (1 << 4) != 0 {
         wr32(base, GCMD, 1 << 27);
+        let mut flushed = false;
         for _ in 0..100_000 {
             if rd32(base, GSTS) & (1 << 27) == 0 {
+                flushed = true;
                 break;
             }
             crate::arch::pause();
+        }
+        if !flushed {
+            return Err("write buffer flush not confirmed");
         }
     }
     // Wurzeltabelle (Legacy-Format, nicht erweitert)
@@ -254,23 +259,17 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     if !warte(base, RTPS) {
         return Err("root table not taken over");
     }
-    // Kontext-Zwischenspeicher global leeren (CCMD: ICC=Bit63, CIRG global=01b in Bit 62:61)
-    wr64(base, CCMD, 1u64 << 63 | 1u64 << 61);
-    for _ in 0..100_000 {
-        if rd64(base, CCMD) & (1 << 63) == 0 {
-            break;
-        }
-        crate::arch::pause();
-    }
-    // IOTLB global leeren (Register-Offset aus ECAP.IRO, Bit 63 IVT, global=01b in Bit 61:60)
+    // Kontext-Zwischenspeicher und IOTLB global leeren; eine Einheit, die das nicht bestätigt
+    // (Zeitüberschreitung oder Granularität 00), bleibt aus – fail-closed wie bei PMEN
+    use ultar_iommu::inval;
+    let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
+        inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
+    };
+    wr64(base, CCMD, inval::context_global());
+    poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
     let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
-    wr64(base, iro + 8, 1u64 << 63 | 1u64 << 60);
-    for _ in 0..100_000 {
-        if rd64(base, iro + 8) & (1 << 63) == 0 {
-            break;
-        }
-        crate::arch::pause();
-    }
+    wr64(base, iro + 8, inval::iotlb_global());
+    poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
     // Übersetzung einschalten
     wr32(base, GCMD, TE);
     if !warte(base, TES) {

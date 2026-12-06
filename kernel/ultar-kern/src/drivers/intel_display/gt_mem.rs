@@ -2,6 +2,7 @@
 //! them for the command buffers. The GT does not see the CPU's caches and the CPU does not see
 //! what the GT wrote (found on the Beelink): every write is pushed out to memory, every read
 //! drops the cached line first. An uncached mapping will replace this (intel-display.md, I-12).
+//! Every page here is DMA memory of the graphics device (`iommu::dma_alloc`): only it reaches it.
 
 use super::buffer::flush;
 use super::device::Device;
@@ -35,11 +36,11 @@ impl GgttBuf {
     /// Allocates zeroed pages for `bytes` and maps them.
     pub fn new(dev: &mut Device, bytes: u64) -> Result<GgttBuf, String> {
         let pages = bytes.div_ceil(4096).max(1);
-        let phys = crate::mem::alloc_pages(pages as usize).ok_or("no memory for a GuC buffer")?;
+        let phys = crate::iommu::dma_alloc(dev.dma_dev(), pages as usize).ok_or("no memory for a GuC buffer")?;
         let gtt = match dev.win.alloc(pages * 4096) {
             Ok(g) => g,
             Err(e) => {
-                crate::mem::free_run(phys, pages);
+                crate::iommu::dma_free(phys, pages as usize);
                 return Err(format!("GGTT: {e}"));
             }
         };
@@ -132,7 +133,8 @@ impl GgttBuf {
     pub fn release(self, dev: &mut Device) {
         ggtt::unmap(&mut dev.mmio, self.gtt, self.pages as u32, dev.scratch);
         dev.win.free(self.gtt);
-        crate::mem::free_run(self.phys, self.pages);
+        // out of the device's domain first; held back if the IOMMU does not confirm that
+        crate::iommu::dma_free(self.phys, self.pages as usize);
     }
 }
 
@@ -177,20 +179,25 @@ impl Shared for Words {
 }
 
 /// Memory for the page tables of a context's address space: kernel pages, written through to
-/// memory like everything the GT reads.
+/// memory like everything the GT reads, and DMA memory of the graphics device (the GT walks them).
 /// A set: a scratch address space alone has 513 table pages, and every entry access checks
 /// its page.
-#[derive(Default)]
 pub struct TableMem {
     pages: alloc::collections::BTreeSet<u64>,
+    dma: crate::iommu::DmaDev,
 }
 
 impl TableMem {
+    /// No tables yet; their pages will be DMA memory of `dma`.
+    pub fn new(dma: crate::iommu::DmaDev) -> TableMem {
+        TableMem { pages: alloc::collections::BTreeSet::new(), dma }
+    }
+
     /// Frees the table pages `pages` of one address space that ended.
     pub fn free(&mut self, pages: &[u64]) {
         for p in pages {
             if self.pages.remove(p) {
-                crate::mem::free_run(*p, 1);
+                crate::iommu::dma_free(*p, 1);
             }
         }
     }
@@ -198,7 +205,7 @@ impl TableMem {
     /// Frees every table page (the caller made sure no context uses the tables any more).
     pub fn release(self) {
         for p in self.pages {
-            crate::mem::free_run(p, 1);
+            crate::iommu::dma_free(p, 1);
         }
     }
 }
@@ -206,7 +213,7 @@ impl TableMem {
 impl ultar_intel_gt::ppgtt::Tables for TableMem {
     fn alloc(&mut self) -> Option<u64> {
         // zeroed by the allocator
-        let page = crate::mem::alloc_pages(1)?;
+        let page = crate::iommu::dma_alloc(self.dma, 1)?;
         flush(page, 4096);
         self.pages.insert(page);
         Some(page)

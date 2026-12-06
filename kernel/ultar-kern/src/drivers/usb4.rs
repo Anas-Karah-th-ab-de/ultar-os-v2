@@ -74,10 +74,18 @@ impl Regs for Mmio {
     }
 }
 
-/// DMA memory from `mem::alloc_pages` (identity-mapped, physical address = pointer).
+/// DMA memory of one host interface from `iommu::dma_alloc` (identity-mapped, physical address =
+/// pointer): only in the domain of that host interface. Given back when the ring goes (after
+/// `stop`), out of the domain first.
 pub(super) struct Pages {
     addr: u64,
     len: usize,
+}
+
+impl Drop for Pages {
+    fn drop(&mut self) {
+        crate::iommu::dma_free(self.addr, self.len / 4096);
+    }
 }
 
 impl Dma for Pages {
@@ -106,9 +114,9 @@ impl Dma for Pages {
     }
 }
 
-fn pages(bytes: usize) -> Option<Pages> {
-    let n = bytes.div_ceil(4096);
-    crate::mem::alloc_pages(n).map(|addr| Pages {
+fn pages(dev: crate::iommu::DmaDev, bytes: usize) -> Option<Pages> {
+    let n = bytes.div_ceil(4096).max(1);
+    crate::iommu::dma_alloc(dev, n).map(|addr| Pages {
         addr,
         len: n * 4096,
     })
@@ -257,9 +265,10 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
         firmware_ready(&dom.pci)?;
     }
     let bytes = nhi::ring_bytes(RING_SIZE);
+    let dma = crate::iommu::DmaDev::of(&dom.pci);
     let (tx, rx) = (
-        pages(bytes).ok_or("no DMA memory")?,
-        pages(bytes).ok_or("no DMA memory")?,
+        pages(dma, bytes).ok_or("no DMA memory")?,
+        pages(dma, bytes).ok_or("no DMA memory")?,
     );
     let mut link = Link::new(dom.mmio, RING_SIZE, tx, rx).map_err(|e| format!("{e}"))?;
     link.start();

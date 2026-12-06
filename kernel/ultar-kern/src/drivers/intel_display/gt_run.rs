@@ -174,7 +174,7 @@ pub fn start(dev: &mut Device) -> Result<String, String> {
     let mut fwk = Forcewake::new(0);
     fwk.get(&mut dev.mmio, Domain::Gt)
         .map_err(|e| format!("GT forcewake: {e}"))?;
-    let mut mem = Memory::default();
+    let mut mem = Memory::new(dev);
     let (ct, words, what) = match load(dev, &mut mem) {
         Ok(parts) => parts,
         Err(e) => {

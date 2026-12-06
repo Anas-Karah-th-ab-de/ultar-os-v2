@@ -186,6 +186,9 @@ pub(super) fn print_domains(own: usize, edges: usize, ranges: &[(u64, u64)]) {
         list.push_str(" ");
         list.push_str(n);
     }
+    if list.is_empty() {
+        list.push_str(" none");
+    }
     crate::kprintln!(
         "[iommu] device domains map only their DMA buffers (dma_alloc) and their RMRR; transition list (whole RAM until converted):{list}"
     );
