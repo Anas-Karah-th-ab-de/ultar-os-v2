@@ -35,6 +35,8 @@ static MT: AtomicI32 = AtomicI32::new(0);
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
 static MRAD: AtomicI32 = AtomicI32::new(0);
 static MEREIGNIS: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// ein Kern meldet gerade die Maus (`pumpen`): Wechsel und letzter Stand in ihrer Reihenfolge
+static MAUS_MELDEN: Mutex<()> = Mutex::new(());
 
 /// Hat gerade ein Programm den Bildspeicher offen?
 pub fn fb_offen() -> bool {
@@ -60,6 +62,7 @@ impl EingabeFd {
         if ROH.fetch_add(1, Ordering::SeqCst) == 0 {
             QUEUES.lock().iter_mut().for_each(|(_, _, q)| q.clear());
             crate::input::clear();
+            crate::drivers::ps2maus::wechsel_verwerfen();
             MEREIGNIS.store(usize::MAX, Ordering::Relaxed);
         }
         if art >= crate::input::FIRST {
@@ -242,28 +245,37 @@ pub fn pumpen() {
         taste(code, !los);
     }
     drop(port);
-    // Maus
-    crate::drivers::ps2maus::abfragen();
-    let (x, y, _, n) = crate::drivers::ps2maus::zustand();
-    let rad = crate::drivers::ps2maus::rad();
-    if n != MEREIGNIS.swap(n, Ordering::Relaxed) || rad != 0 {
-        let t = crate::drivers::ps2maus::tasten() as i32;
-        if x != MX.swap(x, Ordering::Relaxed) {
-            ereignis(MAUS, 3, 0, x);
-        }
-        if y != MY.swap(y, Ordering::Relaxed) {
-            ereignis(MAUS, 3, 1, y);
-        }
-        let alt = MT.swap(t, Ordering::Relaxed);
-        for (bit, code) in [(1, 0x110u16), (2, 0x111), (4, 0x112)] {
-            if (t ^ alt) & bit != 0 {
-                ereignis(MAUS, 1, code, (t & bit != 0) as i32);
+    // Maus: erst jeder Tastenwechsel seit der letzten Abfrage (ein Klick, dessen Drücken und
+    // Loslassen beide dazwischen kamen, bleibt ein Klick), dann der letzte Stand; ein Kern zugleich
+    if let Some(_melden) = MAUS_MELDEN.try_lock() {
+        crate::drivers::ps2maus::abfragen();
+        let mut alt = ultar_zeiger::Stand {
+            x: MX.load(Ordering::Relaxed),
+            y: MY.load(Ordering::Relaxed),
+            tasten: MT.load(Ordering::Relaxed) as u8,
+        };
+        let mut aus = |e: ultar_zeiger::Ereignis| match e {
+            ultar_zeiger::Ereignis::Achse(achse, wert) => ereignis(MAUS, 3, achse, wert),
+            ultar_zeiger::Ereignis::Taste(code, unten) => ereignis(MAUS, 1, code, unten as i32),
+        };
+        while let Some(stand) = crate::drivers::ps2maus::wechsel() {
+            if ultar_zeiger::melden(&mut alt, stand, &mut aus) {
+                ereignis(MAUS, 0, 0, 0);
             }
         }
-        if rad != 0 {
-            ereignis(MAUS, 2, 8, -rad); // REL_WHEEL: hoch = positiv
+        let (x, y, _, n) = crate::drivers::ps2maus::zustand();
+        let rad = crate::drivers::ps2maus::rad();
+        if n != MEREIGNIS.swap(n, Ordering::Relaxed) || rad != 0 {
+            let t = crate::drivers::ps2maus::tasten();
+            ultar_zeiger::melden(&mut alt, ultar_zeiger::Stand { x, y, tasten: t }, &mut aus);
+            if rad != 0 {
+                ereignis(MAUS, 2, 8, -rad); // REL_WHEEL: hoch = positiv
+            }
+            ereignis(MAUS, 0, 0, 0);
         }
-        ereignis(MAUS, 0, 0, 0);
+        MX.store(alt.x, Ordering::Relaxed);
+        MY.store(alt.y, Ordering::Relaxed);
+        MT.store(i32::from(alt.tasten), Ordering::Relaxed);
     }
     // a reader waiting in poll/read on event0/event1 waits on this key (`waitkey`): without the
     // move it saw the event only at the recheck after a second, or when another reader pumped

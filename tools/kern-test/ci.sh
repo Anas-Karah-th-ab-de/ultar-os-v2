@@ -113,7 +113,8 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the block runs of ext4 files read and written piece by piece (drivers/kernel/ext4)
 # and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz; do
+# and the button changes of a polled mouse between two polls (drivers/kernel/zeiger)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi
