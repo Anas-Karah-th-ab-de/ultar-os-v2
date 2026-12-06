@@ -78,8 +78,8 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P6.1–6.2 | Agenten-Sandbox, Prozessisolation | teilweise | eigene uid, cgroup, Busregel, seit 06.12. Systemaufruf-Filter `app` (Zweig `fix/dienste-sysfilter`) · fehlt: Zelle mit eigenem Namensraum, Prozessgruppe für Office-Unterprozesse |
 | P6.3–6.5 | Dateirechte, Gerätezugriff, Bestätigung | erledigt | nur `/data/ultar/agentd`, keine Rechte, Freigabe an Digest+Nonce+Frist (`tests/grant.rs`) |
 | P6.6 | Sichere Codeausführung | teilweise | kein Werkzeug führt Code aus · Office unter dem echten Starter ungeprüft |
-| P6.7 | Schutz vor Prompt Injection | teilweise | Bestätigung, Schalter, Link-Warnung · fehlt: Werkzeugausgaben als Daten kennzeichnen, Tests mit Injektionen |
-| P6.8 | Audit-Log | teilweise | `agent.activity` (50 Einträge, Inkognito schaltet ab) · fehlt: unabschaltbares Protokoll über logd |
+| P6.7 | Schutz vor Prompt Injection | teilweise | Werkzeugausgaben zwischen Marken mit Zufallszahl, Marken-Doppelgänger entschärft (`untrusted.rs`); nach Daten von außen braucht jede Änderung Bestätigung; Injektions-Tests (`tests/injection.rs`) · Wirkung auf echte Modelle nicht gemessen, Abläufe ohne Taint |
+| P6.8 | Audit-Log | teilweise | Jeder Werkzeugschritt als Satz in logd (`audit.rs`), unabhängig von Inkognito; Änderung nur nach angenommenem `intent` (fail closed) · nicht gegen echtes `ultar-logd`/QEMU geprüft; Protokollansicht „Was der Helfer darf“ fehlt |
 | P6.9 | Abbruch und Wiederherstellung | teilweise | `agent.cancel` < 200 ms · kein Rückgängig |
 | P7.1 | Reproduzierbare Builds | teilweise | Toolchain fest, `--locked` · fehlt: `SOURCE_DATE_EPOCH`, Pfade, Vergleich zweier Baue |
 | P7.2 | Vollständige CI/CD | teilweise | sieben Jobs · OS-Release läuft außerhalb der CI |
