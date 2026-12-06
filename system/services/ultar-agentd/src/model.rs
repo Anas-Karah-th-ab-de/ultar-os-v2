@@ -47,8 +47,9 @@ pub fn system_prompt(limits: &Limits) -> String {
          Never invent a tool. If you cannot help, say so.\n\
          Examples: mute the sound -> {\"tool\":\"mute\",\"args\":{\"on\":\"true\"}} ; \
          how much battery is left -> {\"tool\":\"battery\",\"args\":{}} ; \
-         thank you -> {\"say\":\"You are welcome.\"}",
+         thank you -> {\"say\":\"You are welcome.\"}\n",
     );
+    text.push_str(crate::untrusted::RULES);
     text
 }
 
@@ -82,6 +83,7 @@ fn short_form(object: &Object) -> Option<Call> {
     Some(Call {
         tool: name.clone(),
         args,
+        tainted: false,
     })
 }
 
@@ -109,6 +111,7 @@ pub fn read(answer: &str) -> Option<Move> {
         return Some(Move::Use(Call {
             tool: tool.to_owned(),
             args,
+            tainted: false,
         }));
     }
     if let Some(say) = text("say") {

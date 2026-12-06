@@ -4,6 +4,9 @@ use std::cell::RefCell;
 struct Fake {
     used: RefCell<Vec<String>>,
     fails: &'static str,
+    /// The log service cannot be reached.
+    log_down: bool,
+    audited: RefCell<Vec<crate::audit::Entry>>,
 }
 
 impl Toolbox for Fake {
@@ -15,12 +18,19 @@ impl Toolbox for Fake {
             (StepOutcome::Done, "ok".to_owned())
         }
     }
+
+    fn audit(&self, entry: &crate::audit::Entry) -> bool {
+        self.audited.borrow_mut().push(*entry);
+        !(entry.intent && self.log_down)
+    }
 }
 
 fn fake(fails: &'static str) -> Fake {
     Fake {
         used: RefCell::new(Vec::new()),
         fails,
+        log_down: false,
+        audited: RefCell::new(Vec::new()),
     }
 }
 
@@ -120,6 +130,45 @@ fn a_run_never_uses_what_the_person_closed() {
     assert_eq!((report.done, report.ok), (1, false));
     assert_eq!(*tools.used.borrow(), ["battery"]);
     assert!(report.told.contains("only look"));
+}
+
+/// P6.8: every step of a flow is in the audit log; without the log service a flow looks but
+/// changes nothing.
+#[test]
+fn a_flow_changes_nothing_while_the_audit_log_cannot_be_written() {
+    let f = flow("battery; set_volume percent=20; lock", "manual");
+    let tools = fake("");
+    let all = run(&f, &tools, &Limits::default());
+    assert_eq!((all.done, all.ok), (3, true));
+    let kinds: Vec<(bool, &str)> = tools
+        .audited
+        .borrow()
+        .iter()
+        .map(|e| (e.intent, e.tool.map_or("", |t| t.name)))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (false, "battery"),
+            (true, "set_volume"),
+            (false, "set_volume"),
+            (true, "lock"),
+            (false, "lock")
+        ]
+    );
+    let down = Fake {
+        log_down: true,
+        ..fake("")
+    };
+    let report = run(&f, &down, &Limits::default());
+    assert_eq!((report.done, report.ok), (1, false));
+    assert_eq!(
+        *down.used.borrow(),
+        ["battery"],
+        "no change without the log"
+    );
+    assert_eq!(report.told, crate::audit::AUDIT_DOWN);
+    assert!(down.audited.borrow().last().unwrap().audit_down);
 }
 
 #[test]

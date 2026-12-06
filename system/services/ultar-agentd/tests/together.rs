@@ -4,6 +4,8 @@
 //! front of a stand-in for the model service's socket. The phone's helper thinks with the
 //! computer's model, acts on the phone, and asks the computer's helper to act there.
 
+mod log_sink;
+
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -231,7 +233,8 @@ fn device(tag: &str, name: &str, kind: &str, ports: (u16, u16), model: Option<&S
         daemons.push(world.spawn(&llm_bus, "system.llmbus", &args));
     }
     let agent = env!("CARGO_BIN_EXE_ultar-agentd");
-    daemons.push(world.spawn(agent, "system.agentd", &[]));
+    let log = log_sink::LogSink::new(&world.dir);
+    daemons.push(world.spawn(agent, "system.agentd", &["--log-socket", &log.arg()]));
     let shell = world.client("system.shell");
     Device {
         world,

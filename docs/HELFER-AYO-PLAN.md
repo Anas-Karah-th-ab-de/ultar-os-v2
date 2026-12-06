@@ -116,7 +116,11 @@ P4 hängt an Modellen auf dem Gerät (iGPU/NPU-Arbeit nicht stören; Sprachmodel
 - Helfer und Handeln bleiben **aus**, bis die Person sie einschaltet; Proaktiv, Sicht, Weckwort einzeln schaltbar.
 - Alles Gesehene/Gehörte bleibt auf dem Gerät; an Verbund-Gerät oder Cloud geht nur der **Text** der Anfrage,
   nie Ton oder Bild ohne eigene Zustimmung je Anfrage.
-- Jede Aktion steht im Protokoll „Was der Helfer getan hat“.
+- Jede Aktion steht im Protokoll „Was der Helfer getan hat“ (für die Person, Inkognito schaltet es ab) und im
+  Prüfprotokoll in logd, das niemand abschaltet; ohne logd ändert der Helfer nichts (P6.8, gebaut 06.12.2026,
+  `docs/integration/ultar-agentd.md`).
+- Was Werkzeuge zurückgeben, ist Daten, nie Anweisung; nach solchen Daten fragt jede Änderung die Person
+  (P6.7, gebaut 06.12.2026).
 - Handy- und Desktop-Oberfläche getrennt bauen.
 - Kein Vergleich mit AYO in Webseiten-/Werbetexten.
 

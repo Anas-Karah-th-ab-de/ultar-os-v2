@@ -1,6 +1,7 @@
 //! The bus side of the helper: `agent.ask`, and `agent.state` – where it thinks now.
 
 use crate::activity::Log;
+use crate::audit::{self, Audit};
 use crate::brain;
 use crate::flows::{self, Store};
 use crate::memory::Book;
@@ -23,6 +24,7 @@ use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
+use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
 /// How often the helper looks whether a paired device lends a model.
@@ -39,9 +41,7 @@ pub struct AgentService {
     next: u64,
     asking: BTreeMap<u64, Asking>,
     /// Incognito (`assistant.incognito`): nothing is written down, nothing is seen.
-    incognito: bool,
-    /// Incognito was switched off for this start (it never survives one).
-    incognito_reset: bool,
+    incognito: Incognito,
     /// What the person closed.
     limits: Limits,
     reach: Option<Reach>,
@@ -54,6 +54,16 @@ pub struct AgentService {
     zone: String,
     /// A flow started by its trigger is running.
     flow_running: bool,
+    /// The audit log in the system log service (P6.8): every step, also while incognito.
+    audit: Audit,
+}
+
+/// Incognito (`assistant.incognito`): on now, and whether it was switched off for this start
+/// (it never survives one).
+#[derive(Default)]
+struct Incognito {
+    on: bool,
+    reset: bool,
 }
 
 /// What the helper keeps in its folder for the person.
@@ -66,11 +76,14 @@ struct Kept {
 }
 
 /// The words the brain gets: the request, and the marked passage that came along.
+/// The passage comes from somewhere else (a web page, a document): it is data between the
+/// markers of [`crate::untrusted`], never part of the request.
 fn prompt_of(ask: Ask) -> String {
     match ask.mode {
         AskMode::Clip if !ask.attach.is_empty() => format!(
             "{}\n\nThe person marked this passage:\n{}",
-            ask.text, ask.attach
+            ask.text,
+            crate::untrusted::wrap(&crate::untrusted::nonce(), "passage", &ask.attach)
         ),
         _ => ask.text,
     }
@@ -103,7 +116,13 @@ fn now() -> u64 {
 impl AgentService {
     /// The helper; what it did is kept in `dir` (nowhere when `None`).
     pub fn new(dir: Option<&Path>) -> Self {
+        Self::with_audit(dir, Audit::missing())
+    }
+
+    /// The helper with its audit log `audit` ([`Audit::missing`]: it changes nothing).
+    pub fn with_audit(dir: Option<&Path>, audit: Audit) -> Self {
         Self {
+            audit,
             log: Log::open(dir),
             kept: dir.map(|dir| Kept {
                 flows: Store::open(dir),
@@ -138,6 +157,10 @@ impl AgentService {
                 self.publish_reach(bus);
             }
             (None, SettingValue::Flag(acts)) if key == ACT_KEY => {
+                if self.limits.read_only == *acts {
+                    let record = Record::new(Level::Notice, audit::KEY_ACTING).flag("acts", *acts);
+                    self.audit.write(record);
+                }
                 self.limits.read_only = !acts;
                 self.publish_reach(bus);
             }
@@ -152,7 +175,7 @@ impl AgentService {
             (None, SettingValue::Flag(on)) if key == CHECK_LINKS_KEY => {
                 self.limits.check_links = *on;
             }
-            (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => self.incognito = *on,
+            (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => self.incognito.on = *on,
             (None, SettingValue::Text(zone)) if key == ZONE_KEY => self.zone.clone_from(zone),
             _ => {}
         }
@@ -237,7 +260,7 @@ impl AgentService {
 
     /// What the helper did lately, in words for the model (nothing while incognito).
     fn lately(&self) -> String {
-        if self.incognito {
+        if self.incognito.on {
             String::new()
         } else {
             self.log.lately()
@@ -252,7 +275,7 @@ impl AgentService {
     /// The person's notes and tasks for one request: none while incognito – nothing is
     /// kept then, and nothing kept is read or given to a model.
     fn memory(&self) -> Option<Book> {
-        let kept = self.kept.as_ref().filter(|_| !self.incognito);
+        let kept = self.kept.as_ref().filter(|_| !self.incognito.on);
         kept.map(|k| k.memory.clone())
     }
 
@@ -262,8 +285,20 @@ impl AgentService {
         let mut limits = self.limits.clone();
         limits.locked = voice == Some(true);
         limits.read_only |= matches!(mode, AskMode::General | AskMode::Screen | AskMode::Clip);
-        limits.see_screen &= !self.incognito;
+        limits.see_screen &= !self.incognito.on;
         limits
+    }
+
+    /// The number of a new request; the audit log gets it as it starts (also while
+    /// incognito, P6.8).
+    fn start_request(&mut self, origin: &'static str, mode: AskMode, limits: &Limits) -> u64 {
+        self.next += 1;
+        let brain = self.state().brain;
+        let acts = !limits.read_only;
+        let record =
+            audit::request_record(self.next, origin, &brain, mode, acts, self.incognito.on);
+        self.audit.write(record);
+        self.next
     }
 
     fn ask(
@@ -273,11 +308,10 @@ impl AgentService {
         voice: Option<bool>,
         bus: &Bus<'_, Self>,
     ) {
-        self.next += 1;
-        let id = self.next;
         let brain = self.state().brain;
-        let quiet = self.incognito;
+        let quiet = self.incognito.on;
         let limits = self.limits_for(ask.mode, voice);
+        let id = self.start_request(voice.map_or("ask", |_| "voice"), ask.mode, &limits);
         let voice = voice.is_some();
         let (reach, lately) = (self.reach_words(), self.lately());
         let asked = ask.text.clone();
@@ -285,7 +319,7 @@ impl AgentService {
         let shown = if quiet { String::new() } else { asked.clone() };
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
-        let (flows, memory) = (self.flows(), self.memory());
+        let (flows, memory, audit_log) = (self.flows(), self.memory(), self.audit.clone());
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -301,6 +335,7 @@ impl AgentService {
                 flows,
                 memory,
                 stop: worker_stop,
+                audit: audit_log,
             };
             let answer = session::answer(&text, brain, &thinker, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -345,10 +380,10 @@ impl AgentService {
         };
         // a flow that cannot start now waits for its next time instead of starting late
         store.ran(&flow.name, at);
-        self.next += 1;
-        let id = self.next;
         let (reach, lately, limits) = (self.reach_words(), self.lately(), self.limits.clone());
+        let id = self.start_request("flow", AskMode::Act, &limits);
         let name = flow.name.clone();
+        let audit_log = self.audit.clone();
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -360,6 +395,7 @@ impl AgentService {
                 flows: None,
                 memory,
                 stop: Arc::new(AtomicBool::new(false)),
+                audit: audit_log,
             };
             let report = flows::run(&flow, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -389,7 +425,7 @@ impl AgentService {
             request: name.to_owned(),
             text: answer.text.clone(),
         });
-        if !self.incognito {
+        if !self.incognito.on {
             self.log.note(name, &answer, now(), false);
             bus.retain(self.log.list());
         }
@@ -443,11 +479,11 @@ impl AgentService {
 
     /// Incognito never survives a start: the setting goes off once the settings service is there.
     fn reset_incognito(&mut self, bus: &Bus<'_, Self>) {
-        if self.incognito_reset || !self.settings_known {
+        if self.incognito.reset || !self.settings_known {
             return;
         }
-        self.incognito_reset = true;
-        self.incognito = false;
+        self.incognito.reset = true;
+        self.incognito.on = false;
         let _ = bus.later(|client| {
             let off = Set {
                 key: INCOGNITO_KEY.to_owned(),
@@ -493,6 +529,9 @@ impl Service for AgentService {
         }
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
+            // the list goes, the audit log keeps every step – and that the list was cleared
+            self.audit
+                .write(Record::new(Level::Notice, audit::KEY_CLEARED).flag("ok", ok));
             bus.retain(self.log.list());
             let _ = request.reply(&Cleared { ok });
             return;

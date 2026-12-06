@@ -3,6 +3,8 @@
 //! only after the person confirmed – and the two things the person looks at: which areas
 //! are open, and what the helper did.
 
+mod log_sink;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -194,7 +196,13 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     };
     stand_in.publish(&state).unwrap();
     let state_dir = world.subdir("agent-state");
-    let args = ["--state", state_dir.to_str().unwrap()];
+    let log = log_sink::LogSink::new(&world.dir);
+    let args = [
+        "--log-socket",
+        &log.arg(),
+        "--state",
+        state_dir.to_str().unwrap(),
+    ];
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),

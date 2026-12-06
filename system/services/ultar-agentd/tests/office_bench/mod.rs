@@ -223,7 +223,13 @@ pub fn bench(tag: &str, installed: bool, idle_s: u64, time_ms: u64) -> Bench {
     };
     stand_in.publish(&state).unwrap();
     let state_dir = world.subdir("agent-state");
-    let args = ["--state", state_dir.to_str().unwrap()];
+    let log = super::log_sink::LogSink::new(&world.dir);
+    let args = [
+        "--log-socket",
+        &log.arg(),
+        "--state",
+        state_dir.to_str().unwrap(),
+    ];
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let b = Bench {
         shell: world.client("system.shell"),

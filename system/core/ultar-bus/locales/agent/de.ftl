@@ -23,6 +23,23 @@ agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text:
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
+agent.audit_down = Das Systemprotokoll ist gerade nicht erreichbar, deshalb ändere ich nichts. Nachsehen und Erklären gehen weiter; frage gleich noch einmal.
+agent.action.open_app = Die App {arg0} öffnen
+agent.action.flow_save = Den Ablauf „{arg0}“ ({arg1}) mit diesen Schritten aufbewahren: {arg2}
+agent.action.flow_run = Den Ablauf „{arg0}“ jetzt ausführen
+agent.action.wifi = WLAN ein- oder ausschalten (an = {arg0})
+agent.action.bluetooth = Bluetooth ein- oder ausschalten (an = {arg0})
+agent.action.airplane = Flugmodus ein- oder ausschalten (an = {arg0})
+agent.action.screenshot = Ein Bildschirmfoto aufnehmen
+agent.action.dismiss_notification = Die Mitteilung {arg0} entfernen
+agent.action.update_check = Nach einer neueren Version des Systems suchen
+agent.action.eject = Das Laufwerk {arg0} auswerfen
+agent.action.continue_on = Was hier offen ist, dem Gerät {arg0} anbieten
+agent.action.send_file = Eine Datei wählen und dem Gerät {arg0} anbieten
+agent.action.ask_device = Den Helfer des Geräts {arg0} genau darum bitten: „{arg1}“
+agent.action.remember = Diese Notiz aufbewahren: „{arg0}“
+agent.action.task_add = Diese Aufgabe in deine Liste aufnehmen: „{arg0}“
+agent.action.task_done = Die Aufgabe {arg0} als erledigt markieren
 agent.office.unavailable = Ultar Office ist auf diesem Gerät nicht installiert oder lässt sich nicht starten; deshalb kann ich keine Dokumente lesen oder ändern. Installiere es aus dem Store und frage dann noch einmal.
 agent.help.pairing = Zwei deiner Geräte koppelst du unter Einstellungen › Verbund: Ein Gerät zeigt einen sechsstelligen Code, das andere tippt ihn ein. Der Code gilt fünf Minuten und fünf Versuche.
 agent.help.continue = Zum Weitermachen auf einem anderen Gerät öffne das Menü der App in der oberen Leiste und wähle „Auf anderem Gerät weitermachen“, oder drücke Super+M. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird.

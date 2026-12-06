@@ -8,6 +8,7 @@
 //! a refused confirmation changes nothing; a name that is no tool is refused before anybody
 //! is asked; a slow program is ended; without the office suite the answer is a clear text.
 
+mod log_sink;
 mod office_bench;
 
 use office_bench::*;

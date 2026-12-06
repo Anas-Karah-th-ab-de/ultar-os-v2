@@ -2,6 +2,8 @@
 //! helper's folder, removing one is confirmed by the person, and while incognito nothing
 //! is kept, nothing kept is read, and no model gets a word of it.
 
+mod log_sink;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,7 +110,13 @@ fn bench(tag: &str) -> Bench {
     };
     stand_in.publish(&ready).unwrap();
     let state = world.subdir("agent-state");
-    let args = ["--state", state.to_str().unwrap()];
+    let log = log_sink::LogSink::new(&world.dir);
+    let args = [
+        "--log-socket",
+        &log.arg(),
+        "--state",
+        state.to_str().unwrap(),
+    ];
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),

@@ -1,10 +1,12 @@
 //! One request from the first word to the answer: the brain decides, the tools act, and
 //! what was done is written down step by step.
 
+use crate::audit::Entry;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
+use crate::untrusted;
 use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
 use ultar_bus::{Text, TextArg};
 
@@ -68,9 +70,11 @@ fn run(
         None => (StepOutcome::NotAllowed, "no such tool".to_owned()),
         Some(tool) => match limits.closes(tool).or_else(|| not_kept(tool.name, steps)) {
             Some(why) => (StepOutcome::NotAllowed, why.to_owned()),
-            None => toolbox.run(call),
+            None => tools::use_tool(tool, call, toolbox),
         },
     };
+    // the audit log gets every step, however it went (P6.8)
+    toolbox.audit(&Entry::step(call, outcome, &told));
     let step = Step {
         tool: call.tool.clone(),
         outcome,
@@ -142,6 +146,9 @@ fn with_model(
     let mut prompt = format!("The person asks: {request}");
     let mut steps = Vec::new();
     let mut last: Option<(Call, tools::Outcome)> = None;
+    // the markers of this request's data, and whether it read data from outside (P6.7)
+    let nonce = untrusted::nonce();
+    let mut tainted = false;
     for _ in 0..MAX_STEPS {
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
@@ -152,10 +159,14 @@ fn with_model(
             }
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
-            Move::Use(call) => {
+            Move::Use(mut call) => {
+                // after data from outside, a change is confirmed by the person first
+                call.tainted = tainted;
                 // A small model asks for the same thing again instead of answering: the
                 // result it already got is the answer, the tool is not used twice.
-                if let Some((_, (outcome, told))) = last.take_if(|(before, _)| *before == call) {
+                if let Some((_, (outcome, told))) =
+                    last.take_if(|(before, _)| before.same_as(&call))
+                {
                     return Some((result_text(&call, outcome, told), steps));
                 }
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
@@ -164,10 +175,13 @@ fn with_model(
                 if let Some(key) = tools::fixed_answer(&told) {
                     return Some((says(key), steps));
                 }
+                // what the tool told goes back only as data between this request's markers
+                let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
+                tainted |= untrusted::taints(source, &told);
                 prompt.push_str(&format!(
-                    "\n{} -> {:?}: {}\nNow tell the person the result with {{\"say\":\"text\"}}; \
-                     use another tool only if the request needs more.",
-                    call.tool, outcome, told
+                    "\n{source} -> {outcome:?}:\n{}\nNow tell the person the result with \
+                     {{\"say\":\"text\"}}; use another tool only if the request needs more.",
+                    untrusted::wrap(&nonce, source, &told)
                 ));
                 last = Some((call, (outcome, told)));
             }
@@ -225,6 +239,9 @@ mod tests {
             self.0.borrow_mut().push(call.clone());
             (StepOutcome::Done, "ok".to_owned())
         }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
     }
 
     fn open() -> Limits {
@@ -277,6 +294,9 @@ mod tests {
         impl Toolbox for Away {
             fn run(&self, _: &Call) -> tools::Outcome {
                 (StepOutcome::Failed, tools::OFFICE_AWAY.to_owned())
+            }
+            fn audit(&self, _: &crate::audit::Entry) -> bool {
+                true
             }
         }
         let model = script(&[
@@ -442,6 +462,9 @@ mod tests {
         fn stopped(&self) -> bool {
             !self.0.borrow().is_empty()
         }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
     }
 
     #[test]
@@ -475,3 +498,7 @@ mod tests {
         assert_eq!((b.steps.len(), b.text.key.as_str()), (1, "agent.says"));
     }
 }
+
+#[cfg(test)]
+#[path = "session_injection_tests.rs"]
+mod injection_tests;

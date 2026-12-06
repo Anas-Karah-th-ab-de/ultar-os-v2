@@ -2,6 +2,8 @@
 //! a confirmation lets exactly the action shown run, and only once – not a grant for another
 //! action, not "authorised" without a grant, not the same grant twice.
 
+mod log_sink;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -140,7 +142,9 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
         class: ModelClass::Medium,
     };
     stand_in.publish(&state).unwrap();
-    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &[]);
+    let log = log_sink::LogSink::new(&world.dir);
+    let args = ["--log-socket", &log.arg()];
+    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let states = shell
         .subscribe::<ultar_bus::messages::agent::AgentState>()
