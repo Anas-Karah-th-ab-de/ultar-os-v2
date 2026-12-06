@@ -1,5 +1,6 @@
 //! Hexadecimal text (keys, root hash, salt) without allocation in the decoder.
 
+#[cfg(feature = "alloc")]
 use alloc::string::String;
 
 fn nibble(c: u8) -> Option<u8> {
@@ -27,6 +28,7 @@ pub fn decode_into(text: &str, out: &mut [u8]) -> bool {
 }
 
 /// Lower-case hex of `bytes`.
+#[cfg(feature = "alloc")]
 pub fn encode(bytes: &[u8]) -> String {
     const D: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(bytes.len() * 2);

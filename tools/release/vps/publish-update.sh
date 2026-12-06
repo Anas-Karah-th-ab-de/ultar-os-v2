@@ -5,7 +5,8 @@
 #   publish-update.sh publish <dir> [channel]     <dir> from tools/release/build-release.sh (update-<edition>/:
 #                                                 kernel.efi, system.ext4.xz, manifest.txt, uupdate-sign, uverity-mk,
 #                                                 uverity-sign, SHA256SUMS)
-# Before the manifest is signed, the verity area of system.ext4 is signed (sign-verity.sh image: the release kernel
+# Before the manifest is signed, kernel.efi gets its start-image signature (sign-verity.sh kernel) and the verity
+# area of system.ext4 is signed (sign-verity.sh image: the release kernel
 # mounts a slot only with it, OFFEN-PLAN 7.3) and the manifest's digest of system.ext4 is made anew (size and
 # verity root stay; only the signature in the area changed the bytes).
 #
@@ -60,6 +61,15 @@ publish)
   NEW=$(sha256sum system.ext4 | cut -d' ' -f1)
   sed -i -E "s/^payload=system $SIZE [0-9a-f]{64} /payload=system $SIZE $NEW /" manifest.txt
   grep -q "^payload=system $SIZE $NEW " manifest.txt || fail "manifest: digest of the signed system.ext4"
+  # the start-image signature of the kernel (the A/B loader starts no unsigned kernel, P3.2/P3.5): 128 bytes behind
+  # the PE image, version = the manifest's rollback_index; size and digest of the kernel payload are made anew
+  RBI=$(sed -n 's/^rollback_index=//p' manifest.txt)
+  KSIZE=$(stat -c %s kernel.efi)
+  grep -Eq "^payload=kernel $KSIZE [0-9a-f]{64} -\$" manifest.txt || fail "manifest: kernel payload"
+  bash "$(dirname "$0")/sign-verity.sh" kernel "$VMK" kernel.efi kernel "$RBI" || fail "start-image signature of kernel.efi"
+  KNEW=$(sha256sum kernel.efi | cut -d' ' -f1); KNSIZE=$(stat -c %s kernel.efi)
+  sed -i -E "s/^payload=kernel $KSIZE [0-9a-f]{64} -\$/payload=kernel $KNSIZE $KNEW -/" manifest.txt
+  grep -q "^payload=kernel $KNSIZE $KNEW -\$" manifest.txt || fail "manifest: digest of the signed kernel.efi"
   VER=$(sed -n 's/^version=//p' manifest.txt)
   EDITION=$(sed -n 's/^edition=//p' manifest.txt)
   ARCH=$(sed -n 's/^arch=//p' manifest.txt)

@@ -3,8 +3,12 @@
 //! Flow: own start partition → its whole disk (Block I/O) → partitions by GPT name →
 //! [`ultar_loader::boot::run`] (decision written and flushed before every start) → kernel image
 //! from `ultar-kernel-<slot>` → `LoadImage` from memory → load options → `StartImage`.
-//! Rescue: `\EFI\ULTAR\RESCUE.EFI` on the start partition if present, otherwise a message and
-//! a return to the firmware, which goes on with its next boot option (installation medium).
+//! Every image is checked before `LoadImage`: its start-image signature (`ultar_verity::kernsig`)
+//! over exactly the bytes in memory that the firmware then gets; a refused image is not started
+//! and a line says why (`msg::refused`).
+//! Rescue: `\EFI\ULTAR\RESCUE.EFI` on the start partition if present and signed as the rescue
+//! image (started with `ultar.rescue=1`), otherwise a message and a return to the firmware, which
+//! goes on with its next boot option (installation medium).
 #![no_std]
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -13,12 +17,16 @@ mod blockio;
 mod uefi;
 
 use blockio::{path_bytes, BootDisk};
-use uefi::{Handle, LoadedImage, Pages, Status, SystemTable, LOADED_IMAGE, LOAD_ERROR, NOT_FOUND};
+use uefi::{
+    FileError, Handle, LoadedImage, Pages, Status, SystemTable, LOADED_IMAGE, LOAD_ERROR, NOT_FOUND,
+};
 use ultar_loader::boot::{self, Start};
-use ultar_loader::disk::{self, Disk, Parts, MAX_BLOCK};
-use ultar_loader::{msg, pe};
+use ultar_loader::disk::{self, Parts, MAX_BLOCK};
+use ultar_loader::image::{self as img, ImageError};
+use ultar_loader::{msg, sig};
 use ultar_slots::layout::{BootOptions, KERNEL_IMAGE_MAX_BYTES, OPTIONS_MAX};
 use ultar_slots::Slot;
+use ultar_verity::kernsig::{Role, TRAILER_LEN};
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -67,24 +75,65 @@ struct Ctx {
     scratch: Pages,
 }
 
-/// Reads the kernel image of `slot` into fresh pages; returns them and the image length.
+/// Prints why `what` is not started.
+fn refuse(what: &str, reason: &str) {
+    let mut buf = [0u8; 512];
+    uefi::print(msg::refused(what, reason, &mut buf));
+}
+
+/// Reads image + signature of `slot`'s kernel into fresh pages and checks the signature.
+fn read_checked(
+    ctx: &mut Ctx,
+    disk: &mut BootDisk,
+    entry: &ultar_slots::gpt::Entry,
+) -> Result<(Pages, usize), ImageError> {
+    let ext = img::kernel_extent(disk, entry, ctx.scratch.bytes())?;
+    let mut pages = Pages::new(ext.read).ok_or(ImageError::Buffer)?;
+    img::read_kernel(disk, entry, ext, pages.bytes(), sig::keys().as_slice())?;
+    Ok((pages, ext.len))
+}
+
+/// The kernel image of `slot` in fresh pages and its length – only when its signature is valid.
 fn read_kernel(ctx: &mut Ctx, disk: &mut BootDisk, slot: Slot) -> Option<(Pages, usize)> {
     let entry = ctx.parts.kernel(slot)?;
-    let bs = disk.block_size();
-    let part_bytes = entry.blocks().checked_mul(bs as u64)?;
-    let head_len = (pe::HEADER_READ as u64).min(part_bytes) as usize / bs * bs;
-    let head = ctx.scratch.bytes().get_mut(..head_len)?;
-    disk.read(entry.first_lba, head).ok()?;
-    let len = pe::image_len(head, pe::MACHINE).ok()?;
-    if len > part_bytes || len > KERNEL_IMAGE_MAX_BYTES {
-        return None;
+    match read_checked(ctx, disk, &entry) {
+        Ok(found) => Some(found),
+        Err(e) => {
+            refuse(
+                if slot == Slot::A {
+                    "kernel-a"
+                } else {
+                    "kernel-b"
+                },
+                e.text(),
+            );
+            None
+        }
     }
-    let len = len as usize;
-    let read_len = len.div_ceil(bs) * bs;
-    let mut pages = Pages::new(read_len)?;
-    disk.read(entry.first_lba, pages.bytes().get_mut(..read_len)?)
-        .ok()?;
-    Some((pages, len))
+}
+
+/// Hands `opts` to the loaded image `child` as its load options.
+fn set_options(child: Handle, opts: &BootOptions) -> bool {
+    let child_image = uefi::protocol(child, &LOADED_IMAGE) as *mut LoadedImage;
+    let Some(mut options) = Pages::new(2 * OPTIONS_MAX) else {
+        return false;
+    };
+    let mut units = [0u16; OPTIONS_MAX];
+    let (Some(n), false) = (opts.encode(&mut units), child_image.is_null()) else {
+        return false;
+    };
+    for (i, u) in units[..n].iter().enumerate() {
+        options.bytes()[2 * i..2 * i + 2].copy_from_slice(&u.to_le_bytes());
+    }
+    // SAFETY: `child_image` is the loaded image protocol of the image just loaded; UEFI lets
+    // the parent set the load options before StartImage. The pages stay allocated (forgotten
+    // below) for as long as the kernel may read them.
+    unsafe {
+        (*child_image).options_size = (2 * n) as u32;
+        (*child_image).options = options.bytes().as_ptr().cast();
+    }
+    core::mem::forget(options);
+    true
 }
 
 /// Loads and starts the kernel of `start.slot`; returns only when that failed.
@@ -105,31 +154,17 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
         return;
     };
     drop(pages);
-    let child_image = uefi::protocol(child, &LOADED_IMAGE) as *mut LoadedImage;
-    let Some(mut options) = Pages::new(2 * OPTIONS_MAX) else {
-        return;
-    };
-    let mut units = [0u16; OPTIONS_MAX];
     let opts = BootOptions {
         slot: Some(start.slot),
         trial: start.trial,
         loader_ticks: Some(ticks().wrapping_sub(ctx.entry_ticks)),
         disk: Some(ctx.parts.disk_guid),
+        rescue: false,
     };
-    let (Some(n), false) = (opts.encode(&mut units), child_image.is_null()) else {
+    if !set_options(child, &opts) {
+        uefi::unload_image(child);
         return;
-    };
-    for (i, u) in units[..n].iter().enumerate() {
-        options.bytes()[2 * i..2 * i + 2].copy_from_slice(&u.to_le_bytes());
     }
-    // SAFETY: `child_image` is the loaded image protocol of the image just loaded; UEFI lets
-    // the parent set the load options before StartImage. The pages stay allocated (forgotten
-    // below) for as long as the kernel may read them.
-    unsafe {
-        (*child_image).options_size = (2 * n) as u32;
-        (*child_image).options = options.bytes().as_ptr().cast();
-    }
-    core::mem::forget(options);
     // A counted attempt that hangs in the firmware phase is restarted by the firmware watchdog;
     // the kernel disarms it when it takes over the machine.
     if start.trial {
@@ -140,14 +175,44 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
     uefi::unload_image(child);
 }
 
-fn rescue(image: Handle, esp: Handle, text: &str) -> Status {
-    let mut buf = [0u8; 1024];
-    if let Some(path) =
-        path_bytes(esp).and_then(|base| file_path(base, "\\EFI\\ULTAR\\RESCUE.EFI", &mut buf))
-    {
-        if let Ok(child) = uefi::load_image(image, path.as_ptr(), &[]) {
-            uefi::print(msg::RESCUE);
-            return uefi::start_image(child);
+const RESCUE_PATH: &str = "\\EFI\\ULTAR\\RESCUE.EFI";
+
+/// Starts the rescue image if it is there and signed as such; otherwise prints `text` and returns
+/// to the firmware.
+fn rescue(image: Handle, esp: Handle, disk_guid: Option<[u8; 16]>, text: &str) -> Status {
+    let max = KERNEL_IMAGE_MAX_BYTES as usize + TRAILER_LEN;
+    match uefi::read_file(esp, RESCUE_PATH, max) {
+        Err(FileError::NotFound) => {}
+        Err(FileError::Unusable) => refuse("RESCUE.EFI", "read-error"),
+        Ok((mut pages, len)) => {
+            let bytes = &pages.bytes()[..len];
+            let checked = img::extent(bytes, len as u64, 1).and_then(|ext| {
+                img::check(bytes, ext, Role::Rescue, sig::keys().as_slice()).map(|_| ext)
+            });
+            match checked {
+                Err(e) => refuse("RESCUE.EFI", e.text()),
+                Ok(ext) => {
+                    let mut buf = [0u8; 1024];
+                    let path =
+                        path_bytes(esp).and_then(|base| file_path(base, RESCUE_PATH, &mut buf));
+                    if let Some(path) = path {
+                        if let Ok(child) = uefi::load_image(image, path.as_ptr(), &bytes[..ext.len])
+                        {
+                            drop(pages);
+                            let opts = BootOptions {
+                                disk: disk_guid,
+                                rescue: true,
+                                ..BootOptions::default()
+                            };
+                            if set_options(child, &opts) {
+                                uefi::print(msg::RESCUE);
+                                return uefi::start_image(child);
+                            }
+                            uefi::unload_image(child);
+                        }
+                    }
+                }
+            }
         }
     }
     uefi::print(text);
@@ -160,6 +225,10 @@ fn rescue(image: Handle, esp: Handle, text: &str) -> Status {
 pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
     let entry_ticks = ticks();
     uefi::init(st);
+    core::hint::black_box(&sig::KENNUNG);
+    if sig::LAB {
+        uefi::print(msg::LAB);
+    }
     let own = uefi::protocol(image, &LOADED_IMAGE) as *const LoadedImage;
     if own.is_null() {
         return LOAD_ERROR;
@@ -171,11 +240,11 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         return LOAD_ERROR;
     };
     let Some(mut disk) = BootDisk::of_partition(esp) else {
-        return rescue(image, esp, msg::NO_LAYOUT);
+        return rescue(image, esp, None, msg::NO_LAYOUT);
     };
     let parts = match disk::find_parts(&mut disk, scratch.bytes()) {
         Ok(p) => p,
-        Err(_) => return rescue(image, esp, msg::NO_LAYOUT),
+        Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
     let mut ctx = Ctx {
         image,
@@ -187,5 +256,5 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
     let _why = boot::run(&mut disk, &parts, block.bytes(), &mut |d, s| {
         start_slot(&mut ctx, d, s)
     });
-    rescue(image, esp, msg::NO_SLOT)
+    rescue(image, esp, Some(parts.disk_guid), msg::NO_SLOT)
 }

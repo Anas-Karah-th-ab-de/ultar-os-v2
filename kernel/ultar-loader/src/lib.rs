@@ -7,6 +7,12 @@
 //! kernel image of the chosen slot from `ultar-kernel-<slot>` and starts it with the load
 //! options `ultar.slot=<a|b>` (+ `ultar.trial=1` for a counted attempt).
 //!
+//! Every image it starts – the slot's kernel and `\EFI\ULTAR\RESCUE.EFI` – must carry a valid
+//! start-image signature ([`sig`], `ultar_verity::kernsig`) of a built-in key; it is checked on
+//! the bytes in memory that the firmware then gets. An image that fails is not started: a trial
+//! spends its attempt, a regular start goes to the other slot (if that one is confirmed), then
+//! to the rescue image, then back to the firmware.
+//!
 //! This library is the whole decision logic over a [`disk::Disk`] and is tested on the host;
 //! `main.rs` only binds it to UEFI (Block I/O, `LoadImage`, `StartImage`). The slot table,
 //! the decision and the write placement are the same code the updater uses (`ultar-slots`).
@@ -18,5 +24,7 @@
 
 pub mod boot;
 pub mod disk;
+pub mod image;
 pub mod msg;
-pub mod pe;
+pub mod sig;
+pub use ultar_verity::pe;

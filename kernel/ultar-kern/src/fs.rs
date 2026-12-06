@@ -232,7 +232,7 @@ pub fn mount() {
         exts.retain(|e| e.0 != "ultar-data" || e.2.starts_with(own.as_str()));
     }
     let mut m = MOUNTS.lock();
-    if crate::bootslot::slot().is_some() || crate::bootslot::refused() {
+    if crate::bootslot::slot().is_some() || crate::bootslot::refused() || crate::bootslot::rescue() {
         exts.retain(|e| e.0 != "ultar-compat");
     }
     if let Some(Some((x, w))) = slot_root {
@@ -242,7 +242,7 @@ pub fn mount() {
     // ext4: ultar-compat (sonst erstes ext4 außer ultar-data) als /, ultar-data als /data, weitere unter /media
     let vom_installer = crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed);
     let auf_installer = |w: &str| installer_platten.iter().any(|d| w.starts_with(d.as_str()));
-    let legacy = crate::bootslot::slot().is_none() && !crate::bootslot::refused();
+    let legacy = crate::bootslot::slot().is_none() && !crate::bootslot::refused() && !crate::bootslot::rescue();
     let root_idx = exts
         .iter()
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)

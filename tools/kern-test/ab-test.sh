@@ -68,7 +68,9 @@ PY
   || { tail -20 "$W/kpanic-build.log"; echo "AB-TEST: FEHLER (the kernel that panics did not build)"; exit 1; }
 cp "$KP/kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi" "$W/kernel-panic.efi"
 rm -rf "$KP"
-( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q )
+# laboratory loader: it starts only kernels with a start-image signature and trusts the development key they are
+# signed with below (P3.2/P3.5, docs/integration/boot-ab.md)
+( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features labor )
 cp kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi "$W/loader.efi"
 UT=${CARGO_TARGET_DIR:-target}
 RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
@@ -82,6 +84,13 @@ SIGN=$BIN/uupdate-sign
 # the build step of the verified start (hash tree, verity.conf) and the laboratory signature
 cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
 MK=$UT/release/uverity-mk
+# start-image signatures with the development key: both kernels (slot images, also inside the updates) and the
+# rescue image on the start partition (the same kernel, signed as RESCUE.EFI)
+cp "$W/kernel.efi" "$W/rescue.efi"
+for k in kernel kernel-panic; do
+  "$MK" kern-sign --image "$W/$k.efi" --role kernel --version 0 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null
+done
+"$MK" kern-sign --image "$W/rescue.efi" --role rescue --version 0 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null
 
 # 2) Keys and system images (ext4): A 0.7.0 (factory), B 0.8.0, C 0.9.0 (kernel panics), D 0.10.0, E 0.11.0
 "$SIGN" keygen --secret "$W/release.secret" --public "$W/release.ed25519" --lang en >/dev/null
@@ -206,7 +215,8 @@ truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$W/kernel.efi" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS installation medium\nsession=init\n' > "$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 truncate -s 16M "$W/esp.fat"; mkfs.vfat -n ULTAR-EFI "$W/esp.fat" >/dev/null
-mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$W/loader.efi" ::/EFI/BOOT/BOOTX64.EFI
+mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$W/loader.efi" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' > "$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 mkdir -p "$W/data-root/ultar"; cp "$W/verity-mess" "$W/data-root/verity-mess"; mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 256M
 root_owned "$W/data.ext4" "$W/data-root"; rm -rf "$W/data-root"

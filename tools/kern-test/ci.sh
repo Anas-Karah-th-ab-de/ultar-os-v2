@@ -76,6 +76,9 @@
 #       user, its keyboards through /dev/ultar/uinput (bt-e2e.sh, BT: ALLES OK; virtual input devices alone:
 #       bttest uinput in the first boot, BTTEST-UINPUT: ALLES OK),
 #   8. the A/B start chain with the real updater (ab-test.sh; AB_TEST=0 skips it).
+#   8a. right after the kernel build: the loader's start-image signature – signed kernel starts, changed/unsigned/
+#       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
+#       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -97,6 +100,20 @@ IMG=1 bash scripts/build-kern.sh >/dev/null
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with ferntest"; exit 1; }
 echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
+# start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back
+# to the other slot and to the rescue image (startbild-signatur.sh, STARTBILD: ALLES OK; 6 starts, about 2 minutes
+# under TCG; the kernel just built is used). STARTBILD=0 skips it.
+if [ "${STARTBILD:-1}" = 0 ]; then
+  echo "skip  STARTBILD (STARTBILD=0)"
+else
+  SBLOG=$(mktemp)
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1200 bash tools/kern-test/startbild-signatur.sh >"$SBLOG" 2>&1 || true
+  if grep -q "^STARTBILD: ALLES OK" "$SBLOG"; then
+    echo "ok    $(grep '^STARTBILD:' "$SBLOG") $(grep -o 'StartImage incl.*' "$SBLOG" || true)"
+  else
+    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20; tail -15 "$SBLOG"; exit 1
+  fi
+fi
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
   echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1

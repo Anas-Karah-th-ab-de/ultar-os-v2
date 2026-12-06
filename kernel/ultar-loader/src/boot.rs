@@ -99,10 +99,27 @@ pub fn decide<D: Disk>(disk: &mut D, parts: &Parts, block: &mut [u8]) -> Result<
     })
 }
 
+/// The other slot when the current table holds it as a confirmed release (bootable and
+/// successful, no trial of it pending): where a regular start goes when the kernel of its slot is
+/// unusable (unsigned, changed, unreadable). Nothing is written: the table is the updater's.
+pub fn confirmed_other<D: Disk>(
+    disk: &mut D,
+    parts: &Parts,
+    block: &mut [u8],
+    failed: Slot,
+) -> Option<Slot> {
+    let table = SlotTable::newest(read_copies(disk, parts, block))?;
+    let other = failed.other();
+    let flags = table.slot(other);
+    let pending = table.trial.is_some_and(|(s, _)| s == other);
+    (flags.bootable && flags.successful && !pending).then_some(other)
+}
+
 /// The start loop. `start` loads and starts the kernel of a slot and returns only when that
-/// failed (bad image, firmware refused it, or the kernel returned). A failed trial costs its
-/// attempt and the decision is taken again (next attempt, then the fallback); a failed
-/// regular start ends in the rescue path.
+/// failed (image unsigned or changed, firmware refused it, or the kernel returned). A failed
+/// trial costs its attempt and the decision is taken again (next attempt, then the fallback);
+/// a failed regular start tries the other slot once if that one is confirmed
+/// ([`confirmed_other`], not counted, nothing written), then ends in the rescue path.
 pub fn run<D: Disk>(
     disk: &mut D,
     parts: &Parts,
@@ -116,6 +133,16 @@ pub fn run<D: Disk>(
         };
         start(disk, chosen);
         if !chosen.trial {
+            if let Some(other) = confirmed_other(disk, parts, block, chosen.slot) {
+                start(
+                    disk,
+                    Start {
+                        slot: other,
+                        trial: false,
+                        stored: false,
+                    },
+                );
+            }
             return Rescue::KernelUnusable(chosen.slot);
         }
     }

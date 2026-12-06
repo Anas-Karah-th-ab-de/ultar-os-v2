@@ -78,6 +78,7 @@ const OPT_SLOT: &str = "ultar.slot=";
 const OPT_TRIAL: &str = "ultar.trial=1";
 const OPT_TICKS: &str = "ultar.loader_tsc=";
 const OPT_DISK: &str = "ultar.disk=";
+const OPT_RESCUE: &str = "ultar.rescue=1";
 /// Longest load option string [`BootOptions::encode`] produces (UTF-16 units, with the final 0).
 pub const OPTIONS_MAX: usize = 128;
 
@@ -94,6 +95,9 @@ pub struct BootOptions {
     /// partitions from that disk only (another disk with the same names, such as an
     /// installation stick, is never used).
     pub disk: Option<[u8; 16]>,
+    /// The loader started the rescue image (`\EFI\ULTAR\RESCUE.EFI`) because no slot could be
+    /// started: the kernel mounts no system partition and says so. Never together with a slot.
+    pub rescue: bool,
 }
 
 /// Why load options were refused.
@@ -124,7 +128,7 @@ impl BootOptions {
         }
         let text = core::str::from_utf8(&text[..len]).map_err(|_| OptionsError::Encoding)?;
         let mut out = Self::default();
-        let mut seen = [false; 4];
+        let mut seen = [false; 5];
         for word in text.split(' ').filter(|w| w.starts_with("ultar.")) {
             let index = if let Some(v) = word.strip_prefix(OPT_SLOT) {
                 out.slot = Some(Slot::from_letter(v).ok_or(OptionsError::Value)?);
@@ -138,12 +142,18 @@ impl BootOptions {
             } else if let Some(v) = word.strip_prefix(OPT_DISK) {
                 out.disk = Some(parse_guid(v).ok_or(OptionsError::Value)?);
                 3
+            } else if word == OPT_RESCUE {
+                out.rescue = true;
+                4
             } else {
                 return Err(OptionsError::Value);
             };
             if core::mem::replace(&mut seen[index], true) {
                 return Err(OptionsError::Value);
             }
+        }
+        if out.rescue && (out.slot.is_some() || out.trial) {
+            return Err(OptionsError::Value);
         }
         Ok(out)
     }
@@ -180,6 +190,9 @@ impl BootOptions {
                 let hex = [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]];
                 w.push(core::str::from_utf8(&hex).ok()?)?;
             }
+        }
+        if self.rescue {
+            w.word(OPT_RESCUE)?;
         }
         *w.out.get_mut(w.len)? = 0;
         Some(w.len + 1)
@@ -280,12 +293,21 @@ mod tests {
                 trial: true,
                 loader_ticks: Some(u64::MAX),
                 disk: Some([0xFE; 16]),
+                rescue: false,
             },
             BootOptions {
                 slot: Some(Slot::A),
                 trial: false,
                 loader_ticks: Some(0),
                 disk: None,
+                rescue: false,
+            },
+            BootOptions {
+                slot: None,
+                trial: false,
+                loader_ticks: Some(u64::MAX),
+                disk: Some([0xFE; 16]),
+                rescue: true,
             },
         ] {
             let n = opts.encode(&mut buf).unwrap();
@@ -300,6 +322,7 @@ mod tests {
             trial: true,
             loader_ticks: Some(42),
             disk: Some(guid),
+            rescue: false,
         };
         let n = opts.encode(&mut buf).unwrap();
         let text = String::from_utf16(&buf[..n - 1]).unwrap();
@@ -336,6 +359,10 @@ mod tests {
             "ultar.disk=0a",
             "ultar.disk=0A0000000000000000000000000000F1",
             "ultar.disk=0a0000000000000000000000000000g1",
+            "ultar.rescue=0",
+            "ultar.rescue=1 ultar.rescue=1",
+            "ultar.rescue=1 ultar.slot=a",
+            "ultar.trial=1 ultar.rescue=1",
         ] {
             assert_eq!(
                 BootOptions::parse(&utf16(bad)),
@@ -347,6 +374,18 @@ mod tests {
             BootOptions::parse(&[0xD800, 0x41]),
             Err(OptionsError::Encoding)
         );
+        let o = BootOptions::parse(&utf16("ultar.rescue=1")).unwrap();
+        assert!(o.rescue && o.slot.is_none());
+        // the longest string the loader writes still fits
+        let mut buf = [0u16; OPTIONS_MAX];
+        let all = BootOptions {
+            slot: Some(Slot::A),
+            trial: true,
+            loader_ticks: Some(u64::MAX),
+            disk: Some([0xFF; 16]),
+            rescue: true,
+        };
+        assert!(all.encode(&mut buf).is_some());
         let long = [u16::from(b'x'); 4 * OPTIONS_MAX + 1];
         assert_eq!(BootOptions::parse(&long), Err(OptionsError::Encoding));
     }

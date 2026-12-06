@@ -5,7 +5,10 @@
 #   sign-verity.sh image <uverity-sign> <uverity-mk> <file> [<byte offset>]        the verity area of a system image
 #                                                                                   (Ultar kernel, OFFEN-PLAN 7.3)
 #   sign-verity.sh installer <uverity-sign> <uverity-mk> <medium>                   the system of an installation medium:
-#                                                                                   .img, .img.xz or the VMware .zip
+#                                                                                   .img, .img.xz or the VMware .zip; also
+#                                                                                   its kernel and its RESCUE.EFI (below)
+#   sign-verity.sh kernel <uverity-mk> <file> <kernel|rescue> <version>             start-image signature of a kernel file
+#                                                                                   (kernel.efi of an update; P3.2/P3.5)
 # verity.conf must carry rollback_index= (the number build-release.sh puts into the update manifest) and
 # state_dev=. The secret key stays here: it is the update key (publish-update.sh keygen), whose public half
 # is built into stage0 and the Ultar kernel from rootfs/etc/ultar/update-keys/. The result is checked with the keys
@@ -17,6 +20,12 @@
 # update (or a partition at a byte offset). `installer`: the same for the partition ultar-compat of an installation
 # medium (publish-release.sh calls it for the installer .img.xz and its VMware .zip). The bytes of the file change:
 # the update manifest's digest must be made afterwards (publish-update.sh does that).
+# Start images (docs/integration/boot-ab.md, "Start-image signature"): the A/B loader starts a slot's kernel and
+# \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature of the update key (uverity-mk kern-sign: a 128-byte
+# trailer behind the PE image). `kernel` signs a kernel file (the file grows by 128 bytes; publish-update.sh makes
+# the manifest's size and digest anew); `installer` signs the medium's partition ultar-kernel (copied into slot A)
+# and RESCUE.EFI on its ULTAR-EFI (copied to the installed start partition; needs mtools). Each is checked with the
+# release key built into the tool afterwards (`kern-check`), the key a release loader trusts.
 set -eu
 SECRET=${VERITY_SECRET:-/var/lib/ultar-sign/update/update.secret}
 fail() { echo "SIGN-VERITY: FEHLER ($*)" >&2; exit 1; }
@@ -34,7 +43,36 @@ sign_area() {
   echo "SIGN-VERITY: OK ($AREA: $(cat "$T/check"))"
 }
 
+# sign_start <uverity-mk> <file> <role> <version> [--part <name>]: start-image signature, then the loader's check
+sign_start() {
+  SMK=$1; SF=$2; SROLE=$3; SVER=$4; shift 4
+  "$SMK" kern-sign --image "$SF" "$@" --role "$SROLE" --version "$SVER" --key "$SECRET" >/dev/null || fail "start-image signature of $SF ($SROLE)"
+  "$SMK" kern-check --image "$SF" "$@" --role "$SROLE" >"$T/kcheck" || fail "$SF ($SROLE) does not pass the release loader's check"
+  echo "SIGN-VERITY: OK ($SF: $(cat "$T/kcheck"))"
+}
+
+# sign_medium_start <medium.img>: the kernel partition and RESCUE.EFI of an installation medium; the version is the
+# rollback_index of the medium's verity.conf
+sign_medium_start() {
+  MI=$1
+  "$MK" conf --image "$MI" --part ultar-compat --out "$T/medium.conf" || fail "$MI has no verity area"
+  MVER=$(sed -n 's/^rollback_index=//p' "$T/medium.conf")
+  case "$MVER" in ''|*[!0-9]*) fail "$MI: no rollback_index in verity.conf" ;; esac
+  sign_start "$MK" "$MI" kernel "$MVER" --part ultar-kernel
+  command -v mcopy >/dev/null || fail "mtools missing (RESCUE.EFI on the medium's ULTAR-EFI)"
+  EOFF=$("$MK" part --image "$MI" --part ULTAR-EFI | cut -d' ' -f1) || fail "$MI has no ULTAR-EFI"
+  mcopy -n -i "$MI@@$EOFF" ::/EFI/ULTAR/RESCUE.EFI "$T/rescue.efi" 2>/dev/null || fail "$MI has no \\EFI\\ULTAR\\RESCUE.EFI"
+  sign_start "$MK" "$T/rescue.efi" rescue "$MVER"
+  mcopy -o -i "$MI@@$EOFF" "$T/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI || fail "writing RESCUE.EFI back"
+}
+
 case "${1:-}" in
+kernel)
+  MK=${2:?the uverity-mk program}; KF=${3:?the kernel file}; KROLE=${4:?kernel or rescue}; KVER=${5:?the version number}
+  [ -x "$MK" ] || fail "not a program: $MK"
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  sign_start "$MK" "$KF" "$KROLE" "$KVER"
+  exit 0 ;;
 image|installer)
   MODE=$1; TOOL=${2:?the uverity-sign program}; MK=${3:?the uverity-mk program}; IMG=${4:?the image}
   [ -x "$TOOL" ] || fail "not a program: $TOOL"
@@ -47,10 +85,10 @@ image|installer)
   # installation medium: the installer copies its partition ultar-compat into slot A, which the release kernel
   # mounts only with a signature; the medium is changed in place (its .sha256 must be made afterwards)
   case "$IMG" in
-  *.img) sign_area "$IMG" --part ultar-compat ;;
+  *.img) sign_area "$IMG" --part ultar-compat; sign_medium_start "$IMG" ;;
   *.img.xz)
     xz -dc "$IMG" >"$T/medium.img" || fail "unpacking $IMG"
-    sign_area "$T/medium.img" --part ultar-compat
+    sign_area "$T/medium.img" --part ultar-compat; sign_medium_start "$T/medium.img"
     xz -T0 -6 -c "$T/medium.img" >"$IMG.new" && mv "$IMG.new" "$IMG" || fail "packing $IMG" ;;
   *.zip)
     # the VMware machine (tools/vm/make-vmware.sh): the medium is the one *-medium.vmdk in it
@@ -59,7 +97,7 @@ image|installer)
     [ -n "$M" ] || fail "$IMG holds no single *-medium.vmdk"
     python3 -c 'import sys,zipfile,shutil; shutil.copyfileobj(zipfile.ZipFile(sys.argv[1]).open(sys.argv[2]), open(sys.argv[3],"wb"))' "$IMG" "$M" "$T/medium.vmdk" || fail "unpacking $M"
     qemu-img convert -f vmdk -O raw "$T/medium.vmdk" "$T/medium.img" || fail "vmdk to raw"
-    sign_area "$T/medium.img" --part ultar-compat
+    sign_area "$T/medium.img" --part ultar-compat; sign_medium_start "$T/medium.img"
     rm -f "$T/medium.vmdk"
     qemu-img convert -f raw -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$T/medium.img" "$T/medium.vmdk" || fail "raw to vmdk"
     python3 - "$IMG" "$M" "$T/medium.vmdk" "$IMG.new" <<'PY' || fail "packing $IMG"
