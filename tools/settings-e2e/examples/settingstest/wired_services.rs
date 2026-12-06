@@ -94,6 +94,10 @@ impl Toolbox for NoTools {
     fn run(&self, _: &Call) -> Outcome {
         (StepOutcome::Done, String::new())
     }
+    // the audit log is taken (this page test has no log service)
+    fn audit(&self, _: &ultar_agentd::audit::Entry) -> bool {
+        true
+    }
 }
 
 /// Assistant page: the model size chooses among the installed models (the bridge's own
