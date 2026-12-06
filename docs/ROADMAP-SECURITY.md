@@ -22,7 +22,7 @@ Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern
 **Stand je Phase (05.12.2026; Offenes mit Nummer in `docs/OFFEN-PLAN.md`):** S1 gebaut bis auf die bewusst als root
 belassenen Dienste (unten „Stand 7.2“; OFFEN-PLAN 7.2) · S2 teilweise – Deskriptor-Übergabe am Bus ist gebaut und am
 Gerät belegt (`fd_pass`; OFFEN-PLAN 6.1, 9.2), ein Freigabe-Dienst und der Entzug von Rechten fehlen (9.5) · S3 gebaut, am Gerät offen –
-jede Gerätedomäne bildet nur ihre Puffer ab, Übergangsliste leer seit 06.12. (QEMU); Beleg am Beelink und Fehler-Unterbrechung fehlen (OFFEN-PLAN 7.12, 4.9, `integration/iommu.md`) · S4 teilweise – Prozessor-Schutz gebaut (05.12.,
+jede Gerätedomäne bildet nur ihre Puffer ab, Übergangsliste leer und Fehler-Unterbrechung gebaut seit 06.12. (QEMU, `iommu-fehler.sh` in der CI); Beleg am Beelink fehlt (OFFEN-PLAN 7.12, `integration/iommu.md`), Treiber-Reste 7.18 (`integration/treiber-sicherheit.md`) · S4 teilweise – Prozessor-Schutz gebaut (05.12.,
 `integration/kernel-cpu-schutz.md`): je CPU nur die nötigen Gegenmaßnahmen nach CPUID und `IA32_ARCH_CAPABILITIES`,
 Übersicht `/proc/ultar/cpu-schutz`; KPTI gebaut (Zweig `fix/7.14-kpti`): eine betroffene CPU (ohne `RDCL_NO`)
 bekommt getrennte Benutzer-Seitentabellen mit CR3-Wechsel an jedem Eintritt, PCID wenn vorhanden – QEMU 05.12.2026 ohne
