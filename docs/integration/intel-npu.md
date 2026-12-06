@@ -1,6 +1,6 @@
 # Intel NPU driver – "AI Boost" (Ultar kernel)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device through VFIO only (NPU of server .8, 2026-12-03: NPUTEST, ACCELTEST); directly on the Beelink only detection (2026-12-05); no inference
+Status: 2026-12-06 · checked against `main` 4eee87dd (DMA isolation paragraph: 8faa4d00, branch `claude/project-thread-nf9tvo`) · Evidence: device through VFIO only (NPU of server .8, 2026-12-03: NPUTEST, ACCELTEST); directly on the Beelink only detection (2026-12-05); no inference
 
 ## Purpose
 
@@ -141,6 +141,12 @@ Linux `drivers/accel/ivpu` (GPL – description only): `ivpu_hw.c`, `ivpu_hw_btr
    * Use in the system once a network runs: a service with the right `compute` (factory list, like `llm`) that
      serves small models with fixed shapes - text embeddings for the helper's memory, wake word and speech
      recognition, text recognition in images - while large language models stay on the GPU.
+
+DMA isolation (since 2026-12-06, `iommu.md` V2b): the NPU's VT-d domain holds only the driver's own memory
+(`intel_npu::hw`, `iommu::dma_alloc` with the device recorded by `hw::bind`) and the program buffers of
+`/dev/accel/accel0` while they are mapped (`svcdev/accel.rs`: entered with `hw::map_foreign` before the NPU's MMU maps
+them, removed on unmap and when the file is closed). An unconfirmed IOTLB invalidation turns off bus mastering of
+the NPU until the next start. Built and host-tested; not run on hardware yet (`TREIBER-STAND.md` B14).
 
 What the NPU brings for local models (to be measured in N4, no numbers promised here): low power draw for small
 and medium models with fixed shapes through OpenVINO; large models belong on the GPU or the processor.
