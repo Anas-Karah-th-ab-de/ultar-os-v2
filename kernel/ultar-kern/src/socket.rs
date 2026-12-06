@@ -220,7 +220,6 @@ fn cookie_fenster() -> u64 {
     crate::arch::uptime_ms() / 64_000
 }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-static NEXT_PORT: AtomicU64 = AtomicU64::new(40000);
 static ARP: Mutex<Vec<([u8; 4], [u8; 6])>> = Mutex::new(Vec::new());
 /// Loopback frames with the namespace they were sent in
 static LOOP: Mutex<VecDeque<(u64, Vec<u8>)>> = Mutex::new(VecDeque::new());
@@ -253,20 +252,23 @@ pub fn create(udp: bool) -> Option<usize> {
     Some(id)
 }
 
-/// zufälliger freier Port 40000–59999 (nicht vorhersagbar – erschwert das Einschleusen von Paketen)
-fn ephemeral() -> u16 {
-    let _ = NEXT_PORT.fetch_add(1, Ordering::Relaxed);
-    let ss = SOCKS.try_lock();
-    // Drain a full burst rather than handing only 64 frames per poll.
-    // TCP retransmit and application receive paths run after the burst.
-    for _ in 0..256 {
-        let p = (40000 + crate::arch::zufall() % 20000) as u16;
-        match &ss {
-            Some(ss) if ss.values().any(|s| s.lport == p) => continue,
-            _ => return p,
-        }
+/// Gives socket `id` a random free port 40000–59999 when it has none (not predictable – makes
+/// injecting packets harder). The caller holds `SOCKS`: the table is passed in, so the check for
+/// a port in use always runs (two connections on one port would see each other's segments).
+fn give_port(ss: &mut BTreeMap<usize, Sock>, id: usize) {
+    if ss.get(&id).is_none_or(|s| s.lport != 0) {
+        return;
     }
-    (40000 + crate::arch::zufall() % 20000) as u16
+    let mut p = (40000 + crate::arch::zufall() % 20000) as u16;
+    for _ in 0..256 {
+        if !ss.values().any(|s| s.lport == p) {
+            break;
+        }
+        p = (40000 + crate::arch::zufall() % 20000) as u16;
+    }
+    if let Some(s) = ss.get_mut(&id) {
+        s.lport = p;
+    }
 }
 
 fn my_ip() -> [u8; 4] {
@@ -895,7 +897,8 @@ pub fn bind(id: usize, ip: [u8; 4], port: u16) -> i64 {
     }
     let Some(s) = ss.get_mut(&id) else { return -9 };
     s.lip = ip;
-    s.lport = if port == 0 { ephemeral() } else { port };
+    s.lport = port;
+    give_port(&mut ss, id);
     0
 }
 
@@ -906,9 +909,8 @@ pub fn listen(id: usize) -> i64 {
     if let Err(e) = s.view(caller).may_listen() {
         return e;
     }
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
+    give_port(&mut ss, id);
+    let Some(s) = ss.get_mut(&id) else { return -9 };
     s.st = Tcp::Listen;
     0
 }
@@ -921,9 +923,8 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     let mut ss = SOCKS.lock();
     let Some(s) = ss.get_mut(&id) else { return Err(-9) };
     s.view(caller).may_reach(ip, port, &dev)?;
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
+    give_port(&mut ss, id);
+    let Some(s) = ss.get_mut(&id) else { return Err(-9) };
     if s.udp {
         s.rip = ip;
         s.rport = port;
@@ -976,9 +977,6 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<([u8; 4], u16)>, view: Net
     }
     let ip = if ip == [0; 4] { [127, 0, 0, 1] } else { ip };
     view.may_reach(ip, port, dev)?;
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
     if !s.peers.contains(&(ip, port)) {
         if s.peers.len() >= 16 {
             s.peers.remove(0);
@@ -1001,6 +999,8 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
     let Some(s) = ss.get_mut(&id) else { return -9 };
     if s.udp {
         let (view, ns) = (s.view(caller), s.ns);
+        give_port(&mut ss, id);
+        let Some(s) = ss.get_mut(&id) else { return -9 };
         let (ip, u) = match udp_datagram(s, data, to, view, &dev) {
             Ok(d) => d,
             Err(e) => return e,
