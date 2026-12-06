@@ -1,6 +1,6 @@
 # System update (`ultar-update`) – design
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
+Status: 2026-12-06 · checked against `main` 03ea567b · Kind: decision · In force: yes
 
 Area: system core (area 3, PLAN §3.0). Closes review finding **S16** ("system images from the server are
 not verified on the device; there is no updater"). Crate: `system/core/ultar-update` (library, daemon
@@ -59,6 +59,8 @@ payload=system 734003200 <sha256 hex> <verity root hash hex>
   architecture and edition).
 * `payload`: role `kernel`, `system` or `boot`; each role at most once, in that order; size 1 … 64 GiB without
   leading zeros; SHA-256 of the payload; verity root hash (64 hex) or `-`.
+  The `kernel` payload carries its start-image signature (128 bytes behind the PE image, made on the release
+  server before the manifest; the A/B loader starts no kernel without it): `docs/integration/boot-ab.md`.
 * `critical`: `0` or `1`. `notes_key`: i18n key of the release notes (never text).
 * **Canonical:** the device parses the bytes and encodes the result again; if the bytes differ the manifest is
   refused. So there is exactly one byte string per manifest and nothing unparsed is signed.

@@ -1,6 +1,6 @@
 # Verified start – the Ultar kernel checks its system partition (and `stage0` for the Linux chain)
 
-Status: 2026-12-05 · checked against `main` e88cb039 (branch `integration/produktionsreife-1`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 20 host tests; not run on a device)
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks, 2026-12-05; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 31 host tests incl. the start-image signature, 2026-12-06; not run on a device)
 
 ## Purpose
 
@@ -26,8 +26,8 @@ image of the Ultar kernel. Its part is described at the end of each section.
 
 | Where | What |
 |---|---|
-| `system/core/ultar-verity` (`no_std`, no `unsafe`, host-tested) | **one source** for the kernel and the build tool: `tree` (hash tree, `Verifier` with a cache of proved hash blocks), `area` (where the area lies, header), `conf` (`verity.conf`), `sign` (the `UVR1` envelope of `ultar-secure`, built-in keys), `floor` (the updater's rollback floor), `policy` (the start decision). SHA-256 and Ed25519 from RustCrypto (`sha2`, `ed25519-dalek`, strict verification); the kernel selects their portable code (`sha2/force-soft`, `curve25519_dalek_backend="serial"`): it does not save SSE/AVX state |
-| `uverity-mk` (same crate, feature `werkzeug`) | build and release server: `format` (tree + unsigned `verity.conf`), `root`, `conf`, `embed`, `check` (the kernel's decision, then every block), `sign-lab`; `--part <GPT name>` addresses the system inside an installation medium |
+| `system/core/ultar-verity` (`no_std`, no `unsafe`, host-tested) | **one source** for the kernel and the build tool: `tree` (hash tree, `Verifier` with a cache of proved hash blocks), `area` (where the area lies, header), `conf` (`verity.conf`), `sign` (the `UVR1` envelope of `ultar-secure`, built-in keys), `floor` (the updater's rollback floor), `policy` (the start decision); `kernsig` + `pe` (the loader's start-image signature, no heap: the loader builds the crate without the default feature `alloc`; `boot-ab.md`). SHA-256 and Ed25519 from RustCrypto (`sha2`, `ed25519-dalek`, strict verification); the kernel selects their portable code (`sha2/force-soft`, `curve25519_dalek_backend="serial"`): it does not save SSE/AVX state |
+| `uverity-mk` (same crate, feature `werkzeug`) | build and release server: `format` (tree + unsigned `verity.conf`), `root`, `conf`, `embed`, `check` (the kernel's decision, then every block), `sign-lab`, `kern-sign`/`kern-check`/`part` (start-image signature, `boot-ab.md`); `--part <GPT name>` addresses the system inside an installation medium |
 | `kernel/ultar-kern/src/verity.rs` | `open_root` (decision at mount), `Mapping`/`VerityDev` (checking block device, read only), `/proc/ultar/verity`, the build mark `ULTAR-KENNUNG:VERITY=PFLICHT|LABOR`; hooks in `fs.rs` (`take_slot_root`, rollback floor from `ultar-data`, `EIO` node), `ext4.rs` (`read_res`), `driver.rs` (`read_dev` routes to the mapping), `syscall.rs` (`open` → `EIO`), `shell.rs` (`zeige` says EIO; `lesezeit <path>` measures a read) |
 | `tools/release/mkverity.sh` | build step: `uverity-mk format` with 32 random salt bytes; `--sign-lab` signs with the open development key (laboratory images only) |
 | `tools/release/check-kern-verity.sh` | refuses a kernel file built with `verity-labor` (or without any mark) for a release; called by `build-kern.sh`, `make-vmware.sh` (installation image, update) and `build-release.sh` |
@@ -177,8 +177,10 @@ Refused: on a trial start the kernel restarts the machine at once (the loader sp
 1. Rollback floor: on the disk (`ultar-data`), not in a TPM or an EFI variable (7.3d); with an encrypted data
    partition the kernel cannot read it at start and the floor counts as 0 (the signature and the slot record's
    root are still checked). Whoever can write the disk can lower the floor.
-2. The kernel itself (`ultar-kernel-<slot>`) and the loader are not checked by this; that is UEFI Secure Boot
-   (OFFEN-PLAN section C). The keys are built into the kernel file, so a replaced kernel can trust anything.
+2. The kernel itself (`ultar-kernel-<slot>`) is not checked by this, but by the loader before it starts it: the
+   start-image signature with the same release key (`ultar_verity::kernsig`, `docs/integration/boot-ab.md`). The
+   loader itself is checked by nothing (UEFI Secure Boot, OFFEN-PLAN P3.1): whoever can write `ULTAR-EFI` can
+   replace the loader and with it every check after it.
 3. Only the slot's system partition is checked; `ultar-data` is writable and unchecked by design.
 4. The kernel checks; it does not repair (no forward error correction).
 

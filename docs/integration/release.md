@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -37,6 +37,12 @@ sign there → publish.
 * Their public halves are in the image: `rootfs/etc/ultar/trusted-keys/km-code-craft.ed25519` (store),
   `rootfs/etc/ultar/trusted-keys/system/km-code-craft.ed25519` (system apps),
   `rootfs/etc/ultar/update-keys/km-code-craft.ed25519` (system updates).
+* The same update key signs the start images the A/B loader checks before it starts them: the kernel of an
+  update (`publish-update.sh` → `sign-verity.sh kernel`) and, on an installation medium, its partition
+  `ultar-kernel` and `\EFI\ULTAR\RESCUE.EFI` (`publish-release.sh` → `sign-verity.sh installer`, needs mtools);
+  format and policy in `docs/integration/boot-ab.md` ("Start-image signature"). The release loader trusts only
+  this key (built in, `ULTAR-KENNUNG:LADER=PFLICHT`, `tools/release/check-loader.sh`); `make-vmware.sh` with
+  `INSTALLER_IMG` refuses a laboratory loader.
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
@@ -110,7 +116,9 @@ B2:  bash tools/release/build-release.sh   # also out/release/update-desktop/: k
                                            #   its unsigned verity area, manifest.txt (unsigned, verity root,
                                            #   channel stable, devices *), uupdate-sign, uverity-mk, uverity-sign
 PC:  scp B2:…/update-desktop/{kernel.efi,system.ext4.xz,manifest.txt,uupdate-sign,uverity-mk,uverity-sign,SHA256SUMS} → VPS
-VPS: bash publish-update.sh publish <dir> stable   # signs the verity area of system.ext4 (sign-verity.sh image),
+VPS: bash publish-update.sh publish <dir> stable   # gives kernel.efi its start-image signature (sign-verity.sh
+                                                   # kernel; size and digest in the manifest made anew), signs the
+                                                   # verity area of system.ext4 (sign-verity.sh image),
                                                    # then the manifest with /var/lib/ultar-sign/update/update.secret (root,
                                                    # 0400), builds the .uup, verifies it with the public key,
                                                    # `ultraos-server admin publish-release` → /v1/update/latest
@@ -177,6 +185,7 @@ Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
 * see OFFEN-PLAN 8.2a – metered/unmetered from the network service.
 * see OFFEN-PLAN 2.15.
+* see OFFEN-PLAN P3.4 – the loader's keys (start-image signature) cannot be rotated.
 
 ## History
 
@@ -186,3 +195,5 @@ Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 * 2026-12-03: system update 0.9.0 published through the portal.
 * 2026-12-05: the kernel's own installer removed (S4).
 * 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.
+* 2026-12-06: start-image signature of the kernel and `RESCUE.EFI` signed on the release server
+  (`sign-verity.sh kernel|installer`); not yet run on the release server.
