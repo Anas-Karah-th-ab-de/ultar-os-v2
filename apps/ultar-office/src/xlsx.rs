@@ -59,7 +59,7 @@ fn attr(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
                 || local(a.key.as_ref()) == key && !a.key.as_ref().starts_with(b"xmlns")
         })
         .map(|a| {
-            a.unescape_value()
+            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                 .map(|v| v.into_owned())
                 .unwrap_or_else(|_| String::from_utf8_lossy(&a.value).into_owned())
         })
@@ -86,9 +86,8 @@ fn shared_strings(bytes: &[u8]) -> Vec<String> {
                 _ => {}
             },
             Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"si" => out.push(String::new()),
-            Ok(Event::Text(t)) if in_t => {
-                cur.push_str(&t.unescape().map(|c| c.into_owned()).unwrap_or_default())
-            }
+            Ok(Event::Text(t)) if in_t => cur.push_str(&crate::xml_text::text(&t)),
+            Ok(Event::GeneralRef(g)) if in_t => cur.push_str(&crate::xml_text::reference(&g)),
             Ok(Event::End(e)) => match local(e.name().as_ref()) {
                 b"t" => in_t = false,
                 b"rPh" => in_rph = false,

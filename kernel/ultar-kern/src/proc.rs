@@ -1172,6 +1172,8 @@ fn idle() {
     if crate::percpu::id() == 0 {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
+        // DMA faults the IOMMU's fault event took: log, count, stop a device in a storm
+        crate::iommu::idle();
     }
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     if pictures || crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {

@@ -4,7 +4,7 @@
 
 use super::dmar::{reserved_regions, Rmrr};
 use super::tables::{build_root, build_slpt, check_edges, ram_regions};
-use super::{Domain, DOMAINS, FULL, LEVELS, SHARED};
+use super::{Domain, DOMAINS, LEVELS, SHARED};
 use core::sync::atomic::Ordering;
 
 /// What [`build`] made: the root table, the number of range edges checked, of device domains, the
@@ -18,7 +18,7 @@ pub(super) struct Built {
 }
 
 /// Builds and checks every table from the DMAR `t`, the firmware map and the scan, and keeps the
-/// domains ([`DOMAINS`], [`SHARED`], [`FULL`], [`LEVELS`]); `None` (with a line): no memory, or a
+/// domains ([`DOMAINS`], [`SHARED`], [`LEVELS`]); `None` (with a line): no memory, or a
 /// table failed its check – then nothing is switched on.
 pub(super) fn build(
     t: u64,
@@ -38,15 +38,12 @@ pub(super) fn build(
     }
     let (ranges, ram_n) = dma_ranges(&reserved, boot, levels);
     let all_rmrr = normalized(reserved.iter().map(|r| (r.first, r.last)).collect(), levels);
-    let tables = build_slpt(&ranges, levels)
-        .zip(build_slpt(&all_rmrr, levels))
-        .zip(device_domains(devs, did_count, &reserved, levels));
-    let Some(((full, shared), built)) = tables else {
+    let tables = build_slpt(&all_rmrr, levels).zip(device_domains(devs, did_count, &reserved, levels));
+    let Some((shared, built)) = tables else {
         crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
         return None;
     };
-    let mut check: alloc::vec::Vec<(u64, &[(u64, u64)])> =
-        alloc::vec![(full, &ranges[..]), (shared, &all_rmrr[..])];
+    let mut check: alloc::vec::Vec<(u64, &[(u64, u64)])> = alloc::vec![(shared, &all_rmrr[..])];
     check.extend(built.iter().map(|(d, own)| (d.slpt, &own[..])));
     let edges = checked_edges(&check, levels)?;
     let mut domains: alloc::vec::Vec<Domain> = built.into_iter().map(|(d, _)| d).collect();
@@ -57,13 +54,13 @@ pub(super) fn build(
     let own = domains.len();
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_rmrr));
-    FULL.store(full, Ordering::Relaxed);
     LEVELS.store(levels, Ordering::Relaxed);
     Some(Built { root, edges, own, ranges, ram_n })
 }
 
 /// RAM of the firmware map and every reserved region (RMRR), as whole 4 KiB pages, sorted,
-/// merged and cut at the table's limit: what the whole-RAM table ([`FULL`]) maps; with the number
+/// merged and cut at the table's limit: the memory DMA protection covers (no device gets it as a
+/// whole – only its own buffers and its RMRR); with the number
 /// of RAM regions.
 fn dma_ranges(
     reserved: &[Rmrr],
@@ -133,7 +130,6 @@ fn device_domains(
                 ctx: 0,
                 space: space_of(&own),
                 driver: None,
-                full: false,
             },
             own,
         ));
@@ -179,15 +175,10 @@ pub(super) fn print_domains(own: usize, edges: usize, ranges: &[(u64, u64)]) {
         r.push_str(&alloc::format!(" {first:#x}..={last:#x}"));
     }
     crate::kprintln!(
-        "[iommu] table check: {edges} range edges exact (4 KiB pages at unaligned edges), whole-RAM table:{r}"
+        "[iommu] table check: {edges} range edges exact (4 KiB pages at unaligned edges), protected RAM:{r}"
     );
-    let mut list = alloc::string::String::new();
-    for n in super::dma::UEBERGANG {
-        list.push_str(" ");
-        list.push_str(n);
-    }
     crate::kprintln!(
-        "[iommu] device domains map only their DMA buffers (dma_alloc) and their RMRR; transition list (whole RAM until converted):{list}"
+        "[iommu] device domains map only their DMA buffers (dma_alloc, dma_map) and their RMRR; no device gets the whole RAM"
     );
 }
 

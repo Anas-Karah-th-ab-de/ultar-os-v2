@@ -3,9 +3,11 @@
 //! queue is a context on one engine that stays registered with the GuC and gets one job per
 //! exec: "run the batch at this address, then store the job's number". Logic of the requests:
 //! `ultar_intel_gt::uapi::file`; context, commands and messages: `lrc`, `mi`, `submit`.
-//! Interrupts and hung jobs: `gt_irq.rs`, `gt_hang.rs`; user pointers: `gt_userptr.rs`.
+//! Interrupts and hung jobs: `gt_irq.rs`, `gt_hang.rs`; user pointers: `gt_userptr.rs`; address
+//! spaces of programs and the IOMMU: `gt_vm.rs`.
 
 use super::device::Device;
+use super::gt_vm;
 use super::gt_mem::GgttBuf;
 use super::gt_run::{Runtime, RUNTIME};
 use alloc::collections::BTreeMap;
@@ -144,7 +146,7 @@ fn log(what: &str, e: impl core::fmt::Display) -> Errno {
 }
 
 /// Makes the GuC and the engines forget cached address translations.
-fn invalidate(dev: &mut Device, rt: &mut Runtime) -> Result<(), Errno> {
+pub(super) fn invalidate(dev: &mut Device, rt: &mut Runtime) -> Result<(), Errno> {
     for scope in [TlbScope::Guc, TlbScope::Full] {
         rt.programs.tlb_seqno = rt.programs.tlb_seqno.wrapping_add(1).max(1);
         let seqno = 0x4000_0000 | rt.programs.tlb_seqno;
@@ -368,7 +370,7 @@ static UNBIND_WAITS: AtomicU64 = AtomicU64::new(0);
 /// of the address space (their fences in its reservation object); a program that frees memory a
 /// submitted job still uses (llama.cpp grows a scratch buffer while recording) must not have the
 /// pages taken from under the GPU.
-fn quiesce(rt: &mut Runtime) {
+pub(super) fn quiesce(rt: &mut Runtime) {
     let busy = |rt: &Runtime| rt.programs.queues.values().any(|q| !q.banned && done(q) < q.submitted);
     if !busy(rt) {
         return;
@@ -420,22 +422,7 @@ impl Backend for Gpu {
 
     fn vm_map(&mut self, vm: u32, va: u64, pages: &[u64], pat: u8) -> Result<(), Errno> {
         let (dev, rt) = self.parts()?;
-        let space = rt.programs.vms.get_mut(&vm).ok_or(Errno::NoEnt)?;
-        if let Some(n) = PAT_ASKED.get(pat as usize) {
-            n.fetch_add(pages.len() as u64, Ordering::Relaxed);
-        }
-        // what the program asked for (the logic refused attributes that do not fit how the CPU
-        // maps the buffer)
-        let huge = space
-            .map_cached(&mut rt.mem.tables, va, pages, pat)
-            .map_err(|_| Errno::NoMem)?;
-        HUGE_ENTRIES.fetch_add(huge as u64, Ordering::Relaxed);
-        // in a scratch space the engines may hold the translation to nothing that was there
-        // before (Linux invalidates after every bind of such a space)
-        if space.is_scratch() {
-            invalidate(dev, rt)?;
-        }
-        Ok(())
+        gt_vm::map(dev, rt, (vm, va), pages, pat)
     }
 
     fn vm_map_null(&mut self, vm: u32, va: u64, pages: u64) -> Result<(), Errno> {
@@ -452,20 +439,13 @@ impl Backend for Gpu {
 
     fn vm_unmap(&mut self, vm: u32, va: u64, pages: u64) -> Result<(), Errno> {
         let (dev, rt) = self.parts()?;
-        quiesce(rt);
-        let space = rt.programs.vms.get_mut(&vm).ok_or(Errno::NoEnt)?;
-        space
-            .unmap(&mut rt.mem.tables, va, pages)
-            .map_err(|_| Errno::Inval)?;
-        invalidate(dev, rt)
+        gt_vm::unmap(dev, rt, vm, va, pages)
     }
 
     fn vm_free(&mut self, vm: u32) {
-        let Ok((dev, rt)) = self.parts() else { return };
-        if let Some(space) = rt.programs.vms.remove(&vm) {
-            // nothing may still translate through these tables when their pages are reused
-            let _ = invalidate(dev, rt);
-            rt.mem.tables.free(space.table_pages());
+        // the GT out of operation: `gt_vm::free_all` ended every space already
+        if let Ok((dev, rt)) = self.parts() {
+            gt_vm::free(dev, rt, vm);
         }
     }
 

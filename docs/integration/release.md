@@ -116,6 +116,27 @@ VPS: bash publish-update.sh publish <dir> stable   # signs the verity area of sy
                                                    # `ultraos-server admin publish-release` → /v1/update/latest
 ```
 
+### Supply chain
+
+The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pull request
+(PRE-PRODUCTION-READY P7.6, P7.7, P4.10):
+
+* `cargo deny check advisories bans sources` with `deny.toml`: known security advisories and yanked
+  crates fail the job; only registries and git sources named there are allowed. Three advisories are
+  ignored with a written reason each (RUSTSEC-2023-0071 `rsa` via `tor`, no fix upstream;
+  RUSTSEC-2026-0620 `curve25519-dalek` 4.x, AVX-512 path only on nightly; RUSTSEC-2026-0206
+  `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
+* `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate against the allowed
+  list (our own crates carry no licence field and are skipped) and writes a CycloneDX 1.5 SBOM
+  (`out/supply-chain/ultar-os.cdx.json`).
+* The results (JSON of cargo-deny, the SBOM, the licence list) are kept as the artifact
+  `supply-chain` for 90 days, also when the job succeeds. The kernel, installer and VMware jobs keep
+  their text protocols for every run (14 days); screenshots only when a job fails.
+
+Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
+`python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json`. Verified locally on
+2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed.
+
 ## Behaviour and limits
 
 * The public download is the USB installer image built by `tools/release/build-release.sh`
@@ -164,3 +185,4 @@ VPS: bash publish-update.sh publish <dir> stable   # signs the verity area of sy
 * 2026-11-26: graphical installation verified end to end in QEMU (installer-e2e).
 * 2026-12-03: system update 0.9.0 published through the portal.
 * 2026-12-05: the kernel's own installer removed (S4).
+* 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.

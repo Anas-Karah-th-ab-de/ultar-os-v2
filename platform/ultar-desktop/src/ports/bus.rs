@@ -23,6 +23,8 @@ fn port_error(e: BusError) -> PortError {
         BusError::Remote(
             ErrorCode::PermissionDenied | ErrorCode::BadPayload | ErrorCode::Service(_),
         ) => PortError::Refused,
+        // the service is there: a timeout says nothing about whether it is gone
+        BusError::Timeout => PortError::Slow,
         _ => PortError::Unavailable,
     }
 }
@@ -290,5 +292,23 @@ mod launcher_ids {
         // nothing else is rewritten
         assert_eq!(launcher_id("org.ultar."), "org.ultar.");
         assert_eq!(launcher_id("org.ultar.a.b"), "org.ultar.a.b");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_times_out_does_not_count_as_a_missing_service() {
+        // a slow app start (the launcher waits up to 10 s for the cell, the shell 3 s) must
+        // not make the shell think the launcher is gone for the rest of the session
+        assert_ne!(port_error(BusError::Timeout), PortError::Unavailable);
+        assert_eq!(port_error(BusError::Closed), PortError::Unavailable);
+        assert_eq!(port_error(BusError::NotConnected), PortError::Unavailable);
+        assert_eq!(
+            port_error(BusError::Remote(ErrorCode::Service(7))),
+            PortError::Refused
+        );
     }
 }

@@ -322,7 +322,7 @@ pub fn sicherheit_text() -> alloc::string::String {
         "prozessor {}\nnx {}\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
-        { if iommu::active() && iommu::fault_status() & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
+        { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },
         if verbund::aktiv() { "an (47800/47801)" } else { "aus" },
