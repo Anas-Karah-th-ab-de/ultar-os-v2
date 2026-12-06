@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| 7.12 | IOTLB-Leerung fail-closed, Übergangsliste leeren (gen-iwl, intel-display, nvidia-display, intel-npu, usb4) | dma-isolation 06.12. | `claude/project-thread-nf9tvo` | 06.12.2026 |
 
 ## A. Reihenfolge der Arbeit
 
