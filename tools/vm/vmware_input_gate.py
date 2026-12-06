@@ -821,7 +821,12 @@ SETTINGS_PAGES = [
     ("network", ["الشبكة", "السلكي"], ["السلكي", "الطيران"]),
     ("bluetooth", ["بلوتوث", "البلوتوث"], ["المتصلة", "البلوتوث"]),
     ("displays", ["الشاشات", "ترتيب"], ["ترتيب", "اسحب"]),
-    ("sound", ["الصوت", "المخرج"], ["مستوى", "المخرج"]),
+    # view/sound.rs: with a sound card the output card (app.settings.sound.output, the volume row
+    # app.settings.status.sound.volume); without one - this gate's VM has none (vmware-input.py, as the
+    # .vmx) - only audiod's answer (audio.state, present = false) "no sound card"
+    # (app.settings.sound.none.detail, the area's summary app.settings.home.sound.none), never shown before
+    # the service answered
+    ("sound", ["الصوت", "الإخراج"], ["مستوى", "الإخراج", "بطاقة"]),
     ("power", ["الطاقة"], []),
     ("desktop", ["المكتب", "والمرسى", "الشريط"], []),
     ("windows", ["النوافذ"], []),
@@ -1287,6 +1292,11 @@ def bluetooth_scan(vm, m, pos):
         return ["bluetooth: settings did not open"]
     _goto(vm, "bluetooth", None)
     vm.pump(2)
+    # the search switch's card is the page's last: at 1024x768 the window ends inside it (the status table
+    # above has four rows), so the page is scrolled to its end first, as a person would, pointer over the page
+    page_x = (box[0] + max(box[0] + 100, box[2] - SIDEBAR)) // 2
+    wheel(vm, page_x, box[1] + TITLEBAR + 60, n=10)
+    vm.pump(1.5)
     screen = vm.shot("bt-page")
     png = f"{vm.prefix}-bt-page.png"
     # the page: the window without its title bar and the sidebar (at the right in Arabic)

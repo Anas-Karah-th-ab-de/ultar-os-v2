@@ -47,7 +47,14 @@ run() {
   if grep -aq "NETTEST: ALLES OK" "$log" && [ "$links" = 2 ] && ! grep -aqiE "kernel panic|PANIK" "$log"; then
     echo "ok    NETZ $name ($drv): $(grep -aoE 'DHCP lease [^ ]+ router [^ ]+' "$log" | head -1), DNS $(grep -aoE 'rcode [0-9]+, [0-9]+ answer' "$log" | head -1), TCP to the host, renew, static, cable out/in"
   else
-    echo "FAIL  NETZ $name ($drv)"; grep -aE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|netz)\]" "$log" | tail -30; fail=1
+    echo "FAIL  NETZ $name ($drv)"
+    # the run's own lines; when there are none (no boot, QEMU refused), the end of the whole log
+    if grep -aqE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|netz)\]" "$log"; then
+      grep -aE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|netz)\]" "$log" | tail -30
+    else
+      tail -c 3000 "$log"
+    fi
+    fail=1
   fi
   if [ -n "${NETZ_LOG:-}" ]; then cp "$log" "$NETZ_LOG-$name.log"; fi
 }
