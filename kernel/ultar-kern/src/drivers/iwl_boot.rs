@@ -121,7 +121,7 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
 }
 
 /// Firmware-Abschnitte in DMA-Speicher und ihre Adressen in die DRAM-Karte (ab `map`).
-fn load_sections(fw: &[u8], scratch: u64, map: usize, log: &mut String) -> Result<(), String> {
+fn load_sections(h: &Hw, fw: &[u8], scratch: u64, map: usize, log: &mut String) -> Result<(), String> {
     let s = sections(fw)?;
     *log += &format!("sections lmac={} umac={} paging={}\n", s[0].len(), s[1].len(), s[2].len());
     // DRAM-Karte: umac_img[64], lmac_img[64], virtual_img[64]
@@ -130,7 +130,7 @@ fn load_sections(fw: &[u8], scratch: u64, map: usize, log: &mut String) -> Resul
             return Err(String::from("too many sections"));
         }
         for (i, d) in s[part].iter().enumerate() {
-            let a = dma(d.len())?;
+            let a = dma(h, d.len())?;
             put(a, 0, d);
             put64(scratch, map + (slot + i) * 8, a);
         }
@@ -146,19 +146,19 @@ const PS_SIZE_NO_FSEQ: usize = PS_MAP + 3 * 64 * 8;
 /// Kontext-Information, Peripherie-Bereich und IML anlegen; Adressen in die Karte schreiben.
 fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), String> {
     let iml = iml(fw).ok_or("ucode without IML")?;
-    let scratch = dma(PS_SIZE)?;
+    let scratch = dma(h, PS_SIZE)?;
     put16(scratch, 0, h.r(CSR_HW_REV) as u16); // version.mac_id
     put16(scratch, 4, (PS_SIZE / 4) as u16); // version.size (DW)
     // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
-    let mon = dma(MONITOR_BYTES)?;
+    let mon = dma(h, MONITOR_BYTES)?;
     put64(scratch, 32, mon);
     put32(scratch, 40, MONITOR_BYTES as u32);
     put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM | EARLY_DEBUG_EN);
     put64(scratch, 48, rx.bd); // rbd_cfg.free_rbd_addr
-    load_sections(fw, scratch, PS_MAP, log)?;
-    let info = dma(4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
-    let cmdq = dma(CMD_SLOTS * 256)?;
-    let ctxt = dma(104)?;
+    load_sections(h, fw, scratch, PS_MAP, log)?;
+    let info = dma(h, 4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
+    let cmdq = dma(h, CMD_SLOTS * 256)?;
+    let ctxt = dma(h, 104)?;
     put64(ctxt, 8, info);
     put64(ctxt, 16, rx.stts); // cr_head_idx_arr
     put64(ctxt, 24, info + 2048); // tr_tail_idx_arr
@@ -169,7 +169,7 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
     put16(ctxt, 70, RX_SLOTS.trailing_zeros() as u16); // mcr_size
     put64(ctxt, 88, scratch);
     put32(ctxt, 96, PS_SIZE_NO_FSEQ as u32);
-    let iml_dma = dma(iml.len())?;
+    let iml_dma = dma(h, iml.len())?;
     put(iml_dma, 0, iml);
     // Abschattung, Unterbrechungen nur ALIVE + RX, dann Selbstladen anstoßen
     h.set(CSR_MAC_SHADOW_REG_CTRL, 0x800f_ffff);
@@ -250,15 +250,15 @@ fn pnvm(t: &mut Trans, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: boo
     }
     let total: usize = chunks.iter().map(|x| x.len()).sum();
     let base = if fragmented {
-        let desc = dma(64 * 8)?;
+        let desc = dma(&t.h, 64 * 8)?;
         for (i, ch) in chunks.iter().enumerate().take(64) {
-            let a = dma(ch.len())?;
+            let a = dma(&t.h, ch.len())?;
             put(a, 0, ch);
             put64(desc, i * 8, a);
         }
         desc
     } else {
-        let a = dma(total)?;
+        let a = dma(&t.h, total)?;
         let mut off = 0;
         for ch in &chunks {
             put(a, off, ch);
@@ -325,12 +325,12 @@ pub(super) fn fmt_mac(m: &[u8; 6]) -> String {
 
 /// Stufe W1b/W2 für die Karte an `bar` mit der Firmware `fw`: Bericht für `/proc/ultar/wlan` und –
 /// wenn alles lief – die Karte im Betrieb.
-pub fn start(bar: u64, fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
-    let h = Hw { bar };
+pub fn start(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
+    let h = Hw { bar, dma };
     let mut log = String::new();
-    let r = power_up(&h, &mut log).and_then(|_| Rx::alloc()).and_then(|rx| {
+    let r = power_up(&h, &mut log).and_then(|_| Rx::alloc(&h)).and_then(|rx| {
         let (q, scratch) = context(&h, fw, &rx, &mut log)?;
-        let mut t = Trans::new(Hw { bar }, rx, q)?;
+        let mut t = Trans::new(Hw { bar, dma }, rx, q)?;
         let sku = wait_alive(&mut t, &mut log)?;
         // BZ: das in der Firmware eingebettete PNVM hat Vorrang (passt zur Firmware-Version).
         let embedded = super::iwl_fw::embedded_pnvm(fw);

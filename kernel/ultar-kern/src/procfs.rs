@@ -58,7 +58,7 @@ pub fn open(path: &str) -> Option<Node> {
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
             "ext4" => file(crate::ext4::cache_text()),
-            // DMA protection: every device's domain, what it maps, the transition list (OFFEN-PLAN 7.12)
+            // DMA protection: every device's domain and what it maps (OFFEN-PLAN 7.12)
             "iommu" => file(crate::iommu::text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
             // USB4/Thunderbolt: domains, routers, port states, tunnels, recent events

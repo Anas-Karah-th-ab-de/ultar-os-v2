@@ -426,9 +426,13 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
                 }
             }
             Ok(Event::Text(t)) if in_t => {
-                let s = t.unescape().map(|c| c.into_owned()).unwrap_or_default();
                 if let Some(rr) = run.as_mut() {
-                    rr.text.push_str(&s);
+                    rr.text.push_str(&crate::xml_text::text(&t));
+                }
+            }
+            Ok(Event::GeneralRef(g)) if in_t => {
+                if let Some(rr) = run.as_mut() {
+                    rr.text.push_str(&crate::xml_text::reference(&g));
                 }
             }
             Ok(Event::CData(t)) if in_t => {

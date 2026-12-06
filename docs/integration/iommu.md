@@ -1,6 +1,6 @@
 # IOMMU (Intel VT-d) – DMA-Schutz im Ultar-Kern
 
-Stand: 05.12.2026 · geprüft gegen `main` d2e2224c (Zweig `fix/7.12-dma-domaenen`) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026)
+Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
 
 ## Zweck
 
@@ -15,11 +15,14 @@ ist, löst einen Fehler aus statt eines Zugriffs. Der Kern schaltet VT-d in `mai
 Code: `kernel/ultar-kern/src/iommu.rs` (Hardware, Einschalten, Zustand), `iommu/dmar.rs` (DMAR-Tabelle lesen:
 Einheiten, Geräte-Scopes, RMRR mit ihren Geräte-Scopes, zuständige Einheit), `iommu/domains.rs` (Tabellen und Domänen
 bauen und prüfen), `iommu/tables.rs` (zweite Ebene, Wurzel- und Kontexttabellen im Speicher), `iommu/dma.rs`
-(`dma_alloc`/`dma_free`, Übergangsliste, Invalidierung, `/proc/ultar/iommu`); ACPI-Tabellen findet
+(`dma_alloc`/`dma_free`, `dma_map`/`dma_unmap`, Invalidierung, Quarantäne, Bus-Master-Stopp, `/proc/ultar/iommu`), `iommu/fault.rs`
+(Fehler-Unterbrechung, Fehlerspeicher, Fehlersturm); ACPI-Tabellen findet
 `kernel/ultar-kern/src/acpi.rs`. Die Rechnung als reine, host-getestete Funktionen in `drivers/kernel/iommu` (Crate
 `ultar-iommu`: `normalize`, `Pages`, `context_entry`, `domains_supported`, `device_domain`, `outcome`; `table`:
 Seiten ein- und austragen und die Tabelle ablaufen über den Trait `Memory`; `space`: Seiten einer Domäne mit Zahl
-ihrer Nutzer).
+ihrer Nutzer, `runs_of` fasst Seitenlisten zu Läufen zusammen; `inval`: Befehlswörter der Invalidierung, Auswertung
+von Abschluss und tatsächlicher Granularität, Quarantäne unbestätigt ausgetragener Puffer; `fault`: Fehlerdatensätze
+lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
 
 - **DMAR** (ACPI): nennt die Remapping-Einheiten (DRHD) mit Registerbasis (`units`, ohne feste Obergrenze – die
   Länge der Tabelle begrenzt sie). Die erste CAP bestimmt die Adressbreite (SAGAW: Bit 9 = 39 Bit/3 Ebenen, Bit 10 =
@@ -27,7 +30,8 @@ ihrer Nutzer).
   64 Einheiten (`MAX_UNITS`); nennt die DMAR mehr, bleiben die übrigen aus, ihre Geräte ohne Treiber, und der
   Zustand ist `Partial`, nie `Complete` (`ultar_iommu::outcome`: „vollständig“ nur, wenn jede genannte Einheit
   übersetzt; keine eingeschaltet → `Failed`).
-- **Tabelle mit dem ganzen RAM** (`build_slpt`, `FULL`, nur noch für die Übergangsliste): die Arbeitsspeicher-Bereiche der Firmware-Karte (`ram_regions`: Typen 1–7, 9, 10;
+- **Geschützter Speicher** (`dma_ranges`; bis 06.12.2026 zusätzlich als Tabelle mit dem ganzen RAM `FULL` gebaut –
+  entfernt, kein Gerät bekommt sie mehr): die Arbeitsspeicher-Bereiche der Firmware-Karte (`ram_regions`: Typen 1–7, 9, 10;
   keine Löcher, kein reservierter Speicher, kein MMIO) und die reservierten Bereiche, die die Firmware für ihre
   Geräte nennt (RMRR der DMAR-Tabelle, `reserved_regions`, ohne feste Obergrenze) – sie bleiben 1:1 erreichbar, wie
   es die VT-d-Spezifikation verlangt. Beide zusammen werden auf ganze 4-KiB-Seiten gebracht, sortiert,
@@ -56,17 +60,38 @@ ihrer Nutzer).
   (Caching-Mode, z. B. QEMU) folgt eine IOTLB-Leerung der Domäne. `dma_free(addr, n)` sucht den Puffer in der
   Liste der Zuteilungen (falscher Zeiger oder Länge: Zeile im Protokoll, Speicher bleibt belegt), trägt seine
   Seiten aus, leert die IOTLB der Domäne auf jeder eingeschalteten Einheit (domänenselektiv, IIRG=10, mit
-  Drain-Bits, wo CAP.DRD/DWD es anbieten; vorher Write-Buffer-Flush bei CAP.RWBF) und gibt **erst danach** den
-  Speicher frei. Eine Seite mit mehreren Nutzern (RMRR, Puffer in derselben Seite) bleibt, bis der letzte geht
+  Drain-Bits, wo CAP.DRD/DWD es anbieten; vorher Write-Buffer-Flush bei CAP.RWBF) und gibt den Speicher **nur
+  frei, wenn jede Einheit die Leerung bestätigt** (siehe „Invalidierung fail-closed“). Eine Seite mit mehreren Nutzern (RMRR, Puffer in derselben Seite) bleibt, bis der letzte geht
   (`ultar_iommu::space::Space`). Tabellenwrites gehen bei Einheiten ohne kohärenten Tabellenzugriff (ECAP.C=0)
   mit `clflush` in den Speicher. Änderungen laufen mit gesperrten Unterbrechungen unter der Sperre `DOMAINS`.
   Ohne VT-d ist `dma_alloc` gleich `mem::alloc_pages`.
-- **Übergangsliste** (`dma::UEBERGANG`): Treiber, die noch nicht umgestellt sind – `gen-iwl`, `intel-display`,
-  `nvidia-display`, `intel-npu`, `usb4`. Vor jedem `probe` (`devices::probe_with_slots`) ruft der Kern
-  `iommu::attach`; für einen Treiber der Liste schreibt es den Kontexteintrag des Geräts auf die Tabelle mit dem
-  ganzen RAM (`FULL`) um und leert Kontext-Zwischenspeicher (CCMD, CIRG=10) und IOTLB der Domäne – **nur diese
-  Domänen**; bis zum nächsten Start. Die Liste steht im Startprotokoll (`transition list …`), bei jedem Umschalten
-  (`whole RAM - transition list`), in `/proc/ultar/iommu` und im Konsolenbefehl `iommu`.
+- **Fremder Speicher** (`dma_map`/`dma_unmap`): Speicher, den nicht der Treiber zuteilt (Programmpuffer, die die
+  GPU über ihre PPGTT oder die NPU über `/dev/accel` erreichen soll), trägt der Treiber vor dem Binden als Läufe
+  (`runs_of`) in die Domäne seines Geräts ein und nach dem Lösen wieder aus – ein Lauf, eine Leerung. Bestätigt
+  eine Einheit das Austragen nicht, schaltet `stop_device` den Bus-Master des Geräts ab (PCI-Befehlsregister Bit 2):
+  der Speicher gehört dem Programm und kann nicht zurückgehalten werden, also darf das Gerät ihn nicht mehr
+  erreichen. Nutzer: intel-display (`vm_map`/`vm_unmap`/`vm_free` der GPU), `svcdev/accel.rs` (NPU-Puffer je
+  Programm, beim Schließen ausgetragen).
+- **Invalidierung fail-closed** (`inval`, `dma::invalidate_iotlb`, beim Einschalten `iommu::enable_unit`): jede Leerung
+  (Write-Buffer, Kontext-Zwischenspeicher, IOTLB) wartet auf das Ende (ICC/IVT = 0) **und** prüft die tatsächlich
+  ausgeführte Granularität (CCMD.CAIG, IOTLB.IAIG; 00 = Auftrag nicht ausgeführt). Zeitüberschreitung oder 00
+  gilt als unbestätigt: `dma_free` legt den Puffer in die Quarantäne (`QUARANTINE`) statt ihn freizugeben; erst
+  eine spätere **bestätigte** Leerung derselben Domäne gibt ihn frei. Zähler in `/proc/ultar/iommu`
+  („invalidierung unbestaetigt“, „zurueckgehalten (nicht freigegeben)“, „dma gestoppt (bus-master aus)“).
+  `enable_unit` schaltet eine Einheit nicht ein, deren globale Leerung oder Write-Buffer-Flush unbestätigt bleibt.
+  Selbsttest in der Konsole: `iommu quarantaene` (erzwingt eine unbestätigte Leerung für einen Puffer und prüft,
+  dass er gehalten und nach einer bestätigten Leerung freigegeben wird). Grund: Befund der externen Prüfung vom
+  06.12.2026 (`wait_clear` meldete eine Zeitüberschreitung nur, `dma_free` gab trotzdem frei – Gerät hätte über
+  einen alten IOTLB-Eintrag in neu vergebenen Speicher schreiben können).
+- **Kein ganzer RAM für ein Gerät** (06.12.2026): die Übergangsliste (`dma::UEBERGANG`) und die Tabelle `FULL` sind
+  entfernt – gen-iwl, intel-display (mit GT, PPGTT, userptr), nvidia-display, intel-npu und usb4 nutzen
+  `dma_alloc`/`dma_free` bzw. `dma_map`/`dma_unmap` mit ihrem Gerät. `iommu::attach` (vor jedem `probe`,
+  `devices::probe_with_slots`) merkt nur noch den Treiber der Domäne. Startprotokoll: `device domains map only their
+  DMA buffers (dma_alloc, dma_map) and their RMRR; no device gets the whole RAM`; `/proc/ultar/iommu` und Konsole
+  `iommu`: `ganzer ram fuer ein geraet: nie (…)`, je Domäne `eigene puffer + rmrr, N seiten`. Ein `dma_unmap` von
+  Seiten, die nicht eingetragen sind (Buchführung des Treibers stimmt nicht), schaltet den Bus-Master des Geräts ab.
+  Die Regel `dma` in `ultar-check` lässt keinen Aufruf des Seitenallokators in Treibern zu
+  (`integration/treiber-sicherheit.md`).
 - **Geschützte Bereiche der Firmware** (`pmr_off`, Register PMEN): werden abgeschaltet, wenn die Firmware sie
   eingeschaltet hinterlassen hat; bestätigt die Einheit das Abschalten nicht (Zeitüberschreitung), gilt sie als
   nicht eingeschaltet.
@@ -77,8 +102,15 @@ ihrer Nutzer).
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
   IOTLB-Zwischenspeicher global leeren (CCMD CIRG=01 in Bit 62:61; IOTLB IIRG=01 in Bit 61:60), GCMD.TE (warten
   auf GSTS.TES).
-- **Fehler** (`report`, `fault_status`): nach dem Start der Treiber liest der Kern den Fehlerstatus (FSTS) und die
-  aufgezeichneten Fehler (Gerät, Adresse, Grund) und schreibt sie ins Protokoll.
+- **Fehler** (`iommu/fault.rs`, V3): nach dem Einschalten bekommt jede Einheit einen eigenen MSI-Vektor
+  (FEDATA/FEADDR, FECTL.IM = 0; Protokoll `[iommu] fault events: vector 0x90 on N unit(s)`). Der Handler liest nur
+  die Fehlerdatensätze (FRCD: Quelle, Adresse, Grund, Schreiben/Lesen), löscht sie und FSTS und legt sie in einen
+  festen Ring (32; nichts wird im Handler zugeteilt, kein PCI-Zugriff); ausgewertet wird im Leerlauf von Kern 0
+  (`iommu::idle`), bei `report` und bei jeder Ausgabe. Je Gerät stehen die ersten 8 Fehler im Protokoll
+  (`[iommu] fault N: device bb:dd.f (domain d) address … reason … write - blocked`), ab 32 („Fehlersturm“)
+  schaltet `stop_device` seinen Bus-Master ab. Ohne freien Vektor wird abgefragt. `/proc/ultar/iommu` und
+  `iommu`: `dma-fehler: N (verloren L); meldung: unterbrechung 0x90, K mal`; `sicherheit` zeigt
+  „DMA-Fehler gemeldet“, sobald einer gezählt wurde.
 
 Quelle: Intel® Virtualization Technology for Directed I/O, Architecture Specification (öffentlich): Kapitel
 Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADDR/CCMD/IOTLB).
@@ -91,28 +123,35 @@ Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADD
 | V1b | Fail-closed (Audit 05.12.2026): Geräte-Scopes, Zuordnung Gerät → Einheit, Treiber nur hinter eingeschalteter Einheit, „an“ nur bei allen Einheiten, PMR-Zeitüberschreitung als Fehler, RAM-Bereiche statt `[0, RAM-Spitze)` | gebaut; QEMU (05.12.2026: 8 Scopes, alle Geräte gebunden, DHCP); am Gerät noch zu bestätigen |
 | V1c | Audit 05.12.2026: 4-KiB-Seiten an unausgerichteten Rändern statt aufgerundeter 2-MiB-Seiten; eigene Domain-ID und eigene zweite Ebene je Gerät des Scans (gemeinsame Domäne 1 für den Rest); keine Obergrenze von 8 Einheiten mehr (höchstens 64 eingeschaltet, darüber `Partial`); RMRR ohne Obergrenze; Selbstprüfung der Tabellenränder | gebaut; Linux (15 Tests `ultar-iommu`); QEMU (05.12.2026, s. Prüfung); am Gerät noch zu bestätigen |
 | V2 | eine eigene Domäne je Gerät mit **nur seinen** DMA-Puffern (statt des ganzen RAM) | gebaut 05.12.2026 (`dma_alloc`/`dma_free`); umgestellt: virtio (blk, net, rng, gpu), nvme, gen-ahci, gen-intel-eth, gen-ixgbe, vmxnet3, gen-hda, gen-xhci mit allen USB-Klassentreibern; QEMU (s. Prüfung); Übergangsliste (ganzer RAM) noch gen-iwl, intel-display, nvidia-display, intel-npu, usb4 (OFFEN-PLAN 7.12) |
-| V3 | Fehler-Unterbrechung (FECTL/Fault-Event) statt Abfrage | nicht gebaut – Fehler werden nur abgefragt (`report`, `fault_status`) |
+| V2b | Übergangsliste leer (gen-iwl, intel-display, nvidia-display, intel-npu, usb4 umgestellt; fremder Speicher über `dma_map`/`dma_unmap`); Invalidierung fail-closed mit Quarantäne und Bus-Master-Stopp | gebaut 06.12.2026; Linux (40 Tests `ultar-iommu`, 142 `intel-gt`); QEMU (06.12.2026, s. Prüfung; die fünf Treiber haben dort kein Modell); am Gerät nicht belegt (Testplan `docs/TREIBER-STAND.md` B14) |
+| V3 | Fehler-Unterbrechung (FECTL/Fault-Event) statt Abfrage; Fehlersturm → Bus-Master aus; `dma_unmap` nicht eingetragener Seiten → Bus-Master aus; Tabelle `FULL` entfernt | gebaut 06.12.2026; Linux (45 Tests `ultar-iommu`); QEMU (06.12.2026, `iommu-fehler.sh` in `ci.sh`); am Gerät nicht belegt |
 | V4 | Prüfung auf echter Hardware (Beelink, 2 Einheiten) | am Gerät belegt (05.12.2026) |
 
-* Seit V2 erreicht ein Gerät mit umgestelltem Treiber nur seine eigenen DMA-Puffer und seine RMRR-Bereiche: nicht
-  den Kernspeicher, nicht die Puffer anderer Geräte. Geräte der Übergangsliste erreichen weiter den ganzen RAM
-  (aber, wie seit V1, keine Firmware, kein SMRAM, keine MMIO-Register anderer Geräte und keine Speicherlöcher –
-  seit V1c auch nicht im selben 2-MiB-Block wie RAM, in QEMU z. B. `0xa0000..=0xfffff`).
+* Seit V2b erreicht jedes Gerät mit Treiber nur seine eigenen DMA-Puffer, den ihm ausdrücklich eingetragenen
+  fremden Speicher und seine RMRR-Bereiche: nicht den Kernspeicher, nicht die Puffer anderer Geräte.
+* Grafik: Bildspeicher im Stolen Memory (GGTT-Einträge mit Bit 1 „Gerätespeicher“) enthalten Versätze, keine
+  RAM-Adressen; `gt_userptr` deutet sie nicht mehr als RAM-Seiten (sonst wäre unbeteiligter RAM eingetragen
+  worden).
+* Quarantäne: unbestätigt ausgetragene Puffer bleiben belegt, bis eine bestätigte Leerung ihrer Domäne kommt; bei
+  einer dauerhaft hängenden Einheit wächst die Quarantäne (sichtbar in `/proc/ultar/iommu`). Ein Gerät mit
+  abgeschaltetem Bus-Master bleibt bis zum Neustart ohne DMA.
 * Der xHCI ist **ein** Gerät: alle USB-Geräte dahinter (Tastatur, Platte, Netz, Ton, Kamera, Bluetooth, Dock)
   teilen seine Domäne; USB-Geräte sind untereinander nicht getrennt (das geht nur über den Controller).
 * Domäne 1 (Requester-IDs ohne eigene Domäne) bildet keinen RAM mehr ab. Ein Gerät, das DMA unter einer
   Alias-Kennung schickt (hinter einer PCIe-PCI-Brücke, Geräte mit DMA-Alias-Eigenheit), fällt damit auf; auf dem
   Beelink und in QEMU kommt das nicht vor, auf anderer Hardware ist es zu prüfen. Ein Gerät ohne eigene
-  Domain-ID (CAP.ND erschöpft) bekommt seine Puffer in Domäne 1 eingetragen; für einen Treiber der Übergangsliste
-  ist dann kein ganzer RAM möglich (Zeile `no domain of its own`).
+  Domain-ID (CAP.ND erschöpft) bekommt seine Puffer in Domäne 1 eingetragen.
 * Freigegebene Puffer hinterlassen leere Zwischentabellen (werden vom nächsten Puffer daneben wiederverwendet).
 * virtio: der Treiber nimmt VIRTIO_F_ACCESS_PLATFORM an, wenn das Gerät es anbietet; ohne dieses Merkmal umgehen
   virtio-Geräte in QEMU die emulierte IOMMU (dort sagt ein QEMU-Lauf ohne `iommu_platform=on` über virtio nichts).
 * virtio-gpu behält seinen Bildspeicher über Neustarts des Treibers (`KEPT`); er ist in der Domäne des ersten
   virtio-gpu-Geräts eingetragen (ein zweites virtio-gpu-Gerät bekäme ihn nicht).
-* Speicher: eine Tabelle mit dem ganzen RAM (geteilt von allen Domänen der Übergangsliste), dazu je Gerät wenige
-  Seiten für seine Puffer (in QEMU 13–130 Seiten Puffer je Gerät).
-* Unterbrechungs-Umleitung bleibt **aus** – die MSI (`msi`) behalten das einfache Format.
+* Speicher: je Gerät wenige Seiten für seine Puffer (in QEMU 4–130 Seiten Puffer je Gerät); keine Tabelle mit dem
+  ganzen RAM mehr (seit 06.12.2026).
+* Unterbrechungs-Umleitung bleibt **aus** – die MSI (`msi`) behalten das einfache Format; ein Gerät kann damit
+  MSI-Nachrichten an beliebige Vektoren schicken (offen, OFFEN-PLAN 7.18).
+* Der Fehlerspeicher fasst 32 Einträge zwischen zwei Auswertungen; was darüber hinaus kommt, zählt „verloren“
+  (die Einheit selbst setzt dann FSTS.PFO). Ein Fehlersturm wird je Gerät gezählt, nicht je Zeit.
 * Der Beelink nennt keine RMRR-Bereiche; die Behandlung ist dort ohne Wirkung.
 * Über VFIO lässt sich die Stufe nicht prüfen (die Gast-VT-d lässt sich nicht über die echte DMAR schachteln).
 
@@ -170,14 +209,40 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   - Ohne IOMMU (ohne `PREARGS`): unverändert, alle Geräte gebunden, DHCP, `kerntest` ALLES OK.
   - Nicht in QEMU prüfbar (kein Modell): gen-ixgbe (umgestellt, nur gebaut), USB-Kamera, Bluetooth, Dock
     (umgestellt über den xHCI, nur gebaut); die Treiber der Übergangsliste.
+* Host-Tests (06.12.2026, V2b, 40 bestanden): zusätzlich `inval` (Befehlswörter, Abschluss, Granularität 00 als
+  unbestätigt, Zeitüberschreitung, Quarantäne: unbestätigt ausgetragene Seiten werden nie erneut ausgegeben, erst
+  nach bestätigter Leerung derselben Domäne), `runs_of` und `Space::segments`; `intel-gt` 142 (u. a.
+  `PPGTT::mapped`), `intel-npu` 41, `usb4` 22.
+* QEMU (06.12.2026, V2b, TCG, `PREARGS="-device intel-iommu,intremap=off,caching-mode=on"`, virtio mit
+  `iommu_platform=on`, dazu nvme, AHCI, xHCI): `iommu` meldet Übergangsliste „keiner“, alle Geräte gebunden
+  (virtio-blk 20, virtio-net 15, virtio-rng 4, xHCI 13, nvme 22, AHCI 18 Seiten), DHCP, `dma-schutz (vt-d) an`,
+  `kerntest` ALLES OK; `iommu quarantaene` → `unbestaetigt -> gehalten, bestaetigt -> freigegeben (ok)`;
+  `iommu probe` → `fault 0: device 00:04.0 … write`, fremde Seite unberührt. Ohne IOMMU (06.12.): alle Geräte
+  gebunden, DHCP, `kerntest` ALLES OK, `iommu quarantaene` → `keine geraetedomaenen (vt-d aus)`. Nicht in QEMU prüfbar: die fünf
+  umgestellten Treiber (kein Modell für Intel-Grafik/GuC, NPU, AX211, USB4, NVIDIA) – nur gebaut und
+  host-getestet; eine echte Zeitüberschreitung der Hardware (nur erzwungen).
 * Gerät (Beelink, 05.12.2026): `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB; das Gerät startet und
   arbeitet damit (`docs/TREIBER-STAND.md`).
-* `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, falls FSTS Bit 1),
+* QEMU (06.12.2026, V3, TCG, `tools/kern-test/iommu-fehler.sh`, seither Schritt in `tools/kern-test/ci.sh`;
+  `intel-iommu,intremap=off,caching-mode=on`, virtio blk/net/rng mit `iommu_platform=on`, dazu e1000):
+  `[iommu] fault events: vector 0x90 on 1 unit(s)`, `no device gets the whole RAM`, `kerntest` ALLES OK;
+  `geraetetest` löst und bindet die e1000 zweimal – ihre Domäne bleibt bei 130 Seiten, `dma-puffer: 24 (187 seiten)`
+  vorher und nachher, kein `dma_free … kept` (Gegenprobe mit dem alten Abbau über `mem::free_run`: 24 → 32 Puffer,
+  die Prüfung schlägt an);
+  `iommu quarantaene` ok; `iommu probe` → `[iommu] fault 0: device 00:04.0 (domain 6) address 0x3f87d000 reason
+  0x5 write - blocked`, `dma-fehler: 1 (verloren 0); meldung: unterbrechung 0x90, 1 mal`, fremde Seite unberührt;
+  `iommu fehlertest` (unbestätigtes `dma_unmap` fremden Speichers) → `bus mastering off (command 0x407 -> 0x403)`,
+  Zeile `iommu fehlertest: unbestaetigtes austragen -> fehler, bus-master aus (ok)`. Ergebnis
+  `IOMMU-FEHLER: ALLES OK`; Protokoll `out/iommu-fehler.log` (in der CI bei einem Fehlschlag Artefakt des Jobs
+  `kernel`). Host-Tests (06.12.2026): 45 (`fault`: Datensatz lesen, Ring mit Verlustzähler, Fehlersturm-Grenze).
+  Nicht in QEMU geprüft: ein Fehlersturm (32 Fehler), eine echte (nicht erzwungene) Zeitüberschreitung.
+* `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
+  einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
   `keine (kein vt-d auf diesem geraet)` oder `aus (ferntest noiommu)`.
 * Fehlersuche am Gerät, wenn eine Einheit nicht einschaltet: Ferntest-Kern mit `noiommu` (nie im ausgelieferten Kern).
 
 ## Offen
 
-- OFFEN-PLAN 4.9 – IOMMU V3 (Fehler-Unterbrechung).
-- OFFEN-PLAN 7.12 – Übergangsliste leeren; V1b, V1c und V2 am Gerät belegen.
+- OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
+- OFFEN-PLAN 7.18 – Unterbrechungs-Umleitung (Interrupt Remapping), Fehlersturm in QEMU prüfen.

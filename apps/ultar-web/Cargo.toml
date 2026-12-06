@@ -42,7 +42,7 @@ rustix = { version = "1", default-features = false, features = ["std", "net", "f
 # provider (the Ultar kernel does not keep AVX registers yet); Mozilla roots compiled in.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "socks-proxy"] }
 rustls-graviola = "0.4"
-rustls-rustcrypto = "0.0.2-alpha"
+rustls-rustcrypto = "0.1.0-pre.0"
 encoding_rs = "0.8"
 # Sound and video of pages (media::): the system's player.
 ultar-playback = { path = "../../platform/ultar-playback" }

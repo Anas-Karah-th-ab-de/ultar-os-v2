@@ -72,6 +72,8 @@ impl Driver for Drv {
             return Err(String::from("an Intel NPU is bound already"));
         }
         d.enable();
+        // every buffer of the NPU is DMA memory of this device (its IOMMU domain)
+        hw::bind(d);
         let facts = state::read(&mut mmio).map_err(|e| format!("{e}"))?;
         let int = match irq::setup(d, &mmio) {
             Ok(v) => format!("MSI vector {v:#x}"),

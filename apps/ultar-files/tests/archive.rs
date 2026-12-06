@@ -256,7 +256,7 @@ fn packing_makes_a_zip_that_unpacks_to_the_same_files() {
     // another program reads it: names, contents, no link
     let file = std::fs::File::open(root.path("documents/documents.zip")).unwrap();
     let mut zip = zip::ZipArchive::new(file).unwrap();
-    let mut names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    let mut names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     names.sort();
     assert_eq!(
         names,

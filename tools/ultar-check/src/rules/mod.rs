@@ -2,6 +2,7 @@
 
 pub mod brand;
 pub mod budget;
+pub mod dma;
 pub mod edition;
 pub mod effects;
 pub mod lang_branch;
@@ -54,11 +55,13 @@ pub enum Rule {
     LangBranch,
     /// No gradients, no blur, shadows only of the floating level, outside the toolkit (R9).
     Effects,
+    /// Kernel drivers take device memory only from the IOMMU (`dma_alloc`, `dma_free`).
+    Dma,
 }
 
 impl Rule {
     /// Every rule in the order `all` runs them.
-    pub const ALL: [Rule; 15] = [
+    pub const ALL: [Rule; 16] = [
         Rule::Layers,
         Rule::Paths,
         Rule::Edition,
@@ -74,6 +77,7 @@ impl Rule {
         Rule::Signs,
         Rule::LangBranch,
         Rule::Effects,
+        Rule::Dma,
     ];
 
     /// Name used on the command line, in output and in the baseline.
@@ -94,6 +98,7 @@ impl Rule {
             Rule::Signs => "signs",
             Rule::LangBranch => "lang-branch",
             Rule::Effects => "effects",
+            Rule::Dma => "dma",
         }
     }
 
@@ -126,6 +131,7 @@ impl Rule {
             Rule::SettingKeys => setting_keys::check(files),
             Rule::Signs => signs::check(files),
             Rule::Effects => effects::check(files),
+            Rule::Dma => dma::check(files),
         };
         Ok(Outcome {
             findings,

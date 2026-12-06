@@ -73,7 +73,7 @@ fn spki(key: &SigningKey) -> Vec<u8> {
         tlv(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]),
     ]
     .concat();
-    let point = key.verifying_key().to_encoded_point(false);
+    let point = key.verifying_key().to_sec1_point(false);
     let bits = [&[0u8][..], point.as_bytes()].concat();
     tlv(0x30, &[tlv(0x30, &algorithm), tlv(0x03, &bits)].concat())
 }

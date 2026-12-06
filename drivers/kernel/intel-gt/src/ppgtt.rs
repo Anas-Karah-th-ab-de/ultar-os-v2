@@ -106,6 +106,27 @@ fn span(level: u32) -> u64 {
 }
 
 /// A null entry for `level`.
+/// Appends the memory below `table` (a table of `level`) to `out` as runs of page numbers.
+fn collect(mem: &mut impl Tables, table: u64, level: u32, out: &mut Vec<(u64, u64)>) {
+    for i in 0..512 {
+        let entry = mem.read(table, i);
+        if entry & PRESENT == 0 || entry & NULL != 0 {
+            continue;
+        }
+        if level > 0 && entry & HUGE == 0 {
+            collect(mem, entry & ADDR, level - 1, out);
+            continue;
+        }
+        // a page, or a 2 MiB / 1 GiB entry (its low address bits carry the third cache bit)
+        let first = (entry & ADDR & !(span(level) - 1)) / PAGE;
+        let last = first + span(level) / PAGE - 1;
+        match out.last_mut() {
+            Some(run) if run.1 + 1 == first => run.1 = last,
+            _ => out.push((first, last)),
+        }
+    }
+}
+
 fn null_entry(level: u32) -> u64 {
     PRESENT | RW | NULL | if level > 0 { HUGE } else { 0 }
 }
@@ -433,6 +454,17 @@ impl Ppgtt {
             table = entry & ADDR;
         }
         None
+    }
+
+    /// The memory this space maps, as runs of 4 KiB pages `(first, last)` – page numbers of the
+    /// memory (`address >> 12`), not of the GPU addresses – in the order of the GPU addresses,
+    /// neighbours merged; null entries and holes left out. Each mapped page counts once per
+    /// address it is mapped at. What the kernel takes out of the device's IOMMU domain when the
+    /// space ends.
+    pub fn mapped(&self, mem: &mut impl Tables) -> Vec<(u64, u64)> {
+        let mut out = Vec::new();
+        collect(mem, self.root, 3, &mut out);
+        out
     }
 
     /// The memory page mapped at `va`, if any.

@@ -10,7 +10,7 @@ description = "Network protocols of Ultar OS without sockets: WPA2- and WPA3-Per
 hmac = "0.12"
 sha2 = "0.10"
 aes = "0.8"
-p256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic"] }
 sha1 = "0.10"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 aes-kw = "0.2"

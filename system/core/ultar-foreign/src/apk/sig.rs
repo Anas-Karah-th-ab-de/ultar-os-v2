@@ -198,7 +198,7 @@ fn verify(algo: Algo, spki: &[u8], message: &[u8], signature: &[u8]) -> bool {
     use rsa::signature::Verifier;
     match algo {
         Algo::RsaPkcs1Sha256 | Algo::RsaPkcs1Sha512 | Algo::RsaPssSha256 | Algo::RsaPssSha512 => {
-            let Ok(key) = rsa::RsaPublicKey::from_public_key_der(spki) else {
+            let Ok(key) = rsa::PublicKey::from_public_key_der(spki) else {
                 return false;
             };
             match algo {

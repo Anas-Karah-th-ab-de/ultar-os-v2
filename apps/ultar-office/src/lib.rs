@@ -25,6 +25,7 @@ pub mod sheet_find;
 pub mod sheet_refs;
 pub mod style;
 pub mod xlsx;
+mod xml_text;
 
 use std::path::Path;
 

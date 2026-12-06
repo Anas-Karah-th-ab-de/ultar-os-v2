@@ -189,13 +189,15 @@ impl Driver for Drv {
     }
 }
 
-/// The rings and buffers go back to the allocator: only dropped after `remove` reset the device.
+/// The rings and buffers go back through the IOMMU: out of the device's domain first, then to the
+/// allocator (held when the invalidation is not confirmed). Only dropped after `remove` reset the
+/// device.
 impl Drop for Nic {
     fn drop(&mut self) {
-        crate::mem::free_run(self.rx_ring, 1);
-        crate::mem::free_run(self.tx_ring, 1);
-        crate::mem::free_run(self.rx_bufs, (N * BUF / 4096) as u64);
-        crate::mem::free_run(self.tx_bufs, (N * BUF / 4096) as u64);
+        crate::iommu::dma_free(self.rx_ring, 1);
+        crate::iommu::dma_free(self.tx_ring, 1);
+        crate::iommu::dma_free(self.rx_bufs, N * BUF / 4096);
+        crate::iommu::dma_free(self.tx_bufs, N * BUF / 4096);
     }
 }
 

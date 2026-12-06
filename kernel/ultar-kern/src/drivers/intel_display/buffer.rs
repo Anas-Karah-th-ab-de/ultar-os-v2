@@ -1,5 +1,6 @@
 //! Scan-out buffers in kernel memory: physically contiguous pages, mapped into the GGTT, written
-//! by the CPU and flushed out of its caches (the display engine does not snoop them).
+//! by the CPU and flushed out of its caches (the display engine does not snoop them). The pages
+//! are DMA memory of the graphics device (`iommu::dma_alloc`): only it reaches them.
 
 use super::device::Device;
 use super::mmio::Mmio;
@@ -39,10 +40,10 @@ impl ScanBuf {
     /// Allocates an XRGB8888 buffer of `width` × `height` and maps it at a free GGTT place (on
     /// failure the entries written so far point at the scratch page `scratch` again).
     pub fn new(
+        dma: crate::iommu::DmaDev,
         mmio: &mut Mmio,
         win: &mut Window,
-        attrs: u64,
-        scratch: u64,
+        (attrs, scratch): (u64, u64),
         width: u32,
         height: u32,
     ) -> Result<ScanBuf, Error> {
@@ -50,11 +51,11 @@ impl ScanBuf {
             .map_err(|_| Error::Invalid("buffer size"))?;
         let bytes = pitch as u64 * height as u64;
         let pages = bytes.div_ceil(4096);
-        let phys = crate::mem::alloc_pages(pages as usize).ok_or(Error::NoSpace)?;
+        let phys = crate::iommu::dma_alloc(dma, pages as usize).ok_or(Error::NoSpace)?;
         let gtt = match win.alloc(bytes) {
             Ok(g) => g,
             Err(e) => {
-                crate::mem::free_run(phys, pages);
+                crate::iommu::dma_free(phys, pages as usize);
                 return Err(e);
             }
         };
@@ -62,7 +63,7 @@ impl ScanBuf {
         if let Err(e) = ggtt::map(mmio, gtt, &list, attrs) {
             ggtt::unmap(mmio, gtt, pages as u32, scratch);
             win.free(gtt);
-            crate::mem::free_run(phys, pages);
+            crate::iommu::dma_free(phys, pages as usize);
             return Err(e);
         }
         Ok(ScanBuf {
@@ -93,7 +94,8 @@ impl ScanBuf {
     pub fn release(self, mmio: &mut Mmio, win: &mut Window, scratch: u64) {
         ggtt::unmap(mmio, self.gtt, self.pages as u32, scratch);
         win.free(self.gtt);
-        crate::mem::free_run(self.phys, self.pages);
+        // out of the device's domain first; held back if the IOMMU does not confirm that
+        crate::iommu::dma_free(self.phys, self.pages as usize);
     }
 }
 
@@ -101,10 +103,10 @@ impl Device {
     /// Allocates a kernel scan-out buffer of `w`×`h` pixels.
     pub fn new_buffer(&mut self, w: u32, h: u32) -> Result<ScanBuf, Error> {
         ScanBuf::new(
+            self.dma_dev(),
             &mut self.mmio,
             &mut self.win,
-            self.pte_attrs,
-            self.scratch,
+            (self.pte_attrs, self.scratch),
             w,
             h,
         )
