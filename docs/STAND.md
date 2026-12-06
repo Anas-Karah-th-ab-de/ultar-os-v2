@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` 1a109a08 · Art: Stand · Gilt: ja
+Stand: 06.12.2026 · geprüft gegen `integration/produktionsreife-1` dc9844552 · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -71,6 +71,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
 | Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
 | NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
+| Ganze Kern-CI auf GitHub-Runnern (QEMU/KVM, ubuntu-24.04; `tools/kern-test/ci.sh` von Treibern bis A/B-Update, FOREIGN-APP-KERN, GRENZTEST, SETTINGS, SSH) und grafischer Installer | 06.12.2026: Kern-Job Lauf 47606406005 grün, Installer grün; VMware-Eingabe Lauf 47614575772: usb, ps2, usb-hd, bt grün, usb-xga rot (Texterkennung der WLAN-Seite, Gate seither angepasst) |
 | `vmware-input-e2e`, Lauf `usb-xga` | unstet: am 05.12. einmal rot („high contrast did not survive a restart“), zweimal grün (1.1b) |
 
 Echte Hardware, an eine QEMU-Maschine auf .8 durchgereicht (VFIO) – **kein** Lauf am Beelink unter Ultar:

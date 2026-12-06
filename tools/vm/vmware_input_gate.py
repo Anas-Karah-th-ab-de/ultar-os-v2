@@ -1392,13 +1392,17 @@ def network_pages(vm, m, pos):
     box = _open_settings(vm, pos, "network-pages")
     if not box:
         return ["settings did not open (network pages)"]
-    none = st.norm(NO_WIFI_ADAPTER)
+    # without spaces: OCR often joins "لا يوجد" into one word in small text (1024x768)
+    none = st.norm(NO_WIFI_ADAPTER).replace(" ", "")
+
+    def says_none(text):
+        return none in text.replace(" ", "")
     focused = _goto(vm, "wifi", None)
     wifi = ""
     # the network service's answer may still be on its way right after the unlock
     for attempt in range(3):
         wifi = _read_page(st, vm, "net-page-wifi", box)
-        if none in wifi:
+        if says_none(wifi):
             break
         vm.pump(3)
     focused = _goto(vm, "network", focused)
@@ -1413,16 +1417,16 @@ def network_pages(vm, m, pos):
             break
         wheel(vm, page_x, box[1] + TITLEBAR + 60, n=3)
         vm.pump(3)
-    log(f"network pages: wifi no-adapter={none in wifi} leased-on-wifi={bool(LEASED.search(wifi))} "
-        f"network leased={bool(LEASED.search(net))} no-adapter-on-network={none in net}")
+    log(f"network pages: wifi no-adapter={says_none(wifi)} leased-on-wifi={bool(LEASED.search(wifi))} "
+        f"network leased={bool(LEASED.search(net))} no-adapter-on-network={says_none(net)}")
     failures = []
-    if none not in wifi:
+    if not says_none(wifi):
         failures.append("settings wifi: the page does not say 'no Wi-Fi adapter' on a machine without one")
     if LEASED.search(wifi) or "eth0" in wifi:
         failures.append("settings wifi: the page shows the wired interface")
     if not LEASED.search(net):
         failures.append("settings network: the wired interface's leased address is not on the page")
-    if none in net:
+    if says_none(net):
         failures.append("settings network: the page shows the Wi-Fi page's content")
     if failures:
         log(f"network pages read: wifi {wifi[:200]!r} network {net[:300]!r}")
