@@ -377,7 +377,7 @@ jobs:
               grep -Iq . "$f" 2>/dev/null || continue
               mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
             done || true
-          find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -200 | while read -r f; do
+          find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -1500 | while read -r f; do
             mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
           done || true
           du -sh out/ci-logs

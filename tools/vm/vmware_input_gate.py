@@ -701,7 +701,10 @@ def accessibility(vm, m):
     vm.click(80, h - 40)
     vm.pump(2)
     before = vm.shot("a11y-before")
-    middle = (w // 2 - 170, h // 2 - 250, w // 2 + 170, h // 2 + 70)
+    # the centred column (brand, avatar, name, field, button) with room above and below: large text makes
+    # the column taller and it stays centred, so its top moves up (at 1920x1080 the brand left a box that
+    # began 250 above the middle); 220 to each side stays clear of the accessibility menu at 1024 wide
+    middle = (w // 2 - 220, max(0, h // 2 - 350), w // 2 + 220, min(h, h // 2 + 150))
     text_before = bright(before, middle)
     switches = knobs(before, h)
     log(f"accessibility: switches at {switches}")
@@ -1391,15 +1394,25 @@ def network_pages(vm, m, pos):
         return ["settings did not open (network pages)"]
     none = st.norm(NO_WIFI_ADAPTER)
     focused = _goto(vm, "wifi", None)
-    wifi = _read_page(st, vm, "net-page-wifi", box)
+    wifi = ""
+    # the network service's answer may still be on its way right after the unlock
+    for attempt in range(3):
+        wifi = _read_page(st, vm, "net-page-wifi", box)
+        if none in wifi:
+            break
+        vm.pump(3)
     focused = _goto(vm, "network", focused)
     net = ""
-    # the lease may still be on its way right after the unlock
+    # the address is in the card of the wired interface, below the internet rows: in a window of the
+    # default size it is below the fold, so after the first look the page is scrolled down, as a person
+    # would (pointer over the page); the lease may also still be on its way right after the unlock
+    page_x = (box[0] + max(box[0] + 100, box[2] - SIDEBAR)) // 2
     for attempt in range(6):
-        net = _read_page(st, vm, "net-page-network", box)
+        net = _read_page(st, vm, f"net-page-network-{attempt}", box)
         if LEASED.search(net):
             break
-        vm.pump(5)
+        wheel(vm, page_x, box[1] + TITLEBAR + 60, n=3)
+        vm.pump(3)
     log(f"network pages: wifi no-adapter={none in wifi} leased-on-wifi={bool(LEASED.search(wifi))} "
         f"network leased={bool(LEASED.search(net))} no-adapter-on-network={none in net}")
     failures = []
