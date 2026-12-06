@@ -195,6 +195,14 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         paging::init(mem::top(&boot), fb);
         cpuschutz::wp_an();
         mem::init(&boot);
+        // W^X: kernel code read-only, everything else not executable – except the firmware's runtime code
+        let mut rt = [(0u64, 0u64); 32];
+        for (slot, d) in rt.iter_mut().zip(boot.regions().filter(|d| d.typ == 5)) {
+            *slot = (d.phys, d.phys + d.pages * 4096);
+        }
+        if paging::wx::protect(&rt) {
+            kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
+        }
         // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
         kpti::init();
         // the random service before anything that needs tokens or sequence numbers (and before the
@@ -319,9 +327,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx {}\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx {}\n{}\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
+        paging::wx::text(),
         { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },

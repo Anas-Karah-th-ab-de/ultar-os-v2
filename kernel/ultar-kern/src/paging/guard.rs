@@ -103,7 +103,12 @@ pub fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512]) {
     let _g = GUARDS.lock();
     pd.copy_from_slice(from);
     for e in pd.iter_mut().filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & super::OWN == 0) {
-        let first = tab(*e & ADDR)[0] & !AD;
+        let t = tab(*e & ADDR);
+        let first = t[0] & !AD;
+        // a table with pages of different rights (the kernel image, `wx.rs`) is never freed: shared
+        if t.iter().any(|&x| x & (W | NX) != first & (W | NX)) {
+            continue;
+        }
         let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
         *e = ((first & ADDR) & !0x1f_ffff) | (first & (W | PWT | PCD | NX)) | P | HUGE | pat;
     }

@@ -132,7 +132,7 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
     }
     let pml4 = kernel_pml4();
     let mut a = start & !0x1f_ffff;
-    let flags = P | W | HUGE | if device { PCD | PWT } else { 0 };
+    let flags = P | W | HUGE | wx::new_mapping() | if device { PCD | PWT } else { 0 };
     while a < end {
         let l4 = &mut tab(pml4)[((a >> 39) & 511) as usize];
         if *l4 & P == 0 {
@@ -223,6 +223,7 @@ pub mod mark;
 mod ranges;
 mod shared;
 mod sicht;
+pub mod wx;
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
 pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
