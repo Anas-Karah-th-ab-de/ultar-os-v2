@@ -28,7 +28,7 @@ zune-jpeg = "0.5"
 # Archives (fs/archive.rs): the same reviewed crates the office apps and the service for apps
 # from other systems use; every entry is hostile input and is written by Files' own checked
 # walk, never by the crates' own unpackers.
-zip = { version = "2", default-features = false, features = ["deflate", "aes-crypto"] }
+zip = { version = "9", default-features = false, features = ["deflate", "aes-crypto"] }
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # More archive formats, all decoders in pure Rust: xz (lzma-rust2, Apache-2.0), zstd (ruzstd, MIT),

@@ -196,9 +196,8 @@ pub(super) fn read_sheet(
         match r.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => rd.open(e, false),
             Ok(Event::Empty(ref e)) => rd.open(e, true),
-            Ok(Event::Text(t)) => {
-                rd.text(&t.unescape().map(|c| c.into_owned()).unwrap_or_default())
-            }
+            Ok(Event::Text(t)) => rd.text(&crate::xml_text::text(&t)),
+            Ok(Event::GeneralRef(g)) => rd.text(&crate::xml_text::reference(&g)),
             Ok(Event::End(ref e)) => rd.close(local(e.name().as_ref()))?,
             Ok(Event::Eof) => break,
             Err(e) => return Err(format!("{name}: {e}")),

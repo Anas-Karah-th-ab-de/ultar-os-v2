@@ -13,10 +13,10 @@ use super::WpaError;
 use crate::Mac;
 use p256::elliptic_curve::ops::Reduce;
 use p256::elliptic_curve::point::DecompressPoint;
-use p256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
+use p256::elliptic_curve::sec1::{FromSec1Point, ToSec1Point};
 use p256::elliptic_curve::subtle::Choice;
 use p256::elliptic_curve::PrimeField;
-use p256::{AffinePoint, EncodedPoint, FieldBytes, ProjectivePoint, Scalar, U256};
+use p256::{AffinePoint, FieldBytes, ProjectivePoint, Scalar, Sec1Point};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
@@ -98,7 +98,7 @@ fn field(b: &[u8]) -> FieldBytes {
 
 /// A scalar of the exchange from 32 random bytes: reduced into the group order, refused if 0 or 1.
 fn secret_scalar(random: &[u8]) -> Result<Scalar, WpaError> {
-    let s = <Scalar as Reduce<U256>>::reduce_bytes(&field(random));
+    let s = <Scalar as Reduce<FieldBytes>>::reduce(&field(random));
     if s == Scalar::ZERO || s == Scalar::ONE {
         return Err(WpaError::BadSae);
     }
@@ -107,7 +107,7 @@ fn secret_scalar(random: &[u8]) -> Result<Scalar, WpaError> {
 
 /// The x and y coordinates of a point (64 bytes); the point at infinity has none.
 fn coordinates(p: &ProjectivePoint) -> Option<[u8; 64]> {
-    let e = p.to_affine().to_encoded_point(false);
+    let e = p.to_affine().to_sec1_point(false);
     let mut out = [0u8; 64];
     out[..32].copy_from_slice(e.x()?);
     out[32..].copy_from_slice(e.y()?);
@@ -221,12 +221,12 @@ impl Sae {
         let peer_scalar = peer_scalar
             .filter(|s| *s != Scalar::ZERO && *s != Scalar::ONE)
             .ok_or(WpaError::BadSae)?;
-        let encoded = EncodedPoint::from_affine_coordinates(
+        let encoded = Sec1Point::from_affine_coordinates(
             &field(element_bytes),
             &field(&element_bytes[32..]),
             false,
         );
-        let peer_element: Option<AffinePoint> = AffinePoint::from_encoded_point(&encoded).into();
+        let peer_element: Option<AffinePoint> = AffinePoint::from_sec1_point(&encoded).into();
         let peer_element = peer_element.ok_or(WpaError::BadSae)?;
         // a reflection of our own commit proves nothing about the password
         if peer_scalar == self.scalar || element_bytes == self.element {
