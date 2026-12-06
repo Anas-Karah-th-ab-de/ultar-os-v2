@@ -307,10 +307,17 @@ impl DesktopApp {
                 Ok(already) => self.started(&app, &open, already),
                 // The app cannot take that place: say so (the launcher stays usable).
                 Err(PortError::Refused) => {
+                    eprintln!("ultar-desktop: launch {app}: refused by the launcher");
                     self.shell.d.notes.post_local(&app, now);
                     self.rebuild(Outcome::surfaces())?;
                 }
+                // No answer in time: the launcher is there and may still start it (its
+                // window comes); the bar stays usable.
+                Err(PortError::Slow) => {
+                    eprintln!("ultar-desktop: launch {app}: no answer from the launcher in time");
+                }
                 Err(PortError::Unavailable) => {
+                    eprintln!("ultar-desktop: launch {app}: launcher unavailable");
                     self.shell.d.presence.launcher = false;
                     self.rebuild(Outcome::surfaces())?;
                 }

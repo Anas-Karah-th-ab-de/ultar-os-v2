@@ -116,6 +116,8 @@ fn read_services(link: &Link, d: &mut Desktop) {
 /// still registering at the first start) was missing there until the next sign-in.
 fn read_apps(link: &Link, d: &mut Desktop) {
     if let Ok(ids) = link.ports.installed() {
+        // the launcher answers (again): a start it was too slow for disabled nothing for good
+        d.presence.launcher = true;
         if !ids.is_empty() {
             d.catalog = ids
                 .iter()
