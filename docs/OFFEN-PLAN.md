@@ -52,12 +52,12 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P2.2 | GPU, NPU, USB4, iwl, nvidia: eigene DMA-Rechte | offen | Übergangsliste mit ganzem RAM (`iommu/dma.rs`) (→ PR #28); Host-Simulatoren mit Fehlerfällen gibt es für GT (141), NPU (41), USB4 (22) |
 | P2.3 | xHCI, NVMe, AHCI, HDA, Netz, virtio: eigene DMA-Rechte, Timeouts | weitgehend | `dma_alloc` je Gerät, Fristen beim Warten · fehlt: Reset zur Laufzeit, xHCI-Unterbrechung (4.7b), Fehler-Simulation; PCIe: AER nur gelesen, kein Hotplug |
 | P3.1 | Secure Boot | offen | kein Code (S8): signierter Lader, eigene PK/KEK/db, TPM-Messung |
-| P3.2 | Signaturprüfung der Startteile | teilweise | System per signierter `verity.conf` (`verity.rs` `open_root`) · fehlt: Kern und Lader signiert und geprüft |
+| P3.2 | Signaturprüfung der Startteile | erledigt (QEMU, 06.12.) | Lader prüft Kern und `RESCUE.EFI` per Ed25519-Anhang (`ultar-verity` `kernsig.rs`, Lader `image.rs`) vor dem Start; `startbild-signatur.sh` STARTBILD: ALLES OK (17 Prüfungen) in `ci.sh` · Lader selbst ungeprüft → P3.1 |
 | P3.3 | Downgrade-Schutz | teilweise | Rollback-Index im Updater und Kern · Zähler nur auf `ultar-data`, nicht in TPM/EFI-Variable (7.3d) |
 | P3.4 | Schlüsselverwaltung | teilweise | Rotationskette der Update-Schlüssel (`keys.rs`), `ultar-signd` · fehlt: Hauptschlüssel offline mit Unterschlüsseln, Ablauf, Widerruf; Update-Schlüssel als Datei (2.15) |
-| P3.5 | Integrität des Kerns | teilweise | Verity für das System (`ab-test.sh`), Bauprüfung `check-kern-verity.sh` · Kern-Binary beim Start ungeprüft |
+| P3.5 | Integrität des Kerns | teilweise | Kern-Abbild beim Start signaturgeprüft (P3.2), System per Verity · fehlt: Versionsvergleich beim Start (P3.3), Schlüsselrotation im Lader (P3.4) |
 | P3.6 | Schutz der Systemkonfiguration | teilweise | `/etc` auf der Verity-Partition · Einstellungen und Zustand auf `/data` ohne Integritätsschutz |
-| P3.7 | Recovery-Boot | teilweise | A/B-Rückfall, Wachhund, Lader springt auf `RESCUE.EFI` · kein Bau eines Rettungsabbilds |
+| P3.7 | Recovery-Boot | erledigt (QEMU, 06.12.) | `RESCUE.EFI` (Release-Kern, Rolle rescue, signiert) von `make-vmware.sh` gebaut; Rückfall A → B (bestätigt) → Rettung → Firmware; `ab-test.sh` 58 Prüfungen, `installer-e2e.sh` ok · Rettungskonsole ohne Entwicklerzugang nicht im Test geprüft |
 | P3.8 | Fehler bei ungültiger Signatur | erledigt | QEMU: Release G in `ab-test.sh` fällt zurück; `verify_failures.rs` |
 | P4.1 | Kern-Tests bei jedem Commit | erledigt | Job `kernel` → `tools/kern-test/ci.sh` (push/PR auf `main`) |
 | P4.2 | Treibertests | teilweise | Host-Tests in `ci.sh`, QEMU-Geräte · fehlt: Gerätefehler-Simulation je Treiber, `fremd-platten.sh` (9.10e) |
