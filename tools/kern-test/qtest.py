@@ -68,3 +68,9 @@ if rc is None:
     time.sleep(0.5); rc = p.poll()
 print(f"\nQEMU-ENDE: {'selbst ' + str(rc) if rc is not None else 'lief noch'}", flush=True)
 p.kill()
+# wait until QEMU is gone: it holds a write lock on the image, and the next run of the same image
+# (vmware-like.sh, ci.sh) fails with "Failed to get write lock" while it still ends
+try:
+    p.wait(timeout=30)
+except subprocess.TimeoutExpired:
+    pass
