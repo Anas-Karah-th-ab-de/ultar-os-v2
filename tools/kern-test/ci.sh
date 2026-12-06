@@ -154,6 +154,13 @@ if grep -aq "GERAETETEST: ALLES OK" "$MLOG" && grep -aq "alle Geräte haben eine
 else
   echo "FAIL  GERAETETEST with many devices (device table ${big:-0} bytes)"; grep -aE "FEHLER|GERAETETEST" "$MLOG" | tail -20; exit 1
 fi
+# IOMMU fault injection (emulated VT-d): blocked DMA reported by the fault event, unconfirmed invalidations
+# hold memory back or stop the device (tools/kern-test/iommu-fehler.sh, log out/iommu-fehler.log).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/iommu-fehler.sh > "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}")"
+else
+  echo "FAIL  IOMMU-FEHLER"; tail -30 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}"; exit 1
+fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"

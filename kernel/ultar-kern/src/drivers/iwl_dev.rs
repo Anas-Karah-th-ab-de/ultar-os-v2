@@ -441,6 +441,7 @@ impl Wlan {
 /// Nach dem Start der Firmware (`iwl_boot::start`): Grundeinstellungen, dann ist die Karte bereit.
 pub fn install(t: Trans) -> Result<Mac, String> {
     let mac = super::iwl_boot::mac(&t.h);
+    let (mgmt_q, data_q) = (TxQ::alloc(&t.h)?, TxQ::alloc(&t.h)?);
     let mut w = Wlan {
         t,
         mac,
@@ -448,8 +449,8 @@ pub fn install(t: Trans) -> Result<Mac, String> {
         scanning: false,
         scan_uid: 0,
         ap: None,
-        mgmt_q: TxQ::alloc()?,
-        data_q: TxQ::alloc()?,
+        mgmt_q,
+        data_q,
         seq: 0,
         mgmt_in: VecDeque::new(),
         rx_eth: VecDeque::new(),

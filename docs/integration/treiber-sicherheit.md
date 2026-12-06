@@ -1,0 +1,102 @@
+# Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
+
+Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät nicht belegt
+
+## Zweck
+
+Ein Treiber ist die Stelle, an der ein fremdes Stück Hardware (mit eigener Firmware) in den Kern greift. Das Modell
+legt fest, was jedes Gerät darf und was der Kern tut, wenn es sich falsch verhält: welchen Speicher es per DMA
+erreicht, wie lange der Kern auf es wartet, wie es abgeschaltet und wieder angelaufen wird und welche Prüfungen das
+belegen. Es ist Abschnitt 2 des Meilensteins PRE-PRODUCTION-READY (`docs/OFFEN-PLAN.md`); der Beleg am Gerät folgt
+in HARDWARE-VALIDATION (`docs/TREIBER-STAND.md` B14).
+
+## Aufbau
+
+Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`):
+
+1. **DMA nur über die IOMMU.** Eigene Puffer kommen aus `iommu::dma_alloc` (in der Domäne des Geräts eingetragen) und
+   gehen über `iommu::dma_free` zurück (erst aus der Domäne, IOTLB geleert, dann an den Allokator; unbestätigt →
+   Quarantäne). Fremder Speicher (Programmpuffer von GPU und NPU) nur über `dma_map`/`dma_unmap`; ein unbestätigtes
+   oder fehlerhaftes Austragen schaltet den Bus-Master des Geräts ab (`iommu.md`, V2b). Kein Gerät bekommt den ganzen
+   RAM. Durchgesetzt von der Regel `dma` in `ultar-check` (`integration/ultar-check.md`): ein Aufruf des
+   Seitenallokators (`mem::alloc_pages`, `mem::free_run` …) in `drivers/` oder `svcdev/` ist ein Fehler, außer mit
+   einem Kommentar `// NOT-DMA:` (reiner CPU-Speicher; heute zwei Stellen, s. unten).
+2. **Jedes Warten auf das Gerät hat eine Zeitgrenze** (`uptime_ms`/`uptime_ns` oder Zähler) und endet mit einem
+   Fehler statt zu hängen.
+3. **DMA-Fehler des Geräts** meldet die IOMMU per Unterbrechung (`iommu/fault.rs`, V3): die ersten 8 je Gerät
+   stehen im Protokoll, ab 32 („Fehlersturm“) wird der Bus-Master des Geräts abgeschaltet.
+4. **Abschalten:** ein Treiber mit `can_remove`/`remove` setzt das Gerät zurück, danach schaltet die Geräteschicht
+   Bus-Master und Dekodierung ab (`devices/mod.rs` `unbind`). Ein Treiber ohne diesen Weg wird nie gelöst. Beim
+   Ausschalten und Neustart meldet der Kern den NVMe-Platten das Abschalten (`nvme::herunterfahren`); jeder Neustart
+   ist ein Kaltstart über die Firmware (`power.rs`), Geräte laufen also nie in einen neuen Kern hinein.
+5. **Fehlgeschlagenes Einrichten:** der Bus-Master bleibt an (ein abgeschaltetes Grafikgerät nähme der
+   Firmware-Anzeige das Bild), aber die Domäne enthält nur die Puffer des Treibers und die RMRR des Geräts – es
+   erreicht nichts anderes.
+
+Code: `kernel/ultar-kern/src/iommu/dma.rs`, `iommu/fault.rs`, `driver.rs`, `devices/mod.rs`, die Treiber unter
+`kernel/ultar-kern/src/drivers/`; Regel: `tools/ultar-check/src/rules/dma.rs`.
+
+## Verhalten und Grenzen
+
+Stand je Treiber (Code-Durchsicht 06.12.2026; „Fehlerfälle“ = Host-Tests, deren Name einen Fehler, eine
+Zeitüberschreitung oder eine Ablehnung prüft):
+
+| Treiber | DMA-Rechte | Zeitgrenzen | Abschalten | Reset/Wiederanlauf | Prüfung mit Fehlern |
+|---|---|---|---|---|---|
+| NVMe (`nvme.rs`) | eigene Domäne, Warteschlangen und Datenpuffer aus `dma_alloc` | CSTS mit CAP.TO, Befehle mit `poll(end)`, Unterbrechung mit Frist (`irqwait.rs`) | kein `remove`; Shutdown-Meldung beim Ausschalten (3 s) | keiner zur Laufzeit (Fehler → E/A-Fehler); Startwächter für die Unterbrechung (`disk_irq.rs`) | QEMU (q35-nvme, Wächter `trying`→`failed`) |
+| AHCI (`gen_ahci.rs`) | eigene Domäne, `dma_alloc` | `wait(cond, ms)` | kein `remove` | Controller-Reset beim Einrichten (Frist); zur Laufzeit keiner | QEMU (q35-ahci) |
+| virtio blk/net/rng/gpu | eigene Domäne, `dma_alloc`; ACCESS_PLATFORM | `wait`/`wait_for` mit ms; Status-Reset höchstens 10⁶ Lesungen | virtio-net: `remove` (Reset); sonst keiner | keiner | QEMU: `iommu-fehler.sh` (rng: Zugriff außerhalb blockiert und gemeldet, unbestätigtes Austragen → Bus-Master aus) |
+| e1000/e1000e (`gen_intel_eth.rs`) | eigene Domäne, `dma_alloc`; seit 06.12. auch Rückgabe über `dma_free` (vorher am IOMMU vorbei, s. unten) | `wait` mit ms | `remove`: RX/TX aus, Unterbrechungen maskiert, Gerätereset (500 ms) | keiner | QEMU (NETZ e1000/e1000e, Kabel raus/rein) |
+| vmxnet3 | eigene Domäne, `dma_alloc` | Senden mit Frist | `remove` (Reset) | keiner | QEMU (NETZ vmxnet3) |
+| E610 (`gen_ixgbe.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Verbindung neu aushandeln | kein QEMU-Modell; Gerät (VFIO) |
+| WLAN (`gen_iwl`, `iwl_*.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Firmware-Wiederanlauf nach Absturz (`gen_iwl::restart`) | Host 22 Tests (1 Fehlerfall); Gerät |
+| HDA (`gen_hda.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | QEMU (intel-hda) |
+| xHCI + USB-Klassen | **eine** Domäne für alle USB-Geräte des Controllers, `dma_alloc` | `wait_for` mit ms | USB-Geräte: Abbau je Klasse beim Abziehen (`dma_free`); Controller: kein `remove` | Port-Reset; Bluetooth setzt angehaltene Endpunkte zurück (`bt::recover`) | QEMU (Abziehen/Anstecken über den Monitor, GERAETETEST-USB) |
+| USB4 (`usb4.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | Host 22 Tests (3 Fehlerfälle, Tunnel in der Simulation) |
+| Intel-Grafik (`intel_display/`) | eigene Domäne: GuC-/GGTT-Puffer und Seitentabellen aus `dma_alloc`, Programmspeicher über `dma_map`/`dma_unmap` (fail-closed), Stolen Memory über RMRR | Schritt 0,5 s, Stopp 3 s, Auftrag 5 s; vblank mit Frist | GT-Stopp gibt allen Programmspeicher aus der Domäne zurück (`gt_vm::free_all`), dann GuC-Reset; Anzeige: kein `remove` | Auftrag über 5 s → Warteschlange angehalten, Speicherauszug (`gt_hang.rs`); Startwächter | Host 142 (`intel-gt`, 23 Fehlerfälle) + 167 (`intel-display`, 22) |
+| NPU (`intel_npu/`) | eigene Domäne: Firmware-/Kernpuffer aus `dma_alloc`, Programmpuffer über `dma_map`; ein überschriebener alter Eintrag wird ausgetragen, sonst NPU-DMA aus | `Hw::wait` und `wait_job` mit Frist | Abschalten gibt den Speicher zurück (außer Puffern offener Programme) | Firmware-Neustart (0,45 s, Puffer bleiben); Fehlzugriff eines Programms bricht den Auftrag ab; Startwächter | Host 41 (8 Fehlerfälle); Gerät über VFIO (03.12.) |
+| NVIDIA (`nvidia/`, `nvidia_display.rs`) | eigene Domäne, `dma_alloc` | mit Frist | – (nur Erkennung, schreibt kein Register) | – | Code |
+| SD-Karte (`gen_sdhci.rs`) | kein DMA (PIO) | mit Frist | kein `remove` | Controller-Reset beim Einrichten | – |
+
+* **Lücke vom 06.12. geschlossen:** `gen_intel_eth` gab seine Ringe und Puffer (aus `dma_alloc`) beim Abbau mit
+  `mem::free_run` zurück – die Seiten blieben in der Domäne des Geräts eingetragen und gingen trotzdem an den
+  Allokator (nächster Besitzer per DMA erreichbar). Jetzt `iommu::dma_free`. Gefunden mit der neuen Regel `dma`.
+  Ebenso (Commit eeb9848b) die bekannten Pfade der GPU (`gt_mem.rs`: GGTT-Puffer und Seitentabellen) und der NPU
+  (`intel_npu/hw.rs` `KMem`).
+* **Begründete Ausnahmen der Regel `dma`:** `virtio_rng.rs` `dma_probe` (eine Seite absichtlich außerhalb der
+  Domäne – die Prüfung belegt, dass das Gerät sie nicht erreicht; wird nie zurückgegeben); `gen_xhci/dl3/mirror.rs`
+  `picture` (Bildspeicher, den nur die CPU liest).
+* **Zeitgrenzen:** alle 62 `while`/`loop` der Kerntreiber durchgesehen. Warten auf Hardware hat überall eine Frist.
+  Ohne Frist sind nur Schleifen über Ringe, deren Ende der Treiber oder ein Zähler des Geräts bestimmt
+  (`vmxnet3` `reap_tx`/`recv`, `ps2maus` `abholen` über die VMware-Hintertür, `iwl_trans` `take`): ein Gerät, das
+  ohne Ende neue Einträge meldet, hielte dort den Kern fest. Bei paravirtuellen Geräten ist der Wirt ohnehin
+  vertrauenswürdig; für echte Geräte ist das ein offener Punkt.
+* **Abschalten zur Laufzeit** gibt es nur für virtio-net, e1000/e1000e und vmxnet3 (und für USB-Geräte hinter dem
+  xHCI). Alle anderen Treiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
+* **Reset zur Laufzeit** (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
+  NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.
+* **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
+* **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping) ist aus: ein Gerät kann MSI-Nachrichten fälschen.
+
+## Prüfung
+
+```bash
+cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
+bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
+cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 45 Tests, u. a. Fehlerspeicher und Fehlersturm
+```
+
+* 06.12.2026, `ultar-check all`: ok (Regel `dma` ohne Befund nach dem Fix in `gen_intel_eth` und den zwei
+  `NOT-DMA`-Begründungen); Test `drivers_take_device_memory_only_from_the_iommu` in `tests/code_rules.rs`.
+* 06.12.2026, QEMU (TCG, `intel-iommu,intremap=off,caching-mode=on`, virtio mit `iommu_platform=on`):
+  `iommu-fehler.sh` → `IOMMU-FEHLER: ALLES OK` (Einzelheiten `iommu.md`, Prüfung); darin der Abbau der e1000
+  (zweimal lösen und binden): die Zahl der eingetragenen DMA-Puffer bleibt gleich. Gegenprobe mit dem alten Abbau
+  (`mem::free_run`): 24 → 32 Puffer, die Prüfung schlägt an.
+* Nicht belegt: Fehlersturm (32 Fehler) in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
+  nicht, falsche Länge, Endlos-Ring) außer den Host-Tests von GPU, NPU, USB4, WLAN.
+
+## Offen
+
+- OFFEN-PLAN 7.18 – Abbau, Reset zur Laufzeit und Gerätefehler-Simulation je Treiber; Endlos-Ringe begrenzen; AER
+  auswerten.
+- OFFEN-PLAN 7.12 – Beleg am Gerät (B14).

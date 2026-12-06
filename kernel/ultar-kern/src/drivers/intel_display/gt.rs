@@ -126,7 +126,6 @@ fn ctb_and_jobs(
 }
 
 /// What a load keeps until the GuC is back in reset: buffers and page tables.
-#[derive(Default)]
 pub(super) struct Memory {
     pub(super) bufs: Vec<GgttBuf>,
     pub(super) tables: TableMem,
@@ -135,6 +134,11 @@ pub(super) struct Memory {
 }
 
 impl Memory {
+    /// Nothing yet; buffers and tables will be DMA memory of `dev`.
+    pub(super) fn new(dev: &Device) -> Memory {
+        Memory { bufs: Vec::new(), tables: TableMem::new(dev.dma_dev()), ads: 0 }
+    }
+
     /// Gives everything back (the GuC is in reset and no engine runs).
     pub(super) fn release(self, dev: &mut Device) {
         for b in self.bufs {
@@ -330,7 +334,7 @@ fn upload(
 ) -> Result<Loaded, String> {
     let layout = wopcm::init(&mut dev.mmio, wopcm::MTL_WOPCM_SIZE, img.upload_size(), 0)
         .map_err(|e| format!("{e}"))?;
-    let mut mem = Memory::default();
+    let mut mem = Memory::new(dev);
     let result = load(dev, file, img, layout.size, stage, &mut mem);
     // the GuC must not keep running on buffers that are about to be freed
     if let Err(e) = guc::reset(&mut dev.mmio) {

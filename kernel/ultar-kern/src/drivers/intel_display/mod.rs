@@ -29,6 +29,7 @@ pub mod gt_slpc;
 pub mod gt_start;
 pub mod gt_uapi;
 pub mod gt_userptr;
+pub mod gt_vm;
 pub mod guard;
 pub mod hdmi;
 pub mod mmio;

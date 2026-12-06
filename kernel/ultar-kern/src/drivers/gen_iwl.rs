@@ -47,6 +47,8 @@ struct Found {
     gp_cntrl: u32,
     if_config: u32,
     bar: u64,
+    /// The card as the IOMMU knows it: its DMA buffers go into its domain.
+    dma: crate::iommu::DmaDev,
     boot: Option<String>,
 }
 
@@ -80,6 +82,7 @@ impl Driver for Drv {
             gp_cntrl: r(CSR_GP_CNTRL),
             if_config: r(CSR_HW_IF_CONFIG),
             bar: bar.addr,
+            dma: crate::iommu::DmaDev::of(d),
             boot: None,
         };
         crate::kprintln!(
@@ -134,7 +137,7 @@ pub fn text() -> String {
 }
 
 /// Karte, Firmware und PNVM der laufenden Karte – für den Wiederanlauf nach einem Firmware-Absturz.
-type Live = (u64, alloc::sync::Arc<Vec<u8>>, Option<alloc::sync::Arc<Vec<u8>>>);
+type Live = (u64, crate::iommu::DmaDev, alloc::sync::Arc<Vec<u8>>, Option<alloc::sync::Arc<Vec<u8>>>);
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 
 /// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
@@ -163,13 +166,13 @@ pub fn after_mount() {
         crate::kprintln!("[wlan] {}: start with {path}", f.pci);
         let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
         let first = !crate::drivers::iwl_dev::present();
-        let mut r = bring_up(f.bar, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
+        let mut r = bring_up(f.bar, f.dma, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
         if first && crate::drivers::iwl_dev::present() {
             let mac = crate::drivers::iwl_dev::mac().unwrap_or_default();
             crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_net::WlanNet::new(mac)));
             crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
             r += "wlan0 ready\n";
-            *LIVE.lock() = Some((f.bar, data, pnvm));
+            *LIVE.lock() = Some((f.bar, f.dma, data, pnvm));
             running.push(f.pci.clone());
         }
         f.boot = Some(r);
@@ -185,8 +188,8 @@ pub fn after_mount() {
 }
 
 /// Firmware starten und – für die Karte im Betrieb (`install`) – die Grundeinstellungen setzen.
-fn bring_up(bar: u64, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
-    let (mut r, live) = crate::drivers::iwl_boot::start(bar, fw, pnvm);
+fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
+    let (mut r, live) = crate::drivers::iwl_boot::start(bar, dma, fw, pnvm);
     for l in r.lines() {
         crate::kprintln!("[wlan] {l}");
     }
@@ -201,9 +204,9 @@ fn bring_up(bar: u64, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
 
 /// Wiederanlauf der Karte im Betrieb nach einem Firmware-Absturz (aus der Netzabfrage).
 pub fn restart() {
-    let Some((bar, fw, pnvm)) = LIVE.lock().clone() else { return };
+    let Some((bar, dma, fw, pnvm)) = LIVE.lock().clone() else { return };
     crate::kprintln!("[wlan] Firmware-Wiederanlauf");
-    bring_up(bar, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
+    bring_up(bar, dma, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
 }
 
 /// CSR_HW_RF_ID der Karte an `bar`.

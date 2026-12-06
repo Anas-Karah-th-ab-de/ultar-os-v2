@@ -92,6 +92,8 @@ impl Runtime {
 
     /// Puts the GuC into reset and gives all memory back.
     fn shut_down(mut self, dev: &mut Device) {
+        // the programs' memory out of the GPU's IOMMU domain while the GuC still invalidates
+        super::gt_vm::free_all(dev, &mut self);
         if let Err(e) = guc::reset(&mut dev.mmio) {
             crate::kprintln!("[intel-gt] GuC reset: {e}");
         }
@@ -174,7 +176,7 @@ pub fn start(dev: &mut Device) -> Result<String, String> {
     let mut fwk = Forcewake::new(0);
     fwk.get(&mut dev.mmio, Domain::Gt)
         .map_err(|e| format!("GT forcewake: {e}"))?;
-    let mut mem = Memory::default();
+    let mut mem = Memory::new(dev);
     let (ct, words, what) = match load(dev, &mut mem) {
         Ok(parts) => parts,
         Err(e) => {
