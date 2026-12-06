@@ -6,6 +6,7 @@
 //! Interrupts and hung jobs: `gt_irq.rs`, `gt_hang.rs`; user pointers: `gt_userptr.rs`.
 
 use super::device::Device;
+use super::gt_dma;
 use super::gt_mem::GgttBuf;
 use super::gt_run::{Runtime, RUNTIME};
 use alloc::collections::BTreeMap;
@@ -424,23 +425,9 @@ impl Backend for Gpu {
         if let Some(n) = PAT_ASKED.get(pat as usize) {
             n.fetch_add(pages.len() as u64, Ordering::Relaxed);
         }
-        // the program's pages into the GPU's IOMMU domain before its own tables point at them;
-        // they leave it again with `vm_unmap` / `vm_free` (the binding keeps them alive till then)
-        let runs = ultar_iommu::space::runs_of(pages);
-        if !crate::iommu::dma_map(dev.dma_dev(), &runs) {
-            return Err(Errno::NoMem);
-        }
         // what the program asked for (the logic refused attributes that do not fit how the CPU
-        // maps the buffer)
-        let huge = match space.map_cached(&mut rt.mem.tables, va, pages, pat) {
-            Ok(h) => h,
-            Err(_) => {
-                // nothing of the range may stay in the tables without its pages in the domain
-                let _ = space.unmap(&mut rt.mem.tables, va, pages.len() as u64);
-                let _ = crate::iommu::dma_unmap(dev.dma_dev(), &runs);
-                return Err(Errno::NoMem);
-            }
-        };
+        // maps the buffer), its pages in the GPU's IOMMU domain first
+        let huge = gt_dma::bind(dev, space, &mut rt.mem.tables, va, pages, pat)?;
         HUGE_ENTRIES.fetch_add(huge as u64, Ordering::Relaxed);
         // in a scratch space the engines may hold the translation to nothing that was there
         // before (Linux invalidates after every bind of such a space)
@@ -466,42 +453,18 @@ impl Backend for Gpu {
         let (dev, rt) = self.parts()?;
         quiesce(rt);
         let space = rt.programs.vms.get_mut(&vm).ok_or(Errno::NoEnt)?;
-        // the memory behind the range, before the entries go (what `vm_map` entered into the
-        // IOMMU domain for it)
-        let mut runs: Vec<(u64, u64)> = Vec::new();
-        for i in 0..pages {
-            if let Some(p) = space.lookup(&mut rt.mem.tables, va + i * 4096) {
-                match runs.last_mut() {
-                    Some(r) if r.1 + 1 == p >> 12 => r.1 = p >> 12,
-                    _ => {
-                        if !crate::mem::try_reserve(&mut runs, 1) {
-                            return Err(Errno::NoMem);
-                        }
-                        runs.push((p >> 12, p >> 12));
-                    }
-                }
-            }
-        }
-        space
-            .unmap(&mut rt.mem.tables, va, pages)
-            .map_err(|_| Errno::Inval)?;
-        let gpu = invalidate(dev, rt);
-        // out of the IOMMU domain as well – whatever the GPU's own caches still hold, it reaches
-        // the pages no more. Not confirmed: the GPU's bus mastering is off; the binding (and with
-        // it the memory) stays, because the request fails
-        let iommu = crate::iommu::dma_unmap(dev.dma_dev(), &runs).map_err(|_| Errno::Busy);
-        gpu.and(iommu)
+        let runs = gt_dma::unbind(space, &mut rt.mem.tables, va, pages)?;
+        // the memory leaves the IOMMU domain once the GPU's caches no longer translate to it
+        invalidate(dev, rt).and(gt_dma::leave(dev, &runs))
     }
 
     fn vm_free(&mut self, vm: u32) {
         let Ok((dev, rt)) = self.parts() else { return };
         if let Some(space) = rt.programs.vms.remove(&vm) {
-            // the memory the space still maps leaves the IOMMU domain (the bindings and with them
-            // the memory go when this returns; not confirmed: the GPU's bus mastering is off)
+            // nothing may translate through these tables or to the memory behind them any more
             let runs = space.mapped(&mut rt.mem.tables);
-            // nothing may still translate through these tables when their pages are reused
             let _ = invalidate(dev, rt);
-            let _ = crate::iommu::dma_unmap(dev.dma_dev(), &runs);
+            let _ = gt_dma::leave(dev, &runs);
             rt.mem.tables.free(space.table_pages());
         }
     }
