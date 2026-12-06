@@ -481,7 +481,7 @@ fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
         Ok(()) => Some(()),
         Err(e) => {
             // the caller only knows "Schreibfehler": the device's own reason goes to the log
-            crate::kprintln!("[ext4] Gerät {disk} LBA {lba} ({} B): {e}", data.len());
+            crate::kprintln!("{}", crate::msg::ext4_device_write(disk, lba, data.len(), &e));
             None
         }
     }

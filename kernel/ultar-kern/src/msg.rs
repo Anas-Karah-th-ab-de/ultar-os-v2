@@ -53,3 +53,8 @@ pub const WATCHDOG_LOCKED: &str = "[wachhund] Neustart durch den Wachhund ist vo
 pub const WATCHDOG_REFUSED: &str = "[wachhund] Zeitgeber nimmt keinen Wert an – aus";
 /// Boot line: the watchdog is armed; followed by version, port and seconds.
 pub const WATCHDOG_ARMED: &str = "[wachhund] Hardware-Wachhund aktiv: Neustart, wenn der Kern nicht mehr antwortet";
+
+/// A block device refused a write of the ext4 writer: device, first sector, size and the device's reason.
+pub fn ext4_device_write(disk: usize, lba: u64, len: usize, why: &str) -> alloc::string::String {
+    alloc::format!("[ext4] Gerät {disk} LBA {lba} ({len} B): {why}")
+}
