@@ -20,6 +20,10 @@ static ABSOLUT: AtomicBool = AtomicBool::new(false);
 /// ein Kern holt gerade vmmouse-Daten ab (`abfragen`): Status lesen und Daten holen gehören zusammen
 static ABFRAGE: AtomicBool = AtomicBool::new(false);
 
+/// Die Tastenwechsel seit der letzten Abfrage (`eingabe::pumpen`), in ihrer Reihenfolge: der
+/// letzte Stand allein verlor einen Klick, dessen Drücken und Loslassen zwischen zwei Abfragen kamen
+static WECHSEL: spin::Mutex<ultar_zeiger::Folge> = spin::Mutex::new(ultar_zeiger::Folge::new());
+
 static mut PAKET: [u8; 3] = [0; 3];
 
 const VMW_MAGIC: u32 = 0x564D_5868;
@@ -126,8 +130,29 @@ fn abholen() {
             t |= 4;
         }
         TASTEN.store(t, Ordering::Relaxed);
+        merken(t);
         EREIGNIS.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// Nimmt den Stand eines Pakets in die Folge der Tastenwechsel auf. Nie wartend: auch der
+/// Zeitgeber eines Kerns pumpt (`proc` → `socket::poll`), mitten in einer Abfrage dieses Kerns;
+/// ist die Folge gerade belegt, bleibt dieser Wechsel nur im letzten Stand (wie bisher jeder).
+fn merken(tasten: u8) {
+    let stand = ultar_zeiger::Stand { x: X.load(Ordering::Relaxed), y: Y.load(Ordering::Relaxed), tasten };
+    if let Some(mut folge) = WECHSEL.try_lock() {
+        folge.paket(stand);
+    }
+}
+
+/// Der älteste Tastenwechsel, den noch niemand gemeldet hat (nie wartend, siehe `merken`).
+pub fn wechsel() -> Option<ultar_zeiger::Stand> {
+    WECHSEL.try_lock()?.naechster()
+}
+
+/// Verwirft die wartenden Tastenwechsel (ein Programm übernimmt die Eingabe).
+pub fn wechsel_verwerfen() {
+    WECHSEL.lock().leeren();
 }
 
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
@@ -257,6 +282,7 @@ pub fn byte(b: u8) {
         X.store(x, Ordering::Relaxed);
         Y.store(y, Ordering::Relaxed);
         TASTEN.store(f & 7, Ordering::Relaxed);
+        merken(f & 7);
         EREIGNIS.fetch_add(1, Ordering::Relaxed);
     }
 }

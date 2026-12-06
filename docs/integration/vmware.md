@@ -140,6 +140,13 @@ opens); reproduced in QEMU with the same disk and only emulated devices (`tools/
 * The kernel's own installer no longer builds this disk; `make-vmware.sh` uses `ultar-install-headless`
   (`docs/integration/installer-boot.md`).
 
+* PS/2 mouse and VMware absolute pointer are polled (no IRQ 12). Every packet is taken in; each change of
+  the buttons between two polls is kept (`drivers/kernel/zeiger`, at most 32) and reported in order, so a
+  press and release that both fall between two polls still give a click (before 2026-12-06 only the last
+  state counted and such a click was lost: the gate's sporadic "… did not open" in the ps2 variant).
+* The gate exports the guest log with the machine's chain key (`ulog export --key-file`); without it the
+  export showed `records: 0`.
+
 ## Verification
 
 ### Kernel gate `tools/kern-test/vmware-like.sh`

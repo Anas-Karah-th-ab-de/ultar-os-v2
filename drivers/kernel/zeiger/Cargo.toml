@@ -1,0 +1,16 @@
+[package]
+name = "ultar-zeiger"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Tastenwechsel einer abgefragten Maus (PS/2, vmmouse) als reine Logik: jedes Drücken und Loslassen erreicht die Programme, auch wenn beide zwischen zwei Abfragen kamen - no_std, ohne Hardwarezugriff"
+
+[lib]
+name = "ultar_zeiger"
+path = "src/lib.rs"
+
+[dependencies]
+
+# eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
+[workspace]
