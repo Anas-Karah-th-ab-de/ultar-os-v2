@@ -38,6 +38,9 @@ done
 mkdir -p "$WORK/data/foreign"
 "${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
 cp "$AREA/mousepad.deb" "$WORK/data/mousepad.deb"
+# as on a device, the service's area and the package belong to root: the service runs as root without
+# FILE_ADMIN (no DAC override), so a directory owned by the runner's user would refuse its inbox (EACCES)
+"${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/mousepad.deb"
 size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
 # every block group initialised (no uninit_bg/metadata_csum): the kernel's allocator takes free blocks
 # from initialised groups only, and `-d` fills the first ones
