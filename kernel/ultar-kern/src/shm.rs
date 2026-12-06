@@ -86,6 +86,22 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
     Some(at)
 }
 
+/// `mmap(MAP_SHARED | MAP_ANONYMOUS)`: a memory object nobody can name (as the shmem file behind such a
+/// mapping on Linux), mapped shared – the process and every child it makes afterwards see the same bytes.
+/// Its pages are taken at once (the object's pages are real when mapped); without memory: `ENOMEM`.
+pub fn anon_shared(addr: u64, len: u64, prot: u64, flags: u64) -> i64 {
+    let obj = MemObj::new(false);
+    if let Err(e) = obj.set_size(len) {
+        return if e == -27 { -ENOMEM } else { e };
+    }
+    // the object may be written (a later mprotect may ask for it, as on Linux); the pages get `prot`
+    let at = map(addr, len, flags, Backing::of(Arc::new(obj), true, 0));
+    if at > 0 && prot & (PROT_WRITE | PROT_EXEC) != PROT_WRITE {
+        let _ = crate::syscall::mprotect(at as u64, len, prot);
+    }
+    at
+}
+
 /// Map `what` (shared) at a new or fixed address.
 pub(crate) fn map(addr: u64, len: u64, flags: u64, what: Backing) -> i64 {
     let Some(frames) = what.frames(len) else { return -ENOMEM };

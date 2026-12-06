@@ -92,6 +92,7 @@ mod socket;
 mod syscall;
 mod trap;
 mod trybuf;
+mod zuteilfehler;
 mod uds;
 mod verbund;
 mod vmplace;

@@ -1,6 +1,6 @@
 # Ultar kernel – compositor gaps K1–K13, device node modes, input hot-plug
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`fenstertest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); device: `ultar-devd-seat` as user 848 (2026-12-05)
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`) · Evidence: QEMU (`fenstertest`, `geraete-hotplug.py`, `devd-qemu.sh`, `sysfuzz.sh` in `ci.sh`); device: `ultar-devd-seat` as user 848 (2026-12-05)
 
 ## Purpose
 
@@ -40,11 +40,15 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   instead of `ENOMEM`.
 * `paging/shared.rs`: a shared mapping puts the object's pages into the page table without the ownership bit, so
   unmapping or the end of the address space never frees them; `AddrSpace.shared` keeps the object (or the
-  framebuffer) per mapping and counts it in the object. `fork` maps the same pages in the child.
+  framebuffer) per mapping and counts it in the object. `fork` maps the same pages in the child, each page with
+  the rights it has in the parent; a mapping partly unmapped or partly `mprotect`ed keeps its other pages
+  (until 2026-12-06 the child lost such a mapping entirely, or got all of its pages writable when one was –
+  found by `sysfuzz`, OFFEN-PLAN P4.7).
 * Differences from Linux: shrinking an object while it is mapped is refused (`EBUSY`; Linux allows it and
   later accesses get `SIGBUS`) – no page another process can reach is ever freed. A mapping longer than the
-  object maps what exists; access beyond is `SIGSEGV`, not `SIGBUS`. `MAP_SHARED|MAP_ANONYMOUS` is still private
-  after `fork`. `mprotect` stays without effect (as before). The `memfd_create` name is not kept.
+  object maps what exists; access beyond is `SIGSEGV`, not `SIGBUS`. `MAP_SHARED|MAP_ANONYMOUS` is an unnamed memory
+  object mapped shared (`shm::anon_shared`, since 2026-12-06; before, it was private and a child's writes never
+  reached the parent); unlike Linux its pages are taken at once, so a large one fails with `ENOMEM` at `mmap`. `mprotect` stays without effect (as before). The `memfd_create` name is not kept.
 * `mremap`: shrinking stays in place; growing moves the page table entries (no copy) to a new place whose tail
   is reserved like the old range – without `MREMAP_MAYMOVE` growth is refused (`ENOMEM`; Linux may grow in
   place). A shared mapping is mapped anew from the same object and offset (e.g. after `ftruncate` grew the

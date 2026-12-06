@@ -384,6 +384,9 @@ pub struct Proc {
     /// System call filter of this thread (`None`: unfiltered). Inherited by every child, kept by
     /// `execve`, only ever narrowed (`isolation/sysfilter.rs`); checked in [`on_syscall`].
     pub sysfilter: Option<alloc::sync::Arc<ultar_sysfilter::Filter>>,
+    /// Allocation failure injection for this thread's system calls (`zuteilfehler.rs`): set only by
+    /// the kernel console command `zuteilfehler`, inherited by every child, never by a system call.
+    pub zuteilfehler: bool,
 }
 
 impl Proc {
@@ -929,7 +932,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         blocked_at: 0,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
-        sysfilter: None,
+        sysfilter: None, zuteilfehler: false,
     };
     Ok(Box::new(p))
 }
@@ -1079,6 +1082,7 @@ fn run_one() -> Option<bool> {
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
     crate::heap::set_context(crate::groups::ROOT);
     crate::heap::clear_refused();
+    crate::percpu::me().zuteilfehler = 0;
     let mut deep = None;
     {
         let mut ps = PROCS.lock();
@@ -1768,11 +1772,11 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let t1 = crate::arch::rdtsc();
     let nr = f.rax;
     // the system call filter (isolation/sysfilter.rs): one bit of the thread already looked up
-    let (killed, res, allowed) = ps
+    let (killed, res, allowed, inject) = ps
         .iter()
         .find(|p| p.pid == me)
-        .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr)))
-        .unwrap_or((None, crate::groups::ROOT, true));
+        .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr), p.zuteilfehler))
+        .unwrap_or((None, crate::groups::ROOT, true, false));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
     if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
         if let Some(p) = ps.iter().find(|p| p.pid == me) {
@@ -1793,7 +1797,11 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if !allowed {
         crate::isolation::sysfilter::refused(me, nr);
     }
+    // allocation failures are injected only inside this call (never in page faults, never for another
+    // process): the scheduler clears the mark when the call blocks or the thread ends
+    crate::percpu::me().zuteilfehler = inject as u64;
     crate::syscall::dispatch(f, allowed);
+    crate::percpu::me().zuteilfehler = 0;
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);
     crate::kernspeed::syscall_nr(nr, run);

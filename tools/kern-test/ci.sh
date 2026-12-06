@@ -55,6 +55,11 @@
 #   5o. the system call filter per process (filtertest, FILTERTEST: ALLES OK): the profile "app" refuses mount,
 #       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
 #       it only narrows, and random calls with random arguments under it do not stop the kernel,
+#   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
+#       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
+#       ext4 directories changed under refusal stay consistent (e2fsck clean),
+#   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
+#       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
@@ -333,6 +338,22 @@ if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n 
   bash tools/kern-test/crypt-data.sh
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
+fi
+# Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
+# never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
+ZLOG="${ZUTEIL_LOG:-$(mktemp)}"
+if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/zuteilfehler.sh > "$ZLOG" 2>&1 && grep -q "^ZUTEILFEHLER: ALLES OK" "$ZLOG"; then
+  grep -E "^(ok|skip)" "$ZLOG"; echo "ok    ZUTEILFEHLER: ALLES OK"
+else
+  echo "FAIL  ZUTEILFEHLER"; tail -40 "$ZLOG"; exit 1
+fi
+# Fuzzing of the whole system call entry (OFFEN-PLAN P4.7): a fixed and a new seed, unfiltered and under the
+# filter (sysfuzz.sh, about 1.5 minutes under TCG, ended after 290 s; the seed of a failure is in the log).
+FLOG="${SYSFUZZ_LOG:-$(mktemp)}"
+if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > "$FLOG" 2>&1 && grep -q "^SYSFUZZ: ALLES OK" "$FLOG"; then
+  grep -E "^(ok|info)" "$FLOG"; echo "ok    SYSFUZZ: ALLES OK"
+else
+  echo "FAIL  SYSFUZZ"; tail -40 "$FLOG"; exit 1
 fi
 # Resource groups: the test brings the machine to its memory limits on purpose, so it gets its own boots
 # (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log).

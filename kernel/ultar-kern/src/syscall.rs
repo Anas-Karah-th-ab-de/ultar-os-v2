@@ -2107,9 +2107,11 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     }
     crate::perm::moved(old, new);
     if !fs::unlink(old) {
-        // put things back: the old directory stays, the new one goes
-        crate::perm::moved(new, old);
-        fs::unlink(new);
+        // put things back: the old directory stays, the new one goes (never refused memory itself)
+        crate::heap::undo(|| {
+            crate::perm::moved(new, old);
+            fs::unlink(new);
+        });
         return -EROFS;
     }
     0
@@ -2144,7 +2146,7 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
         }
         Err(e) => {
             if emptied {
-                fs::mkdir(new);
+                crate::heap::undo(|| fs::mkdir(new));
             }
             e
         }
@@ -3841,6 +3843,11 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
+    // MAP_SHARED | MAP_ANONYMOUS: memory the children made after the call share (it was a private copy,
+    // so a child's writes never reached its parent – found by sysfuzz, OFFEN-PLAN P4.7)
+    if flags & 0x20 != 0 && matches!(flags & 0xf, 1 | 3) {
+        return crate::shm::anon_shared(addr, len, prot, flags);
+    }
     if flags & 0x20 == 0 && matches!(flags & 0xf, 1 | 3) {
         if let Some(r) = mmap_file_shared(addr, len, prot, flags, fd, off) {
             return r;
@@ -4139,6 +4146,8 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
             sysfilter: p.sysfilter.clone(),
+            // allocation failure injection (tests only, zuteilfehler.rs) goes to the children as well
+            zuteilfehler: p.zuteilfehler,
         }))
         })
         .and_then(|(seen, child)| {

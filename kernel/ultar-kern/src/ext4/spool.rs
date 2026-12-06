@@ -51,14 +51,14 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = match self.list(&d).into_iter().find(|e| e.0 == name).map(|e| e.1) {
+        let ino = match self.entries(&d).ok_or(super::READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1) {
             Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err("ist ein Verzeichnis"),
             Some(i) => i,
             None => {
                 self.can_add(dino)?;
                 let i = self.new_inode(0o100644, false)?;
                 if let Err(e) = self.dir_add(dino, name, i, 1) {
-                    let _ = self.free_inode(i, false);
+                    let _ = crate::heap::undo(|| self.free_inode(i, false));
                     return Err(e);
                 }
                 i
