@@ -130,7 +130,7 @@ fn detect_bytes(h: &[u8], ext: &str, p: &Path) -> Format {
     if starts(b"PK\x03\x04") {
         if let Ok(f) = std::fs::File::open(p) {
             if let Ok(z) = zip::ZipArchive::new(f) {
-                let names: Vec<String> = z.file_names().map(String::from).collect();
+                let names: Vec<String> = z.file_names().flatten().map(|n| n.into_owned()).collect();
                 if names.iter().any(|n| n == "AndroidManifest.xml") {
                     return Format::Apk;
                 }
@@ -688,10 +688,13 @@ pub fn apk_info(f: &Path) -> Result<(String, Vec<String>), String> {
         .map_err(|e| e.to_string())?;
     let mut abis: Vec<String> = z
         .file_names()
-        .filter_map(|n| n.strip_prefix("lib/"))
-        .filter_map(|r| r.split('/').next())
+        .flatten()
+        .filter_map(|n| {
+            n.strip_prefix("lib/")
+                .and_then(|r| r.split('/').next())
+                .map(String::from)
+        })
         .filter(|a| !a.is_empty())
-        .map(String::from)
         .collect();
     abis.sort();
     abis.dedup();

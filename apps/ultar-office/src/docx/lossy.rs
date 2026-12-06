@@ -21,7 +21,8 @@ fn part_features(bytes: &[u8]) -> Vec<&'static str> {
     let Ok(z) = zip::ZipArchive::new(Cursor::new(bytes)) else {
         return found;
     };
-    for name in z.file_names() {
+    // A name that is no valid text names no feature part.
+    for name in z.file_names().flatten() {
         let k = if name.starts_with("word/header") || name.starts_with("word/footer") {
             "headers_footers"
         } else if name.starts_with("word/comments") {
