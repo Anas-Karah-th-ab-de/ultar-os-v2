@@ -67,7 +67,9 @@ static void wartezeit_und_rusage(void) {
       if (!m) _exit(2);
       memset(m, 1, 4 << 20);
       long end = ms_now() + 400;
-      for (volatile unsigned long i = 0; ms_now() < end; i++) m[i % (4 << 20)]++;
+      // user code between the clock reads: without a vDSO every clock_gettime is a system call, and
+      // a loop that reads the clock each step spends most of its time in the kernel (ru_stime)
+      for (volatile unsigned long i = 0; i % 65536 != 0 || ms_now() < end; i++) m[i % (4 << 20)]++;
       pause(); // stays until the parent read its schedstat
       _exit(0);
     }
