@@ -7,7 +7,7 @@
 # once). Without a confirmation the setting goes back. Switching off needs no question. It
 # reports ssh.state (retained); the lock screen names "SSH access on" from security.state.
 # Switching on at run time opens the port only when the SSH service already waits (it was on at
-# boot); otherwise the access opens with the next start. Switching off closes it within 2 s.
+# boot); otherwise the access opens with the next start. Switching off closes it within 4 s (two checks 2 s apart).
 #
 # Its own user (850), no kernel right, no group but its own; it owns /data/ultar/entwickler.
 editions = ["phone", "desktop"]

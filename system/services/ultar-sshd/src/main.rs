@@ -1069,14 +1069,19 @@ fn main() -> anyhow::Result<()> {
         if immer {
             return dienst.await;
         }
-        // zugeschaltet (`aus`, Schlüssel entfernt): Port und alle Sitzungen schließen
+        // zugeschaltet (`aus`, Schlüssel entfernt): Port und alle Sitzungen schließen – erst wenn
+        // zwei Takte hintereinander zu sind, so dass die Sitzung, die `ultar-sshd aus` ausführt,
+        // ihre Antwort noch bekommt (sonst traf der Takt sie manchmal mitten in der Ausgabe)
         let waechter = async {
+            let mut zu = false;
             loop {
                 tokio::time::sleep(PRUEFTAKT).await;
-                if !aktiv() {
+                let jetzt_zu = !aktiv();
+                if jetzt_zu && zu {
                     melde_zu();
                     std::process::exit(EXIT_ZU);
                 }
+                zu = jetzt_zu;
             }
         };
         tokio::select! {

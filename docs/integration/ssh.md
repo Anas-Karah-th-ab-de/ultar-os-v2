@@ -56,7 +56,8 @@ Schlüssel, nur wenn er eingeschaltet ist.
   bestätigt, nach der Frage ausgestellt, höchstens 60 s alt und seine Nonce unverbraucht ist
   (`sysdialog::grant::Ledger`), schreibt er `an`. Sonst setzt er `sharing.ssh` zurück auf `false`.
 - **Ausschalten** ohne Frage (die sichere Richtung): `aus`; der laufende SSH-Dienst schließt Port und Sitzungen
-  binnen 2 s.
+  binnen 4 s (zwei Prüftakte von 2 s hintereinander zu, damit die Sitzung, die `ultar-sshd aus` ausführt,
+  ihre Antwort noch erhält).
 - **Schlüsselliste** über den Bus: `ssh.keys` (Fingerabdruck, Kommentar, „aus dem Abbild“), `ssh.add_key`,
   `ssh.remove_key` – jede Änderung erst nach einem Grant für genau diesen Schlüssel (Fingerabdruck im Subjekt;
   der Dialog nennt den Aufrufer nach seiner Bus-Kennung). Schlüssel des Abbilds lassen sich hier nicht
