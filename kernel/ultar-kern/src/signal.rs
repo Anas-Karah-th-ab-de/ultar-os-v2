@@ -158,6 +158,12 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if act.handler == 0 {
         return Err(sig as i32);
     }
+    // a handler outside the user half: `iretq` to an address that is not canonical raises #GP in the
+    // kernel (it stopped the core: CI run 47696793166, sysfuzz). Linux lets the return fault and sends
+    // SIGSEGV; here the group ends with SIGSEGV before the return.
+    if act.handler >= crate::syscall::USER_TOP {
+        return Err(SIGSEGV as i32);
+    }
     let old_mask = p.sus_mask.take().unwrap_or(p.sigmask);
     let alt = p.altstack;
     let fault = p.fault.take().filter(|_| is_fault_signal(sig));
@@ -233,6 +239,11 @@ pub fn sigreturn(p: &mut Proc, f: &mut TrapFrame) -> bool {
     f.rcx = g(14);
     f.rsp = g(15);
     f.rip = g(16);
+    // the same for an instruction pointer the program put into its ucontext: no return there, the
+    // caller ends the group with SIGSEGV (as Linux, whose faulting `iret` becomes SIGSEGV)
+    if f.rip >= crate::syscall::USER_TOP {
+        return false;
+    }
     f.rflags = (g(17) & 0xcd5) | 0x202;
     f.cs = crate::arch::UCODE;
     f.ss = crate::arch::UDATA;

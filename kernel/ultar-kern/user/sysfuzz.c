@@ -175,6 +175,116 @@ static pid_t fork_again(void) {
     return -1;
 }
 
+// Edge cases the random calls reach only by chance (on a slow machine: CI run 47696793166, seed 4242012728),
+// each once, as nobody in a child of its own: a return to user mode at an address the processor refuses
+// (not canonical) – a signal handler there, rt_sigreturn with such an instruction pointer, a program whose
+// entry lies there – and a thread pointer (clone CLONE_SETTLS) outside the user half. The kernel answers
+// with SIGSEGV, ENOEXEC or EPERM; before, the `iretq`/`wrmsr` on the way back raised #GP in the kernel and
+// stopped the core, and the process it ran could no longer be ended.
+static const unsigned long bad_addr[] = {0x800000000000UL, 0xdead000000000000UL, 0x7fffffffffff0000UL};
+
+__attribute__((noreturn)) static void exit42(void) {
+    __asm__ volatile("mov $60, %eax\n\tmov $42, %edi\n\tsyscall\n\tud2");
+    __builtin_unreachable();
+}
+
+// in a child as nobody: what(arg); returns the wait status
+static int as_nobody(void (*what)(unsigned long), unsigned long arg) {
+    pid_t c = fork_again();
+    if (c == 0) {
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(90);
+        what(arg);
+        _exit(0);
+    }
+    int st = -1;
+    if (c < 0 || waitpid(c, &st, 0) != c) return -1;
+    return st;
+}
+
+static void bad_handler(unsigned long a) {
+    struct sigaction sa = {0};
+    sa.sa_handler = (void (*)(int))a;
+    if (sigaction(SIGUSR2, &sa, 0) != 0) _exit(91);
+    kill(getpid(), SIGUSR2);
+    _exit(0);
+}
+
+static unsigned long uc[64] __attribute__((aligned(16)));
+static void bad_sigreturn(unsigned long a) {
+    memset(uc, 0, sizeof uc);
+    // ucontext as rt_sigreturn reads it at the stack pointer: gregs from byte 40, rsp = 15, rip = 16
+    int rsp_case = a & 1;
+    a &= ~1UL;
+    uc[5 + 15] = rsp_case ? a : (unsigned long)(uc + 32);
+    uc[5 + 16] = rsp_case ? (unsigned long)exit42 : a;
+    __asm__ volatile("mov %0, %%rsp\n\tmov $15, %%eax\n\tsyscall\n\tud2" ::"r"(uc) : "memory");
+}
+
+static void bad_tls(unsigned long a) {
+    long r = trampoline(SYS_clone, SIGCHLD | CLONE_SETTLS, 0, 0, 0, (long)a);
+    if (r > 0) { waitpid(r, 0, 0); _exit(1); }
+    _exit(r == -EPERM ? 0 : 2);
+}
+
+static void bad_entry(unsigned long a) {
+    (void)a;
+    char *argv[] = {"sysfuzz-eintritt", 0};
+    execve("/tmp/sysfuzz-eintritt", argv, argv + 1);
+    // ENOMEM: memory refused under zuteilfehler (the program was not even read)
+    _exit(errno == ENOEXEC || errno == EINVAL || errno == ENOMEM ? 0 : 3);
+}
+
+static int edge_cases(void) {
+    int bad = 0, st;
+    for (unsigned i = 0; i < sizeof bad_addr / sizeof bad_addr[0]; i++) {
+        unsigned long a = bad_addr[i];
+        st = as_nobody(bad_handler, a);
+        if (!(WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV)) { printf("FEHLER  Handler bei %#lx: Status %#x statt SIGSEGV\n", a, st); bad++; }
+        st = as_nobody(bad_sigreturn, a);
+        if (!(WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV)) { printf("FEHLER  rt_sigreturn nach %#lx: Status %#x statt SIGSEGV\n", a, st); bad++; }
+        // a stack pointer that is not canonical: the processor returns, the first push faults in user mode
+        st = as_nobody(bad_sigreturn, a | 1);
+        if (!(WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV) && !(WIFEXITED(st) && WEXITSTATUS(st) == 42)) {
+            printf("FEHLER  rt_sigreturn mit Stapel %#lx: Status %#x\n", a, st); bad++;
+        }
+        st = as_nobody(bad_tls, a);
+        if (!(WIFEXITED(st) && WEXITSTATUS(st) == 0)) { printf("FEHLER  clone CLONE_SETTLS %#lx: Status %#x statt EPERM\n", a, st); bad++; }
+    }
+    st = as_nobody(bad_tls, 0xffff800000000000UL);
+    if (!(WIFEXITED(st) && WEXITSTATUS(st) == 0)) { printf("FEHLER  clone CLONE_SETTLS in der oberen Hälfte: Status %#x statt EPERM\n", st); bad++; }
+    // a static program whose entry point is not canonical: execve refuses it
+    unsigned char elf[120 + 16] = {0x7f, 'E', 'L', 'F', 2, 1, 1};
+    elf[16] = 2; elf[18] = 62; elf[20] = 1;                          // ET_EXEC, x86-64, version 1
+    unsigned long v;
+    v = 0x800000000000UL; memcpy(elf + 24, &v, 8);                   // e_entry
+    v = 64; memcpy(elf + 32, &v, 8);                                 // e_phoff
+    elf[52] = 64; elf[54] = 56; elf[56] = 1;                         // e_ehsize, e_phentsize, e_phnum
+    unsigned char *ph = elf + 64;
+    ph[0] = 1; ph[4] = 5;                                            // PT_LOAD, R+X
+    v = 0x400000; memcpy(ph + 16, &v, 8); memcpy(ph + 24, &v, 8);    // p_vaddr, p_paddr
+    v = sizeof elf; memcpy(ph + 32, &v, 8); memcpy(ph + 40, &v, 8);  // p_filesz, p_memsz
+    v = 4096; memcpy(ph + 48, &v, 8);                                // p_align
+    // under zuteilfehler the file itself may be refused: ask again
+    int fd = -1, ok = 0;
+    for (int i = 0; i < 1000 && !ok; i++) {
+        fd = open("/tmp/sysfuzz-eintritt", O_WRONLY | O_CREAT | O_TRUNC, 0755);
+        ok = fd >= 0 && write(fd, elf, sizeof elf) == (ssize_t)sizeof elf;
+        int e = errno;
+        if (fd >= 0) close(fd);
+        if (!ok && e != ENOMEM) break;
+    }
+    if (!ok) { printf("FEHLER  /tmp/sysfuzz-eintritt: errno %d\n", errno); bad++; }
+    st = as_nobody(bad_entry, 0);
+    // (Linux ends such a program with SIGSEGV after the point of no return, this kernel refuses it beforehand)
+    if (!(WIFEXITED(st) && WEXITSTATUS(st) == 0) && !(WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV)) {
+        printf("FEHLER  Programm mit Eintritt %#lx: Status %#x statt ENOEXEC/SIGSEGV\n", 0x800000000000UL, st); bad++;
+    }
+    unlink("/tmp/sysfuzz-eintritt");
+    printf("%s Grenzfälle: Rückkehr an nicht kanonische Adressen (Handler, rt_sigreturn, Programmeintritt) und CLONE_SETTLS außerhalb der Benutzerhälfte%s\n",
+           bad ? "FEHLER" : "ok    ", bad ? "" : " abgewiesen, Kern läuft");
+    return bad;
+}
+
 static long ms_since(struct timespec *t) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -252,6 +362,7 @@ int main(int argc, char **argv) {
     hole = rdonly + 4096;
     mprotect(rdonly, 4096, PROT_READ);
     munmap(hole, 4096);
+    int edge_bad = filtered ? 0 : edge_cases();
     // a runner makes the pid namespace (after unshare a process can make only the one child that becomes its
     // pid 1), so this process stays where it was and can check the kernel afterwards
     pid_t c = fork_again();
@@ -277,6 +388,7 @@ int main(int argc, char **argv) {
     if (k == 0) _exit(7);
     alive = alive && k > 0 && waitpid(k, &st, 0) == k && WIFEXITED(st) && WEXITSTATUS(st) == 7;
     printf("%s Kern antwortet nach dem Fuzz (Datei, mmap, fork)\n", alive ? "ok    " : "FEHLER");
+    fail = fail || edge_bad;
     printf("%s: %s\n", mark, fail || !alive ? "FEHLER" : "ALLES OK");
     return fail || !alive ? 1 : 0;
 }

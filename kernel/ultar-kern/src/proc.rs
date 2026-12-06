@@ -693,6 +693,10 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         }
         None => (prog_entry, 0),
     };
+    // an entry point outside the user half: the first return to the program would raise #GP in the kernel
+    if entry >= crate::syscall::USER_TOP {
+        return Err("Eintrittspunkt außerhalb der Benutzerhälfte");
+    }
     let brk = (top + 4095) & !4095;
     // a fixed-address program's break grows only inside the window its segments lie in
     let brk_limit = if base == 0 { crate::paging::low_window(brk, brk).map_or(USER_LOW_END, |w| w.1) } else { brk + (1 << 30) };

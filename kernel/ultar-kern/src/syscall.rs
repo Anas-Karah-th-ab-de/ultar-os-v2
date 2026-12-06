@@ -1574,8 +1574,10 @@ fn max_file_bytes() -> u64 {
     let largest = (4096u64 << crate::buddy::MAX_ORDER).min(256 << 20);
     (crate::mem::total_bytes() / 64).clamp(64 << 20, largest)
 }
-/// End of the user half of the address space (canonical lower half).
-const USER_TOP: u64 = 0x8000_0000_0000;
+/// End of the user half of the address space (canonical lower half). An instruction pointer at or above
+/// it is not canonical (or names the kernel half): `iretq` to such an address raises #GP in the kernel on a
+/// real processor (and under KVM), so no user frame may carry one (signal.rs, proc.rs `load_elf`).
+pub(crate) const USER_TOP: u64 = 0x8000_0000_0000;
 const EFBIG: i64 = 27;
 
 fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
@@ -3996,6 +3998,12 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     // "thread" was a separate process with the caller's thread-group expectations
     if flags & THREAD != 0 && flags & VM == 0 {
         return -EINVAL;
+    }
+    // as arch_prctl(ARCH_SET_FS) and Linux: a thread pointer outside the user half is refused – the
+    // scheduler writes it into FS_BASE, and `wrmsr` with an address that is not canonical raises #GP
+    // in the kernel (the core stopped, the thread on it could no longer be ended)
+    if flags & SETTLS != 0 && tls >= USER_TOP {
+        return -EPERM;
     }
     if let Some(e) = crate::rlimit::nproc_voll() {
         return e;

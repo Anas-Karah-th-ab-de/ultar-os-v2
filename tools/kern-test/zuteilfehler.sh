@@ -35,7 +35,16 @@ if [ "${#reports[@]}" != 7 ] || [ "$verdicts" != 6 ] || ! grep -aq "^SYSFUZZ: AL
   echo "FAIL  ZUTEILFEHLER: ${#reports[@]} of 7 runs reported, $verdicts of 6 ZUTEILTEST verdicts ALLES OK"
   grep -aE "^(FEHLER|ZUTEILTEST|SYSFUZZ|\[zuteilfehler\])" "$L1" | tail -30; fail=1
 fi
-if grep -aqiE "kernel panic|PANIK|heap object freed twice" "$L1"; then echo "FAIL  kernel stop"; grep -aiE -A5 "panic|PANIK" "$L1" | head -20; fail=1; fi
+# an exception in the kernel stops only the core it hit; the others go on (the run then just stops reporting)
+STOP_RE="kernel panic|PANIK|heap object freed twice|AUSNAHME im Kern|KERNEL EXCEPTION"
+# a user fault with the instruction pointer outside the user half: the kernel returned to an address that is
+# not canonical – QEMU's TCG lets that fault in user mode, a real processor (and KVM, as on the CI runner)
+# raises #GP at the kernel's iretq and stops the core (CI run 47696793166, rt_sigreturn of sysfuzz 4242012728)
+NONCANON_RE='^\[proc\] .*\(pid [0-9]+\): [^,]* 0x([89a-f][0-9a-f]{11}|[0-9a-f]{13,16}), '
+if grep -aqE "$NONCANON_RE" "$L1"; then
+  echo "FAIL  return to user mode at an address that is not canonical"; grep -aE "$NONCANON_RE" "$L1" | head -5; fail=1
+fi
+if grep -aqiE "$STOP_RE" "$L1"; then echo "FAIL  kernel stop"; grep -aiE -A5 "$STOP_RE" "$L1" | head -20; fail=1; fi
 if [ "$fail" = 0 ]; then
   for r in "${reports[@]}"; do echo "info  ${r#\[zuteilfehler\] }"; done
   refused=0; for i in 2 3 4 5; do refused=$((refused + $(echo "${reports[$i]}" | sed -E 's/.*: ([0-9]+) von .*/\1/'))); done
@@ -63,7 +72,7 @@ if command -v mke2fs >/dev/null && command -v debugfs >/dev/null && command -v e
   [ -z "${ZUTEIL_DISK:-}" ] || cp "$D" "$ZUTEIL_DISK"   # keep the file system for a look with debugfs
   ok2=1
   [ "$(grep -ac '^ZUTEILTEST: ALLES OK' "$L2" || true)" = 2 ] || { echo "FAIL  ZUTEILTEST on ext4"; grep -aE "^(FEHLER|ZUTEILTEST|\[zuteilfehler\])" "$L2" | tail -20; ok2=0; }
-  grep -aqiE "kernel panic|PANIK" "$L2" && { echo "FAIL  kernel stop (ext4)"; ok2=0; }
+  grep -aqiE "$STOP_RE" "$L2" && { echo "FAIL  kernel stop (ext4)"; ok2=0; }
   e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the injected directory changes"; e2fsck -fn "$D" 2>&1 | tail -12; ok2=0; }
   names=$(debugfs -R "ls -l /voll" "$D" 2>/dev/null)
   have=$(echo "$names" | grep -c "vorhandener-eintrag-mit-langem-namen-" || true)
