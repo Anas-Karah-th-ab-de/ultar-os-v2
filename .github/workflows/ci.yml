@@ -136,6 +136,47 @@ jobs:
             cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
           done
 
+  supply-chain:
+    # PRE-PRODUCTION-READY P7.6/P7.7 (docs/integration/release.md, "Supply chain"): known vulnerabilities,
+    # sources and licences of the third-party crates, and the SBOM of the build – on every commit, the
+    # reports always kept as artefacts
+    name: Supply chain (advisories, licences, SBOM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/advisory-dbs
+          key: supply-chain-${{ hashFiles('Cargo.lock') }}
+          restore-keys: supply-chain-
+      - name: cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny --version 0.22.3
+      - name: Advisories, bans, sources
+        run: |
+          mkdir -p out/supply-chain
+          cargo deny --locked --format json check advisories bans sources 2> out/supply-chain/cargo-deny.json || {
+            cargo deny --locked check advisories bans sources; exit 1; }
+          cargo deny --locked check advisories bans sources
+      - name: Licences and SBOM
+        run: python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supply-chain
+          path: out/supply-chain
+          retention-days: 90
+          if-no-files-found: ignore
+
   design-conformance:
     name: Design conformance (artboards vs. implementation)
     runs-on: ubuntu-24.04
@@ -275,9 +316,10 @@ jobs:
         # chain in one job passed the 120 minutes of a hosted runner
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 tools/kern-test/ci.sh
 
-      # On failure: the protocols for reading (text files only, each cut to its last 4 MiB, no images)
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
+      # each cut to its last 4 MiB, no images)
       - name: Collect the protocols
-        if: failure()
+        if: always()
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
@@ -287,7 +329,7 @@ jobs:
             done || true
           du -sh out/ci-logs
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: kernel-logs
           path: out/ci-logs
@@ -322,9 +364,10 @@ jobs:
             bash tools/kern-test/installer-e2e.sh | tee out/installer.log
           grep -q "^INSTALLER: ALLES OK" out/installer.log
 
-      # On failure: the protocols for reading (text files only, each cut to its last 4 MiB, no images)
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
+      # each cut to its last 4 MiB, no images)
       - name: Collect the protocols
-        if: failure()
+        if: always()
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
@@ -334,7 +377,7 @@ jobs:
             done || true
           du -sh out/ci-logs
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: installer-logs
           path: out/ci-logs
@@ -367,9 +410,12 @@ jobs:
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
           grep -q "^VMWARE-INPUT-E2E: ALLES OK" out/vmware-input.log
 
-      # On failure: the protocols and the screenshots of the gate (text cut to its last 4 MiB)
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text cut to its
+      # last 4 MiB); the screenshots of the gate only when the job did not succeed
       - name: Collect the protocols
-        if: failure()
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name '*.txt' -o -name 'tmp.*' \) -print |
@@ -377,12 +423,14 @@ jobs:
               grep -Iq . "$f" 2>/dev/null || continue
               mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
             done || true
-          find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -1500 | while read -r f; do
-            mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
-          done || true
+          if [ "$JOB_STATUS" != success ]; then
+            find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -1500 | while read -r f; do
+              mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
+            done || true
+          fi
           du -sh out/ci-logs
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: vmware-input-logs
           path: out/ci-logs

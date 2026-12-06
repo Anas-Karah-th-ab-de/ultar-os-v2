@@ -1,0 +1,28 @@
+# cargo-deny (PRE-PRODUCTION-READY P7.7; docs/integration/release.md, "Supply chain" under "Structure"). The CI job
+# `supply-chain` runs `cargo deny --locked check advisories bans sources`; licences and the SBOM are
+# checked by tools/ci/lieferkette.py (own crates carry no SPDX licence, cargo-deny would refuse them).
+
+[advisories]
+version = 2
+yanked = "deny"
+# Every entry needs its reason; drop it as soon as a fix is available.
+ignore = [
+    # rsa 0.9 (Marvin, timing of private-key operations): only through tor-llcrypto/tor-key-forge 0.49,
+    # no newer release. ultar-tor is a client (tor-proto `relay` off): RSA only verifies signatures.
+    { id = "RUSTSEC-2023-0071", reason = "rsa: only signature verification in the Tor client, no private-key operation" },
+    # curve25519-dalek 4.1.3: the bug sits in the AVX-512 backend, built only with cfg(nightly); Ultar
+    # builds with stable 1.97, the kernel forces the serial backend. Fix: ed25519/x25519-dalek 3 (OFFEN-PLAN).
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4: AVX-512 backend not built (stable toolchain)" },
+    # rustybuzz: unmaintained, no patch; replacement harfrust (ultar-ui) is open work.
+    { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained, no known vulnerability; replacement open" },
+]
+
+[bans]
+multiple-versions = "allow"
+# own crates use path dependencies without a version and are not marked publish = false: cargo-deny
+# would count each as a wildcard
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
