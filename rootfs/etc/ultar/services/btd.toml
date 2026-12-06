@@ -14,6 +14,8 @@ args = [
     "--log-socket", "/run/ultar/log/btd.sock",
 ]
 user = 827
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 groups = [831]
 # right net_admin: the raw HCI user channel of the Bluetooth controller (Linux;
 # the Ultar kernel has no Bluetooth socket, the right opens nothing there).

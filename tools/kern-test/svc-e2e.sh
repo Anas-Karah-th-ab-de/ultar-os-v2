@@ -35,7 +35,9 @@ SMP="${SMP:-2}" MEM="${MEM:-1024}" WAIT="${WAIT:-300}" timeout 900 python3 tools
 # every service ends with code 0 on SIGTERM
 clean=1
 for s in logd bus settingsd compositor displayd accountd; do grep -aqE "exit $s pid=[0-9]+ code=0 " "$LOG" || clean=0; done
-if grep -aq "SVC: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
+# a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run
+if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
+if grep -aq "SVC: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    SVC: ALLES OK (display and account services, every service ended with code 0)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^SVC" "$LOG"; fi
 else

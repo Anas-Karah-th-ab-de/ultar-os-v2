@@ -12,6 +12,8 @@ args = [
     "--log-socket", "/run/ultar/log/notifyd.sock",
 ]
 user = 821
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 notify = true
 after = ["bus"]
 restart = "always"

@@ -86,7 +86,7 @@ never on `EPERM`. Numbers nobody assigned (335–423, 470 and above, x32 numbers
 Who sets it: the app launcher in stage 2 of every app cell on the Ultar kernel, last in `confine` (after the view,
 the ids and the rights, which need calls the profile forbids; `--syscalls app`, `CellLimits.syscalls`, read back
 with `PR_ULTAR_SYSCALLS_GET`), and `ultar-init --launch` for every service whose file says `syscalls = "app"`
-(last step before `execve`, only on a kernel with rights). Shipped with it: `logd`, `bus`, `settingsd`.
+(last step before `execve`, only on a kernel with rights). Shipped with it (06.12.2026, PRE-PRODUCTION-READY P1.3): every service except eleven that need a call the profile refuses – `foreign` and `launcher` (cells: `unshare`, `pivot_root`, `mount`), `volumed` and `installer` (mounts), `netd` (`clock_settime`), `powerd` (`reboot`), `sshd` (the developer's shell), and the root services `firstboot`, `ident`, `updated`, `verbund`. The list is a test: `ultar-busd` `every_service_runs_under_the_system_call_filter_unless_listed` fails for a service that is neither filtered nor listed with its reason. A refused call fails `init-e2e.sh`, `svc-e2e.sh`, `dienste-e2e.sh`, `desktop-e2e.sh` and the VMware gate (`tools/vm/vmware-input-e2e.sh`, the serial log of the installed system).
 
 Why per thread and not per group: only the thread itself changes its filter, so the bit test needs no
 synchronisation with siblings on other cores (Linux seccomp without `TSYNC` behaves the same). Why no

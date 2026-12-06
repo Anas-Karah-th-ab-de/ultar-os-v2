@@ -25,6 +25,8 @@ args = [
 # (838) it shares with the mesh service alone: the relay token and the binding of the mesh key,
 # nothing else.
 user = 818
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 groups = [838]
 dirs = ["/data/ultar/accounts", "/data/ultar/account-relay"]
 # right file_admin: a new user's home is created and handed to the new user

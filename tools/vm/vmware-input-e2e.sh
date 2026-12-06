@@ -49,6 +49,10 @@ for run in ${INPUT_RUNS:-usb ps2 usb-hd usb-xga bt}; do
         python3 tools/vm/vmware-input.py gate "$VMDK" vmdk "$prefix" >"$prefix.out" 2>&1 \
         && grep -aq "^VMWARE-INPUT: ALLES OK" "$prefix.out"; then
       echo "ok    VMWARE-INPUT $run ($n)"
+      # a refused system call of a filtered service or app (P1.3): the profile is too narrow for it
+      if grep -a "\[filter\].*verweigert" "$prefix.log" | head -5 | grep . ; then
+        echo "FAIL  VMWARE-INPUT $run ($n): Systemaufruf verweigert (Filter)"; fail=1
+      fi
     else
       echo "FAIL  VMWARE-INPUT $run ($n)"; grep -aE "VMWARE-INPUT|screen|window|logs:" "$prefix.out" | tail -20; fail=1
     fi

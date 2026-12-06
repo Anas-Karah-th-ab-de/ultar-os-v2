@@ -10,6 +10,8 @@ args = [
 # Its own user (842) without kernel rights. Its files: the settings, the person's trained
 # words and voice (no recordings) and the speech models the update brought.
 user = 842
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/data/ultar/voice"]
 notify = true
 after = ["bus"]

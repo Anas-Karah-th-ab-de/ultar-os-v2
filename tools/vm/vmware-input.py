@@ -251,7 +251,18 @@ class Vm:
                            stderr=subprocess.DEVNULL)
             ulog = os.environ.get("ULOG")
             if ulog and os.path.exists(ulog):
-                subprocess.run([ulog, "export", os.path.join(out, "log"), self.prefix + "-log.txt", "--include-kernel-text"],
+                # the chain is keyed with the machine's own key (logd.toml: /data/ultar/log-key/chain.key):
+                # without it no record verifies and the export is empty ("NOT INTACT (unkeyed)", 0 records).
+                # The key of this test machine goes to the run's temporary directory only (removed at the end)
+                key = os.path.join(self.dir, "chain.key")
+                subprocess.run(["debugfs", "-R", f"dump /ultar/log-key/chain.key {key}", data],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                keyed = []
+                if os.path.exists(key) and os.path.getsize(key) > 0:
+                    os.chmod(key, 0o600)
+                    keyed = ["--key-file", key]
+                subprocess.run([ulog, "export", os.path.join(out, "log"), self.prefix + "-log.txt",
+                                "--include-kernel-text"] + keyed,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"logs: {out}" + (f", {self.prefix}-log.txt" if ulog else ""))
         except Exception as e:  # the logs help, they never decide a verdict

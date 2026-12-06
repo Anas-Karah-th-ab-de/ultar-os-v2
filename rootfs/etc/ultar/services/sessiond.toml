@@ -12,6 +12,8 @@ args = [
     "--log-socket", "/run/ultar/log/sessiond.sock",
 ]
 user = 820
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/run/ultar/session"]
 notify = true
 after = ["bus"]

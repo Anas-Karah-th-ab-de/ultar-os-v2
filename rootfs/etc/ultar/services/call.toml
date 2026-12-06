@@ -23,6 +23,8 @@ args = [
 # No kernel right: a video call reads the camera's pictures from the camera service
 # (ultar-camerad, --allow-service 829:phone), which alone holds the camera.
 user = 829
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/data/ultar/calls"]
 after = ["bus"]
 restart = "on-failure"

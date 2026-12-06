@@ -35,6 +35,8 @@ args = [
 # service and app plays and records through its stream socket); nothing else.
 rights = ["sound"]
 user = 823
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 groups = [830]
 dirs = ["/data/ultar/audio"]
 # app.foreign: the directory of the one socket of the apps from other systems (the launcher binds

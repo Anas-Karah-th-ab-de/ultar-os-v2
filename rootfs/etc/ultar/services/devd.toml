@@ -13,6 +13,8 @@ args = [
 # Its own user without kernel rights; its bus and log sockets are open to
 # its group (804).
 user = 804
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 dirs = ["/data/ultar/devd"]
 notify = true
 after = ["bus"]

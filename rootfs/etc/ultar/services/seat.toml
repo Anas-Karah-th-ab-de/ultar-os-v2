@@ -16,6 +16,8 @@ args = [
 # Identity and rights (checked by ultar-init's shipped-file test):
 # its own user (seatd, 848) on the Ultar kernel, in no group at all.
 user = 848
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
 # right device_nodes: group and mode of the seat nodes below /dev (root:seat 0660) and
 #   announcing an input node again; no file, no other tree, never to its own gain
 rights = ["device_nodes"]
