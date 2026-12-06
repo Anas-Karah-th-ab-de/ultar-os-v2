@@ -144,7 +144,13 @@ impl Engine<Arc<MemObj>> for Live<'_> {
         });
         match mapped {
             Ok(va) => {
-                FOREIGN.lock().insert((ssid, va), runs);
+                // an entry still there for this address (the NPU reused it without an unmap
+                // reaching here): its memory must not stay reachable for the NPU
+                if let Some(old) = FOREIGN.lock().insert((ssid, va), runs) {
+                    if !crate::drivers::intel_npu::hw::unmap_foreign(&old) {
+                        crate::kprintln!("[intel-npu] stale buffer of context {ssid} left the IOMMU domain unconfirmed - NPU DMA off");
+                    }
+                }
                 Ok(va)
             }
             Err(e) => {

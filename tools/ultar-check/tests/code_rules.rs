@@ -1,4 +1,4 @@
-//! Rules `size`, `unsafe`, `unwrap`, `logical-layout` and `linux-calls` on fixtures.
+//! Rules `size`, `unsafe`, `unwrap`, `logical-layout`, `linux-calls` and `dma` on fixtures.
 
 mod common;
 use common::{at, Fixture};
@@ -367,4 +367,29 @@ fn the_protected_colour_stays_with_the_system() {
     );
     assert_eq!(report.violations[0].message.key, Key::ProtectedColour);
     assert!(!report.passed());
+}
+
+#[test]
+fn drivers_take_device_memory_only_from_the_iommu() {
+    let f = Fixture::new();
+    f.write(
+        "kernel/ultar-kern/src/drivers/nic.rs",
+        "use crate::iommu::dma_alloc;\nfn up() {\n    let ring = dma_alloc(dev, 1);\n    let raw = crate::mem::alloc_pages(4);\n}\nimpl Drop for Nic {\n    fn drop(&mut self) {\n        crate::mem::free_run(self.ring, 1);\n    }\n}\nfn picture() {\n    // NOT-DMA: read by the CPU only\n    let p = crate::mem::alloc_pages(8);\n}\n#[cfg(test)]\nmod tests {\n    fn t() { crate::mem::free_page(1); }\n}\n",
+    );
+    f.write(
+        "kernel/ultar-kern/src/svcdev/accel.rs",
+        "fn map() { mem::alloc_page(); }\n",
+    );
+    f.write(
+        "kernel/ultar-kern/src/proc.rs",
+        "fn stack() { crate::mem::alloc_pages(4); }\n",
+    );
+    assert_eq!(
+        f.lines(Rule::Dma),
+        [
+            "kernel/ultar-kern/src/drivers/nic.rs:4: dma: page allocator `alloc_pages` in a driver bypasses the IOMMU; use iommu::dma_alloc and iommu::dma_free, or justify CPU-only memory with a // NOT-DMA: comment",
+            "kernel/ultar-kern/src/drivers/nic.rs:8: dma: page allocator `free_run` in a driver bypasses the IOMMU; use iommu::dma_alloc and iommu::dma_free, or justify CPU-only memory with a // NOT-DMA: comment",
+            "kernel/ultar-kern/src/svcdev/accel.rs:1: dma: page allocator `alloc_page` in a driver bypasses the IOMMU; use iommu::dma_alloc and iommu::dma_free, or justify CPU-only memory with a // NOT-DMA: comment",
+        ]
+    );
 }

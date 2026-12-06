@@ -19,17 +19,21 @@
 //! * [`inval`]: invalidating the context cache and the IOTLB – the register values, when a unit
 //!   has **confirmed** an invalidation (busy bit clear and a granularity reported), and the
 //!   quarantine that keeps memory away from the allocator until then (fail-closed).
+//! * [`fault`]: the faults a unit records – decoding a record, a fixed ring for the interrupt
+//!   handler and the reaction per device (logged, counted, bus mastering off in a storm).
 //!
 //! Source: Intel Virtualization Technology for Directed I/O, Architecture Specification
-//! (public): context entry (9.3), second-level paging entries (9.8), capability register (11.4.2).
+//! (public): context entry (9.3), second-level paging entries (9.8), capability register (11.4.2),
+//! fault recording registers (11.4.14).
 //!
-//! Everything is `no_std` and without `unsafe`; only [`space`] and [`inval`] use `alloc`.
+//! Everything is `no_std` and without `unsafe`; only [`space`], [`inval`] and [`fault`] use `alloc`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 extern crate alloc;
 
+pub mod fault;
 pub mod inval;
 pub mod space;
 pub mod table;

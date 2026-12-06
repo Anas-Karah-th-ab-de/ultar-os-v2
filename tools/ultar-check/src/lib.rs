@@ -24,6 +24,7 @@
 //! | `signs` | the protected colour role only in the compositor, the shells and the security page, UI plan R8 |
 //! | `lang-branch` | no branching on a concrete language outside `ultar-i18n`, UI plan R10 |
 //! | `effects` | no gradient, blur or glow, shadows only of the floating level – outside the toolkit, UI plan R9 |
+//! | `dma` | kernel drivers take device memory only through `iommu::dma_alloc`/`dma_free` (else `// NOT-DMA:` comment) |
 //!
 //! Legacy violations are listed with a count in `tools/check-baseline.toml`;
 //! a rule + path group passes while its count does not grow (ratchet).

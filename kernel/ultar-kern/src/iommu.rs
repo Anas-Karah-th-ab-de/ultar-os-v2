@@ -12,9 +12,9 @@
 //! Domain-ID, eigene Seitentabelle), die **nur seine DMA-Puffer** abbildet (`dma::dma_alloc`
 //! trägt ein, `dma::dma_free` trägt aus und leert die IOTLB, dann erst wird der Speicher frei)
 //! und die RMRR-Bereiche, die die Firmware für dieses Gerät nennt. Alle übrigen Requester-IDs
-//! teilen die Domäne 1 mit nur den RMRR-Bereichen. Übergang: Treiber der Liste
-//! `dma::UEBERGANG` (noch nicht umgestellt) bekommen beim Binden für ihre Domäne die Tabelle mit
-//! dem ganzen RAM ([`FULL`]) – nur sie (docs/integration/iommu.md).
+//! teilen die Domäne 1 mit nur den RMRR-Bereichen. Kein Gerät bekommt pauschal den RAM: die
+//! Übergangsliste mit einer Tabelle für den ganzen RAM gibt es seit 06.12.2026 nicht mehr
+//! (docs/integration/iommu.md).
 //!
 //! Fail-closed: hat die Maschine VT-d, bekommt ein Gerät nur dann einen Treiber, wenn die Einheit,
 //! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).
@@ -28,8 +28,9 @@ use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 mod dma;
 mod dmar;
 mod domains;
+mod fault;
 mod tables;
-pub use dma::{attach, check_quarantine, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
+pub use dma::{attach, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
@@ -128,8 +129,6 @@ struct Domain {
     space: ultar_iommu::space::Space,
     /// Driver bound last (`attach`).
     driver: Option<&'static str>,
-    /// The context entry points at the whole-RAM table [`FULL`] (driver in the transition list).
-    full: bool,
 }
 
 /// The per-device domains [`init`] built, in scan order.
@@ -138,9 +137,6 @@ static DOMAINS: spin::Mutex<alloc::vec::Vec<Domain>> = spin::Mutex::new(alloc::v
 /// It maps the RMRR regions only.
 static SHARED: spin::Mutex<(u64, ultar_iommu::space::Space)> =
     spin::Mutex::new((0, ultar_iommu::space::Space::new()));
-/// The table with the whole RAM (and every RMRR): only for domains of drivers in the transition
-/// list (`dma::UEBERGANG`).
-static FULL: AtomicU64 = AtomicU64::new(0);
 /// Depth of every second-level table (3 or 4).
 static LEVELS: AtomicU32 = AtomicU32::new(4);
 /// A unit without coherent page walks (ECAP.C = 0) is on: table writes go back to memory.
@@ -349,8 +345,8 @@ fn switch_on(bases: &[u64]) -> (usize, State) {
     (ok, state)
 }
 
-/// DMAR lesen, zweite Ebenen (ganzer RAM für den Übergang, gemeinsame Domäne 1 mit den RMRR,
-/// eine je Gerät aus `devs`, dem PCI-Scan, mit seinen RMRR) und Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`, vor `bind_all` (bevor Treiber
+/// DMAR lesen, zweite Ebenen (gemeinsame Domäne 1 mit den RMRR, eine je Gerät aus `devs`, dem
+/// PCI-Scan, mit seinen RMRR) und Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`, vor `bind_all` (bevor Treiber
 /// mit DMA beginnen). The firmware map (`boot`) says which memory
 /// the devices may reach. The outcome is kept as [`State`]: the driver binding asks
 /// [`dma_blocked`] for every device, so a device whose unit did not switch on gets no driver.
@@ -389,6 +385,8 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     }
     ROOT.store(root, Ordering::Relaxed);
     let (ok, state) = switch_on(&bases);
+    let on: alloc::vec::Vec<u64> = UNITS.lock().iter().filter(|u| u.on).map(|u| u.base).collect();
+    fault::arm(&on);
     print_units();
     print_domains(own, edges, &ranges);
     let ver = rd32(bases[0], VER);
@@ -453,49 +451,29 @@ pub fn state_text() -> &'static str {
     }
 }
 
-/// After the drivers started: a DMA fault the units recorded (source device, address, reason), so a
-/// device that fails behind the IOMMU says why.
+/// After the drivers started (and after `iommu probe`): the DMA faults the units recorded (source
+/// device, address, reason) go to the log, so a device that fails behind the IOMMU says why. The
+/// fault event ([`fault`]) does the same as soon as a fault happens.
 pub fn report() {
     let base = BASE0.load(Ordering::Relaxed);
     if base == 0 {
         return;
     }
-    let cap = rd64(base, CAP);
-    let fro = ((cap >> 24) & 0x3ff) * 16;
-    let records = ((cap >> 40) & 0xff) + 1;
     crate::kprintln!("[iommu] fault status {:#x}", rd32(base, FSTS));
-    for i in 0..records.min(8) {
-        let hi = rd64(base, fro + i * 16 + 8);
-        if hi & (1 << 63) == 0 {
-            continue;
-        }
-        let lo = rd64(base, fro + i * 16);
-        let sid = hi & 0xffff;
-        let (b, d, f) = ((sid >> 8) as u8, ((sid >> 3) & 0x1f) as u8, (sid & 7) as u8);
-        crate::kprintln!(
-            "[iommu] fault {i}: device {:02x}:{:02x}.{} (domain {}) address {:#x} reason {:#x} {}",
-            b,
-            d,
-            f,
-            domain_of(b, d, f).unwrap_or(0),
-            lo & !0xfff,
-            (hi >> 32) & 0xff,
-            if hi & (1 << 62) != 0 { "read" } else { "write" }
-        );
-    }
+    fault::poll();
+}
+
+/// DMA faults the units reported since the start (every device).
+pub fn faults() -> u64 {
+    fault::total()
+}
+
+/// Kern 0 has nothing to do: the faults the fault event took are evaluated (cheap when none).
+pub fn idle() {
+    fault::work();
 }
 
 /// Ob der DMA-Schutz vollständig aktiv ist – jede Einheit übersetzt (für Protokoll/Selbsttest).
 pub fn active() -> bool {
     ON.load(Ordering::Relaxed)
-}
-
-/// Fehlerstatus der ersten Einheit (FSTS; Bit 1 = Primary Pending Fault, Bit 0 = Fault Overflow).
-/// 0 = kein gemeldeter DMA-Fehler. Für Protokoll/Selbsttest.
-pub fn fault_status() -> u32 {
-    let base = BASE0.load(Ordering::Relaxed);
-    if base == 0 {
-        return 0;
-    }
-    rd32(base, FSTS)
 }

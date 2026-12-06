@@ -92,6 +92,8 @@ impl Runtime {
 
     /// Puts the GuC into reset and gives all memory back.
     fn shut_down(mut self, dev: &mut Device) {
+        // the programs' memory out of the GPU's IOMMU domain while the GuC still invalidates
+        super::gt_vm::free_all(dev, &mut self);
         if let Err(e) = guc::reset(&mut dev.mmio) {
             crate::kprintln!("[intel-gt] GuC reset: {e}");
         }

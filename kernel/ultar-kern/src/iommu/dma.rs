@@ -8,13 +8,12 @@
 //! Nutzerzahl), das Ein-/Austragen in der Tabelle und die Auswertung der Invalidierungsregister
 //! sind `ultar_iommu::space`, `ultar_iommu::table` und `ultar_iommu::inval` (host-getestet).
 //!
-//! Übergang: Treiber in [`UEBERGANG`] teilen DMA-Speicher noch ohne Gerätebezug zu; beim Binden
-//! ([`attach`]) zeigt der Kontexteintrag ihres Geräts auf die Tabelle mit dem ganzen RAM. Seit
-//! dem 06.12.2026 ist die Liste leer; der Weg bleibt für den Notfall (einen Treiber eintragen).
-//! Sichtbar im Protokoll und in `/proc/ultar/iommu` ([`text`]).
+//! Kein Gerät bekommt pauschal den RAM: die Übergangsliste (Treiber ohne Gerätebezug, deren
+//! Domäne den ganzen RAM abbildete) ist seit 06.12.2026 leer und entfernt. Sichtbar im Protokoll
+//! und in `/proc/ultar/iommu` ([`text`]).
 
 use super::{rd64, state, wr64, State, UNITS};
-use super::{CAP, CCMD, DOMAINS, ECAP, FLUSH, FULL, LEVELS, ROOT, SHARED};
+use super::{CAP, DOMAINS, ECAP, FLUSH, LEVELS, ROOT, SHARED};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -22,12 +21,6 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use ultar_iommu::inval::{self, Quarantine, Unconfirmed};
 use ultar_iommu::space::{NotMapped, Space};
 use ultar_iommu::table;
-
-/// Treiber, die ihre DMA-Puffer noch nicht über [`dma_alloc`] zuteilen (Grund je Eintrag). Ihre
-/// Gerätedomäne bildet bis zur Umstellung den ganzen RAM ab (wie vor 7.12). Seit 06.12.2026 leer:
-/// gen-iwl, intel-display, nvidia-display, intel-npu und usb4 teilen über [`dma_alloc`] zu,
-/// intel-display und intel-npu tragen fremden Speicher (Puffer der Programme) über [`dma_map`] ein.
-pub const UEBERGANG: &[&str] = &[];
 
 /// The device a DMA buffer is for (its requester id on segment 0).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -149,36 +142,18 @@ fn invalidate_iotlb(did: u16) -> Result<(), Unconfirmed> {
     outcome(r)
 }
 
-/// Domain-selective context-cache invalidation (CIRG = 10) on every unit that is on, then the
-/// IOTLB of the domain (the specification asks for both after a context entry changes). `Ok` only
-/// when every unit confirmed both.
-fn invalidate_context(did: u16) -> Result<(), Unconfirmed> {
-    let mut r = Ok(());
-    for u in UNITS.lock().iter().filter(|u| u.on) {
-        let one = flush_write_buffer(u.base).and_then(|()| {
-            wr64(u.base, CCMD, inval::context_domain(did));
-            wait_done(u.base, CCMD, inval::context_status)
-        });
-        r = r.and(one);
-    }
-    let r = outcome(r);
-    let tlb = invalidate_iotlb(did);
-    r.and(tlb)
-}
-
 /// Runs `f` on the domain of `dev` (domain id, table, bookkeeping) with interrupts off and the
-/// tables locked; `None` for a domain that maps the whole RAM (transition: nothing to enter). A
-/// device without a domain of its own uses the shared one.
-fn with_domain<R>(dev: DmaDev, f: impl FnOnce(Option<(u16, u64, &mut Space)>) -> R) -> R {
+/// tables locked. A device without a domain of its own uses the shared one.
+fn with_domain<R>(dev: DmaDev, f: impl FnOnce((u16, u64, &mut Space)) -> R) -> R {
     crate::apic::without_interrupts(|| {
         let mut doms = DOMAINS.lock();
         if let Some(d) = doms.iter_mut().find(|d| (d.bus, d.dev, d.func) == (dev.bus, dev.dev, dev.func)) {
-            return if d.full { f(None) } else { f(Some((d.did, d.slpt, &mut d.space))) };
+            return f((d.did, d.slpt, &mut d.space));
         }
         drop(doms);
         let mut shared = SHARED.lock();
         let (slpt, space) = &mut *shared;
-        f(Some((ultar_iommu::SHARED_DOMAIN, *slpt, space)))
+        f((ultar_iommu::SHARED_DOMAIN, *slpt, space))
     })
 }
 
@@ -187,8 +162,7 @@ fn with_domain<R>(dev: DmaDev, f: impl FnOnce(Option<(u16, u64, &mut Space)>) ->
 /// nothing changed).
 fn enter(dev: DmaDev, runs: &[(u64, u64)]) -> bool {
     let levels = LEVELS.load(Ordering::Relaxed);
-    let done = with_domain(dev, |dom| {
-        let Some((did, slpt, space)) = dom else { return Some(None) };
+    let done = with_domain(dev, |(did, slpt, space)| {
         let mut m = mem();
         let mut entered: Vec<(u64, u64, Vec<(u64, u64)>)> = Vec::new();
         for &(first, last) in runs.iter().filter(|r| r.0 <= r.1) {
@@ -226,8 +200,6 @@ fn enter(dev: DmaDev, runs: &[(u64, u64)]) -> bool {
 
 /// What [`leave`] left behind.
 enum Left {
-    /// The domain maps the whole RAM (transition list): nothing to take out.
-    Whole,
     /// Every page lost its last user, and every unit confirmed the IOTLB invalidation of the
     /// domain: the device can no longer reach them.
     Gone(u16),
@@ -246,8 +218,7 @@ enum Left {
 /// buffers of the domain go back to the allocator (outside the lock of the domains).
 fn leave(dev: DmaDev, runs: &[(u64, u64)]) -> (Left, Option<NotMapped>) {
     let levels = LEVELS.load(Ordering::Relaxed);
-    let (left, missing) = with_domain(dev, |dom| {
-        let Some((did, slpt, space)) = dom else { return (Left::Whole, None) };
+    let (left, missing) = with_domain(dev, |(did, slpt, space)| {
         let mut m = mem();
         let (mut asked, mut taken, mut missing) = (0u64, 0u64, None);
         for &(first, last) in runs.iter().filter(|r| r.0 <= r.1) {
@@ -330,7 +301,7 @@ pub fn dma_free(addr: u64, n: usize) {
     };
     match leave(dev, &[(addr >> 12, (addr >> 12) + n - 1)]) {
         (_, Some(NotMapped(p))) => crate::kprintln!("[iommu] dma_free {addr:#x}: page {:#x} not mapped - kept", p << 12),
-        (Left::Gone(_) | Left::Whole, None) => crate::mem::free_run(addr, n),
+        (Left::Gone(_), None) => crate::mem::free_run(addr, n),
         (Left::Shared(_), None) => crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): a page is still mapped for the device - kept"),
         (Left::Unconfirmed(did), None) => {
             crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): invalidation of domain {did} not confirmed - held, not freed");
@@ -354,7 +325,8 @@ pub fn dma_map(dev: DmaDev, runs: &[(u64, u64)]) -> bool {
 /// another mapping of its own) – the memory may go back to its owner. `Err(Unconfirmed)`: a unit
 /// did not confirm the invalidation; the device's bus mastering is off ([`stop_device`]), so a
 /// cached translation cannot be used either – the caller should still keep the memory if it can.
-/// `Err(NotMapped)`: a run was not entered (it stays as it was; the others are out).
+/// `Err(NotMapped)`: a run was not entered completely – it stays as it was (the others are out),
+/// so its other pages may still be reachable: bus mastering is off as well (a bookkeeping fault).
 pub fn dma_unmap(dev: DmaDev, runs: &[(u64, u64)]) -> Result<(), UnmapError> {
     if !managed() {
         return Ok(());
@@ -372,8 +344,17 @@ pub fn dma_unmap(dev: DmaDev, runs: &[(u64, u64)]) -> Result<(), UnmapError> {
         return Err(UnmapError::Unconfirmed);
     }
     match missing {
+        // a run with a page that is not mapped stays as it was (`Space::remove`), so other pages
+        // of it may still be reachable – and the caller gives the memory back all the same
         Some(NotMapped(p)) => {
-            crate::kprintln!("[iommu] dma_unmap: page {:#x} not mapped for {:02x}:{:02x}.{}", p << 12, dev.bus, dev.dev, dev.func);
+            crate::kprintln!(
+                "[iommu] dma_unmap: page {:#x} not mapped for {:02x}:{:02x}.{} - bus mastering off",
+                p << 12,
+                dev.bus,
+                dev.dev,
+                dev.func
+            );
+            stop_device(dev);
             Err(UnmapError::NotMapped(p))
         }
         None => Ok(()),
@@ -428,47 +409,60 @@ pub fn check_quarantine() -> String {
     )
 }
 
-/// Called before a driver's probe: notes the driver at the device's domain; for a driver of the
-/// transition list ([`UEBERGANG`]) the domain gets the whole RAM (context entry → the shared
-/// whole-RAM table, context cache and IOTLB of the domain invalidated). It keeps it until the
-/// next start.
+/// Check of the fail-closed path for foreign memory (console `iommu fehlertest`, CI in QEMU): a
+/// page entered for virtio-rng with [`dma_map`] whose removal counts as not confirmed must end
+/// with an error and the device's bus mastering off. Only virtio-rng is used for it (it is
+/// stopped until the next start); without it nothing happens. A line with the outcome.
+pub fn check_stop() -> String {
+    let rng = crate::apic::without_interrupts(|| {
+        DOMAINS
+            .lock()
+            .iter()
+            .find(|d| d.driver == Some("virtio-rng"))
+            .map(|d| DmaDev::at(d.bus, d.dev, d.func))
+    });
+    let (true, Some(dev)) = (managed(), rng) else {
+        return String::from("iommu fehlertest: kein virtio-rng mit eigener domaene");
+    };
+    let Some(page) = crate::mem::alloc_pages(1) else { return String::from("iommu fehlertest: kein speicher") };
+    if !dma_map(dev, &[(page >> 12, page >> 12)]) {
+        crate::mem::free_run(page, 1);
+        return String::from("iommu fehlertest: kein tabellenspeicher");
+    }
+    FORCE_UNCONFIRMED.store(true, Ordering::Relaxed);
+    let r = dma_unmap(dev, &[(page >> 12, page >> 12)]);
+    FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
+    let refused = matches!(r, Err(UnmapError::Unconfirmed));
+    let off = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & (1 << 2) == 0;
+    let listed = crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev));
+    // bus mastering is off: the page may go back
+    crate::mem::free_run(page, 1);
+    alloc::format!(
+        "iommu fehlertest: unbestaetigtes austragen {} fehler, bus-master {}{}",
+        if refused { "->" } else { "-> KEIN" },
+        if off && listed { "aus" } else { "NICHT aus" },
+        if refused && off && listed { " (ok)" } else { "" }
+    )
+}
+
+/// Called before a driver's probe: notes the driver at the device's domain (shown by [`text`] and
+/// with every DMA fault).
 pub fn attach(d: &crate::pci::PciDev, name: &'static str) {
     if !managed() {
         return;
     }
-    let listed = UEBERGANG.contains(&name);
-    let switched = crate::apic::without_interrupts(|| {
-        let mut doms = DOMAINS.lock();
-        let dm = doms.iter_mut().find(|x| (x.bus, x.dev, x.func) == (d.bus, d.dev, d.func))?;
-        dm.driver = Some(name);
-        if !listed || dm.full {
-            return Some(false);
+    crate::apic::without_interrupts(|| {
+        if let Some(dm) = DOMAINS.lock().iter_mut().find(|x| (x.bus, x.dev, x.func) == (d.bus, d.dev, d.func)) {
+            dm.driver = Some(name);
         }
-        dm.full = true;
-        let (lo, _) = ultar_iommu::context_entry(FULL.load(Ordering::Relaxed), dm.did, 0);
-        use ultar_iommu::table::Memory;
-        mem().write(dm.ctx, lo);
-        // not confirmed: the device may still use the old (narrower) entry - it reaches less,
-        // not more
-        let _ = invalidate_context(dm.did);
-        Some(true)
     });
-    match (switched, listed) {
-        (Some(true), true) => crate::kprintln!("[iommu] {} ({name}): whole RAM - transition list, driver not converted to dma_alloc", d.id()),
-        (None, true) => crate::kprintln!("[iommu] {} ({name}): no domain of its own - transition to the whole RAM not possible, DMA may fault", d.id()),
-        _ => {}
-    }
 }
 
-/// `/proc/ultar/iommu`: state, transition list, every domain with what it maps.
+/// `/proc/ultar/iommu`: state, every domain with what it maps, held buffers, stopped devices.
 pub fn text() -> String {
     let mut s = String::new();
     let _ = writeln!(s, "dma-schutz: {}", super::state_text());
-    let _ = write!(s, "uebergang (ganzer ram, treiber nicht auf dma_alloc umgestellt):");
-    for n in UEBERGANG {
-        let _ = write!(s, " {n}");
-    }
-    let _ = writeln!(s, "{}", if UEBERGANG.is_empty() { " keiner" } else { "" });
+    let _ = writeln!(s, "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)");
     if !managed() {
         return s;
     }
@@ -477,12 +471,7 @@ pub fn text() -> String {
         let _ = writeln!(s, "domaene {} (gemeinsam: geraete ausserhalb des scans, dma-aliasse): {} seiten", ultar_iommu::SHARED_DOMAIN, shared.1.pages());
         drop(shared);
         for d in DOMAINS.lock().iter() {
-            let what = if d.full {
-                String::from("ganzer ram (uebergang)")
-            } else {
-                alloc::format!("eigene puffer + rmrr, {} seiten", d.space.pages())
-            };
-            let _ = writeln!(s, "{:02x}:{:02x}.{} domaene {} {}: {what}", d.bus, d.dev, d.func, d.did, d.driver.unwrap_or("-"));
+            let _ = writeln!(s, "{:02x}:{:02x}.{} domaene {} {}: eigene puffer + rmrr, {} seiten", d.bus, d.dev, d.func, d.did, d.driver.unwrap_or("-"), d.space.pages());
         }
         let list = ALLOCS.lock();
         let _ = writeln!(s, "dma-puffer: {} ({} seiten)", list.len(), list.iter().map(|a| a.pages).sum::<u64>());
@@ -499,5 +488,6 @@ pub fn text() -> String {
             let _ = writeln!(s);
         }
     });
+    let _ = writeln!(s, "{}", super::fault::line());
     s
 }
