@@ -15,7 +15,8 @@ export PATH=$PATH:/usr/sbin:/sbin
 export RUSTC_BOOTSTRAP=1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fail() { echo "INSTALLER: FEHLER ($*)"; exit 1; }
-env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
+# laboratory kernel of the verified start: it trusts the open development key this test signs the system with
+KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
 env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
@@ -81,6 +82,8 @@ root_owned() { # image source-dir
 SYS_MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 16))
 mke2fs -q -t ext4 -L ultar-compat -d "$R" "$W/system.ext4" "${SYS_MIB}M"
 root_owned "$W/system.ext4" "$R"
+# verity area signed with the development key: the installer copies it into slot A, which then starts verified
+bash tools/release/mkverity.sh "$W/system.ext4" 1 --sign-lab >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
 mkdir -p "$W/data-root/ultar"
 mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 64M
 root_owned "$W/data.ext4" "$W/data-root"

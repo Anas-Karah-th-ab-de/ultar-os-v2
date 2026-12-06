@@ -12,6 +12,8 @@ mod bus;
 mod eingabe;
 mod fernbild;
 mod msg;
+mod orte;
+mod schalter;
 mod sftp;
 mod steuern;
 
@@ -28,7 +30,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
 
-const STANDARD_PORT: u16 = 2222;
+pub(crate) use orte::Orte;
+
+/// Startparameter des Kerns (`ultar.entwickler=1` schaltet ein).
+pub(crate) const CMDLINE: &str = "/proc/cmdline";
 
 fn log(s: &str) {
     eprintln!("[entwickler-ssh] {s}");
@@ -43,45 +48,24 @@ fn dir() -> PathBuf {
 }
 
 fn eingeschaltet() -> bool {
-    // „aus“ in den Einstellungen gilt auch gegen das Entwicklungs-Abbild (/etc/ultar/entwickler)
-    !dir().join("aus").exists()
-        && (dir().join("an").exists()
-            || Path::new("/etc/ultar/entwickler").exists()
-            || std::fs::read_to_string("/proc/cmdline")
-                .unwrap_or_default()
-                .split_whitespace()
-                .any(|a| a == "ultar.entwickler=1"))
+    Orte::system().eingeschaltet()
 }
 
 fn port() -> u16 {
-    std::fs::read_to_string(dir().join("port"))
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(STANDARD_PORT)
+    Orte::system().port()
 }
 
 /// Erlaubte Schlüssel: auf der Datenpartition (änderbar) und im Abbild (Bauzeit, `ENTWICKLER_SCHLUESSEL`)
 fn schluessel_dateien() -> Vec<PathBuf> {
-    vec![
-        dir().join("authorized_keys"),
-        PathBuf::from("/etc/ultar/entwickler.keys"),
-    ]
+    Orte::system().schluessel_dateien()
 }
 
 fn erlaubte_schluessel() -> Vec<PublicKey> {
-    let mut v = Vec::new();
-    for f in schluessel_dateien() {
-        for z in std::fs::read_to_string(f).unwrap_or_default().lines() {
-            let z = z.trim();
-            if z.is_empty() || z.starts_with('#') {
-                continue;
-            }
-            if let Ok(k) = PublicKey::from_openssh(z) {
-                v.push(k);
-            }
-        }
-    }
-    v
+    Orte::system()
+        .schluessel()
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect()
 }
 
 /// Offen ist der Zugang nur eingeschaltet **und** mit mindestens einem erlaubten Schlüssel.
@@ -994,6 +978,16 @@ fn main() -> anyhow::Result<()> {
             }
             return schluessel_hinzu(&z);
         }
+        Some("schalter") => {
+            // der Schalter sharing.ssh am Systembus (OFFEN-PLAN 7.6): ultar-sshd schalter --bus SOCK
+            let sock = a
+                .iter()
+                .position(|x| x == "--bus")
+                .and_then(|i| a.get(i + 1))
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("/run/ultar/bus/sshd.sock"));
+            return schalter::laufen(&sock);
+        }
         Some("kernlog") => {
             print!("{}", kernlog());
             return Ok(());
@@ -1029,7 +1023,7 @@ fn main() -> anyhow::Result<()> {
             std::process::exit(code as i32);
         }
         Some("-h") | Some("--help") | Some("hilfe") => {
-            println!("ultar-sshd [--immer] [--port N] | status | an | aus | schluessel \"<öffentlicher Schlüssel>\" | kernlog");
+            println!("ultar-sshd [--immer] [--port N] | status | an | aus | schluessel \"<öffentlicher Schlüssel>\" | kernlog | schalter [--bus SOCK]");
             return Ok(());
         }
         _ => {}
@@ -1075,14 +1069,19 @@ fn main() -> anyhow::Result<()> {
         if immer {
             return dienst.await;
         }
-        // zugeschaltet (`aus`, Schlüssel entfernt): Port und alle Sitzungen schließen
+        // zugeschaltet (`aus`, Schlüssel entfernt): Port und alle Sitzungen schließen – erst wenn
+        // zwei Takte hintereinander zu sind, so dass die Sitzung, die `ultar-sshd aus` ausführt,
+        // ihre Antwort noch bekommt (sonst traf der Takt sie manchmal mitten in der Ausgabe)
         let waechter = async {
+            let mut zu = false;
             loop {
                 tokio::time::sleep(PRUEFTAKT).await;
-                if !aktiv() {
+                let jetzt_zu = !aktiv();
+                if jetzt_zu && zu {
                     melde_zu();
                     std::process::exit(EXIT_ZU);
                 }
+                zu = jetzt_zu;
             }
         };
         tokio::select! {

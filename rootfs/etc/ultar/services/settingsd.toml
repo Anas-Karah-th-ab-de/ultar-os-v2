@@ -9,6 +9,8 @@ args = [
 # Its own user without kernel rights; its bus and log sockets are open to
 # its group (803).
 user = 803
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app, belegt mit init-e2e.sh und launcher-e2e.sh
+syscalls = "app"
 dirs = ["/data/ultar/settings"]
 notify = true
 after = ["bus"]

@@ -6,6 +6,9 @@
 //! `launcher.admin` in the same policy file (read at start and on
 //! `SIGHUP`) – and so do `free_items` and `free` –, so a policy line that opens them by mistake – or a pattern
 //! like `launcher.*` for the shell – does not make the caller an installer.
+//! The Store holds the narrower `launcher.store`: the same four methods, but a new app, an
+//! update with new rights and every removal wait for an administrator's confirmation in
+//! the system dialog ([`crate::confirm`]).
 //! `install_foreign` needs the pseudo method `launcher.foreign` the same way (the
 //! service for apps from other systems); with it a caller may also uninstall apps from
 //! other systems – never any other app. `job_run` and `job_stop` need the pseudo method
@@ -32,7 +35,7 @@ use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, JobRun, JobStop, JobStopReply, List, ListReply,
     Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
-    ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, SERVICE,
+    ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, SERVICE, STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -118,6 +121,11 @@ impl Admins {
         self.holds(identity, ADMIN_METHOD)
     }
 
+    /// Whether `identity` holds `launcher.store` (installs and removes after a question).
+    pub fn allows_store(&self, identity: &str) -> bool {
+        self.holds(identity, STORE_METHOD)
+    }
+
     /// Whether `identity` holds `launcher.foreign` (apps from other systems only).
     pub fn allows_foreign(&self, identity: &str) -> bool {
         self.holds(identity, FOREIGN_METHOD)
@@ -154,12 +162,12 @@ impl Admins {
 }
 
 /// Whether the caller of `request` may do what it asks: `install`, `free_items` and `free`
-/// need `launcher.admin`, `install_foreign` needs `launcher.foreign`, `uninstall` needs
-/// either – the second only for an app from another system.
+/// need `launcher.admin` or `launcher.store`, `install_foreign` needs `launcher.foreign`,
+/// `uninstall` needs one of the three – the third only for an app from another system.
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "free_items" | "free" => admins.allows(caller),
+        "install" | "free_items" | "free" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "file_send" | "file_receive" | "file_keep" => admins.allows_files(caller),
@@ -177,6 +185,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
             .is_ok_and(|t| admins.sends_for(caller, &t.service)),
         "uninstall" => {
             admins.allows(caller)
+                || admins.allows_store(caller)
                 || (admins.allows_foreign(caller)
                     && request.decode::<Uninstall>().is_ok_and(|u| {
                         crate::appid::AppId::new(&u.app)
@@ -289,14 +298,9 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Answers one request.
-pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
-    if !permitted(&request, &lock(admins)) {
-        launcher.refused(request.caller());
-        let _ = request.fail(ErrorCode::PermissionDenied);
-        return;
-    }
-    let _ = match request.method() {
+/// `list`, `resolve`, `candidates`: what is installed and which app opens what.
+fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
         "list" => request.respond::<List>(|_| {
             Ok(ListReply {
                 apps: launcher.list(),
@@ -312,6 +316,43 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 apps: launcher.candidates(c.kind),
             })
         }),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// `permissions`, `grant`, `revoke`: an app's rights.
+fn answer_permissions(
+    request: IncomingRequest,
+    launcher: &Launcher,
+) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
+        "permissions" => {
+            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
+        }
+        "grant" => crate::record::permission(request, launcher, true),
+        "revoke" => crate::record::permission(request, launcher, false),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// Answers one request.
+pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
+    if !permitted(&request, &lock(admins)) {
+        launcher.refused(request.caller());
+        let _ = request.fail(ErrorCode::PermissionDenied);
+        return;
+    }
+    // the Store's changes: asked about first, on a thread of their own
+    let method = request.method();
+    if matches!(method, "install" | "uninstall") {
+        let admins = lock(admins);
+        if !admins.allows(request.caller()) && admins.allows_store(request.caller()) {
+            drop(admins);
+            return crate::confirm::answer(request, launcher);
+        }
+    }
+    let _ = match request.method() {
+        "list" | "resolve" | "candidates" => answer_query(request, launcher),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
@@ -328,15 +369,11 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
             })
         }
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
-        "permissions" => {
-            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
-        }
-        "grant" => crate::record::permission(request, launcher, true),
-        "revoke" => crate::record::permission(request, launcher, false),
-        "install" | "install_foreign" => crate::record::install(request, launcher),
+        "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
+        "install" | "install_foreign" => crate::record::install(request, launcher, None),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
-        "uninstall" => crate::record::uninstall(request, launcher),
+        "uninstall" => crate::record::uninstall(request, launcher, None),
         _ => request.fail(ErrorCode::UnknownMethod),
     };
 }

@@ -5,6 +5,7 @@
 //! Step 1: read the identity. Every such device carries a sixteen-byte vendor descriptor of type
 //! 0x40 in its configuration descriptor (firmware version, eight characters of platform name).
 
+use crate::iommu::dma_alloc;
 use super::Desc;
 use alloc::format;
 use alloc::string::String;
@@ -93,8 +94,8 @@ pub(super) struct Link {
 }
 
 impl Link {
-    fn new(slot: u32, (dout, din): (u32, u32)) -> Option<Self> {
-        Some(Self { slot, dout, din, obuf: crate::mem::alloc_pages(OUT_PAGES)?, ibuf: crate::mem::alloc_pages(1)?, reading: false })
+    fn new(dma: crate::iommu::DmaDev, slot: u32, (dout, din): (u32, u32)) -> Option<Self> {
+        Some(Self { slot, dout, din, obuf: dma_alloc(dma, OUT_PAGES)?, ibuf: dma_alloc(dma, 1)?, reading: false })
     }
 
     /// Send `m`, in transfers of at most [`OUT_MAX`] bytes. A message whose length is a whole
@@ -209,7 +210,7 @@ pub(super) fn poll(hc: &mut super::Hc) {
 /// the dock's acknowledgment, the key exchange, the sealed channel, the connectors and their
 /// screens; a screen that is there gets a mode and a picture.
 fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result<Dock, String> {
-    let mut link = Link::new(slot, eps).ok_or("no memory")?;
+    let mut link = Link::new(hc.dma, slot, eps).ok_or("no memory")?;
     // identity over the vendor request, the interface's alternate 0, then the pair that starts
     // the authentication path; each may stall, only the bulk messages are required
     hc.control(slot, 0xc1, 0xfe, 0, 1, 16, link.ibuf);

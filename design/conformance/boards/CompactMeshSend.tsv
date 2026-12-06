@@ -1,6 +1,6 @@
-# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset
-CompactMeshSend	2	mesh.back	button	رجوع	0	-	300	44	44	44	11,13,16	360	800	dark	ar	0
-CompactMeshSend	4	mesh.send.target	radio	ultar-pcمحرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه	0	true	17	494.64	326	90.38	35,40,51	360	800	dark	ar	0
-CompactMeshSend	5	mesh.send.target	radio	beelinkيُرسل الملف فقط	0	false	17	597.02	326	65.98	27,31,39	360	800	dark	ar	0
-CompactMeshSend	6	mesh.send	button	إرسال	0	-	17	675	326	32	212,167,44	360	800	dark	ar	0
-CompactMeshSend	7	mesh.send.cancel	button	إلغاء المتابعة على جهاز آخر	0	-	17	731	326	32	27,31,39	360	800	dark	ar	0
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+CompactMeshSend	2	mesh.back	button	رجوع	0	-	300	44	44	44	11,13,16	360	800	dark	ar	0	306
+CompactMeshSend	4	mesh.send.target	radio	ultar-pcمحرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه	0	true	17	494.64	326	90.38	35,40,51	360	800	dark	ar	0	23
+CompactMeshSend	5	mesh.send.target	radio	beelinkيُرسل الملف فقط	0	false	17	597.02	326	65.98	27,31,39	360	800	dark	ar	0	23
+CompactMeshSend	6	mesh.send	button	إرسال	0	-	17	675	326	32	212,167,44	360	800	dark	ar	0	23
+CompactMeshSend	7	mesh.send.cancel	button	إلغاء المتابعة على جهاز آخر	0	-	17	731	326	32	27,31,39	360	800	dark	ar	0	23

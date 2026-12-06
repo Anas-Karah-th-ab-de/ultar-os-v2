@@ -61,7 +61,7 @@ Drawn by the icon pipeline of `ultar-ui` as `IconId::Mark` (the check compares t
 
 | Rule | Product mark | Company logo |
 |---|---|---|
-| Colour | token `accent_text` of the current theme (dark `#E3C55A`, light `#785B00`); nothing else | as drawn; never recoloured |
+| Colour | token `accent_text` of the current theme (dark `#D4A72C`, light `#7A5B00`); nothing else | as drawn; never recoloured |
 | Background | any surface of the theme (the token keeps the contrast in dark and light) | the bitmap's background is transparent: directly on the surface in both themes, no plate (owner's decision 28.11.2026); on the desktop background drawn quietly (half strength on dark, three quarters on light so the grey name line stays readable) |
 | Stroke | token `size.stroke` (1.5 at 24), scaled with the size by the icon pipeline | – |
 | Minimum size | 16 logical points (`mark::MIN_SIZE` = token `size.icon_small`) | 160 px wide (`logo::MIN_WIDTH`); smaller: picture alone ≥ 32 px, or the name as text |
@@ -134,7 +134,7 @@ table differing from the source. Details: [integration/ultar-check.md](integrati
    splash (company logo). Confirm, or name one of them the only sign.
 3. **Company logo exists only as a bitmap** (transparent background, used without a plate in both
    themes since 28.11.2026). A vector file is still wanted for large sizes.
-4. **Gold differs**: tokens `#D4AF37` / `#E3C55A`, kernel console and installer `#C9A227` / `#E6C454`,
+4. **Gold differs**: tokens (v2) `#D4A72C` / light text `#7A5B00`, kernel console and installer `#C9A227` / `#E6C454`,
    legacy splash `#E9D68A`. The kernel should take the token values.
 5. **Capitals "ULTAR OS"** in the kernel's text mode: kept as the word mark where no picture can be
    drawn; drop it if the name must always be "Ultar OS".

@@ -3,6 +3,7 @@
 //! the identity of who asked. Reported after the answer is on its way, on a thread of its
 //! own: a slow or missing settingsd never holds up the launcher.
 
+use crate::confirm::Change;
 use crate::launcher::{lock, Launcher};
 use crate::service::code;
 use std::sync::Arc;
@@ -71,7 +72,12 @@ fn installed(app: &str, installed: bool) -> Recorded {
 
 /// `launcher.install` (a background service that came with the package starts without a
 /// new sign-in) and `launcher.install_foreign`, reported when done.
-pub(crate) fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), BusError> {
+/// `ask`: the Store's call – a change the person is asked about first ([`crate::confirm`]).
+pub(crate) fn install(
+    request: IncomingRequest,
+    launcher: &Arc<Launcher>,
+    ask: Option<&dyn Fn(&Change) -> bool>,
+) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
     let sent = if request.method() == "install_foreign" {
@@ -82,7 +88,11 @@ pub(crate) fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Res
         })
     } else {
         request.respond::<Install>(|i| {
-            let reply = launcher.install(&i.package).map_err(code)?;
+            let reply = match ask {
+                Some(ask) => launcher.install_asking(&i.package, ask),
+                None => launcher.install(&i.package),
+            }
+            .map_err(code)?;
             if launcher.service_due(&reply.app) {
                 let role = ultar_bus::messages::launcher::Role::Service;
                 let _ = launcher.start(&reply.app, role, None);
@@ -98,11 +108,19 @@ pub(crate) fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Res
 }
 
 /// `launcher.uninstall`, reported when done.
-pub(crate) fn uninstall(request: IncomingRequest, launcher: &Launcher) -> Result<(), BusError> {
+pub(crate) fn uninstall(
+    request: IncomingRequest,
+    launcher: &Launcher,
+    ask: Option<&dyn Fn(&Change) -> bool>,
+) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
     let sent = request.respond::<Uninstall>(|u| {
-        let stopped = launcher.uninstall(&u.app, u.keep_data).map_err(code)?;
+        let stopped = match ask {
+            Some(ask) => launcher.uninstall_asking(&u.app, u.keep_data, ask),
+            None => launcher.uninstall(&u.app, u.keep_data),
+        }
+        .map_err(code)?;
         done = Some(installed(&u.app, false));
         Ok(UninstallReply { stopped })
     });

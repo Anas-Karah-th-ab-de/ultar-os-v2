@@ -23,6 +23,8 @@ pub const APP_ID: &str = "org.ultar.browser";
 /// Longest wait without any event (the clock of the window is advanced at least this often
 /// while something animates; idle it waits for events only).
 const IDLE: Duration = Duration::from_secs(60);
+/// How often the window looks for the system dialog's answer while a site's request is asked.
+const ASKING: Duration = Duration::from_millis(100);
 
 /// Why the window ended.
 #[derive(Debug)]
@@ -190,7 +192,12 @@ impl Surface {
             .ui()
             .next_wake()
             .map(|w| Duration::from_millis(w.saturating_sub(now)));
-        let timeout = wake.map_or(IDLE, |w| w.min(IDLE));
+        let mut timeout = wake.map_or(IDLE, |w| w.min(IDLE));
+        // the system dialog's answer comes on a thread of its own: look for it often while the
+        // person is asked (OFFEN-PLAN 7.11)
+        if browser.asking().is_some() {
+            timeout = timeout.min(ASKING);
+        }
         let spec = Timespec {
             tv_sec: timeout.as_secs() as i64,
             tv_nsec: i64::from(timeout.subsec_nanos()),

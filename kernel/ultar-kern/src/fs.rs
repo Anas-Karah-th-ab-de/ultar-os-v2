@@ -65,6 +65,9 @@ pub static RAM: Mutex<BTreeMap<String, Arc<Vec<u8>>>> = Mutex::new(BTreeMap::new
 
 static FATCACHE: Mutex<(u64, Vec<u8>, usize)> = Mutex::new((0, Vec::new(), 0));
 
+/// Stands for a disk file that could not be read: `open` returns `EIO` (verity.rs, ext4 read errors).
+pub const EIO_NODE: &str = "ultar/eio";
+
 const DEVS: [&str; 7] = ["null", "zero", "tty", "console", "urandom", "random", "ptmx"];
 /// Geräte für Oberflächenprogramme (nur mit Bildschirm)
 const UI_DEVS: [&str; 3] = ["fb0", "input/event0", "input/event1"];
@@ -114,22 +117,46 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
     Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs })
 }
 
-/// The running slot's system partition (on the boot disk), taken out of `exts`. Missing: the
-/// start failed (a trial restarts, see bootslot.rs).
-fn take_slot_root(exts: &mut Vec<(String, crate::ext4::Ext4, String)>, slot: ultar_slots::Slot) -> Option<(crate::ext4::Ext4, String)> {
+/// The running slot's system partition (on the boot disk), taken out of `exts`, mounted through
+/// the verity check (verity.rs). Missing or refused: the start failed (a trial restarts, see
+/// bootslot.rs; a regular start keeps the console and says why).
+fn take_slot_root(exts: &mut Vec<(String, crate::ext4::Ext4, String)>, slot: ultar_slots::Slot, floor: [Option<Vec<u8>>; 2]) -> Option<(crate::ext4::Ext4, String)> {
     let name = ultar_slots::layout::system_part(slot);
-    let at = crate::rawpart::locate(name).map(|(disk, first)| alloc::format!("{}:{first}", BLOCK.lock()[disk].name()));
+    let loc = crate::rawpart::locate_sized(name);
+    let at = loc.map(|(disk, first, _)| alloc::format!("{}:{first}", BLOCK.lock()[disk].name()));
     let i = exts.iter().position(|e| e.0 == name && Some(&e.2) == at.as_ref());
-    match i {
-        Some(i) => {
-            let (_, x, w) = exts.remove(i);
-            Some((x, w))
+    let (Some(i), Some((disk, first, sectors))) = (i, loc) else {
+        crate::bootslot::start_failed(name);
+        return None;
+    };
+    let (_, x, w) = exts.remove(i);
+    match crate::verity::open_root(disk, first, sectors, slot, floor) {
+        crate::verity::Root::Unverified => Some((x, w)),
+        crate::verity::Root::Verified(index) => {
+            drop(x);
+            match crate::ext4::Ext4::probe(index, 0) {
+                Some(v) => Some((v, alloc::format!("{w} (verity)"))),
+                None => {
+                    crate::bootslot::start_failed("verity: no ext4 behind the verified device");
+                    None
+                }
+            }
         }
-        None => {
-            crate::bootslot::start_failed(name);
+        crate::verity::Root::Refused(why) => {
+            crate::bootslot::start_failed(why);
             None
         }
     }
+}
+
+/// The two copies of the updater's rollback floor on the boot disk's `ultar-data`
+/// (`state_dir=/data/ultar/update`); missing (or an encrypted data partition) = `None`.
+fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>; 2] {
+    let own = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name()));
+    let Some((_, x, _)) = exts.iter().find(|e| e.0 == ultar_slots::layout::DATA_PART && own.as_ref().is_some_and(|o| e.2.starts_with(o.as_str()))) else {
+        return [None, None];
+    };
+    ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
 }
 
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
@@ -197,7 +224,8 @@ pub fn mount() {
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
     // the slots' partitions are never mounted otherwise (raw access only, rawpart.rs)
-    let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s));
+    let floor = if crate::bootslot::slot().is_some() { floor_files(&exts) } else { [None, None] };
+    let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s, floor));
     exts.retain(|e| !crate::rawpart::is_ab_name(&e.0));
     if let Some(disk) = crate::rawpart::boot_disk() {
         let own = alloc::format!("{}:", BLOCK.lock()[disk].name());
@@ -226,7 +254,8 @@ pub fn mount() {
     if let Some(i) = root_idx {
         let (name, x, w) = exts.remove(i);
         root_platte = alloc::format!("{}:", w.split(':').next().unwrap_or(""));
-        let rw = name.starts_with("ultar-");
+        // a system image with a verity area stays unchanged (the installer copies it into slot A)
+        let rw = name.starts_with("ultar-") && !crate::verity::has_area(x.disk, x.part);
         crate::kprintln!("[fs] ext4 auf {w} als /{}", if rw { "" } else { " (nur lesen)" });
         m.push((String::from("/"), Mnt::Ext4(x, rw)));
         root_taken = true;
@@ -425,7 +454,14 @@ impl Fat {
                 blk[..end - off].copy_from_slice(&data[off..end]);
             }
             let lba = self.data_start + (c as u64 - 2) * self.spc;
-            let ok = crate::driver::BLOCK.lock().get_mut(self.disk).map(|d| d.write(lba, &blk).is_ok()).unwrap_or(false);
+            let ok = crate::driver::BLOCK
+                .lock()
+                .get_mut(self.disk)
+                .map(|d| {
+                    crate::ext4::disk_written(self.disk, lba, blk.len(), d.sector_size());
+                    d.write(lba, &blk).is_ok()
+                })
+                .unwrap_or(false);
             if !ok {
                 return false;
             }
@@ -529,7 +565,9 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
                         .collect(),
                 ))
             } else {
-                Some(Node::File(Arc::new(x.read(&ino, 1 << 31))))
+                // a block that could not be read (a verified block that does not match its hash
+                // included, verity.rs) makes the file an I/O error instead of zeros
+                Some(x.read_res(&ino, 1 << 31).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
             }
         }
     }

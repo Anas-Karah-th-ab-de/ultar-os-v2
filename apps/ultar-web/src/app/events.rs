@@ -16,7 +16,7 @@ impl<E: WebEngine> Browser<E> {
         if changed && !self.closed {
             self.refresh()?;
         }
-        Ok(())
+        self.take_answer()
     }
 
     /// Applies one engine event.

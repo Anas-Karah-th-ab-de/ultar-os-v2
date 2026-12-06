@@ -35,6 +35,7 @@ fn plan() -> CellPlan {
             tmp_bytes: 64 << 20,
             drop_rights: Some(u64::MAX),
             nproc: Some(64),
+            syscalls: Some(ultar_sys::sysfilter::Profil::App),
         },
         foreign: ForeignBinds {
             runtime: Some("/data/ultar/foreign/linux".into()),
@@ -48,6 +49,16 @@ fn plan() -> CellPlan {
             args: vec!["--".into(), "".into(), "--uid".into()],
         },
     }
+}
+
+#[test]
+fn the_syscall_profile_goes_by_word_and_an_unknown_one_is_refused() {
+    let args = plan().to_args();
+    let at = args.iter().position(|a| a == "--syscalls").unwrap();
+    assert_eq!(args[at + 1], "app");
+    let mut wrong = args.clone();
+    wrong[at + 1] = "alles".into();
+    assert_eq!(CellPlan::parse(&wrong), None);
 }
 
 #[test]
@@ -68,6 +79,7 @@ fn a_plan_survives_its_command_line() {
         limits: CellLimits {
             drop_rights: None,
             nproc: None,
+            syscalls: None,
             ..p.limits
         },
         foreign: ForeignBinds::default(),

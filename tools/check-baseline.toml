@@ -476,7 +476,7 @@ count = 1
 [[entry]]
 rule = "text"
 path = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
-count = 9
+count = 8
 
 [[entry]]
 rule = "text"
@@ -515,11 +515,6 @@ count = 5
 
 [[entry]]
 rule = "text"
-path = "kernel/ultar-kern/src/install.rs"
-count = 75
-
-[[entry]]
-rule = "text"
 path = "kernel/ultar-kern/src/main.rs"
 count = 4
 
@@ -546,17 +541,12 @@ count = 7
 [[entry]]
 rule = "text"
 path = "kernel/ultar-kern/src/shell.rs"
-count = 123
+count = 119
 
 [[entry]]
 rule = "text"
 path = "kernel/ultar-kern/src/sprache.rs"
 count = 41
-
-[[entry]]
-rule = "text"
-path = "kernel/ultar-kern/src/startseite.rs"
-count = 27
 
 [[entry]]
 rule = "text"
@@ -1030,11 +1020,6 @@ count = 3
 
 [[entry]]
 rule = "size"
-path = "kernel/ultar-kern/src/install.rs"
-count = 7
-
-[[entry]]
-rule = "size"
 path = "kernel/ultar-kern/src/main.rs"
 count = 1
 
@@ -1066,7 +1051,7 @@ count = 4
 [[entry]]
 rule = "size"
 path = "kernel/ultar-kern/src/startseite.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
@@ -1751,17 +1736,17 @@ count = 4
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/apic.rs"
-count = 14
+count = 9
 
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/arch.rs"
-count = 22
+count = 21
 
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/console.rs"
-count = 16
+count = 15
 
 [[entry]]
 rule = "unsafe"
@@ -1850,11 +1835,6 @@ count = 8
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/install.rs"
-count = 3
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/klog.rs"
 count = 2
 
@@ -1886,7 +1866,7 @@ count = 17
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/proc.rs"
-count = 21
+count = 20
 
 [[entry]]
 rule = "unsafe"
@@ -2152,11 +2132,6 @@ count = 2
 rule = "unwrap"
 path = "kernel/ultar-kern/src/fs.rs"
 count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/install.rs"
-count = 6
 
 [[entry]]
 rule = "unwrap"

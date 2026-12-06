@@ -1,9 +1,8 @@
 //! Panels, menu and dialogs of the window and what their answers do.
 
-use super::{AppError, Browser, Pending};
-use crate::chrome::panels::{
-    self, DownloadsPanel, PromptDialog, SettingsDialog, ShieldPanel, ShieldView,
-};
+use super::ask::SystemAnswer;
+use super::{AppError, Browser};
+use crate::chrome::panels::{self, DownloadsPanel, SettingsDialog, ShieldPanel, ShieldView};
 use crate::engine::{PermissionKind, WebEngine};
 use crate::model::permissions::Decision;
 use crate::url::SearchEngine;
@@ -22,8 +21,6 @@ pub enum Overlay {
     Downloads(DownloadsPanel),
     /// The settings.
     Settings(SettingsDialog),
-    /// A permission prompt and the request it answers.
-    Prompt(PromptDialog, Pending),
 }
 
 impl Overlay {
@@ -34,7 +31,6 @@ impl Overlay {
             Overlay::Shield(p) => Some(p.dialog),
             Overlay::Downloads(p) => Some(p.dialog),
             Overlay::Settings(d) => Some(d.dialog),
-            Overlay::Prompt(d, _) => Some(d.dialog),
         }
     }
 
@@ -45,15 +41,11 @@ impl Overlay {
 }
 
 impl<E: WebEngine> Browser<E> {
-    /// Closes what is open above the window. A prompt closed this way is answered "block"
-    /// (not remembered) – a request never stays unanswered.
+    /// Closes what is open above the window.
     pub fn close_overlay(&mut self) -> Result<(), AppError> {
         let overlay = std::mem::take(&mut self.overlay);
         if let Some(dialog) = overlay.dialog() {
             panels::close(&mut self.ui, dialog);
-        }
-        if let Overlay::Prompt(_, pending) = overlay {
-            self.engine.answer_permission(pending.request, false)?;
         }
         Ok(())
     }
@@ -108,52 +100,59 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Shows the next waiting permission request when nothing else is open.
+    /// Asks the system dialog about the next waiting permission request when no question is
+    /// on its way (OFFEN-PLAN 7.11). A request that cannot be asked is refused at once.
     pub(super) fn show_next_prompt(&mut self) -> Result<(), AppError> {
-        if !matches!(self.overlay, Overlay::None) {
-            return Ok(());
+        while self.asking.is_none() {
+            let Some(pending) = self.state.prompts.pop_front() else {
+                return Ok(());
+            };
+            if self.asker.start(&pending.host, pending.kind) {
+                self.asking = Some(pending);
+            } else {
+                self.engine.answer_permission(pending.request, false)?;
+            }
         }
-        let Some(pending) = self.state.prompts.pop_front() else {
-            return Ok(());
-        };
-        let private = self
-            .state
-            .tabs
-            .list()
-            .iter()
-            .any(|t| t.engine == pending.tab && t.private);
-        let dialog = panels::open_prompt(&mut self.ui, &pending.host, pending.kind, private)?;
-        self.overlay = Overlay::Prompt(dialog, pending);
         Ok(())
     }
 
-    fn answer_prompt(&mut self, allow: bool) -> Result<(), AppError> {
-        let Overlay::Prompt(dialog, pending) = std::mem::take(&mut self.overlay) else {
+    /// Takes the system dialog's answer, if it came: the engine is answered, "always" is kept
+    /// for the site (in a private tab only until the window closes), then the next request is
+    /// asked about. "No" is not kept: the site may ask again.
+    pub(super) fn take_answer(&mut self) -> Result<(), AppError> {
+        if self.asking.is_none() {
+            return Ok(());
+        }
+        let Some(answer) = self.asker.poll() else {
             return Ok(());
         };
-        let remember = self.ui.is_checked(dialog.remember).unwrap_or(false);
-        panels::close(&mut self.ui, dialog.dialog);
-        self.engine.answer_permission(pending.request, allow)?;
-        let private = self
+        let Some(pending) = self.asking.take() else {
+            return Ok(());
+        };
+        // the tab may have closed while the person was asked
+        let tab = self
             .state
             .tabs
             .list()
             .iter()
-            .any(|t| t.engine == pending.tab && t.private);
-        let decision = if allow {
-            Decision::Allow
-        } else {
-            Decision::Block
+            .find(|t| t.engine == pending.tab)
+            .map(|t| t.private);
+        let Some(private) = tab else {
+            return self.show_next_prompt();
         };
-        if private {
-            self.state
-                .private_permissions
-                .set(&pending.host, pending.kind, decision);
-        } else if remember {
-            self.state
-                .permissions
-                .set(&pending.host, pending.kind, decision);
-            self.save()?;
+        let allow = answer != SystemAnswer::Deny;
+        self.engine.answer_permission(pending.request, allow)?;
+        if answer == SystemAnswer::Always {
+            if private {
+                self.state
+                    .private_permissions
+                    .set(&pending.host, pending.kind, Decision::Allow);
+            } else {
+                self.state
+                    .permissions
+                    .set(&pending.host, pending.kind, Decision::Allow);
+                self.save()?;
+            }
         }
         self.show_next_prompt()
     }
@@ -166,16 +165,9 @@ impl<E: WebEngine> Browser<E> {
             _ if action.kind == ActionKind::Closed && Some(node) == self.overlay.dialog() => {
                 self.close_overlay()?;
             }
-            Overlay::Prompt(d, _) if node == d.allow && action.kind == ActionKind::Activated => {
-                self.answer_prompt(true)?
-            }
-            Overlay::Prompt(d, _) if node == d.block && action.kind == ActionKind::Activated => {
-                self.answer_prompt(false)?
-            }
             Overlay::Shield(p) => return self.shield_action(&p, action),
             Overlay::Downloads(p) => return self.downloads_action(&p, action),
             Overlay::Settings(d) => return self.settings_action(&d, action),
-            Overlay::Prompt(..) => return Ok(false),
         }
         Ok(true)
     }

@@ -125,7 +125,6 @@ fn network_and_wifi_pages_show_their_own_interface() {
 
 #[test]
 fn wifi_page_says_no_adapter_and_network_page_says_no_cable() {
-    let tr = |lang, key: &str| translator(lang).t(key).into_owned();
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         // a VMware guest: one wired card, no Wi-Fi
         let wired_only = NetState {
@@ -236,102 +235,120 @@ fn count(texts: &[String], whole: &str) -> usize {
     texts.iter().filter(|t| t.as_str() == whole).count()
 }
 
+/// The texts of `key` in `lang`.
+fn tr(lang: Lang, key: &str) -> String {
+    translator(lang).t(key).into_owned()
+}
+
+/// The Wi-Fi page of [`cable_up_wifi_idle`]: on, not connected, the adapter - and no network,
+/// speed, address, router or DNS row at all (before: those rows stood there with "None", like
+/// the rows of the cable).
+fn idle_wifi_page_keeps_to_itself(state: &NetState, lang: Lang) {
+    let wifi = page(state, lang, "wifi");
+    for own in ["wlan0 (gen-iwl)", "20:bd:1d:c7:f4:4d"] {
+        assert!(has(&wifi, own), "{lang:?} wifi: {own} in {wifi:?}");
+    }
+    assert!(has(&wifi, &tr(lang, "app.settings.status.not_connected")));
+    for key in [
+        "app.settings.status.net.ssid",
+        "app.settings.status.net.signal",
+        "app.settings.status.net.address",
+        "app.settings.status.net.gateway",
+        "app.settings.status.net.dns",
+        "app.settings.status.net.speed",
+        "app.settings.status.net.link_speed",
+        "app.settings.status.net.ip_card",
+        "app.settings.status.connected",
+    ] {
+        let label = tr(lang, key);
+        assert_eq!(count(&wifi, &label), 0, "{lang:?} wifi shows {key}");
+    }
+    for other in [
+        "eth0",
+        "eth1",
+        "192.168.100.70",
+        "192.168.100.1",
+        "8.8.8.8",
+        "100 Mbit/s",
+        "78:55:36",
+        "gen-ixgbe",
+    ] {
+        assert!(!has(&wifi, other), "{lang:?} wifi shows the cable: {other}");
+    }
+}
+
+/// The network page of [`cable_up_wifi_idle`]: one card per port, each with its name; only
+/// the port with the cable has speed, address, router and DNS.
+fn network_page_shows_the_ports_alone(state: &NetState, lang: Lang) {
+    let net = page(state, lang, "network");
+    for own in [
+        "eth0 (gen-ixgbe)",
+        "eth1 (gen-ixgbe)",
+        "78:55:36:04:b2:94",
+        "78:55:36:04:b2:95",
+        "192.168.100.70/24",
+        "192.168.88.11, 8.8.8.8",
+        "100 Mbit/s",
+    ] {
+        assert!(has(&net, own), "{lang:?} network: {own} in {net:?}");
+    }
+    let heads = net
+        .iter()
+        .filter(|t| !t.contains('(') && (t.contains("eth0") || t.contains("eth1")))
+        .count();
+    assert_eq!(heads, 2, "{lang:?}: a heading per port in {net:?}");
+    assert!(has(&net, &tr(lang, "app.settings.status.net.no_cable")));
+    for key in [
+        "app.settings.status.net.address",
+        "app.settings.status.net.gateway",
+        "app.settings.status.net.dns",
+        "app.settings.status.net.speed",
+    ] {
+        let label = tr(lang, key);
+        assert_eq!(count(&net, &label), 1, "{lang:?}: {key} only for eth1");
+    }
+    for other in ["wlan0", "20:bd:1d", "gen-iwl"] {
+        assert!(!has(&net, other), "{lang:?} network shows Wi-Fi: {other}");
+    }
+}
+
 #[test]
 fn with_the_cable_up_and_wifi_idle_no_page_borrows_from_the_other_interface() {
-    let tr = |lang, key: &str| translator(lang).t(key).into_owned();
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         let state = cable_up_wifi_idle();
-        // Wi-Fi: on, not connected, the adapter - and no network, speed, address, router or DNS
-        // row at all (before: those rows stood there with "None", like the rows of the cable)
-        let wifi = page(&state, lang, "wifi");
-        for own in ["wlan0 (gen-iwl)", "20:bd:1d:c7:f4:4d"] {
-            assert!(has(&wifi, own), "{lang:?} wifi: {own} in {wifi:?}");
-        }
-        assert!(has(&wifi, &tr(lang, "app.settings.status.not_connected")));
-        for key in [
-            "app.settings.status.net.ssid",
-            "app.settings.status.net.signal",
-            "app.settings.status.net.address",
-            "app.settings.status.net.gateway",
-            "app.settings.status.net.dns",
-            "app.settings.status.net.speed",
-            "app.settings.status.net.link_speed",
-            "app.settings.status.net.ip_card",
-            "app.settings.status.connected",
-        ] {
-            let label = tr(lang, key);
-            assert_eq!(count(&wifi, &label), 0, "{lang:?} wifi shows {key}");
-        }
-        for other in [
-            "eth0",
-            "eth1",
-            "192.168.100.70",
-            "192.168.100.1",
-            "8.8.8.8",
-            "100 Mbit/s",
-            "78:55:36",
-            "gen-ixgbe",
-        ] {
-            assert!(!has(&wifi, other), "{lang:?} wifi shows the cable: {other}");
-        }
+        idle_wifi_page_keeps_to_itself(&state, lang);
+        network_page_shows_the_ports_alone(&state, lang);
+    }
+}
 
-        // Network: one card per port, each with its name; only the port with the cable has
-        // speed, address, router and DNS
-        let net = page(&state, lang, "network");
-        for own in [
-            "eth0 (gen-ixgbe)",
-            "eth1 (gen-ixgbe)",
-            "78:55:36:04:b2:94",
-            "78:55:36:04:b2:95",
-            "192.168.100.70/24",
-            "192.168.88.11, 8.8.8.8",
-            "100 Mbit/s",
-        ] {
-            assert!(has(&net, own), "{lang:?} network: {own} in {net:?}");
-        }
-        let heads = net
-            .iter()
-            .filter(|t| !t.contains('(') && (t.contains("eth0") || t.contains("eth1")))
-            .count();
-        assert_eq!(heads, 2, "{lang:?}: a heading per port in {net:?}");
-        assert!(has(&net, &tr(lang, "app.settings.status.net.no_cable")));
-        for key in [
-            "app.settings.status.net.address",
-            "app.settings.status.net.gateway",
-            "app.settings.status.net.dns",
-            "app.settings.status.net.speed",
-        ] {
-            let label = tr(lang, key);
-            assert_eq!(count(&net, &label), 1, "{lang:?}: {key} only for eth1");
-        }
-        for other in ["wlan0", "20:bd:1d", "gen-iwl"] {
-            assert!(!has(&net, other), "{lang:?} network shows Wi-Fi: {other}");
-        }
+/// [`cable_up_wifi_idle`] with Wi-Fi connected: Wi-Fi 5 at 80 MHz on channel 36, WPA2.
+fn wifi_connected() -> NetState {
+    NetState {
+        ssid: Some("Code-Craft-tech".into()),
+        signal_percent: Some(78),
+        wifi_link: Some(wlan()),
+        wifi_radio: Some(WifiRadio {
+            bssid: "34:0a:33:f5:3a:d8".into(),
+            frequency_mhz: 5180,
+            security: WifiSecurity::Wpa2Personal,
+            standard: Some(WifiStandard::Ac),
+            width_mhz: Some(80),
+        }),
+        ..cable_up_wifi_idle()
     }
 }
 
 #[test]
 fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
-    let tr = |lang, key: &str| translator(lang).t(key).into_owned();
     for lang in [Lang::Ar, Lang::En, Lang::De] {
-        let state = NetState {
-            ssid: Some("Code-Craft-tech".into()),
-            signal_percent: Some(78),
-            wifi_link: Some(wlan()),
-            wifi_radio: Some(WifiRadio {
-                bssid: "34:0a:33:f5:3a:d8".into(),
-                frequency_mhz: 5180,
-                security: WifiSecurity::Wpa2Personal,
-                standard: Some(WifiStandard::Ac),
-                width_mhz: Some(80),
-            }),
-            ..cable_up_wifi_idle()
-        };
+        let state = wifi_connected();
         let wifi = page(&state, lang, "wifi");
+        // the security type in the page's language (Arabic: "WPA2 الشخصي")
+        let wpa2 = tr(lang, "app.settings.status.net.security.wpa2");
         for own in [
             "Code-Craft-tech",
             "Wi-Fi 5 (802.11ac)",
-            "WPA2-Personal",
+            wpa2.as_str(),
             "80 MHz",
             "866 Mbit/s",
             "78 %",
@@ -392,7 +409,14 @@ fn the_radio_details_stay_away_while_wifi_is_not_connected() {
         ..cable_up_wifi_idle()
     };
     let wifi = page(&state, Lang::En, "wifi");
-    for stale in ["802.11n", "34:0a:33", "Code-Craft-tech", "90 %", "20 MHz", "WPA2"] {
+    for stale in [
+        "802.11n",
+        "34:0a:33",
+        "Code-Craft-tech",
+        "90 %",
+        "20 MHz",
+        "WPA2",
+    ] {
         assert!(!has(&wifi, stale), "{stale} in {wifi:?}");
     }
 }

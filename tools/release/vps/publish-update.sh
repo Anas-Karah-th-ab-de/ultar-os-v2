@@ -3,7 +3,11 @@
 #
 #   publish-update.sh keygen                      one time: makes the update key, prints the public key (hex)
 #   publish-update.sh publish <dir> [channel]     <dir> from tools/release/build-release.sh (update-<edition>/:
-#                                                 kernel.efi, system.ext4.xz, manifest.txt, uupdate-sign, SHA256SUMS)
+#                                                 kernel.efi, system.ext4.xz, manifest.txt, uupdate-sign, uverity-mk,
+#                                                 uverity-sign, SHA256SUMS)
+# Before the manifest is signed, the verity area of system.ext4 is signed (sign-verity.sh image: the release kernel
+# mounts a slot only with it, OFFEN-PLAN 7.3) and the manifest's digest of system.ext4 is made anew (size and
+# verity root stay; only the signature in the area changed the bytes).
 #
 # The secret key stays here: /var/lib/ultar-sign/update/update.secret (root, 0400, directory 0700). Devices trust
 # the public key from rootfs/etc/ultar/update-keys/. Nothing is built here: the manifest, the payloads and the
@@ -42,6 +46,20 @@ publish)
   else
     chmod 0755 uupdate-sign; TOOL=./uupdate-sign
   fi
+  # the verity programs: as for uupdate-sign – installed here (UVERITY_SIGN, UVERITY_MK; the portal's agent sets them,
+  # then nothing uploaded runs) or sent along by the builder
+  if [ -n "${UUPDATE_SIGN:-}" ] && { [ -z "${UVERITY_SIGN:-}" ] || [ -z "${UVERITY_MK:-}" ]; }; then
+    fail "UUPDATE_SIGN is set, UVERITY_SIGN/UVERITY_MK are not (install them with install-portal-publish.sh)"
+  fi
+  VSIGN=${UVERITY_SIGN:-./uverity-sign}; VMK=${UVERITY_MK:-./uverity-mk}
+  [ -n "${UVERITY_SIGN:-}" ] || chmod 0755 uverity-sign
+  [ -n "${UVERITY_MK:-}" ] || chmod 0755 uverity-mk
+  SIZE=$(stat -c %s system.ext4)
+  grep -Eq "^payload=system $SIZE [0-9a-f]{64} [0-9a-f]{64}\$" manifest.txt || fail "manifest: system payload without verity root"
+  bash "$(dirname "$0")/sign-verity.sh" image "$VSIGN" "$VMK" system.ext4 || fail "verity signature of system.ext4"
+  NEW=$(sha256sum system.ext4 | cut -d' ' -f1)
+  sed -i -E "s/^payload=system $SIZE [0-9a-f]{64} /payload=system $SIZE $NEW /" manifest.txt
+  grep -q "^payload=system $SIZE $NEW " manifest.txt || fail "manifest: digest of the signed system.ext4"
   VER=$(sed -n 's/^version=//p' manifest.txt)
   EDITION=$(sed -n 's/^edition=//p' manifest.txt)
   ARCH=$(sed -n 's/^arch=//p' manifest.txt)

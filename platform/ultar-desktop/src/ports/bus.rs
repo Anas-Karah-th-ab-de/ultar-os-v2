@@ -4,7 +4,7 @@ use super::{AuthPort, LauncherPort, LockPort, PortError, SettingsPort};
 use crate::shell::Opening;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome as AuthOutcome, Secret, UserInfo};
-use ultar_bus::messages::launcher::{List, Resolve, Role, Start};
+use ultar_bus::messages::launcher::{List, Resolve, Role, Start, Stop};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::settings::{
     Confirm, DisplayDescriptor, Get, Revert, Set, SetDisplays, SettingValue,
@@ -140,13 +140,25 @@ pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
 }
 
 impl LauncherPort for BusPorts {
-    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<(), PortError> {
+    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<bool, PortError> {
         let request = Start {
             app: launcher_id(app).to_owned(),
             role: Role::Ui,
             activation_token: token.filter(|t| *t != 0),
             uri: open.uri.clone(),
             new_window: open.new_window,
+        };
+        let reply = self
+            .client
+            .call(&request, CALL_TIMEOUT)
+            .map_err(port_error)?;
+        Ok(reply.already)
+    }
+
+    fn stop(&self, app: &str) -> Result<(), PortError> {
+        let request = Stop {
+            app: launcher_id(app).to_owned(),
+            role: Role::Ui,
         };
         self.client
             .call(&request, CALL_TIMEOUT)

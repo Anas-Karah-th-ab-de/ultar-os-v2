@@ -223,7 +223,7 @@ fn auth(
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let root = view.ui.root();
-    let action = label_of(&a.action, tr).resolve(tr).into_owned();
+    let action = label_of(&a.shown(), tr).resolve(tr).into_owned();
     let app = asker_name(&a.app_name, tr);
     let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
     texts(view, Label::key("dialog.auth.title"), text)?;

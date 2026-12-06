@@ -10,10 +10,12 @@
 //! Endpunkt der Steuer-Schnittstelle meldet `NETWORK_CONNECTION`/`SPEED_CHANGE` → Linkzustand und
 //! Geschwindigkeit.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::net_common::{rd16, rd32, rd8, InEp, RX_MAX, TD};
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
 use crate::driver::{NetDev, Result, NET};
-use crate::mem::{alloc_pages, free_page};
+
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::format;
@@ -187,9 +189,9 @@ pub(super) fn attach(
 
     let mac = ecm_mac(hc, slot, cd, buf);
 
-    let in_ep = InEp::new(in_dci).ok_or("kein Speicher")?;
-    let tx = alloc_pages(1).ok_or("kein Speicher")?;
-    let intr_buf = if intr_dci != 0 { alloc_pages(1).ok_or("kein Speicher")? } else { 0 };
+    let in_ep = InEp::new(hc.dma, in_dci).ok_or("kein Speicher")?;
+    let tx = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
+    let intr_buf = if intr_dci != 0 { dma_alloc(hc.dma, 1).ok_or("kein Speicher")? } else { 0 };
 
     let mut nl = NET.lock();
     let name = format!("usb{}", nl.len());
@@ -234,9 +236,9 @@ pub(super) fn remove(hc_index: usize, slot: u32) {
     let mut list = NICS.lock();
     for n in list.iter().filter(|n| n.hc_index == hc_index && n.slot == slot) {
         n.in_ep.free();
-        free_page(n.tx);
+        free_dma_page(n.tx);
         if n.intr_buf != 0 {
-            free_page(n.intr_buf);
+            free_dma_page(n.intr_buf);
         }
     }
     list.retain(|n| !(n.hc_index == hc_index && n.slot == slot));

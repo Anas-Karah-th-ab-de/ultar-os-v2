@@ -39,7 +39,7 @@ pub fn size_text(bytes: u64) -> String {
 
 /// The app's name as the phone shows it: a system app by its catalog key (`editor` and
 /// `org.ultar.editor` alike), any other by its id (data).
-fn app_name(app: &str, tr: &ultar_i18n::Translator) -> String {
+pub(crate) fn app_name(app: &str, tr: &ultar_i18n::Translator) -> String {
     let known = system_apps()
         .into_iter()
         .find(|a| a.id == app || a.id.rsplit('.').next() == Some(app));

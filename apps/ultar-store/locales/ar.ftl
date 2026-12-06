@@ -208,6 +208,7 @@ store.perm.devices = الأجهزة المتصلة
 store.perm.storage = مساحة التخزين
 store.perm.ui.input-method = لوحة المفاتيح
 store.perm.ui.capture = تصوير الشاشة
+store.perm.ui.client-header = شريط نافذة خاص
 
 # فئات
 store.category.office = مكتبية
@@ -234,6 +235,9 @@ store.aria.app-icon = رمز {name}
 store.app.system = تطبيق أساسي في النظام
 store.error.protected = هذا تطبيق أساسي في النظام ولا يمكن إزالته. التحديثات تستبدله.
 store.error.app-running = هذا التطبيق يعمل الآن. أغلقه ثم حدّث مرة أخرى – بياناتك تبقى كما هي.
+store.error.permissions-exceed = تطلب الحزمة أذونات أكثر مما يذكره مدخلها في الكتالوج. رُفضت وأُزيلت مرة أخرى؛ بياناتك تبقى كما هي.
+store.error.permissions-exceed-kept = تطلب الحزمة أذونات أكثر مما يذكره مدخلها في الكتالوج. رُفضت، لكن النظام أبقاها لأنها تطبيق أساسي. أبلغ الناشر بذلك.
+store.error.declined = لم يؤكّد أحد التغيير، فلم يُثبَّت شيء ولم يُزَل شيء.
 
 # مكوّنات التشغيل (برامج لينكس، برامج ويندوز، تطبيقات أندرويد): إضافات من المتجر
 store.component.installed = مثبَّت. يمكن الآن تثبيت برامج من هذا النوع من تطبيق «الملفات».

@@ -134,9 +134,9 @@ impl Core {
             if key.1 != Role::Ui {
                 return Err(LaunchError::Invalid);
             }
-            check(uri, &manifest.open_schemes).map_err(|_| LaunchError::Invalid)?;
+            check(uri, &manifest.open.schemes).map_err(|_| LaunchError::Invalid)?;
         }
-        Ok(manifest.multi_window)
+        Ok(manifest.open.multi_window)
     }
 }
 

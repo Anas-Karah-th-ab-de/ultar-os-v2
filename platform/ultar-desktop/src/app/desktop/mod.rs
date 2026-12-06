@@ -7,6 +7,7 @@ mod effects;
 pub mod link;
 mod mesh_toasts;
 mod panels;
+mod relaunch;
 mod signs;
 mod slow;
 mod topics;
@@ -17,7 +18,7 @@ use crate::host::{Host, HostEvent};
 use crate::model::time::{Clock, SystemClock};
 use crate::model::{Desktop, Open, Shape};
 use crate::ports::LauncherPort;
-use crate::shell::{build_bar, Opening, Outcome, Shell};
+use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;
 use std::sync::Arc;
@@ -68,7 +69,9 @@ pub struct DesktopApp {
     banners: BannerSurface,
     link: Option<Link>,
     displays: Vec<(OutputId, String)>,
-    pending: Option<(String, Opening, u64)>,
+    /// The app start that waits for its time, and the one that waits for the app's old
+    /// program to end ([`relaunch`]).
+    starts: relaunch::Starts,
     started: Instant,
     /// The bar's place was given on the command line (the setting does not move it).
     bar_fixed: bool,
@@ -189,7 +192,7 @@ impl DesktopApp {
             banners: BannerSurface::default(),
             link,
             displays: Vec::new(),
-            pending: None,
+            starts: relaunch::Starts::default(),
             started: Instant::now(),
             slow: slow::SlowCalls::default(),
             layouts: keyboard::LayoutSync::default(),
@@ -244,6 +247,7 @@ impl DesktopApp {
         self.sample_metrics();
         self.finish_slow()?;
         self.launch_due(None)?;
+        self.relaunch_due()?;
         self.tick_banners()?;
         self.sync_autohide()?;
         let tick = clock_tick(self.shell.clock.as_ref(), seconds);

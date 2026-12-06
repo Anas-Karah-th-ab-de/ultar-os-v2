@@ -115,7 +115,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `DEVICE-IDENTITY.md` | Geräte-Identität (Geräteschlüssel, Nachweis gegenüber dem Server) |
 | `SYSTEM-UPDATE.md` | Update-Format, A/B, Signatur |
 | `PORTAL-KONTO.md` | Ultar-Konto ueber das Firmenportal: Anmeldung mit KM-Kundenkonto, Kaeufe (OFFEN-PLAN 10) |
-| `ui/CLICKS.md`, `ui/ICONS.md`, `ui/mesh.md`, `ui/CATALOG-PROPOSAL.md` | Klickverzeichnis der Tafeln, Symbole, Verbund-Oberfläche, Textschlüssel |
+| `ui/CLICKS.md`, `ui/ICONS.md`, `ui/mesh.md`, `ui/CATALOG-PROPOSAL.md`, `ui/STIL-ULTAR-KLAR.md` | Klickverzeichnis der Tafeln, Symbole, Verbund-Oberfläche, Textschlüssel, Stil „Ultar Klar“ (Grundsätze der Gestaltung) |
 | `homepage/ultar-os.ar.md`, `homepage/ultar-os.de.md`, `homepage/ultar-os.en.md` | Texte für die Webseite |
 | `ui/audit/` | Bestandsaufnahmen und Entwurfsprüfungen vom 22./23.11.2026 (Quelle für `inventory.toml`, siehe die Desktop-Vorgabe) |
 
@@ -125,10 +125,10 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Gruppe | Dateien |
 |---|---|
-| Kern | `kernel-device-interfaces.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `boot-ab.md`, `verity-start.md`, `iommu.md` |
+| Kern | `kernel-device-interfaces.md`, `kernel-ext4.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `boot-ab.md`, `verity-start.md`, `iommu.md`, `kern-zufall.md` |
 | Treiber | `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-voiced.md`, `ssh.md` |
-| Oberfläche | `ultar-compositor.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
+| Oberfläche | `ultar-compositor.md`, `sprachpakete.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
 | Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `servo-bundle.md`, `servo-cell.md`, `servo-engine.md` |
 | Fremd-Apps | `ultar-foreign.md` |

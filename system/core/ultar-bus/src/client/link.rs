@@ -19,7 +19,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender, TrySendError};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 /// Extra room for fields the broker adds to forwarded envelopes.
@@ -29,6 +29,28 @@ const INBOUND_SLACK: u32 = 4096;
 pub(crate) struct ServiceSlot {
     pub(crate) registration: u64,
     pub(crate) inbox: SyncSender<IncomingRequest>,
+    /// Rung after each request put into the inbox and when the slot goes (connection closed,
+    /// service released): the endpoint's descriptor for `poll` (`ServiceEndpoint::bell`).
+    pub(crate) bell: Arc<OnceLock<ultar_sys::Bell>>,
+}
+
+impl ServiceSlot {
+    fn ring(&self) {
+        if let Some(bell) = self.bell.get() {
+            bell.ring();
+        }
+    }
+}
+
+impl Drop for ServiceSlot {
+    fn drop(&mut self) {
+        // the inbox ends with this slot: end it before the bell rings, so that a waiter in `poll`
+        // that looks at once finds it closed (fields drop only after this body: ringing first let
+        // `try_recv` still see an open, empty inbox)
+        let (ended, _) = std::sync::mpsc::sync_channel(0);
+        drop(std::mem::replace(&mut self.inbox, ended));
+        self.ring();
+    }
 }
 
 /// The current connection, if any.
@@ -405,7 +427,10 @@ impl Inner {
                 Some(slot) => {
                     let request = IncomingRequest::new(self.clone(), generation, envelope, fds);
                     match slot.inbox.try_send(request) {
-                        Ok(()) => None,
+                        Ok(()) => {
+                            slot.ring();
+                            None
+                        }
                         Err(TrySendError::Full(request)) => {
                             Some(request.disarm(ErrorCode::ServiceBusy))
                         }

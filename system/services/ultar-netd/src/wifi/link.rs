@@ -76,17 +76,10 @@ impl WifiCore {
         }
     }
 
-    pub(super) fn link_up(
-        &mut self,
-        j: Join,
-        bss: Bss,
-        sup: Option<Box<Supplicant>>,
-        pmk: Option<Pmk>,
-        now: u64,
-    ) {
-        let Some(iface) = self.iface.clone() else {
-            return;
-        };
+    /// Keeps what a joined network needs to be joined again (when it is to be remembered or
+    /// already is): its key, with SAE also the password, and for a hidden one the choice to probe
+    /// for it by name.
+    fn remember_joined(&mut self, j: &Join, pmk: Option<Pmk>) {
         if j.remember || self.saved.get(&j.ssid).is_some() {
             // with SAE the session's PMK is not a key to keep: the WPA2 key of the same
             // password is (for an access point that offers both), and the password itself
@@ -116,6 +109,20 @@ impl WifiCore {
                 );
             }
         }
+    }
+
+    pub(super) fn link_up(
+        &mut self,
+        j: Join,
+        bss: Bss,
+        sup: Option<Box<Supplicant>>,
+        pmk: Option<Pmk>,
+        now: u64,
+    ) {
+        let Some(iface) = self.iface.clone() else {
+            return;
+        };
+        self.remember_joined(&j, pmk);
         let _ = self.ip.open(&iface.name);
         let mut xid = [0u8; 4];
         // A transaction id needs no secrecy: a failed source keeps zeros.

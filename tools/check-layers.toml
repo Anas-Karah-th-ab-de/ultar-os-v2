@@ -75,11 +75,15 @@ crates = ["drivers/kernel"]
 
 # kernel (kernel, UEFI loader) -> the A/B boot contract shared with the updater: slot table,
 # partition layout, load options, GPT reader (no_std, pure; one source for both sides);
-# and the brand source (names, brand mark, brand texts; no_std, no dependencies)
+# the brand source (names, brand mark, brand texts; no_std, no dependencies);
+# the random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests; no_std,
+# no dependencies, tested on the host);
+# and the system call filter (allow list per process, profiles; no_std, no dependencies, one source
+# for the kernel that enforces it and ultar-sys/the launcher that ask for it)
 [[allow]]
 from = "kernel"
 to = "system-core"
-crates = ["system/core/ultar-slots", "system/core/ultar-brand"]
+crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity"]
 
 # drivers -> driver package format only
 [[allow]]
@@ -128,6 +132,15 @@ crates = ["platform/ultar-surface", "platform/ultar-compositor"]
 from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink"]
+
+# ultar-hal-vk: the Vulkan compute layer of the inference path (system/services/ultar-infer):
+# device, buffers with device addresses, compute kernels, command buffers, the read-only mapping of
+# the model file and its import as device memory. All unsafe of the inference path lives in the HAL
+# crate (docs/integration/ultar-infer.md); only this crate, no blanket HAL access.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-hal-vk"]
 
 # ultar-vpnd: the VPN (library) runs inside the network service's process –
 # busd and logd were at the kernel's 16 supplementary groups when it was split off (32 now).
@@ -294,3 +307,25 @@ crates = ["apps/ultar-web"]
 from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-pkg"]
+
+# platform/ultar-pick: an app's way to a file the person chooses (asks the launcher's picker over
+# the bus and gets the open file back). It depends only on ultar-bus, like ultar-place and
+# ultar-surface, holds no process and no window of its own. The office apps (apps/ultar-doc,
+# ultar-editor, ultar-pdf, ultar-sheet) call it. The launcher (system/core/ultar-launcher, tests/handover_apps.rs) and the
+# mesh (system/services/ultar-mesh, tests/files_gate.rs) use it only as a dev-dependency: their
+# end-to-end tests drive the apps' real side against their own real code.
+# Owner decision (provisional), only this crate – no blanket platform access.
+[[allow]]
+from = "apps"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+[[allow]]
+from = "system-services"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+[[allow]]
+from = "system-core"
+to = "platform"
+crates = ["platform/ultar-pick"]

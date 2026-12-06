@@ -231,7 +231,8 @@ in `/tmp`.
 with the request, the answer crosses the real broker); the launcher starting the real Files window for
 `launcher.pick`; the apps' shortcuts in a real window; the phone layout of the picker's bar.
 
-## A user's picture (05.12.2026)
+### A user's picture (05.12.2026)
+
 Settings › Users › "Picture" opens Files as a file picker. The answer's `files://` URI is opened by Settings
 itself below the areas its cell has (`ULTAR_AREAS`, `ultar-place`: one name at a time, never through a link);
 the manifest grants read-only `home`, `downloads`, `media:pictures`, `desktop` besides `documents`. The bytes

@@ -50,6 +50,26 @@ pub enum Change {
     Found { id: u32, hits: Vec<Hit> },
 }
 
+/// The page texts kept in the window, at most [`TEXT_CAP`]; the oldest goes first.
+#[derive(Default)]
+struct Texts {
+    by_page: HashMap<usize, Arc<PageText>>,
+    order: VecDeque<usize>,
+}
+
+impl Texts {
+    fn keep(&mut self, page: usize, text: Arc<PageText>) {
+        if self.by_page.insert(page, text).is_none() {
+            self.order.push_back(page);
+        }
+        while self.order.len() > TEXT_CAP {
+            if let Some(old) = self.order.pop_front() {
+                self.by_page.remove(&old);
+            }
+        }
+    }
+}
+
 /// An open document (or one that is not yet / could not be opened).
 pub struct Doc {
     pub state: DocState,
@@ -67,8 +87,7 @@ pub struct Doc {
     source: Option<Source>,
     pages: Cache,
     thumbs: Cache,
-    texts: HashMap<usize, Arc<PageText>>,
-    text_order: VecDeque<usize>,
+    texts: Texts,
     failed: HashSet<usize>,
     asked: Want,
     tx: Option<Sender<Cmd>>,
@@ -97,8 +116,7 @@ impl Doc {
             source,
             pages: Cache::new(PAGE_BUDGET),
             thumbs: Cache::new(THUMB_BUDGET),
-            texts: HashMap::new(),
-            text_order: VecDeque::new(),
+            texts: Texts::default(),
             failed: HashSet::new(),
             asked: Want::default(),
             tx,
@@ -243,14 +261,7 @@ impl Doc {
     }
 
     fn keep_text(&mut self, page: usize, text: Arc<PageText>) {
-        if self.texts.insert(page, text).is_none() {
-            self.text_order.push_back(page);
-        }
-        while self.text_order.len() > TEXT_CAP {
-            if let Some(old) = self.text_order.pop_front() {
-                self.texts.remove(&old);
-            }
-        }
+        self.texts.keep(page, text);
     }
 
     /// Tells the worker what is wanted now, most important first; what is cached (or
@@ -268,7 +279,7 @@ impl Doc {
                 .collect(),
             texts: texts
                 .into_iter()
-                .filter(|p| !self.texts.contains_key(p))
+                .filter(|p| !self.texts.by_page.contains_key(p))
                 .collect(),
             thumbs: thumbs
                 .into_iter()
@@ -295,7 +306,7 @@ impl Doc {
         a.renders
             .iter()
             .any(|&(p, s)| !self.pages.has(Key::new(p, s)) && !self.failed.contains(&p))
-            || a.texts.iter().any(|p| !self.texts.contains_key(p))
+            || a.texts.iter().any(|p| !self.texts.by_page.contains_key(p))
             || a.thumbs
                 .iter()
                 .any(|&(p, s)| !self.thumbs.has(Key::new(p, s)) && !self.failed.contains(&p))
@@ -313,7 +324,7 @@ impl Doc {
         let texts = a
             .texts
             .iter()
-            .filter(|p| !self.texts.contains_key(p))
+            .filter(|p| !self.texts.by_page.contains_key(p))
             .copied()
             .collect();
         let thumbs = a
@@ -342,7 +353,7 @@ impl Doc {
 
     /// The page's text layer, once the worker delivered it.
     pub fn text(&self, page: usize) -> Option<Arc<PageText>> {
-        self.texts.get(&page).cloned()
+        self.texts.by_page.get(&page).cloned()
     }
 
     /// The page could not be drawn.

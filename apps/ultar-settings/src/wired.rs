@@ -46,6 +46,9 @@ pub const CHECKED_PANELS: [&str; 25] = [
 pub const WIRED: &[(&str, &str)] = &[
     // the developer access (ultar-sshd) refuses its screen, pointer and key commands without it
     ("sharing.remote_control", "ultar-sshd"),
+    // the developer access itself: `ultar-sshd schalter` (rootfs services/sshd.toml) follows it
+    // and asks in the system dialog before it starts the server
+    ("sharing.ssh", "ultar-sshd"),
     // The look of the whole system, at once and without a new start: the shell (bar,
     // sheets, background), the lock screen, the system dialogs and the on-screen keyboard
     // follow these; the launcher hands them to every app it starts (ULTAR_LANG, ULTAR_THEME,
@@ -176,9 +179,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("accessibility.zoom", "compositor"),
     ("accessibility.zoom_percent", "compositor"),
     ("accessibility.colour_filter", "compositor"),
-    // calld (right `sound`) writes it to the kernel's switch /dev/ultar/pcm-mono; the kernel
-    // sums both channels in the card's output path for every writer (browser, calls).
-    ("accessibility.mono_audio", "calld + kernel"),
+    // the sound server ultar-audiod reads it at start and on `settings.changed`; its mixer puts
+    // both channels into every speaker, for every stream (browser, calls, prompts).
+    ("accessibility.mono_audio", "audiod"),
     ("keyboard.repeat.enabled", "compositor"),
     ("keyboard.repeat.delay_ms", "compositor"),
     ("keyboard.repeat.per_second", "compositor"),

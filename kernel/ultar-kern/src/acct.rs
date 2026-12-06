@@ -1,4 +1,4 @@
-//! Time on the processor and wake-ups per process (`/proc/<pid>/stat`, `/proc/<pid>/schedstat`,
+//! Time on the processor, time waiting for one, and wake-ups per process (`/proc/<pid>/stat`, `/proc/<pid>/schedstat`,
 //! `/proc/ultar/rechenzeit`, `getrusage`, the CPU clocks): what tells which program keeps the
 //! machine busy. Counted in ticks of the time stamp counter, turned into time when read.
 
@@ -15,6 +15,12 @@ pub struct Acct {
     pub runs: u64,
     /// times a thread gave the processor up to wait for something (and was woken later)
     pub waits: u64,
+    /// time stamp ticks its threads were ready but waited for a processor (from becoming ready
+    /// – woken, preempted, created – until a processor took them; `Proc::ready_at`)
+    pub delay: u64,
+    /// most memory in use at once (KiB, resident pages), as far as seen when a thread left a
+    /// processor and when the process ended (`ru_maxrss`)
+    pub maxrss: u64,
 }
 
 impl Acct {
@@ -24,6 +30,9 @@ impl Acct {
         self.sys += o.sys;
         self.runs += o.runs;
         self.waits += o.waits;
+        self.delay += o.delay;
+        // (Linux: the children's largest, not their sum)
+        self.maxrss = self.maxrss.max(o.maxrss);
     }
     /// Nanoseconds in user code, in the kernel.
     pub fn times(&self) -> (u64, u64) {
@@ -36,7 +45,16 @@ impl Acct {
 pub fn book(g: &mut crate::proc::Group, ran: u64, sys: u64) {
     g.acct.0.run += ran;
     g.acct.0.sys += sys;
+    note_rss(g);
     crate::groups::cpu_ran(g.res, ran, sys);
+}
+
+/// Notes the memory the process `g` has in use now for its largest so far (`Acct::maxrss`).
+pub fn note_rss(g: &mut crate::proc::Group) {
+    if let Some(s) = g.space.as_ref() {
+        let kib = s.resident.load(Ordering::Relaxed) * 4;
+        g.acct.0.maxrss = g.acct.0.maxrss.max(kib);
+    }
 }
 
 /// Time stamp ticks as nanoseconds.

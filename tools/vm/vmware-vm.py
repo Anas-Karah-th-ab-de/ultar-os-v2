@@ -34,7 +34,16 @@ SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *
 APPS = ["settings", "files", "store", "phone", "browser"]
 # the session on the screen: it starts locked, so the lock screen (ground colour over the whole screen) with
 # the brand mark (accent_text) and no desktop bar (token bar, dark theme)
-WINDOWS = {"bar": bytes.fromhex("12151B"), "mark": bytes.fromhex("E3C55A"), "ground": bytes.fromhex("0B0D11")}
+def _dark(*names):
+    """Colours of the dark theme from design/tokens.toml (the screen checks follow the design, never a copy)."""
+    import tomllib
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.environ.get("ULTAR_TOKENS") or os.path.join(root, "design", "tokens.toml"), "rb") as f:
+        theme = tomllib.load(f)["theme"]["dark"]
+    return [bytes.fromhex(theme[n].lstrip("#")) for n in names]
+
+
+WINDOWS = dict(zip(("bar", "mark", "ground"), _dark("bar", "accent_text", "ground")))
 
 
 class Vm:
@@ -136,6 +145,12 @@ def windows_on(path):
     return width, height, counts
 
 
+# The exit line of a one-time step that ended well: code 0 (no launch failure, no signal), then the
+# mark ultar-init writes for every oneshot unit (supervisor_exit.rs). The app installations are
+# matched by their name as well, for images whose init does not write the mark yet.
+ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-time step done(?:$|:)|app-[a-z]+ pid=\d+ code=0 )")
+
+
 def lock_screen(width, height, counts):
     """The lock screen covers everything: ground nearly everywhere, the mark, no desktop bar."""
     return counts.get("ground", 0) >= 0.6 * width * height and counts.get("mark", 0) >= 10 \
@@ -165,8 +180,11 @@ def check(disk, fmt, controller, prefix):
         not_installed = [a for a, r in zip(APPS, installed) if not r.search(vm.buf)]
         if not_installed:
             problems.append("apps not installed: " + " ".join(not_installed))
+        # a service may not end; a one-time step (oneshot = true: the app installations, ident,
+        # firstboot - ultar-init marks their exit line "one-time step done") ends on purpose, and with
+        # code 0 that is no problem. Any other code or a signal stays a failure.
         ended = [m.group(0).decode(errors="replace") for m in re.finditer(rb"\[ultar-init[^\]]*\] (refused|exit|failed) [^\r\n]*", vm.buf)
-                 if not re.search(rb"\] exit app-[a-z]+ pid=\d+ code=0 ", m.group(0))]
+                 if not ONE_TIME_DONE.search(m.group(0))]
         if ended:
             problems.append("a service was refused or ended: " + "; ".join(ended[:3]))
         slot = re.search(rb"\[boot\] slot ([ab])", vm.buf)

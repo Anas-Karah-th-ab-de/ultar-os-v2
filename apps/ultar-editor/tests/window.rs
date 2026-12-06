@@ -94,6 +94,20 @@ fn copy_and_paste_go_through_the_window() {
     assert_eq!(e.doc.lines(), 2);
 }
 
+/// Ctrl+Shift+S: "save as".
+fn save_as(e: &mut Editor) {
+    let modifiers = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::default()
+    };
+    let event = Event::Key {
+        key: Key::Char('s'),
+        modifiers,
+    };
+    e.key(event).unwrap();
+}
+
 #[test]
 fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_handed_over() {
     let a = areas("pick");
@@ -107,9 +121,8 @@ fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_hand
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .open(&chosen)
-        .unwrap();
-    e.picked_open(file, "chosen.txt").unwrap();
+        .open(&chosen);
+    e.picked_open(file.unwrap(), "chosen.txt").unwrap();
     assert_eq!(e.doc.lines(), 3);
     assert!(e.doc.path.is_none(), "the editor has no path to it");
     assert!(e
@@ -124,16 +137,7 @@ fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_hand
     assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "xone\ntwo\n");
     // Ctrl+Shift+S asks where to save, suggesting the name
     type_text(&mut e, "w");
-    let modifiers = Modifiers {
-        ctrl: true,
-        shift: true,
-        ..Modifiers::default()
-    };
-    let save_as = Event::Key {
-        key: Key::Char('s'),
-        modifiers,
-    };
-    e.key(save_as).unwrap();
+    save_as(&mut e);
     assert!(e.take_out().contains(&Out::PickSave("chosen.txt".into())));
     let target = a.join("made.txt");
     let made = std::fs::OpenOptions::new()

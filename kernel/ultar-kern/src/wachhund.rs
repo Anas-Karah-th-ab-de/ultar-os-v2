@@ -124,9 +124,18 @@ fn secs() -> u64 {
     option_env!("ULTAR_WDT_S").and_then(|s| s.parse().ok()).unwrap_or(TIMEOUT_S)
 }
 
-/// Reloads the timer (core 0, timer interrupt).
+/// Reloads the timer (core 0, timer interrupt, once a second). A trial start that was not
+/// confirmed in time (`bootslot::probe_expired`, OFFEN-PLAN 7.5) is not reloaded any more: the
+/// TCO restarts the machine and the loader spends the attempt. Without a TCO the kernel restarts
+/// itself from here (it then cannot catch a kernel that hangs with interrupts off).
 pub fn kick() {
     let base = BASE.load(Ordering::Relaxed);
+    if crate::bootslot::probe_expired() {
+        if base == 0 {
+            crate::power::neustart();
+        }
+        return;
+    }
     if base != 0 {
         // SAFETY: the reload register of the armed timer; writing it has no other effect.
         unsafe { outw(base + RLD, 1) };

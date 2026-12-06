@@ -165,3 +165,45 @@ fn only_the_system_prefix_before_a_one_part_id_is_dropped() {
     assert_eq!(launcher_id("org.ultar.a.b"), "org.ultar.a.b");
     assert_eq!(launcher_id("org.ultar."), "org.ultar.");
 }
+
+/// The question before the Store changes what is installed has the same keys in every
+/// language; its error code is one of its own.
+#[test]
+fn the_confirmation_texts_and_the_declined_code() {
+    fn keys(source: &str) -> Vec<&str> {
+        let mut keys: Vec<&str> = source
+            .lines()
+            .filter(|l| !l.starts_with('#') && l.contains(" = "))
+            .filter_map(|l| l.split(" = ").next())
+            .collect();
+        keys.sort_unstable();
+        keys
+    }
+    assert_eq!(PART.name, "ultar-bus-launcher");
+    let reference = keys(PART.ar);
+    assert_eq!(reference.len(), 4);
+    let german = include_str!("../../locales/launcher/de.ftl");
+    for source in [PART.en, german] {
+        assert_eq!(keys(source), reference);
+    }
+    assert!(reference.iter().all(|k| k.starts_with("launcher.confirm.")));
+    let codes = [
+        ERROR_UNKNOWN_APP,
+        ERROR_NOT_DECLARED,
+        ERROR_NOT_GRANTABLE,
+        ERROR_PACKAGE_REFUSED,
+        ERROR_PLATFORM,
+        ERROR_LIMIT,
+        ERROR_START_FAILED,
+        ERROR_SHUTTING_DOWN,
+        ERROR_STORAGE,
+        ERROR_NOT_GRANTED,
+        ERROR_INVALID,
+        ERROR_NO_OPEN,
+        ERROR_BUSY,
+        ERROR_PROTECTED,
+        ERROR_NO_SPACE,
+    ];
+    assert!(!codes.contains(&ERROR_DECLINED));
+    assert_ne!(STORE_METHOD, ADMIN_METHOD);
+}

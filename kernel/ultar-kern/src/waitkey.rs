@@ -11,11 +11,12 @@
 //!
 //! * an object has the key its address hashes to ([`Key::of`]): a pipe (so both directions of a Unix
 //!   socket or pseudo-terminal, and netlink and uevent queues), a listening Unix socket, an eventfd,
-//!   a timerfd, an epoll list. Two objects may share a key; then one's event makes the other's
-//!   waiter look in vain, nothing more,
+//!   a timerfd, an epoll list, a process's table of descriptors. Two objects may share a key; then
+//!   one's event makes the other's waiter look in vain, nothing more,
+//! * an object named by a number has the key that number hashes to ([`Key::of_id`]): a TCP or UDP
+//!   socket (`socket::key`),
 //! * a class of devices has a fixed key (input nodes, Bluetooth, sound, camera), and so have
-//!   signals and new descriptors,
-//! * events without a key of their own count under [`Key::UNSORTED`] (TCP and UDP sockets),
+//!   signals and the console,
 //! * [`Key::ANY`] moves with every event – for a wait that cannot name what it watches.
 //!
 //! A wait for several descriptors (`poll`, `select`, `epoll_wait`) notes their keys in
@@ -61,8 +62,6 @@ pub struct Key(u16);
 impl Key {
     /// Moves with every event of every key.
     pub const ANY: Key = Key(0);
-    /// Events of sources without a key of their own (TCP and UDP sockets).
-    pub const UNSORTED: Key = Key(1);
     /// A signal was sent to some process (`signalfd` waiters look whether it is theirs).
     pub const SIGNAL: Key = Key(2);
     /// Events arrived at an input node `/dev/input/event*`.
@@ -73,9 +72,9 @@ impl Key {
     pub const SOUND: Key = Key(5);
     /// A camera finished a transfer (`/dev/ultar/kamera`).
     pub const CAMERA: Key = Key(6);
-    /// A process got a new descriptor (`Proc::add_fd`): a wait that names a number nothing was
-    /// open under looks again.
-    pub const FD_TABLE: Key = Key(7);
+    /// The console (terminal input). It never moves: the wake pass asks the terminal itself
+    /// (`syscall::input_ready`); a poll-like wait notes it to say that it watches the console.
+    pub const CONSOLE: Key = Key(7);
 
     /// The key of the shared object `obj`.
     pub fn of<T>(obj: &alloc::sync::Arc<T>) -> Key {
@@ -88,6 +87,14 @@ impl Key {
     pub(crate) fn at<T>(obj: &T) -> Key {
         // (heap blocks are 16 bytes apart at least; a multiplicative hash spreads the rest)
         let hash = ((obj as *const T as usize >> 4) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
+        Key((FIXED as u64 + hash % (SLOTS - FIXED) as u64) as u16)
+    }
+
+    /// The key of an object that is named by a number rather than kept in an `Arc`: a TCP or UDP
+    /// socket's number in the socket table (`socket::key`). The numbers are not reused.
+    pub fn of_id(id: u64) -> Key {
+        // (a different multiplier than `at`: an id and an address do not meet by design)
+        let hash = (id ^ 0x5bd1_e995).wrapping_mul(0xC2B2_AE3D_27D4_EB4F) >> 40;
         Key((FIXED as u64 + hash % (SLOTS - FIXED) as u64) as u16)
     }
 
@@ -159,6 +166,12 @@ impl Seen {
         self.gen
     }
 
+    /// Whether this look covers `key`: it is that key, everything ([`Key::ANY`]), or a set whose
+    /// `watch` holds it. The wake pass asks this for the console, which has no generation.
+    pub fn covers(self, key: Key, watch: &[u16]) -> bool {
+        self.what == key.0 || self.what == Key::ANY.0 || self.what == SET && watch.contains(&key.0)
+    }
+
     /// Whether what this stands for changed since. `watch`: the waiting thread's `Proc::watch`.
     pub fn moved(self, watch: &[u16]) -> bool {
         self.gen != if self.what == SET { sum(watch) } else { gen(self.what) }
@@ -166,7 +179,8 @@ impl Seen {
 }
 
 /// The keys a wait for a descriptor of `kind` watches (none: its readiness never changes by an
-/// event – a file is always ready, the console is asked by the wake pass itself, a timer by time).
+/// event – a file is always ready, a timer by time; the console's key only marks that the wait
+/// watches it, the wake pass asks the terminal itself).
 pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
     match kind {
         FdKind::PipeR(p) | FdKind::PipeW(p) => add(p.key()),
@@ -178,13 +192,14 @@ pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
         FdKind::EventFd(count, _) => add(Key::of(count)),
         FdKind::TimerFd(t) => add(Key::of(t)),
         FdKind::Epoll(list) => add(Key::of(list)),
-        FdKind::Sock(_) => add(Key::UNSORTED),
+        FdKind::Sock(h) => add(crate::socket::key(h.0)),
         FdKind::SigFd(_) => add(Key::SIGNAL),
         FdKind::Eingabe(_) => add(Key::INPUT_NODES),
         FdKind::Hci(_) => add(Key::BLUETOOTH),
         FdKind::Pcm(_) => add(Key::SOUND),
         FdKind::Kamera(_) => add(Key::CAMERA),
-        FdKind::Console | FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir { .. } => {}
+        FdKind::Console => add(Key::CONSOLE),
+        FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir { .. } => {}
         FdKind::Fb(_) | FdKind::Ns(_) | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) => {}
     }
 }

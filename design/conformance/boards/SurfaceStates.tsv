@@ -1,22 +1,22 @@
-# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset
-SurfaceStates	1	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	2030	87.8	396	30	27,31,39	2496	640	dark	ar	0
-SurfaceStates	2	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	1534	87.8	396	30	27,31,39	2496	640	dark	ar	0
-SurfaceStates	3	store.search.clear	button	مسح البحث	0	-	1692.03	509.14	103.94	32	27,31,39	2496	640	dark	ar	0
-SurfaceStates	4	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	1038	87.8	396	30	27,31,39	2496	640	dark	ar	0
-SurfaceStates	5	store.retry	button	إعادة المحاولة	0	-	1042	309.42	116.58	32	27,31,39	2496	640	dark	ar	0
-SurfaceStates	6	store.launch	button	فتح الأدوات المكتبية	0	-	1025	408.02	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	7	store.launch	button	فتح المبرمج	0	-	1025	457.02	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	8	store.launch	button	فتح المساعد	0	-	1025	506.02	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	9	store.offline	button	تصفّح المصادر بلا إنترنت	0	-	1025	567	70.41	32	27,31,39	2496	640	dark	ar	0
-SurfaceStates	10	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	542	87.8	396	30	27,31,39	2496	640	dark	ar	0
-SurfaceStates	11	store.retry	button	إعادة المحاولة	0	-	858.42	390.41	116.58	32	27,31,39	2496	640	dark	ar	0
-SurfaceStates	12	store.log	button	حفظ السجلّ	0	-	743.36	390.41	107.06	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	13	store.launch	button	فتح الأدوات المكتبية	0	-	529	468	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	14	store.launch	button	فتح المبرمج	0	-	529	517	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	15	store.launch	button	فتح المساعد	0	-	529	566	57.84	32	20,23,29	2496	640	dark	ar	0
-SurfaceStates	16	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	46	87.8	396	30	27,31,39	2496	640	dark	ar	0
-SurfaceStates	17	store.free.item	checkbox	سلة المحذوفات—	0	true	33	384.61	446	48	20,23,29	2496	640	dark	ar	0
-SurfaceStates	18	store.free.item	checkbox	الملفات المؤقتة—	0	true	33	432.61	446	48	20,23,29	2496	640	dark	ar	0
-SurfaceStates	19	store.free.item	checkbox	تحديثات قديمة—	0	false	33	480.61	446	48	20,23,29	2496	640	dark	ar	0
-SurfaceStates	20	store.free.cancel	button	إلغاء	0	-	218.13	575	60.31	32	27,31,39	2496	640	dark	ar	0
-SurfaceStates	21	store.free.go	button	تحرير المساحة والمتابعة	0	-	33	575	177.13	32	212,167,44	2496	640	dark	ar	0
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+SurfaceStates	1	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	2030	87.8	396	30	27,31,39	2496	640	dark	ar	0	2036
+SurfaceStates	2	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	1534	87.8	396	30	27,31,39	2496	640	dark	ar	0	1540
+SurfaceStates	3	store.search.clear	button	مسح البحث	0	-	1692.03	509.14	103.94	32	27,31,39	2496	640	dark	ar	0	1698.03
+SurfaceStates	4	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	1038	87.8	396	30	27,31,39	2496	640	dark	ar	0	1044
+SurfaceStates	5	store.retry	button	إعادة المحاولة	0	-	1042	309.42	116.58	32	27,31,39	2496	640	dark	ar	0	1048
+SurfaceStates	6	store.launch	button	فتح الأدوات المكتبية	0	-	1025	408.02	57.84	32	20,23,29	2496	640	dark	ar	0	1031
+SurfaceStates	7	store.launch	button	فتح المبرمج	0	-	1025	457.02	57.84	32	20,23,29	2496	640	dark	ar	0	1031
+SurfaceStates	8	store.launch	button	فتح المساعد	0	-	1025	506.02	57.84	32	20,23,29	2496	640	dark	ar	0	1031
+SurfaceStates	9	store.offline	button	تصفّح المصادر بلا إنترنت	0	-	1025	567	70.41	32	27,31,39	2496	640	dark	ar	0	1031
+SurfaceStates	10	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	542	87.8	396	30	27,31,39	2496	640	dark	ar	0	548
+SurfaceStates	11	store.retry	button	إعادة المحاولة	0	-	858.42	390.41	116.58	32	27,31,39	2496	640	dark	ar	0	864.42
+SurfaceStates	12	store.log	button	حفظ السجلّ	0	-	743.36	390.41	107.06	32	20,23,29	2496	640	dark	ar	0	749.36
+SurfaceStates	13	store.launch	button	فتح الأدوات المكتبية	0	-	529	468	57.84	32	20,23,29	2496	640	dark	ar	0	535
+SurfaceStates	14	store.launch	button	فتح المبرمج	0	-	529	517	57.84	32	20,23,29	2496	640	dark	ar	0	535
+SurfaceStates	15	store.launch	button	فتح المساعد	0	-	529	566	57.84	32	20,23,29	2496	640	dark	ar	0	535
+SurfaceStates	16	store.search	input	ابحث عن تطبيق أو نوع ملف	0	-	46	87.8	396	30	27,31,39	2496	640	dark	ar	0	52
+SurfaceStates	17	store.free.item	checkbox	سلة المحذوفات—	0	true	33	384.61	446	48	20,23,29	2496	640	dark	ar	0	39
+SurfaceStates	18	store.free.item	checkbox	الملفات المؤقتة—	0	true	33	432.61	446	48	20,23,29	2496	640	dark	ar	0	39
+SurfaceStates	19	store.free.item	checkbox	تحديثات قديمة—	0	false	33	480.61	446	48	20,23,29	2496	640	dark	ar	0	39
+SurfaceStates	20	store.free.cancel	button	إلغاء	0	-	218.13	575	60.31	32	27,31,39	2496	640	dark	ar	0	224.13
+SurfaceStates	21	store.free.go	button	تحرير المساحة والمتابعة	0	-	33	575	177.13	32	212,167,44	2496	640	dark	ar	0	39

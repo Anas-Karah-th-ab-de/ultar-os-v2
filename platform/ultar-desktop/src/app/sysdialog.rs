@@ -21,7 +21,7 @@ use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmRep
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, AuthenticateReply, Decision, PermissionReply, SERVICE,
+    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
@@ -164,7 +164,9 @@ impl DialogApp {
         }
         self.call_band.read();
         while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
+            let caller = request.caller().to_owned();
             if let Ok(p) = request.decode::<AskPermission>() {
+                let p = ultar_dialog_core::permission_from(p, &caller);
                 self.ask(Question::Permission(p), Some(request));
             } else if let Ok(p) = request.decode::<PairConfirm>() {
                 self.ask(Question::BtPair(p), Some(request));
@@ -172,6 +174,7 @@ impl DialogApp {
                 self.ask(Question::Handoff(p), Some(request));
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
+                let a = ultar_dialog_core::authenticate_from(a, &caller);
                 self.ask(Question::Authenticate(a), Some(request));
             } else {
                 let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
@@ -221,7 +224,7 @@ impl DialogApp {
                 if let Some(call) = self.calls.remove(&id) {
                     let _ = match answer {
                         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-                        Answer::Authenticate(result) => call.reply(&AuthenticateReply { result }),
+                        Answer::Authenticate(reply) => call.reply(&reply),
                         Answer::Keep(_) => call.reply(&PermissionReply {
                             decision: Decision::Deny,
                         }),

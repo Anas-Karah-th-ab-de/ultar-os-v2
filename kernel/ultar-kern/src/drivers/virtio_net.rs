@@ -2,7 +2,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::mem::alloc_pages;
+use crate::iommu::dma_alloc;
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -53,7 +53,7 @@ impl Driver for Drv {
             }
         }
         // Empfangspuffer: je ein Deskriptor pro 2-KB-Puffer
-        let pages = alloc_pages((RXN as usize * BUFSZ as usize).div_ceil(4096)).ok_or("kein Speicher")?;
+        let pages = dma_alloc(t.dma, (RXN as usize * BUFSZ as usize).div_ceil(4096)).ok_or("kein Speicher")?;
         let mut rxbufs = Vec::new();
         for i in 0..rx.size.min(RXN) as u64 {
             let a = pages + i * BUFSZ;
@@ -62,7 +62,7 @@ impl Driver for Drv {
         }
         t.ready();
         rx.kick();
-        let txbuf = alloc_pages(1).ok_or("kein Speicher")?;
+        let txbuf = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
         let mut nl = NET.lock();
         let name = format!("eth{}", nl.len());
         crate::kprintln!("[virtio-net] {name}: MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);

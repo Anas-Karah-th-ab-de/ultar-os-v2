@@ -214,3 +214,25 @@ fn uevent_socket_opens_or_says_why() {
         Err(errno) => assert!(errno.0 > 0),
     }
 }
+
+#[test]
+fn a_bell_is_readable_after_a_ring_until_it_is_quieted() {
+    let bell = Bell::new().unwrap();
+    let zero = Some(std::time::Duration::ZERO);
+    assert_eq!(poll_readable(&[bell.as_fd()], zero).unwrap(), vec![false]);
+    assert!(!bell.quiet());
+    bell.ring();
+    bell.ring();
+    assert_eq!(poll_readable(&[bell.as_fd()], zero).unwrap(), vec![true]);
+    assert!(bell.quiet());
+    assert_eq!(poll_readable(&[bell.as_fd()], zero).unwrap(), vec![false]);
+    // a ring from another thread ends a wait without a time limit
+    let bell = std::sync::Arc::new(bell);
+    let ringer = bell.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        ringer.ring();
+    });
+    assert_eq!(poll_readable(&[bell.as_fd()], None).unwrap(), vec![true]);
+    t.join().unwrap();
+}

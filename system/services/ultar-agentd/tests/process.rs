@@ -16,7 +16,7 @@ use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought}
 use ultar_bus::messages::mesh_remote::{Act, Acted};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -126,7 +126,7 @@ fn serve_actions(world: &World, seen: &Arc<Seen>) {
     });
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if request.decode::<Authenticate>().is_ok() {
+        if let Ok(asked) = request.decode::<Authenticate>() {
             while s.hold.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -135,7 +135,7 @@ fn serve_actions(world: &World, seen: &Arc<Seen>) {
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&asked, result));
         }
     });
 }

@@ -2,9 +2,11 @@
 # Release server, as root (idempotent): installs the agent that signs and publishes the builds approved in
 # the portal (portal-publish.sh with publish-store.sh, publish-component.sh, component-catalog.py and
 # publish-update.sh), its systemd units and the directories both sides use.
-# Usage: install-portal-publish.sh [uupdate-sign binary]     (run from the directory with these scripts)
+# Usage: install-portal-publish.sh [uupdate-sign [uverity-sign uverity-mk]]   (run from the directory with these scripts)
 #   uupdate-sign: the system-update signing program built on a builder (cargo build --release -p ultar-update
 #   --bin uupdate-sign, static). Without it store packages work; system updates are refused until it is there.
+#   uverity-sign, uverity-mk: sign and check the verity area of the system image (build-release.sh puts both into
+#   out/release/update-<edition>/); without them system updates are refused as well (OFFEN-PLAN 7.3).
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 PORTAL_USER=${PORTAL_USER:-codecraft}
@@ -15,8 +17,10 @@ id "$PORTAL_USER" >/dev/null || { echo "user $PORTAL_USER missing (the portal's 
 install -d -m 0755 -o root -g root "$LIB"
 python3 -c 'import tomllib' 2>/dev/null || { echo "python3 >= 3.11 needed (tomllib: catalogue and components)"; exit 1; }
 install -m 0755 -o root -g root "$D/portal-publish.sh" "$D/publish-store.sh" "$D/publish-update.sh" \
-  "$D/publish-component.sh" "$D/component-catalog.py" "$LIB/"
+  "$D/publish-component.sh" "$D/component-catalog.py" "$D/sign-verity.sh" "$LIB/"
 if [ -n "${1:-}" ]; then install -m 0755 -o root -g root "$1" /usr/local/lib/ultar-sign/uupdate-sign; fi
+if [ -n "${2:-}" ]; then install -m 0755 -o root -g root "$2" /usr/local/lib/ultar-sign/uverity-sign; fi
+if [ -n "${3:-}" ]; then install -m 0755 -o root -g root "$3" /usr/local/lib/ultar-sign/uverity-mk; fi
 # the agent's own tree: results readable by the portal, nothing writable by it
 install -d -m 0750 -o root -g "$PORTAL_USER" /var/lib/ultar-portal /var/lib/ultar-portal/results
 install -d -m 0700 -o root -g root /var/lib/ultar-portal/work
@@ -33,4 +37,5 @@ else
   echo "INSTALL: note: $ENV not found – set ULTAR_PUBLISH_DIR and ULTAR_RESULT_DIR for the portal by hand"
 fi
 systemctl is-active ultar-portal-publish.path
-echo "INSTALL-PORTAL-PUBLISH: OK (uupdate-sign: $([ -x /usr/local/lib/ultar-sign/uupdate-sign ] && echo installed || echo missing))"
+echo "INSTALL-PORTAL-PUBLISH: OK (uupdate-sign: $([ -x /usr/local/lib/ultar-sign/uupdate-sign ] && echo installed || echo missing)," \
+  "uverity-sign/-mk: $([ -x /usr/local/lib/ultar-sign/uverity-sign ] && [ -x /usr/local/lib/ultar-sign/uverity-mk ] && echo installed || echo missing))"

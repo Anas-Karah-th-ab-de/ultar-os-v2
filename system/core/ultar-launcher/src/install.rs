@@ -145,11 +145,31 @@ impl Launcher {
     /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
     /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
+        self.install_with(package, None)
+    }
+
+    /// Like [`Self::install`], but a new app or language pack and an update that wants more
+    /// than the installed version ([`crate::confirm::widens`]) are only installed when `ask`
+    /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
+    /// question and stays open meanwhile: what is installed is what was asked about.
+    pub fn install_asking(
+        &self,
+        package: &str,
+        ask: &dyn Fn(&crate::confirm::Change) -> bool,
+    ) -> Result<InstallReply, LaunchError> {
+        self.install_with(package, Some(ask))
+    }
+
+    fn install_with(
+        &self,
+        package: &str,
+        ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
+    ) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
             return Err(LaunchError::Invalid);
         }
         // one installation at a time, and nothing is freed while it unpacks
-        let _programs = lock(&self.programs);
+        let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
         let (mut streamed, profile_name) = verify(&config, Path::new(package), &mut |done, of| {
@@ -157,10 +177,32 @@ impl Launcher {
         })
         .map_err(LaunchError::Package)?;
         let signed = streamed.manifest.clone();
-        if let Some(pack) = crate::locale::package_of(&signed.bytes) {
+        let locale = crate::locale::package_of(&signed.bytes);
+        let manifest = match &locale {
+            Some(_) => None,
+            None => Some(admitted(&signed, profile_name).map_err(LaunchError::Package)?),
+        };
+        // the question waits without the lock: other installations and freeing go on
+        let change = match ask {
+            None => None,
+            Some(_) => self.change_of_package(&config, locale.as_ref(), manifest.as_ref()),
+        };
+        let _programs = match (ask, change) {
+            (Some(ask), Some(change)) => {
+                drop(programs);
+                if !ask(&change) {
+                    return Err(LaunchError::Declined);
+                }
+                lock(&self.programs)
+            }
+            _ => programs,
+        };
+        if let Some(pack) = locale {
             return self.install_locale(&config, &pack, &mut streamed, profile_name);
         }
-        let manifest = admitted(&signed, profile_name).map_err(LaunchError::Package)?;
+        let Some(manifest) = manifest else {
+            return Err(LaunchError::Invalid);
+        };
         report.app(&manifest.id);
         let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)
             .map_err(LaunchError::Package)?;
@@ -172,6 +214,42 @@ impl Launcher {
         }
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)
+    }
+
+    /// What installing the verified package changes that the person is asked about: a language
+    /// pack not installed yet, or what [`Self::change_of`] says for an app.
+    fn change_of_package(
+        &self,
+        config: &Config,
+        locale: Option<&crate::locale::LocalePackage>,
+        manifest: Option<&Manifest>,
+    ) -> Option<crate::confirm::Change> {
+        match (locale, manifest) {
+            (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
+                crate::confirm::Change::Install {
+                    app: pack.tag.clone(),
+                    version: pack.version.clone(),
+                }
+            }),
+            (None, Some(manifest)) => self.change_of(manifest),
+            (None, None) => None,
+        }
+    }
+
+    /// What installing `manifest` changes that the person is asked about: a new app (also one
+    /// removed earlier), or an update that wants more than the installed version; `None` for
+    /// an update without new rights.
+    fn change_of(&self, manifest: &Manifest) -> Option<crate::confirm::Change> {
+        let core = lock(&self.core);
+        let app = manifest.id.to_string();
+        let version = manifest.version.clone();
+        if core.installed(&manifest.id).is_err() {
+            return Some(crate::confirm::Change::Install { app, version });
+        }
+        match core.manifest(&manifest.id) {
+            Ok(old) if !crate::confirm::widens(&old, manifest) => None,
+            _ => Some(crate::confirm::Change::Widen { app, version }),
+        }
     }
 
     /// Registers an app from another system (`launcher.install_foreign`, only callers

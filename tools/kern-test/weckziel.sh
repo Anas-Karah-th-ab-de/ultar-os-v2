@@ -10,8 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 L="$(mktemp)"; trap 'rm -f "$L"' EXIT
 SMP="${SMP:-8}" MEM=1024 WAIT="${WAIT:-120}" timeout 400 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" \
-  "/bin/weckziel 48 300" "/bin/weckziel 200 400" > "$L" 2>&1 || true
-if [ "$(grep -ac "WECKZIEL: ALLES OK" "$L")" = 2 ] && ! grep -aqiE "kernel panic|PANIK" "$L"; then
+  "/bin/weckziel 48 300" "/bin/weckziel 200 400" "/bin/weckziel netz 48 300" > "$L" 2>&1 || true
+if [ "$(grep -ac "WECKZIEL: ALLES OK" "$L")" = 2 ] && grep -aq "WECKZIEL-NETZ: ALLES OK" "$L" && ! grep -aqiE "kernel panic|PANIK" "$L"; then
   echo "ok    WECKZIEL: ALLES OK ($(grep -a "Kern-Weckungen" "$L" | tr -d '\r' | sed 's/.*: //' | paste -sd, -))"
 else
   echo "FAIL  WECKZIEL"; grep -a "weckziel\|WECKZIEL\|PANIK" "$L" | tail -20; exit 1

@@ -4,10 +4,10 @@
 //! `dims[1]` die Ausgaenge, `dims[2]` bei Experten-Tensoren die Expertennummer.
 
 use std::collections::HashMap;
-use std::fs::File;
 use std::path::Path;
+use std::sync::Arc;
 
-use memmap2::Mmap;
+use ultar_hal_vk::Mapping;
 
 use crate::quant::GgmlType;
 
@@ -85,7 +85,7 @@ impl TensorInfo {
 }
 
 pub struct Gguf {
-    pub map: Mmap,
+    pub map: Arc<Mapping>,
     pub meta: HashMap<String, Value>,
     pub tensors: Vec<TensorInfo>,
     index: HashMap<String, usize>,
@@ -123,14 +123,20 @@ impl<'a> Rd<'a> {
     fn u8(&mut self) -> Result<u8, GgufError> {
         Ok(self.take(1)?[0])
     }
+    /// The next `N` bytes as an array.
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], GgufError> {
+        let mut a = [0u8; N];
+        a.copy_from_slice(self.take(N)?);
+        Ok(a)
+    }
     fn u16(&mut self) -> Result<u16, GgufError> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        Ok(u16::from_le_bytes(self.array()?))
     }
     fn u32(&mut self) -> Result<u32, GgufError> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.array()?))
     }
     fn u64(&mut self) -> Result<u64, GgufError> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.array()?))
     }
     fn string(&mut self) -> Result<String, GgufError> {
         let n = self.u64()? as usize;
@@ -167,16 +173,28 @@ impl<'a> Rd<'a> {
 
 impl Gguf {
     pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let f = File::open(path)?;
-        // SAFETY: Datei wird nur gelesen; Aenderungen von aussen waehrend des Laufs sind nicht vorgesehen.
-        let map = unsafe { Mmap::map(&f)? };
+        // nur lesende Einblendung (ultar-hal-vk); geteilt, damit importierte Gewichte sie festhalten
+        let map = Arc::new(Mapping::open(path)?);
         let (meta, tensors, alignment, data_offset) = Self::parse(&map)?;
-        let index = tensors.iter().enumerate().map(|(i, t)| (t.name.clone(), i)).collect();
-        Ok(Gguf { map, meta, tensors, index, alignment, data_offset })
+        let index = tensors
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.name.clone(), i))
+            .collect();
+        Ok(Gguf {
+            map,
+            meta,
+            tensors,
+            index,
+            alignment,
+            data_offset,
+        })
     }
 
     #[allow(clippy::type_complexity)]
-    fn parse(b: &[u8]) -> Result<(HashMap<String, Value>, Vec<TensorInfo>, usize, usize), GgufError> {
+    fn parse(
+        b: &[u8],
+    ) -> Result<(HashMap<String, Value>, Vec<TensorInfo>, usize, usize), GgufError> {
         let mut r = Rd { b, p: 0 };
         if r.take(4)? != b"GGUF" {
             return err("kein GGUF");
@@ -194,7 +212,10 @@ impl Gguf {
             let v = r.value(ty)?;
             meta.insert(k, v);
         }
-        let alignment = meta.get("general.alignment").and_then(|v| v.as_u64()).unwrap_or(32) as usize;
+        let alignment = meta
+            .get("general.alignment")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(32) as usize;
         let mut raw = Vec::with_capacity(n_t);
         for _ in 0..n_t {
             let name = r.string()?;
@@ -203,7 +224,8 @@ impl Gguf {
             for _ in 0..nd {
                 dims.push(r.u64()?);
             }
-            let ty = GgmlType::from_u32(r.u32()?).ok_or_else(|| GgufError(format!("Tensortyp von {name} unbekannt")))?;
+            let ty = GgmlType::from_u32(r.u32()?)
+                .ok_or_else(|| GgufError(format!("Tensortyp von {name} unbekannt")))?;
             let off = r.u64()? as usize;
             raw.push((name, dims, ty, off));
         }
@@ -216,7 +238,13 @@ impl Gguf {
             if offset + n_bytes > b.len() {
                 return err(format!("Tensor {name} reicht ueber das Dateiende"));
             }
-            tensors.push(TensorInfo { name, dims, ty, offset, n_bytes });
+            tensors.push(TensorInfo {
+                name,
+                dims,
+                ty,
+                offset,
+                n_bytes,
+            });
         }
         Ok((meta, tensors, alignment, data_offset))
     }
@@ -231,13 +259,17 @@ impl Gguf {
         self.meta.get(key)
     }
     pub fn arch(&self) -> &str {
-        self.get("general.architecture").and_then(|v| v.as_str()).unwrap_or("")
+        self.get("general.architecture")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
     }
     /// Wert `<arch>.<key>`
     pub fn arch_u64(&self, key: &str) -> Option<u64> {
-        self.get(&format!("{}.{}", self.arch(), key)).and_then(|v| v.as_u64())
+        self.get(&format!("{}.{}", self.arch(), key))
+            .and_then(|v| v.as_u64())
     }
     pub fn arch_f32(&self, key: &str) -> Option<f32> {
-        self.get(&format!("{}.{}", self.arch(), key)).and_then(|v| v.as_f32())
+        self.get(&format!("{}.{}", self.arch(), key))
+            .and_then(|v| v.as_f32())
     }
 }

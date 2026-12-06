@@ -1,6 +1,6 @@
 # Publishing through the portal (store packages, runtime components and system updates)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (on the real release server: published with the real signing service 2026-12-02 and 2026-12-03; state checked on the server 2026-12-05; the package set of 2026-12-04: not published)
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: Linux (on the real release server: published with the real signing service 2026-12-02 and 2026-12-03; state checked on the server 2026-12-05; the package set of 2026-12-04: not published)
 
 ## Purpose
 
@@ -164,13 +164,15 @@ the request carries no `news` and the catalogue stays as built. The request may 
 
 ```bash
 # from the unpacked tools/release/vps directory, as root
-bash install-portal-publish.sh [path/to/uupdate-sign]
+bash install-portal-publish.sh [path/to/uupdate-sign [path/to/uverity-sign path/to/uverity-mk]]
 bash test-portal-publish.sh          # self-test: the real publish scripts in a scratch tree with a stand-in
                                      # for ultar-signd (test-signd.py), changes nothing on the server
 ```
 
 It installs the scripts (`portal-publish.sh`, `publish-store.sh`, `publish-component.sh`, `component-catalog.py`,
-`publish-update.sh`) to `/usr/local/lib/ultar-sign/portal/`, the units `ultar-portal-publish.path` (watches the
+`publish-update.sh`, `sign-verity.sh`) to `/usr/local/lib/ultar-sign/portal/` (the signing programs to
+`/usr/local/lib/ultar-sign/`; a system update is refused while `uupdate-sign`, `uverity-sign` or `uverity-mk` is
+missing – the verity area of `system.ext4` is signed before the manifest, `docs/integration/verity-start.md`), the units `ultar-portal-publish.path` (watches the
 queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR` / `ULTAR_RESULT_DIR` to
 `/etc/codecraft/server.env`. The portal's nginx needs a larger body limit for `POST /api/v1/ultar/builds`
 (`deploy/nginx-codecraft.conf` in `codecraft-platform`).
@@ -179,8 +181,12 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 
 ## Behaviour and limits
 
-* Uploaded ZIPs stay on the server after publishing: `tools/release/vps/portal-publish.sh` removes its work
-  directory and the request (`rm -f -- "$req"`), not the build's `upload.zip`.
+* After a published build (`result.json` with `ok=true`) `tools/release/vps/portal-publish.sh` removes its
+  `<builds>/<id>/upload.zip` (`drop_upload`: only a regular file, never through a link; the build directory
+  itself belongs to the portal and stays). A failed build keeps its ZIP for a look and a new try; the agent
+  removes its work directory and the request in either case. ZIPs of builds published before this change
+  (agent on the server at b9056da5) are still on the server until removed by hand; the agent on the server is
+  only replaced through `install-portal-publish.sh`.
 * The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
   `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
 * No removal of a published app through the portal: an app the ZIP does not name stays. Removing one: on the
@@ -193,7 +199,8 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 * `tools/release/component-e2e.sh` runs the whole components path with a fake area and the stand-in signer and
   reads the result with the real `ultar-catalog` parser and `upkg verify`.
 * `tools/release/vps/test-portal-publish.sh`: the real publish scripts in a scratch tree with a stand-in for
-  `ultar-signd`.
+  `ultar-signd`; also checks that the ZIP of a published build is gone, failed builds keep theirs and nothing
+  is removed through a linked build directory (Linux 05.12.2026: `ALLES OK`, three runs).
 * On the release server (checked there, 2026-12-05):
 * `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
   `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`
@@ -205,7 +212,7 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 ## Open
 
 * see OFFEN-PLAN 2.1a – the package set of 2026-12-04 (16 apps and `ultar-office-suite`) is not published.
-* see OFFEN-PLAN 2.1b – uploaded ZIPs stay on the server.
+* see OFFEN-PLAN 2.1b – the agent that removes the ZIPs is not installed on the server yet.
 * see OFFEN-PLAN 2.5a – the Servo bundle (kind `runtime`) is unsigned and not published.
 * see OFFEN-PLAN 2.16.
 * see OFFEN-PLAN 2.18.

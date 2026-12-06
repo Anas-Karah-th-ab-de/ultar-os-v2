@@ -2,7 +2,7 @@
 //! Admin-Warteschlange, Identify, eine E/A-Warteschlange, Lesen über PRP-Listen.
 
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -129,10 +129,10 @@ unsafe fn w64(a: u64, v: u64) {
 }
 
 impl Q {
-    fn new(bar: u64, qid: u16, stride: u64) -> Option<Q> {
+    fn new(dma: DmaDev, bar: u64, qid: u16, stride: u64) -> Option<Q> {
         Some(Q {
-            sq: alloc_pages(1)?,
-            cq: alloc_pages(1)?,
+            sq: dma_alloc(dma, 1)?,
+            cq: dma_alloc(dma, 1)?,
             sq_tail: 0,
             cq_head: 0,
             phase: true,
@@ -185,6 +185,7 @@ impl Driver for Drv {
     }
     fn probe(&self, d: &PciDev) -> Result<()> {
         d.enable();
+        let dma = DmaDev::of(d);
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?.addr;
         unsafe {
             let cap = r64(bar);
@@ -198,7 +199,7 @@ impl Driver for Drv {
                     return Err("Controller lässt sich nicht abschalten".into());
                 }
             }
-            let mut admin = Q::new(bar, 0, stride).ok_or("kein Speicher")?;
+            let mut admin = Q::new(dma, bar, 0, stride).ok_or("kein Speicher")?;
             w32(bar + 0x24, ((QN as u32 - 1) << 16) | (QN as u32 - 1));
             w64(bar + 0x28, admin.sq);
             w64(bar + 0x30, admin.cq);
@@ -213,7 +214,7 @@ impl Driver for Drv {
                     return Err("Controller wird nicht bereit".into());
                 }
             }
-            let data = alloc_pages(17).ok_or("kein Speicher")?; // 64 KB Daten + 4 KB Identify
+            let data = dma_alloc(dma, 17).ok_or("kein Speicher")?; // 64 KB Daten + 4 KB Identify
             let ident = data + 16 * 4096;
             // Identify Controller (CNS 1): Seriennummer und Modell
             let mut c = [0u32; 16];
@@ -239,7 +240,7 @@ impl Driver for Drv {
             let lbaf = r32(ident + 128 + flbas as u64 * 4);
             let lba_size = 1usize << ((lbaf >> 16) & 0xff);
             // E/A-Warteschlange 1: erst Abschluss-, dann Übergabe-Schlange
-            let mut io = Q::new(bar, 1, stride).ok_or("kein Speicher")?;
+            let mut io = Q::new(dma, bar, 1, stride).ok_or("kein Speicher")?;
             io.irq = bind_irq(d);
             // the admin completion queue always uses vector 0 (NVMe 2.0 §3.1.3.7), the one the
             // I/O completion queue is given below; the commands before this were polled
@@ -258,7 +259,7 @@ impl Driver for Drv {
             c[10] = ((QN as u32 - 1) << 16) | 1;
             c[11] = (1 << 16) | 1; // gehört zu CQ 1, zusammenhängend
             admin.run(&c)?;
-            let prp = alloc_pages(1).ok_or("kein Speicher")?;
+            let prp = dma_alloc(dma, 1).ok_or("kein Speicher")?;
             if let Some(slot) = IN_USE.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
                 slot.store(bar, Ordering::Relaxed);
             }

@@ -2,7 +2,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::mem::alloc_pages;
+use crate::iommu::dma_alloc;
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -18,6 +18,32 @@ struct Disk {
     /// DMA-Seite: Kopf (16 B) + Status (1 B); Daten in eigener Seite
     req: u64,
     data: u64,
+    /// Head of a request whose wait ran out: the device still owns `req` and `data` until it
+    /// completes, so no new request is placed before that (`settle`).
+    late: Option<u16>,
+}
+
+/// How long one request may take. A busy host can hold a request for seconds; the limit only
+/// bounds a device that hangs.
+const REQUEST_MS: u64 = 10_000;
+
+impl Disk {
+    /// Waits for a request that ran out earlier; until it has completed the buffers stay the device's.
+    fn settle(&mut self) -> Result<()> {
+        if let Some(head) = self.late {
+            self.q.wait_for(head, REQUEST_MS).ok_or("Gerät antwortet nicht (frühere Anfrage offen)")?;
+            self.late = None;
+        }
+        Ok(())
+    }
+    /// Waits for request `head`; on a timeout it stays marked as outstanding.
+    fn complete(&mut self, head: u16) -> Result<()> {
+        if self.q.wait_for(head, REQUEST_MS).is_none() {
+            self.late = Some(head);
+            return Err("Zeitüberschreitung".into());
+        }
+        Ok(())
+    }
 }
 
 impl Driver for Drv {
@@ -33,12 +59,12 @@ impl Driver for Drv {
         let q = t.queue(0, 64)?;
         t.ready();
         let sectors = t.dev_r32(0) as u64 | (t.dev_r32(4) as u64) << 32;
-        let req = alloc_pages(1).ok_or("kein Speicher")?;
-        let data = alloc_pages(16).ok_or("kein Speicher")?;
+        let req = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
+        let data = dma_alloc(t.dma, 16).ok_or("kein Speicher")?;
         let mut bl = BLOCK.lock();
         let name = format!("vd{}", (b'a' + bl.len() as u8) as char);
         crate::kprintln!("[virtio-blk] {name}: {} MB", sectors / 2048);
-        bl.push(Box::new(Disk { name, q, sectors, req, data }));
+        bl.push(Box::new(Disk { name, q, sectors, req, data, late: None }));
         Ok(())
     }
 }
@@ -60,9 +86,10 @@ impl BlockDev for Disk {
                 core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
                 core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
             }
-            self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
+            self.settle()?;
+            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
-            self.q.wait(2000).ok_or("Zeitüberschreitung")?;
+            self.complete(head)?;
             let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
             if st != 0 {
                 return Err(format!("Lesefehler (Status {st})"));
@@ -75,6 +102,7 @@ impl BlockDev for Disk {
         for (i, chunk) in buf.chunks(64 * 1024).enumerate() {
             let n = chunk.len() as u32;
             let sector = lba + i as u64 * 128;
+            self.settle()?;
             unsafe {
                 core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len());
                 core::ptr::write_volatile(self.req as *mut u32, 1); // VIRTIO_BLK_T_OUT
@@ -82,9 +110,9 @@ impl BlockDev for Disk {
                 core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
                 core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
             }
-            self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: false }, Buf { addr: self.req + 16, len: 1, write: true }]);
+            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: false }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
-            self.q.wait(5000).ok_or("Zeitüberschreitung")?;
+            self.complete(head)?;
             let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
             if st != 0 {
                 return Err(format!("Schreibfehler (Status {st})"));

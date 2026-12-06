@@ -133,3 +133,34 @@ fn the_camera_app_and_a_call_wake_the_camera_service() {
         assert!(!policy.may_register(&id(who), "camera"), "{who}");
     }
 }
+
+/// OFFEN-PLAN 7.6: only the developer access's switch reports `ssh.state` and asks the system
+/// dialog for it; only Settings may ask to change the key list; the helper and apps may not.
+#[test]
+fn only_the_switch_reports_ssh_and_only_settings_asks_for_keys() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let sshd = id("system.sshd");
+    assert!(policy.may_register(&sshd, "ssh"));
+    assert!(policy.may_publish(&sshd, "ssh.state"));
+    assert!(policy.may_call(&sshd, "sysdialog", "authenticate"));
+    assert!(policy.may_subscribe(&id("system.init"), &topic("ssh.state")));
+    for method in ["keys", "add_key", "remove_key"] {
+        assert!(
+            policy.may_call(&id("app.settings"), "ssh", method),
+            "{method}"
+        );
+    }
+    for other in [
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.foreign",
+        "app.browser",
+    ] {
+        let other = id(other);
+        assert!(!policy.may_publish(&other, "ssh.state"), "{other}");
+        assert!(!policy.may_call(&other, "ssh", "add_key"), "{other}");
+        assert!(!policy.may_register(&other, "ssh"), "{other}");
+    }
+}

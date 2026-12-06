@@ -21,53 +21,88 @@ pub fn flag(args: &[String], name: &str) -> bool {
 }
 
 pub fn value<T: std::str::FromStr>(args: &[String], name: &str, def: T) -> T {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|s| s.parse().ok()).unwrap_or(def)
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(def)
 }
 
-fn text_arg(a: &str) -> String {
+/// Text direkt oder `@pfad` (Dateiinhalt unveraendert)
+fn text_arg(a: &str) -> std::io::Result<String> {
     match a.strip_prefix('@') {
-        Some(p) => std::fs::read_to_string(p).expect("Textdatei lesen"),
-        None => a.to_string(),
+        Some(p) => std::fs::read_to_string(p),
+        None => Ok(a.to_string()),
     }
 }
 
+/// Token-IDs aus `[1, 2, 3]` oder `ids=[...]` (Ausgabe von `cpu-gen`/llama-tokenize)
+pub fn token_ids(text: &str) -> Result<Vec<u32>, std::num::ParseIntError> {
+    text.trim()
+        .trim_start_matches("ids=")
+        .trim_matches(|c| c == '[' || c == ']' || c == '\n')
+        .split(',')
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| t.trim().parse())
+        .collect()
+}
+
 pub fn opts(args: &[String]) -> Opts {
-    let q8moe = flag(args, "--q8moe") || std::env::var("ULTAR_Q8").map(|v| v == "moe").unwrap_or(false);
+    let q8moe = flag(args, "--q8moe")
+        || std::env::var("ULTAR_Q8")
+            .map(|v| v == "moe")
+            .unwrap_or(false);
     Opts {
         q8moe,
-        q8: q8moe || flag(args, "--q8") || std::env::var("ULTAR_Q8").map(|v| v == "1").unwrap_or(false),
+        q8: q8moe
+            || flag(args, "--q8")
+            || std::env::var("ULTAR_Q8").map(|v| v == "1").unwrap_or(false),
         ctx: value(args, "--ctx", 4096u32),
         profile: flag(args, "--profile"),
         snapshots: false,
-        kv32: flag(args, "--kv32") || std::env::var("ULTAR_KV32").map(|v| v == "1").unwrap_or(false),
+        kv32: flag(args, "--kv32")
+            || std::env::var("ULTAR_KV32")
+                .map(|v| v == "1")
+                .unwrap_or(false),
     }
 }
 
 /// Modell laden (Gewichte auf die Grafik), Ladezeit in s
 pub fn load(p: &Path) -> Result<(Ctx, Gguf, Weights, f64), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
-    let ctx = Ctx::new()?;
+    let ctx = vk::open()?;
     let g = Gguf::open(p)?;
     let w = Weights::load(&ctx, &g, p)?;
     let touch = vk::bench::touch_weights(&ctx, &w)?;
     let t = t0.elapsed().as_secs_f64();
-    println!("Laden: {:.2} GB Gewichte ({:?}) in {t:.2} s (davon erster Grafikzugriff {touch:.2} s)", w.bytes as f64 / 1e9, w.mode);
+    println!(
+        "Laden: {:.2} GB Gewichte ({:?}) in {t:.2} s (davon erster Grafikzugriff {touch:.2} s)",
+        w.bytes as f64 / 1e9,
+        w.mode
+    );
     Ok((ctx, g, w, t))
 }
 
-fn prompt_ids(g: &Gguf, tok: &Tokenizer, a: &str, chat: bool) -> Vec<u32> {
+fn prompt_ids(g: &Gguf, tok: &Tokenizer, a: &str, chat: bool) -> std::io::Result<Vec<u32>> {
     let _ = g;
-    let mut p = text_arg(a);
+    let mut p = text_arg(a)?;
     if chat {
-        p = chatml(&[ChatMsg { role: "user", content: &p }], true, false);
+        p = chatml(
+            &[ChatMsg {
+                role: "user",
+                content: &p,
+            }],
+            true,
+            false,
+        );
     }
-    tok.encode(&p, true)
+    Ok(tok.encode(&p, true))
 }
 
 pub fn gen(args: &[String]) -> Res {
     let (ctx, g, w, _) = load(Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
-    let ids = prompt_ids(&g, &tok, &args[1], flag(args, "--chat"));
+    let ids = prompt_ids(&g, &tok, &args[1], flag(args, "--chat"))?;
     let n: u32 = args[2].parse()?;
     let mut o = opts(args);
     // --k K: MTP-Spekulation (greedy-identisch), --subset datei: Entwurfskopf ueber Teilvokabular
@@ -84,7 +119,10 @@ pub fn gen(args: &[String]) -> Res {
         }
         mtp.adaptive = flag(args, "--adaptive");
         let (out, tp, tg, st) = mtp.generate(&mut m, &ids, n, &eos)?;
-        println!("MTP k={k}: {} Runden, angenommen {}/{}", st.rounds, st.accepted, st.drafted);
+        println!(
+            "MTP k={k}: {} Runden, angenommen {}/{}",
+            st.rounds, st.accepted, st.drafted
+        );
         (out, tp, tg)
     } else {
         run::generate(&mut m, &ids, n, bs, reps, &eos)?
@@ -109,13 +147,20 @@ pub fn bench(args: &[String]) -> Res {
     let p = Path::new(&args[0]);
     let (ctx, g, w, tl) = load(p)?;
     let o = opts(args);
-    let label = format!("{} q8={}", p.file_name().unwrap().to_string_lossy(), o.q8);
+    let name = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
+    let label = format!("{name} q8={}", o.q8);
     if o.profile {
         run::profile(&ctx, &g, &w, o, value(args, "--steps", 10u32))?;
         return Ok(());
     }
     let mut m = GpuModel::new(&ctx, &g, &w, o)?;
-    run::bench(&mut m, &label, value(args, "--runs", 2usize), value(args, "--bs", 16u32), value(args, "--reps", 1u32))?;
+    run::bench(
+        &mut m,
+        &label,
+        value(args, "--runs", 2usize),
+        value(args, "--bs", 16u32),
+        value(args, "--reps", 1u32),
+    )?;
     println!("Ladezeit {tl:.2} s");
     Ok(())
 }
@@ -126,22 +171,24 @@ pub fn gcheck(args: &[String]) -> Res {
     }
     let (ctx, g, w, _) = load(Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
-    let ids = prompt_ids(&g, &tok, &args[1], flag(args, "--chat"));
+    let ids = prompt_ids(&g, &tok, &args[1], flag(args, "--chat"))?;
     let rp: String = value(args, "--ref", String::new());
     let raw = std::fs::read(&rp)?;
-    let refl: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    let fs = text_arg(&value(args, "--force", String::new()));
-    let forced: Vec<u32> = fs
-        .trim()
-        .trim_start_matches("ids=")
-        .trim_matches(|c| c == '[' || c == ']' || c == '\n')
-        .split(',')
-        .filter(|t| !t.trim().is_empty())
-        .map(|t| t.trim().parse().expect("Token-ID"))
+    let refl: Vec<f32> = raw
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
+    let forced = token_ids(&text_arg(&value(args, "--force", String::new()))?)?;
     let o = opts(args);
     let mut m = GpuModel::new(&ctx, &g, &w, o)?;
-    let r = run::check(&mut m, &ids, &forced, &refl, value(args, "--bs", 16u32), flag(args, "-v"))?;
+    let r = run::check(
+        &mut m,
+        &ids,
+        &forced,
+        &refl,
+        value(args, "--bs", 16u32),
+        flag(args, "-v"),
+    )?;
     println!(
         "gcheck q8={} bs={}: {} Schritte, Top-1 gleich {}/{}, max. rel. Logit-Fehler {:.3e}, Mittel {:.3e}",
         o.q8,
@@ -165,29 +212,45 @@ pub fn gcheck_dir(args: &[String]) -> Res {
     let (ctx, g, w, _) = load(Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
     let dir = Path::new(&args[1]);
-    let bss: Vec<u32> = value(args, "--bs", String::from("16")).split(',').filter_map(|s| s.parse().ok()).collect();
+    let bss: Vec<u32> = value(args, "--bs", String::from("16"))
+        .split(',')
+        .filter_map(|s| s.parse().ok())
+        .collect();
     let base = opts(args);
     // --both: f32, 8-Bit dicht, 8-Bit dicht + MoE
-    let ways: Vec<(bool, bool)> = if flag(args, "--both") { vec![(false, false), (true, false), (true, true)] } else { vec![(base.q8, base.q8moe)] };
+    let ways: Vec<(bool, bool)> = if flag(args, "--both") {
+        vec![(false, false), (true, false), (true, true)]
+    } else {
+        vec![(base.q8, base.q8moe)]
+    };
     for (q8a, q8moe) in ways {
-        let q8 = if q8moe { "moe".to_string() } else { q8a.to_string() };
-        let mut m = GpuModel::new(&ctx, &g, &w, Opts { q8: q8a, q8moe, ..base })?;
+        let q8 = if q8moe {
+            "moe".to_string()
+        } else {
+            q8a.to_string()
+        };
+        let mut m = GpuModel::new(
+            &ctx,
+            &g,
+            &w,
+            Opts {
+                q8: q8a,
+                q8moe,
+                ..base
+            },
+        )?;
         for &bs in &bss {
             let (mut worst, mut tot_same, mut tot) = (0f64, 0, 0);
             for p in ["en", "ar", "code"] {
                 let prompt = std::fs::read_to_string(dir.join(format!("prompt_{p}.txt")))?;
                 let ids = tok.encode(&prompt, true);
                 let raw = std::fs::read(dir.join(format!("logits_{p}.bin")))?;
-                let refl: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-                let fs = std::fs::read_to_string(dir.join(format!("ids_{p}.txt")))?;
-                let forced: Vec<u32> = fs
-                    .trim()
-                    .trim_start_matches("ids=")
-                    .trim_matches(|c| c == '[' || c == ']')
-                    .split(',')
-                    .filter(|t| !t.trim().is_empty())
-                    .map(|t| t.trim().parse().expect("Token-ID"))
+                let refl: Vec<f32> = raw
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect();
+                let fs = std::fs::read_to_string(dir.join(format!("ids_{p}.txt")))?;
+                let forced = token_ids(&fs)?;
                 let r = run::check(&mut m, &ids, &forced, &refl, bs, flag(args, "-v"))?;
                 println!("  q8={q8} bs={bs} {p}: Top-1 gleich {}/{}, max. rel. Fehler {:.3e}, Mittel {:.3e}", r.top1_same, r.steps, r.max_rel, r.mean_rel);
                 worst = worst.max(r.max_rel);
@@ -205,11 +268,18 @@ pub fn gcheck_dir(args: &[String]) -> Res {
 pub fn ppl(args: &[String]) -> Res {
     let (ctx, g, w, _) = load(Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
-    let mut ids = tok.encode(&text_arg(&args[1]), true);
+    let mut ids = tok.encode(&text_arg(&args[1])?, true);
     ids.truncate(value(args, "--n", 1024usize));
     let ob = opts(args);
-    let oa = Opts { q8: false, q8moe: false, ..ob };
-    let o = Opts { ctx: (ids.len() as u32 + 64).max(256), ..ob };
+    let oa = Opts {
+        q8: false,
+        q8moe: false,
+        ..ob
+    };
+    let o = Opts {
+        ctx: (ids.len() as u32 + 64).max(256),
+        ..ob
+    };
     let mut a = GpuModel::new(&ctx, &g, &w, Opts { ctx: o.ctx, ..oa })?;
     let mut b = GpuModel::new(&ctx, &g, &w, o)?;
     let r = run::ppl_kl(&mut a, &mut b, &ids, value(args, "--bs", 16u32))?;

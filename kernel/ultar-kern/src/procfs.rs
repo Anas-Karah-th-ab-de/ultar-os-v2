@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -57,12 +57,22 @@ pub fn open(path: &str) -> Option<Node> {
             "rechte" => file(rechte()),
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
+            "ext4" => file(crate::ext4::cache_text()),
+            // DMA protection: every device's domain, what it maps, the transition list (OFFEN-PLAN 7.12)
+            "iommu" => file(crate::iommu::text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
             // USB4/Thunderbolt: domains, routers, port states, tunnels, recent events
             "usb4" => file(crate::drivers::usb4_cmd::text()),
             "sicherheit" => file(crate::sicherheit_text()),
+            "cpu-schutz" => file(crate::cpuschutz::text()),
+            // KPTI: Zustand und Selbstprüfung der Benutzer-Sicht des lesenden Prozesses (kpti.rs)
+            "kpti" => file(crate::kpti::text()),
             // A/B start: the running slot (a, b, or - without the A/B loader)
             "boot_slot" => file(crate::bootslot::proc_text()),
+            // trial start: unconfirmed (with its deadline) or confirmed (OFFEN-PLAN 7.5)
+            "boot_trial" => file(crate::bootslot::trial_text()),
+            // verified start: geprueft / ungeprueft / verweigert, counters (OFFEN-PLAN 7.3)
+            "verity" => file(crate::verity::proc_text()),
             // time the GPU's engines worked so far (ns, all queues): the desktop's GPU load
             "gpu_busy_ns" => file(format!("{}\n", crate::drivers::intel_display::gt_exec::busy_ns())),
             // Kernprotokoll (Ringpuffer) – für den Entwickler-Zugang (`ssh ultar kernlog`) und Fehlersuche
@@ -190,8 +200,8 @@ pub fn open(path: &str) -> Option<Node> {
                     p.pages * 4096,
                     p.pages
                 )),
-                // time on a processor (ns), time waiting for one (not measured: 0), times put on one
-                "schedstat" => file(format!("{} 0 {}\n", crate::acct::ns(p.acct.0.run), p.acct.0.runs)),
+                // time on a processor (ns), time ready but waiting for one (ns), times put on one
+                "schedstat" => file(format!("{} {} {}\n", crate::acct::ns(p.acct.0.run), crate::acct::ns(p.acct.0.delay), p.acct.0.runs)),
                 "cmdline" => {
                     let mut s = String::new();
                     for a in &p.cmdline {
@@ -238,26 +248,33 @@ fn rechenzeit() -> String {
     s
 }
 
-/// Ids and rights (raw mask) of the thread group with kernel-wide id `global`; `None` once it is gone.
-fn identity(global: u64) -> Option<(crate::cred::Cred, u64)> {
-    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits()))
+/// Ids, rights (raw mask) and the number of system calls the filter allows (`None`: unfiltered,
+/// `isolation/sysfilter.rs`) of the thread with kernel-wide id `global`; `None` once it is gone.
+fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>)> {
+    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl())))
 }
 
 /// The lines `Uid:`, `Gid:` of `/proc/<pid>/status` as on Linux (real, effective, saved, file-system
-/// id) and `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`).
+/// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
+/// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights)) = identity(global) else { return String::new() };
-    format!("Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\n", c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1])
+    let Some((c, rights, filter)) = identity(global) else { return String::new() };
+    format!(
+        "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nSeccomp:\t{}\n",
+        c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
+        if filter.is_some() { 2 } else { 0 }
+    )
 }
 
 /// `/proc/ultar/rechte`: every process the reader sees with its effective user and group id, its
-/// kernel rights (hexadecimal mask; `1ffff` = all) and its resource group – who still runs as root
-/// or with rights, at one look.
+/// kernel rights (hexadecimal mask; `1ffff` = all), its resource group and its system call filter
+/// (number of allowed calls; `-` = none) – who still runs as root, with rights or unfiltered, at one look.
 fn rechte() -> String {
-    let mut s = String::from("     pid    uid    gid rechte gruppe name\n");
+    let mut s = String::from("     pid    uid    gid rechte gruppe filter name\n");
     for p in proc::infos() {
-        let Some((c, rights)) = identity(p.global) else { continue };
-        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, p.name.rsplit('/').next().unwrap_or(""));
+        let Some((c, rights, filter)) = identity(p.global) else { continue };
+        let filter = filter.map_or(String::from("-"), |n| format!("{n}"));
+        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, filter, p.name.rsplit('/').next().unwrap_or(""));
     }
     s
 }

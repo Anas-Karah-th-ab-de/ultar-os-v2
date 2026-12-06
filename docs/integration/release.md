@@ -91,7 +91,9 @@ PC:  scp B2:…/bundle.tar.gz → VPS:/root/ultar-publish/
 VPS: bundle/vps/setup.sh bundle/ultar-signd             # once (idempotent): service, nginx, allowed-signers
      bundle/vps/publish-store.sh bundle/store-staging   # sign packages + catalogue, switch /store/v1
      bundle/vps/deploy-web.sh bundle/site               # website (rollback-web.sh)
-     bundle/vps/publish-release.sh <ver> beta notes.json <files>   # OS image, after the fix
+     bundle/vps/publish-release.sh <ver> beta notes.json <files>   # OS image, after the fix; an installer
+                                                        # .img(.xz)/VMware .zip gets its verity signature first
+                                                        # (sign-verity.sh installer, docs/integration/verity-start.md)
 ```
 
 ### System updates over the network
@@ -104,10 +106,12 @@ and `system.admin`, health services `settings` and `devices`. Settings → Syste
 install → restart (power menu); a release that does not come up is given up by the loader.
 
 ```text
-B2:  bash tools/release/build-release.sh   # also out/release/update-desktop/: kernel.efi, system.ext4(.xz),
-                                           #   manifest.txt (unsigned, channel stable, devices *), uupdate-sign
-PC:  scp B2:…/update-desktop/{kernel.efi,system.ext4.xz,manifest.txt,uupdate-sign,SHA256SUMS} → VPS (4-MB parts)
-VPS: bash publish-update.sh publish <dir> stable   # signs with /var/lib/ultar-sign/update/update.secret (root,
+B2:  bash tools/release/build-release.sh   # also out/release/update-desktop/: kernel.efi, system.ext4(.xz) with
+                                           #   its unsigned verity area, manifest.txt (unsigned, verity root,
+                                           #   channel stable, devices *), uupdate-sign, uverity-mk, uverity-sign
+PC:  scp B2:…/update-desktop/{kernel.efi,system.ext4.xz,manifest.txt,uupdate-sign,uverity-mk,uverity-sign,SHA256SUMS} → VPS
+VPS: bash publish-update.sh publish <dir> stable   # signs the verity area of system.ext4 (sign-verity.sh image),
+                                                   # then the manifest with /var/lib/ultar-sign/update/update.secret (root,
                                                    # 0400), builds the .uup, verifies it with the public key,
                                                    # `ultraos-server admin publish-release` → /v1/update/latest
 ```
@@ -148,7 +152,6 @@ VPS: bash publish-update.sh publish <dir> stable   # signs with /var/lib/ultar-s
 ## Open
 
 * see OFFEN-PLAN 2.1a – the package set of 2026-12-04 is not published.
-* see OFFEN-PLAN 2.2 – components the installer offers without a package.
 * see OFFEN-PLAN 3.7d – `build-release.sh` and the image checks after S4.
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
 * see OFFEN-PLAN 8.2a – metered/unmetered from the network service.

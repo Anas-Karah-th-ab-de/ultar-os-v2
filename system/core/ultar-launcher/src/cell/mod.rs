@@ -174,6 +174,8 @@ pub struct CellLimits {
     pub drop_rights: Option<u64>,
     /// Process limit of the app's user.
     pub nproc: Option<u64>,
+    /// System call filter profile of the Ultar kernel (`None`: no filter, or the kernel has none).
+    pub syscalls: Option<ultar_sys::sysfilter::Profil>,
 }
 
 impl CellLimits {
@@ -185,6 +187,9 @@ impl CellLimits {
         if let Some(n) = self.nproc {
             args.extend(["--nproc".into(), n.to_string()]);
         }
+        if let Some(profile) = self.syscalls {
+            args.extend(["--syscalls".into(), profile.wort().into()]);
+        }
     }
 
     /// Takes one of the options of [`CellLimits::push_args`]; `None` for anything else.
@@ -193,6 +198,7 @@ impl CellLimits {
             "--tmp" => self.tmp_bytes = value.parse().ok()?,
             "--drop" => self.drop_rights = Some(u64::from_str_radix(value, 16).ok()?),
             "--nproc" => self.nproc = Some(value.parse().ok()?),
+            "--syscalls" => self.syscalls = Some(ultar_sys::sysfilter::Profil::aus_wort(value)?),
             _ => return None,
         }
         Some(())
@@ -441,7 +447,7 @@ impl CellPlan {
                 "--publish" | "--app" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
-                "--tmp" | "--drop" | "--nproc" => plan.limits.set(option, value)?,
+                "--tmp" | "--drop" | "--nproc" | "--syscalls" => plan.limits.set(option, value)?,
                 o if ForeignBinds::OPTIONS.contains(&o) => plan.foreign.set(option, path()?)?,
                 _ => return None,
             }

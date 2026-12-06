@@ -23,6 +23,10 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     // every language other than Arabic and English from its pack).
     tr.add_part(&ultar_bus::messages::agent::PART)?;
     tr.add_part(&ultar_bus::messages::foreign::PART)?;
+    // the launcher's question before the Store changes what is installed (OFFEN-PLAN 2.11)
+    tr.add_part(&ultar_bus::messages::launcher::PART)?;
+    // the developer access's questions before SSH is switched on or its keys change (7.6)
+    tr.add_part(&ultar_bus::messages::ssh::PART)?;
     Ok(tr)
 }
 

@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 05.12.2026 · geprüft gegen `main` dfd39f0f · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 05.12.2026 · geprüft gegen `main` dfd39f0f (Umbau ultar-hal-vk: Zweig `fix/repo-regeln`) · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2; Umbau nur Linux mit lavapipe); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -23,8 +23,9 @@ Warten auf die Grafik nur über Fences).
 | Modell | `src/model.rs` | `ModelDesc`: Hyperparameter, Schichttypen (linear/voll), Tensoren je Schicht, MTP-Block |
 | Tokenizer | `src/tokenizer.rs` | Qwen-BPE (Byte-Ebene, Vor-Tokenisierung `qwen35`/`qwen2` ohne Regex-Crate), Sondertoken, ChatML |
 | CPU-Referenz | `src/cpu/` | f32-Vorwärtsrechnung Token für Token (KV, Conv- und SSM-Zustand) |
-| Vulkan | `src/vk/` | Gerät, Puffer, Pipelines, Gewichte (Kopie; Import der mmap per `VK_EXT_external_memory_host` als Schalter), Befehlspuffer, Rechenkerne, Prüfungen, Mikro-Bench |
-| Grafik-Vorwärtsrechnung | `src/gpu/` | Decode-Schritt als ein Befehlspuffer (40 Schichten, Ausgabekopf, Argmax, Schrittzähler), Prefill in Blöcken, MTP-Spekulation (`spec.rs`) |
+| Vulkan-HAL | `system/hal/ultar-hal-vk/` | eigenes Crate mit sicherer API, einzige Stelle mit `unsafe` (je Block `SAFETY:`-Begründung): Gerät (`Ctx`), Puffer (`Buffer::write`/`read` bereichsgeprüft, nur `Pod`-Typen, Fehler statt Abbruch), Pipelines (`Kernel`), Befehlspuffer (`Recorder`, eigener Pool, hält aufgezeichnete Puffer/Kerne fest, `copy` bereichsgeprüft), Einblendung der Datei (`Mapping`), Import per `VK_EXT_external_memory_host` (`HostWindow`). Grenze: Geräteadressen in Push-Konstanten prüft die HAL nicht |
+| Vulkan | `src/vk/` | `mod.rs` (Re-Exporte der HAL, `vk::open()`), Gewichte (Kopie; Import der mmap als Schalter), Rechenkerne (`kernels.rs` + `kernels/{q8,moe,ops}.rs`, `kernels_seq.rs`), Prüfungen (`check.rs` + `check/`), Mikro-Bench (`bench.rs` + `bench/kbench.rs`), Gerüst-Token (`tokbench.rs` + `tokbench/{plain,fused}.rs`). `ultar-infer` selbst hat `#![forbid(unsafe_code)]` |
+| Grafik-Vorwärtsrechnung | `src/gpu/` | Decode-Schritt als ein Befehlspuffer (40 Schichten, Ausgabekopf, Argmax, Schrittzähler; `model/` mit `bufs.rs`, `layer.rs`, `moe.rs`, `head.rs`), Prefill in Blöcken, MTP-Spekulation (`spec.rs`, Befehle in `spec/tool.rs`) |
 | Kerne | `shaders/*.comp`, `*.glsl` | beim Bau mit `glslc` zu SPIR-V und eingebettet (`build.rs`); ohne `glslc` baut das Crate ohne Kerne (Warnung). Formatvarianten erzeugt `tools/gen-shaders.sh` |
 | Werkzeuge | `tools/` | Abgleich mit llama.cpp (`ref-check.sh`, `ref_compare.py`), Teilvokabular (`mkvocab.sh`) |
 
@@ -58,6 +59,8 @@ Gemessen auf .12 (Linux), Original Qwen3.6-35B-A3B UD-Q4_K_XL, f32-Weg, Fremdlas
   auf i915 mit `VK_ERROR_DEVICE_LOST`; eine beschreibbare private Einblendung geht, kopiert aber beim ersten Zugriff.
 - Ein Befehlspuffer sollte unter ~1 s Grafikzeit bleiben (i915 bricht bei ~2 s ab). HOST_CACHED ist auf ANV nicht
   kohärent: Puffer immer über `write`/`read` (flush/invalidate).
+- Formate ohne Dequantisierung (z. B. Q4_0, Q2_K, Q3_K) weist `ModelDesc::from_gguf` schon beim Laden mit Fehler ab;
+  die CPU-Referenz bricht deshalb nie mitten in der Rechnung ab.
 - Noch kein Dienst: `ultar-llm` rechnet weiter über llama.cpp; Qwen4 (`qwen4exp`) kann `ultar-infer` noch nicht.
 
 ## Prüfung
@@ -67,6 +70,13 @@ llama-tokenize; `tests/vk_kernels.rs` und `tests/gpu_seq.rs` brauchen die Intel-
 `/opt/udl/models/` und überspringen sonst). Am Modell: `ultar-infer kcheck <modell>` (alle Kerne gegen die
 CPU-Referenz), `gcheck` (ganze Rechnung gegen die CPU-Referenz mit Lehrerzwang), `ppl` (Perplexität und KL gegen den
 f32-Weg), `tools/ref-check.sh` (CPU-Referenz gegen `llama-server`). Die Messreihen der vier Arbeitsschritte folgen.
+
+Ohne Intel-Grafik (Linux, Mesa lavapipe): `ULTAR_VK_DEVICE=0 LP_NATIVE_VECTOR_WIDTH=512 ULTAR_Q6_OLD=1` (Subgruppe 16;
+der neue Q6_K-Kern bricht lavapipe ab). So laufen `cargo test -p ultar-infer -p ultar-hal-vk` (inkl. `tests/gpu_seq.rs`)
+und mit kleinen Testmodellen `gen`, `gcheck`, `spec`, `tokbench`, `kcheck` bis vor `matvec_multi`. Nicht auf lavapipe
+belegbar (kein 8-Bit-Skalarprodukt bzw. Absturz in lavapipe): alle 8-Bit-Wege (`--q8`, `--q8moe`, `matvec_q`,
+`matvec_multi`, verschmolzenes Gerüst), der neue Q6_K-Kern, `ULTAR_MOEG=1` sowie Geschwindigkeit und das echte Modell –
+das belegt nur .12.
 
 ### Teil A – Tokenizer, Modellbeschreibung, CPU-Referenz
 
@@ -192,7 +202,7 @@ Gewichte je Token mit echten Abhaengigkeiten. llama.cpp (vollstaendig) liegt auf
 
 ```rust
 use ultar_infer::{gguf::Gguf, vk::{Ctx, Weights, Kernels, MemKind, EltOp, QAct, Push}};
-let ctx = Ctx::new()?;                          // Geraet, eine Compute-Queue (ULTAR_VK_DEVICE=<i> erzwingt)
+let ctx = ultar_infer::vk::open()?;             // Geraet, eine Compute-Queue (ULTAR_VK_DEVICE=<i> erzwingt)
 let g = Gguf::open(path)?;
 let w = Weights::load(&ctx, &g, path)?;         // Standard Copy; ULTAR_WEIGHTS=copy|private|import
 let k = Kernels::new(&ctx)?;                    // Pipelines werden beim ersten Gebrauch gebaut und gemerkt
@@ -386,7 +396,9 @@ die MoE-Teile weiter zulegen (siehe offene Punkte).
 
 #### 9. Dateien
 
-- `src/vk/{ctx,buffer,pipeline,cmd,weights,kernels,bench,check,tokbench}.rs`, `build.rs` (glslc → SPIR-V, eingebettet)
+- `system/hal/ultar-hal-vk/src/{ctx,buffer,pipeline,cmd,map,import}.rs` (seit dem Umbau; vorher `src/vk/`)
+- `src/vk/{weights,kernels,bench,check,tokbench}.rs` mit den Unterordnern `kernels/`, `bench/`, `check/`,
+  `tokbench/`, `build.rs` (glslc → SPIR-V, eingebettet)
 - `shaders/*.glsl` (Teile), `shaders/*.comp` (Kerne; `mv_*`, `mvq_*`, `moe_*` erzeugt `tools/gen-shaders.sh`)
 - `tests/vk_kernels.rs` (ueberspringt ohne Grafik/Modell)
 
@@ -415,7 +427,7 @@ MTP-Spekulation ist greedy-identisch geprueft (Abschnitt 6) und der Hauptweg zu 
 | | `shaders/seq_advance.comp` | Schrittzaehler: st[0] += n, optional out_ids[st[1]++] = tok[0] |
 | | `shaders/mvf_q8_0.comp` | **exakter Q8_0-Matvec mit f32-x** (keine 8-Bit-Rundung): Einheiten wie Agent Ds mvx (Blockpaar je Lane, 16-Byte-Ladezugriffe, alle N Spalten gegen die Gewichtsregister → Gewicht je Aufruf einmal gelesen), 8 Lanes je Zeile |
 | Rust | `src/vk/kernels_seq.rs` | `SeqKernels` (eigener Pipeline-Cache, Aufrufe der Kerne oben, `matvec_f`) |
-| | `src/gpu/model.rs` | `GpuModel`: Puffer, Aufzeichnung eines Blocks (n = 1…16 Spalten) ueber 40 Schichten + Ausgabekopf + Argmax + Zaehler, Prefill, Decode, Logits |
+| | `src/gpu/model/` | `GpuModel`: Puffer, Aufzeichnung eines Blocks (n = 1…16 Spalten) ueber 40 Schichten + Ausgabekopf + Argmax + Zaehler, Prefill, Decode, Logits |
 | | `src/gpu/run.rs`, `cli.rs` | `gen`, `bench`, `gcheck`, `ppl`, Profil |
 | | `src/gpu/spec.rs` | MTP-Spekulation (`spec`) |
 | Tests | `tests/gpu_seq.rs` | Conv, DeltaNet, Attention (L bis 300, 3 Abschnitte, KV f32/f16), mvf (K 512/2048/4096, N 1/3/8/11) gegen f64: max. rel. Fehler 1,3e-7 / 1,9e-7 / 4,0e-7 (f16: 5,1e-6) / ≤ 1,6e-7 |
@@ -669,7 +681,7 @@ k.moe_down_q(rec, &down_exps, &qh, ids, wts, 8, x, 2048, n, true)?; // x += Σ w
 
 Reihenfolge-Hinweis: `matvec_q_gated` und `moe_down_q` schreiben beide ins Residuum → **Barriere dazwischen**
 (nicht im selben Abschnitt). Router (F32) bleibt beim f32-Weg (8-Bit-x koennte die Top-8-Auswahl kippen).
-Das vollstaendige Beispiel steht in `src/vk/tokbench.rs` → `record_fused` (eine Schicht = 11 Barrieren statt 17).
+Das vollstaendige Beispiel steht in `src/vk/tokbench/fused.rs` → `record` (eine Schicht = 11 Barrieren statt 17).
 
 Umgebung: `ULTAR_RX` (Zeilen je Lane-Gruppe im mvx, Standard 1), `ULTAR_RXD` (moe_down_q, 1), `ULTAR_NSG` (4,
 gemessen bester Wert), `ULTAR_Q6_OLD` (alter Q6_K-f32-Kern), `ULTAR_MVQ_OLD`; Geruest: `ULTAR_TB_Q8`,
@@ -865,3 +877,6 @@ OFFEN-PLAN 5.1g.
 - 05.12.2026: in vier Schritten auf .12 gebaut (A: Tokenizer, Modell, CPU-Referenz; B: Vulkan-Laufzeit und Kerne;
   C: Vorwärtsrechnung auf der Grafik und MTP; D: Kerne für mehrere Spalten) und nach `main` übernommen.
   Plan und Messreihe des Inhabers: `claude/RECHENWEG-PLAN.md`, `claude/LEISTUNG-MESSUNGEN.md` (Projektablage).
+- 05.12.2026: Vulkan-Schicht nach `system/hal/ultar-hal-vk` (sichere API, `unsafe` nur dort), große Dateien und
+  Funktionen für die Regeln von `ultar-check` zerlegt. Verhalten gleich: Regressionslauf auf lavapipe (desc,
+  tokenize, cpu-gen, gen, gcheck, MTP, spec, tokbench, kcheck) vor und nach dem Umbau mit gleicher Ausgabe.

@@ -158,6 +158,31 @@ pub fn random_u64() -> u64 {
     crate::zufall::u64()
 }
 
+/// getrandom: only from a seeded generator (zufall.rs). Not seeded yet: `GRND_NONBLOCK` answers
+/// EAGAIN, otherwise the caller sleeps and the call is repeated. `GRND_INSECURE` waits too (Linux
+/// would hand out bytes of an unseeded generator; this kernel never gives weak values).
+fn sys_getrandom(buf: u64, len: u64, flags: u64) -> Res {
+    const GRND_NONBLOCK: u64 = 1;
+    const GRND_RANDOM: u64 = 2;
+    const GRND_INSECURE: u64 = 4;
+    if flags & !(GRND_NONBLOCK | GRND_RANDOM | GRND_INSECURE) != 0
+        || flags & (GRND_RANDOM | GRND_INSECURE) == GRND_RANDOM | GRND_INSECURE
+    {
+        return Res::Val(-EINVAL);
+    }
+    let n = len.min(1 << 20) as usize;
+    let Some(mut b) = crate::mem::try_vec(n) else {
+        return Res::Val(-ENOMEM);
+    };
+    if !crate::zufall::versuchen(&mut b) {
+        if flags & GRND_NONBLOCK != 0 {
+            return Res::Val(-EAGAIN);
+        }
+        return Res::Block(Wait::Sleep(crate::arch::uptime_ms() + 10));
+    }
+    Res::Val(if put(buf, &b) { n as i64 } else { -EFAULT })
+}
+
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 
 fn cmos(r: u8) -> u8 {
@@ -359,7 +384,9 @@ fn trace_error(nr: u64, a: &[u64; 6], v: i64) {
     crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file}", proc::current(), a[0], a[1], a[2], a[3]);
 }
 
-pub fn dispatch(f: &mut TrapFrame) {
+/// Carry out the system call in `f`. `allowed`: what the caller's system call filter says
+/// (`isolation/sysfilter.rs`); a refused call is `EPERM` and does nothing else.
+pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     let nr = f.rax;
     crate::percpu::me().sys_rip = f.rip;
     let a = [f.rdi, f.rsi, f.rdx, f.r10, f.r8, f.r9];
@@ -377,6 +404,8 @@ pub fn dispatch(f: &mut TrapFrame) {
         }
     }
     let r = match nr {
+        // refused by the caller's system call filter
+        _ if !allowed => Res::Val(-EPERM),
         // calls guarded by a right the caller does not hold
         n if calls::gate(n).is_some() => Res::Val(-EPERM),
         155 => Res::Val(calls::sys_pivot_root(a[0], a[1])),
@@ -479,13 +508,14 @@ pub fn dispatch(f: &mut TrapFrame) {
         59 => Res::Val(sys_execve(f, a[0], a[1], a[2])),
         60 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, false),
         231 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, true),
-        // wait4: the kernel keeps no per-process times yet – the rusage is zeros (as getrusage), never
-        // the caller's uninitialised memory (busybox `time` printed 439041099 hours)
+        // wait4: the rusage of the child it takes (its times and those of its waited-for children,
+        // largest memory); zeros when it takes none – never the caller's uninitialised memory
+        // (busybox `time` printed 439041099 hours)
         61 => {
             if a[3] != 0 && !put(a[3], &[0u8; 144]) {
                 Res::Val(-EFAULT)
             } else {
-                sys_wait4(a[0] as i32 as i64, a[1], a[2])
+                sys_wait4(a[0] as i32 as i64, a[1], a[2], a[3])
             }
         }
         247 => match crate::waitid::waitid(a[0], a[1], a[2], a[3]) {
@@ -591,7 +621,8 @@ pub fn dispatch(f: &mut TrapFrame) {
             }
             Res::Val(0)
         }
-        97 => Res::Val(sys_prlimit(a[0], a[1])),
+        97 => Res::Val(crate::rlimit::sys_prlimit(0, a[0], 0, a[1])),
+        160 => Res::Val(crate::rlimit::sys_prlimit(0, a[0], a[1], 0)),
         // settimeofday(tv, tz), clock_settime(CLOCK_REALTIME, ts): the wall clock; the caller's
         // right `set_time` was checked before (isolation/calls.rs). The clock chip is not written.
         164 | 227 => Res::Val(set_clock(if nr == 164 { a[0] } else { a[1] }, nr == 227 && a[0] != 0)),
@@ -655,24 +686,13 @@ pub fn dispatch(f: &mut TrapFrame) {
         271 => sys_poll(a[0], a[1], if a[2] == 0 { -1 } else { get(a[2], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
-        302 => Res::Val(sys_prlimit(a[1], a[3])),
-        318 => {
-            let n = a[1].min(1 << 20) as usize;
-            match crate::mem::try_vec(n) {
-                Some(mut b) => {
-                    for c in b.chunks_mut(8) {
-                        let r = random_u64().to_le_bytes();
-                        c.copy_from_slice(&r[..c.len()]);
-                    }
-                    Res::Val(if put(a[0], &b) { n as i64 } else { -EFAULT })
-                }
-                None => Res::Val(-ENOMEM),
-            }
-        }
+        302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
+        318 => sys_getrandom(a[0], a[1], a[2]),
         _ => {
             crate::heap::kernel(|| {
                 let mut u = UNKNOWN.lock();
-                if !u.contains(&nr) {
+                // bounded: random numbers (a fuzzing program) must not grow the list without end
+                if u.len() < 64 && !u.contains(&nr) {
                     u.push(nr);
                     crate::kprintln!("[syscall] noch nicht umgesetzt: {nr}");
                 }
@@ -778,15 +798,17 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         };
         match direct {
             Direct::Fill(random) => {
+                // /dev/random and /dev/urandom: only from a seeded generator; until then the reader
+                // sleeps and the call is repeated (never weak values)
+                if random && !crate::zufall::versuchen(&mut []) {
+                    return Src::Block(Wait::Sleep(crate::arch::uptime_ms() + 10));
+                }
                 let mut page = [0u8; 4096];
                 let mut done = 0;
                 while done < n {
                     let k = (n - done).min(4096);
                     if random {
-                        for c in page[..k].chunks_mut(8) {
-                            let r = random_u64().to_le_bytes();
-                            c.copy_from_slice(&r[..c.len()]);
-                        }
+                        crate::zufall::bytes(&mut page[..k]);
                     }
                     if !proc::write_user(p.space(), buf + done as u64, &page[..k]) {
                         return Src::Done(if done > 0 { done as i64 } else { -EFAULT });
@@ -809,7 +831,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done((end - start) as i64);
             }
             Direct::Shared(m, pos) => {
-                let bytes = m.read(at.unwrap_or(pos), n);
+                let bytes = match m.read(at.unwrap_or(pos), n) {
+                    Ok(b) => b,
+                    Err(e) => return Src::Done(e),
+                };
                 if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
                     return Src::Done(-EFAULT);
                 }
@@ -821,7 +846,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done(bytes.len() as i64);
             }
             Direct::Mem(m, pos) => {
-                let bytes = m.read(at.unwrap_or(pos), n);
+                let bytes = match m.read(at.unwrap_or(pos), n) {
+                    Ok(b) => b,
+                    Err(e) => return Src::Done(e),
+                };
                 if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
                     return Src::Done(-EFAULT);
                 }
@@ -1097,6 +1125,24 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         .unwrap_or(want)
     } else {
         want
+    };
+    // RLIMIT_FSIZE (rlimit.rs): eine Datei wächst nicht über die Grenze; wer schon dort steht,
+    // bekommt EFBIG und SIGXFSZ, sonst wird der Auftrag gekürzt
+    let fsize = with(|p| {
+        let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
+        match p.fd(fd).map(|d| &d.kind) {
+            Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
+            _ => None,
+        }
+    })
+    .flatten();
+    let piece = match fsize {
+        Some((start, grenze)) if start >= grenze && piece > 0 => {
+            with(|p| p.pending |= 1 << (25 - 1));
+            return Res::Val(-27);
+        }
+        Some((start, grenze)) => piece.min((grenze - start).min(usize::MAX as u64) as usize),
+        None => piece,
     };
     let Some(data) = get(buf, piece) else { return Res::Val(-EFAULT) };
     // a key of a terminal's line discipline that signals its foreground group (^C …)
@@ -1426,6 +1472,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     let kind = match fs::open(&path) {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
+            fs::EIO_NODE => return -5,
             "null" => FdKind::Null,
             "zero" => FdKind::Zero,
             "urandom" | "random" => FdKind::Random,
@@ -2359,7 +2406,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
                     return nf as i64;
                 }
                 let nf = nf as usize;
-                if nf >= 65536 {
+                if nf >= 65536 || nf as u64 >= p.g.rlim.weich(crate::rlimit::NOFILE) {
                     return -EBADF;
                 }
                 if nf >= p.g.fds.len() {
@@ -2370,6 +2417,8 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
                     p.g.fds.resize_with(nf + 1, || None);
                 }
                 p.g.fds[nf] = Some(n);
+                // (a wait of this process that names `nf` looks again, as after `add_fd`)
+                p.fd_table_key().changed(crate::kernspeed::Src::FdNew);
                 nf as i64
             }
             None => p.add_fd(n, 0),
@@ -2381,7 +2430,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
 fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
     match cmd {
         // the lowest number asked for is bounded like dup2 (the table is a vector indexed by number)
-        0 | 1030 if arg >= 65536 => -EINVAL,
+        0 | 1030 if arg >= 65536 || arg >= with(|p| p.g.rlim.weich(crate::rlimit::NOFILE)).unwrap_or(65536) => -EINVAL,
         0 | 1030 => with(|p| {
             let Some(d) = p.fd(fd) else { return -EBADF };
             let mut n = d.dup();
@@ -2943,8 +2992,8 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             for &fd in fds {
                 match p.fd(fd as u64) {
                     Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
-                    // not open (any more): the wait looks again when the process gets a descriptor
-                    None => watch.push(Key::FD_TABLE.slot()),
+                    // not open (any more): the wait looks again when this process gets a descriptor
+                    None => watch.push(p.fd_table_key().slot()),
                 }
             }
         }
@@ -3308,7 +3357,7 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return Res::Val(-97) };
     // the generation before the attempt: an answer handled during it (a local RST or SYN-ACK comes
     // back inside the call) must wake the wait, not happen before it starts – the call blocked for good
-    let gen = crate::socket::gen();
+    let gen = crate::socket::gen(id);
     match crate::socket::connect(id, ip, port) {
         Ok(true) => Res::Val(0),
         Ok(false) if crate::socket::is_nonblock(id) => Res::Val(-115),
@@ -3391,6 +3440,8 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
         };
     }
     let Some(id) = sock_id(fd) else { return Res::Val(-88) };
+    // read before the look at the queue: a connection that arrives right after still ends the wait
+    let seen = crate::socket::gen(id);
     crate::socket::poll();
     match crate::socket::accept(id) {
         Some(nid) => {
@@ -3405,11 +3456,13 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF))
         }
         None if crate::socket::is_nonblock(id) => Res::Val(-crate::socket::EAGAIN),
-        None => Res::Block(Wait::Net(crate::socket::gen())),
+        None => Res::Block(Wait::Net(seen)),
     }
 }
 
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
+    // read before the look at the socket: data or an end arriving right after still ends the wait
+    let seen = crate::socket::gen(id);
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
@@ -3426,7 +3479,7 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(crate::socket::gen()))
+                Res::Block(Wait::Net(seen))
             }
         }
     }
@@ -3440,9 +3493,11 @@ fn sys_sendto(fd: u64, buf: u64, len: u64, addr: u64, alen: u64) -> Res {
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
     let to = if addr != 0 { get(addr, (alen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
+    // read before the attempt: an acknowledgement that makes room right after still ends the wait
+    let seen = crate::socket::gen(id);
     let r = crate::socket::send(id, &data, to);
     if r == -crate::socket::EAGAIN && !crate::socket::is_nonblock(id) {
-        return Res::Block(Wait::Net(crate::socket::gen()));
+        return Res::Block(Wait::Net(seen));
     }
     Res::Val(r)
 }
@@ -3594,6 +3649,8 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         };
     };
     let total: u64 = v.iter().map(|x| x.1).sum();
+    // read before the look at the socket (as in `sock_recv`)
+    let seen = crate::socket::gen(id);
     match crate::socket::recv(id, total.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             let mut off = 0usize;
@@ -3619,7 +3676,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(crate::socket::gen()))
+                Res::Block(Wait::Net(seen))
             }
         }
     }
@@ -3689,6 +3746,9 @@ fn sys_brk(addr: u64) -> i64 {
             return p.g.brk.end as i64;
         }
         let new = (addr + 4095) & !4095;
+        if !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
+            return p.g.brk.end as i64;
+        }
         let mut a = p.g.brk.end;
         while a < new {
             if p.space_mut().map(a, true, false).is_none() {
@@ -3763,6 +3823,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         return -EINVAL;
     }
     let len = (len + 4095) & !4095;
+    // RLIMIT_AS (rlimit.rs): der Adressraum wächst nicht über die Grenze
+    if !with(|p| crate::rlimit::as_erlaubt(p, len)).unwrap_or(true) {
+        return -ENOMEM;
+    }
     // nothing is mapped from a file opened write-only, whatever the protection (Linux: `EACCES`)
     if flags & 0x20 == 0 && with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
         return -EACCES;
@@ -3926,6 +3990,9 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     if flags & THREAD != 0 && flags & VM == 0 {
         return -EINVAL;
     }
+    if let Some(e) = crate::rlimit::nproc_voll() {
+        return e;
+    }
     let pid = proc::new_pid();
     // SAFETY: reads the FS base MSR of this core (the caller's user FS); no memory is touched.
     let fs_now = unsafe { crate::paging::rdmsr(0xC000_0100) };
@@ -4017,6 +4084,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 iso,
                 exe_host: p.g.exe_host.clone(),
                 res,
+                rlim: p.g.rlim.fuer_kind(),
             })
         };
         let kstack = crate::kstack::KStack::new(proc::KSTACK).ok_or(-ENOMEM)?;
@@ -4067,7 +4135,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             io_done: 0,
             watch: Vec::new(),
             blocked_at: 0,
+            ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
+            // the filter goes to every child, thread or process (ultar_sysfilter::erben)
+            sysfilter: p.sysfilter.clone(),
         }))
         })
         .and_then(|(seen, child)| {
@@ -4272,7 +4343,7 @@ fn reset_at_exec(p: &mut Proc) {
     p.clear_tid = 0;
 }
 
-fn sys_wait4(pid: i64, status: u64, opts: u64) -> Res {
+fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     let Some((me, ns)) = with(|p| (p.tgid, p.link.ns().clone())) else { return Res::Val(-ECHILD) };
     // the caller names a child by the number of its own pid namespace
     let pid = if pid > 0 {
@@ -4295,6 +4366,12 @@ fn sys_wait4(pid: i64, status: u64, opts: u64) -> Res {
         drop(ps);
         if status != 0 {
             put(status, &st.to_le_bytes());
+        }
+        if usage != 0 {
+            // the child's own counters and what it took over from its waited-for children
+            let mut all = c.g.acct.0;
+            all.add(&c.g.acct.1);
+            put(usage, &crate::prio::usage(&all, 0));
         }
         return Res::Val(ns.local(c.pid).unwrap_or(0) as i64);
     }
@@ -4443,25 +4520,6 @@ fn sys_arch_prctl(code: u64, addr: u64) -> i64 {
     // SAFETY: reads this thread's FS/GS base MSR; no memory is touched.
     let v = unsafe { crate::paging::rdmsr(msr) };
     if put(addr, &v.to_le_bytes()) {
-        0
-    } else {
-        -EFAULT
-    }
-}
-
-fn sys_prlimit(res: u64, old: u64) -> i64 {
-    if old == 0 {
-        return 0;
-    }
-    let (cur, max) = match res {
-        3 => (8u64 << 20, u64::MAX),
-        7 => (1024, 4096),
-        _ => (u64::MAX, u64::MAX),
-    };
-    let mut b = Vec::new();
-    b.extend_from_slice(&cur.to_le_bytes());
-    b.extend_from_slice(&max.to_le_bytes());
-    if put(old, &b) {
         0
     } else {
         -EFAULT

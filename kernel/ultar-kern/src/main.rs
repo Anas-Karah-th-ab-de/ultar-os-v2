@@ -12,6 +12,10 @@
 extern crate alloc;
 
 mod acct;
+mod acpi;
+mod cpuschutz;
+mod kpti;
+mod rlimit;
 mod prio;
 mod apic;
 mod bootslot;
@@ -75,6 +79,7 @@ mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod verity;
 mod route;
 mod rtnl;
 mod genl;
@@ -132,6 +137,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let n = drivers::nvidia_display::take_boot_option(&mut options, n);
     let n = drivers::intel_npu::take_boot_option(&mut options, n);
     let n = drivers::disk_irq::take_boot_option(&mut options, n);
+    let n = kpti::take_boot_option(&mut options, n);
     bootslot::init(&options[..n]);
     let mut schalter = [0u8; 8];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.
@@ -146,6 +152,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { drivers::intel_npu::firmware_phase(image, st) };
     // SAFETY: as above.
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
+    // SAFETY: as above (KPTI switch \ultar\kpti, kpti.rs).
+    unsafe { kpti::firmware_phase(image, st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     #[cfg(feature = "ferntest")]
     {
@@ -185,7 +193,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::pat_setzen();
         arch::hwp_an();
         paging::init(mem::top(&boot), fb);
+        cpuschutz::wp_an();
         mem::init(&boot);
+        // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
+        kpti::init();
         // the random service before anything that needs tokens or sequence numbers (and before the
         // other cores start, so the seeding runs once, undisturbed)
         zufall::init();
@@ -211,7 +222,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
-    kprintln!("[schutz] Prozessor: {}, NX, Netz standardmäßig zu (nichts von außen erreichbar)", *arch::SCHUTZ.lock());
+    kprintln!("[schutz] Prozessor: {}, Netz standardmäßig zu (nichts von außen erreichbar)", cpuschutz::kurz());
     if let Some(f) = boot.fb {
         kprintln!("[kern] Bildschirm {}x{} ({})", f.width, f.height, if f.bgr { "BGR" } else { "RGB" });
     }
@@ -230,12 +241,13 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
     wachhund::init(&devs);
+    bootslot::report_trial();
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
     if ferntest::noiommu() {
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, &boot);
+        iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
     kernspeed::mark("treiber gebunden");
@@ -270,6 +282,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     proc::check_window();
     shell::entwickler_starten();
     ferntest::starten();
+    verity::kennung();
     kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();
@@ -306,8 +319,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
-        *arch::SCHUTZ.lock(),
+        "prozessor {}\nnx {}\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        cpuschutz::kurz(),
+        if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         { if iommu::active() && iommu::fault_status() & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },

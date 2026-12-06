@@ -1,15 +1,15 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh`, 44 checks; the update cycle was not run on a device)
+Status: 2026-12-05 · checked against `main` d2e2224c (branch `offen/7.3-7.5-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog; the update cycle was not run on a device)
 
 ## Purpose
 
 On the Ultar kernel the updater (`ultar-update`) installs a release into the other slot, the loader starts it
 once with a counter, and a release that does not come up is given up without anybody's help. This document
 describes the contract (slot table, layout, slot record, load options), the UEFI loader, the kernel's raw
-partitions and the updater's partition backend. The chain does **not** check the system partition: the verity
-root in the slot record is written but never read at start, and `ultar-stage0` is a Linux program that does not
-run on the Ultar kernel (`docs/integration/verity-start.md`).
+partitions and the updater's partition backend. The kernel mounts the running slot's system partition only
+verified (signed `verity.conf`, root of the slot record, rollback floor, every block against the hash tree:
+`docs/integration/verity-start.md`), and the TCO hardware watchdog restarts a trial start that hangs.
 
 ## Structure
 
@@ -20,6 +20,7 @@ run on the Ultar kernel (`docs/integration/verity-start.md`).
 | `system/core/ultar-slots` (`no_std`, no `unsafe`) | **One source** for the contract: slot table (`table`: `SlotTable`, `select`, `plan_store`, `seq_newer`), layout (`layout`: partition names, offsets, sizes, `BootOptions` = load options), slot record (`meta`: verity root), strict GPT reader (`gpt`). Used by the updater, the loader, the installer and the kernel. |
 | `kernel/ultar-loader` (UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested; `main.rs` + `uefi.rs` + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 15 KiB. |
 | `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), no installer of its own (`install_ab.rs`, K1, was removed on 2026-12-05 with the kernel's installer, OFFEN-PLAN 3.7 S4; the layout is written by `ultar_slots::install` from the installer programs), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
+| `kernel/ultar-kern` (start checks) | `verity.rs` + `system/core/ultar-verity` (verified start, `verity-start.md`), `wachhund.rs` (TCO) + `bootslot.rs` (`probe_expired`, `table_written`, `/proc/ultar/boot_trial`): the trial watchdog; `tools/check-layers.toml` allows kernel → `ultar-verity` beside `ultar-slots`. |
 | `system/core/ultar-update` | `partctl::PartitionBootControl` (the partition backend), `slottable` re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
 | `tools/kern-test/ab-test.sh`, `abtest.py`, `gptimg.py`, `ab-agent/` | The A/B gate in QEMU/OVMF, called from `ci.sh` (`AB_TEST=0` skips it). |
 | `scripts/build-loader.sh` | Loader build. A medium for the Ultar kernel carries `ULTAR-EFI` (loader), `ultar-kernel`, `ultar-compat`, `ultar-data`; `scripts/make-install-medium.sh` was removed on 2026-12-05. |
@@ -85,6 +86,23 @@ of that disk read-only, `/data` = `ultar-data` of that disk; no other slot parti
 mounted (also not under `/media`). Root missing on a trial, or a panic on a trial → the kernel
 restarts the machine itself (ACPI reset register / keyboard controller, as `neustart`), and the loader
 spends the next attempt. (Calling the firmware's ResetSystem from the panic path faulted in OVMF.) `/proc/ultar/boot_slot` = `a`, `b` or `-`.
+The system partition is mounted through the verity check (`verity-start.md`); a refused check is a failed start
+like a missing root (trial: restart; regular start: console with the reason).
+
+**Trial watchdog (K6, `bootslot.rs`, `wachhund.rs`)**: the TCO timer of the chipset (ICH6–10 = TCO v2 incl. QEMU
+q35, PCH from Cannon Lake on = TCO v6) is armed at every start (60 s, reloaded once a second from core 0's timer
+interrupt) and catches a kernel that hangs with interrupts off. In a trial start it is additionally **armed for
+the trial**: until the updater confirms the slot – the kernel sees the confirmation when the slot table on
+`ULTAR-BOOTCTL` is written with the running slot `successful` (`rawpart::write_at` → `bootslot::table_written`) –
+a deadline runs (`probe_secs`, 600 s; the updater's health check waits 120 s by default). After it the watchdog
+is no longer reloaded: the TCO restarts the machine, the loader spends the attempt and, after the last one, falls
+back. Confirmed → `[boot] trial start of slot X confirmed - trial watchdog disarmed`; the ordinary 60 s watchdog
+goes on. Without a TCO (other chipsets, or NO_REBOOT locked) the kernel restarts itself from the timer interrupt
+after the deadline (then a kernel hanging with interrupts off is not caught). Log at start:
+`[boot] trial watchdog armed: unconfirmed after N s the machine restarts (TCO hardware watchdog | no TCO: kernel
+timer)`; `/proc/ultar/boot_trial` = `-`, `wartet <s>` or `bestaetigt`. QEMU needs `-global
+ICH9-LPC.noreboot=false` (its default holds NO_REBOOT); emulator tests shorten the times at build time
+(`ULTAR_PROBE_S`, `ULTAR_WDT_S`).
 
 **Raw partitions (K4)**: `/dev/ultar/part/{ULTAR-BOOTCTL, ultar-kernel-a/b, ultar-system-a/b}` –
 only those, only on the boot disk. Open: effective uid 0 **and** the raw-device right; write access
@@ -105,11 +123,13 @@ loader's two shared functions, for tests and VMs without the loader).
 
 ### Limits
 
-* **No check of the system partition at start (K5).** The slot record carries the verity root and is readable
-  (`PartitionBootControl::verity_root`); neither the loader nor the kernel reads it.
-* **No hardware watchdog after ExitBootServices (K6).** The firmware watchdog only covers the firmware phase: a
-  kernel that *hangs* in a trial needs a manual restart, a kernel that *panics* restarts by itself. No rollback
-  index in an EFI variable or TPM (`firmware_rollback_index` stays `None`).
+* **Verified start (K5):** the kernel reads the slot record's root and compares it with the signed
+  `verity.conf` (`verity-start.md`); the loader does not check the system partition (reasons there). No rollback
+  index in an EFI variable or TPM (`firmware_rollback_index` stays `None`; floor on `ultar-data`, 7.3d).
+* **Trial watchdog (K6):** a hanging trial is ended by the TCO after the deadline. A trial that hangs in the
+  firmware phase is the firmware watchdog's (300 s). The deadline is fixed at build time (600 s), not read
+  from `update.conf`. Not run on a device (the Beelink's PCH has a TCO v6; its NO_REBOOT may be locked by the
+  firmware, then the kernel timer stands in).
 * aarch64 UEFI: the loader is arch-neutral except `pe::MACHINE` and `ticks()` (CNTVCT_EL0); it was never built
   or run for aarch64. A30 / vendor boot loaders: no backend.
 * On Linux (`/dev/disk/by-partlabel` as `partition_dir`) the read-back after `fsync` may come from the page
@@ -150,6 +170,17 @@ A not startable or E complete, a valid slot starts), then E applied and confirme
 pending in B: 6 power losses 0…300 ms after the firmware reports "starting Boot…" (the loader's
 read–decide–write–flush window; a valid table after each) → the device starts the slot the table
 names (F confirmed, or given up if the cuts spent its attempts) → loader time.
+Since 2026-12-05 (`offen/7.3-7.5-startkette`) the gate also runs the verified start and the trial watchdog: the
+kernel is the laboratory kernel (`verity-labor`), every system image carries a verity area signed with the
+development key and its root in the manifest; each slot start is checked `geprueft` with its signed version; a
+changed byte in the confirmed slot B reads as `EIO` (other files read); 32 MiB read throughput with and without
+verity is printed (`VERITY-MESSUNG`); D is no longer restarted by the gate but **hangs unconfirmed and is ended by
+the TCO** each time (`ULTAR_PROBE_S=200`, `ULTAR_WDT_S=20`: restart after 241–243 s), then B again; release G (a
+block changed after signing) ends each of its 3 trial starts at that block and the device falls back. QEMU runs
+with `-global ICH9-LPC.noreboot=false`. Result 2026-12-05: `AB-TEST: ALLES OK (58 checks)` (QEMU 8 TCG, 4 shared
+cores; loader median 20 ms). The first run found that a kernel panic before the heap is set up panicked again in
+`trap::stop_details` (an allocation) until a double fault, so C's trial never restarted; `stop_details` now
+writes without the heap.
 
 Gate runs on 6e4854d, before the kernel's installer was removed (QEMU 8 TCG, OVMF 4M, 2 shared cores): `ab-test.sh` 3 of 3
 `AB-TEST: ALLES OK` (44 checks each; 46 when no cut of E lands after its apply), 23–24 QEMU starts
@@ -180,9 +211,7 @@ trial start and a fallback were not run on a device.
 
 ## Open
 
-* OFFEN-PLAN 7.3a – no verified start on the Ultar kernel.
-* OFFEN-PLAN 7.3b – the verity root of the slot record is written but never read (K5).
+* OFFEN-PLAN 7.3a – owner's decision on the verified start (safe variant built), run on a device.
 * OFFEN-PLAN 7.3d – the counter against older releases is not in a TPM or an EFI variable.
 * OFFEN-PLAN 3.7d – the whole `ci.sh` was not run after the kernel's installer was removed.
-* see OFFEN-PLAN 7.5.
 * see OFFEN-PLAN 3.14.

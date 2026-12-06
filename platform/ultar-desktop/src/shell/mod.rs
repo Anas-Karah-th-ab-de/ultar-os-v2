@@ -193,6 +193,10 @@ pub struct Shell {
     pub clock_shown: u64,
     /// The windows "show desktop" minimised (Super+D, Super+M): Super+D brings them back.
     pub desk_peek: Vec<u32>,
+    /// Apps whose last window went away and that show none since ([`crate::model::apps::closed_apps`]):
+    /// a start the launcher answers with „running already“ then meets a program that is ending
+    /// or hangs, not one that is still starting.
+    pub closed_apps: Vec<String>,
 }
 
 impl std::fmt::Debug for Shell {
@@ -218,6 +222,7 @@ impl Shell {
             anchor: None,
             clock_shown: 0,
             desk_peek: Vec::new(),
+            closed_apps: Vec::new(),
         }
     }
 
@@ -369,6 +374,7 @@ impl Shell {
             .filter(|w| !self.d.windows.contains(w))
             .map(|w| w.id)
             .collect();
+        crate::model::apps::closed_apps(&mut self.closed_apps, &self.d.windows, &windows);
         self.d.windows = windows;
         if self.d.open == Open::Overview && !fresh.is_empty() {
             out.effects

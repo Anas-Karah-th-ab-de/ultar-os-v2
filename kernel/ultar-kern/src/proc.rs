@@ -311,6 +311,8 @@ pub struct Group {
     pub res: u16,
     /// processor time and wake-ups of this group, and of its children that ended and were waited for
     pub acct: (crate::acct::Acct, crate::acct::Acct),
+    /// Grenzen (`getrlimit`/`setrlimit`/`prlimit64`, rlimit.rs): vererbt über `fork`, bleiben über `execve`
+    pub rlim: crate::rlimit::Grenzen,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -372,9 +374,16 @@ pub struct Proc {
     pub watch: Vec<u16>,
     /// When this thread blocked last (ms since start): a long wait is looked at again (`RECHECK_MS`)
     pub blocked_at: u64,
+    /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
+    /// processor): the time until a processor takes it is booked as its delay (`acct`,
+    /// `/proc/<pid>/schedstat` field 2)
+    pub ready_at: u64,
     /// `PR_SET_PDEATHSIG`: signal for this thread when its parent process ends (0 = none; a child
     /// starts without one)
     pub pdeathsig: u8,
+    /// System call filter of this thread (`None`: unfiltered). Inherited by every child, kept by
+    /// `execve`, only ever narrowed (`isolation/sysfilter.rs`); checked in [`on_syscall`].
+    pub sysfilter: Option<alloc::sync::Arc<ultar_sysfilter::Filter>>,
 }
 
 impl Proc {
@@ -390,13 +399,28 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
+    pub fn make_ready(&mut self) {
+        self.state = State::Ready;
+        self.ready_at = crate::arch::rdtsc();
+    }
+
+    /// The key of this process's table of descriptors (`waitkey`), shared by its threads: moved
+    /// when a number gets a descriptor (`add_fd`, `dup2`/`dup3`). A poll-like wait that names a
+    /// number nothing is open under watches it – a new descriptor in another process does not
+    /// wake that wait.
+    pub fn fd_table_key(&self) -> crate::waitkey::Key {
+        crate::waitkey::Key::at::<Group>(&self.g)
+    }
+
     /// Put `fd` at the lowest free number from `min` on. Errors: `-EMFILE` (24) beyond
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
+        let grenze = (self.g.rlim.weich(crate::rlimit::NOFILE) as usize).min(MAX_FDS);
         let fds = &mut self.g.fds;
         let mut i = min;
         loop {
-            if i >= MAX_FDS {
+            if i >= grenze {
                 return -24;
             }
             if i >= fds.len() {
@@ -407,8 +431,9 @@ impl Proc {
             }
             if fds[i].is_none() {
                 fds[i] = Some(fd);
-                // (a wait that names this number while nothing was open under it looks again)
-                crate::waitkey::Key::FD_TABLE.changed(crate::kernspeed::Src::FdNew);
+                // (a wait of this process that names this number while nothing was open under it
+                // looks again)
+                self.fd_table_key().changed(crate::kernspeed::Src::FdNew);
                 return i as i64;
             }
             i += 1;
@@ -872,6 +897,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         iso: crate::isolation::Isolation::host(),
         exe_host: String::from(path),
         res,
+        rlim: Default::default(),
     };
     let p = Proc {
         pid,
@@ -901,7 +927,9 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         io_done: 0,
         watch: Vec::new(),
         blocked_at: 0,
+        ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
+        sysfilter: None,
     };
     Ok(Box::new(p))
 }
@@ -1027,10 +1055,17 @@ fn run_one() -> Option<bool> {
             // the user's GS base waits in KERNEL_GS_BASE until `swapgs` on the way out
             crate::paging::wrmsr(0xC000_0102, p.gs_base);
         }
+        // Spectre v2 zwischen Programmen: RSB füllen, IBPB bei anderer uid oder anderen Rechten
+        crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);
         p.g.acct.0.runs += 1;
+        // the time it waited for a processor since it became ready
+        let now = crate::arch::rdtsc();
+        if p.ready_at != 0 {
+            p.g.acct.0.delay += now.saturating_sub(core::mem::replace(&mut p.ready_at, 0));
+        }
         crate::acct::on();
         nap::picked(&ps, i);
         fp
@@ -1056,7 +1091,7 @@ fn run_one() -> Option<bool> {
             p.tune.run += ran;
             crate::acct::book(&mut p.g, ran, in_kernel);
             if p.state == State::Running(cpu) {
-                p.state = State::Ready;
+                p.make_ready();
             }
             if p.quit && !matches!(p.state, State::Zombie(_) | State::Dead | State::Exiting) {
                 p.state = if p.pid == p.tgid { State::Exiting } else { State::Dead };
@@ -1218,7 +1253,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
             // killed while it was still running on another core (`end_group` only marks it then): whatever
             // it waits for, it goes on so that the scheduler ends it – a pause() would hold it forever
             if p.killed.is_some() {
-                p.state = State::Ready;
+                p.make_ready();
                 continue;
             }
             let go = match w {
@@ -1259,7 +1294,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                     Wait::Child(_) | Wait::Vfork(_) => 4,
                     _ => 5,
                 });
-                p.state = State::Ready;
+                p.make_ready();
             }
         }
     }
@@ -1317,6 +1352,8 @@ fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
 /// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
 fn poll_wakes(p: &Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
     let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    // unread terminal input ends only a wait that watches the console (`waitkey::Key::CONSOLE`)
+    let input = input && seen.covers(crate::waitkey::Key::CONSOLE, &p.watch);
     let why = [seen.moved(&p.watch), input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p), late];
     let Some(i) = why.iter().position(|w| *w) else { return false };
     crate::kernspeed::woke(6 + i);
@@ -1358,7 +1395,10 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             if state.is_some() {
                 p.blocked_at = crate::arch::uptime_ms();
             }
-            p.state = state.unwrap_or(State::Ready);
+            match state {
+                Some(s) => p.state = s,
+                None => p.make_ready(),
+            }
         }
     }
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
@@ -1384,6 +1424,8 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         g = Some(t.g.clone());
     }
     if let Some(mut g) = g {
+        // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
+        crate::acct::note_rss(&mut g);
         let fds = core::mem::take(&mut g.fds);
         let space = g.space.take();
         drop(fds);
@@ -1505,7 +1547,7 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
         }
         if let State::Blocked(Wait::Futex(a, _)) = p.state {
             if a == pa {
-                p.state = State::Ready;
+                p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
             }
@@ -1528,6 +1570,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         .map(|p| {
             p.tune.run += ran;
             crate::acct::book(&mut p.g, ran, in_kernel);
+            crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
         .unwrap_or((None, false));
@@ -1634,7 +1677,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
                 Some(p) => {
                     crate::heap::set_context(p.g.res);
                     match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < STACK_TOP && cr2 >= STACK_TOP - STACK_MAX => match p.space_mut().map(cr2 & !0xfff, true, false) {
+                        Some(Fault::NotReserved) if cr2 < STACK_TOP && cr2 >= STACK_TOP - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
                             Some(_) => Fault::Mapped,
                             None => Fault::NoMemory,
                         },
@@ -1691,8 +1734,8 @@ fn window_fault(v: u64, f: &TrapFrame, cr2: u64) -> Option<bool> {
         }
     };
     if stale {
-        // SAFETY: invalidates the translation of one user address; no memory is touched.
-        unsafe { core::arch::asm!("invlpg [{}]", in(reg) cr2) };
+        // in der Kern-Sicht und (KPTI) in der Benutzer-Sicht
+        crate::kpti::invlpg_benutzer(cr2);
         return None;
     }
     Some(kernel_page)
@@ -1721,7 +1764,13 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let t0 = crate::arch::rdtsc();
     let ps = PROCS.lock();
     let t1 = crate::arch::rdtsc();
-    let (killed, res) = ps.iter().find(|p| p.pid == me).map(|p| (p.killed, p.g.res)).unwrap_or((None, crate::groups::ROOT));
+    let nr = f.rax;
+    // the system call filter (isolation/sysfilter.rs): one bit of the thread already looked up
+    let (killed, res, allowed) = ps
+        .iter()
+        .find(|p| p.pid == me)
+        .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr)))
+        .unwrap_or((None, crate::groups::ROOT, true));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
     if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
         if let Some(p) = ps.iter().find(|p| p.pid == me) {
@@ -1739,8 +1788,10 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::percpu::me().errno = 0;
     // only where a `memory.max` is set somewhere: remember the charge to see what this call added
     let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
-    let nr = f.rax;
-    crate::syscall::dispatch(f);
+    if !allowed {
+        crate::isolation::sysfilter::refused(me, nr);
+    }
+    crate::syscall::dispatch(f, allowed);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);
     crate::kernspeed::syscall_nr(nr, run);

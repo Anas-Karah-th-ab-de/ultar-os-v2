@@ -90,9 +90,6 @@ phone.waiting.hold = Answer and hold current
 phone.waiting.end = Answer and end current
 phone.held = On hold: { $name }
 phone.swap = Swap calls
-phone.share.title = Share your screen with { $name }?
-phone.share.body = The other side sees everything on your screen until you stop sharing.
-phone.share.confirm = Share
 phone.cancel = Cancel
 
 # Device identity (*#06#)

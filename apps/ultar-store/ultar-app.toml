@@ -40,7 +40,7 @@ bus         = [
     "launcher.uninstall",
     "launcher.free_items",
     "launcher.free",
-    "launcher.admin",          # the store is the installer UI (§7.3)
+    "launcher.store",          # the installer UI (§7.3): new apps, updates with new rights and removals after a question
     "foreign.runtime_state",   # which runtime components are installed
     "foreign.runtime_update",  # hand a downloaded component to the service
 ]

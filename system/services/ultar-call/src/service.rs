@@ -6,6 +6,7 @@
 use crate::emergency;
 use crate::mesh_relay::MeshRelay;
 use crate::session::Session;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::call::{
     self as contract, Answer, Block, CallError, CallState, ClearLog, Decline, Dial, DialReply,
@@ -13,7 +14,12 @@ use ultar_bus::messages::call::{
     SetOutput, SetVideo, Share, Snapshot, Way,
 };
 use ultar_bus::messages::settings::{Changed, Get};
-use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_bus::messages::sysdialog::{
+    AskPermission, Decision, Permission, CALL_TIMEOUT_MS, MAX_APP_NAME,
+};
+use ultar_bus::{
+    BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint, Text, TextArg, TypedSubscription,
+};
 
 /// Poll interval of the lines while no request comes.
 pub const DEFAULT_TICK: Duration = Duration::from_millis(50);
@@ -35,6 +41,28 @@ pub struct Service {
     settings_try: u32,
     /// Calls between the person's devices (`--mesh-calls`).
     relay: Option<MeshRelay>,
+    /// The system dialog's answers about sharing the screen (call id, yes).
+    shares: (Sender<ShareAnswer>, Receiver<ShareAnswer>),
+    /// The call the person is being asked about sharing the screen in.
+    asking_share: Option<u32>,
+}
+
+/// The system dialog's answer about sharing the screen: the call, and whether it is yes.
+type ShareAnswer = (u32, bool);
+
+/// The question whether the screen may be shared in the call `info` (OFFEN-PLAN 7.11): asked by
+/// this service in the system dialog, for the phone app, naming who would see the screen.
+pub fn share_question(info: &contract::CallInfo) -> AskPermission {
+    let who = info.name.clone().unwrap_or_else(|| info.number.clone());
+    AskPermission {
+        app_id: "phone".to_owned(),
+        app_name: "app.phone".to_owned(),
+        permission: Permission::ScreenShare,
+        reason: Some(
+            Text::key("dialog.permission.call_share")
+                .with(TextArg::Verbatim(who.chars().take(MAX_APP_NAME).collect())),
+        ),
+    }
 }
 
 fn code(e: CallError) -> ErrorCode {
@@ -74,6 +102,8 @@ impl Service {
             settings_changes,
             settings_try: 0,
             relay: None,
+            shares: channel(),
+            asking_share: None,
         })
     }
 
@@ -116,6 +146,7 @@ impl Service {
             Err(BusError::Timeout) => {}
             Err(e) => return Err(e),
         }
+        self.take_share_answers();
         self.session.pump();
         if let Some(relay) = self.relay.as_mut() {
             relay.step(&mut self.session, Instant::now());
@@ -170,6 +201,65 @@ impl Service {
         }
     }
 
+    /// Asks the person on a thread of its own whether the screen may be shared in call `id`;
+    /// one question at a time.
+    fn ask_share(&mut self, id: u32) -> Result<(), CallError> {
+        let state = self.session.state();
+        let info = state
+            .calls
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or(CallError::UnknownCall)?;
+        if info.media.sharing || self.asking_share.is_some() {
+            return Ok(());
+        }
+        let (ask, bus, tx) = (
+            share_question(info),
+            self.bus.clone(),
+            self.shares.0.clone(),
+        );
+        let started = std::thread::Builder::new()
+            .name("call-share-ask".into())
+            .spawn(move || {
+                let wait = Duration::from_millis(CALL_TIMEOUT_MS);
+                let decision = bus.call(&ask, wait).ok().map(|r| r.decision);
+                let yes = matches!(decision, Some(Decision::AllowOnce | Decision::AllowAlways));
+                let _ = tx.send((id, yes));
+            });
+        if started.is_err() {
+            return Err(CallError::Backend);
+        }
+        self.asking_share = Some(id);
+        Ok(())
+    }
+
+    /// Takes the system dialog's answer: with a yes sharing starts, if the call is still there.
+    pub fn take_share_answers(&mut self) {
+        while let Ok((id, yes)) = self.shares.1.try_recv() {
+            self.asking_share = None;
+            if yes {
+                let _ = self.session.share(id, true);
+            }
+        }
+    }
+
+    /// `call.share`: sharing starts only after the person said yes in the system dialog
+    /// (OFFEN-PLAN 7.11): the request is answered at once, the question goes on beside the
+    /// call, and `call.state` shows when sharing runs. Stopping needs no question.
+    fn share(&mut self, request: IncomingRequest) -> Result<(), BusError> {
+        let done = |r: Result<(), CallError>| r.map(|()| Done).map_err(code);
+        match request.decode::<Share>() {
+            Ok(v) if v.on => {
+                let asked = self.ask_share(v.id);
+                request.respond::<Share>(|_| done(asked))
+            }
+            _ => {
+                let s = &mut self.session;
+                request.respond::<Share>(|v| done(s.share(v.id, v.on)))
+            }
+        }
+    }
+
     fn handle(&mut self, request: IncomingRequest) {
         let s = &mut self.session;
         let done = |r: Result<(), CallError>| r.map(|()| Done).map_err(code);
@@ -196,7 +286,7 @@ impl Service {
             "dtmf" => request.respond::<Dtmf>(|d| done(s.dtmf(d.id, d.key))),
             "video" => request.respond::<SetVideo>(|v| done(s.set_video(v.id, v.on))),
             "camera" => request.respond::<NextCamera>(|c| done(s.next_camera(c.id))),
-            "share" => request.respond::<Share>(|v| done(s.share(v.id, v.on))),
+            "share" => self.share(request),
             "text" => request.respond::<SendText>(|t| done(s.send_text(&t))),
             "log" => request.respond::<Log>(|l| {
                 Ok(LogReply {

@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (05.12.2026: Entwicklerzugang am Beelink an, SSH auf Port 2222 nur mit Schlüssel); QEMU (`ssh-e2e.sh` in `ci.sh`)
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd, Schalter am Bus gegen `offen/7.10-7.11-7.6-rechte` · Beleg: Linux (05.12.2026: Schalter `ultar-sshd schalter`, `cargo test -p ultar-sshd`, `-p ultar-init`, `-p ultar-busd`, Sperrbildschirm `-p ultar-desktop`, `-p ultar-mobile`); Gerät (05.12.2026: Entwicklerzugang am Beelink an, SSH auf Port 2222 nur mit Schlüssel); QEMU (`ssh-e2e.sh` in `ci.sh`)
 
 ## Zweck
 
@@ -18,7 +18,7 @@ Schlüssel, nur wenn er eingeschaltet ist.
   Dienste hätten um denselben Port gestritten.
 - Ein/Aus: `ultar-sshd an|aus`, `/data/ultar/entwickler/an` bzw. `aus`, `/etc/ultar/entwickler` im Abbild
   oder Startparameter `ultar.entwickler=1`. „aus" gewinnt. Der Schalter in den Einstellungen
-  (`sharing.ssh`) ist **nicht** angeschlossen (siehe Grenzen).
+  (`sharing.ssh`) ist über den Systembus angeschlossen (siehe „Schalter am Bus“).
 - **Ohne Neustart**: der Dienst bleibt ohne offenen Port im Leerlauf, bis er eingeschaltet ist **und** ein
   Schlüssel erlaubt ist (Blick auf die Dateien alle 2 s), und öffnet dann den Port – etwa wenn der erste
   Start den Schlüssel aus dem Installer gerade erst einträgt, nach `ultar-sshd an` oder einem Schlüssel aus
@@ -44,6 +44,30 @@ Schlüssel, nur wenn er eingeschaltet ist.
   beim Hochfahren nur, wenn `/data/ultar/entwickler/an` (bzw. `/etc/ultar/entwickler`) da ist, und öffnet dann den
   Port in der Brandmauer; ohne Schalter bleibt alles zu. Vorher fehlte das Programm im Abbild: der Schlüssel aus
   dem Installer wurde eingetragen, aber es gab keinen Dienst.
+
+### Schalter am Bus (`ultar-sshd schalter`, OFFEN-PLAN 7.6)
+
+- Eigener Dienst unter ultar-init (`rootfs/etc/ultar/services/sshd.toml`): Benutzer **850**, keine Kern-Rechte,
+  Bus-Kennung **`system.sshd`** über den eigenen Sockel `/run/ultar/bus/sshd.sock` (`bus.toml`, Gruppe 850),
+  besitzt `/data/ultar/entwickler`. Nicht der root-Prozess, der die Sitzungen bedient.
+- **Einschalten** nur nach Bestätigung: der Dienst folgt `sharing.ssh` (`settings.changed`); `true` löst
+  `sysdialog.authenticate` (Version 2) mit dem Aktionssubjekt `ssh.confirm.on(port)` aus – Kennwort eines
+  Verwalters, der Text kommt aus dem Subjekt (`ultar-bus/locales/ssh`). Erst wenn der Grant genau diese Aktion
+  bestätigt, nach der Frage ausgestellt, höchstens 60 s alt und seine Nonce unverbraucht ist
+  (`sysdialog::grant::Ledger`), schreibt er `an`. Sonst setzt er `sharing.ssh` zurück auf `false`.
+- **Ausschalten** ohne Frage (die sichere Richtung): `aus`; der laufende SSH-Dienst schließt Port und Sitzungen
+  binnen 4 s (zwei Prüftakte von 2 s hintereinander zu, damit die Sitzung, die `ultar-sshd aus` ausführt,
+  ihre Antwort noch erhält).
+- **Schlüsselliste** über den Bus: `ssh.keys` (Fingerabdruck, Kommentar, „aus dem Abbild“), `ssh.add_key`,
+  `ssh.remove_key` – jede Änderung erst nach einem Grant für genau diesen Schlüssel (Fingerabdruck im Subjekt;
+  der Dialog nennt den Aufrufer nach seiner Bus-Kennung). Schlüssel des Abbilds lassen sich hier nicht
+  zurücknehmen. Die Liste wird über eine Nebendatei ersetzt (0600). Aufrufen darf nur `app.settings`
+  (`bus-policy.toml`); eine Seite dafür hat die Einstellungen-App noch nicht.
+- **Anzeige:** der Dienst meldet `ssh.state` (gehalten: an/aus, Zahl der Schlüssel); ultar-init nimmt es in
+  `security.state` auf (`SecurityFacts.ssh`, Version 3), der Sperrbildschirm (Desktop und Telefon) zeigt dann
+  „SSH-Zugang ist an“ in Warnfarbe.
+- Die Dateien bleiben die Wahrheit: `ultar-sshd an|aus` an der Konsole wirkt weiter, der Dienst gleicht
+  `sharing.ssh` dem Stand der Dateien an (alle 2 s).
 
 ### Vom PC verbinden
 
@@ -76,10 +100,12 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 
 ### Grenzen
 
-* **Schalter in den Einstellungen** (`sharing.ssh`, nur Verwalter) ist nicht angeschlossen. Der Dienst ist eine
-  Verwalter-Shell; ihn über den Systembus zu schalten braucht eine eigene Bus-Kennung für den Dienst (Regel in
-  `bus-policy.toml`, Sockel in `ultar-busd`) und eine eigene Sicherheitsprüfung (Anzeige auf dem Sperrbildschirm,
-  wer die Schlüsselliste ändern darf). Wege heute: Installer, Web-Verwaltung, `ultar-sshd an|aus`.
+* **Einschalten zur Laufzeit** öffnet den Port nur, wenn der SSH-Dienst schon wartet (er war beim Start des Kerns
+  eingeschaltet); sonst erst nach dem nächsten Start – der Kern startet `ultar-sshd` nur beim Hochfahren
+  (OFFEN-PLAN 7.6a). Ausschalten wirkt sofort.
+* Die Schlüsselliste schreibt jetzt auch der Schalter (Benutzer 850); eine strenge Prüfung der Schlüsseldateien
+  im SSH-Dienst (`ROADMAP-SECURITY.md`) muss diesen Besitzer zulassen. Installer und Web-Verwaltung schreiben
+  weiter ohne Systemdialog (root).
 * Im Mitschnitt gibt es weiter Wiederholungen (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz); sie
   sind billig. Fensterskalierung (> 64 KiB) fehlt (Stand der Messung 28.11.2026, gegen `main` nicht neu geprüft).
 * Durchsatz und Zugang über das 10G- und das USB-C-Netz an echter Hardware sind nicht gemessen.
@@ -107,5 +133,5 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 ## Offen
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
-* siehe OFFEN-PLAN 7.6 – SSH-Schalter in den Einstellungen (`sharing.ssh`) nicht angeschlossen.
+* siehe OFFEN-PLAN 7.6a – Einschalten zur Laufzeit startet den SSH-Dienst nicht; Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät.
 * siehe OFFEN-PLAN 8.3 – TCP-Fensterskalierung (> 64 KiB) fehlt.

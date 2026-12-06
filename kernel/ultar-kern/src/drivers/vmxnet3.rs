@@ -5,7 +5,7 @@
 //! MAC); one TX queue and one RX queue (two rings: head and body buffers) in polling mode.
 
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -62,8 +62,8 @@ struct Ring {
 }
 
 impl Ring {
-    fn new(size: usize) -> Option<Ring> {
-        let base = alloc_pages((size * 16).div_ceil(4096))?;
+    fn new(dma: DmaDev, size: usize) -> Option<Ring> {
+        let base = dma_alloc(dma, (size * 16).div_ceil(4096))?;
         Some(Ring { base, size, next: 0, gen: 1 })
     }
     fn desc(&self, i: usize) -> u64 {
@@ -152,17 +152,17 @@ struct Queues {
 }
 
 impl Queues {
-    fn new() -> Option<Queues> {
+    fn new(dma: DmaDev) -> Option<Queues> {
         Some(Queues {
             // queue descriptors: one TX (256 bytes) then one RX (256 bytes)
-            qd: alloc_pages(1)?,
-            tx: Ring::new(TXN)?,
-            tx_comp: Ring::new(TXN)?,
-            tx_data: alloc_pages((TXN * DATA_DESC).div_ceil(4096))?,
-            tx_bufs: alloc_pages(TXN * BUF / 4096)?,
-            rx: [Ring::new(RXN)?, Ring::new(RXN)?],
-            rx_bufs: [alloc_pages(RXN * BUF / 4096)?, alloc_pages(RXN * BUF / 4096)?],
-            rx_comp: Ring::new(2 * RXN)?,
+            qd: dma_alloc(dma, 1)?,
+            tx: Ring::new(dma, TXN)?,
+            tx_comp: Ring::new(dma, TXN)?,
+            tx_data: dma_alloc(dma, (TXN * DATA_DESC).div_ceil(4096))?,
+            tx_bufs: dma_alloc(dma, TXN * BUF / 4096)?,
+            rx: [Ring::new(dma, RXN)?, Ring::new(dma, RXN)?],
+            rx_bufs: [dma_alloc(dma, RXN * BUF / 4096)?, dma_alloc(dma, RXN * BUF / 4096)?],
+            rx_comp: Ring::new(dma, 2 * RXN)?,
         })
     }
 
@@ -230,8 +230,9 @@ impl Driver for Drv {
         let (lo, hi) = (r(vd, VD_MACL), r(vd, VD_MACH));
         let mac = [lo as u8, (lo >> 8) as u8, (lo >> 16) as u8, (lo >> 24) as u8, hi as u8, (hi >> 8) as u8];
 
-        let q = Queues::new().ok_or("no memory")?;
-        let shared = alloc_pages(1).ok_or("no memory")?;
+        let dma = DmaDev::of(d);
+        let q = Queues::new(dma).ok_or("no memory")?;
+        let shared = dma_alloc(dma, 1).ok_or("no memory")?;
         q.describe(shared);
         let Queues { qd: _, tx, tx_comp, tx_data: _, tx_bufs, rx, rx_bufs, rx_comp } = q;
         // RX rings: all slots but one posted (an empty slot tells full from empty)

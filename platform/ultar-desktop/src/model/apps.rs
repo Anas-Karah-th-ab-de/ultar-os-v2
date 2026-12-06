@@ -274,6 +274,18 @@ fn unknown(window: &ShellWindow) -> AppInfo {
     }
 }
 
+/// The apps that showed a window `before` and show none `after`, added to `closed` (kept until
+/// they show one again); an app that shows a window is taken out.
+pub fn closed_apps(closed: &mut Vec<String>, before: &[ShellWindow], after: &[ShellWindow]) {
+    let shows = |id: &str| after.iter().any(|w| w.app_id == id);
+    closed.retain(|id| !shows(id));
+    for w in before {
+        if !shows(&w.app_id) && !closed.contains(&w.app_id) {
+            closed.push(w.app_id.clone());
+        }
+    }
+}
+
 /// The tiles: pinned apps in their order, then apps that run without being pinned, in the
 /// order their first window appeared; at most [`MAX_BAR_TILES`].
 pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow]) -> Vec<BarApp> {
@@ -373,6 +385,29 @@ pub fn sorted(catalog: &[AppInfo], tr: &Translator) -> Vec<AppInfo> {
 mod tests {
     use super::*;
     use ultar_surface::proto::{OutputId, WindowState};
+
+    #[test]
+    fn closed_apps_are_those_whose_last_window_went_away() {
+        let mut closed = Vec::new();
+        let two = [win(1, "a", true), win(2, "a", false), win(3, "b", false)];
+        // one of a's two windows goes: a still shows one
+        closed_apps(&mut closed, &two, &[win(1, "a", true), win(3, "b", false)]);
+        assert!(closed.is_empty());
+        // b's only window goes
+        closed_apps(
+            &mut closed,
+            &[win(1, "a", true), win(3, "b", false)],
+            &[win(1, "a", true)],
+        );
+        assert_eq!(closed, ["b"]);
+        // a new window of b: not closed any more
+        closed_apps(
+            &mut closed,
+            &[win(1, "a", true)],
+            &[win(1, "a", true), win(4, "b", true)],
+        );
+        assert!(closed.is_empty());
+    }
 
     fn win(id: u32, app: &str, focused: bool) -> ShellWindow {
         ShellWindow {

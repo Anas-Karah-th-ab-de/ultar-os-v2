@@ -1,7 +1,27 @@
 //! Ranges of an address space: what lies where (`/proc/<pid>/maps`, free for an address wish), the
 //! unmapping of large ranges and the faults of the low windows over the kernel's 2-MiB pages.
 
-use super::{low_window, nx, tab, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+use super::{big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+
+/// The low window (start, end) that holds all of `[va, end)`, if any.
+pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
+    if va >= USER_LOW && end <= USER_LOW_END && va <= end {
+        return Some((USER_LOW, USER_LOW_END));
+    }
+    if win_window() && va >= WIN_LOW && end <= WIN_END && va <= end {
+        return Some((WIN_LOW, WIN_END));
+    }
+    if big_window() && va >= BIG_LOW && end <= BIG_END && va <= end {
+        return Some((BIG_LOW, BIG_END));
+    }
+    None
+}
+
+/// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
+pub fn user_range(va: u64, len: u64) -> bool {
+    let Some(end) = va.checked_add(len) else { return false };
+    low_window(va, end).is_some() || (va >= USER_HIGH && end <= USER_TOP)
+}
 
 impl AddrSpace {
     /// A user access at `va` in a low window met a 2-MiB kernel page of the shared tables (present,

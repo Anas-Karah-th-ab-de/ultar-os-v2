@@ -45,6 +45,8 @@ struct Row {
     w: f32,
     h: f32,
     rgb: Option<[u8; 3]>,
+    /// x of the colour sample (board pixels), chosen by `make_board_manifest.py` `sample_x`.
+    sx: f32,
     theme: ThemeKind,
     lang: Lang,
     offset: f32,
@@ -84,6 +86,7 @@ fn manifest(board: &str) -> Vec<Row> {
                 },
                 lang: if f[15] == "en" { Lang::En } else { Lang::Ar },
                 offset: n(f[16]),
+                sx: n(f[17]),
             }
         })
         .collect()
@@ -97,6 +100,25 @@ fn owner(act: &str) -> Option<&'static str> {
         );
     }
     None
+}
+
+/// Board rows the installer leaves out on purpose: the board's components in board order are
+/// `Component::ALL`; one without a package is not offered (OFFEN-PLAN 2.2). `Some(status)` for
+/// such a row; the status is listed in `known-boards.txt` like any other non-OK result.
+fn withheld(rows: &[Row]) -> Vec<Option<String>> {
+    use ultar_installer_ui::components::Component;
+    let mut n = 0;
+    rows.iter()
+        .map(|r| {
+            if r.act != "installer.component" {
+                return None;
+            }
+            let c = Component::ALL.get(n).copied();
+            n += 1;
+            c.filter(|c| !c.is_offered())
+                .map(|c| format!("WITHHELD {} (no package, OFFEN-PLAN 2.2)", c.id()))
+        })
+        .collect()
 }
 
 fn norm(s: &str) -> String {
@@ -303,11 +325,7 @@ fn compare(
         diff.push(d);
     }
     if let Some(want) = row.rgb {
-        let px = if row.w < 16.0 {
-            row.x + row.w / 2.0
-        } else {
-            row.x + 6.0
-        };
+        let px = row.sx;
         if let Some(got) = pixel(&b.canvas, px, row.y + row.h / 2.0 - row.offset) {
             if (0..3).any(|i| (i32::from(got[i]) - i32::from(want[i])).abs() > COLOUR_TOL) {
                 diff.push(format!("colour {got:?} (board {want:?})"));
@@ -335,9 +353,14 @@ fn results(board: &str) -> Vec<(usize, String, String)> {
     let builds = vec![build(board, first.theme, first.lang, true)];
     let mut used: Vec<Vec<_>> = vec![Vec::new(); builds.len()];
     let mut out = Vec::new();
-    for row in &rows {
+    let held = withheld(&rows);
+    for (row, held) in rows.iter().zip(held) {
         if let Some(o) = owner(&row.act) {
             out.push((row.i, row.act.clone(), o.to_owned()));
+            continue;
+        }
+        if let Some(status) = held {
+            out.push((row.i, row.act.clone(), status));
             continue;
         }
         let status = builds
@@ -426,7 +449,12 @@ fn every_element_exists_in_all_themes_and_languages() {
         ] {
             let builds = vec![build(board, theme, lang, true)];
             let mut need: BTreeMap<&str, usize> = BTreeMap::new();
-            for r in rows.iter().filter(|r| owner(&r.act).is_none()) {
+            let held = withheld(&rows);
+            for (r, _) in rows
+                .iter()
+                .zip(&held)
+                .filter(|(r, h)| owner(&r.act).is_none() && h.is_none())
+            {
                 *need.entry(r.act.as_str()).or_default() += 1;
             }
             for (act, count) in need {

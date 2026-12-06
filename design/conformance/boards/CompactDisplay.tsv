@@ -1,12 +1,12 @@
-# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset
-CompactDisplay	1	mobile.status	button	الإعدادات السريعة	0	-	12	0	115.66	32	11,13,17	360	800	dark	ar	44
-CompactDisplay	2	settings.back	button	رجوع	0	-	300	44	44	44	11,13,17	360	800	dark	ar	44
-CompactDisplay	3	display.brightness	slider	السطوع	0	-	93	226.78	198	32	111,119,137	360	800	dark	ar	44
-CompactDisplay	4	display.autobrightness	switch	السطوع التلقائي	0	true	33	287.77	48	32	20,23,29	360	800	dark	ar	44
-CompactDisplay	5	display.nightlight	switch	الضوء الليلي	0	true	73	352.75	48	32	20,23,29	360	800	dark	ar	44
-CompactDisplay	6	display.nightlight.more	button	الضوء الليلي: الجدول ودرجة الدفء	0	-	33	352.75	32	32	20,23,29	360	800	dark	ar	44
-CompactDisplay	7	display.scale	button	حجم العناصر: 300% (موصى به)	0	-	33	413.25	158.67	32	27,31,39	360	800	dark	ar	44
-CompactDisplay	8	display.refresh	button	معدّل التحديث: 120 Hz	0	-	33	469.25	101	32	27,31,39	360	800	dark	ar	44
-CompactDisplay	9	display.orientation	button	الاتجاه: تلقائي	0	-	33	525.25	85.05	32	27,31,39	360	800	dark	ar	44
-CompactDisplay	10	display.hdr	switch	HDR	1	false	33	585.73	48	32	27,31,39	360	800	dark	ar	44
-CompactDisplay	11	mobile.home	button	الشاشة الرئيسية	0	-	0	756	360	44	11,13,17	360	800	dark	ar	44
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+CompactDisplay	1	mobile.status	button	الإعدادات السريعة	0	-	12	0	115.66	32	11,13,17	360	800	dark	ar	44	18
+CompactDisplay	2	settings.back	button	رجوع	0	-	300	44	44	44	11,13,17	360	800	dark	ar	44	306
+CompactDisplay	3	display.brightness	slider	السطوع	0	-	93	226.78	198	32	111,119,137	360	800	dark	ar	44	99
+CompactDisplay	4	display.autobrightness	switch	السطوع التلقائي	0	true	33	287.77	48	32	20,23,29	360	800	dark	ar	44	39
+CompactDisplay	5	display.nightlight	switch	الضوء الليلي	0	true	73	352.75	48	32	20,23,29	360	800	dark	ar	44	79
+CompactDisplay	6	display.nightlight.more	button	الضوء الليلي: الجدول ودرجة الدفء	0	-	33	352.75	32	32	20,23,29	360	800	dark	ar	44	39
+CompactDisplay	7	display.scale	button	حجم العناصر: 300% (موصى به)	0	-	33	413.25	158.67	32	27,31,39	360	800	dark	ar	44	39
+CompactDisplay	8	display.refresh	button	معدّل التحديث: 120 Hz	0	-	33	469.25	101	32	27,31,39	360	800	dark	ar	44	39
+CompactDisplay	9	display.orientation	button	الاتجاه: تلقائي	0	-	33	525.25	85.05	32	27,31,39	360	800	dark	ar	44	39
+CompactDisplay	10	display.hdr	switch	HDR	1	false	33	585.73	48	32	27,31,39	360	800	dark	ar	44	39
+CompactDisplay	11	mobile.home	button	الشاشة الرئيسية	0	-	0	756	360	44	11,13,17	360	800	dark	ar	44	6

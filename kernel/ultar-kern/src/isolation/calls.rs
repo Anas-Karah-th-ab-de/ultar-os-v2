@@ -91,6 +91,9 @@ pub fn gate(nr: u64) -> Option<i64> {
 
 /// `prctl`: rights (Linux bounding-set options and the Ultar options); everything else as before.
 pub fn sys_prctl(option: u64, arg: u64) -> i64 {
+    if let Some(r) = super::sysfilter::prctl(option, arg) {
+        return r;
+    }
     match option {
         // PR_GET_AUXV (Linux 6.4+) is not provided: EINVAL makes glibc/Rust take their fallback
         PR_GET_AUXV => -EINVAL,

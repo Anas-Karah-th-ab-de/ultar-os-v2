@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Stand · Gilt: ja
+Stand: 06.12.2026 · geprüft gegen `integration/produktionsreife-1` dc9844552 · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -58,15 +58,20 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | Was | Ergebnis in QEMU |
 |---|---|
 | Warten je Objekt / Weck-Flut | Leerlauf 37,2 % → 99,81 % (auch am Gerät, 1.1) |
+| Warten je Objekt für TCP/UDP (ein Schlüssel je Socket), Konsole, epoll (05.12.) | `weckziel netz 48 300`: 47,0 → 1,1 Weckungen je Nachricht; 48 wartende Sockets neben Verkehr: 4356 → 128 Weckungen/s (TCG, SMP=2) |
+| `ultar-devd` ohne Sekundentakt (Bus und Ereignis-Socket in einem `poll`, 05.12.) | Linux-Test: höchstens 1 statt 4 Weckungen in 4 s Ruhe; QEMU: Dienst startet in `init-e2e.sh` |
+| Wartezeit auf einen Prozessor (`/proc/<pid>/schedstat` Feld 2) und `rusage` von `wait4` (05.12.) | `schlaftest`: 8 Rechner mit Wartezeit, utime/maxrss gefüllt |
 | Kern-Deskriptoren (`fdtest`) | 143 Prüfungen (auch am Gerät, 1.1) |
 | `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft (auch am Gerät, 1.1) |
 | `/proc/ultar/ident` (Gerätekennung, `fix/geraetekennung`) | 05.12.: SMBIOS-UUID/-Seriennummern, feste MAC, NVMe-/SATA-Seriennummer gelesen; 0400 root, Benutzer 1000 bekommt EACCES; virtio-MAC nicht gelistet |
 | Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` 17/17; am Gerät ist der Entwicklerzugang an (7.1a) |
 | 3.7 S0–S4 (Installer-Teile aus dem Kern, Kern-Installer gelöscht; `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen; nach S4 nicht gelaufen: siehe 3.7d |
+| Geprüfter Start und Probestart-Wächter (`offen/7.3-7.5-startkette`, 7.3a/7.5; `integration/verity-start.md`, `integration/boot-ab.md`) | 05.12.: AB-TEST 58 Prüfungen – jeder Slot „geprueft“, veränderter Block → EIO, nach dem Signieren veränderte Fassung G → 3 Probestarts enden, Rückfall; unbestätigter Probestart D → TCO-Neustart nach 241–243 s, Rückfall. Lesen 32 MiB (TCG): 50 MB/s geprüft, 208 MB/s ungeprüft. Am Gerät nicht gelaufen |
 | Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
 | Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
 | Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
 | NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
+| Ganze Kern-CI auf GitHub-Runnern (QEMU/KVM, ubuntu-24.04; `tools/kern-test/ci.sh` von Treibern bis A/B-Update, FOREIGN-APP-KERN, GRENZTEST, SETTINGS, SSH) und grafischer Installer | 06.12.2026, Lauf 47633128182 (bb54f938e): alle sieben Jobs grün – Format, Design, aarch64, Clippy/Tests/i18n, Kern (inkl. WECKZIEL-NETZ), Installer, VMware-Eingabe usb, ps2, usb-hd, usb-xga, bt |
 | `vmware-input-e2e`, Lauf `usb-xga` | unstet: am 05.12. einmal rot („high contrast did not survive a restart“), zweimal grün (1.1b) |
 
 Echte Hardware, an eine QEMU-Maschine auf .8 durchgereicht (VFIO) – **kein** Lauf am Beelink unter Ultar:
@@ -76,13 +81,13 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 ## 3. Unter Linux belegt (Tests; weder QEMU noch Gerät)
 
-- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs`
+- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs` und `tests/handover_apps.rs`
   (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
 - Gerätekennung (`fix/geraetekennung`): `ultar-ident` (Prüfzeichen, Anker, Geheimnis), App-Kennung im Starter
   (`ultar-launcher/tests/process.rs`), `devices.identity` hinter dem Broker mit der ausgelieferten Regel
   (`ultar-devd/tests/identity.rs`), Info-Seite und `*#06#` (`ultar-settings/tests/about.rs`, `ultar-phone/tests/clicks.rs`).
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
-- `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).
+- `stage0` (Prüfung von `verity.sig`, Zähler, Linux-Kette): 17 Tests; auf dem Ultar-Kern prüft der Kern selbst (Abschnitt 2, 7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
   Dateiauswahl (`ultar-pick`) – Abschnitte 5, 6 und 9 von OFFEN-PLAN nennen je Zeile den Test.
 - Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp): Qwen3.6-35B-A3B auf der Intel-Grafik, verlustfrei (Top-1 96/96 gegen die CPU-Referenz), tg128 18,1 t/s, mit MTP 22–32 t/s; llama.cpp am selben Rechner 14,7–16,1 (.12, 05.12.; 5.1g, `integration/ultar-infer.md`).
@@ -110,13 +115,13 @@ E610: Erkennung, interne Schleife, MSI-X.
 | `handover` 10 von 16: zwei echte Befunde (zweites Speichern abgelehnt; andere Inode nach dem Speichern) | 6.1a |
 | `symlink()` in `/tmp` gibt außerhalb einer Zelle `EPERM`: vier `handover`-Tests und ein `files_gate`-Test brechen deshalb ab | 3.13, 6.1b |
 | `jobs` parallel 3 von 10 (ungeklärt) | 6.5a |
-| Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf | 3.11 |
-| ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse | 3.12 |
+| Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf (Rundruf seit 05.12. ersetzt, QEMU belegt; am Gerät nicht nachgemessen) | 3.11 |
+| ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse (Zwischenspeicher seit 05.12. gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.12 |
 | `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
 | WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |
-| TCP/UDP und die Konsole warten weiter global | 3.10 |
+| TCP/UDP und die Konsole warteten global (Abbild `634cfaa4`; seit 05.12. je Socket bzw. nur für Konsolen-Wartende gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.10 |
 | `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
-| `stage0` läuft in der Startkette des Beelink nicht (kein geprüfter Start) | 7.3a |
+| Geprüfter Start am Beelink nicht gelaufen (nur QEMU); Release-Server signiert noch keinen Verity-Bereich (Programme dort nicht eingerichtet) | 7.3a |
 
 ## 6. Was auf `main` ist (Bausteine)
 
@@ -127,7 +132,7 @@ was davon gelaufen ist, steht in den Abschnitten 1–3.
 
 | Bereich | Stand | Fachdokument |
 |---|---|---|
-| Kern (`kernel/ultar-kern`) | eigener Rust-Kern, startet per UEFI; Zellen (Namensräume), Speichergruppen, Rechte je Prozess, A/B-Start | `integration/kernel-*.md`, `integration/boot-ab.md` |
+| Kern (`kernel/ultar-kern`) | eigener Rust-Kern, startet per UEFI; Zellen (Namensräume), Speichergruppen, Rechte je Prozess, Systemaufruf-Filter je Prozess (Profil `app` in App-Zellen und `logd`/`bus`/`settingsd`; QEMU 05.12.), A/B-Start | `integration/kernel-*.md`, `integration/boot-ab.md` |
 | Start und Dienste | `ultar-init`, Dienste bei Bedarf, Systembus `ultar-busd` | `integration/ultar-init.md`, `ultar-bus.md`, `system-services.md` |
 | Oberfläche | Compositor, Desktop-Hülle, Handy-Oberfläche (je Abbild eine der beiden Sitzungen), Sperre, Systemdialoge, Einstellungen | `COMPOSITOR.md`, `DESKTOP-SPEC.md`, `MOBILE.md`, `integration/ultar-compositor.md`, `desktop-shell.md`, `settings-wiring.md` |
 | Starter und Store | Zellen je App, signierte Pakete, Store mit Fortschritt | `integration/ultar-launcher.md`, `ultar-store.md` |
@@ -137,7 +142,7 @@ was davon gelaufen ist, steht in den Abschnitten 1–3.
 | Veröffentlichen | über Firmenportal und Release-Server, mit echtem Signierdienst gelaufen (Store 02./03.12., System-Update 0.9.0 und drei Komponenten 03.12.) | `integration/portal-publish.md` |
 | Helfer | `ultar-agentd`, Modell-Dienst (`ultar-llm`, `ultar-llm-bus`, `ultar-llm-cloud`), Texterkennung (`ultar-ocrd`), Sprache (`ultar-voiced`) | `HELFER-AYO-PLAN.md`, `integration/ultar-agentd.md`, `texterkennung.md` |
 | Verbund | `ultar-mesh` (v2; Vorgabe aus): Kopplung, Zwischenablage, Anrufe, Weitergeben, Dateien über den Starter, Rechenaufgaben in Zellen; bei der Installation abwählbar nur als Eintrag in `selection.toml` – Dienst und Brandmauer-Regel bleiben im Abbild (OFFEN-PLAN 6.6). `ultar-verbund` (v1) ist in keinem Release-Abbild | `integration/ultar-mesh.md`, `mesh-*.md` |
-| Sicherheit | bewusst root, begründet: `updated`, `firstboot` (nur Installationsabbild), `verbund` (nicht im Abbild), `ultar-sshd` (nur mit Entwicklerzugang); alle anderen Dienste mit eigenem Benutzer | `ARCHITECTURE-DECISION-SECURITY.md`, `ROADMAP-SECURITY.md` |
+| Sicherheit | bewusst root, begründet: `updated`, `firstboot` (nur Installationsabbild), `verbund` (nicht im Abbild), `ultar-sshd` (nur mit Entwicklerzugang); alle anderen Dienste mit eigenem Benutzer. Prozessor-Schutz je CPU nach ihren Fähigkeiten, Übersicht `/proc/ultar/cpu-schutz`, Grenzen je Prozess (`prlimit`) erzwungen – QEMU 05.12. (`schutztest`), am Gerät nicht abgelesen; KPTI gebaut (QEMU 05.12.2026 ohne PCID; PCID und Gerät offen, OFFEN-PLAN 7.14). DMA-Schutz: jede VT-d-Gerätedomäne nur mit den Puffern ihres Geräts – QEMU 05.12. (`iommu probe`: Zugriff daneben → DMA-Fehler), am Gerät unbelegt; Übergangsliste mit ganzem RAM (OFFEN-PLAN 7.12) | `ARCHITECTURE-DECISION-SECURITY.md`, `ROADMAP-SECURITY.md`, `integration/kernel-cpu-schutz.md` |
 
 Gestrichen: das alte Linux-Abbild; Updates alter A30-Installationen. Der A30-Baum (`devices/a30/`) und die
 Dokumente des Vorgängers (`docs/legacy/`) beschreiben **nicht** den Stand von v2.

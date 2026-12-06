@@ -176,8 +176,8 @@ if grep -qP '^Uid:\t0\t0\t0\t0$' "$WORK/wer.out" && grep -qP '^UltarRights:\t1ff
 else
   bad "identity of a session ($(grep -aE 'Uid|UltarRights' "$WORK/wer.out" | tr '\n\t' '  '))"
 fi
-if grep -qE '^ *[0-9]+ +0 +0 +1ffff +1 ultar-sshd$' "$WORK/wer.out"; then
-  ok "the listener is root with every kernel right in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
+if grep -qE '^ *[0-9]+ +0 +0 +1ffff +1 +- +ultar-sshd$' "$WORK/wer.out"; then
+  ok "the listener is root with every kernel right in the system group, no syscall filter ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
 else
   bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
 fi

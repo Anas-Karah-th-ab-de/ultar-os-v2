@@ -251,17 +251,25 @@ fn show_in_folder_without_the_files_app_says_so() {
     assert_eq!(b.ui().toasts().len(), 1);
 }
 
+/// OFFEN-PLAN 7.11: a site's request is asked in the system dialog, the browser shows no
+/// dialog of its own; "always" is kept for the site, "no" is not.
 #[test]
-fn permission_prompt_allow_block_and_remember() {
-    let (mut b, paths) = browser_with_profile("perm", Files::default());
+fn permission_requests_go_to_the_system_dialog() {
+    use ultar_web::app::SystemAnswer;
+    let (b, paths) = browser_with_profile("perm", Files::default());
+    let dialog = Dialog::default();
+    let mut b = b.with_asker(Box::new(dialog.clone()));
     open(&mut b, "cam.example/ask/camera");
-    let Overlay::Prompt(prompt, pending) = b.overlay().clone() else {
-        panic!("no prompt")
-    };
-    assert_eq!(pending.kind, PermissionKind::Camera);
-    assert_eq!(b.ui().focused(), Some(prompt.block));
-    click(&mut b, prompt.remember);
-    click(&mut b, prompt.allow);
+    assert!(matches!(b.overlay(), Overlay::None), "no own dialog");
+    assert_eq!(
+        *dialog.asked.borrow(),
+        [("cam.example".to_owned(), PermissionKind::Camera)]
+    );
+    let pending = b.asking().cloned().unwrap();
+    // a second request waits while the person decides
+    open(&mut b, "mic.example/ask/microphone");
+    assert_eq!(dialog.asked.borrow().len(), 1);
+    dialog.answer(&mut b, SystemAnswer::Always);
     assert!(b
         .engine()
         .recorded()
@@ -272,35 +280,67 @@ fn permission_prompt_allow_block_and_remember() {
             .get("cam.example", PermissionKind::Camera),
         ultar_web::model::permissions::Decision::Allow
     );
-    // Remembered: no second prompt, answered at once; written to the profile.
-    open(&mut b, "cam.example/ask/camera");
-    assert!(matches!(b.overlay(), Overlay::None));
-    let saved = ultar_web::model::permissions::SitePermissions::load(
-        &paths.profile.join("permissions.tsv"),
-    )
-    .unwrap();
-    assert_eq!(saved.len(), 1);
-    // Escape blocks without remembering.
-    open(&mut b, "mic.example/ask/microphone");
-    let Overlay::Prompt(_, pending) = b.overlay().clone() else {
-        panic!()
-    };
-    b.escape().unwrap();
+    // the waiting one is asked now; "no" answers the page and keeps nothing
+    assert_eq!(dialog.asked.borrow().len(), 2);
+    let mic = b.asking().cloned().unwrap();
+    assert_eq!(mic.kind, PermissionKind::Microphone);
+    dialog.answer(&mut b, SystemAnswer::Deny);
     assert!(b
         .engine()
         .recorded()
-        .contains(&Recorded::Answer(pending.request, false)));
+        .contains(&Recorded::Answer(mic.request, false)));
     assert_eq!(
         b.state()
             .permissions
             .get("mic.example", PermissionKind::Microphone),
         ultar_web::model::permissions::Decision::Ask
     );
+    // remembered: no second question, answered at once; written to the profile
+    open(&mut b, "cam.example/ask/camera");
+    assert_eq!(dialog.asked.borrow().len(), 2);
+    assert!(b.asking().is_none());
+    let saved = ultar_web::model::permissions::SitePermissions::load(
+        &paths.profile.join("permissions.tsv"),
+    )
+    .unwrap();
+    assert_eq!(saved.len(), 1);
+    this_time_only_keeps_nothing(&mut b, &dialog);
+}
+
+/// "This time only" answers the page and keeps nothing.
+fn this_time_only_keeps_nothing(
+    b: &mut ultar_web::app::Browser<ultar_web::engine::test_engine::TestEngine>,
+    dialog: &Dialog,
+) {
+    open(b, "geo.example/ask/location");
+    let geo = b.asking().cloned().unwrap();
+    dialog.answer(b, ultar_web::app::SystemAnswer::Once);
+    assert!(b
+        .engine()
+        .recorded()
+        .contains(&Recorded::Answer(geo.request, true)));
+    assert_eq!(b.state().permissions.len(), 1);
+}
+
+/// Without the system dialog (no bus) every request is refused – never allowed unasked.
+#[test]
+fn without_the_system_dialog_requests_are_refused() {
+    let (mut b, _) = browser_with_profile("nodialog", Files::default());
+    open(&mut b, "cam.example/ask/camera");
+    assert!(b.asking().is_none() && matches!(b.overlay(), Overlay::None));
+    assert!(b
+        .engine()
+        .recorded()
+        .iter()
+        .any(|r| matches!(r, Recorded::Answer(_, false))));
 }
 
 #[test]
 fn private_tabs_keep_nothing() {
-    let (mut b, _) = browser_with_profile("private", Files::default());
+    use ultar_web::app::SystemAnswer;
+    let (b, _) = browser_with_profile("private", Files::default());
+    let dialog = Dialog::default();
+    let mut b = b.with_asker(Box::new(dialog.clone()));
     shortcut(&mut b, 49, 1 | 2); // Ctrl+Shift+N
     assert!(b.state().tabs.active().unwrap().private);
     assert_eq!(
@@ -310,11 +350,8 @@ fn private_tabs_keep_nothing() {
     );
     open(&mut b, "secret.example/ask/location");
     assert!(b.state().history.is_empty());
-    let Overlay::Prompt(prompt, _) = b.overlay().clone() else {
-        panic!()
-    };
-    assert!(b.ui().is_disabled(prompt.remember));
-    click(&mut b, prompt.allow);
+    assert_eq!(dialog.asked.borrow().len(), 1);
+    dialog.answer(&mut b, SystemAnswer::Always);
     assert!(b.state().permissions.is_empty());
     assert_eq!(b.state().private_permissions.len(), 1);
     let index = b.state().tabs.active_index();

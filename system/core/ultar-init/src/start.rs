@@ -200,6 +200,8 @@ pub fn start(spec: &ServiceSpec, env: &Environment, now: Instant) -> Result<Run,
         drop_rights: env
             .kernel_rights
             .then_some(!(confinement.rights & ALL_RIGHTS)),
+        // the system call filter exists on the Ultar kernel only (the kernel with rights)
+        syscalls: confinement.syscalls.filter(|_| env.kernel_rights),
         group_dir: group.as_ref().map(|prepared| prepared.dir.clone()),
         workdir: spec.program.workdir.clone(),
         console: spec.program.console,

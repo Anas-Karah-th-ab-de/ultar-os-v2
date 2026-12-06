@@ -8,6 +8,7 @@ use crate::error::{BackendError, StoreError};
 use crate::source::PackageWatch;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use ultar_bus::messages::launcher::{self, PermissionState};
 
 impl SystemBackend {
     /// Installs one package. The online source downloads it first and checks it against the
@@ -18,7 +19,18 @@ impl SystemBackend {
     /// the download when it really loads, then the launcher's check and unpacking), which
     /// also takes the number of the part before back. After a cancel nothing is installed
     /// and nothing is reported (the model already took the operation away).
-    pub(super) fn run_install(&self, app: String, path: String, send: &mut dyn FnMut(StoreEvent)) {
+    ///
+    /// The launcher's answer names the permissions the package declares. A package installed
+    /// from the catalogue may declare none its signed entry does not show (the person agreed
+    /// to the entry's list, OFFEN-PLAN 2.12): one that declares more is refused and removed
+    /// again at once ([`excess_permissions`], [`BackendError::PermissionsExceedCatalog`]).
+    pub(super) fn run_install(
+        &self,
+        app: String,
+        path: String,
+        catalog_permissions: Option<Vec<String>>,
+        send: &mut dyn FnMut(StoreEvent),
+    ) {
         use std::sync::atomic::Ordering;
         let phase = |phase| StoreEvent::Phase {
             app: app.clone(),
@@ -51,7 +63,7 @@ impl SystemBackend {
         let result = match fetched {
             Ok(()) => {
                 send(phase(OpPhase::Unpack));
-                self.install_package(&app, &path, send)
+                self.install_package(&app, &path, catalog_permissions.as_deref(), send)
                     .map_err(StoreError::Backend)
             }
             Err(_) if disk_full => Err(StoreError::Backend(BackendError::DiskFull)),
@@ -61,11 +73,13 @@ impl SystemBackend {
         send(StoreEvent::OperationDone { app, result });
     }
 
-    /// The launcher's part of an installation, with its share of the work as the percent.
+    /// The launcher's part of an installation, with its share of the work as the percent,
+    /// and the comparison of the declared permissions with the catalogue entry's.
     fn install_package(
         &self,
         app: &str,
         package: &str,
+        catalog_permissions: Option<&[String]>,
         send: &mut dyn FnMut(StoreEvent),
     ) -> Result<(), BackendError> {
         let bus = self.bus.as_ref().ok_or(BackendError::NoLauncher)?;
@@ -75,8 +89,24 @@ impl SystemBackend {
                 percent: Some(share),
             });
         };
-        crate::space::install_followed(bus, package, self.install_limits, &mut step)
-            .map_err(bus_error)
+        let reply = crate::space::install_followed(bus, package, self.install_limits, &mut step)
+            .map_err(bus_error)?;
+        let Some(allowed) = catalog_permissions else {
+            return Ok(());
+        };
+        let extra = excess_permissions(&reply.declared, allowed);
+        if extra.is_empty() {
+            return Ok(());
+        }
+        // registered already: take it away again before anything starts it (its data stays,
+        // an update's data too); a base app the launcher keeps stays and the error says so
+        let removed = self
+            .call(&launcher::Uninstall {
+                app: reply.app,
+                keep_data: true,
+            })
+            .is_ok();
+        Err(BackendError::PermissionsExceedCatalog { extra, removed })
     }
 
     /// What becomes of the loaded package file: installed, it is removed from the Store's
@@ -113,5 +143,51 @@ impl SystemBackend {
         self.package_cache
             .as_deref()
             .map_or(0, |dir| crate::pkgcache::sweep(dir, SystemTime::now()))
+    }
+}
+
+/// The permissions the package declares that the catalogue entry does not show, in the
+/// launcher's order. Granted or not makes no difference: the person agreed to the entry's
+/// list only, and a declared permission can be granted later.
+pub fn excess_permissions(declared: &[PermissionState], catalog: &[String]) -> Vec<String> {
+    declared
+        .iter()
+        .filter(|p| !catalog.contains(&p.name))
+        .map(|p| p.name.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(name: &str, granted: bool) -> PermissionState {
+        PermissionState {
+            name: name.into(),
+            granted,
+        }
+    }
+
+    #[test]
+    fn only_what_the_catalogue_entry_shows_may_be_declared() {
+        let catalog = vec!["files".to_string(), "network".to_string()];
+        assert!(excess_permissions(&[], &catalog).is_empty());
+        assert!(excess_permissions(&[state("network", true)], &catalog).is_empty());
+        assert_eq!(
+            excess_permissions(
+                &[
+                    state("network", false),
+                    state("background", false),
+                    state("ui.capture", true)
+                ],
+                &catalog
+            ),
+            ["background", "ui.capture"]
+        );
+        // an entry without permissions allows none
+        assert_eq!(
+            excess_permissions(&[state("network", false)], &[]),
+            ["network"]
+        );
     }
 }

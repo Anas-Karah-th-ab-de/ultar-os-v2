@@ -192,6 +192,7 @@ impl Watcher {
         let cmd = Command::Install {
             app: app.to_owned(),
             path,
+            catalog_permissions: self.store.catalog_permissions(app),
         };
         backend.run(cmd, &mut |ev| {
             if let StoreEvent::OperationDone { result, .. } = ev {

@@ -14,8 +14,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Checkbox, Dialog, EmptyState, Label, Menu, MenuItem, Row, Select,
-    Switch, Text,
+    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Select, Switch, Text,
 };
 
 /// Menu item: new tab.
@@ -270,59 +269,6 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         protection,
         clear,
         close,
-    })
-}
-
-/// The nodes of a permission prompt.
-#[derive(Debug, Clone)]
-pub struct PromptDialog {
-    /// The dialog.
-    pub dialog: NodeId,
-    /// "Remember for this site".
-    pub remember: NodeId,
-    /// Allow.
-    pub allow: NodeId,
-    /// Block.
-    pub block: NodeId,
-}
-
-/// Asks whether `host` may use `kind`. Block is the cancel action (Esc) and has the focus.
-pub fn open_prompt(
-    ui: &mut Ui,
-    host: &str,
-    kind: PermissionKind,
-    private: bool,
-) -> Result<PromptDialog, UiError> {
-    let root = ui.root();
-    let dialog = ui.add(root, Dialog::new(Label::key("web.prompt.title")))?;
-    let what = ui.translator().t(kind.key()).into_owned();
-    ui.add(
-        dialog,
-        Text::new(Label::key_with(
-            "web.prompt.text",
-            &[("host", host), ("what", &what)],
-        )),
-    )?;
-    let remember = ui.add(
-        dialog,
-        Checkbox::new(Label::key("web.prompt.remember"), false),
-    )?;
-    if private {
-        ui.set_disabled(remember, true)?;
-    }
-    let buttons = ui.add(dialog, Flex::row().gap(Space::S8))?;
-    let block = ui.add(buttons, Button::new(Label::key("web.prompt.block")))?;
-    let mut allow = Button::new(Label::key("web.prompt.allow"));
-    allow.variant = ButtonVariant::Primary;
-    let allow = ui.add(buttons, allow)?;
-    ui.set_cancel_action(dialog, Some(block))?;
-    ui.open_dialog(dialog)?;
-    let _ = ui.focus(block);
-    Ok(PromptDialog {
-        dialog,
-        remember,
-        allow,
-        block,
     })
 }
 

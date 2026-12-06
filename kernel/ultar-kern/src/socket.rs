@@ -220,7 +220,6 @@ fn cookie_fenster() -> u64 {
     crate::arch::uptime_ms() / 64_000
 }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-static NEXT_PORT: AtomicU64 = AtomicU64::new(40000);
 static ARP: Mutex<Vec<([u8; 4], [u8; 6])>> = Mutex::new(Vec::new());
 /// Loopback frames with the namespace they were sent in
 static LOOP: Mutex<VecDeque<(u64, Vec<u8>)>> = Mutex::new(VecDeque::new());
@@ -253,20 +252,23 @@ pub fn create(udp: bool) -> Option<usize> {
     Some(id)
 }
 
-/// zufälliger freier Port 40000–59999 (nicht vorhersagbar – erschwert das Einschleusen von Paketen)
-fn ephemeral() -> u16 {
-    let _ = NEXT_PORT.fetch_add(1, Ordering::Relaxed);
-    let ss = SOCKS.try_lock();
-    // Drain a full burst rather than handing only 64 frames per poll.
-    // TCP retransmit and application receive paths run after the burst.
-    for _ in 0..256 {
-        let p = (40000 + crate::arch::zufall() % 20000) as u16;
-        match &ss {
-            Some(ss) if ss.values().any(|s| s.lport == p) => continue,
-            _ => return p,
-        }
+/// Gives socket `id` a random free port 40000–59999 when it has none (not predictable – makes
+/// injecting packets harder). The caller holds `SOCKS`: the table is passed in, so the check for
+/// a port in use always runs (two connections on one port would see each other's segments).
+fn give_port(ss: &mut BTreeMap<usize, Sock>, id: usize) {
+    if ss.get(&id).is_none_or(|s| s.lport != 0) {
+        return;
     }
-    (40000 + crate::arch::zufall() % 20000) as u16
+    let mut p = (40000 + crate::arch::zufall() % 20000) as u16;
+    for _ in 0..256 {
+        if !ss.values().any(|s| s.lport == p) {
+            break;
+        }
+        p = (40000 + crate::arch::zufall() % 20000) as u16;
+    }
+    if let Some(s) = ss.get_mut(&id) {
+        s.lport = p;
+    }
 }
 
 fn my_ip() -> [u8; 4] {
@@ -451,6 +453,9 @@ pub fn poll() {
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
     // keyboards and pointers report without interrupts as well
     crate::drivers::gen_xhci::pump_input();
+    // so do the PS/2 keyboard and mouse while a program reads them (`eingabe::pumpen` is a status
+    // read when nothing waits; it moves the input nodes' wait key for what it queued)
+    crate::eingabe::pumpen();
     // a running USB sound card is pumped the same way
     crate::drivers::gen_xhci::uac::poll();
     // the screens of a DisplayLink dock (with several cores an idle one does them, `proc::idle`)
@@ -583,7 +588,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             let mut ss = SOCKS.lock();
             // a socket of the frame's own namespace first, then one that went out through the barrier
             let target = ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.ns == ns).or_else(|| ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.sees(ns, src))).map(|(k, _)| *k);
-            if let Some(s) = target.and_then(|k| ss.get_mut(&k)) {
+            if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rip == src && s.rport == sp);
                 if !antwort && (s.ns != ns || !crate::firewall::eingehend_erlaubt(17, src, dp)) {
                     return; // Brandmauer: niemand hat diesen Port geöffnet
@@ -601,7 +606,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
                         _ => false,
                     });
                     if stored {
-                        bump_from(crate::kernspeed::Src::Udp);
+                        key(id).changed(crate::kernspeed::Src::Udp);
                     }
                 }
             } else if dp == crate::verbund::UDP_PORT && ns == netns::HOST {
@@ -629,7 +634,8 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     let win = u16::from_be_bytes([seg[14], seg[15]]) as u32;
     let data = &seg[off..];
     let mut ss = SOCKS.lock();
-    bump_from(crate::kernspeed::Src::Tcp);
+    // (each change below is reported at the socket it changed, under `SOCKS`: a waiter that looks
+    // at the socket after reading its key sees the change or the moved key)
     let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
     let Some(id) = id else {
         // neue Verbindung an einem lauschenden Socket?
@@ -704,6 +710,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                         ss.insert(nid, c);
                         if let Some(l) = ss.get_mut(&lid) {
                             l.backlog.push_back(nid);
+                            key(lid).changed(crate::kernspeed::Src::Tcp);
                         }
                         return;
                     }
@@ -733,6 +740,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
         s.err = if s.st == Tcp::SynSent { -ECONNREFUSED } else { -ECONNRESET };
         s.st = Tcp::Closed;
         s.fin_rcvd = true;
+        key(id).changed(crate::kernspeed::Src::Tcp);
         return;
     }
     match s.st {
@@ -742,6 +750,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                 s.snd_una = ack;
                 s.st = Tcp::Established;
                 tcp_out(s, s.snd_nxt, ACK, &[]);
+                key(id).changed(crate::kernspeed::Src::Tcp);
             }
             return;
         }
@@ -752,6 +761,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                 if let Some(p) = s.parent {
                     if let Some(l) = ss.get_mut(&p) {
                         l.backlog.push_back(id);
+                        key(p).changed(crate::kernspeed::Src::Tcp);
                     }
                 }
             }
@@ -762,10 +772,13 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
         _ => {}
     }
     let s = ss.get_mut(&id).unwrap();
+    // whether a waiter of this socket has something new to see (data, its end, room to send, closed)
+    let mut news = false;
     // Bestätigung eigener Daten
     if fl & ACK != 0 {
         let acked = ack.wrapping_sub(s.snd_una);
         if acked > 0 && acked <= s.snd_nxt.wrapping_sub(s.snd_una) {
+            news = true;
             let n = (acked as usize).min(s.unacked.len());
             s.unacked.drain(..n);
             s.snd_una = ack;
@@ -781,7 +794,9 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     // Segment wird sofort bestätigt – doppelte Bestätigungen lösen beim Sender die schnelle Wiederholung aus
     let mut need_ack = false;
     if !data.is_empty() {
+        let had = s.rx.len();
         s.accept(seq, data);
+        news |= s.rx.len() != had;
         need_ack = true;
     }
     if fl & FIN != 0 && seq.wrapping_add(data.len() as u32) == s.rcv_nxt {
@@ -793,9 +808,13 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
             x => x,
         };
         need_ack = true;
+        news = true;
     }
     if need_ack {
         tcp_out(s, s.snd_nxt, ACK, &[]);
+    }
+    if news {
+        key(id).changed(crate::kernspeed::Src::Tcp);
     }
 }
 
@@ -817,7 +836,7 @@ fn retransmit() {
             s.err = -ETIMEDOUT;
             s.st = Tcp::Closed;
             s.fin_rcvd = true;
-            bump_from(crate::kernspeed::Src::TcpTimeout);
+            key(*id).changed(crate::kernspeed::Src::TcpTimeout);
             if s.parent.is_some() {
                 dead.push(*id);
             }
@@ -878,7 +897,8 @@ pub fn bind(id: usize, ip: [u8; 4], port: u16) -> i64 {
     }
     let Some(s) = ss.get_mut(&id) else { return -9 };
     s.lip = ip;
-    s.lport = if port == 0 { ephemeral() } else { port };
+    s.lport = port;
+    give_port(&mut ss, id);
     0
 }
 
@@ -889,9 +909,8 @@ pub fn listen(id: usize) -> i64 {
     if let Err(e) = s.view(caller).may_listen() {
         return e;
     }
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
+    give_port(&mut ss, id);
+    let Some(s) = ss.get_mut(&id) else { return -9 };
     s.st = Tcp::Listen;
     0
 }
@@ -904,9 +923,8 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     let mut ss = SOCKS.lock();
     let Some(s) = ss.get_mut(&id) else { return Err(-9) };
     s.view(caller).may_reach(ip, port, &dev)?;
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
+    give_port(&mut ss, id);
+    let Some(s) = ss.get_mut(&id) else { return Err(-9) };
     if s.udp {
         s.rip = ip;
         s.rport = port;
@@ -959,9 +977,6 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<([u8; 4], u16)>, view: Net
     }
     let ip = if ip == [0; 4] { [127, 0, 0, 1] } else { ip };
     view.may_reach(ip, port, dev)?;
-    if s.lport == 0 {
-        s.lport = ephemeral();
-    }
     if !s.peers.contains(&(ip, port)) {
         if s.peers.len() >= 16 {
             s.peers.remove(0);
@@ -984,6 +999,8 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
     let Some(s) = ss.get_mut(&id) else { return -9 };
     if s.udp {
         let (view, ns) = (s.view(caller), s.ns);
+        give_port(&mut ss, id);
+        let Some(s) = ss.get_mut(&id) else { return -9 };
         let (ip, u) = match udp_datagram(s, data, to, view, &dev) {
             Ok(d) => d,
             Err(e) => return e,
@@ -1151,10 +1168,11 @@ pub fn list() -> Vec<alloc::string::String> {
         .collect()
 }
 
-/// Reports an event of a source without a key of its own (`waitkey`): a packet for a socket, a
-/// pipe written or closed. `src` says who reports it (`/proc/ultar/gruppen`, line `ereignisse`).
-pub fn bump_from(src: crate::kernspeed::Src) {
-    crate::waitkey::Key::UNSORTED.changed(src);
+/// The key threads waiting for socket `id` watch (`waitkey`): moved by every change a waiter can
+/// see – data or a datagram in, a connection to accept, the connection up, acknowledged (room to
+/// send), ended, reset or timed out. A segment for one socket wakes the waiters of that socket only.
+pub fn key(id: usize) -> crate::waitkey::Key {
+    crate::waitkey::Key::of_id(id as u64)
 }
 
 /// Events of streaming devices passed on and held back by [`bump_paced`].
@@ -1179,8 +1197,7 @@ pub fn paced() -> (u64, u64) {
     (PACED[0].load(Ordering::Relaxed), PACED[1].load(Ordering::Relaxed))
 }
 
-/// How the sources without a key of their own stand (`waitkey`): what a wait for a socket remembers
-/// before it looks.
-pub fn gen() -> crate::waitkey::Seen {
-    crate::waitkey::Key::UNSORTED.seen()
+/// How socket `id` stands (`waitkey`): what a wait for it remembers before it looks at the socket.
+pub fn gen(id: usize) -> crate::waitkey::Seen {
+    key(id).seen()
 }

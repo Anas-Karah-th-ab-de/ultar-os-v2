@@ -1,6 +1,6 @@
 # Ultar kernel – compositor gaps K1–K13, device node modes, input hot-plug
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`fenstertest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); device: `ultar-devd-seat` as user 848 (2026-12-05)
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`fenstertest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); device: `ultar-devd-seat` as user 848 (2026-12-05)
 
 ## Purpose
 
@@ -32,6 +32,12 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
 * `memfd.rs`: `MemObj` = list of pages + size + seals + mapping counters. Pages exist for the whole size (no
   holes; `st_blocks` covers the size – the HAL's "sparse" check passes) and are charged to the memory group of
   the process that grows the object. Largest object 4 GiB.
+* Errors of `MemObj::read` (since 2026-12-05): no memory for the copy → `ENOMEM`; an object backed by a large
+  disk file (`bigfile.rs`) whose disk read fails → `EIO`, or a short read with the bytes before the failing page
+  (the next call reports the error). Before, the rest read as zeros. `mmap(MAP_PRIVATE)` of such an object fails
+  instead of copying less; storing a mapped file (`filemap.rs`, `msync`/`munmap`) stores nothing when the object
+  cannot be read whole, so the file keeps its old bytes. `write` passes `EIO` from reading the pages it touches
+  instead of `ENOMEM`.
 * `paging/shared.rs`: a shared mapping puts the object's pages into the page table without the ownership bit, so
   unmapping or the end of the address space never frees them; `AddrSpace.shared` keeps the object (or the
   framebuffer) per mapping and counts it in the object. `fork` maps the same pages in the child.
@@ -126,5 +132,6 @@ is reduced by pacing, not prevented.
 
 ## Open
 
+* OFFEN-PLAN 3.9 – large files (a, b, d).
 * OFFEN-PLAN 4.6 – virtio-gpu: second scanout, damage regions.
 * OFFEN-PLAN 4.7b – xHCI interrupt switched off (input devices are polled).

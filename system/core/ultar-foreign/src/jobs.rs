@@ -240,6 +240,7 @@ pub(crate) fn confirm(client: &Client, caller: &str, text: Text) -> Result<bool,
         app_id: caller.to_owned(),
         app_name: caller.to_owned(),
         action: text,
+        subject: None,
     };
     match client.call(&ask, Duration::from_millis(CALL_TIMEOUT_MS)) {
         Ok(r) if r.result == AuthResult::Authorized => Ok(true),

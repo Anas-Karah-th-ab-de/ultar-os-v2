@@ -209,6 +209,14 @@ fn confine(plan: &CellPlan) -> Result<(), CellFailure> {
             return Err(CellFailure::Rights);
         }
     }
+    // last: the system call filter (security roadmap S4) – after the view, the ids and the rights,
+    // which need calls the profile forbids; stage 2 and the app inherit it and cannot widen it
+    if let Some(profile) = plan.limits.syscalls {
+        ultar_sys::ultar_syscall_profile(profile).map_err(|_| CellFailure::Rights)?;
+        if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
+            return Err(CellFailure::Rights);
+        }
+    }
     Ok(())
 }
 

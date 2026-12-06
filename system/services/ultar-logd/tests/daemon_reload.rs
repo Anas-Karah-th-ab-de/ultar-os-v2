@@ -1,6 +1,7 @@
 //! Secrets from inherited descriptors, the policy read again on `SIGHUP`,
 //! and a stop while the bus is still awaited (review round 3: R3-K1
-//! runtime side, R3-P1, R3-S1).
+//! runtime side, R3-P1, R3-S1); a changed policy file read again without a
+//! signal and the device's own chain key made at the first start (OFFEN-PLAN 7.8).
 
 mod common;
 
@@ -89,4 +90,74 @@ fn a_stop_while_the_bus_is_awaited_exits_with_zero() {
     let (code, stderr) = stop(child);
     assert_eq!(code, Some(0), "{stderr}");
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
+}
+
+/// A changed policy file is read again without a signal: a revoked `log.read_all` ends
+/// within a few looks (OFFEN-PLAN 7.8).
+#[test]
+fn a_changed_policy_file_is_read_again_without_a_signal() {
+    let world = World::new("policy-look");
+    let child = world.start(&[]);
+    let admin = world.client("admin.support");
+    world.wait_for_key(&admin, "log.bus_joined");
+    let revoked = POLICY.replace(r#", "log.read_all"]"#, "]");
+    // written next to it and renamed over it, as an update replaces a file
+    let fresh = world.path("policy.toml.new");
+    std::fs::write(&fresh, revoked).unwrap();
+    std::fs::rename(&fresh, world.path("policy.toml")).unwrap();
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let reply = world.query(&admin, &Query::default());
+        if reply.records.is_empty() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "still reads everything");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(stop(child).0, Some(0));
+}
+
+/// `--chain-key-create`: the first start makes the device's own key (32 bytes, 0600, the
+/// service's user), the log is keyed with it, a second start keeps it.
+#[test]
+fn the_first_start_makes_the_devices_own_chain_key_and_keeps_it() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let world = World::new("key-create");
+    let keys = world.path("keys");
+    std::fs::create_dir_all(&keys).unwrap();
+    std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let key = keys.join("chain.key");
+    let start = || {
+        let secrets = [
+            "--chain-key-file".as_ref(),
+            key.as_os_str(),
+            "--chain-key-create".as_ref(),
+        ];
+        ready(world.logd_with(Command::new(LOGD), &secrets, &[]))
+    };
+    let child = start();
+    let made = std::fs::read(&key).unwrap();
+    assert_eq!(made.len(), 32);
+    let meta = std::fs::metadata(&key).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    assert_eq!(meta.uid(), ultar_service::effective_uid());
+    assert_eq!(stop(child).0, Some(0));
+    let child = start();
+    assert_eq!(std::fs::read(&key).unwrap(), made, "the key stays");
+    assert_eq!(stop(child).0, Some(0));
+    let verify = |key_file: &std::path::Path| {
+        Command::new(ULOG)
+            .args(["--lang", "en", "verify"])
+            .arg(world.path("log"))
+            .arg("--key-file")
+            .arg(key_file)
+            .output()
+            .unwrap()
+    };
+    let output = verify(&key);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    // another key does not verify this log: the links are HMACs under the device's key
+    let output = verify(&world.path("chain.key"));
+    assert!(!output.status.success());
 }

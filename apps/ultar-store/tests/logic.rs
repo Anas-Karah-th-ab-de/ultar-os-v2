@@ -243,7 +243,7 @@ fn install_progress_open_remove_happy_path() {
     // Install Media (id has a package file in the catalogue).
     let cmds = s.act(StoreAction::Install("media".into()));
     assert!(
-        matches!(&cmds[0], Command::Install { app, path } if app == "media" && path.starts_with("/stick/"))
+        matches!(&cmds[0], Command::Install { app, path, .. } if app == "media" && path.starts_with("/stick/"))
     );
     s.event(StoreEvent::Progress {
         app: "media".into(),

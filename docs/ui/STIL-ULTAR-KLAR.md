@@ -1,6 +1,8 @@
 # Stil „Ultar Klar“
 
-KM Code Craft · Stand 05.12.2026 · Grundlage: `claude/UI-UMBAU-PLAN.md` §3 · einzige Wertequelle: `design/tokens.toml` (v2)
+Stand: 05.12.2026 · geprüft gegen `main` e1545925 · Art: Regel · Gilt: ja
+
+KM Code Craft · Grundlage: `claude/UI-UMBAU-PLAN.md` §3 · einzige Wertequelle: `design/tokens.toml` (v2)
 
 Schlicht, ruhig, präzise – und Sicherheit ist sichtbar. Drei Grundsätze:
 

@@ -18,6 +18,7 @@ use ultar_bus::messages::session::{SessionOutcome, SignOut};
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListRequest, PanelInfo, RiskInfo, Set, SettingValue,
 };
+use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::messages::volumes::{Eject, EjectOutcome, Usage};
 use ultar_bus::{Message, Topic};
 
@@ -172,14 +173,19 @@ impl BusTools<'_> {
         let Some(value) = value_of(&item.kind, value) else {
             return done(false, &format!("accepted: {}", accepted(&item.kind)));
         };
-        // the person sees which setting gets which value, not only that "a setting" changes
-        if SENSITIVE_PANELS.contains(&panel.as_str())
-            && !self.confirmed_for("setting_set", &[key, shown_value])
-        {
-            return (
-                StepOutcome::NotConfirmed,
-                "the person did not confirm".to_owned(),
-            );
+        // the person sees which setting gets which value, not only that "a setting" changes;
+        // the grant is spent for exactly that key and value
+        if SENSITIVE_PANELS.contains(&panel.as_str()) {
+            let action = ActionSubject::new("setting_set", &[("key", key), ("value", shown_value)]);
+            if !self
+                .confirmed_for(&action)
+                .is_some_and(|approval| approval.spend(&action))
+            {
+                return (
+                    StepOutcome::NotConfirmed,
+                    "the person did not confirm".to_owned(),
+                );
+            }
         }
         let set = Set {
             key: key.to_owned(),

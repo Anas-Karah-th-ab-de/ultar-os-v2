@@ -40,6 +40,8 @@ pub struct Cover<'a> {
     pub emergency: bool,
     /// The system proved encryption and the start chain (`security.state`): the line shows.
     pub secure: bool,
+    /// The developer access over SSH is on (`security.state`, OFFEN-PLAN 7.6): the line shows.
+    pub ssh: bool,
 }
 
 /// Builds the cover from the shell's model.
@@ -56,6 +58,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         camera: true,
         emergency: m.hardware.modem,
         secure: m.status.signs.lock_line(),
+        ssh: m.status.signs.ssh_line(),
     };
     cover(b, root, &c)
 }
@@ -88,6 +91,12 @@ pub fn cover(b: &mut Builder<'_>, root: NodeId, c: &Cover<'_>) -> Result<(), UiE
     }
     if c.secure {
         secure_line(b, main)?;
+    }
+    if c.ssh {
+        let text = Text::new(Label::key("mobile.lock.ssh"))
+            .spec(TextSpec::new(TypeSize::S13))
+            .color(ColorRole::Warning);
+        b.add(main, text, Sizing::AUTO)?;
     }
     Ok(())
 }

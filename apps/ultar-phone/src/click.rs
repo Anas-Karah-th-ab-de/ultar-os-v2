@@ -75,8 +75,6 @@ pub enum Click {
     Page,
     /// A ready message of the "decline with message" dialog (index).
     Text(usize),
-    /// Confirms screen sharing.
-    ShareConfirm(u32),
     /// Closes the open dialog or sheet.
     CloseDialog,
     /// Shows the person's contacts beside the dial pad (wide surfaces; the compact

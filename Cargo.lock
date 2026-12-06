@@ -8674,6 +8674,7 @@ version = "0.9.0"
 dependencies = [
  "postcard",
  "serde",
+ "sha2 0.10.9",
  "toml 0.8.23",
  "ultar-i18n",
  "ultar-sys",
@@ -8810,6 +8811,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "ultar-brand",
  "ultar-i18n",
  "ultar-pkg",
  "ultar-vpn",
@@ -8869,6 +8871,7 @@ dependencies = [
  "ultar-compositor",
  "ultar-dialog-core",
  "ultar-hal",
+ "ultar-hal-system",
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
@@ -8902,6 +8905,7 @@ dependencies = [
 name = "ultar-dialog-core"
 version = "0.9.0"
 dependencies = [
+ "getrandom 0.2.17",
  "ultar-bus",
 ]
 
@@ -9070,6 +9074,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-vk"
+version = "0.9.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "memmap2",
+]
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.0"
 dependencies = [
@@ -9108,9 +9121,9 @@ version = "0.9.0"
 name = "ultar-infer"
 version = "0.9.0"
 dependencies = [
- "ash",
+ "bytemuck",
  "half",
- "memmap2",
+ "ultar-hal-vk",
  "unicode-properties",
 ]
 
@@ -9224,6 +9237,7 @@ dependencies = [
 name = "ultar-logd"
 version = "0.9.0"
 dependencies = [
+ "getrandom 0.2.17",
  "sha2 0.10.9",
  "toml 0.8.23",
  "ultar-bus",
@@ -9756,7 +9770,12 @@ name = "ultar-sys"
 version = "0.9.0"
 dependencies = [
  "rustix",
+ "ultar-sysfilter",
 ]
+
+[[package]]
+name = "ultar-sysfilter"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-telegram"
@@ -9872,6 +9891,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-verity"
+version = "0.9.0"
+dependencies = [
+ "ed25519-dalek 2.2.0",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "ultar-voiced"
 version = "0.8.0"
 dependencies = [
@@ -9940,6 +9967,7 @@ dependencies = [
  "rustls-graviola",
  "rustls-rustcrypto",
  "ultar-brand",
+ "ultar-bus",
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-playback",
@@ -9962,6 +9990,10 @@ dependencies = [
  "ultar-sprache",
  "ureq 2.12.1",
 ]
+
+[[package]]
+name = "ultar-zufall"
+version = "0.9.0"
 
 [[package]]
 name = "uncased"

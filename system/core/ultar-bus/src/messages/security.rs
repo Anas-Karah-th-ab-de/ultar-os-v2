@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 /// `security.state` – what the system proved (retained). `None`: not proven (the check did
 /// not run, is not built yet, or its service did not report); `Some(false)`: proven absent
 /// or failed. Version 2: ultar-init also folds in the updater's state and the setting for
-/// unsigned packages, so the lock screen and the shield need this one topic.
+/// unsigned packages, so the lock screen and the shield need this one topic. Version 3: and the
+/// developer access's switch (`ssh.state`), which the lock screen names while it is on.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct SecurityFacts {
     /// The data partition is a LUKS2 volume and was opened at start.
@@ -27,10 +28,12 @@ pub struct SecurityFacts {
     pub update: Option<UpdateHint>,
     /// `privacy.allow_unsigned_packages` as settingsd reports it.
     pub unsigned_allowed: Option<bool>,
+    /// The developer access over SSH is switched on (`ssh.state` of its switch; version 3).
+    pub ssh: Option<bool>,
 }
 
 impl Message for SecurityFacts {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 impl Topic for SecurityFacts {
@@ -155,6 +158,12 @@ pub fn lock_line(facts: Option<&SecurityFacts>) -> bool {
     facts.is_some_and(|f| f.encrypted == Some(true) && f.boot_verified == Some(true))
 }
 
+/// Whether the lock screen says "SSH access on" (OFFEN-PLAN 7.6): only when the switch reported
+/// it on – a root shell over the network is never left unnamed while it may be open.
+pub fn ssh_line(facts: Option<&SecurityFacts>) -> bool {
+    facts.is_some_and(|f| f.ssh == Some(true))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +188,11 @@ mod tests {
             ..half
         };
         assert!(lock_line(Some(&both)));
+        assert!(!ssh_line(Some(&both)) && !ssh_line(None));
+        assert!(ssh_line(Some(&SecurityFacts {
+            ssh: Some(true),
+            ..both
+        })));
         assert_eq!(
             decode::<SecurityFacts>(&encode(&both).unwrap()).unwrap(),
             both
