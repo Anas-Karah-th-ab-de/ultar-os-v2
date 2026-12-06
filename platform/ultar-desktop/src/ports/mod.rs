@@ -52,8 +52,12 @@ pub trait SettingsPort: Send + Sync {
 pub trait LauncherPort: Send + Sync {
     /// Starts an app's window or opens `open` in it (`launcher.start` version 2); `token`
     /// lets its first window take the focus. `Refused` when the app does not declare the
-    /// URI's scheme or cannot take it while it runs (launcher errors 11 and 12).
-    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<(), PortError>;
+    /// URI's scheme or cannot take it while it runs (launcher errors 11 and 12). `true`: the
+    /// app was running already (nothing was started).
+    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<bool, PortError>;
+    /// Ends the app's window program (`launcher.stop`; the launcher ends it, after its grace time
+    /// by force).
+    fn stop(&self, app: &str) -> Result<(), PortError>;
     /// The installed apps' ids (`launcher.list`).
     fn installed(&self) -> Result<Vec<String>, PortError>;
     /// The app that opens `uri` by default (`launcher.resolve`: `apps.default.*`, only an

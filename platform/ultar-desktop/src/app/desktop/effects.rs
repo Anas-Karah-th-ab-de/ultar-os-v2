@@ -72,7 +72,7 @@ impl DesktopApp {
                 // The click's activation token first; the launch follows its answer.
                 let asked = self.host.request_activation()?;
                 let deadline = self.now_ms() + if asked { TOKEN_WAIT_MS } else { 0 };
-                self.pending = Some((app.clone(), open.clone(), deadline));
+                self.starts.pending = Some((app.clone(), open.clone(), deadline));
                 self.launch_due(None)?;
             }
             Effect::Window(id, action) => {
@@ -294,6 +294,7 @@ impl DesktopApp {
     /// Starts the waiting app when its token came or its wait is over.
     pub(super) fn launch_due(&mut self, token: Option<u64>) -> Result<(), AppError> {
         let due = self
+            .starts
             .pending
             .as_ref()
             .is_some_and(|(_, _, deadline)| token.is_some() || self.now_ms() >= *deadline);
@@ -301,9 +302,9 @@ impl DesktopApp {
             return Ok(());
         }
         let now = self.now_ms();
-        if let (Some((app, open, _)), Some(link)) = (self.pending.take(), &self.link) {
+        if let (Some((app, open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
             match link.ports.start(&app, &open, token.filter(|t| *t != 0)) {
-                Ok(()) => {}
+                Ok(already) => self.started(&app, &open, already),
                 // The app cannot take that place: say so (the launcher stays usable).
                 Err(PortError::Refused) => {
                     self.shell.d.notes.post_local(&app, now);
