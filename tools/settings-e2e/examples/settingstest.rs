@@ -113,6 +113,29 @@ fn texts(app: &mut App) -> Vec<String> {
         .collect()
 }
 
+/// The rows of `panel` the page shows are on screen; a panel that shows none (rows that apply
+/// to other devices, e.g. mobile data without a modem) says so instead of an empty page.
+fn panel_rows(app: &mut App, panel: &str) -> Result<(), String> {
+    let first = app.state.shown_rows(panel).first().map(|(i, _)| *i);
+    match first {
+        Some(i) if app.view.node(Act::PanelItem(i)).is_none() => Err("no rows".into()),
+        Some(_) => Ok(()),
+        None if ultar_settings::view::has_top(panel) => Ok(()),
+        None => {
+            let empty = app
+                .ui
+                .translator()
+                .t("app.settings.panel.planned_only")
+                .into_owned();
+            if texts(app).contains(&empty) {
+                Ok(())
+            } else {
+                Err("no rows and no empty state".into())
+            }
+        }
+    }
+}
+
 /// Opens one area in a running app and checks its page.
 fn page(app: &mut App, lang: Lang, area: usize) -> Result<(), String> {
     let id = AREAS[area].id;
@@ -126,11 +149,9 @@ fn page(app: &mut App, lang: Lang, area: usize) -> Result<(), String> {
         tr.t("app.settings.no_service").into_owned(),
         tr.t("app.settings.no_service.sub").into_owned(),
     ];
-    if let PageKind::Panel(_) = app.state.page() {
+    if let PageKind::Panel(panel) = app.state.page() {
         banned.push(tr.t("app.settings.panel.unavailable").into_owned());
-        if app.view.node(Act::PanelItem(0)).is_none() {
-            return Err(what("no rows"));
-        }
+        panel_rows(app, panel).map_err(|e| what(&e))?;
     }
     for text in texts(app) {
         if banned.contains(&text) {
@@ -218,17 +239,16 @@ fn sidebar(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
         .iter()
         .position(|i| i.key == "sharing.screen")
         .ok_or("sharing.screen row")?;
-    // Nothing shares the screen in this version: the switch says so and stores nothing.
-    let switch = app.view.node(Act::PanelItem(row)).ok_or("switch")?;
-    let note = app
-        .ui
-        .translator()
-        .t("app.settings.panel.not_yet")
-        .into_owned();
-    if !app.ui.is_disabled(switch) || !texts(&mut app).contains(&note) {
+    // Nothing shares the screen in this version: its row is not offered (only the developer
+    // option „show planned settings" lists it, disabled), and nothing is stored.
+    if app
+        .state
+        .shown_rows("sharing")
+        .iter()
+        .any(|(i, _)| *i == row)
+    {
         return Err("screen sharing is offered although nothing follows it".into());
     }
-    click(&mut app, switch)?;
     let get = Get {
         key: "sharing.screen".into(),
     };
@@ -238,9 +258,7 @@ fn sidebar(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     if value.value != Some(SettingValue::Flag(false)) {
         return Err(format!("sharing.screen is {:?}", value.value));
     }
-    println!(
-        "SETTINGS: grouped sidebar, search \"ssh\" -> Sharing, screen sharing disabled with its note"
-    );
+    println!("SETTINGS: grouped sidebar, search \"ssh\" -> Sharing, screen sharing not offered");
     Ok(())
 }
 

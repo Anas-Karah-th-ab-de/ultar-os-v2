@@ -12,6 +12,17 @@ use groups_world::wide;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 
+/// A click on the (disabled) screen sharing switch stores nothing.
+fn screen_switch_stores_nothing(
+    world: &ultar_settings::service::fake::Shared,
+    app: &mut ultar_settings::App,
+) {
+    world.borrow_mut().log.clear();
+    let screen = app.view.node(Act::PanelItem(5)).expect("screen switch");
+    click(app, screen);
+    assert!(log(world).is_empty(), "{:?}", log(world));
+}
+
 #[test]
 fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
     let world = world();
@@ -25,14 +36,16 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
             .into_owned();
         // Normal view: only the rows that take effect, no note anywhere (R2).
         assert!(!texts(&mut app).contains(&note), "{lang:?}");
-        for index in 0..7 {
+        for index in 0..6 {
             assert!(
                 app.view.node(Act::PanelItem(index)).is_none(),
                 "{lang:?}: planned row {index} is shown"
             );
         }
         let developer = app.view.node(Act::PanelItem(8)).expect("developer option");
-        assert!(app.view.node(Act::PanelItem(7)).is_some(), "remote control");
+        // SSH (6) and the remote control (7): ultar-sshd follows them
+        let sshd = [6, 7].map(|i| app.view.node(Act::PanelItem(i)).is_some());
+        assert_eq!(sshd, [true, true], "{lang:?}: ssh, remote control");
         // The developer option shows them, at once: disabled, each with its note.
         click(&mut app, developer);
         assert_eq!(
@@ -43,19 +56,15 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
         let mut app = wide(&world, lang, "sharing");
         let shown = texts(&mut app);
         let notes = shown.iter().filter(|t| **t == note).count();
-        assert!(notes >= 7, "{lang:?}: a note on every row, found {notes}");
-        for index in 0..7 {
+        assert!(notes >= 6, "{lang:?}: a note on every row, found {notes}");
+        for index in 0..6 {
             let control = app.view.node(Act::PanelItem(index)).expect("control");
             assert!(
                 app.ui.is_disabled(control),
                 "{lang:?}: row {index} is enabled"
             );
         }
-        // A click on the screen sharing switch stores nothing.
-        world.borrow_mut().log.clear();
-        let screen = app.view.node(Act::PanelItem(5)).expect("screen switch");
-        click(&mut app, screen);
-        assert!(log(&world).is_empty(), "{:?}", log(&world));
+        screen_switch_stores_nothing(&world, &mut app);
     }
     // Mouse: scrolling direction reaches the compositor; touchpad gestures (nothing follows
     // them yet) are hidden in the normal view.

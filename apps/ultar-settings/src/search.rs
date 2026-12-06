@@ -76,6 +76,16 @@ fn letters(folded: &str) -> String {
     folded.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
+/// Byte offsets where a word of folded text begins (after a space or a sign).
+fn word_starts(folded: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut before = None;
+    folded.char_indices().filter_map(move |(at, c)| {
+        let starts = c.is_alphanumeric() && !before.is_some_and(char::is_alphanumeric);
+        before = Some(c);
+        starts.then_some(at)
+    })
+}
+
 /// A prepared query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
@@ -97,7 +107,10 @@ impl Query {
         if folded.contains(&self.folded) {
             return true;
         }
-        letters(&folded).contains(&self.joined)
+        // "wi fi" and "wi-fi" are "wifi", but only from the start of a word: "ssh" is not in
+        // "press shortcut"
+        let found = word_starts(&folded).any(|at| letters(&folded[at..]).starts_with(&self.joined));
+        found
     }
 }
 

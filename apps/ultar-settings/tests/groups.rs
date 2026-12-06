@@ -139,9 +139,10 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     let mut app = wide(&world, Lang::En, "displays");
     let search = app.view.search.expect("search");
     click(&mut app, search);
-    // A planned row is not found in the normal view: "Remote login (SSH)".
+    // A row ultar-sshd follows: "Remote login (SSH)" on Sharing, and nothing where the letters
+    // only run across two words ("Press shortcut keys" on Accessibility).
     type_text(&mut app, "ssh");
-    assert!(app.view.nav_areas.is_empty(), "{:?}", app.view.nav_areas);
+    assert_eq!(app.view.nav_areas, vec![index_of("sharing").unwrap()]);
     for _ in 0..3 {
         key(&mut app, Key::Backspace);
     }
