@@ -194,14 +194,19 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if use_alt && alt.flags & SS_AUTODISARM != 0 {
         p.altstack = proc::AltStack::default();
     }
-    f.rip = act.handler;
+    enter_handler(f, act.handler, sig, frame);
+    Ok(true)
+}
+
+/// Stellt `f` auf den Handler um: Rahmen als Stapel, (sig, siginfo, ucontext) als Argumente, DF aus.
+fn enter_handler(f: &mut TrapFrame, handler: u64, sig: u64, frame: u64) {
+    f.rip = handler;
     f.rsp = frame;
     f.rdi = sig;
     f.rsi = frame + INFO as u64;
     f.rdx = frame + UC as u64;
     f.rax = 0;
     f.rflags &= !0x400; // DF
-    Ok(true)
 }
 
 /// Den vom Programm zurückgegebenen Sicherungsbereich so beschneiden, dass `fxrstor`/`xrstor` keinen #GP auslösen:

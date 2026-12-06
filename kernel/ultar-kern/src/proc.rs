@@ -618,7 +618,7 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         let filesz = u64le(p, 32) as usize;
         let memsz = u64le(p, 40);
         if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
-            return Err("Programmadresse außerhalb des Benutzerfensters");
+            return Err(OUTSIDE_USER);
         }
         // addresses and sizes come from the file: a relocatable program must stay in the upper user
         // area (below it lies the kernel's identity map, which a user page would replace in this
@@ -645,6 +645,9 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
     }
     Ok((top, phdr))
 }
+
+/// Ein Programmteil oder sein Eintrittspunkt liegt außerhalb des Benutzerfensters.
+const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
 /// ELF64-Programm laden (statisch: ET_EXEC im Fenster 4 MB–256 MB oder PIE; dynamisch: mit ld.so aus dem
 /// Dateibaum) und Stapel mit argv, envp, auxv anlegen
@@ -695,7 +698,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     };
     // an entry point outside the user half: the first return to the program would raise #GP in the kernel
     if entry >= crate::syscall::USER_TOP {
-        return Err("Eintrittspunkt außerhalb der Benutzerhälfte");
+        return Err(OUTSIDE_USER);
     }
     let brk = (top + 4095) & !4095;
     // a fixed-address program's break grows only inside the window its segments lie in
