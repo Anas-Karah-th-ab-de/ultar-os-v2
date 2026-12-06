@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05; start-image signature and rescue image `tools/kern-test/startbild-signatur.sh`, 17 checks, 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; start-image signature and rescue image `tools/kern-test/startbild-signatur.sh`, 17 checks, 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -214,7 +214,7 @@ loader's two shared functions, for tests and VMs without the loader).
 | `ultar-update` | all previous suites + config (1) + `partctl` unit (3) + `tests/partition_backend.rs` (8): full cycle, fallback after 3 attempts, failed health check, power loss at **every** checkpoint of apply+commit, torn table write, refusals, legacy layouts, slot records |
 | `cargo test -p ultar-update -p ultar-slots` | 273 passed, 0 failed – 3 of 3 runs (on 6e4854d) |
 | A/B gate in QEMU (`ab-test.sh`) | see below |
-| Loader time | entry → `StartImage` (TSC ticks passed in the load options, converted by the kernel: `[boot] slot a, loader N us`). Until 2026-12-05 the gate asserted a median < 50 ms; QEMU TCG without KVM on a shared 2-core host gave 10–45 ms per start (median ≈ 15–20 ms), reading 2 MiB through emulated NVMe and the firmware's `LoadImage` dominating. Since the start-image signature the loader reads and hashes the whole kernel (about 4.5 MiB, portable SHA-256, which TCG emulates slowly): `startbild-signatur.sh` measured 277–948 ms (06.12.2026), so the gate's budget is now a median < 1.5 s (`abtest.py` `LOADER_BUDGET_US`). Not measured on hardware or KVM. |
+| Loader time | entry → `StartImage` (TSC ticks passed in the load options, converted by the kernel: `[boot] slot a, loader N us`). Until 2026-12-05 the gate asserted a median < 50 ms; QEMU TCG without KVM on a shared 2-core host gave 10–45 ms per start (median ≈ 15–20 ms), reading 2 MiB through emulated NVMe and the firmware's `LoadImage` dominating. Since the start-image signature the loader reads and hashes the whole kernel (about 4.5 MiB, portable SHA-256, which TCG emulates slowly): `startbild-signatur.sh` measured 277–948 ms (06.12.2026), so the gate's budget is now a median < 1.5 s (`abtest.py` `LOADER_BUDGET_US`); the A/B gate of 2026-12-06 measured a median of 289 ms (min 238, max 522 ms over 15 starts). Not measured on hardware or KVM. |
 
 The gate (`AB-TEST: ALLES OK (n checks)`): installation with `ultar-install-headless` under the service manager (the wizard and writing engine of `ultar-installer-ui`, A/B layout; `docs/integration/installer-boot.md`) on NVMe → slot A,
 raw rules (running slot `EBUSY`, other slot writable + fsync, table readable) → `ultar-updated` +
@@ -259,6 +259,11 @@ fails with ENOSPC.
 The loader's write-back cut: kill points are timed from the firmware's "BdsDxe: starting" line; whether a cut
 fell before, during or after the table write is not observable from outside, the gate checks the invariant (one
 valid copy, correct start) after each cut.
+
+Run 2026-12-06 (branch `offen/p3-startkette`, QEMU 8.2 TCG, 2 cores): with the laboratory loader and every kernel
+(also the panicking one of C, inside the updates and on the medium) carrying a start-image signature of the development
+key, `RESCUE.EFI` on the start partition: `AB-TEST: ALLES OK (58 checks)` in 21 minutes; `installer-e2e.sh` (graphical
+installation, then the installed disk starts through the loader with the signed slot kernel): `INSTALLER: ALLES OK`.
 
 After the removal of the kernel's installer the gate installs with `ultar-install-headless` (commit c26553c4);
 the last recorded result is in `docs/STAND.md` (AB-TEST 44 checks, QEMU). On the Beelink the start through the
