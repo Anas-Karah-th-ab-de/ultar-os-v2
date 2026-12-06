@@ -73,6 +73,7 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
 pub fn dma_probe() -> Option<bool> {
     let mut g = RNG.lock();
     let r = g.as_mut()?;
+    // NOT-DMA: on purpose outside the device's domain - the check proves the device cannot reach it
     let page = crate::mem::alloc_pages(1)?;
     // SAFETY: a page just allocated for this check, identity-mapped, 4096 bytes.
     unsafe { core::ptr::write_bytes(page as *mut u8, 0xa5, 4096) };

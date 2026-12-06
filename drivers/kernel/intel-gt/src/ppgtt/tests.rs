@@ -255,3 +255,30 @@ fn scratch_space_takes_2mib_pages() {
     );
     assert!(pt.is_null(&mut m, 3 << 21));
 }
+
+#[test]
+fn mapped_names_the_memory_behind_every_address_once() {
+    let mut m = Mem::default();
+    let mut pt = Ppgtt::new_scratch(&mut m).unwrap();
+    assert!(pt.mapped(&mut m).is_empty(), "null entries are no memory");
+    // two separate pages, then the same memory again at another address
+    pt.map(&mut m, 0x10_0000, &[0x7000, 0x8000]).unwrap();
+    pt.map(&mut m, 0x40_0000, &[0x7000]).unwrap();
+    // a 2 MiB entry with the third cache bit (bit 12) set
+    let phys: Vec<u64> = (0..512).map(|k| 0x4000_0000 + k * PAGE).collect();
+    assert_eq!(pt.map_cached(&mut m, 5 * MIB2, &phys, 4), Ok(1));
+    assert_eq!(
+        pt.mapped(&mut m),
+        vec![(7, 8), (7, 7), (0x4_0000, 0x4_01ff)]
+    );
+    // a page out of the middle of the 2 MiB entry: the rest stays, in two runs
+    pt.unmap(&mut m, 5 * MIB2 + 10 * PAGE, 1).unwrap();
+    pt.unmap(&mut m, 0x10_0000, 2).unwrap();
+    assert_eq!(
+        pt.mapped(&mut m),
+        vec![(7, 7), (0x4_0000, 0x4_0009), (0x4_000b, 0x4_01ff)]
+    );
+    pt.unmap(&mut m, 0x40_0000, 1).unwrap();
+    pt.unmap(&mut m, 5 * MIB2, 512).unwrap();
+    assert!(pt.mapped(&mut m).is_empty());
+}

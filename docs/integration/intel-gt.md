@@ -1,6 +1,6 @@
 # Intel GT driver – render and compute side of the integrated GPU (Ultar kernel)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (Beelink bare metal since 2026-12-02: `GuC 70.53.0 running with command buffers`, `/dev/dri/renderD128`; stages G0–G5 through VFIO, 2026-11-24/25)
+Status: 2026-12-06 · checked against `main` 4eee87dd (item 7 under „Behaviour and limits“: 8faa4d00, branch `claude/project-thread-nf9tvo`) · Evidence: device (Beelink bare metal since 2026-12-02: `GuC 70.53.0 running with command buffers`, `/dev/dri/renderD128`; stages G0–G5 through VFIO, 2026-11-24/25)
 
 ## Purpose
 
@@ -147,6 +147,14 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
    `\ultar\intel-display`): when the display driver is not driven, nothing of the GT is touched.
    The text of 2026-11-25 said the GuC is loaded only by the self test; since 2026-12-02 it runs after a normal
    start on the Beelink.
+7. **DMA isolation (since 2026-12-06, `iommu.md` V2b).** The GPU's VT-d domain holds only the driver's own pages
+   (GGTT buffers, PPGTT tables, scratch page; `iommu::dma_alloc`) and the program memory currently bound: `VM_BIND`
+   map enters the memory behind the binding into the domain (`iommu::dma_map`, merged runs, one invalidation) before
+   the PPGTT entries are written; unmap and `VM_DESTROY` remove it after the GPU's TLB invalidation
+   (`PPGTT::mapped` names every page of an address space once). An IOTLB invalidation the VT-d unit does not confirm
+   makes unmap fail with `EBUSY` and turns off bus mastering of the GPU until the next start. Framebuffer pages in
+   stolen memory (GGTT bit 1) are offsets, not RAM, and are never treated as program memory (`gt_userptr.rs`).
+   Built and host-tested (142 tests); not run on the Beelink yet (`TREIBER-STAND.md` B14).
 
 ## Verification
 

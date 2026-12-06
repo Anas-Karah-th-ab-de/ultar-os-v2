@@ -185,6 +185,12 @@ fn outputs_of(vbt_img: Option<&[u8]>, plat: &Platform) -> (Vec<Output>, bool) {
 }
 
 impl Device {
+    /// The device for the IOMMU: every buffer the display engine or the GT reaches is entered into
+    /// its domain (`iommu::dma_alloc`, `iommu::dma_map`).
+    pub fn dma_dev(&self) -> crate::iommu::DmaDev {
+        crate::iommu::DmaDev::at(self.pci.0, self.pci.1, self.pci.2)
+    }
+
     /// Takes over what the firmware runs, without changing what is on the screen. On failure
     /// the DC state setting is put back and nothing else was written.
     pub fn takeover(
@@ -202,7 +208,7 @@ impl Device {
         } else {
             0
         };
-        match Self::take(&mut mmio, &plat, aperture) {
+        match Self::take(&mut mmio, &plat, aperture, pci) {
             Ok(t) => Ok(Self::assemble(
                 mmio,
                 plat,
@@ -226,6 +232,7 @@ impl Device {
         mmio: &mut Mmio,
         plat: &Platform,
         aperture: Option<(u64, u64)>,
+        pci: (u8, u8, u8),
     ) -> Result<Taken, Error> {
         let wells = mmio.read(power::PWR_WELL_CTL2);
         let found = readout::read_all(mmio, plat)?;
@@ -251,12 +258,14 @@ impl Device {
         };
         // one zeroed page behind every unused entry of the window (i915 does the same: the
         // display prefetches past a surface, older parts ignore the valid bit)
-        let page = crate::mem::alloc_pages(1).ok_or(Error::NoSpace)?;
+        // (DMA memory of the device: the display reads it through every unused entry)
+        let dma = crate::iommu::DmaDev::at(pci.0, pci.1, pci.2);
+        let page = crate::iommu::dma_alloc(dma, 1).ok_or(Error::NoSpace)?;
         super::buffer::flush(page, 4096);
         let scratch = match ggtt::pte(page, pte_attrs) {
             Ok(s) => s,
             Err(e) => {
-                crate::mem::free_run(page, 1);
+                crate::iommu::dma_free(page, 1);
                 return Err(e);
             }
         };

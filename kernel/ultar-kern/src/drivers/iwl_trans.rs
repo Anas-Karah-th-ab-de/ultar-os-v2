@@ -32,6 +32,8 @@ const FIRST_TB: usize = 20;
 
 pub(super) struct Hw {
     pub(super) bar: u64,
+    /// The card for the IOMMU: every buffer of [`dma`] goes into its domain only.
+    pub(super) dma: crate::iommu::DmaDev,
 }
 
 impl Hw {
@@ -86,9 +88,11 @@ impl Hw {
     }
 }
 
-/// Zusammenhängende, genullte Kern-Seiten für DMA (identisch abgebildet: Adresse = Gerätadresse).
-pub(super) fn dma(bytes: usize) -> Result<u64, String> {
-    crate::mem::alloc_pages(bytes.div_ceil(4096).max(1)).ok_or_else(|| String::from("no memory"))
+/// Zusammenhängende, genullte Kern-Seiten für DMA (identisch abgebildet: Adresse = Gerätadresse),
+/// eingetragen in die IOMMU-Domäne der Karte `h` – nur sie erreicht sie (`iommu::dma_alloc`). Sie
+/// bleiben bis zum nächsten Start (wie bisher; ein Wiederanlauf teilt neu zu).
+pub(super) fn dma(h: &Hw, bytes: usize) -> Result<u64, String> {
+    crate::iommu::dma_alloc(h.dma, bytes.div_ceil(4096).max(1)).ok_or_else(|| String::from("no memory"))
 }
 
 pub(super) fn put(base: u64, off: usize, bytes: &[u8]) {
@@ -134,12 +138,12 @@ pub(super) struct Rx {
 }
 
 impl Rx {
-    pub(super) fn alloc() -> Result<Rx, String> {
+    pub(super) fn alloc(h: &Hw) -> Result<Rx, String> {
         Ok(Rx {
-            bd: dma(RX_SLOTS * 16)?,
-            used: dma(RX_SLOTS * 4)?,
-            stts: dma(64)?,
-            bufs: (0..RX_BUFS).map(|_| dma(4096)).collect::<Result<_, _>>()?,
+            bd: dma(h, RX_SLOTS * 16)?,
+            used: dma(h, RX_SLOTS * 4)?,
+            stts: dma(h, 64)?,
+            bufs: (0..RX_BUFS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
             read: 0,
             write: 0,
         })
@@ -201,12 +205,12 @@ pub(super) struct TxQ {
 
 impl TxQ {
     /// Speicher für eine Warteschlange; die Firmware erfährt die Adressen über `SCD_QUEUE_CONFIG_CMD`.
-    pub(super) fn alloc() -> Result<TxQ, String> {
+    pub(super) fn alloc(h: &Hw) -> Result<TxQ, String> {
         Ok(TxQ {
             id: 0,
-            tfd: dma(TX_SLOTS * 256)?,
-            bc: dma(BC_ENTRIES * 2)?,
-            bufs: (0..TX_SLOTS).map(|_| dma(4096)).collect::<Result<_, _>>()?,
+            tfd: dma(h, TX_SLOTS * 256)?,
+            bc: dma(h, BC_ENTRIES * 2)?,
+            bufs: (0..TX_SLOTS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
             write: 0,
             inflight: 0,
         })
@@ -283,7 +287,7 @@ pub struct Trans {
 
 impl Trans {
     pub(super) fn new(h: Hw, rx: Rx, cmdq: u64) -> Result<Trans, String> {
-        let bufs = (0..CMD_SLOTS).map(|_| dma(4096)).collect::<Result<_, _>>()?;
+        let bufs = (0..CMD_SLOTS).map(|_| dma(&h, 4096)).collect::<Result<_, _>>()?;
         Ok(Trans { h, rx, cmd: Cmd { q: cmdq, bufs, write: 0, errs: [0, 0] }, pending: VecDeque::new() })
     }
 

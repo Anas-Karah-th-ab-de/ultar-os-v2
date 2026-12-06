@@ -1,6 +1,6 @@
 # Unabhängige Prüfungen – Befunde und Stand
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Verlauf · Gilt: teilweise – was behoben ist, gilt; offene Reste führt nur `docs/OFFEN-PLAN.md` (Abschnitte 3, 7 und D)
+Stand: 06.12.2026 · geprüft gegen `main` 4eee87dd (Zeile DMA/IOTLB unter „Behoben“: 8faa4d00, Zweig `claude/project-thread-nf9tvo`) · Art: Verlauf · Gilt: teilweise – was behoben ist, gilt; offene Reste führt nur `docs/OFFEN-PLAN.md` (Abschnitte 3, 7 und D)
 
 Befunde vom 23.11.2026 (nach Welle 4), mit dem Code abgeglichen am 02.12.2026 · Drei Prüfer, die den Code nicht
 geschrieben haben, haben versucht, ihn zu brechen. Jeder Befund ist durch einen Test oder durch Lesen belegt.
@@ -11,6 +11,7 @@ sind seitdem behoben; der Abgleich mit dem Code (02.12.2026) steht in `docs/OFFE
 
 | Bereich | Befund | Schwere |
 |---|---|---|
+| Kern | Externe Prüfung 06.12.2026: eine IOTLB-Leerung mit Zeitüberschreitung wurde nur protokolliert, `dma_free` gab den Speicher trotzdem frei (das Gerät hätte über einen alten IOTLB-Eintrag in neu vergebenen Speicher schreiben können); die ausgeführte Granularität (IAIG/CAIG) wurde nie geprüft; fünf Treiber (WLAN, Intel-/NVIDIA-Anzeige, NPU, USB4) erreichten den ganzen RAM. Jetzt: unbestätigte Leerung → Puffer zurückgehalten bzw. Bus-Master aus, Einheit mit unbestätigter globaler Leerung bleibt aus, Übergangsliste leer (`integration/iommu.md` V2b; Host-Test `inval`, QEMU `iommu quarantaene`; am Gerät offen, OFFEN-PLAN 7.12) | schwer |
 | Kern | `mmap(MAP_FIXED)` nahm beliebige Adressen an: eine Zelle ohne Rechte konnte Kern-Speicher überschreiben und den Rechner anhalten | **kritisch** |
 | Kern | `munmap` mit riesiger Länge fror den Rechner ein | schwer |
 | Kern | `ftruncate`/`lseek`+`write`/`F_DUPFD` mit Riesenwerten → Kern-Panik | schwer |

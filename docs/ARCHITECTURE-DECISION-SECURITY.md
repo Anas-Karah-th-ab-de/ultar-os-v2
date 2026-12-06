@@ -57,7 +57,8 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 3. **Rechte sind global, keine Objekt-Capabilities.** Ein Prozess hat ein Recht für alle Objekte seiner Art; einzelne
    Datei-/Geräte-Handles lassen sich nicht weitergeben (`SCM_RIGHTS` fehlt) und nicht von außen entziehen.
 4. **DMA V1 schützt den Kernspeicher nicht.** Jedes Gerät erreicht den ganzen RAM; geschützt sind nur Firmware,
-   SMRAM, MMIO und Speicherlöcher.
+   SMRAM, MMIO und Speicherlöcher. *Stand 06.12.2026: V2 gebaut – jede Gerätedomäne nur mit ihren Puffern,
+   Übergangsliste leer, IOTLB-Leerung fail-closed; QEMU belegt, am Gerät offen (OFFEN-PLAN 7.12, `integration/iommu.md`).*
 5. KPTI fehlt; kein Systemaufruf-Filter; `prlimit` wirkt nicht; keine CPU-Grenzen. *Stand 05.12.2026: der
    Systemaufruf-Filter ist gebaut (S4, `integration/kernel-isolation.md`, OFFEN-PLAN 7.13).*
 6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index (nur die

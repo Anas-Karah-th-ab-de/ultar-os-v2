@@ -1,6 +1,6 @@
 # ultar-check – the repository's quality gate
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (crate tests; `ultar-check all` is run before merges, last run not recorded here)
+Status: 2026-12-06 · checked against `main` 8faa4d00 (rule `dma`: branch `claude/project-thread-nf9tvo`) · Evidence: Linux (crate tests; `ultar-check all` ok on 2026-12-06 with rule `dma`)
 
 ## Purpose
 
@@ -25,6 +25,7 @@ Dependencies: `toml 0.8`, `serde 1` (derive), `serde_json 1`. No `cargo`/shell c
 ```
 ultar-check [options] <command>...
 commands: all | layers | paths | edition | text | size | unsafe | unwrap | logical-layout | linux-calls | budget | brand
+          setting-keys | signs | lang-branch | effects | dma
           baseline   (prints a baseline for the current state as TOML)
 options:  --root <dir>  --format text|json  --baseline <file>  --no-baseline  --target-dir <dir>
           --lang ar|en|de (or env ULTAR_LANG; default Arabic)  --help
@@ -70,6 +71,13 @@ summary line. JSON: `{passed, baselined, violations[], warnings[], notes[], summ
 - **linux-calls** – `Command::new("literal")`. Instead of a fixed tool list, every
   literal program counts except names starting with `ultar-`/`ultar_`; `tools/` and tests are exempt. Reason: a list
   always misses tools (mount, systemctl …). The baseline is the reduction list.
+- **dma** – in `kernel/ultar-kern/src/drivers/` and `kernel/ultar-kern/src/svcdev/`: a path `mem::alloc_pages`,
+  `mem::alloc_page`, `mem::alloc_page_kernel`, `mem::free_run` or `mem::free_page` outside test code, unless a
+  comment with `NOT-DMA:` starts at most 3 lines above. Device memory comes from `iommu::dma_alloc` and goes back
+  through `iommu::dma_free` (out of the device's IOMMU domain before the allocator gets it); a raw page handed to a
+  device lies outside its domain, a raw free leaves the pages reachable by the device. No baseline entries
+  (2026-12-06: the e1000 driver freed its rings this way – fixed; two justified CPU-only pages).
+  Driver model: `docs/integration/treiber-sicherheit.md`.
 - **budget** – `tools/budgets.toml` (`[binaries] name = max_bytes`), looks in `<target>/release/` and
   `<target>/<triple>/release/`. Missing table or unbuilt binary → note, not a failure.
 - **brand** – the product and company identity comes from `system/core/ultar-brand` only (`docs/BRAND.md`).

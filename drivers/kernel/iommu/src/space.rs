@@ -40,6 +40,22 @@ pub fn span(phys: u64, len: u64) -> Option<(u64, u64)> {
     Some((phys >> 12, end >> 12))
 }
 
+/// The runs of 4 KiB pages `(first, last)` (page numbers, inclusive) behind a list of page
+/// addresses, in list order, neighbours that follow each other in memory merged: what a driver
+/// enters for a buffer whose pages it got as a list (a program's buffer). Bits below 4 KiB are
+/// ignored.
+pub fn runs_of(addrs: &[u64]) -> Vec<(u64, u64)> {
+    let mut out: Vec<(u64, u64)> = Vec::new();
+    for &a in addrs {
+        let p = a >> 12;
+        match out.last_mut() {
+            Some(r) if r.1.checked_add(1) == Some(p) => r.1 = p,
+            _ => out.push((p, p)),
+        }
+    }
+    out
+}
+
 impl Space {
     /// An empty space.
     pub const fn new() -> Self {
@@ -183,6 +199,16 @@ impl Space {
         self.segs.iter().map(|s| s.last - s.first + 1).sum()
     }
 
+    /// The mapped pages as runs `(first, last, users)`, ascending; neighbours with the same
+    /// number of users merged. What an owner must take out again when it ends (each run as often
+    /// as it has users).
+    pub fn segments(&self) -> Vec<(u64, u64, u32)> {
+        self.segs
+            .iter()
+            .map(|s| (s.first, s.last, s.refs))
+            .collect()
+    }
+
     /// The mapped pages as runs `(first, last)`, ascending, neighbours merged.
     pub fn runs(&self) -> Vec<(u64, u64)> {
         let mut out: Vec<(u64, u64)> = Vec::new();
@@ -312,5 +338,40 @@ mod tests {
             }
         }
         assert_eq!(s.pages(), 0);
+    }
+
+    #[test]
+    fn runs_of_merges_pages_that_follow_each_other() {
+        assert!(runs_of(&[]).is_empty());
+        assert_eq!(runs_of(&[0x5000]), vec![(5, 5)]);
+        assert_eq!(runs_of(&[0x5000, 0x6000, 0x7000]), vec![(5, 7)]);
+        // a gap, a page twice, and a step back: separate runs in list order
+        assert_eq!(
+            runs_of(&[0x5000, 0x7000, 0x7000, 0x3000]),
+            vec![(5, 5), (7, 7), (7, 7), (3, 3)]
+        );
+        // the offset inside a page does not count
+        assert_eq!(runs_of(&[0x5123, 0x6fff]), vec![(5, 6)]);
+        // the last page of the address space does not overflow
+        assert_eq!(
+            runs_of(&[u64::MAX, 0]),
+            vec![(u64::MAX >> 12, u64::MAX >> 12), (0, 0)]
+        );
+    }
+
+    #[test]
+    fn segments_name_every_page_with_its_users() {
+        let mut s = Space::new();
+        s.add(10, 19);
+        s.add(15, 24);
+        assert_eq!(s.segments(), vec![(10, 14, 1), (15, 19, 2), (20, 24, 1)]);
+        // taking every segment out as often as it has users empties the space
+        for (f, l, refs) in s.segments() {
+            for _ in 0..refs {
+                s.remove(f, l).unwrap();
+            }
+        }
+        assert_eq!(s.pages(), 0);
+        assert!(s.segments().is_empty());
     }
 }

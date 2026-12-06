@@ -87,9 +87,20 @@ fn covering(list: &[(u64, u64, Backing)], addr: u64, end: u64) -> Option<Vec<(u6
     Some(out)
 }
 
-/// The memory page behind aperture address `a` (through its GGTT entry).
+/// "Device memory" in a GGTT entry (graphics 12 and later, Linux `GEN12_GGTT_PTE_LM`): the
+/// address is an offset into the chip's stolen memory, not a page of RAM.
+const PTE_DEVICE_MEMORY: u64 = 1 << 1;
+
+/// The memory page behind aperture address `a` (through its GGTT entry). `None` for a page of
+/// stolen memory (the firmware's picture on bare metal): its entry holds an offset, not a page of
+/// RAM – taken as one, the GPU would reach (and the IOMMU domain would let it reach) whatever RAM
+/// lies at that address.
 fn aperture_page(dev: &mut Device, a: u64) -> Option<u64> {
     let (base, size) = dev.aperture?;
     let off = a.checked_sub(base).filter(|o| *o < size)?;
-    ggtt::pte_page(ggtt::read_pte(&mut dev.mmio, off as u32))
+    let pte = ggtt::read_pte(&mut dev.mmio, off as u32);
+    if pte & PTE_DEVICE_MEMORY != 0 {
+        return None;
+    }
+    ggtt::pte_page(pte)
 }

@@ -82,7 +82,8 @@ impl VramHeap {
     }
 }
 
-/// Contiguous, zeroed system memory suitable for a DMA descriptor or command buffer.
+/// Contiguous, zeroed system memory suitable for a DMA descriptor or command buffer: entered into
+/// the IOMMU domain of the card (`iommu::dma_alloc`), so only this card reaches it.
 pub struct DmaBuffer {
     physical: u64,
     bytes: usize,
@@ -90,12 +91,12 @@ pub struct DmaBuffer {
 }
 
 impl DmaBuffer {
-    pub fn allocate(bytes: usize) -> Result<Self> {
+    pub fn allocate(dev: crate::iommu::DmaDev, bytes: usize) -> Result<Self> {
         if bytes == 0 {
             return Err(Error::InvalidArgument);
         }
         let pages = bytes.div_ceil(crate::mem::PAGE as usize);
-        let physical = crate::mem::alloc_pages(pages).ok_or(Error::NoMemory)?;
+        let physical = crate::iommu::dma_alloc(dev, pages).ok_or(Error::NoMemory)?;
         Ok(Self {
             physical,
             bytes,
@@ -114,7 +115,8 @@ impl DmaBuffer {
 
 impl Drop for DmaBuffer {
     fn drop(&mut self) {
-        crate::mem::free_run(self.physical, self.pages as u64);
+        // out of the card's domain first; held back if the IOMMU does not confirm that
+        crate::iommu::dma_free(self.physical, self.pages);
     }
 }
 
