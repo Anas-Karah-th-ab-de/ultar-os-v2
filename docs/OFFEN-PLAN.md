@@ -81,7 +81,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P6.7 | Schutz vor Prompt Injection | teilweise | Werkzeugausgaben zwischen Marken mit Zufallszahl, Marken-Doppelgänger entschärft (`untrusted.rs`); nach Daten von außen braucht jede Änderung Bestätigung; Injektions-Tests (`tests/injection.rs`) · Wirkung auf echte Modelle nicht gemessen, Abläufe ohne Taint |
 | P6.8 | Audit-Log | teilweise | Jeder Werkzeugschritt als Satz in logd (`audit.rs`), unabhängig von Inkognito; Änderung nur nach angenommenem `intent` (fail closed) · nicht gegen echtes `ultar-logd`/QEMU geprüft; Protokollansicht „Was der Helfer darf“ fehlt |
 | P6.9 | Abbruch und Wiederherstellung | teilweise | `agent.cancel` < 200 ms · kein Rückgängig |
-| P7.1 | Reproduzierbare Builds | teilweise | Toolchain fest, `--locked` · fehlt: `SOURCE_DATE_EPOCH`, Pfade, Vergleich zweier Baue |
+| P7.1 | Reproduzierbare Builds | erledigt (07.12.) | Kern, Lader, 75 Programme, `system.ext4`, Installationsabbild und Zip bitgleich bei anderem Bauort, umask, TZ, LANG (`tools/ci/reproduzierbar.sh`, CI-Job `reproducible` für Kern, Lader, Programme) · Release nur mit demselben `SYSTEM_KEY` gleich; Signaturen vom Release-Server nicht vergleichbar |
 | P7.2 | Vollständige CI/CD | teilweise | sieben Jobs · OS-Release läuft außerhalb der CI |
 | P7.3–7.4 | Branch Protection, Pflicht-Reviews | offen | nicht im Repo; kein `CODEOWNERS` · Einstellung in GitHub durch den Inhaber |
 | P7.5 | Automatische Regressionstests | erledigt | wie P4.9, `ui-regress.sh`, `ui-budgets.yml` |

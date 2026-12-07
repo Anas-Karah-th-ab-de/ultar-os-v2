@@ -20,6 +20,11 @@ VER=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.to
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "BUILD-RELEASE: FEHLER (checkout not clean)"; git status --short | head; exit 1
 fi
+# reproducible release files (P7.1, docs/integration/release.md "Reproducible builds"): the time of the commit for
+# every time stamp, no build paths in the programs (make-vmware.sh sets the rest); tools/ci/reproduzierbar.sh compares
+umask 022
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
+source scripts/baupfad.sh; baupfad_umgebung
 REL=out/release; [ -n "${KEEP_RELEASE:-}" ] || rm -rf "$REL"; mkdir -p "$REL"
 echo "== Ultar OS $VER from $(git rev-parse --short HEAD)"
 # EDITION=phone: the phone edition on the Ultar kernel (x86_64 phones/tablets, QEMU)
@@ -40,7 +45,8 @@ MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
 ROOT=$("$MK" root --image "$UPD/system.ext4") || { echo "BUILD-RELEASE: FEHLER (system.ext4 without verity area)"; exit 1; }
 [[ "$ROOT" =~ ^[0-9a-f]{64}$ ]] || { echo "BUILD-RELEASE: FEHLER (verity root $ROOT)"; exit 1; }
 IFS=. read -r V_MAJ V_MIN V_PAT <<<"$VER"
-NOW=$(date +%s)
+# validity of the manifest from the commit time, not the build time (the release server signs it with its own times)
+NOW=$SOURCE_DATE_EPOCH
 SIGNER=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/uupdate-sign
 [ -x "$SIGNER" ] || { echo "BUILD-RELEASE: FEHLER (uupdate-sign missing)"; exit 1; }
 "$SIGNER" manifest --out "$UPD/manifest.txt" --version "$VER" --rollback-index $((V_MAJ * 1000000 + V_MIN * 1000 + V_PAT)) \
@@ -50,7 +56,7 @@ SIGNER=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/uupdate-sign
   --payload "kernel=$UPD/kernel.efi" --payload "system=$UPD/system.ext4:$ROOT" --lang en >/dev/null
 cp "$SIGNER" "$UPD/uupdate-sign"; cp "$MK" "$UPD/uverity-mk"
 # the release server signs the verity.conf with uverity-sign (sign-verity.sh image, called by publish-update.sh)
-cargo build -q --release -p ultar-secure --bin uverity-sign || { echo "BUILD-RELEASE: FEHLER (uverity-sign)"; exit 1; }
+cargo build -q --locked --release -p ultar-secure --bin uverity-sign || { echo "BUILD-RELEASE: FEHLER (uverity-sign)"; exit 1; }
 cp "${CARGO_TARGET_DIR:-target}/release/uverity-sign" "$UPD/uverity-sign"
 (cd "$UPD" && xz -T0 -6 -k system.ext4 && sha256sum kernel.efi system.ext4 system.ext4.xz manifest.txt uupdate-sign uverity-mk uverity-sign >SHA256SUMS)
 echo "== update payloads and manifest: $UPD"; cat "$UPD/manifest.txt"

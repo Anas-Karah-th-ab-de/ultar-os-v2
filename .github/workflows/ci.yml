@@ -177,6 +177,36 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+  # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/integration/release.md "Reproducible builds"): the release
+  # kernel, the release loader and a set of static programs (with a signed .uap) are built twice from this commit,
+  # in two directories with another umask, time zone, language and CARGO_HOME path; every SHA-256 must match and no
+  # build path may be inside. The whole installation image (two full program builds) is checked by hand:
+  # `bash tools/ci/reproduzierbar.sh abbild`.
+  reproducible:
+    name: Reproducible builds (kernel, loader, programs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain (rust-src for the UEFI builds)
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src
+          rustup default 1.97.0
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: repro-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: repro-${{ runner.os }}-
+
+      - name: Build twice and compare
+        run: JOBS=4 bash tools/ci/reproduzierbar.sh kern lader programme
+
   design-conformance:
     name: Design conformance (artboards vs. implementation)
     runs-on: ubuntu-24.04

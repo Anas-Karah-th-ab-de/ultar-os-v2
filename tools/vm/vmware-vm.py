@@ -265,12 +265,41 @@ def installer(medium, prefix):
     return 0
 
 
+def fixed_cid(path, epoch):
+    """qemu-img writes a random content id (CID) into the descriptor of a .vmdk: one from the file name and
+    SOURCE_DATE_EPOCH instead (same length, so the descriptor keeps its place)."""
+    import hashlib
+    cid = hashlib.sha256(f"ultar-vmdk:{epoch}:{os.path.basename(path)}".encode()).hexdigest()[:8].encode()
+    with open(path, "r+b") as f:
+        head = f.read(1 << 16)
+        m = re.search(rb"\nCID=[0-9a-f]{8}\n", head)
+        if m:
+            f.seek(m.start() + 5)
+            f.write(cid)
+
+
 def pack(folder, out):
+    """The zip of a machine. With SOURCE_DATE_EPOCH (make-vmware.sh) reproducible: entries in name order with
+    that time and fixed modes, fixed .vmdk content ids (docs/integration/release.md)."""
     folder = os.path.normpath(folder)
     top = os.path.basename(folder)
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for name in sorted(os.listdir(folder)):
-            z.write(os.path.join(folder, name), f"{top}/{name}")
+            path = os.path.join(folder, name)
+            if not epoch:
+                z.write(path, f"{top}/{name}")
+                continue
+            if name.endswith(".vmdk"):
+                fixed_cid(path, epoch)
+            info = zipfile.ZipInfo(f"{top}/{name}", time.gmtime(max(int(epoch), 315532800))[:6])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            # Python 3.13 names the slot compress_level, older versions _compresslevel (ubuntu-24.04: 3.12).
+            setattr(info, "compress_level" if hasattr(info, "compress_level") else "_compresslevel", 6)
+            info.external_attr = 0o644 << 16
+            big = os.path.getsize(path) > 0x7FFFFFFF
+            with open(path, "rb") as src, z.open(info, "w", force_zip64=big) as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
     return 0
 
 

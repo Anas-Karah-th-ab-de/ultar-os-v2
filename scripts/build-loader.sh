@@ -9,7 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../kernel/ultar-loader"
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
-env -u CARGO_TARGET_DIR cargo build --release ${LOADER_FEATURES:+--features "$LOADER_FEATURES"}
+# through the fixed build path (reproducible, scripts/baupfad.sh)
+source ../../scripts/baupfad.sh
+(unset CARGO_TARGET_DIR; baupfad_cargo kernel/ultar-loader build --locked --release ${LOADER_FEATURES:+--features "$LOADER_FEATURES"})
 EFI=target/x86_64-unknown-uefi/release/ultar-loader.efi
 ls -la "$EFI"
 case " ${LOADER_FEATURES:-} " in *labor*) LADER_LABOR=1 ;; *) LADER_LABOR=0 ;; esac

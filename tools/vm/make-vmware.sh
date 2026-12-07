@@ -45,6 +45,20 @@ cd "$(dirname "$0")/../.."
 export PATH=$PATH:/usr/sbin:/sbin
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0
+# Reproducible images (P7.1, docs/integration/release.md "Reproducible builds"): every time stamp is the time of
+# the last commit (SOURCE_DATE_EPOCH: mtools, mkfs.vfat --invariant, E2FSPROGS_FAKE_TIME, file times, update.conf),
+# file system ids and GPT GUIDs are derived from it, modes do not follow the umask, and the programs carry no
+# build paths (scripts/baupfad.sh: cargo trim-paths, -ffile-prefix-map for C/C++, --strip-all). tools/ci/reproduzierbar.sh checks it.
+umask 022
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}
+export E2FSPROGS_FAKE_TIME=$SOURCE_DATE_EPOCH
+export TZ=UTC   # FAT stores local times (mtools): the same in every time zone
+source scripts/baupfad.sh; baupfad_umgebung   # trim-paths, C/C++ prefix maps, BAUPFAD_RUSTFLAGS
+# fixed_uuid <name>: a UUID that depends only on the name and SOURCE_DATE_EPOCH
+fixed_uuid() {
+  local h; h=$(printf 'ultar-%s-%s' "$1" "$SOURCE_DATE_EPOCH" | sha256sum | cut -c1-32)
+  printf '%s-%s-4%s-8%s-%s\n' "${h:0:8}" "${h:8:4}" "${h:13:3}" "${h:17:3}" "${h:20:12}"
+}
 export EDITION=${EDITION:-desktop}
 case "$EDITION" in desktop | phone) ;; *) echo "MAKE-VMWARE: FEHLER (EDITION must be desktop or phone)"; exit 1 ;; esac
 NAME=UltarOS-v2
@@ -136,7 +150,7 @@ fi
 UI_ARGS="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$LANG_CODE\""
 APPS="settings:ultar-settings:$UI_ARGS|files:ultar-files:$UI_ARGS|store:ultar-store:|phone:ultar-phone:$UI_ARGS|editor:ultar-editor:$UI_ARGS|pdf:ultar-pdf:$UI_ARGS|doc:ultar-doc:$UI_ARGS|sheet:ultar-sheet:$UI_ARGS|terminal:ultar-terminal:$UI_ARGS|remote:ultar-remote:$UI_ARGS|camera:ultar-camera:$UI_ARGS|images:ultar-images:$UI_ARGS|media:ultar-media:$UI_ARGS|disks:ultar-disks:$UI_ARGS|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$LANG_CODE\""
 if [ -z "${BIN:-}" ]; then
-  RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
+  RUSTFLAGS=$BAUPFAD_RUSTFLAGS cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-audiod -p ultar-mediad \
     -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident \
@@ -306,7 +320,7 @@ arch=x86_64
 edition=$EDITION
 version=$ULTAR_VERSION
 rollback_index=$ROLLBACK_INDEX
-image_time=$(date +%s)
+image_time=$SOURCE_DATE_EPOCH
 roles=kernel,system
 partition_dir=/dev/ultar/part
 running_slot_file=/proc/ultar/boot_slot
@@ -364,18 +378,34 @@ case "${BT_FIRMWARE:-auto}" in
        fail "Intel Bluetooth firmware (tools/vm/bt-firmware.sh, code $btrc)"
      fi ;;
 esac
-# `mke2fs -d` keeps the owners of the source files: the images must not depend on who builds them
+# `mke2fs -d` keeps the owners and the times of the source files (the ctime and the nanoseconds cannot be set in
+# the source tree): the images must not depend on who builds them, nor when
 root_owned() { # image source-dir
-  local cmds; cmds=$(mktemp)
+  local cmds t; cmds=$(mktemp)
   { printf 'sif / uid 0\nsif / gid 0\n'
-    (cd "$2" && find . -mindepth 1 | sed 's|^\.||') | while read -r p; do printf 'sif %s uid 0\nsif %s gid 0\n' "$p" "$p"; done
+    (cd "$2" && find . -mindepth 1 | LC_ALL=C sort | sed 's|^\.||') | while read -r p; do
+      printf 'sif %s uid 0\nsif %s gid 0\n' "$p" "$p"
+      for t in atime mtime ctime crtime; do printf 'sif %s %s @%s\nsif %s %s_extra 0\n' "$p" "$t" "$SOURCE_DATE_EPOCH" "$p" "$t"; done
+    done
   } >"$cmds"
   debugfs -w -f "$cmds" "$1" >/dev/null 2>&1
   rm -f "$cmds"
   [ "$(debugfs -R 'stat /' "$1" 2>/dev/null | sed -n 's/.*User: *\([0-9]*\).*/\1/p')" = 0 ] || fail "owners of $1"
 }
+# modes as in the repository whatever the umask of the checkout: directories and programs 0755, the rest 0644
+normalise_tree() { # the system tree only
+  find "$1" -type d -exec chmod 0755 {} +
+  find "$1" -type f -perm /111 -exec chmod 0755 {} +
+  find "$1" -type f ! -perm /111 -exec chmod 0644 {} +
+  find "$1" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+}
+# mke2fs with the file system id and the directory hash seed from SOURCE_DATE_EPOCH (image name)
+mkext4() { # label source-dir image size
+  mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" -E "hash_seed=$(fixed_uuid "$1-hash")" -d "$2" "$3" "$4"
+}
+normalise_tree "$R"
 SYS_MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 16))
-mke2fs -q -t ext4 -L ultar-compat -d "$R" "$W/system.ext4" "${SYS_MIB}M"
+mkext4 ultar-compat "$R" "$W/system.ext4" "${SYS_MIB}M"
 root_owned "$W/system.ext4" "$R"
 # verity area (hash tree + verity.conf, OFFEN-PLAN 7.3c): the installer copies it into slot A, the update carries
 # it. Release: unsigned here, signed on the release server (tools/release/vps/sign-verity.sh image); private image:
@@ -404,14 +434,16 @@ if [ -z "$INSTALLER_IMG" ]; then
     >/dev/null 2>&1 || fail "account $VM_USER"
   unset pw
 fi
-mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 512M
+# times only: ultar-authd chose the modes of its files
+find "$W/data-root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+mkext4 ultar-data "$W/data-root" "$W/data.ext4" 512M
 root_owned "$W/data.ext4" "$W/data-root"
 # the authentication service (813) owns its directory and files
 auth_cmds=$(mktemp)
 (cd "$W/data-root" && find ultar/auth | sed 's|^|/|') | while read -r p; do printf 'sif %s uid 813\nsif %s gid 813\n' "$p" "$p"; done >"$auth_cmds"
 debugfs -w -f "$auth_cmds" "$W/data.ext4" >/dev/null 2>&1; rm -f "$auth_cmds"
 # installation medium (GPT): installer, start partition with the loader, kernel, system, data
-truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
+truncate -s 16M "$W/install.fat"; mkfs.vfat --invariant -n ULTAR-INST "$W/install.fat" >/dev/null
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 # the marker asks for the installer session (the kernel has no installer of its own); without INSTALLER_IMG the
 # medium is never started, it is only what step 3 installs from
@@ -429,7 +461,7 @@ if [ -z "$INSTALLER_IMG" ]; then
 else
   head -c 128 /dev/zero >>"$W/kernel-slot.efi"; head -c 128 /dev/zero >>"$W/rescue.efi"
 fi
-truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
+truncate -s 64M "$W/esp.fat"; mkfs.vfat --invariant -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert

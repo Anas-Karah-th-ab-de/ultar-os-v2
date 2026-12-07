@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 """Builds a GPT disk image from partition image files (no sgdisk needed).
    gptimg.py OUT.img [--size MiB] NAME:TYPE:FILE ...   TYPE: esp | linux | raw
-   Partitions start at 1 MiB and are 1 MiB aligned; the file is copied to the partition start."""
+   Partitions start at 1 MiB and are 1 MiB aligned; the file is copied to the partition start.
+   With SOURCE_DATE_EPOCH set the disk and partition GUIDs follow from it and the names (reproducible images,
+   docs/integration/release.md); without it they are random."""
 import os, struct, sys, uuid, zlib
 
 TYPES = {"esp": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "linux": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",
          "raw": "0FC63DAF-8483-4772-8E79-3D69D8477DE4"}
 MIB = 2048
+
+def guid(name):
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if not epoch:
+        return uuid.uuid4().bytes_le
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"ultar-gpt:{epoch}:{name}").bytes_le
 
 def header(cur, alt, first, last, disk, ent_lba, ent_crc):
     h = bytearray(92)
@@ -33,11 +41,11 @@ def main():
     total = max(pos + MIB, (size_mib or 0) * MIB)
     ents = bytearray(128 * 128)
     for i, (name, typ, path, first, sectors) in enumerate(parts):
-        e = uuid.UUID(TYPES[typ]).bytes_le + uuid.uuid4().bytes_le + struct.pack("<QQQ", first, first + sectors - 1, 0)
+        e = uuid.UUID(TYPES[typ]).bytes_le + guid(f"{i}:{name}") + struct.pack("<QQQ", first, first + sectors - 1, 0)
         e += name.encode("utf-16-le").ljust(72, b"\0")
         ents[i * 128:(i + 1) * 128] = e
     crc = zlib.crc32(bytes(ents)) & 0xffffffff
-    disk = uuid.uuid4().bytes_le
+    disk = guid("disk")
     with open(out, "wb") as f:
         f.truncate(total * 512)
         mbr = bytearray(512)
