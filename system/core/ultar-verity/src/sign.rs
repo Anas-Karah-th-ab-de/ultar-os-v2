@@ -21,12 +21,7 @@ pub const OVERHEAD: usize = 4 + 2 + 8 + 64;
 /// Longest envelope.
 pub const MAX_SIG: usize = MAX_CONF + OVERHEAD;
 
-/// Release key: the same file the image carries for system updates (one source; private half on
-/// the release server).
-const RELEASE_KEYS: &str =
-    include_str!("../../../../rootfs/etc/ultar/update-keys/km-code-craft.ed25519");
-/// DEVELOPMENT KEY – its secret half is open in the repository (`ultar-secure/keys/verity-dev.secret`).
-const LAB_KEYS: &str = include_str!("../../ultar-secure/keys/verity-dev.ed25519");
+use crate::{LAB_KEYS, RELEASE_KEYS};
 
 /// Why a signature is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

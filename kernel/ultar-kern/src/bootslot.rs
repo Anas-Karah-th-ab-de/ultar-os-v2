@@ -5,6 +5,9 @@
 //! them the kernel was started directly (installation medium, installation from before A/B):
 //! it then mounts its root the old way. Load options with a malformed `ultar.` word are
 //! refused as a whole: the kernel then mounts no system partition at all rather than guess.
+//! `ultar.rescue=1`: the loader started this kernel as the rescue image (`\EFI\ULTAR\RESCUE.EFI`,
+//! signed as such) because no slot could be started – no system partition is mounted, the start
+//! says so, and the kernel console stays closed as on an installed system.
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use spin::Mutex;
@@ -15,6 +18,7 @@ const NONE: u8 = 0xFF;
 static SLOT: AtomicU8 = AtomicU8::new(NONE);
 static TRIAL: AtomicBool = AtomicBool::new(false);
 static REFUSED: AtomicBool = AtomicBool::new(false);
+static RESCUE: AtomicBool = AtomicBool::new(false);
 static LOADER_TICKS: AtomicU64 = AtomicU64::new(0);
 /// The updater confirmed this trial (the running slot is marked successful in the slot table).
 static CONFIRMED: AtomicBool = AtomicBool::new(false);
@@ -39,6 +43,11 @@ pub fn init(options: &[u16]) {
             } else if o.slot.is_some() {
                 REFUSED.store(true, Ordering::Relaxed);
             }
+            if o.rescue {
+                RESCUE.store(true, Ordering::Relaxed);
+                // the disk the loader came from: its data partition, never a stick's
+                *DISK.lock() = o.disk;
+            }
             TRIAL.store(o.trial && o.slot.is_some(), Ordering::Relaxed);
             LOADER_TICKS.store(o.loader_ticks.unwrap_or(0), Ordering::Relaxed);
         }
@@ -61,6 +70,11 @@ pub fn refused() -> bool {
     REFUSED.load(Ordering::Relaxed)
 }
 
+/// Whether the loader started this kernel as its rescue image (no system partition is mounted).
+pub fn rescue() -> bool {
+    RESCUE.load(Ordering::Relaxed)
+}
+
 /// GPT GUID of the disk the system was started from.
 pub fn disk() -> Option<[u8; 16]> {
     *DISK.lock()
@@ -74,7 +88,12 @@ pub fn proc_text() -> alloc::string::String {
 /// One log line after the clock is calibrated: slot, attempt, time the loader took.
 pub fn report() {
     let Some(slot) = slot() else {
-        if refused() {
+        if rescue() {
+            crate::kprintln!(
+                "[boot] RETTUNGSMODUS: der Lader konnte keinen Systembereich starten (Kern fehlt, ist nicht signiert oder veraendert) - es wird kein System eingehaengt; bitte das Installationsmedium anschliessen"
+            );
+            crate::kprintln!("[boot] rescue mode: the loader could not start any system slot - no system is mounted; connect the installation medium");
+        } else if refused() {
             crate::kprintln!("[boot] loader options refused - no system partition is mounted");
         }
         return;

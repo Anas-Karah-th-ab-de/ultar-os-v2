@@ -15,7 +15,11 @@
 //! * [`sign`] – the signed envelope `UVR1` of `ultar-secure` (same format, same domain, same keys:
 //!   `uverity-sign` and `sign-verity.sh` on the release server make it);
 //! * [`floor`] – the updater's rollback floor (`<state_dir>/state/rollback.a|b`);
-//! * [`policy`] – the start decision: verified, unverified (laboratory build only) or refused.
+//! * [`policy`] – the start decision: verified, unverified (laboratory build only) or refused;
+//! * [`kernsig`] – the signature of a start image (slot kernel, `RESCUE.EFI`) that the A/B loader
+//!   checks before it starts the image (`docs/integration/boot-ab.md`), and [`pe`], the image length
+//!   from the PE headers. Both need no allocation: the loader (`kernel/ultar-loader`) uses this crate
+//!   without the default feature `alloc`.
 //!
 //! Layout of a system partition with verity (docs/integration/verity-start.md):
 //!
@@ -30,16 +34,33 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
 
+#[cfg(feature = "alloc")]
 extern crate alloc;
 
+#[cfg(feature = "alloc")]
 pub mod area;
+#[cfg(feature = "alloc")]
 pub mod cache;
+#[cfg(feature = "alloc")]
 pub mod conf;
+#[cfg(feature = "alloc")]
 pub mod floor;
 pub mod hex;
+pub mod kernsig;
+pub mod pe;
+#[cfg(feature = "alloc")]
 pub mod policy;
+#[cfg(feature = "alloc")]
 pub mod sign;
+#[cfg(feature = "alloc")]
 pub mod tree;
+
+/// Release key: the file that already carries the update key (one source for the verity signature
+/// and the start-image signature; private half on the release server).
+pub(crate) const RELEASE_KEYS: &str =
+    include_str!("../../../../rootfs/etc/ultar/update-keys/km-code-craft.ed25519");
+/// DEVELOPMENT KEY – its secret half is open in the repository (`ultar-secure/keys/verity-dev.secret`).
+pub(crate) const LAB_KEYS: &str = include_str!("../../ultar-secure/keys/verity-dev.ed25519");
 
 /// SHA-256 of `salt` followed by `data` (dm-verity format 1: the salt comes first).
 pub fn digest(salt: &[u8], data: &[u8]) -> [u8; 32] {
@@ -50,5 +71,5 @@ pub fn digest(salt: &[u8], data: &[u8]) -> [u8; 32] {
     h.finalize().into()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "alloc"))]
 mod tests;

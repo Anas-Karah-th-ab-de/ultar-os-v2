@@ -1,4 +1,5 @@
-//! Length of a PE/COFF image (UEFI applications) from its headers.
+//! Length of a PE/COFF image (UEFI applications) from its headers (moved here from the loader so
+//! that the loader, the signing tool and the tests take the same length; `kernsig`).
 //!
 //! A kernel partition is larger than the image in it; the loader must hand the firmware
 //! exactly the image. The length is the end of the furthest of: the headers, every section's

@@ -23,5 +23,9 @@ sha2 = { version = "0.10", default-features = false }
 ed25519-dalek = { version = "2", default-features = false }
 
 [features]
+default = ["alloc"]
+# everything but `kernsig`, `pe` and `hex` needs a heap; the A/B loader (kernel/ultar-loader) has none and
+# builds this crate without default features
+alloc = []
 # the build tool uverity-mk (std; never part of the kernel)
-werkzeug = []
+werkzeug = ["alloc"]

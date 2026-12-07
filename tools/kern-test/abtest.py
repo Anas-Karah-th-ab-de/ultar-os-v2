@@ -13,7 +13,11 @@ PROMPT_OR_PAGE = re.compile(rb"ultar-kern[^\n>]*> |\[oberflaeche\] Startseite")
 AGENT = "/bin/ab-agent - /usr/bin/ultar-updated /usr/bin/uupdate /etc/ultar/update.conf"
 BUNDLE = "/media/vda-0"
 PARTS = "/dev/ultar/part"
-LOADER_BUDGET_US = 50_000
+# entry → StartImage under QEMU TCG. Since the start-image signature (P3.2/P3.5) this includes reading the whole
+# kernel (about 4.5 MiB) and hashing it with software SHA-256, which TCG emulates at some 10-15 MB/s:
+# startbild-signatur.sh measured 530-600 ms (06.12.2026; before the check: median about 20 ms). On hardware the same
+# work is a few milliseconds of SHA-256; the budget here only catches a loader that grew far beyond that.
+LOADER_BUDGET_US = 1_500_000
 # trial deadline and TCO time-out the kernel was built with (ab-test.sh: ULTAR_PROBE_S, ULTAR_WDT_S)
 PROBE_S = int(os.environ.get("ULTAR_PROBE_S", "200"))
 WDT_S = int(os.environ.get("ULTAR_WDT_S", "20"))

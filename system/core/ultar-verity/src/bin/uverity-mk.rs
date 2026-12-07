@@ -8,6 +8,11 @@
 //! uverity-mk check  --image <file> [--offset <bytes>] [--length <bytes>] [--lab] [--record-root <hex>] [--floor <n>]
 //!                   the kernel's start decision, then every data block against the tree
 //! uverity-mk sign-lab --image <file> [--offset <bytes>] --key <secret>          laboratory: seal + embed in one step
+//! uverity-mk kern-sign  --image <file> [--part <name>] --role kernel|rescue --version <n> --key <secret>
+//!                   start-image signature (kernsig) behind the PE image; a plain file is cut to image + trailer
+//! uverity-mk part --image <disk image> --part <name>                            prints "<byte offset> <bytes>"
+//! uverity-mk kern-check --image <file> [--part <name>] --role kernel|rescue [--lab]
+//!                   the loader's check with the built-in keys (release key; --lab adds the development key)
 //! ```
 //! `--offset <bytes>` or `--part <GPT name>` (in place of `--offset`) addresses a partition inside a
 //! disk image (installation medium: `--part ultar-compat`). `format` cuts the
@@ -22,7 +27,7 @@ use ultar_verity::area::{self, HEADER};
 use ultar_verity::conf::{self, Conf};
 use ultar_verity::policy::{self, Decision, Facts};
 use ultar_verity::tree::{self, Geometry, Verifier, BLOCK};
-use ultar_verity::{hex, sign};
+use ultar_verity::{hex, kernsig, pe, sign};
 
 struct Args {
     cmd: String,
@@ -218,9 +223,7 @@ fn embed(a: &Args) -> Result<(), String> {
     put_sig(&mut f, off, &sig)
 }
 
-fn sign_lab(a: &Args) -> Result<(), String> {
-    let (mut f, off) = open(a, true)?;
-    let path = a.get("--key").ok_or("--key missing")?;
+fn read_secret(path: &str) -> Result<[u8; 32], String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let mut secret = [0u8; 32];
     let line = text
@@ -231,10 +234,85 @@ fn sign_lab(a: &Args) -> Result<(), String> {
     if !hex::decode_into(line, &mut secret) {
         return Err(format!("{path}: not a key"));
     }
+    Ok(secret)
+}
+
+fn sign_lab(a: &Args) -> Result<(), String> {
+    let (mut f, off) = open(a, true)?;
+    let secret = read_secret(a.get("--key").ok_or("--key missing")?)?;
     let (_, region) = locate(&mut f, off)?;
     let (c, _) = header_conf(&region)?;
     let sig = sign::seal(&c, &secret).ok_or("verity.conf too long")?;
     put_sig(&mut f, off, &sig)
+}
+
+/// The start image's region: (file, offset, length). A plain file (no `--part`/`--offset`) is the
+/// whole file; a partition of a disk image is the partition.
+fn kern_region(a: &Args, write: bool) -> Result<(File, u64, u64, bool), String> {
+    let (mut f, off) = open(a, write)?;
+    let plain = a.get("--part").is_none() && a.get("--offset").is_none();
+    let len = match a.get("--part") {
+        Some(name) => gpt_part(&mut f, name)?.1,
+        None => f.metadata().map_err(|e| e.to_string())?.len() - off,
+    };
+    Ok((f, off, len, plain))
+}
+
+fn kern_role(a: &Args) -> Result<kernsig::Role, String> {
+    let name = a.get("--role").ok_or("--role kernel|rescue missing")?;
+    kernsig::Role::from_name(name).ok_or_else(|| format!("--role {name}: kernel or rescue"))
+}
+
+fn kern_sign(a: &Args) -> Result<String, String> {
+    let role = kern_role(a)?;
+    let version = a.num("--version")?.ok_or("--version missing")?;
+    let secret = read_secret(a.get("--key").ok_or("--key missing")?)?;
+    let (mut f, off, len, plain) = kern_region(a, true)?;
+    let head = read_at(&mut f, off, len.min(pe::HEADER_READ as u64) as usize)?;
+    let image_len = pe::image_len(&head, pe::MACHINE).map_err(|e| format!("no PE image: {e:?}"))?;
+    if image_len + kernsig::TRAILER_LEN as u64 > len && !plain {
+        return Err(format!(
+            "no room for the signature: image {image_len} + {} > {len}",
+            kernsig::TRAILER_LEN
+        ));
+    }
+    if image_len > len {
+        return Err(format!(
+            "the file ends inside the image ({len} < {image_len})"
+        ));
+    }
+    let image = read_at(&mut f, off, image_len as usize)?;
+    let t = kernsig::trailer(&image, role, version, &secret);
+    write_at(&mut f, off + image_len, &t)?;
+    if plain {
+        f.set_len(off + image_len + t.len() as u64)
+            .map_err(|e| e.to_string())?;
+    }
+    f.sync_all().map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{} signed: image {image_len} bytes, version {version}, key {}",
+        role.name(),
+        hex::encode(&kernsig::key_id(&kernsig::public_key(&secret)))
+    ))
+}
+
+fn kern_check(a: &Args) -> Result<String, String> {
+    let role = kern_role(a)?;
+    let (mut f, off, len, _) = kern_region(a, false)?;
+    let head = read_at(&mut f, off, len.min(pe::HEADER_READ as u64) as usize)?;
+    let image_len = pe::image_len(&head, pe::MACHINE)
+        .map_err(|_| kernsig::KernSigError::Image.text().to_string())?;
+    let end = (image_len + kernsig::TRAILER_LEN as u64).min(len);
+    let region = read_at(&mut f, off, end as usize)?;
+    let keys = kernsig::Keys::builtin(a.flag("--lab"));
+    let s = kernsig::check(&region, role, keys.as_slice()).map_err(|e| e.text().to_string())?;
+    Ok(format!(
+        "{} ok: image {} bytes, version {}, key {}",
+        role.name(),
+        s.len,
+        s.version,
+        hex::encode(&s.key_id)
+    ))
 }
 
 fn check(a: &Args) -> Result<String, String> {
@@ -325,6 +403,23 @@ fn main() -> ExitCode {
         "conf" => conf_out(&a),
         "embed" => embed(&a),
         "sign-lab" => sign_lab(&a),
+        "part" => (|| {
+            let path = a.get("--image").ok_or("--image missing")?;
+            let mut f = File::open(path).map_err(|e| format!("{path}: {e}"))?;
+            let (off, len) = gpt_part(&mut f, a.get("--part").ok_or("--part missing")?)?;
+            println!("{off} {len}");
+            Ok::<(), String>(())
+        })(),
+        "kern-sign" | "kern-check" => {
+            let r = if a.cmd == "kern-sign" { kern_sign(&a) } else { kern_check(&a) };
+            match r {
+                Ok(text) => {
+                    println!("{text}");
+                    Ok(())
+                }
+                Err(e) => Err(format!("{}: {e}", a.cmd)),
+            }
+        }
         "check" => match check(&a) {
             Ok(text) => {
                 println!("VERITY-CHECK: OK ({text})");
@@ -335,7 +430,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        _ => Err("usage: uverity-mk format|root|conf|embed|sign-lab|check --image <file> ... (see the source header)".into()),
+        _ => Err("usage: uverity-mk format|root|conf|embed|sign-lab|check|part|kern-sign|kern-check --image <file> ... (see the source header)".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

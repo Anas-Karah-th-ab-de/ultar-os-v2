@@ -76,7 +76,11 @@ if [ -z "$TREE_ONLY" ]; then
   # development key and gets the laboratory kernel that trusts it (feature verity-labor, never published)
   if [ -n "${INSTALLER_IMG:-}" ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
   KERN_FEATURES=$KERN_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
-  env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
+  # start-image signature (P3.2/P3.5): the installation image gets the release loader (kernel and RESCUE.EFI are
+  # signed on the release server, sign-verity.sh installer); the private image the laboratory loader, which trusts
+  # the development key its kernel and RESCUE.EFI are signed with below
+  if [ -n "${INSTALLER_IMG:-}" ]; then LOADER_FEATURES=; else LOADER_FEATURES=labor; fi
+  LOADER_FEATURES=$LOADER_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
@@ -85,6 +89,9 @@ if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
 fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+  LADER_LABOR=0 bash tools/release/check-loader.sh "$LOADER" || fail "loader built with labor"
+fi
 # the session: service manager, bus, log, settings, devices, seat, compositor, lock, dialogs, shell
 # the edition's own session programs (the phone and the desktop each have their own shell)
 if [ "$EDITION" = phone ]; then
@@ -410,12 +417,25 @@ mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" 
 # medium is never started, it is only what step 3 installs from
 printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"
 mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
+# the slot kernel and the rescue image (the same kernel, signed as RESCUE.EFI; the loader starts it with
+# ultar.rescue=1 when no slot can be started): private image signed here with the open development key; the
+# installation image and the update carry a 128-byte place for the signature the release server writes
+# (sign-verity.sh installer / kernel)
+cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
+if [ -z "$INSTALLER_IMG" ]; then
+  VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+  "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature (laboratory)"
+  "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature (laboratory)"
+else
+  head -c 128 /dev/zero >>"$W/kernel-slot.efi"; head -c 128 /dev/zero >>"$W/rescue.efi"
+fi
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
-mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
+mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 printf '%s\n' "$LANG_CODE" >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
-  "ultar-kernel:raw:$KERNEL" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+  "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
 # UPDATE_OUT=<dir>: the payloads of a system update with exactly this image's kernel and system tree
 # (tools/release/build-release.sh makes the update manifest from them)
 if [ -n "${UPDATE_OUT:-}" ]; then

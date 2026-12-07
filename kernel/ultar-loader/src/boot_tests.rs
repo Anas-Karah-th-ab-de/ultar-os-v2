@@ -348,3 +348,7 @@ fn missing_boot_control_is_reported() {
         Err(LayoutError::NoBootControl)
     );
 }
+
+// start-image signature (P3.2/P3.5) and the fallback of a regular start
+#[path = "boot_sig_tests.rs"]
+mod sig;

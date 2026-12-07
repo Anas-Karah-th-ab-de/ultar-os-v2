@@ -17,7 +17,8 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fail() { echo "INSTALLER: FEHLER ($*)"; exit 1; }
 # laboratory kernel of the verified start: it trusts the open development key this test signs the system with
 KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
-env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
+# laboratory loader: trusts the development key the slot kernel and RESCUE.EFI are signed with below (P3.2/P3.5)
+LOADER_FEATURES=labor env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 PROGRAMS="ultar-init ultar-busd ultar-logd ultar-devd ultar-devd-seat ultar-compositor ultar-installer-ui ultar-firstboot"
@@ -84,6 +85,12 @@ mke2fs -q -t ext4 -L ultar-compat -d "$R" "$W/system.ext4" "${SYS_MIB}M"
 root_owned "$W/system.ext4" "$R"
 # verity area signed with the development key: the installer copies it into slot A, which then starts verified
 bash tools/release/mkverity.sh "$W/system.ext4" 1 --sign-lab >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
+# start-image signatures with the development key (uverity-mk was built by mkverity.sh): the slot kernel the
+# installer copies into slot A and the rescue image on the start partition
+VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
+"$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version 1 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature"
+"$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version 1 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature"
 mkdir -p "$W/data-root/ultar"
 mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 64M
 root_owned "$W/data.ext4" "$W/data-root"
@@ -92,11 +99,12 @@ truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
-mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
+mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 printf 'en\n' >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
-  "ultar-kernel:raw:$KERNEL" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+  "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
 truncate -s "${DISK_MIB:-2048}M" "$W/target.raw"
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"

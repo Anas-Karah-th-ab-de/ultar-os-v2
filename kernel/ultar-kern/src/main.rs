@@ -302,7 +302,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     // an installed system (quiet start, started by the A/B loader, or with a system language) offers the
     // kernel console only with developer access; a test image or an installation medium keeps it
     shell::set_installed(
-        !install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()),
+        // the rescue image of the loader counts as installed: its console stays closed without developer access
+        bootslot::rescue()
+            || (!install::startmedium_ist_installer()
+                && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some())),
     );
     // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
     // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer; ohne Sitzung folgt die Konsole.

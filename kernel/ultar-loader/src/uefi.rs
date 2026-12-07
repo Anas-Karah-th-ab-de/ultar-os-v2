@@ -39,6 +39,103 @@ pub const BLOCK_IO: Guid = Guid(
     [0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b],
 );
 
+/// `EFI_SIMPLE_FILE_SYSTEM_PROTOCOL`.
+pub const SIMPLE_FS: Guid = Guid(
+    0x964e5b22,
+    0x6459,
+    0x11d2,
+    [0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b],
+);
+
+#[repr(C)]
+struct SimpleFs {
+    revision: u64,
+    open_volume: extern "efiapi" fn(*mut SimpleFs, *mut *mut File) -> Status,
+}
+
+/// `EFI_FILE_PROTOCOL` (UEFI 2.10 §13.5), the functions the loader calls.
+#[repr(C)]
+struct File {
+    revision: u64,
+    open: extern "efiapi" fn(*mut File, *mut *mut File, *const u16, u64, u64) -> Status,
+    close: extern "efiapi" fn(*mut File) -> Status,
+    delete: usize,
+    read: extern "efiapi" fn(*mut File, *mut usize, *mut c_void) -> Status,
+    write: usize,
+    get_position: extern "efiapi" fn(*mut File, *mut u64) -> Status,
+    set_position: extern "efiapi" fn(*mut File, u64) -> Status,
+}
+
+/// Why a file could not be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileError {
+    /// The device has no file system, or the file does not exist.
+    NotFound,
+    /// Larger than allowed, empty, or reading failed.
+    Unusable,
+}
+
+/// Reads the file `path` (backslashes, from the root) of the FAT file system on `device` into fresh
+/// pages: at most `max` bytes. Returns the pages and the file length.
+pub fn read_file(device: Handle, path: &str, max: usize) -> Result<(Pages, usize), FileError> {
+    let fs = protocol(device, &SIMPLE_FS) as *mut SimpleFs;
+    if fs.is_null() {
+        return Err(FileError::NotFound);
+    }
+    let mut name = [0u16; 128];
+    let mut n = 0;
+    for unit in path.encode_utf16() {
+        *name.get_mut(n).ok_or(FileError::NotFound)? = unit;
+        n += 1;
+    }
+    if n >= name.len() {
+        return Err(FileError::NotFound);
+    }
+    let mut root: *mut File = core::ptr::null_mut();
+    // SAFETY: `fs` is the firmware's simple file system protocol of `device` (HandleProtocol).
+    if unsafe { ((*fs).open_volume)(fs, &mut root) } != 0 || root.is_null() {
+        return Err(FileError::NotFound);
+    }
+    let mut file: *mut File = core::ptr::null_mut();
+    // SAFETY: `root` is the open volume; `name` is 0-terminated; mode 1 = EFI_FILE_MODE_READ.
+    let opened = unsafe { ((*root).open)(root, &mut file, name.as_ptr(), 1, 0) };
+    // SAFETY: closing the volume handle the firmware gave us.
+    unsafe { ((*root).close)(root) };
+    if opened != 0 || file.is_null() {
+        return Err(FileError::NotFound);
+    }
+    let result = read_open(file, max);
+    // SAFETY: closing the file handle opened above.
+    unsafe { ((*file).close)(file) };
+    result
+}
+
+fn read_open(file: *mut File, max: usize) -> Result<(Pages, usize), FileError> {
+    let mut size = 0u64;
+    // SAFETY: `file` is an open file; position u64::MAX = end of file (§13.5.13), then back to 0.
+    let ok = unsafe {
+        ((*file).set_position)(file, u64::MAX) == 0
+            && ((*file).get_position)(file, &mut size) == 0
+            && ((*file).set_position)(file, 0) == 0
+    };
+    let len = usize::try_from(size).map_err(|_| FileError::Unusable)?;
+    if !ok || len == 0 || len > max {
+        return Err(FileError::Unusable);
+    }
+    let mut pages = Pages::new(len).ok_or(FileError::Unusable)?;
+    let mut done = 0;
+    while done < len {
+        let mut chunk = len - done;
+        let dst = pages.bytes()[done..].as_mut_ptr();
+        // SAFETY: `dst` has room for `chunk` bytes (the pages hold `len`).
+        if unsafe { ((*file).read)(file, &mut chunk, dst.cast()) } != 0 || chunk == 0 {
+            return Err(FileError::Unusable);
+        }
+        done += chunk;
+    }
+    Ok((pages, len))
+}
+
 #[repr(C)]
 struct TableHeader {
     signature: u64,
