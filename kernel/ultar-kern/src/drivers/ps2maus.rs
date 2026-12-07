@@ -26,6 +26,19 @@ static WECHSEL: spin::Mutex<ultar_zeiger::Folge> = spin::Mutex::new(ultar_zeiger
 
 static mut PAKET: [u8; 3] = [0; 3];
 
+/// Diagnose (ein Klick muss immer ankommen): wie oft ein Tastenwechsel nicht in die Folge kam
+/// (sie war belegt), wie oft die vmmouse einen Fehler meldete und neu eingeschaltet wurde, wie
+/// oft sie eine Abfrage abwies. Jeder Zähler meldet sich beim 1., 2., 4., 8. … Mal einmal.
+static VERWORFEN: AtomicUsize = AtomicUsize::new(0);
+static NEU_AN: AtomicUsize = AtomicUsize::new(0);
+static ABGEWIESEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Zählt `zaehler` hoch; `Some(n)` beim 1., 2., 4., 8. … Mal (dann eine Zeile, nie ein Schwall).
+pub(crate) fn selten(zaehler: &AtomicUsize) -> Option<usize> {
+    let n = zaehler.fetch_add(1, Ordering::Relaxed) + 1;
+    n.is_power_of_two().then_some(n)
+}
+
 const VMW_MAGIC: u32 = 0x564D_5868;
 const VMW_PORT: u16 = 0x5658;
 
@@ -61,7 +74,14 @@ fn vmmouse_an() -> bool {
     if !ist_vmware() {
         return false;
     }
-    hintertuer(41, 0x4541_4552); // ENABLE
+    // READ_ID hängt die Kennung HINTEN an die Warteschlange (QEMU hw/i386/vmmouse.c leert sie
+    // bei einem Fehler nicht): erst leeren, sonst ist das gelesene Wort ein altes Paket, die
+    // Kennung stimmt nicht und die absolute Maus bliebe aus
+    let alt = leeren();
+    if alt > 0 {
+        crate::kprintln!("[maus] vmmouse: {alt} alte Woerter vor dem Einschalten verworfen");
+    }
+    hintertuer(41, 0x4541_4552); // READ_ID (schaltet ein)
     let st = hintertuer(40, 0).0;
     if st == 0xffff_0000 || st & 0xffff == 0 {
         return false;
@@ -72,6 +92,21 @@ fn vmmouse_an() -> bool {
     }
     hintertuer(41, 0x5342_4152); // REQUEST_ABSOLUTE
     true
+}
+
+/// Leert die Warteschlange der vmmouse (höchstens 1024 Wörter); die Zahl der verworfenen Wörter.
+fn leeren() -> u32 {
+    let mut weg = 0;
+    for _ in 0..256 {
+        let n = hintertuer(40, 0).0 & 0xffff;
+        if n == 0 {
+            break;
+        }
+        let k = n.min(4);
+        hintertuer(39, k);
+        weg += k;
+    }
+    weg
 }
 
 /// Ob die Antwort auf DATA (Befehl 39) ein Paket ist: die Kennzeichen eines Pakets sind 16 Bit breit. Hat
@@ -99,19 +134,31 @@ pub fn abfragen() {
     ABFRAGE.store(false, Ordering::Release);
 }
 
+/// Die vmmouse meldete einen Fehler (QEMU: nach einer abgewiesenen Abfrage; bis dahin gingen
+/// Klicks an die PS/2-Maus, die im absoluten Betrieb nicht zählt): neu einschalten.
+fn neu_einschalten(st: u32) {
+    let an = vmmouse_an();
+    ABSOLUT.store(an, Ordering::Relaxed);
+    if let Some(n) = selten(&NEU_AN) {
+        crate::kprintln!("[maus] vmmouse meldete Fehler (Status {st:#x}), neu eingeschaltet: {an} ({n}. Mal)");
+    }
+}
+
 fn abholen() {
     loop {
         let st = hintertuer(40, 0).0;
-        if st == 0xffff_0000 {
-            // Gerät neu einschalten
-            ABSOLUT.store(vmmouse_an(), Ordering::Relaxed);
-            return;
-        }
+        // ganze Pakete erst abholen, auch bei Fehlerstatus: darin kann ein Klick stehen
         if st & 0xffff < 4 {
+            if st & 0xffff_0000 == 0xffff_0000 {
+                neu_einschalten(st);
+            }
             return;
         }
         let (fl, x, y, z) = hintertuer(39, 4);
         if !ist_paket(fl) {
+            if let Some(n) = selten(&ABGEWIESEN) {
+                crate::kprintln!("[maus] vmmouse wies eine Abfrage ab (Status {st:#x}, {n}. Mal)");
+            }
             return; // abgewiesen: der nächste Status meldet den Fehler, das Gerät wird neu eingeschaltet
         }
         RAD.fetch_add(z as i8 as i32, Ordering::Relaxed);
@@ -142,6 +189,8 @@ fn merken(tasten: u8) {
     let stand = ultar_zeiger::Stand { x: X.load(Ordering::Relaxed), y: Y.load(Ordering::Relaxed), tasten };
     if let Some(mut folge) = WECHSEL.try_lock() {
         folge.paket(stand);
+    } else if let Some(n) = selten(&VERWORFEN) {
+        crate::kprintln!("[maus] Tastenwechsel nicht gemerkt (Folge belegt, Tasten {tasten:#x}, {n}. Mal)");
     }
 }
 
