@@ -156,7 +156,8 @@ fn factory_disk_starts_a_without_writing() {
             Ok(Start {
                 slot: Slot::A,
                 trial: false,
-                stored: true
+                stored: true,
+                confirmed: true
             })
         );
         assert_eq!(d.flushes, 0, "nothing changed, nothing written");
@@ -174,7 +175,8 @@ fn trial_counts_down_durably_then_falls_back() {
                 Ok(Start {
                     slot: Slot::B,
                     trial: true,
-                    stored: true
+                    stored: true,
+                    confirmed: false
                 })
             );
             assert!(d.cache.is_empty(), "flushed before the start");
@@ -185,7 +187,8 @@ fn trial_counts_down_durably_then_falls_back() {
             Ok(Start {
                 slot: Slot::A,
                 trial: false,
-                stored: true
+                stored: true,
+                confirmed: true
             })
         );
         let t = on_disk(&mut d);
@@ -206,7 +209,8 @@ fn a_trial_that_cannot_be_recorded_is_not_started() {
         Ok(Start {
             slot: Slot::A,
             trial: false,
-            stored: false
+            stored: false,
+            confirmed: true
         })
     );
     d.fail_writes = false;
@@ -216,7 +220,8 @@ fn a_trial_that_cannot_be_recorded_is_not_started() {
         Ok(Start {
             slot: Slot::A,
             trial: false,
-            stored: false
+            stored: false,
+            confirmed: true
         })
     );
     d.fail_flush = false;

@@ -1,0 +1,158 @@
+//! The firmware services of the start's trust chain: the rollback floor variable (P3.3,
+//! `ultar_loader::floor`) and the TPM measurement of each started image (P3.1,
+//! `EFI_TCG2_PROTOCOL.HashLogExtendEvent`, TCG PC Client Platform Firmware Profile).
+
+use core::ffi::c_void;
+
+use crate::uefi::{self, Guid, Status, NOT_FOUND};
+use ultar_loader::floor::{self, Found, Read};
+
+/// Vendor GUID of the loader's variables (`UltarKernelFloor`).
+pub const VENDOR: Guid = Guid(
+    0x62e253e5,
+    0x4fb7,
+    0x4346,
+    [0x9a, 0x54, 0x50, 0xa1, 0x50, 0x0e, 0x19, 0xd2],
+);
+
+const RT_GET_VARIABLE: usize = 6;
+const RT_SET_VARIABLE: usize = 8;
+
+type GetVariable =
+    extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status;
+type SetVariable = extern "efiapi" fn(*const u16, *const Guid, u32, usize, *const c_void) -> Status;
+
+fn var_name() -> [u16; 32] {
+    let mut name = [0u16; 32];
+    for (dst, unit) in name.iter_mut().zip(floor::NAME.encode_utf16()) {
+        *dst = unit;
+    }
+    name
+}
+
+fn set_variable(attrs: u32, data: &[u8]) -> Status {
+    // SAFETY: SetVariable per UEFI 2.10 §8.2; the name is 0-terminated, `data` holds `len` bytes.
+    let sv: SetVariable = unsafe { core::mem::transmute(uefi::runtime_fn(RT_SET_VARIABLE)) };
+    let name = var_name();
+    sv(
+        name.as_ptr(),
+        &VENDOR,
+        attrs,
+        data.len(),
+        data.as_ptr().cast(),
+    )
+}
+
+/// Reads the floor variable (`buf`: room for whatever is stored there). A variable the running
+/// system made (runtime attribute) is deleted here, so that [`write_floor`] can create ours.
+pub fn read_floor(buf: &mut [u8]) -> Found {
+    // SAFETY: GetVariable per UEFI 2.10 §8.2; `size` is the room in `buf`.
+    let gv: GetVariable = unsafe { core::mem::transmute(uefi::runtime_fn(RT_GET_VARIABLE)) };
+    let name = var_name();
+    let (mut attrs, mut size) = (0u32, buf.len());
+    let status = gv(
+        name.as_ptr(),
+        &VENDOR,
+        &mut attrs,
+        &mut size,
+        buf.as_mut_ptr().cast(),
+    );
+    let read = match status {
+        0 => Read::Found {
+            attrs,
+            data: &buf[..size.min(buf.len())],
+        },
+        NOT_FOUND => Read::NotFound,
+        _ => Read::Error,
+    };
+    let found = floor::interpret(read);
+    if found.foreign {
+        // size 0 deletes (UEFI 2.10 §8.2: "a size of zero causes the variable to be deleted")
+        set_variable(attrs, &[]);
+    }
+    found
+}
+
+/// Stores the floor `version` (non-volatile, boot services only). `true` when the firmware took it.
+pub fn write_floor(version: u64) -> bool {
+    set_variable(floor::ATTRS, &version.to_le_bytes()) == 0
+}
+
+/// `EFI_TCG2_PROTOCOL`.
+pub const TCG2: Guid = Guid(
+    0x607f766c,
+    0x7455,
+    0x42be,
+    [0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f],
+);
+
+/// `EFI_TCG2_PROTOCOL` (TCG EFI Protocol Specification 2.0 §6), the functions used here.
+#[repr(C)]
+pub struct Tcg2 {
+    get_capability: usize,
+    /// GetEventLog(this, format, location, last entry, truncated).
+    pub get_event_log: extern "efiapi" fn(*mut Tcg2, u32, *mut u64, *mut u64, *mut u8) -> Status,
+    hash_log_extend_event: extern "efiapi" fn(*mut Tcg2, u64, u64, u64, *const u8) -> Status,
+    /// SubmitCommand(this, input size, input, output size, output).
+    pub submit_command: extern "efiapi" fn(*mut Tcg2, u32, *const u8, u32, *mut u8) -> Status,
+}
+
+/// The PCR the loader extends with every image it starts (as boot loaders use 8/9; the firmware
+/// itself measures each loaded image into PCR 4 as well).
+pub const PCR_IMAGE: u32 = 9;
+/// `EV_IPL`: an event of the initial program loader.
+pub const EV_IPL: u32 = 0x0D;
+
+/// The firmware's TCG2 protocol, if there is a TPM 2.0.
+pub fn tcg2() -> Option<*mut Tcg2> {
+    let handle = *uefi::handles(&TCG2).first()?;
+    let p = uefi::protocol(handle, &TCG2) as *mut Tcg2;
+    (!p.is_null()).then_some(p)
+}
+
+/// Measures `image` into [`PCR_IMAGE`] with the event text `event` (e.g. `ultar:kernel-a:v7`).
+/// `None` without a TPM; otherwise the firmware's status. A failed measurement does not stop the
+/// start: the TPM proves afterwards what ran, it does not decide.
+pub fn measure(image: &[u8], event: &str) -> Option<Status> {
+    let tcg = tcg2()?;
+    // EFI_TCG2_EVENT (packed): Size u32, Header { HeaderSize u32 = 14, HeaderVersion u16 = 1,
+    // PCRIndex u32, EventType u32 }, Event[]
+    let text = event.as_bytes();
+    let mut ev = [0u8; 18 + 64];
+    let n = text.len().min(64);
+    let size = 18 + n;
+    ev[0..4].copy_from_slice(&(size as u32).to_le_bytes());
+    ev[4..8].copy_from_slice(&14u32.to_le_bytes());
+    ev[8..10].copy_from_slice(&1u16.to_le_bytes());
+    ev[10..14].copy_from_slice(&PCR_IMAGE.to_le_bytes());
+    ev[14..18].copy_from_slice(&EV_IPL.to_le_bytes());
+    ev[18..size].copy_from_slice(&text[..n]);
+    // SAFETY: `tcg` is the firmware's TCG2 protocol; the image bytes stay valid during the call and
+    // `ev` is a complete EFI_TCG2_EVENT of `size` bytes.
+    let status = unsafe {
+        ((*tcg).hash_log_extend_event)(
+            tcg,
+            0,
+            image.as_ptr() as u64,
+            image.len() as u64,
+            ev.as_ptr(),
+        )
+    };
+    Some(status)
+}
+
+/// The event text `ultar:<what>:v<version>` in `out`.
+pub fn event_text<'a>(what: &str, version: u64, out: &'a mut [u8; 64]) -> &'a str {
+    let mut digits = [0u8; 20];
+    let v = floor::decimal(version, &mut digits);
+    let mut n = 0;
+    for part in ["ultar:", what, ":v", v] {
+        let b = part.as_bytes();
+        let Some(dst) = out.get_mut(n..n + b.len()) else {
+            break;
+        };
+        dst.copy_from_slice(b);
+        n += b.len();
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("ultar")
+}

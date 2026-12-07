@@ -24,6 +24,10 @@ pub enum ImageError {
     Buffer,
     /// The signature check failed (also: no PE image, no room for the trailer).
     Signature(KernSigError),
+    /// The signed version is below the loader's rollback floor ([`crate::floor`]).
+    Rollback,
+    /// The rollback floor variable is there but unreadable ([`crate::floor::Floor::Unreadable`]).
+    FloorUnreadable,
 }
 
 impl ImageError {
@@ -35,7 +39,14 @@ impl ImageError {
             ImageError::TooLarge => "too-large",
             ImageError::Buffer => "no-memory",
             ImageError::Signature(e) => e.text(),
+            ImageError::Rollback => "older-than-floor",
+            ImageError::FloorUnreadable => "floor-unreadable",
         }
+    }
+
+    /// The image is refused for its version, not for its signature.
+    pub fn is_rollback(self) -> bool {
+        matches!(self, ImageError::Rollback | ImageError::FloorUnreadable)
     }
 }
 

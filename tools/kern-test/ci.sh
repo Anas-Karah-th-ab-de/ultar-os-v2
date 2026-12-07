@@ -84,6 +84,9 @@
 #   8a. right after the kernel build: the loader's start-image signature – signed kernel starts, changed/unsigned/
 #       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
 #       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).
+#   8b. then Secure Boot with own PK/KEK/db, the loader's rollback floor (UEFI variable) and its TPM measurement
+#       (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl sbsigntool python3-virt-firmware,
+#       swtpm for the TPM part).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -117,6 +120,21 @@ else
     echo "ok    $(grep '^STARTBILD:' "$SBLOG") $(grep -o 'StartImage incl.*' "$SBLOG" || true)"
   else
     echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20; tail -15 "$SBLOG"; exit 1
+  fi
+fi
+# Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader
+# starts, unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older
+# signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image
+# (secureboot.sh, SECUREBOOT: ALLES OK; 12 starts, under a minute under TCG). SECUREBOOT=0 skips it.
+if [ "${SECUREBOOT:-1}" = 0 ]; then
+  echo "skip  SECUREBOOT (SECUREBOOT=0)"
+else
+  SECLOG=$(mktemp)
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1200 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || true
+  if grep -q "^SECUREBOOT: ALLES OK" "$SECLOG"; then
+    echo "ok    $(grep '^SECUREBOOT:' "$SECLOG")$(grep -q '^skip' "$SECLOG" && echo ' (TPM part skipped: no swtpm)')"
+  else
+    echo "FAIL  SECUREBOOT"; grep -E "^(FAIL|SECUREBOOT)" "$SECLOG" | tail -20; tail -15 "$SECLOG"; exit 1
   fi
 fi
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)

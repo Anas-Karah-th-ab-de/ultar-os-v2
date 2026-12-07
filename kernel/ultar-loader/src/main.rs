@@ -14,6 +14,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 mod blockio;
+mod firmware;
 mod uefi;
 
 use blockio::{path_bytes, BootDisk};
@@ -22,11 +23,13 @@ use uefi::{
 };
 use ultar_loader::boot::{self, Start};
 use ultar_loader::disk::{self, Parts, MAX_BLOCK};
+use ultar_loader::floor::{self, Floor, Gate};
 use ultar_loader::image::{self as img, ImageError};
-use ultar_loader::{msg, sig};
+use ultar_loader::msg::{self, Why};
+use ultar_loader::sig;
 use ultar_slots::layout::{BootOptions, KERNEL_IMAGE_MAX_BYTES, OPTIONS_MAX};
 use ultar_slots::Slot;
-use ultar_verity::kernsig::{Role, TRAILER_LEN};
+use ultar_verity::kernsig::{Role, Signed, TRAILER_LEN};
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -73,12 +76,80 @@ struct Ctx {
     entry_ticks: u64,
     parts: Parts,
     scratch: Pages,
+    /// The rollback floor read at entry (P3.3), raised by a confirmed start.
+    floor: Floor,
 }
 
 /// Prints why `what` is not started.
 fn refuse(what: &str, reason: &str) {
+    refuse_for(what, Why::Signature, reason);
+}
+
+/// Prints why `what` is not started, for `why`.
+fn refuse_for(what: &str, why: Why, reason: &str) {
     let mut buf = [0u8; 512];
-    uefi::print(msg::refused(what, reason, &mut buf));
+    uefi::print(msg::not_started(what, why, reason, &mut buf));
+}
+
+/// Loads `image` (said to come from `file` on the start partition); a refusal of the firmware
+/// (Secure Boot: no valid Authenticode signature in `db`) is printed with its status.
+fn load(ctx_image: Handle, esp: Handle, file: &str, what: &str, image: &[u8]) -> Option<Handle> {
+    let mut buf = [0u8; 1024];
+    let path = path_bytes(esp).and_then(|base| file_path(base, file, &mut buf))?;
+    match uefi::load_image(ctx_image, path.as_ptr(), image) {
+        Ok(child) => Some(child),
+        Err(status) => {
+            let reason = match status & !(1 << 63) {
+                15 => "access-denied",
+                26 => "security-violation",
+                _ => "load-error",
+            };
+            refuse_for(what, Why::Firmware, reason);
+            None
+        }
+    }
+}
+
+/// Measures the image that is about to be loaded into the TPM (if there is one).
+fn measure(image: &[u8], what: &str, version: u64) {
+    let mut text = [0u8; 64];
+    let _ = firmware::measure(image, firmware::event_text(what, version, &mut text));
+}
+
+fn slot_name(slot: Slot) -> &'static str {
+    if slot == Slot::A {
+        "kernel-a"
+    } else {
+        "kernel-b"
+    }
+}
+
+/// The rollback floor for a kernel of `signed.version` (P3.3): `false` = not started. A confirmed
+/// start of a newer kernel raises the floor first.
+fn admit(ctx: &mut Ctx, what: &str, signed: &Signed, confirmed: bool) -> bool {
+    let gate = floor::gate(&mut ctx.floor, signed.version, confirmed, &mut |v| {
+        firmware::write_floor(v)
+    });
+    let mut digits = [0u8; 20];
+    let mut buf = [0u8; 512];
+    match gate {
+        Err(e) => {
+            refuse_for(what, Why::Older, e.text());
+            return false;
+        }
+        Ok(Gate::Raised(v)) => uefi::print(msg::floor_line(
+            true,
+            floor::decimal(v, &mut digits),
+            &mut buf,
+        )),
+        Ok(Gate::RaiseFailed(v)) => uefi::print(msg::floor_line(
+            false,
+            floor::decimal(v, &mut digits),
+            &mut buf,
+        )),
+        Ok(Gate::Admitted) => {}
+    }
+    true
 }
 
 /// Reads image + signature of `slot`'s kernel into fresh pages and checks the signature.
@@ -86,27 +157,20 @@ fn read_checked(
     ctx: &mut Ctx,
     disk: &mut BootDisk,
     entry: &ultar_slots::gpt::Entry,
-) -> Result<(Pages, usize), ImageError> {
+) -> Result<(Pages, Signed), ImageError> {
     let ext = img::kernel_extent(disk, entry, ctx.scratch.bytes())?;
     let mut pages = Pages::new(ext.read).ok_or(ImageError::Buffer)?;
-    img::read_kernel(disk, entry, ext, pages.bytes(), sig::keys().as_slice())?;
-    Ok((pages, ext.len))
+    let signed = img::read_kernel(disk, entry, ext, pages.bytes(), sig::keys().as_slice())?;
+    Ok((pages, signed))
 }
 
-/// The kernel image of `slot` in fresh pages and its length – only when its signature is valid.
-fn read_kernel(ctx: &mut Ctx, disk: &mut BootDisk, slot: Slot) -> Option<(Pages, usize)> {
+/// The kernel image of `slot` in fresh pages and what its signature says – only when it is valid.
+fn read_kernel(ctx: &mut Ctx, disk: &mut BootDisk, slot: Slot) -> Option<(Pages, Signed)> {
     let entry = ctx.parts.kernel(slot)?;
     match read_checked(ctx, disk, &entry) {
         Ok(found) => Some(found),
         Err(e) => {
-            refuse(
-                if slot == Slot::A {
-                    "kernel-a"
-                } else {
-                    "kernel-b"
-                },
-                e.text(),
-            );
+            refuse(slot_name(slot), e.text());
             None
         }
     }
@@ -138,22 +202,30 @@ fn set_options(child: Handle, opts: &BootOptions) -> bool {
 
 /// Loads and starts the kernel of `start.slot`; returns only when that failed.
 fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
-    let Some((mut pages, len)) = read_kernel(ctx, disk, start.slot) else {
+    let Some((mut pages, signed)) = read_kernel(ctx, disk, start.slot) else {
         return;
     };
-    let mut buf = [0u8; 1024];
+    let what = slot_name(start.slot);
+    // the floor is checked before anything of the image is handed over, raised only once the
+    // firmware has accepted it (Secure Boot) – a refused kernel never raises it
+    if !admit(ctx, what, &signed, false) {
+        return;
+    }
     let name = if start.slot == Slot::A {
         "\\EFI\\ULTAR\\KERNEL-A.EFI"
     } else {
         "\\EFI\\ULTAR\\KERNEL-B.EFI"
     };
-    let Some(path) = path_bytes(ctx.esp).and_then(|base| file_path(base, name, &mut buf)) else {
-        return;
-    };
-    let Ok(child) = uefi::load_image(ctx.image, path.as_ptr(), &pages.bytes()[..len]) else {
+    let image = &pages.bytes()[..signed.len];
+    measure(image, what, signed.version);
+    let Some(child) = load(ctx.image, ctx.esp, name, what, image) else {
         return;
     };
     drop(pages);
+    if start.confirmed && !admit(ctx, what, &signed, true) {
+        uefi::unload_image(child);
+        return;
+    }
     let opts = BootOptions {
         slot: Some(start.slot),
         trial: start.trial,
@@ -186,30 +258,25 @@ fn rescue(image: Handle, esp: Handle, disk_guid: Option<[u8; 16]>, text: &str) -
         Err(FileError::Unusable) => refuse("RESCUE.EFI", "read-error"),
         Ok((mut pages, len)) => {
             let bytes = &pages.bytes()[..len];
-            let checked = img::extent(bytes, len as u64, 1).and_then(|ext| {
-                img::check(bytes, ext, Role::Rescue, sig::keys().as_slice()).map(|_| ext)
-            });
+            let checked = img::extent(bytes, len as u64, 1)
+                .and_then(|ext| img::check(bytes, ext, Role::Rescue, sig::keys().as_slice()));
             match checked {
                 Err(e) => refuse("RESCUE.EFI", e.text()),
-                Ok(ext) => {
-                    let mut buf = [0u8; 1024];
-                    let path =
-                        path_bytes(esp).and_then(|base| file_path(base, RESCUE_PATH, &mut buf));
-                    if let Some(path) = path {
-                        if let Ok(child) = uefi::load_image(image, path.as_ptr(), &bytes[..ext.len])
-                        {
-                            drop(pages);
-                            let opts = BootOptions {
-                                disk: disk_guid,
-                                rescue: true,
-                                ..BootOptions::default()
-                            };
-                            if set_options(child, &opts) {
-                                uefi::print(msg::RESCUE);
-                                return uefi::start_image(child);
-                            }
-                            uefi::unload_image(child);
+                Ok(signed) => {
+                    let rescue_image = &bytes[..signed.len];
+                    measure(rescue_image, "rescue", signed.version);
+                    if let Some(child) = load(image, esp, RESCUE_PATH, "RESCUE.EFI", rescue_image) {
+                        drop(pages);
+                        let opts = BootOptions {
+                            disk: disk_guid,
+                            rescue: true,
+                            ..BootOptions::default()
+                        };
+                        if set_options(child, &opts) {
+                            uefi::print(msg::RESCUE);
+                            return uefi::start_image(child);
                         }
+                        uefi::unload_image(child);
                     }
                 }
             }
@@ -246,12 +313,14 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         Ok(p) => p,
         Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
+    let floor = firmware::read_floor(scratch.bytes()).floor;
     let mut ctx = Ctx {
         image,
         esp,
         entry_ticks,
         parts,
         scratch,
+        floor,
     };
     let _why = boot::run(&mut disk, &parts, block.bytes(), &mut |d, s| {
         start_slot(&mut ctx, d, s)

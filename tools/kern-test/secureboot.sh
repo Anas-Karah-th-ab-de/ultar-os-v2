@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Secure Boot with own keys, TPM measurement and the loader's rollback floor in QEMU (OFFEN-PLAN P3.1, P3.3;
+# docs/integration/secure-boot.md, docs/integration/boot-ab.md):
+#   Secure Boot (OVMF_CODE_4M.secboot.fd, own PK/KEK/db enrolled, no Microsoft keys): the db-signed loader starts
+#   and starts a kernel carrying Authenticode + start-image signature · an unsigned and a changed loader are
+#   refused by the firmware · a kernel without Authenticode is refused by the firmware · a kernel with
+#   Authenticode but a foreign start-image key is refused by the loader ·
+#   rollback floor (one writable copy of the variable store across starts): a confirmed start raises the
+#   UEFI variable UltarKernelFloor (NV|BS, no runtime access), an older signed kernel is refused and the
+#   confirmed other slot starts, a trial does not raise it, a variable made at runtime is replaced ·
+#   TPM (swtpm; skipped without it): the loader measures the started image into PCR 9 (EV_IPL), checked by
+#   the test program tpm-probe against SHA-256 of the image and the PCR value.
+# Verdict line: "SECUREBOOT: ALLES OK (<n> checks)" or "SECUREBOOT: FEHLER …". Exit code 0 only when all passed.
+# Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, python3, openssl, sbsigntool,
+# python3-virt-firmware; swtpm for the TPM part. About 12 starts (a few minutes under TCG).
+# KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: development keys (default
+# target/secureboot-dev, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd python3 cargo openssl sbsign sbverify virt-fw-vars; do
+  command -v "$tool" >/dev/null || { echo "SECUREBOOT: FEHLER (tool missing: $tool)"; exit 1; }
+done
+for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do
+  [ -f "$f" ] || { echo "SECUREBOOT: FEHLER (firmware missing: $f)"; exit 1; }
+done
+export PATH=$PATH:/usr/sbin:/sbin
+[ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
+export CARGO_INCREMENTAL=0 RUSTC_BOOTSTRAP=1
+mkdir -p "${SB_WORK:-${TMPDIR:-/tmp}}"
+W=$(mktemp -d "${SB_WORK:-${TMPDIR:-/tmp}}/secureboot.XXXXXX")
+cleanup() { [ -n "${SB_KEEP:-}" ] || rm -rf "$W"; }
+trap cleanup EXIT
+
+if [ -z "${KERN:-}" ]; then
+  env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
+    || { tail -20 "$W/build-kern.log"; echo "SECUREBOOT: FEHLER (kernel build)"; exit 1; }
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
+cp "$KERN" "$W/kernel.efi"
+OUT=kernel/ultar-loader/target/x86_64-unknown-uefi/release
+LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
+  || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
+cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
+(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe) \
+  >>"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (tpm-probe build)"; exit 1; }
+cp "$OUT/tpm-probe.efi" "$W/tpm-probe.efi"
+cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
+MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+KEYS=${SB_KEYS:-target/secureboot-dev}
+[ -f "$KEYS/db.key" ] || SB_CN=development bash tools/secureboot/sb.sh keys "$KEYS"
+
+python3 tools/kern-test/secureboot.py "$W" "$MK" "$KEYS"

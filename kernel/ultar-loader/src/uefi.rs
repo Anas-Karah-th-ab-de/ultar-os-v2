@@ -199,6 +199,13 @@ fn boot_fn(index: usize) -> usize {
     unsafe { (*(*st).boot).f[index] }
 }
 
+/// The runtime service at `index` (UEFI 2.10 §4.5; GetVariable 6, SetVariable 8).
+pub fn runtime_fn(index: usize) -> usize {
+    let st = SYSTEM.load(Ordering::Relaxed);
+    // SAFETY: as `boot_fn`; the runtime services table stays valid for the whole boot.
+    unsafe { (*(*st).runtime).f[index] }
+}
+
 /// Writes `text` on the firmware console (best effort).
 pub fn print(text: &str) {
     let st = SYSTEM.load(Ordering::Relaxed);
