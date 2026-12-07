@@ -294,7 +294,8 @@ def pack(folder, out):
                 fixed_cid(path, epoch)
             info = zipfile.ZipInfo(f"{top}/{name}", time.gmtime(max(int(epoch), 315532800))[:6])
             info.compress_type = zipfile.ZIP_DEFLATED
-            info.compress_level = info._compresslevel = 6  # 3.13 name and the older one
+            # Python 3.13 names the slot compress_level, older versions _compresslevel (ubuntu-24.04: 3.12).
+            setattr(info, "compress_level" if hasattr(info, "compress_level") else "_compresslevel", 6)
             info.external_attr = 0o644 << 16
             big = os.path.getsize(path) > 0x7FFFFFFF
             with open(path, "rb") as src, z.open(info, "w", force_zip64=big) as dst:
