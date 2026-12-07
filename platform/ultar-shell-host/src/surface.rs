@@ -56,13 +56,21 @@ impl<T: Tree> HostSurface<T> {
         }
     }
 
-    /// Replaces the tree (same window); everything is painted again.
+    /// Replaces the tree (same window); everything is painted again. What the pointer holds
+    /// carries over to the same controls of the new tree: a click whose press came before
+    /// the new tree and whose release came after stays a click (the bar is built again for
+    /// every minute of its clock).
     pub fn replace(&mut self, view: T, fixed: Option<Size>) {
-        self.view = view;
+        let old = std::mem::replace(&mut self.view, view);
         self.fixed = fixed;
         if let Some(c) = self.window.configure() {
             let _ = self.configure(&c);
         }
+        let pairs: Vec<_> = (old.ui().held_nodes().into_iter())
+            .filter_map(|id| self.view.same_node(&old, id).map(|n| (id, n)))
+            .collect();
+        let same = |id| pairs.iter().find(|(o, _)| *o == id).map(|(_, n)| *n);
+        self.view.ui_mut().carry_input(old.ui(), same);
         self.full = true;
     }
 

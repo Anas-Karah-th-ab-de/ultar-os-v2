@@ -144,6 +144,22 @@ opens); reproduced in QEMU with the same disk and only emulated devices (`tools/
   the buttons between two polls is kept (`drivers/kernel/zeiger`, at most 32) and reported in order, so a
   press and release that both fall between two polls still give a click (before 2026-12-06 only the last
   state counted and such a click was lost: the gate's sporadic "… did not open" in the ps2 variant).
+* A click is also kept when the shell builds a surface anew between press and release: the bar is built
+  again for every minute of its clock (and on every change from the bus), and the press lived only in the
+  old tree, so the release in the new one was no click. Run of 2026-12-07 (commit 797b04cfc, ps2 variant):
+  "app-browser: no window", no `launcher.started app=browser` in the guest log; the browser click was due at
+  about 14:58:00.2 by the 9.7 s rhythm of settings/files/store (14:57:31.2, :40.8, :50.5), the screenshot
+  before it shows 17:57 and the one after 17:59 – the click fell on the turn of the minute (evidence: timing,
+  not a trace). Since 2026-12-07 `HostSurface::replace` (ultar-shell-host) carries press, hover, drag and
+  the last click to the node with the same `Target` (`Ui::carry_input`, ultar-ui); tests:
+  `ultar-desktop/tests/e2e_rebuild_click.rs` (real compositor, press, new minute, release – fails without
+  the change) and `ultar-ui/tests/pointer.rs`. Checked along the rest of the path without a finding for
+  this run: kernel (`ps2maus`/`eingabe`), evdev decoder, compositor `State::button`. Kernel lines for the
+  next run, each at the 1st, 2nd, 4th … time only: `[maus] Tastenwechsel nicht gemerkt`, `[maus] vmmouse
+  meldete Fehler … neu eingeschaltet`, `[maus] vmmouse wies eine Abfrage ab`, `[eingabe] Schlange von Leser
+  … voll`. After a vmmouse error the whole packets still queued are taken first and the queue is emptied
+  before READ_ID (QEMU 8.2 `hw/i386/vmmouse.c` keeps the queue and appends the ID behind it; before, the
+  ID check read an old packet and the absolute mouse stayed off).
 * The gate exports the guest log with the machine's chain key (`ulog export --key-file`); without it the
   export showed `records: 0`.
 
