@@ -325,20 +325,22 @@ pub fn attach_data(x: crate::ext4::Ext4) {
 }
 
 impl Fat {
-    fn next(&self, c: u32) -> u32 {
+    /// The cluster after `c` in the chain; `None` when the FAT cannot be read (an I/O error or refused
+    /// memory – reading it as "end of chain" cut files short).
+    fn next(&self, c: u32) -> Option<u32> {
         let (off, sz) = if self.fat32 { (c as u64 * 4, 4) } else { (c as u64 * 2, 2) };
         let sec = self.fat_start + off / self.bps;
         let b = {
             let mut c = FATCACHE.lock();
             if c.0 != sec || c.2 != self.disk || c.1.is_empty() {
                 // the cached sector outlives the reader: it belongs to the kernel
-                let Some(b) = crate::heap::kernel(|| rd(self.disk, sec, 8)) else { return 0x0fff_ffff };
+                let b = crate::heap::kernel(|| rd(self.disk, sec, 8))?;
                 *c = (sec, b, self.disk);
             }
             c.1[..512].to_vec()
         };
         let o = (off % self.bps) as usize;
-        if sz == 4 {
+        Some(if sz == 4 {
             (le32(&b, o) & 0x0fff_ffff) as u32
         } else {
             let v = le16(&b, o) as u32;
@@ -347,20 +349,23 @@ impl Fat {
             } else {
                 v
             }
-        }
+        })
     }
-    fn chain(&self, mut c: u32, limit: u64) -> Vec<u8> {
+    /// The clusters of the chain from `c`, at most `limit` bytes. `None` when memory for them is refused or a
+    /// cluster cannot be read: a file must never read as empty or cut short because of that (an `open`
+    /// under memory shortage gave programs an empty file, `execve` "no ELF program").
+    fn chain(&self, mut c: u32, limit: u64) -> Option<Vec<u8>> {
         let csize = self.spc * self.bps;
         let mut clus = Vec::new();
         while (2..0x0fff_fff7).contains(&c) && (clus.len() as u64) * csize < limit.min(1 << 30) {
             if !crate::mem::try_reserve(&mut clus, 1) {
-                return Vec::new();
+                return None;
             }
             clus.push(c);
-            c = self.next(c);
+            c = self.next(c)?;
         }
-        // the whole file is read into memory: without memory for it the file reads as empty
-        let Some(mut out) = crate::mem::try_with_capacity(clus.len() * csize as usize) else { return Vec::new() };
+        // the whole file is read into memory
+        let mut out = crate::mem::try_with_capacity(clus.len() * csize as usize)?;
         let mut i = 0;
         while i < clus.len() {
             // zusammenhängende Cluster in einem Zug lesen (höchstens 4 MB)
@@ -369,21 +374,18 @@ impl Fat {
                 j += 1;
             }
             let lba = self.data_start + (clus[i] as u64 - 2) * self.spc;
-            match rd(self.disk, lba, (j - i) * self.spc as usize) {
-                Some(b) => out.extend_from_slice(&b),
-                None => break,
-            }
+            out.extend_from_slice(&rd(self.disk, lba, (j - i) * self.spc as usize)?);
             i = j;
         }
         out.truncate(limit.min(out.len() as u64) as usize);
-        out
+        Some(out)
     }
     fn dir_raw(&self, clus: u32) -> Vec<u8> {
         if clus == 0 && !self.fat32 {
             return rd(self.disk, self.root_start, self.root_secs as usize).unwrap_or_default();
         }
         let c = if clus == 0 { self.root_clus } else { clus };
-        self.chain(c, u64::MAX)
+        self.chain(c, u64::MAX).unwrap_or_default()
     }
     /// Einträge: (Name, Verzeichnis?, Größe, Startcluster)
     fn list(&self, clus: u32) -> Vec<(String, bool, u64, u32)> {
@@ -466,7 +468,8 @@ impl Fat {
                 return false;
             }
             off += csize;
-            c = self.next(c);
+            let Some(n) = self.next(c) else { return false };
+            c = n;
         }
         true
     }
@@ -544,7 +547,9 @@ pub(crate) fn ram_dir(path: &str) -> Option<Vec<DirEnt>> {
 fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
     match m {
         Mnt::Fat(f) => match f.lookup(rel)? {
-            (false, size, c) => Some(Node::File(Arc::new(f.chain(c, size)))),
+            // refused memory or a cluster that cannot be read: an I/O error (ENOMEM in a system call
+            // that was refused memory), never an empty or shortened file
+            (false, size, c) => Some(f.chain(c, size).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))),
             (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
         },
         Mnt::Exfat(x) => match x.lookup(rel)? {
@@ -994,7 +999,7 @@ pub fn fat_read_any(rel: &str) -> Option<Vec<u8>> {
     let m = MOUNTS.lock();
     m.iter().find_map(|(_, mnt)| match mnt {
         Mnt::Fat(f) => match f.lookup(rel)? {
-            (false, size, c) => Some(f.chain(c, size)),
+            (false, size, c) => f.chain(c, size),
             _ => None,
         },
         _ => None,

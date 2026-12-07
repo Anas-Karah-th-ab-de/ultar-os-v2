@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: QEMU (`grenztest` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`) · Evidence: QEMU (`grenztest`, `zuteilfehler.sh` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
 
 ## Purpose
 
@@ -32,7 +32,9 @@ faster (numbers: Design, 9).
 | `src/procfs.rs`, `src/shell.rs`, `src/signal.rs`, `src/percpu.rs`, `src/main.rs`, `src/selftest.rs` | `/proc/ultar/gruppen`, `/proc/<pid>/cgroup`, `/proc/sys/fs/pipe-max-size`; console command `gruppen`; partial write and signals; per-processor context; modules; `grenztest` in the hardware self test |
 | `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
 | `user/zelltest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0xff` now (the new right; `0x3ff` since R3-K1); nothing else |
-| `tools/kern-test/ci.sh` | step 6: `grenztest` with 512 MiB and 2 GiB (`GRENZ_MEM`, `GRENZ_LOG`) |
+| `tools/kern-test/ci.sh` | step 6: `grenztest` with 512 MiB and 2 GiB (`GRENZ_MEM`, `GRENZ_LOG`); step 5p: `zuteilfehler.sh` |
+| `src/zuteilfehler.rs`, `src/shell.rs` (console command `zuteilfehler`), `src/percpu.rs` (`zuteilfehler`, `undo`), `Proc.zuteilfehler` | allocation failure injection for tests (2026-12-06, OFFEN-PLAN P4.5), see "Allocation failure injection" below |
+| `user/zuteiltest.c`, `tools/kern-test/zuteilfehler.sh` | the load run under injection and the test around it (`ZUTEILFEHLER: ALLES OK`) |
 
 ### System calls: added / changed behaviour
 
@@ -329,6 +331,10 @@ merged now); files and pipes are faster by orders of magnitude because small obj
   which the dynamic rules never refuse or end.
 * Kernel code that holds a table shared by all processes and grows it inside a system call: wrap the growth in
   `heap::kernel(…)`; code that builds a buffer whose size a caller chooses: `mem::try_*` and return the error.
+* A refused buffer is an error, never an empty or shortened result: a FAT or ext4 file whose bytes could not be
+  read is `EIO` (`ENOMEM` in a call that was refused memory), a directory a change must read is `READ_FAILED`.
+* The undo of a change that failed half way, and the rest of a change that can no longer be stopped (the release
+  of an inode after its entry is gone), run in `heap::undo(…)`: nothing in it is refused (2026-12-06).
 
 ### Limits
 
@@ -341,8 +347,9 @@ merged now); files and pipes are faster by orders of magnitude because small obj
   (design §4). Still forced (served from the reserve / emergency heap, a panic only if those are exhausted or
   too fragmented for the block): copy of the epoll list in `epoll_wait` (≤ 1 MiB), frame-buffer reads
   (≤ 16 MiB, needs `RAW_DEVICE`), `/proc` listings and the scheduler's wake-up table (grow with the number of
-  threads), the process table, FAT/ext4 metadata and directory listings of the host's disks, the dynamic
-  loader's file. The panic handler itself is unchanged.
+  threads), the process table, FAT/ext4 metadata reads up to 64 KiB (one block, a superblock, a group
+  descriptor or inode table block – forced on purpose since 2026-12-06, see below), the dynamic loader's file.
+  Larger FAT/ext4 reads (file data, whole directories) can be refused. The panic handler itself is unchanged.
 * Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
   `unshare()` of namespaces does not create a group – only `clone` does.
 * `memory.max` cannot be set below the current use (`EBUSY`); there is no reclaim, no swap, no
@@ -359,7 +366,9 @@ merged now); files and pipes are faster by orders of magnitude because small obj
 * Not tested in the gate: more than 4 processors; memory above 4 GiB beyond one
   boot with 6 GiB; nested cells (group below the starter's group – code path only); `cgroup2` mounted inside a
   cell; threads (`CLONE_VM`) against `pids.max` (only processes); TCP under memory refusal; a group tree with
-  all 1024 slots in use; ext4 as writable root together with the quota.
+  all 1024 slots in use; ext4 as writable root together with the quota. TCP under memory refusal is covered by
+  `zuteilfehler.sh` since 2026-12-06 (a segment the receiver had no memory for comes again after the sender's
+  retransmission timeout – one segment per timeout, no fast retransmit).
 * `selftest::run` on real hardware runs `grenztest`, which fills memory on purpose (minutes on machines
   with much RAM).
 
@@ -389,7 +398,52 @@ merged now); files and pipes are faster by orders of magnitude because small obj
 `grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
 are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.
 
+### Allocation failure injection (`zuteilfehler`, OFFEN-PLAN P4.5, 2026-12-06)
+
+* **What it does.** The kernel console command `zuteilfehler <n> <seed> <program> [args]` starts the program with
+  the mark `Proc.zuteilfehler` (inherited by every child, never set or read by a system call). While a marked
+  thread is in a system call (`proc::on_syscall` sets `percpu.zuteilfehler`, the scheduler clears it), about one
+  in `n` of the requests that policy may refuse anyway – `mem::alloc_page` and heap requests of a page or more
+  inside `heap::fallible` – fails as if the kernel reserve were reached (`Denied::Reserve`), chosen by an
+  xorshift sequence from `seed`. Forced requests and page faults are never touched (the kernel promises them).
+  After the program the console prints `[zuteilfehler] 1/<n> Saat <seed>: <k> von <m> Anfragen verweigert; frei
+  vorher … nachher … Seiten; …; Fehlfreigaben …`.
+* **Who can switch it on.** Only the kernel console, which an installed system offers only with developer
+  access (`shell::console_open`); it is in the shipped kernel (no build feature), but no ring-3 code can reach
+  it, and it only makes the marked processes' own calls fail.
+* **The test** (`tools/kern-test/zuteilfehler.sh`, step 5p of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
+  `zuteiltest` (mmap with `MAP_POPULATE`, `mremap`, fork, posix_spawn, execve with 64 KiB of arguments, pipe, Unix
+  stream and datagram pairs, UDP and TCP on the loopback, a 256 KiB file, memfd + shared mapping, a thread, epoll
+  + eventfd, `/proc` files, `getdents64`, `readv`/`writev`) twice without injection, then with 1/9, 1/4 and 1/2
+  refused (325–336 refusals), `sysfuzz` with 1/200, and once more without: every failure was `ENOMEM`
+  (`EAGAIN`/`ENOBUFS` where Linux names a shortage so), every success held the right data, no bad free, free
+  pages after the last run 4 above the baseline (tolerance 32). Part 2: on an ext4 disk whose directory has 150
+  entries (two blocks, so its reading can be refused) 60 rounds of file write, `mkdir`, `rename`, `rmdir`,
+  `unlink` with 1/6 refused (553 refusals); afterwards `e2fsck -fn` clean, 150 of 150 entries, nothing left.
+  Also run with "3 5", "4 6", "5 7", "8 9", "2 10" for part 2: clean each time.
+  On the CI runner (KVM, run 47696793166) the `sysfuzz` step stopped a core with `#GP` at `iretq`: a random
+  `rt_sigreturn` returned to an address that is not canonical (fixed in `signal.rs`, see
+  `kernel-isolation.md`, fuzzing). The run showed "5 of 7 runs reported", because the batch on the stopped core
+  never ended and the console waited for it; the stop line `AUSNAHME im Kern` was not among the texts the test
+  looked for. Since then `zuteilfehler.sh` fails on it and on a user fault whose instruction pointer lies outside
+  the user half; after the fix three runs `ZUTEILFEHLER: ALLES OK` (QEMU TCG, 2026-12-06, 14–18 s each).
+* **Faults it found and that are fixed** (each reproduced before the fix):
+  * `fs.rs` `Fat::chain`: a refused buffer, or a FAT sector that could not be read (`Fat::next` returned "end of
+    chain"), made a file read as empty or cut short – `execve` reported "kein x86_64-ELF-Programm"/"ELF
+    beschädigt" and programs got short files. Now `None` → `EIO` node.
+  * `ext4.rs` `read_with`: a refused buffer read as an empty file or directory. The writers decided on that
+    listing: `dir_add` replaced the whole directory with its new block, `unlink` removed a non-empty directory,
+    `write_file`/`spool_begin`/`symlink`/`mkdir`/`rename_dir`/`link` could add a name twice. Now `None`, and
+    the writers use `Ext4::entries` (`READ_FAILED` when the directory cannot be read).
+  * `ext4.rs`: a change refused half way (a metadata block read after the inode was taken) left an inode taken
+    that no directory names (e2fsck: unattached inode, inode bitmap differences – seen with the old code in
+    part 2). Single metadata reads up to 64 KiB are forced now (`ext4::buffer`), `mkdir` gives back what it
+    took on every failure after `new_inode`, the release after `dir_remove` and every undo run in `heap::undo`.
+  * `syscall.rs` `rename_empty_dir`/`rename_full_dir`: the undo after a failed second step could itself be
+    refused, leaving a second directory behind – now in `heap::undo`.
+
 ## Open
 
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
 * see OFFEN-PLAN 7.7.
+* OFFEN-PLAN P4.5 – allocation failure injection: what is not covered yet (see there).

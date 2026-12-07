@@ -63,9 +63,9 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P4.2 | Treibertests | teilweise | Host-Tests in `ci.sh`, QEMU-Geräte · fehlt: Gerätefehler-Simulation je Treiber, `fremd-platten.sh` (9.10e) |
 | P4.3 | IOMMU-Fehlerinjektion | teilweise | `iommu probe` nur von Hand in QEMU · fehlt: QEMU mit `intel-iommu` und `iommu probe` in `ci.sh` |
 | P4.4 | DMA-Fehlerinjektion | teilweise | Host-Tests (doppelte Freigabe, falsche Länge) · fehlt: Abbruch/Timeout in Treiberpfaden |
-| P4.5 | Speicherfehler-Tests | teilweise | `grenztest`, `ext4-durable.sh` · fehlt: Injektion von Zuteilungsfehlern im Kern |
+| P4.5 | Speicherfehler-Tests | erledigt (QEMU, 06.12.) | Zuteilungsfehler-Injektion (`zuteilfehler.rs`, nur über die Kernkonsole) mit `zuteiltest` (15 Arten) und ext4/e2fsck; `zuteilfehler.sh` in `ci.sh`; 4 Kernfehler dabei behoben · Seitenfehler-Pfade nicht injiziert |
 | P4.6 | Race-Condition-Tests | teilweise | SMP-Lasttests (`mehrkern`, `weckziel`, `spawntest`) · fehlt: loom/Miri für nebenläufige Crates |
-| P4.7 | Fuzzing der Systemaufrufe | teilweise | `filtertest` (Zufallsaufrufe unter dem Filter) · fehlt: Fuzzing des ganzen Eingangs |
+| P4.7 | Fuzzing der Systemaufrufe | erledigt (QEMU, 06.12.) | `sysfuzz` (Saat, nobody, eigener PID-Namensraum, mit/ohne Filter, ~210 000 Aufrufe je Saat) in `ci.sh`; großer Lauf 1,25 Mio. Aufrufe ok · nicht als root gefuzzt |
 | P4.8 | Fuzzing der Treiberschnittstellen | teilweise | `medien-fuzz.sh`, Fuzz-Tests in exfat, intel-display, Compositor, Updater · fehlt: uAPI von GT/NPU, `medien-fuzz.sh` in der CI |
 | P4.9 | Regressionstests bei jedem Commit | erledigt | `ci.yml`: fmt, ultar-check, clippy, `cargo test --workspace`, QEMU |
 | P4.10 | Sicherheitsprüfung je Release, Ergebnisse als Artefakt | teilweise | `build-release.sh` prüft von Hand · fehlt: Release-Gate in der CI; Kern-, Installer- und VMware-Protokolle nur bei Fehlschlag hochgeladen |

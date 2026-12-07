@@ -112,8 +112,25 @@ fn le32(b: &[u8], o: usize) -> u64 {
     u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as u64
 }
 
+/// Reads of up to this many bytes (one block of the largest size, a superblock, a group descriptor or
+/// inode table block) get memory that is never refused (heap.rs: forced, freed again at once). The writer
+/// changes the disk in several steps, each reading a block first: a refusal half way left an inode taken
+/// whose entry was never written and its taking not undone (e2fsck: unattached inode, bitmap differences –
+/// found by tools/kern-test/zuteilfehler.sh, OFFEN-PLAN P4.5). Larger reads (file data, whole directories)
+/// may still be refused; they come before a change or are not part of one.
+const FORCED_MAX: usize = 64 * 1024;
+
+/// A zeroed buffer of `n` bytes: forced up to [`FORCED_MAX`], else refusable.
+fn buffer(n: usize) -> Option<Vec<u8>> {
+    if n <= FORCED_MAX {
+        Some(alloc::vec![0u8; n])
+    } else {
+        crate::mem::try_vec(n)
+    }
+}
+
 fn rd(disk: usize, lba: u64, bytes: usize) -> Option<Vec<u8>> {
-    let mut b = crate::mem::try_vec(bytes.div_ceil(512) * 512)?;
+    let mut b = buffer(bytes.div_ceil(512) * 512)?;
     let mut bl = crate::driver::BLOCK.lock();
     crate::driver::read_dev(&mut bl, disk, lba, &mut b).ok()?;
     Some(b)
@@ -147,14 +164,14 @@ impl Ext4 {
         let key = |k: u64| ultar_ext4::cache::Key { dev: self.disk as u64, sector: self.part + (b + k) * self.bs / 512, owner: self.id };
         let cacheable = total <= CACHE_RUN_MAX;
         if cacheable {
-            let mut out = crate::mem::try_vec(total)?;
+            let mut out = buffer(total)?;
             let mut c = CACHE.lock();
             let all = (0..n).all(|k| c.get(key(k), |d| out[k as usize * bs..][..bs].copy_from_slice(d)).is_some());
             if all {
                 return Some(out);
             }
         }
-        let mut buf = crate::mem::try_vec(total.div_ceil(512) * 512)?;
+        let mut buf = buffer(total.div_ceil(512) * 512)?;
         let mut bl = crate::driver::BLOCK.lock();
         crate::driver::read_dev(&mut bl, self.disk, self.part + b * self.bs / 512, &mut buf).ok()?;
         if cacheable {
@@ -299,8 +316,10 @@ impl Ext4 {
     /// could not be read.
     fn read_with(&self, ino: &Inode, limit: u64, meta: bool) -> Option<Vec<u8>> {
         let size = ino.size.min(limit) as usize;
-        // the whole file is read into memory: without memory for it the file reads as empty
-        let Some(mut out) = crate::mem::try_vec(size) else { return Some(Vec::new()) };
+        // the whole file is read into memory; refused memory is `None` like a block that cannot be
+        // read – an empty result made a directory look empty to the writers (`dir_add` replaced the
+        // directory with its new block alone, `unlink` removed a full directory, a name was added twice)
+        let mut out = crate::mem::try_vec(size)?;
         if ino.flags & 0x1000_0000 != 0 {
             let n = size.min(60);
             out[..n].copy_from_slice(&ino.block[..n]);
@@ -347,9 +366,15 @@ impl Ext4 {
         Some(out)
     }
 
-    /// Verzeichniseinträge: (Name, Inode-Nummer, Typ)
+    /// Verzeichniseinträge: (Name, Inode-Nummer, Typ); empty when the directory cannot be read – only
+    /// for looking a name up. Whoever changes the directory uses [`Ext4::entries`].
     pub fn list(&self, dir: &Inode) -> Vec<(String, u64, u8)> {
-        let data = self.read_with(dir, 64 << 20, true).unwrap_or_default();
+        self.entries(dir).unwrap_or_default()
+    }
+
+    /// Directory entries, or `None` when the directory cannot be read (an I/O error or refused memory).
+    pub fn entries(&self, dir: &Inode) -> Option<Vec<(String, u64, u8)>> {
+        let data = self.read_with(dir, 64 << 20, true)?;
         let mut out = Vec::new();
         let mut o = 0usize;
         while o + 8 <= data.len() {
@@ -368,7 +393,7 @@ impl Ext4 {
             }
             o += rec;
         }
-        out
+        Some(out)
     }
 
     fn link_target(&self, ino: &Inode) -> String {
@@ -494,6 +519,9 @@ pub const NO_SPACE: &str = crate::msg::EXT4_NO_SPACE;
 pub const NO_DIR: &str = crate::msg::EXT4_NO_DIR;
 /// The parent of a new entry is not a directory.
 pub const NOT_DIR: &str = crate::msg::EXT4_NOT_DIR;
+/// A directory that a change must read could not be read (an I/O error or refused memory): the change
+/// is not made – deciding on an empty listing instead added names twice or dropped whole directories.
+pub const READ_FAILED: &str = crate::msg::EXT4_READ;
 
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
@@ -1294,7 +1322,7 @@ impl Ext4 {
             }
         }
         // neuer Block für das Verzeichnis
-        let mut data = self.read(&dir, 64 << 20);
+        let mut data = self.read_res(&dir, 64 << 20).ok_or(READ_FAILED)?;
         let mut nb = alloc::vec![0u8; bs];
         put32(&mut nb, 0, ino);
         put16(&mut nb, 4, end as u64);
@@ -1376,7 +1404,7 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        let existing = self.list(&d).into_iter().find(|e| e.0 == name).map(|e| e.1);
+        let existing = self.entries(&d).ok_or(READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1);
         let ino = match existing {
             Some(i) => {
                 if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) {
@@ -1388,7 +1416,7 @@ impl Ext4 {
                 self.can_add(dino)?;
                 let i = self.new_inode(0o100644, false)?;
                 if let Err(e) = self.dir_add(dino, name, i, 1) {
-                    let _ = self.free_inode(i, false);
+                    let _ = crate::heap::undo(|| self.free_inode(i, false));
                     return Err(e);
                 }
                 i
@@ -1408,7 +1436,7 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.list(&d).iter().any(|e| e.0 == name) {
+        if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
             return Err("existiert");
         }
         self.can_add(dino)?;
@@ -1428,7 +1456,7 @@ impl Ext4 {
             self.set_data(ino, target.as_bytes())
         };
         if let Err(e) = made.and_then(|()| self.dir_add(dino, name, ino, 7)) {
-            let _ = self.free_inode(ino, false);
+            let _ = crate::heap::undo(|| self.free_inode(ino, false));
             return Err(e);
         }
         Ok(())
@@ -1437,44 +1465,51 @@ impl Ext4 {
     pub fn mkdir(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
-        if self.list(&d).iter().any(|e| e.0 == name) {
+        if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
             return Err("existiert");
         }
         self.can_add(dino)?;
         let ino = self.new_inode(0o040755, true)?;
-        let sb = self.sb().ok_or("Lesefehler")?;
-        let bs = self.bs as usize;
-        let mut blk = alloc::vec![0u8; bs];
-        put32(&mut blk, 0, ino);
-        put16(&mut blk, 4, 12);
-        blk[6] = 1;
-        blk[7] = 2;
-        blk[8] = b'.';
-        put32(&mut blk, 12, dino);
-        let end = if self.csum(&sb) { bs - 12 } else { bs };
-        put16(&mut blk, 16, (end - 12) as u64);
-        blk[18] = 2;
-        blk[19] = 2;
-        blk[20] = b'.';
-        blk[21] = b'.';
-        if self.csum(&sb) {
-            put16(&mut blk, bs - 12 + 4, 12);
-            blk[bs - 12 + 7] = 0xDE;
-        }
-        self.set_data(ino, &blk)?;
-        let raw = self.get_raw(ino)?;
-        let dir = self.inode(ino).ok_or("Lesefehler")?;
-        if let Some(&b0) = self.dir_blocks(&dir).first() {
-            let mut b = self.block(b0)?;
-            self.dir_tail_csum(&sb, ino, &raw, &mut b);
-            self.put_block(b0, &b)?;
-        }
-        if let Err(e) = self.dir_add(dino, name, ino, 2) {
-            // nothing of the new directory stays allocated
-            if let Ok(raw) = self.get_raw(ino) {
-                let _ = self.free_runs(&self.inode_blocks(&raw));
+        // every step after taking the inode: a failure (an I/O error, refused memory) gives back what was
+        // taken – an early return here left an inode taken that no directory names (e2fsck: unattached)
+        let made = (|| -> WResult<()> {
+            let sb = self.sb().ok_or("Lesefehler")?;
+            let bs = self.bs as usize;
+            let mut blk = alloc::vec![0u8; bs];
+            put32(&mut blk, 0, ino);
+            put16(&mut blk, 4, 12);
+            blk[6] = 1;
+            blk[7] = 2;
+            blk[8] = b'.';
+            put32(&mut blk, 12, dino);
+            let end = if self.csum(&sb) { bs - 12 } else { bs };
+            put16(&mut blk, 16, (end - 12) as u64);
+            blk[18] = 2;
+            blk[19] = 2;
+            blk[20] = b'.';
+            blk[21] = b'.';
+            if self.csum(&sb) {
+                put16(&mut blk, bs - 12 + 4, 12);
+                blk[bs - 12 + 7] = 0xDE;
             }
-            let _ = self.free_inode(ino, true);
+            self.set_data(ino, &blk)?;
+            let raw = self.get_raw(ino)?;
+            let dir = self.inode(ino).ok_or("Lesefehler")?;
+            if let Some(&b0) = self.dir_blocks(&dir).first() {
+                let mut b = self.block(b0)?;
+                self.dir_tail_csum(&sb, ino, &raw, &mut b);
+                self.put_block(b0, &b)?;
+            }
+            self.dir_add(dino, name, ino, 2)
+        })();
+        if let Err(e) = made {
+            // nothing of the new directory stays allocated (the undo itself is never refused memory)
+            crate::heap::undo(|| {
+                if let Ok(raw) = self.get_raw(ino) {
+                    let _ = self.free_runs(&self.inode_blocks(&raw));
+                }
+                let _ = self.free_inode(ino, true);
+            });
             return Err(e);
         }
         let mut praw = self.get_raw(dino)?;
@@ -1491,11 +1526,19 @@ impl Ext4 {
         let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or("nicht gefunden")?;
         let node = self.inode(ino).ok_or("Lesefehler")?;
         let dir = node.is_dir();
-        if dir && !self.list(&node).is_empty() {
+        if dir && !self.entries(&node).ok_or(READ_FAILED)?.is_empty() {
             return Err("Verzeichnis nicht leer");
         }
         let _ = ino;
         let ino = self.dir_remove(dino, name)?;
+        // the entry is gone: the rest must be done, never stopped half way for want of memory (an inode
+        // no directory names, its blocks and its bit still taken)
+        crate::heap::undo(|| self.release(ino, dino, dir))
+    }
+
+    /// The second half of [`Ext4::unlink`]: the link count of `ino` (its blocks and the inode freed at
+    /// zero) and, for a directory, its parent's.
+    fn release(&self, ino: u64, dino: u64, dir: bool) -> WResult<()> {
         let mut raw = self.get_raw(ino)?;
         let links = le16(&raw, 0x1A).saturating_sub(if dir { 2 } else { 1 });
         put16(&mut raw, 0x1A, links);
@@ -1535,14 +1578,14 @@ impl Ext4 {
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.list(&nnode).iter().any(|e| e.0 == nname) {
+        if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
             return Err("existiert");
         }
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, 2)?;
         if let Err(e) = self.dir_remove(odino, oname) {
             // the new entry goes again: the directory keeps its one name
-            let _ = self.dir_remove(ndino, nname);
+            let _ = crate::heap::undo(|| self.dir_remove(ndino, nname));
             return Err(e);
         }
         if odino != ndino {
@@ -1571,7 +1614,7 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.list(&nnode).iter().any(|e| e.0 == nname) {
+        if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
             return Err("existiert");
         }
         self.can_add(ndino)?;

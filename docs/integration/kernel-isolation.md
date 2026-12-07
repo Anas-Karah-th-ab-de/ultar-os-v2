@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-05 · checked against `main` e1545925 · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest` in `ci.sh`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -356,7 +356,41 @@ bitmap (all bits, or one bit more) is `EPERM` and changes nothing, a narrower on
 `Seccomp: 0`/`2`. Fuzzing: 16 batches of 250 random numbers (0–1023, every 16th any 64-bit value) with random
 arguments, as user 65534 without rights in a pid namespace of its own, each batch ended after 1 s; every number
 outside the filter came back `EPERM` (counted in shared memory, also for batches a signal ended) and the kernel
-went on. With the filter on: `init-e2e.sh` (`logd`, `bus`, `settingsd` show 314 allowed calls in
+went on. (Until 2026-12-06 `MAP_SHARED|MAP_ANONYMOUS` was private in this kernel, so that count never reached
+the parent and this check could not fail; it counts since the fix, see `kernel-compositor-gaps.md`.)
+
+Fuzzing of the whole entry (OFFEN-PLAN P4.7, 2026-12-06): `user/sysfuzz.c`, `tools/kern-test/sysfuzz.sh` (step
+5q of `ci.sh`, `SYSFUZZ: ALLES OK`). Random numbers – assigned (0–459), unassigned up to 1023, negative, any
+64-bit value – with random and edge-case arguments: 0, −1, small numbers, a pointer into 64 KiB of memory with
+random content (which itself holds pointers into it, so iovecs and message headers point somewhere), the same
+unaligned or at its end, a read-only page, an unmapped page, the last page of the user half and across its end,
+addresses of the kernel's identity map and of the upper half, huge lengths. Each batch is a child of a cell
+(pid 1 of its own pid namespace, root, so a batch cannot end it) that becomes user 65534 without rights, with
+stdin/stdout/stderr on `/dev/null`; `clone`/`fork`/`vfork`/`clone3` run through a trampoline whose child ends
+without touching the stack, so their random flags and pointers are fuzzed too. A batch that makes no progress is
+interrupted with `SIGUSR1`, killed after 600 ms, and must be gone 3 s after `SIGKILL`. The seed is printed;
+`sysfuzz <seed> <batches> <calls> frei laut` repeats a run and writes each call before it is made. The test
+runs a fixed seed (4711), a new seed per run, and the new seed under the filter profile `app`, 500 batches of
+500 calls each (about 210 000 calls per run, QEMU TCG, about 1.5 min in all); afterwards the parent checks a
+file, `mmap` and `fork`. Runs on 2026-12-06: seeds 1, 2, 7, 8, 11, 12, 13, 4711 and two time seeds, 1.25
+million calls in one boot among them – no kernel stop, no hang, no batch that could not be ended, **but only
+under TCG**, which lets a return to an address that is not canonical fault in user mode. On the CI runner (KVM,
+run 47696793166) batch 2 of seed 4242 (`Saat 4242012728`, call 218: `rt_sigreturn` with a stack word
+`0x5e6ceca27285084c` as instruction pointer) stopped a core: `#GP` at the `iretq` of `ultar_trap_restore`
+(`trap.rs`, the address `0x…6c2` of the stop line), the batch on that core could no longer be ended. Under TCG
+the same kernel returned to such an address about 25 times per `sysfuzz.sh` run (a signal handler, a
+ucontext's `rip`, both from random memory). Fixed 2026-12-06: `signal::deliver` ends the group with `SIGSEGV`
+for a handler outside the user half, `signal::sigreturn` does the same for such an `rip` (Linux: the faulting
+`iret` becomes `SIGSEGV`), `load_elf` refuses an entry point there (`ENOEXEC`; Linux kills after the point of
+no return), and `clone(CLONE_SETTLS)` with a thread pointer outside the user half is `EPERM` as in Linux and
+`arch_prctl` (the scheduler's `wrmsr FS_BASE` would raise `#GP` on a real processor). Since then `sysfuzz`
+first tries these edge cases once as user 65534 (`ok     Grenzfälle: …`), and `sysfuzz.sh`/`zuteilfehler.sh`
+fail on any user fault whose instruction pointer lies outside the user half (what TCG shows of such a return)
+and on `AUSNAHME im Kern`/`KERNEL EXCEPTION` (an exception stops only its core; before, the run just stopped
+reporting). After the fix (QEMU TCG, 2026-12-06): `sysfuzz.sh` with seeds 4242 and 1796592021 (twice), each
+`SYSFUZZ: ALLES OK`, 0 such faults; before it, the same image with the old kernel failed both checks. A run
+under KVM is not recorded here (no `/dev/kvm` on the test machine): the next CI run is that evidence. Root, `ptrace`
+and the other rights are not fuzzed (a root batch could end the machine or change the test image). With the filter on: `init-e2e.sh` (`logd`, `bus`, `settingsd` show 314 allowed calls in
 `/proc/ultar/rechte`, `devd` none; all end with code 0) and `launcher-e2e.sh` (the test app reports `syscalls=app`;
 the attack app's `unshare` and `mount` are logged as refused). Unit tests: `cargo test -p ultar-sysfilter`
 (inheritance, only narrower, unknown numbers refused, profile contents), `ultar-init` (service file key
@@ -371,3 +405,4 @@ serial log incrementally since then (a UTF-8 character split across two reads ha
 
 * OFFEN-PLAN 3.13 – `symlink()` outside a cell's private tmpfs gives `EPERM`.
 * OFFEN-PLAN 7.13 – system call filter: remaining services and cells, argument checks.
+* OFFEN-PLAN P4.7 – fuzzing of the system call entry: what is not covered yet (see there).

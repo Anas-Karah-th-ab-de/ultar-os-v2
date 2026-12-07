@@ -114,6 +114,18 @@ pub fn fallible<R, E>(f: impl FnOnce() -> Result<R, E>) -> Result<R, E> {
     r
 }
 
+/// Run `f` – the undo of a change that failed half way (a directory made for a `rename` whose second
+/// step failed) – with nothing refused: its requests are forced even inside [`fallible`], and no
+/// injected refusal reaches it (`zuteilfehler.rs`). An undo that failed in turn for want of memory left
+/// the half-made change behind (a second directory nobody asked for – found by zuteilfehler.sh).
+pub fn undo<R>(f: impl FnOnce() -> R) -> R {
+    crate::percpu::me().undo += 1;
+    let r = f();
+    let cpu = crate::percpu::me();
+    cpu.undo = cpu.undo.saturating_sub(1);
+    r
+}
+
 /// Remember why a request was refused.
 pub fn note_denial(d: Denied) {
     crate::percpu::me().denied = d as u64 + 1;
@@ -129,6 +141,7 @@ pub fn clear_refused() {
     let cpu = crate::percpu::me();
     cpu.denied = 0;
     cpu.fallible = 0;
+    cpu.undo = 0;
 }
 
 /// Whether a request was refused since [`clear_refused`]; clears the mark.
@@ -338,7 +351,12 @@ unsafe impl GlobalAlloc for KernelAlloc {
         // requests below a page are always forced: the many tiny buffers of a system call must not
         // fail just because the caller's group is at its limit or memory is short (the reserve is
         // there for them); what counts – pages and buffers – is at least a page
-        let (owner, policy) = (cpu.charge as u16, cpu.fallible != 0 && layout.size() >= PAGE as usize);
+        let (owner, policy) = (cpu.charge as u16, cpu.fallible != 0 && cpu.undo == 0 && layout.size() >= PAGE as usize);
+        // tests only: a refusal injected into a marked process's system call (zuteilfehler.rs); only
+        // where policy may refuse anyway
+        if policy && crate::zuteilfehler::jetzt() {
+            return core::ptr::null_mut();
+        }
         let t0 = crate::arch::rdtsc();
         let p = if is_small(layout) { alloc_small(layout, owner, policy) } else { alloc_large(layout, owner, policy) };
         crate::kernspeed::alloc_time(crate::arch::rdtsc().wrapping_sub(t0));

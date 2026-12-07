@@ -158,6 +158,12 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if act.handler == 0 {
         return Err(sig as i32);
     }
+    // a handler outside the user half: `iretq` to an address that is not canonical raises #GP in the
+    // kernel (it stopped the core: CI run 47696793166, sysfuzz). Linux lets the return fault and sends
+    // SIGSEGV; here the group ends with SIGSEGV before the return.
+    if act.handler >= crate::syscall::USER_TOP {
+        return Err(SIGSEGV as i32);
+    }
     let old_mask = p.sus_mask.take().unwrap_or(p.sigmask);
     let alt = p.altstack;
     let fault = p.fault.take().filter(|_| is_fault_signal(sig));
@@ -188,14 +194,19 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if use_alt && alt.flags & SS_AUTODISARM != 0 {
         p.altstack = proc::AltStack::default();
     }
-    f.rip = act.handler;
+    enter_handler(f, act.handler, sig, frame);
+    Ok(true)
+}
+
+/// Stellt `f` auf den Handler um: Rahmen als Stapel, (sig, siginfo, ucontext) als Argumente, DF aus.
+fn enter_handler(f: &mut TrapFrame, handler: u64, sig: u64, frame: u64) {
+    f.rip = handler;
     f.rsp = frame;
     f.rdi = sig;
     f.rsi = frame + INFO as u64;
     f.rdx = frame + UC as u64;
     f.rax = 0;
     f.rflags &= !0x400; // DF
-    Ok(true)
 }
 
 /// Den vom Programm zurückgegebenen Sicherungsbereich so beschneiden, dass `fxrstor`/`xrstor` keinen #GP auslösen:
@@ -233,6 +244,11 @@ pub fn sigreturn(p: &mut Proc, f: &mut TrapFrame) -> bool {
     f.rcx = g(14);
     f.rsp = g(15);
     f.rip = g(16);
+    // the same for an instruction pointer the program put into its ucontext: no return there, the
+    // caller ends the group with SIGSEGV (as Linux, whose faulting `iret` becomes SIGSEGV)
+    if f.rip >= crate::syscall::USER_TOP {
+        return false;
+    }
     f.rflags = (g(17) & 0xcd5) | 0x202;
     f.cs = crate::arch::UCODE;
     f.ss = crate::arch::UDATA;

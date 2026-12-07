@@ -363,6 +363,8 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 kprintln!("start <programm> [argumente]");
             }
         }
+        // tests only (OFFEN-PLAN P4.5): a program whose system calls see refused memory
+        "zuteilfehler" => zuteilfehler(&args),
         "geraete" => {
             for b in DEVICES.lock().iter() {
                 let d = &b.dev;
@@ -602,6 +604,39 @@ fn find_program(name: &str) -> Option<String> {
         ["/bin/", "/usr/bin/", "/ultar/bin/", "/boot/efi/bin/", "/"].iter().map(|d| alloc::format!("{d}{name}")).collect()
     };
     cands.into_iter().find(|p| matches!(crate::fs::stat(p), Some((0, _))))
+}
+
+/// `zuteilfehler <n> <saat> <programm> [argumente]`: run the program in the foreground with about one in
+/// `n` refusable memory requests of its system calls (and its children's) refused (`zuteilfehler.rs`;
+/// `n` = 0: none), then report the injected refusals and the free pages before and after – the line
+/// the test tools/kern-test/zuteilfehler.sh compares across runs to find a leak.
+fn zuteilfehler(args: &[&str]) {
+    let (Some(n), Some(seed), Some(&prog)) = (args.first().and_then(|a| a.parse::<u64>().ok()), args.get(1).and_then(|a| a.parse::<u64>().ok()), args.get(2)) else {
+        return kprintln!("zuteilfehler <n> <saat> <programm> [argumente]  (etwa jede n-te verweigerbare Anfrage scheitert, 0 = keine)");
+    };
+    let Some(path) = find_program(prog) else { return kprintln!("{prog}: nicht gefunden (dateien /bin)") };
+    let argv: alloc::vec::Vec<String> = args[2..].iter().map(|s| String::from(*s)).collect();
+    let envp = ["PATH=/bin:/ultar/bin", "HOME=/", "TERM=linux", "USER=root"].iter().map(|s| String::from(*s)).collect();
+    let page = |b: u64| b / crate::mem::PAGE;
+    let before = page(mem::free_bytes());
+    crate::zuteilfehler::set(n, seed);
+    match crate::proc::spawn(&path, argv, envp) {
+        Ok(pid) => {
+            crate::zuteilfehler::mark(pid);
+            crate::proc::run_all();
+        }
+        Err(e) => kprintln!("{e}"),
+    }
+    let (asked, injected) = crate::zuteilfehler::stats();
+    crate::zuteilfehler::set(0, 0);
+    let (_, held, used, _) = mem::stats();
+    kprintln!(
+        "[zuteilfehler] 1/{n} Saat {seed}: {injected} von {asked} Anfragen verweigert; frei vorher {before} nachher {} Seiten; Heap {} KiB belegt in {} KiB; Fehlfreigaben {}",
+        page(mem::free_bytes()),
+        used >> 10,
+        held >> 10,
+        mem::bad_frees()
+    );
 }
 
 /// Programm im Vordergrund ausführen, bis es (und alle Kinder) beendet ist

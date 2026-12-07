@@ -2,7 +2,7 @@
 //! page moves of `mremap`. Shared pages carry no ownership bit: nothing here frees them; the entry in
 //! `AddrSpace::shared` keeps their object alive.
 
-use super::{nx, AddrSpace, ADDR, OWN, P, U, W};
+use super::{nx, AddrSpace, OWN, P, U, W};
 
 impl AddrSpace {
     /// Map `frames` (pages this address space does not own) at `va` and remember `what` keeps them alive.
@@ -114,31 +114,31 @@ impl AddrSpace {
         self.shared.lock().iter().any(|r| r.0 < va + len && r.1 > va)
     }
 
-    /// The child of `fork` maps the same shared pages (they stay shared, as on Linux).
+    /// The child of `fork` maps the same shared pages (they stay shared, as on Linux), each with the
+    /// rights it has here. A mapping partly unmapped or partly `mprotect`ed keeps its other pages as they
+    /// are: the child used to lose such a mapping entirely (the remainder faulted) or get every page of it
+    /// writable when one was (found by sysfuzz, OFFEN-PLAN P4.7).
     pub(super) fn fork_shared(&self, n: &AddrSpace) -> bool {
         let l = self.shared.lock();
         for (a, b, what) in l.iter() {
-            let mut frames = alloc::vec::Vec::new();
-            let mut writable = false;
+            {
+                let mut to = n.shared.lock();
+                if !crate::mem::try_reserve(&mut to, 1) {
+                    return false;
+                }
+                to.push((*a, *b, what.clone()));
+            }
             let mut v = *a;
             while v < *b {
-                match self.walk(v) {
-                    Some(e) if *e & P != 0 => {
-                        writable |= *e & W != 0;
-                        if !crate::mem::try_reserve(&mut frames, 1) {
-                            return false;
-                        }
-                        frames.push(*e & ADDR);
-                    }
-                    _ => break,
+                // a page of the object (shared pages carry no ownership bit; an own page mapped over a
+                // hole since is copied by `fork` itself)
+                if let Some(e) = self.walk(v).map(|e| *e).filter(|e| *e & P != 0 && *e & OWN == 0) {
+                    let Some(t) = n.leaf(v) else { return false };
+                    *t = e;
                 }
                 v += 4096;
-            }
-            if frames.len() as u64 * 4096 == b - a && !n.map_shared(*a, &frames, writable, what.clone()) {
-                return false;
             }
         }
         true
     }
-
 }

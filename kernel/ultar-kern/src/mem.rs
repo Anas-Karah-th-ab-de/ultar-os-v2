@@ -183,6 +183,10 @@ pub fn alloc_pages(n: usize) -> Option<u64> {
 /// [`crate::heap::last_denial`].
 pub fn alloc_page() -> Option<u64> {
     let g = crate::heap::context();
+    // tests only: a refusal injected into a marked process's system call (zuteilfehler.rs)
+    if crate::zuteilfehler::jetzt() {
+        return None;
+    }
     if let Err(d) = groups::try_charge(g, PAGE) {
         crate::heap::note_denial(d);
         return None;

@@ -40,8 +40,8 @@ const KERNEL_STARTED: [Started; 5] = [
     Started {
         file: "shell.rs",
         call: "spawn",
-        times: 2,
-        program: "ultar-shell (desktop_starten) and any program typed at the kernel console (run_program)",
+        times: 3,
+        program: "ultar-shell (desktop_starten), any program typed at the kernel console (run_program) and the console command zuteilfehler (a program run with refused memory requests, a test of the kernel)",
         when: "ultar-shell only when no service manager started and a screen is there; the console only while it is open: test image, installation medium, or developer access on (console_open)",
         why: "test and installation media are in the hands of whoever started them; a release image carries no ultar-shell and its console is closed without developer access",
     },

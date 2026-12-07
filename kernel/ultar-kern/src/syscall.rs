@@ -1574,8 +1574,10 @@ fn max_file_bytes() -> u64 {
     let largest = (4096u64 << crate::buddy::MAX_ORDER).min(256 << 20);
     (crate::mem::total_bytes() / 64).clamp(64 << 20, largest)
 }
-/// End of the user half of the address space (canonical lower half).
-const USER_TOP: u64 = 0x8000_0000_0000;
+/// End of the user half of the address space (canonical lower half). An instruction pointer at or above
+/// it is not canonical (or names the kernel half): `iretq` to such an address raises #GP in the kernel on a
+/// real processor (and under KVM), so no user frame may carry one (signal.rs, proc.rs `load_elf`).
+pub(crate) const USER_TOP: u64 = 0x8000_0000_0000;
 const EFBIG: i64 = 27;
 
 fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
@@ -2107,9 +2109,11 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     }
     crate::perm::moved(old, new);
     if !fs::unlink(old) {
-        // put things back: the old directory stays, the new one goes
-        crate::perm::moved(new, old);
-        fs::unlink(new);
+        // put things back: the old directory stays, the new one goes (never refused memory itself)
+        crate::heap::undo(|| {
+            crate::perm::moved(new, old);
+            fs::unlink(new);
+        });
         return -EROFS;
     }
     0
@@ -2144,7 +2148,7 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
         }
         Err(e) => {
             if emptied {
-                fs::mkdir(new);
+                crate::heap::undo(|| fs::mkdir(new));
             }
             e
         }
@@ -3841,6 +3845,11 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
+    // MAP_SHARED | MAP_ANONYMOUS: memory the children made after the call share (it was a private copy,
+    // so a child's writes never reached its parent – found by sysfuzz, OFFEN-PLAN P4.7)
+    if flags & 0x20 != 0 && matches!(flags & 0xf, 1 | 3) {
+        return crate::shm::anon_shared(addr, len, prot, flags);
+    }
     if flags & 0x20 == 0 && matches!(flags & 0xf, 1 | 3) {
         if let Some(r) = mmap_file_shared(addr, len, prot, flags, fd, off) {
             return r;
@@ -3989,6 +3998,12 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     // "thread" was a separate process with the caller's thread-group expectations
     if flags & THREAD != 0 && flags & VM == 0 {
         return -EINVAL;
+    }
+    // as arch_prctl(ARCH_SET_FS) and Linux: a thread pointer outside the user half is refused – the
+    // scheduler writes it into FS_BASE, and `wrmsr` with an address that is not canonical raises #GP
+    // in the kernel (the core stopped, the thread on it could no longer be ended)
+    if flags & SETTLS != 0 && tls >= USER_TOP {
+        return -EPERM;
     }
     if let Some(e) = crate::rlimit::nproc_voll() {
         return e;
@@ -4139,6 +4154,8 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
             sysfilter: p.sysfilter.clone(),
+            // allocation failure injection (tests only, zuteilfehler.rs) goes to the children as well
+            zuteilfehler: p.zuteilfehler,
         }))
         })
         .and_then(|(seen, child)| {
