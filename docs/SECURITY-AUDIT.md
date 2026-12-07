@@ -1,0 +1,123 @@
+# Sicherheitsprüfung Ultar OS (read-only)
+
+Stand: 07.12.2026 · geprüfter Commit `f099985d5` (`main`) · ersetzt `SECURITY-REVIEW.md` vom 03.12.2026
+
+Diese Prüfung bewertet, was **nachgewiesen** ist, nicht was nur gebaut ist. Die Reifegrade stehen in
+`PRE-PRODUCTION-READINESS.md`, die Aufgaben in `PRE-PRODUCTION-REMEDIATION-PLAN.md`.
+
+## Rahmen
+
+- Prüfart: Code und Skripte gelesen, gezählt, CI-Läufe über die GitHub-API gelesen; kein Code geändert.
+- Lokal ausgeführt (Linux, kein Gerät): Lader-Unit-Tests 23/23 (mit und ohne `labor`), `cargo test -p ultar-agentd`
+  104 bestanden, `cargo test -p ultar-logd` 100 bestanden, Clippy `-D warnings` für `ultar-agentd` und `ultar-sshd` ohne Befund.
+- Belegstufen: **QEMU-CI** = in `.github/workflows/ci.yml` bzw. `tools/kern-test/ci.sh` eingehängt und auf GitHub
+  (QEMU mit KVM, OVMF, swtpm) grün. **Unit** = Host-Test. **Code** = nur gelesen. **Hardware** = an keinem Punkt
+  nachgewiesen; Hardwaretests gelten in diesem Dokument nie als bestanden.
+- CI auf `main` nach den Merges vom 07.12.: `797b04cfc` – `vmware-input` **fehlgeschlagen** („browser did not open“);
+  `f099985d5` – `vmware-input` nach 90 min **abgebrochen** (Zeitgrenze, Variante ps2 nicht fertig). Alle anderen
+  acht Jobs grün. `main` ist damit **nicht vollständig grün** (Befund S-07).
+
+## Schweregrade
+
+| Grad | Bedeutung |
+|---|---|
+| kritisch | Ein einzelner Angriff kompromittiert alle Geräte oder die ganze Vertrauenskette |
+| hoch | Umgeht eine zentrale Schutzgrenze auf einem Gerät oder hebelt ein Freigabe-Gate aus |
+| mittel | Schwächt eine Schutzgrenze oder ist nur unter Zusatzbedingungen ausnutzbar |
+| niedrig | Lücke im Nachweis, in der Hygiene oder in der Doku |
+
+## Befunde
+
+### Kritisch
+
+| ID | Bereich | Befund | Beleg |
+|---|---|---|---|
+| B-01 | Schlüssel | Update-Schlüssel liegt **online** auf dem VPS (`/var/lib/ultar-sign/update/update.secret`) und signiert Manifeste, `verity.conf`, Slot-Kerne und RESCUE.EFI. Übernahme des VPS = gültige Start- und Systemabbilder für alle Geräte. Widerspricht ADR „Hauptschlüssel offline“. | `docs/integration/release.md:33–48`, `tools/release/sign-verity.sh:30`, `publish-update.sh:20`, OFFEN-PLAN P3.4 |
+
+### Hoch
+
+| ID | Bereich | Befund | Beleg |
+|---|---|---|---|
+| B-02 | Anti-Rollback | Kern-Floor `UltarKernelFloor` ist eine normale NV\|BS-Variable; fehlt sie, gilt 0. Löschen des Variablenspeichers oder ein anderes Boot-Programm setzt den Floor zurück. Kein TPM-NV-Zähler. | `kernel/ultar-loader/src/floor.rs` (`interpret`), `docs/integration/boot-ab.md:201–211` |
+| B-03 | Anti-Rollback | RESCUE.EFI wird signatur-, aber nicht versionsgeprüft: ein älteres, echt signiertes RESCUE.EFI auf `ULTAR-EFI` plus unstartbare Slots startet einen alten Kern. | Lader `main.rs` (`rescue`), `boot-ab.md:207` |
+| B-05 | Schlüssel | Lader-Schlüssel fest eingebaut, Lader wird vom Updater nicht ersetzt, kein dbx-Update: ein kompromittierter Schlüssel lässt sich auf Geräten nicht widerrufen. | `ultar-verity/src/kernsig.rs` (`builtin`), `boot-ab.md:192–195` |
+| B-07 | Secure Boot | Release-Kette ohne Authenticode: Lader, Release-Kern, RESCUE.EFI und Installationsmedium sind nicht `sbsign`-signiert; das Medium startet den Kern direkt als `BOOTX64.EFI`. Der SB-CI-Test fährt nur den **Laborlader**. Ohne SB kann root den Lader ersetzen. | `docs/integration/secure-boot.md` („Not built“), `tools/vm/make-vmware.sh:447`, `tools/kern-test/secureboot.py:106` |
+| K-01 | DMA | Ohne Intel VT-d (AMD-Rechner, VT-d aus) gibt es keinen DMA-Schutz: bei `NoVtd` binden Treiber trotzdem; AMD-Vi/IVRS fehlt. | `kernel/ultar-kern/src/iommu.rs:426–430` |
+| K-02 | DMA | Interrupt Remapping aus: ein bösartiges Gerät kann beliebige MSI-Vektoren auslösen. | `iommu.rs:22`, `docs/integration/iommu.md:151`, OFFEN-PLAN 7.18 |
+| K-03 | Treiber | Alle PCI-Treiber laufen in Ring 0 (~21 700 Zeilen unter `src/drivers`); isoliert ist nur DMA. Ein Treiberfehler hält den Kern an; kein Treiber-Neustart. | `kernel/ultar-kern/src/driver.rs`, `src/drivers/` |
+| S-01 | CI/CD | `main` ohne Branch-Schutz und ohne Rulesets (API: 404 bzw. `[]`); keine Pflicht-Checks, keine Pflicht-Reviews, PRs werden vom Autor gemergt. | `gh api …/branches/main/protection`, `…/rulesets`; OFFEN-PLAN 7.3–7.4 |
+| S-02 | Release | `release.yml` ohne Signatur, ohne Provenance/Attestation, ohne SBOM im Release, `continue-on-error: true`; Actions per Tag statt SHA; OS-Release wird außerhalb der CI gebaut. | `.github/workflows/release.yml` |
+| S-03 | Fernzugang | Entwicklerzugang (`ultar-sshd`) ist eine root-Sitzung mit allen Rechten; Server-Ausgabe standardmäßig an; Besitzer von `/data/ultar/entwickler` widersprüchlich dokumentiert (uid 850 vs. root 0700); `inactivity_timeout: None`. | `docs/integration/ssh.md`, `ultar-sshd/src/main.rs:1059`, `sshd.toml`, `SECURITY-THREAT-MODEL.md` §6 |
+
+### Mittel
+
+| ID | Bereich | Befund | Beleg |
+|---|---|---|---|
+| B-04 | Anti-Rollback | System-Floor liegt in `/data/ultar/update/state/rollback.a\|b` ohne Integritätsschutz; fehlen beide Dateien, gilt 0. | `ultar-verity/src/floor.rs:32–38` |
+| B-06 | Schlüssel | `ultar-pkg` und Launcher werten `revoked.list` nicht aus; keine Ablaufdaten für Store-, OS-, System-Schlüssel. | `docs/integration/SIGNING.md:80,88` |
+| B-08 | Release | `publish-release.sh` veröffentlicht jede übergebene Datei, auch `*-vmware-PRIVATE.zip` mit Laborlader, `verity-labor`-Kern und voreingestelltem Konto. | `build-release.sh:68–71`, `publish-release.sh:17–26` |
+| B-09 | TPM | PCR 9 misst nur Kern und RESCUE.EFI, nicht Startoptionen, Slot-Tabelle, Verity-Root; kein Sealing, keine Attestation; Messfehler blockiert den Start nicht. | Lader `firmware.rs` (`measure`), `secure-boot.md` |
+| K-04 | W^X | Erste 2 MiB und EFI-Runtime-Bereiche bleiben W+X; ohne NX läuft der Kern ohne W^X weiter (nur Meldung); 1-GiB-Seiten übersprungen. | `kernel/ultar-kern/src/paging/wx.rs:123–141` |
+| K-05 | unsafe | 229 von 527 unsafe-Stellen im Kern ohne `SAFETY:`-Begründung (Baseline 233 geduldet); `proc.rs` 20/27 ohne, darunter `read_user`/`write_user`; `paging.rs` 9/9 ohne. | `tools/check-baseline.toml`, Zählung in Abschnitt „Zahlen“ |
+| K-06 | CPU-Schutz | SMEP/SMAP und KPTI werden in CI nicht erzwungen: `schutztest` akzeptiert „aus“, KPTI-Prüfung nur wenn an. | `user/schutztest.c:71,84–136` |
+| K-07 | Panics | 9 echte Panic-Stellen im Produktionscode, davon auf Syscall-/Netzpfaden: `proc.rs:395/399`, `syscall.rs:4120`, `socket.rs:732/774` (TCP-Eingang), dazu `gen_xhci.rs:176`, `gen_hda.rs:238`, `ext4.rs:439`, `paging.rs:108`. Erreichbarkeit nicht geprüft. | `kernel/ultar-kern/src/…` |
+| K-08 | Panics | Panic hält andere Kerne nicht an (kein IPI/NMI), kein dauerhaftes Absturzprotokoll im Produktivkern, Neustart nur beim Probestart eines Slots. | `main.rs:105–128`, `bootslot.rs:155–162`, `ferntest_off.rs` |
+| S-04 | KI | Sperre der Helfer-Einstellungen (`assistant.*`) nur im Agenten selbst; settingsd/busd erlauben `system.agentd` `settings.set` darauf – ein kompromittierter Agent kann sich selbst erweitern. | `ultar-agentd/src/toolbox_system.rs:97`, settingsd `access.rs`, `bus-policy.toml` |
+| S-05 | KI | `agent.ask` von gekoppelten Geräten (`system.mesh`) gilt als Anfrage der Person, nicht als „von außen“; Sperrzustand wird nur bei Spracheingabe berücksichtigt. | `bus-policy.toml:526`, `ultar-agentd/src/service.rs:286` |
+| S-06 | Audit | fail-closed endet bei „im Socket angenommen“, nicht bei „gespeichert und verkettet“; kein End-to-End-Test mit echtem logd; Kettenschlüssel auf demselben Gerät, keine externe Verankerung. | `ultar-agentd/src/audit.rs`, `ultar-logd/src/chain.rs`, OFFEN-PLAN P6.8 |
+| S-07 | CI | `main` nicht grün: `vmware-input` auf `797b04cfc` fehlgeschlagen, auf `f099985d5` nach 90 min abgebrochen (Bau 45 min + Variante usb 35 min). | Actions-Läufe 47839245439, 47839271311 |
+| S-08 | CI | Sicherheitsdienste `ultar-agentd`, `ultar-sshd`, `ultar-netd`, `ultar-mesh`, `ultar-verbund` nicht in `STRICT_PACKAGES` (Clippy `-D warnings`). | `.github/workflows/ci.yml:33` |
+| S-09 | Dienste | `verbund` und `updated` laufen als root mit Netz und ohne Systemaufruf-Filter; ohne Filter auch `netd`, `powerd`, `volumed`, `launcher`, `foreign`, `sshd`. | Dienstdateien unter `rootfs/`, `ROADMAP-SECURITY.md` S1/S4 |
+
+### Niedrig
+
+| ID | Bereich | Befund | Beleg |
+|---|---|---|---|
+| B-10 | Tests | Lader-Unit-Tests (23) laufen nicht in der CI (`kernel/` nicht im Workspace). | `Cargo.toml:138`, `tools/kern-test/ci.sh` |
+| B-11 | Schlüssel | `sb.sh` erzeugt SB-Schlüssel ohne Passphrase (`-nodes`), RSA-2048, 10 Jahre. | `tools/secureboot/sb.sh:28` |
+| B-12 | Release | Startabbild-Signierung auf dem Server laut Doku nie gelaufen; `test-signd.py`/`ci-release.sh` nicht in der CI. | `release.md:254` |
+| K-09 | Tests | Tests für Kernel-Stack-Überlauf (`ULTAR_TEST_KSTACK_OVERRUN`) und Watchdog (`ULTAR_TEST_WDT_HANG`) existieren, sind aber nirgends eingehängt. | `kernel/ultar-kern/src/selftest.rs:64–87` |
+| K-10 | Fuzzing | `sysfuzz` nur als `nobody`, nicht abdeckungsgesteuert; kein `cargo-fuzz`; `medien-fuzz.sh` nicht in der CI. | `tools/kern-test/sysfuzz.sh`, `ci.sh` |
+| K-11 | Rechte | Vom Kern gestartete Programme (Init) haben alle Rechte. | `kernel/ultar-kern/src/isolation/rights.rs:3` |
+| K-12 | DMA | IOMMU-Quarantäne ohne Obergrenze, Fehlersturm je Gerät statt je Zeit. | `docs/integration/iommu.md` |
+| S-10 | Netz | Firewall ohne Unit-Tests, `angriff-test.sh` nicht in CI, nur eingehend gefiltert, Port 47810 dauerhaft offen (mesh lauscht erst nach Einschalten). | `kernel/ultar-kern/src/firewall.rs`, `rootfs/etc/ultar/firewall` |
+| S-11 | Abhängigkeiten | Dependabot aus; cargo-deny erlaubt `multiple-versions`/`wildcards`; 3 RUSTSEC-Ausnahmen ohne Ablaufdatum. | `deny.toml` |
+| S-12 | Doku | Widersprüche zum Code: OFFEN-PLAN P7.6–7.7 („kein CycloneDX/cargo-deny“), P3.5 (Versionsvergleich fehlt), Bedrohungsmodell §2 (Filter fehlt), §3 („keine offenen Ports“), §6 (Besitzer Entwickler-Ordner), `ultar-busd/src/enforce.rs:7` (Kern ignoriere chmod). | jeweilige Dateien |
+| S-13 | KI | Keine Rücknahme von Agenten-Aktionen; gespeicherte Abläufe laufen später ohne Markierung „von außen“. | `ultar-agentd/src/flows.rs:201`, OFFEN-PLAN P6.9 |
+| S-14 | Reproduzierbarkeit | Nur Kern, Lader und 6 Programme, beide Bauten auf demselben Runner; Systemabbild nur von Hand. | `tools/ci/reproduzierbar.sh` |
+
+## Nachgewiesene Stärken
+
+| Bereich | Nachweis | Stufe |
+|---|---|---|
+| Kern-Signatur UKS1/Ed25519, Prüfung im RAM ohne TOCTOU | `kernsig.rs:213–255`, `startbild-signatur.sh` (17 Prüfungen) | QEMU-CI |
+| Dev-Schlüssel nicht im Release-Lader | `sig.rs` (`cfg!(feature="labor")`), `check-loader.sh`, startbild.py „release loader refuses … development key“ | QEMU-CI |
+| A/B, Rückfall, Rettung | `ab-test.sh` (58 Prüfungen), startbild.py | QEMU-CI |
+| IOMMU-Domänen je Gerät, Quarantäne, Bus-Master-Stopp, IOTLB fail-closed | `iommu-fehler.sh` | QEMU-CI (emulierte VT-d) |
+| Benutzerzeiger über Seitentabelle mit U/W-Prüfung | `proc.rs:477–520`, `sysfuzz` | QEMU-CI |
+| Syscall-Filter, Rechte nur abnehmend, Zellen/Namensräume | `filtertest`, `rechtetest`, `zelltest`, `zell-netz-e2e.sh`, `launcher-e2e` | QEMU-CI |
+| Fehlerinjektion Speicherzuteilung | `zuteilfehler.sh` (ENOMEM, keine Lecks, e2fsck sauber) | QEMU-CI |
+| Busd alles verboten außer erlaubt | 77 Tests | Unit, CI |
+| Agent: feste Werkzeugliste, Bestätigung an Digest/Nonce/Frist, standardmäßig aus | `tools.rs:42`, `grant.rs`, `seed/services.rs:144–162` | Unit, CI |
+| Lieferkette: cargo-deny, CycloneDX-SBOM je Commit, reproduzierbare Bauten | Jobs `supply-chain`, `reproducible` | CI |
+
+## Zahlen
+
+| Größe | Wert | Befehl |
+|---|---|---|
+| `unwrap()` im Kern | 57, davon 15 in Testmodulen → 42 Produktion | `rg -o '\.unwrap\(\)' kernel/ultar-kern/src \| wc -l` |
+| `expect(` / `panic!(` im Kern | 1 / 0 | `rg -o '\.expect\(' …`, `rg -o 'panic!\(' …` |
+| davon `try_into().unwrap()` auf feste Längen | 34 (nicht scheiternd) → 9 echte Panic-Stellen | `rg -o 'try_into\(\)\.unwrap\(\)' …` |
+| unsafe im Kern | 527 (408 Blöcke, 112 fn, 7 impl), 298 begründet = 56,5 % | Zählung `unsafe {`/`unsafe fn`/`unsafe impl` mit `SAFETY` in den 4 Zeilen davor |
+| unsafe im Lader | 42, alle begründet; `lib.rs` `#![forbid(unsafe_code)]` | wie oben |
+| Tests | ca. 7 030 `#[test]` | `rg -c '#\[test\]'` |
+
+Die in der Vorgabe genannten Zahlen „53 unwrap / 233 unsafe“ sind Baseline-Werte aus `tools/check-baseline.toml`
+(unwrap 43 Produktion, unsafe 233 **unbegründet** geduldet), nicht die Gesamtzahl.
+
+## Nicht geprüft
+
+- Jede Aussage zu Geräten (Beelink, ThinkPad, PC), Geräte-Firmware, echter TPM, echter VT-d: **nicht nachgewiesen**.
+- Transportverschlüsselung im Verbund (rustls, Noise_XX) im Detail, Wirksamkeit des Injection-Schutzes gegen echte
+  Modelle, ob LUKS auf `/data` B-04 entschärft, ob jeder munmap-Pfad die `PROCS`-Sperre hält, Erreichbarkeit der
+  Panic-Stellen aus K-07, CodeQL/Secret-Scanning-Einstellungen (API 403).
