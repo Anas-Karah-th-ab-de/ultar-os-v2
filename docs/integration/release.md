@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-07 · checked against `main` 00fa269e9 (branch `offen/p7-reproduzierbar`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -160,7 +160,7 @@ for the UEFI programs), every release build with `--locked`. What makes the arte
 | tar entries of a `.uap` payload: owner, mtime, mode from the files, order of `read_dir` | `ultar-pkg` `make_payload_targz` | `HeaderMode::Deterministic`, entries sorted by name (test `ultar-pkg/tests/reproducible.rs`) |
 | `image_time` in `/etc/ultar/update.conf`, `--created`/`--expires` of the update manifest | `make-vmware.sh`, `build-release.sh` | `SOURCE_DATE_EPOCH` = time of the last commit (`git log -1 --format=%ct`) |
 | ext4: file system UUID, directory hash seed, superblock times, file times (ctime and nanoseconds come from the source tree) and owners | `make-vmware.sh` (`system.ext4`, `data.ext4`) | `mke2fs -U`/`-E hash_seed=` derived from `SOURCE_DATE_EPOCH`, `E2FSPROGS_FAKE_TIME`, `debugfs sif` sets uid/gid and all four times of every file; system tree modes normalised (directories and programs 0755, rest 0644, `umask 022`) |
-| FAT: volume id and times | `make-vmware.sh`, `build-kern.sh IMG=1` | `mkfs.vfat --invariant`; mtools take `SOURCE_DATE_EPOCH` |
+| FAT: volume id and times; FAT stores local time, so the time zone of the build showed in 48 bytes of the installation image | `make-vmware.sh`, `build-kern.sh IMG=1` | `mkfs.vfat --invariant`; mtools take `SOURCE_DATE_EPOCH`; `TZ=UTC` |
 | GPT disk and partition GUIDs (`uuid4`) | `tools/kern-test/gptimg.py` | with `SOURCE_DATE_EPOCH` set: `uuid5` of the time and the partition name |
 | verity salt from `/dev/urandom` | `tools/release/mkverity.sh` | with `SOURCE_DATE_EPOCH` set: SHA-256 of the image |
 | zip entry times and modes, random `CID` in the `.vmdk` descriptor (qemu-img) | `tools/vm/vmware-vm.py zip` | entries with `SOURCE_DATE_EPOCH` and mode 0644, `CID` from the file name and the time |
@@ -192,6 +192,16 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * Installations of 0.8.0 have no updater: they need one reinstall from a later release.
 * `ultar-netd` does not report metered/unmetered to the updater (`update.network`), so the automatic
   run (window 02:00–05:00 UTC) waits; the Settings page downloads with the person's consent.
+* Reproducible builds: bit for bit only with the same tool versions (the reference is rustup 1.97.0 with
+  `rust-src` as in the CI job; the Ubuntu packages `rustc-1.97` of the kernel jobs are another build of the
+  compiler) and, for the images, the same `e2fsprogs`, `dosfstools`, `mtools`, `qemu-img` and the host files that
+  go into the image (`busybox-static`, `/lib/firmware` for the Bluetooth firmware). The kernel and the loader are
+  built through `/tmp/ultar-os-bau`; a build with another `ULTAR_BAUPFAD` is not bit for bit the release.
+* The published installation image is reproducible only with the same system key: `build-release.sh` gives
+  `make-vmware.sh` no `SYSTEM_KEY`, so every build makes its own key for the system apps' packages
+  (`/etc/ultar/trusted-keys/system`). The verity area is signed and the kernel signature written later on the
+  release server; a comparison with a published file covers the unsigned parts. `.xz` files (`xz -T0`) and the
+  host tools copied into the update directory (`uupdate-sign`, `uverity-mk`, `uverity-sign`) are not compared.
 * App-Builder: "install for testing" works only where the developer key is trusted
    (`/etc/ultar/trusted-keys/<publisher>.ed25519`) and the app's identity may call
    `launcher.install` (needs a `bus-policy.toml` line + `launcher.admin`); on a stock image the
@@ -206,6 +216,15 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 | ultar-store | 38 lib (7 new: online load/verify/cache, offline fallback, tampered/unsigned server, pinned digest and size, unpinned refused, https only, fuzzed answers; revocation) + 65 integration – 3× on B2, clippy `--features gui` clean |
 | ultar-appbuilder | 4 unit + 3 flow (check → build → verify with `ultar-pkg` → install double; every issue listed; nothing built on errors) + 2 texts/screens |
 
+* Reproducible builds, Linux builder (4 CPUs, rustup 1.97.0, e2fsprogs 1.47.0, mtools 4.0.43), 2026-12-07:
+  `tools/ci/reproduzierbar.sh` (kern lader programme, 6 min 49 s) – 16 of 16 artefacts equal, among them
+  `ultar-kern.efi` `67cb3a96…5bfb`, `ultar-loader.efi` `e8e5890e…e08a`, `ultar-init` `4bbb91fe…46a0`, a signed
+  `.uap`; `PROGRAMME="ultar-web ultar-llm ultar-compositor ultar-pkg"` (the C/C++ programs, 12 min) – 9 of 9
+  equal; `abbild` (38 min) – `system.ext4` with verity area `f6a4fe20…8094` and `kernel.efi` equal, the
+  installation image differed in 48 FAT time bytes (time zone, fixed with `TZ=UTC`); after the fix both images
+  rebuilt from the same programs: installation image `48733311…49c5` and its VMware zip `67cc8376…c917` equal.
+  Before the changes: all 75 programs of the image but `ultar-llm` and `ultar-web` were already equal; the kernel
+  differed in 2.1 MB, every ext4/FAT/GPT/zip in its ids and times. The CI job `reproducible` has not run yet.
 * `tools/release/live-check.sh` checks the live store with the device's code path (catalogue signature and
   package digests over HTTPS); last recorded run 2026-11-24.
 * After the kernel's installer was removed (S4) these did not run: the whole `ci.sh`, `build-release.sh`,
@@ -215,6 +234,7 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 
 ## Open
 
+* see OFFEN-PLAN P7.1 – reproducible builds: system key of the release image, comparison with a published release.
 * see OFFEN-PLAN 2.1a – the package set of 2026-12-04 is not published.
 * see OFFEN-PLAN 3.7d – `build-release.sh` and the image checks after S4.
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
@@ -232,3 +252,5 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.
 * 2026-12-06: start-image signature of the kernel and `RESCUE.EFI` signed on the release server
   (`sign-verity.sh kernel|installer`); not yet run on the release server.
+* 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
+  directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.

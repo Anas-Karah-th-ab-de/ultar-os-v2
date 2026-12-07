@@ -52,6 +52,7 @@ export RUSTC_BOOTSTRAP=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0
 umask 022
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}
 export E2FSPROGS_FAKE_TIME=$SOURCE_DATE_EPOCH
+export TZ=UTC   # FAT stores local times (mtools): the same in every time zone
 source scripts/baupfad.sh; baupfad_umgebung   # trim-paths, C/C++ prefix maps, BAUPFAD_RUSTFLAGS
 # fixed_uuid <name>: a UUID that depends only on the name and SOURCE_DATE_EPOCH
 fixed_uuid() {

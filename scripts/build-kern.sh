@@ -28,7 +28,8 @@ VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   rm -f "$OUT/ultar-kern-esp.img"; truncate -s 64M "$OUT/ultar-kern-esp.img"
-  export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}   # mtools: file times
+  # mtools: file times from SOURCE_DATE_EPOCH, stored as local time – in UTC
+  export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)} TZ=UTC
   mkfs.vfat --invariant -F 32 -n ULTAR-KERN "$OUT/ultar-kern-esp.img" >/dev/null
   mmd -i "$OUT/ultar-kern-esp.img" ::/EFI ::/EFI/BOOT
   mcopy -i "$OUT/ultar-kern-esp.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
