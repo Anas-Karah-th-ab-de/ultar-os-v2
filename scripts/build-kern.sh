@@ -15,7 +15,9 @@ trap 'rm -rf "$SCRATCH"' EXIT
 cd "$(dirname "$0")/../kernel/ultar-kern"
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
-cargo build --release ${KERN_FEATURES:+--features "$KERN_FEATURES"}
+# through the fixed build path (reproducible, scripts/baupfad.sh)
+source ../../scripts/baupfad.sh
+baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"}
 EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
 ls -la "$EFI"
 # ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
@@ -26,7 +28,8 @@ VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   rm -f "$OUT/ultar-kern-esp.img"; truncate -s 64M "$OUT/ultar-kern-esp.img"
-  mkfs.vfat -F 32 -n ULTAR-KERN "$OUT/ultar-kern-esp.img" >/dev/null
+  export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}   # mtools: file times
+  mkfs.vfat --invariant -F 32 -n ULTAR-KERN "$OUT/ultar-kern-esp.img" >/dev/null
   mmd -i "$OUT/ultar-kern-esp.img" ::/EFI ::/EFI/BOOT
   mcopy -i "$OUT/ultar-kern-esp.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
   # Testprogramme für Ring 3 (statisch) und – falls vorhanden – Ubuntus busybox-static unverändert

@@ -2,10 +2,18 @@
 target = "x86_64-unknown-uefi"
 
 [unstable]
+# trim-paths: no build paths in the image (repository, cargo registry, rust-src of build-std) – the same
+# image from any directory (reproducible builds, P7.1)
+trim-paths = true
 build-std = ["core", "compiler_builtins", "alloc"]
 build-std-features = ["compiler-builtins-mem"]
 
 # software AES only: the kernel does not save SSE state (crypt.rs); for the same reason the
 # portable field arithmetic of curve25519-dalek (verity.rs: Ed25519 of verity.sig)
 [target.x86_64-unknown-uefi]
-rustflags = ["--cfg", "aes_force_soft", "--cfg", 'curve25519_dalek_backend="serial"']
+# /Brepro: the PE time stamp and the CodeView id are a hash of the content, not the build time
+# (reproducible builds, docs/integration/release.md "Reproducible builds")
+rustflags = ["--cfg", "aes_force_soft", "--cfg", 'curve25519_dalek_backend="serial"', "-C", "link-arg=/Brepro"]
+
+[profile.release]
+trim-paths = "all"

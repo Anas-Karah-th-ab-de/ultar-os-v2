@@ -141,10 +141,35 @@ fn load_verifying(hex_pub: &str) -> Option<VerifyingKey> {
 fn make_payload_targz(src_dir: &Path) -> Result<Vec<u8>, String> {
     let enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     let mut tb = tar::Builder::new(enc);
-    tb.append_dir_all(".", src_dir)
-        .map_err(|e| format!("Payload packen: {e}"))?;
+    // reproducible packages (P7.1): fixed owner, time and modes, entries in name order – the same
+    // directory gives the same bytes whoever builds it, whenever and on whatever file system
+    tb.mode(tar::HeaderMode::Deterministic);
+    append_sorted(&mut tb, src_dir, Path::new(".")).map_err(|e| format!("Payload packen: {e}"))?;
     let enc = tb.into_inner().map_err(|e| e.to_string())?;
     enc.finish().map_err(|e| e.to_string())
+}
+
+/// Appends `dir` as `name` and everything below it, each directory's entries sorted by name
+/// (`append_dir_all` follows the order of `read_dir`, which differs between file systems).
+fn append_sorted<W: Write>(
+    tb: &mut tar::Builder<W>,
+    dir: &Path,
+    name: &Path,
+) -> std::io::Result<()> {
+    tb.append_dir(name, dir)?;
+    let mut entries = std::fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.file_name()))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort();
+    for entry in entries {
+        let (path, inner) = (dir.join(&entry), name.join(&entry));
+        if path.is_dir() {
+            append_sorted(tb, &path, &inner)?;
+        } else {
+            tb.append_path_with_name(&path, &inner)?;
+        }
+    }
+    Ok(())
 }
 
 /// Packs the directory `src_dir` as a payload (gzip-compressed tar), as [`pack_and_sign`]

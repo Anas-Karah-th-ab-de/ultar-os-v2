@@ -145,6 +145,41 @@ Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 `python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json`. Verified locally on
 2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed.
 
+### Reproducible builds
+
+The same commit gives the same bytes, whoever builds it, in whatever directory, when and with which umask,
+time zone or language (PRE-PRODUCTION-READY P7.1). Toolchain: `rust-toolchain.toml` (1.97.0, with `rust-src`
+for the UEFI programs), every release build with `--locked`. What makes the artefacts independent of the build:
+
+| Source of difference | Where it was | Fixed by |
+|---|---|---|
+| PE time stamp and CodeView id of `ultar-kern.efi` / `ultar-loader.efi` (lld-link writes the build time) | `objdump -p`: `Time/Date` | `-C link-arg=/Brepro` in `kernel/ultar-*/.cargo/config.toml` (time stamp = hash of the content) |
+| absolute paths in panic locations (checkout, `~/.cargo/registry`, `rust-src` of build-std) | strings of the kernel | cargo `trim-paths = "all"` (`[unstable]` + `[profile.release]` in the same files; `CARGO_UNSTABLE_TRIM_PATHS`/`CARGO_PROFILE_RELEASE_TRIM_PATHS` in `make-vmware.sh` and `build-release.sh`) |
+| the absolute path of a path dependency outside the kernel's / loader's own workspace (`system/core/*`, `drivers/kernel/*`) is hashed into `-C metadata`, i.e. into every symbol and type id – 2.1 MB of the kernel differed | `scripts/build-kern.sh`, `build-loader.sh` | built through one fixed path, a link to the checkout (`scripts/baupfad.sh`: `/tmp/ultar-os-bau`, under a lock; `ULTAR_BAUPFAD` builds elsewhere, then not bit for bit) |
+| paths in the C/C++ and assembler parts of `-sys` crates (`__FILE__` in the asserts of llama.cpp in `ultar-llm`, file symbols of openh264 in `ultar-web`) – the only 2 of 75 programs that differed | `make-vmware.sh` program build | `scripts/baupfad.sh` `baupfad_umgebung`: `CFLAGS`/`CXXFLAGS` `-ffile-prefix-map` (checkout → `/ultar`, `CARGO_HOME` → `/cargo`), `-C link-arg=-Wl,--strip-all` |
+| tar entries of a `.uap` payload: owner, mtime, mode from the files, order of `read_dir` | `ultar-pkg` `make_payload_targz` | `HeaderMode::Deterministic`, entries sorted by name (test `ultar-pkg/tests/reproducible.rs`) |
+| `image_time` in `/etc/ultar/update.conf`, `--created`/`--expires` of the update manifest | `make-vmware.sh`, `build-release.sh` | `SOURCE_DATE_EPOCH` = time of the last commit (`git log -1 --format=%ct`) |
+| ext4: file system UUID, directory hash seed, superblock times, file times (ctime and nanoseconds come from the source tree) and owners | `make-vmware.sh` (`system.ext4`, `data.ext4`) | `mke2fs -U`/`-E hash_seed=` derived from `SOURCE_DATE_EPOCH`, `E2FSPROGS_FAKE_TIME`, `debugfs sif` sets uid/gid and all four times of every file; system tree modes normalised (directories and programs 0755, rest 0644, `umask 022`) |
+| FAT: volume id and times | `make-vmware.sh`, `build-kern.sh IMG=1` | `mkfs.vfat --invariant`; mtools take `SOURCE_DATE_EPOCH` |
+| GPT disk and partition GUIDs (`uuid4`) | `tools/kern-test/gptimg.py` | with `SOURCE_DATE_EPOCH` set: `uuid5` of the time and the partition name |
+| verity salt from `/dev/urandom` | `tools/release/mkverity.sh` | with `SOURCE_DATE_EPOCH` set: SHA-256 of the image |
+| zip entry times and modes, random `CID` in the `.vmdk` descriptor (qemu-img) | `tools/vm/vmware-vm.py zip` | entries with `SOURCE_DATE_EPOCH` and mode 0644, `CID` from the file name and the time |
+
+Not sources of difference (checked): `build.rs` of `ultar-ui` and `ultar-infer` (sorted input, no time);
+`BUILD_ID` in `os-release` is the commit; the kernel's `option_env!` switches (`ULTAR_DEADLINE_MS`, `ULTAR_WDT_S`,
+`ULTAR_PROBE_S`, `ULTAR_TEST_*`) are laboratory knobs and must be unset in a release build (the check unsets them).
+
+**The check** `tools/ci/reproduzierbar.sh [kern] [lader] [programme] [abbild]` builds the commit twice – two
+`git worktree`s at different depths, umask 022/002, `TZ` UTC/`Pacific/Kiritimati`, `LANG` `C.UTF-8`/`de_DE.UTF-8`,
+`CARGO_HOME` under another path, the second tree's files an hour younger – and compares the SHA-256 of every
+artefact; on a difference it runs `diffoscope` when installed, otherwise it names the first differing offsets and
+their PE/ELF section. No artefact may contain a build directory, `CARGO_HOME` or `RUSTUP_HOME`. `programme` builds
+the packages of `PROGRAMME` as `make-vmware.sh` does (static, trim-paths) and packs a `.uap` with each build's
+`upkg-sign` from its own checkout; `abbild` runs `make-vmware.sh` with `INSTALLER_IMG=1 CHECK=0` and one fixed
+system key (installation image, its VMware zip, `kernel.efi` and `system.ext4` of the update).
+The CI job `reproducible` runs `kern lader programme` on every push and pull request (about 6 minutes on 4 CPUs);
+`abbild` builds all programs twice and is run by hand.
+
 ## Behaviour and limits
 
 * The public download is the USB installer image built by `tools/release/build-release.sh`
