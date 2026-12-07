@@ -27,6 +27,9 @@ pub struct Start {
     /// The decision reached the disk (written and flushed). When it did not, a trial is never
     /// started: an attempt that is not counted could repeat forever.
     pub stored: bool,
+    /// The slot is a confirmed release (bootable and successful, no trial of it): only such a
+    /// start raises the rollback floor ([`crate::floor`]).
+    pub confirmed: bool,
 }
 
 /// Upper bound of start attempts in one run (a trial has at most 255 tries; in practice 3).
@@ -86,6 +89,7 @@ pub fn decide<D: Disk>(disk: &mut D, parts: &Parts, block: &mut [u8]) -> Result<
             slot,
             trial,
             stored,
+            confirmed: !trial && current.slot(slot).successful,
         });
     }
     // The counted attempt could not be recorded: start as if no trial were pending.
@@ -96,6 +100,7 @@ pub fn decide<D: Disk>(disk: &mut D, parts: &Parts, block: &mut [u8]) -> Result<
         slot,
         trial: false,
         stored: false,
+        confirmed: plain.slot(slot).successful,
     })
 }
 
@@ -140,6 +145,7 @@ pub fn run<D: Disk>(
                         slot: other,
                         trial: false,
                         stored: false,
+                        confirmed: true,
                     },
                 );
             }

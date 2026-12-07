@@ -12,6 +12,8 @@
 //! the bytes in memory that the firmware then gets. An image that fails is not started: a trial
 //! spends its attempt, a regular start goes to the other slot (if that one is confirmed), then
 //! to the rescue image, then back to the firmware.
+//! A slot kernel must also not be older than the rollback floor ([`floor`], a boot-services-only
+//! UEFI variable the loader raises itself when it starts a confirmed newer release).
 //!
 //! This library is the whole decision logic over a [`disk::Disk`] and is tested on the host;
 //! `main.rs` only binds it to UEFI (Block I/O, `LoadImage`, `StartImage`). The slot table,
@@ -24,6 +26,7 @@
 
 pub mod boot;
 pub mod disk;
+pub mod floor;
 pub mod image;
 pub mod msg;
 pub mod sig;

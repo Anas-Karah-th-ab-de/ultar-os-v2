@@ -43,35 +43,110 @@ pub const LAB: &str = concat!(
     ": LABOR-LADER - vertraut dem offenen Entwicklungsschluessel, nicht fuer ein Release.\r\n"
 );
 
+/// Why an image is not started: the middle of its line in Arabic, English and German.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// Its start-image signature is not valid.
+    Signature,
+    /// Its version is below the rollback floor (OFFEN-PLAN P3.3).
+    Older,
+    /// The firmware refused to load it (Secure Boot: no valid Authenticode signature in `db`).
+    Firmware,
+}
+
+impl Why {
+    fn phrases(self) -> [&'static str; 3] {
+        match self {
+            Why::Signature => [
+                " – التوقيع غير صالح (",
+                " not started - signature not valid (",
+                " nicht gestartet - Signatur ungueltig (",
+            ],
+            Why::Older => [
+                " – نسخة أقدم من آخر نسخة مؤكدة (",
+                " not started - older than the confirmed release (",
+                " nicht gestartet - aelter als die bestaetigte Fassung (",
+            ],
+            Why::Firmware => [
+                " – رفضته البرمجيات الثابتة (",
+                " not started - refused by the firmware (",
+                " nicht gestartet - von der Firmware abgelehnt (",
+            ],
+        }
+    }
+}
+
 /// The line for an image that is not started: `what` (`kernel-a`, `kernel-b`, `RESCUE.EFI`) and the
 /// reason (`ultar_verity::kernsig::KernSigError::text`), written into `out`. ASCII `what` and
 /// `reason` keep the text readable on a console without Arabic letters.
 pub fn refused<'a>(what: &str, reason: &str, out: &'a mut [u8; 512]) -> &'a str {
-    let parts: [&str; 13] = [
+    not_started(what, Why::Signature, reason, out)
+}
+
+/// The line for an image that is not started for `why`, with `what` and `reason` as in [`refused`].
+pub fn not_started<'a>(what: &str, why: Why, reason: &str, out: &'a mut [u8; 512]) -> &'a str {
+    let [ar, en, de] = why.phrases();
+    let parts: [&str; 19] = [
         "\r\n",
         ultar_brand::PRODUCT,
         ": لم يُشغَّل ",
         what,
-        " – التوقيع غير صالح (",
+        ar,
         reason,
         ")\r\n",
         ultar_brand::PRODUCT,
         ": ",
         what,
-        " not started - signature not valid (",
+        en,
         reason,
         ")\r\n",
-    ];
-    let tail: [&str; 6] = [
         ultar_brand::PRODUCT,
         ": ",
         what,
-        " nicht gestartet - Signatur ungueltig (",
+        de,
         reason,
         ")\r\n",
     ];
+    join(&parts, out)
+}
+
+/// The loader raised the rollback floor (`version` in decimal) or could not store it.
+pub fn floor_line<'a>(raised: bool, version: &str, out: &'a mut [u8; 512]) -> &'a str {
+    let [ar, en, de] = if raised {
+        [
+            ": رُفع الحد الأدنى للنسخة إلى ",
+            ": rollback floor raised to ",
+            ": Untergrenze gegen aeltere Fassungen jetzt ",
+        ]
+    } else {
+        [
+            ": تعذّر حفظ الحد الأدنى للنسخة ",
+            ": rollback floor could not be stored, still below ",
+            ": Untergrenze nicht gespeichert, bleibt unter ",
+        ]
+    };
+    let parts: [&str; 13] = [
+        "\r\n",
+        ultar_brand::PRODUCT,
+        ar,
+        version,
+        "\r\n",
+        ultar_brand::PRODUCT,
+        en,
+        version,
+        "\r\n",
+        ultar_brand::PRODUCT,
+        de,
+        version,
+        "\r\n",
+    ];
+    join(&parts, out)
+}
+
+/// `parts` one after the other in `out` (as many whole parts as fit).
+fn join<'a>(parts: &[&str], out: &'a mut [u8; 512]) -> &'a str {
     let mut n = 0;
-    for p in parts.iter().chain(tail.iter()) {
+    for p in parts {
         let b = p.as_bytes();
         let Some(dst) = out.get_mut(n..n + b.len()) else {
             break;
@@ -93,12 +168,26 @@ mod tests {
         let line = refused("kernel-a", "image-changed", &mut buf);
         assert!(line.contains("kernel-a not started - signature not valid (image-changed)"));
         let mut buf2 = [0u8; 512];
+        let mut buf3 = [0u8; 512];
+        let mut buf4 = [0u8; 512];
+        let mut buf5 = [0u8; 512];
+        let old = not_started("kernel-b", Why::Older, "older-than-floor", &mut buf3);
+        assert!(old.contains(
+            "kernel-b not started - older than the confirmed release (older-than-floor)"
+        ));
+        let fw = not_started("kernel-a", Why::Firmware, "security-violation", &mut buf4);
+        assert!(fw.contains("kernel-a not started - refused by the firmware (security-violation)"));
+        let raised = floor_line(true, "7", &mut buf5);
+        assert!(raised.contains("rollback floor raised to 7"));
         for message in [
             NO_SLOT,
             NO_LAYOUT,
             RESCUE,
             LAB,
             refused("RESCUE.EFI", "unsigned", &mut buf2),
+            old,
+            fw,
+            raised,
         ] {
             let lines: Vec<&str> = message.lines().filter(|l| !l.is_empty()).collect();
             // Arabic first, then English and German

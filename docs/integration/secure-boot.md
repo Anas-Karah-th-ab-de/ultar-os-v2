@@ -1,0 +1,69 @@
+# Secure Boot with own keys and the TPM measurement of the loader
+
+Status: 2026-12-07 · checked against `main` 00fa269e9 (branch `offen/p3-secure-boot`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 18 checks, 2026-12-07; not run on a device)
+
+## Purpose
+
+The A/B loader checks every image it starts (`boot-ab.md`, start-image signature), but nothing checked the loader
+itself: whoever could write `ULTAR-EFI` could replace it. UEFI Secure Boot closes that gap: the firmware starts
+only programs signed (Authenticode) with a certificate in its `db`, and Ultar enrols **its own** keys (PK, KEK, db;
+no Microsoft keys). Besides, the loader measures every image it starts into the TPM (PCR 9), so that what ran can be
+proved afterwards (sealing, attestation). ROADMAP-SECURITY S8, OFFEN-PLAN P3.1.
+
+## Structure
+
+| Where | What |
+|---|---|
+| `tools/secureboot/sb.sh` | `keys <dir>`: PK, KEK, db (RSA 2048, self-signed X.509, 10 years, `openssl`) + owner GUID; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`); `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`). |
+| `target/secureboot-dev/` | development keys, made per build tree on first use by `secureboot.sh` (`SB_KEYS=` another directory); `target/` is ignored by git, the keys are never committed. |
+| `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the image bytes into PCR 9, event type `EV_IPL`, event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`; also the rollback floor variable (`boot-ab.md`). |
+| `kernel/ultar-loader/src/main.rs` | `load`: a `LoadImage` refused by the firmware is printed (`<what> not started - refused by the firmware (access-denied\|security-violation\|load-error)`); `measure` before each `LoadImage` of a slot kernel and of `RESCUE.EFI`. |
+| `kernel/ultar-loader/src/probe.rs` (bin `tpm-probe`, feature `probe`) | test program only: started by the loader in place of a kernel, prints PCR 9 (`TPM2_PCR_Read` through `SubmitCommand`) and the PCR 9 events of the TCG 2 event log. |
+| `tools/kern-test/secureboot.sh`, `secureboot.py` | the QEMU gate (below), called from `tools/kern-test/ci.sh` after `startbild-signatur.sh` (`SECUREBOOT=0` skips it). |
+
+**Two signatures on one start image.** Under Secure Boot the firmware also checks every image the loader hands to
+`LoadImage` (also from memory: the device path names the start partition, OVMF policy "fixed media: deny on
+violation"). A slot kernel and `RESCUE.EFI` therefore carry: first Authenticode (db key, `sb.sh sign`), then the
+128-byte start-image trailer (`uverity-mk kern-sign`) behind the signed PE image – `pe::image_len` includes the
+certificate table, so the trailer covers the Authenticode signature too and the firmware gets exactly the signed PE
+image. The firmware's check answers "signed by Ultar's db"; the loader's check adds role, version (rollback floor)
+and the update key. Not chosen: overriding the firmware's security protocol from the loader (as shim does) – more
+code in the trust anchor, and an error there would open the firmware's check for everything.
+
+**Release keys.** Made and kept offline, like the master key (ARCHITECTURE-DECISION-SECURITY, decision of the
+owner): `SB_CN=release bash tools/secureboot/sb.sh keys <dir>` on the offline machine; only `PK.crt`, `KEK.crt`,
+`db.crt` (public) leave it for enrolment; the loader (and each released kernel / `RESCUE.EFI`) is signed there.
+
+## Behaviour and limits
+
+* Secure Boot on, own keys: our db-signed loader starts; an unsigned loader and a signed loader with one changed
+  byte are refused by the firmware (`BdsDxe: failed to load Boot0001 …: Access Denied`), nothing of them runs.
+* A kernel with a valid start-image trailer but without Authenticode is refused by the firmware's `LoadImage`; the
+  loader prints the line above, does **not** raise the rollback floor for it, and goes on as with a refused kernel
+  (other confirmed slot, rescue image, firmware).
+* A kernel with Authenticode but a trailer of a foreign key is still refused by the loader (`unknown-key`).
+* TPM: when the firmware offers `EFI_TCG2_PROTOCOL`, the loader extends PCR 9 with SHA-256 of each image before
+  `LoadImage` (the firmware measures the loaded image into PCR 4 as well). No TPM → nothing measured, the start
+  goes on; a failed measurement does not stop the start (the TPM proves, it does not decide).
+* **Not built:** enrolment on a device (KeyTool / firmware setup / `efi-updatevar` from the running system in
+  setup mode) and its guide; signing in the release pipeline (`tools/release/`, `vps/sign-verity.sh` sign only the
+  trailer); the installation medium boots its kernel directly as `BOOTX64.EFI` without Authenticode; key rotation
+  and `dbx` updates; sealing anything to PCR 9 (the measurement is only recorded); the load options are not
+  measured. A device whose firmware keeps Microsoft's keys still starts any Microsoft-signed boot program (shim,
+  GRUB) – own keys only help when the owner replaces PK/KEK/db.
+* Clearing the keys in the firmware setup (physical access) turns Secure Boot off; that is outside this protection.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
+
+## Open
+
+* OFFEN-PLAN P3.1
+* OFFEN-PLAN P3.4
+
+## History
+
+* 2026-12-07: first version (own keys, signed loader, TPM measurement of the loader, QEMU gate).
