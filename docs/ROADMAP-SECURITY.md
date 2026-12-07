@@ -30,7 +30,9 @@ PCID (`-cpu Skylake-Client-v2` und erzwungen), Arrow Lake braucht es laut Intel 
 `prlimit` wirksam für NOFILE, AS, NPROC, CPU, FSIZE, STACK (Rest 7.15; Spekulation Rest 7.16); Systemaufruf-Filter gebaut
 (05.12.: Profil `app` für App-Zellen und die Dienste `logd`, `bus`, `settingsd`, Abnahme `filtertest` mit Fuzz in
 `ci.sh`, QEMU; Reste OFFEN-PLAN 7.13) · S5 teilweise – Bestätigung des Helfers an Aktion und Parameter gebunden (Digest, einmalige Nonce, Frist; gebaut, Linux-Tests 05.12.), Rechte/Handles und Fernsteuerung nicht am Code geprüft · S6: am 05.12. nicht am Code geprüft · S7 teilweise – geprüfter Start und Probestart-Wächter im Ultar-Kern gebaut (QEMU 05.12.), offen 7.3a (Inhaber, Gerät) und 7.3d ·
-S8 offen – Secure Boot und TPM: kein Code (OFFEN-PLAN Abschnitt C).
+S8 teilweise – eigene PK/KEK/db, mit db signierter Lader, Kern mit Authenticode und Startabbild-Signatur, TPM-Messung
+des gestarteten Abbilds (PCR 9) gebaut und in QEMU geprüft (`integration/secure-boot.md`, `tools/kern-test/secureboot.sh`,
+07.12.2026); offen: Einschreiben der Schlüssel auf dem Gerät, Signieren im Release, Abnahme auf dem Beelink (OFFEN-PLAN P3.1).
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3
 früh und unabhängig, weil V1 Geräten den Kernspeicher offenlässt – für die Workstation (USB4/Thunderbolt) die
