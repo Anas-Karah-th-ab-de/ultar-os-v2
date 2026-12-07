@@ -23,6 +23,23 @@ agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بال
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية الشاشة (التقاط صورة للشاشة)
 agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
+agent.audit_down = سجلّ النظام غير متاح الآن، لذلك لا أغيّر شيئًا. ما زلت أستطيع النظر والشرح؛ اسأل مرة أخرى بعد قليل.
+agent.action.open_app = فتح التطبيق {arg0}
+agent.action.flow_save = حفظ المهمة التلقائية "{arg0}" ({arg1}) بهذه الخطوات: {arg2}
+agent.action.flow_run = تشغيل المهمة التلقائية "{arg0}" الآن
+agent.action.wifi = تشغيل الواي فاي أو إيقافه (تشغيل = {arg0})
+agent.action.bluetooth = تشغيل البلوتوث أو إيقافه (تشغيل = {arg0})
+agent.action.airplane = تشغيل وضع الطيران أو إيقافه (تشغيل = {arg0})
+agent.action.screenshot = التقاط صورة للشاشة
+agent.action.dismiss_notification = إزالة الإشعار {arg0}
+agent.action.update_check = البحث عن إصدار أحدث من النظام
+agent.action.eject = فصل القرص {arg0}
+agent.action.continue_on = عرض ما هو مفتوح هنا على الجهاز {arg0}
+agent.action.send_file = اختيار ملف وعرضه على الجهاز {arg0}
+agent.action.ask_device = طلب هذا بالضبط من مساعد الجهاز {arg0}: «{arg1}»
+agent.action.remember = حفظ هذه الملاحظة: «{arg0}»
+agent.action.task_add = إضافة هذه المهمة إلى قائمتك: «{arg0}»
+agent.action.task_done = تعليم المهمة {arg0} كمنجزة
 agent.office.unavailable = Ultar Office غير مثبّت على هذا الجهاز أو تعذّر تشغيله، لذلك لا أستطيع قراءة المستندات أو تغييرها. ثبّته من المتجر ثم اسأل مرة أخرى.
 agent.help.pairing = تقرن جهازين من أجهزتك من الإعدادات › الترابط: يعرض أحدهما رمزًا من ستة أرقام ويكتبه الآخر. الرمز صالح خمس دقائق وخمس محاولات.
 agent.help.continue = للمتابعة على جهاز آخر افتح قائمة التطبيق في الشريط العلوي واختر «المتابعة على جهاز آخر» أو اضغط Super+M. يسأل الجهاز الآخر صاحبه قبل أن يُفتح أي شيء.

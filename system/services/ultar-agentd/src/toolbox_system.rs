@@ -162,7 +162,9 @@ impl BusTools<'_> {
         }
     }
 
-    pub(crate) fn setting_set(&self, key: &str, value: &str) -> Outcome {
+    /// `confirmed`: the person confirmed exactly this key and value in the system dialog
+    /// already (a change after data from outside, `Toolbox::run`); they are not asked twice.
+    pub(crate) fn setting_set(&self, key: &str, value: &str, confirmed: bool) -> Outcome {
         let Some((panel, item)) = self.item(key) else {
             return done(false, "no such setting; use settings_list");
         };
@@ -175,7 +177,7 @@ impl BusTools<'_> {
         };
         // the person sees which setting gets which value, not only that "a setting" changes;
         // the grant is spent for exactly that key and value
-        if SENSITIVE_PANELS.contains(&panel.as_str()) {
+        if SENSITIVE_PANELS.contains(&panel.as_str()) && !confirmed {
             let action = ActionSubject::new("setting_set", &[("key", key), ("value", shown_value)]);
             if !self
                 .confirmed_for(&action)
@@ -312,7 +314,8 @@ impl BusTools<'_> {
             "settings_panels" => self.settings_panels(),
             "settings_list" => self.settings_list(call.arg("panel")),
             "setting_get" => self.setting_get(call.arg("key")),
-            "setting_set" => self.setting_set(call.arg("key"), call.arg("value")),
+            // after data from outside the person confirmed this exact key and value already
+            "setting_set" => self.setting_set(call.arg("key"), call.arg("value"), call.tainted),
             "network_status" => self.network_status(),
             "sound_status" => self.sound_status(),
             "battery" => self.battery(),

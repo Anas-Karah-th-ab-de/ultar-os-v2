@@ -93,6 +93,11 @@ impl Toolbox for Notes {
         };
         (StepOutcome::Done, told.to_owned())
     }
+
+    /// The model test has no log service; it only notes calls.
+    fn audit(&self, _: &ultar_agentd::audit::Entry) -> bool {
+        true
+    }
 }
 
 /// The requests (Arabic, English, German), one per line: request, expected first tool (empty:

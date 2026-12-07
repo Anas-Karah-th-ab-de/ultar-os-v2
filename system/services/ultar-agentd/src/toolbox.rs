@@ -2,7 +2,7 @@
 //! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
 
 use crate::model::{Thinker, MAX_TOKENS};
-use crate::tools::{self, Call, Outcome, Risk, Toolbox};
+use crate::tools::{self, Call, Outcome, Toolbox};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
@@ -48,6 +48,8 @@ pub struct BusTools<'a> {
     pub memory: Option<crate::memory::Book>,
     /// Set when the person stopped the request.
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The audit log in the system log service (P6.8; not switched off by incognito).
+    pub audit: crate::audit::Audit,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -316,6 +318,16 @@ impl Toolbox for BusTools<'_> {
         self.stop.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn audit(&self, entry: &crate::audit::Entry) -> bool {
+        let record = entry.record(self.id);
+        if entry.intent {
+            self.audit.deliver(record)
+        } else {
+            self.audit.write(record);
+            true
+        }
+    }
+
     fn run(&self, call: &Call) -> Outcome {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
@@ -325,7 +337,8 @@ impl Toolbox for BusTools<'_> {
         if let Err(refused) = self.refused_before_dialog(tool, call) {
             return refused;
         }
-        if tool.risk == Risk::Dangerous {
+        // dangerous in itself, or a change after the request read data from outside (P6.7)
+        if crate::untrusted::confirm_reason(tool, call).is_some() {
             let approval = self.confirmed_for(&subject_of(tool, call));
             // a confirmation that arrives after the person stopped the request counts for
             // nothing; one for another action (or a used one) neither

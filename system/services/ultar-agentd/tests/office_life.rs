@@ -2,6 +2,7 @@
 //! the helper reaches, a slow program, leaving and being started again, a device without the
 //! office suite, the area switched off.
 
+mod log_sink;
 mod office_bench;
 
 use office_bench::*;

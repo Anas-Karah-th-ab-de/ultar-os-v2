@@ -184,7 +184,11 @@ pub const OFFICE_AWAY: &str = "Ultar Office is not installed on this device or c
 /// The text of the catalogue that answers the person when a tool told `told`: some
 /// results are the whole answer, in the person's language, whatever a model would say.
 pub fn fixed_answer(told: &str) -> Option<&'static str> {
-    (told == OFFICE_AWAY).then_some("agent.office.unavailable")
+    match told {
+        OFFICE_AWAY => Some("agent.office.unavailable"),
+        crate::audit::AUDIT_DOWN => Some("agent.audit_down"),
+        _ => None,
+    }
 }
 
 /// What the helper reaches under `limits`.
@@ -220,6 +224,9 @@ pub struct Call {
     pub tool: String,
     /// Its arguments.
     pub args: BTreeMap<String, String>,
+    /// The request read data from outside before the model proposed this call
+    /// ([`crate::untrusted`]): a change is confirmed by the person first.
+    pub tainted: bool,
 }
 
 impl Call {
@@ -231,7 +238,13 @@ impl Call {
                 .iter()
                 .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
                 .collect(),
+            tainted: false,
         }
+    }
+
+    /// The same tool with the same arguments (whether the request was tainted aside).
+    pub fn same_as(&self, other: &Call) -> bool {
+        self.tool == other.tool && self.args == other.args
     }
 
     /// The argument `name` (empty when missing).
@@ -255,6 +268,22 @@ pub trait Toolbox {
     fn stopped(&self) -> bool {
         false
     }
+
+    /// Writes one record of the audit log ([`crate::audit`]). For an intent (`entry.intent`)
+    /// it returns only once the log service took it, `false` when it did not; every other
+    /// record is queued and the answer is `true`.
+    fn audit(&self, entry: &crate::audit::Entry) -> bool;
+}
+
+/// Uses `tool` for `call` – the one way every request and every flow uses a tool. A tool
+/// that changes something is written to the audit log first and is not used when that
+/// record does not reach the log service (fail closed); a tool that only reads is not held
+/// up by a missing log.
+pub fn use_tool(tool: &'static Tool, call: &Call, toolbox: &dyn Toolbox) -> Outcome {
+    if tool.risk != Risk::Reads && !toolbox.audit(&crate::audit::Entry::intent(tool, call)) {
+        return (StepOutcome::Failed, crate::audit::AUDIT_DOWN.to_owned());
+    }
+    toolbox.run(call)
 }
 
 #[cfg(test)]

@@ -23,6 +23,23 @@ agent.action.send_text = Send a message to {arg0} with exactly these words: “{
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Let the helper see the screen (takes a screenshot)
 agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
+agent.audit_down = The system log cannot be reached right now, so I change nothing. Looking and explaining still work; ask again in a moment.
+agent.action.open_app = Open the app {arg0}
+agent.action.flow_save = Keep the flow "{arg0}" ({arg1}) with these steps: {arg2}
+agent.action.flow_run = Run the flow "{arg0}" now
+agent.action.wifi = Switch Wi-Fi on or off (on = {arg0})
+agent.action.bluetooth = Switch Bluetooth on or off (on = {arg0})
+agent.action.airplane = Switch airplane mode on or off (on = {arg0})
+agent.action.screenshot = Take a screenshot
+agent.action.dismiss_notification = Remove the notification {arg0}
+agent.action.update_check = Look for a newer release of the system
+agent.action.eject = Unmount the drive {arg0}
+agent.action.continue_on = Offer what is open here to the device {arg0}
+agent.action.send_file = Choose a file and offer it to the device {arg0}
+agent.action.ask_device = Ask the helper of the device {arg0} to do exactly this: “{arg1}”
+agent.action.remember = Keep this note: “{arg0}”
+agent.action.task_add = Add this task to your list: “{arg0}”
+agent.action.task_done = Mark the task {arg0} as done
 agent.office.unavailable = Ultar Office is not installed on this device or cannot be started, so I cannot read or change documents. Install it from the Store, then ask again.
 agent.help.pairing = Pair two of your devices in Settings › Mesh: one device shows a six-digit code, the other one types it. The code is valid for five minutes and five attempts.
 agent.help.continue = To continue on another device, open the menu of the app in the top bar and choose "Continue on another device", or press Super+M. The other device asks its person before anything opens.

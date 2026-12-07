@@ -198,15 +198,16 @@ pub fn run(flow: &Flow, toolbox: &dyn Toolbox, limits: &Limits) -> Report {
         let call = Call {
             tool: step.tool.clone(),
             args: step.args.clone(),
+            tainted: false,
         };
-        let closed = match tools::find(&step.tool) {
-            Some(tool) if !OWN_TOOLS.contains(&tool.name) => limits.closes(tool),
-            _ => Some("no such tool"),
+        let tool = tools::find(&step.tool).filter(|t| !OWN_TOOLS.contains(&t.name));
+        let (outcome, told): Outcome = match tool.map(|t| (t, limits.closes(t))) {
+            Some((tool, None)) => tools::use_tool(tool, &call, toolbox),
+            Some((_, Some(why))) => (StepOutcome::NotAllowed, why.to_owned()),
+            None => (StepOutcome::NotAllowed, "no such tool".to_owned()),
         };
-        let (outcome, told): Outcome = match closed {
-            Some(why) => (StepOutcome::NotAllowed, why.to_owned()),
-            None => toolbox.run(&call),
-        };
+        // the audit log gets every step of a flow as of a request (P6.8)
+        toolbox.audit(&crate::audit::Entry::step(&call, outcome, &told));
         report.told = told;
         if outcome != StepOutcome::Done {
             report.ok = false;

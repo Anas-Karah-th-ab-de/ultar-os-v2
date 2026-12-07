@@ -2,247 +2,20 @@
 //! thinks on a device without a model, with a lender in the mesh and with its own model,
 //! and that nothing dangerous happens without the person's confirmation.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+mod agent_bench;
+mod log_sink;
+
+use agent_bench::*;
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::agent::{
-    Activity, AgentState, Answer, Area, Ask, AskMode, Brain, Cancel, Card, CardState, Reach, Step,
-    StepOutcome, ACT_KEY, INCOGNITO_KEY,
+    Activity, Answer, Ask, AskMode, Brain, Cancel, Card, CardState, StepOutcome, INCOGNITO_KEY,
 };
-use ultar_bus::messages::audio::{AudioOutcome, AudioReply, SetMute};
-use ultar_bus::messages::launcher::{InstanceState, Start, StartReply};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
-use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought};
-use ultar_bus::messages::mesh_remote::{Act, Acted};
-use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
-use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
-use ultar_bus::{BusError, Call, Client, ErrorCode};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
-
-const POLICY: &str = r#"
-[[rule]]
-identity = "system.agentd"
-register = ["agent"]
-publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
-call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
-        "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
-        "llm.complete", "llmcloud.complete",
-        "sysdialog.authenticate", "power.restart", "power.off", "settings.get", "settings.set"]
-
-[[rule]]
-identity = "system.stand_in"
-register = ["launcher", "audio", "mesh", "llm", "llmcloud", "sysdialog", "power", "settings"]
-publish = ["llm.state", "llmcloud.state", "settings.changed"]
-
-[[rule]]
-identity = "system.shell"
-call = ["agent.ask", "agent.ask_voice", "agent.cancel"]
-subscribe = ["agent.state", "agent.reach", "agent.card", "agent.activity"]
-"#;
-
-fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
-    let mut last = Err(BusError::Timeout);
-    wait_until(WAIT, || {
-        last = client.call(c, Duration::from_secs(30));
-        !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
-    });
-    last
-}
-
-/// What the stand-ins saw and how they answer.
-#[derive(Default)]
-struct Seen {
-    muted: Mutex<Vec<bool>>,
-    started: Mutex<Vec<String>>,
-    powered_off: AtomicBool,
-    /// What the model says next (the same script for a local and a lent model).
-    script: Mutex<Vec<&'static str>>,
-    asked_mesh: AtomicBool,
-    /// What the helper of another device was asked to do.
-    asked_there: Mutex<Vec<String>>,
-    asked_local: AtomicBool,
-    confirm: AtomicBool,
-    /// The system dialog stays open (the person has not answered yet).
-    hold: AtomicBool,
-}
-
-struct Bench {
-    world: World,
-    _daemon: Daemon,
-    shell: Client,
-    seen: Arc<Seen>,
-    stand_in: Client,
-}
-
-fn next(seen: &Seen) -> String {
-    let mut script = seen.script.lock().unwrap();
-    if script.is_empty() {
-        String::new()
-    } else {
-        script.remove(0).to_owned()
-    }
-}
-
-/// The settings: the person switched acting on.
-fn serve_settings(world: &World) {
-    world.serve("system.stand_in", "settings", move |request| {
-        let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
-        let value = acts.then_some(SettingValue::Flag(true));
-        let _ = request.reply(&GetReply { value });
-    });
-}
-
-fn serve_actions(world: &World, seen: &Arc<Seen>) {
-    let s = seen.clone();
-    world.serve("system.stand_in", "audio", move |request| {
-        if let Ok(mute) = request.decode::<SetMute>() {
-            s.muted.lock().unwrap().push(mute.on);
-        }
-        let outcome = AudioOutcome::Done;
-        let _ = request.reply(&AudioReply { outcome });
-    });
-    let s = seen.clone();
-    world.serve("system.stand_in", "launcher", move |request| {
-        if let Ok(start) = request.decode::<Start>() {
-            s.started.lock().unwrap().push(start.app);
-            let state = InstanceState::Running;
-            let _ = request.reply(&StartReply {
-                state,
-                pid: 1,
-                already: false,
-                opened: false,
-            });
-        }
-    });
-    let s = seen.clone();
-    world.serve("system.stand_in", "power", move |request| {
-        if request.decode::<PowerOff>().is_ok() {
-            s.powered_off.store(true, Ordering::SeqCst);
-        }
-        let outcome = ActionOutcome::Done;
-        let _ = request.reply(&ActionReply { outcome });
-    });
-    let s = seen.clone();
-    world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(asked) = request.decode::<Authenticate>() {
-            while s.hold.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            let result = if s.confirm.load(Ordering::SeqCst) {
-                AuthResult::Authorized
-            } else {
-                AuthResult::Cancelled
-            };
-            let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&asked, result));
-        }
-    });
-}
-
-/// `lender`: the class of the model a paired device lends (`None`: nobody lends).
-fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>) {
-    let s = seen.clone();
-    world.serve("system.stand_in", "mesh", move |request| {
-        if request.method() == Models::METHOD {
-            let lenders = lender
-                .map(|class| Lender {
-                    device: "desk".into(),
-                    name: "Desk".into(),
-                    class,
-                })
-                .into_iter()
-                .collect();
-            let _ = request.reply(&ModelList { lenders });
-        } else if let Ok(act) = request.decode::<Act>() {
-            // The other device's helper: it does what it was asked, when it is "desk".
-            let step = Step::new("mute", StepOutcome::Done, Area::Sound);
-            s.asked_there.lock().unwrap().push(act.text);
-            let _ = request.reply(&Acted {
-                ok: act.device == "desk",
-                steps: vec![step],
-                by: act.device,
-            });
-        } else if request.decode::<Think>().is_ok() {
-            s.asked_mesh.store(true, Ordering::SeqCst);
-            let text = next(&s);
-            let _ = request.reply(&Thought {
-                ok: !text.is_empty(),
-                text,
-                by: "desk".into(),
-            });
-        }
-    });
-    let s = seen.clone();
-    world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
-            s.asked_local.store(true, Ordering::SeqCst);
-            let text = next(&s);
-            let _ = request.reply(&Completion {
-                ok: !text.is_empty(),
-                text,
-            });
-        }
-    });
-}
-
-fn bench(tag: &str, lender: Option<ModelClass>, local: Option<ModelClass>) -> Bench {
-    let world = World::new(
-        tag,
-        POLICY,
-        &["system.agentd", "system.stand_in", "system.shell"],
-    );
-    let seen = Arc::new(Seen::default());
-    serve_settings(&world);
-    serve_actions(&world, &seen);
-    serve_models(&world, &seen, lender);
-    let stand_in = world.client("system.stand_in");
-    if let Some(class) = local {
-        let state = LlmState {
-            ready: true,
-            model: "own".into(),
-            class,
-        };
-        stand_in.publish(&state).unwrap();
-    }
-    let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &[]);
-    let shell = world.client("system.shell");
-    let reach = shell.subscribe::<Reach>().unwrap();
-    let acts = || matches!(reach.try_recv(), Ok(Some(r)) if r.acts);
-    assert!(
-        wait_until(WAIT, acts),
-        "the helper never learned it may act"
-    );
-    Bench {
-        world,
-        _daemon: daemon,
-        shell,
-        seen,
-        stand_in,
-    }
-}
-
-fn brain(b: &Bench, wanted: &Brain) -> AgentState {
-    let states = b.shell.subscribe::<AgentState>().unwrap();
-    let (tx, rx) = mpsc::channel();
-    assert!(
-        wait_until(WAIT, || {
-            while let Ok(Some(state)) = states.try_recv() {
-                if &state.brain == wanted {
-                    let _ = tx.send(state);
-                    return true;
-                }
-            }
-            false
-        }),
-        "the helper never thought with {wanted:?}"
-    );
-    rx.recv().unwrap()
-}
-
-fn ask(b: &Bench, text: &str) -> Answer {
-    call(&b.shell, &Ask::new(text)).unwrap()
-}
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
+use ultar_bus::messages::settings::{Changed, SettingValue};
+use ultar_svckit::testkit::{wait_until, WAIT};
 
 #[test]
 fn a_device_without_a_model_gets_the_smallest_help() {
@@ -336,10 +109,14 @@ fn the_helper_lets_the_helper_of_another_device_act_there() {
         "{\"tool\":\"ask_device\",\"args\":{\"device\":\"tv\",\"request\":\"mute the sound\"}}",
         "{\"say\":\"The computer is muted, the television did not take it.\"}",
     ];
+    // what the first device answered is data from outside (P6.7): the second request to a
+    // device is confirmed by the person first
+    b.seen.confirm.store(true, Ordering::SeqCst);
     let answer = ask(&b, "mute the computer and the television");
     let outcomes: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
     assert_eq!(outcomes, [StepOutcome::Done, StepOutcome::Failed]);
     assert_eq!(b.seen.asked_there.lock().unwrap().len(), 2);
+    assert_eq!(*b.seen.dialogs.lock().unwrap(), ["ask_device"]);
     // Nothing was muted here.
     assert!(b.seen.muted.lock().unwrap().is_empty());
 }
@@ -399,6 +176,9 @@ fn every_text_the_helper_can_say_exists_in_all_three_languages() {
         "agent.action.setting_set",
         "agent.action.close_app",
         "agent.action.sign_out",
+        "agent.audit_down",
+        "agent.action.open_app",
+        "agent.action.ask_device",
     ];
     for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
         for key in keys {
@@ -585,4 +365,38 @@ fn incognito_writes_nothing_down(b: &Bench) {
         assert!(a.entries.iter().all(|e| e.request != "another secret"));
     }
     assert_eq!(entries, before, "incognito adds nothing to the list");
+    incognito_keeps_the_audit_log(b);
+}
+
+/// ... but the audit log in the log service gets every step, also while incognito (P6.8).
+fn incognito_keeps_the_audit_log(b: &Bench) {
+    *b.seen.script.lock().unwrap() = vec![
+        "{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}",
+        "{\"say\":\"ok\"}",
+    ];
+    let quiet = call(&b.shell, &Ask::new("a secret mute")).unwrap();
+    assert_eq!(quiet.steps[0].outcome, StepOutcome::Done);
+    let requests = b.log.wait_for("agent.audit.request", 1);
+    assert!(
+        requests
+            .iter()
+            .any(|r| log_sink::flag(r, "incognito") == Some(true)),
+        "{requests:?}"
+    );
+    let mutes = || {
+        b.log
+            .wait_for("agent.audit.step", 1)
+            .into_iter()
+            .filter(|r| log_sink::word(r, "tool") == Some("mute"))
+            .count()
+    };
+    assert!(
+        wait_until(WAIT, || mutes() >= 3),
+        "every mute is in the audit log"
+    );
+    let words = format!("{:?}", b.log.records());
+    assert!(
+        !words.contains("secret"),
+        "no words of the person in the log"
+    );
 }

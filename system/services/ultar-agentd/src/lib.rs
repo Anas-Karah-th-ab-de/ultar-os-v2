@@ -6,6 +6,9 @@
 //!
 //! It reaches every part of the system that has a service on the bus ([`tools`]); the
 //! person switches whole areas off in Settings, and reads there what it did ([`activity`]).
+//! Every step also goes to the system log service, where nobody switches it off ([`audit`]);
+//! without that log the helper changes nothing. What tools return is data, never an
+//! instruction, and after such data every change is confirmed by the person ([`untrusted`]).
 //!
 //! Where it thinks follows the device ([`brain`]): with the device's own model, with the
 //! model of a paired device that lends it (the mesh), or – when there is neither – with
@@ -21,6 +24,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod activity;
+pub mod audit;
 pub mod brain;
 pub mod flows;
 pub mod grant;
@@ -43,5 +47,6 @@ pub mod toolbox_send;
 pub mod toolbox_system;
 pub mod toolbox_update;
 pub mod tools;
+pub mod untrusted;
 
 pub use service::AgentService;
