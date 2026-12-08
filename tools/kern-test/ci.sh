@@ -85,8 +85,9 @@
 #       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
 #       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).
 #   8b. then Secure Boot with own PK/KEK/db, the loader's rollback floor (UEFI variable + TPM anchor), the rescue
-#       floor and its TPM measurement (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl
-#       sbsigntool python3-virt-firmware, swtpm for the TPM part).
+#       floor and its TPM measurement, the release chain's Authenticode (release loader and installation medium,
+#       test-authenticode.sh first) (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl
+#       sbsigntool python3-virt-firmware, swtpm for the TPM part, softhsm2 + opensc for the token check).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -127,8 +128,8 @@ fi
 # signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image,
 # the floor anchored in TPM NV indices (variable store or TPM indices cleared alone → still refused, restored), an
 # older signed RESCUE.EFI refused, the loader's floor bounds the system floor (B-04), start options, slot entry and
-# verity root in PCR 9 (B-09) (secureboot.sh, SECUREBOOT: ALLES OK; 24 starts, about 2 minutes under TCG + a
-# laboratory kernel build).
+# verity root in PCR 9 (B-09), the release loader and the installation medium as the release chain signs them (B-07)
+# (secureboot.sh, SECUREBOOT: ALLES OK; 30 starts, about 3 minutes under TCG + a laboratory kernel build).
 # SECUREBOOT=0 skips it.
 if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"

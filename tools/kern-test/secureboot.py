@@ -3,8 +3,8 @@
 (called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
-   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, tpm-probe.efi; keys dir from
-   tools/secureboot/sb.sh keys)
+   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi and
+   rel/ from tools/release/test-authenticode.sh; keys dir from tools/secureboot/sb.sh lab-keys)
 
 Secure Boot runs use OVMF_CODE_4M.secboot.fd (SMM) with a copy of the variable store that has our PK/KEK/db
 enrolled; the rollback runs keep ONE writable copy of the variable store across starts, as a device keeps its
@@ -158,6 +158,56 @@ def secure_boot(vars_sb, loader_sb):
     log = boot(img, v, r"no system slot can be started|\[boot\]", code=CODE_SB, secure=True, timeout=240)
     check("Secure Boot: Authenticode alone is not enough, the loader refuses a foreign trailer",
           sb.refused(log, "kernel-a", "unknown-root") and "[boot]" not in log, log[-400:])
+
+
+KERNEL_UP = r"Ultar-Kern \d|\[w\^x\]"
+
+
+def efi_from(disk, part, path, dst):
+    """Copies the file `path` of the FAT partition `part` of the disk image `disk` to `dst`."""
+    off, _ = sb.part(disk, part)
+    subprocess.run(["mcopy", "-n", "-i", f"{disk}@@{off}", "::" + path, dst], check=True)
+    return dst
+
+
+def release_chain(vars_sb):
+    """B-07: the release chain's products under Secure Boot with the test db of test-authenticode.sh enrolled."""
+    rel = os.path.join(W, "rel")
+    keys = os.path.join(rel, "keys")
+    vars_rel = os.path.join(W, "vars-rel.fd")
+    subprocess.run(["bash", SB, "vars", keys, vars_rel], check=True, stdout=subprocess.DEVNULL)
+    signed = os.path.join(rel, "medium-signed.img")
+    loader_rel = efi_from(signed, "ULTAR-EFI", "/EFI/BOOT/BOOTX64.EFI", os.path.join(W, "loader-release-sb.efi"))
+    k7 = image("rc-k7.efi", 7)  # development trailer: the release loader trusts only the release roots
+    # 1) the release loader as the release chain signed it starts; its own check then refuses the development kernel
+    img = sb.build("rc1-release", loader_rel, k7, sb.KERNEL, sb.table(), k7)
+    log = boot(img, shutil.copy(vars_rel, os.path.join(W, "rc1-vars.fd")), r"no system slot can be started|\[boot\]",
+               code=CODE_SB, secure=True, timeout=240)
+    check("release chain: the db-signed RELEASE loader starts under Secure Boot",
+          sb.refused(log, "kernel-a", "unknown-root") and not firmware_refused(log), log[-400:])
+    check("release chain: ... it is the release loader (no laboratory line) and starts no development-signed kernel",
+          "LABORATORY LOADER" not in log and "[boot]" not in log and "no system slot can be started" in log, log[-300:])
+    # 2) the release loader without Authenticode, and signed with a db that is not enrolled: refused by the firmware
+    for n, ldr, what in ((2, os.path.join(W, "loader-release.efi"), "unsigned"),
+                         (3, authenticode(os.path.join(W, "loader-release.efi"), os.path.join(W, "loader-release-lab.efi")),
+                          "signed with a foreign db")):
+        img = sb.build(f"rc{n}-release", ldr, k7, sb.KERNEL, sb.table())
+        log = boot(img, shutil.copy(vars_rel, os.path.join(W, f"rc{n}-vars.fd")),
+                   r"Access Denied|Security Violation|not started|\[boot\]", code=CODE_SB, secure=True, timeout=180)
+        check(f"release chain: RELEASE loader {what} refused by the firmware",
+              firmware_refused(log) and "not started" not in log and "[boot]" not in log, log[-400:])
+    # 3) the medium: signed by the release chain it starts its kernel; as built (no Authenticode) it is refused; the
+    #    signed medium under another db (the laboratory one) is refused as well
+    for n, disk, v, good, what in ((4, signed, vars_rel, True, "signed medium starts its kernel"),
+                                   (5, os.path.join(rel, "medium-unsigned.img"), vars_rel, False,
+                                    "medium without Authenticode refused by the firmware"),
+                                   (6, signed, vars_sb, False, "signed medium refused where its db is not enrolled")):
+        d = shutil.copy(disk, os.path.join(W, f"rc{n}-medium.img"))
+        log = boot(d, shutil.copy(v, os.path.join(W, f"rc{n}-vars.fd")), KERNEL_UP + r"|Access Denied|Security Violation",
+                   code=CODE_SB, secure=True, timeout=240)
+        up = re.search(KERNEL_UP, log) is not None
+        check(f"release chain: {what}", up and not firmware_refused(log) if good else firmware_refused(log) and not up,
+              log[-400:])
 
 
 def older(log, what):
@@ -424,6 +474,7 @@ def run():
     subprocess.run(["bash", SB, "vars", KEYS, vars_sb], check=True, stdout=subprocess.DEVNULL)
     loader_sb = authenticode(os.path.join(W, "loader-labor.efi"), os.path.join(W, "loader-labor-sb.efi"))
     secure_boot(vars_sb, loader_sb)
+    release_chain(vars_sb)
     rollback()
     system_floor()
     tpm(vars_sb, loader_sb)

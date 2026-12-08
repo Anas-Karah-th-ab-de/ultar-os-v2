@@ -75,6 +75,14 @@ werkzeug --bin uverity-mk`).
    into `system/core/ultar-secure/keys/boot-revoked.keyids` (acts with the next loader); without a new loader only
    the floor ends a subkey, once a device has started a release above `M`.
 
+6. **Secure Boot keys** (separate from all of the above): offline `SB_CN=release bash tools/secureboot/sb.sh keys
+   <dir>` (PK, KEK, db, each encrypted with a passphrase) and `sb.sh auth <dir> <out>` for the enrolment on devices;
+   only `db.key` (encrypted) and `db.crt` go to the release server, `/var/lib/ultar-sign/sb/` (root, 0400), or db
+   lives on a PKCS#11 token there. `sign-verity.sh` signs every start image with it before the trailer and stops
+   without it (`secure-boot.md`, "Release chain"). The portal's agent gets the passphrase as the systemd credential
+   `ultar-sb-db-pass` (`systemctl edit ultar-portal-publish.service`: `[Service]` `LoadCredentialEncrypted=ultar-sb-db-pass:/etc/credstore.encrypted/ultar-sb-db-pass`,
+   made with `systemd-creds encrypt --name=ultar-sb-db-pass <file> /etc/credstore.encrypted/ultar-sb-db-pass`).
+
 SECURITY-AUDIT B-01 is closed only when the owner has done steps 1–4 and the update key is no longer a root.
 
 ### Staging run of the signing chain

@@ -377,7 +377,7 @@ trial start and a fallback were not run on a device.
 
 ## Open
 
-* OFFEN-PLAN P3.1 – Secure Boot: built and tested in QEMU (`secure-boot.md`); enrolment on a device, release signing.
+* OFFEN-PLAN P3.1 – Secure Boot: built and tested in QEMU, release signing built (`secure-boot.md`); enrolment on a device, real release keys, `dbx`.
 * OFFEN-PLAN P3.3 – TPM anchor run in QEMU only (swtpm), not on a hardware TPM; clearing both halves lowers it.
 * OFFEN-PLAN P3.5 – the rescue floor is only in the UEFI variable.
 * OFFEN-PLAN P3.4 – key ceremony (offline root) by the owner; roots and revocation list change only with a new loader.
