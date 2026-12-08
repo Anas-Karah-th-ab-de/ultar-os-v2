@@ -264,6 +264,8 @@ auth_ok() {
 step "independent check: the update bundle (device code) and its payloads"
 mkdir -p "$T/trust" "$T/check"
 asroot cat "$UPDKEY/km-code-craft.ed25519" >"$T/trust/km-code-craft.ed25519"
+# ultraos-server (here: root) keeps the bundle readable for root only; the device side reads its own copy
+asroot cat "$UUP" >"$T/check/bundle.uup"; UUP=$T/check/bundle.uup
 "$UUS" verify --bundle "$UUP" --keys "$T/trust" --lang en | sed 's/^/     /'
 asroot cat "$P/results/$ID/signatures/manifest.txt" >"$T/check/manifest.txt"
 # the payloads stand at the end of the bundle, in the order of the signed manifest
