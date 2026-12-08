@@ -444,6 +444,8 @@ auth_cmds=$(mktemp)
 debugfs -w -f "$auth_cmds" "$W/data.ext4" >/dev/null 2>&1; rm -f "$auth_cmds"
 # installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat --invariant -n ULTAR-INST "$W/install.fat" >/dev/null
+# the medium starts its kernel directly (no loader in front: nothing on the medium for the loader to choose or to
+# hold back, docs/integration/secure-boot.md); the release server gives it Authenticode (sign-verity.sh installer)
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 # the marker asks for the installer session (the kernel has no installer of its own); without INSTALLER_IMG the
 # medium is never started, it is only what step 3 installs from
@@ -452,14 +454,15 @@ mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 # the slot kernel and the rescue image (the same kernel, signed as RESCUE.EFI; the loader starts it with
 # ultar.rescue=1 when no slot can be started): private image signed here with the open development key; the
 # installation image and the update carry a 256-byte place for the signature (UKS2) the release server writes
-# (sign-verity.sh installer / kernel)
+# (sign-verity.sh installer / kernel) – after Authenticode, which makes the image longer: ultar-kernel keeps 64 KiB
+# more room for the certificate table
 cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
 if [ -z "$INSTALLER_IMG" ]; then
   VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
   "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature (laboratory)"
   "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature (laboratory)"
 else
-  head -c 256 /dev/zero >>"$W/kernel-slot.efi"; head -c 256 /dev/zero >>"$W/rescue.efi"
+  head -c $((256 + 65536)) /dev/zero >>"$W/kernel-slot.efi"; head -c 256 /dev/zero >>"$W/rescue.efi"
 fi
 truncate -s 64M "$W/esp.fat"; mkfs.vfat --invariant -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI

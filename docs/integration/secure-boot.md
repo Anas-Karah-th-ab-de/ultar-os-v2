@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-systemfloor` on `offen/p3-schluesselkette`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 38 checks incl. the measured start options, slot entry and verity root, 2026-12-08; not run on a device)
+Status: 2026-12-08 · checked against `main` be7a33507 (branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; not run on a device, no real release keys yet)
 
 ## Purpose
 
@@ -16,15 +16,18 @@ ROADMAP-SECURITY S8, OFFEN-PLAN P3.1, P3.3; audit B-09 (measured options, slot e
 
 | Where | What |
 |---|---|
-| `tools/secureboot/sb.sh` | `keys <dir>`: PK, KEK, db (RSA 2048, self-signed X.509, 10 years, `openssl`) + owner GUID; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`); `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`). |
-| `target/secureboot-dev/` | development keys, made per build tree on first use by `secureboot.sh` (`SB_KEYS=` another directory); `target/` is ignored by git, the keys are never committed. |
+| `tools/secureboot/sb.sh` | `keys <dir>`: release keys PK, KEK, db (RSA 2048, self-signed X.509, `SB_DAYS`, default 3650 days, `openssl`) + owner GUID, every private key encrypted (AES-256, PKCS#8) with a passphrase of at least 12 characters (`SB_PASS_FILE` or asked twice on the terminal; B-11); `lab-keys <dir>`: unencrypted laboratory keys (CN "… (laboratory)", a file `LABOR`) for tests only; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`) – encrypted key, or `db.pkcs11` with a PKCS#11 URI (smartcard/token, `SB_PKCS11_MODULE`); an unencrypted key without `LABOR` is refused; `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`); `auth <dir> <out>`: enrolment files for a device (`.esl`, signed `.auth`, `.cer`; efitools). |
+| `tools/release/vps/authenticode.sh` | the release server's Authenticode step, sourced by `sign-verity.sh`: opens the db key once per run (`SB_DB_KEY`, `SB_DB_CERT`, passphrase from `SB_PASS_FILE`, the systemd credential `ultar-sb-db-pass` or the terminal; or a PKCS#11 URI), refuses an unencrypted key, a key not matching its certificate and a laboratory certificate; `sb_file`/`sb_part`/`sb_fat` sign a start image in a file, a raw partition or on a FAT partition, `sb_check` checks it again after the trailer, `sb_medium`/`sb_medium_check` do all four images of an installation medium. |
+| `uverity-mk kern-len` | prints the PE image's length (with its certificate table), whether it carries Authenticode (`pe::cert_table`), and what lies behind it (`end`, `zero` = the trailer's place, `data`); `authenticode.sh` signs only `authenticode=no` with `after=end\|zero`. |
+| `tools/release/test-authenticode.sh` | host test of the release chain's Authenticode step (below), run by `secureboot.sh`; leaves a signed and an unsigned medium and the test db for the QEMU part. |
+| `target/secureboot-lab/` | laboratory keys, made per build tree on first use by `secureboot.sh` (`sb.sh lab-keys`; `SB_KEYS=` another directory); `target/` is ignored by git, the keys are never committed. |
 | `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the given bytes into PCR 9, event type `EV_IPL` – an image with the event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`, a text of `measure.rs` with itself as event data; `submit`: raw TPM 2.0 commands through `SubmitCommand`; also the floor variables (`boot-ab.md`). |
 | `kernel/ultar-loader/src/tpm.rs`, `anchor.rs`, `nvfloor.rs` | the TPM anchor of the rollback floor: NV counter `0x0180554C` + locked base `0x0180554D` in the owner hierarchy, commands marshalled by hand (`TPM2_NV_ReadPublic/DefineSpace/UndefineSpace/Increment/Read/Write/WriteLock`, password session with empty password); decision and limits in `boot-ab.md`. |
 | `kernel/ultar-loader/src/measure.rs` | the texts measured besides the images (B-09), host-tested: `ultar:slot:<a\|b> bootable=… successful=… trial=… confirmed=…` (flags of the newest slot table, `flags=unknown` if unreadable), `ultar:verity:<a\|b> root=<64 hex>\|none\|unknown` (the slot record on `ULTAR-BOOTCTL`), `ultar:options <load options>` (all of them except `ultar.loader_tsc=`, which changes at every start; `ultar.floor=` included). Each text is both the hashed data and the event data: a verifier recomputes every digest from the event log alone. |
 | `tools/kern-test/tpmnv.py` | test helper: reads and removes those indices in the swtpm state between two QEMU starts (raw commands, no tpm2-tools). |
 | `kernel/ultar-loader/src/main.rs` | `load`: a `LoadImage` refused by the firmware is printed (`<what> not started - refused by the firmware (access-denied\|security-violation\|load-error)`); for a slot: slot entry and verity root, then the image before `LoadImage`, then the load options before `StartImage`; for `RESCUE.EFI`: the image, then its load options. A failed measurement prints `TPM measurement failed, the start goes on: <event>`. |
 | `kernel/ultar-loader/src/probe.rs` (bin `tpm-probe`, feature `probe`) | test program only: started by the loader in place of a kernel, prints PCR 9 (`TPM2_PCR_Read` through `SubmitCommand`) and the PCR 9 events of the TCG 2 event log (event data with `_` for a space). |
-| `tools/kern-test/secureboot.sh`, `secureboot.py` | the QEMU gate (below), called from `tools/kern-test/ci.sh` after `startbild-signatur.sh` (`SECUREBOOT=0` skips it). |
+| `tools/kern-test/secureboot.sh`, `secureboot.py` | the QEMU gate (below), called from `tools/kern-test/ci.sh` after `startbild-signatur.sh` (`SECUREBOOT=0` skips it); builds the release loader as well and runs `test-authenticode.sh` first. |
 
 **Two signatures on one start image.** Under Secure Boot the firmware also checks every image the loader hands to
 `LoadImage` (also from memory: the device path names the start partition, OVMF policy "fixed media: deny on
@@ -35,9 +38,71 @@ image. The firmware's check answers "signed by Ultar's db"; the loader's check a
 and the certificate chain to a start root (`boot-ab.md`). Not chosen: overriding the firmware's security protocol from the loader (as shim does) – more
 code in the trust anchor, and an error there would open the firmware's check for everything.
 
-**Release keys.** Made and kept offline, like the master key (ARCHITECTURE-DECISION-SECURITY, decision of the
-owner): `SB_CN=release bash tools/secureboot/sb.sh keys <dir>` on the offline machine; only `PK.crt`, `KEK.crt`,
-`db.crt` (public) leave it for enrolment; the loader (and each released kernel / `RESCUE.EFI`) is signed there.
+**Release chain (B-07, decision 2026-12-08).** Where the keys are and who signs:
+
+* **PK and KEK** stay on the offline machine (made there with `sb.sh keys`, encrypted with a passphrase; better on a
+  smartcard). They are only needed to enrol a device and to change `db`/`dbx` later (a signed `.auth` update).
+* **db** is the Authenticode key. It signs on the **release server**, in the same run that writes the start-image
+  trailers (`sign-verity.sh`), because Authenticode must come before the trailer and the trailer is written there.
+  It is a separate key – never the update key, never the start-image subkeys – and lies there either encrypted
+  (`/var/lib/ultar-sign/sb/db.key`, root, 0400, with `db.crt` beside it; the passphrase is typed in for
+  `publish-release.sh` or comes from the systemd credential `ultar-sb-db-pass` of the portal's agent) or on a
+  PKCS#11 token (`SB_DB_KEY=pkcs11:…`, `SB_PKCS11_MODULE`). The server signs only; nothing is built there.
+  Consequence: whoever owns the release server can sign a start image the firmware accepts – the same reach as the
+  start-image subkeys there. The answer to a stolen db key is the KEK: a new db and the old one into `dbx`, enrolled
+  by a signed update (not built, OFFEN-PLAN P3.1). Not chosen: db offline as well – every release (and every update
+  kernel) would have to travel builder → offline machine → server, and the automated update path could not run.
+* **What is signed:** `sign-verity.sh kernel` (update kernel, `publish-update.sh`): Authenticode, trailer, check.
+  `sign-verity.sh installer` (installation medium, `publish-release.sh`): after the verity area, Authenticode on the
+  medium's own kernel (`ULTAR-INSTALL \EFI\BOOT\BOOTX64.EFI`), the release loader and `RESCUE.EFI` on `ULTAR-EFI`
+  and the kernel of `ultar-kernel`; then the trailers (`ultar-kernel`, `RESCUE.EFI`); then all four checked again
+  (`sbverify` of the PE image without the trailer – the bytes the firmware checks). Without the db key nothing is
+  signed and the publication stops: there is no switch to publish without Authenticode.
+* **Order and format.** Authenticode first, then the 256-byte trailer: `sbsign` appends the certificate table (the
+  security directory) at the end of the PE image; `pe::image_len` counts it, so the trailer lands behind it and
+  covers it, and the loader hands the firmware exactly the signed PE image. The other order does not work: `sbsign`
+  hashes the trailer as image data and appends the table behind it; the loader's length then ends at the end of the
+  file and finds no trailer (`kern-check`: `truncated`). `authenticode.sh` therefore refuses an image with data
+  behind it or with Authenticode already (signing twice). `sbverify` of the whole file with the trailer fails
+  (it hashes the trailer as well); that is expected – the firmware never sees the trailer. The update payload and
+  the medium's raw partition keep room: `make-vmware.sh` leaves 64 KiB more behind the kernel in `ultar-kernel`.
+* **The medium starts its kernel directly** as `BOOTX64.EFI` (no loader in front) – kept, now with Authenticode.
+  Under Secure Boot the firmware checks that kernel against db exactly as it checks the loader. What the loader would
+  add on a medium does not apply there: there is no slot to choose or to hold back, the medium's system is checked
+  by the kernel itself (verity signature, `verity-start.md`), and the rollback floor would refuse a medium older than
+  the installed release, which is what a reinstallation sometimes needs. The gap that remains is the one every
+  signed boot program has: an OLD, genuinely signed medium still starts – closed only by `dbx` or a new db (OFFEN-PLAN
+  P3.1). The installed system starts through the loader as before (`ULTAR-EFI`, copied from the medium).
+
+**Key protection (B-11).** `sb.sh keys` makes no key without a passphrase; `sb.sh lab-keys` makes unencrypted keys
+marked as laboratory keys, for CI and QEMU tests only, and both `sb.sh sign` (unencrypted without `LABOR`) and the
+release server (laboratory CN, unencrypted) refuse them. A smartcard or token: generate the key on the card
+(`pkcs11-tool --keypairgen --key-type rsa:2048 …` or the card's own tool, e.g. `yubico-piv-tool` for slot 9c), make
+the self-signed db certificate through the engine (`openssl req -new -x509 -engine pkcs11 -keyform engine -key
+'pkcs11:…'`), then write the URI into `db.pkcs11` (for `sb.sh`) or `SB_DB_KEY` (release server). The PIN: in the URI
+as `?pin-source=file:<file>` (file without a newline) or asked by the engine. `sbsign` 0.9.4 crashes with an
+uninitialised pkcs11 engine; both scripts therefore write an openssl configuration that loads and initialises it with
+`SB_PKCS11_MODULE`.
+
+**Enrolling the keys on a device** (owner, physical access; not done on a device yet):
+
+1. Offline: `sb.sh auth <keys> <out>` – `db.auth`, `KEK.auth`, `PK.auth` (signed updates: db by KEK, KEK and PK by
+   PK), the `.esl` lists and the certificates as `.cer` (DER). Copy `<out>` to a FAT-formatted USB stick.
+2. Firmware setup: set a setup password, then put Secure Boot into **setup mode** ("Clear Secure Boot keys" /
+   "Delete all keys"; some firmwares call it "Custom mode"). Write down which keys were there (Microsoft's) – they
+   are not enrolled again.
+3. Enrol in this order: **db**, then **KEK**, then **PK last** (enrolling PK ends setup mode). Either in the
+   firmware setup ("Key management" → "Set/Append db/KEK/PK from file": `.auth` where it takes authenticated
+   variables, else `.esl` or `.cer`), or with KeyTool.efi (efitools) started from the stick, or from a running
+   Linux in setup mode: `efi-updatevar -f db.auth db`, `efi-updatevar -f KEK.auth KEK`, `efi-updatevar -f PK.auth PK`.
+4. Turn Secure Boot on ("User mode", "Enabled"), save. Check: the installed Ultar OS starts (Authenticode of the
+   release db), a stick with an unsigned or foreign-signed boot program is refused.
+5. Undo: setup mode again and the firmware's default keys ("Restore factory keys").
+
+Without Microsoft's keys the device starts no Microsoft-signed program any more – also no option ROM of a graphics
+card signed only by Microsoft (on such a device the screen stays dark until the firmware setup is used: try with an
+integrated GPU first, or enrol Microsoft's UEFI CA as an additional db entry knowingly).
+
 The root of the start-image signature is a separate offline key (`release.md`, "Key ceremony of the start chain").
 
 ## Behaviour and limits
@@ -64,10 +129,11 @@ The root of the start-image signature is a separate offline key (`release.md`, "
   Ultar-signed programs run before the OS, so lowering the floor needs the firmware setup ("clear TPM" + "reset
   variables", or switching the TPM off + resetting variables) – physical access, closed only by a setup password.
   The anchor works without Secure Boot too, against a running system that clears only one half.
-* **Not built:** enrolment on a device (KeyTool / firmware setup / `efi-updatevar` from the running system in
-  setup mode) and its guide; signing in the release pipeline (`tools/release/`, `vps/sign-verity.sh` sign only the
-  trailer); the installation medium boots its kernel directly as `BOOTX64.EFI` without Authenticode; key rotation
-  and `dbx` updates; sealing anything to PCR 9 and remote attestation (the measurement is only recorded,
+* **Not done or not built:** enrolment on a device (guide above, not run on hardware; the `.auth` files are made
+  but were not enrolled by a firmware yet – the QEMU test enrols with `virt-fw-vars`); the real release keys
+  (owner) and Authenticode of a real release (needs them); key rotation and `dbx` updates, so an old, genuinely
+  signed medium or kernel keeps starting under Secure Boot (the loader's rollback floor bounds only what the loader
+  starts); sealing anything to PCR 9 and remote attestation (the measurement is only recorded,
   OFFEN-PLAN P3.1). A device whose firmware keeps Microsoft's keys still starts any Microsoft-signed boot program (shim,
   GRUB) – own keys only help when the owner replaces PK/KEK/db.
 * Clearing the keys in the firmware setup (physical access) turns Secure Boot off; that is outside this protection.
@@ -76,6 +142,8 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 | Check | Result |
 |---|---|
+| `test-authenticode.sh` (host, called by `secureboot.sh`; sbsigntool 0.9.4, OpenSSL 3.0.13, SoftHSM 2 as the token) | 2026-12-08 (branch `offen/p2-authenticode`): `AUTHENTICODE-TEST: ALLES OK (23 checks)` – `sb.sh keys` encrypts PK/KEK/db; `sb.sh sign` refuses an unencrypted key without `LABOR`; a medium laid out as `make-vmware.sh` does: Authenticode on 4 start images, then the trailers, both hold afterwards (`kern-check --lab`, `sbverify` of the PE image), the loader on it verifies with the test db and not with a foreign one; signing twice refused; trailer first → refused; Gegenprobe: `sbsign` after the trailer makes `kern-check` fail with `truncated`; db key unencrypted, laboratory certificate, wrong passphrase, key of another certificate, no key → refused; the decrypted key is gone after the run; `sign-verity.sh kernel` without db key refuses and leaves the file unchanged, with it signs Authenticode then trailer and stops only at the release roots' check (development key); db key on a PKCS#11 token signs. Gegenprobe of the test: with the refusal of `after=data` removed from `authenticode.sh` the test fails (3 failures). |
+| `secureboot.sh`, release chain part (QEMU TCG, OVMF 4M Secure Boot, the test db of `test-authenticode.sh` enrolled) | 2026-12-08: `SECUREBOOT: ALLES OK (45 checks)` with the kernel built – the 38 below plus 7: the RELEASE loader as the release chain signed it (taken from the medium) starts under Secure Boot and refuses the development-signed kernel itself (`unknown-root`, no laboratory line, nothing started); the release loader unsigned and signed with a db that is not enrolled are refused by the firmware; the signed medium starts its kernel (`Ultar-Kern` on the serial line); the medium as built (no Authenticode) is refused; the signed medium under the laboratory db (its db not enrolled) is refused. |
 | `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-08 (branch `offen/p3-systemfloor`): `SECUREBOOT: ALLES OK (38 checks)` in 150 s with the release kernel built (the laboratory kernel built by the script, incremental) – the TPM part now checks four `EV_IPL` events in PCR 9 in the order slot entry, verity root (of a slot record written into the test disk), kernel, load options; text events' digest = SHA-256 of their event data; options carry `ultar.floor=7` and no time stamp; PCR 9 = the four replayed from 0; the same disk with floor 0 and floor 5 in the variable store: only the options event differs and PCR 9 differs; plus 3 checks of the system floor (`verity-start.md`). Earlier the same day: `SECUREBOOT: ALLES OK (29 checks)` in 87 s with the kernel built – as below, plus 1 rollback check (line without a TPM) and 10 checks of the TPM anchor and the rescue floor (swtpm state kept across starts; `boot-ab.md`). 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
 
 ## Open
@@ -84,6 +152,8 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 * OFFEN-PLAN P3.4
 
 ## History
+
+* 2026-12-08: release chain with Authenticode (B-07): db key on the release server (encrypted or token), PK/KEK offline; `sign-verity.sh` signs update kernel, medium kernel, release loader, `RESCUE.EFI` and `ultar-kernel` before the trailer; release loader and medium tested under Secure Boot; keys with passphrase, laboratory keys marked, enrolment guide (B-11).
 
 * 2026-12-08: PCR 9 also measures slot entry, verity root of the slot record and load options (audit B-09); a failed measurement prints a line.
 * 2026-12-08: TPM anchor of the rollback floor (NV counter + locked base) and the rescue floor (audit B-02, B-03).

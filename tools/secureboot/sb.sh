@@ -1,42 +1,130 @@
 #!/usr/bin/env bash
 # Secure Boot with Ultar's own keys (OFFEN-PLAN P3.1, ROADMAP-SECURITY S8; docs/integration/secure-boot.md).
 #
-#   sb.sh keys <dir>                    makes PK, KEK and db (RSA 2048, X.509, 10 years) and an owner GUID in <dir>
-#   sb.sh sign <dir> <in.efi> <out.efi> signs a UEFI program with the db key (Authenticode, sbsign) and checks it
+#   sb.sh keys <dir>        RELEASE keys: PK, KEK, db (RSA 2048, X.509, SB_DAYS days, default 3650) + an owner GUID,
+#                           each private key ENCRYPTED (AES-256, PKCS#8) with a passphrase: SB_PASS_FILE, else asked
+#                           twice on the terminal. Run on the OFFLINE machine (audit B-11: no key without passphrase).
+#   sb.sh lab-keys <dir>    LABORATORY keys for tests (CI, secureboot.sh): unencrypted, CN "... (laboratory)", a file
+#                           LABOR beside them; refused by the release server (tools/release/vps/authenticode.sh)
+#   sb.sh sign <dir> <in.efi> <out.efi>
+#                           Authenticode with the db key of <dir> (sbsign), checked with sbverify. The key: <dir>/db.key
+#                           (encrypted: passphrase from SB_PASS_FILE or the terminal; unencrypted only with LABOR in
+#                           <dir>) or, when <dir>/db.pkcs11 holds a PKCS#11 URI, the key on that smartcard / token
+#                           (openssl engine pkcs11, libengine-pkcs11-openssl; SB_PKCS11_MODULE = the token's module,
+#                           e.g. /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so)
 #   sb.sh vars <dir> <out-vars.fd> [<in-vars.fd>]
-#                                       an OVMF variable store with PK/KEK/db enrolled and Secure Boot on
-#                                       (no Microsoft keys; default input /usr/share/OVMF/OVMF_VARS_4M.fd)
+#                           an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (no Microsoft keys;
+#                           default input /usr/share/OVMF/OVMF_VARS_4M.fd)
+#   sb.sh auth <dir> <out-dir>
+#                           enrolment files for a device: PK/KEK/db as EFI signature lists (.esl) and as signed
+#                           updates (.auth: db and KEK signed by KEK resp. PK, PK by itself) for the firmware setup,
+#                           KeyTool or efi-updatevar (efitools); only certificates and signatures leave the machine
 #
-# Development keys: made per build tree under target/ (never committed: target/ is ignored), e.g.
-#   bash tools/secureboot/sb.sh keys target/secureboot-dev
-# Release keys: made and kept OFFLINE (ARCHITECTURE-DECISION-SECURITY: master key offline); only the three
-# certificates (*.crt / *.pem, public) leave that machine for enrolment on a device. The loader is signed there.
+# Release keys: made and kept OFFLINE (ARCHITECTURE-DECISION-SECURITY: master key offline); PK and KEK never leave it.
+# The db key signs the start images on the release server (tools/release/vps/authenticode.sh; secure-boot.md,
+# "Release chain"): it goes there encrypted, or lives on a token there. Laboratory keys: per build tree under target/
+# (never committed: target/ is ignored), e.g. bash tools/secureboot/sb.sh lab-keys target/secureboot-dev
 # Order for a start image under Secure Boot: first `sign` (Authenticode for the firmware), then
 # `uverity-mk kern-sign` (the 256-byte start-image trailer behind the signed PE image, for the loader).
-# Needs: openssl, sbsigntool (sbsign, sbverify), python3-virt-firmware (virt-fw-vars).
+# Needs: openssl, sbsigntool (sbsign, sbverify), python3-virt-firmware (virt-fw-vars), efitools (auth).
 set -euo pipefail
 die() { echo "SB: FEHLER ($*)" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "tool missing: $1"; }
 
-keys() {
-  local d=$1
+# a private directory for decrypted keys and the passphrase, removed at the end
+PRIV=
+private() {
+  if [ -z "$PRIV" ]; then
+    local base=${TMPDIR:-/tmp}
+    [ -d /dev/shm ] && [ -w /dev/shm ] && base=/dev/shm
+    PRIV=$(mktemp -d "$base/ultar-sb.XXXXXX"); chmod 0700 "$PRIV"
+    trap 'rm -rf "$PRIV"' EXIT
+  fi
+}
+
+# passphrase <new|old>: the file holding the passphrase (SB_PASS_FILE or asked on the terminal)
+passphrase() {
+  if [ -n "${SB_PASS_FILE:-}" ]; then
+    [ -r "$SB_PASS_FILE" ] || die "cannot read SB_PASS_FILE $SB_PASS_FILE"
+    [ "$1" = old ] || [ "$(head -1 "$SB_PASS_FILE" | wc -c)" -gt 12 ] || die "passphrase shorter than 12 characters"
+    PASS=$SB_PASS_FILE; return
+  fi
+  private
+  PASS=$PRIV/pass
+  [ -s "$PASS" ] && return
+  local a b
+  read -r -s -p "SB passphrase: " a </dev/tty; echo >&2
+  if [ "$1" = new ]; then
+    read -r -s -p "SB passphrase again: " b </dev/tty; echo >&2
+    [ "$a" = "$b" ] || die "the passphrases differ"
+    [ "${#a}" -ge 12 ] || die "passphrase shorter than 12 characters"
+  fi
+  (umask 077; printf '%s\n' "$a" >"$PASS")
+}
+
+make_keys() { # make_keys <dir> <lab 0|1>
+  local d=$1 lab=$2 cn k
   need openssl
   [ -e "$d/db.key" ] && die "$d already holds keys; not overwritten"
   mkdir -p "$d"
+  if [ "$lab" = 1 ]; then cn=${SB_CN:-laboratory}; else cn=${SB_CN:-release}; passphrase new; fi
+  case "$cn" in *aborator*|*evelopment*) [ "$lab" = 1 ] || die "SB_CN=$cn: release keys are not named laboratory/development" ;; esac
   ( umask 077
     for k in PK KEK db; do
-      openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 -subj "/CN=Ultar OS $k (${SB_CN:-development})/" \
-        -keyout "$d/$k.key" -out "$d/$k.crt" 2>/dev/null || die "openssl $k"
+      if [ "$lab" = 1 ]; then
+        openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days "${SB_DAYS:-3650}" -subj "/CN=Ultar OS $k ($cn)/" \
+          -keyout "$d/$k.key" -out "$d/$k.crt" 2>/dev/null || die "openssl $k"
+      else
+        openssl req -new -x509 -newkey rsa:2048 -sha256 -days "${SB_DAYS:-3650}" -subj "/CN=Ultar OS $k ($cn)/" \
+          -passout "file:$PASS" -keyout "$d/$k.key" -out "$d/$k.crt" 2>/dev/null || die "openssl $k"
+        grep -q -- '-----BEGIN ENCRYPTED PRIVATE KEY-----' "$d/$k.key" || die "$k.key is not encrypted"
+      fi
     done )
+  chmod 0644 "$d"/*.crt
   python3 -c 'import uuid; print(uuid.uuid4())' >"$d/owner.guid"
-  echo "SB: keys PK, KEK, db in $d (owner $(cat "$d/owner.guid"))"
+  if [ "$lab" = 1 ]; then
+    echo "laboratory keys (unencrypted) - never for a release" >"$d/LABOR"
+    echo "SB: laboratory keys PK, KEK, db in $d (unencrypted, owner $(cat "$d/owner.guid"))"
+  else
+    echo "SB: release keys PK, KEK, db in $d (encrypted with the passphrase, owner $(cat "$d/owner.guid"))"
+  fi
+}
+
+# key <dir> <name>: sets KEY to a usable private key file (decrypted into the private directory) or a PKCS#11 URI
+# (ENGINE=pkcs11) for <name> = PK, KEK or db
+key() {
+  local d=$1 n=$2
+  ENGINE=
+  if [ -s "$d/$n.pkcs11" ]; then
+    KEY=$(head -1 "$d/$n.pkcs11"); ENGINE=pkcs11
+    # sbsign only names the engine; uninitialised it crashes in RSA_sign (sbsigntool 0.9.4, libp11 0.4.12): an
+    # openssl configuration that loads and initialises it with the token's module
+    [ -n "${SB_PKCS11_MODULE:-}" ] && [ -r "$SB_PKCS11_MODULE" ] || die "PKCS#11: set SB_PKCS11_MODULE to the token's module"
+    local edir; edir=$(openssl version -e | sed -n 's/^ENGINESDIR: "\(.*\)"$/\1/p')
+    [ -r "$edir/pkcs11.so" ] || die "PKCS#11: engine missing (apt install libengine-pkcs11-openssl)"
+    private
+    printf '%s\n' 'openssl_conf = openssl_init' '[openssl_init]' 'engines = engine_section' '[engine_section]' \
+      'pkcs11 = pkcs11_section' '[pkcs11_section]' 'engine_id = pkcs11' "dynamic_path = $edir/pkcs11.so" \
+      "MODULE_PATH = $SB_PKCS11_MODULE" 'init = 1' >"$PRIV/openssl.cnf"
+    export OPENSSL_CONF=$PRIV/openssl.cnf
+    return
+  fi
+  [ -r "$d/$n.key" ] || die "no $n key in $d (neither $n.key nor $n.pkcs11)"
+  if grep -q -e '-----BEGIN ENCRYPTED PRIVATE KEY-----' -e '^Proc-Type: 4,ENCRYPTED' "$d/$n.key"; then
+    passphrase old; private
+    KEY=$PRIV/$n.key
+    (umask 077; openssl pkey -in "$d/$n.key" -passin "file:$PASS" -out "$KEY" 2>/dev/null) || die "cannot open $n.key (passphrase)"
+  else
+    [ -f "$d/LABOR" ] || die "$d/$n.key is unencrypted and $d holds no laboratory keys (B-11: release keys carry a passphrase)"
+    KEY=$d/$n.key
+  fi
 }
 
 sign() {
   local d=$1 in=$2 out=$3
   need sbsign; need sbverify
-  [ -f "$d/db.key" ] || die "no db key in $d"
-  sbsign --key "$d/db.key" --cert "$d/db.crt" --output "$out" "$in" 2>/dev/null || die "sbsign $in"
+  key "$d" db
+  sbsign ${ENGINE:+--engine "$ENGINE"} --key "$KEY" --cert "$d/db.crt" --output "$out" "$in" 2>/dev/null || die "sbsign $in"
   sbverify --cert "$d/db.crt" "$out" >/dev/null 2>&1 || die "sbverify $out"
   echo "SB: $out signed with db"
 }
@@ -50,9 +138,28 @@ vars() {
   echo "SB: $out with PK/KEK/db of $d, Secure Boot on"
 }
 
+auth() {
+  local d=$1 o=$2 g n signer
+  need cert-to-efi-sig-list; need sign-efi-sig-list
+  g=$(cat "$d/owner.guid"); mkdir -p "$o"
+  for n in PK KEK db; do cert-to-efi-sig-list -g "$g" "$d/$n.crt" "$o/$n.esl" >/dev/null || die "esl $n"; done
+  # db is signed by KEK, KEK by PK, PK by itself (the order of enrolment: db, KEK, PK last – PK ends setup mode)
+  for n in db KEK PK; do
+    case $n in db) signer=KEK ;; *) signer=PK ;; esac
+    key "$d" "$signer"
+    sign-efi-sig-list ${ENGINE:+-e "$ENGINE"} -g "$g" -c "$d/$signer.crt" -k "$KEY" "$n" "$o/$n.esl" "$o/$n.auth" \
+      >/dev/null || die "auth $n"
+  done
+  cp "$d/PK.crt" "$d/KEK.crt" "$d/db.crt" "$o/"
+  for n in PK KEK db; do openssl x509 -in "$d/$n.crt" -outform DER -out "$o/$n.cer"; done
+  echo "SB: enrolment files in $o (db.auth, KEK.auth, PK.auth; .esl, .cer, .crt)"
+}
+
 case "${1:-}" in
-  keys) [ $# = 2 ] || die "usage: sb.sh keys <dir>"; keys "$2" ;;
+  keys) [ $# = 2 ] || die "usage: sb.sh keys <dir>"; make_keys "$2" 0 ;;
+  lab-keys) [ $# = 2 ] || die "usage: sb.sh lab-keys <dir>"; make_keys "$2" 1 ;;
   sign) [ $# = 4 ] || die "usage: sb.sh sign <dir> <in.efi> <out.efi>"; sign "$2" "$3" "$4" ;;
   vars) [ $# -ge 3 ] || die "usage: sb.sh vars <dir> <out-vars.fd> [<in-vars.fd>]"; vars "$2" "$3" "${4:-}" ;;
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  auth) [ $# = 3 ] || die "usage: sb.sh auth <dir> <out-dir>"; auth "$2" "$3" ;;
+  *) sed -n '2,32p' "$0"; exit 2 ;;
 esac
