@@ -16,7 +16,7 @@ REPO=$PWD
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail() { echo "COMPONENT-E2E: FAILED ($*)"; exit 1; }
 CARGO=(cargo run -q --offline)
-cargo metadata --offline --no-deps -q >/dev/null 2>&1 || CARGO=(cargo run -q)
+cargo metadata --offline --locked --format-version 1 -q >/dev/null 2>&1 || CARGO=(cargo run -q)
 
 # 1 the fake area (as make-linux-runtime.sh writes etc/ultar-runtime) and a test area
 VER=26.04.$(date -u +%Y%m%d)
