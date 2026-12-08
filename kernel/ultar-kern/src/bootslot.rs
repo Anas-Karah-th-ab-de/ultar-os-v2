@@ -8,6 +8,9 @@
 //! `ultar.rescue=1`: the loader started this kernel as the rescue image (`\EFI\ULTAR\RESCUE.EFI`,
 //! signed as such) because no slot could be started – no system partition is mounted, the start
 //! says so, and the kernel console stays closed as on an installed system.
+//! `ultar.floor=<n>`: the loader's rollback floor in force (its UEFI variable, anchored in the TPM);
+//! the verified start takes it as a lower bound of the system floor (`verity.rs`, B-04). It is only
+//! taken together with a slot: a kernel started without the loader has no such value.
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use spin::Mutex;
@@ -20,6 +23,9 @@ static TRIAL: AtomicBool = AtomicBool::new(false);
 static REFUSED: AtomicBool = AtomicBool::new(false);
 static RESCUE: AtomicBool = AtomicBool::new(false);
 static LOADER_TICKS: AtomicU64 = AtomicU64::new(0);
+/// The loader's rollback floor, valid when [`HAS_FLOOR`] is set.
+static LOADER_FLOOR: AtomicU64 = AtomicU64::new(0);
+static HAS_FLOOR: AtomicBool = AtomicBool::new(false);
 /// The updater confirmed this trial (the running slot is marked successful in the slot table).
 static CONFIRMED: AtomicBool = AtomicBool::new(false);
 
@@ -40,6 +46,10 @@ pub fn init(options: &[u16]) {
             if let (Some(slot), Some(disk)) = (o.slot, o.disk) {
                 SLOT.store(slot.index() as u8, Ordering::Relaxed);
                 *DISK.lock() = Some(disk);
+                if let Some(f) = o.floor {
+                    LOADER_FLOOR.store(f, Ordering::Relaxed);
+                    HAS_FLOOR.store(true, Ordering::Relaxed);
+                }
             } else if o.slot.is_some() {
                 REFUSED.store(true, Ordering::Relaxed);
             }
@@ -58,6 +68,11 @@ pub fn init(options: &[u16]) {
 /// The running slot, if the A/B loader started this kernel.
 pub fn slot() -> Option<Slot> {
     Slot::from_index(SLOT.load(Ordering::Relaxed))
+}
+
+/// The loader's rollback floor for this start (`ultar.floor=`), if the A/B loader started a slot.
+pub fn loader_floor() -> Option<u64> {
+    HAS_FLOOR.load(Ordering::Relaxed).then(|| LOADER_FLOOR.load(Ordering::Relaxed))
 }
 
 /// Whether this start is a counted attempt of a new slot.

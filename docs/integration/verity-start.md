@@ -1,6 +1,6 @@
 # Verified start – the Ultar kernel checks its system partition (and `stage0` for the Linux chain)
 
-Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks, 2026-12-05; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 31 host tests incl. the start-image signature, 2026-12-06; not run on a device)
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-systemfloor` on `offen/p3-schluesselkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks, 2026-12-05; system floor with the loader's floor: `tools/kern-test/secureboot.sh`, 3 checks, 2026-12-08; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 31 host tests incl. the start-image signature, 2026-12-06; not run on a device)
 
 ## Purpose
 
@@ -129,7 +129,11 @@ Laboratory: `uverity-sign sign --conf verity.conf --key system/core/ultar-secure
 
 Only an A/B start (load options of the loader, `boot-ab.md`) is checked; the kernel reads the header, the slot
 record of the running slot (`ULTAR-BOOTCTL`) and the two copies of the updater's rollback floor
-(`/ultar/update/state/rollback.a|b` on the boot disk's `ultar-data`).
+(`/ultar/update/state/rollback.a|b` on the boot disk's `ultar-data`). The floor in force is the larger of the
+copies' value (both missing = 0) and the loader's rollback floor `ultar.floor=<n>` (`ultar_verity::floor::effective`,
+audit B-04): the loader's floor is the oldest kernel version it still starts, i.e. the `rollback_index` of the last
+release it confirmed (its UEFI variable, anchored in the TPM, `boot-ab.md`). When it is higher the kernel says
+`[verity] Untergrenze <n> vom Lader (Dateien auf ultar-data: <m>)`.
 
 | Situation | release kernel | laboratory kernel (`verity-labor`) |
 |---|---|---|
@@ -174,9 +178,13 @@ Refused: on a trial start the kernel restarts the machine at once (the loader sp
 
 ### Ultar kernel: limits
 
-1. Rollback floor: on the disk (`ultar-data`), not in a TPM or an EFI variable (7.3d); with an encrypted data
-   partition the kernel cannot read it at start and the floor counts as 0 (the signature and the slot record's
-   root are still checked). Whoever can write the disk can lower the floor.
+1. Rollback floor: the copies are on the disk (`ultar-data`); with an encrypted data partition the kernel cannot read
+   them at start. Whoever can write the disk can delete or lower them – since B-04 the floor then still does not
+   fall below the loader's floor (the last release the loader confirmed, variable + TPM anchor). What remains: a
+   release the updater confirmed but the loader has not yet started confirmed (the floor rises in the loader only
+   at the next confirmed start), and the loader's own limits (`boot-ab.md`: clearing variable store **and** TPM
+   lowers it). The value is as trustworthy as the loader that passed it; a kernel started **without** the loader
+   (an installation medium booting its kernel directly) gets no `ultar.floor=` and has only the copies (7.3d).
 2. The kernel itself (`ultar-kernel-<slot>`) is not checked by this, but by the loader before it starts it: the
    start-image signature, a subkey certified by a start root (`ultar_verity::kernsig`, `boot-ab.md`). The
    loader itself is checked by nothing (UEFI Secure Boot, OFFEN-PLAN P3.1): whoever can write `ULTAR-EFI` can
@@ -235,6 +243,16 @@ device does not start. No script in this repository builds `stage0` today.
   signature rules (release/lab keys, unknown key, changed `verity.conf`, damaged envelope); release refuses
   missing/unsigned area, lab starts unverified; slot record root, geometry, rollback floor (updater's format,
   damaged copies); strict `verity.conf`; header limits; ext4 locator.
+* Loader floor (08.12.2026, branch `offen/p3-systemfloor`): `cargo test -p ultar-verity` 41 tests, among them
+  `loader_floor_is_a_lower_bound_of_the_system_floor` (both copies missing + loader floor 7 → 7; larger of the two;
+  damaged copies refused whatever the loader says; through the policy: index 5 with the copies gone and loader floor
+  6 refused, 5 verified). QEMU in `tools/kern-test/secureboot.sh` (TCG, OVMF, laboratory kernel `verity-labor`
+  signed as v5 in its own target directory, system of `rollback_index` 3 with a verity area signed with the
+  development key, `ultar-data` with the state directory but no `rollback.a|b`), part of `SECUREBOOT: ALLES OK
+  (38 checks)`: loader floor 0 (regular start, nothing raised) → `[verity] Slot a geprueft … Fassung 3`; the same
+  disk with the floor variable at 5 → `[verity] Untergrenze 5 vom Lader (Dateien auf ultar-data: 0)` and `START
+  VERWEIGERT: Fassung aelter als die zuletzt bestaetigte`; a confirmed start that raises the floor to 5 itself →
+  refused as well. Not run in `ab-test.sh` (its kernels are all version 0).
 * A/B gate `tools/kern-test/ab-test.sh` (QEMU 8 TCG, OVMF, q35 with `-global ICH9-LPC.noreboot=false`, laboratory
   kernel, images signed with the development key): `AB-TEST: ALLES OK (58 checks)` – every slot start
   says `[verity] Slot X geprueft` with the signed version; one changed byte of a file in the confirmed slot B →

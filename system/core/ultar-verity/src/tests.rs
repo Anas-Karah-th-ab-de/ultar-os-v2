@@ -387,6 +387,43 @@ fn floor_files_in_the_updaters_format() {
 }
 
 #[test]
+fn loader_floor_is_a_lower_bound_of_the_system_floor() {
+    let five = b"5 ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\n";
+    // both copies deleted: the loader's floor counts (B-04), without one it stays 0 (first start)
+    assert_eq!(floor::effective(floor::read(None, None), Some(7)), Ok(7));
+    assert_eq!(floor::effective(floor::read(None, None), None), Ok(0));
+    assert_eq!(floor::effective(floor::read(None, None), Some(0)), Ok(0));
+    // the larger of the two
+    assert_eq!(
+        floor::effective(floor::read(Some(five), None), Some(3)),
+        Ok(5)
+    );
+    assert_eq!(
+        floor::effective(floor::read(Some(five), None), Some(9)),
+        Ok(9)
+    );
+    // damaged copies are refused whatever the loader says
+    assert_eq!(
+        floor::effective(floor::read(Some(b"junk"), None), Some(9)),
+        Err(floor::Corrupt)
+    );
+    // through the policy: a system of rollback_index 5 with the copies gone and a loader floor of 6
+    let p = make(40, 5, Some(dev_secret()));
+    let keys = sign::trusted_keys(true);
+    let mut f = facts(&p, true, &keys);
+    f.floor = floor::effective(floor::read(None, None), Some(6));
+    assert_eq!(
+        decide(&f),
+        Decision::Refused(Refusal::Rollback {
+            signed: 5,
+            floor: 6
+        })
+    );
+    f.floor = floor::effective(floor::read(None, None), Some(5));
+    assert!(matches!(decide(&f), Decision::Verified(_)));
+}
+
+#[test]
 fn conf_parsing_is_strict() {
     let c = Conf {
         root: [0xab; 32],

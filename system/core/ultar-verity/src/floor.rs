@@ -5,6 +5,13 @@
 //!
 //! The updater raises the floor when it confirms a release (`commit`), not when it installs one,
 //! so the slot a trial falls back to is never below it.
+//!
+//! The loader's floor (B-04): the A/B loader hands the kernel its own rollback floor in force
+//! (`ultar.floor=<n>`, its UEFI variable anchored in the TPM, `kernel/ultar-loader` `floor.rs`); the
+//! kernel version it checks there is the release's `rollback_index`. [`effective`] takes the larger
+//! of the two, so deleting both copies on `ultar-data` no longer brings the system floor down to 0
+//! once the loader has confirmed a release. The value is only as trustworthy as the loader that
+//! passed it; a kernel started without the loader (installation medium) has none.
 
 use crate::hex;
 
@@ -37,4 +44,10 @@ pub fn read(a: Option<&[u8]>, b: Option<&[u8]>) -> Result<u64, Corrupt> {
         (None, None) => Ok(0),
         _ => Err(Corrupt),
     }
+}
+
+/// The system floor of this start: the copies' value ([`read`]) raised to the loader's floor when
+/// the A/B loader passed one. Damaged copies stay an error (the start refuses), whatever the loader says.
+pub fn effective(files: Result<u64, Corrupt>, loader: Option<u64>) -> Result<u64, Corrupt> {
+    files.map(|f| f.max(loader.unwrap_or(0)))
 }

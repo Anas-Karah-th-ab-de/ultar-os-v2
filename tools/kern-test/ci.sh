@@ -126,7 +126,9 @@ fi
 # starts, unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older
 # signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image,
 # the floor anchored in TPM NV indices (variable store or TPM indices cleared alone → still refused, restored), an
-# older signed RESCUE.EFI refused (secureboot.sh, SECUREBOOT: ALLES OK; 19 starts, about 1.5 minutes under TCG).
+# older signed RESCUE.EFI refused, the loader's floor bounds the system floor (B-04), start options, slot entry and
+# verity root in PCR 9 (B-09) (secureboot.sh, SECUREBOOT: ALLES OK; 24 starts, about 2 minutes under TCG + a
+# laboratory kernel build).
 # SECUREBOOT=0 skips it.
 if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"
