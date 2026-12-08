@@ -4,6 +4,7 @@
 use super::*;
 
 use crate::image::{self, ImageError};
+use ultar_verity::kerncert;
 use ultar_verity::kernsig::{self, KernSigError, Keys, Role};
 
 const KEY: [u8; 32] = [5; 32];
@@ -91,7 +92,7 @@ fn a_kernel_starts_only_with_a_valid_signature() {
         );
         assert_eq!(
             load(&mut d, Slot::A, &keys),
-            Err(ImageError::Signature(KernSigError::UnknownKey))
+            Err(ImageError::Signature(KernSigError::UnknownRoot))
         );
         put_kernel(&mut d, Slot::A, &signed_kernel(0x5000, Role::Rescue, &KEY));
         assert_eq!(
@@ -102,7 +103,7 @@ fn a_kernel_starts_only_with_a_valid_signature() {
         put_kernel(&mut d, Slot::A, &good);
         assert_eq!(
             load(&mut d, Slot::A, &Keys::builtin(false)),
-            Err(ImageError::Signature(KernSigError::UnknownKey))
+            Err(ImageError::Signature(KernSigError::UnknownRoot))
         );
         put_kernel(&mut d, Slot::A, &[]);
         assert_eq!(
@@ -229,7 +230,38 @@ fn the_laboratory_loader_alone_trusts_the_development_key() {
     if crate::sig::LAB {
         assert!(r.is_ok());
     } else {
-        assert_eq!(r, Err(KernSigError::UnknownKey));
+        assert_eq!(r, Err(KernSigError::UnknownRoot));
     }
     assert!(kernsig::check(&region, Role::Kernel, Keys::builtin(true).as_slice()).is_ok());
+}
+
+/// Kernel image signed by the subkey `[8; 32]` under a certificate of `root` for `from..=until`
+/// (the image's version is 42).
+fn chained_kernel(root: &[u8; 32], from: u64, until: u64) -> Vec<u8> {
+    let sub = [8u8; 32];
+    let cert = kerncert::certificate(root, &kernsig::public_key(&sub), 1, from, until);
+    let mut b = pe_image(0x4000);
+    let t = kernsig::trailer_with(&b, Role::Kernel, 42, &sub, &cert);
+    b.extend_from_slice(&t);
+    b
+}
+
+#[test]
+fn a_kernel_of_a_certified_subkey_starts_only_inside_its_versions() {
+    let keys = test_keys();
+    let mut d = disk(512, MIB);
+    put_kernel(&mut d, Slot::A, &chained_kernel(&KEY, 40, 50));
+    assert_eq!(load(&mut d, Slot::A, &keys), Ok(0x4000));
+    // the version 42 is past the certificate's last version: the subkey is dead
+    put_kernel(&mut d, Slot::A, &chained_kernel(&KEY, 1, 41));
+    assert_eq!(
+        load(&mut d, Slot::A, &keys),
+        Err(ImageError::Signature(KernSigError::CertRange))
+    );
+    // a certificate of a root this loader does not trust
+    put_kernel(&mut d, Slot::A, &chained_kernel(&[6; 32], 0, u64::MAX));
+    assert_eq!(
+        load(&mut d, Slot::A, &keys),
+        Err(ImageError::Signature(KernSigError::UnknownRoot))
+    );
 }

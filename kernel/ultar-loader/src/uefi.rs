@@ -75,9 +75,8 @@ pub enum FileError {
     Unusable,
 }
 
-/// Reads the file `path` (backslashes, from the root) of the FAT file system on `device` into fresh
-/// pages: at most `max` bytes. Returns the pages and the file length.
-pub fn read_file(device: Handle, path: &str, max: usize) -> Result<(Pages, usize), FileError> {
+/// Opens the file `path` (backslashes, from the root) of the FAT file system on `device` for reading.
+fn open(device: Handle, path: &str) -> Result<*mut File, FileError> {
     let fs = protocol(device, &SIMPLE_FS) as *mut SimpleFs;
     if fs.is_null() {
         return Err(FileError::NotFound);
@@ -104,13 +103,47 @@ pub fn read_file(device: Handle, path: &str, max: usize) -> Result<(Pages, usize
     if opened != 0 || file.is_null() {
         return Err(FileError::NotFound);
     }
-    let result = read_open(file, max);
+    Ok(file)
+}
+
+/// Runs `f` on the open file `path` and closes it.
+fn with_file<T>(
+    device: Handle,
+    path: &str,
+    f: impl FnOnce(*mut File) -> Result<T, FileError>,
+) -> Result<T, FileError> {
+    let file = open(device, path)?;
+    let result = f(file);
     // SAFETY: closing the file handle opened above.
     unsafe { ((*file).close)(file) };
     result
 }
 
-fn read_open(file: *mut File, max: usize) -> Result<(Pages, usize), FileError> {
+/// Reads the file `path` (backslashes, from the root) of the FAT file system on `device` into fresh
+/// pages: at most `max` bytes. Returns the pages and the file length.
+pub fn read_file(device: Handle, path: &str, max: usize) -> Result<(Pages, usize), FileError> {
+    with_file(device, path, |file| read_open(file, max))
+}
+
+/// The size of the file `path` and its first and last `n` bytes (fewer when it is shorter) in `head`
+/// and `tail`; returns the size and how many bytes each holds.
+pub fn read_ends(
+    device: Handle,
+    path: &str,
+    head: &mut [u8],
+    tail: &mut [u8],
+) -> Result<(u64, usize), FileError> {
+    with_file(device, path, |file| {
+        let size = file_size(file)?;
+        let n = head.len().min(tail.len()).min(size as usize);
+        read_at(file, 0, &mut head[..n])?;
+        read_at(file, size - n as u64, &mut tail[..n])?;
+        Ok((size, n))
+    })
+}
+
+/// The size of an open file (position at its start afterwards).
+fn file_size(file: *mut File) -> Result<u64, FileError> {
     let mut size = 0u64;
     // SAFETY: `file` is an open file; position u64::MAX = end of file (§13.5.13), then back to 0.
     let ok = unsafe {
@@ -118,21 +151,39 @@ fn read_open(file: *mut File, max: usize) -> Result<(Pages, usize), FileError> {
             && ((*file).get_position)(file, &mut size) == 0
             && ((*file).set_position)(file, 0) == 0
     };
-    let len = usize::try_from(size).map_err(|_| FileError::Unusable)?;
-    if !ok || len == 0 || len > max {
+    if ok {
+        Ok(size)
+    } else {
+        Err(FileError::Unusable)
+    }
+}
+
+/// Fills `dst` from position `at` of an open file.
+fn read_at(file: *mut File, at: u64, dst: &mut [u8]) -> Result<(), FileError> {
+    // SAFETY: `file` is an open file.
+    if unsafe { ((*file).set_position)(file, at) } != 0 {
         return Err(FileError::Unusable);
     }
-    let mut pages = Pages::new(len).ok_or(FileError::Unusable)?;
     let mut done = 0;
-    while done < len {
-        let mut chunk = len - done;
-        let dst = pages.bytes()[done..].as_mut_ptr();
-        // SAFETY: `dst` has room for `chunk` bytes (the pages hold `len`).
-        if unsafe { ((*file).read)(file, &mut chunk, dst.cast()) } != 0 || chunk == 0 {
+    while done < dst.len() {
+        let mut chunk = dst.len() - done;
+        let p = dst[done..].as_mut_ptr();
+        // SAFETY: `p` has room for `chunk` bytes (the rest of `dst`).
+        if unsafe { ((*file).read)(file, &mut chunk, p.cast()) } != 0 || chunk == 0 {
             return Err(FileError::Unusable);
         }
         done += chunk;
     }
+    Ok(())
+}
+
+fn read_open(file: *mut File, max: usize) -> Result<(Pages, usize), FileError> {
+    let len = usize::try_from(file_size(file)?).map_err(|_| FileError::Unusable)?;
+    if len == 0 || len > max {
+        return Err(FileError::Unusable);
+    }
+    let mut pages = Pages::new(len).ok_or(FileError::Unusable)?;
+    read_at(file, 0, &mut pages.bytes()[..len])?;
     Ok((pages, len))
 }
 

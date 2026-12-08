@@ -1,0 +1,8 @@
+# WURZEL(N) DER STARTKETTE (oeffentlich): der A/B-Lader nimmt ein Startabbild nur an, wenn sein
+# Zertifikat (UKC1) von einer dieser Wurzeln stammt (ultar_verity::kernsig, docs/integration/boot-ab.md).
+# Eine Zeile je Wurzel, 64 Hex-Ziffern; leere Zeilen und Zeilen mit # zaehlen nicht; hoechstens 8.
+# VORLAEUFIG: hier steht der bisherige Online-Update-Schluessel (= rootfs/etc/ultar/update-keys/
+# km-code-craft.ed25519, Schluessel-Id a09e7cf8b7f624f8), damit bestehende Signaturen weiter gehen.
+# Er wird durch die Offline-Wurzel ersetzt, sobald der Inhaber die Schluesselzeremonie macht
+# (docs/integration/secure-boot.md, "Key ceremony"); erst dann ist SECURITY-AUDIT B-01 geschlossen.
+18bd0ed195191eaa08f481daf23d6246b6b048f2bb10e67ac1dfae9a006bbdc6

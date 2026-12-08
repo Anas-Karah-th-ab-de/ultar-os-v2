@@ -12,7 +12,7 @@
 # Release keys: made and kept OFFLINE (ARCHITECTURE-DECISION-SECURITY: master key offline); only the three
 # certificates (*.crt / *.pem, public) leave that machine for enrolment on a device. The loader is signed there.
 # Order for a start image under Secure Boot: first `sign` (Authenticode for the firmware), then
-# `uverity-mk kern-sign` (the 128-byte start-image trailer behind the signed PE image, for the loader).
+# `uverity-mk kern-sign` (the 256-byte start-image trailer behind the signed PE image, for the loader).
 # Needs: openssl, sbsigntool (sbsign, sbverify), python3-virt-firmware (virt-fw-vars).
 set -euo pipefail
 die() { echo "SB: FEHLER ($*)" >&2; exit 1; }

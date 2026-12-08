@@ -84,9 +84,9 @@
 #   8a. right after the kernel build: the loader's start-image signature – signed kernel starts, changed/unsigned/
 #       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
 #       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).
-#   8b. then Secure Boot with own PK/KEK/db, the loader's rollback floor (UEFI variable) and its TPM measurement
-#       (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl sbsigntool python3-virt-firmware,
-#       swtpm for the TPM part).
+#   8b. then Secure Boot with own PK/KEK/db, the loader's rollback floor (UEFI variable + TPM anchor), the rescue
+#       floor and its TPM measurement (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl
+#       sbsigntool python3-virt-firmware, swtpm for the TPM part).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -124,8 +124,10 @@ else
 fi
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader
 # starts, unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older
-# signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image
-# (secureboot.sh, SECUREBOOT: ALLES OK; 12 starts, under a minute under TCG). SECUREBOOT=0 skips it.
+# signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image,
+# the floor anchored in TPM NV indices (variable store or TPM indices cleared alone → still refused, restored), an
+# older signed RESCUE.EFI refused (secureboot.sh, SECUREBOOT: ALLES OK; 19 starts, about 1.5 minutes under TCG).
+# SECUREBOOT=0 skips it.
 if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"
 else

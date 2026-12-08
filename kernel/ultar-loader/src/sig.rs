@@ -1,8 +1,9 @@
-//! The start-image check of the loader: which keys this build trusts, and its build mark.
+//! The start-image check of the loader: which roots of the start chain this build trusts (the
+//! revocation list is built into `ultar_verity::kerncert::Revoked::builtin`), and its build mark.
 
 use ultar_verity::kernsig::{self, KernSigError, Keys, Role, Signed};
 
-/// This is a laboratory loader (feature `labor`): it also trusts the open development key.
+/// This is a laboratory loader (feature `labor`): it also trusts the open development key as a root.
 pub const LAB: bool = cfg!(feature = "labor");
 
 /// Mark of the build in the loader file, read by `tools/release/check-loader.sh`.
@@ -12,7 +13,8 @@ pub static KENNUNG: [u8; 27] = *b"ULTAR-KENNUNG:LADER=PFLICHT";
 #[cfg(feature = "labor")]
 pub static KENNUNG: [u8; 25] = *b"ULTAR-KENNUNG:LADER=LABOR";
 
-/// The keys this build trusts: the release key; a laboratory build adds the development key.
+/// The roots this build trusts (`ultar-secure/keys/boot-root.ed25519`); a laboratory build adds the
+/// development key.
 pub fn keys() -> Keys {
     Keys::builtin(LAB)
 }

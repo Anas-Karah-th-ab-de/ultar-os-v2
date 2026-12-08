@@ -40,7 +40,7 @@ debug = false
 ultar-slots = { path = "../../system/core/ultar-slots" }
 # product and company identity: names, brand texts (one no_std source for every program)
 ultar-brand = { path = "../../system/core/ultar-brand" }
-# start-image signature (`kernsig`, Ed25519 + SHA-256, the release key of the verified start) and the PE length;
+# start-image signature (`kernsig` + `kerncert`, Ed25519 + SHA-256, root → subkey chain) and the PE length;
 # without the default feature `alloc`: the loader has no heap (docs/integration/boot-ab.md)
 ultar-verity = { path = "../../system/core/ultar-verity", default-features = false }
 # the portable SHA-256 (the UEFI target is built without SSE)
@@ -48,7 +48,7 @@ sha2 = { version = "0.10", default-features = false, features = ["force-soft"] }
 
 [features]
 # LABORATORY LOADER: trusts the open development key besides the release key (images signed with
-# `uverity-mk kern-sign-lab`). Never in a release: build mark ULTAR-KENNUNG:LADER=LABOR,
+# `uverity-mk kern-sign --key system/core/ultar-secure/keys/verity-dev.secret`). Never in a release: build mark ULTAR-KENNUNG:LADER=LABOR,
 # tools/release/check-loader.sh refuses it; every start prints a line saying so.
 labor = []
 # builds the test program tpm-probe (above); the loader itself does not change
