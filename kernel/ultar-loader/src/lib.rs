@@ -8,10 +8,10 @@
 //! options `ultar.slot=<a|b>` (+ `ultar.trial=1` for a counted attempt).
 //!
 //! Every image it starts – the slot's kernel and `\EFI\ULTAR\RESCUE.EFI` – must carry a valid
-//! start-image signature ([`sig`], `ultar_verity::kernsig`) of a built-in key; it is checked on
-//! the bytes in memory that the firmware then gets. An image that fails is not started: a trial
-//! spends its attempt, a regular start goes to the other slot (if that one is confirmed), then
-//! to the rescue image, then back to the firmware.
+//! start-image signature ([`sig`], `ultar_verity::kernsig`) whose certificate chains to a built-in
+//! root; it is checked on the bytes in memory that the firmware then gets. An image that fails is
+//! not started: a trial spends its attempt, a regular start goes to the other slot (if that one is
+//! confirmed), then to the rescue image, then back to the firmware.
 //! A slot kernel must also not be older than the rollback floor ([`floor`], a boot-services-only
 //! UEFI variable the loader raises itself when it starts a confirmed newer release).
 //!

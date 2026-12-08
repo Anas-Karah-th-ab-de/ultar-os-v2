@@ -21,11 +21,13 @@ required-features = ["werkzeug"]
 # not save SSE/AVX state (kernel/ultar-kern/.cargo/config.toml).
 sha2 = { version = "0.10", default-features = false }
 ed25519-dalek = { version = "2", default-features = false }
+# the key generator of uverity-mk (`kern-keygen`, the operating system's random source); tool only
+getrandom = { version = "0.2", optional = true }
 
 [features]
 default = ["alloc"]
-# everything but `kernsig`, `pe` and `hex` needs a heap; the A/B loader (kernel/ultar-loader) has none and
+# everything but `kernsig`, `kerncert`, `pe` and `hex` needs a heap; the A/B loader (kernel/ultar-loader) has none and
 # builds this crate without default features
 alloc = []
 # the build tool uverity-mk (std; never part of the kernel)
-werkzeug = ["alloc"]
+werkzeug = ["alloc", "dep:getrandom"]
