@@ -13,9 +13,11 @@ VER=${1:?version}; CH=${2:?channel}; NOTES=$(realpath "${3:?notes.json}"); shift
 # publication lock (release-guard.sh, B-08): no private build (*PRIVATE*), no laboratory loader or kernel – checked
 # for every file before anything is copied, signed or listed
 bash "$(dirname "$0")/release-guard.sh" "$@" || { echo "PUBLISH-RELEASE: FEHLER (release-guard)"; exit 1; }
-SOCK=/run/ultar-sign/sign.sock; SIGN=/usr/local/lib/ultar-sign/ultar-signd
-DL=/opt/ultar/web/downloads; DST=$DL/$VER
-TS=$(date -u +%Y%m%d-%H%M%S); B=/root/ultar-backup-$TS; mkdir -p "$B"; cp -a "$DL/releases.json" "$B/"
+# the ULTAR_* variables exist for the staging run (tools/release/sign-chain-staging.sh: a scratch tree, the real
+# ultar-signd with throw-away keys)
+SOCK=${ULTAR_SIGN_SOCK:-/run/ultar-sign/sign.sock}; SIGN=${ULTAR_SIGND:-/usr/local/lib/ultar-sign/ultar-signd}
+DL=${ULTAR_DOWNLOADS:-/opt/ultar/web/downloads}; DST=$DL/$VER
+TS=$(date -u +%Y%m%d-%H%M%S); B=${ULTAR_BACKUP_DIR:-/root}/ultar-backup-$TS; mkdir -p "$B"; cp -a "$DL/releases.json" "$B/"
 mkdir -p "$DST"
 for f in "$@"; do
   n=$(basename "$f"); [[ "$n" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad name $n"; exit 1; }

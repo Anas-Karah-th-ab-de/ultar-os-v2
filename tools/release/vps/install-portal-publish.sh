@@ -1,7 +1,8 @@
 #!/bin/bash
 # Release server, as root (idempotent): installs the agent that signs and publishes the builds approved in
-# the portal (portal-publish.sh with publish-store.sh, publish-component.sh, component-catalog.py and
-# publish-update.sh), its systemd units and the directories both sides use.
+# the portal (portal-publish.sh with publish-store.sh, publish-component.sh, component-catalog.py,
+# publish-update.sh, sign-verity.sh and the publication lock release-guard.sh it calls), its systemd units and the
+# directories both sides use. tools/release/sign-chain-staging.sh installs exactly the files of the line below.
 # Usage: install-portal-publish.sh [uupdate-sign [uverity-sign uverity-mk]]   (run from the directory with these scripts)
 #   uupdate-sign: the system-update signing program built on a builder (cargo build --release -p ultar-update
 #   --bin uupdate-sign, static). Without it store packages work; system updates are refused until it is there.
@@ -17,7 +18,7 @@ id "$PORTAL_USER" >/dev/null || { echo "user $PORTAL_USER missing (the portal's 
 install -d -m 0755 -o root -g root "$LIB"
 python3 -c 'import tomllib' 2>/dev/null || { echo "python3 >= 3.11 needed (tomllib: catalogue and components)"; exit 1; }
 install -m 0755 -o root -g root "$D/portal-publish.sh" "$D/publish-store.sh" "$D/publish-update.sh" \
-  "$D/publish-component.sh" "$D/component-catalog.py" "$D/sign-verity.sh" "$LIB/"
+  "$D/publish-component.sh" "$D/component-catalog.py" "$D/sign-verity.sh" "$D/release-guard.sh" "$LIB/"
 if [ -n "${1:-}" ]; then install -m 0755 -o root -g root "$1" /usr/local/lib/ultar-sign/uupdate-sign; fi
 if [ -n "${2:-}" ]; then install -m 0755 -o root -g root "$2" /usr/local/lib/ultar-sign/uverity-sign; fi
 if [ -n "${3:-}" ]; then install -m 0755 -o root -g root "$3" /usr/local/lib/ultar-sign/uverity-mk; fi

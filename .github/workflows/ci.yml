@@ -88,6 +88,53 @@ jobs:
           path: ultar-check.json
           if-no-files-found: ignore
 
+  # The release signing chain as a staging run with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
+  # SECURITY-AUDIT B-12; docs/integration/release.md "Staging run of the signing chain"): the signing service's gate
+  # (ci-release.sh signd), then the real server scripts (portal-publish.sh → publish-update.sh → sign-verity.sh
+  # kernel/image, publish-release.sh → sign-verity.sh installer + ultar-signd) against keys made in the run, every
+  # result checked with the tools a device and the loader use, the release tools must refuse it, and counter-checks
+  # with wrong keys and changed files must be refused. No secrets: every key is made and thrown away in the run.
+  sign-chain-staging:
+    name: Signing chain (staging run, throw-away keys)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy
+          rustup default 1.97.0
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            server/ultar-signd/target
+          key: sign-chain-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: sign-chain-${{ runner.os }}-
+
+      - name: Packages (FAT tools, qemu-img for the VMware medium, python3-cryptography for the stand-in signer)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography
+
+      - name: Signing service (fmt, clippy, tests, release binary)
+        run: bash tools/release/ci-release.sh signd
+
+      - name: Signing chain with throw-away keys (update through the portal, installation media)
+        run: |
+          SIGND=out/release-ci/ultar-signd bash tools/release/sign-chain-staging.sh | tee out/sign-chain-staging.log
+          grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-staging.log
+
+      - name: Portal agent (store, components, refused requests) with the stand-in signer
+        run: bash tools/release/vps/test-portal-publish.sh
+
+      - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
+        run: bash tools/release/component-e2e.sh
+
   test:
     name: Clippy, tests, i18n
     runs-on: ubuntu-24.04

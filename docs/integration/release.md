@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-08 · checked against `main` be7a33507 (branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -25,6 +25,7 @@ sign there → publish.
 | Developer app | `apps/ultar-appbuilder/` |
 | App packages for the store | `tools/release/build-apps.sh`, `apps.list`, `catalog/*.toml` |
 | Builder gate | `tools/release/ci-release.sh` (+ `shots.sh`, `bundle.sh`, `b2-run.sh`) |
+| Staging run of the signing chain (throw-away keys, CI job `sign-chain-staging`) | `tools/release/sign-chain-staging.sh` |
 | Release server scripts | `tools/release/vps/` (`setup.sh`, `publish-store.sh`, `store-rollback.sh`, `publish-release.sh`, `deploy-web.sh`, `rollback-web.sh`, `install-signd.sh`, unit, nginx snippet) |
 | Website sources | `tools/release/site-src/` (generator `sitegen.py`, texts ar/en/de in `pages.py`, `style.css`, `app.js`) → `python3 tools/release/site-src/sitegen.py` writes `tools/release/site/` (deployed unchanged to `/opt/ultar/web` with `deploy-web.sh`) |
 
@@ -75,6 +76,45 @@ werkzeug --bin uverity-mk`).
    the floor ends a subkey, once a device has started a release above `M`.
 
 SECURITY-AUDIT B-01 is closed only when the owner has done steps 1–4 and the update key is no longer a root.
+
+### Staging run of the signing chain
+
+`tools/release/sign-chain-staging.sh` (CI job `sign-chain-staging`, PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
+SECURITY-AUDIT B-12) runs the release server's real scripts in a scratch tree against keys made for the run and
+thrown away at its end; no secret of the release server is involved.
+
+* **Keys:** the ceremony above with `uverity-mk kern-keygen`/`kern-cert` (offline root, subkey and certificate per
+  role, versions `N..N+3`), the update key by `publish-update.sh keygen`, the signing service's keys by
+  `ultar-signd keygen`; the real `ultar-signd` (from `ci-release.sh signd`) serves them as an unprivileged user.
+* **Builder side:** `mkverity.sh` on a small ext4 image, the manifest as `build-release.sh` makes it, `pack-upload.sh
+  update`, an installation medium in the layout of `make-vmware.sh INSTALLER_IMG=1` (`gptimg.py`) and its VMware zip
+  (`vmware-vm.py zip`). The kernel is a small PE stand-in, not the Ultar kernel.
+* **Server side:** `portal-publish.sh` with exactly the files `install-portal-publish.sh` installs →
+  `publish-update.sh` → `sign-verity.sh kernel`/`image` → `.uup`; `publish-release.sh` → `sign-verity.sh installer`
+  (`.img.xz` and VMware `.zip`) → SSHSIG of `ultar-signd` → `releases.json`. Stand-ins only for `docker exec
+  ultar_server …` and `curl` at the end of `publish-update.sh`. Path overrides for the scratch tree:
+  `ULTAR_UPDATE_KEYDIR`, `ULTAR_UPDATE_VOLUME` (`publish-update.sh`), `ULTAR_SIGN_SOCK`, `ULTAR_SIGND`,
+  `ULTAR_DOWNLOADS`, `ULTAR_BACKUP_DIR` (`publish-release.sh`); none of them chooses a trusted key.
+* **Why the checks pass with throw-away keys without weakening the release tools:** `uverity-mk` (`check`,
+  `kern-check`) and `uverity-sign verify` trust only keys built into them (`include_str!` of
+  `rootfs/etc/ultar/update-keys/km-code-craft.ed25519` and `system/core/ultar-secure/keys/boot-root.ed25519`); there
+  is no switch for another key, and none was added. The run builds both tools a second time from a scratch copy of
+  the source (`git ls-files`, same `Cargo.lock`, `--locked`) in which only those two public-key files hold the run's
+  keys. These "staging tools" exist only in the scratch tree; the release build is unchanged, and the release tools
+  are run on every result and must refuse it (`start refused`, `kern-check: unknown-root`, unknown signer). The
+  laboratory features (`verity-labor`, `lab`, `--lab`) are not used: they trust the open development key, not a
+  key of the run.
+* **Publication lock:** the files carry no laboratory mark; `release-guard.sh` runs as on the server and lets them
+  pass. A counter-check gives `sign-verity.sh` a kernel with `ULTAR-KENNUNG:VERITY=LABOR` and expects the refusal.
+* **Independent checks afterwards:** `uupdate-sign verify` (the device's bundle check) on the served `.uup`; its
+  payloads (cut from the bundle in the signed manifest's order, digests compared) with `uverity-mk check
+  --record-root --floor` and `kern-check`; both media (raw from `.img.xz`, and from the zip's `.vmdk`): system
+  partition, kernel partition and `RESCUE.EFI`; every release file with `ssh-keygen -Y verify` against the published
+  `ultar-allowed-signers`, and its SHA-256 in `releases.json`.
+* **Counter-checks (each must be refused):** verity signature with a foreign update key; kernel certificate from a
+  foreign root; the update key certifying itself (no root once the ceremony is done); a certificate whose versions end
+  below the release; a laboratory kernel; the whole portal path with a foreign-root certificate (result `ok=false`,
+  nothing handed to `ultraos-server`); a changed data block; a changed bundle; a changed release file.
 
 ### Store server
 
@@ -258,6 +298,14 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
   package digests over HTTPS); last recorded run 2026-11-24.
 * After the kernel's installer was removed (S4) these did not run: the whole `ci.sh`, `build-release.sh`,
   the start of the VMware image in VMware Workstation (OFFEN-PLAN 3.7d).
+* Staging run of the signing chain, Linux container (Ubuntu 24.04, as root, 4 CPUs), 2026-12-08:
+  `tools/release/sign-chain-staging.sh` – `SIGN-CHAIN-STAGING: ALLES OK` in 19 s with warm cargo caches (cold: about
+  1 min 15 s for the release tools, 25 s for `ci-release.sh signd`); `test-portal-publish.sh` 10 s, `component-e2e.sh`
+  15 s. Counter-runs by hand, each ended red at the step named: staging tools built with a foreign boot root
+  (`kern-check: unknown-root`, portal `FAILED`); with a foreign update key (`uverity-sign`: unknown signer,
+  `PUBLISH-UPDATE: FEHLER (verity signature of system.ext4)`); with the old `install-portal-publish.sh` (without
+  `release-guard.sh`: `release-guard refused system.ext4`). The CI job `sign-chain-staging` (runner user with
+  `sudo`) has not run yet; the run as a non-root user was not tried locally.
 * Website: generated by `tools/release/site-src/sitegen.py`, deployed with `deploy-web.sh`; rolled out again on
   2026-12-05 according to the owner (not checked from the repository).
 
@@ -284,3 +332,5 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.
 * 2026-12-08: start chain root → subkey for start images, key ceremony described (not yet done by the owner).
+* 2026-12-08: staging run of the signing chain with throw-away keys (`sign-chain-staging.sh`, CI job
+  `sign-chain-staging`, plan 2.4 / B-12); `install-portal-publish.sh` installs `release-guard.sh` as well.

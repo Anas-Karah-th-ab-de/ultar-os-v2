@@ -3,8 +3,10 @@
 # App-Builder (fmt, clippy, tests), then the store packages (build-apps.sh) and their
 # installation through the launcher (check-staging.sh).
 # Output: out/release-ci/{ultar-signd, store-staging/}. Usage from the repo root (B2):
-#   bash tools/release/ci-release.sh
+#   bash tools/release/ci-release.sh          everything
+#   bash tools/release/ci-release.sh signd    only the signing service (the CI job sign-chain-staging uses its binary)
 set -euo pipefail
+case "${1:-}" in ''|signd) ;; *) echo "usage: ci-release.sh [signd]"; exit 2 ;; esac
 cd "$(dirname "$0")/../.."
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 OUT=out/release-ci; rm -rf "$OUT"; mkdir -p "$OUT"
@@ -13,6 +15,7 @@ echo "== signd"
   && cargo build --release -q)
 SIGND_DIR=${CARGO_TARGET_DIR:-server/ultar-signd/target}
 cp "$(ls -t "$SIGND_DIR"/release/ultar-signd server/ultar-signd/target/release/ultar-signd 2>/dev/null | head -1)" "$OUT/ultar-signd"
+if [ "${1:-}" = signd ]; then echo "RELEASE-CI: OK (signd)"; exit 0; fi
 echo "== store + appbuilder"
 cargo fmt -p ultar-store -p ultar-appbuilder --check
 cargo clippy -q -p ultar-store -p ultar-appbuilder --all-targets --features ultar-store/gui,ultar-appbuilder/gui -- -D warnings
