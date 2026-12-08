@@ -92,6 +92,14 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `FREMD-APPS.md` | Apps aus Linux, Windows, Android: Sicherheit, Aufbau, Stufen P0–P7 |
 | `ROADMAP-SECURITY.md` | Sicherheits-Fahrplan S1–S8, „Stand 7.2“ (Dienste als root, mit Begründung) |
 
+## Prüfung und Freigabe (Pre-Production)
+
+| Datei | Inhalt |
+|---|---|
+| `SECURITY-AUDIT.md` | Read-only-Sicherheitsprüfung von `main` mit Befunden und Schweregrad (ersetzt `SECURITY-REVIEW.md`) |
+| `PRE-PRODUCTION-READINESS.md` | Reifegrade getrennt (Sicherheit, Technik, Produkt) und alle Kriterien mit PASS/PARTIAL/FAIL/NOT VERIFIED |
+| `PRE-PRODUCTION-REMEDIATION-PLAN.md` | Behebungsplan in Phasen 0–7 mit Nachweis je Aufgabe |
+
 ## Entscheidungen (ADR)
 
 | Datei | Entscheidung |

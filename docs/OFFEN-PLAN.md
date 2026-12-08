@@ -55,7 +55,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P3.2 | Signaturprüfung der Startteile | erledigt (QEMU, 06.12.) | Lader prüft Kern und `RESCUE.EFI` per Ed25519-Anhang (`ultar-verity` `kernsig.rs`, Lader `image.rs`) vor dem Start; `startbild-signatur.sh` STARTBILD: ALLES OK (17 Prüfungen) in `ci.sh` · Lader selbst ungeprüft → P3.1 |
 | P3.3 | Downgrade-Schutz | teilweise (QEMU, 07.12.) | Lader verweigert Kerne unter der Untergrenze (UEFI-Variable `UltarKernelFloor`, NV|BS, nur ein bestätigter Start hebt sie; `floor.rs`), dazu Rollback-Index im Updater · fehlt: TPM-NV-Zähler (Firmware-Reset setzt die Grenze auf 0), `RESCUE.EFI` ohne Vergleich |
 | P3.4 | Schlüsselverwaltung | teilweise | Rotationskette der Update-Schlüssel (`keys.rs`), `ultar-signd` · fehlt: Hauptschlüssel offline mit Unterschlüsseln, Ablauf, Widerruf; Update-Schlüssel als Datei (2.15) |
-| P3.5 | Integrität des Kerns | teilweise | Kern-Abbild beim Start signaturgeprüft (P3.2), System per Verity · fehlt: Versionsvergleich beim Start (P3.3), Schlüsselrotation im Lader (P3.4) |
+| P3.5 | Integrität des Kerns | teilweise | Kern-Abbild beim Start signaturgeprüft (P3.2), System per Verity · Versionsvergleich beim Start (P3.3, UEFI-Variable) · fehlt: hardwaregestützter Floor (TPM-NV), Versionsprüfung von RESCUE.EFI, Schlüsselrotation im Lader (P3.4) (SECURITY-AUDIT B-02, B-03, B-05) |
 | P3.6 | Schutz der Systemkonfiguration | teilweise | `/etc` auf der Verity-Partition · Einstellungen und Zustand auf `/data` ohne Integritätsschutz |
 | P3.7 | Recovery-Boot | erledigt (QEMU, 06.12.) | `RESCUE.EFI` (Release-Kern, Rolle rescue, signiert) von `make-vmware.sh` gebaut; Rückfall A → B (bestätigt) → Rettung → Firmware; `ab-test.sh` 58 Prüfungen, `installer-e2e.sh` ok · Rettungskonsole ohne Entwicklerzugang nicht im Test geprüft |
 | P3.8 | Fehler bei ungültiger Signatur | erledigt | QEMU: Release G in `ab-test.sh` fällt zurück; `verify_failures.rs` |
@@ -85,7 +85,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P7.2 | Vollständige CI/CD | teilweise | sieben Jobs · OS-Release läuft außerhalb der CI |
 | P7.3–7.4 | Branch Protection, Pflicht-Reviews | offen | nicht im Repo; kein `CODEOWNERS` · Einstellung in GitHub durch den Inhaber |
 | P7.5 | Automatische Regressionstests | erledigt | wie P4.9, `ui-regress.sh`, `ui-budgets.yml` |
-| P7.6–7.7 | SBOM, Abhängigkeits- und Lizenzprüfung | offen | kein SPDX/CycloneDX, kein `cargo-deny`/`cargo-audit` |
+| P7.6–7.7 | SBOM, Abhängigkeits- und Lizenzprüfung | teilweise | CycloneDX-SBOM je Commit und `cargo-deny` im CI-Job `supply-chain` · fehlt: SBOM als Release-Asset, Ablaufdaten der RUSTSEC-Ausnahmen (SECURITY-AUDIT S-02, S-11) |
 | P7.8 | Statische Analyse | teilweise | `ultar-check all`, clippy `-D warnings` nur für `STRICT_PACKAGES` |
 | P7.9–7.10 | Architektur und Sicherheitsgrenzen dokumentiert | teilweise | `integration/*`, ADRs, `SECURITY-THREAT-MODEL.md` · fehlt: Gesamtbild, S6 am Code |
 | P7.11 | Release- und Versionsmanagement | teilweise | `tools/release/VERSION` 0.9.0, Tag-Prüfung · fehlt: Changelog, OS-Release in CI |
