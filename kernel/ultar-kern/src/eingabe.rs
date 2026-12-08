@@ -35,6 +35,8 @@ static MT: AtomicI32 = AtomicI32::new(0);
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
 static MRAD: AtomicI32 = AtomicI32::new(0);
 static MEREIGNIS: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// Diagnose: Ereignisse, die keinen Platz in der Schlange eines Lesers fanden
+static VERLOREN: AtomicUsize = AtomicUsize::new(0);
 /// ein Kern meldet gerade die Maus (`pumpen`): Wechsel und letzter Stand in ihrer Reihenfolge
 static MAUS_MELDEN: Mutex<()> = Mutex::new(());
 
@@ -132,10 +134,16 @@ fn ereignis(art: u8, typ: u16, code: u16, wert: i32) {
     e[16..18].copy_from_slice(&typ.to_le_bytes());
     e[18..20].copy_from_slice(&code.to_le_bytes());
     e[20..24].copy_from_slice(&wert.to_le_bytes());
-    for (_, a, q) in QUEUES.lock().iter_mut() {
-        if *a == art && q.len() < 4096 && crate::heap::kernel(|| q.try_reserve(1)).is_ok() {
+    for (l, a, q) in QUEUES.lock().iter_mut() {
+        if *a != art {
+            continue;
+        }
+        if q.len() < 4096 && crate::heap::kernel(|| q.try_reserve(1)).is_ok() {
             q.push_back(e);
             NEU.store(true, Ordering::Relaxed);
+        } else if let Some(n) = crate::drivers::ps2maus::selten(&VERLOREN) {
+            // ohne SYN_DROPPED: der Leser erführe es nie (ein Klick wäre still weg)
+            crate::kprintln!("[eingabe] Schlange von Leser {l} voll, Ereignis verworfen ({n}. Mal)");
         }
     }
 }

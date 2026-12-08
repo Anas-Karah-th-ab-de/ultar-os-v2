@@ -423,3 +423,44 @@ fn clicking_a_text_field_places_the_caret() {
         assert!(ui.text(root).is_err() && ui.value(field).is_err() && ui.is_on(field).is_err());
     }
 }
+
+/// The same tree built again between press and release (the desktop's bar for a new minute
+/// of its clock): without carrying the press the release in the new tree was no click.
+fn rebuilt_between_press_and_release(carry: bool) -> Vec<Action> {
+    let mut old = common::ui(Lang::Ar, ThemeKind::Dark, SURFACE);
+    let a = display_settings(&mut old).unwrap();
+    let pos = center(&mut old, a.apply);
+    old.handle(Event::PointerMove { pos });
+    assert!(press(&mut old, pos).consumed);
+    let mut new = common::ui(Lang::Ar, ThemeKind::Dark, SURFACE);
+    let b = display_settings(&mut new).unwrap();
+    if carry {
+        assert!(old.held_nodes().contains(&a.apply));
+        new.carry_input(&old, |id| (id == a.apply).then_some(b.apply));
+        assert!(new.visual(b.apply).pressed && new.visual(b.apply).hovered);
+    }
+    release(&mut new, pos).actions
+}
+
+#[test]
+fn a_click_survives_the_tree_built_again_between_press_and_release() {
+    assert!(
+        rebuilt_between_press_and_release(false).is_empty(),
+        "the loss this guards against"
+    );
+    let got = rebuilt_between_press_and_release(true);
+    assert_eq!(kinds(&got), vec![ActionKind::Activated]);
+}
+
+#[test]
+fn a_control_the_new_tree_does_not_have_carries_nothing() {
+    let mut old = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let a = display_settings(&mut old).unwrap();
+    let pos = center(&mut old, a.apply);
+    press(&mut old, pos);
+    let mut new = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let b = display_settings(&mut new).unwrap();
+    new.carry_input(&old, |_| None);
+    assert!(!new.visual(b.apply).pressed);
+    assert!(release(&mut new, pos).actions.is_empty());
+}

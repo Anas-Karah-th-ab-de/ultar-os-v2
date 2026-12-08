@@ -31,6 +31,12 @@ pub trait Tree {
     fn ui(&self) -> &Ui;
     /// The tree, for changes.
     fn ui_mut(&mut self) -> &mut Ui;
+    /// The node of this tree that is the same control as node `id` of `old`, the tree it
+    /// replaces: a press, hover or drag there carries over ([`Ui::carry_input`]). The
+    /// standard names none (a bare tree knows no meaning of its nodes).
+    fn same_node(&self, _old: &Self, _id: NodeId) -> Option<NodeId> {
+        None
+    }
 }
 
 impl Tree for Ui {

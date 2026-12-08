@@ -12,7 +12,7 @@ mod pointer;
 mod scroll_input;
 mod selection;
 
-pub(crate) use gesture::Gestures;
+pub(crate) use gesture::{Gestures, Grab, Hold};
 pub(crate) use keys::{next_match, starts_with};
 
 use crate::geom::Point;

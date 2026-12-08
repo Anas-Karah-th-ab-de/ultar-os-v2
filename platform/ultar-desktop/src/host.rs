@@ -2,7 +2,7 @@
 //! shows a desktop [`View`].
 
 use crate::view::View;
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{NodeId, Ui};
 
 pub use ultar_shell_host::{HostEvent, Tree, MAX_SURFACES, SWIPE_MIN};
 
@@ -18,5 +18,9 @@ impl Tree for View {
     }
     fn ui_mut(&mut self) -> &mut Ui {
         &mut self.ui
+    }
+    /// The same control is the node with the same meaning ([`crate::view::Target`]).
+    fn same_node(&self, old: &View, id: NodeId) -> Option<NodeId> {
+        self.node(old.target(id)?)
     }
 }
