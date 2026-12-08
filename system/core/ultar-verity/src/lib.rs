@@ -17,7 +17,8 @@
 //! * [`floor`] – the updater's rollback floor (`<state_dir>/state/rollback.a|b`);
 //! * [`policy`] – the start decision: verified, unverified (laboratory build only) or refused;
 //! * [`kernsig`] – the signature of a start image (slot kernel, `RESCUE.EFI`) that the A/B loader
-//!   checks before it starts the image (`docs/integration/boot-ab.md`), and [`pe`], the image length
+//!   checks before it starts the image (`docs/integration/boot-ab.md`), its certificate chain
+//!   ([`kerncert`]: root → subkey, roles, version range, revocation), and [`pe`], the image length
 //!   from the PE headers. Both need no allocation: the loader (`kernel/ultar-loader`) uses this crate
 //!   without the default feature `alloc`.
 //!
@@ -46,6 +47,7 @@ pub mod conf;
 #[cfg(feature = "alloc")]
 pub mod floor;
 pub mod hex;
+pub mod kerncert;
 pub mod kernsig;
 pub mod pe;
 #[cfg(feature = "alloc")]
@@ -55,10 +57,16 @@ pub mod sign;
 #[cfg(feature = "alloc")]
 pub mod tree;
 
-/// Release key: the file that already carries the update key (one source for the verity signature
-/// and the start-image signature; private half on the release server).
+/// Release key: the file that already carries the update key (the verity signature; private half on
+/// the release server). The start-image signature has its own roots ([`BOOT_ROOTS`]).
+#[cfg(feature = "alloc")]
 pub(crate) const RELEASE_KEYS: &str =
     include_str!("../../../../rootfs/etc/ultar/update-keys/km-code-craft.ed25519");
+/// Roots of the start chain (`kernsig`, `kerncert`): public keys, one per line. For now the release
+/// key; the owner's offline root replaces it (docs/integration/secure-boot.md, key ceremony).
+pub(crate) const BOOT_ROOTS: &str = include_str!("../../ultar-secure/keys/boot-root.ed25519");
+/// Revoked key ids of the start chain (subkeys or roots; empty at first).
+pub(crate) const BOOT_REVOKED: &str = include_str!("../../ultar-secure/keys/boot-revoked.keyids");
 /// DEVELOPMENT KEY – its secret half is open in the repository (`ultar-secure/keys/verity-dev.secret`).
 pub(crate) const LAB_KEYS: &str = include_str!("../../ultar-secure/keys/verity-dev.ed25519");
 

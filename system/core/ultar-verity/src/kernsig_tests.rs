@@ -1,6 +1,8 @@
-//! Start-image signature: good, changed, wrong key, wrong role, missing, truncated, malformed.
+//! Start-image signature: good, changed, wrong key, wrong role, missing, truncated, malformed; the
+//! certificate chain (`kerncert`): role, version range, unknown root, changed certificate, revoked.
 
 use super::*;
+use crate::kerncert::{Revoked, CERT_DOMAIN};
 
 const SECRET: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [9; 32];
@@ -100,19 +102,19 @@ fn a_foreign_key_or_no_key_is_refused() {
     let region = signed(0x1000, Role::Kernel, &OTHER, 0);
     assert_eq!(
         check(&region, Role::Kernel, keys_of(&SECRET).as_slice()),
-        Err(KernSigError::UnknownKey)
+        Err(KernSigError::UnknownRoot)
     );
     assert_eq!(
         check(&region, Role::Kernel, &[]),
         Err(KernSigError::NoTrustedKeys)
     );
-    // a trailer whose key id names a trusted key but whose signature another key made
+    // a certificate whose root id names a trusted root but whose signature another key made
     let mut forged = signed(0x1000, Role::Kernel, &OTHER, 0);
     let id = key_id(&SigningKey::from_bytes(&SECRET).verifying_key().to_bytes());
-    forged[0x1000 + 56..0x1000 + 64].copy_from_slice(&id);
+    forged[0x1000 + 56 + 56..0x1000 + 56 + 64].copy_from_slice(&id);
     assert_eq!(
         check(&forged, Role::Kernel, keys_of(&SECRET).as_slice()),
-        Err(KernSigError::BadSignature)
+        Err(KernSigError::BadCertSignature)
     );
 }
 
@@ -124,11 +126,21 @@ fn the_role_is_part_of_the_signature() {
         check(&kernel, Role::Rescue, keys.as_slice()),
         Err(KernSigError::WrongRole)
     );
-    // the role byte changed to fit: the signature breaks
+    // the role byte changed to fit: the certificate (kernel only) refuses it
     let mut swapped = kernel.clone();
     swapped[0x1000 + 4] = 2;
     assert_eq!(
         check(&swapped, Role::Rescue, keys.as_slice()),
+        Err(KernSigError::CertRole)
+    );
+    // under a certificate for both roles the subkey's signature breaks
+    let mut both = image(0x1000);
+    let cert = kerncert::certificate(&SECRET, &public_key(&SECRET), 3, 0, u64::MAX);
+    let t = trailer_with(&both, Role::Kernel, 1, &SECRET, &cert);
+    both.extend_from_slice(&t);
+    both[0x1000 + 4] = 2;
+    assert_eq!(
+        check(&both, Role::Rescue, keys.as_slice()),
         Err(KernSigError::BadSignature)
     );
 }
@@ -159,7 +171,7 @@ fn a_missing_or_truncated_signature_is_refused() {
     assert_eq!(
         verify(
             &good[..0x1000],
-            &good[0x1000..0x1000 + 127],
+            &good[0x1000..0x1000 + TRAILER_LEN - 1],
             Role::Kernel,
             keys.as_slice()
         ),
@@ -195,7 +207,7 @@ fn malformed_trailers_and_lengths_are_refused() {
     assert_eq!(
         verify(
             &good[..0xFFF],
-            &good[0x1000..0x1080],
+            &good[0x1000..0x1000 + TRAILER_LEN],
             Role::Kernel,
             keys.as_slice()
         ),
@@ -227,8 +239,10 @@ fn the_built_in_keys() {
     assert!(check(&region, Role::Kernel, lab.as_slice()).is_ok());
     assert_eq!(
         check(&region, Role::Kernel, release.as_slice()),
-        Err(KernSigError::UnknownKey)
+        Err(KernSigError::UnknownRoot)
     );
+    // the built-in revocation list is usable (empty at first)
+    assert!(Revoked::builtin().is_some());
     // key text: a bad line adds nothing, more than MAX_KEYS fails
     let mut k = Keys::empty();
     assert!(!k.add_text("00\n"));
@@ -241,13 +255,28 @@ fn the_built_in_keys() {
 
 #[test]
 fn the_domain_differs_from_the_verity_signature() {
-    assert_ne!(DOMAIN, crate::sign::DOMAIN);
+    for other in [
+        crate::sign::DOMAIN,
+        CERT_DOMAIN,
+        b"ultar-startbild-v1\n".as_slice(),
+        b"ultar-update-v1\n".as_slice(),
+        b"ultar-update-keys-v1\n".as_slice(),
+    ] {
+        assert_ne!(DOMAIN, other);
+        assert_ne!(CERT_DOMAIN, crate::sign::DOMAIN);
+    }
     assert!(Role::from_name("kernel") == Some(Role::Kernel) && Role::from_name("x").is_none());
     for e in [
         KernSigError::Missing,
         KernSigError::ImageChanged,
-        KernSigError::UnknownKey,
+        KernSigError::UnknownRoot,
+        KernSigError::CertRange,
+        KernSigError::BadCertSignature,
+        KernSigError::RevocationList,
     ] {
         assert!(e.text().is_ascii() && !e.text().contains(' '));
     }
 }
+
+#[path = "kerncert_tests.rs"]
+mod chain;

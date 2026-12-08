@@ -1,7 +1,7 @@
 //! Reading a start image and checking its signature before anything of it runs.
 //!
-//! A kernel partition holds the PE image, right behind it the 128-byte start-image signature
-//! (`ultar_verity::kernsig`), then anything (the rest of the partition). The loader reads the
+//! A kernel partition holds the PE image, right behind it the 256-byte start-image signature
+//! (`ultar_verity::kernsig`, `UKS2` with the certificate of its subkey), then anything (the rest of the partition). The loader reads the
 //! headers, takes the PE length, reads image + trailer into memory and checks the signature on
 //! exactly those bytes; the firmware later gets the checked bytes from the same memory.
 

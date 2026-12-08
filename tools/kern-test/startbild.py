@@ -20,11 +20,24 @@ def check(name, ok, detail=""):
     print(("ok    " if ok else "FAIL  ") + name + ("" if ok or not detail else f"  [{detail}]"), flush=True)
 
 
-def sign(dst, role, key=DEV_KEY, version=7):
+def sign(dst, role, key=DEV_KEY, version=7, cert=None):
     shutil.copy(KERNEL, dst)
-    subprocess.run([MK, "kern-sign", "--image", dst, "--role", role, "--version", str(version), "--key", key],
-                   check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([MK, "kern-sign", "--image", dst, "--role", role, "--version", str(version), "--key", key]
+                   + (["--cert", cert] if cert else []), check=True, stdout=subprocess.DEVNULL)
     return dst
+
+
+def cert(name, root, sub, roles, first, last):
+    """A certificate (UKC1) of `root` for the subkey `sub`: roles, versions first..=last."""
+    out = os.path.join(W, name)
+    subprocess.run([MK, "kern-cert", "--root", root, "--sub", sub, "--roles", roles, "--from", str(first),
+                    "--until", str(last), "--out", out], check=True, stdout=subprocess.DEVNULL)
+    return out
+
+
+def chained(dst, role, sub, crt, version=7):
+    """Signed by the subkey `sub` under the certificate `crt` (kern-sign --cert)."""
+    return sign(dst, role, key=sub, version=version, cert=crt)
 
 
 def changed(src, dst, at):
@@ -146,6 +159,29 @@ def loader_us(log):
     return int(m.group(1)) if m else None
 
 
+def chain(lab, foreign):
+    """7) + 8): the start chain (P3.4): root (development key) -> certificate -> subkey -> image."""
+    sub = os.path.join(W, "sub.secret")
+    open(sub, "w").write("5a" * 32 + "\n")
+    good = chained(os.path.join(W, "k-chain.efi"), "kernel", sub, cert("c-good", DEV_KEY, sub, "kernel", 5, 9))
+    rescue = chained(os.path.join(W, "r-chain.efi"), "rescue", sub, cert("c-resc", DEV_KEY, sub, "rescue", 7, 7))
+    img = build("7-chain", lab, good, KERNEL, table())
+    log = boot(img, r"\[boot\] slot a|no system slot can be started")
+    check("kernel of a certified subkey (versions 5..9) starts", "[boot] slot a" in log, log[-400:])
+    # A: the subkey's certificate ends at version 6, the image is version 7 (kern-sign refuses that, so the image is
+    # signed under a certificate for 7..7 and given the one for 1..6); B: a certificate of a foreign root
+    old = chained(os.path.join(W, "k-range.efi"), "kernel", sub, cert("c-7", DEV_KEY, sub, "kernel", 7, 7))
+    b = bytearray(open(old, "rb").read())
+    b[-256 + 56:-256 + 184] = open(cert("c-old", DEV_KEY, sub, "kernel", 1, 6), "rb").read()
+    open(old, "wb").write(b)
+    stranger = chained(os.path.join(W, "k-stranger.efi"), "kernel", sub, cert("c-foreign", foreign, sub, "kernel", 0, 99))
+    img = build("8-chain-refused", lab, old, stranger, table(a="bs", b="bs"), rescue)
+    log = boot(img, r"\[boot\] RETTUNGSMODUS|no system slot can be started")
+    check("subkey outside its version range refused", refused(log, "kernel-a", "cert-range"), log[-400:])
+    check("certificate of a foreign root refused", refused(log, "kernel-b", "unknown-root"), log[-400:])
+    check("rescue image of a certified subkey starts", "[boot] RETTUNGSMODUS" in log, log[-400:])
+
+
 def run():
     lab, rel = os.path.join(W, "loader-labor.efi"), os.path.join(W, "loader-release.efi")
     good = sign(os.path.join(W, "k-good.efi"), "kernel")
@@ -176,7 +212,7 @@ def run():
     # 3) both slots refused (changed / foreign key): RESCUE.EFI starts, the kernel in rescue mode
     img = build("3-rescue", lab, bad, alien, table(a="bs", b="bs"), rescue)
     log = boot(img, r"\[boot\] RETTUNGSMODUS|no system slot can be started")
-    check("kernel B with a foreign key refused", refused(log, "kernel-b", "unknown-key"), log[-400:])
+    check("kernel B with a foreign key refused", refused(log, "kernel-b", "unknown-root"), log[-400:])
     check("the loader starts the rescue image", "starting rescue mode" in log, log[-400:])
     check("the kernel runs in rescue mode", "[boot] RETTUNGSMODUS" in log and "[boot] slot" not in log, log[-400:])
 
@@ -204,10 +240,11 @@ def run():
     img = build("6-release", rel, good, KERNEL, table(), rescue)
     log = boot(img, r"no system slot can be started|\[boot\]", timeout=240)
     check("release loader refuses a kernel signed with the development key",
-          refused(log, "kernel-a", "unknown-key") and "[boot]" not in log, log[-400:])
+          refused(log, "kernel-a", "unknown-root") and "[boot]" not in log, log[-400:])
     check("release loader refuses a rescue image signed with the development key",
-          refused(log, "RESCUE.EFI", "unknown-key"), log[-400:])
+          refused(log, "RESCUE.EFI", "unknown-root"), log[-400:])
     check("release loader prints no laboratory line", "LABORATORY LOADER" not in log)
+    chain(lab, foreign)
 
     ms = [t / 1000 for t in times if t is not None]
     if ms:

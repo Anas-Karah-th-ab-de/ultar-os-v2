@@ -6,34 +6,42 @@
 //! PE headers give, [`crate::pe::image_len`]):
 //!
 //! ```text
-//! 0   "UKS1"
+//! 0   "UKS2"
 //! 4   role (1 = slot kernel, 2 = rescue image), 3 zero bytes
 //! 8   u64 LE  length of the PE image (the bytes the firmware gets)
-//! 16  u64 LE  version (the release number, as rollback_index of verity.conf; shown, not compared)
+//! 16  u64 LE  version (the release number, as rollback_index of verity.conf; the loader's floor)
 //! 24  SHA-256 of the PE image
-//! 56  key id: first 8 bytes of SHA-256(public key)
-//! 64  Ed25519 signature over DOMAIN ‖ bytes 0..56
+//! 56  certificate of the subkey (128 bytes, `UKC1`, [`crate::kerncert`]): a root allows the subkey
+//!     roles and a version range
+//! 184 Ed25519 signature of the subkey over DOMAIN ‖ bytes 0..184
+//! 248 8 zero bytes (reserved)
 //! ```
 //!
-//! The keys are those of the verity signature (`sign`): the release key from
-//! `rootfs/etc/ultar/update-keys/km-code-craft.ed25519`, and in a laboratory build only the open
-//! development key. The domain differs from the verity and the update-manifest domains, so none of
-//! those signatures is ever a start-image signature although the same key makes them. No
-//! allocation: the loader has no heap.
+//! Chain: a root key of the start chain (built in: `ultar-secure/keys/boot-root.ed25519`; in a
+//! laboratory build also the open development key) signs the certificate, the subkey named in it
+//! signs the trailer. A root may certify itself (`trailer`: root = subkey, role of the image, every
+//! version). The domains differ from the verity and the update-manifest domains, so none of those
+//! signatures is ever a start-image signature although the same key may make them. The format `UKS1`
+//! (one key, 128 bytes) is no longer accepted. No allocation: the loader has no heap.
 
+use crate::kerncert::{self, CERT_LEN};
 use crate::pe;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 /// Magic of the trailer.
-pub const MAGIC: [u8; 4] = *b"UKS1";
-/// Domain of the signature.
-pub const DOMAIN: &[u8] = b"ultar-startbild-v1\n";
+pub const MAGIC: [u8; 4] = *b"UKS2";
+/// Domain of the subkey's signature.
+pub const DOMAIN: &[u8] = b"ultar-startbild-v2\n";
 /// Bytes of the trailer.
-pub const TRAILER_LEN: usize = 128;
-/// Signed part of the trailer (everything before the key id).
-const SIGNED_LEN: usize = 56;
-/// Most keys a build trusts.
+pub const TRAILER_LEN: usize = 256;
+/// Where the certificate starts.
+const CERT_AT: usize = 56;
+/// Signed part of the trailer (everything before the subkey's signature).
+const SIGNED_LEN: usize = CERT_AT + CERT_LEN;
+/// Where the reserved zero bytes start.
+const RESERVED_AT: usize = SIGNED_LEN + 64;
+/// Most root keys a build trusts.
 pub const MAX_KEYS: usize = 8;
 
 /// What the image is signed as. A slot kernel is never taken as the rescue image or the other way
@@ -60,6 +68,13 @@ impl Role {
             _ => None,
         }
     }
+    /// The bit of the role in a certificate's role mask.
+    pub fn bit(self) -> u8 {
+        match self {
+            Role::Kernel => kerncert::ROLE_KERNEL,
+            Role::Rescue => kerncert::ROLE_RESCUE,
+        }
+    }
     /// The word used by the tools (`kernel`, `rescue`).
     pub fn name(self) -> &'static str {
         match self {
@@ -84,19 +99,31 @@ pub enum KernSigError {
     Image,
     /// The bytes end before the trailer does.
     Truncated,
-    /// No trailer (zero bytes or anything else instead of `UKS1`): the image is not signed.
+    /// No trailer (zero bytes, the old `UKS1` or anything else instead of `UKS2`): not signed.
     Missing,
-    /// A trailer that is not of the form above.
+    /// A trailer that is not of the form above (role, zero bytes, reserved bytes).
     Malformed,
     /// Signed for the other role.
     WrongRole,
     /// The trailer names another image length.
     Length,
-    /// This build trusts no key.
+    /// The certificate is not of its form (magic, zero bytes, role mask, empty version range).
+    CertMalformed,
+    /// The certificate does not allow the subkey this role.
+    CertRole,
+    /// The version is outside the certificate's version range.
+    CertRange,
+    /// This build trusts no root.
     NoTrustedKeys,
-    /// Signed by a key this build does not trust.
-    UnknownKey,
-    /// The signature does not match the trailer.
+    /// The certificate names a root this build does not trust.
+    UnknownRoot,
+    /// The root's signature does not match the certificate.
+    BadCertSignature,
+    /// The subkey or the root is on the revocation list.
+    Revoked,
+    /// The built-in revocation list is unusable (nothing is started).
+    RevocationList,
+    /// The subkey's signature does not match the trailer.
     BadSignature,
     /// The image is not the one that was signed.
     ImageChanged,
@@ -112,8 +139,14 @@ impl KernSigError {
             KernSigError::Malformed => "malformed-signature",
             KernSigError::WrongRole => "wrong-role",
             KernSigError::Length => "wrong-length",
+            KernSigError::CertMalformed => "malformed-cert",
+            KernSigError::CertRole => "cert-role",
+            KernSigError::CertRange => "cert-range",
             KernSigError::NoTrustedKeys => "no-trusted-key",
-            KernSigError::UnknownKey => "unknown-key",
+            KernSigError::UnknownRoot => "unknown-root",
+            KernSigError::BadCertSignature => "bad-cert-signature",
+            KernSigError::Revoked => "revoked-key",
+            KernSigError::RevocationList => "bad-revocation-list",
             KernSigError::BadSignature => "bad-signature",
             KernSigError::ImageChanged => "image-changed",
         }
@@ -127,11 +160,19 @@ pub struct Signed {
     pub len: usize,
     /// The version that was signed.
     pub version: u64,
-    /// Key id of the signer.
+    /// Key id of the subkey that signed.
     pub key_id: [u8; 8],
+    /// Key id of the root that issued the certificate.
+    pub root_id: [u8; 8],
+    /// Role mask of the certificate.
+    pub roles: u8,
+    /// Version range of the certificate.
+    pub valid_from: u64,
+    /// Last version of the certificate (inclusive).
+    pub valid_until: u64,
 }
 
-/// The trusted public keys of a build (fixed capacity, no heap).
+/// The trusted root keys of a build (fixed capacity, no heap).
 #[derive(Debug, Clone, Copy)]
 pub struct Keys {
     keys: [[u8; 32]; MAX_KEYS],
@@ -147,10 +188,11 @@ impl Keys {
         }
     }
 
-    /// The built-in keys: the release key; `lab` adds the open development key.
+    /// The built-in roots of the start chain (`ultar-secure/keys/boot-root.ed25519`); `lab` adds
+    /// the open development key.
     pub fn builtin(lab: bool) -> Self {
         let mut k = Keys::empty();
-        k.add_text(crate::RELEASE_KEYS);
+        k.add_text(crate::BOOT_ROOTS);
         if lab {
             k.add_text(crate::LAB_KEYS);
         }
@@ -212,39 +254,61 @@ fn signed_message(head: &[u8]) -> [u8; DOMAIN.len() + SIGNED_LEN] {
     m
 }
 
-/// Checks `trailer` against `image` (exactly the bytes the firmware will get), the expected
-/// `role` and `keys`.
-pub fn verify(
-    image: &[u8],
-    trailer: &[u8],
-    role: Role,
-    keys: &[[u8; 32]],
-) -> Result<Signed, KernSigError> {
-    let t: &[u8; TRAILER_LEN] = trailer.try_into().map_err(|_| KernSigError::Truncated)?;
+/// The form of the trailer outside the certificate: magic, role, zero bytes, length. Returns the
+/// signed version.
+fn check_form(t: &[u8; TRAILER_LEN], role: Role, image_len: usize) -> Result<u64, KernSigError> {
     if t[..4] != MAGIC {
         return Err(KernSigError::Missing);
     }
     let signed_role = Role::from_byte(t[4]).ok_or(KernSigError::Malformed)?;
-    if t[5..8] != [0, 0, 0] {
+    if t[5..8] != [0, 0, 0] || t[RESERVED_AT..].iter().any(|b| *b != 0) {
         return Err(KernSigError::Malformed);
     }
     if signed_role != role {
         return Err(KernSigError::WrongRole);
     }
-    if le64(&t[8..16]) != image.len() as u64 {
+    if le64(&t[8..16]) != image_len as u64 {
         return Err(KernSigError::Length);
     }
-    if keys.is_empty() {
-        return Err(KernSigError::NoTrustedKeys);
+    Ok(le64(&t[16..24]))
+}
+
+/// Checks `trailer` against `image` (exactly the bytes the firmware will get), the expected
+/// `role`, the trusted `roots` and the built-in revocation list.
+pub fn verify(
+    image: &[u8],
+    trailer: &[u8],
+    role: Role,
+    roots: &[[u8; 32]],
+) -> Result<Signed, KernSigError> {
+    let revoked = kerncert::Revoked::builtin().ok_or(KernSigError::RevocationList)?;
+    verify_with(image, trailer, role, roots, revoked.as_slice())
+}
+
+/// [`verify`] with the revocation list `revoked` (key ids of subkeys or roots).
+pub fn verify_with(
+    image: &[u8],
+    trailer: &[u8],
+    role: Role,
+    roots: &[[u8; 32]],
+    revoked: &[[u8; 8]],
+) -> Result<Signed, KernSigError> {
+    let t: &[u8; TRAILER_LEN] = trailer.try_into().map_err(|_| KernSigError::Truncated)?;
+    let version = check_form(t, role, image.len())?;
+    let cert: &[u8; CERT_LEN] = t[CERT_AT..SIGNED_LEN]
+        .try_into()
+        .map_err(|_| KernSigError::Malformed)?;
+    let cert = kerncert::check(cert, role, version, roots)?;
+    let id = key_id(&cert.subkey);
+    if revoked.iter().any(|r| *r == id || *r == cert.root_id) {
+        return Err(KernSigError::Revoked);
     }
-    let mut id = [0u8; 8];
-    id.copy_from_slice(&t[56..64]);
-    let key = keys
-        .iter()
-        .find(|k| key_id(k) == id)
-        .ok_or(KernSigError::UnknownKey)?;
-    let key = VerifyingKey::from_bytes(key).map_err(|_| KernSigError::UnknownKey)?;
-    let signature = Signature::from_slice(&t[64..]).map_err(|_| KernSigError::Malformed)?;
+    let key = VerifyingKey::from_bytes(&cert.subkey).map_err(|_| KernSigError::CertMalformed)?;
+    let signature = Signature::from_bytes(
+        t[SIGNED_LEN..RESERVED_AT]
+            .try_into()
+            .map_err(|_| KernSigError::Malformed)?,
+    );
     key.verify_strict(&signed_message(t), &signature)
         .map_err(|_| KernSigError::BadSignature)?;
     if Sha256::digest(image)[..] != t[24..56] {
@@ -252,8 +316,12 @@ pub fn verify(
     }
     Ok(Signed {
         len: image.len(),
-        version: le64(&t[16..24]),
+        version,
         key_id: id,
+        root_id: cert.root_id,
+        roles: cert.roles,
+        valid_from: cert.valid_from,
+        valid_until: cert.valid_until,
     })
 }
 
@@ -270,9 +338,9 @@ pub fn locate(region: &[u8]) -> Result<usize, KernSigError> {
 }
 
 /// [`locate`] and [`verify`] in one: `region` starts with the PE image and holds its trailer.
-pub fn check(region: &[u8], role: Role, keys: &[[u8; 32]]) -> Result<Signed, KernSigError> {
+pub fn check(region: &[u8], role: Role, roots: &[[u8; 32]]) -> Result<Signed, KernSigError> {
     let len = locate(region)?;
-    verify(&region[..len], &region[len..len + TRAILER_LEN], role, keys)
+    verify(&region[..len], &region[len..len + TRAILER_LEN], role, roots)
 }
 
 /// The public key of `secret` (tools, tests).
@@ -280,8 +348,15 @@ pub fn public_key(secret: &[u8; 32]) -> [u8; 32] {
     SigningKey::from_bytes(secret).verifying_key().to_bytes()
 }
 
-/// The trailer for `image` signed with `secret` (build tool, release server, tests).
-pub fn trailer(image: &[u8], role: Role, version: u64, secret: &[u8; 32]) -> [u8; TRAILER_LEN] {
+/// The trailer for `image` signed with the subkey `secret` under the certificate `cert` (build
+/// tool, release server, tests). `cert` must name the public key of `secret`.
+pub fn trailer_with(
+    image: &[u8],
+    role: Role,
+    version: u64,
+    secret: &[u8; 32],
+    cert: &[u8; CERT_LEN],
+) -> [u8; TRAILER_LEN] {
     let key = SigningKey::from_bytes(secret);
     let mut t = [0u8; TRAILER_LEN];
     t[..4].copy_from_slice(&MAGIC);
@@ -289,10 +364,18 @@ pub fn trailer(image: &[u8], role: Role, version: u64, secret: &[u8; 32]) -> [u8
     t[8..16].copy_from_slice(&(image.len() as u64).to_le_bytes());
     t[16..24].copy_from_slice(&version.to_le_bytes());
     t[24..56].copy_from_slice(&Sha256::digest(image));
-    t[56..64].copy_from_slice(&key_id(&key.verifying_key().to_bytes()));
+    t[CERT_AT..SIGNED_LEN].copy_from_slice(cert);
     let s = key.sign(&signed_message(&t));
-    t[64..].copy_from_slice(&s.to_bytes());
+    t[SIGNED_LEN..RESERVED_AT].copy_from_slice(&s.to_bytes());
     t
+}
+
+/// The trailer for `image` signed with `secret` as its own root: a certificate of `secret` for
+/// `secret`, the role of the image, every version (laboratory, tests; valid where `secret`'s public
+/// key is a trusted root).
+pub fn trailer(image: &[u8], role: Role, version: u64, secret: &[u8; 32]) -> [u8; TRAILER_LEN] {
+    let cert = kerncert::certificate(secret, &public_key(secret), role.bit(), 0, u64::MAX);
+    trailer_with(image, role, version, secret, &cert)
 }
 
 #[cfg(test)]

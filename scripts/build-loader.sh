@@ -2,7 +2,7 @@
 # Builds the Ultar A/B loader (kernel/ultar-loader, UEFI) → kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 # It is \EFI\BOOT\BOOTX64.EFI on ULTAR-EFI of an installed system: it chooses the slot and starts that slot's kernel
 # – only with a valid start-image signature (docs/integration/boot-ab.md).
-#   LOADER_FEATURES=labor …   laboratory loader: trusts the open development key besides the release key (images
+#   LOADER_FEATURES=labor …   laboratory loader: trusts the open development key as a root besides boot-root.ed25519 (images
 #                             signed with `uverity-mk kern-sign --key system/core/ultar-secure/keys/verity-dev.secret`);
 #                             says so at every start; never for a release (tools/release/check-loader.sh)
 set -euo pipefail

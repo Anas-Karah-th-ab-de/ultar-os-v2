@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-07 · checked against `main` 00fa269e9 (branch `offen/p3-secure-boot`) · Evidence: QEMU (rollback floor of the loader in a UEFI variable `tools/kern-test/secureboot.sh`, 7 of its 18 checks, 2026-12-07; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; start-image signature and rescue image `tools/kern-test/startbild-signatur.sh`, 17 checks, 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm) and the rescue floor: `tools/kern-test/secureboot.sh`, 19 of its 29 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -14,7 +14,8 @@ starts a slot's kernel and the rescue image `\EFI\ULTAR\RESCUE.EFI` only with a 
 (Ed25519 of the update key, checked on the bytes in memory before `LoadImage`); a refused image is never run, the
 start falls back to the other slot, then to the rescue image (OFFEN-PLAN P3.2, P3.5, P3.7). A slot kernel must
 also not be older than the loader's **rollback floor**, a UEFI variable only boot-time code can write, which the
-loader raises itself when it starts a confirmed newer release (OFFEN-PLAN P3.3). Secure Boot with own keys and the
+loader raises itself when it starts a confirmed newer release, anchored a second time in two NV indices of the TPM
+when there is one (OFFEN-PLAN P3.3); the rescue image has a floor of its own (P3.5). Secure Boot with own keys and the
 TPM measurement of the started image: `secure-boot.md` (P3.1).
 
 ## Structure
@@ -24,15 +25,16 @@ TPM measurement of the started image: `secure-boot.md` (P3.1).
 | Where | What |
 |---|---|
 | `system/core/ultar-slots` (`no_std`, no `unsafe`) | **One source** for the contract: slot table (`table`: `SlotTable`, `select`, `plan_store`, `seq_newer`), layout (`layout`: partition names, offsets, sizes, `BootOptions` = load options), slot record (`meta`: verity root), strict GPT reader (`gpt`). Used by the updater, the loader, the installer and the kernel. |
-| `kernel/ultar-loader` (UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested: `boot` (decision, start loop, fallback; `Start.confirmed`), `image` (read an image + signature, check), `floor` (rollback floor: reading the variable, admit, raise), `sig` (trusted keys, build mark), `msg`; `main.rs` + `uefi.rs` (incl. Simple File System for `RESCUE.EFI`) + `firmware.rs` (GetVariable/SetVariable of the floor, TPM measurement) + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 58 KiB (15 KiB before the signature check; Ed25519 and SHA-256 in portable code). Feature `labor` = laboratory loader (below). |
-| `system/core/ultar-verity` `kernsig`, `pe` (no heap) | the start-image signature (trailer format, keys, check, signing) and the PE length; the loader uses the crate without its default feature `alloc`. `uverity-mk kern-sign`, `kern-check`, `part` (build and release server). |
+| `kernel/ultar-loader` (UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested: `boot` (decision, start loop, fallback; `Start.confirmed`), `image` (read an image + signature, check), `floor` (rollback floor: reading the variable, admit, raise), `anchor` (the floor's TPM anchor: decision from variable + TPM), `tpm` (the TPM 2.0 NV commands, marshalled without heap, and their answers), `rescue` (the rescue floor and the fingerprint of `RESCUE.EFI`), `sig` (trusted keys, build mark), `msg` + `msg/anker.rs`; `main.rs` + `uefi.rs` (incl. Simple File System for `RESCUE.EFI`) + `firmware.rs` (GetVariable/SetVariable, TPM measurement, `SubmitCommand`) + `nvfloor.rs` (carries out the anchor's plan, raises both halves, looks at `RESCUE.EFI`) + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 68 KiB as laboratory build (58 KiB before the TPM anchor, 15 KiB before the signature check; Ed25519 and SHA-256 in portable code). Feature `labor` = laboratory loader (below). |
+| `system/core/ultar-verity` `kernsig`, `kerncert`, `pe` (no heap) | the start-image signature (trailer format, roots, check, signing), its certificate (root → subkey, roles, version range) with the revocation list, and the PE length; the loader uses the crate without its default feature `alloc`. `uverity-mk kern-sign`, `kern-check`, `kern-cert`, `kern-keygen`, `part` (build and release server). |
+| `system/core/ultar-secure/keys/boot-root.ed25519`, `boot-revoked.keyids` | roots of the start chain (public, built into the loader; for now the update key, `secure-boot.md` "Key ceremony") and revoked key ids (empty). |
 | `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), no installer of its own (`install_ab.rs`, K1, was removed on 2026-12-05 with the kernel's installer, OFFEN-PLAN 3.7 S4; the layout is written by `ultar_slots::install` from the installer programs), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
 | `kernel/ultar-kern` (start checks) | `verity.rs` + `system/core/ultar-verity` (verified start, `verity-start.md`), `wachhund.rs` (TCO) + `bootslot.rs` (`probe_expired`, `table_written`, `/proc/ultar/boot_trial`): the trial watchdog; `tools/check-layers.toml` allows kernel → `ultar-verity` beside `ultar-slots`. |
 | `system/core/ultar-update` | `partctl::PartitionBootControl` (the partition backend), `slottable` re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
 | `tools/kern-test/ab-test.sh`, `abtest.py`, `gptimg.py`, `ab-agent/` | The A/B gate in QEMU/OVMF, called from `ci.sh` (`AB_TEST=0` skips it). |
 | `scripts/build-loader.sh`, `tools/release/check-loader.sh` | Loader build (`LOADER_FEATURES=labor` = laboratory loader); the check refuses a laboratory loader unless `LADER_LABOR=1` (called by `build-loader.sh` and by `make-vmware.sh` for the installation image). |
 | `tools/kern-test/startbild-signatur.sh`, `startbild.py` | QEMU gate of the start-image signature and the rescue image, called from `ci.sh` right after the kernel build (`STARTBILD=0` skips it). |
-| installation medium (`tools/vm/make-vmware.sh`) | A medium for the Ultar kernel carries `ULTAR-EFI` (loader, `\EFI\ULTAR\RESCUE.EFI`), `ultar-kernel` (kernel + signature or its 128-byte place), `ultar-compat`, `ultar-data`; `scripts/make-install-medium.sh` was removed on 2026-12-05. |
+| installation medium (`tools/vm/make-vmware.sh`) | A medium for the Ultar kernel carries `ULTAR-EFI` (loader, `\EFI\ULTAR\RESCUE.EFI`), `ultar-kernel` (kernel + signature or its 256-byte place), `ultar-compat`, `ultar-data`; `scripts/make-install-medium.sh` was removed on 2026-12-05. |
 | `tools/check-layers.toml` | one `[[allow]]`: kernel → `system/core/ultar-slots` (contract crate, like drivers → `ultar-driverpkg`). No baseline entry added. |
 
 ### Disk layout (installer, `ultar_slots::install`)
@@ -62,23 +64,41 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
 
 ### Formats
 
-* **Start-image signature** (`ultar_verity::kernsig`): 128 bytes right behind the PE image (length from the PE
-  headers, `pe::image_len`): `"UKS1"`, role (1 = slot kernel, 2 = rescue image), 3 zero bytes, u64 image length,
-  u64 version (the release number as `rollback_index`; compared with the loader's rollback floor, below), SHA-256 of the image,
-  key id (first 8 bytes of SHA-256 of the public key), Ed25519 signature (`verify_strict`) over
-  `"ultar-startbild-v1\n"` + the first 56 bytes. The role is signed: a kernel is never accepted as `RESCUE.EFI` or
-  the other way round. Keys: the update key (`rootfs/etc/ultar/update-keys/km-code-craft.ed25519`, the key of the
-  verity signature, `verity-start.md`); the domain differs from the verity and update-manifest domains. A kernel
-  partition holds image + signature + whatever follows; `RESCUE.EFI` is the file image + signature.
-* **Who signs.** Release: nothing is signed at build time; the installation image carries a 128-byte zero place
-  behind the kernel and `RESCUE.EFI`, the update's `kernel.efi` none; the release server signs with the update key
+* **Start-image signature** (`ultar_verity::kernsig`, format `UKS2`): 256 bytes right behind the PE image (length
+  from the PE headers, `pe::image_len`): `"UKS2"`, role (1 = slot kernel, 2 = rescue image), 3 zero bytes, u64 image
+  length, u64 version (the release number as `rollback_index`; compared with the loader's rollback floor, below),
+  SHA-256 of the image, the 128-byte **certificate** of the subkey (below), the subkey's Ed25519 signature
+  (`verify_strict`) over `"ultar-startbild-v2\n"` + the first 184 bytes, 8 reserved zero bytes. The role is signed:
+  a kernel is never accepted as `RESCUE.EFI` or the other way round. The domain differs from the verity and
+  update-manifest domains. A kernel partition holds image + signature + whatever follows; `RESCUE.EFI` is the file
+  image + signature. The earlier format `UKS1` (128 bytes, one key signing directly) is refused (`unsigned`).
+* **Certificate** (`ultar_verity::kerncert`, `UKC1`, 128 bytes): role mask (bit 0 kernel, bit 1 rescue), 3 zero
+  bytes, u64 first and u64 last version (inclusive) the subkey may sign, the public subkey, key id of the root (first
+  8 bytes of SHA-256 of its public key), the root's Ed25519 signature over `"ultar-startzert-v1\n"` + the first 64
+  bytes. Check order (no heap): magic, role, zero and reserved bytes, length, certificate form, role in the mask,
+  first ≤ version ≤ last, root id among the built-in roots, root signature, revocation list (subkey or root id),
+  subkey signature, image digest. Reasons: `malformed-cert`, `cert-role`, `cert-range`, `unknown-root`,
+  `bad-cert-signature`, `revoked-key`. Roots: `system/core/ultar-secure/keys/boot-root.ed25519` (for now the update
+  key, until the owner's offline root replaces it); revocation list `boot-revoked.keyids` (empty; an unusable list
+  starts nothing). A root may certify itself (`uverity-mk kern-sign` without `--cert`: root = subkey, the role
+  asked for, versions 0 … 2^64−1) – that is how laboratory images and, until the key ceremony, release images are
+  signed.
+* **Expiry and revocation without a clock.** The loader has no trustworthy time, so a certificate covers a version
+  range, not a date. The rollback floor only rises; once it is above a certificate's last version, no image of that
+  subkey starts on that device any more, without a new loader. The revocation list is built into the loader and so
+  acts only with a new loader (the updater does not replace it, Limits).
+* **Who signs.** Release: nothing is signed at build time; the installation image carries a 256-byte zero place
+  behind the kernel and `RESCUE.EFI`, the update's `kernel.efi` none; the release server signs
   (`tools/release/vps/sign-verity.sh kernel` from `publish-update.sh`, `sign-verity.sh installer` from
-  `publish-release.sh`: partition `ultar-kernel` and `RESCUE.EFI` of the medium) and checks the result with the
-  release key built into `uverity-mk kern-check`. Laboratory: `make-vmware.sh` without `INSTALLER_IMG`,
-  `ab-test.sh`, `installer-e2e.sh` and `startbild-signatur.sh` sign with the open development key
-  (`uverity-mk kern-sign --key system/core/ultar-secure/keys/verity-dev.secret`) and use the laboratory loader.
-* **Laboratory and release loader.** The release loader (default) trusts only the release key and carries
-  `ULTAR-KENNUNG:LADER=PFLICHT`. The laboratory loader (feature `labor`) also trusts the development key, carries
+  `publish-release.sh`: partition `ultar-kernel` and `RESCUE.EFI` of the medium) with the subkey and certificate of
+  the role (`BOOT_KEY`/`BOOT_CERT`, else `/var/lib/ultar-sign/boot/<role>.secret|.cert`, else the update key
+  certifying itself) and checks the result with the roots built into `uverity-mk kern-check`. Laboratory:
+  `make-vmware.sh` without `INSTALLER_IMG`, `ab-test.sh`, `installer-e2e.sh` and `startbild-signatur.sh` sign with
+  the open development key (`uverity-mk kern-sign --key system/core/ultar-secure/keys/verity-dev.secret`) and use the
+  laboratory loader.
+* **Laboratory and release loader.** The release loader (default) trusts only the roots of `boot-root.ed25519` and
+  carries `ULTAR-KENNUNG:LADER=PFLICHT`. The laboratory loader (feature `labor`) also trusts the development key as a
+  root, carries
   `ULTAR-KENNUNG:LADER=LABOR` and prints `LABORATORY LOADER - trusts the open development key, not for a release`
   (ar/en/de) at every start. There is no unsigned mode: an unsigned kernel never starts, also not in the
   laboratory.
@@ -88,6 +108,27 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
   cleared store); a variable with the runtime attribute (only the running system makes such a one, and only while
   ours is missing) is not taken and is deleted; any other form or a read error = unreadable → no slot kernel starts
   (the rescue path does), as the kernel refuses a damaged floor on `ultar-data`.
+* **TPM anchor of the floor** (`anchor.rs`, `tpm.rs`, `nvfloor.rs`; audit B-02): with a TPM 2.0 behind
+  `EFI_TCG2_PROTOCOL` two NV indices of the owner hierarchy (owner authorization empty, as delivered), commands sent
+  by the loader through `SubmitCommand`: **counter** `0x0180554C` (`TPM_NT_COUNTER`, attributes
+  AUTHWRITE\|AUTHREAD\|OWNERREAD\|NO_DA = `0x02060014`: anyone may increment it, nobody lower it) and **base**
+  `0x0180554D` (8 bytes, WRITEDEFINE\|AUTHWRITE\|AUTHREAD\|OWNERREAD\|NO_DA = `0x02062004`, written once and locked
+  with `TPM2_NV_WriteLock` until it is undefined). TPM floor = counter − base (u64, wrapping, big endian in the
+  TPM). An index counts only with exactly these attributes and 8 bytes. Floor in force = max(variable, TPM floor):
+  both there → the lower half is brought up (variable written; counter incremented, at most 64 times per start, the
+  rest at the next start with a line); variable missing → written from the TPM (`rollback floor restored from the
+  TPM: <n>`); indices missing, foreign or half made and the variable there → made (again) from the variable:
+  foreign/locked pieces undefined, counter defined and incremented once (the TPM picks its first value c), base =
+  c − floor written and locked (`rollback floor anchored in the TPM: <n>`); nothing anywhere → new device: the
+  variable is written with 0 first, then the indices, so a cut while making them finds the variable; part of the
+  anchor there and the variable missing → damaged: no slot kernel starts (rescue path). A TPM command that fails
+  (owner authorization set, hierarchy off, TPM in failure mode) never lowers the floor: the variable decides and a
+  line names the step and the response code; with the variable missing as well no slot kernel starts. No TPM → as
+  before, one line `no TPM - the rollback floor is only in the UEFI variable`.
+* **Rescue floor** (`rescue.rs`; audit B-03): UEFI variable `UltarRescueFloor` (same GUID, NV \| BS), 48 bytes:
+  version u64 LE, size of `RESCUE.EFI` u64 LE, fingerprint = SHA-256 over the size and the first and last 4 KiB of
+  the file (PE header and signature trailer). Forms as the kernel floor (runtime-made → deleted, other form →
+  unreadable → no rescue image starts). Not in the TPM.
 
 * **Slot table** (64 B, two copies): `docs/SYSTEM-UPDATE.md` §2.5, unchanged. Writer rule
   `plan_store`: overwrite the copy that does not hold the current table with seq + 1, then flush.
@@ -108,7 +149,7 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
 is the disk part of the ESP's → GPT (primary, backup if the primary is damaged; duplicate names
 refused) → both table copies → `newest` → `select` → `plan_store` → WriteBlocks + **FlushBlocks**
 → read the kernel partition, PE length from the headers (machine checked, ≤ 64 MiB, image + signature ≤ partition)
-→ image + signature into memory → **signature checked** on exactly those bytes (role kernel, built-in keys)
+→ image + signature into memory → **signature checked** on exactly those bytes (role kernel, certificate chain to a built-in root)
 → **version ≥ rollback floor** → TPM measurement (PCR 9, `secure-boot.md`)
 → `LoadImage` from the same memory (device path = ESP + `\EFI\ULTAR\KERNEL-<X>.EFI`, so the kernel's
 `DeviceHandle` is still the ESP) → load options → (trial: firmware watchdog 300 s) → `StartImage`.
@@ -116,7 +157,7 @@ refused) → both table copies → `newest` → `select` → `plan_store` → Wr
   decision without trial names starts instead (an uncounted attempt could repeat forever);
 * a kernel whose signature is refused is not started; the loader prints
   `<product>: kernel-a not started - signature not valid (<reason>)` (ar/en/de; reasons `unsigned`,
-  `image-changed`, `unknown-key`, `bad-signature`, `wrong-role`, `truncated`, `no-pe-image`, …);
+  `image-changed`, `unknown-root`, `cert-range`, `bad-signature`, `wrong-role`, `truncated`, `no-pe-image`, …);
 * a kernel older than the rollback floor is not started:
   `<product>: kernel-a not started - older than the confirmed release (older-than-floor)` (`floor-unreadable` when
   the variable is damaged); it counts like a refused signature (trial: attempt spent; regular: the confirmed other
@@ -127,14 +168,20 @@ refused) → both table copies → `newest` → `select` → `plan_store` → Wr
   (`<product>: rollback floor raised to <n>`; a failed `SetVariable` prints `could not be stored` and the kernel
   still starts). A trial never raises it, so the slot it falls back to stays startable; the next start after the
   updater confirmed the release raises it, and the older slot is refused from then on (the updater marks that slot
-  unbootable in the same commit, `ultar-update` `commit.rs`);
+  unbootable in the same commit, `ultar-update` `commit.rs`); with a TPM anchor the counter is incremented in the
+  same step;
+* at the same confirmed start the loader looks at `RESCUE.EFI`: it reads the size and both 4 KiB ends; only when the
+  fingerprint differs from the one in `UltarRescueFloor` (or nothing is stored) is the whole file read and checked,
+  and the rescue floor rises to its signed version if that is higher (`rescue floor raised to <n>`); the
+  fingerprint is stored either way, so an unchanged file costs one small read per start;
 * a trial whose kernel is refused, cannot be loaded or returns → its attempt is spent, decide again (next
   attempt, then the fallback) – at most 8 rounds;
 * a regular start whose kernel is refused, cannot be loaded or returns → the other slot once, if the table holds it
   as a confirmed release (bootable **and** successful, no trial of it pending); not counted, **nothing written**
   (a read error must not change the updater's table) – the next start tries the default slot again;
 * no valid table, no bootable slot, no usable kernel → rescue: `\EFI\ULTAR\RESCUE.EFI` (read through the
-  firmware's Simple File System, ≤ 64 MiB) if present **and signed as the rescue image** → started with
+  firmware's Simple File System, ≤ 64 MiB) if present, **signed as the rescue image and not below the rescue
+  floor** (otherwise `RESCUE.EFI not started - older than the confirmed release (older-than-floor)`) → started with
   `ultar.rescue=1` (+ `ultar.disk` when the layout was found); refused → the reason line; missing or refused → a
   message (ar/en/de) and back to the firmware, which goes on with its next boot option (installation stick).
 
@@ -190,9 +237,12 @@ loader's two shared functions, for tests and VMs without the loader).
 ### Limits
 
 * **Start-image signature:** the loader itself is not checked (that is UEFI Secure Boot, OFFEN-PLAN P3.1); whoever
-  can write `ULTAR-EFI` can replace it. The keys are built into the loader, which the updater does not replace
-  (role `boot` refused): a new update key means a new loader on every device (OFFEN-PLAN P3.4); the key rotations of
-  `ultar-update` (`keys.rs`) do not reach it. An older, genuinely
+  can write `ULTAR-EFI` can replace it. The roots and the revocation list are built into the loader, which the
+  updater does not replace (role `boot` refused): a new root or a revocation means a new loader on every device
+  (OFFEN-PLAN P3.4); the key rotations of `ultar-update` (`keys.rs`) do not reach it. A subkey is renewed without a
+  new loader (a new certificate of the same root); a stolen subkey stays usable for the versions of its certificate
+  that are not below the device's floor. Until the owner's key ceremony the root is the online update key itself
+  (SECURITY-AUDIT B-01 open). An older, genuinely
   signed kernel written into a slot partition starts only if its version is not below the loader's rollback floor.
   Cost: reading and hashing the whole kernel (about 4.5 MiB, portable
   SHA-256) – under QEMU TCG 277–948 ms per start (`startbild-signatur.sh`, 06.12.2026; before: median about 20 ms);
@@ -200,18 +250,32 @@ loader's two shared functions, for tests and VMs without the loader).
 
 * **Rollback floor (P3.3):** protects against a downgrade by the running system (root included): after
   `ExitBootServices` the variable can neither be read nor written (the UEFI specification; the firmware enforces it
-  – checked with OVMF, not on the Beelink's or ThinkPad's firmware). It does **not** protect against someone with
-  physical access or any other boot-time code: clearing the variable store in the firmware setup, a UEFI shell or
-  another boot program the firmware starts resets it to 0 (with Secure Boot, `secure-boot.md`, only programs signed
-  with Ultar's db run before the OS). Closing that needs a TPM NV counter (not built). Who can write the slot table
-  (root) can mark a newer signed kernel confirmed and so raise the floor early – it cannot lower it. The rescue image
-  is not compared (it is written at installation and not renewed by the updater; an older signed `RESCUE.EFI` still
-  starts); the installation medium has no `ULTAR-BOOTCTL`, its loader takes the rescue path and is therefore not
-  held back by the floor of the device it starts on. The updater's `firmware_rollback_index` stays `None`: the
-  running system cannot read a boot-services variable; the loader raises the floor itself.
+  – checked with OVMF, not on the Beelink's or ThinkPad's firmware). With a TPM 2.0 the floor is anchored there too
+  (above): whoever clears **only** the variable store (firmware setup, a UEFI shell, another boot program) or
+  **only** the TPM indices (root in the running system with the empty owner authorization) does not lower it – the
+  loader restores the missing half at the next start (QEMU with swtpm, 08.12.2026). It is lowered by clearing
+  **both** (e.g. "clear TPM" and "reset variables" in the firmware setup, or root removing the indices followed by
+  someone at the machine clearing the store), and by hiding the TPM (switched off in the firmware setup) and clearing
+  the store – the loader cannot tell a device that never had a TPM. Secure Boot (`secure-boot.md`) closes the path
+  through other boot programs (only Ultar-signed ones run before the OS), not the firmware setup itself; that needs
+  a setup password. Root can raise the TPM floor at will (the counter takes increments without a password): a
+  denial of service – no slot kernel starts until both halves are cleared – but never a downgrade; root can damage
+  the system in many other ways. Who can write the slot table (root) can mark a newer signed kernel confirmed and so
+  raise the floor early – it cannot lower it. Not run on a device or a hardware TPM (NV write times, a TPM whose
+  owner authorization is set: then the variable alone decides, with a line).
+* **Rescue floor (P3.5, B-03):** an older, genuinely signed `RESCUE.EFI` written to `ULTAR-EFI` (root) is refused
+  once a confirmed start has seen a newer one; the floor rises only from a valid signature at a confirmed start,
+  never from the rescue path itself. It lives only in the variable (not in the TPM): clearing the variable store
+  resets it to 0. Before the first confirmed start (fresh installation) it is 0. It also holds for the rescue path of
+  an **installation medium** started on the device (its loader reads the same variable): a medium older than the
+  device's `RESCUE.EFI` is refused there – use a current medium (or clear the variable store). The installation
+  medium has no `ULTAR-BOOTCTL`, so its loader is not held back by the device's kernel floor. The updater's
+  `firmware_rollback_index` stays `None`: the running system cannot read a boot-services variable; the loader
+  raises the floor itself.
 * **Verified start (K5):** the kernel reads the slot record's root and compares it with the signed
   `verity.conf` (`verity-start.md`); the loader does not check the system partition (reasons there). The system
-  partition's floor is on `ultar-data` (7.3d); the kernel's floor in the UEFI variable above; neither in a TPM.
+  partition's floor is on `ultar-data` (7.3d), not in a TPM; the kernel's floor in the UEFI variable and the TPM
+  anchor above.
 * **Trial watchdog (K6):** a hanging trial is ended by the TCO after the deadline. A trial that hangs in the
   firmware phase is the firmware watchdog's (300 s). The deadline is fixed at build time (600 s), not read
   from `update.conf`. Not run on a device (the Beelink's PCH has a TCO v6; its NO_REBOOT may be locked by the
@@ -240,12 +304,13 @@ loader's two shared functions, for tests and VMs without the loader).
 | Check | Result |
 |---|---|
 | `ultar-slots` unit tests | 21 (table incl. all bit flips, `plan_store`, records, GPT damage/duplicates/geometry, options) |
-| loader host tests (`cd /tmp && cargo test --manifest-path <repo>/kernel/ultar-loader/Cargo.toml --lib [--features labor]`; from outside the loader's directory, see its `.cargo/config.toml`) | 23 (2026-12-07, with and without `labor`; 15 on 2026-12-06): rollback floor – missing variable = 0, only NV\|BS counts, runtime-made variable not taken, damaged/volatile/unreadable variable refuses, older refused, equal/newer start, only a confirmed start raises (trial does not), failed write starts and keeps the floor; `Start.confirmed`; 512/4096 B blocks, countdown + fallback durable, unrecordable trial not started, write cache lost before flush, torn write, start loop, rescue, backup GPT, missing/small BOOTCTL; signature: good/changed/unsigned/foreign key/wrong role/release key only/empty partition, trailer beyond the partition, short buffer, regular start → confirmed other slot (nothing written) → rescue, unconfirmed other slot not tried, changed trial kernel spends its 3 attempts, development key only in the laboratory build, build mark |
-| `ultar-verity` (`kernsig`, `pe`) | 31 tests in all (2026-12-06), 11 of them new: good with padding, every changed image byte, every changed trailer bit, foreign key / no key / forged key id, role, missing / truncated (cut by 1 … 128 + 2048 bytes) / not PE, malformed trailer, length, built-in keys (release key refuses a development signature), domain; `cargo build -p ultar-verity --no-default-features` |
-| `startbild-signatur.sh` (QEMU TCG, OVMF, 2 cores) | 2026-12-06: `STARTBILD: ALLES OK (17 checks)`, about 2 minutes with a built kernel – good kernel starts; changed kernel A refused (`image-changed`), confirmed B starts, table unchanged; A changed + B foreign key → `RESCUE.EFI` starts, kernel `[boot] RETTUNGSMODUS`; unsigned kernels + changed rescue image → reasons, `no system slot can be started`, nothing started; trial of a changed B: 3 refusals, A starts, B not bootable; release loader refuses kernel and rescue image signed with the development key and prints no laboratory line |
+| loader host tests (`cd /tmp && cargo test --manifest-path <repo>/kernel/ultar-loader/Cargo.toml --lib [--features labor]`; from outside the loader's directory, see its `.cargo/config.toml`) | 48 (2026-12-08, with and without `labor`, both branches together; 23 on 2026-12-07): TPM anchor – every combination of variable (missing / value / unreadable) and TPM (absent / error / both indices / none / half made / foreign), the higher half wins and the lower catches up, a failing TPM never lowers, increments bounded per start; TPM commands byte for byte after TPM 2.0 Part 3 (ReadPublic, DefineSpace, UndefineSpace, Increment, Read, Write, WriteLock), answers incl. `TPM_RC_HANDLE` = not defined, any other code = error, cut answers, only exactly our attributes; rescue floor – record, forms of the variable, older refused, check only after a change, raise never lowers, fingerprint over size/head/tail; the new lines in three languages; rollback floor – missing variable = 0, only NV\|BS counts, runtime-made variable not taken, damaged/volatile/unreadable variable refuses, older refused, equal/newer start, only a confirmed start raises (trial does not), failed write starts and keeps the floor; `Start.confirmed`; 512/4096 B blocks, countdown + fallback durable, unrecordable trial not started, write cache lost before flush, torn write, start loop, rescue, backup GPT, missing/small BOOTCTL; signature: good/changed/unsigned/foreign key/wrong role/release key only/empty partition, trailer beyond the partition, short buffer, regular start → confirmed other slot (nothing written) → rescue, unconfirmed other slot not tried, changed trial kernel spends its 3 attempts, development key only in the laboratory build, build mark |
+| `ultar-verity` (`kernsig`, `kerncert`, `pe`) | 40 tests in all (2026-12-08; 9 new for the chain: certified subkey, root certifying itself, role mask, version range and its bounds, foreign root, every changed certificate bit, forged root id, certificate of another subkey, revoked subkey/root, reserved bytes, old `UKS1` refused, role names). 31 on 2026-12-06, 11 of them new then: good with padding, every changed image byte, every changed trailer bit, foreign key / no key / forged key id, role, missing / truncated (cut by 1 … trailer + 2048 bytes) / not PE, malformed trailer, length, built-in keys (release key refuses a development signature), domain; `cargo build -p ultar-verity --no-default-features` |
+| `startbild-signatur.sh` (QEMU TCG, OVMF, 2 cores) | 2026-12-08: `STARTBILD: ALLES OK (21 checks)` in 54 s with a built kernel (loader 284/489 ms) – the 17 below plus: kernel of a subkey certified by the development root for versions 5..9 starts; kernel A outside its certificate's range (`cert-range`) and kernel B under a foreign root's certificate (`unknown-root`) refused, the rescue image of a certified subkey starts. `secureboot.sh` the same day: `SECUREBOOT: ALLES OK (18 checks)`. 2026-12-06: `STARTBILD: ALLES OK (17 checks)`, about 2 minutes with a built kernel – good kernel starts; changed kernel A refused (`image-changed`), confirmed B starts, table unchanged; A changed + B foreign key → `RESCUE.EFI` starts, kernel `[boot] RETTUNGSMODUS`; unsigned kernels + changed rescue image → reasons, `no system slot can be started`, nothing started; trial of a changed B: 3 refusals, A starts, B not bootable; release loader refuses kernel and rescue image signed with the development key and prints no laboratory line |
 | `ultar-update` | all previous suites + config (1) + `partctl` unit (3) + `tests/partition_backend.rs` (8): full cycle, fallback after 3 attempts, failed health check, power loss at **every** checkpoint of apply+commit, torn table write, refusals, legacy layouts, slot records |
 | `cargo test -p ultar-update -p ultar-slots` | 273 passed, 0 failed – 3 of 3 runs (on 6e4854d) |
 | rollback floor in QEMU (`secureboot.sh`, OVMF 4M, ONE writable copy of the variable store across starts) | 2026-12-07, part of `SECUREBOOT: ALLES OK (18 checks)`: confirmed v7 starts, floor raised, variable NV\|BS = 7 (read from the store with `virt-fw-vars`); signed v5 in the default slot refused (`older-than-floor`), confirmed B (v7) starts; trial of v9 starts, floor stays 7; confirmed v9 raises to 9; v7 refused afterwards, B starts; a variable with the runtime attribute and value 2^63 is ignored and replaced by NV\|BS = 7; a kernel the Secure Boot firmware refuses does not raise it. `startbild-signatur.sh` after the change: `STARTBILD: ALLES OK (17 checks)` |
+| TPM anchor and rescue floor in QEMU (`secureboot.sh`, Secure Boot OVMF + swtpm 0.7, ONE swtpm state across starts, indices read and removed between starts with `tools/kern-test/tpmnv.py`) | 2026-12-08, part of `SECUREBOOT: ALLES OK (29 checks)` in 87 s with kernel built: new device → indices made with 0, confirmed v7 raises variable and TPM floor to 7, counter `0x22060014` and base `0x22062804` (written + locked); `RESCUE.EFI` v7 raises the rescue floor to 7, the same start again checks nothing; variable store cleared → v5 refused, confirmed B starts, variable restored to 7 from the TPM; TPM indices removed (`TPM2_NV_UndefineSpace` with the empty owner authorization) → v5 refused, indices made again with 7; both slots v5 and a genuinely signed `RESCUE.EFI` v5 → refused, nothing started; `RESCUE.EFI` v7 starts. Without a TPM the line `no TPM …` (rollback run). Loader time with TPM under Secure Boot (6 starts each, median of starts 2–6): `main` 1028 ms, with the anchor 964 ms (no difference beyond TCG noise; dominated by the firmware's TPM measurement of the kernel); the first start (making the indices, 7 increments, `RESCUE.EFI` read and checked once) 1334 ms against 1029 ms. |
 | A/B gate in QEMU (`ab-test.sh`) | see below; all its kernels carry version 0, so the floor never rises there (not rerun after the floor) |
 | Loader time | entry → `StartImage` (TSC ticks passed in the load options, converted by the kernel: `[boot] slot a, loader N us`). Until 2026-12-05 the gate asserted a median < 50 ms; QEMU TCG without KVM on a shared 2-core host gave 10–45 ms per start (median ≈ 15–20 ms), reading 2 MiB through emulated NVMe and the firmware's `LoadImage` dominating. Since the start-image signature the loader reads and hashes the whole kernel (about 4.5 MiB, portable SHA-256, which TCG emulates slowly): `startbild-signatur.sh` measured 277–948 ms (06.12.2026), so the gate's budget is now a median < 1.5 s (`abtest.py` `LOADER_BUDGET_US`); the A/B gate of 2026-12-06 measured a median of 289 ms (min 238, max 522 ms over 15 starts). Not measured on hardware or KVM. |
 
@@ -306,8 +371,9 @@ trial start and a fallback were not run on a device.
 ## Open
 
 * OFFEN-PLAN P3.1 – Secure Boot: built and tested in QEMU (`secure-boot.md`); enrolment on a device, release signing.
-* OFFEN-PLAN P3.3 – the loader's floor is a UEFI variable (not a TPM NV counter); `RESCUE.EFI` is not compared.
-* OFFEN-PLAN P3.4 – the loader's keys are fixed at installation (no rotation, no expiry).
+* OFFEN-PLAN P3.3 – TPM anchor run in QEMU only (swtpm), not on a hardware TPM; clearing both halves lowers it.
+* OFFEN-PLAN P3.5 – the rescue floor is only in the UEFI variable.
+* OFFEN-PLAN P3.4 – key ceremony (offline root) by the owner; roots and revocation list change only with a new loader.
 
 * OFFEN-PLAN 7.3a – owner's decision on the verified start (safe variant built), run on a device.
 * OFFEN-PLAN 7.3d – the counter against older releases is not in a TPM or an EFI variable.

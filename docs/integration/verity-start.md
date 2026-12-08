@@ -1,6 +1,6 @@
 # Verified start – the Ultar kernel checks its system partition (and `stage0` for the Linux chain)
 
-Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p3-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks, 2026-12-05; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 31 host tests incl. the start-image signature, 2026-12-06; not run on a device)
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks, 2026-12-05; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 31 host tests incl. the start-image signature, 2026-12-06; not run on a device)
 
 ## Purpose
 
@@ -178,7 +178,7 @@ Refused: on a trial start the kernel restarts the machine at once (the loader sp
    partition the kernel cannot read it at start and the floor counts as 0 (the signature and the slot record's
    root are still checked). Whoever can write the disk can lower the floor.
 2. The kernel itself (`ultar-kernel-<slot>`) is not checked by this, but by the loader before it starts it: the
-   start-image signature with the same release key (`ultar_verity::kernsig`, `docs/integration/boot-ab.md`). The
+   start-image signature, a subkey certified by a start root (`ultar_verity::kernsig`, `boot-ab.md`). The
    loader itself is checked by nothing (UEFI Secure Boot, OFFEN-PLAN P3.1): whoever can write `ULTAR-EFI` can
    replace the loader and with it every check after it.
 3. Only the slot's system partition is checked; `ultar-data` is writable and unchecked by design.

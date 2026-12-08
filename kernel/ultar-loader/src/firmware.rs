@@ -1,13 +1,15 @@
-//! The firmware services of the start's trust chain: the rollback floor variable (P3.3,
-//! `ultar_loader::floor`) and the TPM measurement of each started image (P3.1,
-//! `EFI_TCG2_PROTOCOL.HashLogExtendEvent`, TCG PC Client Platform Firmware Profile).
+//! The firmware services of the start's trust chain: the rollback floor variables (P3.3,
+//! `ultar_loader::floor`, `ultar_loader::rescue`), the TPM measurement of each started image (P3.1,
+//! `EFI_TCG2_PROTOCOL.HashLogExtendEvent`, TCG PC Client Platform Firmware Profile) and the raw TPM
+//! commands of the floor anchor (`SubmitCommand`, `ultar_loader::tpm`).
 
 use core::ffi::c_void;
 
 use crate::uefi::{self, Guid, Status, NOT_FOUND};
 use ultar_loader::floor::{self, Found, Read};
+use ultar_loader::rescue;
 
-/// Vendor GUID of the loader's variables (`UltarKernelFloor`).
+/// Vendor GUID of the loader's variables (`UltarKernelFloor`, `UltarRescueFloor`).
 pub const VENDOR: Guid = Guid(
     0x62e253e5,
     0x4fb7,
@@ -22,18 +24,19 @@ type GetVariable =
     extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status;
 type SetVariable = extern "efiapi" fn(*const u16, *const Guid, u32, usize, *const c_void) -> Status;
 
-fn var_name() -> [u16; 32] {
+fn var_name(var: &str) -> [u16; 32] {
     let mut name = [0u16; 32];
-    for (dst, unit) in name.iter_mut().zip(floor::NAME.encode_utf16()) {
+    for (dst, unit) in name[..31].iter_mut().zip(var.encode_utf16()) {
         *dst = unit;
     }
     name
 }
 
-fn set_variable(attrs: u32, data: &[u8]) -> Status {
+/// Writes the loader's variable `var` (size 0 deletes it).
+pub fn set_variable(var: &str, attrs: u32, data: &[u8]) -> Status {
     // SAFETY: SetVariable per UEFI 2.10 §8.2; the name is 0-terminated, `data` holds `len` bytes.
     let sv: SetVariable = unsafe { core::mem::transmute(uefi::runtime_fn(RT_SET_VARIABLE)) };
-    let name = var_name();
+    let name = var_name(var);
     sv(
         name.as_ptr(),
         &VENDOR,
@@ -43,12 +46,11 @@ fn set_variable(attrs: u32, data: &[u8]) -> Status {
     )
 }
 
-/// Reads the floor variable (`buf`: room for whatever is stored there). A variable the running
-/// system made (runtime attribute) is deleted here, so that [`write_floor`] can create ours.
-pub fn read_floor(buf: &mut [u8]) -> Found {
+/// Reads the loader's variable `var` into `buf` (room for whatever is stored there).
+pub fn get_variable<'a>(var: &str, buf: &'a mut [u8]) -> Read<'a> {
     // SAFETY: GetVariable per UEFI 2.10 §8.2; `size` is the room in `buf`.
     let gv: GetVariable = unsafe { core::mem::transmute(uefi::runtime_fn(RT_GET_VARIABLE)) };
-    let name = var_name();
+    let name = var_name(var);
     let (mut attrs, mut size) = (0u32, buf.len());
     let status = gv(
         name.as_ptr(),
@@ -57,25 +59,55 @@ pub fn read_floor(buf: &mut [u8]) -> Found {
         &mut size,
         buf.as_mut_ptr().cast(),
     );
-    let read = match status {
+    match status {
         0 => Read::Found {
             attrs,
             data: &buf[..size.min(buf.len())],
         },
         NOT_FOUND => Read::NotFound,
         _ => Read::Error,
+    }
+}
+
+/// Reads the floor variable (`buf`: room for whatever is stored there). A variable the running
+/// system made (runtime attribute) is deleted here, so that [`write_floor`] can create ours.
+pub fn read_floor(buf: &mut [u8]) -> Found {
+    let read = get_variable(floor::NAME, buf);
+    let attrs = match read {
+        Read::Found { attrs, .. } => attrs,
+        _ => 0,
     };
     let found = floor::interpret(read);
     if found.foreign {
         // size 0 deletes (UEFI 2.10 §8.2: "a size of zero causes the variable to be deleted")
-        set_variable(attrs, &[]);
+        set_variable(floor::NAME, attrs, &[]);
     }
     found
 }
 
 /// Stores the floor `version` (non-volatile, boot services only). `true` when the firmware took it.
 pub fn write_floor(version: u64) -> bool {
-    set_variable(floor::ATTRS, &version.to_le_bytes()) == 0
+    set_variable(floor::NAME, floor::ATTRS, &version.to_le_bytes()) == 0
+}
+
+/// Reads the rescue floor ([`rescue::NAME`]); a variable made at runtime is deleted, as in [`read_floor`].
+pub fn read_rescue_floor() -> rescue::State {
+    let mut buf = [0u8; 64];
+    let read = get_variable(rescue::NAME, &mut buf);
+    let attrs = match read {
+        Read::Found { attrs, .. } => attrs,
+        _ => 0,
+    };
+    let (state, foreign) = rescue::interpret(read);
+    if foreign {
+        set_variable(rescue::NAME, attrs, &[]);
+    }
+    state
+}
+
+/// Stores the rescue floor. `true` when the firmware took it.
+pub fn write_rescue_floor(record: &rescue::Record) -> bool {
+    set_variable(rescue::NAME, floor::ATTRS, &record.encode()) == 0
 }
 
 /// `EFI_TCG2_PROTOCOL`.
@@ -139,6 +171,24 @@ pub fn measure(image: &[u8], event: &str) -> Option<Status> {
         )
     };
     Some(status)
+}
+
+/// Hands the marshalled command `cmd` to the TPM (`SubmitCommand`); the answer in `out`, cut to its
+/// size field. `None` when the firmware reports an error.
+pub fn submit<'a>(tcg: *mut Tcg2, cmd: &[u8], out: &'a mut [u8; 256]) -> Option<&'a [u8]> {
+    out.fill(0);
+    // SAFETY: `tcg` is the firmware's TCG2 protocol; `cmd` and `out` hold the sizes passed.
+    let status = unsafe {
+        ((*tcg).submit_command)(
+            tcg,
+            cmd.len() as u32,
+            cmd.as_ptr(),
+            out.len() as u32,
+            out.as_mut_ptr(),
+        )
+    };
+    let size = u32::from_be_bytes([out[2], out[3], out[4], out[5]]) as usize;
+    (status == 0 && size >= 10 && size <= out.len()).then(|| &out[..size])
 }
 
 /// The event text `ultar:<what>:v<version>` in `out`.
