@@ -47,10 +47,19 @@ done
 if [ "${#missing[@]}" -gt 0 ]; then
   if [ "$have_sudo" = 1 ]; then
     echo "prep: installing ${missing[*]}"
-    if ! { sudo -n apt-get update -qq && sudo -n env DEBIAN_FRONTEND=noninteractive \
-        apt-get install -y -qq --no-install-recommends "${missing[@]}"; }; then
-      problems+=("apt-get could not install: ${missing[*]}")
-    fi
+    # a stalled mirror connection hung a hosted runner here for 44 minutes without a line (07.12.2026,
+    # job vmware-input on main, cut by its time limit): give up on a stalled download after 60 s, retry
+    # it, wait at most 5 minutes for the dpkg lock, and try the whole step twice, each at most 15 minutes
+    apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o DPkg::Lock::Timeout=300)
+    installed=0
+    for attempt in 1 2; do
+      if sudo -n timeout 900 apt-get "${apt_opts[@]}" update -qq && sudo -n env DEBIAN_FRONTEND=noninteractive \
+          timeout 900 apt-get "${apt_opts[@]}" install -y -qq --no-install-recommends "${missing[@]}"; then
+        installed=1; break
+      fi
+      echo "prep: apt-get attempt $attempt failed or timed out"
+    done
+    [ "$installed" = 1 ] || problems+=("apt-get could not install: ${missing[*]}")
   else
     problems+=("packages missing and no passwordless sudo to install them: ${missing[*]} (install them once by hand: sudo apt-get install ${missing[*]})")
   fi

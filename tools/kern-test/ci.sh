@@ -160,6 +160,15 @@ for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger; d
   fi
   echo "ok    $crate unit tests ($(echo "$cout" | grep -oE '[0-9]+ passed' | head -1))"
 done
+# the loader's pure part (kernel floor, signature roles, slot fallback): release and laboratory build. From /tmp,
+# so that kernel/ultar-loader/.cargo/config.toml (UEFI target, build-std) does not apply (SECURITY-AUDIT B-10)
+REPO=$PWD
+for feat in "" labor; do
+  if ! lout=$(cd /tmp && cargo test -q --manifest-path "$REPO/kernel/ultar-loader/Cargo.toml" --lib ${feat:+--features "$feat"} 2>&1); then
+    echo "FAIL  ultar-loader unit tests ${feat:-release}"; echo "$lout" | tail -30; exit 1
+  fi
+  echo "ok    ultar-loader unit tests ${feat:-release} ($(echo "$lout" | grep -oE '[0-9]+ passed' | head -1))"
+done
 # regressions of the owner's VMware reports: Files list view, quick settings by real clicks, launcher pages
 bash tools/kern-test/ui-regress.sh
 if [ -z "${BUSCK:-}" ]; then
