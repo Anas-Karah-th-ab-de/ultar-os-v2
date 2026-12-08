@@ -16,6 +16,8 @@
 //! UEFI variable the loader raises itself when it starts a confirmed newer release), anchored in
 //! the TPM when there is one ([`anchor`], [`tpm`]); `RESCUE.EFI` must not be older than its own
 //! floor ([`rescue`]).
+//! With a TPM it measures into PCR 9 what it starts: the slot table's entry, the verity root of the
+//! slot record, the image and the load options ([`measure`], B-09).
 //!
 //! This library is the whole decision logic over a [`disk::Disk`] and is tested on the host;
 //! `main.rs` only binds it to UEFI (Block I/O, `LoadImage`, `StartImage`). The slot table,
@@ -31,6 +33,7 @@ pub mod boot;
 pub mod disk;
 pub mod floor;
 pub mod image;
+pub mod measure;
 pub mod msg;
 /// The lines of the floor anchor and the rescue floor (a message file of their own).
 #[path = "msg/anker.rs"]

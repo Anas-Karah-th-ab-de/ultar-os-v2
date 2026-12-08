@@ -1,12 +1,14 @@
 //! The firmware services of the start's trust chain: the rollback floor variables (P3.3,
-//! `ultar_loader::floor`, `ultar_loader::rescue`), the TPM measurement of each started image (P3.1,
-//! `EFI_TCG2_PROTOCOL.HashLogExtendEvent`, TCG PC Client Platform Firmware Profile) and the raw TPM
-//! commands of the floor anchor (`SubmitCommand`, `ultar_loader::tpm`).
+//! `ultar_loader::floor`, `ultar_loader::rescue`), the TPM measurements of the start (P3.1, B-09:
+//! images, slot entry, verity root, load options; `EFI_TCG2_PROTOCOL.HashLogExtendEvent`, TCG PC
+//! Client Platform Firmware Profile) and the raw TPM commands of the floor anchor
+//! (`SubmitCommand`, `ultar_loader::tpm`).
 
 use core::ffi::c_void;
 
 use crate::uefi::{self, Guid, Status, NOT_FOUND};
 use ultar_loader::floor::{self, Found, Read};
+use ultar_loader::measure;
 use ultar_loader::rescue;
 
 /// Vendor GUID of the loader's variables (`UltarKernelFloor`, `UltarRescueFloor`).
@@ -142,16 +144,17 @@ pub fn tcg2() -> Option<*mut Tcg2> {
     (!p.is_null()).then_some(p)
 }
 
-/// Measures `image` into [`PCR_IMAGE`] with the event text `event` (e.g. `ultar:kernel-a:v7`).
-/// `None` without a TPM; otherwise the firmware's status. A failed measurement does not stop the
-/// start: the TPM proves afterwards what ran, it does not decide.
-pub fn measure(image: &[u8], event: &str) -> Option<Status> {
+/// Measures `data` into [`PCR_IMAGE`] as an `EV_IPL` event with the event data `event` (an image:
+/// `ultar:kernel-a:v7`; the texts of `ultar_loader::measure`, which are their own data). `None`
+/// without a TPM; otherwise the firmware's status. A failed measurement does not stop the start
+/// (the caller prints a line): the TPM proves afterwards what ran, it does not decide.
+pub fn measure(data: &[u8], event: &str) -> Option<Status> {
     let tcg = tcg2()?;
     // EFI_TCG2_EVENT (packed): Size u32, Header { HeaderSize u32 = 14, HeaderVersion u16 = 1,
     // PCRIndex u32, EventType u32 }, Event[]
     let text = event.as_bytes();
-    let mut ev = [0u8; 18 + 64];
-    let n = text.len().min(64);
+    let mut ev = [0u8; 18 + measure::MAX];
+    let n = text.len().min(measure::MAX);
     let size = 18 + n;
     ev[0..4].copy_from_slice(&(size as u32).to_le_bytes());
     ev[4..8].copy_from_slice(&14u32.to_le_bytes());
@@ -159,16 +162,10 @@ pub fn measure(image: &[u8], event: &str) -> Option<Status> {
     ev[10..14].copy_from_slice(&PCR_IMAGE.to_le_bytes());
     ev[14..18].copy_from_slice(&EV_IPL.to_le_bytes());
     ev[18..size].copy_from_slice(&text[..n]);
-    // SAFETY: `tcg` is the firmware's TCG2 protocol; the image bytes stay valid during the call and
-    // `ev` is a complete EFI_TCG2_EVENT of `size` bytes.
+    // SAFETY: `tcg` is the firmware's TCG2 protocol; the data stays valid during the call and `ev`
+    // is a complete EFI_TCG2_EVENT of `size` bytes.
     let status = unsafe {
-        ((*tcg).hash_log_extend_event)(
-            tcg,
-            0,
-            image.as_ptr() as u64,
-            image.len() as u64,
-            ev.as_ptr(),
-        )
+        ((*tcg).hash_log_extend_event)(tcg, 0, data.as_ptr() as u64, data.len() as u64, ev.as_ptr())
     };
     Some(status)
 }

@@ -10,7 +10,8 @@
 //! image and not below the rescue floor (started with `ultar.rescue=1`), otherwise a message and a
 //! return to the firmware, which goes on with its next boot option (installation medium).
 //! Rollback floor: variable + TPM anchor at entry (`nvfloor::start`), raised at a confirmed start
-//! together with the rescue floor (`nvfloor::rescue_look`).
+//! together with the rescue floor (`nvfloor::rescue_look`), handed to the kernel (`ultar.floor=`).
+//! TPM (PCR 9, `EV_IPL`): slot entry, verity root, image, load options (`ultar_loader::measure`).
 #![no_std]
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -28,7 +29,9 @@ use ultar_loader::boot::{self, Start};
 use ultar_loader::disk::{self, Parts, MAX_BLOCK};
 use ultar_loader::floor::{self, Floor, Gate};
 use ultar_loader::image::{self as img, ImageError};
+use ultar_loader::measure;
 use ultar_loader::msg::{self, Why};
+use ultar_loader::msg_anker::{self, Line};
 use ultar_loader::sig;
 use ultar_slots::layout::{BootOptions, KERNEL_IMAGE_MAX_BYTES, OPTIONS_MAX};
 use ultar_slots::Slot;
@@ -115,10 +118,49 @@ fn load(ctx_image: Handle, esp: Handle, file: &str, what: &str, image: &[u8]) ->
     }
 }
 
+/// Measures `data` with the event data `event` into the TPM (if there is one); a failure is a line
+/// and the start goes on (B-09).
+fn measure_data(data: &[u8], event: &str, name: &str) {
+    if let Some(status) = firmware::measure(data, event) {
+        if status != 0 {
+            let mut buf = [0u8; 512];
+            uefi::print(msg_anker::line(Line::MeasureFailed, name, &mut buf));
+        }
+    }
+}
+
 /// Measures the image that is about to be loaded into the TPM (if there is one).
 fn measure(image: &[u8], what: &str, version: u64) {
     let mut text = [0u8; 64];
-    let _ = firmware::measure(image, firmware::event_text(what, version, &mut text));
+    let event = firmware::event_text(what, version, &mut text);
+    measure_data(image, event, event);
+}
+
+/// Measures one of the texts of [`measure`] (its own event data).
+fn measure_text(text: Option<measure::Text>) {
+    if let Some(t) = text {
+        measure_data(t.as_str().as_bytes(), t.as_str(), t.name());
+    }
+}
+
+/// Measures the started slot's entry of the slot table and the verity root of its record (B-09).
+fn measure_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: &Start) {
+    let (flags, record) = measure::slot_facts(disk, &ctx.parts, ctx.scratch.bytes(), start.slot);
+    measure_text(Some(measure::slot(
+        start.slot,
+        flags,
+        start.trial,
+        start.confirmed,
+    )));
+    measure_text(Some(measure::verity(start.slot, record)));
+}
+
+/// The rollback floor handed to the kernel: the one in force after this start's raise (B-04).
+fn floor_value(floor: Floor) -> Option<u64> {
+    match floor {
+        Floor::Known(f) => Some(f),
+        Floor::Unreadable => None,
+    }
 }
 
 fn slot_name(slot: Slot) -> &'static str {
@@ -226,6 +268,7 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
     } else {
         "\\EFI\\ULTAR\\KERNEL-B.EFI"
     };
+    measure_slot(ctx, disk, &start);
     let image = &pages.bytes()[..signed.len];
     measure(image, what, signed.version);
     let Some(child) = load(ctx.image, ctx.esp, name, what, image) else {
@@ -245,7 +288,9 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
         loader_ticks: Some(ticks().wrapping_sub(ctx.entry_ticks)),
         disk: Some(ctx.parts.disk_guid),
         rescue: false,
+        floor: floor_value(ctx.floor),
     };
+    measure_text(measure::options(&opts));
     if !set_options(child, &opts) {
         uefi::unload_image(child);
         return;
@@ -292,6 +337,7 @@ fn start_rescue(
         rescue: true,
         ..BootOptions::default()
     };
+    measure_text(measure::options(&opts));
     if set_options(child, &opts) {
         uefi::print(msg::RESCUE);
         return Some(uefi::start_image(child));

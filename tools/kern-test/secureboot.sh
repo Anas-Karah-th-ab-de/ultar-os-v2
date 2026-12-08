@@ -8,19 +8,23 @@
 #   rollback floor (one writable copy of the variable store across starts): a confirmed start raises the
 #   UEFI variable UltarKernelFloor (NV|BS, no runtime access), an older signed kernel is refused and the
 #   confirmed other slot starts, a trial does not raise it, a variable made at runtime is replaced ·
-#   TPM (swtpm; skipped without it): the loader measures the started image into PCR 9 (EV_IPL), checked by
-#   the test program tpm-probe against SHA-256 of the image and the PCR value · TPM anchor of the floor (one
+#   system floor (B-04; laboratory kernel, built here in its own target directory or KERN_LAB=<efi>): with the floor
+#   copies on ultar-data gone, the loader's floor (ultar.floor=) still refuses an older system ·
+#   TPM (swtpm; skipped without it): the loader measures slot entry, verity root, the started image and the load
+#   options into PCR 9 (EV_IPL), checked by the test program tpm-probe against the event log, SHA-256 of the image and
+#   the PCR value; another floor in the options gives another PCR 9 (B-09) · TPM anchor of the floor (one
 #   swtpm state across starts, read and changed between them by tpmnv.py): a confirmed start raises the NV
 #   counter too, a cleared variable store or removed TPM indices alone do not let an older kernel start and are
 #   restored · rescue floor: RESCUE.EFI raises it at a confirmed start, an older signed RESCUE.EFI is refused.
 # Verdict line: "SECUREBOOT: ALLES OK (<n> checks)" or "SECUREBOOT: FEHLER …". Exit code 0 only when all passed.
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, python3, openssl, sbsigntool,
-# python3-virt-firmware; swtpm for the TPM part. About 19 starts (about 1.5 minutes under TCG).
+# python3-virt-firmware, e2fsprogs; swtpm for the TPM part. About 24 starts (about 2 minutes under TCG, plus the build
+# of the laboratory kernel).
 # KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: development keys (default
 # target/secureboot-dev, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd python3 cargo openssl sbsign sbverify virt-fw-vars; do
+for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd mke2fs python3 cargo openssl sbsign sbverify virt-fw-vars; do
   command -v "$tool" >/dev/null || { echo "SECUREBOOT: FEHLER (tool missing: $tool)"; exit 1; }
 done
 for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do
@@ -40,6 +44,17 @@ if [ -z "${KERN:-}" ]; then
   KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
 cp "$KERN" "$W/kernel.efi"
+# laboratory kernel of the verified start (feature verity-labor: trusts the development key the system images of the
+# system floor runs are signed with, B-04), in its own target directory so that the release kernel above stays
+if [ -z "${KERN_LAB:-}" ]; then
+  # shellcheck source=../../scripts/baupfad.sh
+  ( source scripts/baupfad.sh
+    CARGO_TARGET_DIR=$PWD/kernel/ultar-kern/target/verity-labor \
+      baupfad_cargo kernel/ultar-kern build --locked --release --features verity-labor ) >"$W/build-kern-lab.log" 2>&1 \
+    || { tail -20 "$W/build-kern-lab.log"; echo "SECUREBOOT: FEHLER (laboratory kernel build)"; exit 1; }
+  KERN_LAB=kernel/ultar-kern/target/verity-labor/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
+cp "$KERN_LAB" "$W/kernel-lab.efi"
 OUT=kernel/ultar-loader/target/x86_64-unknown-uefi/release
 LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
   || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }

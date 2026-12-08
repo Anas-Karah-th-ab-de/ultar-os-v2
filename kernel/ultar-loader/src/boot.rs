@@ -157,4 +157,4 @@ pub fn run<D: Disk>(
 
 #[cfg(test)]
 #[path = "boot_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -2,7 +2,8 @@
 //!
 //! The loader starts it in place of a slot kernel (signed like one). It prints, on the firmware
 //! console: PCR 9 (SHA-256 bank, read with `TPM2_PCR_Read` through `EFI_TCG2_PROTOCOL.SubmitCommand`)
-//! and every event of the TPM event log in PCR 9 (type, SHA-256 digest, event text), then
+//! and every event of the TPM event log in PCR 9 (type, SHA-256 digest, event text with `_` for a
+//! space and `.` for other bytes that are not printable), then
 //! `TPM-PROBE: END`. Never part of a system: built only with the feature `probe`.
 #![no_std]
 #![no_main]
@@ -133,8 +134,12 @@ fn event(at: u64, pcr: u32, line: &mut Line) -> Option<u64> {
             line.hex(bytes_at(d, 32));
         }
         line.text(" data=");
-        for &b in bytes_at(p + 4, size.min(64)) {
-            line.byte(if b.is_ascii_graphic() { b } else { b'.' });
+        for &b in bytes_at(p + 4, size.min(ultar_loader::measure::MAX)) {
+            line.byte(match b {
+                b' ' => b'_',
+                b if b.is_ascii_graphic() => b,
+                _ => b'.',
+            });
         }
         line.print();
     }
