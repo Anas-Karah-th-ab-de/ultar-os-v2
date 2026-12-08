@@ -44,7 +44,12 @@ TD=${CARGO_TARGET_DIR:-$REPO/target}
 V=$REPO/tools/release/vps
 T=$(mktemp -d); chmod 0755 "$T"
 SIGND_PID=
-asroot() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
+# the Secure Boot db key of the run (SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; set below) goes along through sudo
+asroot() {
+  if [ "$(id -u)" = 0 ]; then "$@"
+  else sudo -n env ${SB_DB_KEY:+SB_DB_KEY="$SB_DB_KEY"} ${SB_DB_CERT:+SB_DB_CERT="$SB_DB_CERT"} \
+    ${SB_PASS_FILE:+SB_PASS_FILE="$SB_PASS_FILE"} "$@"; fi
+}
 # the signing service runs as an unprivileged user, as on the server (it refuses root)
 svc() { if [ "$(id -u)" = 0 ]; then setpriv --reuid=65534 --regid=65534 --clear-groups -- "$@"; else "$@"; fi; }
 cleanup() {
@@ -103,6 +108,12 @@ done
 mkdir -p "$T/signd/keys" "$T/run"; chmod 0700 "$T/signd/keys"
 [ "$(id -u)" != 0 ] || chown -R 65534:65534 "$T/signd" "$T/run"
 for role in os system store; do svc "$T/bin/ultar-signd" keygen "$T/signd/keys" "$role" >/dev/null; done
+# Secure Boot: PK, KEK and db of the run, encrypted with a passphrase like the owner's (tools/secureboot/sb.sh keys,
+# B-11); the release server signs with db (authenticode.sh, called by sign-verity.sh) before the start-image trailers
+mkdir -p "$T/offline/sb"; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$T/offline/sb-pass"
+SB_PASS_FILE="$T/offline/sb-pass" SB_CN=staging bash "$REPO/tools/secureboot/sb.sh" keys "$T/offline/sb" >/dev/null || fail "sb.sh keys"
+export SB_DB_KEY="$T/offline/sb/db.key" SB_DB_CERT="$T/offline/sb/db.crt" SB_PASS_FILE="$T/offline/sb-pass"
+chmod 0644 "$SB_DB_CERT"
 # started directly (not through svc in a subshell): $! is then the service itself, which cleanup stops
 if [ "$(id -u)" = 0 ]; then
   setpriv --reuid=65534 --regid=65534 --clear-groups -- "$T/bin/ultar-signd" serve "$T/run/sign.sock" "$T/signd/keys" \
@@ -241,6 +252,15 @@ asroot env -u BOOT_KEY -u BOOT_CERT ULTAR_SIGN_SOCK="$T/run/sign.sock" ULTAR_SIG
   | tee "$T/release.log" | sed 's/^/     /'
 grep -q "^PUBLISH-RELEASE: OK $VER (2) files" "$T/release.log" || fail "publish-release.sh"
 
+# auth_ok <file> <what>: the PE image without the start-image trailer (the bytes the firmware sees) carries an
+# Authenticode signature of this run's db certificate, and nothing but the trailer follows it
+auth_ok() {
+  local info len; info=$("$SMK" kern-len --image "$1") || fail "$2: no PE image"
+  case "$info" in *authenticode=yes*) ;; *) fail "$2: no Authenticode signature ($info)" ;; esac
+  len=${info%% *}; head -c "$len" "$1" >"$T/check/pe.efi"
+  sbverify --cert "$SB_DB_CERT" "$T/check/pe.efi" >/dev/null 2>&1 || fail "$2: Authenticode does not verify with db"
+  return 0
+}
 step "independent check: the update bundle (device code) and its payloads"
 mkdir -p "$T/trust" "$T/check"
 asroot cat "$UPDKEY/km-code-craft.ed25519" >"$T/trust/km-code-craft.ed25519"
@@ -263,7 +283,8 @@ grep -q "^payload=system [0-9]* [0-9a-f]* $ROOT\$" "$T/check/manifest.txt" || fa
 grep -q "^VERITY-CHECK: OK (verified, version $RBI," "$T/check/system.log" || fail "system payload"
 "$SMK" kern-check --image "$T/check/kernel" --role kernel | tee "$T/check/kernel.log" | sed 's/^/     /'
 grep -q "^kernel ok: .* version $RBI, .*versions $RBI..=$((RBI + 3)) root $ROOT_ID\$" "$T/check/kernel.log" || fail "kernel payload"
-ok "bundle, system payload (verity signature + every block), kernel payload (subkey certified by the offline root)"
+auth_ok "$T/check/kernel" "kernel payload"
+ok "bundle, system payload (verity signature + every block), kernel payload (subkey certified by the offline root, Authenticode of db)"
 
 step "independent check: the published installation media and their release signatures"
 cp "$DL/releases.json" "$T/check/releases.json"
@@ -287,7 +308,11 @@ medium_ok() {
   local off; off=$("$SMK" part --image "$img" --part ULTAR-EFI | cut -d' ' -f1)
   rm -f "$T/check/rescue.efi"; mcopy -i "$img@@$off" ::/EFI/ULTAR/RESCUE.EFI "$T/check/rescue.efi"
   "$SMK" kern-check --image "$T/check/rescue.efi" --role rescue | grep -q "^rescue ok: .* version $RBI," || fail "$2: RESCUE.EFI"
-  ok "$2: system partition, kernel partition, RESCUE.EFI"
+  auth_ok "$T/check/rescue.efi" "$2: RESCUE.EFI"
+  local part; part=$("$SMK" part --image "$img" --part ultar-kernel) || fail "$2: no ultar-kernel"
+  dd if="$img" of="$T/check/kpart.efi" bs=512 iflag=skip_bytes,count_bytes skip="${part%% *}" count="$(echo "$part" | cut -d' ' -f2)" status=none
+  auth_ok "$T/check/kpart.efi" "$2: kernel partition"
+  ok "$2: system partition, kernel partition, RESCUE.EFI (start-image signature and Authenticode)"
 }
 xz -dc "$DL/$VER/$IMGN.xz" >"$T/check/medium.img"
 medium_ok "$T/check/medium.img" "$IMGN.xz"
