@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| Plan 2 | Release-Kette: Veröffentlichungssperre, Authenticode, release.yml, Signier-Staging | Claude (Release-Kette 08.12.) | `offen/p2-release-kette` | 08.12.2026 |
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)

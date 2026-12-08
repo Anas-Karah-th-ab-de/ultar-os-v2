@@ -74,6 +74,9 @@ jobs:
       - name: Document rules (doku-check)
         run: python3 tools/doku-check.py
 
+      - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
+        run: bash tools/release/test-release-guard.sh
+
       - name: Rule report (JSON)
         if: always()
         run: cargo run --locked -p ultar-check -- all --format json > ultar-check.json || true

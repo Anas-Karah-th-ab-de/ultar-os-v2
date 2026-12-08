@@ -10,6 +10,9 @@
 set -euo pipefail
 VER=${1:?version}; CH=${2:?channel}; NOTES=$(realpath "${3:?notes.json}"); shift 3
 [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "bad version"; exit 1; }
+# publication lock (release-guard.sh, B-08): no private build (*PRIVATE*), no laboratory loader or kernel – checked
+# for every file before anything is copied, signed or listed
+bash "$(dirname "$0")/release-guard.sh" "$@" || { echo "PUBLISH-RELEASE: FEHLER (release-guard)"; exit 1; }
 SOCK=/run/ultar-sign/sign.sock; SIGN=/usr/local/lib/ultar-sign/ultar-signd
 DL=/opt/ultar/web/downloads; DST=$DL/$VER
 TS=$(date -u +%Y%m%d-%H%M%S); B=/root/ultar-backup-$TS; mkdir -p "$B"; cp -a "$DL/releases.json" "$B/"

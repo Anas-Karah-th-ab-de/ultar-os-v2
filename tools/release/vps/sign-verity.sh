@@ -36,6 +36,8 @@ set -eu
 SECRET=${VERITY_SECRET:-/var/lib/ultar-sign/update/update.secret}
 fail() { echo "SIGN-VERITY: FEHLER ($*)" >&2; exit 1; }
 [ -r "$SECRET" ] || fail "no update key; run: publish-update.sh keygen <uupdate-sign>"
+# publication lock (release-guard.sh): a private build, a laboratory loader or kernel is never signed
+guard() { sh "$(dirname "$0")/release-guard.sh" "$@" >/dev/null || fail "release-guard refused $*"; }
 
 # sign_area <image> <where…>: signs the verity area of the system partition at <where> (--offset <n> or --part <name>)
 sign_area() {
@@ -86,6 +88,7 @@ case "${1:-}" in
 kernel)
   MK=${2:?the uverity-mk program}; KF=${3:?the kernel file}; KROLE=${4:?kernel or rescue}; KVER=${5:?the version number}
   [ -x "$MK" ] || fail "not a program: $MK"
+  guard "$KF"
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   sign_start "$MK" "$KF" "$KROLE" "$KVER"
   exit 0 ;;
@@ -93,6 +96,7 @@ image|installer)
   MODE=$1; TOOL=${2:?the uverity-sign program}; MK=${3:?the uverity-mk program}; IMG=${4:?the image}
   [ -x "$TOOL" ] || fail "not a program: $TOOL"
   [ -x "$MK" ] || fail "not a program: $MK"
+  guard "$IMG"
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   if [ "$MODE" = image ]; then
     sign_area "$IMG" --offset "${5:-0}"
