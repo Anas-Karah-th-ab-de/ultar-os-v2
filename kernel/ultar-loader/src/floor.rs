@@ -12,11 +12,10 @@
 //! release, the next start raises the floor and the older slot is refused from then on (the
 //! updater marks it unbootable at the same moment, `ultar-update` `commit.rs`).
 //!
-//! Limits (`docs/integration/boot-ab.md`): someone at the machine who clears the variable store
-//! (firmware setup, a boot program the firmware runs) resets the floor to 0; that is what a TPM
-//! NV counter would close. The rescue image is not compared (it is written at installation and not
-//! renewed by the updater). The decision here is pure and tested on the host; `main.rs` binds it
-//! to `GetVariable`/`SetVariable`.
+//! With a TPM 2.0 the floor is anchored there as well ([`crate::anchor`]): clearing the variable store
+//! alone no longer resets it. The rescue image has its own floor ([`crate::rescue`]). Limits:
+//! `docs/integration/boot-ab.md`. The decision here is pure and tested on the host; `main.rs` and
+//! `nvfloor.rs` bind it to `GetVariable`/`SetVariable` and the TPM.
 
 use crate::image::ImageError;
 
@@ -67,6 +66,8 @@ pub struct Found {
     /// A variable with the runtime attribute: the running system made it while ours was absent.
     /// It is not taken; it is deleted before the loader writes its own.
     pub foreign: bool,
+    /// No floor of ours is stored (not found, or `foreign`): [`crate::anchor`] restores it from the TPM.
+    pub missing: bool,
 }
 
 /// The floor from what the firmware returned.
@@ -77,6 +78,7 @@ pub fn interpret(read: Read) -> Found {
             return Found {
                 floor: Floor::Known(0),
                 foreign: true,
+                missing: true,
             }
         }
         Read::Found { attrs, data } if attrs == ATTRS => match <[u8; LEN]>::try_from(data) {
@@ -88,6 +90,7 @@ pub fn interpret(read: Read) -> Found {
     Found {
         floor,
         foreign: false,
+        missing: read == Read::NotFound,
     }
 }
 

@@ -13,7 +13,9 @@
 //! not started: a trial spends its attempt, a regular start goes to the other slot (if that one is
 //! confirmed), then to the rescue image, then back to the firmware.
 //! A slot kernel must also not be older than the rollback floor ([`floor`], a boot-services-only
-//! UEFI variable the loader raises itself when it starts a confirmed newer release).
+//! UEFI variable the loader raises itself when it starts a confirmed newer release), anchored in
+//! the TPM when there is one ([`anchor`], [`tpm`]); `RESCUE.EFI` must not be older than its own
+//! floor ([`rescue`]).
 //!
 //! This library is the whole decision logic over a [`disk::Disk`] and is tested on the host;
 //! `main.rs` only binds it to UEFI (Block I/O, `LoadImage`, `StartImage`). The slot table,
@@ -24,10 +26,16 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
 
+pub mod anchor;
 pub mod boot;
 pub mod disk;
 pub mod floor;
 pub mod image;
 pub mod msg;
+/// The lines of the floor anchor and the rescue floor (a message file of their own).
+#[path = "msg/anker.rs"]
+pub mod msg_anker;
+pub mod rescue;
 pub mod sig;
+pub mod tpm;
 pub use ultar_verity::pe;

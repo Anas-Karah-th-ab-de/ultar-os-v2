@@ -7,10 +7,12 @@
 
 Secure Boot runs use OVMF_CODE_4M.secboot.fd (SMM) with a copy of the variable store that has our PK/KEK/db
 enrolled; the rollback runs keep ONE writable copy of the variable store across starts, as a device keeps its
-NVRAM. The TPM run needs swtpm (skipped with a line when missing)."""
+NVRAM. The TPM runs need swtpm (skipped with a line when missing); the TPM anchor of the floor keeps ONE swtpm
+state across its starts, read and changed between them with tpmnv.py."""
 import json, os, re, shutil, subprocess, sys, time, hashlib
 
 import startbild as sb  # same argv[1], argv[2]: work dir and uverity-mk
+import tpmnv
 
 W, MK, KEYS = sys.argv[1], sys.argv[2], sys.argv[3]
 SB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "secureboot", "sb.sh")
@@ -71,16 +73,32 @@ def boot(img, vars_, until, code=CODE, secure=False, tpm=None, timeout=300):
     return text
 
 
-def floor_var(vars_):
-    """(attributes, value) of UltarKernelFloor in the variable store, or None."""
+def loader_var(vars_, name):
+    """(attributes, data) of the loader's variable `name` in the variable store, or None."""
     out = vars_ + ".json"
     subprocess.run(["virt-fw-vars", "-i", vars_, "--output-json", out], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for v in json.load(open(out))["variables"]:
-        if v["name"] == "UltarKernelFloor" and v["guid"] == VENDOR:
-            data = bytes.fromhex(v["data"])
-            return v["attr"], int.from_bytes(data, "little") if len(data) == 8 else data.hex()
+        if v["name"] == name and v["guid"] == VENDOR:
+            return v["attr"], bytes.fromhex(v["data"])
     return None
+
+
+def floor_var(vars_):
+    """(attributes, value) of UltarKernelFloor in the variable store, or None."""
+    found = loader_var(vars_, "UltarKernelFloor")
+    if found is None:
+        return None
+    attr, data = found
+    return attr, int.from_bytes(data, "little") if len(data) == 8 else data.hex()
+
+
+def rescue_var(vars_):
+    """(attributes, version) of UltarRescueFloor (48 bytes: version, size, fingerprint), or None."""
+    found = loader_var(vars_, "UltarRescueFloor")
+    if found is None or len(found[1]) != 48:
+        return found
+    return found[0], int.from_bytes(found[1][:8], "little")
 
 
 def with_floor(src, dst, attr, value):
@@ -153,6 +171,8 @@ def rollback():
     log = boot(sb.build("r1", lab, k7, sb.KERNEL, sb.table()), v, r"\[boot\] slot a")
     check("floor: confirmed v7 starts and raises the floor", "[boot] slot a" in log
           and "rollback floor raised to 7" in log, log[-400:])
+    check("floor: without a TPM the loader says the floor is only in the UEFI variable",
+          "no TPM - the rollback floor is only in the UEFI variable" in log, log[-400:])
     check("floor: variable NV|BS (no runtime access) = 7", floor_var(v) == (3, 7), str(floor_var(v)))
     # 2) an older signed kernel (v5) in the default slot: refused, the confirmed slot B (v7) starts
     log = boot(sb.build("r2", lab, k5, k7, sb.table(a="bs", b="bs")), v, r"\[boot\] slot [ab]")
@@ -176,15 +196,12 @@ def rollback():
           and floor_var(f) == (3, 7), f"{floor_var(f)} {log[-300:]}")
 
 
-def tpm(vars_sb, loader_sb):
-    if not shutil.which("swtpm"):
-        print("skip  TPM measurement (swtpm missing)")
-        return
-    probe_src = os.path.join(W, "tpm-probe.efi")
-    probe = image("probe-k7.efi", 7, src=probe_src)
-    st = os.path.join(W, "tpm")
+def tpm_boot(img, vars_, until, st, timeout=300):
+    """`boot` under Secure Boot with a swtpm on the state directory `st` (kept across starts)."""
     os.makedirs(st, exist_ok=True)
     sock = os.path.join(st, "sock")
+    if os.path.exists(sock):
+        os.unlink(sock)
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl", f"type=unixio,path={sock}",
                            "--flags", "startup-clear", "--terminate"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -192,12 +209,21 @@ def tpm(vars_sb, loader_sb):
             break
         time.sleep(0.1)
     try:
-        img = sb.build("t1-tpm", loader_sb, probe, sb.KERNEL, sb.table())
-        v = shutil.copy(vars_sb, os.path.join(W, "t1-vars.fd"))
-        log = boot(img, v, r"TPM-PROBE: END", code=CODE_SB, secure=True, tpm=sock, timeout=240)
+        return boot(img, vars_, until, code=CODE_SB, secure=True, tpm=sock, timeout=timeout)
     finally:
         sw.kill()
         sw.wait()
+
+
+def tpm(vars_sb, loader_sb):
+    if not shutil.which("swtpm"):
+        print("skip  TPM measurement (swtpm missing)")
+        return
+    probe_src = os.path.join(W, "tpm-probe.efi")
+    probe = image("probe-k7.efi", 7, src=probe_src)
+    img = sb.build("t1-tpm", loader_sb, probe, sb.KERNEL, sb.table())
+    v = shutil.copy(vars_sb, os.path.join(W, "t1-vars.fd"))
+    log = tpm_boot(img, v, r"TPM-PROBE: END", os.path.join(W, "tpm"), timeout=240)
     pe_len = os.path.getsize(probe) - 256  # the start-image trailer (UKS2)
     digest = hashlib.sha256(open(probe, "rb").read()[:pe_len]).hexdigest()
     ev = re.findall(r"TPM-PROBE event pcr=00000009 type=0000000d sha256=([0-9a-f]{64}) data=(\S*)", log)
@@ -209,6 +235,69 @@ def tpm(vars_sb, loader_sb):
     check("TPM: PCR 9 = extend(0, digest)", m is not None and m.group(1) == want, f"{m and m.group(1)} != {want}")
 
 
+def tpm_floor_of(st):
+    with tpmnv.Tpm(st) as t:
+        return t.floor()
+
+
+def tpm_anchor(vars_sb, loader_sb):
+    """The floor anchored in the TPM (B-02) and the rescue image's own floor (B-03)."""
+    if not shutil.which("swtpm"):
+        print("skip  TPM anchor of the floor (swtpm missing)")
+        return
+    st = os.path.join(W, "tpm-floor")
+    k5, k7 = image("a-k5.efi", 5), image("a-k7.efi", 7)
+    r5, r7 = image("a-r5.efi", 5, role="rescue"), image("a-r7.efi", 7, role="rescue")
+    v = shutil.copy(vars_sb, os.path.join(W, "a-vars.fd"))
+    # 1) new device with a TPM: indices made with floor 0, the confirmed v7 raises both halves; RESCUE.EFI v7 beside
+    img = sb.build("a1", loader_sb, k7, sb.KERNEL, sb.table(), r7)
+    log = tpm_boot(img, v, r"\[boot\] slot a", st)
+    t = tpm_floor_of(st)
+    check("TPM floor: new device, indices made, confirmed v7 raises the floor in the TPM too",
+          "[boot] slot a" in log and "rollback floor anchored in the TPM: 0" in log
+          and "rollback floor raised to 7" in log and t is not None and t["floor"] == 7
+          and floor_var(v) == (3, 7), f"{t} {log[-400:]}")
+    check("TPM floor: counter TPM_NT_COUNTER, base written and locked (attributes)", t is not None
+          and t["counter_attrs"] == 0x22060014 and t["base_attrs"] == 0x22062804, str(t))
+    check("rescue floor: raised to the signed version of RESCUE.EFI (7) at the confirmed start",
+          "rescue floor raised to 7" in log and rescue_var(v) == (3, 7), f"{rescue_var(v)} {log[-300:]}")
+    first = sb.loader_us(log)
+    # the same start again: RESCUE.EFI unchanged, only its ends are read (fingerprint)
+    log = tpm_boot(img, v, r"\[boot\] slot a", st)
+    again = sb.loader_us(log)
+    check("rescue floor: an unchanged RESCUE.EFI is not checked again, nothing raised",
+          "[boot] slot a" in log and "rescue floor raised" not in log and "anchored" not in log, log[-300:])
+    # 2) variable store cleared (a fresh copy with only the Secure Boot keys): v5 refused, variable restored
+    v2 = shutil.copy(vars_sb, os.path.join(W, "a-vars2.fd"))
+    img = sb.build("a2", loader_sb, k5, k7, sb.table(a="bs", b="bs"), r7)
+    log = tpm_boot(img, v2, r"\[boot\] slot [ab]|no system slot", st)
+    check("TPM floor: variable store cleared, older v5 still refused, confirmed B starts", older(log, "kernel-a")
+          and "[boot] slot b" in log and "[boot] slot a" not in log, log[-400:])
+    check("TPM floor: ... and the variable is restored from the TPM (7)", "rollback floor restored from the TPM: 7"
+          in log and floor_var(v2) == (3, 7), f"{floor_var(v2)} {log[-300:]}")
+    # 3) TPM indices removed (root with the empty owner authorization): v5 refused, indices made again
+    with tpmnv.Tpm(st) as tp:
+        removed = tp.remove()
+    log = tpm_boot(img, v2, r"\[boot\] slot [ab]|no system slot", st)
+    t = tpm_floor_of(st)
+    check("TPM floor: indices removed, older v5 still refused (variable), confirmed B starts", removed == [0, 0]
+          and older(log, "kernel-a") and "[boot] slot b" in log, f"{removed} {log[-400:]}")
+    check("TPM floor: ... and the indices are made again with floor 7", "rollback floor anchored in the TPM: 7" in log
+          and t is not None and t["floor"] == 7, f"{t} {log[-300:]}")
+    # 4) both slots older than the floor, an older genuinely signed RESCUE.EFI (v5): refused (B-03)
+    img = sb.build("a4", loader_sb, k5, k5, sb.table(a="bs", b="bs"), r5)
+    log = tpm_boot(img, v2, r"no system slot can be started|\[boot\]", st, timeout=240)
+    check("rescue floor: an older signed RESCUE.EFI (v5) is refused",
+          "RESCUE.EFI not started - older than the confirmed release (older-than-floor)" in log
+          and "starting rescue mode" not in log and "[boot]" not in log, log[-400:])
+    img = sb.build("a5", loader_sb, k5, k5, sb.table(a="bs", b="bs"), r7)
+    log = tpm_boot(img, v2, r"no system slot can be started|\[boot\] RETTUNGSMODUS", st, timeout=240)
+    check("rescue floor: RESCUE.EFI of the floor's version (7) starts", "[boot] RETTUNGSMODUS" in log, log[-400:])
+    if first is not None and again is not None:
+        print(f"TPM-MESSUNG: loader entry -> StartImage with TPM anchor: first start with RESCUE.EFI checked "
+              f"{first / 1000:.0f} ms, again (fingerprint only) {again / 1000:.0f} ms (QEMU TCG)")
+
+
 def run():
     vars_sb = os.path.join(W, "vars-sb.fd")
     subprocess.run(["bash", SB, "vars", KEYS, vars_sb], check=True, stdout=subprocess.DEVNULL)
@@ -216,6 +305,7 @@ def run():
     secure_boot(vars_sb, loader_sb)
     rollback()
     tpm(vars_sb, loader_sb)
+    tpm_anchor(vars_sb, loader_sb)
     n, bad_n = len(sb.RESULTS), sb.RESULTS.count(False)
     print(f"SECUREBOOT: ALLES OK ({n} checks)" if bad_n == 0 else f"SECUREBOOT: FEHLER ({bad_n} of {n} checks)")
     return 0 if bad_n == 0 else 1

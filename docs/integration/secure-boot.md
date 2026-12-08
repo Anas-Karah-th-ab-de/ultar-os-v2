@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 18 checks, 2026-12-07; not run on a device)
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-tpm-floor`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 29 checks, 2026-12-08; not run on a device)
 
 ## Purpose
 
@@ -8,7 +8,8 @@ The A/B loader checks every image it starts (`boot-ab.md`, start-image signature
 itself: whoever could write `ULTAR-EFI` could replace it. UEFI Secure Boot closes that gap: the firmware starts
 only programs signed (Authenticode) with a certificate in its `db`, and Ultar enrols **its own** keys (PK, KEK, db;
 no Microsoft keys). Besides, the loader measures every image it starts into the TPM (PCR 9), so that what ran can be
-proved afterwards (sealing, attestation). ROADMAP-SECURITY S8, OFFEN-PLAN P3.1.
+proved afterwards (sealing, attestation), and anchors its rollback floor in two TPM NV indices (`boot-ab.md`).
+ROADMAP-SECURITY S8, OFFEN-PLAN P3.1, P3.3.
 
 ## Structure
 
@@ -16,7 +17,9 @@ proved afterwards (sealing, attestation). ROADMAP-SECURITY S8, OFFEN-PLAN P3.1.
 |---|---|
 | `tools/secureboot/sb.sh` | `keys <dir>`: PK, KEK, db (RSA 2048, self-signed X.509, 10 years, `openssl`) + owner GUID; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`); `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`). |
 | `target/secureboot-dev/` | development keys, made per build tree on first use by `secureboot.sh` (`SB_KEYS=` another directory); `target/` is ignored by git, the keys are never committed. |
-| `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the image bytes into PCR 9, event type `EV_IPL`, event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`; also the rollback floor variable (`boot-ab.md`). |
+| `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the image bytes into PCR 9, event type `EV_IPL`, event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`; `submit`: raw TPM 2.0 commands through `SubmitCommand`; also the floor variables (`boot-ab.md`). |
+| `kernel/ultar-loader/src/tpm.rs`, `anchor.rs`, `nvfloor.rs` | the TPM anchor of the rollback floor: NV counter `0x0180554C` + locked base `0x0180554D` in the owner hierarchy, commands marshalled by hand (`TPM2_NV_ReadPublic/DefineSpace/UndefineSpace/Increment/Read/Write/WriteLock`, password session with empty password); decision and limits in `boot-ab.md`. |
+| `tools/kern-test/tpmnv.py` | test helper: reads and removes those indices in the swtpm state between two QEMU starts (raw commands, no tpm2-tools). |
 | `kernel/ultar-loader/src/main.rs` | `load`: a `LoadImage` refused by the firmware is printed (`<what> not started - refused by the firmware (access-denied\|security-violation\|load-error)`); `measure` before each `LoadImage` of a slot kernel and of `RESCUE.EFI`. |
 | `kernel/ultar-loader/src/probe.rs` (bin `tpm-probe`, feature `probe`) | test program only: started by the loader in place of a kernel, prints PCR 9 (`TPM2_PCR_Read` through `SubmitCommand`) and the PCR 9 events of the TCG 2 event log. |
 | `tools/kern-test/secureboot.sh`, `secureboot.py` | the QEMU gate (below), called from `tools/kern-test/ci.sh` after `startbild-signatur.sh` (`SECUREBOOT=0` skips it). |
@@ -46,6 +49,12 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 * TPM: when the firmware offers `EFI_TCG2_PROTOCOL`, the loader extends PCR 9 with SHA-256 of each image before
   `LoadImage` (the firmware measures the loaded image into PCR 4 as well). No TPM → nothing measured, the start
   goes on; a failed measurement does not stop the start (the TPM proves, it does not decide).
+* TPM anchor of the floor (`boot-ab.md`): here the TPM does decide – the floor in force is the higher of the UEFI
+  variable and counter − base. Secure Boot is what makes the anchor worth having: without it any boot program
+  could clear the variable store and run TPM commands (the owner authorization is empty); with it only
+  Ultar-signed programs run before the OS, so lowering the floor needs the firmware setup ("clear TPM" + "reset
+  variables", or switching the TPM off + resetting variables) – physical access, closed only by a setup password.
+  The anchor works without Secure Boot too, against a running system that clears only one half.
 * **Not built:** enrolment on a device (KeyTool / firmware setup / `efi-updatevar` from the running system in
   setup mode) and its guide; signing in the release pipeline (`tools/release/`, `vps/sign-verity.sh` sign only the
   trailer); the installation medium boots its kernel directly as `BOOTX64.EFI` without Authenticode; key rotation
@@ -58,7 +67,7 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 | Check | Result |
 |---|---|
-| `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
+| `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-08: `SECUREBOOT: ALLES OK (29 checks)` in 87 s with the kernel built – as below, plus 1 rollback check (line without a TPM) and 10 checks of the TPM anchor and the rescue floor (swtpm state kept across starts; `boot-ab.md`). 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
 
 ## Open
 
@@ -67,5 +76,6 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 ## History
 
+* 2026-12-08: TPM anchor of the rollback floor (NV counter + locked base) and the rescue floor (audit B-02, B-03).
 * 2026-12-07: first version (own keys, signed loader, TPM measurement of the loader, QEMU gate).
 * 2026-12-08: start-image trailer `UKS2` (256 bytes, certificate chain to a start root, `boot-ab.md`); `secureboot.sh` 18/18 again.

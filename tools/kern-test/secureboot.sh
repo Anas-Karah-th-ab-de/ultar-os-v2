@@ -9,10 +9,13 @@
 #   UEFI variable UltarKernelFloor (NV|BS, no runtime access), an older signed kernel is refused and the
 #   confirmed other slot starts, a trial does not raise it, a variable made at runtime is replaced ·
 #   TPM (swtpm; skipped without it): the loader measures the started image into PCR 9 (EV_IPL), checked by
-#   the test program tpm-probe against SHA-256 of the image and the PCR value.
+#   the test program tpm-probe against SHA-256 of the image and the PCR value · TPM anchor of the floor (one
+#   swtpm state across starts, read and changed between them by tpmnv.py): a confirmed start raises the NV
+#   counter too, a cleared variable store or removed TPM indices alone do not let an older kernel start and are
+#   restored · rescue floor: RESCUE.EFI raises it at a confirmed start, an older signed RESCUE.EFI is refused.
 # Verdict line: "SECUREBOOT: ALLES OK (<n> checks)" or "SECUREBOOT: FEHLER …". Exit code 0 only when all passed.
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, python3, openssl, sbsigntool,
-# python3-virt-firmware; swtpm for the TPM part. About 12 starts (a few minutes under TCG).
+# python3-virt-firmware; swtpm for the TPM part. About 19 starts (about 1.5 minutes under TCG).
 # KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: development keys (default
 # target/secureboot-dev, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail

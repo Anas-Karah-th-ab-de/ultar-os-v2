@@ -6,15 +6,18 @@
 //! Every image is checked before `LoadImage`: its start-image signature (`ultar_verity::kernsig`)
 //! over exactly the bytes in memory that the firmware then gets; a refused image is not started
 //! and a line says why (`msg::refused`).
-//! Rescue: `\EFI\ULTAR\RESCUE.EFI` on the start partition if present and signed as the rescue
-//! image (started with `ultar.rescue=1`), otherwise a message and a return to the firmware, which
-//! goes on with its next boot option (installation medium).
+//! Rescue: `\EFI\ULTAR\RESCUE.EFI` on the start partition if present, signed as the rescue
+//! image and not below the rescue floor (started with `ultar.rescue=1`), otherwise a message and a
+//! return to the firmware, which goes on with its next boot option (installation medium).
+//! Rollback floor: variable + TPM anchor at entry (`nvfloor::start`), raised at a confirmed start
+//! together with the rescue floor (`nvfloor::rescue_look`).
 #![no_std]
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 mod blockio;
 mod firmware;
+mod nvfloor;
 mod uefi;
 
 use blockio::{path_bytes, BootDisk};
@@ -29,7 +32,7 @@ use ultar_loader::msg::{self, Why};
 use ultar_loader::sig;
 use ultar_slots::layout::{BootOptions, KERNEL_IMAGE_MAX_BYTES, OPTIONS_MAX};
 use ultar_slots::Slot;
-use ultar_verity::kernsig::{Role, Signed, TRAILER_LEN};
+use ultar_verity::kernsig::{Signed, TRAILER_LEN};
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -78,6 +81,8 @@ struct Ctx {
     scratch: Pages,
     /// The rollback floor read at entry (P3.3), raised by a confirmed start.
     floor: Floor,
+    /// Its TPM half, when there is a TPM and the anchor is in order (`nvfloor`).
+    anchor: Option<nvfloor::Anchor>,
 }
 
 /// Prints why `what` is not started.
@@ -127,8 +132,13 @@ fn slot_name(slot: Slot) -> &'static str {
 /// The rollback floor for a kernel of `signed.version` (P3.3): `false` = not started. A confirmed
 /// start of a newer kernel raises the floor first.
 fn admit(ctx: &mut Ctx, what: &str, signed: &Signed, confirmed: bool) -> bool {
+    let anchor = &mut ctx.anchor;
     let gate = floor::gate(&mut ctx.floor, signed.version, confirmed, &mut |v| {
-        firmware::write_floor(v)
+        let stored = firmware::write_floor(v);
+        if let Some(a) = anchor.as_mut() {
+            a.raise(v);
+        }
+        stored
     });
     let mut digits = [0u8; 20];
     let mut buf = [0u8; 512];
@@ -226,6 +236,9 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
         uefi::unload_image(child);
         return;
     }
+    if start.confirmed {
+        nvfloor::rescue_look(ctx.esp, RESCUE_PATH);
+    }
     let opts = BootOptions {
         slot: Some(start.slot),
         trial: start.trial,
@@ -249,36 +262,54 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
 
 const RESCUE_PATH: &str = "\\EFI\\ULTAR\\RESCUE.EFI";
 
-/// Starts the rescue image if it is there and signed as such; otherwise prints `text` and returns
-/// to the firmware.
+/// Starts the rescue image of `len` bytes in `pages` if its signature is valid and its version is not
+/// below the rescue floor (`ultar_loader::rescue`); returns only when it was not started.
+fn start_rescue(
+    image: Handle,
+    esp: Handle,
+    disk_guid: Option<[u8; 16]>,
+    mut pages: Pages,
+    len: usize,
+) -> Option<Status> {
+    let bytes = &pages.bytes()[..len];
+    let signed = match nvfloor::check_rescue(bytes, len) {
+        Ok(signed) => signed,
+        Err(e) => {
+            refuse("RESCUE.EFI", e.text());
+            return None;
+        }
+    };
+    if let Err(e) = nvfloor::rescue_admit(signed.version) {
+        refuse_for("RESCUE.EFI", Why::Older, e.text());
+        return None;
+    }
+    let rescue_image = &bytes[..signed.len];
+    measure(rescue_image, "rescue", signed.version);
+    let child = load(image, esp, RESCUE_PATH, "RESCUE.EFI", rescue_image)?;
+    drop(pages);
+    let opts = BootOptions {
+        disk: disk_guid,
+        rescue: true,
+        ..BootOptions::default()
+    };
+    if set_options(child, &opts) {
+        uefi::print(msg::RESCUE);
+        return Some(uefi::start_image(child));
+    }
+    uefi::unload_image(child);
+    None
+}
+
+/// Starts the rescue image if it is there, signed as such and not below its floor; otherwise prints
+/// `text` and returns to the firmware.
 fn rescue(image: Handle, esp: Handle, disk_guid: Option<[u8; 16]>, text: &str) -> Status {
     let max = KERNEL_IMAGE_MAX_BYTES as usize + TRAILER_LEN;
     match uefi::read_file(esp, RESCUE_PATH, max) {
         Err(FileError::NotFound) => {}
         Err(FileError::Unusable) => refuse("RESCUE.EFI", "read-error"),
-        Ok((mut pages, len)) => {
-            let bytes = &pages.bytes()[..len];
-            let checked = img::extent(bytes, len as u64, 1)
-                .and_then(|ext| img::check(bytes, ext, Role::Rescue, sig::keys().as_slice()));
-            match checked {
-                Err(e) => refuse("RESCUE.EFI", e.text()),
-                Ok(signed) => {
-                    let rescue_image = &bytes[..signed.len];
-                    measure(rescue_image, "rescue", signed.version);
-                    if let Some(child) = load(image, esp, RESCUE_PATH, "RESCUE.EFI", rescue_image) {
-                        drop(pages);
-                        let opts = BootOptions {
-                            disk: disk_guid,
-                            rescue: true,
-                            ..BootOptions::default()
-                        };
-                        if set_options(child, &opts) {
-                            uefi::print(msg::RESCUE);
-                            return uefi::start_image(child);
-                        }
-                        uefi::unload_image(child);
-                    }
-                }
+        Ok((pages, len)) => {
+            if let Some(status) = start_rescue(image, esp, disk_guid, pages, len) {
+                return status;
             }
         }
     }
@@ -313,7 +344,7 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         Ok(p) => p,
         Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
-    let floor = firmware::read_floor(scratch.bytes()).floor;
+    let (floor, anchor) = nvfloor::start(scratch.bytes());
     let mut ctx = Ctx {
         image,
         esp,
@@ -321,6 +352,7 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         parts,
         scratch,
         floor,
+        anchor,
     };
     let _why = boot::run(&mut disk, &parts, block.bytes(), &mut |d, s| {
         start_slot(&mut ctx, d, s)
