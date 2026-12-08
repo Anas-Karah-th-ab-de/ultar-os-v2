@@ -426,3 +426,29 @@ fn a_components_files_are_served_from_any_byte_and_nothing_else_is() {
     s.server.down.store(true, Ordering::SeqCst);
     assert_eq!(read(archive, 0, 10), Err(FetchError::Unreachable));
 }
+
+/// B-06: the server's list of revoked keys reaches the publish directory as it is (the
+/// launcher verifies it); without one nothing is written.
+#[test]
+fn the_list_of_revoked_keys_is_published_for_the_launcher() {
+    let s = setup();
+    s.source.load().unwrap();
+    assert!(!s.shared.join("ultar-revoked.list").exists());
+    {
+        let mut files = s.server.files.lock().unwrap();
+        files.insert(
+            "ultar-revoked.list".into(),
+            b"ultar-revoked 1\nserial=1\n".to_vec(),
+        );
+        files.insert("ultar-revoked.list.sig".into(), b"id\nsig".to_vec());
+    }
+    s.source.load().unwrap();
+    assert_eq!(
+        std::fs::read(s.shared.join("ultar-revoked.list")).unwrap(),
+        b"ultar-revoked 1\nserial=1\n"
+    );
+    assert_eq!(
+        std::fs::read(s.shared.join("ultar-revoked.list.sig")).unwrap(),
+        b"id\nsig"
+    );
+}

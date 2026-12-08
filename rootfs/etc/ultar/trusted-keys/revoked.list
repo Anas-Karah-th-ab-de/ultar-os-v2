@@ -1,1 +1,3 @@
 # Revoked keys: one line "revoke <hex public key>" each (server/ultar-signd/SIGNING.md §5).
+# Shipped with the image; ultar-pkg, the launcher (install and start) and the store's catalogue
+# check refuse every key named here. Newer revocations arrive as the signed list (ultar_pkg::revoke).

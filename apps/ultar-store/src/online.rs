@@ -142,6 +142,23 @@ impl OnlineCatalogSource {
         }
     }
 
+    /// Copies the server's signed list of revoked keys (`ultar-revoked.list` and its `.sig`)
+    /// into the publish directory, where the launcher takes it over – only if its signature
+    /// verifies against a system key and it is newer (`ultar_pkg::revoke`, B-06). The Store
+    /// does not judge it: best effort, and a server without the list changes nothing.
+    fn publish_revocations(&self) {
+        use ultar_pkg::revoke::{CANDIDATE_FILE, MAX_LIST_BYTES, SIG_SUFFIX};
+        let sig_name = format!("{CANDIDATE_FILE}{SIG_SUFFIX}");
+        let Ok(body) = self.fetch_small(CANDIDATE_FILE, MAX_LIST_BYTES) else {
+            return;
+        };
+        let Ok(blob) = self.fetch_small(&sig_name, MAX_SIG_BYTES) else {
+            return;
+        };
+        let _ = write_atomic(&self.shared, &sig_name, &blob)
+            .and_then(|()| write_atomic(&self.shared, CANDIDATE_FILE, &body));
+    }
+
     /// Fetches and verifies; `Ok(None)` when the server cannot be reached.
     fn load_remote(&self) -> Result<Option<LoadedCatalog>, SourceError> {
         let sig_name = format!("{CATALOG_FILE}{CATALOG_SIG_SUFFIX}");
@@ -170,6 +187,7 @@ impl OnlineCatalogSource {
             let _ = write_atomic(&self.shared, &sig_name, blob.as_bytes())
                 .and_then(|()| write_atomic(&self.shared, CATALOG_FILE, &body));
         }
+        self.publish_revocations();
         self.remember(&catalog);
         Ok(Some(LoadedCatalog {
             catalog,

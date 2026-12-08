@@ -168,9 +168,24 @@ in `accept_missing` (shipped: empty).
 ### Installing a package piece by piece
 
 The launcher does not read a package into memory as a whole. `src/install.rs` checks the signature and unpacks
-through `ultar_pkg::open_stream_watched` in pieces of 64 KiB; the largest package is `MAX_PACKAGE` = 1 GiB. The
+through `ultar_pkg::open_stream_revoked` in pieces of 64 KiB; the largest package is `MAX_PACKAGE` = 1 GiB. The
 service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). The command `upkg` and
 `ultar_pkg::open_signed` / `install_at` still read a package whole.
+
+### Revoked keys (`src/revoked.rs`, B-06)
+
+Before every installation and every start the launcher reads the revoked keys (`ultar_pkg::revoke`,
+`server/ultar-signd/SIGNING.md` §5): the image's `<store_keys>/revoked.list` and the signed list in force
+`<state_dir>/revoked.list`. First it takes over a newer signed list the Store published
+(`<publish_root>/store/ultar-revoked.list` + `.sig`) – only if a system key that is not revoked signed it, its
+serial is larger and it keeps every revocation; otherwise the list in force stays. A package signed by a revoked
+key is refused (`launcher.error.revoked`), and so is the start (also the automatic restart) of an installed app
+whose recorded signer is revoked; apps from other systems have no key and are not affected. A list in force that
+no longer verifies refuses every installation and start (`launcher.error.revocation_list`, fail closed). Instances
+already running are not stopped. Evidence: Linux, 2026-12-08 – `tests/review_attacks.rs`
+`a_revoked_store_key_neither_installs_nor_starts` (a list signed with the store key is ignored; after the signed
+list: store package refused, store app does not start, system app starts; an older list does not bring the key
+back).
 
 ### Size of an app and room on the device
 
@@ -558,6 +573,7 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.
 - see OFFEN-PLAN 2.7.
+- see OFFEN-PLAN P3.4 – apps of a key revoked while they run keep running until they end.
 
 ## History
 

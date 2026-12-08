@@ -54,7 +54,7 @@ Diese Prüfung bewertet, was **nachgewiesen** ist, nicht was nur gebaut ist. Die
 | ID | Bereich | Befund | Beleg |
 |---|---|---|---|
 | B-04 | Anti-Rollback | System-Floor liegt in `/data/ultar/update/state/rollback.a\|b` ohne Integritätsschutz; fehlen beide Dateien, gilt 0. | `ultar-verity/src/floor.rs:32–38` |
-| B-06 | Schlüssel | `ultar-pkg` und Launcher werten `revoked.list` nicht aus; keine Ablaufdaten für Store-, OS-, System-Schlüssel. | `docs/integration/SIGNING.md:80,88` |
+| B-06 | Schlüssel | ~~`ultar-pkg` und Launcher werten `revoked.list` nicht aus~~ – geschlossen 08.12.2026 (Zweig `offen/p3-widerruf`, Belegstufe Linux: Abbild-Liste und signierte Liste mit steigender Nummer, Ablehnung bei Installation und Start, `server/ultar-signd/SIGNING.md` §5); offen: keine Ablaufdaten für Store-, OS-, System-Schlüssel. | `docs/integration/SIGNING.md:80,88` |
 | B-08 | Release | `publish-release.sh` veröffentlicht jede übergebene Datei, auch `*-vmware-PRIVATE.zip` mit Laborlader, `verity-labor`-Kern und voreingestelltem Konto. | `build-release.sh:68–71`, `publish-release.sh:17–26` |
 | B-09 | TPM | PCR 9 misst nur Kern und RESCUE.EFI, nicht Startoptionen, Slot-Tabelle, Verity-Root; kein Sealing, keine Attestation; Messfehler blockiert den Start nicht. | Lader `firmware.rs` (`measure`), `secure-boot.md` |
 | K-04 | W^X | Erste 2 MiB und EFI-Runtime-Bereiche bleiben W+X; ohne NX läuft der Kern ohne W^X weiter (nur Meldung); 1-GiB-Seiten übersprungen. | `kernel/ultar-kern/src/paging/wx.rs:123–141` |

@@ -39,6 +39,12 @@ pub enum PackageError {
     /// Not enough free space for its program: found before unpacking, or the device ran
     /// full on the way. Nothing of it stays.
     NoSpace,
+    /// The key that signed it is revoked (`revoked.list`, [`crate::revoked`]): it is not
+    /// installed, and an installed app of that key does not start.
+    Revoked,
+    /// The list of revoked keys in force cannot be read or does not verify: nothing is
+    /// installed or started until a valid list replaces it (fail closed).
+    RevocationList,
 }
 
 /// Why a request was refused.
@@ -118,6 +124,8 @@ impl LaunchError {
             Self::Package(PackageError::Payload) => "launcher.error.payload",
             Self::Package(PackageError::Program) => "launcher.error.program",
             Self::Package(PackageError::NoSpace) => "launcher.error.no_space",
+            Self::Package(PackageError::Revoked) => "launcher.error.revoked",
+            Self::Package(PackageError::RevocationList) => "launcher.error.revocation_list",
             Self::Platform(_) => "launcher.error.platform",
             Self::Limit => "launcher.error.limit",
             Self::StartFailed => "launcher.error.start_failed",
