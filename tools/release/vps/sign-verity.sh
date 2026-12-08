@@ -21,11 +21,17 @@
 # medium (publish-release.sh calls it for the installer .img.xz and its VMware .zip). The bytes of the file change:
 # the update manifest's digest must be made afterwards (publish-update.sh does that).
 # Start images (docs/integration/boot-ab.md, "Start-image signature"): the A/B loader starts a slot's kernel and
-# \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature of the update key (uverity-mk kern-sign: a 128-byte
-# trailer behind the PE image). `kernel` signs a kernel file (the file grows by 128 bytes; publish-update.sh makes
-# the manifest's size and digest anew); `installer` signs the medium's partition ultar-kernel (copied into slot A)
-# and RESCUE.EFI on its ULTAR-EFI (copied to the installed start partition; needs mtools). Each is checked with the
-# release key built into the tool afterwards (`kern-check`), the key a release loader trusts.
+# \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature (uverity-mk kern-sign: a 256-byte trailer UKS2
+# behind the PE image, signed by a subkey whose certificate chains to a root built into the loader). `kernel` signs
+# a kernel file (the file grows by 256 bytes; publish-update.sh makes the manifest's size and digest anew);
+# `installer` signs the medium's partition ultar-kernel (copied into slot A) and RESCUE.EFI on its ULTAR-EFI (copied
+# to the installed start partition; needs mtools). Each is checked with the roots built into the tool afterwards
+# (`kern-check`), the roots a release loader trusts.
+# Start-image key per role (<role> = kernel or rescue; docs/integration/secure-boot.md, "Key ceremony"):
+#   BOOT_KEY=<secret> BOOT_CERT=<128-byte certificate>   explicitly (both roles of one run);
+#   else $BOOT_DIR/<role>.secret + $BOOT_DIR/<role>.cert when both are there (BOOT_DIR default /var/lib/ultar-sign/boot:
+#   the subkey and the certificate the offline root issued; the root never comes onto this server);
+#   else, as before, the update key certifying itself – valid only while it is itself a root (boot-root.ed25519).
 set -eu
 SECRET=${VERITY_SECRET:-/var/lib/ultar-sign/update/update.secret}
 fail() { echo "SIGN-VERITY: FEHLER ($*)" >&2; exit 1; }
@@ -46,7 +52,17 @@ sign_area() {
 # sign_start <uverity-mk> <file> <role> <version> [--part <name>]: start-image signature, then the loader's check
 sign_start() {
   SMK=$1; SF=$2; SROLE=$3; SVER=$4; shift 4
-  "$SMK" kern-sign --image "$SF" "$@" --role "$SROLE" --version "$SVER" --key "$SECRET" >/dev/null || fail "start-image signature of $SF ($SROLE)"
+  SKEY=${BOOT_KEY:-}; SCERT=${BOOT_CERT:-}
+  BD=${BOOT_DIR:-/var/lib/ultar-sign/boot}
+  if [ -z "$SKEY$SCERT" ] && [ -r "$BD/$SROLE.secret" ] && [ -r "$BD/$SROLE.cert" ]; then SKEY=$BD/$SROLE.secret; SCERT=$BD/$SROLE.cert; fi
+  [ -n "$SKEY" ] || SKEY=$SECRET
+  [ -r "$SKEY" ] || fail "no start-image key $SKEY"
+  if [ -n "$SCERT" ]; then
+    [ -r "$SCERT" ] || fail "no certificate $SCERT"
+    "$SMK" kern-sign --image "$SF" "$@" --role "$SROLE" --version "$SVER" --key "$SKEY" --cert "$SCERT" >/dev/null || fail "start-image signature of $SF ($SROLE, certificate $SCERT)"
+  else
+    "$SMK" kern-sign --image "$SF" "$@" --role "$SROLE" --version "$SVER" --key "$SKEY" >/dev/null || fail "start-image signature of $SF ($SROLE)"
+  fi
   "$SMK" kern-check --image "$SF" "$@" --role "$SROLE" >"$T/kcheck" || fail "$SF ($SROLE) does not pass the release loader's check"
   echo "SIGN-VERITY: OK ($SF: $(cat "$T/kcheck"))"
 }

@@ -138,7 +138,7 @@ def secure_boot(vars_sb, loader_sb):
     v = shutil.copy(vars_sb, os.path.join(W, "sb5-vars.fd"))
     log = boot(img, v, r"no system slot can be started|\[boot\]", code=CODE_SB, secure=True, timeout=240)
     check("Secure Boot: Authenticode alone is not enough, the loader refuses a foreign trailer",
-          sb.refused(log, "kernel-a", "unknown-key") and "[boot]" not in log, log[-400:])
+          sb.refused(log, "kernel-a", "unknown-root") and "[boot]" not in log, log[-400:])
 
 
 def older(log, what):
@@ -198,7 +198,7 @@ def tpm(vars_sb, loader_sb):
     finally:
         sw.kill()
         sw.wait()
-    pe_len = os.path.getsize(probe) - 128
+    pe_len = os.path.getsize(probe) - 256  # the start-image trailer (UKS2)
     digest = hashlib.sha256(open(probe, "rb").read()[:pe_len]).hexdigest()
     ev = re.findall(r"TPM-PROBE event pcr=00000009 type=0000000d sha256=([0-9a-f]{64}) data=(\S*)", log)
     check("TPM: the loader logged one EV_IPL event in PCR 9 for the kernel", len(ev) == 1

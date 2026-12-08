@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-07 · checked against `main` 00fa269e9 (branch `offen/p7-reproduzierbar`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -37,15 +37,44 @@ sign there → publish.
 * Their public halves are in the image: `rootfs/etc/ultar/trusted-keys/km-code-craft.ed25519` (store),
   `rootfs/etc/ultar/trusted-keys/system/km-code-craft.ed25519` (system apps),
   `rootfs/etc/ultar/update-keys/km-code-craft.ed25519` (system updates).
-* The same update key signs the start images the A/B loader checks before it starts them: the kernel of an
-  update (`publish-update.sh` → `sign-verity.sh kernel`) and, on an installation medium, its partition
-  `ultar-kernel` and `\EFI\ULTAR\RESCUE.EFI` (`publish-release.sh` → `sign-verity.sh installer`, needs mtools);
-  format and policy in `docs/integration/boot-ab.md` ("Start-image signature"). The release loader trusts only
-  this key (built in, `ULTAR-KENNUNG:LADER=PFLICHT`, `tools/release/check-loader.sh`); `make-vmware.sh` with
-  `INSTALLER_IMG` refuses a laboratory loader.
+* The start images the A/B loader checks before it starts them – the kernel of an update (`publish-update.sh` →
+  `sign-verity.sh kernel`) and, on an installation medium, its partition `ultar-kernel` and
+  `\EFI\ULTAR\RESCUE.EFI` (`publish-release.sh` → `sign-verity.sh installer`, needs mtools) – are signed by a
+  subkey whose certificate chains to a root built into the loader (`system/core/ultar-secure/keys/boot-root.ed25519`);
+  format and policy in `docs/integration/boot-ab.md` ("Start-image signature", "Certificate"). The release loader
+  trusts only those roots (`ULTAR-KENNUNG:LADER=PFLICHT`, `tools/release/check-loader.sh`); `make-vmware.sh` with
+  `INSTALLER_IMG` refuses a laboratory loader. **For now the root is the update key itself**, which also signs
+  directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
+  valid start images (SECURITY-AUDIT B-01 open).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
+
+### Key ceremony of the start chain
+
+Done by the owner on an offline machine (no network; the root's secret never leaves it except to an offline
+backup). Tools: `uverity-mk` built from the release commit (`cargo build --release -p ultar-verity --features
+werkzeug --bin uverity-mk`).
+
+1. **Root:** `uverity-mk kern-keygen --out root.secret` – prints the public key and its id. The public key replaces
+   the line in `system/core/ultar-secure/keys/boot-root.ed25519` (a second root may stand there as a reserve, at
+   most 8). Commit, build and release a new loader. A device keeps trusting the roots of the loader it runs, and the
+   updater does not replace the loader (role `boot`): devices installed before keep the update key as a root until
+   their loader is renewed (reinstallation; SECURITY-AUDIT B-05).
+2. **Subkey per role:** on the release server `uverity-mk kern-keygen --out /var/lib/ultar-sign/boot/kernel.secret`
+   (and `rescue.secret`; root, 0400); only the printed public key goes to the offline machine.
+3. **Certificate per subkey:** offline, `uverity-mk kern-cert --root root.secret --sub <public hex> --roles kernel
+   --from <N> --until <M> --out kernel.cert` (`--roles rescue` for the rescue subkey). `N..M` is the range of
+   release numbers (`rollback_index`) the subkey may sign; keep it short (for example the next few releases), since
+   a stolen subkey stays valid for that range on every device whose floor is not above it.
+4. **Only subkey + certificate on the server:** copy `kernel.cert`/`rescue.cert` to `/var/lib/ultar-sign/boot/`;
+   `sign-verity.sh` then signs with them (`BOOT_KEY`/`BOOT_CERT` override) and checks with the roots built into
+   `uverity-mk kern-check`.
+5. **Renewal:** before `M` is reached, a new subkey and certificate (steps 2–4). **Revocation:** the subkey's id
+   into `system/core/ultar-secure/keys/boot-revoked.keyids` (acts with the next loader); without a new loader only
+   the floor ends a subkey, once a device has started a release above `M`.
+
+SECURITY-AUDIT B-01 is closed only when the owner has done steps 1–4 and the update key is no longer a root.
 
 ### Store server
 
@@ -240,7 +269,7 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
 * see OFFEN-PLAN 8.2a – metered/unmetered from the network service.
 * see OFFEN-PLAN 2.15.
-* see OFFEN-PLAN P3.4 – the loader's keys (start-image signature) cannot be rotated.
+* see OFFEN-PLAN P3.4 – start chain: key ceremony by the owner; the loader's roots and revocation list change only with a new loader.
 
 ## History
 
@@ -254,3 +283,4 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
   (`sign-verity.sh kernel|installer`); not yet run on the release server.
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.
+* 2026-12-08: start chain root → subkey for start images, key ceremony described (not yet done by the owner).

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Start-image signature in QEMU (OFFEN-PLAN P3.2, P3.5, P3.7; docs/integration/boot-ab.md):
 # the A/B loader starts a slot's kernel and \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature
-# (uverity-mk kern-sign, Ed25519 of the release key; the laboratory loader also trusts the development key).
+# (uverity-mk kern-sign: trailer UKS2, Ed25519 of a subkey whose certificate chains to a built-in root; the
+# laboratory loader also trusts the development key as a root; P3.4).
 #   good kernel → starts · changed kernel → refused, the confirmed other slot starts · both slots refused →
 #   RESCUE.EFI starts (kernel in rescue mode) · rescue image changed too → message, back to the firmware ·
 #   changed kernel of a trial → its 3 attempts are spent, the old slot starts, the trial slot is given up ·
-#   the release loader refuses an image signed with the development key.
+#   the release loader refuses an image signed with the development key · a kernel of a certified subkey starts ·
+#   a subkey outside its version range and the certificate of a foreign root are refused.
 # Verdict line: "STARTBILD: ALLES OK (<n> checks)" or "STARTBILD: FEHLER …". Exit code 0 only when all passed.
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, python3. No system partition is
 # built: each start is followed up to the kernel's first line about the slot (about 1 minute under TCG).

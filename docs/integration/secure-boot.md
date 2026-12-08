@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-07 · checked against `main` 00fa269e9 (branch `offen/p3-secure-boot`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 18 checks, 2026-12-07; not run on a device)
+Status: 2026-12-08 · checked against `main` 4cad040e2 (branch `offen/p3-schluesselkette`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 18 checks, 2026-12-07; not run on a device)
 
 ## Purpose
 
@@ -24,15 +24,16 @@ proved afterwards (sealing, attestation). ROADMAP-SECURITY S8, OFFEN-PLAN P3.1.
 **Two signatures on one start image.** Under Secure Boot the firmware also checks every image the loader hands to
 `LoadImage` (also from memory: the device path names the start partition, OVMF policy "fixed media: deny on
 violation"). A slot kernel and `RESCUE.EFI` therefore carry: first Authenticode (db key, `sb.sh sign`), then the
-128-byte start-image trailer (`uverity-mk kern-sign`) behind the signed PE image – `pe::image_len` includes the
+256-byte start-image trailer (`uverity-mk kern-sign`, `UKS2`) behind the signed PE image – `pe::image_len` includes the
 certificate table, so the trailer covers the Authenticode signature too and the firmware gets exactly the signed PE
 image. The firmware's check answers "signed by Ultar's db"; the loader's check adds role, version (rollback floor)
-and the update key. Not chosen: overriding the firmware's security protocol from the loader (as shim does) – more
+and the certificate chain to a start root (`boot-ab.md`). Not chosen: overriding the firmware's security protocol from the loader (as shim does) – more
 code in the trust anchor, and an error there would open the firmware's check for everything.
 
 **Release keys.** Made and kept offline, like the master key (ARCHITECTURE-DECISION-SECURITY, decision of the
 owner): `SB_CN=release bash tools/secureboot/sb.sh keys <dir>` on the offline machine; only `PK.crt`, `KEK.crt`,
 `db.crt` (public) leave it for enrolment; the loader (and each released kernel / `RESCUE.EFI`) is signed there.
+The root of the start-image signature is a separate offline key (`release.md`, "Key ceremony of the start chain").
 
 ## Behaviour and limits
 
@@ -41,7 +42,7 @@ owner): `SB_CN=release bash tools/secureboot/sb.sh keys <dir>` on the offline ma
 * A kernel with a valid start-image trailer but without Authenticode is refused by the firmware's `LoadImage`; the
   loader prints the line above, does **not** raise the rollback floor for it, and goes on as with a refused kernel
   (other confirmed slot, rescue image, firmware).
-* A kernel with Authenticode but a trailer of a foreign key is still refused by the loader (`unknown-key`).
+* A kernel with Authenticode but a trailer of a foreign key is still refused by the loader (`unknown-root`).
 * TPM: when the firmware offers `EFI_TCG2_PROTOCOL`, the loader extends PCR 9 with SHA-256 of each image before
   `LoadImage` (the firmware measures the loaded image into PCR 4 as well). No TPM → nothing measured, the start
   goes on; a failed measurement does not stop the start (the TPM proves, it does not decide).
@@ -67,3 +68,4 @@ owner): `SB_CN=release bash tools/secureboot/sb.sh keys <dir>` on the offline ma
 ## History
 
 * 2026-12-07: first version (own keys, signed loader, TPM measurement of the loader, QEMU gate).
+* 2026-12-08: start-image trailer `UKS2` (256 bytes, certificate chain to a start root, `boot-ab.md`); `secureboot.sh` 18/18 again.

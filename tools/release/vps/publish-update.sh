@@ -61,7 +61,7 @@ publish)
   NEW=$(sha256sum system.ext4 | cut -d' ' -f1)
   sed -i -E "s/^payload=system $SIZE [0-9a-f]{64} /payload=system $SIZE $NEW /" manifest.txt
   grep -q "^payload=system $SIZE $NEW " manifest.txt || fail "manifest: digest of the signed system.ext4"
-  # the start-image signature of the kernel (the A/B loader starts no unsigned kernel, P3.2/P3.5): 128 bytes behind
+  # the start-image signature of the kernel (the A/B loader starts no unsigned kernel, P3.2/P3.5): 256 bytes behind
   # the PE image, version = the manifest's rollback_index; size and digest of the kernel payload are made anew
   RBI=$(sed -n 's/^rollback_index=//p' manifest.txt)
   KSIZE=$(stat -c %s kernel.efi)
