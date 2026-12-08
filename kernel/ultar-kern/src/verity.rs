@@ -5,7 +5,7 @@
 //! (`ultar_verity::area`) is read, its `verity.conf` checked against the signature and the keys
 //! built into this kernel, against the root the updater recorded in the slot record
 //! (`ULTAR-BOOTCTL`) and against the updater's rollback floor on `ultar-data`
-//! (`/ultar/update/state/rollback.a|b`); the decision itself is `ultar_verity::policy`
+//! (`/ultar/update/state/rollback.a|b`), raised to the loader's floor (`ultar.floor=`, B-04); the decision itself is `ultar_verity::policy`
 //! (host-tested). A verified slot is mounted from a [`VerityDev`]: every 4 KiB block read from
 //! it is hashed and checked against the tree, lazily, with the proved hash blocks cached. A block
 //! that does not match is an I/O error (`EIO` for the file, a line in the log, a counter in
@@ -233,7 +233,15 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
     let record_root = crate::rawpart::read_part(ultar_slots::layout::BOOTCTL_PART, ultar_slots::layout::META_OFFSETS[slot.index()], ultar_slots::meta::META_LEN)
         .and_then(|b| ultar_slots::meta::SlotRecord::decode(&b, slot).ok())
         .and_then(|r| r.verity_root);
-    let floor = ultar_verity::floor::read(floor_files[0].as_deref(), floor_files[1].as_deref());
+    // the larger of the updater's copies and the loader's floor (B-04): deleting the copies does not lower it
+    let files = ultar_verity::floor::read(floor_files[0].as_deref(), floor_files[1].as_deref());
+    let loader = crate::bootslot::loader_floor();
+    let floor = ultar_verity::floor::effective(files, loader);
+    if let (Ok(f), Ok(l)) = (files, floor) {
+        if l > f {
+            crate::kprintln!("[verity] Untergrenze {l} vom Lader (Dateien auf ultar-data: {f})");
+        }
+    }
     let keys = ultar_verity::sign::trusted_keys(LABOR);
     let t0 = crate::arch::rdtsc();
     let decision = policy::decide(&Facts { lab: LABOR, data_bytes, part_bytes, header: area::parse(&region), record_root, floor, keys: &keys });

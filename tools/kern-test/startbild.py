@@ -70,7 +70,8 @@ def decode(t):
             "trial": None if t[6] == 0xFF else ("ab"[t[6]], t[7])}
 
 
-def build(name, loader, ka, kb, tbl, rescue=None):
+def build(name, loader, ka, kb, tbl, rescue=None, extra=()):
+    """A disk with the start chain; `extra`: further partitions as gptimg.py takes them (NAME:TYPE:FILE)."""
     d = os.path.join(W, name)
     os.makedirs(d, exist_ok=True)
     esp = os.path.join(d, "esp.fat")
@@ -88,7 +89,8 @@ def build(name, loader, ka, kb, tbl, rescue=None):
     open(ctl, "wb").write(b)
     img = os.path.join(d, "disk.img")
     subprocess.run(["python3", "tools/kern-test/gptimg.py", img, f"ULTAR-EFI:esp:{esp}", f"ULTAR-BOOTCTL:raw:{ctl}",
-                    f"ultar-kernel-a:raw:{ka}", f"ultar-kernel-b:raw:{kb}"], check=True, stdout=subprocess.DEVNULL)
+                    f"ultar-kernel-a:raw:{ka}", f"ultar-kernel-b:raw:{kb}", *extra], check=True,
+                   stdout=subprocess.DEVNULL)
     return img
 
 

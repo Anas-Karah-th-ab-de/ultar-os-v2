@@ -79,8 +79,10 @@ const OPT_TRIAL: &str = "ultar.trial=1";
 const OPT_TICKS: &str = "ultar.loader_tsc=";
 const OPT_DISK: &str = "ultar.disk=";
 const OPT_RESCUE: &str = "ultar.rescue=1";
-/// Longest load option string [`BootOptions::encode`] produces (UTF-16 units, with the final 0).
-pub const OPTIONS_MAX: usize = 128;
+const OPT_FLOOR: &str = "ultar.floor=";
+/// Longest load option string [`BootOptions::encode`] produces (UTF-16 units, with the final 0),
+/// with room for words the firmware or a boot manager adds.
+pub const OPTIONS_MAX: usize = 192;
 
 /// What the loader tells the kernel (UEFI load options, UTF-16, words separated by spaces).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -98,6 +100,10 @@ pub struct BootOptions {
     /// The loader started the rescue image (`\EFI\ULTAR\RESCUE.EFI`) because no slot could be
     /// started: the kernel mounts no system partition and says so. Never together with a slot.
     pub rescue: bool,
+    /// The loader's rollback floor in force for this start (its UEFI variable and TPM anchor,
+    /// `kernel/ultar-loader` `floor.rs`): the oldest release it still starts. The kernel takes it
+    /// as a lower bound of the system floor (`ultar_verity::floor::effective`).
+    pub floor: Option<u64>,
 }
 
 /// Why load options were refused.
@@ -128,7 +134,7 @@ impl BootOptions {
         }
         let text = core::str::from_utf8(&text[..len]).map_err(|_| OptionsError::Encoding)?;
         let mut out = Self::default();
-        let mut seen = [false; 5];
+        let mut seen = [false; 6];
         for word in text.split(' ').filter(|w| w.starts_with("ultar.")) {
             let index = if let Some(v) = word.strip_prefix(OPT_SLOT) {
                 out.slot = Some(Slot::from_letter(v).ok_or(OptionsError::Value)?);
@@ -145,6 +151,9 @@ impl BootOptions {
             } else if word == OPT_RESCUE {
                 out.rescue = true;
                 4
+            } else if let Some(v) = word.strip_prefix(OPT_FLOOR) {
+                out.floor = Some(parse_decimal(v).ok_or(OptionsError::Value)?);
+                5
             } else {
                 return Err(OptionsError::Value);
             };
@@ -171,18 +180,7 @@ impl BootOptions {
         }
         if let Some(ticks) = self.loader_ticks {
             w.word(OPT_TICKS)?;
-            let mut digits = [0u8; 20];
-            let mut n = ticks;
-            let mut i = digits.len();
-            loop {
-                i -= 1;
-                digits[i] = b'0' + (n % 10) as u8;
-                n /= 10;
-                if n == 0 {
-                    break;
-                }
-            }
-            w.push(core::str::from_utf8(&digits[i..]).ok()?)?;
+            w.decimal(ticks)?;
         }
         if let Some(guid) = self.disk {
             w.word(OPT_DISK)?;
@@ -193,6 +191,10 @@ impl BootOptions {
         }
         if self.rescue {
             w.word(OPT_RESCUE)?;
+        }
+        if let Some(floor) = self.floor {
+            w.word(OPT_FLOOR)?;
+            w.decimal(floor)?;
         }
         *w.out.get_mut(w.len)? = 0;
         Some(w.len + 1)
@@ -244,6 +246,20 @@ impl Writer<'_> {
         }
         self.push(text)
     }
+
+    fn decimal(&mut self, mut n: u64) -> Option<()> {
+        let mut digits = [0u8; 20];
+        let mut i = digits.len();
+        loop {
+            i -= 1;
+            digits[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        self.push(core::str::from_utf8(&digits[i..]).ok()?)
+    }
 }
 
 #[cfg(test)]
@@ -294,6 +310,7 @@ mod tests {
                 loader_ticks: Some(u64::MAX),
                 disk: Some([0xFE; 16]),
                 rescue: false,
+                floor: Some(u64::MAX),
             },
             BootOptions {
                 slot: Some(Slot::A),
@@ -301,6 +318,7 @@ mod tests {
                 loader_ticks: Some(0),
                 disk: None,
                 rescue: false,
+                floor: Some(0),
             },
             BootOptions {
                 slot: None,
@@ -308,6 +326,7 @@ mod tests {
                 loader_ticks: Some(u64::MAX),
                 disk: Some([0xFE; 16]),
                 rescue: true,
+                floor: None,
             },
         ] {
             let n = opts.encode(&mut buf).unwrap();
@@ -323,12 +342,13 @@ mod tests {
             loader_ticks: Some(42),
             disk: Some(guid),
             rescue: false,
+            floor: Some(2_000_001),
         };
         let n = opts.encode(&mut buf).unwrap();
         let text = String::from_utf16(&buf[..n - 1]).unwrap();
         assert_eq!(
             text,
-            "ultar.slot=b ultar.trial=1 ultar.loader_tsc=42 ultar.disk=0a0000000000000000000000000000f1"
+            "ultar.slot=b ultar.trial=1 ultar.loader_tsc=42 ultar.disk=0a0000000000000000000000000000f1 ultar.floor=2000001"
         );
         assert!(BootOptions {
             slot: Some(Slot::B),
@@ -363,6 +383,11 @@ mod tests {
             "ultar.rescue=1 ultar.rescue=1",
             "ultar.rescue=1 ultar.slot=a",
             "ultar.trial=1 ultar.rescue=1",
+            "ultar.floor=",
+            "ultar.floor=-1",
+            "ultar.floor=7x",
+            "ultar.floor=18446744073709551616",
+            "ultar.floor=1 ultar.floor=1",
         ] {
             assert_eq!(
                 BootOptions::parse(&utf16(bad)),
@@ -384,6 +409,7 @@ mod tests {
             loader_ticks: Some(u64::MAX),
             disk: Some([0xFF; 16]),
             rescue: true,
+            floor: Some(u64::MAX),
         };
         assert!(all.encode(&mut buf).is_some());
         let long = [u16::from(b'x'); 4 * OPTIONS_MAX + 1];

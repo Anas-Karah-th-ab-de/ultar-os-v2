@@ -1,5 +1,6 @@
-//! The loader's lines about the TPM anchor of the rollback floor ([`crate::anchor`]) and the rescue
-//! floor ([`crate::rescue`]): Arabic first, then English and German, as in [`crate::msg`].
+//! The loader's lines about the TPM anchor of the rollback floor ([`crate::anchor`]), the rescue
+//! floor ([`crate::rescue`]) and a failed TPM measurement ([`crate::measure`]): Arabic first, then
+//! English and German, as in [`crate::msg`].
 
 /// Which line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub enum Line {
     Behind,
     /// The rescue floor was raised (value).
     RescueRaised,
+    /// A TPM measurement failed (value: the event's name); the start goes on.
+    MeasureFailed,
 }
 
 impl Line {
@@ -57,6 +60,11 @@ impl Line {
                 ": رُفع الحد الأدنى لنسخة الإنقاذ إلى ",
                 ": rescue floor raised to ",
                 ": Untergrenze fuer RESCUE.EFI jetzt ",
+            ],
+            Line::MeasureFailed => [
+                ": تعذّر القياس في TPM، يستمر الإقلاع: ",
+                ": TPM measurement failed, the start goes on: ",
+                ": TPM-Messung fehlgeschlagen, der Start geht weiter: ",
             ],
         }
     }
@@ -107,6 +115,7 @@ mod tests {
             (Line::Damaged, ""),
             (Line::Behind, "18446744073709551615"),
             (Line::RescueRaised, "7"),
+            (Line::MeasureFailed, "ultar:options"),
         ] {
             let mut buf = [0u8; 512];
             let text = line(l, v, &mut buf);

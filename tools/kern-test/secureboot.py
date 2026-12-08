@@ -3,13 +3,14 @@
 (called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
-   (work dir holds kernel.efi, loader-labor.efi, tpm-probe.efi; keys dir from tools/secureboot/sb.sh keys)
+   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, tpm-probe.efi; keys dir from
+   tools/secureboot/sb.sh keys)
 
 Secure Boot runs use OVMF_CODE_4M.secboot.fd (SMM) with a copy of the variable store that has our PK/KEK/db
 enrolled; the rollback runs keep ONE writable copy of the variable store across starts, as a device keeps its
 NVRAM. The TPM runs need swtpm (skipped with a line when missing); the TPM anchor of the floor keeps ONE swtpm
 state across its starts, read and changed between them with tpmnv.py."""
-import json, os, re, shutil, subprocess, sys, time, hashlib
+import json, os, re, shutil, struct, subprocess, sys, time, hashlib, zlib
 
 import startbild as sb  # same argv[1], argv[2]: work dir and uverity-mk
 import tpmnv
@@ -196,6 +197,60 @@ def rollback():
           and floor_var(f) == (3, 7), f"{floor_var(f)} {log[-300:]}")
 
 
+def system_image(name, index):
+    """ext4 of a slot's system with its verity area (rollback_index `index`), signed with the development key."""
+    img = os.path.join(W, name)
+    root = os.path.join(W, name + ".d")
+    os.makedirs(os.path.join(root, "etc", "ultar"), exist_ok=True)
+    open(os.path.join(root, "etc", "ultar", "release"), "w").write(f"floor-test {index}\n")
+    subprocess.run(["mke2fs", "-q", "-t", "ext4", "-L", "system-a", "-d", root, img, "16M"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["bash", "tools/release/mkverity.sh", img, str(index), "--sign-lab"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, UVERITY_MK=MK))
+    return img
+
+
+def data_image(name):
+    """ultar-data with the updater's state directory but without its floor copies rollback.a|b."""
+    img = os.path.join(W, name)
+    root = os.path.join(W, name + ".d")
+    os.makedirs(os.path.join(root, "ultar", "update", "state"), exist_ok=True)
+    subprocess.run(["mke2fs", "-q", "-t", "ext4", "-L", "ultar-data", "-d", root, img, "16M"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return img
+
+
+VERITY = r"\[verity\] (Slot a geprueft|START VERWEIGERT)|no system slot can be started"
+
+
+def system_floor():
+    """B-04: with the floor copies on ultar-data gone, the loader's floor still bounds the system (laboratory
+    kernel signed as v5, system of rollback_index 3, verity area signed with the development key)."""
+    lab = os.path.join(W, "loader-labor.efi")
+    k5 = image("f-k5.efi", 5, src=os.path.join(W, "kernel-lab.efi"), sbsign=False)
+    extra = (f"ultar-system-a:linux:{system_image('f-sys3.ext4', 3)}", f"ultar-data:linux:{data_image('f-data.ext4')}")
+    # 1) a regular start that does not raise the floor, floor 0: the system of index 3 is verified (no copies = 0)
+    img = sb.build("f1", lab, k5, sb.KERNEL, sb.table(a="b"), extra=extra)
+    v = shutil.copy(sb.VARS0, os.path.join(W, "f1-vars.fd"))
+    log = boot(shutil.copy(img, os.path.join(W, "f1.img")), v, VERITY)
+    check("system floor: no floor copies and loader floor 0 - system of index 3 verified",
+          "[verity] Slot a geprueft" in log and "Fassung 3" in log, log[-500:])
+    # 2) the same disk, the loader's floor 5 in the variable store: the system of index 3 is refused
+    v = with_floor(sb.VARS0, os.path.join(W, "f2-vars.fd"), 3, 5)
+    log = boot(shutil.copy(img, os.path.join(W, "f2.img")), v, VERITY)
+    check("system floor: floor copies deleted, loader floor 5 - system of index 3 refused",
+          "[verity] Untergrenze 5 vom Lader (Dateien auf ultar-data: 0)" in log
+          and "[verity] START VERWEIGERT: Fassung aelter als die zuletzt bestaetigte" in log
+          and "Slot a geprueft" not in log, log[-500:])
+    # 3) a confirmed start: the loader raises its floor to 5 itself and hands it over - refused as well
+    img = sb.build("f3", lab, k5, sb.KERNEL, sb.table(), extra=extra)
+    v = shutil.copy(sb.VARS0, os.path.join(W, "f3-vars.fd"))
+    log = boot(img, v, VERITY)
+    check("system floor: the floor the loader just raised (5) is handed over, system of index 3 refused",
+          "rollback floor raised to 5" in log and "[verity] Untergrenze 5 vom Lader" in log
+          and "[verity] START VERWEIGERT" in log and floor_var(v) == (3, 5), log[-500:])
+
+
 def tpm_boot(img, vars_, until, st, timeout=300):
     """`boot` under Secure Boot with a swtpm on the state directory `st` (kept across starts)."""
     os.makedirs(st, exist_ok=True)
@@ -215,24 +270,90 @@ def tpm_boot(img, vars_, until, st, timeout=300):
         sw.wait()
 
 
+def record(slot, root):
+    """The slot record (USLM, 64 bytes) of `slot` ("a"/"b") naming the verity root `root` (32 bytes)."""
+    r = bytearray(64)
+    r[0:5] = b"USLM\x01"
+    r[5] = "ab".index(slot)
+    r[6] = 1
+    r[8:40] = root
+    r[60:64] = struct.pack("<I", zlib.crc32(bytes(r[:60])) & 0xFFFFFFFF)
+    return bytes(r)
+
+
+def with_record(img, slot, rec):
+    """Writes the slot record `rec` of `slot` into ULTAR-BOOTCTL of the disk `img` (64/96 KiB)."""
+    off, _ = sb.part(img, "ULTAR-BOOTCTL")
+    with open(img, "r+b") as f:
+        f.seek(off + (64 << 10) + (32 << 10) * "ab".index(slot))
+        f.write(rec)
+
+
+def pcr9_events(log):
+    """[(digest, data)] of the EV_IPL events in PCR 9 the probe printed, and PCR 9 itself."""
+    ev = re.findall(r"TPM-PROBE event pcr=00000009 type=0000000d sha256=([0-9a-f]{64}) data=(\S*)", log)
+    m = re.search(r"TPM-PROBE pcr9-sha256=([0-9a-f]{64})", log)
+    return ev, m.group(1) if m else None
+
+
+def replay(digests):
+    pcr = bytes(32)
+    for d in digests:
+        pcr = hashlib.sha256(pcr + bytes.fromhex(d)).digest()
+    return pcr.hex()
+
+
+def text_ok(ev):
+    """A text event (slot, verity, options) carries its own data: digest = SHA-256 of the event data."""
+    return hashlib.sha256(ev[1].replace("_", " ").encode()).hexdigest() == ev[0]
+
+
 def tpm(vars_sb, loader_sb):
     if not shutil.which("swtpm"):
         print("skip  TPM measurement (swtpm missing)")
         return
     probe_src = os.path.join(W, "tpm-probe.efi")
     probe = image("probe-k7.efi", 7, src=probe_src)
+    root = bytes(range(32))
     img = sb.build("t1-tpm", loader_sb, probe, sb.KERNEL, sb.table())
+    with_record(img, "a", record("a", root))
     v = shutil.copy(vars_sb, os.path.join(W, "t1-vars.fd"))
     log = tpm_boot(img, v, r"TPM-PROBE: END", os.path.join(W, "tpm"), timeout=240)
     pe_len = os.path.getsize(probe) - 256  # the start-image trailer (UKS2)
     digest = hashlib.sha256(open(probe, "rb").read()[:pe_len]).hexdigest()
-    ev = re.findall(r"TPM-PROBE event pcr=00000009 type=0000000d sha256=([0-9a-f]{64}) data=(\S*)", log)
-    check("TPM: the loader logged one EV_IPL event in PCR 9 for the kernel", len(ev) == 1
-          and ev[0][1] == "ultar:kernel-a:v7", f"{ev} {log[-400:]}")
-    check("TPM: its digest is SHA-256 of the started image", bool(ev) and ev[0][0] == digest, digest)
-    m = re.search(r"TPM-PROBE pcr9-sha256=([0-9a-f]{64})", log)
-    want = hashlib.sha256(bytes(32) + bytes.fromhex(digest)).hexdigest()
-    check("TPM: PCR 9 = extend(0, digest)", m is not None and m.group(1) == want, f"{m and m.group(1)} != {want}")
+    ev, pcr = pcr9_events(log)
+    names = [e[1].split("_")[0] for e in ev]
+    check("TPM: the loader logged slot entry, verity root, kernel and load options in PCR 9, in this order (EV_IPL)",
+          names == ["ultar:slot:a", "ultar:verity:a", "ultar:kernel-a:v7", "ultar:options"], f"{names} {log[-400:]}")
+    check("TPM: the kernel's digest is SHA-256 of the started image", len(ev) == 4 and ev[2][0] == digest, digest)
+    check("TPM: slot event names the table entry of the confirmed start",
+          len(ev) == 4 and ev[0][1] == "ultar:slot:a_bootable=1_successful=1_trial=0_confirmed=1", str(ev[:1]))
+    check("TPM: verity event names the root of the slot record", len(ev) == 4
+          and ev[1][1] == "ultar:verity:a_root=" + root.hex(), str(ev[1:2]))
+    opts = ev[3][1] if len(ev) == 4 else ""
+    check("TPM: options event = the load options with the floor, without the time stamp",
+          "_ultar.slot=a_" in opts and opts.endswith("_ultar.floor=7") and "loader_tsc" not in opts, opts)
+    check("TPM: every text event's digest is SHA-256 of its event data",
+          len(ev) == 4 and all(text_ok(e) for e in (ev[0], ev[1], ev[3])), str(ev))
+    check("TPM: PCR 9 = the four events replayed from 0", pcr is not None and pcr == replay([e[0] for e in ev]),
+          f"{pcr} != {replay([e[0] for e in ev])}")
+    # the same disk, a regular start that does not raise the floor, once with floor 0 and once with floor 5 in the
+    # variable store: only the options event differs, and so does PCR 9
+    base = sb.build("t2-tpm", loader_sb, probe, sb.KERNEL, sb.table(a="b"))
+    runs = []
+    for n, fl in ((2, 0), (3, 5)):
+        disk = shutil.copy(base, os.path.join(W, f"t{n}-disk.img"))
+        vv = with_floor(vars_sb, os.path.join(W, f"t{n}-vars.fd"), 3, fl) if fl else shutil.copy(
+            vars_sb, os.path.join(W, f"t{n}-vars.fd"))
+        runs.append(pcr9_events(tpm_boot(disk, vv, r"TPM-PROBE: END", os.path.join(W, f"tpm{n}"), timeout=240)))
+    (e0, p0), (e5, p5) = runs
+    check("TPM: another floor handed to the kernel gives another options event and another PCR 9",
+          len(e0) == 4 and len(e5) == 4 and e0[3][1].endswith("ultar.floor=0") and e5[3][1].endswith("ultar.floor=5")
+          and e0[:3] == e5[:3] and e0[3][0] != e5[3][0] and p0 is not None and p5 is not None and p0 != p5,
+          f"{e0} {e5} {p0} {p5}")
+    check("TPM: ... the regular start without confirmation is measured as such", len(e0) == 4
+          and e0[0][1] == "ultar:slot:a_bootable=1_successful=0_trial=0_confirmed=0"
+          and e0[1][1] == "ultar:verity:a_root=unknown", str(e0[:2]))
 
 
 def tpm_floor_of(st):
@@ -304,6 +425,7 @@ def run():
     loader_sb = authenticode(os.path.join(W, "loader-labor.efi"), os.path.join(W, "loader-labor-sb.efi"))
     secure_boot(vars_sb, loader_sb)
     rollback()
+    system_floor()
     tpm(vars_sb, loader_sb)
     tpm_anchor(vars_sb, loader_sb)
     n, bad_n = len(sb.RESULTS), sb.RESULTS.count(False)
