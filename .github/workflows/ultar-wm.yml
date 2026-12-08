@@ -18,7 +18,7 @@ jobs:
       matrix:
         arch: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Abhängigkeiten
         run: |
           set -e
@@ -50,7 +50,7 @@ jobs:
             export ULTAR_WM_TARGET=aarch64-unknown-linux-gnu DEB_ARCH=arm64
           fi
           scripts/package-ultar-wm.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ultar-wm-${{ matrix.arch }}
           path: dist/*.deb

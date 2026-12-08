@@ -222,6 +222,22 @@ Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 `python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json`. Verified locally on
 2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed.
 
+Release workflow (`.github/workflows/release.yml`, tag `v*`; plan 2.3, S-02, S-11):
+
+* every step must succeed (no `continue-on-error`); `uapp`/`ultar-admin` are built with `--locked`;
+* the SBOM `ultar-os-<tag>.cdx.json` is an asset of the release, listed in `SHA256SUMS`;
+* every file in `dist/` gets a SLSA build provenance attestation signed through Sigstore
+  (`actions/attest-build-provenance`); check a download with
+  `gh attestation verify <file> --repo Anas-Karah-th-ab-de/ultar-os-v2`;
+* the workflow runs with `contents: read`; only the release job holds `contents: write`, `id-token: write`
+  and `attestations: write`;
+* every action in `.github/workflows/` is pinned to a commit SHA (version in a comment);
+  `.github/dependabot.yml` proposes weekly updates of these pins and of the crates. Dependabot alerts and
+  security updates are switched on by the owner (repository settings, Code security).
+
+The OS images are not built by this workflow; the release server signs them (SSHSIG, `publish-release.sh`).
+Not yet verified: a tag run with an attestation (needs a tag, set by the owner).
+
 ### Reproducible builds
 
 The same commit gives the same bytes, whoever builds it, in whatever directory, when and with which umask,
@@ -340,5 +356,10 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.
 * 2026-12-08: start chain root → subkey for start images, key ceremony described (not yet done by the owner).
+* 2026-12-08: publication lock `release-guard.sh` (plan 2.2, B-08): `publish-release.sh` and `sign-verity.sh`
+  refuse `*PRIVATE*`, a laboratory loader and a laboratory kernel, also inside `.xz`/`.gz`/`.zip`; test
+  `tools/release/test-release-guard.sh` in the CI job gate.
+* 2026-12-08: release workflow with SBOM asset and provenance attestation, actions pinned by SHA, Dependabot
+  configuration (plan 2.3).
 * 2026-12-08: staging run of the signing chain with throw-away keys (`sign-chain-staging.sh`, CI job
   `sign-chain-staging`, plan 2.4 / B-12); `install-portal-publish.sh` installs `release-guard.sh` as well.

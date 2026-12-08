@@ -1,0 +1,17 @@
+# Dependabot (PRE-PRODUCTION-REMEDIATION-PLAN 2.3, S-11): weekly update PRs for the pinned GitHub Actions (the SHA
+# pins in .github/workflows/ are kept current with their version comment) and for the Rust crates of the workspace.
+# Security alerts and security updates are switched on by the owner in the repository settings (Code security).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
