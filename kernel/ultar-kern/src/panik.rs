@@ -2,7 +2,7 @@
 //! kernel memory (`main.rs::stop`, `arch.rs::fault`, `trap.rs`).
 //!
 //! 1. **Every other core is halted** ([`eintritt`]): a non-maskable interrupt to all other cores
-//!    (`apic::nmi_an_andere`); each one parks in [`parken`] with interrupts off and never returns, so
+//!    (`nmi_an_andere`); each one parks in [`parken`] with interrupts off and never returns, so
 //!    no core goes on changing data (disks, page tables) while the machine is in an unknown state.
 //!    The stopping core waits up to 200 ms for their answers and then checks that the timer of no
 //!    other core runs any more (`apic::epoch` stands still): `[panik] N von N weiteren Kernen
@@ -125,6 +125,15 @@ pub fn eintritt() {
     MARK.store(crate::klog::stand(), SeqCst);
 }
 
+/// The kernel stop (`panik.rs`): a non-maskable interrupt to every other core (ICR delivery mode NMI,
+/// shorthand "all excluding self"); it reaches a core also with its interrupts off. Nothing when no
+/// other core was started (the local APIC may not even be set up yet).
+fn nmi_an_andere() {
+    if crate::apic::ONLINE.load(SeqCst) > 1 {
+        crate::apic::icr(0, 0b100 << 8 | 1 << 14 | 0b11 << 18);
+    }
+}
+
 /// The halt NMI to every other core; waits (bounded) for their answers and checks the timers.
 fn andere_anhalten() {
     let andere = crate::apic::ONLINE.load(SeqCst).saturating_sub(1);
@@ -132,7 +141,7 @@ fn andere_anhalten() {
     if andere == 0 {
         return;
     }
-    crate::apic::nmi_an_andere();
+    nmi_an_andere();
     let t = crate::arch::uptime_ms();
     while PARKED.load(SeqCst) < andere && crate::arch::uptime_ms().saturating_sub(t) < 200 {
         crate::arch::pause();

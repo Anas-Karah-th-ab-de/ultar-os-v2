@@ -24,6 +24,14 @@ pub unsafe fn inl(port: u16) -> u32 {
     v
 }
 
+/// CR2: the address of the last page fault on this core.
+pub fn cr2() -> u64 {
+    let v: u64;
+    // SAFETY: reading CR2 in ring 0 has no side effect.
+    unsafe { core::arch::asm!("mov {}, cr2", out(reg) v, options(nomem, nostack)) };
+    v
+}
+
 pub fn halt_forever() -> ! {
     loop {
         unsafe { asm!("cli; hlt") };

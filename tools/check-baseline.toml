@@ -1741,7 +1741,7 @@ count = 9
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/arch.rs"
-count = 21
+count = 20
 
 [[entry]]
 rule = "unsafe"
@@ -1871,7 +1871,7 @@ count = 20
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/trap.rs"
-count = 5
+count = 4
 
 [[entry]]
 rule = "unsafe"

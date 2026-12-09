@@ -514,15 +514,6 @@ pub fn icr(dest: u32, low: u32) {
     }
 }
 
-/// The kernel stop (`panik.rs`): a non-maskable interrupt to every other core (ICR delivery mode NMI,
-/// shorthand "all excluding self"); it reaches a core also with its interrupts off. Nothing when no
-/// other core was started (the local APIC may not even be set up yet).
-pub fn nmi_an_andere() {
-    if ONLINE.load(Ordering::Relaxed) > 1 {
-        icr(0, 0b100 << 8 | 1 << 14 | 0b11 << 18);
-    }
-}
-
 /// Copies the start code to `tramp`, fits its fixed addresses to that page and puts a copy of the
 /// top page table on the page after it; the address of the start code's variables.
 ///
