@@ -25,6 +25,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
+| – | Dokumente nachziehen nach #43–#56 (TREIBER-STAND, Pre-Production-Reife, Behebungsplan, Sicherheits-Fahrplan, Kopf STAND) | Doku-Nachzug 09.12. (claude.ai/code/session_01NBpLeDaxhMx4YXKxnP4Map) | `doku/nachzug-09-12` | 09.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
