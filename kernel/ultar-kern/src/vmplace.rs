@@ -72,11 +72,17 @@ fn place_fixed(p: &mut Proc, addr: u64, len: u64) -> Result<u64, i64> {
     Ok(addr)
 }
 
+/// Room kept free below the stack's growth area (as Linux' `stack_guard_gap`, 256 pages): a mapping
+/// placed right below it would be written by a stack that runs over its bottom without any fault –
+/// the stack would overwrite it silently (stack clash, SECURITY-AUDIT K-09, `stapeltest`). Only
+/// `MAP_FIXED` may still go there, as on Linux: the program asked for exactly that address.
+pub const STACK_GAP: u64 = 1 << 20;
+
 /// Whether `[va, va + len)` may hold a new mapping without removing anything: a user area, nothing
-/// mapped or reserved, not the room the stack grows into, not the break of the program.
+/// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
-    let stack = (proc::STACK_TOP - proc::STACK_MAX, proc::STACK_TOP);
+    let stack = (proc::STACK_TOP - proc::STACK_MAX - STACK_GAP, proc::STACK_TOP);
     let brk = (p.g.brk.start, p.g.brk.limit);
     paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }

@@ -1,0 +1,47 @@
+//! Faults on purpose, for the emulator tests of the kernel stop and its protections
+//! (`tools/kern-test/panik-test.sh`, SECURITY-AUDIT K-08/K-09). Only a test kernel has them: built
+//! with `ULTAR_TEST_FEHLER=1` (then it carries the mark [`KENNUNG`], which
+//! `tools/release/check-kern-ferntest.sh` refuses for the system tree and the release). A shipped kernel
+//! has no such command; its console answers "unknown". The console itself needs developer access on
+//! an installed system (`konsole-zu.sh`), and no process can reach these functions.
+//!
+//! `testfehler panik`    – a kernel panic (the other cores halted, record, restart: `panik.rs`)
+//! `testfehler kstapel`  – a fresh kernel stack run over its bottom: the guard page catches it (double
+//!                         fault, "Kernel-Stapel übergelaufen"), nothing below is written
+//! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
+//!                         machine (`wachhund.rs`)
+
+/// Whether this kernel is a test kernel with the commands above.
+pub const AN: bool = option_env!("ULTAR_TEST_FEHLER").is_some();
+
+/// Mark of a test kernel in the kernel file (only kept when [`AN`]).
+pub static KENNUNG: [u8; 27] = *b"ULTAR-KENNUNG:TESTFEHLER=AN";
+
+/// The console command; `false` when this kernel has none of them (or the kind is unknown).
+pub fn ausloesen(art: &str) -> bool {
+    if !AN {
+        return false;
+    }
+    core::hint::black_box(&KENNUNG);
+    match art {
+        "panik" => panic!("testfehler: Kernel-Panik auf Bestellung"),
+        "kstapel" => kstapel(),
+        "wachhund" => wachhund(),
+        _ => false,
+    }
+}
+
+/// Runs a fresh kernel stack over its bottom into its guard page.
+pub fn kstapel() -> ! {
+    let Some(s) = crate::kstack::KStack::new(8192).map(|s| s.leak()) else { crate::arch::halt_forever() };
+    let unten = s.as_ptr() as u64;
+    crate::kprintln!("[test] Kernel-Stapel {unten:#x}..{:#x}: laeuft ueber sein unteres Ende", unten + s.len() as u64);
+    // SAFETY: deliberately runs a fresh stack into its guard page; the double fault stops the machine.
+    unsafe { core::arch::asm!("mov rsp, {0}", "2:", "push rax", "jmp 2b", in(reg) unten + 256, options(noreturn)) }
+}
+
+/// This core hangs with interrupts off (core 0 reloads the watchdog from its timer interrupt).
+pub fn wachhund() -> ! {
+    crate::kprintln!("[test] Kern {} haengt mit gesperrten Unterbrechungen (Wachhund {})", crate::percpu::id(), if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
+    crate::arch::halt_forever()
+}

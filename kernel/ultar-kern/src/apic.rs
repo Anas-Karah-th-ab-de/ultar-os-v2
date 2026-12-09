@@ -514,6 +514,15 @@ pub fn icr(dest: u32, low: u32) {
     }
 }
 
+/// The kernel stop (`panik.rs`): a non-maskable interrupt to every other core (ICR delivery mode NMI,
+/// shorthand "all excluding self"); it reaches a core also with its interrupts off. Nothing when no
+/// other core was started (the local APIC may not even be set up yet).
+pub fn nmi_an_andere() {
+    if ONLINE.load(Ordering::Relaxed) > 1 {
+        icr(0, 0b100 << 8 | 1 << 14 | 0b11 << 18);
+    }
+}
+
 /// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
 pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let tramp_ok = tramp != 0;

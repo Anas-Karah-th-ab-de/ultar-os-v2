@@ -184,13 +184,13 @@ fn fault(v: u64, f: &Frame, code: Option<u64>) -> ! {
     let cr2: u64;
     unsafe { asm!("mov {}, cr2", out(reg) cr2) };
     crate::power::firmware_fehler();
+    crate::panik::eintritt();
     crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, code, cr2);
     if crate::paging::is_guard(cr2) || crate::paging::is_guard(f.rsp.wrapping_sub(8)) {
         crate::kprintln!("{}", crate::msg::KSTACK_OVERRUN);
     }
     crate::trap::stop_details(f.rip, f.rsp);
-    crate::ferntest::nach_absturz();
-    halt_forever()
+    crate::panik::ende()
 }
 
 macro_rules! handler {
