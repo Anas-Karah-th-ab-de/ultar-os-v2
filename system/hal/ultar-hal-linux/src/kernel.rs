@@ -1,7 +1,7 @@
 //! Small kernel calls `std` has no API for, each behind a safe function: the kernel log
 //! (`syslog(2)`), restart with an argument (`reboot(2)` `RESTART2`), the hardware clock
 //! (`RTC_SET_TIME`), the up flag of a network interface (`SIOCGIFFLAGS`/`SIOCSIFFLAGS`),
-//! an ICMP echo socket, the reset of the Samsung GNSS processor (`drivers/misc/gnss_if`), and a
+//! an ICMP echo socket, the switch states of an input device (`EVIOCGSW`), the reset of the Samsung GNSS processor (`drivers/misc/gnss_if`), and a
 //! signal that sets a flag and wakes a poll loop through a pipe ([`wake_on_signal`]).
 //!
 //! Every structure handed to the kernel is a local value of the exact kernel size (64-bit
@@ -208,6 +208,18 @@ impl AsFd for IcmpSocket {
     }
 }
 
+/// `EVIOCGSW(8)`: the switch states of an event device (`SW_*` bits, 64 switches).
+const EVIOCGSW8: Opcode = opcode::read::<[u8; 8]>(b'E', 0x1b);
+
+/// The switch states of the event device `dev` (`EVIOCGSW`): bit `SW_*` set when the switch
+/// is on (headphone inserted, lid closed, …).
+pub fn switch_bits(dev: &File) -> io::Result<[u8; 8]> {
+    let mut bits = [0u8; 8];
+    // SAFETY: the opcode encodes 8 bytes, the size of `bits`; the kernel writes at most that.
+    unsafe { ioctl(dev, Updater::<EVIOCGSW8, [u8; 8]>::new(&mut bits)) }?;
+    Ok(bits)
+}
+
 /// `GNSS_IOCTL_RESET` of Samsung's `gnss_if` driver (`_IO('K', 0)`).
 pub const GNSS_IOCTL_RESET: Opcode = opcode::none(b'K', 0x00);
 
@@ -299,6 +311,7 @@ mod tests {
         assert_eq!(std::mem::size_of::<RtcTime>(), 36);
         assert_eq!(RTC_SET_TIME as u64, 0x4024_700a);
         assert_eq!(GNSS_IOCTL_RESET as u64, 0x4b00);
+        assert_eq!(EVIOCGSW8 as u64, 0x8008_451b);
     }
 
     #[test]
@@ -324,6 +337,7 @@ mod tests {
         let (path, file) = temp_file("dev");
         assert!(rtc_set_time(&file, RtcTime::default()).is_err());
         assert!(gnss_reset(&file).is_err());
+        assert!(switch_bits(&file).is_err());
         let _ = std::fs::remove_file(&path);
     }
 

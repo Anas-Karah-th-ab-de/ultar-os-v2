@@ -12,8 +12,13 @@ use std::os::fd::AsFd;
 /// `struct snd_pcm_hw_params`.
 pub const HW_PARAMS_SIZE: usize = 608;
 
+/// `struct snd_pcm_sw_params`.
+pub const SW_PARAMS_SIZE: usize = 136;
+
 /// `SNDRV_PCM_IOCTL_HW_PARAMS`.
 pub const HW_PARAMS: Opcode = opcode::read_write::<[u8; HW_PARAMS_SIZE]>(b'A', 0x11);
+/// `SNDRV_PCM_IOCTL_SW_PARAMS`.
+pub const SW_PARAMS: Opcode = opcode::read_write::<[u8; SW_PARAMS_SIZE]>(b'A', 0x13);
 /// `SNDRV_PCM_IOCTL_DELAY`: frames queued in a playback stream.
 pub const DELAY: Opcode = opcode::read::<i64>(b'A', 0x21);
 /// `SNDRV_PCM_IOCTL_PREPARE`.
@@ -29,6 +34,12 @@ pub const DRAIN: Opcode = opcode::none(b'A', 0x44);
 pub fn hw_params(fd: impl AsFd, buf: &mut [u8; HW_PARAMS_SIZE]) -> rustix::io::Result<()> {
     // SAFETY: size from the opcode; the structure has no pointers.
     unsafe { ioctl(&fd, Updater::<HW_PARAMS, [u8; HW_PARAMS_SIZE]>::new(buf)) }
+}
+
+/// Sets the software parameters in `buf` (thresholds, silence) and gets them back.
+pub fn sw_params(fd: impl AsFd, buf: &mut [u8; SW_PARAMS_SIZE]) -> rustix::io::Result<()> {
+    // SAFETY: size from the opcode (136 bytes); the structure has no pointers.
+    unsafe { ioctl(&fd, Updater::<SW_PARAMS, [u8; SW_PARAMS_SIZE]>::new(buf)) }
 }
 
 /// Frames the stream holds (negative: an error state the driver reports as a count).
@@ -69,6 +80,7 @@ mod tests {
     fn the_start_and_drain_opcodes_are_the_ones_of_asound_h() {
         assert_eq!(START as u64, 0x4142);
         assert_eq!(DRAIN as u64, 0x4144);
+        assert_eq!(SW_PARAMS as u64, 0xC088_4113);
     }
 
     #[test]
@@ -78,6 +90,10 @@ mod tests {
         let file = std::fs::File::open(&path).unwrap();
         assert_eq!(start(&file), Err(rustix::io::Errno::NOTTY));
         assert_eq!(drain(&file), Err(rustix::io::Errno::NOTTY));
+        assert_eq!(
+            sw_params(&file, &mut [0; SW_PARAMS_SIZE]),
+            Err(rustix::io::Errno::NOTTY)
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
