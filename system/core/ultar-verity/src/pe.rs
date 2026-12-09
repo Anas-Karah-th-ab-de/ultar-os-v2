@@ -38,6 +38,30 @@ fn u32_at(b: &[u8], o: usize) -> Result<u32, PeError> {
         .ok_or(PeError::Format)
 }
 
+/// The security directory (data directory 4: file offset and size of the certificate table, Authenticode), when
+/// the image has one; `opt` is the offset of the optional header, `opt_size` its size.
+fn security_dir(head: &[u8], opt: usize, opt_size: usize) -> Result<Option<(u32, u32)>, PeError> {
+    let dirs = u32_at(head, opt + 108)?;
+    if dirs > 4 && opt_size >= 112 + 5 * 8 {
+        let (offset, size) = (u32_at(head, opt + 112 + 32)?, u32_at(head, opt + 112 + 36)?);
+        if size > 0 {
+            return Ok(Some((offset, size)));
+        }
+    }
+    Ok(None)
+}
+
+/// The certificate table (Authenticode signature) of the image whose first bytes are `head`: its file offset and
+/// size, or `None` when the image carries none. The release server signs a start image with Authenticode BEFORE
+/// it writes the start-image trailer behind it (`docs/integration/secure-boot.md`); this tells the two states apart.
+pub fn cert_table(head: &[u8], machine: u16) -> Result<Option<(u32, u32)>, PeError> {
+    image_len(head, machine)?;
+    let pe = u32_at(head, 0x3C)? as usize;
+    let coff = pe + 4;
+    let opt_size = u16_at(head, coff + 16)? as usize;
+    security_dir(head, coff + 20, opt_size)
+}
+
 /// The file length of the image whose first bytes are `head` (at least the headers and the
 /// section table; [`HEADER_READ`] bytes are always enough for the kernel).
 pub fn image_len(head: &[u8], machine: u16) -> Result<u64, PeError> {
@@ -56,12 +80,8 @@ pub fn image_len(head: &[u8], machine: u16) -> Result<u64, PeError> {
         return Err(PeError::Machine);
     }
     let mut end = u64::from(u32_at(head, opt + 60)?);
-    let dirs = u32_at(head, opt + 108)?;
-    if dirs > 4 && opt_size >= 112 + 5 * 8 {
-        let (offset, size) = (u32_at(head, opt + 112 + 32)?, u32_at(head, opt + 112 + 36)?);
-        if size > 0 {
-            end = end.max(u64::from(offset) + u64::from(size));
-        }
+    if let Some((offset, size)) = security_dir(head, opt, opt_size)? {
+        end = end.max(u64::from(offset) + u64::from(size));
     }
     let table = opt + opt_size;
     for i in 0..sections {
@@ -119,6 +139,20 @@ mod tests {
         assert_eq!(image_len(&img, MACHINE), Ok(0x5800));
         let img = image(MACHINE, &[], None);
         assert_eq!(image_len(&img, MACHINE), Ok(0x400));
+    }
+
+    #[test]
+    fn certificate_table_is_found() {
+        let img = image(MACHINE, &[(0x1000, 0x400)], Some((0x5000, 0x800)));
+        assert_eq!(cert_table(&img, MACHINE), Ok(Some((0x5000, 0x800))));
+        let img = image(MACHINE, &[(0x1000, 0x400)], None);
+        assert_eq!(cert_table(&img, MACHINE), Ok(None));
+        // a directory entry of size 0 is no table
+        let img = image(MACHINE, &[(0x1000, 0x400)], Some((0x5000, 0)));
+        assert_eq!(cert_table(&img, MACHINE), Ok(None));
+        let other = if MACHINE == 0x8664 { 0xAA64 } else { 0x8664 };
+        let img = image(other, &[(0x1000, 0x400)], Some((0x5000, 0x800)));
+        assert_eq!(cert_table(&img, MACHINE), Err(PeError::Machine));
     }
 
     #[test]

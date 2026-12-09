@@ -15,11 +15,13 @@
 # signing tool come from the builder; this script only checks them, signs the manifest, joins the bundle (.uup),
 # verifies it with the public key and hands it to ultraos-server (`admin publish-release`), which serves it at
 # /v1/update/latest and /v1/update/file/<id>.
+# ULTAR_UPDATE_KEYDIR and ULTAR_UPDATE_VOLUME exist for the staging run with throw-away keys
+# (tools/release/sign-chain-staging.sh); the keys a device trusts are built into the checking tools, not chosen here.
 set -euo pipefail
-KEYDIR=/var/lib/ultar-sign/update
+KEYDIR=${ULTAR_UPDATE_KEYDIR:-/var/lib/ultar-sign/update}
 SECRET=$KEYDIR/update.secret
 PUBLIC=$KEYDIR/km-code-craft.ed25519
-VOLUME=/var/lib/docker/volumes/ultar_ultar_daten/_data
+VOLUME=${ULTAR_UPDATE_VOLUME:-/var/lib/docker/volumes/ultar_ultar_daten/_data}
 fail() { echo "PUBLISH-UPDATE: FEHLER ($*)"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run as root"
 
@@ -57,7 +59,7 @@ publish)
   [ -n "${UVERITY_MK:-}" ] || chmod 0755 uverity-mk
   SIZE=$(stat -c %s system.ext4)
   grep -Eq "^payload=system $SIZE [0-9a-f]{64} [0-9a-f]{64}\$" manifest.txt || fail "manifest: system payload without verity root"
-  bash "$(dirname "$0")/sign-verity.sh" image "$VSIGN" "$VMK" system.ext4 || fail "verity signature of system.ext4"
+  VERITY_SECRET=$SECRET bash "$(dirname "$0")/sign-verity.sh" image "$VSIGN" "$VMK" system.ext4 || fail "verity signature of system.ext4"
   NEW=$(sha256sum system.ext4 | cut -d' ' -f1)
   sed -i -E "s/^payload=system $SIZE [0-9a-f]{64} /payload=system $SIZE $NEW /" manifest.txt
   grep -q "^payload=system $SIZE $NEW " manifest.txt || fail "manifest: digest of the signed system.ext4"
@@ -66,7 +68,7 @@ publish)
   RBI=$(sed -n 's/^rollback_index=//p' manifest.txt)
   KSIZE=$(stat -c %s kernel.efi)
   grep -Eq "^payload=kernel $KSIZE [0-9a-f]{64} -\$" manifest.txt || fail "manifest: kernel payload"
-  bash "$(dirname "$0")/sign-verity.sh" kernel "$VMK" kernel.efi kernel "$RBI" || fail "start-image signature of kernel.efi"
+  VERITY_SECRET=$SECRET bash "$(dirname "$0")/sign-verity.sh" kernel "$VMK" kernel.efi kernel "$RBI" || fail "start-image signature of kernel.efi"
   KNEW=$(sha256sum kernel.efi | cut -d' ' -f1); KNSIZE=$(stat -c %s kernel.efi)
   sed -i -E "s/^payload=kernel $KSIZE [0-9a-f]{64} -\$/payload=kernel $KNSIZE $KNEW -/" manifest.txt
   grep -q "^payload=kernel $KNSIZE $KNEW -\$" manifest.txt || fail "manifest: digest of the signed kernel.efi"

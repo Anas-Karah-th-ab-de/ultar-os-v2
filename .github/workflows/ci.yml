@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: File names that Windows cannot check out
         run: |
@@ -55,7 +55,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -74,23 +74,73 @@ jobs:
       - name: Document rules (doku-check)
         run: python3 tools/doku-check.py
 
+      - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
+        run: bash tools/release/test-release-guard.sh
+
       - name: Rule report (JSON)
         if: always()
         run: cargo run --locked -p ultar-check -- all --format json > ultar-check.json || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: ultar-check-report
           path: ultar-check.json
           if-no-files-found: ignore
 
+  # The release signing chain as a staging run with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
+  # SECURITY-AUDIT B-12; docs/integration/release.md "Staging run of the signing chain"): the signing service's gate
+  # (ci-release.sh signd), then the real server scripts (portal-publish.sh → publish-update.sh → sign-verity.sh
+  # kernel/image, publish-release.sh → sign-verity.sh installer + ultar-signd) against keys made in the run, every
+  # result checked with the tools a device and the loader use, the release tools must refuse it, and counter-checks
+  # with wrong keys and changed files must be refused. No secrets: every key is made and thrown away in the run.
+  sign-chain-staging:
+    name: Signing chain (staging run, throw-away keys)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy
+          rustup default 1.97.0
+
+      - name: Cargo cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            server/ultar-signd/target
+          key: sign-chain-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: sign-chain-${{ runner.os }}-
+
+      - name: Packages (FAT tools, qemu-img for the VMware medium, python3-cryptography for the stand-in signer)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl
+
+      - name: Signing service (fmt, clippy, tests, release binary)
+        run: bash tools/release/ci-release.sh signd
+
+      - name: Signing chain with throw-away keys (update through the portal, installation media)
+        run: |
+          SIGND=out/release-ci/ultar-signd bash tools/release/sign-chain-staging.sh | tee out/sign-chain-staging.log
+          grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-staging.log
+
+      - name: Portal agent (store, components, refused requests) with the stand-in signer
+        run: bash tools/release/vps/test-portal-publish.sh
+
+      - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
+        run: bash tools/release/component-e2e.sh
+
   test:
     name: Clippy, tests, i18n
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Rust toolchain
         run: |
@@ -98,7 +148,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -144,13 +194,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Rust toolchain
         run: |
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/bin/cargo-deny
@@ -169,7 +219,7 @@ jobs:
           cargo deny --locked check advisories bans sources
       - name: Licences and SBOM
         run: python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: supply-chain
@@ -187,7 +237,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Rust toolchain (rust-src for the UEFI builds)
         run: |
@@ -195,7 +245,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -212,7 +262,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Rust toolchain
         run: |
@@ -220,7 +270,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -240,7 +290,7 @@ jobs:
 
       - name: Side-by-side pictures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: design-conformance
           path: ${{ runner.temp }}/design-conformance/*.png
@@ -256,7 +306,7 @@ jobs:
       # installed on purpose, so a crate that pulls in a C library fails here.
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Rust toolchain and target
         run: |
@@ -265,7 +315,7 @@ jobs:
           rustup target add "$TARGET"
 
       - name: Cargo cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -328,7 +378,7 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           clean: false   # keep target/ between runs; runner-prep.sh removes the rest
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
@@ -340,7 +390,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
-        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool python3-virt-firmware swtpm
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl
       - name: Build, boot and test
         # the graphical installation and the VMware input gate run in their own jobs (below): the whole
         # chain in one job passed the 120 minutes of a hosted runner
@@ -358,7 +408,7 @@ jobs:
               mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
             done || true
           du -sh out/ci-logs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: kernel-logs
@@ -374,7 +424,7 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           clean: false
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
@@ -406,7 +456,7 @@ jobs:
               mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
             done || true
           du -sh out/ci-logs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: installer-logs
@@ -422,7 +472,7 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           clean: false
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
@@ -459,7 +509,7 @@ jobs:
             done || true
           fi
           du -sh out/ci-logs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: vmware-input-logs

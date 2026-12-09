@@ -32,10 +32,22 @@
 #   else $BOOT_DIR/<role>.secret + $BOOT_DIR/<role>.cert when both are there (BOOT_DIR default /var/lib/ultar-sign/boot:
 #   the subkey and the certificate the offline root issued; the root never comes onto this server);
 #   else, as before, the update key certifying itself – valid only while it is itself a root (boot-root.ed25519).
+# Secure Boot (docs/integration/secure-boot.md, "Release chain"; audit B-07): BEFORE its trailer every start image
+# gets Authenticode with the db key (authenticode.sh beside this script: SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; an
+# encrypted key or a PKCS#11 token, never the update key). `kernel` signs the kernel file; `installer` signs the
+# medium's own kernel (ULTAR-INSTALL \EFI\BOOT\BOOTX64.EFI), the release loader and RESCUE.EFI on ULTAR-EFI and the
+# kernel of ultar-kernel. Afterwards every one is checked again (sbverify of the PE image without the trailer, the
+# bytes the firmware checks). Without the db key nothing is signed: a release start image without Authenticode is
+# not published.
 set -eu
 SECRET=${VERITY_SECRET:-/var/lib/ultar-sign/update/update.secret}
 fail() { echo "SIGN-VERITY: FEHLER ($*)" >&2; exit 1; }
 [ -r "$SECRET" ] || fail "no update key; run: publish-update.sh keygen <uupdate-sign>"
+# publication lock (release-guard.sh): a private build, a laboratory loader or kernel is never signed
+guard() { sh "$(dirname "$0")/release-guard.sh" "$@" >/dev/null || fail "release-guard refused $*"; }
+# Authenticode with the Secure Boot db key (sb_open, sb_file, sb_medium, sb_check, …)
+# shellcheck source=authenticode.sh
+. "$(dirname "$0")/authenticode.sh"
 
 # sign_area <image> <where…>: signs the verity area of the system partition at <where> (--offset <n> or --part <name>)
 sign_area() {
@@ -86,25 +98,32 @@ case "${1:-}" in
 kernel)
   MK=${2:?the uverity-mk program}; KF=${3:?the kernel file}; KROLE=${4:?kernel or rescue}; KVER=${5:?the version number}
   [ -x "$MK" ] || fail "not a program: $MK"
-  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  guard "$KF"
+  T=$(mktemp -d); trap 'sb_close; rm -rf "$T"' EXIT
+  sb_open
+  sb_file "$MK" "$KF"
   sign_start "$MK" "$KF" "$KROLE" "$KVER"
+  sb_check "$MK" "$KF"
   exit 0 ;;
 image|installer)
   MODE=$1; TOOL=${2:?the uverity-sign program}; MK=${3:?the uverity-mk program}; IMG=${4:?the image}
   [ -x "$TOOL" ] || fail "not a program: $TOOL"
   [ -x "$MK" ] || fail "not a program: $MK"
-  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  guard "$IMG"
+  T=$(mktemp -d); trap 'sb_close; rm -rf "$T"' EXIT
   if [ "$MODE" = image ]; then
     sign_area "$IMG" --offset "${5:-0}"
     exit 0
   fi
   # installation medium: the installer copies its partition ultar-compat into slot A, which the release kernel
-  # mounts only with a signature; the medium is changed in place (its .sha256 must be made afterwards)
+  # mounts only with a signature; the medium is changed in place (its .sha256 must be made afterwards). Its start
+  # images: Authenticode first, then the trailers, then Authenticode checked again.
+  sb_open
   case "$IMG" in
-  *.img) sign_area "$IMG" --part ultar-compat; sign_medium_start "$IMG" ;;
+  *.img) sign_area "$IMG" --part ultar-compat; sb_medium "$MK" "$IMG"; sign_medium_start "$IMG"; sb_medium_check "$MK" "$IMG" ;;
   *.img.xz)
     xz -dc "$IMG" >"$T/medium.img" || fail "unpacking $IMG"
-    sign_area "$T/medium.img" --part ultar-compat; sign_medium_start "$T/medium.img"
+    sign_area "$T/medium.img" --part ultar-compat; sb_medium "$MK" "$T/medium.img"; sign_medium_start "$T/medium.img"; sb_medium_check "$MK" "$T/medium.img"
     xz -T0 -6 -c "$T/medium.img" >"$IMG.new" && mv "$IMG.new" "$IMG" || fail "packing $IMG" ;;
   *.zip)
     # the VMware machine (tools/vm/make-vmware.sh): the medium is the one *-medium.vmdk in it
@@ -113,7 +132,7 @@ image|installer)
     [ -n "$M" ] || fail "$IMG holds no single *-medium.vmdk"
     python3 -c 'import sys,zipfile,shutil; shutil.copyfileobj(zipfile.ZipFile(sys.argv[1]).open(sys.argv[2]), open(sys.argv[3],"wb"))' "$IMG" "$M" "$T/medium.vmdk" || fail "unpacking $M"
     qemu-img convert -f vmdk -O raw "$T/medium.vmdk" "$T/medium.img" || fail "vmdk to raw"
-    sign_area "$T/medium.img" --part ultar-compat; sign_medium_start "$T/medium.img"
+    sign_area "$T/medium.img" --part ultar-compat; sb_medium "$MK" "$T/medium.img"; sign_medium_start "$T/medium.img"; sb_medium_check "$MK" "$T/medium.img"
     rm -f "$T/medium.vmdk"
     qemu-img convert -f raw -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$T/medium.img" "$T/medium.vmdk" || fail "raw to vmdk"
     python3 - "$IMG" "$M" "$T/medium.vmdk" "$IMG.new" <<'PY' || fail "packing $IMG"

@@ -170,7 +170,9 @@ bash test-portal-publish.sh          # self-test: the real publish scripts in a 
 ```
 
 It installs the scripts (`portal-publish.sh`, `publish-store.sh`, `publish-component.sh`, `component-catalog.py`,
-`publish-update.sh`, `sign-verity.sh`) to `/usr/local/lib/ultar-sign/portal/` (the signing programs to
+`publish-update.sh`, `sign-verity.sh` and the publication lock `release-guard.sh` that `sign-verity.sh` calls – it was
+missing from the list until 2026-12-08, an agent installed before that refuses every system update with
+"release-guard refused" and must be installed again) to `/usr/local/lib/ultar-sign/portal/` (the signing programs to
 `/usr/local/lib/ultar-sign/`; a system update is refused while `uupdate-sign`, `uverity-sign` or `uverity-mk` is
 missing – the verity area of `system.ext4` is signed before the manifest, `docs/integration/verity-start.md`), the units `ultar-portal-publish.path` (watches the
 queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR` / `ULTAR_RESULT_DIR` to

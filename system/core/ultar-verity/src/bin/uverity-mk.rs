@@ -18,6 +18,12 @@
 //! uverity-mk part --image <disk image> --part <name>                            prints "<byte offset> <bytes>"
 //! uverity-mk kern-check --image <file> [--part <name>] --role kernel|rescue [--lab]
 //!                   the loader's check with the built-in roots (boot-root.ed25519; --lab adds the development key)
+//! uverity-mk kern-len --image <file> [--part <name>]
+//!                   prints "<image bytes> authenticode=yes|no after=end|zero|data": the PE image's length (with
+//!                   its certificate table), whether it carries Authenticode, and what the 256 bytes behind it hold
+//!                   (end of file or partition, zeros = the place of the start-image trailer, data = a trailer or
+//!                   anything else). The release server's Authenticode step (tools/release/vps/authenticode.sh)
+//!                   signs only an image with after=end|zero: Authenticode before the trailer, never after.
 //! ```
 //! `--offset <bytes>` or `--part <GPT name>` (in place of `--offset`) addresses a partition inside a
 //! disk image (installation medium: `--part ultar-compat`). `format` cuts the
@@ -416,6 +422,38 @@ fn kern_check(a: &Args) -> Result<String, String> {
     ))
 }
 
+fn kern_len(a: &Args) -> Result<String, String> {
+    let (mut f, off, len, _) = kern_region(a, false)?;
+    let head = read_at(&mut f, off, len.min(pe::HEADER_READ as u64) as usize)?;
+    let image_len = pe::image_len(&head, pe::MACHINE).map_err(|e| format!("no PE image: {e:?}"))?;
+    if image_len > len {
+        return Err(format!(
+            "the file ends inside the image ({len} < {image_len})"
+        ));
+    }
+    let signed = pe::cert_table(&head, pe::MACHINE)
+        .map_err(|e| format!("no PE image: {e:?}"))?
+        .is_some();
+    let behind = (len - image_len).min(kernsig::TRAILER_LEN as u64) as usize;
+    let tail = read_at(&mut f, off + image_len, behind)?;
+    Ok(format!(
+        "{image_len} authenticode={} after={}",
+        if signed { "yes" } else { "no" },
+        after_text(&tail)
+    ))
+}
+
+/// What lies behind a PE image: nothing, the zeroed place of a start-image trailer, or data.
+fn after_text(tail: &[u8]) -> &'static str {
+    if tail.is_empty() {
+        "end"
+    } else if tail.iter().all(|&b| b == 0) {
+        "zero"
+    } else {
+        "data"
+    }
+}
+
 fn check(a: &Args) -> Result<String, String> {
     let (mut f, off) = open(a, false)?;
     let len = match a.num("--length")? {
@@ -511,9 +549,10 @@ fn main() -> ExitCode {
             println!("{off} {len}");
             Ok::<(), String>(())
         })(),
-        "kern-sign" | "kern-check" | "kern-cert" | "kern-keygen" => {
+        "kern-sign" | "kern-check" | "kern-cert" | "kern-keygen" | "kern-len" => {
             let r = match a.cmd.as_str() {
                 "kern-sign" => kern_sign(&a),
+                "kern-len" => kern_len(&a),
                 "kern-cert" => kern_cert(&a),
                 "kern-keygen" => kern_keygen(&a),
                 _ => kern_check(&a),
@@ -536,7 +575,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        _ => Err("usage: uverity-mk format|root|conf|embed|sign-lab|check|part|kern-sign|kern-check|kern-cert|kern-keygen --image <file> ... (see the source header)".into()),
+        _ => Err("usage: uverity-mk format|root|conf|embed|sign-lab|check|part|kern-sign|kern-check|kern-len|kern-cert|kern-keygen --image <file> ... (see the source header)".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

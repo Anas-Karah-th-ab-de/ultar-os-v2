@@ -20,8 +20,12 @@
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, python3, openssl, sbsigntool,
 # python3-virt-firmware, e2fsprogs; swtpm for the TPM part. About 24 starts (about 2 minutes under TCG, plus the build
 # of the laboratory kernel).
-# KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: development keys (default
-# target/secureboot-dev, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
+# Release chain (B-07): tools/release/test-authenticode.sh signs a medium as the release server does (host checks), then
+#   under Secure Boot with that test db enrolled: the db-signed RELEASE loader starts (and refuses the development-
+#   signed kernel itself), an unsigned and a foreign-db-signed release loader are refused by the firmware, the signed
+#   medium starts its kernel, the medium as built (no Authenticode) is refused.
+# KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: laboratory keys (default
+# target/secureboot-lab, sb.sh lab-keys, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd mke2fs python3 cargo openssl sbsign sbverify virt-fw-vars; do
@@ -56,6 +60,10 @@ if [ -z "${KERN_LAB:-}" ]; then
 fi
 cp "$KERN_LAB" "$W/kernel-lab.efi"
 OUT=kernel/ultar-loader/target/x86_64-unknown-uefi/release
+# the RELEASE loader first (same output path as the laboratory loader below)
+bash scripts/build-loader.sh >"$W/build-loader-release.log" 2>&1 \
+  || { tail -20 "$W/build-loader-release.log"; echo "SECUREBOOT: FEHLER (release loader build)"; exit 1; }
+cp "$OUT/ultar-loader.efi" "$W/loader-release.efi"
 LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
   || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
 cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
@@ -64,7 +72,11 @@ cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
 cp "$OUT/tpm-probe.efi" "$W/tpm-probe.efi"
 cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
 MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
-KEYS=${SB_KEYS:-target/secureboot-dev}
-[ -f "$KEYS/db.key" ] || SB_CN=development bash tools/secureboot/sb.sh keys "$KEYS"
+KEYS=${SB_KEYS:-target/secureboot-lab}
+[ -f "$KEYS/db.key" ] || bash tools/secureboot/sb.sh lab-keys "$KEYS"
+# the release chain's Authenticode step on the host (medium with the release loader, encrypted test db key; B-07)
+bash tools/release/test-authenticode.sh "$MK" "$W/kernel.efi" "$W/loader-release.efi" "$W/rel" >"$W/authenticode.log" 2>&1 \
+  || { cat "$W/authenticode.log"; echo "SECUREBOOT: FEHLER (release chain, test-authenticode.sh)"; exit 1; }
+cat "$W/authenticode.log"
 
 python3 tools/kern-test/secureboot.py "$W" "$MK" "$KEYS"
