@@ -109,6 +109,10 @@ einer `PROT_NONE`-Seite; der Kern hält sie ein.
   derselbe Hänger bleibt eine Minute stehen.
 - Freigabe-Prüfung lehnt den Testkern ab; danach wird der ausgelieferte Kern wieder gebaut und geprüft.
 
+Mitgelaufen am 09.12.2026 mit diesem Zweig (QEMU TCG): `ab-test.sh` `AB-TEST: ALLES OK (58 checks)` (Fall C: der
+panische Probestart startet bei jedem seiner 3 Versuche neu, danach Rückfall), der erste Startblock von `ci.sh`
+(kerntest bis weckziel, ohne `busck`), `sysfuzz.sh`, `wine-kern.sh`: alle grün.
+
 Gegenproben am Code (09.12.2026, einmal von Hand, nicht Teil der CI): ohne NMI → „weiteren Kernen angehalten“ rot;
 ohne Schreiben der Variable → Meldung beim nächsten Start, Inhalt von `absturz` und Folge rot; `STACK_GAP = 0` →
 `stapeltest` rot (Adresswunsch und `MAP_FIXED_NOREPLACE` in der Lücke angenommen); Kernstapel ohne Schutzseite →

@@ -201,7 +201,9 @@ fn folge() -> u32 {
 
 /// Time and number in a series from a record's header.
 fn kopf(rec: &[u8]) -> Option<(u64, u32)> {
-    let text = core::str::from_utf8(rec.get(..rec.len().min(512))?).ok().or_else(|| core::str::from_utf8(&rec[..rec.len().min(256)]).ok())?;
+    let kopf = &rec[..rec.len().min(512)];
+    // the header is ASCII; the log after it may be cut inside a character
+    let text = core::str::from_utf8(kopf).unwrap_or_else(|e| core::str::from_utf8(&kopf[..e.valid_up_to()]).unwrap_or(""));
     let text = text.strip_prefix(KOPF)?;
     let wert = |k: &str| text.lines().take(10).find_map(|l| l.strip_prefix(k)?.trim().parse::<u64>().ok());
     Some((wert("zeit ")?, wert("folge ")?.min(1000) as u32))
