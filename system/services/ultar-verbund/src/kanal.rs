@@ -69,7 +69,9 @@ impl Kanal {
         initiator: bool,
     ) -> std::io::Result<Kanal> {
         t.zeitlimit(Some(Duration::from_secs(10)));
-        let b = snow::Builder::new(NOISE.parse().unwrap()).local_private_key(&ich.privat);
+        let b = snow::Builder::new(NOISE.parse().unwrap())
+            .local_private_key(&ich.privat)
+            .map_err(fehler)?;
         let mut hs = if initiator {
             b.build_initiator()
         } else {

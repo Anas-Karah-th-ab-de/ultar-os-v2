@@ -88,6 +88,10 @@
 #       floor and its TPM measurement, the release chain's Authenticode (release loader and installation medium,
 #       test-authenticode.sh first) (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl
 #       sbsigntool python3-virt-firmware, swtpm for the TPM part, softhsm2 + opensc for the token check).
+#   8c. at the end: the kernel stop and its protections (panik-test.sh, PANIK-TEST: ALLES OK; K-08/K-09): a panic halts
+#       the other cores, keeps its record in a firmware variable and restarts, the next start shows it; a series of
+#       stops stays down; kernel stack overrun caught by the guard page; user stacks caught (stapeltest); a hanging
+#       kernel restarted by the TCO watchdog (with counter-check); a test kernel (ULTAR_TEST_FEHLER) refused by the gate.
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -183,14 +187,31 @@ fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
 # a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
+# SMEP and SMAP are required (remediation plan 3.4, K-06): TCG emulates both; schutztest demands them "an" and
+# provokes a violation of each (the kernel catches the fault, reports it and runs on)
+KCPU="${KCPU:-max,+smep,+smap}"
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 grep -o "\[kern\] bereit nach [0-9]* ms" "$LOG" || true
 [ "$fail" = 0 ] || { tail -40 "$LOG"; exit 1; }
+# The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI
+# self-check of the user view (remediation plan 3.4)
+KIMG=$(mktemp "${TMPDIR:-/tmp}/kpti-XXXXXX.img"); KFILE=$(mktemp)
+cp out/ultar-kern-esp.img "$KIMG"; echo an > "$KFILE"
+mmd -i "$KIMG" ::/ultar 2>/dev/null || true
+mcopy -o -i "$KIMG" "$KFILE" ::/ultar/kpti
+KLOG="${KLOG:-$(mktemp)}"
+CPU="$KCPU" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py "$KIMG" "sicherheit" "/bin/kerntest" "/bin/schutztest" > "$KLOG" 2>&1 || true
+rm -f "$KIMG" "$KFILE"
+for expect in "fremde-kernseiten 0" "selbstpruefung ok" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "SCHUTZTEST: ALLES OK"; do
+  if grep -aq "$expect" "$KLOG"; then echo "ok    kpti an: $expect"; else echo "FAIL  kpti an: $expect"; fail=1; fi
+done
+if grep -aqiE "kernel panic|PANIK" "$KLOG"; then echo "FAIL  kpti an: kernel panic"; fail=1; fi
+[ "$fail" = 0 ] || { tail -40 "$KLOG"; exit 1; }
 # Many devices: 57 extra PCI functions (seven multifunction slots, one behind a PCIe root port) and four USB
 # devices make the generated tables larger than a page; geraetetest reads them in pieces. With this device set
 # QEMU 8.2 with one host thread per vCPU (MTTCG) itself crashed (SIGSEGV, exit 139) in about one boot of three at
@@ -471,4 +492,17 @@ elif command -v mke2fs >/dev/null && command -v mkfs.vfat >/dev/null && command 
   fi
 else
   echo "FAIL  AB-TEST (e2fsprogs, dosfstools or mtools missing)"; exit 1
+fi
+# The kernel stop (K-08) and the stack/watchdog protections (K-09): panik-test.sh builds its own test kernel
+# (ULTAR_TEST_FEHLER, faults on order) and puts the shipped kernel back afterwards; about 10 minutes under TCG.
+# PANIK_TEST=0 skips it.
+if [ "${PANIK_TEST:-1}" = 0 ]; then
+  echo "skip  PANIK-TEST (PANIK_TEST=0)"
+else
+  PLOG="${PANIK_LOG:-$(mktemp)}"
+  if IMG=out/ultar-kern-esp.img bash tools/kern-test/panik-test.sh > "$PLOG" 2>&1 && grep -q "^PANIK-TEST: ALLES OK" "$PLOG"; then
+    grep -E "^ok" "$PLOG"; echo "ok    $(grep '^PANIK-TEST:' "$PLOG")"
+  else
+    echo "FAIL  PANIK-TEST"; grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; tail -40 "$PLOG"; exit 1
+  fi
 fi

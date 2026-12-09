@@ -85,3 +85,39 @@ pub fn wx_selfcheck(r: Result<(), &str>) -> alloc::string::String {
         Err(e) => alloc::format!("[w^x] selbsttest FEHLER: {e}"),
     }
 }
+
+/// The processor has no NX (or the firmware hides it): the kernel refuses to start.
+pub const NX_MISSING: &str = "[schutz] START VERWEIGERT: der Prozessor meldet kein NX (Execute Disable). Ohne NX gibt es kein W^X \
+(keine Seite zugleich beschreibbar und ausfuehrbar) - der Ultar-Kern startet nicht. Abhilfe: in der Firmware \
+\"Execute Disable Bit\" / \"NX\" / \"XD\" einschalten.";
+/// W^X could not be set up: the kernel refuses to start.
+pub const WX_REFUSED: &str = "[schutz] START VERWEIGERT: W^X liess sich nicht einrichten (Kernabbild nicht lesbar oder kein Speicher fuer Seitentabellen)";
+
+/// The page-table walk of `/proc/ultar/sicherheit`.
+pub fn wx_count(wx: u64, foreign_exec: u64, tables: u64) -> alloc::string::String {
+    alloc::format!("w+x-seiten {wx} (ausfuehrbar ausserhalb des kernabbilds {foreign_exec}; {tables} seitentabellen durchlaufen)")
+}
+
+/// The firmware's runtime code under W^X (`paging/wx/firmware.rs`).
+pub fn firmware_state(mat: u32, code: u64, data: u64, unknown: u64, calls: u64) -> alloc::string::String {
+    let mat = if mat == 0 { alloc::string::String::from("keine MAT") } else { alloc::format!("MAT v{mat}") };
+    alloc::format!(
+        "efi-laufzeit ({mat}): code {code} seiten nur lesen, ausfuehrbar nur waehrend eines aufrufs; daten {data} seiten nie ausfuehrbar; \
+ohne angabe {unknown} seiten (nur waehrend eines aufrufs schreib+ausfuehrbar); aufrufe {calls}"
+    )
+}
+
+/// A page of the firmware's runtime code is not in the identity map (or no memory for its table).
+pub fn firmware_unmapped(pa: u64) -> alloc::string::String {
+    alloc::format!("[w^x] efi-laufzeit: seite {pa:#x} nicht einzustellen")
+}
+
+/// A probe of SMAP/SMEP (`schutzprobe.rs`) was caught.
+pub fn probe_caught(what: &str, addr: u64, err: u64) -> alloc::string::String {
+    alloc::format!("[schutz] {what}-verstoss gefangen: kern griff auf benutzeradresse {addr:#x} zu (seitenfehler {err:#x}) - gemeldet, system laeuft weiter")
+}
+
+/// A probe of SMAP/SMEP found the protection missing.
+pub fn probe_missing(what: &str) -> alloc::string::String {
+    alloc::format!("[schutz] {what} UNGESCHUETZT: der kern erreichte eine benutzerseite ohne fehler")
+}

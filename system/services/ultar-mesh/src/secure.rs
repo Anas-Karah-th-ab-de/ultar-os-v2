@@ -182,7 +182,7 @@ pub fn open_on(
     initiator: bool,
 ) -> Result<Channel, ChannelError> {
     rx.limit(Some(HANDSHAKE_TIME));
-    let builder = Builder::new(PATTERN.parse()?).local_private_key(&keys.private);
+    let builder = Builder::new(PATTERN.parse()?).local_private_key(&keys.private)?;
     let mut noise = if initiator {
         builder.build_initiator()?
     } else {

@@ -1,6 +1,6 @@
 # Ultar-Kern – Prozessor-Schutz (SMEP/SMAP, Spekulation) und Grenzen je Prozess (rlimit)
 
-Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` e88cb039 (NOFILE-Voreinstellung) und d2e2224c + Zweig `fix/7.14-kpti` · Beleg: QEMU (`schutztest` mit `-cpu max`, `-cpu qemu64`, `-cpu Skylake-Client-v2`; KPTI QEMU 05.12. ohne PCID; am Beelink nicht gelaufen)
+Stand: 09.12.2026 · geprüft gegen `main` 2e6f341a + Zweig `offen/p3-wx-smep` · Beleg: QEMU (`schutztest` mit `-cpu max,+smep,+smap` mit und ohne erzwungenes KPTI, Gegenprobe `-cpu max,-smep,-smap` und `-cpu max,-nx`; früher `-cpu qemu64`, `-cpu Skylake-Client-v2`; KPTI ohne PCID; am Beelink nicht gelaufen)
 
 ## Zweck
 
@@ -40,10 +40,11 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
 | Maßnahme | Stand |
 |---|---|
 | SMEP, SMAP, UMIP | gesetzt, wenn CPUID sie meldet (vorher schon: `arch.rs` `haerten`); neu: `clac` beim Eintritt, weil Unterbrechungen und Ausnahmen das AC-Flag eines Programms nicht löschen (`syscall` löscht es über `IA32_FMASK`) |
-| stac/clac an Benutzerzugriffen | nicht nötig: der Kern greift nie über Benutzeradressen zu, sondern übersetzt sie über die Seitentabelle und liest die physische Seite über die eigene Abbildung (`proc.rs` `read_user`/`write_user`). SMAP ist in jedem QEMU-Lauf mit `-cpu max` (Vorgabe von `qtest.py`) an und deckt jeden Verstoß als Seitenfehler auf |
+| stac/clac an Benutzerzugriffen | nicht nötig: der Kern greift nie über Benutzeradressen zu, sondern übersetzt sie über die Seitentabelle und liest die physische Seite über die eigene Abbildung (`proc.rs` `read_user`/`write_user`). SMEP und SMAP sind in der Kern-CI Pflicht: `qtest.py` startet QEMU mit `-cpu max,+smep,+smap` (TCG emuliert beides), `ci.sh` setzt es ausdrücklich (`KCPU`), `schutztest` verlangt `smep an` und `smap an` |
+| SMAP/SMEP-Probe | `schutzprobe.rs` (09.12.2026, Plan 3.4/K-06): `prctl` `0x554c5220` (SMAP) bzw. `0x554c5221` (SMEP), nur uid 0, Argument = eine vorhandene Benutzerseite des Aufrufers (für SMEP eine ausführbare, sonst `EFAULT` – ein NX-Fehler zählt nicht als SMEP). Der Kern liest die Seite ohne `stac` bzw. springt mit `call` hinein, Unterbrechungen aus. Der Seitenfehler (Schutzfehler eines Kernzugriffs, `rip` = Probe-Befehl bzw. Zieladresse) wird in `trap.rs` vor dem Anhalten von `schutzprobe::catch` erkannt: die Probe kehrt mit 1 zurück, das Protokoll meldet `[schutz] smap-verstoss gefangen …` bzw. `smep-verstoss gefangen …`, das System läuft weiter. Ohne SMAP gelingt das Lesen (Ergebnis 0, `smap UNGESCHUETZT`); ohne SMEP springt der Kern nicht (das hieße Benutzercode mit Kernrechten) und antwortet `ENODEV` – beides macht `schutztest` rot |
 | NX | `paging::init` (EFER.NXE); `sicherheit` meldet jetzt den echten Zustand statt fest „nx an“ |
 | WP | weitere Kerne setzen es im Startcode (`apic.rs`, `0x80010023`); neu auch der erste Kern (`cpuschutz::wp_an`) |
-| W^X im Kern | `paging/wx.rs` `protect` (06.12.2026), gleich nach `mem::init`: das Kernabbild (PE-Abschnitte über `__ImageBase`) bekommt 4-KiB-Seiten – Code nur lesen+ausführen, Nur-Lese-Daten und Kopf nur lesen, Daten schreiben ohne ausführen; jede andere 2-MiB-Seite (Speicher, Geräte) wird nicht ausführbar. Ausnahmen, in denen Code außerhalb des Abbilds läuft: die ersten 2 MiB (Startcode der weiteren Kerne unter 1 MiB) und der Laufzeitcode der Firmware (Speichertyp 5, `ResetSystem`). Spätere `map_identity` sind nicht ausführbar. `guard::copy_pd` teilt eine Tabelle mit gemischten Rechten (Abbild) statt sie zu einer 2-MiB-Seite zusammenzulegen. `sicherheit` zeigt `w^x kern an (code …, nur lesen …, daten … seiten; pruefung ok)`; die Prüfung (`wx::selfcheck`) liest die eigene Abbildung: Code nicht schreibbar, Daten und eine frische Kern-Seite nicht ausführbar. Ohne NX oder ohne lesbaren PE-Kopf bleibt alles wie vorher (`w^x kern AUS`) |
+| W^X im Kern | `paging/wx.rs` `protect` (06.12.2026; ohne Ausnahmen seit 09.12.2026, Plan 3.3/K-04), gleich nach `mem::init`: das Kernabbild (PE-Abschnitte über `__ImageBase`) bekommt 4-KiB-Seiten – Code nur lesen+ausführen, Nur-Lese-Daten und Kopf nur lesen, Daten schreiben ohne ausführen; jede andere Seite (2-MiB- und 1-GiB-Seiten, Speicher, Geräte, auch die ersten 2 MiB) wird nicht ausführbar. Code außerhalb des Abbilds läuft nur zeitlich begrenzt und nie auf einer beschreibbaren Seite: **Startcode der weiteren Kerne** (`apic.rs` `start_aps`): geschrieben, solange die Seite schreibbar und nicht ausführbar ist, vor jedem INIT-SIPI nur lesen+ausführen (`wx::set_kind`), nach dem Start aller Kerne wieder schreibbar und nicht ausführbar. **Laufzeitcode der Firmware** (Speichertyp 5, `paging/wx/firmware.rs`): die Speicherattribut-Tabelle der Firmware (MAT, vor `ExitBootServices` kopiert) teilt in Code (`EFI_MEMORY_RO`) und Daten (`EFI_MEMORY_XP`); Code ist außerhalb eines Aufrufs nur lesbar und nicht ausführbar, Daten nie ausführbar. `efi.rs` (`reset`, `get_variable`, `set_variable`) läuft über `firmware::call`: nur für die Dauer des Aufrufs wird der Code ausführbar, danach wieder nicht (alle Kerne verwerfen ihre Übersetzungen). Seiten, die die MAT nicht beschreibt (oder keine MAT), sind nur während eines Aufrufs schreib- und ausführbar – die einzige, zeitlich begrenzte Ausnahme; OVMF meldet MAT v2 mit 17 Code-, 23 Daten- und 216 Seiten ohne Angabe (ein Bereich mit Attribut 0). Spätere `map_identity` sind nicht ausführbar. `guard::copy_pd` teilt eine Tabelle mit gemischten Rechten statt sie zu einer 2-MiB-Seite zusammenzulegen. **Ohne NX startet der Kern nicht** (`wx::nx_required` vor `paging::init`: Meldung `START VERWEIGERT … kein NX` auf Bildschirm und serieller Leitung, dann Halt); scheitert `protect` (PE-Kopf nicht lesbar, kein Speicher), ebenso (`START VERWEIGERT: W^X …`). `sicherheit` zeigt `w^x kern an (code …, nur lesen …, daten … seiten; pruefung ok)`, `w+x-seiten N (ausfuehrbar ausserhalb des kernabbilds M; K seitentabellen durchlaufen)` und die Zeile `efi-laufzeit (MAT …)` mit der Zahl der Aufrufe. `w+x-seiten` durchläuft die Seitentabellen (`paging/wx/count.rs`): Kern-Tabelle, KPTI-Vorlage, den Adressraum des Lesenden und mit KPTI dessen Benutzer-Sicht; gezählt werden Kernseiten (eine Ebene ohne U-Bit), Summe über alle Tabellen in 4-KiB-Einheiten. Die Prüfung (`wx::selfcheck`) liest die eigene Abbildung: Code nicht schreibbar, Daten und eine frische Kern-Seite nicht ausführbar |
 
 Die Übersicht prüft SMEP/SMAP/UMIP/NX/WP am laufenden Kern nach: ein nicht gesetztes Bit steht als `UNGESCHUETZT`.
 
@@ -136,9 +137,12 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   mit und ohne Mikrocode, mit PCID/INVPCID), Arrow Lake (mit und ohne `BHI_NO`, ohne `BHI_DIS_S`, mit RFDS/MMIO/TSX,
   KPTI nur erzwungen), QEMU `qemu64`, QEMU `-cpu max`, AMD Zen 4, unbekannter Hersteller, Übersicht; KPTI: CR3-Werte,
   Startschalter, Kollision mit Benutzerfenstern, Auswertung der Benutzer-Sicht (05.12.2026: 19 passed).
-- `schutztest` (in `ci.sh`) liest `/proc/ultar/cpu-schutz` (jede der 16 Maßnahmen mit Zustand, `wp`/`nx` an) und
+- `schutztest` (in `ci.sh`) liest `/proc/ultar/cpu-schutz` (jede der 16 Maßnahmen mit Zustand, `wp`/`nx` an, seit 09.12.2026
+  `smep an` und `smap an` Pflicht), `/proc/ultar/sicherheit` (`w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;`),
+  löst die SMAP- und die SMEP-Probe aus (beide 1 = gefangen; dazu SMEP-Probe auf eine nicht ausführbare Seite und eine
+  Probe auf eine nicht abgebildete Seite → `EFAULT`; danach läuft ein Kind normal) und
   prüft die Grenzen NOFILE, AS, NPROC, CPU (weich und hart), FSIZE, STACK, `prlimit` auf einen anderen Prozess.
-  05.12.2026 QEMU TCG: `-cpu max` und `-cpu qemu64` je `SCHUTZTEST: ALLES OK`, `kerntest` `Ergebnis: ALLES OK`;
+  05.12.2026 QEMU TCG (vor der SMEP/SMAP-Pflicht): `-cpu max` und `-cpu qemu64` je `SCHUTZTEST: ALLES OK`, `kerntest` `Ergebnis: ALLES OK`;
   `-cpu max`: 3 Lücken (Spectre v2 ohne IBRS, kein IBPB, AMD Retbleed/SRSO – TCG meldet AuthenticAMD ohne
   Spekulations-Bits), `qemu64` zusätzlich SMEP und SMAP; `-cpu Skylake-Client-v2` (GenuineIntel): `kpti UNGESCHUETZT
   (Meltdown/L1TF …)`, VERW läuft bei jedem Rücksprung, `SCHUTZTEST: ALLES OK`.
@@ -160,6 +164,20 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   `ALLES OK`; mit erzwungenem KPTI (`\ultar\kpti` = `an`, `SMP=2`) `kerntest`, `spawntest`, `schutztest`, `zelltest`
   `ALLES OK`, `selbstpruefung ok`; `ausschalten.sh` (Neustart über ACPI, PIIX4, SMP4 und UEFI `ResetSystem`)
   `AUSSCHALTEN: ALLES OK`. `ci.sh` verlangt jetzt `pruefung ok)`. Am Gerät nicht gelaufen.
+- W^X ohne Ausnahmen und SMEP/SMAP-Pflicht (09.12.2026, QEMU TCG, Zweig `offen/p3-wx-smep`, `IMG=1 bash
+  scripts/build-kern.sh`): Programmliste aus `ci.sh` (ohne `busck`) mit `CPU=max,+smep,+smap`, `SMP=2` und zweiter
+  e1000: alle `ALLES OK`, `w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0; …)`, `smap-verstoss gefangen`
+  (Seitenfehler 0x1), `smep-verstoss gefangen` (0x11), `SCHUTZTEST: ALLES OK`. Zweiter Lauf mit `\ultar\kpti` = `an`
+  (`sicherheit`, `kerntest`, `schutztest`): `fremde-kernseiten 0`, `selbstpruefung ok`, `w+x-seiten 0` über 4
+  Tabellen, beide Verstöße gefangen, alles `ALLES OK`. `SMP=4`: `schutztest` dreimal, `spawntest`, `mehrkern` je
+  `ALLES OK`, `w+x-seiten 0`. `ausschalten.sh` (auch UEFI-`ResetSystem` über `firmware::call`) `AUSSCHALTEN: ALLES OK`.
+  Gegenproben: `-cpu max,-smep,-smap` → `schutztest` rot (`smep an (Pflicht)`, `smap an (Pflicht)`, SMAP-Probe 0 =
+  Lesen gelang, SMEP-Probe `ENODEV`); `-cpu max,-nx` → `START VERWEIGERT: der Prozessor meldet kein NX …`, Kern hält
+  an; Seiten ohne MAT-Angabe dauerhaft schreib+ausführbar (Probe-Umbau) → `w+x-seiten 216` bzw. 432, `schutztest` und
+  die CI-Erwartung rot; Firmware-Code im Aufruf nicht geöffnet (Probe-Umbau) → `ausschalten.sh` `FAIL aus:
+  uefi-fallback`. `ci.sh` prüft beide Läufe (Erwartungen `w+x-seiten 0 (…`, `smap-verstoss gefangen`,
+  `smep-verstoss gefangen`, im KPTI-Lauf zusätzlich `fremde-kernseiten 0`). Am Gerät nicht gelaufen (MAT des Beelink
+  unbekannt).
 
 ## Offen
 
@@ -167,6 +185,9 @@ OFFEN-PLAN 7.14, 7.15, 7.16.
 
 ## Verlauf
 
+- 09.12.2026: W^X ohne Ausnahmen (Startcode der Kerne, EFI-Laufzeit über MAT), Start ohne NX verweigert, Zählung
+  `w+x-seiten`; SMEP/SMAP in der Kern-CI Pflicht mit Verstoß-Proben, zweiter Lauf mit KPTI (Zweig
+  `offen/p3-wx-smep`, Plan 3.3/3.4, K-04/K-06).
 - 06.12.2026: W^X im Kern (Zweig `fix/kern-wx`, PRE-PRODUCTION-READY P1.1).
 - 05.12.2026: KPTI gebaut (Zweig `fix/7.14-kpti`): zwei Sichten je Adressraum, Eintritt/Rücksprung mit CR3-Wechsel,
   PCID mit NOFLUSH, Startschalter `\ultar\kpti`/`ultar.kpti=`, `/proc/ultar/kpti` mit Selbstprüfung; QEMU ohne PCID.
