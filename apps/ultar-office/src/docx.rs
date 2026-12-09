@@ -8,7 +8,9 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{Cursor, Read, Write};
 
-fn local(name: &[u8]) -> &[u8] {
+/// The local part of a qualified XML name (`w:p` gives `p`), as bytes to match against.
+fn local(name: &str) -> &[u8] {
+    let name = name.as_bytes();
     match name.iter().position(|&c| c == b':') {
         Some(p) => &name[p + 1..],
         None => name,
@@ -19,7 +21,7 @@ fn attr(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| local(a.key.as_ref()) == key)
-        .map(|a| String::from_utf8_lossy(&a.value).into_owned())
+        .map(|a| a.value.into_owned())
 }
 
 fn on(e: &quick_xml::events::BytesStart) -> bool {
@@ -437,7 +439,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
             }
             Ok(Event::CData(t)) if in_t => {
                 if let Some(rr) = run.as_mut() {
-                    rr.text.push_str(&String::from_utf8_lossy(&t));
+                    rr.text.push_str(&t);
                 }
             }
             Ok(Event::End(ref e)) => match local(e.name().as_ref()) {

@@ -424,11 +424,13 @@ ap64:
     hlt
     jmp 2b
 .balign 8
+# Accessed bit preset (0x9b/0x93): else loading a segment writes it into this page, read-only while the code
+# runs (W^X) - #PF without IDT, triple fault, reset on real CPUs and KVM (QEMU TCG does not fault there)
 ap_gdt:
     .quad 0
-    .quad 0x00cf9a000000ffff
-    .quad 0x00cf92000000ffff
-    .quad 0x00af9a000000ffff
+    .quad 0x00cf9b000000ffff
+    .quad 0x00cf93000000ffff
+    .quad 0x00af9b000000ffff
 ap_gdtr:
     .word 31
 ultar_ap_fix_gdt:
@@ -514,19 +516,14 @@ pub fn icr(dest: u32, low: u32) {
     }
 }
 
-/// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
-pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
-    let tramp_ok = tramp != 0;
-    let cpus = crate::acpi::madt_cpus(rsdp);
-    *CPUS.lock() = cpus.clone();
-    let me = id();
+/// Copies the start code to `tramp`, fits its fixed addresses to that page and puts a copy of the
+/// top page table on the page after it; the address of the start code's variables.
+///
+/// # Safety
+/// `tramp` and the page after it are free memory below 1 MiB that nothing else uses.
+// SAFETY: the caller's duty above; writes stay within the two pages.
+unsafe fn write_start_code(tramp: u64) -> u64 {
     let pml4 = crate::paging::kernel_pml4();
-    if cpus.len() <= 1 {
-        return crate::kprintln!("[smp] 1 Prozessorkern");
-    }
-    if !tramp_ok {
-        return crate::kprintln!("[smp] {} Kerne gemeldet – Start nicht möglich (keine freie Seite unter 1 MB)", cpus.len());
-    }
     let start = core::ptr::addr_of!(ultar_ap_start) as u64;
     let len = core::ptr::addr_of!(ultar_ap_end) as u64 - start;
     core::ptr::copy_nonoverlapping(start as *const u8, tramp as *mut u8, len as usize);
@@ -542,6 +539,24 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     *(vars as *mut u64) = low;
     *((vars + 8) as *mut u64) = rdmsr(0xC000_0080) & !(1 << 10);
     *((vars + 24) as *mut u64) = ap_main as *const () as usize as u64;
+    vars
+}
+
+/// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
+pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
+    use crate::paging::wx::Kind;
+    let tramp_ok = tramp != 0;
+    let cpus = crate::acpi::madt_cpus(rsdp);
+    *CPUS.lock() = cpus.clone();
+    let me = id();
+    if cpus.len() <= 1 {
+        return crate::kprintln!("[smp] 1 Prozessorkern");
+    }
+    if !tramp_ok {
+        return crate::kprintln!("[smp] {} Kerne gemeldet – Start nicht möglich (keine freie Seite unter 1 MB)", cpus.len());
+    }
+    // SAFETY: `tramp` and the page after it are free memory below 1 MiB (the caller's duty).
+    let vars = unsafe { write_start_code(tramp) };
     for &c in cpus.iter().filter(|&&c| c != me) {
         let before = ONLINE.load(Ordering::SeqCst);
         let Some(stack) = crate::kstack::KStack::new(SCHED_STACK).map(|s| s.leak()) else {
@@ -551,7 +566,10 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
         if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
             slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
         }
+        // W^X: the start code is written while it is not executable, runs while it is read-only
+        crate::paging::wx::set_kind(tramp, Kind::Writable);
         *((vars + 16) as *mut u64) = (stack.as_ptr() as u64 + stack.len() as u64) & !15;
+        crate::paging::wx::set_kind(tramp, Kind::Code);
         icr(c, 0x4500);
         arch::sleep_us(10_000);
         for _ in 0..2 {
@@ -563,6 +581,8 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
             arch::pause();
         }
     }
+    // the cores run: the start code is data again, never executable (W^X without exceptions)
+    crate::paging::wx::set_kind(tramp, Kind::Writable);
     crate::kprintln!("[smp] {} von {} Prozessorkernen aktiv", ONLINE.load(Ordering::SeqCst), cpus.len());
     // how fast the first core really runs (a fixed loop against the clock) and whether HWP is on
     let t = arch::uptime_ns();

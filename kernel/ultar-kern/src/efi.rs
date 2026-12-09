@@ -555,7 +555,7 @@ pub unsafe fn reset(rt: *mut RuntimeServices, kind: u32) {
     }
     // UEFI 2.10 §8.5.1: EFIAPI (Microsoft x64), der Rust-Aufruf richtet den Stapel auf 16 Bytes aus
     let f: extern "efiapi" fn(u32, Status, usize, *const c_void) -> Status = core::mem::transmute(p);
-    let _ = f(kind, 0, 0, core::ptr::null());
+    let _ = crate::paging::wx::firmware::call(|| f(kind, 0, 0, core::ptr::null()));
 }
 
 /// Stores `data` in the non-volatile firmware variable `name` (boot and runtime access): the
@@ -573,7 +573,7 @@ pub unsafe fn set_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, da
     let n = u16z(name, &mut b);
     // non-volatile, boot service and runtime access
     let f: extern "efiapi" fn(*const u16, *const Guid, u32, usize, *const c_void) -> Status = core::mem::transmute(p);
-    f(n, guid, 7, data.len(), data.as_ptr() as *const c_void) == 0
+    crate::paging::wx::firmware::call(|| f(n, guid, 7, data.len(), data.as_ptr() as *const c_void)) == 0
 }
 
 /// Reads the firmware variable `name` into `buf`; the number of bytes, `None` if it is missing.
@@ -591,7 +591,7 @@ pub unsafe fn get_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, bu
     let mut attr = 0u32;
     let mut len = buf.len();
     let f: extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status = core::mem::transmute(p);
-    (f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void) == 0).then_some(len)
+    (crate::paging::wx::firmware::call(|| f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void)) == 0).then_some(len)
 }
 
 pub fn _unused() -> usize {

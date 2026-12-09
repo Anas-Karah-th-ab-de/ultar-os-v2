@@ -28,6 +28,7 @@ mod devices;
 mod input;
 mod memfd;
 mod scm;
+mod schutzprobe;
 mod shm;
 mod driver;
 mod drivers;
@@ -71,6 +72,7 @@ mod net;
 mod ofile;
 mod oom;
 mod paging;
+mod panik;
 mod percpu;
 mod pci;
 mod perm;
@@ -90,6 +92,7 @@ mod signal;
 mod slab;
 mod socket;
 mod syscall;
+mod testfehler;
 mod trap;
 mod trybuf;
 mod zuteilfehler;
@@ -112,6 +115,8 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 /// that is in use. Logs the reason, the callers and whose stack a damaged address lies in; during a
 /// remote test the machine then ends the test, else it halts.
 pub fn stop(why: core::fmt::Arguments) -> ! {
+    // the other cores halted first, the console free (panik.rs, K-08)
+    panik::eintritt();
     kprintln!("\n{}: {why}", sprache::t("panik"));
     let rsp: u64;
     // SAFETY: reads the stack pointer only.
@@ -121,10 +126,8 @@ pub fn stop(why: core::fmt::Arguments) -> ! {
     if damaged != 0 {
         proc::stack_report(damaged);
     }
-    // a counted attempt of a new slot restarts, so the loader can fall back
-    bootslot::start_failed("kernel panic");
-    ferntest::nach_absturz();
-    arch::halt_forever()
+    // record into the firmware, then the restart policy (a trial restarts at once, panik.rs)
+    panik::ende()
 }
 
 #[no_mangle]
@@ -155,6 +158,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
     // SAFETY: as above (KPTI switch \ultar\kpti, kpti.rs).
     unsafe { kpti::firmware_phase(image, st) };
+    // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
+    unsafe { panik::firmware_phase(st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     #[cfg(feature = "ferntest")]
     {
@@ -172,6 +177,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     efi::print(st, concat!(ultar_brand::product!(), " ...\n"));
     // Installationsmedium mit bereits installierter Platte: installiertes System starten (Taste I = Installation)
     unsafe { efi::kettenstart(image, st) };
+    // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
+    // SAFETY: firmware phase; `st` is what the firmware passed.
+    unsafe { paging::wx::firmware::read_mat(st) };
     let boot = unsafe { efi::take_over(image, st) };
     efi::set_runtime(boot.runtime);
     // Ab hier gehört die Maschine dem Ultar-Kern
@@ -188,22 +196,29 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         trap::init();
         arch::calibrate_tsc();
         bootslot::report();
+        panik::melden();
         let fb = boot.fb.map(|f| (f.base, f.stride as u64 * f.height as u64 * 4));
         // Prozessor-Schutz an: SMEP/SMAP/UMIP (der Kern greift auf Benutzerspeicher nur über die Seitentabelle zu)
         arch::haerten();
         arch::pat_setzen();
         arch::hwp_an();
+        // without NX there is no W^X: no start (clear message)
+        paging::wx::nx_required();
         paging::init(mem::top(&boot), fb);
         cpuschutz::wp_an();
         mem::init(&boot);
-        // W^X: kernel code read-only, everything else not executable – except the firmware's runtime code
-        let mut rt = [(0u64, 0u64); 32];
+        // W^X without exceptions: kernel code read-only, everything else not executable; the firmware's
+        // runtime code only during a runtime call (paging/wx/firmware.rs). Without it: no start.
+        let mut rt = [(0u64, 0u64); 64];
         for (slot, d) in rt.iter_mut().zip(boot.regions().filter(|d| d.typ == 5)) {
             *slot = (d.phys, d.phys + d.pages * 4096);
         }
-        if paging::wx::protect(&rt) {
-            kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
+        if !paging::wx::protect(&rt) {
+            console::grafik(false);
+            kprintln!("{}", msg::WX_REFUSED);
+            arch::halt_forever();
         }
+        kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
         // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
         kpti::init();
         // the random service before anything that needs tokens or sequence numbers (and before the

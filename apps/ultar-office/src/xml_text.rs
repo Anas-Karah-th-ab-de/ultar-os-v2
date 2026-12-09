@@ -6,9 +6,7 @@ use quick_xml::events::{BytesRef, BytesText};
 
 /// The text of a text event (the encoding decoded, line ends as XML 1.0 wants them).
 pub(crate) fn text(t: &BytesText) -> String {
-    t.xml10_content()
-        .map(|c| c.into_owned())
-        .unwrap_or_default()
+    t.xml10_content().into_owned()
 }
 
 /// The character a reference stands for: a character reference or one of the five entities XML
@@ -17,9 +15,7 @@ pub(crate) fn reference(r: &BytesRef) -> String {
     if let Ok(Some(c)) = r.resolve_char_ref() {
         return c.to_string();
     }
-    r.decode()
-        .ok()
-        .and_then(|name| quick_xml::escape::resolve_predefined_entity(&name))
+    quick_xml::escape::resolve_predefined_entity(r)
         .unwrap_or_default()
         .to_string()
 }
