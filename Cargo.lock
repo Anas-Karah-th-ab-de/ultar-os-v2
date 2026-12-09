@@ -9906,6 +9906,7 @@ dependencies = [
  "snow",
  "socket2 0.5.10",
  "tungstenite",
+ "ultar-hal-linux",
  "ultar-sprache",
  "ureq 2.12.1",
 ]
@@ -10008,6 +10009,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.23",
+ "ultar-hal-linux",
  "ultar-sprache",
  "ureq 2.12.1",
 ]

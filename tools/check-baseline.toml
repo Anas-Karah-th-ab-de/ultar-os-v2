@@ -1889,21 +1889,6 @@ path = "system/services/ultar-llm/src/llama.rs"
 count = 6
 
 [[entry]]
-rule = "unsafe"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-zellen/src/waechter.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-zellen/src/zelle.rs"
-count = 3
-
-[[entry]]
 rule = "unwrap"
 path = "apps/ultar-office/src/code.rs"
 count = 2
