@@ -2,19 +2,7 @@
 //! Ein Aufruf liest die Liste einmal; `set` sucht den Regler nach GENAUEM Namen (wie Samsungs audio_route).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
-
-const fn ioc(dir: u64, ty: u8, nr: u64, sz: usize) -> u64 {
-    (dir << 30) | ((sz as u64) << 16) | ((ty as u64) << 8) | nr
-}
-const LIST: u64 = ioc(3, b'U', 0x10, 80);
-const INFO: u64 = ioc(3, b'U', 0x11, 272);
-const READ: u64 = ioc(3, b'U', 0x12, 1224);
-const WRITE: u64 = ioc(3, b'U', 0x13, 1224);
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
+use ultar_hal_linux::sound::ioctl as ctl;
 
 fn u32a(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
@@ -56,13 +44,7 @@ impl Ctl {
             .open("/dev/snd/controlC0")
             .ok()?;
         let mut raw = vec![0u8; 64 * 2048];
-        let mut list = [0u8; 80];
-        list[4..8].copy_from_slice(&2048u32.to_le_bytes());
-        list[16..24].copy_from_slice(&(raw.as_mut_ptr() as u64).to_le_bytes());
-        if unsafe { ioctl(f.as_raw_fd(), LIST, list.as_mut_ptr()) } != 0 {
-            return None;
-        }
-        let used = (u32a(&list, 8) as usize).min(2048);
+        let used = (ctl::elem_list(&f, &mut raw).ok()? as usize).min(2048);
         let mut ids = Vec::with_capacity(used);
         let mut names = Vec::with_capacity(used);
         for i in 0..used {
@@ -84,10 +66,9 @@ impl Ctl {
     }
 
     pub fn info_at(&self, i: usize) -> Option<Info> {
-        let fd = self.f.as_raw_fd();
         let mut b = [0u8; 272];
         b[..64].copy_from_slice(&self.ids[i]);
-        if unsafe { ioctl(fd, INFO, b.as_mut_ptr()) } != 0 {
+        if ctl::elem_info(&self.f, &mut b).is_err() {
             return None;
         }
         let ty = u32a(&b, 64);
@@ -105,7 +86,7 @@ impl Ctl {
                 let mut q = [0u8; 272];
                 q[..64].copy_from_slice(&self.ids[i]);
                 q[84..88].copy_from_slice(&k.to_le_bytes());
-                if unsafe { ioctl(fd, INFO, q.as_mut_ptr()) } != 0 {
+                if ctl::elem_info(&self.f, &mut q).is_err() {
                     break;
                 }
                 inf.items.push(cstr(&q[88..152]));
@@ -124,7 +105,7 @@ impl Ctl {
         let inf = self.info_at(i)?;
         let mut v = [0u8; 1224];
         v[..64].copy_from_slice(&self.ids[i]);
-        if unsafe { ioctl(self.f.as_raw_fd(), READ, v.as_mut_ptr()) } != 0 {
+        if ctl::elem_read(&self.f, &mut v).is_err() {
             return None;
         }
         let n = inf.count.min(16);
@@ -176,8 +157,8 @@ impl Ctl {
             }
             t => return Err(format!("{name}: Typ {t} nicht unterstützt")),
         }
-        if unsafe { ioctl(self.f.as_raw_fd(), WRITE, v.as_mut_ptr()) } != 0 {
-            return Err(format!("{name}={val}: {}", std::io::Error::last_os_error()));
+        if let Err(e) = ctl::elem_write(&self.f, &mut v) {
+            return Err(format!("{name}={val}: {}", std::io::Error::from(e)));
         }
         Ok(())
     }
@@ -216,10 +197,11 @@ impl Ctl {
 mod tests {
     use super::*;
     #[test]
-    fn ioctl_numbers() {
-        assert_eq!(LIST, 0xC050_5510);
-        assert_eq!(INFO, 0xC110_5511);
-        assert_eq!(READ, 0xC4C8_5512);
-        assert_eq!(WRITE, 0xC4C8_5513);
+    fn buffer_sizes_match_the_hal() {
+        // die Opcodes selbst prüft ultar-hal-linux (sound::ioctl)
+        assert_eq!(
+            (ctl::ID_SIZE, ctl::INFO_SIZE, ctl::VALUE_SIZE),
+            (64, 272, 1224)
+        );
     }
 }

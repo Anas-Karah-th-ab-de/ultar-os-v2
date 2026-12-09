@@ -1885,36 +1885,6 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "system/services/ultar-audio/src/codec_cod3035.rs"
-count = 3
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/ctl.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/jack.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/mixer.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/pcm.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/stream.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-llm/src/config.rs"
 count = 2
 

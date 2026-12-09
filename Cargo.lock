@@ -8612,6 +8612,9 @@ dependencies = [
 [[package]]
 name = "ultar-audio"
 version = "0.9.0"
+dependencies = [
+ "ultar-hal-linux",
+]
 
 [[package]]
 name = "ultar-audio-stream"

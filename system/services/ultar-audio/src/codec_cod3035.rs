@@ -14,22 +14,10 @@
 //! Codec-DAPM-Widgets aus (das ist kein Fehler dieses Moduls).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
+use ultar_hal_linux::sound::ioctl as ctl;
 
 // Kanonisches Codec-Trait aus codec.rs (zusammengeführt).
 pub use crate::codec::Codec;
-
-// ---------- SNDRV_CTL ioctls ----------
-const fn ioc(dir: u64, ty: u8, nr: u64, size: usize) -> u64 {
-    (dir << 30) | ((size as u64) << 16) | ((ty as u64) << 8) | nr
-}
-const CTL_ELEM_LIST: u64 = ioc(3, b'U', 0x10, 80);
-const CTL_ELEM_INFO: u64 = ioc(3, b'U', 0x11, 272);
-const CTL_ELEM_WRITE: u64 = ioc(3, b'U', 0x13, 1224);
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
 
 /// Standard-Codec des A30 (COD3035 + SMA1301-Lautsprecher).
 pub struct Cod3035Codec {
@@ -61,15 +49,12 @@ impl Cod3035Codec {
     /// Liefert true bei Erfolg. Robust: fehlende Controls werden still übersprungen.
     pub fn set(&self, name: &str, val: i64) -> bool {
         let Some(f) = self.open() else { return false };
-        let fd = f.as_raw_fd();
-        let mut list = [0u8; 80];
+        // SNDRV_CTL-ioctls über die HAL (ultar_hal_linux::sound::ioctl)
         let mut ids = vec![0u8; 64 * 1024];
-        u32w(&mut list, 4, 1024); // space
-        u64w(&mut list, 16, ids.as_mut_ptr() as u64);
-        if unsafe { ioctl(fd, CTL_ELEM_LIST, list.as_mut_ptr()) } < 0 {
+        let Ok(used) = ctl::elem_list(&f, &mut ids) else {
             return false;
-        }
-        let used = (u32r(&list, 8) as usize).min(1024);
+        };
+        let used = (used as usize).min(1024);
         for i in 0..used {
             let id = &ids[i * 64..i * 64 + 64];
             let nm = cstr(&id[16..60]);
@@ -79,7 +64,7 @@ impl Cod3035Codec {
             // INFO für Typ/Count
             let mut info = [0u8; 272];
             info[..64].copy_from_slice(id);
-            if unsafe { ioctl(fd, CTL_ELEM_INFO, info.as_mut_ptr()) } < 0 {
+            if ctl::elem_info(&f, &mut info).is_err() {
                 return false;
             }
             let ty = u32r(&info, 64);
@@ -87,14 +72,10 @@ impl Cod3035Codec {
             if ty != 1 && ty != 2 && ty != 3 {
                 return false; // nur bool/int/enum
             }
-            let mut v = vec![0u8; 1224];
+            let mut v = [0u8; ctl::VALUE_SIZE];
             v[..64].copy_from_slice(id);
-            let cnt = count.max(1);
-            for c in 0..cnt {
-                // value.integer.value[] / value.enumerated.item[] liegen ab Offset 72
-                i64w(&mut v, 72 + c * 8, val);
-            }
-            return unsafe { ioctl(fd, CTL_ELEM_WRITE, v.as_mut_ptr()) } == 0;
+            fill_value(&mut v, ty, count.max(1), val);
+            return ctl::elem_write(&f, &mut v).is_ok();
         }
         false
     }
@@ -129,15 +110,24 @@ impl Codec for Cod3035Codec {
     }
 }
 
+/// Ab Offset 72 liegen value.integer.value[] (je 8 Byte) bzw. value.enumerated.item[] (je 4 Byte).
+/// (Vorher wurden auch Auswahl-Werte mit 8 Byte geschrieben: ab dem zweiten Kanal falsch.)
+fn fill_value(v: &mut [u8; ctl::VALUE_SIZE], ty: u32, count: usize, val: i64) {
+    for c in 0..count.min(8) {
+        if ty == 3 {
+            u32w(v, 72 + c * 4, val as u32);
+        } else {
+            i64w(v, 72 + c * 8, val);
+        }
+    }
+}
+
 // ---------- kleine Byte-Helfer ----------
 fn u32r(b: &[u8], o: usize) -> u32 {
     u32::from_ne_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
 }
 fn u32w(b: &mut [u8], o: usize, v: u32) {
     b[o..o + 4].copy_from_slice(&v.to_ne_bytes());
-}
-fn u64w(b: &mut [u8], o: usize, v: u64) {
-    b[o..o + 8].copy_from_slice(&v.to_ne_bytes());
 }
 fn i64w(b: &mut [u8], o: usize, v: i64) {
     b[o..o + 8].copy_from_slice(&v.to_ne_bytes());
@@ -151,10 +141,19 @@ fn cstr(b: &[u8]) -> String {
 mod tests {
     use super::*;
     #[test]
-    fn ioctl_numbers() {
-        assert_eq!(CTL_ELEM_LIST, 0xC050_5510);
-        assert_eq!(CTL_ELEM_INFO, 0xC110_5511);
-        assert_eq!(CTL_ELEM_WRITE, 0xC4C8_5513);
+    fn values_have_the_layout_of_their_type() {
+        assert_eq!(ctl::VALUE_SIZE, 1224);
+        // Ganzzahl: je Kanal 8 Byte ab 72
+        let mut v = [0u8; ctl::VALUE_SIZE];
+        fill_value(&mut v, 2, 2, -3);
+        assert_eq!(&v[72..80], &(-3i64).to_ne_bytes());
+        assert_eq!(&v[80..88], &(-3i64).to_ne_bytes());
+        // Auswahl: je Kanal 4 Byte ab 72
+        let mut e = [0u8; ctl::VALUE_SIZE];
+        fill_value(&mut e, 3, 2, 5);
+        assert_eq!(u32r(&e, 72), 5);
+        assert_eq!(u32r(&e, 76), 5);
+        assert_eq!(u32r(&e, 80), 0);
     }
     #[test]
     fn volume_scale() {
