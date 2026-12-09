@@ -9370,6 +9370,8 @@ dependencies = [
  "nix 0.29.0",
  "serde",
  "toml 0.8.23",
+ "ultar-hal-linux",
+ "ultar-hal-netlink",
 ]
 
 [[package]]

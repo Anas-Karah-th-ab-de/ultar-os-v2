@@ -6,13 +6,13 @@
 
 use nix::libc;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
-use nix::sys::signal::{SigSet, Signal};
+use nix::sys::signal::{kill, SigSet, Signal};
 use nix::sys::signalfd::{SfdFlags, SignalFd};
+use nix::unistd::Pid;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::os::fd::AsFd;
-use std::os::fd::FromRawFd;
 use std::time::{Duration, Instant};
 
 #[derive(Deserialize, Clone)]
@@ -235,7 +235,7 @@ fn kill_stale_wpa(iface: &str) -> usize {
                 || args.iter().any(|a| *a == format!("-i{iface}"));
             if is_wpa && ours {
                 // erst sauber beenden (meldet sich beim Zugangspunkt ab), dann notfalls hart
-                unsafe { libc::kill(pid, libc::SIGTERM) };
+                let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
                 let t0 = Instant::now();
                 while std::path::Path::new(&format!("/proc/{pid}/cmdline")).exists()
                     && t0.elapsed() < Duration::from_secs(3)
@@ -248,7 +248,7 @@ fn kill_stale_wpa(iface: &str) -> usize {
                     }
                     std::thread::sleep(Duration::from_millis(100));
                 }
-                unsafe { libc::kill(pid, libc::SIGKILL) };
+                let _ = kill(Pid::from_raw(pid), Signal::SIGKILL);
                 n += 1;
             }
         }
@@ -335,13 +335,7 @@ fn wpa_supervise(name: String, native: Option<&'static str>) {
             };
             cmd.stdin(std::process::Stdio::null());
             // SAVE_CONFIG schreibt die Datei neu – Kennwörter nur für root lesbar
-            unsafe {
-                use std::os::unix::process::CommandExt;
-                cmd.pre_exec(|| {
-                    libc::umask(0o077);
-                    Ok(())
-                });
-            }
+            ultar_hal_linux::kernel::set_child_umask(&mut cmd, 0o077);
             let t0 = Instant::now();
             match cmd.spawn() {
                 Ok(mut ch) => {
@@ -449,7 +443,7 @@ fn run_iface(name: String, cfg: Cfg, wifi: bool) {
             }
             if !carrier(&name) {
                 log(&format!("{name}: Verbindung getrennt"));
-                let _ = set_addr(&name, libc::SIOCSIFADDR, Ipv4Addr::UNSPECIFIED);
+                let _ = netif::set_address(&name, Ipv4Addr::UNSPECIFIED);
                 break;
             }
         }
@@ -528,94 +522,27 @@ fn status(name: &str, state: &str, l: Option<&Lease>) {
 
 // ---------- Schnittstellen-Konfiguration (ioctl) ----------
 
-fn ctl_sock() -> std::io::Result<i32> {
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(fd)
-    }
-}
-
-fn ifreq(name: &str) -> libc::ifreq {
-    let mut r: libc::ifreq = unsafe { std::mem::zeroed() };
-    for (i, b) in name.bytes().take(libc::IFNAMSIZ - 1).enumerate() {
-        r.ifr_name[i] = b as libc::c_char;
-    }
-    r
-}
-
-fn sockaddr(ip: Ipv4Addr) -> libc::sockaddr {
-    let sin = libc::sockaddr_in {
-        sin_family: libc::AF_INET as u16,
-        sin_port: 0,
-        sin_addr: libc::in_addr {
-            s_addr: u32::from(ip).to_be(),
-        },
-        sin_zero: [0; 8],
-    };
-    unsafe { std::mem::transmute(sin) }
-}
-
-fn io<T>(fd: i32, ret: i32, v: T) -> std::io::Result<T> {
-    let e = std::io::Error::last_os_error();
-    unsafe { libc::close(fd) };
-    if ret < 0 {
-        Err(e)
-    } else {
-        Ok(v)
-    }
-}
+// über ultar_hal_linux::netif (SIOCSIF*, SIOCADDRT/SIOCDELRT)
+use ultar_hal_linux::netif;
 
 fn set_flags(name: &str, up: bool) -> std::io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut r = ifreq(name);
-    unsafe {
-        if libc::ioctl(fd, libc::SIOCGIFFLAGS, &mut r) < 0 {
-            return io(fd, -1, ());
-        }
-        if up {
-            r.ifr_ifru.ifru_flags |= libc::IFF_UP as i16; // IFF_RUNNING setzt nur der Treiber
-        } else {
-            r.ifr_ifru.ifru_flags &= !(libc::IFF_UP as i16);
-        }
-        let ret = libc::ioctl(fd, libc::SIOCSIFFLAGS, &r);
-        io(fd, ret, ())
+    // IFF_RUNNING setzt nur der Treiber
+    if up {
+        netif::change_flags(name, netif::IFF_UP, 0)
+    } else {
+        netif::change_flags(name, 0, netif::IFF_UP)
     }
-}
-
-fn set_addr(name: &str, req: libc::Ioctl, ip: Ipv4Addr) -> std::io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut r = ifreq(name);
-    r.ifr_ifru.ifru_addr = sockaddr(ip);
-    let ret = unsafe { libc::ioctl(fd, req, &r) };
-    io(fd, ret, ())
 }
 
 fn set_default_route(name: &str, gw: Ipv4Addr) -> std::io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut dev: Vec<u8> = name.bytes().collect();
-    dev.push(0);
-    let mut rt: libc::rtentry = unsafe { std::mem::zeroed() };
-    rt.rt_dst = sockaddr(Ipv4Addr::UNSPECIFIED);
-    rt.rt_genmask = sockaddr(Ipv4Addr::UNSPECIFIED);
-    rt.rt_gateway = sockaddr(gw);
-    rt.rt_flags = libc::RTF_UP | libc::RTF_GATEWAY;
-    rt.rt_dev = dev.as_mut_ptr() as *mut libc::c_char;
-    unsafe {
-        // alte Standardroute dieser Schnittstelle entfernen (Fehler egal)
-        let mut old = rt;
-        old.rt_gateway = sockaddr(Ipv4Addr::UNSPECIFIED);
-        old.rt_flags = libc::RTF_UP;
-        libc::ioctl(fd, libc::SIOCDELRT, &old);
-        let ret = libc::ioctl(fd, libc::SIOCADDRT, &rt);
-        io(fd, ret, ())
-    }
+    // alte Standardroute dieser Schnittstelle entfernen (Fehler egal)
+    let _ = netif::delete_default_route(name);
+    netif::add_default_route(name, gw)
 }
 
 fn apply(name: &str, l: &Lease) -> std::io::Result<()> {
-    set_addr(name, libc::SIOCSIFADDR, l.ip)?;
-    set_addr(name, libc::SIOCSIFNETMASK, l.mask)?;
+    netif::set_address(name, l.ip)?;
+    netif::set_netmask(name, l.mask)?;
     set_flags(name, true)?;
     if let Some(gw) = l.gw {
         if let Err(e) = set_default_route(name, gw) {
@@ -642,54 +569,15 @@ fn apply(name: &str, l: &Lease) -> std::io::Result<()> {
 // ---------- DHCP ----------
 
 fn dhcp_socket(name: &str) -> std::io::Result<UdpSocket> {
-    unsafe {
-        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        let one: libc::c_int = 1;
-        let sz = std::mem::size_of::<libc::c_int>() as u32;
-        libc::setsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_REUSEADDR,
-            &one as *const _ as *const _,
-            sz,
-        );
-        libc::setsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_BROADCAST,
-            &one as *const _ as *const _,
-            sz,
-        );
-        if libc::setsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_BINDTODEVICE,
-            name.as_ptr() as *const _,
-            name.len() as u32,
-        ) < 0
-        {
-            let e = std::io::Error::last_os_error();
-            libc::close(fd);
-            return Err(e);
-        }
-        let mut a: libc::sockaddr_in = std::mem::zeroed();
-        a.sin_family = libc::AF_INET as u16;
-        a.sin_port = 68u16.to_be();
-        if libc::bind(
-            fd,
-            &a as *const _ as *const libc::sockaddr,
-            std::mem::size_of::<libc::sockaddr_in>() as u32,
-        ) < 0
-        {
-            let e = std::io::Error::last_os_error();
-            libc::close(fd);
-            return Err(e);
-        }
-        Ok(UdpSocket::from_raw_fd(fd))
-    }
+    // UDP 68 an die Schnittstelle gebunden, Rundruf erlaubt (ultar_hal_netlink::udp)
+    let s = ultar_hal_netlink::udp::DhcpSocket::open(name)
+        .map_err(|e| match e {
+            ultar_hal_netlink::NetError::Kernel(n) => std::io::Error::from_raw_os_error(n),
+            other => std::io::Error::other(other.to_string()),
+        })?
+        .into_socket();
+    s.set_nonblocking(false)?;
+    Ok(s)
 }
 
 fn packet(kind: u8, xid: u32, mac: [u8; 6], req: Option<(Ipv4Addr, Ipv4Addr)>) -> Vec<u8> {
