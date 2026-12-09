@@ -139,6 +139,27 @@ pub fn sign_catalog(socket: &Path, file: &Path) -> Result<PathBuf, SignError> {
     Ok(out)
 }
 
+/// Largest list of revoked keys (as `ultar_pkg::revoke::MAX_LIST_BYTES`).
+const MAX_REVOKED: u64 = 128 * 1024;
+
+/// Signs a list of revoked keys (`ultar-revoked 1`, server/ultar-signd/SIGNING.md §5) with the
+/// system key; writes `<file>.sig` = `"<key-id>\n<base64>"`. A file that does not start like
+/// such a list is refused before the socket is asked.
+pub fn sign_revoked(socket: &Path, file: &Path) -> Result<PathBuf, SignError> {
+    let body = read_capped(file, MAX_REVOKED)?;
+    if !body.starts_with(b"ultar-revoked 1\nserial=") {
+        return Err(SignError::BadRequest);
+    }
+    let answer = request(socket, &format!("revoked {}", sha256_hex(&body)))?;
+    let (kid, sig) = split_signature(&answer)?;
+    if sig.len() != 64 {
+        return Err(SignError::Protocol);
+    }
+    let out = sig_path(file);
+    write_atomic(&out, format!("{kid}\n{}\n", B64.encode(&sig)).as_bytes())?;
+    Ok(out)
+}
+
 /// Signs a release file (streamed SHA-512, any size); writes `<file>.sig` (SSHSIG armor).
 pub fn sign_release(socket: &Path, file: &Path) -> Result<PathBuf, SignError> {
     let mut f = std::fs::File::open(file)?;

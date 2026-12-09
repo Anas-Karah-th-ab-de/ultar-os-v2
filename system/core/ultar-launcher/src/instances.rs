@@ -243,6 +243,16 @@ impl Core {
             .count()
     }
 
+    /// An app whose signer was revoked does not start (nor start again, [`crate::revoked`]).
+    fn signer_may_start(&self, id: &AppId) -> Result<(), LaunchError> {
+        match self.store.state.get(id).filter(|e| e.installed) {
+            Some(entry) if entry.profile != crate::profile::ProfileName::Foreign => {
+                crate::revoked::may_start(&self.config, &entry.signer).map_err(LaunchError::Package)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Reserves the instance `key` for a start; `Err(Some(reply))`: it runs.
     fn reserve(
         &mut self,
@@ -276,6 +286,7 @@ impl Core {
         if self.active() >= self.config.max_running as usize {
             return Err(Err(LaunchError::Limit));
         }
+        self.signer_may_start(&key.0).map_err(Err)?;
         let prepared = plan::prepare(self, &key.0, key.1, opening).map_err(Err)?;
         self.generation += 1;
         let generation = self.generation;

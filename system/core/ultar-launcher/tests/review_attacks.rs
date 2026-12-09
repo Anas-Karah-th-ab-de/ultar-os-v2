@@ -6,6 +6,7 @@ mod common;
 
 use common::{root, wait_state, Collector, World};
 use ultar_bus::messages::launcher::{InstanceState as S, Role};
+use ultar_launcher::error::{LaunchError, PackageError};
 
 /// F1: an update of an installed app must come from the same signer (or at
 /// least the same profile). Otherwise any store-signed package that names
@@ -138,5 +139,68 @@ fn a_revoke_takes_effect_even_if_the_rights_file_cannot_be_written() {
     assert!(
         r.is_ok() || matches!(state, Some(S::Stopping | S::Stopped)),
         "revoke failed ({r:?}) and the app still runs ({state:?}) with the right on file"
+    );
+}
+
+/// B-06 (docs/SECURITY-AUDIT.md): a stolen store key is revoked by a signed list the Store
+/// publishes. From then on no package of that key installs and no app it signed starts –
+/// while a system app goes on. An older list does not bring the key back, and a list that
+/// is not signed by a system key changes nothing.
+#[test]
+fn a_revoked_store_key_neither_installs_nor_starts() {
+    let mut world = World::new("revoked");
+    let config = format!(
+        "{}publish_root = \"{}\"\n",
+        if root() {
+            let tree = world.fake_group_tree();
+            world.config_text(&[], Some(&tree))
+        } else {
+            world.config_text(&["ids", "cell", "groups", "net"], None)
+        },
+        world.path("publish").display()
+    );
+    let launcher = world.open(&config);
+    let installed = launcher.install(&world.package("store.good", "1.0.0", "", false));
+    assert!(installed.is_ok(), "{installed:?}");
+    launcher
+        .install(&world.package("good", "1.0.0", "", true))
+        .unwrap();
+    let evil = world.package("store.evil", "1.0.0", "", false);
+
+    // a list signed by the store key itself (not a system key) is not taken over
+    let dir = world.path("publish/store");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("ultar-revoked.list"),
+        b"ultar-revoked 1\nserial=1\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("ultar-revoked.list.sig"), b"0\nAAAA").unwrap();
+    let started = launcher.start("store.good", Role::Ui, None);
+    assert!(started.is_ok(), "{started:?}");
+    launcher.stop("store.good", Role::Ui).unwrap();
+    wait_state(&launcher, "store.good", Role::Ui, &[S::Stopped]);
+
+    world.publish_store_key_revoked(2);
+    let refused = launcher.install(&evil);
+    assert_eq!(
+        refused.map(|_| ()),
+        Err(LaunchError::Package(PackageError::Revoked)),
+        "a package of a revoked key was installed"
+    );
+    let refused = launcher.start("store.good", Role::Ui, None);
+    assert_eq!(
+        refused.map(|_| ()),
+        Err(LaunchError::Package(PackageError::Revoked)),
+        "an app of a revoked key started"
+    );
+    assert!(launcher.start("good", Role::Ui, None).is_ok());
+
+    // an older list (a replay) does not bring the key back
+    std::fs::remove_dir_all(&dir).unwrap();
+    world.publish_store_key_revoked(1);
+    assert_eq!(
+        launcher.start("store.good", Role::Ui, None).map(|_| ()),
+        Err(LaunchError::Package(PackageError::Revoked))
     );
 }

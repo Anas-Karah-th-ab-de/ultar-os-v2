@@ -87,7 +87,7 @@ fn arabic(msg: Msg) -> &'static str {
         Msg::NotDeclared => "لم يطلب التطبيق هذا في بيانه.",
         Msg::NotGrantable => "لا يمكن منح هذه الصلاحية لهذا النوع من التطبيقات.",
         Msg::NotGranted => "صلاحية لازمة لم تُمنح بعد.",
-        Msg::PackageRefused => "رُفضت الحزمة (التوقيع أو البيان).",
+        Msg::PackageRefused => "رُفضت الحزمة (التوقيع أو البيان أو مفتاح ملغى).",
         Msg::Platform => "النواة تفتقد ميزة عزل لازمة، فلم يُشغَّل التطبيق.",
         Msg::Limit => "تم بلوغ الحد الأقصى.",
         Msg::StartFailed => "تعذّر تشغيل التطبيق.",
@@ -111,7 +111,7 @@ fn english(msg: Msg) -> &'static str {
         Msg::NotDeclared => "The app's manifest does not declare this.",
         Msg::NotGrantable => "This permission cannot be granted to this kind of app.",
         Msg::NotGranted => "A permission it needs is not granted.",
-        Msg::PackageRefused => "The package was refused (signature or manifest).",
+        Msg::PackageRefused => "The package was refused (signature, manifest or revoked key).",
         Msg::Platform => "The kernel lacks an isolation feature; the app was not started.",
         Msg::Limit => "A limit was reached.",
         Msg::StartFailed => "The app could not be started.",
@@ -135,7 +135,9 @@ fn german(msg: Msg) -> &'static str {
         Msg::NotDeclared => "Das Manifest der App gibt das nicht an.",
         Msg::NotGrantable => "Dieses Recht kann dieser Art von App nicht gegeben werden.",
         Msg::NotGranted => "Ein nötiges Recht ist nicht erteilt.",
-        Msg::PackageRefused => "Das Paket wurde abgelehnt (Signatur oder Manifest).",
+        Msg::PackageRefused => {
+            "Das Paket wurde abgelehnt (Signatur, Manifest oder widerrufener Schlüssel)."
+        }
         Msg::Platform => "Dem Kern fehlt eine Abschottung; die App wurde nicht gestartet.",
         Msg::Limit => "Eine Grenze ist erreicht.",
         Msg::StartFailed => "Die App konnte nicht gestartet werden.",

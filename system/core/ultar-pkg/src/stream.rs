@@ -16,7 +16,7 @@
 //! ([`StreamLimits::chunk`]) and the decompressor's window – whatever the package's size.
 
 use crate::payload::{unpack_tar, PayloadError, PayloadLimits};
-use crate::{message_of, sha256_hex, signed_manifest, SignedManifest};
+use crate::{message_of, sha256_hex, signed_manifest, Revocations, SignedManifest};
 use crate::{M_MANIFEST, M_PAYLOAD, M_SIG};
 use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -196,6 +196,19 @@ pub fn open_stream_watched(
     limits: StreamLimits,
     watch: Watch<'_>,
 ) -> Result<(usize, StreamedPackage), String> {
+    open_stream_revoked(uap, trusted_dirs, limits, watch, &Revocations::none())
+}
+
+/// [`open_stream_watched`], and a key that `revoked` names is refused too: the error is
+/// then [`crate::revoke::REVOKED`] (a revoked key's signature is never tried against the
+/// next directory).
+pub fn open_stream_revoked(
+    uap: &Path,
+    trusted_dirs: &[&Path],
+    limits: StreamLimits,
+    watch: Watch<'_>,
+    revoked: &Revocations,
+) -> Result<(usize, StreamedPackage), String> {
     let file = File::open(uap).map_err(|e| format!("{}: {e}", uap.display()))?;
     let meta = file.metadata().map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > limits.max_package {
@@ -206,7 +219,13 @@ pub fn open_stream_watched(
     let msg = message_of(&sha256_hex(&scanned.manifest), &scanned.payload.sha);
     let mut refused = String::from("pkg.stream.no_keys");
     for (index, dir) in trusted_dirs.iter().enumerate() {
-        match signed_manifest(scanned.manifest.clone(), &msg, &scanned.sig_blob, dir) {
+        match signed_manifest(
+            scanned.manifest.clone(),
+            &msg,
+            &scanned.sig_blob,
+            dir,
+            revoked,
+        ) {
             Ok(manifest) => {
                 let package = StreamedPackage {
                     manifest,
@@ -216,6 +235,7 @@ pub fn open_stream_watched(
                 };
                 return Ok((index, package));
             }
+            Err(e) if e == crate::revoke::REVOKED => return Err(e),
             Err(e) => refused = e,
         }
     }

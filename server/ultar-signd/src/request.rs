@@ -4,6 +4,7 @@
 //! pkg-system <hex sha256 manifest> <hex sha256 payload>   → system key, "ultar-pkg-v1\n<m>\n<p>\n"
 //! pkg-store  <hex sha256 manifest> <hex sha256 payload>   → store key,  "ultar-pkg-v1\n<m>\n<p>\n"
 //! catalog    <hex sha256 body>                            → store key,  "ultar-catalog-v1\n<b>\n"
+//! revoked    <hex sha256 body>                            → system key, "ultar-revoked-v1\n<b>\n"
 //! release    <hex sha512 file>                            → os key,     SSHSIG namespace "ultar-release"
 //! pubkey     <os|system|store>                            → the public key (no signature)
 //! answer:    ok <key-id> <base64 signature> | ok <hex public key> | err <code>
@@ -36,6 +37,11 @@ pub enum Request {
     },
     /// Sign a catalogue body digest with the store key.
     Catalog {
+        /// Hex SHA-256 of the body.
+        body: String,
+    },
+    /// Sign the body digest of a list of revoked keys with the system key.
+    Revoked {
         /// Hex SHA-256 of the body.
         body: String,
     },
@@ -81,6 +87,9 @@ impl Request {
             "catalog" => Request::Catalog {
                 body: hex_digest(words.next(), 64)?,
             },
+            "revoked" => Request::Revoked {
+                body: hex_digest(words.next(), 64)?,
+            },
             "release" => Request::Release {
                 sha512: hex_digest(words.next(), 128)?,
             },
@@ -103,6 +112,7 @@ impl Request {
         match self {
             Self::Package { role, .. } => *role,
             Self::Catalog { .. } => Role::Store,
+            Self::Revoked { .. } => Role::System,
             Self::Release { .. } => Role::Os,
             Self::PublicKey(role) => *role,
         }
@@ -116,6 +126,7 @@ impl Request {
             } => "pkg-system",
             Self::Package { .. } => "pkg-store",
             Self::Catalog { .. } => "catalog",
+            Self::Revoked { .. } => "revoked",
             Self::Release { .. } => "release",
             Self::PublicKey(_) => "pubkey",
         }
@@ -127,7 +138,7 @@ impl Request {
             Self::Package {
                 manifest, payload, ..
             } => format!("{manifest}:{payload}"),
-            Self::Catalog { body } => body.clone(),
+            Self::Catalog { body } | Self::Revoked { body } => body.clone(),
             Self::Release { sha512 } => sha512.clone(),
             Self::PublicKey(_) => "-".into(),
         }
@@ -140,6 +151,7 @@ impl Request {
                 manifest, payload, ..
             } => Some(format!("ultar-pkg-v1\n{manifest}\n{payload}\n").into_bytes()),
             Self::Catalog { body } => Some(format!("ultar-catalog-v1\n{body}\n").into_bytes()),
+            Self::Revoked { body } => Some(format!("ultar-revoked-v1\n{body}\n").into_bytes()),
             Self::Release { sha512 } => {
                 let raw = hex::decode(sha512).ok()?;
                 Some(sshsig::signed_data(RELEASE_NAMESPACE, &raw))
@@ -166,6 +178,12 @@ mod tests {
         );
         let r = Request::parse(&format!("pkg-system {H64} {H64}")).unwrap();
         assert_eq!((r.role(), r.op()), (Role::System, "pkg-system"));
+        let r = Request::parse(&format!("revoked {H64}")).unwrap();
+        assert_eq!((r.role(), r.op()), (Role::System, "revoked"));
+        assert_eq!(
+            r.message().unwrap(),
+            format!("ultar-revoked-v1\n{H64}\n").into_bytes()
+        );
         let r = Request::parse(&format!("catalog {H64}")).unwrap();
         assert_eq!(r.role(), Role::Store);
         assert_eq!(

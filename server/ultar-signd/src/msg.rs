@@ -40,9 +40,9 @@ impl Lang {
     }
 }
 
-const USAGE_AR: &str = "الاستخدام: ultar-signd serve <مقبس> <مجلد-المفاتيح> <سجل-التدقيق> | keygen <مجلد-المفاتيح> <os|system|store> | sign-uap <مقبس> <system|store> <manifest> <payload.tar.gz> <ناتج.uap> | sign-catalog <مقبس> <ملف> | sign-release <مقبس> <ملف> | pubkey <مقبس> <os|system|store> | ssh-signers <مقبس>";
-const USAGE_EN: &str = "usage: ultar-signd serve <socket> <key-dir> <audit-log> | keygen <key-dir> <os|system|store> | sign-uap <socket> <system|store> <manifest> <payload.tar.gz> <out.uap> | sign-catalog <socket> <file> | sign-release <socket> <file> | pubkey <socket> <os|system|store> | ssh-signers <socket>";
-const USAGE_DE: &str = "Aufruf: ultar-signd serve <Socket> <Schlüsselordner> <Prüfprotokoll> | keygen <Schlüsselordner> <os|system|store> | sign-uap <Socket> <system|store> <Manifest> <payload.tar.gz> <Ziel.uap> | sign-catalog <Socket> <Datei> | sign-release <Socket> <Datei> | pubkey <Socket> <os|system|store> | ssh-signers <Socket>";
+const USAGE_AR: &str = "الاستخدام: ultar-signd serve <مقبس> <مجلد-المفاتيح> <سجل-التدقيق> | keygen <مجلد-المفاتيح> <os|system|store> | sign-uap <مقبس> <system|store> <manifest> <payload.tar.gz> <ناتج.uap> | sign-catalog <مقبس> <ملف> | sign-revoked <مقبس> <ملف> | sign-release <مقبس> <ملف> | pubkey <مقبس> <os|system|store> | ssh-signers <مقبس>";
+const USAGE_EN: &str = "usage: ultar-signd serve <socket> <key-dir> <audit-log> | keygen <key-dir> <os|system|store> | sign-uap <socket> <system|store> <manifest> <payload.tar.gz> <out.uap> | sign-catalog <socket> <file> | sign-revoked <socket> <file> | sign-release <socket> <file> | pubkey <socket> <os|system|store> | ssh-signers <socket>";
+const USAGE_DE: &str = "Aufruf: ultar-signd serve <Socket> <Schlüsselordner> <Prüfprotokoll> | keygen <Schlüsselordner> <os|system|store> | sign-uap <Socket> <system|store> <Manifest> <payload.tar.gz> <Ziel.uap> | sign-catalog <Socket> <Datei> | sign-revoked <Socket> <Datei> | sign-release <Socket> <Datei> | pubkey <Socket> <os|system|store> | ssh-signers <Socket>";
 
 /// The text of `msg` in `lang`.
 pub fn text(msg: Msg, lang: Lang) -> &'static str {
