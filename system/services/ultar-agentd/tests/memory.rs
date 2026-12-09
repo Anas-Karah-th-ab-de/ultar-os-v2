@@ -249,6 +249,14 @@ fn incognito_keeps_nothing_and_gives_no_model_a_kept_word() {
     // switch stays
     assert!(wait_until(WAIT, || b.seen.reset.load(Ordering::SeqCst)));
     incognito(&b, true);
+    // The switch reaches the helper as an event, on its own way: wait with a question that
+    // keeps nothing until incognito holds, so no retry below writes before it does.
+    ask(
+        &b,
+        &["{\"tool\":\"tasks\"}", "{\"say\":\"ok\"}"],
+        StepOutcome::Failed,
+    );
+    b.seen.prompts.lock().unwrap().clear();
     // nothing is kept
     ask(
         &b,
