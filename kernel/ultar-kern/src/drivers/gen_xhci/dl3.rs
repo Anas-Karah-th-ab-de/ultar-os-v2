@@ -118,7 +118,7 @@ impl Link {
     /// land in the same page.
     fn recv(&mut self, hc: &mut super::Hc, ms: u64) -> Option<alloc::vec::Vec<u8>> {
         if !self.reading {
-            let ring = hc.ring(self.slot, self.din);
+            let ring = hc.ring(self.slot, self.din)?;
             ring.push(self.ibuf, IN_MAX as u32, (super::TRB_NORMAL << 10) | (1 << 5));
             super::w32(hc.db + u64::from(self.slot) * 4, self.din);
             self.reading = true;
