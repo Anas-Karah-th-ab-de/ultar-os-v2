@@ -424,11 +424,13 @@ ap64:
     hlt
     jmp 2b
 .balign 8
+# Accessed bit preset (0x9b/0x93): else loading a segment writes it into this page, read-only while the code
+# runs (W^X) - #PF without IDT, triple fault, reset on real CPUs and KVM (QEMU TCG does not fault there)
 ap_gdt:
     .quad 0
-    .quad 0x00cf9a000000ffff
-    .quad 0x00cf92000000ffff
-    .quad 0x00af9a000000ffff
+    .quad 0x00cf9b000000ffff
+    .quad 0x00cf93000000ffff
+    .quad 0x00af9b000000ffff
 ap_gdtr:
     .word 31
 ultar_ap_fix_gdt:
