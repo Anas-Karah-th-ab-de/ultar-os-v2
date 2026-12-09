@@ -1,6 +1,6 @@
 # Sicherheits-Fahrplan S1–S8
 
-Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (S3: Zweig `claude/project-thread-nf9tvo`) · Art: Plan · Gilt: ja
+Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (S4, S6–S8; übrige Phasen gegen 8faa4d00) · Art: Plan · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fahrplan vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -33,6 +33,20 @@ PCID (`-cpu Skylake-Client-v2` und erzwungen), Arrow Lake braucht es laut Intel 
 S8 teilweise – eigene PK/KEK/db, mit db signierter Lader, Kern mit Authenticode und Startabbild-Signatur, TPM-Messung
 des gestarteten Abbilds (PCR 9) gebaut und in QEMU geprüft (`integration/secure-boot.md`, `tools/kern-test/secureboot.sh`,
 07.12.2026); offen: Einschreiben der Schlüssel auf dem Gerät, Signieren im Release, Abnahme auf dem Beelink (OFFEN-PLAN P3.1).
+
+**Nachtrag 09.12.2026 (Behebungsplan Phasen 1–3, PR #43–#46, #53–#56; Beleg: QEMU-CI auf `main` a74941cb0, Lauf
+48379537197; Gerät nirgends):** S4 – SMEP/SMAP sind in der Kern-CI Pflicht (Verstöße provoziert und gefangen), zweiter
+Lauf mit KPTI, W^X im Kern ohne Dauer-Ausnahme (`w+x-seiten 0`), ohne NX kein Start; definierter Kernstopp (NMI an die
+anderen Kerne, Absturzprotokoll in `UltarAbsturz`, `integration/kernel-stopp.md`); Fehlerrückgabe statt Kernstopp auf
+Systemaufruf-, Netz-, Platten- und Treiberpfaden (`unwrap` im Kern 43 → 3); `unsafe` im Kern begründet (Baseline 0;
+außerhalb des Kerns offen, PR #57) – teilweise, Reste OFFEN-PLAN P1.3, 7.13, 7.15. S6 teilweise – Startabbilder über
+Wurzel → Unterschlüssel (`UKS2`, Rollen, Versionsbereich, eingebaute Widerrufsliste), Widerruf von Paket-/Store-Schlüsseln
+in `ultar-pkg` und Launcher (nur Linux-Tests); offen: Offline-Wurzel (Schlüsselzeremonie des Inhabers, B-01),
+Unterschlüssel für Verity/Manifest/Store, Rotation der Lader-Wurzeln (OFFEN-PLAN P3.4). S7 – Untergrenze mit
+TPM-NV-Anker, eigene Untergrenze für `RESCUE.EFI`, System-Untergrenze vom Lader (swtpm); offen: Hardware-TPM am Gerät
+(P3.3, 7.3d). S8 – Authenticode in der Release-Kette (`sign-verity.sh`, db-Schlüssel verschlüsselt oder PKCS#11),
+Release-Lader und Medium unter Secure Boot geprüft, Veröffentlichungssperre für Laborbauten, Signier-Staging und
+Provenance in der CI; offen: echte SB-Schlüssel, Einschreiben am Beelink, dbx/Rotation (P3.1).
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3
 früh und unabhängig, weil V1 Geräten den Kernspeicher offenlässt – für die Workstation (USB4/Thunderbolt) die

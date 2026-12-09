@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (IOMMU-Zeile und B14: Zweig `claude/project-thread-nf9tvo`) · Art: Stand · Gilt: ja
+Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -21,6 +21,26 @@ gelaufen ist. Was zu tun bleibt, steht nach Wichtigkeit in `docs/OFFEN-PLAN.md` 
 Belege: **CI** = in QEMU im CI-Lauf vom 02.12. grün · **Gerät** = am Beelink beobachtet (von wem/wann steht dabei) ·
 **Doku** = steht im Fachdokument, am 02.12. nicht nachgeprüft · **Code** = nur im Quelltext gesehen.
 Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurde am Gerät gelesen (Absatz oben).
+
+## Fehlerpfade und `unsafe` in den Kern-Treibern (09.12.2026)
+
+Beim Ersetzen der Panikstellen (PR #54, Plan 3.1, SECURITY-AUDIT K-07) und beim Begründen jedes `unsafe` unter
+`kernel/` (PR #56, Plan 3.2, K-05) wurden diese Treiberfehler behoben. **CI 09.12.** = Kern-CI auf GitHub (QEMU/KVM)
+auf `main` a74941cb0, Lauf 48379537197, alle zehn Jobs grün. Am Gerät ist nichts davon gelaufen.
+
+| Treiber | Behoben | Beleg |
+|---|---|---|
+| xHCI (`gen_xhci.rs`) | ein Endpunkt ohne Ring (etwa nach dem Abziehen) hielt den Kern an: `Hc::ring` gibt `Option`, der Aufrufer bricht ab; Kapazität von USB-Massenspeichern ohne `try_into().unwrap()` (#54) | CI 09.12. (GERAETETEST-USB, Vielgeräte-Lauf, USB-TON, `geraete-hotplug.py`) · Gerät nicht |
+| HDA (`gen_hda.rs`) | Weg ohne DAC wird übersprungen statt Kernstopp (#54); MMIO in einer Hülle begründet (#56) | CI 09.12. (PCM) · Gerät nicht |
+| NVMe (`nvme.rs`) | eine gemeldete Blockgröße über 64 KiB ließ den Controller über den Datenpuffer schreiben; jetzt nur 2^9 bis 2^12, sonst meldet der Treiber einen Fehler statt die Platte einzubinden (#56) | CI 09.12. (VMWARE-LIKE mit NVMe, NETZ e1000e auf NVMe) · Gerät nicht |
+| virtio-net, `gen-intel-eth` (e1000/e1000e) | Empfang kopierte die vom Gerät gemeldete Länge über den 2-KiB-Puffer hinaus; jetzt auf `BUF` begrenzt (#56) | CI 09.12. (NETZ) |
+| `gen-ixgbe` (E610) | wie oben, Empfangslänge auf `BUF` begrenzt (#56) | gebaut – QEMU hat kein Modell, am Gerät nicht gelaufen |
+| PCI-Konfigurationsraum (`pci.rs`) | Paar 0xCF8/0xCFC ohne Sperre (Wettlauf zwischen Kernen); jetzt Sperre `CF8` mit gesperrten Unterbrechungen (#56) | CI 09.12. (Kern-Lauf, SMP 2) |
+| virtio, AHCI, e1000, ixgbe, NVMe, HDA, i8042 | MMIO/Port-I/O in kleine Hüllen mit je einer Begründung gebündelt, `unsafe`-Baseline unter `kernel/` 230 → 0 (#56) | `ultar-check all` |
+| GPT, ext4 (angesteckte Platte) | GPT-Eintragsgröße 64 und ext4 mit 0 Inodes je Gruppe hielten den Kern an; jetzt nicht eingebunden (#54) | QEMU TCG 09.12. (Zweig), CI 09.12. (EXT4TEST, ZELLTEST-EXT4) |
+
+Offen (im Audit vermerkt): `gen_smbus::lies` gibt die Bus-Sperre zu früh frei (Funktionsfehler); `unsafe` außerhalb
+des Kerns (HAL-Hüllen) ist nicht Teil davon (PR #57, nicht gemergt).
 
 ## 1. Abgeschlossen (gebaut und belegt)
 

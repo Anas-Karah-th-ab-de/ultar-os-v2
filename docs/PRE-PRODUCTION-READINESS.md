@@ -1,21 +1,26 @@
 # Pre-Production-Reife Ultar OS
 
-Stand: 07.12.2026 · geprüfter Commit `f099985d5` (`main`) · Befunde mit IDs in `SECURITY-AUDIT.md`
+Stand: 09.12.2026 · geprüfter Commit `a74941cb0` (`main`; Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
 automatisierten Test belegt ist. Hardwaretests sind nirgends gelaufen und gelten nie als bestanden.
 
+**Neubewertung 09.12.2026** nach PR #41–#46 und #53–#56 (Behebungsplan Phasen 0–3). Beleg „QEMU-CI 09.12.“ = CI-Lauf
+48379537197 auf `main` `a74941cb0`, alle zehn Jobs grün (u. a. `w+x-seiten 0` und SMEP/SMAP-Verstöße gefangen, auch mit
+KPTI; PANIK-TEST 25; SECUREBOOT 45; STARTBILD 21; SYSFUZZ; SIGN-CHAIN-STAGING; RELEASE-GUARD-TEST). Was nur lokal
+oder nur unter Linux lief, hebt keine Zeile auf `PASS`.
+
 ## Getrennte Bewertung
 
 | Achse | Wert | Begründung |
 |---|---|---|
-| Sicherheitsarchitektur | 7,5/10 | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus. Abzug: alle Treiber in Ring 0 (K-03), kein DMA-Schutz ohne VT-d (K-01) |
-| Nachgewiesene Sicherheitsreife | 5/10 | Viele Grenzen in QEMU-CI belegt; offen: Release-Kette, Schlüssel, Rollback-Floor, CPU-Schutz-Erzwingung, unsafe-Begründungen |
-| Sicherheitsreife für Produktion | 3,5/10 | Online-Signierschlüssel für alles (B-01), kein Secure Boot im Release (B-07), kein Branch-Schutz (S-01), kein Hardware-Nachweis |
-| Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 030 Tests; QEMU-Gates breit |
-| Produktreife | 5/10 | `main` nicht vollständig grün (S-07), Release nicht signiert/attestiert, Gerätefreigabe fehlt |
-| **Pre-Production-Reife (Software)** | **5/10** | Stufe 4–5 der Skala: Architektur und Hauptfunktionen da, systematische Härtung begonnen, nicht abgeschlossen |
+| Sicherheitsarchitektur | 8/10 (07.12.: 7,5) | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus; neu: Startkette Wurzel → Unterschlüssel, Floor mit TPM-Anker, Authenticode in der Release-Kette, W^X ohne Dauer-Ausnahme, definierter Kernstopp. Abzug: alle Treiber in Ring 0 (K-03), kein DMA-Schutz ohne VT-d (K-01) |
+| Nachgewiesene Sicherheitsreife | 6,5/10 (07.12.: 5) | Kern-Härtung (W^X, SMEP/SMAP Pflicht, KPTI-Zweitlauf, Kernstopp, Stapel), Startkette, TPM-Floor, Release-Lader unter Secure Boot und Signier-Staging in QEMU-CI 09.12.; `unsafe` im Kern begründet. Offen: `unsafe` außerhalb des Kerns (#57 nicht gemergt), Widerruf nur Linux-Tests, kein abdeckungsgesteuertes Fuzzing, DMA ohne VT-d |
+| Sicherheitsreife für Produktion | 4,5/10 (07.12.: 3,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; aber Wurzel ist weiter der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, kein Branch-Schutz (S-01), kein Hardware-Nachweis |
+| Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; 7 Treiber-/Kernfehler beim Begründen von `unsafe` gefunden und behoben (#56) – unverändert, weil Geräte-Belege fehlen |
+| Produktreife | 5,5/10 (07.12.: 5) | `main` `a74941cb0` vollständig grün, `vmware-input` seit 08.12. stabil; aber einzelne rote Läufe auf `main` am 08./09.12. (S-07), Release-Attestierung ohne Tag-Lauf, Gerätefreigabe fehlt |
+| **Pre-Production-Reife (Software)** | **6/10** (07.12.: 5) | Stufe 6 der Skala: systematische Härtung mit automatisierter Verifikation – Phasen 0–3 bis auf Inhaber-Teile (0.2, Schlüsselzeremonie, SB-Schlüssel, Tag-Lauf) und `unsafe` außerhalb des Kerns in der CI belegt; Phasen 4–6 offen |
 
 Skala: 1–3 Grundentwicklung · 4–5 Architektur und Hauptfunktionen · 6–7 systematische Härtung und automatisierte
 Verifikation · 8 technisch vollständiger Kandidat · 9 unabhängige Prüfungen und dokumentierte Nachweise · 10 alle
@@ -26,13 +31,13 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Bereich | Kriterium | Status | Nachweis | Befunde |
 |---|---|---|---|---|
 | Kernel | Keine bekannten ungeklärten kritischen Lücken | FAIL | Ein kritischer und mehrere hohe Befunde offen | B-01, K-01–K-03 |
-| Kernel | Panic führt in definierten Zustand | PARTIAL | `stop()` + Rückfall beim Probestart; Log-Prüfung auf „PANIK“ in CI | K-08 |
-| Kernel | unwrap/expect auf Pfaden mit Fremddaten entfernt | PARTIAL | 9 echte Panic-Stellen, Ratchet 43 | K-07 |
-| Kernel | Jede unsafe-Stelle begründet und klassifiziert | FAIL | 56,5 % begründet, keine Klassifikation | K-05 |
-| Memory Safety | W^X Kern vollständig | PARTIAL | `wx.rs` + Selbstprüfung in CI; W+X-Ausnahmen, fail-open ohne NX | K-04 |
+| Kernel | Panic führt in definierten Zustand | PASS | `panik.rs`: andere Kerne per NMI angehalten, Absturzprotokoll in UEFI-Variable `UltarAbsturz`, Neustart-Richtlinie; `panik-test.sh` (25) – QEMU-CI 09.12. Rest: Protokoll nicht auf `/data`, Gerät offen | K-08 |
+| Kernel | unwrap/expect auf Pfaden mit Fremddaten entfernt | PARTIAL | `unwrap` im Kern 43 → 3 (begründet), ELF-Lader, Netz, ext4/GPT, xHCI ohne Kernstopp; `sysfuzz` – QEMU-CI 09.12. Fehlt: direkte Indizes in `syscall.rs`/`ext4.rs`, ext4-Schreibpfade, genl/rtnl ungeprüft | K-07 |
+| Kernel | Jede unsafe-Stelle begründet und klassifiziert | PARTIAL | Kern: alle begründet, Baseline `kernel/` 230 → 0, Klassen im Audit (`ultar-check all` in CI). Außerhalb des Kerns 228 geduldete Stellen (45 Baseline-Einträge; PR #57 offen) | K-05 |
+| Memory Safety | W^X Kern vollständig | PASS | keine Dauer-Ausnahme, ohne NX kein Start, CI verlangt `w+x-seiten 0` (auch mit KPTI) – QEMU-CI 09.12. Rest: Seiten ohne MAT-Angabe nur während eines Firmware-Aufrufs W+X | K-04 |
 | Memory Safety | W^X/NX Benutzer | PASS | `schutztest` (RW nicht ausführbar, RX nicht schreibbar, noexec) – QEMU-CI | – |
-| Memory Safety | SMEP/SMAP/KPTI erzwungen und geprüft | PARTIAL | gebaut (`arch.rs`, `kpti.rs`); CI akzeptiert „aus“ | K-06 |
-| Memory Safety | Kernel-Stack-Schutz | PARTIAL | Guard-Seite, IST für Double-Fault; Überlauf-Test nicht eingehängt | K-09 |
+| Memory Safety | SMEP/SMAP/KPTI erzwungen und geprüft | PASS | `-cpu max,+smep,+smap`, `schutztest` verlangt „an“, beide Verstöße provoziert und gefangen, zweiter Lauf mit `ultar.kpti=an` – QEMU-CI 09.12. | K-06 |
+| Memory Safety | Kernel-Stack-Schutz | PASS | Guard-Seite, IST für Double-Fault, dazu 1 MiB Lücke unter dem Hauptstapel der Programme; Kernstapel-Überlauf und Wachhund in `panik-test.sh`, `stapeltest` – QEMU-CI 09.12. | K-09 |
 | Memory Safety | Benutzerzeiger geprüft | PASS | `read_user`/`write_user` über Seitentabelle; `sysfuzz` – QEMU-CI | – |
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
 | Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert | K-03 |
@@ -41,12 +46,12 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | IOMMU | Interrupt Remapping | FAIL | aus | K-02 |
 | IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | keine Sperre, kein AMD-Vi | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
-| Boot | Secure Boot im Release | FAIL | nur Laborlader in QEMU signiert | B-07 |
-| Boot | TPM-Messung vollständig | PARTIAL | PCR 9 für Kern/Rescue (swtpm); Optionen/Verity-Root fehlen | B-09 |
-| Update | Anti-Rollback hardwaregestützt | FAIL | UEFI-Variable bzw. Datei auf `/data` | B-02–B-04 |
+| Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
+| Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Fehlt: Sealing, Attestierung; Messfehler blockiert den Start nicht | B-09 |
+| Update | Anti-Rollback hardwaregestützt | PARTIAL | Kern-Floor im TPM-NV-Zähler verankert, `RESCUE.EFI` mit eigener Untergrenze, System-Floor vom Lader (`ultar.floor=`) – swtpm, QEMU-CI 09.12. Fehlt: Rettungs-Untergrenze nur in der Variable, Hardware-TPM | B-02–B-04 |
 | Update | A/B mit Recovery | PASS | `ab-test.sh` 58 Prüfungen – QEMU-CI | – |
-| Kryptografie | Schlüssel offline, je Rolle, rotierbar, widerrufbar | FAIL | ein Online-Schlüssel, Lader nicht rotierbar | B-01, B-05, B-06, B-11 |
-| Kryptografie | Signaturprüfung vollständig | PARTIAL | Kern, Verity, Manifest geprüft; Widerrufsliste nicht ausgewertet | B-06 |
+| Kryptografie | Schlüssel offline, je Rolle, rotierbar, widerrufbar | FAIL | Kette Wurzel → Unterschlüssel (`UKS2`) gebaut, QEMU-CI; aber Wurzel ist der Online-Update-Schlüssel bis zur Zeremonie des Inhabers; Lader-Wurzeln nur mit neuem Lader änderbar; SB-Schlüssel verschlüsselt (B-11 gebaut) | B-01, B-05 |
+| Kryptografie | Signaturprüfung vollständig | PARTIAL | Kern, Verity, Manifest geprüft; Widerrufsliste in `ultar-pkg` und Launcher ausgewertet – nur Linux-Tests, kein QEMU-Lauf | B-06 |
 | Netzwerk | Firewall verifiziert | PARTIAL | eingehend default-deny; keine Tests in CI | S-10 |
 | Netzwerk | Zugriffskontrolle je App | PARTIAL | `network`-Recht in Zellen; außerhalb ungeprüft | – |
 | Netzwerk | Fernzugang abgesichert | FAIL | root-Sitzung, standardmäßig an im Server | S-03 |
@@ -55,19 +60,19 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | KI | Injection-Schutz inkl. Verbund | PARTIAL | `untrusted.rs` + Tests; Verbund-Anfragen nicht markiert | S-05 |
 | KI | Audit fail-closed und manipulationsgeschützt | PARTIAL | intent vor Änderung; nur gegen Ersatz-logd getestet | S-06 |
 | KI | Notabschaltung und Rücknahme | PARTIAL | `agent.cancel`; keine Rücknahme | S-13 |
-| Tests | Unit, Integration, Regression, Security | PARTIAL | ~7 030 Tests, breite QEMU-Gates; Lader-Tests nicht in CI, kein cargo-fuzz | B-10, K-10 |
+| Tests | Unit, Integration, Regression, Security | PARTIAL | ~7 200 Tests, breite QEMU-Gates; Lader-Tests seit 08.12. in `ci.sh` (B-10 erledigt); kein cargo-fuzz | K-10 |
 | CI/CD | Sicherheitsgates verpflichtend | FAIL | kein Branch-Schutz, keine Pflicht-Checks/Reviews | S-01 |
-| CI/CD | `main` grün | FAIL | `vmware-input` fehlgeschlagen bzw. Zeitgrenze | S-07 |
-| CI/CD | Strenges Clippy für Sicherheitsdienste | PARTIAL | agentd, sshd, netd, mesh, verbund fehlen | S-08 |
-| Supply Chain | SBOM | PARTIAL | CycloneDX je Commit; nicht im Release | S-02 |
+| CI/CD | `main` grün | PARTIAL | `a74941cb0` alle zehn Jobs grün, `vmware-input` seit 08.12. auf jedem `main`-Lauf grün; rot am 08./09.12.: `3ddb3b43c` (cargo-deny, zurückgezogene serde-Fassung), `ba0b7ac65` (FOREIGN-APP-KERN), `9a18f65a3` (ultar-init-Test `supervisor`) | S-07 |
+| CI/CD | Strenges Clippy für Sicherheitsdienste | PASS | agentd, sshd, netd, mesh, verbund seit 08.12. in `STRICT_PACKAGES`; Job „Clippy“ grün auf `a74941cb0` | S-08 |
+| Supply Chain | SBOM | PARTIAL | CycloneDX je Commit; in `release.yml` als Asset – ohne Tag-Lauf unbelegt | S-02 |
 | Supply Chain | Abhängigkeits- und Lizenzprüfung | PASS | cargo-deny im Job `supply-chain` | S-11 |
-| Supply Chain | Provenance und signierte Artefakte | FAIL | keine Attestation, keine Signatur in `release.yml` | S-02, B-08 |
+| Supply Chain | Provenance und signierte Artefakte | PARTIAL | `release.yml`: SLSA-Provenance, ohne `continue-on-error`, Actions per SHA; Veröffentlichungssperre `release-guard.sh` (CI); Signierkette als Staging-Job – CI 09.12. Fehlt: Tag-Lauf, Signierkette auf dem Release-Server selbst | S-02, B-08, B-12 |
 | Supply Chain | Reproduzierbare Builds | PARTIAL | Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
 | Hardware | Abnahme auf Zielgeräten | NOT VERIFIED | getrennter Meilenstein HARDWARE-VALIDATION | – |
 
-Zählung: 9 PASS · 18 PARTIAL · 13 FAIL · 1 NOT VERIFIED (Hardware, absichtlich getrennt).
+Zählung 09.12.2026: 14 PASS · 18 PARTIAL · 8 FAIL · 1 NOT VERIFIED (Hardware, absichtlich getrennt); 07.12.: 9 · 18 · 13 · 1.
 
 ## Freigabebedingung
 
