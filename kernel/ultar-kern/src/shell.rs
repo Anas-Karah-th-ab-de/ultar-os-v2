@@ -798,21 +798,24 @@ pub fn partitions(n: usize) {
     if d.read(1, &mut h).is_err() || &h[0..8] != b"EFI PART" {
         return kprintln!("{}: keine GPT-Partitionstabelle", d.name());
     }
-    let lba = u64::from_le_bytes(h[72..80].try_into().unwrap());
-    let count = u32::from_le_bytes(h[80..84].try_into().unwrap()).min(128) as usize;
-    let esz = u32::from_le_bytes(h[84..88].try_into().unwrap()) as usize;
+    let lba = crate::le::u64_at(&h, 72).unwrap_or(0);
+    let count = crate::le::u32_at(&h, 80).unwrap_or(0).min(128) as usize;
+    let esz = crate::le::u32_at(&h, 84).unwrap_or(0) as usize;
+    if !crate::fs::gpt_entry_size_ok(esz) {
+        // an entry size no GPT can have: treated as no table
+        return kprintln!("{}: keine GPT-Partitionstabelle", d.name());
+    }
     let mut t = vec![0u8; (count * esz).div_ceil(ss) * ss];
     if let Err(e) = d.read(lba, &mut t) {
         return kprintln!("Fehler: {e}");
     }
     kprintln!("{}: GPT", d.name());
-    for i in 0..count {
-        let e = &t[i * esz..(i + 1) * esz];
+    for (i, e) in t.chunks_exact(esz).take(count).enumerate() {
         if e[..16].iter().all(|&x| x == 0) {
             continue;
         }
-        let first = u64::from_le_bytes(e[32..40].try_into().unwrap());
-        let last = u64::from_le_bytes(e[40..48].try_into().unwrap());
+        let first = crate::le::u64_at(e, 32).unwrap_or(0);
+        let last = crate::le::u64_at(e, 40).unwrap_or(0);
         let name: String = char::decode_utf16(e[56..128].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
         kprintln!("  {}  {:<16} {} MB", i + 1, name, (last - first + 1) * ss as u64 >> 20);
     }
