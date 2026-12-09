@@ -50,6 +50,11 @@ eigener Meilenstein danach. Spalte „Stand 09.12.“ (Phasen 0–3): „erledig
 
 ## Phase 4 – DMA und Treiber (P0/P1)
 
+Stand 09.12.2026: Phasen 4–6 offen. Am Code geprüft: seit `f099985d5` (07.12.) keine Änderung an IOMMU, Brandmauer,
+`ultar-sshd`, `ultar-settingsd`, Bus-Regeln, Rechten des Kerns und `reproduzierbar.sh`; `ultar-agentd` nur ein Testfix
+(#55). Zu 4.4: beim Begründen der `unsafe`-Stellen (#56) wurden vier vom Gerät gesteuerte Pufferüberläufe behoben
+(virtio-net, e1000, ixgbe, NVMe; `TREIBER-STAND.md`), ein Fuzz-Job für Geräte-Eingaben fehlt weiter.
+
 | # | Aufgabe | Befund | Nachweis | Wer |
 |---|---|---|---|---|
 | 4.1 | Ohne VT-d: Bus-Master-Treiber fail-closed sperren (Ausnahme nur bewusst einstellbar) | K-01 | QEMU ohne `intel-iommu`: Treiber bindet nicht | Claude |

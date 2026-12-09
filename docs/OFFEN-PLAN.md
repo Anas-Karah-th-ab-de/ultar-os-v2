@@ -25,7 +25,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
-| – | Dokumente nachziehen nach #43–#56 (TREIBER-STAND, Pre-Production-Reife, Behebungsplan, Sicherheits-Fahrplan, Kopf STAND) | Doku-Nachzug 09.12. (claude.ai/code/session_01NBpLeDaxhMx4YXKxnP4Map) | `doku/nachzug-09-12` | 09.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
@@ -207,6 +206,7 @@ Am 05.12.2026 Punkt für Punkt gegen den Code (`main` 5f80fbb1) und lesend gegen
 | 4.17 | **Gerätedienst:** `devices.capabilities` wird nach einem Vermittler-Neustart nicht neu veröffentlicht; keine wiederkehrende Gesundheitsprüfung aktiver Treiber; Treiberwechsel nur, wo der Kerntreiber einen Abbau-Weg hat (`gen-intel-eth`, `virtio-net`) Fachdokument: `integration/ultar-devd-daemon.md` | Code (laut Fachdokument) | Cloud |
 | 4.18 | **Telefon, Modem-Weg (A30, eingefroren):** Samsung-IPC-Kennungen für `SS_MANAGE_CALL` (0x0C07), DTMF und `SND_MIC_MUTE` (0x0901) sind aus der Benennung von libsamsung-ipc übernommen und am Gerät ungeprüft; Lautsprecher-Wahl fehlt im Modem-Vertrag; `call.text` von beiden echten Leitungen nicht unterstützt (Stand 24.11.) Fachdokument: `integration/ultar-phone.md` | QEMU (Modem-Attrappe, `telefon-e2e.sh`) | Gerät · Cloud |
 | 4.19 | **Kamera im Anruf:** Kameras, die nur über Bulk-Endpunkte oder unkomprimiert (YUY2) liefern, werden nicht angeboten Fachdokument: `integration/ultar-phone.md` | QEMU/USB 25.11. (Logitech C920) | Cloud |
+| 4.20 | **SMBus: Sperre zu früh frei.** `gen_smbus::lies` hält `BUS.lock()` nur für das Lesen der Basisadresse, der Zugriff selbst (`lies_byte`) läuft ohne Sperre – zwei gleichzeitige Leser (Konsole, künftige Sensoren) können sich stören. Gefunden beim Begründen der `unsafe`-Stellen (PR #56, 09.12.), nicht behoben. Nächster Schritt: Sperre über den ganzen Zugriff halten Fachdokument: `TREIBER-STAND.md` | Code (`main` a74941cb) | Cloud |
 
 ### 5. Helfer (Ayo)
 Plan: `docs/HELFER-AYO-PLAN.md`; Dienst: `docs/integration/ultar-agentd.md`. Am Code geprüft 05.12. (`main` 5f80fbb1).
