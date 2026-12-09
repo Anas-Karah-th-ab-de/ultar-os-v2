@@ -44,7 +44,9 @@ use crate::sheet::{Sheet, Workbook};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 
-fn local(name: &[u8]) -> &[u8] {
+/// The local part of a qualified XML name (`w:p` gives `p`), as bytes to match against.
+fn local(name: &str) -> &[u8] {
+    let name = name.as_bytes();
     match name.iter().position(|&c| c == b':') {
         Some(p) => &name[p + 1..],
         None => name,
@@ -55,13 +57,13 @@ fn attr(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| {
-            a.key.as_ref() == key
-                || local(a.key.as_ref()) == key && !a.key.as_ref().starts_with(b"xmlns")
+            a.key.as_ref().as_bytes() == key
+                || local(a.key.as_ref()) == key && !a.key.as_ref().starts_with("xmlns")
         })
         .map(|a| {
             a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                 .map(|v| v.into_owned())
-                .unwrap_or_else(|_| String::from_utf8_lossy(&a.value).into_owned())
+                .unwrap_or_else(|_| a.value.into_owned())
         })
 }
 
@@ -144,7 +146,7 @@ fn sheet_list(bytes: &[u8]) -> Result<Vec<(String, String)>, String> {
                     .attributes()
                     .flatten()
                     .find(|a| local(a.key.as_ref()) == b"id")
-                    .map(|a| String::from_utf8_lossy(&a.value).into_owned());
+                    .map(|a| a.value.into_owned());
                 let path = rid
                     .and_then(|id| targets.get(&id).cloned())
                     .unwrap_or_else(|| format!("xl/worksheets/sheet{i}.xml"));
