@@ -9581,6 +9581,7 @@ version = "0.9.0"
 dependencies = [
  "libc",
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-ident",
  "ultar-radio",
 ]

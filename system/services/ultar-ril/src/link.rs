@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::io::AsRawFd;
 
 // ---- Kanal-IDs (aus a30k modem_v1.h / modem-s327ap-sipc-pdata.dtsi) ----
 pub const CH_FMT_0: u8 = 235; // /dev/umts_ipc0  – RIL-Steuerkanal (SIM/Netz)
@@ -45,18 +45,6 @@ pub fn channel_to_node(channel: u8) -> Option<&'static str> {
 }
 
 const O_NONBLOCK: i32 = 0x800;
-const POLLIN: i16 = 0x0001;
-
-#[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
-}
-
-extern "C" {
-    fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
-}
 
 /// Transport über die umts_*-Zeichengeräte.
 pub struct UmtsLink {
@@ -118,20 +106,12 @@ impl ModemLink for UmtsLink {
         }
         // poll über alle offenen Knoten
         let chans: Vec<u8> = self.nodes.keys().copied().collect();
-        let mut pfds: Vec<PollFd> = chans
-            .iter()
-            .map(|c| PollFd {
-                fd: self.nodes[c].as_raw_fd(),
-                events: POLLIN,
-                revents: 0,
-            })
-            .collect();
-        let n = unsafe { poll(pfds.as_mut_ptr(), pfds.len() as u64, timeout_ms as i32) };
-        if n <= 0 {
-            return Ok(None); // Timeout (0) oder Fehler (-1) -> kein Frame
-        }
-        for (i, pfd) in pfds.iter().enumerate() {
-            if pfd.revents & POLLIN != 0 {
+        let fds: Vec<_> = chans.iter().map(|c| self.nodes[c].as_fd()).collect();
+        // Timeout oder Fehler -> alle false -> kein Frame
+        let ready = ultar_hal_linux::kernel::wait_readable(&fds, timeout_ms as i32);
+        drop(fds);
+        for (i, readable) in ready.iter().enumerate() {
+            if *readable {
                 let ch = chans[i];
                 let f = self.nodes.get_mut(&ch).unwrap();
                 let mut buf = vec![0u8; self.bufsize];

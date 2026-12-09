@@ -1910,16 +1910,6 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "system/services/ultar-ril/src/link.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-ril/src/pdp.rs"
-count = 9
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-sshd/src/main.rs"
 count = 7
 

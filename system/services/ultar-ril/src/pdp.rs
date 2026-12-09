@@ -360,8 +360,8 @@ fn wait_ip_config<L: ModemLink>(l: &mut L, cid: u8, timeout_ms: u32) -> io::Resu
 // ------------------------------------------------------------------------------------------------
 
 pub fn configure_iface(s: &DataSession) -> io::Result<()> {
-    set_addr(&s.ifname, libc::SIOCSIFADDR, s.ip)?;
-    set_addr(&s.ifname, libc::SIOCSIFNETMASK, s.mask)?;
+    netif::set_address(&s.ifname, s.ip)?;
+    netif::set_netmask(&s.ifname, s.mask)?;
     set_iface_up_flag(&s.ifname, true)?;
     if !s.gateway.is_unspecified() {
         if let Err(e) = set_default_route(&s.ifname, s.gateway) {
@@ -382,91 +382,19 @@ pub fn set_iface_down(name: &str) -> io::Result<()> {
     set_iface_up_flag(name, false)
 }
 
-fn ctl_sock() -> io::Result<i32> {
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(fd)
-    }
-}
-
-fn ifreq(name: &str) -> libc::ifreq {
-    let mut r: libc::ifreq = unsafe { std::mem::zeroed() };
-    for (i, b) in name.bytes().take(libc::IFNAMSIZ - 1).enumerate() {
-        r.ifr_name[i] = b as libc::c_char;
-    }
-    r
-}
-
-fn sockaddr(ip: Ipv4Addr) -> libc::sockaddr {
-    let sin = libc::sockaddr_in {
-        sin_family: libc::AF_INET as u16,
-        sin_port: 0,
-        sin_addr: libc::in_addr {
-            s_addr: u32::from(ip).to_be(),
-        },
-        sin_zero: [0; 8],
-    };
-    unsafe { std::mem::transmute(sin) }
-}
-
-fn set_addr(name: &str, req: libc::Ioctl, ip: Ipv4Addr) -> io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut r = ifreq(name);
-    r.ifr_ifru.ifru_addr = sockaddr(ip);
-    let ret = unsafe { libc::ioctl(fd, req, &r) };
-    let e = io::Error::last_os_error();
-    unsafe { libc::close(fd) };
-    if ret < 0 {
-        Err(e)
-    } else {
-        Ok(())
-    }
-}
+// Schnittstelle über ultar_hal_linux::netif (SIOCSIF*, SIOCADDRT)
+use ultar_hal_linux::netif;
 
 fn set_iface_up_flag(name: &str, up: bool) -> io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut r = ifreq(name);
-    unsafe {
-        if libc::ioctl(fd, libc::SIOCGIFFLAGS, &mut r) < 0 {
-            let e = io::Error::last_os_error();
-            libc::close(fd);
-            return Err(e);
-        }
-        if up {
-            r.ifr_ifru.ifru_flags |= (libc::IFF_UP | libc::IFF_RUNNING) as i16;
-        } else {
-            r.ifr_ifru.ifru_flags &= !(libc::IFF_UP as i16);
-        }
-        let ret = libc::ioctl(fd, libc::SIOCSIFFLAGS, &r);
-        let e = io::Error::last_os_error();
-        libc::close(fd);
-        if ret < 0 {
-            return Err(e);
-        }
+    if up {
+        netif::change_flags(name, netif::IFF_UP | netif::IFF_RUNNING, 0)
+    } else {
+        netif::change_flags(name, 0, netif::IFF_UP)
     }
-    Ok(())
 }
 
 fn set_default_route(name: &str, gw: Ipv4Addr) -> io::Result<()> {
-    let fd = ctl_sock()?;
-    let mut dev: Vec<u8> = name.bytes().collect();
-    dev.push(0);
-    let mut rt: libc::rtentry = unsafe { std::mem::zeroed() };
-    rt.rt_dst = sockaddr(Ipv4Addr::UNSPECIFIED);
-    rt.rt_genmask = sockaddr(Ipv4Addr::UNSPECIFIED);
-    rt.rt_gateway = sockaddr(gw);
-    rt.rt_flags = libc::RTF_UP | libc::RTF_GATEWAY;
-    rt.rt_dev = dev.as_mut_ptr() as *mut libc::c_char;
-    let ret = unsafe { libc::ioctl(fd, libc::SIOCADDRT, &rt) };
-    let e = io::Error::last_os_error();
-    unsafe { libc::close(fd) };
-    if ret < 0 {
-        Err(e)
-    } else {
-        Ok(())
-    }
+    netif::add_default_route(name, gw)
 }
 
 // ------------------------------------------------------------------------------------------------
