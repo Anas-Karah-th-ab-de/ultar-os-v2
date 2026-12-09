@@ -1,7 +1,9 @@
 //! The ALSA PCM ioctls (`include/uapi/sound/asound.h`) on byte buffers of the structures'
 //! exact sizes (64-bit layout, x86_64 and aarch64 alike). The samples themselves go through
 //! `read(2)` and `write(2)` (interleaved access), so no structure used here holds a pointer
-//! the kernel would follow.
+//! the kernel would follow. (`READI_FRAMES` is deliberately missing: its frame count is only
+//! bounded by the stream's frame size, which a caller could get wrong; `read(2)` on an
+//! interleaved stream does the same transfer bounded by the buffer's byte length.)
 #![allow(unsafe_code)]
 
 use rustix::ioctl::{ioctl, opcode, Getter, NoArg, Opcode, Updater};
@@ -18,6 +20,10 @@ pub const DELAY: Opcode = opcode::read::<i64>(b'A', 0x21);
 pub const PREPARE: Opcode = opcode::none(b'A', 0x40);
 /// `SNDRV_PCM_IOCTL_DROP`.
 pub const DROP: Opcode = opcode::none(b'A', 0x43);
+/// `SNDRV_PCM_IOCTL_START`.
+pub const START: Opcode = opcode::none(b'A', 0x42);
+/// `SNDRV_PCM_IOCTL_DRAIN`.
+pub const DRAIN: Opcode = opcode::none(b'A', 0x44);
 
 /// Asks for the parameters in `buf` and gets what the driver chose back.
 pub fn hw_params(fd: impl AsFd, buf: &mut [u8; HW_PARAMS_SIZE]) -> rustix::io::Result<()> {
@@ -41,4 +47,37 @@ pub fn prepare(fd: impl AsFd) -> rustix::io::Result<()> {
 pub fn drop_stream(fd: impl AsFd) -> rustix::io::Result<()> {
     // SAFETY: no argument.
     unsafe { ioctl(&fd, NoArg::<DROP>::new()) }
+}
+
+/// Starts a prepared stream (capture streams do not start on their own before the first read).
+pub fn start(fd: impl AsFd) -> rustix::io::Result<()> {
+    // SAFETY: no argument.
+    unsafe { ioctl(&fd, NoArg::<START>::new()) }
+}
+
+/// Plays what the stream holds to the end, then stops it (blocks on a blocking descriptor).
+pub fn drain(fd: impl AsFd) -> rustix::io::Result<()> {
+    // SAFETY: no argument.
+    unsafe { ioctl(&fd, NoArg::<DRAIN>::new()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_and_drain_opcodes_are_the_ones_of_asound_h() {
+        assert_eq!(START as u64, 0x4142);
+        assert_eq!(DRAIN as u64, 0x4144);
+    }
+
+    #[test]
+    fn a_regular_file_is_no_pcm_stream() {
+        let path = std::env::temp_dir().join(format!("hal-pcmio-{}", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        assert_eq!(start(&file), Err(rustix::io::Errno::NOTTY));
+        assert_eq!(drain(&file), Err(rustix::io::Errno::NOTTY));
+        let _ = std::fs::remove_file(&path);
+    }
 }

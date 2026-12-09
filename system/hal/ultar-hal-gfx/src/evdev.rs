@@ -332,6 +332,9 @@ impl Decoder {
 mod devices;
 pub use devices::{Evdev, SeatPolicy};
 
+#[path = "evdev_query.rs"]
+pub mod query;
+
 #[cfg(test)]
 #[path = "evdev_tests.rs"]
 mod tests;

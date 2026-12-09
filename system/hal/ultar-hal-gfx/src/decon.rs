@@ -13,13 +13,13 @@
 //! 2. Each frame: the damaged rows are copied into the buffer, then one
 //!    `S3CFB_WIN_CONFIG` shows it; the fences the kernel returns are closed.
 
-use crate::fbdev::{write_damage, FbGeometry};
+use crate::fbdev::{write_damage, FbGeometry, FB_BLANK_POWERDOWN, FB_BLANK_UNBLANK};
 use crate::GfxError;
-use rustix::ioctl::{opcode, IntegerSetter, Opcode, Updater};
+use rustix::ioctl::{opcode, Opcode, Updater};
 use rustix::mm::{mmap, munmap, MapFlags, ProtFlags};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::ptr::NonNull;
 use std::sync::Mutex;
@@ -126,10 +126,6 @@ const _: () = assert!(std::mem::size_of::<IonAllocation>() == 32);
 const ION_IOC_ALLOC: Opcode = opcode::read_write::<IonAllocation>(b'I', 0);
 const ION_IOC_SHARE: Opcode = opcode::read_write::<IonFd>(b'I', 4);
 const S3CFB_WIN_CONFIG: Opcode = opcode::write::<WinConfigData>(b'F', 209);
-const FBIOGET_VSCREENINFO: Opcode = 0x4600;
-const FBIOBLANK: Opcode = 0x4611;
-const FB_BLANK_UNBLANK: usize = 0;
-const FB_BLANK_POWERDOWN: usize = 4;
 const WIN_STATE_BUFFER: i32 = 2;
 /// Confirmed on the A30: for pixels 0x00RRGGBB in memory (B, G, R, X) BGRX shows true colours.
 const FMT_BGRX_8888: i32 = 7;
@@ -143,8 +139,8 @@ struct Mapping {
     len: usize,
 }
 
-// SAFETY: the mapping is owned by this value and only reached through the
-// `Mutex` in `Decon`, like a `Vec<u8>`.
+// SAFETY: the mapping is owned by this value alone (like a `Vec<u8>`); moving it to another
+// thread moves the only handle to it.
 unsafe impl Send for Mapping {}
 
 impl Mapping {
@@ -157,17 +153,102 @@ impl Mapping {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
-        // SAFETY: exactly the mapping created in `Decon::open`.
+        // SAFETY: exactly the mapping created in `IonBuffer::alloc`, unmapped once.
         let _ = unsafe { munmap(self.ptr.as_ptr(), self.len) };
     }
+}
+
+/// One ION buffer (system heap) shared as a dmabuf and mapped into this process: what DECON
+/// shows. The descriptor and the mapping are released together when the value is dropped.
+pub struct IonBuffer {
+    fd: OwnedFd,
+    mapping: Mapping,
+}
+
+impl std::fmt::Debug for IonBuffer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IonBuffer")
+            .field("len", &self.mapping.len)
+            .finish_non_exhaustive()
+    }
+}
+
+impl IonBuffer {
+    /// Allocates `len` bytes from the system heap of `ion` (an open [`ION_PATH`]) and maps them.
+    pub fn alloc(ion: &File, len: usize) -> Result<IonBuffer, GfxError> {
+        if len == 0 {
+            return Err(GfxError::InvalidArgument);
+        }
+        let fd = ion_buffer(ion, len)?;
+        // SAFETY: a fresh shared mapping (kernel chooses the address, so nothing existing is
+        // replaced) of the `len`-byte dmabuf just allocated; it is owned by `Mapping` and
+        // unmapped once in its `Drop`.
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )
+        }?;
+        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        Ok(IonBuffer {
+            fd,
+            mapping: Mapping { ptr, len },
+        })
+    }
+
+    /// The buffer's bytes (pixels 0x00RRGGBB, little endian, `width * 4` bytes per line).
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        self.mapping.bytes_mut()
+    }
+
+    /// Length in bytes.
+    pub fn len(&self) -> usize {
+        self.mapping.len
+    }
+
+    /// Whether the buffer is empty (never: `alloc` refuses length 0).
+    pub fn is_empty(&self) -> bool {
+        self.mapping.len == 0
+    }
+
+    /// The dmabuf descriptor.
+    pub fn fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
+    }
+}
+
+/// Opens the ION allocator ([`ION_PATH`]).
+pub fn open_ion() -> Result<File, GfxError> {
+    open_rw(Path::new(ION_PATH))
+}
+
+/// Shows `buffer` on the DECON behind `fb` as one full-screen window of `width` × `height`
+/// (`S3CFB_WIN_CONFIG`) and closes the fences the kernel hands back.
+pub fn show(fb: &File, buffer: &IonBuffer, width: u32, height: u32) -> Result<(), GfxError> {
+    let raw = buffer.fd.as_raw_fd();
+    let mut data = window_config(raw, width, height);
+    // SAFETY: S3CFB_WIN_CONFIG reads a `decon_win_config_data` (1040 bytes,
+    // checked above) and writes fence descriptors back into it; the buffer
+    // descriptor in it stays open (borrowed `buffer`) for the call.
+    let result = unsafe {
+        rustix::ioctl::ioctl(
+            fb,
+            Updater::<S3CFB_WIN_CONFIG, WinConfigData>::new(&mut data),
+        )
+    };
+    close_fences(&data, raw);
+    result.map_err(GfxError::from)
 }
 
 /// A DECON display with its own ION buffer (always one output, id 0).
 pub struct Decon {
     fb: File,
     _ion: File,
-    buffer: OwnedFd,
-    mapping: Mutex<Mapping>,
+    buffer: Mutex<IonBuffer>,
     geometry: FbGeometry,
 }
 
@@ -198,16 +279,9 @@ pub fn present() -> bool {
 impl Decon {
     /// Opens DECON through the framebuffer device `fb` (`None`: `/dev/fb0`).
     pub fn open(fb: Option<&Path>) -> Result<Decon, GfxError> {
-        let ion = open_rw(Path::new(ION_PATH))?;
+        let ion = open_ion()?;
         let fb = open_rw(fb.unwrap_or(Path::new(crate::fbdev::DEFAULT_PATH)))?;
-        let mut var = [0u32; 40];
-        // SAFETY: FBIOGET_VSCREENINFO writes a `struct fb_var_screeninfo` (40 u32).
-        unsafe {
-            rustix::ioctl::ioctl(
-                &fb,
-                Updater::<FBIOGET_VSCREENINFO, [u32; 40]>::new(&mut var),
-            )
-        }?;
+        let var = crate::fbdev::get_var(&fb)?;
         let (width, height) = (var[0], var[1]);
         if width == 0 || height == 0 {
             return Err(GfxError::InvalidArgument);
@@ -221,25 +295,11 @@ impl Decon {
             origin: 0,
         };
         let len = geometry.line_bytes as usize * height as usize;
-        let buffer = ion_buffer(&ion, len)?;
-        // SAFETY: a fresh shared mapping (kernel chooses the address) of the
-        // `len`-byte dmabuf just allocated; nothing else in this process maps it.
-        let raw = unsafe {
-            mmap(
-                std::ptr::null_mut(),
-                len,
-                ProtFlags::READ | ProtFlags::WRITE,
-                MapFlags::SHARED,
-                &buffer,
-                0,
-            )
-        }?;
-        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        let buffer = IonBuffer::alloc(&ion, len)?;
         Ok(Decon {
             fb,
             _ion: ion,
-            buffer,
-            mapping: Mutex::new(Mapping { ptr, len }),
+            buffer: Mutex::new(buffer),
             geometry,
         })
     }
@@ -262,25 +322,15 @@ impl Decon {
 
     /// Shows the buffer as one full-screen window and closes the fences the kernel hands back.
     fn flip(&self) -> Result<(), GfxError> {
-        let mut data = window_config(self.buffer.as_raw_fd(), &self.geometry);
-        // SAFETY: S3CFB_WIN_CONFIG reads a `decon_win_config_data` (1040 bytes,
-        // checked above) and writes fence descriptors back into it.
-        let result = unsafe {
-            rustix::ioctl::ioctl(
-                &self.fb,
-                Updater::<S3CFB_WIN_CONFIG, WinConfigData>::new(&mut data),
-            )
-        };
-        close_fences(&data, self.buffer.as_raw_fd());
-        result.map_err(GfxError::from)
+        let buffer = self.buffer.lock().map_err(|_| GfxError::Sys(16))?;
+        show(&self.fb, &buffer, self.geometry.width, self.geometry.height)
     }
 }
 
 /// POWERDOWN then UNBLANK: forces the full DSIM/panel power sequence.
 fn power_on(fb: &File) {
     for (mode, pause) in [(FB_BLANK_POWERDOWN, 60), (FB_BLANK_UNBLANK, 0)] {
-        // SAFETY: FBIOBLANK takes the blank mode as an integer argument.
-        let _ = unsafe { rustix::ioctl::ioctl(fb, IntegerSetter::<FBIOBLANK>::new_usize(mode)) };
+        let _ = crate::fbdev::blank(fb, mode);
         std::thread::sleep(std::time::Duration::from_millis(pause));
     }
 }
@@ -313,7 +363,7 @@ fn ion_buffer(ion: &File, len: usize) -> Result<OwnedFd, GfxError> {
 }
 
 /// The window list: every window off except the default one, which shows `buffer` full screen.
-fn window_config(buffer: i32, g: &FbGeometry) -> WinConfigData {
+fn window_config(buffer: i32, width: u32, height: u32) -> WinConfigData {
     let mut data = WinConfigData {
         fence: -1,
         fd_odma: -1,
@@ -327,10 +377,10 @@ fn window_config(buffer: i32, g: &FbGeometry) -> WinConfigData {
     let full = Frame {
         x: 0,
         y: 0,
-        w: g.width,
-        h: g.height,
-        f_w: g.width,
-        f_h: g.height,
+        w: width,
+        h: height,
+        f_w: width,
+        f_h: height,
     };
     let c = &mut data.config[DEFAULT_WINDOW];
     c.state = WIN_STATE_BUFFER;
@@ -395,8 +445,8 @@ impl Display for Decon {
             return Err(HalError::NotSupported);
         }
         {
-            let mut mapping = self.mapping.lock().map_err(|_| HalError::Busy)?;
-            let screen = mapping.bytes_mut();
+            let mut buffer = self.buffer.lock().map_err(|_| HalError::Busy)?;
+            let screen = buffer.bytes_mut();
             let mut scratch = Vec::new();
             write_damage(
                 &self.geometry,
@@ -452,7 +502,7 @@ mod tests {
             swap_red_blue: false,
             origin: 0,
         };
-        let d = window_config(9, &g);
+        let d = window_config(9, g.width, g.height);
         assert_eq!((d.fence, d.fd_odma), (-1, -1));
         for (i, c) in d.config.iter().enumerate() {
             if i == DEFAULT_WINDOW {
@@ -487,5 +537,27 @@ mod tests {
         if !present() {
             assert_eq!(Decon::open(None).err(), Some(GfxError::NoDevice));
         }
+    }
+
+    #[test]
+    fn an_ion_buffer_needs_an_allocator_and_a_size() {
+        let path = std::env::temp_dir().join(format!("hal-ion-{}", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        let file = File::open(&path).unwrap();
+        assert_eq!(
+            IonBuffer::alloc(&file, 0).err(),
+            Some(GfxError::InvalidArgument)
+        );
+        assert_eq!(IonBuffer::alloc(&file, 4096).err(), Some(GfxError::Sys(25)));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_window_structures_sit_where_the_kernel_has_them() {
+        use std::mem::offset_of;
+        assert_eq!(offset_of!(WinConfig, buf), 8);
+        assert_eq!(offset_of!(WinBuf, dpp_parm), 40);
+        assert_eq!(offset_of!(WinConfigData, config), 8);
+        assert_eq!(offset_of!(WinConfigData, remained_frames), 1008);
     }
 }

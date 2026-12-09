@@ -9058,6 +9058,7 @@ dependencies = [
 name = "ultar-hal-linux"
 version = "0.9.0"
 dependencies = [
+ "libc",
  "rustix",
  "ultar-hal",
 ]

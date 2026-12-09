@@ -16,13 +16,17 @@
 //! | Radio switches: Wi-Fi, Bluetooth, mobile, airplane mode | `sys/class/rfkill` (state), `dev/rfkill` (changes) | [`rfkill`] |
 //! | Bluetooth controllers: list, raw HCI user channel (Linux only) | `sys/class/bluetooth`, `AF_BLUETOOTH` socket | [`bluetooth`] |
 //! | Virtual keyboards and mice (Linux only) | `dev/uinput` | [`uinput`] |
+//! | Video capture (still pictures; camera probe in a child process) | `dev/video*` (V4L2 ioctls, `mmap`) | [`v4l2`] |
+//! | Kernel log, restart with argument, hardware clock, interface up flag, ICMP echo, GNSS reset | `syslog(2)`, `reboot(2)`, `dev/rtc*`, `SIOC[GS]IFFLAGS`, raw socket, `dev/gnss_ipc` | [`kernel`] |
 //!
 //! `unsafe` is denied everywhere but in `discard.rs` (two block-device ioctls whose argument
 //! is a pointer to two `u64` on the stack, read only), `sound/ioctl.rs` (four ALSA control ioctls on
 //! fixed-size buffers that hold no pointers), `sound/pcm_ioctl.rs` (four ALSA PCM ioctls, the
 //! samples go through `read` and `write`), `bluetooth.rs` (the `sockaddr_hci` of the
-//! user channel) and `uinput.rs` (five ioctls with integer or no arguments), each block
-//! with a `SAFETY` comment.
+//! user channel), `uinput.rs` (five ioctls with integer or no arguments), `v4l2.rs` (the V4L2
+//! ioctls on local structures of the kernel sizes, the buffer mappings and the forked probe)
+//! and `kernel.rs` (the calls listed in its table row), each block with a `SAFETY` comment.
+//! `sound/ioctl.rs` also has `ELEM_LIST` with an id array: its `space` comes from the slice length.
 //!
 //! [`HalError::NotSupported`]: ultar_hal::HalError::NotSupported
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -32,6 +36,7 @@
 pub mod block;
 pub mod bluetooth;
 pub mod discard;
+pub mod kernel;
 pub mod medium;
 pub mod net;
 pub mod power;
@@ -39,6 +44,7 @@ pub mod rfkill;
 pub mod sound;
 mod sysfs;
 pub mod uinput;
+pub mod v4l2;
 
 pub use power::LinuxPower;
 pub use sound::{Card, CardControls, SoundCards};
