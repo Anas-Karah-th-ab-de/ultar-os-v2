@@ -108,3 +108,52 @@ fn the_safety_number_is_the_same_on_both_sides() {
         .all(|g| g.len() == 5 && g.bytes().all(|c| c.is_ascii_digit())));
     assert_ne!(n, safety_number(&a, &[3; 32]));
 }
+
+fn hex_of(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// RFC 5869, test case 1 (HKDF-SHA-256): the key derivation itself is the standard one.
+#[test]
+fn hkdf_sha256_matches_rfc5869_test_case_1() {
+    let ikm = [0x0b; 22];
+    let salt: Vec<u8> = (0x00..=0x0c).collect();
+    let info: Vec<u8> = (0xf0..=0xf9).collect();
+    let hk = Hkdf::<Sha256>::new(Some(&salt), &ikm);
+    let mut okm = [0u8; 42];
+    hk.expand(&info, &mut okm).unwrap();
+    assert_eq!(
+        hex_of(&okm),
+        "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+    );
+}
+
+/// Fixed inputs give fixed keys, transcript and safety number: what an earlier version of
+/// this service derived, it derives now (a call between two versions keeps working).
+#[test]
+fn keys_transcript_and_safety_number_stay_bit_identical() {
+    let mut s = Sealer {
+        aead: derive(&[0x11; 32], &[0x22; 32], b"siga2b"),
+        next: 0,
+    };
+    let t = Transcript {
+        call: [7; CALL_ID],
+        ea: [1; 32],
+        eb: [2; 32],
+        da: [3; 32],
+        db: [4; 32],
+    };
+    // Recorded with hkdf 0.12 / sha2 0.10.
+    assert_eq!(
+        hex_of(&s.seal(b"x", b"hello")),
+        "000000000000000079855bc6b95ef4ae315aeb911ce953ee2684d925d3"
+    );
+    assert_eq!(
+        hex_of(&t.hash()),
+        "7c7bc27fe04785078596e770a23d3b2cd73608eb3aacc334cbef030472fdd96b"
+    );
+    assert_eq!(
+        safety_number(&[5; 32], &[6; 32]),
+        "54060 90287 67059 91497 31961 74760 12307 29194 56964 08195 13670 00939"
+    );
+}
