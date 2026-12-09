@@ -84,9 +84,11 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
     if !ps.iter().any(|c| mine(&c)) {
         return Outcome::Val(-ECHILD);
     }
-    let ended = ps.iter().position(|c| mine(&c) && matches!(c.state, State::Zombie(_)) && !c.on_cpu);
-    if let (Some(i), true) = (ended, options & WEXITED != 0) {
-        let State::Zombie(st) = ps[i].state else { unreachable!() };
+    let ended = ps.iter().enumerate().find_map(|(i, c)| match c.state {
+        State::Zombie(st) if mine(&c) && !c.on_cpu => Some((i, st)),
+        _ => None,
+    });
+    if let (Some((i, st)), true) = (ended, options & WEXITED != 0) {
         let local = ns.local(ps[i].pid).unwrap_or(0);
         if options & WNOWAIT == 0 {
             let c = ps.remove(i);

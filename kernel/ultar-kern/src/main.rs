@@ -63,6 +63,7 @@ mod kernspeed;
 mod klog;
 mod lvm;
 mod kstack;
+mod le;
 mod mem;
 mod msg;
 mod irqwait;
@@ -170,25 +171,32 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         }
     }
     // Systemsprache von der Startpartition (installiertes System): gilt ab dem ersten Bild
+    // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     if let Some(l) = unsafe { efi::sprache_lesen(image, st) } {
         sprache::set(l);
         sprache::FEST.store(true, core::sync::atomic::Ordering::Relaxed);
     }
-    efi::print(st, concat!(ultar_brand::product!(), " ...\n"));
+    // SAFETY: firmware phase (ConOut valid); `st` is what the firmware passed.
+    unsafe { efi::print(st, concat!(ultar_brand::product!(), " ...\n")) };
     // Installationsmedium mit bereits installierter Platte: installiertes System starten (Taste I = Installation)
+    // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     unsafe { efi::kettenstart(image, st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
     // SAFETY: firmware phase; `st` is what the firmware passed.
     unsafe { paging::wx::firmware::read_mat(st) };
+    // SAFETY: once, still in the firmware phase; no boot service is used after this call.
     let boot = unsafe { efi::take_over(image, st) };
     efi::set_runtime(boot.runtime);
     // Ab hier gehört die Maschine dem Ultar-Kern
-    unsafe { core::arch::asm!("cli") };
+    arch::cli();
     console::serial_init();
     console::screen_init(boot.fb);
     // installiertes System: ruhiger Start (Protokoll nur seriell und über `protokoll`), Startbild statt Textflut
     let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
     console::grafik(ruhig);
+    // SAFETY: the boot core alone, interrupts off, in the order each start-up function asks for
+    // (`# Safety` of percpu::init, arch::init_gdt/init_idt, trap::init, paging::init, apic::init …):
+    // GDT before IDT, the kernel's page table before memory and W^X, all before the other cores start.
     unsafe {
         percpu::init(0);
         arch::init_gdt();

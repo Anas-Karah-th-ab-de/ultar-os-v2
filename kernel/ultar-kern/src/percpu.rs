@@ -55,6 +55,11 @@ pub fn bereich() -> (u64, u64) {
 static READY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// GS_BASE auf den Eintrag des Kerns setzen
+///
+/// # Safety
+/// Once per core, by that core at its start (interrupts off), with `cpu < MAXCPU` a slot no other
+/// core uses; before anything on this core calls [`me`] through GS.
+// SAFETY: (contract) see `# Safety`; the slot is reached by raw pointer, no reference outlives it.
 pub unsafe fn init(cpu: usize) {
     let p = core::ptr::addr_of_mut!(CPUS.0[cpu]);
     (*p).id = cpu as u64;
@@ -67,6 +72,9 @@ pub unsafe fn init(cpu: usize) {
 
 #[inline]
 pub fn me() -> &'static mut PerCpu {
+    // SAFETY: GS_BASE points at this core's own slot (`init`; before it only the boot core runs and
+    // takes slot 0), which only this core uses. By convention (not checked by the compiler) callers
+    // use the reference for one access and do not keep it across a call that calls `me` again.
     unsafe {
         if !READY.load(core::sync::atomic::Ordering::Relaxed) {
             return &mut *core::ptr::addr_of_mut!(CPUS.0[0]);

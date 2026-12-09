@@ -38,10 +38,15 @@ pub use hotplug::hotplug;
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
+/// Volatile 32-bit access to the controller: `a` is always a 4-aligned address either in its register
+/// BAR (mapped uncached by the PCI scan, `probe`) or in one of its DMA buffers (`dma_alloc`,
+/// identity-mapped); every caller in this driver and its class drivers builds it from those bases.
 fn r32(a: u64) -> u32 {
+    // SAFETY: see above – a mapped, aligned register or DMA word owned by this driver.
     unsafe { core::ptr::read_volatile(a as *const u32) }
 }
 fn w32(a: u64, v: u32) {
+    // SAFETY: as for `r32`.
     unsafe { core::ptr::write_volatile(a as *mut u32, v) }
 }
 fn w64(a: u64, v: u64) {
@@ -172,9 +177,11 @@ static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
 static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 impl Hc {
-    fn ring(&mut self, slot: u32, dci: u32) -> &mut Ring {
-        let i = self.rings.iter().position(|r| r.0 == slot && r.1 == dci).unwrap();
-        &mut self.rings[i].2
+    /// The transfer ring of endpoint `dci` of `slot`; `None` once the device is gone (unplugged:
+    /// `hotplug::detach_at` drops its rings) or the endpoint was dropped again – the caller then
+    /// queues nothing (K-07: no panic on a device that left).
+    fn ring(&mut self, slot: u32, dci: u32) -> Option<&mut Ring> {
+        self.rings.iter_mut().find(|r| r.0 == slot && r.1 == dci).map(|r| &mut r.2)
     }
 
     /// nächstes Ereignis vom Ereignisring holen
@@ -254,7 +261,7 @@ impl Hc {
         let setup = rt as u64 | (req as u64) << 8 | (value as u64) << 16 | (index as u64) << 32 | (len as u64) << 48;
         let input = rt & 0x80 != 0;
         let trt = if len == 0 { 0 } else if input { 3 } else { 2 };
-        let ring = self.ring(slot, 1);
+        let ring = self.ring(slot, 1)?;
         ring.push(setup, 8, (TRB_SETUP << 10) | (1 << 6) | (trt << 16));
         if len > 0 {
             ring.push(buf, len as u32, (TRB_DATA << 10) | if input { 1 << 16 } else { 0 });
@@ -275,14 +282,14 @@ impl Hc {
     /// Angehaltenen Endpunkt zurücksetzen (Reset Endpoint) und den Ring an die aktuelle Schreibstelle setzen
     fn reset_ep(&mut self, slot: u32, dci: u32) {
         self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
-        let r = self.ring(slot, dci);
+        let Some(r) = self.ring(slot, dci) else { return };
         let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
         self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
     }
 
     /// Bulk-/Interrupt-Übertragung (seitenweise verkettet), liefert übertragene Bytes
     fn transfer(&mut self, slot: u32, dci: u32, buf: u64, len: usize, ms: u64) -> Option<usize> {
-        let ring = self.ring(slot, dci);
+        let ring = self.ring(slot, dci)?;
         let mut off = 0usize;
         let mut last;
         loop {
@@ -309,6 +316,8 @@ impl Hc {
         if matches!(code, 1 | 13) {
             crate::input::touched();
             let mut rep = [0u8; 8];
+            // SAFETY: `buf` is the keyboard's own DMA page (`dma_alloc` in `attach`); the transfer that
+            // filled its first 8 bytes has completed (code 1/13), the next is queued only below.
             unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, rep.as_mut_ptr(), 8) };
             let last = self.kbds[k].last;
             let (shift, altgr, ctrl) = (rep[0] & 0x22 != 0, rep[0] & 0x40 != 0, rep[0] & 0x11 != 0);
@@ -324,7 +333,7 @@ impl Hc {
             self.kbds[k].last = rep;
         }
         // nächsten Bericht anfordern
-        let ring = self.ring(slot, dci);
+        let Some(ring) = self.ring(slot, dci) else { return };
         ring.push(buf, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
         w32(self.db + slot as u64 * 4, dci);
     }
@@ -554,14 +563,17 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     let buf = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
+    // SAFETY: `buf` is a fresh DMA page of this controller; the 8-byte control transfer has completed.
     let real = unsafe { *((buf + 7) as *const u8) } as u32;
     if speed <= 2 && real != mps && real != 0 {
+        // SAFETY: `inp` is this device's input context page (DMA, 4096 bytes), idle between commands.
         unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
         w32(inp + 4, 0b10);
         w32(e0 + 4, (3 << 1) | (4 << 3) | (real << 16));
         hc.command(inp, (TRB_EVAL_CTX << 10) | (slot << 24));
     }
     hc.control(slot, 0x80, 6, 0x0100, 0, 18, buf).ok_or("Gerätebeschreibung fehlt")?;
+    // SAFETY: completed 18-byte transfer into the DMA page `buf` (4096 bytes).
     let dd: Vec<u8> = unsafe { core::slice::from_raw_parts(buf as *const u8, 18) }.to_vec();
     let (vid, pid) = (u16::from_le_bytes([dd[8], dd[9]]), u16::from_le_bytes([dd[10], dd[11]]));
     // Konfigurationen lesen (USB-Netz in QEMU und manche Tether bieten zwei: RNDIS + CDC-ECM):
@@ -570,8 +582,10 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     let mut configs: Vec<(u8, Vec<u8>, Vec<Desc>)> = Vec::new();
     for ci in 0..num_cfg {
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, 9, buf).ok_or("Konfiguration fehlt")?;
+        // SAFETY: completed 9-byte transfer into `buf`; read unaligned (wTotalLength at offset 2).
         let total = unsafe { core::ptr::read_unaligned((buf + 2) as *const u16) }.min(4096) as usize;
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, total as u16, buf).ok_or("Konfiguration fehlt")?;
+        // SAFETY: `total <= 4096` (clamped above) stays inside the DMA page `buf`; the transfer completed.
         let cd: Vec<u8> = unsafe { core::slice::from_raw_parts(buf as *const u8, total) }.to_vec();
         let cfg_val = cd[5];
         let ifs = parse_descs(&cd, cfg_val);
@@ -601,9 +615,9 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             let ss = speed >= 4;
             let typ: u16 = if ss { 0x2A } else { 0x29 };
             hc.control(slot, 0xA0, 6, typ << 8, 0, 12, buf).ok_or("Hub-Beschreibung fehlt")?;
-            let nports = unsafe { *((buf + 2) as *const u8) } as u32;
-            let chars = unsafe { core::ptr::read_unaligned((buf + 3) as *const u16) } as u32;
-            let pwr = unsafe { *((buf + 5) as *const u8) } as u64 * 2;
+            // SAFETY: the 12-byte hub descriptor transfer into the DMA page `buf` completed; bytes 2..6
+            // lie inside it (wHubCharacteristics read unaligned).
+            let (nports, chars, pwr) = unsafe { (*((buf + 2) as *const u8) as u32, core::ptr::read_unaligned((buf + 3) as *const u16) as u32, *((buf + 5) as *const u8) as u64 * 2) };
             let ttt = if ss { 0 } else { (chars >> 5) & 3 };
             let mtt = !ss && d.proto == 2;
             let eps: Vec<(u32, u32, u32, u8)> = d
@@ -628,7 +642,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
             let kb = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
             hc.kbds.push(Kbd { slot, dci, buf: kb, last: [0; 8] });
-            let ring = hc.ring(slot, dci);
+            let ring = hc.ring(slot, dci).ok_or("Endpunkt ohne Ring")?;
             ring.push(kb, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
             w32(hc.db + slot as u64 * 4, dci);
             what = format!("Tastatur {what}");
@@ -730,6 +744,7 @@ fn config_ep_x(
     hub: Option<(u32, bool, u32)>,
 ) -> core::result::Result<(), String> {
     let ctx = hc.ctx;
+    // SAFETY: `inp` is the device's input context page (DMA, 4096 bytes); no command uses it now.
     unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
     let mut add = 1u32;
     let mut maxdci = 1;
@@ -809,9 +824,11 @@ impl UsbDisk {
         let mut cap = [0u8; 16];
         cap[0] = 0x25;
         d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("Kapazität: {e}"))?;
+        // SAFETY: `d.buf` is the disk's 17-page DMA buffer; READ CAPACITY put its 8 bytes there and
+        // completed; the slice is dropped before the next transfer.
         let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };
-        let last = u32::from_be_bytes(b[0..4].try_into().unwrap()) as u64;
-        d.bsize = u32::from_be_bytes(b[4..8].try_into().unwrap()) as usize;
+        let last = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
+        d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
         d.sectors = last + 1;
         if d.bsize == 0 || d.bsize > 4096 {
             return Err(format!("Blockgröße {}", d.bsize));
@@ -822,11 +839,13 @@ impl UsbDisk {
     /// SCSI-Befehl über Bulk-Only: CBW → Daten (im Puffer) → CSW
     fn scsi(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let cbw = self.buf + 64 * 1024;
+        // SAFETY: the CBW lies in page 17 of the disk's own DMA buffer (64 KiB + 64 < 68 KiB).
         unsafe { core::ptr::write_bytes(cbw as *mut u8, 0, 64) };
         self.tag = self.tag.wrapping_add(1);
         w32(cbw, 0x4342_5355);
         w32(cbw + 4, self.tag);
         w32(cbw + 8, len as u32);
+        // SAFETY: bytes 12..15 + cb.len() (a CDB is at most 16 bytes) inside the 64-byte CBW above.
         unsafe {
             *((cbw + 12) as *mut u8) = if input { 0x80 } else { 0 };
             *((cbw + 14) as *mut u8) = cb.len() as u8;
@@ -842,6 +861,7 @@ impl UsbDisk {
         if r32(csw) != 0x5342_5355 {
             return Err("CSW ungültig".into());
         }
+        // SAFETY: the 13-byte CSW at `cbw + 512` (same DMA page) was received; byte 12 is bStatus.
         let status = unsafe { *((csw + 12) as *const u8) };
         if status != 0 {
             return Err(format!("SCSI-Status {status}"));
@@ -877,12 +897,14 @@ impl BlockDev for UsbDisk {
             let s = lba + (i * 64) as u64;
             if per <= 1 {
                 self.rw(false, s, chunk.len() / 512)?;
+                // SAFETY: a chunk is at most 32 KiB, inside the 64-KiB data part of the DMA buffer.
                 unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, chunk.as_mut_ptr(), chunk.len()) };
             } else {
                 let first = s / per as u64;
                 let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
                 self.rw(false, first, (last - first) as usize)?;
                 let off = ((s % per as u64) * 512) as usize;
+                // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
                 unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
             }
         }
@@ -893,6 +915,7 @@ impl BlockDev for UsbDisk {
             return Err("Schreiben nur bei 512-Byte-Sektoren".into());
         }
         for (i, chunk) in buf.chunks(32 * 1024).enumerate() {
+            // SAFETY: at most 32 KiB into the 64-KiB data part of the disk's own DMA buffer.
             unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.buf as *mut u8, chunk.len()) };
             self.rw(true, lba + (i * 64) as u64, chunk.len() / 512)?;
         }

@@ -8,6 +8,8 @@ use core::fmt::{self, Write};
 const COM1: u16 = 0x3f8;
 
 pub fn serial_init() {
+    // SAFETY: COM1 (0x3F8–0x3FF) is the kernel's own log line; nothing else drives it, and these
+    // writes only set its line format.
     unsafe {
         outb(COM1 + 1, 0x00); // keine Interrupts
         outb(COM1 + 3, 0x80); // Teiler setzen
@@ -20,6 +22,7 @@ pub fn serial_init() {
 }
 
 fn serial_put(b: u8) {
+    // SAFETY: COM1 as in `serial_init`; the callers hold the console lock, so bytes do not interleave.
     unsafe {
         let mut n = 0;
         // wait for the transmitter (an emulator holds it while its output is not taken); a byte is
@@ -111,17 +114,22 @@ impl Font {
     }
 }
 
-static mut LATIN: Font = Font::empty();
+/// The fonts (Latin, Arabic), loaded once by the first `screen_init`; empty before.
+static FONTS: spin::Once<(Font, Font)> = spin::Once::new();
+static NO_FONT: Font = Font::empty();
+
+fn fonts() -> (&'static Font, &'static Font) {
+    FONTS.get().map_or((&NO_FONT, &NO_FONT), |f| (&f.0, &f.1))
+}
 
 /// Glyphe (8×16) für ein Zeichen: lateinisch, sonst arabisch
 pub fn glyph(c: char) -> Option<&'static [u8]> {
-    let lat = unsafe { &*core::ptr::addr_of!(LATIN) };
-    let ara = unsafe { &*core::ptr::addr_of!(ARABIC) };
+    let (lat, ara) = fonts();
     lat.glyph(c).or_else(|| ara.glyph(c))
 }
 
 pub fn framebuffer() -> Option<Framebuffer> {
-    unsafe { (*core::ptr::addr_of!(SCREEN)).fb }
+    with_screen(|s| s.fb)
 }
 
 /// Text in Bildschirmreihenfolge (Arabisch verbunden, von rechts nach links)
@@ -139,23 +147,23 @@ pub fn grafik(an: bool) {
     let war = GRAFIK.swap(an, core::sync::atomic::Ordering::SeqCst);
     if !an && war {
         // Konsole neu aufbauen
-        let s = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
-        if let Some(f) = s.fb {
-            fill(&f, 0, 0, f.width as usize, f.height as usize, s.bg);
-            fill(&f, 0, 0, f.width as usize, CH * TOP - 4, 0x141821);
-            fill(&f, 0, CH * TOP - 4, f.width as usize, 2, 0xC9A227);
-            let title = concat!(ultar_brand::product_caps!(), "  ·  ", ultar_brand::vendor!(), "  ·  Rust");
-            for (i, ch) in title.chars().enumerate() {
-                draw_char(&f, 1 + i, 0, ch, 0xE6C454, 0x141821, 8);
+        with_screen(|s| {
+            if let Some(f) = s.fb {
+                fill(&f, 0, 0, f.width as usize, f.height as usize, s.bg);
+                fill(&f, 0, 0, f.width as usize, CH * TOP - 4, 0x141821);
+                fill(&f, 0, CH * TOP - 4, f.width as usize, 2, 0xC9A227);
+                let title = concat!(ultar_brand::product_caps!(), "  ·  ", ultar_brand::vendor!(), "  ·  Rust");
+                for (i, ch) in title.chars().enumerate() {
+                    draw_char(&f, 1 + i, 0, ch, 0xE6C454, 0x141821, 8);
+                }
+                s.row = TOP;
+                s.col = 0;
+                s.len = 0;
+                s.drawn = 0;
             }
-            s.row = TOP;
-            s.col = 0;
-            s.len = 0;
-            s.drawn = 0;
-        }
+        });
     }
 }
-static mut ARABIC: Font = Font::empty();
 
 // ------------------------------------------------------------------ Bildschirm
 
@@ -177,19 +185,23 @@ pub struct Screen {
 
 const LINE: usize = 256;
 
-pub static mut SCREEN: Screen = Screen {
+static mut SCREEN: Screen = Screen {
     fb: None, col: 0, row: 0, cols: 0, rows: 0, fg: 0xE6E8EE, bg: 0x0B0D12, esc: 0,
     cells: [' '; LINE], len: 0, drawn: 0,
 };
 
+/// The console screen, under the console lock. `f` must not print (that would reach the screen
+/// again on this core: the lock lets its own core in).
+fn with_screen<R>(f: impl FnOnce(&mut Screen) -> R) -> R {
+    let _g = lock();
+    // SAFETY: `SCREEN` is private to this file and only reached here; the console lock keeps other
+    // cores out and interrupts off, and no `f` in this file prints, so no second `&mut` exists.
+    f(unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) })
+}
+
 /// Spalten und Zeilen der Konsole (Bildschirm, sonst 80×25)
 pub fn size() -> (usize, usize) {
-    let s = unsafe { &*core::ptr::addr_of!(SCREEN) };
-    if s.fb.is_some() {
-        (s.cols, s.rows - TOP)
-    } else {
-        (80, 25)
-    }
+    with_screen(|s| if s.fb.is_some() { (s.cols, s.rows - TOP) } else { (80, 25) })
 }
 
 const CW: usize = 8;
@@ -198,10 +210,8 @@ const CH: usize = 16;
 const TOP: usize = 2;
 
 pub fn screen_init(fb: Option<Framebuffer>) {
-    unsafe {
-        LATIN = Font::load(include_bytes!("../fonts/terminus16.psf"));
-        ARABIC = Font::load(include_bytes!("../fonts/arabic16.psf"));
-        let s = &mut *core::ptr::addr_of_mut!(SCREEN);
+    FONTS.call_once(|| (Font::load(include_bytes!("../fonts/terminus16.psf")), Font::load(include_bytes!("../fonts/arabic16.psf"))));
+    with_screen(|s| {
         s.fb = fb;
         if let Some(f) = fb {
             s.cols = f.width as usize / CW;
@@ -216,12 +226,16 @@ pub fn screen_init(fb: Option<Framebuffer>) {
                 draw_char(&f, 1 + i, 0, ch, 0xE6C454, 0x141821, 8);
             }
         }
-    }
+    });
 }
 
+/// One pixel. Every caller keeps `x < width` and `y < height` of `f` (`fill` clips, a character
+/// cell lies inside `cols × rows`).
 #[inline]
 fn px(f: &Framebuffer, x: usize, y: usize, rgb: u32) {
     let v = if f.bgr { rgb } else { ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff) };
+    // SAFETY: `f` is the firmware's (or the display driver's) framebuffer, identity-mapped (paging::init,
+    // `grafik.rs`); `y * stride + x` lies inside it by the callers' bounds above.
     unsafe { core::ptr::write_volatile((f.base as *mut u32).add(y * f.stride as usize + x), v) };
 }
 
@@ -235,8 +249,7 @@ fn fill(f: &Framebuffer, x: usize, y: usize, w: usize, h: usize, rgb: u32) {
 
 fn draw_char(f: &Framebuffer, col: usize, row: usize, c: char, fg: u32, bg: u32, yoff: usize) {
     let (x0, y0) = (col * CW, row * CH + yoff / 2);
-    let lat = unsafe { &*core::ptr::addr_of!(LATIN) };
-    let ara = unsafe { &*core::ptr::addr_of!(ARABIC) };
+    let (lat, ara) = fonts();
     let g = lat.glyph(c).or_else(|| ara.glyph(c)).or_else(|| lat.glyph('?'));
     for y in 0..CH {
         let bits = g.map(|g| g.get(y).copied().unwrap_or(0)).unwrap_or(0);
@@ -278,6 +291,8 @@ impl Screen {
         let top = TOP * CH;
         let stride = f.stride as usize;
         let h = self.rows * CH;
+        // SAFETY: rows `TOP+1 .. rows` move up by one text row inside the framebuffer (`rows * CH <=
+        // height`, each row `stride` pixels); `copy` allows the overlap.
         unsafe {
             let base = f.base as *mut u32;
             core::ptr::copy(base.add((top + CH) * stride), base.add(top * stride), (h - top - CH) * stride);
@@ -402,6 +417,13 @@ fn interrupts_off() -> bool {
     flags & (1 << 9) != 0
 }
 
+/// Runs `f` under the console lock (interrupts off): what the console writes – the screen, the
+/// kernel log ring (`klog`) – stands still meanwhile. `f` may print (the lock lets its core in).
+pub fn unter_sperre<R>(f: impl FnOnce() -> R) -> R {
+    let _g = lock();
+    f()
+}
+
 /// The kernel stop (`panik.rs`) halted every other core: one that held the output lock never gives
 /// it back, so the stopping core takes it over at once instead of spinning first.
 pub fn panik_entsperren() {
@@ -446,10 +468,7 @@ impl Write for Out {
             serial_put(b);
         }
         if !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) {
-            let scr = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
-            for c in s.chars() {
-                scr.put(c);
-            }
+            with_screen(|scr| s.chars().for_each(|c| scr.put(c)));
         }
         crate::klog::record(s);
         Ok(())
@@ -471,10 +490,7 @@ impl Write for UserOut {
             serial_put(b);
         }
         if !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) {
-            let scr = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
-            for c in s.chars() {
-                scr.put(c);
-            }
+            with_screen(|scr| s.chars().for_each(|c| scr.put(c)));
         }
         // The remote hardware test has no serial line to read: its only evidence is the log file, so program output is kept there too.
         #[cfg(feature = "remote-test")]
@@ -484,7 +500,7 @@ impl Write for UserOut {
 }
 
 pub fn set_color(fg: u32) {
-    unsafe { (*core::ptr::addr_of_mut!(SCREEN)).fg = fg };
+    with_screen(|s| s.fg = fg);
 }
 
 #[macro_export]

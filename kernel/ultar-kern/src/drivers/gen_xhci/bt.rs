@@ -77,7 +77,7 @@ impl InEp {
 
     /// Queue transfer `i` (into its part of the page).
     fn arm(&mut self, hc: &mut Hc, slot: u32, i: usize) {
-        let ring = hc.ring(slot, self.dci);
+        let Some(ring) = hc.ring(slot, self.dci) else { return };
         self.trb[i] = ring.push(self.buf + i as u64 * self.td as u64, self.td, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     }
 

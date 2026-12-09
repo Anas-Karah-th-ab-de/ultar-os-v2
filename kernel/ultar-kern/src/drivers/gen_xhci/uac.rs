@@ -152,7 +152,7 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     if have < len {
         d.seen[2] += 1;
     }
-    let ring = hc.ring(slot, d.dci);
+    let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, start as soon as possible
     d.trb[i] = ring.push(
         d.pages[i],
@@ -164,7 +164,7 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
 /// Queue transfer `i` of a recording direction.
 fn arm_in(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     let len = d.packet_max() as u32;
-    let ring = hc.ring(slot, d.dci);
+    let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, ISP (a short packet is the normal case), start as soon as possible
     d.trb[i] = ring.push(
         d.pages[i],

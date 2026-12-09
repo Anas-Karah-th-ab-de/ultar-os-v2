@@ -674,7 +674,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         270 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
         130 | 34 => {
             if nr == 130 {
-                let m = get(a[0], 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).unwrap_or(0);
+                let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
                 with(|p| {
                     p.sus_mask = Some(p.sigmask);
                     p.sigmask = m & !(1 << 8);
@@ -1193,10 +1193,8 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 Out::Done(data.len())
             }
             FdKind::EventFd(c, _) => {
-                if data.len() < 8 {
-                    return Out::Res(Res::Val(-EINVAL));
-                }
-                *c.lock() += u64::from_le_bytes(data[0..8].try_into().unwrap());
+                let Some(add) = crate::le::u64_at(&data, 0) else { return Out::Res(Res::Val(-EINVAL)) };
+                *c.lock() += add;
                 crate::waitkey::Key::of(c).changed(crate::kernspeed::Src::EventFd);
                 Out::Done(data.len())
             }
@@ -1318,7 +1316,7 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
 
 fn iov(base: u64, cnt: u64) -> Vec<(u64, u64)> {
     let Some(b) = get(base, (cnt.min(1024) * 16) as usize) else { return Vec::new() };
-    b.chunks(16).map(|c| (u64::from_le_bytes(c[0..8].try_into().unwrap()), u64::from_le_bytes(c[8..16].try_into().unwrap()))).collect()
+    b.chunks_exact(16).filter_map(|c| Some((crate::le::u64_at(c, 0)?, crate::le::u64_at(c, 8)?))).collect()
 }
 
 fn sys_writev(fd: u64, base: u64, cnt: u64) -> Res {
@@ -2645,7 +2643,7 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         // TCSETS/TCSETSW/TCSETSF and their termios2 forms TCSETS2/W2/F2 (only the flags count)
         0x5402..=0x5404 | 0x402c_542b..=0x402c_542d => {
             let Some(b) = get(arg, if req <= 0x5404 { 36 } else { 44 }) else { return -EFAULT };
-            let lflag = u32::from_le_bytes(b[12..16].try_into().unwrap());
+            let Some(lflag) = crate::le::u32_at(&b, 12) else { return -EFAULT };
             let mut t = TTY.lock();
             t.icanon = lflag & 2 != 0;
             t.echo = lflag & 8 != 0;
@@ -2780,8 +2778,8 @@ fn sys_epoll_ctl(epfd: u64, op: u64, fd: i64, ev: u64) -> i64 {
     .flatten();
     let Some(e) = e else { return -EINVAL };
     let (events, data) = if ev != 0 {
-        match get(ev, 12) {
-            Some(b) => (u32::from_le_bytes(b[0..4].try_into().unwrap()), u64::from_le_bytes(b[4..12].try_into().unwrap())),
+        match get(ev, 12).and_then(|b| Some((crate::le::u32_at(&b, 0)?, crate::le::u64_at(&b, 4)?))) {
+            Some(v) => v,
             None => return -EFAULT,
         }
     } else {
@@ -3051,8 +3049,11 @@ fn timespec_ms_up(b: &[u8]) -> u64 {
     sec.saturating_mul(1000).saturating_add(ns.min(999_999_999).div_ceil(1_000_000)).min(i64::MAX as u64)
 }
 
+/// A `timespec` (16 bytes read from the program) in milliseconds, rounded down; a time too large
+/// for the count stays at its end instead of wrapping round to a short one.
 fn timespec_ms(b: &[u8]) -> u64 {
-    u64::from_le_bytes(b[0..8].try_into().unwrap()) * 1000 + u64::from_le_bytes(b[8..16].try_into().unwrap()) / 1_000_000
+    let (sec, ns) = (crate::le::u64_at(b, 0).unwrap_or(0), crate::le::u64_at(b, 8).unwrap_or(0));
+    sec.saturating_mul(1000).saturating_add(ns / 1_000_000)
 }
 
 fn sys_timerfd_settime(fd: u64, flags: u64, new: u64, old: u64) -> i64 {
@@ -3092,14 +3093,14 @@ fn sys_timerfd_settime(fd: u64, flags: u64, new: u64, old: u64) -> i64 {
 
 fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
     let Some(b) = get(fds, (n.min(256) * 8) as usize) else { return Res::Val(-EFAULT) };
-    let fdl: Vec<i64> = b.chunks(8).map(|c| i32::from_le_bytes(c[0..4].try_into().unwrap()) as i64).collect();
+    let fdl: Vec<i64> = b.chunks_exact(8).map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as i64).collect();
     let seen = watch_fds(&fdl, None);
     poll_input();
     let inp = input_ready();
     let mut out = b.clone();
     let mut ready = 0;
-    for (i, c) in b.chunks(8).enumerate() {
-        let fd = i32::from_le_bytes(c[0..4].try_into().unwrap());
+    for (i, c) in b.chunks_exact(8).enumerate() {
+        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
         let ev = u16::from_le_bytes([c[4], c[5]]);
         let kind_ready = ready_of(fd as i64, ev as u32, inp) as u16;
         out[i * 8 + 6..i * 8 + 8].copy_from_slice(&kind_ready.to_le_bytes());
@@ -3125,8 +3126,8 @@ fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
 
 /// enthält die poll-Liste Sockets oder Rohre? (dann bei Netz-/Rohrereignissen neu prüfen)
 fn has_sock_or_pipe(b: &[u8]) -> bool {
-    b.chunks(8).any(|c| {
-        let fd = i32::from_le_bytes(c[0..4].try_into().unwrap());
+    b.chunks_exact(8).any(|c| {
+        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
         with(|p| matches!(p.fd(fd as u64).map(|d| &d.kind), Some(FdKind::Sock(_)) | Some(FdKind::PipeR(_)))).unwrap_or(false)
     })
 }
@@ -3220,7 +3221,7 @@ fn sys_reboot(cmd: u64, arg: u64) -> i64 {
 }
 
 fn sys_signalfd(fd: i64, mask: u64, flags: u64) -> i64 {
-    let Some(m) = get(mask, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())) else { return -EFAULT };
+    let Some(m) = get(mask, 8).and_then(|b| crate::le::u64_at(&b, 0)) else { return -EFAULT };
     if fd >= 0 {
         return with(|p| match p.fd(fd as u64) {
             Some(Fd { kind: FdKind::SigFd(x), .. }) => {
@@ -3523,8 +3524,8 @@ fn sys_recvfrom(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, lenp: u64) -
 /// msghdr lesen: (Name, Namenslänge, iovec-Liste)
 fn msghdr(m: u64) -> Option<(u64, u64, Vec<(u64, u64)>)> {
     let b = get(m, 56)?;
-    let r = |o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap());
-    Some((r(0), r(8) & 0xffff_ffff, iov(r(16), r(24))))
+    let r = |o: usize| crate::le::u64_at(&b, o);
+    Some((r(0)?, r(8)? & 0xffff_ffff, iov(r(16)?, r(24)?)))
 }
 
 /// A receive on a Unix socket that would wait: with `SO_RCVTIMEO` at most that long (then `EAGAIN`).
@@ -4117,7 +4118,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             proc::write_user(p.space(), ptid, &(seen_by_parent as u32).to_le_bytes());
         }
         if flags & CHILD_SETTID != 0 && ctid != 0 {
-            proc::write_user(g.space.as_ref().unwrap(), ctid, &(seen_by_child as u32).to_le_bytes());
+            // the child's space was set just above (`Some` in both arms)
+            if let Some(sp) = g.space.as_ref() {
+                proc::write_user(sp, ctid, &(seen_by_child as u32).to_le_bytes());
+            }
         }
         let tgid = if thread || flags & THREAD != 0 { p.tgid } else { pid };
         Ok((seen_by_parent, Proc {
@@ -4197,13 +4201,13 @@ fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
             let deadline = if timeout != 0 {
                 match get(timeout, 16) {
                     Some(b) => {
-                        let ms = u64::from_le_bytes(b[0..8].try_into().unwrap()) * 1000 + u64::from_le_bytes(b[8..16].try_into().unwrap()) / 1_000_000;
+                        let ms = timespec_ms(&b);
                         if cmd == 9 {
                             // absolute Zeit (CLOCK_MONOTONIC bzw. REALTIME)
                             let now = now_ns(if op & 256 != 0 { 0 } else { 1 }) / 1_000_000;
-                            crate::arch::uptime_ms() + ms.saturating_sub(now).max(1)
+                            crate::arch::uptime_ms().saturating_add(ms.saturating_sub(now).max(1))
                         } else {
-                            crate::arch::uptime_ms() + ms.max(1)
+                            crate::arch::uptime_ms().saturating_add(ms.max(1))
                         }
                     }
                     None => 0,
@@ -4376,9 +4380,12 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     if !ps.iter().any(|c| mine(&c)) {
         return Res::Val(-ECHILD);
     }
-    if let Some(i) = ps.iter().position(|c| mine(&c) && matches!(c.state, State::Zombie(_)) && !c.on_cpu) {
+    let ended = ps.iter().enumerate().find_map(|(i, c)| match c.state {
+        State::Zombie(st) if mine(&c) && !c.on_cpu => Some((i, st)),
+        _ => None,
+    });
+    if let Some((i, st)) = ended {
         let c = ps.remove(i);
-        let State::Zombie(st) = c.state else { unreachable!() };
         proc::took_child(&mut ps, &c);
         drop(ps);
         if status != 0 {
@@ -4475,8 +4482,9 @@ fn sys_sigaction(sig: u64, act: u64, old: u64) -> i64 {
             return -EINVAL;
         }
         let Some(b) = get(act, 32) else { return -EFAULT };
-        let r = |o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap());
-        let n = proc::SigAct { handler: r(0), flags: r(8), restorer: r(16), mask: r(24) };
+        let r = |o: usize| crate::le::u64_at(&b, o);
+        let (Some(handler), Some(flags), Some(restorer), Some(mask)) = (r(0), r(8), r(16), r(24)) else { return -EFAULT };
+        let n = proc::SigAct { handler, flags, restorer, mask };
         with(|p| p.g.sigact[sig as usize] = n);
     }
     0
@@ -4489,7 +4497,7 @@ fn sys_sigprocmask(how: u64, set: u64, old: u64) -> i64 {
     }
     if set != 0 {
         let Some(b) = get(set, 8) else { return -EFAULT };
-        let m = u64::from_le_bytes(b.try_into().unwrap());
+        let Some(m) = crate::le::u64_at(&b, 0) else { return -EFAULT };
         let n = match how {
             0 => cur | m,
             1 => cur & !m,
@@ -4561,9 +4569,7 @@ fn sys_sysinfo(buf: u64) -> i64 {
 
 fn sys_sleep(req: u64, abs: bool) -> Res {
     let Some(b) = get(req, 16) else { return Res::Val(-EFAULT) };
-    let s = u64::from_le_bytes(b[0..8].try_into().unwrap());
-    let ns = u64::from_le_bytes(b[8..16].try_into().unwrap());
-    let ms = s * 1000 + ns / 1_000_000;
-    let until = if abs { ms.saturating_sub(now_ns(1) / 1_000_000) + crate::arch::uptime_ms() } else { crate::arch::uptime_ms() + ms };
+    let ms = timespec_ms(&b);
+    let until = crate::arch::uptime_ms().saturating_add(if abs { ms.saturating_sub(now_ns(1) / 1_000_000) } else { ms });
     Res::BlockWith(Wait::Sleep(until), 0)
 }

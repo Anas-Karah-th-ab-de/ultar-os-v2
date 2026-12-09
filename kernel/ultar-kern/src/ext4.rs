@@ -105,11 +105,29 @@ impl Inode {
     }
 }
 
+// Fields of on-disk records (superblock, group descriptors, inodes, extents, directory entries): the
+// disk is not trusted (a stick, a card), a field past the end of its record reads as 0 – no panic (K-07).
 fn le16(b: &[u8], o: usize) -> u64 {
-    u16::from_le_bytes([b[o], b[o + 1]]) as u64
+    crate::le::u16_at(b, o).map_or(0, u64::from)
 }
 fn le32(b: &[u8], o: usize) -> u64 {
-    u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as u64
+    crate::le::u32_at(b, o).map_or(0, u64::from)
+}
+
+/// The extent entries of an extent node (header 12 bytes, then 12 bytes per entry): as many as the
+/// header counts, but only those that lie inside the node (the count comes from the disk).
+fn extent_entries(node: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let n = le16(node, 2) as usize;
+    node.get(12..).unwrap_or_default().chunks_exact(12).take(n)
+}
+
+/// A superblock whose geometry the reader can work with without dividing by zero or reading past
+/// a block (the same limits Linux checks at mount): block size 1–64 KiB, inode size a power of two
+/// from 128 bytes up to a block, descriptor size a power of two from 32 to 1024 bytes up to a block,
+/// blocks and inodes per group not zero.
+fn geometry_ok(bs_log: u64, isize: u64, dsize: u64, bpg: u64, ipg: u64) -> bool {
+    let bs = 1024u64 << bs_log.min(6);
+    bs_log <= 6 && isize.is_power_of_two() && (128..=bs).contains(&isize) && dsize.is_power_of_two() && (32..=1024.min(bs)).contains(&dsize) && bpg != 0 && ipg != 0
 }
 
 /// Reads of up to this many bytes (one block of the largest size, a superblock, a group descriptor or
@@ -142,11 +160,14 @@ impl Ext4 {
         if le16(&sb, 56) != 0xEF53 {
             return None;
         }
-        let bs = 1024u64 << le32(&sb, 24);
         let incompat = le32(&sb, 96);
         let dsize = if incompat & 0x80 != 0 { le16(&sb, 254).max(32) } else { 32 };
         let first = le32(&sb, 20);
         let isize = if le32(&sb, 76) >= 1 { le16(&sb, 88) } else { 128 };
+        if !geometry_ok(le32(&sb, 24), isize, dsize, le32(&sb, 32), le32(&sb, 40)) {
+            return None;
+        }
+        let bs = 1024u64 << le32(&sb, 24);
         Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, gd_cache: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
@@ -256,10 +277,8 @@ impl Ext4 {
         if le16(node, 0) != 0xF30A || depth > 8 {
             return;
         }
-        let n = le16(node, 2) as usize;
         let d = le16(node, 6);
-        for k in 0..n {
-            let e = &node[12 + k * 12..24 + k * 12];
+        for e in extent_entries(node) {
             if d == 0 {
                 let mut len = le16(e, 4);
                 let uninit = len > 32768;
@@ -436,7 +455,8 @@ impl Ext4 {
                 if stack.len() > 1 {
                     stack.pop();
                 }
-                let i = *stack.last().unwrap();
+                // the stack starts with the root (2) and never loses its last entry
+                let i = stack.last().copied().unwrap_or(2);
                 cur = (i, self.inode(i)?);
                 continue;
             }
@@ -946,10 +966,8 @@ impl Ext4 {
                 if le16(node, 0) != 0xF30A || depth > 8 {
                     return;
                 }
-                let n = le16(node, 2) as usize;
                 let d = le16(node, 6);
-                for k in 0..n {
-                    let e = &node[12 + k * 12..24 + k * 12];
+                for e in extent_entries(node) {
                     if d == 0 {
                         let mut len = le16(e, 4);
                         if len > 32768 {

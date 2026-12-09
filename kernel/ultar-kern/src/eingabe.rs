@@ -5,7 +5,6 @@
 //! Solange ein Programm den Bildspeicher offen hat, schreibt die Konsole nur seriell; solange eine Eingabe offen ist,
 //! gehen Tasten roh an das Programm statt an die Konsole.
 
-use crate::arch::inb;
 use alloc::collections::VecDeque;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use spin::Mutex;
@@ -204,14 +203,14 @@ pub fn pumpen() {
     // nur ein Leser zugleich (`ps2kbd::I8042`) – belegt: ein anderer Kern liest gerade
     let port = crate::drivers::ps2kbd::I8042.try_lock();
     for _ in 0..if port.is_some() { 64 } else { 0 } {
-        let st = unsafe { inb(0x64) };
+        let st = crate::drivers::ps2kbd::i8042_status();
         // 0xff: no i8042 there (modern machines such as server3) – an absent port reads all ones,
         // which looked like a mouse byte waiting: 64 bytes 0xff per poll went to the mouse driver as
         // packets with every button held, burying the real clicks
         if st == 0xff || st & 1 == 0 {
             break;
         }
-        let b = unsafe { inb(0x60) };
+        let b = crate::drivers::ps2kbd::i8042_data();
         if st & 0x20 != 0 {
             crate::drivers::ps2maus::byte(b);
             continue;
@@ -381,6 +380,8 @@ pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
         return 0;
     }
     let n = (daten.len() as u64).min(groesse - off) as usize;
+    // SAFETY: `fb` is a framebuffer the display layer mapped (identity, `grafik::fb`) of
+    // `stride * height * 4` bytes; `off + n` stays inside (clamped above).
     unsafe { core::ptr::copy_nonoverlapping(daten.as_ptr(), (fb.base + off) as *mut u8, n) };
     n as i64
 }
@@ -394,6 +395,7 @@ pub fn fb_lesen(idx: u8, off: u64, n: usize) -> alloc::vec::Vec<u8> {
     }
     let n = (n as u64).min(groesse - off) as usize;
     let mut v = alloc::vec![0u8; n];
+    // SAFETY: as in `fb_schreiben`: `off + n` lies inside the mapped framebuffer, `v` holds `n` bytes.
     unsafe { core::ptr::copy_nonoverlapping((fb.base + off) as *const u8, v.as_mut_ptr(), n) };
     v
 }

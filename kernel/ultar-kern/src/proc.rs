@@ -236,7 +236,10 @@ pub enum Wait {
 
 /// Gemeinsam genutzter Zustand (Fäden einer Gruppe teilen ihn). Zugriff nur unter der Sperre `PROCS`.
 pub struct Shared<T>(Arc<core::cell::UnsafeCell<T>>);
+// SAFETY: a `Shared` lives only in a `Proc`, and every `Proc` lives in `PROCS`: whoever reaches the
+// value holds that lock, so moving or sharing the handle between cores never gives two cores access.
 unsafe impl<T> Send for Shared<T> {}
+// SAFETY: as for `Send` – access goes through `PROCS` (one core at a time).
 unsafe impl<T> Sync for Shared<T> {}
 impl<T> Shared<T> {
     pub fn new(t: T) -> Shared<T> {
@@ -254,11 +257,15 @@ impl<T> Clone for Shared<T> {
 impl<T> core::ops::Deref for Shared<T> {
     type Target = T;
     fn deref(&self) -> &T {
+        // SAFETY: the cell lives as long as the `Arc`; the caller holds `PROCS` (see `Shared`), so no
+        // `&mut` from `deref_mut` of a sibling thread's handle exists at the same time.
         unsafe { &*self.0.get() }
     }
 }
 impl<T> core::ops::DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: as for `deref`: under `PROCS` only one handle of the group is worked with at a
+        // time, and `&mut self` of the `Proc` keeps this one from being borrowed twice.
         unsafe { &mut *self.0.get() }
     }
 }
@@ -390,6 +397,9 @@ pub struct Proc {
 }
 
 impl Proc {
+    // Infallible (K-07, kept on purpose): only `end_group` takes the space, and only once no thread of
+    // the group runs or stands on its kernel stack any more; the callers act for the calling thread
+    // (`with`, a trap of the thread itself), whose group is therefore alive.
     #[track_caller]
     pub fn space(&self) -> &AddrSpace {
         self.g.space.as_ref().unwrap()
@@ -462,8 +472,7 @@ fn sched_ctx() -> *mut u64 {
 
 /// Prüfen, ob der Kern selbst im Fenster für fest gebundene Programme liegt (dann nur PIE-Programme)
 pub fn check_window() {
-    let rsp: u64;
-    unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
+    let rsp = crate::arch::stack_pointer();
     let code = check_window as *const () as usize as u64;
     let bad = |a: u64| (USER_LOW..USER_LOW_END).contains(&a);
     if bad(rsp) || bad(code) {
@@ -480,6 +489,8 @@ pub fn read_user(sp: &AddrSpace, va: u64, len: usize) -> Option<Vec<u8>> {
     while out.len() < len {
         let (pa, _) = sp.translate(a)?;
         let n = (4096 - (a & 0xfff) as usize).min(len - out.len());
+        // SAFETY: `translate` gave a present user page (U) of this address space; `n` stays inside that
+        // page and RAM is identity-mapped. Only the core holding the space's mark changes it (mark.rs).
         out.extend_from_slice(unsafe { core::slice::from_raw_parts(pa as *const u8, n) });
         a += n as u64;
     }
@@ -495,6 +506,8 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
             return false;
         }
         let n = (4096 - (a & 0xfff) as usize).min(data.len() - off);
+        // SAFETY: as in `read_user`, and the page is writable for the program (`w`); a user page is
+        // never kernel data, so `data` (kernel memory) cannot overlap it.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), pa as *mut u8, n) };
         off += n;
     }
@@ -506,6 +519,7 @@ pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
     let mut a = va;
     loop {
         let (pa, _) = sp.translate(a)?;
+        // SAFETY: one byte of a present user page `translate` gave (identity-mapped, see `read_user`).
         let b = unsafe { *(pa as *const u8) };
         if b == 0 {
             break;
@@ -520,7 +534,7 @@ pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
 }
 
 pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
-    read_user(sp, va, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+    read_user(sp, va, 8).and_then(|b| crate::le::u64_at(&b, 0))
 }
 
 /// Most bytes of an argument or environment vector (the start-up stack holds 200 KiB in all).
@@ -560,6 +574,9 @@ fn copy_to(sp: &mut AddrSpace, va: u64, data: &[u8], writable: bool, exec: bool)
         let page = a & !0xfff;
         let pa = sp.map(page, writable, exec).ok_or(NO_MEMORY)?;
         let n = ((page + 4096).min(end) - a) as usize;
+        // SAFETY: `va` lies in a user window (checked by the callers); `map` gave the frame for `page`
+        // (identity-mapped); `a - page
+        // + n <= 4096` keeps the copy inside it, and `data` is kernel memory, never this user page.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), (pa + (a - page)) as *mut u8, n) };
         off += n;
         a += n as u64;
@@ -581,42 +598,55 @@ pub struct Image {
     pub brk_limit: u64,
 }
 
+// Fields of an ELF header or program header: every caller checked the record's length first (64 bytes
+// of header, `phent` >= 56 per program header); a field past the end would read as 0 (no panic, K-07).
 fn u16le(b: &[u8], o: usize) -> u64 {
-    u16::from_le_bytes([b[o], b[o + 1]]) as u64
+    crate::le::u16_at(b, o).map_or(0, u64::from)
 }
 fn u32le(b: &[u8], o: usize) -> u64 {
-    u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as u64
+    crate::le::u32_at(b, o).map_or(0, u64::from)
 }
 fn u64le(b: &[u8], o: usize) -> u64 {
-    u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
+    crate::le::u64_at(b, o).unwrap_or(0)
+}
+
+/// Where the program header table of `data` lies: (offset, entry size, number of entries), if it
+/// lies whole inside the file. The numbers come from the file: their sum must not wrap.
+fn ph_table(data: &[u8]) -> Option<(usize, usize, usize)> {
+    let phoff = usize::try_from(u64le(data, 32)).ok()?;
+    let phent = u16le(data, 54) as usize;
+    let phnum = u16le(data, 56) as usize;
+    let end = phoff.checked_add(phent.checked_mul(phnum)?)?;
+    (data.len() >= 64 && phent >= 56 && end <= data.len()).then_some((phoff, phent, phnum))
+}
+
+/// The bytes `off..off + len` of `data`, if the file holds them (the numbers come from the file).
+fn file_part(data: &[u8], off: u64, len: u64) -> Option<&[u8]> {
+    let off = usize::try_from(off).ok()?;
+    data.get(off..off.checked_add(usize::try_from(len).ok()?)?)
 }
 
 pub const INTERP_BASE: u64 = 0x7ff0_0000_0000;
 
 /// Segmente eines ELF an `base` laden; liefert (Ende, Programmkopf-Adresse)
 fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64), &'static str> {
-    let phoff = u64le(data, 32) as usize;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    if phent < 56 || phoff + phent * phnum > data.len() {
-        return Err("ELF beschädigt");
-    }
+    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
     let mut top = 0u64;
     let mut phdr = 0u64;
-    for i in 0..phnum {
-        let p = &data[phoff + i * phent..phoff + (i + 1) * phent];
+    for p in data[phoff..].chunks_exact(phent).take(phnum) {
         let pt = u32le(p, 0);
         if pt == 6 {
-            phdr = base + u64le(p, 16);
+            phdr = base.wrapping_add(u64le(p, 16));
         }
         if pt != 1 {
             continue;
         }
         let flags = u32le(p, 4);
-        let off = u64le(p, 8) as usize;
         let va = base.wrapping_add(u64le(p, 16));
-        let filesz = u64le(p, 32) as usize;
         let memsz = u64le(p, 40);
+        // the file's part of the segment (offset and size from the file: lies whole inside it)
+        let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
+        let (off, filesz) = (u64le(p, 8), file.len());
         if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
@@ -624,12 +654,13 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         // area (below it lies the kernel's identity map, which a user page would replace in this
         // address space), and a segment the user half cannot hold is refused
         let wrapped = base.checked_add(u64le(p, 16)) != Some(va);
-        let outside = wrapped || memsz > 1 << 34 || va + memsz > STACK_TOP || base != 0 && va < 0x1000_0000_0000;
-        if outside || off + filesz > data.len() {
-            return Err("ELF beschädigt");
+        let outside = wrapped || memsz > 1 << 34 || va.checked_add(memsz).is_none_or(|e| e > STACK_TOP) || base != 0 && va < 0x1000_0000_0000;
+        // more file bytes than the segment holds would be copied past its end (Linux: ENOEXEC)
+        if outside || filesz as u64 > memsz {
+            return Err(ELF_BAD);
         }
         let (w, x) = (flags & 2 != 0, flags & 1 != 0);
-        copy_to(sp, va, &data[off..off + filesz], w, x)?;
+        copy_to(sp, va, file, w, x)?;
         let mut a = (va + filesz as u64 + 4095) & !4095;
         while a < va + memsz {
             sp.map(a, w, x).ok_or(NO_MEMORY)?;
@@ -646,6 +677,9 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
     Ok((top, phdr))
 }
 
+/// Das Programm ist kein gültiges ELF (Tabelle oder Abschnitt außerhalb der Datei, Größen passen nicht).
+const ELF_BAD: &str = "ELF beschädigt";
+
 /// Ein Programmteil oder sein Eintrittspunkt liegt außerhalb des Benutzerfensters.
 const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
@@ -659,17 +693,12 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         return Err("kein x86_64-ELF-Programm");
     }
     let typ = u16le(data, 16);
-    let phoff = u64le(data, 32) as usize;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    if phent < 56 || phoff + phent * phnum > data.len() {
-        return Err("ELF beschädigt");
-    }
-    let ph = |i: usize| &data[phoff + i * phent..phoff + (i + 1) * phent];
-    let interp = (0..phnum).find(|&i| u32le(ph(i), 0) == 3).map(|i| {
-        let p = ph(i);
-        let (o, n) = (u64le(p, 8) as usize, u64le(p, 32) as usize);
-        String::from_utf8_lossy(&data[o.min(data.len())..(o + n).min(data.len())]).trim_end_matches('\0').to_string()
+    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
+    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3).map(|p| {
+        // the loader's name: the part of it that lies inside the file
+        let o = usize::try_from(u64le(p, 8)).unwrap_or(usize::MAX).min(data.len());
+        let n = usize::try_from(u64le(p, 32)).unwrap_or(usize::MAX);
+        String::from_utf8_lossy(&data[o..o.saturating_add(n).min(data.len())]).trim_end_matches('\0').to_string()
     });
     let base = match typ {
         2 => {
@@ -684,7 +713,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
-    let prog_entry = base + u64le(data, 24);
+    let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
     let (entry, interp_base) = match interp {
         Some(ip) => {
             let idata = read(&ip).ok_or("Programmlader (ld.so) nicht gefunden")?;
@@ -692,7 +721,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
                 return Err("Programmlader ist kein ELF");
             }
             load_segments(&mut sp, &idata, INTERP_BASE)?;
-            (INTERP_BASE + u64le(&idata, 24), INTERP_BASE)
+            (INTERP_BASE.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, INTERP_BASE)
         }
         None => (prog_entry, 0),
     };
@@ -850,12 +879,12 @@ pub fn hintergrund_schritt() {
             break;
         }
     }
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
 }
 
 /// nur den Vordergrund beenden (Strg+C doppelt): Hintergrund-Dienste laufen weiter
 fn kill_vordergrund() {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     let mut ps = PROCS.lock();
     let bg = HINTERGRUND.lock().clone();
     let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid && !ist_hintergrund(&ps, p, &bg)).map(|p| p.tgid).collect();
@@ -1056,6 +1085,8 @@ fn run_one() -> Option<bool> {
         let fp = (top - core::mem::size_of::<TrapFrame>() as u64) & !63;
         p.state = State::Running(cpu);
         p.on_cpu = true;
+        // SAFETY: `fp` lies 64-aligned inside the thread's own kernel stack (below `kstack_top`), which
+        // no one uses while it is not running (`on_cpu` was false); the MSRs exist on x86_64.
         unsafe {
             core::ptr::write(fp as *mut TrapFrame, (*p.frame).clone());
             core::arch::asm!("cli");
@@ -1080,10 +1111,10 @@ fn run_one() -> Option<bool> {
         nap::picked(&ps, i);
         fp
     };
+    // SAFETY: `fp` holds a complete frame on the thread's kernel stack (written above, interrupts off);
+    // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
-    unsafe {
-        core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4());
-    }
+    crate::arch::kernel_cr3();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1141,7 +1172,7 @@ fn run_one() -> Option<bool> {
             crate::kprintln!("[proc] {name} (pid {pid}): kernel stack deeper than {} KiB{}", KSTACK_DEEP / 1024, if over { " – OVERFLOW" } else { "" });
         }
     }
-    unsafe { core::arch::asm!("sti") };
+    crate::arch::sti();
     Some(true)
 }
 
@@ -1174,7 +1205,7 @@ pub fn run_all() {
             idle();
         }
     }
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
 }
 
 /// Nothing to run on this core: sleep until the next interrupt – soon if threads wait for the GPU.
@@ -1192,8 +1223,7 @@ fn idle() {
     }
     // the pictures of a USB dock's screens are the work of a core with nothing else to do (no
     // interrupt in between: its handlers want the same locks; `hlt` below lets them in again)
-    // SAFETY: masks interrupts on this core until the `sti` below; no memory is touched.
-    unsafe { core::arch::asm!("cli") };
+    crate::arch::cli();
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
     crate::apic::set_idle(true);
@@ -1385,7 +1415,7 @@ fn reap_orphans() {
 }
 
 pub fn kill_all() {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     let mut ps = PROCS.lock();
     let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid).map(|p| p.tgid).collect();
     for g in groups {
@@ -1414,6 +1444,8 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             }
         }
     }
+    // SAFETY: runs on the thread's kernel stack, entered through `ultar_resume` on this core, so
+    // `sched_ctx` holds this core's scheduler stack; no lock is held (the block above dropped it).
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
@@ -1487,7 +1519,7 @@ fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
 
 /// Faden nach Linux-Regeln beenden; `group`: exit_group (alle Fäden)
 pub fn exit_thread(status: i32, group: bool) -> ! {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     {
         let mut ps = PROCS.lock();
         let me = current();
@@ -1511,6 +1543,8 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
             }
         }
     }
+    // SAFETY: as in `switch_out`: on the thread's kernel stack, entered through `ultar_resume` on this
+    // core; `PROCS` was dropped at the end of the block above.
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 

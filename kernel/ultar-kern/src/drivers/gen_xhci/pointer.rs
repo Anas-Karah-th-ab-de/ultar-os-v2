@@ -76,7 +76,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
 
 /// Ask for a report (one packet of `len` bytes) into the part of the page at `buf`.
 fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64, len: u32) {
-    let ring = hc.ring(slot, dci);
+    let Some(ring) = hc.ring(slot, dci) else { return };
     ring.push(buf, len, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     w32(hc.db + slot as u64 * 4, dci);
 }

@@ -558,7 +558,8 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     let ip = &f[14..];
     let ihl = (ip[0] & 0xf) as usize * 4;
     let tot = (u16::from_be_bytes([ip[2], ip[3]]) as usize).min(ip.len());
-    if tot < ihl {
+    // a header shorter than its 20 fixed bytes or longer than the packet: dropped
+    if ihl < 20 || tot < ihl {
         return;
     }
     let mut src = [0u8; 4];
@@ -567,7 +568,8 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     dst.copy_from_slice(&ip[16..20]);
     let body = &ip[ihl..tot];
     match ip[9] {
-        1 if !body.is_empty() && body[0] == 8 && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) => {
+        // an echo request with at least its 8-byte header (type, code, checksum, id, sequence)
+        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) => {
             // Echo-Antwort
             let mut r = body.to_vec();
             r[0] = 0;
@@ -625,14 +627,19 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
 }
 
 fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
-    let sp = u16::from_be_bytes([seg[0], seg[1]]);
-    let dp = u16::from_be_bytes([seg[2], seg[3]]);
-    let seq = u32::from_be_bytes(seg[4..8].try_into().unwrap());
-    let ack = u32::from_be_bytes(seg[8..12].try_into().unwrap());
-    let off = ((seg[12] >> 4) as usize * 4).min(seg.len());
-    let fl = seg[13];
-    let win = u16::from_be_bytes([seg[14], seg[15]]) as u32;
-    let data = &seg[off..];
+    // a segment shorter than its header, or whose data offset points into the header, is dropped
+    let Some(h) = crate::le::arr::<20>(seg, 0) else { return };
+    let off = ((h[12] >> 4) as usize * 4).min(seg.len());
+    if off < 20 {
+        return;
+    }
+    let sp = u16::from_be_bytes([h[0], h[1]]);
+    let dp = u16::from_be_bytes([h[2], h[3]]);
+    let seq = u32::from_be_bytes([h[4], h[5], h[6], h[7]]);
+    let ack = u32::from_be_bytes([h[8], h[9], h[10], h[11]]);
+    let fl = h[13];
+    let win = u16::from_be_bytes([h[14], h[15]]) as u32;
+    let data = seg.get(off..).unwrap_or_default();
     let mut ss = SOCKS.lock();
     // (each change below is reported at the socket it changed, under `SOCKS`: a waiter that looks
     // at the socket after reading its key sees the change or the moved key)
@@ -729,7 +736,8 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
         }
         return;
     };
-    let s = ss.get_mut(&id).unwrap();
+    // found above under the same lock: present (dropped like an unknown segment otherwise)
+    let Some(s) = ss.get_mut(&id) else { return };
     s.peer_win = win;
     if fl & RST != 0 {
         // nur echte RST annehmen (passende Folgenummer bzw. Bestätigung) – gegen blind eingeschleuste Abbrüche
@@ -771,7 +779,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
         }
         _ => {}
     }
-    let s = ss.get_mut(&id).unwrap();
+    let Some(s) = ss.get_mut(&id) else { return };
     // whether a waiter of this socket has something new to see (data, its end, room to send, closed)
     let mut news = false;
     // Bestätigung eigener Daten

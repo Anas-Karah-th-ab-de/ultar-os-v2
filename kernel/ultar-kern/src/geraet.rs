@@ -120,20 +120,40 @@ pub struct Info {
 
 static INFO: Mutex<Option<Info>> = Mutex::new(None);
 
+/// Reads of firmware tables (SMBIOS, ACPI).
+///
+/// # Safety
+/// `a` lies in a SMBIOS or ACPI table the firmware handed over: firmware memory the kernel's
+/// identity map covers (`paging::init` maps all RAM below `top`, and at least 4 GiB).
+// SAFETY: (contract) see `# Safety`.
 unsafe fn rd8(a: u64) -> u8 {
     core::ptr::read_volatile(a as *const u8)
 }
+/// # Safety
+/// As for [`rd8`].
+// SAFETY: (contract) see `# Safety` of `rd8`; read unaligned (the tables are packed).
 unsafe fn rd16(a: u64) -> u16 {
     core::ptr::read_unaligned(a as *const u16)
 }
+/// # Safety
+/// As for [`rd8`].
+// SAFETY: (contract) see `# Safety` of `rd8`; read unaligned (the tables are packed).
 unsafe fn rd32(a: u64) -> u32 {
     core::ptr::read_unaligned(a as *const u32)
 }
+/// # Safety
+/// As for [`rd8`].
+// SAFETY: (contract) see `# Safety` of `rd8`; read unaligned (the tables are packed).
 unsafe fn rd64(a: u64) -> u64 {
     core::ptr::read_unaligned(a as *const u64)
 }
 
 /// n-te Zeichenkette (1-basiert) hinter einer SMBIOS-Struktur
+///
+/// # Safety
+/// `p` is a structure of the table with formatted length `len`; its string set ends with a double
+/// NUL as SMBIOS 3.x §6.1.3 demands (the firmware's table is trusted for that).
+// SAFETY: (contract) see `# Safety`; the copy stops after 64 characters.
 unsafe fn smbios_str(p: u64, len: u8, n: u8) -> String {
     if n == 0 {
         return String::new();
@@ -214,6 +234,10 @@ unsafe fn system_lesen(p: u64, l: u8, sm: &mut Smbios) {
 }
 
 /// SMBIOS lesen: Gehäusetyp, Akku, Hersteller, Modell und die Kennung
+///
+/// # Safety
+/// `ep` is 0 or the SMBIOS entry point the firmware gave (`efi::Boot::smbios`), after `paging::init`.
+// SAFETY: (contract) see `# Safety`; the walk stays below `tab + len` (at most 1 MiB).
 unsafe fn smbios(ep: u64) -> Option<Smbios> {
     if ep == 0 {
         return None;
@@ -248,7 +272,9 @@ unsafe fn smbios(ep: u64) -> Option<Smbios> {
 
 /// Beim Start einmal bestimmen (nach den Seitentabellen, die Tabellen liegen 1:1 abgebildet)
 pub fn init(smbios_ep: u64, rsdp: u64) {
+    // SAFETY: the caller passes `Boot::smbios` and `Boot::rsdp`, after the page tables (see `smbios`).
     let sm = unsafe { smbios(smbios_ep) };
+    // SAFETY: as above; byte 45 (Preferred_PM_Profile) lies in every FADT (ACPI 1.0 and later).
     let pm = unsafe { crate::acpi::find_table(rsdp, b"FACP").map(|f| rd8(f + 45)).unwrap_or(0) };
     let gefunden = sm.is_some();
     let Smbios { gehaeuse, akku, hersteller, modell, kennung } = sm.unwrap_or_default();

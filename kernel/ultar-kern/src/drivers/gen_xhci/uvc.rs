@@ -353,7 +353,7 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
 /// Queue transfer `i` of a stream.
 fn arm(hc: &mut Hc, slot: u32, s: &mut Stream, page: u64, i: usize) {
     let burst = ((s.alt.mps >> 11) & 3) as u32;
-    let ring = hc.ring(slot, s.dci);
+    let Some(ring) = hc.ring(slot, s.dci) else { return };
     // IOC, ISP, TLBPC = transactions - 1, start as soon as possible
     s.trb[i] = ring.push(page, s.td, (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (burst << 16) | (1 << 31));
 }

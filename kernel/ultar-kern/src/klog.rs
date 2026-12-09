@@ -7,7 +7,10 @@ static mut WRAPPED: bool = false;
 /// Bytes recorded since the start (the ring keeps the last [`N`]): a position in the log for [`auszug`].
 static mut TOTAL: u64 = 0;
 
+/// Callers hold the console lock (`console.rs`, `Out`/`UserOut::write_str`): the only writers.
 pub fn record(s: &str) {
+    // SAFETY: under the console lock no other core reads or writes the ring (`dump` takes it too,
+    // `auszug` runs with the other cores halted); `POS < N` before each store (reset at `N`).
     unsafe {
         TOTAL += s.len() as u64;
         for &b in s.as_bytes() {
@@ -23,13 +26,17 @@ pub fn record(s: &str) {
 
 /// Inhalt in zeitlicher Reihenfolge an `f` übergeben
 pub fn dump(mut f: impl FnMut(&[u8])) {
-    unsafe {
-        let buf = &*core::ptr::addr_of!(BUF);
-        if WRAPPED {
-            f(&buf[POS..]);
+    crate::console::unter_sperre(|| {
+        // SAFETY: the console lock keeps every other core's `record` out while `buf` is borrowed; the
+        // callers' `f` only copies the bytes and never prints, so this core does not write it either.
+        unsafe {
+            let buf = &*core::ptr::addr_of!(BUF);
+            if WRAPPED {
+                f(&buf[POS..]);
+            }
+            f(&buf[..POS]);
         }
-        f(&buf[..POS]);
-    }
+    })
 }
 
 /// Position of the next byte in the log (bytes recorded since the start).

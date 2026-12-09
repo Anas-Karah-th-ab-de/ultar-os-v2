@@ -85,32 +85,19 @@ pub fn win_window() -> bool {
     WIN_OK.load(Ordering::Relaxed)
 }
 
-#[repr(C, align(4096))]
-struct Page([u64; 512]);
-
-const POOL_N: usize = 160;
-static mut POOL: [Page; POOL_N] = [const { Page([0; 512]) }; POOL_N];
-static mut POOL_USED: usize = 0;
+/// Serialises changes to the kernel's own table (`map_identity`): two cores must not both fill the
+/// same empty entry.
+static KMAP: spin::Mutex<()> = spin::Mutex::new(());
 static KPML4: AtomicU64 = AtomicU64::new(0);
 static NX_OK: AtomicU64 = AtomicU64::new(0);
 
 /// Seite für eine Tabelle: erst aus dem Vorrat, dann aus dem freien Speicher
 fn table_page() -> u64 {
-    unsafe {
-        if POOL_USED < POOL_N {
-            let p = core::ptr::addr_of_mut!(POOL[POOL_USED]) as u64;
-            POOL_USED += 1;
-            core::ptr::write_bytes(p as *mut u8, 0, 4096);
-            return p;
-        }
+    if let Some(p) = frames::pool_page() {
+        return p;
     }
-    // identity map of the kernel (start-up, device windows): forced, outside every group
+    // identity map of the kernel (start-up, device windows): forced, outside every group; panic kept on purpose (K-07): no program reaches here, a kernel that cannot map itself cannot go on
     crate::mem::alloc_page_kernel().expect("kein Speicher für Seitentabellen")
-}
-
-#[inline]
-fn tab(pa: u64) -> &'static mut [u64; 512] {
-    unsafe { &mut *((pa & ADDR) as *mut [u64; 512]) }
 }
 
 pub fn kernel_pml4() -> u64 {
@@ -130,6 +117,7 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
         set_big_window(false);
         crate::kprintln!("{}", crate::msg::big_window_closes(start, end));
     }
+    let _held = KMAP.lock();
     let pml4 = kernel_pml4();
     let mut a = start & !0x1f_ffff;
     let flags = P | W | HUGE | wx::new_mapping() | if device { PCD | PWT } else { 0 };
@@ -148,10 +136,15 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
         }
         a += 0x20_0000;
     }
-    unsafe { flush_all() };
+    flush_all();
 }
 
 /// Eigene Tabellen aufbauen und laden. `top` = höchste physische Adresse des Arbeitsspeichers.
+///
+/// # Safety
+/// Once, on the boot core, before other cores, processes or interrupts exist; `top` and `fb` must
+/// cover all RAM and the framebuffer the kernel uses (anything else is unmapped after the switch).
+// SAFETY: (contract) see `# Safety`; EFER.NXE is set only when CPUID reports NX.
 pub unsafe fn init(top: u64, fb: Option<(u64, u64)>) {
     let pml4 = table_page();
     KPML4.store(pml4, Ordering::Relaxed);
@@ -170,10 +163,14 @@ pub unsafe fn init(top: u64, fb: Option<(u64, u64)>) {
     core::arch::asm!("mov cr3, {}", in(reg) pml4);
 }
 
-pub unsafe fn flush_all() {
+/// Drops this core's cached translations (reloads CR3 with its own value).
+pub fn flush_all() {
     let v: u64;
-    core::arch::asm!("mov {}, cr3", out(reg) v);
-    core::arch::asm!("mov cr3, {}", in(reg) v);
+    // SAFETY: writes back the table that is already loaded – no mapping changes, only the TLB empties.
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) v);
+        core::arch::asm!("mov cr3, {}", in(reg) v);
+    }
     // mit KPTI und PCID: die Benutzer-Kennung beim nächsten Rücksprung verwerfen
     crate::kpti::benutzer_tlb_veraltet();
 }
@@ -186,14 +183,7 @@ pub fn nx() -> u64 {
     }
 }
 
-pub unsafe fn rdmsr(m: u32) -> u64 {
-    let (lo, hi): (u32, u32);
-    core::arch::asm!("rdmsr", in("ecx") m, out("eax") lo, out("edx") hi);
-    ((hi as u64) << 32) | lo as u64
-}
-pub unsafe fn wrmsr(m: u32, v: u64) {
-    core::arch::asm!("wrmsr", in("ecx") m, in("eax") v as u32, in("edx") (v >> 32) as u32);
-}
+pub use crate::arch::{rdmsr, wrmsr};
 
 // ------------------------------------------------------------------ Adressräume der Prozesse
 
@@ -218,12 +208,14 @@ pub struct AddrSpace {
 /// Most reserved ranges (anonymous mappings) of one address space, like Linux' `max_map_count`.
 pub const MAX_RANGES: usize = 65530;
 
+mod frames;
 mod guard;
 pub mod mark;
 mod ranges;
 mod shared;
 mod sicht;
 pub mod wx;
+use frames::tab;
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
 pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
@@ -560,6 +552,8 @@ impl AddrSpace {
             let va = if va & (1 << 47) != 0 { va | 0xffff_0000_0000_0000 } else { va };
             match n.map(va, fl & W != 0, fl & NX == 0) {
                 Some(np) => {
+                    // SAFETY: `pa` is an own page of this space, `np` a fresh page of the copy (both
+                    // whole 4-KiB frames, identity-mapped, distinct), nothing else writes `np` yet.
                     unsafe { core::ptr::copy_nonoverlapping(pa as *const u8, np as *mut u8, 4096) };
                     if fl & NOEXEC_FILE != 0 {
                         n.mark_noexec_file(va);
@@ -573,6 +567,8 @@ impl AddrSpace {
 
     pub fn activate(&self) {
         assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
+        // SAFETY: `pml4` holds the kernel's upper entries (`new`) besides the user pages, so the
+        // kernel stays mapped; with KPTI the user view exists (asserted above).
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };
         // die Benutzer-Kennung (PCID) kann Übersetzungen eines anderen Adressraums halten
         crate::kpti::benutzer_tlb_veraltet();

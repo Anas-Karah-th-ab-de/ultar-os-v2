@@ -59,6 +59,8 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
         if n == 0 {
             break;
         }
+        // SAFETY: `r.buf` is the device's DMA page; `n <= want <= 4096` bytes the device filled, and
+        // `aus[fertig..]` holds at least `want` bytes.
         unsafe { core::ptr::copy_nonoverlapping(r.buf as *const u8, aus[fertig..].as_mut_ptr(), n) };
         fertig += n;
     }
