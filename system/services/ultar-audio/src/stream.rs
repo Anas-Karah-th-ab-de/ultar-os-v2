@@ -4,21 +4,8 @@
 //! direkt zwischen Modem und Tonchip (wie Samsungs audio_proxy: voice_rx/voice_tx).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
-
-const fn ioc(dir: u64, ty: u8, nr: u64, sz: usize) -> u64 {
-    (dir << 30) | ((sz as u64) << 16) | ((ty as u64) << 8) | nr
-}
-const HW_PARAMS: u64 = ioc(3, b'A', 0x11, 608);
-const SW_PARAMS: u64 = ioc(3, b'A', 0x13, 136);
-const PREPARE: u64 = ioc(0, b'A', 0x40, 0);
-const START: u64 = ioc(0, b'A', 0x42, 0);
-const DROP: u64 = ioc(0, b'A', 0x43, 0);
-const READI: u64 = ioc(2, b'A', 0x51, 24);
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
+use std::io::Read;
+use ultar_hal_linux::sound::pcm_ioctl as pcm;
 
 pub const RATE: u32 = 48_000;
 
@@ -56,8 +43,8 @@ fn hw(period: u32, periods: u32, fixed: bool) -> [u8; 608] {
 }
 
 /// Software-Parameter: Wiedergabe läuft weiter, auch wenn niemand Daten liefert (kein Abbruch bei Leerlauf).
-fn sw_silence(fd: i32, buffer: u64) {
-    let mut s = [0u8; 136];
+fn sw_silence(f: &File, buffer: u64) {
+    let mut s = [0u8; pcm::SW_PARAMS_SIZE];
     // tstamp_mode(4) period_step(4) sleep_min(4) pad(4) avail_min(8) xfer_align(8) start_threshold(8)
     // stop_threshold(8) silence_threshold(8) silence_size(8) boundary(8)
     s[4..8].copy_from_slice(&1u32.to_le_bytes());
@@ -69,7 +56,7 @@ fn sw_silence(fd: i32, buffer: u64) {
     s[40..48].copy_from_slice(&big.to_le_bytes()); // stop_threshold
     s[48..56].copy_from_slice(&0u64.to_le_bytes()); // silence_threshold
     s[56..64].copy_from_slice(&big.to_le_bytes()); // silence_size
-    unsafe { ioctl(fd, SW_PARAMS, s.as_mut_ptr()) };
+    let _ = pcm::sw_params(f, &mut s);
 }
 
 impl Stream {
@@ -80,16 +67,12 @@ impl Stream {
             .write(!capture)
             .open(&path)
             .map_err(|e| format!("{path}: {e}"))?;
-        let fd = f.as_raw_fd();
         let mut hp = hw(period, periods, true);
-        if unsafe { ioctl(fd, HW_PARAMS, hp.as_mut_ptr()) } != 0 {
+        if pcm::hw_params(&f, &mut hp).is_err() {
             // Treiber will andere Periodengröße: frei wählen lassen
             hp = hw(0, 0, false);
-            if unsafe { ioctl(fd, HW_PARAMS, hp.as_mut_ptr()) } != 0 {
-                return Err(format!(
-                    "{path}: HW_PARAMS {}",
-                    std::io::Error::last_os_error()
-                ));
+            if let Err(e) = pcm::hw_params(&f, &mut hp) {
+                return Err(format!("{path}: HW_PARAMS {}", std::io::Error::from(e)));
             }
         }
         let base = 4 + 8 * 32;
@@ -104,13 +87,10 @@ impl Stream {
         let per = rd(5) as usize;
         let buf = rd(9) as u64;
         if !capture {
-            sw_silence(fd, buf);
+            sw_silence(&f, buf);
         }
-        if unsafe { ioctl(fd, PREPARE) } != 0 {
-            return Err(format!(
-                "{path}: PREPARE {}",
-                std::io::Error::last_os_error()
-            ));
+        if let Err(e) = pcm::prepare(&f) {
+            return Err(format!("{path}: PREPARE {}", std::io::Error::from(e)));
         }
         Ok(Stream {
             f,
@@ -120,39 +100,35 @@ impl Stream {
     }
 
     pub fn start(&self) -> Result<(), String> {
-        if unsafe { ioctl(self.f.as_raw_fd(), START) } != 0 {
-            return Err(format!(
-                "{}: START {}",
-                self.path,
-                std::io::Error::last_os_error()
-            ));
+        if let Err(e) = pcm::start(&self.f) {
+            return Err(format!("{}: START {}", self.path, std::io::Error::from(e)));
         }
         Ok(())
     }
 
     /// Einen Block (Rahmen = 2 Werte) lesen; Überlauf → neu ansetzen.
     pub fn read(&self, buf: &mut [i16]) -> Result<usize, String> {
+        // read(2) auf dem verschränkten Strom = READI_FRAMES über genau diese Bytes
         let frames = buf.len() / 2;
-        let mut x = [0u8; 24];
-        x[8..16].copy_from_slice(&(buf.as_mut_ptr() as u64).to_le_bytes());
-        x[16..24].copy_from_slice(&(frames as u64).to_le_bytes());
-        if unsafe { ioctl(self.f.as_raw_fd(), READI, x.as_mut_ptr()) } != 0 {
-            let e = std::io::Error::last_os_error();
-            unsafe {
-                ioctl(self.f.as_raw_fd(), PREPARE);
-                ioctl(self.f.as_raw_fd(), START);
+        let mut bytes = vec![0u8; frames * 4];
+        let n = match (&self.f).read(&mut bytes) {
+            Ok(n) => n,
+            Err(e) => {
+                let _ = pcm::prepare(&self.f);
+                let _ = pcm::start(&self.f);
+                return Err(format!("{}: {e}", self.path));
             }
-            return Err(format!("{}: {e}", self.path));
+        };
+        for (s, b) in buf.iter_mut().zip(bytes[..n].chunks_exact(2)) {
+            *s = i16::from_ne_bytes([b[0], b[1]]);
         }
-        let mut n = [0u8; 8];
-        n.copy_from_slice(&x[0..8]);
-        Ok(i64::from_le_bytes(n).max(0) as usize)
+        Ok(n / 4)
     }
 }
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        unsafe { ioctl(self.f.as_raw_fd(), DROP) };
+        let _ = pcm::drop_stream(&self.f);
     }
 }
 
@@ -224,8 +200,8 @@ mod tests {
     use super::*;
     #[test]
     fn numbers() {
-        assert_eq!(READI, 0x8018_4151);
-        assert_eq!(SW_PARAMS, 0xC088_4113);
+        assert_eq!(pcm::SW_PARAMS as u64, 0xC088_4113);
+        assert_eq!(pcm::SW_PARAMS_SIZE, 136);
         assert_eq!(wav(&[1, 2]).len(), 48);
     }
 }

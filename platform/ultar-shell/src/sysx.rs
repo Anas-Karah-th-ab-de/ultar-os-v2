@@ -966,71 +966,28 @@ fn csum(b: &[u8]) -> u16 {
 
 /// ICMP-Echo (root): Antwortzeit in ms.
 pub fn ping(ip: std::net::Ipv4Addr, timeout_ms: u64) -> Result<f32, String> {
-    use nix::libc;
-    unsafe {
-        let fd = libc::socket(
-            libc::AF_INET,
-            libc::SOCK_RAW | libc::SOCK_CLOEXEC,
-            libc::IPPROTO_ICMP,
-        );
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
-        let tv = libc::timeval {
-            tv_sec: (timeout_ms / 1000) as _,
-            tv_usec: ((timeout_ms % 1000) * 1000) as _,
+    let sock = ultar_hal_linux::kernel::IcmpSocket::open(Duration::from_millis(timeout_ms))
+        .map_err(|e| e.to_string())?;
+    let id = (std::process::id() & 0xFFFF) as u16;
+    let mut pkt = vec![8u8, 0, 0, 0];
+    pkt.extend_from_slice(&id.to_be_bytes());
+    pkt.extend_from_slice(&1u16.to_be_bytes());
+    pkt.extend_from_slice(b"ultar-ping-0123456789");
+    let c = csum(&pkt);
+    pkt[2..4].copy_from_slice(&c.to_be_bytes());
+    let t0 = std::time::Instant::now();
+    sock.send_to(&pkt, ip).map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 256];
+    loop {
+        let Ok(n) = sock.recv(&mut buf) else {
+            return Err("Zeitüberschreitung".into());
         };
-        libc::setsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_RCVTIMEO,
-            &tv as *const _ as *const _,
-            std::mem::size_of::<libc::timeval>() as u32,
-        );
-        let id = (std::process::id() & 0xFFFF) as u16;
-        let mut pkt = vec![8u8, 0, 0, 0];
-        pkt.extend_from_slice(&id.to_be_bytes());
-        pkt.extend_from_slice(&1u16.to_be_bytes());
-        pkt.extend_from_slice(b"ultar-ping-0123456789");
-        let c = csum(&pkt);
-        pkt[2..4].copy_from_slice(&c.to_be_bytes());
-        let mut sa: libc::sockaddr_in = std::mem::zeroed();
-        sa.sin_family = libc::AF_INET as _;
-        sa.sin_addr.s_addr = u32::from_ne_bytes(ip.octets());
-        let t0 = std::time::Instant::now();
-        let r = libc::sendto(
-            fd,
-            pkt.as_ptr() as *const _,
-            pkt.len(),
-            0,
-            &sa as *const _ as *const libc::sockaddr,
-            std::mem::size_of::<libc::sockaddr_in>() as u32,
-        );
-        if r < 0 {
-            let e = std::io::Error::last_os_error().to_string();
-            libc::close(fd);
-            return Err(e);
+        let ihl = ((buf[0] & 0x0F) as usize) * 4;
+        if n >= ihl + 8 && buf[ihl] == 0 && u16::from_be_bytes([buf[ihl + 4], buf[ihl + 5]]) == id {
+            return Ok(t0.elapsed().as_secs_f32() * 1000.0);
         }
-        let mut buf = [0u8; 256];
-        loop {
-            let n = libc::recv(fd, buf.as_mut_ptr() as *mut _, buf.len(), 0);
-            if n < 0 {
-                libc::close(fd);
-                return Err("Zeitüberschreitung".into());
-            }
-            let n = n as usize;
-            let ihl = ((buf[0] & 0x0F) as usize) * 4;
-            if n >= ihl + 8
-                && buf[ihl] == 0
-                && u16::from_be_bytes([buf[ihl + 4], buf[ihl + 5]]) == id
-            {
-                libc::close(fd);
-                return Ok(t0.elapsed().as_secs_f32() * 1000.0);
-            }
-            if t0.elapsed() > Duration::from_millis(timeout_ms) {
-                libc::close(fd);
-                return Err("Zeitüberschreitung".into());
-            }
+        if t0.elapsed() > Duration::from_millis(timeout_ms) {
+            return Err("Zeitüberschreitung".into());
         }
     }
 }
@@ -1246,13 +1203,13 @@ pub fn cleanup_run(list: &[(String, u64)]) -> u64 {
 
 /// Kernel-Protokoll lesen (klogctl, ohne dmesg-Programm). Neueste Zeilen zuletzt.
 pub fn kernel_log(max_lines: usize) -> Vec<String> {
-    use nix::libc;
     let mut buf = vec![0u8; 256 * 1024];
-    let n = unsafe { libc::klogctl(3, buf.as_mut_ptr() as *mut libc::c_char, buf.len() as i32) };
-    if n <= 0 {
-        return vec![std::io::Error::last_os_error().to_string()];
-    }
-    let s = String::from_utf8_lossy(&buf[..n as usize]);
+    let n = match ultar_hal_linux::kernel::kernel_log(&mut buf) {
+        Ok(0) => return vec![std::io::Error::last_os_error().to_string()],
+        Ok(n) => n,
+        Err(e) => return vec![e.to_string()],
+    };
+    let s = String::from_utf8_lossy(&buf[..n]);
     let lines: Vec<String> = s
         .lines()
         .map(|l| {
@@ -1283,23 +1240,8 @@ pub fn service_log(max_lines: usize) -> Vec<String> {
 
 /// Neustart in einen besonderen Modus (Samsung: „download" = Odin-Modus, „recovery").
 pub fn reboot_to(mode: &str) -> Result<(), String> {
-    use nix::libc;
-    unsafe { libc::sync() };
-    let arg = std::ffi::CString::new(mode).map_err(|e| e.to_string())?;
-    let r = unsafe {
-        libc::syscall(
-            libc::SYS_reboot,
-            libc::LINUX_REBOOT_MAGIC1,
-            libc::LINUX_REBOOT_MAGIC2,
-            libc::LINUX_REBOOT_CMD_RESTART2,
-            arg.as_ptr(),
-        )
-    };
-    if r < 0 {
-        Err(std::io::Error::last_os_error().to_string())
-    } else {
-        Ok(())
-    }
+    ultar_hal_linux::kernel::sync();
+    ultar_hal_linux::kernel::restart_with(mode).map_err(|e| e.to_string())
 }
 
 /// Bild als PNG speichern (Bildschirmfoto). Pixel 0x00RRGGBB.

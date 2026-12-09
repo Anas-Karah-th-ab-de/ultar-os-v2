@@ -1,12 +1,6 @@
 //! Kopfhörer-Erkennung: Samsungs earjack-Klasse (/sys/class/audio/earjack/state) bzw. die
 //! Schalter des Eingabegeräts „Codec3035 Headset Events" (SW_HEADPHONE_INSERT/SW_MICROPHONE_INSERT).
 
-use std::os::fd::AsRawFd;
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
-
 const SW_HEADPHONE_INSERT: usize = 0x02;
 const SW_MICROPHONE_INSERT: usize = 0x04;
 
@@ -48,12 +42,8 @@ fn from_input() -> Option<Jack> {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .find(|n| n.starts_with("event"))?;
         let f = std::fs::File::open(format!("/dev/input/{ev}")).ok()?;
-        let mut bits = [0u8; 8];
-        // EVIOCGSW(len) = _IOC(READ, 'E', 0x1b, len)
-        let req = (2u64 << 30) | ((bits.len() as u64) << 16) | ((b'E' as u64) << 8) | 0x1b;
-        if unsafe { ioctl(f.as_raw_fd(), req, bits.as_mut_ptr()) } < 0 {
-            return None;
-        }
+        // EVIOCGSW(8) über die HAL
+        let bits = ultar_hal_linux::kernel::switch_bits(&f).ok()?;
         let on = |b: usize| bits[b / 8] & (1 << (b % 8)) != 0;
         return Some(match (on(SW_HEADPHONE_INSERT), on(SW_MICROPHONE_INSERT)) {
             (true, true) => Jack::Headset,

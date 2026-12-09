@@ -63,7 +63,14 @@ administrators). Tested in every process test with an app that the broker lets t
 * `system/hal/ultar-hal-linux`: `power` (power_supply, thermal, `sys/power/state`), `sound` (ALSA control:
   card info, element list/info/read/write – the only `unsafe`, four ioctls on pointer-free fixed-size buffers),
   `net` (`sys/class/net`), `rfkill`, `block` (removable partitions, FAT/exFAT/ext4 superblocks, `mount(2)`).
-  Every backend takes a root directory; absent interfaces are reported absent.
+  Every backend takes a root directory; absent interfaces are reported absent. Since 09.12.2026 (K-05) also the
+  safe wrappers the shell, init and services use instead of their own `unsafe`: `sound::pcm_ioctl` (start, drain,
+  sw_params), `v4l2` (`Device`, mapped buffers, isolated probe), `netif` (address, mask, flags, default route),
+  `modem_v1` (`BootChannel`), `kernel` (kernel log, restart, RTC, ICMP socket, GNSS reset, `wake_on_signal`,
+  `wait_readable`, `set_child_umask`), `process` (`send_signal`, `child_drop_group`, `child_isolate`,
+  `fork_and_wait`, `pin_to_cpus`, `set_nice`, `free_space`, `unlink_on_terminate`) and `pty` (`open`,
+  `set_window_size`, `make_controlling_terminal`); `ultar-hal-gfx` adds `fbdev::{get_var, get_fix, blank, pan}`,
+  `evdev::query` and the ION buffer of `decon`. Descriptors are `OwnedFd`/`AsFd`, buffers slices, errors `io::Error`.
 * `ultar-init`: bus call `init.power{PowerOff|Reboot}` (`control.rs`): checked against `init.shutdown`, then the
   ordered shutdown; not PID 1 → init exits after it (that is how the e2e run ends).
 

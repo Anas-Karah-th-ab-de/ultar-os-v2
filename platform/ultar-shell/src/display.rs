@@ -200,41 +200,23 @@ impl Display {
             .write(true)
             .open(path)
             .map_err(|e| e.to_string())?;
-        let mut var = [0u32; 40];
-        let mut fix = [0u8; 80];
-        extern "C" {
-            fn ioctl(fd: i32, req: u64, ...) -> i32;
-        }
-        use std::os::fd::AsRawFd;
-        unsafe {
-            if ioctl(f.as_raw_fd(), 0x4600, var.as_mut_ptr()) != 0
-                || ioctl(f.as_raw_fd(), 0x4602, fix.as_mut_ptr()) != 0
-            {
-                return Err("fbdev-ioctl fehlgeschlagen".into());
-            }
-        }
+        use ultar_hal_gfx::fbdev;
+        let (var, fix) = match (fbdev::get_var(&f), fbdev::get_fix(&f)) {
+            (Ok(var), Ok(fix)) => (var, fix),
+            _ => return Err("fbdev-ioctl fehlgeschlagen".into()),
+        };
         if var[6] != 32 {
             return Err(format!("{} Bit Farbtiefe nicht unterstützt", var[6]));
         }
-        let line = u32::from_ne_bytes([fix[48], fix[49], fix[50], fix[51]]) as usize;
+        let line = fbdev::line_length(&fix) as usize;
         // var[8] = Bit-Position von Rot: 16 = BGRX (wie unsere Zeichenfläche), 0 = RGBX
         let swap_rb = var[8] == 0 && var[14] == 16;
         // Bildschirm einschalten. Exynos/DECON startet nach dem Bootloader im Zustand INIT und
         // überspringt beim bloßen UNBLANK die Panel-Einschaltsequenz (Bildschirm bliebe schwarz).
         // Darum erst POWERDOWN (Zustand->OFF), dann UNBLANK: das erzwingt die volle DSIM/Panel-Initialisierung.
-        unsafe {
-            ioctl(
-                f.as_raw_fd(),
-                0x4611, /* FBIOBLANK */
-                4,      /* POWERDOWN */
-            );
-            std::thread::sleep(std::time::Duration::from_millis(60));
-            ioctl(
-                f.as_raw_fd(),
-                0x4611, /* FBIOBLANK */
-                0,      /* UNBLANK */
-            );
-        }
+        let _ = fbdev::blank(&f, fbdev::FB_BLANK_POWERDOWN);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let _ = fbdev::blank(&f, fbdev::FB_BLANK_UNBLANK);
         Ok(Self {
             be: Backend::Fb {
                 f,
@@ -287,10 +269,7 @@ impl Display {
             }
             Backend::Decon(d) => {
                 let line = d.line_bytes();
-                let buf = d.buffer();
-                let dst = unsafe {
-                    std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len() * 4)
-                };
+                let dst = d.buffer();
                 // Format XRGB_8888 entspricht der Zeichenfläche (0x00RRGGBB) – kein Rot/Blau-Tausch nötig.
                 blit(dst, line, src, lw, pw, ph, rot, bright);
                 d.flip();
@@ -310,20 +289,10 @@ impl Display {
                 }
                 let _ = f.write_all_at(&self.scratch, 0);
                 // Treiber, die nur auf Anforderung neu anzeigen (z. B. Exynos DECON): Bild anstoßen
-                use std::os::fd::AsRawFd;
-                extern "C" {
-                    fn ioctl(fd: i32, req: u64, ...) -> i32;
-                }
                 let mut v = *var;
                 v[4] = 0; // xoffset
                 v[5] = 0; // yoffset
-                unsafe {
-                    ioctl(
-                        f.as_raw_fd(),
-                        0x4606, /* FBIOPAN_DISPLAY */
-                        v.as_mut_ptr(),
-                    )
-                };
+                let _ = ultar_hal_gfx::fbdev::pan(f, &mut v);
             }
         }
     }
@@ -349,9 +318,7 @@ fn blit(
             // XRGB8888 Little-Endian entspricht dem Speicherformat der Zeichenfläche: Zeile am Stück kopieren
             let s = &src[y * pw..(y + 1) * pw];
             #[cfg(target_endian = "little")]
-            row.copy_from_slice(unsafe {
-                std::slice::from_raw_parts(s.as_ptr() as *const u8, pw * 4)
-            });
+            row.copy_from_slice(bytemuck::cast_slice(s));
             #[cfg(not(target_endian = "little"))]
             for (d, v) in row.chunks_exact_mut(4).zip(s) {
                 d.copy_from_slice(&v.to_le_bytes());

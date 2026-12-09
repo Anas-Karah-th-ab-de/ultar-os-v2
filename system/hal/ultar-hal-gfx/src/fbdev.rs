@@ -26,9 +26,12 @@ const FBIOGET_FSCREENINFO: rustix::ioctl::Opcode = 0x4602;
 const FBIOPUT_VSCREENINFO: rustix::ioctl::Opcode = 0x4601;
 /// `FBIOBLANK` (argument: the blank level as an integer).
 const FBIOBLANK: rustix::ioctl::Opcode = 0x4611;
-/// `FB_BLANK_UNBLANK` / `FB_BLANK_POWERDOWN`.
-const FB_BLANK_UNBLANK: usize = 0;
-const FB_BLANK_POWERDOWN: usize = 4;
+/// `FBIOPAN_DISPLAY`.
+const FBIOPAN_DISPLAY: rustix::ioctl::Opcode = 0x4606;
+/// `FB_BLANK_UNBLANK`.
+pub const FB_BLANK_UNBLANK: usize = 0;
+/// `FB_BLANK_POWERDOWN`.
+pub const FB_BLANK_POWERDOWN: usize = 4;
 /// Word of `fb_var_screeninfo` (`reserved[0]`) in which the Ultar kernel takes and reports the
 /// refresh rate in mHz (Linux leaves it 0).
 pub const REFRESH_WORD: usize = 36;
@@ -109,7 +112,7 @@ fn index_of(path: &Path) -> u8 {
 
 /// `line_length` from `fb_fix_screeninfo`: it follows `smem_start` (an unsigned long) and five
 /// 32/16-bit fields: offset 48 on 64-bit targets, 44 on 32-bit ones.
-fn line_length(fix: &[u8; 80]) -> u32 {
+pub fn line_length(fix: &[u8; 80]) -> u32 {
     let at = if cfg!(target_pointer_width = "64") {
         48
     } else {
@@ -118,8 +121,8 @@ fn line_length(fix: &[u8; 80]) -> u32 {
     u32::from_ne_bytes([fix[at], fix[at + 1], fix[at + 2], fix[at + 3]])
 }
 
-/// The variable screen information.
-fn get_var(file: &File) -> Result<[u32; 40], GfxError> {
+/// The variable screen information (`FBIOGET_VSCREENINFO`, 40 words).
+pub fn get_var(file: &File) -> Result<[u32; 40], GfxError> {
     let mut var = [0u32; 40];
     // SAFETY: FBIOGET_VSCREENINFO writes a `struct fb_var_screeninfo`
     // (160 bytes = 40 u32) into the pointer of the `Updater`.
@@ -132,9 +135,9 @@ fn get_var(file: &File) -> Result<[u32; 40], GfxError> {
     Ok(var)
 }
 
-/// Geometry and refresh rate as the kernel reports them now.
-fn read_state(file: &File) -> Result<FbState, GfxError> {
-    let var = get_var(file)?;
+/// The fixed screen information (`FBIOGET_FSCREENINFO`, 80 bytes on 64-bit targets);
+/// [`line_length`] reads the bytes per line from it.
+pub fn get_fix(file: &File) -> Result<[u8; 80], GfxError> {
     let mut fix = [0u8; 80];
     // SAFETY: FBIOGET_FSCREENINFO writes a `struct fb_fix_screeninfo`
     // (80 bytes on 64-bit targets) into the pointer of the `Updater`.
@@ -144,6 +147,39 @@ fn read_state(file: &File) -> Result<FbState, GfxError> {
             rustix::ioctl::Updater::<FBIOGET_FSCREENINFO, [u8; 80]>::new(&mut fix),
         )
     }?;
+    Ok(fix)
+}
+
+/// `FBIOBLANK` with `level` (`FB_BLANK_UNBLANK`, `FB_BLANK_POWERDOWN`, …).
+pub fn blank(file: &File, level: usize) -> Result<(), GfxError> {
+    // SAFETY: FBIOBLANK takes the blank level as an integer argument, no memory.
+    unsafe {
+        rustix::ioctl::ioctl(
+            file,
+            rustix::ioctl::IntegerSetter::<FBIOBLANK>::new_usize(level),
+        )
+    }?;
+    Ok(())
+}
+
+/// `FBIOPAN_DISPLAY` to the offsets in `var` (a `fb_var_screeninfo` as [`get_var`] returns it);
+/// drivers that only show a frame on request (Exynos DECON) show the framebuffer again.
+pub fn pan(file: &File, var: &mut [u32; 40]) -> Result<(), GfxError> {
+    // SAFETY: FBIOPAN_DISPLAY reads a `struct fb_var_screeninfo` (160 bytes = 40 u32) from the
+    // pointer of the `Updater` and may write it back; it holds no pointers.
+    unsafe {
+        rustix::ioctl::ioctl(
+            file,
+            rustix::ioctl::Updater::<FBIOPAN_DISPLAY, [u32; 40]>::new(var),
+        )
+    }?;
+    Ok(())
+}
+
+/// Geometry and refresh rate as the kernel reports them now.
+fn read_state(file: &File) -> Result<FbState, GfxError> {
+    let var = get_var(file)?;
+    let fix = get_fix(file)?;
     Ok(FbState {
         geometry: FbGeometry::from_screeninfo(&var, line_length(&fix))?,
         refresh_mhz: var[REFRESH_WORD],
@@ -338,14 +374,7 @@ impl Display for FbDev {
         } else {
             FB_BLANK_POWERDOWN
         };
-        // SAFETY: FBIOBLANK takes the blank level as an integer argument, no memory.
-        unsafe {
-            rustix::ioctl::ioctl(
-                &self.file,
-                rustix::ioctl::IntegerSetter::<FBIOBLANK>::new_usize(level),
-            )
-        }
-        .map_err(|_| HalError::NotSupported)
+        blank(&self.file, level).map_err(|_| HalError::NotSupported)
     }
 
     fn present(&self, id: DisplayId, frame: &FrameView<'_>, damage: &[Rect]) -> HalResult<()> {
@@ -519,5 +548,25 @@ mod tests {
     fn missing_device_is_reported() {
         let missing = Path::new("/dev/ultar-no-such-fb");
         assert_eq!(FbDev::open(Some(missing)).err(), Some(GfxError::NoDevice));
+    }
+
+    #[test]
+    fn the_screen_calls_fail_cleanly_on_a_regular_file() {
+        let path = std::env::temp_dir().join(format!("hal-fbcalls-{}", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        let file = File::open(&path).unwrap();
+        let enotty = Some(GfxError::Sys(25));
+        assert_eq!(get_var(&file).err(), enotty);
+        assert_eq!(get_fix(&file).err(), enotty);
+        assert_eq!(blank(&file, FB_BLANK_UNBLANK).err(), enotty);
+        assert_eq!(pan(&file, &mut [0; 40]).err(), enotty);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_line_length_sits_behind_smem_start() {
+        let mut fix = [0u8; 80];
+        fix[48..52].copy_from_slice(&4320u32.to_ne_bytes());
+        assert_eq!(line_length(&fix), 4320);
     }
 }

@@ -161,33 +161,12 @@ fn serve(args: &[String]) -> Result<(), String> {
         ),
     }
     // Abbruch-Signale: Socket aufräumen
-    let sock = c.socket.clone();
-    unsafe {
-        SOCK.get_or_init(|| sock);
-        libc::signal(
-            libc::SIGTERM,
-            on_term as extern "C" fn(libc::c_int) as libc::sighandler_t,
-        );
-        libc::signal(
-            libc::SIGINT,
-            on_term as extern "C" fn(libc::c_int) as libc::sighandler_t,
-        );
-        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    if ultar_hal_linux::process::unlink_on_terminate(&c.socket).is_err() {
+        // Pfad mit NUL: Signale trotzdem abfangen, nur ohne Aufräumen
+        let _ = ultar_hal_linux::process::unlink_on_terminate("");
     }
+    let _ = ultar_hal_linux::process::ignore_sigpipe();
     ultar_llm::http::run(Handle::start(c, p))
-}
-
-static SOCK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-extern "C" fn on_term(_: libc::c_int) {
-    if let Some(s) = SOCK.get() {
-        if !s.is_empty() {
-            if let Ok(cs) = std::ffi::CString::new(s.as_str()) {
-                unsafe { libc::unlink(cs.as_ptr()) };
-            }
-        }
-    }
-    unsafe { libc::_exit(0) };
 }
 
 fn ask(args: &[String]) -> Result<(), String> {

@@ -40,7 +40,7 @@ auf `main` a74941cb0, Lauf 48379537197, alle zehn Jobs grün. Am Gerät ist nich
 | GPT, ext4 (angesteckte Platte) | GPT-Eintragsgröße 64 und ext4 mit 0 Inodes je Gruppe hielten den Kern an; jetzt nicht eingebunden (#54) | QEMU TCG 09.12. (Zweig), CI 09.12. (EXT4TEST, ZELLTEST-EXT4) |
 
 Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehler, am Code bestätigt; OFFEN-PLAN 4.20);
-`unsafe` außerhalb des Kerns (HAL-Hüllen) ist nicht Teil davon (PR #57, nicht gemergt).
+`unsafe` außerhalb des Kerns (HAL-Hüllen) ist nicht Teil davon (PR #57).
 
 ## 1. Abgeschlossen (gebaut und belegt)
 

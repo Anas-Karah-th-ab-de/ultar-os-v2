@@ -8636,6 +8636,9 @@ dependencies = [
 [[package]]
 name = "ultar-audio"
 version = "0.9.0"
+dependencies = [
+ "ultar-hal-linux",
+]
 
 [[package]]
 name = "ultar-audio-stream"
@@ -9082,6 +9085,7 @@ dependencies = [
 name = "ultar-hal-linux"
 version = "0.9.0"
 dependencies = [
+ "libc",
  "rustix",
  "ultar-hal",
 ]
@@ -9220,12 +9224,12 @@ name = "ultar-llm"
 version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
- "libc",
  "llama-cpp-2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.23",
+ "ultar-hal-linux",
  "ureq 2.12.1",
 ]
 
@@ -9380,6 +9384,7 @@ name = "ultar-modem"
 version = "0.9.0"
 dependencies = [
  "nix 0.29.0",
+ "ultar-hal-linux",
 ]
 
 [[package]]
@@ -9389,6 +9394,8 @@ dependencies = [
  "nix 0.29.0",
  "serde",
  "toml 0.8.23",
+ "ultar-hal-linux",
+ "ultar-hal-netlink",
 ]
 
 [[package]]
@@ -9598,6 +9605,7 @@ version = "0.9.0"
 dependencies = [
  "libc",
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-ident",
  "ultar-radio",
 ]
@@ -9692,6 +9700,7 @@ name = "ultar-shell"
 version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
+ "bytemuck",
  "cosmic-text",
  "drm",
  "image",
@@ -9701,6 +9710,8 @@ dependencies = [
  "toml 0.8.23",
  "ultar-call",
  "ultar-cloud",
+ "ultar-hal-gfx",
+ "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-ime",
  "ultar-llm",
@@ -9751,6 +9762,8 @@ dependencies = [
  "russh-sftp",
  "tokio",
  "ultar-bus",
+ "ultar-hal-gfx",
+ "ultar-hal-linux",
 ]
 
 [[package]]
@@ -9917,6 +9930,7 @@ dependencies = [
  "snow",
  "socket2 0.5.10",
  "tungstenite",
+ "ultar-hal-linux",
  "ultar-sprache",
  "ureq 2.12.1",
 ]
@@ -10019,6 +10033,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.23",
+ "ultar-hal-linux",
  "ultar-sprache",
  "ureq 2.12.1",
 ]

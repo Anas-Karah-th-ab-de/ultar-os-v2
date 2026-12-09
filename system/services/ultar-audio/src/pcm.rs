@@ -2,21 +2,7 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::fd::AsRawFd;
-
-const fn ioc(dir: u64, ty: u8, nr: u64, sz: usize) -> u64 {
-    (dir << 30) | ((sz as u64) << 16) | ((ty as u64) << 8) | nr
-}
-const PCM_HW_PARAMS: u64 = ioc(3, b'A', 0x11, 608);
-#[allow(dead_code)] // not used by anything yet; kept, see docs/OFFEN-WARNUNGEN.md
-const PCM_SW_PARAMS: u64 = ioc(3, b'A', 0x13, 136);
-const PCM_PREPARE: u64 = ioc(0, b'A', 0x40, 0);
-const PCM_START: u64 = ioc(0, b'A', 0x42, 0);
-const PCM_DRAIN: u64 = ioc(0, b'A', 0x44, 0);
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
+use ultar_hal_linux::sound::pcm_ioctl as pcm_io;
 
 const RATE: u32 = 48000;
 
@@ -54,24 +40,17 @@ pub fn play(dev: u32, pcm: &[u8]) -> Result<(), String> {
         .write(true)
         .open(&path)
         .map_err(|e| format!("{path}: {e}"))?;
-    let fd = f.as_raw_fd();
     let mut hp = hw_params();
-    if unsafe { ioctl(fd, PCM_HW_PARAMS, hp.as_mut_ptr()) } != 0 {
-        return Err(format!(
-            "{path}: HW_PARAMS {}",
-            std::io::Error::last_os_error()
-        ));
+    if let Err(e) = pcm_io::hw_params(&f, &mut hp) {
+        return Err(format!("{path}: HW_PARAMS {}", std::io::Error::from(e)));
     }
-    if unsafe { ioctl(fd, PCM_PREPARE) } != 0 {
-        return Err(format!(
-            "{path}: PREPARE {}",
-            std::io::Error::last_os_error()
-        ));
+    if let Err(e) = pcm_io::prepare(&f) {
+        return Err(format!("{path}: PREPARE {}", std::io::Error::from(e)));
     }
     // explizit STARTen (triggert DPCM-BE: UAIF-Startup/hw_params/trigger)
-    unsafe { ioctl(fd, PCM_START) };
+    let _ = pcm_io::start(&f);
     f.write_all(pcm).map_err(|e| format!("{path}: write {e}"))?;
-    unsafe { ioctl(fd, PCM_DRAIN) };
+    let _ = pcm_io::drain(&f);
     Ok(())
 }
 
@@ -94,15 +73,12 @@ pub fn tone(hz: f32, ms: u32, vol: f32) -> Vec<u8> {
 
 /// Kernel-Log (abox/uaif) über klogctl lesen – zeigt, ob das BE wirklich getriggert wird.
 pub fn klog_audio() -> Vec<String> {
-    extern "C" {
-        fn klogctl(typ: i32, buf: *mut u8, len: i32) -> i32;
-    }
     let mut buf = vec![0u8; 1 << 18];
-    let n = unsafe { klogctl(3, buf.as_mut_ptr(), buf.len() as i32) };
-    if n <= 0 {
+    let n = ultar_hal_linux::kernel::kernel_log(&mut buf).unwrap_or(0);
+    if n == 0 {
         return Vec::new();
     }
-    String::from_utf8_lossy(&buf[..n as usize])
+    String::from_utf8_lossy(&buf[..n])
         .lines()
         .filter(|l| {
             let d = l.to_lowercase();

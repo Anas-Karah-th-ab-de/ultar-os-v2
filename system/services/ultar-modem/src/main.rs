@@ -24,52 +24,12 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::os::fd::AsRawFd;
-use std::os::raw::c_ulong;
-
-// ---------- ioctl-Nummern (modem_v1) : _IO('o', nr) => (0x6f<<8)|nr ----------
-const fn io_o(nr: u32) -> c_ulong {
-    ((0x6f << 8) | nr) as c_ulong
-}
-const IOCTL_MODEM_ON: c_ulong = io_o(0x19);
-const IOCTL_MODEM_OFF: c_ulong = io_o(0x20);
-const IOCTL_MODEM_RESET: c_ulong = io_o(0x21);
-const IOCTL_MODEM_BOOT_ON: c_ulong = io_o(0x22);
-const IOCTL_MODEM_BOOT_OFF: c_ulong = io_o(0x23);
-#[allow(dead_code)]
-const IOCTL_MODEM_BOOT_DONE: c_ulong = io_o(0x24);
-const IOCTL_MODEM_STATUS: c_ulong = io_o(0x27);
-const IOCTL_MODEM_DL_START: c_ulong = io_o(0x28);
-const IOCTL_MODEM_XMIT_BOOT: c_ulong = io_o(0x40);
-const IOCTL_SECURITY_REQ: c_ulong = io_o(0x53);
+use std::os::fd::AsFd;
 
 const STATE_ONLINE: i32 = 4; // enum: OFFLINE=0, CRASH_RESET=1, CRASH_EXIT=2, BOOTING=3, ONLINE=4
 
-extern "C" {
-    fn ioctl(fd: i32, req: c_ulong, ...) -> i32;
-}
-
-// ---------- Strukturen (1:1 aus modem_v1/modem_prj.h) ----------
-
-/// struct modem_firmware (__packed) – Argument für IOCTL_MODEM_XMIT_BOOT
-#[repr(C, packed)]
-struct ModemFirmware {
-    binary: u64,   // Userspace-Zeiger auf die Nutzdaten
-    size: u32,     // Größe der Stufe
-    m_offset: u32, // Ziel-Offset im CP-Speicher (aus TOC)
-    b_offset: u32, // Quell-Offset (hier 0, wir übergeben den Puffer direkt)
-    mode: u32,     // 0 = BOOT_MODE (boot_base/boot_size), 1 = DUMP
-    len: u32,      // Länge dieses Stücks
-}
-
-/// struct modem_sec_req (__packed) – Argument für IOCTL_SECURITY_REQ
-#[repr(C, packed)]
-struct ModemSecReq {
-    mode: u32, // cp_boot_mode: 0 = NORMAL
-    size_boot: u32,
-    size_main: u32,
-    dummy: u32,
-}
+// Befehle und Strukturen von modem_v1 (modem_prj.h): ultar_hal_linux::modem_v1
+use ultar_hal_linux::modem_v1::{BootChannel, Command, Placement};
 
 /// Samsung-CP-TOC-Eintrag (32 Byte). VERIFY am echten Image.
 #[repr(C)]
@@ -116,8 +76,8 @@ fn name_str(n: &[u8; 12]) -> String {
     String::from_utf8_lossy(&n[..end]).trim().to_string()
 }
 
-fn ioc0(fd: i32, req: c_ulong, name: &str) -> i32 {
-    let r = unsafe { ioctl(fd, req) };
+fn ioc0(ch: &BootChannel, cmd: Command, name: &str) -> i32 {
+    let r = ch.command(cmd);
     eprintln!(
         "ioctl {name} -> {r}{}",
         if r < 0 {
@@ -134,22 +94,20 @@ const CHUNK: usize = 0xf800;
 
 /// Eine Stufe in Stücken senden – 1:1 wie cbd `shannon310_boot_xmit_bin`:
 /// size = Gesamtgröße der Stufe, m_offset wandert mit, b_offset = Quell-Offset (konstant), mode = 0.
-fn xmit_stage(fd: i32, name: &str, e: &TocEntry, base: u32, data: &[u8]) -> bool {
+fn xmit_stage(ch: &BootChannel, name: &str, e: &TocEntry, base: u32, data: &[u8]) -> bool {
     // Die TOC nennt CP-Adressen (Basis 0x4000_0000 = m_offset von BOOT); der Kernel erwartet den Abstand
     // zum Anfang des CP-Speichers (am A30 geprüft: roher Wert → „Invalid args").
     let m_off = e.m_offset.wrapping_sub(base);
     let mut done = 0usize;
     while done < data.len() {
         let len = (data.len() - done).min(CHUNK);
-        let mf = ModemFirmware {
-            binary: data[done..].as_ptr() as u64,
-            size: data.len() as u32,
+        let place = Placement {
+            stage_size: data.len() as u32,
             m_offset: m_off + done as u32,
             b_offset: e.b_offset,
             mode: 0,
-            len: len as u32,
         };
-        let r = unsafe { ioctl(fd, IOCTL_MODEM_XMIT_BOOT, &mf as *const _) };
+        let r = ch.xmit_boot(&data[done..done + len], place).unwrap_or(-1);
         if r != 0 {
             eprintln!(
                 "XMIT_BOOT {name} m_offset=0x{:x} len={len} -> {r} ({})",
@@ -167,14 +125,8 @@ fn xmit_stage(fd: i32, name: &str, e: &TocEntry, base: u32, data: &[u8]) -> bool
     true
 }
 
-fn sec_req(fd: i32, mode: u32, size_boot: u32, size_main: u32) -> i32 {
-    let sec = ModemSecReq {
-        mode,
-        size_boot,
-        size_main,
-        dummy: 0,
-    };
-    let r = unsafe { ioctl(fd, IOCTL_SECURITY_REQ, &sec as *const _) };
+fn sec_req(ch: &BootChannel, mode: u32, size_boot: u32, size_main: u32) -> i32 {
+    let r = ch.security_request(mode, size_boot, size_main);
     eprintln!(
         "SECURITY_REQ mode={mode} size_boot={size_boot} size_main={size_main} -> {r} (0 = ok)"
     );
@@ -182,28 +134,16 @@ fn sec_req(fd: i32, mode: u32, size_boot: u32, size_main: u32) -> i32 {
 }
 
 /// Anfrage/Antwort auf dem Boot-Kanal (cbd `std_udl_req_resp`): 4 Byte schreiben, 4 Byte lesen, vergleichen.
-fn req_resp(dev: &mut File, req: u32, exp: u32) -> bool {
+fn req_resp(mut dev: &File, req: u32, exp: u32) -> bool {
     use std::io::Write;
     if let Err(e) = dev.write_all(&req.to_le_bytes()) {
         eprintln!("Handshake 0x{req:04x}: Schreiben fehlgeschlagen: {e}");
         return false;
     }
     // Antwort mit Zeitlimit (poll), damit ein stummer CP das Werkzeug nicht aufhängt
-    #[repr(C)]
-    struct PollFd {
-        fd: i32,
-        events: i16,
-        revents: i16,
-    }
-    extern "C" {
-        fn poll(fds: *mut PollFd, n: u64, timeout: i32) -> i32;
-    }
-    let mut p = PollFd {
-        fd: dev.as_raw_fd(),
-        events: 1,
-        revents: 0,
-    };
-    if unsafe { poll(&mut p, 1, 5000) } <= 0 {
+    use nix::poll::{poll, PollFd, PollFlags};
+    let mut p = [PollFd::new(dev.as_fd(), PollFlags::POLLIN)];
+    if poll(&mut p, 5000u16).unwrap_or(0) <= 0 {
         eprintln!("Handshake 0x{req:04x}: keine Antwort vom CP (5 s)");
         return false;
     }
@@ -227,16 +167,16 @@ fn req_resp(dev: &mut File, req: u32, exp: u32) -> bool {
 ///   DL_START → Handshake 0x900d/0xa00d, 0x9f00/0xaf00 → BOOT_OFF → STATUS bis ONLINE.
 /// NV kommt nicht aus der Firmware, sondern aus nv_data.bin (Kopie aus EFS – EFS selbst wird nie beschrieben).
 fn boot(fw: &[u8], toc: &[TocEntry], nv: Option<Vec<u8>>) -> std::io::Result<()> {
-    let mut dev = File::options()
+    let dev = File::options()
         .read(true)
         .write(true)
         .open("/dev/umts_boot0")?;
-    let fd = dev.as_raw_fd();
-    let st = unsafe { ioctl(fd, IOCTL_MODEM_STATUS) };
+    let ch = BootChannel::new(&dev);
+    let st = ch.command(Command::Status);
     eprintln!("modem_status vorher: {st}");
 
-    ioc0(fd, IOCTL_MODEM_RESET, "MODEM_RESET");
-    sec_req(fd, 2, 0, 0);
+    ioc0(&ch, Command::Reset, "MODEM_RESET");
+    sec_req(&ch, 2, 0, 0);
 
     let (mut boot_size, mut main_size) = (0u32, 0u32);
     let base = toc
@@ -277,43 +217,44 @@ fn boot(fw: &[u8], toc: &[TocEntry], nv: Option<Vec<u8>>) -> std::io::Result<()>
         if nm == "MAIN" {
             main_size = e.size
         }
-        if !xmit_stage(fd, &nm, e, base, &data) {
+        if !xmit_stage(&ch, &nm, e, base, &data) {
             return Err(std::io::Error::other(format!("Stufe {nm} abgelehnt")));
         }
     }
 
-    if sec_req(fd, 0, boot_size, main_size) != 0 {
+    if sec_req(&ch, 0, boot_size, main_size) != 0 {
         return Err(std::io::Error::other(
             "Signaturprüfung (SECURITY_REQ) fehlgeschlagen",
         ));
     }
-    if ioc0(fd, IOCTL_MODEM_ON, "MODEM_ON") < 0 {
+    if ioc0(&ch, Command::On, "MODEM_ON") < 0 {
         return Err(std::io::Error::last_os_error());
     }
-    if ioc0(fd, IOCTL_MODEM_BOOT_ON, "BOOT_ON") < 0 {
+    if ioc0(&ch, Command::BootOn, "BOOT_ON") < 0 {
         return Err(std::io::Error::last_os_error());
     }
-    if ioc0(fd, IOCTL_MODEM_DL_START, "DL_START") < 0 {
+    if ioc0(&ch, Command::DownloadStart, "DL_START") < 0 {
         return Err(std::io::Error::last_os_error());
     }
 
-    let hs = req_resp(&mut dev, 0x900d, 0xa00d) && req_resp(&mut dev, 0x9f00, 0xaf00);
+    let hs = req_resp(&dev, 0x900d, 0xa00d) && req_resp(&dev, 0x9f00, 0xaf00);
     if !hs {
         eprintln!("Handshake unvollständig – BOOT_OFF wird trotzdem versucht");
     }
-    ioc0(fd, IOCTL_MODEM_BOOT_OFF, "BOOT_OFF");
+    ioc0(&ch, Command::BootOff, "BOOT_OFF");
 
     for _ in 0..100 {
-        let st = unsafe { ioctl(fd, IOCTL_MODEM_STATUS) };
+        let st = ch.command(Command::Status);
         if st == STATE_ONLINE {
             eprintln!("Modem ONLINE (status={st}).");
             return Ok(());
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    eprintln!("Modem nicht online geworden (status={}).", unsafe {
-        ioctl(fd, IOCTL_MODEM_STATUS)
-    });
+    eprintln!(
+        "Modem nicht online geworden (status={}).",
+        ch.command(Command::Status)
+    );
     Ok(())
 }
 
@@ -323,29 +264,16 @@ fn reset() -> std::io::Result<()> {
         .read(true)
         .write(true)
         .open("/dev/umts_boot0")?;
-    let fd = dev.as_raw_fd();
-    ioc0(fd, IOCTL_MODEM_OFF, "MODEM_OFF");
+    let ch = BootChannel::new(&dev);
+    ioc0(&ch, Command::Off, "MODEM_OFF");
     std::thread::sleep(std::time::Duration::from_millis(300));
-    ioc0(fd, IOCTL_MODEM_RESET, "MODEM_RESET");
+    ioc0(&ch, Command::Reset, "MODEM_RESET");
     Ok(())
 }
 
 // ---------- Automatik für den Systemstart ----------
 
 const WORK_DIR: &str = "/data/ultar/modem";
-
-extern "C" {
-    fn mknod(path: *const std::os::raw::c_char, mode: u32, dev: u64) -> i32;
-    fn mount(
-        src: *const std::os::raw::c_char,
-        tgt: *const std::os::raw::c_char,
-        fs: *const std::os::raw::c_char,
-        flags: c_ulong,
-        data: *const std::os::raw::c_char,
-    ) -> i32;
-    fn umount(tgt: *const std::os::raw::c_char) -> i32;
-    fn sync();
-}
 
 /// Blockgerät einer Partition über ihren Namen finden (PARTNAME in sysfs) und einen Geräteknoten anlegen.
 fn part_node(name: &str) -> Option<String> {
@@ -362,11 +290,14 @@ fn part_node(name: &str) -> Option<String> {
         let (maj, min): (u64, u64) = (maj.parse().ok()?, min.parse().ok()?);
         // Knoten unter /dev anlegen: /run ist ohne Gerätedateien eingebunden (nodev → „Permission denied")
         let path = format!("/dev/ultar-part-{name}");
-        let c = std::ffi::CString::new(path.clone()).ok()?;
         // makedev wie glibc; S_IFBLK | 0600
-        let devno =
-            ((maj & 0xfff) << 8) | (min & 0xff) | ((min & !0xff) << 12) | ((maj & !0xfff) << 32);
-        unsafe { mknod(c.as_ptr(), 0o060600, devno) };
+        use nix::sys::stat::{makedev, mknod, Mode, SFlag};
+        let _ = mknod(
+            path.as_str(),
+            SFlag::S_IFBLK,
+            Mode::from_bits_truncate(0o600),
+            makedev(maj, min),
+        );
         return Some(path);
     }
     None
@@ -386,18 +317,16 @@ fn ensure_efs() -> Option<Vec<u8>> {
         if let Some(efs) = part_node("efs") {
             let mnt = "/run/ultar/modem/efs";
             let _ = std::fs::create_dir_all(mnt);
-            let cs = |s: &str| std::ffi::CString::new(s).unwrap();
-            let r = unsafe {
-                mount(
-                    cs(&efs).as_ptr(),
-                    cs(mnt).as_ptr(),
-                    cs("ext4").as_ptr(),
-                    1,
-                    cs("noload").as_ptr(),
-                )
-            };
-            if r != 0 {
-                eprintln!("EFS nicht einbindbar: {}", std::io::Error::last_os_error());
+            // nur lesend (MS_RDONLY), ohne Journal-Wiedergabe
+            let r = nix::mount::mount(
+                Some(efs.as_str()),
+                mnt,
+                Some("ext4"),
+                nix::mount::MsFlags::MS_RDONLY,
+                Some("noload"),
+            );
+            if let Err(e) = r {
+                eprintln!("EFS nicht einbindbar: {}", std::io::Error::from(e));
             } else {
                 let _ = std::fs::create_dir_all(WORK_DIR);
                 if !have_nv {
@@ -426,7 +355,7 @@ fn ensure_efs() -> Option<Vec<u8>> {
                         }
                     }
                 }
-                unsafe { umount(cs(mnt).as_ptr()) };
+                let _ = nix::mount::umount(mnt);
             }
         }
     }
@@ -485,7 +414,7 @@ fn auto() -> std::io::Result<()> {
             .read(true)
             .write(true)
             .open("/dev/umts_boot0")?;
-        let st = unsafe { ioctl(dev.as_raw_fd(), IOCTL_MODEM_STATUS) };
+        let st = BootChannel::new(&dev).command(Command::Status);
         if st == STATE_ONLINE {
             println!("Modem läuft bereits (status={st}).");
             return Ok(());
@@ -538,7 +467,7 @@ fn main() {
         }
         let _ = std::fs::create_dir_all(WORK_DIR);
         let _ = std::fs::write(&guard, "1");
-        unsafe { sync() };
+        nix::unistd::sync();
         let r = auto();
         let _ = std::fs::remove_file(&guard);
         if let Err(e) = r {
@@ -556,7 +485,7 @@ fn main() {
     }
 
     println!("ultar-modem (modem_v1/ss310ap). ON=0x{:x} XMIT_BOOT=0x{:x} SECURITY_REQ=0x{:x} DL_START=0x{:x} BOOT_ON=0x{:x}",
-        IOCTL_MODEM_ON, IOCTL_MODEM_XMIT_BOOT, IOCTL_SECURITY_REQ, IOCTL_MODEM_DL_START, IOCTL_MODEM_BOOT_ON);
+        Command::On as u32, ultar_hal_linux::modem_v1::XMIT_BOOT, ultar_hal_linux::modem_v1::SECURITY_REQ, Command::DownloadStart as u32, Command::BootOn as u32);
 
     let fw_path = args
         .iter()

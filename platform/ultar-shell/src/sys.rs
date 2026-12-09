@@ -201,28 +201,17 @@ pub fn set_time(t: i64) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if let Ok(f) = std::fs::OpenOptions::new().write(true).open("/dev/rtc0") {
         let u = from_unix(t, 0);
-        let tm: [i32; 9] = [
-            u.s as i32,
-            u.mi as i32,
-            u.h as i32,
-            u.d as i32,
-            u.mo as i32 - 1,
-            u.y as i32 - 1900,
-            0,
-            0,
-            0,
-        ];
-        extern "C" {
-            fn ioctl(fd: i32, req: u64, ...) -> i32;
-        }
-        use std::os::fd::AsRawFd;
-        unsafe {
-            ioctl(
-                f.as_raw_fd(),
-                0x4024_700a, /* RTC_SET_TIME */
-                tm.as_ptr(),
-            )
+        let tm = ultar_hal_linux::kernel::RtcTime {
+            sec: u.s as i32,
+            min: u.mi as i32,
+            hour: u.h as i32,
+            mday: u.d as i32,
+            mon: u.mo as i32 - 1,
+            year: u.y as i32 - 1900,
+            ..Default::default()
         };
+        // wie bisher: die Systemzeit gilt auch, wenn die Hardware-Uhr ablehnt
+        let _ = ultar_hal_linux::kernel::rtc_set_time(&f, tm);
     }
     Ok(())
 }
@@ -751,27 +740,11 @@ pub fn wifi_save(ssid: &str, password: &str) -> Result<(), String> {
 
 /// Schnittstelle per ioctl einschalten (Suche auf ausgeschalteter Schnittstelle liefert nichts).
 pub fn iface_up(name: &str, up: bool) -> bool {
-    use nix::libc;
-    unsafe {
-        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
-        if fd < 0 {
-            return false;
-        }
-        let mut r: libc::ifreq = std::mem::zeroed();
-        for (i, c) in name.bytes().take(libc::IFNAMSIZ - 1).enumerate() {
-            r.ifr_name[i] = c as libc::c_char;
-        }
-        let mut ok = libc::ioctl(fd, libc::SIOCGIFFLAGS, &mut r) >= 0;
-        if ok && ((r.ifr_ifru.ifru_flags & libc::IFF_UP as i16) != 0) != up {
-            if up {
-                r.ifr_ifru.ifru_flags |= libc::IFF_UP as i16;
-            } else {
-                r.ifr_ifru.ifru_flags &= !(libc::IFF_UP as i16);
-            }
-            ok = libc::ioctl(fd, libc::SIOCSIFFLAGS, &r) >= 0;
-        }
-        libc::close(fd);
-        ok
+    use ultar_hal_linux::kernel::{link_is_up, set_link_up};
+    match link_is_up(name) {
+        Ok(now) if now != up => set_link_up(name, up).is_ok(),
+        Ok(_) => true,
+        Err(_) => false,
     }
 }
 

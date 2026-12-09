@@ -4,22 +4,11 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
-
-const fn ioc(dir: u64, ty: u8, nr: u64, size: usize) -> u64 {
-    (dir << 30) | ((size as u64) << 16) | ((ty as u64) << 8) | nr
-}
+use ultar_hal_linux::sound::{ioctl as ctl, pcm_ioctl as pcm};
 
 // ---- PCM ----
-const HW_PARAMS_SIZE: usize = 608;
-const PCM_HW_PARAMS: u64 = ioc(3, b'A', 0x11, HW_PARAMS_SIZE);
-const PCM_PREPARE: u64 = ioc(0, b'A', 0x40, 0);
-const PCM_DRAIN: u64 = ioc(0, b'A', 0x44, 0);
+const HW_PARAMS_SIZE: usize = pcm::HW_PARAMS_SIZE;
 const RATE: u32 = 48_000;
 
 /// snd_pcm_hw_params aufbauen: alles offen, nur Zugriff, Format, Kanäle und Rate festgelegt.
@@ -61,13 +50,9 @@ fn hw_params() -> [u8; HW_PARAMS_SIZE] {
 }
 
 // ---- Mischer ----
-const ID: usize = 64;
-const LIST_SIZE: usize = 80;
-const INFO_SIZE: usize = 272;
-const VALUE_SIZE: usize = 1224;
-const CTL_ELEM_LIST: u64 = ioc(3, b'U', 0x10, LIST_SIZE);
-const CTL_ELEM_INFO: u64 = ioc(3, b'U', 0x11, INFO_SIZE);
-const CTL_ELEM_WRITE: u64 = ioc(3, b'U', 0x13, VALUE_SIZE);
+const ID: usize = ctl::ID_SIZE;
+const INFO_SIZE: usize = ctl::INFO_SIZE;
+const VALUE_SIZE: usize = ctl::VALUE_SIZE;
 
 fn u32_at(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
@@ -101,15 +86,11 @@ pub fn mixer_setup(level: f32) -> usize {
         else {
             continue;
         };
-        let fd = f.as_raw_fd();
         let mut ids = vec![0u8; ID * 256];
-        let mut list = [0u8; LIST_SIZE];
-        list[4..8].copy_from_slice(&256u32.to_le_bytes()); // space
-        list[16..24].copy_from_slice(&(ids.as_mut_ptr() as u64).to_le_bytes());
-        if unsafe { ioctl(fd, CTL_ELEM_LIST, list.as_mut_ptr()) } != 0 {
+        let Ok(used) = ctl::elem_list(&f, &mut ids) else {
             continue;
-        }
-        let used = (u32_at(&list, 8) as usize).min(256);
+        };
+        let used = (used as usize).min(256);
         for i in 0..used {
             let id = &ids[i * ID..(i + 1) * ID];
             let name = String::from_utf8_lossy(&id[16..60])
@@ -128,7 +109,7 @@ pub fn mixer_setup(level: f32) -> usize {
             }
             let mut info = [0u8; INFO_SIZE];
             info[..ID].copy_from_slice(id);
-            if unsafe { ioctl(fd, CTL_ELEM_INFO, info.as_mut_ptr()) } != 0 {
+            if ctl::elem_info(&f, &mut info).is_err() {
                 continue;
             }
             let (ty, count) = (u32_at(&info, 64), (u32_at(&info, 72) as usize).min(8));
@@ -145,7 +126,7 @@ pub fn mixer_setup(level: f32) -> usize {
             for c in 0..count {
                 val[72 + c * 8..80 + c * 8].copy_from_slice(&v.to_le_bytes());
             }
-            if unsafe { ioctl(fd, CTL_ELEM_WRITE, val.as_mut_ptr()) } == 0 {
+            if ctl::elem_write(&f, &mut val).is_ok() {
                 done += 1;
             }
         }
@@ -184,7 +165,7 @@ pub fn tones(seq: &[(f32, u32)], volume: f32) -> Vec<u8> {
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
-fn play_blocking(pcm: &[u8]) -> Result<(), String> {
+fn play_blocking(samples: &[u8]) -> Result<(), String> {
     let mut last = "kein Wiedergabegerät".to_string();
     for card in 0..4 {
         let path = format!("/dev/snd/pcmC{card}D0p");
@@ -198,10 +179,10 @@ fn play_blocking(pcm: &[u8]) -> Result<(), String> {
             }
         };
         let mut hp = hw_params();
-        if unsafe { ioctl(f.as_raw_fd(), PCM_HW_PARAMS, hp.as_mut_ptr()) } != 0 {
+        if let Err(e) = pcm::hw_params(&f, &mut hp) {
             last = format!(
                 "{path}: Format 48 kHz/16 Bit/Stereo abgelehnt ({})",
-                std::io::Error::last_os_error()
+                std::io::Error::from(e)
             );
             continue;
         }
@@ -217,9 +198,9 @@ fn play_blocking(pcm: &[u8]) -> Result<(), String> {
                 iv(9)
             );
         }
-        unsafe { ioctl(f.as_raw_fd(), PCM_PREPARE) };
-        f.write_all(pcm).map_err(|e| format!("{path}: {e}"))?;
-        unsafe { ioctl(f.as_raw_fd(), PCM_DRAIN) };
+        let _ = pcm::prepare(&f);
+        f.write_all(samples).map_err(|e| format!("{path}: {e}"))?;
+        let _ = pcm::drain(&f);
         return Ok(());
     }
     Err(last)
@@ -295,11 +276,9 @@ mod tests {
 
     #[test]
     fn layout_and_tones() {
-        assert_eq!(PCM_HW_PARAMS, 0xC260_4111);
-        assert_eq!(PCM_PREPARE, 0x4140);
-        assert_eq!(CTL_ELEM_LIST, 0xC050_5510);
-        assert_eq!(CTL_ELEM_INFO, 0xC110_5511);
-        assert_eq!(CTL_ELEM_WRITE, 0xC4C8_5513);
+        assert_eq!(pcm::HW_PARAMS as u64, 0xC260_4111);
+        assert_eq!(pcm::PREPARE as u64, 0x4140);
+        assert_eq!((ID, INFO_SIZE, VALUE_SIZE), (64, 272, 1224));
         let p = hw_params();
         assert_eq!(u32_at(&p, 4), 8); // RW_INTERLEAVED
         assert_eq!(u32_at(&p, 260 + 3 * 12), 48_000); // Rate min
@@ -341,10 +320,10 @@ pub fn roh_cli() -> i32 {
             continue;
         };
         let mut hp = hw_params();
-        if unsafe { ioctl(f.as_raw_fd(), PCM_HW_PARAMS, hp.as_mut_ptr()) } != 0 {
+        if pcm::hw_params(&f, &mut hp).is_err() {
             continue;
         }
-        unsafe { ioctl(f.as_raw_fd(), PCM_PREPARE) };
+        let _ = pcm::prepare(&f);
         let mut inp = std::io::stdin().lock();
         let mut b = [0u8; 640];
         loop {
@@ -361,10 +340,10 @@ pub fn roh_cli() -> i32 {
             }
             if f.write_all(&out).is_err() {
                 // Unterlauf: neu ansetzen
-                unsafe { ioctl(f.as_raw_fd(), PCM_PREPARE) };
+                let _ = pcm::prepare(&f);
             }
         }
-        unsafe { ioctl(f.as_raw_fd(), PCM_DRAIN) };
+        let _ = pcm::drain(&f);
         return 0;
     }
     eprintln!("Ton: kein Wiedergabegerät");
