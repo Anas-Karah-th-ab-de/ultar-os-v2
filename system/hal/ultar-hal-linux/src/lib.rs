@@ -16,6 +16,7 @@
 //! | Radio switches: Wi-Fi, Bluetooth, mobile, airplane mode | `sys/class/rfkill` (state), `dev/rfkill` (changes) | [`rfkill`] |
 //! | Bluetooth controllers: list, raw HCI user channel (Linux only) | `sys/class/bluetooth`, `AF_BLUETOOTH` socket | [`bluetooth`] |
 //! | Virtual keyboards and mice (Linux only) | `dev/uinput` | [`uinput`] |
+//! | IPv4 address, netmask, flags, default route of an interface (socket ioctls) | `SIOCSIF*`, `SIOC{ADD,DEL}RT` | [`netif`] |
 //! | Boot channel of Samsung's Shannon modem (Galaxy A30) | `dev/umts_boot0` (`modem_v1` ioctls) | [`modem_v1`] |
 //! | Video capture (still pictures; camera probe in a child process) | `dev/video*` (V4L2 ioctls, `mmap`) | [`v4l2`] |
 //! | Kernel log, restart with argument, hardware clock, interface up flag, ICMP echo, GNSS reset | `syslog(2)`, `reboot(2)`, `dev/rtc*`, `SIOC[GS]IFFLAGS`, raw socket, `dev/gnss_ipc` | [`kernel`] |
@@ -26,7 +27,7 @@
 //! samples go through `read` and `write`), `bluetooth.rs` (the `sockaddr_hci` of the
 //! user channel), `uinput.rs` (five ioctls with integer or no arguments), `v4l2.rs` (the V4L2
 //! ioctls on local structures of the kernel sizes, the buffer mappings and the forked probe)
-//! `modem_v1.rs` (the boot channel's ioctls with packed local structures) and `kernel.rs` (the
+//! `netif.rs` (`ifreq` buffers and `libc`'s `rtentry`), `modem_v1.rs` (the boot channel's ioctls with packed local structures) and `kernel.rs` (the
 //! calls listed in its table row), each block with a `SAFETY` comment.
 //! `sound/ioctl.rs` also has `ELEM_LIST` with an id array: its `space` comes from the slice length.
 //!
@@ -42,6 +43,7 @@ pub mod kernel;
 pub mod medium;
 pub mod modem_v1;
 pub mod net;
+pub mod netif;
 pub mod power;
 pub mod rfkill;
 pub mod sound;

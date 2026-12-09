@@ -288,6 +288,41 @@ pub fn wake_on_signal(signal: i32, flag: &'static AtomicBool, wake: impl AsFd) -
     Ok(())
 }
 
+/// Waits up to `timeout_ms` (negative: no limit) until one of `fds` is readable; returns for each
+/// whether it is (all `false` after the timeout or when the wait fails).
+pub fn wait_readable(fds: &[std::os::fd::BorrowedFd<'_>], timeout_ms: i32) -> Vec<bool> {
+    use rustix::event::{poll, PollFd, PollFlags, Timespec};
+    let mut pfds: Vec<PollFd<'_>> = fds
+        .iter()
+        .map(|fd| PollFd::new(fd, PollFlags::IN))
+        .collect();
+    let timeout = u64::try_from(timeout_ms)
+        .ok()
+        .and_then(|ms| Timespec::try_from(Duration::from_millis(ms)).ok());
+    match poll(&mut pfds, timeout.as_ref()) {
+        Ok(n) if n > 0 => pfds
+            .iter()
+            .map(|p| p.revents().contains(PollFlags::IN))
+            .collect(),
+        _ => vec![false; fds.len()],
+    }
+}
+
+/// Makes `command` set the file mode creation mask to `mask` in the child, between `fork` and
+/// `exec` (the parent's mask stays as it is).
+pub fn set_child_umask(command: &mut std::process::Command, mask: u32) {
+    use std::os::unix::process::CommandExt;
+    let mask = (mask & 0o777) as libc::mode_t;
+    let hook = move || {
+        // SAFETY: `umask(2)` takes an integer and touches no memory.
+        unsafe { libc::umask(mask) };
+        Ok(())
+    };
+    // SAFETY: the hook runs in the child after `fork`; it only calls `umask(2)`, which is
+    // async-signal-safe, does not allocate and takes no lock.
+    unsafe { command.pre_exec(hook) };
+}
+
 /// Delivers `SIGALRM` to this process after `seconds` (0 cancels); returns the seconds that
 /// were left of an earlier alarm.
 pub fn alarm(seconds: u32) -> u32 {
@@ -357,6 +392,39 @@ mod tests {
         let mut b = [0u8; 1];
         rd.read_exact(&mut b).unwrap();
         assert_eq!(b, [1]);
+    }
+
+    #[test]
+    fn a_child_gets_the_mask_the_parent_keeps_its_own() {
+        let before = own_umask();
+        let mut cmd = std::process::Command::new("/bin/sh");
+        cmd.args(["-c", "umask"]);
+        set_child_umask(&mut cmd, 0o077);
+        if let Ok(out) = cmd.output() {
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0077");
+        }
+        assert_eq!(own_umask(), before);
+    }
+
+    /// Reads the mask without changing it (`Umask:` of `/proc/self/status`).
+    fn own_umask() -> Option<String> {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()?
+            .lines()
+            .find_map(|l| l.strip_prefix("Umask:").map(|v| v.trim().to_string()))
+    }
+
+    #[test]
+    fn readable_descriptors_are_found() {
+        use std::io::Write;
+        let (a, _a2) = std::os::unix::net::UnixStream::pair().unwrap();
+        let (b, mut b2) = std::os::unix::net::UnixStream::pair().unwrap();
+        b2.write_all(b"x").unwrap();
+        assert_eq!(
+            wait_readable(&[a.as_fd(), b.as_fd()], 100),
+            vec![false, true]
+        );
+        assert_eq!(wait_readable(&[a.as_fd()], 10), vec![false]);
     }
 
     #[test]

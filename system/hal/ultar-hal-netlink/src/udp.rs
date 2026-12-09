@@ -37,6 +37,11 @@ impl DhcpSocket {
         Ok(DhcpSocket { socket })
     }
 
+    /// The socket itself (non-blocking), for a client with its own receive loop.
+    pub fn into_socket(self) -> UdpSocket {
+        self.socket
+    }
+
     /// Sends to the broadcast address or a server.
     pub fn send(&self, to: Ipv4Addr, bytes: &[u8]) -> Result<(), NetError> {
         self.socket
