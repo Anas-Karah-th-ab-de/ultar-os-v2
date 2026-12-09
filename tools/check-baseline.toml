@@ -1885,28 +1885,8 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "system/services/ultar-llm/src/config.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-llm/src/llama.rs"
 count = 6
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/main.rs"
-count = 3
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/models.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/platform.rs"
-count = 2
 
 [[entry]]
 rule = "unsafe"

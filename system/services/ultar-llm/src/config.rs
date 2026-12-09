@@ -63,7 +63,8 @@ impl Config {
             model: String::new(),
             model_dirs: dirs,
             listen: "127.0.0.1:8080".into(),
-            socket: if Path::new("/run").is_dir() && unsafe { libc::geteuid() } == 0 {
+            socket: if Path::new("/run").is_dir() && ultar_hal_linux::process::effective_uid() == 0
+            {
                 "/run/ultar/llm.sock".into()
             } else {
                 runtime_socket()
@@ -158,7 +159,10 @@ impl Config {
 fn runtime_socket() -> String {
     match std::env::var("XDG_RUNTIME_DIR") {
         Ok(d) if !d.is_empty() => format!("{d}/ultar-llm.sock"),
-        _ => format!("/tmp/ultar-llm-{}.sock", unsafe { libc::geteuid() }),
+        _ => format!(
+            "/tmp/ultar-llm-{}.sock",
+            ultar_hal_linux::process::effective_uid()
+        ),
     }
 }
 
