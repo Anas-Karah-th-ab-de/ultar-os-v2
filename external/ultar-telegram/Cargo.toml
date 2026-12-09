@@ -10,7 +10,7 @@ real = ["grammers-client", "grammers-session", "tokio"]
 
 [dependencies]
 grammers-client = { version = "0.7", optional = true }
-grammers-session = { version = "0.7", optional = true }
+grammers-session = { version = "0.12", optional = true }
 tokio = { version = "1", features = ["rt", "macros", "time"], optional = true }
 
 [lib]
