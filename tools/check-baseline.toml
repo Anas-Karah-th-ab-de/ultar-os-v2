@@ -1890,16 +1890,6 @@ count = 6
 
 [[entry]]
 rule = "unsafe"
-path = "system/services/ultar-sshd/src/main.rs"
-count = 7
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-sshd/src/steuern.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-verbund/src/dienst.rs"
 count = 1
 
@@ -2231,7 +2221,7 @@ count = 2
 [[entry]]
 rule = "unwrap"
 path = "system/services/ultar-sshd/src/steuern.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "unwrap"

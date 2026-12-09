@@ -133,6 +133,13 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink"]
 
+# ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
+# (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-hal-gfx"]
+
 # ultar-hal-vk: the Vulkan compute layer of the inference path (system/services/ultar-infer):
 # device, buffers with device addresses, compute kernels, command buffers, the read-only mapping of
 # the model file and its import as device memory. All unsafe of the inference path lives in the HAL

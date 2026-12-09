@@ -9738,6 +9738,8 @@ dependencies = [
  "russh-sftp",
  "tokio",
  "ultar-bus",
+ "ultar-hal-gfx",
+ "ultar-hal-linux",
 ]
 
 [[package]]
