@@ -43,11 +43,16 @@ const ATA_FLUSH_CACHE_EXT: u8 = 0xea;
 /// pro Befehl höchstens 64 KB (eine PRD-Zeile je 4-KB-Seite, 16 Zeilen)
 const MAXB: usize = 64 * 1024;
 
-unsafe fn r(a: u64) -> u32 {
-    read_volatile(a as *const u32)
+/// Volatile register access: in this file `a` is always ABAR (BAR5, mapped uncached by the PCI
+/// scan) plus a register offset of the HBA or of one port's block, or a word of the port's own
+/// DMA pages (command list, command table) – mapped, 4-aligned.
+fn r(a: u64) -> u32 {
+    // SAFETY: see above.
+    unsafe { read_volatile(a as *const u32) }
 }
-unsafe fn w(a: u64, v: u32) {
-    write_volatile(a as *mut u32, v)
+fn w(a: u64, v: u32) {
+    // SAFETY: as for `r`.
+    unsafe { write_volatile(a as *mut u32, v) }
 }
 
 /// Text aus IDENTIFY-Wörtern (Modell: 27–46, Seriennummer: 10–19): je Wort das höhere Byte zuerst
@@ -93,8 +98,8 @@ fn bind_irq(d: &PciDev, abar: u64) -> bool {
     }
     match LINE.bind(d, on_interrupt) {
         Ok((v, kind)) => {
-            // SAFETY: `abar` is the controller's mapped register block (BAR5); GHC.IE is set.
-            unsafe { w(abar + GHC, r(abar + GHC) | (1 << 1)) };
+            // GHC.IE on
+            w(abar + GHC, r(abar + GHC) | (1 << 1));
             crate::kprintln!("[ahci] {} vector {v:#x} for command completions", kind.name());
             true
         }
@@ -123,77 +128,76 @@ impl Disk {
     /// Waits for the command in slot 0 (with the interrupt when the controller has one).
     fn finished(&self) -> bool {
         let p = self.port;
-        // SAFETY: `p` is this disk's port register block inside the controller's mapped ABAR.
-        let over = || unsafe { r(p + P_CI) & 1 == 0 || r(p + P_IS) & IS_TFES != 0 };
+        let over = || r(p + P_CI) & 1 == 0 || r(p + P_IS) & IS_TFES != 0;
         let Some((hba_is, bit)) = self.irq else {
             return wait(over, 5000);
         };
         let done = LINE.wait(crate::arch::uptime_ms() + 5000, over);
         // acknowledged here, not in the handler: port first, then the controller's bit, so
         // that the next completion raises the interrupt again
-        // SAFETY: as above; `hba_is` is the interrupt status register of the same ABAR.
-        unsafe {
-            w(p + P_IS, r(p + P_IS));
-            w(hba_is, bit);
-        }
+        w(p + P_IS, r(p + P_IS));
+        w(hba_is, bit);
         done
     }
 
     /// ATA-Befehl über Slot 0 ausführen; `bytes` Daten vom Gerät nach `self.data`
     fn ata(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> Result<()> {
         let p = self.port;
+        if !wait(|| r(p + P_TFD) & 0x88 == 0, 1000) {
+            return Err("Laufwerk beschäftigt".into());
+        }
+        // Befehlstabelle: H2D-Register-FIS (Norm Abschnitt 4.2.3, SATA 10.5.6)
+        let mut fis = [0u8; 16];
+        fis[0] = 0x27;
+        fis[1] = 0x80;
+        fis[2] = cmd;
+        fis[4] = lba as u8;
+        fis[5] = (lba >> 8) as u8;
+        fis[6] = (lba >> 16) as u8;
+        fis[7] = 1 << 6;
+        fis[8] = (lba >> 24) as u8;
+        fis[9] = (lba >> 32) as u8;
+        fis[10] = (lba >> 40) as u8;
+        fis[12] = count as u8;
+        fis[13] = (count >> 8) as u8;
+        // SAFETY: `ctba` is this port's own command table page (DMA, 4096 bytes): the FIS and 16 PRD
+        // entries (0x80 + 256 bytes) lie in it, and no command runs (TFD was idle above).
         unsafe {
-            if !wait(|| r(p + P_TFD) & 0x88 == 0, 1000) {
-                return Err("Laufwerk beschäftigt".into());
-            }
-            // Befehlstabelle: H2D-Register-FIS (Norm Abschnitt 4.2.3, SATA 10.5.6)
             core::ptr::write_bytes(self.ctba as *mut u8, 0, 0x80 + 16 * 16);
-            let f = self.ctba as *mut u8;
-            *f = 0x27;
-            *f.add(1) = 0x80;
-            *f.add(2) = cmd;
-            *f.add(4) = lba as u8;
-            *f.add(5) = (lba >> 8) as u8;
-            *f.add(6) = (lba >> 16) as u8;
-            *f.add(7) = 1 << 6;
-            *f.add(8) = (lba >> 24) as u8;
-            *f.add(9) = (lba >> 32) as u8;
-            *f.add(10) = (lba >> 40) as u8;
-            *f.add(12) = count as u8;
-            *f.add(13) = (count >> 8) as u8;
-            // PRD-Tabelle: eine Zeile je 4-KB-Seite
-            let pages = bytes.div_ceil(4096).max(1);
-            for i in 0..pages {
-                let e = self.ctba + 0x80 + i as u64 * 16;
-                let a = self.data + i as u64 * 4096;
-                let n = (bytes - i * 4096).min(4096);
-                w(e, a as u32);
-                w(e + 4, (a >> 32) as u32);
-                w(e + 12, (n as u32 - 1) & 0x3f_ffff);
-            }
-            // Kopf in der Befehlsliste: FIS 5 Doppelwörter, W-Bit beim Schreiben, PRDTL
-            w(self.clb, 5 | if cmd == ATA_WRITE_DMA_EXT { 1 << 6 } else { 0 } | ((pages as u32) << 16));
-            w(self.clb + 4, 0);
-            w(self.clb + 8, self.ctba as u32);
-            w(self.clb + 12, (self.ctba >> 32) as u32);
-            w(p + P_IS, 0xffff_ffff);
-            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-            w(p + P_CI, 1);
-            let done = self.finished();
-            let tfd = r(p + P_TFD);
-            if !done {
-                return Err("Zeitüberschreitung".into());
-            }
-            if r(p + P_IS) & IS_TFES != 0 || tfd & 1 != 0 {
-                return Err(format!("ATA-Fehler (TFD {:#x})", tfd));
-            }
+            core::ptr::copy_nonoverlapping(fis.as_ptr(), self.ctba as *mut u8, fis.len());
+        }
+        // PRD-Tabelle: eine Zeile je 4-KB-Seite
+        let pages = bytes.div_ceil(4096).max(1);
+        for i in 0..pages {
+            let e = self.ctba + 0x80 + i as u64 * 16;
+            let a = self.data + i as u64 * 4096;
+            let n = (bytes - i * 4096).min(4096);
+            w(e, a as u32);
+            w(e + 4, (a >> 32) as u32);
+            w(e + 12, (n as u32 - 1) & 0x3f_ffff);
+        }
+        // Kopf in der Befehlsliste: FIS 5 Doppelwörter, W-Bit beim Schreiben, PRDTL
+        w(self.clb, 5 | if cmd == ATA_WRITE_DMA_EXT { 1 << 6 } else { 0 } | ((pages as u32) << 16));
+        w(self.clb + 4, 0);
+        w(self.clb + 8, self.ctba as u32);
+        w(self.clb + 12, (self.ctba >> 32) as u32);
+        w(p + P_IS, 0xffff_ffff);
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        w(p + P_CI, 1);
+        let done = self.finished();
+        let tfd = r(p + P_TFD);
+        if !done {
+            return Err("Zeitüberschreitung".into());
+        }
+        if r(p + P_IS) & IS_TFES != 0 || tfd & 1 != 0 {
+            return Err(format!("ATA-Fehler (TFD {:#x})", tfd));
         }
         Ok(())
     }
 }
 
 /// Port anhalten, Speicher zuweisen, wieder starten (Norm Abschnitt 10.1.2 / 10.3)
-unsafe fn port_init(dma: DmaDev, p: u64) -> Option<(u64, u64, u64)> {
+fn port_init(dma: DmaDev, p: u64) -> Option<(u64, u64, u64)> {
     w(p + P_CMD, r(p + P_CMD) & !CMD_ST);
     if !wait(|| r(p + P_CMD) & CMD_CR == 0, 500) {
         return None;
@@ -231,66 +235,66 @@ impl Driver for Drv {
     fn probe(&self, d: &PciDev) -> Result<()> {
         d.enable();
         let abar = d.bars[5].filter(|b| !b.io).ok_or("ABAR (BAR5) fehlt")?.addr;
-        unsafe {
-            // Controller zurücksetzen (GHC.HR), dann AHCI-Modus (Norm 10.4.3)
-            w(abar + GHC, r(abar + GHC) | (1 << 31));
-            w(abar + GHC, r(abar + GHC) | 1);
-            if !wait(|| r(abar + GHC) & 1 == 0, 1000) {
-                return Err("Controller-Reset hängt".into());
+        // Controller zurücksetzen (GHC.HR), dann AHCI-Modus (Norm 10.4.3)
+        w(abar + GHC, r(abar + GHC) | (1 << 31));
+        w(abar + GHC, r(abar + GHC) | 1);
+        if !wait(|| r(abar + GHC) & 1 == 0, 1000) {
+            return Err("Controller-Reset hängt".into());
+        }
+        w(abar + GHC, r(abar + GHC) | (1 << 31));
+        let irq = bind_irq(d, abar);
+        let pi = r(abar + PI);
+        let nports = (r(abar + CAP) & 0x1f) + 1;
+        let mut found = 0;
+        for i in 0..32u64 {
+            if pi & (1 << i) == 0 {
+                continue;
             }
-            w(abar + GHC, r(abar + GHC) | (1 << 31));
-            let irq = bind_irq(d, abar);
-            let pi = r(abar + PI);
-            let nports = (r(abar + CAP) & 0x1f) + 1;
-            let mut found = 0;
-            for i in 0..32u64 {
-                if pi & (1 << i) == 0 {
-                    continue;
-                }
-                let p = abar + 0x100 + i * 0x80;
-                // Laufwerk hochfahren (SUD) und auf die Verbindung warten (DET = 3)
-                w(p + P_CMD, r(p + P_CMD) | (1 << 1) | (1 << 2));
-                // leere Ports schnell überspringen: ohne Gerät bleibt DET 0
-                if !wait(|| r(p + P_SSTS) & 0xf != 0, 15) || !wait(|| r(p + P_SSTS) & 0xf == 3, 200) {
-                    continue;
-                }
-                let Some((clb, ctba, data)) = port_init(DmaDev::of(d), p) else {
-                    crate::kprintln!("[ahci] Port {i}: lässt sich nicht anhalten");
-                    continue;
-                };
-                // Signatur kommt mit dem ersten FIS vom Gerät (erst nach FRE gültig)
-                wait(|| r(p + P_SIG) != 0xffff_ffff, 500);
-                if r(p + P_SIG) != 0x0000_0101 {
-                    let sig = r(p + P_SIG);
-                    let what = if sig == 0xeb14_0101 { "CD/DVD-Laufwerk (ATAPI) – Treiber folgt" } else { "unbekanntes Gerät" };
-                    crate::kprintln!("[ahci] Port {i}: {what} (Signatur {sig:#x})");
-                    continue;
-                }
-                let irq = irq.then(|| {
-                    w(p + P_IE, PORT_IE);
-                    (abar + HBA_IS, 1u32 << i)
-                });
-                let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new() };
-                if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
-                    crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
-                    continue;
-                }
-                let id = core::slice::from_raw_parts(data as *const u16, 256);
-                disk.sectors = id[100] as u64 | (id[101] as u64) << 16 | (id[102] as u64) << 32 | (id[103] as u64) << 48;
-                if disk.sectors == 0 {
-                    disk.sectors = id[60] as u64 | (id[61] as u64) << 16;
-                }
-                let model = ata_text(&id[27..47]);
-                disk.serial = String::from(ata_text(&id[10..20]).trim());
-                let mut bl = BLOCK.lock();
-                disk.name = format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count());
-                crate::kprintln!("[ahci] {}: {}, {} MB (Port {i} von {nports})", disk.name, model.trim(), disk.sectors / 2048);
-                bl.push(Box::new(disk));
-                found += 1;
+            let p = abar + 0x100 + i * 0x80;
+            // Laufwerk hochfahren (SUD) und auf die Verbindung warten (DET = 3)
+            w(p + P_CMD, r(p + P_CMD) | (1 << 1) | (1 << 2));
+            // leere Ports schnell überspringen: ohne Gerät bleibt DET 0
+            if !wait(|| r(p + P_SSTS) & 0xf != 0, 15) || !wait(|| r(p + P_SSTS) & 0xf == 3, 200) {
+                continue;
             }
-            if found == 0 {
-                crate::kprintln!("[ahci] Controller {}: keine SATA-Laufwerke angeschlossen", d.id());
+            let Some((clb, ctba, data)) = port_init(DmaDev::of(d), p) else {
+                crate::kprintln!("[ahci] Port {i}: lässt sich nicht anhalten");
+                continue;
+            };
+            // Signatur kommt mit dem ersten FIS vom Gerät (erst nach FRE gültig)
+            wait(|| r(p + P_SIG) != 0xffff_ffff, 500);
+            if r(p + P_SIG) != 0x0000_0101 {
+                let sig = r(p + P_SIG);
+                let what = if sig == 0xeb14_0101 { "CD/DVD-Laufwerk (ATAPI) – Treiber folgt" } else { "unbekanntes Gerät" };
+                crate::kprintln!("[ahci] Port {i}: {what} (Signatur {sig:#x})");
+                continue;
             }
+            let irq = irq.then(|| {
+                w(p + P_IE, PORT_IE);
+                (abar + HBA_IS, 1u32 << i)
+            });
+            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new() };
+            if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
+                crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
+                continue;
+            }
+            // SAFETY: IDENTIFY completed into the first page of this port's DMA buffer `data`
+            // (512 bytes, page-aligned); the slice is read before the next command uses it.
+            let id = unsafe { core::slice::from_raw_parts(data as *const u16, 256) };
+            disk.sectors = id[100] as u64 | (id[101] as u64) << 16 | (id[102] as u64) << 32 | (id[103] as u64) << 48;
+            if disk.sectors == 0 {
+                disk.sectors = id[60] as u64 | (id[61] as u64) << 16;
+            }
+            let model = ata_text(&id[27..47]);
+            disk.serial = String::from(ata_text(&id[10..20]).trim());
+            let mut bl = BLOCK.lock();
+            disk.name = format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count());
+            crate::kprintln!("[ahci] {}: {}, {} MB (Port {i} von {nports})", disk.name, model.trim(), disk.sectors / 2048);
+            bl.push(Box::new(disk));
+            found += 1;
+        }
+        if found == 0 {
+            crate::kprintln!("[ahci] Controller {}: keine SATA-Laufwerke angeschlossen", d.id());
         }
         Ok(())
     }
@@ -310,6 +314,7 @@ impl BlockDev for Disk {
         for (i, chunk) in buf.chunks_mut(MAXB).enumerate() {
             let start = lba + (i * MAXB / 512) as u64;
             self.ata(ATA_READ_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;
+            // SAFETY: a chunk is at most MAXB = the 16 DMA pages of `data`; the command completed.
             unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
@@ -317,6 +322,7 @@ impl BlockDev for Disk {
     fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
         for (i, chunk) in buf.chunks(MAXB).enumerate() {
             let start = lba + (i * MAXB / 512) as u64;
+            // SAFETY: at most MAXB bytes into `data`; no command runs between two `ata` calls.
             unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len()) };
             self.ata(ATA_WRITE_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;
         }

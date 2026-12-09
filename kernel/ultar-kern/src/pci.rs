@@ -16,18 +16,18 @@ static ECAM_BUSES: AtomicU64 = AtomicU64::new(0);
 /// Liest die ACPI-Tabelle MCFG und bildet das ECAM-Fenster von Segment 0 ab (Gerätespeicher,
 /// ohne Zwischenspeicher). Vor `scan()` aufrufen. Gibt die Basis zurück (0 = kein ECAM).
 pub fn init_ecam(rsdp: u64) -> u64 {
-    // SICHERHEIT: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen, die im
-    // 1:1-abgebildeten Speicher liegen; MCFG-Einträge werden nur innerhalb der Tabellenlänge gelesen.
+    // SAFETY: `rsdp` is 0 or the firmware's RSDP (the caller passes `Boot::rsdp`); `find_table` reads
+    // only the ACPI tables, which lie in identity-mapped firmware memory.
     let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"MCFG") }) else {
         return 0;
     };
+    // SAFETY: the MCFG header (36 bytes) lies inside the table `find_table` found.
     let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
     let mut off = 44;
     while off + 16 <= len {
         // Eintrag: Basis u64, Segment u16, erster Bus u8, letzter Bus u8, reserviert u32
-        let base = unsafe { core::ptr::read_unaligned((t + off) as *const u64) };
-        let seg = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u16) };
-        let (first, last) = unsafe { (*((t + off + 10) as *const u8), *((t + off + 11) as *const u8)) };
+        // SAFETY: `off + 16 <= len`: the whole 16-byte entry lies inside the table (read unaligned).
+        let (base, seg, first, last) = unsafe { (core::ptr::read_unaligned((t + off) as *const u64), core::ptr::read_unaligned((t + off + 8) as *const u16), *((t + off + 10) as *const u8), *((t + off + 11) as *const u8)) };
         off += 16;
         if seg != 0 || base == 0 || last < first || base & 0xf_ffff != 0 {
             continue;
@@ -55,7 +55,7 @@ fn ecam_addr(b: u8, d: u8, f: u8, off: u16) -> Option<u64> {
 
 /// Erweiterter Konfigurationsraum lesen (0x000–0xFFF), `None` ohne ECAM.
 pub fn read32x(b: u8, d: u8, f: u8, off: u16) -> Option<u32> {
-    // SICHERHEIT: ecam_addr liefert nur Adressen im von init_ecam abgebildeten ECAM-Fenster
+    // SAFETY: ecam_addr liefert nur Adressen im von init_ecam abgebildeten ECAM-Fenster
     // (Gerätespeicher, PCD/PWT); 32-Bit-Zugriff auf 4-Byte-ausgerichtete Register, volatil.
     ecam_addr(b, d, f, off).map(|a| unsafe { core::ptr::read_volatile(a as *const u32) })
 }
@@ -65,7 +65,7 @@ pub fn read32x(b: u8, d: u8, f: u8, off: u16) -> Option<u32> {
 pub fn write32x(b: u8, d: u8, f: u8, off: u16, v: u32) -> bool {
     match ecam_addr(b, d, f, off) {
         Some(a) => {
-            // SICHERHEIT: wie read32x – nur im abgebildeten ECAM-Fenster, ausgerichtet, volatil.
+            // SAFETY: wie read32x – nur im abgebildeten ECAM-Fenster, ausgerichtet, volatil.
             unsafe { core::ptr::write_volatile(a as *mut u32, v) };
             true
         }
@@ -108,17 +108,31 @@ fn addr(b: u8, d: u8, f: u8, off: u8) -> u32 {
     0x8000_0000 | (b as u32) << 16 | (d as u32) << 11 | (f as u32) << 8 | (off as u32 & 0xfc)
 }
 
+/// Keeps the address/data pair of 0xCF8/0xCFC together: another core (or an interrupt on this
+/// one) between the two would read or write a different device's register.
+static CF8: spin::Mutex<()> = spin::Mutex::new(());
+
 pub fn read32(b: u8, d: u8, f: u8, off: u8) -> u32 {
-    unsafe {
-        outl(0xcf8, addr(b, d, f, off));
-        inl(0xcfc)
-    }
+    crate::apic::without_interrupts(|| {
+        let _pair = CF8.lock();
+        // SAFETY: 0xCF8/0xCFC are the PCI configuration mechanism #1 (else only `power` on its way down);
+        // `CF8` with interrupts off keeps the pair whole. A configuration read changes nothing.
+        unsafe {
+            outl(0xcf8, addr(b, d, f, off));
+            inl(0xcfc)
+        }
+    })
 }
 pub fn write32(b: u8, d: u8, f: u8, off: u8, v: u32) {
-    unsafe {
-        outl(0xcf8, addr(b, d, f, off));
-        outl(0xcfc, v);
-    }
+    crate::apic::without_interrupts(|| {
+        let _pair = CF8.lock();
+        // SAFETY: as for `read32`; what is written (command, BARs, capabilities) is the calling
+        // driver's own device.
+        unsafe {
+            outl(0xcf8, addr(b, d, f, off));
+            outl(0xcfc, v);
+        }
+    })
 }
 pub fn read16(b: u8, d: u8, f: u8, off: u8) -> u16 {
     (read32(b, d, f, off) >> ((off & 2) * 8)) as u16

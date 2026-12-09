@@ -4,6 +4,9 @@
 
 use core::ffi::c_void;
 
+mod datei;
+pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
+
 pub type Handle = *mut c_void;
 pub type Status = usize;
 
@@ -151,41 +154,58 @@ pub struct Boot {
 
 impl Boot {
     pub fn regions(&self) -> impl Iterator<Item = MemDesc> + '_ {
-        self.mem.chunks_exact(self.desc_size).map(|c| unsafe { core::ptr::read_unaligned(c.as_ptr() as *const MemDesc) })
+        // a descriptor shorter than `MemDesc` (UEFI forbids it) is passed over instead of read past its end
+        let whole = self.mem.chunks_exact(self.desc_size).filter(|c| c.len() >= core::mem::size_of::<MemDesc>());
+        // SAFETY: each chunk holds at least `size_of::<MemDesc>()` bytes of the memory map the firmware
+        // wrote (loader data, kept after ExitBootServices); read unaligned, `MemDesc` is plain data.
+        whole.map(|c| unsafe { core::ptr::read_unaligned(c.as_ptr() as *const MemDesc) })
     }
 }
 
-pub fn print(st: *mut SystemTable, s: &str) {
-    unsafe {
-        let out = (*st).con_out;
-        if out.is_null() {
-            return;
-        }
-        let mut buf = [0u16; 128];
-        let mut i = 0;
-        for c in s.encode_utf16() {
-            if c == b'\n' as u16 {
-                buf[i] = b'\r' as u16;
-                i += 1;
-            }
-            buf[i] = c;
+/// Text on the firmware's console.
+///
+/// # Safety
+/// `st` is the system table the firmware gave, before ExitBootServices (ConOut is valid then).
+// SAFETY: (contract) see `# Safety`; `buf` stays NUL-terminated and `i < buf.len() - 1` on each write.
+pub unsafe fn print(st: *mut SystemTable, s: &str) {
+    let out = (*st).con_out;
+    if out.is_null() {
+        return;
+    }
+    let mut buf = [0u16; 128];
+    let mut i = 0;
+    for c in s.encode_utf16() {
+        if c == b'\n' as u16 {
+            buf[i] = b'\r' as u16;
             i += 1;
-            if i >= buf.len() - 3 {
-                buf[i] = 0;
-                ((*out).output_string)(out, buf.as_ptr());
-                i = 0;
-            }
         }
-        buf[i] = 0;
-        ((*out).output_string)(out, buf.as_ptr());
+        buf[i] = c;
+        i += 1;
+        if i >= buf.len() - 3 {
+            buf[i] = 0;
+            ((*out).output_string)(out, buf.as_ptr());
+            i = 0;
+        }
     }
+    buf[i] = 0;
+    ((*out).output_string)(out, buf.as_ptr());
 }
 
+/// Entry `idx` of the boot services table (a function address).
+///
+/// # Safety
+/// As for [`print`]; `idx` is one of the `BS_*` indices (inside the table, UEFI 2.10 §4.4).
+// SAFETY: (contract) see `# Safety`.
 unsafe fn bs(st: *mut SystemTable, idx: usize) -> usize {
     (*(*st).boot).f[idx]
 }
 
 /// Alles Nötige von der Firmware holen und sie danach verlassen.
+///
+/// # Safety
+/// Once, from `efi_main`, with the handle and table the firmware gave; afterwards no boot service
+/// may be used any more (the firmware's memory map is the kernel's then).
+// SAFETY: (contract) see `# Safety`; each function pointer is transmuted to its UEFI 2.10 signature.
 pub unsafe fn take_over(image: Handle, st: *mut SystemTable) -> Boot {
     // Wachhund der Firmware aus (sonst Neustart nach 5 Minuten)
     let wd: extern "efiapi" fn(usize, u64, usize, *const u16) -> Status = core::mem::transmute(bs(st, BS_SET_WATCHDOG));
@@ -287,6 +307,11 @@ fn u16z(s: &str, buf: &mut [u16; 64]) -> *const u16 {
     buf.as_ptr()
 }
 
+/// The protocol `g` of handle `h` (HandleProtocol); null if it has none.
+///
+/// # Safety
+/// As for [`print`]; `h` is a handle the firmware gave.
+// SAFETY: (contract) see `# Safety`; HandleProtocol has the signature written here (UEFI 2.10 §7.3).
 unsafe fn protokoll(st: *mut SystemTable, h: Handle, g: &Guid) -> *mut c_void {
     let hp: extern "efiapi" fn(Handle, *const Guid, *mut *mut c_void) -> Status = core::mem::transmute(bs(st, BS_HANDLE_PROTOCOL));
     let mut p: *mut c_void = core::ptr::null_mut();
@@ -297,6 +322,10 @@ unsafe fn protokoll(st: *mut SystemTable, h: Handle, g: &Guid) -> *mut c_void {
 }
 
 /// Gibt es die Datei auf dem Dateisystem dieses Geräts?
+///
+/// # Safety
+/// As for [`protokoll`].
+// SAFETY: (contract) see `# Safety`; every protocol pointer is checked for null before use.
 unsafe fn datei_da(st: *mut SystemTable, h: Handle, pfad: &str) -> bool {
     let fs = protokoll(st, h, &SIMPLE_FS_GUID) as *mut SimpleFs;
     if fs.is_null() {
@@ -317,6 +346,10 @@ unsafe fn datei_da(st: *mut SystemTable, h: Handle, pfad: &str) -> bool {
 }
 
 /// Gerätepfad bis zum ersten Datenträger-Knoten (Typ 4 = Medium/Partition): kennzeichnet die Platte
+///
+/// # Safety
+/// As for [`protokoll`]; the firmware's device path ends with an end node (type 0x7F).
+// SAFETY: (contract) see `# Safety`; the walk stops at the end or a media node, or after 4 KiB.
 unsafe fn platten_praefix(st: *mut SystemTable, h: Handle) -> Option<(*const u8, usize)> {
     let dp = protokoll(st, h, &DEVICE_PATH_GUID) as *const u8;
     if dp.is_null() {
@@ -334,6 +367,11 @@ unsafe fn platten_praefix(st: *mut SystemTable, h: Handle) -> Option<(*const u8,
     Some((dp, len))
 }
 
+/// Whether two handles lie on the same disk (same device path up to the media node).
+///
+/// # Safety
+/// As for [`platten_praefix`].
+// SAFETY: (contract) see `# Safety`; both slices are the prefixes `platten_praefix` measured.
 unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
     match (platten_praefix(st, a), platten_praefix(st, b)) {
         (Some((pa, la)), Some((pb, lb))) => la == lb && core::slice::from_raw_parts(pa, la) == core::slice::from_raw_parts(pb, lb),
@@ -347,6 +385,9 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 /// vom Installationsmedium gestartet (Datei \ultar-installer auf der eigenen Startpartition)
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// # Safety
+/// As for [`take_over`], but before it: boot services are still valid.
+// SAFETY: (contract) see `# Safety`; the new device path is built on the stack inside its 2 KiB.
 pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
     let li = protokoll(st, image, &LOADED_IMAGE_GUID);
     if li.is_null() {
@@ -442,97 +483,7 @@ pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
     print(st, "Start der installierten Platte fehlgeschlagen – Installation\n");
 }
 
-/// The load options this image was started with (UTF-16 units, as the parent set them), copied
-/// into `out`; empty when there are none.
-// SAFETY: callers pass the image handle and system table the firmware gave and call it before
-// ExitBootServices (boot services and the loaded image protocol are valid then).
-pub unsafe fn load_options(image: Handle, st: *mut SystemTable, out: &mut [u16]) -> usize {
-    let li = protokoll(st, image, &LOADED_IMAGE_GUID) as *const u8;
-    if li.is_null() {
-        return 0;
-    }
-    // SAFETY: EFI_LOADED_IMAGE_PROTOCOL (UEFI 2.10 §9.1): LoadOptionsSize (u32) at offset 48,
-    // LoadOptions (pointer) at offset 56; the firmware keeps both valid while the image runs.
-    let size = core::ptr::read_unaligned(li.add(48) as *const u32) as usize;
-    let ptr = core::ptr::read_unaligned(li.add(56) as *const *const u16);
-    if ptr.is_null() {
-        return 0;
-    }
-    let n = (size / 2).min(out.len());
-    for (i, slot) in out.iter_mut().take(n).enumerate() {
-        // SAFETY: inside the LoadOptionsSize bytes the firmware gave (n ≤ size / 2).
-        *slot = core::ptr::read_unaligned(ptr.add(i));
-    }
-    n
-}
-
 static RT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-
-/// Systemsprache von der eigenen Startpartition (\ultar\sprache: ar/de/en) – noch vor ExitBootServices,
-/// damit schon das erste Bild in der gewählten Sprache erscheint.
-pub unsafe fn sprache_lesen(image: Handle, st: *mut SystemTable) -> Option<u8> {
-    let mut buf = [0u8; 16];
-    let n = datei_lesen(image, st, "\\ultar\\sprache", &mut buf)?;
-    let s = core::str::from_utf8(&buf[..n.min(buf.len())]).ok()?;
-    crate::sprache::aus_code(s)
-}
-
-/// Liest bis zu `buf.len()` Bytes der Datei `pfad` (UEFI-Pfad) der eigenen Startpartition – vor
-/// ExitBootServices; liefert die Zahl der gelesenen Bytes.
-// SAFETY: (Aufrufer) nur in der Firmware-Phase, mit `image`/`st` so, wie die Firmware sie übergab.
-pub unsafe fn datei_lesen(image: Handle, st: *mut SystemTable, pfad: &str, buf: &mut [u8]) -> Option<usize> {
-    let li = protokoll(st, image, &LOADED_IMAGE_GUID);
-    if li.is_null() {
-        return None;
-    }
-    let eigenes = *((li as *const u8).add(24) as *const Handle);
-    let fs = protokoll(st, eigenes, &SIMPLE_FS_GUID) as *mut SimpleFs;
-    if fs.is_null() {
-        return None;
-    }
-    let mut root: *mut FileProto = core::ptr::null_mut();
-    if ((*fs).open_volume)(fs, &mut root) != 0 || root.is_null() {
-        return None;
-    }
-    let mut b = [0u16; 64];
-    let mut f: *mut FileProto = core::ptr::null_mut();
-    let mut erg = None;
-    if ((*root).open)(root, &mut f, u16z(pfad, &mut b), 1, 0) == 0 && !f.is_null() {
-        let mut n = buf.len();
-        if ((*f).read)(f, &mut n, buf.as_mut_ptr() as *mut c_void) == 0 {
-            erg = Some(n.min(buf.len()));
-        }
-        ((*f).close)(f);
-    }
-    ((*root).close)(root);
-    erg
-}
-
-/// Writes `data` at the start of the file `pfad` (UEFI path) of the own start partition, created
-/// when missing (its folder must exist) – before ExitBootServices. Whether all bytes were written.
-// SAFETY: (Aufrufer) nur in der Firmware-Phase, mit `image`/`st` so, wie die Firmware sie übergab.
-pub unsafe fn datei_schreiben(image: Handle, st: *mut SystemTable, pfad: &str, data: &[u8]) -> bool {
-    let li = protokoll(st, image, &LOADED_IMAGE_GUID);
-    if li.is_null() {
-        return false;
-    }
-    let eigenes = *((li as *const u8).add(24) as *const Handle);
-    let fs = protokoll(st, eigenes, &SIMPLE_FS_GUID) as *mut SimpleFs;
-    let mut root: *mut FileProto = core::ptr::null_mut();
-    if fs.is_null() || ((*fs).open_volume)(fs, &mut root) != 0 || root.is_null() {
-        return false;
-    }
-    let mut b = [0u16; 64];
-    let mut f: *mut FileProto = core::ptr::null_mut();
-    let mut ok = false; // mode: EFI_FILE_MODE_READ | WRITE | CREATE (UEFI 2.10 §13.5.2)
-    if ((*root).open)(root, &mut f, u16z(pfad, &mut b), 0x8000_0000_0000_0003, 0) == 0 && !f.is_null() {
-        let mut n = data.len();
-        ok = ((*f).write)(f, &mut n, data.as_ptr() as *const c_void) == 0 && n == data.len();
-        ok &= ((*f).close)(f) == 0; // closing flushes the file to the medium
-    }
-    ((*root).close)(root);
-    ok
-}
 
 pub fn set_runtime(rt: *mut RuntimeServices) {
     RT.store(rt as usize, core::sync::atomic::Ordering::Relaxed);
@@ -545,6 +496,11 @@ pub fn runtime() -> *mut RuntimeServices {
 /// Neustart (0) oder Ausschalten (2) über die Laufzeitdienste der Firmware. Nur über `power` aufrufen:
 /// dort laufen Kern-Seitentabelle und gesperrte Unterbrechungen voraus. Kehrt zurück, wenn die Firmware
 /// den Wunsch nicht ausführt.
+///
+/// # Safety
+/// `rt` is null or the firmware's runtime services table; kernel page table loaded and interrupts off
+/// (`power::vorbereiten`), so the firmware finds its runtime mappings.
+// SAFETY: (contract) see `# Safety`; ResetSystem has the signature written here (UEFI 2.10 §8.5.1).
 pub unsafe fn reset(rt: *mut RuntimeServices, kind: u32) {
     if rt.is_null() {
         return;

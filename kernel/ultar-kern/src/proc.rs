@@ -236,7 +236,10 @@ pub enum Wait {
 
 /// Gemeinsam genutzter Zustand (Fäden einer Gruppe teilen ihn). Zugriff nur unter der Sperre `PROCS`.
 pub struct Shared<T>(Arc<core::cell::UnsafeCell<T>>);
+// SAFETY: a `Shared` lives only in a `Proc`, and every `Proc` lives in `PROCS`: whoever reaches the
+// value holds that lock, so moving or sharing the handle between cores never gives two cores access.
 unsafe impl<T> Send for Shared<T> {}
+// SAFETY: as for `Send` – access goes through `PROCS` (one core at a time).
 unsafe impl<T> Sync for Shared<T> {}
 impl<T> Shared<T> {
     pub fn new(t: T) -> Shared<T> {
@@ -254,11 +257,15 @@ impl<T> Clone for Shared<T> {
 impl<T> core::ops::Deref for Shared<T> {
     type Target = T;
     fn deref(&self) -> &T {
+        // SAFETY: the cell lives as long as the `Arc`; the caller holds `PROCS` (see `Shared`), so no
+        // `&mut` from `deref_mut` of a sibling thread's handle exists at the same time.
         unsafe { &*self.0.get() }
     }
 }
 impl<T> core::ops::DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: as for `deref`: under `PROCS` only one handle of the group is worked with at a
+        // time, and `&mut self` of the `Proc` keeps this one from being borrowed twice.
         unsafe { &mut *self.0.get() }
     }
 }
@@ -465,8 +472,7 @@ fn sched_ctx() -> *mut u64 {
 
 /// Prüfen, ob der Kern selbst im Fenster für fest gebundene Programme liegt (dann nur PIE-Programme)
 pub fn check_window() {
-    let rsp: u64;
-    unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
+    let rsp = crate::arch::stack_pointer();
     let code = check_window as *const () as usize as u64;
     let bad = |a: u64| (USER_LOW..USER_LOW_END).contains(&a);
     if bad(rsp) || bad(code) {
@@ -483,6 +489,8 @@ pub fn read_user(sp: &AddrSpace, va: u64, len: usize) -> Option<Vec<u8>> {
     while out.len() < len {
         let (pa, _) = sp.translate(a)?;
         let n = (4096 - (a & 0xfff) as usize).min(len - out.len());
+        // SAFETY: `translate` gave a present user page (U) of this address space; `n` stays inside that
+        // page and RAM is identity-mapped. Only the core holding the space's mark changes it (mark.rs).
         out.extend_from_slice(unsafe { core::slice::from_raw_parts(pa as *const u8, n) });
         a += n as u64;
     }
@@ -498,6 +506,8 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
             return false;
         }
         let n = (4096 - (a & 0xfff) as usize).min(data.len() - off);
+        // SAFETY: as in `read_user`, and the page is writable for the program (`w`); a user page is
+        // never kernel data, so `data` (kernel memory) cannot overlap it.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), pa as *mut u8, n) };
         off += n;
     }
@@ -509,6 +519,7 @@ pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
     let mut a = va;
     loop {
         let (pa, _) = sp.translate(a)?;
+        // SAFETY: one byte of a present user page `translate` gave (identity-mapped, see `read_user`).
         let b = unsafe { *(pa as *const u8) };
         if b == 0 {
             break;
@@ -563,6 +574,9 @@ fn copy_to(sp: &mut AddrSpace, va: u64, data: &[u8], writable: bool, exec: bool)
         let page = a & !0xfff;
         let pa = sp.map(page, writable, exec).ok_or(NO_MEMORY)?;
         let n = ((page + 4096).min(end) - a) as usize;
+        // SAFETY: `va` lies in a user window (checked by the callers); `map` gave the frame for `page`
+        // (identity-mapped); `a - page
+        // + n <= 4096` keeps the copy inside it, and `data` is kernel memory, never this user page.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), (pa + (a - page)) as *mut u8, n) };
         off += n;
         a += n as u64;
@@ -865,12 +879,12 @@ pub fn hintergrund_schritt() {
             break;
         }
     }
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
 }
 
 /// nur den Vordergrund beenden (Strg+C doppelt): Hintergrund-Dienste laufen weiter
 fn kill_vordergrund() {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     let mut ps = PROCS.lock();
     let bg = HINTERGRUND.lock().clone();
     let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid && !ist_hintergrund(&ps, p, &bg)).map(|p| p.tgid).collect();
@@ -1071,6 +1085,8 @@ fn run_one() -> Option<bool> {
         let fp = (top - core::mem::size_of::<TrapFrame>() as u64) & !63;
         p.state = State::Running(cpu);
         p.on_cpu = true;
+        // SAFETY: `fp` lies 64-aligned inside the thread's own kernel stack (below `kstack_top`), which
+        // no one uses while it is not running (`on_cpu` was false); the MSRs exist on x86_64.
         unsafe {
             core::ptr::write(fp as *mut TrapFrame, (*p.frame).clone());
             core::arch::asm!("cli");
@@ -1095,10 +1111,10 @@ fn run_one() -> Option<bool> {
         nap::picked(&ps, i);
         fp
     };
+    // SAFETY: `fp` holds a complete frame on the thread's kernel stack (written above, interrupts off);
+    // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
-    unsafe {
-        core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4());
-    }
+    crate::arch::kernel_cr3();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1156,7 +1172,7 @@ fn run_one() -> Option<bool> {
             crate::kprintln!("[proc] {name} (pid {pid}): kernel stack deeper than {} KiB{}", KSTACK_DEEP / 1024, if over { " – OVERFLOW" } else { "" });
         }
     }
-    unsafe { core::arch::asm!("sti") };
+    crate::arch::sti();
     Some(true)
 }
 
@@ -1189,7 +1205,7 @@ pub fn run_all() {
             idle();
         }
     }
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
 }
 
 /// Nothing to run on this core: sleep until the next interrupt – soon if threads wait for the GPU.
@@ -1207,8 +1223,7 @@ fn idle() {
     }
     // the pictures of a USB dock's screens are the work of a core with nothing else to do (no
     // interrupt in between: its handlers want the same locks; `hlt` below lets them in again)
-    // SAFETY: masks interrupts on this core until the `sti` below; no memory is touched.
-    unsafe { core::arch::asm!("cli") };
+    crate::arch::cli();
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
     crate::apic::set_idle(true);
@@ -1400,7 +1415,7 @@ fn reap_orphans() {
 }
 
 pub fn kill_all() {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     let mut ps = PROCS.lock();
     let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid).map(|p| p.tgid).collect();
     for g in groups {
@@ -1429,6 +1444,8 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             }
         }
     }
+    // SAFETY: runs on the thread's kernel stack, entered through `ultar_resume` on this core, so
+    // `sched_ctx` holds this core's scheduler stack; no lock is held (the block above dropped it).
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
@@ -1502,7 +1519,7 @@ fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
 
 /// Faden nach Linux-Regeln beenden; `group`: exit_group (alle Fäden)
 pub fn exit_thread(status: i32, group: bool) -> ! {
-    unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
+    crate::arch::kernel_cr3();
     {
         let mut ps = PROCS.lock();
         let me = current();
@@ -1526,6 +1543,8 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
             }
         }
     }
+    // SAFETY: as in `switch_out`: on the thread's kernel stack, entered through `ultar_resume` on this
+    // core; `PROCS` was dropped at the end of the block above.
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 

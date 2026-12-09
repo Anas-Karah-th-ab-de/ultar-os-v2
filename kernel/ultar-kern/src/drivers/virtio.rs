@@ -44,25 +44,38 @@ pub const F_VERSION_1: u64 = 1 << 32;
 /// that offers it refuses FEATURES_OK without it (QEMU `iommu_platform=on`).
 const F_ACCESS_PLATFORM: u64 = 1 << 33;
 
-unsafe fn w8(a: u64, v: u8) {
-    write_volatile(a as *mut u8, v)
+/// Volatile access of width `T` at `a`. Every `a` in this file is built from a capability window
+/// of the device (`Transport::new`: BAR address + offset, mapped uncached by the PCI scan) or from
+/// a queue page (`dma_alloc` in `queue`, identity-mapped): `Transport` and `Queue` keep those bases
+/// private and index the queue pages modulo `size` (every driver asks for at most 64 entries,
+/// which fit in one page each: `debug_assert` in `queue`).
+fn rd<T: Copy>(a: u64) -> T {
+    // SAFETY: see above – a mapped, naturally aligned register or queue field of this device.
+    unsafe { read_volatile(a as *const T) }
 }
-unsafe fn r8(a: u64) -> u8 {
-    read_volatile(a as *const u8)
+fn wr<T: Copy>(a: u64, v: T) {
+    // SAFETY: as for `rd`.
+    unsafe { write_volatile(a as *mut T, v) }
 }
-unsafe fn w16(a: u64, v: u16) {
-    write_volatile(a as *mut u16, v)
+fn w8(a: u64, v: u8) {
+    wr(a, v)
 }
-unsafe fn r16(a: u64) -> u16 {
-    read_volatile(a as *const u16)
+fn r8(a: u64) -> u8 {
+    rd(a)
 }
-unsafe fn w32(a: u64, v: u32) {
-    write_volatile(a as *mut u32, v)
+fn w16(a: u64, v: u16) {
+    wr(a, v)
 }
-unsafe fn r32(a: u64) -> u32 {
-    read_volatile(a as *const u32)
+fn r16(a: u64) -> u16 {
+    rd(a)
 }
-unsafe fn w64(a: u64, v: u64) {
+fn w32(a: u64, v: u32) {
+    wr(a, v)
+}
+fn r32(a: u64) -> u32 {
+    rd(a)
+}
+fn w64(a: u64, v: u64) {
     w32(a, v as u32);
     w32(a + 4, (v >> 32) as u32);
 }
@@ -101,80 +114,73 @@ impl Transport {
 
     /// Zurücksetzen, Merkmale aushandeln. Liefert die angenommenen Merkmale.
     pub fn negotiate(&self, wanted: u64) -> crate::driver::Result<u64> {
-        unsafe {
-            let c = self.common;
-            w8(c + 20, 0);
-            let mut n = 0;
-            while r8(c + 20) != 0 && n < 1_000_000 {
-                n += 1;
-            }
-            w8(c + 20, ST_ACK);
-            w8(c + 20, ST_ACK | ST_DRIVER);
-            w32(c, 0);
-            let lo = r32(c + 4) as u64;
-            w32(c, 1);
-            let hi = r32(c + 4) as u64;
-            let dev = lo | hi << 32;
-            let take = dev & (wanted | F_VERSION_1 | F_ACCESS_PLATFORM);
-            if take & F_VERSION_1 == 0 {
-                return Err("Gerät kann virtio 1.0 nicht".into());
-            }
-            w32(c + 8, 0);
-            w32(c + 12, take as u32);
-            w32(c + 8, 1);
-            w32(c + 12, (take >> 32) as u32);
-            w8(c + 20, ST_ACK | ST_DRIVER | ST_FEATURES_OK);
-            if r8(c + 20) & ST_FEATURES_OK == 0 {
-                return Err("Merkmale abgelehnt".into());
-            }
-            Ok(take)
+        let c = self.common;
+        w8(c + 20, 0);
+        let mut n = 0;
+        while r8(c + 20) != 0 && n < 1_000_000 {
+            n += 1;
         }
+        w8(c + 20, ST_ACK);
+        w8(c + 20, ST_ACK | ST_DRIVER);
+        w32(c, 0);
+        let lo = r32(c + 4) as u64;
+        w32(c, 1);
+        let hi = r32(c + 4) as u64;
+        let dev = lo | hi << 32;
+        let take = dev & (wanted | F_VERSION_1 | F_ACCESS_PLATFORM);
+        if take & F_VERSION_1 == 0 {
+            return Err("Gerät kann virtio 1.0 nicht".into());
+        }
+        w32(c + 8, 0);
+        w32(c + 12, take as u32);
+        w32(c + 8, 1);
+        w32(c + 12, (take >> 32) as u32);
+        w8(c + 20, ST_ACK | ST_DRIVER | ST_FEATURES_OK);
+        if r8(c + 20) & ST_FEATURES_OK == 0 {
+            return Err("Merkmale abgelehnt".into());
+        }
+        Ok(take)
     }
 
     pub fn queue(&self, idx: u16, max: u16) -> crate::driver::Result<Queue> {
-        unsafe {
-            let c = self.common;
-            w16(c + 22, idx);
-            let size = r16(c + 24).min(max);
-            if size == 0 {
-                return Err(alloc::format!("Warteschlange {idx} fehlt"));
-            }
-            w16(c + 24, size);
-            let n = size as u64;
-            let desc = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
-            let avail = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
-            let used = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
-            debug_assert!(16 * n <= PAGE && 8 * n + 6 <= PAGE);
-            w64(c + 32, desc);
-            w64(c + 40, avail);
-            w64(c + 48, used);
-            let noff = r16(c + 30) as u64;
-            w16(c + 28, 1);
-            Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0 })
+        let c = self.common;
+        w16(c + 22, idx);
+        let size = r16(c + 24).min(max);
+        if size == 0 {
+            return Err(alloc::format!("Warteschlange {idx} fehlt"));
         }
+        w16(c + 24, size);
+        let n = size as u64;
+        let desc = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
+        let avail = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
+        let used = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
+        debug_assert!(16 * n <= PAGE && 8 * n + 6 <= PAGE);
+        w64(c + 32, desc);
+        w64(c + 40, avail);
+        w64(c + 48, used);
+        let noff = r16(c + 30) as u64;
+        w16(c + 28, 1);
+        Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0 })
     }
 
     /// Device reset (status 0): the device stops using every queue. `false`: it did not confirm.
     pub fn reset(&self) -> bool {
-        // SAFETY: `common` is the device's common configuration in an identity-mapped BAR.
-        unsafe {
-            w8(self.common + 20, 0);
-            let mut n = 0;
-            while r8(self.common + 20) != 0 && n < 1_000_000 {
-                n += 1;
-            }
-            r8(self.common + 20) == 0
+        w8(self.common + 20, 0);
+        let mut n = 0;
+        while r8(self.common + 20) != 0 && n < 1_000_000 {
+            n += 1;
         }
+        r8(self.common + 20) == 0
     }
 
     pub fn ready(&self) {
-        unsafe { w8(self.common + 20, ST_ACK | ST_DRIVER | ST_FEATURES_OK | ST_DRIVER_OK) }
+        w8(self.common + 20, ST_ACK | ST_DRIVER | ST_FEATURES_OK | ST_DRIVER_OK)
     }
     pub fn dev_r8(&self, off: u64) -> u8 {
-        unsafe { r8(self.device + off) }
+        r8(self.device + off)
     }
     pub fn dev_r32(&self, off: u64) -> u32 {
-        unsafe { r32(self.device + off) }
+        r32(self.device + off)
     }
 }
 
@@ -200,55 +206,49 @@ impl Queue {
     /// Kette von Puffern einstellen; liefert den Kopf-Index
     pub fn submit(&mut self, bufs: &[Buf]) -> u16 {
         let head = self.free_head;
-        unsafe {
-            for (i, b) in bufs.iter().enumerate() {
-                let di = (head as usize + i) % self.size as usize;
-                let d = self.desc + di as u64 * 16;
-                w64(d, b.addr);
-                w32(d + 8, b.len);
-                let mut flags = if b.write { 2 } else { 0 };
-                if i + 1 < bufs.len() {
-                    flags |= 1;
-                }
-                w16(d + 12, flags);
-                w16(d + 14, ((di + 1) % self.size as usize) as u16);
+        for (i, b) in bufs.iter().enumerate() {
+            let di = (head as usize + i) % self.size as usize;
+            let d = self.desc + di as u64 * 16;
+            w64(d, b.addr);
+            w32(d + 8, b.len);
+            let mut flags = if b.write { 2 } else { 0 };
+            if i + 1 < bufs.len() {
+                flags |= 1;
             }
-            self.free_head = ((head as usize + bufs.len()) % self.size as usize) as u16;
-            let aidx = r16(self.avail + 2);
-            w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
-            fence(Ordering::SeqCst);
-            w16(self.avail + 2, aidx.wrapping_add(1));
-            fence(Ordering::SeqCst);
+            w16(d + 12, flags);
+            w16(d + 14, ((di + 1) % self.size as usize) as u16);
         }
+        self.free_head = ((head as usize + bufs.len()) % self.size as usize) as u16;
+        let aidx = r16(self.avail + 2);
+        w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
+        fence(Ordering::SeqCst);
+        w16(self.avail + 2, aidx.wrapping_add(1));
+        fence(Ordering::SeqCst);
         head
     }
     /// Bereits beschriebenen Deskriptor erneut anbieten (Empfangspuffer nach dem Abholen)
     pub fn resubmit(&mut self, head: u16) {
-        unsafe {
-            let aidx = r16(self.avail + 2);
-            w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
-            fence(Ordering::SeqCst);
-            w16(self.avail + 2, aidx.wrapping_add(1));
-            fence(Ordering::SeqCst);
-        }
+        let aidx = r16(self.avail + 2);
+        w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
+        fence(Ordering::SeqCst);
+        w16(self.avail + 2, aidx.wrapping_add(1));
+        fence(Ordering::SeqCst);
     }
     pub fn kick(&self) {
-        unsafe { w16(self.notify, self.idx) }
+        w16(self.notify, self.idx)
     }
     /// Fertige Anfrage abholen: (Kopf-Index, geschriebene Länge)
     pub fn poll(&mut self) -> Option<(u16, u32)> {
-        unsafe {
-            fence(Ordering::SeqCst);
-            let uidx = r16(self.used + 2);
-            if uidx == self.last_used {
-                return None;
-            }
-            let e = self.used + 4 + (self.last_used % self.size) as u64 * 8;
-            let id = r32(e) as u16;
-            let len = r32(e + 4);
-            self.last_used = self.last_used.wrapping_add(1);
-            Some((id, len))
+        fence(Ordering::SeqCst);
+        let uidx = r16(self.used + 2);
+        if uidx == self.last_used {
+            return None;
         }
+        let e = self.used + 4 + (self.last_used % self.size) as u64 * 8;
+        let id = r32(e) as u16;
+        let len = r32(e + 4);
+        self.last_used = self.last_used.wrapping_add(1);
+        Some((id, len))
     }
     /// Waits (up to `ms`) for the request with head `head`; completions of other heads are stale
     /// (a request whose wait ran out earlier) and are passed over, so a late completion can never

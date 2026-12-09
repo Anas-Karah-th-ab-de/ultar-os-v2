@@ -36,6 +36,8 @@ fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
 
 /// „Read Byte“: Register `reg` des Geräts an Adresse `adr` (7 Bit)
 fn lies_byte(b: u16, adr: u8, reg: u8) -> Option<u8> {
+    // SAFETY: `b` is the SMBus host's I/O base (`probe`: BAR4 of the D31:F3 function, an I/O BAR);
+    // the registers written are only its own host status/control/command/address (ICH9 §17.2).
     unsafe {
         if !wait(|| inb(b + STS) & 1 == 0, 20) {
             outb(b + CNT, 0x02); // laufende Übertragung abbrechen (KILL)

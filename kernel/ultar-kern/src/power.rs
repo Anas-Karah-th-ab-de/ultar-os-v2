@@ -26,26 +26,55 @@ pub fn optionen() {
     }
 }
 
+/// 16-bit port write.
+///
+/// # Safety
+/// `port` is an ACPI PM register named by the FADT or a known power-off port of an emulator, and
+/// the machine is on its way down (`vorbereiten` ran).
+// SAFETY: (contract) see `# Safety`; `out` touches no memory.
 unsafe fn outw(port: u16, v: u16) {
     core::arch::asm!("out dx, ax", in("dx") port, in("ax") v, options(nomem, nostack, preserves_flags));
 }
+/// 16-bit port read.
+///
+/// # Safety
+/// As for [`outw`].
+// SAFETY: (contract) see `# Safety`; `in` touches no memory.
 unsafe fn inw(port: u16) -> u16 {
     let v: u16;
     core::arch::asm!("in ax, dx", in("dx") port, out("ax") v, options(nomem, nostack, preserves_flags));
     v
 }
 
+/// Reads of ACPI table memory (FADT, DSDT).
+///
+/// # Safety
+/// `a` lies in (or a few bytes behind) a table `acpi::find_table` found, i.e. in firmware memory
+/// the kernel's identity map covers; the kernel's page table is loaded (`vorbereiten`), so no
+/// user window hides it.
+// SAFETY: (contract) see `# Safety`.
 unsafe fn r8(a: u64) -> u8 {
     core::ptr::read_volatile(a as *const u8)
 }
+/// # Safety
+/// As for [`r8`].
+// SAFETY: (contract) see `# Safety` of `r8`; read unaligned (ACPI packs its fields).
 unsafe fn r32(a: u64) -> u32 {
     core::ptr::read_unaligned(a as *const u32)
 }
+/// # Safety
+/// As for [`r8`].
+// SAFETY: (contract) see `# Safety` of `r8`; read unaligned (ACPI packs its fields).
 unsafe fn r64(a: u64) -> u64 {
     core::ptr::read_unaligned(a as *const u64)
 }
 
 /// Unterbrechungen aus, Seitentabelle des Kerns (volle 1:1-Abbildung) laden
+///
+/// # Safety
+/// Only on the way to restart or power-off: afterwards interrupts stay off and nothing returns to
+/// a program.
+// SAFETY: (contract) see `# Safety`; the kernel table maps everything the kernel uses (`arch::kernel_cr3`).
 unsafe fn vorbereiten() {
     core::arch::asm!("cli");
     // the data key does not survive the power-off or restart in memory
@@ -65,12 +94,20 @@ fn warte(ms: u64) {
 }
 
 /// FADT mit Länge
+///
+/// # Safety
+/// After `vorbereiten` (kernel page table); `RSDP` is 0 or the firmware's RSDP (`init`).
+// SAFETY: (contract) see `# Safety` and `acpi::find_table`.
 unsafe fn fadt() -> Option<(u64, u32)> {
     let f = crate::acpi::find_table(RSDP.load(Ordering::Relaxed), b"FACP")?;
     Some((f, r32(f + 4)))
 }
 
 /// Adresse aus einer Generic Address Structure (Port-Raum) oder der alten 32-Bit-Angabe
+///
+/// # Safety
+/// `f`/`len` from [`fadt`]; `alt + 4` and `gas + 12` lie inside the FADT's fixed part.
+// SAFETY: (contract) see `# Safety`; the GAS is read only when `len` covers it.
 unsafe fn port(f: u64, len: u32, alt: u64, gas: u64) -> u16 {
     let a = r32(f + alt) as u16;
     if a != 0 {
@@ -86,6 +123,8 @@ unsafe fn port(f: u64, len: u32, alt: u64, gas: u64) -> u16 {
 pub fn firmware_fehler() -> bool {
     match IN_FIRMWARE.swap(0, Ordering::Relaxed) {
         0 => false,
+        // SAFETY: a fault inside the firmware's ResetSystem during a restart: the machine is to restart
+        // anyway, and nothing runs on after the triple fault.
         2 => unsafe { dreifachfehler() },
         _ => {
             crate::kprintln!("\n{}", crate::sprache::t("aus_von_hand"));
@@ -95,6 +134,10 @@ pub fn firmware_fehler() -> bool {
 }
 
 /// UEFI ResetSystem (0 = kalt neu starten, 2 = aus), korrekt aufgerufen: Kern-Seitentabelle, Unterbrechungen aus
+///
+/// # Safety
+/// After `vorbereiten`, as `efi::reset` asks (kernel page table, interrupts off).
+// SAFETY: (contract) see `# Safety`; a null runtime table is refused.
 unsafe fn firmware(kind: u32) {
     let rt = crate::efi::runtime();
     if rt.is_null() {
@@ -106,6 +149,11 @@ unsafe fn firmware(kind: u32) {
     IN_FIRMWARE.store(0, Ordering::Relaxed);
 }
 
+/// Restarts the processor through a triple fault (empty IDT, then `int3`).
+///
+/// # Safety
+/// Only as the last way to restart: everything not written to disk is lost.
+// SAFETY: (contract) see `# Safety`; `idt` lives on the stack across `lidt`/`int3`.
 unsafe fn dreifachfehler() -> ! {
     let idt: [u64; 2] = [0, 0];
     core::arch::asm!("lidt [{}]", "int3", in(reg) idt.as_ptr(), options(nostack));
@@ -113,6 +161,11 @@ unsafe fn dreifachfehler() -> ! {
 }
 
 /// Reset-Register der FADT (ACPI 2+, Flags-Bit 10 RESET_REG_SUP)
+///
+/// # Safety
+/// After `vorbereiten`: the reset register restarts the machine (memory, port or PCI config space,
+/// as the FADT names it).
+// SAFETY: (contract) see `# Safety`; the FADT is read only up to its `len`.
 unsafe fn acpi_reset() {
     let Some((f, len)) = fadt() else { return };
     let flags = if len >= 116 { r32(f + 112) } else { 0 };
@@ -255,6 +308,8 @@ unsafe fn wecker(secs: u32) {
 
 /// Neustart: ACPI-Reset-Register, PCI-Reset (0xCF9), Tastaturcontroller, Firmware, zuletzt Dreifachfehler
 pub fn neustart() -> ! {
+    // SAFETY: the machine is restarted: `vorbereiten` first (kernel page table, interrupts off), then
+    // the reset registers and ports one after the other – nothing runs on after the last one.
     unsafe {
         vorbereiten();
         if FIRMWARE_ZUERST.load(Ordering::Relaxed) {
@@ -278,6 +333,10 @@ pub fn neustart() -> ! {
 }
 
 /// Ganzzahl eines AML-Paketelements; `None` bei unbekannter Kodierung
+///
+/// # Safety
+/// `*q` points into the DSDT (from [`s5_typ`]); at most 5 bytes are read from there.
+// SAFETY: (contract) see `# Safety` and [`r8`].
 unsafe fn aml_zahl(q: &mut u64) -> Option<u16> {
     let b = r8(*q);
     let (v, n) = match b {
@@ -294,6 +353,10 @@ unsafe fn aml_zahl(q: &mut u64) -> Option<u16> {
 }
 
 /// SLP_TYPa/b für S5 aus der DSDT (`Name (_S5, Package () {a, b, …})`)
+///
+/// # Safety
+/// `dsdt` is the DSDT address the FADT names, after `vorbereiten`.
+// SAFETY: (contract) see `# Safety`; the scan stays below the header's length (at most 64 MiB).
 unsafe fn s5_typ(dsdt: u64) -> Option<(u16, u16)> {
     let len = r32(dsdt + 4) as u64;
     if &[r8(dsdt), r8(dsdt + 1), r8(dsdt + 2), r8(dsdt + 3)] != b"DSDT" || !(36..(64 << 20)).contains(&len) {
@@ -321,6 +384,10 @@ unsafe fn s5_typ(dsdt: u64) -> Option<(u16, u16)> {
 }
 
 /// ACPI S5 (Soft-Off); kehrt zurück, wenn die Maschine danach noch läuft
+///
+/// # Safety
+/// After `vorbereiten`: the PM1 control or sleep control register the FADT names switches off.
+// SAFETY: (contract) see `# Safety`; the FADT is read only up to its `len`.
 unsafe fn acpi_aus() {
     let Some((f, len)) = fadt() else { return };
     let dsdt = if len >= 148 && r64(f + 140) != 0 { r64(f + 140) } else { r32(f + 40) as u64 };
@@ -374,6 +441,8 @@ unsafe fn acpi_aus() {
 
 /// Ausschalten: ACPI S5, QEMU-/Bochs-/VirtualBox-Anschlüsse, Firmware; sonst Meldung und anhalten
 pub fn aus() -> ! {
+    // SAFETY: the machine is switched off: `vorbereiten` first, then S5 and the emulators' power-off
+    // ports (0x604 QEMU, 0xB004 Bochs, 0x4004 VirtualBox); halted if all of them fail.
     unsafe {
         vorbereiten();
         if FIRMWARE_ZUERST.load(Ordering::Relaxed) {

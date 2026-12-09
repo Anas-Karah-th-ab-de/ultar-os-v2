@@ -80,6 +80,8 @@ impl BlockDev for Disk {
         for (i, chunk) in buf.chunks_mut(64 * 1024).enumerate() {
             let n = chunk.len() as u32;
             let sector = lba + i as u64 * 128;
+            // SAFETY: `req` is this disk's own DMA page (`probe`); the header (16 bytes) and the status
+            // byte at 16 lie in it, and no request is in flight (`complete`/`settle` waited for it).
             unsafe {
                 core::ptr::write_volatile(self.req as *mut u32, 0); // VIRTIO_BLK_T_IN
                 core::ptr::write_volatile((self.req + 4) as *mut u32, 0);
@@ -90,10 +92,12 @@ impl BlockDev for Disk {
             let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
             self.complete(head)?;
+            // SAFETY: the status byte in the request page, written by the device for the completed request.
             let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
             if st != 0 {
                 return Err(format!("Lesefehler (Status {st})"));
             }
+            // SAFETY: a chunk is at most 64 KiB = the 16 DMA pages of `data`; the request completed.
             unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
@@ -103,6 +107,8 @@ impl BlockDev for Disk {
             let n = chunk.len() as u32;
             let sector = lba + i as u64 * 128;
             self.settle()?;
+            // SAFETY: as in `read`: at most 64 KiB into the 16 pages of `data`, header and status in
+            // `req`; no request is in flight after `settle`.
             unsafe {
                 core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len());
                 core::ptr::write_volatile(self.req as *mut u32, 1); // VIRTIO_BLK_T_OUT
@@ -113,6 +119,7 @@ impl BlockDev for Disk {
             let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: false }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
             self.complete(head)?;
+            // SAFETY: as in `read`.
             let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
             if st != 0 {
                 return Err(format!("Schreibfehler (Status {st})"));
