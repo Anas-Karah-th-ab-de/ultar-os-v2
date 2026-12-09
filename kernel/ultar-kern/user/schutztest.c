@@ -1,5 +1,7 @@
 /* schutztest: mprotect of the Ultar kernel – page rights change for mapped and reserved pages, a copy
- * of a file below a noexec mount never becomes executable. */
+ * of a file below a noexec mount never becomes executable. Processor protection: SMEP and SMAP must be on,
+ * a deliberate violation of each is caught by the kernel (schutzprobe.rs), and no kernel page is writable
+ * and executable at once (w+x-seiten 0 in /proc/ultar/sicherheit). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -69,6 +71,58 @@ static void cpu_schutz(void) {
     check("cpu-schutz: jede Maßnahme mit Zustand", alle);
     check("cpu-schutz: Zahl der Lücken", strstr(buf, "luecken ") != NULL);
     check("cpu-schutz: wp und nx an", strstr(buf, "wp                 an") && strstr(buf, "nx                 an"));
+    /* SMEP und SMAP sind Pflicht (Plan 3.4, K-06): die Kern-CI startet QEMU mit -cpu max,+smep,+smap */
+    check("cpu-schutz: smep an (Pflicht)", strstr(buf, "\nsmep               an ") != NULL);
+    check("cpu-schutz: smap an (Pflicht)", strstr(buf, "\nsmap               an ") != NULL);
+}
+
+/* ---- W^X ohne Ausnahmen (Plan 3.3, K-04): der Kern durchläuft die Seitentabellen (eigene, KPTI-Vorlage,
+   dieser Adressraum und seine Benutzer-Sicht) und zählt Kernseiten, die zugleich beschreibbar und ausführbar sind */
+static void wx_zaehlen(void) {
+    char buf[4096];
+    int fd = open("/proc/ultar/sicherheit", O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    check("/proc/ultar/sicherheit lesbar", n > 0);
+    if (n <= 0) return;
+    buf[n] = 0;
+    char *z = strstr(buf, "w+x-seiten ");
+    char *ende = z ? strchr(z, '\n') : NULL;
+    if (z) printf("       %.*s\n", ende ? (int)(ende - z) : 80, z);
+    check("w^x: 0 Seiten beschreibbar und ausfuehrbar, keine ausfuehrbare Seite ausserhalb des Kernabbilds",
+          strstr(buf, "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;") != NULL);
+    check("w^x: Selbstpruefung ok", strstr(buf, "pruefung ok)") != NULL);
+}
+
+/* ---- SMAP/SMEP-Verstöße mit Absicht (Plan 3.4): der Kern liest eine Benutzerseite ohne stac bzw. springt in
+   eine ausführbare Benutzerseite. Mit Schutz fängt er den Seitenfehler, meldet ihn und läuft weiter (Ergebnis 1);
+   ohne SMAP gelingt das Lesen (0), ohne SMEP verweigert er den Sprung (ENODEV) – beides rot. */
+static void call(void *p);
+static void write_to(void *p);
+#define PR_ULTAR_PROBE_SMAP 0x554c5220
+#define PR_ULTAR_PROBE_SMEP 0x554c5221
+static void smap_smep(void) {
+    char *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    check("Probe: Seite angelegt", p != MAP_FAILED);
+    if (p == MAP_FAILED) return;
+    p[0] = (char)0xc3; /* ret */
+    errno = 0;
+    long r = syscall(SYS_prctl, PR_ULTAR_PROBE_SMAP, (unsigned long)p, 0, 0, 0);
+    printf("       smap-probe: %ld (errno %d)\n", r, r < 0 ? errno : 0);
+    check("SMAP: Kern liest Benutzerseite ohne stac -> Seitenfehler gefangen und gemeldet", r == 1);
+    errno = 0;
+    r = syscall(SYS_prctl, PR_ULTAR_PROBE_SMEP, (unsigned long)p, 0, 0, 0);
+    check("SMEP-Probe auf nicht ausfuehrbare Seite -> EFAULT (kein NX-Fehler als SMEP gezaehlt)", r == -1 && errno == EFAULT);
+    check("Probe: mprotect(RX), Benutzer fuehrt aus", mprotect(p, 4096, PROT_READ | PROT_EXEC) == 0 && in_child(call, p) == 0);
+    errno = 0;
+    r = syscall(SYS_prctl, PR_ULTAR_PROBE_SMEP, (unsigned long)p, 0, 0, 0);
+    printf("       smep-probe: %ld (errno %d)\n", r, r < 0 ? errno : 0);
+    check("SMEP: Kern springt in Benutzerseite -> Seitenfehler gefangen und gemeldet", r == 1);
+    munmap(p, 4096);
+    errno = 0;
+    r = syscall(SYS_prctl, PR_ULTAR_PROBE_SMAP, (unsigned long)p, 0, 0, 0);
+    check("Probe auf nicht abgebildete Seite -> EFAULT", r == -1 && errno == EFAULT);
+    check("System laeuft nach den Verstoessen weiter (Kind laeuft und endet)", getpid() > 0 && in_child(write_to, &(char){0}) == 0);
 }
 
 /* ---- KPTI: /proc/ultar/kpti prüft die Benutzer-Sicht dieses Prozesses (kpti.rs). Ist KPTI an,
@@ -421,6 +475,8 @@ int main(void) {
         if (u >= 0) close(u);
     }
     cpu_schutz();
+    wx_zaehlen();
+    smap_smep();
     kpti();
     grenzen();
     printf("SCHUTZTEST: %d Fehler\n", fails);

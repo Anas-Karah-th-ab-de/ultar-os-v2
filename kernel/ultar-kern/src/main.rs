@@ -28,6 +28,7 @@ mod devices;
 mod input;
 mod memfd;
 mod scm;
+mod schutzprobe;
 mod shm;
 mod driver;
 mod drivers;
@@ -172,6 +173,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     efi::print(st, concat!(ultar_brand::product!(), " ...\n"));
     // Installationsmedium mit bereits installierter Platte: installiertes System starten (Taste I = Installation)
     unsafe { efi::kettenstart(image, st) };
+    // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
+    // SAFETY: firmware phase; `st` is what the firmware passed.
+    unsafe { paging::wx::firmware::read_mat(st) };
     let boot = unsafe { efi::take_over(image, st) };
     efi::set_runtime(boot.runtime);
     // Ab hier gehört die Maschine dem Ultar-Kern
@@ -193,17 +197,23 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::haerten();
         arch::pat_setzen();
         arch::hwp_an();
+        // without NX there is no W^X: no start (clear message)
+        paging::wx::nx_required();
         paging::init(mem::top(&boot), fb);
         cpuschutz::wp_an();
         mem::init(&boot);
-        // W^X: kernel code read-only, everything else not executable – except the firmware's runtime code
-        let mut rt = [(0u64, 0u64); 32];
+        // W^X without exceptions: kernel code read-only, everything else not executable; the firmware's
+        // runtime code only during a runtime call (paging/wx/firmware.rs). Without it: no start.
+        let mut rt = [(0u64, 0u64); 64];
         for (slot, d) in rt.iter_mut().zip(boot.regions().filter(|d| d.typ == 5)) {
             *slot = (d.phys, d.phys + d.pages * 4096);
         }
-        if paging::wx::protect(&rt) {
-            kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
+        if !paging::wx::protect(&rt) {
+            console::grafik(false);
+            kprintln!("{}", msg::WX_REFUSED);
+            arch::halt_forever();
         }
+        kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
         // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
         kpti::init();
         // the random service before anything that needs tokens or sequence numbers (and before the

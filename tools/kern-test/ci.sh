@@ -183,14 +183,31 @@ fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
 # a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
+# SMEP and SMAP are required (remediation plan 3.4, K-06): TCG emulates both; schutztest demands them "an" and
+# provokes a violation of each (the kernel catches the fault, reports it and runs on)
+KCPU="${KCPU:-max,+smep,+smap}"
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 grep -o "\[kern\] bereit nach [0-9]* ms" "$LOG" || true
 [ "$fail" = 0 ] || { tail -40 "$LOG"; exit 1; }
+# The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI
+# self-check of the user view (remediation plan 3.4)
+KIMG=$(mktemp "${TMPDIR:-/tmp}/kpti-XXXXXX.img"); KFILE=$(mktemp)
+cp out/ultar-kern-esp.img "$KIMG"; echo an > "$KFILE"
+mmd -i "$KIMG" ::/ultar 2>/dev/null || true
+mcopy -o -i "$KIMG" "$KFILE" ::/ultar/kpti
+KLOG="${KLOG:-$(mktemp)}"
+CPU="$KCPU" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py "$KIMG" "sicherheit" "/bin/kerntest" "/bin/schutztest" > "$KLOG" 2>&1 || true
+rm -f "$KIMG" "$KFILE"
+for expect in "fremde-kernseiten 0" "selbstpruefung ok" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "SCHUTZTEST: ALLES OK"; do
+  if grep -aq "$expect" "$KLOG"; then echo "ok    kpti an: $expect"; else echo "FAIL  kpti an: $expect"; fail=1; fi
+done
+if grep -aqiE "kernel panic|PANIK" "$KLOG"; then echo "FAIL  kpti an: kernel panic"; fail=1; fi
+[ "$fail" = 0 ] || { tail -40 "$KLOG"; exit 1; }
 # Many devices: 57 extra PCI functions (seven multifunction slots, one behind a PCIe root port) and four USB
 # devices make the generated tables larger than a page; geraetetest reads them in pieces. With this device set
 # QEMU 8.2 with one host thread per vCPU (MTTCG) itself crashed (SIGSEGV, exit 139) in about one boot of three at

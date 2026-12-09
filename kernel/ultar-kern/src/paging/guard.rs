@@ -129,3 +129,9 @@ pub fn is_guard(va: u64) -> bool {
     }
     tab(t)[((va >> 12) & 511) as usize] & GUARD_PAGE != 0
 }
+
+/// Runs `f` while no table of 4-KiB pages is freed (a walk of the kernel's tables, `wx::count`).
+pub fn locked<R>(f: impl FnOnce() -> R) -> R {
+    let _g = GUARDS.lock();
+    f()
+}

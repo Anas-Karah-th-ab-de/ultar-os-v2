@@ -1841,7 +1841,7 @@ count = 2
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/main.rs"
-count = 5
+count = 4
 
 [[entry]]
 rule = "unsafe"

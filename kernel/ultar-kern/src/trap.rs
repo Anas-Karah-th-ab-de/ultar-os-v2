@@ -551,7 +551,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     if f.vector != VEC_SYSCALL {
         crate::kernspeed::count(f.vector);
     }
-    match f.vector {
+    match { f.vector } {
         // a core that waits for a disk inside the kernel only acknowledges the tick (irqwait.rs)
         VEC_TIMER if crate::irqwait::in_wait() => crate::apic::eoi(),
         VEC_TIMER => {
@@ -580,6 +580,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             crate::apic::eoi();
         }
         v if f.from_user() => crate::proc::on_fault(f, v),
+        14 if crate::schutzprobe::catch(f) => {}
         v => {
             let cr2: u64;
             unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
