@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (IOMMU-Zeile und B14: Zweig `claude/project-thread-nf9tvo`) · Art: Stand · Gilt: ja
+Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -21,6 +21,26 @@ gelaufen ist. Was zu tun bleibt, steht nach Wichtigkeit in `docs/OFFEN-PLAN.md` 
 Belege: **CI** = in QEMU im CI-Lauf vom 02.12. grün · **Gerät** = am Beelink beobachtet (von wem/wann steht dabei) ·
 **Doku** = steht im Fachdokument, am 02.12. nicht nachgeprüft · **Code** = nur im Quelltext gesehen.
 Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurde am Gerät gelesen (Absatz oben).
+
+## Fehlerpfade und `unsafe` in den Kern-Treibern (09.12.2026)
+
+Beim Ersetzen der Panikstellen (PR #54, Plan 3.1, SECURITY-AUDIT K-07) und beim Begründen jedes `unsafe` unter
+`kernel/` (PR #56, Plan 3.2, K-05) wurden diese Treiberfehler behoben. **CI 09.12.** = Kern-CI auf GitHub (QEMU/KVM)
+auf `main` a74941cb0, Lauf 48379537197, alle zehn Jobs grün. Am Gerät ist nichts davon gelaufen.
+
+| Treiber | Behoben | Beleg |
+|---|---|---|
+| xHCI (`gen_xhci.rs`) | ein Endpunkt ohne Ring (etwa nach dem Abziehen) hielt den Kern an: `Hc::ring` gibt `Option`, der Aufrufer bricht ab; Kapazität von USB-Massenspeichern ohne `try_into().unwrap()` (#54) | CI 09.12. (GERAETETEST-USB, Vielgeräte-Lauf, USB-TON, `geraete-hotplug.py`) · Gerät nicht |
+| HDA (`gen_hda.rs`) | Weg ohne DAC wird übersprungen statt Kernstopp (#54); MMIO in einer Hülle begründet (#56) | CI 09.12. (PCM) · Gerät nicht |
+| NVMe (`nvme.rs`) | eine gemeldete Blockgröße über 64 KiB ließ den Controller über den Datenpuffer schreiben; jetzt nur 2^9 bis 2^12, sonst meldet der Treiber einen Fehler statt die Platte einzubinden (#56) | CI 09.12. (VMWARE-LIKE mit NVMe, NETZ e1000e auf NVMe) · Gerät nicht |
+| virtio-net, `gen-intel-eth` (e1000/e1000e) | Empfang kopierte die vom Gerät gemeldete Länge über den 2-KiB-Puffer hinaus; jetzt auf `BUF` begrenzt (#56) | CI 09.12. (NETZ) |
+| `gen-ixgbe` (E610) | wie oben, Empfangslänge auf `BUF` begrenzt (#56) | gebaut – QEMU hat kein Modell, am Gerät nicht gelaufen |
+| PCI-Konfigurationsraum (`pci.rs`) | Paar 0xCF8/0xCFC ohne Sperre (Wettlauf zwischen Kernen); jetzt Sperre `CF8` mit gesperrten Unterbrechungen (#56) | CI 09.12. (Kern-Lauf, SMP 2) |
+| virtio, AHCI, e1000, ixgbe, NVMe, HDA, i8042 | MMIO/Port-I/O in kleine Hüllen mit je einer Begründung gebündelt, `unsafe`-Baseline unter `kernel/` 230 → 0 (#56) | `ultar-check all` |
+| GPT, ext4 (angesteckte Platte) | GPT-Eintragsgröße 64 und ext4 mit 0 Inodes je Gruppe hielten den Kern an; jetzt nicht eingebunden (#54) | QEMU TCG 09.12. (Zweig), CI 09.12. (EXT4TEST, ZELLTEST-EXT4) |
+
+Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehler, am Code bestätigt; OFFEN-PLAN 4.20);
+`unsafe` außerhalb des Kerns (HAL-Hüllen) ist nicht Teil davon (PR #57).
 
 ## 1. Abgeschlossen (gebaut und belegt)
 
@@ -57,7 +77,7 @@ Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurd
 | SD-Kartenleser (`gen-sdhci`) | Hochfahren am echten O2 Micro, Lesen; **Schreiben gebaut 03.12.** (CMD24/25 in Stücken von 128 Blöcken, Schreibschutz-Schalter, Warten auf das Ende des Programmierens) | mit eingelegter Karte nie geprüft – weder Lesen noch Schreiben | Code / Doku |
 | HDA | siehe 1 | Codec-Wege echter Laptops, Kopfhörer-Erkennung; Aufnahme am Gerät nicht belegt | Code |
 | USB-Netz CDC-ECM | Treiber vorhanden | in QEMU nur „TEILWEISE“ (QEMU bindet RNDIS); echter Dongle nie; AX88179/RTL8153 fehlen | CI |
-| SMBus/SPD | Speicherriegel-Kennungen lesen | Sensoren fehlen | Code (QEMU laut Kopf) |
+| SMBus/SPD | Speicherriegel-Kennungen lesen | Sensoren fehlen; `lies` gibt die Bus-Sperre vor dem Zugriff frei (OFFEN-PLAN 4.20) | Code (QEMU laut Kopf) |
 | IOMMU (VT-d) | DMA-Schutz Stufe 1; **Stufe 2 gebaut 05.12.**: Domäne je Gerät nur mit dessen DMA-Puffern (`iommu::dma_alloc`/`dma_free`), QEMU 05.12. **06.12.: Übergangsliste leer** (gen-iwl, intel-display, nvidia-display, intel-npu, usb4 umgestellt; GPU- und NPU-Programmpuffer über `dma_map`/`dma_unmap`); IOTLB-Leerung fail-closed (unbestätigt → Puffer zurückgehalten bzw. Bus-Master aus), QEMU 06.12.; **Stufe 3 (06.12.)**: Fehler-Unterbrechung, Fehlersturm → Bus-Master aus, keine Tabelle mit dem ganzen RAM mehr, Regel `dma` in `ultar-check`; Fehler-Injektion `iommu-fehler.sh` in der Kern-CI | Stufe 2 und die fünf umgestellten Treiber am Gerät nicht belegt (Testplan B14). **Beide Einheiten am Gerät an (05.12.: `VT-d 7.0: 2/2 unit(s) on`)** | Gerät 05.12. (Stufe 1); QEMU 06.12. |
 | MSI/MSI-X | Rahmen vorhanden; E610, **NPU** (am Gerät belegt 03.12.) und **xHCI** (gebaut 03.12., `gen_xhci/irq.rs`: Eingabeberichte kommen mit dem Interrupt, das schnelle Abfragen entfällt, solange er liefert; findet der Zeitgeber dreimal Berichte ohne Interrupt, gilt er als defekt und es wird wieder abgefragt) | **NVMe und AHCI (gebaut 03.12.)**: der Kern, der auf eine Antwort der Platte wartet, hält an, bis der Interrupt kommt, statt in einer Schleife zu lesen (`irqwait.rs`; erst nach 4 gesehenen Interrupts; jedes Warten hat seine Zeitgrenze und sieht nach jedem Aufwachen – spätestens beim nächsten Zeitgeber-Takt – selbst in die Warteschlange, ein verlorener Interrupt kostet also Zeit, hängt aber nicht; nach 16 Antworten in Folge ohne Interrupt, oder dauerhaft mehr als jeder dritten, wieder Schleife). NVMe: MSI-X, sonst MSI, sonst Abfragen, für Admin- und E/A-Warteschlange (Vektor 0); AHCI: MSI-X/MSI, Port-IS und HBA-IS werden nach jedem Befehl quittiert. **Schalter und Startwächter (04.12., `drivers/disk_irq.rs`)**: Datei `\ultar\disk-irq` auf der Startpartition mit `nvme=<Wort>` und `ahci=<Wort>` – `auto` (Vorgabe: der Kern schreibt vor dem Start `trying` und nach dem Einhängen der Dateisysteme wieder `auto`; bleibt `trying` stehen, schreibt der nächste Start `failed` und fragt ab, bis jemand `auto` setzt), `on`, `off`; Konsole `platten irq` (Bericht: Unterbrechungen, Antworten ohne Unterbrechung) und `platten irq nvme=auto|on|off`; Startoptionen `ultar.nvme_irq=on|off`, `ultar.ahci_irq=on|off` für einen Start. Ohne schreibbare Datei (kein Ordner `\ultar`) gibt es keinen Wächter, die Unterbrechungen bleiben an. Achtung: auch ein aus anderem Grund nicht beendeter Start (Strom weg vor dem Einhängen) hinterlässt `trying` und schaltet beide Treiber auf Abfragen. Der wartende Faden gibt den Kern dabei nicht für andere Fäden frei – das bleibt dem Umbau der Dateischicht. **HDA (gebaut 03.12.)**: jeder fertige Ringteil eines laufenden Stroms meldet sich und weckt wartende Programme. **Stand 05.12.:** NVMe am Gerät belegt (MSI-X, 114 Unterbrechungen, Wartende halten an). **xHCI: seit 04.12. im Code abgeschaltet** (`gen_xhci.rs`, `USE_INTERRUPT = false` – der Beelink blieb damit stehen bzw. fror ein, sobald sich der Zeiger bewegte; der Handler holt Eingabeberichte im Interrupt-Kontext und braucht einen neuen Entwurf). AHCI: der Beelink hat keinen AHCI-Controller. HDA: Vektor am Gerät eingerichtet (0x91), Zähler wird nirgends ausgegeben; NVMe/AHCI in QEMU geprüft 04.12. (q35, KVM 4 Kerne und TCG 2 Kerne: `[nvme] MSI-X vector …`, `[ahci] MSI vector …`, 300 MiB schreiben/zurücklesen, je 5 Starts, Schalter `off`, Wächter `trying`→`failed`, Kern-Gate auf virtio/NVMe/AHCI) | Code / CI |
 | **USB-Tonkarten** (`uac`, Audio-Klasse 1.0, neu 02.12.) | Wiedergabe und Aufnahme, 16 Bit, Mono/Stereo, Umrechnung auf 48 kHz; Knoten `/dev/ultar/pcm-usb<N>`; Tonserver listet die Karten, Lautstärke und Stumm je Karte | Audio-Klasse 2.0 wird nicht gebunden; Mikrofonwahl gebaut, aber nicht gespeichert und ohne Auswahl in den Einstellungen; kein Ton im Kamera-Video. Aufnahme und echte Karten am Gerät: erledigt, siehe B1 | CI-Prüfung `usb-ton-e2e` (QEMU, 440 Hz ohne Lücken, 02.12. auf .8 grün) / 12 Einheitstests |
@@ -71,7 +91,7 @@ Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurd
 | Touch/Touchpad über I2C (HID over I2C) | Laptops mit I2C-Touchpad nicht bedienbar |
 | ACPI-AML, EC | Akku, Deckel, Helligkeits-/Lautstärketasten, Thermik, Lüfter |
 | Energie (C-Zustände, Schlafen S3/s2idle, RAPL) | kein Stromsparen, kein Ruhezustand |
-| TPM 2.0 | Verschlüsselung nur mit Passwort, keine Messung beim Start |
+| TPM 2.0 im Kern | kein Kerntreiber. Der Lader nutzt das TPM über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9 und NV-Zähler für die Untergrenze der Kerne (QEMU-CI mit swtpm, 09.12.; `integration/secure-boot.md`). Datenträgerschlüssel nicht an das TPM gebunden – Verschlüsselung nur mit Passwort (OFFEN-PLAN P3.1); Hardware-TPM nie |
 | USB-Netz-Vendor-Treiber (AX88179, RTL8153) | viele USB-C-Netz-Dongles gehen nicht |
 | Mobilfunk/Handy-Hardware auf dem Ultar-Kern | A30 nie gestartet (ARM64 nur gebaut) |
 

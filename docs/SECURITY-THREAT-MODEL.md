@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Entscheidung · Gilt: ja
+Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -16,10 +16,10 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 | Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund, E2E bei Anrufen |
 | App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
 | Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
-| Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX, geprüfte Systemaufrufe; fehlt: KPTI, Filter (S4) |
+| Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 09.12.2026); fehlt: eigene Filterprofile für die ausgenommenen Dienste, Argumentprüfung (OFFEN-PLAN P1.3, 7.13) |
 | Gerät/Firmware ↔ Speicher | IOMMU V1 (teilweise), V2 (S3) |
-| Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel; fehlt: Offline-Hauptschlüssel (S6) |
-| Start | A/B mit Rückfall; Linux-Kette (`stage0`): signierte Verity-Konfiguration gegen eingebauten Schlüssel, Zähler gegen ältere Fassung auf der Platte (`docs/integration/verity-start.md`); fehlt: Verity-Prüfung in der UEFI-Kette (K5), Rollback-Index in TPM/EFI-Variable, Secure Boot (S7, S8) |
+| Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel, Startabbilder über Wurzel → Unterschlüssel, Widerrufsliste für Paket-/Store-Schlüssel; fehlt: Offline-Hauptschlüssel – die Wurzel ist bis zur Schlüsselzeremonie des Inhabers der Online-Update-Schlüssel (S6, SECURITY-AUDIT B-01) |
+| Start | A/B mit Rückfall; Ultar-Kern prüft die Systempartition per Verity (signierte `verity.conf`, Wurzel aus dem Slot-Datensatz); Lader prüft Kern und `RESCUE.EFI` (Anhang `UKS2`), Untergrenze in UEFI-Variable mit TPM-Anker, eigene Untergrenze für `RESCUE.EFI`; Secure Boot mit eigenen PK/KEK/db, Authenticode in der Release-Kette; PCR 9 misst Slot, Verity-Wurzel, Kern, Startoptionen (QEMU-CI 09.12.2026, `docs/integration/verity-start.md`, `boot-ab.md`, `secure-boot.md`); fehlt: echte SB-Schlüssel und Einschreiben am Gerät, Versiegeln/Attestierung, Hardware-TPM am Gerät (S7, S8) |
 
 ## 3. Angreifer
 

@@ -1,53 +1,59 @@
 # Pre-Production-Behebungsplan Ultar OS
 
-Stand: 07.12.2026 · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
+Stand: 09.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
 
 Reihenfolge nach Risiko und Abhängigkeit. Jede Aufgabe ist erst erledigt, wenn ihr Nachweis automatisiert in der CI
 läuft (Spalte „Nachweis“) und das Kriterium in `PRE-PRODUCTION-READINESS.md` auf `PASS` steht. Offene Einzelpunkte
 werden in `OFFEN-PLAN.md` geführt; dieser Plan legt nur Reihenfolge und Abnahme fest. Hardware-Abnahme ist ein
-eigener Meilenstein danach.
+eigener Meilenstein danach. Spalte „Stand 09.12.“ (Phasen 0–3): „erledigt“ = Nachweis läuft in der CI;
+„umgesetzt“/„teilweise“ = Code da, Nachweis oder Kriterium noch nicht vollständig.
 
 ## Phase 0 – Gates schließen (vor allem anderen)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 0.1 | `vmware-input` stabil und unter der Zeitgrenze: Ursache „browser did not open“ klären, Bauzeit des Jobs senken (Bau 45 min) | S-07 | 3 aufeinanderfolgende grüne Läufe auf `main` | Claude |
-| 0.2 | Ruleset für `main`: Pflicht-Checks (alle Jobs aus `ci.yml`), ≥1 Review, kein Force-Push, CODEOWNERS | S-01 | API zeigt Ruleset | **Inhaber** (aus der Cloud gesperrt) |
-| 0.3 | Sicherheitsdienste in `STRICT_PACKAGES`; Lader-Unit-Tests in die CI | S-08, B-10 | Jobs „Clippy“ und „kernel“ | Claude |
-| 0.4 | Doku-Widersprüche beheben (OFFEN-PLAN P3.5, P7.6–7.7; Bedrohungsmodell §2/§3/§6; `enforce.rs:7`) | S-12 | `tools/doku-check.py` + Durchsicht | Claude |
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
+|---|---|---|---|---|---|
+| 0.1 | `vmware-input` stabil und unter der Zeitgrenze: Ursache „browser did not open“ klären, Bauzeit des Jobs senken (Bau 45 min) | S-07 | 3 aufeinanderfolgende grüne Läufe auf `main` | Claude | erledigt 08.12. (PR #41 apt-Zeitgrenzen, #42 Klick über den Neubau der Leiste): `vmware-input` auf jedem `main`-Lauf seit 08.12. grün; Rest S-07: andere Jobs vereinzelt rot |
+| 0.2 | Ruleset für `main`: Pflicht-Checks (alle Jobs aus `ci.yml`), ≥1 Review, kein Force-Push, CODEOWNERS | S-01 | API zeigt Ruleset | **Inhaber** (aus der Cloud gesperrt) | offen (09.12.: API zeigt keine Rulesets, `main` nicht geschützt, kein CODEOWNERS) |
+| 0.3 | Sicherheitsdienste in `STRICT_PACKAGES`; Lader-Unit-Tests in die CI | S-08, B-10 | Jobs „Clippy“ und „kernel“ | Claude | erledigt 08.12., PR #41 (Lader-Tests in `ci.sh`, fünf Dienste in `STRICT_PACKAGES`) |
+| 0.4 | Doku-Widersprüche beheben (OFFEN-PLAN P3.5, P7.6–7.7; Bedrohungsmodell §2/§3/§6; `enforce.rs:7`) | S-12 | `tools/doku-check.py` + Durchsicht | Claude | teilweise: OFFEN-PLAN P3.5, P7.6–7.7 (PR #40), Bedrohungsmodell §2 (09.12.); offen: §3 („keine offenen Ports“), §6, `enforce.rs:7` |
 
 ## Phase 1 – Schlüssel und Vertrauenskette (P0)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 1.1 | Schlüsselhierarchie: Offline-Root, Unterschlüssel je Rolle (Startabbild, Verity, Manifest, Store), Ablaufdatum; Lader prüft Kette statt Einzelschlüssel (OFFEN-PLAN P3.4) | B-01, B-05 | `startbild-signatur.sh`: Kette, abgelaufener und widerrufener Unterschlüssel werden abgelehnt | Claude (Code), **Inhaber** (Offline-Root erzeugen) |
-| 1.2 | Rollback-Floor im TPM-NV-Monotonzähler, UEFI-Variable nur Cache; Rescue mit eigener Untergrenze | B-02, B-03 | `secureboot.py` mit swtpm: Variable gelöscht → Floor bleibt; altes RESCUE.EFI abgelehnt | Claude |
-| 1.3 | System-Floor an TPM-NV binden; fehlende Floor-Dateien bei bekannter Installation = Fehler | B-04 | `ab-test.sh`: Floor-Dateien gelöscht → Rückspielen abgelehnt | Claude |
-| 1.4 | Widerrufsliste in `ultar-pkg` und Launcher auswerten | B-06 | Unit-Test + `launcher-e2e` mit widerrufenem Schlüssel | Claude |
-| 1.5 | TPM: Startoptionen, Slot-Tabelle und Verity-Root mitmessen; Datenträgerschlüssel an PCR sealen | B-09 | `secureboot.py`: Eventlog-Abgleich, geänderte Option → anderer PCR, Unseal scheitert | Claude |
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
+|---|---|---|---|---|---|
+| 1.1 | Schlüsselhierarchie: Offline-Root, Unterschlüssel je Rolle (Startabbild, Verity, Manifest, Store), Ablaufdatum; Lader prüft Kette statt Einzelschlüssel (OFFEN-PLAN P3.4) | B-01, B-05 | `startbild-signatur.sh`: Kette, abgelaufener und widerrufener Unterschlüssel werden abgelehnt | Claude (Code), **Inhaber** (Offline-Root erzeugen) | Code erledigt 08.12., PR #43 (`UKS2`/`UKC1`, STARTBILD 21 in QEMU-CI); B-01 offen bis zur Schlüsselzeremonie des Inhabers; Unterschlüssel für Verity/Manifest/Store fehlen |
+| 1.2 | Rollback-Floor im TPM-NV-Monotonzähler, UEFI-Variable nur Cache; Rescue mit eigener Untergrenze | B-02, B-03 | `secureboot.py` mit swtpm: Variable gelöscht → Floor bleibt; altes RESCUE.EFI abgelehnt | Claude | erledigt 08.12., PR #43 (TPM-NV-Zähler, `UltarRescueFloor`; `secureboot.sh` mit swtpm in QEMU-CI); Rettungs-Untergrenze nur in der Variable |
+| 1.3 | System-Floor an TPM-NV binden; fehlende Floor-Dateien bei bekannter Installation = Fehler | B-04 | `ab-test.sh`: Floor-Dateien gelöscht → Rückspielen abgelehnt | Claude | erledigt 08.12., PR #44 (`ultar.floor=` vom Lader; Nachweis in `secureboot.sh` statt `ab-test.sh`) |
+| 1.4 | Widerrufsliste in `ultar-pkg` und Launcher auswerten | B-06 | Unit-Test + `launcher-e2e` mit widerrufenem Schlüssel | Claude | umgesetzt 09.12., PR #45 – nur Linux-Tests (`ultar-pkg` `tests/revoke.rs`, Launcher-Angriffsfall); `launcher-e2e` nicht erweitert |
+| 1.5 | TPM: Startoptionen, Slot-Tabelle und Verity-Root mitmessen; Datenträgerschlüssel an PCR sealen | B-09 | `secureboot.py`: Eventlog-Abgleich, geänderte Option → anderer PCR, Unseal scheitert | Claude | teilweise, PR #44: Slot-Eintrag, Verity-Wurzel, Startoptionen in PCR 9 (QEMU-CI); Sealing an PCR fehlt |
 
 ## Phase 2 – Secure Boot und Release-Kette (P0)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 2.1 | Authenticode (`sbsign`) für Release-Lader, Release-Kern, RESCUE.EFI und Installationsmedium in `publish-*`; SB-CI-Test mit **Release**-Lader | B-07 | `secureboot.sh` startet Release-Lader mit eigenen PK/KEK/db, unsigniert wird abgelehnt | Claude |
-| 2.2 | Veröffentlichungssperre: `publish-release.sh`/`sign-verity.sh` lehnen `PRIVATE`, `LADER=LABOR`, `VERITY=LABOR` ab | B-08 | Skripttest in CI | Claude |
-| 2.3 | `release.yml`: Provenance (`actions/attest-build-provenance`), Signatur, SBOM als Asset, ohne `continue-on-error`; Actions per SHA pinnen; Dependabot | S-02, S-11 | Release-Probelauf auf Tag in einem Fork-Zweig; Attestation prüfbar | Claude, **Inhaber** (Dependabot/Tags) |
-| 2.4 | Signierkette als Staging-Lauf mit Testschlüssel in der CI | B-12 | Job ruft `test-signd.py`/`ci-release.sh` | Claude |
-| 2.5 | SB-Schlüssel verschlüsselt bzw. auf Smartcard, Anleitung Einschreiben am Gerät | B-11 | Doku `secure-boot.md` | Claude (Doku), **Inhaber** (Schlüssel) |
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
+|---|---|---|---|---|---|
+| 2.1 | Authenticode (`sbsign`) für Release-Lader, Release-Kern, RESCUE.EFI und Installationsmedium in `publish-*`; SB-CI-Test mit **Release**-Lader | B-07 | `secureboot.sh` startet Release-Lader mit eigenen PK/KEK/db, unsigniert wird abgelehnt | Claude | Code erledigt 09.12., PR #46 (Release-Lader unter Secure Boot, `secureboot.sh` 45 in QEMU-CI); echte SB-Schlüssel und Einschreiben: Inhaber |
+| 2.2 | Veröffentlichungssperre: `publish-release.sh`/`sign-verity.sh` lehnen `PRIVATE`, `LADER=LABOR`, `VERITY=LABOR` ab | B-08 | Skripttest in CI | Claude | erledigt 09.12., PR #46 (`test-release-guard.sh` im Job gate) |
+| 2.3 | `release.yml`: Provenance (`actions/attest-build-provenance`), Signatur, SBOM als Asset, ohne `continue-on-error`; Actions per SHA pinnen; Dependabot | S-02, S-11 | Release-Probelauf auf Tag in einem Fork-Zweig; Attestation prüfbar | Claude, **Inhaber** (Dependabot/Tags) | teilweise, PR #46 (Provenance, SBOM-Asset, SHA-Pins) und Dependabot aktiv (PR #47–#52); Tag-Probelauf fehlt |
+| 2.4 | Signierkette als Staging-Lauf mit Testschlüssel in der CI | B-12 | Job ruft `test-signd.py`/`ci-release.sh` | Claude | erledigt 09.12., PR #46 (Job `sign-chain-staging` grün) |
+| 2.5 | SB-Schlüssel verschlüsselt bzw. auf Smartcard, Anleitung Einschreiben am Gerät | B-11 | Doku `secure-boot.md` | Claude (Doku), **Inhaber** (Schlüssel) | Doku und verschlüsselte Schlüssel erledigt 09.12., PR #46; echte Schlüssel: Inhaber |
 
 ## Phase 3 – Kern-Härtung (P0)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 3.1 | Panic-Stellen auf Syscall-, Netz- und Treiberpfaden durch Fehlerrückgabe ersetzen; Ratchet „unwrap“ senken | K-07 | `ultar-check` Baseline kleiner, `sysfuzz` grün | Claude |
-| 3.2 | unsafe begründen und klassifizieren, zuerst `proc.rs`, `paging.rs`, `arch.rs`, `gen_xhci.rs`; Ratchet auf 0 | K-05 | `ultar-check` Baseline „unsafe“ = 0 | Claude |
-| 3.3 | W^X ohne Ausnahmen (Trampolin, EFI-Runtime), Start ohne NX verweigern | K-04 | `sicherheit` meldet 0 W+X-Seiten; CI prüft das | Claude |
-| 3.4 | SMEP/SMAP erzwingen (`-cpu …,+smep,+smap`), zweiter Lauf mit `ultar.kpti=an`; Verletzungstests | K-06 | `schutztest` verlangt „an“ und provoziert Verstöße | Claude |
-| 3.5 | Panic: andere Kerne anhalten, Absturzprotokoll dauerhaft (pstore/UEFI-Variable), Neustart-Richtlinie | K-08 | QEMU-Test mit erzwungener Panic, Protokoll nach Neustart lesbar | Claude |
-| 3.6 | Stack-Überlauf- und Watchdog-Test einhängen | K-09 | `ci.sh` | Claude |
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
+|---|---|---|---|---|---|
+| 3.1 | Panic-Stellen auf Syscall-, Netz- und Treiberpfaden durch Fehlerrückgabe ersetzen; Ratchet „unwrap“ senken | K-07 | `ultar-check` Baseline kleiner, `sysfuzz` grün | Claude | umgesetzt 09.12., PR #54 (`unwrap` 43 → 3, `sysfuzz` in QEMU-CI); Kriterium PARTIAL: direkte Indizes `syscall.rs`/`ext4.rs`, ext4-Schreibpfade, genl/rtnl |
+| 3.2 | unsafe begründen und klassifizieren, zuerst `proc.rs`, `paging.rs`, `arch.rs`, `gen_xhci.rs`; Ratchet auf 0 | K-05 | `ultar-check` Baseline „unsafe“ = 0 | Claude | teilweise: Kern erledigt 09.12., PR #56 (Baseline `kernel/` 230 → 0, Klassen im Audit); außerhalb des Kerns 228 → 26 (PR #57, HAL-Hüllen, Linux-Tests); offen `ultar-wm` 20 und `llama.rs` 6 (Inhaber-Entscheidung) |
+| 3.3 | W^X ohne Ausnahmen (Trampolin, EFI-Runtime), Start ohne NX verweigern | K-04 | `sicherheit` meldet 0 W+X-Seiten; CI prüft das | Claude | erledigt 09.12., PR #53 (`w+x-seiten 0` in QEMU-CI, auch mit KPTI) |
+| 3.4 | SMEP/SMAP erzwingen (`-cpu …,+smep,+smap`), zweiter Lauf mit `ultar.kpti=an`; Verletzungstests | K-06 | `schutztest` verlangt „an“ und provoziert Verstöße | Claude | erledigt 09.12., PR #53 (QEMU-CI) |
+| 3.5 | Panic: andere Kerne anhalten, Absturzprotokoll dauerhaft (pstore/UEFI-Variable), Neustart-Richtlinie | K-08 | QEMU-Test mit erzwungener Panic, Protokoll nach Neustart lesbar | Claude | erledigt 09.12., PR #53 (`panik-test.sh` 25 in QEMU-CI); Protokoll nicht auf `/data` |
+| 3.6 | Stack-Überlauf- und Watchdog-Test einhängen | K-09 | `ci.sh` | Claude | erledigt 09.12., PR #53 (`panik-test.sh`, `stapeltest` in `ci.sh`) |
 
 ## Phase 4 – DMA und Treiber (P0/P1)
+
+Stand 09.12.2026: Phasen 4–6 offen. Am Code geprüft: seit `f099985d5` (07.12.) keine Änderung an IOMMU, Brandmauer,
+`ultar-sshd`, `ultar-settingsd`, Bus-Regeln, Rechten des Kerns und `reproduzierbar.sh`; `ultar-agentd` nur ein Testfix
+(#55). Zu 4.4: beim Begründen der `unsafe`-Stellen (#56) wurden vier vom Gerät gesteuerte Pufferüberläufe behoben
+(virtio-net, e1000, ixgbe, NVMe; `TREIBER-STAND.md`), ein Fuzz-Job für Geräte-Eingaben fehlt weiter.
 
 | # | Aufgabe | Befund | Nachweis | Wer |
 |---|---|---|---|---|
