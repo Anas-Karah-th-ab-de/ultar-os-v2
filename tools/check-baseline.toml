@@ -1606,7 +1606,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "system/services/ultar-modem/src/main.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
@@ -1907,11 +1907,6 @@ count = 2
 rule = "unsafe"
 path = "system/services/ultar-llm/src/platform.rs"
 count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-modem/src/main.rs"
-count = 12
 
 [[entry]]
 rule = "unsafe"
@@ -2257,11 +2252,6 @@ count = 1
 rule = "unwrap"
 path = "system/services/ultar-llm/src/service.rs"
 count = 8
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-modem/src/main.rs"
-count = 1
 
 [[entry]]
 rule = "unwrap"
