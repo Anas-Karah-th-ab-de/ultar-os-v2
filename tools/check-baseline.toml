@@ -1735,11 +1735,6 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/apic.rs"
-count = 9
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/drivers/gen_ahci.rs"
 count = 7
 
@@ -1770,11 +1765,6 @@ count = 1
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/nvme.rs"
-count = 9
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/drivers/ps2kbd.rs"
 count = 1
 
@@ -1790,18 +1780,8 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/geraet.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/klog.rs"
 count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/pci.rs"
-count = 9
 
 [[entry]]
 rule = "unsafe"

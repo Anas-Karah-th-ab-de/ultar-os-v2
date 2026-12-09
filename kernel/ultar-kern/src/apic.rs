@@ -3,8 +3,10 @@
 
 use crate::arch;
 use crate::paging::{rdmsr, wrmsr};
-use core::arch::global_asm;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+mod start;
+use start::write_start_code;
 
 pub const HZ: u64 = 100;
 static BASE: AtomicU64 = AtomicU64::new(0);
@@ -15,18 +17,27 @@ static NEXT_CPU: AtomicU32 = AtomicU32::new(1);
 static TIMER_COUNT: AtomicU32 = AtomicU32::new(100_000);
 static CPUS: spin::Mutex<alloc::vec::Vec<u32>> = spin::Mutex::new(alloc::vec::Vec::new());
 
+/// Register `reg` (xAPIC offset, 16-aligned, below 0x400) of this core's local APIC. Only after
+/// `init`: it decides the mode (`X2`) and maps the register page (`BASE`).
 fn rd(reg: u32) -> u32 {
-    if X2.load(Ordering::Relaxed) {
-        unsafe { rdmsr(0x800 + (reg >> 4)) as u32 }
-    } else {
-        unsafe { core::ptr::read_volatile((BASE.load(Ordering::Relaxed) + reg as u64) as *const u32) }
+    // SAFETY: x2APIC (IA32_APIC_BASE.EXTD, read in `init`): MSR 0x800 + reg/16 is that register;
+    // xAPIC: `BASE` is the 4-KiB register page, identity-mapped uncached in `init`, `reg` inside it.
+    unsafe {
+        if X2.load(Ordering::Relaxed) {
+            rdmsr(0x800 + (reg >> 4)) as u32
+        } else {
+            core::ptr::read_volatile((BASE.load(Ordering::Relaxed) + reg as u64) as *const u32)
+        }
     }
 }
 fn wr(reg: u32, v: u32) {
-    if X2.load(Ordering::Relaxed) {
-        unsafe { wrmsr(0x800 + (reg >> 4), v as u64) }
-    } else {
-        unsafe { core::ptr::write_volatile((BASE.load(Ordering::Relaxed) + reg as u64) as *mut u32, v) }
+    // SAFETY: as for `rd`; the callers write only documented APIC registers (TPR, SVR, LVT, ICR, EOI).
+    unsafe {
+        if X2.load(Ordering::Relaxed) {
+            wrmsr(0x800 + (reg >> 4), v as u64)
+        } else {
+            core::ptr::write_volatile((BASE.load(Ordering::Relaxed) + reg as u64) as *mut u32, v)
+        }
     }
 }
 
@@ -294,6 +305,11 @@ fn enable_local() {
 }
 
 /// APIC einschalten und Zeitgeber mit `HZ` starten (Vektor 32). Danach laufen Unterbrechungen.
+///
+/// # Safety
+/// Once, on the boot core, after the IDT and `trap::init` (vector 32 must have its gate before the
+/// `sti` at the end) and after `paging::init` (the register page is mapped into the kernel table).
+// SAFETY: (contract) see `# Safety`; IA32_APIC_BASE (0x1B) exists on every x86_64 processor.
 pub unsafe fn init() {
     let b = rdmsr(0x1B);
     X2.store(b & (1 << 10) != 0, Ordering::Relaxed);
@@ -314,7 +330,7 @@ pub unsafe fn init() {
     wr(0x320, 32 | (1 << 17));
     wr(0x380, count);
     TIMER_COUNT.store(count, Ordering::Relaxed);
-    core::arch::asm!("sti");
+    arch::sti();
     crate::kprintln!("[apic] {} · Zeitgeber {} Hz{}", if X2.load(Ordering::Relaxed) { "x2APIC" } else { "xAPIC" }, HZ, "");
 }
 
@@ -356,127 +372,17 @@ pub fn sched_stack_deep() -> (usize, bool) {
     (deep, over)
 }
 
-// After INIT a core's CR0 has CD and NW set (caches off). The start code below clears both and sets
-// WP, NE and MP as the first core has them from the firmware: with the caches left off every core
-// but the first ran its programs many times slower on real hardware (a virtual machine ignores CD).
-
-global_asm!(
-    r#"
-.global ultar_ap_start
-.global ultar_ap_end
-.global ultar_ap_fix_gdt
-.global ultar_ap_fix_j32
-.global ultar_ap_fix_j64
-.code16
-ultar_ap_start:
-    cli
-    cld
-    movw %cs, %ax
-    movw %ax, %ds
-    xorl %ebx, %ebx
-    movw %cs, %bx
-    shll $4, %ebx
-    lgdtl (ap_gdtr - ultar_ap_start)
-    movl %cr0, %eax
-    orl $1, %eax
-    movl %eax, %cr0
-    .byte 0x66, 0xEA
-ultar_ap_fix_j32:
-    .long 0
-    .word 0x08
-.code32
-ap32:
-    movw $0x10, %ax
-    movw %ax, %ds
-    movw %ax, %es
-    movw %ax, %ss
-    movl %cr4, %eax
-    orl $0x620, %eax
-    movl %eax, %cr4
-    movl (ap_cr3 - ultar_ap_start)(%ebx), %eax
-    movl %eax, %cr3
-    movl $0xC0000080, %ecx
-    movl (ap_efer - ultar_ap_start)(%ebx), %eax
-    xorl %edx, %edx
-    wrmsr
-    movl %cr0, %eax
-    andl $0x9FFFFFFF, %eax
-    orl $0x80010023, %eax
-    movl %eax, %cr0
-    .byte 0xEA
-ultar_ap_fix_j64:
-    .long 0
-    .word 0x18
-.code64
-ap64:
-    movw $0x10, %ax
-    movw %ax, %ds
-    movw %ax, %es
-    movw %ax, %ss
-    movq (ap_stack - ultar_ap_start)(%rbx), %rsp
-    movq (ap_entry - ultar_ap_start)(%rbx), %rax
-    callq *%rax
-2:
-    cli
-    hlt
-    jmp 2b
-.balign 8
-# Accessed bit preset (0x9b/0x93): else loading a segment writes it into this page, read-only while the code
-# runs (W^X) - #PF without IDT, triple fault, reset on real CPUs and KVM (QEMU TCG does not fault there)
-ap_gdt:
-    .quad 0
-    .quad 0x00cf9b000000ffff
-    .quad 0x00cf93000000ffff
-    .quad 0x00af9b000000ffff
-ap_gdtr:
-    .word 31
-ultar_ap_fix_gdt:
-    .long 0
-.balign 8
-.global ultar_ap_cr3
-ultar_ap_cr3:
-ap_cr3:
-    .quad 0
-ap_efer:
-    .quad 0
-ap_stack:
-    .quad 0
-ap_entry:
-    .quad 0
-.global ultar_ap_ap32
-ultar_ap_ap32 = ap32
-.global ultar_ap_ap64
-ultar_ap_ap64 = ap64
-.global ultar_ap_gdt
-ultar_ap_gdt = ap_gdt
-ultar_ap_end:
-"#,
-    options(att_syntax)
-);
-
-extern "C" {
-    static ultar_ap_start: u8;
-    static ultar_ap_end: u8;
-    static ultar_ap_cr3: u8;
-    static ultar_ap_fix_gdt: u8;
-    static ultar_ap_fix_j32: u8;
-    static ultar_ap_fix_j64: u8;
-    static ultar_ap_ap32: u8;
-    static ultar_ap_ap64: u8;
-    static ultar_ap_gdt: u8;
-}
-
 extern "sysv64" fn ap_main() -> ! {
     let idx = NEXT_CPU.fetch_add(1, Ordering::SeqCst) as usize;
     if idx >= arch::MAXCPU {
         ONLINE.fetch_add(1, Ordering::SeqCst);
-        loop {
-            unsafe { core::arch::asm!("cli; hlt") };
-        }
+        arch::halt_forever();
     }
+    // auf die eigentliche Kern-Seitentabelle wechseln
+    arch::kernel_cr3();
+    // SAFETY: this core's own start, once, interrupts off (the start code left IF clear), `idx` a slot
+    // no other core has (`NEXT_CPU`); order as on the boot core: per-core data, GDT, TSS, IDT, MSRs.
     unsafe {
-        // auf die eigentliche Kern-Seitentabelle wechseln
-        core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4());
         crate::percpu::init(idx);
         arch::load_gdt_ap();
         arch::load_tss(idx);
@@ -501,6 +407,7 @@ extern "sysv64" fn ap_main() -> ! {
 
 pub fn icr(dest: u32, low: u32) {
     if X2.load(Ordering::Relaxed) {
+        // SAFETY: x2APIC ICR (MSR 0x830) exists in x2APIC mode; one 64-bit write sends the IPI.
         unsafe { wrmsr(0x830, ((dest as u64) << 32) | low as u64) };
     } else {
         wr(0x310, dest << 24);
@@ -513,33 +420,12 @@ pub fn icr(dest: u32, low: u32) {
     }
 }
 
-/// Copies the start code to `tramp`, fits its fixed addresses to that page and puts a copy of the
-/// top page table on the page after it; the address of the start code's variables.
+/// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
 ///
 /// # Safety
-/// `tramp` and the page after it are free memory below 1 MiB that nothing else uses.
-// SAFETY: the caller's duty above; writes stay within the two pages.
-unsafe fn write_start_code(tramp: u64) -> u64 {
-    let pml4 = crate::paging::kernel_pml4();
-    let start = core::ptr::addr_of!(ultar_ap_start) as u64;
-    let len = core::ptr::addr_of!(ultar_ap_end) as u64 - start;
-    core::ptr::copy_nonoverlapping(start as *const u8, tramp as *mut u8, len as usize);
-    // feste Adressen im Startcode auf die gewählte Seite umrechnen
-    let off = |p: *const u8| p as u64 - start;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_gdt))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_gdt))) as u32;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j32))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_ap32))) as u32;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j64))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_ap64))) as u32;
-    let vars = tramp + (core::ptr::addr_of!(ultar_ap_cr3) as u64 - start);
-    // oberste Seitentabelle für den Start nach unten kopieren (CR3 wird im 32-Bit-Modus geladen)
-    let low = tramp + 0x1000;
-    core::ptr::copy_nonoverlapping(pml4 as *const u8, low as *mut u8, 4096);
-    *(vars as *mut u64) = low;
-    *((vars + 8) as *mut u64) = rdmsr(0xC000_0080) & !(1 << 10);
-    *((vars + 24) as *mut u64) = ap_main as *const () as usize as u64;
-    vars
-}
-
-/// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
+/// Once, on the boot core after `init`; `tramp` (if not 0) and the page after it are free memory
+/// below 1 MiB that nothing else uses (see `write_start_code`).
+// SAFETY: (contract) see `# Safety`; `rsdp` is 0 or the firmware's RSDP (`acpi::madt_cpus`).
 pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     use crate::paging::wx::Kind;
     let tramp_ok = tramp != 0;
