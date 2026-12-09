@@ -89,6 +89,9 @@ E610: Erkennung, interne Schleife, MSI-X.
 - Gerätekennung (`fix/geraetekennung`): `ultar-ident` (Prüfzeichen, Anker, Geheimnis), App-Kennung im Starter
   (`ultar-launcher/tests/process.rs`), `devices.identity` hinter dem Broker mit der ausgelieferten Regel
   (`ultar-devd/tests/identity.rs`), Info-Seite und `*#06#` (`ultar-settings/tests/about.rs`, `ultar-phone/tests/clicks.rs`).
+- `unsafe` außerhalb Kern, Treiber und HAL (K-05, 09.12.): Shell, `ultar-init` und Dienste über sichere Hüllen in
+  `ultar-hal-linux`/`-gfx`/`ultar-sys`, deren Tests (Strukturgrößen, Fehlerwege mit ungültigem Deskriptor) laufen;
+  offen 26 Stellen (`ultar-wm`, `ultar-llm` `llama.rs`). Am Gerät nicht wiederholt.
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
 - `stage0` (Prüfung von `verity.sig`, Zähler, Linux-Kette): 17 Tests; auf dem Ultar-Kern prüft der Kern selbst (Abschnitt 2, 7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
