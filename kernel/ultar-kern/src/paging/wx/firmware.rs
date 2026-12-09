@@ -110,8 +110,7 @@ pub fn setup(runtime_code: &[(u64, u64)]) {
         }
     }
     drop((mat, runs));
-    // SAFETY: drops this core's translations; no other core runs yet.
-    unsafe { crate::paging::flush_all() };
+    crate::paging::flush_all();
     crate::kprintln!("{}", text());
 }
 

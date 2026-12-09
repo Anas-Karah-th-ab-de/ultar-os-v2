@@ -158,8 +158,7 @@ pub unsafe fn protect(runtime_code: &[(u64, u64)]) -> bool {
             }
         }
     }
-    // SAFETY: reloads CR3 on this core; no other core runs yet.
-    unsafe { super::flush_all() };
+    super::flush_all();
     ON.store(true, Ordering::Relaxed);
     IMAGE.store(img.base, Ordering::Relaxed);
     IMAGE_END.store(img.base + img.size, Ordering::Relaxed);

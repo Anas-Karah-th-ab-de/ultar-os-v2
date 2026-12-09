@@ -133,8 +133,7 @@ pub fn to_user() {
     IN_USER[me].store(true, Ordering::SeqCst);
     let gen = TLB_GEN.load(Ordering::SeqCst);
     if TLB_SEEN[me].load(Ordering::Acquire) < gen {
-        // SAFETY: reloading CR3 with its own value only drops cached translations.
-        unsafe { crate::paging::flush_all() };
+        crate::paging::flush_all();
         TLB_SEEN[me].fetch_max(gen, Ordering::Release);
     }
 }
@@ -188,8 +187,7 @@ pub fn flush_tlb_others() -> bool {
 /// every core flushed after it went away).
 pub fn ask_tlb_flush() -> u64 {
     let gen = TLB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    // SAFETY: reloading CR3 with its own value only drops cached translations.
-    unsafe { crate::paging::flush_all() };
+    crate::paging::flush_all();
     TLB_SEEN[crate::percpu::id() % 64].fetch_max(gen, Ordering::Release);
     if ONLINE.load(Ordering::Relaxed) > 1 {
         icr(0, crate::trap::VEC_TLB as u32 | 1 << 14 | 0b11 << 18);
@@ -206,8 +204,7 @@ pub fn tlb_flushed_since(gen: u64) -> bool {
 pub fn on_flush_tlb() {
     TLB_TAKEN.fetch_add(1, Ordering::Relaxed);
     let gen = TLB_GEN.load(Ordering::SeqCst);
-    // SAFETY: reloading CR3 with its own value only drops cached translations.
-    unsafe { crate::paging::flush_all() };
+    crate::paging::flush_all();
     TLB_SEEN[crate::percpu::id() % 64].fetch_max(gen, Ordering::Release);
 }
 

@@ -3,26 +3,8 @@
 use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-#[inline]
-pub unsafe fn outb(port: u16, v: u8) {
-    asm!("out dx, al", in("dx") port, in("al") v, options(nomem, nostack, preserves_flags));
-}
-#[inline]
-pub unsafe fn inb(port: u16) -> u8 {
-    let v: u8;
-    asm!("in al, dx", out("al") v, in("dx") port, options(nomem, nostack, preserves_flags));
-    v
-}
-#[inline]
-pub unsafe fn outl(port: u16, v: u32) {
-    asm!("out dx, eax", in("dx") port, in("eax") v, options(nomem, nostack, preserves_flags));
-}
-#[inline]
-pub unsafe fn inl(port: u16) -> u32 {
-    let v: u32;
-    asm!("in eax, dx", out("eax") v, in("dx") port, options(nomem, nostack, preserves_flags));
-    v
-}
+mod cpu;
+pub use cpu::{cli, inb, inl, kernel_cr3, outb, outl, rdmsr, stack_pointer, sti, wrmsr};
 
 /// CR2: the address of the last page fault on this core.
 pub fn cr2() -> u64 {
@@ -34,6 +16,8 @@ pub fn cr2() -> u64 {
 
 pub fn halt_forever() -> ! {
     loop {
+        // SAFETY: masks interrupts and stops this core for good (only an NMI or INIT wakes it, and
+        // the loop halts again); no memory is touched.
         unsafe { asm!("cli; hlt") };
     }
 }
@@ -90,6 +74,11 @@ pub fn set_rsp0(cpu: usize, top: u64) {
 }
 
 /// TSS-Deskriptor für Kern `cpu` eintragen
+///
+/// # Safety
+/// `cpu < MAXCPU`, called by core `cpu` itself (or by the boot core before `cpu` starts) – no other
+/// core writes this TSS or these two GDT slots at the same time.
+// SAFETY: (contract) the slots belong to `cpu` alone – see `# Safety`; only `addr_of!` reaches the statics.
 unsafe fn set_tss(cpu: usize) {
     let tss_base = core::ptr::addr_of!(TSS.0[cpu]) as u64;
     let mut ist = [0u64; 7];
@@ -101,6 +90,10 @@ unsafe fn set_tss(cpu: usize) {
 }
 
 /// TSS des Kerns `cpu` laden (Selektor 0x30 + 16·cpu)
+///
+/// # Safety
+/// As for `set_tss`, on core `cpu` itself after `load_gdt_ap` (`ltr` needs the GDT that holds it).
+// SAFETY: (contract) see `# Safety`; `ltr` marks the descriptor busy, so it is loaded once per core.
 pub unsafe fn load_tss(cpu: usize) {
     set_tss(cpu);
     let sel = (0x30 + 16 * cpu) as u16;
@@ -121,6 +114,11 @@ pub fn set_kernel_stack(top: u64) {
 }
 
 /// GDT (ohne TSS) erneut laden – für weitere Prozessorkerne
+///
+/// # Safety
+/// Ring 0 with interrupts off, after `init_gdt` filled entries 1–5: the far return reloads CS with
+/// 0x08 and the data segments with 0x10, which must be the kernel's flat code and data segments.
+// SAFETY: (contract) see `# Safety`; `dtr` lives on the stack across `lgdt`, the GDT is a static.
 pub unsafe fn load_gdt_ap() {
     let dtr = Dtr { limit: (core::mem::size_of_val(&(*core::ptr::addr_of!(GDT)).0) - 1) as u16, base: core::ptr::addr_of!(GDT) as u64 };
     asm!(
@@ -136,11 +134,22 @@ pub unsafe fn load_gdt_ap() {
     );
 }
 
+/// Loads the kernel's IDT on this core.
+///
+/// # Safety
+/// Ring 0, after `init_idt` filled the gates on the boot core (an empty gate would triple-fault).
+// SAFETY: (contract) see `# Safety`; the IDT is a static, `dtr` lives across `lidt`.
 pub unsafe fn load_idt_ap() {
     let dtr = Dtr { limit: (core::mem::size_of::<[Gate; 256]>() - 1) as u16, base: core::ptr::addr_of!(IDT) as u64 };
     asm!("lidt [{}]", in(reg) &dtr);
 }
 
+/// Fills the GDT and loads it and the boot core's TSS.
+///
+/// # Safety
+/// Once, on the boot core, with interrupts off and before any other core starts (no one else
+/// reads or writes `GDT` then).
+// SAFETY: (contract) sole user of `GDT` – see `# Safety`.
 pub unsafe fn init_gdt() {
     GDT.0[0] = 0;
     GDT.0[1] = 0x00af9a000000ffff; // Kern-Code 64 Bit
@@ -183,14 +192,16 @@ pub fn set_gate(i: usize, h: u64) {
 }
 
 fn set(i: usize, h: u64, ist: u8) {
+    // SAFETY: `i` indexes the 256 gates (bounds-checked); gates are only written at start-up on the
+    // boot core (`init_idt`, `trap::init`) before other cores load the IDT, and no reference to
+    // `IDT` outlives the store.
     unsafe {
         IDT.0[i] = Gate { off0: h as u16, sel: KCODE, ist, attr: 0x8e, off1: (h >> 16) as u16, off2: (h >> 32) as u32, zero: 0 };
     }
 }
 
 fn fault(v: u64, f: &Frame, code: Option<u64>) -> ! {
-    let cr2: u64;
-    unsafe { asm!("mov {}, cr2", out(reg) cr2) };
+    let cr2 = cr2();
     crate::power::firmware_fehler();
     crate::panik::eintritt();
     crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, code, cr2);
@@ -236,6 +247,12 @@ extern "x86-interrupt" fn e_bp(_f: Frame) {
     crate::kprintln!("[kern] Haltepunkt");
 }
 
+/// Fills the exception gates, loads the IDT and masks the 8259.
+///
+/// # Safety
+/// Once, on the boot core, with interrupts off, after `init_gdt` (the gates name selector 0x08 and
+/// IST 1 of the boot core's TSS).
+// SAFETY: (contract) see `# Safety`; the handlers are `extern "x86-interrupt"` functions.
 pub unsafe fn init_idt() {
     set(0, e_de as *const () as u64, 0);
     set(3, e_bp as *const () as u64, 0);
@@ -264,12 +281,13 @@ static TSC_START: AtomicU64 = AtomicU64::new(0);
 
 #[inline]
 pub fn rdtsc() -> u64 {
+    // SAFETY: `rdtsc` only reads the time stamp counter (CR4.TSD is never set by this kernel).
     unsafe { core::arch::x86_64::_rdtsc() }
 }
 
 /// TSC-Takt in kHz, wie ihn der Prozessor selbst nennt (CPUID 0x15 TSC/Quarz-Verhältnis, sonst 0x16 Grundtakt).
 /// Moderne Intel-Rechner (z. B. Core Ultra / Arrow Lake) schalten den alten PIT oft ab – dann wäre die PIT-Eichung falsch.
-unsafe fn tsc_khz_cpuid() -> u64 {
+fn tsc_khz_cpuid() -> u64 {
     use core::arch::x86_64::__cpuid;
     let max = __cpuid(0).eax;
     if max < 0x15 {
@@ -291,6 +309,10 @@ unsafe fn tsc_khz_cpuid() -> u64 {
 }
 
 /// TSC eichen: zuerst laut Prozessor (CPUID), sonst an PIT-Kanal 2 (10 ms Fenster), zuletzt Grundtakt
+///
+/// # Safety
+/// As for `calibrate_tsc_pit`.
+// SAFETY: (contract) see `# Safety`.
 pub unsafe fn calibrate_tsc() {
     let khz = tsc_khz_cpuid();
     if (100_000..20_000_000).contains(&khz) {
@@ -305,6 +327,9 @@ pub unsafe fn calibrate_tsc() {
 /// 0 = PIT, 1 = CPUID, 2 = Grundtakt (PIT lief nicht)
 pub static TSC_QUELLE: AtomicU64 = AtomicU64::new(0);
 
+/// # Safety
+/// Once at start-up on the boot core, before anything else drives the PIT or port 0x61 (speaker gate).
+// SAFETY: (contract) the PIT ports 0x42/0x43 and 0x61 are the kernel's alone then – see `# Safety`.
 unsafe fn calibrate_tsc_pit() {
     // Kanal 2, Modus 0, 1193182 Hz / 100 = 11932 Takte = 10 ms
     let gate = inb(0x61);
@@ -371,6 +396,8 @@ pub fn cpu_name(out: &mut [u8; 48]) -> &str {
 /// Neustart über den Reset-Port des Chipsatzes (Rückfall, wenn die Firmware nicht mag)
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
 pub fn reboot_hw() -> ! {
+    // SAFETY: 0xCF9 (chipset reset control) and 0x64 command 0xFE (8042 pulse reset) restart the
+    // machine; that is the purpose of this function and nothing after it needs memory.
     unsafe {
         outb(0xcf9, 0x02);
         outb(0xcf9, 0x06);
@@ -440,6 +467,10 @@ pub fn xcr0() -> u64 {
 /// SMAP (Kern liest/schreibt Benutzerspeicher nie direkt – nur über die Seitentabelle des Prozesses),
 /// UMIP (Programme lesen keine Deskriptortabellen aus). Liefert die gesetzten Namen.
 /// Dazu die Gegenmaßnahmen gegen Seitenkanäle, die dieser Prozessor braucht (`cpuschutz.rs`).
+///
+/// # Safety
+/// As for [`xsave_an`]: at the start of a core in ring 0, before programs run on it.
+// SAFETY: (contract) see `# Safety`; the CR4/MSR bits set are only those CPUID reports.
 pub unsafe fn haerten() -> &'static str {
     let e = crate::cpuschutz::anwenden();
     let (smep, smap, umip) = (e.smep, e.smap, e.umip);
@@ -458,6 +489,11 @@ pub unsafe fn haerten() -> &'static str {
 /// wird write-combining, die übrigen behalten ihre Bedeutung (0 und 4 write-back, 3 und 7 uncached,
 /// PCD|PWT bleibt also uncached). Für Grafikpuffer, die an den Caches vorbei geschrieben werden.
 /// Auf jedem Kern einmal beim Start, vor der ersten solchen Abbildung.
+///
+/// # Safety
+/// Ring 0 on a core with PAT (every x86_64 processor has it), before the first write-combining
+/// mapping; entries 0, 3, 4, 7 keep their power-on meaning, so existing mappings keep their type.
+// SAFETY: (contract) see `# Safety`; `wbinvd` and the CR3 reload only flush caches and the TLB.
 pub unsafe fn pat_setzen() {
     const IA32_PAT: u32 = 0x277;
     const LINUX_PAT: u64 = 0x0007_0506_0007_0106;

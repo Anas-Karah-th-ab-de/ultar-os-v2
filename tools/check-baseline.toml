@@ -1740,11 +1740,6 @@ count = 9
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/arch.rs"
-count = 20
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/console.rs"
 count = 15
 
@@ -1845,11 +1840,6 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/paging.rs"
-count = 9
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/pci.rs"
 count = 9
 
@@ -1862,11 +1852,6 @@ count = 2
 rule = "unsafe"
 path = "kernel/ultar-kern/src/power.rs"
 count = 17
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/proc.rs"
-count = 20
 
 [[entry]]
 rule = "unsafe"
