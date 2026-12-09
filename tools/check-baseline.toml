@@ -1735,66 +1735,6 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_ahci.rs"
-count = 7
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_bochs_vga.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_hda.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_intel_eth.rs"
-count = 7
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_ixgbe.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_smbus.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/ps2kbd.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/ps2maus.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/eingabe.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/klog.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/percpu.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/trap.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
 path = "platform/ultar-shell/src/app_more.rs"
 count = 1
 

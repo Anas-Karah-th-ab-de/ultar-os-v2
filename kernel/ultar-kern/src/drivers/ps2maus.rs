@@ -1,7 +1,7 @@
 //! PS/2-Maus (i8042, Hilfsanschluss, Abfragebetrieb): VMs (VMware, QEMU) und viele Laptops (Touchpad im PS/2-Modus).
 //! Die Tastaturabfrage (`ps2kbd::poll`) reicht Bytes des Hilfsanschlusses hierher weiter.
 
-use crate::arch::{inb, outb};
+use super::ps2kbd::{i8042_data, i8042_status, i8042_write};
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicUsize, Ordering};
 
 static AKTIV: AtomicBool = AtomicBool::new(false);
@@ -45,6 +45,9 @@ const VMW_PORT: u16 = 0x5658;
 /// VMware-Hintertür: (eax, ebx, ecx, edx)
 fn hintertuer(cmd: u32, arg: u32) -> (u32, u32, u32, u32) {
     let (a, b, c, d): (u32, u64, u32, u32);
+    // SAFETY: the VMware/QEMU backdoor port: `in` with the magic number returns its answer in the four
+    // registers named; rbx is saved through `t` (LLVM reserves it), rsi/rdi are declared clobbered. On
+    // a machine without the backdoor the `in` returns junk and nothing else happens.
     unsafe {
         core::arch::asm!(
             "xchg {t}, rbx",
@@ -212,7 +215,7 @@ static mut POS: usize = 0;
 
 fn warte_schreiben() -> bool {
     for _ in 0..200_000 {
-        if unsafe { inb(0x64) } & 2 == 0 {
+        if i8042_status() & 2 == 0 {
             return true;
         }
         core::hint::spin_loop();
@@ -222,8 +225,8 @@ fn warte_schreiben() -> bool {
 
 fn warte_lesen() -> Option<u8> {
     for _ in 0..400_000 {
-        if unsafe { inb(0x64) } & 1 != 0 {
-            return Some(unsafe { inb(0x60) });
+        if i8042_status() & 1 != 0 {
+            return Some(i8042_data());
         }
         core::hint::spin_loop();
     }
@@ -231,12 +234,10 @@ fn warte_lesen() -> Option<u8> {
 }
 
 fn befehl(cmd: u8) -> bool {
-    unsafe {
-        warte_schreiben();
-        outb(0x64, 0xd4);
-        warte_schreiben();
-        outb(0x60, cmd);
-    }
+    warte_schreiben();
+    i8042_write(0x64, 0xd4);
+    warte_schreiben();
+    i8042_write(0x60, cmd);
     warte_lesen() == Some(0xfa)
 }
 
@@ -254,33 +255,31 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     if AKTIV.load(Ordering::Relaxed) {
         return true; // another core set it up while this one waited
     }
-    unsafe {
-        // kein Tastaturcontroller (Port liest 0xFF, z. B. Beelink GTi15 ohne i8042): Maus nur über USB
-        if inb(0x64) == 0xff {
-            return false;
-        }
-        // liegengebliebene Bytes verwerfen (begrenzt, falls der Controller hängt)
-        for _ in 0..64 {
-            if inb(0x64) & 1 == 0 {
-                break;
-            }
-            inb(0x60);
-        }
-        warte_schreiben();
-        outb(0x64, 0xa8); // Hilfsanschluss an
-        warte_schreiben();
-        outb(0x64, 0x20); // Steuerbyte lesen
-        let Some(mut c) = warte_lesen() else { return false };
-        let gelesen = c;
-        c &= !0x20; // Maus-Takt nicht sperren
-        c &= !0x02; // kein IRQ12 (Abfragebetrieb)
-        c &= !0x10; // Tastatur-Takt nie sperren (die Tastatur bleibt an, was auch immer gelesen wurde)
-        warte_schreiben();
-        outb(0x64, 0x60);
-        warte_schreiben();
-        outb(0x60, c);
-        crate::kprintln!("[maus] i8042-Steuerbyte {gelesen:#04x} -> {c:#04x}");
+    // kein Tastaturcontroller (Port liest 0xFF, z. B. Beelink GTi15 ohne i8042): Maus nur über USB
+    if i8042_status() == 0xff {
+        return false;
     }
+    // liegengebliebene Bytes verwerfen (begrenzt, falls der Controller hängt)
+    for _ in 0..64 {
+        if i8042_status() & 1 == 0 {
+            break;
+        }
+        i8042_data();
+    }
+    warte_schreiben();
+    i8042_write(0x64, 0xa8); // Hilfsanschluss an
+    warte_schreiben();
+    i8042_write(0x64, 0x20); // Steuerbyte lesen
+    let Some(mut c) = warte_lesen() else { return false };
+    let gelesen = c;
+    c &= !0x20; // Maus-Takt nicht sperren
+    c &= !0x02; // kein IRQ12 (Abfragebetrieb)
+    c &= !0x10; // Tastatur-Takt nie sperren (die Tastatur bleibt an, was auch immer gelesen wurde)
+    warte_schreiben();
+    i8042_write(0x64, 0x60);
+    warte_schreiben();
+    i8042_write(0x60, c);
+    crate::kprintln!("[maus] i8042-Steuerbyte {gelesen:#04x} -> {c:#04x}");
     // Standardwerte, 200 Meldungen/s, 8 Zählschritte/mm, Daten senden
     let ok = befehl(0xf6) && befehl(0xf3) && befehl(200) && befehl(0xe8) && befehl(3) && befehl(0xf4);
     let abs = vmmouse_an();
@@ -288,6 +287,8 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     if abs {
         crate::kprintln!("[maus] absolute Maus (VMware-Schnittstelle) aktiv");
     }
+    // SAFETY: `POS` is only touched with `ps2kbd::I8042` held (`_port` above; `byte`'s callers poll
+    // under it), so no other core reads or writes it now.
     unsafe {
         POS = 0;
     }
@@ -299,10 +300,13 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
 }
 
 /// Ein Byte vom Hilfsanschluss (aus der Tastaturabfrage)
+/// Callers hold `ps2kbd::I8042` (the keyboard poll and `eingabe::pumpen` read the byte under it).
 pub fn byte(b: u8) {
     if !AKTIV.load(Ordering::Relaxed) {
         return;
     }
+    // SAFETY: `PAKET` and `POS` are touched only here and in `init`, all with `ps2kbd::I8042` held,
+    // so these are the only references; `*pos < 3` before each store into the 3-byte packet.
     unsafe {
         let p = &mut *core::ptr::addr_of_mut!(PAKET);
         let pos = &mut *core::ptr::addr_of_mut!(POS);

@@ -69,23 +69,34 @@ struct Hda {
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
 
+/// Volatile access of width `T`: in this driver `a` is always the controller's BAR0 (mapped uncached
+/// by the PCI scan) plus a register offset (global, stream descriptor `sd`), or a field of its
+/// own DMA pages (CORB/RIRB, buffer descriptor lists) – mapped and naturally aligned.
+fn rd<T: Copy>(a: u64) -> T {
+    // SAFETY: see above.
+    unsafe { core::ptr::read_volatile(a as *const T) }
+}
+fn wr<T: Copy>(a: u64, v: T) {
+    // SAFETY: as for `rd`.
+    unsafe { core::ptr::write_volatile(a as *mut T, v) }
+}
 fn r8(a: u64) -> u8 {
-    unsafe { core::ptr::read_volatile(a as *const u8) }
+    rd(a)
 }
 fn w8(a: u64, v: u8) {
-    unsafe { core::ptr::write_volatile(a as *mut u8, v) }
+    wr(a, v)
 }
 fn r16(a: u64) -> u16 {
-    unsafe { core::ptr::read_volatile(a as *const u16) }
+    rd(a)
 }
 fn w16(a: u64, v: u16) {
-    unsafe { core::ptr::write_volatile(a as *mut u16, v) }
+    wr(a, v)
 }
 fn r32(a: u64) -> u32 {
-    unsafe { core::ptr::read_volatile(a as *const u32) }
+    rd(a)
 }
 fn w32(a: u64, v: u32) {
-    unsafe { core::ptr::write_volatile(a as *mut u32, v) }
+    wr(a, v)
 }
 
 fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
@@ -263,6 +274,8 @@ impl Hda {
         if bytes < 16 {
             return Ok(0);
         }
+        // SAFETY: `bytes <= 2 * werte.len()` and `<= BUF_SEITEN * 4096`, the size of the output stream's
+        // DMA buffer; the stream is stopped below before the device reads it again.
         unsafe { core::ptr::copy_nonoverlapping(werte.as_ptr() as *const u8, self.out.buf as *mut u8, bytes) };
         let (sd, bdl, buf) = (self.out.sd, self.out.bdl, self.out.buf);
         // Strom anhalten und zurücksetzen (3.3.35)
@@ -274,13 +287,10 @@ impl Hda {
         wait(|| r8(sd) & 1 == 0, 20);
         // Pufferliste: mindestens zwei Einträge; Meldung (IOC) am Ende des letzten
         let halb = (bytes / 2) & !3;
-        unsafe {
-            let b = bdl as *mut u64;
-            b.write_volatile(buf);
-            b.add(1).write_volatile(halb as u64);
-            b.add(2).write_volatile(buf + halb as u64);
-            b.add(3).write_volatile((bytes - halb) as u64 | 1 << 32);
-        }
+        wr(bdl, buf);
+        wr(bdl + 8, halb as u64);
+        wr(bdl + 16, buf + halb as u64);
+        wr(bdl + 24, (bytes - halb) as u64 | 1 << 32);
         w32(sd + 0x18, bdl as u32);
         w32(sd + 0x1c, (bdl >> 32) as u32);
         w32(sd + 0x08, bytes as u32);

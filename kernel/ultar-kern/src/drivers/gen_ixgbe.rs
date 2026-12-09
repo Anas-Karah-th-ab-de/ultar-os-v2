@@ -134,10 +134,21 @@ pub fn irq_count() -> u64 {
 }
 
 fn r(b: u64, o: u64) -> u32 {
+    // SAFETY: `b` is always BAR0 (`mmio`, mapped uncached by the PCI scan), `o` a register offset above.
     unsafe { core::ptr::read_volatile((b + o) as *const u32) }
 }
 fn w(b: u64, o: u64, v: u32) {
+    // SAFETY: as for `r`.
     unsafe { core::ptr::write_volatile((b + o) as *mut u32, v) }
+}
+/// A field of descriptor `i < N` in one of the rings (one DMA page each: `N * 16 <= 4096`).
+fn dr<T: Copy>(a: u64) -> T {
+    // SAFETY: see above – mapped DMA memory of this NIC, naturally aligned.
+    unsafe { core::ptr::read_volatile(a as *const T) }
+}
+fn dw<T: Copy>(a: u64, v: T) {
+    // SAFETY: as for `dr`.
+    unsafe { core::ptr::write_volatile(a as *mut T, v) }
 }
 
 fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
@@ -349,10 +360,8 @@ impl Driver for Drv {
         let rx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
         let rx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         for i in 0..N {
-            unsafe {
-                core::ptr::write_volatile((rx_ring + i as u64 * 16) as *mut u64, rx_bufs + (i * BUF) as u64);
-                core::ptr::write_volatile((rx_ring + i as u64 * 16 + 8) as *mut u64, 0);
-            }
+            dw(rx_ring + i as u64 * 16, rx_bufs + (i * BUF) as u64);
+            dw::<u64>(rx_ring + i as u64 * 16 + 8, 0);
         }
         // Legacy-Deskriptoren (DESCTYPE 0), Puffer 2 KB, bei Überlauf verwerfen (DROP_EN)
         w(m, SRRCTL, (BUF / 1024) as u32 | (1 << 28));
@@ -370,6 +379,7 @@ impl Driver for Drv {
         // Senden
         let tx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
         let tx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
+        // SAFETY: `tx_ring` is the fresh 4-KiB DMA page just allocated; the device does not know it yet.
         unsafe { core::ptr::write_bytes(tx_ring as *mut u8, 0, 4096) };
         w(m, DMATXCTL, r(m, DMATXCTL) | 1);
         w(m, TDBAL, tx_ring as u32);
@@ -550,20 +560,19 @@ impl NetDev for Nic {
         let i = self.tx_next;
         let d = self.tx_ring + i as u64 * 16;
         let buf = self.tx_bufs + (i * BUF) as u64;
-        unsafe {
-            // vorheriger Auftrag in diesem Platz fertig? (Status DD in Byte 12)
-            if core::ptr::read_volatile((d + 8) as *const u64) != 0 && core::ptr::read_volatile((d + 12) as *const u8) & 1 == 0 {
-                if !wait(|| core::ptr::read_volatile((d + 12) as *const u8) & 1 != 0, 100) {
-                    let _ = r(self.mmio, TDH);
-                    return Err("Senden hängt".into());
-                }
+        // vorheriger Auftrag in diesem Platz fertig? (Status DD in Byte 12)
+        if dr::<u64>(d + 8) != 0 && dr::<u8>(d + 12) & 1 == 0 {
+            if !wait(|| dr::<u8>(d + 12) & 1 != 0, 100) {
+                let _ = r(self.mmio, TDH);
+                return Err("Senden hängt".into());
             }
-            core::ptr::copy_nonoverlapping(frame.as_ptr(), buf as *mut u8, n);
-            core::ptr::write_volatile(d as *mut u64, buf);
-            core::ptr::write_volatile((d + 12) as *mut u8, 0);
-            // Legacy: Länge, CMD = EOP | IFCS | RS (DEXT = 0), Status löschen
-            core::ptr::write_volatile((d + 8) as *mut u64, n.max(60) as u64 | ((1u64 | 2 | 8) << 24));
         }
+        // SAFETY: slot `i` (BUF bytes) of this NIC's transmit buffers, `n <= BUF`, DD checked above.
+        unsafe { core::ptr::copy_nonoverlapping(frame.as_ptr(), buf as *mut u8, n) };
+        dw(d, buf);
+        dw::<u8>(d + 12, 0);
+        // Legacy: Länge, CMD = EOP | IFCS | RS (DEXT = 0), Status löschen
+        dw(d + 8, n.max(60) as u64 | ((1u64 | 2 | 8) << 24));
         self.tx_next = (i + 1) % N;
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         w(self.mmio, TDT, self.tx_next as u32);
@@ -572,18 +581,18 @@ impl NetDev for Nic {
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let i = self.rx_next;
         let d = self.rx_ring + i as u64 * 16;
-        let status = unsafe { core::ptr::read_volatile((d + 12) as *const u8) };
+        let status = dr::<u8>(d + 12);
         if status & 1 == 0 {
             return None;
         }
-        let len = unsafe { core::ptr::read_volatile((d + 8) as *const u16) } as usize;
-        let n = len.min(buf.len());
-        unsafe {
-            core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n);
-            core::ptr::write_volatile(d as *mut u64, self.rx_bufs + (i * BUF) as u64);
-            core::ptr::write_volatile((d + 8) as *mut u64, 0);
-            core::ptr::write_volatile((d + 12) as *mut u8, 0);
-        }
+        let len = dr::<u16>(d + 8) as usize;
+        // the length comes from the device: never past the slot's BUF bytes
+        let n = len.min(buf.len()).min(BUF);
+        // SAFETY: slot `i` (BUF bytes) of this NIC's receive buffers, handed back (DD), `n <= BUF`.
+        unsafe { core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n) };
+        dw(d, self.rx_bufs + (i * BUF) as u64);
+        dw::<u64>(d + 8, 0);
+        dw::<u8>(d + 12, 0);
         self.rx_next = (i + 1) % N;
         w(self.mmio, RDT, i as u32);
         Some(n)

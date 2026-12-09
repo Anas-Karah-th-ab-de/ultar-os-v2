@@ -8,8 +8,10 @@
 //! Programm weiterläuft, wartet oder ein anderes drankommt.
 
 use crate::arch;
-use crate::paging::{rdmsr, wrmsr};
 use core::arch::global_asm;
+
+mod tore;
+pub use tore::{init, init_msrs, ultar_back, ultar_resume};
 
 /// Größe des Sicherungsbereichs: XSAVE-Standardformat für x87 + SSE + AVX (832 Byte) mit Reserve.
 pub const FX_SIZE: usize = 1024;
@@ -53,6 +55,7 @@ const _: () = assert!(core::mem::size_of::<TrapFrame>() % 64 == 0 && core::mem::
 
 impl TrapFrame {
     pub fn zeroed() -> TrapFrame {
+        // SAFETY: every field is a `u64` or an array of `u8`/`u64` – all-zero bytes are a valid value.
         unsafe { core::mem::zeroed() }
     }
     pub fn from_user(&self) -> bool {
@@ -409,83 +412,6 @@ ultar_back:
 ultar_eintritt_ende:
 "#
 );
-
-extern "sysv64" {
-    fn ultar_trap0();
-    fn ultar_trap1();
-    fn ultar_trap2();
-    fn ultar_trap3();
-    fn ultar_trap4();
-    fn ultar_trap5();
-    fn ultar_trap6();
-    fn ultar_trap7();
-    fn ultar_trap10();
-    fn ultar_trap11();
-    fn ultar_trap12();
-    fn ultar_trap13();
-    fn ultar_trap14();
-    fn ultar_trap16();
-    fn ultar_trap17();
-    fn ultar_trap18();
-    fn ultar_trap19();
-    fn ultar_trap32();
-    fn ultar_trap65();
-    fn ultar_trap66();
-    fn ultar_trap67();
-    fn ultar_trap255();
-    fn ultar_syscall();
-    /// Adresstabelle der 96 MSI/MSI-X-Einsprünge (Vektor 0x90..0xEF), in .rodata erzeugt.
-    static ULTAR_MSI_STUBS: [u64; 96];
-    /// Prozess fortsetzen: `frame` liegt auf seinem Kernstapel; kehrt mit dem Grund aus `back` zurück
-    pub fn ultar_resume(frame: *mut TrapFrame, ctx: *mut u64) -> u64;
-    /// zurück in den Planer (verlässt den Kernstapel des Prozesses)
-    pub fn ultar_back(ctx: *mut u64, reason: u64) -> !;
-}
-
-/// syscall-Register eines Kerns einrichten (jeder Kern hat eigene MSRs)
-pub unsafe fn init_msrs() {
-    wrmsr(0xC000_0080, rdmsr(0xC000_0080) | 1);
-    wrmsr(0xC000_0081, (0x18u64 << 48) | (0x08u64 << 32));
-    wrmsr(0xC000_0082, ultar_syscall as *const () as usize as u64);
-    wrmsr(0xC000_0084, 0x4_7700);
-}
-
-pub unsafe fn init() {
-    let v: [(usize, unsafe extern "sysv64" fn()); 22] = [
-        (0, ultar_trap0),
-        (1, ultar_trap1),
-        (2, ultar_trap2),
-        (3, ultar_trap3),
-        (4, ultar_trap4),
-        (5, ultar_trap5),
-        (6, ultar_trap6),
-        (7, ultar_trap7),
-        (10, ultar_trap10),
-        (11, ultar_trap11),
-        (12, ultar_trap12),
-        (13, ultar_trap13),
-        (14, ultar_trap14),
-        (16, ultar_trap16),
-        (17, ultar_trap17),
-        (18, ultar_trap18),
-        (19, ultar_trap19),
-        (32, ultar_trap32),
-        (65, ultar_trap65),
-        (66, ultar_trap66),
-        (67, ultar_trap67),
-        (255, ultar_trap255),
-    ];
-    for (i, h) in v {
-        arch::set_gate(i, h as usize as u64);
-    }
-    // MSI/MSI-X-Tore 0x90..0xEF aus der Adresstabelle der Einsprünge setzen.
-    let stubs = core::ptr::addr_of!(ULTAR_MSI_STUBS) as *const u64;
-    for i in 0..96usize {
-        arch::set_gate(0x90 + i, *stubs.add(i));
-    }
-    // syscall/sysret: EFER.SCE, Einsprung, Kern-Segmente, beim Eintritt IF/DF/TF/AC löschen
-    init_msrs();
-}
 
 /// After the stop message of a kernel exception: where the kernel image lies (run-time address of
 /// [`ultar_trap_rust`], to turn addresses into those of the built file) and the values on the stack

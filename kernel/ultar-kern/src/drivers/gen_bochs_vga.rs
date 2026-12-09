@@ -52,24 +52,33 @@ struct Bochs {
 }
 
 impl Bochs {
+    /// DISPI register `reg` (a small index, `VBE_DISPI_INDEX_*`): through the MMIO BAR when it has
+    /// one (`probe`: BAR2 of at least 0x600 bytes, mapped uncached by the PCI scan; the DISPI
+    /// block is at 0x500), else through the Bochs index/data ports 0x1CE/0x1CF.
     fn wr(&self, reg: u16, v: u16) {
-        match self.mmio {
-            Some(m) => unsafe { core::ptr::write_volatile((m + 0x500 + reg as u64 * 2) as *mut u16, v) },
-            None => unsafe {
-                core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") reg, options(nomem, nostack));
-                core::arch::asm!("out dx, ax", in("dx") 0x1cfu16, in("ax") v, options(nomem, nostack));
-            },
+        // SAFETY: see above – `0x500 + 2 * reg` lies inside the BAR; the ports belong to this device.
+        unsafe {
+            match self.mmio {
+                Some(m) => core::ptr::write_volatile((m + 0x500 + reg as u64 * 2) as *mut u16, v),
+                None => {
+                    core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") reg, options(nomem, nostack));
+                    core::arch::asm!("out dx, ax", in("dx") 0x1cfu16, in("ax") v, options(nomem, nostack));
+                }
+            }
         }
     }
     fn rd(&self, reg: u16) -> u16 {
-        match self.mmio {
-            Some(m) => unsafe { core::ptr::read_volatile((m + 0x500 + reg as u64 * 2) as *const u16) },
-            None => unsafe {
-                let v: u16;
-                core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") reg, options(nomem, nostack));
-                core::arch::asm!("in ax, dx", in("dx") 0x1cfu16, out("ax") v, options(nomem, nostack));
-                v
-            },
+        // SAFETY: as for `wr`.
+        unsafe {
+            match self.mmio {
+                Some(m) => core::ptr::read_volatile((m + 0x500 + reg as u64 * 2) as *const u16),
+                None => {
+                    let v: u16;
+                    core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") reg, options(nomem, nostack));
+                    core::arch::asm!("in ax, dx", in("dx") 0x1cfu16, out("ax") v, options(nomem, nostack));
+                    v
+                }
+            }
         }
     }
 }

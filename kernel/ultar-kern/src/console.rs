@@ -417,6 +417,13 @@ fn interrupts_off() -> bool {
     flags & (1 << 9) != 0
 }
 
+/// Runs `f` under the console lock (interrupts off): what the console writes – the screen, the
+/// kernel log ring (`klog`) – stands still meanwhile. `f` may print (the lock lets its core in).
+pub fn unter_sperre<R>(f: impl FnOnce() -> R) -> R {
+    let _g = lock();
+    f()
+}
+
 /// The kernel stop (`panik.rs`) halted every other core: one that held the output lock never gives
 /// it back, so the stopping core takes it over at once instead of spinning first.
 pub fn panik_entsperren() {
