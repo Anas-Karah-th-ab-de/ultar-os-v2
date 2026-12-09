@@ -1740,11 +1740,6 @@ count = 9
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/console.rs"
-count = 15
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/drivers/gen_ahci.rs"
 count = 7
 
@@ -1775,11 +1770,6 @@ count = 1
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
-count = 19
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/drivers/nvme.rs"
 count = 9
 
@@ -1792,31 +1782,6 @@ count = 1
 rule = "unsafe"
 path = "kernel/ultar-kern/src/drivers/ps2maus.rs"
 count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/virtio.rs"
-count = 16
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/virtio_blk.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/virtio_net.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/drivers/virtio_rng.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/efi.rs"
-count = 11
 
 [[entry]]
 rule = "unsafe"
@@ -1835,11 +1800,6 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "kernel/ultar-kern/src/main.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
 path = "kernel/ultar-kern/src/pci.rs"
 count = 9
 
@@ -1847,11 +1807,6 @@ count = 9
 rule = "unsafe"
 path = "kernel/ultar-kern/src/percpu.rs"
 count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/power.rs"
-count = 17
 
 [[entry]]
 rule = "unsafe"
