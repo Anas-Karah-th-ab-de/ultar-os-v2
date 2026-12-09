@@ -14,7 +14,7 @@
 //!    serial console shows: no memory dump, no registers beyond the stop line's addresses, no keys
 //!    (the data key is wiped before the restart, `power.rs`). The variable is written from a stack of
 //!    its own ([`STAPEL`]; a double fault runs on an 8-KiB IST stack) with the kernel's page table and
-//!    interrupts off, only when no runtime call was interrupted (`efi::im_aufruf`) and the kernel's page
+//!    interrupts off, only when no runtime call was interrupted (`im_aufruf`) and the kernel's page
 //!    table exists (a stop before `paging::init` keeps no record: the firmware's runtime services
 //!    faulted from there, `docs/integration/boot-ab.md`). A firmware that refuses the size gets the first
 //!    [`KLEIN`] bytes.
@@ -90,6 +90,13 @@ pub fn parken() -> ! {
     unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
     PARKED.fetch_add(1, SeqCst);
     crate::arch::halt_forever()
+}
+
+/// Start of every trap (`trap.rs`): the halt NMI (vector 2) of a stop on another core parks this core.
+pub fn bei_nmi(vector: u64) {
+    if vector == 2 && aktiv() {
+        parken()
+    }
 }
 
 /// First step of every kernel stop, before its lines are printed: interrupts off, this core takes the
@@ -252,7 +259,7 @@ fn sichern(folge: u32) {
         kprintln!("[panik] Absturzprotokoll nicht gesichert (Stopp vor dem Einrichten der Seitentabelle)");
         return;
     }
-    if crate::efi::im_aufruf() {
+    if im_aufruf() {
         kprintln!("[panik] Absturzprotokoll nicht gesichert (ein Firmware-Aufruf wurde unterbrochen)");
         return;
     }
@@ -261,7 +268,7 @@ fn sichern(folge: u32) {
     let rec: &[u8] = unsafe { &(&*core::ptr::addr_of!(NEU))[..n] };
     // SAFETY: the runtime call through `laufzeit` (kernel page table, interrupts off), with a valid
     // name, GUID and buffer; the other cores are halted, no other runtime call is under way.
-    let ok = unsafe { crate::efi::laufzeit(|rt| crate::efi::set_variable(rt, NAME, &GUID, rec) || crate::efi::set_variable(rt, NAME, &GUID, &rec[..n.min(KLEIN)])) };
+    let ok = unsafe { laufzeit(|rt| crate::efi::set_variable(rt, NAME, &GUID, rec) || crate::efi::set_variable(rt, NAME, &GUID, &rec[..n.min(KLEIN)])) };
     match ok {
         Some(true) => kprintln!("[panik] Absturzprotokoll gesichert ({n} Bytes, Firmware-Variable {NAME}, Folge {folge})"),
         _ => kprintln!("[panik] Absturzprotokoll NICHT gesichert (die Firmware nahm die Variable {NAME} nicht)"),
@@ -315,3 +322,42 @@ pub fn text() -> alloc::string::String {
 
 /// Path of the record in `/proc` (root `0400`, `perm.rs`).
 pub const PFAD: &str = "/proc/ultar/absturz";
+
+/// Set while [`laufzeit`] runs a firmware call: a kernel stop that interrupts one does not call the
+/// firmware again (its state is unknown) – it keeps no record then (`panik.rs`).
+static IM_AUFRUF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Whether a firmware runtime call made through [`laufzeit`] is under way (on any core).
+fn im_aufruf() -> bool {
+    IM_AUFRUF.load(core::sync::atomic::Ordering::SeqCst)
+}
+
+/// Runs `f` with the firmware's runtime services the way they need it after the start: interrupts
+/// off and the kernel's page table (its 1:1 map holds the runtime regions; a process's address space
+/// does not, `power.rs`); restores both afterwards. `None` when another call is under way (the
+/// runtime services are not reentrant) or there are none.
+// SAFETY: (caller) `f` calls only runtime services of the table it is given, with valid arguments.
+unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
+    use core::sync::atomic::Ordering::SeqCst;
+    let rt = crate::efi::runtime();
+    if rt.is_null() || IM_AUFRUF.compare_exchange(false, true, SeqCst, SeqCst).is_err() {
+        return None;
+    }
+    let flags: u64;
+    core::arch::asm!("pushfq; pop {}; cli", out(reg) flags);
+    let cr3: u64;
+    core::arch::asm!("mov {}, cr3", out(reg) cr3);
+    let k = crate::paging::kernel_pml4();
+    if k != 0 && k != cr3 {
+        core::arch::asm!("mov cr3, {}", in(reg) k);
+    }
+    let r = f(rt);
+    if k != 0 && k != cr3 {
+        core::arch::asm!("mov cr3, {}", in(reg) cr3);
+    }
+    IM_AUFRUF.store(false, SeqCst);
+    if flags & (1 << 9) != 0 {
+        core::arch::asm!("sti");
+    }
+    Some(r)
+}

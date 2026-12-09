@@ -10,8 +10,8 @@
 #      holds it (a later start shows `-`); three panics in a row early after the start: the third stays down,
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
 #      record kept, machine restarts,
-#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with QEMU's default
-#      (NO_REBOOT held, no watchdog) the same hang is never ended – the restart came from the watchdog.
+#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
+#      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it.
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1).
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
 set -uo pipefail
@@ -83,8 +83,9 @@ QARGS="-global ICH9-LPC.noreboot=false" SMP=2 WAIT=120 q "$W/test.img" "testfehl
 t1=$(date +%s)
 check "watchdog: armed (10 s) and core 0 hangs with interrupts off" "$(grep -aq "Hardware-Wachhund aktiv" "$W/wdt.log" && grep -aq "haengt mit gesperrten Unterbrechungen (Wachhund aktiv)" "$W/wdt.log"; echo $?)"
 check "watchdog: the machine was restarted ($((t1 - t0)) s for start + hang)" "$(grep -aq "QEMU-ENDE: selbst" "$W/wdt.log" && ! grep -aq "\[panik\]" "$W/wdt.log"; echo $?)"
-# counter-check: QEMU's default holds NO_REBOOT – the watchdog cannot restart, the same hang stays for a minute
-SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
+# counter-check: the same, but QEMU ignores what the watchdog does (-action watchdog=none) – the hang then stays
+# for a minute: the restart above came from the watchdog
+QARGS="-global ICH9-LPC.noreboot=false -action watchdog=none" SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
 check "watchdog counter-check: without its restart the hang is never ended (it was the watchdog)" "$(grep -aq "haengt mit gesperrten Unterbrechungen" "$W/wdt-aus.log" && grep -aq "QEMU-ENDE: lief noch" "$W/wdt-aus.log"; echo $?)"
 
 # the shipped kernel back into the target directory (the test kernel must not stay there; its mark would be

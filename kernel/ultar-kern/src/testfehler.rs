@@ -24,7 +24,8 @@ pub fn ausloesen(art: &str) -> bool {
     }
     core::hint::black_box(&KENNUNG);
     match art {
-        "panik" => panic!("testfehler: Kernel-Panik auf Bestellung"),
+        // what the panic handler does (`main.rs`: its only step), with the message of a panic
+        "panik" => crate::stop(format_args!("panicked at testfehler: Kernel-Panik auf Bestellung")),
         "kstapel" => kstapel(),
         "wachhund" => wachhund(),
         _ => false,

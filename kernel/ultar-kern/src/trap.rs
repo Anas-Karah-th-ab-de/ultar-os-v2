@@ -536,10 +536,7 @@ extern "sysv64" fn ultar_to_user() {
 
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
-    // the halt NMI of a kernel stop on another core (panik.rs): park before touching any lock
-    if f.vector == 2 && crate::panik::aktiv() {
-        crate::panik::parken()
-    }
+    crate::panik::bei_nmi(f.vector); // the halt NMI of a kernel stop: park before touching any lock
     let mut gone = false;
     if f.from_user() {
         crate::apic::enter_kernel();

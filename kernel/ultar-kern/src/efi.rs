@@ -594,45 +594,6 @@ pub unsafe fn get_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, bu
     (f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void) == 0).then_some(len)
 }
 
-/// Set while [`laufzeit`] runs a firmware call: a kernel stop that interrupts one does not call the
-/// firmware again (its state is unknown) – it keeps no record then (`panik.rs`).
-static IM_AUFRUF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-/// Whether a firmware runtime call made through [`laufzeit`] is under way (on any core).
-pub fn im_aufruf() -> bool {
-    IM_AUFRUF.load(core::sync::atomic::Ordering::SeqCst)
-}
-
-/// Runs `f` with the firmware's runtime services the way they need it after the start: interrupts
-/// off and the kernel's page table (its 1:1 map holds the runtime regions; a process's address space
-/// does not, `power.rs`); restores both afterwards. `None` when another call is under way (the
-/// runtime services are not reentrant) or there are none.
-// SAFETY: (caller) `f` calls only runtime services of the table it is given, with valid arguments.
-pub unsafe fn laufzeit<R>(f: impl FnOnce(*mut RuntimeServices) -> R) -> Option<R> {
-    use core::sync::atomic::Ordering::SeqCst;
-    let rt = runtime();
-    if rt.is_null() || IM_AUFRUF.compare_exchange(false, true, SeqCst, SeqCst).is_err() {
-        return None;
-    }
-    let flags: u64;
-    core::arch::asm!("pushfq; pop {}; cli", out(reg) flags);
-    let cr3: u64;
-    core::arch::asm!("mov {}, cr3", out(reg) cr3);
-    let k = crate::paging::kernel_pml4();
-    if k != 0 && k != cr3 {
-        core::arch::asm!("mov cr3, {}", in(reg) k);
-    }
-    let r = f(rt);
-    if k != 0 && k != cr3 {
-        core::arch::asm!("mov cr3, {}", in(reg) cr3);
-    }
-    IM_AUFRUF.store(false, SeqCst);
-    if flags & (1 << 9) != 0 {
-        core::arch::asm!("sti");
-    }
-    Some(r)
-}
-
 pub fn _unused() -> usize {
     BS_ALLOCATE_PAGES
 }
