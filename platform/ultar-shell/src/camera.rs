@@ -10,28 +10,13 @@
 
 #![allow(dead_code)]
 
-use nix::libc;
-use std::os::fd::RawFd;
+use std::path::Path;
+use std::time::Duration;
+use ultar_hal_linux::v4l2::{
+    self, Device, Mapping, BUF_TYPE_CAPTURE, BUF_TYPE_CAPTURE_MPLANE, CAP_VIDEO_CAPTURE,
+    CAP_VIDEO_CAPTURE_MPLANE,
+};
 
-// ---- ioctl-Nummern (asm-generic, type 'V' = 0x56) ----
-const fn ioc(dir: u64, nr: u64, size: u64) -> libc::c_ulong {
-    ((dir << 30) | (size << 16) | (0x56u64 << 8) | nr) as libc::c_ulong
-}
-const VIDIOC_QUERYCAP: libc::c_ulong = ioc(2, 0, 104);
-const VIDIOC_G_FMT: libc::c_ulong = ioc(3, 4, 208);
-const VIDIOC_S_FMT: libc::c_ulong = ioc(3, 5, 208);
-const VIDIOC_REQBUFS: libc::c_ulong = ioc(3, 8, 20);
-const VIDIOC_QUERYBUF: libc::c_ulong = ioc(3, 9, 88);
-const VIDIOC_QBUF: libc::c_ulong = ioc(3, 15, 88);
-const VIDIOC_DQBUF: libc::c_ulong = ioc(3, 17, 88);
-const VIDIOC_STREAMON: libc::c_ulong = ioc(1, 18, 4);
-const VIDIOC_STREAMOFF: libc::c_ulong = ioc(1, 19, 4);
-
-const CAP_VIDEO_CAPTURE: u32 = 0x0000_0001;
-const CAP_VIDEO_CAPTURE_MPLANE: u32 = 0x0000_1000;
-const BUF_TYPE_CAPTURE: u32 = 1;
-const BUF_TYPE_CAPTURE_MPLANE: u32 = 9;
-const MEMORY_MMAP: u32 = 1;
 const FIELD_ANY: u32 = 0;
 
 const fn fourcc(a: u8, b: u8, c: u8, d: u8) -> u32 {
@@ -42,71 +27,6 @@ const PIX_NV21: u32 = fourcc(b'N', b'V', b'2', b'1');
 const PIX_NV12: u32 = fourcc(b'N', b'V', b'1', b'2');
 const PIX_RGB24: u32 = fourcc(b'R', b'G', b'B', b'3');
 
-// ---- Strukturen ----
-#[repr(C)]
-struct Capability {
-    driver: [u8; 16],
-    card: [u8; 32],
-    bus_info: [u8; 32],
-    version: u32,
-    capabilities: u32,
-    device_caps: u32,
-    reserved: [u32; 3],
-}
-
-// v4l2_format als type + 204-Byte-Union (Gesamtgröße 208). Felder per Offset.
-#[repr(C)]
-struct Format {
-    type_: u32,
-    data: [u8; 204],
-}
-
-#[repr(C)]
-struct RequestBuffers {
-    count: u32,
-    type_: u32,
-    memory: u32,
-    capabilities: u32,
-    flags: u8,
-    reserved: [u8; 3],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Plane {
-    bytesused: u32,
-    length: u32,
-    m: u64, // union: mem_offset(u32) / userptr / fd
-    data_offset: u32,
-    reserved: [u32; 11],
-}
-
-#[repr(C)]
-struct Buffer {
-    index: u32,
-    type_: u32,
-    bytesused: u32,
-    flags: u32,
-    field: u32,
-    _pad: u32,
-    timestamp: [i64; 2], // sec, usec
-    timecode: [u8; 16],
-    sequence: u32,
-    memory: u32,
-    m: u64, // union: offset(u32) / planes(ptr) / userptr / fd
-    length: u32,
-    reserved2: u32,
-    request_fd: i32,
-    reserved: u32,
-}
-
-// Größen zur Bauzeit absichern
-const _A: () = assert!(std::mem::size_of::<Capability>() == 104);
-const _B: () = assert!(std::mem::size_of::<Format>() == 208);
-const _C: () = assert!(std::mem::size_of::<RequestBuffers>() == 20);
-const _D: () = assert!(std::mem::size_of::<Plane>() == 64);
-const _E: () = assert!(std::mem::size_of::<Buffer>() == 88);
-
 fn u32_at(d: &[u8], o: usize) -> u32 {
     u32::from_ne_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
 }
@@ -114,43 +34,24 @@ fn put_u32(d: &mut [u8], o: usize, v: u32) {
     d[o..o + 4].copy_from_slice(&v.to_ne_bytes());
 }
 
-unsafe fn ioctl(fd: RawFd, req: libc::c_ulong, arg: *mut libc::c_void) -> i32 {
-    loop {
-        let r = libc::ioctl(fd, req, arg);
-        if r < 0 && *libc::__errno_location() == libc::EINTR {
-            continue;
-        }
-        return r;
-    }
-}
-
-struct Buf {
-    ptr: *mut libc::c_void,
-    len: usize,
-}
-
 pub struct Camera {
-    fd: RawFd,
+    dev: Option<Device>,
     mplane: bool,
     btype: u32,
     pub width: u32,
     pub height: u32,
     pix: u32,
     stride: u32,
-    bufs: Vec<Buf>,
+    bufs: Vec<Mapping>,
     streaming: bool,
 }
 
 impl Camera {
     /// Kamera öffnen und Streaming vorbereiten (bevorzugtes Format NV21/MPLANE bzw. YUYV).
     pub fn open(path: &str) -> Result<Camera, String> {
-        let cpath = std::ffi::CString::new(path).map_err(|_| "pfad".to_string())?;
-        let fd = unsafe { libc::open(cpath.as_ptr(), libc::O_RDWR | libc::O_NONBLOCK) };
-        if fd < 0 {
-            return Err(format!("{path}: {}", std::io::Error::last_os_error()));
-        }
+        let dev = Device::open(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
         let mut cam = Camera {
-            fd,
+            dev: Some(dev),
             mplane: false,
             btype: BUF_TYPE_CAPTURE,
             width: 0,
@@ -167,31 +68,29 @@ impl Camera {
         Ok(cam)
     }
 
+    fn dev(&self) -> Result<&Device, String> {
+        self.dev.as_ref().ok_or_else(|| "geschlossen".to_string())
+    }
+
     fn init(&mut self) -> Result<(), String> {
+        let dev = self.dev()?;
         // QUERYCAP
-        let mut cap: Capability = unsafe { std::mem::zeroed() };
-        if unsafe { ioctl(self.fd, VIDIOC_QUERYCAP, &mut cap as *mut _ as *mut _) } < 0 {
-            return Err(format!("QUERYCAP: {}", std::io::Error::last_os_error()));
-        }
-        let caps = if cap.device_caps != 0 {
-            cap.device_caps
-        } else {
-            cap.capabilities
-        };
-        self.mplane = (caps & CAP_VIDEO_CAPTURE_MPLANE) != 0 && (caps & CAP_VIDEO_CAPTURE) == 0;
-        self.btype = if self.mplane {
+        let cap = dev.capability().map_err(|e| format!("QUERYCAP: {e}"))?;
+        let caps = cap.node_caps();
+        let mplane = (caps & CAP_VIDEO_CAPTURE_MPLANE) != 0 && (caps & CAP_VIDEO_CAPTURE) == 0;
+        let btype = if mplane {
             BUF_TYPE_CAPTURE_MPLANE
         } else {
             BUF_TYPE_CAPTURE
         };
 
-        // aktuelles Format lesen
-        let mut fmt: Format = unsafe { std::mem::zeroed() };
-        fmt.type_ = self.btype;
-        unsafe { ioctl(self.fd, VIDIOC_G_FMT, &mut fmt as *mut _ as *mut _) };
+        // aktuelles Format lesen (lehnt der Treiber ab, bleibt es leer)
+        let mut fmt = dev
+            .format(btype)
+            .unwrap_or_else(|_| v4l2::Format::new(btype));
 
         // bevorzugtes Format setzen
-        if self.mplane {
+        if mplane {
             // pix_mp: width@0 height@4 pixelformat@8 field@12 colorspace@16
             if u32_at(&fmt.data, 0) == 0 {
                 put_u32(&mut fmt.data, 0, 640);
@@ -208,137 +107,76 @@ impl Camera {
             put_u32(&mut fmt.data, 8, PIX_YUYV);
             put_u32(&mut fmt.data, 12, FIELD_ANY);
         }
-        unsafe { ioctl(self.fd, VIDIOC_S_FMT, &mut fmt as *mut _ as *mut _) };
+        let _ = dev.set_format(&mut fmt);
 
         // zurückgelesene Werte übernehmen
-        self.width = u32_at(&fmt.data, 0);
-        self.height = u32_at(&fmt.data, 4);
-        self.pix = u32_at(&fmt.data, 8);
-        if self.mplane {
-            // plane_fmt[0].bytesperline @ (16 colorspace) -> plane_fmt beginnt @20: sizeimage@20, bytesperline@24
-            self.stride = u32_at(&fmt.data, 24);
+        let width = u32_at(&fmt.data, 0);
+        let height = u32_at(&fmt.data, 4);
+        let pix = u32_at(&fmt.data, 8);
+        // MPLANE: plane_fmt beginnt @20: sizeimage@20, bytesperline@24
+        let mut stride = if mplane {
+            u32_at(&fmt.data, 24)
         } else {
-            self.stride = u32_at(&fmt.data, 16); // bytesperline
-        }
-        if self.width == 0 || self.height == 0 {
+            u32_at(&fmt.data, 16) // bytesperline
+        };
+        if width == 0 || height == 0 {
             return Err("Format ohne Groesse".into());
         }
-        if self.stride == 0 {
-            self.stride = if self.pix == PIX_YUYV {
-                self.width * 2
-            } else {
-                self.width
-            };
+        if stride == 0 {
+            stride = if pix == PIX_YUYV { width * 2 } else { width };
         }
 
         // Puffer anfordern
-        let mut req: RequestBuffers = unsafe { std::mem::zeroed() };
-        req.count = 4;
-        req.type_ = self.btype;
-        req.memory = MEMORY_MMAP;
-        if unsafe { ioctl(self.fd, VIDIOC_REQBUFS, &mut req as *mut _ as *mut _) } < 0 {
-            return Err(format!("REQBUFS: {}", std::io::Error::last_os_error()));
-        }
-        if req.count < 1 {
+        let count = dev
+            .request_buffers(4, btype)
+            .map_err(|e| format!("REQBUFS: {e}"))?;
+        if count < 1 {
             return Err("keine Puffer".into());
         }
 
-        for i in 0..req.count {
-            let mut b: Buffer = unsafe { std::mem::zeroed() };
-            let mut planes: [Plane; 8] = unsafe { std::mem::zeroed() };
-            b.type_ = self.btype;
-            b.memory = MEMORY_MMAP;
-            b.index = i;
-            if self.mplane {
-                b.m = planes.as_mut_ptr() as u64;
-                b.length = 8;
-            }
-            if unsafe { ioctl(self.fd, VIDIOC_QUERYBUF, &mut b as *mut _ as *mut _) } < 0 {
-                return Err(format!("QUERYBUF: {}", std::io::Error::last_os_error()));
-            }
-            let (len, off) = if self.mplane {
-                (
-                    planes[0].length as usize,
-                    (planes[0].m & 0xffff_ffff) as i64,
-                )
-            } else {
-                (b.length as usize, (b.m & 0xffff_ffff) as i64)
-            };
-            let ptr = unsafe {
-                libc::mmap(
-                    std::ptr::null_mut(),
-                    len,
-                    libc::PROT_READ | libc::PROT_WRITE,
-                    libc::MAP_SHARED,
-                    self.fd,
-                    off,
-                )
-            };
-            if ptr == libc::MAP_FAILED {
-                return Err(format!("mmap: {}", std::io::Error::last_os_error()));
-            }
-            self.bufs.push(Buf { ptr, len });
-
+        let mut bufs = Vec::new();
+        for i in 0..count {
+            let place = dev
+                .query_buffer(i, btype)
+                .map_err(|e| format!("QUERYBUF: {e}"))?;
+            bufs.push(dev.map(place).map_err(|e| format!("mmap: {e}"))?);
             // wieder einreihen
-            let mut qb: Buffer = unsafe { std::mem::zeroed() };
-            let mut qp: [Plane; 8] = unsafe { std::mem::zeroed() };
-            qb.type_ = self.btype;
-            qb.memory = MEMORY_MMAP;
-            qb.index = i;
-            if self.mplane {
-                qb.m = qp.as_mut_ptr() as u64;
-                qb.length = 8;
-            }
-            if unsafe { ioctl(self.fd, VIDIOC_QBUF, &mut qb as *mut _ as *mut _) } < 0 {
-                return Err(format!("QBUF: {}", std::io::Error::last_os_error()));
-            }
+            dev.queue_buffer(i, btype)
+                .map_err(|e| format!("QBUF: {e}"))?;
         }
 
-        if unsafe { ioctl(self.fd, VIDIOC_STREAMON, &self.btype as *const _ as *mut _) } < 0 {
-            return Err(format!("STREAMON: {}", std::io::Error::last_os_error()));
-        }
+        dev.stream_on(btype).map_err(|e| format!("STREAMON: {e}"))?;
+        (self.mplane, self.btype) = (mplane, btype);
+        (self.width, self.height, self.pix, self.stride) = (width, height, pix, stride);
+        self.bufs = bufs;
         self.streaming = true;
         Ok(())
     }
 
     /// Einen Frame holen und als RGB (0x00RRGGBB) liefern. Verwirft einige Frames (Belichtung).
     pub fn capture_frame(&mut self) -> Result<Vec<u32>, String> {
+        let dev = self.dev()?;
         let mut out: Option<Vec<u8>> = None;
         for tries in 0..30 {
-            let mut pfd = libc::pollfd {
-                fd: self.fd,
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let pr = unsafe { libc::poll(&mut pfd, 1, 2000) };
-            if pr <= 0 {
+            if !dev.wait_frame(Duration::from_millis(2000)).unwrap_or(false) {
                 if tries > 3 {
                     break;
                 }
                 continue;
             }
-            let mut b: Buffer = unsafe { std::mem::zeroed() };
-            let mut planes: [Plane; 8] = unsafe { std::mem::zeroed() };
-            b.type_ = self.btype;
-            b.memory = MEMORY_MMAP;
-            if self.mplane {
-                b.m = planes.as_mut_ptr() as u64;
-                b.length = 8;
-            }
-            if unsafe { ioctl(self.fd, VIDIOC_DQBUF, &mut b as *mut _ as *mut _) } < 0 {
-                let e = std::io::Error::last_os_error();
-                if e.raw_os_error() == Some(libc::EAGAIN) {
-                    continue;
-                }
-                return Err(format!("DQBUF: {e}"));
-            }
+            let index = match dev.dequeue_buffer(self.btype) {
+                Ok(i) => i,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                Err(e) => return Err(format!("DQBUF: {e}")),
+            };
             if tries >= 5 {
-                let buf = &self.bufs[b.index as usize];
-                let slice = unsafe { std::slice::from_raw_parts(buf.ptr as *const u8, buf.len) };
-                out = Some(slice.to_vec());
+                // Nummer vom Treiber: nur innerhalb der eigenen Puffer verwenden
+                if let Some(buf) = self.bufs.get(index as usize) {
+                    out = Some(buf.bytes().to_vec());
+                }
             }
             // zurückgeben
-            unsafe { ioctl(self.fd, VIDIOC_QBUF, &mut b as *mut _ as *mut _) };
+            let _ = dev.queue_buffer(index, self.btype);
             if out.is_some() {
                 break;
             }
@@ -415,17 +253,14 @@ impl Camera {
     }
 
     pub fn close(&mut self) {
-        if self.streaming {
-            unsafe { ioctl(self.fd, VIDIOC_STREAMOFF, &self.btype as *const _ as *mut _) };
-            self.streaming = false;
+        if let Some(dev) = &self.dev {
+            if self.streaming {
+                let _ = dev.stream_off(self.btype);
+                self.streaming = false;
+            }
         }
-        for b in self.bufs.drain(..) {
-            unsafe { libc::munmap(b.ptr, b.len) };
-        }
-        if self.fd >= 0 {
-            unsafe { libc::close(self.fd) };
-            self.fd = -1;
-        }
+        self.bufs.clear();
+        self.dev = None;
     }
 }
 
@@ -455,21 +290,11 @@ fn yuv(y: i32, u: i32, v: i32) -> u32 {
 pub fn find_capture_node() -> Option<String> {
     for i in 0..260 {
         let path = format!("/dev/video{i}");
-        let cpath = std::ffi::CString::new(path.clone()).ok()?;
-        let fd = unsafe { libc::open(cpath.as_ptr(), libc::O_RDWR | libc::O_NONBLOCK) };
-        if fd < 0 {
+        let Ok(dev) = Device::open(Path::new(&path)) else {
             continue;
-        }
-        let mut cap: Capability = unsafe { std::mem::zeroed() };
-        let ok = unsafe { ioctl(fd, VIDIOC_QUERYCAP, &mut cap as *mut _ as *mut _) } == 0;
-        unsafe { libc::close(fd) };
-        if ok {
-            let caps = if cap.device_caps != 0 {
-                cap.device_caps
-            } else {
-                cap.capabilities
-            };
-            if caps & (CAP_VIDEO_CAPTURE | CAP_VIDEO_CAPTURE_MPLANE) != 0 {
+        };
+        if let Ok(cap) = dev.capability() {
+            if cap.node_caps() & (CAP_VIDEO_CAPTURE | CAP_VIDEO_CAPTURE_MPLANE) != 0 {
                 return Some(path);
             }
         }

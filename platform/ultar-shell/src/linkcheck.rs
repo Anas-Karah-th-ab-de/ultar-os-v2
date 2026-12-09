@@ -517,29 +517,23 @@ pub fn probe_child(url: &str) -> i32 {
 
 /// Die „Box": Rechte abgeben und Grenzen setzen, bevor irgendetwas aus dem Netz gelesen wird.
 fn sandbox() {
-    use nix::libc;
-    // SAFETY: einfache Systemaufrufe im frisch gestarteten Kindprozess, keine geteilten Daten.
-    unsafe {
-        let lim = |res, v: u64| {
-            let r = libc::rlimit {
-                rlim_cur: v,
-                rlim_max: v,
-            };
-            libc::setrlimit(res, &r);
-        };
-        lim(libc::RLIMIT_CPU, 4);
-        lim(libc::RLIMIT_FSIZE, 0); // keine Datei schreiben
-        lim(libc::RLIMIT_NOFILE, 24);
-        lim(libc::RLIMIT_NPROC, 0); // keine weiteren Prozesse
-        lim(libc::RLIMIT_AS, 256 << 20);
-        libc::alarm(14); // harte Zeitgrenze
-                         // Samsung-/Android-Kerne erlauben Netzwerk-Sockets nur der Gruppe 3003 (inet) – das ist das einzige Recht, das bleibt
-        let inet: [libc::gid_t; 1] = [3003];
-        libc::setgroups(1, inet.as_ptr());
-        libc::setgid(65534);
-        libc::setuid(65534);
-        libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
-    }
+    use nix::sys::resource::{setrlimit, Resource};
+    use nix::unistd::{setgid, setgroups, setuid, Gid, Uid};
+    // Fehler werden wie bisher übergangen: jede Grenze, die greift, hilft.
+    let lim = |res, v: u64| {
+        let _ = setrlimit(res, v, v);
+    };
+    lim(Resource::RLIMIT_CPU, 4);
+    lim(Resource::RLIMIT_FSIZE, 0); // keine Datei schreiben
+    lim(Resource::RLIMIT_NOFILE, 24);
+    lim(Resource::RLIMIT_NPROC, 0); // keine weiteren Prozesse
+    lim(Resource::RLIMIT_AS, 256 << 20);
+    ultar_hal_linux::kernel::alarm(14); // harte Zeitgrenze
+                                        // Samsung-/Android-Kerne erlauben Netzwerk-Sockets nur der Gruppe 3003 (inet) – das ist das einzige Recht, das bleibt
+    let _ = setgroups(&[Gid::from_raw(3003)]);
+    let _ = setgid(Gid::from_raw(65534));
+    let _ = setuid(Uid::from_raw(65534));
+    let _ = nix::sys::prctl::set_no_new_privs();
 }
 
 /// Link in der Box verfolgen (blockiert bis ~15 s; im Hintergrund aufrufen).

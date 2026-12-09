@@ -186,10 +186,13 @@ to = "system-core"
 # ultar-hal-gfx: the compositor owns the display and input devices and the
 # shared pixel memory of app windows (plan §3.6); its client library needs
 # the same shared memory. Device paths and unsafe stay in the HAL crate.
+# ultar-hal-linux: the shell's own kernel paths (ALSA tones and microphone,
+# V4L2 camera, kernel log, restart, clock, interface flag, ping) – the safe
+# wrappers of security audit K-05, so that no unsafe stays in the platform.
 [[allow]]
 from = "platform"
 to = "system-hal"
-crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-gfx"]
+crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-gfx", "system/hal/ultar-hal-linux"]
 
 # apps -> public app API + bus/i18n/profile
 # platform/ultar-surface: the compositor client (window, input, clipboard). Allowed for apps by

@@ -80,11 +80,6 @@ count = 2
 
 [[entry]]
 rule = "paths"
-path = "platform/ultar-shell/src/decon.rs"
-count = 2
-
-[[entry]]
-rule = "paths"
 path = "platform/ultar-shell/src/display.rs"
 count = 8
 
@@ -1246,12 +1241,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/camera.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-shell/src/decon.rs"
-count = 1
+count = 4
 
 [[entry]]
 rule = "size"
@@ -1316,7 +1306,7 @@ count = 4
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/selftest.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
@@ -1336,7 +1326,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/sysx.rs"
-count = 4
+count = 3
 
 [[entry]]
 rule = "size"
@@ -1872,86 +1862,6 @@ count = 20
 rule = "unsafe"
 path = "kernel/ultar-kern/src/trap.rs"
 count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/app_more.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/audio.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/camera.rs"
-count = 30
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/decon.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/display.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/fern.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/gfx.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/gnss.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/input.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/linkcheck.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/main.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/mic.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/privacy.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/selftest.rs"
-count = 20
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/sys.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/sysx.rs"
-count = 4
 
 [[entry]]
 rule = "unsafe"

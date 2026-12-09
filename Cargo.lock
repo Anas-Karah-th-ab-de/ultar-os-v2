@@ -9669,6 +9669,7 @@ name = "ultar-shell"
 version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
+ "bytemuck",
  "cosmic-text",
  "drm",
  "image",
@@ -9678,6 +9679,8 @@ dependencies = [
  "toml 0.8.23",
  "ultar-call",
  "ultar-cloud",
+ "ultar-hal-gfx",
+ "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-ime",
  "ultar-llm",
