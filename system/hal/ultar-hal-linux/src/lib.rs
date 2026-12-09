@@ -20,6 +20,8 @@
 //! | Boot channel of Samsung's Shannon modem (Galaxy A30) | `dev/umts_boot0` (`modem_v1` ioctls) | [`modem_v1`] |
 //! | Video capture (still pictures; camera probe in a child process) | `dev/video*` (V4L2 ioctls, `mmap`) | [`v4l2`] |
 //! | Kernel log, restart with argument, hardware clock, interface up flag, ICMP echo, GNSS reset | `syslog(2)`, `reboot(2)`, `dev/rtc*`, `SIOC[GS]IFFLAGS`, raw socket, `dev/gnss_ipc` | [`kernel`] |
+//! | Processes: signals, child set-up (group, namespaces, cgroup), fork of a single-threaded process, CPU affinity, nice value, free space | `kill(2)`, `pre_exec`, `setns`/`unshare`, `fork`, `sched_setaffinity`, `setpriority`, `statvfs` | [`process`] |
+//! | Pseudo terminals of remote shells | `openpty(3)`, `TIOCSWINSZ`, `setsid`/`TIOCSCTTY` | [`pty`] |
 //!
 //! `unsafe` is denied everywhere but in `discard.rs` (two block-device ioctls whose argument
 //! is a pointer to two `u64` on the stack, read only), `sound/ioctl.rs` (four ALSA control ioctls on
@@ -27,8 +29,8 @@
 //! samples go through `read` and `write`), `bluetooth.rs` (the `sockaddr_hci` of the
 //! user channel), `uinput.rs` (five ioctls with integer or no arguments), `v4l2.rs` (the V4L2
 //! ioctls on local structures of the kernel sizes, the buffer mappings and the forked probe)
-//! `netif.rs` (`ifreq` buffers and `libc`'s `rtentry`), `modem_v1.rs` (the boot channel's ioctls with packed local structures) and `kernel.rs` (the
-//! calls listed in its table row), each block with a `SAFETY` comment.
+//! `netif.rs` (`ifreq` buffers and `libc`'s `rtentry`), `modem_v1.rs` (the boot channel's ioctls with packed local structures) `process.rs` (signals, `pre_exec` hooks, `fork`, affinity), `pty.rs` (`openpty`, the window size and the
+//! controlling terminal of a child) and `kernel.rs` (the calls listed in its table row), each block with a `SAFETY` comment.
 //! `sound/ioctl.rs` also has `ELEM_LIST` with an id array: its `space` comes from the slice length.
 //!
 //! [`HalError::NotSupported`]: ultar_hal::HalError::NotSupported
@@ -45,6 +47,8 @@ pub mod modem_v1;
 pub mod net;
 pub mod netif;
 pub mod power;
+pub mod process;
+pub mod pty;
 pub mod rfkill;
 pub mod sound;
 mod sysfs;
