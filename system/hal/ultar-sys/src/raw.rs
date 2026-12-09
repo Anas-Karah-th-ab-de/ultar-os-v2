@@ -20,6 +20,8 @@ mod nr {
     pub const PRCTL: usize = 157;
     pub const UNSHARE: usize = 272;
     pub const SIGNALFD4: usize = 289;
+    pub const IOCTL: usize = 16;
+    pub const SYSLOG: usize = 103;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -31,6 +33,8 @@ mod nr {
     pub const UNSHARE: usize = 97;
     pub const PRCTL: usize = 167;
     pub const GETSOCKOPT: usize = 209;
+    pub const IOCTL: usize = 29;
+    pub const SYSLOG: usize = 116;
 }
 
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -387,6 +391,59 @@ pub fn unshare_user() -> Result<(), Errno> {
     // SAFETY: a single integer argument, the one flag `CLONE_NEWUSER`: it changes which
     // ids and capabilities the calling thread has, never memory or the descriptor table.
     check(unsafe { raw(nr::UNSHARE, [CLONE_NEWUSER, 0, 0, 0, 0]) }).map(|_| ())
+}
+
+/// `SYSLOG_ACTION_READ_ALL`.
+const SYSLOG_READ_ALL: usize = 3;
+
+/// Reads the kernel's log buffer into `buf` without clearing it (`syslog(2)` READ_ALL);
+/// returns the bytes read.
+pub fn kernel_log(buf: &mut [u8]) -> Result<usize, Errno> {
+    let len = buf.len().min(i32::MAX as usize);
+    // SAFETY: the kernel writes at most `len <= buf.len()` bytes to `buf`, which is mutably
+    // borrowed for the call.
+    check(unsafe {
+        raw(
+            nr::SYSLOG,
+            [SYSLOG_READ_ALL, buf.as_mut_ptr() as usize, len, 0, 0],
+        )
+    })
+}
+
+/// `SIOCGIFFLAGS`.
+const SIOCGIFFLAGS: usize = 0x8913;
+/// `SIOCSIFFLAGS`.
+const SIOCSIFFLAGS: usize = 0x8914;
+/// Size of `struct ifreq` on 64-bit targets: 16 bytes name, 24 bytes union.
+pub(crate) const IFREQ_SIZE: usize = 40;
+
+/// Reads (`set == false`) or writes the flags of the `struct ifreq` in `req` through the
+/// socket `socket` (`SIOCGIFFLAGS` / `SIOCSIFFLAGS`).
+pub(crate) fn if_flags(
+    socket: BorrowedFd<'_>,
+    req: &mut [u8; IFREQ_SIZE],
+    set: bool,
+) -> Result<(), Errno> {
+    let request = if set { SIOCSIFFLAGS } else { SIOCGIFFLAGS };
+    let fd = socket.as_raw_fd() as usize;
+    // SAFETY: both requests read the name from and (GET) write the flags into a `struct ifreq`,
+    // 40 bytes on 64-bit targets: `req` has exactly that size and is borrowed for the call;
+    // the flags member holds no pointer.
+    check(unsafe { raw(nr::IOCTL, [fd, request, req.as_mut_ptr() as usize, 0, 0]) }).map(|_| ())
+}
+
+/// Bytes of the key bitmap of an event device asked for (key codes up to 767).
+pub const KEY_BITS_BYTES: usize = 96;
+
+/// The key bitmap of the event device `device` (`EVIOCGBIT(EV_KEY, 96)`); returns the bytes the
+/// kernel wrote.
+pub fn key_bits(device: BorrowedFd<'_>, bits: &mut [u8; KEY_BITS_BYTES]) -> Result<usize, Errno> {
+    // _IOC(_IOC_READ, 'E', 0x20 + EV_KEY, 96)
+    let request = 0x8000_0000 | (KEY_BITS_BYTES << 16) | (0x45 << 8) | (0x20 + 1);
+    let fd = device.as_raw_fd() as usize;
+    // SAFETY: the request's size field is 96, the length of `bits`, which is borrowed for the
+    // call: the kernel writes at most that many bytes into it.
+    check(unsafe { raw(nr::IOCTL, [fd, request, bits.as_mut_ptr() as usize, 0, 0]) })
 }
 
 #[cfg(test)]

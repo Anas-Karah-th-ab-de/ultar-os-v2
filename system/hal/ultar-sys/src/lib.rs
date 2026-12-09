@@ -32,6 +32,8 @@
 //! | [`peer_credentials`] | `rustix::net::sockopt::socket_peercred` **panics** when the kernel returns fewer than 12 bytes and builds a non-zero process id type from whatever it got. The Ultar kernel answers unknown socket options with 4 zero bytes; this crate has to recognise that and fail closed |
 //! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_syscall_profile`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
 //! | [`cell::unshare`] | `rustix` marks `unshare` unsafe because of `CLONE_FILES`; the raw call here passes namespace flags only |
+//! | [`kernel_log`] | `syslog(2)` is not in `rustix` |
+//! | [`key_bits`], [`cellnet::set_link_up`] | `EVIOCGBIT` and `SIOC[GS]IFFLAGS`: `rustix` has the generic `ioctl`, but this crate keeps all `unsafe` in `raw` |
 //! | [`is_open`], [`take_inherited`] | work on descriptor *numbers* inherited from the parent; turning a number into an owned descriptor is `unsafe` in `std` and `rustix` alike. The safe API is one call per process ([`inherit`]) – no function hands out an owner for an arbitrary number |
 //!
 //! x86_64 and aarch64, Linux system call ABI (which the Ultar kernel
@@ -60,9 +62,9 @@ pub use identity::{
 };
 pub use inherit::{take_inherited, InheritError, Inherited};
 pub use raw::{
-    block_signals, is_open, peer_credentials, set_signal_mask, signal_fd, ultar_drop_rights,
-    ultar_net_guard, ultar_net_guarded, ultar_rights, ultar_syscall_profile,
-    ultar_syscalls_filtered, Ucred,
+    block_signals, is_open, kernel_log, key_bits, peer_credentials, set_signal_mask, signal_fd,
+    ultar_drop_rights, ultar_net_guard, ultar_net_guarded, ultar_rights, ultar_syscall_profile,
+    ultar_syscalls_filtered, Ucred, KEY_BITS_BYTES,
 };
 /// The system call filter's profiles and bitmap (`ultar-sysfilter`).
 pub use ultar_sysfilter as sysfilter;

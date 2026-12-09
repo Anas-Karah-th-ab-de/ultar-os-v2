@@ -1505,11 +1505,6 @@ count = 3
 
 [[entry]]
 rule = "size"
-path = "system/core/ultar-init/src/fwhelper.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "system/core/ultar-init/src/rescue.rs"
 count = 1
 
@@ -1890,26 +1885,6 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "system/core/ultar-init/src/boot.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/diag.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/fwhelper.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/rescue.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-audio/src/codec_cod3035.rs"
 count = 3
 
@@ -2252,11 +2227,6 @@ count = 20
 rule = "unwrap"
 path = "system/core/ultar-apps/src/lib.rs"
 count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "system/core/ultar-init/src/boot.rs"
-count = 1
 
 [[entry]]
 rule = "unwrap"
