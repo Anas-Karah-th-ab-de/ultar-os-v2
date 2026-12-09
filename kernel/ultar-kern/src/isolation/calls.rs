@@ -91,7 +91,7 @@ pub fn gate(nr: u64) -> Option<i64> {
 
 /// `prctl`: rights (Linux bounding-set options and the Ultar options); everything else as before.
 pub fn sys_prctl(option: u64, arg: u64) -> i64 {
-    if let Some(r) = super::sysfilter::prctl(option, arg) {
+    if let Some(r) = super::sysfilter::prctl(option, arg).or_else(|| crate::schutzprobe::prctl(option, arg)) {
         return r;
     }
     match option {

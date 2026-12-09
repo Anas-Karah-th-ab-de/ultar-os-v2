@@ -534,8 +534,19 @@ extern "sysv64" fn ultar_to_user() {
     crate::proc::nap::to_user();
 }
 
+/// An exception in kernel mode that nothing catches: the kernel stop (`panik.rs`) with the exception line.
+fn kernel_fault(f: &TrapFrame, v: u64) -> ! {
+    let cr2 = arch::cr2();
+    crate::power::firmware_fehler();
+    crate::panik::eintritt();
+    crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
+    stop_details(f.rip, f.rsp);
+    crate::panik::ende()
+}
+
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
+    crate::panik::bei_nmi(f.vector); // the halt NMI of a kernel stop: park before touching any lock
     let mut gone = false;
     if f.from_user() {
         crate::apic::enter_kernel();
@@ -551,7 +562,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     if f.vector != VEC_SYSCALL {
         crate::kernspeed::count(f.vector);
     }
-    match f.vector {
+    match { f.vector } {
         // a core that waits for a disk inside the kernel only acknowledges the tick (irqwait.rs)
         VEC_TIMER if crate::irqwait::in_wait() => crate::apic::eoi(),
         VEC_TIMER => {
@@ -580,15 +591,8 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             crate::apic::eoi();
         }
         v if f.from_user() => crate::proc::on_fault(f, v),
-        v => {
-            let cr2: u64;
-            unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
-            crate::power::firmware_fehler();
-            crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
-            stop_details(f.rip, f.rsp);
-            crate::ferntest::nach_absturz();
-            arch::halt_forever()
-        }
+        14 if crate::schutzprobe::catch(f) => {}
+        v => kernel_fault(f, v),
     }
     if gone {
         crate::proc::quit_if_asked();
