@@ -531,7 +531,7 @@ count = 5
 [[entry]]
 rule = "text"
 path = "kernel/ultar-kern/src/proc.rs"
-count = 7
+count = 5
 
 [[entry]]
 rule = "text"
@@ -2115,48 +2115,13 @@ count = 1
 
 [[entry]]
 rule = "unwrap"
-path = "kernel/ultar-kern/src/drivers/gen_hda.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
-count = 3
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/ext4.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/fs.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
 path = "kernel/ultar-kern/src/paging.rs"
 count = 1
 
 [[entry]]
 rule = "unwrap"
 path = "kernel/ultar-kern/src/proc.rs"
-count = 5
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/shell.rs"
-count = 5
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/socket.rs"
-count = 4
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/syscall.rs"
-count = 21
+count = 2
 
 [[entry]]
 rule = "unwrap"

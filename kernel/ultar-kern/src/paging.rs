@@ -104,7 +104,7 @@ fn table_page() -> u64 {
             return p;
         }
     }
-    // identity map of the kernel (start-up, device windows): forced, outside every group
+    // identity map of the kernel (start-up, device windows): forced, outside every group; panic kept on purpose (K-07): no program reaches here, a kernel that cannot map itself cannot go on
     crate::mem::alloc_page_kernel().expect("kein Speicher für Seitentabellen")
 }
 

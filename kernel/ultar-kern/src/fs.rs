@@ -80,11 +80,18 @@ fn rd(disk: usize, lba: u64, n: usize) -> Option<Vec<u8>> {
     Some(b)
 }
 
+// Fields of on-disk records (boot sector, GPT, FAT directory entries): read past the end as 0 (K-07).
 fn le16(b: &[u8], o: usize) -> u64 {
-    u16::from_le_bytes([b[o], b[o + 1]]) as u64
+    crate::le::u16_at(b, o).map_or(0, u64::from)
 }
 fn le32(b: &[u8], o: usize) -> u64 {
-    u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as u64
+    crate::le::u32_at(b, o).map_or(0, u64::from)
+}
+
+/// Whether a GPT entry size read from a disk can be used: at least the 128 bytes of an entry (name
+/// at 56..128), a multiple of 8, at most 4 KiB (UEFI 2.10 §5.3.2; any stick may carry another value).
+pub fn gpt_entry_size_ok(esz: usize) -> bool {
+    (128..=4096).contains(&esz) && esz.is_multiple_of(8)
 }
 
 fn try_fat(disk: usize, part: u64) -> Option<Fat> {
@@ -181,9 +188,9 @@ pub fn mount() {
                 let lba = le32(&h, 72) | le32(&h, 76) << 32;
                 let cnt = le32(&h, 80).min(128) as usize;
                 let esz = le32(&h, 84) as usize;
-                if let Some(t) = rd(disk, lba, (cnt * esz).div_ceil(512)) {
-                    for i in 0..cnt {
-                        let e = &t[i * esz..(i + 1) * esz];
+                let table = if gpt_entry_size_ok(esz) { rd(disk, lba, (cnt * esz).div_ceil(512)) } else { None };
+                if let Some(t) = table {
+                    for e in t.chunks_exact(esz).take(cnt) {
                         if e[..16].iter().all(|&x| x == 0) {
                             continue;
                         }

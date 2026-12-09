@@ -235,7 +235,8 @@ impl Hda {
                 if !self.suche(pin, 5, &mut weg) {
                     continue;
                 }
-                let dac = *weg.last().unwrap();
+                // `suche` found a way: it ends at the converter (none: this pin is skipped)
+                let Some(&dac) = weg.last() else { continue };
                 for &n in &weg {
                     self.laut(n, fg);
                 }

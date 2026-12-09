@@ -172,9 +172,11 @@ static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
 static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 impl Hc {
-    fn ring(&mut self, slot: u32, dci: u32) -> &mut Ring {
-        let i = self.rings.iter().position(|r| r.0 == slot && r.1 == dci).unwrap();
-        &mut self.rings[i].2
+    /// The transfer ring of endpoint `dci` of `slot`; `None` once the device is gone (unplugged:
+    /// `hotplug::detach_at` drops its rings) or the endpoint was dropped again – the caller then
+    /// queues nothing (K-07: no panic on a device that left).
+    fn ring(&mut self, slot: u32, dci: u32) -> Option<&mut Ring> {
+        self.rings.iter_mut().find(|r| r.0 == slot && r.1 == dci).map(|r| &mut r.2)
     }
 
     /// nächstes Ereignis vom Ereignisring holen
@@ -254,7 +256,7 @@ impl Hc {
         let setup = rt as u64 | (req as u64) << 8 | (value as u64) << 16 | (index as u64) << 32 | (len as u64) << 48;
         let input = rt & 0x80 != 0;
         let trt = if len == 0 { 0 } else if input { 3 } else { 2 };
-        let ring = self.ring(slot, 1);
+        let ring = self.ring(slot, 1)?;
         ring.push(setup, 8, (TRB_SETUP << 10) | (1 << 6) | (trt << 16));
         if len > 0 {
             ring.push(buf, len as u32, (TRB_DATA << 10) | if input { 1 << 16 } else { 0 });
@@ -275,14 +277,14 @@ impl Hc {
     /// Angehaltenen Endpunkt zurücksetzen (Reset Endpoint) und den Ring an die aktuelle Schreibstelle setzen
     fn reset_ep(&mut self, slot: u32, dci: u32) {
         self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
-        let r = self.ring(slot, dci);
+        let Some(r) = self.ring(slot, dci) else { return };
         let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
         self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
     }
 
     /// Bulk-/Interrupt-Übertragung (seitenweise verkettet), liefert übertragene Bytes
     fn transfer(&mut self, slot: u32, dci: u32, buf: u64, len: usize, ms: u64) -> Option<usize> {
-        let ring = self.ring(slot, dci);
+        let ring = self.ring(slot, dci)?;
         let mut off = 0usize;
         let mut last;
         loop {
@@ -324,7 +326,7 @@ impl Hc {
             self.kbds[k].last = rep;
         }
         // nächsten Bericht anfordern
-        let ring = self.ring(slot, dci);
+        let Some(ring) = self.ring(slot, dci) else { return };
         ring.push(buf, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
         w32(self.db + slot as u64 * 4, dci);
     }
@@ -628,7 +630,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
             let kb = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
             hc.kbds.push(Kbd { slot, dci, buf: kb, last: [0; 8] });
-            let ring = hc.ring(slot, dci);
+            let ring = hc.ring(slot, dci).ok_or("Endpunkt ohne Ring")?;
             ring.push(kb, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
             w32(hc.db + slot as u64 * 4, dci);
             what = format!("Tastatur {what}");
@@ -810,8 +812,8 @@ impl UsbDisk {
         cap[0] = 0x25;
         d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("Kapazität: {e}"))?;
         let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };
-        let last = u32::from_be_bytes(b[0..4].try_into().unwrap()) as u64;
-        d.bsize = u32::from_be_bytes(b[4..8].try_into().unwrap()) as usize;
+        let last = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
+        d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
         d.sectors = last + 1;
         if d.bsize == 0 || d.bsize > 4096 {
             return Err(format!("Blockgröße {}", d.bsize));

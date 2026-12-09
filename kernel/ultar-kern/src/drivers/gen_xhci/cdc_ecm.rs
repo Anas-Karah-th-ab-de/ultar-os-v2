@@ -121,7 +121,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
                 _ => {}
             }
         }
-        let ring = hc.ring(slot, dci);
+        let Some(ring) = hc.ring(slot, dci) else { return true };
         ring.push(nic.intr_buf, nic.intr_mp.max(8), (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
         w32(hc.db + slot as u64 * 4, dci);
         return true;
@@ -217,8 +217,7 @@ fn ecm_mac(hc: &mut Hc, slot: u32, cd: &[u8], buf: u64) -> [u8; 6] {
 fn arm_and_register(hc: &mut Hc, mut nic: Nic) {
     let slot = nic.slot;
     nic.in_ep.arm_all(hc, slot);
-    if nic.intr_dci != 0 {
-        let ring = hc.ring(slot, nic.intr_dci);
+    if let Some(ring) = hc.ring(slot, nic.intr_dci).filter(|_| nic.intr_dci != 0) {
         ring.push(nic.intr_buf, nic.intr_mp.max(8), (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
         w32(hc.db + slot as u64 * 4, nic.intr_dci);
     }

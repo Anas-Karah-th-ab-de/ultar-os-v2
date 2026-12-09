@@ -390,6 +390,9 @@ pub struct Proc {
 }
 
 impl Proc {
+    // Infallible (K-07, kept on purpose): only `end_group` takes the space, and only once no thread of
+    // the group runs or stands on its kernel stack any more; the callers act for the calling thread
+    // (`with`, a trap of the thread itself), whose group is therefore alive.
     #[track_caller]
     pub fn space(&self) -> &AddrSpace {
         self.g.space.as_ref().unwrap()
@@ -520,7 +523,7 @@ pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
 }
 
 pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
-    read_user(sp, va, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+    read_user(sp, va, 8).and_then(|b| crate::le::u64_at(&b, 0))
 }
 
 /// Most bytes of an argument or environment vector (the start-up stack holds 200 KiB in all).
@@ -581,42 +584,55 @@ pub struct Image {
     pub brk_limit: u64,
 }
 
+// Fields of an ELF header or program header: every caller checked the record's length first (64 bytes
+// of header, `phent` >= 56 per program header); a field past the end would read as 0 (no panic, K-07).
 fn u16le(b: &[u8], o: usize) -> u64 {
-    u16::from_le_bytes([b[o], b[o + 1]]) as u64
+    crate::le::u16_at(b, o).map_or(0, u64::from)
 }
 fn u32le(b: &[u8], o: usize) -> u64 {
-    u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as u64
+    crate::le::u32_at(b, o).map_or(0, u64::from)
 }
 fn u64le(b: &[u8], o: usize) -> u64 {
-    u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
+    crate::le::u64_at(b, o).unwrap_or(0)
+}
+
+/// Where the program header table of `data` lies: (offset, entry size, number of entries), if it
+/// lies whole inside the file. The numbers come from the file: their sum must not wrap.
+fn ph_table(data: &[u8]) -> Option<(usize, usize, usize)> {
+    let phoff = usize::try_from(u64le(data, 32)).ok()?;
+    let phent = u16le(data, 54) as usize;
+    let phnum = u16le(data, 56) as usize;
+    let end = phoff.checked_add(phent.checked_mul(phnum)?)?;
+    (data.len() >= 64 && phent >= 56 && end <= data.len()).then_some((phoff, phent, phnum))
+}
+
+/// The bytes `off..off + len` of `data`, if the file holds them (the numbers come from the file).
+fn file_part(data: &[u8], off: u64, len: u64) -> Option<&[u8]> {
+    let off = usize::try_from(off).ok()?;
+    data.get(off..off.checked_add(usize::try_from(len).ok()?)?)
 }
 
 pub const INTERP_BASE: u64 = 0x7ff0_0000_0000;
 
 /// Segmente eines ELF an `base` laden; liefert (Ende, Programmkopf-Adresse)
 fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64), &'static str> {
-    let phoff = u64le(data, 32) as usize;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    if phent < 56 || phoff + phent * phnum > data.len() {
-        return Err("ELF beschädigt");
-    }
+    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
     let mut top = 0u64;
     let mut phdr = 0u64;
-    for i in 0..phnum {
-        let p = &data[phoff + i * phent..phoff + (i + 1) * phent];
+    for p in data[phoff..].chunks_exact(phent).take(phnum) {
         let pt = u32le(p, 0);
         if pt == 6 {
-            phdr = base + u64le(p, 16);
+            phdr = base.wrapping_add(u64le(p, 16));
         }
         if pt != 1 {
             continue;
         }
         let flags = u32le(p, 4);
-        let off = u64le(p, 8) as usize;
         let va = base.wrapping_add(u64le(p, 16));
-        let filesz = u64le(p, 32) as usize;
         let memsz = u64le(p, 40);
+        // the file's part of the segment (offset and size from the file: lies whole inside it)
+        let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
+        let (off, filesz) = (u64le(p, 8), file.len());
         if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
@@ -624,12 +640,13 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         // area (below it lies the kernel's identity map, which a user page would replace in this
         // address space), and a segment the user half cannot hold is refused
         let wrapped = base.checked_add(u64le(p, 16)) != Some(va);
-        let outside = wrapped || memsz > 1 << 34 || va + memsz > STACK_TOP || base != 0 && va < 0x1000_0000_0000;
-        if outside || off + filesz > data.len() {
-            return Err("ELF beschädigt");
+        let outside = wrapped || memsz > 1 << 34 || va.checked_add(memsz).is_none_or(|e| e > STACK_TOP) || base != 0 && va < 0x1000_0000_0000;
+        // more file bytes than the segment holds would be copied past its end (Linux: ENOEXEC)
+        if outside || filesz as u64 > memsz {
+            return Err(ELF_BAD);
         }
         let (w, x) = (flags & 2 != 0, flags & 1 != 0);
-        copy_to(sp, va, &data[off..off + filesz], w, x)?;
+        copy_to(sp, va, file, w, x)?;
         let mut a = (va + filesz as u64 + 4095) & !4095;
         while a < va + memsz {
             sp.map(a, w, x).ok_or(NO_MEMORY)?;
@@ -646,6 +663,9 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
     Ok((top, phdr))
 }
 
+/// Das Programm ist kein gültiges ELF (Tabelle oder Abschnitt außerhalb der Datei, Größen passen nicht).
+const ELF_BAD: &str = "ELF beschädigt";
+
 /// Ein Programmteil oder sein Eintrittspunkt liegt außerhalb des Benutzerfensters.
 const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
@@ -659,17 +679,12 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         return Err("kein x86_64-ELF-Programm");
     }
     let typ = u16le(data, 16);
-    let phoff = u64le(data, 32) as usize;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    if phent < 56 || phoff + phent * phnum > data.len() {
-        return Err("ELF beschädigt");
-    }
-    let ph = |i: usize| &data[phoff + i * phent..phoff + (i + 1) * phent];
-    let interp = (0..phnum).find(|&i| u32le(ph(i), 0) == 3).map(|i| {
-        let p = ph(i);
-        let (o, n) = (u64le(p, 8) as usize, u64le(p, 32) as usize);
-        String::from_utf8_lossy(&data[o.min(data.len())..(o + n).min(data.len())]).trim_end_matches('\0').to_string()
+    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
+    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3).map(|p| {
+        // the loader's name: the part of it that lies inside the file
+        let o = usize::try_from(u64le(p, 8)).unwrap_or(usize::MAX).min(data.len());
+        let n = usize::try_from(u64le(p, 32)).unwrap_or(usize::MAX);
+        String::from_utf8_lossy(&data[o..o.saturating_add(n).min(data.len())]).trim_end_matches('\0').to_string()
     });
     let base = match typ {
         2 => {
@@ -684,7 +699,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
-    let prog_entry = base + u64le(data, 24);
+    let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
     let (entry, interp_base) = match interp {
         Some(ip) => {
             let idata = read(&ip).ok_or("Programmlader (ld.so) nicht gefunden")?;
@@ -692,7 +707,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
                 return Err("Programmlader ist kein ELF");
             }
             load_segments(&mut sp, &idata, INTERP_BASE)?;
-            (INTERP_BASE + u64le(&idata, 24), INTERP_BASE)
+            (INTERP_BASE.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, INTERP_BASE)
         }
         None => (prog_entry, 0),
     };

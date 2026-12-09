@@ -63,6 +63,7 @@ mod kernspeed;
 mod klog;
 mod lvm;
 mod kstack;
+mod le;
 mod mem;
 mod msg;
 mod irqwait;

@@ -62,7 +62,7 @@ impl InEp {
 
     /// Übertragung `i` einreihen und als NORMAL-TRB mit ISP|IOC armeren.
     pub fn arm(&mut self, hc: &mut Hc, slot: u32, i: usize) {
-        let ring = hc.ring(slot, self.dci);
+        let Some(ring) = hc.ring(slot, self.dci) else { return };
         self.trb[i] = ring.push(self.bufs[i], TD, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     }
 
