@@ -32,4 +32,4 @@ rqrr = "0.11"
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
 # makes the codes the reader is tested with
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
