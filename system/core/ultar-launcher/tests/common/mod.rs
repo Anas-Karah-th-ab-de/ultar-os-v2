@@ -55,6 +55,7 @@ pub struct World {
     pub dir: PathBuf,
     system_key: String,
     store_key: String,
+    store_pub: String,
     pub launcher: Option<Arc<Launcher>>,
     timer: Option<std::thread::JoinHandle<()>>,
 }
@@ -69,11 +70,12 @@ impl World {
         let (system_key, system_pub) = ultar_pkg::keygen();
         let (store_key, store_pub) = ultar_pkg::keygen();
         std::fs::write(dir.join("keys/system/km.ed25519"), system_pub).unwrap();
-        std::fs::write(dir.join("keys/store.ed25519"), store_pub).unwrap();
+        std::fs::write(dir.join("keys/store.ed25519"), &store_pub).unwrap();
         Self {
             dir,
             system_key,
             store_key,
+            store_pub,
             launcher: None,
             timer: None,
         }
@@ -171,6 +173,17 @@ impl World {
         }
         std::fs::write(tree.join("cgroup.procs"), b"").unwrap();
         tree
+    }
+
+    /// Publishes, as the Store does, a list with `serial` that revokes the store key
+    /// (`publish/store/ultar-revoked.list` and `.sig`), signed with the system key.
+    pub fn publish_store_key_revoked(&self, serial: u64) {
+        let dir = self.path("publish/store");
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = ultar_pkg::revoke::list_body(serial, &[self.store_pub.trim()]).unwrap();
+        let blob = ultar_pkg::revoke::sign_list_hex(&body, &self.system_key).unwrap();
+        std::fs::write(dir.join(ultar_pkg::revoke::CANDIDATE_FILE), body).unwrap();
+        std::fs::write(dir.join("ultar-revoked.list.sig"), blob).unwrap();
     }
 
     /// Stops the launcher and waits for its timer.

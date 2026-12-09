@@ -24,9 +24,13 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 mod payload;
+pub mod revoke;
 mod stream;
 pub use payload::{unpack_app_payload, PayloadError, PayloadLimits};
-pub use stream::{open_stream, open_stream_watched, StreamLimits, StreamedPackage, Watch};
+pub use revoke::Revocations;
+pub use stream::{
+    open_stream, open_stream_revoked, open_stream_watched, StreamLimits, StreamedPackage, Watch,
+};
 
 pub const MAGIC: &str = "ultar-pkg-v1";
 pub const M_MANIFEST: &str = "ultar-manifest.toml";
@@ -86,7 +90,7 @@ fn arch_any() -> String {
     "aarch64".into()
 }
 
-fn sha256_hex(data: &[u8]) -> String {
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(data);
     hex::encode(h.finalize())
@@ -121,7 +125,7 @@ pub fn key_fingerprint(pubkey: &VerifyingKey) -> String {
     sha256_hex(&pubkey.to_bytes())
 }
 
-fn load_signing(hex_priv: &str) -> Result<SigningKey, String> {
+pub(crate) fn load_signing(hex_priv: &str) -> Result<SigningKey, String> {
     let b = hex::decode(hex_priv.trim()).map_err(|e| format!("Schlüssel hex: {e}"))?;
     let arr: [u8; 32] = b
         .as_slice()
@@ -263,9 +267,11 @@ fn read_parts(uap: &Path) -> Result<Parts, String> {
 
 /// Vertrauenswürdige öffentliche Schlüssel laden (Dateien mit hex-Pubkey in /etc/ultar/trusted-keys/).
 /// Trusted keys with the name of their file (the part before the first `.`, e.g. the
-/// publisher `acme` for `acme.ed25519`).
-fn trusted_keys_named(dir: &Path) -> Vec<(String, VerifyingKey)> {
+/// publisher `acme` for `acme.ed25519`), and the keys that lines `revoke <hex key>` in the
+/// files of the directory revoke (the image's `revoked.list`, [`revoke`]).
+pub(crate) fn trusted_keys_named(dir: &Path) -> (Vec<(String, VerifyingKey)>, Revocations) {
     let mut keys = Vec::new();
+    let mut text = String::new();
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let name = e
@@ -278,7 +284,10 @@ fn trusted_keys_named(dir: &Path) -> Vec<(String, VerifyingKey)> {
             if let Ok(s) = std::fs::read_to_string(e.path()) {
                 for line in s.lines() {
                     let line = line.trim();
-                    if !line.is_empty() {
+                    if line.starts_with("revoke ") {
+                        text.push_str(line);
+                        text.push('\n');
+                    } else if !line.is_empty() {
                         if let Some(k) = load_verifying(line) {
                             keys.push((name.clone(), k));
                         }
@@ -287,7 +296,7 @@ fn trusted_keys_named(dir: &Path) -> Vec<(String, VerifyingKey)> {
             }
         }
     }
-    keys
+    (keys, revoke::in_dir(&text))
 }
 
 /// A package's manifest whose signature was verified, and the key that verified it.
@@ -306,8 +315,12 @@ pub struct SignedManifest {
 /// Paket prüfen. Gibt das Manifest nur zurück, wenn die Signatur gegen einen vertrauten Schlüssel passt.
 /// Fehlt die Signatur, ist sie ungültig oder passt kein Schlüssel → Fehler (Installation verboten).
 pub fn verify(uap: &Path, trusted_dir: &Path) -> Result<Manifest, String> {
-    let manifest = verify_manifest_bytes(uap, trusted_dir)?;
-    toml::from_str(&String::from_utf8_lossy(&manifest))
+    manifest_of(&verify_manifest_bytes(uap, trusted_dir)?)
+}
+
+/// The manifest in the signed bytes `manifest`.
+fn manifest_of(manifest: &[u8]) -> Result<Manifest, String> {
+    toml::from_str(&String::from_utf8_lossy(manifest))
         .map_err(|e| format!("Manifest ungültig: {e}"))
 }
 
@@ -324,6 +337,15 @@ pub fn verify_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedManifest, S
     open_signed(uap, trusted_dir).map(|package| package.manifest)
 }
 
+/// Like [`verify_signed`], and a key that `revoked` names is refused too ([`revoke::REVOKED`]).
+pub fn verify_signed_revoked(
+    uap: &Path,
+    trusted_dir: &Path,
+    revoked: &Revocations,
+) -> Result<SignedManifest, String> {
+    open_signed_revoked(uap, trusted_dir, revoked).map(|package| package.manifest)
+}
+
 /// A package whose signature was verified: its manifest and the payload the signature
 /// covers, both from **one** read of the file (what is unpacked is what was verified).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,21 +359,32 @@ pub struct SignedPackage {
 /// Like [`verify_signed`], and hands out the verified payload too (the app launcher unpacks
 /// it into the app's own directory).
 pub fn open_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedPackage, String> {
+    open_signed_revoked(uap, trusted_dir, &Revocations::none())
+}
+
+/// Like [`open_signed`], and a key that `revoked` names is refused too ([`revoke::REVOKED`]).
+pub fn open_signed_revoked(
+    uap: &Path,
+    trusted_dir: &Path,
+    revoked: &Revocations,
+) -> Result<SignedPackage, String> {
     let p = read_parts(uap)?;
     let msg = sign_message(&p.manifest, &p.payload);
     Ok(SignedPackage {
-        manifest: signed_manifest(p.manifest, &msg, &p.sig_blob, trusted_dir)?,
+        manifest: signed_manifest(p.manifest, &msg, &p.sig_blob, trusted_dir, revoked)?,
         payload: p.payload,
     })
 }
 
 /// The manifest `bytes` as signed, if a key of `trusted_dir` signed the message `msg` with
-/// the signature in `sig_blob`.
+/// the signature in `sig_blob` – and that key is neither revoked by `revoked` nor by a
+/// `revoke` line in the directory ([`revoke::REVOKED`]).
 fn signed_manifest(
     bytes: Vec<u8>,
     msg: &str,
     sig_blob: &str,
     trusted_dir: &Path,
+    revoked: &Revocations,
 ) -> Result<SignedManifest, String> {
     // Signatur-Blob: "<keyid>\n<base64 sig>"
     let sig_b64 = sig_blob.lines().nth(1).unwrap_or("").trim();
@@ -364,7 +397,7 @@ fn signed_manifest(
         .map_err(|_| "Signaturlänge ungültig".to_string())?;
     let sig = Signature::from_bytes(&sig_arr);
 
-    let keys = trusted_keys_named(trusted_dir);
+    let (keys, in_dir) = trusted_keys_named(trusted_dir);
     if keys.is_empty() {
         return Err("keine vertrauenswürdigen Schlüssel auf dem Gerät (/etc/ultar/trusted-keys) — Installation abgelehnt".into());
     }
@@ -376,6 +409,9 @@ fn signed_manifest(
             "Signatur ungültig oder unbekannter Herausgeber — Installation abgelehnt".into(),
         );
     };
+    if revoked.revokes(key) || in_dir.revokes(key) {
+        return Err(revoke::REVOKED.into());
+    }
     Ok(SignedManifest {
         bytes,
         key_id: key_id(key),
@@ -413,8 +449,13 @@ pub fn valid_id(id: &str) -> bool {
 /// Like [`install`], but with `root` in place of `/` (tests, offline images). The signature is
 /// verified first; on failure nothing is written. `compat-deb` packages and the service reload
 /// need the live system and are only supported with `root` = `/`.
+///
+/// Revoked keys ([`revoke`]): the image's `revoked.list` in `trusted_dir` and the signed list
+/// in force below `root` ([`revoke::STORED_FILE`], verified against `trusted_dir/system`). A
+/// package of a revoked key is refused, and so is every package while that list is damaged.
 pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifest, String> {
-    let m = verify(uap, trusted_dir)?; // harte Sperre
+    let revoked = revoke::on_device(trusted_dir, root)?;
+    let m = manifest_of(&verify_signed_revoked(uap, trusted_dir, &revoked)?.bytes)?; // harte Sperre
     if !valid_id(&m.id) {
         return Err("Paketkennung ungültig — Installation abgelehnt".into());
     }

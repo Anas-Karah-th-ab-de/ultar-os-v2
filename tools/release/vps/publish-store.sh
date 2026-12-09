@@ -66,6 +66,13 @@ mv "$NEW/ultar-catalog.toml.in" "$NEW/ultar-catalog.toml"
 mkdir -p "$NEW/keys"
 "$SIGN" pubkey "$SOCK" store >"$NEW/keys/km-code-craft.ed25519"
 "$SIGN" pubkey "$SOCK" system >"$NEW/keys/system-km-code-craft.ed25519"
+# The list of revoked keys (server/ultar-signd/SIGNING.md §5): kept by the operator at
+# $BASE/ultar-revoked.list (serial raised with every change), signed with the system key and served
+# with every set; the Store app hands it to the launcher, which takes it only if it is newer.
+if [ -f "$BASE/ultar-revoked.list" ]; then
+  cp "$BASE/ultar-revoked.list" "$NEW/ultar-revoked.list"
+  "$SIGN" sign-revoked "$SOCK" "$NEW/ultar-revoked.list" >/dev/null || fail "signing revoked list"
+fi
 find "$NEW" -type d -exec chmod 0755 {} +; find "$NEW" -type f -exec chmod 0644 {} +
 mkdir -p "$WEB"
 ln -sfn "$NEW" "$WEB/v1.new" && mv -T "$WEB/v1.new" "$WEB/v1"

@@ -9,12 +9,12 @@ replaced, and how devices learn about it.
 | Key | File (server) | Signs | Device trusts it in |
 |---|---|---|---|
 | `os` | `/var/lib/ultar-sign/keys/os.key` | release files (`.img`, `.zip`) – SSHSIG, namespace `ultar-release` | people downloading: `/downloads/ultar-allowed-signers` (`ssh-keygen -Y verify`) |
-| `system` | `/var/lib/ultar-sign/keys/system.key` | system apps (`.uap`, profile `app.system`) | `/etc/ultar/trusted-keys/system/km-code-craft.ed25519` |
+| `system` | `/var/lib/ultar-sign/keys/system.key` | system apps (`.uap`, profile `app.system`) and the signed list of revoked keys (§5) | `/etc/ultar/trusted-keys/system/km-code-craft.ed25519` |
 | `store` | `/var/lib/ultar-sign/keys/store.key` | store apps (`.uap`, profile `app.standard`, ids `km-code-craft.*`) and the store catalogue | `/etc/ultar/trusted-keys/km-code-craft.ed25519` |
 
 A stolen store key cannot sign a system app or an update; a stolen system-app key cannot sign
-an update. Every signature is domain-separated (`ultar-pkg-v1`, `ultar-catalog-v1`, `SSHSIG`
-with namespace `ultar-release`), so a signature of one kind never passes as another.
+an update. Every signature is domain-separated (`ultar-pkg-v1`, `ultar-catalog-v1`, `ultar-revoked-v1`,
+`SSHSIG` with namespace `ultar-release`), so a signature of one kind never passes as another.
 
 ## 2. Protection on the server
 
@@ -43,6 +43,7 @@ make every use visible; they do not replace an offline key.
 ```text
 ultar-signd sign-uap     /run/ultar-sign/sign.sock <system|store> <manifest> <payload.tar.gz> <out.uap>
 ultar-signd sign-catalog /run/ultar-sign/sign.sock <ultar-catalog.toml>        # writes .sig
+ultar-signd sign-revoked /run/ultar-sign/sign.sock <ultar-revoked.list>        # writes .sig (system key)
 ultar-signd sign-release /run/ultar-sign/sign.sock <file>                      # writes <file>.sig (SSHSIG)
 ultar-signd pubkey       /run/ultar-sign/sign.sock <os|system|store>           # hex public key
 ultar-signd ssh-signers  /run/ultar-sign/sign.sock                             # allowed_signers line
@@ -67,23 +68,54 @@ with their second factor. The portal's own user is **not** in `ultar-publish` an
      device has that update it only trusts the old key – so publish the update signed with the
      **update key** first, then re-sign the store with the new key. Note: the launcher binds an
      installed app to its signer key; apps already installed under the old key need the launcher's
-     key-change path (open point in docs/integration/ultar-launcher.md).
+     key-change path (open point in docs/integration/ultar-launcher.md). Faster than an update: the
+     signed list of §5.
    * **os:** publish the new `ultar-allowed-signers` (both keys for a transition period, with
      `valid-before`/`valid-after` options), and announce it on the website.
 4. Re-sign and republish (`publish-store.sh`), check the audit log.
 
 ## 5. Revocation (key stolen)
 
-Stop the service, rotate as above **immediately**, and ship `revoke <hex key>` in
-`/etc/ultar/trusted-keys/revoked.list`: the store refuses catalogues signed with a revoked key even
-if a key file still lists it (`apps/ultar-store/src/signature.rs`). For the launcher (`ultar-pkg`)
-removing the key file is what counts – it does not read `revoked.list` yet (open point).
-Update keys rotate through the updater's own signed key-set document (`UUK1`, docs/SYSTEM-UPDATE.md
-§2.3); a key revoked there cannot come back.
+Stop the service, rotate as above **immediately**, and revoke the old key. A revoked key counts for
+nothing: the store refuses catalogues it signed (`apps/ultar-store/src/signature.rs`), `ultar-pkg`
+(`upkg install`, `install_at`) and the launcher refuse to install packages it signed, and the launcher
+refuses to start an installed app whose recorded signer it is (error `launcher.error.revoked`, bus code
+"package refused"). Code: `system/core/ultar-pkg/src/revoke.rs`, `system/core/ultar-launcher/src/revoked.rs`.
+
+Two lists, both read on every installation and start:
+
+1. **Image list** `/etc/ultar/trusted-keys/revoked.list`: lines `revoke <hex public key>` (comments `#`).
+   Comes with the next system update (verified image), trusted as it is. A file that cannot be read or
+   holds another line refuses everything (fail closed). No file: nothing revoked by it.
+2. **Signed list** – reaches devices without an update. On the server the operator keeps
+   `/opt/ultar/store/ultar-revoked.list`:
+
+   ```text
+   ultar-revoked 1
+   serial=<1, 2, 3 … – raise it with every change>
+   revoke <hex public key>          (sorted, each once, at most 1024)
+   ```
+
+   `publish-store.sh` signs it with the **system** key (`sign-revoked`, message
+   `"ultar-revoked-v1\n" + hex(sha256(body)) + "\n"`) and serves it with every store set as
+   `ultar-revoked.list` + `.sig`. The Store app copies both into its publish directory
+   (`/data/ultar/publish/store/`) whenever it loads the catalogue; the launcher takes the list over into
+   `/data/ultar/launcher/revoked.list` (signature and body in one file, written atomically) **only if**
+   it verifies against a system key that is not itself revoked, its serial is **larger** than the list
+   in force (an older list – a replay – is ignored), and it still revokes every key the list in force
+   revokes. Anything else is ignored; the list in force stays.
+
+Without any signed list the device uses the built-in empty list with serial 0. A stored list that no
+longer verifies (damaged) refuses every installation and start (`launcher.error.revocation_list`) until a
+valid list replaces it – then any valid list is accepted (only whoever can write the launcher's state
+can cause that). Remaining risk: whoever holds the system key can sign a list with a very large serial
+and so block later signed lists; the image list still works, and that key can sign system apps anyway.
+Apps of a revoked key that are already running keep running until they end. Update keys rotate through
+the updater's own signed key-set document (`UUK1`, docs/SYSTEM-UPDATE.md §2.3); a key revoked there
+cannot come back.
 
 ## 6. Not done
 
 * Signing system **update manifests** (`UUM1`, domain `ultar-update-v1`) is not part of this
   service yet; the update key stays with `uupdate-sign` until it is added (one more operation).
-* The launcher/`ultar-pkg` do not read `revoked.list`.
 * No hardware security module; no second person needed to sign.

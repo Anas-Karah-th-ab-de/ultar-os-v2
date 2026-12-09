@@ -32,7 +32,7 @@ pub const MAX_PACKAGE: u64 = 1 << 30;
 
 /// Verifies `package` against the system keys, then the store keys: one pass over the
 /// file, which hashes the payload piece by piece (`watch` hears how far). Nothing is
-/// unpacked here.
+/// unpacked here. A package of a revoked key is refused ([`crate::revoked`]).
 fn verify(
     config: &Config,
     package: &Path,
@@ -42,14 +42,19 @@ fn verify(
     if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
         return Err(PackageError::Read);
     }
+    let revoked = crate::revoked::current(config)?;
     let paths = &config.paths;
     let keys = [paths.system_keys.as_path(), paths.store_keys.as_path()];
-    ultar_pkg::open_stream_watched(package, &keys, StreamLimits::up_to(MAX_PACKAGE), watch)
+    let limits = StreamLimits::up_to(MAX_PACKAGE);
+    ultar_pkg::open_stream_revoked(package, &keys, limits, watch, &revoked)
         .map(|(index, signed)| match index {
             0 => (signed, ProfileName::System),
             _ => (signed, ProfileName::Standard),
         })
-        .map_err(|_| PackageError::Signature)
+        .map_err(|e| match e.as_str() {
+            ultar_pkg::revoke::REVOKED => PackageError::Revoked,
+            _ => PackageError::Signature,
+        })
 }
 
 /// The signer every app from another system is recorded with (`launcher.install_foreign`):

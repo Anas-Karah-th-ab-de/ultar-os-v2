@@ -113,3 +113,41 @@ fn package_catalogue_and_release_signatures_verify_like_on_the_device() {
     let audit = std::fs::read_to_string(dir.path().join("audit.log")).unwrap();
     assert_eq!(audit.lines().count(), 4); // pubkey is not audited; the bad request is
 }
+
+#[test]
+fn a_list_of_revoked_keys_is_signed_with_the_system_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("sign.sock");
+    let signer = Signer::with_keys(
+        keys(),
+        AuditLog::new(dir.path().join("audit.log")),
+        Role::ALL.map(Limit::default_for),
+        0,
+    );
+    let handle = spawn(bind(&sock).unwrap(), signer, 1);
+    let body = format!(
+        "ultar-revoked 1\nserial=1\nrevoke {}\n",
+        hex::encode(SigningKey::from_bytes(&[3; 32]).verifying_key().as_bytes())
+    );
+    let list = dir.path().join("ultar-revoked.list");
+    std::fs::write(&list, &body).unwrap();
+    let blob = std::fs::read_to_string(client::sign_revoked(&sock, &list).unwrap()).unwrap();
+    let sig_bytes = B64.decode(blob.lines().nth(1).unwrap()).unwrap();
+    let sig = Signature::from_bytes(&sig_bytes.try_into().unwrap());
+    let msg = format!(
+        "ultar-revoked-v1\n{}\n",
+        hex::encode(Sha256::digest(body.as_bytes()))
+    );
+    let system = SigningKey::from_bytes(&[2; 32]).verifying_key();
+    assert!(system.verify(msg.as_bytes(), &sig).is_ok());
+    // a file that is no such list is refused before the socket is asked
+    let other = dir.path().join("other.txt");
+    std::fs::write(&other, "hello\n").unwrap();
+    assert_eq!(
+        client::sign_revoked(&sock, &other),
+        Err(SignError::BadRequest)
+    );
+    handle.join().unwrap();
+    let audit = std::fs::read_to_string(dir.path().join("audit.log")).unwrap();
+    assert!(audit.contains("op=revoked key=system:"), "{audit}");
+}

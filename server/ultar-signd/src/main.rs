@@ -52,6 +52,8 @@ fn dispatch(args: &[String]) -> Result<Option<String>, SignError> {
         .map(Some),
         ["sign-catalog", socket, file] => client::sign_catalog(Path::new(socket), Path::new(file))
             .map(|p| Some(p.display().to_string())),
+        ["sign-revoked", socket, file] => client::sign_revoked(Path::new(socket), Path::new(file))
+            .map(|p| Some(p.display().to_string())),
         ["sign-release", socket, file] => client::sign_release(Path::new(socket), Path::new(file))
             .map(|p| Some(p.display().to_string())),
         ["pubkey", socket, r] => client::public_key(Path::new(socket), role(r)?).map(Some),
