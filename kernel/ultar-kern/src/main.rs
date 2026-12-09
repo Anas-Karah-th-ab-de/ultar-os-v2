@@ -72,6 +72,7 @@ mod net;
 mod ofile;
 mod oom;
 mod paging;
+mod panik;
 mod percpu;
 mod pci;
 mod perm;
@@ -91,6 +92,7 @@ mod signal;
 mod slab;
 mod socket;
 mod syscall;
+mod testfehler;
 mod trap;
 mod trybuf;
 mod zuteilfehler;
@@ -113,6 +115,8 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 /// that is in use. Logs the reason, the callers and whose stack a damaged address lies in; during a
 /// remote test the machine then ends the test, else it halts.
 pub fn stop(why: core::fmt::Arguments) -> ! {
+    // the other cores halted first, the console free (panik.rs, K-08)
+    panik::eintritt();
     kprintln!("\n{}: {why}", sprache::t("panik"));
     let rsp: u64;
     // SAFETY: reads the stack pointer only.
@@ -122,10 +126,8 @@ pub fn stop(why: core::fmt::Arguments) -> ! {
     if damaged != 0 {
         proc::stack_report(damaged);
     }
-    // a counted attempt of a new slot restarts, so the loader can fall back
-    bootslot::start_failed("kernel panic");
-    ferntest::nach_absturz();
-    arch::halt_forever()
+    // record into the firmware, then the restart policy (a trial restarts at once, panik.rs)
+    panik::ende()
 }
 
 #[no_mangle]
@@ -156,6 +158,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
     // SAFETY: as above (KPTI switch \ultar\kpti, kpti.rs).
     unsafe { kpti::firmware_phase(image, st) };
+    // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
+    unsafe { panik::firmware_phase(st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     #[cfg(feature = "ferntest")]
     {
@@ -192,6 +196,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         trap::init();
         arch::calibrate_tsc();
         bootslot::report();
+        panik::melden();
         let fb = boot.fb.map(|f| (f.base, f.stride as u64 * f.height as u64 * 4));
         // Prozessor-Schutz an: SMEP/SMAP/UMIP (der Kern greift auf Benutzerspeicher nur über die Seitentabelle zu)
         arch::haerten();

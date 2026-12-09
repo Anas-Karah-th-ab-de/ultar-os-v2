@@ -278,6 +278,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("geraet        Geräteart (PC/Laptop/Server/Handy), Ausgabe, Grafik");
             kprintln!("anzeige [BxH] Anzeigen und Auflösungen; z. B. anzeige 1920x1080");
             kprintln!("protokoll     Kernprotokoll");
+            kprintln!("absturz       Protokoll des letzten Kernstopps (aus der Firmware)");
             kprintln!("neustart | aus");
         }
         "info" => info(),
@@ -535,6 +536,14 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             let mut v = alloc::vec::Vec::new();
             crate::klog::dump(|b| v.extend_from_slice(b));
             kprint!("{}", String::from_utf8_lossy(&v));
+        }
+        // the record of the last kernel stop (panik.rs)
+        "absturz" => kprint!("{}", crate::panik::text()),
+        // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
+        "testfehler" if crate::testfehler::AN => {
+            if !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
+                kprintln!("testfehler panik|kstapel|wachhund");
+            }
         }
         "neustart" | "reboot" => {
             kprintln!("{}", crate::sprache::t("neustart"));

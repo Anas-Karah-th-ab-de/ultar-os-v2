@@ -402,6 +402,15 @@ fn interrupts_off() -> bool {
     flags & (1 << 9) != 0
 }
 
+/// The kernel stop (`panik.rs`) halted every other core: one that held the output lock never gives
+/// it back, so the stopping core takes it over at once instead of spinning first.
+pub fn panik_entsperren() {
+    let me = crate::percpu::id();
+    if OWNER.load(core::sync::atomic::Ordering::Acquire) != me {
+        OWNER.store(usize::MAX, core::sync::atomic::Ordering::Release);
+    }
+}
+
 fn lock() -> Guard {
     let was_on = interrupts_off();
     let me = crate::percpu::id();

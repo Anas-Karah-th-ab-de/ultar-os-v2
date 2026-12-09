@@ -88,6 +88,10 @@
 #       floor and its TPM measurement, the release chain's Authenticode (release loader and installation medium,
 #       test-authenticode.sh first) (secureboot.sh, SECUREBOOT: ALLES OK; SECUREBOOT=0 skips it; needs openssl
 #       sbsigntool python3-virt-firmware, swtpm for the TPM part, softhsm2 + opensc for the token check).
+#   8c. at the end: the kernel stop and its protections (panik-test.sh, PANIK-TEST: ALLES OK; K-08/K-09): a panic halts
+#       the other cores, keeps its record in a firmware variable and restarts, the next start shows it; a series of
+#       stops stays down; kernel stack overrun caught by the guard page; user stacks caught (stapeltest); a hanging
+#       kernel restarted by the TCO watchdog (with counter-check); a test kernel (ULTAR_TEST_FEHLER) refused by the gate.
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
 # Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
@@ -488,4 +492,17 @@ elif command -v mke2fs >/dev/null && command -v mkfs.vfat >/dev/null && command 
   fi
 else
   echo "FAIL  AB-TEST (e2fsprogs, dosfstools or mtools missing)"; exit 1
+fi
+# The kernel stop (K-08) and the stack/watchdog protections (K-09): panik-test.sh builds its own test kernel
+# (ULTAR_TEST_FEHLER, faults on order) and puts the shipped kernel back afterwards; about 10 minutes under TCG.
+# PANIK_TEST=0 skips it.
+if [ "${PANIK_TEST:-1}" = 0 ]; then
+  echo "skip  PANIK-TEST (PANIK_TEST=0)"
+else
+  PLOG="${PANIK_LOG:-$(mktemp)}"
+  if IMG=out/ultar-kern-esp.img bash tools/kern-test/panik-test.sh > "$PLOG" 2>&1 && grep -q "^PANIK-TEST: ALLES OK" "$PLOG"; then
+    grep -E "^ok" "$PLOG"; echo "ok    $(grep '^PANIK-TEST:' "$PLOG")"
+  else
+    echo "FAIL  PANIK-TEST"; grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; tail -40 "$PLOG"; exit 1
+  fi
 fi

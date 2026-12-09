@@ -201,7 +201,7 @@ way back is the installation medium.
 of that disk read-only, `/data` = `ultar-data` of that disk; no other slot partition is ever
 mounted (also not under `/media`). Root missing on a trial, or a panic on a trial → the kernel
 restarts the machine itself (ACPI reset register / keyboard controller, as `neustart`), and the loader
-spends the next attempt. (Calling the firmware's ResetSystem from the panic path faulted in OVMF.) `/proc/ultar/boot_slot` = `a`, `b` or `-`.
+spends the next attempt. (Calling the firmware's ResetSystem from the panic path faulted in OVMF.) Since 2026-12-09 every kernel stop first halts the other cores and keeps its record in the firmware variable `UltarAbsturz` (not before `paging::init`), then a trial restarts at once and a regular start after 10 s (`kernel-stopp.md`). `/proc/ultar/boot_slot` = `a`, `b` or `-`.
 The system partition is mounted through the verity check (`verity-start.md`); a refused check is a failed start
 like a missing root (trial: restart; regular start: console with the reason).
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Ultar-Kern in QEMU starten und Befehle über die serielle Konsole schicken.
    qtest.py <esp.img> "befehl1" "befehl2" ...   (Umgebung: PREARGS=Geräte vor dem NIC (z. B. ein USB-Controller), SMP=4, MEM=1024, CPU=max,+smep,+smap (Vorgabe), MACHINE=q35, DEV=…, NETDEV=tap,id=n,…, NIC=e1000, WAIT=s,
-   QTEST_VARS=<Datei> Firmware-Variablen an fester Stelle; sonst eine eigene Kopie je Lauf unter TMPDIR)
+   QTEST_VARS=<Datei> Firmware-Variablen an fester Stelle; sonst eine eigene Kopie je Lauf unter TMPDIR;
+   QTEST_KEEP_VARS=1: eine vorhandene QTEST_VARS-Datei weiterverwenden (Variablen über mehrere Läufe, panik-test.sh);
+   REBOOT=1: ein Neustart des Gasts startet neu statt QEMU zu beenden (ohne -no-reboot))
    UNTIL=<Text>: nicht auf die Eingabeaufforderung warten, sondern auf diesen Text in der Ausgabe - danach wird QEMU
    hart beendet, während das Programm noch läuft (harter Stopp mitten in der Arbeit, tools/kern-test/ext4-gross.sh).
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
@@ -17,9 +19,10 @@ if not vars_:
     fd, vars_ = tempfile.mkstemp(prefix="qtest-vars-", suffix=".fd")
     os.close(fd)
     atexit.register(lambda: os.path.exists(vars_) and os.remove(vars_))
-subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
+if not (os.environ.get("QTEST_KEEP_VARS") == "1" and os.environ.get("QTEST_VARS") and os.path.getsize(vars_) > 0):
+    subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
 args = ["qemu-system-x86_64", "-machine", os.environ.get("MACHINE", "q35"), "-m", os.environ.get("MEM", "1024"), "-smp", os.environ.get("SMP", "4"),
-        "-cpu", os.environ.get("CPU", "max,+smep,+smap"), "-display", "none", "-no-reboot",
+        "-cpu", os.environ.get("CPU", "max,+smep,+smap"), "-display", "none", *([] if os.environ.get("REBOOT") == "1" else ["-no-reboot"]),
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
         *os.environ.get("PREARGS", "").split(), "-drive", f"file={img},if=none,id=b,format=raw", "-device", os.environ.get("DEV", "virtio-blk-pci") + ",drive=b",
         "-netdev", os.environ.get("NETDEV", "user,id=n"), "-device", os.environ.get("NIC", "virtio-net-pci") + ",netdev=n", "-serial", "stdio"] + os.environ.get("QARGS", "").split()
