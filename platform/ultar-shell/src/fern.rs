@@ -22,6 +22,49 @@ pub fn run_dir() -> String {
     std::env::var("ULTAR_RUN").unwrap_or_else(|_| "/run/ultar".into())
 }
 
+/// Group of the Verbund service (`verbund` in rootfs/etc/ultar/ids.toml): it runs as a user of its
+/// own, so the exchange files are handed to its group (ultar-init's shipped-file test compares the id).
+const VERBUND_GID: u32 = 852;
+
+/// Hands an exchange file to the Verbund's group with `mode`. Only root can change the group; any
+/// other caller keeps the file to its own user (the Verbund then reaches it only as the same user).
+fn fuer_verbund(pfad: &str, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let gruppe = std::os::unix::fs::chown(pfad, None, Some(VERBUND_GID)).is_ok();
+    let mode = if gruppe { mode } else { mode & 0o700 };
+    let _ = std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(mode));
+}
+
+/// Files the Verbund writes into `<RUN>` as a user of its own, made here for its group by a root
+/// surface (any other leaves them alone, as before): its request `teilen` (the time stamp is the
+/// request: made old, no request yet) and the notices `notify.log`. The notices are shared with
+/// root's services: a root-owned file only gains the group's write access, its other bits stay.
+fn fuer_verbund_vorbereiten(dir: &str) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    if !nix::unistd::geteuid().is_root() {
+        return;
+    }
+    let teilen = format!("{dir}/teilen");
+    if !std::path::Path::new(&teilen).exists() {
+        if let Ok(f) = std::fs::File::create(&teilen) {
+            let _ = f.set_modified(std::time::UNIX_EPOCH);
+        }
+    }
+    fuer_verbund(&teilen, 0o660);
+    let notizen = format!("{dir}/notify.log");
+    let offen = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&notizen);
+    let Ok(m) = offen.and_then(|f| f.metadata()) else {
+        return;
+    };
+    if m.uid() == 0 && std::os::unix::fs::chown(&notizen, None, Some(VERBUND_GID)).is_ok() {
+        let mode = (m.mode() & 0o7777) | 0o060;
+        let _ = std::fs::set_permissions(&notizen, std::fs::Permissions::from_mode(mode));
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Steuer {
     Hell(f32),
@@ -50,11 +93,9 @@ pub fn start(wake: std::sync::Arc<std::os::fd::OwnedFd>) {
         Ok(s) => s,
         Err(e) => return eprintln!("ultar-shell: Fernbedienung {pfad}: {e}"),
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o600));
-    }
+    // the Verbund's group may send (root only can hand it over; otherwise the caller's alone)
+    fuer_verbund(&pfad, 0o660);
+    fuer_verbund_vorbereiten(&dir);
     std::thread::spawn(move || {
         let mut b = [0u8; 4096];
         let t0 = Instant::now();
@@ -243,8 +284,10 @@ pub fn bild(px: &[u32], w: i32) {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(pfad)
+            .open(&pfad)
             .ok();
+        // the picture for the Verbund's group only (it was readable by everyone)
+        fuer_verbund(&pfad, 0o640);
     }
     let Some(f) = d.as_ref() else { return };
     let nr = NR.fetch_add(1, Ordering::Relaxed) + 1;

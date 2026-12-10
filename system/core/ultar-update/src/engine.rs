@@ -27,7 +27,7 @@ use std::sync::Arc;
 /// Fixed facts about the device and where the updater keeps its files.
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
-    /// The updater's state directory (root only).
+    /// The updater's state directory (its own user's only).
     pub state_dir: PathBuf,
     /// Directory of the burned-in update keys (part of the system image).
     pub keys_dir: PathBuf,

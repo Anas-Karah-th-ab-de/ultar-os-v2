@@ -19,6 +19,9 @@ editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-sshd"
 args = ["schalter", "--bus", "/run/ultar/bus/sshd.sock"]
 user = 850
+# System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile app – the switch talks to
+# the bus and writes its folder; the SSH server itself is the kernel's (Rights::DEVELOPER, unfiltered).
+syscalls = "app"
 dirs = ["/data/ultar/entwickler"]
 after = ["bus"]
 restart = "on-failure"

@@ -56,7 +56,7 @@ args = [
     "--listen", "/run/ultar/log/voiced.sock=system.voiced", "--mode", "0660", "--group", "842",
     "--listen", "/run/ultar/log/llmbus.sock=system.llmbus", "--mode", "0660", "--group", "835",
     "--listen", "/run/ultar/log/llmcloud.sock=system.llmcloud", "--mode", "0660", "--group", "837",
-    # The update service (root, group 841).
+    # The update service (its own user and group 841).
     "--listen", "/run/ultar/log/updated.sock=system.updated", "--mode", "0660", "--group", "841",
     # Standard output and error of the services, from ultar-init (root).
     "--listen-output", "/run/ultar/log/init.sock", "--mode", "0600",

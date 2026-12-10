@@ -14,6 +14,9 @@ args = [
 # Its own user without kernel rights: writing /sys/power/state needs write
 # access to that file (root:powerd 0660, set by the image), nothing else.
 user = 819
+# System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile app – restart and power off
+# go through init.power on the bus, sleep is a write to /sys/power/state; no reboot call of its own.
+syscalls = "app"
 notify = true
 after = ["bus"]
 restart = "always"

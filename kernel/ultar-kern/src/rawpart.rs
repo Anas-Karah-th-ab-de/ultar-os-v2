@@ -3,7 +3,9 @@
 //!
 //! Nodes `/dev/ultar/part/<GPT name>` for `ULTAR-BOOTCTL`, `ultar-kernel-a/b`,
 //! `ultar-system-a/b` – on the disk the loader named (`ultar.disk=`), nothing else. Rules:
-//! * open: root (effective uid 0) with the raw-device right only;
+//! * open: the raw-device right **and** root or the system updater's own user ([`UPDATER_ID`],
+//!   `rootfs/etc/ultar/ids.toml`); the updater's user opens only the A/B partitions, never the
+//!   locked data partition's node; no group passes (the bus and log services are in the updater's group);
 //! * writing the running slot's partitions is refused (`EBUSY`), and so is writing any slot
 //!   partition when the running slot is unknown;
 //! * every read goes to the device (there is no cache), every write goes through to it;
@@ -84,6 +86,9 @@ impl RawFd {
 static PARTS: Mutex<Vec<Part>> = Mutex::new(Vec::new());
 static BOOT_DISK: Mutex<Option<usize>> = Mutex::new(None);
 
+/// User id of the system updater (`updated` in `rootfs/etc/ultar/ids.toml`, service file
+/// `rootfs/etc/ultar/services/updated.toml`): with the raw-device right it opens the A/B nodes.
+pub const UPDATER_ID: u32 = 841;
 /// User and group id of the installer (`installer` in `rootfs/etc/ultar/ids.toml`).
 pub const INSTALLER_ID: u32 = 840;
 /// GPT name of the partition that marks the installation medium.
@@ -262,10 +267,15 @@ pub fn names() -> Vec<String> {
 
 /// Opens node `dev` (`ultar/part/<name>`); `write` for O_WRONLY/O_RDWR.
 pub fn open(dev: &str, write: bool, raw_right: bool) -> Result<FdKind, i64> {
-    if !raw_right || crate::cred::current().euid() != 0 {
+    let euid = crate::cred::current().euid();
+    if !raw_right || !(euid == 0 || euid == UPDATER_ID) {
         return Err(-EACCES);
     }
     let name = dev.strip_prefix("ultar/part/").ok_or(-EINVAL)?;
+    // the updater's user: the A/B partitions only (the locked data partition's header is root's)
+    if euid != 0 && !is_ab_name(name) {
+        return Err(-EACCES);
+    }
     let part = *PARTS.lock().iter().find(|p| p.name == name).ok_or(-EINVAL)?;
     if write && name == layout::DATA_PART {
         return Err(-EROFS);

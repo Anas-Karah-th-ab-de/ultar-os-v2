@@ -11,15 +11,19 @@ args = [
     "--socket", "/run/ultar/bus/updated.sock",
     "--log-socket", "/run/ultar/log/updated.sock",
 ]
-# Identity and rights (checked by ultar-init's shipped-file test):
-# root: writes the inactive A/B slot and the boot control: the raw partitions ULTAR-BOOTCTL, ultar-kernel-a/b and ultar-system-a/b
-# root-why: the Ultar kernel opens these raw nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open: neither the right alone nor any group passes), unlike the installer's disks, which open_installer gates by user or group 840
-# root-until: rawpart.rs open gates the A/B partition nodes by group 841 with raw_device, as open_installer does for 840, and a test starts ultar-updated through its service file (ab-test.sh starts it as root itself); then a user of its own with raw_device
+# Identity and rights (checked by ultar-init's shipped-file test): its own user (841, ids.toml
+# updated) – no longer root (SECURITY-AUDIT S-09, plan 5.6). The Ultar kernel opens the A/B nodes
+# for root or this user, and only with the right (kernel/ultar-kern/src/rawpart.rs, UPDATER_ID);
+# every other file it needs is readable by all (update.conf, update-keys, /proc/ultar/boot_slot,
+# the drives below /media) or its own (/data/ultar/update, handed over from earlier root releases by
+# init). Its bus and log sockets are open to its own group (841). As root it could have written any
+# root-owned file (e.g. the developer access's switch); as 841 it writes its folder and the slots.
+user = 841
 # right raw_device: the partitions ULTAR-BOOTCTL, ultar-kernel-a/b, ultar-system-a/b
 rights = ["raw_device"]
-# Its group (841): the bus and log sockets are open to it (root without file_admin passes no
-# permission check on the Ultar kernel).
-groups = [841]
+# System call filter of the Ultar kernel (S4): profile app – HTTPS, files and the raw partitions
+# need nothing it refuses (no mount, no clock, no restart: it never restarts the device itself).
+syscalls = "app"
 dirs = ["/data/ultar/update"]
 notify = true
 after = ["bus", "settingsd", "devd"]

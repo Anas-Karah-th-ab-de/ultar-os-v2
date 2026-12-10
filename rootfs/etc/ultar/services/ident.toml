@@ -18,6 +18,9 @@ after = ["logd"]
 # No kernel right is kept: the secret's folder and files belong to root itself.
 # Its group (ids.toml ident): files it creates and the shared secret belong to it.
 group = 849
+# System call filter of the Ultar kernel (S4): profile app – it reads /proc/ultar/ident and writes
+# files; no network, no mount, no clock.
+syscalls = "app"
 # The published code (0755; init makes it, root:ident).
 public_dirs = ["/run/ultar/ident"]
 

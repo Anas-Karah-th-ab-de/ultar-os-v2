@@ -8871,6 +8871,7 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
+ "ultar-sysfilter",
 ]
 
 [[package]]

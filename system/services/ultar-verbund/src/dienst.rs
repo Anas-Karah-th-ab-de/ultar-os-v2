@@ -300,11 +300,19 @@ impl Dienst {
         let erwartet = koppel_mac(&kc.code, partner_pk, &self.ich.oeffentlich);
         if erwartet != mac {
             kc.fehlversuche += 1;
-            if kc.fehlversuche >= 5 {
+            // the count must hold: written beside and renamed (the code file may be the root CLI's
+            // in this service's own folder); a code whose failures cannot be counted is dropped
+            let tmp = p.with_extension("json.neu");
+            let gezaehlt = kc.fehlversuche < 5
+                && std::fs::write(&tmp, serde_json::to_vec(&kc).unwrap()).is_ok()
+                && std::fs::rename(&tmp, &p).is_ok();
+            if !gezaehlt {
                 let _ = std::fs::remove_file(&p);
-                log("kopplung: zu viele Fehlversuche – Code verworfen");
-            } else {
-                let _ = std::fs::write(&p, serde_json::to_vec(&kc).unwrap());
+                log(if kc.fehlversuche >= 5 {
+                    "kopplung: zu viele Fehlversuche – Code verworfen"
+                } else {
+                    "kopplung: Fehlversuch nicht speicherbar – Code verworfen"
+                });
             }
             return Nachricht::Fehler {
                 text: "falscher Code".into(),

@@ -80,6 +80,14 @@ sshd = 850
 # SSH session run as this user, in no other group, without kernel rights, in their own home
 # /data/ultar/entwickler-heim. The folder of 850 with the key list is closed to them.
 entwickler = 851
+# The system updater (ultar-updated, docs/SYSTEM-UPDATE.md): its own user with the one right raw_device;
+# the Ultar kernel opens the A/B partitions only for root or this user (rawpart.rs UPDATER_ID). Its bus
+# and log sockets are open to its group (members busd and logd).
+updated = 841
+# The Verbund of the kernel test disk (ultar-verbund v1, tools/kern-test/make-test-disk.sh; the release
+# images have the mesh service instead): no kernel right, its own folders; the legacy surface
+# (ultar-shell) hands its exchange files (shell.fern, bildschirm.raw, teilen) to this group.
+verbund = 852
 nobody = 65534
 
 [groups]
@@ -102,9 +110,6 @@ userfiles = 836
 # The relay token of the Ultar account (/data/ultar/account-relay, 0750/0640 accountd:accountrelay):
 # written by the account service after sign-in, read by the mesh service for the Verbund relay.
 accountrelay = 838
-# The update service runs as root (raw A/B partitions), but root without file_admin passes no
-# permission check on the Ultar kernel: its bus and log sockets are open to this group.
-updated = 841
 # The installation secret of the device identity (/data/ultar/ident/secret, 0640 root:ident, folder
 # 0750; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
 # by the launcher, which hands each app its own per-app id derived from it. Nobody else.
