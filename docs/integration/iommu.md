@@ -1,6 +1,6 @@
 # IOMMU (Intel VT-d) – DMA-Schutz im Ultar-Kern
 
-Stand: 10.12.2026 (ohne VT-d, Fehlersturm je Zeit, Quarantäne-Grenze: Zweig `offen/phase4-dma`; übrige Abschnitte 06.12.2026, `main` 8faa4d00) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
+Stand: 10.12.2026 (ohne VT-d, Fehlersturm je Zeit, Quarantäne-Grenze: Zweig `offen/phase4-dma`; Warteschlange, Unterbrechungs-Umleitung, verirrte Vektoren: Zweig `offen/phase4-qi`; übrige Abschnitte 06.12.2026, `main` 8faa4d00) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
 
 ## Zweck
 
@@ -111,8 +111,28 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   `keine (virtuelle maschine ohne vt-d) - treiber erlaubt` oder `keine (kein vt-d) - vom inhaber erlaubt, geraete
   ungeschuetzt`. Betrifft heute jeden AMD-Rechner (kein AMD-Vi, Plan 4.3).
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
-  IOTLB-Zwischenspeicher global leeren (CCMD CIRG=01 in Bit 62:61; IOTLB IIRG=01 in Bit 61:60), GCMD.TE (warten
-  auf GSTS.TES).
+  IOTLB-Zwischenspeicher global leeren, GCMD.TE (warten auf GSTS.TES). GCMD wird immer mit den dauerhaften Bits
+  aus GSTS geschrieben (`ultar_iommu::gcmd`; vorher hätte das Leeren des Schreibpuffers TE gelöscht).
+- **Invalidierung über die Warteschlange** (seit 10.12.2026, `iommu/qi.rs`, `ultar_iommu::qi`): bietet die
+  Einheit ECAP.QI, bekommt sie eine Seite mit 256 Deskriptoren (IQA, IQT, GCMD.QIE) und eine Statusseite; jede
+  Leerung (Kontext global, IOTLB global/je Domäne, Unterbrechungseinträge) endet mit einem Warte-Deskriptor,
+  dessen Status-Schreiben sie bestätigt (sonst Zeitüberschreitung oder FSTS.IQE/ICE/ITE → unbestätigt,
+  fail-closed wie bisher). Ohne QI bleiben CCMD/IOTLB-Register. **Ab VT-d-Version 6 gibt es keine
+  registerbasierte Invalidierung** (VT-d-Spezifikation 3.3, Abschnitt 6.5); der Beelink meldet 7.0 – deshalb
+  bestätigte CCMD dort nie (Hardware-Prüfung 10.12.2026, PR #68). Eine Einheit ab Version 6 ohne QI bleibt aus.
+- **Unterbrechungs-Umleitung** (seit 10.12.2026, Plan 4.2, Befund K-02; `iommu/ir.rs`, `ultar_iommu::irte`):
+  wenn jede eingeschaltete Einheit ECAP.IR hat und über die Warteschlange leert, bekommen alle dieselbe Tabelle
+  (256 Einträge, IRTA, GCMD.SIRTP, Leerung der Eintrags-Zwischenspeicher), dann GCMD.IRE mit **CFI aus**:
+  Nachrichten im alten Format werden blockiert. `msi::message` schreibt je vergebenem Vektor einen Eintrag
+  (Griff = Vektor, Ziel-Kern, Quelle = Requester-ID des Geräts, SVT 01) und programmiert die umleitbare
+  Adresse (Daten 0); `msi::free` nimmt ihn zurück. Ein Gerät kann damit nur die eigenen Einträge auslösen;
+  fremde Griffe, leere Einträge und das alte Format zeichnet die Einheit als Fehler auf (Gründe 0x20–0x26,
+  im Protokoll „interrupt message blocked: …“). Der Kern treibt keine IOAPIC-Leitung (INTx wird abgefragt).
+  Kann eine Einheit es nicht, bleibt die Umleitung überall aus; `sicherheit` und `iommu` zeigen
+  `unterbrechungs-umleitung an (fremde vektoren und altes format gesperrt)` oder `aus`.
+- **Verirrte Vektoren** (seit 10.12.2026): jeder Vektor 32–255 hat ein IDT-Tor; ein Vektor ohne Aufgabe (auch 0x80
+  als Unterbrechung) wird quittiert und gezählt (`iommu`: `verirrte unterbrechungen: N`) statt den Kern mit einer
+  Schutzverletzung anzuhalten – vorher hielt eine einzige erzwungene Nachricht ohne Umleitung den Kern an.
 - **Fehler** (`iommu/fault.rs`, V3): nach dem Einschalten bekommt jede Einheit einen eigenen MSI-Vektor
   (FEDATA/FEADDR, FECTL.IM = 0; Protokoll `[iommu] fault events: vector 0x90 on N unit(s)`). Der Handler liest nur
   die Fehlerdatensätze (FRCD: Quelle, Adresse, Grund, Schreiben/Lesen), löscht sie und FSTS und legt sie in einen
@@ -166,8 +186,11 @@ Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADD
   virtio-gpu-Geräts eingetragen (ein zweites virtio-gpu-Gerät bekäme ihn nicht).
 * Speicher: je Gerät wenige Seiten für seine Puffer (in QEMU 4–130 Seiten Puffer je Gerät); keine Tabelle mit dem
   ganzen RAM mehr (seit 06.12.2026).
-* Unterbrechungs-Umleitung bleibt **aus** – die MSI (`msi`) behalten das einfache Format; ein Gerät kann damit
-  MSI-Nachrichten an beliebige Vektoren schicken (offen, OFFEN-PLAN 7.18).
+* Unterbrechungs-Umleitung: an, wenn jede Einheit IR und QI hat (s. oben). QEMU prüft weder die Quelle (virtio
+  schreibt ohne Requester-ID) noch CFI (Nachrichten im alten Format kommen durch); belegt sind dort nur „eigener
+  Eintrag kommt an“ und „leerer Eintrag blockiert“. Quellprüfung und Sperre des alten Formats sind am Gerät zu
+  belegen. Geräte hinter einer PCIe-PCI-Brücke senden unter der Kennung der Brücke – ihre Nachrichten würden
+  blockiert (wie bei DMA-Aliassen; auf dem Beelink und in QEMU nicht vorhanden).
 * Der Fehlerspeicher fasst 32 Einträge zwischen zwei Auswertungen; was darüber hinaus kommt, zählt „verloren“
   (die Einheit selbst setzt dann FSTS.PFO). Ein Fehlersturm zählt je Gerät und je Sekunde (s. Fehler).
 * Der Beelink nennt keine RMRR-Bereiche; die Behandlung ist dort ohne Wirkung.
@@ -262,6 +285,15 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   `ohne-vtd-erlauben` → virtio-net gebunden, nichts gesperrt; VM ohne Datei → gebunden; VM mit `streng` →
   gesperrt. Ergebnis `IOMMU-FEHLER: ALLES OK`. Host-Tests (10.12.2026): 57 (`policy` 6, `fault` Sturm je Fenster,
   Tabellengrenze, Ereignisgrenze; `inval` Quarantäne-Grenze). Fehlersturm und Ereignisflut nur als Host-Test.
+* QEMU (10.12.2026, TCG, `iommu-fehler.sh`, `intel-iommu,intremap=on,eim=off,caching-mode=on`, Maschine
+  `q35,kernel-irqchip=split`): `unit … queued-invalidation`, `interrupt remapping on at 1 unit(s): 256 entries,
+  compatibility format blocked`; alle bisherigen Prüfungen laufen über Warteschlange und Umleitung. Zwei weitere
+  Starts: `iommu umleitung eigen` → `nachrichten 1, fehler 0 (ok)` (virtio-rng schreibt in das
+  Unterbrechungsfenster, der Eintrag stellt zu); `iommu umleitung fremd` → `interrupt message blocked: entry not
+  present (reason 0x22)`, `nachrichten 0, fehler 1 (grund 0x22) (ok)`; `iommu umleitung alt` → vom Emulator
+  durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). `IOMMU-FEHLER: ALLES OK`
+  (31 Prüfungen). Host-Tests: 69 (`qi` 6, `gcmd` 1, `irte` 5). `kerntest`, `geraetetest`, `rechtetest` ohne
+  IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
@@ -272,5 +304,6 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 
 - OFFEN-PLAN 7.19 – am Beelink (10.12.) bestätigen beide Einheiten die globale Context-Cache-Invalidierung nicht; ohne VT-d laufen alle Treiber (Gegenprobe `noiommu`).
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
-- OFFEN-PLAN 7.18 – Unterbrechungs-Umleitung (Interrupt Remapping, Plan 4.2), Fehlersturm in QEMU prüfen.
+- OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
+- Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.
 - Plan 4.3 – AMD-Vi (IVRS); bis dahin ist ein AMD-Rechner ohne `ohne-vtd-erlauben` ohne PCI-Treiber.

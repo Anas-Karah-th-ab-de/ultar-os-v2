@@ -28,8 +28,8 @@ extern "sysv64" {
     fn ultar_trap67();
     fn ultar_trap255();
     fn ultar_syscall();
-    /// Adresstabelle der 96 MSI/MSI-X-Einsprünge (Vektor 0x90..0xEF), in .rodata erzeugt.
-    static ULTAR_MSI_STUBS: [u64; 96];
+    /// Adresstabelle der 224 Einsprünge der Vektoren 32..255 (darin MSI/MSI-X 0x90..0xEF), in .rodata erzeugt.
+    static ULTAR_VEC_STUBS: [u64; 224];
     /// Prozess fortsetzen: `frame` liegt auf seinem Kernstapel; kehrt mit dem Grund aus `back` zurück
     pub fn ultar_resume(frame: *mut TrapFrame, ctx: *mut u64) -> u64;
     /// zurück in den Planer (verlässt den Kernstapel des Prozesses)
@@ -53,7 +53,7 @@ pub unsafe fn init_msrs() {
 ///
 /// # Safety
 /// Once, on the boot core, interrupts off, after `arch::init_gdt`/`init_idt` (the gates name 0x08)
-/// and `percpu::init(0)`. `ULTAR_MSI_STUBS` holds 96 entry addresses (built in the assembly above).
+/// and `percpu::init(0)`. `ULTAR_VEC_STUBS` holds 224 entry addresses (built in the assembly above).
 // SAFETY: (contract) see `# Safety`; the entry points are the assembly stubs declared above.
 pub unsafe fn init() {
     // SAFETY: only the addresses of the stubs are taken (as gate offsets); none is called from Rust.
@@ -81,13 +81,13 @@ pub unsafe fn init() {
         (67, ultar_trap67),
         (255, ultar_trap255),
     ];
+    // jedes Tor 32..255 aus der Adresstabelle (MSI/MSI-X, verirrte Vektoren), danach die eigenen
+    let stubs = core::ptr::addr_of!(ULTAR_VEC_STUBS) as *const u64;
+    for i in 0..224usize {
+        arch::set_gate(32 + i, *stubs.add(i));
+    }
     for (i, h) in v {
         arch::set_gate(i, h as usize as u64);
-    }
-    // MSI/MSI-X-Tore 0x90..0xEF aus der Adresstabelle der Einsprünge setzen.
-    let stubs = core::ptr::addr_of!(ULTAR_MSI_STUBS) as *const u64;
-    for i in 0..96usize {
-        arch::set_gate(0x90 + i, *stubs.add(i));
     }
     // syscall/sysret: EFER.SCE, Einsprung, Kern-Segmente, beim Eintritt IF/DF/TF/AC löschen
     init_msrs();

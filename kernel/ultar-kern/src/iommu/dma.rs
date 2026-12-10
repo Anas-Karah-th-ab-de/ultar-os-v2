@@ -103,7 +103,7 @@ fn flush_write_buffer(base: u64) -> Result<(), Unconfirmed> {
     if rd64(base, CAP) & (1 << 4) == 0 {
         return Ok(());
     }
-    super::wr32(base, super::GCMD, 1 << 27);
+    super::gcmd(base, 1 << 27, 0);
     for _ in 0..100_000 {
         if super::rd32(base, super::GSTS) & (1 << 27) == 0 {
             return Ok(());
@@ -133,9 +133,15 @@ fn invalidate_iotlb(did: u16) -> Result<(), Unconfirmed> {
     for u in UNITS.lock().iter().filter(|u| u.on) {
         let cap = rd64(u.base, CAP);
         let iro = ((rd64(u.base, ECAP) >> 8) & 0x3ff) * 16;
+        let (dr, dw) = (cap & (1 << 55) != 0, cap & (1 << 54) != 0);
         let one = flush_write_buffer(u.base).and_then(|()| {
-            wr64(u.base, iro + 8, inval::iotlb_domain(did, cap & (1 << 55) != 0, cap & (1 << 54) != 0));
-            wait_done(u.base, iro + 8, inval::iotlb_status)
+            match super::qi::submit(u.base, &[ultar_iommu::qi::iotlb_domain(did, dr, dw)]) {
+                Some(r) => r,
+                None => {
+                    wr64(u.base, iro + 8, inval::iotlb_domain(did, dr, dw));
+                    wait_done(u.base, iro + 8, inval::iotlb_status)
+                }
+            }
         });
         r = r.and(one);
     }
@@ -520,6 +526,8 @@ pub fn attach(d: &crate::pci::PciDev, name: &'static str) {
 pub fn text() -> String {
     let mut s = String::new();
     let _ = writeln!(s, "dma-schutz: {}", super::state_text());
+    let _ = writeln!(s, "unterbrechungs-umleitung: {}", super::ir::text());
+    let _ = writeln!(s, "verirrte unterbrechungen: {}", crate::trap::STRAY.load(core::sync::atomic::Ordering::Relaxed));
     let _ = writeln!(s, "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)");
     if !managed() {
         return s;

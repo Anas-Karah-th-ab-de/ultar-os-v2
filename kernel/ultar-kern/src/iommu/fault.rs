@@ -34,6 +34,8 @@ static PENDING: AtomicBool = AtomicBool::new(false);
 static COUNTS: spin::Mutex<Counts> = spin::Mutex::new(Counts::new());
 /// Running number of the logged faults.
 static SEEN: AtomicU64 = AtomicU64::new(0);
+/// Reason code of the last fault looked at (for the remapping check, `ir::check`).
+static LAST_REASON: AtomicU8 = AtomicU8::new(0);
 /// Fault events per time window (in the interrupt): a flood masks the event for the window.
 static LIMIT: spin::Mutex<EventLimit> = spin::Mutex::new(EventLimit::new());
 /// The fault event is masked because of a flood ([`ultar_iommu::fault::EVENT_STORM`]).
@@ -150,14 +152,21 @@ pub fn work() {
 fn handle(f: Fault, action: Action) {
     let (b, d, func) = f.bdf();
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
+    LAST_REASON.store(f.reason, Ordering::Relaxed);
     match action {
-        Action::Log => crate::kprintln!(
-            "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} (domain {}) address {:#x} reason {:#x} {} - blocked",
-            super::domain_of(b, d, func).unwrap_or(0),
-            f.addr,
-            f.reason,
-            if f.write { "write" } else { "read" }
-        ),
+        Action::Log => match ultar_iommu::irte::fault_reason(f.reason) {
+            Some(why) => crate::kprintln!(
+                "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} interrupt message blocked: {why} (reason {:#x})",
+                f.reason
+            ),
+            None => crate::kprintln!(
+                "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} (domain {}) address {:#x} reason {:#x} {} - blocked",
+                super::domain_of(b, d, func).unwrap_or(0),
+                f.addr,
+                f.reason,
+                if f.write { "write" } else { "read" }
+            ),
+        },
         Action::Count => {}
         Action::Stop => {
             crate::kprintln!(
@@ -188,6 +197,11 @@ pub(super) fn line() -> alloc::string::String {
             alloc::format!("unterbrechung {vector:#x}, {} mal", EVENTS.load(Ordering::Relaxed))
         }
     )
+}
+
+/// The reason code of the last fault evaluated (0: none yet).
+pub(super) fn last_reason() -> u8 {
+    LAST_REASON.load(Ordering::Relaxed)
 }
 
 /// Faults seen so far (all devices).

@@ -5,9 +5,11 @@
 //! wartet. Der Grafiktreiber richtete sich seinen MSI früher selbst ein (`drivers::intel_display::
 //! gt_irq`); dieses Modul ist der gemeinsame Weg für alle übrigen Geräte.
 //!
-//! Unterbrechungs-Umleitung (interrupt remapping) der IOMMU bleibt aus: die MSI behalten das
-//! einfache Format (Ziel-APIC in der Adresse, Vektor in den Daten, Intel SDM Bd. 3 §11.11). Die
-//! DMA-Umleitung der IOMMU (`iommu`) berührt das nicht.
+//! Mit Unterbrechungs-Umleitung der IOMMU (`iommu::ir`, seit 10.12.2026) bekommt jede Nachricht das
+//! umleitbare Format: die Adresse nennt nur einen Tabelleneintrag (= Vektor), Vektor, Zielkern und
+//! die erlaubte Quelle (das Gerät) stehen in der Tabelle des Kerns. Ohne Umleitung (kein VT-d, oder
+//! die Einheit kann es nicht) bleibt das einfache Format (Ziel-APIC in der Adresse, Vektor in den
+//! Daten, Intel SDM Bd. 3 §11.11).
 
 use crate::pci::PciDev;
 use spin::Mutex;
@@ -53,6 +55,7 @@ pub fn alloc(handler: fn(u8)) -> Option<u8> {
 pub fn free(vector: u8) {
     if (POOL_FIRST..=POOL_LAST).contains(&vector) {
         HANDLERS.lock()[(vector - POOL_FIRST) as usize] = None;
+        crate::iommu::ir::release(vector);
     }
 }
 
@@ -73,9 +76,12 @@ pub fn dispatch(vector: u8) {
     }
 }
 
-/// Die MSI-Nachrichtenadresse für einen Zielkern (dessen APIC-Kennung).
-fn msg_address(dest_apic: u32) -> u32 {
-    MSI_ADDRESS_BASE | (dest_apic & 0xff) << 12
+/// Die MSI-Nachricht (Adresse, Daten) für `vector` des Geräts `bus:dev.func` an den Kern
+/// `dest_apic`: umleitbar, wenn die IOMMU Unterbrechungen umleitet (der Eintrag wird dabei
+/// geschrieben), sonst das einfache Format.
+pub fn message(bus: u8, dev: u8, func: u8, vector: u8, dest_apic: u32) -> (u32, u32) {
+    crate::iommu::ir::message(bus, dev, func, vector, dest_apic)
+        .unwrap_or((MSI_ADDRESS_BASE | (dest_apic & 0xff) << 12, vector as u32))
 }
 
 /// Position der MSI- bzw. MSI-X-Fähigkeit im Konfigurationsraum (0 = keine).
@@ -96,15 +102,16 @@ pub fn program_msi(dev: &PciDev, vector: u8, dest_apic: u32) -> Result<(), &'sta
     let head = dev.r32(cap);
     let control = (head >> 16) as u16;
     let wide = control & 1 << 7 != 0;
-    dev.w32(cap + 4, msg_address(dest_apic));
+    let (address, data) = message(dev.bus, dev.dev, dev.func, vector, dest_apic);
+    dev.w32(cap + 4, address);
     let data_at = if wide {
         dev.w32(cap + 8, 0); // obere 32 Bit der Adresse = 0
         cap + 12
     } else {
         cap + 8
     };
-    // Flanke, feste Zustellung, nur der Vektor
-    dev.w32(data_at, vector as u32);
+    // Flanke, feste Zustellung, nur der Vektor (umleitbar: 0, der Eintrag kennt ihn)
+    dev.w32(data_at, data);
     if control & 1 << 8 != 0 {
         // vektorweise Maske vorhanden: Vektor 0 durchlassen
         dev.w32(data_at + 4, 0);
@@ -148,12 +155,13 @@ pub fn program_msix(dev: &PciDev, entries: &[MsixEntry], dest_apic: u32) -> Resu
             return Err("MSI-X entry outside the table");
         }
         let row = tbl_base + e.index as u64 * 16;
+        let (address, data) = message(dev.bus, dev.dev, dev.func, e.vector, dest_apic);
         // SAFETY: `row` liegt innerhalb des oben geprüften und abgebildeten MSI-X-Tabellen-
         // bereichs des BAR; 32-Bit-volatile-Schreibzugriffe sind der vom Gerät erwartete Zugang.
         unsafe {
-            core::ptr::write_volatile(row as *mut u32, msg_address(dest_apic)); // Adresse unten
+            core::ptr::write_volatile(row as *mut u32, address); // Adresse unten
             core::ptr::write_volatile((row + 4) as *mut u32, 0); // Adresse oben
-            core::ptr::write_volatile((row + 8) as *mut u32, e.vector as u32); // Daten = Vektor
+            core::ptr::write_volatile((row + 8) as *mut u32, data); // Daten
             core::ptr::write_volatile((row + 12) as *mut u32, 0); // Maske aus
         }
     }

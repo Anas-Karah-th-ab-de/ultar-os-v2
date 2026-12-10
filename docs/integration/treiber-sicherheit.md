@@ -79,7 +79,8 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 * **Reset zur Laufzeit** (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
   NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.
 * **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
-* **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping) ist aus: ein Gerät kann MSI-Nachrichten fälschen.
+* **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
+  ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Gerät nicht belegt.
 
 ## Prüfung
 

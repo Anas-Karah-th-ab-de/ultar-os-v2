@@ -65,6 +65,8 @@ impl TrapFrame {
 
 pub const VEC_TIMER: u64 = 32;
 pub const VEC_SYSCALL: u64 = 0x80;
+/// Interrupts on vectors nobody owns (acknowledged, counted; `iommu` shows them).
+pub static STRAY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Message signalled interrupt of the GPU (`drivers::intel_display::gt_irq`).
 pub const VEC_GPU: u64 = 0x41;
 /// Sent between cores: an idle core looks for threads that became ready.
@@ -120,24 +122,31 @@ TRAP_NOERR 66
 TRAP_NOERR 67
 TRAP_NOERR 255
 
-# MSI/MSI-X-Vektoren 0x90..0xEF (dezimal 144..239): je ein kleiner Einsprung, der 0 als Fehlercode
-# und seinen Vektor legt und in den gemeinsamen Pfad springt. Eine Adresstabelle ULTAR_MSI_STUBS in
+# Jeder Vektor 32..255 (224 Stueck, darin die MSI/MSI-X-Vektoren 0x90..0xEF): je ein kleiner Einsprung,
+# der 0 als Fehlercode und seinen Vektor legt und in den gemeinsamen Pfad springt. Ein Vektor ohne
+# eigene Aufgabe (eine verirrte oder von einem Geraet erzwungene Nachricht) wird so nur quittiert und
+# gezaehlt, statt als Schutzverletzung den Kern anzuhalten. Vektor 0x80 legt 0x180: der Systemaufruf
+# kommt nur ueber `syscall`, eine Unterbrechung mit 0x80 ist verirrt. Eine Adresstabelle ULTAR_VEC_STUBS in
 # .rodata (in derselben Reihenfolge gefuellt) gibt dem Kern alle Einspruenge, um die IDT-Tore zu
 # setzen. Ohne .altmacro (vom eingebauten Assembler nicht getragen): jede Runde legt erst die Adresse
 # ihres Einsprungs in die Tabelle, dann folgt der Einsprung selbst (lokales Label 7).
 .pushsection .rodata
 .balign 8
-.global ULTAR_MSI_STUBS
-ULTAR_MSI_STUBS:
+.global ULTAR_VEC_STUBS
+ULTAR_VEC_STUBS:
 .popsection
-.set msi_i, 144
-.rept 96
+.set msi_i, 32
+.rept 224
     .pushsection .rodata
     .quad 7f
     .popsection
 7:
     push 0
+.if msi_i == 128
+    push 0x180
+.else
     push msi_i
+.endif
     jmp ultar_trap_common
     .set msi_i, msi_i + 1
 .endr
@@ -514,6 +523,12 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             if !crate::irqwait::in_wait() || crate::irqwait::admit(v as u8) {
                 crate::msi::dispatch(v as u8);
             }
+            crate::apic::eoi();
+        }
+        // a vector nobody owns (32..255, and 0x80 as 0x180): a stray message, perhaps forced by a
+        // device where no interrupt remapping stands in between – acknowledged and counted
+        v if (32..0x200).contains(&v) => {
+            STRAY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             crate::apic::eoi();
         }
         v if f.from_user() => crate::proc::on_fault(f, v),

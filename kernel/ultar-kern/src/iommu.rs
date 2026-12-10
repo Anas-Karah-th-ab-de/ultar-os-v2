@@ -29,6 +29,8 @@ mod dma;
 mod dmar;
 mod domains;
 mod fault;
+pub mod ir;
+mod qi;
 mod tables;
 pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
 use dmar::{owner, units};
@@ -186,6 +188,28 @@ fn wr64(base: u64, off: u64, v: u64) {
     unsafe { core::ptr::write_volatile((base + off) as *mut u64, v) }
 }
 
+/// Writes GCMD with `set` on and `clear` off, keeping the persistent bits that are on now
+/// (translation, queued invalidation, interrupt remapping): see [`ultar_iommu::gcmd`].
+fn gcmd(base: u64, set: u32, clear: u32) {
+    wr32(base, GCMD, ultar_iommu::gcmd::value(rd32(base, GSTS), set, clear));
+}
+
+/// Writes the cache lines of `[addr, addr + len)` back where a unit does not snoop (ECAP.C = 0 on
+/// some unit): tables and queues the units read from memory.
+fn flush_range(addr: u64, len: u64) {
+    if !FLUSH.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut a = addr & !63;
+    while a < addr + len {
+        // SAFETY: writes the cache line of a mapped kernel page back; no other effect.
+        unsafe { core::arch::asm!("clflush [{0}]", in(reg) a) };
+        a += 64;
+    }
+    // SAFETY: orders the write-backs before what follows; no other effect.
+    unsafe { core::arch::asm!("mfence") };
+}
+
 fn zero_page() -> Option<u64> {
     let p = crate::mem::alloc_page_kernel()?;
     // SAFETY: frisch zugeteilte, identisch abgebildete Seite; auf null setzen vor Gebrauch.
@@ -244,6 +268,35 @@ fn warte(base: u64, bit: u32) -> bool {
     false
 }
 
+/// Kontext-Zwischenspeicher und IOTLB einer Einheit global leeren; eine Einheit, die das nicht
+/// bestätigt (Zeitüberschreitung, Granularität 00, Fehler der Warteschlange), bleibt aus – fail-closed
+/// wie bei PMEN. Über die Warteschlange, wenn die Einheit sie anbietet (ab Version 6 der einzige Weg).
+fn invalidate_all(base: u64) -> Result<(), &'static str> {
+    let cap = rd64(base, CAP);
+    if qi::enable(base)? {
+        let batch = [
+            ultar_iommu::qi::context_global(),
+            ultar_iommu::qi::iotlb_global(cap & (1 << 55) != 0, cap & (1 << 54) != 0),
+        ];
+        qi::submit(base, &batch)
+            .unwrap_or(Err(ultar_iommu::inval::Unconfirmed::Ignored))
+            .map_err(|_| "global invalidation through the queue not confirmed")?;
+    } else if !ultar_iommu::qi::has_register_invalidation(rd32(base, VER)) {
+        return Err("no queued invalidation (ECAP.QI) and no register invalidation (VT-d version 6 or later)");
+    } else {
+        use ultar_iommu::inval;
+        let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
+            inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
+        };
+        wr64(base, CCMD, inval::context_global());
+        poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
+        let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
+        wr64(base, iro + 8, inval::iotlb_global());
+        poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+    }
+    Ok(())
+}
+
 /// Eine VT-d-Einheit einschalten: Wurzeltabelle setzen, Zwischenspeicher leeren, Übersetzung an.
 fn enable_unit(base: u64) -> Result<(), &'static str> {
     let root = ROOT.load(Ordering::Relaxed);
@@ -258,7 +311,7 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     }
     // write buffer flush where the unit needs it (CAP.RWBF)
     if rd64(base, CAP) & (1 << 4) != 0 {
-        wr32(base, GCMD, 1 << 27);
+        gcmd(base, 1 << 27, 0);
         let mut flushed = false;
         for _ in 0..100_000 {
             if rd32(base, GSTS) & (1 << 27) == 0 {
@@ -273,23 +326,13 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     }
     // Wurzeltabelle (Legacy-Format, nicht erweitert)
     wr64(base, RTADDR, root);
-    wr32(base, GCMD, SRTP);
+    gcmd(base, SRTP, 0);
     if !warte(base, RTPS) {
         return Err("root table not taken over");
     }
-    // Kontext-Zwischenspeicher und IOTLB global leeren; eine Einheit, die das nicht bestätigt
-    // (Zeitüberschreitung oder Granularität 00), bleibt aus – fail-closed wie bei PMEN
-    use ultar_iommu::inval;
-    let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
-        inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
-    };
-    wr64(base, CCMD, inval::context_global());
-    poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
-    let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
-    wr64(base, iro + 8, inval::iotlb_global());
-    poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+    invalidate_all(base)?;
     // Übersetzung einschalten
-    wr32(base, GCMD, TE);
+    gcmd(base, TE, 0);
     if !warte(base, TES) {
         return Err("translation not enabled");
     }
@@ -334,13 +377,14 @@ fn print_units() {
     let units = UNITS.lock();
     for u in units.iter() {
         crate::kprintln!(
-            "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}",
+            "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}{}",
             u.base,
             rd64(u.base, CAP),
             rd64(u.base, ECAP),
             u.segment,
             u.scopes.len(),
             if u.include_all { " +all" } else { "" },
+            if qi::on(u.base) { " queued-invalidation" } else { "" },
             if u.on { "" } else { " OFF" }
         );
     }
@@ -409,6 +453,7 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let (ok, state) = switch_on(&bases);
     let on: alloc::vec::Vec<u64> = UNITS.lock().iter().filter(|u| u.on).map(|u| u.base).collect();
     fault::arm(&on);
+    ir::enable(&on);
     print_units();
     print_domains(own, edges, &ranges);
     let ver = rd32(bases[0], VER);
