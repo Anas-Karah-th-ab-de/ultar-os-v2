@@ -58,11 +58,13 @@ Breaking for exhaustive matches in other crates: new variants `Widget::Picture`,
 `browser.tab` show · middle click closes; `browser.tabclose` (Ctrl+W; the last tab closes the
 window); `browser.newtab` (Ctrl+T; caret in the start page's field); Ctrl+Shift+N private tab;
 `browser.back`/`forward` (Alt+Left/Right, disabled without history); `browser.reload` (F5; while
-loading the same place is "Stop loading", Esc stops too); `browser.address` (both fields: Enter
+loading the same place is "Stop loading", Esc stops too; on the start page it empties the start page's field and
+puts the caret there); `browser.address` (both fields: Enter
 opens or searches, refused input is the field's error message, Ctrl+L, Down opens history
 suggestions); `browser.shield` (page panel: blocked count when the engine counts, "Protection for
 this site" – switching reloads the page –, camera/microphone/location/notifications Ask/Allow/Block,
-connection state; opening switches nothing); `browser.downloads` (list with progress, Open – in a
+connection state; opening switches nothing; without a site – start page, a file – it opens the settings with the
+protection for every page); `browser.downloads` (list with progress, Open – in a
 new tab –, Show in folder, Cancel, Clear). Browser menu: Menu key, F10, Alt+F, secondary click on
 the tab strip or toolbar (New tab, New private tab, Downloads, page panel, Settings). Site
 permission requests (camera, microphone, location, notifications) are asked in the **system dialog**

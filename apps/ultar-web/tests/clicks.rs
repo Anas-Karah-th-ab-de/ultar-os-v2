@@ -7,9 +7,9 @@ use common::*;
 use ultar_ui::event::PointerButton;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
-use ultar_web::app::Overlay;
+use ultar_web::app::{Browser, Overlay};
 use ultar_web::chrome::Act;
-use ultar_web::engine::test_engine::Recorded;
+use ultar_web::engine::test_engine::{Recorded, TestEngine};
 use ultar_web::engine::{PermissionKind, PointerInput};
 
 #[test]
@@ -124,6 +124,32 @@ fn back_forward_reload_and_stop() {
     }
     assert!(!b.state().tabs.active().unwrap().loading);
     assert!(!b.chrome().is_loading());
+}
+
+#[test]
+fn on_the_start_page_reload_and_the_shield_are_not_dead() {
+    // The board shows both enabled on the start page (no page, no site): reload gives a
+    // fresh start page with the caret in its field, the shield opens the protection for
+    // every page (the settings).
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    let start = b.chrome().start_search.unwrap();
+    b.ui_mut().set_text(start, "half typed").unwrap();
+    {
+        let n = b.chrome().reload;
+        click(&mut b, n);
+    }
+    assert_eq!(b.ui().text(start).unwrap(), "");
+    assert_eq!(b.ui().focused(), Some(start));
+    {
+        let n = b.chrome().shield;
+        click(&mut b, n);
+    }
+    let Overlay::Settings(settings) = b.overlay().clone() else {
+        panic!("the shield on the start page did nothing");
+    };
+    assert!(b.ui().is_on(settings.protection).unwrap());
+    click(&mut b, settings.close);
+    assert!(matches!(b.overlay(), Overlay::None));
 }
 
 #[test]
@@ -466,4 +492,47 @@ fn new_tab_requests_crashes_and_suggestions() {
         "https://popup.example/"
     );
     assert!(!b.state().tabs.active().unwrap().crashed);
+}
+
+#[test]
+fn the_history_outlives_the_window_and_settings_clear_it() {
+    let (mut b, paths) = browser_with_profile("history", Files::default());
+    open(&mut b, "first.example");
+    open(&mut b, "second.example/title/Zweite");
+    assert_eq!(b.state().history.len(), 2);
+    // closing the last tab closes the window and writes the history
+    {
+        let n = b.chrome().tabs[0].1;
+        click(&mut b, n);
+    }
+    assert!(b.is_closed());
+    // the next window knows the pages and offers them under the address field
+    let mut b = Browser::new(
+        TestEngine::new(),
+        ui(Lang::En, ThemeKind::Light),
+        Some(paths.clone()),
+        Box::new(Files::default()),
+    )
+    .unwrap();
+    assert_eq!(b.state().history.len(), 2);
+    let field = b.chrome().address;
+    b.ui_mut().focus(field).unwrap();
+    b.ui_mut().set_text(field, "second").unwrap();
+    shortcut(&mut b, 108, 0); // Down
+    assert!(
+        b.ui().menu_owner().is_some(),
+        "suggestions from the history"
+    );
+    b.ui_mut().close_menu();
+    // Settings › Clear history empties it, also on disk
+    b.open_settings().unwrap();
+    let Overlay::Settings(d) = b.overlay().clone() else {
+        panic!("settings not open")
+    };
+    click(&mut b, d.clear);
+    assert!(b.state().history.is_empty());
+    click(&mut b, d.close);
+    let saved =
+        ultar_web::model::history::History::load(&paths.profile.join("history.tsv")).unwrap();
+    assert!(saved.is_empty());
 }

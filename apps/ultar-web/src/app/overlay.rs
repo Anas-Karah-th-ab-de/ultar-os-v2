@@ -70,14 +70,19 @@ impl<E: WebEngine> Browser<E> {
         })
     }
 
-    /// Opens the page panel (`browser.shield`). It switches nothing by itself.
+    /// Opens the page panel (`browser.shield`). It switches nothing by itself. Without a site
+    /// (the start page, a file) there is no page panel: the settings with the protection for
+    /// every page open instead.
     pub fn open_shield(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
-        if let Some(view) = self.shield_view() {
-            let panel = panels::open_shield(&mut self.ui, self.chrome.shield, &view)?;
-            self.overlay = Overlay::Shield(panel);
+        match self.shield_view() {
+            Some(view) => {
+                let panel = panels::open_shield(&mut self.ui, self.chrome.shield, &view)?;
+                self.overlay = Overlay::Shield(panel);
+                Ok(())
+            }
+            None => self.open_settings(),
         }
-        Ok(())
     }
 
     /// Opens the download list (`browser.downloads`).
