@@ -306,21 +306,34 @@ fn exit_word(exit: Option<Exit>) -> String {
     }
 }
 
-/// The last lines the app wrote (the launcher hands its output to the log service).
-fn last_output(admin: &Client, id: &str) {
+/// What the app wrote (the launcher hands its output to the log service).
+fn output(admin: &Client, id: &str) -> Result<Vec<String>, String> {
     let query = Query {
         service: Some(format!("app-{}", id.replace('.', "_"))),
         ..Query::default()
     };
-    match admin.call(&query, CALL) {
-        Ok(reply) => {
-            let lines: Vec<String> = reply.records.into_iter().filter_map(|r| r.text).collect();
+    let reply = admin.call(&query, CALL).map_err(|e| e.to_string())?;
+    Ok(reply.records.into_iter().filter_map(|r| r.text).collect())
+}
+
+/// The last lines the app wrote.
+fn last_output(admin: &Client, id: &str) {
+    match output(admin, id) {
+        Ok(lines) => {
             for line in lines.iter().rev().take(12).rev() {
                 println!("appstest: {id} output: {line}");
             }
         }
         Err(e) => println!("appstest: {id} output not readable: {e}"),
     }
+}
+
+/// A line of the app that says a part of it could not start although its window is there: the
+/// browser without Tor shows only its offline page (OFFEN-PLAN 7.20, CI 10.12.2026: Tor stopped
+/// the whole app; now it reports `tor config: …`).
+fn broken_part(admin: &Client, id: &str) -> Option<String> {
+    let lines = output(admin, id).ok()?;
+    lines.into_iter().find(|l| l.contains("tor config:"))
 }
 
 /// The host's answers: lines of the console. `None` when the console gives none (the driver
@@ -381,6 +394,10 @@ fn still_running(admin: &Client, id: &str, pid: u32, started: Instant) -> Result
     let status = app(admin, id)?;
     match ui(&status) {
         Some(i) if i.state == InstanceState::Running && i.pid == pid && i.restarts == 0 => {
+            if let Some(line) = broken_part(admin, id) {
+                println!("APPTEST: LAEUFT-NICHT {id} teil-fehlt: {line}");
+                return Ok(false);
+            }
             let secs = started.elapsed().as_secs();
             println!("APPTEST: LAEUFT {id} pid={pid} nach {secs} s");
             Ok(true)

@@ -18,11 +18,30 @@ release server.
 |---|---|---|
 | Build | developer, on a build server (never on the release server) | `tools/release/build-apps.sh` · `tools/release/build-release.sh` · `tools/foreign/make-linux-runtime.sh` / `make-android-runtime.sh` |
 | Check + pack | developer | `tools/release/pack-upload.sh apps\|update\|components` → `out/upload/*.zip` |
-| Upload with title and description | anyone the administrator gave the right **“Ultar OS: upload builds”** (portal → Users → Rights) | portal → Ultar OS → New build |
+| Upload with title and description | anyone the administrator gave the right **“Ultar OS: upload builds”** (portal → Users → Rights), also the build agent | portal → Ultar OS → New build · `tools/release/portal-upload.sh` |
 | Automatic check | portal (unprivileged, runs nothing) | completeness, SHA-256 of every file, app ids, roles, program paths |
 | Approve or reject | administrator, with their 2FA code | portal → Ultar OS → Builds |
 | Sign + publish | release server, service `ultar-portal-publish` (root) | `tools/release/vps/portal-publish.sh` → `publish-store.sh` / `publish-component.sh` / `publish-update.sh` |
 | Signatures | anyone with the upload right | download at the published build |
+
+### Agent (automatic upload)
+
+A build agent (script or AI session on the build machine) uploads like a person, through its own portal account:
+
+* Own portal account of the agent (display name “Ultar Build-Agent”, staff, department DEV), no password, only the right **“Ultar OS: upload
+  builds”**; login only with an API token (365 days). Created or renewed on the release server with
+  `codecraft-platform/tools/deploy/ultar-agent.sh [token file]` (root; the token goes only into the file, 0600),
+  blocked with `ultar-agent.sh --revoke`. On the build machine the token lives in `~/.config/ultar/portal-token`
+  (0600) or `$ULTAR_PORTAL_TOKEN`.
+* Steps: build → `tools/release/pack-upload.sh …` → `tools/release/portal-upload.sh upload <kind> <zip> "<title>"
+  "<what changed, what was tested>"` → `portal-upload.sh wait <id>` (exit 0 published, 2 invalid/rejected/failed)
+  → `portal-upload.sh signatures <id> <dir>`. `status <id>` and `list` show the state.
+* What the agent cannot do: approve (administrator with 2FA – the only human decision before a build reaches every
+  device), open the key vault (`ultar_keys`), see users or anything outside Ultar OS. Its token in the wrong hands
+  can only upload builds that still wait for that approval.
+* Verified 10.12.2026 against a local portal (codecraft-platform `main`): upload with check result (exit 2 for an
+  invalid ZIP), `list`, `status`, `wait`, `signatures`, wrong token, revoked token, 404; approve, vault and users
+  answer 403 for the agent. Not yet run against the production portal with a real build.
 
 ### What is in a ZIP
 
