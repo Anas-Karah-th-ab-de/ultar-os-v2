@@ -77,9 +77,9 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 
 ## Where we stand
 
-**Pre-production, 6 of 10** (software, assessment of 2026-12-09 in `docs/PRE-PRODUCTION-READINESS.md`):
-security architecture 8 · technical maturity 7 · proven security 6.5 · product maturity 5.5 · security ready for
-production 4.5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: first check on the
+**Pre-production, 6 of 10** (software, assessment of 2026-12-10 in `docs/PRE-PRODUCTION-READINESS.md`):
+security architecture 8.5 · technical maturity 7.5 · proven security 7 · product maturity 5.5 · security ready for
+production 5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: first check on the
 Beelink on 2026-12-10 – start, DMA protection, kernel protection, display, network, Wi-Fi sign-in, files and 14 of 15
 apps proven; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also still
 open: an independent security review from outside.
