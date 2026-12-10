@@ -29,7 +29,10 @@ sign there → publish.
 | Release server scripts | `tools/release/vps/` (`setup.sh`, `publish-store.sh`, `store-rollback.sh`, `publish-release.sh`, `deploy-web.sh`, `rollback-web.sh`, `install-signd.sh`, unit, nginx snippet) |
 | Website sources | `tools/release/site-src/` (generator `sitegen.py`, texts ar/en/de in `pages.py`, `style.css`, `app.js`) → `python3 tools/release/site-src/sitegen.py` writes `tools/release/site/` (deployed unchanged to `/opt/ultar/web` with `deploy-web.sh`) |
 
-`tools/release/VERSION` is the one source of the version (`0.9.0` at 4eee87dd).
+`tools/release/VERSION` is the one source of the version (`0.9.5` since 2026-12-10, after #67). The workspace
+version in `Cargo.toml` (read by `build-release.sh`, `make-vmware.sh`, `apps-e2e.sh`) and every own crate that is not
+on its own version line carry the same number; the kernel, `ultar-init` and the updater show it at run time. Ultar
+Flash (`tools/ultar-flash/Update.cs`, 0.6.0) has its own version, so `release.yml` refuses a tag until the two agree.
 
 ### Keys and device trust
 
@@ -363,3 +366,5 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
   configuration (plan 2.3).
 * 2026-12-08: staging run of the signing chain with throw-away keys (`sign-chain-staging.sh`, CI job
   `sign-chain-staging`, plan 2.4 / B-12); `install-portal-publish.sh` installs `release-guard.sh` as well.
+* 2026-12-10: version raised to 0.9.5 on `main` (workspace, own crates, lock files, `VERSION`) without waiting
+  for CI, so the hardware test has one fixed state; not published, no tag from the cloud (403).

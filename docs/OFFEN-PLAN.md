@@ -91,7 +91,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P7.6–7.7 | SBOM, Abhängigkeits- und Lizenzprüfung | teilweise | CycloneDX-SBOM je Commit und `cargo-deny` im CI-Job `supply-chain`; `release.yml` legt die SBOM als Asset bei und attestiert jede Datei (SLSA-Provenance über Sigstore), Actions per SHA gepinnt, `.github/dependabot.yml` (Plan 2.3; Update-PRs laufen, #47–#52 gemergt) · fehlt: Tag-Lauf als Beleg, Dependabot-Warnungen einschalten (**Inhaber**), Ablaufdaten der RUSTSEC-Ausnahmen (S-11) |
 | P7.8 | Statische Analyse | teilweise | `ultar-check all`, clippy `-D warnings` nur für `STRICT_PACKAGES` (seit 08.12. mit `ultar-agentd`, `ultar-sshd`, `ultar-netd`, `ultar-mesh`, `ultar-verbund`; PR #41) |
 | P7.9–7.10 | Architektur und Sicherheitsgrenzen dokumentiert | teilweise | `integration/*`, ADRs, `SECURITY-THREAT-MODEL.md` · fehlt: Gesamtbild, S6 am Code |
-| P7.11 | Release- und Versionsmanagement | teilweise | `tools/release/VERSION` 0.9.0, Tag-Prüfung · fehlt: Changelog, OS-Release in CI |
+| P7.11 | Release- und Versionsmanagement | teilweise | `tools/release/VERSION` 0.9.5 (10.12., ohne Tag), Tag-Prüfung · fehlt: Changelog, OS-Release in CI, Tag `v0.9.5` (Ultar Flash 0.6.0 weicht ab, `release.yml` lehnt dann ab) |
 
 ## A. Reihenfolge der Arbeit
 

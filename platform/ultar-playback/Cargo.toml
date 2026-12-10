@@ -1,6 +1,6 @@
 [package]
 name = "ultar-playback"
-version = "0.9.0"
+version = "0.9.5"
 edition = "2021"
 license = "Proprietary"
 description = "Plays sound and video files: decoders, one clock, the sound server's stream. Shared by the browser and the media app."

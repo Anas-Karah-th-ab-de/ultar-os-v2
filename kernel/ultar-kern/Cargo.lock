@@ -501,30 +501,30 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-cpu-schutz"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-dl3"
-version = "0.9.0"
+version = "0.9.5"
 dependencies = [
  "aes",
 ]
 
 [[package]]
 name = "ultar-exfat"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-ext4"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-intel-display"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-intel-gt"
@@ -539,15 +539,15 @@ version = "0.1.0"
 
 [[package]]
 name = "ultar-iommu"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-iwl"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-kern"
-version = "0.9.0"
+version = "0.9.5"
 dependencies = [
  "ab_glyph",
  "aes",
@@ -578,11 +578,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-lvm"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-ntfs"
-version = "0.9.0"
+version = "0.9.5"
 dependencies = [
  "binrw",
  "ntfs",
@@ -590,23 +590,23 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-sysfilter"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-uac"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-usb4"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-verity"
-version = "0.9.0"
+version = "0.9.5"
 dependencies = [
  "ed25519-dalek",
  "sha2",
@@ -614,11 +614,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-zeiger"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-zufall"
-version = "0.9.0"
+version = "0.9.5"
 
 [[package]]
 name = "unicode-ident"
