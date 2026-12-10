@@ -1,0 +1,678 @@
+# Ultar OS – Handbuch
+
+Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026
+
+Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
+
+## about · Was ist Ultar OS?
+<!-- such: ultar, betriebssystem, system, version, vorabversion, beta, was ist, über -->
+
+Ultar OS ist ein eigenes Betriebssystem mit eigenem Kern für PCs und Handys. Jede App läuft abgeschottet in ihrer eigenen Zelle, Apps und Aktualisierungen sind signiert, und ein eingebauter Helfer erledigt Aufgaben auf Zuruf. Die Oberfläche spricht Arabisch, Deutsch und Englisch.
+
+Diese Version (0.9.5) ist eine Vorabversion: Die Software ist weitgehend gebaut und automatisch geprüft, die Prüfung auf echter Hardware läuft noch. Die genaue Version steht unter Einstellungen › Über das System.
+
+Wo dieses Handbuch eine Grenze nennt, ist das ehrlich gemeint: lieber wissen, was noch fehlt, als vergeblich suchen.
+
+## help · Hilfe bekommen
+<!-- such: hilfe, helfen, frage, unterstützung, anleitung, handbuch, wie geht, problem lösen -->
+
+Drück Super+H und schreib deine Frage, zum Beispiel „Warum habe ich keinen Ton?“. Der Helfer antwortet aus diesem Handbuch und nennt den Abschnitt. Für Netz, Ton, Bluetooth und Bildschirme gibt es außerdem in den Einstellungen „Problem lösen“: Es prüft die üblichen Ursachen Schritt für Schritt.
+
+Weitere Wege zum Helfer: die Suche (Super+S) mit „Den Helfer fragen“, oder die Kachel „Assistent“ in den Schnelleinstellungen. Ohne Sprachmodell versteht der Helfer feste Befehle und beantwortet Fragen mit dem Kurztext des passenden Abschnitts.
+
+> Ziel: eine eigene Leseansicht des Handbuchs im System. Heute liest du es über den Helfer.
+
+## install · Ultar OS installieren
+<!-- such: installieren, installation, installer, einrichten, usb-stick, medium, partition, festplatte, neu installieren, verschlüsselung -->
+
+Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Barrierefreiheit, Tastatur, Netzwerk, Testen oder installieren, Art der Installation, Hardware und Treiber, Komponenten, Extras, Datenträger und Verschlüsselung, Konto, Zeitzone, Zusammenfassung. Vor deiner Bestätigung in der Zusammenfassung wird nichts auf den Datenträger geschrieben.
+
+1. „Ultar OS testen“ startet das System ohne Änderung; „Ultar OS installieren“ führt weiter.
+2. Art: „Desktop“ oder „Server ohne Oberfläche“ (mit Web-Verwaltung).
+3. Unter „Hardware und Treiber“ werden die Treiber des Mediums auf deinem Gerät getestet. Fehlt einer, kannst du trotzdem weitermachen.
+4. Komponenten (Büro-Apps, Entwickler, Medien …) lassen sich später im Ultar Store hinzufügen oder entfernen.
+5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest.
+6. Verschlüsselung: Mit einer Passphrase werden deine Daten verschlüsselt. Ohne die Passphrase kommt niemand an die Daten, auch du nicht.
+7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Passwort braucht mindestens 8 Zeichen.
+8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
+9. Am Ende das Medium entfernen und „Neu starten“.
+
+Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Bei der Installation gewählt“; du installierst jede von ihrer Seite aus, mit ihren Rechten.
+
+## first-start · Erster Start, Entsperren und Anmelden
+<!-- such: erster start, anmelden, login, passphrase, entsperren, sperrbildschirm, passwort eingeben, hochfahren, booten -->
+
+Beim ersten Start übernimmt das System alles, was du bei der Installation gewählt hast: Sprache, Tastatur, Zeitzone, Barrierefreiheit und Gerätename. Danach meldest du dich mit deinem Konto an.
+
+Hast du die Daten verschlüsselt, fragt das System vor allem anderen nach der Passphrase. Die Eingabe wird in allen Tastaturbelegungen (Arabisch, Englisch, Deutsch) versucht, du musst also nicht auf die Belegung achten. Ist die Feststelltaste an, warnt der Bildschirm.
+
+Ein falsches Passwort am Sperrbildschirm wird abgelehnt; nach einer kurzen Wartezeit nimmt derselbe Bildschirm das richtige an. Solange gesperrt ist, erreicht keine Eingabe eine App.
+
+## power · Sperren, Abmelden, Neustart und Ausschalten
+<!-- such: sperren, ausschalten, herunterfahren, neustart, neu starten, abmelden, bereitschaft, ruhezustand, energie, ein aus, benutzer wechseln -->
+
+Öffne die Schnelleinstellungen (Klick auf den Akku- bzw. Statusbereich in der Leiste) und wähle „Ein/Aus“: Dort gibt es Bereitschaft, Neu starten, Ausschalten, Abmelden und Benutzer wechseln. „Sperren“ ist eine eigene Kachel.
+
+Der Helfer kann sperren, in Bereitschaft schicken, neu starten oder ausschalten, fragt bei allem außer Sperren aber vorher im Systemfenster nach.
+
+Den Energiemodus (Sparen, Ausgewogen, Leistung) wählst du in den Schnelleinstellungen oder unter Einstellungen › Energie; dort stellst du auch ein, wann der Bildschirm ausgeht.
+
+## desktop · Der Desktop im Überblick
+<!-- such: desktop, oberfläche, leiste, taskleiste, startmenü, startfläche, dock, schreibtisch, symbole, alle apps, übersicht -->
+
+Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, dem Statusbereich (öffnet die Schnelleinstellungen) und der Uhr (öffnet Kalender und Mitteilungen). Die Super-Taste öffnet die Startfläche mit Suche, angehefteten Apps und „Alle Apps“.
+
+- Eine App startest du aus der Startfläche, aus „Alle Apps“ (Super+A), über die Suche oder mit einem Klick auf ihre Kachel in der Leiste. Mittelklick auf eine Kachel öffnet ein neues Fenster.
+- Super+Tab zeigt die Übersicht aller Fenster.
+- Super+D zeigt den Schreibtisch und wieder zurück.
+- Aussehen der Leiste, Symbole auf dem Schreibtisch und Dock-Größe stellst du unter Einstellungen › Schreibtisch und Dock ein.
+
+In Arabisch läuft die ganze Oberfläche von rechts nach links.
+
+> Ziel: Die Anordnung der Apps (Reihenfolge, Favoriten, Ordner) und die angehefteten Apps der Leiste bleiben über einen Neustart erhalten. Heute leben sie nur bis zum Neustart.
+
+## shortcuts · Tastenkürzel
+<!-- such: tastenkürzel, tastatur, shortcut, kurzbefehl, super taste, windows taste, tastenkombination, bildschirmfoto, screenshot -->
+
+Die wichtigsten Kürzel: Super öffnet die Startfläche, Super+S sucht, Super+Tab zeigt alle Fenster, Super+H ruft den Helfer, und Druck macht ein Bildschirmfoto in den Ordner Bilder. Super ist die Windows-Taste; alle Kürzel stehen in der Liste.
+
+- Super: Startfläche · Super+A: alle Apps · Super+S oder Super+R: Suche
+- Super+Tab: Übersicht · Alt+Tab: zwischen Fenstern wechseln
+- Super+D: Schreibtisch zeigen · Super+M: alle Fenster minimieren · Super+Umschalt+M: zurückholen
+- Super+Pfeiltaste: Fenster an den Rand oder in eine Ecke legen · Alt+F4: Fenster schließen
+- Super+1 bis 9: App 1 bis 9 der Leiste
+- Super+I: Einstellungen · Super+E: Dateien
+- Super+N: Kalender und Mitteilungen · Super+X: Schnellmenü
+- Super+P: Anzeigemodus (mehrfach drücken, Enter bestätigt, Esc bricht ab)
+- Super+K: auf anderem Gerät weitermachen
+- Druck oder Super+Umschalt+S: Bildschirmfoto (ganzer Bildschirm, landet im Ordner Bilder)
+- Super+H: Helfer · Super+Umschalt+P: Inkognito des Helfers
+- Super+Leertaste: Eingabesprache wechseln
+- Esc: schließt, was offen ist
+
+Bei gesperrtem Bildschirm wirkt keines davon.
+
+> Ziel: Super+V für den Verlauf der Zwischenablage und Bildschirmfotos eines Ausschnitts.
+
+## windows · Fenster bedienen
+<!-- such: fenster, maximieren, minimieren, schließen, verschieben, andocken, titelleiste, vollbild, fenster weg -->
+
+Jedes Fenster hat oben eine Titelleiste mit Minimieren, Maximieren und Schließen. Doppelklick auf die Titelleiste maximiert oder stellt wieder her. Alt+F4 schließt das Fenster; hat die App ungespeicherte Änderungen, fragt sie vorher.
+
+Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine Ecke); das gleiche geht mit Super+Pfeiltaste. Ein minimiertes Fenster holst du mit Alt+Tab, über die Übersicht (Super+Tab) oder mit Super+Umschalt+M zurück. Das Andocken am Rand schaltest du unter Einstellungen › Fenster und Arbeitsflächen ab.
+
+> Ziel: ein Fenstermenü (Rechtsklick auf die Titelleiste).
+
+## quick-settings · Schnelleinstellungen, Mitteilungen und Kalender
+<!-- such: schnelleinstellungen, kacheln, mitteilungen, benachrichtigungen, nicht stören, kalender, termine, uhr, datum -->
+
+Ein Klick auf den Statusbereich der Leiste öffnet die Schnelleinstellungen: Kacheln für WLAN, Kabelnetz, Bluetooth, Flugmodus, VPN, Verbund, Nachtlicht, dunkler Stil, Nicht stören, Bildschirmfoto, Sperren, Assistent und Barrierefreiheit, dazu Regler für Lautstärke und Helligkeit. Der Pfeil einer Kachel öffnet ihre Liste (WLAN-Netze, Bluetooth-Geräte, Tonausgabe).
+
+Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Mitteilungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Mitteilungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
+
+> Ziel: Termine anlegen, ändern und löschen. Dafür fehlt noch eine Kalender-App; ein Klick auf einen Termin sagt das.
+
+## search · Suche, Rechner und Zeichen
+<!-- such: suche, suchen, finden, rechner, rechnen, taschenrechner, emoji, zeichen, symbol, befehl -->
+
+Super+S (oder einfach in der Startfläche tippen) sucht Apps, Seiten der Einstellungen, Befehle und Apps im Store-Katalog. Die Ergebnisse sind nach Art gruppiert; Arabisch wird tolerant gesucht (mit oder ohne Hamza und Vokalzeichen).
+
+- Rechnen: Tipp einen Ausdruck wie „12*7+3“, auch mit arabischen Ziffern; das Ergebnis steht in beiden Ziffernformen da.
+- Zeichen: Tipp den Namen eines Emojis oder Symbols (arabisch oder englisch) und füge es ins Feld ein.
+- „Den Helfer fragen“: schickt den Suchtext an den Helfer.
+
+Welche Quellen die Suche nutzt, stellst du unter Einstellungen › Suche ein.
+
+> Ziel: Dateien in der Suche finden (der Schalter dafür in den Einstellungen wirkt noch nicht) und das Ergebnis des Rechners kopieren. Dateien findest du heute mit der Suche in der App Dateien.
+
+## clipboard · Kopieren und Einfügen
+<!-- such: kopieren, einfügen, ausschneiden, zwischenablage, strg c, strg v, copy paste -->
+
+Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt ein – auch von einer App in eine andere. Die Zwischenablage läuft über das System.
+
+Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bis 4 MiB), wenn du das für das Gerät erlaubt hast. Als vertraulich markierte Inhalte (zum Beispiel Passwörter) gehen nie hinüber.
+
+> Ziel: Verlauf der Zwischenablage mit Super+V.
+
+## mobile · Ultar auf dem Handy
+<!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil -->
+
+Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Mitteilungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
+
+Alle Apps des Systems sind mit Namen in deiner Sprache da. Systemdialoge (Rechte, Verbund-Anfragen) erscheinen als eigenes Fenster zum Annehmen oder Ablehnen.
+
+> Ziel: Apps ordnen (Langdruck-Menü, Ordner) und das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
+
+## accessibility · Barrierefreiheit
+<!-- such: barrierefreiheit, große schrift, kontrast, bildschirmleser, vorlesen, lupe, zoom, bildschirmtastatur, sehen, hören -->
+
+Große Schrift und Bildschirmleser kannst du schon bei der Installation einschalten. Danach findest du alles unter Einstellungen › Barrierefreiheit; das Wichtigste schaltet die Kachel „Barrierefreiheit“ in den Schnelleinstellungen.
+
+Dort gibt es: hoher Kontrast, weniger Bewegung, Vergrößerung, Farbfilter, Mono-Ton, sichtbares Signal statt Ton, Bildschirmtastatur, großer Zeiger, Doppelklick-Zeit, Einrastfunktion, Anschlagverzögerung und Tastaturmaus.
+
+Bekannte Grenze: Wie gut der Bildschirmleser und die Bildschirmtastatur in allen Apps arbeiten, ist noch nicht vollständig geprüft.
+
+## app-settings · Einstellungen
+<!-- such: einstellungen, systemsteuerung, optionen, konfiguration, settings, was hat sich geändert, rückgängig -->
+
+Einstellungen (Super+I) hat eine Startseite und 36 Bereiche in sechs Gruppen: Verbindungen, Gerät, Personalisierung, Apps und Konten, Sicherheit und Schutz, System. Oben sucht ein Feld über alle Seiten. Jede Änderung wirkt sofort und wird gespeichert.
+
+- „Was hat sich geändert?“ listet deine letzten Änderungen; jede lässt sich zurücknehmen.
+- „Problem lösen“ gibt es für WLAN, Netzwerk, Ton, Bluetooth und Bildschirme.
+- Was eine Seite gerade nicht kann, weil ein Dienst nicht läuft, sagt sie mit Grund, statt still nichts zu tun.
+
+Einstellungen, die das System noch nicht umsetzt, werden nicht gezeigt.
+
+## app-files · Dateien
+<!-- such: dateien, explorer, ordner, datei, papierkorb, kopieren, verschieben, umbenennen, löschen, zip, archiv, entpacken, usb-stick -->
+
+Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), Laufwerke und den Papierkorb.
+
+- Öffnen: Doppelklick; die Datei öffnet in der App, die unter Einstellungen › Apps als Standard gilt.
+- Kopieren, Ausschneiden, Einfügen, Ziehen und Ablegen; bei Namensgleichheit fragt Dateien nach. Rückgängig steht in der Meldung danach.
+- Umbenennen mit F2 oder im Kontextmenü; neuer Ordner über das Menü.
+- Löschen legt in den Papierkorb; dort Wiederherstellen, endgültig löschen oder Papierkorb leeren (fragt vorher).
+- Suchen (Strg+F) nach Name und Inhalt, auch arabisch tolerant. Klick auf einen Spaltenkopf sortiert.
+- Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Passwort.
+- Laufwerke öffnen und auswerfen.
+- Rechtsklick › „An Gerät senden ▸“ schickt eine Datei an ein gekoppeltes Gerät.
+
+Volle Platte, fehlende Rechte und belegte Namen nennt Dateien in klaren Worten.
+
+> Ziel: mehrere Dateien oder Ordner auf einmal an ein Gerät senden, und „Im Ordner zeigen“ aus dem Browser.
+
+## app-store · Ultar Store
+<!-- such: store, app store, apps installieren, app herunterladen, app entfernen, app löschen, deinstallieren, app aktualisieren, katalog, offline -->
+
+Im Ultar Store findest, installierst, aktualisierst und entfernst du Apps. Bereiche: Entdecken, Kategorien, Installiert, Aktualisierungen, Aus Datei installieren, Offline-Quellen, Konto.
+
+- Eine App-Seite zeigt ihre Rechte in Klartext; erst „Installieren“ installiert, mit Fortschritt und „Abbrechen“.
+- Läuft schon eine Installation, wartet eine zweite mit Grund, bis die erste fertig ist.
+- Aktualisieren einzeln oder alle; automatisch nur, wenn du es unter Einstellungen › Aktualisierungen erlaubst und das Gerät gerade nichts zu tun hat.
+- Entfernen fragt: „Entfernen, Daten behalten“ oder „Entfernen und Daten löschen“.
+- Ohne Internet arbeitet der Store aus Offline-Quellen (USB-Stick oder Ordner mit signiertem Katalog).
+- Reicht der Platz nicht, schlägt der Store vor, was frei werden kann (Papierkorb, temporäre Dateien, alte Aktualisierungen, Reste); deine Dateien bleiben.
+
+Jede App und jeder Katalog ist signiert; was nicht stimmt oder widerrufen ist, wird abgelehnt. Ein Ultar-Konto ist nur für bezahlte Apps nötig.
+
+> Ziel: Verlauf der App-Aktualisierungen und Zurückrollen auf eine frühere Version.
+
+## app-browser · Browser
+<!-- such: browser, internet, webseite, surfen, tab, tabs, privat, inkognito browser, download, herunterladen, suchmaschine, verlauf, lesezeichen -->
+
+Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Neu laden und Stopp sind in der Leiste. Strg+T öffnet einen Tab, Strg+W schließt ihn, Strg+Tab wechselt; Mittelklick schließt einen Tab.
+
+- Privater Modus: nichts wird im Verlauf gespeichert; erteilte Rechte gelten nur bis zum Schließen.
+- Das Schild-Symbol zeigt Schutz und Rechte der Seite. Will eine Seite Kamera, Mikrofon oder Standort, fragt das System in seinem eigenen Fenster.
+- Downloads: Liste mit Fortschritt, Öffnen, Abbrechen und Leeren.
+- Die Suchmaschine wählst du in den Einstellungen des Browsers; den Verlauf löschst du dort ebenfalls.
+
+Ohne Netz zeigt der Browser eine Fehlerseite mit Grund.
+
+> Ziel: Lesezeichen, eine Verlaufsseite und gespeicherte Kennwörter. „Im Ordner zeigen“ bei einem Download funktioniert noch nicht; öffne den Ordner Downloads in Dateien.
+
+## app-phone · Telefon
+<!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, imei, sim, mobilfunk, notruf -->
+
+Die App Telefon wählt, nimmt Anrufe an und verwaltet Kontakte. Du wählst den Weg: über die Ultar-Nummer (braucht ein Ultar-Konto) oder über das Mobilfunknetz (braucht Modem und SIM).
+
+- Wählen mit Ziffern (auch arabischen); Video-Anruf ist möglich.
+- Im Gespräch: stumm, Lautsprecher, halten, Tastenfeld (Töne), Video, Kamera wechseln, Bildschirm teilen. Ein zweiter Anruf lässt sich annehmen und den ersten halten oder beenden.
+- Ablehnen geht auch mit einer kurzen Nachricht.
+- Kontakte anlegen, suchen, bearbeiten, löschen (fragt vorher).
+- Anrufliste: alle oder verpasste, zurückrufen, als Kontakt sichern, Nummer sperren, Einträge löschen.
+- *#06# zeigt die Gerätekennung (IMEI) ohne Anruf.
+
+Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe bleiben möglich, wo das Netz sie erlaubt.
+
+> Ziel: eine gesperrte Nummer wieder freigeben (heute ist Sperren endgültig) und eigene Telefon-Einstellungen für Klingelton und Vibration. Der Knopf öffnet bisher Einstellungen › Apps.
+
+## app-doc · Textverarbeitung
+<!-- such: textverarbeitung, word, docx, dokument, brief schreiben, text schreiben, formatieren, tabelle einfügen, bild einfügen, pdf exportieren, odt -->
+
+Die Textverarbeitung schreibt und formatiert Dokumente: fett, kursiv, unterstrichen, durchgestrichen, Größe, Farbe, Überschriften, Listen, Ausrichtung und Abstand; dazu Tabellen und Bilder. Arabisch läuft je Absatz von rechts nach links.
+
+- Öffnen: .docx, .txt und .md. Eine .odt-Datei wird mit Grund abgelehnt.
+- Speichern als .docx; Export als PDF (auch Arabisch und Bilder).
+- Suchen und Ersetzen (findet Arabisch auch ohne Vokalzeichen); Rückgängig macht ein Ersetzen in einem Schritt rückgängig.
+- Schließen oder „Neu“ mit ungespeicherten Änderungen fragt vorher. Nach einem Absturz bietet die App die automatisch gesicherte Fassung an.
+
+Bekannte Grenze: Der Austausch mit Word oder LibreOffice ist nur mit nachgebauten Dateien geprüft; komplexe Dokumente können anders aussehen. Achtung: Hat ein anderes Programm die Datei inzwischen geändert, überschreibt „Speichern“ diese Änderung ohne Rückfrage.
+
+> Ziel: Warnung, wenn eine Datei außerhalb geändert wurde, und ein „Öffnen“-Befehl in der App.
+
+## app-sheet · Tabellenkalkulation
+<!-- such: tabellenkalkulation, excel, xlsx, csv, tabelle, formel, rechnen tabelle, sortieren, blatt, zelle -->
+
+Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzeichen wird erkannt) und speichert in dasselbe Format zurück. Formeln rechnen mit Bezügen auf andere Blätter, Fehlerwerten und Erkennung von Kreisbezügen.
+
+- Enter und Tab gehen zur nächsten Zelle; Kopieren, Einfügen, Ausfüllen, Zeilen und Spalten einfügen oder löschen, Sortieren (Arabisch nach dem Alphabet), Blätter hinzufügen.
+- Suchen und Ersetzen über alle Blätter.
+- Ein arabisches Blatt läuft von rechts nach links, die Pfeiltasten folgen.
+- Ungespeicherte Änderungen überstehen einen Absturz und werden wieder angeboten.
+
+Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
+
+## app-pdf · PDF-Leser
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken -->
+
+Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen.
+
+- Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
+- Text markieren und mit Strg+C kopieren.
+- Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
+
+> Ziel: Drucken, Anmerkungen, Formulare ausfüllen, Unterschreiben und ein Nachtmodus.
+
+## app-editor · Texteditor
+<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->
+
+Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF-16, Windows-1256, Windows-1252) und Zeilenende (LF/CRLF) beim Speichern bei. Arabische Zeilen laufen von rechts nach links, die Pfeiltasten bewegen sich sichtbar.
+
+- Öffnen mit Strg+O über die Systemauswahl oder aus Dateien; Speichern mit Strg+S, Speichern unter mit Strg+Umschalt+S.
+- Neu, Speichern, Rückgängig und Wiederholen sind Knöpfe; Klick setzt die Schreibmarke, Ziehen markiert.
+- Ungespeicherte Änderungen: Fragen bei Schließen, Neu und Öffnen.
+- Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
+
+> Ziel: Suchen und Ersetzen, Hervorhebung von Quelltext, Reiter, automatisches Sichern, Wiederherstellen der Sitzung und ein Öffnen-Knopf (auf dem Handy ohne Tastatur fehlt Öffnen heute).
+
+## app-images · Bilder
+<!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr -->
+
+Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter und zurück mit Pfeiltasten (in Arabisch ist der Pfeil zum Zeilenende „weiter“), zoomen mit Knöpfen, Mausrad oder Tasten, drehen und verschieben.
+
+Der Knopf „Text“ erkennt Text im Bild (Arabisch und lateinische Schrift), umrandet ihn und kopiert alles mit einem Klick. Dateien, die sich nicht zeigen lassen, nennen den Grund.
+
+Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardware noch nicht.
+
+## app-media · Medien
+<!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
+
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+
+Video spielt Medien nur als H.264 in MP4. Was sich nicht abspielen lässt, nennt den Grund.
+
+Bekannte Grenzen: Die App hat keinen eigenen Lautstärkeregler – nutze die Lautstärke des Systems (Schnelleinstellungen). Videos der Kamera (Motion-JPEG in AVI) spielt Medien noch nicht ab.
+
+> Ziel: Lautstärke in der App, gespeicherte Wiedergabelisten, Zufall und Wiederholen, Kamera-Videos abspielen.
+
+## app-camera · Kamera
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie -->
+
+Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code.
+
+- Fotos landen im Ordner Bilder. Video nimmt auf, bis du „Stopp“ drückst oder den Reiter wechselst.
+- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
+- QR-Code: Der Inhalt wird gezeigt und lässt sich kopieren.
+
+Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
+
+> Ziel: eine Galerie in der Kamera. Fotos und Videos findest du heute in Dateien oder Bilder.
+
+## app-disks · Datenträger
+<!-- such: datenträger, laufwerke, festplatte, usb, auswerfen, formatieren, speicherplatz, partition, einhängen -->
+
+Datenträger zeigt alle Laufwerke mit Belegung. „Auswerfen“ hängt ein Laufwerk sicher aus, danach kannst du es abziehen. „Formatieren“ fragt vorher und löscht alles auf dem Laufwerk; die eingebaute Systemplatte lässt sich nicht formatieren.
+
+Bekannte Grenze: Ein ausgeworfenes Laufwerk lässt sich in der App nicht wieder einhängen. Zieh es ab und steck es neu an.
+
+> Ziel: Einhängen eines ausgeworfenen Laufwerks per Knopf.
+
+## app-terminal · Terminal
+<!-- such: terminal, konsole, befehl, kommandozeile, shell, programm ausführen, strg c -->
+
+Das Terminal führt Befehle in Arabisch oder Englisch aus (zum Beispiel Dateibefehle) und startet Programme; Ausgabe und Endcode erscheinen im Fenster. Mit den Pfeiltasten gehst du durch frühere Befehle.
+
+- Strg+C oder der Knopf „Anhalten“ beendet das laufende Programm; Strg+L leert das Fenster.
+- „exit“ oder „خروج“ beendet die Shell.
+- Einfügen in die Befehlszeile geht; Text aus der Ausgabe lässt sich nicht markieren oder kopieren.
+
+Bekannte Grenze: Strg+C beendet nur das direkt gestartete Programm; von ihm gestartete Programme laufen weiter.
+
+> Ziel: Reiter, Profile, Suche, anklickbare Verweise und Kopieren aus der Ausgabe.
+
+## app-remote · Fernansicht
+<!-- such: fernansicht, fernsteuerung, remote, bildschirm anderes gerät, fernzugriff, steuern -->
+
+Mit der Fernansicht siehst und bedienst du den Bildschirm eines gekoppelten Geräts. Wähle das Gerät; dort wird gefragt, und erst nach der Zusage kommt das Bild. Maus, Ziehen, Mausrad und Tasten gehen hinüber; „Tasten senden“ schickt Tastenkombinationen. „Beenden“ trennt, Vollbild ist möglich.
+
+Abgelehnt, beendet, gesperrt, Verbindung verloren oder zu langsam: Jeder Fall hat eine eigene Anzeige mit „Erneut versuchen“, das wieder fragt.
+
+Bekannte Grenze: Zwischen zwei echten Geräten ist die Fernansicht noch nicht erprobt.
+
+## app-office · Ultar Office
+<!-- such: ultar office, office, büro, präsentation, pptx, ibis office, büropaket -->
+
+Ultar Office ist das volle Büropaket (Dokumente, Tabellen, Präsentationen) als eigene App aus dem Ultar Store. Es läuft abgeschottet und sieht nur die Orte, die du freigibst; Öffnen und Speichern unter gehen über sein eigenes Dateifenster.
+
+Der Helfer kann Dokumente über Ultar Office lesen und – nach deiner Bestätigung – ändern; vorher legt er eine Kopie an.
+
+Bekannte Grenze: Startet Ultar Office nicht, nennt es dir noch keinen Grund. Versuche es erneut oder installiere die Komponente im Store neu.
+
+## wifi · WLAN, Kabelnetz und Flugmodus
+<!-- such: wlan, wifi, netzwerk, internet, verbinden, passwort wlan, kabel, lan, ethernet, flugmodus, ip adresse, vpn, verstecktes netz -->
+
+WLAN schaltest du in den Schnelleinstellungen; der Pfeil der Kachel zeigt die Netze. Netz wählen, Passwort eingeben, verbinden. Unter Einstellungen › WLAN kannst du außerdem trennen, ein Netz vergessen, ein verstecktes Netz eingeben und „automatisch verbinden“ wählen.
+
+- Kabelnetz: Kabel einstecken, die Adresse kommt vom Router (DHCP). Unter Einstellungen › Netzwerk lässt sich eine feste IPv4-Adresse setzen. Bestätigst du sie nicht binnen 15 Sekunden, kommt die vorige zurück – so sperrst du dich nicht aus.
+- Flugmodus schaltet WLAN, Bluetooth und Mobilfunk zusammen ab.
+- VPN: eine WireGuard-Datei (.conf) in den Einstellungen importieren.
+
+Der Helfer schaltet WLAN, Bluetooth und Flugmodus auf Zuruf („WLAN an“). Klappt etwas nicht: Abschnitt „Kein Internet oder WLAN verbindet nicht“.
+
+## bluetooth · Bluetooth
+<!-- such: bluetooth, kopfhörer, lautsprecher bluetooth, maus bluetooth, tastatur bluetooth, koppeln bluetooth, pairing -->
+
+Bluetooth schaltest du in den Schnelleinstellungen; der Pfeil der Kachel sucht Geräte, koppelt und verbindet sie. Unter Einstellungen › Bluetooth kannst du suchen, koppeln, verbinden, trennen und Geräte entfernen.
+
+Bekannte Grenze: Die Seite in den Einstellungen zeigt nur „Bluetooth: aus“, sie schaltet es nicht ein. Einschalten geht über die Schnelleinstellungen, über „Problem lösen“ oder mit dem Helfer („Bluetooth an“).
+
+> Ziel: ein Ein/Aus-Schalter auf der Seite Einstellungen › Bluetooth.
+
+## display · Bildschirme
+<!-- such: bildschirm, monitor, auflösung, skalierung, helligkeit, nachtlicht, zweiter bildschirm, beamer, spiegeln, bildrate, hz -->
+
+Unter Einstellungen › Bildschirme stellst du Anordnung, Modus (erweitern, spiegeln, nur einer), Auflösung, Skalierung, Bildrate und Helligkeit ein, schaltest das Nachtlicht und lässt Nummern auf den Bildschirmen zeigen. „Erkennen“ sucht neu angeschlossene Bildschirme.
+
+Super+P wechselt schnell den Anzeigemodus: mehrfach drücken, Enter bestätigt, Esc bricht ab. Helligkeit und Nachtlicht gibt es auch in den Schnelleinstellungen.
+
+## sound · Ton
+<!-- such: ton, lautstärke, lautsprecher, kopfhörer, mikrofon, stumm, audio, ausgabegerät, pegel -->
+
+Lautstärke und stumm stellst du in den Schnelleinstellungen; der Pfeil neben dem Regler wählt das Ausgabegerät. Unter Einstellungen › Ton gibt es dazu Ausgabe- und Eingabegerät, Mikrofon, Lautstärke je App und einen Pegel zum Prüfen.
+
+Der Helfer versteht „stumm“, „Ton an“ und „Lautstärke 40“. Hörst du nichts: Abschnitt „Kein Ton“.
+
+## language · Sprache, Tastatur und Region
+<!-- such: sprache, arabisch, deutsch, englisch, sprache ändern, tastatur, tastaturbelegung, eingabesprache, region, datum format, zeitzone, uhrzeit, hijri, sprachpaket -->
+
+Unter Einstellungen › Region und Sprache wählst du die Sprache des Systems; die Fenster wechseln sofort, ohne Neustart, und Arabisch läuft von rechts nach links. Weitere Sprachen kommen als Sprachpaket dazu. Dort stellst du auch Tastaturbelegungen, ersten Wochentag und Datumsformat ein.
+
+- Super+Leertaste wechselt die Eingabesprache.
+- Unter Einstellungen › Datum und Uhrzeit: Zeitzone, automatische Zeit, 12/24 Stunden. Die Uhr der Leiste kann Sekunden, Wochentag, Datum und das Hidschri-Datum zeigen.
+
+## account · Ultar-Konto
+<!-- such: konto, ultar konto, anmelden konto, registrieren, konto anlegen, abmelden, passwort ändern, konto löschen, geräte abmelden, kauf -->
+
+Das Ultar-Konto ist freiwillig. Du brauchst es nur für Anrufe über die Ultar-Nummer, Ultar-VPN, Sicherung, Verbund über das Internet und bezahlte Apps; Store und Aktualisierungen gehen ohne.
+
+Unter Einstellungen › Konten › Ultar-Konto meldest du dich an oder legst ein Konto an. Danach kannst du Passwort ändern, Geräte abmelden oder entfernen, deine Käufe sehen, dich abmelden oder das Konto löschen.
+
+Das Gerätekonto (mit dem du dich am Rechner anmeldest) ist davon getrennt; es entsteht bei der Installation.
+
+## privacy · Datenschutz und Rechte der Apps
+<!-- such: datenschutz, rechte, berechtigungen, privatsphäre, kamera zugriff, mikrofon zugriff, standort, app rechte entziehen, sicherheitsnachweise -->
+
+Jede App bekommt nur die Rechte, die ihr signiertes Manifest nennt und du erlaubt hast. Unter Einstellungen › Datenschutz und Sicherheit siehst du je App, was sie darf, und entziehst Rechte mit einem Klick. Fragt eine App nach Kamera, Mikrofon oder Standort, antwortest du im Systemfenster – nie in der App selbst.
+
+Die Seite „Sicherheitszustand“ zeigt, was das System selbst belegt hat (zum Beispiel Startkette und Updates). „Was hat sich geändert?“ listet Änderungen mit Zurücknehmen.
+
+> Ziel: globale Schalter für Kamera, Mikrofon und Sensoren, die für alle Apps zugleich gelten. Sie sind gebaut, wirken aber noch nicht und sind deshalb ausgeblendet.
+
+## emergency · Notfall
+<!-- such: notfall, notruf, sos, notfallkontakt, medizinische daten, sperrbildschirm notfall -->
+
+Unter Einstellungen › Notfall trägst du einen Notfallkontakt, medizinische Angaben und die Notrufnummer ein und wählst, ob sie auf dem Sperrbildschirm erscheinen. Das SOS-Licht lässt sich dort einschalten.
+
+Ist im Mobilfunknetz nur ein Notruf möglich, sagt die App Telefon das und lässt Notrufe zu.
+
+## mesh · Verbund: Geräte koppeln
+<!-- such: verbund, koppeln, kopplung, pairing, handy verbinden, geräte verbinden, code, sechsstellig, entkoppeln, gerät hinzufügen -->
+
+Der Verbund verbindet deine eigenen Geräte. Gekoppelt wird einmal unter Einstellungen › Verbund: Ein Gerät zeigt einen sechsstelligen Code, das andere tippt ihn ein. Der Code gilt fünf Minuten und fünf Versuche; nach fünf falschen Eingaben ist er verbraucht.
+
+Danach legst du je Gerät fest, was es darf (zum Beispiel Dateien, Zwischenablage, Weitermachen, Sprachmodell verleihen). Anrufe und Ton sind nach dem Koppeln aus, bis du sie einschaltest. Entkoppeln fragt vorher; danach braucht es einen neuen Code. Die Kachel „Verbund“ in den Schnelleinstellungen schaltet den Verbund ein und aus.
+
+Die Geräte finden sich im selben Netz. Bekannte Grenze: Zwischen zwei echten Geräten ist der Verbund noch nicht erprobt.
+
+## mesh-use · Verbund: weitermachen, Dateien, Zwischenablage, Anrufe
+<!-- such: weitermachen, auf anderem gerät, fortsetzen, datei senden, an gerät senden, zwischenablage teilen, anruf auf anderem gerät, empfangen, eingang -->
+
+Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K), Dateien senden, die Zwischenablage teilen, Anrufe und Ton übernehmen und ein Sprachmodell leihen – jeweils nur, was du für das Gerät erlaubt hast.
+
+- Weitermachen: Im Menü der App in der oberen Leiste „Auf anderem Gerät weitermachen…“ wählen oder Super+K drücken. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird; ohne Antwort binnen einer Minute verfällt die Anfrage.
+- Dateien: In Dateien Rechtsklick › „An Gerät senden ▸“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Mitteilung in Dateien.
+- Zwischenablage: Kopiertes steht auf dem anderen Gerät bereit (Text, Bilder bis 4 MiB, nie Vertrauliches).
+- Anrufe und Ton: auf dem anderen Gerät annehmen oder hören, wenn für das Gerät eingeschaltet.
+- Sprachmodell: Ein Gerät ohne eigenes Modell kann mit dem Modell eines gekoppelten Geräts denken (dort erlauben).
+
+> Ziel: einen Ordner für empfangene Dateien wählen.
+
+## helper · Der Helfer
+<!-- such: helfer, assistent, ki, sprachmodell, fragen, super h, was kannst du, chat, modell -->
+
+Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter „Automatisch · Nur antworten · Erledigen“ sagen, wie die Anfrage gemeint ist.
+
+- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
+- Gefährliches (Neustart, Ausschalten, Abmelden, Löschen) bestätigst du vorher im Systemfenster.
+- Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.
+- Inkognito (Schalter im Blatt oder Super+Umschalt+P): nichts wird gespeichert, kein Modell bekommt ein Wort, der Bildschirm wird nicht gesehen.
+
+Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assistent getan hat“.
+
+## helper-settings · Was der Helfer darf
+<!-- such: assistent einstellungen, helfer darf, handeln, bildschirm sehen, bereiche helfer, cloud schlüssel, api key, verlauf helfer, alles vergessen -->
+
+Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der Helfer selbst kann davon nichts ändern.
+
+- „Auf diesem Gerät handeln“ ist aus, bis du es einschaltest. Bis dahin schaut und erklärt er nur.
+- Je Bereich ein Schalter: Apps, Einstellungen, Netz, Ton, Bildschirm, Benachrichtigungen, Speicher, Dokumente, Andere Geräte, Energie.
+- „Bildschirm sehen“ ist aus; auch eingeschaltet fragt er bei jedem Blick.
+- Links prüfen: Verdächtige Links in seinen Antworten bekommen eine Warnung.
+- Cloud-Modell: Anbieter oder eigenen Server wählen, Schlüssel verdeckt eingeben. Ohne Schlüssel geht nichts hinaus; ein abgelehnter Schlüssel wird nicht gespeichert; „Schlüssel vergessen“ löscht ihn.
+- „Was der Assistent getan hat“ mit „Alles vergessen“ und wie viele Tage die Liste bleibt.
+
+## helper-flows · Abläufe, Notizen und Aufgaben des Helfers
+<!-- such: ablauf, automatisierung, routine, jeden tag, zeitplan, merk dir, notiz, erinnern, aufgabe, aufgabenliste, to do -->
+
+Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten) oder täglich zu einer Uhrzeit. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf. Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
+
+Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
+
+> Ziel: Fälligkeiten mit Erinnerung, Abläufe, die auf eine Datei, Nachricht oder ein Gerät reagieren, und eine Seite in den Einstellungen für Abläufe und Notizen.
+
+## workshop · Werkstatt: eigene Apps bauen
+<!-- such: werkstatt, app bauen, app builder, entwickler, eigene app, programmieren, paket bauen, signieren, uap -->
+
+Mit dem App-Builder prüfst du ein App-Projekt (Ordner mit `ultar-app.toml` und einem Ordner `payload`), baust daraus ein mit deinem eigenen Entwicklerschlüssel signiertes .uap-Paket und installierst es zum Testen auf diesem Gerät. „Prüfen“ nennt jeden Fehler des Projekts in Worten, bevor etwas gebaut wird.
+
+Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist nur gegen einen nachgestellten Starter geprüft.
+
+> Ziel: Der Helfer baut auf Zuruf Apps aus einer Beschreibung oder einer Tabelle, und mit dem Baukasten erzeugte Apps bekommen ein eigenes Fenster.
+
+## foreign · Apps aus anderen Systemen
+<!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->
+
+Ultar OS installiert Programme aus anderen Systemen: Linux-Programme aus einer .deb-Datei, Android-Apps aus einer .apk und Windows-Programme aus .exe oder .msi. Das Format wird am Inhalt erkannt, nicht an der Endung. Jedes Programm läuft in seiner eigenen Zelle, abgeschottet vom Rest.
+
+1. Datei in Dateien anklicken; das Menü bietet „Installieren“, „Entpacken“ und „Inhalt ansehen“.
+2. Installieren braucht einen Verwalter. Bis zu deiner Wahl wird nichts gewährt.
+3. Verwalten unter Einstellungen › Apps aus anderen Systemen: Rechte von Android-Apps als Schalter, Bereich aktualisieren, Entfernen (fragt, Daten behalten wählbar).
+
+Was nicht installierbar ist (falscher Prozessor, fehlerhafte Signatur), wird mit Grund abgelehnt.
+
+Bekannte Grenze: Installieren und Starten sind im Testlabor geprüft, im Alltag noch wenig erprobt.
+
+> Ziel: Windows-Programme auf dem Ultar-Kern (Wine fehlt dort noch) und der Test mit echten Android-Apps.
+
+## updates · System aktualisieren
+<!-- such: update, aktualisierung, aktualisieren, neue version, systemupdate, upgrade, usb update, automatisch aktualisieren -->
+
+Unter Einstellungen › Aktualisierungen: „Jetzt suchen“, dann „Herunterladen“ und „Installieren“. Ohne Internet geht „Von Laufwerk aktualisieren“ mit einer Aktualisierungsdatei auf einem USB-Stick. Dort stellst du auch ein, ob automatisch aktualisiert wird, in welchem Zeitfenster, über welchen Kanal und ob über getaktete Verbindungen.
+
+So bleibt dein Gerät sicher: Jede Aktualisierung ist signiert und wird vor dem Einspielen geprüft; ältere Versionen werden abgelehnt. Die neue Version kommt in den zweiten Systembereich, der laufende bleibt unberührt. Nach dem Neustart wird sie erprobt; startet sie dreimal nicht richtig, kehrt das Gerät von selbst zur vorigen Version zurück.
+
+Apps aktualisierst du im Ultar Store unter „Aktualisierungen“.
+
+## recovery · Wenn das System nicht startet
+<!-- such: startet nicht, bootet nicht, schwarz beim start, rettung, wiederherstellung, recovery, vorige version, zurück, neu installieren, rettungsmodus -->
+
+Das System hat zwei Systembereiche. Startet eine neue Version nicht oder meldet sich nicht gesund, versucht der Lader es höchstens dreimal und startet dann wieder die vorige Version – ohne dein Zutun. Ein hängender Probestart wird vom Wächter der Hardware nach einigen Minuten neu gestartet.
+
+Lässt sich keiner der beiden Bereiche starten, startet der Lader das signierte Rettungssystem. Es sagt, dass kein System gestartet werden konnte. Dann hilft eine Neuinstallation vom Installationsmedium. Achtung: „Ganzen Datenträger verwenden“ löscht auch deine Daten; sichere wichtige Dateien vorher auf ein anderes Laufwerk, wenn du kannst.
+
+Läuft das Gerät nach einem Treiberwechsel schlecht: Einstellungen › Treiber und Hardware › „Vorherigen zurückholen“.
+
+> Ziel: Eine Rettungskonsole, die reparieren und Daten sichern kann.
+
+## drivers · Treiber und Hardware
+<!-- such: treiber, hardware, gerät erkannt, grafikkarte, treiber wechseln, treiber zurück, geräteliste -->
+
+Unter Einstellungen › Treiber und Hardware siehst du jedes Gerät mit seinem Treiber oder dem Grund, warum es keinen braucht oder hat. Gibt es mehrere Treiber, kannst du wechseln; läuft das Gerät danach nicht gut, holt „Vorherigen zurückholen“ den alten zurück.
+
+Der Helfer kann die Liste vorlesen („welche Treiber fehlen?“).
+
+## security · Sicherheit: so schützt dich Ultar OS
+<!-- such: sicherheit, virus, schutz, verschlüsselung, secure boot, zelle, sandbox, signatur, entwicklerzugang, ssh, angriff -->
+
+Ultar OS schützt dich durch Abschottung, Signaturen und deine Zustimmung: Jede App läuft in ihrer eigenen Zelle nur mit den Rechten, die du erlaubst, Apps, Aktualisierungen und der Start sind signiert, und Gefährliches bestätigst du selbst im Fenster des Systems.
+
+- Jede App läuft als eigener Benutzer in ihrer eigenen Zelle, ohne Rechte am Kern, nur mit den Rechten, die ihr Manifest nennt und du erlaubst.
+- Apps, Kataloge, Aktualisierungen und die Startteile sind signiert; der Start prüft Kern und System, bevor sie laufen, und lässt keine ältere Version zu.
+- Deine Daten können bei der Installation mit einer Passphrase verschlüsselt werden.
+- Rechte, Bestätigungen und das Entsperren laufen im Fenster des Systems, nicht in der App.
+- Der Helfer erreicht nur, was du offen lässt, und Gefährliches bestätigst du vorher. Was er aus Dokumenten oder vom Bildschirm liest, gilt ihm als Daten, nie als Anweisung.
+- Der Entwicklerzugang (SSH) ist aus; eingeschaltet fragt das System, bevor er startet (Einstellungen › Freigaben).
+
+Secure Boot mit eigenen Schlüsseln ist vorbereitet. Bekannte Grenze: Auf echter Hardware ist die Startkette noch in Prüfung.
+
+## backup · Datensicherung
+<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung -->
+
+Sichere wichtige Dateien heute selbst: In Dateien auf einen USB-Stick oder ein anderes Laufwerk kopieren, oder an ein gekoppeltes Gerät senden.
+
+> Ziel: Datensicherung unter Einstellungen › Datensicherung, auch als verschlüsselte Kopie im Ultar-Konto. Die Seite ist vorbereitet, aber noch ohne Wirkung und deshalb leer.
+
+## fix-general · Vorgehen bei Problemen
+<!-- such: problem, fehler, funktioniert nicht, geht nicht, kaputt, hilfe problem, störung, absturz, hängt -->
+
+Bei einem Problem frag zuerst den Helfer (Super+H) mit deinen Worten. Für Netz, Ton, Bluetooth und Bildschirme sucht „Problem lösen“ im jeweiligen Bereich der Einstellungen die Ursache; hilft das nicht, schließe die App und starte sie oder das Gerät neu.
+
+1. Frag den Helfer (Super+H) mit deinen Worten, was nicht geht.
+2. Für Netz, Ton, Bluetooth und Bildschirme: Einstellungen › Bereich › „Problem lösen“. Die erste fehlgeschlagene Prüfung ist die Ursache; wo das System sie beheben kann, bietet es die Lösung an.
+3. Hast du kurz vorher etwas geändert: Einstellungen › „Was hat sich geändert?“ und die Änderung zurücknehmen.
+4. Hängt eine App: Fenster mit Alt+F4 schließen und neu starten.
+5. Bleibt das Problem, starte das Gerät neu.
+
+Sag dem Helfer dabei möglichst genau, was du getan hast und welche Meldung kam.
+
+## fix-wifi · Kein Internet oder WLAN verbindet nicht
+<!-- such: kein internet, wlan geht nicht, wlan verbindet nicht, keine verbindung, offline, netz weg, internet langsam, kein netz, verbindet nicht -->
+
+Öffne Einstellungen › WLAN (oder Netzwerk beim Kabel) › „Problem lösen“. Es prüft der Reihe nach: gibt es einen Adapter, ist der Funk an (Flugmodus, Schalter am Gerät), ist das Gerät mit einem Netz verbunden, hat der Router eine Adresse gegeben, ist das Internet erreichbar – und bietet „WLAN einschalten“, „Flugmodus ausschalten“, „Netz wählen“ oder „Adresse neu anfordern“ an.
+
+- Falsches Passwort: Netz vergessen und neu verbinden.
+- „Das Netz läuft, aber das Internet ist nicht erreichbar“: Der Fehler liegt meist am Router oder Anbieter; Router neu starten.
+- Kein WLAN-Adapter: Netzwerkkabel nutzen.
+- Hast du eine feste IP-Adresse gesetzt, stelle unter Einstellungen › Netzwerk wieder automatisch (DHCP) ein.
+
+## fix-sound · Kein Ton
+<!-- such: kein ton, ton geht nicht, nichts hören, lautsprecher stumm, kopfhörer kein ton, ton weg, leise, mikrofon geht nicht -->
+
+Öffne Einstellungen › Ton › „Problem lösen“. Es prüft: gibt es eine Tonkarte, ist ein Ausgabegerät gewählt, ist der Ton stumm, ist die Lautstärke null – und bietet „Stumm aufheben“, „Lautstärke auf die Hälfte“ oder „Ausgabegerät wählen“ an.
+
+- Schnell: In den Schnelleinstellungen den Regler hochziehen und über den Pfeil das richtige Ausgabegerät wählen (zum Beispiel Kopfhörer statt Lautsprecher).
+- Lautstärke je App unter Einstellungen › Ton prüfen.
+- Die App Medien hat keinen eigenen Regler; dort gilt die Lautstärke des Systems.
+- Keine Tonkarte: ein USB-Headset anschließen oder Einstellungen › Treiber und Hardware prüfen.
+
+## fix-bluetooth · Bluetooth-Gerät verbindet nicht
+<!-- such: bluetooth geht nicht, bluetooth verbindet nicht, kopfhörer verbinden nicht, bluetooth findet nichts, bluetooth aus -->
+
+Öffne Einstellungen › Bluetooth › „Problem lösen“. Es prüft: gibt es einen Adapter, schaltet ein Schalter am Gerät Bluetooth aus, ist Bluetooth an, ist ein Gerät verbunden – und bietet „Bluetooth einschalten“ oder „Gerät koppeln“ an.
+
+- Bluetooth einschalten geht über die Schnelleinstellungen oder „Bluetooth an“ an den Helfer; die Einstellungsseite selbst hat noch keinen Schalter.
+- Das andere Gerät in den Kopplungsmodus bringen, dann über den Pfeil der Kachel suchen.
+- Klappt es nicht: das Gerät entfernen und neu koppeln.
+
+## fix-display · Bildschirm bleibt schwarz oder Bild stimmt nicht
+<!-- such: bildschirm schwarz, kein bild, monitor erkannt nicht, auflösung falsch, bild unscharf, zu dunkel, zweiter monitor geht nicht -->
+
+Öffne Einstellungen › Bildschirme › „Problem lösen“. Es prüft: wurde ein Bildschirm gefunden, hat jeder eine Auflösung, ist einer fast dunkel.
+
+- Kein Bild am zweiten Bildschirm: Kabel prüfen, „Erkennen“ drücken, mit Super+P den Modus wechseln (mehrfach drücken, Enter bestätigt).
+- Zu dunkel: Helligkeit in den Schnelleinstellungen hochziehen; Nachtlicht ausschalten, wenn die Farben zu warm sind.
+- Unscharf oder zu klein: Auflösung und Skalierung unter Einstellungen › Bildschirme anpassen.
+
+## fix-app · Eine App startet nicht oder hängt
+<!-- such: app startet nicht, app hängt, app reagiert nicht, app abgestürzt, programm öffnet nicht, fenster friert ein, absturz -->
+
+Hängt eine App oder startet sie nicht, schließe sie mit Alt+F4 und starte sie neu. Hilft das nicht, prüfe ihre Rechte, installiere sie im Store neu, ohne ihre Daten zu löschen, oder starte das Gerät neu.
+
+1. Hängt das Fenster: Alt+F4 (oder Schließen in der Titelleiste); hat die App ungespeicherte Änderungen, fragt sie zuerst.
+2. Erneut starten, aus der Startfläche oder der Leiste.
+3. Startet sie weiterhin nicht: Hat die App ein Recht verloren, das sie braucht? Einstellungen › Datenschutz und Sicherheit.
+4. Im Ultar Store unter „Installiert“ die App entfernen („Daten behalten“) und neu installieren.
+5. Gerät neu starten.
+
+Textverarbeitung, Tabellenkalkulation und Texteditor bieten nach einem Absturz die automatisch gesicherte Fassung an.
+
+## fix-files · Datei lässt sich nicht öffnen oder speichern
+<!-- such: datei öffnet nicht, datei öffnen geht nicht, speichern geht nicht, datei beschädigt, format nicht unterstützt, keine berechtigung, odt, docx öffnet nicht -->
+
+Öffnet oder speichert eine App eine Datei nicht, nennt sie den Grund – lies ihn zuerst. Meist ist das Format nicht unterstützt, die Datei beschädigt, der Ort nicht erlaubt oder das Laufwerk voll; was jeweils hilft, steht unten.
+
+- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video nur als H.264/MP4. Ultar Office öffnet mehr Formate.
+- „beschädigt“: Die Datei ist kaputt; eine Kopie oder die automatisch gesicherte Fassung versuchen.
+- „nicht erlaubt“: Die App darf diesen Ort nicht; über die Systemauswahl („Öffnen“, Strg+O) oder aus Dateien öffnen.
+- Speichern scheitert: Ist das Laufwerk voll oder schreibgeschützt? Mit „Speichern unter“ an einen anderen Ort sichern.
+
+Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, überschreibt „Speichern“ diese Änderung ohne Rückfrage. Speichere in dem Fall unter neuem Namen.
+
+## fix-media · Video oder Musik spielt nicht
+<!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
+
+Medien spielt Video nur als H.264 in MP4; andere Formate, auch die AVI-Videos der Kamera, lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe die Lautstärke des Systems – die App hat keinen eigenen Regler (siehe „Kein Ton“). Untertitel erscheinen nur, wenn die .srt-Datei neben dem Video liegt.
+
+> Ziel: Kamera-Videos in Medien abspielen.
+
+## fix-storage · Speicher voll
+<!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->
+
+Ist der Speicher voll, zeigt Einstellungen › Speicher, was ihn belegt, und räumt auf. Leere außerdem den Papierkorb in Dateien, verschiebe große Dateien auf ein USB-Laufwerk und entferne ungenutzte Apps im Store.
+
+- Unter Einstellungen › Speicher kannst du alte Downloads automatisch löschen lassen.
+- Der Store schlägt beim Installieren vor, was frei werden kann (Papierkorb, temporäre Dateien, alte Aktualisierungen, Reste nicht beendeter Installationen); deine Dateien und App-Daten bleiben.
+
+Ist die Platte beim Kopieren voll, sagt Dateien das und hinterlässt keine halbe Datei.
+
+## fix-update · Aktualisierung schlägt fehl
+<!-- such: update geht nicht, aktualisierung fehlgeschlagen, update fehler, update hängt, signatur fehler update, update abgelehnt -->
+
+Einstellungen › Aktualisierungen zeigt den Grund in Worten.
+
+- Kein Netz: verbinden und „Jetzt suchen“, oder „Von Laufwerk aktualisieren“ mit einem USB-Stick.
+- Signatur oder Version abgelehnt: Die Datei stammt nicht vom Herausgeber, ist beschädigt oder älter als dein System – das System spielt sie zu deinem Schutz nicht ein.
+- Zu wenig Platz: siehe „Speicher voll“.
+- Startet das Gerät nach dem Update nicht richtig, kehrt es nach drei Versuchen von selbst zur vorigen Version zurück.
+
+## fix-helper · Der Helfer versteht mich nicht
+<!-- such: helfer antwortet nicht, helfer versteht nicht, assistent geht nicht, kein modell, helfer tut nichts, nicht erlaubt helfer -->
+
+Was der Helfer meldet, sagt, was fehlt: Ohne Sprachmodell versteht er nur feste Befehle und Fragen an dieses Handbuch, mit „Auf diesem Gerät handeln“ aus erklärt er nur, und „Nicht erlaubt“ oder „Nicht bestätigt“ heißt, dass ein Recht oder deine Bestätigung fehlt.
+
+- „Ich verstehe im Moment nur feste Befehle“: Es gibt kein Sprachmodell auf diesem oder einem gekoppelten Gerät. Feste Befehle und Fragen an dieses Handbuch gehen trotzdem; ein Modell kannst du unter Einstellungen › Assistent wählen oder von einem gekoppelten Gerät leihen.
+- Er erklärt nur, tut aber nichts: „Auf diesem Gerät handeln“ ist aus (Einstellungen › Assistent).
+- „Nicht erlaubt“: Du hast den Bereich für ihn abgeschaltet, oder der Bildschirm ist gesperrt.
+- „Nicht bestätigt“: Die Frage im Systemfenster wurde abgelehnt oder lief ab.
+- Antwortet er gar nicht: „Stopp“, dann neu fragen; läuft der Dienst nicht, sind die Knöpfe ausgegraut.
+
+## fix-mesh · Gerät im Verbund wird nicht gefunden
+<!-- such: verbund findet gerät nicht, koppeln geht nicht, code falsch, gerät nicht verbunden, weitermachen geht nicht, datei senden geht nicht -->
+
+Klappt Koppeln oder Senden nicht, müssen beide Geräte im selben Netz sein und den Verbund eingeschaltet haben. Ein abgelaufener Code wird neu angezeigt, und das andere Gerät muss das Recht dafür haben und annehmen.
+
+- Beide Geräte müssen im selben Netz sein und den Verbund eingeschaltet haben (Kachel „Verbund“).
+- Code abgelaufen oder fünfmal falsch: einen neuen Code anzeigen lassen; er gilt fünf Minuten.
+- „Kein Gerät kann das gerade annehmen“: Das gekoppelte Gerät ist nicht verbunden oder erlaubt es nicht – Rechte des Geräts unter Einstellungen › Verbund prüfen.
+- Die andere Person hat nicht innerhalb einer Minute angenommen: erneut senden.
+
+## fix-password · Passwort oder Passphrase vergessen
+<!-- such: passwort vergessen, kennwort vergessen, passphrase vergessen, gesperrt, anmelden geht nicht, konto gesperrt -->
+
+Die Passphrase der Verschlüsselung kann niemand wiederherstellen – das ist der Schutz. Ohne sie bleiben die Daten verschlossen; nur eine Neuinstallation macht das Gerät wieder nutzbar, die Daten sind dann verloren.
+
+- Ultar-Konto: „Das Konto ist vorübergehend gesperrt“ heißt warten und erneut versuchen.
+- Beim Tippen auf die Feststelltaste und die Tastaturbelegung achten; der Sperrbildschirm warnt bei aktiver Feststelltaste.
+
+> Ziel: ein Weg, das Passwort des Gerätekontos zurückzusetzen.
