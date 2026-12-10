@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-05 · checked against `offen/7.10-7.11-7.6-rechte` (screen sharing) and `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (`cargo test -p ultar-phone`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -15,7 +15,7 @@ band above the lock screen.
 |---|---|---|
 | Bus contract `call.*` | `system/core/ultar-bus/src/messages/call.rs`, `call_requests.rs` | topic `call.state` (retained: both ways' availability, own number, ≤ 2 live calls, last ended call, audio), 16 calls `call.dial/answer/decline/hangup/hold/mute/output/dtmf/video/camera/share/text/log/forget/block/snapshot`, typed `CallError` as `ErrorCode::Service(code)`, limits (`MAX_CALLS` 2, number 32 B, text 160 B, log 200, blocked 256), `check_number`, `check_text`, `is_emergency` |
 | Call service | `system/services/ultar-call/src/{line,session,session_cmd,calllog,service,fake,ultar_line}.rs` | `Line` (one per way) + `AudioRoute` + `Clock` traits; `Session` state machine (dialing → alerting → active ⇄ held, ringing / waiting, ended with `End::{Local, Remote, Declined, Missed, Busy, Blocked, Failed(Failure)}`), emergency numbers without SIM/service, hold-on-dial, swap, answer-and-hold / answer-and-end, third call refused (logged missed), blocked numbers declined unheard, mute reset after the last call; `Service` (bus loop: registers `call`, answers, publishes `call.state` on change, polls lines every tick); `fake::{FakeLine, FakeControl, FakeAudio, ManualClock}` test double; `UltarLine` adapts a `CallBackend` (`E2eCall` of §8, or `MockCall`) as the Ultar-number line. |
-| Phone app | `apps/ultar-phone` (lib) | `model` (pure state), `view` (ultar-ui widgets + tokens only; wide/medium = boards, compact = one column with Call/History tabs), `app::PhoneApp` (events, clicks, rebuild with focus/hover kept, toasts, held backspace, timer), `port::{CallPort, BusPort, Host}`, `locales/{ar,en,de}.ftl` (121 keys, Arabic reference) |
+| Phone app | `apps/ultar-phone` (lib) | `model` (pure state), `view` (ultar-ui widgets + tokens only; wide/medium = boards, compact = one column with Call/History tabs), `app::PhoneApp` (events, clicks, rebuild with focus/hover kept, toasts, held backspace, timer), `port::{CallPort, BusPort, Host}`, `locales/{ar,en,de}.ftl` (152 keys, Arabic reference) |
 | Call screen right | `platform/ultar-surface` (`Role::CallScreen` = 8, `Rights::CALL_SCREEN` = 64, `ALL` = 127), `platform/ultar-compositor` (`ui.call-screen` in `PERMISSION_NAMES`, rank 7 above the lock, full screen, shown while locked) | see §4 |
 | E2E crate | `tools/phone-e2e` | phone app ↔ real broker ↔ call service + fake line (apps may not depend on services; tools may) |
 | Conformance | `tools/design-conformance/phone_manifest.py`, `design/conformance/phone.tsv`, `apps/ultar-phone/tests/design_conformance.rs`, `run.sh` | 55 board elements: presence, size ±1, fill/border colour ±16 |
@@ -138,9 +138,13 @@ decline), held call with "Swap", failed requests as danger toast with the reason
    the modem contract (output = earpiece on the mobile network).
 - The contacts surface is not on the design boards and has no rows in `docs/ui/CLICKS.md` (its clicks have no
   action name); not looked at on a real screen.
-- The system permission prompt for screen sharing is an in-app confirmation; ringtone/vibration and the phone
-  settings page are other services' and surfaces'. `call.text` is unsupported by both real lines (as of
-  2026-11-24; not checked again).
+- The permission prompt for screen sharing is the system dialog's, asked by the call service (OFFEN-PLAN 7.11);
+  the app has no dialog of its own (`tests/clicks.rs` `in_call_controls`). `call.text` is unsupported by both real
+  lines (as of 2026-11-24; not checked again).
+- There is no phone settings page yet: `phone.settings` opens Settings › Apps (`settings://apps/phone`, the phone's
+  permissions), not the ringtone, vibration, exceptions and blocked numbers that `docs/ui/CLICKS.md` names for it.
+- Blocking is one way: the history menu sends `call.block` with `on: true`; no surface sends `on: false`, and
+  `call.*` has no call that lists the blocked numbers, so a number blocked by mistake cannot be unblocked.
 - A camera that streams only over bulk endpoints and uncompressed (YUY2) cameras are not
   offered (every current USB webcam offers MJPEG over isochronous endpoints).
 - Arabic texts were written by the agent, not reviewed by a native speaker.
@@ -169,6 +173,12 @@ usbipd → WSL → QEMU `usb-host` (`KAMERA_HOSTOPTS=isobufs=32,isobsize=64`): 1
 none broken, no transfer errors; the low rate is the usbip path (whole frames lost on the way), not
 the driver.
 - Not run: on a device; with a real modem; the call band against the real call service.
+- 2026-12-10, Linux (`main` 66d11fd0): `cargo test -p ultar-phone` 73 tests green (unit 25, `clicks.rs` 20,
+  `contacts.rs` 9, `states.rs` 13, `window_size.rs` 4, `render.rs` 1, `design_conformance.rs` 1); `cargo test -p
+  phone-e2e` 3 green (`e2e.rs` incoming → answer → hold → end over a real broker and call service, `window.rs` in a
+  headless compositor); `examples/telefontest` against the real `ultar-calld --modem` process on the host:
+  `TELEFON: ALLES OK` (incoming, answered, held, ended, history on disk). QEMU was not run (no QEMU in the
+  checking container).
 
 ## Open
 

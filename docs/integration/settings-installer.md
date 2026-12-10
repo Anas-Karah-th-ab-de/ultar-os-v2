@@ -1,6 +1,6 @@
 # Settings app and graphical installer
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4); Linux (crate tests)
+Status: 2026-12-10 · checked against `main` 66d11fd0 (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
 
 ## Purpose
 
@@ -100,7 +100,11 @@ back, GPT written last, flushed and re-read.
 - The keep-or-revert dialog (`display.keep`, `.revert`) is asked by `ultar-sysdialog`, which follows
   `settings.pending`; the app only sets the risky key and follows `settings.pending_resolved` / `settings.changed`.
 - Updater contract mirror: `apps/ultar-settings/src/service/update_contract.rs` copies `update.check`,
-  `update.offline`, `update.progress` field by field (apps may not depend on `ultar-update`).
+  `update.download`, `update.apply`, `update.offline`, `update.progress` field by field (apps may not depend on
+  `ultar-update`). A refusal of the updater (`ErrorCode::Service(code)`) is said with the updater's own text:
+  `ERROR_KEYS` there is the copy of `UpdateError::KEYS` (the code is the position), a test compares it with the
+  updater's source; the updater's catalog is built into the app. Before 2026-12-10 the code was read as a code of
+  the settings service (code 2 read "type of value does not fit", codes from 12 on showed the raw key).
 - Layer rule: `tools/check-layers.toml` allows apps to depend on `platform/ultar-surface`.
 - Areas without a service are shown as an empty state with the reason; compact list summaries of services that are
   not running read "not available: the service is not running".
@@ -144,6 +148,14 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
   `ci.sh` and INSTALLER-DISK have not run again (`docs/OFFEN-PLAN.md` 3.7d).
 - Frame budget measured when written (release build, full repaint): settings 2 ms at 1440×860, installer ≤ 1 ms at
   1280×800 (budget 8 ms).
+- 2026-12-10, Linux, Settings app only (`main` 66d11fd0 and the fixes of that day): `cargo test -p ultar-settings`
+  196 tests green (189 before). New: `service::update_contract::tests` (refusals of an updater on a real in-process
+  bus said with the updater's text; red before the fix), `tests/changes.rs` (the language chosen on Region & language
+  – German, a language pack – switches the window at once and is shown again after a new start; without settingsd a
+  page says why and a change is reported, the row keeps the value last read; Download and Install go to the
+  updater), `tests/account_clicks.rs` (Sign out). `tools/kern-test/settings-e2e.sh` was not run (no QEMU in the
+  checking container); that the stored values survive a restart of the service is settingsd's own test
+  (`system/core/ultar-settingsd/tests/service.rs`, 10 green on 2026-12-10).
 
 ## Open
 

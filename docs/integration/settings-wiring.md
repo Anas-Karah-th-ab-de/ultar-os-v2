@@ -1,6 +1,6 @@
 # Settings – what takes effect, what waits, what is hidden
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`); Linux (tests named per row); most rows not seen on a device
+Status: 2026-12-10 · checked against `main` 66d11fd0 (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
 
 ## Purpose
 
@@ -87,7 +87,7 @@ its line from section 2 to section 1.
 | Emergency | `emergency.on_lock_screen`, `.contact_name`, `.contact_phone`, `.medical` | lock screen | the cover's Emergency button opens a panel showing exactly the stored contact and medical details – nothing else – without unlocking; off: the button is disabled with the reason | desktop `lock/emergency.rs`, `lock/view.rs`; settings-e2e |
 | Emergency | `emergency.number` | call service + lock screen | `call.emergency` carries no number: calld reads and validates it itself (digits, optional `+`, 3–16; invalid → 112) and dials it on the mobile network (slot 1, else 2); the lock screen shows the outcome | calld `emergency.rs`, `tests/service.rs`; settings-e2e |
 | Emergency | `emergency.sos_light` | lock screen | while the emergency call is placed or active, the screen flashes SOS (··· −−− ···, 200 ms unit) – the screen is the light the lock screen owns; the flash ends when `call.state` no longer lists the call | desktop `lock/emergency.rs` tests, settings-e2e |
-| Updates | "Check now", "Update from a drive", state line | update service | `update.check`, `update.offline`, `update.progress` | settings `tests/groups.rs` (fake service) |
+| Updates | "Check now", "Update from a drive", "Download", "Install", state line | update service | `update.check`, `update.offline`, `update.download`, `update.apply`, `update.progress`; a refusal is said with the updater's text (`update.error.*`) | settings `tests/groups.rs`, `tests/changes.rs` (fake service), `service::update_contract` tests (real bus, updater double) |
 | Updates | `updates.auto_system`, `.window.from`, `.window.until`, `.channel`, `.metered`, `.offline_usb`, `.notify` | update service | reads them at start and on `settings.changed` and maps them onto its policy under the ceiling of `/etc/ultar/update.conf`; `notify` posts through notifyd, `offline_usb` offers a bundle from a plugged-in drive | ultar-update `tests/settings_follow.rs` (real bus), settings-e2e |
 | Updates | `updates.auto_apps` | the Store | `apps/ultar-store` follows it (and the shared `updates.metered`, `updates.window.from`/`.until`) at start and on `settings.changed` (`src/settings.rs`, `src/follow.rs`); installs available app updates by itself under the same window and metered rules as the system updater — off = only offer updates; `net.state` gives the metered flag | store `settings.rs` + `tests/transitions2.rs`, settings-e2e |
 | Assistant | `assistant.model` (small/medium/large) | llm-bus | reads it at start and on `settings.changed`; the largest installed model of the chosen class answers (the `model` field of the completion) and `llm.state` reports it; a class with no installed model leaves the model service's own pick | llm-bus `choice.rs`/`backend.rs` tests, `tests/process.rs` (real bus + stand-in model socket), settings-e2e |
@@ -262,6 +262,11 @@ they say when their service or adapter is missing.
   `tools/settings-e2e/examples/settingstest/` (`wired.rs`, `wired_services.rs`, `wired_store.rs`, `wired_users.rs`,
   `wired_osk.rs`, `access_visual.rs`, `apps.rs`, `storage.rs`).
 - The tests of each row are named in the last column of the table. Not run again on 2026-12-05.
+- 2026-12-10, Linux: `cargo test -p ultar-settings` (196 green). The Settings window's side of `region.language`
+  has its own test now: `tests/changes.rs` `the_window_speaks_the_language_chosen_on_the_region_page` (German, a
+  language pack, chosen on the page: `settings.set`, the window switches at once and keeps the page, a new start
+  shows the stored choice). The rows of the other services were not checked again; `settings-e2e.sh` was not run
+  (no QEMU in the checking container).
 - A test in `wired.rs` pins which keys take effect and which do not.
 
 ## Open
