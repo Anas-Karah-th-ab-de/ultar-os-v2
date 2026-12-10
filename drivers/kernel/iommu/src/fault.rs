@@ -169,8 +169,8 @@ impl Counts {
     /// [`Action::Stop`] comes once per window in which the device reaches [`STORM`] (the kernel
     /// stops it the first time; it stays stopped until the next start).
     pub fn record(&mut self, sid: u16, now_ms: u64) -> Action {
-        let e = match self.seen.iter().position(|e| e.sid == sid) {
-            Some(i) => &mut self.seen[i],
+        let i = match self.seen.iter().position(|e| e.sid == sid) {
+            Some(i) => Some(i),
             None if self.seen.len() < TRACKED => {
                 self.seen.push(Entry {
                     sid,
@@ -178,8 +178,12 @@ impl Counts {
                     window_start: now_ms,
                     in_window: 0,
                 });
-                self.seen.last_mut().expect("just pushed")
+                Some(self.seen.len() - 1)
             }
+            None => None,
+        };
+        let e = match i {
+            Some(i) => &mut self.seen[i],
             None => &mut self.others,
         };
         e.total = e.total.saturating_add(1);
