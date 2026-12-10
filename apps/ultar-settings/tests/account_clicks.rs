@@ -178,3 +178,19 @@ fn account_paid_functions_say_until_when_or_that_they_are_not_bought() {
     assert!(all.contains("Abgelaufen am 01.01.1970"), "{all}");
     assert!(all.contains("Nicht gekauft"), "calls not bought: {all}");
 }
+
+/// `account.signout`: the button of the signed-in page signs the device out through the
+/// account service, and the page shows the sign-in form again.
+#[test]
+fn account_sign_out_signs_out_and_shows_the_form() {
+    let (world, mut app) = wide("accounts", true);
+    assert!(app.view.node(Act::AccountPortal).is_none(), "signed in");
+    let out = node(&app, Act::AccountSignOut);
+    click(&mut app, out);
+    assert_eq!(last(&world), "account.sign_out");
+    assert!(
+        app.view.node(Act::AccountPortal).is_some(),
+        "the sign-in form is shown again"
+    );
+    assert!(app.view.node(Act::AccountSignOut).is_none());
+}
