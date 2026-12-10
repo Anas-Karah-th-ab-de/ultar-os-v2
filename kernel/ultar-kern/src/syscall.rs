@@ -3257,13 +3257,18 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain != 2 {
         return -97;
     }
-    let udp = match typ & 0xf {
-        1 => false,
-        2 => true,
+    // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
+    let made = match (typ & 0xf, proto) {
+        (2 | 3, 1) => crate::socket::icmp_socket(typ & 0xf == 3),
+        (1, _) => crate::socket::create(false).ok_or(-23),
+        (2, _) => crate::socket::create(true).ok_or(-23),
         _ => return -93,
     };
     // ENFILE: the socket table is full, or this group holds its share of it
-    let Some(id) = crate::socket::create(udp) else { return -23 };
+    let id = match made {
+        Ok(id) => id,
+        Err(e) => return e,
+    };
     crate::socket::set_nonblock(id, typ & 0x800 != 0);
     let h = Arc::new(crate::socket::Handle(id));
     with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF)

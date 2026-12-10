@@ -54,7 +54,7 @@ bttest: bttest.c
 # power off / restart from a process whose user window is in use (like ultar-init at the end)
 ausschalttest: ausschalttest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
-# the wired network: /sys/class/net, DHCP lease, renew, static address, DNS, TCP to the host, cable out/in
+# the wired network: /sys/class/net, DHCP lease, renew, static address, DNS, TCP to the host, ping, cable out/in
 nettest: nettest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # GPU render node /dev/dri/renderD128: version, capabilities, device queries, refusals, right

@@ -1,10 +1,16 @@
 # Pre-Production-Reife Ultar OS
 
-Stand: 10.12.2026 · geprüfter Commit `a74941cb0` (`main`; Erstbewertung 07.12.2026 gegen `f099985d5`; Nachträge IOMMU, CI/CD, Hardware gegen `cdedb26a`) · Befunde mit IDs in `SECURITY-AUDIT.md`
+Stand: 10.12.2026 · geprüfter Commit `49bf26a05` (`main`; Neubewertung 10.12.2026; davor 09.12. gegen `a74941cb0`, Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
-automatisierten Test belegt ist. Hardwaretests sind nirgends gelaufen und gelten nie als bestanden.
+automatisierten Test belegt ist. Hardwaretests gelten hier nie als bestanden; erste Gerätebelege seit 10.12.2026 stehen in der Zeile „Hardware“.
+
+**Neubewertung 10.12.2026** nach PR #57–#87 (Phase 3.2 abgeschlossen, Phase 4 IOMMU/DMA, erste Hardware-Prüfung). Beleg
+„QEMU-CI 10.12.“ = CI-Lauf 48620962735 auf `main` `6d08ca95c` (enthält #82, #83, #75): Kern-Job grün unter KVM mit
+`IOMMU-FEHLER: ALLES OK` (Interrupt Remapping, fremder Vektor, altes Format, ohne VT-d gesperrt) und `ringe fuzz`
+(4 × 20 Mio. Eingaben); im selben Lauf rot: App-Job und `vmware-input` am Browser (Tor, `signal 6`), behoben mit #84.
+Gerätebelege stehen in `STAND.md` 1.0/1.0b und zählen nur in der Zeile „Hardware“ und in „Technische Reife“.
 
 **Neubewertung 09.12.2026** nach PR #41–#46 und #53–#56 (Behebungsplan Phasen 0–3). Beleg „QEMU-CI 09.12.“ = CI-Lauf
 48379537197 auf `main` `a74941cb0`, alle zehn Jobs grün (u. a. `w+x-seiten 0` und SMEP/SMAP-Verstöße gefangen, auch mit
@@ -15,12 +21,12 @@ oder nur unter Linux lief, hebt keine Zeile auf `PASS`.
 
 | Achse | Wert | Begründung |
 |---|---|---|
-| Sicherheitsarchitektur | 8/10 (07.12.: 7,5) | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus; neu: Startkette Wurzel → Unterschlüssel, Floor mit TPM-Anker, Authenticode in der Release-Kette, W^X ohne Dauer-Ausnahme, definierter Kernstopp. Abzug: alle Treiber in Ring 0 (K-03), kein DMA-Schutz ohne VT-d (K-01) |
-| Nachgewiesene Sicherheitsreife | 6,5/10 (07.12.: 5) | Kern-Härtung (W^X, SMEP/SMAP Pflicht, KPTI-Zweitlauf, Kernstopp, Stapel), Startkette, TPM-Floor, Release-Lader unter Secure Boot und Signier-Staging in QEMU-CI 09.12.; `unsafe` im Kern begründet. Offen: Widerruf nur Linux-Tests, kein abdeckungsgesteuertes Fuzzing, DMA ohne VT-d |
-| Sicherheitsreife für Produktion | 4,5/10 (07.12.: 3,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; aber Wurzel ist weiter der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, Branch-Schutz ohne Reviews und ohne Geltung für Admins (S-01), kein Hardware-Nachweis |
-| Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; 7 Treiber-/Kernfehler beim Begründen von `unsafe` gefunden und behoben (#56) – unverändert, weil Geräte-Belege fehlen |
-| Produktreife | 5,5/10 (07.12.: 5) | `main` `a74941cb0` vollständig grün, `vmware-input` seit 08.12. stabil; aber einzelne rote Läufe auf `main` am 08./09.12. (S-07), Release-Attestierung ohne Tag-Lauf, Gerätefreigabe fehlt |
-| **Pre-Production-Reife (Software)** | **6/10** (07.12.: 5) | Stufe 6 der Skala: systematische Härtung mit automatisierter Verifikation – Phasen 0–3 bis auf Inhaber-Teile (0.2, Schlüsselzeremonie, SB-Schlüssel, Tag-Lauf) und `unsafe` außerhalb des Kerns in der CI belegt; Phasen 4–6 offen |
+| Sicherheitsarchitektur | 8,5/10 (09.12.: 8) | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus, Startkette Wurzel → Unterschlüssel, Floor mit TPM-Anker, Authenticode, W^X, definierter Kernstopp; neu 10.12.: ohne VT-d auf echter Hardware gesperrt statt ungeschützt (#70), Interrupt Remapping mit Queued Invalidation (#72), AMD ausdrücklich gesperrt und Ring-Meldungen der Geräte geprüft (#75), keine geduldete `unsafe`-Stelle außerhalb des Kerns (#83). Abzug: alle Treiber in Ring 0 (K-03, Umzug nur als ADR), kein AMD-Vi (K-01) |
+| Nachgewiesene Sicherheitsreife | 7/10 (09.12.: 6,5) | Kern-Härtung (W^X, SMEP/SMAP Pflicht, KPTI-Zweitlauf, Kernstopp, Stapel), Startkette, TPM-Floor, Release-Lader unter Secure Boot und Signier-Staging in QEMU-CI 09.12.; neu in QEMU-CI 10.12.: IOMMU-Fehler-Injektion mit Interrupt Remapping unter KVM, Sperre ohne VT-d, Ring-Prüfung mit Zufalls-Fuzz; am Gerät 10.12.: DMA-Schutz für 31 Geräte ohne Fehler, SMEP/SMAP/W^X aktiv. Offen: Widerruf nur Linux-Tests, kein abdeckungsgesteuertes Fuzzing, AMD-Vi |
+| Sicherheitsreife für Produktion | 5/10 (09.12.: 4,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; neu 10.12.: Pflicht-Check `CI result` auf `main` (#76), Kern- und DMA-Schutz am Gerät belegt. Weiter: Wurzel ist der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, keine Pflicht-Reviews und Admins ausgenommen (S-01), Secure Boot am Gerät nicht gelaufen |
+| Technische Reife | 7,5/10 (09.12.: 7) | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; neu: erste Hardware-Prüfung am Beelink 10.12. – Start 2,4–2,8 s mit DMA-Schutz, Kern-Schutz, alle Treiber gebunden, Anzeige mit Grafikkern, Kabelnetz 10 Gbit/s (laut Inhaber), Dateien 2000 MiB, 14 von 15 Apps (`STAND.md` 1.0, 1.0b). Abzug: WLAN-Daten (Behebung #87 am Gerät ungeprüft), Eingabe, Ton, Installation, Update am Gerät offen |
+| Produktreife | 5,5/10 (unverändert) | Viele Funktionen und erste Gerätebelege; aber `main` am 10.12. sechsmal rot (S-07: Tests/Clippy nach #79/#80, Launcher-Test, App-Job und `vmware-input` am Browser-Tor nach #82/#83/#75 – behoben mit #84) und mehrere Merges vor Ende der CI; Release-Attestierung ohne Tag-Lauf, Gerätefreigabe fehlt |
+| **Pre-Production-Reife (Software)** | **6/10** (unverändert seit 09.12.) | Stufe 6 der Skala: systematische Härtung mit automatisierter Verifikation – Phasen 0–4 in der CI belegt bis auf Inhaber-Teile (Schlüsselzeremonie, SB-Schlüssel, Tag-Lauf), AMD-Vi und Treiber im Benutzermodus (nur ADR). Nicht höher, weil Phasen 5–6 erst in Arbeit sind und `main` am 10.12. mehrfach rot war; Stufe 7 setzt beides voraus |
 
 Skala: 1–3 Grundentwicklung · 4–5 Architektur und Hauptfunktionen · 6–7 systematische Härtung und automatisierte
 Verifikation · 8 technisch vollständiger Kandidat · 9 unabhängige Prüfungen und dokumentierte Nachweise · 10 alle
@@ -30,7 +36,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 
 | Bereich | Kriterium | Status | Nachweis | Befunde |
 |---|---|---|---|---|
-| Kernel | Keine bekannten ungeklärten kritischen Lücken | FAIL | Ein kritischer und mehrere hohe Befunde offen | B-01, K-01–K-03 |
+| Kernel | Keine bekannten ungeklärten kritischen Lücken | FAIL | Ein kritischer und mehrere hohe Befunde offen (K-02 seit 10.12. behoben) | B-01, K-01, K-03 |
 | Kernel | Panic führt in definierten Zustand | PASS | `panik.rs`: andere Kerne per NMI angehalten, Absturzprotokoll in UEFI-Variable `UltarAbsturz`, Neustart-Richtlinie; `panik-test.sh` (25) – QEMU-CI 09.12. Rest: Protokoll nicht auf `/data`, Gerät offen | K-08 |
 | Kernel | unwrap/expect auf Pfaden mit Fremddaten entfernt | PARTIAL | `unwrap` im Kern 43 → 3 (begründet), ELF-Lader, Netz, ext4/GPT, xHCI ohne Kernstopp; `sysfuzz` – QEMU-CI 09.12. Fehlt: direkte Indizes in `syscall.rs`/`ext4.rs`, ext4-Schreibpfade, genl/rtnl ungeprüft | K-07 |
 | Kernel | Jede unsafe-Stelle begründet und klassifiziert | PARTIAL | Kern: alle begründet, Baseline `kernel/` 230 → 0, Klassen im Audit (`ultar-check all` in CI). Außerhalb des Kerns seit 10.12.2026 keine geduldete Stelle mehr (`ultar-wm` entfernt, `llama.rs` über `self_cell`), Rest in HAL-Hüllen mit Linux-Tests | K-05 |
@@ -42,8 +48,8 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
 | Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert; seit 10.12. (Zweig) prüft der Kern Ring-Meldungen von virtio, NVMe, xHCI, e1000/ixgbe (`ultar-ringe`, Host-Fuzz), Umzug in den Benutzermodus als ADR geplant, nicht gebaut | K-03 |
 | Isolation | Dienste mit minimalen Rechten | PARTIAL | Busd default-deny (77 Tests); root-Dienste ohne Filter | S-09 |
-| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (#70); CI 10.12.: die Prüfungen dieser Zeile stimmen im Artefakt, der Job ist rot nur wegen des Starts `ir-alt` (OFFEN-PLAN 7.21) | K-12 |
-| IOMMU | Interrupt Remapping | FAIL | 10.12.: gemergt (#72); am Beelink an, fremde Vektoren und altes Format gesperrt (Gerät 10.12., `STAND.md` 1.0); CI: fremder Vektor blockiert, aber nach einer Nachricht im alten Format antwortet der Kern unter KVM nicht mehr (`IOMMU-FEHLER` rot, OFFEN-PLAN 7.21) | K-02 |
+| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (#70); QEMU-CI 10.12. unter KVM grün (7.21 behoben mit #82) | K-12 |
+| IOMMU | Interrupt Remapping | PASS | gemergt 10.12. (#72) mit Queued Invalidation; QEMU-CI 10.12. unter KVM: fremder Vektor blockiert, Nachricht im alten Format gesperrt (`IOMMU-FEHLER: ALLES OK`, 7.21 behoben mit #82); am Beelink an (`STAND.md` 1.0, 1.0b: `verirrte unterbrechungen 0`). Rest: AMD-Vi (eigene Zeile) | K-02 |
 | IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gemergt (#70; im CI-Artefakt stimmen alle vier Starts ohne VT-d); AMD-Vi fehlt, AMD seit 10.12. ausdrücklich als nicht unterstützt gekennzeichnet und gesperrt (#75, Plan 4.3) | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
 | Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
@@ -62,7 +68,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | KI | Notabschaltung und Rücknahme | PARTIAL | `agent.cancel`; keine Rücknahme | S-13 |
 | Tests | Unit, Integration, Regression, Security | PARTIAL | ~7 200 Tests, breite QEMU-Gates; Lader-Tests seit 08.12. in `ci.sh` (B-10 erledigt); kein cargo-fuzz | K-10 |
 | CI/CD | Sicherheitsgates verpflichtend | FAIL | seit 10.12. Pflicht-Check `CI result`, kein Force-Push (API); aber keine Pflicht-Reviews, kein `CODEOWNERS`, Admins ausgenommen (Merge vor Ende der CI möglich, so bei #79) | S-01 |
-| CI/CD | `main` grün | PARTIAL | `a74941cb0` alle zehn Jobs grün, `vmware-input` seit 08.12. auf jedem `main`-Lauf grün; rot am 08./09.12.: `3ddb3b43c` (cargo-deny, zurückgezogene serde-Fassung), `ba0b7ac65` (FOREIGN-APP-KERN), `9a18f65a3` (ultar-init-Test `supervisor`) | S-07 |
+| CI/CD | `main` grün | PARTIAL | grün u. a. `7b0effc5f` (#86, nur Doku-Jobs); rot am 10.12.: `b3a318e42`/`cdedb26a5` (Tests/Clippy nach #80/#79, Kern-Job), `245d07642` (Launcher-Test), `0304e311a`/`c12075030`/`6d08ca95c` (App-Job und `vmware-input`: Browser-Tor `signal 6`, behoben mit #84); am 08./09.12.: `3ddb3b43c`, `ba0b7ac65`, `9a18f65a3` | S-07 |
 | CI/CD | Strenges Clippy für Sicherheitsdienste | PASS | agentd, sshd, netd, mesh, verbund seit 08.12. in `STRICT_PACKAGES`; Job „Clippy“ grün auf `a74941cb0` | S-08 |
 | Supply Chain | SBOM | PARTIAL | CycloneDX je Commit; in `release.yml` als Asset – ohne Tag-Lauf unbelegt | S-02 |
 | Supply Chain | Abhängigkeits- und Lizenzprüfung | PASS | cargo-deny im Job `supply-chain` | S-11 |
@@ -70,9 +76,9 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Supply Chain | Reproduzierbare Builds | PARTIAL | CI: Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner; ganzes Abbild (75 Programme, `system.ext4`) nur im Handlauf 07.12. | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
-| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen | 3.23, 4.21, 7.20 |
+| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen. **Nachtrag 10.12. abends** (Abbild aus PR #82, `STAND.md` 1.0b): 3.23 am Gerät bestätigt (2000 MiB), 4.21 für GuC und WLAN-Firmware bestätigt, WLAN-Anmeldung mit WPA2 und DHCP belegt, Datenverkehr über WLAN scheitert; Kabelnetz E610 mit 10 Gbit/s laut Inhaber belegt (4.8a); Browser-Tor (7.20) und 3.24 weiter offen | 4.21 (NPU), 7.20, 3.24, 4.3a |
 
-Zählung 10.12.2026: 14 PASS · 18 PARTIAL · 9 FAIL (Hardware am Gerät, 7.19); 09.12.: 14 · 18 · 8 · 1 NOT VERIFIED; 07.12.: 9 · 18 · 13 · 1.
+Zählung 10.12.2026 (Neubewertung): 15 PASS · 18 PARTIAL · 8 FAIL (Interrupt Remapping jetzt PASS); 10.12. mittags: 14 · 18 · 9; 09.12.: 14 · 18 · 8 · 1 NOT VERIFIED; 07.12.: 9 · 18 · 13 · 1.
 
 ## Freigabebedingung
 
