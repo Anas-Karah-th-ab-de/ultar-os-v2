@@ -240,6 +240,11 @@ impl TxQ {
         self.write.wrapping_sub(self.read)
     }
 
+    /// No slot is free until the firmware reports frames as sent (`BA_NOTIF`, taken in `pump`).
+    pub(super) fn full(&self) -> bool {
+        self.inflight() + 2 >= TX_SLOTS
+    }
+
     /// Ein Sendeergebnis ohne Index (zu kurz): der älteste belegte Platz wird frei.
     pub(super) fn reclaim_one(&mut self) -> usize {
         let next = (self.read.wrapping_add(1) % PTR_WRAP) as u16;
@@ -279,7 +284,7 @@ impl TxQ {
     /// Einen Sendebefehl (`TX_CMD` mit Rahmen, `cmd` ohne Kopf) einreihen. `frame_len` ist die
     /// Rahmenlänge, die der Bytezähler trägt.
     pub(super) fn push(&mut self, h: &Hw, cmd: &[u8], frame_len: u16) -> Result<(), String> {
-        if self.inflight() + 2 >= TX_SLOTS {
+        if self.full() {
             return Err(String::from("tx queue full"));
         }
         if cmd.len() + 4 > 4096 {

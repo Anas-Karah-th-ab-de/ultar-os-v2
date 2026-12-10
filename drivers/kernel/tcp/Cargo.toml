@@ -1,0 +1,16 @@
+[package]
+name = "ultar-tcp"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "TCP window scaling (RFC 7323) and congestion control (RFC 5681, RFC 3465, RFC 6582) for the Ultar kernel as pure logic - no_std, no allocation"
+
+[lib]
+name = "ultar_tcp"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

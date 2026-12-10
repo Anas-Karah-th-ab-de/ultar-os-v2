@@ -1,0 +1,31 @@
+//! # ultar-tcp - how much a TCP connection may send, and what window it announces
+//!
+//! **Area:** network, kernel part (pure logic). The kernel's TCP (`kernel/ultar-kern/src/socket.rs`)
+//! keeps sequence numbers, buffers and states; this crate does the arithmetic it needs for windows
+//! larger than 64 KiB and for sharing a path with other traffic:
+//!
+//! * [`window`]: window scaling (RFC 7323 §2) - the option in the SYN, read and written, and the
+//!   conversion of the 16-bit window field in both directions;
+//! * [`congestion`]: congestion control (RFC 5681 slow start and congestion avoidance, counting
+//!   acknowledged bytes as in RFC 3465) with fast retransmit after three duplicate
+//!   acknowledgements and NewReno recovery (RFC 6582): every partial acknowledgement sends the next
+//!   hole at once instead of waiting for a timeout.
+//!
+//! Everything is `no_std` without allocation and without `unsafe`; the tests are in `tests.rs`.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
+pub mod congestion;
+pub mod window;
+
+#[cfg(test)]
+mod tests;
+
+/// Largest segment sent and announced (Ethernet MTU 1500 minus the IPv4 and TCP headers).
+pub const MSS: u32 = 1460;
+
+/// `a` comes before `b` in sequence space (RFC 9293 §3.4, modulo 2^32).
+pub fn before(a: u32, b: u32) -> bool {
+    (a.wrapping_sub(b) as i32) < 0
+}

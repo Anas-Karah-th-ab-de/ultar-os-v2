@@ -1122,7 +1122,8 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     let piece = if want > crate::pipe::PIPE_DEFAULT as usize {
         with(|p| match p.fd(fd).map(|d| &d.kind) {
             Some(FdKind::PipeW(pp)) | Some(FdKind::UnixConn(_, pp)) => want.min(pp.capacity() as usize),
-            // TCP holds at most 64 KiB unacknowledged, a datagram is smaller (larger: EMSGSIZE)
+            // copied piece by piece while the send window has room (`sock_send`); a datagram is
+            // smaller (larger: EMSGSIZE)
             Some(FdKind::Sock(_)) => want.min(SOCK_PIECE),
             _ => want,
         })
@@ -1242,7 +1243,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
             data.len() as i64
         }
         Out::Done(k) => k as i64,
-        Out::Sock(id) => return sock_send(id, &data, want, None, false),
+        Out::Sock(id) => return sock_send(id, buf, data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
         Out::Group(path) => {
             let r = control_write(&path, &data);
@@ -3507,34 +3508,56 @@ fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> 
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, (len as usize).min(SOCK_PIECE)) else { return Res::Val(-EFAULT) };
     let to = if addr != 0 { get(addr, (alen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
-    sock_send(id, &data, len as usize, to, flags & crate::scm::MSG_DONTWAIT != 0)
+    sock_send(id, buf, data, len as usize, to, flags & crate::scm::MSG_DONTWAIT != 0)
 }
 
-/// Most bytes one attempt to send on a socket copies from the caller: TCP holds at most 64 KiB
-/// unacknowledged, a datagram is smaller (a larger one stays too large: EMSGSIZE).
+/// Most bytes one attempt to send on a socket copies from the caller at once; a datagram is
+/// smaller (a larger one stays too large: EMSGSIZE).
 const SOCK_PIECE: usize = 1 << 16;
 
-/// `write`/`sendto` on a socket: `data` is the piece copied from the caller (at most
-/// [`SOCK_PIECE`]) of the `want` bytes asked for. A blocking socket delivers everything, like
-/// Linux: what does not fit into the send window yet is sent after the peer's acknowledgement
-/// makes room (the call is continued, see [`Res::Partial`]; nothing fits: wait and repeat). A
-/// nonblocking socket returns what fit, or EAGAIN. A continued call reports the sum, also when
-/// the rest fails.
-fn sock_send(id: usize, data: &[u8], want: usize, to: Option<([u8; 4], u16)>, dontwait: bool) -> Res {
+/// `write`/`sendto` on a socket: `first` is the first piece copied from the caller's `buf` (at
+/// most [`SOCK_PIECE`]) of the `want` bytes asked for; the next pieces follow while the send window
+/// takes each one whole. A blocking socket delivers everything, like Linux: what does not fit into
+/// the window yet is sent after the peer's acknowledgement makes room (the call is continued, see
+/// [`Res::Partial`]; nothing fits: wait and repeat). A nonblocking socket returns what fit, or
+/// EAGAIN. A continued call reports the sum, also when the rest fails.
+fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>, dontwait: bool) -> Res {
     // read before the attempt: an acknowledgement that makes room right after still ends the wait
     let seen = crate::socket::gen(id);
-    let r = crate::socket::send(id, data, to);
+    let (sent, r) = send_pieces(id, buf, first, want, to);
     let blocking = !dontwait && !crate::socket::is_nonblock(id);
     let done = || with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64;
-    match r {
-        // a piece went out whole or in part: the window is full now, the rest waits for room
-        n if n > 0 && (n as usize) < want && blocking => Res::Partial(n as u64, Wait::Net(seen)),
-        n if n >= 0 => Res::Val(n + done()),
-        e if e == -crate::socket::EAGAIN && blocking => Res::Block(Wait::Net(seen)),
-        e => match done() {
+    match (sent, r) {
+        // pieces went out whole or in part: the window is full now, the rest waits for room
+        (n, _) if n > 0 && n < want && blocking => Res::Partial(n as u64, Wait::Net(seen)),
+        (n, _) if n > 0 => Res::Val(n as i64 + done()),
+        (_, e) if e == -crate::socket::EAGAIN && blocking => Res::Block(Wait::Net(seen)),
+        (_, e) => match done() {
             0 => Res::Val(e),
             d => Res::Val(d),
         },
+    }
+}
+
+/// Send `first`, then further pieces of the caller's `buf` as long as each one went out whole and
+/// less than `want` is sent (a datagram is one piece: it is sent whole or not at all). Returns the
+/// bytes sent and the result of the last attempt when it was an error (otherwise 0).
+fn send_pieces(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>) -> (usize, i64) {
+    let mut piece = first;
+    let mut sent = 0usize;
+    loop {
+        let r = crate::socket::send(id, &piece, to);
+        if r < 0 {
+            return (sent, r);
+        }
+        sent += r as usize;
+        if (r as usize) < piece.len() || sent >= want {
+            return (sent, 0);
+        }
+        match get(buf + sent as u64, (want - sent).min(SOCK_PIECE)) {
+            Some(next) => piece = next,
+            None => return (sent, -EFAULT),
+        }
     }
 }
 

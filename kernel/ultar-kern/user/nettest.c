@@ -274,10 +274,11 @@ static void echo_limits(void) {
 // One write of 512 KiB on a blocking TCP socket delivers everything (the send window holds 64 KiB:
 // the call waits for acknowledgements instead of stopping short or failing with EAGAIN), and the
 // other end receives every byte. Over the loopback to a child that reads.
-static int send_whole(void) {
-    enum { N = 512 * 1024, PORT = 47019 };
+// One write of `n` bytes on a blocking socket to a reader on loopback that starts reading after `pause_ms`:
+// everything arrives. With a pause the receive window (1 MiB) closes and opens again – the writer probes it.
+static int send_whole(int n, int pause_ms, int port) {
     int l = socket(AF_INET, SOCK_STREAM, 0), one = 1;
-    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(PORT)};
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
     inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
     setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     if (l < 0 || bind(l, (void *)&a, sizeof a) || listen(l, 1)) {
@@ -290,19 +291,22 @@ static int send_whole(void) {
         static char in[65536];
         long got = 0;
         ssize_t k;
+        usleep(pause_ms * 1000);
         while (s >= 0 && (k = read(s, in, sizeof in)) > 0) got += k;
-        _exit(got == N ? 0 : 1);
+        _exit(got == n ? 0 : 1);
     }
     close(l);
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    static char out[N];
-    memset(out, 'u', sizeof out);
-    ssize_t w = s >= 0 && connect(s, (void *)&a, sizeof a) == 0 ? write(s, out, N) : -1;
-    if (w != N) printf("       write: %zd of %d (%s)\n", w, N, w < 0 ? strerror(errno) : "short");
+    static char out[3 << 20];
+    memset(out, 'u', n);
+    double t0 = now_s();
+    ssize_t w = s >= 0 && connect(s, (void *)&a, sizeof a) == 0 ? write(s, out, n) : -1;
+    if (w != n) printf("       write: %zd of %d (%s)\n", w, n, w < 0 ? strerror(errno) : "short");
     if (s >= 0) close(s);
     int st = -1;
     waitpid(c, &st, 0);
-    return w == N && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    printf("       %d KiB, reader starts after %d ms: %.2f s\n", n >> 10, pause_ms, now_s() - t0);
+    return w == n && WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 
 static volatile sig_atomic_t alarms;
@@ -519,7 +523,8 @@ int main(int argc, char **argv) {
     }
 
     // 4c. a large blocking send goes out whole; the interval timer fires (ping needs both)
-    CHECK(send_whole(), "TCP: one write of 512 KiB on a blocking socket delivers everything");
+    CHECK(send_whole(512 << 10, 0, 47019), "TCP: one write of 512 KiB on a blocking socket delivers everything");
+    CHECK(send_whole(3 << 20, 1000, 47020), "TCP: 3 MiB to a reader that waits 1 s (window closes and opens again)");
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays

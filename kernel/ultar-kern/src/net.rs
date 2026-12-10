@@ -37,6 +37,11 @@ pub fn send_on(n: usize, frame: &[u8]) -> Result<(), String> {
     NET.lock().get_mut(n).ok_or_else(|| String::from("no such network interface"))?.send(frame)
 }
 
+/// Whether interface `n`'s send ring is full right now (`NetDev::tx_full`).
+pub fn tx_full(n: usize) -> bool {
+    NET.lock().get(n).is_some_and(|d| d.tx_full())
+}
+
 /// Interfaces with their own traffic counters (more share the last ones).
 const COUNTED: usize = 8;
 

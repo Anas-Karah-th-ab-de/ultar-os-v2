@@ -138,6 +138,12 @@ pub trait NetDev: Send {
     fn detached(&self) -> bool {
         false
     }
+    /// The send ring is full right now: a frame handed over would be refused. The network layer
+    /// keeps its packets for the next round (`socket::flush`) instead of losing them. A driver
+    /// that waits for a free slot itself answers `false`.
+    fn tx_full(&self) -> bool {
+        false
+    }
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
