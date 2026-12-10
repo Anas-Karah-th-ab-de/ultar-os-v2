@@ -28,7 +28,7 @@ release server.
 
 A build agent (script or AI session on the build machine) uploads like a person, through its own portal account:
 
-* Account `ultar-agent@code-craft.tech` (staff, department DEV), no password, only the right **“Ultar OS: upload
+* Own portal account of the agent (display name “Ultar Build-Agent”, staff, department DEV), no password, only the right **“Ultar OS: upload
   builds”**; login only with an API token (365 days). Created or renewed on the release server with
   `codecraft-platform/tools/deploy/ultar-agent.sh [token file]` (root; the token goes only into the file, 0600),
   blocked with `ultar-agent.sh --revoke`. On the build machine the token lives in `~/.config/ultar/portal-token`
