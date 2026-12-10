@@ -179,6 +179,7 @@ phone.ring.quiet.nobody = Nobody
 phone.ring.quiet.repeated = Repeat callers (15 min)
 phone.ring.quiet.everyone = All calls
 phone.ring.others = Also ring on my other devices
+phone.ring.vibrate = Vibrate when ringing
 phone.ring.blocked = Blocked numbers
 phone.ring.blocked.none = No number is blocked
 phone.ring.unblock = Unblock

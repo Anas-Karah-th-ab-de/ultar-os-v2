@@ -144,6 +144,31 @@ impl Call for Torch {
     type Reply = TorchReply;
 }
 
+/// `power.vibrate` – vibrates for `ms` milliseconds (at most [`VIBRATE_MAX_MS`]); `0` stops a
+/// running pulse and only asks whether the device can vibrate. Every pulse ends by itself, so
+/// a caller that goes away never leaves the motor running.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Vibrate {
+    /// Length of the pulse in milliseconds; `0`: stop (and ask).
+    pub ms: u32,
+}
+
+/// Longest pulse of [`Vibrate`]; longer wishes are cut.
+pub const VIBRATE_MAX_MS: u32 = 5_000;
+
+/// Answer to [`Vibrate`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct VibrateReply {
+    /// The device has a vibration motor.
+    pub present: bool,
+}
+
+impl Call for Vibrate {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "vibrate";
+    type Reply = VibrateReply;
+}
+
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
@@ -154,7 +179,9 @@ version_one!(
     PowerOff,
     ActionReply,
     Torch,
-    TorchReply
+    TorchReply,
+    Vibrate,
+    VibrateReply
 );
 
 impl Topic for PowerActions {

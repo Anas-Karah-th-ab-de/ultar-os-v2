@@ -1,6 +1,7 @@
-//! The torch's control file (camera light, `ultar_hal_system::torch`) for the power
-//! service: owner root, the configured group (the power service's, 819), mode `0660`. The
-//! power service has no other kernel rights; this is the one sysfs file it may write.
+//! The torch's control file (camera light, `ultar_hal_system::torch`) and the vibration
+//! motor's control files (`ultar_hal_system::vibrator`) for the power service: owner root,
+//! the configured group (the power service's, 819), mode `0660`. The power service has no
+//! other kernel rights; these are the only sysfs files it may write.
 //!
 //! Like the seat nodes, fail closed: only a regular file below the root's `sys/` whose
 //! owner is root is changed, mode first narrowed, then group, then the final mode.
@@ -26,11 +27,34 @@ pub enum Light {
 
 /// Gives the torch's control file below `root` to `group` (mode `0660`).
 pub fn apply_torch(root: &Path, group: u32) -> Light {
-    let Some(node) = ultar_hal_system::torch::find(root) else {
+    match ultar_hal_system::torch::find(root) {
+        Some(node) => give(root, &node.control(), group),
+        None => Light::None,
+    }
+}
+
+/// Gives the vibration motor's control files below `root` to `group` (mode `0660`). The
+/// worst outcome of the files is the answer (refused, failed, set, unchanged).
+pub fn apply_vibrator(root: &Path, group: u32) -> Light {
+    let Some(node) = ultar_hal_system::vibrator::find(root) else {
         return Light::None;
     };
-    let path = node.control();
-    let Ok(real) = fs::canonicalize(&path) else {
+    let rank = |l: &Light| match l {
+        Light::Refused => 3,
+        Light::Failed(_) => 2,
+        Light::Set => 1,
+        _ => 0,
+    };
+    node.controls()
+        .iter()
+        .map(|path| give(root, path, group))
+        .max_by_key(rank)
+        .unwrap_or(Light::Unchanged)
+}
+
+/// Gives `path` (a file below `root`'s `sys/`, owned by root) to `group` (mode `0660`).
+fn give(root: &Path, path: &Path, group: u32) -> Light {
+    let Ok(real) = fs::canonicalize(path) else {
         return Light::Refused;
     };
     let sys = fs::canonicalize(root.join("sys")).unwrap_or_else(|_| root.join("sys"));
@@ -52,14 +76,14 @@ pub fn apply_torch(root: &Path, group: u32) -> Light {
     }
 }
 
-/// One line for the program's report.
-pub fn report(light: &Light) -> Option<String> {
+/// One line for the program's report (`what`: `torch` or `vibrator`).
+pub fn report(what: &str, light: &Light) -> Option<String> {
     match light {
         Light::None => None,
-        Light::Unchanged => Some("torch unchanged".into()),
-        Light::Set => Some("torch set".into()),
-        Light::Refused => Some("torch refused".into()),
-        Light::Failed(e) => Some(format!("torch failed ({e})")),
+        Light::Unchanged => Some(format!("{what} unchanged")),
+        Light::Set => Some(format!("{what} set")),
+        Light::Refused => Some(format!("{what} refused")),
+        Light::Failed(e) => Some(format!("{what} failed ({e})")),
     }
 }
 
@@ -88,6 +112,33 @@ mod tests {
         } else {
             assert_eq!(got, Light::Refused);
         }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn both_files_of_an_led_vibrator_are_given_or_none() {
+        let root = std::env::temp_dir().join(format!("light-vib-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(apply_vibrator(&root, 819), Light::None);
+        let dir = root.join("sys/class/leds/vibrator");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("duration"), "0").unwrap();
+        fs::write(dir.join("activate"), "0").unwrap();
+        let me = fs::metadata(dir.join("duration")).unwrap().uid();
+        let got = apply_vibrator(&root, 819);
+        if me == 0 {
+            assert!(matches!(got, Light::Set | Light::Failed(_)), "{got:?}");
+            if got == Light::Set {
+                for f in ["duration", "activate"] {
+                    let m = fs::metadata(dir.join(f)).unwrap();
+                    assert_eq!((m.gid(), m.mode() & 0o7777), (819, 0o660), "{f}");
+                }
+                assert_eq!(apply_vibrator(&root, 819), Light::Unchanged);
+            }
+        } else {
+            assert_eq!(got, Light::Refused);
+        }
+        assert_eq!(report("vibrator", &Light::Set).as_deref(), Some("vibrator set"));
         let _ = fs::remove_dir_all(root);
     }
 }

@@ -36,6 +36,8 @@ pub struct FakePort {
     pub blocked: Vec<String>,
     /// The ring settings cannot be asked.
     pub ring_down: bool,
+    /// The device has a vibration motor.
+    pub can_vibrate: bool,
 }
 
 impl CallPort for FakePort {
@@ -69,11 +71,15 @@ impl CallPort for FakePort {
 
     fn ring_settings(
         &mut self,
-    ) -> Result<(ultar_bus::messages::call::PhonePrefs, Vec<String>), PortError> {
+    ) -> Result<(ultar_bus::messages::call::PrefsReply, Vec<String>), PortError> {
         if self.ring_down {
             return Err(PortError::Unreachable);
         }
-        Ok((self.prefs, self.blocked.clone()))
+        let kept = ultar_bus::messages::call::PrefsReply {
+            prefs: self.prefs,
+            can_vibrate: self.can_vibrate,
+        };
+        Ok((kept, self.blocked.clone()))
     }
 }
 

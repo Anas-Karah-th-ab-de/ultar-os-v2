@@ -5,7 +5,8 @@
 //!
 //! Whether a call rings: never with [`RingTone::Silent`]; while "Do not disturb" is on only as
 //! [`QuietCalls`] says (a call always shows). The decision is [`rings`], the "same number again
-//! within 15 minutes" test is [`repeated`].
+//! within 15 minutes" test is [`repeated`]; whether it vibrates is [`vibrates`] (the pulses are
+//! `crate::buzz`).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use std::fs::{self, File, OpenOptions};
@@ -87,12 +88,9 @@ pub fn sample(tone: RingTone, n: u64) -> i16 {
     0
 }
 
-/// Whether a ringing call makes a sound: never with the silent tone; while "Do not disturb"
-/// is on only as `prefs.quiet` says (`repeated`: the same number called within 15 minutes).
-pub fn rings(prefs: &PhonePrefs, do_not_disturb: bool, repeated: bool) -> bool {
-    if prefs.tone == RingTone::Silent {
-        return false;
-    }
+/// Whether a ringing call may make itself felt at all: always, while "Do not disturb" is on
+/// only as `prefs.quiet` says (`repeated`: the same number called within 15 minutes).
+pub fn rings_through(prefs: &PhonePrefs, do_not_disturb: bool, repeated: bool) -> bool {
     if !do_not_disturb {
         return true;
     }
@@ -101,6 +99,17 @@ pub fn rings(prefs: &PhonePrefs, do_not_disturb: bool, repeated: bool) -> bool {
         QuietCalls::Repeated => repeated,
         QuietCalls::Everyone => true,
     }
+}
+
+/// Whether a ringing call makes a sound: never with the silent tone, else [`rings_through`].
+pub fn rings(prefs: &PhonePrefs, do_not_disturb: bool, repeated: bool) -> bool {
+    prefs.tone != RingTone::Silent && rings_through(prefs, do_not_disturb, repeated)
+}
+
+/// Whether a ringing call vibrates (on a device with a motor): when the person wants it, with
+/// every tone (the silent one too), and [`rings_through`].
+pub fn vibrates(prefs: &PhonePrefs, do_not_disturb: bool, repeated: bool) -> bool {
+    prefs.vibrate && rings_through(prefs, do_not_disturb, repeated)
 }
 
 /// Digits of a number (and a leading `+`): how two numbers are compared here.
@@ -281,6 +290,7 @@ pub fn load(path: &Path) -> PhonePrefs {
                 }
             }
             Some(("others", v)) => p.other_devices = v != "0",
+            Some(("vibrate", v)) => p.vibrate = v != "0",
             _ => {}
         }
     }
@@ -290,10 +300,11 @@ pub fn load(path: &Path) -> PhonePrefs {
 /// Keeps `prefs` in `path` (mode 0600, written beside it and renamed).
 pub fn save(path: &Path, prefs: &PhonePrefs) -> io::Result<()> {
     let text = format!(
-        "{HEADER}\ntone={}\nquiet={}\nothers={}\n",
+        "{HEADER}\ntone={}\nquiet={}\nothers={}\nvibrate={}\n",
         word(prefs.tone),
         quiet_word(prefs.quiet),
-        u8::from(prefs.other_devices)
+        u8::from(prefs.other_devices),
+        u8::from(prefs.vibrate)
     );
     let tmp = path.with_extension("tmp");
     let mut file = OpenOptions::new()

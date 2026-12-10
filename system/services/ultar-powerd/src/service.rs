@@ -8,7 +8,7 @@ use ultar_bus::messages::init::{Power as InitPower, PowerAction};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::power::{
     ActionOutcome, ActionReply, PowerActions, PowerOff, PowerState, Restart, Suspend, Torch,
-    TorchReply, SERVICE,
+    TorchReply, Vibrate, VibrateReply, SERVICE,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
@@ -41,6 +41,8 @@ pub struct PowerService {
     busy: Arc<AtomicBool>,
     /// The torch and its last state (the Samsung control cannot be read back).
     torch: (Option<ultar_hal_system::torch::TorchNode>, bool),
+    /// The vibration motor (every pulse ends by itself in the kernel).
+    vibrator: Option<ultar_hal_system::vibrator::VibratorNode>,
 }
 
 /// Which action of the menu.
@@ -86,8 +88,10 @@ impl PowerService {
             needs_admin: false,
         };
         let torch = (ultar_hal_system::torch::find(hal.root()), false);
+        let vibrator = ultar_hal_system::vibrator::find(hal.root());
         Self {
             torch,
+            vibrator,
             hal,
             access,
             signed_in: 0,
@@ -149,6 +153,25 @@ impl PowerService {
         }
         let on = ultar_hal_system::torch::is_on(node).unwrap_or(*last);
         let _ = request.reply(&TorchReply { present: true, on });
+    }
+
+    /// `power.vibrate`: whoever the bus lets call it (the call service while a call rings).
+    /// The bus policy is the gate; a pulse is short and ends by itself, so no further right is
+    /// asked (the power menu's right `power.system` would also allow restarting).
+    fn vibrate(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Ok(v) = request.decode::<Vibrate>() else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        };
+        let Some(node) = self.vibrator.as_ref() else {
+            let _ = request.reply(&VibrateReply::default());
+            return;
+        };
+        let ms = v.ms.min(ultar_bus::messages::power::VIBRATE_MAX_MS);
+        if ultar_hal_system::vibrator::pulse(node, ms).is_err() {
+            bus.log(Record::new(Level::Warn, "powerd.vibrate_failed"));
+        }
+        let _ = request.reply(&VibrateReply { present: true });
     }
 
     fn act(&mut self, request: IncomingRequest, action: Action, bus: &Bus<'_, Self>) {
@@ -255,6 +278,9 @@ impl Service for PowerService {
         // The three calls carry no fields; a payload that is not theirs is refused.
         if request.method() == Torch::METHOD {
             return self.torch(request, bus);
+        }
+        if request.method() == Vibrate::METHOD {
+            return self.vibrate(request, bus);
         }
         let (action, valid) = match request.method() {
             m if m == Suspend::METHOD => (Action::Suspend, request.decode::<Suspend>().is_ok()),

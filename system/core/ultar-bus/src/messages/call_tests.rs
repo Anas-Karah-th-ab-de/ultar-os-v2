@@ -147,12 +147,19 @@ fn prefs_and_the_blocked_list_round_trip() {
             tone: RingTone::Digital,
             quiet: QuietCalls::Everyone,
             other_devices: false,
+            vibrate: false,
         },
     };
     assert_eq!(decode::<SetPrefs>(&encode(&p).unwrap()).unwrap(), p);
     assert_eq!(PhonePrefs::default().tone, RingTone::Classic);
     assert_eq!(PhonePrefs::default().quiet, QuietCalls::Repeated);
     assert!(PhonePrefs::default().other_devices);
+    assert!(PhonePrefs::default().vibrate);
+    let r = PrefsReply {
+        prefs: p.prefs,
+        can_vibrate: true,
+    };
+    assert_eq!(decode::<PrefsReply>(&encode(&r).unwrap()).unwrap(), r);
     let b = BlockedReply {
         numbers: vec!["0955".into(), "+963115".into()],
     };

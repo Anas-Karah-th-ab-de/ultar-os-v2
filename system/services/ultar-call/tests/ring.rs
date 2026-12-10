@@ -1,6 +1,7 @@
 //! How calls ring, over a real bus: the preferences are kept, a ringing call plays the tone
 //! until it is answered, "Do not disturb" holds the tone back as the preferences say, the
-//! blocked numbers can be listed and set free (OFFEN-PLAN 11.11).
+//! blocked numbers can be listed and set free, a ringing call vibrates through the power
+//! service while it rings (OFFEN-PLAN 11.11).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,8 @@ use ultar_bus::messages::call::{
     Answer, Block, Blocked, CallState, Cellular, Decline, Others, PhonePrefs, Prefs, QuietCalls,
     RingTest, RingTone, SetPrefs, Ultar, Way,
 };
+use ultar_bus::messages::power::{Vibrate, VibrateReply};
+use ultar_call::buzz::{FEEDBACK_MS, PULSE_MS};
 use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_call::fake::{FakeAudio, FakeControl, FakeLine, ManualClock};
@@ -156,14 +159,17 @@ fn a_ringing_call_plays_the_tone_until_it_is_answered() {
 fn preferences_are_kept_and_do_not_disturb_holds_the_tone_back() {
     let r = rig("quiet");
     wait_state(&r.app, |s| s.lines.ultar == Ultar::Ready);
-    assert_eq!(r.app.call(&Prefs, WAIT).unwrap(), PhonePrefs::default());
+    let kept = r.app.call(&Prefs, WAIT).unwrap();
+    assert_eq!(kept.prefs, PhonePrefs::default());
+    assert!(!kept.can_vibrate, "no power service: no motor");
     let quiet = PhonePrefs {
         tone: RingTone::Soft,
         quiet: QuietCalls::Nobody,
         other_devices: false,
+        vibrate: false,
     };
     r.app.call(&SetPrefs { prefs: quiet }, WAIT).unwrap();
-    assert_eq!(r.app.call(&Prefs, WAIT).unwrap(), quiet);
+    assert_eq!(r.app.call(&Prefs, WAIT).unwrap().prefs, quiet);
     assert_eq!(ultar_call::ring::load(&r.dir.join("call-prefs")), quiet);
     // "Do not disturb" on: the call shows, the tone stays off
     let settings =
@@ -239,4 +245,78 @@ fn a_ring_test_plays_and_blocked_numbers_can_be_set_free() {
     let list = r.app.call(&Blocked, WAIT).unwrap().numbers;
     assert_eq!(list.len(), 1);
     assert!(!list.iter().any(|n| n == "0955"));
+}
+
+/// A power service with a motor: records every `power.vibrate` it gets.
+fn motor(r: &Rig) -> Arc<Mutex<Vec<u32>>> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let power = Client::connect(&r.dir.join("bus.sock"), ClientOptions::named("powerd")).unwrap();
+    let endpoint = power.register("power").unwrap();
+    let s = seen.clone();
+    let stop = r.stop.clone();
+    thread::spawn(move || {
+        let _power = power;
+        while !stop.load(Ordering::SeqCst) {
+            match endpoint.recv_timeout(Duration::from_millis(20)) {
+                Ok(request) => {
+                    let _ = request.respond::<Vibrate>(|v| {
+                        s.lock().unwrap().push(v.ms);
+                        Ok(VibrateReply { present: true })
+                    });
+                }
+                Err(ultar_bus::BusError::Timeout) => {}
+                Err(_) => break,
+            }
+        }
+    });
+    seen
+}
+
+fn pulses(seen: &Arc<Mutex<Vec<u32>>>, ms: u32) -> usize {
+    seen.lock().unwrap().iter().filter(|m| **m == ms).count()
+}
+
+#[test]
+fn a_ringing_call_vibrates_until_it_is_answered_and_turning_it_on_is_felt() {
+    let r = rig("vibrate");
+    let seen = motor(&r);
+    wait_state(&r.app, |s| s.lines.ultar == Ultar::Ready);
+    assert!(r.app.call(&Prefs, WAIT).unwrap().can_vibrate);
+    // the silent tone still vibrates
+    let silent = PhonePrefs {
+        tone: RingTone::Silent,
+        ..PhonePrefs::default()
+    };
+    r.app.call(&SetPrefs { prefs: silent }, WAIT).unwrap();
+    r.line.ring(Way::Cellular(1), "0933", None);
+    let st = wait_state(&r.app, |s| s.calls.len() == 1);
+    let start = Instant::now();
+    while pulses(&seen, PULSE_MS) == 0 && start.elapsed() < WAIT {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(pulses(&seen, PULSE_MS), 1, "{:?}", seen.lock().unwrap());
+    assert!(!sounding(&r), "the silent tone sounds");
+    r.app
+        .call(
+            &Answer {
+                id: st.calls[0].id,
+                others: Others::Hold,
+            },
+            WAIT,
+        )
+        .unwrap();
+    let start = Instant::now();
+    while seen.lock().unwrap().last() != Some(&0) && start.elapsed() < WAIT {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(seen.lock().unwrap().last(), Some(&0), "the pulse is not cut");
+    // off, then on again: one short pulse to feel it
+    let off = PhonePrefs {
+        vibrate: false,
+        ..silent
+    };
+    r.app.call(&SetPrefs { prefs: off }, WAIT).unwrap();
+    assert_eq!(pulses(&seen, FEEDBACK_MS), 0);
+    r.app.call(&SetPrefs { prefs: silent }, WAIT).unwrap();
+    assert_eq!(pulses(&seen, FEEDBACK_MS), 1);
 }

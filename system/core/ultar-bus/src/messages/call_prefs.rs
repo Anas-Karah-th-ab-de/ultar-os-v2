@@ -67,6 +67,9 @@ pub struct PhonePrefs {
     pub quiet: QuietCalls,
     /// A ringing call also rings on the person's paired devices that may carry calls.
     pub other_devices: bool,
+    /// A ringing call also vibrates (on a device with a vibration motor; with every tone,
+    /// the silent one too, and through "Do not disturb" only as [`Self::quiet`] says).
+    pub vibrate: bool,
 }
 
 impl Default for PhonePrefs {
@@ -75,6 +78,7 @@ impl Default for PhonePrefs {
             tone: RingTone::Classic,
             quiet: QuietCalls::Repeated,
             other_devices: true,
+            vibrate: true,
         }
     }
 }
@@ -82,6 +86,16 @@ impl Default for PhonePrefs {
 /// `call.prefs` – how calls ring here.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Prefs;
+
+/// Answer to [`Prefs`]: how calls ring and what this device can do.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PrefsReply {
+    /// How calls ring.
+    pub prefs: PhonePrefs,
+    /// The device has a vibration motor (the power service said so): only then the phone
+    /// offers [`PhonePrefs::vibrate`].
+    pub can_vibrate: bool,
+}
 
 /// `call.set_prefs` – change how calls ring here (kept by the call service).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -109,7 +123,11 @@ pub struct BlockedReply {
     pub numbers: Vec<String>,
 }
 
+// Version 2: `PhonePrefs::vibrate` and the answer `PrefsReply` (10.12.2026).
 impl Message for PhonePrefs {
+    const VERSION: u16 = 2;
+}
+impl Message for PrefsReply {
     const VERSION: u16 = 1;
 }
 impl Message for BlockedReply {
@@ -117,9 +135,9 @@ impl Message for BlockedReply {
 }
 
 macro_rules! calls {
-    ($($call:ident => $method:literal, $reply:ident;)*) => {$(
+    ($($call:ident => $method:literal, $reply:ident, $version:literal;)*) => {$(
         impl Message for $call {
-            const VERSION: u16 = 1;
+            const VERSION: u16 = $version;
         }
         impl Call for $call {
             const SERVICE: &'static str = SERVICE;
@@ -130,8 +148,8 @@ macro_rules! calls {
 }
 
 calls! {
-    Prefs => "prefs", PhonePrefs;
-    SetPrefs => "set_prefs", Done;
-    RingTest => "ring_test", Done;
-    Blocked => "blocked", BlockedReply;
+    Prefs => "prefs", PrefsReply, 2;
+    SetPrefs => "set_prefs", Done, 2;
+    RingTest => "ring_test", Done, 1;
+    Blocked => "blocked", BlockedReply, 1;
 }

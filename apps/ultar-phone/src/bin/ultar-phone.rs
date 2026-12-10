@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ultar_bus::messages::call::{CallPicture, CallState, LogEntry, PhonePrefs};
+use ultar_bus::messages::call::{CallPicture, CallState, LogEntry, PrefsReply};
 use ultar_bus::messages::contacts::{Changed as ContactsChanged, Contact};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
@@ -195,7 +195,7 @@ impl CallPort for Port {
         }
     }
 
-    fn ring_settings(&mut self) -> Result<(PhonePrefs, Vec<String>), PortError> {
+    fn ring_settings(&mut self) -> Result<(PrefsReply, Vec<String>), PortError> {
         match self {
             Port::Bus(p) => p.ring_settings(),
             Port::Unreachable => Err(PortError::Unreachable),

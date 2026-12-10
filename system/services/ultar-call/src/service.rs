@@ -3,6 +3,7 @@
 //! (retained) whenever it changed. Lines are polled every `tick` while waiting for requests.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+use crate::buzz::Buzzer;
 use crate::emergency;
 use crate::mesh_relay::MeshRelay;
 use crate::ring::{self, OpenSink, Ringer};
@@ -13,9 +14,10 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::call::{
     self as contract, Answer, Block, Blocked, BlockedReply, CallError, CallState, ClearLog,
     Decline, Dial, DialReply, Direction, Done, Dtmf, Emergency, Forget, Hangup, Hold, Log,
-    LogReply, Mute, NextCamera, Phase, PhonePrefs, Prefs, RingTest, RingTone, SendText, SetOutput,
-    SetPrefs, SetVideo, Share, Snapshot, Way,
+    LogReply, Mute, NextCamera, Phase, PhonePrefs, Prefs, PrefsReply, RingTest, RingTone, SendText,
+    SetOutput, SetPrefs, SetVideo, Share, Snapshot, Way,
 };
+use ultar_bus::messages::power::Vibrate;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::messages::sysdialog::{
     AskPermission, Decision, Permission, CALL_TIMEOUT_MS, MAX_APP_NAME,
@@ -28,12 +30,16 @@ use ultar_bus::{
 pub const DEFAULT_TICK: Duration = Duration::from_millis(50);
 /// The setting "Do not disturb" (a ringing call then rings only as `call.prefs` says).
 pub const DND_KEY: &str = "notifications.do_not_disturb";
+/// How long a pulse of the vibration motor waits for the power service.
+const MOTOR_WAIT: Duration = Duration::from_millis(150);
 
 /// How calls ring here: the preferences, where they are kept, the ringer, "Do not disturb".
 struct Ring {
     prefs: PhonePrefs,
     path: Option<PathBuf>,
     ringer: Ringer,
+    /// The vibration of a ringing call (`power.vibrate`).
+    buzzer: Buzzer,
     dnd: bool,
     /// The ringing call the ringer decided about (a new ringing call is decided again).
     call: Option<u32>,
@@ -95,6 +101,16 @@ fn emergency_dial(s: &mut Session, number: &str) -> Result<u32, CallError> {
     s.dial(&dial(1)).or_else(|_| s.dial(&dial(2)))
 }
 
+/// The vibration motor through the power service (`power.vibrate`): whether the device has
+/// one, `None` when the power service did not answer.
+fn motor(bus: &Client) -> impl FnMut(u32) -> Option<bool> + '_ {
+    move |ms| {
+        bus.call(&Vibrate { ms }, MOTOR_WAIT)
+            .ok()
+            .map(|r| r.present)
+    }
+}
+
 /// Two states differ in something other than the clock.
 fn differs(a: &CallState, b: &CallState) -> bool {
     let mut a = a.clone();
@@ -124,6 +140,7 @@ impl Service {
                 prefs: PhonePrefs::default(),
                 path: None,
                 ringer: Ringer::new(None),
+                buzzer: Buzzer::default(),
                 dnd: false,
                 call: None,
             },
@@ -147,6 +164,11 @@ impl Service {
     /// True while a ringtone plays (or would, without a sound server).
     pub fn ringing(&self) -> bool {
         self.ring.ringer.playing()
+    }
+
+    /// True while a ringing call vibrates (pulses go to the power service).
+    pub fn buzzing(&self) -> bool {
+        self.ring.buzzer.buzzing()
     }
 
     /// Lets the call be offered to, answered on and carried over the person's other devices.
@@ -218,6 +240,11 @@ impl Service {
                 } else {
                     self.ring.ringer.stop();
                 }
+                if ring::vibrates(&self.ring.prefs, self.ring.dnd, again) {
+                    self.ring.buzzer.start(now);
+                } else {
+                    self.ring.buzzer.stop(&mut motor(&self.bus));
+                }
             }
             Some(_) => {}
             None => {
@@ -226,15 +253,20 @@ impl Service {
                 if !self.ring.ringer.testing() || !calls.is_empty() {
                     self.ring.ringer.stop();
                 }
+                self.ring.buzzer.stop(&mut motor(&self.bus));
             }
         }
         self.ring.ringer.pump(now);
+        self.ring.buzzer.pump(now, &mut motor(&self.bus));
     }
 
     /// `call.set_prefs`: kept at once; a ringing call keeps its tone.
     fn set_prefs(&mut self, prefs: PhonePrefs) -> Result<(), CallError> {
         if let Some(path) = &self.ring.path {
             ring::save(path, &prefs).map_err(|_| CallError::Backend)?;
+        }
+        if prefs.vibrate && !self.ring.prefs.vibrate {
+            self.ring.buzzer.feedback(&mut motor(&self.bus));
         }
         self.ring.prefs = prefs;
         Ok(())
@@ -370,7 +402,8 @@ impl Service {
             }
             "prefs" => {
                 let prefs = self.ring.prefs;
-                request.respond::<Prefs>(|_| Ok(prefs))
+                let can_vibrate = self.ring.buzzer.present(&mut motor(&self.bus));
+                request.respond::<Prefs>(|_| Ok(PrefsReply { prefs, can_vibrate }))
             }
             "set_prefs" => match request.decode::<SetPrefs>() {
                 Ok(p) => {

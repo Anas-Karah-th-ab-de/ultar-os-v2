@@ -7,7 +7,8 @@ use std::time::Duration;
 use ultar_bus::messages::init::{Power as InitPower, PowerAction, PowerReply};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::power::{
-    ActionOutcome, PowerActions, PowerOff, PowerSource, PowerState, Restart, Suspend,
+    ActionOutcome, PowerActions, PowerOff, PowerSource, PowerState, Restart, Suspend, Vibrate,
+    VibrateReply,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
@@ -46,9 +47,13 @@ subscribe = ["power.state", "power.actions"]
 [[rule]]
 identity = "app.sneaky"
 call = ["power.off"]
+
+[[rule]]
+identity = "system.calld"
+call = ["power.vibrate"]
 "#;
 
-const IDS: [&str; 7] = [
+const IDS: [&str; 8] = [
     "system.powerd",
     "system.init",
     "system.lock",
@@ -56,6 +61,7 @@ const IDS: [&str; 7] = [
     "system.sessiond",
     "system.shell",
     "app.sneaky",
+    "system.calld",
 ];
 
 #[derive(Default)]
@@ -289,4 +295,45 @@ fn a_hanging_dialog_answers_busy_to_others_and_a_crash_leaves_nothing_half_done(
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(outcome(&shell, &Restart {}), ActionOutcome::Done);
     assert_eq!(again.terminate(), Some(0));
+}
+
+#[test]
+fn the_call_service_pulses_the_motor_and_others_may_not() {
+    let s = setup("vibrate", true, false);
+    put(&s.root, "sys/class/timed_output/vibrator/enable", "0");
+    let mut daemon = start(&s);
+    let calld = s.world.client("system.calld");
+    let enable = s.root.join("sys/class/timed_output/vibrator/enable");
+    assert_eq!(
+        call(&calld, &Vibrate { ms: 1000 }).unwrap(),
+        VibrateReply { present: true }
+    );
+    assert_eq!(std::fs::read_to_string(&enable).unwrap(), "1000");
+    // a wish beyond the longest pulse is cut, 0 stops
+    call(&calld, &Vibrate { ms: u32::MAX }).unwrap();
+    assert_eq!(std::fs::read_to_string(&enable).unwrap(), "5000");
+    call(&calld, &Vibrate { ms: 0 }).unwrap();
+    assert_eq!(std::fs::read_to_string(&enable).unwrap(), "0");
+    // the shell and apps are not routed
+    for who in ["system.shell", "app.sneaky"] {
+        let other = s.world.client(who);
+        assert!(matches!(
+            other.call(&Vibrate { ms: 500 }, Duration::from_secs(5)),
+            Err(BusError::Remote(ErrorCode::PermissionDenied))
+        ));
+    }
+    assert_eq!(std::fs::read_to_string(&enable).unwrap(), "0");
+    assert_eq!(daemon.terminate(), Some(0));
+}
+
+#[test]
+fn without_a_motor_vibrate_says_so() {
+    let s = setup("novibrate", true, false);
+    let mut daemon = start(&s);
+    let calld = s.world.client("system.calld");
+    assert_eq!(
+        call(&calld, &Vibrate { ms: 0 }).unwrap(),
+        VibrateReply { present: false }
+    );
+    assert_eq!(daemon.terminate(), Some(0));
 }
