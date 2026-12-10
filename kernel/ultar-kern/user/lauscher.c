@@ -1,12 +1,22 @@
-// Testdienst für den Angriffstest: TCP 8080 und UDP 8081 antworten „hallo“ (nur erreichbar, wenn die Brandmauer es erlaubt)
+// Testdienst für den Angriffstest (tools/kern-test/angriff-test.sh): TCP 8080 und UDP 8081 antworten „hallo“
+// (nur erreichbar, wenn die Brandmauer es erlaubt).
+//   lauscher                  nur der Dienst
+//   lauscher <p1> <p2>        die ganze Gastseite des Angriffstests: Port 8080 nur für Benutzer 4242 öffnen (der
+//                             Dienst läuft als root und bleibt dadurch unsichtbar), Dienst starten; nach <p1> s 8080
+//                             für alle öffnen („PHASE2“), nach weiteren <p2> s Speicher, Sicherheit und Brandmauer
+//                             zeigen, Dienst beenden, „KERN-42-LEBT“ – ohne Shell im Abbild
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <signal.h>
-int main(int argc, char **argv) {
+
+static int serve(void) {
   int t = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0), on = 1;
   setsockopt(t, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
   struct sockaddr_in a = {AF_INET, htons(8080), {0}};
@@ -23,4 +33,41 @@ int main(int argc, char **argv) {
     if (p[1].revents & POLLIN) { char b[512]; struct sockaddr_in v; socklen_t l = sizeof v;
       int k = recvfrom(u, b, sizeof b, 0, (void *)&v, &l); if (k >= 0) sendto(u, "hallo\n", 6, 0, (void *)&v, l); }
   }
+}
+
+// the first `lines` lines of a file (-1: all)
+static void show(const char *path, int lines) {
+  char b[256];
+  FILE *f = fopen(path, "r");
+  while (f && lines-- != 0 && fgets(b, sizeof b, f)) fputs(b, stdout);
+  if (f) fclose(f);
+  fflush(stdout);
+}
+
+// a rule for the firewall: the file is written as a whole and applied when it is closed
+static void rule(const char *r) {
+  int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
+  if (fd < 0 || write(fd, r, strlen(r)) != (ssize_t)strlen(r)) printf("FEHLER Brandmauer: %s", r);
+  if (fd >= 0) close(fd);
+}
+
+int main(int argc, char **argv) {
+  if (argc < 3) return serve();
+  int p1 = atoi(argv[1]), p2 = atoi(argv[2]);
+  show("/proc/meminfo", 2);
+  rule("offen 8080 nutzer 4242\n");
+  show("/proc/ultar/firewall", -1);
+  pid_t d = fork();
+  if (d == 0) _exit(serve());
+  sleep(p1);
+  rule("offen 8080\n");
+  printf("PHASE2\n"); fflush(stdout);
+  sleep(p2);
+  show("/proc/meminfo", 2);
+  show("/proc/ultar/sicherheit", -1);
+  show("/proc/ultar/firewall", -1);
+  kill(d, SIGKILL);
+  waitpid(d, 0, 0);
+  printf("KERN-%d-LEBT\n", 6 * 7); fflush(stdout);
+  return 0;
 }

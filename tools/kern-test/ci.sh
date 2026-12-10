@@ -41,6 +41,8 @@
 #       password auth rejected, sequential and parallel sessions,
 #   5i. network isolation of cells (zell-netz-e2e.sh, ZELL-NETZ: ALLES OK): own loopback per network namespace,
 #       the "internet only" barrier, PR_SET_PDEATHSIG,
+#   5i2. attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; ANGRIFF=0 skips it): port scan,
+#       broken frames, ARP/SYN/RST floods from a Linux network namespace; closed stays invisible, opened stays reachable,
 #   5j. single files in a cell's view and chown inside a cell (zell-bind-e2e.sh, ZELL-BIND: ALLES OK): binds
 #       of device nodes, files and socket nodes onto files, mount points stay (EBUSY), the right CELL_CHOWN,
 #   5k. what programs of other systems need (fremd-kern.sh, FREMD-KERN: ALLES OK): execve resets caught
@@ -312,6 +314,24 @@ else
     echo "ok    ZELL-NETZ: ALLES OK ($(grep -c '^ok ' "$ZLOG.out") checks)"
   else
     echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out"; exit 1
+  fi
+fi
+# Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
+# a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
+# and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port
+# stays reachable, memory stays stable. About 4 minutes; root or sudo without a password for the bridge (QEMU runs
+# as the caller). ANGRIFF=0 skips it; without sudo it is skipped locally and fails in the CI.
+if [ "${ANGRIFF:-1}" = 0 ]; then
+  echo "skip  ANGRIFF (ANGRIFF=0)"
+elif ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; } || ! command -v ip >/dev/null; then
+  if [ -n "${CI:-}" ]; then echo "FAIL  ANGRIFF (needs root or sudo -n and iproute2)"; exit 1; fi
+  echo "skip  ANGRIFF (no root, sudo -n or ip)"
+else
+  ALOG="${ANGRIFF_LOG:-$(mktemp)}"
+  if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" timeout 900 bash tools/kern-test/angriff-test.sh > "$ALOG" 2>&1 && grep -q "^ANGRIFF: ALLES OK" "$ALOG"; then
+    grep -E "^OK " "$ALOG"; echo "ok    ANGRIFF: ALLES OK"
+  else
+    echo "FAIL  ANGRIFF"; tail -40 "$ALOG"; exit 1
   fi
 fi
 # Single files in a cell's view and chown inside a cell (zell-bind-e2e.sh): device nodes, a file and a socket

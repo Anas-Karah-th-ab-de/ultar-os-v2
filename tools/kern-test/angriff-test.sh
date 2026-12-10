@@ -1,45 +1,55 @@
 #!/bin/bash
 # Angriffsfläche des Ultar-Kerns prüfen: Kern in QEMU (tap-Netz), Angreifer im Linux-Namensraum.
-# Phase 1 (Brandmauer zu, Dienst lauscht auf 8080/8081): Portscan aller 65535 Ports, UDP/Ping, 30 000 kaputte
-#   Rahmen, ARP-Flut, SYN-Flut → nichts darf erreichbar sein, der Kern darf nicht abstürzen.
-# Phase 2 (Port 8080 geöffnet): echte Verbindung geht, SYN-Flut auf den offenen Port, blind eingeschleuste RSTs
-#   → der Dienst bleibt erreichbar. Danach: Speicher stabil, Kern antwortet.
-#   sudo tools/kern-test/angriff-test.sh
+# Gastseite: lauscher <p1> <p2> (kernel/ultar-kern/user/lauscher.c), ohne Shell im Abbild.
+# Phase 1 (Port 8080 nur für Benutzer 4242 offen, der Dienst lauscht als root auf 8080/8081): Portscan aller
+#   65535 Ports, UDP/Ping, 15 000 kaputte Rahmen, ARP-Flut, SYN-Flut → nichts darf erreichbar sein (auch nicht der
+#   Port, der nur für einen anderen Benutzer offen ist), der Kern darf nicht abstürzen.
+# Phase 2 (Port 8080 für alle geöffnet): echte Verbindung geht, SYN-Flut auf den offenen Port, blind eingeschleuste
+#   RSTs → der Dienst bleibt erreichbar. Danach: Speicher stabil, Kern antwortet.
+#   tools/kern-test/angriff-test.sh   (als root oder mit sudo ohne Passwort: Brücke, tap und Namensraum des
+#   Angreifers; QEMU selbst läuft als der Aufrufer). IMG=<ESP-Abbild> (sonst baut scripts/build-kern.sh eins).
+#   Urteil: „ANGRIFF: ALLES OK“; ci.sh ruft es auf (ANGRIFF=0 überspringt es). Dauer etwa 4 Minuten.
 set -u
-R=$(cd "$(dirname "$0")/../.." && pwd); cd $R
-T=/tmp/angriff; rm -rf $T; mkdir -p $T
-A0="ip netns exec uvk1 python3 $R/tools/kern-test/angriff.py"
+R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R"
+if [ "$(id -u)" = 0 ]; then S=""; else S="sudo -n"; fi
+IMG="${IMG:-}"
+if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null || exit 1; IMG=out/ultar-kern-esp.img; fi
+T=$(mktemp -d "${TMPDIR:-/tmp}/angriff.XXXXXX")
+A0="$S ip netns exec uvk1 python3 -I $R/tools/kern-test/angriff.py"
 A() { local t=$(date +%s); $A0 "$@"; echo "$(( $(date +%s) - t )) s  $*" >> $T/zeiten.txt; }
-ab() { ip netns pids uvk1 2>/dev/null | xargs -r kill -9; ip netns del uvk1 2>/dev/null; ip link del v-uvk1 2>/dev/null; ip link del uvkbr 2>/dev/null; ip link del uvktap 2>/dev/null; true; }
-ab; trap ab EXIT
-ip link add uvkbr type bridge; ip link set uvkbr up
-ip tuntap add uvktap mode tap; ip link set uvktap master uvkbr up
-ip netns add uvk1; ip link add v-uvk1 type veth peer name e0 netns uvk1; ip link set v-uvk1 master uvkbr up
-ip -n uvk1 addr add 10.79.0.1/24 dev e0; ip -n uvk1 link set e0 up; ip -n uvk1 link set lo up
+ab() { $S ip netns pids uvk1 2>/dev/null | xargs -r $S kill -9; $S ip netns del uvk1 2>/dev/null; $S ip link del v-uvk1 2>/dev/null; $S ip link del uvkbr 2>/dev/null; $S ip link del uvktap 2>/dev/null; true; }
+ende() { ab; [ -n "${Q:-}" ] && kill "$Q" 2>/dev/null; rm -rf "$T"; }
+ab; trap ende EXIT
+$S ip link add uvkbr type bridge && $S ip link set uvkbr up || { echo "ANGRIFF: FEHLER (keine Brücke – root oder sudo -n nötig)"; exit 1; }
+# the tap belongs to the caller: QEMU needs no root
+$S ip tuntap add uvktap mode tap user "$(id -u)"; $S ip link set uvktap master uvkbr up
+$S ip netns add uvk1; $S ip link add v-uvk1 type veth peer name e0 netns uvk1; $S ip link set v-uvk1 master uvkbr up
+$S ip -n uvk1 addr add 10.79.0.1/24 dev e0; $S ip -n uvk1 link set e0 up; $S ip -n uvk1 link set lo up
 ok=0; fehl=0
 c() { if eval "$2"; then echo "OK      $1"; ok=$((ok+1)); else echo "FEHLER  $1"; fehl=$((fehl+1)); fi; }
 j() { python3 -c "import json,sys;d=json.load(open('$1'));print($2)"; }
 
-# Kern-Seite: Dienst starten, Speicher vorher, Phase-1-Zeit, Port öffnen, Phase-2-Zeit, Speicher nachher
-NETDEV="tap,id=n,ifname=uvktap,script=no,downscript=no" NIC=e1000 SMP=4 MEM=1024 WAIT=330 \
-python3 tools/kern-test/qtest.py out/ultar-kern-disk.img \
+# Kern-Seite: Adresse, dann lauscher – Speicher vorher, Port 8080 nur für Benutzer 4242, Dienst; nach 150 s 8080 für
+# alle (PHASE2), nach weiteren 55 s Speicher, Sicherheit und Brandmauer, KERN-42-LEBT
+NETDEV="tap,id=n,ifname=uvktap,script=no,downscript=no" NIC=e1000 SMP="${SMP:-4}" MEM=1024 WAIT=330 \
+timeout 600 python3 tools/kern-test/qtest.py "$IMG" \
   "ipfest 10.79.0.2/24 10.79.0.1" \
   "sicherheit" \
-  "bash -c 'head -2 /proc/meminfo; /boot/efi/bin/lauscher & sleep 150; echo offen 8080 > /proc/ultar/firewall; echo PHASE\$((1+1)); sleep 55; head -2 /proc/meminfo; cat /proc/ultar/sicherheit; echo KERN-\$((6*7))-LEBT'" \
+  "/bin/lauscher 150 55" \
   > $T/qemu.txt 2>&1 &
 Q=$!
 
 # Phase 1 beginnt, wenn der Dienst lauscht
-for i in $(seq 120); do grep -q "LAUSCHER BEREIT" $T/qemu.txt && break; sleep 1; done
+for i in $(seq 120); do grep -aq "LAUSCHER BEREIT" $T/qemu.txt && break; sleep 1; done
 sleep 2
 A scan 10.79.0.2 > $T/scan1.json
 A fuzz 10.79.0.2 e0 15000 > $T/fuzz.json
 A arpflut 10.79.0.2 e0 10000 > $T/arp.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn1.json
 A hallo 10.79.0.2 8080 > $T/hallo1.json
-grep -q "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/zeit.txt
+grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/zeit.txt
 # Phase 2: der Kern öffnet nach 150 s Port 8080 (von außen gibt es keinen Weg hinein – auch nicht für den Test)
-for i in $(seq 300); do grep -q "^PHASE2" $T/qemu.txt && break; sleep 1; done
+for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
 sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn2.json
@@ -49,11 +59,12 @@ A scan 10.79.0.2 > $T/scan2.json
 wait $Q
 
 echo "== Ergebnisse"
-c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -q 'prozessor SMEP SMAP UMIP' $T/qemu.txt"
+c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -aq 'prozessor SMEP SMAP UMIP' $T/qemu.txt"
+c "Brandmauer: 8080 nur für Benutzer 4242 offen" "grep -aq 'offen tcp 8080 nutzer 4242' $T/qemu.txt"
 c "Portscan (65535 TCP): nichts offen, keine Antwort (gefiltert)" "[ \"\$(j $T/scan1.json 'len(d[\"tcp_offen\"]),d[\"tcp_geschlossen_rst\"]')\" = '0 0' ]"
-c "lauschender Dienst trotzdem unsichtbar (8080/8081)" "[ ! -f $T/zeit.txt ] && [ \"\$(j $T/scan1.json 'd[\"udp_antwort\"]')\" = '[]' ] && grep -q fehler $T/hallo1.json"
+c "lauschender Dienst (root) trotzdem unsichtbar (8080 nur für einen anderen Benutzer, 8081)" "[ ! -f $T/zeit.txt ] && [ \"\$(j $T/scan1.json 'd[\"udp_antwort\"]')\" = '[]' ] && grep -q fehler $T/hallo1.json"
 c "keine Ping-Antwort" "[ \"\$(j $T/scan1.json 'd[\"ping\"]')\" = 'False' ]"
-c "15 000 kaputte Rahmen, 10 000 ARP, 10 000 SYN, ARP-Flut, SYN-Flut überstanden" "grep -q '^PHASE2' $T/qemu.txt && ! grep -aq 'PANIK\|AUSNAHME' $T/qemu.txt"
+c "15 000 kaputte Rahmen, 10 000 ARP, 10 000 SYN, ARP-Flut, SYN-Flut überstanden" "grep -aq '^PHASE2' $T/qemu.txt && ! grep -aq 'PANIK\|AUSNAHME' $T/qemu.txt"
 c "geöffneter Port erreichbar" "grep -q '\"hallo\"' $T/hallo2.json"
 c "nach SYN-Flut auf den offenen Port weiter erreichbar" "grep -q '\"hallo\"' $T/hallo3.json"
 c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo\"' $T/rst.json"
@@ -62,5 +73,6 @@ M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a Mem
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"
 c "Kern lebt und antwortet" "grep -aq KERN-42-LEBT $T/qemu.txt"
 grep -a "verworfen" $T/qemu.txt | tail -1
+cat $T/zeiten.txt
 echo "$ok bestanden, $fehl fehlgeschlagen"
-[ $fehl -eq 0 ]
+if [ $fehl -eq 0 ]; then echo "ANGRIFF: ALLES OK"; else tail -30 $T/qemu.txt; echo "ANGRIFF: FEHLER"; exit 1; fi
