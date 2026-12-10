@@ -69,7 +69,8 @@ subscribe = ["settings.changed", "session.state", "account.users", "shell.window
 # the launcher alone reaches the person's areas. With exactly these four answers it hands
 # one open descriptor back (the fourth, launcher.save_begin, is the copy an app saves a
 # handed-over file into before the launcher moves it onto the file): the file the mesh sends (read-only; only against the ticket of
-# a file the person chose), the new file the mesh receives into the downloads (write-only),
+# a file the person chose), the new file the mesh receives (write-only; whole, it lies in the
+# folder the person chose in Settings › Mesh, mesh.set_inbox, or in the downloads),
 # and the file the person chose in the Files window for the app that asked (files.picked
 # says what was chosen; only Files publishes it). Tickets (launcher.file_ticket,
 # launcher.pick_ticket) carry no descriptor.
@@ -298,11 +299,12 @@ subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
 
-# Drives app: the drive list and how full they are, eject, erase and format a removable
-# drive (volumed refuses built-in disks whoever asks).
+# Drives app: the drive list and how full they are, eject, mount an ejected drive again,
+# erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts
+# again only a drive it ejected for the person in front).
 [[rule]]
 identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.format"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
 subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
@@ -313,9 +315,21 @@ call     = ["ocr.read"]
 
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.
+# Its service program (`ultar-appbuilder-agent`, `[service]` of the manifest) offers the
+# agent actions of its manifest as the service `appbuilder` – to the helper only (below).
 [[rule]]
 identity = "app.km-code-craft.appbuilder"
+register = ["appbuilder"]
 call     = ["launcher.install"]
+
+# The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its three
+# methods; check_project only looks, build_package and install_package are dangerous tools
+# of the helper (the person confirms in the system dialog first). `launcher.start` in the
+# helper's rule starts the service when a call finds nobody (only with the right
+# `background`, which the person grants the App-Builder).
+[[rule]]
+identity = "system.agentd"
+call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package"]
 
 # The desktop shell: Super+P (display.apply), "Keep?" answers, identify.
 

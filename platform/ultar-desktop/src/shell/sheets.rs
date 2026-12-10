@@ -350,6 +350,11 @@ fn result(s: &mut Shell, hit: &Hit) -> Outcome {
             ));
             out
         }
+        // A file opens with its default app (and is remembered like one opened on the desktop).
+        Hit::File(file) => open_record(
+            s,
+            &crate::model::history::Record::File(file.uri(), file.name.clone()),
+        ),
         // A calculation result stays; selecting it changes nothing (copy needs the clipboard).
         Hit::Calc(_) => Outcome::none(),
         // A character goes into the search field (the picker's one field).
@@ -387,14 +392,7 @@ fn first_result(s: &mut Shell) -> Outcome {
             None => Outcome::none(),
         };
     }
-    let hits = crate::model::search::search_in_with_history(
-        &s.d.overview.query,
-        &s.d.catalog,
-        &s.tr,
-        s.d.overview.sources,
-        &s.d.overview.history,
-        s.d.overview.store.as_ref(),
-    );
+    let hits = s.d.overview.hits(&s.d.catalog, &s.tr);
     let mut out = match hits.first() {
         Some(hit) => result(s, &hit.clone()),
         None => Outcome::none(),

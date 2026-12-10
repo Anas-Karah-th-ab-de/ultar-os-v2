@@ -1950,11 +1950,6 @@ count = 20
 
 [[entry]]
 rule = "unwrap"
-path = "system/core/ultar-apps/src/lib.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
 path = "system/core/ultar-init/src/diag.rs"
 count = 1
 

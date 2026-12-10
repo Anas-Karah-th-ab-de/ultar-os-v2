@@ -41,6 +41,9 @@ pub struct Options {
     /// The desktop folder (`--desk-folder DIR`, the file area `desktop`): its items are
     /// shown on the background. Without it only the shortcuts, home and drives are.
     pub desk_folder: Option<PathBuf>,
+    /// The root of the person's file areas (`--areas DIR`, `/data/ultar/areas`): the names of
+    /// the files in them are searched (`search.source.files`). Without it no file is found.
+    pub areas: Option<PathBuf>,
 }
 
 /// Why a program stopped.
@@ -86,6 +89,7 @@ pub fn parse_options(args: impl Iterator<Item = String>) -> Option<(Options, Vec
         bar: None,
         state: None,
         desk_folder: None,
+        areas: None,
     };
     let mut rest = Vec::new();
     let mut args = args.peekable();
@@ -98,6 +102,7 @@ pub fn parse_options(args: impl Iterator<Item = String>) -> Option<(Options, Vec
             "--bar" => o.bar = Some(BarPlace::parse(&args.next()?)?),
             "--state" => o.state = Some(PathBuf::from(args.next()?)),
             "--desk-folder" => o.desk_folder = Some(PathBuf::from(args.next()?)),
+            "--areas" => o.areas = Some(PathBuf::from(args.next()?)),
             _ => rest.push(word),
         }
     }

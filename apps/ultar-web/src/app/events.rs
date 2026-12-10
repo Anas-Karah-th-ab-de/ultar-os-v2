@@ -57,7 +57,9 @@ impl<E: WebEngine> Browser<E> {
                 if let Some(t) = self.state.tabs.by_engine(tab) {
                     t.crashed = true;
                     t.loading = false;
-                    self.notify("web.crashed");
+                    // an engine that loads no page at all says why; a reload would not help
+                    let key = self.engine.unable().unwrap_or("web.crashed");
+                    self.notify(key);
                 }
             }
         }

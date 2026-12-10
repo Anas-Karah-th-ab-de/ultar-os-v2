@@ -1,6 +1,6 @@
 //! Settings › Bluetooth with a usable controller: the list follows a running search
 //! (`devices_revision`), a busy bar while searching, a found device pairs on click, and a
-//! search without result says so.
+//! search without result says so; the radio switch turns Bluetooth off and on.
 
 mod common;
 
@@ -160,4 +160,58 @@ fn paired_devices_connect_disconnect_and_are_removed() {
     ));
     app.poll().unwrap();
     assert!(shown(&app).contains("BT-Maus"), "found while searching");
+}
+
+/// 11.12a: Bluetooth on and off on its page, with the switch of the Wi-Fi page. Off hides the
+/// devices (as Wi-Fi hides its networks); the switch shows what the service holds, also when
+/// the page opens anew; a hardware switch that keeps the radio off leaves only its reason.
+#[test]
+fn the_radio_switch_turns_bluetooth_off_and_on_and_a_new_page_shows_it() {
+    let world = board_world(1, true);
+    let mut paired = found("11:22:33:44:55:B2", "BT-Tastatur", -70);
+    paired.paired = true;
+    world.borrow_mut().bluetooth = Some(state(false, 1, 0));
+    world.borrow_mut().bt_devices = Some(vec![paired]);
+    let size = content_size(1440.0, 900.0);
+    let mut page = app(&world, Lang::En, ThemeKind::Dark, size, "bluetooth");
+    let switch = page.view.node(Act::BtRadio).expect("the radio switch");
+    assert_eq!(page.ui.is_on(switch).ok(), Some(true));
+    assert!(shown(&page).contains("app.settings.bt.on"));
+    assert!(page.view.node(Act::BtPair(0)).is_some(), "the devices");
+    click(&mut page, switch);
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.set false")
+    );
+    let text = shown(&page);
+    assert!(text.contains("app.settings.bt.off"), "{text}");
+    assert!(
+        !text.contains("app.settings.status.bt.on"),
+        "the switch says it"
+    );
+    for gone in [Act::BtScan, Act::BtPair(0), Act::BtForget(0)] {
+        assert!(page.view.node(gone).is_none(), "{gone:?} while off");
+    }
+
+    // the page opened anew shows the service's state, and the switch turns it on again
+    let mut again = app(&world, Lang::Ar, ThemeKind::Dark, size, "bluetooth");
+    let switch = again.view.node(Act::BtRadio).expect("the radio switch");
+    assert_eq!(again.ui.is_on(switch).ok(), Some(false));
+    assert!(shown(&again).contains("app.settings.bt.off"));
+    click(&mut again, switch);
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.set true")
+    );
+    assert!(again.view.node(Act::BtScan).is_some(), "the search is back");
+
+    // a switch on the device keeps the radio off: only the reason, no dead switch
+    world.borrow_mut().bluetooth = Some(BluetoothState {
+        on: false,
+        switch_off: true,
+        ..state(false, 2, 0)
+    });
+    let blocked = app(&world, Lang::De, ThemeKind::Light, size, "bluetooth");
+    assert!(shown(&blocked).contains("app.settings.bt.blocked"));
+    assert!(blocked.view.node(Act::BtRadio).is_none());
 }

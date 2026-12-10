@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 98 tests green, 1 more with root; window pictures headless, no device)
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 102 tests green, 1 more with root; window pictures headless, no device)
 
 ## Purpose
 
@@ -179,6 +179,12 @@ the permission tests return early as root, so they ran as an ordinary user
 full-drive test mounts a small tmpfs and is `#[ignore]`, it ran as root with
 `cargo test --locked -p ultar-files --test clicks -- --ignored` (green: "no space" said plainly,
 no half file left on the drive).
+
+Translations: `cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- apps/ultar-files/locales`
+finds nothing since 2026-12-10 (Linux; before, five Arabic keys lacked plural forms: the four
+notices after copy, move, trash and restore and the title of "Delete permanently"; now each has
+zero, one, two, few, many and other). The CI step "i18n check" runs it on every commit. Then
+`cargo test --locked -p ultar-files`: 102 passed, 1 ignored (the full-drive test).
 
 Not run: the app on a device with its window looked at; archives on a device. On the device
 (2026-12-05) only the mesh's `files_gate` ran (`docs/integration/ultar-mesh.md`).

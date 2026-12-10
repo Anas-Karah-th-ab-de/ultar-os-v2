@@ -35,7 +35,7 @@ fn mesh(enabled: bool) -> MeshState {
 
 fn open(lang: Lang, state: Option<MeshState>) -> (Shared, App) {
     let world = board_world(1, true);
-    world.borrow_mut().system.mesh = state;
+    world.borrow_mut().system.mesh.state = state;
     let app = app(
         &world,
         lang,
@@ -106,7 +106,7 @@ fn the_device_id_is_copied_and_a_shown_code_ends_when_the_device_is_paired() {
     assert_eq!(purpose, Some(DialogPurpose::MeshPairShow));
     assert!(shown(&app).contains("482 913"), "the code in two groups");
     // the other device typed the code: the dialog closes by itself
-    if let Some(m) = world.borrow_mut().system.mesh.as_mut() {
+    if let Some(m) = world.borrow_mut().system.mesh.state.as_mut() {
         m.peers[1].paired = true;
     }
     app.poll().unwrap();
@@ -207,7 +207,7 @@ fn calls_and_sound_are_off_after_pairing_and_the_ninth_switch_turns_them_on() {
         assert!(app.view.node(Act::MeshGrant(8)).is_some(), "{lang:?}");
         assert!(app.view.node(Act::MeshGrant(9)).is_none());
         // Off to begin with: the paired device may not call, play or mirror here.
-        let peer = world.borrow().system.mesh.clone().unwrap().peers[0].clone();
+        let peer = world.borrow().system.mesh.state.clone().unwrap().peers[0].clone();
         assert!(!peer.grants().contains(&Grant::Call));
         press(&mut app, Act::MeshGrant(8));
         assert_eq!(
@@ -467,7 +467,7 @@ fn the_device_cards_look_as_designed() {
             away.reachable = false;
             away.set_grants(vec![Grant::Model, Grant::Control, Grant::Compute]);
             state.peers.push(away);
-            world.borrow_mut().system.mesh = Some(state);
+            world.borrow_mut().system.mesh.state = Some(state);
             let size = content_size(1440.0, 900.0);
             let mut cards = app(&world, lang, theme, size, "mesh");
             if let Err(e) = set.assert_ui("mesh-cards", &mut cards.ui) {

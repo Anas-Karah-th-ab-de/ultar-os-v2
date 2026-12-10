@@ -1,6 +1,6 @@
 # App-Builder – app manifest (docs/APP-RULES.md §3).
 id          = "km-code-craft.appbuilder"
-version     = "0.8.1"
+version     = "0.9.0"
 publisher   = "km-code-craft"
 kind        = "native"
 min_os      = "2.0"
@@ -22,14 +22,30 @@ optional    = []
 # Reads the project folder the developer chose and writes the package into its `out/`
 # folder; keeps the developer's signing key in its own data area. Installing for testing is
 # a launcher call (the launcher checks the signature and asks for an administrator).
-bus         = ["launcher.install"]
+# `appbuilder`: the service program below offers the agent actions to the local helper as
+# `app.km-code-craft.appbuilder`; who may call it is the bus policy's matter (the helper only).
+bus         = ["launcher.install", "appbuilder"]
 files       = ["documents:rw", "app:data:rw"]
 network     = "none"
-background  = false
+# Needed for the [service] program; it does not stay (see below).
+background  = true
 
+# The agent actions (APP-RULES §9), offered by the service program as `appbuilder.*`:
+# check_project only looks; build_package and install_package are confirmed by the person
+# in the system dialog first (the helper's dangerous tools).
 [agent]
 actions     = ["check_project"]
 confirm     = ["build_package", "install_package"]
+
+# The helper's door (src/agent.rs, program ultar-appbuilder-agent): not a permanent process –
+# it leaves by itself after two minutes without a call and is never restarted by the
+# launcher; the helper asks the launcher to start it (`launcher.start`, role Service) when a
+# call finds nobody. `start = "on-call"` is left out as in Ultar Office's manifest, so that a
+# system from before 04.12.2026 still installs the package (there it starts once after a
+# sign-in and leaves after two minutes).
+[service]
+exec        = "/app/ultar-appbuilder-agent"
+restart     = "never"
 
 [limits]
 memory_mb   = 120

@@ -57,6 +57,7 @@
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
+//! | `appbuilder.check_project` / `build_package` / `install_package` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
@@ -71,7 +72,7 @@
 //! | `bluetooth.state` | topic | yes | Bluetooth service (`ultar-btd`) |
 //! | `bluetooth.set` / `devices` / `connect` / `disconnect` | calls | – | Bluetooth service |
 //! | `volumes.state` | topic | yes | removable-drive service (`ultar-volumed`) |
-//! | `volumes.eject` | call | – | removable-drive service |
+//! | `volumes.eject` / `mount` | calls | – | removable-drive service |
 //! | `files.picked` | topic | no | Files as the picker of a file or folder (see [`filepick`]) |
 //! | `call.state` | topic | yes | call service (`ultar-call`, see [`call`]) |
 //! | `call.dial` / `answer` / `hangup` / … | calls | – | call service |
@@ -83,6 +84,7 @@
 //! | `mesh.set_enabled` / `pair_begin` / `pair_join` / `unpair` / `set_rights` / `set_activity` / `handoff_targets` / `handoff_send` / `handoff_answer` / `send_file` / `clipboard_set` | calls | – | device mesh |
 //! | `mesh.think` / `mesh.models` | calls | – | device mesh (lending the language model, see [`mesh_model`]) |
 //! | `mesh.received` | topic | no | a file arrived from a paired device (see [`mesh_received`]) |
+//! | `mesh.inbox` / `set_inbox` | calls | – | the folder for received files, chosen in Settings (see [`mesh_received`]) |
 //! | `mesh.act` | call | – | device mesh (the helper of a paired device acts there, see [`mesh_remote`]) |
 //! | `llm.state` | topic | yes | language-model service (see [`llm`]) |
 //! | `llm.complete` | call | – | language-model service |
@@ -116,6 +118,7 @@ pub mod agent;
 pub mod agent_marks;
 pub mod agent_reach;
 pub mod app_set;
+pub mod appbuilder;
 pub mod audio;
 pub mod auth;
 pub mod auth_admin;
@@ -262,6 +265,7 @@ mod tests {
         check_topic::<super::volumes::VolumesState>();
         check_topic::<super::filepick::Picked>();
         check_call::<super::volumes::Eject>();
+        check_call::<super::volumes::Mount>();
         check_topic::<super::bluetooth::BluetoothState>();
         check_call::<super::bluetooth::Set>();
         check_call::<super::bluetooth::Devices>();
@@ -282,6 +286,11 @@ mod tests {
         check_call::<super::office::Tools>();
         check_call::<super::office::Read>();
         check_call::<super::office::Change>();
+        check_call::<super::appbuilder::CheckProject>();
+        check_call::<super::appbuilder::BuildPackage>();
+        check_call::<super::appbuilder::InstallPackage>();
+        check_call::<super::mesh_received::Inbox>();
+        check_call::<super::mesh_received::SetInbox>();
         check_call::<super::camera::Prepare>();
         check_topic::<super::media::MediaState>();
         check_topic::<super::media::Command>();

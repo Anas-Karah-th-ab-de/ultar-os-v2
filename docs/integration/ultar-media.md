@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: `ultar-playback` 18, `ultar-place` 2, `ultar-media` 11 tests green, without a sound server)
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server)
 
 ## Purpose
 
@@ -14,7 +14,15 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 (`apps/ultar-web/src/media`, which keeps only its sound relay) both use it.
 - `audio.rs`: symphonia 0.5 (MPL-2.0, pure Rust): MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), WAV/PCM,
   sound tracks of Matroska/WebM; resampled to 48 kHz stereo.
-- `video.rs`: the `mp4` crate (MIT) for the container, OpenH264 (BSD-2, built from source) for H.264.
+- `video.rs`: the `mp4` crate (MIT) for the container, OpenH264 (BSD-2, built from source) for H.264;
+  an AVI file (by its head `RIFF … AVI `) goes to `avi.rs`.
+- `avi.rs`: Motion JPEG in AVI, as the camera app records it. The RIFF chunks are walked within the
+  file's real length; the pictures come from the index (`idx1`, offsets from `movi` or from the
+  file's start) or, without one, from walking the `movi` list (a cut file, a recording that was
+  never finished). Pictures without Huffman tables get the standard ones (`ultar-mjpeg`), each one
+  is decoded by `zune-jpeg` (0.5, pure Rust, already the apps' JPEG decoder; at most 8192 a side
+  and 16 M pixels, a picture at most 16 MiB). Every picture is a key picture: moving is exact. The
+  rate comes from the stream header (else the main header, else 30 a second).
 - `sink.rs`: a media stream of `ultar-audiod` (`ultar-audio-stream`); without a sound server the
   clock still runs (the file plays silently).
 - `audio.rs`, Opus (Ogg Opus `.opus`/`.ogg`, mono and stereo): the container is symphonia's, the decoder
@@ -42,7 +50,14 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 ## Behaviour and limits
 
 - **Formats**: sound MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), Opus (Ogg), WAV/PCM, sound tracks of
-  Matroska/WebM; video H.264 in MP4. Other video formats (WebM and the rest) are named and refused.
+  Matroska/WebM; video H.264 in MP4 and Motion JPEG in AVI (the camera's recordings, since
+  2026-12-10). Other video formats (WebM, an AVI with another codec, the rest) are named and refused.
+- **AVI**: its sound is not played (the camera records none; the player does not even try the sound
+  decoders on an AVI). An AVI that cannot be read – cut inside its head, no picture among the first
+  16 that decodes – is "cannot be played" with its type (`video/x-msvideo`); the window does not
+  tell "damaged" from "not supported" (as for other files). A cut recording plays the pictures it
+  still holds. An AVI 2.0 file (OpenDML, over 1 GiB, from other cameras) is read in its first part
+  only (the camera writes one part up to 3 GiB).
 - **Subtitles**: `<video name>.srt` beside the video is read (at most 2 MiB, 20 000 lines, 300
   characters a line; markup taken out; a link is not followed) and its line shown below the picture
   (`subtitles.rs`). Not there: subtitles inside the file, `.ass`/`.vtt`, choosing among several.
@@ -55,7 +70,8 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 - Every URI and every file is hostile input: `..`, encoded `/`, control characters, other schemes
   are refused; a link (file, folder, area) is never followed; a pipe or device is not opened.
 - The decoders run in the app's cell (512 MiB). A file that is not what its name says gives
-  "format not supported", never a panic (tested with a text named `.mp3`).
+  "format not supported", never a panic (tested with a text named `.mp3`, and with 300 damaged and
+  cut camera recordings in `avi_tests.rs`).
 
 ### Not there
 
@@ -78,17 +94,25 @@ A decoder parses hostile input inside the app's cell; an unreviewed one is not p
 
 ## Verification
 
-- `cargo test --locked -p ultar-playback` (18 tests, green on 2026-12-10 at 66d11fd0: clock, sink, WAV → 48 kHz, an Ogg
+- `cargo test --locked -p ultar-playback` (24 tests, green on 2026-12-10: clock, sink, WAV → 48 kHz, an Ogg
   Opus file built in the test decodes to the exact number of samples, moving in sound and video, file and
 memory sources, player: play/pause/end/replay, moving while paused and after the end, playing from a
-  file on the disk, failures named), `-p ultar-place` (2), `-p ultar-media` (11: endings, fitting, subtitles, the
+  file on the disk, failures named; `avi_tests.rs` (6): recordings written by the camera's own recorder
+  (`ultar_mjpeg::avi::Recorder` through `fixtures::camera_avi`) give their pictures in time and in
+  colour, moving is exact, without index / cut / never finished they play what is there, damaged
+  ones are `NoVideo`/`Damaged`/`Codec("XVID")`, 300 damaged files never panic, the player plays one
+  and names a cut one), `-p ultar-place` (2), `-p ultar-media` (12: endings, fitting, subtitles, the
 window on a real folder: play, pause, slider, jumps, keys in en/ar, the next file after a song, a
-video's pictures on the screen, what cannot be played, links, layout on a phone in ar/de and wide),
+video's pictures on the screen, a camera video (`a_video_of_the_camera_plays_and_a_damaged_one_says_so`:
+picture colour at 2 s in the window, length, slider, back, end, a cut one says it cannot be played;
+counter-check: without the AVI reader red), what cannot be played, links, layout on a phone in ar/de
+and wide),
 `-p ultar-web --lib media` / `reader` (the browser on the shared player; not run on 2026-12-10). Pictures:
 `ULTAR_MEDIA_SHOTS=<dir>`.
 - Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
-variable frame rate, B-frames in bulk), A/V sync by ear.
+variable frame rate, B-frames in bulk, a real camera recording of minutes at 720p – the decoding
+speed of `zune-jpeg` there is not measured), A/V sync by ear.
 - Opus has not been heard on a device; the crate is young (0.1) – listen to real files before relying on it.
 
 ## Open

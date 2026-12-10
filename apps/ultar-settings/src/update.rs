@@ -104,7 +104,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
         PageKind::Display => display::load(state, ports),
         PageKind::Drivers => drivers::load(state, ports),
         PageKind::Account => account::load(state, ports),
-        PageKind::Mesh => mesh::load(state, ports),
+        PageKind::Mesh => mesh::open(state, ports),
         PageKind::Foreign => foreign::load(state, ports),
         PageKind::Status(kind) => {
             // a page opened asks for fresh lists (networks, Bluetooth devices)
@@ -257,13 +257,16 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
         return None;
     }
     let setting = panel::picked(state, ports, &answers);
-    match (setting, users::picked(state, ports, &answers)) {
-        (Some(s), Some(mut u)) => {
-            u.toast = u.toast.or(s.toast);
-            Some(u)
-        }
-        (s, u) => u.or(s),
-    }
+    let picture = users::picked(state, ports, &answers);
+    let inbox = mesh::picked(state, ports, &answers);
+    // the later answer counts, a toast of an earlier one is kept when it has none
+    [setting, picture, inbox]
+        .into_iter()
+        .flatten()
+        .reduce(|earlier, mut later| {
+            later.toast = later.toast.or(earlier.toast);
+            later
+        })
 }
 
 /// Reads every settingsd panel (generic pages, search, Displays).

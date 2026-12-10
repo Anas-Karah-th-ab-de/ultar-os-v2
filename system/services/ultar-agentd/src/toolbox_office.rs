@@ -31,7 +31,7 @@ const NO_TOOL: &str = "no such tool of Ultar Office; use office_tools to see the
 const NO_PLACE: &str =
     "place must be files://<area>/<path>, e.g. files://documents/report.docx; a path in args is given the same way";
 
-fn away(error: &BusError) -> bool {
+pub(crate) fn away(error: &BusError) -> bool {
     matches!(error, BusError::Remote(ErrorCode::UnknownService))
 }
 
@@ -74,15 +74,26 @@ fn failure(error: &BusError) -> &'static str {
 }
 
 impl BusTools<'_> {
-    /// One call to the office suite's service. Nobody there: the launcher starts the app's
-    /// service (it leaves when it is not needed) and the call is made again.
+    /// One call to the office suite's service (see [`BusTools::wake`]).
     fn office<C: Call>(&self, call: &C, wait: Duration) -> Result<C::Reply, BusError> {
+        self.wake(office::APP, call, wait)
+    }
+
+    /// One call to the service an app offers from its cell (`[service]` of its manifest).
+    /// Nobody there: the launcher starts the app's service (it leaves when it is not needed)
+    /// and the call is made again.
+    pub(crate) fn wake<C: Call>(
+        &self,
+        app: &str,
+        call: &C,
+        wait: Duration,
+    ) -> Result<C::Reply, BusError> {
         let first = self.client.call(call, wait);
         if !first.as_ref().is_err_and(away) {
             return first;
         }
         let start = Start {
-            app: office::APP.to_owned(),
+            app: app.to_owned(),
             role: Role::Service,
             activation_token: None,
             uri: None,

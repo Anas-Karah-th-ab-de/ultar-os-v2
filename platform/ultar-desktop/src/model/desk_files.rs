@@ -61,7 +61,7 @@ pub fn action_uri(name: &str, action: &str) -> String {
 }
 
 /// Percent-encodes a name like Files does (letters and digits of any script, `-._~` stay).
-fn encode(part: &str) -> String {
+pub(crate) fn encode(part: &str) -> String {
     let mut out = String::with_capacity(part.len());
     for (i, ch) in part.char_indices() {
         let b = part.as_bytes()[i];

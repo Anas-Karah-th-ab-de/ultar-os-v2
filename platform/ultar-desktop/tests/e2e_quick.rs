@@ -121,6 +121,7 @@ impl World {
             bar: None,
             state: None,
             desk_folder: None,
+            areas: None,
         };
         let (stop2, seen2) = (stop.clone(), seen.clone());
         let shell = std::thread::spawn(move || {

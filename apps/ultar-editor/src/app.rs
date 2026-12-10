@@ -1,9 +1,11 @@
-//! The editor window: a tool bar (New, Save, Undo, Redo, the document's name), the text as a
-//! picture drawn by [`TextView`], a status line (line and column, encoding, line ends, the
-//! last message) and two dialogs: "save changes?" before closing, and the name of a new
-//! document.
+//! The editor window: a tool bar (New, Open, Save, Undo, Redo, Find, the document's name), the
+//! text as a picture drawn by [`TextView`], a status line (line and column, encoding, line
+//! ends, the last message) and the questions ([`dialog`]): "save changes?" before closing, the
+//! name of a new document, find and replace, and what to do when the file was changed from
+//! outside since it was opened.
 
 use crate::doc::{Doc, DocError};
+use crate::find::Find;
 use crate::keys::{self, Effect};
 use crate::place;
 use std::path::PathBuf;
@@ -12,8 +14,9 @@ use ultar_ui::event::{Action, ActionKind, Event, PointerButton};
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, PixelArea, Text, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
 
+mod dialog;
 mod files;
 
 /// What the window has to do for the editor.
@@ -54,6 +57,11 @@ enum Ask {
     Unsaved(Then),
     /// The name of a new document; after saving the editor goes on with [`Then`].
     Name(Then),
+    /// The file was written by another program since it was opened or saved here:
+    /// overwrite it, save a copy, or cancel; after saving the editor goes on with [`Then`].
+    Outside(Then),
+    /// Find and replace (`true`: opened to replace, the replacement field has the focus).
+    Find(bool),
 }
 
 #[derive(Default)]
@@ -61,15 +69,18 @@ struct Nodes {
     text: Option<NodeId>,
     status: Option<NodeId>,
     new: Option<NodeId>,
+    open: Option<NodeId>,
     save: Option<NodeId>,
     undo: Option<NodeId>,
     redo: Option<NodeId>,
+    find: Option<NodeId>,
     title: Option<NodeId>,
     dialog: Option<NodeId>,
     name_field: Option<NodeId>,
     ask_save: Option<NodeId>,
     ask_discard: Option<NodeId>,
     ask_cancel: Option<NodeId>,
+    finder: dialog::FindNodes,
 }
 
 /// The editor: its tree, its document and its text view.
@@ -85,6 +96,10 @@ pub struct Editor {
     message: Option<Label>,
     selecting: bool,
     out: Vec<Out>,
+    /// Find and replace.
+    find: Find,
+    /// What follows when the picker hands over the file a copy is saved into.
+    pick_then: Option<Then>,
 }
 
 impl Editor {
@@ -102,6 +117,8 @@ impl Editor {
             message: None,
             selecting: false,
             out: Vec::new(),
+            find: Find::default(),
+            pick_then: None,
         };
         e.rebuild().map_err(|err| ViewError(format!("{err:?}")))?;
         let title = e.title();
@@ -183,9 +200,11 @@ impl Editor {
         )?;
         let plain = |key| Button::new(Label::key(key)).variant(ButtonVariant::Plain);
         self.nodes.new = Some(ui.add(bar, plain("editor.new"))?);
+        self.nodes.open = Some(ui.add(bar, plain("editor.open"))?);
         self.nodes.save = Some(ui.add(bar, Button::new(Label::key("editor.save")))?);
         self.nodes.undo = Some(ui.add(bar, plain("editor.undo"))?);
         self.nodes.redo = Some(ui.add(bar, plain("editor.redo"))?);
+        self.nodes.find = Some(ui.add(bar, plain("editor.find"))?);
         let name = self
             .doc
             .name()
@@ -220,60 +239,6 @@ impl Editor {
         self.buttons()?;
         self.status()?;
         self.draw_text()
-    }
-
-    fn build_dialog(&mut self) -> Result<(), UiError> {
-        let Some(ask) = self.ask else {
-            return Ok(());
-        };
-        let root = self.ui.root();
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
-        let (title, ok_key) = match ask {
-            Ask::Unsaved(_) => (
-                Label::key_with("editor.ask.title", &[("name", &name)]),
-                "editor.ask.save",
-            ),
-            Ask::Name(_) => (Label::key("editor.name.title"), "editor.name.ok"),
-        };
-        let dialog = self.ui.add(root, Dialog::new(title))?;
-        self.nodes.dialog = Some(dialog);
-        match ask {
-            Ask::Unsaved(_) => {
-                self.ui.add(
-                    dialog,
-                    Text::new(Label::key("editor.ask.message")).color(ColorRole::TextMuted),
-                )?;
-            }
-            Ask::Name(_) => {
-                let field = TextField::new(Label::key("editor.name.field")).labelled();
-                self.nodes.name_field = Some(self.ui.add(dialog, field)?);
-            }
-        }
-        let row = self
-            .ui
-            .add(dialog, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-        let cancel = self.ui.add(
-            row,
-            Button::new(Label::key("editor.ask.cancel")).variant(ButtonVariant::Plain),
-        )?;
-        self.nodes.ask_cancel = Some(cancel);
-        if matches!(ask, Ask::Unsaved(_)) {
-            self.nodes.ask_discard = Some(self.ui.add(
-                row,
-                Button::new(Label::key("editor.ask.discard")).variant(ButtonVariant::Danger),
-            )?);
-        }
-        let ok = self.ui.add(row, Button::new(Label::key(ok_key)))?;
-        self.nodes.ask_save = Some(ok);
-        self.ui.set_default_action(dialog, Some(ok))?;
-        self.ui.open_dialog(dialog)?;
-        if let Some(field) = self.nodes.name_field {
-            self.ui.focus(field)?;
-        }
-        Ok(())
     }
 
     fn buttons(&mut self) -> Result<(), UiError> {
@@ -348,8 +313,10 @@ impl Editor {
             Effect::Save => return self.save(Then::Stay),
             Effect::New => return self.new_doc(),
             Effect::Open => return self.ask_open(),
+            Effect::Find(replace) => return self.open_find(replace),
             Effect::SaveAs => {
                 let name = self.doc.name().unwrap_or_default();
+                self.pick_then = None;
                 self.out.push(Out::PickSave(name));
             }
             Effect::Page(down) => {
@@ -468,16 +435,23 @@ impl Editor {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
-            let activated = matches!(a.kind, ActionKind::Activated | ActionKind::Submitted);
-            if !activated {
+            if self.ask.is_some() {
+                self.dialog_action(&a)?;
+                continue;
+            }
+            if !matches!(a.kind, ActionKind::Activated | ActionKind::Submitted) {
                 continue;
             }
             let n = &self.nodes;
             let node = Some(a.node);
-            if node == n.save && self.ask.is_none() {
+            if node == n.save {
                 self.save(Then::Stay)?;
             } else if node == n.new {
                 self.after(Effect::New)?;
+            } else if node == n.open {
+                self.after(Effect::Open)?;
+            } else if node == n.find {
+                self.after(Effect::Find(false))?;
             } else if node == n.undo {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();
@@ -486,26 +460,6 @@ impl Editor {
                 let did = self.doc.buffer.redo();
                 self.doc.reindex();
                 self.after(if did { Effect::Changed } else { Effect::None })?;
-            } else if node == n.ask_cancel {
-                self.ask = None;
-                self.rebuild()?;
-            } else if node == n.ask_discard {
-                let then = match self.ask {
-                    Some(Ask::Unsaved(then)) => then,
-                    _ => Then::Stay,
-                };
-                self.ask = None;
-                self.discarded(then)?;
-            } else if node == n.ask_save || (node == n.name_field && self.ask.is_some()) {
-                match self.ask {
-                    Some(Ask::Unsaved(then)) => {
-                        self.ask = None;
-                        self.rebuild()?;
-                        self.save(then)?;
-                    }
-                    Some(Ask::Name(then)) => self.save_named(then)?,
-                    None => {}
-                }
             }
         }
         Ok(())

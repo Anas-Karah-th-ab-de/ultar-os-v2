@@ -385,7 +385,8 @@ fn shell(
     Ok(())
 }
 
-/// Search page: the shell's overview stops searching apps, the calculator and the Store.
+/// Search page: the shell's overview stops searching apps, the calculator, the Store and the
+/// person's files.
 fn search_sources(
     bus: &Client,
     admin: &Client,
@@ -408,14 +409,15 @@ fn search_sources(
         "search.source.apps",
         "search.source.calculator",
         "search.source.store",
+        "search.source.files",
     ] {
         let off = change((&mut app, admin), ("search", key), None)?;
         shell.told(key, &off)?;
         apply_setting(desk, key, &off);
     }
     let sources = desk.overview.sources;
-    if finds_files(desk) || sources.apps || sources.calculator || sources.store || !sources.settings
-    {
+    let off = sources.apps || sources.calculator || sources.store || sources.files;
+    if finds_files(desk) || off || !sources.settings {
         return Err(format!("the shell still searches {sources:?}"));
     }
     search_tables(&mut app, admin, shell, desk, &apps, &tr)

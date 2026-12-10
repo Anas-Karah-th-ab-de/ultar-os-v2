@@ -6,7 +6,7 @@
 
 use super::geometry::{self, Placement};
 use super::{new_ui, Look, Target, View};
-use crate::model::search::{self, Hit};
+use crate::model::search::Hit;
 use crate::model::start::StartView;
 use crate::model::Desktop;
 use ultar_i18n::Translator;
@@ -108,6 +108,7 @@ pub fn group_of(hit: &Hit) -> &'static str {
         Hit::App(_) => "desk.ov.group.apps",
         Hit::Store(_) => "desk.ov.group.store",
         Hit::Setting(_) => "desk.ov.group.settings",
+        Hit::File(_) => "desk.ov.group.files",
         Hit::Calc(_) => "desk.ov.group.calc",
         Hit::Command(_) => "desk.ov.group.commands",
         Hit::Character(_) => "desk.ov.group.characters",
@@ -119,14 +120,7 @@ pub fn group_of(hit: &Hit) -> &'static str {
 
 /// The search's results, one titled list per group in the search's order.
 fn results(view: &mut View, body: NodeId, d: &Desktop, tr: &Translator) -> Result<(), UiError> {
-    let hits = search::search_in_with_history(
-        &d.overview.query,
-        &d.catalog,
-        tr,
-        d.overview.sources,
-        &d.overview.history,
-        d.overview.store.as_ref(),
-    );
+    let hits = d.overview.hits(&d.catalog, tr);
     if hits.is_empty() {
         quiet(view, body, "desk.ov.no_results")?;
         return Ok(());

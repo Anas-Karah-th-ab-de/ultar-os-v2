@@ -2,6 +2,7 @@
 //!
 //!   uapp detect  <datei>                           Format erkennen
 //!   uapp install <datei> [--silent] [--allow-foreign] [--name NAME]
+//!                                                  (--allow-foreign nur als root)
 //!   uapp list [--json]
 //!   uapp run <id>
 //!   uapp remove <id>

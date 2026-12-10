@@ -1,7 +1,8 @@
 //! `volumes.state`: the drives of the person in front – what kind each is, its label and
-//! size, and whether it was put in while the system was running.
+//! size, and whether it was put in while the system was running – and the drives they
+//! ejected that are still put in.
 
-use ultar_bus::messages::volumes::{Mounted, VolumesState};
+use ultar_bus::messages::volumes::{Ejected, Mounted, VolumesState};
 use ultar_hal_linux::medium::Medium;
 
 use crate::present::kind;
@@ -53,6 +54,27 @@ impl VolumeService {
                 }
             }));
         }
-        VolumesState { mounted }
+        VolumesState {
+            mounted,
+            ejected: self.ejected_drives(),
+        }
+    }
+
+    /// The drives the person in front ejected that are still put in.
+    fn ejected_drives(&self) -> Vec<Ejected> {
+        self.ejected
+            .iter()
+            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
+            .map(|(id, m)| Ejected {
+                id: id.clone(),
+                name: if m.volume.label.is_empty() {
+                    id.clone()
+                } else {
+                    m.volume.label.clone()
+                },
+                internal: m.volume.fixed,
+                kind: kind(Medium::of_linux(&m.volume.device, m.volume.fixed)),
+            })
+            .collect()
     }
 }

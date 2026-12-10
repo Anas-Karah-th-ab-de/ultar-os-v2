@@ -517,29 +517,6 @@ impl App {
         self.install(Doc::new(), None)
     }
 
-    pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
-        if !self.doc.saves_in_place() {
-            return self.ask_file(then, crate::dialogs::Purpose::Save);
-        }
-        let name = self.doc.name().unwrap_or_default();
-        let kept = !self.doc.lossy.is_empty();
-        match self.doc.save() {
-            Ok(()) => {
-                recovery::remove(self.doc.path.as_deref(), &self.areas);
-                self.io.timer.reset();
-                self.message = Some(if kept {
-                    Label::key_with("doc.saved_kept", &[("name", &name)])
-                } else {
-                    Label::key_with("doc.saved", &[("name", &name)])
-                });
-                self.touch_title();
-                return self.after_save(then);
-            }
-            Err(e) => self.message = Some(self.reason("doc.save_failed", &name, e)),
-        }
-        self.rebuild()
-    }
-
     pub(crate) fn reason(&self, key: &'static str, name: &str, e: DocError) -> Label {
         let why = self.ui.translator().t(e.key()).into_owned();
         Label::key_with(key, &[("name", name), ("reason", &why)])

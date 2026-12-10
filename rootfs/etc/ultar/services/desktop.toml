@@ -9,6 +9,7 @@ args = [
     "--bus", "/run/ultar/bus/desktop.sock",
     "--state", "/data/ultar/desktop",
     "--desk-folder", "/data/ultar/areas/desktop",
+    "--areas", "/data/ultar/areas",
 ]
 user = 816
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
@@ -16,7 +17,10 @@ syscalls = "app"
 # Its own folder: the per-person search history (search.history) and desktop shortcuts.
 dirs = ["/data/ultar/desktop"]
 # The user's files group (ids.toml userfiles): it reads the file area `desktop` to show its
-# items on the background; every change to them is Files' (files://desktop/…?action=…).
+# items on the background; every change to them is Files' (files://desktop/…?action=…). For the
+# search (search.source.files) it reads the names in the person's areas below --areas (not the
+# trash, no drive): names only, no link followed, bounded in names, depth and time; a hit is
+# opened by the app the launcher resolves.
 groups = [836]
 after = ["compositor", "launcher", "settingsd", "lock"]
 restart = "always"

@@ -6,6 +6,7 @@
 //! | Schreiben (Word) | .docx lesen/schreiben, .md, .txt | [`doc`], [`docx`] |
 //! | Tabellen (Excel) | .xlsx lesen/schreiben mit Formeln, .csv/.tsv | [`sheet`], [`xlsx`] |
 //! | Code (Notepad++) | jede Textdatei, Kodierungen, Hervorhebung | [`code`] |
+//! | alle Bearbeiter | Änderung der Datei von außen erkennen | [`stamp`] |
 //!
 //! Keine C-Bibliotheken, kein Ubuntu-Bereich: statisch gebaut läuft alles auf dem Linux-Kern des Handys und
 //! auf dem eigenen Ultar-Kern (Linux-ABI). Der KI-Agent greift über dieselben Funktionen zu – in der Oberfläche
@@ -23,6 +24,7 @@ pub mod sheet;
 pub mod sheet_edit;
 pub mod sheet_find;
 pub mod sheet_refs;
+pub mod stamp;
 pub mod style;
 pub mod xlsx;
 mod xml_text;

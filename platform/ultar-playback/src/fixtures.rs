@@ -180,3 +180,33 @@ pub fn opus_silence(frames: u32) -> Vec<u8> {
     }
     out
 }
+
+/// The colour of picture `f` of `frames`: from red to blue.
+pub fn shade(f: u32, frames: u32) -> [u8; 3] {
+    let blue = (f * 255 / frames.max(1)) as u8;
+    [255 - blue, 0, blue]
+}
+
+/// A video as the camera app records it – written by the camera's own recorder
+/// (`ultar_mjpeg::avi::Recorder`): `frames` JPEG pictures of `w`×`h`, from red to blue
+/// ([`shade`]), taken in `micros` microseconds in all. Empty when writing fails: the test using
+/// it then fails on it.
+pub fn camera_avi(frames: u32, w: u16, h: u16, micros: u64) -> Vec<u8> {
+    let write = || -> Fallible<Vec<u8>> {
+        let size = usize::from(w) * usize::from(h);
+        let mut rec = ultar_mjpeg::avi::Recorder::new(Cursor::new(Vec::new()), w.into(), h.into())?;
+        for f in 0..frames {
+            let rgb: Vec<u8> = (0..size).flat_map(|_| shade(f, frames)).collect();
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, 90).encode(
+                &rgb,
+                w,
+                h,
+                jpeg_encoder::ColorType::Rgb,
+            )?;
+            rec.frame(&jpeg)?;
+        }
+        Ok(rec.finish(micros)?.into_inner())
+    };
+    write().unwrap_or_default()
+}

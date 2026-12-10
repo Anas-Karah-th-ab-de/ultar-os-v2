@@ -14,7 +14,7 @@ use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_web::app::{Browser, FilesApp, Paths};
 use ultar_web::cell::CellSpec;
-use ultar_web::engine::offline::OfflineEngine;
+use ultar_web::engine::offline::{Offline, OfflineEngine};
 use ultar_web::engine::reader::fetch::Route;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
@@ -150,7 +150,8 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         Ok(t) => t,
         Err(e) => {
             let _ = writeln!(std::io::stderr(), "ultar-web: tor: {e}");
-            return show(OfflineEngine::new(), a, lang, Paths { profile, downloads });
+            let engine = OfflineEngine::new(Offline::NoTor);
+            return show(engine, a, lang, Paths { profile, downloads });
         }
     };
     match start_engine(&a, &profile, &downloads, &tor) {
@@ -168,7 +169,8 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
                 Ok(reader) => show(reader, a, lang, Paths { profile, downloads }),
                 Err(e) => {
                     let _ = writeln!(std::io::stderr(), "ultar-web: reader engine: {e}");
-                    show(OfflineEngine::new(), a, lang, Paths { profile, downloads })
+                    let engine = OfflineEngine::new(Offline::NoEngine);
+                    show(engine, a, lang, Paths { profile, downloads })
                 }
             }
         }

@@ -3,9 +3,11 @@
 //! without regard to vowel marks and letter variants (`ultar_i18n::arabic::search_matches`). The
 //! characters come from a table that ships with the shell (`model::characters`); the Store apps
 //! come from the Store's cached, signature-checked catalogue (`model::store`), offered when not
-//! installed. The files source has no service yet and is not offered.
+//! installed. The files are the names of the person's file areas the shell walked last
+//! (`model::file_search`), matched by name.
 
 use super::apps::AppInfo;
+use super::file_search::{FileIndex, FoundFile};
 use ultar_catalog::Catalog;
 use ultar_i18n::{arabic, Translator};
 
@@ -89,6 +91,9 @@ pub enum Hit {
     Store(String),
     /// Open Settings at a panel.
     Setting(&'static str),
+    /// A file of the person's areas, found by its name; choosing it opens it with its default
+    /// app.
+    File(FoundFile),
     /// A calculation and its result (digits 0–9).
     Calc(String),
     /// Run a command.
@@ -111,6 +116,8 @@ pub struct Sources {
     pub store: bool,
     /// Panels of Settings.
     pub settings: bool,
+    /// Files of the person's areas, by name (`search.source.files`).
+    pub files: bool,
     /// Calculations.
     pub calculator: bool,
     /// Commands (lock, power, display mode, quick settings).
@@ -131,6 +138,7 @@ impl Default for Sources {
             apps: true,
             store: true,
             settings: true,
+            files: true,
             calculator: true,
             commands: true,
             characters: true,
@@ -143,10 +151,11 @@ impl Default for Sources {
 
 impl Sources {
     /// The settings the search follows.
-    pub const KEYS: [&'static str; 8] = [
+    pub const KEYS: [&'static str; 9] = [
         "search.source.apps",
         "search.source.store",
         "search.source.settings",
+        "search.source.files",
         "search.source.calculator",
         "search.source.commands",
         "search.source.characters",
@@ -160,6 +169,7 @@ impl Sources {
             "search.source.apps" => &mut self.apps,
             "search.source.store" => &mut self.store,
             "search.source.settings" => &mut self.settings,
+            "search.source.files" => &mut self.files,
             "search.source.calculator" => &mut self.calculator,
             "search.source.commands" => &mut self.commands,
             "search.source.characters" => &mut self.characters,
@@ -206,6 +216,35 @@ pub fn search_in_with_history(
     history: &super::history::History,
     store: Option<&Catalog>,
 ) -> Vec<Hit> {
+    let kept = Kept {
+        history,
+        store,
+        files: &FileIndex::default(),
+    };
+    search_kept(query, apps, tr, sources, &kept)
+}
+
+/// What the shell keeps for the search beside its own tables: the remembered entries, the
+/// Store's catalogue and the names of the person's files.
+#[derive(Debug, Clone, Copy)]
+pub struct Kept<'a> {
+    /// The remembered searches and opened results (`search.history`).
+    pub history: &'a super::history::History,
+    /// The Store's verified catalogue (`search.source.store`).
+    pub store: Option<&'a Catalog>,
+    /// The names of the last walk through the person's areas (`search.source.files`).
+    pub files: &'a FileIndex,
+}
+
+/// Like [`search_in_with_history`], also offering the files whose names match, after the
+/// settings (DESKTOP-SPEC §5.1: apps · settings · files · …), at most [`MAX_PER_GROUP`].
+pub fn search_kept(
+    query: &str,
+    apps: &[AppInfo],
+    tr: &Translator,
+    sources: Sources,
+    kept: &Kept<'_>,
+) -> Vec<Hit> {
     let query: String = query.chars().take(MAX_QUERY).collect();
     let query = query.trim();
     if query.is_empty() {
@@ -221,20 +260,10 @@ pub fn search_in_with_history(
                 .map(|a| Hit::App(a.id.clone())),
         );
     }
-    if sources.store {
-        if let Some(catalog) = store {
-            out.extend(store_hits(query, catalog, apps, variants));
-        }
+    if let Some(catalog) = kept.store.filter(|_| sources.store) {
+        out.extend(store_hits(query, catalog, apps, variants));
     }
-    if sources.settings {
-        out.extend(
-            SETTING_PANELS
-                .iter()
-                .filter(|p| matches(&tr.t(&format!("desk.search.panel.{p}")), query, variants))
-                .take(MAX_PER_GROUP)
-                .map(|p| Hit::Setting(p)),
-        );
-    }
+    out.extend(settings_and_files(query, tr, sources, kept.files));
     if let Some(value) = calculate(query).filter(|_| sources.calculator) {
         out.push(Hit::Calc(value));
     }
@@ -249,10 +278,42 @@ pub fn search_in_with_history(
                 .map(Hit::Command),
         );
     }
-    out.extend(table_hits(query, variants, sources, history));
+    out.extend(table_hits(query, variants, sources, kept.history));
     // Always last: whatever was typed can be asked of the helper.
     if sources.helper && query.chars().count() >= MIN_HELPER {
         out.push(Hit::Helper(query.to_owned()));
+    }
+    out
+}
+
+/// The panels of Settings and the person's files whose names match, each bounded to
+/// [`MAX_PER_GROUP`] and only while its source is on.
+fn settings_and_files(
+    query: &str,
+    tr: &Translator,
+    sources: Sources,
+    files: &FileIndex,
+) -> Vec<Hit> {
+    let variants = sources.arabic_variants;
+    let mut out = Vec::new();
+    if sources.settings {
+        out.extend(
+            SETTING_PANELS
+                .iter()
+                .filter(|p| matches(&tr.t(&format!("desk.search.panel.{p}")), query, variants))
+                .take(MAX_PER_GROUP)
+                .map(|p| Hit::Setting(p)),
+        );
+    }
+    if sources.files {
+        out.extend(
+            files
+                .files
+                .iter()
+                .filter(|f| matches(&f.name, query, variants))
+                .take(MAX_PER_GROUP)
+                .map(|f| Hit::File(f.clone())),
+        );
     }
     out
 }
@@ -483,7 +544,7 @@ mod tests {
         // Without the Arabic variants only the exact spelling matches.
         assert!(find("الملفات", &ar, "search.arabic_variants").contains(&files));
         assert!(!find("المِلفات", &ar, "search.arabic_variants").contains(&files));
-        // A key the search does not follow is refused (files has no source yet).
-        assert!(!Sources::default().set("search.source.files", false));
+        // A key the search does not follow is refused (the places of the file search).
+        assert!(!Sources::default().set("search.file_places", false));
     }
 }

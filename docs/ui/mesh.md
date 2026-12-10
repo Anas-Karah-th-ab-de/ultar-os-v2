@@ -1,6 +1,6 @@
 # Mesh – the surface (`settings.mesh`, `shell.mesh`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings row `mesh.inbox`; the rest against 4eee87dd) · Kind: rule · In force: yes
 
 KM Code Craft · Ultar OS v2 · 2026-11-24 · boards: **approved by the owner on 2026-11-24** (step 3 of DESKTOP-SPEC §2.2); built so far: the question on the receiving device (desktop)
 Service and contract: `docs/integration/ultar-mesh.md`, `system/core/ultar-bus/src/messages/mesh.rs`
@@ -128,8 +128,12 @@ Named deviations (2026-11-28), to be settled with the owner:
   swiped up, the mesh button of the card, and the arrow of the tile (the app in front). The phone has no
   app menu on the home screen yet (CLICKS `mobile.app`: long press).
 - **Phone notices** show above the navigation bar as a card with a button, not in the status bar.
-- Settings: the row "folder for received files" (`mesh.inbox`) is not there (the service has no call for
-  it); the pairing dialog does not show the attempts left; the device page has no state badge.
+- Settings: the row "folder for received files" (`mesh.inbox`) is the last row of the card of this device
+  (beside the device id, UI plan §3.4), without the folder icon, and names the chosen folder ("Documents ›
+  From the phone"; "Downloads" until one is chosen) beside Change; a mesh that keeps received files in a
+  folder of its own (not through the launcher) offers no choice and the row is not there
+  (`apps/ultar-settings/tests/mesh_inbox.rs`, 2026-12-10). The pairing dialog does not show the attempts
+  left; the device page has no state badge.
 - Reference pictures of the settings page do not exist yet.
 
 ## 5. Open

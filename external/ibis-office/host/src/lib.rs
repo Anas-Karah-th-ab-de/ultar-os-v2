@@ -62,6 +62,29 @@ impl Refusal {
             Self::Bundle => "desk.office-suite.error.bundle",
         }
     }
+
+    /// The i18n key of what the person can do about it (the same catalogue).
+    pub const fn body_key(self) -> &'static str {
+        match self {
+            Self::Address => "desk.office-suite.error.address.body",
+            Self::TooMany => "desk.office-suite.error.too-many.body",
+            Self::Bundle => "desk.office-suite.error.bundle.body",
+        }
+    }
+}
+
+/// The notification that tells the person why the start was refused: the shell shows it with
+/// the texts of its catalogue ([`Refusal::key`], [`Refusal::body_key`]).
+pub fn refusal_notice(refusal: Refusal) -> ultar_bus::messages::notify::Post {
+    use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
+    Post {
+        urgency: Urgency::Normal,
+        category: Category::App,
+        app_id: "office-suite".to_owned(),
+        title: ultar_bus::Text::key(refusal.key()),
+        body: Body::Localized(ultar_bus::Text::key(refusal.body_key())),
+        actions: Vec::new(),
+    }
 }
 
 /// The launcher's variable with the address a fresh start shall open (not the command line).

@@ -357,6 +357,7 @@ mod tests {
                 internal: false,
                 ..Mounted::default()
             }],
+            ejected: Vec::new(),
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);
         let reply = decode::<StartReply>(&[1, 42, 0, 1]).unwrap();

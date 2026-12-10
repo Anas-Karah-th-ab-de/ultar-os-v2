@@ -1,6 +1,6 @@
 //! Bus implementations of the ports – the only place of the app with bus calls.
 
-use super::update_contract::{error_key, Apply, Check, Download, Offline, Progress};
+use super::update_contract::{Apply, Check, Download, Offline, Progress};
 use super::BtCall;
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -20,7 +20,7 @@ use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
     Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
 };
-use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TypedSubscription};
+use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 
 /// How long a call may take before the app reports it failed.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -29,8 +29,9 @@ pub const SLOW_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest wait for a retained topic right after subscribing.
 const RETAINED_WAIT: Duration = Duration::from_millis(300);
 
-/// Maps a transport error to what the user is told.
-pub fn port_error(error: BusError) -> PortError {
+/// Maps an error of a call of `service` to what the user is told: a refusal with the service's
+/// own code is read with that service's table ([`super::errors::service_text`]).
+pub fn port_error(service: &str, error: BusError) -> PortError {
     match error {
         BusError::Remote(
             ErrorCode::UnknownService
@@ -42,18 +43,21 @@ pub fn port_error(error: BusError) -> PortError {
         | BusError::NotConnected
         | BusError::Closed => PortError::Unavailable,
         BusError::Remote(ErrorCode::Service(code)) => {
-            PortError::Refused(Text::key(&format!("app.settings.error.code.{code}")))
+            PortError::Refused(super::errors::service_text(service, code))
         }
         _ => PortError::Failed,
     }
 }
 
+/// A call; its errors as [`port_error`] of the called service says them.
 pub(crate) fn call<C: Call>(
     client: &Client,
     message: &C,
     timeout: Duration,
 ) -> PortResult<C::Reply> {
-    client.call(message, timeout).map_err(port_error)
+    client
+        .call(message, timeout)
+        .map_err(|e| port_error(C::SERVICE, e))
 }
 
 /// `settingsd` over the bus.
@@ -282,15 +286,10 @@ impl BusUpdate {
 }
 
 /// A call of the updater: its refusals carry the updater's own codes, said with the updater's
-/// texts (`update.error.*`) – never as a code of the settings service.
+/// texts (`update.error.*`, [`super::errors::service_text`]) – never as a code of the settings
+/// service.
 fn update_call<C: Call>(client: &Client, message: &C) -> PortResult<()> {
-    match client.call(message, CALL_TIMEOUT) {
-        Ok(_) => Ok(()),
-        Err(BusError::Remote(ErrorCode::Service(code))) => {
-            Err(PortError::Refused(Text::key(error_key(code))))
-        }
-        Err(e) => Err(port_error(e)),
-    }
+    call(client, message, CALL_TIMEOUT).map(|_| ())
 }
 
 impl UpdatePort for BusUpdate {
@@ -515,9 +514,7 @@ impl StatusPort for BusStatus {
     }
 
     fn bt_call(&mut self, c: BtCall) -> PortResult<()> {
-        use ultar_bus::messages::bluetooth::{
-            BtOutcome, Connect, Disconnect, Forget, Pair, Scan, Set,
-        };
+        use ultar_bus::messages::bluetooth::{Connect, Disconnect, Forget, Pair, Scan, Set};
         let r = match c {
             BtCall::Scan(on) => call(&self.client, &Scan { on }, CALL_TIMEOUT)?,
             BtCall::Pair(id) => call(&self.client, &Pair { id }, CALL_TIMEOUT)?,
@@ -526,10 +523,6 @@ impl StatusPort for BusStatus {
             BtCall::Forget(id) => call(&self.client, &Forget { id }, CALL_TIMEOUT)?,
             BtCall::Power(on) => call(&self.client, &Set { on }, CALL_TIMEOUT)?,
         };
-        match r.outcome {
-            BtOutcome::Done => Ok(()),
-            BtOutcome::NoDevice => Err(PortError::Unavailable),
-            _ => Err(PortError::Failed),
-        }
+        super::errors::bt_done(r.outcome)
     }
 }

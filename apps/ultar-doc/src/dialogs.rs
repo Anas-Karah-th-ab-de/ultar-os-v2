@@ -1,7 +1,8 @@
 //! The questions the window asks: save changes, a file name (save as / PDF / picture), find and
 //! replace, text colour and highlight, "more" tool bar commands, bringing back an autosaved
-//! copy, the warning about parts of a `.docx` the app cannot keep, and the confirmation of an
-//! assistant's edit. Each is a modal dialog built from the state in [`Ask`].
+//! copy, the warning about parts of a `.docx` the app cannot keep, the confirmation of an
+//! assistant's edit, and what to do with a file another program changed meanwhile
+//! (`crate::saving`). Each is a modal dialog built from the state in [`Ask`].
 
 use crate::action::AgentAction;
 use crate::app::App;
@@ -34,13 +35,24 @@ pub enum Purpose {
 /// An open question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
-    Unsaved { then: Then },
-    Name { then: Then, purpose: Purpose },
+    Unsaved {
+        then: Then,
+    },
+    /// The file was written by another program since it was opened or saved here.
+    Outside {
+        then: Then,
+    },
+    Name {
+        then: Then,
+        purpose: Purpose,
+    },
     Find,
     Color,
     Highlight,
     More,
-    Recover { copy: std::path::PathBuf },
+    Recover {
+        copy: std::path::PathBuf,
+    },
     Lossy,
     Agent(AgentAction),
 }
@@ -128,6 +140,7 @@ impl App {
             .unwrap_or_else(|| self.ui.translator().t("doc.untitled").into_owned());
         let title = match &ask {
             Ask::Unsaved { .. } => Label::key_with("doc.ask.title", &[("name", &name)]),
+            Ask::Outside { .. } => Label::key_with("doc.outside.title", &[("name", &name)]),
             Ask::Name {
                 purpose: Purpose::Save,
                 ..
@@ -169,6 +182,9 @@ impl App {
         match ask {
             Ask::Unsaved { .. } => {
                 self.muted(dialog, Label::key("doc.ask.message"))?;
+            }
+            Ask::Outside { .. } => {
+                self.muted(dialog, Label::key("doc.outside.message"))?;
             }
             Ask::Name { purpose, .. } => {
                 let key = if *purpose == Purpose::Picture {
@@ -305,30 +321,25 @@ impl App {
             };
             self.nodes.cancel = Some(button(&mut self.ui, key, plain)?);
         }
-        match ask {
-            Ask::Unsaved { .. } => {
-                self.nodes.discard = Some(button(
-                    &mut self.ui,
-                    "doc.ask.discard",
-                    ButtonVariant::Danger,
-                )?)
-            }
-            Ask::Recover { .. } => {
-                self.nodes.discard = Some(button(
-                    &mut self.ui,
-                    "doc.recover.discard",
-                    ButtonVariant::Danger,
-                )?)
-            }
-            Ask::Find => {
-                self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
-                self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
-                self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
-            }
-            _ => {}
+        let discard = match ask {
+            Ask::Unsaved { .. } => Some("doc.ask.discard"),
+            Ask::Recover { .. } => Some("doc.recover.discard"),
+            Ask::Outside { .. } => Some("doc.outside.overwrite"),
+            _ => None,
+        };
+        if let Some(key) = discard {
+            self.nodes.discard = Some(button(&mut self.ui, key, ButtonVariant::Danger)?);
         }
+        if *ask == Ask::Find {
+            self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
+            self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
+            self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
+        }
+        // Escape is "cancel" or "close" (never one of the other answers)
+        self.ui.set_cancel_action(dialog, self.nodes.cancel)?;
         let ok_key = match ask {
             Ask::Unsaved { .. } => "doc.ask.save",
+            Ask::Outside { .. } => "doc.outside.copy",
             Ask::Name { .. } => "doc.name.ok",
             Ask::Find => "doc.find.next",
             Ask::Recover { .. } => "doc.recover.ok",
@@ -490,6 +501,10 @@ impl App {
                 let _ = std::fs::remove_file(copy);
                 self.close_ask()
             }
+            Some(Ask::Outside { then }) => {
+                self.close_ask()?;
+                self.save_over(then)
+            }
             _ => Ok(()),
         }
     }
@@ -502,6 +517,10 @@ impl App {
                 self.save(then)
             }
             Some(Ask::Name { then, purpose }) => self.submit_name(then, purpose),
+            Some(Ask::Outside { then }) => {
+                self.close_ask()?;
+                self.save_copy(then)
+            }
             Some(Ask::Recover { copy }) => {
                 let message = match crate::recovery::restore(&mut self.doc, &copy) {
                     Ok(()) => Label::key("doc.recover.done"),

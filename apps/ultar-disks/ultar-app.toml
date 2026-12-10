@@ -22,9 +22,9 @@ schemes      = []
 multi_window = false
 
 [permissions]
-# The drive service: the drives and how full they are, eject, erase and format a removable
-# drive (the service refuses built-in disks whoever asks).
-bus         = ["volumes.state", "volumes.usage", "volumes.eject", "volumes.format"]
+# The drive service: the drives and how full they are, eject and mount again, erase and format
+# a removable drive (the service refuses built-in disks whoever asks).
+bus         = ["volumes.state", "volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
 files       = []
 network     = "none"
 background  = false

@@ -28,7 +28,7 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | screenshot | `platform/ultar-captured` | 825 | `capture` | reads an output from the compositor (`ui.capture`), PNG into the person's `Pictures`, owned by them, links never followed | `file_admin` |
 | network | `system/services/ultar-netd` | 826 | `net`, `vpn` | wired link + speed, Wi-Fi radio, airplane mode (rfkill), wish restored; Wi-Fi networks (WPA2-Personal supplicant, DHCP, DNS, saved, reconnect) and the WireGuard VPN: section 3 | `net_admin`, group 831 |
 | Bluetooth | `system/services/ultar-btd` | 827 | `bluetooth` | presence, radio switch (rfkill), wish restored; own host stack: scan, pair (system dialog), bonds, connect, HID keyboards/mice (section 3) | `net_admin`, group 831 |
-| removable drives | `system/services/ultar-volumed` | 828 | `volumes` | FAT/exFAT/ext4 of removable disks mounted for the person in front (`nosuid,nodev,noexec`, FAT files owner-only), eject (refused while busy), pulled drives detached | `mount`, group 832 |
+| removable drives | `system/services/ultar-volumed` | 828 | `volumes` | FAT/exFAT/ext4 of removable disks mounted for the person in front (`nosuid,nodev,noexec`, FAT files owner-only), eject (refused while busy), mount an ejected drive again (`volumes.mount`, only one it ejected for the person in front), pulled drives detached | `mount`, group 832 |
 | display | `platform/ultar-displayd` | 817 | `display` | see below (w5/svc) | – |
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
@@ -99,7 +99,7 @@ calendar, `app.*` `notify.post/dismiss/take_invoked`, `media.update/release` and
      `wifi_switch_off`, `airplane_possible`, `networks_supported`; `bluetooth.state` has `present`, `switch_off`,
      `devices_supported`; `calendar.day{date: Date}` → `{events: [{id,start_minute,duration_minutes,title}],
      more}`; `capture.screenshot` → `ShotOutcome::Saved(path)|NoUser|NoDisplay|Busy|Failed`; `media.state.now:
-     Option<NowPlaying>` (None = no card); `volumes.state.mounted: [{id,name,uri,internal,kind,label,size_bytes,plugged}]` (v3: `kind` usb/card/disk from the bus – under the Ultar kernel from the `/media/<disk>-<start>` name; `plugged` = put in while running).
+     Option<NowPlaying>` (None = no card); `volumes.state.mounted: [{id,name,uri,internal,kind,label,size_bytes,plugged}]` (v3: `kind` usb/card/disk from the bus – under the Ultar kernel from the `/media/<disk>-<start>` name; `plugged` = put in while running), `volumes.state.ejected: [{id,name,internal,kind}]` (v4 since 2026-12-10: ejected and still put in; `volumes.mount{id}` → `MountOutcome::Done|Unknown|Failed`).
 
 ### Display and account services: parts
 

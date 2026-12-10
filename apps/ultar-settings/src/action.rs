@@ -112,6 +112,8 @@ pub enum Act {
     BtPair(usize),
     /// Bluetooth page: remove paired device `n` (in the order shown).
     BtForget(usize),
+    /// Bluetooth page: the radio switch (`bluetooth.set`).
+    BtRadio,
     /// Wi-Fi page: the radio switch.
     WifiRadio,
     /// Wi-Fi page: leave the connected network.
@@ -184,6 +186,8 @@ pub enum Act {
     MeshToggle,
     /// Copy this device's id.
     MeshCopy,
+    /// Choose the folder for received files (the picker opens).
+    MeshInbox,
     /// About: copy the device code.
     AboutCopy,
     /// About: copy the IMEI.
@@ -335,6 +339,7 @@ impl Act {
             Act::CloudAddress => "assistant.cloud.address",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
+            Act::MeshInbox => "mesh.inbox",
             Act::MeshPair => "mesh.pair",
             Act::MeshDevice(_) => "mesh.device",
             Act::MeshNearPair(_) => "mesh.near.pair",

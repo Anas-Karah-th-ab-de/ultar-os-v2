@@ -287,7 +287,7 @@ impl Policy {
             ));
         }
         if !f.is_signed_native() && !self.allow_foreign && !force {
-            return Err(format!("{} ist nicht von KM Code Craft signiert; fremde Formate sind gesperrt (Einstellungen → Apps oder --allow-foreign)", f.label()));
+            return Err(format!("{} ist nicht von KM Code Craft signiert; fremde Formate sind gesperrt (Einstellungen → Apps oder als Verwalter --allow-foreign)", f.label()));
         }
         Ok(())
     }
@@ -369,15 +369,18 @@ pub fn sanitize(s: &str) -> String {
     }
 }
 
-fn unique_id(p: &Paths, base: &str) -> String {
+/// Höchste laufende Nummer hinter einer Kennung (`name-2` … `name-9999`).
+const MAX_SAME_NAME: u32 = 9999;
+
+fn unique_id(p: &Paths, base: &str) -> Result<String, String> {
     let base = sanitize(base);
     if get(p, &base).is_none() {
-        return base;
+        return Ok(base);
     }
-    (2..)
+    (2..=MAX_SAME_NAME)
         .map(|i| format!("{base}-{i}"))
         .find(|c| get(p, c).is_none())
-        .unwrap()
+        .ok_or_else(|| format!("{base}: zu viele Apps mit diesem Namen"))
 }
 
 fn now() -> u64 {
@@ -475,12 +478,22 @@ fn host_arch() -> &'static str {
 
 #[derive(Clone, Debug, Default)]
 pub struct Opts {
-    /// fremde Formate trotz Richtlinie zulassen (nur Verwalter)
+    /// fremde Formate trotz Richtlinie zulassen – nur für Verwalter ([`check_force`])
     pub allow_foreign: bool,
     /// Windows-Installer ohne Rückfragen (MSI: /qn)
     pub silent: bool,
     /// Anzeigename statt des Dateinamens
     pub name: Option<String>,
+}
+
+/// Die Richtlinie übergehen (`--allow-foreign`) darf nur ein Verwalter: wie beim Start der Zellen
+/// (`ultar-zellen`) ist das root (effektive Benutzerkennung 0). Allen anderen wird die
+/// Installation abgelehnt – die Option wird nicht still übergangen.
+pub fn check_force(force: bool, euid: u32) -> Result<(), String> {
+    if force && euid != 0 {
+        return Err("--allow-foreign darf nur ein Verwalter (root) verwenden".into());
+    }
+    Ok(())
 }
 
 pub fn install(
@@ -489,6 +502,18 @@ pub fn install(
     o: &Opts,
     log: &mut dyn FnMut(&str),
 ) -> Result<Entry, String> {
+    install_as(p, file, o, ultar_sys::euid(), log)
+}
+
+/// [`install`] für den Aufrufer mit der effektiven Benutzerkennung `euid`.
+fn install_as(
+    p: &Paths,
+    file: &Path,
+    o: &Opts,
+    euid: u32,
+    log: &mut dyn FnMut(&str),
+) -> Result<Entry, String> {
+    check_force(o.allow_foreign, euid)?;
     let file = file
         .canonicalize()
         .map_err(|e| format!("{}: {e}", file.display()))?;
@@ -554,7 +579,7 @@ fn pretty_name(stem: &str) -> String {
         .split(['_', '-'])
         .filter(|w| {
             !w.is_empty()
-                && !w.chars().next().unwrap().is_ascii_digit()
+                && !w.starts_with(|c: char| c.is_ascii_digit())
                 && !matches!(
                     w.to_ascii_lowercase().as_str(),
                     "setup"
@@ -634,7 +659,7 @@ fn install_deb(
         &env,
         log,
     )?;
-    e.id = unique_id(p, &pkg);
+    e.id = unique_id(p, &pkg)?;
     e.package = pkg.clone();
     if let Ok(n) = deb_field(f, "Description", log) {
         if let Some(first) = n.lines().next() {
@@ -827,7 +852,7 @@ fn install_apk(
             abis.join(", ")
         }
     ));
-    e.id = unique_id(p, &pkg);
+    e.id = unique_id(p, &pkg)?;
     e.package = pkg.clone();
     e.name = pretty_name(stem);
     let native: &[&str] = if host_arch() == "aarch64" {
@@ -978,7 +1003,7 @@ fn install_wine(
     } else {
         "wine"
     };
-    e.id = unique_id(p, stem);
+    e.id = unique_id(p, stem)?;
     e.name = pretty_name(stem);
     let env = wine_env(p, &e.id);
     std::fs::create_dir_all(p.wine(&e.id).join("home")).map_err(|e| e.to_string())?;
@@ -1120,7 +1145,7 @@ fn install_appimage(
             ));
         }
     }
-    e.id = unique_id(p, stem);
+    e.id = unique_id(p, stem)?;
     e.name = pretty_name(stem);
     let dir = p.app_dir(&e.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1216,7 +1241,7 @@ fn install_flatpak(
             })
         });
     let appid = appid.ok_or("Flatpak installiert, App-Kennung aber nicht gefunden")?;
-    e.id = unique_id(p, &appid);
+    e.id = unique_id(p, &appid)?;
     e.package = appid.clone();
     e.name = pretty_name(appid.rsplit('.').next().unwrap_or(stem));
     e.run = s(&["flatpak", "run", &appid]);
@@ -1636,7 +1661,44 @@ mod tests {
             ..Default::default()
         };
         save(&p, &e).unwrap();
-        assert_eq!(unique_id(&p, "My App"), "my-app-2");
+        assert_eq!(unique_id(&p, "My App"), Ok("my-app-2".into()));
         assert_eq!(list(&p).len(), 1);
+    }
+
+    /// `--allow-foreign` heißt „nur Verwalter“: ein anderer Aufrufer wird abgelehnt, bevor die
+    /// Datei angefasst wird; root kommt an der Prüfung vorbei (hier hält ihn die Sperre der
+    /// Richtlinie für `.exe` auf).
+    #[test]
+    fn only_root_may_pass_over_the_policy() {
+        assert!(check_force(false, 1000).is_ok());
+        assert!(check_force(true, 0).is_ok());
+        let refused = check_force(true, 1000).unwrap_err();
+        assert!(refused.contains("--allow-foreign"), "{refused}");
+        let d = tmp("force");
+        let p = Paths {
+            data: d.join("data"),
+            compat_root: d.join("nocompat"),
+        };
+        std::fs::create_dir_all(&p.data).unwrap();
+        std::fs::write(
+            p.data.join("apps-policy.toml"),
+            "deny_formats = [\"exe\"]\n",
+        )
+        .unwrap();
+        let file = d.join("setup.exe");
+        std::fs::write(&file, b"MZ\x90\x00").unwrap();
+        let o = Opts {
+            allow_foreign: true,
+            ..Default::default()
+        };
+        let user = install_as(&p, &file, &o, 1000, &mut |_| {}).unwrap_err();
+        assert_eq!(user, refused);
+        assert!(!p.incoming().exists(), "nothing staged");
+        let root = install_as(&p, &file, &o, 0, &mut |_| {}).unwrap_err();
+        assert!(root.contains("Richtlinie"), "{root}");
+        // ohne die Option gilt für jeden nur die Richtlinie
+        let plain = Opts::default();
+        let user = install_as(&p, &file, &plain, 1000, &mut |_| {}).unwrap_err();
+        assert!(user.contains("Richtlinie"), "{user}");
     }
 }

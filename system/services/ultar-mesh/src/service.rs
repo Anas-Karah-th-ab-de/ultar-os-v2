@@ -61,7 +61,9 @@ pub struct MeshService {
     /// The relay state that was logged last.
     relay_seen: Option<crate::relay::State>,
     /// The person's files go through the launcher ([`MeshService::with_launcher_files`]).
-    launcher_files: bool,
+    pub(crate) launcher_files: bool,
+    /// The folder the person chose for received files ([`crate::inbox`]).
+    pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
     last: Option<MeshState>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
@@ -143,6 +145,9 @@ impl MeshService {
             net: None,
             relay_seen: None,
             launcher_files: false,
+            received_into: Arc::new(crate::inbox::ChosenFolder::load(
+                &state.join(crate::inbox::FILE),
+            )),
             last: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
@@ -489,7 +494,8 @@ impl Service for MeshService {
         let cell = crate::job_cell::LauncherCell::new(bus.client().clone());
         self.runtime.set_job_cell(Some(Arc::new(cell)));
         if self.launcher_files {
-            let gate = crate::file_gate::LauncherGate::new(bus.client().clone());
+            let gate = crate::file_gate::LauncherGate::new(bus.client().clone())
+                .with_folder(Arc::clone(&self.received_into));
             self.runtime.node.set_file_gate(Some(Arc::new(gate)));
         }
         // What the network reports comes back to this loop.
@@ -524,6 +530,9 @@ impl Service for MeshService {
             return;
         };
         let Some(request) = self.media_calls(request, bus) else {
+            return;
+        };
+        let Some(request) = self.inbox_call(request, bus) else {
             return;
         };
         let method = request.method().to_owned();

@@ -11,12 +11,17 @@
 //! 3. **installs it for testing** through the launcher (`launcher.install`), which checks the
 //!    signature again against the device's trusted keys.
 //!
+//! The helper reaches the same three steps as the agent actions of the manifest through the
+//! bus service `appbuilder` ([`agent`], program `ultar-appbuilder-agent`).
+//!
 //! Compiling the program is not part of the app (apps start no system programs,
 //! APP-RULES §4): it is done with the developer's toolchain, the result goes into `payload/`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+#[cfg(feature = "bus")]
+pub mod agent;
 pub mod devkey;
 pub mod error;
 pub mod i18n;

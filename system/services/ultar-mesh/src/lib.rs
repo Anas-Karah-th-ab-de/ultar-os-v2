@@ -28,6 +28,7 @@ pub mod compute;
 pub mod device;
 pub mod file_gate;
 pub mod handoff;
+pub mod inbox;
 pub mod job_cell;
 mod lending;
 pub mod media_link;

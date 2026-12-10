@@ -209,10 +209,10 @@ PR #67.
 | 11.11 | Fernzugriff | Verbindung zum zweiten Gerät | siehe 10.7 | | |
 | 11.12 | Kamera | aus dem Startmenü starten, Foto und Video mit USB-Kamera (z. B. C920) | Dienst wird geweckt (Fix aus PR #67), Foto/Video gespeichert; Galerie fehlt (OFFEN-PLAN 11.7) | | |
 | 11.13 | Bilder | Foto öffnen, drehen, Text erkennen mit echtem `ultar-ocrd` | Text wird erkannt und kopierbar | | |
-| 11.14 | Medien | MP4 (H.264) mit Ton; Video der Kamera (AVI/MJPEG) | MP4 spielt; Kameravideo spielt nicht – bekannt (OFFEN-PLAN 11.5) | | |
+| 11.14 | Medien | MP4 (H.264) mit Ton; Video der Kamera (AVI/MJPEG) | MP4 spielt; Kameravideo spielt (seit 10.12., am Gerät noch nicht gesehen) | | |
 | 11.15 | Datenträger | Platten zeigen, USB-Stick formatieren, auswerfen | geht; Einhängen fehlt (OFFEN-PLAN 11.6) | | |
-| 11.16 | Browser | HTTPS-Seite mit der Servo-Engine, Download, „Im Ordner zeigen“, Verlauf löschen; Start ohne Engine-Bündel | Seite lädt; „Im Ordner zeigen“ wirkungslos – bekannt (OFFEN-PLAN 11.19); ohne Bündel Leser- oder Offline-Engine statt Absturz | | |
-| 11.17 | Ultar Office (Suite) | ibisOffice starten, bearbeiten, speichern | startet auf dem Ultar-Kern; abgelehnter Start ohne Grund – bekannt (OFFEN-PLAN 11.4) | | |
+| 11.16 | Browser | HTTPS-Seite mit der Servo-Engine, Download, „Im Ordner zeigen“, Verlauf löschen; Start ohne Engine-Bündel | Seite lädt; „Im Ordner zeigen“ wirkungslos – bekannt (OFFEN-PLAN, Abschnitt D: `ultar-files --select`); ohne Bündel Leser- oder Offline-Engine statt Absturz | | |
+| 11.17 | Ultar Office (Suite) | ibisOffice starten, bearbeiten, speichern | startet auf dem Ultar-Kern; ein abgelehnter Start meldet seinen Grund als Mitteilung (seit 10.12., am Gerät noch nicht gesehen) | | |
 | 11.18 | Desktop | Kalender-Termin anklicken; Assistent aus dem App-Raster öffnen | Termin gesperrt mit Grund (OFFEN-PLAN 11.14); Assistent öffnet (Fix aus PR #67) | | |
 
 ## 12. Helfer und Werkstatt (G1)

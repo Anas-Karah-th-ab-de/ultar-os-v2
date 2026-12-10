@@ -1,6 +1,6 @@
 # Settings app and graphical installer
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
+Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
 
 ## Purpose
 
@@ -105,6 +105,15 @@ back, GPT written last, flushed and re-read.
   `ERROR_KEYS` there is the copy of `UpdateError::KEYS` (the code is the position), a test compares it with the
   updater's source; the updater's catalog is built into the app. Before 2026-12-10 the code was read as a code of
   the settings service (code 2 read "type of value does not fit", codes from 12 on showed the raw key).
+- Refusals of every service: a code of a service's own (`ErrorCode::Service(code)`) is read with the table of the
+  service that answered (`src/service/errors.rs`, used by `call` in `src/service/bus.rs`, through which every call
+  goes): settings service `app.settings.error.code.*`, display service `display_service::code` (5: "The window
+  manager is not connected to the display service"), launcher `launcher::ERROR_*`, updater its own texts. A code
+  without a text, or a service whose contract has no codes (account, network, Bluetooth, sound: they answer with an
+  outcome), reads "The service refused the request". The outcomes of the Bluetooth service have their own texts
+  (hardware switch, busy, unknown device, audio device). Tests compare the tables with the bus contract's source.
+  Before 2026-12-10 every code was read as a settings code (display code 5 showed "The device does not support
+  this").
 - Layer rule: `tools/check-layers.toml` allows apps to depend on `platform/ultar-surface`.
 - Areas without a service are shown as an empty state with the reason; compact list summaries of services that are
   not running read "not available: the service is not running".
@@ -156,6 +165,10 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
   updater), `tests/account_clicks.rs` (Sign out). `tools/kern-test/settings-e2e.sh` was not run (no QEMU in the
   checking container); that the stored values survive a restart of the service is settingsd's own test
   (`system/core/ultar-settingsd/tests/service.rs`, 10 green on 2026-12-10).
+- 2026-12-10, Linux, `main` 1b79a82d with the fixes of that day: 202 green (196 before). New:
+  `service::errors::tests` – the refusals of stand-in display, launcher, settings and network services on a real
+  in-process bus, each said with its own text (red with the former mapping), the tables against the contract's
+  source, every text in ar/en/de; the Bluetooth switch (`settings-wiring.md`).
 
 ## Open
 

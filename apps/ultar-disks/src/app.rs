@@ -1,9 +1,10 @@
 //! The window: one card for the device's own storage and one for each drive, with the share
 //! that is used; a removable drive can be ejected or – after a question – erased and
-//! formatted. Gold is not used: nothing here is the one main action, and the erase is red.
+//! formatted, an ejected drive that is still put in mounted again. Gold is not used: nothing
+//! here is the one main action, and the erase is red.
 
 use crate::port::Drives;
-use ultar_bus::messages::volumes::{Mounted, Space as Usage, INTERNAL};
+use ultar_bus::messages::volumes::{Ejected, Mounted, Space as Usage, VolumesState, INTERNAL};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -16,6 +17,8 @@ use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Icon, Label, Progress
 pub enum Target {
     /// Eject the drive with this id.
     Eject(String),
+    /// Mount the ejected drive with this id again.
+    Mount(String),
     /// Ask whether to format the drive with this id.
     Format(String),
     /// The question: no.
@@ -35,6 +38,7 @@ pub struct DisksApp {
     pub ui: Ui,
     port: Box<dyn Drives>,
     drives: Vec<Mounted>,
+    ejected: Vec<Ejected>,
     spaces: Option<Vec<Usage>>,
     /// The drive the question is about.
     asking: Option<String>,
@@ -49,6 +53,7 @@ impl DisksApp {
             ui,
             port,
             drives: Vec::new(),
+            ejected: Vec::new(),
             spaces: None,
             asking: None,
             notice: None,
@@ -62,6 +67,11 @@ impl DisksApp {
     /// The drives shown.
     pub fn drives(&self) -> &[Mounted] {
         &self.drives
+    }
+
+    /// The ejected drives shown (still put in, with "Mount").
+    pub fn ejected(&self) -> &[Ejected] {
+        &self.ejected
     }
 
     /// The drive a question is open about.
@@ -83,19 +93,29 @@ impl DisksApp {
     }
 
     fn name_of(&self, id: &str) -> String {
-        let drive = self.drives.iter().find(|d| d.id == id);
-        drive.map_or_else(|| id.to_owned(), |d| d.name.clone())
+        let mounted = self.drives.iter().find(|d| d.id == id).map(|d| &d.name);
+        let ejected = || self.ejected.iter().find(|d| d.id == id).map(|d| &d.name);
+        mounted
+            .or_else(ejected)
+            .map_or_else(|| id.to_owned(), Clone::clone)
+    }
+
+    /// Takes the service's drive lists.
+    fn take(&mut self, state: VolumesState) {
+        self.drives = state.mounted;
+        self.ejected = state.ejected;
     }
 
     /// Asks the service how things stand; `true` when something the window shows changed.
     fn ask(&mut self) -> bool {
         let before = (
             self.drives.clone(),
+            self.ejected.clone(),
             self.spaces.clone(),
             self.asking.clone(),
         );
-        if let Some(drives) = self.port.changed() {
-            self.drives = drives;
+        if let Some(state) = self.port.changed() {
+            self.take(state);
         }
         self.spaces = self.port.usage();
         // a question about a drive that is gone is gone too
@@ -108,6 +128,7 @@ impl DisksApp {
         }
         (
             self.drives.clone(),
+            self.ejected.clone(),
             self.spaces.clone(),
             self.asking.clone(),
         ) != before
@@ -125,8 +146,8 @@ impl DisksApp {
     /// Takes a new drive list when the service sent one; `true`: the window changed.
     pub fn poll(&mut self) -> Result<bool, UiError> {
         match self.port.changed() {
-            Some(drives) => {
-                self.drives = drives;
+            Some(state) => {
+                self.take(state);
                 self.ask();
                 self.rebuild().map(|()| true)
             }
@@ -154,11 +175,21 @@ impl DisksApp {
                 let name = self.name_of(&id);
                 self.notice = match self.port.eject(&id) {
                     Some(true) => {
-                        self.drives.retain(|d| d.id != id);
+                        self.ejected_here(&id);
                         Some(("disks.notice.ejected", name))
                     }
                     Some(false) => Some(("disks.notice.busy", name)),
                     None => Some(("disks.notice.refused", name)),
+                };
+            }
+            Target::Mount(id) => {
+                let name = self.name_of(&id);
+                self.notice = if self.port.mount(&id) {
+                    // it comes back among the mounted drives with the service's next list
+                    self.ejected.retain(|d| d.id != id);
+                    Some(("disks.notice.mounted", name))
+                } else {
+                    Some(("disks.notice.mount_failed", name))
                 };
             }
             // only a removable drive is ever asked about (the service refuses others too)
@@ -188,18 +219,34 @@ impl DisksApp {
         self.rebuild()
     }
 
+    /// The drive `id` was ejected: its card stays, with "Mount" where "Eject" was, until the
+    /// service's next list says the same (or that it was pulled out).
+    fn ejected_here(&mut self, id: &str) {
+        let Some(at) = self.drives.iter().position(|d| d.id == id) else {
+            return;
+        };
+        let d = self.drives.remove(at);
+        if !self.ejected.iter().any(|e| e.id == id) {
+            self.ejected.push(Ejected {
+                id: d.id,
+                name: d.name,
+                internal: d.internal,
+                kind: d.kind,
+            });
+        }
+    }
+
     fn space_of(&self, id: &str) -> Option<&Usage> {
         self.spaces.as_ref()?.iter().find(|s| s.id == id)
     }
 
-    /// One card: the icon and name, how full, and the drive's buttons.
-    fn card(
+    /// A card with its head (the icon, the name and a muted note); returns the card.
+    fn card_head(
         &mut self,
         icon: IconId,
         name: Label,
-        id: &str,
-        drive: Option<Mounted>,
-    ) -> Result<(), UiError> {
+        note: Option<&str>,
+    ) -> Result<NodeId, UiError> {
         let root = self.ui.root();
         let pad = Padding::symmetric(Space::S16, Space::S12);
         let card = self
@@ -210,10 +257,40 @@ impl DisksApp {
             .add(card, Flex::row().gap(Space::S12).cross(CrossAlign::Center))?;
         self.ui.add(head, Icon::new(icon))?;
         self.ui.add_sized(head, Text::new(name), Sizing::grow(1))?;
-        if drive.as_ref().is_some_and(|d| d.internal) {
-            let note = Text::new(Label::key("disks.read_only")).color(ColorRole::TextMuted);
+        if let Some(key) = note {
+            let note = Text::new(Label::key(key)).color(ColorRole::TextMuted);
             self.ui.add(head, note)?;
         }
+        Ok(card)
+    }
+
+    /// The card of an ejected drive that is still put in: "Mount" where "Eject" was, nothing
+    /// to measure.
+    fn ejected_card(&mut self, drive: &Ejected) -> Result<(), UiError> {
+        let icon = if drive.internal {
+            IconId::Disk
+        } else {
+            IconId::Usb
+        };
+        let name = Label::data(&drive.name);
+        let card = self.card_head(icon, name, Some("disks.ejected"))?;
+        let row = self.ui.add(card, Flex::row().wrap().gap(Space::S8))?;
+        let button = Button::new(Label::key("disks.mount")).variant(ButtonVariant::Plain);
+        let node = self.ui.add(row, button)?;
+        self.buttons.push((node, Target::Mount(drive.id.clone())));
+        Ok(())
+    }
+
+    /// One card: the icon and name, how full, and the drive's buttons.
+    fn card(
+        &mut self,
+        icon: IconId,
+        name: Label,
+        id: &str,
+        drive: Option<Mounted>,
+    ) -> Result<(), UiError> {
+        let internal = drive.as_ref().is_some_and(|d| d.internal);
+        let card = self.card_head(icon, name, internal.then_some("disks.read_only"))?;
         if let Some(drive) = drive.filter(|d| !d.internal) {
             // the drive's buttons in a row of their own: beside a long name they would not
             // fit a phone
@@ -290,7 +367,17 @@ impl DisksApp {
             hit.map(|(_, target)| target.clone())
         });
         self.build()?;
-        if let Some(node) = focus.and_then(|target| self.button(&target)) {
+        // after "Eject" the focus goes to "Mount" of the same drive, and back
+        let swapped = |target: &Target| match target {
+            Target::Eject(id) => Some(Target::Mount(id.clone())),
+            Target::Mount(id) => Some(Target::Eject(id.clone())),
+            _ => None,
+        };
+        let node = focus.and_then(|target| {
+            let same = self.button(&target);
+            same.or_else(|| swapped(&target).and_then(|t| self.button(&t)))
+        });
+        if let Some(node) = node {
             self.ui.focus(node)?;
         }
         Ok(())
@@ -301,7 +388,7 @@ impl DisksApp {
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        if self.spaces.is_none() && self.drives.is_empty() {
+        if self.spaces.is_none() && self.drives.is_empty() && self.ejected.is_empty() {
             let empty = EmptyState::new(IconId::Disk, Label::key("disks.empty.title"))
                 .message(Label::key("disks.empty.message"));
             let root = self.ui.root();
@@ -317,6 +404,9 @@ impl DisksApp {
             };
             let (id, name) = (drive.id.clone(), Label::data(&drive.name));
             self.card(icon, name, &id, Some(drive))?;
+        }
+        for drive in self.ejected.clone() {
+            self.ejected_card(&drive)?;
         }
         if let Some(id) = self.asking.clone() {
             self.question(&id)?;

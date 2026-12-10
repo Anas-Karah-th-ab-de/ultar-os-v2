@@ -2,17 +2,20 @@
 //! `docs/integration/ultar-mesh.md` "Files through the launcher").
 //!
 //! The mesh has no access to the person's file areas. The launcher has: it opens the one
-//! file that is sent (read-only) or makes the one file that is received (new, in the
-//! downloads, write-only) and hands the open descriptor over the bus
-//! (`launcher.file_send`, `file_receive`, `file_keep`). The mesh reads and writes through
-//! it and never sees a folder.
+//! file that is sent (read-only) or makes the one file that is received (new, write-only;
+//! when whole it lies in the folder the person chose, [`crate::inbox`], or in the
+//! downloads) and hands the open descriptor over the bus (`launcher.file_send`,
+//! `file_receive`, `file_keep`). The mesh reads and writes through it and never sees a
+//! folder; it only names the chosen one as a `files://` place.
 //!
 //! The mesh cannot name a file to send. It passes on a **ticket** the launcher made when
 //! the person chose the file (in the Files window or the picker); the ticket is good
 //! once, for this service, for a short time.
 
+use crate::inbox::ChosenFolder;
 use std::fs::File;
 use std::os::fd::OwnedFd;
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{FileKeep, FileReceive, FileSend};
 use ultar_bus::{Call, Client};
@@ -37,7 +40,11 @@ pub trait FileGate: Send + Sync + std::fmt::Debug {
 }
 
 /// The launcher, asked over the bus.
-pub struct LauncherGate(Client);
+pub struct LauncherGate {
+    client: Client,
+    /// Where received files shall lie (the downloads until the person chooses).
+    folder: Arc<ChosenFolder>,
+}
 
 impl std::fmt::Debug for LauncherGate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -53,14 +60,24 @@ fn one_file(mut fds: Vec<OwnedFd>) -> Option<File> {
 }
 
 impl LauncherGate {
-    /// The launcher reached through `client`.
+    /// The launcher reached through `client`; received files go to the downloads.
     pub fn new(client: Client) -> Self {
-        Self(client)
+        Self {
+            client,
+            folder: Arc::default(),
+        }
+    }
+
+    /// Received files go to the folder `folder` holds (as it is when each one arrives).
+    #[must_use]
+    pub fn with_folder(mut self, folder: Arc<ChosenFolder>) -> Self {
+        self.folder = folder;
+        self
     }
 
     fn file<C: Call>(&self, call: &C) -> Option<(File, C::Reply)> {
         // any error – no launcher, no right, not a file of the person – is "no file"
-        let (reply, fds) = self.0.call_with_fds(call, &[], GATE_TIME).ok()?;
+        let (reply, fds) = self.client.call_with_fds(call, &[], GATE_TIME).ok()?;
         Some((one_file(fds)?, reply))
     }
 }
@@ -77,12 +94,16 @@ impl FileGate for LauncherGate {
         let call = FileReceive {
             name: name.to_owned(),
             size,
+            folder: self.folder.place(),
         };
         self.file(&call).map(|(file, reply)| (file, reply.ticket))
     }
 
     fn keep(&self, ticket: u64, keep: bool) -> Option<String> {
-        let reply = self.0.call(&FileKeep { ticket, keep }, GATE_TIME).ok()?;
+        let reply = self
+            .client
+            .call(&FileKeep { ticket, keep }, GATE_TIME)
+            .ok()?;
         reply.uri
     }
 }

@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-10 · checked against `main` 1b79a82d (the folder of a received file; the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -348,7 +348,10 @@ right:
 - a file to send: opened the moment the person chose it and kept under a ticket that the sending service redeems
   once – no service names a place;
 - a file to write: always one the launcher just made (`O_CREAT | O_EXCL`), write-only. A received file is a hidden
-  part file in the downloads until its sender says it is whole; then it gets a free name – nothing is ever replaced.
+  part file in the downloads until its sender says it is whole; then it gets a free name – nothing is ever replaced –
+  in the folder the person chose for received files (`folder` of `file_receive`, checked with `inbox_folders`,
+  opened again one name at a time without following a link) or, when that folder is not there, in the downloads
+  (`tests/handover.rs` `a_received_file_lies_in_the_folder_the_person_chose`, Linux, 2026-12-10).
 - saving: `save_begin` gives a new hidden copy beside a file the person chose for the caller, `save_end` moves it
   onto the file – whole or not at all.
 
@@ -538,7 +541,7 @@ Tests in the tree (not run again on 2026-12-05):
   the launcher's own run, `EDQUOT`.
 * large packages (`tests/large_package.rs`, 4 tests; `a_package_above_64_mib_installs` with 72 MiB is `#[ignore]`
   and was run by hand).
-* open files (`tests/handover.rs` 10 and `tests/handover_apps.rs` 7, shared setup `tests/handover_world/`; until 2026-12-05 one file with 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
+* open files (`tests/handover.rs` 11 and `tests/handover_apps.rs` 7, shared setup `tests/handover_world/`; until 2026-12-05 one file with 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
 * light sleep: `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
   the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
   start/stop/hard end/shutdown/end of a held cell, who may sleep). The reports: `src/sleep/reports_tests.rs`

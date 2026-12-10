@@ -1,5 +1,5 @@
-//! Contract of the removable-drive service: mounted drives of the person in front and
-//! ejecting them.
+//! Contract of the removable-drive service: mounted drives of the person in front, ejecting
+//! them and mounting an ejected one again.
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
@@ -53,11 +53,27 @@ pub struct Mounted {
     pub plugged: bool,
 }
 
+/// A drive the person in front ejected and has not pulled out yet: the service still holds it
+/// and [`Mount`] mounts it again.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Ejected {
+    /// Id (kernel name of the partition, e.g. `sdb1`).
+    pub id: String,
+    /// Label, or the id when the drive has none (data).
+    pub name: String,
+    /// A partition of a disk built into the computer (mounted read-only again).
+    pub internal: bool,
+    /// USB drive, memory card or built-in disk.
+    pub kind: DriveKind,
+}
+
 /// `volumes.state` – the drives mounted for the person in front (retained).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VolumesState {
     /// Mounted drives.
     pub mounted: Vec<Mounted>,
+    /// Drives the person in front ejected that are still put in (they can be mounted again).
+    pub ejected: Vec<Ejected>,
 }
 
 /// `volumes.eject` – unmount a drive so it can be pulled out.
@@ -85,6 +101,33 @@ pub enum EjectOutcome {
 pub struct EjectReply {
     /// The result.
     pub outcome: EjectOutcome,
+}
+
+/// `volumes.mount` – mount a drive the person in front ejected ([`VolumesState::ejected`])
+/// again, at the same place as when it was put in. Only a drive the service holds and that is
+/// still put in; nothing else can be named.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Mount {
+    /// Its id ([`Ejected::id`]).
+    pub id: String,
+}
+
+/// How a [`Mount`] went.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MountOutcome {
+    /// Mounted: its files can be opened again.
+    Done,
+    /// No such ejected drive of the person in front (or it was pulled out).
+    Unknown,
+    /// The kernel refused.
+    Failed,
+}
+
+/// Answer to [`Mount`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MountReply {
+    /// The result.
+    pub outcome: MountOutcome,
 }
 
 /// `volumes.format` – erase a removable drive and give it a new, empty file system (FAT).
@@ -157,17 +200,21 @@ macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
 // Version 2 since `Mounted::internal` (03.12.2026), version 3 since `kind`, `label`,
-// `size_bytes` and `plugged` (04.12.2026): the layout on the wire changed, so a program built
-// before that refuses the message instead of misreading it (message.rs).
+// `size_bytes` and `plugged` (04.12.2026), `VolumesState` version 4 since `ejected`
+// (10.12.2026): the layout on the wire changed, so a program built before that refuses the
+// message instead of misreading it (message.rs).
 impl Message for Mounted {
     const VERSION: u16 = 3;
 }
 impl Message for VolumesState {
-    const VERSION: u16 = 3;
+    const VERSION: u16 = 4;
 }
 version_one!(
+    Ejected,
     Eject,
     EjectReply,
+    Mount,
+    MountReply,
     Usage,
     Space,
     UsageReply,
@@ -184,6 +231,12 @@ impl Call for Eject {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "eject";
     type Reply = EjectReply;
+}
+
+impl Call for Mount {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "mount";
+    type Reply = MountReply;
 }
 
 impl Call for Format {
@@ -216,8 +269,20 @@ mod tests {
                 size_bytes: 32 << 30,
                 plugged: true,
             }],
+            ejected: vec![Ejected {
+                id: "sdc1".into(),
+                name: "CARD".into(),
+                internal: false,
+                kind: DriveKind::Card,
+            }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
+        assert_eq!(<VolumesState as Message>::VERSION, 4);
+        let m = MountReply {
+            outcome: MountOutcome::Failed,
+        };
+        assert_eq!(decode::<MountReply>(&encode(&m).unwrap()).unwrap(), m);
+        assert_eq!((Mount::SERVICE, Mount::METHOD), ("volumes", "mount"));
         assert!(DriveKind::Usb.removable() && DriveKind::Card.removable());
         assert!(!DriveKind::Disk.removable());
         let r = EjectReply {
