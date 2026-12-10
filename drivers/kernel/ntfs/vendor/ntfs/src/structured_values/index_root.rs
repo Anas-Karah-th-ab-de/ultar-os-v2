@@ -153,6 +153,17 @@ impl<'f> NtfsIndexRoot<'f> {
             });
         }
 
+        // Ultar: entries that end before they start would make the range run backwards and
+        // `entries`/`entry_ranges` panic on the slice (a kernel crash from a prepared disk).
+        // Found by the coverage-guided fuzzer (tools/fuzz, target `ntfs`).
+        if entries_range.start > entries_range.end {
+            return Err(NtfsError::InvalidIndexRootUsedSize {
+                position: self.position,
+                expected: entries_range.start,
+                actual: entries_range.end,
+            });
+        }
+
         Ok(())
     }
 }

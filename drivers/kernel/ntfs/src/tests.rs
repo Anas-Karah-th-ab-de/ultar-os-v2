@@ -139,3 +139,14 @@ fn what_is_no_ntfs_volume_is_refused_and_damage_never_panics() {
         }
     }
 }
+
+#[test]
+fn an_index_root_whose_entries_end_before_they_start_is_an_error() {
+    // Found by the coverage-guided fuzzer (tools/fuzz, target `ntfs`): after this change the root
+    // folder's index root says its entries start at byte 1 and its used size is 0, so the entry
+    // range ran backwards and the vendored crate panicked on the slice.
+    let mut disk = volume();
+    disk.0[0x5555..0x555d].copy_from_slice(&[0x40, 0, 0, 1, 0, 0, 0, 0]);
+    let fs = Volume::open(&mut disk).unwrap();
+    assert_eq!(fs.list(&mut disk, "").err(), Some(Error::Damaged));
+}

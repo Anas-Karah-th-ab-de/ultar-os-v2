@@ -80,7 +80,7 @@ impl Ext4 {
             return Err(EXT4_NOT_DENSE);
         }
         let mut found = Vec::new();
-        self.extents(&node.block, &mut found, 0);
+        self.extents(&node.block, &mut found);
         let leaves: Vec<Extent> = found.iter().map(|e| Extent { file_block: e.0, disk_block: e.1, blocks: e.2, uninit: e.3 }).collect();
         let plan = append_plan(node.size, self.bs, &leaves).map_err(|_| EXT4_NOT_DENSE)?;
         Ok((node.size, plan))
