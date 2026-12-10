@@ -12,6 +12,7 @@ use ultar_sheet::app::{Out, SheetApp, State};
 use ultar_sheet::ask::{Ask, Then};
 use ultar_sheet::cmd::Cmd;
 use ultar_sheet::file::{self, Format};
+use ultar_ui::event::{Event, Key, Modifiers};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
 
@@ -106,8 +107,23 @@ fn a_copy_keeps_the_changed_file_and_the_app_goes_on_in_the_copy() {
     assert_eq!(a1(&path), "von außen");
 }
 
+/// Escape the way the window delivers it: to the widgets first, to the app if unused.
+fn escape(a: &mut SheetApp) {
+    let ev = Event::Key {
+        key: Key::Escape,
+        modifiers: Modifiers::NONE,
+    };
+    let r = a.ui.handle(ev);
+    let mut actions = r.actions;
+    actions.extend(a.ui.take_actions());
+    a.actions(actions).unwrap();
+    if !r.consumed {
+        a.key(ev).unwrap();
+    }
+}
+
 #[test]
-fn cancel_saves_nothing_and_keeps_the_changes() {
+fn cancel_and_escape_save_nothing_and_keep_the_changes() {
     let (d, path, mut a) = changed_here("cancel");
     write_from_outside(&path, "von außen");
     ctrl(&mut a, 's');
@@ -119,6 +135,12 @@ fn cancel_saves_nothing_and_keeps_the_changes() {
     assert!(!d.areas.join("documents/a (2).xlsx").exists());
     ctrl(&mut a, 's');
     assert!(matches!(a.question(), Some(Ask::Outside(_))), "asked again");
+    // Escape is "cancel" too
+    escape(&mut a);
+    assert!(a.question().is_none());
+    assert!(a.core.book.dirty());
+    assert_eq!(a1(&path), "von außen");
+    assert!(!d.areas.join("documents/a (2).xlsx").exists());
 }
 
 #[test]

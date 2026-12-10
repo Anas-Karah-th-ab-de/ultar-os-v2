@@ -167,6 +167,10 @@ impl SheetApp {
         let ok = self.ui.add(row, Button::new(Label::key(parts.ok_key)))?;
         self.nodes.dialog_ok = Some(ok);
         self.ui.set_default_action(dialog, Some(ok))?;
+        if !matches!(ask, Ask::Recover(_)) {
+            // Escape is the neutral answer – never "discard the recovery copy"
+            self.ui.set_cancel_action(dialog, Some(cancel))?;
+        }
         self.ui.open_dialog(dialog)?;
         if let Some(f) = self.nodes.dialog_field {
             self.ui.focus(f)?;

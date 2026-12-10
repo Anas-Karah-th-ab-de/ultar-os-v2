@@ -350,6 +350,8 @@ impl App {
             }
             _ => {}
         }
+        // Escape is "cancel" or "close" (never one of the other answers)
+        self.ui.set_cancel_action(dialog, self.nodes.cancel)?;
         let ok_key = match ask {
             Ask::Unsaved { .. } => "doc.ask.save",
             Ask::Outside { .. } => "doc.outside.copy",

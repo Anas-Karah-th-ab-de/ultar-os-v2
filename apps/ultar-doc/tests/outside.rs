@@ -11,6 +11,7 @@ use ultar_doc::state::Doc;
 use ultar_doc::{App, Out};
 use ultar_i18n::Lang;
 use ultar_office::doc::Document;
+use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
 
 /// The text of a `.docx` file.
@@ -103,7 +104,7 @@ fn a_copy_keeps_the_changed_file_and_the_app_goes_on_in_the_copy() {
 }
 
 #[test]
-fn cancel_saves_nothing_and_keeps_the_changes() {
+fn cancel_and_escape_save_nothing_and_keep_the_changes() {
     let (areas, mut app) = changed_here("cancel");
     let file = areas.join("documents/a.docx");
     write_from_outside(&file, "von außen geschrieben");
@@ -118,6 +119,12 @@ fn cancel_saves_nothing_and_keeps_the_changes() {
         matches!(app.ask, Some(Ask::Outside { .. })),
         "asked again next time"
     );
+    // Escape is "cancel" too
+    press(&mut app, Key::Escape);
+    assert!(app.ask.is_none());
+    assert!(app.doc.dirty());
+    assert_eq!(text_of(&file), "von außen geschrieben");
+    assert!(!areas.join("documents/a (2).docx").exists());
 }
 
 #[test]
