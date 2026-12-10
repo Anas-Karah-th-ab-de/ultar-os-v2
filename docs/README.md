@@ -143,7 +143,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Fremd-Apps | `ultar-foreign.md` |
 | Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
-| Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md` |
+| Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
 
 ## Außerhalb von `docs/`
 

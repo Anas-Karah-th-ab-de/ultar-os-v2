@@ -1,6 +1,6 @@
 # Hardware-Prüfung Ultar OS 0.9.5 – Anleitung und Checkliste
 
-Stand: 10.12.2026 · geprüft gegen `main` d006a1fa · Art: Regel · Gilt: ja (für Version 0.9.5)
+Stand: 10.12.2026 · geprüft gegen `main` 151e87c2 · Art: Regel · Gilt: ja (für Version 0.9.5)
 
 Diese Anleitung sagt dem Prüfer (Test-Agent der Hardware-Prüfung, „In Arbeit“ HW-1, oder dem Inhaber), **was** an
 Ultar OS 0.9.5 auf echter Hardware zu prüfen ist, **wie** (Befehl oder Bedienschritt) und **was** herauskommen muss.
@@ -17,12 +17,13 @@ Hardware-Prüfung in PR #68.
 
 ### 0.1 Welcher Stand
 
-Version 0.9.5 wurde mit `main` **7a48d78169c6ee07b4e25dae0fb5d1f35c9c4d0f** gesetzt (darin PR #67, Funktionsprüfung
-der Apps). Danach kamen bis zu dieser Anleitung nur Dokumente, Webseite und das Prüfwerkzeug `remote-boot.sh` (PR #68)
-dazu; der Code des Abbilds ist derselbe. Geprüft wird der Commit, auf den der Tag `v0.9.5` zeigt (legt der Inhaber
-an), bis dahin der Commit dieser Anleitung. Prüfen:
-`git diff --stat 7a48d781 HEAD -- . ':!docs' ':!tools/release/site' ':!tools/release/site-src' ':!tools/kern-test/remote-boot.sh'`
-ist leer, sonst den abweichenden Stand im Ergebnis nennen.
+Version 0.9.5 wurde mit `main` 7a48d781 gesetzt (darin PR #67, Funktionsprüfung der Apps). Auf Entscheidung des
+Inhabers kamen danach in dieselbe Version: PR #68 (`remote-boot.sh`), PR #71 (`make-vmware.sh` baute nicht mehr –
+ohne ihn scheitert 1.7), PR #70 (ohne VT-d fail-closed auf echter Hardware, Grenzen der Fehlerbehandlung) und PR #72
+(Queued Invalidation als Lösung für OFFEN-PLAN 7.19, Interrupt Remapping). Maßgeblicher Code-Stand ist
+**`main` 151e87c2e78fddc855bf0169c2f47836d1910a64**; geprüft wird der Commit, auf den der Tag `v0.9.5` zeigt (legt der
+Inhaber an). Prüfen: `git diff --stat 151e87c2 HEAD -- . ':!docs'` ist leer, sonst den abweichenden Stand im Ergebnis
+nennen. Die Änderungen aus #70/#72 liefen nur unter QEMU/TCG, nie unter KVM und nie am Gerät.
 
 ### 0.2 Geräte
 
@@ -44,10 +45,12 @@ bekannt und steht in `OFFEN-PLAN.md`; dann wird nur festgehalten, ob sie am Ger�
 
 ### 0.4 Bekannte Blocker vor dem Start
 
-1. **VT-d schaltet am Beelink nicht ein** (OFFEN-PLAN 7.19, aus PR #68): die Einheiten bestätigen die globale Context-Cache-Invalidierung
-   nicht, alle Geräte bleiben fail-closed gesperrt, der Normalstart endet in den Startwächtern (`disk-irq`,
-   `intel-display`). 0.9.5 enthält dazu **keine** Behebung. Reihenfolge deshalb: Abschnitt 2 zuerst. Scheitert 2.6,
-   die Abschnitte 4–14 mit dem Laborkern `noiommu` als „Gerät (Labor)“ prüfen und 9.x als `BLOCKIERT` führen.
+1. **VT-d am Beelink** (OFFEN-PLAN 7.19, aus PR #68): die Einheiten (VT-d 7.0) kennen keine registerbasierte
+   Invalidierung, deshalb blieben alle Geräte fail-closed gesperrt und der Normalstart endete in den Startwächtern
+   (`disk-irq`, `intel-display`). 0.9.5 enthält seit PR #72 die Behebung über Queued Invalidation – **am Gerät nie
+   gelaufen**. Reihenfolge deshalb: Abschnitt 2 zuerst, 2.8 entscheidet. Scheitert 2.8 oder 2.6, die Abschnitte 4–14
+   mit dem Laborkern `noiommu` als „Gerät (Labor)“ prüfen und 9.x als `BLOCKIERT` führen; bleiben dabei Treiber
+   gesperrt, für diesen Laborlauf `\ultar\dma-schutz` mit `ohne-vtd-erlauben` auf die Startpartition legen (PR #70).
 2. `remote-boot.sh check` hielt Secure Boot fälschlich für an; behoben mit PR #68 (im Prüfstand enthalten). Den
    Zustand trotzdem einmal mit `mokutil --sb-state` gegenprüfen.
 3. Installation nur auf eine **leere** Platte (in PR #68: `nvme1` von G1). Die Ubuntu-Platte bleibt unberührt.
@@ -67,7 +70,7 @@ Bildschirmfotos als PNG daneben.
 | 1.3 | `IMG=1 bash scripts/build-kern.sh` | Bau ohne Fehler, `out/ultar-kern-esp.img` entsteht | | |
 | 1.4 | `python3 tools/kern-test/qtest.py` unter KVM | alle Prüfprogramme PASS (kerntest, zell-, rechte-, geraete-, wecker-, spawn-, schutz-, fd-, filtertest); Kopfzeile `Ultar-Kern 0.9.5` | | |
 | 1.5 | `bash tools/kern-test/apps-e2e.sh` (neu mit PR #67) | alle 15 System-Apps öffnen über den Starter ein Fenster mit Inhalt (15/15) | | |
-| 1.6 | `bash tools/kern-test/iommu-fehler.sh` | ALLES OK (emuliertes VT-d; Gegenstück zu 9.x am Gerät) | | |
+| 1.6 | `bash tools/kern-test/iommu-fehler.sh` | `IOMMU-FEHLER: ALLES OK`, 31 Prüfungen (emuliertes VT-d mit Warteschlange und Umleitung; Gegenstück zu 9.x am Gerät) | | |
 | 1.7 | `bash tools/release/build-release.sh` (mit `VMWARE=1` zusätzlich die VMware-Maschine) | `out/release/ultar-os-0.9.5-installer-x86_64.img.xz` + `.sha256`, `installer-screen.png` zeigt den Installer; Update-Ordner `out/release/update-*/` | | |
 | 1.8 | `sha256sum -c` auf die erzeugten `.sha256` | alle OK | | |
 
@@ -82,7 +85,7 @@ Bildschirmfotos als PNG daneben.
 | 2.5 | Start vom USB-Stick aus 1.7 (Startmenü der Firmware) | Lader startet, Installer-Sitzung erscheint, Tastatur und Maus gehen | | |
 | 2.6 | Start des installierten Systems (nach Abschnitt 3), **fünfmal** hintereinander, Zeit bis zur Anmeldung stoppen | jeder Start bis zur Anmeldung, kein Hänger (OFFEN-PLAN 1.2a), kein Rückfall eines Startwächters | | |
 | 2.7 | Version sichtbar: Kernprotokoll, `cat /etc/os-release`, Einstellungen → Info | `Ultar-Kern 0.9.5`, `VERSION_ID="0.9.5"`, „Ultar OS 0.9.5“ | | |
-| 2.8 | `cat /proc/ultar/iommu` | `VT-d …: 2/2 unit(s) on` – bekannt FAIL (OFFEN-PLAN 7.19); genaue Meldung festhalten | | |
+| 2.8 | Kernprotokoll (`grep iommu /proc/ultar/protokoll`), `cat /proc/ultar/iommu /proc/ultar/sicherheit` | `[iommu] VT-d 7.0: 2/2 unit(s) on` ohne „INCOMPLETE“, keine Meldung „has no invalidation queue“, `dma-schutz (vt-d)` an – Prüfstein für OFFEN-PLAN 7.19 (Behebung PR #72); bei FAIL genaue Meldung festhalten | | |
 | 2.9 | Absichtlicher Absturz ist nicht vorgesehen; nach jedem unerwarteten Neustart `cat /proc/ultar/absturz` | Absturzprotokoll lesbar, Neustart-Richtlinie greift | | |
 | 2.10 | **Nur Inhaber, physischer Zugang:** Secure Boot mit eigenen Schlüsseln nach `integration/secure-boot.md` („Enrolling the keys on a device“: db, dann KEK, PK zuletzt) | installiertes Ultar startet; Stick mit unsigniertem oder fremd signiertem Startprogramm wird abgelehnt; Rückweg „Restore factory keys“ geht | | |
 | 2.11 | Ausschalten und Neustart aus dem Ein/Aus-Menü der Anmeldung | fragt vorher; G1 schaltet wirklich aus (S5) bzw. startet neu | | |
@@ -164,11 +167,12 @@ Update-Schlüssel bleibt auf dem Release-Server. Das Laborabbild nicht weitergeb
 
 | Nr | Schritt / Befehl | Erwartet | Ergebnis | Log |
 |---|---|---|---|---|
-| 9.1 | `cat /proc/ultar/iommu` nach dem Start | beide Einheiten an, jedes Gerät in eigener Domäne, unbekannte Geräte in Quarantäne – bekannt FAIL (OFFEN-PLAN 7.19) | | |
+| 9.1 | `cat /proc/ultar/iommu` nach dem Start | beide Einheiten an, jedes Gerät in eigener Domäne, unbekannte Geräte in Quarantäne (setzt 2.8 voraus) | | |
 | 9.2 | Reservierte Bereiche (RMRR, TREIBER-STAND B12): USB und Grafik bei eingeschaltetem VT-d | funktionieren | | |
 | 9.3 | 10 min Last: Netz-Download, Kopie auf NVMe, USB-Stick-Kopie gleichzeitig; danach `cat /proc/ultar/iommu` | keine DMA-Fehler, Zeile `dma-puffer: N` zurück auf dem Ausgangswert | | |
 | 9.4 | Thunderbolt/USB4-Gerät im Betrieb stecken und ziehen; `cat /proc/ultar/usb4 /proc/ultar/iommu` | Gerät bekommt eine Domäne, nach dem Ziehen frei | | |
-| 9.5 | Interrupt Remapping | aus – bekannt (Befund K-02); nur festhalten | | |
+| 9.5 | Interrupt Remapping: `cat /proc/ultar/sicherheit`; danach NVMe, E610, xHCI und Grafik 5 min benutzen | `unterbrechungs-umleitung` an (PR #72, Befund K-02); Geräte mit MSI/MSI-X arbeiten weiter, keine gezählten Vektoren ohne Aufgabe | | |
+| 9.6 | **Nur Inhaber:** VT-d im BIOS von G1 ausschalten, starten; danach `\ultar\dma-schutz` mit `ohne-vtd-erlauben` anlegen und erneut starten; zum Schluss VT-d wieder an und Datei löschen | ohne VT-d bindet kein PCI-Treiber (fail-closed, PR #70, Anzeige bleibt); mit der Datei binden sie; Zustand jeweils in `/proc/ultar/sicherheit` | | |
 
 ## 10. Verbund mit zwei Geräten (G1 und PC oder G2)
 

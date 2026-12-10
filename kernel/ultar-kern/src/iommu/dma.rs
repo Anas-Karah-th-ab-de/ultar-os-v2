@@ -103,7 +103,7 @@ fn flush_write_buffer(base: u64) -> Result<(), Unconfirmed> {
     if rd64(base, CAP) & (1 << 4) == 0 {
         return Ok(());
     }
-    super::wr32(base, super::GCMD, 1 << 27);
+    super::gcmd(base, 1 << 27, 0);
     for _ in 0..100_000 {
         if super::rd32(base, super::GSTS) & (1 << 27) == 0 {
             return Ok(());
@@ -133,9 +133,15 @@ fn invalidate_iotlb(did: u16) -> Result<(), Unconfirmed> {
     for u in UNITS.lock().iter().filter(|u| u.on) {
         let cap = rd64(u.base, CAP);
         let iro = ((rd64(u.base, ECAP) >> 8) & 0x3ff) * 16;
+        let (dr, dw) = (cap & (1 << 55) != 0, cap & (1 << 54) != 0);
         let one = flush_write_buffer(u.base).and_then(|()| {
-            wr64(u.base, iro + 8, inval::iotlb_domain(did, cap & (1 << 55) != 0, cap & (1 << 54) != 0));
-            wait_done(u.base, iro + 8, inval::iotlb_status)
+            match super::qi::submit(u.base, &[ultar_iommu::qi::iotlb_domain(did, dr, dw)]) {
+                Some(r) => r,
+                None => {
+                    wr64(u.base, iro + 8, inval::iotlb_domain(did, dr, dw));
+                    wait_done(u.base, iro + 8, inval::iotlb_status)
+                }
+            }
         });
         r = r.and(one);
     }
@@ -249,6 +255,33 @@ fn leave(dev: DmaDev, runs: &[(u64, u64)]) -> (Left, Option<NotMapped>) {
     (left, missing)
 }
 
+/// The quarantine went over [`inval::HELD_LIMIT_PAGES`] with a buffer of `dev`: bus mastering of
+/// the device off (read back, so it issues no DMA and uses no cached translation any more), then
+/// the buffers of its domain go back to the allocator. Bounded memory instead of waiting forever
+/// for a unit that does not confirm. The shared domain is the exception: other devices reach its
+/// pages too, so its buffers stay held (the device is still stopped).
+fn over_limit(dev: DmaDev, did: u16) {
+    if did == ultar_iommu::SHARED_DOMAIN {
+        crate::kprintln!(
+            "[iommu] quarantine over its limit with a buffer of the shared domain: device {:02x}:{:02x}.{} stopped, buffers stay held",
+            dev.bus,
+            dev.dev,
+            dev.func
+        );
+        stop_device(dev);
+        return;
+    }
+    crate::kprintln!(
+        "[iommu] quarantine over its limit ({} pages): device {:02x}:{:02x}.{} stopped, its held buffers released",
+        inval::HELD_LIMIT_PAGES,
+        dev.bus,
+        dev.dev,
+        dev.func
+    );
+    stop_device(dev);
+    release_held(did);
+}
+
 /// Gives the held buffers of domain `did` back to the allocator: an invalidation of the domain
 /// was just confirmed on every unit, which dropped their cached translations, too.
 fn release_held(did: u16) {
@@ -305,7 +338,9 @@ pub fn dma_free(addr: u64, n: usize) {
         (Left::Shared(_), None) => crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): a page is still mapped for the device - kept"),
         (Left::Unconfirmed(did), None) => {
             crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): invalidation of domain {did} not confirmed - held, not freed");
-            crate::apic::without_interrupts(|| QUARANTINE.lock().hold(did, addr, n));
+            if crate::apic::without_interrupts(|| QUARANTINE.lock().hold(did, addr, n)) {
+                over_limit(dev, did);
+            }
         }
     }
 }
@@ -409,19 +444,48 @@ pub fn check_quarantine() -> String {
     )
 }
 
-/// Check of the fail-closed path for foreign memory (console `iommu fehlertest`, CI in QEMU): a
-/// page entered for virtio-rng with [`dma_map`] whose removal counts as not confirmed must end
-/// with an error and the device's bus mastering off. Only virtio-rng is used for it (it is
-/// stopped until the next start); without it nothing happens. A line with the outcome.
-pub fn check_stop() -> String {
-    let rng = crate::apic::without_interrupts(|| {
+/// The virtio-rng with a domain of its own (the device the checks may stop), if there is one.
+fn rng() -> Option<DmaDev> {
+    crate::apic::without_interrupts(|| {
         DOMAINS
             .lock()
             .iter()
             .find(|d| d.driver == Some("virtio-rng"))
             .map(|d| DmaDev::at(d.bus, d.dev, d.func))
-    });
-    let (true, Some(dev)) = (managed(), rng) else {
+    })
+}
+
+/// Check of the quarantine's limit (console `iommu grenze`, CI in QEMU, plan 4.5): a buffer of
+/// virtio-rng one page larger than [`inval::HELD_LIMIT_PAGES`] whose invalidation counts as not
+/// confirmed must stop the device and leave nothing of its domain held. virtio-rng only (stopped
+/// until the next start). A line with the outcome.
+pub fn check_limit() -> String {
+    let (true, Some(dev)) = (managed(), rng()) else {
+        return String::from("iommu grenze: kein virtio-rng mit eigener domaene");
+    };
+    let held_before = crate::apic::without_interrupts(|| QUARANTINE.lock().pages());
+    let n = inval::HELD_LIMIT_PAGES as usize + 1;
+    let Some(a) = dma_alloc(dev, n) else { return String::from("iommu grenze: kein speicher") };
+    FORCE_UNCONFIRMED.store(true, Ordering::Relaxed);
+    dma_free(a, n);
+    FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
+    let held = crate::apic::without_interrupts(|| QUARANTINE.lock().pages());
+    let off = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & (1 << 2) == 0;
+    let listed = crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev));
+    let ok = held == held_before && off && listed;
+    alloc::format!(
+        "iommu grenze: {n} seiten unbestaetigt -> gehalten {held} seiten (vorher {held_before}), bus-master {}{}",
+        if off && listed { "aus" } else { "NICHT aus" },
+        if ok { " (ok)" } else { "" }
+    )
+}
+
+/// Check of the fail-closed path for foreign memory (console `iommu fehlertest`, CI in QEMU): a
+/// page entered for virtio-rng with [`dma_map`] whose removal counts as not confirmed must end
+/// with an error and the device's bus mastering off. Only virtio-rng is used for it (it is
+/// stopped until the next start); without it nothing happens. A line with the outcome.
+pub fn check_stop() -> String {
+    let (true, Some(dev)) = (managed(), rng()) else {
         return String::from("iommu fehlertest: kein virtio-rng mit eigener domaene");
     };
     let Some(page) = crate::mem::alloc_pages(1) else { return String::from("iommu fehlertest: kein speicher") };
@@ -462,6 +526,8 @@ pub fn attach(d: &crate::pci::PciDev, name: &'static str) {
 pub fn text() -> String {
     let mut s = String::new();
     let _ = writeln!(s, "dma-schutz: {}", super::state_text());
+    let _ = writeln!(s, "unterbrechungs-umleitung: {}", super::ir::text());
+    let _ = writeln!(s, "verirrte unterbrechungen: {}", crate::trap::STRAY.load(core::sync::atomic::Ordering::Relaxed));
     let _ = writeln!(s, "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)");
     if !managed() {
         return s;
