@@ -30,6 +30,8 @@ const H: u32 = 760;
 struct Seen {
     screen: Option<Screen>,
     notice: Option<&'static str>,
+    /// The device chosen in the sheet's choice, if it is shown.
+    chosen: Option<usize>,
     rects: Vec<(Click, Rect)>,
 }
 
@@ -159,6 +161,7 @@ fn start() -> World {
             let mut s = seen2.lock().unwrap();
             s.screen = Some(app.model.screen);
             s.notice = app.model.mesh.notice_at(app.model.now_ms);
+            s.chosen = app.model.mesh.choice.as_ref().map(|c| c.chosen);
             s.rects = watched
                 .iter()
                 .filter_map(|c| app.locate(c).map(|r| (c.clone(), r)))
@@ -185,6 +188,34 @@ fn until(comp: &mut Compositor, what: &str, mut done: impl FnMut() -> bool) {
         comp.dispatch(Some(Duration::from_millis(10))).unwrap();
     }
     pump(comp, 80);
+}
+
+/// Taps `click` until `done`: the shell lays out before the compositor shows the layout (the
+/// sheet grows when the choice arrives, a size goes through a configure first), and `inject`
+/// hits what is on the screen, so under load a tap can land on the old picture. While `done`
+/// is false the model has provably not taken the tap; then it is given again.
+fn tap_until(
+    comp: &mut Compositor,
+    seen: &Arc<Mutex<Seen>>,
+    click: &Click,
+    what: &str,
+    mut done: impl FnMut() -> bool,
+) {
+    let start = Instant::now();
+    loop {
+        tap(comp, seen, click);
+        let tapped = Instant::now();
+        while tapped.elapsed() < Duration::from_secs(5) {
+            if done() {
+                return;
+            }
+            comp.dispatch(Some(Duration::from_millis(10))).unwrap();
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "timed out waiting for: {what}"
+        );
+    }
 }
 
 fn tap(comp: &mut Compositor, seen: &Arc<Mutex<Seen>>, click: &Click) {
@@ -232,20 +263,37 @@ fn continue_an_app_on_the_chosen_device() {
     until(&mut comp, "home", || {
         seen.lock().unwrap().screen == Some(Screen::Home)
     });
-    tap(&mut comp, &seen, &Click::Recents);
-    until(&mut comp, "recents", || {
-        seen.lock().unwrap().screen == Some(Screen::Recents)
-    });
-    tap(&mut comp, &seen, &Click::MeshSend("org.ultar.files".into()));
-    until(&mut comp, "the choice", || {
-        seen.lock().unwrap().screen == Some(Screen::Mesh)
-    });
+    let on = |screen| {
+        let seen = seen.clone();
+        move || seen.lock().unwrap().screen == Some(screen)
+    };
+    tap_until(
+        &mut comp,
+        &seen,
+        &Click::Recents,
+        "recents",
+        on(Screen::Recents),
+    );
+    let send = Click::MeshSend("org.ultar.files".into());
+    tap_until(&mut comp, &seen, &send, "the choice", on(Screen::Mesh));
     assert_eq!(
         log.lock().unwrap().activity.as_deref(),
         Some("org.ultar.files")
     );
-    tap(&mut comp, &seen, &Click::MeshChoose(1));
-    tap(&mut comp, &seen, &Click::MeshConfirm);
+    let chosen = |i| {
+        let seen = seen.clone();
+        move || seen.lock().unwrap().chosen == Some(i)
+    };
+    tap_until(
+        &mut comp,
+        &seen,
+        &Click::MeshChoose(1),
+        "beelink chosen",
+        chosen(1),
+    );
+    tap_until(&mut comp, &seen, &Click::MeshConfirm, "sent", || {
+        seen.lock().unwrap().screen != Some(Screen::Mesh)
+    });
     until(&mut comp, "sent to beelink", || {
         log.lock().unwrap().targets == vec![None, Some("beelink".to_owned())]
     });

@@ -80,11 +80,6 @@ count = 2
 
 [[entry]]
 rule = "paths"
-path = "platform/ultar-shell/src/decon.rs"
-count = 2
-
-[[entry]]
-rule = "paths"
 path = "platform/ultar-shell/src/display.rs"
 count = 8
 
@@ -1246,12 +1241,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/camera.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-shell/src/decon.rs"
-count = 1
+count = 4
 
 [[entry]]
 rule = "size"
@@ -1316,7 +1306,7 @@ count = 4
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/selftest.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
@@ -1336,7 +1326,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "platform/ultar-shell/src/sysx.rs"
-count = 4
+count = 3
 
 [[entry]]
 rule = "size"
@@ -1515,11 +1505,6 @@ count = 3
 
 [[entry]]
 rule = "size"
-path = "system/core/ultar-init/src/fwhelper.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "system/core/ultar-init/src/rescue.rs"
 count = 1
 
@@ -1621,7 +1606,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "system/services/ultar-modem/src/main.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
@@ -1735,86 +1720,6 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "platform/ultar-shell/src/app_more.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/audio.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/camera.rs"
-count = 30
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/decon.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/display.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/fern.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/gfx.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/gnss.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/input.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/linkcheck.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/main.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/mic.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/privacy.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/selftest.rs"
-count = 20
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/sys.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-shell/src/sysx.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
 path = "platform/ultar-wm/src/decon.rs"
 count = 10
 
@@ -1840,123 +1745,8 @@ count = 2
 
 [[entry]]
 rule = "unsafe"
-path = "system/core/ultar-init/src/boot.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/diag.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/fwhelper.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "system/core/ultar-init/src/rescue.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/codec_cod3035.rs"
-count = 3
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/ctl.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/jack.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/mixer.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/pcm.rs"
-count = 5
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-audio/src/stream.rs"
-count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/config.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-llm/src/llama.rs"
 count = 6
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/main.rs"
-count = 3
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/models.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/platform.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-modem/src/main.rs"
-count = 12
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-net/src/main.rs"
-count = 12
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-ril/src/link.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-ril/src/pdp.rs"
-count = 9
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-sshd/src/main.rs"
-count = 7
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-sshd/src/steuern.rs"
-count = 4
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-zellen/src/waechter.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
-path = "system/services/ultar-zellen/src/zelle.rs"
-count = 3
 
 [[entry]]
 rule = "unwrap"
@@ -2170,11 +1960,6 @@ count = 2
 
 [[entry]]
 rule = "unwrap"
-path = "system/core/ultar-init/src/boot.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
 path = "system/core/ultar-init/src/diag.rs"
 count = 1
 
@@ -2235,11 +2020,6 @@ count = 8
 
 [[entry]]
 rule = "unwrap"
-path = "system/services/ultar-modem/src/main.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
 path = "system/services/ultar-ril/src/link.rs"
 count = 2
 
@@ -2251,7 +2031,7 @@ count = 2
 [[entry]]
 rule = "unwrap"
 path = "system/services/ultar-sshd/src/steuern.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "unwrap"
@@ -2663,8 +2443,6 @@ rule = "size"
 path = "drivers/kernel/dl3/src/vino/video/haar/transform.rs"
 count = 1
 
-# Rule `effects` (R9, "Ultar Klar"): the legacy shell and window manager draw their own shadows
-# and glows; they are replaced by platform/ultar-desktop and are not changed any more.
 [[entry]]
 rule = "effects"
 path = "platform/ultar-shell/src/app.rs"

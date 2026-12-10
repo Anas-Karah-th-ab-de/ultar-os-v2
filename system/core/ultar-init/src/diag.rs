@@ -112,14 +112,9 @@ fn read(p: &str) -> String {
 
 // Kernel-Ringpuffer über den syslog-Systemaufruf lesen (zuverlässiger als /dev/kmsg bei console=ram).
 fn kernel_log_raw() -> String {
-    extern "C" {
-        fn klogctl(typ: i32, buf: *mut u8, len: i32) -> i32;
-    }
     let mut buf = vec![0u8; 1 << 20]; // 1 MiB
-    let n = unsafe {
-        klogctl(3 /* READ_ALL */, buf.as_mut_ptr(), buf.len() as i32)
-    };
-    if n <= 0 {
+    let n = ultar_sys::kernel_log(&mut buf).unwrap_or(0);
+    if n == 0 {
         // Rückfall auf /dev/kmsg
         let mut out = String::new();
         if let Ok(mut f) = fs::OpenOptions::new()

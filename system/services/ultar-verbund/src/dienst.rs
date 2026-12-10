@@ -972,22 +972,7 @@ pub fn zustand_lesen(dir: &std::path::Path) -> ZustandDatei {
 /// Kindprozess ohne die Netz-Gruppe starten: darf der Verbund bei „Gerät offline“ ins Internet,
 /// bekommen ferngesteuerte Befehle (z. B. Paket-Installationen) trotzdem keins (Internet-Regeln, zelle netz)
 pub fn ohne_netz(cmd: &mut Command) {
+    // Netz-Gruppe (47900) gegen die eigene Gruppe des Benutzers tauschen
     #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::process::CommandExt;
-        extern "C" {
-            fn getegid() -> u32;
-            fn getuid() -> u32;
-            fn setgid(g: u32) -> i32;
-        }
-        unsafe {
-            cmd.pre_exec(|| {
-                // Netz-Gruppe (47900) gegen die eigene Gruppe des Benutzers tauschen
-                if getegid() == 47900 {
-                    setgid(getuid());
-                }
-                Ok(())
-            });
-        }
-    }
+    ultar_hal_linux::process::child_drop_group(cmd, 47900);
 }

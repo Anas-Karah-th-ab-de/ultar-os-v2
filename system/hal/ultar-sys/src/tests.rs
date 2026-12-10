@@ -236,3 +236,34 @@ fn a_bell_is_readable_after_a_ring_until_it_is_quieted() {
     assert_eq!(poll_readable(&[bell.as_fd()], None).unwrap(), vec![true]);
     t.join().unwrap();
 }
+
+#[test]
+fn key_bits_of_a_regular_file_are_refused() {
+    let path = std::env::temp_dir().join(format!("sys-keybits-{}", std::process::id()));
+    std::fs::write(&path, b"").unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    let mut bits = [0u8; KEY_BITS_BYTES];
+    assert_eq!(key_bits(file.as_fd(), &mut bits), Err(Errno(25)));
+    assert_eq!(bits, [0u8; KEY_BITS_BYTES]);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn interface_names_are_checked_and_unknown_interfaces_fail() {
+    assert_eq!(cellnet::set_link_up("", true), Err(Errno::EINVAL));
+    assert_eq!(
+        cellnet::set_link_up("a-name-much-too-long", true),
+        Err(Errno::EINVAL)
+    );
+    assert!(cellnet::set_link_up("nonexistent-if0", true).is_err());
+}
+
+#[test]
+fn the_kernel_log_is_read_or_refused() {
+    let mut buf = vec![0u8; 4096];
+    match kernel_log(&mut buf) {
+        Ok(n) => assert!(n <= buf.len()),
+        // not allowed to read it (dmesg_restrict) is an answer too
+        Err(e) => assert!(e == Errno::EPERM || e.0 == 13, "{e}"),
+    }
+}

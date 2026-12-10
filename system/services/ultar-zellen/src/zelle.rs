@@ -10,7 +10,6 @@ use crate::netz;
 use crate::profil::{ordner, Profil};
 use nix::mount::{mount, umount2, MntFlags, MsFlags};
 use std::ffi::CString;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 fn m(
@@ -360,25 +359,13 @@ pub fn starten(p: &Profil, extra: &[String]) -> Result<(std::process::Child, Ber
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.args(["innen", &p.name]);
-    let cg2 = cg.clone();
-    unsafe {
-        cmd.pre_exec(move || {
-            use std::os::fd::AsRawFd;
-            if libc::setns(ns_datei.as_raw_fd(), libc::CLONE_NEWNET) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            if libc::unshare(
-                libc::CLONE_NEWNS | libc::CLONE_NEWUTS | libc::CLONE_NEWIPC | libc::CLONE_NEWPID,
-            ) != 0
-            {
-                return Err(std::io::Error::last_os_error());
-            }
-            if let Some(g) = &cg2 {
-                let _ = std::fs::write(g.join("cgroup.procs"), "0");
-            }
-            Ok(())
-        });
-    }
+    ultar_hal_linux::process::child_isolate(
+        &mut cmd,
+        ns_datei.into(),
+        libc::CLONE_NEWNS | libc::CLONE_NEWUTS | libc::CLONE_NEWIPC | libc::CLONE_NEWPID,
+        cg.as_deref(),
+    )
+    .map_err(|e| format!("Zelle vorbereiten: {e}"))?;
     let k = cmd.spawn().map_err(|e| format!("Zelle starten: {e}"))?;
     let _ = std::fs::write(d.join(".zelle/pid"), k.id().to_string());
     let (_, ip) = netz::adressen(&p.name);
@@ -409,22 +396,15 @@ pub fn innen(name: &str) -> i32 {
         }
     };
     // erster Kindprozess = PID 1 im neuen PID-Namensraum
-    match unsafe { nix::unistd::fork() } {
-        Ok(nix::unistd::ForkResult::Parent { child }) => match nix::sys::wait::waitpid(child, None)
-        {
-            Ok(nix::sys::wait::WaitStatus::Exited(_, c)) => c,
-            _ => 1,
-        },
-        Ok(nix::unistd::ForkResult::Child) => {
-            let c = match einrichten_und_starten(&p) {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("zelle {name}: {e}");
-                    126
-                }
-            };
-            std::process::exit(c)
+    let kind = || match einrichten_und_starten(&p) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("zelle {name}: {e}");
+            126
         }
+    };
+    match ultar_hal_linux::process::fork_and_wait(kind) {
+        Ok(c) => c.unwrap_or(1),
         Err(e) => {
             eprintln!("zelle: fork: {e}");
             1
@@ -688,9 +668,7 @@ fn einrichten_und_starten(p: &Profil) -> Result<i32, String> {
     nix::unistd::setgroups(&[]).map_err(|e| format!("setgroups: {e}"))?;
     nix::unistd::setgid(uid.into()).map_err(|e| format!("setgid: {e}"))?;
     nix::unistd::setuid(uid.into()).map_err(|e| format!("setuid: {e}"))?;
-    unsafe {
-        libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
-    }
+    let _ = nix::sys::prctl::set_no_new_privs();
     // 9. App als Kind von PID 1 starten, PID 1 räumt verwaiste Prozesse ab
     let mut cmd = std::process::Command::new(&befehl[0]);
     cmd.args(&befehl[1..]).env_clear();

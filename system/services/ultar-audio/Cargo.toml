@@ -8,3 +8,4 @@ name = "ultar-audio"
 path = "src/main.rs"
 
 [dependencies]
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }

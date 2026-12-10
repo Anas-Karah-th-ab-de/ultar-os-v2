@@ -11,6 +11,9 @@ russh = { version = "0.65", default-features = false, features = ["ring", "flate
 russh-sftp = "4"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "time", "fs"] }
 libc = "0.2"
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
+# Bildspeicher-Abfragen (FBIOGET_VSCREENINFO/FSCREENINFO) für das Bildschirmfoto
+ultar-hal-gfx = { path = "../../hal/ultar-hal-gfx" }
 getrandom = "0.2"
 anyhow = "1"
 # Bildschirmfoto direkt aus /dev/fb0 (ohne Oberfläche)

@@ -624,14 +624,7 @@ pub fn pull(spec: &str, dir: &str, prog: Progress) -> Result<Pulled, String> {
 
 /// Freier Platz im Dateisystem (Bytes), 0 = unbekannt
 pub fn free_space(dir: &str) -> u64 {
-    let Ok(c) = std::ffi::CString::new(dir) else {
-        return 0;
-    };
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return 0;
-    }
-    s.f_bavail as u64 * s.f_frsize as u64
+    ultar_hal_linux::process::free_space(dir).unwrap_or(0)
 }
 
 /// Projektor (mmproj) zu einer Modelldatei finden: `mmproj-<id>.gguf`, `<id>.mmproj.gguf`, sonst ein

@@ -15,7 +15,6 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::os::fd::AsRawFd;
 
 // ---------- Kernel-Konstanten (drivers/misc/gnss_if) ----------
 pub const GNSS_DEV: &str = "/dev/gnss_ipc";
@@ -304,16 +303,12 @@ fn parse_payload_text(st: &mut GnssState, payload: &[u8]) -> usize {
 
 /// Setzt den GNSS-Prozessor zurück (nach Fehlversuch). VERIFY am Gerät.
 pub fn reset() -> std::io::Result<()> {
-    extern "C" {
-        fn ioctl(fd: i32, req: u64, ...) -> i32;
-    }
     let f = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(GNSS_DEV)?;
-    unsafe {
-        ioctl(f.as_raw_fd(), GNSS_IOCTL_RESET);
-    }
+    // Ergebnis wie bisher nicht ausgewertet (VERIFY am Gerät)
+    let _ = ultar_hal_linux::kernel::gnss_reset(&f);
     Ok(())
 }
 

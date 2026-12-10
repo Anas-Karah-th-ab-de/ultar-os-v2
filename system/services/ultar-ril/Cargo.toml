@@ -17,3 +17,4 @@ ultar-radio = { path = "../ultar-radio" }
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-ident = { path = "../../core/ultar-ident" }
 libc = "0.2"
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }

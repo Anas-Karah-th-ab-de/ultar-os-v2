@@ -23,12 +23,13 @@ use russh::server::{Auth, Msg, PublicKeyOffer, Server as _, Session, VerifiedPub
 use russh::{Channel, ChannelId, ChannelMsg};
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
+use ultar_hal_linux::{process, pty};
 
 pub(crate) use orte::Orte;
 
@@ -368,25 +369,14 @@ enum Ereignis {
 
 struct Lauf {
     ein: Option<std::sync::mpsc::Sender<Vec<u8>>>,
-    master: Option<i32>,
+    master: Option<OwnedFd>,
     pid: i32,
     rx: mpsc::Receiver<Ereignis>,
     stroeme: usize,
 }
 
 fn openpty(p: &Pty) -> std::io::Result<(OwnedFd, OwnedFd)> {
-    let (mut m, mut s) = (0, 0);
-    let ws = libc::winsize {
-        ws_row: p.rows.max(1),
-        ws_col: p.cols.max(1),
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    let r = unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null(), &ws) };
-    if r != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(unsafe { (OwnedFd::from_raw_fd(m), OwnedFd::from_raw_fd(s)) })
+    pty::open(p.rows.max(1), p.cols.max(1))
 }
 
 fn leser(mut r: impl Read + Send + 'static, tx: mpsc::Sender<Ereignis>, err: bool) {
@@ -492,17 +482,11 @@ fn starten(
             c.stdin(Stdio::from(s0))
                 .stdout(Stdio::from(s1))
                 .stderr(Stdio::from(s));
-            unsafe {
-                use std::os::unix::process::CommandExt;
-                c.pre_exec(|| {
-                    libc::setsid();
-                    libc::ioctl(0, libc::TIOCSCTTY as _, 0);
-                    Ok(())
-                });
-            }
+            pty::make_controlling_terminal(&mut c);
             let mut kind = c.spawn()?;
             drop(c);
-            let mfd = m.as_raw_fd();
+            // eigene Kopie: bleibt gültig, auch wenn der Schreiber seine Datei schließt
+            let mfd = m.try_clone()?;
             let rf = std::fs::File::from(m.try_clone()?);
             let wf = std::fs::File::from(m);
             leser(rf, tx.clone(), false);
@@ -569,19 +553,18 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf) {
                     }
                 }
                 Some(ChannelMsg::WindowChange { col_width, row_height, .. }) => {
-                    if let Some(m) = l.master {
-                        let ws = libc::winsize { ws_row: row_height as u16, ws_col: col_width as u16, ws_xpixel: 0, ws_ypixel: 0 };
-                        unsafe { libc::ioctl(m, libc::TIOCSWINSZ as _, &ws) };
+                    if let Some(m) = &l.master {
+                        let _ = pty::set_window_size(m, row_height as u16, col_width as u16);
                     }
                 }
-                Some(ChannelMsg::Signal { .. }) => unsafe {
-                    libc::kill(l.pid, libc::SIGTERM);
-                },
+                Some(ChannelMsg::Signal { .. }) => {
+                    let _ = process::send_signal(l.pid, libc::SIGTERM);
+                }
                 Some(_) => {}
                 None => {
                     // Gegenseite weg: Prozess beenden
-                    unsafe { libc::kill(l.pid, libc::SIGHUP) };
-                    unsafe { libc::kill(l.pid, libc::SIGKILL) };
+                    let _ = process::send_signal(l.pid, libc::SIGHUP);
+                    let _ = process::send_signal(l.pid, libc::SIGKILL);
                     return;
                 }
             },
