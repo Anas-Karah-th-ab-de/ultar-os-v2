@@ -1,11 +1,13 @@
-//! Clicks of Settings › Mesh (docs/ui/mesh.md §2.1–2.3): the switch, pairing in both
-//! directions, the page of one paired device with its grants, and unpairing.
+//! Clicks of Settings › Mesh (docs/ui/mesh.md §2.1–2.3): the switch, the folder for
+//! received files (chosen in Files), pairing in both directions, the page of one paired
+//! device with its grants, and unpairing.
 
 use super::{ask, close, dialog_error, fields, Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
 use crate::state::mesh::GRANTS;
 use crate::state::{DialogPurpose, State, SubPage};
+use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::messages::mesh::Grant;
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
@@ -36,12 +38,21 @@ pub fn load(state: &mut State, ports: &mut Ports) {
     }
 }
 
+/// Reads the mesh and where received files go – the latter once, when the page opens or
+/// the folder was chosen (`load` runs on every refresh).
+pub fn open(state: &mut State, ports: &mut Ports) {
+    load(state, ports);
+    let known = state.status.mesh.state.is_some();
+    state.status.mesh.inbox = known.then(|| ports.mesh.inbox().ok()).flatten();
+}
+
 /// `true` for the actions of this page.
 pub fn owns(act: Act) -> bool {
     matches!(
         act,
         Act::MeshToggle
             | Act::MeshCopy
+            | Act::MeshInbox
             | Act::MeshPair
             | Act::MeshDevice(_)
             | Act::MeshNearPair(_)
@@ -77,6 +88,34 @@ fn pair_show(c: &mut Ctl<'_>) -> Outcome {
         }
         Err(e) => Outcome::error(&e),
     }
+}
+
+/// Opens Files to choose the folder for received files ([`picked`] takes the answer).
+fn choose_inbox(c: &mut Ctl<'_>) -> Outcome {
+    let ticket = super::panel::new_ticket();
+    match c.ports.picker.open(Purpose::Folder, &ticket) {
+        Ok(()) => {
+            c.state.status.mesh.inbox_pick = Some(ticket);
+            Outcome::default()
+        }
+        Err(_) => Outcome::toast(Tone::Danger, "app.settings.place.unavailable"),
+    }
+}
+
+/// Takes the picker's answer with the waiting ticket: the chosen folder goes to the mesh,
+/// which checks it is one of the person's. "Cancelled" and other answers change nothing.
+pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -> Option<Outcome> {
+    let ticket = state.status.mesh.inbox_pick.clone()?;
+    let answer = answers.iter().find(|a| a.ticket == ticket)?;
+    state.status.mesh.inbox_pick = None;
+    let choice = answer.choice.as_ref()?;
+    let result = ports.mesh.set_inbox(&choice.uri);
+    open(state, ports);
+    Some(Outcome {
+        rebuild: true,
+        toast: result.err().map(|e| (Tone::Danger, e.text())),
+        ..Outcome::default()
+    })
 }
 
 fn grant(c: &mut Ctl<'_>, n: usize, on: bool) -> Outcome {
@@ -117,6 +156,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         }
         (Act::MeshGrant(n), ActionKind::Toggled(on)) => grant(c, n, on),
         (Act::MeshCopy, ActionKind::Activated) => copy(c),
+        (Act::MeshInbox, ActionKind::Activated) => choose_inbox(c),
         (Act::MeshPair, ActionKind::Activated) => pair_show(c),
         (Act::MeshDevice(n), ActionKind::Activated) => open_device(c, n),
         (Act::MeshNearPair(n), ActionKind::Activated) => {

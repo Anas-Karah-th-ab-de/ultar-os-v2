@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-08 · checked against `main` be7a33507 (branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-10 · checked against `main` 1b79a82d (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -22,7 +22,7 @@ sign there → publish.
 |---|---|
 | Signing service + client (Rust, own workspace) | `server/ultar-signd/` – operation and key rotation: `server/ultar-signd/SIGNING.md` |
 | Online catalogue source of the Store | `apps/ultar-store/src/online.rs`, `online_https.rs` (feature `online`, on with `gui`) |
-| Developer app | `apps/ultar-appbuilder/` |
+| Developer app | `apps/ultar-appbuilder/` (two programs: the window and the helper's service `ultar-appbuilder-agent`, which `prepare-payload.sh` puts into the payload) |
 | App packages for the store | `tools/release/build-apps.sh`, `apps.list`, `catalog/*.toml` |
 | Builder gate | `tools/release/ci-release.sh` (+ `shots.sh`, `bundle.sh`, `b2-run.sh`) |
 | Staging run of the signing chain (throw-away keys, CI job `sign-chain-staging`) | `tools/release/sign-chain-staging.sh` |
@@ -310,7 +310,7 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 |---|---|
 | ultar-signd | 23 unit + 1 socket end-to-end (fixed-seed fuzz of the request parser, permissions, rate limit, audit fail-closed, uap/catalogue/release signatures verified independently). SSHSIG verified with the real `ssh-keygen` on the release server (the unit test only checks the format where `ssh-keygen` is missing). |
 | ultar-store | 38 lib (7 new: online load/verify/cache, offline fallback, tampered/unsigned server, pinned digest and size, unpinned refused, https only, fuzzed answers; revocation) + 65 integration – 3× on B2, clippy `--features gui` clean |
-| ultar-appbuilder | 4 unit + 3 flow (check → build → verify with `ultar-pkg` → install double; every issue listed; nothing built on errors) + 2 texts/screens |
+| ultar-appbuilder | 4 unit + 4 flow (check → build → verify with `ultar-pkg` → install double; every issue listed; nothing built on errors) + 2 texts/screens + 4 agent (`--features bus`: the helper's service `appbuilder` on a real bus – check, build, install; links, places outside the documents and strangers get nothing) |
 
 * Reproducible builds, Linux builder (4 CPUs, rustup 1.97.0, e2fsprogs 1.47.0, mtools 4.0.43), 2026-12-07:
   `tools/ci/reproduzierbar.sh` (kern lader programme, 6 min 49 s) – 16 of 16 artefacts equal, among them

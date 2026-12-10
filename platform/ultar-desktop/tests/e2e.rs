@@ -134,6 +134,7 @@ impl World {
             bar: None,
             state: None,
             desk_folder: None,
+            areas: None,
         }
     }
 

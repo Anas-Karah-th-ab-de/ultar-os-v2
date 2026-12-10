@@ -186,6 +186,8 @@ pub enum Act {
     MeshToggle,
     /// Copy this device's id.
     MeshCopy,
+    /// Choose the folder for received files (the picker opens).
+    MeshInbox,
     /// About: copy the device code.
     AboutCopy,
     /// About: copy the IMEI.
@@ -337,6 +339,7 @@ impl Act {
             Act::CloudAddress => "assistant.cloud.address",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
+            Act::MeshInbox => "mesh.inbox",
             Act::MeshPair => "mesh.pair",
             Act::MeshDevice(_) => "mesh.device",
             Act::MeshNearPair(_) => "mesh.near.pair",

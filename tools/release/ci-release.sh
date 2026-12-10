@@ -19,7 +19,7 @@ if [ "${1:-}" = signd ]; then echo "RELEASE-CI: OK (signd)"; exit 0; fi
 echo "== store + appbuilder"
 cargo fmt -p ultar-store -p ultar-appbuilder --check
 cargo clippy -q -p ultar-store -p ultar-appbuilder --all-targets --features ultar-store/gui,ultar-appbuilder/gui -- -D warnings
-for i in 1 2 3; do cargo test -q -p ultar-store -p ultar-appbuilder --features ultar-store/online 2>&1 | grep -E "test result|FAILED|panicked"; done
+for i in 1 2 3; do cargo test -q -p ultar-store -p ultar-appbuilder --features ultar-store/online,ultar-appbuilder/bus 2>&1 | grep -E "test result|FAILED|panicked"; done
 echo "== packages"
 bash tools/release/build-apps.sh "$OUT/store-staging"
 echo "== packages through the launcher"

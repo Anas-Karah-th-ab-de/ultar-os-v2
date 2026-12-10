@@ -162,6 +162,49 @@ fn a_received_file_shows_whole_under_a_free_name_and_replaces_nothing() {
     assert_eq!(w.downloads(), before);
 }
 
+/// The folder the person chose for received files (`mesh.set_inbox`): the part file stays
+/// in the downloads, the whole file gets its name there; a folder that is gone since sends it
+/// to the downloads; a place that is no folder of the person's areas is refused at once.
+#[test]
+fn a_received_file_lies_in_the_folder_the_person_chose() {
+    let w = world("receive-into", PASS);
+    std::fs::create_dir_all(w.areas.join("documents/Vom Telefon")).unwrap();
+    w.write("documents/Vom Telefon/scan.pdf", b"old");
+    let into = "files://documents/Vom%20Telefon/";
+    let (ticket, mut file) = w.receive_into("scan.pdf", 3, into).unwrap();
+    file.write_all(b"new").unwrap();
+    assert_eq!(w.downloads(), vec![format!("{PART_PREFIX}{ticket}")]);
+    let uri = w.keep(ticket, true).unwrap();
+    assert_eq!(
+        uri.as_deref(),
+        Some("files://documents/Vom%20Telefon/scan%20%282%29.pdf")
+    );
+    let arrived = w.areas.join("documents/Vom Telefon/scan (2).pdf");
+    assert_eq!(std::fs::read(arrived).unwrap(), b"new");
+    assert!(w.downloads().is_empty(), "nothing left in the downloads");
+    // the folder is gone (or a link stands in its place): into the downloads
+    std::fs::remove_dir_all(w.areas.join("documents/Vom Telefon")).unwrap();
+    let outside = w.dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, w.areas.join("documents/Vom Telefon")).unwrap();
+    let (ticket, mut file) = w.receive_into("b.txt", 1, into).unwrap();
+    file.write_all(b"b").unwrap();
+    let uri = w.keep(ticket, true).unwrap();
+    assert_eq!(uri.as_deref(), Some("files://downloads/b.txt"));
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    for bad in [
+        "files://trash/",
+        "files://documents/%2E%2E/",
+        "/data/ultar/areas/documents",
+        "files://removable/stick/",
+    ] {
+        assert!(
+            refused(w.receive_into("c.txt", 1, bad), ERROR_INVALID),
+            "{bad}"
+        );
+    }
+}
+
 #[test]
 fn an_app_gets_what_the_person_chose_for_reading_only() {
     let w = world("pick", PASS);

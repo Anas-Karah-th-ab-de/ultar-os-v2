@@ -1,5 +1,5 @@
 //! The devices of Settings › Mesh as cards (UI plan §3.4 "Verbund"): this device first and
-//! marked as such, then each paired device with its state, what it may do here as labels,
+//! marked as such (with the folder for received files), then each paired device with its state, what it may do here as labels,
 //! and "end-to-end encrypted" only where the mesh proves it. The switches of the labels
 //! are on the device's page. Device names are data from the network.
 
@@ -8,11 +8,14 @@ use super::{k, section, Cx};
 use crate::action::Act;
 use crate::state::mesh::end_to_end;
 use ultar_bus::messages::mesh::{Grant, MeshState, Peer};
+use ultar_bus::messages::mesh_received::inbox_folders;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
-use ultar_ui::tokens::Space;
+use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Badge, Button, ButtonVariant, Card, Label, List, ListItem, Row, Tone};
+use ultar_ui::widgets::{
+    Badge, Button, ButtonVariant, Card, Label, List, ListItem, Row, Text, Tone,
+};
 
 /// Most paired devices shown as cards.
 pub const MAX_CARDS: usize = 24;
@@ -62,7 +65,8 @@ fn badges(cx: &mut Cx<'_>, card: NodeId, all: Vec<(String, Tone)>) -> Result<(),
     Ok(())
 }
 
-/// This device: its name, the mark "this device", its id with Copy.
+/// This device: its name, the mark "this device", its id with Copy, and the folder for
+/// received files with Change (when this device's mesh offers the choice).
 pub(crate) fn this_device(
     cx: &mut Cx<'_>,
     content: NodeId,
@@ -72,12 +76,55 @@ pub(crate) fn this_device(
     let row = cx.ui.add(card, Row::new(name(&mesh.name)))?;
     let mark = Badge::new(k("app.settings.mesh.this")).tone(Tone::Accent);
     cx.ui.add(row, mark)?;
-    let id = Row::new(k("app.settings.mesh.id"))
-        .sublabel(Label::data(&mesh.id))
-        .last();
+    let inbox = cx.state.status.mesh.inbox.clone();
+    let mut id = Row::new(k("app.settings.mesh.id")).sublabel(Label::data(&mesh.id));
+    if inbox.is_none() {
+        id = id.last();
+    }
     let row = cx.ui.add(card, id)?;
     let copy = Button::new(k("app.settings.mesh.copy")).icon(IconId::Copy);
-    cx.act(row, copy, Act::MeshCopy).map(|_| ())
+    cx.act(row, copy, Act::MeshCopy)?;
+    match inbox {
+        Some(place) => inbox_row(cx, card, &place),
+        None => Ok(()),
+    }
+}
+
+/// The folder a received file goes to as the person reads it: the name of the area and the
+/// folders below it ("Documents › From the phone"); the downloads for the empty place.
+pub fn inbox_text(place: &str, tr: &ultar_i18n::Translator) -> String {
+    if place.is_empty() {
+        return tr.t("app.settings.place.downloads").into_owned();
+    }
+    let Some((area, folders)) = inbox_folders(place) else {
+        return place.to_owned();
+    };
+    let key = format!("app.settings.place.{area}");
+    let area = if tr.has(&key) {
+        tr.t(&key).into_owned()
+    } else {
+        area
+    };
+    std::iter::once(area)
+        .chain(folders)
+        .collect::<Vec<_>>()
+        .join(" › ")
+}
+
+/// The row of the folder for received files: where they go now and Change, which opens
+/// Files as the picker (as the place rows of the other pages).
+fn inbox_row(cx: &mut Cx<'_>, card: NodeId, place: &str) -> Result<(), UiError> {
+    let row = Row::new(k("app.settings.mesh.inbox"))
+        .sublabel(k("app.settings.mesh.inbox.sub"))
+        .last();
+    let row = cx.ui.add(card, row)?;
+    let line = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    let line = cx.ui.add(row, line)?;
+    let shown = Label::data(&inbox_text(place, cx.tr));
+    cx.ui
+        .add(line, Text::new(shown).color(ColorRole::TextMuted))?;
+    let change = Button::new(k("app.settings.mesh.inbox.change"));
+    cx.act(line, change, Act::MeshInbox).map(|_| ())
 }
 
 /// The paired devices, one card each; a card opens the device's page.

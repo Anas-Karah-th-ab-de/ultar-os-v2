@@ -1,6 +1,6 @@
 # ultar-bus – the system bus (library, contracts, broker)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
+Status: 2026-12-10 · checked against `main` 1b79a82d (`launcher.file_receive` with its folder; the rest against 4eee87dd) · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
 
 ## Purpose
 
@@ -174,7 +174,7 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 | Answer | Who may call | What the descriptor is |
 |---|---|---|
 | `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | the one regular file of an area the person chose to send, `O_RDONLY` – only against a ticket (`launcher.file_ticket`: `app.files`; `launcher.pick_ticket`: `system.agentd`; neither carries a descriptor), good once |
-| `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing |
+| `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing, in the folder of the person's areas the person chose (`folder`, version 2; `mesh.set_inbox`) or in the downloads |
 | `launcher.pick` | `app.editor`, `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
 | `launcher.save_begin` | `app.editor`, `app.doc`, `app.sheet` | a new hidden copy beside a file the person chose for the caller, `O_WRONLY`; `launcher.save_end` moves it onto the file |
 

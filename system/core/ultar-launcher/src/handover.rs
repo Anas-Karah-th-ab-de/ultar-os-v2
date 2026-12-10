@@ -181,6 +181,9 @@ struct Part {
     name: String,
     size: u64,
     since: Instant,
+    /// The folder the person chose for received files: its area and the folders below
+    /// (`None`: the downloads).
+    into: Option<(String, Vec<String>)>,
 }
 
 #[derive(Default)]

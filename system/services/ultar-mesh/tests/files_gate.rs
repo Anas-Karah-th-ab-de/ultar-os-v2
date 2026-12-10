@@ -16,6 +16,7 @@ use ultar_bus::messages::mesh::{Activity, DeviceKind, HandoffProgress, OfferStat
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_launcher::handover::{Handover, PART_PREFIX};
 use ultar_mesh::file_gate::{FileGate, LauncherGate};
+use ultar_mesh::inbox::ChosenFolder;
 use ultar_mesh::node::Effect;
 
 const PHONE: (DeviceKind, &[&str]) = (DeviceKind::Phone, &[]);
@@ -29,6 +30,8 @@ struct Launcher {
     dir: PathBuf,
     areas: PathBuf,
     gate: Arc<dyn FileGate>,
+    /// The folder the person chose for received files (Settings › Mesh).
+    inbox: Arc<ChosenFolder>,
     /// The Files window: the one that says what the person chose.
     files: Client,
     /// An app without a file area, and the shell.
@@ -112,8 +115,11 @@ fn launcher(tag: &str, pass: &str) -> Launcher {
             })
         })
     });
+    let inbox = Arc::new(ChosenFolder::default());
+    let gate = LauncherGate::new(connect("mesh.sock")).with_folder(Arc::clone(&inbox));
     Launcher {
-        gate: Arc::new(LauncherGate::new(connect("mesh.sock"))),
+        gate: Arc::new(gate),
+        inbox,
         files: connect("files.sock"),
         editor: connect("editor.sock"),
         shell: connect("shell.sock"),
@@ -282,6 +288,32 @@ fn a_file_goes_from_one_persons_areas_into_the_others_downloads() {
     let effects = w.nodes[1].opened(offer, true);
     w.run(1, effects);
     assert!(states(&w.take(0)).contains(&OfferState::Opened));
+}
+
+#[test]
+fn a_received_file_lies_in_the_folder_the_person_chose() {
+    let (phone, pc) = (launcher("in-a", PASS), launcher("in-b", PASS));
+    let mut w = meshed("gate-in", &phone, &pc);
+    phone.write("documents/plan.txt", b"plan");
+    std::fs::create_dir(pc.areas.join("documents/Vom Telefon")).unwrap();
+    assert!(pc.inbox.set("files://documents/Vom%20Telefon/"));
+    assert!(offered(&mut w, &phone, "/areas/documents/plan.txt"));
+    let offer = incoming(&w.take(1));
+    let (ok, effects) = w.nodes[1].answer(offer, true, w.now);
+    assert!(ok);
+    w.run(1, effects);
+    let uri = w.take(1).into_iter().find_map(|e| match e {
+        Effect::Open { uri, .. } => uri,
+        _ => None,
+    });
+    assert_eq!(
+        uri.as_deref(),
+        Some("files://documents/Vom%20Telefon/plan.txt")
+    );
+    let arrived = pc.areas.join("documents/Vom Telefon/plan.txt");
+    assert_eq!(std::fs::read(arrived).unwrap(), b"plan");
+    // nothing in the downloads, no part file left there
+    assert!(pc.downloads().is_empty());
 }
 
 #[test]
