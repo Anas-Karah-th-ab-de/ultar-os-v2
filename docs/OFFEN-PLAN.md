@@ -25,6 +25,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | Plan 5.1–5.7, 6.1–6.3 | Behebungsplan Phasen 5 und 6: Fernzugang, Helfer-Selbsterweiterung, Verbund, Audit, Rücknahme, Dienste, Firewall, Fuzzing, Reproduzierbarkeit, Init-Rechte | Sicherheitsphasen 5/6 10.12. (claude.ai/code/session_01NBpLe9xpjRJnHiwfeuwxFa) | `claude/project-thread-xyrk2o` | 10.12.2026 |
+| 4.3h | WLAN-Datenverkehr staut (tx queue full), Block-Ack annehmen, ICMP-Socket für ping | WLAN-Datenpfad 10.12. (claude.ai/code/session_01NBpLeCZxtccFApdt89UAU1) | `claude/project-thread-sommgv` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
