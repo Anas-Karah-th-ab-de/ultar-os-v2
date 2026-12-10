@@ -57,11 +57,11 @@ Stand 09.12.2026: Phasen 4–6 offen. Am Code geprüft: seit `f099985d5` (07.12.
 
 | # | Aufgabe | Befund | Nachweis | Wer |
 |---|---|---|---|---|
-| 4.1 | Ohne VT-d: Bus-Master-Treiber fail-closed sperren (Ausnahme nur bewusst einstellbar) | K-01 | QEMU ohne `intel-iommu`: Treiber bindet nicht | Claude |
+| 4.1 | Ohne VT-d: Bus-Master-Treiber fail-closed sperren (Ausnahme nur bewusst einstellbar) – **gebaut 10.12.** (echte Hardware gesperrt, VM erlaubt, `\ultar\dma-schutz`; Zweig `offen/phase4-dma`) | K-01 | QEMU ohne `intel-iommu` (`iommu-fehler.sh`, 4 Starts): belegt 10.12. lokal (TCG), CI ausstehend | Claude |
 | 4.2 | Interrupt Remapping (OFFEN-PLAN 7.18) | K-02 | `iommu-fehler.sh` mit `intremap=on`, fremder Vektor blockiert | Claude |
 | 4.3 | AMD-Vi (IVRS) oder AMD ausdrücklich als nicht unterstützt kennzeichnen | K-01 | QEMU `amd-iommu` | Claude |
 | 4.4 | Fuzzing der Geräte-Eingaben (Deskriptoren, Ringe) für xHCI, NVMe, Netz; Plan für Treiber im Benutzermodus | K-03 | Fuzz-Job in CI; ADR | Claude |
-| 4.5 | Quarantäne begrenzen, Fehlersturm je Zeit | K-12 | `iommu-fehler.sh` Sturmfall | Claude |
+| 4.5 | Quarantäne begrenzen, Fehlersturm je Zeit – **gebaut 10.12.** (4096 Seiten, 32 Fehler/s je Gerät, 256 Ereignisse/s gesamt, 256 gezählte IDs) | K-12 | `iommu-fehler.sh` `iommu grenze` (QEMU, 10.12. lokal); Sturm und Flut nur Host-Test | Claude |
 
 ## Phase 5 – System-, Netz- und KI-Sicherheit (P1)
 

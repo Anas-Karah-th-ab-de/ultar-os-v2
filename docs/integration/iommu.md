@@ -1,6 +1,6 @@
 # IOMMU (Intel VT-d) – DMA-Schutz im Ultar-Kern
 
-Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
+Stand: 10.12.2026 (ohne VT-d, Fehlersturm je Zeit, Quarantäne-Grenze: Zweig `offen/phase4-dma`; übrige Abschnitte 06.12.2026, `main` 8faa4d00) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
 
 ## Zweck
 
@@ -97,8 +97,19 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   nicht eingeschaltet.
 - **Fail-closed** (`State`, `dma_blocked`): „Schutz an“ (`active`) nur, wenn **jede** Einheit übersetzt. Hat die
   Maschine VT-d, bekommt ein Gerät in `driver::bind_all` keinen Treiber, wenn seine Einheit nicht eingeschaltet
-  ist, keine Einheit es abdeckt oder die Tabellen nicht gebaut werden konnten (`[treiber] … GESPERRT`). Ohne
-  DMAR/Einheit (kein VT-d) startet alles; `sicherheit` meldet „keine (kein vt-d auf diesem geraet)“.
+  ist, keine Einheit es abdeckt oder die Tabellen nicht gebaut werden konnten (`[treiber] … GESPERRT`). Ein
+  gesperrtes Gerät verliert zusätzlich das Bus-Mastering, das die Firmware eingeschaltet gelassen hat
+  (`quiet_locked`; ausgenommen Host-Brücken und Anzeige-Controller, deren Firmware-Bildausgabe das Startbild zeigt).
+  Ein Binden über `/sys/bus/pci/drivers/<treiber>/bind` prüft dieselbe Sperre (`-EPERM`).
+- **Ohne VT-d** (seit 10.12.2026, Plan 4.1, Befund K-01; Entscheidung in `ultar_iommu::policy`): ohne DMAR/Einheit
+  bindet auf **echter Hardware** kein PCI-Treiber (fail-closed, `[treiber] … GESPERRT: no VT-d on this machine`);
+  in einer **virtuellen Maschine** (CPUID 1, ECX Bit 31) binden die Treiber – dort sieht der Hypervisor ohnehin den
+  ganzen Speicher. Der Inhaber entscheidet bewusst über die Datei `\ultar\dma-schutz` auf der Startpartition
+  (gelesen in der Firmware-Phase, vor jedem Treiber): `ohne-vtd-erlauben` → auch echte Hardware ohne VT-d bindet
+  (ungeschützt); `streng` → auch eine VM ohne VT-d bleibt gesperrt; fehlt die Datei oder steht etwas anderes darin,
+  gilt die Vorgabe. Mit VT-d hat die Datei keine Wirkung. `sicherheit`: `keine (kein vt-d) - dma-geraete gesperrt`,
+  `keine (virtuelle maschine ohne vt-d) - treiber erlaubt` oder `keine (kein vt-d) - vom inhaber erlaubt, geraete
+  ungeschuetzt`. Betrifft heute jeden AMD-Rechner (kein AMD-Vi, Plan 4.3).
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
   IOTLB-Zwischenspeicher global leeren (CCMD CIRG=01 in Bit 62:61; IOTLB IIRG=01 in Bit 61:60), GCMD.TE (warten
   auf GSTS.TES).
@@ -107,9 +118,14 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   die Fehlerdatensätze (FRCD: Quelle, Adresse, Grund, Schreiben/Lesen), löscht sie und FSTS und legt sie in einen
   festen Ring (32; nichts wird im Handler zugeteilt, kein PCI-Zugriff); ausgewertet wird im Leerlauf von Kern 0
   (`iommu::idle`), bei `report` und bei jeder Ausgabe. Je Gerät stehen die ersten 8 Fehler im Protokoll
-  (`[iommu] fault N: device bb:dd.f (domain d) address … reason … write - blocked`), ab 32 („Fehlersturm“)
-  schaltet `stop_device` seinen Bus-Master ab. Ohne freien Vektor wird abgefragt. `/proc/ultar/iommu` und
-  `iommu`: `dma-fehler: N (verloren L); meldung: unterbrechung 0x90, K mal`; `sicherheit` zeigt
+  (`[iommu] fault N: device bb:dd.f (domain d) address … reason … write - blocked`); 32 Fehler eines Geräts
+  **innerhalb einer Sekunde** („Fehlersturm“, seit 10.12.2026 je Zeitfenster statt insgesamt, Plan 4.5) schalten
+  über `stop_device` seinen Bus-Master ab. Einzeln gezählt werden höchstens 256 Requester-IDs, weitere teilen sich
+  einen Eintrag (gefälschte IDs lassen die Tabelle nicht wachsen). Mehr als 256 Fehlerereignisse aller Einheiten
+  in einer Sekunde maskieren das Ereignis (FECTL.IM) bis zum Ende des Fensters; die Einheiten zeichnen weiter auf,
+  der Leerlauf fragt ab (`fault event flood …`). Ohne freien Vektor wird abgefragt. `/proc/ultar/iommu` und
+  `iommu`: `dma-fehler: N (verloren L, ohne eigene zaehlung U, fluten F); meldung: unterbrechung 0x90, K mal`;
+  `sicherheit` zeigt
   „DMA-Fehler gemeldet“, sobald einer gezählt wurde.
 
 Quelle: Intel® Virtualization Technology for Directed I/O, Architecture Specification (öffentlich): Kapitel
@@ -132,9 +148,11 @@ Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADD
 * Grafik: Bildspeicher im Stolen Memory (GGTT-Einträge mit Bit 1 „Gerätespeicher“) enthalten Versätze, keine
   RAM-Adressen; `gt_userptr` deutet sie nicht mehr als RAM-Seiten (sonst wäre unbeteiligter RAM eingetragen
   worden).
-* Quarantäne: unbestätigt ausgetragene Puffer bleiben belegt, bis eine bestätigte Leerung ihrer Domäne kommt; bei
-  einer dauerhaft hängenden Einheit wächst die Quarantäne (sichtbar in `/proc/ultar/iommu`). Ein Gerät mit
-  abgeschaltetem Bus-Master bleibt bis zum Neustart ohne DMA.
+* Quarantäne: unbestätigt ausgetragene Puffer bleiben belegt, bis eine bestätigte Leerung ihrer Domäne kommt.
+  Höchstens 4096 Seiten (16 MiB, `inval::HELD_LIMIT_PAGES`, seit 10.12.2026): wer darüber kommt, verliert den
+  Bus-Master (zurückgelesen), danach gehen die Puffer seiner Domäne an die Speicherverwaltung zurück
+  (`quarantine over its limit …`); Puffer der gemeinsamen Domäne 1 bleiben gehalten, weil andere Geräte sie
+  erreichen. Ein Gerät mit abgeschaltetem Bus-Master bleibt bis zum Neustart ohne DMA.
 * Der xHCI ist **ein** Gerät: alle USB-Geräte dahinter (Tastatur, Platte, Netz, Ton, Kamera, Bluetooth, Dock)
   teilen seine Domäne; USB-Geräte sind untereinander nicht getrennt (das geht nur über den Controller).
 * Domäne 1 (Requester-IDs ohne eigene Domäne) bildet keinen RAM mehr ab. Ein Gerät, das DMA unter einer
@@ -151,7 +169,7 @@ Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADD
 * Unterbrechungs-Umleitung bleibt **aus** – die MSI (`msi`) behalten das einfache Format; ein Gerät kann damit
   MSI-Nachrichten an beliebige Vektoren schicken (offen, OFFEN-PLAN 7.18).
 * Der Fehlerspeicher fasst 32 Einträge zwischen zwei Auswertungen; was darüber hinaus kommt, zählt „verloren“
-  (die Einheit selbst setzt dann FSTS.PFO). Ein Fehlersturm wird je Gerät gezählt, nicht je Zeit.
+  (die Einheit selbst setzt dann FSTS.PFO). Ein Fehlersturm zählt je Gerät und je Sekunde (s. Fehler).
 * Der Beelink nennt keine RMRR-Bereiche; die Behandlung ist dort ohne Wirkung.
 * Über VFIO lässt sich die Stufe nicht prüfen (die Gast-VT-d lässt sich nicht über die echte DMAR schachteln).
 
@@ -236,14 +254,23 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   `IOMMU-FEHLER: ALLES OK`; Protokoll `out/iommu-fehler.log` (in der CI bei einem Fehlschlag Artefakt des Jobs
   `kernel`). Host-Tests (06.12.2026): 45 (`fault`: Datensatz lesen, Ring mit Verlustzähler, Fehlersturm-Grenze).
   Nicht in QEMU geprüft: ein Fehlersturm (32 Fehler), eine echte (nicht erzwungene) Zeitüberschreitung.
+* QEMU (10.12.2026, TCG, `iommu-fehler.sh`, Plan 4.1/4.5): `iommu grenze` → `quarantine over its limit (4096 pages):
+  device 00:04.0 stopped, its held buffers released`, `iommu grenze: 4097 seiten unbestaetigt -> gehalten 0 seiten
+  (vorher 0), bus-master aus (ok)`. Ohne `intel-iommu`, je ein Start: CPU ohne Hypervisor-Bit (`-cpu
+  max,-hypervisor`, steht für echte Hardware) → alle Treiber `GESPERRT: no VT-d on this machine`, Bus-Master der
+  Firmware aus (`command 0x7 -> 0x3`), `sicherheit` `keine (kein vt-d) - dma-geraete gesperrt`; dieselbe CPU mit
+  `ohne-vtd-erlauben` → virtio-net gebunden, nichts gesperrt; VM ohne Datei → gebunden; VM mit `streng` →
+  gesperrt. Ergebnis `IOMMU-FEHLER: ALLES OK`. Host-Tests (10.12.2026): 57 (`policy` 6, `fault` Sturm je Fenster,
+  Tabellengrenze, Ereignisgrenze; `inval` Quarantäne-Grenze). Fehlersturm und Ereignisflut nur als Host-Test.
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
-  `keine (kein vt-d auf diesem geraet)` oder `aus (ferntest noiommu)`.
+  eine der drei Zeilen „keine (…)“ ohne VT-d (s. oben) oder `aus (ferntest noiommu)`.
 * Fehlersuche am Gerät, wenn eine Einheit nicht einschaltet: Ferntest-Kern mit `noiommu` (nie im ausgelieferten Kern).
 
 ## Offen
 
 - OFFEN-PLAN 7.19 – am Beelink (10.12.) bestätigen beide Einheiten die globale Context-Cache-Invalidierung nicht; ohne VT-d laufen alle Treiber (Gegenprobe `noiommu`).
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
-- OFFEN-PLAN 7.18 – Unterbrechungs-Umleitung (Interrupt Remapping), Fehlersturm in QEMU prüfen.
+- OFFEN-PLAN 7.18 – Unterbrechungs-Umleitung (Interrupt Remapping, Plan 4.2), Fehlersturm in QEMU prüfen.
+- Plan 4.3 – AMD-Vi (IVRS); bis dahin ist ein AMD-Rechner ohne `ohne-vtd-erlauben` ohne PCI-Treiber.

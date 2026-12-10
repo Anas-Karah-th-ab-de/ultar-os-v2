@@ -24,7 +24,10 @@ Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`)
 2. **Jedes Warten auf das Gerät hat eine Zeitgrenze** (`uptime_ms`/`uptime_ns` oder Zähler) und endet mit einem
    Fehler statt zu hängen.
 3. **DMA-Fehler des Geräts** meldet die IOMMU per Unterbrechung (`iommu/fault.rs`, V3): die ersten 8 je Gerät
-   stehen im Protokoll, ab 32 („Fehlersturm“) wird der Bus-Master des Geräts abgeschaltet.
+   stehen im Protokoll, ab 32 in einer Sekunde („Fehlersturm“, seit 10.12.2026 je Zeitfenster) wird der Bus-Master
+   des Geräts abgeschaltet; eine Flut aller Einheiten maskiert das Fehlerereignis für das Fenster.
+   Ohne VT-d bindet auf echter Hardware kein PCI-Treiber (fail-closed, Ausnahme bewusst über
+   `\ultar\dma-schutz`; `iommu.md`, „Ohne VT-d“).
 4. **Abschalten:** ein Treiber mit `can_remove`/`remove` setzt das Gerät zurück, danach schaltet die Geräteschicht
    Bus-Master und Dekodierung ab (`devices/mod.rs` `unbind`). Ein Treiber ohne diesen Weg wird nie gelöst. Beim
    Ausschalten und Neustart meldet der Kern den NVMe-Platten das Abschalten (`nvme::herunterfahren`); jeder Neustart
@@ -83,7 +86,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 ```bash
 cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
 bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
-cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 45 Tests, u. a. Fehlerspeicher und Fehlersturm
+cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 57 Tests, u. a. Fehlerspeicher, Fehlersturm je Zeit, Sperre ohne VT-d
 ```
 
 * 06.12.2026, `ultar-check all`: ok (Regel `dma` ohne Befund nach dem Fix in `gen_intel_eth` und den zwei
@@ -92,7 +95,9 @@ cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 45 Tests, u. a. F
   `iommu-fehler.sh` → `IOMMU-FEHLER: ALLES OK` (Einzelheiten `iommu.md`, Prüfung); darin der Abbau der e1000
   (zweimal lösen und binden): die Zahl der eingetragenen DMA-Puffer bleibt gleich. Gegenprobe mit dem alten Abbau
   (`mem::free_run`): 24 → 32 Puffer, die Prüfung schlägt an.
-* Nicht belegt: Fehlersturm (32 Fehler) in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
+* 10.12.2026, QEMU (TCG, lokal): `iommu-fehler.sh` mit den vier Starts ohne VT-d und `iommu grenze` →
+  `IOMMU-FEHLER: ALLES OK` (`iommu.md`, Prüfung).
+* Nicht belegt: Fehlersturm (32 Fehler/s) und Ereignisflut in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
   nicht, falsche Länge, Endlos-Ring) außer den Host-Tests von GPU, NPU, USB4, WLAN.
 
 ## Offen

@@ -21,6 +21,8 @@
 //!   quarantine that keeps memory away from the allocator until then (fail-closed).
 //! * [`fault`]: the faults a unit records – decoding a record, a fixed ring for the interrupt
 //!   handler and the reaction per device (logged, counted, bus mastering off in a storm).
+//! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
+//!   hardware unless the owner allowed it on purpose, bound inside a virtual machine.
 //!
 //! Source: Intel Virtualization Technology for Directed I/O, Architecture Specification
 //! (public): context entry (9.3), second-level paging entries (9.8), capability register (11.4.2),
@@ -35,6 +37,7 @@ extern crate alloc;
 
 pub mod fault;
 pub mod inval;
+pub mod policy;
 pub mod space;
 pub mod table;
 
