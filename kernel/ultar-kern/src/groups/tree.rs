@@ -91,7 +91,8 @@ pub fn remove(g: u16) -> Result<(), GroupError> {
         LIMITS.fetch_sub(1, Ordering::Relaxed);
     }
     let _ = super::freeze::set(g, false);
-    slot(g).state.store(DYING, Ordering::Relaxed);
+    // SeqCst: see `uncharge` (the state must be seen before `mem` is read here)
+    slot(g).state.store(DYING, Ordering::SeqCst);
     release_if_done(g);
     Ok(())
 }

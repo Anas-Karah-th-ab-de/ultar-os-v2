@@ -99,6 +99,20 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
     if !same_signer(&previous.signer, fingerprint) {
         return Err(PackageError::Signer);
     }
+    not_downwards(previous, version)
+}
+
+/// Whether a system app (verified with a key of the system's own key directory) in `version` may
+/// take over `previous`, a system app too: the signer may differ. The system key is part of the
+/// verified system image and changes with it (a build without `SYSTEM_KEY` makes its own,
+/// `docs/integration/release.md`); after an update its apps are signed by the new key, and
+/// refusing them left every system app at the old version – the browser at 0.9.0 no longer
+/// started (OFFEN-PLAN 7.20, Beelink 10.12.2026). Never downwards.
+pub fn may_replace_system(previous: &Entry, version: &str) -> Result<(), PackageError> {
+    not_downwards(previous, version)
+}
+
+fn not_downwards(previous: &Entry, version: &str) -> Result<(), PackageError> {
     match version_order(version, &previous.version) {
         Some(std::cmp::Ordering::Less) => Err(PackageError::Downgrade),
         None if version != previous.version => Err(PackageError::Downgrade),
@@ -346,8 +360,13 @@ impl Launcher {
             } else {
                 &manifest.version
             };
-            may_replace(previous, &signed.key_fingerprint, version)
-                .map_err(LaunchError::Package)?;
+            // both are system apps here (same profile): the system image's key takes over its own
+            let allowed = if profile_name == ProfileName::System {
+                may_replace_system(previous, version)
+            } else {
+                may_replace(previous, &signed.key_fingerprint, version)
+            };
+            allowed.map_err(LaunchError::Package)?;
         }
         Ok(())
     }
@@ -473,6 +492,18 @@ mod tests {
         );
         assert_eq!(
             may_replace(&previous, &full, "1.4.x"),
+            Err(PackageError::Downgrade)
+        );
+        // a system app after an update: the new system key takes over, never downwards (7.20)
+        let other = "fedcba9876543210".repeat(4);
+        assert_eq!(
+            may_replace(&previous, &other, "1.5"),
+            Err(PackageError::Signer)
+        );
+        assert_eq!(may_replace_system(&previous, "1.5"), Ok(()));
+        assert_eq!(may_replace_system(&previous, "1.4.0"), Ok(()));
+        assert_eq!(
+            may_replace_system(&previous, "1.3.9"),
             Err(PackageError::Downgrade)
         );
         // an entry of state format 2 holds the short id: its own key still replaces it

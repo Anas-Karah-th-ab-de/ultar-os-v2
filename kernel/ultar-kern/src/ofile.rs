@@ -183,6 +183,13 @@ impl OpenFile {
         if pos != total {
             return Some(Err(-ESPIPE));
         }
+        // whole blocks of the tail go to the disk *before* it grows past the chunk: at the switch the
+        // tail is the whole in-memory file (up to `limit`, 256 MiB on large machines), and growing a
+        // vector that size doubles its room – more than the largest piece the page allocator hands
+        // out, so every file stopped at 256 MiB with ENOMEM (OFFEN-PLAN 3.23, Beelink 10.12.2026)
+        if c.data.len().saturating_add(data.len()) > SPOOL_CHUNK && !c.spool_out(false) {
+            return Some(Err(-ENOSPC));
+        }
         // the tail grows in place; a copy only when a reader still holds the old bytes
         if Arc::get_mut(&mut c.data).is_none() {
             let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len()) else {
