@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit and window tests without a sound server; date of the last run not recorded)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: `ultar-playback` 18, `ultar-place` 2, `ultar-media` 11 tests green, without a sound server)
 
 ## Purpose
 
@@ -78,13 +78,13 @@ A decoder parses hostile input inside the app's cell; an unreviewed one is not p
 
 ## Verification
 
-- `cargo test -p ultar-playback` (18 `#[test]` functions at 4eee87dd: clock, sink, WAV → 48 kHz, an Ogg
+- `cargo test --locked -p ultar-playback` (18 tests, green on 2026-12-10 at 66d11fd0: clock, sink, WAV → 48 kHz, an Ogg
   Opus file built in the test decodes to the exact number of samples, moving in sound and video, file and
 memory sources, player: play/pause/end/replay, moving while paused and after the end, playing from a
   file on the disk, failures named), `-p ultar-place` (2), `-p ultar-media` (11: endings, fitting, subtitles, the
 window on a real folder: play, pause, slider, jumps, keys in en/ar, the next file after a song, a
 video's pictures on the screen, what cannot be played, links, layout on a phone in ar/de and wide),
-`-p ultar-web --lib media` / `reader` (the browser on the shared player). Pictures:
+`-p ultar-web --lib media` / `reader` (the browser on the shared player; not run on 2026-12-10). Pictures:
 `ULTAR_MEDIA_SHOTS=<dir>`.
 - Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,

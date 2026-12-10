@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit, click and window tests; date of the last run not recorded)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 98 tests green, 1 more with root; window pictures headless, no device)
 
 ## Purpose
 
@@ -162,6 +162,17 @@ from the board HTML of Main and DesktopTop, board labels = accessible names).
 unpack again, cancel, the window and the menu), `tests/archive_more.rs` (more formats, "Show
 contents", locked zip and 7z with wrong and right password, the format dialog), `tests/pick.rs` (the
 picker), `tests/send.rs`, `tests/foreign.rs`, `tests/desk_actions.rs`, `tests/listview.rs`.
+
+Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-files`): 98 passed, 1 ignored. New that
+day: a click on a column header of the list sorts it (by name, size, date or kind; the click was
+dead before, the table's `Sorted` action went to a target nobody set), renaming from the menu
+with undo and a taken name, "Save as" in the picker says in its field why a name does not go
+(taken, not allowed) and keeps "Save here" off. Two tests need a special run:
+the permission tests return early as root, so they ran as an ordinary user
+(`setpriv --reuid=65534 … <test binary> permission`: `clicks` and `fsops`, both green); the
+full-drive test mounts a small tmpfs and is `#[ignore]`, it ran as root with
+`cargo test --locked -p ultar-files --test clicks -- --ignored` (green: "no space" said plainly,
+no half file left on the drive).
 
 Not run: the app on a device with its window looked at; archives on a device. On the device
 (2026-12-05) only the mesh's `files_gate` ran (`docs/integration/ultar-mesh.md`).

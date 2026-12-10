@@ -1,6 +1,6 @@
 # ultar-images – the picture viewer (app id `images`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit and window tests, text recognition with a stand-in; date of the last run not recorded)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
 
 ## Purpose
 
@@ -67,7 +67,7 @@ turn the file), a slide show, pinch zoom on touch.
 
 ## Verification
 
-- `cargo test -p ultar-images`: 24 `#[test]` functions at 4eee87dd (13 unit, 4 in `tests/text.rs`,
+- `cargo test --locked -p ultar-images`: 24 tests, green on 2026-12-10 at 66d11fd0 (13 unit, 4 in `tests/text.rs`,
   7 in `tests/window.rs`): URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,
 turning, mixing when shown smaller, transparency), the window on a real temporary folder (stepping,
 zoom, turn, drag, wheel, keys, what cannot be shown and why, links never followed, the phone layout in
