@@ -73,8 +73,11 @@ const TRB_ENABLE_SLOT: u32 = 9;
 const TRB_ADDRESS: u32 = 11;
 const TRB_CONFIG_EP: u32 = 12;
 const TRB_EVAL_CTX: u32 = 13;
-const EV_TRANSFER: u32 = 32;
-const EV_CMD: u32 = 33;
+use ultar_ringe::xhci::{gueltig, EV_CMD, EV_TRANSFER, ZURUECK_MAX};
+
+/// Events dropped since boot: slot or endpoint impossible, or set aside past `ZURUECK_MAX` (oldest
+/// first) – a broken or hostile controller or device (PRE-PRODUCTION-REMEDIATION-PLAN 4.4).
+pub static DROPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 const RING: usize = 256;
 /// Entries of the event ring (a camera completes a transfer every 125 µs; four pages).
 const EV_RING: usize = 1024;
@@ -161,6 +164,8 @@ struct Hc {
     ev_base: u64,
     ev_idx: usize,
     ev_cycle: u32,
+    /// Slots switched on in the controller (CONFIG.MaxSlotsEn): events naming another are dropped.
+    max_slots: u32,
     /// Transferringe je (Slot, DCI)
     rings: Vec<(u32, u32, Ring)>,
     pending: VecDeque<Event>,
@@ -204,7 +209,14 @@ impl Hc {
 
     /// Ereignisse verarbeiten (Tastatur sofort), andere zurücklegen
     fn pump(&mut self) {
-        while let Some(e) = self.next_event() {
+        // at most one ring's worth per call: a controller that keeps filling the ring must not
+        // hold the core
+        for _ in 0..EV_RING {
+            let Some(e) = self.next_event() else { break };
+            if !gueltig(e.control, self.max_slots) {
+                DROPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                continue;
+            }
             if e.typ() == EV_TRANSFER {
                 if let Some(k) = self.kbds.iter().position(|k| k.slot == e.slot() && k.dci == e.ep()) {
                     self.kbd_report(k, e.code());
@@ -230,6 +242,10 @@ impl Hc {
                 }
             }
             if e.typ() == EV_TRANSFER || e.typ() == EV_CMD {
+                if self.pending.len() >= ZURUECK_MAX {
+                    self.pending.pop_front();
+                    DROPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
                 self.pending.push_back(e);
             }
         }
@@ -999,7 +1015,7 @@ impl Driver for Drv {
         }
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let mut hc = Hc { index, dma, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
+        let mut hc = Hc { index, dma, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if hcc1 & 8 != 0 {
             for p in 1..=ports {

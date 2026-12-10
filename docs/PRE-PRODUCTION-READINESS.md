@@ -40,7 +40,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Memory Safety | Kernel-Stack-Schutz | PASS | Guard-Seite, IST für Double-Fault, dazu 1 MiB Lücke unter dem Hauptstapel der Programme; Kernstapel-Überlauf und Wachhund in `panik-test.sh`, `stapeltest` – QEMU-CI 09.12. | K-09 |
 | Memory Safety | Benutzerzeiger geprüft | PASS | `read_user`/`write_user` über Seitentabelle; `sysfuzz` – QEMU-CI | – |
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
-| Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert | K-03 |
+| Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert; seit 10.12. (Zweig) prüft der Kern Ring-Meldungen von virtio, NVMe, xHCI, e1000/ixgbe (`ultar-ringe`, Host-Fuzz), Umzug in den Benutzermodus als ADR geplant, nicht gebaut | K-03 |
 | Isolation | Dienste mit minimalen Rechten | PARTIAL | Busd default-deny (77 Tests); root-Dienste ohne Filter | S-09 |
 | IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (Zweig `offen/phase4-dma`, CI ausstehend) | K-12 |
 | IOMMU | Interrupt Remapping | FAIL | 10.12.: gebaut (Zweig `offen/phase4-qi`), QEMU lokal belegt (fremder Vektor blockiert); CI und Gerät ausstehend | K-02 |

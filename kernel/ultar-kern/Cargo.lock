@@ -566,6 +566,7 @@ dependencies = [
  "ultar-iwl",
  "ultar-lvm",
  "ultar-ntfs",
+ "ultar-ringe",
  "ultar-slots",
  "ultar-sysfilter",
  "ultar-uac",
@@ -587,6 +588,10 @@ dependencies = [
  "binrw",
  "ntfs",
 ]
+
+[[package]]
+name = "ultar-ringe"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-slots"

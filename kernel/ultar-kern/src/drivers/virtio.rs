@@ -5,7 +5,14 @@ use crate::iommu::{dma_alloc, DmaDev};
 use crate::mem::PAGE;
 use crate::pci::PciDev;
 use core::ptr::{read_volatile, write_volatile};
-use core::sync::atomic::{fence, Ordering};
+use alloc::vec;
+use alloc::vec::Vec;
+use core::sync::atomic::{fence, AtomicU64, Ordering};
+use ultar_ringe::virtq::{pending, Offen};
+
+/// Used-ring entries rejected since boot (head not out, length past the chain, `used.idx` jump):
+/// a broken or hostile device (PRE-PRODUCTION-REMEDIATION-PLAN 4.4).
+pub static REJECTED: AtomicU64 = AtomicU64::new(0);
 
 pub const VENDOR: u16 = 0x1af4;
 
@@ -160,7 +167,7 @@ impl Transport {
         w64(c + 48, used);
         let noff = r16(c + 30) as u64;
         w16(c + 28, 1);
-        Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0 })
+        Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0, writable: vec![0; size as usize], out: vec![None; size as usize] })
     }
 
     /// Device reset (status 0): the device stops using every queue. `false`: it did not confirm.
@@ -194,6 +201,10 @@ pub struct Queue {
     idx: u16,
     last_used: u16,
     free_head: u16,
+    /// Writable bytes of the chain behind each head (set by `submit`, offered again by `resubmit`).
+    writable: Vec<u32>,
+    /// Heads the device holds now, with their writable bytes (`ultar_ringe::virtq::Offen`).
+    out: Vec<Option<u32>>,
 }
 
 pub struct Buf {
@@ -219,6 +230,11 @@ impl Queue {
             w16(d + 14, ((di + 1) % self.size as usize) as u16);
         }
         self.free_head = ((head as usize + bufs.len()) % self.size as usize) as u16;
+        let w = bufs.iter().filter(|b| b.write).fold(0u32, |a, b| a.saturating_add(b.len));
+        if let Some(slot) = self.writable.get_mut(head as usize) {
+            *slot = w;
+        }
+        Offen::new(&mut self.out).offer(head, w);
         let aidx = r16(self.avail + 2);
         w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
         fence(Ordering::SeqCst);
@@ -228,6 +244,8 @@ impl Queue {
     }
     /// Bereits beschriebenen Deskriptor erneut anbieten (Empfangspuffer nach dem Abholen)
     pub fn resubmit(&mut self, head: u16) {
+        let w = self.writable.get(head as usize).copied().unwrap_or(0);
+        Offen::new(&mut self.out).offer(head, w);
         let aidx = r16(self.avail + 2);
         w16(self.avail + 4 + (aidx % self.size) as u64 * 2, head);
         fence(Ordering::SeqCst);
@@ -237,18 +255,34 @@ impl Queue {
     pub fn kick(&self) {
         w16(self.notify, self.idx)
     }
-    /// Fertige Anfrage abholen: (Kopf-Index, geschriebene Länge)
+    /// Fertige Anfrage abholen: (Kopf-Index, geschriebene Länge). Only what fits a chain the device
+    /// holds is believed (`ultar_ringe::virtq`); a rejected entry is counted in [`REJECTED`] and
+    /// passed over. A `used.idx` more than `size` ahead is never read: the queue stays silent.
     pub fn poll(&mut self) -> Option<(u16, u32)> {
-        fence(Ordering::SeqCst);
-        let uidx = r16(self.used + 2);
-        if uidx == self.last_used {
-            return None;
+        // at most one ring's worth of rejected entries per call (a device that keeps writing bad
+        // entries must not hold the core)
+        for _ in 0..self.size {
+            fence(Ordering::SeqCst);
+            let uidx = r16(self.used + 2);
+            match pending(uidx, self.last_used, self.size) {
+                Ok(0) => return None,
+                Ok(_) => {}
+                Err(_) => {
+                    REJECTED.fetch_add(1, Ordering::Relaxed);
+                    return None;
+                }
+            }
+            let e = self.used + 4 + (self.last_used % self.size) as u64 * 8;
+            let (id, len) = (r32(e), r32(e + 4));
+            self.last_used = self.last_used.wrapping_add(1);
+            match Offen::new(&mut self.out).take(id, len) {
+                Ok(r) => return Some(r),
+                Err(_) => {
+                    REJECTED.fetch_add(1, Ordering::Relaxed);
+                }
+            }
         }
-        let e = self.used + 4 + (self.last_used % self.size) as u64 * 8;
-        let id = r32(e) as u16;
-        let len = r32(e + 4);
-        self.last_used = self.last_used.wrapping_add(1);
-        Some((id, len))
+        None
     }
     /// Waits (up to `ms`) for the request with head `head`; completions of other heads are stale
     /// (a request whose wait ran out earlier) and are passed over, so a late completion can never
@@ -258,7 +292,10 @@ impl Queue {
         loop {
             match self.poll() {
                 Some((id, len)) if id == head => return Some(len),
-                Some(_) => continue,
+                // a stale completion; the time limit still holds (a device that keeps completing
+                // other heads must not hold the core)
+                Some(_) if crate::arch::uptime_ms() <= end => continue,
+                Some(_) => return None,
                 None if crate::arch::uptime_ms() > end => return None,
                 None => crate::arch::pause(),
             }

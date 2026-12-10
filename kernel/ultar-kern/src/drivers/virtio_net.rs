@@ -126,7 +126,8 @@ impl NetDev for Nic {
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let (head, len) = self.rx.poll()?;
-        let a = self.rxbufs.get(head as usize).copied().unwrap_or(self.rxbufs[0]);
+        // the head was checked against the chains this queue holds out (`Queue::poll`)
+        let a = self.rxbufs.get(head as usize).copied()?;
         // the length comes from the device: never past the 2-KiB receive buffer
         let n = (len as usize).saturating_sub(HDR).min(buf.len()).min(BUFSZ as usize - HDR);
         // SAFETY: `a` is one of the receive buffers (`probe`, BUFSZ bytes each in DMA pages of this NIC),
