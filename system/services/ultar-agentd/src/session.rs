@@ -88,11 +88,25 @@ fn run(
 
 /// The smallest help: one fixed command, or the list of what it understands.
 fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec<Step>) {
+    // Someone who tells of a problem ("my Wi-Fi does not connect") gets the handbook's answer;
+    // a word of it is never taken for a command ("Mein" holds "ein": Wi-Fi on).
+    if crate::help::tells_of_a_problem(request) {
+        if let Some(text) = from_handbook(request) {
+            return (text, Vec::new());
+        }
+    }
     let Some(call) = minimal::understand(request) else {
-        // A question about this system is answered from the help topics.
-        let topic = crate::help::topic_of(request).and_then(crate::help::key);
-        let key = topic.as_deref().unwrap_or("agent.minimal.help");
-        return (says(key), Vec::new());
+        // A question about this system is answered from the help topics, then from the
+        // handbook (its title and short answer, in the question's language).
+        if let Some(key) = crate::help::topic_of(request).and_then(crate::help::key) {
+            return (says(&key), Vec::new());
+        }
+        if crate::help::is_question(request) {
+            if let Some(text) = from_handbook(request) {
+                return (text, Vec::new());
+            }
+        }
+        return (says("agent.minimal.help"), Vec::new());
     };
     let mut steps = Vec::new();
     let (outcome, told) = run(&call, toolbox, limits, &mut steps);
@@ -109,6 +123,16 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
         says(outcome_key(outcome))
     };
     (text, steps)
+}
+
+/// The handbook's answer to `request`: the title and short answer of the section that fits.
+fn from_handbook(request: &str) -> Option<Text> {
+    let (title, short) = crate::manual::short_answer(request)?;
+    Some(
+        says("agent.manual")
+            .with(TextArg::Verbatim(title))
+            .with(TextArg::Verbatim(short)),
+    )
 }
 
 /// The model's words as the answer; with `assistant.check_links` a suspicious link in them
@@ -502,3 +526,7 @@ mod tests {
 #[cfg(test)]
 #[path = "session_injection_tests.rs"]
 mod injection_tests;
+
+#[cfg(test)]
+#[path = "session_manual_tests.rs"]
+mod manual_tests;

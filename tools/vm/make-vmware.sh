@@ -187,10 +187,11 @@ cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
 [ -x "$BIN/ultar-sound" ] && cp "$BIN/ultar-sound" "$R/usr/lib/ultar/foreign/ultar-sound"
 for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
 cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
-# the models of the text recognition and the shipped theme packs
+# the models of the text recognition, the shipped theme packs and the handbook (de/en/ar; the
+# helper has it built in, docs/integration/ultar-agentd.md "Handbuch")
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
-cp -r rootfs/usr/share/ultar/themes "$R/usr/share/ultar/"
+cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/share/ultar/"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
