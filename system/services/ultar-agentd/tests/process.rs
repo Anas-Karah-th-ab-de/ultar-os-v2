@@ -52,9 +52,16 @@ fn a_spoken_request_acts_but_on_a_locked_screen_nothing_is_changed() {
         )
         .unwrap()
     };
+    // the lock screen has not said yet whether the session is locked: as locked (S-05)
+    let unknown = spoken("mute", false);
+    assert_eq!(unknown.steps[0].outcome, StepOutcome::NotAllowed);
+    assert!(b.seen.muted.lock().unwrap().is_empty());
     // an unlocked screen: spoken like typed
-    let done = spoken("mute", false);
-    assert_eq!(done.steps[0].outcome, StepOutcome::Done);
+    let lock = b.world.client("system.lock");
+    let status = |locked| ultar_bus::messages::lock::LockStatus { locked };
+    lock.publish(&status(false)).unwrap();
+    let done = || spoken("mute", false).steps[0].outcome == StepOutcome::Done;
+    assert!(wait_until(WAIT, done), "the helper never heard the unlock");
     assert_eq!(*b.seen.muted.lock().unwrap(), vec![true]);
     // a locked screen: the helper may not change anything, nothing reaches the sound service
     let shut = spoken("mute", true);
@@ -67,6 +74,20 @@ fn a_spoken_request_acts_but_on_a_locked_screen_nothing_is_changed() {
         *b.seen.muted.lock().unwrap(),
         vec![true],
         "a locked screen changed the sound"
+    );
+    // the lock screen says locked: also a voice that took it for unlocked changes nothing
+    lock.publish(&status(true)).unwrap();
+    let shut = || spoken("mute", false).steps[0].outcome == StepOutcome::NotAllowed;
+    assert!(wait_until(WAIT, shut), "the helper never heard the lock");
+    let before = b.seen.muted.lock().unwrap().len();
+    assert_eq!(
+        spoken("mute", false).steps[0].outcome,
+        StepOutcome::NotAllowed
+    );
+    assert_eq!(
+        b.seen.muted.lock().unwrap().len(),
+        before,
+        "nothing reached the sound"
     );
     assert!(call(
         &b.shell,

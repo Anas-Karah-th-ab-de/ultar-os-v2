@@ -311,7 +311,7 @@ count = 1
 [[entry]]
 rule = "paths"
 path = "system/services/ultar-sshd/src/main.rs"
-count = 11
+count = 10
 
 [[entry]]
 rule = "paths"
@@ -1536,7 +1536,7 @@ count = 1
 [[entry]]
 rule = "size"
 path = "system/services/ultar-sshd/src/main.rs"
-count = 4
+count = 3
 
 [[entry]]
 rule = "size"
@@ -1786,11 +1786,6 @@ count = 8
 [[entry]]
 rule = "unwrap"
 path = "system/services/ultar-ril/src/link.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-sshd/src/main.rs"
 count = 2
 
 [[entry]]

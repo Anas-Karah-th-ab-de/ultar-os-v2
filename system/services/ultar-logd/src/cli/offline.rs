@@ -1,12 +1,13 @@
 //! The parts of `ulog` that work on a log directory without the service:
-//! `verify` and `export`.
+//! `verify`, `export` and `head`.
 
-use super::{Streams, EXIT_FAILED, EXIT_OK};
+use super::{anchor_text, Anchor, Streams, EXIT_FAILED, EXIT_OK};
 use crate::chain::Chain;
 use crate::export::{export, ExportOptions};
 use crate::msg::{text, Msg};
 use crate::storage::DirStorage;
-use crate::verify::verify;
+use crate::store::head_of;
+use crate::verify::verify_anchored;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -43,12 +44,17 @@ fn open_dir(dir: &Path, io: &mut Streams<'_>) -> Result<DirStorage, i32> {
     }
 }
 
-pub(super) fn run_verify(dir: &Path, key: Option<&SecretSource>, io: &mut Streams<'_>) -> i32 {
+pub(super) fn run_verify(
+    dir: &Path,
+    key: Option<&SecretSource>,
+    anchors: &[Anchor],
+    io: &mut Streams<'_>,
+) -> i32 {
     let (chain, storage) = match (chain(key, io), open_dir(dir, io)) {
         (Ok(chain), Ok(storage)) => (chain, storage),
         (Err(code), _) | (_, Err(code)) => return code,
     };
-    let report = verify(&storage, &chain, MAX_SEGMENT_BYTES);
+    let report = verify_anchored(&storage, &chain, MAX_SEGMENT_BYTES, anchors);
     let _ = writeln!(
         io.out,
         "segments={} records={} first={} last={} head={}",
@@ -66,6 +72,9 @@ pub(super) fn run_verify(dir: &Path, key: Option<&SecretSource>, io: &mut Stream
     if report.torn_tail {
         let _ = writeln!(io.out, "{}", text(io.lang, Msg::VerifyTornTail));
     }
+    for seq in &report.anchors_expired {
+        let _ = writeln!(io.out, "{} {seq}", text(io.lang, Msg::VerifyAnchorExpired));
+    }
     for problem in &report.problems {
         let _ = writeln!(io.out, "problem={} {problem:?}", problem.key());
     }
@@ -79,6 +88,26 @@ pub(super) fn run_verify(dir: &Path, key: Option<&SecretSource>, io: &mut Stream
         let _ = writeln!(io.out, "{}", text(io.lang, Msg::VerifyBroken));
         EXIT_FAILED
     }
+}
+
+/// `ulog head`: the position and link of the newest synced record as the authentic head file
+/// names it – a line to keep outside the device (another device, the update server, paper);
+/// `ulog verify --anchor` checks the log against it later (SECURITY-AUDIT S-06).
+pub(super) fn run_head(dir: &Path, key: Option<&SecretSource>, io: &mut Streams<'_>) -> i32 {
+    let (chain, storage) = match (chain(key, io), open_dir(dir, io)) {
+        (Ok(chain), Ok(storage)) => (chain, storage),
+        (Err(code), _) | (_, Err(code)) => return code,
+    };
+    let Some(head) = head_of(&storage, &chain) else {
+        let _ = writeln!(io.out, "{}", text(io.lang, Msg::HeadNone));
+        return EXIT_FAILED;
+    };
+    let _ = writeln!(io.out, "anchor={}", anchor_text(&head));
+    let _ = writeln!(io.out, "{}", text(io.lang, Msg::HeadKeep));
+    if !chain.is_keyed() {
+        let _ = writeln!(io.out, "{}", text(io.lang, Msg::VerifyUnkeyedNote));
+    }
+    EXIT_OK
 }
 
 /// Writes the export next to its final place and renames it there, so a

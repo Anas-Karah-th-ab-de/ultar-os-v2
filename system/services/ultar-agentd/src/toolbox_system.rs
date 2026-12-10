@@ -46,7 +46,7 @@ fn short(mut text: String) -> String {
     text
 }
 
-fn shown(value: &SettingValue) -> String {
+pub(crate) fn shown(value: &SettingValue) -> String {
     match value {
         SettingValue::Flag(on) => on.to_string(),
         SettingValue::Integer(n) => n.to_string(),
@@ -110,7 +110,7 @@ pub fn closed(panel: &str, item: &ItemInfo) -> Option<&'static str> {
 }
 
 impl BusTools<'_> {
-    fn retained<T: Topic + Message>(&self) -> Option<T> {
+    pub(crate) fn retained<T: Topic + Message>(&self) -> Option<T> {
         let state = self.client.subscribe::<T>().ok()?;
         state.recv_timeout(CALL_TIME).ok()
     }
@@ -120,7 +120,7 @@ impl BusTools<'_> {
         list.ok().map(|l| l.panels)
     }
 
-    fn item(&self, key: &str) -> Option<(String, ItemInfo)> {
+    pub(crate) fn item(&self, key: &str) -> Option<(String, ItemInfo)> {
         let panels = self.panels()?;
         panels.into_iter().find_map(|p| {
             let item = p.items.into_iter().find(|i| i.key == key)?;

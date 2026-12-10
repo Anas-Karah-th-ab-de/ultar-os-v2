@@ -22,6 +22,9 @@ after = ["compositor", "bus"]
 # right raw_device: the whole-disk nodes (with the installer's identity).
 user = 840
 rights = ["raw_device"]
+# System call filter of the Ultar kernel (S4): profile app – partition table, file systems and the
+# copy of the system are written through the disk nodes; it mounts nothing and needs no network.
+syscalls = "app"
 restart = "never"
 
 [profiles]

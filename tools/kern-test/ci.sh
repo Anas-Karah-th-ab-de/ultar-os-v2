@@ -8,7 +8,8 @@
 #       through a hard stop, honest ENOSPC/EIO from fsync and close (ext4-durable.sh), the encrypted
 #       data partition: LUKS2 like cryptsetup, decryption like dm-crypt, unlock at start on the console and
 #       on the graphical screen (crypt-data.sh), a grown data file system (ext4-grow.sh),
-#   5b. identities, file modes and owners, Unix socket nodes and peer credentials, fsync (rechtetest),
+#   5b. identities, file modes and owners, Unix socket nodes and peer credentials, fsync (rechtetest), and the
+#       rights of PID 1: those of ultar-init, every right but LOAD_DRIVER (init /bin/rechtetest, RECHTETEST-INIT),
 #       and modes/owners/data that reach a writable ext4 disk (rechte-ext4.sh; skipped without e2fsprogs),
 #   5c. the device interfaces for ultar-devd (geraetetest: device list, driver register, bind/unbind/rebind of
 #       an e1000, driver ABI, uevents, health, rights) and USB hot-plug events (geraete-hotplug.py:
@@ -41,6 +42,8 @@
 #       password auth rejected, sequential and parallel sessions,
 #   5i. network isolation of cells (zell-netz-e2e.sh, ZELL-NETZ: ALLES OK): own loopback per network namespace,
 #       the "internet only" barrier, PR_SET_PDEATHSIG,
+#   5i2. attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; ANGRIFF=0 skips it): port scan,
+#       broken frames, ARP/SYN/RST floods from a Linux network namespace; closed stays invisible, opened stays reachable,
 #   5j. single files in a cell's view and chown inside a cell (zell-bind-e2e.sh, ZELL-BIND: ALLES OK): binds
 #       of device nodes, files and socket nodes onto files, mount points stay (EBUSY), the right CELL_CHOWN,
 #   5k. what programs of other systems need (fremd-kern.sh, FREMD-KERN: ALLES OK): execve resets caught
@@ -54,15 +57,18 @@
 #       *at calls against a descriptor that is no directory are ENOTDIR, a network namespace lists only lo,
 #   5o. the system call filter per process (filtertest, FILTERTEST: ALLES OK): the profile "app" refuses mount,
 #       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
-#       it only narrows, and random calls with random arguments under it do not stop the kernel,
+#       it only narrows, and random calls with random arguments under it do not stop the kernel; the service
+#       profiles "time" (app + clock_settime) and "mount" (app + mount/umount2) add only their call,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
-#       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed,
+#       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
+#       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
-#   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
+#   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK); in
+#      /proc/ultar/rechte no root process but the test and init (plan 5.6),
 #   7d. the desktop session starts locked and unlocks with a typed password (desktop-e2e.sh,
 #       DESKTOP: ALLES OK; the same on VMware-like hardware in vmware-like.sh),
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
@@ -71,7 +77,8 @@
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
 #   7b2. every page of the Settings app on the real settings service (settings-e2e.sh, SETTINGS: ALLES OK),
-#   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK),
+#   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK); in /proc/ultar/rechte
+#       no root process but the test and init, every service with the user, rights and filter of its file,
 #   7e. the phone: ultar-calld with the test-double modem and the phone app (telefon-e2e.sh, TELEFON: ALLES OK),
 #       and the sound card's call streams /dev/ultar/pcm (pcm-e2e.sh, PCM-E2E: ALLES OK) and the camera
 #       node /dev/ultar/kamera (kamera-e2e.sh, KAMERA-E2E: ALLES OK),
@@ -82,7 +89,7 @@
 #   7g. Bluetooth: a USB controller (usb-redir + bt-usb.py) through /dev/ultar/hci0, ultar-btd sets it up as its own
 #       user, its keyboards through /dev/ultar/uinput (bt-e2e.sh, BT: ALLES OK; virtual input devices alone:
 #       bttest uinput in the first boot, BTTEST-UINPUT: ALLES OK),
-#   8. the A/B start chain with the real updater (ab-test.sh; AB_TEST=0 skips it).
+#   8. the A/B start chain with the real updater, as its own user 841 under its filter (ab-test.sh; AB_TEST=0 skips it).
 #   8a. right after the kernel build: the loader's start-image signature – signed kernel starts, changed/unsigned/
 #       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
 #       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).
@@ -165,9 +172,10 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
 # and the button changes of a polled mouse between two polls (drivers/kernel/zeiger)
+# and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp; do
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi
@@ -197,13 +205,14 @@ if [ -z "${BUSCK:-}" ]; then
 fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
-# a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
+# a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on; first of all the
+# console starts rechtetest as PID 1 (`init <program>`): PID 1 gets the rights of ultar-init, not every right (K-11)
 # SMEP and SMAP are required (remediation plan 3.4, K-06): TCG emulates both; schutztest demands them "an" and
 # provokes a violation of each (the kernel catches the fault, reports it and runs on)
 KCPU="${KCPU:-max,+smep,+smap}"
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
@@ -321,6 +330,24 @@ else
     echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out"; exit 1
   fi
 fi
+# Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
+# a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
+# and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port
+# stays reachable, memory stays stable. About 4 minutes; root or sudo without a password for the bridge (QEMU runs
+# as the caller). ANGRIFF=0 skips it; without sudo it is skipped locally and fails in the CI.
+if [ "${ANGRIFF:-1}" = 0 ]; then
+  echo "skip  ANGRIFF (ANGRIFF=0)"
+elif ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; } || ! command -v ip >/dev/null; then
+  if [ -n "${CI:-}" ]; then echo "FAIL  ANGRIFF (needs root or sudo -n and iproute2)"; exit 1; fi
+  echo "skip  ANGRIFF (no root, sudo -n or ip)"
+else
+  ALOG="${ANGRIFF_LOG:-$(mktemp)}"
+  if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" timeout 900 bash tools/kern-test/angriff-test.sh > "$ALOG" 2>&1 && grep -q "^ANGRIFF: ALLES OK" "$ALOG"; then
+    grep -E "^OK " "$ALOG"; echo "ok    ANGRIFF: ALLES OK"
+  else
+    echo "FAIL  ANGRIFF"; tail -40 "$ALOG"; exit 1
+  fi
+fi
 # Single files in a cell's view and chown inside a cell (zell-bind-e2e.sh): device nodes, a file and a socket
 # node bound onto files, mount points cannot be removed, CELL_CHOWN only on the cell's own writable mounts.
 if [ "${ZELL_BIND:-1}" = 0 ]; then
@@ -429,7 +456,8 @@ else
   echo "FAIL  ZUTEILFEHLER"; tail -40 "$ZLOG"; exit 1
 fi
 # Fuzzing of the whole system call entry (OFFEN-PLAN P4.7): a fixed and a new seed, unfiltered and under the
-# filter (sysfuzz.sh, about 1.5 minutes under TCG, ended after 290 s; the seed of a failure is in the log).
+# filter, and the new seed as root with rights (sysfuzz.sh, about 2 minutes under TCG, ended after 350 s; the
+# seed of a failure is in the log).
 FLOG="${SYSFUZZ_LOG:-$(mktemp)}"
 if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > "$FLOG" 2>&1 && grep -q "^SYSFUZZ: ALLES OK" "$FLOG"; then
   grep -E "^(ok|info)" "$FLOG"; echo "ok    SYSFUZZ: ALLES OK"

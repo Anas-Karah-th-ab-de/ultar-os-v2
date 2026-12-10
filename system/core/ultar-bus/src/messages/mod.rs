@@ -42,6 +42,7 @@
 //! | `power.suspend` / `restart` / `off` | calls | – | power service |
 //! | `init.power` | call | – | `ultar-init` (for the power service) |
 //! | `lock.lock` | call | – | `ultar-lock` (copy of the shell work's contract) |
+//! | `lock.state` | topic | yes | lock screen: the session is locked or not (see [`lock`]) |
 //! | `notify.invoke` / `dismiss` / `list` / `take_invoked` | calls | – | notification service (`ultar-notifyd`) |
 //! | `notify.dismissed` / `notify.invoked` | topics | no | notification service |
 //! | `calendar.day` / `add` / `remove` | calls | – | calendar service (`ultar-calendard`) |
@@ -101,6 +102,7 @@
 //! | `agent.clear_activity` | call | – | local helper (the Settings app only) |
 //! | `agent.cancel` | call | – | local helper: stop what it is doing now |
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
+//! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
@@ -119,6 +121,7 @@ pub mod account_service;
 pub mod agent;
 pub mod agent_marks;
 pub mod agent_reach;
+pub mod agent_undo;
 pub mod app_set;
 pub mod appbuilder;
 pub mod audio;
@@ -192,6 +195,12 @@ mod tests {
         assert!(is_valid_name(C::SERVICE), "{}", C::SERVICE);
         assert!(is_valid_segment_name(C::METHOD), "{}", C::METHOD);
         assert!(C::VERSION >= 1);
+    }
+
+    #[test]
+    fn the_lock_state_and_the_helpers_undo_have_valid_names() {
+        check_topic::<super::lock::LockStatus>();
+        check_call::<super::agent_undo::Undo>();
     }
 
     #[test]

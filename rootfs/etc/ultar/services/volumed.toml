@@ -18,6 +18,9 @@ groups = [832]
 public_dirs = ["/run/ultar/media"]
 # right mount: mounting and unmounting the drives; nothing else needs it.
 rights = ["mount"]
+# System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile mount – app and the two
+# calls of the right mount, mount and umount2; no namespaces, no root switch, no new mount API.
+syscalls = "mount"
 notify = true
 after = ["bus"]
 restart = "always"

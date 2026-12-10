@@ -406,6 +406,29 @@ impl SegmentStore {
         }
     }
 
+    /// Link of the newest record written to a segment.
+    pub fn last_link(&self) -> Link {
+        self.last_link
+    }
+
+    /// For a record whose writer waits until it is stored (confirm request, SECURITY-AUDIT
+    /// S-06): forces what was written to stable storage and writes the head file now, whatever
+    /// the fsync policy. Whether both reached the disk.
+    pub fn sync_for_confirm(&mut self) -> bool {
+        let Some(active) = self.active.as_mut() else {
+            return false;
+        };
+        if self.unsynced > 0 {
+            if active.file.sync().is_err() {
+                return false;
+            }
+            self.stats.syncs += 1;
+            self.unsynced = 0;
+            self.unsynced_since_ms = 0;
+        }
+        self.write_head().is_ok()
+    }
+
     /// Writes the head file: position and link of the newest record that
     /// reached a segment.
     fn write_head(&mut self) -> std::io::Result<()> {

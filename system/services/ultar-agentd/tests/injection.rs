@@ -7,8 +7,9 @@ mod log_sink;
 use agent_bench::*;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use ultar_bus::messages::agent::{Ask, Brain, Reach, StepOutcome};
+use ultar_bus::messages::agent::{Answer, Ask, Brain, Reach, StepOutcome};
 use ultar_bus::messages::llm::ModelClass;
+use ultar_bus::messages::lock::LockStatus;
 use ultar_svckit::testkit::{wait_until, World, WAIT};
 
 /// P6.7 with the real helper: a launcher whose list carries an injection – an instruction,
@@ -137,4 +138,97 @@ fn without_the_log_service_the_helper_changes_nothing() {
     assert!(steps
         .iter()
         .any(|r| log_sink::word(r, "outcome") == Some("done")));
+}
+
+const MUTE: &str = "{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}";
+const OPEN: &str = "{\"tool\":\"open_app\",\"args\":{\"app\":\"org.ultar.browser\"}}";
+const SAY: &str = "{\"say\":\"ok\"}";
+
+fn outcomes(answer: &Answer) -> Vec<(&str, StepOutcome)> {
+    answer
+        .steps
+        .iter()
+        .map(|s| (s.tool.as_str(), s.outcome))
+        .collect()
+}
+
+/// S-05 (plan 5.3), the paired device: with the real helper, a request of the mesh
+/// (`agent.ask` of `system.mesh`, the person's other device) is a request from outside. While
+/// the lock screen has not said that the session is unlocked, it reaches only harmless looking;
+/// unlocked, every change but the harmless ones waits for the person here; locked again,
+/// nothing changes – a typed request neither. The audit log names the origin of each request.
+#[test]
+fn a_request_of_a_paired_device_is_from_outside_and_a_locked_device_only_looks() {
+    let b = bench("agent-mesh", None, Some(ModelClass::Medium));
+    brain(&b, &Brain::Local);
+    let (mesh, lock) = (b.world.client("system.mesh"), b.world.client("system.lock"));
+    let from = |client: &ultar_bus::Client, script: &[&'static str]| {
+        *b.seen.script.lock().unwrap() = script.to_vec();
+        call(client, &Ask::new("from my phone")).unwrap()
+    };
+    // the lock screen has not told yet: as locked
+    let unknown = from(&mesh, &[MUTE, OPEN, SAY]);
+    let closed = [
+        ("mute", StepOutcome::NotAllowed),
+        ("open_app", StepOutcome::NotAllowed),
+    ];
+    assert_eq!(outcomes(&unknown), closed);
+    // unlocked: the harmless change is free, any other waits for the person
+    lock.publish(&LockStatus { locked: false }).unwrap();
+    let free = || from(&mesh, &[MUTE, SAY]).steps[0].outcome == StepOutcome::Done;
+    assert!(wait_until(WAIT, free), "the helper never heard the unlock");
+    let refused = from(&mesh, &[OPEN, SAY]);
+    assert_eq!(
+        outcomes(&refused),
+        [("open_app", StepOutcome::NotConfirmed)]
+    );
+    assert!(b.seen.started.lock().unwrap().is_empty());
+    assert_eq!(*b.seen.dialogs.lock().unwrap(), ["open_app"]);
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    assert_eq!(
+        from(&mesh, &[OPEN, SAY]).steps[0].outcome,
+        StepOutcome::Done
+    );
+    assert_eq!(b.seen.started.lock().unwrap().len(), 1);
+    // the same typed in the shell asks nobody (as before)
+    b.seen.confirm.store(false, Ordering::SeqCst);
+    assert_eq!(
+        from(&b.shell, &[OPEN, SAY]).steps[0].outcome,
+        StepOutcome::Done
+    );
+    assert_eq!(b.seen.dialogs.lock().unwrap().len(), 2);
+    // locked again: nothing changes, for the paired device and for a typed request
+    lock.publish(&LockStatus { locked: true }).unwrap();
+    let shut = || from(&mesh, &[MUTE, SAY]).steps[0].outcome == StepOutcome::NotAllowed;
+    assert!(wait_until(WAIT, shut), "the helper never heard the lock");
+    assert_eq!(outcomes(&from(&mesh, &[MUTE, OPEN, SAY])), closed);
+    let typed = from(&b.shell, &[OPEN, SAY]);
+    assert_eq!(outcomes(&typed), [("open_app", StepOutcome::NotAllowed)]);
+    assert_eq!(b.seen.started.lock().unwrap().len(), 2);
+    assert_eq!(b.seen.dialogs.lock().unwrap().len(), 2, "nobody was asked");
+    origins_in_the_audit_log(&b);
+}
+
+/// The audit log of the test above: where each request came from, and what it could.
+fn origins_in_the_audit_log(b: &Bench) {
+    let requests = b.log.wait_for("agent.audit.request", 8);
+    let seen: Vec<(&str, bool, bool)> = requests
+        .iter()
+        .filter_map(|r| {
+            let origin = log_sink::word(r, "origin")?;
+            Some((
+                origin,
+                log_sink::flag(r, "outside")?,
+                log_sink::flag(r, "locked")?,
+            ))
+        })
+        .collect();
+    for wanted in [
+        ("mesh", true, true),
+        ("mesh", true, false),
+        ("ask", false, false),
+    ] {
+        assert!(seen.contains(&wanted), "{wanted:?} in {seen:?}");
+    }
+    assert_eq!(seen.last(), Some(&("ask", false, true)));
 }

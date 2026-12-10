@@ -47,12 +47,16 @@ export PATH=$PATH:/usr/sbin:/sbin
 export RUSTC_BOOTSTRAP=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0
 # Reproducible images (P7.1, docs/integration/release.md "Reproducible builds"): every time stamp is the time of
 # the last commit (SOURCE_DATE_EPOCH: mtools, mkfs.vfat --invariant, E2FSPROGS_FAKE_TIME, file times, update.conf),
-# file system ids and GPT GUIDs are derived from it, modes do not follow the umask, and the programs carry no
+# file system ids and GPT GUIDs are derived from it, modes do not follow the umask, nothing of the build computer's
+# file system goes in (mke2fs configuration, extended attributes, allocated sizes), and the programs carry no
 # build paths (scripts/baupfad.sh: cargo trim-paths, -ffile-prefix-map for C/C++, --strip-all). tools/ci/reproduzierbar.sh checks it.
 umask 022
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}
 export E2FSPROGS_FAKE_TIME=$SOURCE_DATE_EPOCH
 export TZ=UTC   # FAT stores local times (mtools): the same in every time zone
+# globbing and sorting in code-point order and the tools' messages in English (the debugfs output parsed below),
+# whatever the builder's language (C.UTF-8 is part of every glibc since 2.35; without it the C locale applies)
+export LC_ALL=C.UTF-8
 source scripts/baupfad.sh; baupfad_umgebung   # trim-paths, C/C++ prefix maps, BAUPFAD_RUSTFLAGS
 # fixed_uuid <name>: a UUID that depends only on the name and SOURCE_DATE_EPOCH
 fixed_uuid() {
@@ -71,10 +75,15 @@ DISK_MIB=${DISK_MIB:-4096}
 fail() { echo "MAKE-VMWARE: FEHLER ($*)"; exit 1; }
 TREE_ONLY=${TREE_ONLY:-}
 if [ -z "$TREE_ONLY" ]; then
-  for tool in qemu-system-x86_64 qemu-img mke2fs debugfs mkfs.vfat mcopy mmd python3 cargo; do
+  for tool in qemu-img mke2fs debugfs mkfs.vfat mcopy mmd python3 cargo; do
     command -v "$tool" >/dev/null || fail "tool missing: $tool"
   done
-  for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do [ -f "$f" ] || fail "firmware missing: $f"; done
+  # QEMU and its firmware only where the image is started: an installation image with CHECK=0 starts nothing
+  # (tools/ci/reproduzierbar.sh abbild)
+  if [ -z "${INSTALLER_IMG:-}" ] || [ "${CHECK:-1}" != 0 ]; then
+    command -v qemu-system-x86_64 >/dev/null || fail "tool missing: qemu-system-x86_64"
+    for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do [ -f "$f" ] || fail "firmware missing: $f"; done
+  fi
 fi
 case "$LANG_CODE" in ar | de | en) ;; *) fail "LANG_CODE must be ar, de or en" ;; esac
 rm -rf "$W" "$VM" "$OUT/$NAME.zip" "$OUT/$NAME-installer.img" "$OUT/$NAME-tree"
@@ -304,11 +313,13 @@ health_service=settings
 health_service=devices
 CONF
 fi
-# BUILD_ID: the build the About page shows (Settings › About read "—" without it, UI-UMBAU N12)
-ULTAR_BUILD_ID="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+# BUILD_ID: the build the About page shows (Settings › About read "—" without it, UI-UMBAU N12). A fixed length of
+# the commit id: `--short` alone grows with the number of objects in the clone (a shallow CI checkout and a full
+# clone gave different images)
+ULTAR_BUILD_ID="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nBUILD_ID=%s\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
-printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" >"$R/etc/ultar/release"
+printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$ULTAR_BUILD_ID" >"$R/etc/ultar/release"
 # users and groups from the fixed ids (rootfs/etc/ultar/ids.toml)
 awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   /^\[/ { sec = $0; next }
@@ -382,12 +393,45 @@ normalise_tree() { # the system tree only
   find "$1" -type f ! -perm /111 -exec chmod 0644 {} +
   find "$1" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 }
-# mke2fs with the file system id and the directory hash seed from SOURCE_DATE_EPOCH (image name)
+# mke2fs with the file system id and the directory hash seed from SOURCE_DATE_EPOCH (image name), its own
+# configuration instead of the build computer's /etc/mke2fs.conf (the features and sizes of e2fsprogs 1.47.0 as Ubuntu
+# 24.04 ships them; another distribution's defaults gave another image) and without the extended attributes of the
+# source files (SELinux labels, ACLs of the build computer's file system went into the image; the tree has none)
+cat >"$W/mke2fs.conf" <<'CONF'
+[defaults]
+	base_features = sparse_super,large_file,filetype,resize_inode,dir_index,ext_attr
+	default_mntopts = acl,user_xattr
+	enable_periodic_fsck = 0
+	blocksize = 4096
+	inode_size = 256
+	inode_ratio = 16384
+
+[fs_types]
+	ext4 = {
+		features = has_journal,extent,huge_file,flex_bg,metadata_csum,64bit,dir_nlink,extra_isize
+	}
+	small = {
+		inode_ratio = 4096
+	}
+	floppy = {
+		inode_ratio = 8192
+	}
+	big = {
+		inode_ratio = 32768
+	}
+	huge = {
+		inode_ratio = 65536
+	}
+CONF
 mkext4() { # label source-dir image size
-  mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" -E "hash_seed=$(fixed_uuid "$1-hash")" -d "$2" "$3" "$4"
+  MKE2FS_CONFIG=$W/mke2fs.conf mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" \
+    -E "hash_seed=$(fixed_uuid "$1-hash"),no_copy_xattrs" -d "$2" "$3" "$4"
 }
 normalise_tree "$R"
-SYS_MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 16))
+# the size from the content (files in 4 KiB blocks, 4 KiB for every other entry), not from `du`, which counts what
+# the build computer's file system allocates (another file system, or another fragmentation, gave another size)
+TREE_MIB=$(find "$R" -printf '%y %s\n' | awk '{ b += ($1 == "f") ? int(($2 + 4095) / 4096) * 4096 : 4096 } END { printf "%d\n", (b + 1048575) / 1048576 }')
+SYS_MIB=$((TREE_MIB * 13 / 10 + 16))
 mkext4 ultar-compat "$R" "$W/system.ext4" "${SYS_MIB}M"
 root_owned "$W/system.ext4" "$R"
 # verity area (hash tree + verity.conf, OFFEN-PLAN 7.3c): the installer copies it into slot A, the update carries

@@ -7,6 +7,9 @@ name = "ab-agent"
 version = "0.9.5"
 dependencies = [
  "ultar-bus",
+ "ultar-hal-system",
+ "ultar-init",
+ "ultar-sys",
 ]
 
 [[package]]
@@ -8871,6 +8874,7 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
+ "ultar-sysfilter",
 ]
 
 [[package]]
@@ -9726,6 +9730,7 @@ dependencies = [
  "ultar-hal",
  "ultar-hal-linux",
  "ultar-hal-system",
+ "ultar-init",
  "ultar-service",
  "ultar-svckit",
 ]

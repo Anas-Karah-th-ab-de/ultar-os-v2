@@ -50,6 +50,9 @@ pub struct BusTools<'a> {
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The audit log in the system log service (P6.8; not switched off by incognito).
     pub audit: crate::audit::Audit,
+    /// Where the ways back of its changes are kept (S-13; `None`: they are not kept – the
+    /// ways back themselves).
+    pub undo: Option<crate::undo::Journal>,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -358,17 +361,11 @@ impl Toolbox for BusTools<'_> {
                 );
             }
         }
-        let elsewhere = self
-            .run_system(tool.name, call)
-            .or_else(|| self.run_update(tool.name))
-            .or_else(|| self.run_flows(tool.name, call))
-            .or_else(|| self.run_memory(tool.name, call))
-            .or_else(|| self.run_send(tool.name, call))
-            .or_else(|| self.run_appbuilder(tool.name, call));
-        if let Some(outcome) = elsewhere {
-            return outcome;
-        }
-        self.run_here(tool.name, call)
+        // a change that is done is kept with its way back (S-13)
+        let before = self.before_change(tool, call);
+        let outcome = self.dispatch(tool.name, call);
+        self.after_change(tool, call, before, &outcome);
+        outcome
     }
 }
 
@@ -381,6 +378,18 @@ pub struct BusThinker<'a> {
 }
 
 impl BusTools<'_> {
+    /// Uses the tool `name` – after the confirmation.
+    fn dispatch(&self, name: &str, call: &Call) -> Outcome {
+        let elsewhere = self
+            .run_system(name, call)
+            .or_else(|| self.run_update(name))
+            .or_else(|| self.run_flows(name, call))
+            .or_else(|| self.run_memory(name, call))
+            .or_else(|| self.run_send(name, call))
+            .or_else(|| self.run_appbuilder(name, call));
+        elsewhere.unwrap_or_else(|| self.run_here(name, call))
+    }
+
     /// The tools this device runs itself (apps, sound, radios, the mesh, the screen, the office,
     /// power) – after the confirmation and the other groups.
     fn run_here(&self, name: &str, call: &Call) -> Outcome {

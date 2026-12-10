@@ -35,6 +35,7 @@ pub mod memory;
 pub mod minimal;
 pub mod model;
 mod msg;
+pub mod origin;
 pub mod service;
 pub mod session;
 pub mod shelf;
@@ -47,8 +48,10 @@ mod toolbox_more;
 pub mod toolbox_office;
 pub mod toolbox_send;
 pub mod toolbox_system;
+mod toolbox_undo;
 pub mod toolbox_update;
 pub mod tools;
+pub mod undo;
 pub mod untrusted;
 
 pub use service::AgentService;

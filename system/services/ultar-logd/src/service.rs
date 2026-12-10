@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::log::{Query, QueryReply, Stats, MAX_WAIT_MS, READ_ALL, SERVICE};
 use ultar_bus::{BusError, ErrorCode, Identity, IncomingRequest, Policy};
+use ultar_service::log::confirm::Reply;
 use ultar_service::log::{Level, OwnedValue};
 
 /// Readers that may wait for new records at the same time.
@@ -174,9 +175,24 @@ impl Engine {
     fn deliver(&mut self, delivery: Delivery) {
         match delivery {
             Delivery::Record {
-                service, record, ..
+                service,
+                record,
+                answer: None,
+                ..
             } => {
                 self.core.ingest(&service, record);
+            }
+            Delivery::Record {
+                service,
+                record,
+                answer: Some(answer),
+                ..
+            } => {
+                let reply = match self.core.ingest_confirmed(&service, record) {
+                    Some((seq, link)) => Reply::Stored { seq, link },
+                    None => Reply::Refused,
+                };
+                let _ = answer.try_send(reply);
             }
             Delivery::Output { line, .. } => {
                 self.core.ingest_output(&line);

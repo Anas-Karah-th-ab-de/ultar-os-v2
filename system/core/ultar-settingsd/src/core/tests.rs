@@ -1,6 +1,7 @@
 mod combos;
 mod confirm;
 mod derived;
+mod helper;
 mod language;
 
 use super::testkit::*;

@@ -10,7 +10,9 @@
 //  5. the parent without a filter is not touched by any of it,
 //  6. fuzzing: random numbers (0..1023 and beyond) with random arguments under the filter, as a user
 //     without rights in its own pid namespace, in batches killed after a deadline; every number the
-//     filter forbids must come back EPERM, and the kernel must stay up.
+//     filter forbids must come back EPERM, and the kernel must stay up,
+//  7. the service profiles (plan 5.6): "time" is app and clock_settime, "mount" app and mount/umount2 –
+//     nothing else of what app forbids; one over the other only narrows (clock_settime goes, mount stays out).
 // Verdict line: "FILTERTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <errno.h>
@@ -35,6 +37,8 @@
 #define PR_ULTAR_SYSCALLS_PROFILE 0x554c5206
 #define PR_ULTAR_SYSCALLS_GET 0x554c5207
 #define PROFILE_APP 1
+#define PROFILE_TIME 2
+#define PROFILE_MOUNT 3
 #define BYTES 64
 // batches of the fuzz, each ended after 1 s at the latest (the whole program stays well below the 40 s qtest.py waits)
 #define BATCHES 16
@@ -190,6 +194,31 @@ static int filtered_child(const char *self) {
     return failures;
 }
 
+// 7. in children of their own; neither clock_settime nor mount is called (the console has every right)
+static void service_profiles(void) {
+    unsigned char t[BYTES], m[BYTES];
+    pid_t c = fork();
+    if (c == 0) {
+        int ok = syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_TIME, 0, 0, 0) == 0 && get_filter(t) == 1 &&
+                 bit(t, SYS_clock_settime) && !bit(t, SYS_settimeofday) && !bit(t, SYS_adjtimex) &&
+                 !bit(t, SYS_mount) && refused(SYS_mount) && refused(SYS_settimeofday) && refused(SYS_reboot) &&
+                 app_calls_work();
+        ok = ok && syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_MOUNT, 0, 0, 0) == 0 && get_filter(t) == 1 &&
+             !bit(t, SYS_clock_settime) && !bit(t, SYS_mount) && refused(SYS_clock_settime) && refused(SYS_mount);
+        _exit(ok ? 0 : 1);
+    }
+    check(c > 0 && child_code(c) == 0, "Profil time: app und clock_settime; mount darüber engt nur ein");
+    c = fork();
+    if (c == 0) {
+        int ok = syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_MOUNT, 0, 0, 0) == 0 && get_filter(m) == 1 &&
+                 bit(m, SYS_mount) && bit(m, SYS_umount2) && !bit(m, SYS_pivot_root) && !bit(m, SYS_chroot) &&
+                 !bit(m, SYS_unshare) && !bit(m, SYS_clock_settime) && refused(SYS_pivot_root) &&
+                 refused(SYS_chroot) && refused(SYS_unshare) && refused(SYS_clock_settime) && app_calls_work();
+        _exit(ok ? 0 : 1);
+    }
+    check(c > 0 && child_code(c) == 0, "Profil mount: app und mount/umount2; pivot_root, chroot, unshare, clock_settime EPERM");
+}
+
 static uint64_t rng;
 static uint64_t next(void) {
     rng ^= rng << 13;
@@ -293,6 +322,9 @@ int main(int argc, char **argv) {
     check(c > 0 && child_code(c) == 0, "Profil app, Vererbung, nur Verkleinern (Kind)");
     // 5. the parent is untouched
     check(get_filter(b) == 0 && syscall(SYS_getppid) >= 0, "Eltern ohne Filter, getppid geht");
+    // 7. the service profiles
+    service_profiles();
+    check(get_filter(b) == 0, "Eltern nach den Dienstprofilen weiter ohne Filter");
     // 6. fuzzing in a pid namespace of its own
     if (unshare(CLONE_NEWPID) != 0) {
         check(0, "unshare(CLONE_NEWPID) für den Fuzz");

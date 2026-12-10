@@ -3,7 +3,9 @@
 //! as administrators (asked here); the risk class of a setting decides
 //! whether administrator rights are needed.
 
+use crate::schema::{InstanceKind, Panel, SettingDef};
 use std::sync::{Arc, Mutex, PoisonError};
+use ultar_bus::messages::agent::OWN_SETTINGS;
 use ultar_bus::{Identity, Policy};
 
 /// The pseudo method whose call right marks an administrator: an identity
@@ -13,6 +15,10 @@ use ultar_bus::{Identity, Policy};
 pub const ADMIN_METHOD: &str = "admin";
 /// Name of the settings service on the bus.
 pub const SERVICE: &str = "settings";
+/// Bus identity of the helper (`ultar-agentd`). It may call `settings.set`
+/// (bus policy), but never on its own settings or on a right per app or per
+/// device ([`Caller::may_write`], PRE-PRODUCTION-REMEDIATION-PLAN 5.2, S-04).
+pub const HELPER: &str = "system.agentd";
 
 /// Decides whether an authenticated bus identity is an administrator.
 pub trait Access: Send {
@@ -100,6 +106,20 @@ impl Caller {
             identity: identity.to_owned(),
             admin: false,
         }
+    }
+
+    /// Whether this caller may change the setting `def` at all, before the
+    /// risk class is looked at. The helper never changes what widens its own
+    /// reach: its own settings (panel "assistant", keys `assistant.*`) and
+    /// every setting kept per app or per paired device (`apps.right.<id>.*`,
+    /// `mesh.device.<id>.*`, …) – those are the person's decisions, taken in
+    /// Settings. The helper refuses them itself too; this is the check that
+    /// holds when the helper is compromised (S-04).
+    pub fn may_write(&self, def: &SettingDef) -> bool {
+        self.identity != HELPER
+            || !(def.panel == Panel::Assistant
+                || def.key.starts_with(OWN_SETTINGS)
+                || def.instance == InstanceKind::App)
     }
 }
 

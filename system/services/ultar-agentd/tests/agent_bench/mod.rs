@@ -26,7 +26,8 @@ pub const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+             "audio.state", "net.state"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llmcloud.complete",
@@ -35,13 +36,31 @@ call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute",
 [[rule]]
 identity = "system.stand_in"
 register = ["launcher", "audio", "mesh", "llm", "llmcloud", "sysdialog", "power", "settings"]
-publish = ["llm.state", "llmcloud.state", "settings.changed"]
+publish = ["llm.state", "llmcloud.state", "settings.changed", "audio.state", "net.state"]
 
 [[rule]]
 identity = "system.shell"
-call = ["agent.ask", "agent.ask_voice", "agent.cancel"]
+call = ["agent.ask", "agent.ask_voice", "agent.cancel", "agent.undo"]
 subscribe = ["agent.state", "agent.reach", "agent.card", "agent.activity"]
+
+[[rule]]
+identity = "system.mesh"
+call = ["agent.ask"]
+
+[[rule]]
+identity = "system.lock"
+publish = ["lock.state"]
 "#;
+
+/// Who is on the bench's bus: the helper, the stand-ins, the shell, a paired device's
+/// requests (the mesh) and the lock screen.
+pub const IDENTITIES: [&str; 5] = [
+    "system.agentd",
+    "system.stand_in",
+    "system.shell",
+    "system.mesh",
+    "system.lock",
+];
 
 pub fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
     let mut last = Err(BusError::Timeout);
@@ -75,6 +94,8 @@ pub struct Seen {
 
 pub struct Bench {
     pub world: World,
+    /// The helper's folder (`--state`; `None`: it keeps nothing).
+    pub state: Option<std::path::PathBuf>,
     /// The stand-in log service: the helper's audit log (P6.8).
     pub log: log_sink::LogSink,
     pub _daemon: Daemon,
@@ -208,11 +229,32 @@ pub fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>)
 }
 
 pub fn bench(tag: &str, lender: Option<ModelClass>, local: Option<ModelClass>) -> Bench {
-    let world = World::new(
-        tag,
-        POLICY,
-        &["system.agentd", "system.stand_in", "system.shell"],
-    );
+    bench_in(tag, lender, local, false)
+}
+
+/// The bench with a folder for the helper (`kept`: flows and notes are kept there).
+pub fn bench_in(
+    tag: &str,
+    lender: Option<ModelClass>,
+    local: Option<ModelClass>,
+    kept: bool,
+) -> Bench {
+    bench_at(tag, (lender, local), kept, None)
+}
+
+/// The bench whose helper writes its audit log to the log service at `log_socket` (the
+/// real `logd`, `tests/audit_logd.rs`) instead of the stand-in.
+pub fn bench_logd(tag: &str, log_socket: &std::path::Path) -> Bench {
+    bench_at(tag, (None, None), false, Some(log_socket))
+}
+
+fn bench_at(
+    tag: &str,
+    (lender, local): (Option<ModelClass>, Option<ModelClass>),
+    kept: bool,
+    log_socket: Option<&std::path::Path>,
+) -> Bench {
+    let world = World::new(tag, POLICY, &IDENTITIES);
     let seen = Arc::new(Seen::default());
     serve_settings(&world);
     serve_actions(&world, &seen);
@@ -227,7 +269,13 @@ pub fn bench(tag: &str, lender: Option<ModelClass>, local: Option<ModelClass>) -
         stand_in.publish(&state).unwrap();
     }
     let log = log_sink::LogSink::new(&world.dir);
-    let args = ["--log-socket", &log.arg()];
+    let state = kept.then(|| world.subdir("state"));
+    let socket = log_socket.map_or_else(|| log.arg(), |p| p.to_string_lossy().into_owned());
+    let mut args = vec!["--log-socket".to_owned(), socket];
+    if let Some(dir) = &state {
+        args.extend(["--state".to_owned(), dir.to_string_lossy().into_owned()]);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let reach = shell.subscribe::<Reach>().unwrap();
@@ -238,6 +286,7 @@ pub fn bench(tag: &str, lender: Option<ModelClass>, local: Option<ModelClass>) -
     );
     Bench {
         world,
+        state,
         log,
         _daemon: daemon,
         shell,

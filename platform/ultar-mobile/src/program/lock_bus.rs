@@ -41,6 +41,14 @@ impl std::fmt::Debug for LockLink {
 }
 
 impl LockLink {
+    /// Tells the bus whether the session is locked now (`lock.state`, retained): the helper
+    /// and voice control act only for a person who is there (SECURITY-AUDIT S-05).
+    pub fn tell_locked(&self, locked: bool) {
+        let _ = self
+            .client
+            .publish(&ultar_bus::messages::lock::LockStatus { locked });
+    }
+
     /// Connects, offers `lock` and follows the notifications; `None` without a bus.
     pub fn connect(path: &Path, name: &str) -> Option<LockLink> {
         let client = Client::connect(path, ClientOptions::named(name)).ok()?;

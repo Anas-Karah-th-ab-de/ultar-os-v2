@@ -1,7 +1,7 @@
 // nettest – the wired network on the Ultar kernel, as the network service sees it.
 //
 //   nettest <driver> <host-port> [dns-name]   detection, link, DHCP lease, DNS, TCP to the host, ping,
-//                                             renew, static address and back to DHCP
+//                                             outgoing firewall blocks, renew, static address and back to DHCP
 //   nettest link <0|1> [driver]               wait (20 s) until the interface's carrier is 0 / 1
 //                                             (with 1 also until it holds a DHCP lease again)
 //
@@ -210,6 +210,53 @@ static int tcp_to(const char *ip, int port, const char *line) {
     char want[160];
     snprintf(want, sizeof want, "OK %s\n", line);
     return !strcmp(in, want);
+}
+
+// errno of a connect / sendto to ip:port (0: it went out)
+static int connect_err(const char *ip, int port) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    int e = connect(s, (void *)&a, sizeof a) ? errno : 0;
+    close(s);
+    return e;
+}
+
+static int sendto_err(const char *ip, int port) {
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    int e = sendto(s, "x", 1, 0, (void *)&a, sizeof a) < 0 ? errno : 0;
+    close(s);
+    return e;
+}
+
+// rules for /proc/ultar/firewall: written as a whole (O_TRUNC), applied line by line when the file is closed
+static int fw(const char *rules) {
+    int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
+    if (fd < 0) return -errno;
+    ssize_t k = write(fd, rules, strlen(rules));
+    int e = errno;
+    close(fd);
+    return k == (ssize_t)strlen(rules) ? 0 : -e;
+}
+
+// Outgoing blocks of the kernel's firewall (drivers/kernel/firewall): a blocked port or address ends
+// connect and sendto with EPERM before anything is sent, the rest of the network is untouched, and
+// lifting the block opens the way again.
+static void firewall_out(int port, const char *dns, const char *name) {
+    char rule[96];
+    snprintf(rule, sizeof rule, "sperre tcp %d\nsperre ziel 10.0.2.2\n", port);
+    CHECK(fw(rule) == 0, "firewall: sperre tcp %d, sperre ziel 10.0.2.2", port);
+    CHECK(connect_err("10.0.2.2", port) == EPERM, "firewall: connect to the blocked host refused (EPERM)");
+    CHECK(sendto_err("10.0.2.2", 9) == EPERM, "firewall: sendto to the blocked host refused (EPERM)");
+    int answers = 0;
+    char first[32] = "";
+    CHECK(dns_query(dns, name, &answers, first, sizeof first) >= 0, "firewall: DNS %s still answers", dns);
+    snprintf(rule, sizeof rule, "entsperre ziel 10.0.2.2\n");
+    CHECK(fw(rule) == 0 && connect_err("10.0.2.2", port) == EPERM, "firewall: the port block alone still holds");
+    snprintf(rule, sizeof rule, "entsperre tcp %d\n", port);
+    CHECK(fw(rule) == 0 && tcp_host(port, "ultar-frei"), "firewall: blocks lifted, TCP to the host again");
 }
 
 // One ICMP echo through a ping socket (SOCK_DGRAM: the kernel sets the identifier, the answer comes without
@@ -513,6 +560,7 @@ int main(int argc, char **argv) {
 
     // 4. TCP to the host through the router
     CHECK(tcp_host(port, "ultar-dhcp"), "TCP to the host 10.0.2.2:%d (address from DHCP)", port);
+    firewall_out(port, server, name);
 
     // 4b. ping: ICMP echo through a ping socket (every user) and a raw socket (root) – the router and the loopback
     CHECK(echo(0, "10.0.2.2"), "ping socket: echo reply from the router 10.0.2.2");

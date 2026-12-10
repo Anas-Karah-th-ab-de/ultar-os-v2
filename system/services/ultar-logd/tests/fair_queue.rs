@@ -45,6 +45,7 @@ fn listener(path: PathBuf, name: &str) -> ListenerSpec {
         names: SourceNames::Fixed(name.to_owned()),
         mode: None,
         group: None,
+        confirm: false,
     }
 }
 

@@ -24,6 +24,10 @@ public_dirs = ["/run/ultar/net"]
 # right set_time: the clock from the network (setting datetime.automatic,
 # src/time.rs).
 rights = ["net_admin", "set_time"]
+# System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile time – app and the one
+# call of the right set_time, clock_settime (src/time.rs); DHCP, Wi-Fi (nl80211), DNS, the TUN of the
+# VPN and the radio switches are sockets, ioctls and files, which app allows.
+syscalls = "time"
 notify = true
 after = ["bus"]
 restart = "always"

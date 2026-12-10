@@ -1,6 +1,6 @@
 # CI – Jobauswahl nach der Änderung
 
-Stand: 10.12.2026 · geprüft gegen `main` b9e718fd5 (Zweig `claude/project-thread-sda9en`) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
+Stand: 10.12.2026 · geprüft gegen `main` b9e718fd5 (Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
 
 ## Zweck
 
@@ -25,27 +25,49 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 |---|---|---|
 | Workflow | `ci.yml`, `tools/ci/betroffen.py` | alle |
 | Cargo | `Cargo.toml`, `Cargo.lock` (Wurzel), `rust-toolchain.toml`, `.cargo/`, `.gitattributes`, `tools/release/VERSION` | alle |
-| Abbild-Dateien | `rootfs/` (auch README-Dateien: sie kommen ins Abbild) | alle |
+| Abbild-Dateien | `rootfs/` (auch README-Dateien: sie kommen ins Abbild) | alle außer `repro_image` (reiner Inhalt) |
 | UI-Listen | `docs/ui/` (`CLICKS.md`, `ICONS.md`) | test, design, kernel (`ui-regress.sh`) |
 | Tafel-Listen | `design/conformance/` | design, test |
-| Design | übriges `design/` (Tokens, Tafeln) | alle |
+| Design | übriges `design/` (Tokens, Tafeln) | alle außer `repro_image` |
 | Doku | `docs/`, jede `*.md`, `tools/release/site/`, `tools/release/site-src/`, `tools/doku-check.py`, `.gitignore`, `.github/dependabot.yml`, andere Workflows | keiner |
 | Regeln | `tools/ultar-check/`, `tools/check-baseline.toml`, `tools/check-layers.toml`, `tools/budgets.toml` | test, static |
 | Lieferkette | `deny.toml`, `tools/ci/lieferkette.py` | supply-chain |
-| Reproduzierbar | `tools/ci/reproduzierbar.sh` | reproducible |
+| Reproduzierbar | `tools/ci/reproduzierbar.sh` | reproducible, repro_image |
+| Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, repro_image |
+| Fuzzing | `tools/fuzz/` (eigener Workspace) | fuzz |
 | Design-Werkzeug | `tools/design-conformance/` | design |
 | Signierdienst | `server/ultar-signd/` | sign-chain-staging |
 | Crate | Ordner eines Workspace-Mitglieds (`Cargo.toml` `members`) | test, design, static, sign-chain-staging, reproducible, QEMU-Gruppe; dazu supply-chain, wenn dessen `Cargo.toml` geändert ist |
 | Kern | `kernel/`, `drivers/`, `scripts/build-kern.sh`, `scripts/build-loader.sh` | QEMU-Gruppe, test, reproducible |
 | Kern-Test | `tools/kern-test/` (ohne `ab-agent`, das ist ein Crate) | QEMU-Gruppe, sign-chain-staging |
-| VM | `tools/vm/` | QEMU-Gruppe, test, sign-chain-staging |
+| VM | `tools/vm/` | QEMU-Gruppe, test, sign-chain-staging, repro_image |
 | unbekannt | alles andere (z. B. `assets/`, `tools/release/`, `scripts/` sonst, `server/` sonst) | alle |
 
 QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Datei liest, ist am Code geprüft
 (10.12.2026): `ultar-init` liest in Tests `kernel/ultar-kern/src` und `tools/vm/make-vmware.sh`, `ultar-mobile`
 `tools/vm/system-apps.sh`, `ultar-driverpkg` `drivers/manifests`, `ultar-desktop` `docs/ui/CLICKS.md`,
 `static_checks.py` `docs/ui/ICONS.md`; `sign-chain-staging.sh` ruft `tools/kern-test/gptimg.py` und
-`tools/vm/vmware-vm.py`, baut aber keinen Kern; `reproduzierbar.sh` nutzt `tools/vm` nur im Teil `abbild` (nicht in der CI).
+`tools/vm/vmware-vm.py`, baut aber keinen Kern; `reproduzierbar.sh` nutzt `tools/vm` im Teil `abbild`.
+
+Zusätzlich (seit 10.12.2026): eine Änderung an einer Kiste, die die Fuzz-Ziele bauen (Pfadabhängigkeiten von
+`tools/fuzz`, dazu `ext4.rs`, `ext4/` und `le.rs` des Kerns), wählt in jedem Bereich auch `fuzz`. `repro_image`
+(Jobs `reproducible-image` auf drei Runnern und `reproducible-image-compare`, `integration/release.md`) läuft im PR
+nur, wenn sich der Bau des Abbilds ändern kann: `tools/vm/`, `gptimg.py`, `reproduzierbar.sh`, Workflow, Cargo-Dateien
+der Wurzel, `Cargo.toml` oder `build.rs` einer Kiste, Unbekanntes – nicht bei Quellcode von Kisten oder `kernel/` (das
+deckt `reproducible` ab) und nicht bei `rootfs/`, `design/`; auf `main`, nachts und von Hand immer.
+
+**Fuzz-Job** (`fuzz`, „Fuzzing (cargo-fuzz, coverage-guided)“, Behebungsplan 6.1, SECURITY-AUDIT K-10): `tools/fuzz`
+ist ein eigenes cargo-fuzz-Projekt (libFuzzer, `nightly-2026-12-01`, cargo-fuzz 0.13.2) mit acht Zielen auf den
+Parsern, die fremde Bytes lesen: ext4 des Kerns (unverändert über `tools/fuzz/kern`), exFAT, NTFS, LVM, Lader (GPT,
+Slot-Tabelle, Startabbild), Verity, App-Pakete und Netzprotokolle (Tabelle in `tools/fuzz/src/lib.rs`). Lokal:
+`rustup toolchain install nightly-2026-12-01 --profile minimal`, `cargo install cargo-fuzz --version 0.13.2 --locked`,
+dann `bash tools/fuzz/run.sh [ziel …]`; Variablen `FUZZ_SECONDS` (Vorgabe 60 s je Ziel), `FUZZ_TIMEOUT`, `FUZZ_OUT`
+(Vorgabe `out/fuzz`: Korpus, Funde, Protokolle, `summary.txt`). Ein Fund beendet das Skript mit 1 und nennt Eingabe und
+Panikort; die Eingabe eines behobenen Funds kommt nach `tools/fuzz/regressions/<ziel>/`, Harness-Test und jeder Lauf
+spielen sie erneut ab. In der CI: Harness-Tests, dann `run.sh` mit 60 s je Ziel, nachts 300 s; Werkzeuge, Bau und
+Korpus im Cache, Artefakt `fuzz` (30 Tage). Beim Aufbau am 10.12.2026 fand er 5 Fehler (ext4 des Kerns ×3, NTFS ×2;
+dazu beim Lesen LVM und Verity), alle behoben. FAT32 des Kerns (`try_fat` in `fs.rs`) ist nicht host-baubar und nicht
+gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umformatiert).
 
 ## Verhalten und Grenzen
 

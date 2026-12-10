@@ -9,14 +9,32 @@
 use std::io::Read;
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub const KACHEL: usize = 64;
 
+/// The exchange directory: `ULTAR_RUN`, the service's own one while its own virtual surface runs,
+/// otherwise the system surface's `/run/ultar`.
 pub fn run_dir() -> PathBuf {
-    std::env::var("ULTAR_RUN")
-        .unwrap_or_else(|_| "/run/ultar".into())
+    if let Ok(d) = std::env::var("ULTAR_RUN") {
+        return d.into();
+    }
+    if EIGENE.load(Ordering::Relaxed) {
+        return eigener_run_dir();
+    }
+    "/run/ultar".into()
+}
+
+/// Set while the virtual surface the service started itself runs: it exchanges in the service's own
+/// directory, as the service runs as a user of its own and may not create files in `/run/ultar`.
+static EIGENE: AtomicBool = AtomicBool::new(false);
+
+/// The service's own exchange directory (`dirs` in rootfs/etc/ultar/services/verbund.toml).
+fn eigener_run_dir() -> PathBuf {
+    std::env::var("ULTAR_VERBUND_RUN")
+        .unwrap_or_else(|_| "/run/ultar/verbund".into())
         .into()
 }
 
@@ -98,6 +116,7 @@ pub fn oberflaeche_sicherstellen() -> Result<(), String> {
             return Ok(());
         }
         *v = None;
+        EIGENE.store(false, Ordering::Relaxed);
     }
     if oberflaeche_laeuft() {
         return Ok(());
@@ -112,9 +131,15 @@ pub fn oberflaeche_sicherstellen() -> Result<(), String> {
     if let Ok(g) = std::env::var("ULTAR_VIRTUELL") {
         cmd.arg(g);
     }
+    if std::env::var_os("ULTAR_RUN").is_none() {
+        let eigen = eigener_run_dir();
+        let _ = std::fs::create_dir_all(&eigen);
+        cmd.env("ULTAR_RUN", &eigen);
+    }
     let k = cmd
         .spawn()
         .map_err(|e| format!("keine Oberfläche ({prog}): {e}"))?;
+    EIGENE.store(true, Ordering::Relaxed);
     crate::dienst::log("virtueller Bildschirm gestartet (Gerät ohne Bildschirm)");
     *v = Some((k, Instant::now()));
     drop(v);
@@ -138,6 +163,7 @@ pub fn aufraeumen(ruhe: Duration) {
             let _ = k.wait();
             crate::dienst::log("virtueller Bildschirm beendet (keiner schaut zu)");
             *v = None;
+            EIGENE.store(false, Ordering::Relaxed);
         }
     }
 }

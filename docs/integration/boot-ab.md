@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-08 · checked against `main` 4cad040e2 (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -221,7 +221,8 @@ ICH9-LPC.noreboot=false` (its default holds NO_REBOOT); emulator tests shorten t
 (`ULTAR_PROBE_S`, `ULTAR_WDT_S`).
 
 **Raw partitions (K4)**: `/dev/ultar/part/{ULTAR-BOOTCTL, ultar-kernel-a/b, ultar-system-a/b}` –
-only those, only on the boot disk. Open: effective uid 0 **and** the raw-device right; write access
+only those, only on the boot disk. Open: effective uid 0 – or, since 2026-12-10 (remediation plan 5.6), the updater's
+own uid 841 for every node but the data partition's – **and** the raw-device right; write access
 to the running slot's partitions → `EBUSY` (also every slot partition when the running slot is
 unknown). `read`/`pread`: straight from the device, there is no cache; `write`/`pwrite`: through to
 the device (read-modify-write of partial sectors, ≤ 1 MiB per call); `lseek` (`SEEK_END` = size),

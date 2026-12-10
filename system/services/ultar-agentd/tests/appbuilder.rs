@@ -29,7 +29,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state"]
 call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
         "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package"]
 

@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -55,6 +55,35 @@ Changed:
 
 Defaults: every program started by the kernel has all rights, the initial namespaces and root `/`; for such a
 process path resolution is the same lexical normalisation as before (no extra lookups).
+
+### Firewall (remediation plan 5.7, SECURITY-AUDIT S-10, 2026-12-10)
+
+Rules and the decision per packet are the host-tested crate `drivers/kernel/firewall` (`ultar-firewall`, `no_std`,
+no `unsafe`, 20 tests in the crate loop of `tools/kern-test/ci.sh`); the kernel (`src/firewall.rs`) holds one rule
+set and the counters. Inbound is closed by default: only answers to own connections, the loopback and ports opened
+with `offen [tcp|udp] <port> [nutzer <uid>]` get in. With `nutzer` a port counts only for sockets that this user
+created (the kernel keeps the creator's effective uid per socket, `Sock::uid`): `offen 47810 nutzer 833` makes the
+mesh port reachable only while `ultar-mesh` is on and listens itself – off, crashed or another program (root
+included) on the port means closed, and the service needs no `net_admin`. The developer access opens 2222 the same
+way for uid 0 (`integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
+(before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Outbound is open
+by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lifted with `entsperre …`): `connect`
+and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
+answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
+by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would break, and what a cell may do is already
+its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
+`angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
+`nettest` (outgoing blocks on all four network cards).
+
+### Profiles of the shipped services (remediation plan 5.6, SECURITY-AUDIT S-09, 2026-12-10)
+
+Every service except `launcher` and `foreign` (they build cells: `unshare`, `pivot_root`, `mount`) runs under a
+filter profile: `app`, or the service profiles `time` (`app` + `clock_settime`, `netd`) and `mount` (`app` +
+`mount`/`umount2`, `volumed`), which a service file may name only together with the matching kernel right. As root run
+only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841 and `verbund`
+as 852. `ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the nine network-facing
+services (none root, each with its profile); `dienste-e2e` and `init-e2e` read `/proc/ultar/rechte` in QEMU. PID 1
+itself starts with `Rights::INIT` (every right but `load_driver`, `integration/ultar-init.md`).
 
 ### System call filter (security roadmap S4, 2026-12-05)
 

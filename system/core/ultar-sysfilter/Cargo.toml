@@ -4,7 +4,7 @@ version = "0.9.5"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Systemaufruf-Filter des Ultar-Kerns als reine Logik: Erlaubnisliste je Prozess (Bitfeld über die Aufrufnummern), nur verkleinerbar, vererbt; die Profile (app) und die prctl-Schnittstelle – eine no_std-Quelle für Kern, Starter und Dienstverwalter"
+description = "Systemaufruf-Filter des Ultar-Kerns als reine Logik: Erlaubnisliste je Prozess (Bitfeld über die Aufrufnummern), nur verkleinerbar, vererbt; die Profile (app, time, mount) und die prctl-Schnittstelle – eine no_std-Quelle für Kern, Starter und Dienstverwalter"
 
 [lib]
 name = "ultar_sysfilter"

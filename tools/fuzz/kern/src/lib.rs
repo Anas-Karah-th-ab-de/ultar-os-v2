@@ -1,0 +1,142 @@
+//! The kernel's ext4 code on the host, for the fuzzer (`tools/fuzz`, target `ext4`).
+//!
+//! `kernel/ultar-kern/src/ext4.rs` (with `ext4/spool.rs`) is compiled here unchanged: it reads and
+//! writes the partitions of other systems (`ultar-compat`, a stick), so every byte it reads is
+//! hostile. What it takes from the rest of the kernel is stood in for below, as small as the
+//! kernel's own: the block devices ([`driver`], disks in memory), refusable memory ([`mem`]), the
+//! little-endian readers (the kernel's own `le.rs`), messages, the undo scope of the heap, time
+//! and random numbers. If ext4.rs starts to use more of the kernel, this crate stops building –
+//! and the CI job `fuzz` with it.
+
+extern crate alloc;
+
+/// The kernel's sources: `ext4` resolves to `ext4.rs`, its `spool` to `ext4/spool.rs` (rustfmt
+/// leaves them alone: the kernel keeps its own line lengths).
+#[path = "../../../../kernel/ultar-kern/src"]
+#[allow(dead_code, unused_imports)]
+#[rustfmt::skip]
+mod kern {
+    pub mod ext4;
+}
+
+/// The kernel's little-endian readers, unchanged.
+#[path = "../../../../kernel/ultar-kern/src/le.rs"]
+#[allow(dead_code)]
+#[rustfmt::skip]
+mod le;
+
+pub use kern::ext4::{Ext4, Inode, Spool};
+
+/// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
+pub const MEMORY_LIMIT: usize = 64 << 20;
+
+/// `kprintln!` of the kernel: the fuzzer has no console.
+#[macro_export]
+macro_rules! kprintln {
+    ($($a:tt)*) => {{
+        let _ = format_args!($($a)*);
+    }};
+}
+
+/// Block devices: disks in memory, read and written in 512-byte sectors.
+pub mod driver {
+    use alloc::string::String;
+    use alloc::vec::Vec;
+
+    /// A block device's error, as in the kernel.
+    pub type Result<T> = core::result::Result<T, String>;
+
+    /// The disks (index = device number).
+    pub static BLOCK: spin::Mutex<Vec<Vec<u8>>> = spin::Mutex::new(Vec::new());
+
+    fn range(dev: &[u8], lba: u64, len: usize) -> Result<core::ops::Range<usize>> {
+        let start = lba.checked_mul(512).and_then(|s| usize::try_from(s).ok());
+        let end = start.and_then(|s| s.checked_add(len));
+        match (start, end) {
+            (Some(s), Some(e)) if e <= dev.len() && len % 512 == 0 => Ok(s..e),
+            _ => Err(String::from("beyond the device")),
+        }
+    }
+
+    /// Reads whole sectors from `lba` on.
+    pub fn read_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
+        let dev = bl.get(disk).ok_or_else(|| String::from("no such device"))?;
+        let r = range(dev, lba, buf.len())?;
+        buf.copy_from_slice(&dev[r]);
+        Ok(())
+    }
+
+    /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
+    pub fn write_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        let dev = bl
+            .get_mut(disk)
+            .ok_or_else(|| String::from("no such device"))?;
+        let r = range(dev, lba, data.len())?;
+        crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
+        dev[r].copy_from_slice(data);
+        Ok(())
+    }
+}
+
+/// Memory the kernel may refuse.
+pub mod mem {
+    /// `n` zero bytes, or `None` above [`crate::MEMORY_LIMIT`].
+    pub fn try_vec(n: usize) -> Option<alloc::vec::Vec<u8>> {
+        (n <= crate::MEMORY_LIMIT).then(|| alloc::vec![0u8; n])
+    }
+}
+
+/// The undo scope of the kernel's heap (refusals inside are forced): nothing to do here.
+pub mod heap {
+    /// Runs `f`.
+    pub fn undo<R>(f: impl FnOnce() -> R) -> R {
+        f()
+    }
+}
+
+/// Time and random numbers: fixed, so a run can be repeated.
+pub mod syscall {
+    /// Seconds since 1970.
+    pub fn epoch_secs() -> u64 {
+        1_765_000_000
+    }
+    /// A random number (fixed).
+    pub fn random_u64() -> u64 {
+        0x5EED_5EED_5EED_5EED
+    }
+}
+
+/// The kernel's ext4 messages (text does not matter here).
+pub mod msg {
+    pub const EXT4_NO_SPACE: &str = "no space";
+    pub const EXT4_NO_DIR: &str = "no directory";
+    pub const EXT4_NOT_DIR: &str = "not a directory";
+    pub const EXT4_FRAGMENTED: &str = "fragmented";
+    pub const EXT4_INLINE: &str = "inline data";
+    pub const EXT4_BAD_NAME: &str = "bad name";
+    pub const EXT4_NOT_DENSE: &str = "not dense";
+    pub const EXT4_CHANGED: &str = "changed";
+    pub const EXT4_READ: &str = "read error";
+
+    /// A refused write.
+    pub fn ext4_device_write(
+        disk: usize,
+        lba: u64,
+        len: usize,
+        why: &str,
+    ) -> alloc::string::String {
+        alloc::format!("ext4 write {disk} {lba} {len}: {why}")
+    }
+}
+
+/// Puts `image` in as the only disk and empties the kernel's ext4 metadata cache: every run starts
+/// from the same state.
+pub fn set_disk(image: Vec<u8>) {
+    kern::ext4::cache_clear();
+    *driver::BLOCK.lock() = vec![image];
+}
+
+/// The disk as it is now (after writes).
+pub fn disk() -> Vec<u8> {
+    driver::BLOCK.lock().first().cloned().unwrap_or_default()
+}

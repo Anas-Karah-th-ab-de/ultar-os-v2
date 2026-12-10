@@ -10,7 +10,8 @@ use ultar_init::spec::{ServiceSpec, ALL_RIGHTS, RIGHT_NAMES};
 /// A service that still runs as root, and why. The three texts stand word for word in the
 /// service file, one line each: `# root: …`, `# root-why: …`, `# root-until: …`; the test
 /// below compares them. A service without a user and without an entry fails the test, and so
-/// does an entry without a root service.
+/// does an entry without a root service. Since plan 5.6 (SECURITY-AUDIT S-09) only the two
+/// one-time steps are left: `updated` runs as 841, `verbund` as 852.
 struct Root {
     name: &'static str,
     /// The concrete privilege the service uses as root.
@@ -31,11 +32,11 @@ impl Root {
     }
 }
 
-const ROOT_ALLOWED: [Root; 4] = [
+const ROOT_ALLOWED: [Root; 2] = [
     Root {
         name: "firstboot",
         privilege: "reads and wipes the installer's answers record in the raw partition ULTAR-BOOTCTL and hands the first account file to authd (owner 813), once at the first start of an installed system",
-        why_no_right: "the Ultar kernel opens the raw A/B nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check",
+        why_no_right: "the Ultar kernel opens the raw A/B nodes only for effective uid 0 or the updater's user 841, each with raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check",
         until: "the kernel gates ULTAR-BOOTCTL by a group or a right of its own and authd adopts its account file from a hand-over directory; then a user of its own without file_admin",
     },
     Root {
@@ -44,19 +45,50 @@ const ROOT_ALLOWED: [Root; 4] = [
         why_no_right: "the Ultar kernel lists the raw anchors (serial numbers, MAC addresses) only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
         until: "the kernel opens /proc/ultar/ident to a group of its own (or hands the hashed anchors to a service over a node of its own); then a user ident without rights",
     },
-    Root {
-        name: "updated",
-        privilege: "writes the inactive A/B slot and the boot control: the raw partitions ULTAR-BOOTCTL, ultar-kernel-a/b and ultar-system-a/b",
-        why_no_right: "the Ultar kernel opens these raw nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open: neither the right alone nor any group passes), unlike the installer's disks, which open_installer gates by user or group 840",
-        until: "rawpart.rs open gates the A/B partition nodes by group 841 with raw_device, as open_installer does for 840, and a test starts ultar-updated through its service file (ab-test.sh starts it as root itself); then a user of its own with raw_device",
-    },
-    Root {
-        name: "verbund",
-        privilege: "reads and writes the exchange files of the legacy surface in /run/ultar (shell.fern, bildschirm.raw), which ultar-shell creates as root without group access, and writes received files to /data/Empfangen",
-        why_no_right: "it keeps no kernel right; what it needs is root's identity as the owner of those files, and no kernel right stands for the files of one other program (file_admin would open every file)",
-        until: "ultar-shell creates the two files for a group of the service (or the exchange moves to bus calls of the compositor); then a user and group verbund with dirs for /data/ultar/verbund and /data/Empfangen",
-    },
 ];
+
+/// Services with contact to the network (beyond the loopback address), and how: none runs as root,
+/// each runs under exactly this system call filter profile (SECURITY-AUDIT S-09, plan 5.6;
+/// `docs/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
+/// later capability.
+const NETWORK_FACING: [(&str, &str, &str); 9] = [
+    (
+        "accountd",
+        "app",
+        "signs in at the Ultar account server over HTTPS",
+    ),
+    (
+        "call",
+        "app",
+        "calls over the account server, the TURN relay and UDP to the other device",
+    ),
+    ("llm", "app", "fetches language models over HTTPS"),
+    ("llmcloud", "app", "asks the cloud model over HTTPS"),
+    (
+        "mesh",
+        "app",
+        "finds, pairs with and relays to the person's other devices",
+    ),
+    (
+        "netd",
+        "time",
+        "DHCP, Wi-Fi, DNS, the VPN, and the clock from the network (clock_settime)",
+    ),
+    (
+        "sshd",
+        "app",
+        "the switch of the developer access: whether its SSH port opens",
+    ),
+    ("updated", "app", "downloads signed releases over HTTPS"),
+    (
+        "verbund",
+        "app",
+        "the test disk's Verbund: discovery (UDP), pairing, commands of paired devices (TCP)",
+    ),
+];
+
+/// Profiles beyond `app` and the kernel right whose one call they add (`ultar-sysfilter`).
+const PROFILE_RIGHT: [(&str, &str); 2] = [("time", "set_time"), ("mount", "mount")];
 
 /// A service with a user of its own that stays root on a kernel without rights (Linux: the
 /// Galaxy A30 tree), and why. The text stands word for word in the service file as
@@ -240,15 +272,13 @@ fn the_allow_list_names_only_shipped_root_services_once() {
 }
 
 /// Root services the release images start (`SERVICES_UP` in tools/vm/make-vmware.sh, one list
-/// for the PC image and the Galaxy A30 tree): the updater and the one-time boot step `ident`
-/// (no network, no kernel right, ends before the launcher starts; S1 allows listed one-time
-/// steps) – the seat has its own user; on the A30's Linux kernel it stays root,
-/// `LINUX_ROOT_ALLOWED`. Of
-/// the other two on the allow-list, `firstboot` comes into the installation image only (once,
-/// before the first login) and `verbund` onto the kernel test disk
-/// (tools/kern-test/make-test-disk.sh); neither may come into a release image as root
-/// (docs/ROADMAP-SECURITY.md, S1).
-const IMAGE_ROOT_ALLOWED: [&str; 2] = ["ident", "updated"];
+/// for the PC image and the Galaxy A30 tree): only the one-time boot step `ident` (no network, no
+/// kernel right, ends before the launcher starts; S1 allows listed one-time steps) – the updater
+/// has its own user since plan 5.6, the seat its own user (on the A30's Linux kernel it stays
+/// root, `LINUX_ROOT_ALLOWED`). `firstboot`, the other entry of the allow-list, comes into the
+/// installation image only (once, before the first login) and may never come into a release
+/// image as root (docs/ROADMAP-SECURITY.md, S1).
+const IMAGE_ROOT_ALLOWED: [&str; 1] = ["ident"];
 
 fn image_services() -> Vec<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/vm/make-vmware.sh");
@@ -263,7 +293,7 @@ fn image_services() -> Vec<String> {
 }
 
 #[test]
-fn the_release_image_starts_only_the_updater_and_the_ident_step_as_root() {
+fn the_release_image_starts_only_the_ident_step_as_root() {
     let image = image_services();
     assert!(
         image.len() >= 20,
@@ -459,4 +489,91 @@ fn the_seat_group_holds_the_compositor_and_only_the_seat_service_sets_its_nodes(
         .map(|s| s.name.as_str())
         .collect();
     assert_eq!(holders, ["seat"], "who keeps the right device_nodes");
+}
+
+#[test]
+fn every_service_with_network_contact_runs_filtered_and_without_root() {
+    let shipped = shipped();
+    for (i, (name, profile, how)) in NETWORK_FACING.iter().enumerate() {
+        assert!(
+            how.trim().len() >= 20,
+            "{name}: say how it reaches the network"
+        );
+        let again = NETWORK_FACING[..i]
+            .iter()
+            .any(|(other, _, _)| other == name);
+        assert!(!again, "{name} twice");
+        let spec = shipped.iter().find(|(_, _, spec)| spec.name == *name);
+        let Some((path, _, spec)) = spec else {
+            panic!("stale network entry {name}")
+        };
+        assert!(
+            !is_root(spec),
+            "{path:?} has network contact and runs as root"
+        );
+        assert!(ROOT_ALLOWED.iter().all(|root| root.name != *name));
+        let filter = spec.confinement.syscalls.map(|p| p.wort());
+        assert_eq!(filter, Some(*profile), "{path:?}: system call filter");
+    }
+}
+
+#[test]
+fn a_profile_beyond_app_goes_only_with_its_right() {
+    for profile in ultar_sys::sysfilter::Profil::ALLE {
+        let word = profile.wort();
+        let listed = PROFILE_RIGHT.iter().any(|(p, _)| *p == word);
+        assert_eq!(listed, !profile.dazu().is_empty(), "profile {word}");
+    }
+    for (path, _, spec) in shipped() {
+        let Some(word) = spec.confinement.syscalls.map(|p| p.wort()) else {
+            continue;
+        };
+        let Some((_, right)) = PROFILE_RIGHT.iter().find(|(p, _)| *p == word) else {
+            continue;
+        };
+        let bit = RIGHT_NAMES.iter().position(|n| n == right).unwrap_or(64);
+        assert!(
+            bit < 64 && spec.confinement.rights & (1 << bit) != 0,
+            "{path:?}: profile {word} without the right {right}"
+        );
+    }
+}
+
+/// The value of `const <name>: u32 = <n>;` in a source file of the repository.
+fn source_constant(file: &str, name: &str) -> Option<u32> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(file);
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let prefix = format!("const {name}: u32 = ");
+    text.lines()
+        .filter_map(|line| line.split_once(&prefix).map(|(_, rest)| rest))
+        .find_map(|rest| rest.strip_suffix(';')?.trim().parse().ok())
+}
+
+/// The ids the kernel and the legacy surface name for the two services that left root (plan 5.6)
+/// are the users their service files and ids.toml name.
+#[test]
+fn the_kernel_and_the_surface_name_the_users_of_the_updater_and_the_verbund() {
+    let specs: Vec<ServiceSpec> = shipped().into_iter().map(|(_, _, spec)| spec).collect();
+    let uid = |name: &str| {
+        specs
+            .iter()
+            .find(|s| s.name == name)
+            .and_then(|s| s.confinement.uid)
+    };
+    let users = ids().users;
+    let listed = |name: &str| users.iter().find(|(n, _)| n == name).map(|(_, id)| *id);
+    // the A/B partitions open for root or this user, with raw_device (kernel/ultar-kern/src/rawpart.rs)
+    let kernel = source_constant("kernel/ultar-kern/src/rawpart.rs", "UPDATER_ID");
+    assert_eq!(
+        (kernel, uid("updated"), listed("updated")),
+        (Some(841), Some(841), Some(841))
+    );
+    // ultar-shell hands shell.fern, bildschirm.raw and teilen to the Verbund's group
+    let surface = source_constant("platform/ultar-shell/src/fern.rs", "VERBUND_GID");
+    assert_eq!(
+        (surface, uid("verbund"), listed("verbund")),
+        (Some(852), Some(852), Some(852))
+    );
 }

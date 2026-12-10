@@ -14,7 +14,7 @@ use ultar_bus::messages::auth::{
     Outcome, UserInfo, Users, UsersReply, Verify, VerifyReply, SERVICE as AUTH,
 };
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply, Start, SERVICE as LAUNCHER};
-use ultar_bus::messages::lock::Lock;
+use ultar_bus::messages::lock::{Lock, LockStatus};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
@@ -473,6 +473,10 @@ fn an_apps_window_follows_the_shell(w: &mut World) {
 #[test]
 fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
     let mut w = World::new("lock");
+    // the helper and voice control follow `lock.state` (SECURITY-AUDIT S-05)
+    let follower = Client::connect(&w.bus, ClientOptions::named("helper")).unwrap();
+    let said = follower.subscribe::<LockStatus>().unwrap();
+    let mut heard = Vec::new();
     w.spawn_lock();
     w.pump(300);
     let bus = w.bus.clone();
@@ -487,6 +491,10 @@ fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
         w.pump(20);
     }
     assert_eq!(caller.join().unwrap().ok(), Some(true));
+    w.until("lock.state locked", |_| {
+        heard.extend(std::iter::from_fn(|| said.try_recv().ok().flatten()));
+        heard.last() == Some(&LockStatus { locked: true })
+    });
     w.tap(&Click::Unlock, true);
     w.until("the sign-in", |w| w.seen.lock().unwrap().field.is_some());
     // Wrong: still locked.
@@ -511,6 +519,10 @@ fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
         );
         w.pump(20);
     }
+    w.until("lock.state unlocked", |_| {
+        heard.extend(std::iter::from_fn(|| said.try_recv().ok().flatten()));
+        heard.last() == Some(&LockStatus { locked: false })
+    });
 }
 
 /// A phone without any account (no installer ran): the lock opens by itself.

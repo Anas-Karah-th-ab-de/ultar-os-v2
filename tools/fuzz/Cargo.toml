@@ -1,0 +1,98 @@
+# Coverage-guided fuzzing of the parsers that read hostile bytes (PRE-PRODUCTION-REMEDIATION-PLAN 6.1,
+# SECURITY-AUDIT K-10): cargo-fuzz layout, libFuzzer, nightly only. Its own workspace and lock file, outside the
+# repository's workspace (no member there builds it). Run: bash tools/fuzz/run.sh (see there).
+[package]
+name = "ultar-fuzz"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+publish = false
+description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages and network protocols"
+
+[package.metadata]
+cargo-fuzz = true
+
+[lib]
+name = "ultar_fuzz"
+path = "src/lib.rs"
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# kernel and its drivers: disks of other systems, sticks, cards
+ultar-fuzz-kern = { path = "kern" }
+ultar-exfat = { path = "../../drivers/kernel/exfat" }
+ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
+ultar-lvm = { path = "../../drivers/kernel/lvm" }
+# loader, kernel and updater: partition table, slot table, verified start
+ultar-loader = { path = "../../kernel/ultar-loader" }
+ultar-slots = { path = "../../system/core/ultar-slots" }
+ultar-verity = { path = "../../system/core/ultar-verity" }
+# packages and network
+ultar-pkg = { path = "../../system/core/ultar-pkg" }
+ultar-netproto = { path = "../../system/core/ultar-netproto" }
+# the access point's side of the WPA handshake (key data wrapped as an access point does)
+aes-kw = "0.3"
+
+[workspace]
+members = [".", "kern"]
+
+# libFuzzer needs the symbols; overflow checks are on (`cargo fuzz build -a`, run.sh)
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "ext4"
+path = "fuzz_targets/ext4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "exfat"
+path = "fuzz_targets/exfat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ntfs"
+path = "fuzz_targets/ntfs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lvm"
+path = "fuzz_targets/lvm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "loader"
+path = "fuzz_targets/loader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verity"
+path = "fuzz_targets/verity.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pkg"
+path = "fuzz_targets/pkg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "netproto"
+path = "fuzz_targets/netproto.rs"
+test = false
+doc = false
+bench = false

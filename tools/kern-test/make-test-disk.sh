@@ -79,15 +79,22 @@ fi
 # Wirtsschlüssel bleibt in out/ erhalten, damit der PC das Gerät wiedererkennt.
 # ENTWICKLER_SCHALTER: abbild (Standard: /etc/ultar/entwickler, Entwicklungsabbild), daten (/data/ultar/entwickler/an
 # und der Schlüssel dort in authorized_keys – wie Entwickler-Einstellung und Installer es hinterlassen) oder ohne
-# (Programm und Schlüssel, aber kein Schalter: so sieht ein ausgeliefertes System aus – der Kern startet nichts)
+# (Programm und Schlüssel, aber kein Schalter: so sieht ein ausgeliefertes System aus – der Kern startet nichts).
+# Der Ordner /data/ultar/entwickler hat wie auf einem Gerät genau einen Besitzer, den Nutzer des Schalters (850),
+# 0700, Dateien 0600 (SECURITY-AUDIT S-03) – sonst zählt er nicht; mkfs übernimmt den Besitzer des Bauenden,
+# debugfs setzt 850 (unten, nach mkfs).
 USSH=target/x86_64-unknown-linux-gnu/release/ultar-sshd
+ENTWICKLER_ORDNER=0
 if [ -x $USSH ] && [ "${ENTWICKLER:-0}" = 1 ]; then
+  command -v debugfs >/dev/null || { echo "ENTWICKLER=1 braucht debugfs (e2fsprogs)" >&2; exit 2; }
+  ENTWICKLER_ORDNER=1
   cp $USSH $R/usr/bin/ultar-sshd
   mkdir -p $R/etc/ultar $R/data/ultar/entwickler
+  chmod 700 $R/data/ultar/entwickler
   KEYS=$R/etc/ultar/entwickler.keys
   case "${ENTWICKLER_SCHALTER:-abbild}" in
     abbild) printf '# Entwickler-Zugang an (SSH, Port 2222, nur Schlüssel)\n' > $R/etc/ultar/entwickler ;;
-    daten) : > $R/data/ultar/entwickler/an; KEYS=$R/data/ultar/entwickler/authorized_keys; chmod 700 $R/data/ultar/entwickler ;;
+    daten) : > $R/data/ultar/entwickler/an; chmod 600 $R/data/ultar/entwickler/an; KEYS=$R/data/ultar/entwickler/authorized_keys ;;
     ohne) ;;
     *) echo "ENTWICKLER_SCHALTER: abbild, daten oder ohne" >&2; exit 2 ;;
   esac
@@ -99,6 +106,14 @@ if [ -x $USSH ] && [ "${ENTWICKLER:-0}" = 1 ]; then
 fi
 ROOTIMG=$OUT/test-root.ext4; rm -f $ROOTIMG
 mkfs.ext4 -q -L ultar-compat -d $R $ROOTIMG ${ROOT_MB:-128}M
+if [ "$ENTWICKLER_ORDNER" = 1 ]; then
+  CMDS=$(mktemp)
+  for p in /data/ultar/entwickler $(cd $R && find data/ultar/entwickler -mindepth 1 | sed 's|^|/|'); do
+    printf 'sif %s uid 850\nsif %s gid 850\n' "$p" "$p"
+  done > "$CMDS"
+  debugfs -w -f "$CMDS" $ROOTIMG >/dev/null 2>&1
+  rm -f "$CMDS"
+fi
 DISK=${DISK:-$OUT/ultar-kern-disk.img}; rm -f $DISK; truncate -s $(( ${ROOT_MB:-128} + 72 ))M $DISK >/dev/null
 ESPNAME=ULTAR-EFI; [ "${INSTALLER:-0}" = 1 ] && ESPNAME=ULTAR-INSTALL
 sgdisk -n 1:2048:+64M -t 1:ef00 -c 1:$ESPNAME -n 2:0:+${ROOT_MB:-128}M -t 2:8300 -c 2:ultar-compat $DISK >/dev/null

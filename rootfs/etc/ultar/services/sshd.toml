@@ -9,11 +9,19 @@
 # Switching on at run time opens the port only when the SSH service already waits (it was on at
 # boot); otherwise the access opens with the next start. Switching off closes it within 4 s (two checks 2 s apart).
 #
-# Its own user (850), no kernel right, no group but its own; it owns /data/ultar/entwickler.
+# Its own user (850), no kernel right, no group but its own; it owns /data/ultar/entwickler – the
+# one owner of that folder everywhere (ultar-firstboot, ultar-sshd, the kernel's
+# fs::developer_dir_sealed; SECURITY-AUDIT S-03): only a real folder of 850 with mode 0700 counts,
+# otherwise the access stays closed and says why. `dirs` keeps it so (owner and 0700 at every start).
+# The SSH server keeps only Rights::DEVELOPER (kill_any, set_id, file_admin); every session runs as
+# user 851 (`entwickler`) without rights and cannot reach this folder.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-sshd"
 args = ["schalter", "--bus", "/run/ultar/bus/sshd.sock"]
 user = 850
+# System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile app – the switch talks to
+# the bus and writes its folder; the SSH server itself is the kernel's (Rights::DEVELOPER, unfiltered).
+syscalls = "app"
 dirs = ["/data/ultar/entwickler"]
 after = ["bus"]
 restart = "on-failure"

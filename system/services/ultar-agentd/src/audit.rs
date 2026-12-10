@@ -13,22 +13,30 @@
 //! (`&'static str` words, numbers, flags).
 //!
 //! **Fail closed.** Before a tool that changes something runs, the helper writes the intent
-//! and waits until `logd` took it ([`Audit::deliver`]); when `logd` cannot be reached within
-//! [`DELIVER_TIME`] the change is not made ([`AUDIT_DOWN`]). Looking (tools that only read) is
-//! not stopped by a missing log: its records wait in the logger's bounded buffer (256) and
-//! go out when `logd` is back; what is pushed out of that buffer is counted by the logger's
-//! own `log.dropped` record. A helper started without a log socket changes nothing at all.
+//! and waits until `logd` *stored* it – chained, synced to disk and named by the head file
+//! (a confirm request, `ultar_service::log::confirm`; SECURITY-AUDIT S-06) – not only until
+//! it is in the socket ([`Audit::deliver`]). Without that answer within [`DELIVER_TIME`] –
+//! `logd` down, the record refused, the disk not taking data, a socket that does not confirm –
+//! the change is not made ([`AUDIT_DOWN`]). The answer holds the record's position and link:
+//! an anchor that `ulog verify --anchor` checks later ([`Audit::last_confirmed`]). Looking
+//! (tools that only read) is not stopped by a missing log: its records wait in the logger's
+//! bounded buffer (256) and go out when `logd` is back; what is pushed out of that buffer is
+//! counted by the logger's own `log.dropped` record. A helper started without a log socket
+//! changes nothing at all.
 
 use crate::tools::{Call, Risk, Tool};
 use crate::untrusted::{self, Confirm};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{AskMode, Brain, StepOutcome};
+use ultar_service::log::confirm::{ConfirmLink, Reply, LINK_LEN};
 use ultar_service::log::{Level, LogTarget, Logger, LoggerConfig, Record};
 
-/// Longest wait until `logd` took the record of a change.
-pub const DELIVER_TIME: Duration = Duration::from_secs(2);
+/// Longest wait until `logd` stored the record of a change (a sync of the disk included).
+pub const DELIVER_TIME: Duration = Duration::from_secs(5);
+/// A position of the log and its link (`ulog verify --anchor SEQ:LINK`).
+pub type Anchor = (u64, [u8; LINK_LEN]);
 /// What a change tells when its record could not be written: nothing was changed.
 pub const AUDIT_DOWN: &str =
     "the system log cannot be reached; the helper changes nothing until it is back";
@@ -44,11 +52,17 @@ pub const KEY_ACTING: &str = "agent.audit.acting";
 /// Key of the record written when the person cleared the list in Settings.
 pub const KEY_CLEARED: &str = "agent.audit.list_cleared";
 
+/// The connection for the records of changes, and the newest record `logd` confirmed.
+struct Confirmed {
+    link: ConfirmLink,
+    last: Option<Anchor>,
+}
+
 enum Sink {
-    /// The log service's socket; `gate` keeps one record in flight for the checks.
+    /// The log service's socket; `gate` keeps one record of a change in flight.
     Logd {
         logger: Logger,
-        gate: Mutex<()>,
+        gate: Mutex<Confirmed>,
         wait: Duration,
     },
     /// No log service was given: records go nowhere and no change is made.
@@ -87,9 +101,13 @@ impl Audit {
         let mut config = LoggerConfig::to(LogTarget::Socket(socket.to_path_buf()));
         // a log service that comes back is used again within half a second
         config.retry_max = Duration::from_millis(500);
+        let confirmed = Confirmed {
+            link: ConfirmLink::to(socket),
+            last: None,
+        };
         Self(Arc::new(Sink::Logd {
             logger: Logger::start(config),
-            gate: Mutex::new(()),
+            gate: Mutex::new(confirmed),
             wait,
         }))
     }
@@ -107,16 +125,35 @@ impl Audit {
         }
     }
 
-    /// Writes `record` and waits until the log service took it (it is in `logd`'s socket):
-    /// `false` when it was refused by the rate limit or `logd` did not take it in time.
+    /// Writes `record` after everything written before and waits until the log service stored
+    /// it – chained, synced, named by the head file: `false` when it was refused or no answer
+    /// came in time (`logd` down, the disk not taking data, a socket that does not confirm).
     pub fn deliver(&self, record: Record) -> bool {
         let Sink::Logd { logger, gate, wait } = &*self.0 else {
             return false;
         };
-        let _one = gate.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = logger.stats().accepted;
-        logger.emit(record);
-        logger.stats().accepted == before + 1 && logger.flush(*wait)
+        let mut confirmed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+        let started = Instant::now();
+        if !logger.flush(*wait) {
+            return false;
+        }
+        let left = wait.saturating_sub(started.elapsed());
+        match confirmed.link.send(&record, left) {
+            Some(Reply::Stored { seq, link }) => {
+                confirmed.last = Some((seq, link));
+                true
+            }
+            Some(Reply::Refused) | None => false,
+        }
+    }
+
+    /// Position and link of the newest record of a change `logd` confirmed: an anchor to keep
+    /// outside the device and to check with `ulog verify --anchor`.
+    pub fn last_confirmed(&self) -> Option<Anchor> {
+        match &*self.0 {
+            Sink::Logd { gate, .. } => gate.lock().unwrap_or_else(PoisonError::into_inner).last,
+            Sink::Missing => None,
+        }
     }
 }
 
@@ -251,8 +288,9 @@ pub fn request_record(
 mod tests {
     use super::*;
     use crate::tools::find;
-    use std::io::Read;
+    use std::io::{Read, Write};
     use std::os::unix::net::UnixListener;
+    use ultar_service::log::confirm::{decode_request, encode_reply};
     use ultar_service::log::wire::{decode_body, FrameReader};
     use ultar_service::log::{OwnedRecord, OwnedValue};
 
@@ -263,7 +301,7 @@ mod tests {
         d
     }
 
-    /// A stand-in log service: every record it read.
+    /// A stand-in log service: every record it read; it confirms what asks for it.
     fn sink(path: &Path) -> Arc<Mutex<Vec<OwnedRecord>>> {
         let listener = UnixListener::bind(path).unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -279,9 +317,17 @@ mod tests {
                         if n == 0 {
                             return;
                         }
+                        let mut out = Vec::new();
                         let _ = reader.push(&buf[..n], |body| {
-                            kept.lock().unwrap().push(decode_body(body).unwrap());
+                            let (record, wants) = decode_request(body).unwrap();
+                            let mut kept = kept.lock().unwrap();
+                            kept.push(record);
+                            let seq = kept.len() as u64;
+                            if wants {
+                                out.extend(encode_reply(&Reply::Stored { seq, link: [9; 32] }));
+                            }
                         });
+                        let _ = stream.write_all(&out);
                     }
                 });
             }
@@ -346,29 +392,38 @@ mod tests {
     }
 
     #[test]
-    fn a_change_waits_until_logd_took_its_record_and_fails_without_logd() {
+    fn a_change_waits_until_logd_stored_its_record_and_fails_without_logd() {
         let d = dir("deliver");
         let path = d.join("log.sock");
-        // nobody listens: the change's record does not arrive, a look is only queued; the
-        // wait is longer than the logger's longest pause between attempts (0.5 s)
+        let intent = |request| Record::new(Level::Notice, KEY_INTENT).count("request", request);
         let audit = Audit::to_logd_within(&path, Duration::from_millis(1000));
-        let started = std::time::Instant::now();
-        assert!(!audit.deliver(Record::new(Level::Notice, KEY_INTENT)));
-        assert!(started.elapsed() >= Duration::from_millis(1000));
+        // nobody listens: the change's record is not stored
+        assert!(!audit.deliver(intent(1)));
+        assert_eq!(audit.last_confirmed(), None);
+        // a look's record waits in the bounded buffer; a change after it waits for it first,
+        // longer than the logger's longest pause between attempts (0.5 s), and fails
         audit.write(Record::new(Level::Info, KEY_STEP).count("request", 1));
-        // logd comes up: what waited arrives, and a change's record is taken again
+        let started = std::time::Instant::now();
+        assert!(!audit.deliver(intent(1)));
+        assert!(started.elapsed() >= Duration::from_millis(1000));
+        // logd comes up: what waited arrives, and a change's record is stored
         let seen = sink(&path);
-        assert!(audit.deliver(Record::new(Level::Notice, KEY_INTENT).count("request", 2)));
-        let keys =
-            || -> Vec<String> { seen.lock().unwrap().iter().map(|r| r.key.clone()).collect() };
+        assert!(audit.deliver(intent(2)));
+        assert_eq!(audit.last_confirmed().map(|(_, link)| link), Some([9; 32]));
+        let keys = || -> Vec<String> {
+            let mut keys: Vec<String> =
+                seen.lock().unwrap().iter().map(|r| r.key.clone()).collect();
+            keys.sort();
+            keys
+        };
         let end = std::time::Instant::now() + Duration::from_secs(5);
-        while keys().len() < 3 && std::time::Instant::now() < end {
+        while keys().len() < 2 && std::time::Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
         }
-        let keys = keys();
-        assert_eq!(keys, [KEY_INTENT, KEY_STEP, KEY_INTENT]);
+        assert_eq!(keys(), [KEY_INTENT, KEY_STEP]);
         // no log service given at all: nothing changes
-        assert!(!Audit::missing().deliver(Record::new(Level::Notice, KEY_INTENT)));
+        assert!(!Audit::missing().deliver(intent(3)));
+        assert_eq!(Audit::missing().last_confirmed(), None);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

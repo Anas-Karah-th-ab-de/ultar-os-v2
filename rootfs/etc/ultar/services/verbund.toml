@@ -1,13 +1,24 @@
 # Ultar-Verbund: Geräte (Handy, Laptop, Server, Platine) im Netz finden, koppeln, steuern, Leistung bündeln.
 # Der Dienst läuft immer, tut aber nichts, solange der Nutzer den Verbund nicht einschaltet
 # (Einstellungen → Verbund, `ultar-verbund an`, oder /proc/ultar/verbund auf dem Ultar-Kern).
+# Only on the kernel test disk (tools/kern-test/make-test-disk.sh); the release images have the mesh
+# service (mesh.toml) instead.
 exec = "/usr/bin/ultar-verbund"
-# Identity and rights (checked by ultar-init's shipped-file test):
-# root: reads and writes the exchange files of the legacy surface in /run/ultar (shell.fern, bildschirm.raw), which ultar-shell creates as root without group access, and writes received files to /data/Empfangen
-# root-why: it keeps no kernel right; what it needs is root's identity as the owner of those files, and no kernel right stands for the files of one other program (file_admin would open every file)
-# root-until: ultar-shell creates the two files for a group of the service (or the exchange moves to bus calls of the compositor); then a user and group verbund with dirs for /data/ultar/verbund and /data/Empfangen
-# No kernel right.
 args = ["dienst"]
+# Identity and rights (checked by ultar-init's shipped-file test): its own user (852, ids.toml
+# verbund) – no longer root (SECURITY-AUDIT S-09, plan 5.6). Commands a paired device sends and
+# the computing jobs run as this user too, under its filter. No kernel right.
+# The legacy surface (ultar-shell, root) hands its exchange files in /run/ultar (shell.fern,
+# bildschirm.raw, teilen, notify.log) to the group verbund; a virtual surface the service starts
+# itself (device without a screen) runs as this user too and exchanges in /run/ultar/verbund.
+user = 852
+# System call filter of the Ultar kernel (S4): profile app – sockets, files and child processes need
+# nothing it refuses.
+syscalls = "app"
+# Its keys and pairings and the exchange with its own virtual surface: its user's alone (0700).
+dirs = ["/data/ultar/verbund", "/run/ultar/verbund"]
+# Received files: the surface opens them and the user takes them from there (0755).
+public_dirs = ["/data/Empfangen"]
 restart = "always"
 after = ["netd"]
 

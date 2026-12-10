@@ -66,6 +66,17 @@ impl NtfsIndexRecord {
     {
         let data_position = value.data_position();
 
+        // Ultar: the size comes from the Index Root on the disk; unchecked, a record of up to 4 GiB
+        // was allocated (in a kernel: an allocation failure, a stop). NTFS index records are a power
+        // of two from one sector up (4 KiB in practice); 64 KiB is generous. Found by tools/fuzz.
+        if !index_record_size.is_power_of_two() || !(512..=65536).contains(&index_record_size) {
+            return Err(NtfsError::InvalidIndexAllocatedSize {
+                position: data_position,
+                expected: 65536,
+                actual: index_record_size,
+            });
+        }
+
         let mut data = vec![0; index_record_size as usize];
         value.read_exact(fs, &mut data)?;
 
@@ -153,7 +164,10 @@ impl NtfsIndexRecord {
 
         // The total size allocated for this Index Record must not be larger than
         // the size defined for all index records of this index.
-        let total_allocated_size = INDEX_RECORD_HEADER_SIZE + self.index_allocated_size();
+        // Ultar: the sizes come from the disk, so the sums saturate instead of overflowing (in a
+        // release kernel a wrapped sum would pass these checks and the slice would panic later).
+        let total_allocated_size =
+            INDEX_RECORD_HEADER_SIZE.saturating_add(self.index_allocated_size());
         if total_allocated_size > index_record_size {
             return Err(NtfsError::InvalidIndexAllocatedSize {
                 position: self.record.position(),
@@ -164,11 +178,21 @@ impl NtfsIndexRecord {
 
         // Furthermore, the total used size for this Index Record must not be
         // larger than the total allocated size.
-        let total_data_size = INDEX_RECORD_HEADER_SIZE + self.index_data_size();
+        let total_data_size = INDEX_RECORD_HEADER_SIZE.saturating_add(self.index_data_size());
         if total_data_size > total_allocated_size {
             return Err(NtfsError::InvalidIndexUsedSize {
                 position: self.record.position(),
                 expected: total_allocated_size,
+                actual: total_data_size,
+            });
+        }
+
+        // Ultar: and the entries must not end before they start (as in the Index Root).
+        let entries_start = INDEX_RECORD_HEADER_SIZE.saturating_add(self.index_entries_offset());
+        if entries_start > total_data_size {
+            return Err(NtfsError::InvalidIndexUsedSize {
+                position: self.record.position(),
+                expected: entries_start,
                 actual: total_data_size,
             });
         }

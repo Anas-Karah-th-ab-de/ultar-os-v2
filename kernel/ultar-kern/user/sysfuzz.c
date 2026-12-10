@@ -3,20 +3,28 @@
 // into valid memory with random content, the same pointer unaligned or at its end, read-only and unmapped
 // memory, the last page below the user half, kernel addresses of the identity map and of the upper half,
 // huge lengths).
-//   sysfuzz [saat] [durchgänge] [aufrufe] [frei|filter] [laut]
+//   sysfuzz [saat] [durchgänge] [aufrufe] [frei|filter|rechte] [laut]
 // The caller (root) makes a cell: pid 1 of its own pid namespace, still root, which runs the batches; each
 // batch is a child of its own that becomes nobody without rights (so it can neither end the cell nor the
 // machine) with stdin/stdout/stderr on /dev/null, optionally under the system call filter profile "app",
-// and makes `aufrufe` random calls. A batch that blocks or spins is killed after its deadline; a batch that
+// and makes `aufrufe` random calls. "rechte" (remediation plan 6.1, SECURITY-AUDIT K-10): the batches stay
+// root with every right except the five that would end or damage the machine under test instead of
+// testing the kernel – MOUNT (the global mount table: umount /, chroot), LOAD_DRIVER (unload the disk's
+// driver), RAW_DEVICE (write the raw disk, frame buffer, input), REBOOT (ends QEMU) and DEVICE_NODES; they
+// keep KILL_ANY (the pid namespace keeps them inside the cell, whose pid 1 is shielded), SET_ID,
+// FILE_ADMIN, SET_TIME, NET_ADMIN, MANAGE_GROUPS and the device rights, and no resource limit holds them.
+// They work in /tmp/sysfuzz-rechte, which is emptied afterwards; files they make elsewhere stay, so the
+// boot runs on a copy of the image (sysfuzz.sh). A batch that blocks or spins is killed after its deadline; a batch that
 // cannot be killed is a fault. clone, fork and vfork run through a trampoline whose child ends at once
 // without touching the stack, so their random flags and pointers are fuzzed as well.
 // Reproducible: the seed is printed; batch i uses seed*1000003+i; "laut" writes every call (number and
 // arguments) to the console before it is made, so the call before a kernel stop is known.
 // The kernel must never stop or hang; the parent checks that it answers afterwards.
-// Verdict line: "SYSFUZZ: ALLES OK" (with filter: "SYSFUZZ-FILTER: ALLES OK").
+// Verdict line: "SYSFUZZ: ALLES OK" (with filter: "SYSFUZZ-FILTER: ALLES OK", with rights: "SYSFUZZ-RECHTE: ALLES OK").
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdint.h>
@@ -25,12 +33,18 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
+#define PR_ULTAR_RIGHTS_GET 0x554c5200
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
+// rights a batch with rights gives up (kernel isolation/rights.rs): MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT, DEVICE_NODES
+#define RIGHTS_RISKY ((1UL << 0) | (1UL << 2) | (1UL << 5) | (1UL << 6) | (1UL << 16))
+#define SCRATCH "/tmp/sysfuzz-rechte"
+enum mode { FREE, FILTER, RIGHTS };
 #define PR_ULTAR_SYSCALLS_PROFILE 0x554c5206
 #define PROFILE_APP 1
 #define DEADLINE_MS 600
@@ -107,14 +121,20 @@ static void say(const char *s) {
 
 static void on_signal(int sig) { (void)sig; }
 
-static void batch(uint64_t seed, int calls, int filtered) {
+static void batch(uint64_t seed, int calls, enum mode mode) {
     rng = seed * 0x9e3779b97f4a7c15ULL + 1;
     if (!rng) rng = 1;
     setsid();
-    // no rights: the batch can neither end the cell (root) nor reach the machine
-    if (setgid(65534) != 0 || setuid(65534) != 0) _exit(90);
-    prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0);
-    if (filtered && syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_APP, 0, 0, 0) != 0) _exit(91);
+    if (mode == RIGHTS) {
+        // root without the rights that end or damage the machine under test (see the head of this file)
+        prctl(PR_ULTAR_RIGHTS_DROP, RIGHTS_RISKY, 0, 0, 0);
+        if (getuid() != 0 || syscall(SYS_prctl, PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) & RIGHTS_RISKY) _exit(92);
+    } else {
+        // no rights: the batch can neither end the cell (root) nor reach the machine
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(90);
+        prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0);
+    }
+    if (mode == FILTER && syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_APP, 0, 0, 0) != 0) _exit(91);
     // a call that blocks is interrupted by the cell with SIGUSR1 (EINTR), so a batch gets through its calls
     // instead of waiting for its deadline (until a random call changes that signal's disposition or mask)
     struct sigaction sa = {0};
@@ -292,7 +312,7 @@ static long ms_since(struct timespec *t) {
 }
 
 // pid 1 of the cell, root: runs the batches one after the other; exit code = batches that could not be ended
-static int cell(uint64_t seed, int batches, int calls, int filtered) {
+static int cell(uint64_t seed, int batches, int calls, enum mode mode) {
     int done = 0, signalled = 0, deadline = 0, stuck = 0, unborn = 0;
     for (int b = 0; b < batches; b++) {
         uint64_t s = seed * 1000003ULL + (uint64_t)b;
@@ -302,7 +322,7 @@ static int cell(uint64_t seed, int batches, int calls, int filtered) {
             int nul = open("/dev/null", O_RDWR);
             if (loud >= 0) loud = fcntl(1, F_DUPFD, 200);
             if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-            batch(s, calls, filtered);
+            batch(s, calls, mode);
         }
         if (c < 0 && (errno == ENOMEM || errno == EAGAIN)) { unborn++; continue; } // refused memory (zuteilfehler)
         if (c < 0) { printf("FEHLER  fork des Durchgangs %d: errno %d\n", b, errno); stuck++; continue; }
@@ -325,7 +345,7 @@ static int cell(uint64_t seed, int batches, int calls, int filtered) {
             usleep(killed ? 5000 : 10000);
         }
         if (killed) deadline++;
-        else if (WIFEXITED(st) && progress[0] == 0 && (WEXITSTATUS(st) == 90 || WEXITSTATUS(st) == 91)) {
+        else if (WIFEXITED(st) && progress[0] == 0 && WEXITSTATUS(st) >= 90 && WEXITSTATUS(st) <= 92) {
             printf("FEHLER  Durchgang %d (Saat %llu) kam nicht zum Fuzz (Code %d)\n", b, (unsigned long long)s, WEXITSTATUS(st));
             stuck++;
         } else if (WIFEXITED(st)) done++;
@@ -334,9 +354,16 @@ static int cell(uint64_t seed, int batches, int calls, int filtered) {
         while (waitpid(-1, 0, WNOHANG | __WALL) > 0) {}
     }
     printf("ok     %d Durchgänge à %d Aufrufe%s: %ld Aufrufe gemacht; %d zu Ende, %d durch Signal, %d nach der Frist beendet, %d nicht beendbar%s\n",
-           batches, calls, filtered ? " (Profil app)" : "", progress[1], done, signalled, deadline, stuck, unborn ? " (einige ohne Speicher nicht gestartet)" : "");
+           batches, calls, mode == FILTER ? " (Profil app)" : mode == RIGHTS ? " (root mit Rechten)" : "", progress[1], done, signalled, deadline, stuck, unborn ? " (einige ohne Speicher nicht gestartet)" : "");
     fflush(stdout);
     return stuck ? 1 : 0;
+}
+
+// what the batches with rights left in SCRATCH
+static int remove_one(const char *path, const struct stat *st, int flag, struct FTW *f) {
+    (void)st; (void)flag; (void)f;
+    remove(path);
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -349,11 +376,19 @@ int main(int argc, char **argv) {
     }
     int batches = argc > 2 ? atoi(argv[2]) : 100;
     int calls = argc > 3 ? atoi(argv[3]) : 500;
-    int filtered = argc > 4 && strcmp(argv[4], "filter") == 0;
+    const char *mode_name = argc > 4 ? argv[4] : "frei";
+    enum mode mode = strcmp(mode_name, "filter") == 0 ? FILTER : strcmp(mode_name, "rechte") == 0 ? RIGHTS : FREE;
     if (argc > 5 && strcmp(argv[5], "laut") == 0) loud = 1;
-    const char *mark = filtered ? "SYSFUZZ-FILTER" : "SYSFUZZ";
+    const char *mark = mode == FILTER ? "SYSFUZZ-FILTER" : mode == RIGHTS ? "SYSFUZZ-RECHTE" : "SYSFUZZ";
     printf("info   Saat %llu (wiederholen: sysfuzz %llu %d %d %s laut)\n", (unsigned long long)seed, (unsigned long long)seed, batches, calls,
-           filtered ? "filter" : "frei");
+           mode == FILTER ? "filter" : mode == RIGHTS ? "rechte" : "frei");
+    if (mode == RIGHTS) {
+        long held = syscall(SYS_prctl, PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0);
+        printf("info   Durchgänge als root mit den Rechten %#lx (abgegeben: MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT, DEVICE_NODES)\n",
+               (unsigned long)held & ~RIGHTS_RISKY);
+        mkdir(SCRATCH, 0700);
+        if (chdir(SCRATCH) != 0) { printf("%s: FEHLER (%s: errno %d)\n", mark, SCRATCH, errno); return 1; }
+    }
     buf = map_again(65536 + 8192);
     if (buf == MAP_FAILED) { printf("%s: FEHLER (mmap)\n", mark); return 1; }
     progress = map_again(4096);
@@ -362,7 +397,7 @@ int main(int argc, char **argv) {
     hole = rdonly + 4096;
     mprotect(rdonly, 4096, PROT_READ);
     munmap(hole, 4096);
-    int edge_bad = filtered ? 0 : edge_cases();
+    int edge_bad = mode == FREE ? edge_cases() : 0;
     // a runner makes the pid namespace (after unshare a process can make only the one child that becomes its
     // pid 1), so this process stays where it was and can check the kernel afterwards
     pid_t c = fork_again();
@@ -370,13 +405,16 @@ int main(int argc, char **argv) {
         if (unshare(CLONE_NEWPID) != 0) { printf("FEHLER unshare(CLONE_NEWPID): errno %d\n", errno); _exit(2); }
         pid_t z = fork_again();
         if (z < 0) _exit(3);
-        if (z == 0) _exit(cell(seed, batches, calls, filtered));
+        if (z == 0) _exit(cell(seed, batches, calls, mode));
         int zs = 0;
         _exit(waitpid(z, &zs, 0) == z && WIFEXITED(zs) ? WEXITSTATUS(zs) : 4);
     }
     int st = 0, fail = 0;
     if (c < 0 || waitpid(c, &st, 0) != c) { printf("FEHLER Zelle nicht gestartet/abgewartet\n"); fail = 1; }
     else if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { printf("FEHLER Zelle endete mit Status %#x\n", st); fail = 1; }
+    if (mode == RIGHTS) {
+        if (chdir("/") == 0) nftw(SCRATCH, remove_one, 16, FTW_DEPTH | FTW_PHYS);
+    }
     // the kernel still answers: a file, memory, a child
     int fd = open("/proc/self/status", O_RDONLY);
     char b[256];

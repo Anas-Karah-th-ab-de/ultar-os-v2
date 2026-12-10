@@ -221,6 +221,10 @@ def run():
     check("raw: other slot writable, fsync = device flush", "other-write ok size" in out and "fsync true" in out, out[-200:])
     check("raw: slot table readable", "AGENT RAW table USLT" in out, out[-200:])
     out = agent(vm, "status", f"offline {BUNDLE}/b.uup", "apply", "status")
+    # the agent starts the daemon as init does from updated.toml (SECURITY-AUDIT S-09, plan 5.6)
+    m = re.search(r"AGENT DAEMON uid=\S+ rights=\S+ filter=\S+", out)
+    check("updater as its own user 841, right raw_device only, system call filter app",
+          m is not None and m.group(0) == "AGENT DAEMON uid=841 rights=20 filter=app", m.group(0) if m else out[-300:])
     check("slot A runs 0.7.0", "Running version: 0.7.0 (slot a)" in out, out[-400:])
     check("update B applied (offline .uup)", "AGENT EXIT apply 0" in out and "Pending version: 0.8.0" in out, out[-600:])
     t = table()

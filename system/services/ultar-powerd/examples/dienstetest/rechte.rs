@@ -1,0 +1,118 @@
+//! On the Ultar kernel: `/proc/ultar/rechte` against the shipped definitions (SECURITY-AUDIT S-09,
+//! plan 5.6). Root only for the test and the service manager it starts; every running service with
+//! the user, the kernel rights and the system call filter its file names (`-` = none).
+
+use crate::setup::SERVICES;
+use std::time::{Duration, Instant};
+use ultar_bus::Client;
+use ultar_init::spec::ServiceSpec;
+
+/// Programs that may run as root in this run: the test itself and the service manager (also its
+/// launcher, until that becomes the service under the service's own user).
+const ROOT_ALLOWED: [&str; 2] = ["dienstetest", "ultar-init"];
+
+/// One line of the table (`pid uid gid rechte gruppe filter name`).
+struct Row<'a> {
+    pid: u32,
+    uid: u32,
+    rights: u64,
+    filter: &'a str,
+    name: &'a str,
+}
+
+fn rows(table: &str) -> Vec<Row<'_>> {
+    table
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            if f.len() != 7 {
+                return None;
+            }
+            Some(Row {
+                pid: f[0].parse().ok()?,
+                uid: f[1].parse().ok()?,
+                rights: u64::from_str_radix(f[3], 16).ok()?,
+                filter: f[5],
+                name: f[6],
+            })
+        })
+        .collect()
+}
+
+/// One look at the table; `services`: the running services init reports (name, uid, pid).
+fn check_once(table: &str, services: &[(String, u32, u32)]) -> Result<(), String> {
+    let rows = rows(table);
+    if let Some(row) = rows
+        .iter()
+        .find(|r| r.uid == 0 && !ROOT_ALLOWED.contains(&r.name))
+    {
+        return Err(format!("root process {} {} not allowed", row.pid, row.name));
+    }
+    for (name, _, pid) in services {
+        let (_, text) = SERVICES
+            .iter()
+            .find(|(n, _)| n == name)
+            .ok_or_else(|| format!("{name}: not a service of the run"))?;
+        let spec = ServiceSpec::parse(text, name).map_err(|e| format!("{name}: {e:?}"))?;
+        let row = rows
+            .iter()
+            .find(|r| r.pid == *pid)
+            .ok_or_else(|| format!("{name}: pid {pid} not in the table"))?;
+        let filter = spec
+            .confinement
+            .syscalls
+            .map_or("-".to_owned(), |p| p.filter().anzahl().to_string());
+        let file = (spec.confinement.uid.unwrap_or(0), spec.confinement.rights);
+        if (row.uid, row.rights, row.filter) != (file.0, file.1, filter.as_str()) {
+            return Err(format!(
+                "{name}: uid {} rights {:x} filter {}, its file {} {:x} {filter}",
+                row.uid, row.rights, row.filter, file.0, file.1
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the table (a service just started may still be its launcher: looks again for a while).
+pub fn check(admin: &Client) -> Result<(), String> {
+    let source = ultar_hal_system::SystemSource::running();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let Some(table) = source.kernel_rights_table() else {
+            return Ok(()); // not the Ultar kernel
+        };
+        let services = crate::running(admin);
+        let last = match check_once(&table, &services) {
+            Ok(()) => {
+                println!(
+                    "DIENSTE: rechte root only {ROOT_ALLOWED:?}, {} services as their files say",
+                    services.len()
+                );
+                return Ok(());
+            }
+            Err(what) => what,
+        };
+        if Instant::now() > deadline {
+            return Err(format!("rechte: {last}"));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TABLE: &str = "     pid    uid    gid rechte gruppe filter name\n\
+        7 0 0 1ffff 2 - dienstetest\n\
+        8 0 0 1ffff 2 - ultar-init\n\
+        9 802 802 0 2 330 ultar-logd\n";
+
+    #[test]
+    fn root_beyond_the_list_fails() {
+        assert!(check_once(TABLE, &[]).is_ok());
+        let more = format!("{TABLE}10 0 0 0 2 - ultar-netd\n");
+        assert!(check_once(&more, &[]).unwrap_err().contains("ultar-netd"));
+    }
+}

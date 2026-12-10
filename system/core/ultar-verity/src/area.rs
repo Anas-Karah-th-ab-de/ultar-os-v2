@@ -31,7 +31,8 @@ pub const EXT4_SB_OFFSET: u64 = 1024;
 pub const EXT4_SB_LEN: usize = 1024;
 
 /// End of the ext4 file system whose superblock is `sb` (the 1024 bytes at offset 1024), rounded
-/// up to [`BLOCK`]: where the header lies. `None` when `sb` is not an ext4 superblock.
+/// up to [`BLOCK`]: where the header lies. `None` when `sb` is not an ext4 superblock, or when the
+/// header behind that end would not fit below 2^64 bytes.
 pub fn data_bytes(sb: &[u8]) -> Option<u64> {
     if sb.len() < EXT4_SB_LEN || u16::from_le_bytes([sb[0x38], sb[0x39]]) != 0xEF53 {
         return None;
@@ -45,8 +46,12 @@ pub fn data_bytes(sb: &[u8]) -> Option<u64> {
     if le32(0x60) & 0x80 != 0 {
         blocks |= le32(0x150) << 32;
     }
-    let bytes = blocks.checked_mul(1024 << log)?;
-    bytes.checked_next_multiple_of(BLOCK as u64)
+    let bytes = blocks
+        .checked_mul(1024 << log)?
+        .checked_next_multiple_of(BLOCK as u64)?;
+    // the header follows: where it would end past 2^64, there is none (callers add HEADER)
+    bytes.checked_add(HEADER)?;
+    Some(bytes)
 }
 
 /// A parsed header: the bytes of `verity.conf` and, once signed, of `verity.sig`.

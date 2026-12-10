@@ -19,6 +19,8 @@ pub struct ListenArg {
     pub group: Option<u32>,
     /// The output channel of `ultar-init` (`--listen-output PATH`).
     pub output: bool,
+    /// Answers confirm requests (`--confirm` after the listener; SECURITY-AUDIT S-06).
+    pub confirm: bool,
 }
 
 /// The parsed command line.
@@ -92,6 +94,7 @@ fn listen(spec: &str) -> Result<ListenArg, ArgError> {
         mode: None,
         group: None,
         output: false,
+        confirm: false,
     })
 }
 
@@ -255,6 +258,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<DaemonCommand, Ar
             "--allow-all" => raw.allow_all = true,
             "--allow-root" => raw.allow_root = true,
             "--chain-key-create" => raw.chain_key_create = true,
+            // the output channel answers nothing
+            "--confirm" => match raw.listeners.last_mut() {
+                Some(last) if !last.output => last.confirm = true,
+                _ => return Err(ArgError::Arguments),
+            },
             name => {
                 let value = args.next().ok_or(ArgError::Arguments)?;
                 match name {
@@ -332,6 +340,7 @@ mod tests {
             mode: Some(0o666),
             group: Some(801),
             output: false,
+            confirm: false,
         };
         assert_eq!(full.listeners[0], first);
         let output = &full.listeners[2];
@@ -439,5 +448,19 @@ mod tests {
             parsed(&["--mode", "600", "--dir", "/d", "--listen", "/l=s"]),
             Err(ArgError::Arguments)
         );
+    }
+
+    #[test]
+    fn only_the_listener_named_before_it_confirms_and_never_the_output_channel() {
+        let both = words("--dir /d --listen /a=svc.a --listen /b=svc.b --confirm --mode 0660");
+        let confirms: Vec<bool> = both.listeners.iter().map(|l| l.confirm).collect();
+        assert_eq!(confirms, [false, true]);
+        assert_eq!(both.listeners[1].mode, Some(0o660));
+        for bad in [
+            &["--confirm", "--dir", "/d", "--listen", "/l=s"][..],
+            &["--dir", "/d", "--listen-output", "/o.sock", "--confirm"],
+        ] {
+            assert_eq!(parsed(bad), Err(ArgError::Arguments), "{bad:?}");
+        }
     }
 }

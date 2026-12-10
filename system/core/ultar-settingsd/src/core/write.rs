@@ -43,6 +43,9 @@ impl Core {
         if !self.capabilities.flags.contains_all(found.def.requires) {
             return Err(SettingsError::Unavailable);
         }
+        if !caller.may_write(found.def) {
+            return Err(SettingsError::NotPermitted);
+        }
         if found.def.risk == Risk::AdminOnly && !caller.admin {
             return Err(SettingsError::NotPermitted);
         }

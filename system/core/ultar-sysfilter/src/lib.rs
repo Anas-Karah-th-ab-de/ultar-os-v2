@@ -17,8 +17,10 @@
 //!
 //! Gesetzt wird der Filter über `prctl` mit den Ultar-Optionen [`PR_ULTAR_SYSCALLS_LIMIT`]
 //! (Bitfeld von [`BYTES`] Bytes), [`PR_ULTAR_SYSCALLS_PROFILE`] (Profilnummer) und gelesen mit
-//! [`PR_ULTAR_SYSCALLS_GET`]. Die Profile stehen in [`Profil`]; Starter (`ultar-launcher`) und
-//! Dienstverwalter (`ultar-init`, Feld `syscalls` der Dienstdatei) nennen sie beim Wort.
+//! [`PR_ULTAR_SYSCALLS_GET`]. Die Profile stehen in [`Profil`] (`app` für Apps und Dienste, `time`
+//! und `mount` für die zwei Dienste, die dazu genau eine Kernaufgabe haben); Starter
+//! (`ultar-launcher`) und Dienstverwalter (`ultar-init`, Feld `syscalls` der Dienstdatei) nennen sie
+//! beim Wort.
 //!
 //! Alles ist rein (keine Ein-/Ausgabe, keine Speicheranforderung, `no_std`) und auf dem Wirt getestet.
 #![cfg_attr(not(test), no_std)]
@@ -84,6 +86,16 @@ impl Filter {
         while n <= bis {
             self = self.mit(n);
             n += 1;
+        }
+        self
+    }
+
+    /// Erlaubt jede Nummer der Liste.
+    pub const fn mit_liste(mut self, liste: &[u16]) -> Filter {
+        let mut i = 0;
+        while i < liste.len() {
+            self = self.mit(liste[i] as u64);
+            i += 1;
         }
         self
     }
@@ -249,23 +261,50 @@ pub const APP_VERBOTEN: &[u16] = &[
     467, // open_tree_attr
 ];
 
-/// Die benannten Profile.
+/// Was das Profil [`Profil::Zeit`] über `app` hinaus erlaubt: die Uhr stellen.
+pub const ZEIT_DAZU: &[u16] = &[
+    227, // clock_settime
+];
+
+/// Was das Profil [`Profil::Einhaengen`] über `app` hinaus erlaubt: Datenträger ein- und aushängen.
+pub const EINHAENGEN_DAZU: &[u16] = &[
+    165, // mount
+    166, // umount2
+];
+
+/// Die benannten Profile. Ein Dienstprofil ist `app` und genau die Aufrufe aus [`APP_VERBOTEN`],
+/// die die eine Kernaufgabe des Dienstes braucht – sonst nichts (der Kern prüft dazu das Recht).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Profil {
     /// Standard für App-Zellen und Dienste ohne Kernaufgaben: jeder vergebene Linux-Aufruf außer
     /// [`APP_VERBOTEN`]. `clone3`, `statx`, `rseq` & Co. bleiben erlaubt – die C-Bibliothek nimmt
     /// ihren Rückfallweg nur bei `ENOSYS`, nicht bei `EPERM`.
     App,
+    /// `app` und [`ZEIT_DAZU`]: der Netzdienst, der die Uhr aus dem Netz stellt (Kern-Recht `set_time`).
+    Zeit,
+    /// `app` und [`EINHAENGEN_DAZU`]: der Dienst für Wechseldatenträger (Kern-Recht `mount`).
+    Einhaengen,
 }
 
 impl Profil {
     /// Alle Profile.
-    pub const ALLE: [Profil; 1] = [Profil::App];
+    pub const ALLE: [Profil; 3] = [Profil::App, Profil::Zeit, Profil::Einhaengen];
 
     /// Die Erlaubnisliste des Profils.
     pub const fn filter(self) -> Filter {
         match self {
             Profil::App => APP,
+            Profil::Zeit => APP.mit_liste(ZEIT_DAZU),
+            Profil::Einhaengen => APP.mit_liste(EINHAENGEN_DAZU),
+        }
+    }
+
+    /// Was das Profil über `app` hinaus erlaubt (bei `app` nichts).
+    pub const fn dazu(self) -> &'static [u16] {
+        match self {
+            Profil::App => &[],
+            Profil::Zeit => ZEIT_DAZU,
+            Profil::Einhaengen => EINHAENGEN_DAZU,
         }
     }
 
@@ -273,6 +312,8 @@ impl Profil {
     pub const fn nummer(self) -> u64 {
         match self {
             Profil::App => 1,
+            Profil::Zeit => 2,
+            Profil::Einhaengen => 3,
         }
     }
 
@@ -285,6 +326,8 @@ impl Profil {
     pub const fn wort(self) -> &'static str {
         match self {
             Profil::App => "app",
+            Profil::Zeit => "time",
+            Profil::Einhaengen => "mount",
         }
     }
 
@@ -402,10 +445,70 @@ mod tests {
     #[test]
     fn profilnamen() {
         assert_eq!(Profil::aus_wort("app"), Some(Profil::App));
-        assert_eq!(Profil::aus_wort("App"), None);
-        assert_eq!(Profil::aus_wort(""), None);
+        assert_eq!(Profil::aus_wort("time"), Some(Profil::Zeit));
+        assert_eq!(Profil::aus_wort("mount"), Some(Profil::Einhaengen));
+        for falsch in ["App", "", "zeit", "Mount", "all", "app "] {
+            assert_eq!(Profil::aus_wort(falsch), None, "{falsch}");
+        }
         assert_eq!(Profil::aus_nummer(1), Some(Profil::App));
+        assert_eq!(Profil::aus_nummer(2), Some(Profil::Zeit));
+        assert_eq!(Profil::aus_nummer(3), Some(Profil::Einhaengen));
         assert_eq!(Profil::aus_nummer(0), None);
-        assert_eq!(Profil::aus_nummer(2), None);
+        assert_eq!(Profil::aus_nummer(4), None);
+        // Wort und Nummer je Profil einmal, hin und zurück
+        for (i, p) in Profil::ALLE.iter().enumerate() {
+            assert_eq!(Profil::aus_wort(p.wort()), Some(*p));
+            assert_eq!(Profil::aus_nummer(p.nummer()), Some(*p));
+            for q in &Profil::ALLE[i + 1..] {
+                assert!(p.wort() != q.wort() && p.nummer() != q.nummer());
+            }
+        }
+    }
+
+    #[test]
+    fn dienstprofile_sind_app_und_genau_ihre_kernaufgabe() {
+        let app = Profil::App.filter();
+        assert!(Profil::App.dazu().is_empty());
+        for p in [Profil::Zeit, Profil::Einhaengen] {
+            let f = p.filter();
+            assert!(f.teil_von(&LINUX), "{p:?}");
+            assert!(app.teil_von(&f), "{p:?} enthält app");
+            assert!(!p.dazu().is_empty());
+            for nr in p.dazu() {
+                // nur, was app verbietet – sonst wäre die Ausnahme keine
+                assert!(APP_VERBOTEN.contains(nr), "{p:?}: {nr}");
+                assert!(f.erlaubt(*nr as u64), "{p:?}: {nr}");
+            }
+            assert_eq!(f.anzahl(), app.anzahl() + p.dazu().len() as u32, "{p:?}");
+            // alles andere aus der Verbotsliste bleibt verboten
+            for nr in APP_VERBOTEN.iter().filter(|n| !p.dazu().contains(n)) {
+                assert!(!f.erlaubt(*nr as u64), "{p:?}: {nr}");
+            }
+        }
+        // die Uhr: nur clock_settime, nicht settimeofday/adjtimex/clock_adjtime
+        let zeit = Profil::Zeit.filter();
+        assert!(zeit.erlaubt(227));
+        for nr in [164u64, 159, 305, 165, 166] {
+            assert!(!zeit.erlaubt(nr), "{nr}");
+        }
+        // Einhängen: mount und umount2, nichts von Zellen (pivot_root, chroot, unshare, setns) oder der Uhr
+        let ein = Profil::Einhaengen.filter();
+        assert!(ein.erlaubt(165) && ein.erlaubt(166));
+        for nr in [155u64, 161, 272, 308, 227, 428, 429, 430, 432, 442] {
+            assert!(!ein.erlaubt(nr), "{nr}");
+        }
+    }
+
+    #[test]
+    fn ein_dienstprofil_erweitert_keinen_engeren_filter() {
+        let app = Profil::App.filter();
+        // ein Prozess unter app bekommt durch ein Dienstprofil nichts dazu
+        assert_eq!(profil_anwenden(Some(&app), Profil::Zeit), app);
+        assert_eq!(profil_anwenden(Some(&app), Profil::Einhaengen), app);
+        // zwei Dienstprofile nacheinander: nur, was beide erlauben
+        let zeit = profil_anwenden(None, Profil::Zeit);
+        assert_eq!(profil_anwenden(Some(&zeit), Profil::Einhaengen), app);
+        // eine App-Zelle unter einem Dienst mit Dienstprofil: app
+        assert_eq!(profil_anwenden(Some(&zeit), Profil::App), app);
     }
 }

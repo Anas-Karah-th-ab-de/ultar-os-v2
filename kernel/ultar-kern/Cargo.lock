@@ -523,6 +523,10 @@ name = "ultar-ext4"
 version = "0.9.5"
 
 [[package]]
+name = "ultar-firewall"
+version = "0.9.5"
+
+[[package]]
 name = "ultar-intel-display"
 version = "0.9.5"
 
@@ -559,6 +563,7 @@ dependencies = [
  "ultar-dl3",
  "ultar-exfat",
  "ultar-ext4",
+ "ultar-firewall",
  "ultar-intel-display",
  "ultar-intel-gt",
  "ultar-intel-npu",

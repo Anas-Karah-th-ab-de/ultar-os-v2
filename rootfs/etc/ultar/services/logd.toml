@@ -24,6 +24,8 @@
 # user 802) in its own directory, apart from the log (an exported or copied
 # log never takes the key along); the chain is then HMAC-SHA-256. Checking
 # by hand, as root: ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key
+# Anchor (S-06): `ulog head` with the same key prints a line to keep outside the device;
+# `ulog verify ... --anchor SEQ:LINK` later shows a history rewritten or cut back below it.
 exec = "/usr/bin/ultar-logd"
 args = [
     "--dir", "/data/ultar/log",
@@ -52,11 +54,13 @@ args = [
     "--listen", "/run/ultar/log/camerad.sock=system.camerad", "--mode", "0660", "--group", "846",
     "--listen", "/run/ultar/log/contactsd.sock=system.contactsd", "--mode", "0660", "--group", "847",
     "--listen", "/run/ultar/log/mesh.sock=system.mesh", "--mode", "0660", "--group", "833",
-    "--listen", "/run/ultar/log/agentd.sock=system.agentd", "--mode", "0660", "--group", "834",
+    # The helper waits for each change's record until it is stored, synced and chained
+    # (SECURITY-AUDIT S-06): only this socket answers confirm requests (each costs a sync).
+    "--listen", "/run/ultar/log/agentd.sock=system.agentd", "--mode", "0660", "--group", "834", "--confirm",
     "--listen", "/run/ultar/log/voiced.sock=system.voiced", "--mode", "0660", "--group", "842",
     "--listen", "/run/ultar/log/llmbus.sock=system.llmbus", "--mode", "0660", "--group", "835",
     "--listen", "/run/ultar/log/llmcloud.sock=system.llmcloud", "--mode", "0660", "--group", "837",
-    # The update service (root, group 841).
+    # The update service (its own user and group 841).
     "--listen", "/run/ultar/log/updated.sock=system.updated", "--mode", "0660", "--group", "841",
     # Standard output and error of the services, from ultar-init (root).
     "--listen-output", "/run/ultar/log/init.sock", "--mode", "0600",

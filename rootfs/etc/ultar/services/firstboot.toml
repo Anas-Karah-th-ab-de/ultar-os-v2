@@ -5,7 +5,10 @@
 # become values in the settings service's store (/data/ultar/settings, adopted
 # by settingsd when it starts) and edition + components the selection record
 # /data/ultar/install/selection.toml for the Store; the PC's public SSH key (optional) goes
-# into the developer access, /data/ultar/entwickler/authorized_keys (ultar-sshd). Then the
+# into the developer access, /data/ultar/entwickler/authorized_keys (ultar-sshd), folder and file
+# owned by the switch's user 850 (0700/0600, the one owner the kernel and ultar-sshd accept). The
+# key does not switch the access on; only the server edition with a key gets the switch `an`
+# (SECURITY-AUDIT S-03; the kernel starts the access from the next start on). Then the
 # record is wiped.
 # Every later start finds no record and ends at once. authd and settingsd start
 # after it (installation image, tools/vm/make-vmware.sh).
@@ -15,18 +18,22 @@ args = [
     "--auth-dir", "/data/ultar/auth", "--owner", "813",
     "--settings-dir", "/data/ultar/settings",
     "--install-dir", "/data/ultar/install",
-    "--developer-dir", "/data/ultar/entwickler",
+    "--developer-dir", "/data/ultar/entwickler", "--developer-owner", "850",
 ]
 oneshot = true
 console = true
 # Identity and rights:
 # root: reads and wipes the installer's answers record in the raw partition ULTAR-BOOTCTL and hands the first account file to authd (owner 813), once at the first start of an installed system
-# root-why: the Ultar kernel opens the raw A/B nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check
+# root-why: the Ultar kernel opens the raw A/B nodes only for effective uid 0 or the updater's user 841, each with raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check
 # root-until: the kernel gates ULTAR-BOOTCTL by a group or a right of its own and authd adopts its account file from a hand-over directory; then a user of its own without file_admin
 # right raw_device: the answers record in ULTAR-BOOTCTL, read and wiped.
-# right file_admin: the account file's owner (authd, 813); the settings store
-# may already belong to settingsd (803) after an interrupted first start.
+# right file_admin: the account file's owner (authd, 813), the developer folder's
+# owner (850); the settings store may already belong to settingsd (803) after an
+# interrupted first start.
 rights = ["raw_device", "file_admin"]
+# System call filter of the Ultar kernel (S4): profile app – reading and wiping the record, writing and
+# handing files over (chown) need nothing it refuses.
+syscalls = "app"
 dirs = ["/data/ultar/auth"]
 
 [cgroup]

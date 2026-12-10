@@ -1,0 +1,16 @@
+[package]
+name = "ultar-firewall"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Regeln der Brandmauer des Ultar-Kerns als reine Logik: Regeldatei lesen, eingehend standardmäßig alles zu (Ports auch nur für einen Benutzer), ausgehende Sperren - no_std, ohne Netzzugriff"
+
+[lib]
+name = "ultar_firewall"
+path = "src/lib.rs"
+
+[dependencies]
+
+# eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
+[workspace]

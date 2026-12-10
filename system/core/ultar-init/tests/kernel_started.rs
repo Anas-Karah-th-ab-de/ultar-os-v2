@@ -1,7 +1,8 @@
 //! Programs the Ultar kernel starts itself – outside `ultar-init` and so outside the service
 //! files and their allow-list (`shipped_services.rs`). Each of them starts as root with every
-//! kernel right (`Isolation::initial`), so each stands here with the condition under which
-//! it starts and the reason it may. The test reads the kernel's sources: a start that is not
+//! kernel right (`Isolation::host`) – except ultar-init, which starts with the fixed set of
+//! `init_rights.rs`, and the developer access with `Rights::DEVELOPER` – so each stands here with
+//! the condition under which it starts and the reason it may. The test reads the kernel's sources: a start that is not
 //! listed, a listed one that is gone, a new way to start a program, or the developer access
 //! without its switch fails it.
 
@@ -35,7 +36,7 @@ const KERNEL_STARTED: [Started; 5] = [
         times: 2,
         program: "ultar-init as PID 1",
         when: "an installed system whose /etc/ultar/session says init (init_starten, also after an installation), or the console command init while the console is open",
-        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it is the one program that must hold every right",
+        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it holds every right a service keeps and the ones it needs itself (Rights::INIT, tests/init_rights.rs) - not load_driver",
     },
     Started {
         file: "shell.rs",
@@ -50,8 +51,8 @@ const KERNEL_STARTED: [Started; 5] = [
         call: "spawn_hintergrund",
         times: 1,
         program: "ultar-sshd, the developer access (port 2222, keys only)",
-        when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image or /data/ultar/entwickler/an, and no .../aus; the program listens only once a key is allowed",
-        why: "the developer's root shell by design: its sessions load drivers, write the kernel partition and restart the machine, and rights only shrink, so the listener holds what a session needs; a shipped system has no switch and starts nothing",
+        when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image, or /data/ultar/entwickler/an in the sealed folder (a real folder of user 850, 0700: fs::developer_dir_sealed), and no .../aus; the port opens for the listener's user only (offen PORT nutzer 0); the program listens only once a key is allowed",
+        why: "root with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03): it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
     },
     Started {
         file: "ferntest.rs",
@@ -169,6 +170,10 @@ fn the_developer_access_starts_only_behind_its_switch() {
     let gate = body.find("if !an {\n        return;\n    }");
     let spawn = body.find("proc::spawn_hintergrund(");
     let port = body.find("firewall::befehl(");
+    // the listener's rights and the port only for its user (SECURITY-AUDIT S-03)
+    assert!(body.contains("crate::isolation::rights::Rights::DEVELOPER)"));
+    assert!(body.contains("\"offen {port} nutzer 0\""));
+    assert!(body.contains(".filter(|_| crate::fs::developer_dir_sealed())"));
     assert!(
         switch.is_some() && gate.is_some(),
         "the switch is not asked"
@@ -177,10 +182,21 @@ fn the_developer_access_starts_only_behind_its_switch() {
         gate < port && gate < spawn && spawn.is_some() && port.is_some(),
         "port or program before the switch"
     );
-    // the switch itself: on by a file of the image or of the data partition, off wins
+    // the switch itself: on by a file of the image or of the sealed folder on the data partition,
+    // off wins
     let fs = read("fs.rs");
     assert!(fs.contains(
-        "stat(\"/data/ultar/entwickler/aus\").is_none() && (stat(\"/etc/ultar/entwickler\").is_some() || stat(\"/data/ultar/entwickler/an\").is_some())"
+        "stat(\"/data/ultar/entwickler/aus\").is_none() && (stat(\"/etc/ultar/entwickler\").is_some() || (stat(\"/data/ultar/entwickler/an\").is_some() && developer_dir_sealed()))"
+    ));
+    // sealed: a real folder of the switch's user 850 (ids.toml `sshd`), no bits for group or others
+    assert!(fs.contains("pub const DEVELOPER_OWNER: u32 = 850;"));
+    assert!(fs.contains(
+        "a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0"
+    ));
+    // the set itself: three rights, the one the server keeps (ultar-sshd sitzung.rs DIENST_RECHTE)
+    let rights = read("isolation/rights.rs");
+    assert!(rights.contains(
+        "pub const DEVELOPER: Rights = Rights(Rights::KILL_ANY.0 | Rights::SET_ID.0 | Rights::FILE_ADMIN.0);"
     ));
     // the laboratory's record loop is not part of a shipped kernel
     let main = read("main.rs");

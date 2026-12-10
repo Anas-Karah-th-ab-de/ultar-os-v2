@@ -131,7 +131,7 @@ pub fn decide(f: &Facts<'_>) -> Decision {
     let geometry_ok = match (f.data_bytes, Geometry::new(c.data_blocks)) {
         (Some(d), Some(g)) => {
             c.data_blocks.checked_mul(BLOCK as u64) == Some(d)
-                && c.hash_offset == d + HEADER
+                && d.checked_add(HEADER) == Some(c.hash_offset)
                 && c.hash_offset
                     .checked_add(g.tree_bytes())
                     .is_some_and(|end| end <= f.part_bytes)

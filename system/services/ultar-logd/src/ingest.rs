@@ -12,6 +12,13 @@
 //! either fixed per listener (the socket file's owner and mode decide who
 //! reaches it) or the identity the kernel credentials of the connection
 //! map to; a peer that cannot be identified is disconnected.
+//!
+//! A listener started with `--confirm` ([`ListenerSpec::confirm`]) also takes confirm requests
+//! (`ultar_service::log::confirm`, SECURITY-AUDIT S-06): the reader waits until the engine
+//! stored the record – chained, synced, named by the head file – and answers on the same
+//! connection with its position and link, or "not stored" (refused by the rate limit or the
+//! queue, malformed, the disk down, no answer within [`ANSWER_WAIT`]). Only listeners of
+//! writers that need it confirm: every confirm costs a sync of the disk.
 
 pub use crate::delivery::{Counts, Delivery, Sink};
 use crate::share::Share;
@@ -21,8 +28,11 @@ use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
+use ultar_service::log::confirm::{decode_request, encode_reply, Reply, WIRE_VERSION_CONFIRM};
 use ultar_service::log::output;
 use ultar_service::log::wire::{decode_body, FrameReader};
 use ultar_service::log::{Clock, MonotonicClock, RateLimit, TokenBucket};
@@ -45,6 +55,10 @@ pub enum SourceNames {
 
 /// Source name of the peer of an output listener.
 pub const OUTPUT_PEER: &str = "system.init";
+/// Longest wait of a reader for the engine's answer to a confirm request.
+pub const ANSWER_WAIT: Duration = Duration::from_secs(10);
+/// Longest wait for a writer to take an answer off its socket.
+const ANSWER_WRITE: Duration = Duration::from_secs(1);
 
 /// One ingestion socket.
 #[derive(Clone)]
@@ -57,6 +71,29 @@ pub struct ListenerSpec {
     pub mode: Option<u32>,
     /// Group the socket file is handed to before its mode is set.
     pub group: Option<u32>,
+    /// Takes confirm requests and answers them (`--confirm`; not on the output channel).
+    pub confirm: bool,
+}
+
+/// What the peers of a listener send.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Feed {
+    /// Records.
+    Records,
+    /// Records, and confirm requests that are answered.
+    Confirmed,
+    /// Lines of output of `ultar-init`'s services.
+    Output,
+}
+
+impl Feed {
+    fn of(spec: &ListenerSpec) -> Self {
+        match (&spec.names, spec.confirm) {
+            (SourceNames::Output, _) => Self::Output,
+            (_, true) => Self::Confirmed,
+            (_, false) => Self::Records,
+        }
+    }
 }
 
 /// Bounds of the ingestion side.
@@ -231,19 +268,21 @@ fn reject(shared: &Shared, queue: &Queue) {
     }
 }
 
-/// Turns one frame body into a delivery. `None`: counted, nothing to
-/// deliver; `Some(None)`: the service stops while the source waits for its
-/// share.
+/// Turns one frame body into a delivery; `answer` takes the engine's answer to a confirm
+/// request. `None`: counted, nothing to deliver; `Some(None)`: the service stops while the
+/// source waits for its share.
 fn make_delivery(
     shared: &Shared,
-    (service, share, output): Source<'_>,
+    (service, share, feed): Source<'_>,
     body: &[u8],
     backlog: &mut Counts,
+    answer: Option<SyncSender<Reply>>,
 ) -> Option<Option<Delivery>> {
-    let content = if output {
-        output::decode_body(body).ok().map(Content::Line)
-    } else {
-        decode_body(body).ok().map(Content::Record)
+    let output = feed == Feed::Output;
+    let content = match feed {
+        Feed::Output => output::decode_body(body).ok().map(Content::Line),
+        Feed::Confirmed => decode_request(body).ok().map(|(r, _)| Content::Record(r)),
+        Feed::Records => decode_body(body).ok().map(Content::Record),
     };
     let Some(content) = content else {
         backlog.malformed += 1;
@@ -266,13 +305,38 @@ fn make_delivery(
             service: service.to_owned(),
             record,
             ticket,
+            answer,
         },
     }))
 }
 
 /// The peer of a connection: its source name, its share of the queue,
-/// and whether it is the output channel of `ultar-init`.
-type Source<'a> = (&'a str, &'a Share, bool);
+/// and what it sends.
+type Source<'a> = (&'a str, &'a Share, Feed);
+
+/// A place for the engine's answer when `body` is a confirm request on a listener that
+/// confirms: the sender goes with the delivery, the receiver waits in the reader.
+fn answer_place(feed: Feed, body: &[u8]) -> (Option<SyncSender<Reply>>, Option<Receiver<Reply>>) {
+    if feed != Feed::Confirmed || body.first() != Some(&WIRE_VERSION_CONFIRM) {
+        return (None, None);
+    }
+    let (sender, receiver) = sync_channel(1);
+    (Some(sender), Some(receiver))
+}
+
+/// Answers the confirm requests of one read, in their order: what the engine said, or "not
+/// stored" when it did not take the record or did not answer within [`ANSWER_WAIT`] (for all
+/// of them together). `false`: the writer does not take the answers (hang up).
+fn answer(mut stream: &UnixStream, waiting: &mut Vec<Receiver<Reply>>) -> bool {
+    let until = std::time::Instant::now() + ANSWER_WAIT;
+    let mut out = Vec::new();
+    for receiver in waiting.drain(..) {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        let reply = receiver.recv_timeout(left).unwrap_or(Reply::Refused);
+        out.extend(encode_reply(&reply));
+    }
+    out.is_empty() || std::io::Write::write_all(&mut stream, &out).is_ok()
+}
 
 /// What a frame carried.
 enum Content {
@@ -286,13 +350,17 @@ fn read_connection(shared: &Shared, mut stream: UnixStream, source: Source<'_>, 
     let mut backlog = Counts::default();
     let mut buffer = [0u8; 4096];
     let mut gone = false;
+    let mut waiting = Vec::new();
+    let _ = stream.set_write_timeout(Some(ANSWER_WRITE));
     while !gone {
         let read = match stream.read(&mut buffer) {
             Ok(0) | Err(_) => break,
             Ok(read) => read,
         };
         let framing = frames.push(&buffer[..read], |body| {
-            let Some(made) = make_delivery(shared, source, body, &mut backlog) else {
+            let (sender, receiver) = answer_place(source.2, body);
+            waiting.extend(receiver);
+            let Some(made) = make_delivery(shared, source, body, &mut backlog, sender) else {
                 return;
             };
             let Some(delivery) = made else {
@@ -311,13 +379,14 @@ fn read_connection(shared: &Shared, mut stream: UnixStream, source: Source<'_>, 
             let _ = report(shared, source, &mut backlog, queue);
             break;
         }
+        gone |= !answer(&stream, &mut waiting);
         gone |= report(shared, source, &mut backlog, queue).is_err();
     }
     let _ = report(shared, source, &mut backlog, queue);
     let _ = stream.shutdown(Shutdown::Both);
 }
 
-fn serve_peer(shared: &Arc<Shared>, stream: UnixStream, names: &SourceNames, queue: &Queue) {
+fn serve_peer(shared: &Arc<Shared>, stream: UnixStream, (names, feed): Kind<'_>, queue: &Queue) {
     let service = match names {
         SourceNames::Fixed(name) => Some(name.clone()),
         SourceNames::Credentials(map) => map
@@ -335,25 +404,27 @@ fn serve_peer(shared: &Arc<Shared>, stream: UnixStream, names: &SourceNames, que
         return;
     };
     let queue = queue.clone();
-    let output = matches!(names, SourceNames::Output);
     // If the thread cannot be created the closure is dropped: the slot is
     // freed and the connection closed.
     let _ = thread::Builder::new()
         .name("ultar-logd-conn".into())
         .stack_size(96 * 1024)
         .spawn(move || {
-            read_connection(&slot.shared, stream, (&service, &share, output), &queue);
+            read_connection(&slot.shared, stream, (&service, &share, feed), &queue);
             drop(slot);
         });
 }
 
-fn accept_loop(shared: &Arc<Shared>, listener: &UnixListener, names: &SourceNames, queue: &Queue) {
+/// Who the peers of a listener are and what they send.
+type Kind<'a> = (&'a SourceNames, Feed);
+
+fn accept_loop(shared: &Arc<Shared>, listener: &UnixListener, kind: Kind<'_>, queue: &Queue) {
     for incoming in listener.incoming() {
         if shared.stopping.load(Ordering::SeqCst) {
             return;
         }
         if let Ok(stream) = incoming {
-            serve_peer(shared, stream, names, queue);
+            serve_peer(shared, stream, kind, queue);
         }
     }
 }
@@ -392,9 +463,10 @@ impl Ingest {
             let listener = bind_listener_for(&spec.path, spec.mode, spec.group)?;
             ingest.paths.push(spec.path.clone());
             let (shared, names, queue) = (ingest.shared.clone(), spec.names.clone(), queue.clone());
+            let feed = Feed::of(spec);
             let acceptor = thread::Builder::new()
                 .name("ultar-logd-accept".into())
-                .spawn(move || accept_loop(&shared, &listener, &names, &queue))
+                .spawn(move || accept_loop(&shared, &listener, (&names, feed), &queue))
                 .map_err(BindError::Io)?;
             ingest.acceptors.push(acceptor);
         }

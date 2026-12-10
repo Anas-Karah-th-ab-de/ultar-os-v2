@@ -565,3 +565,29 @@ fn the_helper_and_nobody_else_calls_the_office_service() {
         }
     }
 }
+
+/// The helper reaches the settings only as a caller without administrator rights: no
+/// `settings.admin` (the pseudo method that marks an administrator), no undo or history, no
+/// displays. Which settings it may change at all, the settings service decides
+/// (`ultar-settingsd` `Caller::may_write`: never `assistant.*`, never a right per app or device;
+/// S-04, plan 5.2).
+#[test]
+fn the_helper_is_no_settings_administrator() {
+    let policy = policy();
+    let helper = id("system.agentd");
+    for method in ["list", "get", "set"] {
+        assert!(policy.may_call(&helper, "settings", method), "{method}");
+    }
+    for method in [
+        "admin",
+        "undo",
+        "history",
+        "set_displays",
+        "reset_all",
+        "export",
+        "import",
+    ] {
+        assert!(!policy.may_call(&helper, "settings", method), "{method}");
+    }
+    assert!(!policy.may_register(&helper, "settings"));
+}

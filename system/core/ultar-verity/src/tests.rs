@@ -490,6 +490,16 @@ fn ext4_superblock_locator() {
         area::data_bytes(&sb),
         Some(((1u64 << 32) + 1001) * 1024 + 3 * 1024)
     );
+    // 2^54 - 4 blocks of 1 KiB end 4 KiB below 2^64: no header fits behind them (found while
+    // writing the fuzz target `verity`, tools/fuzz – `d + HEADER` overflowed in the callers)
+    sb[0x04..0x08].copy_from_slice(&0xFFFF_FFFCu32.to_le_bytes());
+    sb[0x150..0x154].copy_from_slice(&0x003F_FFFFu32.to_le_bytes());
+    assert_eq!(area::data_bytes(&sb), None);
+    sb[0x150..0x154].copy_from_slice(&0x003F_FFFEu32.to_le_bytes());
+    assert_eq!(
+        area::data_bytes(&sb),
+        Some(u64::MAX - (1 << 32) * 1024 - 4095)
+    );
 }
 
 #[test]

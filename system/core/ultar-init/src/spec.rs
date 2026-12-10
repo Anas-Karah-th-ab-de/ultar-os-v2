@@ -18,7 +18,7 @@
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
 //! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
-//! | `syscalls` | system call filter profile of the Ultar kernel (`app`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
+//! | `syscalls` | system call filter profile of the Ultar kernel (`app`; `time`/`mount` add the one call of the right `set_time`/`mount`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
 //! | `notify` | started only when it reports `READY` | `false` |
 //! | `start_timeout_ms`, `stop_timeout_ms` | deadlines for readiness and for a stop | 10 s, `shutdown_grace_ms` |
 

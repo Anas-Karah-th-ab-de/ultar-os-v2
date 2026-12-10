@@ -1,6 +1,6 @@
 # Pre-Production-Behebungsplan Ultar OS
 
-Stand: 10.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`; 0.2 und Phase 4 gegen `cdedb26a`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
+Stand: 10.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`; 0.2 und Phase 4 gegen `cdedb26a`; Phasen 5 und 6: Zweig `claude/project-thread-xyrk2o` auf `main` `1160dabf`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
 
 Reihenfolge nach Risiko und Abhängigkeit. Jede Aufgabe ist erst erledigt, wenn ihr Nachweis automatisiert in der CI
 läuft (Spalte „Nachweis“) und das Kriterium in `PRE-PRODUCTION-READINESS.md` auf `PASS` steht. Offene Einzelpunkte
@@ -65,23 +65,29 @@ Stand 09.12.2026: Phasen 4–6 offen. Am Code geprüft: seit `f099985d5` (07.12.
 
 ## Phase 5 – System-, Netz- und KI-Sicherheit (P1)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 5.1 | Entwicklerzugang: Server standardmäßig aus, Sitzung ohne volle Rechte, Ordnerbesitz festschreiben, Timeout | S-03 | `ssh-e2e.sh` prüft uid/Rechte und Voreinstellung | Claude |
-| 5.2 | settingsd/busd verweigern `system.agentd` Schreiben auf `assistant.*` | S-04 | Busd-Policy-Test + agentd-Test | Claude |
-| 5.3 | Verbund-Anfragen als „von außen“, Sperrzustand vom Gerät, Herkunft ins Audit | S-05 | `tests/injection.rs` Fall Verbund | Claude |
-| 5.4 | Audit: Bestätigung erst nach geschriebenem Kettenglied; QEMU-Test agentd + logd; Kettenkopf extern sichern | S-06 | QEMU-Test, `ulog verify` | Claude |
-| 5.5 | Rücknahme für Aktionen der Stufe „Changes“; Abläufe als „von außen“ | S-13 | agentd-Tests | Claude |
-| 5.6 | root-Dienste abbauen und Filterprofile (S1/S4) für Dienste mit Netzkontakt | S-09 | Test „nur begründete uid-0-Prozesse“ in CI | Claude |
-| 5.7 | Firewall: Unit-Tests, `angriff-test.sh` in CI, Port 47810 nur bei `mesh.enabled`, ausgehende Regeln | S-10 | CI | Claude |
+Stand 10.12.2026: alle Punkte **umgesetzt** im Zweig `claude/project-thread-xyrk2o` (Entscheidungen ohne Rückfrage nach
+Anweisung des Inhabers, „beste Sicherheit, dann Leistung“; Begründung im jeweiligen Fachdokument). Belegt sind Host-Tests
+(Linux, 10.12.); die QEMU-Nachweise laufen mit der CI des PR – bis dahin bleibt jede Zeile „umgesetzt“, nicht „erledigt“.
+
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 10.12. |
+|---|---|---|---|---|---|
+| 5.1 | Entwicklerzugang: Server standardmäßig aus, Sitzung ohne volle Rechte, Ordnerbesitz festschreiben, Timeout | S-03 | `ssh-e2e.sh` prüft uid/Rechte und Voreinstellung | Claude | umgesetzt: Sitzungen als uid 851 ohne Kern-Rechte, Dienst nur `Rights::DEVELOPER` (0x308), Port nur für uid 0 (`offen … nutzer 0`), ein Ordnerbesitzer (850, 0700), Fristen 30 s/15 min, `ultar.entwickler=1` gestrichen, kein Abbild schaltet ein (`integration/ssh.md`); `ssh-e2e.sh` erweitert – CI ausstehend; Rest: Vor-Anmelde-Teil noch mit 0x308 |
+| 5.2 | settingsd/busd verweigern `system.agentd` Schreiben auf `assistant.*` | S-04 | Busd-Policy-Test + agentd-Test | Claude | umgesetzt: `ultar-settingsd` `Caller::may_write` – der Helfer ändert nie Panel `assistant`, `assistant.*` und keine Einstellung je App/Gerät, auch nicht als Verwalter; Busd-Test „kein Settings-Verwalter“ (Linux 10.12.) |
+| 5.3 | Verbund-Anfragen als „von außen“, Sperrzustand vom Gerät, Herkunft ins Audit | S-05 | `tests/injection.rs` Fall Verbund | Claude | umgesetzt: Herkunft `mesh` = von außen ab dem ersten Schritt; Sperrzustand nur vom Sperrbildschirm (`lock.state`), unbekannt zählt für Verbund/Sprache als gesperrt; Herkunft, `locked`, `outside` im Audit (`integration/ultar-agentd.md`; Linux 10.12.) |
+| 5.4 | Audit: Bestätigung erst nach geschriebenem Kettenglied; QEMU-Test agentd + logd; Kettenkopf extern sichern | S-06 | QEMU-Test, `ulog verify` | Claude | umgesetzt: logd bestätigt erst nach Verkettung + fsync (`--confirm`, nur Helfer-Sockel); `ulog head`/`ulog verify --anchor`; Test mit echtem logd (Linux 10.12.), `dienstetest` Schritt `confirmed_log` – CI ausstehend; Rest: Transport des Ankers nach außen von Hand |
+| 5.5 | Rücknahme für Aktionen der Stufe „Changes“; Abläufe als „von außen“ | S-13 | agentd-Tests | Claude | umgesetzt: `agent.undo` (nur Shell/Settings) für Änderungen mit bekanntem Gegenteil, 30 min im Speicher, nur wenn der Zustand unverändert ist; Abläufe laufen als „von außen“ (`tests/undo.rs`, Linux 10.12.); Rest: Knopf „Rückgängig“ in der Oberfläche |
+| 5.6 | root-Dienste abbauen und Filterprofile (S1/S4) für Dienste mit Netzkontakt | S-09 | Test „nur begründete uid-0-Prozesse“ in CI | Claude | umgesetzt: `updated` als 841, `verbund` als 852; root nur `ident`, `firstboot` (begründet); Filter für jeden Netzdienst, neue Profile `time`, `mount` (`ROADMAP-SECURITY.md` „Stand 7.2“); Host-Test `shipped_services.rs`, QEMU `dienste-e2e`/`init-e2e` prüfen uid 0 – CI ausstehend |
+| 5.7 | Firewall: Unit-Tests, `angriff-test.sh` in CI, Port 47810 nur bei `mesh.enabled`, ausgehende Regeln | S-10 | CI | Claude | umgesetzt: Regeln als Kiste `drivers/kernel/firewall` (20 Host-Tests in `ci.sh`), `offen 47810 nutzer 833` (nur offen, solange der Verbund lauscht), ausgehende Sperren `sperre …`, Loopback-Rahmen von der Karte verworfen, `angriff-test.sh` in `ci.sh` (`integration/kernel-isolation.md`) – QEMU-Teil CI ausstehend |
 
 ## Phase 6 – Verifikation und Release-Reife (P1)
 
-| # | Aufgabe | Befund | Nachweis | Wer |
-|---|---|---|---|---|
-| 6.1 | Abdeckungsgesteuertes Fuzzing: `cargo-fuzz` für Parser (ext4, FAT, Pakete, Netz), sysfuzz mit Rechten | K-10 | Fuzz-Job mit Korpus | Claude |
-| 6.2 | Reproduzierbarkeit auf Systemabbild und zweiten Builder ausdehnen | S-14 | Job `reproducible` vergleicht Abbild | Claude |
-| 6.3 | Init mit minimalem Rechtesatz | K-11 | Test | Claude |
+Stand 10.12.2026: alle Punkte **umgesetzt** im selben Zweig wie Phase 5; CI ausstehend.
+
+| # | Aufgabe | Befund | Nachweis | Wer | Stand 10.12. |
+|---|---|---|---|---|---|
+| 6.1 | Abdeckungsgesteuertes Fuzzing: `cargo-fuzz` für Parser (ext4, FAT, Pakete, Netz), sysfuzz mit Rechten | K-10 | Fuzz-Job mit Korpus | Claude | umgesetzt: `tools/fuzz` (8 Ziele: Kern-ext4, exFAT, NTFS, LVM, Lader, Verity, Pakete, Netzprotokolle), Job `fuzz` mit Korpus-Cache und Artefakt; 7 Parser-Fehler behoben (ext4 ×3, NTFS ×2, LVM, Verity); `sysfuzz` zusätzlich als root mit Rechten (`integration/ci.md`); Rest: FAT32 des Kerns nicht host-baubar |
+| 6.2 | Reproduzierbarkeit auf Systemabbild und zweiten Builder ausdehnen | S-14 | Job `reproducible` vergleicht Abbild | Claude | umgesetzt: Jobs `reproducible-image` (zwei getrennte Runner, dazu Kern/Lader auf 22.04) und `reproducible-image-compare`; `make-vmware.sh` ohne Abhängigkeit vom Baurechner (`integration/release.md`); lokal 223/223 gleich mit Platzhalter-Programmen – voller Lauf CI ausstehend |
+| 6.3 | Init mit minimalem Rechtesatz | K-11 | Test | Claude | umgesetzt: PID 1 startet mit `Rights::INIT` (alle außer `load_driver`), Test `init_rights.rs` (Linux 10.12.), `RECHTETEST-INIT` in QEMU – CI ausstehend; mehr lässt sich nicht streichen, solange Init die Rechte aller Dienste weitergibt |
 
 ## Phase 7 – Freigabe
 

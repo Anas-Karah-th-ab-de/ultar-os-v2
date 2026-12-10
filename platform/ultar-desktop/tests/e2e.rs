@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::auth::{
     Outcome as AuthOutcome, UserInfo, Users, UsersReply, Verify, VerifyReply, SERVICE as AUTH,
 };
-use ultar_bus::messages::lock::Lock;
+use ultar_bus::messages::lock::{Lock, LockStatus};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::keymap::Layout;
@@ -234,6 +234,20 @@ fn lock_through_the_bus_and_survive_a_dying_shell(w: &mut World) {
     );
 }
 
+/// The lock screen told the bus (`lock.state`, retained) that the session is `locked` – what the
+/// helper and voice control follow (SECURITY-AUDIT S-05).
+fn lock_state_says(w: &mut World, locked: bool) {
+    let follower = Client::connect(&w.bus, ClientOptions::named("helper")).unwrap();
+    let said = follower.subscribe::<LockStatus>().unwrap();
+    let mut last = None;
+    w.until("lock.state", |_| {
+        last = std::iter::from_fn(|| said.try_recv().ok().flatten())
+            .last()
+            .or(last);
+        last == Some(LockStatus { locked })
+    });
+}
+
 /// Has the lock screen program said hello to the compositor?
 fn lock_client(c: &mut Compositor) -> bool {
     c.state
@@ -288,6 +302,7 @@ fn locked_session_keeps_input_from_apps_and_only_the_password_unlocks() {
     lock_through_the_bus_and_survive_a_dying_shell(&mut w);
     w.pump(50);
     assert!(w.comp.state.locked());
+    lock_state_says(&mut w, true);
     // Keys while locked: the cover, then a wrong password.
     w.key(57);
     w.type_text(&FALSCH);
@@ -317,6 +332,7 @@ fn locked_session_keeps_input_from_apps_and_only_the_password_unlocks() {
     w.type_text(&GEHEIM1);
     w.key(ENTER);
     w.until("unlocked", |c| !c.state.locked());
+    lock_state_says(&mut w, false);
     // Now the app gets keys again.
     w.until("app has the focus", |c| c.state.focus.is_some());
     w.key(30);

@@ -214,8 +214,9 @@ impl Group {
             }
             next = p.start.checked_add(p.count)?;
             let (from, len, to) = (sectors(p.start)?, sectors(p.count)?, first_sector.checked_add(sectors(*at)?)?);
+            // the numbers come from the disk: joining two pieces must not overflow either
             match runs.last_mut() {
-                Some(last) if last.0 + last.1 == from && last.2 + last.1 == to => last.1 += len,
+                Some(last) if last.0.checked_add(last.1) == Some(from) && last.2.checked_add(last.1) == Some(to) => last.1 = last.1.checked_add(len)?,
                 _ => runs.push((from, len, to)),
             }
         }
@@ -357,6 +358,20 @@ creation_time = 1757000000	# Thu Sep  4 10:00:00 2025
         let mut holed = by("swap").clone();
         holed.pieces.remove(0);
         assert_eq!(g.runs_on(&holed, PV), None);
+    }
+
+    #[test]
+    fn pieces_at_the_end_of_the_sector_numbers_do_not_overflow() {
+        // found while writing the fuzz target `lvm` (tools/fuzz): whether two pieces join was
+        // decided on sums of sector numbers from the text, unchecked (a panic in a debug kernel)
+        let g = Group::parse(UBUNTU).unwrap();
+        let mut lv = g.volumes.iter().find(|v| v.name == "swap").unwrap().clone();
+        let (big, e) = (1u64 << 50, 8192); // 2^50 extents of 8192 sectors: 2^63 sectors
+        lv.pieces[0].count = big;
+        lv.pieces[0].place = Some(("pv0".into(), big));
+        lv.pieces[1].start = big;
+        lv.pieces[1].count = 1;
+        assert_eq!(g.runs_on(&lv, PV), Some(vec![(0, big * e, 2048 + big * e), (big * e, e, 2048 + 243_500 * e)]));
     }
 
     #[test]

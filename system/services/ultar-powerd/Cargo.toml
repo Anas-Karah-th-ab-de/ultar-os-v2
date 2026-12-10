@@ -25,6 +25,8 @@ ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
+# dienstetest compares /proc/ultar/rechte with the shipped definitions through init's parser.
+ultar-init = { path = "../../core/ultar-init" }
 
 # End-to-end run of the system services under ultar-init (tools/kern-test/dienste-e2e.sh).
 [[example]]

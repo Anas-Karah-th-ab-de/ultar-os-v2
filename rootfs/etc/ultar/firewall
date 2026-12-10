@@ -1,9 +1,18 @@
-# Brandmauer des Ultar-Kerns – Standard: von außen ist NICHTS erreichbar.
-# Eine Regel je Zeile, z. B.:
-#   offen 22          (TCP-Port 22 für SSH öffnen)
+# Brandmauer des Ultar-Kerns – Standard: von außen ist NICHTS erreichbar, nach außen ist alles erlaubt,
+# was hier nicht gesperrt ist. Eine Regel je Zeile (drivers/kernel/firewall), z. B.:
+#   offen 22                 (TCP-Port 22 öffnen)
 #   offen udp 5353
-#   ping an           (auf Ping antworten)
+#   offen 8080 nutzer 900    (nur für Sockets des Benutzers 900: lauscht er nicht, bleibt der Port zu)
+#   ping an                  (auf Ping antworten)
+#   sperre tcp 25            (ausgehend: nichts an Port 25, gleich an wen)
+#   sperre ziel 192.0.2.0/24 (ausgehend: nichts an dieses Netz; die Loopback ist nie gesperrt)
+# Eine fehlerhafte Zeile gilt nicht (Kernprotokoll: [firewall] … übergangen).
 # Verbund-Ports (47800/47801) öffnen sich nur, solange der Ultar-Verbund AN ist.
-# Geräteverbund v2 (ultar-mesh): ohne Kopplung mit sechsstelligem Code nimmt der Dienst nichts an.
-offen 47810
-offen udp 47810
+# Geräteverbund v2 (ultar-mesh, Benutzer 833 in services/mesh.toml): der Port ist nur für den Dienst
+# selbst offen, und der lauscht nur, solange der Verbund eingeschaltet ist (mesh.enabled) – aus oder
+# abgestürzt: zu. Ohne Kopplung mit sechsstelligem Code nimmt der Dienst nichts an.
+offen 47810 nutzer 833
+offen udp 47810 nutzer 833
+# Metadienst der Cloud-Anbieter (Zugangsdaten einer Server-Ausgabe in der Cloud): kein Programm
+# soll ihn über eine eingeschleuste Adresse erreichen; Ultar braucht ihn nicht.
+sperre ziel 169.254.169.254

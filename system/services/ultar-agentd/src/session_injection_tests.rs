@@ -263,3 +263,61 @@ fn every_change_the_person_may_be_asked_about_has_its_words_in_every_language() 
         }
     }
 }
+
+/// S-05 / S-13: a request that itself comes from outside (a paired device, a stored flow) is
+/// marked from its first step – with a model and with the smallest help – so the person here
+/// confirms every change but the harmless ones; the same request typed here is not marked.
+#[test]
+fn a_request_from_outside_is_marked_from_its_first_step() {
+    let outside = Limits {
+        from_outside: true,
+        ..Limits::default()
+    };
+    let lines = [
+        "{\"tool\":\"wifi\",\"args\":{\"on\":\"false\"}}",
+        "{\"say\":\"ok\"}",
+    ];
+    let page = Page::default();
+    answer("wifi off", Brain::Local, &script(&lines), &page, &outside);
+    answer("mute", Brain::Minimal, &script(&[]), &page, &outside);
+    answer(
+        "wifi off",
+        Brain::Local,
+        &script(&lines),
+        &page,
+        &Limits::default(),
+    );
+    let marks: Vec<(String, bool)> = page
+        .0
+        .borrow()
+        .iter()
+        .map(|c| (c.tool.clone(), c.tainted))
+        .collect();
+    let expected = [("wifi", true), ("mute", true), ("wifi", false)];
+    let expected: Vec<(String, bool)> = expected
+        .iter()
+        .map(|(t, m)| ((*t).to_owned(), *m))
+        .collect();
+    assert_eq!(marks, expected);
+    // what that means: the change is confirmed first, the harmless one stays free
+    let wifi = tools::find("wifi").unwrap();
+    let marked = Call {
+        tainted: true,
+        ..Call::new("wifi", &[("on", "false")])
+    };
+    assert_eq!(
+        untrusted::confirm_reason(wifi, &marked),
+        Some(untrusted::Confirm::Data)
+    );
+    let mute = tools::find("mute").unwrap();
+    assert_eq!(
+        untrusted::confirm_reason(
+            mute,
+            &Call {
+                tainted: true,
+                ..Call::new("mute", &[])
+            }
+        ),
+        None
+    );
+}

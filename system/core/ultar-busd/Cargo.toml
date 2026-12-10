@@ -18,3 +18,5 @@ ultar-service = { path = "../ultar-service" }
 # Reads the service definitions in rootfs/ to check them against the real parsers.
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
+# The system call filter's profile words, to tell a filtered service file.
+ultar-sysfilter = { path = "../ultar-sysfilter" }

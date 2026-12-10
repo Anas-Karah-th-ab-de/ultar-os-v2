@@ -25,6 +25,7 @@
 //! The service name is not sent: the log service takes it from the kernel
 //! credentials of the connection.
 
+pub mod confirm;
 pub mod limit;
 pub mod output;
 pub mod record;
