@@ -1,0 +1,54 @@
+{
+ "assistant-set": [
+  1440,
+  860
+ ],
+ "drivers-set": [
+  1440,
+  860
+ ],
+ "handoff-dlg": [
+  480,
+  361
+ ],
+ "helper": [
+  540,
+  620
+ ],
+ "mesh-set": [
+  1440,
+  860
+ ],
+ "qemu-a11y": [
+  1280,
+  800
+ ],
+ "qemu-drivers": [
+  1280,
+  800
+ ],
+ "qemu-files": [
+  1280,
+  800
+ ],
+ "qemu-lock": [
+  1280,
+  800
+ ],
+ "qemu-phone": [
+  1280,
+  800
+ ],
+ "qemu-privacy": [
+  1280,
+  800
+ ],
+ "qemu-settings": [
+  1280,
+  800
+ ],
+ "qemu-signin": [
+  1280,
+  800
+ ]
+}

@@ -1,56 +1,86 @@
 # Ultar OS – ein unabhängiges Betriebssystem, Arabisch zuerst
 
-**Ultar OS** entsteht bei **KM Code Craft** von Grund auf: ein eigener Kernel in Rust, eine arabische
-Oberfläche von rechts nach links und eine Codebasis für Handy, Rechner und Server.
+**Ultar OS** entsteht bei **KM Code Craft** von Grund auf: ein eigener Kern in Rust, eine arabische
+Oberfläche von rechts nach links und eine Codebasis für Rechner, Server und Handy.
 
-## Was es unterscheidet
+Diese Datei ist die Textvorlage für ultar.code-craft.tech. Maßgeblich für die Seite ist
+`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 10.12.2026.
 
-- **Eigener Kernel.** Der Ultar-Kern ist in Rust geschrieben und läuft ohne Linux. Im Emulator ist er nach rund 145 ms bereit.
-- **Arabisch zuerst.** Jeder Text entsteht zuerst auf Arabisch: die sechs arabischen Mehrzahlformen, der
-  Hijri-Kalender und eine Suche, die Vokalzeichen und Schreibvarianten übergeht. Ziffern sind immer 0–9.
-- **Ein System für jedes Gerät.** Das System richtet sich nach dem, was das Gerät kann: Touch, Akku, Modem,
-  zweiter Bildschirm. Den Desktop-Modus gibt es auch auf Handy und Tablet.
-- **Treiber im Installationsmedium.** Signierte Treiberpakete werden automatisch gewählt; die Installation geht ohne Internet.
-- **Datenschutz und Sicherheit.** Jeder Teil läuft mit den geringsten nötigen Rechten; kein unsignierter Treiber und keine unsignierte App wird installiert.
-- **Sieben klar getrennte Bereiche:** Kernel, Treiber, Systemkern, Systemdienste, Plattform, System-Apps, Fremd-Apps.
+## Belegstufen
 
-## Wo wir stehen (22.11.2026)
+Jede Aussage trägt, wie weit sie nachgewiesen ist: **am Gerät** (Beelink GTi15 Ultra), **CI** (automatisch im
+Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne Prüflauf), **veröffentlicht**
+(öffentlich nachprüfbar), **Ziel** (geplant, noch nicht erreicht – wird nicht behauptet).
 
-Wir bauen das System auf einem neuen, geordneten Fundament neu auf. Das Fundament ist fertig und geprüft:
-Sprachsystem, Geräteprofil, Hardware-Schnittstelle, Systembus und Treiberpakete. 842 automatische Tests laufen
-ohne Fehler, und der Systembus läuft auf dem Ultar-Kern. Oberfläche und Dienste stammen noch aus der vorigen
-Fassung und werden phasenweise neu gebaut.
+## Seine Stärken
 
-Aktuelle Testgeräte: Laptop Lenovo ThinkPad P1, Mini-PC Beelink GTi15 Ultra und Handy Samsung Galaxy A30.
+- **Eigener Kern in Rust** (CI, 09.12.2026). Nicht Linux und nicht davon abgeleitet. Jede `unsafe`-Stelle im Kern
+  ist begründet (vorher 230 ohne Begründung, jetzt 0); Kern-Code ist nie zugleich beschreib- und ausführbar (W^X).
+- **Jede App in eigener Zelle** (CI). Eigener Benutzer, eigene Sicht aufs Dateisystem, eigenes Netz, Filter für
+  Systemaufrufe. Netz, Ordner und Kamera nur nach Freigabe.
+- **Programme aus Ubuntu – abgeschottet** (CI). `.deb`-Pakete aus Ubuntu 26.04 laufen auf dem Ultar-Kern, jedes in
+  eigener Zelle, ohne Systemrechte, Netz standardmäßig aus. Windows-Programme über Wine im Emulator; für
+  Android-Apps startet die Laufzeit, der Test mit einer echten App steht noch aus.
+- **Geprüft ab dem ersten Befehl** (CI). Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, blockweise
+  geprüftes System, TPM-Untergrenze gegen ältere Fassungen (Secure Boot 45 Prüfungen, Startabbild 21).
+- **Updates, die nichts kaputt machen** (CI). Neues System in die zweite Kopie (A/B), Start zur Probe, automatischer
+  Rückfall (A/B-Test mit 58 Prüfungen).
+- **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten; Senden,
+  Löschen und Zahlen fragt das System im eigenen Fenster. Am Gerät noch nicht geprüft.
+- **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
+  6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
+- **Ruhig im Leerlauf** (am Gerät, 05.12.2026). Der Kern ruht rund 97 % der Zeit über 16 Kerne.
+- **Arabisch als Ausgangssprache** (CI). Sechs Mehrzahlformen, Hijri-Datum, Suche ohne Vokalzeichen; Englisch und
+  Deutsch folgen.
+- **Reproduzierbare Bauten** (CI). Kern, Lader und 75 Programme entstehen bitgleich.
 
-## Neu am 25.11.2026: eigene Handy-Oberfläche
+## Gemessen
 
-- **Eigene Oberfläche fürs Handy.** Das Handy hat jetzt seine eigene Oberfläche, getrennt von der des
-  Desktops: Sperrbildschirm mit Punktmatrix-Uhr und Hijri-Datum, Startbildschirm mit App-Seiten, Dock und den
-  Karten „Als Nächstes“ und „Gerät“, Schnelleinstellungen mit den Kacheln WLAN und mobile Daten, zuletzt
-  verwendete Apps, Suche und Navigationsleiste. Entsperren geht immer über den Anmeldedienst, mit derselben
-  Entscheidung wie am Desktop. Getestet auf Arabisch, Englisch und Deutsch, hell und dunkel, jeder Knopf
-  angetippt; auf einem echten Handy noch nicht erprobt.
+| Wert | Was | Beleg |
+|---|---|---|
+| 0,6 s | Kern bereit im Emulator, Median 582 ms aus 19 Starts | CI auf main `00bd4a8a`, 09.12.2026 |
+| unter 4 s | Kern bereit am Beelink GTi15 Ultra, Sperrbildschirm nach ~5 s | am Gerät, 30.11.2026 |
+| ≈ 97 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 05.12.2026 |
+| 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
+| ≈ 7 200 | automatische Tests, zehn CI-Aufträge je Änderung | CI, Dezember 2026 |
+| 18,1 Token/s | eigener Rechenweg `ultar-infer`, Qwen3.6 35B (llama.cpp: 14,7–16,1; mit MTP 22–32); noch nicht im System | unter Linux, 05.12.2026 |
 
-## Neu seit dem 24.11.2026: Geräteverbund und lokaler Helfer
+## Im Vergleich (Ubuntu, Windows, macOS, Android)
 
-- **Geräteverbund.** Die eigenen Geräte finden sich, werden einmal mit einem sechsstelligen Code gekoppelt
-  und übergeben einander die Arbeit: Was auf einem Gerät offen ist, geht auf dem anderen weiter. Jede
-  Verbindung ist Ende-zu-Ende verschlüsselt. Nichts kommt ungefragt an – das Zielgerät fragt immer nach.
-  Gebaut sind der Dienst (auch über einen Vermittlungs-Server für Geräte in verschiedenen Netzen), die Seite
-  „Verbund“ in den Einstellungen mit Koppeln und Rechten je Gerät, die Kachel in den Schnelleinstellungen,
-  „Auf anderem Gerät weitermachen“ im Menü der App und die Frage am Zielgerät. Auf echten Geräten ist der
-  Verbund noch nicht erprobt; die Handy-Oberfläche und die Fernansicht fehlen noch.
-- **Lokaler Helfer.** Man fragt in Worten, der Helfer handelt über den Systembus – mit eigenen, engen Rechten
-  und nie ohne Bestätigung bei Gefährlichem. Er passt sich dem Gerät an: Mit eigenem Sprachmodell denkt er
-  selbst; ein schwaches Gerät nutzt das Modell eines gekoppelten Geräts, das es verleiht; erst wenn beides
-  fehlt, auf Wunsch ein Cloud-Modell mit dem eigenen Schlüssel der Person; sonst versteht er feste Befehle und beantwortet Fragen zum System auf Arabisch, Englisch und Deutsch. Er kann
-  auch den Helfer eines gekoppelten Geräts bitten, dort zu handeln, wenn dieses es erlaubt. Der Dienst ist
-  gebaut und getestet; eine eigene Oberfläche und die Sprachsteuerung fehlen noch.
+Die Seite `/why/` zeigt eine Tabelle; Kurzfassung. Wo ein anderes System gleichauf ist, steht es dort.
 
-## Was als Nächstes kommt
+- **Kern:** Ultar eigener Kern in Rust; die anderen überwiegend C/C++ (Linux, NT, XNU).
+- **Apps abgeschottet:** Ultar jede App; Android ebenso; Ubuntu (`.deb`) und klassische Windows-Programme mit allen
+  Benutzerrechten; macOS Pflicht nur im App Store.
+- **Ubuntu-Programme:** bei Ultar in Zellen; Windows über WSL, macOS und Android nur über eine virtuelle Maschine.
+- **Prüfung beim Start:** Ultar durchgehend bis zum Systemblock; macOS und Android ebenso; Ubuntu prüft Systemdateien
+  nicht.
+- **Update und Rückfall:** Ultar A/B mit Rückfall; Android ebenso; Ubuntu und Windows ohne A/B.
+- **KI-Helfer:** Ultar zuerst lokal und standardmäßig aus; Copilot und Gemini überwiegend in der Cloud.
 
-Vollständige Treiber für die zwei Testrechner (Grafik, WLAN, Ton), eine neue Oberfläche, in der jede App in
-einem eigenen abgeschotteten Prozess läuft, und ein Installer auf dem Niveau der bekannten Desktop-Systeme.
+Was Ultar auszeichnet, ist die Verbindung: eigener Kern in Rust, jede App abgeschottet, Ubuntu-Programme in Zellen,
+durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Arabisch zuerst.
+
+## Ehrlich: wo andere heute noch vorne sind
+
+- Hardware: Ultar läuft auf zwei Testrechnern und in virtuellen Maschinen, die anderen auf Millionen Geräten.
+- WLAN-Verbindung, Bluetooth-Tastatur und -Maus, Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
+- Der Store ist klein; Android-Apps bisher nur im Emulator.
+- Treiber laufen wie bei Linux und Windows im Kern; Ultar schottet bisher nur ihren Speicherzugriff ab (IOMMU).
+
+## Wo wir stehen
+
+**Pre-Production, 6 von 10** (Software, Bewertung 09.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
+Sicherheitsarchitektur 8 · Technische Reife 7 · Nachgewiesene Sicherheit 6,5 · Produktreife 5,5 ·
+Sicherheit für Produktion 4,5. Weg: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY.
+Noch offen: unabhängige Sicherheitsprüfung von außen und die Abnahme auf echter Hardware.
+
+## Ziele (noch nicht erreicht)
+
+- Schneller als Linux-basierte Systeme auf derselben Hardware – Messreihe gegen Ubuntu auf demselben Beelink
+  (Start, Leerlauf, Speicher, Bildzeit) ist Teil der Hardware-Prüfung; bis dahin behaupten wir es nicht.
+- 100 Token/s mit einem 35B-Sprachmodell auf dem Beelink.
+- Sprachsteuerung „Hey KM“, Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.
+- Unabhängige Sicherheitsprüfung, Ausgaben mit offline verwahrtem Wurzelschlüssel.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech
