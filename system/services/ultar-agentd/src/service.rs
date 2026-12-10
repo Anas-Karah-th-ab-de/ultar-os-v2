@@ -17,7 +17,7 @@ use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, AskMode, AskVoice, Cancel, Cancelled, Card, CardState,
-    ClearActivity, Cleared, Reach, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
+    ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
@@ -292,11 +292,9 @@ impl AgentService {
         voice: Option<bool>,
         bus: &Bus<'_, Self>,
     ) {
-        let brain = self.state().brain;
-        let quiet = self.incognito.on;
+        let (brain, quiet) = (self.state().brain, self.incognito.on);
         let origin = Origin::of(request.caller(), voice);
         let (id, limits) = self.begin(origin, ask.mode);
-        let voice = voice.is_some();
         let (reach, lately) = (self.reach_words(), self.lately());
         let asked = ask.text.clone();
         let text = prompt_of(ask);
@@ -304,6 +302,7 @@ impl AgentService {
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
         let (flows, memory, audit_log) = (self.flows(), self.memory(), self.guard.audit.clone());
+        let undo = self.guard.undo.clone();
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -320,6 +319,7 @@ impl AgentService {
                 memory,
                 stop: worker_stop,
                 audit: audit_log,
+                undo: Some(undo),
             };
             let answer = session::answer(&text, brain, &thinker, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -336,7 +336,7 @@ impl AgentService {
             let entry = Asking {
                 request,
                 asked,
-                voice,
+                voice: voice.is_some(),
                 quiet,
                 stop,
             };
@@ -367,7 +367,7 @@ impl AgentService {
         let (reach, lately) = (self.reach_words(), self.lately());
         let (id, limits) = self.begin(Origin::Flow, AskMode::Act);
         let name = flow.name.clone();
-        let audit_log = self.guard.audit.clone();
+        let (audit_log, undo) = (self.guard.audit.clone(), self.guard.undo.clone());
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -380,6 +380,7 @@ impl AgentService {
                 memory,
                 stop: Arc::new(AtomicBool::new(false)),
                 audit: audit_log,
+                undo: Some(undo),
             };
             let report = flows::run(&flow, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -510,6 +511,10 @@ impl Service for AgentService {
         if request.method() == Cancel::METHOD {
             let stopped = self.cancel(bus);
             let _ = request.reply(&Cancelled { stopped });
+            return;
+        }
+        if request.method() == Undo::METHOD {
+            self.undo(request, bus);
             return;
         }
         if request.method() == ClearActivity::METHOD {

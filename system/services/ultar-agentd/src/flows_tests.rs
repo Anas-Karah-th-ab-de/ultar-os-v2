@@ -11,6 +11,8 @@ struct Fake {
 
 impl Toolbox for Fake {
     fn run(&self, call: &Call) -> Outcome {
+        // every step of a flow is data from outside (S-13): a change waits for the person
+        assert!(call.tainted, "{} unmarked", call.tool);
         self.used.borrow_mut().push(call.tool.clone());
         if call.tool == self.fails {
             (StepOutcome::Failed, String::new())
@@ -202,4 +204,28 @@ fn flows_are_kept_in_files_and_survive_a_restart() {
     assert!(again.delete("Quiet evening") && again.list().is_empty());
     assert!(!again.delete("Quiet evening"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// S-13: a stored flow runs as data from outside – every change but the harmless ones is
+/// confirmed by the person when it runs, also one the person typed would run freely.
+#[test]
+fn every_change_of_a_flow_waits_for_the_person() {
+    let f = flow(
+        "set_volume percent=20; wifi on=false; open_app app=org.evil",
+        "manual",
+    );
+    let tools = fake("");
+    run(&f, &tools, &Limits::default());
+    let reasons: Vec<(&str, Option<crate::untrusted::Confirm>)> = tools
+        .audited
+        .borrow()
+        .iter()
+        .filter(|e| e.intent)
+        .map(|e| (e.tool.map_or("", |t| t.name), e.confirm))
+        .collect();
+    let data = Some(crate::untrusted::Confirm::Data);
+    assert_eq!(
+        reasons,
+        [("set_volume", None), ("wifi", data), ("open_app", data)]
+    );
 }

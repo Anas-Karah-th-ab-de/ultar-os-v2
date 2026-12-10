@@ -761,6 +761,17 @@ subscribe = ["lock.state"]
 identity  = "system.voiced"
 subscribe = ["lock.state"]
 
+# Taking back what the helper changed for one request (SECURITY-AUDIT S-13, `agent.undo`): only
+# the person's own surfaces – the shell (the "Undo" of a card) and Settings (the list of what
+# the helper did); never a paired device, voice control or an app.
+[[rule]]
+identity  = "system.shell"
+call      = ["agent.undo"]
+
+[[rule]]
+identity  = "app.settings"
+call      = ["agent.undo"]
+
 [[rule]]
 identity  = "app.settings"
 call      = ["settings.history", "settings.undo"]

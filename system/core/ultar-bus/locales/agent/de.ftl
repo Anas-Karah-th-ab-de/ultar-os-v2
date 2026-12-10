@@ -53,3 +53,6 @@ agent.help.bluetooth = Bluetooth schaltest du in den Schnelleinstellungen; der P
 agent.help.updates = Aktualisierungen findest du unter Einstellungen › Aktualisierungen. Ohne Internet lassen sie sich von einem USB-Laufwerk einspielen.
 agent.help.helper = Ich erreiche jeden Teil des Systems, den du offen gelassen hast: Apps öffnen und schließen, jede Einstellung lesen und ändern, WLAN, Bluetooth und Flugmodus, Ton, Bildschirmfoto und Sperre, Benachrichtigungen, Speicher, deine anderen Geräte, Schlafen und Neustart. Gefährliches frage ich dich vorher. Was ich erreiche, legst du unter Einstellungen › Assistent fest; dort liest du auch, was ich getan habe.
 agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
+agent.undo.button = Rückgängig
+agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
+agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.

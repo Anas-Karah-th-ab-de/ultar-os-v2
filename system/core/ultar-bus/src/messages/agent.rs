@@ -201,6 +201,7 @@ impl Message for Answer {
 }
 
 pub use super::agent_reach::*;
+pub use super::agent_undo::*;
 
 impl Topic for AgentState {
     const TOPIC: &'static str = "agent.state";

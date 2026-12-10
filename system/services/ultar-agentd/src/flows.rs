@@ -3,7 +3,11 @@
 //! A flow is a description, not a program: when it runs ([`Trigger`]) and which of the
 //! helper's own tools it uses, in order ([`Step`]). Nothing is compiled and nothing new can
 //! be reached: a flow has exactly the power the helper has, and a tool the person confirms
-//! is confirmed at every run. Each flow is one file (`<id>.uflow`, JSON) in the helper's
+//! is confirmed at every run. What a flow does was stored earlier – by whatever request saved
+//! it – so its steps count as data from outside (SECURITY-AUDIT S-13): every change but the
+//! harmless ones ([`crate::untrusted::FREE_AFTER_DATA`]) is confirmed by the person in the system
+//! dialog when it runs; a run nobody confirms ends at that step (the dialog's own time limit
+//! bounds the wait). Each flow is one file (`<id>.uflow`, JSON) in the helper's
 //! folder, so it survives a restart; when it last ran is kept next to it.
 
 use crate::tools::{self, Call, Limits, Outcome, Toolbox};
@@ -195,10 +199,11 @@ pub fn run(flow: &Flow, toolbox: &dyn Toolbox, limits: &Limits) -> Report {
             report.told = "stopped".to_owned();
             break;
         }
+        // stored earlier: data from outside, a change waits for the person (S-13)
         let call = Call {
             tool: step.tool.clone(),
             args: step.args.clone(),
-            tainted: false,
+            tainted: true,
         };
         let tool = tools::find(&step.tool).filter(|t| !OWN_TOOLS.contains(&t.name));
         let (outcome, told): Outcome = match tool.map(|t| (t, limits.closes(t))) {

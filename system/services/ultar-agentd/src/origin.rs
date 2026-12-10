@@ -40,6 +40,8 @@ pub enum Origin {
     Mesh,
     /// A stored flow, started by its trigger.
     Flow,
+    /// The person takes the changes of a request back (`agent.undo`, the shell or Settings).
+    Undo,
 }
 
 impl Origin {
@@ -60,6 +62,7 @@ impl Origin {
             Self::Voice { .. } => "voice",
             Self::Mesh => "mesh",
             Self::Flow => "flow",
+            Self::Undo => "undo",
         }
     }
 
@@ -70,7 +73,7 @@ impl Origin {
             (Self::Flow, _) => false,
             (_, Some(true)) | (Self::Voice { locked: true }, _) => true,
             (Self::Voice { .. } | Self::Mesh, None) => true,
-            (Self::Ask, None) | (_, Some(false)) => false,
+            (Self::Ask | Self::Undo, None) | (_, Some(false)) => false,
         }
     }
 
@@ -150,6 +153,10 @@ mod tests {
         // unknown is locked for a voice; voice control's own word counts too
         assert!(voice(false, None) && voice(true, Some(false)) && voice(false, Some(true)));
         assert!(!voice(false, Some(false)));
+        // taking back is the person's own request: as typed
+        let undo = |state| Origin::Undo.limits(&open, state, AskMode::Act, false);
+        assert!(!undo(None).locked && undo(Some(true)).locked && !undo(None).from_outside);
+        assert_eq!(Origin::Undo.word(), "undo");
         // a flow is not closed by the lock, but every change of it is from outside
         for state in STATES {
             let flow = Origin::Flow.limits(&open, state, AskMode::Act, false);

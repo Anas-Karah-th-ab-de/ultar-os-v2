@@ -31,3 +31,22 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
     assert!(policy.may_call(&mesh, "agent", "ask"));
     assert!(!policy.may_subscribe(&mesh, &pattern));
 }
+
+/// Taking back what the helper changed (`agent.undo`, SECURITY-AUDIT S-13): the person's own
+/// surfaces only – never a paired device, voice control or an app.
+#[test]
+fn only_the_persons_own_surfaces_take_the_helpers_changes_back() {
+    let policy = policy();
+    for surface in ["system.shell", "app.settings"] {
+        assert!(policy.may_call(&id(surface), "agent", "undo"), "{surface}");
+    }
+    for other in [
+        "system.mesh",
+        "system.voiced",
+        "system.agentd",
+        "app.some-other",
+        "app.browser",
+    ] {
+        assert!(!policy.may_call(&id(other), "agent", "undo"), "{other}");
+    }
+}

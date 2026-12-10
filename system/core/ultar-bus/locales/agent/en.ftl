@@ -53,3 +53,6 @@ agent.help.bluetooth = Bluetooth is switched in the quick settings; the arrow of
 agent.help.updates = Updates are under Settings › Updates. Without internet they can be installed from a USB drive.
 agent.help.helper = I can reach every part of the system you left open: open and close apps, read and change any setting, Wi-Fi, Bluetooth and airplane mode, sound, screenshot and lock, notifications, storage, your other devices, sleep and restart. Anything dangerous I ask you first. You choose what I reach and read what I did under Settings › Assistant.
 agent.manual = From the handbook, "{arg0}": {arg1}
+agent.undo.button = Undo
+agent.undo.done = Taken back: {arg0} of {arg1} changes.
+agent.undo.nothing = There is nothing the helper can take back.
