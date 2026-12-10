@@ -211,7 +211,15 @@ fn the_syscall_profile_is_named_by_word_and_an_unknown_one_refuses_the_file() {
         app.confinement.syscalls,
         Some(ultar_sys::sysfilter::Profil::App)
     );
-    for wrong in ["alles", "App", ""] {
+    for (word, profile) in [
+        ("time", ultar_sys::sysfilter::Profil::Zeit),
+        ("mount", ultar_sys::sysfilter::Profil::Einhaengen),
+    ] {
+        let file = format!("exec = \"/usr/bin/a\"\nsyscalls = \"{word}\"\n");
+        let spec = ServiceSpec::parse(&file, "a").unwrap();
+        assert_eq!(spec.confinement.syscalls, Some(profile), "{word}");
+    }
+    for wrong in ["alles", "App", "", "zeit", "set_time"] {
         let file = format!("exec = \"/usr/bin/a\"\nsyscalls = \"{wrong}\"\n");
         assert!(ServiceSpec::parse(&file, "a").is_err(), "{wrong}");
     }
