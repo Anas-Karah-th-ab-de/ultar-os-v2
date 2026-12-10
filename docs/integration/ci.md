@@ -1,6 +1,6 @@
 # CI – Jobauswahl nach der Änderung
 
-Stand: 10.12.2026 · geprüft gegen `main` b9e718fd5 (Zweig `claude/project-thread-sda9en`) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; CI-Lauf des Pull Requests steht aus)
+Stand: 10.12.2026 · geprüft gegen `main` b9e718fd5 (Zweig `claude/project-thread-sda9en`) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
 
 ## Zweck
 
