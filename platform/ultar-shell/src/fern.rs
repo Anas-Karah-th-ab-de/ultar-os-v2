@@ -41,7 +41,7 @@ static STEUER: Mutex<VecDeque<Steuer>> = Mutex::new(VecDeque::new());
 pub static LETZTE: AtomicU64 = AtomicU64::new(0);
 
 /// Empfangs-Faden starten; `wake` ist das Schreibende der Weck-Röhre der Hauptschleife
-pub fn start(wake: i32) {
+pub fn start(wake: std::sync::Arc<std::os::fd::OwnedFd>) {
     let dir = run_dir();
     let _ = std::fs::create_dir_all(&dir);
     let pfad = format!("{dir}/shell.fern");
@@ -65,10 +65,7 @@ pub fn start(wake: i32) {
             // jede Nachricht kann ein neues Teilen bedeuten: Anforderung sofort neu prüfen
             *GEPRUEFT.lock().unwrap() = None;
             LETZTE.store(t0.elapsed().as_millis() as u64 + 1, Ordering::Relaxed);
-            if wake >= 0 {
-                let x = [1u8];
-                unsafe { nix::libc::write(wake, x.as_ptr() as *const _, 1) };
-            }
+            let _ = nix::unistd::write(&*wake, &[1u8]);
         }
     });
 }
@@ -251,7 +248,7 @@ pub fn bild(px: &[u32], w: i32) {
     }
     let Some(f) = d.as_ref() else { return };
     let nr = NR.fetch_add(1, Ordering::Relaxed) + 1;
-    let roh = unsafe { std::slice::from_raw_parts(px.as_ptr() as *const u8, px.len() * 4) };
+    let roh: &[u8] = bytemuck::cast_slice(px);
     // Kopf mit Nummer 0 = „wird geschrieben“, dann Bild, dann Kopf mit Nummer und Endnummer
     let kopf = |n: u64| {
         let mut k = Vec::with_capacity(20);

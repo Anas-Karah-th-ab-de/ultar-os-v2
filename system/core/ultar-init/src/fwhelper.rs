@@ -72,63 +72,34 @@ fn serve_pending() {
 /// Im Hintergrund starten (nach dem Einbinden von /vendor).
 pub fn start() {
     std::thread::spawn(|| {
-        use nix::libc;
         // Erst den Ereigniskanal öffnen, dann den Bestand bedienen – so geht keine Anfrage verloren.
-        let fd = unsafe {
-            libc::socket(
-                libc::AF_NETLINK,
-                libc::SOCK_DGRAM | libc::SOCK_CLOEXEC,
-                libc::NETLINK_KOBJECT_UEVENT,
-            )
-        };
-        let mut bound = false;
-        if fd >= 0 {
-            let mut sa: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
-            sa.nl_family = libc::AF_NETLINK as u16;
-            sa.nl_groups = 1;
-            bound = unsafe {
-                libc::bind(
-                    fd,
-                    &sa as *const _ as *const libc::sockaddr,
-                    std::mem::size_of::<libc::sockaddr_nl>() as u32,
-                )
-            } == 0;
-        }
+        let sock = ultar_sys::uevent::UeventSocket::open().ok();
         serve_pending();
         // Ab jetzt wird jede Anfrage sofort bedient oder abgelehnt; das Zeitlimit greift nur noch als Reserve.
         let _ = fs::write(format!("{CLASS}/timeout"), "10");
-        if !bound {
+        let Some(sock) = sock else {
             crate::log("Firmware-Nachlader: kein uevent-Kanal – Rückfall auf Abfrage alle 500 ms");
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 serve_pending();
             }
-        }
-        let mut buf = vec![0u8; 8192];
+        };
         loop {
-            let n = unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
-            if n <= 0 {
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                continue;
-            }
-            let msg = &buf[..n as usize];
-            let mut fields = msg
-                .split(|b| *b == 0)
-                .filter_map(|f| std::str::from_utf8(f).ok());
-            if !fields.next().is_some_and(|h| h.starts_with("add@")) {
-                continue;
-            }
-            let (mut sub, mut path, mut fw) = ("", "", "");
-            for f in fields {
-                if let Some(v) = f.strip_prefix("SUBSYSTEM=") {
-                    sub = v
-                } else if let Some(v) = f.strip_prefix("DEVPATH=") {
-                    path = v
-                } else if let Some(v) = f.strip_prefix("FIRMWARE=") {
-                    fw = v
+            let ev = match sock.next(None) {
+                Ok(Some(ev)) => ev,
+                Ok(None) | Err(_) => {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    continue;
                 }
+            };
+            if ev.action != "add" {
+                continue;
             }
-            if sub == "firmware" && !fw.is_empty() && !path.is_empty() {
+            let (path, fw) = (
+                ev.var("DEVPATH").unwrap_or(""),
+                ev.var("FIRMWARE").unwrap_or(""),
+            );
+            if ev.subsystem == "firmware" && !fw.is_empty() && !path.is_empty() {
                 serve(&format!("/sys{path}"), fw);
             }
         }

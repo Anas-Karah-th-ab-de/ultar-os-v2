@@ -124,8 +124,9 @@ impl Canvas {
             return;
         }
         let v = (c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32;
-        let p = unsafe { self.px.get_unchecked_mut(i) };
-        *p = if a >= 255 { v } else { mix_px(*p, v, a) };
+        if let Some(p) = self.px.get_mut(i) {
+            *p = if a >= 255 { v } else { mix_px(*p, v, a) };
+        }
     }
 
     /// Einzelner Punkt mit Deckung 0..=255 (für Schrift).

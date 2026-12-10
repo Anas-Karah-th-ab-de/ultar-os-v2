@@ -10,6 +10,7 @@ use crate::{raw, Errno};
 use rustix::net::netlink::SocketAddrNetlink;
 use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType};
 use rustix::thread::{CapabilitySet, CapabilitySets};
+use std::os::fd::AsFd;
 
 /// `RTM_NEWLINK`.
 const RTM_NEWLINK: u16 = 16;
@@ -75,6 +76,27 @@ pub fn loopback_up() -> Result<(), Errno> {
     let mut buf = [0u8; 256];
     let (n, _) = rustix::net::recv(&fd, &mut buf[..], RecvFlags::empty())?;
     ack_status(&buf[..n.min(buf.len())])
+}
+
+/// Switches interface `name` up or down with `SIOCGIFFLAGS`/`SIOCSIFFLAGS`, keeping its other
+/// flags (the route of kernels without rtnetlink link changes; [`loopback_up`] is the other).
+pub fn set_link_up(name: &str, up: bool) -> Result<(), Errno> {
+    if name.is_empty() || name.len() >= 16 || name.contains('\0') {
+        return Err(Errno::EINVAL);
+    }
+    let fd = rustix::net::socket_with(
+        AddressFamily::INET,
+        SocketType::DGRAM,
+        SocketFlags::CLOEXEC,
+        None,
+    )?;
+    let mut req = [0u8; raw::IFREQ_SIZE];
+    req[..name.len()].copy_from_slice(name.as_bytes());
+    raw::if_flags(fd.as_fd(), &mut req, false)?;
+    let now = u16::from_ne_bytes([req[16], req[17]]);
+    let new = if up { now | 1 } else { now & !1 };
+    req[16..18].copy_from_slice(&new.to_ne_bytes());
+    raw::if_flags(fd.as_fd(), &mut req, true)
 }
 
 fn write_map(file: &str, text: &str) -> Result<(), Errno> {

@@ -9,25 +9,11 @@
 //! Geliefert wird Mono, 16 kHz, 16 Bit in Blöcken von 20 ms – das Format für die Spracherkennung.
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
+use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
-
-const fn ioc(dir: u64, ty: u8, nr: u64, size: usize) -> u64 {
-    (dir << 30) | ((size as u64) << 16) | ((ty as u64) << 8) | nr
-}
-const CTL_LIST: u64 = ioc(3, b'U', 0x10, 80);
-const CTL_INFO: u64 = ioc(3, b'U', 0x11, 272);
-const CTL_WRITE: u64 = ioc(3, b'U', 0x13, 1224);
-const PCM_HW_PARAMS: u64 = ioc(3, b'A', 0x11, 608);
-const PCM_PREPARE: u64 = ioc(0, b'A', 0x40, 0);
-const PCM_START: u64 = ioc(0, b'A', 0x42, 0);
-const PCM_READI: u64 = ioc(2, b'A', 0x51, 24);
+use ultar_hal_linux::sound::{ioctl as ctl, pcm_ioctl as pcm};
 
 pub const RATE: u32 = 16_000;
 /// Abtastwerte je geliefertem Block (20 ms)
@@ -41,7 +27,6 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
 
 /// Regler nach genauem Namen setzen; `item` = Zahl oder Name eines Auswahl-Eintrags.
 fn ctl_set(f: &File, ids: &[u8], name: &str, item: &str) -> bool {
-    let fd = f.as_raw_fd();
     for id in ids.chunks_exact(64) {
         let nm = &id[16..60];
         let end = nm.iter().position(|c| *c == 0).unwrap_or(nm.len());
@@ -50,7 +35,7 @@ fn ctl_set(f: &File, ids: &[u8], name: &str, item: &str) -> bool {
         }
         let mut info = [0u8; 272];
         info[..64].copy_from_slice(id);
-        if unsafe { ioctl(fd, CTL_INFO, info.as_mut_ptr()) } != 0 {
+        if ctl::elem_info(f, &mut info).is_err() {
             return false;
         }
         let (ty, count) = (u32_at(&info, 64), (u32_at(&info, 72) as usize).clamp(1, 8));
@@ -63,7 +48,7 @@ fn ctl_set(f: &File, ids: &[u8], name: &str, item: &str) -> bool {
                 let mut q = [0u8; 272];
                 q[..64].copy_from_slice(id);
                 q[84..88].copy_from_slice(&k.to_le_bytes());
-                if unsafe { ioctl(fd, CTL_INFO, q.as_mut_ptr()) } != 0 {
+                if ctl::elem_info(f, &mut q).is_err() {
                     break;
                 }
                 let e = &q[88..152];
@@ -83,7 +68,7 @@ fn ctl_set(f: &File, ids: &[u8], name: &str, item: &str) -> bool {
                 val[72 + c * 8..80 + c * 8].copy_from_slice(&v.to_le_bytes());
             }
         }
-        return unsafe { ioctl(fd, CTL_WRITE, val.as_mut_ptr()) } == 0;
+        return ctl::elem_write(f, &mut val).is_ok();
     }
     false
 }
@@ -98,13 +83,10 @@ pub fn route(on: bool) -> usize {
         return 0;
     };
     let mut ids = vec![0u8; 64 * 1024];
-    let mut list = [0u8; 80];
-    list[4..8].copy_from_slice(&1024u32.to_le_bytes());
-    list[16..24].copy_from_slice(&(ids.as_mut_ptr() as u64).to_le_bytes());
-    if unsafe { ioctl(f.as_raw_fd(), CTL_LIST, list.as_mut_ptr()) } != 0 {
+    let Ok(used) = ctl::elem_list(&f, &mut ids) else {
         return 0;
-    }
-    ids.truncate((u32_at(&list, 8) as usize).min(1024) * 64);
+    };
+    ids.truncate((used as usize).min(1024) * 64);
     let sw = if on { "1" } else { "0" };
     let steps: [(&str, &str); 11] = [
         ("ABOX SPUM ASRC0", "On"),
@@ -177,39 +159,38 @@ impl Mic {
             .read(true)
             .open(DEV)
             .map_err(|e| format!("{DEV}: {e}"))?;
-        let fd = f.as_raw_fd();
         let mut hp = hw_params();
-        if unsafe { ioctl(fd, PCM_HW_PARAMS, hp.as_mut_ptr()) } != 0 {
+        if let Err(e) = pcm::hw_params(&f, &mut hp) {
             return Err(format!(
                 "{DEV}: Format abgelehnt ({})",
-                std::io::Error::last_os_error()
+                std::io::Error::from(e)
             ));
         }
-        if unsafe { ioctl(fd, PCM_PREPARE) } != 0 {
-            return Err(format!(
-                "{DEV}: PREPARE ({})",
-                std::io::Error::last_os_error()
-            ));
+        if let Err(e) = pcm::prepare(&f) {
+            return Err(format!("{DEV}: PREPARE ({})", std::io::Error::from(e)));
         }
-        unsafe { ioctl(fd, PCM_START) };
+        let _ = pcm::start(&f);
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
         let st = stop.clone();
         std::thread::spawn(move || {
-            let f = f;
+            let mut f = f;
             let mut buf = vec![0i16; PERIOD * 2];
+            // eine Periode: PERIOD Rahmen zu je zwei Kanälen à 16 Bit (read(2) auf dem
+            // verschränkten Strom = READI_FRAMES über genau diese Bytes)
+            let mut bytes = vec![0u8; PERIOD * 4];
             let mut out = Vec::with_capacity(BLOCK);
             while !st.load(Ordering::Relaxed) {
-                let mut x = [0u8; 24];
-                x[8..16].copy_from_slice(&(buf.as_mut_ptr() as u64).to_le_bytes());
-                x[16..24].copy_from_slice(&(PERIOD as u64).to_le_bytes());
-                if unsafe { ioctl(f.as_raw_fd(), PCM_READI, x.as_mut_ptr()) } != 0 {
+                if f.read_exact(&mut bytes).is_err() {
                     // Überlauf: neu ansetzen
-                    if unsafe { ioctl(f.as_raw_fd(), PCM_PREPARE) } != 0 {
+                    if pcm::prepare(&f).is_err() {
                         break;
                     }
-                    unsafe { ioctl(f.as_raw_fd(), PCM_START) };
+                    let _ = pcm::start(&f);
                     continue;
+                }
+                for (s, b) in buf.iter_mut().zip(bytes.chunks_exact(2)) {
+                    *s = i16::from_ne_bytes([b[0], b[1]]);
                 }
                 out.clear();
                 downmix(&buf, &mut out);
@@ -312,7 +293,7 @@ mod tests {
         assert_eq!(w.len(), 48);
         assert_eq!(&w[..4], b"RIFF");
         assert_eq!(u32_at(&w, 24), 16_000);
-        assert_eq!(PCM_READI, 0x8018_4151);
+        assert_eq!(pcm::START as u64, 0x4142);
     }
 }
 

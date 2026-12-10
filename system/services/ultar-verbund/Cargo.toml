@@ -18,6 +18,9 @@ tungstenite = { version = "0.23", default-features = false, features = ["handsha
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
+
 [lib]
 name = "ultar_verbund"
 path = "src/lib.rs"

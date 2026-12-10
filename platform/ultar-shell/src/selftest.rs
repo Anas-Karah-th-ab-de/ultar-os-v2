@@ -5,10 +5,9 @@
 //! Aufruf: `selftest::run()` liefert eine Liste von `Check`. Die Oberfläche (Screen::Hardware)
 //! zeigt sie als Testbericht. Schlüssel der `comp`-Felder sind i18n-Schlüssel.
 
-use nix::libc;
 use std::fs;
-use std::os::fd::AsRawFd;
 use std::path::Path;
+use ultar_hal_gfx::evdev::query as evq;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Stat {
@@ -78,12 +77,6 @@ fn human(bytes: u64) -> String {
         format!("{v:.1} {}", U[i])
     }
 }
-
-// ---------- ioctl-Nummern (asm-generic) ----------
-const fn ioc(dir: u32, typ: u32, nr: u32, size: u32) -> libc::c_ulong {
-    ((dir << 30) | (size << 16) | (typ << 8) | nr) as libc::c_ulong
-}
-const IOC_READ: u32 = 2;
 
 // ---------- Hauptlauf ----------
 pub fn run() -> Vec<Check> {
@@ -169,13 +162,9 @@ fn storage() -> Check {
 }
 
 fn disk_free(path: &str) -> Option<(u64, u64)> {
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    let c = std::ffi::CString::new(path).ok()?;
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    let bs = s.f_frsize as u64;
-    Some((s.f_blocks as u64 * bs, s.f_bavail as u64 * bs))
+    let s = nix::sys::statvfs::statvfs(path).ok()?;
+    let bs = s.fragment_size() as u64;
+    Some((s.blocks() as u64 * bs, s.blocks_available() as u64 * bs))
 }
 
 // ---------- Display ----------
@@ -219,31 +208,13 @@ fn keys() -> Check {
             let Ok(f) = fs::File::open(e.path()) else {
                 continue;
             };
-            let fd = f.as_raw_fd();
             // Name
-            let mut buf = [0u8; 128];
-            let r =
-                unsafe { libc::ioctl(fd, ioc(IOC_READ, b'E' as u32, 0x06, 128), buf.as_mut_ptr()) };
-            if r > 0 {
-                let nm = String::from_utf8_lossy(&buf[..(r as usize).min(128)])
-                    .trim_end_matches('\0')
-                    .trim()
-                    .to_string();
-                if !nm.is_empty() {
-                    names.push(nm);
-                }
+            if let Some(nm) = evq::name(&f) {
+                names.push(nm);
             }
-            // Key-Bitmap (EV_KEY=1 -> nr 0x20+1)
-            let mut keymap = [0u8; 96]; // deckt bis KEY-Code ~767 ab
-            let r = unsafe {
-                libc::ioctl(
-                    fd,
-                    ioc(IOC_READ, b'E' as u32, 0x21, 96),
-                    keymap.as_mut_ptr(),
-                )
-            };
-            if r > 0 {
-                let test = |code: usize| (keymap[code / 8] >> (code % 8)) & 1 == 1;
+            // Key-Bitmap (EV_KEY)
+            if let Some(keymap) = evq::key_bits(&f) {
+                let test = |code: u16| evq::has_key(&keymap, code);
                 if test(115) {
                     vol_up = true;
                 }
@@ -343,101 +314,12 @@ fn cameras() -> Check {
     }
 }
 
-enum CamProbe {
-    Capture(String),
-    Blocked,
-    None,
-}
+use ultar_hal_linux::v4l2::Probe as CamProbe;
 
 /// Einen Video-Knoten gefahrlos prüfen: open()+QUERYCAP in einem Kindprozess, höchstens ~1 s warten.
 /// Hängt das Kind (Exynos-Firmware), wird es gekillt und der Knoten als „blockiert" gewertet.
 fn probe_video(path: &std::path::Path) -> CamProbe {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return CamProbe::None;
-    };
-    let mut fds = [0i32; 2];
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-        return CamProbe::None;
-    }
-    let (rd, wr) = (fds[0], fds[1]);
-    let pid = unsafe { libc::fork() };
-    if pid == 0 {
-        // Kind: nur async-signal-sichere Aufrufe, keine Rust-Allokation
-        unsafe { libc::close(rd) };
-        let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK) };
-        if fd >= 0 {
-            let mut cap = [0u8; 104];
-            let r =
-                unsafe { libc::ioctl(fd, ioc(IOC_READ, b'V' as u32, 0, 104), cap.as_mut_ptr()) };
-            if r == 0 {
-                let caps = u32::from_ne_bytes([cap[84], cap[85], cap[86], cap[87]]);
-                if caps & 0x1 != 0 {
-                    // 1 Byte Marker + 32 Byte Kartenname
-                    let mut out = [0u8; 33];
-                    out[0] = 1;
-                    out[1..].copy_from_slice(&cap[16..48]);
-                    unsafe { libc::write(wr, out.as_ptr() as *const _, 33) };
-                }
-            }
-            unsafe { libc::close(fd) };
-        }
-        unsafe { libc::_exit(0) };
-    }
-    if pid < 0 {
-        unsafe {
-            libc::close(rd);
-            libc::close(wr);
-        }
-        return CamProbe::None;
-    }
-    unsafe { libc::close(wr) };
-    let mut buf = [0u8; 33];
-    let mut got = 0usize;
-    let mut pfd = libc::pollfd {
-        fd: rd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let mut waited = 0;
-    let mut alive = true;
-    while waited < 1000 {
-        let pr = unsafe { libc::poll(&mut pfd, 1, 100) };
-        if pr > 0 {
-            let nread = unsafe { libc::read(rd, buf.as_mut_ptr() as *mut _, 33) };
-            if nread > 0 {
-                got = nread as usize;
-            }
-            alive = false;
-            break;
-        }
-        let mut st = 0;
-        if unsafe { libc::waitpid(pid, &mut st, libc::WNOHANG) } == pid {
-            alive = false;
-            break;
-        }
-        waited += 100;
-    }
-    unsafe { libc::close(rd) };
-    if alive {
-        unsafe {
-            libc::kill(pid, libc::SIGKILL);
-            let mut st = 0;
-            libc::waitpid(pid, &mut st, 0);
-        }
-        return CamProbe::Blocked;
-    }
-    let mut st = 0;
-    unsafe { libc::waitpid(pid, &mut st, 0) };
-    if got >= 1 && buf[0] == 1 {
-        let card = String::from_utf8_lossy(&buf[1..got])
-            .trim_end_matches('\0')
-            .trim()
-            .to_string();
-        CamProbe::Capture(card)
-    } else {
-        CamProbe::None
-    }
+    ultar_hal_linux::v4l2::probe_capture_isolated(path, std::time::Duration::from_millis(1000))
 }
 
 // ---------- SIM / Modem ----------

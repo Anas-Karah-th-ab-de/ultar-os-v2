@@ -2882,9 +2882,10 @@ impl App {
                 );
                 if ui.button(br, self.t("Stop"), Btn::Plain) {
                     // erst höflich (SIGTERM); wer nicht reagiert, taucht wieder auf und kann erneut beendet werden
-                    unsafe {
-                        nix::libc::kill(pid as i32, nix::libc::SIGTERM);
-                    }
+                    let _ = nix::sys::signal::kill(
+                        nix::unistd::Pid::from_raw(pid as i32),
+                        nix::sys::signal::Signal::SIGTERM,
+                    );
                     self.mx.procs_at = None;
                     self.toast(format!("{name}: {}", self.t("stop requested")));
                     ui.dirty = true;

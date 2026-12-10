@@ -4,12 +4,14 @@
 //! [`CardControls`] is the HAL trait the audio service uses; [`SoundCards`] is the real
 //! backend. A machine without sound cards (QEMU without a sound device, the Ultar kernel
 //! today) lists none – the service then reports "no device". The sample streams (playback and
-//! capture) are in [`pcm`].
+//! capture) are in [`pcm`]. [`ioctl`] and [`pcm_ioctl`] are the ioctls themselves, safe, on
+//! buffers of the kernel structures' sizes – for callers that drive a card in their own way
+//! (the shell's tones and microphone path).
 
 mod elem;
-mod ioctl;
+pub mod ioctl;
 pub mod pcm;
-mod pcm_ioctl;
+pub mod pcm_ioctl;
 
 pub use elem::{choose, decode_info, ElemInfo, ElemType, Playback};
 

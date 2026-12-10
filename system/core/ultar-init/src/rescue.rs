@@ -19,7 +19,6 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::{Duration, Instant};
 
@@ -268,17 +267,13 @@ fn notify(title: &str, body: &str) {
 
 // ------------------------------------------------------------------ Tasten
 
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
-
 /// Hat das Gerät eine der Lautstärketasten? (EVIOCGBIT(EV_KEY))
 fn has_vol_keys(f: &fs::File) -> bool {
-    let mut bits = [0u8; 96];
-    let req = 0x8000_0000u64 | ((bits.len() as u64) << 16) | (0x45 << 8) | (0x20 + 1);
-    let r = unsafe { ioctl(f.as_raw_fd(), req, bits.as_mut_ptr()) };
+    use std::os::fd::AsFd;
+    let mut bits = [0u8; ultar_sys::KEY_BITS_BYTES];
+    let r = ultar_sys::key_bits(f.as_fd(), &mut bits);
     let bit = |k: u16| bits[(k / 8) as usize] & (1 << (k % 8)) != 0;
-    r >= 0 && (bit(KEY_VOLUMEUP) || bit(KEY_VOLUMEDOWN))
+    r.is_ok() && (bit(KEY_VOLUMEUP) || bit(KEY_VOLUMEDOWN))
 }
 
 fn open_key_devs() -> Vec<fs::File> {
@@ -488,7 +483,10 @@ fn proc_age(pid: i32) -> Option<Duration> {
     let s = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let rest = &s[s.rfind(") ")? + 2..];
     let start: f64 = rest.split_whitespace().nth(19)?.parse().ok()?;
-    let hz = unsafe { nix::libc::sysconf(nix::libc::_SC_CLK_TCK) } as f64;
+    let hz = nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK)
+        .ok()
+        .flatten()
+        .unwrap_or(-1) as f64;
     Some(Duration::from_secs_f64(
         (uptime() - start / hz.max(1.0)).max(0.0),
     ))

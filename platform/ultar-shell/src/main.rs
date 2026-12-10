@@ -53,16 +53,6 @@ use ui::{Key, Ptr, Ui};
 /// Wird per SIGUSR1 gesetzt: nächster Frame wird als PNG nach /data/ultar/screen.png gespeichert.
 /// So kann der Bildschirm ohne Kamera vom PC aus angesehen werden (Live-Entwicklung über die Tür).
 static SHOT: AtomicBool = AtomicBool::new(false);
-static WAKE_FD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
-extern "C" fn on_sigusr1(_: i32) {
-    SHOT.store(true, Ordering::SeqCst);
-    // Poll aufwecken (write ist signal-sicher)
-    let fd = WAKE_FD.load(Ordering::SeqCst);
-    if fd >= 0 {
-        let b = [1u8];
-        unsafe { nix::libc::write(fd, b.as_ptr() as *const _, 1) };
-    }
-}
 
 /// Aktuellen Bildschirminhalt (cv.px = 0x00RRGGBB) als PNG speichern.
 fn save_screenshot(cv: &Canvas) {
@@ -477,9 +467,7 @@ fn main() {
                 frame(&mut app, &mut cv, &mut text, &mut ptr, w.min(h) as f32);
                 let t1 = Instant::now();
                 // Kopie in den Anzeigepuffer wie im Betrieb
-                out.copy_from_slice(unsafe {
-                    std::slice::from_raw_parts(cv.px.as_ptr() as *const u8, cv.px.len() * 4)
-                });
+                out.copy_from_slice(bytemuck::cast_slice(&cv.px));
                 let t2 = Instant::now();
                 if i > 0 {
                     times.push((
@@ -547,18 +535,19 @@ fn main() {
         nix::unistd::pipe2(nix::fcntl::OFlag::O_NONBLOCK | nix::fcntl::OFlag::O_CLOEXEC)
             .expect("pipe");
     // SIGUSR1 -> Bildschirmfoto (Live-Entwicklung ohne Kamera): `kill -USR1 $(pidof ultar-shell)`
-    WAKE_FD.store(std::os::fd::AsRawFd::as_raw_fd(&wfd), Ordering::SeqCst);
-    unsafe {
-        nix::libc::signal(nix::libc::SIGUSR1, on_sigusr1 as *const () as usize);
+    // Das Signal setzt SHOT und weckt die Schleife über die Röhre (write ist signal-sicher).
+    if let Err(e) = ultar_hal_linux::kernel::wake_on_signal(nix::libc::SIGUSR1, &SHOT, &wfd) {
+        eprintln!("SIGUSR1: {e}");
     }
-    fern::start(std::os::fd::AsRawFd::as_raw_fd(&wfd));
+    let wfd = Arc::new(wfd);
+    fern::start(wfd.clone());
     let bg = sys::Bg {
         tx,
-        wake: Arc::new(wfd),
+        wake: wfd.clone(),
     };
     // Wächter: neue Benachrichtigungen (auch bei Bildschirm aus) wecken die Schleife zügig
     {
-        let wake_raw = WAKE_FD.load(Ordering::SeqCst);
+        let wake = wfd;
         std::thread::spawn(move || {
             let mut last = 0u64;
             loop {
@@ -567,10 +556,7 @@ fn main() {
                     .unwrap_or(0);
                 if len != last {
                     last = len;
-                    if wake_raw >= 0 {
-                        let b = [1u8];
-                        unsafe { nix::libc::write(wake_raw, b.as_ptr() as *const _, 1) };
-                    }
+                    let _ = nix::unistd::write(&*wake, &[1u8]);
                 }
                 std::thread::sleep(Duration::from_millis(400));
             }

@@ -90,9 +90,14 @@ pub fn mount_vendor_firmware() {
                 let f: Vec<&str> = l.split_whitespace().collect();
                 if f.len() >= 4 && f[3] == part {
                     if let (Ok(maj), Ok(min)) = (f[0].parse::<u32>(), f[1].parse::<u32>()) {
-                        let c = std::ffi::CString::new(node.as_str()).unwrap();
-                        let dev = nix::libc::makedev(maj, min);
-                        unsafe { nix::libc::mknod(c.as_ptr(), nix::libc::S_IFBLK | 0o600, dev) };
+                        use nix::sys::stat::{makedev, mknod, Mode, SFlag};
+                        let dev = makedev(u64::from(maj), u64::from(min));
+                        let _ = mknod(
+                            node.as_str(),
+                            SFlag::S_IFBLK,
+                            Mode::from_bits_truncate(0o600),
+                            dev,
+                        );
                     }
                     break;
                 }
@@ -424,43 +429,7 @@ fn load_module(path: &str) {
 
 /// lo hochfahren ohne externe Tools (ioctl SIOCSIFFLAGS).
 fn loopback_up() {
-    #[repr(C)]
-    struct IfReq {
-        name: [u8; 16],
-        flags: libc_short,
-        _pad: [u8; 22],
-    }
-    #[allow(non_camel_case_types)]
-    type libc_short = i16;
-    const SIOCGIFFLAGS: u64 = 0x8913;
-    const SIOCSIFFLAGS: u64 = 0x8914;
-    const IFF_UP: i16 = 0x1;
-    extern "C" {
-        fn socket(d: i32, t: i32, p: i32) -> i32;
-        fn ioctl(fd: i32, req: u64, ...) -> i32;
-        fn close(fd: i32) -> i32;
-    }
-    unsafe {
-        let fd = socket(
-            2,                            /*AF_INET*/
-            2 /*SOCK_DGRAM*/ | 0o2000000, /*CLOEXEC*/
-            0,
-        );
-        if fd < 0 {
-            return;
-        }
-        let mut r = IfReq {
-            name: [0; 16],
-            flags: 0,
-            _pad: [0; 22],
-        };
-        r.name[..2].copy_from_slice(b"lo");
-        if ioctl(fd, SIOCGIFFLAGS, &mut r) == 0 {
-            r.flags |= IFF_UP;
-            ioctl(fd, SIOCSIFFLAGS, &mut r);
-        }
-        close(fd);
-    }
+    let _ = ultar_sys::cellnet::set_link_up("lo", true);
 }
 
 /// Alles aushängen (umgekehrte Reihenfolge), Root read-only.

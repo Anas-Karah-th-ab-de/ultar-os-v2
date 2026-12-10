@@ -115,26 +115,7 @@ fn net_ifaces() -> Vec<String> {
 
 /// Schnittstelle hoch/runter per ioctl (ohne Fremdprogramme).
 fn set_iface_up(name: &str, up: bool) {
-    use nix::libc;
-    unsafe {
-        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
-        if fd < 0 {
-            return;
-        }
-        let mut r: libc::ifreq = std::mem::zeroed();
-        for (i, c) in name.bytes().take(libc::IFNAMSIZ - 1).enumerate() {
-            r.ifr_name[i] = c as libc::c_char;
-        }
-        if libc::ioctl(fd, libc::SIOCGIFFLAGS, &mut r) >= 0 {
-            if up {
-                r.ifr_ifru.ifru_flags |= libc::IFF_UP as i16;
-            } else {
-                r.ifr_ifru.ifru_flags &= !(libc::IFF_UP as i16);
-            }
-            libc::ioctl(fd, libc::SIOCSIFFLAGS, &r);
-        }
-        libc::close(fd);
-    }
+    let _ = ultar_hal_linux::kernel::set_link_up(name, up);
 }
 
 /// rfkill: alle Blöcke eines Typs (wlan/bluetooth) soft-blocken/entsperren über /sys/class/rfkill.
