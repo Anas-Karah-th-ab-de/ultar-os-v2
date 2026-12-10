@@ -14,6 +14,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 ultar-pkg = { path = "../ultar-pkg" }
 ultar-profile = { path = "../ultar-profile" }
 ultar-hal-system = { path = "../../hal/ultar-hal-system" }
+# die effektive Benutzerkennung: `--allow-foreign` nur für root (check_force)
+ultar-sys = { path = "../../hal/ultar-sys" }
 
 [lib]
 name = "ultar_apps"
