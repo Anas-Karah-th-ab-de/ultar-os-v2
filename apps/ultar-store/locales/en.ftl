@@ -45,6 +45,7 @@ store.app.unavailable = Not available from this source yet.
 store.app.update = Update
 store.app.remove = Remove
 store.app.cancel = Cancel
+store.app.busy = Possible once the running installation, update or removal has finished.
 store.app.size = Size
 store.app.version = Version
 store.app.source = Source

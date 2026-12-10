@@ -139,14 +139,28 @@ fn main_button_row(
 ) -> Result<(), UiError> {
     let line = ui.add(parent, Flex::row().gap(Space::S8))?;
     let action = main_action(store, &app.id);
-    match (action, running_progress(store, &app.id)) {
+    let running = running_progress(store, &app.id);
+    // another app's installation, update or removal runs: this page's buttons wait for it
+    // (disabled), and the page says why
+    let waits = store.busy()
+        && running.is_none()
+        && match action {
+            MainAction::Install | MainAction::Update => true,
+            MainAction::Open => !ultar_brand::base_apps::is_base_app(&app.id),
+            _ => false,
+        };
+    match (action, running) {
         (MainAction::Install | MainAction::Update, Some(percent)) => {
             let cancellable = super::component::cancellable(store, &app.id);
             progress_buttons(ui, line, store, percent, cancellable, hits)
         }
-        (MainAction::Install, None) => install_button(ui, line, hits, "store.app.install", &app.id),
-        (MainAction::Update, None) => install_button(ui, line, hits, "store.app.update", &app.id),
-        (MainAction::Open, _) => open_remove_buttons(ui, line, hits, &app.id),
+        (MainAction::Install, None) => {
+            install_button(ui, line, store, hits, "store.app.install", &app.id)
+        }
+        (MainAction::Update, None) => {
+            install_button(ui, line, store, hits, "store.app.update", &app.id)
+        }
+        (MainAction::Open, _) => open_remove_buttons(ui, line, store, hits, &app.id),
         (MainAction::Unavailable, _) => {
             ui.add(
                 line,
@@ -161,7 +175,14 @@ fn main_button_row(
             }
             Ok(())
         }
+    }?;
+    if waits {
+        ui.add(
+            parent,
+            Text::new(Label::key("store.app.busy")).color(ColorRole::TextMuted),
+        )?;
     }
+    Ok(())
 }
 
 /// The running operation: primary button with the ring and the running part with its
@@ -200,6 +221,7 @@ fn progress_buttons(
 fn install_button(
     ui: &mut Ui,
     line: NodeId,
+    store: &Store,
     hits: &mut HitMap,
     key: &'static str,
     app: &str,
@@ -209,14 +231,15 @@ fn install_button(
         Button::new(Label::key(key)).variant(ButtonVariant::Primary),
         Sizing::grow(1),
     )?;
-    hits.bind(button, StoreAction::Install(app.to_string()));
-    Ok(())
+    let action = StoreAction::Install(app.to_string());
+    super::bind_operation(ui, hits, store, button, action)
 }
 
 /// An installed, up-to-date app: Open and Remove.
 fn open_remove_buttons(
     ui: &mut Ui,
     line: NodeId,
+    store: &Store,
     hits: &mut HitMap,
     app: &str,
 ) -> Result<(), UiError> {
@@ -225,11 +248,17 @@ fn open_remove_buttons(
         Button::new(Label::key("store.open")).variant(ButtonVariant::Plain),
     )?;
     hits.bind(open, StoreAction::Launch(app.to_string()));
-    remove_button(ui, line, hits, app)
+    remove_button(ui, line, store, hits, app)
 }
 
 /// Remove, for every app but the base apps of the system (they stay; updates replace them).
-fn remove_button(ui: &mut Ui, line: NodeId, hits: &mut HitMap, app: &str) -> Result<(), UiError> {
+fn remove_button(
+    ui: &mut Ui,
+    line: NodeId,
+    store: &Store,
+    hits: &mut HitMap,
+    app: &str,
+) -> Result<(), UiError> {
     if ultar_brand::base_apps::is_base_app(app) {
         ui.add(
             line,
@@ -241,8 +270,13 @@ fn remove_button(ui: &mut Ui, line: NodeId, hits: &mut HitMap, app: &str) -> Res
         line,
         Button::new(Label::key("store.app.remove")).variant(ButtonVariant::Danger),
     )?;
-    hits.bind(remove, StoreAction::Remove(app.to_string()));
-    Ok(())
+    super::bind_operation(
+        ui,
+        hits,
+        store,
+        remove,
+        StoreAction::Remove(app.to_string()),
+    )
 }
 
 /// Size · version · source row (board: three centred columns; unknown values
@@ -385,5 +419,5 @@ fn installed_only_page(
         Button::new(Label::key("store.open")).variant(ButtonVariant::Plain),
     )?;
     hits.bind(open, StoreAction::Launch(id.to_string()));
-    remove_button(ui, line, hits, id)
+    remove_button(ui, line, store, hits, id)
 }

@@ -51,6 +51,7 @@ store.app.unavailable = غير متوفّر بعد في هذا المصدر.
 store.app.update = تحديث
 store.app.remove = إزالة
 store.app.cancel = إلغاء
+store.app.busy = ممكن بعد انتهاء التثبيت أو التحديث أو الإزالة الجارية.
 store.app.size = الحجم
 store.app.version = الإصدار
 store.app.source = المصدر

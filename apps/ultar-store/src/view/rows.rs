@@ -117,7 +117,7 @@ pub(crate) fn card_of(
     ui.add_sized(footer, Flex::row(), Sizing::grow(1))?;
     if let Some(button) = footer_button(store, app) {
         let node = ui.add(footer, button)?;
-        hits.bind(node, footer_action(store, &app.id));
+        super::bind_operation(ui, hits, store, node, footer_action(store, &app.id))?;
         if store.is_installed(&app.id) && !store.update_available(&app.id) {
             let open = Label::key_with("store.aria.open", &[("name", &resolved(&app.name, ui))]);
             ui.set_accessible_name(node, Some(open))?;
@@ -224,7 +224,7 @@ pub(crate) fn result_row(
     match footer_button(store, app) {
         Some(button) => {
             let node = ui.add(item, button)?;
-            hits.bind(node, footer_action(store, &app.id));
+            super::bind_operation(ui, hits, store, node, footer_action(store, &app.id))?;
         }
         None => {
             ui.add(item, badge_for(store, &app.id))?;
