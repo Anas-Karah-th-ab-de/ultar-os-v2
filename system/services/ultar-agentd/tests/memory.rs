@@ -277,9 +277,14 @@ fn incognito_keeps_nothing_and_gives_no_model_a_kept_word() {
         &["{\"tool\":\"tasks\"}", "{\"say\":\"ok\"}"],
         StepOutcome::Failed,
     );
+    // a word of the note, as a word: the markers around data (P6.7) are 16 random hex
+    // digits and hold "9321" now and then (about one run in 1300) without leaking anything
     let leaked = |b: &Bench| {
         let prompts = b.seen.prompts.lock().unwrap();
-        prompts.iter().any(|p| p.contains("9321"))
+        prompts.iter().any(|p| {
+            p.split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| matches!(word, "safe" | "opens" | "9321"))
+        })
     };
     assert!(!leaked(&b));
     // and nothing is removed behind the person's back either

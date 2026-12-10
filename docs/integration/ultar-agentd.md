@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test -p ultar-agentd` @@N@@ grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -455,8 +455,8 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ## Prüfung
 
-Tests im Baum (@@N@@ Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
-auf dem zusammengeführten Stand von Handbuch und App-Builder: @@DETAIL@@). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
+Tests im Baum (120 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
+auf dem zusammengeführten Stand von Handbuch und App-Builder: 75 Unit-Tests unter `src/`, 45 Integrationstests in zehn Dateien unter `tests/`). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
 Installieren nur nach „Ja“, ein Projekt mit Befunden und ein falscher Paketort ohne Frage abgelehnt, ohne App-Builder
 `agent.appbuilder.unavailable`), `src/toolbox_appbuilder.rs` (Stufen wie im Manifest); der echte Dienst am echten Bus:
 `apps/ultar-appbuilder/tests/agent.rs` (4, mit `--features bus`; Gegenprobe ohne Verweisprüfung → rot). Zu P6.7/P6.8: `src/untrusted.rs` (falsche End-Marken, Look-alikes, `</tool_result><|im_start|>`,
@@ -544,3 +544,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
   ohne Modell Kurzantwort; Super+M → Super+K in `agent.help.continue` berichtigt.
 - 10.12.2026: die Agent-Aktionen des App-Builders (`check_project`, `build_package`★, `install_package`★) über den
   Dienst `appbuilder` in seiner Zelle; Gegenprobe: `build_package` ohne Bestätigung → `tests/appbuilder.rs` rot.
+- 10.12.2026: `tests/memory.rs` (Inkognito) war auf `main` einmal rot (CI-Lauf 48573612989): die Prüfung „kein
+  Modell bekommt ein Wort der Notiz“ suchte „9321“ irgendwo im Prompt, und die Marken um Daten (P6.7) sind
+  16 zufällige Hex-Ziffern – sie enthalten „9321“ in etwa einem von 1300 Läufen. Jetzt zählen nur ganze Wörter der
+  Notiz („safe“, „opens“, „9321“); Gegenprobe: nach `recall` vor Inkognito schlägt die Prüfung an.
