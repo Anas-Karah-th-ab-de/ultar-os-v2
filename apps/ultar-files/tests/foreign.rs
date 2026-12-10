@@ -226,6 +226,46 @@ fn the_context_menu_offers_install_for_one_package_only() {
     );
 }
 
+/// The menu follows a selection made by a click (which builds no new tree): the package
+/// just clicked is offered "Install" in the menu that opens on it, and Enter on it asks
+/// the service. Before, the menus kept the selection of the last build and the entry was
+/// missing.
+#[test]
+fn the_menu_of_a_package_just_clicked_offers_install() {
+    use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
+    let r = Root::new();
+    r.write("downloads/a.deb", b"x");
+    r.write("downloads/b.txt", b"x");
+    let (mut app, fake) = app(&r, Mode::Window, Lang::En, Some("files://downloads/"));
+    fake.borrow_mut().inspect_answer = Some(found(Source::Deb));
+    let item = node(&app, &Target::Item("a.deb".into()));
+    click(&mut app, item);
+    click_with(
+        &mut app,
+        item,
+        Modifiers::default(),
+        PointerButton::Secondary,
+    );
+    assert_eq!(app.ui.menu_owner(), Some(item));
+    let menu = ultar_files::view::item_menu(&app.state).items;
+    let mut enabled = menu.iter().filter(|i| !i.disabled);
+    let at = enabled.position(|i| i.id == Command::Install.id()).unwrap();
+    for key in std::iter::repeat_n(Key::ArrowDown, at + 1).chain([Key::Enter]) {
+        let out = app.ui.handle(Event::Key {
+            key,
+            modifiers: Modifiers::default(),
+        });
+        let mut actions = out.actions;
+        actions.extend(app.ui.take_actions());
+        app.actions(actions, true).unwrap();
+    }
+    assert_eq!(phase(&app), Phase::Reading);
+    assert_eq!(
+        fake.borrow().inspected,
+        ["/data/ultar/areas/downloads/a.deb"]
+    );
+}
+
 #[test]
 fn the_sheet_in_arabic_and_english_dark_and_light() {
     for lang in [Lang::Ar, Lang::En] {

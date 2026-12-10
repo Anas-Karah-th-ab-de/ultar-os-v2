@@ -50,6 +50,22 @@ impl App {
         want == tree
     }
 
+    /// The context menus of the items follow the selection, which changes without a new
+    /// tree: what a menu offers is always what the selection allows now.
+    pub(super) fn sync_menus(&mut self) {
+        if self.mode != Mode::Window || self.built.menus_for == self.state.selected {
+            return;
+        }
+        let menu = crate::view::item_menu(&self.state);
+        let nodes = self.built.item_nodes.iter().map(|(n, _)| *n);
+        // the table carries one menu for all its rows
+        let table = self.built.item_nodes.is_empty().then_some(self.built.items);
+        for node in nodes.chain(table.flatten()) {
+            let _ = self.ui.set_context_menu(node, Some(menu.clone()));
+        }
+        self.built.menus_for = self.state.selected.clone();
+    }
+
     pub(crate) fn read_selection(&mut self) {
         let names = self.selected_in_tree();
         update::select(&mut self.state, names);
@@ -60,6 +76,34 @@ impl App {
         let text = self.ui.text(field).unwrap_or_default().to_owned();
         if let Some(pick) = self.state.outside.pick.as_mut() {
             pick.name = text;
+        }
+    }
+
+    /// "Save as": a name that cannot be used (taken here, or not a name Files would make) is
+    /// said below the field, beside the disabled "Save here"; an empty field says nothing.
+    pub(super) fn pick_hint(&mut self) {
+        let Some(field) = self.built.node(&Target::PickName) else {
+            return;
+        };
+        let s = &self.state;
+        let save =
+            |p: &&crate::pick::Pick| p.purpose == ultar_bus::messages::filepick::Purpose::Save;
+        let key = match s.outside.pick.as_ref().filter(save) {
+            // a folder that cannot be shown says so itself
+            _ if s.error.is_some() || s.in_trash() => None,
+            Some(p) if !p.name.trim().is_empty() && crate::pick::target(s).is_none() => {
+                let name = p.name.trim();
+                if crate::fs::check_name(name).is_ok() && s.item(name).is_some() {
+                    Some("files.error.exists")
+                } else {
+                    Some("files.error.bad_name")
+                }
+            }
+            _ => None,
+        };
+        let error = key.map(Label::key);
+        if self.ui.error(field) != error.as_ref() {
+            let _ = self.ui.set_error(field, error);
         }
     }
 

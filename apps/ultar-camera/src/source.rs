@@ -44,6 +44,12 @@ impl Fault {
 pub trait Source {
     /// The next picture waiting, `None` when there is none right now.
     fn take(&mut self) -> Option<Vec<u8>>;
+
+    /// Why no more pictures will come, once the stream ended (the camera was unplugged, the
+    /// person took the permission back, the service went away); `None` while it runs.
+    fn ended(&mut self) -> Option<Fault> {
+        None
+    }
 }
 
 /// The camera through the camera service: full pictures (photos, videos, the scanner).
@@ -71,6 +77,11 @@ impl ServiceCamera {
 impl Source for ServiceCamera {
     fn take(&mut self) -> Option<Vec<u8>> {
         self.stream.take()
+    }
+
+    fn ended(&mut self) -> Option<Fault> {
+        // `Ok` here: the connection went away without a reason (the service stopped)
+        self.stream.ended().map(Fault::of)
     }
 }
 

@@ -31,6 +31,7 @@ term.exists = موجود من قبل: {path}
 term.not_dir = ليس مجلدًا: {path}
 term.is_dir = هذا مجلد (استعمل -r): {path}
 term.not_empty = المجلد ليس فارغًا: {path}
+term.into_itself = لا يُنسخ مجلد ولا يُنقل إلى داخل نفسه: {path}
 term.failed = فشل: {path} ({reason})
 term.usage = الاستعمال: {usage}
 term.binary = {path}: ملف ثنائي لا يُعرض نصًا

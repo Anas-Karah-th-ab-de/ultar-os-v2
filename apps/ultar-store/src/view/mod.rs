@@ -169,6 +169,24 @@ pub(crate) fn bind_add(
     Ok(node)
 }
 
+/// Binds `node` to `action`. An action that would start a second installation, update or
+/// removal while one runs is shown disabled with the reason (APP-RULES: disabled with a
+/// reason); the model ignores it meanwhile ([`Store::busy`]).
+pub(crate) fn bind_operation(
+    ui: &mut Ui,
+    hits: &mut HitMap,
+    store: &Store,
+    node: NodeId,
+    action: StoreAction,
+) -> Result<(), UiError> {
+    if store.busy() && crate::update::starts_operation(&action) {
+        ui.set_disabled(node, true)?;
+        ui.set_tooltip(node, Some(Label::key("store.app.busy")))?;
+    }
+    hits.bind(node, action);
+    Ok(())
+}
+
 /// Builds the full screen for `store` into `ui`; fills `hits`.
 pub fn build(ui: &mut Ui, store: &Store, hits: &mut HitMap) -> Result<(), UiError> {
     *hits = HitMap::default();

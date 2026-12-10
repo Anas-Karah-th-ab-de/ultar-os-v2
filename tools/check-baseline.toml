@@ -1085,11 +1085,6 @@ count = 1
 
 [[entry]]
 rule = "size"
-path = "platform/ultar-desktop/tests/clicks.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "platform/ultar-desktop/tests/e2e_quick.rs"
 count = 2
 

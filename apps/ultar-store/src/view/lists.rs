@@ -134,7 +134,13 @@ pub(crate) fn installed_page(
             item,
             Button::new(Label::key("store.installed.remove")).variant(ButtonVariant::Danger),
         )?;
-        hits.bind(remove, StoreAction::Remove(entry.id.clone()));
+        super::bind_operation(
+            ui,
+            hits,
+            store,
+            remove,
+            StoreAction::Remove(entry.id.clone()),
+        )?;
     }
     Ok(())
 }
@@ -158,7 +164,7 @@ pub(crate) fn updates_page(
         .iter()
         .filter(|a| store.update_available(&a.id))
         .collect();
-    updates_head(ui, body, updates.len(), hits)?;
+    updates_head(ui, body, store, updates.len(), hits)?;
     if updates.is_empty() {
         ui.add(
             body,
@@ -191,7 +197,13 @@ pub(crate) fn updates_page(
 }
 
 /// Title · count · "update all" row.
-fn updates_head(ui: &mut Ui, body: NodeId, count: usize, hits: &mut HitMap) -> Result<(), UiError> {
+fn updates_head(
+    ui: &mut Ui,
+    body: NodeId,
+    store: &Store,
+    count: usize,
+    hits: &mut HitMap,
+) -> Result<(), UiError> {
     let head = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(
         head,
@@ -206,7 +218,7 @@ fn updates_head(ui: &mut Ui, body: NodeId, count: usize, hits: &mut HitMap) -> R
     )?;
     if count > 1 {
         let all = ui.add(head, Button::new(Label::key("store.updates.update-all")))?;
-        hits.bind(all, StoreAction::UpdateAll);
+        super::bind_operation(ui, hits, store, all, StoreAction::UpdateAll)?;
     }
     Ok(())
 }
@@ -252,7 +264,7 @@ fn update_row(
         item,
         Button::new(Label::key("store.app.update")).variant(ButtonVariant::Plain),
     )?;
-    hits.bind(btn, StoreAction::Install(app.id.clone()));
+    super::bind_operation(ui, hits, store, btn, StoreAction::Install(app.id.clone()))?;
     Ok(())
 }
 
@@ -294,7 +306,8 @@ pub(crate) fn install_file_page(
             Button::new(Label::key("store.app.install")).variant(ButtonVariant::Plain),
         )?;
         let dir = store.catalog.dir.clone().unwrap_or_default();
-        hits.bind(install, StoreAction::InstallFile(format!("{dir}/{file}")));
+        let action = StoreAction::InstallFile(format!("{dir}/{file}"));
+        super::bind_operation(ui, hits, store, install, action)?;
     }
     Ok(())
 }

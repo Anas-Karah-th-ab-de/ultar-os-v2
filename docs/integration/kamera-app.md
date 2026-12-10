@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 05.12.2026 · geprüft gegen `main` d2e2224c · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage)
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 30 Tests)
 
 ## Zweck
 
@@ -38,7 +38,9 @@ des Dienst-Sockets (`apps_camera`, `/run/ultar/camera/app.system`) nach `/.ultar
 „mehr Rechte“ (`confirm::widens`).
 
 Die App weckt den Dienst (`camera.prepare`, Bus) und liest die vollen Bilder über `ultar-camstream` (ein Lesefaden
-behält das neueste Bild). Die Bilder laufen nie über den Bus, sondern über den Strom-Socket des Dienstes: je Bild
+behält das neueste Bild). Den Bus-Socket nimmt sie aus `ULTAR_BUS_SOCKET`, wie der Launcher ihn jeder App gibt
+(`--bus` nur von Hand; bis 10.12.2026 las sie nur `--bus`, `camera.prepare` ging also beim Start aus dem Startmenü nie
+hinaus). Die Bilder laufen nie über den Bus, sondern über den Strom-Socket des Dienstes: je Bild
 ein Schreiben in den Socket, keine Kopie über den Vermittler.
 
 **Nachfrage je App:** beim ersten `camera.prepare` einer System-App fragt der Dienst die Person im Systemdialog
@@ -68,7 +70,7 @@ Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 | Ecken von Hand | Im Reiter „Dokument“ lässt sich jede Ecke des Umrisses mit dem Zeiger greifen und ziehen (auch wenn kein Blatt gefunden wurde: Umriss mit Rand als Ausgang); die Suche lässt den Umriss dann in Ruhe, „Blatt neu suchen“ gibt ihn zurück. Ein Umriss, der kein Blatt mehr wäre (gekreuzt, Seite zusammengefallen), wird nicht angenommen |
 | Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ohne Ton** |
 | QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage |
-| Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“ |
+| Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“; auch wenn der Strom im Betrieb endet (Kamera abgezogen, Recht entzogen): ein laufendes Video wird fertig gespeichert, gescannte Seiten bleiben und lassen sich noch als PDF sichern |
 | Sprachen | ar, en, de |
 
 Bekannte Grenzen:
@@ -96,8 +98,12 @@ Bekannte Grenzen:
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
   „Immer“ → Bilder und Datei); `cargo test -p ultar-launcher --test camera_way` (Manifest der App ohne Kernrecht,
   Profil `system` ohne `camera`).
-* `cargo test -p ultar-camera`: 28 `#[test]`-Funktionen an 4eee87dd (21 in den Modulen, 7 in `tests/window.rs`), mit
-  einer nachgestellten Kamera. Wo zuletzt gelaufen: nicht festgehalten.
+* `cargo test --locked -p ultar-camera` (10.12.2026, Linux): 30 Tests grün – 21 in den Modulen, 1 im Programm
+  (`the_bus_comes_from_the_launchers_environment`), 8 in `tests/window.rs` mit einer nachgestellten Kamera, neu
+  `a_camera_that_goes_away_is_said_and_nothing_recorded_is_lost` (Strom endet während einer Aufnahme und beim Scannen).
+  Gegenprobe je Fehler: ohne die Änderung rot (Bus `None` statt des Sockets; kein Fehlerzustand nach dem Ende des
+  Stroms), mit ihr grün. Nicht gelaufen: der Weg über den echten `ultar-camerad` mit dem Ende des Stroms und
+  `tools/kern-test/kamera-e2e.sh` (kein QEMU im Prüfbehälter).
 * Gerät (server3, Logitech C920, 02.12.2026): der Kern liefert über `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern
   je Sekunde ohne verlorenes Bild, ein gespeichertes Bild ist scharf; die App startet, verbindet sich mit dem Compositor
   und hält den Strom (23 MB Speicher). Je zweimal hintereinander klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.

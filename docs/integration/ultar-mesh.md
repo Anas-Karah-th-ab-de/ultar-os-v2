@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 140 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -229,10 +229,14 @@ list, cannot open a neighbour, cannot write to a file that exists, and cannot na
 **"Send to device" in Files** (`apps/ultar-files`): `App::send_targets` lists the devices that are paired,
 connected and keep files (`mesh.state`); `App::send_to_device(device)` offers the one selected plain file by
 the way above and says in a notice whether the device was asked. A picker window sends nothing.
-**There is no menu entry**: `docs/DATEIEN-EXPLORER-PLAN.md` plans "Senden an ▸ … Verbund-Gerät" for the
-context menu, but its boards (stage D0) are not approved, and the one board that shows sharing
-(`design/boards/b9.py`, "Weitergeben") is the shell's sheet on a phone, not a Files menu. So only the command,
-its logic, the bus rule and tests are built; nothing new is visible.
+**The menu entry** (since 2026-12-10): the context menu of the items has "Send to device ▸" while exactly one
+plain file is selected (not in the trash, not in a picker window) and at least one such device exists; its
+submenu lists the devices by name (menu ids from `action::SEND_TARGET`, at most 16). The devices are taken
+from `mesh.state` on every turn of the window (`poll_devices`); a choice from a menu whose device has gone
+sends nothing. The menus of the items follow the selection (`sync_menus`), which changes without a new tree.
+There is still no approved board for the entry (`docs/DATEIEN-EXPLORER-PLAN.md`, stage D0, plans
+"Senden an ▸ … Verbund-Gerät"); the wording follows the existing commands of Files. The desktop icons'
+menu (`view/desk.rs`) has no such entry.
 
 Bus policy: `app.files` – `launcher.file_ticket`, `launcher.choice`, `mesh.send_file`, subscribe `mesh.state`;
 `system.agentd` – `launcher.pick_ticket`; `system.mesh` unchanged (it has neither ticket call).
@@ -313,7 +317,8 @@ one and passes none on. Waiting time 150 s.
 * Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;
   the test switches swap off for its own group tree; the Ultar kernel has no swap).
 * A job's processor time is not bounded apart from the time limit (no `cpu.max`).
-- "Send to device" has no menu entry; several files at once, a folder and a drive are not sent.
+- "Send to device" sends one file: several files at once, a folder and a drive are not sent; the entry is in
+  the Files window's context menu only (not on desktop icons) and has no approved board.
 * The helper's `send_file` now waits for the person in the Files window (up to ten minutes); how the helper
   shows that it waits was not looked at, and no test drives the tool against a real launcher.
 * Files itself is trusted to report the person's choice (as it is for `files.picked`); it is still not
@@ -339,8 +344,9 @@ one and passes none on. Waiting time 150 s.
 
 ## Verification
 
-Linux (x86-64; last recorded runs 2026-12-04 and 2026-12-05, `cargo test -p ultar-mesh` whole: 137 tests on
-2026-12-04):
+Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh` whole: 140 tests – library 55,
+`binding` 11, `calls` 5, `calls_process` 1, `clip` 9, `clip_e2e` 1, `files_gate` 7, `handoff` 10, `job_cell` 2,
+`media` 5, `model` 3, `network` 5, `pairing` 6, `process` 4, `relay` 3, `remote` 2, `view` 11; 137 on 2026-12-04):
 
 - Binding: `src/binding.rs` 3, `src/trust.rs` 2, `tests/binding.rs` 11 (ten with wired nodes, one over real
   sockets and the real Noise channel with the account service's file); `ultar-cloud` 2 (format, signature),
@@ -378,7 +384,9 @@ Linux (x86-64; last recorded runs 2026-12-04 and 2026-12-05, `cargo test -p ulta
 * `ultar-mesh/tests/files_gate.rs` (5), two devices with real brokers and the launcher's real code: the file
   the person chose in Files arrives; the mesh naming a place, an activity with a file, another service's
   ticket send nothing; a ticket is good once.
-* `ultar-files`: `tests/send.rs` (2) and one unit test of the device list. `ultar-busd` `policy_tests.rs`:
+* `ultar-files`: `tests/send.rs` (5 since 2026-12-10; one goes through click, secondary click and the keys of
+  the open menu to "Send to device ▸ phone", one checks the entry's words in ar/en/de) and one unit test of the
+  device list. `ultar-busd` `policy_tests.rs`:
   who may make, redeem and pass on a ticket. `cargo test -p ultar-mesh -p ultar-agentd`: green.
 - The open file with the activity: `ultar-mesh/tests/files_gate.rs` has 7 tests, two paired nodes, on each a real
 broker with the launcher's real code: `the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over`
@@ -388,6 +396,10 @@ and are opened by their `files://downloads/…` URI; a second send without a new
 `an_app_gets_no_offer_for_a_file_it_was_not_handed` (a file of the areas nobody chose for it, a file outside,
 a folder, a device; a named place or a made-up id as the activity's file). `cargo test -p ultar-mobile
 -p ultar-desktop -p ultar-agentd`: green.
+- Surfaces, 2026-12-10 (Linux): `ultar-verbund` 4; shell `ultar-desktop` `tests/mesh.rs` 3 and `mesh_clicks.rs` 7;
+  Settings `tests/mesh.rs` 11; phone `ultar-mobile` `mesh_e2e` 1, `clicks` 17, `handoff_flow` 1, `dialog_clicks` 5,
+  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run: it needs `ip netns`, the test
+  container has no `ip`.
 
 Counter-checks (each fault built in, the named test red, then taken back):
 
@@ -401,6 +413,7 @@ Counter-checks (each fault built in, the named test red, then taken back):
 | `app.editor` gets `launcher.file_ticket` in the shipped policy | `a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_the_mesh` |
 | every app (`app.*`) may call `launcher.pick` in the shipped policy | `open_files_come_from_the_launcher_alone_and_only_with_three_answers` (now `…_with_four_answers`) |
 | a picker window of Files may send | `a_picker_window_sends_nothing` (`ultar-files/tests/send.rs`) |
+| the item menus of Files keep the selection of the last build (no `sync_menus`) | `the_context_menu_sends_the_one_selected_file_to_the_chosen_device` (`ultar-files/tests/send.rs`), `the_menu_of_a_package_just_clicked_offers_install` (`ultar-files/tests/foreign.rs`) |
 | the mesh opens a path itself when the gate refuses | `the_mesh_sends_nothing_the_person_did_not_choose` (`ultar-mesh/tests/files_gate.rs`) |
 | the descriptor's device and inode are not compared | `an_app_offers_only_a_file_the_person_chose_for_it_…` (launcher), `an_app_gets_no_offer_for_a_file_it_was_not_handed` (mesh) |
 | an offer goes without the person's gesture | `an_app_offers_only_…` |
@@ -427,7 +440,7 @@ real devices.
 
 - see OFFEN-PLAN 6.1b – the link test of `files_gate` on the device (3.13: `symlink()` in `/tmp`).
 - see OFFEN-PLAN 6.1c – launcher and mesh together as real services.
-- see OFFEN-PLAN 6.1d – menu entry "Send to device".
+- see OFFEN-PLAN 6.1d – "Send to device": the board for the entry, several files, folders, drives.
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
 - see OFFEN-PLAN 6.4 – "continue there": dialog on the receiving side, browser, Ultar Office, unsaved changes.

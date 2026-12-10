@@ -1,0 +1,51 @@
+# shellcheck shell=bash
+# The system apps of the image: one source for tools/vm/make-vmware.sh (installs each as a package signed with
+# the system key, through the launcher, at every start) and tools/kern-test/apps-e2e.sh (starts each through the
+# launcher on the Ultar kernel and judges its window). Sourced from the repository's root.
+#   system_apps <language>   sets SYSTEM_APPS: "launcher id:program:manifest arguments|…"
+#   system_app_manifest <id> <program> <manifest arguments> <version> [<program directory, /usr/bin>]
+#                            prints the app's manifest
+
+system_apps() {
+  local lang=$1 ui
+  # The launcher passes no environment of its own; the apps reach the compositor and the apps' bus socket,
+  # app.shared, through these. The phone draws its own window header: its manifest asks for
+  # ui.client-header (granted to system apps at installation).
+  ui="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$lang\""
+  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
+}
+
+system_app_manifest() {
+  local id=$1 prog=$2 args=$3 version=$4 dir=${5:-/usr/bin} perms="" open=""
+  # what the app declares: the [permissions] table of its own manifest (apps/<crate>/ultar-app.toml,
+  # one source with the release packages) - bus access (the launcher binds the apps' bus socket only
+  # then and names the app to the broker as app.<id>), file areas, network, ui rights. An app without
+  # a manifest (the browser) declares nothing and gets no bus.
+  if [ -f "apps/$prog/ultar-app.toml" ]; then
+    perms=$(awk '/^\[permissions\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml")
+  fi
+  # What it opens: the [open] table of its own manifest (Files: trash/file/files, the editor:
+  # files); without one nothing is handed over. Settings opens on a page (quick settings:
+  # "Wi-Fi settings", the wired tile …): the launcher accepts settings://<page> and hands the
+  # page over as `--area <page>`.
+  if [ -f "apps/$prog/ultar-app.toml" ] && grep -q '^\[open\]' "apps/$prog/ultar-app.toml"; then
+    open=$'[open]\n'$(awk '/^\[open\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml")$'\n'
+  fi
+  [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\n'
+  cat <<MANIFEST
+id = "$id"
+version = "$version"
+publisher = "km-code-craft"
+kind = "native"
+name = "app.$id.name"
+exec = "$dir/$prog"
+args = [$args]
+
+$open
+[permissions]
+$perms
+
+[limits]
+memory_mb = 384
+MANIFEST
+}

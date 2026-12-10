@@ -229,7 +229,8 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
     assert!(ultar_mobile::view::bars::marks_room(&a.model) >= 48.0);
     tap(&mut a, &Click::Status);
     let text = said(&mut a);
-    assert!(text.contains("Camera: An app"), "{text}");
+    // the camera app is a system app of the phone: named in the language, never its id
+    assert!(text.contains("Camera: Camera"), "{text}");
     assert!(text.contains("Microphone: Phone"), "{text}");
     assert!(!text.contains("org.ultar"), "never an id: {text}");
     // "Stop" closes the windows of the app that uses the microphone

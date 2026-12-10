@@ -1,6 +1,6 @@
 # Ultar OS v2 in VMware Workstation
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (gates `vmware-like.sh`, `vmware-input-e2e.sh`); VMware Workstation itself only by hand by the owner
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: QEMU (gates `vmware-like.sh`, `vmware-input-e2e.sh`; the registration check of all 15 apps from 2026-12-10 not run yet); VMware Workstation itself only by hand by the owner
 
 ## Purpose
 
@@ -210,7 +210,9 @@ no USB) and run `usb-hd` (as `usb` with a 1920x1080 firmware screen). Steps, eac
 seen before the unlock) → a key opens the sign-in, which is checked against board Lock: the whole frame
 buffer covered (no black band), brand, avatar, name and password field drawn (Arabic and Latin glyphs), the
 accessibility menu closed until clicked and then with the names of its switches → a wrong password stays locked → the password shows the
-desktop at the first try and it stays → the start button (found by the brand mark on the bar) opens the overview → Settings, Files,
+desktop at the first try and it stays → every system app of the image is registered (`exit app-<id> … code=0`
+for all 15 of `tools/vm/system-apps.sh`; until 2026-12-10 only for the five opened below; that each of the 15
+starts and shows its window is `tools/kern-test/apps-e2e.sh`) → the start button (found by the brand mark on the bar) opens the overview → Settings, Files,
 Store, browser (bar) and the phone (app grid) each open a window → the clock in the bar turns → Ctrl+A,
 Ctrl+C in Settings' search field and Ctrl+V in Files' search field (text arrives) → Super+L, the
 accessibility menu: high contrast (black ground) and large text (more text pixels) take effect at once and

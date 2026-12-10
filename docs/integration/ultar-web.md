@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-05 · checked against `offen/7.10-7.11-7.6-rechte` (site permissions) and `main` 4eee87dd · Evidence: Linux (unit, click, conformance and headless window tests); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (unit, click, conformance and headless window tests over the test engine and the reader engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
 
 ## Purpose
 
@@ -58,11 +58,13 @@ Breaking for exhaustive matches in other crates: new variants `Widget::Picture`,
 `browser.tab` show · middle click closes; `browser.tabclose` (Ctrl+W; the last tab closes the
 window); `browser.newtab` (Ctrl+T; caret in the start page's field); Ctrl+Shift+N private tab;
 `browser.back`/`forward` (Alt+Left/Right, disabled without history); `browser.reload` (F5; while
-loading the same place is "Stop loading", Esc stops too); `browser.address` (both fields: Enter
+loading the same place is "Stop loading", Esc stops too; on the start page it empties the start page's field and
+puts the caret there); `browser.address` (both fields: Enter
 opens or searches, refused input is the field's error message, Ctrl+L, Down opens history
 suggestions); `browser.shield` (page panel: blocked count when the engine counts, "Protection for
 this site" – switching reloads the page –, camera/microphone/location/notifications Ask/Allow/Block,
-connection state; opening switches nothing); `browser.downloads` (list with progress, Open – in a
+connection state; opening switches nothing; without a site – start page, a file – it opens the settings with the
+protection for every page); `browser.downloads` (list with progress, Open – in a
 new tab –, Show in folder, Cancel, Clear). Browser menu: Menu key, F10, Alt+F, secondary click on
 the tab strip or toolbar (New tab, New private tab, Downloads, page panel, Settings). Site
 permission requests (camera, microphone, location, notifications) are asked in the **system dialog**
@@ -95,16 +97,20 @@ is refused, never allowed unasked. At most 16 requests wait, more are refused.
 
 ## Verification
 
+Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-web`): 72 tests, all green.
+
 | Target | Tests |
 |---|---|
-| `ultar-web` unit (`src/`) | 24 (url incl. fuzz 20 000, ipc incl. fuzz 30 000, store, settings, permissions, history, downloads, tabs, cell, filter, test engine, catalogs, handoff) |
-| `tests/clicks.rs` | 11 – every `browser.*` click, menu, settings, shortcuts, prompts, private tabs, page input, crash, suggestions |
-| `tests/design_conformance.rs` | 2 – 12 board elements' boxes ±1 point, disabled states, 11 colour samples (strip, lines, chips, field, start page, protection green) |
+| `ultar-web` unit (`src/`) | 47 (url incl. fuzz 20 000, ipc incl. fuzz 30 000, store, settings, permissions, history, downloads, tabs, cell, filter, test engine, offline engine, reader engine – an unreachable site shows why, in Arabic –, media relay, privacy, catalogs, handoff) |
+| `tests/clicks.rs` | 14 – every `browser.*` click, menu, settings, shortcuts, prompts, private tabs, page input, crash, suggestions; reload and the shield on the start page (2026-12-10: they did nothing before); the history outlives the window and "Clear history" empties it on disk |
+| `tests/design_conformance.rs` | 4 – 12 board elements' boxes ±1 point, disabled states, colour samples (strip, lines, chips, field, start page), protection green |
 | `tests/ui_headless.rs` | 3 – ar/en × dark/light: theme colours, RTL mirroring, page pixels in the window, roles/names/translations |
-| `tests/remote_engine.rs` | 3 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host |
-| `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button |
+| `tests/remote_engine.rs` | 4 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host, the cell without network |
+| `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button (not run 2026-12-10) |
 
-Counts as recorded for the first version (2026-11-24); not counted again at 4eee87dd.
+Not covered by a test: the choice of engine in `bin/ultar-web` (Servo host → reader engine → offline engine) – each
+engine is tested alone; bookmarks, a history page, saved passwords and translation (DESKTOP-SPEC §9) are not built;
+"Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 

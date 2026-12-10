@@ -217,6 +217,7 @@ files.cmd.peek = Show contents
 files.password.title = Password for “{name}”
 files.password.field = Password
 files.cmd.format = Format…
+files.cmd.send_to_device = Send to device
 files.format.title = Format “{name}”?
 files.format.message = Everything on this drive will be deleted. This cannot be undone.
 files.format.flash = “Erase completely” overwrites the whole drive once (slow). On USB sticks, memory cards and SSDs, remains can still survive in spare blocks the system cannot reach.

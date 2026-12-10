@@ -138,4 +138,5 @@ doc.reason.exists = يوجد ملف بهذا الاسم
 doc.reason.name = اسم غير صالح
 doc.reason.too_big = الملف أكبر من أن يُفتح هنا
 doc.reason.unsupported = هذا النوع غير مدعوم (يُفتح docx وtxt وmd؛ صيغة odt غير مدعومة)
+doc.reason.damaged = الملف تالف أو ليس مستند docx صالحًا
 doc.reason.io = خطأ في القراءة أو الكتابة

@@ -14,7 +14,7 @@ pub const TRASH_URI: &str = "trash:///";
 /// App id of Settings.
 pub const SETTINGS: &str = "org.ultar.settings";
 /// The Calendar app (appointments, `calendar://event/<id>`).
-pub const CALENDAR: &str = "org.ultar.calendar";
+pub const CALENDAR: &str = crate::model::apps::CALENDAR;
 /// The Store (app pages and removal, `store://app/<id>`).
 pub const STORE: &str = "org.ultar.store";
 
@@ -74,8 +74,14 @@ pub(super) fn calendar(s: &mut Shell) -> Outcome {
     s.toggle(Open::Calendar)
 }
 
-/// Starts an app (the click's token goes with it); closes what is open.
+/// Starts an app (the click's token goes with it); closes what is open. The assistant is no
+/// package of the launcher: its tile, pin, search hit or menu opens the shell's helper sheet
+/// (asking the launcher for it ended in "unknown app" and a banner, nothing opened).
 pub(super) fn launch(s: &mut Shell, app: &str, open: Opening) -> Outcome {
+    if app == crate::model::apps::ASSISTANT {
+        s.d.open = Open::Helper;
+        return Outcome::surfaces();
+    }
     s.d.open = Open::None;
     Outcome::effect_and_close(Effect::Launch {
         app: app.to_owned(),

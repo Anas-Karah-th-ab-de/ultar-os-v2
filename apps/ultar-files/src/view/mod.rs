@@ -43,6 +43,9 @@ pub struct Built {
     pub item_nodes: Vec<(NodeId, String)>,
     /// Names in the order of the table's rows (list view).
     pub rows: Vec<String>,
+    /// The selection the context menus of the items were made for (a new selection
+    /// changes no tree, but the menu: "Install", "Extract", "Send to device").
+    pub menus_for: Vec<String>,
     /// The scroll container of the items (its offset is kept across rebuilds).
     pub scroll: Option<NodeId>,
     /// The search field.

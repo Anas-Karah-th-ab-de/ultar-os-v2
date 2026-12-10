@@ -208,11 +208,35 @@ pub fn item_menu(s: &State) -> Menu {
         items.insert(at, entry(Command::Peek));
         items.insert(at, entry(Command::Extract).separated());
     }
+    // one plain file to a paired device: the devices are the submenu
+    if let Some(send) = send_entry(s) {
+        let at = items.len() - 1;
+        items.insert(at, send);
+    }
     // in the folder of a removable drive: erase and format it
     if crate::update_jobs::drive_shown(s).is_some() {
         items.push(entry(Command::Format).separated());
     }
     Menu::new(items)
+}
+
+/// "Send to device ▸" with one entry per paired, connected device that keeps files – only
+/// while exactly one plain file is selected and there is such a device (`None`: no entry,
+/// so nothing in the menu does nothing).
+fn send_entry(s: &State) -> Option<MenuItem> {
+    crate::update::sendable(s)?;
+    let devices: Vec<MenuItem> = s
+        .outside
+        .devices
+        .iter()
+        .take(ultar_ui::widgets::MAX_MENU_ITEMS)
+        .zip(0u32..)
+        .map(|(d, i)| MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name)))
+        .collect();
+    if devices.is_empty() {
+        return None;
+    }
+    Some(entry(Command::SendToDevice).submenu(Menu::new(devices)))
 }
 
 /// The menu of the folder background.

@@ -100,6 +100,13 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
             s.d.notes.dismiss(*id);
             service(Some(Call::NoteDismiss(*id)))
         }
+        // note.action on the shell's own notice (a plugged-in drive's "Open", a call): as on
+        // its banner – the notification service does not know its id, so asking it did
+        // nothing.
+        (Target::NoteAction(id, index), ActionKind::Activated) if super::own_note(*id) => {
+            s.d.open = Open::None;
+            s.note_action(*id, *index)
+        }
         // note.action: the button goes back to the sender through the service; the
         // notification is done with.
         (Target::NoteAction(id, index), ActionKind::Activated) => {

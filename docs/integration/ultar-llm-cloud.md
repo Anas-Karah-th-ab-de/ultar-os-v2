@@ -1,6 +1,6 @@
 # ultar-llm-cloud – das Cloud-Modell als letzter Weg
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests gegen einen Ersatz-Anbieter); gegen einen echten Anbieter und am Gerät nicht gelaufen
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 (Zweig `app-pruefung/helfer`) · Beleg: Linux (10.12.2026: 5 Unit-Tests und 3 Tests als echter Prozess gegen einen Ersatz-Anbieter grün); gegen einen echten Anbieter und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -80,7 +80,10 @@ Titel, wenn mit dem Cloud-Modell gedacht wurde.
 
 `set_key` fragt zuerst die Modell-Liste des Anbieters ab. Lehnt der Anbieter ab (401/403), wird **nichts**
 gespeichert (`KeyRefused`). Ist der Anbieter nicht erreichbar, wird gespeichert und als „nicht geprüft“
-gezeigt; beim Start und bei der nächsten Antwort wird neu geprüft. Ein 401 beim Denken setzt „nicht geprüft“.
+gezeigt; beim Start und nach der ersten Antwort des Anbieters wird neu geprüft (die Modell-Liste kommt dann;
+nach der Antwort erst seit 10.12.2026, vorher blieb der Schlüssel bis zum nächsten Start „nicht geprüft“). Ein 401
+beim Denken setzt „nicht geprüft“. Ohne Netz antwortet `llmcloud.complete` mit `ok = false`; der Helfer
+antwortet dann mit der kleinsten Hilfe.
 
 ### Grenzen
 
@@ -95,12 +98,15 @@ Datei).
 
 ## Prüfung
 
-Dienst: 5 Unit-Tests (`src/provider.rs` 3, `src/key.rs` 2) und 2 Tests als echter Prozess gegen einen
-Ersatz-Anbieter (`tests/process.rs`). Inhalt: Versiegelung (falsches Geheimnis und veränderte Datei öffnen nicht),
+Dienst: 5 Unit-Tests (`src/provider.rs` 3, `src/key.rs` 2) und 3 Tests als echter Prozess gegen einen
+Ersatz-Anbieter (`tests/process.rs`; der dritte, `without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered`,
+seit 10.12.2026: Schlüssel ohne Netz gespeichert und „nicht geprüft“, keine Antwort; danach ist der Anbieter an
+derselben Adresse erreichbar, die erste Antwort lässt neu prüfen – Gegenprobe ohne die Neuprüfung: rot). Inhalt: Versiegelung (falsches Geheimnis und veränderte Datei öffnen nicht),
 Antwortform beider Anbieter, Adress-Regel; ohne Schlüssel keine Anfrage, abgelehnter Schlüssel wird nicht
 gespeichert, der Helfer kann keinen Schlüssel setzen, die Einstellungen können nicht denken lassen. Helfer:
 Reihenfolge und echter Prozess. Einstellungen: Schlüssel-Dialog, Anbieter- und Modellwahl, mit Klicks.
-Am 05.12.2026 nicht neu ausgeführt. Gegen den echten Anbieter nicht geprüft (kein Schlüssel).
+Am 10.12.2026 mit `cargo test --locked -p ultar-llm-cloud` alle 8 grün (Linux); Einstellungen `tests/helper.rs` 4
+und `tests/mesh.rs` 11 grün. Gegen den echten Anbieter nicht geprüft (kein Schlüssel).
 
 ## Offen
 

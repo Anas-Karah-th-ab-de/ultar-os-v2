@@ -267,6 +267,15 @@ impl Store {
         self.chosen.iter().any(|c| c == id) && !self.is_installed(id)
     }
 
+    /// An installation, update or removal runs (one app of it is still running). The backend
+    /// does one after the other, so nothing else starts meanwhile: a second operation would
+    /// only wait behind it and take the place of its progress and its Cancel.
+    pub fn busy(&self) -> bool {
+        self.operation
+            .as_ref()
+            .is_some_and(|o| o.states.values().any(|s| matches!(s, OpState::Running(_))))
+    }
+
     /// Is the app (or runtime component) with this id installed?
     pub fn is_installed(&self, id: &str) -> bool {
         self.installed_app(id).is_some()

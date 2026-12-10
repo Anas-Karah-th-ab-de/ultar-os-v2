@@ -7,11 +7,33 @@ impl Editor {
     /// the window asks the person for a file.
     pub(super) fn ask_open(&mut self) -> Result<(), UiError> {
         if self.doc.dirty() {
-            self.ask = Some(Ask::Unsaved { then_close: false });
+            self.ask = Some(Ask::Unsaved(Then::Open));
             return self.rebuild();
         }
         self.out.push(Out::PickOpen);
         Ok(())
+    }
+
+    /// Goes on with what the person asked for once the document is saved.
+    fn go_on(&mut self, then: Then) -> Result<(), UiError> {
+        match then {
+            Then::Stay => {}
+            Then::Close => self.out.push(Out::Close),
+            Then::New => return self.reset_doc(),
+            Then::Open => self.out.push(Out::PickOpen),
+        }
+        Ok(())
+    }
+
+    /// "Don't save" in the question about unsaved changes: closing and a new document
+    /// give the changes up; for another file the picker is asked (the text stays until a
+    /// file comes, so a cancelled picker loses nothing).
+    pub(super) fn discarded(&mut self, then: Then) -> Result<(), UiError> {
+        self.rebuild()?;
+        if then == Then::New {
+            self.doc.buffer.dirty = false;
+        }
+        self.go_on(then)
     }
 
     /// The file the person chose in the picker to edit, handed over open: later saves go
@@ -58,7 +80,7 @@ impl Editor {
 
     pub(super) fn new_doc(&mut self) -> Result<(), UiError> {
         if self.doc.dirty() {
-            self.ask = Some(Ask::Unsaved { then_close: false });
+            self.ask = Some(Ask::Unsaved(Then::New));
             return self.rebuild();
         }
         self.reset_doc()
@@ -73,9 +95,9 @@ impl Editor {
         self.rebuild()
     }
 
-    pub(super) fn save(&mut self, then_close: bool) -> Result<(), UiError> {
+    pub(super) fn save(&mut self, then: Then) -> Result<(), UiError> {
         if !self.doc.has_place() {
-            self.ask = Some(Ask::Name { then_close });
+            self.ask = Some(Ask::Name(then));
             return self.rebuild();
         }
         let name = self.doc.name().unwrap_or_default();
@@ -84,16 +106,17 @@ impl Editor {
                 self.message = Some(Label::key_with("editor.saved", &[("name", &name)]));
                 let title = self.title();
                 self.out.push(Out::Title(title));
-                if then_close {
-                    self.out.push(Out::Close);
-                }
+                self.status()?;
+                self.go_on(then)
             }
-            Err(e) => self.message = Some(self.reason("editor.save_failed", &name, e)),
+            Err(e) => {
+                self.message = Some(self.reason("editor.save_failed", &name, e));
+                self.status()
+            }
         }
-        self.status()
     }
 
-    pub(super) fn save_named(&mut self, then_close: bool) -> Result<(), UiError> {
+    pub(super) fn save_named(&mut self, then: Then) -> Result<(), UiError> {
         let name = self
             .nodes
             .name_field
@@ -110,12 +133,13 @@ impl Editor {
                 self.message = Some(Label::key_with("editor.saved", &[("name", &shown)]));
                 let title = self.title();
                 self.out.push(Out::Title(title));
-                if then_close {
-                    self.out.push(Out::Close);
-                }
+                self.rebuild()?;
+                self.go_on(then)
             }
-            Err(e) => self.message = Some(self.reason("editor.save_failed", &name, e)),
+            Err(e) => {
+                self.message = Some(self.reason("editor.save_failed", &name, e));
+                self.rebuild()
+            }
         }
-        self.rebuild()
     }
 }

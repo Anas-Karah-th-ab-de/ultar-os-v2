@@ -349,3 +349,42 @@ fn minimise_hides_and_alt_tab_restores() {
     key(&mut comp, 56, false);
     assert_eq!(comp.state.focus, Some(key_b));
 }
+
+/// The title bar's maximise button maximises and, pressed again, restores the window; its
+/// minimise button hides it (CLICKS.md `win.max`, `win.min`; `win.close` above).
+#[test]
+fn maximise_and_minimise_buttons_of_the_title_bar() {
+    let (mut comp, _a, mut b) = two_windows();
+    let key_b = comp.state.windows[1].key;
+    let index = |comp: &ultar_compositor::Compositor| comp.state.window_index(key_b).unwrap();
+    let press = |comp: &mut ultar_compositor::Compositor, which| {
+        let frame = comp.state.windows[comp.state.window_index(key_b).unwrap()].frame;
+        let (_, r) = ultar_compositor::decor::buttons(frame.w, false)
+            .into_iter()
+            .find(|(button, _)| *button == which)
+            .unwrap();
+        click(
+            comp,
+            f64::from(frame.x + r.x + r.w / 2),
+            f64::from(frame.y + r.y + r.h / 2),
+        );
+    };
+    let before = comp.state.windows[index(&comp)].frame;
+    press(&mut comp, ultar_compositor::decor::Button::Maximize);
+    b.pump(&mut comp);
+    assert_eq!(
+        comp.state.windows[index(&comp)].state,
+        WindowState::Maximized
+    );
+    press(&mut comp, ultar_compositor::decor::Button::Maximize);
+    b.pump(&mut comp);
+    let w = &comp.state.windows[index(&comp)];
+    assert_eq!(w.state, WindowState::Normal);
+    assert_eq!(w.frame, before, "restored to where it was");
+    press(&mut comp, ultar_compositor::decor::Button::Minimize);
+    b.pump(&mut comp);
+    let w = &comp.state.windows[index(&comp)];
+    assert_eq!(w.state, WindowState::Minimized);
+    assert!(!w.visible());
+    assert_ne!(comp.state.focus, Some(key_b));
+}

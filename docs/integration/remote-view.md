@@ -1,6 +1,6 @@
 # Fernansicht (Verbund-Punkt C1)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests der drei Crates; Datum des letzten Laufs ungeprüft); mit zwei Geräten nicht gelaufen
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (`ultar-remote` am 10.12.2026 gelaufen; `ultar-mesh`, `ultar-screend` an diesem Tag nicht); mit zwei Geräten nicht gelaufen
 
 ## Zweck
 
@@ -112,7 +112,11 @@ Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten 
   ar/en × dunkel/hell, Katalog-Gleichheit, Klicks.
 * Ein Prozess-Test mit echtem Bus, Compositor, Verbund und Dienst auf zwei Geräten fehlt;
   Eingabe in `/dev/uinput` ist nur mit Aufzeichnern getestet.
-* Am 05.12.2026 nicht neu ausgeführt.
+* 10.12.2026, Linux: `cargo test --locked -p ultar-remote` – 27 Tests grün (Bibliothek 9, `tests/screens.rs` 3,
+  `tests/window.rs` 15: Geräteauswahl, Verbinden/Abbrechen, Bild in Stücken, Zeiger, Rad, Tasten, „Tasten senden“,
+  Bildqualität, Vollbild, Beenden, jedes Ende mit „Nochmal versuchen“/„Zurück“, Bus weg, Wartezeit, zu großer
+  Bildschirm). Gegen einen echten Bus läuft `BusPort` in keinem Test. `ultar-mesh` und `ultar-screend` an diesem Tag
+  nicht ausgeführt.
 
 ## Offen
 

@@ -144,11 +144,11 @@ if [ -z "$TREE_ONLY" ]; then
   PROGRAMS="$PROGRAMS ultar-updated uupdate"
   SERVICES_UP="$SERVICES_UP updated"
 fi
-# launcher id : program : manifest arguments (the launcher passes no environment of its own;
-# the apps reach the compositor and the apps' bus socket, app.shared, through these). The phone draws its
-# own window header: its manifest asks for ui.client-header (granted to system apps at installation).
-UI_ARGS="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$LANG_CODE\""
-APPS="settings:ultar-settings:$UI_ARGS|files:ultar-files:$UI_ARGS|store:ultar-store:|phone:ultar-phone:$UI_ARGS|editor:ultar-editor:$UI_ARGS|pdf:ultar-pdf:$UI_ARGS|doc:ultar-doc:$UI_ARGS|sheet:ultar-sheet:$UI_ARGS|terminal:ultar-terminal:$UI_ARGS|remote:ultar-remote:$UI_ARGS|camera:ultar-camera:$UI_ARGS|images:ultar-images:$UI_ARGS|media:ultar-media:$UI_ARGS|disks:ultar-disks:$UI_ARGS|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$LANG_CODE\""
+# launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
+# tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
+source tools/vm/system-apps.sh
+system_apps "$LANG_CODE"
+APPS=$SYSTEM_APPS
 if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
@@ -223,24 +223,8 @@ APP_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' 
 IFS='|' read -r -a app_list <<<"$APPS"
 for entry in "${app_list[@]}"; do
   id=${entry%%:*}; rest=${entry#*:}; prog=${rest%%:*}; args=${rest#*:}
-  # what the app declares: the [permissions] table of its own manifest (apps/<crate>/ultar-app.toml,
-  # one source with the release packages) - bus access (the launcher binds the apps' bus socket only
-  # then and names the app to the broker as app.<id>), file areas, network, ui rights. An app without
-  # a manifest (the browser) declares nothing and gets no bus.
-  perms=""
-  if [ -f "apps/$prog/ultar-app.toml" ]; then
-    perms=$(awk '/^\[permissions\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml")
-  fi
-  # What it opens: the [open] table of its own manifest (Files: trash/file/files, the editor:
-  # files); without one nothing is handed over. Settings opens on a page (quick settings:
-  # "Wi-Fi settings", the wired tile …): the launcher accepts settings://<page> and hands the
-  # page over as `--area <page>`.
-  open=""
-  if [ -f "apps/$prog/ultar-app.toml" ] && grep -q '^\[open\]' "apps/$prog/ultar-app.toml"; then
-    open=$'[open]\n'$(awk '/^\[open\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml")$'\n'
-  fi
-  [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\n'
-  cat >"$W/apps/$id.toml" <<MANIFEST
+  # its manifest: what it declares and opens, from its own apps/<crate>/ultar-app.toml (system-apps.sh)
+  system_app_manifest "$id" "$prog" "$args" "$APP_VERSION" >"$W/apps/$id.toml"
 id = "$id"
 version = "$APP_VERSION"
 publisher = "km-code-craft"

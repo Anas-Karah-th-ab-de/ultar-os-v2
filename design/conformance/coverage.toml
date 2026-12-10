@@ -172,7 +172,7 @@ status = "ok"
 impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
 boards = "CalendarSheet:5"
-note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender"
+note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender; the shell's own notices (a plugged-in drive, a call) act in the shell as on their banner"
 
 [action."note.dismiss"]
 status = "ok"
@@ -196,11 +196,11 @@ boards = "CalendarSheet:35"
 note = ""
 
 [action."cal.event"]
-status = "ok"
-impl = "platform/ultar-desktop/src/view/calendar.rs"
+status = "different"
+impl = "platform/ultar-desktop/src/view/calendar.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
 boards = "CalendarSheet:2"
-note = "the shown day's appointments (calendar.day, refreshed on calendar.changed); a click opens calendar://event/<id> in the Calendar app"
+note = "the shown day's appointments (calendar.day, refreshed on calendar.changed); a click opens calendar://event/<id> in the Calendar app – no package is that app yet, so while the launcher lists none the appointments are disabled with the reason (desk.reason.no_calendar_app); adding, changing and removing appointments has no surface in the shell"
 
 [action."shell.trash"]
 status = "ok"
@@ -915,9 +915,9 @@ note = ""
 [action."qs.assistant"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/helper.rs"
-test = "platform/ultar-desktop/tests/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs + tests/clicks.rs"
 boards = "QuickSettings:1"
-note = "shown only with the helper service on the bus; also Super+H"
+note = "always present (also Super+H); without the helper service its sheet says so and leads to Settings › Assistant; the Assistant of the app grid, the start surface and the search opens the same sheet (tests/base_apps.rs)"
 
 [action."qs.shot"]
 status = "ok"
@@ -1180,7 +1180,7 @@ note = "frees the selected space and continues the blocked installation"
 [action."apps.app"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
-test = "platform/ultar-desktop/tests/clicks_grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs + tests/base_apps.rs"
 boards = "AppGrid:15, CompactApps:9"
 note = "starts or raises; menu Open, New window, Pin, Details, Remove (Store); the hint wraps; the phone (CompactApps) is platform/ultar-mobile"
 

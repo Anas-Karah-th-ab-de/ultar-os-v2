@@ -206,6 +206,16 @@ impl LlmCloud {
                     service.verified = false;
                     service.publish(bus);
                 }
+                // a key kept unchecked (no network then) is checked again once an answer
+                // shows the provider can be reached, as at the start
+                if said.is_ok() && !service.verified {
+                    if let Some(key) = service.keys.read() {
+                        service.check(key, bus, |service, checked, _, bus| {
+                            service.checked(&checked);
+                            service.publish(bus);
+                        });
+                    }
+                }
                 if let Some(request) = service.take(id) {
                     let text = said.ok();
                     let _ = request.reply(&Completion {

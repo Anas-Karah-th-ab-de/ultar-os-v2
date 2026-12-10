@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (Sicherheits- und Startketten-Zeilen, CI-Lauf; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -79,6 +79,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
 | Ganze Kern-CI auf GitHub-Runnern (QEMU/KVM, ubuntu-24.04; `tools/kern-test/ci.sh` von Treibern bis A/B-Update, FOREIGN-APP-KERN, GRENZTEST, SETTINGS, SSH, Secure Boot, PANIK-TEST) und grafischer Installer | 09.12.2026, Lauf 48379537197 (a74941cb0): alle zehn Jobs grün – Format/Regeln (mit Veröffentlichungssperre), Design, aarch64, Clippy/Tests/i18n, Lieferkette, reproduzierbare Bauten, Signier-Staging, Kern (inkl. KPTI-Zweitlauf, SECUREBOOT, STARTBILD, PANIK-TEST), Installer, VMware-Eingabe. Rot auf `main` am 08./09.12. vereinzelt: `3ddb3b43c` Lieferkette (zurückgezogene serde-Fassung), `ba0b7ac65` FOREIGN-APP-KERN, `9a18f65a3` ultar-init-Test `supervisor` (SECURITY-AUDIT S-07) |
 | `vmware-input-e2e`, Lauf `usb-xga` | unstet: am 05.12. einmal rot („high contrast did not survive a restart“), zweimal grün (1.1b) |
+| Jede der 15 System-Apps des Abbilds über den Starter auf dem Ultar-Kern mit Fenster (`tools/kern-test/apps-e2e.sh`, Treiber `ultar-launcher/examples/appstest.rs`, Liste `tools/vm/system-apps.sh`; APP-1, OFFEN-PLAN 11.18) | 10.12.2026, QEMU/TCG lokal: APPS: ALLES OK (15) – settings, files, store, phone, editor, pdf, doc, sheet, terminal, remote, camera, images, media, disks, browser je mit `launcher.start` gestartet, Fenster mit eigenem Inhalt nach 3–5 s, nach 15 s noch da, kein Systemaufruf verweigert; Gegenprobe: App mit falschem Argument → `APPS: FEHLER disks`. Ohne die Dienste hinter den Apps (Leer- bzw. „Dienst läuft nicht“-Zustände), Start über den Verwaltungs-Socket statt über die Kachel. CI-Job `apps-kern` (KVM) steht aus. Das VMware-Tor öffnet weiter nur settings, files, store, browser, phone; seit 10.12. prüft es die Registrierung aller 15 |
 
 Echte Hardware, an eine QEMU-Maschine auf .8 durchgereicht (VFIO) – **kein** Lauf am Beelink unter Ultar:
 NPU-Schnittstelle `/dev/accel/accel0` (NPUTEST, ACCELTEST, 03.12.) und Intels Level-Zero-Laufzeit (ZETEST, 03.12.,
@@ -87,6 +88,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 ## 3. Unter Linux belegt (Tests; weder QEMU noch Gerät)
 
+- Funktionsprüfung aller Apps (APP-1, 10.12.2026, gegen `main` 66d11fd0): 288 Funktionen von Büro (doc, sheet, pdf, editor, Office), Dateien/Auswahl/Bilder/Medien/Datenträger/Kamera, Browser/Store/Fernansicht/Terminal, Einstellungen/Telefon/Werkstatt, Desktop- und Handy-Hülle, Helfer, Verbund, Fremd-Apps – 228 PASS, 35 PARTIAL, 25 FAIL (offen: OFFEN-PLAN Abschnitt 11). Testnamen je Funktion im Abschnitt „Prüfung“ des Fachdokuments der App. Auf dem zusammengeführten Stand 29 Crates, 2368 Tests grün (7 ignoriert). Mit Ersatzdiensten statt echter Dienste (Tondienst, `ultar-camerad`, `ultar-volumed`, `ultar-ocrd`, Modell); am Gerät nichts davon.
 - Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs` und `tests/handover_apps.rs`
   (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
 - Gerätekennung (`fix/geraetekennung`): `ultar-ident` (Prüfzeichen, Anker, Geheimnis), App-Kennung im Starter

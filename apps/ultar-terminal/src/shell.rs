@@ -391,6 +391,12 @@ impl Shell {
                 to = to.join(name);
             }
         }
+        // A folder into itself would copy itself again and again (until the path is too
+        // long or the stack runs out); `mv` falls back to the copy across file systems.
+        let folder = std::fs::symlink_metadata(&from).is_ok_and(|m| m.is_dir());
+        if folder && to.starts_with(&from) {
+            return out.push(say(tr, "term.into_itself", &from));
+        }
         let done = if moving {
             // a folder may only move by copy and delete (the kernel answers EXDEV)
             std::fs::rename(&from, &to).or_else(|e| {

@@ -1,6 +1,6 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -80,7 +80,7 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 Modell-Dienst; `place.rs` 3; `choice.rs` 1; `service.rs` 1) und 5 Tests als echter Prozess am Testbus gegen einen
 Ersatz der Buchse (`tests/process.rs`: Zustand und weitergereichter Aufruf, ohne Modell-Dienst, Schalter,
 Modellgröße, Modellordner). Im Dienst-Verwalter: wer schalten darf und welche Dienstdatei `switch` haben darf.
-Am 05.12.2026 nicht neu ausgeführt.
+Am 10.12.2026 mit `cargo test --locked -p ultar-llm-bus` alle 15 grün (Linux).
 
 ## Offen
 

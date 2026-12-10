@@ -85,6 +85,26 @@ fn unknown_commands_programs_clear_and_exit() {
 }
 
 #[test]
+fn a_folder_is_not_copied_or_moved_into_itself() {
+    let h = home("into");
+    let mut sh = Shell::new(h.clone());
+    run(&mut sh, "mkdir a", Lang::En);
+    std::fs::write(h.join("a/f"), "x").unwrap_or_default();
+    for line in ["cp a a/b", "cp a a", "mv a a/b", "انسخ a a"] {
+        let (out, _) = run(&mut sh, line, Lang::Ar);
+        assert_eq!(out.len(), 1, "{line}: {out:?}");
+        assert!(out[0].contains("داخل نفسه"), "{line}: {out:?}");
+    }
+    assert!(!h.join("a/b").exists() && !h.join("a/a").exists());
+    assert_eq!(std::fs::read(h.join("a/f")).unwrap_or_default(), b"x");
+    // next to itself is fine
+    let (out, _) = run(&mut sh, "cp a b", Lang::En);
+    assert!(out.is_empty(), "{out:?}");
+    assert!(h.join("b/f").is_file());
+    let _ = std::fs::remove_dir_all(&h);
+}
+
+#[test]
 fn paths_are_resolved_in_the_text() {
     let sh = Shell::new(PathBuf::from("/areas/home"));
     assert_eq!(

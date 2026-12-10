@@ -284,6 +284,7 @@ impl App {
     /// Follows background work and the drive service; rebuilds when something changed.
     pub fn poll(&mut self) -> Result<(), UiError> {
         let mut changed = self.poll_drives();
+        changed |= self.poll_devices();
         changed |= self.poll_job();
         changed |= self.poll_foreign();
         if let Some(rx) = self.thumbs.take() {
@@ -339,6 +340,17 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Takes the paired devices a file can be sent to (`mesh.state`); `true` when they
+    /// changed (the context menu offers them).
+    fn poll_devices(&mut self) -> bool {
+        let devices = self.ports.mesh.devices();
+        if devices == self.state.outside.devices {
+            return false;
+        }
+        self.state.outside.devices = devices;
+        true
     }
 
     /// Takes a new drive list from the drive service; `true` when it changed.

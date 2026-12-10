@@ -179,6 +179,7 @@ desk.qs.wifi.choose = WLAN: wählen
 desk.qs.wired = Kabelnetz
 desk.qs.wired.choose = Kabelnetz: wählen
 desk.reason.airplane = Aus wegen Flugmodus
+desk.reason.no_calendar_app = Nicht verfügbar: keine Kalender-App installiert
 desk.reason.no_display_setting = Nicht verfügbar: der Bildschirm ist dem Einstellungsdienst nicht bekannt
 desk.reason.no_launcher = Nicht verfügbar: der App-Starter antwortet nicht
 desk.reason.no_power = Nicht verfügbar: der Energiedienst fehlt noch

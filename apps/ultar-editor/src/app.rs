@@ -34,13 +34,26 @@ pub enum Out {
     PickSave(String),
 }
 
+/// What follows once the document is saved (or its changes are given up).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Then {
+    /// Nothing: the document stays open (Ctrl+S, "Save").
+    Stay,
+    /// The window closes.
+    Close,
+    /// A new, empty document.
+    New,
+    /// The person chooses another file in the picker (Ctrl+O).
+    Open,
+}
+
 /// An open question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ask {
-    /// Unsaved changes; `then_close`: the window closes after the answer.
-    Unsaved { then_close: bool },
-    /// The name of a new document; `then_close` as above.
-    Name { then_close: bool },
+    /// Unsaved changes; after the answer the editor goes on with [`Then`].
+    Unsaved(Then),
+    /// The name of a new document; after saving the editor goes on with [`Then`].
+    Name(Then),
 }
 
 #[derive(Default)]
@@ -153,6 +166,10 @@ impl Editor {
 
     /// Builds the whole tree (also after a size change).
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        // the tree is built anew and its node numbers are given out again: a number kept
+        // from the last tree would name another widget (the "Save" of the name question was
+        // taken for the "Don't save" of the question before it)
+        self.nodes = Nodes::default();
         let ui = &mut self.ui;
         ui.clear();
         ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
@@ -215,22 +232,22 @@ impl Editor {
             .name()
             .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
         let (title, ok_key) = match ask {
-            Ask::Unsaved { .. } => (
+            Ask::Unsaved(_) => (
                 Label::key_with("editor.ask.title", &[("name", &name)]),
                 "editor.ask.save",
             ),
-            Ask::Name { .. } => (Label::key("editor.name.title"), "editor.name.ok"),
+            Ask::Name(_) => (Label::key("editor.name.title"), "editor.name.ok"),
         };
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
         match ask {
-            Ask::Unsaved { .. } => {
+            Ask::Unsaved(_) => {
                 self.ui.add(
                     dialog,
                     Text::new(Label::key("editor.ask.message")).color(ColorRole::TextMuted),
                 )?;
             }
-            Ask::Name { .. } => {
+            Ask::Name(_) => {
                 let field = TextField::new(Label::key("editor.name.field")).labelled();
                 self.nodes.name_field = Some(self.ui.add(dialog, field)?);
             }
@@ -243,7 +260,7 @@ impl Editor {
             Button::new(Label::key("editor.ask.cancel")).variant(ButtonVariant::Plain),
         )?;
         self.nodes.ask_cancel = Some(cancel);
-        if matches!(ask, Ask::Unsaved { .. }) {
+        if matches!(ask, Ask::Unsaved(_)) {
             self.nodes.ask_discard = Some(self.ui.add(
                 row,
                 Button::new(Label::key("editor.ask.discard")).variant(ButtonVariant::Danger),
@@ -328,7 +345,7 @@ impl Editor {
             Effect::None => return Ok(()),
             Effect::Copy(text) => self.out.push(Out::Copy(text)),
             Effect::Paste => self.out.push(Out::Paste),
-            Effect::Save => return self.save(false),
+            Effect::Save => return self.save(Then::Stay),
             Effect::New => return self.new_doc(),
             Effect::Open => return self.ask_open(),
             Effect::SaveAs => {
@@ -442,7 +459,7 @@ impl Editor {
             return Ok(());
         }
         if self.ask.is_none() {
-            self.ask = Some(Ask::Unsaved { then_close: true });
+            self.ask = Some(Ask::Unsaved(Then::Close));
             self.rebuild()?;
         }
         Ok(())
@@ -458,7 +475,7 @@ impl Editor {
             let n = &self.nodes;
             let node = Some(a.node);
             if node == n.save && self.ask.is_none() {
-                self.save(false)?;
+                self.save(Then::Stay)?;
             } else if node == n.new {
                 self.after(Effect::New)?;
             } else if node == n.undo {
@@ -473,25 +490,20 @@ impl Editor {
                 self.ask = None;
                 self.rebuild()?;
             } else if node == n.ask_discard {
-                let close = matches!(self.ask, Some(Ask::Unsaved { then_close: true }));
+                let then = match self.ask {
+                    Some(Ask::Unsaved(then)) => then,
+                    _ => Then::Stay,
+                };
                 self.ask = None;
-                if close {
-                    self.out.push(Out::Close);
-                } else {
-                    self.doc.buffer.dirty = false;
-                    self.reset_doc()?;
-                }
+                self.discarded(then)?;
             } else if node == n.ask_save || (node == n.name_field && self.ask.is_some()) {
                 match self.ask {
-                    Some(Ask::Unsaved { then_close }) => {
+                    Some(Ask::Unsaved(then)) => {
                         self.ask = None;
                         self.rebuild()?;
-                        self.save(then_close)?;
-                        if !then_close && !self.doc.dirty() && self.ask.is_none() {
-                            self.reset_doc()?;
-                        }
+                        self.save(then)?;
                     }
-                    Some(Ask::Name { then_close }) => self.save_named(then_close)?,
+                    Some(Ask::Name(then)) => self.save_named(then)?,
                     None => {}
                 }
             }

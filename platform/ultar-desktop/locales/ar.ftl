@@ -179,6 +179,7 @@ desk.qs.wifi.choose = واي فاي: اختيار
 desk.qs.wired = الشبكة السلكية
 desk.qs.wired.choose = الشبكة السلكية: اختيار
 desk.reason.airplane = مُطفأ بسبب وضع الطيران
+desk.reason.no_calendar_app = غير متاح: تطبيق التقويم غير مثبَّت
 desk.reason.no_display_setting = غير متاح: الشاشة غير معروفة لخدمة الإعدادات
 desk.reason.no_launcher = غير متاح: مشغّل التطبيقات لا يستجيب
 desk.reason.no_power = غير متاح: خدمة الطاقة غير موجودة بعد

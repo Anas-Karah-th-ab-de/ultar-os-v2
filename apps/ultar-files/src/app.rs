@@ -117,6 +117,7 @@ impl App {
             done: false,
         };
         app.poll_drives();
+        app.state.outside.devices = app.ports.mesh.devices();
         let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
         if let Some(action) = action {
@@ -186,8 +187,8 @@ impl App {
         self.ports.mesh.devices()
     }
 
-    /// "Send to device": offers the one selected file to the paired device `device`.
-    /// No menu shows this yet (there is no approved board for the entry).
+    /// "Send to device": offers the one selected file to the paired device `device` (the
+    /// entries of the submenu "Send to device" in the context menu of the items).
     pub fn send_to_device(&mut self, device: &str) {
         let effects = update::send_to_device(&self.state, device);
         self.apply(effects);
@@ -305,6 +306,7 @@ impl App {
             }
             Mode::Desk => view::desk::build(&mut self.ui, &self.state, &self.fs)?,
         };
+        self.built.menus_for = self.state.selected.clone();
         self.shown = Some(here);
         // the install sheet keeps the focus on the choice just changed (keyboard)
         let choice = matches!(
@@ -323,6 +325,7 @@ impl App {
         if let (Some(scroll), Some(offset)) = (self.built.scroll, offset) {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
+        self.sync_pick();
         if let Some(n) = &self.state.notice {
             let label = Label::key_with(n.key, &[("name", &n.name)]);
             let label = match label {
@@ -425,16 +428,19 @@ impl App {
             let _ = self.ui.focus(n);
         }
         self.sync_pick();
+        self.sync_menus();
         Ok(())
     }
 
     /// A picker's "Choose" is usable exactly while there is something to hand over (the
-    /// selection changes without a new tree).
+    /// selection changes without a new tree); "Save as" says beside it why a name cannot be
+    /// used.
     fn sync_pick(&mut self) {
         if let Some(ok) = self.built.pick_ok {
             let nothing = crate::pick::target(&self.state).is_none();
             let _ = self.ui.set_disabled(ok, nothing);
         }
+        self.pick_hint();
     }
 
     /// Key presses the widgets did not use (shortcuts). Without keys nothing happens: the

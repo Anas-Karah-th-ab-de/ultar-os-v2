@@ -209,6 +209,21 @@ pub fn board_notes(d: &mut Desktop, lang: Lang) {
     }
 }
 
+/// The shell's own notice of a plugged-in drive (board Toasts "USB drive: Open"); its id.
+pub fn drive_notice(d: &mut Desktop, uri: &str) -> u64 {
+    d.notes.post_media("USB", uri, BOARD_MS);
+    let mut notes = d.notes.list().iter();
+    let drive = notes.find(|n| n.actions.iter().any(|a| a.id == uri));
+    drive.expect("the drive notice is listed").id
+}
+
+/// The one effect of opening `uri` in `app`.
+pub fn launch_at(app: &str, uri: &str) -> Vec<Effect> {
+    let open = ultar_desktop::shell::Opening::uri(uri);
+    let app = app.into();
+    vec![Effect::Launch { app, open }]
+}
+
 pub struct Harness {
     pub shell: Shell,
     pub look: Look,

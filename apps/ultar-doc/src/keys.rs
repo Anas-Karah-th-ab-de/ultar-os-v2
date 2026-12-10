@@ -67,7 +67,7 @@ impl App {
 
     fn ctrl_char(&mut self, c: char, shift: bool) -> Result<(), UiError> {
         match c {
-            's' => self.save(false),
+            's' => self.save(crate::dialogs::Then::Stay),
             'n' => self.new_doc(),
             'f' => self.do_cmd(Cmd::Find),
             'a' => {

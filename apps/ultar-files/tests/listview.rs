@@ -265,3 +265,79 @@ fn the_modified_column_follows_the_date_order() {
     app.set_date_order(DateOrder::Ymd).unwrap();
     assert_eq!(app.builds(), builds + 1, "the same order builds nothing");
 }
+
+/// The centre of the header of column `column` (LTR: name, size, modified, kind – equal widths).
+fn header_at(app: &App, column: usize) -> Point {
+    let table = app.built().items.expect("the table");
+    let r = app.ui.rect(table).unwrap();
+    let h = InputMode::Pointer.min_target();
+    Point::new(r.x + r.w / 4.0 * (column as f32 + 0.5), r.y + h * 0.5)
+}
+
+fn press_at(app: &mut App, pos: Point) {
+    let down = Event::PointerDown {
+        pos,
+        button: PointerButton::Primary,
+    };
+    let up = Event::PointerUp {
+        pos,
+        button: PointerButton::Primary,
+    };
+    feed(app, &[Event::PointerMove { pos }, down, up]);
+    idle(app);
+}
+
+/// A click on a column header sorts the rows by that column (again: the other way round), and a
+/// row opened afterwards is the file the row shows. Before, the header only turned its arrow:
+/// the table's `Sorted` came from the node of the items, which the app never read as a sort.
+#[test]
+fn a_click_on_a_column_header_sorts_the_list() {
+    let r = Root::new();
+    r.write("documents/a-gross.txt", &[b'x'; 300]);
+    r.write("documents/b-klein.txt", &[b'x'; 10]);
+    r.write("documents/c-mittel.txt", &[b'x'; 100]);
+    let (mut app, fake) = app(&r, Mode::Window, Lang::En, Some("files://documents/"));
+    to_list(&mut app);
+    assert_eq!(
+        app.built().rows,
+        ["a-gross.txt", "b-klein.txt", "c-mittel.txt"],
+        "by name first"
+    );
+    let by_size = header_at(&app, 1);
+    press_at(&mut app, by_size);
+    assert_eq!(
+        app.state.look.sort,
+        (ultar_files::model::SortKey::Size, true)
+    );
+    assert_eq!(
+        app.built().rows,
+        ["b-klein.txt", "c-mittel.txt", "a-gross.txt"],
+        "smallest first"
+    );
+    let by_size = header_at(&app, 1);
+    press_at(&mut app, by_size);
+    assert_eq!(
+        app.built().rows,
+        ["a-gross.txt", "c-mittel.txt", "b-klein.txt"],
+        "the second click: largest first"
+    );
+    // the first row is the largest file, and Enter on it opens that file
+    let table = app.built().items.unwrap();
+    act(
+        &mut app,
+        table,
+        ultar_ui::event::ActionKind::RowActivated(0),
+    );
+    assert_eq!(
+        fake.borrow().opened.last().map(|(_, uri)| uri.as_str()),
+        Some("files://documents/a-gross.txt")
+    );
+    // back to the names, descending
+    let by_name = header_at(&app, 0);
+    press_at(&mut app, by_name);
+    press_at(&mut app, by_name);
+    assert_eq!(
+        app.built().rows,
+        ["c-mittel.txt", "b-klein.txt", "a-gross.txt"]
+    );
+}

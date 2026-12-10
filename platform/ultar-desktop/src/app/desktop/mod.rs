@@ -119,11 +119,8 @@ fn read_apps(link: &Link, d: &mut Desktop) {
         // the launcher answers (again): a start it was too slow for disabled nothing for good
         d.presence.launcher = true;
         if !ids.is_empty() {
-            d.catalog = ids
-                .iter()
-                .take(crate::model::apps::MAX_APPS)
-                .map(|id| crate::model::apps::installed(id))
-                .collect();
+            // the launcher's apps and the shell's own assistant (no package of the launcher)
+            d.catalog = crate::model::apps::from_launcher(&ids);
         }
     }
 }

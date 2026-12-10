@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use ultar_appbuilder::state::{run, Command, Event, Phase, State, Target};
-use ultar_appbuilder::{AppError, Issue};
+use ultar_appbuilder::{view, AppError, Issue};
 
 const MANIFEST: &str = r#"id = "acme.notes"
 version = "1.2.3"
@@ -159,4 +159,91 @@ fn empty_project_field_is_refused_without_work() {
     assert_eq!(s.act(Target::Check), None);
     assert!(matches!(s.phase, Phase::Failed(_)));
     assert_eq!(s.act(Target::Project), None);
+}
+
+/// What a pointer click on `id` reports, mapped the way the window maps it (`built.targets`).
+fn click(
+    ui: &mut ultar_ui::ui::Ui,
+    built: &view::Built,
+    id: ultar_ui::ui::NodeId,
+) -> Option<Target> {
+    use ultar_ui::event::{ActionKind, Event as Input, PointerButton};
+    ui.layout();
+    let pos = ui.rect(id).expect("shown").center();
+    let mut actions = Vec::new();
+    for input in [
+        Input::PointerMove { pos },
+        Input::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+        },
+        Input::PointerUp {
+            pos,
+            button: PointerButton::Primary,
+        },
+    ] {
+        actions.extend(ui.handle(input).actions);
+    }
+    actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Activated)
+        .and_then(|a| built.targets.get(&a.node).copied())
+}
+
+/// The window's buttons, clicked with the pointer: Check, Build and Install each report their
+/// step and the step runs (no dead button); Install is disabled until a package is built.
+#[test]
+fn the_buttons_of_the_window_start_their_step() {
+    use ultar_appbuilder::i18n;
+    use ultar_i18n::Lang;
+    use ultar_ui::paint::PaintEnv;
+    use ultar_ui::tokens::{InputMode, ThemeKind};
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = project(tmp.path(), MANIFEST);
+    let data = tmp.path().join("data");
+    let mut ui = ultar_ui::ui::Ui::new(
+        PaintEnv::new(Lang::Ar, ThemeKind::Dark),
+        InputMode::Pointer,
+        ultar_ui::Size::new(960.0, 640.0),
+        i18n::translator(Lang::Ar),
+    )
+    .unwrap();
+    let mut s = State::default();
+    s.set_project(dir.to_str().unwrap());
+    let installed = |_: &Path| -> Result<String, AppError> { Ok("acme.notes".into()) };
+    let mut built = view::build(&mut ui, &s).unwrap();
+    let node = |built: &view::Built, t: Target| {
+        built
+            .targets
+            .iter()
+            .find(|(_, x)| **x == t)
+            .map(|(n, _)| *n)
+            .unwrap()
+    };
+    assert!(
+        ui.is_disabled(node(&built, Target::Install)),
+        "nothing built yet"
+    );
+    for (target, after) in [
+        (
+            Target::Check,
+            Phase::Checked {
+                id: "acme.notes".into(),
+                version: "1.2.3".into(),
+            },
+        ),
+        (
+            Target::Build,
+            Phase::Built(dir.join("out/acme.notes-1.2.3.uap")),
+        ),
+        (Target::Install, Phase::Installed("acme.notes".into())),
+    ] {
+        let id = node(&built, target);
+        assert!(!ui.is_disabled(id), "{target:?} can be clicked");
+        assert_eq!(click(&mut ui, &built, id), Some(target));
+        let cmd = s.act(target).expect("the click starts its step");
+        s.event(run(cmd, &data, &installed));
+        assert_eq!(s.phase, after);
+        built = view::build(&mut ui, &s).unwrap();
+    }
 }

@@ -112,7 +112,8 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             };
             Vec::new()
         }
-        (Target::Sort, ActionKind::Sorted(column, ascending)) => {
+        // a click on a column header of the list: the table is the node of the items
+        (Target::Items, ActionKind::Sorted(column, ascending)) => {
             let key = [
                 SortKey::Name,
                 SortKey::Size,
@@ -146,9 +147,12 @@ fn item_or_dialog(
             s.selected = vec![name.clone()];
             Vec::new()
         }
-        (_, ActionKind::MenuChosen(id)) => Command::from_id(*id)
-            .map(|c| command(s, c))
-            .unwrap_or_default(),
+        (_, ActionKind::MenuChosen(id)) => match send_target(s, *id) {
+            Some(device) => send_to_device(s, &device),
+            None => Command::from_id(*id)
+                .map(|c| command(s, c))
+                .unwrap_or_default(),
+        },
         (Target::DialogOk, ActionKind::Activated) => dialog_ok(s, Policy::Replace),
         (Target::DialogAlt, ActionKind::Activated) => dialog_ok(s, Policy::KeepBoth),
         (Target::DialogCancel, ActionKind::Activated | ActionKind::Closed) => {
@@ -321,10 +325,22 @@ pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) ->
 /// plain file – no folder, nothing in the trash, and never from a picker window, which
 /// answers its request and does nothing else.
 pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
-    if device.is_empty() || s.in_trash() || s.outside.pick.is_some() {
+    if device.is_empty() {
         return Vec::new();
     }
-    let item = match s.selected.as_slice() {
+    let device = device.to_owned();
+    sendable(s)
+        .map(|item| vec![Effect::SendToDevice { item, device }])
+        .unwrap_or_default()
+}
+
+/// The one file "Send to device" offers now: exactly one plain file is selected, not in
+/// the trash, and this window is no picker.
+pub fn sendable(s: &State) -> Option<Loc> {
+    if s.in_trash() || s.outside.pick.is_some() {
+        return None;
+    }
+    match s.selected.as_slice() {
         [name]
             if s.item(name)
                 .is_some_and(|i| i.entry.kind == crate::fs::Kind::File) =>
@@ -332,10 +348,14 @@ pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
             s.folder.child(name).ok()
         }
         _ => None,
-    };
-    let device = device.to_owned();
-    item.map(|item| vec![Effect::SendToDevice { item, device }])
-        .unwrap_or_default()
+    }
+}
+
+/// The device of the entry `id` of the submenu of "Send to device".
+fn send_target(s: &State, id: u32) -> Option<String> {
+    let index = id.checked_sub(crate::action::SEND_TARGET)?;
+    let device = s.outside.devices.get(usize::try_from(index).ok()?)?;
+    Some(device.id.clone())
 }
 
 /// A command of a menu or shortcut.
@@ -421,6 +441,11 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             crate::update_jobs::format_command(s);
             Vec::new()
         }
+        // the entry opens its submenu of devices; chosen itself (one device), it sends there
+        Command::SendToDevice => match s.outside.devices.as_slice() {
+            [one] => send_to_device(s, &one.id),
+            _ => Vec::new(),
+        },
         Command::Eject => match &s.folder.area {
             AreaId::Drive(_) => s
                 .drives
