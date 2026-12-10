@@ -15,6 +15,18 @@ name = "ultar-appbuilder"
 path = "src/bin/ultar-appbuilder.rs"
 required-features = ["gui"]
 
+# The helper's door (`[service]` of the manifest): the bus service `appbuilder`.
+[[bin]]
+name = "ultar-appbuilder-agent"
+path = "src/bin/ultar-appbuilder-agent.rs"
+required-features = ["bus"]
+
+# The helper's door on a real bus (needs the service: `--features bus`).
+[[test]]
+name = "agent"
+path = "tests/agent.rs"
+required-features = ["bus"]
+
 [features]
 default = []
 # Local test installation through the launcher (`launcher.install`).

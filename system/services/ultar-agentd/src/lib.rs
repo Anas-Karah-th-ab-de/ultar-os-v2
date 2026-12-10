@@ -38,6 +38,7 @@ pub mod service;
 pub mod session;
 pub mod shelf;
 pub mod toolbox;
+mod toolbox_appbuilder;
 mod toolbox_flows;
 mod toolbox_marks;
 pub mod toolbox_memory;

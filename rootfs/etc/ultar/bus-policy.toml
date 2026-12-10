@@ -314,9 +314,21 @@ call     = ["ocr.read"]
 
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.
+# Its service program (`ultar-appbuilder-agent`, `[service]` of the manifest) offers the
+# agent actions of its manifest as the service `appbuilder` – to the helper only (below).
 [[rule]]
 identity = "app.km-code-craft.appbuilder"
+register = ["appbuilder"]
 call     = ["launcher.install"]
+
+# The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its three
+# methods; check_project only looks, build_package and install_package are dangerous tools
+# of the helper (the person confirms in the system dialog first). `launcher.start` in the
+# helper's rule starts the service when a call finds nobody (only with the right
+# `background`, which the person grants the App-Builder).
+[[rule]]
+identity = "system.agentd"
+call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package"]
 
 # The desktop shell: Super+P (display.apply), "Keep?" answers, identify.
 

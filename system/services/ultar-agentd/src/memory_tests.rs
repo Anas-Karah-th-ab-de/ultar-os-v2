@@ -343,7 +343,7 @@ fn what_was_read_in_a_request_is_never_kept() {
 #[test]
 fn the_tools_are_closed_where_the_person_would_expect() {
     let risk = |name: &str| tools::find(name).map(|t| (t.area, t.risk));
-    assert_eq!(tools::TOOLS.len(), 52);
+    assert_eq!(tools::TOOLS.len(), 55);
     assert_eq!(risk("remember"), Some((Area::Help, Risk::Changes)));
     assert_eq!(risk("recall"), Some((Area::Help, Risk::Reads)));
     assert_eq!(risk("forget"), Some((Area::Help, Risk::Dangerous)));

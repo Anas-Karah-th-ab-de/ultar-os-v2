@@ -38,7 +38,7 @@ use Area::{
 use Risk::{Changes, Dangerous, Reads};
 
 /// Every tool of the helper.
-pub const TOOLS: [Tool; 52] = [
+pub const TOOLS: [Tool; 55] = [
     tool("list_apps", Apps, Reads, &[], "lists the ids of the installed apps"),
     tool("open_app", Apps, Changes, &["app"], "opens the app with this id"),
     tool("close_app", Apps, Dangerous, &["app"], "closes the app with this id; unsaved work in it is lost"),
@@ -47,6 +47,9 @@ pub const TOOLS: [Tool; 52] = [
     tool("flow_save", Apps, Changes, &["name", "when", "steps"], "keeps an automation: when is manual, every 15m, every 2h or daily 07:30; steps are your own tools in order, written as: tool arg=value; tool arg=value"),
     tool("flow_run", Apps, Changes, &["name"], "runs the flow with this name now"),
     tool("flow_delete", Apps, Dangerous, &["name"], "deletes the flow with this name"),
+    tool("check_project", Apps, Reads, &["project"], "checks an app project of the person's documents with the App-Builder (project is its folder as files://documents/<folder>): says the app id and version, or each problem of its manifest and payload"),
+    tool("build_package", Apps, Dangerous, &["project"], "builds the signed package (.uap) of an app project with the App-Builder and the developer's own key; says where the package lies; the person confirms it first"),
+    tool("install_package", Apps, Dangerous, &["package"], "installs a package the App-Builder built (package is the place build_package told) on this device for testing; the launcher checks its signature and an administrator confirms; the person confirms it first"),
     tool("settings_panels", Settings, Reads, &[], "lists the panels of the system settings"),
     tool("settings_list", Settings, Reads, &["panel"], "lists every setting of one panel with its key, value and accepted values"),
     tool("setting_get", Settings, Reads, &["key"], "reads one setting by its key"),
@@ -148,8 +151,9 @@ impl Default for Limits {
 }
 
 /// Tools that only look but still show something private: closed while the screen is locked.
-pub const LOCKED_CLOSED: [&str; 10] = [
+pub const LOCKED_CLOSED: [&str; 11] = [
     "recall",
+    "check_project",
     "tasks",
     "see_screen",
     "office_read",
@@ -181,11 +185,17 @@ impl Limits {
 /// What a tool tells when Ultar Office is not installed or its service cannot be started.
 pub const OFFICE_AWAY: &str = "Ultar Office is not installed on this device or cannot be started";
 
+/// What a tool tells when the App-Builder is not installed or its service may not run (it
+/// needs the right `background`, which the person grants the app).
+pub const APPBUILDER_AWAY: &str =
+    "the App-Builder is not installed on this device, or it may not work in the background";
+
 /// The text of the catalogue that answers the person when a tool told `told`: some
 /// results are the whole answer, in the person's language, whatever a model would say.
 pub fn fixed_answer(told: &str) -> Option<&'static str> {
     match told {
         OFFICE_AWAY => Some("agent.office.unavailable"),
+        APPBUILDER_AWAY => Some("agent.appbuilder.unavailable"),
         crate::audit::AUDIT_DOWN => Some("agent.audit_down"),
         _ => None,
     }
@@ -339,6 +349,8 @@ mod tests {
                 "close_app",
                 "send_text",
                 "flow_delete",
+                "build_package",
+                "install_package",
                 "office_change",
                 "suspend",
                 "sign_out",
