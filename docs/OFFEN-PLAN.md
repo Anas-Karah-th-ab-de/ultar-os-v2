@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| 5.13 | Handbuch für Nutzer (de/ar/en) im Abbild; der Helfer sucht darin und zitiert daraus | Handbuch 10.12. (claude.ai/code/session_01NBpLeD8JpgNvWjCRDcFnio) | `claude/project-thread-oiazwe` | 10.12.2026 |
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
