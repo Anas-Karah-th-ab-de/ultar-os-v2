@@ -1,6 +1,6 @@
 # Settings – what takes effect, what waits, what is hidden
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
+Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
 
 ## Purpose
 
@@ -253,7 +253,11 @@ page can say why.
 | Power: battery rows (charge limit, saver) | a battery (rows, not the area) |
 
 Wi-Fi, Network, Bluetooth and Sound are status pages of their services (not part of this change);
-they say when their service or adapter is missing.
+they say when their service or adapter is missing. The Bluetooth page has the radio switch on top since
+2026-12-10, built like the Wi-Fi page's (card, row with the state under its name, switch; `bluetooth.set`): off
+hides the search and the devices, a hardware switch that keeps the radio off is only said (no switch), and the
+switch shows what `bluetooth.state` reports, also when the page opens anew. A refusal of any service the app
+calls is said with that service's own text (`settings-installer.md`, Settings).
 
 ## Verification
 
@@ -268,6 +272,13 @@ they say when their service or adapter is missing.
   shows the stored choice). The rows of the other services were not checked again; `settings-e2e.sh` was not run
   (no QEMU in the checking container).
 - A test in `wired.rs` pins which keys take effect and which do not.
+- 2026-12-10, Linux, `main` 1b79a82d with the fixes of that day: `cargo test --locked -p ultar-settings` 202 green
+  (196 before). New: `tests/bluetooth.rs` `the_radio_switch_turns_bluetooth_off_and_on_and_a_new_page_shows_it`
+  (click → `bluetooth.set false`/`true`, off hides the devices, a new page shows the service's state, a hardware
+  switch leaves only the reason; red without the switch) and `service::errors::tests` (5: the switch and a refusal
+  of a hardware switch over a real in-process bus to a stand-in `bluetooth` service, the refusals of display,
+  launcher, settings and network services each with its own text). The service's side of `bluetooth.set` is
+  `ultar-btd` `tests/process.rs` (not run again here); not seen on a device.
 
 ## Open
 
