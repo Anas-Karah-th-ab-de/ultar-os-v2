@@ -295,7 +295,9 @@ fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
         return Some(c);
     }
     let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), spool: None })));
-    if !crate::mem::try_reserve(&mut open, 1) {
+    // the list is shared: its growth belongs to the kernel, not to the caller's group (a 256-byte
+    // list grown in a cell stayed charged to the removed cell, GRENZTEST OFFEN-PLAN 3.24)
+    if !crate::heap::kernel(|| crate::mem::try_reserve(&mut open, 1)) {
         return None;
     }
     crate::heap::kernel(|| open.push((String::from(path), Arc::downgrade(&content))));

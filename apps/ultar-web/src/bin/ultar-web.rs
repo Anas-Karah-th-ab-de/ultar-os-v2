@@ -77,6 +77,19 @@ fn fail(message: &dyn std::fmt::Display) -> ExitCode {
 /// process. The cell has no network: the way out is a Unix socket of the Tor client in the
 /// engine's folder (mode 0600, no secret). `--no-cell` (development) uses the TCP port with its
 /// secret instead.
+/// A file or link left at the engine's socket path in the browser's own engine folder goes before
+/// the socket is made: kernels before 10.12.2026 turned a renamed socket into an empty regular file,
+/// which Tor rightly refuses to replace ("entity already exists" on every later start, Beelink).
+/// A directory stays and is refused by Tor. A link is removed itself, never followed.
+fn clear_stale_entry(path: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.is_file() || m.file_type().is_symlink() => std::fs::remove_file(path),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 fn start_engine(
     a: &Args,
     profile: &std::path::Path,
@@ -99,6 +112,7 @@ fn start_engine(
         (None, Some(tor.http_proxy_url()), None, Some(sound))
     } else {
         let socket = ultar_web::cell::proxy_socket(&engine_dir);
+        clear_stale_entry(&socket)?;
         tor.unix_proxy(&socket)?;
         // the page's sound: the cell sees only this socket, the browser forwards it to the
         // sound server under its own user id
