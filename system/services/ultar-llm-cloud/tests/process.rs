@@ -87,6 +87,12 @@ fn answer(request: &str) -> (&'static str, &'static str) {
 fn provider(seen: &Seen) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
+    serve(listener, seen);
+    address
+}
+
+/// The stand-in of [`provider`] on a socket already bound.
+fn serve(listener: TcpListener, seen: &Seen) {
     let seen = seen.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -101,7 +107,6 @@ fn provider(seen: &Seen) -> String {
             let _ = stream.write_all(reply.as_bytes());
         }
     });
-    address
 }
 
 fn state(client: &Client, wanted: impl Fn(&CloudState) -> bool) -> CloudState {
@@ -308,13 +313,16 @@ fn the_person_chooses_model_and_provider_and_a_key_never_follows_to_another_serv
 /// Without a network (the provider cannot be reached): the key is kept and shown as "not
 /// checked", no model list comes, and a request of the helper ends without an answer –
 /// the helper then answers with its smallest help (`ultar-agentd` `tests/process.rs`).
+/// Once the network is back, the first answer has the key checked again.
 #[test]
 fn without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered() {
-    let gone = {
+    let port = {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}", listener.local_addr().unwrap())
+        listener.local_addr().unwrap().port()
     };
-    let b = bench_at("llmcloud-offline", &gone, Seen::default());
+    let gone = format!("http://127.0.0.1:{port}");
+    let claude = Seen::default();
+    let b = bench_at("llmcloud-offline", &gone, claude.clone());
     assert_eq!(
         call(&b.settings, &set("sk-good")).unwrap(),
         Saved::default_ok(),
@@ -332,5 +340,16 @@ fn without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered() {
     assert_eq!(
         call(&b.settings, &set("two words")).unwrap(),
         refused(Refusal::Invalid)
+    );
+
+    // the network is back: the provider answers at the same address
+    serve(TcpListener::bind(("127.0.0.1", port)).unwrap(), &claude);
+    let said = call(&b.helper, &ask()).unwrap();
+    assert!(said.ok, "answered once the provider can be reached");
+    let checked = state(&b.helper, |s| s.verified);
+    assert!(checked.configured);
+    assert!(
+        checked.models.iter().any(|m| m.id == "claude-opus-5-5"),
+        "checked again: the models of the key are known now"
     );
 }
