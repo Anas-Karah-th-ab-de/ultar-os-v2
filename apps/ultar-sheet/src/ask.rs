@@ -1,5 +1,6 @@
-//! The questions of the window (unsaved changes, a name, the copy after a crash, the
-//! assistant's request), saving, and the actions of the widgets.
+//! The questions of the window (unsaved changes, a file changed from outside, a name, the
+//! copy after a crash, the assistant's request), the system picker, and the actions of the
+//! widgets. Saving itself is in [`crate::saving`].
 
 use crate::app::{Out, SheetApp, State};
 use crate::cmd::Cmd;
@@ -41,6 +42,8 @@ pub enum Picking {
 pub enum Ask {
     /// Unsaved changes.
     Unsaved(Then),
+    /// The file was written by another program since it was read or saved here.
+    Outside(Then),
     /// The name to save under.
     Name(Then),
     /// The name of a workbook to open.
@@ -78,6 +81,12 @@ impl SheetApp {
                 ok_key: "sheet.ask.save",
                 field: None,
                 message: Some(Label::key("sheet.ask.message")),
+            },
+            Ask::Outside(_) => DialogParts {
+                title: Label::key_with("sheet.outside.title", &[("name", &name)]),
+                ok_key: "sheet.outside.copy",
+                field: None,
+                message: Some(Label::key("sheet.outside.message")),
             },
             Ask::Name(_) => DialogParts {
                 title: Label::key("sheet.name.title"),
@@ -143,10 +152,15 @@ impl SheetApp {
             Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain),
         )?;
         self.nodes.dialog_cancel = Some(cancel);
-        if matches!(ask, Ask::Unsaved(_)) {
+        let discard = match ask {
+            Ask::Unsaved(_) => Some("sheet.ask.discard"),
+            Ask::Outside(_) => Some("sheet.outside.overwrite"),
+            _ => None,
+        };
+        if let Some(key) = discard {
             let d = self.ui.add(
                 row,
-                Button::new(Label::key("sheet.ask.discard")).variant(ButtonVariant::Danger),
+                Button::new(Label::key(key)).variant(ButtonVariant::Danger),
             )?;
             self.nodes.dialog_discard = Some(d);
         }
@@ -209,9 +223,9 @@ impl SheetApp {
         Ok(())
     }
 
-    // ---------------------------------------------------------------- saving
+    // ---------------------------------------------------------------- saving (see `saving.rs`)
 
-    fn say_failed(&mut self, name: &str, e: DocError) {
+    pub(crate) fn say_failed(&mut self, name: &str, e: DocError) {
         let why = self.t(e.key());
         self.core.message = Some(Label::key_with(
             "sheet.save_failed",
@@ -219,94 +233,20 @@ impl SheetApp {
         ));
     }
 
-    /// Saves to the workbook's file (asks for a name when it has none), then does `then`.
-    pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
-        self.finish_edit();
-        if self.core.book.is_kept() {
-            return self.save_kept(then);
-        }
-        let Some(path) = self.core.book.path.clone() else {
-            return self.ask_name(then);
-        };
-        self.save_to(path, then)
-    }
-
     /// How the workbook is stored under `name`: by its ending; delimited text keeps the
     /// encoding, separator and line ends it was read with.
-    fn format_for(&self, name: &std::path::Path) -> Format {
+    pub(crate) fn format_for(&self, name: &std::path::Path) -> Format {
         match (Format::of_name(name), self.core.book.format) {
             (Format::Csv { .. }, kept @ Format::Csv { .. }) => kept,
             (format, _) => format,
         }
     }
 
-    /// Saves into the open file the workbook lives in (it was handed over by the picker).
-    fn save_kept(&mut self, then: Then) -> Result<(), UiError> {
-        let name = self.core.book.name().unwrap_or_default();
-        let format = self.format_for(std::path::Path::new(&name));
-        let book = &mut self.core.book;
-        let written =
-            file::write_bytes(&book.wb, format, book.active).and_then(|(bytes, saved)| {
-                let kept = book.save_kept(&bytes);
-                kept.map(|()| saved).map_err(|e| DocError::of(&e))
-            });
-        match written {
-            Ok(saved) => self.was_saved(&name, format, &saved, None, then)?,
-            Err(e) => self.say_failed(&name, e),
-        }
-        self.rebuild()
-    }
-
-    /// The workbook was written as `format`: its state, the recovery copy (of the file at
-    /// `path`, if it has one) and the message follow, then `then`.
-    fn was_saved(
-        &mut self,
-        name: &str,
-        format: Format,
-        saved: &file::Saved,
-        path: Option<&std::path::Path>,
-        then: Then,
-    ) -> Result<(), UiError> {
-        self.core.book.format = match (format, saved.encoding_changed) {
-            (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
-            (f, _) => f,
-        };
-        self.core.book.mark_saved();
-        self.upkeep.recovery.clear();
-        self.upkeep.recovery = Recovery::new(&self.recovery_path(), path);
-        let key = if saved.values_only {
-            "sheet.saved_values"
-        } else if saved.encoding_changed.is_some() {
-            "sheet.saved_utf8"
-        } else {
-            "sheet.saved"
-        };
-        self.core.message = Some(Label::key_with(key, &[("name", name)]));
-        self.upkeep.title_version = u64::MAX;
-        self.after(then)
-    }
-
-    fn save_to(&mut self, path: PathBuf, then: Then) -> Result<(), UiError> {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let format = self.format_for(&path);
-        match file::save(&path, &self.core.book.wb, format, self.core.book.active) {
-            Ok(saved) => {
-                self.core.book.set_path(path.clone());
-                self.was_saved(&name, format, &saved, Some(&path), then)?;
-            }
-            Err(e) => self.say_failed(&name, e),
-        }
-        self.rebuild()
-    }
-
-    fn recovery_path(&self) -> PathBuf {
+    pub(crate) fn recovery_path(&self) -> PathBuf {
         self.upkeep.recovery.dir().to_owned()
     }
 
-    fn after(&mut self, then: Then) -> Result<(), UiError> {
+    pub(crate) fn after(&mut self, then: Then) -> Result<(), UiError> {
         match then {
             Then::Nothing => {}
             Then::Close => self.out.push(Out::Close),
@@ -343,10 +283,13 @@ impl SheetApp {
             return Ok(());
         }
         let file = file.into();
+        // taken before reading: a write in between is asked about, never lost
+        let seen = ultar_office::stamp::Stamp::of_file(file.file());
         match file::read_from(&mut file.file(), name) {
             Ok(opened) => {
                 let mut book = crate::book::Book::of(opened.book, None, opened.format);
                 book.keep(file, name);
+                book.stamp = seen;
                 self.core = crate::core::Core::new(book);
                 self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
                 self.state = State::Ready;
@@ -443,6 +386,10 @@ impl SheetApp {
                 self.rebuild()?;
                 return self.save(then);
             }
+            Ask::Outside(then) => {
+                self.rebuild()?;
+                return self.save_copy(then);
+            }
             Ask::Name(then) => {
                 let name = self.field();
                 match crate::place::new_path(&name, &self.areas) {
@@ -500,6 +447,10 @@ impl SheetApp {
     fn answer_discard(&mut self) -> Result<(), UiError> {
         let then = match self.ask.take() {
             Some(Ask::Unsaved(t)) => t,
+            Some(Ask::Outside(t)) => {
+                self.rebuild()?;
+                return self.save_over(t);
+            }
             _ => Then::Nothing,
         };
         self.core.book.mark_saved();
