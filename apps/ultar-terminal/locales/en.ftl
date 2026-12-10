@@ -31,6 +31,7 @@ term.exists = Already exists: {path}
 term.not_dir = Not a folder: {path}
 term.is_dir = A folder (use -r): {path}
 term.not_empty = The folder is not empty: {path}
+term.into_itself = A folder can’t be copied or moved into itself: {path}
 term.failed = Failed: {path} ({reason})
 term.usage = Usage: {usage}
 term.binary = {path}: a binary file, not shown as text

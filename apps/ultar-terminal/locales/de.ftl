@@ -31,6 +31,7 @@ term.exists = Gibt es schon: {path}
 term.not_dir = Kein Ordner: {path}
 term.is_dir = Ein Ordner (mit -r): {path}
 term.not_empty = Der Ordner ist nicht leer: {path}
+term.into_itself = Ein Ordner lässt sich nicht in sich selbst kopieren oder verschieben: {path}
 term.failed = Fehlgeschlagen: {path} ({reason})
 term.usage = Aufruf: {usage}
 term.binary = {path}: eine Binärdatei, nicht als Text gezeigt
