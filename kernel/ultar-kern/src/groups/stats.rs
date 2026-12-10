@@ -56,6 +56,38 @@ pub fn lingering() -> (u64, u64) {
     out
 }
 
+/// The removed groups that still hold something, at most four, each as ` g<slot> <name> eltern
+/// <parent> speicher <bytes> threads <all> eigene <own>` (one line of `/proc/ultar/gruppen`): which
+/// count keeps a group from being given back (GRENZTEST on the Beelink, OFFEN-PLAN 3.24).
+pub fn lingering_text() -> alloc::string::String {
+    use core::fmt::Write;
+    let mut out = alloc::string::String::new();
+    let mut shown = 0;
+    for g in FIXED..MAX_GROUPS as u16 {
+        let s = slot(g);
+        if s.state.load(Ordering::SeqCst) != DYING {
+            continue;
+        }
+        if shown == 4 {
+            out.push_str(" ...");
+            break;
+        }
+        shown += 1;
+        let mut name = [0u8; super::MAX_NAME];
+        let n = super::tree::name(g, &mut name);
+        let _ = write!(
+            out,
+            " g{g} {} eltern {} speicher {} threads {} eigene {}",
+            core::str::from_utf8(&name[..n]).unwrap_or("?"),
+            s.parent.load(Ordering::Relaxed),
+            s.mem.load(Ordering::SeqCst),
+            s.pids.load(Ordering::SeqCst),
+            s.own.load(Ordering::SeqCst)
+        );
+    }
+    out
+}
+
 /// A thread of group `g` had a processor for `ran` time stamp ticks, `sys` of them inside the
 /// kernel: counted in the group and every ancestor. Called by the scheduler under the process
 /// table's lock; takes no lock itself.
