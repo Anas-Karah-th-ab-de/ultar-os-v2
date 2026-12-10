@@ -71,7 +71,7 @@
 //! | `bluetooth.state` | topic | yes | Bluetooth service (`ultar-btd`) |
 //! | `bluetooth.set` / `devices` / `connect` / `disconnect` | calls | – | Bluetooth service |
 //! | `volumes.state` | topic | yes | removable-drive service (`ultar-volumed`) |
-//! | `volumes.eject` | call | – | removable-drive service |
+//! | `volumes.eject` / `mount` | calls | – | removable-drive service |
 //! | `files.picked` | topic | no | Files as the picker of a file or folder (see [`filepick`]) |
 //! | `call.state` | topic | yes | call service (`ultar-call`, see [`call`]) |
 //! | `call.dial` / `answer` / `hangup` / … | calls | – | call service |
@@ -262,6 +262,7 @@ mod tests {
         check_topic::<super::volumes::VolumesState>();
         check_topic::<super::filepick::Picked>();
         check_call::<super::volumes::Eject>();
+        check_call::<super::volumes::Mount>();
         check_topic::<super::bluetooth::BluetoothState>();
         check_call::<super::bluetooth::Set>();
         check_call::<super::bluetooth::Devices>();

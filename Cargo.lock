@@ -9704,12 +9704,15 @@ dependencies = [
 name = "ultar-playback"
 version = "0.9.5"
 dependencies = [
+ "jpeg-encoder",
  "mp4",
  "openh264",
  "opus-decoder",
  "rustix 1.1.6",
  "symphonia",
  "ultar-audio-stream",
+ "ultar-mjpeg",
+ "zune-jpeg",
 ]
 
 [[package]]

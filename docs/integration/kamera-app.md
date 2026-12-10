@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 30 Tests)
+Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 30 Tests)
 
 ## Zweck
 
@@ -17,7 +17,9 @@ schreibt nur in die Orte Bilder, Videos und Dokumente.
   Tonwerte strecken bzw. Schwarzweiß gegen den örtlichen Mittelwert (Schatten werden nicht schwarz).
 * `pdf` – kleiner eigener PDF-Schreiber (je Seite ein JPEG, `DCTDecode`). `store` – Ordner, Namen, vollständiges Schreiben.
 * `corners` – Ecken des Umrisses von Hand ziehen. `code` – QR-Code lesen (`rqrr` 0.11, reines Rust, MIT/Apache-2.0, nur
-  in dieser App). `video` – AVI-Schreiber (Motion-JPEG). `frame` – Bild ins Fenster einpassen. `app`, `app_work` – Fenster
+  in dieser App). `video` – Aufnahme als AVI (Motion-JPEG); der Schreiber selbst liegt seit 10.12.2026 in
+  `system/core/ultar-mjpeg` (`avi::Recorder`), damit die Tests des Spielers mit genau diesem Code geschriebene Dateien
+  lesen. `frame` – Bild ins Fenster einpassen. `app`, `app_work` – Fenster
   und Arbeit im Hintergrund.
 * In `tools/release/apps.list` (`ultar-camera`, Profil `system`); Manifest `apps/ultar-camera/ultar-app.toml`.
 
@@ -79,8 +81,9 @@ Bekannte Grenzen:
   lassen sich dann von Hand ziehen).
 * Nur die erste Kamera, Auflösung wie der Kern sie einstellt; kein Wechsel der Kamera, kein Zoom, kein Selbstauslöser.
 * Video ohne Ton: die App hat noch keinen Weg zum Mikrofon (Tondienst: Aufnahme-Strom für die App, Recht „Mikrofon“).
-  Motion-JPEG ist groß (grob 1 MB je Sekunde bei 720p). Ob die Medien-App (`ultar-media`) diese AVI-Dateien abspielt:
-  ungeprüft (ihr Spieler dekodiert Video nur als H.264 in MP4).
+  Motion-JPEG ist groß (grob 1 MB je Sekunde bei 720p). Die Medien-App spielt diese AVI-Dateien seit 10.12.2026
+  (Bild, Länge, Spulen; Linux mit vom Kamera-Schreiber erzeugten Dateien, `docs/integration/ultar-media.md`); eine echte
+  Aufnahme der Kamera am Gerät in der Medien-App ist nicht gelaufen.
 * QR-Code: nur kopieren – „Öffnen“ einer Adresse und WLAN-Codes („mit diesem Netz verbinden“) fehlen; nur QR, keine
   Strichcodes.
 * Keine Texterkennung in dieser App. Die Texterkennung ist ein Baustein des Systems (`ultar-ocrd` hinter dem Bus,
@@ -98,6 +101,8 @@ Bekannte Grenzen:
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
   „Immer“ → Bilder und Datei); `cargo test -p ultar-launcher --test camera_way` (Manifest der App ohne Kernrecht,
   Profil `system` ohne `camera`).
+* Seit dem Umzug des AVI-Schreibers (10.12.2026, Linux): `cargo test --locked -p ultar-camera` 29 Tests grün (20 in den
+  Modulen), der Test des Schreibers läuft in `cargo test --locked -p ultar-mjpeg`.
 * `cargo test --locked -p ultar-camera` (10.12.2026, Linux): 30 Tests grün – 21 in den Modulen, 1 im Programm
   (`the_bus_comes_from_the_launchers_environment`), 8 in `tests/window.rs` mit einer nachgestellten Kamera, neu
   `a_camera_that_goes_away_is_said_and_nothing_recorded_is_lost` (Strom endet während einer Aufnahme und beim Scannen).

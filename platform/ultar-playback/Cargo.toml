@@ -6,8 +6,9 @@ license = "Proprietary"
 description = "Plays sound and video files: decoders, one clock, the sound server's stream. Shared by the browser and the media app."
 
 [features]
-# Small media files made in memory (a WAV tone, an H.264 MP4) for the tests of the crates on top.
-fixtures = []
+# Small media files made in memory (a WAV tone, an H.264 MP4, a camera's MJPEG AVI) for the
+# tests of the crates on top.
+fixtures = ["dep:jpeg-encoder"]
 
 [dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "fs", "pipe"] }
@@ -19,3 +20,12 @@ mp4 = "0.14"
 # Opus sound (Ogg Opus, WebM sound): a decoder in pure Rust without unsafe (MIT/Apache-2.0).
 opus-decoder = "0.1"
 openh264 = { version = "0.9", default-features = false, features = ["source"] }
+# Motion JPEG in AVI (the camera's recordings): pictures without Huffman tables get the standard
+# ones, each picture is decoded by zune-jpeg (pure Rust, already the JPEG decoder of the apps).
+ultar-mjpeg = { path = "../../system/core/ultar-mjpeg" }
+zune-jpeg = "0.5"
+# The camera's AVI for the tests (`fixtures`): its pictures encoded as JPEG.
+jpeg-encoder = { version = "0.6", optional = true }
+
+[dev-dependencies]
+jpeg-encoder = "0.6"
