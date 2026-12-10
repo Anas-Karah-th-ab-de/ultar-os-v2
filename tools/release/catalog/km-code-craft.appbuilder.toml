@@ -28,6 +28,12 @@ ar = "يقرأ مجلد المشروع الذي تختاره ويكتب الحز
 en = "Reads the project folder you choose and writes the package into its out folder"
 de = "Liest den gewählten Projektordner und schreibt das Paket in dessen Ordner out"
 [[app.permissions]]
+id = "background"
+[app.permissions.reason]
+ar = "يشغّل خدمة صغيرة فقط عندما يستدعيها المساعد، وتتوقف تلقائيًا بعد دقيقتين دون طلب"
+en = "Starts a small service only when the helper calls it; it ends by itself after two minutes without a call"
+de = "Startet einen kleinen Dienst nur, wenn der Helfer ihn ruft; er beendet sich nach zwei Minuten ohne Anfrage selbst"
+[[app.permissions]]
 id = "network"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
