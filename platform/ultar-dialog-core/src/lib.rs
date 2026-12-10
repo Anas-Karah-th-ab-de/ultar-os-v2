@@ -8,6 +8,7 @@
 
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
+use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
@@ -29,6 +30,9 @@ pub enum Question {
     BtPair(PairConfirm),
     /// Take what another device offers? (`sysdialog.handoff`, asked by the mesh.)
     Handoff(AskHandoff),
+    /// Sign a document with the person's signature? (`sysdialog.doc_sign`, asked by the
+    /// document signing service.)
+    DocSign(AskDocSign),
     /// Keep the new display settings?
     Keep {
         /// Setting key.
@@ -52,6 +56,8 @@ pub enum Answer {
     BtPair(bool),
     /// Accept the offer (true) or decline it (false).
     Handoff(bool),
+    /// Sign (true) or not (false).
+    DocSign(bool),
 }
 
 /// Something the dialog service asks of the world.
@@ -107,6 +113,7 @@ fn safe(question: &Question) -> Answer {
         Question::Keep { .. } => Answer::Keep(false),
         Question::BtPair(_) => Answer::BtPair(false),
         Question::Handoff(_) => Answer::Handoff(false),
+        Question::DocSign(_) => Answer::DocSign(false),
     }
 }
 

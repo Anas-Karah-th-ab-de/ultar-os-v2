@@ -211,6 +211,14 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
             }),
         ),
         (
+            "dialog-docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "anas".into(),
+            }),
+        ),
+        (
             "dialog-keep",
             Question::Keep {
                 key: "display.mode".into(),

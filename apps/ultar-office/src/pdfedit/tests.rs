@@ -291,3 +291,68 @@ fn encrypted_and_broken_files_are_refused() {
         Err(EditError::Missing)
     );
 }
+
+#[test]
+fn a_signature_update_covers_all_but_its_contents_in_both_kinds_of_file() {
+    let who = sign::Signing {
+        name: "Anas Kara",
+        stamp: STAMP,
+    };
+    for base in [classic(&page_doc("")), streamed(&page_doc(""))] {
+        let base = arc(base);
+        let prepared = sign::prepare(&base, 0, &who).expect("prepared");
+        let bytes = prepared.bytes().to_vec();
+        assert!(bytes.starts_with(&base), "earlier revisions stay as they were");
+        let digest = prepared.digest();
+        let cms = vec![0x30, 0x03, 0x02, 0x01, 0x07];
+        let signed = prepared.finish(&cms).expect("fits");
+        assert_eq!(signed.len(), bytes.len(), "the room is filled, nothing moves");
+        let found = sign::signatures(&signed);
+        assert_eq!(found.len(), 1);
+        let (range, got) = &found[0];
+        assert_eq!(got, &cms, "the signature read back without the zeros");
+        assert_eq!(sign::covered_digest(&signed, *range), Some(digest));
+        assert_eq!(range[2] + range[3], signed.len());
+        assert_eq!(signed[range[1]], b'<');
+        assert_eq!(signed[range[2] - 1], b'>');
+        // the document still opens, the field is invisible and not offered for filling
+        let doc = PdfDoc::open(signed.clone()).expect("opens");
+        assert_eq!(doc.pages(), 1);
+        let text = String::from_utf8_lossy(&signed[base.len()..]).into_owned();
+        assert!(text.contains("/SubFilter /ETSI.CAdES.detached"), "{text}");
+        assert!(text.contains("/SigFlags 3"));
+        assert!(text.contains("/FT /Sig"));
+        // a changed byte inside the covered part changes the digest
+        let mut bad = signed.clone();
+        bad[20] ^= 1;
+        assert_ne!(sign::covered_digest(&bad, *range), Some(digest));
+    }
+}
+
+#[test]
+fn a_second_signature_joins_the_form_and_too_large_a_signature_is_refused() {
+    let who = sign::Signing {
+        name: "Ä Person",
+        stamp: STAMP,
+    };
+    let base = arc(classic(&page_doc("")));
+    let first = sign::prepare(&base, 0, &who)
+        .unwrap()
+        .finish(&[0x30, 0x00])
+        .unwrap();
+    let second = sign::prepare(&arc(first.clone()), 0, &who).unwrap();
+    let big = vec![0u8; sign::SIG_SPACE + 1];
+    assert!(second.clone().finish(&big).is_none());
+    let signed = second.finish(&[0x30, 0x01, 0x05]).unwrap();
+    let all = sign::signatures(&signed);
+    assert_eq!(all.len(), 2, "both signatures stay");
+    let tail = String::from_utf8_lossy(&signed[first.len()..]).into_owned();
+    // the form object of the first signature is extended, not replaced by a new one
+    let fields = tail.find("/Fields").expect("the form again");
+    assert!(tail[fields..].matches(" 0 R").count() >= 2, "{tail}");
+    assert!(PdfDoc::open(signed).is_ok());
+    assert_eq!(
+        sign::prepare(&base, 3, &who).unwrap_err(),
+        EditError::Missing
+    );
+}

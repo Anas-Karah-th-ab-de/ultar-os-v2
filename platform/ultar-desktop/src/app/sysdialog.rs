@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
+use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{
@@ -172,6 +173,8 @@ impl DialogApp {
                 self.ask(Question::BtPair(p), Some(request));
             } else if let Ok(p) = request.decode::<AskHandoff>() {
                 self.ask(Question::Handoff(p), Some(request));
+            } else if let Ok(p) = request.decode::<AskDocSign>() {
+                self.ask(Question::DocSign(p), Some(request));
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -230,6 +233,7 @@ impl DialogApp {
                         }),
                         Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
                         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
+                        Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
                     };
                 }
             }
@@ -290,12 +294,19 @@ impl DialogApp {
             self.dialogs.current().map(|e| &e.question),
             Some(Question::Handoff(_))
         );
+        let signing = matches!(
+            self.dialogs.current().map(|e| &e.question),
+            Some(Question::DocSign(_))
+        );
         match (target, kind) {
             (Some(Target::AllowOnce), ActionKind::Activated) if pairing => {
                 self.dialogs.answer(Answer::BtPair(true))
             }
             (Some(Target::AllowOnce), ActionKind::Activated) if offered => {
                 self.dialogs.answer(Answer::Handoff(true))
+            }
+            (Some(Target::AllowOnce), ActionKind::Activated) if signing => {
+                self.dialogs.answer(Answer::DocSign(true))
             }
             (Some(Target::AllowOnce), ActionKind::Activated) => {
                 self.dialogs.answer(Answer::Permission(Decision::AllowOnce))

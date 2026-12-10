@@ -2,6 +2,7 @@
 //! the offer of another device, the other buttons answer their questions, a question nobody
 //! answers gets the safe answer – and a tap on the dimmed part answers nothing.
 
+use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::SettingValue;
@@ -164,4 +165,31 @@ fn a_button_of_another_question_does_nothing() {
         Choice::Effects(Vec::new())
     );
     assert_eq!(d.current().map(|e| e.id), Some(1));
+}
+
+#[test]
+fn signing_a_document_needs_the_tap_on_sign_and_nobody_answering_is_no() {
+    let ask = || {
+        Question::DocSign(AskDocSign {
+            app_name: "app.pdf".into(),
+            document: "Vertrag.pdf".into(),
+            signer: "anas".into(),
+        })
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, ask(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Accept),
+        vec![DialogEffect::Reply(1, Answer::DocSign(true))]
+    );
+    d.ask(2, ask(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        vec![DialogEffect::Reply(2, Answer::DocSign(false))]
+    );
+    d.ask(3, ask(), 0);
+    assert_eq!(
+        d.tick(ANSWER_WITHIN_MS),
+        vec![DialogEffect::Reply(3, Answer::DocSign(false))]
+    );
 }

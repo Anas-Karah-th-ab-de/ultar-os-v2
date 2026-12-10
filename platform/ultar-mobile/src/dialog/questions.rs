@@ -5,6 +5,7 @@
 use super::sheet::{heading, Sheet};
 use super::{DialogClick, Dialogs};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
+use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate};
 use ultar_bus::{Text as BusText, TextArg};
@@ -113,6 +114,22 @@ pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), U
         }
     }
     b.yes_no(yes.map(|k| (k, DialogClick::Accept)), no)?;
+    Ok(())
+}
+
+/// `sysdialog.doc_sign` (OFFEN-PLAN 11.3): may the app sign the document with the person's
+/// signature? Names are data, shown as plain text; "Cancel" has the focus.
+pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
+    let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let signer: String = a.signer.chars().take(64).collect();
+    let args = [("app", a.app_name.as_str()), ("document", document.as_str())];
+    let title = Label::key_with("mobile.dialog.docsign.title", &args);
+    let text = Label::key_with("mobile.dialog.docsign.text", &[("signer", signer.as_str())]);
+    b.texts(title, text)?;
+    b.yes_no(
+        Some(("mobile.dialog.docsign.sign", DialogClick::Accept)),
+        "mobile.dialog.cancel",
+    )?;
     Ok(())
 }
 

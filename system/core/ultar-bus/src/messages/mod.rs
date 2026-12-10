@@ -39,7 +39,7 @@
 //! | `session.state` | topic | yes | session service (`ultar-sessiond`) |
 //! | `session.users` / `signed_in` / `switch_user` / `sign_out` | calls | – | session service |
 //! | `power.actions` | topic | yes | power service (`ultar-powerd`) |
-//! | `power.suspend` / `restart` / `off` | calls | – | power service |
+//! | `power.suspend` / `restart` / `off` / `torch` / `vibrate` | calls | – | power service |
 //! | `init.power` | call | – | `ultar-init` (for the power service) |
 //! | `lock.lock` | call | – | `ultar-lock` (copy of the shell work's contract) |
 //! | `lock.state` | topic | yes | lock screen: the session is locked or not (see [`lock`]) |
@@ -59,6 +59,8 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `docsign.signer` / `sign_pdf` | calls | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
+//! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
@@ -136,6 +138,7 @@ pub mod contacts;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;
+pub mod docsign;
 pub mod filepick;
 pub mod firewall;
 pub mod foreign;
@@ -300,6 +303,10 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::ocr::Read>();
+        check_call::<super::docsign::Signer>();
+        check_call::<super::docsign::SignPdf>();
+        check_call::<super::docsign::AskDocSign>();
+        check_call::<super::power::Vibrate>();
         check_call::<super::office::Tools>();
         check_call::<super::office::Read>();
         check_call::<super::office::Change>();
