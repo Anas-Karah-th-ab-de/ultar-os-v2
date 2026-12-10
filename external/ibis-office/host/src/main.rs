@@ -1,11 +1,15 @@
-//! `ultar-office-suite [files://<area>/<path> …]` – see the library.
+//! `ultar-office-suite [files://<area>/<path> …]` – see the library. A refused start ends
+//! with its exit code and tells the person why through the system's notifications (when the
+//! cell has the bus, `ULTAR_BUS_SOCKET`).
 #![forbid(unsafe_code)]
 
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
-use ultar_office_suite::{bundle_ok, plan, requests, Place, Refusal, OPEN_ENV};
+use ultar_bus::{Client, ClientOptions};
+use ultar_office_suite::{bundle_ok, plan, refusal_notice, requests, Place, Refusal, OPEN_ENV};
 
 fn var(name: &str, default: &str) -> String {
     std::env::var(name)
@@ -16,7 +20,25 @@ fn var(name: &str, default: &str) -> String {
 
 fn refuse(refusal: Refusal) -> ExitCode {
     eprintln!("ultar-office-suite: {}", refusal.key());
+    tell(refusal);
     ExitCode::from(refusal.exit_code())
+}
+
+/// Shows the reason as a notification; best effort and short (without a bus nothing happens).
+fn tell(refusal: Refusal) {
+    let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET").filter(|b| !b.is_empty()) else {
+        return;
+    };
+    let options = ClientOptions {
+        reconnect: false,
+        connect_retry_for: Duration::from_secs(1),
+        ..ClientOptions::named("ultar-office-suite")
+    };
+    let told = Client::connect(&PathBuf::from(bus), options)
+        .and_then(|client| client.call(&refusal_notice(refusal), Duration::from_secs(2)));
+    if let Err(error) = told {
+        eprintln!("ultar-office-suite: notification: {error}");
+    }
 }
 
 fn main() -> ExitCode {
