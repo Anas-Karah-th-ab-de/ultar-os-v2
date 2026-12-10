@@ -65,6 +65,8 @@
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
 #   7d. the desktop session starts locked and unlocks with a typed password (desktop-e2e.sh,
 #       DESKTOP: ALLES OK; the same on VMware-like hardware in vmware-like.sh),
+#   7d2. every system app of the image starts through the launcher and shows a window with content that stays
+#       (apps-e2e.sh, APPS: ALLES OK; APPS_E2E=0 skips it – the CI runs it in its own job apps-kern),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
@@ -443,6 +445,12 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users;
 # locked with Super+L and unlocked with the test password through the virtual keyboard (DESKTOP: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh
+# Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
+if [ "${APPS_E2E:-1}" = 0 ]; then
+  echo "skip  APPS (APPS_E2E=0)"
+else
+  IMG=out/ultar-kern-esp.img bash tools/kern-test/apps-e2e.sh
+fi
 # The display and account services: keep-or-revert across service crashes, accounts as their own ids.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/svc-e2e.sh
 # The Settings app on the real settings service: every page in three languages, none "not available".

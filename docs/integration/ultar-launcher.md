@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-05 · checked against `main` e1545925 · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -556,6 +556,21 @@ Tests in the tree (not run again on 2026-12-05):
   memory hog ended by the kernel: `[mem] oom-end … group=/apps/evil reason=group-limit`); `apps/evil` has
   `memory.max=67108864 pids.max=16`; stop → `Signal(15)`; reinstall gets uid 20000 back, a new app 20003; every
   service exits 0 at shutdown.
+* Every system app of the image through the launcher onto the screen, Ultar kernel in QEMU
+  (`tools/kern-test/apps-e2e.sh`, driver `examples/appstest.rs`, host `tools/kern-test/apps-qemu.py`; own CI job
+  `apps-kern`, in `ci.sh` as `APPS_E2E`): `ultar-init` with the shipped logd, bus, seat, compositor (without
+  `--start-locked-in`: no lock screen in this run) and launcher definitions, `/run/ultar` as shipped; the 15
+  manifests of `tools/vm/system-apps.sh` (the ones `make-vmware.sh` installs; programs in `/bin`) signed with a
+  system key and installed over the bus (uids 20000–20014, `app.system`), then each started with
+  `launcher.start` (role ui) as the shell does for a tile. Judged on the QEMU screen: a window whose changed box
+  covers at least 10 % of the screen, with content (≥ 12 colours, ≥ 400 edges of text and symbols, not black,
+  not another app's picture), still there 15 s later; the instance still running with the same process when it
+  is stopped. 2026-12-10, TCG on the build container: `APPS: ALLES OK (15 apps …)`, every window after 3–5 s,
+  no refused system call. Counter-probe: Disks with an unknown argument → `APPTEST: BEENDET disks
+  state=crashed code=2`, its usage line from the log service, `APPS: FEHLER disks`. Not part of the run: the
+  apps' own services (settingsd, volumed, mediad, camerad, screend, calld …) – the windows show their
+  "service not running"/empty states; the shell's tile click itself (the gate `tools/vm/vmware-input-e2e.sh`
+  clicks five of the apps).
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
   parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives
