@@ -112,8 +112,10 @@ auf der sicheren Antwort. Texte unter `mobile.dialog.*` (gleicher Wortlaut wie `
 
 ## Prüfung
 
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (die 14 Testziele von `ultar-mobile` einzeln, 95 bestanden, 0 fehlgeschlagen)
+
 ```bash
-cargo test -p ultar-mobile                                              # 40 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
+cargo test -p ultar-mobile                                              # 95 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
 ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildschirmfotos als PNG
 ```
 
@@ -122,6 +124,9 @@ ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildsc
   läuft von rechts.
 - `tests/clicks.rs`: jeder Knopf jedes Bildschirms wird angetippt und muss etwas bewirken; Gesten; jede App
   ist über die Seiten erreichbar; Suche beim Tippen; Ein/Aus-Menü.
+- `tests/base_apps.rs`: jede der 15 Apps des Abbilds (`tools/vm/make-vmware.sh` `APPS`) trägt im
+  Raster ihren Namen (ar/en/de, nie die Kennung) und startet per Tipp über die Seiten mit der Kennung, die
+  der Launcher kennt; der Mikrofonknopf der Suche erscheint nur, wenn der Launcher einen Assistenten führt.
 - `tests/e2e.rs`: echter Compositor (Handy-Bildschirm 360 × 760), echter Bus, Launcher und Anmeldedienst
   als Stellvertreter. Ein Finger tippt Statusleiste, Schalter, Navigationsleiste und eine App (Start über den
   Launcher); der Sperrbildschirm bleibt bei falschem Kennwort zu und öffnet nur mit dem richtigen.
