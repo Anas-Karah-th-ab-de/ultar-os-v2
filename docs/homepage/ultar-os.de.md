@@ -74,7 +74,7 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 
 **Pre-Production, 6 von 10** (Software, Bewertung 09.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
 Sicherheitsarchitektur 8 · Technische Reife 7 · Nachgewiesene Sicherheit 6,5 · Produktreife 5,5 ·
-Sicherheit für Produktion 4,5. Weg: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY.
+Sicherheit für Produktion 4,5. Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
 Noch offen: unabhängige Sicherheitsprüfung von außen und die Abnahme auf echter Hardware.
 
 ## Ziele (noch nicht erreicht)
