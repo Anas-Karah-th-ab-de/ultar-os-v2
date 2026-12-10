@@ -10,46 +10,9 @@
 <head>
 <meta charset="utf-8">
 <title>Ultar OS – Verbund</title>
+<link rel="stylesheet" href="common.css">
 <style>
-@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Regular.ttf);font-weight:400}
-@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Medium.ttf);font-weight:500}
-@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-SemiBold.ttf);font-weight:600}
-@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Bold.ttf);font-weight:700}
-@font-face{font-family:UA;src:url(../../../../assets/fonts/NotoSansArabic-Regular.ttf);font-weight:400 500}
-@font-face{font-family:UA;src:url(../../../../assets/fonts/NotoSansArabic-Bold.ttf);font-weight:600 700}
-@font-face{font-family:UM;src:url(../../../../assets/fonts/NotoSansMono-Bold.ttf);font-weight:700}
-html,body{margin:0;background:#0B0D12}
-#st{position:relative;width:1280px;height:720px;overflow:hidden;font-family:U,UA,sans-serif;color:#ECEDEF;
-  background:radial-gradient(900px 500px at 50% 115%,rgba(201,162,39,.16),transparent 70%),#0B0D12}
-.a{position:absolute;box-sizing:border-box}
-.cap{left:0;right:0;text-align:center}
-.cap h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.01em}
-.cap h1 b{color:#E6C65A;font-weight:700;margin-inline-end:.35em}
-.cap p{margin:6px 0 0;font-size:19px;color:#9AA0AC}
-/* devices */
-.bezel{background:#161A23;border:1px solid #2B3142;box-shadow:0 30px 80px rgba(0,0,0,.55)}
-.scr{overflow:hidden;background:#0E1117}
-.base{background:linear-gradient(#232836,#151922);border-radius:0 0 18px 18px}
-.wall{inset:0;background:radial-gradient(420px 260px at 50% 45%,rgba(201,162,39,.10),transparent 70%),#0E1117}
-.bar{left:0;right:0;bottom:0;height:24px;background:rgba(18,21,28,.96);border-top:1px solid #232836;display:flex;align-items:center;justify-content:center;gap:7px}
-.bar i{width:12px;height:12px;border-radius:3px;background:#2E3546}
-.bar i.g{background:#C9A227}
-.bar span{position:absolute;inset-inline-end:10px;font-size:9px;color:#9AA0AC}
-.dlg{background:#151922;border:1px solid #2B3142;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:14px 16px}
-.dlg h3{margin:0 0 6px;font-size:14px;font-weight:600}
-.dlg p{margin:0;font-size:10.5px;line-height:1.55;color:#9AA0AC}
-.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-.btn{font-size:11px;font-weight:600;border-radius:7px;padding:5px 12px;border:1px solid #3A4152;color:#ECEDEF}
-.btn.y{background:#D4A72C;border-color:#D4A72C;color:#14120A}
 .code{font-family:UM,monospace;font-weight:700;font-size:30px;letter-spacing:.12em;text-align:center;margin:12px 0 4px;color:#F3E6B8;direction:ltr}
-.file{display:flex;gap:10px;align-items:center;border:1px solid #2B3142;border-radius:8px;padding:8px 10px;margin-top:10px;background:#11141B}
-.doc{width:18px;height:22px;border:1.5px solid #9AA0AC;border-radius:3px;flex:none;position:relative}
-.doc:after{content:"";position:absolute;left:3px;right:3px;top:6px;height:7px;border-top:1.5px solid #9AA0AC;border-bottom:1.5px solid #9AA0AC}
-.file b{display:block;font-size:12px;font-weight:600}
-.file small{font-size:9.5px;color:#9AA0AC}
-.badges{display:flex;gap:6px;margin-top:9px}
-.bdg{font-size:9px;color:#7FD1A0;border:1px solid rgba(127,209,160,.55);border-radius:20px;padding:1px 8px}
-.sys{font-size:9px;color:#7E8594;margin-top:8px}
 .win{background:#12151C;border:1px solid #2B3142;border-radius:9px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
 .tbar{height:26px;border-bottom:1px solid #232836;display:flex;align-items:center;padding:0 10px;font-size:10.5px;color:#C9CDD6;gap:8px}
 .tbar .dots{margin-inline-start:auto;display:flex;gap:6px}
@@ -70,9 +33,6 @@ html,body{margin:0;background:#0B0D12}
 .boxes i{font-style:normal;width:24px;height:32px;border:1px solid #3A4152;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:UM,monospace;font-weight:700;font-size:16px;color:#F3E6B8}
 .boxes i.on{border-color:#D4A72C}
 .wide{display:block;text-align:center;padding:8px 0;font-size:12px}
-.ok{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:40px;text-align:center;font-size:13px;font-weight:600}
-.ok i{width:46px;height:46px;border-radius:50%;border:2px solid #7FD1A0;position:relative}
-.ok i:after{content:"";position:absolute;left:14px;top:10px;width:10px;height:18px;border:solid #7FD1A0;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .appbar{height:34px;display:flex;align-items:center;padding:0 12px;font-size:12px;font-weight:600;border-bottom:1px solid #232836}
 .card{border-radius:16px;overflow:hidden;border:1px solid #2B3142;background:#12151C}
 .sheet{left:0;right:0;bottom:0;background:#151922;border-top:1px solid #2B3142;border-radius:18px 18px 0 0;padding:8px 12px 14px}
@@ -85,29 +45,20 @@ html,body{margin:0;background:#0B0D12}
 .row.sel{border-color:#D4A72C;background:rgba(212,167,44,.07)}
 .dev{width:18px;height:12px;border:1.5px solid #9AA0AC;border-radius:2px;flex:none}
 .toast{left:10px;right:10px;bottom:12px;background:#1B202B;border:1px solid #2B3142;border-radius:12px;padding:9px 11px;font-size:10.5px;display:flex;gap:8px;align-items:center}
-.spin{width:12px;height:12px;border-radius:50%;border:2px solid #3A4152;border-top-color:#E6C65A;flex:none}
-.tick{width:12px;height:12px;border-radius:50%;background:#7FD1A0;flex:none}
 /* overlay bits */
 .finger{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.85)}
 .ring{width:34px;height:34px;border-radius:50%;border:2px solid rgba(230,198,90,.9)}
 .lock{width:44px;height:44px;border-radius:50%;background:#151922;border:1.5px solid #C9A227;display:flex;align-items:center;justify-content:center}
-.tag{font-size:12px;color:#E6C65A;text-align:center;white-space:nowrap}
 .pkt{width:30px;height:38px;border-radius:5px;background:#1B202B;border:1.5px solid #E6C65A;box-shadow:0 0 22px rgba(230,198,90,.45)}
 .pkt:after{content:"";position:absolute;left:6px;right:6px;top:10px;height:14px;border-top:2px solid #E6C65A;border-bottom:2px solid #E6C65A}
 .cipher{font-family:UM,monospace;font-weight:700;font-size:12px;color:#9AA0AC;background:#11141B;border:1px solid #2B3142;border-radius:6px;padding:3px 7px;direction:ltr;white-space:nowrap}
 .net{font-size:12px;color:#9AA0AC;border:1px solid #2B3142;border-radius:20px;padding:2px 12px;white-space:nowrap}
 .cloud{width:150px;height:62px;border-radius:31px;background:#151922;border:1.5px solid #3A4152;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
-.end{left:0;right:0;text-align:center}
-.end img{height:64px;margin:0 auto 14px;display:block}
-.end h2{margin:0;font-size:40px;font-weight:700}
-.chips{display:flex;gap:10px;justify-content:center;margin:22px 0 0}
-.chips span{font-size:16px;border:1px solid #3A4152;border-radius:22px;padding:6px 16px;background:#12151C}
-.end p{margin:26px auto 0;font-size:14.5px;color:#9AA0AC;max-width:900px}
-.end .url{margin-top:10px;font-size:16px;color:#E6C65A}
 </style>
 </head>
 <body>
 <div id="st"></div>
+<script src="common.js"></script>
 <script>
 'use strict';
 const T = {
@@ -187,56 +138,15 @@ const T = {
     note: 'خطة يوم الاثنين'
   }
 };
-const LANG = (new URLSearchParams(location.search).get('lang') || 'de');
 const S = T[LANG];
-const RTL = LANG === 'ar';
-const W = 1280, DUR = 28;
-const st = document.getElementById('st');
-st.dir = RTL ? 'rtl' : 'ltr';
-document.documentElement.lang = LANG;
-
-// ---- helpers
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-const p = (t, a, b) => ease(clamp((t - a) / (b - a)));
-const lin = (t, a, b) => clamp((t - a) / (b - a));
-// fades in over [a, a+f], out over [b-f, b]
-const win = (t, a, b, f = .35) => Math.min(p(t, a, a + f), 1 - p(t, b - f, b));
-const lerp = (a, b, k) => a + (b - a) * k;
-// mirror x for right-to-left (x of a box of width w)
-const X = (x, w = 0) => RTL ? W - x - w : x;
-function el(parent, cls, html, x, y, w, h, pw = W) {
-  const e = document.createElement('div');
-  e.className = 'a ' + (cls || '');
-  if (html) e.innerHTML = html;
-  if (x !== undefined) { e.style.left = (RTL ? pw - x - (w || 0) : x) + 'px'; e.style.top = y + 'px'; }
-  if (w) e.style.width = w + 'px';
-  if (h) e.style.height = h + 'px';
-  parent.appendChild(e);
-  return e;
-}
-const set = (e, o, tf) => { e.style.opacity = o; if (tf !== undefined) e.style.transform = tf; };
-const CHECK = '<svg width="9" height="8" viewBox="0 0 9 8" style="vertical-align:0"><path d="M1 4.2 L3.4 6.5 L8 1.3" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
-const LOCK = '<svg width="8" height="9" viewBox="0 0 8 9" style="vertical-align:0"><rect x="1" y="4" width="6" height="4.6" rx="1" fill="currentColor"/><path d="M2.3 4V2.8a1.7 1.7 0 0 1 3.4 0V4" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>';
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const DUR = 28;
 
 // ---- captions
-function cap(c) {
-  const e = el(st, 'cap', `<h1>${c[0] ? `<b>${c[0]}</b>` : ''}${esc(c[1])}</h1><p>${esc(c[2])}</p>`);
-  e.style.top = '34px';
-  return e;
-}
-const caps = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].map(k => cap(S[k]));
+const caps = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].map(k => caption(S[k]));
 
 // ---- laptop (screen 600 x 375 at 110,180)
 const LX = 110, LY = 180, LW = 600, LH = 375;
-const lap = el(st, '', '', 0, 0, W, 720); lap.style.left = '0';
-el(lap, 'bezel', '', LX - 12, LY - 12, LW + 24, LH + 24).style.borderRadius = '14px';
-el(lap, 'base', '', LX - 70, LY + LH + 12, LW + 140, 18);
-const lscr = el(lap, 'scr', '', LX, LY, LW, LH);
-lscr.style.borderRadius = '4px';
-el(lscr, 'wall', '<img src="../../site/img/logo.png" alt="" style="position:absolute;left:50%;top:44%;height:46px;transform:translate(-50%,-50%);opacity:.9">');
-el(lscr, 'bar', '<i></i><i></i><i class="g"></i><i></i><i></i><i></i><i></i><span dir="ltr">16:52</span>');
+const { whole: lap, screen: lscr } = laptop(LX, LY, LW, LH);
 // pairing dialog on the laptop (shows the code)
 const lpair = el(lscr, 'dlg', `<h3>${esc(S.showTitle)}</h3><p>${esc(S.showText)}</p><div class="code">482 913</div>
   <div class="btns"><span class="btn">${esc(S.cancel)}</span></div>`, 150, 80, 300, 0, LW);
@@ -303,21 +213,14 @@ const finger = el(st, 'finger', '', 0, 0, 34, 34);
 const ring = el(st, 'ring', '', 0, 0, 34, 34);
 
 // ---- end card
-const end = el(st, 'end', `<img src="../../site/img/logo.png" alt=""><h2>${esc(S.endT)}</h2>
-  <div class="chips">${S.chips.map(c => `<span>${esc(c)}</span>`).join('')}</div>
-  <p>${esc(S.status)}</p><div class="url">ultar.code-craft.tech</div>`);
-end.style.top = '190px';
+const end = endCard(S.endT, S.chips, S.status);
 
-const at = (e, x, y) => { e.style.left = x + 'px'; e.style.top = y + 'px'; };
-// point at fraction k of an svg path
 const on = (path, len, k) => path.getPointAtLength(len * clamp(k));
 
 // ---- timeline
 window.DUR = DUR;
 window.render = function (t) {
-  // captions
-  const cw = [[0, 2.9], [2.9, 8.1], [8.1, 12.1], [12.1, 15.2], [15.2, 19.2], [19.2, 23.6]];
-  caps.forEach((c, i) => set(c, win(t, cw[i][0], cw[i][1], .3), `translateY(${(1 - p(t, cw[i][0], cw[i][0] + .4)) * 10}px)`));
+  showCaptions(caps, [[0, 2.9], [2.9, 8.1], [8.1, 12.1], [12.1, 15.2], [15.2, 19.2], [19.2, 23.6]], t);
 
   // devices enter, then step back for the end card
   const inn = p(t, .2, 1.3), out = p(t, 23.4, 24.2);
@@ -401,10 +304,8 @@ window.render = function (t) {
   // end card
   set(end, p(t, 23.9, 24.6), `translateY(${(1 - p(t, 23.9, 24.6)) * 16}px)`);
 };
-window.ready = document.fonts.ready.then(() => new Promise(r => {
-  const img = end.querySelector('img'); if (img.complete) r(); else { img.onload = r; img.onerror = r; }
-}));
-render(+(new URLSearchParams(location.search).get('t') || 0));
+window.POSTER = 13.6;           // the question on the laptop, the link between the devices
+start();
 </script>
 </body>
 </html>

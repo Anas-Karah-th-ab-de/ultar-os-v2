@@ -27,6 +27,8 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
   automatically (A/B test with 58 checks).
 - **A helper that asks first** (lab). Local first, off by default, only allowed abilities; sending, deleting and
   paying are asked by the system in its own window. Not yet tested on the device.
+- **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
+  becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
 - **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
   brings fewer programs; more come from the store.
 - **Calm when idle** (on the device, 2026-12-05). The kernel rests about 97 % of the time across 16 cores.
@@ -81,6 +83,8 @@ security review from outside and acceptance on real hardware.
   (start, idle, memory, frame time) is part of the hardware check; until then we do not claim it.
 - 100 tokens per second with a 35B language model on the Beelink.
 - Voice control “Hey KM”, the phone edition on real phones, the Ultar kernel for ARM64.
+- Workshop: apps in their own window, the kit as a tool of the helper, programmed apps and rebuilding a Windows
+  app.
 - An independent security review, releases with a root key kept offline.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech

@@ -22,9 +22,13 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   `platform/ultar-desktop/tests/snapshots` and `apps/ultar-settings/tests/snapshots`. `--qemu DIR` adds real
   screens of the system in QEMU (`qemu-*`): DIR is `out/vmware` of the CI artifact `vmware-input-logs`
   (uploaded only when that job is not green; current pictures from run 48412665751, 2026-12-09).
-* Animation: `video/verbund.html` (device mesh: pair, hand on, the target asks, relay; UI texts are the system's own
-  strings) → `node tools/release/site-src/video/render.js [ar en de]` draws every frame with `render(t)` (Playwright)
-  and encodes `site/media/verbund-<lang>.{webm,mp4}` (1080p, 28 s) and the poster `.webp`. Block `("video", name, caption,
-  ev)` or `"video"` in a split; muted, looping, with controls; `app.js` stops it for reduced motion.
+* Animations: `video/<name>.html` with `window.render(t)`, `window.DUR` and `window.POSTER`; shared look and
+  parts (laptop, captions, end card) in `video/common.css` and `video/common.js`. `verbund` (device mesh: pair,
+  hand on, the target asks, relay; 28 s) and `werkstatt` (helper builds: a flow from one sentence, a spreadsheet
+  becomes the plan of an app, goals; 33 s). UI texts are the system's own strings.
+  `node tools/release/site-src/video/render.js <name> [ar en de]` draws every frame (Playwright) and encodes
+  `site/media/<name>-<lang>.{webm,mp4}` (1080p) and the poster `.webp` (~1.5 min per language). Block
+  `("video", name, caption, ev)` or `"video"` in a split; muted, looping, with controls; `app.js` stops it for
+  reduced motion.
 * Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
 * Account/portal: no link to the customer portal yet; `/account/` says web management is planned.
