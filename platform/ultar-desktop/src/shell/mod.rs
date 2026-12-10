@@ -465,7 +465,7 @@ impl Shell {
                 None => Outcome::none(),
             };
         }
-        if id >= crate::model::notes::LOCAL_IDS - 1024 {
+        if own_note(id) {
             self.d.notes.dismiss(id);
             // A plugged-in drive's notice opens Files at its place.
             Outcome::effect_and_close(Effect::Launch {
@@ -478,4 +478,10 @@ impl Shell {
             )))
         }
     }
+}
+
+/// A notice of the shell itself (a refused start, a plugged-in drive, a call): its buttons act
+/// in the shell and never go to the notification service, which does not know its id.
+pub(super) fn own_note(id: u64) -> bool {
+    crate::model::calls::is_call_note(id) || id >= crate::model::notes::LOCAL_IDS - 1024
 }

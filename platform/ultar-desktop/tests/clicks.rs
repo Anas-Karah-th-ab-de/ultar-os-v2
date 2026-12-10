@@ -434,8 +434,29 @@ fn calendar(a: &str) -> bool {
         // A notification's button goes back to its sender through the service.
         "note.action" => {
             h.click_popup(Target::NoteAction(1, 0));
-            h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
-                && h.shell.d.notes.list().len() == 1
+            let sent = h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
+                && h.shell.d.notes.list().len() == 1;
+            // The shell's own notice (board: "USB drive: Open") opens Files at the drive,
+            // as its banner does; the notification service does not know its id.
+            let uri = "files:///media/usb";
+            h.shell.d.notes.post_media("USB", uri, BOARD_MS);
+            h.apply(ultar_desktop::shell::Outcome::surfaces());
+            let id = h
+                .shell
+                .d
+                .notes
+                .list()
+                .iter()
+                .find(|n| n.actions.iter().any(|a| a.id == uri))
+                .map(|n| n.id);
+            let Some(id) = id else { return false };
+            h.click_popup(Target::NoteAction(id, 0));
+            let opened = h.take()
+                == vec![Effect::Launch {
+                    app: "org.ultar.files".into(),
+                    open: Opening::uri(uri),
+                }];
+            sent && opened && h.shell.d.notes.list().len() == 1 && h.shell.d.open == Open::None
         }
         _ => calendar_grid(a, &mut h),
     }

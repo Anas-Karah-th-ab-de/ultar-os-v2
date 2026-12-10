@@ -5,6 +5,7 @@ mod common;
 
 use common::*;
 use std::collections::BTreeSet;
+use ultar_desktop::model::services::Call;
 use ultar_desktop::model::Open;
 use ultar_desktop::shell::{Effect, Opening};
 use ultar_desktop::view::Target;
@@ -14,8 +15,6 @@ use ultar_ui::tokens::ThemeKind;
 
 /// Actions of the two boards that belong to other programs.
 const ELSEWHERE: [&str; 5] = ["files.", "win.", "desk.icon", "toast.", "shell.drive"];
-/// The notification contract has no actions yet (see the conformance matrix).
-const NOT_YET: [&str; 1] = ["note.action"];
 /// The app whose menu pins and unpins.
 const BROWSER: &str = "org.ultar.browser";
 
@@ -160,6 +159,34 @@ fn check_more(action: &str) -> bool {
                 && h.shell.d.notes.banners(BOARD_MS).len() == 2
                 && h.shell.d.notes.list().len() == 2
         }
+        // A banner's button (the banner surface hands it to `Shell::note_action`): a
+        // service notification's goes back to its sender, the shell's own drive notice
+        // opens Files at the drive.
+        "note.action" => {
+            let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
+            board_notes(&mut d, Lang::Ar);
+            let uri = "files:///media/usb";
+            d.notes.post_media("USB", uri, BOARD_MS);
+            let drive = d
+                .notes
+                .list()
+                .iter()
+                .find(|n| n.actions.iter().any(|a| a.id == uri))
+                .map(|n| n.id);
+            let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
+            let out = h.shell.note_action(102, 0);
+            h.apply(out);
+            let sent = h.take() == vec![Effect::Service(Call::NoteAction(102, "saver".into()))];
+            let Some(drive) = drive else { return false };
+            let out = h.shell.note_action(drive, 0);
+            h.apply(out);
+            let opened = h.take()
+                == vec![Effect::Launch {
+                    app: "org.ultar.files".into(),
+                    open: Opening::uri(uri),
+                }];
+            sent && opened && !h.shell.d.notes.list().iter().any(|n| n.id == drive)
+        }
         a if a.starts_with("shell.") => true, // bar clicks: tests/clicks.rs
         _ => false,
     }
@@ -169,7 +196,7 @@ fn check_more(action: &str) -> bool {
 fn every_click_of_the_app_grid_and_the_banners_has_its_effect() {
     let mut missing = Vec::new();
     for a in actions() {
-        if ELSEWHERE.iter().any(|p| a.starts_with(p)) || NOT_YET.contains(&a.as_str()) {
+        if ELSEWHERE.iter().any(|p| a.starts_with(p)) {
             continue;
         }
         if !check(&a) {
