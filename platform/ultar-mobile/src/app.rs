@@ -238,8 +238,13 @@ impl MobileApp {
                         changed |= self.click(click, &mut effects);
                     }
                 }
-                ActionKind::DragEnded { delta, .. } => {
-                    if let Some(click) = drag_click(self.built.click(node), delta) {
+                ActionKind::DragEnded { delta, target } => {
+                    let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
+                    let per = view::per_page(self.ui.size().h);
+                    let drag = (node, delta, target);
+                    if let Some(c) = crate::app_home::drop(&mut self.model, &self.built, drag, rtl, per) {
+                        changed |= c;
+                    } else if let Some(click) = drag_click(self.built.click(node), delta) {
                         changed |= self.click(click, &mut effects);
                     }
                 }

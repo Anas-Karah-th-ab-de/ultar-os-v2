@@ -191,7 +191,9 @@ fn item_rows(
                         },
                         folder_label(f),
                     );
-                    b.click(row, cell, Sizing::grow(1), Click::Folder(f.id))?;
+                    let id = b.click(row, cell, Sizing::grow(1), Click::Folder(f.id))?;
+                    // an app dragged onto it goes in
+                    b.ui.set_drop_target(id, true)?;
                 }
             }
         }
@@ -269,7 +271,8 @@ pub fn app_menu(app: &App, m: &Mobile, place: Place) -> Menu {
     Menu::new(items)
 }
 
-/// One app cell with its menu.
+/// One app cell with its menu; on the grid, in the favourites row and in a folder it can be
+/// dragged to another place and takes dragged apps (`model::drag`).
 pub fn app_cell(
     b: &mut Builder<'_>,
     row: NodeId,
@@ -286,6 +289,10 @@ pub fn app_cell(
     );
     let id = b.click(row, cell, Sizing::grow(1), Click::App(app.id.clone()))?;
     b.ui.set_context_menu(id, Some(app_menu(app, m, place)))?;
+    if place != Place::List {
+        b.ui.set_draggable(id, true)?;
+        b.ui.set_drop_target(id, true)?;
+    }
     Ok(id)
 }
 
@@ -337,6 +344,8 @@ fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
         .cross(CrossAlign::Center)
         .padding(Padding::symmetric(Space::S8, Space::S8));
     let card = b.add(parent, Card::new().dock().flex(flex), Sizing::AUTO)?;
+    b.ui.set_drop_target(card, true)?;
+    b.built.dock = Some(card);
     for app in m.dock_apps() {
         let tile = Brick::new(
             BrickKind::Tile {
@@ -348,6 +357,8 @@ fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
         );
         let id = b.click(card, tile, Sizing::AUTO, Click::App(app.id.clone()))?;
         b.ui.set_context_menu(id, Some(app_menu(app, m, Place::Dock)))?;
+        b.ui.set_draggable(id, true)?;
+        b.ui.set_drop_target(id, true)?;
     }
     Ok(())
 }

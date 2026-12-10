@@ -1,13 +1,16 @@
 //! What the home screen's arranging does (OFFEN-PLAN 11.15), shared by the window of the tests
 //! ([`crate::app::MobileApp`]) and the phone shell ([`crate::program::shell`]): "All apps",
-//! a folder, the entries of an app's menu (long press) and the folder's name.
+//! a folder, the entries of an app's menu (long press), the folder's name and dropping a
+//! dragged app ([`drop`]).
 
 use crate::app::{apply_click, AppError, Effect, MobileApp};
 use crate::click::Click;
+use crate::model::drag::DropOn;
 use crate::model::home::menu;
 use crate::model::{Mobile, Screen};
 use crate::view::Built;
 use ultar_ui::event::ActionKind;
+use ultar_ui::geom::Point;
 use ultar_ui::ui::NodeId;
 
 /// What an action on the home screen's arranging means.
@@ -69,6 +72,45 @@ impl MobileApp {
             None => false,
         })
     }
+}
+
+/// A drag of `node` ended `delta` away over `target` (`None`: over nothing). On the home screen
+/// and in an open folder a dragged app moves to the place it was dropped on
+/// ([`Mobile::drop_app`]); dropped over nothing a sideways drag on the home screen turns the
+/// page like a swipe (`rtl`: Arabic reading direction). `None`: not a drag of the arranging.
+pub fn drop(
+    m: &mut Mobile,
+    built: &Built,
+    (node, delta, target): (NodeId, Point, Option<NodeId>),
+    rtl: bool,
+    per_page: usize,
+) -> Option<bool> {
+    if !matches!(m.screen, Screen::Home | Screen::Folder) {
+        return None;
+    }
+    let Some(Click::App(app)) = built.click(node).cloned() else {
+        return None;
+    };
+    let on = match target {
+        Some(t) if Some(t) == built.dock => Some(DropOn::Dock),
+        Some(t) => match built.click(t) {
+            Some(Click::App(other)) => Some(DropOn::App(other.clone())),
+            Some(Click::Folder(id)) => Some(DropOn::Folder(*id)),
+            _ => None,
+        },
+        None => None,
+    };
+    Some(match on {
+        Some(on) => m.drop_app(&app, &on),
+        None if m.screen == Screen::Home
+            && delta.x.abs() >= crate::app::SWIPE
+            && delta.x.abs() > delta.y.abs() =>
+        {
+            m.turn_page((delta.x < 0.0) != rtl, per_page);
+            true
+        }
+        None => false,
+    })
 }
 
 /// The open folder gets `name`; the tree is not built again (the field keeps what is typed).

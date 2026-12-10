@@ -1,6 +1,7 @@
 //! Arranging the home screen (OFFEN-PLAN 11.15) with real touch and keys on the built tree:
 //! a long press opens an app's menu, "New folder" makes a folder in its place, the folder
-//! opens and is named, "All apps" lists every app and starts one.
+//! opens and is named, "All apps" lists every app and starts one, an app dragged with the
+//! finger takes the place it is dropped on (grid, folder, favourites row).
 
 mod common;
 
@@ -9,6 +10,7 @@ use ultar_mobile::click::Click;
 use ultar_mobile::model::Screen;
 use ultar_mobile::Effect;
 use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::geom::Point;
 use ultar_ui::tokens::{motion, ThemeKind};
 use ultar_ui::Lang;
 
@@ -131,4 +133,65 @@ fn all_apps_lists_every_app_and_starts_one() {
     }
     let effects = tap(&mut a, &Click::App("org.ultar.terminal".into()));
     assert!(effects.contains(&Effect::Launch("org.ultar.terminal".into())));
+}
+
+/// The middle of `click`'s node.
+fn centre(a: &mut ultar_mobile::MobileApp, click: &Click) -> Point {
+    let id = a.built().node(click).expect("shown");
+    a.ui().layout();
+    a.ui().rect(id).unwrap().center()
+}
+
+/// A finger on `click` moves to `to` in steps and lifts there (no wait: no long press).
+fn finger_drag(a: &mut ultar_mobile::MobileApp, click: &Click, to: Point) -> Vec<Effect> {
+    let from = centre(a, click);
+    let mut out = a.handle(Event::TouchDown { id: 2, pos: from }).unwrap();
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        let pos = Point::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        out.extend(a.handle(Event::TouchMove { id: 2, pos }).unwrap());
+    }
+    out.extend(a.handle(Event::TouchUp { id: 2, pos: to }).unwrap());
+    out
+}
+
+#[test]
+fn an_app_dragged_onto_another_takes_its_place_and_starts_nothing() {
+    let mut a = app(Lang::En, ThemeKind::Dark, sample(false));
+    let before: Vec<String> = a.model.grid_apps().iter().map(|x| x.id.clone()).collect();
+    let first = Click::App(before[0].clone());
+    let to = centre(&mut a, &Click::App(before[2].clone()));
+    let effects = finger_drag(&mut a, &first, to);
+    assert!(effects.is_empty(), "a drag opens nothing: {effects:?}");
+    let after: Vec<String> = a.model.grid_apps().iter().map(|x| x.id.clone()).collect();
+    assert_eq!(after[2], before[0], "{after:?}");
+    assert_eq!(after[..2], before[1..3]);
+    assert!(a.model.launcher.dirty, "kept by the shell");
+    dump(&mut a, "home-dragged");
+}
+
+#[test]
+fn dragging_moves_apps_into_a_folder_and_out_of_the_favourites_row() {
+    let mut a = app(Lang::De, ThemeKind::Light, sample(false));
+    let camera = Click::App("org.ultar.camera".into());
+    long_press(&mut a, &camera);
+    // Open · (favourites full: off) · Move earlier · Move later · New folder
+    choose(&mut a, 3);
+    let folder = a.model.launcher.layout.folders[0].id;
+    let other = a.model.grid_apps()[0].id.clone();
+    let to = centre(&mut a, &Click::Folder(folder));
+    finger_drag(&mut a, &Click::App(other.clone()), to);
+    assert_eq!(
+        a.model.launcher.layout.folders[0].apps,
+        vec!["org.ultar.camera".to_owned(), other.clone()]
+    );
+    // a favourite dragged onto an app of the grid leaves the row and stands there
+    let fav = a.model.launcher.dock[0].clone();
+    let target = a.model.grid_apps()[0].id.clone();
+    let to = centre(&mut a, &Click::App(target.clone()));
+    finger_drag(&mut a, &Click::App(fav.clone()), to);
+    assert!(!a.model.launcher.dock.contains(&fav));
+    let grid: Vec<String> = a.model.grid_apps().iter().map(|x| x.id.clone()).collect();
+    let at = |id: &str| grid.iter().position(|g| g == id).unwrap();
+    assert_eq!(at(&fav) + 1, at(&target), "{grid:?}");
 }

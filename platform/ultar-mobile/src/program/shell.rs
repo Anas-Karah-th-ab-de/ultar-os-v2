@@ -289,7 +289,13 @@ impl ShellProgram {
                 self.model.query = text.to_owned();
                 true
             }
-            ActionKind::DragEnded { delta, .. } => {
+            ActionKind::DragEnded { delta, target } => {
+                let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
+                let per = view::per_page(self.screen.h);
+                let drag = (node, delta, target);
+                if let Some(c) = crate::app_home::drop(&mut self.model, built, drag, rtl, per) {
+                    return c;
+                }
                 let Some(click) = crate::app::drag_click(built.click(node), delta) else {
                     return false;
                 };
