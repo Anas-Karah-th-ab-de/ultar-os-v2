@@ -96,7 +96,7 @@ impl Core {
             default: self.default_value(def, instance).into(),
             risk: risk_info(def.risk),
             scope: scope_info(def.scope),
-            writable: def.risk != Risk::AdminOnly || caller.admin,
+            writable: caller.may_write(def) && (def.risk != Risk::AdminOnly || caller.admin),
             pending: self.pending.contains_key(&found.key),
             template,
         }
