@@ -6,6 +6,18 @@
 use super::*;
 use ultar_ui::widgets::{Checkbox, Dialog, TextField};
 
+/// The parts of the find question.
+#[derive(Default)]
+pub(super) struct FindNodes {
+    field: Option<NodeId>,
+    repl: Option<NodeId>,
+    case: Option<NodeId>,
+    hits: Option<NodeId>,
+    prev: Option<NodeId>,
+    one: Option<NodeId>,
+    all: Option<NodeId>,
+}
+
 impl Editor {
     pub(super) fn build_dialog(&mut self) -> Result<(), UiError> {
         let Some(ask) = self.ask else {
@@ -41,8 +53,8 @@ impl Editor {
         self.dialog_buttons(dialog, ask)?;
         self.ui.open_dialog(dialog)?;
         let field = match ask {
-            Ask::Find(true) => self.nodes.replace_field,
-            Ask::Find(false) => self.nodes.find_field,
+            Ask::Find(true) => self.nodes.finder.repl,
+            Ask::Find(false) => self.nodes.finder.field,
             _ => self.nodes.name_field,
         };
         if let Some(field) = field {
@@ -58,11 +70,11 @@ impl Editor {
         let repl = self.ui.add(dialog, field("editor.replace.field"))?;
         self.ui.set_text(repl, &self.find.repl.clone())?;
         let case = Checkbox::new(Label::key("editor.find.case"), self.find.match_case);
-        self.nodes.case_box = Some(self.ui.add(dialog, case)?);
+        self.nodes.finder.case = Some(self.ui.add(dialog, case)?);
         let hits = Text::new(self.hits_label()).color(ColorRole::TextMuted);
-        self.nodes.hits = Some(self.ui.add(dialog, hits)?);
-        self.nodes.find_field = Some(find);
-        self.nodes.replace_field = Some(repl);
+        self.nodes.finder.hits = Some(self.ui.add(dialog, hits)?);
+        self.nodes.finder.field = Some(find);
+        self.nodes.finder.repl = Some(repl);
         Ok(())
     }
 
@@ -97,9 +109,9 @@ impl Editor {
             }
             Ask::Name(_) => "editor.name.ok",
             Ask::Find(_) => {
-                self.nodes.prev = Some(button("editor.find.prev", plain)?);
-                self.nodes.replace = Some(button("editor.find.replace", plain)?);
-                self.nodes.replace_all = Some(button("editor.find.replace_all", plain)?);
+                self.nodes.finder.prev = Some(button("editor.find.prev", plain)?);
+                self.nodes.finder.one = Some(button("editor.find.replace", plain)?);
+                self.nodes.finder.all = Some(button("editor.find.replace_all", plain)?);
                 "editor.find.next"
             }
         };
@@ -129,9 +141,9 @@ impl Editor {
                 .unwrap_or_default()
                 .to_owned()
         };
-        self.find.needle = text(self.nodes.find_field);
-        self.find.repl = text(self.nodes.replace_field);
-        if let Some(c) = self.nodes.case_box {
+        self.find.needle = text(self.nodes.finder.field);
+        self.find.repl = text(self.nodes.finder.repl);
+        if let Some(c) = self.nodes.finder.case {
             self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
         }
         self.find.run(&self.doc);
@@ -139,7 +151,7 @@ impl Editor {
 
     /// Shows the number of hits and the selected one in the text.
     fn show_hits(&mut self) -> Result<(), UiError> {
-        if let Some(n) = self.nodes.hits {
+        if let Some(n) = self.nodes.finder.hits {
             let label = self.hits_label();
             self.ui.set_label(n, label)?;
         }
@@ -155,9 +167,9 @@ impl Editor {
     /// "Next", "Previous", "Replace", "Replace all" of the find question; `false` for any
     /// other button.
     fn find_button(&mut self, node: Option<NodeId>) -> Result<bool, UiError> {
-        let n = &self.nodes;
-        let (next, prev) = (node == n.ask_save, node == n.prev);
-        let (one, all) = (node == n.replace, node == n.replace_all);
+        let n = &self.nodes.finder;
+        let (next, prev) = (node == self.nodes.ask_save, node == n.prev);
+        let (one, all) = (node == n.one, node == n.all);
         if !(next || prev || one || all) {
             return Ok(false);
         }
@@ -173,7 +185,7 @@ impl Editor {
         }
         self.find.run(&self.doc);
         self.show_hits()?;
-        if let (Some(said), Some(n)) = (replaced, self.nodes.hits) {
+        if let (Some(said), Some(n)) = (replaced, self.nodes.finder.hits) {
             // how many were replaced, in the question and afterwards in the status line
             self.ui.set_label(n, said.clone())?;
             self.message = Some(said);
@@ -186,7 +198,7 @@ impl Editor {
     pub(super) fn dialog_action(&mut self, a: &Action) -> Result<(), UiError> {
         let node = Some(a.node);
         let in_find = matches!(self.ask, Some(Ask::Find(_)));
-        let field = node == self.nodes.find_field || node == self.nodes.replace_field;
+        let field = node == self.nodes.finder.field || node == self.nodes.finder.repl;
         match a.kind {
             ActionKind::TextChanged | ActionKind::Toggled(_) if in_find => {
                 self.sync_find();

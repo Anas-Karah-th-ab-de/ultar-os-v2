@@ -80,13 +80,7 @@ struct Nodes {
     ask_save: Option<NodeId>,
     ask_discard: Option<NodeId>,
     ask_cancel: Option<NodeId>,
-    find_field: Option<NodeId>,
-    replace_field: Option<NodeId>,
-    case_box: Option<NodeId>,
-    hits: Option<NodeId>,
-    prev: Option<NodeId>,
-    replace: Option<NodeId>,
-    replace_all: Option<NodeId>,
+    finder: dialog::FindNodes,
 }
 
 /// The editor: its tree, its document and its text view.
