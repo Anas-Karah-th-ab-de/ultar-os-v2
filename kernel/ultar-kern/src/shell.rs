@@ -264,7 +264,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("anzeige [BxH]  Auflösung zeigen/umstellen (auch: bildschirm);  ton [hz] [ms]  Prüfton;  smbus [adr reg];  zufall");
             kprintln!("platten       Datenträger (platten irq [nvme|ahci=auto|on|off]);  partitionen <n>;  lesen <n> <sektor>");
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
-            kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit;  iommu [probe|quarantaene|grenze|fehlertest|umleitung eigen|fremd|alt]");
+            kprintln!("firewall [offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port>|ziel <a.b.c.d[/n]> | ping an|aus]  Brandmauer (Standard: eingehend alles zu);  sicherheit;  iommu [probe|quarantaene|grenze|fehlertest|umleitung eigen|fremd|alt]");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
             kprintln!("verbund [an|aus]  Ultar-Verbund: Schalter und Geräte im Netz (auch /proc/ultar/verbund)");
             kprintln!("dateien [pfad]  Dateibaum (FAT der Startpartition + RAM);  zeige <datei>");

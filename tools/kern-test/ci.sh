@@ -166,7 +166,8 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
 # and the button changes of a polled mouse between two polls (drivers/kernel/zeiger)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger; do
+# and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger firewall; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi

@@ -47,6 +47,8 @@ ultar-iommu = { path = "../../drivers/kernel/iommu" }
 ultar-cpu-schutz = { path = "../../drivers/kernel/cpu-schutz" }
 # button changes of a polled mouse kept between two polls (pure logic, host-tested)
 ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
+# firewall rules: rule file, inbound default deny (also per user), outgoing blocks (pure, host-tested)
+ultar-firewall = { path = "../../drivers/kernel/firewall" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)

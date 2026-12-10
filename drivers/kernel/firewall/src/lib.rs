@@ -1,0 +1,301 @@
+//! # ultar-firewall – die Brandmauer des Ultar-Kerns als reine Logik
+//!
+//! **Bereich:** Kernteil (reine Logik). Der Kern (`kernel/ultar-kern/src/firewall.rs`) hält einen
+//! [`Regeln`]-Satz und fragt ihn für jedes Paket; hier wird dieselbe Logik auf dem Rechner geprüft.
+//!
+//! * **Eingehend: standardmäßig alles zu.** Eine neue Verbindung oder ein Datagramm von fremder
+//!   Adresse erreicht einen lauschenden Dienst nur, wenn `offen [tcp|udp] <port> [nutzer <uid>]` den
+//!   Port öffnet – mit `nutzer` nur für Sockets dieses Benutzers. So ist der Port des Geräteverbunds
+//!   nur erreichbar, solange dessen Dienst selbst lauscht: ausgeschaltet, abgestürzt oder ein anderes
+//!   Programm auf dem Port – zu, ohne dass der Dienst die Brandmauer verwalten dürfte.
+//!   Antworten auf eigene Verbindungen ([`Ziel::Antwort`]) und die Loopback dürfen immer herein; ein
+//!   Rahmen von einer Netzkarte, der sich als Loopback ausgibt, nie ([`von_karte_gueltig`]).
+//! * **Ausgehend: standardmäßig erlaubt**, einzelne Ziele gesperrt: `sperre [tcp|udp] <port>` (an
+//!   jeden Empfänger), `sperre ziel <a.b.c.d>[/<präfix>]` (jedes Protokoll, jeder Port). Die Loopback
+//!   ist nie gesperrt. Was eine Zelle erreichen darf, regelt ihr eigenes Netzrecht, nicht dieser Satz.
+//! * `ping an|aus`: Antwort auf Ping.
+//!
+//! Eine Zeile, die nicht genau einer Regel entspricht, ändert nichts ([`Fehler`]): ein Tippfehler
+//! öffnet nie einen Port.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+extern crate alloc;
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+mod zeile;
+use zeile::proto_name;
+pub use zeile::{lesen, offen_zeile, sperre_zeile};
+
+/// Protokollnummer von TCP.
+pub const TCP: u8 = 6;
+/// Protokollnummer von UDP.
+pub const UDP: u8 = 17;
+/// Höchstens so viele geöffnete Ports.
+pub const MAX_OFFEN: usize = 64;
+/// Höchstens so viele ausgehende Sperren.
+pub const MAX_SPERREN: usize = 64;
+
+/// Ein geöffneter Port.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Offen {
+    /// [`TCP`] oder [`UDP`]
+    pub proto: u8,
+    /// lokaler Port (1–65535)
+    pub port: u16,
+    /// nur für Sockets dieses Benutzers (`None`: für jeden)
+    pub nutzer: Option<u32>,
+}
+
+/// Eine ausgehende Sperre.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sperre {
+    /// alles an diesen entfernten Port, gleich an wen
+    Port {
+        /// [`TCP`] oder [`UDP`]
+        proto: u8,
+        /// entfernter Port (1–65535)
+        port: u16,
+    },
+    /// alles an diese Adresse oder dieses Netz
+    Ziel {
+        /// Netzadresse (die Bits hinter dem Präfix sind 0)
+        netz: [u8; 4],
+        /// Präfixlänge 0–32
+        praefix: u8,
+    },
+}
+
+impl Sperre {
+    fn trifft(&self, proto: u8, an: [u8; 4], port: u16) -> bool {
+        match *self {
+            Sperre::Port { proto: p, port: q } => p == proto && q == port,
+            Sperre::Ziel { netz, praefix } => {
+                u32::from_be_bytes(an) & maske(praefix) == u32::from_be_bytes(netz)
+            }
+        }
+    }
+}
+
+/// Eine Zeile der Regeldatei oder von `/proc/ultar/firewall`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Befehl {
+    /// `offen [tcp|udp] <port> [nutzer <uid>]` (ersetzt eine Regel desselben Ports)
+    Offen(Offen),
+    /// `zu [tcp|udp] <port>`: der Port ist wieder ganz zu (auch für einen Benutzer)
+    Zu {
+        /// [`TCP`] oder [`UDP`]
+        proto: u8,
+        /// lokaler Port
+        port: u16,
+    },
+    /// `sperre …`
+    Sperre(Sperre),
+    /// `entsperre …`
+    Entsperre(Sperre),
+    /// `ping an|aus`
+    Ping(bool),
+    /// leere Zeile: den Satz zeigen
+    Zeigen,
+}
+
+/// Warum eine Zeile nichts geändert hat.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fehler {
+    /// kein Port 1–65535
+    Port,
+    /// keine Benutzerkennung nach `nutzer`
+    Nutzer,
+    /// keine Adresse `a.b.c.d` oder kein Präfix 0–32
+    Ziel,
+    /// schon [`MAX_OFFEN`] Ports offen
+    ZuVieleOffen,
+    /// schon [`MAX_SPERREN`] Sperren
+    ZuVieleSperren,
+    /// keine Regel
+    Unbekannt,
+}
+
+impl Fehler {
+    /// Meldung für Konsole und Protokoll.
+    pub fn text(self) -> &'static str {
+        match self {
+            Fehler::Port => "Port? (1-65535)",
+            Fehler::Nutzer => "Benutzer? (nutzer <uid>)",
+            Fehler::Ziel => "Ziel? (a.b.c.d oder a.b.c.d/0-32)",
+            Fehler::ZuVieleOffen => "zu viele offene Ports (hoechstens 64)",
+            Fehler::ZuVieleSperren => "zu viele Sperren (hoechstens 64)",
+            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <a.b.c.d>[/n] | ping an|aus",
+        }
+    }
+}
+
+/// Was ein eingehendes Paket auf diesem Gerät erreicht.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ziel {
+    /// eine eigene Verbindung: bestehende TCP-Verbindung, UDP-Gegenstelle, an die gesendet wurde
+    Antwort,
+    /// einen lauschenden Socket (TCP) oder einen gebundenen (UDP) dieses Benutzers
+    Dienst {
+        /// effektive Benutzerkennung dessen, der den Socket anlegte
+        nutzer: u32,
+    },
+    /// nichts
+    Niemand,
+}
+
+/// Darf ein Rahmen, der über eine Netzkarte kam, überhaupt angesehen werden? Nie einer, der von der
+/// Loopback `127.0.0.0/8` zu kommen oder an sie zu gehen behauptet: das ist gefälscht (er träfe sonst
+/// Dienste und Verbindungen, die nur das Gerät selbst sieht).
+pub fn von_karte_gueltig(quelle: [u8; 4], ziel: [u8; 4]) -> bool {
+    quelle[0] != 127 && ziel[0] != 127
+}
+
+pub(crate) fn maske(praefix: u8) -> u32 {
+    if praefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - u32::from(praefix.min(32)))
+    }
+}
+
+/// Der Regelsatz der Brandmauer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Regeln {
+    offen: Vec<Offen>,
+    sperren: Vec<Sperre>,
+    ping: bool,
+}
+
+impl Regeln {
+    /// Alles zu, nichts gesperrt, kein Ping.
+    pub const fn new() -> Self {
+        Self {
+            offen: Vec::new(),
+            sperren: Vec::new(),
+            ping: false,
+        }
+    }
+
+    /// Eine Zeile lesen und anwenden; `Ok`: was jetzt gilt.
+    pub fn befehl(&mut self, zeile: &str) -> Result<String, Fehler> {
+        let befehl = lesen(zeile)?;
+        self.anwenden(befehl)
+    }
+
+    /// Einen Befehl anwenden; bei `Err` bleibt der Satz, wie er war.
+    pub fn anwenden(&mut self, befehl: Befehl) -> Result<String, Fehler> {
+        match befehl {
+            Befehl::Offen(o) => {
+                if let Some(alt) = self
+                    .offen
+                    .iter_mut()
+                    .find(|x| x.proto == o.proto && x.port == o.port)
+                {
+                    *alt = o;
+                } else if self.offen.len() >= MAX_OFFEN {
+                    return Err(Fehler::ZuVieleOffen);
+                } else {
+                    self.offen.push(o);
+                }
+                Ok(offen_zeile(&o))
+            }
+            Befehl::Zu { proto, port } => {
+                self.offen.retain(|x| !(x.proto == proto && x.port == port));
+                Ok(format!("zu {} {port}", proto_name(proto)))
+            }
+            Befehl::Sperre(s) => {
+                if !self.sperren.contains(&s) {
+                    if self.sperren.len() >= MAX_SPERREN {
+                        return Err(Fehler::ZuVieleSperren);
+                    }
+                    self.sperren.push(s);
+                }
+                Ok(sperre_zeile(&s))
+            }
+            Befehl::Entsperre(s) => {
+                self.sperren.retain(|x| *x != s);
+                Ok(format!("ent{}", sperre_zeile(&s)))
+            }
+            Befehl::Ping(an) => {
+                self.ping = an;
+                Ok(String::from(if an { "ping an" } else { "ping aus" }))
+            }
+            Befehl::Zeigen => Ok(self.text()),
+        }
+    }
+
+    /// Eine Regeldatei anwenden (eine Regel je Zeile, `#` leitet einen Kommentar ein). Eine Zeile
+    /// mit Fehler wird übergangen; zurück kommen ihre Nummer (ab 1) und der Fehler.
+    pub fn laden(&mut self, datei: &str) -> Vec<(usize, Fehler)> {
+        let mut fehler = Vec::new();
+        for (i, zeile) in datei.lines().enumerate() {
+            let zeile = zeile.split('#').next().unwrap_or("").trim();
+            if zeile.is_empty() {
+                continue;
+            }
+            if let Err(e) = self.befehl(zeile) {
+                fehler.push((i + 1, e));
+            }
+        }
+        fehler
+    }
+
+    /// Darf ein eingehendes Paket von `von` an den lokalen `port` herein? Ein Rahmen von einer
+    /// Netzkarte hat [`von_karte_gueltig`] schon bestanden: `127.0.0.0/8` ist hier die Loopback.
+    pub fn eingehend(&self, proto: u8, von: [u8; 4], port: u16, ziel: Ziel) -> bool {
+        if von[0] == 127 {
+            return true;
+        }
+        match ziel {
+            Ziel::Antwort => true,
+            Ziel::Niemand => false,
+            Ziel::Dienst { nutzer } => self.offen.iter().any(|o| {
+                o.proto == proto && o.port == port && o.nutzer.is_none_or(|n| n == nutzer)
+            }),
+        }
+    }
+
+    /// Darf ein Programm an `an`:`port` senden bzw. sich dorthin verbinden?
+    pub fn ausgehend(&self, proto: u8, an: [u8; 4], port: u16) -> bool {
+        an[0] == 127 || !self.sperren.iter().any(|s| s.trifft(proto, an, port))
+    }
+
+    /// Antwort auf Ping?
+    pub fn ping(&self) -> bool {
+        self.ping
+    }
+
+    /// Die geöffneten Ports.
+    pub fn offene(&self) -> &[Offen] {
+        &self.offen
+    }
+
+    /// Die ausgehenden Sperren.
+    pub fn sperren(&self) -> &[Sperre] {
+        &self.sperren
+    }
+
+    /// Der Satz als Text: `standard: alles zu`, je Regel eine Zeile, die [`lesen`] wieder liest,
+    /// zuletzt `ping an|aus`.
+    pub fn text(&self) -> String {
+        let mut s = String::from("standard: alles zu\n");
+        for o in &self.offen {
+            s += &offen_zeile(o);
+            s.push('\n');
+        }
+        for x in &self.sperren {
+            s += &sperre_zeile(x);
+            s.push('\n');
+        }
+        s += if self.ping { "ping an\n" } else { "ping aus\n" };
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests;

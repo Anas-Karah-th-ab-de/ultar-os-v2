@@ -8,6 +8,7 @@
 //! reach a socket of another namespace only as the answer to a connection or datagram that socket sent out.
 
 use crate::driver::NET;
+use crate::firewall::Ziel;
 use crate::isolation::net::{self as netns, Device, NetView};
 use crate::net::{self, csum, eth, ipv4, CONFIG};
 use alloc::collections::{BTreeMap, VecDeque};
@@ -22,6 +23,8 @@ pub const ENOTCONN: i64 = 107;
 pub const ETIMEDOUT: i64 = 110;
 pub const ECONNRESET: i64 = 104;
 pub const EADDRINUSE: i64 = 98;
+/// a firewall rule blocks the destination (as Linux answers for a packet its filter drops on the way out)
+const EPERM: i64 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tcp {
@@ -68,6 +71,8 @@ pub struct Sock {
     pub ns: u64,
     /// The creator carried the "internet only" barrier: it stays with the socket wherever it is passed
     guard: bool,
+    /// Effective user id of the creator: a firewall rule `offen <port> nutzer <uid>` opens the port to it only
+    uid: u32,
 }
 
 impl Sock {
@@ -99,6 +104,7 @@ impl Sock {
             owner: crate::heap::context(),
             ns: netns::HOST,
             guard: false,
+            uid: 0,
         }
     }
 
@@ -239,6 +245,7 @@ pub fn create(udp: bool) -> Option<usize> {
     let creator = NetView::current();
     sock.ns = creator.ns;
     sock.guard = creator.guard;
+    sock.uid = crate::syscall::with(|p| p.g.iso.cred.euid()).unwrap_or(0);
     let mut ss = SOCKS.lock();
     let branch = crate::groups::branch_of(sock.owner);
     let limited = branch == crate::groups::APPS || branch == crate::groups::CELLS;
@@ -566,6 +573,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     src.copy_from_slice(&ip[12..16]);
     let mut dst = [0u8; 4];
     dst.copy_from_slice(&ip[16..20]);
+    // a frame from a card that claims the loopback is forged: it would reach what only this device sees
+    if nic.is_some() && !crate::firewall::von_karte(src, dst) {
+        return;
+    }
     let body = &ip[ihl..tot];
     match ip[9] {
         // an echo request with at least its 8-byte header (type, code, checksum, id, sequence)
@@ -592,8 +603,9 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             let target = ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.ns == ns).or_else(|| ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.sees(ns, src))).map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rip == src && s.rport == sp);
-                if !antwort && (s.ns != ns || !crate::firewall::eingehend_erlaubt(17, src, dp)) {
-                    return; // Brandmauer: niemand hat diesen Port geöffnet
+                let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
+                if (!antwort && s.ns != ns) || !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
+                    return; // Brandmauer: niemand hat diesen Port (für diesen Benutzer) geöffnet
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
                 let waiting: usize = s.dgrams.iter().map(|d| d.2.len()).sum();
@@ -626,6 +638,11 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     }
 }
 
+/// The socket listening on TCP port `dp` in namespace `ns` and its creator's user id.
+fn listener(ss: &BTreeMap<usize, Sock>, ns: u64, dp: u16) -> Option<(usize, u32)> {
+    ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns).map(|(k, s)| (*k, s.uid))
+}
+
 fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     // a segment shorter than its header, or whose data offset points into the header, is dropped
     let Some(h) = crate::le::arr::<20>(seg, 0) else { return };
@@ -647,10 +664,11 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     let Some(id) = id else {
         // neue Verbindung an einem lauschenden Socket?
         if fl & SYN != 0 && fl & ACK == 0 {
-            if !crate::firewall::eingehend_erlaubt(6, src, dp) {
+            let lauscher = listener(&ss, ns, dp);
+            if !crate::firewall::eingehend_erlaubt(6, src, dp, lauscher.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
                 return; // Brandmauer: still verwerfen – von außen sieht der Port „gefiltert“ aus
             }
-            if let Some((&lid, _)) = ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns) {
+            if let Some((lid, _)) = lauscher {
                 let halboffen = ss.values().filter(|s| s.parent == Some(lid) && s.st == Tcp::SynRcvd).count();
                 if halboffen >= MAX_HALBOFFEN || ss.len() >= MAX_SOCKS {
                     // SYN-Flut: zustandslos mit Cookie antworten
@@ -674,6 +692,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                     c.owner = ss[&lid].owner;
                     c.ns = ss[&lid].ns;
                     c.guard = ss[&lid].guard;
+                    c.uid = ss[&lid].uid;
                     c.rcv_nxt = seq.wrapping_add(1);
                     let iss = crate::arch::zufall() as u32;
                     c.snd_una = iss;
@@ -687,7 +706,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
             }
         }
         // ACK auf eine Cookie-Antwort: Verbindung jetzt anlegen
-        if fl & ACK != 0 && fl & (SYN | RST) == 0 && crate::firewall::eingehend_erlaubt(6, src, dp) {
+        if fl & ACK != 0 && fl & (SYN | RST) == 0 && crate::firewall::eingehend_erlaubt(6, src, dp, listener(&ss, ns, dp).map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
             let f = cookie_fenster();
             let gueltig = [f, f.wrapping_sub(1)].iter().any(|&w| ack.wrapping_sub(1) == cookie(src, sp, dp, w));
             if gueltig && ss.len() < MAX_SOCKS {
@@ -710,6 +729,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                         c.owner = ss[&lid].owner;
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
+                        c.uid = ss[&lid].uid;
                         if !data.is_empty() && c.take(data) {
                             c.rcv_nxt = seq.wrapping_add(data.len() as u32);
                             tcp_out(&c, ack, ACK, &[]);
@@ -944,6 +964,9 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
         Tcp::Closed if s.err != 0 => return Err(core::mem::replace(&mut s.err, 0)),
         _ => {}
     }
+    if !crate::firewall::ausgehend_erlaubt(6, ip, port) {
+        return Err(-EPERM);
+    }
     s.rip = ip;
     s.rport = port;
     let iss = crate::arch::zufall() as u32;
@@ -985,6 +1008,9 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<([u8; 4], u16)>, view: Net
     }
     let ip = if ip == [0; 4] { [127, 0, 0, 1] } else { ip };
     view.may_reach(ip, port, dev)?;
+    if !crate::firewall::ausgehend_erlaubt(17, ip, port) {
+        return Err(-EPERM);
+    }
     if !s.peers.contains(&(ip, port)) {
         if s.peers.len() >= 16 {
             s.peers.remove(0);

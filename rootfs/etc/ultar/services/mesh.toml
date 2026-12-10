@@ -1,7 +1,10 @@
 # Device mesh (docs/integration/ultar-mesh.md): finds the person's other devices in the
 # local network, pairs with a six-digit code, hands over what the person is doing, files
 # and the clipboard – nothing arrives without a yes on this device. Listens on port 47810
-# (TCP and UDP; /etc/ultar/firewall). Its key and the paired devices lie in --state.
+# (TCP and UDP) only while the mesh is on; /etc/ultar/firewall opens the port to this user
+# only (offen 47810 nutzer 833), so it is closed while the mesh is off or this service has
+# ended, and the service needs no right over the firewall (tests/port.rs). Its key and the
+# paired devices lie in --state.
 #
 # The kind of device follows the edition (ULTAR_EDITION: phone, desktop, server).
 #
