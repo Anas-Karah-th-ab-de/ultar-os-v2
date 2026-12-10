@@ -5,6 +5,8 @@
 #   D: never confirms, given up after its 3 attempts → E: power loss while staging and applying (several
 #   points), then confirmed → F: power loss while the loader writes the slot table (6 cuts) → the device
 #   starts the slot the table names. Loader time: median over all starts < 50 ms.
+#   The updater runs as ultar-init starts it from the shipped updated.toml (ab-agent: user 841, only the right
+#   raw_device, system call filter app; SECURITY-AUDIT S-09, plan 5.6).
 #   Verified start (OFFEN-PLAN 7.3/7.5): every system image carries a verity area signed with the open development
 #   key (laboratory kernel, feature verity-labor) and its root is in the manifest: each slot starts "geprueft"; a
 #   changed block of the running slot reads as EIO; G (a block changed after signing) fails its 3 trial starts and
@@ -95,7 +97,8 @@ done
 # 2) Keys and system images (ext4): A 0.7.0 (factory), B 0.8.0, C 0.9.0 (kernel panics), D 0.10.0, E 0.11.0
 "$SIGN" keygen --secret "$W/release.secret" --public "$W/release.ed25519" --lang en >/dev/null
 # `mke2fs -d` keeps the owners of the source files: the images must not depend on who builds them
-# (a CI runner is not root, and the updater only trusts a state directory owned by itself = root)
+# (a CI runner is not root; the data partition's /data/ultar must be root's and passable: the updater, user
+# 841, reaches its state directory /data/ultar/update through it, which ab-agent hands to 841 as init does)
 root_owned() { # image source-dir
   local cmds; cmds=$(mktemp)
   { printf 'sif / uid 0\nsif / gid 0\n'

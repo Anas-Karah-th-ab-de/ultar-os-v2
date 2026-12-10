@@ -168,22 +168,37 @@ fn check_identities(run: &Run, running: &[(String, u32)]) -> Result<(), String> 
     Ok(())
 }
 
-/// On the Ultar kernel: every service whose shipped file names `syscalls = "app"` runs under a
-/// system call filter, every other one without (the column `filter` of `/proc/ultar/rechte`).
+/// On the Ultar kernel: every service whose shipped file names a profile (`syscalls = …`) runs
+/// under a system call filter, every other one without (the column `filter` of
+/// `/proc/ultar/rechte`), and nothing runs as root but this test and init (plan 5.6, S-09).
 fn check_filters() -> Result<(), String> {
     let Some(table) = ultar_hal_system::SystemSource::running().kernel_rights_table() else {
         return Ok(()); // not the Ultar kernel
     };
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>())
+        .filter(|f| f.len() == 7)
+        .collect();
+    let root_allowed = ["inittest", "ultar-init"];
+    if let Some(f) = rows
+        .iter()
+        .find(|f| f[1] == "0" && !root_allowed.contains(&f[6]))
+    {
+        return Err(format!(
+            "root process {} {} beyond {root_allowed:?}",
+            f[0], f[6]
+        ));
+    }
     for (name, text, _) in SERVICES {
-        let wanted = text.lines().any(|l| l.trim() == "syscalls = \"app\"");
+        let wanted = text.lines().any(|l| l.starts_with("syscalls = "));
         let program = match name {
             "bus" => "ultar-busd".to_owned(),
             other => format!("ultar-{other}"),
         };
-        let filters: Vec<&str> = table
-            .lines()
-            .map(|l| l.split_whitespace().collect::<Vec<_>>())
-            .filter(|f| f.len() == 7 && f[6] == program)
+        let filters: Vec<&str> = rows
+            .iter()
+            .filter(|f| f[6] == program)
             .map(|f| f[5])
             .collect();
         if filters.is_empty() || filters.iter().any(|f| (*f != "-") != wanted) {
@@ -193,6 +208,7 @@ fn check_filters() -> Result<(), String> {
         }
         println!("INIT: {program} filter {filters:?}");
     }
+    println!("INIT: root only {root_allowed:?}");
     Ok(())
 }
 

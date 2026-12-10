@@ -4,7 +4,9 @@
 # user; dienstetest plays the shell, the lock screen and two apps: a sign-in through the credential store,
 # notification buttons back to their sender only, calendar events of the person in front, "no device"
 # for sound and sleep where QEMU has none, a killed service restarted by init, signing out behind the
-# lock screen and power off through init.power. Verdict line: "DIENSTE: ALLES OK".
+# lock screen and power off through init.power. On the Ultar kernel /proc/ultar/rechte shows no root process but
+# dienstetest and ultar-init, and every service with the user, kernel rights and system call filter of its
+# shipped file (SECURITY-AUDIT S-09, plan 5.6). Verdict line: "DIENSTE: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # DIENSTE_BIN=<dir> with static builds of the programs and examples/dienstetest (else they are built here).
 set -euo pipefail

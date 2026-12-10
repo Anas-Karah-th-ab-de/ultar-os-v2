@@ -8,3 +8,8 @@ description = "Test agent for the A/B gate (tools/kern-test/ab-test.sh): runs a 
 
 [dependencies]
 ultar-bus = { path = "../../../system/core/ultar-bus" }
+# The daemon runs as init starts it: init's parser and launcher, the ids of ultar-sys.
+ultar-init = { path = "../../../system/core/ultar-init" }
+ultar-sys = { path = "../../../system/hal/ultar-sys" }
+# The kernel's rights table, to report what the daemon runs with.
+ultar-hal-system = { path = "../../../system/hal/ultar-hal-system" }

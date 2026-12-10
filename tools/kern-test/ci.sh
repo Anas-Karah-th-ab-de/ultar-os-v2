@@ -57,7 +57,8 @@
 #       *at calls against a descriptor that is no directory are ENOTDIR, a network namespace lists only lo,
 #   5o. the system call filter per process (filtertest, FILTERTEST: ALLES OK): the profile "app" refuses mount,
 #       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
-#       it only narrows, and random calls with random arguments under it do not stop the kernel,
+#       it only narrows, and random calls with random arguments under it do not stop the kernel; the service
+#       profiles "time" (app + clock_settime) and "mount" (app + mount/umount2) add only their call,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -66,7 +67,8 @@
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
-#   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
+#   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK); in
+#      /proc/ultar/rechte no root process but the test and init (plan 5.6),
 #   7d. the desktop session starts locked and unlocks with a typed password (desktop-e2e.sh,
 #       DESKTOP: ALLES OK; the same on VMware-like hardware in vmware-like.sh),
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
@@ -75,7 +77,8 @@
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
 #   7b2. every page of the Settings app on the real settings service (settings-e2e.sh, SETTINGS: ALLES OK),
-#   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK),
+#   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK); in /proc/ultar/rechte
+#       no root process but the test and init, every service with the user, rights and filter of its file,
 #   7e. the phone: ultar-calld with the test-double modem and the phone app (telefon-e2e.sh, TELEFON: ALLES OK),
 #       and the sound card's call streams /dev/ultar/pcm (pcm-e2e.sh, PCM-E2E: ALLES OK) and the camera
 #       node /dev/ultar/kamera (kamera-e2e.sh, KAMERA-E2E: ALLES OK),
@@ -86,7 +89,7 @@
 #   7g. Bluetooth: a USB controller (usb-redir + bt-usb.py) through /dev/ultar/hci0, ultar-btd sets it up as its own
 #       user, its keyboards through /dev/ultar/uinput (bt-e2e.sh, BT: ALLES OK; virtual input devices alone:
 #       bttest uinput in the first boot, BTTEST-UINPUT: ALLES OK),
-#   8. the A/B start chain with the real updater (ab-test.sh; AB_TEST=0 skips it).
+#   8. the A/B start chain with the real updater, as its own user 841 under its filter (ab-test.sh; AB_TEST=0 skips it).
 #   8a. right after the kernel build: the loader's start-image signature – signed kernel starts, changed/unsigned/
 #       foreign-key kernel refused, fallback to the confirmed slot and to RESCUE.EFI (kernel in rescue mode), the
 #       release loader refuses the development key (startbild-signatur.sh, STARTBILD: ALLES OK; STARTBILD=0 skips it).

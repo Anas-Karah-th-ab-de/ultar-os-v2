@@ -6,13 +6,17 @@
 //! sign-in through the credential store, notification buttons back to their sender
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,
-//! signing out, and power off through `init.power` (every service ends with code 0).
+//! signing out, and power off through `init.power` (every service ends with code 0). On the
+//! Ultar kernel also: no root process beyond the test and init, and every service with the user,
+//! rights and system call filter of its file (`/proc/ultar/rechte`).
 //! Last line: `DIENSTE: ALLES OK` or `DIENSTE: FEHLER <what>`.
 //!
 //! ```text
 //! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root]
 //! ```
 
+#[path = "rechte.rs"]
+mod rechte;
 #[path = "setup.rs"]
 mod setup;
 #[path = "steps.rs"]
@@ -72,6 +76,7 @@ fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
             return Err("a service that should sleep was started with the system".into());
         }
         println!("DIENSTE: running {:?}", running(&admin));
+        rechte::check(&admin)?;
         steps::all(run, &admin)
     })();
     if checked.is_err() {

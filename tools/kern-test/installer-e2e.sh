@@ -108,9 +108,13 @@ python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
 truncate -s "${DISK_MIB:-2048}M" "$W/target.raw"
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"
-if out=$(SMP="${SMP:-2}" timeout 3600 python3 tools/kern-test/installer-e2e.py "$W/medium.img" "$W/target.raw" "$PREFIX"); then
+# a refused system call of a filtered service (installer, first start; plan 5.6) fails the run
+LOGS=("$PREFIX-install.log" "$PREFIX-first.log")
+if out=$(SMP="${SMP:-2}" timeout 3600 python3 tools/kern-test/installer-e2e.py "$W/medium.img" "$W/target.raw" "$PREFIX") \
+  && ! grep -aqs "\[filter\].*verweigert" "${LOGS[@]}"; then
   echo "$out"; echo "INSTALLER: ALLES OK"
 else
   echo "$out"; [ -f "$PREFIX-install.log" ] && grep -aE "\[installer-ui\]|\[installer\]|ultar-init.*(refused|exit|failed)|PANIK" "$PREFIX-install.log" | tail -25
+  grep -ahs "\[filter\].*verweigert" "${LOGS[@]}" | head -5 || true
   echo "INSTALLER: FEHLER"; exit 1
 fi
