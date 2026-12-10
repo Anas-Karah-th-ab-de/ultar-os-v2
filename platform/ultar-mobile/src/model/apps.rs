@@ -54,7 +54,13 @@ impl App {
 /// Identifier of the phone app (its dock cell is the one in the accent colour).
 pub const PHONE: &str = "org.ultar.phone";
 
-/// The system apps that come with every phone, in the order of the home screen.
+/// Identifier of the assistant: no package of the launcher yet, so it is only shown (and the
+/// voice button of the home screen only offered) while the launcher lists it.
+pub const ASSISTANT: &str = "org.ultar.assistant";
+
+/// The system apps that come with every phone, in the order of the home screen; each id is
+/// the one the launcher lists (`org.ultar.<package id>`, the App Builder under its publisher),
+/// so that every installed app is named in the language – not by its id.
 pub fn system_apps() -> Vec<App> {
     vec![
         App::system("org.ultar.settings", "settings", IconId::Gear),
@@ -62,11 +68,19 @@ pub fn system_apps() -> Vec<App> {
         App::system("org.ultar.store", "store", IconId::Bag),
         App::system("org.ultar.browser", "browser", IconId::Browser),
         App::system(PHONE, "phone", IconId::Phone),
+        App::system("org.ultar.camera", "camera", IconId::Video),
         App::system("org.ultar.editor", "editor", IconId::Editor),
-        App::system("org.ultar.office", "office", IconId::Office),
+        App::system("org.ultar.doc", "doc", IconId::KindText),
+        App::system("org.ultar.sheet", "sheet", IconId::KindSheet),
+        App::system("org.ultar.pdf", "pdf", IconId::PlaceDocuments),
+        App::system("org.ultar.office-suite", "office", IconId::Office),
+        App::system("org.ultar.images", "images", IconId::KindImage),
+        App::system("org.ultar.media", "media", IconId::Media),
         App::system("org.ultar.terminal", "terminal", IconId::Terminal),
-        App::system("org.ultar.assistant", "assistant", IconId::Spark),
-        App::system("org.ultar.appbuilder", "appbuilder", IconId::Code),
+        App::system("org.ultar.remote", "remote", IconId::Monitor),
+        App::system("org.ultar.disks", "disks", IconId::Disk),
+        App::system(ASSISTANT, "assistant", IconId::Spark),
+        App::system("km-code-craft.appbuilder", "appbuilder", IconId::Code),
     ]
 }
 
@@ -113,8 +127,8 @@ mod tests {
     fn pages_hold_at_most_per_page_and_never_none() {
         let apps = system_apps();
         let p = pages(&apps, 4);
-        assert_eq!(p.len(), 3);
-        assert_eq!(p[2].len(), 2);
+        assert_eq!(p.len(), apps.len().div_ceil(4));
+        assert!(p.iter().all(|page| (1..=4).contains(&page.len())));
         assert_eq!(pages(&[], 16).len(), 1);
         assert_eq!(pages(&apps, 0).len(), apps.len());
     }
