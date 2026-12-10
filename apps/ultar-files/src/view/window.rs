@@ -244,8 +244,9 @@ fn pick_bar(
     };
     let choose = Button::new(Label::key(key)).variant(ButtonVariant::Primary);
     let ok = ui.add(row, choose)?;
-    // "Save as": the name is typed without rebuilding; a name that cannot be used does nothing
-    ui.set_disabled(ok, !save && crate::pick::target(s).is_none())?;
+    // usable exactly while there is something to hand over ("Save as": a free, usable name;
+    // the app keeps this up to date while the name is typed, without rebuilding)
+    ui.set_disabled(ok, crate::pick::target(s).is_none())?;
     b.pick_ok = Some(b.mark(ok, Target::PickOk));
     Ok(())
 }

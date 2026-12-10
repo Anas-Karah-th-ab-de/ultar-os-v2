@@ -323,6 +323,7 @@ impl App {
         if let (Some(scroll), Some(offset)) = (self.built.scroll, offset) {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
+        self.sync_pick();
         if let Some(n) = &self.state.notice {
             let label = Label::key_with(n.key, &[("name", &n.name)]);
             let label = match label {
@@ -429,12 +430,14 @@ impl App {
     }
 
     /// A picker's "Choose" is usable exactly while there is something to hand over (the
-    /// selection changes without a new tree).
+    /// selection changes without a new tree); "Save as" says beside it why a name cannot be
+    /// used.
     fn sync_pick(&mut self) {
         if let Some(ok) = self.built.pick_ok {
             let nothing = crate::pick::target(&self.state).is_none();
             let _ = self.ui.set_disabled(ok, nothing);
         }
+        self.pick_hint();
     }
 
     /// Key presses the widgets did not use (shortcuts). Without keys nothing happens: the
