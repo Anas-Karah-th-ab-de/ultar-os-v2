@@ -33,7 +33,8 @@ pub struct Prepared {
 }
 
 /// The signer's name and the signing time (`D:YYYYMMDDHHmmSSZ`), as the signature dictionary
-/// names them (`/Name`, `/M`).
+/// names them (`/Name`, `/M`). An empty name is left out: readers take the name from the
+/// certificate in the signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signing<'a> {
     pub name: &'a str,
@@ -95,8 +96,10 @@ fn signature_dict(who: &Signing<'_>) -> Vec<u8> {
     d.extend_from_slice(RANGE_HOLDER);
     d.extend_from_slice(b"\n/M ");
     d.extend_from_slice(&raw::text(who.stamp));
-    d.extend_from_slice(b"\n/Name ");
-    d.extend_from_slice(&raw::text(who.name));
+    if !who.name.is_empty() {
+        d.extend_from_slice(b"\n/Name ");
+        d.extend_from_slice(&raw::text(who.name));
+    }
     d.extend_from_slice(b"\n/Contents <");
     d.resize(d.len() + 2 * SIG_SPACE, b'0');
     d.extend_from_slice(b"> >>");

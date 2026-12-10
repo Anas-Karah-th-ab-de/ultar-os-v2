@@ -59,7 +59,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
-//! | `docsign.signer` / `sign_pdf` | calls | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
+//! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
@@ -303,7 +303,6 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::ocr::Read>();
-        check_call::<super::docsign::Signer>();
         check_call::<super::docsign::SignPdf>();
         check_call::<super::docsign::AskDocSign>();
         check_call::<super::power::Vibrate>();

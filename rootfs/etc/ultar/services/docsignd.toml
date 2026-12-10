@@ -1,0 +1,32 @@
+# Document signing service (docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the PDF reader
+# sends the SHA-256 of a prepared document (docsign.sign_pdf); the service asks the person in
+# front in the system dialog (sysdialog.doc_sign) and, after their yes, answers with the CMS
+# signature (PAdES baseline B-B, ECDSA P-256). Each person's key is made at their first yes and
+# kept below its directory (0700, files 0600): no app, no other service sees it.
+#
+# Its own user (853), its own sockets at the bus and the log (identity system.docsignd), no kernel
+# right, no group besides its own, no network.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-docsignd"
+args = [
+    "--bus", "/run/ultar/bus/docsignd.sock",
+    "--dir", "/data/ultar/docsign",
+    "--log-socket", "/run/ultar/log/docsignd.sock",
+]
+user = 853
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+dirs = ["/data/ultar/docsign"]
+notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `docsign`
+# starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
+after = ["bus"]
+manual = true
+wake = ["call:docsign"]
+idle_stop = 60
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"

@@ -24,6 +24,8 @@ pub(crate) struct EditNodes {
     pub highlight: Option<NodeId>,
     pub note: Option<NodeId>,
     pub sign: Option<NodeId>,
+    /// "Sign digitally" (with the signing service).
+    pub digital: Option<NodeId>,
     pub undo: Option<NodeId>,
     pub save: Option<NodeId>,
     /// "Done" of the sign mode.
@@ -108,9 +110,13 @@ impl App {
         n.highlight = Some(ui.add(bar, plain("pdf.edit.highlight"))?);
         n.note = Some(ui.add(bar, plain("pdf.edit.note"))?);
         n.sign = Some(ui.add(bar, plain("pdf.edit.sign"))?);
+        n.digital = None;
+        if self.edit.writing.signer.is_some() {
+            n.digital = Some(ui.add(bar, plain("pdf.edit.digital"))?);
+        }
         let undo = ui.add(bar, plain("pdf.edit.undo"))?;
         let save = ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
-        for id in [n.highlight, n.note, n.sign].into_iter().flatten() {
+        for id in [n.highlight, n.note, n.sign, n.digital].into_iter().flatten() {
             ui.set_disabled(id, busy)?;
         }
         ui.set_disabled(undo, busy || self.edit.undo.is_empty())?;
@@ -267,6 +273,8 @@ impl App {
             self.note_tool()?;
         } else if node == n.sign {
             self.sign_tool()?;
+        } else if node == n.digital {
+            self.digital_sign()?;
         } else if node == n.undo {
             self.undo_change()?;
         } else if node == n.save {

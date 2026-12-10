@@ -591,3 +591,41 @@ fn the_helper_is_no_settings_administrator() {
     }
     assert!(!policy.may_register(&helper, "settings"));
 }
+
+/// The signing service (OFFEN-PLAN 11.3): offers `docsign`, follows who is in front, asks the
+/// system dialog and reads the shown names – nothing else. Only the PDF reader may ask it for a
+/// signature; no other app and no other service can, and nobody else can offer `docsign`.
+#[test]
+fn the_signing_service_gets_exactly_its_part() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let docsignd = id("system.docsignd");
+    assert!(policy.may_register(&docsignd, "docsign"));
+    assert!(policy.may_subscribe(&docsignd, &topic("session.state")));
+    assert!(policy.may_call(&docsignd, "sysdialog", "doc_sign"));
+    assert!(policy.may_call(&docsignd, "session", "users"));
+    for (service, method) in [
+        ("sysdialog", "authenticate"),
+        ("sysdialog", "permission"),
+        ("launcher", "list"),
+        ("settings", "get"),
+        ("contacts", "list"),
+        ("net", "join"),
+    ] {
+        assert!(
+            !policy.may_call(&docsignd, service, method),
+            "{service}.{method}"
+        );
+    }
+    assert!(policy.may_call(&id("app.pdf"), "docsign", "sign_pdf"));
+    for caller in ["app.doc", "app.editor", "app.files", "system.foreign", "system.mesh"] {
+        assert!(
+            !policy.may_call(&id(caller), "docsign", "sign_pdf"),
+            "{caller}"
+        );
+    }
+    for other in ["system.contactsd", "system.foreign", "system.shell", "app.pdf"] {
+        assert!(!policy.may_register(&id(other), "docsign"), "{other}");
+        assert!(!policy.may_call(&id(other), "sysdialog", "doc_sign"), "{other}");
+    }
+}

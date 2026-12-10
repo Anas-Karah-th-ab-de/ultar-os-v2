@@ -9137,6 +9137,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-docsign"
+version = "0.9.5"
+dependencies = [
+ "getrandom 0.2.17",
+ "p256 0.14.0",
+ "serde",
+ "sha2 0.11.1",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+ "zeroize",
+]
+
+[[package]]
 name = "ultar-driverpkg"
 version = "0.9.5"
 dependencies = [
@@ -9656,7 +9670,9 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.5"
 dependencies = [
+ "p256 0.14.0",
  "ultar-bus",
+ "ultar-docsign",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",

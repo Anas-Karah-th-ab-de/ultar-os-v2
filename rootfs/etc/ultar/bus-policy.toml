@@ -408,6 +408,16 @@ register  = ["contacts"]
 publish   = ["contacts.changed"]
 subscribe = ["session.state"]
 
+# Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `docsign`, follows who is in front, asks that person in the system dialog before every
+# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
+# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+[[rule]]
+identity  = "system.docsignd"
+register  = ["docsign"]
+subscribe = ["session.state"]
+call      = ["sysdialog.doc_sign", "session.users"]
+
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"
@@ -718,9 +728,11 @@ identity = "app.sheet"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
+# The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
+# sends a digest, the service asks the person in the system dialog and keeps the key.
 [[rule]]
 identity = "app.pdf"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf"]
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The broker itself needs no rule: it is not a client of the bus.

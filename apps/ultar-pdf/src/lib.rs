@@ -30,6 +30,7 @@ pub mod doc;
 pub mod edit;
 pub mod edit_build;
 pub mod edit_save;
+pub mod edit_sign;
 pub mod i18n;
 pub mod input;
 pub mod keys;

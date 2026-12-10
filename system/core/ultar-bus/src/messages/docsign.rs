@@ -2,8 +2,6 @@
 //! signing key stays in the service; an app gets a signature over the digest of a document,
 //! never the key.
 //!
-//! * `docsign.signer` – the person in front, their signing certificate (made with the key at
-//!   the first signature; empty before) and the name it carries;
 //! * `docsign.sign_pdf` – the CMS signature (PAdES baseline B-B, ECDSA P-256 with SHA-256,
 //!   detached) over the SHA-256 of a PDF's covered bytes. The service asks the person in the
 //!   system dialog first (`sysdialog.doc_sign`: the app and the document by name); without
@@ -21,19 +19,6 @@ pub const SERVICE: &str = "docsign";
 pub const DIGEST_LEN: usize = 32;
 /// Longest document name shown in the question.
 pub const MAX_DOCUMENT_NAME: usize = 128;
-
-/// `docsign.signer` – who signs here.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Signer;
-
-/// Answer to [`Signer`].
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
-pub struct SignerReply {
-    /// The name the signature carries (the person in front); empty when nobody is.
-    pub name: String,
-    /// The certificate (X.509, DER); empty until the first signature made the key.
-    pub certificate: Vec<u8>,
-}
 
 /// `docsign.sign_pdf` – sign a PDF's digest.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -55,6 +40,8 @@ pub enum SignOutcome {
     NoPerson,
     /// The digest does not have [`DIGEST_LEN`] bytes.
     BadDigest,
+    /// Another signature is being asked for; one at a time.
+    Busy,
     /// The key could not be made, read or used.
     Failed,
 }
@@ -89,18 +76,12 @@ pub struct DocSignReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(Signer, SignerReply, SignPdf, SignPdfReply, AskDocSign, DocSignReply);
+version_one!(SignPdf, SignPdfReply, AskDocSign, DocSignReply);
 
 impl Call for AskDocSign {
     const SERVICE: &'static str = super::sysdialog::SERVICE;
     const METHOD: &'static str = "doc_sign";
     type Reply = DocSignReply;
-}
-
-impl Call for Signer {
-    const SERVICE: &'static str = SERVICE;
-    const METHOD: &'static str = "signer";
-    type Reply = SignerReply;
 }
 
 impl Call for SignPdf {
@@ -125,6 +106,7 @@ mod tests {
             SignOutcome::Signed(vec![0x30, 0]),
             SignOutcome::Declined,
             SignOutcome::NoPerson,
+            SignOutcome::Busy,
         ] {
             let r = SignPdfReply { outcome };
             assert_eq!(decode::<SignPdfReply>(&encode(&r).unwrap()).unwrap(), r);

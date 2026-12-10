@@ -88,6 +88,10 @@ updated = 841
 # images have the mesh service instead): no kernel right, its own folders; the legacy surface
 # (ultar-shell) hands its exchange files (shell.fern, bildschirm.raw, teilen) to this group.
 verbund = 852
+# Document signing (ultar-docsignd, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): keeps each
+# person's signing key, which no other process may read; signs only after the person's yes in the
+# system dialog. With it the bus daemon is in 36 groups.
+docsignd = 853
 nobody = 65534
 
 [groups]
@@ -159,6 +163,7 @@ updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
+docsignd = ["busd", "logd"]
 sshd = ["busd", "logd"]
 # The launcher derives the per-app ids from the installation secret (see [groups] ident).
 ident = ["launcher"]
