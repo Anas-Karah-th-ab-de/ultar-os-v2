@@ -1,6 +1,6 @@
 # Pre-Production-Reife Ultar OS
 
-Stand: 09.12.2026 · geprüfter Commit `a74941cb0` (`main`; Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
+Stand: 10.12.2026 · geprüfter Commit `a74941cb0` (`main`; Erstbewertung 07.12.2026 gegen `f099985d5`; Nachträge IOMMU, CI/CD, Hardware gegen `cdedb26a`) · Befunde mit IDs in `SECURITY-AUDIT.md`
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
@@ -17,7 +17,7 @@ oder nur unter Linux lief, hebt keine Zeile auf `PASS`.
 |---|---|---|
 | Sicherheitsarchitektur | 8/10 (07.12.: 7,5) | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus; neu: Startkette Wurzel → Unterschlüssel, Floor mit TPM-Anker, Authenticode in der Release-Kette, W^X ohne Dauer-Ausnahme, definierter Kernstopp. Abzug: alle Treiber in Ring 0 (K-03), kein DMA-Schutz ohne VT-d (K-01) |
 | Nachgewiesene Sicherheitsreife | 6,5/10 (07.12.: 5) | Kern-Härtung (W^X, SMEP/SMAP Pflicht, KPTI-Zweitlauf, Kernstopp, Stapel), Startkette, TPM-Floor, Release-Lader unter Secure Boot und Signier-Staging in QEMU-CI 09.12.; `unsafe` im Kern begründet. Offen: 26 `unsafe` außerhalb des Kerns (`ultar-wm`, `llama.rs`), Widerruf nur Linux-Tests, kein abdeckungsgesteuertes Fuzzing, DMA ohne VT-d |
-| Sicherheitsreife für Produktion | 4,5/10 (07.12.: 3,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; aber Wurzel ist weiter der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, kein Branch-Schutz (S-01), kein Hardware-Nachweis |
+| Sicherheitsreife für Produktion | 4,5/10 (07.12.: 3,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; aber Wurzel ist weiter der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, Branch-Schutz ohne Reviews und ohne Geltung für Admins (S-01), kein Hardware-Nachweis |
 | Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; 7 Treiber-/Kernfehler beim Begründen von `unsafe` gefunden und behoben (#56) – unverändert, weil Geräte-Belege fehlen |
 | Produktreife | 5,5/10 (07.12.: 5) | `main` `a74941cb0` vollständig grün, `vmware-input` seit 08.12. stabil; aber einzelne rote Läufe auf `main` am 08./09.12. (S-07), Release-Attestierung ohne Tag-Lauf, Gerätefreigabe fehlt |
 | **Pre-Production-Reife (Software)** | **6/10** (07.12.: 5) | Stufe 6 der Skala: systematische Härtung mit automatisierter Verifikation – Phasen 0–3 bis auf Inhaber-Teile (0.2, Schlüsselzeremonie, SB-Schlüssel, Tag-Lauf) und `unsafe` außerhalb des Kerns in der CI belegt; Phasen 4–6 offen |
@@ -42,9 +42,9 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
 | Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert | K-03 |
 | Isolation | Dienste mit minimalen Rechten | PARTIAL | Busd default-deny (77 Tests); root-Dienste ohne Filter | S-09 |
-| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (Zweig `offen/phase4-dma`, CI ausstehend) | K-12 |
-| IOMMU | Interrupt Remapping | FAIL | 10.12.: gebaut (Zweig `offen/phase4-qi`), QEMU lokal belegt (fremder Vektor blockiert); CI und Gerät ausstehend | K-02 |
-| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gebaut (QEMU lokal belegt, CI ausstehend); AMD-Vi fehlt (Plan 4.3) | K-01 |
+| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (#70); CI 10.12.: die Prüfungen dieser Zeile stimmen im Artefakt, der Job ist rot nur wegen des Starts `ir-alt` (OFFEN-PLAN 7.21) | K-12 |
+| IOMMU | Interrupt Remapping | FAIL | 10.12.: gemergt (#72); am Beelink an, fremde Vektoren und altes Format gesperrt (Gerät 10.12., `STAND.md` 1.0); CI: fremder Vektor blockiert, aber nach einer Nachricht im alten Format antwortet der Kern unter KVM nicht mehr (`IOMMU-FEHLER` rot, OFFEN-PLAN 7.21) | K-02 |
+| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gemergt (#70; im CI-Artefakt stimmen alle vier Starts ohne VT-d); AMD-Vi fehlt, ausdrücklich gesperrt erst mit PR #75 (Plan 4.3) | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
 | Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
 | Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Fehlt: Sealing, Attestierung; Messfehler blockiert den Start nicht | B-09 |
@@ -61,13 +61,13 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | KI | Audit fail-closed und manipulationsgeschützt | PARTIAL | intent vor Änderung; nur gegen Ersatz-logd getestet | S-06 |
 | KI | Notabschaltung und Rücknahme | PARTIAL | `agent.cancel`; keine Rücknahme | S-13 |
 | Tests | Unit, Integration, Regression, Security | PARTIAL | ~7 200 Tests, breite QEMU-Gates; Lader-Tests seit 08.12. in `ci.sh` (B-10 erledigt); kein cargo-fuzz | K-10 |
-| CI/CD | Sicherheitsgates verpflichtend | FAIL | kein Branch-Schutz, keine Pflicht-Checks/Reviews | S-01 |
+| CI/CD | Sicherheitsgates verpflichtend | FAIL | seit 10.12. Pflicht-Check `CI result`, kein Force-Push (API); aber keine Pflicht-Reviews, kein `CODEOWNERS`, Admins ausgenommen (Merge vor Ende der CI möglich, so bei #79) | S-01 |
 | CI/CD | `main` grün | PARTIAL | `a74941cb0` alle zehn Jobs grün, `vmware-input` seit 08.12. auf jedem `main`-Lauf grün; rot am 08./09.12.: `3ddb3b43c` (cargo-deny, zurückgezogene serde-Fassung), `ba0b7ac65` (FOREIGN-APP-KERN), `9a18f65a3` (ultar-init-Test `supervisor`) | S-07 |
 | CI/CD | Strenges Clippy für Sicherheitsdienste | PASS | agentd, sshd, netd, mesh, verbund seit 08.12. in `STRICT_PACKAGES`; Job „Clippy“ grün auf `a74941cb0` | S-08 |
 | Supply Chain | SBOM | PARTIAL | CycloneDX je Commit; in `release.yml` als Asset – ohne Tag-Lauf unbelegt | S-02 |
 | Supply Chain | Abhängigkeits- und Lizenzprüfung | PASS | cargo-deny im Job `supply-chain` | S-11 |
 | Supply Chain | Provenance und signierte Artefakte | PARTIAL | `release.yml`: SLSA-Provenance, ohne `continue-on-error`, Actions per SHA; Veröffentlichungssperre `release-guard.sh` (CI); Signierkette als Staging-Job – CI 09.12. Fehlt: Tag-Lauf, Signierkette auf dem Release-Server selbst | S-02, B-08, B-12 |
-| Supply Chain | Reproduzierbare Builds | PARTIAL | Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner | S-14 |
+| Supply Chain | Reproduzierbare Builds | PARTIAL | CI: Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner; ganzes Abbild (75 Programme, `system.ext4`) nur im Handlauf 07.12. | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
 | Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen | 3.23, 4.21, 7.20 |
