@@ -132,7 +132,7 @@ impl VoiceService {
         VoiceOutcome::Done
     }
 
-    fn set_locked(&mut self, locked: bool, bus: &Bus<'_, Self>) -> VoiceOutcome {
+    pub(crate) fn set_locked(&mut self, locked: bool, bus: &Bus<'_, Self>) -> VoiceOutcome {
         self.locked = locked;
         self.apply(bus);
         VoiceOutcome::Done

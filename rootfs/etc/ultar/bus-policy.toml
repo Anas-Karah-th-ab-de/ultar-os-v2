@@ -744,6 +744,23 @@ publish   = ["agent.operating"]
 identity  = "system.lock"
 subscribe = ["security.state"]
 
+# Whether the session is locked (SECURITY-AUDIT S-05): only the lock screen says it, on every
+# lock and unlock the compositor reports (retained). The helper takes a request of a paired
+# device, a spoken one and a typed one as of nobody there while it is locked – and one of a
+# paired device or a spoken one also while the state is unknown; voice control then listens
+# for the secret word only.
+[[rule]]
+identity  = "system.lock"
+publish   = ["lock.state"]
+
+[[rule]]
+identity  = "system.agentd"
+subscribe = ["lock.state"]
+
+[[rule]]
+identity  = "system.voiced"
+subscribe = ["lock.state"]
+
 [[rule]]
 identity  = "app.settings"
 call      = ["settings.history", "settings.undo"]

@@ -134,8 +134,14 @@ pub struct Limits {
     pub see_screen: bool,
     /// Suspicious links in the model's answers are warned about (`assistant.check_links`).
     pub check_links: bool,
-    /// The request was spoken while the screen was locked: only harmless looking is open.
+    /// Nobody is known to be at the device (the session is locked, or – for a request of a
+    /// paired device or a spoken one – not known to be unlocked): only harmless looking is
+    /// open ([`crate::origin`]).
     pub locked: bool,
+    /// The request itself comes from outside (a paired device, a stored flow): it counts as
+    /// having read data from outside from its first step, so every change but the harmless
+    /// ones is confirmed by the person first ([`crate::untrusted`]).
+    pub from_outside: bool,
 }
 
 impl Default for Limits {
@@ -146,6 +152,7 @@ impl Default for Limits {
             see_screen: false,
             check_links: true,
             locked: false,
+            from_outside: false,
         }
     }
 }

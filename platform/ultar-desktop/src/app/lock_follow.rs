@@ -13,6 +13,16 @@ use ultar_surface::proto::Request;
 const SETTINGS_RETRY_MS: u64 = 2000;
 
 impl LockApp {
+    /// Tells the bus whether the session is locked now (`lock.state`, retained): the helper
+    /// and voice control act only for a person who is there (SECURITY-AUDIT S-05).
+    pub(super) fn tell_locked(&self, locked: bool) {
+        if let Some(ports) = &self.ports {
+            let _ = ports
+                .client()
+                .publish(&ultar_bus::messages::lock::LockStatus { locked });
+        }
+    }
+
     /// Reads the lock screen's settings once (at start, and again until the settings
     /// service answered – it may start after the lock screen).
     pub(super) fn read_settings(&mut self) {

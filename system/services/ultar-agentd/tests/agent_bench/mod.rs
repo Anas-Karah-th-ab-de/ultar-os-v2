@@ -26,7 +26,7 @@ pub const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llmcloud.complete",
@@ -41,7 +41,25 @@ publish = ["llm.state", "llmcloud.state", "settings.changed"]
 identity = "system.shell"
 call = ["agent.ask", "agent.ask_voice", "agent.cancel"]
 subscribe = ["agent.state", "agent.reach", "agent.card", "agent.activity"]
+
+[[rule]]
+identity = "system.mesh"
+call = ["agent.ask"]
+
+[[rule]]
+identity = "system.lock"
+publish = ["lock.state"]
 "#;
+
+/// Who is on the bench's bus: the helper, the stand-ins, the shell, a paired device's
+/// requests (the mesh) and the lock screen.
+pub const IDENTITIES: [&str; 5] = [
+    "system.agentd",
+    "system.stand_in",
+    "system.shell",
+    "system.mesh",
+    "system.lock",
+];
 
 pub fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
     let mut last = Err(BusError::Timeout);
@@ -208,11 +226,7 @@ pub fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>)
 }
 
 pub fn bench(tag: &str, lender: Option<ModelClass>, local: Option<ModelClass>) -> Bench {
-    let world = World::new(
-        tag,
-        POLICY,
-        &["system.agentd", "system.stand_in", "system.shell"],
-    );
+    let world = World::new(tag, POLICY, &IDENTITIES);
     let seen = Arc::new(Seen::default());
     serve_settings(&world);
     serve_actions(&world, &seen);

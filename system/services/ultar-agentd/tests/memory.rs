@@ -21,7 +21,7 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state"]
 call = ["llm.complete", "settings.get", "settings.set", "sysdialog.authenticate"]
 
 [[rule]]

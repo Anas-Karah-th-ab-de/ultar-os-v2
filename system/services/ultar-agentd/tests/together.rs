@@ -17,12 +17,14 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, StepOutcome, ACT_KEY};
 use ultar_bus::messages::audio::{AudioOutcome, AudioReply, SetMute};
 use ultar_bus::messages::launcher::{AppStatus, InstanceState, List, ListReply, Start, StartReply};
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::{
     Done, MeshState, PairBegin, PairJoin, Right, SetEnabled, SetRights,
 };
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{dialog_answer, wait_until, Daemon, World, WAIT};
 
 type Script = Arc<Mutex<VecDeque<String>>>;
 type Seen = Arc<Mutex<Vec<String>>>;
@@ -140,6 +142,17 @@ fn stand_ins(world: &World, seen: &Seen) {
         let value = acts.then_some(SettingValue::Flag(true));
         let _ = request.reply(&GetReply { value });
     });
+    // the person in front of the device confirms in the system dialog what the helper shows
+    let s = seen.clone();
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        let Ok(asked) = request.decode::<Authenticate>() else {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+            return;
+        };
+        let tool = asked.subject.as_ref().map_or("", |a| a.tool.as_str());
+        s.lock().unwrap().push(format!("confirm {tool}"));
+        let _ = request.reply(&dialog_answer(&asked, AuthResult::Authorized));
+    });
     let s = seen.clone();
     world.serve("system.audiod", "audio", move |request| {
         if let Ok(mute) = request.decode::<SetMute>() {
@@ -210,6 +223,7 @@ fn device(tag: &str, name: &str, kind: &str, ports: (u16, u16), model: Option<&S
         "system.sysdialog",
         "system.audiod",
         "system.shell",
+        "system.lock",
     ];
     let world = World::new(tag, &policy, &identities);
     let seen = Seen::default();
@@ -295,23 +309,39 @@ fn a_phone_without_a_model_thinks_on_the_computer_and_lets_its_helper_act_there(
     assert_eq!(phone.took(), ["mute true"], "muted on the phone");
     assert!(desk.took().is_empty(), "nothing happened on the computer");
 
-    // "on the computer: ...": the phone's helper asks the computer's helper
-    say(&[
-        format!(
-            r#"{{"tool":"ask_device","args":{{"device":"{desk_id}","request":"open the files"}}}}"#
-        ),
-        r#"{"tool":"open_app","args":{"app":"org.ultar.files"}}"#.to_owned(),
-        r#"{"say":"Files is open."}"#.to_owned(),
-        r#"{"say":"Files is open on the computer."}"#.to_owned(),
-    ]);
-    let answer = phone.ask("open the files on the computer");
-    let steps: Vec<_> = answer
-        .steps
-        .iter()
-        .map(|s| (s.tool.as_str(), s.outcome))
-        .collect();
-    assert_eq!(steps, [("ask_device", StepOutcome::Done)]);
-    assert_eq!(desk.took(), ["open files"], "opened on the computer");
+    // "on the computer: ...": the phone's helper asks the computer's helper; the request
+    // comes from outside there (S-05): nothing changes while nobody is known to be at the
+    // computer, and once its session is unlocked, the person there confirms the change
+    let there = || {
+        say(&[
+            format!(
+                r#"{{"tool":"ask_device","args":{{"device":"{desk_id}","request":"open the files"}}}}"#
+            ),
+            r#"{"tool":"open_app","args":{"app":"org.ultar.files"}}"#.to_owned(),
+            r#"{"say":"Files is open."}"#.to_owned(),
+            r#"{"say":"Files is open on the computer."}"#.to_owned(),
+        ]);
+        let answer = phone.ask("open the files on the computer");
+        let steps: Vec<_> = answer
+            .steps
+            .iter()
+            .map(|s| (s.tool.clone(), s.outcome))
+            .collect();
+        steps
+    };
+    assert_eq!(there(), [("ask_device".to_owned(), StepOutcome::Failed)]);
+    assert!(
+        desk.took().is_empty(),
+        "nothing changed at a computer nobody unlocked"
+    );
+    let lock_screen = desk.world.client("system.lock");
+    lock_screen.publish(&LockStatus { locked: false }).unwrap();
+    assert_eq!(there(), [("ask_device".to_owned(), StepOutcome::Done)]);
+    assert_eq!(
+        desk.took(),
+        ["confirm open_app", "open files"],
+        "confirmed and opened on the computer"
+    );
     assert!(phone.took().is_empty());
     assert!(script.lock().unwrap().is_empty(), "every thought was used");
 }

@@ -95,7 +95,7 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
             return (text, Vec::new());
         }
     }
-    let Some(call) = minimal::understand(request) else {
+    let Some(mut call) = minimal::understand(request) else {
         // A question about this system is answered from the help topics, then from the
         // handbook (its title and short answer, in the question's language).
         if let Some(key) = crate::help::topic_of(request).and_then(crate::help::key) {
@@ -108,6 +108,8 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
         }
         return (says("agent.minimal.help"), Vec::new());
     };
+    // a request from outside (a paired device) is confirmed like one that read data (S-05)
+    call.tainted = limits.from_outside;
     let mut steps = Vec::new();
     let (outcome, told) = run(&call, toolbox, limits, &mut steps);
     // A tool that only looks has something to tell.
@@ -170,9 +172,10 @@ fn with_model(
     let mut prompt = format!("The person asks: {request}");
     let mut steps = Vec::new();
     let mut last: Option<(Call, tools::Outcome)> = None;
-    // the markers of this request's data, and whether it read data from outside (P6.7)
+    // the markers of this request's data, and whether it read data from outside (P6.7); a
+    // request that itself comes from outside (a paired device, S-05) is so from the start
     let nonce = untrusted::nonce();
-    let mut tainted = false;
+    let mut tainted = limits.from_outside;
     for _ in 0..MAX_STEPS {
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));

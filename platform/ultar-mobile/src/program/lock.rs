@@ -204,13 +204,17 @@ impl LockProgram {
 
     fn event(&mut self, event: HostEvent) -> Result<(), ProgramError> {
         match event {
-            HostEvent::Compositor(Event::SessionLocked { locked: true }) => {
-                self.state.locked();
-                self.cover.torch = self.link.as_ref().and_then(|l| l.torch(None));
-                self.show()
-            }
-            HostEvent::Compositor(Event::SessionLocked { locked: false }) => {
-                self.state.unlocked();
+            HostEvent::Compositor(Event::SessionLocked { locked }) => {
+                // the helper and voice control follow it (`lock.state`)
+                if let Some(link) = &self.link {
+                    link.tell_locked(locked);
+                }
+                if locked {
+                    self.state.locked();
+                    self.cover.torch = self.link.as_ref().and_then(|l| l.torch(None));
+                } else {
+                    self.state.unlocked();
+                }
                 self.show()
             }
             HostEvent::Action(_, action) => self.action(action.node, &action.kind),

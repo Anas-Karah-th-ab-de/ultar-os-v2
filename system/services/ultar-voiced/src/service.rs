@@ -14,6 +14,7 @@ use crate::pipeline::{Effect, Pipeline};
 use crate::state::{Enrollment, Settings, Store, DEFAULT_WAKE_WORD};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::voice::{
     Capture, EnrollKind, MicChunk, Phase, Ready, TestResult, Training, VoiceError, VoiceState,
     MAX_CHUNK_SAMPLES, SAMPLE_RATE, SERVICE, TAKES,
@@ -331,7 +332,8 @@ impl Service for VoiceService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![MicChunk::TOPIC]
+        // whether the session is locked comes from the lock screen (S-05)
+        vec![MicChunk::TOPIC, LockStatus::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -348,6 +350,14 @@ impl Service for VoiceService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        // The lock screen says the session locked or unlocked: only the secret word wakes
+        // voice control while it is locked, and the helper hears that it was locked.
+        if event.topic == LockStatus::TOPIC {
+            if let Ok(status) = event.decode::<LockStatus>() {
+                self.set_locked(status.locked, bus);
+            }
+            return;
+        }
         // Nothing is looked at unless the stream was asked for: a chunk that nobody wanted is
         // dropped unread.
         if !self.mic.on {

@@ -40,6 +40,7 @@
 //! | `power.suspend` / `restart` / `off` | calls | – | power service |
 //! | `init.power` | call | – | `ultar-init` (for the power service) |
 //! | `lock.lock` | call | – | `ultar-lock` (copy of the shell work's contract) |
+//! | `lock.state` | topic | yes | lock screen: the session is locked or not (see [`lock`]) |
 //! | `notify.invoke` / `dismiss` / `list` / `take_invoked` | calls | – | notification service (`ultar-notifyd`) |
 //! | `notify.dismissed` / `notify.invoked` | topics | no | notification service |
 //! | `calendar.day` / `add` / `remove` | calls | – | calendar service (`ultar-calendard`) |
@@ -190,6 +191,11 @@ mod tests {
         assert!(is_valid_name(C::SERVICE), "{}", C::SERVICE);
         assert!(is_valid_segment_name(C::METHOD), "{}", C::METHOD);
         assert!(C::VERSION >= 1);
+    }
+
+    #[test]
+    fn the_lock_state_has_a_valid_name() {
+        check_topic::<super::lock::LockStatus>();
     }
 
     #[test]

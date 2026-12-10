@@ -8,6 +8,7 @@ mod common;
 
 use common::*;
 use std::time::Duration;
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::voice::{
     EnrollKind, Forget, OwnerConfirmed, Phase, SetEnabled, SetLanguage, SetLocked, SetModel, Test,
     TestResult, VoiceError, VoiceOutcome,
@@ -91,6 +92,18 @@ fn the_word_the_request_and_the_answer() {
     b.speak(&word_then_request(3_500.0, &word(500.0, 1.0, 2.0)));
     std::thread::sleep(SETTLE);
     assert_eq!(b.asked(), 1);
+}
+
+/// SECURITY-AUDIT S-05: voice control learns from the lock screen (`lock.state`) whether the
+/// session is locked – nobody has to call `voice.set_locked` for it.
+#[test]
+fn the_lock_screen_tells_voice_control_that_the_session_is_locked() {
+    let b = bench("voice-lockstate", false);
+    let lock = b.lock_screen();
+    lock.publish(&LockStatus { locked: true }).unwrap();
+    b.until("locked by the lock screen", |s| s.locked);
+    lock.publish(&LockStatus { locked: false }).unwrap();
+    b.until("unlocked by the lock screen", |s| !s.locked);
 }
 
 #[test]

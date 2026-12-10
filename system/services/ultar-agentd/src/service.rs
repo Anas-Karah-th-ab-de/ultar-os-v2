@@ -5,6 +5,7 @@ use crate::audit::{self, Audit};
 use crate::brain;
 use crate::flows::{self, Store};
 use crate::memory::Book;
+use crate::origin::Origin;
 use crate::session;
 use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
@@ -20,6 +21,7 @@ use ultar_bus::messages::agent::{
 };
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
@@ -30,6 +32,10 @@ use ultar_svckit::{Bus, Service};
 /// How often the helper looks whether a paired device lends a model.
 pub const TICK: Duration = Duration::from_secs(5);
 const CALL_TIME: Duration = Duration::from_secs(2);
+
+// what a request may, by where it came from, and what the person takes back (S-05, S-13)
+#[path = "service_guard.rs"]
+mod guard;
 
 /// The helper service.
 #[derive(Default)]
@@ -54,8 +60,8 @@ pub struct AgentService {
     zone: String,
     /// A flow started by its trigger is running.
     flow_running: bool,
-    /// The audit log in the system log service (P6.8): every step, also while incognito.
-    audit: Audit,
+    /// The audit log, whether the session is locked, and what can be taken back.
+    guard: guard::Guard,
 }
 
 /// Incognito (`assistant.incognito`): on now, and whether it was switched off for this start
@@ -122,7 +128,7 @@ impl AgentService {
     /// The helper with its audit log `audit` ([`Audit::missing`]: it changes nothing).
     pub fn with_audit(dir: Option<&Path>, audit: Audit) -> Self {
         Self {
-            audit,
+            guard: guard::Guard::new(audit),
             log: Log::open(dir),
             kept: dir.map(|dir| Kept {
                 flows: Store::open(dir),
@@ -159,7 +165,7 @@ impl AgentService {
             (None, SettingValue::Flag(acts)) if key == ACT_KEY => {
                 if self.limits.read_only == *acts {
                     let record = Record::new(Level::Notice, audit::KEY_ACTING).flag("acts", *acts);
-                    self.audit.write(record);
+                    self.guard.audit.write(record);
                 }
                 self.limits.read_only = !acts;
                 self.publish_reach(bus);
@@ -279,28 +285,6 @@ impl AgentService {
         kept.map(|k| k.memory.clone())
     }
 
-    /// What is open for one request: a request spoken while the screen is locked reaches only
-    /// the harmless tools, "answer only" changes nothing, incognito sees nothing.
-    fn limits_for(&self, mode: AskMode, voice: Option<bool>) -> Limits {
-        let mut limits = self.limits.clone();
-        limits.locked = voice == Some(true);
-        limits.read_only |= matches!(mode, AskMode::General | AskMode::Screen | AskMode::Clip);
-        limits.see_screen &= !self.incognito.on;
-        limits
-    }
-
-    /// The number of a new request; the audit log gets it as it starts (also while
-    /// incognito, P6.8).
-    fn start_request(&mut self, origin: &'static str, mode: AskMode, limits: &Limits) -> u64 {
-        self.next += 1;
-        let brain = self.state().brain;
-        let acts = !limits.read_only;
-        let record =
-            audit::request_record(self.next, origin, &brain, mode, acts, self.incognito.on);
-        self.audit.write(record);
-        self.next
-    }
-
     fn ask(
         &mut self,
         request: IncomingRequest,
@@ -310,8 +294,8 @@ impl AgentService {
     ) {
         let brain = self.state().brain;
         let quiet = self.incognito.on;
-        let limits = self.limits_for(ask.mode, voice);
-        let id = self.start_request(voice.map_or("ask", |_| "voice"), ask.mode, &limits);
+        let origin = Origin::of(request.caller(), voice);
+        let (id, limits) = self.begin(origin, ask.mode);
         let voice = voice.is_some();
         let (reach, lately) = (self.reach_words(), self.lately());
         let asked = ask.text.clone();
@@ -319,7 +303,7 @@ impl AgentService {
         let shown = if quiet { String::new() } else { asked.clone() };
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
-        let (flows, memory, audit_log) = (self.flows(), self.memory(), self.audit.clone());
+        let (flows, memory, audit_log) = (self.flows(), self.memory(), self.guard.audit.clone());
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -380,10 +364,10 @@ impl AgentService {
         };
         // a flow that cannot start now waits for its next time instead of starting late
         store.ran(&flow.name, at);
-        let (reach, lately, limits) = (self.reach_words(), self.lately(), self.limits.clone());
-        let id = self.start_request("flow", AskMode::Act, &limits);
+        let (reach, lately) = (self.reach_words(), self.lately());
+        let (id, limits) = self.begin(Origin::Flow, AskMode::Act);
         let name = flow.name.clone();
-        let audit_log = self.audit.clone();
+        let audit_log = self.guard.audit.clone();
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -506,6 +490,7 @@ impl Service for AgentService {
             MeshState::TOPIC,
             CloudState::TOPIC,
             Changed::TOPIC,
+            LockStatus::TOPIC,
         ]
     }
 
@@ -530,7 +515,8 @@ impl Service for AgentService {
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
             // the list goes, the audit log keeps every step – and that the list was cleared
-            self.audit
+            self.guard
+                .audit
                 .write(Record::new(Level::Notice, audit::KEY_CLEARED).flag("ok", ok));
             bus.retain(self.log.list());
             let _ = request.reply(&Cleared { ok });
@@ -572,6 +558,8 @@ impl Service for AgentService {
             if let Ok(changed) = event.decode::<Changed>() {
                 self.setting(&changed.key, &changed.value, bus);
             }
+        } else if event.topic == LockStatus::TOPIC {
+            self.follow_lock(&event);
         } else if let Ok(state) = event.decode::<LlmState>() {
             self.local = state;
             self.publish(bus);

@@ -53,6 +53,8 @@ mod budget;
 mod enforce;
 mod observe;
 #[cfg(test)]
+mod policy_agent_tests;
+#[cfg(test)]
 mod policy_launcher_tests;
 #[cfg(test)]
 mod policy_settings_tests;

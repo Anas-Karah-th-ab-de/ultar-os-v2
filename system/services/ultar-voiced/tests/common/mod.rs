@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 identity = "system.voiced"
 register = ["voice"]
 publish = ["voice.state"]
-subscribe = ["audio.mic"]
+subscribe = ["audio.mic", "lock.state"]
 call = ["audio.capture", "audio.play", "agent.ask_voice"]
 
 [[rule]]
@@ -40,6 +40,10 @@ register = ["agent"]
 identity = "system.shell"
 call = ["voice.*"]
 subscribe = ["voice.state", "audio.mic_state"]
+
+[[rule]]
+identity = "system.lock"
+publish = ["lock.state"]
 "#;
 
 const WHISPER: &str = r#"#!/usr/bin/env python3
@@ -128,6 +132,13 @@ pub struct Bench {
     states: TypedSubscription<VoiceState>,
     last: Mutex<Option<VoiceState>>,
     dir: PathBuf,
+}
+
+impl Bench {
+    /// The lock screen on the bench's bus (it says whether the session is locked).
+    pub fn lock_screen(&self) -> Client {
+        self._world.client("system.lock")
+    }
 }
 
 fn script(dir: &Path, name: &str, body: &str) {
@@ -249,6 +260,7 @@ pub fn bench(tag: &str, install: bool) -> Bench {
             "system.audiod",
             "system.stand_in",
             "system.shell",
+            "system.lock",
         ],
     );
     let seen = Arc::new(Seen::default());

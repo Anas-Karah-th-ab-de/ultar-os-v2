@@ -35,6 +35,7 @@ pub mod memory;
 pub mod minimal;
 pub mod model;
 mod msg;
+pub mod origin;
 pub mod service;
 pub mod session;
 pub mod shelf;
