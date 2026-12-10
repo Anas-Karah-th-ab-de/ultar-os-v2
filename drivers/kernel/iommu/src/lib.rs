@@ -23,6 +23,8 @@
 //!   handler and the reaction per device (logged, counted, bus mastering off in a storm).
 //! * [`qi`]: queued invalidation – the descriptors, the ring and the wait for completion; the
 //!   only invalidation units of version 6 and later offer.
+//! * [`irte`]: interrupt remapping – table entries bound to one device's source id, the
+//!   remappable message address, the fault reasons.
 //! * [`gcmd`]: writing the global command register without switching a function off by accident.
 //! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
 //!   hardware unless the owner allowed it on purpose, bound inside a virtual machine.
@@ -41,6 +43,7 @@ extern crate alloc;
 pub mod fault;
 pub mod gcmd;
 pub mod inval;
+pub mod irte;
 pub mod policy;
 pub mod qi;
 pub mod space;

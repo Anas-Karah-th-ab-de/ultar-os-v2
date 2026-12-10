@@ -27,12 +27,8 @@ struct Unit {
 /// The units with queued invalidation on.
 static QUEUES: spin::Mutex<alloc::vec::Vec<Unit>> = spin::Mutex::new(alloc::vec::Vec::new());
 
-/// Writes a cache line back where the units do not snoop (ECAP.C = 0 on some unit).
 fn flush_line(addr: u64) {
-    if super::FLUSH.load(Ordering::Relaxed) {
-        // SAFETY: writes the cache line of a mapped kernel page back; no other effect.
-        unsafe { core::arch::asm!("clflush [{0}]", "mfence", in(reg) addr) };
-    }
+    super::flush_range(addr, 8);
 }
 
 /// Switches queued invalidation on at the unit `base` (translation still off). `Ok(false)`: the

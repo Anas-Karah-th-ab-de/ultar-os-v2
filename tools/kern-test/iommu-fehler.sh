@@ -2,6 +2,10 @@
 # IOMMU fault injection in QEMU (emulated VT-d with caching mode; docs/integration/iommu.md V2b, V3):
 #  - queued invalidation: the unit (ECAP.QI) is invalidated through the descriptor queue, every
 #    check below runs over it (units of VT-d version 6 and later have nothing else);
+#  - interrupt remapping (plan 4.2): on, compatibility format blocked; two more starts: virtio-rng
+#    writes into the interrupt window - with its own entry the message arrives, with the handle of
+#    a vector it was not given it is blocked (reason 0x22); a compatibility-format message (QEMU lets
+#    it through, hardware blocks it with reason 0x25) must not stop the kernel;
 #  - iommu quarantaene: a buffer whose IOTLB invalidation counts as not confirmed is held back, and
 #    given back after the next confirmed invalidation of its domain;
 #  - iommu probe: virtio-rng is offered a page outside its domain - the unit blocks the write and
@@ -22,12 +26,16 @@ cd "$(dirname "$0")/../.."
 IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${IOMMU_LOG:-out/iommu-fehler.log}"
 V=",disable-legacy=on,iommu_platform=on"
-PREARGS="-device intel-iommu,intremap=off,caching-mode=on" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
+IOMMU_DEV="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
+# interrupt remapping in QEMU needs the split irqchip under KVM (ignored by TCG)
+MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU_DEV" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
   QARGS="-device virtio-rng-pci$V -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 600 \
   python3 tools/kern-test/qtest.py "$IMG" "/bin/kerntest" "iommu" "/bin/geraetetest" "iommu quarantaene" \
   "iommu probe" "iommu grenze" "iommu fehlertest" > "$LOG" 2>&1 || true
 fail=0
-for expect in "unit(s) on, DMA protection" " queued-invalidation" "[iommu] fault events: vector" "no device gets the whole RAM" \
+for expect in "unit(s) on, DMA protection" " queued-invalidation" \
+  "interrupt remapping on at 1 unit(s): 256 entries, compatibility format blocked" \
+  "unterbrechungs-umleitung: an" "[iommu] fault events: vector" "no device gets the whole RAM" \
   "Ergebnis: ALLES OK" "iommu quarantaene: unbestaetigt -> gehalten, bestaetigt -> freigegeben (ok)" \
   "iommu probe: fremde seite unberuehrt (getrennt)" \
   "iommu fehlertest: unbestaetigtes austragen -> fehler, bus-master aus (ok)" \
@@ -82,6 +90,23 @@ check() { # <log> <what> <fixed string expected>
 absent() { # <log> <what> <fixed string that must not appear>
   if grep -aqF -- "$3" "$1"; then echo "FAIL  iommu: $2 (found: $3, log $1)"; fail=1; else echo "ok    iommu: $2"; fi
 }
+# interrupt remapping: one start for the own and the foreign handle, one for the old format
+irstart() { # <name> <commands...>
+  local name="$1" img="${LOG%.log}-ir-$1.img" log="${LOG%.log}-ir-$1.log"; shift
+  cp "$IMG" "$img"
+  MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU_DEV" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
+    QARGS="-device virtio-rng-pci$V" SMP=1 timeout 300 python3 tools/kern-test/qtest.py "$img" "$@" > "$log" 2>&1 || true
+  rm -f "$img"
+  echo "$log"
+}
+ir1=$(irstart fremd "iommu umleitung eigen" "iommu umleitung fremd" "sicherheit")
+check "$ir1" "remapping: own entry delivers the message" "iommu umleitung eigen: nachrichten 1, fehler 0"
+check "$ir1" "remapping: a vector the device was not given is blocked" "interrupt message blocked: entry not present (reason 0x22)"
+check "$ir1" "remapping: verdict foreign handle" "iommu umleitung fremd: nachrichten 0, fehler 1 (grund 0x22)"
+check "$ir1" "remapping: sicherheit says on" "unterbrechungs-umleitung an"
+ir2=$(irstart alt "iommu umleitung alt" "sicherheit")
+check "$ir2" "remapping: old-format message does not stop the kernel" "iommu umleitung alt: nachrichten 0"
+check "$ir2" "remapping: kernel answers after the old-format message" "unterbrechungs-umleitung an"
 hw=$(novtd hw "max,+smep,+smap,-hypervisor" "")
 check "$hw" "no VT-d on real hardware: virtio-net locked" "1af4:1000 GESPERRT: no VT-d on this machine"
 check "$hw" "no VT-d on real hardware: sicherheit says locked" "dma-schutz (vt-d) keine (kein vt-d) - dma-geraete gesperrt"
@@ -96,7 +121,7 @@ check "$vm" "no VT-d in a virtual machine: virtio-net binds" "1af4:1000 -> virti
 check "$vm" "no VT-d in a virtual machine: sicherheit says so" "virtuelle maschine ohne vt-d"
 strict=$(novtd streng "max,+smep,+smap" "streng")
 check "$strict" "no VT-d, streng: a virtual machine is locked too" "1af4:1000 GESPERRT"
-for l in "$hw" "$allow" "$vm" "$strict"; do
+for l in "$hw" "$allow" "$vm" "$strict" "$ir1" "$ir2"; do
   if grep -aqiE "kernel panic|PANIK" "$l"; then echo "FAIL  iommu: kernel panic ($l)"; fail=1; fi
 done
 if [ "$fail" = 0 ]; then

@@ -526,6 +526,8 @@ pub fn attach(d: &crate::pci::PciDev, name: &'static str) {
 pub fn text() -> String {
     let mut s = String::new();
     let _ = writeln!(s, "dma-schutz: {}", super::state_text());
+    let _ = writeln!(s, "unterbrechungs-umleitung: {}", super::ir::text());
+    let _ = writeln!(s, "verirrte unterbrechungen: {}", crate::trap::STRAY.load(core::sync::atomic::Ordering::Relaxed));
     let _ = writeln!(s, "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)");
     if !managed() {
         return s;

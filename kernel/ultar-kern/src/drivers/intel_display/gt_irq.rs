@@ -12,8 +12,6 @@ use ultar_intel_gt::irq;
 /// The interrupt vector of the GT.
 pub const VECTOR: u8 = crate::trap::VEC_GPU as u8;
 const PCI_CAP_MSI: u8 = 0x05;
-/// Local APIC message address (Intel SDM vol. 3 §11.11.1): physical destination in bits 19:12.
-const MSI_ADDRESS: u32 = 0xfee0_0000;
 
 /// Register access for the handler: its own handle on BAR0, used for interrupt registers only.
 static REGS: Mutex<Option<Mmio>> = Mutex::new(None);
@@ -56,8 +54,8 @@ pub fn setup(dev: &mut Device) -> Result<(), &'static str> {
     let head = crate::pci::read32(b, d, f, cap);
     let control = (head >> 16) as u16;
     let wide = control & 1 << 7 != 0;
-    let dest = crate::apic::id() & 0xff;
-    crate::pci::write32(b, d, f, cap + 4, MSI_ADDRESS | dest << 12);
+    let (address, data) = crate::msi::message(b, d, f, VECTOR, crate::apic::id());
+    crate::pci::write32(b, d, f, cap + 4, address);
     let data_at = if wide {
         crate::pci::write32(b, d, f, cap + 8, 0);
         cap + 12
@@ -65,7 +63,7 @@ pub fn setup(dev: &mut Device) -> Result<(), &'static str> {
         cap + 8
     };
     // edge, fixed delivery
-    crate::pci::write32(b, d, f, data_at, VECTOR as u32);
+    crate::pci::write32(b, d, f, data_at, data);
     if control & 1 << 8 != 0 {
         // per-vector mask: let vector 0 through
         crate::pci::write32(b, d, f, data_at + 4, 0);

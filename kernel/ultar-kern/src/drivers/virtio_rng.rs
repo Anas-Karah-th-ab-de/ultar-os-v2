@@ -13,6 +13,8 @@ pub static DRV: Drv = Drv;
 struct Rng {
     q: Queue,
     buf: u64,
+    /// PCI address (bus, device, function).
+    pci: (u8, u8, u8),
 }
 
 static RNG: Mutex<Option<Rng>> = Mutex::new(None);
@@ -30,7 +32,7 @@ impl Driver for Drv {
         let q = t.queue(0, 8)?;
         t.ready();
         let buf = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
-        *RNG.lock() = Some(Rng { q, buf });
+        *RNG.lock() = Some(Rng { q, buf, pci: (d.bus, d.dev, d.func) });
         let mut z = [0u8; 32];
         let n = fuelle(&mut z);
         if n == 0 {
@@ -65,6 +67,24 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
         fertig += n;
     }
     fertig
+}
+
+/// The PCI address of the bound virtio-rng.
+pub fn pci() -> Option<(u8, u8, u8)> {
+    RNG.lock().as_ref().map(|r| r.pci)
+}
+
+/// For the interrupt remapping check (`iommu umleitung`, [`crate::iommu::ir::check`]): the device
+/// writes `len` random bytes to the device address `addr` – an address in the interrupt window
+/// (0xFEEx_xxxx) makes that write an interrupt message, as a malicious device would send one. The
+/// Whether the request completed. `None`: no virtio-rng.
+pub fn write_to(addr: u64, len: u32) -> Option<bool> {
+    let mut g = RNG.lock();
+    let r = g.as_mut()?;
+    r.q.submit(&[Buf { addr, len, write: true }]);
+    r.q.kick();
+    let done = r.q.wait(300).is_some();
+    Some(done)
 }
 
 /// Prüfung der DMA-Trennung (Konsole `iommu probe`, OFFEN-PLAN 7.12): bietet dem Gerät eine Seite an,

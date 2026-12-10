@@ -29,6 +29,7 @@ mod dma;
 mod dmar;
 mod domains;
 mod fault;
+pub mod ir;
 mod qi;
 mod tables;
 pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
@@ -191,6 +192,22 @@ fn wr64(base: u64, off: u64, v: u64) {
 /// (translation, queued invalidation, interrupt remapping): see [`ultar_iommu::gcmd`].
 fn gcmd(base: u64, set: u32, clear: u32) {
     wr32(base, GCMD, ultar_iommu::gcmd::value(rd32(base, GSTS), set, clear));
+}
+
+/// Writes the cache lines of `[addr, addr + len)` back where a unit does not snoop (ECAP.C = 0 on
+/// some unit): tables and queues the units read from memory.
+fn flush_range(addr: u64, len: u64) {
+    if !FLUSH.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut a = addr & !63;
+    while a < addr + len {
+        // SAFETY: writes the cache line of a mapped kernel page back; no other effect.
+        unsafe { core::arch::asm!("clflush [{0}]", in(reg) a) };
+        a += 64;
+    }
+    // SAFETY: orders the write-backs before what follows; no other effect.
+    unsafe { core::arch::asm!("mfence") };
 }
 
 fn zero_page() -> Option<u64> {
@@ -436,6 +453,7 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let (ok, state) = switch_on(&bases);
     let on: alloc::vec::Vec<u64> = UNITS.lock().iter().filter(|u| u.on).map(|u| u.base).collect();
     fault::arm(&on);
+    ir::enable(&on);
     print_units();
     print_domains(own, edges, &ranges);
     let ver = rd32(bases[0], VER);
