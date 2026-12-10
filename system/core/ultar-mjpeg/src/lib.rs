@@ -2,9 +2,14 @@
 //!
 //! USB cameras (UVC) send JPEG pictures without Huffman tables: the standard ones of JPEG
 //! Annex K.3 are meant. [`with_tables`] puts them in, so that any JPEG decoder reads the picture
-//! and the picture can be stored as it is. Used by the call service and the camera app.
+//! and the picture can be stored as it is. Used by the call service, the camera app and the
+//! player (`ultar-playback`, the pictures of an MJPEG AVI).
+//!
+//! [`avi`] writes such pictures as a video (the camera app's recordings).
 
 #![forbid(unsafe_code)]
+
+pub mod avi;
 
 /// Number of codes per length (1..16) and the values of the four standard tables (Annex K.3):
 /// (class and id, bits, values).

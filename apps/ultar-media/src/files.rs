@@ -40,6 +40,7 @@ pub fn mime_of(name: &str) -> &'static str {
         Some("mp4" | "m4v" | "mov") => "video/mp4",
         Some("mkv") => "video/x-matroska",
         Some("webm") => "video/webm",
+        Some("avi") => "video/x-msvideo",
         _ => "",
     }
 }
@@ -105,6 +106,7 @@ mod tests {
         }
         assert!(is_video_name("a.mkv") && !is_video_name("a.ogg"));
         assert_eq!(mime_of("x.MP3"), "audio/mpeg");
-        assert_eq!(mime_of("x.avi"), "");
+        assert_eq!(mime_of("x.avi"), "video/x-msvideo");
+        assert_eq!(mime_of("x.wmv"), "");
     }
 }

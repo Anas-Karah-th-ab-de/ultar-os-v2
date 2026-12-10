@@ -1,6 +1,6 @@
 //! The media player's window on a real temporary folder: playing the file Files hands over,
-//! pause, moving in the file, stepping through the folder, the keys, what cannot be played
-//! and why, and that nothing outside the granted places is reachable.
+//! pause, moving in the file, stepping through the folder, the keys, a video of the camera,
+//! what cannot be played and why, and that nothing outside the granted places is reachable.
 #![allow(clippy::unwrap_used)]
 
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::{clock_text, Command, MediaApp};
 use ultar_place::OpenError;
-use ultar_playback::fixtures::{mp4_file, wav};
+use ultar_playback::fixtures::{camera_avi, mp4_file, shade, wav};
 use ultar_playback::player::Status;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;
@@ -261,4 +261,85 @@ fn a_video_shows_the_lines_of_the_srt_file_beside_it() {
     let mut other = open(&root, Some("d.mp4"), Lang::En, WIDE);
     until(&mut other, |a| a.status() == Some(Status::Playing));
     assert_eq!(other.subtitle(), None);
+}
+
+/// The colour in the middle of the picture area, as the window paints it.
+fn middle_colour(app: &mut MediaApp) -> [u8; 3] {
+    let node = app.picture_node().unwrap();
+    let r = app.ui.rect(node).unwrap();
+    let scale = app.ui.env().scale;
+    let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+    let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+    let (x, y) = (
+        ((r.x + r.w / 2.0) * scale) as usize,
+        ((r.y + r.h / 2.0) * scale) as usize,
+    );
+    let at = (y * img.width as usize + x) * 4;
+    [img.rgba[at], img.rgba[at + 1], img.rgba[at + 2]]
+}
+
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 32)
+}
+
+/// A recording of the camera app (written by its own recorder: Motion JPEG in AVI) plays in
+/// the window: its pictures, its length, moving in it; a damaged one says so.
+#[test]
+fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
+    let root = Root::new();
+    let videos = root.0.join("media-videos/Kamera");
+    std::fs::create_dir_all(&videos).unwrap();
+    // three seconds, ten pictures a second, from red to blue
+    let avi = camera_avi(30, 64, 48, 3_000_000);
+    std::fs::write(videos.join("Video_2026-12-10_10-00-00.avi"), &avi).unwrap();
+    std::fs::write(videos.join("Video_2026-12-10_10-05-00.avi"), &avi[..300]).unwrap();
+    let ui = open(&root, None, Lang::Ar, WIDE).ui;
+    let uri = "files://media-videos/Kamera/Video_2026-12-10_10-00-00.avi";
+    let mut app = MediaApp::with(ui, root.0.clone(), Some(uri), Some("/nonexistent")).unwrap();
+    until(&mut app, |a| a.picture_node().is_some());
+    assert_eq!(app.time().unwrap().1, Some(Duration::from_secs(3)));
+    assert!(app.slider().is_some() && app.enabled(Command::Forward));
+    press(&mut app, Command::Toggle);
+    assert_eq!(app.status(), Some(Status::Paused));
+    // moved to 2 s while paused: the picture there is shown
+    let node = app.slider().unwrap();
+    let kind = ActionKind::ValueChanged(2.0);
+    app.actions(vec![Action { node, kind }]).unwrap();
+    assert_eq!(app.time().unwrap().0, Duration::from_secs(2));
+    let start = Instant::now();
+    while !near(middle_colour(&mut app), shade(20, 30)) {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "no picture at 2 s"
+        );
+        app.poll().unwrap();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, Command::Back);
+    assert_eq!(app.time().unwrap().0, Duration::ZERO);
+    press(&mut app, Command::Toggle);
+    until(&mut app, |a| a.status() == Some(Status::Ended));
+    app.poll().unwrap();
+    assert!(
+        near(middle_colour(&mut app), shade(29, 30)),
+        "the last picture stays"
+    );
+    // the cut file beside it: the window says that it cannot be played
+    press(&mut app, Command::Next);
+    assert_eq!(app.position().unwrap().0, "Video_2026-12-10_10-05-00.avi");
+    until(&mut app, |a| {
+        matches!(a.status(), Some(Status::Unsupported(_)))
+    });
+    assert_eq!(
+        app.status(),
+        Some(Status::Unsupported("video/x-msvideo".into()))
+    );
+    assert!(!app.enabled(Command::Toggle) && app.picture_node().is_none());
+    let tree = app.ui.a11y_tree();
+    let said = |key: &str| {
+        tree.iter()
+            .filter_map(|n| n.name.as_ref())
+            .any(|l| matches!(l, ultar_ui::widgets::Label::Key { key: k, .. } if k == key))
+    };
+    assert!(said("media.error.title"), "the window says why");
 }

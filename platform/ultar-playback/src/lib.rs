@@ -1,18 +1,20 @@
 //! Sound and video files, played without a browser engine: the sound is decoded in pure Rust
 //! ([`audio`]: MP3, AAC, FLAC, Vorbis, Opus, WAV) and played through the sound server ([`sink`]: a
-//! media stream of `ultar-audiod`), the pictures are decoded from MP4/H.264 ([`video`]); both
-//! follow one clock ([`clock`]). [`player::Player`] runs this on threads and hands the newest
+//! media stream of `ultar-audiod`), the pictures are decoded from MP4/H.264 or from AVI/Motion
+//! JPEG, as the camera records ([`video`]); both follow one clock ([`clock`]). [`player::Player`] runs this on threads and hands the newest
 //! picture and its state to its window.
 //!
 //! Two users: the browser (a page's `<audio>`/`<video>`, fetched into memory) and the media
 //! app (a file of a place, read from the disk as it plays: [`source::Source::File`]).
 //!
-//! Not supported yet: WebM video (VP8/VP9/AV1), H.265, streams (HLS/DASH).
+//! Not supported yet: WebM video (VP8/VP9/AV1), H.265, the sound of an AVI file, streams
+//! (HLS/DASH).
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod audio;
+mod avi;
 pub mod clock;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
