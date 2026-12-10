@@ -540,26 +540,6 @@ impl App {
         self.rebuild()
     }
 
-    /// Goes on with what the person asked for once the document is saved: nothing, closing
-    /// the window, or a new document (the message about the saved file stays).
-    pub(crate) fn after_save(&mut self, then: Then) -> Result<(), UiError> {
-        match then {
-            Then::Stay => self.rebuild(),
-            Then::Close => {
-                self.io.out.push(Out::Close);
-                self.rebuild()
-            }
-            Then::New => {
-                let said = self.message.take();
-                self.reset_doc()?;
-                match said {
-                    Some(m) => self.say(m),
-                    None => Ok(()),
-                }
-            }
-        }
-    }
-
     pub(crate) fn reason(&self, key: &'static str, name: &str, e: DocError) -> Label {
         let why = self.ui.translator().t(e.key()).into_owned();
         Label::key_with(key, &[("name", name), ("reason", &why)])
