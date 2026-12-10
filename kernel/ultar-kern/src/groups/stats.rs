@@ -46,7 +46,9 @@ pub fn lingering() -> (u64, u64) {
     let mut out = (0, 0);
     for g in FIXED..MAX_GROUPS as u16 {
         let s = slot(g);
-        if s.state.load(Ordering::Relaxed) == DYING {
+        // a slot that holds nothing any more is given back here at the latest
+        super::release_if_done(g);
+        if s.state.load(Ordering::SeqCst) == DYING {
             out.0 += 1;
             out.1 += s.mem.load(Ordering::Relaxed);
         }

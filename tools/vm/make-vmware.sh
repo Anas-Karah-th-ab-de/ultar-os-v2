@@ -33,7 +33,7 @@
 # tools/release/build-a30.sh for the Galaxy A30 on its Linux kernel, with BIN=<aarch64 programs> and TOOL_BIN=<host
 # programs> (upkg-keygen, upkg-sign run here).
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
-# BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"),
+# BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
@@ -346,6 +346,19 @@ case "${BT_FIRMWARE:-auto}" in
        echo "MAKE-VMWARE: WARNUNG (no Intel Bluetooth firmware in the image: install linux-firmware or set FIRMWARE_DIR)"
      elif [ "$btrc" != 0 ]; then
        fail "Intel Bluetooth firmware (tools/vm/bt-firmware.sh, code $btrc)"
+     fi ;;
+esac
+# Intel graphics (GuC), NPU and WLAN firmware (tools/vm/intel-firmware.sh): the kernel loads them from
+# /lib/firmware. Missing, the GPU, NPU and WLAN of the reference machine stay off (hardware test 0.9.5,
+# OFFEN-PLAN 4.21). INTEL_FIRMWARE=1 (release builds) makes a missing file a failure, 0 leaves them out; by
+# default it is said aloud and the image is built without.
+case "${INTEL_FIRMWARE:-auto}" in
+  0) echo "intel-firmware: left out (INTEL_FIRMWARE=0)" ;;
+  *) ifrc=0; bash tools/vm/intel-firmware.sh "${FIRMWARE_DIR:-/lib/firmware}" "$R" || ifrc=$?
+     if [ "$ifrc" = 3 ] && [ "${INTEL_FIRMWARE:-auto}" != 1 ]; then
+       echo "MAKE-VMWARE: WARNUNG (Intel GuC/NPU/WLAN firmware missing in the image: install linux-firmware or set FIRMWARE_DIR)"
+     elif [ "$ifrc" != 0 ]; then
+       fail "Intel firmware (tools/vm/intel-firmware.sh, code $ifrc)"
      fi ;;
 esac
 # `mke2fs -d` keeps the owners and the times of the source files (the ctime and the nanoseconds cannot be set in

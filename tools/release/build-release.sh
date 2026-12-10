@@ -34,7 +34,8 @@ else N=UltarOS-v2; IMG=ultar-os-$VER-installer-x86_64.img; SHOT=installer-screen
 # The same kernel and system tree also become the system update (online and from a stick): payloads plus the
 # unsigned manifest; publish-update.sh signs it on the release server and builds the .uup there.
 UPD=$REL/update-$EDITION; rm -rf "$UPD"
-EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
+# a release carries the Intel GuC/NPU/WLAN firmware: a missing file stops the build (OFFEN-PLAN 4.21)
+INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
 # the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
 # ... and without the laboratory feature of the verified start (mark in the kernel, OFFEN-PLAN 7.3a)
