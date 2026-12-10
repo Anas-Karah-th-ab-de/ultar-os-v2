@@ -6,7 +6,7 @@ use crate::ask::Ask;
 use crate::core::Fx;
 use crate::frame::{col_points, row_points, Hit};
 use std::time::{Duration, Instant};
-use ultar_ui::event::{Event, Key, PointerButton};
+use ultar_ui::event::{Action, Event, Key, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::ui::UiError;
 
@@ -121,6 +121,16 @@ impl SheetApp {
             .grid
             .and_then(|g| self.ui.rect(g))
             .is_some_and(|r| r.contains(pos))
+    }
+
+    /// One turn of the window, in its order: the pointer events first, then the widgets'
+    /// actions – a click that answers a question must not also select the cell below once
+    /// the question is gone (the pointer is not the grid's while a question is open).
+    pub fn turn(&mut self, actions: Vec<Action>, pointer: Vec<Event>) -> Result<(), UiError> {
+        for event in pointer {
+            self.pointer(event)?;
+        }
+        self.actions(actions)
     }
 
     /// A pointer event (the widgets saw it too): selection, resizing and scrolling.

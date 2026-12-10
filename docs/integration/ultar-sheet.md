@@ -117,17 +117,19 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
   Maus, Touch, Wiederherstellung, Zustände, 100 000 Zeilen Bildlauf unter 100 ms je Bild im
   Debug-Build, bestes von drei Durchläufen),
   `tests/pick.rs` (3: Öffnen und Bearbeiten in der gewählten Datei, Speichern unter, ohne Auswahl),
-  `tests/outside.rs` (6: Änderung von außen – ohne Änderung keine Frage, Überschreiben, Kopie, Abbrechen/Esc,
-  Schließen nach Änderung, Mappe aus der Auswahl mit Kopie über die Auswahl),
+  `tests/outside.rs` (7: Änderung von außen – ohne Änderung keine Frage, Überschreiben, Kopie, Abbrechen/Esc,
+  Schließen nach Änderung, Mappe aus der Auswahl mit Kopie über die Auswahl; ein Klick auf eine Antwort über dem
+  Gitter wählt keine Zelle darunter – `SheetApp::turn`, Zeiger vor den Aktionen wie im Fenster),
   `tests/clicks.rs` (3: jeder der 36 Knöpfe des breiten Fensters und die 6 der Such- und Ersetzen-Leiste,
   über den Widget-Baum geklickt, ändert Mappe, Auswahl, Suche oder öffnet eine Frage; kein Knopf ohne Befehl),
   `tests/locales.rs` (Kataloge ar/en/de vollständig und gleich).
 - Bilder: `ULTAR_SHEET_SHOTS=<ordner>` schreibt die Fensterbilder des Tests.
 - `cargo test -p ultar-launcher --test app_manifests` prüft das Manifest.
-- Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-sheet` 74 grün (25 Modul, 3 Klick,
-  18 Ablauf, 2 Sprachen, 6 außen, 3 Auswahl, 7 + 10 Fenster), `cargo test -p ultar-office` 92 grün. Gegenprobe: ohne
+- Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-sheet` 75 grün (25 Modul, 3 Klick,
+  18 Ablauf, 2 Sprachen, 7 außen, 3 Auswahl, 7 + 10 Fenster), `cargo test -p ultar-office` 92 grün. Gegenprobe: ohne
   den Vergleich vor dem Speichern werden 5 der 6 Tests in `tests/outside.rs` rot. Früher am selben Tag (in dieser
   Runde nicht erneut): `cargo test -p ultar-launcher --test app_manifests` 2 und `--test handover_apps` 7 grün.
+  Gegenprobe zum Klick: mit der alten Reihenfolge (Aktionen vor dem Zeiger) wählt derselbe Klick Zelle (12, 7).
 - Nicht gelaufen: am Gerät oder auf dem Ultar-Kern.
 
 ## Offen

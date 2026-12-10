@@ -12,7 +12,8 @@ use ultar_sheet::app::{Out, SheetApp, State};
 use ultar_sheet::ask::{Ask, Then};
 use ultar_sheet::cmd::Cmd;
 use ultar_sheet::file::{self, Format};
-use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
+use ultar_ui::geom::Point;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
 
@@ -195,4 +196,39 @@ fn a_workbook_from_the_picker_is_checked_and_its_copy_goes_through_the_picker() 
     assert_eq!(a1(&second), "3");
     assert_eq!(a1(&path), "theirs");
     assert!(!a.core.book.dirty());
+}
+
+/// A click on an answer of the question lying over the grid, as the window delivers it
+/// (`SheetApp::turn`): it answers and selects no cell below.
+#[test]
+fn a_click_on_an_answer_selects_no_cell_below_it() {
+    let (_d, path, mut a) = changed_here("click-through");
+    write_from_outside(&path, "von außen");
+    ctrl(&mut a, 's');
+    let before = a.core.sel.rect();
+    let [_, _, overwrite, _] = a.dialog_nodes();
+    a.ui.layout();
+    let r = a.ui.rect(overwrite.unwrap()).unwrap();
+    let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let grid = a.ui.rect(a.grid_node().unwrap()).unwrap();
+    assert!(grid.contains(pos), "the answer lies over the grid");
+    let button = PointerButton::Primary;
+    let events = vec![
+        Event::PointerMove { pos },
+        Event::PointerDown { pos, button },
+        Event::PointerUp { pos, button },
+    ];
+    let mut actions = Vec::new();
+    for event in &events {
+        actions.extend(a.ui.handle(*event).actions);
+    }
+    actions.extend(a.ui.take_actions());
+    a.turn(actions, events).unwrap();
+    assert!(a.question().is_none());
+    assert_eq!(a1(&path), "2");
+    assert_eq!(
+        a.core.sel.rect(),
+        before,
+        "the click answered and selected nothing"
+    );
 }
