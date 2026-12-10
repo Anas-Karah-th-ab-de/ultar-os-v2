@@ -145,7 +145,7 @@ impl Wlan {
                     a.mfp.sa_query = None;
                 }
             } else if !ap_pmf || m.decrypted {
-                self.decline_block_ack(bssid, m.body, ap_pmf);
+                self.block_ack_action(bssid, m.body, ap_pmf);
             }
             return;
         }
@@ -398,6 +398,11 @@ impl Wlan {
     pub(super) fn teardown(&mut self) {
         let Some(ap) = self.ap.take() else { return };
         self.vht_verdict(&ap.radio);
+        // Empfangssitzungen gebündelter Rahmen zuerst (wie Linux vor dem Entfernen der Station);
+        // was noch im Umordnungspuffer wartet, gehört zur alten Verbindung und fällt weg
+        for s in core::mem::take(&mut self.dp.rx) {
+            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.tid));
+        }
         for (id, p) in teardown_steps(&ap, self.mac) {
             if let Err(e) = self.send(id, &p) {
                 let s = format!("teardown {:#x}/{:#x}: {e}", id.0, id.1);

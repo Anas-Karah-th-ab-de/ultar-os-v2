@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -68,7 +68,7 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 
 | Treiber | Was geht | Was fehlt | Beleg |
 |---|---|---|---|
-| WLAN BE200 | siehe 1 | A-MPDU (Block-Ack-Sitzungen werden abgelehnt), A-MSDU, HE/EHT, 160 MHz, 6 GHz, AP-Modus, Roaming, Stromsparen; 5-GHz-Bevorzugung und 802.11ac/80 MHz seit 05.12. auf `main` (am Gerät ungetestet); WPA/WPA2 gemischt mit TKIP-Gruppe gebaut, am Gerät nie; „4 von 48“ (01.12., Test `t16` am Dienst vorbei gegen den Test-Zugangspunkt) nach der Änderung vom 03.12. nicht nachgemessen; AX201 nie – `OFFEN-PLAN.md` 4.3a–g | Gerät / Code |
+| WLAN BE200 | siehe 1 | Datenverkehr nach der Anmeldung staute am Gerät (10.12., 4.3h: Korrektur mit Block Ack im Empfang gebaut, unbelegt), A-MSDU im A-MPDU, HE/EHT, 160 MHz, 6 GHz, AP-Modus, Roaming, Stromsparen; 5-GHz-Bevorzugung und 802.11ac/80 MHz seit 05.12. auf `main` (am Gerät ungetestet); WPA/WPA2 gemischt mit TKIP-Gruppe gebaut, am Gerät nie; „4 von 48“ (01.12., Test `t16` am Dienst vorbei gegen den Test-Zugangspunkt) nach der Änderung vom 03.12. nicht nachgemessen; AX201 nie – `OFFEN-PLAN.md` 4.3b–h | Gerät / Code |
 | Intel-Anzeige | siehe 1 | HDMI, zweiter Bildschirm, Hotplug, „Projizieren“: gebaut – ein Beleg vom Gerät war nicht zu finden; Thunderbolt-Modus der Type-C-Ports: **gebaut 04.12.2026, am Gerät/Dock nicht belegt** (Host-Tests, Kern baut; Registerablauf für Display 14 teils Annahme – `docs/integration/intel-display.md` §3a); HDMI über 340 MHz, InfoFrames, Ton über HDMI/DP | Code / Doku |
 | Intel-Grafik rechnen (`intel-gt`) | GuC, Render-Knoten, Vulkan/llama.cpp auf der iGPU (Doku) | GPU-Kopie für den Compositor gebaut, am Gerät ungemessen; Energiesteuerung (SLPC) aus; Unterbrechungen über MSI (`gt_irq.rs`, seit 25.11.; am Gerät Vektor 0x41); Video-Dekodierung fehlt | CI (141 Einheitstests) / Doku `claude/PAKETBAU.md` |
 | Intel NPU | Einschalten, MMU, Firmware-Start, Heartbeat, Rechenaufträge; **Schnittstelle für Programme `/dev/accel/accel0` (Linux-`ivpu`-Anfragen: Puffer, mmap, Auftrag, Warten; ein Kontext je geöffneter Datei; Recht `compute`) am Gerät belegt** (03.12., NPU von .8 über VFIO: `NPUTEST: ALLES OK`, `ACCELTEST: ALLES OK`; Auftrag mit Interrupt 0,12 ms im Mittel (vorher 1 ms mit Abfrage), Fehlzugriff eines Programms → Auftrag abgebrochen, Neustart der Firmware in 0,45 s mit erhaltenen Puffern) | **keine Inferenz**: Intels Laufzeit Level Zero läuft (ZETEST 03.12.: Treiber findet die NPU, Kontext, Puffer – sechs Schritte ok), ein Netz über Compiler-Bibliothek und OpenVINO ist nicht gelaufen (N4b); nicht direkt auf einem Gerät gestartet | CI (41 Einheitstests) / Gerät über VFIO |

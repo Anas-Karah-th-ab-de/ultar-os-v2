@@ -139,7 +139,8 @@ pub struct Wlan {
     pub(super) ap: Option<Ap>,
     pub(super) mgmt_q: TxQ,
     pub(super) data_q: TxQ,
-    pub(super) seq: u16,
+    /// Folgenummern, gebündelte Rahmen, Zähler des Datenwegs (`iwl_ba.rs`).
+    pub(super) dp: super::iwl_ba::DataPath,
     pub(super) mgmt_in: VecDeque<Mgmt>,
     pub(super) rx_eth: VecDeque<Vec<u8>>,
     pub(super) events: VecDeque<Event>,
@@ -215,22 +216,13 @@ impl Wlan {
 
     fn dispatch(&mut self, raw: &[u8]) {
         let Some(p) = rx::packet(raw) else { return };
+        if self.datapath_notif(&p) {
+            return;
+        }
         if p.is(cmd::notif::RX_MPDU) {
             if let Some(m) = rx::mpdu(p.payload) {
-                if super::iwl_keys::admit(self.ap.as_mut(), &m) {
+                if super::iwl_keys::admit(self.ap.as_mut(), &m) && !self.ba_rx_frame(raw, &m) {
                     self.frame_in(&m);
-                }
-            }
-        } else if p.is(cmd::notif::TX_RESP) {
-            if let Some(r) = rx::tx_result(p.payload) {
-                for q in [&mut self.mgmt_q, &mut self.data_q] {
-                    if q.id == r.queue {
-                        q.inflight = q.inflight.saturating_sub(1);
-                    }
-                }
-                if !r.delivered() && r.frame_ctrl & 0x000c == 0 {
-                    let s = format!("tx {:#06x} status {:#x}", r.frame_ctrl, r.status);
-                    self.note(&s);
                 }
             }
         } else if p.is(cmd::notif::SCAN_COMPLETE) && p.seq & 0x8000 != 0 {
@@ -263,7 +255,7 @@ impl Wlan {
         }
     }
 
-    fn frame_in(&mut self, m: &rx::Mpdu<'_>) {
+    pub(super) fn frame_in(&mut self, m: &rx::Mpdu<'_>) {
         let fc = m.frame_control();
         if fc & 0x000c == 0 {
             // Verwaltung
@@ -301,7 +293,7 @@ impl Wlan {
         if !ap.authorized || (ap.pairwise && !m.decrypted) {
             return;
         }
-        if let Some(eth) = frame::from_80211(m.header, m.body) {
+        if let Some(eth) = frame::from_80211(m.header, m.body, m.amsdu) {
             if self.rx_eth.len() >= RX_QUEUE {
                 self.rx_eth.pop_front();
             }
@@ -340,8 +332,8 @@ impl Wlan {
     }
 
     pub(super) fn next_seq(&mut self) -> u16 {
-        self.seq = (self.seq + 1) & 0x0fff;
-        self.seq
+        self.dp.seq = (self.dp.seq + 1) & 0x0fff;
+        self.dp.seq
     }
 
     /// Eine Suche über alle Kanäle starten (DFS-Kanäle nur hörend).
@@ -399,7 +391,7 @@ impl Wlan {
         }
         let protected = encrypt && ap.pairwise;
         let bssid = ap.bssid;
-        let seq = self.next_seq();
+        let seq = self.dp.next_data_seq();
         let (h, b) = frame::to_80211(eth, bssid, protected, seq).ok_or("frame too short")?;
         let mut flags = if protected { 0 } else { TX_ENCRYPT_DIS };
         if eapol {
@@ -432,7 +424,8 @@ impl Wlan {
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
             t += &format!("bss {} ch {} {} dBm {} {:?}\n", super::iwl_boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
         }
-        t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight, self.data_q.inflight);
+        t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight(), self.data_q.inflight());
+        t += &self.ba_text();
         t += &self.log;
         t
     }
@@ -451,7 +444,7 @@ pub fn install(t: Trans) -> Result<Mac, String> {
         ap: None,
         mgmt_q,
         data_q,
-        seq: 0,
+        dp: Default::default(),
         mgmt_in: VecDeque::new(),
         rx_eth: VecDeque::new(),
         events: VecDeque::new(),

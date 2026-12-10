@@ -16,6 +16,9 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod icmp;
+pub use icmp::{create as icmp_socket, Icmp};
+
 pub const EAGAIN: i64 = 11;
 pub const ECONNREFUSED: i64 = 111;
 pub const ENOTCONN: i64 = 107;
@@ -68,6 +71,8 @@ pub struct Sock {
     pub ns: u64,
     /// The creator carried the "internet only" barrier: it stays with the socket wherever it is passed
     guard: bool,
+    /// ICMP-Echo-Socket für `ping` (`socket/icmp.rs`); `No` bei UDP und TCP
+    pub icmp: Icmp,
 }
 
 impl Sock {
@@ -99,7 +104,13 @@ impl Sock {
             owner: crate::heap::context(),
             ns: netns::HOST,
             guard: false,
+            icmp: Icmp::No,
         }
+    }
+
+    /// A UDP socket (not an ICMP socket, which shares the datagram queue).
+    fn is_udp(&self) -> bool {
+        self.udp && self.icmp == Icmp::No
     }
 
     /// What this socket may reach: its namespace, and the barrier of its creator or of `caller`.
@@ -580,6 +591,8 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             // the answer carries the address that was asked
             send_ip_from(ns, if crate::route::own(dst) || dst[0] == 127 { dst } else { src_for(src) }, src, 1, &r);
         }
+        // an echo reply: only to the ping sockets that sent the request (`socket/icmp.rs`)
+        1 if body.len() >= 8 && body[0] == 0 && body[1] == 0 => icmp::reply_in(ns, src, &ip[..tot], body),
         17 if body.len() >= 8 => {
             let sp = u16::from_be_bytes([body[0], body[1]]);
             let dp = u16::from_be_bytes([body[2], body[3]]);
@@ -589,7 +602,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             }
             let mut ss = SOCKS.lock();
             // a socket of the frame's own namespace first, then one that went out through the barrier
-            let target = ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.ns == ns).or_else(|| ss.iter().find(|(_, s)| s.udp && s.lport == dp && s.sees(ns, src))).map(|(k, _)| *k);
+            let target = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src))).map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rip == src && s.rport == sp);
                 if !antwort && (s.ns != ns || !crate::firewall::eingehend_erlaubt(17, src, dp)) {
@@ -895,12 +908,12 @@ pub fn make_addr(ip: [u8; 4], port: u16) -> Vec<u8> {
 pub fn bind(id: usize, ip: [u8; 4], port: u16) -> i64 {
     let caller = NetView::current();
     let mut ss = SOCKS.lock();
-    let Some((udp, ns, view)) = ss.get(&id).map(|s| (s.udp, s.ns, s.view(caller))) else { return -9 };
+    let Some((udp, icmp, ns, view)) = ss.get(&id).map(|s| (s.udp, s.icmp, s.ns, s.view(caller))) else { return -9 };
     if let Err(e) = view.may_bind(ip, port) {
         return e;
     }
     // ports are taken per namespace
-    if port != 0 && ss.iter().any(|(k, s)| *k != id && s.udp == udp && s.lport == port && s.parent.is_none() && s.ns == ns) {
+    if port != 0 && ss.iter().any(|(k, s)| *k != id && s.udp == udp && s.icmp == icmp && s.lport == port && s.parent.is_none() && s.ns == ns) {
         return -EADDRINUSE;
     }
     let Some(s) = ss.get_mut(&id) else { return -9 };
@@ -1005,6 +1018,10 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
     let dev = device();
     let mut ss = SOCKS.lock();
     let Some(s) = ss.get_mut(&id) else { return -9 };
+    if s.icmp != Icmp::No {
+        drop(ss);
+        return icmp::send(id, data, to.map(|t| t.0));
+    }
     if s.udp {
         let (view, ns) = (s.view(caller), s.ns);
         give_port(&mut ss, id);
@@ -1169,7 +1186,11 @@ pub fn list() -> Vec<alloc::string::String> {
         .map(|s| {
             alloc::format!(
                 "{} {}.{}.{}.{}:{} -> {}.{}.{}.{}:{} {:?}",
-                if s.udp { "udp" } else { "tcp" },
+                match (s.icmp, s.udp) {
+                    (Icmp::No, true) => "udp",
+                    (Icmp::No, false) => "tcp",
+                    _ => "icmp",
+                },
                 s.lip[0], s.lip[1], s.lip[2], s.lip[3], s.lport, s.rip[0], s.rip[1], s.rip[2], s.rip[3], s.rport, s.st
             )
         })

@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; seit der MIC-Korrektur bf4385d4 vom 05.12. kein Verbindungsversuch am Gerät)
+Stand: 10.12.2026 · geprüft gegen `main` 6d08ca95 + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP, danach staute der Datenverkehr – 4.3h); Datenpfad-Korrektur aus 4.3h: Unit-Tests, Kernbau, QEMU/TCG (ping-Sockets), am Gerät nicht
 
 ## Zweck
 
@@ -19,6 +19,7 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
                                                      drivers/iwl_link.rs (Verbinden, Schlüssel, Abbau)
                                                      drivers/iwl_keys.rs (Gruppenschlüssel, TKIP-Empfang: Wiederholschutz, Zähler)
                                                      drivers/iwl_ht.rs   (802.11n nach der Assoziation)
+                                                     drivers/iwl_ba.rs   (Datenweg: Sendebestätigungen, Block Ack im Empfang)
                                                      drivers/iwl_trans.rs (Ringe, DMA, Befehle)
                                                      drivers/iwl_boot.rs  (Firmware-Start)
                                                      drivers/kernel/iwl   (ultar-iwl: Befehle, 802.11, RX – rein, getestet)
@@ -27,7 +28,8 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
 * **ultar-iwl** (`drivers/kernel/iwl`): Nutzlasten der Firmware-Befehle (MAC/Link/Station/PHY/Ratensteuerung/
   Warteschlangen/Schlüssel/Suche v18), 802.11-Rahmen (Bakeninhalt, Authentisierung, Assoziation,
   Ethernet ↔ QoS-Daten, SA Query), 802.11n (`ht.rs`: eigene Fähigkeiten, Werte des Zugangspunkts,
-  Ratensteuerung), Empfangsdeskriptoren und Sendeergebnisse. Die Tests prüfen gegen einen Mitschnitt
+  Ratensteuerung), Block Ack (`ba.rs`: ADDBA/DELBA, Umordnungspuffer, Freigabe der Sendeplätze),
+  Empfangsdeskriptoren, Sendeergebnisse und Block-Ack-Meldungen. Die Tests prüfen gegen einen Mitschnitt
   des Linux-Treibers mit derselben Karte und Firmware (`src/trace_data.rs`, Schlüssel durch Muster ersetzt).
 * **Kern**: `iwl_trans.rs` – Empfangsring mit Wiederverwendung der Puffer, Befehlsring, Sende-Warteschlangen
   (TFD, Bytezähler); `iwl_dev.rs`/`iwl_link.rs` – Ablauf; `genl.rs` – Controller und nl80211-Teil
@@ -49,12 +51,14 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
 | Wiederanlauf | stürzt die Firmware ab, startet der Treiber sie neu (frühestens alle 3 s, höchstens 5-mal in Folge ohne gelungene Verbindung); `netd` verbindet danach wieder |
 | Netzsuche | alle Kanäle 2,4 GHz 1–13 und 5 GHz 36–165, DFS-Kanäle nur hörend; bei bestehender Verbindung in Abschnitten (rund 8 s statt 3,5 s), Ping währenddessen 12/12 |
 | Verbinden | Authentisierung, Assoziation, Link nach den WMM-Werten des Zugangspunkts; „später erneut“ (Status 30) wird abgewartet; Anmeldung in 50–80 ms |
-| WPA2-Personal | Handschlag in `ultar-netd` über den nl80211-Kontroll-Port; CCMP-Schlüssel (paarweise und Gruppe) in der Karte. Der MIC von EAPOL-Nachricht 3 wird über die empfangenen Bytes geprüft (bf4385d4, 05.12.2026); vorher scheiterte jede Anmeldung an Zugangspunkten, die in Nachricht 3 das Feld „Key IV“ füllen. Seit der Korrektur am Gerät kein Verbindungsversuch |
+| WPA2-Personal | Handschlag in `ultar-netd` über den nl80211-Kontroll-Port; CCMP-Schlüssel (paarweise und Gruppe) in der Karte. Der MIC von EAPOL-Nachricht 3 wird über die empfangenen Bytes geprüft (bf4385d4, 05.12.2026); vorher scheiterte jede Anmeldung an Zugangspunkten, die in Nachricht 3 das Feld „Key IV“ füllen. Am Gerät belegt 10.12.2026: `Code-Craft-tech` in 2,5 s, DHCP (4.3a erledigt) |
 | WPA/WPA2 gemischt | Router-Betriebsart „WPA/WPA2-Personal“ (RSN-Element und WPA-Element): Beitritt immer über die WPA2-Hälfte – RSN, AKM PSK, paarweise nur CCMP; das Netz zählt als WPA2-Personal, Kennwort und gespeicherter Schlüssel sind dieselben. Sendet der Zugangspunkt seine Rundsendungen mit TKIP (Gruppen-Chiffre TKIP), entschlüsselt die Firmware sie mit dem TKIP-Gruppenschlüssel (nur Empfang). **Gebaut und in Tests geprüft, am Gerät noch nicht** (siehe „WPA/WPA2 gemischt“ unten) |
 | WPA3-Personal | SAE (Gruppe 19) in `ultar-netd`, Authentisierungsrahmen über nl80211 AUTHENTICATE/ASSOCIATE; AKM 8 (KDF-SHA256, AES-CMAC); geschützte Verwaltungsrahmen (BIP-CMAC-128, geschütztes Abmelden, SA Query in beide Richtungen). Mischnetze: WPA3 zuerst, sonst WPA2. Ein falsches Kennwort wird als solches gemeldet |
 | 802.11n (Wi-Fi 4) | HT-Raten mit zwei Strömen, kurzem Schutzintervall, LDPC/STBC auf 20 MHz: bis 144 Mbit/s (vom Zugangspunkt in beide Richtungen als MCS 15 gemessen). Im 5-GHz-Band 40 MHz ohne Entwickler-Datei (a51ad3d7; am Gerät geprüft 01.12.2026: Kanal 36, 300 Mbit/s); im 2,4-GHz-Band 40 MHz nur mit `/data/ultar/entwickler/wlan-40mhz`. Ohne HT-Zugangspunkt bleibt es bei 802.11a/g (54 Mbit/s) |
 | Adresse | DHCP-Client des Kerns auf `wlan0`, sobald der Port offen ist |
-| Datenverkehr | Ping über `wlan0` zum Router und ins Internet, auch nach einer Suche während der Verbindung |
+| Datenverkehr | 01./02.12.2026: Ping des Kerns über `wlan0` zum Router und ins Internet, auch nach einer Suche während der Verbindung. 10.12.2026 (c107, WPA2 an `Code-Craft-tech`): nach Anmeldung und DHCP lief die Sendewarteschlange voll (`tx refused … tx queue full`), keine Verbindung kam zustande. Ursache und Korrektur unter „Datenpfad“ (4.3h), **am Gerät nicht belegt** |
+| Block Ack (A-MPDU) | Empfang: Sitzungen des Zugangspunkts werden angenommen (Fenster bis 64, ohne A-MSDU im A-MPDU), umgeordnet wird im Kern. Senden: die Firmware bündelt selbst. Seit 4.3h, am Gerät nicht belegt |
+| ping | ICMP-Echo-Sockets wie Linux: `SOCK_DGRAM`/`IPPROTO_ICMP` für jeden Benutzer, `SOCK_RAW`/`IPPROTO_ICMP` nur für root; beide senden nur Echo-Anfragen und bekommen nur Antworten auf eigene Anfragen (`kernel/ultar-kern/src/socket/icmp.rs`). QEMU/TCG 10.12.2026 (`nettest`) |
 | Trennen und neu verbinden | Abbau in der Reihenfolge des Linux-Treibers; Beitritt über eine bestehende Verbindung; nach Neustart von `netd`; verliert der Zugangspunkt die Verbindung (verpasste Baken, Neustart des Zugangspunkts), endet sie sauber und ein gespeichertes Netz kommt von selbst zurück |
 | Einstellungen | `netd` meldet `net.wifi` = verbunden mit Netzname, Signal, Adresse, Router (Weg der Einstellungen-App) |
 | Dienst endet | schließt `netd` seinen nl80211-Socket, endet die Verbindung (wie Linux bei `SOCKET_OWNER`) |
@@ -106,6 +110,37 @@ Firmwarefehler, der Zugangspunkt meldet kein einziges „did not acknowledge aut
 abgebrochener Versuch. Die 4 fehlgeschlagenen Beitritte scheitern im Dienst, bevor der Kern einen Versuch beginnt
 (Ursache noch nicht eingegrenzt; der Test greift am Dienst vorbei in den Kern, was im Betrieb nicht vorkommt).
 
+### Datenpfad: Sendebestätigung und Block Ack
+
+Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refused (100): tx queue full`, insgesamt
+531 Pakete über `wlan0`, jede Block-Ack-Sitzung des Zugangspunkts abgelehnt.
+
+* **Ursache Senden** (Code, Abgleich mit dem Linux-Treiber `iwlmld`): die MLD-Firmware richtet das Bündeln beim
+  Senden selbst ein (in Linux `TX_AMPDU_SETUP_IN_HW`; die Station trägt `tx_ampdu_max_size`/`spacing` aus dem
+  HT-Element des Zugangspunkts). Gebündelte Rahmen bestätigt sie nicht mit `TX_RESP`, sondern mit `BA_NOTIF`
+  (0xc5, „compressed BA“ v7: je Warteschlange der TFD-Index, bis zu dem frei ist). Der Treiber wertete nur
+  `TX_RESP` aus und zählte je Meldung einen Platz herunter – gebündelte Plätze wurden nie frei, nach 254 Rahmen
+  war die Warteschlange voll. Anmeldung und DHCP gehen ungebündelt und kamen deshalb durch.
+* **Korrektur Senden**: Plätze werden wie in Linux (`iwl_pcie_reclaim`) nach dem Index der Firmware freigegeben:
+  aus `TX_RESP` die SSN hinter dem Status (frei bis ausschließlich), aus `BA_NOTIF` je TFD-Eintrag. Ein Index, der
+  vor dem Lesezeiger oder hinter dem Schreibzeiger liegt, gibt nichts frei und wird gezählt (`bad index`).
+  QoS-Datenrahmen (alle über TID 0) zählen ihre Folgenummern getrennt von den Verwaltungsrahmen (eine gemeinsame
+  Zählung ließe Lücken im Umordnungspuffer des Zugangspunkts).
+* **Block Ack im Empfang**: ADDBA-Anfragen mit „sofortiger“ Bestätigung für TID 0–7 werden angenommen, solange
+  die Verbindung HT kann; Fenster höchstens 64 (0 = 64), ohne A-MSDU im A-MPDU. Die Firmware bekommt die Sitzung mit
+  `RX_BAID_ALLOCATION_CONFIG_CMD` (Gruppe 0x5, Befehl 0x16) und nennt ihre BAID; eine ungültige oder doppelte BAID
+  wird zurückgegeben und die Anfrage abgelehnt (Status 37). Der Kern ordnet die Rahmen einer Sitzung nach dem
+  Umordnungswort des Empfangsdeskriptors (SN, NSSN, „alte SN“, Duplikat), hält höchstens zwei Fenster zurück und
+  gibt frei, wenn die Firmware `FRAME_RELEASE` (0xc3) oder `BAR_FRAME_RELEASE` (0xc2) meldet. DELBA des
+  Zugangspunkts, Abbau der Verbindung und ein neues ADDBA für dieselbe TID beenden die Sitzung; zurückgehaltene
+  Rahmen gehen dabei noch nach oben. Block-Ack-Aktionsrahmen sind bei geschützten Verwaltungsrahmen (PMF)
+  geschützt und werden nur dann angenommen.
+* **Anzeige** in `/sys/kernel/ultar/wlan` (und `/proc/ultar/wlan`):
+  `tx refused … inflight <verwaltung>/<daten>`,
+  `tx data done <n> single <n> aggregated, failed <n>, bad index <n>`,
+  `block ack tx sent <n> acked <n>; rx sessions <n> accepted <n> declined <n> ended <n>` und je Sitzung
+  `tid <t> baid <b> waiting <n> held <n> dropped <n>`.
+
 ### Eigenheiten der Karte und des Ablaufs
 
 * Schreibzeiger der Sende-Warteschlangen laufen bei 65536 um (nicht bei der Ringgröße), der Befehlsring hat
@@ -126,14 +161,17 @@ abgebrochener Versuch. Die 4 fehlgeschlagenen Beitritte scheitern im Dienst, bev
 
 * **Breite:** 40 MHz im 5-GHz-Band, im 2,4-GHz-Band nur mit der Entwickler-Datei. 80 MHz und mehr gibt es auf
   `main` nicht.
-* **Gebündelte Rahmen (A-MPDU, Block Ack):** der Treiber lehnt jede Block-Ack-Sitzung des Zugangspunkts ab
-  (`iwl_ht.rs:decline_block_ack`, `ultar-iwl` `ht.rs`); Rahmen gehen einzeln – die HT-Raten gelten, der Durchsatz
-  bleibt darunter. Das Umordnen im Empfang fehlt. A-MSDU fehlt.
+* **Gebündelte Rahmen:** Block Ack im Empfang und das Bündeln der Firmware beim Senden seit 4.3h (am Gerät nicht
+  belegt). Fenster höchstens 64; A-MSDU im A-MPDU wird nicht angeboten, einzelne A-MSDU entbündelt die Firmware.
 * **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** sind seit 05.12. auf `main` (Merge von `fix/wlan-tempo`), am Gerät ungetestet, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
 * AP-Modus, Stromsparen (Power-Save), Roaming, Hintergrundsuche fehlen; Landeskennung ist „ZZ“ statt aus der
   Plattform.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
   (`gen_iwl.rs`), obwohl der Treiber danach läuft – die Meldung ist veraltet und kein Fehler.
+* **Wiederholschutz:** die Paketnummer (PN) paarweiser CCMP-Datenrahmen prüft weder die Firmware noch der Kern; wiederholte
+  Rahmen außerhalb einer Block-Ack-Sitzung werden nicht erkannt (4.3i).
+* `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
+  nur als root; Programme wie `iputils-ping` nehmen ohne root den ping-Socket.
 * Durchsatz über TCP gezielt über `wlan0` wurde nicht gemessen; bei gestecktem Kabel ging im Test nur der Ping des
   Kerns gezielt über `wlan0`. Ob das mit der Routentabelle (`netz-ton-mehrfach.md`, N1) noch gilt, ist ungeprüft.
 * Andere Intel-Karten (AX201) sind nie gelaufen; `wlan-start` erzwingt nur den Versuch.
@@ -167,6 +205,24 @@ Ablauf für WPA/WPA2 gemischt (steht aus – am Gerät nie gelaufen):
 5. Trennen und neu verbinden, zum Repeater (reines WPA2) und zurück wechseln: kein Firmwarefehler beim Abbau
    (das Entfernen nennt dieselbe Chiffre wie das Anlegen).
 
+### Datenpfad am Gerät
+
+Nach 4.3h (Kern aus dem Zweig oder `main` nach dem Merge), am Beelink (server3) mit dem WLAN `Code-Craft-tech`,
+Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
+
+1. Beitreten (`WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech`), dann
+   `cat /sys/kernel/ultar/wlan`: `state connected`, `mode 802.11n …`.
+2. `ping -c 20 192.168.100.1` als Benutzer und als root, dann `ping -c 20 1.1.1.1`: 0 % Verlust erwartet. Geht
+   `ping` nicht, die Fehlermeldung notieren (ohne root ist ein `Operation not permitted` beim Roh-Socket richtig).
+3. Router-Webseite im Browser oder `curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.100.1/`; von .68 aus
+   `ping 192.168.100.16` und `ssh` zu Ultar, falls der Fernzugang an ist.
+4. Durchsatz: eine große Datei laden (z. B. `curl -o /dev/null -w '%{speed_download}\n' <URL>` oder
+   `iperf3 -c <.68>` / `iperf3 -c <.68> -R`, wenn vorhanden), Wert in MB/s notieren.
+5. Danach erneut `cat /sys/kernel/ultar/wlan`: `inflight` bleibt klein (nicht nahe 256), `tx refused` steigt nicht
+   mehr mit `tx queue full`, `tx data done … aggregated` > 0 (die Firmware bündelt), `bad index 0`,
+   `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT. Bleibt `aggregated` bei 0 und staut es
+   trotzdem, den Verlauf sichern – dann meldet die Firmware die Bestätigungen anders als in Linux.
+
 ### Wo es zuletzt lief
 
 * Linux: Tests von `ultar-iwl` gegen den Mitschnitt des Linux-Treibers (`src/trace_data.rs`), Tests von
@@ -175,19 +231,22 @@ Ablauf für WPA/WPA2 gemischt (steht aus – am Gerät nie gelaufen):
   Kanal 36 mit 300 Mbit/s. Beitritt direkt nach Trennen oder Suche: 44 von 48 (Test `t16`, liegt nicht im
   Repository).
 * Gerät (05.12.2026): Firmware und Netzsuche laufen; jede WPA2-Anmeldung an Zugangspunkten mit gefülltem „Key IV“
-  scheiterte, behoben in bf4385d4 – **seit der Korrektur am Gerät kein Verbindungsversuch**, der Beitritt ist
-  damit unbelegt.
+  scheiterte, behoben in bf4385d4; der Beitritt nach der Korrektur ist seit 10.12.2026 belegt (nächster Punkt).
 * WPA/WPA2 gemischt mit TKIP-Gruppenschlüssel: gebaut und in Tests geprüft, am Gerät nicht.
+* Gerät (10.12.2026, c107): WPA2 an `Code-Craft-tech` in 2,5 s, DHCP; danach staute der Datenverkehr (4.3h).
+  Korrektur: Tests von `ultar-iwl` (Block-Ack-Meldung, Umordnen, Firmware-Befehle), Kernbau, QEMU/TCG `nettest`
+  (ping-Sockets, `netz-e2e.sh`) – **am Gerät nicht belegt**.
 
 ## Offen
 
-* siehe OFFEN-PLAN 4.3a – WPA2-Beitritt am Gerät nach der MIC-Korrektur belegen.
 * siehe OFFEN-PLAN 4.3b – „4 von 48“ fehlgeschlagene Beitritte nachmessen.
 * siehe OFFEN-PLAN 4.3c – 5 GHz bevorzugen, 802.11ac mit 80 MHz (auf `main` seit 05.12., am Gerät ungetestet).
 * siehe OFFEN-PLAN 4.3d – gebündelte Rahmen (A-MPDU).
 * siehe OFFEN-PLAN 4.3e – 802.11ax/be, 160 MHz, 6 GHz.
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
+* siehe OFFEN-PLAN 4.3h – Datenverkehr staute (tx queue full): Korrektur am Gerät belegen.
+* siehe OFFEN-PLAN 4.3i – Wiederholschutz (CCMP-Paketnummer) für paarweise Datenrahmen fehlt.
 * siehe OFFEN-PLAN B4 – Testreste und Test-Zugangspunkt auf .8.
 
 ## Verlauf
@@ -196,3 +255,5 @@ Ablauf für WPA/WPA2 gemischt (steht aus – am Gerät nie gelaufen):
 * 04.12.2026: WPA/WPA2 gemischt – Anlass war ein Router, dessen RSN-Element als Gruppen-Chiffre TKIP nennt und der
   deshalb als „nicht unterstützt“ in der Liste stand.
 * 05.12.2026: MIC von EAPOL-Nachricht 3 über die empfangenen Bytes (bf4385d4).
+* 10.12.2026: Datenpfad (4.3h) – Sendeplätze nach dem Index der Firmware frei (`BA_NOTIF`, SSN aus `TX_RESP`),
+  eigene Folgenummern der Daten-TID, Block Ack im Empfang angenommen, ICMP-Echo-Sockets für `ping`.

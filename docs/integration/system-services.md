@@ -479,7 +479,7 @@ handshake and byte counters, host route removed afterwards; root). `dienstetest`
 
 - see OFFEN-PLAN 4.2a–c – Bluetooth: pair and use a keyboard/mouse on the device; idle wake-ups of `ultar-btd`;
   sound over Bluetooth (deferred, section D).
-- see OFFEN-PLAN 4.3a–g – Wi-Fi on the device (WPA2 join after the MIC fix, speed, A-MPDU, AP mode).
+- see OFFEN-PLAN 4.3b–h – Wi-Fi on the device (speed, A-MPDU, AP mode, data path after joining).
 - see OFFEN-PLAN 8.1, 8.2a–c – hotspot, several networks (N3–N6), sound T2–T6.
 - see OFFEN-PLAN 3.6 – services that run all the time, to be moved to start on demand.
 - see OFFEN-PLAN 9.9d, 9.10c–d – removable drives on the Ultar kernel (read-only mounts of the kernel).
