@@ -7,7 +7,9 @@
   var PRE = { ar: "", en: "/en", de: "/de" }[lang];
 
   // ---- first visit of "/" picks English or German from the browser (Arabic stays the default)
-  if (location.pathname === "/" && !/[?&]lang=ar/.test(location.search)) {
+  // Crawlers are never redirected: they index each language at its own address (hreflang, sitemap.xml).
+  var BOT = /bot|crawl|spider|slurp|preview|google-|bingpreview|facebookexternalhit|embedly|headless|lighthouse/i.test(navigator.userAgent || "");
+  if (!BOT && location.pathname === "/" && !/[?&]lang=ar/.test(location.search)) {
     var sameSite = false;
     try { sameSite = document.referrer && new URL(document.referrer).host === location.host; } catch (e) { sameSite = false; }
     var nav = ((navigator.languages && navigator.languages[0]) || navigator.language || "ar").slice(0, 2).toLowerCase();
