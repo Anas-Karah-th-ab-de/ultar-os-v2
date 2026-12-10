@@ -166,25 +166,14 @@ fn check_more(action: &str) -> bool {
             let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
             board_notes(&mut d, Lang::Ar);
             let uri = "files:///media/usb";
-            d.notes.post_media("USB", uri, BOARD_MS);
-            let drive = d
-                .notes
-                .list()
-                .iter()
-                .find(|n| n.actions.iter().any(|a| a.id == uri))
-                .map(|n| n.id);
+            let drive = drive_notice(&mut d, uri);
             let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
             let out = h.shell.note_action(102, 0);
             h.apply(out);
             let sent = h.take() == vec![Effect::Service(Call::NoteAction(102, "saver".into()))];
-            let Some(drive) = drive else { return false };
             let out = h.shell.note_action(drive, 0);
             h.apply(out);
-            let opened = h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.files".into(),
-                    open: Opening::uri(uri),
-                }];
+            let opened = h.take() == launch_at("org.ultar.files", uri);
             sent && opened && !h.shell.d.notes.list().iter().any(|n| n.id == drive)
         }
         a if a.starts_with("shell.") => true, // bar clicks: tests/clicks.rs

@@ -84,12 +84,7 @@ fn desk_icon() -> bool {
     let selected = h.shell.d.places.selected == Some(DeskItem::Home) && h.take().is_empty();
     let mut bg = h.background();
     h.click_background(&mut bg, home, 2);
-    selected
-        && h.take()
-            == vec![Effect::Launch {
-                app: "org.ultar.files".into(),
-                open: Opening::uri("files://home/"),
-            }]
+    selected && h.take() == launch_at("org.ultar.files", "files://home/")
 }
 
 fn check(action: &str) -> bool {
@@ -97,11 +92,7 @@ fn check(action: &str) -> bool {
         "shell.trash" => {
             let mut h = h();
             h.click_bar(Target::Trash);
-            h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.files".into(),
-                    open: Opening::uri("trash:///"),
-                }]
+            h.take() == launch_at("org.ultar.files", "trash:///")
         }
         // The overview has no button of the bar any more (UI plan §3.4): Super+Tab.
         "shell.overview" => {
@@ -431,35 +422,23 @@ fn calendar(a: &str) -> bool {
             h.click_popup(Target::Dismiss(2));
             h.shell.d.notes.list().len() == 1
         }
-        // A notification's button goes back to its sender through the service.
-        "note.action" => {
-            h.click_popup(Target::NoteAction(1, 0));
-            let sent = h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
-                && h.shell.d.notes.list().len() == 1;
-            // The shell's own notice (board: "USB drive: Open") opens Files at the drive,
-            // as its banner does; the notification service does not know its id.
-            let uri = "files:///media/usb";
-            h.shell.d.notes.post_media("USB", uri, BOARD_MS);
-            h.apply(ultar_desktop::shell::Outcome::surfaces());
-            let id = h
-                .shell
-                .d
-                .notes
-                .list()
-                .iter()
-                .find(|n| n.actions.iter().any(|a| a.id == uri))
-                .map(|n| n.id);
-            let Some(id) = id else { return false };
-            h.click_popup(Target::NoteAction(id, 0));
-            let opened = h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.files".into(),
-                    open: Opening::uri(uri),
-                }];
-            sent && opened && h.shell.d.notes.list().len() == 1 && h.shell.d.open == Open::None
-        }
+        "note.action" => note_action(&mut h),
         _ => calendar_grid(a, &mut h),
     }
+}
+
+/// A notification's button goes back to its sender through the service; the shell's own
+/// notice opens Files at the drive, as its banner does (the service does not know its id).
+fn note_action(h: &mut Harness) -> bool {
+    h.click_popup(Target::NoteAction(1, 0));
+    let sent = h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
+        && h.shell.d.notes.list().len() == 1;
+    let uri = "files:///media/usb";
+    let id = drive_notice(&mut h.shell.d, uri);
+    h.apply(ultar_desktop::shell::Outcome::surfaces());
+    h.click_popup(Target::NoteAction(id, 0));
+    let opened = h.take() == launch_at("org.ultar.files", uri);
+    sent && opened && h.shell.d.notes.list().len() == 1 && h.shell.d.open == Open::None
 }
 
 /// The month grid of the calendar sheet.
@@ -500,20 +479,17 @@ fn calendar_grid(a: &str, h: &mut Harness) -> bool {
             // No package is the Calendar app yet: shown, disabled with the reason.
             let without = disabled(h, Target::Event(42));
             h.click_popup(Target::Event(42));
-            let nothing = h.take().is_empty() && h.popup.is_some();
-            if !(without && nothing) {
+            if !without || !h.take().is_empty() || h.popup.is_none() {
                 return false;
             }
             // With the Calendar app installed, the click opens the appointment there.
-            let calendar = ultar_desktop::model::apps::installed("org.ultar.calendar");
-            h.shell.d.catalog.push(calendar);
+            h.shell
+                .d
+                .catalog
+                .push(ultar_desktop::model::apps::installed("org.ultar.calendar"));
             h.apply(ultar_desktop::shell::Outcome::surfaces());
             h.click_popup(Target::Event(42));
-            h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.calendar".into(),
-                    open: Opening::uri("calendar://event/42"),
-                }]
+            h.take() == launch_at("org.ultar.calendar", "calendar://event/42")
         }
         _ => false,
     }
