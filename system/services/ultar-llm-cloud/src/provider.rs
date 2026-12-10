@@ -350,3 +350,48 @@ mod tests {
         assert_eq!(pick_model(&[], "wanted", "haiku"), "wanted");
     }
 }
+
+/// The way to the bought helper key (`docs/PORTAL-KONTO.md`): the account server asks the large
+/// model; this device sends only the request and a short-lived ticket, never a provider's key.
+pub trait HelperWay: Send + Sync {
+    /// One answer through the account server `server` (`https://…`; plain HTTP only on this
+    /// device's loopback, as [`endpoint_ok`] allows) with `ticket`.
+    /// `Failure::Key`: the ticket ended or the function is gone.
+    fn complete(&self, server: &str, ticket: &str, ask: &Ask<'_>) -> Result<String, Failure>;
+}
+
+/// Most tokens the account server takes for one answer.
+pub const HELPER_MAX_TOKENS: u32 = 8192;
+
+/// The account server over HTTPS (`POST /v1/helper/complete`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HelperHttp;
+
+impl HelperWay for HelperHttp {
+    fn complete(&self, server: &str, ticket: &str, ask: &Ask<'_>) -> Result<String, Failure> {
+        if !endpoint_ok(server) {
+            return Err(Failure::Unreachable);
+        }
+        let body = json!({
+            "system": ask.system,
+            "prompt": ask.prompt,
+            "max_tokens": ask.tokens.clamp(1, HELPER_MAX_TOKENS),
+        });
+        let sent = ureq::post(&format!(
+            "{}/v1/helper/complete",
+            server.trim_end_matches('/')
+        ))
+        .timeout(ANSWER_WAIT)
+        .set("authorization", &format!("Bearer {ticket}"))
+        .set("content-type", "application/json")
+        .send_string(&body.to_string());
+        let reply: Value = sent
+            .map_err(|e| failure(&e))?
+            .into_json()
+            .map_err(|_| Failure::Unreachable)?;
+        reply["text"]
+            .as_str()
+            .and_then(|t| cut(t.to_owned()))
+            .ok_or(Failure::Unreachable)
+    }
+}

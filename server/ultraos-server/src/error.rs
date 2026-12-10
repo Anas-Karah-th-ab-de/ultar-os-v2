@@ -101,6 +101,12 @@ pub enum ApiError {
     PortalAlreadyLinked,
     /// The server has no portal key.
     PortalNotConfigured,
+    /// A device has as many open commands from the portal as it may have.
+    TooManyCommands,
+    /// The server has no provider for the bought helper key.
+    HelperNotConfigured,
+    /// The provider of the helper key gave no answer.
+    HelperUnavailable,
     /// Unexpected server-side failure (details are only in the server log).
     Internal,
 }
@@ -120,6 +126,9 @@ impl ApiError {
             ApiError::PortalAssertionInvalid => "portal_assertion_invalid",
             ApiError::PortalAlreadyLinked => "portal_already_linked",
             ApiError::PortalNotConfigured => "portal_not_configured",
+            ApiError::TooManyCommands => "too_many_commands",
+            ApiError::HelperNotConfigured => "helper_not_configured",
+            ApiError::HelperUnavailable => "helper_unavailable",
             ApiError::UsernameTaken => "username_taken",
             ApiError::InvalidCredentials => "invalid_credentials",
             ApiError::InvalidWireguardKey => "invalid_wireguard_key",
@@ -184,7 +193,11 @@ impl ApiError {
             }
             ApiError::PortalRequired => StatusCode::FORBIDDEN,
             ApiError::PortalAssertionInvalid => StatusCode::UNAUTHORIZED,
-            ApiError::PortalNotConfigured => StatusCode::SERVICE_UNAVAILABLE,
+            ApiError::PortalNotConfigured | ApiError::HelperNotConfigured => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+            ApiError::TooManyCommands => StatusCode::CONFLICT,
+            ApiError::HelperUnavailable => StatusCode::BAD_GATEWAY,
             ApiError::TurnNotConfigured | ApiError::VpnPoolExhausted => {
                 StatusCode::SERVICE_UNAVAILABLE
             }

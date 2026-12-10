@@ -27,7 +27,7 @@ pub const POLICY: &str = r#"
 [[rule]]
 identity = "system.accountd"
 register = ["account"]
-publish  = ["account.users", "account.state"]
+publish  = ["account.users", "account.state", "account.features"]
 call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get"]
 subscribe = ["settings.changed"]
 

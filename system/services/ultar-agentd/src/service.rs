@@ -235,7 +235,12 @@ impl AgentService {
     }
 
     fn state(&self) -> AgentState {
-        let (brain, lender) = brain::choose_with_cloud(&self.local, &self.lenders, &self.cloud);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let helper_key = self.cloud.helper_until > now;
+        let (brain, lender) =
+            brain::choose_with_cloud(&self.local, &self.lenders, &self.cloud, helper_key);
         AgentState { brain, lender }
     }
 

@@ -180,7 +180,49 @@ fn every_outcome_key_has_texts() {
         "admin.premium.off",
         "admin.published.app",
         "admin.published.release",
+        "admin.portal_status",
     ] {
         assert!(msg::text(Lang::Ar, key).is_some(), "{key}");
     }
+}
+
+#[test]
+fn portal_status_counts_who_enforcing_would_switch_off() {
+    let e = env();
+    let now = 100 * 86_400;
+    e.db.lock()
+        .execute_batch(&format!(
+            "INSERT INTO accounts(id, username, pw_hash, created) VALUES
+                 (2,'bo','h',0),(3,'cy','h',0),(4,'di','h',0);
+             UPDATE accounts SET portal_user = 'p-' || id WHERE id IN (3, 4);
+             INSERT INTO devices(account_id, device_id, state, name, created, last_seen) VALUES
+                 (1, 'a1', 1, '', 0, {recent}),
+                 (2, 'b1', 1, '', 0, {old}),
+                 (2, 'b2', 2, '', 0, {recent});
+             INSERT INTO account_features(account_id, feature, until) VALUES
+                 (3, 'helper', {later}), (4, 'helper', {old}), (3, 'vpn', {later});",
+            recent = now - 86_400,
+            old = now - 40 * 86_400,
+            later = now + 1,
+        ))
+        .unwrap();
+    let s = admin::portal_status(&e.db, now).unwrap();
+    assert_eq!(
+        s,
+        admin::PortalStatus {
+            accounts: 4,
+            linked: 2,
+            unlinked: 2,
+            unlinked_in_use: 1, // anna; bo only through a removed device or long ago
+            helper: 1,
+            open_commands: 0,
+        }
+    );
+    let out = run_words(&e, &["portal-status"]).unwrap();
+    assert_eq!((out.key, out.args.len()), ("admin.portal_status", 6));
+    assert!(
+        out.lines.contains(&"unlinked_in_use=0".to_owned()),
+        "{:?}",
+        out.lines
+    );
 }

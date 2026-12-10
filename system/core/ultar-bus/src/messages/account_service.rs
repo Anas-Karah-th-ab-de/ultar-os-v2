@@ -165,6 +165,36 @@ impl Topic for AccountState {
     const RETAINED: bool = true;
 }
 
+/// `account.features` – only the paid functions of the account (retained), for services that
+/// need to know whether one runs without seeing the account's name, number and devices
+/// (the cloud model service for the bought helper key). Empty while signed out.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AccountFeatures {
+    /// As [`AccountState::features`].
+    pub features: Vec<PaidFeature>,
+}
+
+impl AccountFeatures {
+    /// The end of the paid function `feature` (Unix seconds; 0: never bought).
+    pub fn until(&self, feature: &str) -> u64 {
+        self.features
+            .iter()
+            .filter(|f| f.feature == feature)
+            .map(|f| f.until)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+impl Message for AccountFeatures {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for AccountFeatures {
+    const TOPIC: &'static str = "account.features";
+    const RETAINED: bool = true;
+}
+
 /// Why the service refused a call.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Refusal {
@@ -269,6 +299,51 @@ pub struct DeviceRemove {
     pub device: String,
 }
 
+/// `account.helper_ticket` – a short-lived ticket for the bought helper key (`helper`, see
+/// `docs/PORTAL-KONTO.md` §Käufe). Only the cloud model service (`system.llmcloud`) may ask: with
+/// the ticket it sends the helper's requests to the account server, which asks the large model;
+/// the provider's key never comes to the device, the account token never leaves this service.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct HelperTicket {}
+
+/// Answer to [`HelperTicket`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Default)]
+pub struct HelperTicketReply {
+    /// A ticket was given (signed in, the function runs, the server offers it).
+    pub ok: bool,
+    /// Address of the account server (`https://…`).
+    pub server: String,
+    /// The ticket (never printed).
+    pub ticket: String,
+    /// It ends then (Unix seconds).
+    pub until: u64,
+}
+
+// Never printed: a ticket must not reach a log through a debug line.
+impl std::fmt::Debug for HelperTicketReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HelperTicketReply")
+            .field("ok", &self.ok)
+            .field("server", &self.server)
+            .field("until", &self.until)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Message for HelperTicket {
+    const VERSION: u16 = 1;
+}
+
+impl Message for HelperTicketReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for HelperTicket {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "helper_ticket";
+    type Reply = HelperTicketReply;
+}
+
 macro_rules! calls {
     ($($call:ident => $method:literal;)*) => {$(
         impl Message for $call {
@@ -322,6 +397,7 @@ mod tests {
             <DeviceRemove as Call>::METHOD,
             <PortalStart as Call>::METHOD,
             <PortalCancel as Call>::METHOD,
+            <HelperTicket as Call>::METHOD,
         ] {
             assert!(is_valid_segment_name(m), "{m}");
         }
@@ -336,5 +412,16 @@ mod tests {
             outcome: Ok(state.clone()),
         };
         assert_eq!(decode::<Reply>(&encode(&reply).unwrap()).unwrap(), reply);
+        let ticket = HelperTicketReply {
+            ok: true,
+            server: "https://ultar.code-craft.tech".into(),
+            ticket: "h1.1.2.geheim".into(),
+            until: 2,
+        };
+        assert_eq!(
+            decode::<HelperTicketReply>(&encode(&ticket).unwrap()).unwrap(),
+            ticket
+        );
+        assert!(!format!("{ticket:?}").contains("geheim"));
     }
 }

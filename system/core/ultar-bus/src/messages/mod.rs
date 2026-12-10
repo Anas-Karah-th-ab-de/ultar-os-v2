@@ -30,6 +30,8 @@
 //! | `display.outputs` | topic | yes | display service (`ultar-displayd`) |
 //! | `display.identify` / `display.detect` / `apply` / `keep` / `revert` | calls | – | display service (`ultar-displayd`) |
 //! | `account.state` | topic | yes | account service |
+//! | `account.features` | topic | yes | account service (only the paid functions) |
+//! | `account.helper_ticket` | call | – | account service (only for the cloud model service) |
 //! | `account.status` / `sign_in` / `sign_out` / `create` / `set_server` / `set_service` / `change_password` / `delete` / `device_sign_out` / `device_remove` | calls | – | account service |
 //! | `account.users` | topic | yes | account service (`ultar-accountd`) |
 //! | `account.users_list` / `user_create` / `user_rename` / `user_picture` / `user_password` / `user_kind` / `user_auto_login` / `user_remove` / `user_picture_get` / `session` | calls | – | account service |
@@ -242,8 +244,6 @@ mod tests {
         check_topic::<super::display_service::Outputs>();
         check_call::<super::display_service::Identify>();
         check_call::<super::display_service::Detect>();
-        check_topic::<super::account_service::AccountState>();
-        check_call::<super::account_service::SignIn>();
         check_call::<super::display_service::Apply>();
         check_call::<super::display_service::Keep>();
         check_call::<super::display_service::Revert>();
@@ -258,6 +258,14 @@ mod tests {
         check_call::<super::auth_admin::RemoveUser>();
         check_call::<super::sysdialog::AskPermission>();
         check_call::<super::sysdialog::Authenticate>();
+    }
+
+    #[test]
+    fn account_contract_names_are_valid() {
+        check_topic::<super::account_service::AccountState>();
+        check_topic::<super::account_service::AccountFeatures>();
+        check_call::<super::account_service::HelperTicket>();
+        check_call::<super::account_service::SignIn>();
     }
 
     #[test]

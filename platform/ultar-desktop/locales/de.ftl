@@ -502,6 +502,9 @@ desk.helper.needs_you.body = Das System fragt dich in seinem eigenen Fenster. Oh
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll
 volumed.low_space.body = Nur {arg0}% des Speichers sind frei. Entferne, was du nicht mehr brauchst.
+accountd.remote.ring.title = Dieses Gerät wird gesucht
+accountd.remote.ring.body = Der Besitzer lässt es über sein Kundenkonto klingeln.
+accountd.remote.message.title = Nachricht vom Besitzer dieses Geräts
 volumed.drive.title = Laufwerk „{arg0}“ verbunden
 volumed.format.done.title = Laufwerk „{arg0}“ wurde formatiert
 volumed.format.done.body = Es ist leer und bereit.

@@ -46,6 +46,7 @@ pub mod error;
 pub mod features;
 pub mod files;
 pub mod guard;
+pub mod helper;
 pub mod identity;
 pub mod mesh_binding;
 pub mod migrate;
@@ -54,6 +55,7 @@ pub mod msg;
 pub mod portal;
 pub mod pwguard;
 pub mod ratelimit;
+pub mod remote;
 pub mod search;
 pub mod server;
 pub mod signal;
@@ -104,6 +106,8 @@ pub struct Config {
     pub max_connections_per_peer: usize,
     /// Accounts through the company portal.
     pub portal: portal::PortalConfig,
+    /// The bought helper key: the provider behind it and its budgets.
+    pub helper: helper::HelperConfig,
 }
 
 impl Config {
@@ -131,6 +135,7 @@ impl Config {
             max_connections: server::DEFAULT_MAX_CONNECTIONS,
             max_connections_per_peer: server::DEFAULT_MAX_CONNECTIONS_PER_PEER,
             portal: portal::PortalConfig::default(),
+            helper: helper::HelperConfig::default(),
         }
     }
 }
@@ -169,12 +174,12 @@ pub struct AppState {
     pub trusted_proxies: Vec<ProxyNet>,
     /// Device authentication: challenges, limits, time.
     pub devices: device_auth::DeviceAuth,
-    /// Connections open at the same time.
-    pub max_connections: usize,
-    /// Connections of one client (trusted proxies exempt).
-    pub max_connections_per_peer: usize,
+    /// Connections open at the same time, and of one client (trusted proxies exempt).
+    pub connections: (usize, usize),
     /// Accounts through the company portal.
     pub portal: portal::PortalConfig,
+    /// The bought helper key.
+    pub helper: helper::Helper,
 }
 
 impl AppState {
@@ -198,9 +203,9 @@ impl AppState {
             limiter: RateLimiter::new(config.limits, clock.clone()),
             trusted_proxies: config.trusted_proxies,
             devices: device_auth::DeviceAuth::new(config.devices, clock),
-            max_connections: config.max_connections,
-            max_connections_per_peer: config.max_connections_per_peer,
+            connections: (config.max_connections, config.max_connections_per_peer),
             portal: config.portal,
+            helper: helper::Helper::new(config.helper, &config.secret),
         }))
     }
 }
@@ -215,9 +220,26 @@ async fn signal_ws(State(st): State<Arc<AppState>>, ws: WebSocketUpgrade) -> imp
         .on_upgrade(move |socket| signal::handle(socket, st))
 }
 
+/// Routes of the company portal and what it gives the devices: devices steered from the portal,
+/// the bought helper key.
+fn portal_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/v1/account/portal", post(portal::sign_in))
+        .route("/v1/portal/devices", get(portal::devices))
+        .route("/v1/portal/devices/rename", post(portal::rename))
+        .route("/v1/portal/devices/remove", post(portal::remove))
+        .route("/v1/portal/entitlements", post(portal::entitlements))
+        .route("/v1/portal/devices/command", post(remote::portal_command))
+        .route("/v1/device/commands", get(remote::device_commands))
+        .route("/v1/device/commands/done", post(remote::device_done))
+        .route("/v1/helper/ticket", post(helper::ticket))
+        .route("/v1/helper/complete", post(helper::complete))
+}
+
 /// Builds the router with all routes, the body limit and the request guard.
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
+        .merge(portal_routes())
         .route("/v1/health", get(health))
         .route("/v1/account/register", post(accounts::account_register))
         .route("/v1/account/login", post(accounts::account_login))
@@ -226,11 +248,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(accounts::account_entitlements),
         )
         .route("/v1/account/password", post(accounts::account_password))
-        .route("/v1/account/portal", post(portal::sign_in))
-        .route("/v1/portal/devices", get(portal::devices))
-        .route("/v1/portal/devices/rename", post(portal::rename))
-        .route("/v1/portal/devices/remove", post(portal::remove))
-        .route("/v1/portal/entitlements", post(portal::entitlements))
         .route("/v1/device/challenge", post(device_api::challenge))
         .route("/v1/device/register", post(device_api::register))
         .route("/v1/device/session", post(device_api::session))

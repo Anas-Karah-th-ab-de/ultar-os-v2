@@ -21,7 +21,8 @@ Crate `system/services/ultar-agentd` (Vertrag `ultar_bus::messages::agent`): `br
 
 Reihenfolge: Modell dieses Geräts (`llm.complete` über `ultar-llm-bus`) – Modell eines gekoppelten Geräts, das es
 verleiht (`mesh.think`; die Werkzeuge laufen **hier**) – Cloud-Modell als letzter Weg
-(`docs/integration/ultar-llm-cloud.md`) – kleinste Hilfe (`Minimal`: feste Befehle in Arabisch, Englisch und
+(`docs/integration/ultar-llm-cloud.md`; mit gekauftem Helfer-Schlüssel – `llmcloud.state.helper_until` in der
+Zukunft – vor dem eigenen Schlüssel der Person, angezeigt „Ultar“; vom Konto selbst sieht der Helfer nichts) – kleinste Hilfe (`Minimal`: feste Befehle in Arabisch, Englisch und
 Deutsch, `src/minimal.rs`, Wörter in `src/msg.rs`; Hilfe-Themen; Fragen und Probleme aus dem Handbuch). Ein Modell, das ausfällt oder die Antwortform
 nicht hält, hinterlässt die kleinste Hilfe, und die Antwort sagt es (`Answer::brain`). `agent.state` (gehalten)
 sagt der Oberfläche, womit gedacht wird und wer verleiht. Wie ein Modell rechnet (Prozessor, Grafikeinheit, NPU),

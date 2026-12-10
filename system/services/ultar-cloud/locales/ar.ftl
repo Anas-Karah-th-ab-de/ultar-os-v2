@@ -117,6 +117,7 @@ cloud.alert.event.recovery_started = طُلب بكلمة مرورك نقل رق�
 cloud.alert.event.recovery_cancelled = أُوقف طلب لنقل رقم.
 cloud.alert.event.recovery_finished = نُقل رقم إلى الجهاز {device} بعد انتهاء مدة الانتظار.
 cloud.alert.event.password_changed = تم تغيير كلمة مرور حسابك.
+cloud.alert.event.device_command = أُرسل أمر إلى الجهاز {device} من حساب العميل الخاص بك (رنين أو قفل أو رسالة).
 cloud.device.state.active = مسجَّل
 cloud.device.state.legacy = مسجَّل قبل اعتماد مفاتيح الأجهزة – حدِّث هذا الجهاز
 cloud.device.this_device = هذا الجهاز

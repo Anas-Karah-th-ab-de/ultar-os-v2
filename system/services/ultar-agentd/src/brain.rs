@@ -20,15 +20,23 @@ pub fn choose(local: &LlmState, lenders: &[Lender]) -> (Brain, String) {
     }
 }
 
+/// The name shown while the helper thinks with the bought helper key (a brand, the same in
+/// every language).
+pub const HELPER_KEY_NAME: &str = "Ultar";
+
 /// As [`choose`], with the last way: when neither this device nor a paired one has a
-/// model and the person entered a key, a provider's model in the internet. Never
-/// preferred over a model on the person's own devices, however small that one is.
+/// model, a large model in the internet – with the bought helper key (`helper_key`: the
+/// account's function `helper` runs; already paid, so before the person's own key) or with
+/// the key the person entered. Never preferred over a model on the person's own devices,
+/// however small that one is.
 pub fn choose_with_cloud(
     local: &LlmState,
     lenders: &[Lender],
     cloud: &CloudState,
+    helper_key: bool,
 ) -> (Brain, String) {
     match choose(local, lenders) {
+        (Brain::Minimal, _) if helper_key => (Brain::Cloud, HELPER_KEY_NAME.to_owned()),
         (Brain::Minimal, _) if cloud.configured => (Brain::Cloud, cloud.provider_name().to_owned()),
         own => own,
     }
@@ -105,16 +113,46 @@ mod tests {
         let small = local(true, ModelClass::Small);
         // no key: the smallest help, as before
         assert_eq!(
-            choose_with_cloud(&none, &[], &cloud(false)).0,
+            choose_with_cloud(&none, &[], &cloud(false), false).0,
             Brain::Minimal
         );
         assert_eq!(
-            choose_with_cloud(&none, &[], &cloud(true)),
+            choose_with_cloud(&none, &[], &cloud(true), false),
             (Brain::Cloud, "Claude".into())
         );
         // any model on the person's own devices comes first, even a small one
-        assert_eq!(choose_with_cloud(&small, &[], &cloud(true)).0, Brain::Local);
-        let lent = choose_with_cloud(&none, &[lender(ModelClass::Small)], &cloud(true));
+        assert_eq!(
+            choose_with_cloud(&small, &[], &cloud(true), false).0,
+            Brain::Local
+        );
+        let lent = choose_with_cloud(&none, &[lender(ModelClass::Small)], &cloud(true), false);
+        assert_eq!(lent.0, Brain::Mesh("desk".into()));
+    }
+
+    #[test]
+    fn the_bought_helper_key_is_the_last_way_before_the_persons_own_key() {
+        let none = local(false, ModelClass::Small);
+        let own_key = CloudState {
+            configured: true,
+            ..CloudState::default()
+        };
+        // bought, no key of one's own: the large model through the account
+        assert_eq!(
+            choose_with_cloud(&none, &[], &CloudState::default(), true),
+            (Brain::Cloud, HELPER_KEY_NAME.into())
+        );
+        // bought and an own key: the bought one (already paid)
+        assert_eq!(
+            choose_with_cloud(&none, &[], &own_key, true).1,
+            HELPER_KEY_NAME
+        );
+        // never before the person's own devices
+        let small = local(true, ModelClass::Small);
+        assert_eq!(
+            choose_with_cloud(&small, &[], &own_key, true).0,
+            Brain::Local
+        );
+        let lent = choose_with_cloud(&none, &[lender(ModelClass::Small)], &own_key, true);
         assert_eq!(lent.0, Brain::Mesh("desk".into()));
     }
 }

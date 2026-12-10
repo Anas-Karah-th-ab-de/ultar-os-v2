@@ -25,7 +25,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | Plan 5.1–5.7, 6.1–6.3 | Behebungsplan Phasen 5 und 6: Fernzugang, Helfer-Selbsterweiterung, Verbund, Audit, Rücknahme, Dienste, Firewall, Fuzzing, Reproduzierbarkeit, Init-Rechte | Sicherheitsphasen 5/6 10.12. (claude.ai/code/session_01NBpLe9xpjRJnHiwfeuwxFa) | `claude/project-thread-xyrk2o` | 10.12.2026 |
-| 10.2–10.5 | Konto/Portal fertigstellen: Helfer-Schlüssel über das Konto, Geräte aus dem Portal steuern, Ausrollen und Preise per Skript | Konto/Portal 10.12. (claude.ai/code/session_01NBpLeDKwYwSiYJgVPwNnAM) | `claude/project-thread-kk78s4` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
@@ -365,10 +364,8 @@ im Baum vorhanden, laut Fachdokument grün. Ein Crate `ultar-filesd` gibt es nic
 | # | Was | Wo | Quelle |
 |---|---|---|---|
 | 10.1 | ~~Anmeldung mit dem KM-Kundenkonto (Code/QR), ältere Konten übernehmen, „Meine Ultar-Geräte“ im Portal, Käufe (VPN/Anrufe/Helfer-Schlüssel mit Laufzeit, Apps einmalig)~~ – **gebaut 05.12.** in beiden Repos, Tests grün | Cloud | C |
-| 10.2 | **Ausrollen**: Portal mit `ULTAR_ACCOUNT_PRIVKEY`, Ultar-Server mit `ULTRAOS_PORTAL_PUBKEY`; erst die Geräte aktualisieren, dann `ULTRAOS_PORTAL_ENFORCE=1` (schaltet nicht verbundene Konten ab) | VPS: Inhaber | C |
-| 10.3 | Preise für „Ultar VPN“, „Ultar Anrufe“, „Ultar Helfer-Schlüssel“ (und Premium-Apps) im Portal-Katalog anlegen, Produkte öffentlich schalten | Portal: Inhaber | C |
-| 10.4 | Werkstatt des Helfers: Schlüssel-Funktionen nur mit `account.state` → `has_feature("helper")` anbieten (die Werkstatt gibt es noch nicht) | Cloud | C |
-| 10.5 | Geräte aus dem Portal steuern (Grundlage: Geräte-Ereignisse, Verbund) | Cloud | D |
+| 10.2 | **Ausrollen.** Vorhanden: Portal mit `ULTAR_ACCOUNT_PRIVKEY` und Ultar-Server mit `ULTRAOS_PORTAL_PUBKEY` seit 05.12. live (`ENFORCE=0`); Skript `tools/release/vps/konto-portal.sh` (`pruefen`, `einspielen`, `helfer`, `erzwingen`, `zurueck`; Ablauf mit Attrappe von `docker` geprüft 10.12.). Fehlt: Bild des Ultar-Servers mit Schema 6 und Portal mit „Steuern“ einspielen, Anbieter-Schlüssel des Helfer-Schlüssels ablegen, Geräte aktualisieren, dann `erzwingen` (lehnt ab, solange unverbundene Konten der letzten 30 Tage da sind). Nächster Schritt: `PORTAL-KONTO.md` „Ausrollen des Stands vom 10.12.2026“, Schritte 1–8 | VPS: Inhaber | C |
+| 10.3 | **Preise** für „Ultar VPN“, „Ultar Anrufe“, „Ultar Helfer-Schlüssel“ festlegen und Produkte öffentlich schalten. Vorhanden: `konto-portal.sh preis <vpn\|anrufe\|helfer> <monat\|jahr> <Euro>` und `oeffentlich` (nur Produkte mit Preis), gegen eine Portal-Datenbank aus allen Migrationen geprüft 10.12. Fehlt: die Beträge (Inhaber); Premium-Apps weiter im Portal-Katalog | Portal: Inhaber | C |
 
 ### 11. Apps: Lücken aus der Funktionsprüfung (APP-1, 10.12.2026)
 Alle Apps am 10.12. gegen `main` 66d11fd0 Funktion für Funktion geprüft (288 Funktionen; Einzelheiten und Testnamen im
@@ -510,6 +507,8 @@ Zu Punkten dieses Abschnitts gehören in den Fachdokumenten:
 
 | # | Was | Beleg |
 |---|---|---|
+| 10.5 | Geräte aus dem Portal steuern: nur Klingeln, Sperren, Nachricht (kein Löschen/Orten/Programmstart); Ultar-Server Schema 6 (`remote.rs`, 24 h gültig, ≤ 5 offen, Sicherheitshinweis `device_command`), Gerät fragt jede Minute (`ultar-accountd` → `lock.lock`/`notify.post`), Portal: Knopf „Steuern“ mit Zustand der letzten Befehle (`PORTAL-KONTO.md`) | Linux 10.12.2026: `ultraos-server` 166 + `portal_remote` 4 + `migration` 5 Tests, `ultar-accountd` 52, codecraft-platform `tests/ultar_link.rs` 3 + `command_ok`; nicht ausgerollt (10.2) |
+| 10.4 | Helfer-Schlüssel: der gekaufte Schlüssel wirkt – Anbieter-Schlüssel bleibt auf dem Ultar-Server (`/v1/helper/ticket` + `/complete`, Ticket ≤ 1 h, 120/h je Konto), `ultar-llm-cloud` holt Tickets über `account.helper_ticket` und sieht nur `account.features`; der Helfer wählt „Ultar“ nach eigenem Gerät und Verbund (`llmcloud.state.helper_until`); die Werkstatt liest dasselbe Feld, sobald es W3 gibt (11.13) | Linux 10.12.2026: `ultar-llm-cloud` Prozess-Test (Ticket ersetzt, kein `x-api-key`, nach Ende nichts mehr), `ultar-agentd` 76 + Bänke, `portal_remote` (Budget, ohne Anbieter `helper_not_configured`); nicht ausgerollt (10.2) |
 | 4.3g | WLAN beim Binden: statt `FEHLER … W1a … folgt` meldet der Kern `wartet: WLAN recognised, starts with its firmware after mounting` (`driver::DEFERRED`, kein Fehler) | Code 10.12.2026 (Kernbau) |
 | 4.20 | SMBus: `gen_smbus::lies` hält `BUS.lock()` über den ganzen Zugriff | Code 10.12.2026 (Kernbau) |
 | B17 / 4.16 (Teil) | `platform/ultar-wm` entfernt (ungenutzt, 20 `unsafe`, 9 offene Merkzettel), mit Paketskript, Workflow und `desktop.toml`; entschieden nach Sicherheit (Daueranweisung des Inhabers) | `cargo metadata --locked` 10.12.2026 |
