@@ -126,6 +126,9 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   path as the caller's view names it); with none found the test prints the log size, the number of `[exec]` lines
   and the first one, or why `/proc/ultar/protokoll` could not be read (Beelink 10.12.2026: "0 lines" with the lines
   in the log – cause not yet known, the next device run names it). The check itself is unchanged (≥ 40, none torn).
+- A listening Unix socket renamed into place (how `ultar-tor` makes its sockets) became an empty regular file
+  and its listener stayed under the old name. `rename` now moves a socket node with its listener
+  (`syscall.rs` `rename_socket`); `weckertest` checks it (QEMU 10.12.2026: 1 failure without, none with).
 - A byte for the serial line was dropped after ~100 000 status reads when the emulator held the transmitter; the
   wait is 20× longer now.
 - `geraete-hotplug.py` stopped QEMU 5 s after the start of the verdict line, whether the line had arrived or not.

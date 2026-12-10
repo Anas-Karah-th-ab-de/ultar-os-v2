@@ -48,7 +48,8 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     let obj = Arc::new(MemObj::from_source(layout.size, alloc::boxed::Box::new(move |first, pages| read(mount, &runs, first, pages)))?);
     let mut open = OPEN.lock();
     open.retain(|_, o| o.strong_count() > 0);
-    open.insert(String::from(path), Arc::downgrade(&obj));
+    // shared table: its nodes belong to the kernel, not to the caller's group (OFFEN-PLAN 3.24)
+    crate::heap::kernel(|| open.insert(String::from(path), Arc::downgrade(&obj)));
     Some(obj)
 }
 

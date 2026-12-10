@@ -2061,6 +2061,12 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
         fs::unlink(&ol.host);
         return 0;
     }
+    // a socket node moves as a node, with its listener: copying its (empty) bytes made a regular file
+    // nobody could connect to, in the way of the next bind (the browser's engine socket, Beelink
+    // 10.12.2026: "entity already exists" on its second start)
+    if matches!(crate::perm::of(&ol.host), Some(a) if a.mode & crate::perm::S_IFMT == crate::perm::S_IFSOCK) {
+        return rename_socket(&ol.host, &nl.host);
+    }
     // a directory: an empty one moves (a new empty directory with its mode and owner, the old one
     // removed – how dpkg puts every new directory in place); one with entries is not moved by copying
     // one file's bytes: the caller copies the tree and removes the old one, as across file systems
@@ -2083,6 +2089,40 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
         return -EROFS;
     }
     crate::ofile::renamed(&o, &n);
+    0
+}
+
+/// `rename` of a socket node (checks done by the caller): the node goes to the RAM layer at `new`
+/// with its type, mode and owner, a listener bound at `old` is reached at `new` from now on.
+fn rename_socket(old: &str, new: &str) -> i64 {
+    if old == new {
+        return 0;
+    }
+    match fs::stat(new) {
+        Some((1, _)) => return -EISDIR,
+        Some(_) => {
+            if !fs::unlink(new) {
+                return -EROFS;
+            }
+            crate::perm::forget(new);
+        }
+        None => {}
+    }
+    if !crate::isolation::tmpfs::store(new, Arc::new(Vec::new())) {
+        return -ENOSPC;
+    }
+    crate::perm::moved(old, new);
+    fs::unlink(old);
+    // the list is locked before a socket (as everywhere)
+    let mut list = UNIX_LISTEN.lock();
+    for (path, sock, _) in list.iter_mut().filter(|(p, _, _)| p == old) {
+        crate::heap::kernel(|| *path = String::from(new));
+        if let Some(sock) = sock.upgrade() {
+            if let proc::UnixState::Listening(at, _) = &mut *sock.lock() {
+                crate::heap::kernel(|| *at = String::from(new));
+            }
+        }
+    }
     0
 }
 

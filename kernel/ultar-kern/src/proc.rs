@@ -827,7 +827,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// `run_all` wartet nicht auf ihn und seine Nachkommen.
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM)?;
-    HINTERGRUND.lock().push(pid);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
     Ok(pid)
 }
 
