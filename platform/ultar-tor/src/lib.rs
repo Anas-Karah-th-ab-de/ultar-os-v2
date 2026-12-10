@@ -85,7 +85,15 @@ impl Tor {
             .enable_all()
             .thread_name("ultar-tor")
             .build()?;
-        let config = TorClientConfigBuilder::from_directories(dir.join("state"), dir.join("cache"))
+        let mut builder =
+            TorClientConfigBuilder::from_directories(dir.join("state"), dir.join("cache"));
+        // Each app runs as a user of its own that has no entry in a passwd or group database
+        // (none is in its cell): the default trust of a group named like the user looked one up
+        // and stopped Tor ("Error accessing passwd/group databases", OFFEN-PLAN 7.20, Beelink
+        // 10.12.2026). No group is trusted: group-accessible files count as world-accessible,
+        // stricter than before, and no lookup is needed.
+        builder.storage().permissions().trust_no_group_id();
+        let config = builder
             .build()
             .map_err(|e| std::io::Error::other(e.to_string()))?;
         let secret = (user.clone(), password.clone());

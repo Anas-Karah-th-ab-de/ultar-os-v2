@@ -164,7 +164,9 @@ pub fn run() {
             Some(path) => {
                 zwischenstand(p);
                 kprintln!("[test] Programm {p}:");
-                let argv = args.into_iter().map(String::from).collect();
+                // argv[0] is where the program lies: on a test medium that is /boot/efi/bin, and a
+                // program that starts itself again (spawntest) needs it (SPAWNTEST on the Beelink)
+                let argv = core::iter::once(path.clone()).chain(args.into_iter().skip(1).map(String::from)).collect();
                 match crate::proc::spawn(&path, argv, vec![String::from("PATH=/bin")]) {
                     Ok(_) => crate::proc::run_all(),
                     Err(e) => kprintln!("  Fehler: {e}"),

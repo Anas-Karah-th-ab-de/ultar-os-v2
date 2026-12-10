@@ -45,7 +45,7 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
 | Teil | Stand |
 |---|---|
 | Start | geprüfte Karten („Wi-Fi 7 BE200“) starten von selbst; `/data/ultar/entwickler/wlan-aus` schaltet ab, `wlan-start` erzwingt den Start anderer Intel-Karten |
-| Firmware-Start | Firmware `iwlwifi-gl-c0-fm-c0-c107`, eingebettetes PNVM, INIT_COMPLETE, NVM (2×2), MAC aus den CSR |
+| Firmware-Start | Firmware `iwlwifi-gl-c0-fm-c0-c107`, eingebettetes PNVM, INIT_COMPLETE, NVM (2×2), MAC aus den CSR. Wahl der Datei (Treiber `gen_iwl.rs` und `tools/vm/intel-firmware.sh` gleich): Kernversion `-cNNN` vor API-Nummer, höchstens `c107` (`IWL_CORE_MAX`, der geprüfte Stand); mit `-101.ucode` stürzte die Firmware am Beelink ab (`fw-error lmac 0x71`, 10.12.2026), weil das Skript die `cNNN`-Namen übersprang. Behoben 10.12.2026, Host-Probe des Skripts (101/98/c107/c110 → c107); am Gerät noch nicht belegt |
 | Wiederanlauf | stürzt die Firmware ab, startet der Treiber sie neu (frühestens alle 3 s, höchstens 5-mal in Folge ohne gelungene Verbindung); `netd` verbindet danach wieder |
 | Netzsuche | alle Kanäle 2,4 GHz 1–13 und 5 GHz 36–165, DFS-Kanäle nur hörend; bei bestehender Verbindung in Abschnitten (rund 8 s statt 3,5 s), Ping währenddessen 12/12 |
 | Verbinden | Authentisierung, Assoziation, Link nach den WMM-Werten des Zugangspunkts; „später erneut“ (Status 30) wird abgewartet; Anmeldung in 50–80 ms |

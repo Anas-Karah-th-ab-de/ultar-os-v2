@@ -225,13 +225,20 @@ fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
     n
 }
 
-/// Die neueste passende `.ucode` (höchste API-Nummer im Namen) und ihr Inhalt.
+/// Newest core release (`-cNNN.ucode`) the driver is built and checked against; a newer one is
+/// not taken (`tools/vm/intel-firmware.sh` IWL_CORE_MAX, docs/integration/wlan.md).
+const IWL_CORE_MAX: u32 = 107;
+
+/// Die neueste passende `.ucode` (Kernversion `cNNN` bis [`IWL_CORE_MAX`] vor API-Nummer) und ihr Inhalt.
 fn firmware(prefix: &str) -> Option<(String, alloc::sync::Arc<Vec<u8>>)> {
-    let api = |n: &String| {
+    let api = |n: &String| -> Option<u32> {
         let v = n.rsplit('-').next().unwrap_or("").trim_end_matches(".ucode");
-        v.strip_prefix('c').and_then(|x| x.parse::<u32>().ok()).map(|x| x + 1000).or_else(|| v.parse().ok()).unwrap_or(0)
+        match v.strip_prefix('c') {
+            Some(core) => core.parse::<u32>().ok().filter(|c| *c <= IWL_CORE_MAX).map(|c| c + 1000),
+            None => v.parse().ok(),
+        }
     };
-    let best = list_firmware(prefix, ".ucode").into_iter().max_by_key(api)?;
+    let best = list_firmware(prefix, ".ucode").into_iter().filter(|n| api(n).is_some()).max_by_key(|n| api(n))?;
     let path = format!("/lib/firmware/{best}");
     crate::fs::read_all(&path).map(|d| (path, d))
 }

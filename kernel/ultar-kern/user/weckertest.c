@@ -355,17 +355,29 @@ static void console_lines(void) {
     if (fd >= 0) {
         if (write(fd, "kein ELF, nur Text\n", 19) != 19) fails++;
         close(fd);
+    } else {
+        say("--     Konsole: %s nicht angelegt (%s)\n", bad, strerror(errno));
     }
     pid_t kids[4];
     for (int k = 0; k < 4; k++) {
         kids[k] = fork();
         if (kids[k] == 0) {
             char *av[] = {(char *)bad, NULL};
-            for (int i = 0; i < 40; i++) execve(bad, av, environ);
-            _exit(0);
+            int e = 0;
+            for (int i = 0; i < 40; i++) {
+                execve(bad, av, environ);
+                e = errno;
+            }
+            _exit(e & 0xff); /* the errno of the refused exec: ENOEXEC (8) is the case looked for */
         }
     }
-    for (int k = 0; k < 4; k++) waitpid(kids[k], NULL, 0);
+    for (int k = 0; k < 4; k++) {
+        int st = 0;
+        waitpid(kids[k], &st, 0);
+        /* only the kernel's ENOEXEC path prints the line; another refusal (not found, no right to
+         * execute here) leaves nothing to check - said, so a device log shows which (Beelink remote test 10.12.2026: 0 lines) */
+        if (WIFEXITED(st) && WEXITSTATUS(st) != ENOEXEC) say("--     Konsole: execve abgelehnt mit %s statt ENOEXEC\n", strerror(WEXITSTATUS(st)));
+    }
     unlink(bad);
     static char log[65536 * 2];
     int lf = open("/proc/ultar/protokoll", O_RDONLY);
