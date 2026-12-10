@@ -61,6 +61,12 @@ pub fn emit(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)
 }
 
 fn emit_inner(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {
+    // the messages stay in the shared history and the listeners' queues: kernel memory, whoever
+    // caused the event (OFFEN-PLAN 3.24)
+    crate::heap::kernel(|| emit_charged(action, devpath, subsystem, vars));
+}
+
+fn emit_charged(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {
     // numbers are given out under the list's lock: listeners see them in order
     let mut list = LISTENERS.lock();
     let n = SEQNUM.fetch_add(1, Ordering::SeqCst) + 1;

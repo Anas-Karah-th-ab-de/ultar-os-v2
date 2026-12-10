@@ -60,7 +60,9 @@ pub fn sys_flock(fd: u64, op: u64) -> i64 {
                         return -ENOLCK;
                     }
                 }
-                locks.insert(path, me);
+                // the table is shared by all processes: its nodes belong to the kernel (GRENZTEST
+                // OFFEN-PLAN 3.24: a node grown in a cell stayed charged to the removed cell)
+                crate::heap::kernel(|| locks.insert(path, me));
                 0
             }
         },

@@ -829,7 +829,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// gets `Rights::DEVELOPER`, not every right).
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights) -> Result<u64, String> {
     let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights)?;
-    HINTERGRUND.lock().push(pid);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
     Ok(pid)
 }
 
