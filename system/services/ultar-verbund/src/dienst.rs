@@ -299,21 +299,7 @@ impl Dienst {
         }
         let erwartet = koppel_mac(&kc.code, partner_pk, &self.ich.oeffentlich);
         if erwartet != mac {
-            kc.fehlversuche += 1;
-            // the count must hold: written beside and renamed (the code file may be the root CLI's
-            // in this service's own folder); a code whose failures cannot be counted is dropped
-            let tmp = p.with_extension("json.neu");
-            let gezaehlt = kc.fehlversuche < 5
-                && std::fs::write(&tmp, serde_json::to_vec(&kc).unwrap()).is_ok()
-                && std::fs::rename(&tmp, &p).is_ok();
-            if !gezaehlt {
-                let _ = std::fs::remove_file(&p);
-                log(if kc.fehlversuche >= 5 {
-                    "kopplung: zu viele Fehlversuche – Code verworfen"
-                } else {
-                    "kopplung: Fehlversuch nicht speicherbar – Code verworfen"
-                });
-            }
+            fehlversuch(&p, &mut kc);
             return Nachricht::Fehler {
                 text: "falscher Code".into(),
             };
@@ -983,4 +969,25 @@ pub fn ohne_netz(cmd: &mut Command) {
     // Netz-Gruppe (47900) gegen die eigene Gruppe des Benutzers tauschen
     #[cfg(target_os = "linux")]
     ultar_hal_linux::process::child_drop_group(cmd, 47900);
+}
+
+/// Counts a wrong pairing code. The count must hold: it is written beside and renamed (the code
+/// file may be the root CLI's in this service's own folder); a code whose failures cannot be
+/// counted is dropped, as is one with five failures.
+fn fehlversuch(p: &std::path::Path, kc: &mut KoppelCode) {
+    kc.fehlversuche += 1;
+    let tmp = p.with_extension("json.neu");
+    let gezaehlt = kc.fehlversuche < 5
+        && serde_json::to_vec(&kc)
+            .ok()
+            .is_some_and(|daten| std::fs::write(&tmp, daten).is_ok())
+        && std::fs::rename(&tmp, p).is_ok();
+    if !gezaehlt {
+        let _ = std::fs::remove_file(p);
+        log(if kc.fehlversuche >= 5 {
+            "kopplung: zu viele Fehlversuche – Code verworfen"
+        } else {
+            "kopplung: Fehlversuch nicht speicherbar – Code verworfen"
+        });
+    }
 }
