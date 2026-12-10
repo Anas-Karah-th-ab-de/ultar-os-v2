@@ -384,7 +384,7 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
 * `ultar-mesh/tests/files_gate.rs` (5), two devices with real brokers and the launcher's real code: the file
   the person chose in Files arrives; the mesh naming a place, an activity with a file, another service's
   ticket send nothing; a ticket is good once.
-* `ultar-files`: `tests/send.rs` (4 since 2026-12-10; one goes through click, secondary click and the keys of
+* `ultar-files`: `tests/send.rs` (5 since 2026-12-10; one goes through click, secondary click and the keys of
   the open menu to "Send to device ▸ phone", one checks the entry's words in ar/en/de) and one unit test of the
   device list. `ultar-busd` `policy_tests.rs`:
   who may make, redeem and pass on a ticket. `cargo test -p ultar-mesh -p ultar-agentd`: green.

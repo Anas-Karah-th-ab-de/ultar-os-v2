@@ -106,12 +106,34 @@ fn menu_key(app: &mut App, key: Key) {
     app.ui.layout();
 }
 
-/// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
-/// paired devices; a click selects the file, the secondary click opens the menu, the keys
-/// go to the entry and into its submenu, and Enter offers the file to the device chosen.
+/// The ids in the submenu of `entry` ("Send to device ▸") of the menu `shown`.
+fn submenu_ids(shown: &[MenuItem], entry: u32) -> Vec<u32> {
+    let send = shown.iter().find(|i| i.id == entry).expect("the entry");
+    let submenu = send.submenu.as_ref().expect("its submenu");
+    submenu.items.iter().map(|i| i.id).collect()
+}
+
+/// With the menu `shown` open: the keys go down to `entry`, Enter opens its submenu on the
+/// first device, `down` more steps, Enter chooses.
+fn choose_by_keys(app: &mut App, shown: &[MenuItem], entry: u32, down: usize) {
+    let steps = shown
+        .iter()
+        .filter(|i| !i.disabled)
+        .position(|i| i.id == entry)
+        .expect("the entry can be reached");
+    for _ in 0..=steps {
+        menu_key(app, Key::ArrowDown);
+    }
+    menu_key(app, Key::Enter);
+    for _ in 0..down {
+        menu_key(app, Key::ArrowDown);
+    }
+    menu_key(app, Key::Enter);
+}
+
 /// No device, several items, a folder: no entry – nothing in the menu that does nothing.
 #[test]
-fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
+fn the_entry_is_there_only_for_one_file_while_a_device_is_there() {
     let root = root();
     let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
     let entry = Command::SendToDevice.id();
@@ -122,28 +144,32 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     );
     fake.borrow_mut().mesh_devices = vec![pc(), phone()];
     app.poll().unwrap();
+    assert_eq!(
+        submenu_ids(&menu(&app), entry),
+        [SEND_TARGET, SEND_TARGET + 1]
+    );
     for selected in [vec!["b.txt", "c.txt"], vec!["sub"]] {
         app.state.selected = selected.into_iter().map(str::to_owned).collect();
         assert!(!menu(&app).iter().any(|i| i.id == entry));
     }
-    app.state.selected.clear();
-    app.rebuild().unwrap();
+}
+
+/// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
+/// paired devices; a click selects the file, the secondary click opens the menu, the keys
+/// go to the entry and into its submenu, and Enter offers the file to the device chosen.
+#[test]
+fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
+    let root = root();
+    let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
+    let entry = Command::SendToDevice.id();
+    fake.borrow_mut().mesh_devices = vec![pc(), phone()];
+    app.poll().unwrap();
 
     // the person's way: click the file, open its menu, go to the entry, choose the phone
     let file = node(&app, &Target::Item("b.txt".into()));
     click(&mut app, file);
     assert_eq!(app.state.selected, ["b.txt"]);
     let shown = menu(&app);
-    let send = shown.iter().find(|i| i.id == entry).expect("the entry");
-    let names: Vec<_> = send
-        .submenu
-        .as_ref()
-        .unwrap()
-        .items
-        .iter()
-        .map(|i| i.id)
-        .collect();
-    assert_eq!(names, [SEND_TARGET, SEND_TARGET + 1]);
     click_with(
         &mut app,
         file,
@@ -155,17 +181,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
         Some(file),
         "the menu of the file is open"
     );
-    let steps = shown
-        .iter()
-        .filter(|i| !i.disabled)
-        .position(|i| i.id == entry)
-        .unwrap();
-    for _ in 0..=steps {
-        menu_key(&mut app, Key::ArrowDown);
-    }
-    menu_key(&mut app, Key::Enter); // opens the submenu on its first device
-    menu_key(&mut app, Key::ArrowDown);
-    menu_key(&mut app, Key::Enter);
+    choose_by_keys(&mut app, &shown, entry, 1);
     assert_eq!(app.ui.menu_owner(), None, "the menu closed");
     assert_eq!(
         fake.borrow().sent,
