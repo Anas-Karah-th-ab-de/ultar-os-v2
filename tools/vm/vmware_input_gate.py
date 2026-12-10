@@ -100,6 +100,18 @@ def work(vm):
 APPS = ["settings", "files", "store", "phone", "browser"]
 
 
+def _system_apps():
+    """The launcher ids of the image's system apps (tools/vm/system-apps.sh, the list make-vmware.sh installs)."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "tools", "vm", "system-apps.sh"), encoding="utf-8") as f:
+        line = re.search(r'^  SYSTEM_APPS="(.*)"$', f.read(), re.M).group(1)
+    return [entry.split(":", 1)[0] for entry in line.split("|")]
+
+
+# every system app is installed at every start (its step app-<id>), not only the ones the steps open
+INSTALLED = _system_apps()
+
+
 def bar_positions(screen):
     """Start and the pinned apps, found from the brand mark on the bar (never assumed). The centre
     group is centred on the screen (view/bar.rs: the side groups share the free room), so the tile
@@ -1435,15 +1447,15 @@ def network_pages(vm, m, pos):
 
 
 def installed(vm, m, seconds):
-    """Waits until ultar-init reported every app installation as ended with code 0."""
-    want = [re.compile(rb"\] exit app-" + a.encode() + rb" pid=\d+ code=0 ") for a in APPS]
+    """Waits until ultar-init reported the installation of every system app as ended with code 0."""
+    want = [re.compile(rb"\] exit app-" + a.encode() + rb" pid=\d+ code=0 ") for a in INSTALLED]
     end = time.time() + seconds
     while time.time() < end:
         if all(r.search(vm.buf) for r in want):
             return True
         if not vm.pump(1):
             break
-    missing = [a for a, r in zip(APPS, want) if not r.search(vm.buf)]
+    missing = [a for a, r in zip(INSTALLED, want) if not r.search(vm.buf)]
     log(f"apps not installed: {missing}")
     return False
 
