@@ -304,9 +304,10 @@ def d_road(lang):
     c.parts.append(f'<rect class="track" x="{c.x(px, pw):.1f}" y="{py}" width="{pw}" height="10" rx="5"/>')
     c.parts.append(f'<rect class="bar hi" x="{c.x(px, pw * 0.6):.1f}" y="{py}" width="{pw * 0.6:.1f}" height="10" rx="5"/>')
     c.text(px, py - 9, L("نحن هنا: 6 من 10", "We are here: 6 of 10", "Wir sind hier: 6 von 10"), "s g", "start")
-    c.text(W / 2, H - 14, L("تقييم 2026-12-09 مقابل main ‏(a74941cb0)؛ اختبارات العتاد لم تُجرَ بعد ولا تُحتسب ناجحة أبداً",
-                           "Assessment 2026-12-09 against main (a74941cb0); hardware tests have not run and never count as passed",
-                           "Bewertung 09.12.2026 gegen main (a74941cb0); Hardware-Tests sind nicht gelaufen und gelten nie als bestanden"), "s mu")
+    c.text(12 + bw + gap + 20, py - 9, L("بدأ في 2026-12-10", "Started 2026-12-10", "Begonnen am 10.12.2026"), "s", "start")
+    c.text(W / 2, H - 14, L("تقييم 2026-12-09 مقابل main ‏(a74941cb0)؛ فحص العتاد بدأ في 2026-12-10 ولا يدخل في هذه الدرجة",
+                           "Assessment 2026-12-09 against main (a74941cb0); the hardware check began on 2026-12-10 and does not count here",
+                           "Bewertung 09.12.2026 gegen main (a74941cb0); die Hardware-Prüfung begann am 10.12.2026 und zählt hier nicht mit"), "s mu")
     return c.svg()
 
 

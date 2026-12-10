@@ -31,7 +31,7 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
   CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
 - **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
   6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
-- **Ruhig im Leerlauf** (am Gerät, 05.12.2026). Der Kern ruht rund 97 % der Zeit über 16 Kerne.
+- **Ruhig im Leerlauf** (am Gerät, 10.12.2026). Der Kern ruht 99,6 % der Zeit über 16 Kerne.
 - **Arabisch als Ausgangssprache** (CI). Sechs Mehrzahlformen, Hijri-Datum, Suche ohne Vokalzeichen; Englisch und
   Deutsch folgen.
 - **Reproduzierbare Bauten** (CI). Kern, Lader und 75 Programme entstehen bitgleich.
@@ -41,8 +41,11 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 | Wert | Was | Beleg |
 |---|---|---|
 | 0,6 s | Kern bereit im Emulator, Median 582 ms aus 19 Starts | CI auf main `00bd4a8a`, 09.12.2026 |
-| unter 4 s | Kern bereit am Beelink GTi15 Ultra, Sperrbildschirm nach ~5 s | am Gerät, 30.11.2026 |
-| ≈ 97 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 05.12.2026 |
+| 2,4–2,8 s | Kern bereit am Beelink GTi15 Ultra, mit DMA-Schutz für jedes Gerät (fünf Starts) | am Gerät, 10.12.2026 |
+| 99,6 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 10.12.2026 |
+| 0 DMA-Fehler | 31 Geräte je in eigener Domäne, Unterbrechungs-Umleitung an, auch unter Last | am Gerät, 10.12.2026 |
+| 2000 MiB | in eine Datei geschrieben; 1,1-GiB-Datei über Neustarts unverändert | am Gerät, 10.12.2026 |
+| 14 von 15 | System-Apps starten (der Browser scheiterte am Tor-Start, Behebung gebaut) | am Gerät, 10.12.2026 |
 | 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
 | ≈ 7 200 | automatische Tests, zehn CI-Aufträge je Änderung | CI, Dezember 2026 |
 | 18,1 Token/s | eigener Rechenweg `ultar-infer`, Qwen3.6 35B (llama.cpp: 14,7–16,1; mit MTP 22–32); noch nicht im System | unter Linux, 05.12.2026 |
@@ -66,7 +69,9 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 ## Ehrlich: wo andere heute noch vorne sind
 
 - Hardware: Ultar läuft auf zwei Testrechnern und in virtuellen Maschinen, die anderen auf Millionen Geräten.
-- WLAN-Verbindung, Bluetooth-Tastatur und -Maus, Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
+- WLAN: Anmeldung mit WPA2 und DHCP am Gerät belegt, Daten fließen darüber noch nicht. Bluetooth-Tastatur und -Maus,
+  Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
+- Das Kabelnetz am Beelink verbindet bisher nur mit 100 Mbit/s statt 10 Gbit/s.
 - Der Store ist klein; Android-Apps bisher nur im Emulator.
 - Treiber laufen wie bei Linux und Windows im Kern; Ultar schottet bisher nur ihren Speicherzugriff ab (IOMMU).
 
@@ -75,7 +80,9 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 **Pre-Production, 6 von 10** (Software, Bewertung 09.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
 Sicherheitsarchitektur 8 · Technische Reife 7 · Nachgewiesene Sicherheit 6,5 · Produktreife 5,5 ·
 Sicherheit für Produktion 4,5. Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
-Noch offen: unabhängige Sicherheitsprüfung von außen und die Abnahme auf echter Hardware.
+Hardware: erste Prüfung am Beelink am 10.12.2026 – Start, DMA-Schutz, Kern-Schutz, Anzeige, Netz, WLAN-Anmeldung,
+Dateien und 14 von 15 Apps belegt; Secure Boot an, Installation, Update, Eingabe, Ton und Verbund am Gerät noch offen.
+Noch offen außerdem: unabhängige Sicherheitsprüfung von außen.
 
 ## Ziele (noch nicht erreicht)
 
