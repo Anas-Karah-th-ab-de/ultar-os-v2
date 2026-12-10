@@ -53,6 +53,13 @@ impl Mode {
 pub enum Wish {
     /// Put this text on the clipboard.
     Copy(String),
+    /// Start `app` (launcher id) to open `uri` (a shot of the gallery).
+    Open {
+        /// Images for a photo, Media for a video.
+        app: &'static str,
+        /// The shot's `files://` address.
+        uri: String,
+    },
 }
 
 /// What the line beside the buttons says.
@@ -92,6 +99,11 @@ pub(crate) struct Nodes {
     pub(crate) auto: Option<NodeId>,
     pub(crate) copy: Option<NodeId>,
     pub(crate) note: Option<NodeId>,
+    /// The gallery: its button, the newest shot in the bar, "Back to camera", the tiles.
+    pub(crate) gallery: Option<NodeId>,
+    pub(crate) last: Option<NodeId>,
+    pub(crate) back: Option<NodeId>,
+    pub(crate) items: Vec<NodeId>,
 }
 
 /// A recording that runs.
@@ -133,6 +145,7 @@ pub struct CameraApp {
     pub(crate) nodes: Nodes,
     pub(crate) rec: Option<Recording>,
     pub(crate) wish: Option<Wish>,
+    pub(crate) shots: crate::app_gallery::Shots,
 }
 
 /// A bar of controls above or below the picture.
@@ -194,7 +207,9 @@ impl CameraApp {
             nodes: Nodes::default(),
             rec: None,
             wish: None,
+            shots: crate::app_gallery::Shots::default(),
         };
+        app.shots.refresh(&app.places, false);
         app.rebuild()?;
         Ok(app)
     }
@@ -281,6 +296,7 @@ impl CameraApp {
 
     fn build_bottom(&mut self) -> Result<(), UiError> {
         let row = bar(&mut self.ui)?;
+        self.build_last(row)?;
         let note = Text::new(self.notice_label());
         self.nodes.note = Some(self.ui.add_sized(row, note, Sizing::grow(1))?);
         if self.fault.is_some() {
@@ -325,6 +341,9 @@ impl CameraApp {
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
+        if self.shots.open {
+            return self.build_gallery();
+        }
         self.build_top()?;
         let root = self.ui.root();
         match self.fault {
@@ -340,6 +359,7 @@ impl CameraApp {
             }
         }
         self.build_bottom()?;
+        self.paint_last()?;
         self.redraw()
     }
 

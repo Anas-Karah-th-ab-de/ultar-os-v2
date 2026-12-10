@@ -86,7 +86,7 @@ app cannot widen what it was given.
 
 Bus policy (`rootfs/etc/ultar/bus-policy.toml`): `app.doc` and `app.sheet` may call `launcher.pick`,
 `launcher.file_offer`, `launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` for
-`file_offer`, `file_discard`, `save_begin`); `app.pdf` `launcher.pick` and `launcher.file_offer`.
+`file_offer`, `file_discard`, `save_begin`); since 2026-12-10 `app.pdf` the same (it saves its changes, see below).
 
 ### The shared helper `platform/ultar-pick`
 
@@ -105,7 +105,7 @@ a launcher (tests, no bus) `Kept::save` still writes in place.
 | `editor` | Ctrl+O and the "Open" button (since 2026-12-10), Ctrl+Shift+S (no button) | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file; with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
 | `doc` | "Save as" and the first save of a new document, "Export as PDF", "Insert picture" | a new `.docx` (later Ctrl+S goes into it), a new `.pdf`, the picture read-only | the app has no "open" command – none was added; opening by URI from Files as before |
 | `sheet` | "Open", "Save as" and the first save of a new workbook | open: `Edit` – Ctrl+S saves into the chosen workbook; save as: a new `.xlsx`/`.csv`/`.txt`/`.tsv` | opening by URI as before |
-| `pdf` | Ctrl+O and the two "open" buttons | the document read-only; the worker reads the open file (again for a password) | – |
+| `pdf` | Ctrl+O and the two "open" buttons; since 2026-12-10 Ctrl+S with changes (highlights, notes, signature, form values) to a document handed over | open: the document read-only; the worker reads the open file (again for a password); save: a new `.pdf` (`Purpose::Save`, later Ctrl+S goes into it) – the file that was read stays as it was | – |
 | `images`, `media` | – | – | **not moved**: they have no "open" and no "save"; they show what they are started with. Nothing was added, they got no bus rule |
 
 In `doc`, `sheet` and `pdf` the picker is used when the window has a bus connection (`set_picker`); without one
@@ -269,3 +269,4 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 - 2026-12-03: the picker for Settings (D1), "Save as" as a request, office files open in the app of their type.
 - 2026-12-04: `launcher.pick` hands over a descriptor (D1b); the editor uses it; four kernel answers corrected.
 - 2026-12-05: `Purpose::Edit`, `platform/ultar-pick`, `doc`/`sheet`/`pdf` moved; offer, save whole, discard.
+- 2026-12-10: the PDF reader saves its changes to a document handed over for reading into a new file ("save as", OFFEN-PLAN 11.3).

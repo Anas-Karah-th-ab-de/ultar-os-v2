@@ -21,6 +21,13 @@ pub enum Click {
     Voice,
     /// An app of the grid, the dock, the search or the recents.
     App(String),
+    /// An entry of an app's menu (long press on the grid, the dock, a folder, "All apps"):
+    /// the app and the entry ([`crate::model::home::menu`]).
+    AppMenu(String, u32),
+    /// Home: "All apps".
+    AllApps,
+    /// Home: a folder.
+    Folder(u32),
     /// Home: a page dot.
     Page(usize),
     /// Navigation bar: recent apps.

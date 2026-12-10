@@ -38,6 +38,12 @@ pub enum Effect {
     Last,
     /// Open the "open file" dialog (Ctrl+O).
     Open,
+    /// Save the changes (Ctrl+S).
+    Save,
+    /// Take the last change back (Ctrl+Z).
+    Undo,
+    /// Night mode on or off (Ctrl+Shift+N).
+    Night,
 }
 
 /// What the app tells the key map about the moment.
@@ -90,6 +96,9 @@ fn with_ctrl(key: Key, shift: bool) -> Effect {
         Key::Char(c) => match c.to_ascii_lowercase() {
             'f' => Effect::Search,
             'o' => Effect::Open,
+            's' => Effect::Save,
+            'z' => Effect::Undo,
+            'n' if shift => Effect::Night,
             'c' => Effect::Copy,
             'a' => Effect::SelectAll,
             'r' => Effect::Rotate,

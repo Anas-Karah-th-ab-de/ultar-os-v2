@@ -24,6 +24,9 @@ pub enum Out {
     /// Ask the person for a document in the system picker (answered by
     /// [`App::picked_open`]).
     PickOpen,
+    /// Ask the person where to save the changed document, suggesting this name (answered by
+    /// [`App::picked_save`]).
+    PickSave(String),
 }
 
 /// An open question.
@@ -114,6 +117,7 @@ pub(crate) struct Nodes {
     pub side: SideNodes,
     pub finder: FinderNodes,
     pub dialogs: DialogNodes,
+    pub edit: crate::edit_build::EditNodes,
     pub page: Option<NodeId>,
 }
 
@@ -169,6 +173,8 @@ pub struct App {
     pub(crate) picker: bool,
     pub(crate) tried_password: bool,
     pub(crate) out: Vec<Out>,
+    /// Changing the document, night mode (`edit.rs`).
+    pub(crate) edit: crate::edit::Edit,
 }
 
 impl App {
@@ -187,6 +193,7 @@ impl App {
     /// A reader over `ui` for `doc`; `areas` binds the user's places, `data` is `app:data`.
     pub fn new(ui: Ui, doc: Doc, areas: PathBuf, data: PathBuf) -> Result<App, UiError> {
         let mut recents = Recents::load(&data);
+        let night = crate::edit::night_kept(&data);
         let start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {
@@ -232,6 +239,7 @@ impl App {
             picker: false,
             tried_password: false,
             out: Vec::new(),
+            edit: crate::edit::Edit::with_night(night),
         };
         app.rebuild()?;
         let title = app.title();
@@ -242,19 +250,27 @@ impl App {
     /// The window title: the document's name and the app name.
     pub fn title(&self) -> String {
         let tr = self.ui.translator();
-        let name = self
-            .doc
+        let name = self.title_name();
+        let app = tr.t("app.pdf.name");
+        let name = match name {
+            Some(n) if self.edit.dirty() => Some(format!("• {n}")),
+            n => n,
+        };
+        match name {
+            Some(n) => format!("{n} – {app}"),
+            None => app.into_owned(),
+        }
+    }
+
+    /// The document's file name (from its URI, or the name the picker gave).
+    pub(crate) fn title_name(&self) -> Option<String> {
+        self.doc
             .uri
             .as_deref()
             .map(place::without_page)
             .and_then(|u| u.rsplit('/').next().map(place::decode_name))
             .filter(|n| !n.is_empty())
-            .or_else(|| self.doc.label.clone());
-        let app = tr.t("app.pdf.name");
-        match name {
-            Some(n) => format!("{n} – {app}"),
-            None => app.into_owned(),
-        }
+            .or_else(|| self.doc.label.clone())
     }
 
     /// The URI the mesh should report (document + page), or `None` without an open document.
@@ -276,13 +292,20 @@ impl App {
     }
 
     /// The window was asked to close: a reader has nothing to save.
-    pub fn close_requested(&mut self) {
+    pub fn close_requested(&mut self) -> Result<(), UiError> {
+        if self.edit.dirty() {
+            self.edit.ask = Some(crate::edit::EditAsk::Leave);
+            return self.rebuild();
+        }
         self.out.push(Out::Close);
+        Ok(())
     }
 
     /// The window wants to know whether to poll quickly (work is under way).
     pub fn busy(&self) -> bool {
-        self.doc.pending() || (self.find.open && self.find.hits.active() && !self.find.hits.done())
+        self.doc.pending()
+            || self.edit.busy()
+            || (self.find.open && self.find.hits.active() && !self.find.hits.done())
     }
 
     /// The size class of the window.
@@ -524,11 +547,12 @@ impl App {
 
     /// Takes what the worker sent and updates the view; call it every turn of the loop.
     pub fn poll(&mut self) -> Result<(), UiError> {
+        self.edit_poll()?;
         let mut redraw = false;
         for change in self.doc.poll() {
             match change {
                 Change::State => return self.state_changed(),
-                Change::Picture | Change::Thumb => redraw = true,
+                Change::Picture | Change::Thumb | Change::Marks => redraw = true,
                 Change::Text(page) => {
                     redraw = true;
                     self.text_arrived(page);

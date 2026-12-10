@@ -143,6 +143,7 @@ fn start() -> World {
         lang: ultar_ui::Lang::Ar,
         light: false,
         user: None,
+        state: None,
     };
     let (stop2, seen2) = (stop.clone(), seen.clone());
     let shell = std::thread::spawn(move || {

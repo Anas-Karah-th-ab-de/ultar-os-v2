@@ -5,15 +5,18 @@
 
 use crate::emergency;
 use crate::mesh_relay::MeshRelay;
+use crate::ring::{self, OpenSink, Ringer};
 use crate::session::Session;
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::call::{
-    self as contract, Answer, Block, CallError, CallState, ClearLog, Decline, Dial, DialReply,
-    Done, Dtmf, Emergency, Forget, Hangup, Hold, Log, LogReply, Mute, NextCamera, SendText,
-    SetOutput, SetVideo, Share, Snapshot, Way,
+    self as contract, Answer, Block, Blocked, BlockedReply, CallError, CallState, ClearLog,
+    Decline, Dial, DialReply, Direction, Done, Dtmf, Emergency, Forget, Hangup, Hold, Log,
+    LogReply, Mute, NextCamera, Phase, PhonePrefs, Prefs, RingTest, RingTone, SendText, SetOutput,
+    SetPrefs, SetVideo, Share, Snapshot, Way,
 };
-use ultar_bus::messages::settings::{Changed, Get};
+use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::messages::sysdialog::{
     AskPermission, Decision, Permission, CALL_TIMEOUT_MS, MAX_APP_NAME,
 };
@@ -23,6 +26,18 @@ use ultar_bus::{
 
 /// Poll interval of the lines while no request comes.
 pub const DEFAULT_TICK: Duration = Duration::from_millis(50);
+/// The setting "Do not disturb" (a ringing call then rings only as `call.prefs` says).
+pub const DND_KEY: &str = "notifications.do_not_disturb";
+
+/// How calls ring here: the preferences, where they are kept, the ringer, "Do not disturb".
+struct Ring {
+    prefs: PhonePrefs,
+    path: Option<PathBuf>,
+    ringer: Ringer,
+    dnd: bool,
+    /// The ringing call the ringer decided about (a new ringing call is decided again).
+    call: Option<u32>,
+}
 
 /// The running service.
 pub struct Service {
@@ -45,6 +60,7 @@ pub struct Service {
     shares: (Sender<ShareAnswer>, Receiver<ShareAnswer>),
     /// The call the person is being asked about sharing the screen in.
     asking_share: Option<u32>,
+    ring: Ring,
 }
 
 /// The system dialog's answer about sharing the screen: the call, and whether it is yes.
@@ -104,7 +120,33 @@ impl Service {
             relay: None,
             shares: channel(),
             asking_share: None,
+            ring: Ring {
+                prefs: PhonePrefs::default(),
+                path: None,
+                ringer: Ringer::new(None),
+                dnd: false,
+                call: None,
+            },
         })
+    }
+
+    /// Rings through `open` (the sound server's stream; `None`: no sound) and keeps how calls
+    /// ring in `prefs` (`None`: only until the service ends).
+    pub fn with_ringer(mut self, open: Option<OpenSink>, prefs: Option<PathBuf>) -> Self {
+        self.ring.prefs = prefs.as_deref().map(ring::load).unwrap_or_default();
+        self.ring.path = prefs;
+        self.ring.ringer = Ringer::new(open);
+        self
+    }
+
+    /// How calls ring now.
+    pub fn prefs(&self) -> PhonePrefs {
+        self.ring.prefs
+    }
+
+    /// True while a ringtone plays (or would, without a sound server).
+    pub fn ringing(&self) -> bool {
+        self.ring.ringer.playing()
     }
 
     /// Lets the call be offered to, answered on and carried over the person's other devices.
@@ -148,11 +190,63 @@ impl Service {
         }
         self.take_share_answers();
         self.session.pump();
+        let now = Instant::now();
+        self.ring_step(now);
         if let Some(relay) = self.relay.as_mut() {
-            relay.step(&mut self.session, Instant::now());
+            relay.step(&mut self.session, now, self.ring.prefs.other_devices);
         }
         self.publish_if_changed()?;
         Ok(())
+    }
+
+    /// Starts the ringtone for a new ringing call (when it may ring), stops it when no call
+    /// rings any more, and makes the tone.
+    fn ring_step(&mut self, now: Instant) {
+        let calls = self.session.state().calls;
+        let ringing = calls
+            .iter()
+            .find(|c| c.direction == Direction::Incoming && c.phase == Phase::Ringing);
+        match ringing {
+            Some(call) if self.ring.call != Some(call.id) => {
+                self.ring.call = Some(call.id);
+                let now_s = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs() as i64);
+                let again = ring::repeated(&self.session.log(false), &call.number, now_s);
+                if ring::rings(&self.ring.prefs, self.ring.dnd, again) {
+                    self.ring.ringer.start(self.ring.prefs.tone, now, None);
+                } else {
+                    self.ring.ringer.stop();
+                }
+            }
+            Some(_) => {}
+            None => {
+                self.ring.call = None;
+                // a test plays on while no call is there
+                if !self.ring.ringer.testing() || !calls.is_empty() {
+                    self.ring.ringer.stop();
+                }
+            }
+        }
+        self.ring.ringer.pump(now);
+    }
+
+    /// `call.set_prefs`: kept at once; a ringing call keeps its tone.
+    fn set_prefs(&mut self, prefs: PhonePrefs) -> Result<(), CallError> {
+        if let Some(path) = &self.ring.path {
+            ring::save(path, &prefs).map_err(|_| CallError::Backend)?;
+        }
+        self.ring.prefs = prefs;
+        Ok(())
+    }
+
+    /// `call.ring_test`: plays `tone` for a few seconds while no call is there.
+    fn ring_test(&mut self, tone: RingTone) {
+        if self.session.state().calls.is_empty() {
+            self.ring
+                .ringer
+                .start(tone, Instant::now(), Some(ring::TEST_LENGTH));
+        }
     }
 
     /// `emergency.number`: read once at start (again until the settings service answers),
@@ -166,6 +260,8 @@ impl Service {
             if c.key == emergency::KEY {
                 self.emergency_number = emergency::of(&c.value);
                 self.settings_known = true;
+            } else if c.key == DND_KEY {
+                self.ring.dnd = c.value == SettingValue::Flag(true);
             }
         }
         self.settings_try = self.settings_try.wrapping_add(1);
@@ -188,6 +284,10 @@ impl Service {
                 self.settings_known = true;
                 if let Some(value) = reply.value {
                     self.emergency_number = emergency::of(&value);
+                }
+                // "Do not disturb" as it is at the start; then settings.changed follows it
+                if let Some(value) = read(DND_KEY).and_then(|r| r.value) {
+                    self.ring.dnd = value == SettingValue::Flag(true);
                 }
             }
         }
@@ -260,6 +360,36 @@ impl Service {
         }
     }
 
+    /// `call.blocked`, `call.prefs`, `call.set_prefs`, `call.ring_test`.
+    fn ring_request(&mut self, request: IncomingRequest) -> Result<(), BusError> {
+        let done = |r: Result<(), CallError>| r.map(|()| Done).map_err(code);
+        match request.method() {
+            "blocked" => {
+                let numbers = self.session.blocked();
+                request.respond::<Blocked>(|_| Ok(BlockedReply { numbers }))
+            }
+            "prefs" => {
+                let prefs = self.ring.prefs;
+                request.respond::<Prefs>(|_| Ok(prefs))
+            }
+            "set_prefs" => match request.decode::<SetPrefs>() {
+                Ok(p) => {
+                    let r = self.set_prefs(p.prefs);
+                    request.respond::<SetPrefs>(|_| done(r))
+                }
+                // answered as a bad payload by the bus
+                Err(_) => request.respond::<SetPrefs>(|_| Ok(Done)),
+            },
+            _ => match request.decode::<RingTest>() {
+                Ok(t) => {
+                    self.ring_test(t.tone);
+                    request.respond::<RingTest>(|_| Ok(Done))
+                }
+                Err(_) => request.respond::<RingTest>(|_| Ok(Done)),
+            },
+        }
+    }
+
     fn handle(&mut self, request: IncomingRequest) {
         let s = &mut self.session;
         let done = |r: Result<(), CallError>| r.map(|()| Done).map_err(code);
@@ -299,6 +429,7 @@ impl Service {
                 Ok(Done)
             }),
             "block" => request.respond::<Block>(|b| done(s.block(&b.number, b.on))),
+            "blocked" | "prefs" | "set_prefs" | "ring_test" => self.ring_request(request),
             "snapshot" => request.respond::<Snapshot>(|_| Ok(s.state())),
             "mesh_mute" => match self.relay.as_mut() {
                 Some(relay) => relay

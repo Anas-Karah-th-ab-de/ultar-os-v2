@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfInfo};
+use ultar_office::pdfedit::PageMarks;
 
 /// Bytes of page pictures kept (the manifest allows 120 MB for the whole app).
 pub const PAGE_BUDGET: usize = 40 * 1024 * 1024;
@@ -48,6 +49,8 @@ pub enum Change {
     Text(usize),
     /// The hits on one page for search `id`.
     Found { id: u32, hits: Vec<Hit> },
+    /// The fields and notes were read again (after a change).
+    Marks,
 }
 
 /// The page texts kept in the window, at most [`TEXT_CAP`]; the oldest goes first.
@@ -79,6 +82,8 @@ pub struct Doc {
     /// Page sizes in points (unrotated), one per page.
     pub sizes: Vec<(f32, f32)>,
     pub outline: Vec<OutlineItem>,
+    /// The form fields and notes.
+    pub marks: PageMarks,
     /// The URI it was opened with (for the title and the mesh).
     pub uri: Option<String>,
     /// The name of a document that was handed over open by the system picker (it has no
@@ -90,8 +95,8 @@ pub struct Doc {
     texts: Texts,
     failed: HashSet<usize>,
     asked: Want,
-    tx: Option<Sender<Cmd>>,
-    rx: Option<Receiver<Evt>>,
+    /// The channels to and from the worker.
+    chan: Option<(Sender<Cmd>, Receiver<Evt>)>,
 }
 
 impl Doc {
@@ -101,16 +106,13 @@ impl Doc {
         source: Option<Source>,
         channels: Option<(Sender<Cmd>, Receiver<Evt>)>,
     ) -> Doc {
-        let (tx, rx) = match channels {
-            Some((tx, rx)) => (Some(tx), Some(rx)),
-            None => (None, None),
-        };
         Doc {
             state,
             read_error: None,
             info: None,
             sizes: Vec::new(),
             outline: Vec::new(),
+            marks: PageMarks::default(),
             uri,
             label: None,
             source,
@@ -119,8 +121,7 @@ impl Doc {
             texts: Texts::default(),
             failed: HashSet::new(),
             asked: Want::default(),
-            tx,
-            rx,
+            chan: channels,
         }
     }
 
@@ -186,6 +187,34 @@ impl Doc {
         }
     }
 
+    /// Where the document's bytes come from.
+    pub(crate) fn source(&self) -> Option<&Source> {
+        self.source.as_ref()
+    }
+
+    /// The document again from `bytes` (after a change): it stays open meanwhile, and the
+    /// pictures and texts of every page but `changed` are kept, so nothing flickers.
+    pub(crate) fn reopened(&mut self, bytes: Arc<Vec<u8>>, changed: Option<usize>) -> Doc {
+        let mut doc = Doc::start(Source::Bytes(bytes), self.uri.clone(), None);
+        doc.label = self.label.clone();
+        doc.state = DocState::Open;
+        doc.info = self.info.clone();
+        doc.sizes = self.sizes.clone();
+        doc.outline = self.outline.clone();
+        doc.marks = self.marks.clone();
+        doc.pages = std::mem::replace(&mut self.pages, Cache::new(PAGE_BUDGET));
+        doc.thumbs = std::mem::replace(&mut self.thumbs, Cache::new(THUMB_BUDGET));
+        doc.texts = std::mem::take(&mut self.texts);
+        if let Some(page) = changed {
+            doc.pages.forget(page);
+            doc.thumbs.forget(page);
+        } else {
+            doc.pages = Cache::new(PAGE_BUDGET);
+            doc.thumbs = Cache::new(THUMB_BUDGET);
+        }
+        doc
+    }
+
     /// The same file again with a password (the password dialog).
     pub fn with_password(&self, password: &str) -> Doc {
         match &self.source {
@@ -199,7 +228,7 @@ impl Doc {
     }
 
     fn send(&self, cmd: Cmd) {
-        if let Some(tx) = &self.tx {
+        if let Some((tx, _)) = &self.chan {
             let _ = tx.send(cmd);
         }
     }
@@ -207,7 +236,7 @@ impl Doc {
     /// Takes what the worker sent since the last call and applies it.
     pub fn poll(&mut self) -> Vec<Change> {
         let mut events = Vec::new();
-        if let Some(rx) = &self.rx {
+        if let Some((_, rx)) = &self.chan {
             while let Ok(evt) = rx.try_recv() {
                 events.push(evt);
             }
@@ -217,9 +246,15 @@ impl Doc {
 
     fn apply(&mut self, evt: Evt) -> Option<Change> {
         match evt {
+            // the document again after a change (`reopened`): it was shown all along
+            Evt::Opened(Ok(o)) if self.state == DocState::Open => {
+                self.marks = o.marks;
+                Some(Change::Marks)
+            }
             Evt::Opened(Ok(o)) => {
                 self.sizes = o.sizes;
                 self.outline = o.outline;
+                self.marks = o.marks;
                 self.info = Some(o.info);
                 self.state = DocState::Open;
                 Some(Change::State)

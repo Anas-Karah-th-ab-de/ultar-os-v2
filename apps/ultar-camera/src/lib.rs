@@ -9,6 +9,7 @@
 //! * [`video`]: recording (the camera's pictures in an AVI file).
 //! * [`code`]: QR codes.
 //! * [`store`]: where photos and scans are saved and how they are named.
+//! * [`gallery`]: what the camera took, with small pictures (the gallery in the window).
 //! * [`app`]: the window.
 
 #![forbid(unsafe_code)]
@@ -16,10 +17,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+mod app_gallery;
 mod app_work;
 pub mod code;
 pub mod corners;
 pub mod frame;
+pub mod gallery;
 pub mod i18n;
 pub mod pdf;
 pub mod scan;

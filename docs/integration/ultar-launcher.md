@@ -574,7 +574,8 @@ Tests in the tree (not run again on 2026-12-05):
   state=crashed code=2`, its usage line from the log service, `APPS: FEHLER disks`. Not part of the run: the
   apps' own services (settingsd, volumed, mediad, camerad, screend, calld …) – the windows show their
   "service not running"/empty states; the shell's tile click itself (the gate `tools/vm/vmware-input-e2e.sh`
-  clicks five of the apps).
+  clicks five of the apps and, since 2026-12-10 in its run `usb`, opens the other ten from the start surface's
+  search – `vmware.md`, OFFEN-PLAN 11.18; not run yet).
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
   parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives

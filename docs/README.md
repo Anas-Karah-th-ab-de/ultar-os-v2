@@ -139,7 +139,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Treiber | `treiber-sicherheit.md`, `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-voiced.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `sprachpakete.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
-| Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `remote-view.md` |
+| Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `servo-bundle.md`, `servo-cell.md`, `servo-engine.md` |
 | Fremd-Apps | `ultar-foreign.md` |
 | Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |

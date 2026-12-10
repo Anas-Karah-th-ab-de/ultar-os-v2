@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (`cargo test -p ultar-phone`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -112,7 +112,7 @@ Ultar way, Arabic-Indic digits converted, Ultar numbers grouped `XXXX-XXXX`, Ent
 `phone.suggest` → newest named history entry containing the typed number · `phone.digit` →
 appends; in a call with the keypad sheet open → `call.dtmf` · `phone.call` / `phone.call.video` →
 `call.dial` (video only Ultar; disabled when the way cannot call, except emergency numbers on the
-mobile network) · `phone.filter` → all / missed · `phone.settings` → `Host::open_settings` ·
+mobile network) · `phone.filter` → all / missed · `phone.settings` → the phone's own settings dialog (below) ·
 `phone.callback` → dial back on the entry's way · `phone.entry.more` → menu Add to contacts
 (the contact form with the entry's number, or the contact that has it), Block number (`call.block`),
 Delete entry (`call.forget`) · `phone.accept` →
@@ -130,6 +130,31 @@ still dial), signed out / server offline, dialling / ringing / on hold, ended / 
 speaker (output menu), hold, keypad + DTMF, second incoming call (answer & hold, answer & end,
 decline), held call with "Swap", failed requests as danger toast with the reason.
 
+### Phone settings and the ringtone (since 2026-12-10, OFFEN-PLAN 11.11)
+
+The gear (`phone.settings`) opens the phone's own settings dialog (`src/ring.rs`, `src/view/ring.rs`):
+
+| Part | What it does | Contract (`call.*`, `system/core/ultar-bus/src/messages/call_prefs.rs`) |
+|---|---|---|
+| Ringtone | Classic, Soft, Digital, Silent; choosing one plays it for a moment | `call.set_prefs`, `call.ring_test` |
+| While "Do not disturb" is on | nobody rings / a number that called within 15 minutes rings the second time (default) / everyone rings; a call always shows | `call.set_prefs` (`QuietCalls`) |
+| Ring on my other devices | on (default) / off: a ringing Ultar call is offered to the person's paired devices only when on | `call.set_prefs` (`other_devices`) |
+| Blocked numbers | the list with "Set free" per number, a field to block one more | `call.blocked`, `call.block{on}` |
+| App rights | one button to Settings › Apps (`settings://apps/phone`) | – |
+
+Decisions (made in the thread for best security and performance, owner's order of 2026-12-10):
+
+- **The call service owns it.** Preferences and the block list live in `ultar-calld` (a small file beside
+  the call log, mode 0600, bad file → defaults); only the phone app may read or change them (`call.*`). A
+  change takes effect at once, as on other phones; a refused change shows why and keeps the old value.
+- **Tones are made, not files.** The ringtone is synthesised in the call service (16 kHz mono, 8 ms fades,
+  made 120 ms ahead of the clock) and played through the sound server as a stream of class `ring` (right
+  `audio.ring`): it goes over music and pauses for a call's voice. Without a sound server the ringer runs
+  quietly; a `call.ring_test` ends by itself.
+- **"Do not disturb" is read, not copied.** `ultar-calld` reads `notifications.do_not_disturb` through
+  `settings.get` when a call rings.
+- **No vibration.** There is no driver for a vibration motor; the dialog does not offer it (OFFEN-PLAN 11.11).
+
 ### Limits
 
 - Samsung-IPC ids of SS_MANAGE_CALL (0x0C07), CONT_DTMF states and SND_MIC_MUTE (0x0901) are from
@@ -141,10 +166,9 @@ decline), held call with "Swap", failed requests as danger toast with the reason
 - The permission prompt for screen sharing is the system dialog's, asked by the call service (OFFEN-PLAN 7.11);
   the app has no dialog of its own (`tests/clicks.rs` `in_call_controls`). `call.text` is unsupported by both real
   lines (as of 2026-11-24; not checked again).
-- There is no phone settings page yet: `phone.settings` opens Settings › Apps (`settings://apps/phone`, the phone's
-  permissions), not the ringtone, vibration, exceptions and blocked numbers that `docs/ui/CLICKS.md` names for it.
-- Blocking is one way: the history menu sends `call.block` with `on: true`; no surface sends `on: false`, and
-  `call.*` has no call that lists the blocked numbers, so a number blocked by mistake cannot be unblocked.
+- `docs/ui/CLICKS.md` (generated from the boards) still names vibration for `phone.settings`; there is none
+  (no motor driver).
+- The ringtone on a real device (speaker, loudness, the `ring` class over music) has not been heard.
 - A camera that streams only over bulk endpoints and uncompressed (YUY2) cameras are not
   offered (every current USB webcam offers MJPEG over isochronous endpoints).
 - Arabic texts were written by the agent, not reviewed by a native speaker.
@@ -179,6 +203,13 @@ the driver.
   headless compositor); `examples/telefontest` against the real `ultar-calld --modem` process on the host:
   `TELEFON: ALLES OK` (incoming, answered, held, ended, history on disk). QEMU was not run (no QEMU in the
   checking container).
+- 2026-12-10, Linux (branch `claude/project-thread-6cyy4s` after merging `main` bccfa3bb): `cargo test -p ultar-phone`
+  79 green (unit 25, `clicks.rs` 20, `contacts.rs` 9, `states.rs` 13, `window_size.rs` 4, `render.rs` 1,
+  `design_conformance.rs` 1, `ring.rs` 6: tone chosen and heard at once, exceptions and other devices kept, a
+  blocked number set free and another blocked, a refused change, no call service, the dialog fits a phone in
+  every language); `cargo test -p ultar-call` 84 green (unit 65 with 6 `ring_tests`, `tests/ring.rs` 3 over a real
+  broker: a ringing call plays until answered, preferences kept and "Do not disturb" holds the tone back, a ring test
+  plays and a blocked number is set free); `cargo test -p ultar-bus call` 25 green (contract incl. `call_prefs`).
 
 ## Open
 
@@ -195,3 +226,4 @@ the driver.
 - 2026-11-25: Ultar-number calls end to end, camera.
 - 2026-12-02: contacts in the phone, stored by `ultar-contactsd`.
 - 2026-12-04: the call band is `ultar-sysdialog`'s, not the app's (security rule S-7).
+- 2026-12-10: phone settings dialog, ringtone in the call service, blocked numbers can be set free (OFFEN-PLAN 11.11).

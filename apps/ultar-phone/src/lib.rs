@@ -26,6 +26,7 @@ pub mod launch;
 pub mod model;
 pub mod picture;
 pub mod port;
+pub mod ring;
 pub mod text;
 pub mod view;
 pub mod when;

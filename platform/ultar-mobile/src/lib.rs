@@ -6,7 +6,8 @@
 //!
 //! * lock screen – dot-matrix clock, date and Hijri date, notifications, torch · unlock · camera;
 //! * home screen – brand mark and dot-matrix clock, date line, the cards "next" and "device",
-//!   search, app grid in pages with dots, the dock;
+//!   search, app grid in pages with dots, folders and "All apps", the dock; a long press
+//!   on an app arranges (favourites, earlier/later, folders – [`app_home`]);
 //! * quick settings – the two large tiles (Wi-Fi, mobile data), round switches, brightness,
 //!   notifications;
 //! * recent apps, search, and the navigation bar (recent apps · home · back).
@@ -19,6 +20,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod app_home;
 pub mod click;
 pub mod dialog;
 pub mod i18n;

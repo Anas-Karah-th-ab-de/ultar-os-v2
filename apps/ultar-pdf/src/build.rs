@@ -30,6 +30,7 @@ impl App {
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let root = self.ui.root();
         self.build_toolbar(root)?;
+        self.build_edit_bar(root)?;
         if self.find.open && self.doc.state == DocState::Open {
             self.build_search_bar(root)?;
         }
@@ -39,6 +40,7 @@ impl App {
             self.build_state(root)?;
         }
         self.build_dialog()?;
+        self.build_edit_dialog()?;
         self.refresh()
     }
 
@@ -84,7 +86,7 @@ impl App {
         {
             ui.set_disabled(id, !open)?;
         }
-        Ok(())
+        self.build_edit_tools(bar)
     }
 
     fn build_search_bar(&mut self, root: NodeId) -> Result<(), UiError> {

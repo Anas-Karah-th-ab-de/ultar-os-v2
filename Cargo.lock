@@ -9987,7 +9987,9 @@ dependencies = [
 name = "ultar-terminal"
 version = "0.9.5"
 dependencies = [
+ "rustix 1.1.6",
  "ultar-brand",
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-textview",

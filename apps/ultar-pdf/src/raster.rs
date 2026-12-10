@@ -5,6 +5,10 @@
 use crate::state::{source_uv, Rot};
 use ultar_office::pdf::PageImage;
 
+/// Night mode: what white paper becomes, and black ink.
+pub const NIGHT_GROUND: u8 = 0x1E;
+pub const NIGHT_INK: u8 = 0xDC;
+
 /// A BGRX buffer of `w`×`h` device pixels.
 pub struct Buf {
     pub w: i32,
@@ -93,6 +97,37 @@ impl Buf {
                 self.data[d + 1] = img.rgba[s + 1];
                 self.data[d + 2] = img.rgba[s];
             }
+        }
+    }
+
+    /// Night mode over the rectangle: light becomes dark and dark light (each channel turned
+    /// over and pressed into a range that does not glare: white paper becomes a dark grey,
+    /// black text a light grey). Pictures keep their shapes, their colours turn too.
+    pub fn night(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        let table: [u8; 256] = std::array::from_fn(|v| {
+            (NIGHT_GROUND as u32 + (NIGHT_INK - NIGHT_GROUND) as u32 * (255 - v as u32) / 255) as u8
+        });
+        for y in y0.max(0)..y1.min(self.h) {
+            for x in x0.max(0)..x1.min(self.w) {
+                let i = self.at(x, y);
+                for k in 0..3 {
+                    self.data[i + k] = table[self.data[i + k] as usize];
+                }
+            }
+        }
+    }
+
+    /// A line from `a` to `b` (device pixels) `t` pixels thick, with round-ish ends.
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), t: f32, c: Rgba) {
+        let r = (t / 2.0).max(0.5);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let steps = (len / (r * 0.75)).ceil().clamp(1.0, 4096.0) as i32;
+        for i in 0..=steps {
+            let k = i as f32 / steps as f32;
+            let (x, y) = (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+            let (x0, y0) = ((x - r).round() as i32, (y - r).round() as i32);
+            let (x1, y1) = ((x + r).round() as i32, (y + r).round() as i32);
+            self.blend(x0, y0, x1.max(x0 + 1), y1.max(y0 + 1), c);
         }
     }
 

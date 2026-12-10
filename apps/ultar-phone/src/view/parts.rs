@@ -1,7 +1,7 @@
 //! Parts every surface shares: the header with the own number, notices about the ways and
 //! the last call, and the dialogs (ready messages, screen sharing, the device identity of
 //! `*#06#`; the contact form and the question before a contact is removed are built in
-//! `contacts.rs`).
+//! `contacts.rs`, the phone's settings in `ring.rs`).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use super::Builder;
@@ -126,6 +126,7 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
         Dialog::Contact(draft) => super::contacts::form(b, root, draft)?,
         Dialog::RemoveContact { id, name } => super::contacts::remove(b, root, *id, name)?,
         Dialog::DeviceIds(ids) => device_ids(b, root, ids)?,
+        Dialog::Ring(r) => super::ring::dialog(b, root, r)?,
     };
     b.ui.open_dialog(id)?;
     b.built.dialog = Some(id);

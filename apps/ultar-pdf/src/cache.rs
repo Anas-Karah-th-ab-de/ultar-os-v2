@@ -27,6 +27,8 @@ pub struct Cache {
     bytes: usize,
     map: HashMap<Key, Arc<PageImage>>,
     order: VecDeque<Key>,
+    /// The last picture of a page that changed: shown until its new picture arrives.
+    stale: HashMap<usize, Arc<PageImage>>,
 }
 
 impl Cache {
@@ -36,6 +38,7 @@ impl Cache {
             bytes: 0,
             map: HashMap::new(),
             order: VecDeque::new(),
+            stale: HashMap::new(),
         }
     }
 
@@ -59,9 +62,31 @@ impl Cache {
             .rev()
             .find(|k| k.page == page)
             .and_then(|k| self.map.get(k).cloned())
+            .or_else(|| self.stale.get(&page).cloned())
+    }
+
+    /// The pictures of `page` are out of date (the page changed): they are asked for again,
+    /// the newest is still shown until then.
+    pub fn forget(&mut self, page: usize) {
+        if let Some(img) = self.newest_of(page) {
+            self.stale.insert(page, img);
+        }
+        let gone: Vec<Key> = self
+            .map
+            .keys()
+            .filter(|k| k.page == page)
+            .copied()
+            .collect();
+        for k in gone {
+            if let Some(d) = self.map.remove(&k) {
+                self.bytes = self.bytes.saturating_sub(d.rgba.len());
+            }
+            self.order.retain(|o| *o != k);
+        }
     }
 
     pub fn insert(&mut self, k: Key, img: Arc<PageImage>) {
+        self.stale.remove(&k.page);
         if let Some(old) = self.map.insert(k, img.clone()) {
             self.bytes = self.bytes.saturating_sub(old.rgba.len());
             self.order.retain(|o| *o != k);
@@ -135,6 +160,18 @@ mod tests {
         c.insert(Key::new(0, 1.0), img(400));
         c.insert(Key::new(0, 1.0), img(400));
         assert_eq!((c.bytes(), c.len()), (400, 1));
+    }
+
+    #[test]
+    fn a_forgotten_page_is_asked_again_but_still_shown() {
+        let mut c = Cache::new(1000);
+        c.insert(Key::new(2, 1.0), img(10));
+        c.forget(2);
+        assert!(!c.has(Key::new(2, 1.0)));
+        assert_eq!(c.bytes(), 0);
+        assert!(c.newest_of(2).is_some());
+        c.insert(Key::new(2, 1.0), img(20));
+        assert_eq!(c.newest_of(2).map(|i| i.rgba.len()), Some(20));
     }
 
     #[test]
