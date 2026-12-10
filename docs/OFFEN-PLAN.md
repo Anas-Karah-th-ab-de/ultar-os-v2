@@ -25,6 +25,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
+| 11.1, 11.2, 11.4–11.6, 11.8, 11.10, 11.12–11.14, 11.16, 11.17, 11.19 | App-Lücken aus APP-1 schließen (ohne die, die eine Tafel des Inhabers brauchen) | App-Prüfung Welle 2, 10.12. (claude.ai/code/session_01NBpLe9SeXRXSDU4fyJ2TZN) | `claude/project-thread-mze9m7` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
