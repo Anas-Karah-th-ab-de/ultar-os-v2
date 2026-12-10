@@ -302,6 +302,7 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 
 ## Offen
 
+- OFFEN-PLAN 7.19 – am Beelink (10.12.) bestätigen beide Einheiten die globale Context-Cache-Invalidierung nicht; ohne VT-d laufen alle Treiber (Gegenprobe `noiommu`).
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
 - OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
 - Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.

@@ -70,9 +70,9 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Supply Chain | Reproduzierbare Builds | PARTIAL | Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
-| Hardware | Abnahme auf Zielgeräten | NOT VERIFIED | getrennter Meilenstein HARDWARE-VALIDATION | – |
+| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild aus `main` 683d539a): kein Normalbetrieb, VT-d schaltet nicht ein, alle DMA-Geräte gesperrt (`STAND.md` 1.0, OFFEN-PLAN 7.19); übrige Hardware-Prüfungen dadurch blockiert | 7.19 |
 
-Zählung 09.12.2026: 14 PASS · 18 PARTIAL · 8 FAIL · 1 NOT VERIFIED (Hardware, absichtlich getrennt); 07.12.: 9 · 18 · 13 · 1.
+Zählung 10.12.2026: 14 PASS · 18 PARTIAL · 9 FAIL (Hardware am Gerät, 7.19); 09.12.: 14 · 18 · 8 · 1 NOT VERIFIED; 07.12.: 9 · 18 · 13 · 1.
 
 ## Freigabebedingung
 

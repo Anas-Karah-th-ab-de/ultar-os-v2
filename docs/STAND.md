@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -13,7 +13,23 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.1 Aktuelles Abbild `634cfaa4` (0.9.0; b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung), 05.12.2026
+### 1.0 Abbild aus `main` 683d539a (Pre-Production, alle P1–P7-Zweige außer `p3-unsafe-hal`), 09./10.12.2026 – kein Normalbetrieb
+
+Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbild aus `tools/vm/make-vmware.sh`
+(`MAKE-VMWARE: ALLES OK`), Ultar-Teile p5–p10 auf nvme1 geschrieben, `ultar-data` behalten.
+
+| Was | Ergebnis |
+|---|---|
+| Installation (ULTAR-EFI, BOOTCTL, Kern A/B, System A/B) | geschrieben und zurückgelesen, Prüfsummen gleich; System 464 MiB belegt, passt in die 604-MiB-Partition |
+| Start über den Lader | Kern startet (Startwächter schreibt `disk-irq`/`intel-display`), zweimal (09.12. 21:46, 10.12. 11:34) **kein Normalbetrieb**: Wächter bleiben `trying`, dann `failed`; nichts auf `ultar-data`; Startseite „kein LAN“; kein SSH (7.19) |
+| Ursache (Laborkern `--features ferntest` aus `main` 00bd4a8a, direkt gestartet; Protokoll aus der UEFI-Variable `UltarKernLog*`) | beide VT-d-Einheiten `global context-cache invalidation not confirmed` → `0/2 unit(s) on … INCOMPLETE`; 25 Geräte `GESPERRT` (NVMe, E610, WLAN, xHCI, Grafik, Audio); `[fs] kein Dateisystem gefunden` (7.19) |
+| Diagnosekern (Register protokolliert, Bestätigung nicht verlangt) | Leerung in 0–2 µs ausgeführt, gemeldete Granularität 00 (CCMD `0x2000000000000000`, IOTLB `0x1000000000000000`), FSTS 0; dann `2/2 unit(s) on`, NVMe und ext4 (`/data`) mit Übersetzung, Selbsttest-Protokoll geschrieben, `USB4TEST: ALLES OK`; domänenweise Leerungen melden ebenfalls 00 → freigegebene Puffer bleiben zurückgehalten (7.19) |
+| Gegenprobe `noiommu` (gleicher Kern) | alle Treiber `ok`: beide NVMe, E610 `eth1` 100 Mbit/s, Bluetooth `hci0`, xHCI, HDA, NPU, SD-Leser; ext4 (`/data`), LVM, NTFS, FAT eingehängt; Kern-DHCP ohne Antwort (kein Userland, Wurzel war die fremde `/boot`-Partition) |
+| Im selben Kernprotokoll | W^X an und Selbsttest ok; SMEP/SMAP/UMIP/NX; 16 von 16 Kernen; Hardware-Wachhund scharf; bereit nach 1839 ms |
+| Ferntest-Frist | zweimal: Kaltstart nach Ablauf, zurück zu Ubuntu |
+| Nicht prüfbar, solange 7.19 offen | Grafik und Eingabe unter der Oberfläche, Netz/WLAN, Ton, ext4 im Betrieb, Update und Recovery, Secure Boot am Gerät, Verbund |
+
+### 1.1 Letztes laufendes Abbild `634cfaa4` (0.9.0; b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung), 05.12.2026
 
 | Was | Ergebnis |
 |---|---|

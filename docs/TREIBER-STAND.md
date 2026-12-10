@@ -32,9 +32,9 @@ auf `main` a74941cb0, Lauf 48379537197, alle zehn Jobs grün. Am Gerät ist nich
 |---|---|---|
 | xHCI (`gen_xhci.rs`) | ein Endpunkt ohne Ring (etwa nach dem Abziehen) hielt den Kern an: `Hc::ring` gibt `Option`, der Aufrufer bricht ab; Kapazität von USB-Massenspeichern ohne `try_into().unwrap()` (#54) | CI 09.12. (GERAETETEST-USB, Vielgeräte-Lauf, USB-TON, `geraete-hotplug.py`) · Gerät nicht |
 | HDA (`gen_hda.rs`) | Weg ohne DAC wird übersprungen statt Kernstopp (#54); MMIO in einer Hülle begründet (#56) | CI 09.12. (PCM) · Gerät nicht |
-| NVMe (`nvme.rs`) | eine gemeldete Blockgröße über 64 KiB ließ den Controller über den Datenpuffer schreiben; jetzt nur 2^9 bis 2^12, sonst meldet der Treiber einen Fehler statt die Platte einzubinden (#56) | CI 09.12. (VMWARE-LIKE mit NVMe, NETZ e1000e auf NVMe) · Gerät nicht |
+| NVMe (`nvme.rs`) | eine gemeldete Blockgröße über 64 KiB ließ den Controller über den Datenpuffer schreiben; jetzt nur 2^9 bis 2^12, sonst meldet der Treiber einen Fehler statt die Platte einzubinden (#56) | CI 09.12. (VMWARE-LIKE mit NVMe, NETZ e1000e auf NVMe) · Gerät 10.12.: mit VT-d gesperrt (OFFEN-PLAN 7.19), mit `noiommu` beide Platten erkannt und eingehängt |
 | virtio-net, `gen-intel-eth` (e1000/e1000e) | Empfang kopierte die vom Gerät gemeldete Länge über den 2-KiB-Puffer hinaus; jetzt auf `BUF` begrenzt (#56) | CI 09.12. (NETZ) |
-| `gen-ixgbe` (E610) | wie oben, Empfangslänge auf `BUF` begrenzt (#56) | gebaut – QEMU hat kein Modell, am Gerät nicht gelaufen |
+| `gen-ixgbe` (E610) | wie oben, Empfangslänge auf `BUF` begrenzt (#56) | QEMU hat kein Modell · Gerät 10.12.: mit VT-d gesperrt (7.19), mit `noiommu` `eth1` Verbindung 100 Mbit/s, `eth0` wie 05.12. ohne Verbindung |
 | PCI-Konfigurationsraum (`pci.rs`) | Paar 0xCF8/0xCFC ohne Sperre (Wettlauf zwischen Kernen); jetzt Sperre `CF8` mit gesperrten Unterbrechungen (#56) | CI 09.12. (Kern-Lauf, SMP 2) |
 | virtio, AHCI, e1000, ixgbe, NVMe, HDA, i8042 | MMIO/Port-I/O in kleine Hüllen mit je einer Begründung gebündelt, `unsafe`-Baseline unter `kernel/` 230 → 0 (#56) | `ultar-check all` |
 | GPT, ext4 (angesteckte Platte) | GPT-Eintragsgröße 64 und ext4 mit 0 Inodes je Gruppe hielten den Kern an; jetzt nicht eingebunden (#54) | QEMU TCG 09.12. (Zweig), CI 09.12. (EXT4TEST, ZELLTEST-EXT4) |

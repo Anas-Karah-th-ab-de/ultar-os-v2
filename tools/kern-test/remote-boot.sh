@@ -24,7 +24,9 @@ check() {
   [ "$(id -u)" = 0 ] || die "run as root"
   [ -d /sys/firmware/efi ] || die "not started with UEFI"
   command -v efibootmgr >/dev/null || die "efibootmgr missing (apt install efibootmgr)"
-  local sb; sb=$(od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ' || echo "?")
+  # efivarfs cannot skip (od -j: "cannot skip past end of combined input"): read the whole variable, byte 5 is the state
+  local sb; sb=$(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print $5}')
+  [ -n "$sb" ] || sb="?"
   [ "$sb" = 0 ] || die "Secure Boot is on (state $sb) – the kernel is not signed"
   local esp; esp=$(main_esp); [ -n "$esp" ] || die "no EFI system partition mounted"
   local free; free=$(df -Pk "$esp" | awk 'NR==2{print $4}'); [ "$free" -ge 16384 ] || die "less than 16 MB free on $esp"
