@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; WLAN-Zeilen: Gerät 10.12. abends mit Kern aus PR #82, Korrektur 4.3h auf Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; WLAN-Zeilen: Gerät 10.12. abends mit Kern aus PR #82, Korrektur 4.3h in PR #87; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je

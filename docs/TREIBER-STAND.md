@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends, PR #87; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114

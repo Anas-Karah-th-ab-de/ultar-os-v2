@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand: 10.12.2026 · geprüft gegen `main` 6d08ca95 + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP, danach staute der Datenverkehr – 4.3h); Datenpfad-Korrektur aus 4.3h: Unit-Tests, Kernbau, QEMU/TCG (ping-Sockets), am Gerät nicht
+Stand: 10.12.2026 · geprüft gegen `main` 6d08ca95 + PR #87 · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP, danach staute der Datenverkehr – 4.3h); Datenpfad-Korrektur aus 4.3h: Unit-Tests, Kernbau, QEMU/TCG (ping-Sockets), am Gerät nicht
 
 ## Zweck
 
