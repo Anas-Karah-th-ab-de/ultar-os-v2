@@ -8,7 +8,9 @@
 //!   after it is up ([`cmd`]), the IEEE 802.11 frames a station sends and receives while it scans,
 //!   authenticates, associates and moves data ([`frame`]), and the packets the firmware hands back:
 //!   command answers, notifications, received frames with their descriptor, transmit results
-//!   ([`rx`]);
+//!   and block acknowledgements ([`rx`]); block acknowledgement on the receiving side - the ADDBA
+//!   answer and the reorder buffer - and the bookkeeping of the transmit queues ([`ba`]); the
+//!   replay and repetition checks of received data ([`guard`]);
 //! * the kernel module: PCI, DMA rings, firmware load, polling, the network interface and nl80211.
 //!
 //! Hardware: Intel BE200 (8086:272b, "gl" MAC with "fm" radio). Reference for every byte layout:
@@ -28,14 +30,18 @@
 
 extern crate alloc;
 
+pub mod ba;
 pub mod cmd;
 pub mod frame;
+pub mod guard;
 pub mod ht;
 pub mod rx;
 pub mod vht;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ba;
 
 /// A 6-byte hardware address.
 pub type Mac = [u8; 6];

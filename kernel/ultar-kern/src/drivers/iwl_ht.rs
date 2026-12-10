@@ -1,8 +1,8 @@
 //! Intel-WLAN: 802.11n („Wi-Fi 4“) und 802.11ac („Wi-Fi 5“) – was der Zugangspunkt bietet, Station,
-//! Funkkanal und Ratensteuerung nach der Assoziation, abgelehnte Block-Ack-Sitzungen. Die Breite
+//! Funkkanal und Ratensteuerung nach der Assoziation. Die Breite
 //! 20 oder 40 MHz steht schon mit dem Funkkanal fest (`iwl_link.rs`); auf 80 MHz wird er erst
 //! verbreitert, wenn die Assoziationsantwort 802.11ac bestätigt (so auch Linux in der Aufzeichnung).
-//! 802.11ax (HE) wird nicht angekündigt.
+//! 802.11ax (HE) wird nicht angekündigt. Gebündelte Rahmen (Block Ack): `iwl_ba.rs`.
 
 use super::iwl_dev::{Radio, Wlan};
 use alloc::format;
@@ -11,7 +11,7 @@ use spin::Mutex;
 use ultar_iwl::frame::{self, Bss};
 use ultar_iwl::ht::{self, cap, HtPeer, Width};
 use ultar_iwl::vht::{self, Trust, VhtPeer};
-use ultar_iwl::{cmd, Band, Mac};
+use ultar_iwl::{cmd, Band};
 
 /// Ob die nächste Verbindung 802.11ac nutzen darf: nach einer Verbindung damit, die nie Daten trug,
 /// geht ein Versuch ohne; klappt der, bleibt 802.11ac bis zum nächsten Start aus.
@@ -127,16 +127,6 @@ impl Wlan {
                 Trust::Off => "802.11ac: off until restart (the connection works without it)",
                 Trust::Try => "802.11ac: will be tried again",
             });
-        }
-    }
-
-    /// Eine Block-Ack-Sitzung, die der Zugangspunkt öffnen will, ablehnen: er sendet dann weiter
-    /// Rahmen für Rahmen (das Umordnen gebündelter Rahmen gibt es hier noch nicht).
-    pub(super) fn decline_block_ack(&mut self, bssid: Mac, body: &[u8], protected: bool) {
-        if let Some(request) = ht::addba_request(body) {
-            let seq = self.next_seq();
-            let _ = self.tx_mgmt(&ht::addba_decline(bssid, self.mac, seq, protected, request));
-            self.note("block ack session declined");
         }
     }
 }

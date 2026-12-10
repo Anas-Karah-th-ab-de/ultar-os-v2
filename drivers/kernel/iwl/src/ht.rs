@@ -4,8 +4,8 @@
 //! and come one by one, at HT rates.
 
 use crate::cmd::{AP_STA_ID, PHY_ID};
-use crate::frame::{element, mgmt_header, FC_ACTION, FC_PROTECTED};
-use crate::{put16, put32, Mac};
+use crate::frame::element;
+use crate::{put16, put32};
 use alloc::vec::Vec;
 
 /// Element id: HT Capabilities.
@@ -180,22 +180,4 @@ pub fn tlc_config(p: &HtPeer, non_ht: u16) -> Vec<u8> {
     }
     put16(&mut b, 40, 3839); // longest MPDU
     b
-}
-
-/// A request of the access point to open a block acknowledgement session (ADDBA request in the
-/// body of an action frame): dialog token, parameters, timeout.
-pub fn addba_request(body: &[u8]) -> Option<(u8, [u8; 2], [u8; 2])> {
-    match body {
-        [3, 0, token, p0, p1, t0, t1, ..] => Some((*token, [*p0, *p1], [*t0, *t1])),
-        _ => None,
-    }
-}
-
-/// The answer that declines it (status 37): the access point goes on without aggregation.
-pub fn addba_decline(bssid: Mac, sa: Mac, seq: u16, protected: bool, request: (u8, [u8; 2], [u8; 2])) -> Vec<u8> {
-    let (token, params, timeout) = request;
-    let fc = FC_ACTION | if protected { FC_PROTECTED } else { 0 };
-    let mut f = mgmt_header(fc, bssid, sa, bssid, seq);
-    f.extend_from_slice(&[3, 1, token, 37, 0, params[0], params[1], timeout[0], timeout[1]]);
-    f
 }

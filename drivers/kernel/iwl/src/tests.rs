@@ -1,6 +1,7 @@
 //! The builders and parsers against bytes the Linux driver exchanged with the same card and
 //! firmware (`trace_data.rs`; key material replaced by a pattern).
 
+use crate::ba;
 use crate::cmd::{self, Ac, KeyKind, Link, ScanChannel};
 use crate::frame::{self, Mgmt};
 use crate::ht::{self, HtPeer};
@@ -123,7 +124,7 @@ fn eapol_data_frame_becomes_ethernet() {
     let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
     assert_eq!(m.header.len(), 26);
     assert_eq!(frame::ethertype(m.body), Some(0x888e));
-    let eth = frame::from_80211(m.header, m.body).unwrap();
+    let eth = frame::from_80211(m.header, m.body, m.amsdu).unwrap();
     assert_eq!(&eth[0..6], &OWN);
     assert_eq!(&eth[6..12], &AP);
     assert_eq!(&eth[12..14], &[0x88, 0x8e]);
@@ -139,6 +140,9 @@ fn transmit_result_of_the_authentication() {
     assert!(r.delivered());
     assert_eq!(r.frame_ctrl, frame::FC_AUTH);
     assert_eq!(r.queue, 1);
+    // the frame went out of slot 0: the firmware is done up to slot 1 (not inclusive)
+    assert_eq!(r.ssn, Some(1));
+    assert_eq!(ba::reclaimed(0, 1, 1, 256), Some(1));
 }
 
 #[test]
@@ -252,17 +256,17 @@ fn ht_access_point_gives_width_rates_and_station_settings() {
 }
 
 #[test]
-fn own_ht_capabilities_and_declined_block_ack() {
+fn own_ht_capabilities_and_a_declined_block_ack() {
     let c = ht::capabilities(false);
     assert_eq!(c[..7], [45, 26, 0xad, 0x11, 0x17, 0xff, 0xff]);
     assert_eq!(ht::capabilities(true)[2..4], [0xef, 0x11]);
     let p = frame::AssocParams { ssid: b"Ak", channel: 6, rsn: None, wmm: true, short_slot: true, ht: Some(&c), vht: None };
     let f = frame::assoc_request(AP, OWN, 1, &p);
     assert_eq!(frame::element(&f[28..], 45), Some(&c[2..]));
-    let req = ht::addba_request(&[3, 0, 7, 0x02, 0x10, 0, 0, 0x10, 0]).unwrap();
-    let f = ht::addba_decline(AP, OWN, 2, false, req);
+    let req = ba::addba_request(&[3, 0, 7, 0x02, 0x10, 0, 0, 0x10, 0]).unwrap();
+    let f = ba::addba_response(AP, OWN, 2, false, &req, ba::DECLINED);
     assert_eq!(f[24..], [3, 1, 7, 37, 0, 0x02, 0x10, 0, 0]);
-    assert_eq!(ht::addba_request(&[8, 0, 1, 2]), None);
+    assert_eq!(ba::addba_request(&[8, 0, 1, 2]), None);
     // the own SA Query and its answer
     let f = frame::sa_query_ask(AP, OWN, 3, [0x12, 0x34]);
     assert_eq!((f[0], f[1] & 0x40, &f[24..]), (0xd0, 0x40, &[8, 0, 0x12, 0x34][..]));
@@ -313,7 +317,7 @@ fn a_tkip_group_frame_the_firmware_decrypted() {
         assert_eq!(m.header.len(), if qos { 26 } else { 24 });
         // the body starts behind the TKIP header (and the padding)
         assert_eq!(frame::ethertype(m.body), Some(0x0806));
-        let eth = frame::from_80211(m.header, m.body).unwrap();
+        let eth = frame::from_80211(m.header, m.body, m.amsdu).unwrap();
         assert_eq!((&eth[0..6], &eth[12..14], &eth[14..]), (&[0xff; 6][..], &[0x08, 0x06][..], &[1, 2, 3, 4][..]));
     }
     // a wrong Michael MIC: decrypted, not fine, and said so
@@ -325,6 +329,24 @@ fn a_tkip_group_frame_the_firmware_decrypted() {
     // a CCMP frame carries no TKIP header
     let m = rx::mpdu(&tkip_group_mpdu(0x3 | 1 << 6 | 0x200 | 1 << 11, false, iv)).map(|m| (m.ok, m.decrypted, m.tkip));
     assert_eq!(m, Some((true, true, None)));
+}
+
+#[test]
+fn a_ccmp_frame_gives_its_packet_number_and_subframe_index() {
+    // CRC and overrun fine, MIC fine, cipher CCM, decrypted
+    const CCMP: u32 = 0x3 | 1 << 6 | 0x200 | 1 << 11;
+    // PN 0x0605_0403_0201 with key id 0: PN0, PN1, reserved, key id and extended IV, PN2..PN5
+    let hdr = [0x01, 0x02, 0x00, 0x20, 0x03, 0x04, 0x05, 0x06];
+    for qos in [false, true] {
+        let mut p = tkip_group_mpdu(CCMP, qos, hdr);
+        p[4] = 0x80 | 2; // the third and last subframe of a split A-MSDU
+        let m = rx::mpdu(&p).unwrap();
+        assert_eq!((m.ccmp, m.subframe, m.last_subframe), (Some((0, 0x0605_0403_0201)), 2, true));
+        assert_eq!(frame::ethertype(m.body), Some(0x0806), "the body starts behind the CCMP header");
+    }
+    // a TKIP frame, or one the firmware did not decrypt, gives none
+    assert_eq!(rx::mpdu(&tkip_group_mpdu(0x3 | 1 << 5 | 1 << 6 | 0x300, false, hdr)).unwrap().ccmp, None);
+    assert_eq!(rx::mpdu(&tkip_group_mpdu(0x3 | 0x200, false, hdr)).unwrap().ccmp, None);
 }
 
 #[test]

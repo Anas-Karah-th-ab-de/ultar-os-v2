@@ -192,6 +192,10 @@ impl Rx {
 }
 
 /// Eine Sende-Warteschlange der Firmware für Rahmen: TFD-Ring, Bytezähler, je Platz ein Puffer.
+/// Belegt sind die Plätze von `read` bis `write`; frei werden sie, wenn die Firmware meldet, bis
+/// zu welchem Index sie fertig ist – im Sendeergebnis (`TX_RSP`, ein Rahmen) und in der
+/// Block-Ack-Meldung (`BA_NOTIF`) für Rahmen, die sie gebündelt (A-MPDU) gesendet hat. Diese
+/// bekommen kein Sendeergebnis: wer nur `TX_RSP` zählt, sieht die Warteschlange volllaufen.
 pub(super) struct TxQ {
     /// Nummer der Warteschlange in der Firmware.
     pub(super) id: u16,
@@ -199,8 +203,13 @@ pub(super) struct TxQ {
     bc: u64,
     bufs: Vec<u64>,
     write: usize,
-    /// Gesendet, aber noch ohne Ergebnis der Firmware.
-    pub(super) inflight: usize,
+    /// Erster Platz, den die Firmware noch nicht zurückgegeben hat.
+    read: usize,
+    /// Zurückgegebene Rahmen: nach einem Sendeergebnis, nach einer Block-Ack-Meldung.
+    pub(super) done_single: u64,
+    pub(super) done_ba: u64,
+    /// Meldungen mit einem Index außerhalb der belegten Plätze (verworfen, wie Linux).
+    pub(super) bad_index: u32,
 }
 
 impl TxQ {
@@ -212,15 +221,49 @@ impl TxQ {
             bc: dma(h, BC_ENTRIES * 2)?,
             bufs: (0..TX_SLOTS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
             write: 0,
-            inflight: 0,
+            read: 0,
+            done_single: 0,
+            done_ba: 0,
+            bad_index: 0,
         })
     }
 
-    /// Nach dem Anlegen in der Firmware: Nummer und Schreibzeiger übernehmen.
+    /// Nach dem Anlegen in der Firmware: Nummer und Schreibzeiger übernehmen; nichts ist belegt.
     pub(super) fn reset(&mut self, id: u16, write: usize) {
         self.id = id;
         self.write = write;
-        self.inflight = 0;
+        self.read = write;
+    }
+
+    /// Gesendet, aber von der Firmware noch nicht zurückgegeben.
+    pub(super) fn inflight(&self) -> usize {
+        self.write.wrapping_sub(self.read)
+    }
+
+    /// Ein Sendeergebnis ohne Index (zu kurz): der älteste belegte Platz wird frei.
+    pub(super) fn reclaim_one(&mut self) -> usize {
+        let next = (self.read.wrapping_add(1) % PTR_WRAP) as u16;
+        self.reclaim(next, false)
+    }
+
+    /// Die Firmware ist mit den Plätzen bis `index` (ausschließlich) fertig: sie werden frei.
+    /// `ba`: aus einer Block-Ack-Meldung. Gibt die Zahl der frei gewordenen Plätze.
+    pub(super) fn reclaim(&mut self, index: u16, ba: bool) -> usize {
+        match ultar_iwl::ba::reclaimed(self.read, self.inflight(), index, TX_SLOTS) {
+            Some(n) => {
+                self.read = self.read.wrapping_add(n);
+                if ba {
+                    self.done_ba += n as u64;
+                } else {
+                    self.done_single += n as u64;
+                }
+                n
+            }
+            None => {
+                self.bad_index = self.bad_index.saturating_add(1);
+                0
+            }
+        }
     }
 
     pub(super) fn slots(&self) -> u32 {
@@ -236,7 +279,7 @@ impl TxQ {
     /// Einen Sendebefehl (`TX_CMD` mit Rahmen, `cmd` ohne Kopf) einreihen. `frame_len` ist die
     /// Rahmenlänge, die der Bytezähler trägt.
     pub(super) fn push(&mut self, h: &Hw, cmd: &[u8], frame_len: u16) -> Result<(), String> {
-        if self.inflight + 2 >= TX_SLOTS {
+        if self.inflight() + 2 >= TX_SLOTS {
             return Err(String::from("tx queue full"));
         }
         if cmd.len() + 4 > 4096 {
@@ -259,8 +302,7 @@ impl TxQ {
         put64(tfd, 14, buf + FIRST_TB as u64);
         // Bytezähler (ab AX210 in Bytes), ein 64-Byte-Abschnitt des TFD genügt
         put16(self.bc, idx * 2, frame_len & 0x3fff);
-        self.write += 1;
-        self.inflight += 1;
+        self.write = self.write.wrapping_add(1);
         h.w(HBUS_TARG_WRPTR, (self.write % PTR_WRAP) as u32 | ((self.id as u32) << 16));
         Ok(())
     }

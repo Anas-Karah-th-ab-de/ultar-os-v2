@@ -365,8 +365,9 @@ pub fn to_80211(eth: &[u8], bssid: Mac, protected: bool, seq: u16) -> Option<(Ve
 }
 
 /// A received data frame from the access point (`header`, `body` after any security header) →
-/// Ethernet frame.
-pub fn from_80211(header: &[u8], body: &[u8]) -> Option<Vec<u8>> {
+/// Ethernet frame. `split`: one subframe of an A-MSDU the hardware already split up (its header
+/// still says A-MSDU; the body is the subframe's LLC/SNAP and payload, as Linux `iwlmvm` reads it).
+pub fn from_80211(header: &[u8], body: &[u8], split: bool) -> Option<Vec<u8>> {
     let fc = get16(header, 0);
     if header.len() < 24 || fc & 0x000c != 0x0008 || fc & 0x0300 != 0x0200 {
         return None; // not data, or not from the distribution system
@@ -374,8 +375,8 @@ pub fn from_80211(header: &[u8], body: &[u8]) -> Option<Vec<u8>> {
     if fc & 0x0040 != 0 {
         return None; // null function: no data
     }
-    if fc & 0x0080 != 0 && header.get(24).is_some_and(|q| q & 0x80 != 0) {
-        return None; // A-MSDU: not negotiated in the first stage
+    if !split && fc & 0x0080 != 0 && header.get(24).is_some_and(|q| q & 0x80 != 0) {
+        return None; // an A-MSDU the hardware did not split: not taken apart here
     }
     if body.len() < 8 || body[..6] != SNAP {
         return None;

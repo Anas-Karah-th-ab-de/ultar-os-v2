@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use ultar_iwl::cmd::KeyKind;
+use ultar_iwl::guard::PnTrack;
 use ultar_iwl::rx::{self, Replay};
 
 /// A group key in the card.
@@ -17,12 +18,15 @@ pub(super) struct GroupKey {
     pub(super) idx: u8,
     /// A TKIP key: the replay protection of what it decrypts (`None`: a CCMP key).
     pub(super) tkip: Option<Replay>,
+    /// A CCMP key: the packet numbers taken with it, per TID (`iwl_ba.rs:rx_fresh`).
+    pub(super) ccmp: Option<PnTrack>,
 }
 
 impl GroupKey {
     /// A key with index `idx` as `kind` (TKIP: the first frame taken is the one after `rsc`).
     pub(super) fn new(idx: u8, kind: KeyKind, rsc: u64) -> GroupKey {
-        GroupKey { idx, tkip: (kind == KeyKind::GroupTkip).then(|| Replay::after(rsc)) }
+        let tkip = kind == KeyKind::GroupTkip;
+        GroupKey { idx, tkip: tkip.then(|| Replay::after(rsc)), ccmp: (!tkip).then(|| PnTrack::after(rsc)) }
     }
 
     /// What the firmware was told the key is (the removal names the same).
