@@ -1,7 +1,8 @@
 //! Programs the Ultar kernel starts itself – outside `ultar-init` and so outside the service
 //! files and their allow-list (`shipped_services.rs`). Each of them starts as root with every
-//! kernel right (`Isolation::initial`), so each stands here with the condition under which
-//! it starts and the reason it may. The test reads the kernel's sources: a start that is not
+//! kernel right (`Isolation::host`) – except ultar-init, which starts with the fixed set of
+//! `init_rights.rs` – so each stands here with the condition under which it starts and the
+//! reason it may. The test reads the kernel's sources: a start that is not
 //! listed, a listed one that is gone, a new way to start a program, or the developer access
 //! without its switch fails it.
 
@@ -35,7 +36,7 @@ const KERNEL_STARTED: [Started; 5] = [
         times: 2,
         program: "ultar-init as PID 1",
         when: "an installed system whose /etc/ultar/session says init (init_starten, also after an installation), or the console command init while the console is open",
-        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it is the one program that must hold every right",
+        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it holds every right a service keeps and the ones it needs itself (Rights::INIT, tests/init_rights.rs) - not load_driver",
     },
     Started {
         file: "shell.rs",

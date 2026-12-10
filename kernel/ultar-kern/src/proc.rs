@@ -5,6 +5,7 @@
 //! Linux-Programme – etwa `busybox` aus Ubuntu – auf dem Ultar-Kern laufen.
 
 use crate::fs;
+use crate::isolation::rights::Rights;
 use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
 use alloc::boxed::Box;
@@ -820,13 +821,13 @@ fn console_fds() -> Vec<Option<Fd>> {
 
 /// Programm aus dem Dateibaum starten (Vordergrund der Kern-Konsole)
 pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
-    spawn_as(path, argv, envp, None, crate::groups::SESSION)
+    spawn_as(path, argv, envp, None, crate::groups::SESSION, Rights::ALL)
 }
 
 /// Dienst im Hintergrund starten (z. B. Entwickler-Zugang ultar-sshd): läuft neben Konsole und Oberfläche weiter;
 /// `run_all` wartet nicht auf ihn und seine Nachkommen.
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
-    let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM)?;
+    let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, Rights::ALL)?;
     HINTERGRUND.lock().push(pid);
     Ok(pid)
 }
@@ -898,21 +899,22 @@ pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u6
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM)
+    // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
+    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console
 /// and the self test belong to `session`, `ultar-init` and background services to `system`.
-/// Everything the new process needs is charged to that group.
-fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16) -> Result<u64, String> {
-    let made = crate::heap::scope(res, || spawn_in(path, argv, envp, want, res));
+/// Everything the new process needs is charged to that group. `rights`: what it may do.
+fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<u64, String> {
+    let made = crate::heap::scope(res, || spawn_in(path, argv, envp, want, res, rights));
     let p = made?;
     let pid = p.pid;
     PROCS.lock().push(p);
     Ok(pid)
 }
 
-fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16) -> Result<Box<Proc>, String> {
+fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
     let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
     let img = load_elf(&data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
     let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
@@ -933,7 +935,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         cmdline: argv.clone(),
         sigact: [SigAct::default(); 65],
         auxv: img.auxv.clone(),
-        iso: crate::isolation::Isolation::host(),
+        iso: crate::isolation::Isolation { rights, ..crate::isolation::Isolation::host() },
         exe_host: String::from(path),
         res,
         rlim: Default::default(),

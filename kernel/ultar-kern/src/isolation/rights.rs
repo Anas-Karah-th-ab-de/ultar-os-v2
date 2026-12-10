@@ -1,6 +1,7 @@
 //! Per-process rights: a bit set that is inherited and can only shrink.
 //!
-//! Programs started by the kernel hold every right (the behaviour before rights existed). A right is
+//! Programs started by the kernel hold every right (the behaviour before rights existed), except
+//! `ultar-init`: it starts with [`Rights::INIT`], the rights its services keep and its own. A right is
 //! checked at the system call it guards; there is no operation that adds a right.
 
 /// Set of rights of one thread group.
@@ -63,6 +64,11 @@ impl Rights {
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
     pub const ALL: Rights = Rights(0x1ffff);
+    /// The set `ultar-init` starts with as PID 1 (SECURITY-AUDIT K-11): what the shipped service files keep
+    /// and what it needs itself (mount, set_id, file_admin, manage_groups for the start of a service,
+    /// reboot for power off and restart) - every right but `LOAD_DRIVER`, which no service keeps. A
+    /// service never holds more than this; the list is fixed in `system/core/ultar-init/tests/init_rights.rs`.
+    pub const INIT: Rights = Rights(Rights::ALL.0 & !Rights::LOAD_DRIVER.0);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {

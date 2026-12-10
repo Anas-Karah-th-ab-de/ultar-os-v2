@@ -4,6 +4,8 @@
  *   rechtetest                 everything that needs no disk
  *   rechtetest --ext4 <dir>    write a file below <dir> (a writable ext4), chmod/chown/fsync it and then
  *                              wait without closing it – the host inspects the disk (rechte-ext4.sh)
+ *   init /bin/rechtetest       (console command) as PID 1: the kernel gives PID 1 the rights of ultar-init,
+ *                              not every right (SECURITY-AUDIT K-11); last line "RECHTETEST-INIT: ALLES OK"
  * Runs as a program started by the kernel: root, every right. */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -27,10 +29,13 @@
 
 #define PR_ULTAR_RIGHTS_GET 0x554c5200
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
+#define R_LOAD_DRIVER 0x4UL
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
 #define R_DEVICE_NODES 0x10000UL
 #define R_ALL 0x1ffffUL
+/* the set ultar-init starts with (Rights::INIT, kernel/ultar-kern/src/isolation/rights.rs) */
+#define R_INIT (R_ALL & ~R_LOAD_DRIVER)
 #define D "/tmp/rt"
 enum { ALICE = 1000, BOB = 2000, CAROL = 3000, STAFF = 100, OTHERS = 200 };
 
@@ -558,7 +563,34 @@ static void device_node_tests(void) {
     unlink(PLAIN);
 }
 
+/* started as PID 1 (console command `init /bin/rechtetest`): the rights of ultar-init, also in
+ * /proc/ultar/rechte, the missing right refused, and a child cannot have more */
+static int as_init(void) {
+    say("RECHTETEST-INIT: Rechte von PID 1\n");
+    unsigned long r = (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0);
+    check("PID 1: die Rechte von ultar-init (alle ausser LOAD_DRIVER)", r == R_INIT);
+    char want[32], line[256];
+    snprintf(want, sizeof want, " %lx ", R_INIT);
+    int shown = 0;
+    FILE *f = fopen("/proc/ultar/rechte", "r");
+    while (f && fgets(line, sizeof line, f)) {
+        int pid = 0;
+        if (sscanf(line, "%d", &pid) == 1 && pid == 1) shown = strstr(line, want) != 0;
+    }
+    if (f) fclose(f);
+    check("PID 1: /proc/ultar/rechte zeigt denselben Satz", shown);
+    denied("PID 1: Treiber laden (init_module) ohne das Recht", syscall(SYS_init_module, (void *)0, 0UL, ""), EPERM);
+    pid_t c = fork();
+    if (c == 0) _exit((unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_INIT ? 0 : 1);
+    int st = -1;
+    waitpid(c, &st, 0);
+    check("PID 1: ein Kind erbt den Satz, nicht mehr", c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    say("RECHTETEST-INIT: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 1 && getpid() == 1) return as_init();
     if (access("/bin/hallo", F_OK) != 0) bin_dir = "/boot/efi/bin";
     if (argc > 1 && !strcmp(argv[1], "--ids")) return ids_after_exec();
     if (argc > 2 && !strcmp(argv[1], "--ext4")) return ext4_part(argv[2]);
