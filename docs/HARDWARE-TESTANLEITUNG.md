@@ -47,8 +47,8 @@ bekannt und steht in `OFFEN-PLAN.md`; dann wird nur festgehalten, ob sie am Ger�
 
 1. **VT-d am Beelink** (OFFEN-PLAN 7.19, aus PR #68): die Einheiten (VT-d 7.0) kennen keine registerbasierte
    Invalidierung, deshalb blieben alle Geräte fail-closed gesperrt und der Normalstart endete in den Startwächtern
-   (`disk-irq`, `intel-display`). 0.9.5 enthält seit PR #72 die Behebung über Queued Invalidation – **am Gerät nie
-   gelaufen**. Reihenfolge deshalb: Abschnitt 2 zuerst, 2.8 entscheidet. Scheitert 2.8 oder 2.6, die Abschnitte 4–14
+   (`disk-irq`, `intel-display`). 0.9.5 enthält seit PR #72 die Behebung über Queued Invalidation – **am Gerät belegt
+   10.12.2026** (2.6 und 2.8 bestanden, `STAND.md` 1.0). Reihenfolge deshalb: Abschnitt 2 zuerst, 2.8 entscheidet. Scheitert 2.8 oder 2.6, die Abschnitte 4–14
    mit dem Laborkern `noiommu` als „Gerät (Labor)“ prüfen und 9.x als `BLOCKIERT` führen; bleiben dabei Treiber
    gesperrt, für diesen Laborlauf `\ultar\dma-schutz` mit `ohne-vtd-erlauben` auf die Startpartition legen (PR #70).
 2. `remote-boot.sh check` hielt Secure Boot fälschlich für an; behoben mit PR #68 (im Prüfstand enthalten). Den

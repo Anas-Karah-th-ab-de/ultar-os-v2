@@ -3,7 +3,8 @@
 
 Builds static pages from pages.py in three languages: Arabic at /, English at /en/, German at /de/.
 Output: tools/release/site/ (deployed unchanged with tools/release/vps/deploy-web.sh).
-No inline scripts or styles (the site's CSP allows only 'self'); dynamic parts (release lists, the
+No inline scripts or styles (the site's CSP allows only 'self'; the JSON-LD block in <head> is data, not run);
+also writes sitemap.xml, robots.txt, llms.txt and favicon.ico for search engines and AI readers. Dynamic parts (release lists, the
 newest network update) are filled by /app.js from /downloads/releases.json and /v1/update/latest.
 
     python3 tools/release/site-src/sitegen.py [out-dir]
@@ -494,13 +495,85 @@ def page_html(page, lang):
         f'<meta property="og:image" content="{SITE}/img/og-{lang}.png"><meta property="og:image:width" content="1200">'
         f'<meta property="og:image:height" content="630"><meta property="og:locale" content="{OG_LOCALE[lang]}">'
         f'<meta name="twitter:card" content="summary_large_image">\n'
-        '<link rel="icon" href="/img/icon-192.png">\n'
+        '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/img/icon-192.png" type="image/png" sizes="192x192">\n'
+        '<link rel="apple-touch-icon" href="/img/icon-192.png">\n'
+        f'<script type="application/ld+json">{jsonld(page, lang)}</script>\n'
         f'<link rel="stylesheet" href="/style.css?v={VERSION}">\n<script src="/app.js?v={VERSION}" defer></script>\n'
         f'</head>\n<body data-page="{slug or "home"}">\n'
         f'<a class="skip" href="#main">{html.escape(tx(P.T["skip"], lang))}</a>\n'
         f'{header(page, lang)}\n{subnav(page, lang)}\n<main id="main">{crumbs}{body}</main>\n{footer(lang)}\n'
         '</body>\n</html>\n'
     )
+
+
+ORG = {"@type": "Organization", "@id": SITE + "/#org", "name": "KM Code Craft", "url": "https://code-craft.tech",
+       "email": "info@code-craft.tech", "logo": SITE + "/img/logo.png",
+       "founder": {"@type": "Person", "name": "Mohamad Anas Kara Mohamad", "alternateName": "محمد أنس قرة محمد"}}
+
+
+def jsonld(page, lang):
+    """Structured data (schema.org) for search engines and AI readers. A data block, not a script:
+    browsers do not run it, so the CSP ('self') is not touched."""
+    path = page_path(page["slug"])
+    url = f"{SITE}{PREFIX[lang]}{path}"
+    title = tx(page["title"], lang)
+    desc = tx(page.get("desc") or page.get("lead") or P.T["desc"], lang)
+    app = {"@type": "SoftwareApplication", "@id": SITE + "/#ultar-os", "name": "Ultar OS", "alternateName": "Ultar",
+           "applicationCategory": "OperatingSystem", "description": tx(P.T["desc"], lang),
+           "url": f"{SITE}{PREFIX[lang]}/", "downloadUrl": f"{SITE}{PREFIX[lang]}/download/",
+           "releaseNotes": f"{SITE}{PREFIX[lang]}/releases/", "inLanguage": list(LANGS),
+           "author": {"@id": SITE + "/#org"}, "publisher": {"@id": SITE + "/#org"}}
+    web = {"@type": "WebSite", "@id": SITE + "/#site", "name": "Ultar OS", "url": SITE + "/",
+           "inLanguage": list(LANGS), "publisher": {"@id": SITE + "/#org"}}
+    pg = {"@type": "WebPage", "@id": url, "url": url, "name": "Ultar OS – KM Code Craft" if not page["slug"] else f"{title} – Ultar OS",
+          "description": desc, "inLanguage": lang, "isPartOf": {"@id": SITE + "/#site"}, "about": {"@id": SITE + "/#ultar-os"}}
+    data = {"@context": "https://schema.org", "@graph": [pg, web, app, ORG]}
+    # "</" must not end the element early
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
+def sitemap():
+    """All pages in all three languages, each with its language alternates (hreflang)."""
+    urls = []
+    for page in P.PAGES:
+        path = page_path(page["slug"])
+        alts = "".join(f'<xhtml:link rel="alternate" hreflang="{l2}" href="{SITE}{PREFIX[l2]}{path}"/>' for l2 in LANGS)
+        alts += f'<xhtml:link rel="alternate" hreflang="x-default" href="{SITE}{path}"/>'
+        for lang in LANGS:
+            urls.append(f"<url><loc>{SITE}{PREFIX[lang]}{path}</loc>{alts}</url>")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + "\n".join(urls) + "\n</urlset>\n")
+
+
+def robots():
+    # Cloudflare puts its managed comment block in front of this file.
+    return ("User-agent: *\nContent-Signal: search=yes, ai-input=yes\nAllow: /\n\n"
+            f"Sitemap: {SITE}/sitemap.xml\n")
+
+
+def llms():
+    """Short guide for AI readers (llmstxt.org): what Ultar OS is and where each topic lives."""
+    def md(text):  # strip the [label](href) links of pages.py to plain text
+        return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    lines = ["# Ultar OS", "", f"> {tx(P.T['desc'], 'en')}", "",
+             "Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad "
+             "(محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). "
+             "Every claim on /why/ and /status/ carries an evidence mark (on the device, emulator CI, lab test, built, "
+             "publicly checkable, or planned goal); planned goals are not features yet.", "",
+             "## Pages (English)", ""]
+    for page in P.PAGES:
+        path = page_path(page["slug"])
+        title = tx(page["title"], "en")
+        desc = md(tx(page.get("desc") or page.get("lead") or P.T["desc"], "en"))
+        lines.append(f"- [{title}]({SITE}/en{path}): {desc}")
+    lines += ["", "## Other languages", "",
+              f"- [العربية – Arabic]({SITE}/): {md(tx(P.T['desc'], 'ar'))}",
+              f"- [Deutsch – German]({SITE}/de/): {md(tx(P.T['desc'], 'de'))}", "",
+              "## Optional", "",
+              f"- [Release list (JSON)]({SITE}/downloads/releases.json): current installer images and updates",
+              f"- [Sitemap]({SITE}/sitemap.xml): every page in all three languages", ""]
+    return "\n".join(lines)
 
 
 def build(out):
@@ -513,6 +586,10 @@ def build(out):
             (d / "index.html").write_text(page_html(page, lang), encoding="utf-8")
     shutil.copyfile(HERE / "style.css", out / "style.css")
     shutil.copyfile(HERE / "app.js", out / "app.js")
+    shutil.copyfile(HERE / "favicon.ico", out / "favicon.ico")
+    (out / "sitemap.xml").write_text(sitemap(), encoding="utf-8")
+    (out / "robots.txt").write_text(robots(), encoding="utf-8")
+    (out / "llms.txt").write_text(llms(), encoding="utf-8")
     keep_img.mkdir(exist_ok=True)
     print(f"SITE: {len(P.PAGES)} pages x {len(LANGS)} languages -> {out}")
 
