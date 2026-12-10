@@ -102,6 +102,37 @@ pub fn kernel<R>(f: impl FnOnce() -> R) -> R {
     scope(groups::ROOT, f)
 }
 
+/// Up to four live small objects charged to `owner`: their block size and the first four words
+/// after the header, a word that looks like a kernel address replaced by `u64::MAX` (no address
+/// leaves the kernel). Which object a removed group still holds (GRENZTEST, OFFEN-PLAN 3.24).
+pub fn objects_of(owner: u16) -> ([(u32, [u64; 4]); 4], usize) {
+    let mut out = [(0u32, [0u64; 4]); 4];
+    let mut n = 0;
+    crate::slab::each_small_block(|block, size| {
+        if n == out.len() {
+            return;
+        }
+        // SAFETY: the block lies in a live slab (the slab lock is held); a free block's first word is
+        // the free list and never makes the magic, a live one starts with its header.
+        let h = unsafe { (block as *const Header).read() };
+        if h.magic != MAGIC || h.owner != owner || h.charged != u64::from(size) {
+            return;
+        }
+        let mut words = [0u64; 4];
+        for (i, w) in words.iter_mut().enumerate() {
+            if (HEADER + (i + 1) * 8) as u32 > size {
+                break;
+            }
+            // SAFETY: inside the block (checked against its size above).
+            let v = unsafe { ((block + HEADER as u64 + i as u64 * 8) as *const u64).read() };
+            *w = if v >> 48 == 0xffff { u64::MAX } else { v };
+        }
+        out[n] = (size, words);
+        n += 1;
+    });
+    (out, n)
+}
+
 /// Run `f` – code that handles a failed allocation (`try_reserve`) – with policy applied: a request
 /// that the limits refuse fails instead of being forced. A refusal is remembered for the system
 /// call in progress ([`take_refused`]).

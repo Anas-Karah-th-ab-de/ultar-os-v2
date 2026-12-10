@@ -29,8 +29,24 @@ fn inside(root: &Path, path: &Path) -> PathBuf {
 }
 
 fn mount_point(root: &Path, path: &Path) -> Result<PathBuf, CellFailure> {
+    use std::os::unix::fs::PermissionsExt;
     let target = inside(root, path);
-    std::fs::create_dir_all(&target).map_err(|_| CellFailure::Mounts)?;
+    // Each directory made here gets 0755 whatever the umask: the launcher runs with 077 (service
+    // hardening), and a 0700 `/etc` kept the app from everything below it – its own passwd and the
+    // bound `/etc/ultar/locale` (CI `APPS` 10.12.2026: "/etc/passwd: Permission denied").
+    let mut dir = root.to_path_buf();
+    for part in target
+        .strip_prefix(root)
+        .map_err(|_| CellFailure::Mounts)?
+        .components()
+    {
+        dir.push(part);
+        if std::fs::symlink_metadata(&dir).is_err() {
+            std::fs::create_dir(&dir).map_err(|_| CellFailure::Mounts)?;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))
+                .map_err(|_| CellFailure::Mounts)?;
+        }
+    }
     Ok(target)
 }
 
@@ -177,9 +193,23 @@ fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
         if std::fs::symlink_metadata(&at).is_ok() {
             continue;
         }
-        std::fs::write(&at, text).map_err(|_| CellFailure::Mounts)?;
+        write_readable(&at, text.as_bytes()).map_err(|_| CellFailure::Mounts)?;
     }
     Ok(())
+}
+
+/// A new file with mode 0644 whatever the umask: the launcher runs with 077 (service hardening);
+/// a database only its writer can read is the same as none for the app.
+fn write_readable(at: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(at)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o644))?;
+    file.write_all(bytes)
 }
 
 /// Builds the view at `plan.root` and switches to it (stage 2, pid 1 of
@@ -194,7 +224,7 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
         Some(runtime) => bind_runtime(root, runtime)?,
         None => {
             bind_dirs(root, &plan.view)?;
-            if let Some(identity) = plan.identity {
+            if let (true, Some(identity)) = (plan.own.user_db, plan.identity) {
                 user_db(root, identity)?;
             }
         }

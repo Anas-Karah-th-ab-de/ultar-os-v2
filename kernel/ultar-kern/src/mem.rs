@@ -308,6 +308,23 @@ pub(crate) fn heap_page(addr: u64) -> Option<HeapPage> {
     }
 }
 
+/// Every page that the page records mark as a slab, with its size class (for the report of objects a
+/// removed group still holds, `heap::objects_of`). Read without the allocator's lock: the caller holds
+/// the slab lock, so no slab is made or given back meanwhile.
+pub(crate) fn each_slab_page(mut f: impl FnMut(u64, u16)) {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    if meta.is_null() {
+        return;
+    }
+    for i in 0..pages {
+        // SAFETY: `i` is below the array's size; a racing change only makes the report stale.
+        let m = unsafe { meta.add(i as usize).read() };
+        if m.state == ST_SLAB {
+            f(base + i * PAGE, m.owner);
+        }
+    }
+}
+
 /// (total bytes, bytes held by the small-object heap, bytes used in it, regions of the memory map)
 pub fn stats() -> (u64, u64, u64, u64) {
     let (chunks, slabs) = (crate::heap::small_stats(), crate::slab::stats());

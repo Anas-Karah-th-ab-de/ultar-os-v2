@@ -84,6 +84,18 @@ pub fn lingering_text() -> alloc::string::String {
             s.pids.load(Ordering::SeqCst),
             s.own.load(Ordering::SeqCst)
         );
+        // what it still holds: size and the first words of each object (`k` = a kernel address)
+        let (objects, found) = crate::heap::objects_of(g);
+        for (size, words) in &objects[..found] {
+            let _ = write!(out, " objekt {size}:");
+            for w in words {
+                if *w == u64::MAX {
+                    out.push_str(" k");
+                } else {
+                    let _ = write!(out, " {w:x}");
+                }
+            }
+        }
     }
     out
 }

@@ -122,7 +122,10 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   interrupt on the same core could print into a line (the lock is re-entrant per core). Now a formatted message
   and its line end are one write under the lock, and interrupts are off while the lock is held. `weckertest`
   checks it: 4 processes on 4 cores make 160 `[exec]` lines at once; all must be whole in the kernel log (the old
-  code gave 38 torn lines of 160).
+  code gave 38 torn lines of 160). Lines are found by the file name, not the whole path (the kernel prints the
+  path as the caller's view names it); with none found the test prints the log size, the number of `[exec]` lines
+  and the first one, or why `/proc/ultar/protokoll` could not be read (Beelink 10.12.2026: "0 lines" with the lines
+  in the log – cause not yet known, the next device run names it). The check itself is unchanged (≥ 40, none torn).
 - A byte for the serial line was dropped after ~100 000 status reads when the emulator held the transmitter; the
   wait is 20× longer now.
 - `geraete-hotplug.py` stopped QEMU 5 s after the start of the verdict line, whether the line had arrived or not.
