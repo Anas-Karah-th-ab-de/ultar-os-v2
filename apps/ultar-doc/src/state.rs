@@ -5,6 +5,7 @@
 use crate::history::History;
 use std::path::{Path, PathBuf};
 use ultar_office::doc::{Block, Document, Para, Run};
+use ultar_office::stamp::Stamp;
 
 /// Largest file the app opens.
 pub const MAX_BYTES: u64 = 32 * 1024 * 1024;
@@ -79,6 +80,8 @@ pub struct Doc {
     /// The open file such a document is saved into: made by the launcher where the person
     /// chose ("save as" through the picker).
     pub(crate) kept: Option<ultar_pick::Kept>,
+    /// How the file looked when it was read or last saved here (`crate::saving`).
+    pub(crate) stamp: Option<Stamp>,
     pub dirty: bool,
     pub cursor: Cursor,
     pub anchor: Option<Cursor>,
@@ -117,6 +120,7 @@ impl Doc {
             path: None,
             label: None,
             kept: None,
+            stamp: None,
             dirty: false,
             cursor: Cursor::default(),
             anchor: None,
@@ -138,6 +142,8 @@ impl Doc {
         if size > MAX_BYTES {
             return Err(DocError::TooBig);
         }
+        // taken before reading: a write in between is asked about, never lost
+        let seen = Stamp::of_path(path);
         let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
         let ext = path
             .extension()
@@ -157,6 +163,7 @@ impl Doc {
         let mut d = Doc::from_document(document);
         d.path = Some(path.to_path_buf());
         d.lossy = lossy;
+        d.stamp = seen;
         Ok(d)
     }
 
@@ -188,6 +195,7 @@ impl Doc {
             // whole or not at all: the launcher moves a finished copy onto the file
             if let Some(kept) = self.kept.as_mut() {
                 kept.save(&bytes).map_err(|e| DocError::of(&e))?;
+                self.stamp = Stamp::of_file(kept.file());
             }
             self.hist.end(&self.document);
             self.dirty = false;
@@ -202,6 +210,7 @@ impl Doc {
             keep_original(&path)?;
         }
         write_doc(&path, &self.document)?;
+        self.stamp = Stamp::of_path(&path);
         self.hist.end(&self.document);
         self.dirty = false;
         Ok(())
@@ -213,6 +222,7 @@ impl Doc {
             return Err(DocError::Exists);
         }
         write_doc(path, &self.document)?;
+        self.stamp = Stamp::of_path(path);
         self.path = Some(path.to_path_buf());
         self.label = None;
         self.kept = None;
@@ -238,6 +248,7 @@ impl Doc {
         }
         let bytes = self.docx_bytes()?;
         kept.save(&bytes).map_err(|e| DocError::of(&e))?;
+        self.stamp = Stamp::of_file(kept.file());
         self.path = None;
         self.label = Some(name.to_owned());
         self.kept = Some(kept);
