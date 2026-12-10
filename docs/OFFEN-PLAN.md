@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| WEB-4 | Reifegrad neu bewerten (10.12.): `PRE-PRODUCTION-READINESS.md` Achsen/Kriterien gegen aktuelles `main`, Webseite `/status/` nachziehen | Webseite-Thread 10.12. | `claude/project-thread-5v9ea3` | 10.12.2026 |
 | Plan 5.1–5.7, 6.1–6.3 | Behebungsplan Phasen 5 und 6: Fernzugang, Helfer-Selbsterweiterung, Verbund, Audit, Rücknahme, Dienste, Firewall, Fuzzing, Reproduzierbarkeit, Init-Rechte | Sicherheitsphasen 5/6 10.12. (claude.ai/code/session_01NBpLe9xpjRJnHiwfeuwxFa) | `claude/project-thread-xyrk2o` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
