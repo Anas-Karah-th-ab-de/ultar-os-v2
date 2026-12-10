@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::wifi::driver::{IpLayer, WifiDriver};
-use aes_kw::KekAes128;
+use aes_kw::{KeyInit, KwAes128};
 use std::collections::VecDeque;
 use std::net::Ipv4Addr;
 use std::sync::mpsc::{channel, Receiver};
@@ -146,7 +146,11 @@ pub fn wrap(kek: &[u8], mut plain: Vec<u8>) -> Vec<u8> {
     }
     let kek: [u8; 16] = kek.try_into().unwrap();
     let mut out = vec![0u8; plain.len() + 8];
-    KekAes128::from(kek).wrap(&plain, &mut out).unwrap();
+    let len = KwAes128::new(&kek.into())
+        .wrap_key(&plain, &mut out)
+        .unwrap()
+        .len();
+    out.truncate(len);
     out
 }
 
