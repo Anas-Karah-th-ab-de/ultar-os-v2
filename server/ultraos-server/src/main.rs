@@ -144,7 +144,46 @@ fn config_from_env(secret: [u8; 32]) -> Config {
         }
     }
     portal_from_env(&mut config.portal);
+    helper_from_env(&mut config.helper);
     config
+}
+
+/// The bought helper key (`ultraos_server::helper`): the provider's key from the file
+/// `ULTRAOS_HELPER_KEY_FILE` (never from the environment itself), interface, address and model,
+/// budgets. Without a readable key file the function stays off.
+fn helper_from_env(helper: &mut ultraos_server::helper::HelperConfig) {
+    use ultraos_server::helper::{Api, HttpUpstream, DEFAULT_MODEL};
+    let Ok(path) = std::env::var("ULTRAOS_HELPER_KEY_FILE") else {
+        return;
+    };
+    let Ok(key) = std::fs::read_to_string(path.trim()) else {
+        tracing::warn!(event = "ignored_setting", key = "ULTRAOS_HELPER_KEY_FILE");
+        return;
+    };
+    let api = match std::env::var("ULTRAOS_HELPER_API")
+        .as_deref()
+        .map(str::trim)
+    {
+        Ok("openai") => Api::OpenAi,
+        Ok("anthropic") | Err(_) => Api::Anthropic,
+        Ok(_) => {
+            tracing::warn!(event = "ignored_setting", key = "ULTRAOS_HELPER_API");
+            return;
+        }
+    };
+    let url = env_or("ULTRAOS_HELPER_URL", "https://api.anthropic.com");
+    let model = env_or("ULTRAOS_HELPER_MODEL", DEFAULT_MODEL);
+    match HttpUpstream::new(api, &url, &model, &key) {
+        Some(up) => helper.upstream = Some(std::sync::Arc::new(up)),
+        None => {
+            tracing::warn!(event = "ignored_setting", key = "ULTRAOS_HELPER_URL");
+            return;
+        }
+    }
+    let number = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse().ok());
+    helper.per_hour = number("ULTRAOS_HELPER_PER_HOUR").unwrap_or(0);
+    helper.parallel = number("ULTRAOS_HELPER_PARALLEL").map_or(0, |n: u32| n as usize);
+    tracing::info!(event = "helper_key", model = %model);
 }
 
 /// Accounts through the company portal: `ULTRAOS_PORTAL_PUBKEY` (base64, from

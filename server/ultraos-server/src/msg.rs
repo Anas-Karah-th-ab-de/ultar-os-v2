@@ -62,7 +62,8 @@ const USAGE_AR: &str = "الاستخدام:
   ultraos-server admin publisher <اسم> <verified|unverified>
   ultraos-server admin premium <معرّف-التطبيق> <on|off>
   ultraos-server admin publish-app <وصف.json> <ملف-الحزمة>
-  ultraos-server admin publish-release <وصف.json> <ملف-الصورة>";
+  ultraos-server admin publish-release <وصف.json> <ملف-الصورة>
+  ultraos-server admin portal-status";
 const USAGE_EN: &str = "Usage:
   ultraos-server                                   run the server
   ultraos-server admin grant <username> <app|channel> <id>
@@ -72,7 +73,8 @@ const USAGE_EN: &str = "Usage:
   ultraos-server admin publisher <name> <verified|unverified>
   ultraos-server admin premium <app-id> <on|off>
   ultraos-server admin publish-app <meta.json> <package-file>
-  ultraos-server admin publish-release <meta.json> <image-file>";
+  ultraos-server admin publish-release <meta.json> <image-file>
+  ultraos-server admin portal-status";
 const USAGE_DE: &str = "Aufruf:
   ultraos-server                                   Server starten
   ultraos-server admin grant <Benutzer> <app|channel> <Kennung>
@@ -82,11 +84,20 @@ const USAGE_DE: &str = "Aufruf:
   ultraos-server admin publisher <Name> <verified|unverified>
   ultraos-server admin premium <App-Kennung> <on|off>
   ultraos-server admin publish-app <meta.json> <Paketdatei>
-  ultraos-server admin publish-release <meta.json> <Abbilddatei>";
+  ultraos-server admin publish-release <meta.json> <Abbilddatei>
+  ultraos-server admin portal-status";
 
 /// All messages: key, then Arabic, English, German.
 pub const MESSAGES: &[(&str, [&str; 3])] = &[
     ("admin.usage", [USAGE_AR, USAGE_EN, USAGE_DE]),
+    (
+        "admin.portal_status",
+        [
+            "الحسابات: {0} · مرتبطة بالبوابة: {1} · غير مرتبطة: {2}، منها استُخدمت في آخر 30 يومًا: {3} (تتوقف مع ULTRAOS_PORTAL_ENFORCE=1 حتى تُربط) · مفتاح المساعد مُفعّل: {4} · أوامر أجهزة بانتظار الاستلام: {5}",
+            "Accounts: {0} · linked to the portal: {1} · not linked: {2}, of these used in the last 30 days: {3} (switched off by ULTRAOS_PORTAL_ENFORCE=1 until linked) · helper key running: {4} · device commands waiting: {5}",
+            "Konten: {0} · mit dem Portal verbunden: {1} · nicht verbunden: {2}, davon in den letzten 30 Tagen benutzt: {3} (mit ULTRAOS_PORTAL_ENFORCE=1 abgeschaltet, bis verbunden) · Helfer-Schlüssel läuft: {4} · Geräte-Befehle warten: {5}",
+        ],
+    ),
     (
         "admin.granted",
         ["تم منح الوصول: {0} ← {1} {2}", "Access granted: {0} → {1} {2}", "Zugang erteilt: {0} → {1} {2}"],

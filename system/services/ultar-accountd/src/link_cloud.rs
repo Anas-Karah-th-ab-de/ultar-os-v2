@@ -4,13 +4,19 @@
 //! The device key and registration live in `<dir>/link/device` (`ultar_cloud::DeviceHome`,
 //! private files). Errors are reduced to what the person can act on ([`LinkError`]).
 
-use crate::link::{Enrolled, LinkError, PortalAnswer, PortalCode, RemoteDevice, Server};
+use crate::link::{
+    Enrolled, LinkError, PortalAnswer, PortalCode, RemoteCommand, RemoteDevice, Server,
+};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use ultar_cloud::{Client, CloudError, DeviceHome, KeyStore, OlderAccount, PortalPoll};
 
 /// `ultraos-server` reached with `ultar-cloud`.
 pub struct CloudServer {
     home: PathBuf,
+    /// The device token of the last device session (asking for commands every minute must not
+    /// open a session each time); dropped when the server no longer takes it.
+    device_token: Mutex<Option<String>>,
 }
 
 /// The folder of the device key and registration: `<service dir>/link/device`.
@@ -23,6 +29,7 @@ impl CloudServer {
     pub fn new(service_dir: &Path) -> Self {
         Self {
             home: device_home(service_dir),
+            device_token: Mutex::new(None),
         }
     }
 
@@ -60,6 +67,32 @@ fn map(e: CloudError) -> LinkError {
 }
 
 impl CloudServer {
+    /// Runs `ask` as this device: with the kept device token, or a fresh one when there is none or
+    /// the server no longer takes it.
+    fn as_device<T>(
+        &self,
+        server: &str,
+        token: &str,
+        ask: impl Fn(&Client) -> Result<T, CloudError>,
+    ) -> Result<T, LinkError> {
+        let mut kept = self.device_token.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(device_token) = kept.clone() {
+            match ask(&Client::new(&base(server), Some(device_token))) {
+                Err(CloudError::AuthRequired) => {}
+                other => return other.map_err(map),
+            }
+        }
+        *kept = None;
+        let key = self.home().key_store().map_err(map)?;
+        let session = account(server, token).device_session(&key).map_err(|e| {
+            self.forget_retired(&e);
+            map(e)
+        })?;
+        let device = Client::new(&base(server), Some(session.token.clone()));
+        *kept = Some(session.token);
+        ask(&device).map_err(map)
+    }
+
     /// A removed or replaced device key is of no use any more: forget it, so that the next
     /// sign-in registers this device anew.
     fn forget_retired(&self, e: &CloudError) {
@@ -209,6 +242,27 @@ impl Server for CloudServer {
             .portal_sign_in(assertion, OlderAccount { user, password })
             .map_err(map)?;
         Ok((s.token, s.email))
+    }
+
+    fn commands(&self, server: &str, token: &str) -> Result<Vec<RemoteCommand>, LinkError> {
+        let list = self.as_device(server, token, Client::portal_commands)?;
+        Ok(list
+            .into_iter()
+            .map(|c| RemoteCommand {
+                id: c.id,
+                command: c.command,
+                text: c.text,
+            })
+            .collect())
+    }
+
+    fn command_done(&self, server: &str, token: &str, id: i64, ok: bool) -> Result<(), LinkError> {
+        self.as_device(server, token, |c| c.portal_command_done(id, ok))
+    }
+
+    fn helper_ticket(&self, server: &str, token: &str) -> Result<(String, u64), LinkError> {
+        let t = account(server, token).helper_ticket().map_err(map)?;
+        Ok((t.ticket, u64::try_from(t.until).unwrap_or(0)))
     }
 
     fn features(&self, server: &str, token: &str) -> Result<Vec<(String, u64)>, LinkError> {

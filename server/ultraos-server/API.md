@@ -52,6 +52,9 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 | `invalid_wireguard_key` | 400 | VPN: not a 32-byte base64 key. |
 | `turn_not_configured` | 503 | No TURN secret on this server. |
 | `vpn_pool_exhausted` | 503 | Internal address pool 10.80.0.0/16 used up. |
+| `too_many_commands` | 409 | Portal: the device has 5 commands it has not fetched yet. |
+| `helper_not_configured` | 503 | Helper key: no provider key on this server (`ULTRAOS_HELPER_KEY_FILE`). |
+| `helper_unavailable` | 502 | Helper key: the provider did not answer, refused, or answered without text. |
 | `internal` | 500 | Server-side failure (details only in the server log). |
 
 ### Rate limits (per client address; IPv6 per /64)
@@ -207,7 +210,8 @@ class auth, or the account's failed-password budget).
 
 | Call | `act` | Answer |
 |---|---|---|
-| GET `/v1/portal/devices` | `devices.list` | `{"linked":true,"email":"…","devices":[{device_id,name,number,state,added,last_seen,manage}],"limit":10}` · without Ultar account `{"linked":false,"devices":[]}` |
+| GET `/v1/portal/devices` | `devices.list` | `{"linked":true,"email":"…","devices":[{device_id,name,number,state,added,last_seen,manage,commands}],"limit":10}` · without Ultar account `{"linked":false,"devices":[]}`; `commands`: the last 5 commands `[{id,command,created,state}]`, `state` `waiting`/`delivered`/`done`/`failed`/`expired` |
+| POST `/v1/portal/devices/command` `{"device_id","command","text"}` | `devices.command` | `{"id":7,"expires":…}`; `command` only `ring`, `lock` or `message` (`text` 1–200 characters, no control characters but line breaks; empty for the others). Expires after 24 h; at most 5 waiting per device (`too_many_commands`); a security notice `device_command` to the managing devices |
 | POST `/v1/portal/devices/rename` `{"device_id","name"}` | `devices.rename` | `{"ok":true}` |
 | POST `/v1/portal/devices/remove` `{"device_id"}` | `devices.remove` | `{"removed":true}` (tokens, number, signalling socket end at once) |
 | POST `/v1/portal/entitlements` `{"features":[{feature,until}],"apps":[…]}` | `entitlements.set` | `{"linked":true|false}`; the functions are replaced by the set, apps only added |
@@ -333,8 +337,30 @@ Auth: DT of a managing device. Query `after` (optional event id). `200`:
 the newest 64 notices of the account – plus, on top, the `recovery_started` of a recovery that is
 still pending, which is never dropped: `device_added`, `device_removed`, `device_replaced`,
 `device_upgraded`, `device_approved`, `recovery_started`, `recovery_cancelled`,
-`recovery_finished`, `password_changed`.
+`recovery_finished`, `password_changed`, `device_command` (a command from the portal for the device
+named in `device`).
 Errors: `auth_required`, `device_not_approved`, `invalid_request`.
+
+### GET `/v1/device/commands`
+Auth: DT. `200` `{"commands":[{"id":7,"command":"ring|lock|message","text":"…","created":…}]}` – the
+waiting commands of this device, oldest first (at most 5); they count as fetched from now on. The
+device asks every minute while signed in.
+
+### POST `/v1/device/commands/done`
+Auth: DT. Body `{"id":7,"ok":true}`. `200` `{"ok":true}`. `not_found` for another device's command or one
+reported before. A command the device does not know is reported `ok:false`.
+
+### POST `/v1/helper/ticket`
+Auth: AT. `200` `{"ticket":"h1.…","until":…}` – valid for at most one hour and never past the end of the
+function `helper`. The provider's key never leaves the server. Errors: `not_entitled` (function does not
+run), `helper_not_configured`, `auth_required`.
+
+### POST `/v1/helper/complete`
+Auth: `Authorization: Bearer <ticket>`. Body `{"system":"…","prompt":"…","max_tokens":1024}` (system
+≤ 32 KiB, prompt ≤ 64 KiB, `max_tokens` 1–8192). `200` `{"text":"…"}`. The function is checked again;
+per account `ULTRAOS_HELPER_PER_HOUR` answers an hour (default 120), at most
+`ULTRAOS_HELPER_PARALLEL` at once on the server (default 8). Errors: `auth_required` (ticket wrong or
+ended), `not_entitled`, `invalid_request`, `rate_limited`, `helper_not_configured`, `helper_unavailable`.
 
 ---
 

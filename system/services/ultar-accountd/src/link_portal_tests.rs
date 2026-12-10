@@ -33,7 +33,8 @@ fn portal_sign_in_shows_the_code_until_confirmed_then_signs_in() {
     assert_eq!(st.number, "UOS-AAAA-0001");
     assert!(st.pairing.is_none());
     assert!(t.relay().exists());
-    assert_eq!(link.next_wake(), None);
+    // no portal code waits any more; signed in, the device asks for the portal's commands at once
+    assert!(link.next_wake().is_some_and(|at| at <= Instant::now()));
     // signed in: a second portal sign-in needs a sign-out first
     assert_eq!(
         key(&link.call(portal_start(), now)),

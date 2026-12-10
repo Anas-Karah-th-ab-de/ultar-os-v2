@@ -3,15 +3,45 @@
 
 use crate::config::{Config, ConfigFile};
 use crate::key::{clean, KeyStore};
-use crate::provider::{endpoint_ok, pick_model, Ask, Failure, Provider, Target};
+use crate::provider::{
+    endpoint_ok, pick_model, Ask, Failure, HelperHttp, HelperWay, Provider, Target,
+};
 use std::sync::Arc;
+use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
 use ultar_bus::messages::llm::{Completion, MAX_PROMPT};
 use ultar_bus::messages::llm_cloud::{
     ClearKey, CloudComplete, CloudState, Configure, ModelInfo, ProviderInfo, Refusal, Saved,
     SetKey, SERVICE,
 };
-use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_svckit::{Bus, Service};
+
+/// Longest wait for a ticket of the account service.
+const TICKET_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// A ticket for the bought helper key, as the account service gave it.
+#[derive(Clone)]
+struct Ticket {
+    server: String,
+    ticket: String,
+    until: u64,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Asks the account service for a ticket.
+fn fetch_ticket(client: &ultar_bus::Client) -> Option<Ticket> {
+    let r = client.call(&HelperTicket {}, TICKET_WAIT).ok()?;
+    (r.ok && endpoint_ok(&r.server)).then_some(Ticket {
+        server: r.server,
+        ticket: r.ticket,
+        until: r.until,
+    })
+}
 
 type Checked = Result<Vec<ModelInfo>, Failure>;
 
@@ -25,6 +55,11 @@ pub struct LlmCloud {
     models: Vec<ModelInfo>,
     next: u64,
     waiting: Vec<(u64, IncomingRequest)>,
+    /// End of the account's bought helper key (0: none), from `account.features`.
+    helper_until: u64,
+    /// The last ticket for it (kept until it ends or is refused).
+    ticket: Option<Ticket>,
+    helper: Arc<dyn HelperWay>,
 }
 
 fn saved(refusal: Refusal) -> Saved {
@@ -48,6 +83,77 @@ impl LlmCloud {
             models: Vec::new(),
             next: 0,
             waiting: Vec::new(),
+            helper_until: 0,
+            ticket: None,
+            helper: Arc::new(HelperHttp),
+        }
+    }
+
+    /// Another way to the account server (tests).
+    #[must_use]
+    pub fn with_helper(mut self, helper: Arc<dyn HelperWay>) -> Self {
+        self.helper = helper;
+        self
+    }
+
+    /// The account's bought helper key runs now.
+    fn helper_runs(&self) -> bool {
+        self.helper_runs_at(self.helper_until)
+    }
+
+    /// A bought helper key ending at `until` runs now.
+    fn helper_runs_at(&self, until: u64) -> bool {
+        until > unix_now()
+    }
+
+    /// One answer with the bought helper key: the account service gives a ticket (kept while it
+    /// lasts), the account server asks the model. A refused ticket is replaced once.
+    fn complete_with_helper(
+        &mut self,
+        request: IncomingRequest,
+        ask: CloudComplete,
+        bus: &Bus<'_, Self>,
+    ) {
+        let kept = self.ticket.clone().filter(|t| t.until > unix_now() + 30);
+        let helper = self.helper.clone();
+        self.next += 1;
+        let id = self.next;
+        let started = bus.later(move |client| {
+            let asked = Ask {
+                system: &ask.system,
+                prompt: &ask.prompt,
+                tokens: ask.max_tokens,
+            };
+            let mut ticket = kept;
+            let mut said = Err(Failure::Unreachable);
+            for first in [true, false] {
+                let Some(t) = ticket.take().or_else(|| fetch_ticket(client)) else {
+                    break;
+                };
+                said = helper.complete(&t.server, &t.ticket, &asked);
+                if said == Err(Failure::Key) && first {
+                    continue; // ended or refused: a new ticket, once
+                }
+                if said != Err(Failure::Key) {
+                    ticket = Some(t);
+                }
+                break;
+            }
+            Box::new(move |service: &mut Self, _bus: &Bus<'_, Self>| {
+                service.ticket = ticket;
+                if let Some(request) = service.take(id) {
+                    let text = said.ok();
+                    let _ = request.reply(&Completion {
+                        ok: text.is_some(),
+                        text: text.unwrap_or_default(),
+                    });
+                }
+            })
+        });
+        if started {
+            self.waiting.push((id, request));
+        } else {
+            let _ = request.fail(ErrorCode::ServiceBusy);
         }
     }
 
@@ -82,6 +188,7 @@ impl LlmCloud {
             model: provider.map_or_else(String::new, |p| self.target(&*p).model),
             providers: self.providers.iter().map(info).collect(),
             models: self.models.clone(),
+            helper_until: self.helper_until,
         });
     }
 
@@ -186,6 +293,11 @@ impl LlmCloud {
     }
 
     fn complete(&mut self, request: IncomingRequest, ask: CloudComplete, bus: &Bus<'_, Self>) {
+        // the bought helper key comes first: it is paid already, the person's own key costs
+        if self.helper_runs() {
+            self.complete_with_helper(request, ask, bus);
+            return;
+        }
         // Without the person's key nothing leaves the device.
         let (Some(key), Some(provider)) = (self.keys.read(), self.provider()) else {
             let _ = request.reply(&Completion::default());
@@ -236,6 +348,28 @@ impl LlmCloud {
 impl Service for LlmCloud {
     fn name(&self) -> &'static str {
         SERVICE
+    }
+
+    fn subscriptions(&self) -> Vec<&'static str> {
+        vec![AccountFeatures::TOPIC]
+    }
+
+    fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if event.topic != AccountFeatures::TOPIC {
+            return;
+        }
+        let Ok(features) = event.decode::<AccountFeatures>() else {
+            return;
+        };
+        let until = features.until("helper");
+        if !self.helper_runs_at(until) {
+            // the function ended or the account signed out: the ticket goes with it
+            self.ticket = None;
+        }
+        if until != self.helper_until {
+            self.helper_until = until;
+            self.publish(bus); // the helper sees it in `llmcloud.state`
+        }
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {

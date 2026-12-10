@@ -76,8 +76,10 @@ Ergebnis ─► Vorschau ─► „Übernehmen“ ─► .uflow / .uap, vom Ger�
   Termin-App“), sichtbar in der Leiste und abbrechbar. Der Bildschirm darf ausgehen, das Gerät schläft nicht.
   Bei Akku unter 15 %, Hitze oder Deckel zu ohne Netzteil hält der Auftrag an einem Sicherungspunkt an und läuft
   beim nächsten Wachsein selbst weiter. Fortschritt als Karte: Arbeitet / Braucht dich / Fertig.
-- **Schlüssel und Token:** Reihenfolge bleibt lokal → Verbund → Cloud. Der gekaufte Schlüssel liegt versiegelt
-  bei `ultar-llm-cloud`; je Auftrag ein Kostenrahmen, den der Kunde vorher sieht und bestätigt. Ohne Schlüssel
+- **Schlüssel und Token:** Reihenfolge bleibt lokal → Verbund → Cloud. Der gekaufte Schlüssel (Funktion `helper`)
+  bleibt auf dem Ultar-Server; `ultar-llm-cloud` bekommt nur kurzlebige Tickets (seit 10.12.2026,
+  `docs/PORTAL-KONTO.md` Abschnitt „Helfer-Schlüssel“). Ob er läuft, liest die Werkstatt aus `llmcloud.state`
+  (`helper_until`); der eigene Schlüssel der Person liegt weiter versiegelt bei `ultar-llm-cloud`. Je Auftrag ein Kostenrahmen, den der Kunde vorher sieht und bestätigt. Ohne Schlüssel
   bietet die Werkstatt W1/W2 an und sagt bei W3 ehrlich, wie lange es lokal dauert. An die Cloud geht nur Text
   des Auftrags, Pfade als Pseudonyme (Datenschutz-Modus der Bridge).
 

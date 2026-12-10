@@ -64,7 +64,8 @@ Fehler im Dialog: ungültig, vom Anbieter abgelehnt. Der Abschnitt fehlt auf Ger
 
 1. Modell dieses Geräts (wenn der Assistent eingeschaltet ist und ein Modell da ist),
 2. Modell eines gekoppelten Geräts, das es verleiht (auch ein besseres als das eigene),
-3. Cloud-Modell – nur wenn 1 und 2 nicht gehen **und** ein Schlüssel gespeichert ist,
+3. Cloud-Modell – nur wenn 1 und 2 nicht gehen **und** der gekaufte Helfer-Schlüssel läuft (angezeigt „Ultar“)
+   oder ein eigener Schlüssel gespeichert ist; der gekaufte geht vor (schon bezahlt),
 4. kleinste Hilfe (feste Befehle, Hilfe-Themen).
 
 Ein noch so kleines Modell auf den eigenen Geräten geht vor. Antwortet die Cloud nicht (kein Netz, Schlüssel
@@ -75,6 +76,16 @@ abgelehnt), bleibt die kleinste Hilfe.
 Die Anfrage in den Worten der Person und die Liste der Werkzeuge des Helfers (mit Zwischenergebnissen der
 Schritte). Keine Dateien, kein Bildschirm. Ohne Schlüssel wird nichts gesendet. Die Meldung der Hülle sagt im
 Titel, wenn mit dem Cloud-Modell gedacht wurde.
+
+### Gekaufter Helfer-Schlüssel (seit 10.12.2026, `docs/PORTAL-KONTO.md`)
+
+Läuft die Funktion `helper` des Kontos, fragt der Dienst **nicht** den Anbieter, sondern den Ultar-Server
+(`POST <server>/v1/helper/complete`, `Authorization: Bearer <Ticket>`). Das Ticket holt er beim Konto-Dienst
+(`account.helper_ticket`, nur er darf), hält es bis kurz vor seinem Ende und ersetzt ein abgelehntes einmal. Vom
+Konto sieht er nur `account.features` (gekaufte Funktionen mit Ende), nicht Name, Nummer oder Geräte; das Ende
+steht in `llmcloud.state` als `helper_until` – daraus wählt der Helfer. Der Anbieter-Schlüssel liegt nur auf
+dem Server; endet die Funktion, wird das Ticket verworfen und es geht nichts mehr hinaus (ohne eigenen
+Schlüssel). Ziel-Adresse wie bei Anbietern: `https://`, nur auf dem eigenen Gerät (`127.0.0.1`) auch `http`.
 
 ### Prüfung des Schlüssels
 
@@ -98,14 +109,16 @@ Datei).
 
 ## Prüfung
 
-Dienst: 5 Unit-Tests (`src/provider.rs` 3, `src/key.rs` 2) und 3 Tests als echter Prozess gegen einen
-Ersatz-Anbieter (`tests/process.rs`; der dritte, `without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered`,
+Dienst: 5 Unit-Tests (`src/provider.rs` 3, `src/key.rs` 2) und 4 Tests als echter Prozess gegen einen
+Ersatz-Anbieter (`tests/process.rs`; der vierte, `the_bought_helper_key_answers_through_the_account_server_with_a_ticket_only`,
+seit 10.12.2026: ohne Kauf keine Anfrage, mit Kauf Antwort über den Ersatz-Server mit Ticket, abgelehntes Ticket
+einmal ersetzt, kein `x-api-key`, `helper_until` in `llmcloud.state`, nach dem Ende nichts mehr; der dritte, `without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered`,
 seit 10.12.2026: Schlüssel ohne Netz gespeichert und „nicht geprüft“, keine Antwort; danach ist der Anbieter an
 derselben Adresse erreichbar, die erste Antwort lässt neu prüfen – Gegenprobe ohne die Neuprüfung: rot). Inhalt: Versiegelung (falsches Geheimnis und veränderte Datei öffnen nicht),
 Antwortform beider Anbieter, Adress-Regel; ohne Schlüssel keine Anfrage, abgelehnter Schlüssel wird nicht
 gespeichert, der Helfer kann keinen Schlüssel setzen, die Einstellungen können nicht denken lassen. Helfer:
 Reihenfolge und echter Prozess. Einstellungen: Schlüssel-Dialog, Anbieter- und Modellwahl, mit Klicks.
-Am 10.12.2026 mit `cargo test --locked -p ultar-llm-cloud` alle 8 grün (Linux); Einstellungen `tests/helper.rs` 4
+Am 10.12.2026 mit `cargo test -p ultar-llm-cloud` alle 9 grün (Linux); Einstellungen `tests/helper.rs` 4
 und `tests/mesh.rs` 11 grün. Gegen den echten Anbieter nicht geprüft (kein Schlüssel).
 
 ## Offen

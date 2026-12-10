@@ -502,6 +502,9 @@ desk.helper.needs_you.body = The system asks you in its own window. Nothing happ
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full
 volumed.low_space.body = Only {arg0}% of the storage is free. Remove what you no longer need.
+accountd.remote.ring.title = Someone is looking for this device
+accountd.remote.ring.body = Its owner makes it ring from their customer account.
+accountd.remote.message.title = Message from the owner of this device
 volumed.drive.title = Drive "{arg0}" connected
 volumed.format.done.title = Drive "{arg0}" was formatted
 volumed.format.done.body = It is empty and ready to use.

@@ -206,7 +206,7 @@ fn database_of_a_newer_server_is_refused() {
         err,
         ultraos_server::db::DbError::NewerSchema {
             found: 99,
-            supported: 5
+            supported: ultraos_server::migrate::LATEST
         }
     ));
     assert_eq!(user_version(&db), 99, "the file is left untouched");

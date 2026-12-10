@@ -18,7 +18,7 @@ impl<S: Server> Link<S> {
         }
         let code = self
             .server
-            .portal_start(&self.portal, &self.device_name)
+            .portal_start(&self.portal, &self.this.name)
             .map_err(|e| {
                 self.error = Some(text(reason(&e)));
                 refuse(reason(&e))
@@ -96,7 +96,7 @@ impl<S: Server> Link<S> {
             .map_err(|e| refuse(reason(&e)))?;
         let enrolled = self
             .server
-            .enroll(&host, &token, &self.device_name)
+            .enroll(&host, &token, &self.this.name)
             .map_err(|e| refuse(reason(&e)))?;
         self.attempts = SIGN_IN_ATTEMPTS;
         self.locked_until = None;

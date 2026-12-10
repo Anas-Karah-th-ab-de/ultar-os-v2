@@ -26,6 +26,10 @@ struct World {
     portal_sign_ins: Vec<String>,
     /// Paid functions of every account.
     features: Vec<(String, u64)>,
+    /// Commands of the portal waiting for the device, the reports it gave, how often it asked.
+    commands: Vec<RemoteCommand>,
+    reported: Vec<(i64, bool)>,
+    asked_commands: u32,
 }
 
 #[derive(Clone, Default)]
@@ -212,6 +216,25 @@ impl Server for Fake {
         w.portal_sign_ins.push(account.clone());
         drop(w);
         Ok((self.token(&account), email.to_owned()))
+    }
+    fn commands(&self, _: &str, token: &str) -> Result<Vec<RemoteCommand>, LinkError> {
+        self.user_of(token)?;
+        let mut w = self.0.borrow_mut();
+        w.asked_commands += 1;
+        Ok(std::mem::take(&mut w.commands))
+    }
+    fn command_done(&self, _: &str, token: &str, id: i64, ok: bool) -> Result<(), LinkError> {
+        self.user_of(token)?;
+        self.0.borrow_mut().reported.push((id, ok));
+        Ok(())
+    }
+    fn helper_ticket(&self, _: &str, token: &str) -> Result<(String, u64), LinkError> {
+        self.user_of(token)?;
+        let w = self.0.borrow();
+        let helper = w.features.iter().find(|(f, _)| f == "helper");
+        helper
+            .map(|(_, until)| (format!("ticket-of-{token}"), *until))
+            .ok_or(LinkError::Rejected)
     }
 }
 
@@ -455,6 +478,7 @@ fn every_link_method_is_known() {
         "device_remove",
         "portal_start",
         "portal_cancel",
+        "helper_ticket",
     ] {
         assert!(is_link_method(m), "{m}");
     }
@@ -542,6 +566,9 @@ fn vpn_and_calls_switch_on_only_while_bought_and_the_vpn_starts_off() {
     link.refresh();
     assert!(link.state(now).services.is_empty());
 }
+
+#[path = "link_remote_tests.rs"]
+mod commands;
 
 #[path = "link_portal_tests.rs"]
 mod portal;

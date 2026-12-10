@@ -165,6 +165,39 @@ fn publish_release(
     ))
 }
 
+fn portal_status(db: &Db) -> Result<Outcome, CliError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let s = admin::portal_status(db, now)?;
+    let n = [
+        s.accounts,
+        s.linked,
+        s.unlinked,
+        s.unlinked_in_use,
+        s.helper,
+        s.open_commands,
+    ]
+    .map(|v| v.to_string());
+    let args: Vec<&str> = n.iter().map(String::as_str).collect();
+    let mut out = Outcome::new("admin.portal_status", &args);
+    // the same numbers for scripts (tools/release/vps/konto-portal.sh)
+    let names = [
+        "accounts",
+        "linked",
+        "unlinked",
+        "unlinked_in_use",
+        "helper",
+        "open_commands",
+    ];
+    out.lines = names
+        .iter()
+        .zip(&n)
+        .map(|(name, v)| format!("{name}={v}"))
+        .collect();
+    Ok(out)
+}
+
 /// Runs one admin command. `args` are the words after `admin`.
 pub fn run(args: &[String], db: &Db, files: &FileStore) -> Result<Outcome, CliError> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -208,6 +241,7 @@ pub fn run(args: &[String], db: &Db, files: &FileStore) -> Result<Outcome, CliEr
         }
         ["publish-app", meta, file] => publish_app(db, files, meta, file),
         ["publish-release", meta, file] => publish_release(db, files, meta, file),
+        ["portal-status"] => portal_status(db),
         _ => Err(CliError::Usage),
     }
 }

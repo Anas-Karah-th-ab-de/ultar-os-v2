@@ -52,4 +52,23 @@ pub trait Server {
         user: &str,
         password: &str,
     ) -> Result<(String, String), LinkError>;
+    /// The open commands the company portal sent to this device (ring, lock, message), asked
+    /// with this device's own key. None by default (a server without the portal's steering).
+    fn commands(&self, _server: &str, _token: &str) -> Result<Vec<RemoteCommand>, LinkError> {
+        Ok(Vec::new())
+    }
+    /// Reports a command of this device done (`ok`) or failed.
+    fn command_done(
+        &self,
+        _server: &str,
+        _token: &str,
+        _id: i64,
+        _ok: bool,
+    ) -> Result<(), LinkError> {
+        Ok(())
+    }
+    /// A ticket for the bought helper key and its end (Unix seconds).
+    fn helper_ticket(&self, _server: &str, _token: &str) -> Result<(String, u64), LinkError> {
+        Err(LinkError::Server)
+    }
 }
