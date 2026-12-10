@@ -136,6 +136,47 @@ fn mounted(path: &Path) -> bool {
     table.lines().any(|l| l.split(' ').nth(1) == Some(&*path))
 }
 
+/// The stick as the service lists it once ejected.
+fn stick_ejected() -> Ejected {
+    Ejected {
+        id: "sdz1".into(),
+        name: "STICK".into(),
+        internal: false,
+        kind: DriveKind::Usb,
+    }
+}
+
+/// Ejected: listed as ejected, the folder is gone, and the next scans leave it so.
+fn eject(disks: &Client, sub: &TypedSubscription<VolumesState>, target: &Path) {
+    let outcome = disks
+        .call(&Eject { id: "sdz1".into() }, WAIT)
+        .unwrap()
+        .outcome;
+    assert_eq!(outcome, EjectOutcome::Done);
+    let state = until(sub, |s| s.mounted.is_empty());
+    assert_eq!(state.ejected, [stick_ejected()]);
+    std::thread::sleep(Duration::from_secs(5));
+    assert!(!mounted(target) && !target.exists(), "a scan mounted it");
+}
+
+/// Mounted again: at the same place, with its files, and no longer in the ejected list; a
+/// mounted drive is not mounted a second time.
+fn mount_again(disks: &Client, sub: &TypedSubscription<VolumesState>, target: &Path) {
+    let mount = Mount { id: "sdz1".into() };
+    let outcome = disks.call(&mount, WAIT).unwrap().outcome;
+    assert_eq!(outcome, MountOutcome::Done);
+    let state = until(sub, |s| s.ejected.is_empty());
+    assert_eq!(state.mounted.len(), 1);
+    assert_eq!(state.mounted[0].uri, format!("file://{}", target.display()));
+    assert!(mounted(target));
+    assert_eq!(
+        std::fs::read_to_string(target.join("note.txt")).unwrap(),
+        "مرحبا"
+    );
+    let outcome = disks.call(&mount, WAIT).unwrap().outcome;
+    assert_eq!(outcome, MountOutcome::Unknown);
+}
+
 #[test]
 #[ignore = "needs root, mount and loop devices"]
 fn an_ejected_drive_is_mounted_again_at_the_same_place_with_its_files() {
@@ -158,65 +199,28 @@ fn an_ejected_drive_is_mounted_again_at_the_same_place_with_its_files() {
         return;
     };
     put_in(&root, &stick);
+    let (root_arg, media_arg) = (root.to_str().unwrap(), media.to_str().unwrap());
     let mut daemon = world.spawn(
         env!("CARGO_BIN_EXE_ultar-volumed"),
         "system.volumed",
-        &[
-            "--root",
-            root.to_str().unwrap(),
-            "--media",
-            media.to_str().unwrap(),
-        ],
+        &["--root", root_arg, "--media", media_arg],
     );
     let disks = world.client("app.disks");
     let sub = disks.subscribe::<VolumesState>().unwrap();
     sign_in(&world.client("system.stand_in"));
-
     // put in: mounted for the person in front
     let state = until(&sub, |s| s.mounted.iter().any(|m| m.id == "sdz1"));
     let target = media.join("amal/STICK");
     assert_eq!(state.mounted[0].uri, format!("file://{}", target.display()));
     assert!(state.ejected.is_empty() && mounted(&target));
     std::fs::write(target.join("note.txt"), "مرحبا").unwrap();
-
-    // ejected: listed as ejected, the folder is gone, and the next scans leave it so
-    let eject = Eject { id: "sdz1".into() };
-    let outcome = disks.call(&eject, WAIT).unwrap().outcome;
-    assert_eq!(outcome, EjectOutcome::Done);
-    let state = until(&sub, |s| s.mounted.is_empty());
-    let stick_ejected = Ejected {
-        id: "sdz1".into(),
-        name: "STICK".into(),
-        internal: false,
-        kind: DriveKind::Usb,
-    };
-    assert_eq!(state.ejected, std::slice::from_ref(&stick_ejected));
-    std::thread::sleep(Duration::from_secs(5));
-    assert!(!mounted(&target) && !target.exists(), "a scan mounted it");
-
-    // mounted again: at the same place, with its files, and no longer in the ejected list
-    let mount = Mount { id: "sdz1".into() };
-    let outcome = disks.call(&mount, WAIT).unwrap().outcome;
-    assert_eq!(outcome, MountOutcome::Done);
-    let state = until(&sub, |s| s.ejected.is_empty());
-    assert_eq!(state.mounted.len(), 1);
-    assert_eq!(state.mounted[0].uri, format!("file://{}", target.display()));
-    assert!(mounted(&target));
-    assert_eq!(
-        std::fs::read_to_string(target.join("note.txt")).unwrap(),
-        "مرحبا"
-    );
-    // a mounted drive is not mounted a second time
-    let outcome = disks.call(&mount, WAIT).unwrap().outcome;
-    assert_eq!(outcome, MountOutcome::Unknown);
-
+    eject(&disks, &sub, &target);
+    mount_again(&disks, &sub, &target);
     // ejected and pulled out: forgotten, nothing to mount
-    let outcome = disks.call(&eject, WAIT).unwrap().outcome;
-    assert_eq!(outcome, EjectOutcome::Done);
-    until(&sub, |s| s.ejected == std::slice::from_ref(&stick_ejected));
+    eject(&disks, &sub, &target);
     std::fs::remove_dir_all(root.join("sys/block/sdz")).unwrap();
     until(&sub, |s| s.ejected.is_empty() && s.mounted.is_empty());
-    let reply = disks.call(&mount, WAIT).unwrap();
+    let reply = disks.call(&Mount { id: "sdz1".into() }, WAIT).unwrap();
     assert_eq!(reply.outcome, MountOutcome::Unknown);
     assert_eq!(daemon.terminate(), Some(0));
     drop(stick);
