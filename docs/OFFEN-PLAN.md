@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| 11.3, 11.11, 11.15, 11.20 | App-Lücken Welle 4: digitale Signatur im PDF, Vibration, Apps durch Ziehen verschieben, Drucken | App-Welle 4 10.12. (claude.ai/code/session_01NBpLeA5iD3yEG5nycFWuZN) | `claude/project-thread-6cyy4s` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
