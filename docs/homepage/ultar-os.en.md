@@ -1,56 +1,90 @@
 # Ultar OS – an independent operating system, Arabic first
 
-**Ultar OS** is built from the ground up by **KM Code Craft**: its own kernel written in Rust, an Arabic
-right-to-left interface, and one code base for phone, computer and server.
+**Ultar OS** is built from the ground up by **KM Code Craft**: its own kernel in Rust, an Arabic interface from
+right to left and one code base for computers, servers and phones.
 
-## What makes it different
+This file is the text template for ultar.code-craft.tech. The site itself is generated from
+`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-10.
 
-- **Its own kernel.** The Ultar kernel is written in Rust and runs without Linux. In the emulator it is ready in about 145 ms.
-- **Arabic first.** Every text is written in Arabic first: the six Arabic plural forms, the Hijri calendar, and
-  search that ignores diacritics and spelling variants. Digits are always 0–9.
-- **One system for every device.** The system adapts to what the device can do: touch, battery, modem, second
-  screen. Desktop mode is available on phones and tablets too.
-- **Drivers on the installation medium.** Signed driver packages are selected automatically; installation works without internet.
-- **Privacy and security.** Every part runs with the fewest rights possible; no unsigned driver or app is installed.
-- **Seven clearly separated areas:** kernel, drivers, system core, system services, platform, system apps, third-party apps.
+## Evidence levels
 
-## Where we are (22 November 2026)
+Every claim says how far it is proven: **on the device** (Beelink GTi15 Ultra), **CI** (automatically in the QEMU
+emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **published** (publicly checkable),
+**goal** (planned, not reached – not claimed).
 
-We are rebuilding the system on a new, ordered foundation. The foundation is finished and tested: language
-system, device profile, hardware interface, system bus and driver packages. 842 automated tests pass with no
-failures, and the system bus runs on the Ultar kernel. The interface and the services still come from the
-previous version and are being rebuilt in phases.
+## Its strengths
 
-Current test devices: a Lenovo ThinkPad P1 laptop, a Beelink GTi15 Ultra mini PC and a Samsung Galaxy A30 phone.
+- **Its own kernel in Rust** (CI, 2026-12-09). Not Linux and not derived from it. Every `unsafe` place in the kernel
+  is justified (230 were not, now 0); kernel code is never writable and executable at once (W^X).
+- **Every app in its own cell** (CI). Its own user, its own view of the file system, its own network, a system call
+  filter. Network, folders and camera only after permission.
+- **Ubuntu programs – isolated** (CI). `.deb` packages from Ubuntu 26.04 run on the Ultar kernel, each in its own
+  cell, without system rights, network off by default. Windows programs through Wine in the emulator; for Android
+  apps the runtime starts, the test with a real app is still to come.
+- **Checked from the first instruction** (CI). Secure Boot with our own keys, signed loader and kernel, a system
+  checked block by block, a TPM floor against older versions (Secure Boot 45 checks, boot image 21).
+- **Updates that break nothing** (CI). The new system goes into the second copy (A/B), starts on trial, falls back
+  automatically (A/B test with 58 checks).
+- **A helper that asks first** (lab). Local first, off by default, only allowed abilities; sending, deleting and
+  paying are asked by the system in its own window. Not yet tested on the device.
+- **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
+  becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
+- **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
+  brings fewer programs; more come from the store.
+- **Calm when idle** (on the device, 2026-12-05). The kernel rests about 97 % of the time across 16 cores.
+- **Arabic as the source language** (CI). Six plural forms, Hijri date, search that skips vowel marks; English and
+  German follow.
+- **Reproducible builds** (CI). Kernel, loader and 75 programs come out bit for bit the same.
 
-## New on 25 November 2026: the phone's own surface
+## Measured
 
-- **A phone surface of its own.** The phone now has its own shell, separate from the desktop's: the lock
-  screen with a dot-matrix clock and the Hijri date, the home screen with app pages, dock and the cards
-  "Next" and "Device", quick settings with the Wi-Fi and mobile-data tiles, recent apps, search and the
-  navigation bar. Unlocking always goes through the authentication service, with the same decision as on the
-  desktop. Tested in Arabic, English and German, dark and light, every button tapped; not yet tried on a
-  real phone.
+| Value | What | Evidence |
+|---|---|---|
+| 0.6 s | kernel ready in the emulator, median 582 ms over 19 starts | CI on main `00bd4a8a`, 2026-12-09 |
+| under 4 s | kernel ready on the Beelink GTi15 Ultra, lock screen after ~5 s | on the device, 2026-11-30 |
+| ≈ 97 % | idle time of the kernel, 16 cores | on the device, 2026-12-05 |
+| 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
+| ≈ 7 200 | automatic tests, ten CI jobs per change | CI, December 2026 |
+| 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
 
-## New since 24 November 2026: device mesh and local helper
+## Side by side (Ubuntu, Windows, macOS, Android)
 
-- **Device mesh.** Your own devices find each other, are paired once with a six-digit code and hand work
-  over: what is open on one device continues on the other. Every connection is end-to-end encrypted.
-  Nothing arrives unasked – the receiving device always asks. Built so far: the service (also through a
-  relay server for devices in different networks), the page "Mesh" in Settings with pairing and rights per
-  device, the tile in the quick settings, "Continue on another device" in the app's menu, and the question
-  on the receiving device. The mesh has not yet been tried on real devices; the phone surface and remote
-  view are still missing.
-- **Local helper.** You ask in words, the helper acts through the system bus – with narrow rights of its
-  own and never without confirmation for anything dangerous. It adapts to the device: with its own language
-  model it thinks itself; a weak device uses the model a paired device lends; only when both are missing, and if the person entered a key of their own, a cloud model; otherwise it understands
-  fixed commands and answers questions about the system in Arabic, English and German. It can also ask the
-  helper of a paired device to act there, when that device allows it. The service is built and tested; a
-  surface of its own and voice control are still missing.
+The page `/why/` has the table; in short. Where another system is equal to Ultar, it says so there.
 
-## What comes next
+- **Kernel:** Ultar its own kernel in Rust; the others mostly C/C++ (Linux, NT, XNU).
+- **Apps isolated:** Ultar every app; Android too; Ubuntu (`.deb`) and classic Windows programs with all of the
+  user's rights; macOS required only in the App Store.
+- **Ubuntu programs:** in cells on Ultar; Windows through WSL, macOS and Android only through a virtual machine.
+- **Checked at start:** Ultar all the way to the system blocks; macOS and Android too; Ubuntu does not check system
+  files.
+- **Update and fallback:** Ultar A/B with fallback; Android too; Ubuntu and Windows without A/B.
+- **AI helper:** Ultar local first and off by default; Copilot and Gemini mostly in the cloud.
 
-Complete drivers for the two test computers (graphics, Wi-Fi, sound), a new interface in which every app runs
-in its own isolated process, and an installer on the level of the established desktop systems.
+What sets Ultar apart is the combination: its own kernel in Rust, every app isolated, Ubuntu programs in cells, a
+fully signed start chain and A/B updates – in one small system with Arabic first.
+
+## Honestly: where others are ahead today
+
+- Hardware: Ultar runs on two test computers and in virtual machines, the others on millions of devices.
+- Joining Wi-Fi, Bluetooth keyboard and mouse, graphics acceleration: built, not yet proven on the device.
+- The store is small; Android apps only in the emulator so far.
+- Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).
+
+## Where we stand
+
+**Pre-production, 6 of 10** (software, assessment of 2026-12-09 in `docs/PRE-PRODUCTION-READINESS.md`):
+security architecture 8 · technical maturity 7 · proven security 6.5 · product maturity 5.5 · security ready for
+production 4.5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Still open: an independent
+security review from outside and acceptance on real hardware.
+
+## Goals (not reached yet)
+
+- Faster than Linux-based systems on the same hardware – the measurement series against Ubuntu on the same Beelink
+  (start, idle, memory, frame time) is part of the hardware check; until then we do not claim it.
+- 100 tokens per second with a 35B language model on the Beelink.
+- Voice control “Hey KM”, the phone edition on real phones, the Ultar kernel for ARM64.
+- Workshop: apps in their own window, the kit as a tool of the helper, programmed apps and rebuilding a Windows
+  app.
+- An independent security review, releases with a root key kept offline.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech

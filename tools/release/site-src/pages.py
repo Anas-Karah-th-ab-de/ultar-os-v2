@@ -2,13 +2,17 @@
 
 Rules for this file (owner, 2026-11-28):
 * Arabic first; digits always 0–9.
-* Ultar OS is not compared with other systems anywhere – our own goals and promises instead.
-* Only what is true today: what works, what is new in development and what is not there yet.
+* Comparisons with other systems (owner, 2026-12-10; replaces the rule of 2026-11-28 not to compare): only on
+  /why/, only with evidence – every Ultar claim carries its evidence mark (EV below: device, emulator CI, Linux
+  tests, built, published, goal); what is only planned is marked as a goal. Facts about other systems only where
+  they are generally known and stable, and where another system is equal, the page says so.
+* Only what is true today: what works, what is new in development and what is not there yet. Maturity as in
+  docs/PRE-PRODUCTION-READINESS.md (/status/).
 * No link to the customer portal yet; the account binding comes later.
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
 
-ASSET_VERSION = "092"
+ASSET_VERSION = "095"
 
 
 def L(ar, en, de):
@@ -47,6 +51,24 @@ T = {
     "upd_wait": L("جارٍ السؤال…", "Asking the server…", "Wird abgefragt …"),
 }
 
+# ------------------------------------------------------------------ evidence marks ({{ci}} etc. in texts)
+EV = {
+    "dev": L("على الجهاز", "On the device", "Am Gerät"),
+    "ci": L("في المحاكي (CI)", "In the emulator (CI)", "Im Emulator (CI)"),
+    "lab": L("اختبارات على Linux", "Linux tests", "Linux-Tests"),
+    "built": L("مبني، دون إثبات", "Built, unproven", "Gebaut, unbelegt"),
+    "pub": L("منشور", "Published", "Veröffentlicht"),
+    "goal": L("هدف", "Goal", "Ziel"),
+}
+EV_HELP = {
+    "dev": L("جرى على Beelink GTi15 Ultra", "ran on the Beelink GTi15 Ultra", "lief am Beelink GTi15 Ultra"),
+    "ci": L("جرى آلياً في QEMU عند كل تغيير", "ran automatically in QEMU on every change", "lief automatisch in QEMU bei jeder Änderung"),
+    "lab": L("اختبارات آلية على Linux", "automatic tests on Linux", "automatische Tests unter Linux"),
+    "built": L("الكود موجود ولم يُشغَّل بعد", "the code exists, no run yet", "Code vorhanden, noch kein Lauf"),
+    "pub": L("يمكن التحقق منه على هذا الموقع", "checkable on this site", "auf dieser Seite nachprüfbar"),
+    "goal": L("لم يتحقق بعد", "not reached yet", "noch nicht erreicht"),
+}
+
 # ------------------------------------------------------------------ navigation (like a product site: products, get, guides, help)
 NAV = [
     {"label": L("المنتجات", "Products", "Produkte"), "group": "products", "cols": [
@@ -66,8 +88,10 @@ NAV = [
             {"l": L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"), "href": "/hardware/", "d": L("الأجهزة وحالتها", "Devices and their status", "Geräte und ihr Stand")},
             {"l": L("للمطوّرين", "For developers", "Für Entwickler"), "href": "/developers/", "d": L("بناء التطبيقات ونشرها", "Build and publish apps", "Apps bauen und veröffentlichen")},
             {"l": L("حساب Ultar", "Ultar account", "Ultar-Konto"), "href": "/account/", "d": L("الرقم والمكالمات والمجموعة", "Number, calls, mesh", "Nummer, Anrufe, Verbund")},
+            {"l": L("مستوى النضج", "Maturity", "Reifegrad"), "href": "/status/", "d": L("ما قبل الإنتاج: أين نقف بصدق", "Pre-production: where we honestly stand", "Pre-Production: wo wir ehrlich stehen")},
         ]},
     ]},
+    {"label": L("لماذا Ultar", "Why Ultar", "Warum Ultar"), "href": "/why/"},
     {"label": L("التنزيل", "Get Ultar", "Ultar holen"), "group": "download", "cols": [
         {"items": [
             {"l": "Desktop", "href": "/download/desktop/", "d": L("صورة تثبيت USB", "USB installer image", "USB-Installationsabbild")},
@@ -104,7 +128,7 @@ SUBNAV = {
         (L("النواة", "Kernel", "Kern"), "/kernel/"), (L("المجموعة", "Mesh", "Verbund"), "/mesh/"),
         (L("المساعد", "Helper", "Helfer"), "/assistant/"), (L("المتجر", "Store", "Store"), "/apps/"),
         (L("الأمان", "Security", "Sicherheit"), "/security/"), (L("العتاد", "Hardware", "Hardware"), "/hardware/"),
-        (L("للمطوّرين", "Developers", "Entwickler"), "/developers/"),
+        (L("للمطوّرين", "Developers", "Entwickler"), "/developers/"), (L("النضج", "Maturity", "Reifegrad"), "/status/"),
     ],
     "download": [
         (L("نظرة عامة", "Overview", "Übersicht"), "/download/"), ("Desktop", "/download/desktop/"),
@@ -131,6 +155,7 @@ FOOTER = [
         (L("نواة Ultar", "Ultar kernel", "Ultar-Kern"), "/kernel/"), (L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"), "/mesh/"),
         (L("المساعد", "Helper", "Helfer"), "/assistant/"), (L("المتجر والتطبيقات", "Store and apps", "Store und Apps"), "/apps/"),
         (L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"), "/hardware/"),
+        (L("لماذا Ultar", "Why Ultar", "Warum Ultar"), "/why/"), (L("مستوى النضج", "Maturity", "Reifegrad"), "/status/"),
     ]},
     {"h": L("التنزيل", "Get Ultar", "Ultar holen"), "items": [
         ("Desktop", "/download/desktop/"), ("Server", "/download/server/"), (L("الهاتف", "Phone", "Handy"), "/download/phone/"),
@@ -155,6 +180,11 @@ FOOTER = [
 
 # ------------------------------------------------------------------ news (newest first)
 NEWS = [
+    {"date": "2026-12-10",
+     "h": L("ما قبل الإنتاج: تحصين مُثبَت وتقييم صادق", "Pre-production: proven hardening and an honest score", "Pre-Production: belegte Härtung und ehrliche Bewertung"),
+     "p": L("منذ 6 ديسمبر نعمل نحو هدف PRE-PRODUCTION-READY: كل المتطلبات البرمجية مكتملة ومختبَرة آلياً قبل أن يبدأ فحص العتاد. أُثبت حديثاً في المحاكي (CI): كود النواة لا يكون قابلاً للكتابة والتنفيذ معاً (W^X)، وSMEP/SMAP إلزاميان، وتوقّف النواة له حالة محددة مع سجلّ للعطل، وسلسلة الإقلاع بمفاتيح Secure Boot خاصة بنا وشهادة مفتاح فرعي، وحماية من النسخ الأقدم عبر TPM، وبناء قابل للتكرار. تقييمنا: 6 من 10 – [أين نقف](/status/). وجديد في الموقع: [لماذا Ultar](/why/) مع المقارنة بالأنظمة الأخرى.",
+            "Since 6 December we have been working towards PRE-PRODUCTION-READY: every software requirement done and tested automatically before the hardware check begins. Newly proven in the emulator (CI): kernel code is never writable and executable at once (W^X), SMEP/SMAP are required, a kernel stop ends in a defined state with a crash record, the start chain uses our own Secure Boot keys and a sub-key certificate, a TPM blocks older versions, and builds are reproducible. Our score: 6 of 10 – [where we stand](/status/). New on this site: [Why Ultar](/why/) with the comparison to other systems.",
+            "Seit dem 06.12. arbeiten wir auf PRE-PRODUCTION-READY hin: alle Software-Anforderungen erfüllt und automatisch geprüft, bevor die Hardware-Prüfung beginnt. Neu im Emulator (CI) belegt: Kern-Code ist nie zugleich beschreib- und ausführbar (W^X), SMEP/SMAP sind Pflicht, ein Kernstopp endet in einem festen Zustand mit Absturzprotokoll, die Startkette nutzt eigene Secure-Boot-Schlüssel und ein Unterschlüssel-Zertifikat, ein TPM sperrt ältere Fassungen, und die Bauten sind reproduzierbar. Unsere Bewertung: 6 von 10 – [wo wir stehen](/status/). Neu auf dieser Seite: [Warum Ultar](/why/) mit dem Vergleich zu anderen Systemen.")},
     {"date": "2026-12-05",
      "h": L("الإصدار 0.9.0 كتحديث للنظام، وجديد Beelink", "Release 0.9.0 as a system update, and news from the Beelink", "Ausgabe 0.9.0 als Systemaktualisierung und Neues vom Beelink"),
      "p": L("صدر Ultar OS 0.9.0 كتحديث موقّع للنظام: الإعدادات ← تحديث النظام (انظر [صفحة التحديث](/update/))؛ أما صورة التثبيت المتاحة للتنزيل فما زالت 0.8.3 حالياً. وما يلي هو حال التطوير اليوم ويصل مع إصدار لاحق. بالقياس على Beelink GTi15 Ultra: تبقى النواة في وضع الخمول ساكنة نحو 97% من الوقت على 16 نواة (وفي المحاكي نحو 99.8%، وكانت نحو 37%). وعلى الجهاز تعمل أقراص NVMe بالمقاطعات (MSI-X)، وحماية الذاكرة VT-d مفعّلة بوحدتيها، ووحدة رسوميات Intel تبدأ مباشرة على الجهاز، واختُبر عليه تسليم الملفات المفتوحة إلى التطبيقات وتشغيل مهام الحساب في خلية خاصة. بطاقة Wi-Fi ‏BE200: أُصلح خطأ في تبادل المفاتيح، وبُني تفضيل نطاق 5 جيجاهرتز و802.11ac بعرض 80 ميجاهرتز – والاختبار على الجهاز لم يُجرَ بعد. البلوتوث: يُحمَّل برنامجه، وبُنيت طبقته للوحة المفاتيح والفأرة، ونجح اقتران واحد على الجهاز؛ والإثبات بلوحة مفاتيح وفأرة حقيقيتين ما زال ناقصاً، والصوت عبر البلوتوث يأتي لاحقاً. الإعدادات تعرض Wi-Fi والشبكة السلكية منفصلتين (مبني ولم يُختبر بعد على الجهاز). والتثبيت صار عبر الواجهة الرسومية فقط: أُزيل برنامج التثبيت القديم من النواة (مختبَر في المحاكي). وحدة NPU: التعريف والواجهة البرمجية يعملان بعتاد حقيقي ممرَّر إلى المحاكي، والحساب عليها لم يعمل بعد. قيد التحضير: تسجيل الدخول إلى حساب Ultar بحساب عملاء KM برمز أو رمز QR (انظر [حساب Ultar](/account/)). ونعمل على مسار حساب خاص بنا لنماذج الذكاء الاصطناعي على معالج الرسوميات؛ اختُبر على حاسوب اختبار ولم يُدمج بعد في النظام. وبعد مراجعة أمنية أجريناها زِيد تحصين النظام. وبيئة تشغيل تطبيقات Android تعمل في المحاكي على نواة Ultar؛ والتجربة بتطبيق حقيقي لم تُجرَ بعد.",
@@ -238,6 +268,54 @@ PROMISE = [
             "Das System ist klein und enthält nur, was Sie brauchen. Was Sie wollen, holen Sie aus dem Store und entfernen es spurlos.")},
 ]
 
+STRENGTHS = [
+    {"h": L("نواة خاصة بلغة Rust", "Its own kernel in Rust", "Eigener Kern in Rust"), "ev": "ci",
+     "p": L("ليست Linux ولا مشتقة منه: الذاكرة والعمليات وأنظمة الملفات والشبكة والتعريفات بلغة Rust. كل موضع `unsafe` في النواة مبرَّر (كان 230 دون تبرير، والآن 0)، وكود النواة لا يكون قابلاً للكتابة والتنفيذ معاً (W^X).",
+            "Not Linux and not derived from it: memory, processes, file systems, network and drivers in Rust. Every `unsafe` place in the kernel is justified (230 were not, now 0), and kernel code is never writable and executable at once (W^X).",
+            "Nicht Linux und nicht davon abgeleitet: Speicher, Prozesse, Dateisysteme, Netz und Treiber in Rust. Jede `unsafe`-Stelle im Kern ist begründet (vorher 230 ohne Begründung, jetzt 0), und Kern-Code ist nie zugleich beschreib- und ausführbar (W^X)."),
+     "src": L("الإثبات: CI في المحاكي، 2026-12-09", "Proof: emulator CI, 2026-12-09", "Beleg: Emulator-CI, 09.12.2026")},
+    {"h": L("كل تطبيق في خليته", "Every app in its own cell", "Jede App in eigener Zelle"), "ev": "ci",
+     "p": L("مستخدم خاص، ورؤية خاصة لنظام الملفات، وشبكة خاصة، ومرشّح لاستدعاءات النظام. الشبكة والمجلدات والكاميرا فقط بعد إذنك.",
+            "Its own user, its own view of the file system, its own network and a filter for system calls. Network, folders and camera only after your permission.",
+            "Eigener Benutzer, eigene Sicht aufs Dateisystem, eigenes Netz und ein Filter für Systemaufrufe. Netz, Ordner und Kamera nur nach Ihrer Freigabe."),
+     "src": L("الإثبات: اختبارات الصلاحيات والخلايا والشبكة في CI", "Proof: rights, cell and network tests in CI", "Beleg: Rechte-, Zellen- und Netztests in der CI")},
+    {"h": L("برامج Ubuntu – معزولة", "Ubuntu programs – isolated", "Programme aus Ubuntu – abgeschottet"), "ev": "ci",
+     "p": L("حزم `.deb` من Ubuntu 26.04 تُثبَّت وتعمل على نواة Ultar – كلٌّ في خليته، دون صلاحيات النظام، والشبكة مطفأة افتراضياً. وبرامج Windows تعمل عبر Wine في المحاكي؛ أما تطبيقات Android فبيئتها تبدأ، والتجربة بتطبيق حقيقي لم تُجرَ بعد.",
+            "`.deb` packages from Ubuntu 26.04 install and run on the Ultar kernel – each in its own cell, without system rights, network off by default. Windows programs run through Wine in the emulator; for Android apps the runtime starts, the test with a real app is still to come.",
+            "`.deb`-Pakete aus Ubuntu 26.04 lassen sich auf dem Ultar-Kern installieren und starten – jedes in eigener Zelle, ohne Systemrechte, Netz standardmäßig aus. Windows-Programme laufen über Wine im Emulator; für Android-Apps startet die Laufzeit, der Test mit einer echten App steht noch aus."),
+     "src": L("الإثبات: تثبيت وتشغيل وصورة وإزالة في CI", "Proof: install, start, screenshot, removal in CI", "Beleg: Installieren, Starten, Bildschirmfoto, Entfernen in der CI")},
+    {"h": L("مفحوص من أول أمر", "Checked from the first instruction", "Geprüft ab dem ersten Befehl"), "ev": "ci",
+     "p": L("Secure Boot بمفاتيحنا الخاصة، ومحمِّل ونواة موقّعان، ونظام تُفحص كل كتلة منه، وشريحة TPM تمنع النسخ الأقدم.",
+            "Secure Boot with our own keys, a signed loader and kernel, a system checked block by block, and a TPM that blocks older versions.",
+            "Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, ein System, das blockweise geprüft wird, und ein TPM, das ältere Fassungen sperrt."),
+     "src": L("الإثبات: Secure Boot ‏45 فحصاً، صورة الإقلاع 21 – CI", "Proof: Secure Boot 45 checks, boot image 21 – CI", "Beleg: Secure Boot 45 Prüfungen, Startabbild 21 – CI")},
+    {"h": L("تحديثات لا تعطّل شيئاً", "Updates that break nothing", "Updates, die nichts kaputt machen"), "ev": "ci",
+     "p": L("النظام الجديد يُكتب في النسخة الثانية (A/B) ويقلع تجريبياً. إن فشل، يعود الجهاز وحده إلى النسخة السابقة.",
+            "The new system goes into the second copy (A/B) and starts on trial. If it fails, the device returns to the previous one by itself.",
+            "Das neue System kommt in die zweite Kopie (A/B) und startet zur Probe. Scheitert es, kehrt das Gerät von selbst zur vorigen zurück."),
+     "src": L("الإثبات: اختبار A/B بـ 58 فحصاً في CI", "Proof: A/B test with 58 checks in CI", "Beleg: A/B-Test mit 58 Prüfungen in der CI")},
+    {"h": L("مساعد يسأل قبل أن يفعل", "A helper that asks first", "Ein Helfer, der zuerst fragt"), "ev": "lab",
+     "p": L("محلي أولاً، مطفأ افتراضياً، وبالقدرات التي سمحت بها فقط. الإرسال والحذف والدفع يسأل عنها النظام في نافذته الخاصة.",
+            "Local first, off by default, only with the abilities you allowed. Sending, deleting and paying are asked by the system in its own window.",
+            "Zuerst lokal, standardmäßig aus, nur mit freigegebenen Fähigkeiten. Senden, Löschen und Zahlen fragt das System im eigenen Fenster."),
+     "src": L("الإثبات: اختبارات الوحدات في CI؛ على الجهاز لم يُختبر بعد", "Proof: unit tests in CI; not yet on the device", "Beleg: Unit-Tests in der CI; am Gerät noch nicht")},
+    {"h": L("صغير", "Small", "Klein"), "ev": "pub",
+     "p": L("صورة التثبيت 0.8.3 حجمها 51 ميغابايت (مضغوطة). للمقارنة: Ubuntu 26.04.1 Desktop ‏6.5 غيغابايت. يأتي Ultar ببرامج أقل؛ والمزيد من المتجر.",
+            "The 0.8.3 installer image is 51 MB (compressed). For comparison: Ubuntu 26.04.1 Desktop is 6.5 GB. Ultar brings fewer programs; more come from the store.",
+            "Das Installationsabbild 0.8.3 ist 51 MB groß (komprimiert). Zum Vergleich: Ubuntu 26.04.1 Desktop 6,5 GB. Ultar bringt weniger Programme mit; weitere kommen aus dem Store."),
+     "src": L("المصدر: [قائمة الإصدارات](/releases/)، وreleases.ubuntu.com ‏(2026-12-10)", "Source: [list of releases](/releases/), releases.ubuntu.com (2026-12-10)", "Quelle: [Liste der Ausgaben](/releases/), releases.ubuntu.com (10.12.2026)")},
+    {"h": L("هادئ في وضع الخمول", "Calm when idle", "Ruhig im Leerlauf"), "ev": "dev",
+     "p": L("على Beelink GTi15 Ultra تبقى النواة ساكنة نحو 97% من الوقت عبر 16 نواة عندما لا يُطلب منها شيء – ما يعني بطارية أطول ومروحة أهدأ.",
+            "On the Beelink GTi15 Ultra the kernel rests about 97 % of the time across 16 cores when nothing is asked of it – longer battery, quieter fan.",
+            "Am Beelink GTi15 Ultra ruht der Kern rund 97 % der Zeit über 16 Kerne, wenn nichts zu tun ist – länger Akku, leiserer Lüfter."),
+     "src": L("الإثبات: قياسان لمدة 10 ثوانٍ على الجهاز، 2026-12-05", "Proof: two 10-second measurements on the device, 2026-12-05", "Beleg: zwei 10-s-Messungen am Gerät, 05.12.2026")},
+    {"h": L("العربية لغة الأصل", "Arabic as the source language", "Arabisch als Ausgangssprache"), "ev": "ci",
+     "p": L("كل نص يُكتب أولاً بالعربية: صيغ الجمع الست، والتاريخ الهجري على شاشة القفل، وبحث يتجاوز الحركات. ثم الإنجليزية والألمانية.",
+            "Every text is written in Arabic first: the six plural forms, the Hijri date on the lock screen, a search that skips vowel marks. English and German follow.",
+            "Jeder Text entsteht zuerst auf Arabisch: sechs Mehrzahlformen, Hijri-Datum auf dem Sperrbildschirm, eine Suche, die Vokalzeichen übergeht. Englisch und Deutsch folgen."),
+     "src": L("الإثبات: صور الشاشة من CI واختبارات اللغة", "Proof: CI screenshots and language tests", "Beleg: Bildschirmfotos der CI und Sprachtests")},
+]
+
 STATUS_NOW = {
     "ok": [
         L("الإقلاع عبر UEFI على حواسيب x86_64، في VMware وQEMU", "Start via UEFI on x86_64 computers, in VMware and QEMU", "Start über UEFI auf x86_64-Rechnern, in VMware und QEMU"),
@@ -247,6 +325,10 @@ STATUS_NOW = {
         L("الملفات ومحرّر النصوص والطرفية ومتصفح وضع القراءة، وقارئ PDF ومعالج النصوص والجداول", "Files, text editor, terminal and a reading-mode browser, plus PDF reader, word processor and spreadsheets", "Dateien, Texteditor, Terminal und ein Browser im Lesemodus, dazu PDF-Leser, Textverarbeitung und Tabellen"),
     ],
     "new": [
+        L("تحصين ما قبل الإنتاج، مُثبَت في المحاكي: W^X في النواة، SMEP/SMAP، توقّف محدد للنواة، سلسلة إقلاع بمفاتيح Secure Boot خاصة، حدّ أدنى عبر TPM ضد النسخ الأقدم، بناء قابل للتكرار – [أين نقف](/status/)",
+          "Pre-production hardening, proven in the emulator: W^X in the kernel, SMEP/SMAP, a defined kernel stop, a start chain with our own Secure Boot keys, a TPM floor against older versions, reproducible builds – [where we stand](/status/)",
+          "Härtung für Pre-Production, im Emulator belegt: W^X im Kern, SMEP/SMAP, definierter Kernstopp, Startkette mit eigenen Secure-Boot-Schlüsseln, TPM-Untergrenze gegen ältere Fassungen, reproduzierbare Bauten – [wo wir stehen](/status/)"),
+        L("برامج Ubuntu ‏(.deb) على نواة Ultar، كلٌّ في خليته: تثبيت وتشغيل وإزالة مختبَرة في المحاكي", "Ubuntu programs (.deb) on the Ultar kernel, each in its own cell: installing, starting and removing tested in the emulator", "Ubuntu-Programme (.deb) auf dem Ultar-Kern, jedes in eigener Zelle: Installieren, Starten und Entfernen im Emulator geprüft"),
         L("مكالمات صوت وصورة مشفّرة من طرف إلى طرف: مكتملة البناء، مع الصوت وكاميرات USB في النواة", "End-to-end encrypted voice and video calls: built and finished, with sound and USB cameras in the kernel", "Ende-zu-Ende verschlüsselte Sprach- und Videoanrufe: fertig gebaut, mit Ton und USB-Kameras im Kern"),
         L("الإقلاع مباشرة على جهاز حقيقي (Beelink GTi15 Ultra): النواة جاهزة خلال أقل من 4 ثوانٍ", "Starting directly on real hardware (Beelink GTi15 Ultra): the kernel is ready in under 4 seconds", "Direktstart auf echter Hardware (Beelink GTi15 Ultra): der Kern ist in unter 4 Sekunden bereit"),
         L("تعريف Intel الرسومي الخاص بنا مفعّل افتراضياً: يتسلّم الشاشة على الجهاز مع اختيار معدّل التحديث (60–144 هرتز)؛ أما HDMI والشاشة الثانية والتوصيل أثناء التشغيل فمبنية ولم تُختبر بعد على الجهاز", "Our own Intel graphics driver on by default: it takes over the screen on the device, with the choice of refresh rate (60–144 Hz); HDMI, a second screen and plugging in while running are built, not yet tested on the device", "Unser eigener Intel-Grafiktreiber standardmäßig ein: übernimmt den Bildschirm am Gerät, mit Wahl der Bildwiederholrate (60–144 Hz); HDMI, zweiter Bildschirm und Einstecken im Betrieb sind gebaut, am Gerät noch nicht geprüft"),
@@ -306,17 +388,17 @@ def page(slug, group, title, blocks, lead=None, desc=None, hero=False):
 # ---- home
 page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
     ("hero", {
-        "badge": L("Ultar OS 0.9 تجريبي · نواة خاصة مكتوبة بلغة Rust", "Ultar OS 0.9 beta · own kernel written in Rust", "Ultar OS 0.9 Beta · eigener Kern in Rust"),
+        "badge": L("Ultar OS 0.9 · ما قبل الإنتاج · نواة خاصة بلغة Rust", "Ultar OS 0.9 · pre-production · own kernel in Rust", "Ultar OS 0.9 · Pre-Production · eigener Kern in Rust"),
         "h1": L("نظام تشغيل مستقل، العربية أولاً.", "An independent operating system, Arabic first.", "Ein unabhängiges Betriebssystem, Arabisch zuerst."),
         "lead": L("Ultar OS نظام مبني من الأساس لدى KM Code Craft: نواة خاصة بلغة Rust، وواجهة لسطح المكتب وللخادم وللهاتف، ومتجر تطبيقات موقّع، وكل تطبيق في خلية معزولة بأقل الصلاحيات.",
                   "Ultar OS is built from the ground up by KM Code Craft: its own kernel in Rust, editions for desktop, server and phone, a signed app store, and every app in an isolated cell with the fewest rights.",
                   "Ultar OS entsteht bei KM Code Craft von Grund auf: ein eigener Kern in Rust, Ausgaben für Desktop, Server und Handy, ein signierter App-Store und jede App in einer abgeschotteten Zelle mit den wenigsten Rechten."),
         "btns": [(L("تنزيل Ultar OS", "Download Ultar OS", "Ultar OS herunterladen"), "/download/", "primary"),
-                 (L("ما الجديد", "What is new", "Was ist neu"), "/releases/", "")],
+                 (L("لماذا Ultar", "Why Ultar", "Warum Ultar"), "/why/", "")],
         "tags": [(L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"), "#mesh"), (L("ذكاء اصطناعي محلي", "Local AI", "Lokale KI"), "#ai"),
                  (L("التشفير والأمان", "Encryption and security", "Verschlüsselung und Sicherheit"), "#security"), (L("العربية أولاً", "Arabic first", "Arabisch zuerst"), "/about/")],
-        "latest": True, "img": "apps",
-        "alt": L("قائمة التطبيقات في Ultar OS", "The app grid of Ultar OS", "Das App-Raster von Ultar OS"),
+        "latest": True, "img": "qemu-settings",
+        "alt": L("شاشة حقيقية: إعدادات Ultar OS بالعربية، في المحاكي", "A real screen: the Settings of Ultar OS in Arabic, in the emulator", "Echter Bildschirm: die Einstellungen von Ultar OS auf Arabisch, im Emulator"),
     }),
     ("sec", {"h": L("نظام واحد لكل جهاز", "One system for every device", "Ein System für jedes Gerät"),
              "lead": L("القاعدة نفسها والنواة نفسها والأمان نفسه – بواجهة تناسب كل جهاز.", "The same base, the same kernel and the same security – with an interface that fits each device.", "Dieselbe Basis, derselbe Kern, dieselbe Sicherheit – mit einer Oberfläche, die zum Gerät passt."),
@@ -334,7 +416,12 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
                   "p": L("اقرن أجهزتك مرة واحدة وتابع ما تعمل عليه على جهاز آخر – مشفّر من طرف إلى طرف.", "Pair your devices once and continue your work on another one – end-to-end encrypted.", "Geräte einmal koppeln und die Arbeit auf einem anderen weiterführen – Ende-zu-Ende verschlüsselt."),
                   "href": "/mesh/"},
              ], 4)]}),
-    ("sec", {"alt": True, "id": "mesh", "body": [("split", {
+    ("sec", {"alt": True, "id": "why", "h": L("لماذا Ultar", "Why Ultar", "Warum Ultar"),
+             "lead": L("ما يفعله Ultar بشكل مختلف – وإلى أي حدّ هو مثبَت. كل بطاقة تحمل علامة الإثبات.", "What Ultar does differently – and how far it is proven. Every card carries its evidence mark.", "Was Ultar anders macht – und wie weit es belegt ist. Jede Karte trägt ihr Beleg-Zeichen."),
+             "body": [("proof", STRENGTHS[:6], 3),
+                      ("btns", [(L("المقارنة مع الأنظمة الأخرى", "Comparison with other systems", "Vergleich mit anderen Systemen"), "/why/", "primary"),
+                                (L("أين نقف", "Where we stand", "Wo wir stehen"), "/status/", "")])]}),
+    ("sec", {"id": "mesh", "body": [("split", {
         "k": L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"),
         "h": L("أجهزتك فريق واحد", "Your devices, one team", "Ihre Geräte – ein Team"),
         "ps": [L("ابدأ على الهاتف وتابع على الحاسوب. أجهزتك تجد بعضها، تُقرَن مرة واحدة برمز من ستة أرقام، وتتبادل العمل والملفات والحافظة – مشفّرة من طرف إلى طرف، ولا شيء يصل دون سؤالك.",
@@ -345,14 +432,17 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
                  L("جهاز ضعيف يستعير نموذج الذكاء الاصطناعي من جهاز أقوى – بإذنك", "A weak device borrows the AI model of a stronger one – with your permission", "Ein schwaches Gerät leiht sich das KI-Modell eines stärkeren – mit Ihrer Erlaubnis"),
                  L("في الشبكة نفسها مباشرة، وعبر الإنترنت من خلال مرحِّل لا يرى إلا نصاً مشفّراً", "Directly in the same network, across the internet through a relay that sees only ciphertext", "Im selben Netz direkt, über das Internet durch ein Relais, das nur Verschlüsseltes sieht")],
         "btns": [(L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"), "/mesh/", "")],
-        "img": "handoff", "alt": L("سؤال الجهاز الهدف قبل المتابعة", "The target device asks before continuing", "Das Zielgerät fragt vor dem Weitermachen")})]}),
-    ("sec", {"id": "ai", "body": [("split", {
+        "video": "verbund", "alt": L("رسم متحرك: الإقران، ثم التمرير، الجهاز الهدف يسأل، والمتابعة في الموضع نفسه", "Animation: pair, hand on, the target device asks, carry on at the same place", "Animation: koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen")})]}),
+    ("sec", {"alt": True, "id": "ai", "body": [("split", {
         "rev": True,
         "k": L("الذكاء الاصطناعي المحلي", "Local AI", "Lokale KI"),
         "h": L("مساعد يفكّر على جهازك", "A helper that thinks on your device", "Ein Helfer, der auf Ihrem Gerät denkt"),
         "ps": [L("اطلب بكلماتك – «افتح الملفات»، «أطفئ البلوتوث»، «تابع هذا على الحاسوب» – والمساعد ينفّذ عبر النظام بصلاحيات ضيقة. كل خطوة مرئية، وما هو خطير يحتاج إلى تأكيدك. وهو مطفأ حتى تشغّله أنت.",
                  "Ask in your own words – “open Files”, “turn Bluetooth off”, “continue this on the computer” – and the helper acts through the system with narrow rights. Every step is visible, and anything dangerous needs your confirmation. It stays off until you switch it on.",
-                 "Bitten Sie in eigenen Worten – „Dateien öffnen“, „Bluetooth aus“, „hier am Rechner weitermachen“ – und der Helfer handelt über das System mit engen Rechten. Jeder Schritt ist sichtbar, Gefährliches braucht Ihre Bestätigung. Er bleibt aus, bis Sie ihn einschalten.")],
+                 "Bitten Sie in eigenen Worten – „Dateien öffnen“, „Bluetooth aus“, „hier am Rechner weitermachen“ – und der Helfer handelt über das System mit engen Rechten. Jeder Schritt ist sichtbar, Gefährliches braucht Ihre Bestätigung. Er bleibt aus, bis Sie ihn einschalten."),
+               L("ويبني أيضاً: من جملة واحدة إجراءً تلقائياً، ومن جدول مخططاً لتطبيق – [الورشة](/assistant/#werkstatt).",
+                 "It builds, too: a flow from one sentence, the plan of an app from a spreadsheet – [the workshop](/assistant/#werkstatt).",
+                 "Und er baut: aus einem Satz einen Ablauf, aus einer Tabelle den Plan einer App – [die Werkstatt](/assistant/#werkstatt).")],
         "aside": ("ladder", [
             (L("نموذج على جهازك", "A model on your device", "Ein Modell auf Ihrem Gerät"), L("أفضل خيار: لا شيء يغادر الجهاز.", "The best choice: nothing leaves the device.", "Die beste Wahl: nichts verlässt das Gerät.")),
             (L("نموذج من جهاز مقترن", "A model of a paired device", "Ein Modell eines gekoppelten Geräts"), L("عبر المجموعة المشفّرة، إن سمح الجهاز بذلك.", "Through the encrypted mesh, if that device allows it.", "Über den verschlüsselten Verbund, wenn das Gerät es erlaubt.")),
@@ -360,7 +450,7 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
             (L("أصغر مساعدة", "The smallest help", "Die kleinste Hilfe"), L("أوامر ثابتة وأجوبة عن النظام بثلاث لغات – دون أي نموذج.", "Fixed commands and answers about the system in three languages – without any model.", "Feste Befehle und Antworten zum System in drei Sprachen – ganz ohne Modell.")),
         ]),
         "btns": [(L("المساعد", "The helper", "Der Helfer"), "/assistant/", "")]})]}),
-    ("sec", {"alt": True, "id": "security", "body": [("split", {
+    ("sec", {"id": "security", "body": [("split", {
         "k": L("التشفير والأمان", "Encryption and security", "Verschlüsselung und Sicherheit"),
         "h": L("بياناتك مشفّرة، وجهازك لا يثق إلا بالتواقيع", "Your data encrypted, your device trusting only signatures", "Ihre Daten verschlüsselt, Ihr Gerät vertraut nur Signaturen"),
         "ps": [L("جهازك لا يثق بخادمنا: يفحص بنفسه توقيع كل ما يُثبَّت – النظام والتعريفات والتطبيقات – ويرفض ما ليس موقّعاً.",
@@ -372,14 +462,24 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
                  L("تحديثات موقّعة بنسختين A/B مع رجوع تلقائي وحماية من النسخ الأقدم", "Signed updates on two A/B copies with automatic fallback and protection against older versions", "Signierte Updates auf zwei A/B-Kopien mit automatischem Rückfall und Schutz vor älteren Fassungen")],
         "btns": [(L("الأمان والخصوصية", "Security and privacy", "Sicherheit und Datenschutz"), "/security/", "")],
         "img": "permission", "alt": L("حوار صلاحية من النظام", "A permission dialog of the system", "Ein Rechte-Dialog des Systems")})]}),
+    ("sec", {"alt": True, "id": "status", "h": L("بصدق: ما قبل الإنتاج", "Honestly: pre-production", "Ehrlich: Pre-Production"),
+             "body": [("big", "6", L("/ 10", "/ 10", "/ 10"),
+                       L("البرمجيات تُحصَّن بشكل منهجي وتُفحص آلياً؛ وفحص العتاد الحقيقي لم يبدأ بعد. لذلك Ultar OS اليوم للتجربة، وليس لجهاز عليه بيانات مهمة.",
+                         "The software is being hardened systematically and checked automatically; the check on real hardware has not started yet. So Ultar OS is for trying today, not for a computer with important data.",
+                         "Die Software wird systematisch gehärtet und automatisch geprüft; die Prüfung auf echter Hardware hat noch nicht begonnen. Ultar OS ist deshalb heute zum Ausprobieren da, nicht für einen Rechner mit wichtigen Daten.")),
+                      ("svg", "road", None),
+                      ("btns", [(L("أين نقف بالتفصيل", "Where we stand in detail", "Wo wir im Einzelnen stehen"), "/status/", "")])]}),
     ("sec", {"h": L("صور من النظام", "A look at the system", "Ein Blick ins System"),
-             "body": [("shots", [
-                 ("desktop", L("سطح المكتب: الشريط والبحث والتطبيقات", "The desktop: bar, search and apps", "Der Desktop: Leiste, Suche und Apps")),
-                 ("apps", L("قائمة البدء: البحث والمثبّتة والأخيرة", "Start: search, pinned and recent", "Start: Suche, Angeheftetes und Zuletzt")),
-                 ("quick", L("الإعدادات السريعة", "Quick settings", "Schnelleinstellungen")),
-                 ("settings", L("الإعدادات: الصفحة الرئيسية بحالة جهازك", "Settings: the start page with your device's state", "Einstellungen: Startseite mit dem Zustand Ihres Geräts")),
-                 ("overview", L("نظرة عامة على النوافذ", "Window overview", "Fensterübersicht")),
-                 ("lock", L("شاشة القفل", "The lock screen", "Der Sperrbildschirm")),
+             "lead": L("شاشات حقيقية من النظام وهو يعمل في المحاكي (CI، ‏2026-12-09، بالعربية)، وصور من برنامج الواجهة نفسه (صور الاختبار الآلي).",
+                       "Real screens of the running system in the emulator (CI, 2026-12-09, in Arabic), and pictures from the interface software itself (its automatic test images).",
+                       "Echte Bildschirme des laufenden Systems im Emulator (CI, 09.12.2026, auf Arabisch) und Bilder aus der Oberflächen-Software selbst (ihre automatischen Prüfbilder)."),
+             "body": [("gal", [
+                 ("qemu-lock", L("شاشة القفل مع التاريخ الهجري", "Lock screen with the Hijri date", "Sperrbildschirm mit Hijri-Datum"), "ci"),
+                 ("qemu-settings", L("الإعدادات: الصفحة الرئيسية", "Settings: the start page", "Einstellungen: Startseite"), "ci"),
+                 ("qemu-files", L("الملفات", "Files", "Dateien"), "ci"),
+                 ("qemu-phone", L("الهاتف: سجلّ المكالمات ولوحة الأرقام", "Phone: call log and keypad", "Telefon: Anrufliste und Tastenfeld"), "ci"),
+                 ("helper", L("المساعد: كل خطوة مرئية، والخطير ينتظر موافقتك", "The helper: every step visible, dangerous ones wait for you", "Der Helfer: jeder Schritt sichtbar, Gefährliches wartet auf Sie"), "lab"),
+                 ("mesh-set", L("المجموعة في الإعدادات: الأجهزة المقترنة وصلاحياتها", "Mesh in Settings: paired devices and their rights", "Verbund in den Einstellungen: gekoppelte Geräte und ihre Rechte"), "lab"),
              ])]}),
     ("sec", {"alt": True, "h": L("وعدنا لك", "Our promise to you", "Unser Versprechen an Sie"),
              "lead": L("هذا ما نبني Ultar OS من أجله. كل قرار في النظام يُقاس بهذه الوعود.", "This is what we build Ultar OS for. Every decision in the system is measured against these promises.", "Dafür bauen wir Ultar OS. Jede Entscheidung im System wird an diesen Versprechen gemessen."),
@@ -392,13 +492,188 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
          "p": L("على أي أجهزة يعمل Ultar OS اليوم، وما الذي ما زال قيد الاختبار.", "Which devices Ultar OS runs on today, and what is still being tested.", "Auf welchen Geräten Ultar OS heute läuft und was noch geprüft wird."),
          "href": "/hardware/"},
         {"h": L("نواة Ultar", "The Ultar kernel", "Der Ultar-Kern"),
-         "p": L("نواة خاصة بلغة Rust تجهز في المحاكي خلال نحو 145 ميلي ثانية، مع نحو 2 450 اختباراً آلياً.", "Our own kernel in Rust, ready in about 145 ms in the emulator, with about 2 450 automatic tests.", "Eigener Kern in Rust, im Emulator nach rund 145 ms bereit, mit rund 2 450 automatischen Tests."),
+         "p": L("نواة خاصة بلغة Rust: جاهزة في المحاكي خلال نحو 0.6 ثانية، وعلى Beelink خلال أقل من 4 ثوانٍ؛ ونحو 7 200 اختبار آلي للنظام كله.", "Our own kernel in Rust: ready in about 0.6 s in the emulator and in under 4 s on the Beelink; about 7 200 automatic tests for the whole system.", "Eigener Kern in Rust: im Emulator nach rund 0,6 s bereit, am Beelink nach unter 4 s; rund 7 200 automatische Tests für das ganze System."),
          "href": "/kernel/"},
     ])]}),
     ("sec", {"alt": True, "h": L("آخر الأخبار", "Latest news", "Neuigkeiten"), "body": [("news", 3), ("btns", [(L("كل الأخبار", "All news", "Alle Neuigkeiten"), "/news/", "")])]}),
     ("sec", {"id": "contact", "h": L("أسئلة؟ نحن هنا.", "Questions? We are here.", "Fragen? Wir sind da."),
              "lead": L("اكتب لنا على [info@code-craft.tech](mailto:info@code-craft.tech) – بالعربية أو الإنجليزية أو الألمانية.", "Write to us at [info@code-craft.tech](mailto:info@code-craft.tech) – in Arabic, English or German.", "Schreiben Sie uns an [info@code-craft.tech](mailto:info@code-craft.tech) – auf Arabisch, Englisch oder Deutsch."),
              "body": [("btns", [(L("أسئلة شائعة", "Questions and answers", "Häufige Fragen"), "/support/", ""), (L("تنزيل Ultar OS", "Download Ultar OS", "Ultar OS herunterladen"), "/download/", "primary")])]}),
+])
+
+# ---- why Ultar: strengths with evidence, comparison, honest limits, goals (owner, 2026-12-10)
+OTHERS = ["Ubuntu 26.04", "Windows 11", "macOS", "Android"]
+
+page("why", "why", L("لماذا Ultar OS", "Why Ultar OS", "Warum Ultar OS"),
+     lead=L("ما يفعله Ultar OS بشكل مختلف عن Ubuntu وWindows وmacOS وAndroid – وكم منه مثبَت اليوم. كل ادعاء يحمل علامة تبيّن إلى أي حدّ هو مثبَت، وما هو مخطط فقط يحمل علامة «هدف».",
+            "What Ultar OS does differently from Ubuntu, Windows, macOS and Android – and how much of it is proven today. Every claim carries a mark that says how far it is proven; what is only planned is marked as a goal.",
+            "Was Ultar OS anders macht als Ubuntu, Windows, macOS und Android – und wie viel davon heute belegt ist. Jede Aussage trägt ein Zeichen, wie weit sie nachgewiesen ist; was nur geplant ist, ist als Ziel markiert."),
+     desc=L("لماذا Ultar OS: نواة خاصة بلغة Rust، كل تطبيق في خليته، برامج Ubuntu معزولة، سلسلة إقلاع موقّعة – مقارنة بـ Ubuntu وWindows وmacOS وAndroid مع الإثبات.",
+            "Why Ultar OS: its own kernel in Rust, every app in its own cell, isolated Ubuntu programs, a signed start chain – compared with Ubuntu, Windows, macOS and Android, with the evidence.",
+            "Warum Ultar OS: eigener Kern in Rust, jede App in eigener Zelle, abgeschottete Ubuntu-Programme, signierte Startkette – im Vergleich mit Ubuntu, Windows, macOS und Android, mit Belegen."),
+     blocks=[
+    ("sec", {"h": L("نقاط القوة", "Its strengths", "Seine Stärken"),
+             "body": [("evlegend",), ("proof", STRENGTHS, 3),
+                      ("p", L("وإضافةً إلى ذلك: البناء قابل للتكرار – النواة والمحمِّل و75 برنامجاً تخرج متطابقة بتاً بتاً أينما ومتى بُنيت، فيمكن التحقق من أن الإصدار جاء من مصدره بالضبط {{ci}}",
+                              "Also: builds are reproducible – kernel, loader and 75 programs come out bit for bit the same wherever and whenever they are built, so a release can be checked to come from exactly its source {{ci}}",
+                              "Dazu: Die Bauten sind reproduzierbar – Kern, Lader und 75 Programme entstehen bitgleich, wo und wann auch immer gebaut wird; so lässt sich prüfen, dass eine Ausgabe genau aus ihrem Quelltext stammt {{ci}}"))]}),
+    ("sec", {"alt": True, "id": "compare", "h": L("بالمقارنة", "Side by side", "Im Vergleich"),
+             "lead": L("حال ديسمبر 2026. أعمدة الأنظمة الأخرى تصف إصدارها المعتاد للمستخدمين؛ الإعدادات والبرامج الإضافية قد تغيّر الكثير. وحيث يتساوى نظام آخر مع Ultar، نقول ذلك.",
+                       "As of December 2026. The columns of the other systems describe their usual edition for end users; settings and add-ons can change much. Where another system is equal to Ultar, we say so.",
+                       "Stand Dezember 2026. Die Spalten der anderen Systeme beschreiben deren übliche Ausgabe für Endkunden; Einstellungen und Zusatzprogramme können vieles ändern. Wo ein anderes System gleichauf ist, sagen wir es."),
+             "body": [("compare", [L("الجانب", "Aspect", "Aspekt"), "Ultar OS"] + OTHERS, [
+                 [L("النواة", "Kernel", "Kern"),
+                  (L("نواة خاصة بلغة Rust، لغة تحمي الذاكرة؛ كل موضع `unsafe` مبرَّر", "Its own kernel in Rust, a memory-safe language; every `unsafe` place justified", "Eigener Kern in Rust, einer speichersicheren Sprache; jede `unsafe`-Stelle begründet"), "ci"),
+                  L("Linux، بلغة C في الغالب (Rust لبعض التعريفات)", "Linux, mostly C (Rust for some drivers)", "Linux, überwiegend C (Rust für einzelne Treiber)"),
+                  L("نواة NT، بلغتي C/C++ في الغالب", "NT kernel, mostly C/C++", "NT-Kern, überwiegend C/C++"),
+                  L("XNU، بلغتي C/C++ في الغالب", "XNU, mostly C/C++", "XNU, überwiegend C/C++"),
+                  L("Linux، بلغة C في الغالب", "Linux, mostly C", "Linux, überwiegend C")],
+                 [L("التطبيقات معزولة", "Apps isolated", "Apps abgeschottet"),
+                  (L("كل تطبيق في خلية: مستخدم خاص، ومساحات أسماء، ومرشّح استدعاءات؛ الشبكة والمجلدات بعد إذنك فقط", "Every app in a cell: own user, namespaces, system call filter; network and folders only after your permission", "Jede App in einer Zelle: eigener Benutzer, Namensräume, Systemaufruf-Filter; Netz und Ordner nur nach Freigabe"), "ci"),
+                  L("حزم Snap مقيّدة؛ برامج `.deb` تعمل بكل صلاحيات المستخدم", "Snaps confined; `.deb` programs run with all of the user's rights", "Snaps eingeschränkt; `.deb`-Programme laufen mit allen Rechten des Benutzers"),
+                  L("البرامج التقليدية بكل صلاحيات المستخدم؛ بعض تطبيقات المتجر معزولة", "Classic programs with all of the user's rights; some store apps isolated", "Klassische Programme mit allen Rechten des Benutzers; Store-Apps teils abgeschottet"),
+                  L("العزل إلزامي لتطبيقات App Store فقط", "Sandbox required only for App Store apps", "Sandbox nur für App-Store-Apps Pflicht"),
+                  L("نعم – كل تطبيق في عزله الخاص (مثل Ultar)", "Yes – every app in its own sandbox (like Ultar)", "Ja – jede App in eigener Sandbox (wie Ultar)")],
+                 [L("برامج Ubuntu ‏(.deb)", "Ubuntu programs (.deb)", "Ubuntu-Programme (.deb)"),
+                  (L("قابلة للتثبيت من Ubuntu 26.04 – في خلية، دون صلاحيات النظام، والشبكة مطفأة افتراضياً", "Installable from Ubuntu 26.04 – in a cell, without system rights, network off by default", "Aus Ubuntu 26.04 installierbar – in einer Zelle, ohne Systemrechte, Netz standardmäßig aus"), "ci"),
+                  L("أصلية، بكل صلاحيات المستخدم", "Native, with all of the user's rights", "Nativ, mit allen Rechten des Benutzers"),
+                  L("عبر WSL ‏(Linux في آلة افتراضية)", "Through WSL (Linux in a virtual machine)", "Über WSL (Linux in einer virtuellen Maschine)"),
+                  L("فقط عبر آلة افتراضية", "Only through a virtual machine", "Nur über eine virtuelle Maschine"),
+                  L("فقط عبر آلة افتراضية", "Only through a virtual machine", "Nur über eine virtuelle Maschine")],
+                 [L("الفحص عند الإقلاع", "Checked at start", "Prüfung beim Start"),
+                  (L("Secure Boot بمفاتيح خاصة ← محمِّل ونواة موقّعان ← نظام تُفحص كل كتلة منه؛ قياس في TPM", "Secure Boot with own keys → signed loader and kernel → system checked block by block; measured into the TPM", "Secure Boot mit eigenen Schlüsseln → signierter Lader und Kern → System blockweise geprüft; Messung im TPM"), "ci"),
+                  L("Secure Boot يفحص المحمِّل والنواة؛ ملفات النظام لا تُفحص", "Secure Boot checks loader and kernel; system files are not checked", "Secure Boot prüft Lader und Kern; Systemdateien ungeprüft"),
+                  L("Secure Boot وTrusted Boot يفحصان المحمِّل والنواة والتعريفات", "Secure Boot and Trusted Boot check loader, kernel and drivers", "Secure Boot und Trusted Boot prüfen Lader, Kern und Treiber"),
+                  L("قسم نظام مختوم وموقّع (مثل Ultar)", "A sealed, signed system volume (like Ultar)", "Versiegelter, signierter Systembereich (wie Ultar)"),
+                  L("Verified Boot مع dm-verity ‏(مثل Ultar)", "Verified Boot with dm-verity (like Ultar)", "Verified Boot mit dm-verity (wie Ultar)")],
+                 [L("التحديث والرجوع", "Update and fallback", "Update und Rückfall"),
+                  (L("صورة موقّعة في النسخة الثانية (A/B)، إقلاع تجريبي، رجوع تلقائي؛ حماية من النسخ الأقدم عبر TPM", "Signed image into the second copy (A/B), trial start, automatic fallback; TPM protection against older versions", "Signiertes Abbild in die zweite Kopie (A/B), Probestart, automatischer Rückfall; TPM-Schutz vor älteren Fassungen"), "ci"),
+                  L("الحزم تُستبدل في النظام العامل؛ لا A/B", "Packages replaced in the running system; no A/B", "Pakete werden im laufenden System ersetzt; kein A/B"),
+                  L("الرجوع عن تحديث الميزات ممكن لمدة 10 أيام؛ لا A/B", "A feature update can be undone for 10 days; no A/B", "Funktionsupdate 10 Tage lang zurücknehmbar; kein A/B"),
+                  L("التحديث كلقطة جديدة موقّعة للنظام", "Update as a new signed system snapshot", "Update als neuer signierter System-Snapshot"),
+                  L("تحديثات A/B مع رجوع على كثير من الأجهزة (مثل Ultar)", "A/B updates with fallback on many devices (like Ultar)", "A/B-Updates mit Rückfall auf vielen Geräten (wie Ultar)")],
+                 [L("مساعد الذكاء الاصطناعي", "AI helper", "KI-Helfer"),
+                  (L("محلي أولاً، مطفأ افتراضياً، قدرات مسموحة فقط، والخطير يسأل عنه النظام", "Local first, off by default, only allowed abilities, the system asks before anything dangerous", "Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten, Gefährliches fragt das System"), "lab"),
+                  L("لا مساعد مدمج", "No built-in helper", "Kein eingebauter Helfer"),
+                  L("Copilot، في السحابة في الغالب", "Copilot, mostly in the cloud", "Copilot, überwiegend in der Cloud"),
+                  L("Apple Intelligence، على الجهاز وفي سحابة Apple", "Apple Intelligence, on the device and in Apple's cloud", "Apple Intelligence, auf dem Gerät und in Apples Cloud"),
+                  L("Gemini، في السحابة في الغالب", "Gemini, mostly in the cloud", "Gemini, überwiegend in der Cloud")],
+                 [L("العربية", "Arabic", "Arabisch"),
+                  (L("لغة الأصل لكل نص: صيغ الجمع الست، التاريخ الهجري، بحث يتجاوز الحركات", "Source language of every text: the six plural forms, Hijri date, search that skips vowel marks", "Ausgangssprache jedes Textes: sechs Mehrzahlformen, Hijri-Datum, Suche ohne Vokalzeichen"), "ci"),
+                  L("العربية متاحة كترجمة إلى جانب لغات كثيرة", "Arabic available as a translation beside many languages", "Arabisch als Übersetzung neben vielen Sprachen")],
+                 [L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"),
+                  (L("مدمجة: اقتران برمز من 6 أرقام، تشفير من طرف إلى طرف، الجهاز الهدف يسأل دائماً", "Built in: pairing with a 6-digit code, end-to-end encrypted, the target device always asks", "Eingebaut: Kopplung mit 6-stelligem Code, Ende-zu-Ende verschlüsselt, das Zielgerät fragt immer"), "lab"),
+                  L("غير مدمجة (برامج إضافية مثل KDE Connect)", "Not built in (add-ons such as KDE Connect)", "Nicht eingebaut (Zusätze wie KDE Connect)"),
+                  L("Phone Link مع الهواتف", "Phone Link with phones", "Smartphone-Link mit Handys"),
+                  L("Handoff، بين أجهزة Apple فقط", "Handoff, only between Apple devices", "Handoff, nur zwischen Apple-Geräten"),
+                  L("Quick Share وخدمات بين الأجهزة", "Quick Share and cross-device services", "Quick Share und geräteübergreifende Dienste")],
+                 [L("حجم التنزيل", "Download size", "Download-Größe"),
+                  (L("51 ميغابايت – صورة التثبيت 0.8.3 (مضغوطة، ببرامج أقل)", "51 MB – installer image 0.8.3 (compressed, fewer programs)", "51 MB – Installationsabbild 0.8.3 (komprimiert, weniger Programme)"), "pub"),
+                  L("6.5 غيغابايت – 26.04.1 Desktop ‏(ISO)", "6.5 GB – 26.04.1 Desktop (ISO)", "6,5 GB – 26.04.1 Desktop (ISO)"),
+                  L("عدة غيغابايت", "Several GB", "Mehrere GB"),
+                  L("عدة غيغابايت", "Several GB", "Mehrere GB"),
+                  L("صورة لكل جهاز من صانعه", "One image per device from its maker", "Abbild je Gerät vom Hersteller")],
+             ]),
+             ("note", L("ما يميّز Ultar ليس بنداً واحداً بل اجتماعها معاً: نواة خاصة بلغة Rust، وعزل كل تطبيق، وبرامج Ubuntu في خلايا، وسلسلة إقلاع موقّعة بالكامل، وتحديثات A/B – في نظام واحد صغير، العربية فيه أولاً.",
+                        "What sets Ultar apart is not one row but all of them together: its own kernel in Rust, every app isolated, Ubuntu programs in cells, a fully signed start chain and A/B updates – in one small system with Arabic first.",
+                        "Was Ultar auszeichnet, ist nicht eine Zeile, sondern alle zusammen: eigener Kern in Rust, jede App abgeschottet, Ubuntu-Programme in Zellen, eine durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Arabisch zuerst."))]}),
+    ("sec", {"h": L("مقاس، لا مُقدَّر", "Measured, not estimated", "Gemessen, nicht geschätzt"),
+             "body": [("proof", [
+                 {"h": L("‏0.6 ثانية", "0.6 s", "0,6 s"), "ev": "ci",
+                  "p": L("حتى تصبح النواة جاهزة في المحاكي: الوسيط 582 ميلي ثانية من 19 إقلاعاً (QEMU/KVM).", "until the kernel is ready in the emulator: median 582 ms over 19 starts (QEMU/KVM).", "bis der Kern im Emulator bereit ist: Median 582 ms aus 19 Starts (QEMU/KVM)."),
+                  "src": L("CI على main ‏00bd4a8a، ‏2026-12-09", "CI on main 00bd4a8a, 2026-12-09", "CI auf main 00bd4a8a, 09.12.2026")},
+                 {"h": L("أقل من 4 ثوانٍ", "Under 4 s", "Unter 4 s"), "ev": "dev",
+                  "p": L("حتى تصبح النواة جاهزة على Beelink GTi15 Ultra؛ وشاشة القفل بعد نحو 5 ثوانٍ.", "until the kernel is ready on the Beelink GTi15 Ultra; the lock screen after about 5 s.", "bis der Kern am Beelink GTi15 Ultra bereit ist; der Sperrbildschirm nach rund 5 s."),
+                  "src": L("على الجهاز، 2026-11-30", "On the device, 2026-11-30", "Am Gerät, 30.11.2026")},
+                 {"h": "≈ 97 %", "ev": "dev",
+                  "p": L("من الوقت تبقى النواة ساكنة في وضع الخمول، عبر 16 نواة.", "of the time the kernel rests when idle, across 16 cores.", "der Zeit ruht der Kern im Leerlauf, über 16 Kerne."),
+                  "src": L("على الجهاز، 2026-12-05", "On the device, 2026-12-05", "Am Gerät, 05.12.2026")},
+                 {"h": L("51 ميغابايت", "51 MB", "51 MB"), "ev": "pub",
+                  "p": L("صورة التثبيت 0.8.3 للتنزيل (مضغوطة)؛ Ubuntu 26.04.1 Desktop: ‏6.5 غيغابايت.", "the 0.8.3 installer image to download (compressed); Ubuntu 26.04.1 Desktop: 6.5 GB.", "das Installationsabbild 0.8.3 zum Herunterladen (komprimiert); Ubuntu 26.04.1 Desktop: 6,5 GB."),
+                  "src": L("[قائمة الإصدارات](/releases/)", "[List of releases](/releases/)", "[Liste der Ausgaben](/releases/)")},
+                 {"h": "≈ 7 200", "ev": "ci",
+                  "p": L("اختبار آلي للنظام كله، وعشر مهام CI تبني النظام وتشغّله في المحاكي عند كل تغيير: التعريفات، سلسلة الإقلاع، التثبيت، والاستعمال بفأرة ولوحة مفاتيح محاكاتين.", "automatic tests for the whole system, and ten CI jobs that build the system and run it in the emulator on every change: drivers, start chain, installation, and use with an emulated mouse and keyboard.", "automatische Tests für das ganze System und zehn CI-Jobs, die bei jeder Änderung das System bauen und im Emulator starten: Treiber, Startkette, Installation und Bedienung mit emulierter Maus und Tastatur."),
+                  "src": L("CI، ديسمبر 2026", "CI, December 2026", "CI, Dezember 2026")},
+                 {"h": L("‏18.1 رمزاً/ث", "18.1 tokens/s", "18,1 Token/s"), "ev": "lab",
+                  "p": L("بطريق الحساب الخاص `ultar-infer` مع نموذج Qwen3.6 بحجم 35B، دون خسارة في الدقة؛ llama.cpp على الحاسوب نفسه: ‏14.7–16.1. ومع التوقّع المسبق (MTP): ‏22–32. لم يُدمج في النظام بعد.", "with our own compute path `ultar-infer` and the 35B Qwen3.6 model, without loss of accuracy; llama.cpp on the same computer: 14.7–16.1. With look-ahead (MTP): 22–32. Not yet built into the system.", "mit dem eigenen Rechenweg `ultar-infer` und dem 35B-Modell Qwen3.6, ohne Genauigkeitsverlust; llama.cpp am selben Rechner: 14,7–16,1. Mit Vorausschau (MTP): 22–32. Noch nicht im System eingebaut."),
+                  "src": L("على Linux، حاسوب التطوير، 2026-12-05", "On Linux, development computer, 2026-12-05", "Unter Linux, Entwicklungsrechner, 05.12.2026")},
+             ], 3)]}),
+    ("sec", {"alt": True, "h": L("بصدق: أين تتقدّم الأنظمة الأخرى اليوم", "Honestly: where others are ahead today", "Ehrlich: wo andere heute noch vorne sind"),
+             "body": [("checks", [
+                 L("العتاد: يعمل Ultar اليوم على حاسوبَي اختبار (Beelink GTi15 Ultra) وفي الآلات الافتراضية. Ubuntu وWindows وmacOS تعمل على ملايين الأجهزة.", "Hardware: Ultar runs today on two test computers (Beelink GTi15 Ultra) and in virtual machines. Ubuntu, Windows and macOS run on millions of devices.", "Hardware: Ultar läuft heute auf zwei Testrechnern (Beelink GTi15 Ultra) und in virtuellen Maschinen. Ubuntu, Windows und macOS laufen auf Millionen Geräten."),
+                 L("الاتصال بشبكات Wi-Fi ولوحة المفاتيح والفأرة عبر البلوتوث وتسريع الرسوميات: مبنية، لكنها لم تُثبَت على الجهاز بعد.", "Joining Wi-Fi networks, Bluetooth keyboard and mouse, and graphics acceleration: built, but not yet proven on the device.", "WLAN-Beitritt, Bluetooth-Tastatur und -Maus und Grafikbeschleunigung: gebaut, am Gerät aber noch nicht nachgewiesen."),
+                 L("التطبيقات: متجرنا ما زال صغيراً؛ برامج الأنظمة الأخرى تعمل في خلايا، وتطبيقات Android في المحاكي فقط حتى الآن.", "Apps: our store is still small; programs of other systems run in cells, Android apps only in the emulator so far.", "Apps: unser Store ist noch klein; Programme anderer Systeme laufen in Zellen, Android-Apps bisher nur im Emulator."),
+                 L("التعريفات تعمل داخل النواة كما في Linux وWindows؛ يعزل Ultar حتى الآن وصولها إلى الذاكرة فقط (IOMMU).", "Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).", "Treiber laufen wie bei Linux und Windows im Kern; Ultar isoliert bisher nur ihren Speicherzugriff (IOMMU)."),
+                 L("النضج: ما قبل الإنتاج، 6 من 10؛ لا فحص أمني مستقل من الخارج بعد، ولا قبول على العتاد – [التفاصيل](/status/).", "Maturity: pre-production, 6 of 10; no independent security review from outside yet and no acceptance on hardware – [details](/status/).", "Reife: Pre-Production, 6 von 10; noch keine unabhängige Sicherheitsprüfung von außen und keine Abnahme auf Hardware – [Einzelheiten](/status/)."),
+             ], "no")]}),
+    ("sec", {"h": L("أهدافنا", "Our goals", "Unsere Ziele"),
+             "lead": L("ما نعمل عليه ولم نصل إليه بعد – ولن ندّعيه قبل أن نقيسه.", "What we are working on and have not reached yet – and will not claim before we have measured it.", "Woran wir arbeiten und was wir noch nicht erreicht haben – und erst behaupten, wenn wir es gemessen haben."),
+             "body": [("checks", [
+                 L("أسرع من الأنظمة المبنية على Linux على العتاد نفسه {{goal}} – سلسلة القياس مقابل Ubuntu على Beelink نفسه (الإقلاع، الخمول، الذاكرة، زمن الإطار) جزء من فحص العتاد. حتى ذلك الحين لا ندّعي ذلك.", "Faster than Linux-based systems on the same hardware {{goal}} – the measurement series against Ubuntu on the same Beelink (start, idle, memory, frame time) is part of the hardware check. Until then we do not claim it.", "Schneller als Linux-basierte Systeme auf derselben Hardware {{goal}} – die Messreihe gegen Ubuntu am selben Beelink (Start, Leerlauf, Speicher, Bildzeit) gehört zur Hardware-Prüfung. Bis dahin behaupten wir es nicht."),
+                 L("‏100 رمز في الثانية بنموذج لغوي بحجم 35B على Beelink {{goal}} – اليوم 18.1 دون توقّع مسبق، وحتى 32 معه.", "100 tokens per second with a 35B language model on the Beelink {{goal}} – today 18.1 without look-ahead, up to 32 with it.", "100 Token/s mit einem 35B-Sprachmodell am Beelink {{goal}} – heute 18,1 ohne Vorausschau, bis 32 mit."),
+                 L("التحكم الصوتي «Hey KM»، وإصدار الهاتف على هواتف حقيقية، ونواة Ultar لمعالجات ARM64 {{goal}}", "Voice control “Hey KM”, the phone edition on real phones, and the Ultar kernel for ARM64 {{goal}}", "Sprachsteuerung „Hey KM“, die Handy-Ausgabe auf echten Handys und der Ultar-Kern für ARM64 {{goal}}"),
+                 L("فحص أمني مستقل، وإصدار بمفتاح جذر محفوظ دون اتصال {{goal}}", "An independent security review, and releases with a root key kept offline {{goal}}", "Unabhängige Sicherheitsprüfung und Ausgaben mit offline verwahrtem Wurzelschlüssel {{goal}}"),
+             ], "dot"),
+             ("btns", [(L("أين نقف", "Where we stand", "Wo wir stehen"), "/status/", "primary"), (L("الأمان", "Security", "Sicherheit"), "/security/", ""),
+                       (L("جرّبه بنفسك", "Try it yourself", "Selbst ausprobieren"), "/download/vm/", "")])]}),
+])
+
+# ---- maturity (docs/PRE-PRODUCTION-READINESS.md, assessment 2026-12-09)
+page("status", "products", L("أين يقف Ultar OS", "Where Ultar OS stands", "Wo Ultar OS steht"),
+     lead=L("Ultar OS في مرحلة ما قبل الإنتاج: البرمجيات تُحصَّن بشكل منهجي وتُفحص آلياً، وفحص العتاد الحقيقي لم يبدأ بعد. هنا بصدق كم وصلنا.",
+            "Ultar OS is in pre-production: the software is being hardened systematically and checked automatically, the check on real hardware has not started yet. Here, honestly, is how far we are.",
+            "Ultar OS ist im Stadium Pre-Production: Die Software wird systematisch gehärtet und automatisch geprüft, die Prüfung auf echter Hardware hat noch nicht begonnen. Hier steht ehrlich, wie weit wir sind."),
+     blocks=[
+    ("sec", {"body": [("big", "6", "/ 10",
+                       L("النضج قبل الإنتاج (البرمجيات)، بتقييمنا في 2026-12-09: المرحلة 6 – تحصين منهجي مع تحقق آلي. لا يُحتسب ناجحاً إلا ما هو منفّذ ومثبَت باختبار آلي؛ واختبارات العتاد لم تُجرَ بعد ولا تُحتسب ناجحة أبداً.",
+                         "Pre-production maturity (software), in our assessment of 2026-12-09: stage 6 – systematic hardening with automated verification. Only what is built and proven by an automatic test counts as passed; hardware tests have not run and never count as passed.",
+                         "Pre-Production-Reife (Software) nach unserer Bewertung vom 09.12.2026: Stufe 6 – systematische Härtung mit automatisierter Prüfung. Als bestanden gilt nur, was umgesetzt und durch einen automatischen Test belegt ist; Hardware-Tests sind nicht gelaufen und gelten nie als bestanden.")),
+                      ("svg", "road", None)]}),
+    ("sec", {"alt": True, "h": L("التقييم بالتفصيل", "The assessment in detail", "Die Bewertung im Einzelnen"),
+             "body": [("svg", "maturity", L("السلّم: 1–3 تطوير أساسي · 4–5 البنية والوظائف الرئيسية · 6–7 تحصين منهجي وتحقق آلي · 8 مرشّح مكتمل تقنياً · 9 فحوص مستقلة وإثباتات موثّقة · 10 كل المعايير البرمجية مستوفاة، والعتاد منفصل.",
+                                              "Scale: 1–3 groundwork · 4–5 architecture and main functions · 6–7 systematic hardening and automated verification · 8 technically complete candidate · 9 independent reviews and documented proof · 10 every software criterion met, hardware separate.",
+                                              "Skala: 1–3 Grundentwicklung · 4–5 Architektur und Hauptfunktionen · 6–7 systematische Härtung und automatisierte Prüfung · 8 technisch vollständiger Kandidat · 9 unabhängige Prüfungen und dokumentierte Nachweise · 10 alle Software-Kriterien erfüllt, Hardware getrennt.")),
+                      ("table", [L("المحور", "Axis", "Achse"), L("الدرجة", "Score", "Wert"), L("لماذا", "Why", "Warum")], [
+                          [L("ما قبل الإنتاج (البرمجيات) – الإجمالي", "Pre-production (software) – overall", "Pre-Production (Software) – gesamt"), "**6**",
+                           L("المراحل 0–3 من خطة المعالجة مثبَتة في CI، عدا أجزاء المالك (مراسم المفاتيح، مفاتيح Secure Boot الحقيقية)؛ المراحل 4–6 مفتوحة", "Phases 0–3 of the remediation plan proven in CI except the owner's parts (key ceremony, real Secure Boot keys); phases 4–6 open", "Phasen 0–3 des Behebungsplans in der CI belegt bis auf die Teile des Inhabers (Schlüsselzeremonie, echte Secure-Boot-Schlüssel); Phasen 4–6 offen")],
+                          [L("بنية الأمان", "Security architecture", "Sicherheitsarchitektur"), "8",
+                           L("صلاحيات تتناقص فقط، خلايا، مرشّح استدعاءات، verity، ‏A/B، ‏IOMMU لكل جهاز؛ ناقص: التعريفات في النواة، لا حماية DMA دون VT-d", "Rights that only shrink, cells, system call filter, verity, A/B, IOMMU per device; missing: drivers in the kernel, no DMA protection without VT-d", "Rechte nur abnehmend, Zellen, Systemaufruf-Filter, Verity, A/B, IOMMU je Gerät; Abzug: Treiber im Kern, kein DMA-Schutz ohne VT-d")],
+                          [L("النضج التقني", "Technical maturity", "Technische Reife"), "7",
+                           L("نواة خاصة مع تعريفات، مثبّت، سطح مكتب، مجموعة؛ نحو 7 200 اختبار؛ ناقص: إثباتات على الجهاز", "Own kernel with drivers, installer, desktop, mesh; about 7 200 tests; missing: proof on the device", "Eigener Kern mit Treibern, Installer, Desktop, Verbund; rund 7 200 Tests; Abzug: Gerätebelege fehlen")],
+                          [L("أمان مُثبَت", "Proven security", "Nachgewiesene Sicherheit"), L("6.5", "6.5", "6,5"),
+                           L("تحصين النواة وسلسلة الإقلاع وحدّ TPM في CI؛ ناقص: fuzzing موجّه بالتغطية، وبعض المواضع خارج النواة", "Kernel hardening, start chain and TPM floor in CI; missing: coverage-guided fuzzing, some places outside the kernel", "Kern-Härtung, Startkette und TPM-Untergrenze in der CI; Abzug: kein abdeckungsgesteuertes Fuzzing, einzelne Stellen außerhalb des Kerns")],
+                          [L("نضج المنتج", "Product maturity", "Produktreife"), L("5.5", "5.5", "5,5"),
+                           L("‏main أخضر في CI؛ ناقص: إصدار موقّع عبر الوسم، وقبول الأجهزة", "main green in CI; missing: a signed tagged release, device acceptance", "main in der CI grün; Abzug: signierte Ausgabe über ein Tag, Gerätefreigabe")],
+                          [L("أمان جاهز للإنتاج", "Security ready for production", "Sicherheit für Produktion"), L("4.5", "4.5", "4,5"),
+                           L("سلسلة الإصدار مبنية؛ ناقص: مفتاح الجذر دون اتصال، مفاتيح Secure Boot الحقيقية، إثبات على العتاد", "Release chain built; missing: offline root key, real Secure Boot keys, proof on hardware", "Release-Kette gebaut; Abzug: Wurzelschlüssel offline, echte Secure-Boot-Schlüssel, Hardware-Nachweis")],
+                      ])]}),
+    ("sec", {"h": L("ما هو مثبَت وما هو مفتوح", "What is proven and what is open", "Was belegt ist und was offen ist"),
+             "body": [("evlegend",), ("h3", L("مثبَت", "Proven", "Belegt")), ("checks", [
+                     L("حماية ذاكرة النواة: W^X دون استثناء، وSMEP/SMAP إلزاميان، وKPTI مفحوص {{ci}}", "Kernel memory protection: W^X without exception, SMEP/SMAP required, KPTI checked {{ci}}", "Kern-Speicherschutz: W^X ohne Ausnahme, SMEP/SMAP Pflicht, KPTI geprüft {{ci}}"),
+                     L("توقّف محدد للنواة: إيقاف الأنوية الأخرى، سجلّ العطل، إعادة التشغيل {{ci}}", "A defined kernel stop: other cores halted, crash record, restart {{ci}}", "Definierter Kernstopp: andere Kerne angehalten, Absturzprotokoll, Neustart {{ci}}"),
+                     L("سلسلة إقلاع بمفاتيح Secure Boot خاصة، ومحمِّل ونواة موقّعان، وقياس في TPM {{ci}}", "Start chain with our own Secure Boot keys, signed loader and kernel, TPM measurement {{ci}}", "Startkette mit eigenen Secure-Boot-Schlüsseln, signiertem Lader und Kern, TPM-Messung {{ci}}"),
+                     L("حماية من النسخ الأقدم (حدّ أدنى في UEFI وTPM)، وتحديث A/B مع رجوع (58 فحصاً) {{ci}}", "Protection against older versions (floor in UEFI and TPM), A/B update with fallback (58 checks) {{ci}}", "Schutz vor älteren Fassungen (Untergrenze in UEFI und TPM), A/B-Update mit Rückfall (58 Prüfungen) {{ci}}"),
+                     L("خلايا وصلاحيات ومساحات أسماء ومرشّح استدعاءات؛ IOMMU لكل جهاز مع حقن أعطال {{ci}}", "Cells, rights, namespaces, system call filter; IOMMU per device with fault injection {{ci}}", "Zellen, Rechte, Namensräume, Systemaufruf-Filter; IOMMU je Gerät mit Fehler-Injektion {{ci}}"),
+                     L("بناء قابل للتكرار للنواة والمحمِّل والبرامج {{ci}}", "Reproducible builds of kernel, loader and programs {{ci}}", "Reproduzierbare Bauten von Kern, Lader und Programmen {{ci}}"),
+                     L("الإقلاع مباشرة على Beelink، أقراص NVMe، ‏VT-d، شاشة Intel، ‏USB، الصوت، شبكة سلكية {{dev}}", "Starting directly on the Beelink, NVMe disks, VT-d, Intel display, USB, sound, wired network {{dev}}", "Direktstart am Beelink, NVMe-Platten, VT-d, Intel-Anzeige, USB, Ton, Kabelnetz {{dev}}"),
+                 ]), ("h3", L("مفتوح", "Open", "Offen")), ("checks", [
+                     L("التعريفات تعمل داخل النواة (Ring 0)؛ وصولها إلى الذاكرة فقط معزول", "Drivers run inside the kernel (ring 0); only their memory access is isolated", "Treiber laufen im Kern (Ring 0); nur ihr Speicherzugriff ist isoliert"),
+                     L("لا إعادة توجيه للمقاطعات؛ ودون VT-d (أو على AMD) لا حماية من DMA", "No interrupt remapping; without VT-d (or on AMD) no DMA protection", "Kein Interrupt-Remapping; ohne VT-d (oder auf AMD) kein DMA-Schutz"),
+                     L("مفتاح الجذر لسلسلة الإقلاع لم يُحفظ دون اتصال بعد؛ ومفاتيح Secure Boot الحقيقية لم تُنشأ", "The root key of the start chain is not yet kept offline; the real Secure Boot keys are not made yet", "Der Wurzelschlüssel der Startkette ist noch nicht offline verwahrt; echte Secure-Boot-Schlüssel fehlen"),
+                     L("بعض نتائج فحصنا الأمني الذاتي ما زالت مفتوحة؛ ولا فحص مستقل بعد، ولا fuzzing موجّه بالتغطية", "Some findings of our own security review are still open; no independent review yet, no coverage-guided fuzzing", "Einzelne Befunde der eigenen Sicherheitsprüfung sind offen; keine unabhängige Prüfung, kein abdeckungsgesteuertes Fuzzing"),
+                     L("فحص العتاد: لا شيء مما سبق مقبول على الجهاز بعد", "Hardware check: none of the above is accepted on the device yet", "Hardware-Prüfung: nichts davon ist am Gerät abgenommen"),
+                 ], "no")]}),
+    ("sec", {"alt": True, "h": L("كيف نفحص", "How we check", "Wie wir prüfen"),
+             "lead": L("عند كل تغيير تبني CI النظام كله وتشغّله في QEMU: التعريفات، سلسلة الإقلاع، المثبّت، ثم الاستعمال بفأرة ولوحة مفاتيح محاكاتين من شاشة القفل حتى التطبيقات. هذه شاشات من ذلك التشغيل.",
+                       "On every change the CI builds the whole system and runs it in QEMU: drivers, start chain, installer, then use with an emulated mouse and keyboard from the lock screen to the apps. These are screens of that run.",
+                       "Bei jeder Änderung baut die CI das ganze System und startet es in QEMU: Treiber, Startkette, Installer, dann die Bedienung mit emulierter Maus und Tastatur vom Sperrbildschirm bis zu den Apps. Das sind Bildschirme aus diesem Lauf."),
+             "body": [("gal", [
+                 ("qemu-signin", L("تسجيل الدخول", "Signing in", "Anmelden"), "ci"),
+                 ("qemu-privacy", L("الإعدادات: الخصوصية والأمان", "Settings: privacy and security", "Einstellungen: Datenschutz und Sicherheit"), "ci"),
+                 ("qemu-drivers", L("الإعدادات: العتاد والتعريفات", "Settings: hardware and drivers", "Einstellungen: Hardware und Treiber"), "ci"),
+                 ("qemu-a11y", L("تسهيلات الاستخدام: نص كبير وتباين عالٍ", "Accessibility: large text and high contrast", "Barrierefreiheit: große Schrift und hoher Kontrast"), "ci"),
+             ]), ("btns", [(L("لماذا Ultar", "Why Ultar", "Warum Ultar"), "/why/", "primary"), (L("الأمان", "Security", "Sicherheit"), "/security/", ""),
+                           (L("الإصدارات", "Releases", "Ausgaben"), "/releases/", "")])]}),
 ])
 
 # ---- products
@@ -480,8 +755,9 @@ page("kernel", "products", L("نواة Ultar", "The Ultar kernel", "Der Ultar-Ke
      lead=L("نواة خاصة مكتوبة بلغة Rust – أساس كل إصدارات Ultar OS.", "Our own kernel written in Rust – the base of every Ultar OS edition.", "Ein eigener Kern in Rust – die Grundlage aller Ausgaben von Ultar OS."),
      blocks=[
     ("sec", {"body": [("kv", [
-        (L("جاهزة خلال", "Ready in", "Bereit nach"), L("نحو 145 ميلي ثانية في المحاكي", "about 145 ms in the emulator", "rund 145 ms im Emulator")),
-        (L("الاختبارات", "Tests", "Tests"), L("نحو 2 450 اختباراً آلياً بلا أخطاء", "about 2 450 automatic tests without failures", "rund 2 450 automatische Tests ohne Fehler")),
+        (L("جاهزة خلال", "Ready in", "Bereit nach"), L("نحو 0.6 ثانية في المحاكي (الوسيط 582 ميلي ثانية، 19 إقلاعاً)؛ أقل من 4 ثوانٍ على Beelink", "about 0.6 s in the emulator (median 582 ms, 19 starts); under 4 s on the Beelink", "rund 0,6 s im Emulator (Median 582 ms, 19 Starts); unter 4 s am Beelink")),
+        (L("الاختبارات", "Tests", "Tests"), L("نحو 7 200 اختبار آلي للنظام كله، والنواة تُشغَّل في المحاكي عند كل تغيير", "about 7 200 automatic tests for the whole system; the kernel runs in the emulator on every change", "rund 7 200 automatische Tests für das ganze System; der Kern läuft bei jeder Änderung im Emulator")),
+        (L("التحصين", "Hardening", "Härtung"), L("‏W^X وSMEP/SMAP وKPTI وتوقّف محدد – مثبَت في المحاكي", "W^X, SMEP/SMAP, KPTI and a defined stop – proven in the emulator", "W^X, SMEP/SMAP, KPTI und definierter Kernstopp – im Emulator belegt")),
         (L("في وضع الخمول", "When idle", "Im Leerlauf"), L("ساكنة نحو 97% من الوقت بالقياس على الجهاز (16 نواة)؛ ونحو 99.8% في المحاكي", "at rest about 97 % of the time, measured on the device (16 cores); about 99.8 % in the emulator", "rund 97 % der Zeit in Ruhe, am Gerät gemessen (16 Kerne); rund 99,8 % im Emulator")),
         (L("اللغة", "Language", "Sprache"), "Rust"),
         (L("المعمارية", "Architecture", "Architektur"), L("x86_64 اليوم؛ ARM64 قيد العمل", "x86_64 today; ARM64 in progress", "x86_64 heute; ARM64 in Arbeit")),
@@ -496,20 +772,27 @@ page("kernel", "products", L("نواة Ultar", "The Ultar kernel", "Der Ultar-Ke
     ], 3)]}),
     ("sec", {"h": L("سبعة أقسام منفصلة بوضوح", "Seven clearly separated areas", "Sieben klar getrennte Bereiche"),
              "lead": L("النواة، التعريفات، قلب النظام، خدمات النظام، المنصّة، تطبيقات النظام، وتطبيقات الآخرين – لكل قسم حدوده وصلاحياته.", "Kernel, drivers, system core, system services, platform, system apps and third-party apps – each area with its own borders and rights.", "Kern, Treiber, Systemkern, Systemdienste, Plattform, System-Apps und Fremd-Apps – jeder Bereich mit eigenen Grenzen und Rechten."),
-             "body": [("btns", [(L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"), "/hardware/", "primary"), (L("للمطوّرين", "For developers", "Für Entwickler"), "/developers/", "")])]}),
+             "body": [("svg", "layers", L("الاعتماد نحو الأسفل فقط – تتحقق منه أداة `ultar-check` عند كل تغيير.", "Dependencies point only downwards – the tool `ultar-check` checks it on every change.", "Abhängigkeiten zeigen nur nach unten – das Werkzeug `ultar-check` prüft es bei jeder Änderung.")),
+                      ("btns", [(L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"), "/hardware/", "primary"), (L("للمطوّرين", "For developers", "Für Entwickler"), "/developers/", "")])]}),
 ])
 
 page("mesh", "products", L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"),
      lead=L("هاتفك وحاسوبك وخادمك – فريق واحد. ابدأ على جهاز وتابع على آخر.", "Your phone, computer and server – one team. Start on one device and carry on with another.", "Handy, Rechner und Server – ein Team. Auf einem Gerät beginnen, auf dem anderen weitermachen."),
      blocks=[
-    ("sec", {"body": [("split", {
+    ("sec", {"body": [("video", "verbund", L("الخطوات كرسم متحرك: الإقران مرة واحدة، ثم التمرير، الجهاز الهدف يسأل، والمتابعة في الموضع نفسه. النصوص على الشاشات هي نصوص النظام؛ مبنيّ ومختبَر على Linux، ولم يُجرَّب بعد بجهازين حقيقيين.",
+                                       "The steps as an animation: pair once, hand on, the target device asks, carry on at the same place. The screens show the system's own texts; built and tested under Linux, not yet tried with two real devices.",
+                                       "Der Ablauf als Animation: einmal koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen. Die Bildschirme zeigen die Texte des Systems; gebaut und unter Linux geprüft, mit zwei echten Geräten noch nicht erprobt."), "lab"),
+                      ("split", {
         "h": L("تابع من حيث توقفت", "Continue where you stopped", "Weitermachen, wo Sie aufgehört haben"),
         "ps": [L("ما هو مفتوح على جهاز ينتقل إلى جهاز آخر مقترن. لا شيء يصل دون سؤال: الجهاز الهدف يسألك دائماً، وإذا وُجدت عدة أجهزة يسألك المرسل إلى أيها. وما لم تقبله خلال دقيقة يُرفض.",
                  "What is open on one device moves to another paired one. Nothing arrives unasked: the target device always asks you, and with several possible devices the sender asks which one. What you do not accept within a minute is declined.",
                  "Was auf einem Gerät offen ist, geht auf ein anderes gekoppeltes über. Nichts kommt ungefragt an: Das Zielgerät fragt immer, und bei mehreren Geräten fragt der Sender, welches. Was nicht binnen einer Minute angenommen wird, wird abgelehnt.")],
-        "img": "handoff", "alt": L("سؤال الجهاز الهدف قبل المتابعة", "The target device asks before continuing", "Das Zielgerät fragt vor dem Weitermachen")})]}),
+        "img": "handoff", "alt": L("سؤال الجهاز الهدف قبل المتابعة", "The target device asks before continuing", "Das Zielgerät fragt vor dem Weitermachen")}),
+                      ("svg", "mesh", None),
+                      ("gal", [("mesh-set", L("الإعدادات ← المجموعة: الأجهزة المقترنة وصلاحياتها", "Settings → Mesh: paired devices and their rights", "Einstellungen → Verbund: gekoppelte Geräte und ihre Rechte"), "lab"),
+                               ("handoff-dlg", L("الجهاز الهدف يسأل: ماذا، ومن أين، وهل هو مشفّر", "The target device asks: what, from where, and whether it is encrypted", "Das Zielgerät fragt: was, woher und ob verschlüsselt"), "lab")])]}),
     ("sec", {"alt": True, "h": L("ما تستطيع أجهزتك فعله معاً", "What your devices can do together", "Was Ihre Geräte zusammen können"), "body": [("cards", [
-        {"h": L("المتابعة على جهاز آخر", "Continue on another device", "Auf anderem Gerät weitermachen"), "p": L("من قائمة التطبيق أو بـ Super+M، أو من بطاقة المجموعة في الإعدادات السريعة. الملف يُفتح في المكان نفسه.", "From the app menu or with Super+M, or from the mesh tile in quick settings. A file opens at the same place.", "Aus dem App-Menü oder mit Super+M, oder über die Verbund-Kachel in den Schnelleinstellungen. Eine Datei öffnet sich an derselben Stelle.")},
+        {"h": L("المتابعة على جهاز آخر", "Continue on another device", "Auf anderem Gerät weitermachen"), "p": L("من قائمة التطبيق أو بـ Super+K، أو من بطاقة المجموعة في الإعدادات السريعة. الملف يُفتح في المكان نفسه.", "From the app menu or with Super+K, or from the mesh tile in quick settings. A file opens at the same place.", "Aus dem App-Menü oder mit Super+K, oder über die Verbund-Kachel in den Schnelleinstellungen. Eine Datei öffnet sich an derselben Stelle.")},
         {"h": L("إرسال الملفات", "Send files", "Dateien senden"), "p": L("أرسل ملفاً إلى جهاز مقترن؛ الجهاز الآخر يسأل قبل أن يحفظ أي شيء.", "Send a file to a paired device; the other device asks before it stores anything.", "Eine Datei an ein gekoppeltes Gerät senden; das andere Gerät fragt, bevor es etwas speichert.")},
         {"h": L("حافظة مشتركة", "Shared clipboard", "Gemeinsame Zwischenablage"), "p": L("انسخ هنا والصق هناك (نص حتى 16 KB). ما هو سرّي – مثل كلمات المرور – لا يغادر الجهاز أبداً. جديد قيد التطوير.", "Copy here, paste there (text up to 16 KB). Confidential entries – such as passwords – never leave the device. New in development.", "Hier kopieren, dort einfügen (Text bis 16 KB). Vertrauliches – etwa Kennwörter – verlässt das Gerät nie. Neu in der Entwicklung.")},
         {"h": L("إعارة نموذج الذكاء الاصطناعي", "Lending the AI model", "KI-Modell verleihen"), "p": L("الهاتف يفكّر بنموذج الحاسوب وينفّذ عنده؛ السؤال والجواب داخل القناة المشفّرة.", "The phone thinks with the computer's model and acts on itself; question and answer stay inside the encrypted channel.", "Das Handy denkt mit dem Modell des Rechners und handelt bei sich; Frage und Antwort bleiben im verschlüsselten Kanal.")},
@@ -553,6 +836,38 @@ page("assistant", "products", L("المساعد", "The helper", "Der Helfer"),
         {"h": L("المجموعة", "The mesh", "Der Verbund"), "p": L("«تابع هذا على الحاسوب»، «أرسل الملف إلى الهاتف» – والجهاز الآخر يسأل.", "“Continue this on the computer”, “send the file to the phone” – and the other device asks.", "„Hier am Rechner weitermachen“, „Datei ans Handy senden“ – und das andere Gerät fragt.")},
         {"h": L("المعرفة", "Knowledge", "Wissen"), "p": L("يشرح الاقتران والمتابعة والملفات والنموذج وWi-Fi والبلوتوث والتحديثات – حتى دون نموذج.", "Explains pairing, continuing, files, the model, Wi-Fi, Bluetooth and updates – even without a model.", "Erklärt Koppeln, Weitermachen, Dateien, Modell, WLAN, Bluetooth und Updates – auch ohne Modell.")},
     ], 4)]}),
+    ("sec", {"h": L("كيف يتصرّف", "How it acts", "Wie er handelt"),
+             "body": [("svg", "helper", None),
+                      ("gal", [("helper", L("لوحة المساعد: كل خطوة بحالتها، والخطير ينتظر موافقتك", "The helper sheet: every step with its state, dangerous ones wait for you", "Das Helfer-Blatt: jeder Schritt mit seinem Zustand, Gefährliches wartet auf Sie"), "lab"),
+                               ("assistant-set", L("الإعدادات ← المساعد: ما يُسمح للمساعد", "Settings → Assistant: what the helper may do", "Einstellungen → Helfer: was der Helfer darf"), "lab")])]}),
+    ("sec", {"alt": True, "id": "werkstatt", "h": L("الورشة: المساعد يبني", "The workshop: the helper builds", "Die Werkstatt: der Helfer baut"),
+             "lead": L("قل ما تحتاجه – فيركّبه المساعد مما يستطيعه النظام أصلاً، ويبقى كل شيء على جهازك.",
+                       "Say what you need – the helper puts it together from what the system can already do, and everything stays on your device.",
+                       "Sagen Sie, was Sie brauchen – der Helfer setzt es aus dem zusammen, was das System schon kann, und alles bleibt auf Ihrem Gerät."),
+             "body": [("video", "werkstatt", L("كرسم متحرك: إجراء تلقائي من جملة واحدة، ثم يصبح جدول مخططاً لتطبيق. النصوص هي نصوص النظام وعُدّة البناء؛ الإجراءات التلقائية وعُدّة البناء عملت على الجهاز في 3 ديسمبر 2026، ونافذة التطبيق وعُدّة البناء داخل المساعد قيد العمل.",
+                                                "As an animation: a flow from one sentence, then a spreadsheet becomes the plan of an app. The texts are those of the system and the kit; flows and the kit ran on the device on 3 December 2026, the app window and the kit inside the helper are in progress.",
+                                                "Als Animation: ein Ablauf aus einem Satz, dann wird aus einer Tabelle der Plan einer App. Die Texte sind die des Systems und des Baukastens; Abläufe und Baukasten liefen am 03.12.2026 am Gerät, das App-Fenster und der Baukasten im Helfer sind in Arbeit."), "dev"),
+                      ("cards", [
+        {"h": L("إجراءات تلقائية من جملة", "Flows from one sentence", "Abläufe aus einem Satz"),
+         "p": L("«كل صباح الساعة 7:30 …» يصبح إجراءً تلقائياً بخطوات ثابتة – يومياً في وقت محدد أو عند الطلب. يتكوّن فقط من أدوات المساعد، وما يحتاج إلى تأكيدك يُسأل عنه في كل تشغيل. {{dev}}",
+                "“Every morning at 7:30 …” becomes a flow with fixed steps – daily at a set time or when you ask. It is made only of the helper's own tools, and whatever needs your confirmation is asked at every run. {{dev}}",
+                "„Jeden Morgen um 7:30 …“ wird ein Ablauf mit festen Schritten – täglich zur Uhrzeit oder auf Zuruf. Er besteht nur aus Werkzeugen des Helfers, und was Sie bestätigen müssen, fragt das System bei jedem Lauf. {{dev}}")},
+        {"h": L("تطبيقات من الجداول", "Apps from spreadsheets", "Apps aus Tabellen"),
+         "p": L("تقرأ عُدّة البناء قائمة Excel أو CSV، وتتعرّف على أنواع الحقول وحقول المخزون بالعربية والإنجليزية والألمانية، وتخطّط النظرة العامة والإدخال والبحث – مع مستندات PDF وExcel. {{dev}}",
+                "The kit reads an Excel or CSV list, recognises field types and stock fields in Arabic, English and German, and plans overview, entry and search – with PDF and Excel documents. {{dev}}",
+                "Der Baukasten liest eine Excel- oder CSV-Liste, erkennt Feldarten und Lagerfelder auf Arabisch, Englisch und Deutsch und plant Übersicht, Erfassen und Suchen – mit PDF- und Excel-Dokumenten. {{dev}}")},
+        {"h": L("قطع مختبرة بدل كود غريب", "Tested blocks, no foreign code", "Geprüfte Bausteine statt fremdem Code"),
+         "p": L("التطبيق مخطط من 28 قطعة بناء، وليس برنامجاً جديداً. القطعة المجهولة أو الحقل غير المناسب يُرفض – مع السبب بالكلمات، ليصحّحه النموذج. {{lab}}",
+                "An app is a plan made of 28 building blocks, not a new program. An unknown block or an unsuitable field is refused – with the reason in words, so the model can correct it. {{lab}}",
+                "Eine App ist ein Plan aus 28 Bausteinen, kein neues Programm. Ein unbekannter Baustein oder ein unpassendes Feld wird abgelehnt – mit dem Grund in Worten, damit das Modell nachbessert. {{lab}}")},
+    ], 3),
+                      ("h3", L("التالي", "Next", "Als Nächstes")),
+                      ("checks", [
+        L("نافذة التطبيق: شاشات المخطط كتطبيق حقيقي، مثبَّت في خليته الخاصة {{goal}}", "The app window: the screens of the plan as a real app, installed in its own cell {{goal}}", "Das App-Fenster: die Bildschirme des Plans als echte App, installiert in ihrer eigenen Zelle {{goal}}"),
+        L("عُدّة البناء كأداة للمساعد: «اصنع لي تطبيقاً من هذه القائمة» {{goal}}", "The kit as a tool of the helper: “make me an app from this list” {{goal}}", "Der Baukasten als Werkzeug des Helfers: „Mach mir aus dieser Liste eine App“ {{goal}}"),
+        L("تطبيقات مبرمجة: منطق خاص بلغة Rust، يُبنى دون شبكة في خلية بناء {{goal}}", "Programmed apps: own logic in Rust, built without network in a build cell {{goal}}", "Programmierte Apps: eigene Logik in Rust, gebaut ohne Netz in einer Bau-Zelle {{goal}}"),
+        L("إعادة البناء: يدرس المساعد تطبيق Windows ويعيد بناءه لـ Ultar {{goal}}", "Rebuilding: the helper studies a Windows app and rebuilds it for Ultar {{goal}}", "Nachbau: der Helfer studiert eine Windows-App und baut sie für Ultar nach {{goal}}"),
+    ], "no")]}),
     ("sec", {"h": L("تحت سيطرتك دائماً", "Always under your control", "Immer unter Ihrer Kontrolle"), "body": [("checks", [
         L("مطفأ حتى تشغّله في الإعدادات ← المساعد؛ وخدمة النموذج لا تعمل إلا حينها.", "Off until you switch it on in Settings → Assistant; the model service runs only then.", "Aus, bis Sie ihn unter Einstellungen → Assistent einschalten; erst dann läuft der Modelldienst."),
         L("يتصرّف فقط عندما تطلب، وفقط بأدوات محددة؛ أداة يخترعها النموذج تُرفض ولا تُنفَّذ.", "It acts only when asked, and only with fixed tools; a tool a model invents is refused and never run.", "Er handelt nur auf Anfrage und nur mit festen Werkzeugen; ein vom Modell erfundenes Werkzeug wird abgelehnt und nie ausgeführt."),
@@ -591,7 +906,21 @@ page("apps", "products", L("المتجر والتطبيقات", "Store and apps"
 page("security", "products", L("الأمان والخصوصية", "Security and privacy", "Sicherheit und Datenschutz"),
      lead=L("جهازك لا يثق بخادمنا: كل ما يُثبَّت يفحصه الجهاز بنفسه.", "Your device does not trust our server: it checks everything it installs itself.", "Ihr Gerät vertraut unserem Server nicht: Es prüft alles, was es installiert, selbst."),
      blocks=[
-    ("sec", {"h": L("تواقيع في كل مكان", "Signatures everywhere", "Signaturen überall"), "body": [("checks", [
+    ("sec", {"h": L("سلسلة الثقة من أول أمر", "A chain of trust from the first instruction", "Eine Vertrauenskette ab dem ersten Befehl"),
+             "lead": L("كل مرحلة تفحص التالية قبل أن تشغّلها – من البرنامج الثابت حتى التطبيق.", "Each stage checks the next before it runs it – from the firmware to the app.", "Jede Stufe prüft die nächste, bevor sie sie startet – von der Firmware bis zur App."),
+             "body": [("svg", "chain", None),
+                      ("h3", L("محصَّن في ديسمبر 2026", "Hardened in December 2026", "Gehärtet im Dezember 2026")),
+                      ("checks", [
+                          L("كود النواة لا يكون أبداً قابلاً للكتابة والتنفيذ معاً (W^X)، ودون NX لا إقلاع {{ci}}", "Kernel code is never writable and executable at once (W^X); without NX there is no start {{ci}}", "Kern-Code ist nie zugleich beschreib- und ausführbar (W^X); ohne NX kein Start {{ci}}"),
+                          L("SMEP وSMAP إلزاميان: النواة لا تنفّذ ولا تقرأ ذاكرة البرامج دون قصد؛ ومحاولتان مفتعلتان تُلتقطان {{ci}}", "SMEP and SMAP required: the kernel neither runs nor reads program memory by accident; two provoked attempts are caught {{ci}}", "SMEP und SMAP Pflicht: der Kern führt Programmspeicher weder aus noch liest er ihn versehentlich; zwei provozierte Versuche werden gefangen {{ci}}"),
+                          L("عند توقّف النواة تتوقف الأنوية الأخرى، ويُحفظ سجلّ قصير للعطل، ثم يعاد التشغيل {{ci}}", "When the kernel stops, the other cores halt, a short crash record is kept, then the device restarts {{ci}}", "Hält der Kern an, stoppen die anderen Kerne, ein kurzes Absturzprotokoll bleibt, dann startet das Gerät neu {{ci}}"),
+                          L("مفتاح جذر ← مفاتيح فرعية بشهادة لكل دور ونطاق نسخ، مع قائمة إلغاء مدمجة {{ci}}", "A root key → sub-keys with a certificate per role and version range, with a built-in revocation list {{ci}}", "Wurzelschlüssel → Unterschlüssel mit Zertifikat je Rolle und Versionsbereich, mit eingebauter Widerrufsliste {{ci}}"),
+                          L("حدّ أدنى للنسخة في UEFI وفي عدّاد TPM: النسخة الأقدم الموقّعة تُرفض أيضاً {{ci}}", "A version floor in UEFI and in a TPM counter: an older signed version is refused too {{ci}}", "Versions-Untergrenze in UEFI und im TPM-Zähler: auch eine ältere signierte Fassung wird abgelehnt {{ci}}"),
+                      ]),
+                      ("note", L("هذا مثبَت في المحاكي، وليس على الجهاز بعد. ما زال مفتوحاً: مفتاح الجذر دون اتصال، ومفاتيح Secure Boot الحقيقية، وعزل التعريفات – [أين نقف](/status/).",
+                                 "This is proven in the emulator, not yet on the device. Still open: the root key offline, the real Secure Boot keys, and isolating drivers – [where we stand](/status/).",
+                                 "Das ist im Emulator belegt, am Gerät noch nicht. Noch offen: Wurzelschlüssel offline, echte Secure-Boot-Schlüssel und abgeschottete Treiber – [wo wir stehen](/status/)."))]}),
+    ("sec", {"alt": True, "h": L("تواقيع في كل مكان", "Signatures everywhere", "Signaturen überall"), "body": [("checks", [
         L("صور النظام وتطبيقات النظام والمتجر موقّعة بمفاتيح منفصلة. يحفظها على خادمنا برنامج توقيع مستقل بمستخدم خاص، لا يوقّع إلا بصمات بصيغة ثابتة، بحدّ لعدد التواقيع، ويسجّل كل توقيع.",
           "System images, system apps and the store are signed with separate keys. On our server they are held by a separate signing program with its own user that signs only digests in a fixed format, with a limit on the number of signatures, and logs every signature.",
           "Systemabbilder, System-Apps und Store sind mit getrennten Schlüsseln signiert. Auf unserem Server verwahrt sie ein eigenes Signierprogramm mit eigenem Benutzer, das nur Prüfsummen in festem Format signiert, die Anzahl begrenzt und jede Signatur protokolliert."),
@@ -605,18 +934,18 @@ page("security", "products", L("الأمان والخصوصية", "Security and 
           "The server has no remote access to devices: no commands, no control, no silent installs.",
           "Der Server hat keinen Fernzugriff auf Geräte: keine Befehle, keine Steuerung, keine stillen Installationen."),
     ])]}),
-    ("sec", {"alt": True, "id": "encryption", "h": L("تشفير بياناتك", "Encrypting your data", "Verschlüsselung Ihrer Daten"), "body": [("checks", [
+    ("sec", {"id": "encryption", "h": L("تشفير بياناتك", "Encrypting your data", "Verschlüsselung Ihrer Daten"), "body": [("checks", [
         L("في برنامج التثبيت تختار «عبارة مرور» (12 حرفاً على الأقل): قسم البيانات يُشفَّر بـ LUKS2 ‏(AES-XTS، والمفتاح مشتق بـ Argon2id).", "In the installer you choose “passphrase” (at least 12 characters): the data partition is encrypted with LUKS2 (AES-XTS, key derived with Argon2id).", "Im Installer wählen Sie „Passphrase“ (mindestens 12 Zeichen): die Datenpartition wird mit LUKS2 verschlüsselt (AES-XTS, Schlüssel per Argon2id)."),
         L("عند الإقلاع تفتحه شاشة فتح رسومية، والنواة نفسها تفكّ التشفير. وعند الإطفاء تُمسح المفاتيح من الذاكرة.", "At start a graphical unlock screen opens it, and the kernel itself decrypts. At power-off the keys are wiped from memory.", "Beim Start öffnet ein grafischer Entsperr-Bildschirm die Platte, der Kern selbst entschlüsselt. Beim Ausschalten werden die Schlüssel aus dem Speicher gelöscht."),
         L("النظام نفسه في نسختين A/B منفصلتين عن بياناتك؛ والتحديثات لا تلمس البيانات.", "The system itself lives in two A/B copies separate from your data; updates never touch the data.", "Das System selbst liegt in zwei A/B-Kopien getrennt von Ihren Daten; Updates berühren die Daten nie."),
         L("قيد التطوير: يأتي مع الإصدارات القادمة. الفتح بشريحة الجهاز (TPM) لم يتوفر بعد.", "In development: it comes with the next releases. Unlocking with the device chip (TPM) is not available yet.", "In Entwicklung: kommt mit den nächsten Ausgaben. Entsperren mit dem Gerätechip (TPM) gibt es noch nicht."),
     ])]}),
-    ("sec", {"h": L("مكالمات لا يعرف عنها الخادم شيئاً", "Calls the server knows nothing about", "Anrufe, von denen der Server nichts weiß"), "body": [("checks", [
+    ("sec", {"alt": True, "h": L("مكالمات لا يعرف عنها الخادم شيئاً", "Calls the server knows nothing about", "Anrufe, von denen der Server nichts weiß"), "body": [("checks", [
         L("المفاتيح والصوت والصورة بين الجهازين فقط (X25519 وChaCha20-Poly1305)، موقّعة بمفتاح الجهاز.", "Keys, voice and picture stay between the two devices (X25519, ChaCha20-Poly1305), signed with the device key.", "Schlüssel, Stimme und Bild bleiben zwischen den beiden Geräten (X25519, ChaCha20-Poly1305), signiert mit dem Geräteschlüssel."),
         L("يرى الطرفان رقم أمان واحداً من 60 خانة للمقارنة، وتحذيراً إذا تغيّر المفتاح.", "Both sides see one 60-digit safety number to compare, and a warning if a key changes.", "Beide sehen dieselbe 60-stellige Sicherheitsnummer zum Vergleichen und eine Warnung, wenn sich ein Schlüssel ändert."),
         L("الخادم يوصل الطرفين فقط: لا يحفظ ولا يسجّل شيئاً عن المكالمة، ويمكن للطرفين إخفاء عنوانيهما عبر المرحِّل.", "The server only connects the two: it neither keeps nor logs anything about the call, and both sides can hide their addresses behind the relay.", "Der Server verbindet nur: Er speichert und protokolliert nichts über den Anruf, und beide Seiten können ihre Adressen hinter dem Relais verbergen."),
     ])]}),
-    ("sec", {"alt": True, "h": L("على جهازك", "On your device", "Auf Ihrem Gerät"), "body": [("checks", [
+    ("sec", {"h": L("على جهازك", "On your device", "Auf Ihrem Gerät"), "body": [("checks", [
         L("الخلايا: كل تطبيق عملية بمستخدم خاص ومساحات أسماء خاصة وحدود ذاكرة، والنواة تفرض الصلاحيات.", "Cells: every app is a process with its own user, its own namespaces and memory limits, and the kernel enforces the rights.", "Zellen: jede App ist ein Prozess mit eigenem Benutzer, eigenen Namensräumen und Speichergrenzen, der Kern setzt die Rechte durch."),
         L("حماية IOMMU ‏(VT-d): مفعّلة على الجهاز بوحدتيها؛ والحماية لكل جهاز على حدة ما زالت قيد التوسيع.", "IOMMU protection (VT-d): switched on on the device with both units; protection per single device is still being extended.", "IOMMU-Schutz (VT-d): am Gerät mit beiden Einheiten eingeschaltet; der Schutz je einzelnem Gerät wird noch ausgebaut."),
         L("زِيد تحصين النظام بعد مراجعة أمنية أجريناها بتاريخ 2026-12-05؛ وخدمات النظام تعمل بمستخدم خاص بكل منها، عدا استثناءات قليلة مبرَّرة – وتم التحقق من ذلك على الجهاز.", "Hardened further after our own security review of 2026-12-05; system services run under a user of their own, apart from a few justified exceptions – checked on the device.", "Nach einer eigenen Sicherheitsprüfung vom 05.12.2026 weiter gehärtet; Systemdienste laufen mit eigenem Benutzer, bis auf wenige begründete Ausnahmen – am Gerät nachgeprüft."),
@@ -624,13 +953,13 @@ page("security", "products", L("الأمان والخصوصية", "Security and 
         L("كل تطبيق وكل خدمة بأقل الصلاحيات، والحوارات المهمة يصدرها النظام وتظهر بعلامة واضحة.", "Every app and every service with the fewest rights; important dialogs come from the system and are clearly marked.", "Jede App und jeder Dienst mit den wenigsten Rechten; wichtige Dialoge kommen vom System und sind deutlich gekennzeichnet."),
         L("التشخيص والموقع مطفآن من البداية.", "Diagnostics and location are off from the start.", "Diagnose und Standort sind von Anfang an aus."),
     ])]}),
-    ("sec", {"h": L("تحقّق بنفسك", "Check it yourself", "Selbst prüfen"),
+    ("sec", {"alt": True, "h": L("تحقّق بنفسك", "Check it yourself", "Selbst prüfen"),
              "lead": L("كل ملف للتنزيل يأتي مع بصمة SHA-256 وتوقيع Ed25519. [هكذا تتحقق](/install/verify/).", "Every download comes with a SHA-256 fingerprint and an Ed25519 signature. [This is how you check](/install/verify/).", "Jeder Download kommt mit SHA-256-Fingerabdruck und Ed25519-Signatur. [So prüfen Sie](/install/verify/)."),
              "body": [("table", [L("المفتاح", "Key", "Schlüssel"), L("معرّف المفتاح", "Key id", "Schlüssel-ID")], [
                  [L("صور النظام (الإصدارات)", "System images (releases)", "Systemabbilder (Ausgaben)"), "`66a1912229841a19`"],
                  [L("تطبيقات النظام", "System apps", "System-Apps"), "`54d9f4ea441a5da2`"],
                  [L("المتجر", "Store", "Store"), "`68b4f13ebe621352`"]])]}),
-    ("sec", {"alt": True, "id": "report", "h": L("الإبلاغ عن ثغرة أمنية", "Report a security issue", "Sicherheitslücke melden"),
+    ("sec", {"id": "report", "h": L("الإبلاغ عن ثغرة أمنية", "Report a security issue", "Sicherheitslücke melden"),
              "lead": L("وجدت ثغرة؟ اكتب إلى [info@code-craft.tech](mailto:info@code-craft.tech) وضع في الموضوع «Security». صف الخطوات والإصدار والجهاز. لا تنشر التفاصيل قبل أن نصلحها.",
                        "Found a weakness? Write to [info@code-craft.tech](mailto:info@code-craft.tech) with “Security” in the subject. Describe the steps, the release and the device. Please do not publish details before we have fixed it.",
                        "Eine Lücke gefunden? Schreiben Sie an [info@code-craft.tech](mailto:info@code-craft.tech) mit „Security“ im Betreff. Beschreiben Sie Schritte, Ausgabe und Gerät. Bitte keine Einzelheiten veröffentlichen, bevor wir sie behoben haben.")}),
@@ -654,7 +983,12 @@ page("hardware", "products", L("العتاد المختبَر", "Tested hardware
         [L("لوحة مفاتيح وفأرة USB", "USB keyboard and mouse", "USB-Tastatur und -Maus"), L("✓ يعمل", "✓ Works", "✓ Läuft"), L("مع التوصيل والفصل أثناء العمل.", "Including plugging in and out while running.", "Mit Ein- und Ausstecken im Betrieb.")],
         [L("شبكة عبر USB-C ‏(RNDIS، CDC-ECM)", "Network over USB-C (RNDIS, CDC-ECM)", "Netz über USB-C (RNDIS, CDC-ECM)"), L("◐ جديد", "◐ New", "◐ Neu"), L("مثلاً مشاركة الإنترنت من هاتف؛ RNDIS مختبَر في المحاكي، وCDC-ECM مبني ولم يُختبر بعد.", "For example tethering from a phone; RNDIS tested in the emulator, CDC-ECM built and not yet tested.", "Etwa Tethering vom Handy; RNDIS im Emulator geprüft, CDC-ECM gebaut und noch nicht geprüft.")],
     ])]}),
-    ("sec", {"alt": True, "h": L("المتطلبات", "Requirements", "Voraussetzungen"), "body": [("checks", [
+    ("sec", {"alt": True, "h": L("كل جهاز وتعريفه", "Every device and its driver", "Jedes Gerät und sein Treiber"),
+             "lead": L("في الإعدادات ← التعريفات والعتاد ترى أي تعريف يخدم كل جهاز، وأين ينقص تعريف – بصدق، دون إخفاء.",
+                       "In Settings → Drivers and hardware you see which driver serves each device, and where one is missing – honestly, nothing hidden.",
+                       "In Einstellungen → Treiber und Hardware sehen Sie, welcher Treiber jedes Gerät bedient und wo einer fehlt – ehrlich, nichts versteckt."),
+             "body": [("one", "drivers-set", L("صورة اختبار للواجهة مع أجهزة أمثلة", "Test image of the interface with example devices", "Testbild der Oberfläche mit Beispielgeräten"))]}),
+    ("sec", {"h": L("المتطلبات", "Requirements", "Voraussetzungen"), "body": [("checks", [
         L("حاسوب x86_64 بنظام UEFI، مع إيقاف Secure Boot (المحمّل غير موقّع له بعد)", "An x86_64 computer with UEFI, Secure Boot turned off (the loader is not signed for it yet)", "Ein x86_64-Rechner mit UEFI, Secure Boot aus (der Lader ist dafür noch nicht signiert)"),
         L("ذاكرة USB بسعة 8 GB على الأقل للتثبيت", "A USB stick with at least 8 GB for the installation", "Ein USB-Stick mit mindestens 8 GB für die Installation"),
         L("قرص فارغ أو جهاز اختبار – أو مساحة حرة بجانب نظام موجود", "An empty disk or a test device – or free space beside an existing system", "Eine leere Platte oder ein Testgerät – oder freier Platz neben einem vorhandenen System"),

@@ -14,6 +14,13 @@
     if (!sameSite && (nav === "en" || nav === "de")) { location.replace("/" + nav + "/"); return; }
   }
 
+  // ---- animations: no motion for people who asked the system for less of it (the controls stay)
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    Array.prototype.forEach.call(document.querySelectorAll("video[autoplay]"), function (v) {
+      v.removeAttribute("autoplay"); v.pause();
+    });
+  }
+
   var S = {
     ar: { get: "تنزيل", sig: "التوقيع", notes: "ملاحظات الإصدار", older: "إصدارات أقدم", none: "لا يوجد ملف منشور لهذا الاختيار حالياً.",
       novm: "لا يوجد بعد ملف VMware خاص؛ استخدم صورة التثبيت كما في الدليل.", latest: "أحدث إصدار:", read: "الملاحظات",

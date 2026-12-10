@@ -15,7 +15,7 @@ hmac = "0.12"
 rand = "0.8"
 socket2 = { version = "0.5", features = ["all"] }
 tungstenite = { version = "0.23", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
-lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
