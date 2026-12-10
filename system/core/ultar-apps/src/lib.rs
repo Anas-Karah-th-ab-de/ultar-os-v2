@@ -231,16 +231,32 @@ impl Default for Policy {
 }
 
 impl Policy {
+    /// Die strenge Richtlinie: nur signierte `.uap`, Windows-Programme abgeschottet.
+    pub fn strict() -> Policy {
+        Policy {
+            allow_foreign: false,
+            wine_isolate: true,
+            deny_formats: Vec::new(),
+        }
+    }
+
     pub fn load(p: &Paths) -> Policy {
         let user = p.data.join("apps-policy.toml");
         let sys = std::env::var("ULTAR_APPS_POLICY")
             .map(PathBuf::from)
             .unwrap_or_else(|_| "/etc/ultar/apps-policy.toml".into());
-        for f in [user, sys] {
-            if let Ok(s) = std::fs::read_to_string(&f) {
-                if let Ok(pol) = toml::from_str(&s) {
-                    return pol;
-                }
+        Policy::load_from(&[user, sys])
+    }
+
+    /// Die erste vorhandene Datei gilt. Ist sie nicht lesbar oder kein gültiges TOML (ein
+    /// Tippfehler in `deny_formats`), gilt die strenge Richtlinie – nie stillschweigend die
+    /// offene Vorgabe oder die nächste Datei: eine kaputte Sperre darf nichts freigeben.
+    pub fn load_from(files: &[PathBuf]) -> Policy {
+        for f in files {
+            match std::fs::read_to_string(f) {
+                Ok(s) => return toml::from_str(&s).unwrap_or_else(|_| Policy::strict()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => return Policy::strict(),
             }
         }
         Policy::default()
@@ -1595,6 +1611,22 @@ mod tests {
             ..Default::default()
         };
         assert!(pol.check(Format::Exe, true).is_err());
+        // eine kaputte Richtlinie gibt nichts frei (vorher: stillschweigend die offene Vorgabe)
+        let broken = d.join("broken.toml");
+        std::fs::write(&broken, "allow_foreign = false\ndeny_formats = \"exe\"\n").unwrap();
+        let sys = d.join("sys.toml");
+        std::fs::write(&sys, "allow_foreign = true\n").unwrap();
+        let loaded = Policy::load_from(&[broken.clone(), sys.clone()]);
+        assert!(loaded.check(Format::Apk, false).is_err(), "fail closed");
+        assert!(loaded.check(Format::Uap, false).is_ok());
+        // fehlt die erste Datei, gilt die nächste; fehlen alle, die Vorgabe
+        let none = d.join("none.toml");
+        assert!(Policy::load_from(&[none.clone(), sys])
+            .check(Format::Apk, false)
+            .is_ok());
+        assert!(Policy::load_from(&[none, d.join("missing").join("x.toml")])
+            .check(Format::Apk, false)
+            .is_ok());
         assert_eq!(sanitize("My App_Setup x64!"), "my-app-setup-x64");
         assert_eq!(pretty_name("Notepad++_8.6_Installer_x64"), "Notepad++");
         let e = Entry {
