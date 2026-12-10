@@ -766,9 +766,10 @@ call      = ["history.record"]
 
 # The camera has one way in (S23): the camera app and a video call wake the camera service
 # before they read its pictures from its socket (camera.prepare); neither opens the camera.
+# The camera app's gallery opens a photo in Images, a video in Media (launcher.start v2).
 [[rule]]
 identity  = "app.camera"
-call      = ["camera.prepare"]
+call      = ["camera.prepare", "launcher.start"]
 
 [[rule]]
 identity  = "system.calld"
