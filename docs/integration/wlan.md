@@ -185,9 +185,10 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
 * `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
   nur als root; Programme wie `iputils-ping` nehmen ohne root den ping-Socket.
 * Durchsatz: 10.12.2026 1 GiB Download über `wlan0` mit 8,1 MB/s bei gestecktem Kabel (alles im Netz
-  192.168.100.x ging über `wlan0`, der Standardweg über das Kabel). Das passt zu 64 KiB je Umlaufzeit, weil TCP-
-  Fensterskalierung fehlt (OFFEN-PLAN 8.3; Schätzung, Umlaufzeit nicht gemessen). Senden großer Mengen über WLAN
-  ist nicht gemessen (ging wegen 4.3k nicht).
+  192.168.100.x ging über `wlan0`, der Standardweg über das Kabel). Das passte zu 64 KiB je Umlaufzeit (Schätzung,
+  Umlaufzeit nicht gemessen). Seit 10.12. skaliert TCP das Fenster bis 1 MiB, bestätigt je Abfragerunde statt je
+  Segment, und ein voller Datenring hält Pakete zurück statt sie zu verwerfen (`integration/kernel-tcp.md`) – am
+  Gerät nicht gemessen (OFFEN-PLAN 8.3). Senden großer Mengen über WLAN ist nicht gemessen (ging wegen 4.3k nicht).
 * Andere Intel-Karten (AX201) sind nie gelaufen; `wlan-start` erzwingt nur den Versuch.
 
 ## Prüfung

@@ -107,7 +107,8 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
   im SSH-Dienst (`ROADMAP-SECURITY.md`) muss diesen Besitzer zulassen. Installer und Web-Verwaltung schreiben
   weiter ohne Systemdialog (root).
 * Im Mitschnitt gibt es weiter Wiederholungen (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz); sie
-  sind billig. Fensterskalierung (> 64 KiB) fehlt (Stand der Messung 28.11.2026, gegen `main` nicht neu geprüft).
+  sind billig (Stand der Messung 28.11.2026). Seit 10.12.2026 skaliert TCP das Fenster bis 1 MiB und wiederholt
+  nach drei doppelten Bestätigungen sofort (`integration/kernel-tcp.md`); scp über SSH ist damit nicht neu gemessen.
 * Durchsatz und Zugang über das 10G- und das USB-C-Netz an echter Hardware sind nicht gemessen.
 
 ## Prüfung
@@ -134,4 +135,4 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
 * siehe OFFEN-PLAN 7.6a – Einschalten zur Laufzeit startet den SSH-Dienst nicht; Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät.
-* siehe OFFEN-PLAN 8.3 – TCP-Fensterskalierung (> 64 KiB) fehlt.
+* siehe OFFEN-PLAN 8.3 – TCP-Durchsatz am Gerät nicht gemessen (Fensterskalierung seit 10.12. gebaut).
