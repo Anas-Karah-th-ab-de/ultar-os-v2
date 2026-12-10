@@ -9,6 +9,10 @@ use alloc::format;
 use alloc::string::String;
 use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{AtomicU64, Ordering};
+use ultar_ringe::nvme::{cid_of, einordnen, Eintrag};
+
+/// Completions passed over because they answered an earlier command (whose wait ran out).
+pub static STALE: AtomicU64 = AtomicU64::new(0);
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -52,6 +56,8 @@ struct Q {
     irq: bool,
     sq_db: u64,
     cq_db: u64,
+    /// Queue id (0 = admin): completions must name it (`ultar_ringe::nvme`).
+    qid: u16,
 }
 
 struct Nvme {
@@ -144,6 +150,7 @@ impl Q {
             irq: false,
             sq_db: bar + 0x1000 + (2 * qid as u64) * stride,
             cq_db: bar + 0x1000 + (2 * qid as u64 + 1) * stride,
+            qid,
         })
     }
     /// Befehl (16 Doppelwörter) einstellen und auf die Erledigung warten. Liefert (Status, DW0).
@@ -156,26 +163,35 @@ impl Q {
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         w32(self.sq_db, self.sq_tail as u32);
         let end = crate::arch::uptime_ms() + 3000;
-        let c = self.cq + self.cq_head as u64 * 16;
-        let (phase, irq) = (self.phase, self.irq);
-        let there = || (rd::<u16>(c + 14) & 1 == 1) == phase;
-        // with the interrupt: once it proved itself the core halts between looks, never
-        // longer than to its next timer tick, and reads the queue itself after every wake-up
-        // (a lost interrupt costs time, the time limit below still ends the wait); the
-        // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
-        let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
-        if !done {
-            return Err("NVMe: Zeitüberschreitung".into());
+        let cid = cid_of(cmd[0]);
+        // a completion for an earlier command (its wait ran out) is taken off the queue and passed
+        // over, at most one queue's worth; the time limit holds throughout (PRE-PRODUCTION 4.4)
+        for _ in 0..QN {
+            let c = self.cq + self.cq_head as u64 * 16;
+            let (phase, irq) = (self.phase, self.irq);
+            let there = || (rd::<u16>(c + 14) & 1 == 1) == phase;
+            // with the interrupt: once it proved itself the core halts between looks, never
+            // longer than to its next timer tick, and reads the queue itself after every wake-up
+            // (a lost interrupt costs time, the time limit below still ends the wait); the
+            // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
+            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
+            if !done {
+                break;
+            }
+            let entry = einordnen(r32(c), r32(c + 8), r32(c + 12), cid, self.qid, QN);
+            self.cq_head = (self.cq_head + 1) % QN;
+            if self.cq_head == 0 {
+                self.phase = !self.phase;
+            }
+            w32(self.cq_db, self.cq_head as u32);
+            match entry {
+                Eintrag::Meiner(a) if a.status == 0 => return Ok(a.dw0),
+                Eintrag::Meiner(a) => return Err(format!("NVMe-Fehler {:#x}", a.status)),
+                Eintrag::Veraltet => STALE.fetch_add(1, Ordering::Relaxed),
+                Eintrag::Falsch => return Err("NVMe: impossible completion (faulty device)".into()),
+            };
         }
-        let st = rd::<u16>(c + 14);
-        let dw0 = r32(c);
-        self.cq_head = (self.cq_head + 1) % QN;
-        if self.cq_head == 0 {
-            self.phase = !self.phase;
-        }
-        w32(self.cq_db, self.cq_head as u32);
-        let code = st >> 1;
-        if code == 0 { Ok(dw0) } else { Err(format!("NVMe-Fehler {:#x}", code)) }
+        Err("NVMe: Zeitüberschreitung".into())
     }
 }
 
