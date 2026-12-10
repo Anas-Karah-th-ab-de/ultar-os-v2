@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Modul-, Ablauf-, Fenster- und Zeittests; wo zuletzt gelaufen, ist nicht festgehalten)
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -97,7 +97,8 @@ eine Dokumentkonstante, keine Themenfarbe).
   `apps/ultar-office/tests/fixtures`). Geschrieben wird atomar über eine `.part`-Datei.
 - `.txt`, `.md`: öffnen. Speichern geschieht immer als `.docx` unter neuem Namen.
 - `.odt`: nicht unterstützt. Die App sagt das beim Öffnen ("wird nicht unterstützt"), statt
-  zu raten.
+  zu raten. Eine `.docx`, deren Inhalt sich nicht lesen lässt (abgeschnitten, kein Zip), heißt
+  „beschädigt“ (`DocError::Damaged`); die App zeigt dann ein leeres neues Dokument.
 
 Das Modell kennt Absätze mit Läufen (fett, kursiv, unterstrichen, durchgestrichen, Größe,
 Farbe, Hervorhebung), Überschriften 1 bis 3, Ausrichtung, Richtung je Absatz, Zeilenabstand,
@@ -129,7 +130,9 @@ Alle 20 Sekunden schreibt die App bei Änderungen eine versteckte Kopie
 `.<name>.autosave.docx` neben die Datei (bei einem unbenannten Dokument nach
 `documents/.untitled.autosave.docx`). Beim nächsten Start bietet sie die Kopie an, wenn sie
 neuer ist als die Datei. Beim Schließen mit ungespeicherten Änderungen fragt die App (Speichern,
-Verwerfen, Abbrechen). Nach dem Speichern verschwindet die Kopie.
+Verwerfen, Abbrechen), ebenso bei „Neu“; nach „Speichern“ (auch nach der Namensfrage oder der
+Systemauswahl) folgt, was gewählt war (`dialogs::Then`: schließen oder neues Dokument). Nach dem
+Speichern verschwindet die Kopie.
 
 ### Aktionen für den Assistenten
 
@@ -178,6 +181,7 @@ Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks a
 | `tests/window.rs` | Fenster ohne Bildschirm: ar/en, dunkel/hell, compact/medium/wide, alle Zustände |
 | `tests/latency.rs` | Tippen in 112 Seiten gegen das Budget |
 | `tests/pick.rs` | Speichern unter, spätere Speicherungen, Schließen nach dem Speichern, PDF, Bild, falsche Endung, fremde Antwort, ohne Auswahl |
+| `tests/clicks.rs` | jeder der 44 Knöpfe der breiten Leiste, über den Widget-Baum geklickt, hat eine Wirkung; „Neu“ → Speichern/Nicht speichern/Abbrechen; beschädigte `.docx` |
 
 Mit `ULTAR_DOC_SHOTS=<ordner>` schreibt `tests/window.rs` die Bilder als PNG.
 
@@ -187,6 +191,11 @@ und extrahiert Text, auch arabische Buchstaben; ein Bild wird gerendert.
 
     cargo test -p ultar-doc -p ultar-office
     cargo test --release -p ultar-doc --test latency -- --nocapture
+
+Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-doc` 82 grün (51 Modul, 3 Klick,
+10 Ablauf, 8 Eingabe, 2 Zeit, 4 Auswahl, 4 Fenster), `cargo test -p ultar-office` 85 grün,
+`cargo test -p ultar-launcher --test handover_apps` 7 grün (Speichern über den Starter). Der Release-Lauf von
+`latency` und ein Austausch mit Word/LibreOffice liefen nicht.
 
 ### Antwortzeit
 

@@ -1,6 +1,6 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Unit-, Ablauf-, Fenster- und Zeittests; wo zuletzt gelaufen, ist nicht festgehalten)
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (Unit-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -130,6 +130,7 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 | `tests/window.rs` | kopflos gerendert: ar/en × dunkel/hell × Compact/Medium/Wide, Seite weiß, Spiegelung nur der Oberfläche, nichts ragt heraus, alle Zustände |
 | `tests/perf.rs` | 300 Seiten: Öffnen und Blättern; 500 Seiten: Speichergrenze; Mausrad/Zoom; Suche in 300 Seiten |
 | `tests/pick.rs` | Öffnen aus der übergebenen Datei, Passwort, beschädigte Datei, Fehler, ohne Auswahl |
+| `tests/clicks.rs` | jeder Knopf mit dem Zeiger über den Widget-Baum: Zoom, Einpassen, Drehen, Suchen/Weiter/Zurück/Schließen, Reiter Seiten/Gliederung, Gliederungseintrag, Vorschaubild, „Öffnen“ (Leiste und leeres Fenster), Abbrechen, Adresse bestätigen, Zuletzt-Liste; ohne Dokument sind die Werkzeuge aus |
 | `tests/fixtures/` | `mixed.pdf` (2 Seiten, Noto Naskh + DejaVu, ToUnicode, Presentation Forms, arabische Gliederung), `plain3.pdf`, `locked.pdf` (RC4-40, Passwort `ultar`), `broken.pdf`; alle unter 50 kB, erzeugt von `tests/make_fixtures.py` |
 
 Zeitbudget (APP-RULES §8, Release-Bau): Klick/Taste in 50 ms, Start warm bis zum ersten Bild
@@ -138,6 +139,9 @@ Zeitbudget (APP-RULES §8, Release-Bau): Klick/Taste in 50 ms, Start warm bis zu
 im Mittel 9,5 ms, schlimmster 17,6 ms; Mausrad schlimmster 11,4 ms, Zoomschritt 9,3 ms;
 500 Seiten: Öffnen 36 ms (alle vier Tests grün gegen die 50-ms-Grenze). Im Debug-Bau (`cargo test`) gelten wegen der ungeoptimierten Pixel-
 schleifen großzügige Grenzen (5 s statt 50 ms, die Maschine ist geteilt), siehe Kopf von `perf.rs`.
+
+Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-pdf` 77 grün (39 Unit, 4 Klick,
+12 Ablauf, 10 Logik, 4 Zeit, 2 Auswahl, 6 Fenster); die Zeitgrenzen des Release-Baus liefen dabei nicht.
 
 Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`).
 

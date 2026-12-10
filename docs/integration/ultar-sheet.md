@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Modul-, Ablauf- und Fenstertests; wo zuletzt gelaufen, ist nicht festgehalten)
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -109,9 +109,14 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
   Maus, Touch, Wiederherstellung, Zustände, 100 000 Zeilen Bildlauf unter 100 ms je Bild im
   Debug-Build, bestes von drei Durchläufen),
   `tests/pick.rs` (3: Öffnen und Bearbeiten in der gewählten Datei, Speichern unter, ohne Auswahl),
+  `tests/clicks.rs` (3: jeder der 36 Knöpfe des breiten Fensters und die 6 der Such- und Ersetzen-Leiste,
+  über den Widget-Baum geklickt, ändert Mappe, Auswahl, Suche oder öffnet eine Frage; kein Knopf ohne Befehl),
   `tests/locales.rs` (Kataloge ar/en/de vollständig und gleich).
 - Bilder: `ULTAR_SHEET_SHOTS=<ordner>` schreibt die Fensterbilder des Tests.
 - `cargo test -p ultar-launcher --test app_manifests` prüft das Manifest.
+- Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-sheet` 68 grün (25 Modul, 3 Klick,
+  18 Ablauf, 2 Sprachen, 3 Auswahl, 7 + 10 Fenster), `cargo test -p ultar-office` 85 grün,
+  `cargo test -p ultar-launcher --test app_manifests` 2 und `--test handover_apps` 7 grün.
 - Nicht gelaufen: am Gerät oder auf dem Ultar-Kern.
 
 ## Offen
