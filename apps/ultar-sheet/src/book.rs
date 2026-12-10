@@ -91,6 +91,8 @@ pub struct Book {
     kept: Option<(String, ultar_pick::Kept)>,
     /// How the file is stored.
     pub format: Format,
+    /// How the file looked when it was read or last saved here (`crate::saving`).
+    pub stamp: Option<ultar_office::stamp::Stamp>,
     calc: Calc,
     undo: Vec<Step>,
     redo: Vec<Step>,
@@ -117,6 +119,7 @@ impl Book {
             path,
             kept: None,
             format,
+            stamp: None,
             calc: Calc::new(excel_now()),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -188,6 +191,16 @@ impl Book {
     pub fn set_path(&mut self, path: PathBuf) {
         self.path = Some(path);
         self.kept = None;
+    }
+
+    /// How the workbook's file looks now (`None`: no file, or it is gone).
+    pub fn file_stamp(&self) -> Option<ultar_office::stamp::Stamp> {
+        match (&self.kept, &self.path) {
+            (Some((_, kept)), _) => ultar_office::stamp::Stamp::of_file(kept.file()),
+            (None, path) => path
+                .as_deref()
+                .and_then(ultar_office::stamp::Stamp::of_path),
+        }
     }
 
     /// The shown sheet.

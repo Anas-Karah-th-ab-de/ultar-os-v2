@@ -45,7 +45,7 @@ driver). `libgcc_s` is the compiler's own runtime library and comes, like the co
 
 | In the package | What |
 |---|---|
-| `/app/ultar-office-suite` | the starter (`exec`): turns the launcher's `files://` address (`ULTAR_OPEN_URI`) into a path below the areas, starts the program through the package's loader; refuses anything that is not such an address |
+| `/app/ultar-office-suite` | the starter (`exec`): turns the launcher's `files://` address (`ULTAR_OPEN_URI`) into a path below the areas, starts the program through the package's loader; refuses anything that is not such an address – then it ends with its own code and posts a notification that says why (`desk.office-suite.error.*`, catalogs of `platform/ultar-desktop`); without a bus only the line on standard error is left |
 | `/app/ultar-office-pick` | the file window ("Open", "Save as"), an `ultar-ui` program limited to the granted areas |
 | `/app/ultar-office-agent` | the helper's door (`office.*` on the bus, see "Helper") |
 | `/app/assets/libexec/ibisOffice` | the office suite |
@@ -58,6 +58,9 @@ the program draws on the processor (lavapipe) and hands the finished picture to 
 `pruefung/nachweis.sh <work dir>` proves a built package on a builder: every library comes from the package, the
 windows at a compositor through the starter, the file window, the helper's door with the real program, `IMAGE()`
 makes no connection, and `tools/release/check-staging.sh` (install and start through the launcher's code).
+`host/tests/real_office.rs` (the helper's door with the real program) is ignored by a plain `cargo test` – it says
+"ignored" and why, not "ok"; it runs with `-- --include-ignored` and `ULTAR_OFFICE_BIN`, `ULTAR_OFFICE_DOC` set, and
+fails when they are missing. `nachweis.sh` runs it that way and wants "1 passed".
 
 ## How it is shown and drawn
 
@@ -112,7 +115,10 @@ the app's package brings the door with it.
 - Before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
   20 are kept).
 
-Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`),
+Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`;
+`tests/refusal.rs`: a refused start posts its reason on a real bus, also without a bus it ends at once, the shell's
+catalogs have the texts in ar/en/de – 22 passed, 1 ignored, Linux, 2026-12-10; the shell showing the notification
+was not run),
 `cargo test -p ultar-agentd --test office` (real bus, real helper, real `ultar-office-agent`, stand-in program).
 
 **Not checked:** anything against the real ibisOffice (it is not built here): the conversation, the tool names and the

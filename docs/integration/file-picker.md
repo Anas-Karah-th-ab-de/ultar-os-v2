@@ -102,7 +102,7 @@ a launcher (tests, no bus) `Kept::save` still writes in place.
 
 | App | What asks the picker | What it gets | Not changed |
 |---|---|---|---|
-| `editor` | Ctrl+O, Ctrl+Shift+S (no button for either: no approved board) | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file; with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
+| `editor` | Ctrl+O and the "Open" button (since 2026-12-10), Ctrl+Shift+S (no button) | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file; with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
 | `doc` | "Save as" and the first save of a new document, "Export as PDF", "Insert picture" | a new `.docx` (later Ctrl+S goes into it), a new `.pdf`, the picture read-only | the app has no "open" command – none was added; opening by URI from Files as before |
 | `sheet` | "Open", "Save as" and the first save of a new workbook | open: `Edit` – Ctrl+S saves into the chosen workbook; save as: a new `.xlsx`/`.csv`/`.txt`/`.tsv` | opening by URI as before |
 | `pdf` | Ctrl+O and the two "open" buttons | the document read-only; the worker reads the open file (again for a password) | – |
@@ -118,6 +118,13 @@ The apps: `editor`, `doc`, `sheet` save handed-over files through `Kept`; `doc` 
 file under a name they do not write (`.docx`/`.pdf`; `.xlsx`/`.csv`/`.txt`/`.tsv`). All four offer the saved
 file they show – also one they opened by its address in their own area – and report the offer with their
 activity (see `ultar-mesh.md`, "The open file travels with the activity").
+
+Changed from outside (2026-12-10, `ultar_office::stamp`): `editor`, `doc` and `sheet` note the time, size and
+links of a file when they open it (before reading) and after each save of their own, also of a file handed over.
+When another program wrote it in between – also by putting a new file under its name – saving asks "Overwrite /
+Save as copy / Cancel". The copy is `<name> (2).<ext>` beside a file with a path; for a file handed over (no
+folder) the copy goes through the picker as a new file, and the app goes on in the copy. Tests: `tests/outside.rs`
+of each app (Linux only). Not checked for it: saving through the launcher with a real bus.
 
 ### Opening a file with the office app of its type
 
@@ -198,7 +205,7 @@ Last recorded runs (Linux x86-64, Rust 1.97):
 | Settings: rows, tickets, cancel, remove, names | `cargo test -p ultar-settings --test place` (5) | ok (2026-12-03) |
 | `Purpose::Edit` at the launcher, real broker: the fd reads and writes the chosen file, `openat` through it reaches nothing (`..`, `.`, a neighbour), a link, a folder, a missing name, the trash, a path outside give nothing and nothing is made | `cargo test -p ultar-launcher --test handover` | 11 of 11 |
 | the helper, real broker (the test is the launcher): read-only / read-write / new write-only file, cancelled, refused, no bus right, never a folder | `cargo test --locked -p ultar-pick` | 4 + 2 (2026-12-10) |
-| editor: opened to edit, Ctrl+S into the same file, save as | `cargo test -p ultar-editor` | lib 11, `tests/window.rs` 4 |
+| editor: opened to edit, Ctrl+S into the same file, save as; the "Open" button; a file changed from outside, its copy through the picker | `cargo test -p ultar-editor` | 36 (2026-12-10): lib 15, `clicks` 7, `find` 3, `outside` 7, `window` 4 |
 | doc: save as, later saves, close after saving, PDF, picture, wrong ending, stray answer, no picker | `cargo test -p ultar-doc --test pick` | 4 |
 | sheet: open and edit in place, unsaved changes first, save as, csv, wrong ending, damaged file, no picker | `cargo test -p ultar-sheet --test pick` | 3 |
 | pdf: open from the file handed over, password, broken file, failure, no picker | `cargo test -p ultar-pdf --test pick` | 2 |

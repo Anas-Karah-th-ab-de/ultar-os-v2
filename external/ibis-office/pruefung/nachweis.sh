@@ -39,11 +39,12 @@ step version sh -c "'$loader' --library-path '$lib' '$W/app/assets/libexec/ibisO
 doc=$(find "$W/src/test/fixtures" -name '*.docx' | sort | head -1)
 cp "$doc" "$W/areas/documents/a.docx"
 export ULTAR_OFFICE_APP="$W/app" ULTAR_OFFICE_DATA="$W/data" ULTAR_AREAS="$W/areas" ULTAR_OFFICE_SHOTS="$W/shots-paket"
-t() { cargo test -q --locked "$@" -- --nocapture 2>&1 | tee "$W/last-test.log" | grep -E "real_office:|test result|panicked|assertion"; grep -q "test result: ok" "$W/last-test.log" && ! grep -q "FAILED\|nothing was checked" "$W/last-test.log"; }
+t() { cargo test -q --locked "$@" -- --nocapture ${TEST_ARGS:-} 2>&1 | tee "$W/last-test.log" | grep -E "real_office:|test result|panicked|assertion"; grep -q "test result: ok" "$W/last-test.log" && ! grep -q "FAILED\|nothing was checked" "$W/last-test.log"; }
 # The window through the starter (the program of the package, as the launcher starts it), drawn by the package's driver.
 fenster() { ULTAR_OFFICE_BIN="$W/app/ultar-office-suite" ULTAR_OFFICE_DOC=files://documents/a.docx t -p ultar-compositor --test office_suite; }
 dateifenster() { ULTAR_OFFICE_PICK_BIN="$W/app/ultar-office-pick" t -p ultar-compositor --test office_pick; }
-helfer() { ULTAR_OFFICE_BIN="$W/app/assets/libexec/ibisOffice" ULTAR_OFFICE_RUNTIME_LIB="$lib" ULTAR_OFFICE_DOC="$doc" t -p ultar-office-suite --test real_office; }
+# The test is ignored in a plain run (no program there); here it is run on purpose and must really pass.
+helfer() { TEST_ARGS=--include-ignored ULTAR_OFFICE_BIN="$W/app/assets/libexec/ibisOffice" ULTAR_OFFICE_RUNTIME_LIB="$lib" ULTAR_OFFICE_DOC="$doc" t -p ultar-office-suite --test real_office && grep -q "test result: ok. 1 passed" "$W/last-test.log"; }
 step fenster fenster
 # The same on a machine without any font of its own (as a device may be): the package's fonts are enough.
 ohne_schriften() {
