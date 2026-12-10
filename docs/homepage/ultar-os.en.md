@@ -31,7 +31,7 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
   becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
 - **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
   brings fewer programs; more come from the store.
-- **Calm when idle** (on the device, 2026-12-05). The kernel rests about 97 % of the time across 16 cores.
+- **Calm when idle** (on the device, 2026-12-10). The kernel rests 99.6 % of the time across 16 cores.
 - **Arabic as the source language** (CI). Six plural forms, Hijri date, search that skips vowel marks; English and
   German follow.
 - **Reproducible builds** (CI). Kernel, loader and 75 programs come out bit for bit the same.
@@ -41,8 +41,12 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 | Value | What | Evidence |
 |---|---|---|
 | 0.6 s | kernel ready in the emulator, median 582 ms over 19 starts | CI on main `00bd4a8a`, 2026-12-09 |
-| under 4 s | kernel ready on the Beelink GTi15 Ultra, lock screen after ~5 s | on the device, 2026-11-30 |
-| ≈ 97 % | idle time of the kernel, 16 cores | on the device, 2026-12-05 |
+| 2.4–2.8 s | kernel ready on the Beelink GTi15 Ultra, with DMA protection for every device (five starts) | on the device, 2026-12-10 |
+| 99.6 % | idle time of the kernel, 16 cores | on the device, 2026-12-10 |
+| 0 DMA faults | 31 devices each in its own domain, interrupt remapping on, also under load | on the device, 2026-12-10 |
+| 10 Gbit/s | wired network link over the E610 card on the Beelink | on the device, 2026-12-10 |
+| 2000 MiB | written to one file; a 1.1 GiB file unchanged across restarts | on the device, 2026-12-10 |
+| 14 of 15 | system apps start (the browser failed to start Tor, fix built) | on the device, 2026-12-10 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
 | ≈ 7 200 | automatic tests, ten CI jobs per change | CI, December 2026 |
 | 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
@@ -66,7 +70,8 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 ## Honestly: where others are ahead today
 
 - Hardware: Ultar runs on two test computers and in virtual machines, the others on millions of devices.
-- Joining Wi-Fi, Bluetooth keyboard and mouse, graphics acceleration: built, not yet proven on the device.
+- Wi-Fi: sign-in with WPA2 and DHCP proven on the device, but no data flows over it yet. Bluetooth keyboard and mouse,
+  graphics acceleration: built, not yet proven on the device.
 - The store is small; Android apps only in the emulator so far.
 - Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).
 
@@ -74,8 +79,10 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 
 **Pre-production, 6 of 10** (software, assessment of 2026-12-09 in `docs/PRE-PRODUCTION-READINESS.md`):
 security architecture 8 · technical maturity 7 · proven security 6.5 · product maturity 5.5 · security ready for
-production 4.5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Still open: an independent
-security review from outside and acceptance on real hardware.
+production 4.5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: first check on the
+Beelink on 2026-12-10 – start, DMA protection, kernel protection, display, network, Wi-Fi sign-in, files and 14 of 15
+apps proven; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also still
+open: an independent security review from outside.
 
 ## Goals (not reached yet)
 
