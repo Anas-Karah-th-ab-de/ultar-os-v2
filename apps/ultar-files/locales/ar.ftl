@@ -73,9 +73,12 @@ files.empty_trash.message = {count ->
    *[other] سيُحذف {count} عنصر نهائيًا ولا يمكن استعادتها.
 }
 files.purge.title = {count ->
+    [zero] لا عناصر للحذف
     [one] حذف العنصر نهائيًا؟
     [two] حذف العنصرين نهائيًا؟
-   *[other] حذف {count} عناصر نهائيًا؟
+    [few] حذف {count} عناصر نهائيًا؟
+    [many] حذف {count} عنصرًا نهائيًا؟
+   *[other] حذف {count} عنصر نهائيًا؟
 }
 files.purge.message = لا يمكن التراجع عن الحذف النهائي.
 files.properties.title = خصائص «{name}»
@@ -96,23 +99,36 @@ files.busy.retry = حاول مرة أخرى
 files.job.progress = تقدّم العملية
 files.job.cancel = إيقاف
 files.notice.copied = {count ->
+    [zero] لم يُنسخ أي عنصر
     [one] نُسخ «{name}»
     [two] نُسخ عنصران
-   *[other] نُسخت {count} عناصر
+    [few] نُسخت {count} عناصر
+    [many] نُسخ {count} عنصرًا
+   *[other] نُسخ {count} عنصر
 }
 files.notice.moved = {count ->
+    [zero] لم يُنقل أي عنصر
     [one] نُقل «{name}»
     [two] نُقل عنصران
-   *[other] نُقلت {count} عناصر
+    [few] نُقلت {count} عناصر
+    [many] نُقل {count} عنصرًا
+   *[other] نُقل {count} عنصر
 }
 files.notice.trashed = {count ->
+    [zero] لم يُنقل أي عنصر إلى سلة المحذوفات
     [one] نُقل «{name}» إلى سلة المحذوفات
     [two] نُقل عنصران إلى سلة المحذوفات
-   *[other] نُقلت {count} عناصر إلى سلة المحذوفات
+    [few] نُقلت {count} عناصر إلى سلة المحذوفات
+    [many] نُقل {count} عنصرًا إلى سلة المحذوفات
+   *[other] نُقل {count} عنصر إلى سلة المحذوفات
 }
 files.notice.restored = {count ->
+    [zero] لم يُستعَد أي عنصر
     [one] استُعيد «{name}»
-   *[other] استُعيدت {count} عناصر
+    [two] استُعيد عنصران
+    [few] استُعيدت {count} عناصر
+    [many] استُعيد {count} عنصرًا
+   *[other] استُعيد {count} عنصر
 }
 files.notice.purged = حُذفت العناصر نهائيًا
 files.notice.emptied = أُفرغت سلة المحذوفات
