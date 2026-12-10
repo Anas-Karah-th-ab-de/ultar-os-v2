@@ -114,7 +114,32 @@ Apps of a revoked key that are already running keep running until they end. Upda
 the updater's own signed key-set document (`UUK1`, docs/SYSTEM-UPDATE.md §2.3); a key revoked there
 cannot come back.
 
-## 6. Not done
+## 6. Backup: key vault in the portal
+
+So that no key is lost with the server, every key is also kept **sealed** in the portal
+(code-craft.tech/portal → Ultar OS → Keys; codecraft-platform `routes/ultar_vault.rs`).
+
+* The portal holds a P-256 vault key. Its public half is `/var/lib/codecraft/ultar/vault.pub`; the private
+  half exists only wrapped twice in the portal database: with the **vault passphrase** and with a **recovery
+  code** (each Argon2id + AES-256-GCM). The recovery code is shown once at setup – printed, kept in a safe.
+* `tools/release/vps/vault-export.sh` (root; timer `ultar-vault-export.timer`, path unit on `vault.pub`, and
+  at the end of `install-signd.sh`) seals each key: ECDH P-256 → HKDF-SHA256 → AES-256-GCM, bound to role and
+  public key. Sealing runs as user `codecraft` (`codecraft-server vault-seal`), gets the key only on stdin and
+  cannot decrypt. Output: `/var/lib/ultar-portal/vault/<role>-<fingerprint>.json` (root:codecraft 0640).
+* Sealed: `os`, `system`, `store` (active), `retired/<role>-<date>.key` with a `.pub` beside it (retired),
+  and every line of `/etc/ultar-vault/extra.list` (`role|label|key file|public file[|retired]`) – update key,
+  Secure Boot db key (`sb/db.key`, still passphrase-encrypted: keep its passphrase in the vault's safe too),
+  bot keys.
+* Decrypting needs the portal user's **2FA code and** the vault passphrase (or the recovery code); admin or
+  grant `ultar_keys`. Every decryption is in the audit log and goes to all admins as an important notice. Five
+  wrong attempts lock the user for 15 minutes. Rows are never deleted.
+* Restore: decrypt in the portal (file), put it at `/var/lib/ultar-sign/keys/<role>.key` (`ultar-sign`,
+  `0400`), then `install-signd.sh` – it does not generate a key whose file exists.
+* Limit: portal and signing service share one server for now (own server for Ultar planned). A database copy
+  alone does not open the vault; whoever controls the portal process while someone decrypts sees the passphrase.
+  Install: `tools/release/vps/install-vault-export.sh`, then set up the vault in the portal.
+
+## 7. Not done
 
 * Signing system **update manifests** (`UUM1`, domain `ultar-update-v1`) is not part of this
   service yet; the update key stays with `uupdate-sign` until it is added (one more operation).

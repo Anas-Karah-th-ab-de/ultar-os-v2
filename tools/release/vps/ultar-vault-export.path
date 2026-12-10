@@ -1,0 +1,10 @@
+# Neuer oder geänderter Tresor im Portal (vault.pub) → sofort versiegeln
+[Unit]
+Description=Ultar OS: Schlüssel-Tresor des Portals beobachten
+
+[Path]
+PathChanged=/var/lib/codecraft/ultar/vault.pub
+Unit=ultar-vault-export.service
+
+[Install]
+WantedBy=paths.target

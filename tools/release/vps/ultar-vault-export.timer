@@ -1,0 +1,12 @@
+# Täglich und kurz nach dem Start; außerdem sofort, wenn das Portal einen neuen Tresor einrichtet (…export.path)
+[Unit]
+Description=Ultar OS: Schlüssel-Tresor täglich nachführen
+
+[Timer]
+OnBootSec=5min
+OnCalendar=daily
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
