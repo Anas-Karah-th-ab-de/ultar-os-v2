@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # IOMMU fault injection in QEMU (emulated VT-d with caching mode; docs/integration/iommu.md V2b, V3):
+#  - queued invalidation: the unit (ECAP.QI) is invalidated through the descriptor queue, every
+#    check below runs over it (units of VT-d version 6 and later have nothing else);
 #  - iommu quarantaene: a buffer whose IOTLB invalidation counts as not confirmed is held back, and
 #    given back after the next confirmed invalidation of its domain;
 #  - iommu probe: virtio-rng is offered a page outside its domain - the unit blocks the write and
@@ -25,7 +27,7 @@ PREARGS="-device intel-iommu,intremap=off,caching-mode=on" DEV="virtio-blk-pci$V
   python3 tools/kern-test/qtest.py "$IMG" "/bin/kerntest" "iommu" "/bin/geraetetest" "iommu quarantaene" \
   "iommu probe" "iommu grenze" "iommu fehlertest" > "$LOG" 2>&1 || true
 fail=0
-for expect in "unit(s) on, DMA protection" "[iommu] fault events: vector" "no device gets the whole RAM" \
+for expect in "unit(s) on, DMA protection" " queued-invalidation" "[iommu] fault events: vector" "no device gets the whole RAM" \
   "Ergebnis: ALLES OK" "iommu quarantaene: unbestaetigt -> gehalten, bestaetigt -> freigegeben (ok)" \
   "iommu probe: fremde seite unberuehrt (getrennt)" \
   "iommu fehlertest: unbestaetigtes austragen -> fehler, bus-master aus (ok)" \

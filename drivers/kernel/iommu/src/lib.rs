@@ -21,6 +21,9 @@
 //!   quarantine that keeps memory away from the allocator until then (fail-closed).
 //! * [`fault`]: the faults a unit records – decoding a record, a fixed ring for the interrupt
 //!   handler and the reaction per device (logged, counted, bus mastering off in a storm).
+//! * [`qi`]: queued invalidation – the descriptors, the ring and the wait for completion; the
+//!   only invalidation units of version 6 and later offer.
+//! * [`gcmd`]: writing the global command register without switching a function off by accident.
 //! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
 //!   hardware unless the owner allowed it on purpose, bound inside a virtual machine.
 //!
@@ -36,8 +39,10 @@
 extern crate alloc;
 
 pub mod fault;
+pub mod gcmd;
 pub mod inval;
 pub mod policy;
+pub mod qi;
 pub mod space;
 pub mod table;
 
