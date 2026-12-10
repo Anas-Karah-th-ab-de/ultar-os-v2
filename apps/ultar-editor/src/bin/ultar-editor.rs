@@ -137,10 +137,12 @@ fn turn(
             editor.rebuild()?;
         }
         deliver(picker, editor)?;
-        editor.actions(actions)?;
+        // the text sees the pointer first: a click that answers a question must not also
+        // land on the text below the question once it is gone
         for event in pointer {
             editor.pointer(event)?;
         }
+        editor.actions(actions)?;
         for key in keys {
             editor.key(key)?;
         }

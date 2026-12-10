@@ -1,0 +1,245 @@
+//! The questions of the editor window, each a modal dialog built from [`Ask`]: "save
+//! changes?", the name of a new document, find and replace, and – when another program wrote
+//! the file since it was opened or saved here – "overwrite, save a copy, or cancel". The
+//! answers come back through [`Editor::dialog_action`].
+
+use super::*;
+use ultar_ui::widgets::{Checkbox, Dialog, TextField};
+
+impl Editor {
+    pub(super) fn build_dialog(&mut self) -> Result<(), UiError> {
+        let Some(ask) = self.ask else {
+            return Ok(());
+        };
+        let root = self.ui.root();
+        let name = self
+            .doc
+            .name()
+            .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
+        let title = match ask {
+            Ask::Unsaved(_) => Label::key_with("editor.ask.title", &[("name", &name)]),
+            Ask::Name(_) => Label::key("editor.name.title"),
+            Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
+            Ask::Find(_) => Label::key("editor.find.title"),
+        };
+        let dialog = self.ui.add(root, Dialog::new(title))?;
+        self.nodes.dialog = Some(dialog);
+        let muted = |key| Text::new(Label::key(key)).color(ColorRole::TextMuted);
+        match ask {
+            Ask::Unsaved(_) => {
+                self.ui.add(dialog, muted("editor.ask.message"))?;
+            }
+            Ask::Outside(_) => {
+                self.ui.add(dialog, muted("editor.outside.message"))?;
+            }
+            Ask::Name(_) => {
+                let field = TextField::new(Label::key("editor.name.field")).labelled();
+                self.nodes.name_field = Some(self.ui.add(dialog, field)?);
+            }
+            Ask::Find(_) => self.find_body(dialog)?,
+        }
+        self.dialog_buttons(dialog, ask)?;
+        self.ui.open_dialog(dialog)?;
+        let field = match ask {
+            Ask::Find(true) => self.nodes.replace_field,
+            Ask::Find(false) => self.nodes.find_field,
+            _ => self.nodes.name_field,
+        };
+        if let Some(field) = field {
+            self.ui.focus(field)?;
+        }
+        Ok(())
+    }
+
+    fn find_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
+        let field = |key| TextField::new(Label::key(key)).labelled();
+        let find = self.ui.add(dialog, field("editor.find.field"))?;
+        self.ui.set_text(find, &self.find.needle.clone())?;
+        let repl = self.ui.add(dialog, field("editor.replace.field"))?;
+        self.ui.set_text(repl, &self.find.repl.clone())?;
+        let case = Checkbox::new(Label::key("editor.find.case"), self.find.match_case);
+        self.nodes.case_box = Some(self.ui.add(dialog, case)?);
+        let hits = Text::new(self.hits_label()).color(ColorRole::TextMuted);
+        self.nodes.hits = Some(self.ui.add(dialog, hits)?);
+        self.nodes.find_field = Some(find);
+        self.nodes.replace_field = Some(repl);
+        Ok(())
+    }
+
+    fn hits_label(&self) -> Label {
+        let n = self.find.hits.len().to_string();
+        Label::key_with("editor.find.count", &[("n", &n)])
+    }
+
+    /// The buttons of the question: cancel or close first, the confirming one last (Enter);
+    /// Escape cancels.
+    fn dialog_buttons(&mut self, dialog: NodeId, ask: Ask) -> Result<(), UiError> {
+        let row = Flex::row().gap(Space::S8).main(MainAlign::End).wrap();
+        let row = self.ui.add(dialog, row)?;
+        let mut button = |key, variant| {
+            self.ui
+                .add(row, Button::new(Label::key(key)).variant(variant))
+        };
+        let (plain, danger) = (ButtonVariant::Plain, ButtonVariant::Danger);
+        let cancel_key = match ask {
+            Ask::Find(_) => "editor.close",
+            _ => "editor.ask.cancel",
+        };
+        let cancel = button(cancel_key, plain)?;
+        let ok_key = match ask {
+            Ask::Unsaved(_) => {
+                self.nodes.ask_discard = Some(button("editor.ask.discard", danger)?);
+                "editor.ask.save"
+            }
+            Ask::Outside(_) => {
+                self.nodes.ask_discard = Some(button("editor.outside.overwrite", danger)?);
+                "editor.outside.copy"
+            }
+            Ask::Name(_) => "editor.name.ok",
+            Ask::Find(_) => {
+                self.nodes.prev = Some(button("editor.find.prev", plain)?);
+                self.nodes.replace = Some(button("editor.find.replace", plain)?);
+                self.nodes.replace_all = Some(button("editor.find.replace_all", plain)?);
+                "editor.find.next"
+            }
+        };
+        let ok = button(ok_key, ButtonVariant::Primary)?;
+        self.nodes.ask_cancel = Some(cancel);
+        self.nodes.ask_save = Some(ok);
+        self.ui.set_default_action(dialog, Some(ok))?;
+        self.ui.set_cancel_action(dialog, Some(cancel))
+    }
+
+    /// Ctrl+F, Ctrl+H, "Find": opens find and replace; a selection within one line is what
+    /// is searched for.
+    pub(super) fn open_find(&mut self, replace: bool) -> Result<(), UiError> {
+        let selected = self.doc.buffer.selected_text();
+        if !selected.is_empty() && !selected.contains('\n') {
+            self.find.needle = selected;
+        }
+        self.find.run(&self.doc);
+        self.ask = Some(Ask::Find(replace));
+        self.rebuild()
+    }
+
+    /// Reads the fields of the find question into its state.
+    fn sync_find(&mut self) {
+        let text = |node: Option<NodeId>| {
+            node.and_then(|n| self.ui.text(n).ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        self.find.needle = text(self.nodes.find_field);
+        self.find.repl = text(self.nodes.replace_field);
+        if let Some(c) = self.nodes.case_box {
+            self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
+        }
+        self.find.run(&self.doc);
+    }
+
+    /// Shows the number of hits and the selected one in the text.
+    fn show_hits(&mut self) -> Result<(), UiError> {
+        if let Some(n) = self.nodes.hits {
+            let label = self.hits_label();
+            self.ui.set_label(n, label)?;
+        }
+        let title = self.title();
+        self.out.push(Out::Title(title));
+        let rows = self.rows();
+        self.view.reveal(self.doc.caret().line, rows);
+        self.buttons()?;
+        self.status()?;
+        self.draw_text()
+    }
+
+    /// "Next", "Previous", "Replace", "Replace all" of the find question; `false` for any
+    /// other button.
+    fn find_button(&mut self, node: Option<NodeId>) -> Result<bool, UiError> {
+        let n = &self.nodes;
+        let (next, prev) = (node == n.ask_save, node == n.prev);
+        let (one, all) = (node == n.replace, node == n.replace_all);
+        if !(next || prev || one || all) {
+            return Ok(false);
+        }
+        self.sync_find();
+        let mut replaced = None;
+        if all {
+            let count = self.find.replace_all(&mut self.doc).to_string();
+            replaced = Some(Label::key_with("editor.find.replaced", &[("n", &count)]));
+        } else if one {
+            self.find.replace_current(&mut self.doc);
+        } else {
+            self.find.step(&mut self.doc, next);
+        }
+        self.find.run(&self.doc);
+        self.show_hits()?;
+        if let (Some(said), Some(n)) = (replaced, self.nodes.hits) {
+            // how many were replaced, in the question and afterwards in the status line
+            self.ui.set_label(n, said.clone())?;
+            self.message = Some(said);
+            self.status()?;
+        }
+        Ok(true)
+    }
+
+    /// An action of the widgets while a question is open.
+    pub(super) fn dialog_action(&mut self, a: &Action) -> Result<(), UiError> {
+        let node = Some(a.node);
+        let in_find = matches!(self.ask, Some(Ask::Find(_)));
+        let field = node == self.nodes.find_field || node == self.nodes.replace_field;
+        match a.kind {
+            ActionKind::TextChanged | ActionKind::Toggled(_) if in_find => {
+                self.sync_find();
+                return self.show_hits();
+            }
+            ActionKind::Closed if node == self.nodes.dialog => {
+                // Escape: the cancelling button already answered; nothing else stays open
+                self.ask = None;
+                return self.rebuild();
+            }
+            ActionKind::Submitted if in_find && field => {
+                self.find_button(self.nodes.ask_save)?;
+                return Ok(());
+            }
+            ActionKind::Activated | ActionKind::Submitted => {}
+            _ => return Ok(()),
+        }
+        if in_find && self.find_button(node)? {
+            return Ok(());
+        }
+        let n = &self.nodes;
+        if node == n.ask_cancel {
+            self.ask = None;
+            return self.rebuild();
+        }
+        let ask = self.ask;
+        if node == n.ask_discard {
+            self.ask = None;
+            return match ask {
+                Some(Ask::Unsaved(then)) => self.discarded(then),
+                Some(Ask::Outside(then)) => {
+                    self.rebuild()?;
+                    self.save_over(then)
+                }
+                _ => self.rebuild(),
+            };
+        }
+        if node == n.ask_save || node == n.name_field {
+            match ask {
+                Some(Ask::Unsaved(then)) => {
+                    self.ask = None;
+                    self.rebuild()?;
+                    self.save(then)?;
+                }
+                Some(Ask::Outside(then)) => {
+                    self.ask = None;
+                    self.rebuild()?;
+                    self.save_copy(then)?;
+                }
+                Some(Ask::Name(then)) => self.save_named(then)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}

@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use ultar_office::code::Buffer;
+use ultar_office::stamp::{self, Stamp};
 use ultar_textview::{Pos, Source};
 
 /// Largest file opened (bigger files stay closed with a message).
@@ -64,6 +65,9 @@ pub struct Doc {
     /// The open file such a document is saved into: the file the person chose to edit,
     /// or the one the launcher made where the person chose ("save as" through the picker).
     kept: Option<ultar_pick::Kept>,
+    /// How the file looked when it was read or last saved here (a change from outside is
+    /// asked about before saving over it).
+    stamp: Option<Stamp>,
 }
 
 impl Source for Doc {
@@ -95,6 +99,7 @@ impl Doc {
             starts: Vec::new(),
             label: None,
             kept: None,
+            stamp: None,
         };
         d.reindex();
         d
@@ -106,11 +111,12 @@ impl Doc {
         if size > MAX_BYTES {
             return Err(DocError::TooBig);
         }
+        // taken before reading: a write in between is asked about, never lost
+        let seen = Stamp::of_path(path);
         let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
-        Ok(Doc::from_buffer(
-            Buffer::from_bytes(&bytes),
-            Some(path.to_path_buf()),
-        ))
+        let mut doc = Doc::from_buffer(Buffer::from_bytes(&bytes), Some(path.to_path_buf()));
+        doc.stamp = seen;
+        Ok(doc)
     }
 
     /// The name shown in the title (`None`: a new document).
@@ -182,12 +188,33 @@ impl Doc {
             let saved = kept.save(&self.buffer.to_bytes());
             saved.map_err(|e| DocError::of(&e))?;
             self.buffer.dirty = false;
+            self.stamp = Stamp::of_file(kept.file());
             return Ok(());
         }
         let path = self.path.clone().ok_or(DocError::BadName)?;
         write_replacing(&path, &self.buffer.to_bytes())?;
         self.buffer.dirty = false;
+        self.stamp = Stamp::of_path(&path);
         Ok(())
+    }
+
+    /// `true` when another program wrote the file since it was read or last saved here
+    /// (its time of change or its size differ, or it was replaced by another file).
+    pub fn changed_outside(&self) -> bool {
+        let now = match (&self.kept, &self.path) {
+            (Some(kept), _) => Stamp::of_file(kept.file()),
+            (None, Some(path)) => Stamp::of_path(path),
+            (None, None) => None,
+        };
+        stamp::changed(self.stamp, now)
+    }
+
+    /// Saves the text as a copy beside its file (`name (2).txt`) and lives there from then
+    /// on; the file another program changed stays as it is. Only for a document with a path
+    /// (one handed over open is copied through the picker).
+    pub fn save_copy(&mut self) -> Result<(), DocError> {
+        let copy = self.path.as_deref().and_then(stamp::copy_path);
+        self.save_as(&copy.ok_or(DocError::BadName)?)
     }
 
     /// Saves a new document as `path` (which must not exist yet).
@@ -198,7 +225,9 @@ impl Doc {
         write_replacing(path, &self.buffer.to_bytes())?;
         self.path = Some(path.to_path_buf());
         self.kept = None;
+        self.label = None;
         self.buffer.dirty = false;
+        self.stamp = Stamp::of_path(path);
         Ok(())
     }
 }
@@ -224,8 +253,10 @@ impl Doc {
     /// file: saving goes into this same file, without a question.
     pub fn open_from(file: impl Into<ultar_pick::Kept>, name: &str) -> Result<Doc, DocError> {
         let kept = file.into();
+        let seen = Stamp::of_file(kept.file());
         let mut doc = Doc::read_from(&mut kept.file(), name)?;
         doc.kept = Some(kept);
+        doc.stamp = seen;
         Ok(doc)
     }
 
@@ -259,6 +290,7 @@ impl Doc {
         saved.map_err(|e| DocError::of(&e))?;
         self.path = None;
         self.label = Some(name.to_owned());
+        self.stamp = Stamp::of_file(kept.file());
         self.kept = Some(kept);
         self.buffer.dirty = false;
         Ok(())

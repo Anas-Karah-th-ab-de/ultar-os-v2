@@ -1,4 +1,6 @@
-//! Opening, choosing and saving the document of the editor window (moved unchanged out of `app.rs`).
+//! Opening, choosing and saving the document of the editor window. Before saving over its
+//! file the editor looks whether another program wrote it in the meantime
+//! ([`Doc::changed_outside`]); then it asks instead of overwriting silently.
 
 use super::*;
 
@@ -62,11 +64,15 @@ impl Editor {
         file: impl Into<ultar_pick::Kept>,
         name: &str,
     ) -> Result<(), UiError> {
+        let then = self.pick_then.take();
         match self.doc.save_into(file, name) {
             Ok(()) => {
                 self.message = Some(Label::key_with("editor.saved", &[("name", name)]));
                 let title = self.title();
                 self.out.push(Out::Title(title));
+                self.rebuild()?;
+                // a copy saved after the question about a change from outside
+                return then.map_or(Ok(()), |then| self.go_on(then));
             }
             Err(e) => self.message = Some(self.reason("editor.save_failed", name, e)),
         }
@@ -75,6 +81,7 @@ impl Editor {
 
     /// The picker handed nothing over though it was asked (no bus, no right).
     pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        self.pick_then = None;
         self.open_failed(DocError::Denied)
     }
 
@@ -100,6 +107,16 @@ impl Editor {
             self.ask = Some(Ask::Name(then));
             return self.rebuild();
         }
+        if self.doc.changed_outside() {
+            self.ask = Some(Ask::Outside(then));
+            return self.rebuild();
+        }
+        self.save_over(then)
+    }
+
+    /// Saves into the document's file as it is now ("Overwrite" after the question about a
+    /// change from outside).
+    pub(super) fn save_over(&mut self, then: Then) -> Result<(), UiError> {
         let name = self.doc.name().unwrap_or_default();
         match self.doc.save() {
             Ok(()) => {
@@ -112,6 +129,34 @@ impl Editor {
             Err(e) => {
                 self.message = Some(self.reason("editor.save_failed", &name, e));
                 self.status()
+            }
+        }
+    }
+
+    /// "Save as copy" after the question about a change from outside: beside the file under
+    /// a free name (`name (2).txt`); a file that was handed over open has no place beside it
+    /// here, so the picker is asked where the copy goes. The changed file stays as it is.
+    pub(super) fn save_copy(&mut self, then: Then) -> Result<(), UiError> {
+        let name = self.doc.name().unwrap_or_default();
+        if self.doc.path.is_none() {
+            self.pick_then = Some(then);
+            let suggested = ultar_office::stamp::copy_name(&name, 2);
+            self.out.push(Out::PickSave(suggested));
+            return Ok(());
+        }
+        match self.doc.save_copy() {
+            Ok(()) => {
+                let copy = self.doc.name().unwrap_or_default();
+                let said = Label::key_with("editor.outside.copied", &[("name", &copy)]);
+                self.message = Some(said);
+                let title = self.title();
+                self.out.push(Out::Title(title));
+                self.rebuild()?;
+                self.go_on(then)
+            }
+            Err(e) => {
+                self.message = Some(self.reason("editor.save_failed", &name, e));
+                self.rebuild()
             }
         }
     }
