@@ -42,9 +42,9 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
 | Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert | K-03 |
 | Isolation | Dienste mit minimalen Rechten | PARTIAL | Busd default-deny (77 Tests); root-Dienste ohne Filter | S-09 |
-| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d) | K-12 |
+| IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (Zweig `offen/phase4-dma`, CI ausstehend) | K-12 |
 | IOMMU | Interrupt Remapping | FAIL | aus | K-02 |
-| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | keine Sperre, kein AMD-Vi | K-01 |
+| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gebaut (QEMU lokal belegt, CI ausstehend); AMD-Vi fehlt (Plan 4.3) | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
 | Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
 | Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Fehlt: Sealing, Attestierung; Messfehler blockiert den Start nicht | B-09 |
