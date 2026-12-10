@@ -79,6 +79,7 @@ impl World {
             bar: None,
             state: None,
             desk_folder: None,
+            areas: None,
         };
         // 10 s before a full minute
         let clock = Arc::new(StepClock(AtomicU64::new(1_795_366_310_000)));
