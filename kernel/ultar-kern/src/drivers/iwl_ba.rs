@@ -50,6 +50,21 @@ pub(super) struct DataPath {
     pub(super) pn: PnTrack,
     /// Verworfene Rahmen mit alter Paketnummer (paarweise und Gruppe).
     replays: u32,
+    /// Datenrahmen des Zugangspunkts, die weitergingen oder fehlten (für die Fehlersuche am Gerät).
+    pub(super) rx_count: RxCount,
+}
+
+/// Empfangene Datenrahmen des Zugangspunkts: an uns allein, an eine Gruppe (Rundruf, ARP-Fragen
+/// anderer Geräte) und davon ARP; verworfen, weil verschlüsselt erwartet und nicht entschlüsselt.
+/// Ethernet-Typ ARP (nur gezählt).
+const ETH_P_ARP: u16 = 0x0806;
+
+#[derive(Default)]
+pub(super) struct RxCount {
+    pub(super) unicast: u64,
+    pub(super) group: u64,
+    pub(super) arp: u64,
+    pub(super) undecrypted: u32,
 }
 
 impl DataPath {
@@ -252,6 +267,20 @@ impl Wlan {
         ok
     }
 
+    /// Ein Datenrahmen des Zugangspunkts geht nach oben: an uns allein oder an eine Gruppe, ARP
+    /// eigens (Anzeige `rx data …`: kommen Rundrufe wie ARP-Fragen anderer Geräte an?).
+    pub(super) fn count_rx(&mut self, m: &rx::Mpdu<'_>) {
+        let c = &mut self.dp.rx_count;
+        if m.header.get(4).is_some_and(|b| b & 1 != 0) {
+            c.group += 1;
+        } else {
+            c.unicast += 1;
+        }
+        if ultar_iwl::frame::ethertype(m.body) == Some(ETH_P_ARP) {
+            c.arp += 1;
+        }
+    }
+
     /// Neuer paarweiser Schlüssel oder neue Verbindung: Paketnummern und Folgenummern zählen neu.
     pub(super) fn rx_guard_reset(&mut self) {
         self.dp.repeats = Repeats::default();
@@ -262,7 +291,7 @@ impl Wlan {
     pub(super) fn ba_text(&self) -> alloc::string::String {
         let (d, dp) = (&self.data_q, &self.dp);
         let mut t = format!(
-            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {}\n",
+            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {}\nrx data unicast {} group {} arp {}, not decrypted {}\n",
             d.done_single,
             d.done_ba,
             dp.tx_failed,
@@ -274,10 +303,25 @@ impl Wlan {
             dp.declined,
             dp.ended,
             dp.repeats.dropped,
-            dp.replays
+            dp.replays,
+            dp.rx_count.unicast,
+            dp.rx_count.group,
+            dp.rx_count.arp,
+            dp.rx_count.undecrypted
         );
         for s in &self.dp.rx {
-            t += &format!("  tid {} baid {} waiting {} held {} dropped {}\n", s.tid, s.baid, s.buf.stored(), s.buf.held, s.buf.dropped);
+            let d = s.buf.dropped;
+            t += &format!(
+                "  tid {} baid {} waiting {} held {} dropped {} (repeated {} late {} full {})\n",
+                s.tid,
+                s.baid,
+                s.buf.stored(),
+                s.buf.held,
+                d.total(),
+                d.repeated,
+                d.late,
+                d.full
+            );
         }
         t
     }

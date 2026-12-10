@@ -143,3 +143,15 @@ pub fn phy_defaults(b: &[u8]) -> (u32, u32, u32) {
     let event = cal.and_then(|t| le32(t.data, 8)).unwrap_or(0);
     (phy, flow, event)
 }
+
+/// Die Fassung des Befehls `opcode`, die die Firmware in ihrer Befehlsliste nennt (Typ 48, je
+/// Eintrag Befehl, Gruppe, Befehlsfassung, Meldungsfassung). Alte Befehle stehen dort in Gruppe 0
+/// oder 1 (die lange Gruppe, in der sie gesendet werden); `None`: nicht genannt.
+pub fn cmd_version(b: &[u8], opcode: u8) -> Option<u8> {
+    let (_, tlvs) = parse(b)?;
+    let entries = || tlvs.iter().filter(|t| t.typ == 48).flat_map(|t| t.data.chunks_exact(4));
+    [0u8, 1].into_iter().find_map(|g| entries().find(|e| e[0] == opcode && e[1] == g).map(|e| e[2]))
+}
+
+/// Fassung von `MAC_PM_POWER_TABLE` der laufenden Firmware (0: nicht genannt, wie Linux).
+pub static MAC_POWER_VERSION: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);

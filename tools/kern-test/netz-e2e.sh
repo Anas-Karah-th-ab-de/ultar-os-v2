@@ -4,7 +4,8 @@
 # /sys/class/net (MAC, carrier, operstate, speed, driver), the DHCP lease (address, router, DNS, lease
 # time, default route), a DNS answer through the leased server, a TCP connection to a listener on the
 # host, ping through ICMP echo sockets (ping socket for every user, raw socket for root, router and
-# loopback), renewing the lease, a static address (and a bad one refused), DHCP again; then the cable is
+# loopback), one write of 512 KiB on a blocking TCP socket delivered whole, SIGALRM from setitimer/alarm,
+# renewing the lease, a static address (and a bad one refused), DHCP again; then the cable is
 # pulled and put back through the QEMU monitor (set_link): carrier 0, then 1 and a lease again.
 #   e1000      q35, Intel 82540EM (VMware's "e1000")
 #   virtio     q35, virtio-net (KVM/QEMU, cloud)
@@ -46,7 +47,7 @@ run() {
   local links
   links=$(grep -ac "NETTEST-LINK: ALLES OK" "$log" || true)
   if grep -aq "NETTEST: ALLES OK" "$log" && [ "$links" = 2 ] && ! grep -aqiE "kernel panic|PANIK" "$log"; then
-    echo "ok    NETZ $name ($drv): $(grep -aoE 'DHCP lease [^ ]+ router [^ ]+' "$log" | head -1), DNS $(grep -aoE 'rcode [0-9]+, [0-9]+ answer' "$log" | head -1), TCP to the host, ping, renew, static, cable out/in"
+    echo "ok    NETZ $name ($drv): $(grep -aoE 'DHCP lease [^ ]+ router [^ ]+' "$log" | head -1), DNS $(grep -aoE 'rcode [0-9]+, [0-9]+ answer' "$log" | head -1), TCP to the host, ping, 512 KiB in one write, setitimer, renew, static, cable out/in"
   else
     echo "FAIL  NETZ $name ($drv)"
     # the run's own lines; when there are none (no boot, QEMU refused), the end of the whole log
