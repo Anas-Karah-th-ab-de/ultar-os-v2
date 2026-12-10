@@ -1,6 +1,6 @@
 # ultar-settingsd – the settings service
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (runs in the booted image as user 803; settings of the desktop session); QEMU (`init-e2e.sh`, `dienste-e2e.sh`); Linux (crate tests)
+Status: 2026-12-10 · checked against `main` 4eee87dd (the helper's closed settings: branch `claude/project-thread-xyrk2o`, remediation plan 5.2, Linux tests 2026-12-10) · Evidence: device (runs in the booted image as user 803; settings of the desktop session); QEMU (`init-e2e.sh`, `dienste-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -223,6 +223,11 @@ resolution, scale, refresh rate.
 - **Permissions**: the broker decides who may call `settings.set` etc. An identity that the bus policy lets call the
   pseudo method **`settings.admin`** is an administrator (the method itself does not exist): only administrators may
   change `AdminOnly` settings, call `set_displays` and `shutdown`. `--allow-all` makes everyone an administrator.
+  Before the risk class, `Caller::may_write` closes settings to one identity (since 2026-12-10, remediation plan 5.2,
+  SECURITY-AUDIT S-04): the helper `system.agentd` never changes the panel `assistant`, keys `assistant.*` or any
+  setting kept per app or device (`InstanceKind::App`: `apps.right.<id>.*`, `mesh.device.<id>.*`,
+  `notifications.app.<id>.*`) – not even as an administrator – and sees them as not writable in `settings.list`
+  (`core/tests/helper.rs`; the busd test `the_helper_is_no_settings_administrator`).
 
 ### Limits
 

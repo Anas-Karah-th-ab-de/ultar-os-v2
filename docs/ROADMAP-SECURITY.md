@@ -1,6 +1,6 @@
 # Sicherheits-Fahrplan S1–S8
 
-Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (S4, S6–S8; übrige Phasen gegen 8faa4d00) · Art: Plan · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (S4, S6–S8; „Stand 7.2“: Zweig `claude/project-thread-xyrk2o`; übrige Phasen gegen 8faa4d00) · Art: Plan · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fahrplan vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -75,6 +75,25 @@ Offen zu klären: ob `ui` in der Desktop-Ausgabe neben `ultar-desktop` überhaup
 nennen `desktop` in `editions`).
 
 ### Stand 7.2 (04.12.2026): Dienste ohne eigenen Benutzer
+
+**Nachtrag 10.12.2026 (Behebungsplan 5.1 und 5.6, SECURITY-AUDIT S-03, S-09; Zweig `claude/project-thread-xyrk2o`):**
+Die Entscheidung vom 05.12. (unten) ist für `updated`, `verbund` und `ultar-sshd` überholt – nach der Anweisung des
+Inhabers vom 10.12.2026, offene Fragen nach bester Sicherheit selbst zu entscheiden, und dem Behebungsplan. `updated`
+läuft als eigener Benutzer 841 und behält nur `raw_device`; der Ultar-Kern öffnet die A/B-Knoten (ULTAR-BOOTCTL,
+kernel/system a/b) nur für root oder diesen Benutzer und nur mit dem Recht, den Knoten der gesperrten Datenpartition nie
+für 841 (Benutzer statt Gruppe, weil busd und logd Mitglieder der Gruppe 841 sind). Der Verbund der Testplatte läuft als
+852 ohne Rechte; die Altoberfläche gibt ihm ihre Austauschdateien über seine Gruppe, der Fehlversuchszähler der
+Kopplung wird per Umbenennen geschrieben (geht das nicht, verfällt der Code – sonst unbegrenzte Rateversuche). Die
+Sitzungen des Entwicklerzugangs laufen als 851 ohne Rechte (`integration/ssh.md`). Als root bleiben nur `ident`
+(`/proc/ultar/ident` nur für uid 0) und einmalig `firstboot` (Antwortsatz in BOOTCTL, Übergabe an authd), je mit Grund in
+Dienstdatei und Test. Jeder Dienst außer `launcher` und `foreign` (bauen Zellen) läuft unter dem Systemaufruf-Filter
+(S4): `app`, dazu die Dienstprofile `time` (app + `clock_settime`, `netd`) und `mount` (app + `mount`/`umount2`,
+`volumed`), die nur mit ihrem Kern-Recht erlaubt sind. Belege: Host-Test `shipped_services.rs` (feste Root-Liste mit
+Gründen, feste Liste der 9 Netzdienste ohne root und mit Profil) und strace der Host-Tests (kein von `app` verbotener
+Aufruf in den Diensten), Linux 10.12.2026; in der CI prüft QEMU über `/proc/ultar/rechte` (`dienste-e2e`, `init-e2e`),
+dass außer Test und init kein Prozess uid 0 hat und jeder Dienst Benutzer, Rechte und Filter seiner Datei trägt; der
+A/B-Test startet den Updater als 841 mit Filter (CI ausstehend). Grenze: die Netz-Ausnahme „Gerät aus“ (Gruppe 47900)
+gibt init nur Diensten ohne `user` – heute ohne Wirkung (ultar-zellen/nftables in keinem Abbild).
 
 **Entscheidung des Inhabers (05.12.2026):** `updated`, `firstboot`, `verbund` und der Entwickler-Zugang `ultar-sshd`
 laufen **bewusst weiter als root**; die Begründungen unten gelten, die genannten Auswege sind keine Arbeit vor der

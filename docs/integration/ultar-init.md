@@ -1,6 +1,6 @@
 # ultar-init – the service manager (PID 1)
 
-Status: 2026-12-05 · checked against `main` e88cb039 (branch `integration/produktionsreife-1`) · Evidence: QEMU TCG (`make-vmware.sh`: all services ready, `settled` after 21 s, 2026-12-05); device (boots the Beelink as PID 1; `seat` as uid 848 with the kernel right `device_nodes`, 2026-12-05); QEMU (`tools/kern-test/init-e2e.sh`, last step of `ci.sh`)
+Status: 2026-12-10 · checked against `main` e88cb039 (branch `integration/produktionsreife-1`); "Identities and rights of the shipped services" and "Rights of PID 1" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 6.3; Linux tests 2026-12-10, QEMU `RECHTETEST-INIT`, `dienste-e2e`, `init-e2e` with its CI pending) · Evidence: QEMU TCG (`make-vmware.sh`: all services ready, `settled` after 21 s, 2026-12-05); device (boots the Beelink as PID 1; `seat` as uid 848 with the kernel right `device_nodes`, 2026-12-05); QEMU (`tools/kern-test/init-e2e.sh`, last step of `ci.sh`)
 
 ## Purpose
 
@@ -74,7 +74,9 @@ enforced by the Ultar kernel: `mount` (mount,
 chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys` control files), `net_admin`
 (`/proc/ultar/firewall`, `/proc/ultar/verbund`), `file_admin` (permission bypass, chown/chmod of others' files).
 
-`ROOT_ALLOWED` has four entries: `firstboot`, `ident`, `updated`, `verbund`. Every other service file names its own user.
+`ROOT_ALLOWED` has two entries since 2026-12-10 (remediation plan 5.6): `firstboot`, `ident`. Every other service file
+names its own user. The test also keeps the list of the nine network-facing services: none root, each with its
+system call profile (`app`, or `time`/`mount` only together with their right; `integration/kernel-isolation.md`).
 
 | Service | Runs as | Rights | Why (short; the file has the full reason) |
 |---|---|---|---|
@@ -84,8 +86,8 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
 | llm | 810 | compute | the GPU's compute node; socket `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); started and stopped by `system.llmbus` (`switch`) |
 | mesh | 833 | none | `ultar-mesh` (v2); the service of the release image |
-| verbund | root | none | `ultar-verbund` (v1): owner of the legacy surface's exchange files in `/run/ultar`; kernel test disk only, in no release image |
-| updated | root, group 841 | raw_device | the raw A/B partitions, which the kernel opens for root only |
+| verbund | 852 | none | `ultar-verbund` (v1), profile `app`: the legacy surface gives it its exchange files through group 852, a virtual surface of its own exchanges in `/run/ultar/verbund`; kernel test disk only, in no release image |
+| updated | 841 | raw_device | profile `app`; the kernel opens the A/B nodes (BOOTCTL, kernel/system a/b) for root or uid 841 with `raw_device`, never the data partition's node for 841 |
 | firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
 | ident | root, group ident 849 | none | `/proc/ultar/ident` (root only) and the installation secret (`0640 root:ident`, read by the launcher); once at every start, then ends |
 
@@ -93,6 +95,17 @@ The other services (rights in their files): `accountd` (file_admin), `audiod` (s
 input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign` (mount, set_id, cell_chown),
 `installer` (raw_device), `launcher` (mount, set_id, file_admin, manage_groups, kill_any, camera), `netd`
 (net_admin, set_time), `screend` (input_inject), `volumed` (mount); all others keep no kernel right.
+
+#### Rights of PID 1 (remediation plan 6.3, SECURITY-AUDIT K-11)
+
+The kernel no longer starts `ultar-init` with every right but with `Rights::INIT` (`proc::spawn_init`): every right
+except `load_driver` (`0x1fffb`). Rights only shrink, so init must hold what any service keeps, plus its own needs:
+`mount`, `set_id`, `file_admin` and `manage_groups` to start a service, `reboot` for power off and restart. No service
+keeps `load_driver` (the modules in `init.toml`/`modules.list` are for Linux kernels; none is shipped). A service – also
+one with `all` – never gets more than this set. `tests/init_rights.rs` keeps the set with a reason per right and fails
+when a service file asks for more, when the set holds a right nobody needs, or when it differs from the kernel bit for
+bit; in QEMU `init /bin/rechtetest` (`RECHTETEST-INIT: ALLES OK`) checks PID 1. The console, the self test and the
+developer access stay kernel starts with their own sets.
 
 ## Behaviour and limits
 

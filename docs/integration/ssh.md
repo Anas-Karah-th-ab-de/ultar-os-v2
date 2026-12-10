@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd, Schalter am Bus gegen `offen/7.10-7.11-7.6-rechte` · Beleg: Linux (05.12.2026: Schalter `ultar-sshd schalter`, `cargo test -p ultar-sshd`, `-p ultar-init`, `-p ultar-busd`, Sperrbildschirm `-p ultar-desktop`, `-p ultar-mobile`); Gerät (05.12.2026: Entwicklerzugang am Beelink an, SSH auf Port 2222 nur mit Schlüssel); QEMU (`ssh-e2e.sh` in `ci.sh`)
+Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12. – CI ausstehend); Gerät (05.12.2026, Stand vor 5.1)
 
 ## Zweck
 
@@ -17,29 +17,49 @@ Schlüssel, nur wenn er eingeschaltet ist.
   `sshd.toml` der Server-/Desktop-Ausgabe (OpenSSH aus dem Ubuntu-Bereich) sind entfernt – zwei
   Dienste hätten um denselben Port gestritten.
 - Ein/Aus: `ultar-sshd an|aus`, `/data/ultar/entwickler/an` bzw. `aus`, `/etc/ultar/entwickler` im Abbild
-  oder Startparameter `ultar.entwickler=1`. „aus" gewinnt. Der Schalter in den Einstellungen
+  (nur Entwicklungs- und Testabbilder; seit 10.12.2026 schreibt es kein Auslieferungs-Bauskript, Test
+  `kein_auslieferungsabbild_schaltet_ein`; der Startparameter `ultar.entwickler=1` gilt nicht mehr). „aus" gewinnt. Der Schalter in den Einstellungen
   (`sharing.ssh`) ist über den Systembus angeschlossen (siehe „Schalter am Bus“).
 - **Ohne Neustart**: der Dienst bleibt ohne offenen Port im Leerlauf, bis er eingeschaltet ist **und** ein
   Schlüssel erlaubt ist (Blick auf die Dateien alle 2 s), und öffnet dann den Port – etwa wenn der erste
   Start den Schlüssel aus dem Installer gerade erst einträgt, nach `ultar-sshd an` oder einem Schlüssel aus
   der Web-Verwaltung. Wird er zugeschaltet (`aus`, letzter Schlüssel weg), endet der Prozess (Code 75):
   Port und alle Sitzungen sind zu, `ultar-init` startet ihn neu und er wartet wieder.
-- **Server-Ausgabe**: liefert `/etc/ultar/entwickler` mit – der Zugang ist dort standardmäßig an, nimmt
-  aber nur eingetragene Schlüssel an. Ohne Schlüssel kommt niemand hinein.
+- **Server-Ausgabe** (seit 10.12.2026): wie jede Ausgabe standardmäßig **aus**. Der Installer trägt einen eingegebenen
+  Schlüssel ein; nur bei der Server-Ausgabe schreibt `ultar-firstboot` mit einem gültigen Schlüssel zusätzlich `an` (die
+  Schlüsseleingabe ist dort die eine bewusste Handlung, einen bestätigten Schalter in den Einstellungen gibt es auf dem
+  Server nicht). Wirksam ab dem zweiten Start, weil der Kern den Schalter vor `ultar-init` liest.
 - Schlüssel: `/data/ultar/entwickler/authorized_keys` und `/etc/ultar/entwickler.keys` (Abbild). Hinein
   kommen sie über
   - den **Installer**: Schritt „Konto", Feld „SSH-Schlüssel des PCs (freiwillig)" – eine Zeile
     `ssh-ed25519 …` oder `ecdsa-sha2-nistp256 …` (geprüft: Typ, Base64, Schlüsselblock passt zum Typ).
     Der erste Start (`ultar-firstboot --developer-dir`) trägt ihn ein (Ordner 0700, Datei 0600, keine
-    Verknüpfung folgen, nie doppelt). Auf dem Server ist SSH damit direkt nach der Installation nutzbar;
-  - die Web-Verwaltung → SSH-Schlüssel (`system/services/ultar-admin`);
+    Verknüpfung folgen, nie doppelt; Besitzer 850). Auf dem Server ist SSH damit ab dem zweiten Start nutzbar;
+  - die Web-Verwaltung → SSH-Schlüssel (`system/services/ultar-admin`; schreibt als root – solche Schlüssel werden seit
+    10.12.2026 nicht mehr angenommen, die Web-Verwaltung wird zurzeit nicht ausgeliefert);
   - `ultar-sshd schluessel "<öffentlicher Schlüssel>"` (auch RSA).
 - Nur Schlüssel, kein Kennwort, keine Tastatur-Abfrage; Weiterleitung nur zu 127.0.0.1.
-- **Als wer er läuft (04.12.2026):** Dienst und Sitzungen sind uid 0 mit allen Kern-Rechten, Ressourcen-Gruppe
-  `SYSTEM` – die root-Shell des Entwicklers, mit Absicht. Er steht mit Bedingung und Grund in der Liste der vom
-  Kern gestarteten Programme (`system/core/ultar-init/tests/kernel_started.rs`); der Test schlägt fehl, wenn der
-  Start nicht mehr hinter dem Schalter steht oder der Kern ein weiteres Programm startet. Ansehen am Gerät:
-  `cat /proc/ultar/rechte` (alle Prozesse mit uid, gid, Rechten) und `cat /proc/self/status` (`UltarRights`).
+- **Als wer er läuft (ab 10.12.2026, SECURITY-AUDIT S-03, Behebungsplan 5.1):** Der Kern startet `ultar-sshd` als root
+  nur mit `Rights::DEVELOPER` (`kill_any`, `set_id`, `file_admin` = `308`) und öffnet Port 2222 nur für Sockets dieses
+  Benutzers (`offen tcp 2222 nutzer 0`); endet der Dienst, bleibt der Port zu. Jede Sitzung – Shell, Befehl, SFTP (eigener
+  Prozess `ultar-sshd sftp-server`) – läuft als Benutzer **851** (`entwickler`) ohne Zusatzgruppen, ohne Kern-Rechte
+  (`UltarRights 00000`), mit `no_new_privs`, im Heim `/data/ultar/entwickler-heim`; die eingebauten Befehle (`kernlog`,
+  `info`, Fernsteuerung) laufen im Dienst. Warum nicht uid 0 ohne Rechte: root ohne `file_admin` schreibt trotzdem
+  root-eigene Dateien (z. B. Dienstdateien, über die init einen Dienst mit vollen Rechten starten würde).
+  `/data/ultar/entwickler` hat genau einen Besitzer: **850, Ordner 0700, Dateien 0600** (firstboot, `sshd.toml`,
+  `ultar-sshd`, Kern `fs::developer_dir_sealed`). Nur dann zählen `an`, `port`, `authorized_keys` und der Wirtsschlüssel;
+  sonst bleibt der Zugang zu (`Ordner gilt nicht: …` im Protokoll); `aus` gilt immer, geschrieben wird nie über eine
+  Verknüpfung. Eine Sitzung erreicht den Ordner nicht; `ultar-sshd aus` aus einer Sitzung legt eine Anfrage im Heim ab,
+  die der Dienst binnen 2 s umsetzt. Beim Zumachen und beim Start beendet der Dienst alle Prozesse von 851.
+  **Fristen:** Anmeldung 30 s, Leerlauf 15 min ohne Kanaldaten (gemessen an der Verbindung, weil in russh jede
+  Keepalive-Antwort den eigenen Leerlauf-Zähler zurücksetzt), Keepalive 60 s × 3, höchstens 6 Schlüsselversuche (2 s je
+  Ablehnung), höchstens 16 Verbindungen. Folge: ein Befehl ohne Ausgabe für 15 min wird abgebrochen.
+  **Was ein Entwickler über SSH nicht mehr kann:** Treiber laden, die Kernpartition schreiben (`kern-schreiben`;
+  `s3dev.sh` geht deshalb nicht mehr), neu starten, die Brandmauer ändern, Dienst- oder root-Dateien schreiben, die
+  Schlüsselliste ändern, fremde Prozesse signalisieren. Root-Schritte gehen nur an der Gerätekonsole. Die
+  Hardware-Testanleitung führt nichts über SSH aus.
+  Der Dienst steht weiter mit Bedingung und Grund in der Liste der vom Kern gestarteten Programme
+  (`system/core/ultar-init/tests/kernel_started.rs`).
 - **Installationsabbild** (`tools/vm/make-vmware.sh`, Desktop): enthält `ultar-sshd` seit 0.9. Der Kern startet es
   beim Hochfahren nur, wenn `/data/ultar/entwickler/an` (bzw. `/etc/ultar/entwickler`) da ist, und öffnet dann den
   Port in der Brandmauer; ohne Schalter bleibt alles zu. Vorher fehlte das Programm im Abbild: der Schlüssel aus
@@ -103,9 +123,12 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 * **Einschalten zur Laufzeit** öffnet den Port nur, wenn der SSH-Dienst schon wartet (er war beim Start des Kerns
   eingeschaltet); sonst erst nach dem nächsten Start – der Kern startet `ultar-sshd` nur beim Hochfahren
   (OFFEN-PLAN 7.6a). Ausschalten wirkt sofort.
-* Die Schlüsselliste schreibt jetzt auch der Schalter (Benutzer 850); eine strenge Prüfung der Schlüsseldateien
-  im SSH-Dienst (`ROADMAP-SECURITY.md`) muss diesen Besitzer zulassen. Installer und Web-Verwaltung schreiben
-  weiter ohne Systemdialog (root).
+* Die Schlüsselliste schreiben der Schalter (Benutzer 850) und der Installer (Besitzer 850); der SSH-Dienst nimmt
+  seit 10.12.2026 nur Dateien dieses Besitzers mit 0600 an.
+* **Restrisiko (10.12.2026):** der lauschende Prozess verarbeitet Daten vor der Anmeldung noch als root mit `kill_any`,
+  `set_id` und `file_admin`; eine Lücke in russh gäbe diese Rechte. Die Trennung des Vor-Anmelde-Teils in einen
+  Prozess ohne Rechte ist offen. Ob der Ultar-Kern `no_new_privs` und PDEATHSIG umsetzt, ist nicht belegt (das Beenden
+  aller 851-Prozesse beim Zumachen fängt es ab); `/dev/pts/N` gehören weiter root.
 * Im Mitschnitt gibt es weiter Wiederholungen (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz); sie
   sind billig. Fensterskalierung (> 64 KiB) fehlt (Stand der Messung 28.11.2026, gegen `main` nicht neu geprüft).
 * Durchsatz und Zugang über das 10G- und das USB-C-Netz an echter Hardware sind nicht gemessen.

@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-10 · checked against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -260,6 +260,11 @@ for the UEFI programs), every release build with `--locked`. What makes the arte
 | GPT disk and partition GUIDs (`uuid4`) | `tools/kern-test/gptimg.py` | with `SOURCE_DATE_EPOCH` set: `uuid5` of the time and the partition name |
 | verity salt from `/dev/urandom` | `tools/release/mkverity.sh` | with `SOURCE_DATE_EPOCH` set: SHA-256 of the image |
 | zip entry times and modes, random `CID` in the `.vmdk` descriptor (qemu-img) | `tools/vm/vmware-vm.py zip` | entries with `SOURCE_DATE_EPOCH` and mode 0644, `CID` from the file name and the time |
+| the build computer's `/etc/mke2fs.conf` | `make-vmware.sh` (`mkfs.ext4`) | its own `mke2fs` configuration (that of e2fsprogs 1.47.0 on Ubuntu 24.04), since 2026-12-10 |
+| extended attributes of the source files (a `user.*` attribute, SELinux labels or ACLs of the build computer went into the image) | `make-vmware.sh` | `-E no_copy_xattrs`, since 2026-12-10 |
+| the image size from `du` (24268 KiB on ext4, 24120 KiB on tmpfs for the same tree) | `make-vmware.sh` | size computed from the content, since 2026-12-10 |
+| `BUILD_ID` from `git rev-parse --short`: 7 digits in a shallow checkout, 8 in a full clone | `make-vmware.sh` (`/etc/ultar/release`) | fixed 12 digits (`--short=12`), since 2026-12-10 |
+| sort order and parsed tool output (e.g. debugfs "User:") under the build computer's language | `make-vmware.sh` | `LC_ALL=C.UTF-8`, since 2026-12-10 |
 
 Not sources of difference (checked): `build.rs` of `ultar-ui` and `ultar-infer` (sorted input, no time);
 `BUILD_ID` in `os-release` is the commit; the kernel's `option_env!` switches (`ULTAR_DEADLINE_MS`, `ULTAR_WDT_S`,
@@ -273,8 +278,27 @@ their PE/ELF section. No artefact may contain a build directory, `CARGO_HOME` or
 the packages of `PROGRAMME` as `make-vmware.sh` does (static, trim-paths) and packs a `.uap` with each build's
 `upkg-sign` from its own checkout; `abbild` runs `make-vmware.sh` with `INSTALLER_IMG=1 CHECK=0` and one fixed
 system key (installation image, its VMware zip, `kernel.efi` and `system.ext4` of the update).
-The CI job `reproducible` runs `kern lader programme` on every push and pull request (about 6 minutes on 4 CPUs);
-`abbild` builds all programs twice and is run by hand.
+The CI job `reproducible` runs `kern lader programme` on every push and pull request (about 6 minutes on 4 CPUs).
+
+**On two builders (since 2026-12-10, remediation plan 6.2, SECURITY-AUDIT S-14).** The CI job `reproducible-image`
+builds the release once on each of two separate `ubuntu-24.04` runners (builders a and b, the two variants of
+`reproduzierbar.sh`: other directory, umask, time zone, language, `CARGO_HOME` path):
+`EINMAL=1 OUT=<dir> VARIANTE=a|b bash tools/ci/reproduzierbar.sh kern lader abbild`. Each writes a list of SHA-256 –
+every artefact, every file of the system tree as read back from `system.ext4` (`<image>.baum/<path>`), the file system
+and the verity area of `system.ext4`, every GPT partition of the installation image and every entry of the VMware zip
+(`<artefact>.teil/<part>`) – headed by the commit and the runner's tool and package versions, plus `dumpe2fs` and the
+inode list of every directory. Builder c builds kernel and loader on `ubuntu-22.04` (pure Rust with rustup's linker:
+nothing of the host goes in). `reproducible-image-compare` judges the lists (`--vergleich a b`,
+`--vergleich a c --teilmenge`) and fails on any difference, on a missing or unfinished list, on different commits and
+on a build directory, `CARGO_HOME`, `RUSTUP_HOME` or checkout path in any artefact or file of the tree; on a difference
+it fetches the builders' files up to 64 MiB (kept 3 days) and runs diffoscope – the images themselves only as hashes.
+The whole image needs the same Ubuntu release on both builders: the static programs link the host's glibc, its gcc
+builds their C/C++ parts, and e2fsprogs, mtools, dosfstools, qemu-img, Python's zlib and `busybox-static` write into
+the image; `/lib/firmware` and `busybox-static` come from the runner and are entries of their own in the list. Pull
+requests run the jobs when the image's build can change (`betroffen.py` output `repro_image`); `main` and the nightly
+run always (estimated 30–60 min per builder). The packages of these images are signed with an open test key derived
+from the commit; the images are never published. Limit: a and b can land on different runner image versions while
+GitHub rolls one out – the "Umgebung a/b" lines then show why; building in a container pinned by digest would remove it.
 
 ## Behaviour and limits
 

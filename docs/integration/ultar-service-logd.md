@@ -1,6 +1,6 @@
 # ultar-service and ultar-logd – the service runtime and the log service
 
-Status: 2026-12-05 · checked against `main` e1545925 · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
+Status: 2026-12-10 · checked against `main` e1545925 (confirmed records and anchors: branch `claude/project-thread-xyrk2o`, remediation plan 5.4, Linux tests 2026-12-10) · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -124,6 +124,17 @@ Paths given to a daemon must be absolute (cwd is `/`).
   source name is never in a record: it is the identity of the connection (kernel credentials → `--uid-map`, the same
   file format as the bus: `1001 = "system.settingsd"`), or fixed per socket. One reader thread per connection,
   ≤ 128 connections, ≤ 4 per source.
+* **Confirmed records (since 2026-12-10, remediation plan 5.4, SECURITY-AUDIT S-06):** a frame of wire version 2 asks
+  for a confirmation (`ultar_service::log::confirm`). Only a listener started with `--confirm` answers – on the same
+  connection, after the record is chained, synced with `fsync` and in the head file, whatever the fsync rule says: stored
+  with position and chain link, or "not stored" (rate limit, full queue, disk error, timeout ≤ 10 s per block read). An
+  old or non-confirming listener counts version 2 as malformed and stays silent; the writer gives up after its wait
+  (fail closed). Only the helper's socket gets `--confirm` (`rootfs/etc/ultar/services/logd.toml`): every confirmation
+  costs a sync, no other service may force one. Anchors outside the device: `ulog head DIR` prints `anchor=SEQ:LINK`;
+  `ulog verify DIR --anchor SEQ:LINK` (repeatable) reports `anchor_mismatch` (history rewritten, even by someone with
+  the chain key) and `anchor_missing` (cut below the anchor), and only names anchors removed by retention. Tests:
+  `tests/confirm.rs` (core, forged and cut history, refused records, the real program with `ulog head` and
+  `verify --anchor`).
 * **Types instead of convention:** a record is `key` + ≤ 8 fields; keys/field names/words are `&'static str`,
   values are `u64 | i64 | bool | &'static str | ShortId`. `ShortId` = ≤ 32 chars `a-z0-9._:-`, starts with a letter,
   no run of > 6 digits; since R3-W1 keys and words on the wire obey the same digit-run rule. Four `compile_fail` doc tests show that a `String` cannot get in; the decoder enforces the

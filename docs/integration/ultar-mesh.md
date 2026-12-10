@@ -65,7 +65,9 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
   right**; `--bus`, `--state /data/ultar/mesh/state`, `--inbox /data/ultar/mesh/inbox`, `--files launcher`,
   `--log-socket`, `--relay wss://ultar.code-craft.tech/v1/verbund/relais`, `--relay-token-file`,
   `--public-key-file /run/ultar/mesh/key.pub`, `--binding-file`, `--compositor`. No `--jobs`, no `--share`.
-- Ports 47810 (TCP and UDP) are open in `rootfs/etc/ultar/firewall`.
+- Ports 47810 (TCP and UDP) are open in `rootfs/etc/ultar/firewall` only for the service's own sockets
+  (`offen 47810 nutzer 833`, since 2026-12-10): while the mesh is off or the service has ended, nothing answers there
+  (`tests/port.rs`; `integration/kernel-isolation.md` "Firewall").
 - The device's name: `--name`, else `HOSTNAME`, else the kind. The kind without `--kind`: from `ULTAR_EDITION`
   (phone, desktop, server).
 - `rootfs/etc/ultar/bus-policy.toml`:

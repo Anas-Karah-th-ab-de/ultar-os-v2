@@ -90,7 +90,9 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 
 * Bypass ("root") is the right **`FILE_ADMIN`** (Linux `CAP_CHOWN`, `CAP_DAC_OVERRIDE`,
   `CAP_DAC_READ_SEARCH`, `CAP_FOWNER`: capabilities 0–3), not uid 0 as such – uid 0 without `FILE_ADMIN` is
-  checked like any owner. Programs the kernel starts have every right, so behaviour without a launcher is as before.
+  checked like any owner. Programs the kernel starts have every right, so behaviour without a launcher is as before –
+  except PID 1 (`ultar-init`), which since 2026-12-10 starts with `Rights::INIT` (every right but `load_driver`), and
+  the developer access (`Rights::DEVELOPER`, sessions as uid 851 without rights; `integration/ssh.md`).
 * Cells and memory groups: unchanged. Checks come after the view walk (a cell still sees only its view);
   `/proc`, `/sys` and the directories of `/dev` keep their right-based gates (device nodes have modes, see the
   table); the attribute table belongs to the kernel (shared, not

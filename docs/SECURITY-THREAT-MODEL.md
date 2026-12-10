@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: 09.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -48,15 +48,35 @@ bestätigt eine schädliche Aktion.
 
 ## 6. Entwickler-Zugang (`ultar-sshd`)
 
-Stand 04.12.2026, Einzelheiten und Belege: `ROADMAP-SECURITY.md` („Entwickler-Zugang `ultar-sshd`: wie er läuft“).
+Stand 10.12.2026 (Behebungsplan 5.1, SECURITY-AUDIT S-03, Zweig `claude/project-thread-xyrk2o`; QEMU-Beleg `ssh-e2e.sh`
+mit der CI ausstehend), Einzelheiten: `integration/ssh.md`.
 
 | | |
 |---|---|
-| Was er ist | eine root-Shell über SSH (Port 2222): Dienst und Sitzungen uid 0 mit allen Kern-Rechten. Gewollt – der Entwickler lädt Treiber, schreibt die Kern-Partition, startet neu |
+| Was er ist | SSH auf Port 2222. Der lauschende Dienst ist root mit nur `kill_any`, `set_id`, `file_admin` (`Rights::DEVELOPER`); jede Sitzung (Shell, Befehl, SFTP) läuft als uid 851 ohne Kern-Rechte und ohne Zusatzgruppen. Treiber laden, Kern-Partition schreiben, Neustart, Brandmauer und Dienstdateien gehen nur noch an der Gerätekonsole |
 | Wer ihn startet | der Kern selbst, nicht `ultar-init`; geführt in `ultar-init/tests/kernel_started.rs` |
-| Wann | nur mit Schalter `/etc/ultar/entwickler` (Entwicklungsabbild) oder `/data/ultar/entwickler/an`; `…/aus` gewinnt. Ohne Schalter kein Prozess und kein offener Port (in QEMU belegt, `ssh-e2e.sh`) |
-| Wer hinein darf | nur eingetragene öffentliche Schlüssel (`/data/ultar/entwickler/authorized_keys`, Ordner root 0700; `/etc/ultar/entwickler.keys`); kein Kennwort |
-| Angreifer Netz | braucht einen eingetragenen privaten Schlüssel oder einen Fehler in `russh` vor der Anmeldung – der träfe einen Prozess mit allen Rechten. Darum: im ausgelieferten System aus |
-| Angreifer auf dem Gerät | wer als uid 0 in `/data/ultar/entwickler` schreiben kann, schaltet den Zugang zum nächsten Start ein und trägt seinen Schlüssel ein. Das können Prozesse mit `file_admin` und Dienste mit uid 0 (`updated`, einmalig `firstboot`) – offen, bis `updated` eine eigene uid hat |
+| Wann | in jeder Ausgabe standardmäßig aus; nur mit `an` im versiegelten Ordner `/data/ultar/entwickler` (echter Ordner von uid 850, 0700) oder `/etc/ultar/entwickler` eines Entwicklungsabbilds; `aus` gewinnt; `ultar.entwickler=1` gilt nicht mehr. Ohne Schalter kein Prozess und kein offener Port |
+| Wer hinein darf | nur eingetragene öffentliche Schlüssel (`authorized_keys` 0600 von 850 im versiegelten Ordner; `/etc/ultar/entwickler.keys`); kein Kennwort |
+| Angreifer Netz | Anmeldung 30 s, höchstens 6 Schlüsselversuche und 16 Verbindungen; der Port gilt nur für Sockets von uid 0 (ein anderes Programm kann ihn nicht belegen, ein beendeter Dienst lässt ihn zu). **Restrisiko:** ein Fehler in `russh` vor der Anmeldung träfe einen Prozess mit `kill_any`, `set_id`, `file_admin`; die Trennung des Vor-Anmelde-Teils ist offen |
+| Angreifer mit gültigem Schlüssel | bekommt eine Sitzung als 851 ohne Rechte: keine Treiber, keine Rohpartitionen, keine Brandmauer, kein Neustart, keine Dienstdateien, keine Schlüsselliste und damit keine Persistenz über die Sitzung hinaus; Abbruch nach 15 min Leerlauf. Er liest, was allgemein lesbar ist, erreicht Dienste auf 127.0.0.1 über Weiterleitung und bei eingeschalteter Fernsteuerung Bildschirm und Eingabe |
+| Angreifer auf dem Gerät | wer als uid 850 oder mit `file_admin` in `/data/ultar/entwickler` schreiben kann, schaltet den Zugang zum nächsten Start ein. Seit 10.12. hat `updated` eine eigene uid (841, Plan 5.6); root bleiben nur `ident` und einmalig `firstboot` |
 | Fernsteuerung | Bildschirmfoto, Tippen, Wischen nur mit `sharing.remote_control`; Bindung an bestätigte Aktionen fehlt (S5) |
 
+## 7. Helfer: Anfragen von außen, Audit, Rücknahme
+
+Stand 10.12.2026 (Behebungsplan 5.2–5.5, SECURITY-AUDIT S-04, S-05, S-06, S-13; Linux-Tests, QEMU mit der CI
+ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
+
+- **Selbsterweiterung:** `ultar-settingsd` verweigert der Kennung `system.agentd` jede Änderung im Bereich „assistant“, an
+  `assistant.*` und an jeder Einstellung je App oder Gerät (`apps.right.<id>.*`, `mesh.device.<id>.*`), auch mit
+  Verwalterrechten – die Sperre hält, wenn der Helfer kompromittiert ist.
+- **Fremdgesteuerte Änderungen:** Anfragen eines gekoppelten Geräts und gespeicherte Abläufe werden wie gelesene
+  Fremddaten behandelt – keine Änderung ohne Bestätigung der Person am Gerät; der Sperrzustand kommt allein vom
+  Sperrbildschirm (`lock.state`), ein unbekannter Zustand zählt für Verbund und Sprache als gesperrt.
+- **Audit:** fail-closed bis „gespeichert und verkettet“ – `logd` bestätigt einen Eintrag des Helfers erst nach `fsync`
+  und Kopfdatei, sonst unterbleibt die Änderung. Gegen einen Angreifer, der Gerät und Kettenschlüssel kontrolliert und
+  die Geschichte samt Kopfdatei neu schreibt oder kürzt, hilft ein Anker außerhalb des Geräts: `ulog head` liefert
+  `SEQ:LINK`, `ulog verify --anchor` erkennt jede Abweichung. **Restrisiko:** der Transport des Ankers nach außen ist
+  noch Handarbeit.
+- **Rücknahme:** `agent.undo` nur für Änderungen mit bekanntem Gegenteil, nur im Arbeitsspeicher (30 min), nur wenn der
+  Zustand noch so ist, wie der Helfer ihn hinterließ; der Rest steht im Audit als nicht umkehrbar.

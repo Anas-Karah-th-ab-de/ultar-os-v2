@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, QEMU mit dessen CI ausstehend) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -195,7 +195,11 @@ bestätigt die Person.
 Systems. Darum hat sie die meisten Regeln (`src/toolbox_system.rs`):
 
 - **Nie die eigenen Schalter:** Schlüssel `assistant.*` lehnt der Helfer ab – er kann sich weder einschalten
-  noch einen Bereich öffnen noch seinen Verlauf verlängern.
+  noch einen Bereich öffnen noch seinen Verlauf verlängern. Seit 10.12.2026 (Behebungsplan 5.2, S-04) verweigert das
+  auch `settingsd` selbst (`Caller::may_write`): für die Kennung `system.agentd` weder Bereich „assistant“ noch
+  `assistant.*` noch eine Einstellung je App oder Gerät (`apps.right.<id>.*`, `mesh.device.<id>.*`, …), auch mit
+  Verwalterrechten; in `settings.list` stehen sie für ihn als nicht änderbar. Die Sperre hält also auch, wenn der
+  Helfer kompromittiert ist.
 - **Nie Verwalter-Einstellungen:** Der Helfer ist am Bus kein Verwalter; `settingsd` lehnt sie ohnehin ab, der
   Helfer fragt gar nicht erst.
 - **Heikle Bereiche erst nach Bestätigung** (Systemdialog): `privacy`, `account`, `sharing`, `users`, `updates`,
@@ -250,6 +254,40 @@ im Prüfprotokoll in logd (unten, „Prüfprotokoll in logd“).
   es danach nur mit ihrer Bestätigung. Was ein Werkzeug als Ergebnis an die Person gibt (`agent.says` mit dem Text
   eines lesenden Werkzeugs), ist nicht markiert – es geht an die Person, nicht an ein Modell. Abläufe (Flows) lesen
   keine Daten zwischen ihren Schritten und sind nicht verfolgt; `flow_save` und `flow_run` nach Daten fragen.
+
+### Anfragen von außen, Sperrzustand (Behebungsplan 5.3, S-05; `src/origin.rs`, `src/service_guard.rs`)
+
+Jede Anfrage trägt ihre Herkunft (`ask`, `voice`, `mesh`, `flow`, `undo`) und wird so ins Prüfprotokoll geschrieben, mit
+den Schaltern `locked` und `outside`. Anfragen gekoppelter Geräte (Aufrufer `system.mesh`) und gespeicherte Abläufe
+gelten ab dem ersten Schritt als „von außen“ (wie nach gelesenen Fremddaten): jede Änderung außer Lautstärke, Stumm,
+Medien und Sperren bestätigt die Person im Systemdialog; ein Ablauf ohne Ja endet an diesem Schritt (der Dialog ist
+durch `CALL_TIMEOUT_MS` begrenzt, nichts bleibt hängen). Den Sperrzustand meldet allein der Sperrbildschirm
+(`system.lock`, Desktop und Telefon) über das gehaltene Thema `lock.state` (`LockStatus { locked }`, bei jedem Sperren
+und Entsperren, das der Compositor meldet). Gesperrt heißt: Gerät gesperrt oder Sprachdienst meldet gesperrt; ein noch
+unbekannter Zustand zählt für Verbund- und Sprachanfragen als gesperrt, für Anfragen der Shell nicht. Dann bleibt nur
+Harmloses offen. Die Sprachsteuerung folgt `lock.state` ebenfalls (`voice.set_locked` rief niemand auf).
+
+### Rücknahme (Behebungsplan 5.5, S-13; `src/undo.rs`, `src/toolbox_undo.rs`)
+
+Für jede ausgeführte Änderung der Stufe „Changes“, deren Gegenteil der Helfer kennt, merkt er sich den Rückweg je
+Anfrage – nur im Arbeitsspeicher, höchstens 30 min, 8 Anfragen, 24 Änderungen je Anfrage: Einstellung → alter Wert,
+WLAN/Bluetooth/Flugmodus/Stumm → Schalter wie vorher, Lautstärke → alter Wert, App geöffnet → schließen (gefährlich,
+die Person bestätigt), Wiedergabe → erneut umschalten. Alles andere heißt im Protokoll „nicht umkehrbar“
+(`agent.audit.reversible`). `agent.undo` (`Undo { request, look }`, Antwort `Undone`; nur `system.shell` und
+`app.settings`, nie `system.mesh`) nimmt einen Rückweg einmal und nur, solange der Zustand noch so ist, wie der Helfer
+ihn hinterließ (sonst `ChangedSince`); die Rücknahme ist eine eigene Anfrage `undo` mit Protokoll und denselben
+Grenzen und Bestätigungen. Den Knopf „Rückgängig“ in Shell-Karte und Einstellungen gibt es noch nicht (OFFEN-PLAN P6.9).
+
+### Bestätigtes Prüfprotokoll (Behebungsplan 5.4, S-06)
+
+Vor jeder Änderung wartet der Helfer, bis `logd` den Eintrag verkettet, mit `fsync` gesichert und in der Kopfdatei
+vermerkt hat: Bestätigungsanfrage (Wire-Version 2, `ultar_service::log::confirm`) auf seinem eigenen Sockel, den logd
+mit `--confirm` bedient (nur dieser – jede Bestätigung kostet einen Sync), höchstens 5 s (`DELIVER_TIME`). Ohne
+Antwort „gespeichert“ ändert er nichts (`audit_down`). Anker außerhalb des Geräts: `ulog head DIR` gibt `anchor=SEQ:LINK`
+aus, `ulog verify DIR --anchor SEQ:LINK` meldet umgeschriebene (`anchor_mismatch`) oder gekürzte (`anchor_missing`)
+Geschichte, auch durch jemanden mit dem Kettenschlüssel. Den Anker regelmäßig nach außen zu bringen ist noch
+Handarbeit (OFFEN-PLAN P6.8). Belege: `tests/audit_logd.rs` mit echtem `ultar-logd` und `ulog` (Linux 10.12.), Schritt
+`confirmed_log` in `dienstetest` (QEMU, CI ausstehend).
 
 ### Prüfprotokoll in logd (P6.8, `src/audit.rs`)
 
