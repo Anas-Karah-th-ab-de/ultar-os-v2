@@ -1,6 +1,6 @@
 //! Bus implementations of the ports – the only place of the app with bus calls.
 
-use super::update_contract::{Apply, Check, Download, Offline, Progress};
+use super::update_contract::{error_key, Apply, Check, Download, Offline, Progress};
 use super::BtCall;
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -281,20 +281,32 @@ impl BusUpdate {
     }
 }
 
+/// A call of the updater: its refusals carry the updater's own codes, said with the updater's
+/// texts (`update.error.*`) – never as a code of the settings service.
+fn update_call<C: Call>(client: &Client, message: &C) -> PortResult<()> {
+    match client.call(message, CALL_TIMEOUT) {
+        Ok(_) => Ok(()),
+        Err(BusError::Remote(ErrorCode::Service(code))) => {
+            Err(PortError::Refused(Text::key(error_key(code))))
+        }
+        Err(e) => Err(port_error(e)),
+    }
+}
+
 impl UpdatePort for BusUpdate {
     fn check(&mut self) -> PortResult<()> {
-        call(&self.client, &Check {}, CALL_TIMEOUT).map(|_| ())
+        update_call(&self.client, &Check {})
     }
 
     fn download(&mut self) -> PortResult<()> {
         let download = Download {
             allow_metered: true,
         };
-        call(&self.client, &download, CALL_TIMEOUT).map(|_| ())
+        update_call(&self.client, &download)
     }
 
     fn apply(&mut self) -> PortResult<()> {
-        call(&self.client, &Apply {}, CALL_TIMEOUT).map(|_| ())
+        update_call(&self.client, &Apply {})
     }
 
     fn offline(&mut self, path: &str) -> PortResult<()> {
@@ -302,7 +314,7 @@ impl UpdatePort for BusUpdate {
             path: path.to_owned(),
             allow_downgrade: false,
         };
-        call(&self.client, &offline, CALL_TIMEOUT).map(|_| ())
+        update_call(&self.client, &offline)
     }
 
     fn progress(&mut self) -> Option<(String, Option<String>)> {
