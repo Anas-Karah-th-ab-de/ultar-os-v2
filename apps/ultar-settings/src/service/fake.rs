@@ -457,10 +457,8 @@ pub struct SystemWorld {
     pub candidates: Vec<(ultar_bus::messages::launcher::Kind, Vec<String>)>,
     /// Mounted drives (`None`: volume service down).
     pub drives: Option<Vec<Drive>>,
-    /// The device mesh (`None`: service down).
-    pub mesh: Option<ultar_bus::messages::mesh::MeshState>,
-    /// The mesh's folder for received files (`None`: it offers no choice).
-    pub mesh_inbox: Option<String>,
+    /// The device mesh and its folder for received files.
+    pub mesh: super::mesh::MeshWorld,
     /// Apps from other systems (`None`: service down).
     pub foreign: Option<super::foreign::ForeignWorld>,
     /// The cloud model (`None`: no such service).

@@ -48,7 +48,7 @@ fn s29_test_languages_on_every_settings_area_cut_and_overlap_nothing() {
                     w.net = Some(Default::default());
                     w.bluetooth = Some(Default::default());
                     w.audio = Some(Default::default());
-                    w.system.mesh = Some(two_devices());
+                    w.system.mesh.state = Some(two_devices());
                 }
                 let mut app = app(&world, lang, ThemeKind::Dark, content_size(w, h), area.id);
                 app.ui.layout();

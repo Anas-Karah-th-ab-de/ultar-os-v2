@@ -19,13 +19,13 @@ fn open(lang: Lang, inbox: Option<&str>) -> (Shared, App) {
     let world = board_world(1, true);
     {
         let mut w = world.borrow_mut();
-        w.system.mesh = Some(MeshState {
+        w.system.mesh.state = Some(MeshState {
             enabled: true,
             id: "abcd2345efgh6789ijkl".into(),
             name: "ultar-pc".into(),
             peers: Vec::new(),
         });
-        w.system.mesh_inbox = inbox.map(str::to_owned);
+        w.system.mesh.inbox = inbox.map(str::to_owned);
     }
     let size = content_size(1440.0, 900.0);
     let app = app(&world, lang, ThemeKind::Dark, size, "mesh");
@@ -93,7 +93,7 @@ fn the_folder_for_received_files_is_chosen_in_files_and_the_mesh_takes_it() {
     world.borrow_mut().system.picker.answers = vec![answer(&ticket, Some(chosen))];
     app.poll().unwrap();
     assert_eq!(sets(&world), [format!("mesh.set_inbox {chosen}")]);
-    assert_eq!(world.borrow().system.mesh_inbox.as_deref(), Some(chosen));
+    assert_eq!(world.borrow().system.mesh.inbox.as_deref(), Some(chosen));
     let shown = texts(&mut app);
     assert!(
         shown.iter().any(|t| t == "Documents › Vom Telefon"),
@@ -115,7 +115,7 @@ fn a_folder_outside_the_persons_areas_is_refused_and_said() {
     world.borrow_mut().system.picker.answers = vec![answer(&ticket, Some(drive))];
     app.poll().unwrap();
     assert_eq!(sets(&world), [format!("mesh.set_inbox {drive}")]);
-    assert_eq!(world.borrow().system.mesh_inbox.as_deref(), Some(""));
+    assert_eq!(world.borrow().system.mesh.inbox.as_deref(), Some(""));
     assert_eq!(app.toasts_shown(), toasts + 1, "the refusal is said");
     let shown = texts(&mut app);
     let said =

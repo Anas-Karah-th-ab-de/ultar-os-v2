@@ -117,6 +117,15 @@ pub const INBOX_REFUSED: &str = "app.settings.mesh.inbox.refused";
 /// The code the fake mesh shows and accepts.
 pub const FAKE_CODE: &str = "482913";
 
+/// What the test world's mesh holds (`World::system.mesh`).
+#[derive(Debug, Clone, Default)]
+pub struct MeshWorld {
+    /// The mesh (`None`: service down).
+    pub state: Option<MeshState>,
+    /// Its folder for received files (`None`: it offers no choice).
+    pub inbox: Option<String>,
+}
+
 /// The mesh of the test world (`World::system.mesh`).
 #[derive(Debug, Clone)]
 pub struct FakeMesh(pub Shared);
@@ -131,6 +140,7 @@ impl FakeMesh {
         world
             .system
             .mesh
+            .state
             .as_mut()
             .map(f)
             .ok_or(PortError::Unavailable)
@@ -143,6 +153,7 @@ impl MeshPort for FakeMesh {
             .borrow()
             .system
             .mesh
+            .state
             .clone()
             .ok_or(PortError::Unavailable)
     }
@@ -192,11 +203,8 @@ impl MeshPort for FakeMesh {
 
     fn inbox(&mut self) -> PortResult<String> {
         let world = self.0.borrow();
-        let inbox = world
-            .system
-            .mesh
-            .as_ref()
-            .and(world.system.mesh_inbox.clone());
+        let mesh = &world.system.mesh;
+        let inbox = mesh.state.as_ref().and(mesh.inbox.clone());
         inbox.ok_or(PortError::Unavailable)
     }
 
@@ -204,7 +212,7 @@ impl MeshPort for FakeMesh {
         self.change(format!("mesh.set_inbox {place}"), |_| {})?;
         let mut world = self.0.borrow_mut();
         // as the service: only a folder of the person's areas, and only where it offers one
-        match world.system.mesh_inbox.as_mut() {
+        match world.system.mesh.inbox.as_mut() {
             Some(inbox) if inbox_ok(place) => {
                 place.clone_into(inbox);
                 Ok(())
