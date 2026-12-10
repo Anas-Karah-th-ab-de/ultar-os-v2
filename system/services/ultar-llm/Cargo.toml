@@ -17,7 +17,7 @@ path = "src/main.rs"
 [features]
 default = ["llama", "vision"]
 # Rechenkern llama.cpp (statisch inkl. libstdc++, ohne OpenMP – eigener ggml-Thread-Pool). Ohne: nur Test-Engine "mock:".
-llama = ["dep:llama-cpp-2"]
+llama = ["dep:llama-cpp-2", "dep:self_cell"]
 # Desktop mit Grafikkarte (nicht statisch: braucht die Treiberbibliotheken des Systems)
 gpu-vulkan = ["llama", "llama-cpp-2/vulkan"]
 # Bilder verstehen (Bildschirm, Kamera, mitgebrachte Fotos): llama.cpp mtmd + mmproj-Datei neben dem Modell
@@ -33,4 +33,6 @@ ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
 base64 = "0.22"
+# Modell und Kontext in einem Wert, ohne unsafe (der Kontext leiht das Modell)
+self_cell = { version = "1", optional = true }
 llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common", "static-stdcxx"], optional = true }

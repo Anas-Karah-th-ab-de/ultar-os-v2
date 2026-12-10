@@ -31,28 +31,29 @@ fn backend() -> Result<&'static LlamaBackend, String> {
     Ok(BACKEND.get().unwrap())
 }
 
+/// The context borrows its model; both live in one value (self_cell), the context is dropped
+/// first – no raw pointers, no `unsafe` (READINESS 3.2, 10.12.2026).
+type Ctx<'a> = LlamaContext<'a>;
+
+self_cell::self_cell!(
+    struct Loaded {
+        owner: LlamaModel,
+        #[not_covariant]
+        dependent: Ctx,
+    }
+);
+
 pub struct LlamaSession {
-    /// Bild-Projektor (mmproj) – nur mit Feature `vision` und passender Datei neben dem Modell
+    /// Bild-Projektor (mmproj) – nur mit Feature `vision` und passender Datei neben dem Modell.
+    /// Steht vor `loaded`: Felder werden in dieser Reihenfolge freigegeben, der Projektor vor dem Modell.
     #[cfg(feature = "vision")]
     mm: Option<MtmdContext>,
-    // Reihenfolge wichtig: Kontext vor Modell freigeben (siehe Drop)
-    ctx: Option<LlamaContext<'static>>,
-    model: *mut LlamaModel,
+    loaded: Loaded,
     /// Token, die gerade im KV-Cache stehen (Sequenz 0)
     cache: Vec<LlamaToken>,
     info: ModelInfo,
     batch: usize,
     is_qwen3: bool,
-}
-
-impl Drop for LlamaSession {
-    fn drop(&mut self) {
-        #[cfg(feature = "vision")]
-        self.mm.take();
-        self.ctx.take();
-        // SAFETY: model stammt aus Box::into_raw in open(); kein Kontext verweist mehr darauf.
-        unsafe { drop(Box::from_raw(self.model)) };
-    }
 }
 
 pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String> {
@@ -88,16 +89,8 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
         threads: c.threads,
         load_ms: 0.0,
     };
-    let model = Box::into_raw(Box::new(model));
-    // SAFETY: das Modell bleibt bis Drop an fester Adresse; der Kontext wird vorher freigegeben.
-    let mref: &'static LlamaModel = unsafe { &*model };
-    let ctx = match mref.new_context(be, cp) {
-        Ok(x) => x,
-        Err(e) => {
-            unsafe { drop(Box::from_raw(model)) };
-            return Err(format!("Kontext anlegen: {e}"));
-        }
-    };
+    let loaded = Loaded::try_new(model, |m| m.new_context(be, cp))
+        .map_err(|e| format!("Kontext anlegen: {e}"))?;
     #[cfg(feature = "vision")]
     let mm = match crate::models::mmproj_for(path) {
         Some(pp) => {
@@ -109,7 +102,7 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
                 image_min_tokens: -1,
                 image_max_tokens: -1,
             };
-            MtmdContext::init_from_file(&pp, mref, &mp)
+            MtmdContext::init_from_file(&pp, loaded.borrow_owner(), &mp)
                 .ok()
                 .filter(|m| m.support_vision())
         }
@@ -118,8 +111,7 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
     let mut s = LlamaSession {
         #[cfg(feature = "vision")]
         mm,
-        ctx: Some(ctx),
-        model,
+        loaded,
         cache: Vec::new(),
         info,
         batch: c.batch as usize,
@@ -129,19 +121,13 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
     Ok(Box::new(s))
 }
 
-impl LlamaSession {
-    fn model(&self) -> &LlamaModel {
-        unsafe { &*self.model }
-    }
-}
-
 impl Session for LlamaSession {
     fn info(&self) -> ModelInfo {
         self.info.clone()
     }
 
     fn chat_prompt(&self, msgs: &[Msg], json_only: bool) -> Result<String, String> {
-        let m = self.model();
+        let m = self.loaded.borrow_owner();
         let mut p = match m.chat_template(None) {
             Ok(t) => {
                 let chat: Result<Vec<LlamaChatMessage>, _> = msgs
@@ -172,71 +158,10 @@ impl Session for LlamaSession {
         let t0 = Instant::now();
         let n_ctx = self.info.n_ctx as usize;
         let batch_cap = self.batch;
-        let mref: &'static LlamaModel = unsafe { &*self.model };
-        let vocab = mref.vocab();
-        let tokens = vocab.tokenize(prompt.as_bytes(), vocab.should_add_bos(), true);
-        if tokens.is_empty() {
-            return Err("leerer Prompt".into());
-        }
-        if tokens.len() + 8 > n_ctx {
-            return Err(format!(
-                "Prompt zu lang: {} Token, Kontext {}",
-                tokens.len(),
-                n_ctx
-            ));
-        }
-        // gemeinsamen Anfang mit dem KV-Cache wiederverwenden; das letzte Token immer neu rechnen (für die Logits)
-        let mut keep = self
-            .cache
-            .iter()
-            .zip(tokens.iter())
-            .take_while(|(a, b)| a == b)
-            .count();
-        if keep >= tokens.len() {
-            keep = tokens.len() - 1;
-        }
-        let ctx = self.ctx.as_mut().ok_or("kein Kontext")?;
-        if ctx.kv_cache_seq_rm(0, Some(keep as u32), None).is_err() {
-            ctx.clear_kv_cache();
-            keep = 0;
-        }
-        self.cache.truncate(keep);
-        let mut st = Stats {
-            prompt_tokens: tokens.len() as u32,
-            cached_tokens: keep as u32,
-            ..Default::default()
-        };
-
-        let mut batch = LlamaBatch::new(batch_cap.max(1), 1);
-        let rest = &tokens[keep..];
-        let mut pos = keep;
-        for chunk in rest.chunks(batch_cap) {
-            batch.clear();
-            for (i, t) in chunk.iter().enumerate() {
-                let last = pos + i == tokens.len() - 1;
-                batch
-                    .add(*t, (pos + i) as i32, &[0], last)
-                    .map_err(|e| e.to_string())?;
-            }
-            ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
-            pos += chunk.len();
-        }
-        self.cache.extend_from_slice(rest);
-        st.prompt_ms = t0.elapsed().as_secs_f64() * 1000.0;
-
-        let idx = batch.n_tokens() - 1;
-        sample_loop(
-            ctx,
-            mref,
-            &mut self.cache,
-            batch_cap,
-            n_ctx,
-            p,
-            pos,
-            idx,
-            st,
-            sink,
-        )
+        let cache = &mut self.cache;
+        self.loaded.with_dependent_mut(|mref, ctx| {
+            generate_text(ctx, mref, cache, batch_cap, n_ctx, prompt, p, t0, sink)
+        })
     }
 
     fn vision(&self) -> bool {
@@ -259,7 +184,6 @@ impl Session for LlamaSession {
         let t0 = Instant::now();
         let n_ctx = self.info.n_ctx as usize;
         let batch_cap = self.batch;
-        let mref: &'static LlamaModel = unsafe { &*self.model };
         let mm = self
             .mm
             .as_mut()
@@ -288,42 +212,109 @@ impl Session for LlamaSession {
                 n_ctx
             ));
         }
-        let ctx = self.ctx.as_mut().ok_or("kein Kontext")?;
         // Bilder stehen nicht als Token im Zwischenspeicher → neu beginnen
-        ctx.clear_kv_cache();
         self.cache.clear();
-        let n_past = chunks
-            .eval_chunks(mm, ctx, 0, 0, batch_cap as i32, true)
-            .map_err(|e| format!("image eval: {e:?}"))?;
-        let st = Stats {
-            prompt_tokens: chunks.total_tokens() as u32,
-            prompt_ms: t0.elapsed().as_secs_f64() * 1000.0,
-            ..Default::default()
-        };
-        let mut scratch = Vec::new();
-        let r = sample_loop(
-            ctx,
-            mref,
-            &mut scratch,
-            batch_cap,
-            n_ctx,
-            p,
-            n_past as usize,
-            -1,
-            st,
-            sink,
-        );
-        // Nach einem Bild ist der Cache nicht mehr wiederverwendbar
-        ctx.clear_kv_cache();
-        r
+        self.loaded.with_dependent_mut(|mref, ctx| {
+            ctx.clear_kv_cache();
+            let n_past = chunks
+                .eval_chunks(mm, ctx, 0, 0, batch_cap as i32, true)
+                .map_err(|e| format!("image eval: {e:?}"))?;
+            let st = Stats {
+                prompt_tokens: chunks.total_tokens() as u32,
+                prompt_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                ..Default::default()
+            };
+            let mut scratch = Vec::new();
+            let r = sample_loop(
+                ctx,
+                mref,
+                &mut scratch,
+                batch_cap,
+                n_ctx,
+                p,
+                n_past as usize,
+                -1,
+                st,
+                sink,
+            );
+            // Nach einem Bild ist der Cache nicht mehr wiederverwendbar
+            ctx.clear_kv_cache();
+            r
+        })
     }
+}
+
+/// Text generation: the prompt's common start with the KV cache is kept, the rest is computed.
+#[allow(clippy::too_many_arguments)]
+fn generate_text(
+    ctx: &mut LlamaContext<'_>,
+    mref: &LlamaModel,
+    cache: &mut Vec<LlamaToken>,
+    batch_cap: usize,
+    n_ctx: usize,
+    prompt: &str,
+    p: &GenParams,
+    t0: Instant,
+    sink: &mut dyn FnMut(&str) -> bool,
+) -> Result<Stats, String> {
+    let vocab = mref.vocab();
+    let tokens = vocab.tokenize(prompt.as_bytes(), vocab.should_add_bos(), true);
+    if tokens.is_empty() {
+        return Err("leerer Prompt".into());
+    }
+    if tokens.len() + 8 > n_ctx {
+        return Err(format!(
+            "Prompt zu lang: {} Token, Kontext {}",
+            tokens.len(),
+            n_ctx
+        ));
+    }
+    // gemeinsamen Anfang mit dem KV-Cache wiederverwenden; das letzte Token immer neu rechnen (für die Logits)
+    let mut keep = cache
+        .iter()
+        .zip(tokens.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if keep >= tokens.len() {
+        keep = tokens.len() - 1;
+    }
+    if ctx.kv_cache_seq_rm(0, Some(keep as u32), None).is_err() {
+        ctx.clear_kv_cache();
+        keep = 0;
+    }
+    cache.truncate(keep);
+    let mut st = Stats {
+        prompt_tokens: tokens.len() as u32,
+        cached_tokens: keep as u32,
+        ..Default::default()
+    };
+
+    let mut batch = LlamaBatch::new(batch_cap.max(1), 1);
+    let rest = &tokens[keep..];
+    let mut pos = keep;
+    for chunk in rest.chunks(batch_cap) {
+        batch.clear();
+        for (i, t) in chunk.iter().enumerate() {
+            let last = pos + i == tokens.len() - 1;
+            batch
+                .add(*t, (pos + i) as i32, &[0], last)
+                .map_err(|e| e.to_string())?;
+        }
+        ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
+        pos += chunk.len();
+    }
+    cache.extend_from_slice(rest);
+    st.prompt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    let idx = batch.n_tokens() - 1;
+    sample_loop(ctx, mref, cache, batch_cap, n_ctx, p, pos, idx, st, sink)
 }
 
 /// Erzeugen ab Position `pos`; `idx` = Logit-Index der letzten Eingabe (-1 = letzte Ausgabe).
 #[allow(clippy::too_many_arguments)]
 fn sample_loop(
-    ctx: &mut LlamaContext<'static>,
-    mref: &'static LlamaModel,
+    ctx: &mut LlamaContext<'_>,
+    mref: &LlamaModel,
     cache: &mut Vec<LlamaToken>,
     batch_cap: usize,
     n_ctx: usize,

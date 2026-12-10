@@ -79,17 +79,6 @@ if [ "$ARCH" = "$(dpkg --print-architecture)" ]; then
       echo "WARNUNG: Waydroid-Archiv nicht erreichbar – Android-Apps später nachrüsten"
     fi
   fi
-  # Ultar-Desktop (Fenstersystem ultar-wm), wenn als Paket gebaut (scripts/package-ultar-wm.sh)
-  if [ "$PROFILE" = desktop ]; then
-    WMDEB=${ULTAR_WM_DEB:-$(ls -1 "$OUT"/ultar-wm_*_"$ARCH".deb 2>/dev/null | tail -1)}
-    if [ -n "$WMDEB" ] && [ -f "$WMDEB" ]; then
-      cp "$WMDEB" "$ROOT/tmp/ultar-wm.deb"
-      DEBIAN_FRONTEND=noninteractive chroot "$ROOT" apt-get install -y -qq --no-install-recommends /tmp/ultar-wm.deb
-      rm -f "$ROOT/tmp/ultar-wm.deb"
-    else
-      echo "Hinweis: kein ultar-wm-Paket gefunden (scripts/package-ultar-wm.sh) – Desktop-Ausgabe startet dann in der Touch-Oberfläche"
-    fi
-  fi
   chroot "$ROOT" apt-get clean
   rm -f "$ROOT/usr/sbin/policy-rc.d"
   for d in dev sys proc; do umount -l "$ROOT/$d" 2>/dev/null || true; done

@@ -93,9 +93,8 @@ impl Driver for Drv {
             f.gp_cntrl
         );
         FOUND.lock().push(f);
-        Err(String::from(
-            "WLAN Stufe W1a: erkannt (Kennungen, Firmware in /proc/ultar/wlan); Firmware-Ladung (W1b) folgt",
-        ))
+        // the firmware lies on a file system mounted later: `after_mount` starts the card
+        Err(alloc::format!("{}WLAN recognised, starts with its firmware after mounting (/proc/ultar/wlan)", crate::driver::DEFERRED))
     }
 }
 

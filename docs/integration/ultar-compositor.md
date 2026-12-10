@@ -204,7 +204,6 @@ takes less room and less input than a shown one.
 * No GPU renderer, no page flips, no direct scan-out; no XWayland (foreign apps come through
   `docs/integration/ultar-wayland.md`). No swipe gestures.
 * Whether a dead lock screen client is restarted after `SessionLocked{true}`: unchecked.
-* `platform/ultar-wm` (Smithay-derived) is still in the tree; nothing of it is used by the compositor.
 * The hidden panel (`SetPanelHidden`) was not seen on a device or in QEMU when it was written.
 
 ## Verification
