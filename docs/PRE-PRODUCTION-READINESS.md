@@ -4,7 +4,7 @@ Stand: 10.12.2026 · geprüfter Commit `a74941cb0` (`main`; Erstbewertung 07.12.
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
-automatisierten Test belegt ist. Hardwaretests sind nirgends gelaufen und gelten nie als bestanden.
+automatisierten Test belegt ist. Hardwaretests gelten hier nie als bestanden; erste Gerätebelege seit 10.12.2026 stehen in der Zeile „Hardware“.
 
 **Neubewertung 09.12.2026** nach PR #41–#46 und #53–#56 (Behebungsplan Phasen 0–3). Beleg „QEMU-CI 09.12.“ = CI-Lauf
 48379537197 auf `main` `a74941cb0`, alle zehn Jobs grün (u. a. `w+x-seiten 0` und SMEP/SMAP-Verstöße gefangen, auch mit
@@ -18,7 +18,7 @@ oder nur unter Linux lief, hebt keine Zeile auf `PASS`.
 | Sicherheitsarchitektur | 8/10 (07.12.: 7,5) | Rechte nur abnehmend, Zellen, Syscall-Filter, Verity, A/B, IOMMU-Domänen je Gerät, Agent standardmäßig aus; neu: Startkette Wurzel → Unterschlüssel, Floor mit TPM-Anker, Authenticode in der Release-Kette, W^X ohne Dauer-Ausnahme, definierter Kernstopp. Abzug: alle Treiber in Ring 0 (K-03), kein DMA-Schutz ohne VT-d (K-01) |
 | Nachgewiesene Sicherheitsreife | 6,5/10 (07.12.: 5) | Kern-Härtung (W^X, SMEP/SMAP Pflicht, KPTI-Zweitlauf, Kernstopp, Stapel), Startkette, TPM-Floor, Release-Lader unter Secure Boot und Signier-Staging in QEMU-CI 09.12.; `unsafe` im Kern begründet. Offen: Widerruf nur Linux-Tests, kein abdeckungsgesteuertes Fuzzing, DMA ohne VT-d |
 | Sicherheitsreife für Produktion | 4,5/10 (07.12.: 3,5) | Release-Kette mit Authenticode, Veröffentlichungssperre und Provenance gebaut; aber Wurzel ist weiter der Online-Update-Schlüssel (B-01, Zeremonie des Inhabers), keine echten SB-Schlüssel, kein Tag-Lauf von `release.yml`, Branch-Schutz ohne Reviews und ohne Geltung für Admins (S-01), kein Hardware-Nachweis |
-| Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; 7 Treiber-/Kernfehler beim Begründen von `unsafe` gefunden und behoben (#56) – unverändert, weil Geräte-Belege fehlen |
+| Technische Reife | 7/10 | Eigener Kern mit Treibern, Installer, Desktop, Verbund; ~7 200 Tests; QEMU-Gates breit; 7 Treiber-/Kernfehler beim Begründen von `unsafe` gefunden und behoben (#56) – unverändert, weil Geräte-Belege erst für einen Teil vorliegen (`STAND.md` 1.0, 1.0b) |
 | Produktreife | 5,5/10 (07.12.: 5) | `main` `a74941cb0` vollständig grün, `vmware-input` seit 08.12. stabil; aber einzelne rote Läufe auf `main` am 08./09.12. (S-07), Release-Attestierung ohne Tag-Lauf, Gerätefreigabe fehlt |
 | **Pre-Production-Reife (Software)** | **6/10** (07.12.: 5) | Stufe 6 der Skala: systematische Härtung mit automatisierter Verifikation – Phasen 0–3 bis auf Inhaber-Teile (0.2, Schlüsselzeremonie, SB-Schlüssel, Tag-Lauf) und `unsafe` außerhalb des Kerns in der CI belegt; Phasen 4–6 offen |
 
@@ -70,7 +70,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Supply Chain | Reproduzierbare Builds | PARTIAL | CI: Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner; ganzes Abbild (75 Programme, `system.ext4`) nur im Handlauf 07.12. | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
-| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen | 3.23, 4.21, 7.20 |
+| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen. **Nachtrag 10.12. abends** (Abbild aus PR #82, `STAND.md` 1.0b): 3.23 am Gerät bestätigt (2000 MiB), 4.21 für GuC und WLAN-Firmware bestätigt, WLAN-Anmeldung mit WPA2 und DHCP belegt, Datenverkehr über WLAN scheitert; Kabelnetz E610 mit 10 Gbit/s laut Inhaber belegt (4.8a); Browser-Tor (7.20) und 3.24 weiter offen | 4.21 (NPU), 7.20, 3.24, 4.3a |
 
 Zählung 10.12.2026: 14 PASS · 18 PARTIAL · 9 FAIL (Hardware am Gerät, 7.19); 09.12.: 14 · 18 · 8 · 1 NOT VERIFIED; 07.12.: 9 · 18 · 13 · 1.
 
