@@ -30,5 +30,10 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   `site/media/<name>-<lang>.{webm,mp4}` (1080p) and the poster `.webp` (~1.5 min per language). Block
   `("video", name, caption, ev)` or `"video"` in a split; muted, looping, with controls; `app.js` stops it for
   reduced motion.
+* Search engines and AI readers: every page carries schema.org JSON-LD (WebPage, WebSite, SoftwareApplication
+  `#ultar-os`, Organization `#org`); `sitemap.xml` (all pages × 3 languages with hreflang), `robots.txt` (sitemap,
+  `Content-Signal: search=yes, ai-input=yes`; Cloudflare puts its managed comment block in front) and `llms.txt`
+  are written by `sitegen.py`. `app.js` never redirects crawlers from `/` to `/en/` or `/de/`, so the Arabic home
+  is indexed too. Bump `ASSET_VERSION` in `pages.py` when `app.js` or `style.css` change.
 * Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
 * Account/portal: no link to the customer portal yet; `/account/` says web management is planned.
