@@ -14,7 +14,7 @@ pub const TRASH_URI: &str = "trash:///";
 /// App id of Settings.
 pub const SETTINGS: &str = "org.ultar.settings";
 /// The Calendar app (appointments, `calendar://event/<id>`).
-pub const CALENDAR: &str = "org.ultar.calendar";
+pub const CALENDAR: &str = crate::model::apps::CALENDAR;
 /// The Store (app pages and removal, `store://app/<id>`).
 pub const STORE: &str = "org.ultar.store";
 

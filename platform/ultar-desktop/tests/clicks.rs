@@ -497,6 +497,17 @@ fn calendar_grid(a: &str, h: &mut Harness) -> bool {
             };
             h.shell.d.svc.set_day((2026, 11, 22), vec![event]);
             h.apply(ultar_desktop::shell::Outcome::surfaces());
+            // No package is the Calendar app yet: shown, disabled with the reason.
+            let without = disabled(h, Target::Event(42));
+            h.click_popup(Target::Event(42));
+            let nothing = h.take().is_empty() && h.popup.is_some();
+            if !(without && nothing) {
+                return false;
+            }
+            // With the Calendar app installed, the click opens the appointment there.
+            let calendar = ultar_desktop::model::apps::installed("org.ultar.calendar");
+            h.shell.d.catalog.push(calendar);
+            h.apply(ultar_desktop::shell::Outcome::surfaces());
             h.click_popup(Target::Event(42));
             h.take()
                 == vec![Effect::Launch {

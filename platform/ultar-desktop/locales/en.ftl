@@ -179,6 +179,7 @@ desk.qs.wifi.choose = Wi-Fi: choose
 desk.qs.wired = Wired network
 desk.qs.wired.choose = Wired network: choose
 desk.reason.airplane = Off because of airplane mode
+desk.reason.no_calendar_app = Unavailable: no Calendar app is installed
 desk.reason.no_display_setting = Unavailable: the display is not known to the settings service
 desk.reason.no_launcher = Unavailable: the app launcher does not answer
 desk.reason.no_power = Unavailable: the power service is not there yet

@@ -215,7 +215,9 @@ pub fn shown_day(d: &Desktop, today: Date) -> Date {
 }
 
 /// The appointments of the shown day (cal.event): time and title, a click opens it in the
-/// Calendar app; without the calendar service (or none that day) "no appointments".
+/// Calendar app; without the calendar service (or none that day) "no appointments". While
+/// the launcher lists no Calendar app they are disabled with the reason – the click asked the
+/// launcher for an app it does not have, and the banner blamed a running app.
 fn events(view: &mut View, column: NodeId, d: &Desktop, today: Date) -> Result<(), UiError> {
     let shown = shown_day(d, today);
     let key = (shown.year() as u16, shown.month(), shown.day());
@@ -227,6 +229,10 @@ fn events(view: &mut View, column: NodeId, d: &Desktop, today: Date) -> Result<(
             return Ok(());
         }
     };
+    let openable = d
+        .catalog
+        .iter()
+        .any(|a| a.id == crate::model::apps::CALENDAR);
     let items = view
         .ui
         .add(column, List::new().name(Label::key("desk.cal.events")))?;
@@ -237,6 +243,11 @@ fn events(view: &mut View, column: NodeId, d: &Desktop, today: Date) -> Result<(
             .icon(IconId::Clock);
         let id = view.ui.add(items, item)?;
         view.mark(id, Target::Event(e.id));
+        if !openable {
+            view.ui.set_disabled(id, true)?;
+            view.ui
+                .set_tooltip(id, Some(Label::key("desk.reason.no_calendar_app")))?;
+        }
     }
     Ok(())
 }
