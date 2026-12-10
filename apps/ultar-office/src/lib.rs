@@ -19,6 +19,7 @@ pub mod docx;
 pub mod numfmt;
 pub mod pdf;
 mod pdf_text;
+pub mod pdfedit;
 pub mod pdfout;
 pub mod sheet;
 pub mod sheet_edit;

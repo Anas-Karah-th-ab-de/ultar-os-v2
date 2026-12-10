@@ -9651,6 +9651,7 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.5"
 dependencies = [
+ "ttf-parser",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",

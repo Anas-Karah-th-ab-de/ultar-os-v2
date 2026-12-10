@@ -18,9 +18,11 @@ camera.hint.photo = مفتاح المسافة أو الإدخال يلتقط ص�
 camera.hint.document = ضع الورقة على سطح أغمق. اسحب إحدى زوايا الإطار لتصحيحه.
 camera.saved = تم الحفظ: {name}
 camera.pages = {count ->
+    [zero] لا صفحات في المستند
     [one] صفحة واحدة في المستند
     [two] صفحتان في المستند
     [few] {count} صفحات في المستند
+    [many] {count} صفحة في المستند
    *[other] {count} صفحة في المستند
 }
 camera.failed = تعذّر الحفظ. تحقق من وجود مساحة على القرص.

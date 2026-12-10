@@ -13,6 +13,7 @@
 //! | [`doc`], [`worker`], [`cache`] | the document, its render worker and the picture cache |
 //! | [`app`], [`build`], [`paint`], [`input`] | the window: state, tree, pictures, keys/pointer/touch |
 //! | [`keys`], [`touch`] | the shortcut map and the finger gestures |
+//! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
 //! | [`action`] | what the helper may do (APP-RULES §9) |
 //! | [`place`], [`service`] | where a URI lives and the recent files; the mesh report |
 
@@ -26,10 +27,13 @@ mod app_search;
 pub mod build;
 pub mod cache;
 pub mod doc;
+pub mod edit;
+pub mod edit_build;
 pub mod i18n;
 pub mod input;
 pub mod keys;
 pub mod layout;
+pub mod look;
 pub mod paint;
 pub mod place;
 mod probe;

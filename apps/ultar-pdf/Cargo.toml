@@ -23,6 +23,9 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-pick = { path = "../../platform/ultar-pick" }
 # Rendering, text, search over pages (hayro, pure Rust) and the recents list.
 ultar-office = { path = "../ultar-office" }
+# Glyph outlines for the look of filled-in form fields (already in the lock file through
+# rustybuzz).
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
