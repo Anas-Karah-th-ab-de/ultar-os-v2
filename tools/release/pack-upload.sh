@@ -110,4 +110,4 @@ fi
 [ "$DIRTY" = no ] || echo "PACK-UPLOAD: note: the working tree has uncommitted changes (stated in BUILD-INFO.txt)"
 echo "PACK-UPLOAD: OK $OUT/$NAME $(stat -c %s "$OUT/$NAME") bytes sha256=$(sha256sum "$OUT/$NAME" | cut -d' ' -f1)"
 case "$KIND" in apps) WHAT='Store apps' ;; update) WHAT='System update' ;; *) WHAT='Runtime component' ;; esac
-echo "PACK-UPLOAD: upload it at https://code-craft.tech/portal/ultar-os (New build → $WHAT)"
+echo "PACK-UPLOAD: upload it at https://code-craft.tech/portal/ultar-os (New build → $WHAT) or: tools/release/portal-upload.sh upload $WHAT $OUT/$NAME \"<title>\" \"<notes>\""
