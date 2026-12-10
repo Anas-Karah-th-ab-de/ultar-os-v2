@@ -1,0 +1,52 @@
+/* Shared by the animations in this folder: fonts, stage, captions, laptop, dialogs, end card. */
+@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Regular.ttf);font-weight:400}
+@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Medium.ttf);font-weight:500}
+@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:U;src:url(../../../../assets/fonts/NotoSans-Bold.ttf);font-weight:700}
+@font-face{font-family:UA;src:url(../../../../assets/fonts/NotoSansArabic-Regular.ttf);font-weight:400 500}
+@font-face{font-family:UA;src:url(../../../../assets/fonts/NotoSansArabic-Bold.ttf);font-weight:600 700}
+@font-face{font-family:UM;src:url(../../../../assets/fonts/NotoSansMono-Bold.ttf);font-weight:700}
+html,body{margin:0;background:#0B0D12}
+#st{position:relative;width:1280px;height:720px;overflow:hidden;font-family:U,UA,sans-serif;color:#ECEDEF;
+  background:radial-gradient(900px 500px at 50% 115%,rgba(201,162,39,.16),transparent 70%),#0B0D12}
+.a{position:absolute;box-sizing:border-box}
+.cap{left:0;right:0;text-align:center}
+.cap h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.01em}
+.cap h1 b{color:#E6C65A;font-weight:700;margin-inline-end:.35em}
+.cap p{margin:6px 0 0;font-size:19px;color:#9AA0AC}
+/* devices */
+.bezel{background:#161A23;border:1px solid #2B3142;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.scr{overflow:hidden;background:#0E1117}
+.base{background:linear-gradient(#232836,#151922);border-radius:0 0 18px 18px}
+.wall{inset:0;background:radial-gradient(420px 260px at 50% 45%,rgba(201,162,39,.10),transparent 70%),#0E1117}
+.bar{left:0;right:0;bottom:0;height:24px;background:rgba(18,21,28,.96);border-top:1px solid #232836;display:flex;align-items:center;justify-content:center;gap:7px}
+.bar i{width:12px;height:12px;border-radius:3px;background:#2E3546}
+.bar i.g{background:#C9A227}
+.bar span{position:absolute;inset-inline-end:10px;font-size:9px;color:#9AA0AC}
+.dlg{background:#151922;border:1px solid #2B3142;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:14px 16px}
+.dlg h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.dlg p{margin:0;font-size:10.5px;line-height:1.55;color:#9AA0AC}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.btn{font-size:11px;font-weight:600;border-radius:7px;padding:5px 12px;border:1px solid #3A4152;color:#ECEDEF}
+.btn.y{background:#D4A72C;border-color:#D4A72C;color:#14120A}
+.file{display:flex;gap:10px;align-items:center;border:1px solid #2B3142;border-radius:8px;padding:8px 10px;margin-top:10px;background:#11141B}
+.doc{width:18px;height:22px;border:1.5px solid #9AA0AC;border-radius:3px;flex:none;position:relative}
+.doc:after{content:"";position:absolute;left:3px;right:3px;top:6px;height:7px;border-top:1.5px solid #9AA0AC;border-bottom:1.5px solid #9AA0AC}
+.file b{display:block;font-size:12px;font-weight:600}
+.file small{font-size:9.5px;color:#9AA0AC}
+.badges{display:flex;gap:6px;margin-top:9px}
+.bdg{font-size:9px;color:#7FD1A0;border:1px solid rgba(127,209,160,.55);border-radius:20px;padding:1px 8px}
+.sys{font-size:9px;color:#7E8594;margin-top:8px}
+.ok{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:40px;text-align:center;font-size:13px;font-weight:600}
+.ok i{width:46px;height:46px;border-radius:50%;border:2px solid #7FD1A0;position:relative}
+.ok i:after{content:"";position:absolute;left:14px;top:10px;width:10px;height:18px;border:solid #7FD1A0;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid #3A4152;border-top-color:#E6C65A;flex:none}
+.tick{width:12px;height:12px;border-radius:50%;background:#7FD1A0;flex:none}
+.tag{font-size:12px;color:#E6C65A;text-align:center;white-space:nowrap}
+.end{left:0;right:0;text-align:center}
+.end img{height:64px;margin:0 auto 14px;display:block}
+.end h2{margin:0;font-size:40px;font-weight:700}
+.chips{display:flex;gap:10px;justify-content:center;margin:22px 0 0}
+.chips span{font-size:16px;border:1px solid #3A4152;border-radius:22px;padding:6px 16px;background:#12151C}
+.end p{margin:26px auto 0;font-size:14.5px;color:#9AA0AC;max-width:900px}
+.end .url{margin-top:10px;font-size:16px;color:#E6C65A}

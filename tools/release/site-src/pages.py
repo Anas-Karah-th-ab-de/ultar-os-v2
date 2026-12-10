@@ -12,7 +12,7 @@ Rules for this file (owner, 2026-11-28):
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
 
-ASSET_VERSION = "094"
+ASSET_VERSION = "095"
 
 
 def L(ar, en, de):
@@ -439,7 +439,10 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
         "h": L("مساعد يفكّر على جهازك", "A helper that thinks on your device", "Ein Helfer, der auf Ihrem Gerät denkt"),
         "ps": [L("اطلب بكلماتك – «افتح الملفات»، «أطفئ البلوتوث»، «تابع هذا على الحاسوب» – والمساعد ينفّذ عبر النظام بصلاحيات ضيقة. كل خطوة مرئية، وما هو خطير يحتاج إلى تأكيدك. وهو مطفأ حتى تشغّله أنت.",
                  "Ask in your own words – “open Files”, “turn Bluetooth off”, “continue this on the computer” – and the helper acts through the system with narrow rights. Every step is visible, and anything dangerous needs your confirmation. It stays off until you switch it on.",
-                 "Bitten Sie in eigenen Worten – „Dateien öffnen“, „Bluetooth aus“, „hier am Rechner weitermachen“ – und der Helfer handelt über das System mit engen Rechten. Jeder Schritt ist sichtbar, Gefährliches braucht Ihre Bestätigung. Er bleibt aus, bis Sie ihn einschalten.")],
+                 "Bitten Sie in eigenen Worten – „Dateien öffnen“, „Bluetooth aus“, „hier am Rechner weitermachen“ – und der Helfer handelt über das System mit engen Rechten. Jeder Schritt ist sichtbar, Gefährliches braucht Ihre Bestätigung. Er bleibt aus, bis Sie ihn einschalten."),
+               L("ويبني أيضاً: من جملة واحدة إجراءً تلقائياً، ومن جدول مخططاً لتطبيق – [الورشة](/assistant/#werkstatt).",
+                 "It builds, too: a flow from one sentence, the plan of an app from a spreadsheet – [the workshop](/assistant/#werkstatt).",
+                 "Und er baut: aus einem Satz einen Ablauf, aus einer Tabelle den Plan einer App – [die Werkstatt](/assistant/#werkstatt).")],
         "aside": ("ladder", [
             (L("نموذج على جهازك", "A model on your device", "Ein Modell auf Ihrem Gerät"), L("أفضل خيار: لا شيء يغادر الجهاز.", "The best choice: nothing leaves the device.", "Die beste Wahl: nichts verlässt das Gerät.")),
             (L("نموذج من جهاز مقترن", "A model of a paired device", "Ein Modell eines gekoppelten Geräts"), L("عبر المجموعة المشفّرة، إن سمح الجهاز بذلك.", "Through the encrypted mesh, if that device allows it.", "Über den verschlüsselten Verbund, wenn das Gerät es erlaubt.")),
@@ -837,14 +840,42 @@ page("assistant", "products", L("المساعد", "The helper", "Der Helfer"),
              "body": [("svg", "helper", None),
                       ("gal", [("helper", L("لوحة المساعد: كل خطوة بحالتها، والخطير ينتظر موافقتك", "The helper sheet: every step with its state, dangerous ones wait for you", "Das Helfer-Blatt: jeder Schritt mit seinem Zustand, Gefährliches wartet auf Sie"), "lab"),
                                ("assistant-set", L("الإعدادات ← المساعد: ما يُسمح للمساعد", "Settings → Assistant: what the helper may do", "Einstellungen → Helfer: was der Helfer darf"), "lab")])]}),
-    ("sec", {"alt": True, "h": L("تحت سيطرتك دائماً", "Always under your control", "Immer unter Ihrer Kontrolle"), "body": [("checks", [
+    ("sec", {"alt": True, "id": "werkstatt", "h": L("الورشة: المساعد يبني", "The workshop: the helper builds", "Die Werkstatt: der Helfer baut"),
+             "lead": L("قل ما تحتاجه – فيركّبه المساعد مما يستطيعه النظام أصلاً، ويبقى كل شيء على جهازك.",
+                       "Say what you need – the helper puts it together from what the system can already do, and everything stays on your device.",
+                       "Sagen Sie, was Sie brauchen – der Helfer setzt es aus dem zusammen, was das System schon kann, und alles bleibt auf Ihrem Gerät."),
+             "body": [("video", "werkstatt", L("كرسم متحرك: إجراء تلقائي من جملة واحدة، ثم يصبح جدول مخططاً لتطبيق. النصوص هي نصوص النظام وعُدّة البناء؛ الإجراءات التلقائية وعُدّة البناء عملت على الجهاز في 3 ديسمبر 2026، ونافذة التطبيق وعُدّة البناء داخل المساعد قيد العمل.",
+                                                "As an animation: a flow from one sentence, then a spreadsheet becomes the plan of an app. The texts are those of the system and the kit; flows and the kit ran on the device on 3 December 2026, the app window and the kit inside the helper are in progress.",
+                                                "Als Animation: ein Ablauf aus einem Satz, dann wird aus einer Tabelle der Plan einer App. Die Texte sind die des Systems und des Baukastens; Abläufe und Baukasten liefen am 03.12.2026 am Gerät, das App-Fenster und der Baukasten im Helfer sind in Arbeit."), "dev"),
+                      ("cards", [
+        {"h": L("إجراءات تلقائية من جملة", "Flows from one sentence", "Abläufe aus einem Satz"),
+         "p": L("«كل صباح الساعة 7:30 …» يصبح إجراءً تلقائياً بخطوات ثابتة – يومياً في وقت محدد أو عند الطلب. يتكوّن فقط من أدوات المساعد، وما يحتاج إلى تأكيدك يُسأل عنه في كل تشغيل. {{dev}}",
+                "“Every morning at 7:30 …” becomes a flow with fixed steps – daily at a set time or when you ask. It is made only of the helper's own tools, and whatever needs your confirmation is asked at every run. {{dev}}",
+                "„Jeden Morgen um 7:30 …“ wird ein Ablauf mit festen Schritten – täglich zur Uhrzeit oder auf Zuruf. Er besteht nur aus Werkzeugen des Helfers, und was Sie bestätigen müssen, fragt das System bei jedem Lauf. {{dev}}")},
+        {"h": L("تطبيقات من الجداول", "Apps from spreadsheets", "Apps aus Tabellen"),
+         "p": L("تقرأ عُدّة البناء قائمة Excel أو CSV، وتتعرّف على أنواع الحقول وحقول المخزون بالعربية والإنجليزية والألمانية، وتخطّط النظرة العامة والإدخال والبحث – مع مستندات PDF وExcel. {{dev}}",
+                "The kit reads an Excel or CSV list, recognises field types and stock fields in Arabic, English and German, and plans overview, entry and search – with PDF and Excel documents. {{dev}}",
+                "Der Baukasten liest eine Excel- oder CSV-Liste, erkennt Feldarten und Lagerfelder auf Arabisch, Englisch und Deutsch und plant Übersicht, Erfassen und Suchen – mit PDF- und Excel-Dokumenten. {{dev}}")},
+        {"h": L("قطع مختبرة بدل كود غريب", "Tested blocks, no foreign code", "Geprüfte Bausteine statt fremdem Code"),
+         "p": L("التطبيق مخطط من 28 قطعة بناء، وليس برنامجاً جديداً. القطعة المجهولة أو الحقل غير المناسب يُرفض – مع السبب بالكلمات، ليصحّحه النموذج. {{lab}}",
+                "An app is a plan made of 28 building blocks, not a new program. An unknown block or an unsuitable field is refused – with the reason in words, so the model can correct it. {{lab}}",
+                "Eine App ist ein Plan aus 28 Bausteinen, kein neues Programm. Ein unbekannter Baustein oder ein unpassendes Feld wird abgelehnt – mit dem Grund in Worten, damit das Modell nachbessert. {{lab}}")},
+    ], 3),
+                      ("h3", L("التالي", "Next", "Als Nächstes")),
+                      ("checks", [
+        L("نافذة التطبيق: شاشات المخطط كتطبيق حقيقي، مثبَّت في خليته الخاصة {{goal}}", "The app window: the screens of the plan as a real app, installed in its own cell {{goal}}", "Das App-Fenster: die Bildschirme des Plans als echte App, installiert in ihrer eigenen Zelle {{goal}}"),
+        L("عُدّة البناء كأداة للمساعد: «اصنع لي تطبيقاً من هذه القائمة» {{goal}}", "The kit as a tool of the helper: “make me an app from this list” {{goal}}", "Der Baukasten als Werkzeug des Helfers: „Mach mir aus dieser Liste eine App“ {{goal}}"),
+        L("تطبيقات مبرمجة: منطق خاص بلغة Rust، يُبنى دون شبكة في خلية بناء {{goal}}", "Programmed apps: own logic in Rust, built without network in a build cell {{goal}}", "Programmierte Apps: eigene Logik in Rust, gebaut ohne Netz in einer Bau-Zelle {{goal}}"),
+        L("إعادة البناء: يدرس المساعد تطبيق Windows ويعيد بناءه لـ Ultar {{goal}}", "Rebuilding: the helper studies a Windows app and rebuilds it for Ultar {{goal}}", "Nachbau: der Helfer studiert eine Windows-App und baut sie für Ultar nach {{goal}}"),
+    ], "no")]}),
+    ("sec", {"h": L("تحت سيطرتك دائماً", "Always under your control", "Immer unter Ihrer Kontrolle"), "body": [("checks", [
         L("مطفأ حتى تشغّله في الإعدادات ← المساعد؛ وخدمة النموذج لا تعمل إلا حينها.", "Off until you switch it on in Settings → Assistant; the model service runs only then.", "Aus, bis Sie ihn unter Einstellungen → Assistent einschalten; erst dann läuft der Modelldienst."),
         L("يتصرّف فقط عندما تطلب، وفقط بأدوات محددة؛ أداة يخترعها النموذج تُرفض ولا تُنفَّذ.", "It acts only when asked, and only with fixed tools; a tool a model invents is refused and never run.", "Er handelt nur auf Anfrage und nur mit festen Werkzeugen; ein vom Modell erfundenes Werkzeug wird abgelehnt und nie ausgeführt."),
         L("إعادة التشغيل والإطفاء وكل ما هو خطير يمرّ بحوار النظام ويحتاج إلى تأكيدك.", "Restart, power-off and anything dangerous goes through the system dialog and needs your confirmation.", "Neustart, Ausschalten und alles Gefährliche geht über den Systemdialog und braucht Ihre Bestätigung."),
         L("لوحة خاصة (Super+H) تعرض كل خطوة مع زر «توقف»، وصفحة «ما يُسمح للمساعد» مع سجلّ لكل ما فعله.", "Its own sheet (Super+H) shows every step with a “Stop” button, and the page “What the helper may do” has a log of everything it did.", "Ein eigenes Blatt (Super+H) zeigt jeden Schritt mit „Stopp“-Knopf, und die Seite „Was der Helfer darf“ führt ein Protokoll über alles."),
         L("يعمل بمستخدم خاص وبصلاحيات ضيقة عبر ناقل النظام فقط – دون صلاحيات المدير.", "It runs as its own user with narrow rights, through the system bus only – without administrator rights.", "Er läuft als eigener Benutzer mit engen Rechten, nur über den Systembus – ohne Administratorrechte."),
     ])]}),
-    ("sec", {"h": L("الحالة بصدق", "Honest status", "Ehrlicher Stand"), "body": [("status", {
+    ("sec", {"alt": True, "h": L("الحالة بصدق", "Honest status", "Ehrlicher Stand"), "body": [("status", {
         "ok": [L("الخدمة ولوحة المساعد وصفحة الصلاحيات مبنية ومختبَرة، مع المجموعة كجهازين حقيقيين في الاختبار", "The service, the helper sheet and the rights page are built and tested, together with the mesh as two devices in the test", "Dienst, Helfer-Blatt und Rechte-Seite sind gebaut und geprüft, zusammen mit dem Verbund wie auf zwei Geräten")],
         "no": [L("التحكم الصوتي «Hey KM» والتعرّف على الصوت والنطق", "Voice control “Hey KM”, speech recognition and speech output", "Sprachsteuerung „Hey KM“, Spracherkennung und Sprachausgabe"),
                L("خدمة النموذج على معالج الرسوميات (على الجهاز لم يُقَس حتى الآن إلا ببرنامج قياس) والحساب على المعالج العصبي (التعريف والواجهة البرمجية يعملان، والاستدلال لم يعمل بعد)", "The model service on the graphics chip (on the device measured only with a benchmark program so far) and computing on the neural chip (driver and interface run, inference not yet)", "Der Modelldienst auf dem Grafikchip (am Gerät bisher nur mit einem Messprogramm gemessen) und Rechnen auf dem Neuralchip (Treiber und Schnittstelle laufen, Inferenz noch nicht)"),

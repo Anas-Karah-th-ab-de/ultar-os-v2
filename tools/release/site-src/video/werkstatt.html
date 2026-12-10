@@ -1,0 +1,300 @@
+<!doctype html>
+<!--
+  The workshop animation of ultar.code-craft.tech (source of site/media/werkstatt-{ar,en,de}.mp4).
+  What it shows and why it is true (docs/WERKSTATT-PLAN.md, sections 7 and 10):
+  * a flow from one sentence: the helper's tools flow_save / flow_run (system/services/ultar-agentd,
+    flows.rs: steps are only the helper's own tools, a confirmed tool is confirmed at every run) –
+    tested on the device on 2026-12-03; the four steps are tools that exist (wifi, set_volume,
+    update_check, storage);
+  * a spreadsheet becomes the plan of an app: apps/ultar-appkit (import.rs plan_for: screens overview,
+    entry, search; documents stock PDF, list PDF, sheet) – tested on the device on 2026-12-03; the app
+    window and the kit as a tool of the helper are missing and say so;
+  * the goals: section 3 (W2 window, W3 programmed apps) and section 12 (W5 rebuild) – plan, no code.
+  The helper sheet uses the strings of platform/ultar-desktop (desk.helper.*), the plan those of ultar-appkit
+  (appkit.screen.*, appkit.doc.*); the value tile and the in/out buttons name the parts stock_value,
+  stock_in and stock_out.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ultar OS – Werkstatt</title>
+<link rel="stylesheet" href="common.css">
+<style>
+/* the helper sheet inside the laptop */
+.hs{background:#141820;border-inline-start:1px solid #2B3142;padding:10px 11px;display:flex;flex-direction:column;gap:7px}
+.hs .hd{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+.hs .hd .btn{margin-inline-start:auto;font-size:9px;padding:2px 8px}
+.chip{align-self:flex-start;font-size:8.5px;color:#7FD1A0;border:1px solid rgba(127,209,160,.55);border-radius:20px;padding:1px 7px}
+.fld{display:flex;gap:6px;align-items:center}
+.fld .in{flex:1;min-width:0;height:24px;border:1px solid #D4A72C;border-radius:7px;display:flex;align-items:center;justify-content:flex-end;overflow:hidden;padding:0 7px;font-size:9.5px;white-space:nowrap}
+.fld .in.ph{justify-content:flex-start;color:#7E8594;border-color:#3A4152}
+.fld .btn{font-size:9px;padding:4px 8px}
+.modes{display:flex;gap:4px;font-size:8.5px;color:#9AA0AC}
+.modes span{padding:2px 7px;border-radius:6px}
+.modes span.on{background:#1F2430;color:#ECEDEF}
+.empty{font-size:9px;color:#9AA0AC;line-height:1.55}
+.req{font-size:11px;font-weight:600;line-height:1.45}
+.step{display:flex;align-items:center;gap:6px;font-size:10px}
+.step b{font-weight:600}
+.step small{color:#9AA0AC;font-size:9px}
+.st{margin-inline-start:auto;font-size:8.5px;color:#7FD1A0;border:1px solid rgba(127,209,160,.6);border-radius:12px;padding:0 7px}
+.ans{font-size:10px;color:#C9CDD6;line-height:1.5}
+.think{display:flex;align-items:center;gap:6px;font-size:9.5px;color:#9AA0AC}
+.caret{display:inline-block;width:1px;height:11px;background:#E6C65A;margin-inline-start:1px;vertical-align:-1px}
+/* cards on the stage */
+.cardx{background:#12151C;border:1px solid #2B3142;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.5);padding:16px 18px}
+.cardx .lbl{font-size:12px;color:#9AA0AC}
+.cardx h3{margin:2px 0 0;font-size:22px;font-weight:700}
+.when{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:#E6C65A;border:1px solid rgba(201,162,39,.7);border-radius:20px;padding:2px 11px;direction:ltr}
+.fsteps{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.fs{display:flex;align-items:center;gap:10px;border:1px solid #232836;border-radius:10px;padding:7px 10px;font-size:13.5px;background:#151922}
+.fs .n{width:22px;height:22px;border-radius:50%;border:1px solid #3A4152;display:flex;align-items:center;justify-content:center;font-size:11px;color:#9AA0AC;flex:none}
+.fs .ar{font-size:11px;color:#9AA0AC;border:1px solid #2B3142;border-radius:12px;padding:0 8px;flex:none}
+.fs .ok2{margin-inline-start:auto;width:18px;height:18px;border-radius:50%;background:#7FD1A0;color:#0B0D12;display:flex;align-items:center;justify-content:center;flex:none}
+.foot{margin-top:12px;font-size:11.5px;color:#9AA0AC}
+.grid{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+.grid th{font-weight:600;text-align:start;color:#C9CDD6;background:#1A1F2A;padding:6px 8px;border:1px solid #262C3A}
+.grid td{padding:5px 8px;border:1px solid #262C3A;color:#C9CDD6}
+.grid td.num{text-align:end;direction:ltr;unicode-bidi:plaintext}
+.xl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.xl i{width:16px;height:16px;border-radius:3px;background:#2E7D4F;flex:none}
+.fields{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.fd{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #232836;border-radius:9px;padding:6px 9px;font-size:12.5px;background:#151922}
+.fd span{font-size:11px;color:#E6C65A;border:1px solid rgba(201,162,39,.6);border-radius:12px;padding:0 8px;white-space:nowrap}
+.screens{display:flex;gap:10px;margin-top:10px}
+.scrn{flex:1;border:1px solid #2B3142;border-radius:10px;background:#0E1117;height:214px;overflow:hidden}
+.scrn .t{font-size:12px;font-weight:600;padding:6px 8px;border-bottom:1px solid #232836}
+.scrn .b{padding:7px 8px;display:flex;flex-direction:column;gap:5px}
+.tile{border:1px solid #262C3A;border-radius:6px;padding:3px 7px;font-size:10px;color:#C9CDD6}
+.tile.low{border-color:rgba(224,138,122,.7);color:#F0B8AC}
+.bar2{height:6px;border-radius:3px;background:#262C3A}
+.inp{height:15px;border:1px solid #2B3142;border-radius:4px}
+.lab{font-size:9.5px;color:#7E8594}
+.mini{display:flex;gap:5px}
+.mini span{flex:1;font-size:10px;text-align:center;border-radius:5px;padding:2px 0;border:1px solid #3A4152}
+.mini span.y{background:#D4A72C;border-color:#D4A72C;color:#14120A;font-weight:600}
+.docs{display:flex;gap:8px;margin-top:10px}
+.dc{display:flex;align-items:center;gap:6px;border:1px solid #2B3142;border-radius:8px;padding:5px 8px;font-size:11.5px;background:#151922;white-space:nowrap}
+.dc .doc{width:12px;height:15px;border-width:1px}
+.dc .doc:after{left:2px;right:2px;top:4px;height:5px;border-width:1px}
+.wip{left:0;right:0;text-align:center}
+.wip span{display:inline-block;font-size:15px;color:#E6C65A;border:1.5px dashed rgba(201,162,39,.8);border-radius:22px;padding:6px 18px;background:#12151C}
+.goal{border:1.5px dashed #4A5266;border-radius:16px;padding:18px 20px;background:#12151C}
+.goal .tg{display:inline-block;font-size:11px;color:#9AA0AC;border:1px dashed #6B7385;border-radius:12px;padding:0 9px}
+.goal h3{margin:10px 0 6px;font-size:19px;font-weight:700}
+.goal p{margin:0;font-size:13.5px;color:#9AA0AC;line-height:1.55}
+</style>
+</head>
+<body>
+<div id="st"></div>
+<script src="common.js"></script>
+<script>
+'use strict';
+const T = {
+  de: {
+    c0: ['', 'Werkstatt', 'Sagen Sie, was Sie brauchen – der Helfer baut es auf Ihrem Gerät.'],
+    c1: ['1', 'Ein Ablauf aus einem Satz', 'Nur aus den Werkzeugen des Helfers: nichts wird übersetzt, nichts Neues wird erreichbar.'],
+    c2: ['2', 'Aus einer Tabelle wird eine App', 'Der Baukasten erkennt die Felder und plant Bildschirme und Dokumente.'],
+    c3: ['', 'Als Nächstes', 'Woran wir arbeiten – noch nicht fertig.'],
+    endT: 'Ultar OS · Werkstatt',
+    chips: ['Abläufe aus einem Satz', 'Apps aus Tabellen', 'Lokal auf Ihrem Gerät'],
+    status: 'Stand Dezember 2026: Abläufe und Baukasten am Gerät geprüft – das App-Fenster und der Baukasten im Helfer folgen.',
+    helper: 'Helfer', stop: 'Anhalten', brain: 'Lokal · auf diesem Gerät', hint: 'Schreib, was du willst, mit deinen Worten',
+    send: 'Senden', modes: ['Automatisch', 'Nur antworten', 'Erledigen'],
+    empty: 'Frag nach allem auf diesem Gerät: eine App öffnen, eine Einstellung ändern, wie voll der Akku ist. Gefährliches fragt dich vorher.',
+    thinking: 'Denkt nach …', done: 'Erledigt', apps: 'Apps', running: 'Läuft',
+    ask: 'Jeden Morgen um 7:30: WLAN an, Lautstärke 30 %, nach Updates suchen und sagen, wie voll die Platte ist.',
+    answer: 'Gespeichert: „Guten Morgen“, täglich 07:30, vier Schritte.',
+    flowLbl: 'Ablauf', flowName: 'Guten Morgen', when: 'täglich 07:30',
+    steps: [['Netz', 'WLAN an'], ['Ton', 'Lautstärke 30 %'], ['Einstellungen', 'Nach Updates suchen'], ['Speicher', 'Sagen, wie voll die Platte ist']],
+    foot: 'Was Sie bestätigen müssen, fragt das System bei jedem Lauf.',
+    file: 'Lager.xlsx', cols: ['Artikel', 'Bestand', 'Mindestbestand', 'Preis (€)'],
+    rows: [['Datteln', '40', '15', '4,90'], ['Tee', '8', '10', '3,50'], ['Kaffee', '22', '10', '7,90'], ['Honig', '12', '6', '6,40'], ['Reis', '30', '20', '2,10']],
+    fieldsT: 'Erkannte Felder', fields: [['Artikel', 'Text'], ['Bestand', 'Zahl · Lager'], ['Mindestbestand', 'Zahl · Lager'], ['Preis (€)', 'Geld']],
+    planT: 'Plan der App', screens: ['Übersicht', 'Erfassen und ändern', 'Suchen'],
+    tiles: ['Einträge: 5', 'Unter dem Mindestbestand: 1', 'Lagerwert 537,60 €'], moves: ['Zugang', 'Abgang'],
+    docs: ['Lagerübersicht · PDF', 'Liste · PDF', 'Tabelle · XLSX'],
+    wip: 'In Arbeit: das App-Fenster und der Baukasten als Werkzeug des Helfers',
+    goalTag: 'Ziel',
+    goals: [['Die App im eigenen Fenster', 'Die Bildschirme des Plans als echte App, installiert in ihrer eigenen Zelle.'],
+            ['Programmierte Apps', 'Eigene Logik in Rust, gebaut ohne Netz in einer Bau-Zelle.'],
+            ['Nachbau', 'Der Helfer studiert eine Windows-App und baut sie für Ultar nach.']]
+  },
+  en: {
+    c0: ['', 'Workshop', 'Say what you need – the helper builds it on your device.'],
+    c1: ['1', 'A flow from one sentence', 'Only from the helper\'s own tools: nothing is compiled, nothing new becomes reachable.'],
+    c2: ['2', 'A spreadsheet becomes an app', 'The kit recognises the fields and plans screens and documents.'],
+    c3: ['', 'Next', 'What we are working on – not finished yet.'],
+    endT: 'Ultar OS · Workshop',
+    chips: ['Flows from one sentence', 'Apps from spreadsheets', 'Local on your device'],
+    status: 'As of December 2026: flows and the kit tested on the device – the app window and the kit inside the helper come next.',
+    helper: 'Helper', stop: 'Stop', brain: 'Local · on this device', hint: 'Write what you want, in your own words',
+    send: 'Send', modes: ['Automatic', 'Answer only', 'Do it'],
+    empty: 'Ask for anything on this device: open an app, change a setting, how full the battery is. Anything dangerous asks you first.',
+    thinking: 'Thinking…', done: 'Done', apps: 'Apps', running: 'Running',
+    ask: 'Every morning at 7:30: Wi-Fi on, volume 30%, check for updates and tell me how full the disk is.',
+    answer: 'Saved: “Good morning”, daily 07:30, four steps.',
+    flowLbl: 'Flow', flowName: 'Good morning', when: 'daily 07:30',
+    steps: [['Network', 'Wi-Fi on'], ['Sound', 'Volume 30%'], ['Settings', 'Check for updates'], ['Storage', 'Tell how full the disk is']],
+    foot: 'Whatever you must confirm, the system asks at every run.',
+    file: 'Stock.xlsx', cols: ['Item', 'Stock', 'Minimum stock', 'Price (€)'],
+    rows: [['Dates', '40', '15', '4.90'], ['Tea', '8', '10', '3.50'], ['Coffee', '22', '10', '7.90'], ['Honey', '12', '6', '6.40'], ['Rice', '30', '20', '2.10']],
+    fieldsT: 'Fields recognised', fields: [['Item', 'Text'], ['Stock', 'Number · stock'], ['Minimum stock', 'Number · stock'], ['Price (€)', 'Money']],
+    planT: 'Plan of the app', screens: ['Overview', 'Add and change', 'Search'],
+    tiles: ['Entries: 5', 'Below the minimum: 1', 'Stock value €537.60'], moves: ['Stock in', 'Stock out'],
+    docs: ['Stock overview · PDF', 'List · PDF', 'Spreadsheet · XLSX'],
+    wip: 'In progress: the app window, and the kit as a tool of the helper',
+    goalTag: 'Goal',
+    goals: [['The app in its own window', 'The screens of the plan as a real app, installed in its own cell.'],
+            ['Programmed apps', 'Own logic in Rust, built without network in a build cell.'],
+            ['Rebuild', 'The helper studies a Windows app and rebuilds it for Ultar.']]
+  },
+  ar: {
+    c0: ['', 'الورشة', 'قل ما تحتاجه – والمساعد يبنيه على جهازك.'],
+    c1: ['1', 'إجراء تلقائي من جملة واحدة', 'من أدوات المساعد وحدها: لا يُترجَم شيء، ولا يصبح شيء جديد في المتناول.'],
+    c2: ['2', 'من جدول إلى تطبيق', 'تتعرّف عُدّة البناء على الحقول وتخطط الشاشات والمستندات.'],
+    c3: ['', 'الخطوة التالية', 'ما نعمل عليه – ولم يكتمل بعد.'],
+    endT: 'Ultar OS · الورشة',
+    chips: ['إجراءات من جملة واحدة', 'تطبيقات من الجداول', 'محلياً على جهازك'],
+    status: 'الحال في ديسمبر 2026: الإجراءات التلقائية وعُدّة البناء مختبَرة على الجهاز – ونافذة التطبيق وعُدّة البناء داخل المساعد هي التالية.',
+    helper: 'المساعد', stop: 'إيقاف', brain: 'محليًا · على هذا الجهاز', hint: 'اكتب ما تريد، بكلماتك',
+    send: 'إرسال', modes: ['تلقائي', 'إجابة فقط', 'نفّذ'],
+    empty: 'اطلب أي شيء على هذا الجهاز: فتح تطبيق، تغيير إعداد، معرفة شحن البطارية. ما هو خطِر يسألك عنه أولاً.',
+    thinking: 'يفكّر…', done: 'تمّ', apps: 'التطبيقات', running: 'يعمل الآن',
+    ask: 'كل صباح الساعة 7:30: شغّل Wi-Fi، الصوت 30%، ابحث عن تحديثات، وأخبرني كم امتلأ القرص.',
+    answer: 'حُفظ: «صباح الخير»، يومياً 07:30، أربع خطوات.',
+    flowLbl: 'إجراء تلقائي', flowName: 'صباح الخير', when: '07:30 يومياً',
+    steps: [['الشبكة', 'تشغيل Wi-Fi'], ['الصوت', 'مستوى الصوت 30%'], ['الإعدادات', 'البحث عن تحديثات'], ['التخزين', 'كم امتلأ القرص']],
+    foot: 'ما يحتاج إلى تأكيدك يسألك عنه النظام في كل تشغيل.',
+    file: 'المخزون.xlsx', cols: ['الصنف', 'المخزون', 'الحد الأدنى', 'السعر (€)'],
+    rows: [['تمر', '40', '15', '4.90'], ['شاي', '8', '10', '3.50'], ['قهوة', '22', '10', '7.90'], ['عسل', '12', '6', '6.40'], ['أرز', '30', '20', '2.10']],
+    fieldsT: 'الحقول المكتشفة', fields: [['الصنف', 'نص'], ['المخزون', 'رقم · مخزون'], ['الحد الأدنى', 'رقم · مخزون'], ['السعر (€)', 'مال']],
+    planT: 'مخطط التطبيق', screens: ['نظرة عامة', 'إضافة وتعديل', 'بحث'],
+    tiles: ['عدد الإدخالات: 5', 'تحت الحد الأدنى: 1', 'قيمة المخزون 537.60 €'], moves: ['إدخال', 'إخراج'],
+    docs: ['نظرة عامة على المخزون · PDF', 'قائمة · PDF', 'جدول · XLSX'],
+    wip: 'قيد العمل: نافذة التطبيق، وعُدّة البناء كأداة للمساعد',
+    goalTag: 'هدف',
+    goals: [['التطبيق في نافذته', 'شاشات المخطط كتطبيق حقيقي، مثبَّت في خليته الخاصة.'],
+            ['تطبيقات مبرمجة', 'منطق خاص بلغة Rust، يُبنى دون شبكة في خلية بناء.'],
+            ['إعادة البناء', 'يدرس المساعد تطبيق Windows ويعيد بناءه لـ Ultar.']]
+  }
+};
+const S = T[LANG];
+const DUR = 33;
+const caps = ['c0', 'c1', 'c2', 'c3'].map(k => caption(S[k]));
+
+// ---- scene 1: the laptop with the helper sheet, and the flow it keeps
+const LX = 84, LY = 190, LW = 600, LH = 375, HW = 262;
+const { whole: lap, screen: lscr } = laptop(LX, LY, LW, LH);
+const hs = el(lscr, 'hs', `<div class="hd"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 3h10v6H6l-3 3V9H2z" fill="none" stroke="#ECEDEF" stroke-width="1.3"/></svg>${esc(S.helper)}<span class="btn">${esc(S.stop)}</span></div>
+  <span class="chip">${esc(S.brain)}</span>
+  <div class="fld"><div class="in ph" id="in">${esc(S.hint)}</div><span class="btn y" id="send">${esc(S.send)}</span></div>
+  <div class="modes">${S.modes.map((m, i) => `<span${i === 0 ? ' class="on"' : ''}>${esc(m)}</span>`).join('')}</div>
+  <div style="position:relative;flex:1">
+    <div class="a empty" id="empty" style="inset:4px 0 auto 0">${esc(S.empty)}</div>
+    <div class="a think" id="think" style="inset:4px 0 auto 0"><span class="spin"></span>${esc(S.thinking)}</div>
+    <div class="a" id="res" style="inset:4px 0 auto 0;display:flex;flex-direction:column;gap:7px">
+      <div class="req">${esc(S.ask)}</div>
+      <div class="step"><span style="color:#7FD1A0">${CHECK}</span><b>${esc(S.apps)}</b><small>${esc(S.flowName)}</small><span class="st">${esc(S.done)}</span></div>
+      <div class="ans">${esc(S.answer)}</div>
+    </div>
+  </div>`, LW - HW, 0, HW, LH - 24, LW);
+{ const free = (LW - HW) / 2, logo = lscr.querySelector('.wall img');
+  logo.style.left = (RTL ? LW - free : free) + 'px'; }
+const inp = hs.querySelector('#in'), think = hs.querySelector('#think'), res = hs.querySelector('#res'), empty = hs.querySelector('#empty');
+
+const CX = 772, CY = 188, CW = 456;
+const flow = el(st, 'cardx', `<div class="lbl">${esc(S.flowLbl)}</div><h3>${esc(S.flowName)}</h3>
+  <span class="when"><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="#E6C65A" stroke-width="1.2"/><path d="M6 3v3l2 1.4" stroke="#E6C65A" stroke-width="1.2" fill="none"/></svg>${esc(S.when)}</span>
+  <div class="fsteps">${S.steps.map((s, i) => `<div class="fs"><span class="n">${i + 1}</span><span class="ar">${esc(s[0])}</span>${esc(s[1])}<span class="ok2">${CHECK}</span></div>`).join('')}</div>
+  <div class="foot">${esc(S.foot)}</div>`, CX, CY, CW);
+const fsteps = flow.querySelectorAll('.fs'), oks = flow.querySelectorAll('.ok2');
+const svgNS = 'http://www.w3.org/2000/svg';
+const svg = document.createElementNS(svgNS, 'svg');
+svg.setAttribute('width', W); svg.setAttribute('height', 720);
+Object.assign(svg.style, { position: 'absolute', left: '0', top: '0' });
+st.appendChild(svg);
+const line = (x1, y1, x2, y2) => { const e = document.createElementNS(svgNS, 'path');
+  e.setAttribute('d', `M${X(x1)} ${y1} L${X(x2)} ${y2}`); e.setAttribute('stroke', '#C9A227'); e.setAttribute('stroke-width', '2.5');
+  e.setAttribute('fill', 'none'); e.setAttribute('stroke-linecap', 'round'); svg.appendChild(e); return [e, e.getTotalLength()]; };
+const [l1, l1n] = line(LX + LW + 14, 350, CX - 10, 350);
+
+// ---- scene 2: a spreadsheet becomes the plan of an app
+const sheet = el(st, 'cardx', `<div class="xl"><i></i>${esc(S.file)}</div>
+  <table class="grid"><tr>${S.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>
+  ${S.rows.map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="num"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`, 40, 204, 380);
+const fieldsCard = el(st, 'cardx', `<div class="lbl">${esc(S.fieldsT)}</div>
+  <div class="fields">${S.fields.map(f => `<div class="fd">${esc(f[0])}<span>${esc(f[1])}</span></div>`).join('')}</div>`, 456, 204, 232);
+const fds = fieldsCard.querySelectorAll('.fd');
+const tiles = S.tiles.map((x, i) => `<div class="tile${i === 1 ? ' low' : ''}">${esc(x)}</div>`).join('');
+const plan = el(st, 'cardx', `<div class="lbl">${esc(S.planT)}</div>
+  <div class="screens">
+    <div class="scrn"><div class="t">${esc(S.screens[0])}</div><div class="b">${tiles}<div class="inp"></div><div class="bar2"></div><div class="bar2" style="width:80%"></div></div></div>
+    <div class="scrn"><div class="t">${esc(S.screens[1])}</div><div class="b"><div class="lab">${esc(S.cols[0])}</div><div class="inp"></div><div class="lab">${esc(S.cols[1])}</div><div class="inp"></div><div class="lab">${esc(S.cols[3])}</div><div class="inp"></div>
+      <div class="mini"><span class="y">${esc(S.moves[0])}</span><span>${esc(S.moves[1])}</span></div></div></div>
+    <div class="scrn"><div class="t">${esc(S.screens[2])}</div><div class="b"><div class="inp"></div><div class="bar2"></div><div class="bar2" style="width:70%"></div><div class="bar2" style="width:85%"></div>
+      <div class="tile" style="margin-top:4px"><b>${esc(S.rows[1][0])}</b> · ${esc(S.cols[1])} ${esc(S.rows[1][1])}</div></div></div>
+  </div>
+  <div class="docs">${S.docs.map(d => `<span class="dc"><span class="doc"></span>${esc(d)}</span>`).join('')}</div>`, 724, 188, 516);
+const scrns = plan.querySelectorAll('.scrn'), dcs = plan.querySelectorAll('.dc');
+const [l2, l2n] = line(426, 336, 450, 336);
+const [l3, l3n] = line(694, 336, 718, 336);
+const wip = el(st, 'wip', `<span>${esc(S.wip)}</span>`);
+wip.style.top = '590px';
+
+// ---- scene 3: goals
+const goals = S.goals.map((g, i) => el(st, 'goal', `<span class="tg">${esc(S.goalTag)}</span><h3>${esc(g[0])}</h3><p>${esc(g[1])}</p>`, 50 + i * 410, 280, 370));
+
+const end = endCard(S.endT, S.chips, S.status);
+
+// ---- timeline
+window.DUR = DUR;
+window.render = function (t) {
+  showCaptions(caps, [[0, 3.0], [3.0, 13.3], [13.3, 23.7], [23.7, 28.6]], t);
+
+  // scene 1
+  set(lap, p(t, .2, 1.2) * (1 - p(t, 13.2, 13.7)), `translateY(${(1 - p(t, .2, 1.2)) * 40}px)`);
+  set(hs, 1);
+  const typed = Math.floor(S.ask.length * lin(t, 3.4, 6.3));
+  if (t < 3.4) { inp.className = 'in ph'; inp.textContent = S.hint; }
+  else if (t < 6.7) { inp.className = 'in'; inp.innerHTML = `<span>${esc(S.ask.slice(0, typed))}<i class="caret"></i></span>`; }
+  else { inp.className = 'in ph'; inp.textContent = S.hint; }
+  document.getElementById('send').style.transform = `scale(${t > 6.5 && t < 6.7 ? .9 : 1})`;
+  set(empty, 1 - p(t, 6.6, 6.8));
+  set(think, win(t, 6.7, 7.7, .15));
+  think.querySelector('.spin').style.transform = `rotate(${t * 360}deg)`;
+  set(res, p(t, 7.6, 8.0));
+  l1.style.opacity = win(t, 8.2, 13.3, .3) ? 1 : 0;
+  l1.style.strokeDasharray = t < 8.9 ? `${l1n * p(t, 8.2, 8.9)} ${l1n}` : '7 7';
+  if (t >= 8.9) l1.style.strokeDashoffset = -(t * 30);
+  l1.style.opacity = 1 - p(t, 13.0, 13.4);
+  if (t < 8.2) l1.style.opacity = 0;
+  set(flow, win(t, 8.5, 13.4, .35), `scale(${.95 + .05 * p(t, 8.5, 8.9)})`);
+  fsteps.forEach((s, i) => set(s, p(t, 9.0 + i * .3, 9.3 + i * .3), `translateY(${(1 - p(t, 9.0 + i * .3, 9.3 + i * .3)) * 8}px)`));
+  // a run: the clock chip pulses, then every step is ticked
+  flow.querySelector('.when').style.boxShadow = `0 0 ${18 * win(t, 10.6, 11.4, .3)}px rgba(230,198,90,.6)`;
+  oks.forEach((o, i) => set(o, p(t, 11.2 + i * .4, 11.4 + i * .4), `scale(${.5 + .5 * p(t, 11.2 + i * .4, 11.4 + i * .4)})`));
+  fsteps.forEach((s, i) => s.style.borderColor = (t > 11.0 + i * .4 && t < 11.4 + i * .4) ? '#C9A227' : '#232836');
+
+  // scene 2
+  set(sheet, win(t, 13.8, 23.6, .4), `translateY(${(1 - p(t, 13.8, 14.2)) * 12}px)`);
+  for (const [ln, n, a] of [[l2, l2n, 14.7], [l3, l3n, 17.0]]) {
+    ln.style.opacity = t >= a ? 1 - p(t, 23.2, 23.6) : 0;
+    ln.style.strokeDasharray = `${n * p(t, a, a + .4)} ${n}`;
+  }
+  set(fieldsCard, win(t, 14.8, 23.6, .3));
+  fds.forEach((f, i) => set(f, p(t, 15.1 + i * .4, 15.4 + i * .4), `translateX(${(1 - p(t, 15.1 + i * .4, 15.4 + i * .4)) * (RTL ? 10 : -10)}px)`));
+  set(plan, win(t, 17.2, 23.6, .3));
+  scrns.forEach((s, i) => set(s, p(t, 17.5 + i * .55, 17.9 + i * .55), `translateY(${(1 - p(t, 17.5 + i * .55, 17.9 + i * .55)) * 14}px)`));
+  dcs.forEach((d, i) => set(d, p(t, 19.6 + i * .3, 19.9 + i * .3), `scale(${.8 + .2 * p(t, 19.6 + i * .3, 19.9 + i * .3)})`));
+  set(wip, win(t, 20.9, 23.6, .35));
+
+  // scene 3 and the end card
+  goals.forEach((g, i) => set(g, win(t, 24.0 + i * .45, 28.6, .35), `translateY(${(1 - p(t, 24.0 + i * .45, 24.4 + i * .45)) * 14}px)`));
+  set(end, p(t, 28.8, 29.5), `translateY(${(1 - p(t, 28.8, 29.5)) * 16}px)`);
+};
+window.POSTER = 12.0;            // the helper sheet with the request, and the flow being run
+start();
+</script>
+</body>
+</html>

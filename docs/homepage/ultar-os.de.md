@@ -27,6 +27,8 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
   Rückfall (A/B-Test mit 58 Prüfungen).
 - **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten; Senden,
   Löschen und Zahlen fragt das System im eigenen Fenster. Am Gerät noch nicht geprüft.
+- **Eine Werkstatt: der Helfer baut** (am Gerät im Test, 03.12.2026). Aus einem Satz wird ein Ablauf, aus einer Excel- oder
+  CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
 - **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
   6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
 - **Ruhig im Leerlauf** (am Gerät, 05.12.2026). Der Kern ruht rund 97 % der Zeit über 16 Kerne.
@@ -81,6 +83,8 @@ Noch offen: unabhängige Sicherheitsprüfung von außen und die Abnahme auf echt
   (Start, Leerlauf, Speicher, Bildzeit) ist Teil der Hardware-Prüfung; bis dahin behaupten wir es nicht.
 - 100 Token/s mit einem 35B-Sprachmodell auf dem Beelink.
 - Sprachsteuerung „Hey KM“, Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.
+- Werkstatt: Apps im eigenen Fenster, der Baukasten als Werkzeug des Helfers, programmierte Apps und der Nachbau
+  einer Windows-App.
 - Unabhängige Sicherheitsprüfung, Ausgaben mit offline verwahrtem Wurzelschlüssel.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech
