@@ -30,6 +30,12 @@ pub struct FakePort {
     pub fail_next: Option<PortError>,
     pub log: Vec<LogEntry>,
     pub next_id: u32,
+    /// How calls ring, as the call service keeps it.
+    pub prefs: ultar_bus::messages::call::PhonePrefs,
+    /// The blocked numbers, as the call service keeps them.
+    pub blocked: Vec<String>,
+    /// The ring settings cannot be asked.
+    pub ring_down: bool,
 }
 
 impl CallPort for FakePort {
@@ -38,6 +44,12 @@ impl CallPort for FakePort {
             return Err(e);
         }
         let dial = matches!(request, Request::Dial(_));
+        match &request {
+            Request::SetPrefs(p) => self.prefs = p.prefs,
+            Request::Block(b) if b.on => self.blocked.push(b.number.clone()),
+            Request::Block(b) => self.blocked.retain(|n| *n != b.number),
+            _ => {}
+        }
         self.sent.push(request);
         if dial {
             self.next_id += 1;
@@ -53,6 +65,15 @@ impl CallPort for FakePort {
             .filter(|e| !missed_only || e.missed)
             .cloned()
             .collect())
+    }
+
+    fn ring_settings(
+        &mut self,
+    ) -> Result<(ultar_bus::messages::call::PhonePrefs, Vec<String>), PortError> {
+        if self.ring_down {
+            return Err(PortError::Unreachable);
+        }
+        Ok((self.prefs, self.blocked.clone()))
     }
 }
 

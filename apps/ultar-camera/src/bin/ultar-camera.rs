@@ -5,7 +5,8 @@
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--node` (the camera service's socket) to
 //! `$ULTAR_CAMERA` (the launcher names it there), `--bus` to `$ULTAR_BUS_SOCKET`. With a bus the
-//! app asks the camera service to be there (`camera.prepare`) before it connects.
+//! app asks the camera service to be there (`camera.prepare`) before it connects, and the
+//! gallery opens a shot in Images or Media (`launcher.start`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -89,6 +90,31 @@ fn prepare(bus: Option<&std::path::Path>) {
     }
 }
 
+/// Asks the launcher to start `app` with the shot `uri` (on a thread of its own: the launcher
+/// answers when the app is ready, the camera keeps showing its picture meanwhile).
+fn open_shot(bus: Option<&std::path::Path>, app: &'static str, uri: String) {
+    use ultar_bus::messages::launcher::{Role, Start};
+    use ultar_bus::{Client, ClientOptions};
+    let Some(bus) = bus.map(std::path::Path::to_path_buf) else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("camera-open".into())
+        .spawn(move || {
+            if let Ok(client) = Client::connect(&bus, ClientOptions::named(APP_ID)) {
+                let start = Start {
+                    app: app.to_owned(),
+                    role: Role::Ui,
+                    activation_token: None,
+                    uri: Some(uri),
+                    new_window: false,
+                };
+                let _ = client.call(&start, Duration::from_secs(20));
+                client.close();
+            }
+        });
+}
+
 /// The window and the app in it (their trees are swapped in and out around every turn).
 fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
     let socket = o.compositor.clone().ok_or("compositor")?;
@@ -144,8 +170,10 @@ fn run(o: Options) -> Result<(), String> {
         let wish = app.take_wish();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
-        if let Some(Wish::Copy(text)) = wish {
-            window.offer_text(text).map_err(|e| e.to_string())?;
+        match wish {
+            Some(Wish::Copy(text)) => window.offer_text(text).map_err(|e| e.to_string())?,
+            Some(Wish::Open { app, uri }) => open_shot(o.bus.as_deref(), app, uri),
+            None => {}
         }
         window.draw().map_err(|e| e.to_string())?;
     }

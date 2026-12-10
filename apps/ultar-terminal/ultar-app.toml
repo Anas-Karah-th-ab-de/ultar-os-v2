@@ -1,6 +1,6 @@
 # Ultar terminal – app manifest (docs/APP-RULES.md §3).
 id          = "terminal"
-version     = "0.8.0"
+version     = "0.9.0"
 publisher   = "km-code-craft"
 kind        = "native"
 min_os      = "2.0"
@@ -23,6 +23,9 @@ multi_window = true
 [permissions]
 # The user's places (the cell binds each at /areas/<name>); the commands work there.
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
+# Ctrl+click on a link in the output: launcher.resolve asks which app opens it, launcher.start
+# starts that app with it (v2, uri). The terminal opens nothing itself.
+bus         = ["launcher.resolve", "launcher.start"]
 network     = "none"
 background  = false
 

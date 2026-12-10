@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfDoc, PdfInfo};
+use ultar_office::pdfedit::PageMarks;
 
 /// Most pixels of one page picture (a larger zoom is drawn from a smaller picture).
 pub const MAX_PAGE_PIXELS: f32 = 4_000_000.0;
@@ -44,6 +45,8 @@ pub struct Opened {
     pub info: PdfInfo,
     pub sizes: Vec<(f32, f32)>,
     pub outline: Vec<OutlineItem>,
+    /// The form fields and notes.
+    pub marks: PageMarks,
 }
 
 /// What the window wants, most important first. A new `Want` replaces the old one.
@@ -113,7 +116,8 @@ struct Worker {
     text_order: VecDeque<usize>,
 }
 
-fn load(source: Source) -> Result<Vec<u8>, Failure> {
+/// The document's bytes (also read when the person starts changing it, `edit.rs`).
+pub(crate) fn load(source: Source) -> Result<Vec<u8>, Failure> {
     match source {
         Source::Bytes(b) => Ok((*b).clone()),
         Source::Path(path) => {
@@ -157,10 +161,12 @@ pub fn run(source: Source, password: Option<String>, rx: Receiver<Cmd>, tx: Send
     let info = doc.info();
     let sizes = (0..info.pages).map(|i| doc.page_size(i)).collect();
     let outline = catch_unwind(AssertUnwindSafe(|| doc.outline())).unwrap_or_default();
+    let marks = catch_unwind(AssertUnwindSafe(|| doc.marks())).unwrap_or_default();
     let opened = Opened {
         info,
         sizes,
         outline,
+        marks,
     };
     if tx.send(Evt::Opened(Ok(opened))).is_err() {
         return;

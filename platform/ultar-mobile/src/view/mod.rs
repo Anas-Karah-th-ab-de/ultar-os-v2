@@ -2,6 +2,7 @@
 //! operable node is returned with its [`Click`]. The whole tree is rebuilt for a new model
 //! (a few hundred nodes at most).
 
+pub mod all;
 pub mod bars;
 pub mod clock;
 pub mod home;
@@ -82,6 +83,8 @@ pub struct Built {
     pub password: Option<NodeId>,
     /// The password field of the Wi-Fi password step.
     pub wifi_password: Option<NodeId>,
+    /// The name field of an open folder.
+    pub folder_name: Option<NodeId>,
     /// Dot-matrix pictures to paint after layout: the node and the time.
     pub clocks: Vec<(NodeId, String)>,
 }
@@ -257,6 +260,8 @@ fn body_of(b: &mut Builder<'_>, root: NodeId, model: &Mobile) -> Result<(), UiEr
         Screen::Recents => recents::body(b, root, model),
         Screen::Search => search::body(b, root, model),
         Screen::Mesh => mesh::body(b, root, model),
+        Screen::Apps => all::apps(b, root, model),
+        Screen::Folder => all::folder(b, root, model),
     }
 }
 

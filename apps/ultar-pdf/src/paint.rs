@@ -6,7 +6,7 @@ use crate::app::App;
 use crate::build::PANEL_WIDTH;
 use crate::doc::DocState;
 use crate::raster::{Buf, Rgba};
-use crate::state::rect_to_px;
+use crate::state::{page_to_px, rect_to_px};
 use ultar_ui::canvas::Canvas;
 use ultar_ui::color::Color;
 use ultar_ui::tokens::ColorRole;
@@ -71,7 +71,54 @@ impl App {
             let muted = self.ui.env().palette().get(ColorRole::TextMuted);
             buf.cross(ox, oy, w, h, rgba(muted, 120));
         }
+        if self.edit.night {
+            buf.night(ox, oy, ox + w, oy + h);
+        }
         self.paint_marks(buf, page, (ox, oy));
+        self.paint_edits(buf, page, (ox, oy));
+    }
+
+    /// The fields that can be filled in (a light frame) and the strokes of a signature that
+    /// is being drawn.
+    fn paint_edits(&self, buf: &mut Buf, page: usize, (ox, oy): (i32, i32)) {
+        let Some(size) = self.doc.sizes.get(page).copied() else {
+            return;
+        };
+        let (scale, rot) = (self.view.scale, self.view.rot);
+        let accent = self.ui.env().palette().get(ColorRole::Accent);
+        let t = (self.ui.env().scale.round() as i32).max(1);
+        for f in self
+            .doc
+            .marks
+            .fields
+            .iter()
+            .filter(|f| f.page == page && !f.read_only)
+        {
+            let (l, top, r, b) = rect_to_px(
+                (f.rect[0], f.rect[1], f.rect[2], f.rect[3]),
+                size,
+                scale,
+                rot,
+            );
+            let (l, top, r, b) = (ox + l as i32, oy + top as i32, ox + r as i32, oy + b as i32);
+            buf.blend(l, top, r, b, rgba(accent, 28));
+            buf.frame(l, top, r, b, t, rgba(accent, 150));
+        }
+        let pen = (crate::edit::PEN * scale).max(1.5);
+        let ink = Rgba(0x12, 0x2E, 0x80, 255);
+        for (_, pts) in self.edit.ink.iter().filter(|(p, _)| *p == page) {
+            let px: Vec<(f32, f32)> = pts
+                .iter()
+                .map(|&p| {
+                    let (x, y) = page_to_px(p, size, scale, rot);
+                    (ox as f32 + x, oy as f32 + y)
+                })
+                .collect();
+            match px.as_slice() {
+                [one] => buf.line(*one, *one, pen, ink),
+                _ => px.windows(2).for_each(|w| buf.line(w[0], w[1], pen, ink)),
+            }
+        }
     }
 
     /// The search hits and the selection over one page.
@@ -202,6 +249,9 @@ impl App {
             buf.blend(x, y, x + tw, y + th, PAGE_WHITE);
             if let Some(img) = self.doc.thumb(page) {
                 buf.picture(x, y, tw, th, &img, crate::state::Rot::None);
+            }
+            if self.edit.night {
+                buf.night(x, y, x + tw, y + th);
             }
             let (c, t) = if page == self.view.page {
                 (accent, 3)

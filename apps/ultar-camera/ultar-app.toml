@@ -1,6 +1,6 @@
 # Ultar camera - app manifest (docs/APP-RULES.md, docs/integration/kamera-app.md).
 id          = "camera"
-version     = "0.1.0"
+version     = "0.2.0"
 publisher   = "km-code-craft"
 kind        = "native"
 min_os      = "2.0"
@@ -29,7 +29,8 @@ files       = ["media:pictures:rw", "media:videos:rw", "documents:rw"]
 # for this app (system dialog) and shows the green mark while it reads.
 devices     = ["camera"]
 # camera.prepare: wakes the camera service (and lets it ask) before the app connects.
-bus         = ["camera.prepare"]
+# launcher.start: the gallery opens a photo in Images, a video in Media (v2, uri).
+bus         = ["camera.prepare", "launcher.start"]
 network     = "none"
 background  = false
 

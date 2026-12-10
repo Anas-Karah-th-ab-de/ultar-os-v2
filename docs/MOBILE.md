@@ -36,14 +36,23 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 | Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App-Name (nie Kennung) und Anzahl (Inhalt verborgen); Entsperren; Notruf (`call.emergency`, ohne Nummer) wenn das Funknetz ihn tragen kann (`call.state`); Zeile „Verschlüsselt · Startkette geprüft“ nur wenn `security.state` beides belegt; nach oben wischen = Anmeldung |
 | Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück |
 | Statusleiste | Uhr; Schild (Warnfarbe) nur wenn `security.state` Aufmerksamkeit braucht; Netz/Mobilfunk (`modem.summary`)/WLAN/Akku; am Ende bleibt der Platz der Aufnahme-Punkte frei – die Punkte zeichnet der Compositor (`Request::SensorMarks`, Kamera grün, Mikrofon orange, Bildschirm blau) |
-| Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten; Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Wisch von der Unterkante = Zuletzt verwendet |
+| Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten, in der Reihenfolge der Person, mit **Ordnern** (Name, bis 16 Apps, höchstens 6); Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Knopf „Alle Apps“ neben den Punkten; **Langdruck** auf eine App = Menü: Öffnen, zu den Favoriten / aus den Favoriten, nach vorn / nach hinten, neuer Ordner, in einen Ordner, aus dem Ordner; Wisch von der Unterkante = Zuletzt verwendet |
 | Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü; „Wer nimmt auf“ (App-Name, nie Kennung, mit „Beenden“) und Sicherheitszeile nur bei belegtem Zustand; große Kacheln WLAN (Pfeil → **WLAN-Liste im selben Blatt**, Modell `ultar-netui`: Liste, Verbinden, Kennwort mit Fehlergrund, Trennen, Zustände laden/leer/aus/kein Adapter), mobile Daten, Verbund; runde Schalter (Bluetooth, Flugmodus, Nicht stören, **Dunkel/Hell** über `ultar-look`, Nachtlicht, Energiesparen, Standort, VPN, Taschenlampe) – nur Kacheln mit Fähigkeit; Helligkeit und Lautstärke mit Wert, nur wenn einstellbar; Mitteilungen |
 | Zuletzt verwendet | neueste zuerst, öffnen oder schließen, „Alle schließen“ |
 | Suche | Zurück, Suchfeld, passende Apps im Raster |
+| Alle Apps | jede App nach Namen (auch die in Favoriten und Ordnern), Tipp startet sie, Zurück |
 
 Gesten: von der Statusleiste nach unten = Schnelleinstellungen, auf dem Startbildschirm nach oben = Suche,
 seitlich = Seiten (Arabisch in Leserichtung). Kacheln richten sich nach der Hardware: ohne Modem keine
 mobilen Daten, ohne Bluetooth kein Bluetooth, ohne Akku kein Energiesparen.
+
+Anordnung (seit 10.12.2026, `src/model/home.rs`): die Reihenfolge, Favoriten und Ordner bleiben je Person in
+der Datei `home` im eigenen Ordner der Hülle (`--state /data/ultar/mobile`, `mobile.toml` `dirs`); einfache
+Zeilen, beim Lesen geprüft (Kennungen nicht installierter Apps werden nicht gezeigt, eine beschädigte Datei gibt die Standard-Anordnung),
+geschrieben neben die Datei und umbenannt. Entscheidung (selbst getroffen nach Sicherheit und Leistung): Verschieben
+über das Menü statt Ziehen – kein neuer Gestenweg im Compositor, ein Tipp genügt, und die Bedienung bleibt mit einem
+Finger und mit Bedienungshilfen gleich. Ziehen, „Details“ (Store) und „Entfernen“ im Menü fehlen (OFFEN-PLAN 11.15).
+Die Schnellkachel „Mobile Daten“ schaltet über `modem.set_data` (belegt in `tests/e2e.rs`).
 
 ## Woher die Daten kommen (Bus)
 
@@ -112,10 +121,10 @@ auf der sicheren Antwort. Texte unter `mobile.dialog.*` (gleicher Wortlaut wie `
 
 ## Prüfung
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (die 14 Testziele von `ultar-mobile` einzeln, 95 bestanden, 0 fehlgeschlagen)
+Stand: 10.12.2026 · geprüft gegen `main` bccfa3bb mit Zweig `claude/project-thread-6cyy4s` · Beleg: Linux (`cargo test -p ultar-mobile`: 15 Testziele, 104 bestanden, 0 fehlgeschlagen)
 
 ```bash
-cargo test -p ultar-mobile                                              # 95 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
+cargo test -p ultar-mobile                                              # 104 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
 ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildschirmfotos als PNG
 ```
 
@@ -127,6 +136,9 @@ ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildsc
 - `tests/base_apps.rs`: jede der 15 Apps des Abbilds (`tools/vm/make-vmware.sh` `APPS`) trägt im
   Raster ihren Namen (ar/en/de, nie die Kennung) und startet per Tipp über die Seiten mit der Kennung, die
   der Launcher kennt; der Mikrofonknopf der Suche erscheint nur, wenn der Launcher einen Assistenten führt.
+- `tests/arrange.rs`: Langdruck macht einen Ordner, der sich öffnet und einen Namen bekommt; das Menü
+  verschiebt eine App und öffnet sie; „Alle Apps“ zeigt jede App und startet eine. Die Modellregeln (Grenzen,
+  Datei lesen und schreiben, beschädigte Datei) in `src/model/home_tests.rs`.
 - `tests/e2e.rs`: echter Compositor (Handy-Bildschirm 360 × 760), echter Bus, Launcher und Anmeldedienst
   als Stellvertreter. Ein Finger tippt Statusleiste, Schalter, Navigationsleiste und eine App (Start über den
   Launcher); der Sperrbildschirm bleibt bei falschem Kennwort zu und öffnet nur mit dem richtigen.

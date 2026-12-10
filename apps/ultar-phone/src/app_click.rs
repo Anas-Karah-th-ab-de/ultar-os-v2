@@ -47,6 +47,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         if let Some(changed) = self.contact_click(node, click, kind) {
             return changed;
         }
+        if let Some(changed) = self.ring_click(node, click, kind) {
+            return changed;
+        }
         match (click, kind) {
             (Click::Way, ActionKind::Selected(i)) => {
                 let way = if i == 0 {
@@ -112,10 +115,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             Click::Digit(key) => self.digit(key),
             Click::CallVideo => self.call(true),
             Click::Call => self.call(false),
-            Click::Settings => {
-                self.host.open_settings();
-                false
-            }
+            Click::Settings => self.open_ring(),
             Click::Callback(id) => self.callback(id),
             Click::EntryMore(id) => self.open_entry_menu(node, id),
             Click::Output => self.open_output_menu(node),

@@ -1,6 +1,6 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10
+Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
@@ -135,13 +135,20 @@ With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB
 > Planned: clipboard history with Super+V.
 
 ## mobile · Ultar on the phone
-<!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile -->
+<!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, folder, long press, all apps, favourites -->
 
 On the phone Ultar shows a status bar, a home screen with pages and a dock. Swipe down from the top for quick settings and notifications. A tap starts an app; "Recents" shows open apps to switch to or close. While you type in the search, matching apps appear.
 
 All apps of the system are there with names in your language. System dialogs (permissions, mesh requests) appear as a window of their own to accept or decline.
 
-> Planned: arranging apps (long-press menu, folders) and the helper's sheet on the phone. Today you reach the helper there through the search.
+How you arrange your apps:
+
+- "All apps" (the button beside the page dots) lists every app by name, also those in folders and favourites.
+- A long press on an app opens its menu: Open, Add to favourites, Move earlier, Move later, New folder, put into a folder, Take out of the folder.
+- A tap opens a folder; you change its name at the top of the open folder.
+- Your arrangement is kept, also after a restart.
+
+> Planned: moving apps by dragging and the helper's sheet on the phone. Today you reach the helper there through the search.
 
 ## accessibility · Accessibility
 <!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
@@ -212,7 +219,7 @@ Without a network the browser shows an error page with the reason.
 > Planned: bookmarks, a history page and saved passwords. "Show in folder" on a download does not work yet; open the Downloads folder in Files.
 
 ## app-phone · Phone
-<!-- such: phone, call, calling, dial, contacts, call history, missed, block number, imei, sim, mobile network, emergency call -->
+<!-- such: phone, call, calling, dial, contacts, call history, missed, block number, unblock, ringtone, do not disturb, imei, sim, mobile network, emergency call -->
 
 The Phone app dials, takes calls and manages contacts. You choose the way: through the Ultar number (needs an Ultar account) or through the mobile network (needs modem and SIM).
 
@@ -223,9 +230,17 @@ The Phone app dials, takes calls and manages contacts. You choose the way: throu
 - Call history: all or missed, call back, save as contact, block a number, delete entries.
 - *#06# shows the device identity (IMEI) without a call.
 
+The gear opens the phone settings; every change takes effect at once:
+
+- Ringtone: Classic, Soft, Digital or Silent. Choosing one and "Play sample" let you hear it briefly.
+- Ring during Do not disturb: Nobody, Repeat callers (the same number within 15 minutes) or All calls. A call is always shown.
+- "Also ring on my other devices" (your devices in the mesh).
+- Blocked numbers: "Unblock" lifts a block; the field "Number to block" blocks one more.
+- "App permissions and notifications" leads to Settings › Apps.
+
 Without modem, SIM or network and in airplane mode the app says what is missing; emergency calls stay possible where the network allows them.
 
-> Planned: unblocking a blocked number (today blocking is final) and phone settings of its own for ringtone and vibration. The button opens Settings › Apps so far.
+> Planned: vibration when a call rings.
 
 ## app-doc · Word processor
 <!-- such: word processor, word, docx, document, write a document, write text, format, insert table, insert picture, export pdf, odt -->
@@ -254,15 +269,27 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, highlight, annotate, note, sign, signature, fill in form, night mode, dark -->
 
-The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch.
+The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign and fill in forms.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
 - Select text and copy it with Ctrl+C.
 - A protected PDF asks for the password; damaged or missing files name the reason.
 
-> Planned: printing, annotations, filling in forms, signing and a night mode.
+Editing (the "Edit" button in the bar):
+
+- Highlight: select text, then "Highlight"; it gets a yellow background.
+- Note: "Note", then tap the place and write the text. A tap on a note shows it.
+- Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
+- Forms: tap a text field and fill it in, tap a check box.
+- Ctrl+Z takes the last change back, Ctrl+S saves. If another program changed the file meanwhile, the reader saves a copy beside it. A PDF from the system picker is saved under a new name.
+- A "•" before the title shows unsaved changes; when you close, the reader asks (Save, Don't save, Cancel).
+- "Night mode" (also Ctrl+Shift+N) shows the pages dark and stays on for the next start.
+
+The signature is a drawn signature, not a digital signature. Encrypted PDFs can be read but not changed.
+
+> Planned: printing, choice lists and option buttons in forms, deleting annotations and a digital signature.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->
@@ -297,17 +324,18 @@ Known limits: the app has no volume control of its own – use the system volume
 > Planned: volume in the app, saved playlists, shuffle and repeat, playing camera videos.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
 
-The camera shows the live picture and has tabs for photo, video, document scan and QR code.
+The camera shows the live picture and has tabs for photo, video, document scan and QR code. You see your shots in the camera's gallery.
 
 - Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
 - QR code: the content is shown and can be copied.
+- Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: a gallery in the camera. Today you find photos and videos in Files or Pictures.
+> Planned: sound in videos, choosing a second camera and zoom.
 
 ## app-disks · Drives
 <!-- such: drives, disks, hard disk, usb, eject, format, storage space, partition, mount -->
@@ -319,17 +347,21 @@ Known limit: an ejected drive cannot be mounted again in the app. Unplug it and 
 > Planned: mounting an ejected drive with a button.
 
 ## app-terminal · Terminal
-<!-- such: terminal, console, command, command line, shell, run program, ctrl c -->
+<!-- such: terminal, console, command, command line, shell, run program, ctrl c, tab, tabs, copy, search, open link, text size, profile -->
 
-The terminal runs commands in Arabic or English (file commands, for example) and starts programs; output and exit code appear in the window. With the arrow keys you walk through earlier commands.
+The terminal runs commands in Arabic or English (file commands, for example) and starts programs; output and exit code appear in the window. With the arrow keys you walk through earlier commands. It has tabs, a search, profiles and copies text from the output.
 
-- Ctrl+C or the "Stop" button ends the running program; Ctrl+L clears the window.
+- Ctrl+C or the "Stop" button ends the running program with everything it started; Ctrl+L clears the window.
 - "exit" or "خروج" ends the shell.
-- Pasting into the command line works; text of the output cannot be selected or copied.
+- Tabs: Ctrl+Shift+T opens a new one, Ctrl+Shift+W closes it, Ctrl+Tab switches. Each tab has its own folder and its own program.
+- Search: Ctrl+Shift+F, Enter jumps to the next hit.
+- Copy: drag the mouse over the output, then Ctrl+Shift+C or "Copy".
+- Ctrl+click on a web address or a path opens it with the matching app.
+- "Profile" chooses the colours (System look, Dark, Light, High contrast); Ctrl+= and Ctrl+- change the text size. Both are kept for the next window.
 
-Known limit: Ctrl+C ends only the program started directly; programs it started keep running.
+Known limit: programs that need the whole terminal screen (editors in the terminal, for example) do not run, and colours in the output are not shown.
 
-> Planned: tabs, profiles, search, clickable links and copying from the output.
+> Planned: a real terminal for full-screen programs and coloured output.
 
 ## app-remote · Remote view
 <!-- such: remote view, remote control, remote, screen of another device, remote access, control -->

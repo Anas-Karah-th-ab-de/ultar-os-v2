@@ -38,6 +38,8 @@ pub struct Options {
     pub light: bool,
     /// The session's user (lock screen: only this person unlocks).
     pub user: Option<String>,
+    /// The shell's own folder: the person's arrangement of the home screen (`<user>/home`).
+    pub state: Option<PathBuf>,
 }
 
 /// Errors of the programs.
@@ -70,6 +72,7 @@ pub fn parse_options(args: impl Iterator<Item = String>) -> Option<Options> {
         lang: Lang::Ar,
         light: false,
         user: None,
+        state: None,
     };
     let mut args = args;
     while let Some(arg) = args.next() {
@@ -79,6 +82,7 @@ pub fn parse_options(args: impl Iterator<Item = String>) -> Option<Options> {
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
             "--user" => o.user = Some(args.next()?),
+            "--state" => o.state = Some(PathBuf::from(args.next()?)),
             _ => return None,
         }
     }

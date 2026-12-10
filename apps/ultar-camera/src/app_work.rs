@@ -113,6 +113,10 @@ impl CameraApp {
     }
 
     pub(crate) fn say(&mut self, notice: Notice) -> Result<(), UiError> {
+        if matches!(notice, Notice::Saved(_)) {
+            // the new shot is the newest in the bar
+            self.shots.refresh(&self.places, false);
+        }
         self.notice = notice;
         self.rebuild()
     }
@@ -270,6 +274,9 @@ impl CameraApp {
         now: Instant,
     ) -> Result<(), UiError> {
         for a in actions {
+            if self.gallery_action(&a)? {
+                continue;
+            }
             let at = Some(a.node);
             match a.kind {
                 ActionKind::Selected(i) if at == self.nodes.mode => {
@@ -307,6 +314,16 @@ impl CameraApp {
 
     /// Keys the tree did not take: Space and Enter are the main button.
     pub fn key(&mut self, event: Event, wall: u64, now: Instant) -> Result<(), UiError> {
+        if self.shots.open {
+            // Escape returns to the camera; nothing is taken while the gallery shows
+            if let Event::Key {
+                key: Key::Escape, ..
+            } = event
+            {
+                self.show_gallery(false)?;
+            }
+            return Ok(());
+        }
         if let Event::Key {
             key: Key::Space | Key::Enter,
             ..
@@ -333,6 +350,15 @@ impl CameraApp {
     /// The pointer over the picture: in the document tab a corner of the outline is grabbed
     /// and dragged.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
+        if let Event::PointerUp {
+            pos,
+            button: PointerButton::Primary,
+        } = event
+        {
+            if self.click_last(pos)? {
+                return Ok(());
+            }
+        }
         if self.mode != Mode::Document {
             return Ok(());
         }

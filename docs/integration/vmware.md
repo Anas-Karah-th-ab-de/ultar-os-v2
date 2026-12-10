@@ -1,6 +1,6 @@
 # Ultar OS v2 in VMware Workstation
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: QEMU (gates `vmware-like.sh`, `vmware-input-e2e.sh`; the registration check of all 15 apps from 2026-12-10 not run yet); VMware Workstation itself only by hand by the owner
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: QEMU (gates `vmware-like.sh`, `vmware-input-e2e.sh`; the registration check of all 15 apps and the search step for the other ten apps, both from 2026-12-10, not run yet); VMware Workstation itself only by hand by the owner
 
 ## Purpose
 
@@ -217,6 +217,12 @@ Store, browser (bar) and the phone (app grid) each open a window → the clock i
 Ctrl+C in Settings' search field and Ctrl+V in Files' search field (text arrives) → Super+L, the
 accessibility menu: high contrast (black ground) and large text (more text pixels) take effect at once and
 high contrast is still on after `system_reset`.
+Run `usb` only (since 2026-12-10, OFFEN-PLAN 11.18; `other_apps`, after the list view of Files): the ten system apps
+with no place in the bar or the grid step (`editor`, `pdf`, `doc`, `sheet`, `terminal`, `remote`, `camera`,
+`images`, `media`, `disks`) each open by a person's way – the start button (the caret is in the start surface's
+search field), Super+Space to the Latin layout, the app's launcher id typed, Enter opens the first hit (apps come
+first, their id counts, `platform/ultar-desktop/src/model/search.rs`); its window must appear and the start surface
+be gone, then it is closed. One pass is enough: the way is the same on every screen. The other runs skip it.
 Run `bt` (as `usb` with a 1024x768 firmware screen and `BT_USB=1`: the scripted USB Bluetooth controller
 `tools/kern-test/bt-usb.py` behind `usb-redir` on the xHCI, as a controller passed through to the machine) goes
 from the unlock and the start menu to Settings › Bluetooth: the search switch is found on the screen and clicked,

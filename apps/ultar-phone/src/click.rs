@@ -100,6 +100,22 @@ pub enum Click {
     ContactRemove,
     /// Removes the contact (its id) after the question.
     ContactRemoveConfirm(u64),
+    /// Settings: the ringtone (a select).
+    RingTone,
+    /// Settings: hear the chosen ringtone for a moment.
+    RingTest,
+    /// Settings: who rings while "Do not disturb" is on (a select).
+    RingQuiet,
+    /// Settings: ring on the person's other devices too (a switch).
+    RingOthers,
+    /// Settings: set the blocked number at this place of the list free.
+    Unblock(usize),
+    /// Settings: the field for a number to block.
+    BlockNumber,
+    /// Settings: block the number typed in the field.
+    BlockAdd,
+    /// Settings: the app's rights and notifications in Settings.
+    AppRights,
 }
 
 impl Click {

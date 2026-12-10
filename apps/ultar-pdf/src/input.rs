@@ -24,7 +24,8 @@ impl App {
             && (focus == self.nodes.finder.search_field
                 || focus == self.nodes.bar.page_field
                 || focus == self.nodes.dialogs.open_field
-                || focus == self.nodes.dialogs.password_field);
+                || focus == self.nodes.dialogs.password_field
+                || focus == self.nodes.edit.field);
         Context {
             searching: self.find.open,
             typing,
@@ -33,7 +34,7 @@ impl App {
 
     /// A key the widgets did not use (or the window handed over before them).
     pub fn key(&mut self, key: Key, modifiers: Modifiers) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.ask.is_some() || self.edit.ask.is_some() {
             return Ok(());
         }
         let effect = keys::apply(key, modifiers, self.key_context());
@@ -61,7 +62,13 @@ impl App {
             Effect::PrevHit => self.step_hit(-1)?,
             Effect::Copy => self.copy_selection(),
             Effect::SelectAll => self.select_all()?,
+            Effect::ClearSelection if self.edit.tool != crate::edit::Tool::Select => {
+                self.cancel_tool()?
+            }
             Effect::ClearSelection => self.clear_selection()?,
+            Effect::Save => self.save()?,
+            Effect::Undo => self.undo_change()?,
+            Effect::Night => self.toggle_night()?,
             Effect::LineDown => self.scroll_by(0.0, line)?,
             Effect::LineUp => self.scroll_by(0.0, -line)?,
             Effect::LineLeft => self.scroll_by(-line, 0.0)?, // physical
@@ -106,7 +113,10 @@ impl App {
 
     /// A pointer event of the window (press, release, wheel, move with a button held).
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() || self.doc.state != crate::doc::DocState::Open {
+        if self.ask.is_some()
+            || self.edit.ask.is_some()
+            || self.doc.state != crate::doc::DocState::Open
+        {
             return Ok(());
         }
         match event {
@@ -165,6 +175,9 @@ impl App {
         if !self.inside(self.nodes.page, pos) {
             return Ok(());
         }
+        if self.edit_press(pos)? {
+            return Ok(());
+        }
         let had = self.pick.selection.take().is_some();
         let (x, y) = self.in_node(self.nodes.page, pos).unwrap_or((0.0, 0.0));
         self.pick.drag = self.word_at(x, y).map(|(page, word)| Drag {
@@ -205,6 +218,9 @@ impl App {
     }
 
     fn on_move(&mut self, pos: Point) -> Result<(), UiError> {
+        if self.edit_drag(pos)? {
+            return Ok(());
+        }
         let Some(mut drag) = self.pick.drag else {
             return Ok(());
         };
@@ -249,20 +265,26 @@ impl App {
     /// The press ends: what was selected stays, a press without a drag selected nothing.
     fn on_up(&mut self) -> Result<(), UiError> {
         self.pick.drag = None;
-        Ok(())
+        self.edit_release().map(|_| ())
     }
 
     // ---- touch ----------------------------------------------------------------------------
 
     /// A touch event on the page area: one finger pans, two fingers pinch.
     pub fn touch(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() || self.doc.state != crate::doc::DocState::Open {
+        if self.ask.is_some()
+            || self.edit.ask.is_some()
+            || self.doc.state != crate::doc::DocState::Open
+        {
             return Ok(());
         }
         if let Event::TouchDown { pos, .. } = event {
             if !self.inside(self.nodes.page, pos) {
                 return Ok(());
             }
+        }
+        if self.edit_touch(&event)? {
+            return Ok(());
         }
         let s = self.ui.env().scale;
         match self.pick.touches.handle(&event) {
@@ -293,6 +315,9 @@ impl App {
     }
 
     fn action(&mut self, a: Action) -> Result<(), UiError> {
+        if self.edit_action(&a)? {
+            return Ok(());
+        }
         let node = Some(a.node);
         let n = &self.nodes;
         let clicked = matches!(a.kind, ActionKind::Activated);

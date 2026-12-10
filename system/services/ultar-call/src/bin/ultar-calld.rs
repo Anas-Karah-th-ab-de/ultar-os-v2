@@ -18,6 +18,9 @@
 //!   voice stream), else they are not offered;
 //! * `--mesh-guest`: this device answers calls of another device: a stream of the sound
 //!   server (`--audio`) is opened only while such a call runs.
+//! * The ringtone of an incoming call plays through the sound server (`--audio`, a stream of
+//!   class `ring` opened while a call rings); how calls ring (`call.prefs`) is kept in
+//!   `call-prefs` beside `--log`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -188,7 +191,12 @@ fn run(a: &Args) -> Result<(), Msg> {
             eprintln!("{}", text(Msg::BadLog, &a.lang));
         }
     }
-    let mut service = Service::new(bus, session, DEFAULT_TICK).map_err(|_| Msg::NoBus)?;
+    // the ringtone goes to the sound server (class `ring`); how calls ring is kept beside the log
+    let prefs = a.log.as_ref().map(|l| l.with_file_name("call-prefs"));
+    let ringer = ultar_call::ring::stream_sink(audio_socket(a));
+    let mut service = Service::new(bus, session, DEFAULT_TICK)
+        .map_err(|_| Msg::NoBus)?
+        .with_ringer(Some(ringer), prefs);
     if a.mesh_calls || a.mesh_guest {
         service = service.with_mesh_relay(mesh_relay(a, &path, &bridge)?);
     }

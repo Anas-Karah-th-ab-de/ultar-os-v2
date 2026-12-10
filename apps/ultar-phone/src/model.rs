@@ -59,6 +59,8 @@ pub enum Dialog {
     },
     /// The device identity ([`SHOW_IDS`] typed on the dial pad), as the device service gave it.
     DeviceIds(DeviceIds),
+    /// The phone's own settings (the gear): how calls ring and the blocked numbers.
+    Ring(crate::ring::RingSettings),
 }
 
 /// Compact page (phone size): the dial pad, the history or the contacts. On a wide surface

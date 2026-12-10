@@ -43,6 +43,10 @@ impl App {
 
     /// The picker handed nothing over though it was asked (no bus, no right).
     pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        if self.edit.status == Some("pdf.edit.save_as") {
+            self.edit.status = Some("pdf.edit.error.save");
+            return self.rebuild();
+        }
         self.open_failed(ReadError::Denied)
     }
 
@@ -66,6 +70,7 @@ impl App {
             }
         }
         self.doc = doc;
+        self.edit = crate::edit::Edit::with_night(self.edit.night);
         self.pick.selection = None;
         self.pick.drag = None;
         self.find.hits.clear();

@@ -40,6 +40,26 @@ term.start_failed = Couldn’t start “{name}”: {reason}
 term.stopped = The program was stopped
 term.busy = A program is running; Ctrl+C stops it.
 term.empty = (empty)
+term.tabs = Terminal tabs
+term.tab.new = New tab
+term.tab.full = At most {count} tabs open in one window.
+term.find = Search
+term.find.field = Search the output
+term.find.hint = What to look for
+term.find.prev = Previous
+term.find.next = Next
+term.find.close = Close search
+term.find.none = No result
+term.find.count = {n} of {total}
+term.copy = Copy
+term.profile = Profile
+term.profile.system = System look
+term.profile.dark = Dark
+term.profile.light = Light
+term.profile.contrast = High contrast
+term.link.no_app = No app opens {link}
+term.link.failed = Could not open {link}
+term.help.keys = Ctrl+Shift+T new tab, Ctrl+Shift+W closes it, Ctrl+Tab next, Ctrl+Shift+F search, Ctrl+Shift+C copies the marked text, Ctrl+= and Ctrl+- text size, Ctrl+click opens a link.
 # The Arabic names of the commands (they work in every language of the interface)
 term.cmd.help = مساعدة
 term.cmd.ls = اعرض

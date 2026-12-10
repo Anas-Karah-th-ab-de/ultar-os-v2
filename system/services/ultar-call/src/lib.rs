@@ -29,6 +29,7 @@ mod mesh_voice;
 pub mod modem_line;
 pub mod msg;
 pub mod pcm;
+pub mod ring;
 pub mod service;
 pub mod session;
 mod session_cmd;

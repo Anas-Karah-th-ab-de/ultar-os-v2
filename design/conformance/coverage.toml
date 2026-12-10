@@ -1228,17 +1228,17 @@ note = "new settingsd key display.auto_brightness"
 
 [action."mobile.app"]
 status = "different"
-impl = "platform/ultar-mobile/src/view/home.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
-test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
+impl = "platform/ultar-mobile/src/view/home.rs + src/app_home.rs + src/model/home.rs + platform/ultar-compositor/src/state/phone.rs"
+test = "platform/ultar-mobile/tests/{clicks,arrange}.rs + platform/ultar-compositor/tests/phone_mode.rs"
 boards = "CompactHome:7"
-note = "tap starts the app full screen (compositor phone mode); long-press menu, moving on the home screen, favourites row and folders are not in ultar-mobile yet"
+note = "tap starts the app full screen (compositor phone mode); long press: menu Open, favourites, move earlier/later, new folder, into/out of a folder (kept per person); moving by dragging, Details in the Store and Remove app are not in the phone shell (Store/Settings)"
 
 [action."mobile.apps"]
 status = "different"
-impl = "platform/ultar-mobile/src/view/home.rs + src/app.rs"
-test = "platform/ultar-mobile/tests/clicks.rs"
+impl = "platform/ultar-mobile/src/view/home.rs + src/view/all.rs + src/app_home.rs"
+test = "platform/ultar-mobile/tests/arrange.rs"
 boards = "CompactHome:1"
-note = "ultar-mobile shows every app on the home pages (page dots, sideways swipe); swipe up on home opens the search; no separate all-apps sheet"
+note = "the button beside the page dots opens All apps (every app by name, also favourites and folders); a swipe up on home still opens the search"
 
 [action."mobile.home"]
 status = "different"
@@ -1262,18 +1262,18 @@ boards = "CompactApps:1, CompactDisplay:1, CompactHome:1, CompactQuick:1, Compac
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
-status = "missing"
-impl = "platform/ultar-mobile/src/view/quick.rs"
-test = "platform/ultar-mobile/tests/clicks.rs"
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs + src/program/bus.rs (modem.set_data)"
+test = "platform/ultar-mobile/tests/e2e.rs"
 boards = "CompactQuick:1"
-note = "tile drawn only with a modem; no modem service on the bus yet (Needed services)"
+note = "tile drawn only with a modem (modem.summary); the switch calls modem.set_data, the end-to-end test sees data=true at the modem service"
 
 [action."qs.mobile.list"]
 status = "missing"
 impl = "platform/ultar-mobile/src/view/quick.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
 boards = "CompactQuick:1"
-note = "no SIM choice yet: no modem service on the bus (Needed services)"
+note = "no SIM choice in the sheet yet: the quick tile switches data of the one SIM; the SIM for data is chosen in Settings (mobile.data_sim)"
 
 [action."settings.back"]
 status = "different"

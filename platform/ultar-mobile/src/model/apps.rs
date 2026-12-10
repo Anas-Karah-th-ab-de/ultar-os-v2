@@ -99,7 +99,7 @@ pub fn default_dock() -> Vec<String> {
 }
 
 /// Splits `apps` into pages of `per_page` (at least one page, even without apps).
-pub fn pages(apps: &[App], per_page: usize) -> Vec<&[App]> {
+pub fn pages<T>(apps: &[T], per_page: usize) -> Vec<&[T]> {
     let per_page = per_page.max(1);
     if apps.is_empty() {
         return vec![&[]];
@@ -129,7 +129,7 @@ mod tests {
         let p = pages(&apps, 4);
         assert_eq!(p.len(), apps.len().div_ceil(4));
         assert!(p.iter().all(|page| (1..=4).contains(&page.len())));
-        assert_eq!(pages(&[], 16).len(), 1);
+        assert_eq!(pages::<App>(&[], 16).len(), 1);
         assert_eq!(pages(&apps, 0).len(), apps.len());
     }
 

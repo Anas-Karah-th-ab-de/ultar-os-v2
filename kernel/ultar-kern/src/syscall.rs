@@ -457,7 +457,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 | 28 | 273 | 109 => Res::Val(0),
+        149 | 150 | 151 | 152 | 28 | 273 => Res::Val(0),
+        // setpgid, getpgid: real process groups (the terminal stops a program with all it started)
+        109 => Res::Val(sys_setpgid(a[0] as i32 as i64, a[1] as i32 as i64)),
+        121 => Res::Val(sys_getpgid(a[0] as i32 as i64)),
         131 => Res::Val(with(|p| crate::signal::sigaltstack(p, f.rsp, a[0], a[1])).unwrap_or(-EINVAL)),
         11 => Res::Val(sys_munmap(a[0], a[1])),
         12 => Res::Val(sys_brk(a[0])),
@@ -631,8 +634,13 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         99 => Res::Val(sys_sysinfo(a[0])),
 
         110 => Res::Val(with(|p| shown(p, p.ppid)).unwrap_or(0)),
-        111 | 121 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
-        112 | 124 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
+        111 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
+        // setsid: there are no sessions, but the caller leads a new group of its own (as on Linux)
+        112 => {
+            let _ = sys_setpgid(0, 0);
+            Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0))
+        }
+        124 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
         158 => Res::Val(sys_arch_prctl(a[0], a[1])),
         200 => Res::Val(sys_tgkill(None, a[0], a[1])),
         234 => Res::Val(sys_tgkill(Some(a[0]), a[1], a[2])),
@@ -4465,6 +4473,22 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
         return Res::Val(0);
     }
     Res::Block(Wait::Child(pid))
+}
+
+/// `setpgid(pid, pgid)`: the rules are in isolation::signals::set_group.
+fn sys_setpgid(pid: i64, pgid: i64) -> i64 {
+    let mut ps = PROCS.lock();
+    let me = proc::current();
+    let Some(caller) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
+    signals::set_group(&mut ps, caller, pid, pgid)
+}
+
+/// `getpgid(pid)`: the group of a process the caller sees.
+fn sys_getpgid(pid: i64) -> i64 {
+    let ps = PROCS.lock();
+    let me = proc::current();
+    let Some(caller) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
+    signals::group_of(&ps, caller, pid)
 }
 
 /// `kill`: the targets are named in the caller's pid namespace; visibility, the pid 1 rule and the

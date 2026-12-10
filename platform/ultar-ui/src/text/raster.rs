@@ -28,6 +28,52 @@ pub(crate) struct GlyphKey {
     pub(crate) subpixel: u8,
 }
 
+/// Receives the outline of one glyph ([`super::TextEngine::glyph_outline`]): points at the
+/// size asked for, y up, origin at the glyph's pen position on the baseline.
+pub trait GlyphPath {
+    /// Starts a contour at `(x, y)`.
+    fn move_to(&mut self, x: f32, y: f32);
+    /// A straight line to `(x, y)`.
+    fn line_to(&mut self, x: f32, y: f32);
+    /// A quadratic curve over `(x1, y1)` to `(x, y)`.
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32);
+    /// A cubic curve over `(x1, y1)` and `(x2, y2)` to `(x, y)`.
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32);
+    /// Closes the contour.
+    fn close(&mut self);
+}
+
+/// Font units scaled into a [`GlyphPath`].
+pub(crate) struct Scaled<'a> {
+    pub(crate) path: &'a mut dyn GlyphPath,
+    pub(crate) scale: f32,
+}
+
+impl OutlineBuilder for Scaled<'_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.path.move_to(x * self.scale, y * self.scale);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.path.line_to(x * self.scale, y * self.scale);
+    }
+
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        let k = self.scale;
+        self.path.quad_to(x1 * k, y1 * k, x * k, y * k);
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        let k = self.scale;
+        self.path
+            .curve_to(x1 * k, y1 * k, x2 * k, y2 * k, x * k, y * k);
+    }
+
+    fn close(&mut self) {
+        self.path.close();
+    }
+}
+
 struct Outline {
     raster: Rasterizer,
     scale: f32,
