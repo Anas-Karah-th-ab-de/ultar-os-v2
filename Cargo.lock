@@ -543,6 +543,29 @@ dependencies = [
 
 [[package]]
 name = "bindgen"
+version = "0.66.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2b84e06fc203107bfbad243f4aba2af864eb7db3b1cf46ea0a023b0b433d2a7"
+dependencies = [
+ "bitflags 2.13.2",
+ "cexpr",
+ "clang-sys",
+ "lazy_static",
+ "lazycell",
+ "log",
+ "peeking_take_while",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "rustc-hash 1.1.0",
+ "shlex 1.3.0",
+ "syn 2.0.119",
+ "which",
+]
+
+[[package]]
+name = "bindgen"
 version = "0.72.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "993776b509cfb49c750f11b8f07a46fa23e0a1386ffc01fb1e7d343efc387895"
@@ -556,7 +579,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "shlex 1.3.0",
  "syn 2.0.119",
 ]
@@ -835,6 +858,9 @@ name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "bzip2"
@@ -1149,7 +1175,7 @@ dependencies = [
  "linebender_resource_handle",
  "log",
  "rangemap",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "self_cell",
  "skrifa 0.40.0",
  "smol_str",
@@ -1759,7 +1785,7 @@ dependencies = [
  "drm-ffi",
  "drm-fourcc",
  "libc",
- "rustix",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -1769,7 +1795,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "51a91c9b32ac4e8105dec255e849e0d66e27d7c34d184364fb93e469db08f690"
 dependencies = [
  "drm-sys",
- "rustix",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -2636,8 +2662,8 @@ dependencies = [
  "grammers-crypto",
  "grammers-mtproto",
  "grammers-mtsender",
- "grammers-session",
- "grammers-tl-types",
+ "grammers-session 0.7.0",
+ "grammers-tl-types 0.7.0",
  "locate-locale",
  "log",
  "md5 0.7.0",
@@ -2675,7 +2701,7 @@ dependencies = [
  "flate2",
  "getrandom 0.2.17",
  "grammers-crypto",
- "grammers-tl-types",
+ "grammers-tl-types 0.7.0",
  "log",
  "num-bigint 0.4.8",
  "sha1 0.10.7",
@@ -2691,7 +2717,7 @@ dependencies = [
  "futures-util",
  "grammers-crypto",
  "grammers-mtproto",
- "grammers-tl-types",
+ "grammers-tl-types 0.7.0",
  "log",
  "tokio",
 ]
@@ -2703,10 +2729,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03d5fea440a79a78d0d68b57f062d737a0aed0decee813bf3c232252f3b3f7da"
 dependencies = [
  "grammers-crypto",
- "grammers-tl-gen",
- "grammers-tl-parser",
- "grammers-tl-types",
+ "grammers-tl-gen 0.7.0",
+ "grammers-tl-parser 1.2.2",
+ "grammers-tl-types 0.7.0",
  "log",
+]
+
+[[package]]
+name = "grammers-session"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "221a58eaf6bfb61ecd1cb8bc58c20d2bc7ec3749b968bc90d52bcf9a8547d4e6"
+dependencies = [
+ "grammers-tl-types 0.12.0",
+ "libsql",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2715,7 +2753,16 @@ version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c214cadfba8cd8ef9368bdf273f56f688537b0310ea42f91fc746f4fd59b70b9"
 dependencies = [
- "grammers-tl-parser",
+ "grammers-tl-parser 1.2.2",
+]
+
+[[package]]
+name = "grammers-tl-gen"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9d0672f6b59ba19c8946f934ddc005a9f44761e0a6e01867fcd7109e87c1614"
+dependencies = [
+ "grammers-tl-parser 2.0.0",
 ]
 
 [[package]]
@@ -2728,13 +2775,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "grammers-tl-parser"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501ee4653d8328c5a3e8d1dd41825ed3bd9226a621b835ffacea8b1722ebe758"
+dependencies = [
+ "crc32fast",
+]
+
+[[package]]
 name = "grammers-tl-types"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "49566409a69e4ff3340c1b6f392e5754c89fa1ea43be4584ac8ee74c1eb0643a"
 dependencies = [
- "grammers-tl-gen",
- "grammers-tl-parser",
+ "grammers-tl-gen 0.7.0",
+ "grammers-tl-parser 1.2.2",
+]
+
+[[package]]
+name = "grammers-tl-types"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb4da570f8dbcea3e0d0a1746240045555bacc56b4d57d3a81204ee0e84736bd"
+dependencies = [
+ "grammers-tl-gen 0.12.0",
+ "grammers-tl-parser 2.0.0",
 ]
 
 [[package]]
@@ -2806,7 +2872,7 @@ dependencies = [
  "cfg-if",
  "crunchy",
  "num-traits",
- "zerocopy",
+ "zerocopy 0.8.63",
 ]
 
 [[package]]
@@ -2883,7 +2949,7 @@ dependencies = [
  "image",
  "kurbo",
  "pic-scale",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "vello_cpu",
 ]
 
@@ -2914,7 +2980,7 @@ dependencies = [
  "hayro-syntax",
  "kurbo",
  "phf 0.13.1",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "siphasher",
  "skrifa 0.49.0",
 ]
@@ -2931,7 +2997,7 @@ dependencies = [
  "hayro-syntax",
  "kurbo",
  "moxcms",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "siphasher",
  "smallvec",
 ]
@@ -2972,7 +3038,7 @@ dependencies = [
  "hayro-jbig2",
  "hayro-jpeg2000",
  "memchr",
- "rustc-hash",
+ "rustc-hash 2.1.3",
  "smallvec",
  "zune-jpeg",
 ]
@@ -3029,6 +3095,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "home"
+version = "0.5.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3645,6 +3720,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lazycell"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55"
+
+[[package]]
 name = "libbz2-rs-sys"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3682,6 +3763,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsql"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6bca1704194048f0f0bbc8a8e05ba85c0c67628b03bd59346dd2fdd946a1588"
+dependencies = [
+ "async-trait",
+ "bitflags 2.13.2",
+ "bytes",
+ "futures",
+ "libsql-sys",
+ "parking_lot 0.12.5",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
+name = "libsql-ffi"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f232292810b6298d17466b59bf8077d075fb016d89c281ca9dc968ea4a3b9d03"
+dependencies = [
+ "bindgen 0.66.1",
+ "cc",
+ "cmake",
+ "glob",
+]
+
+[[package]]
+name = "libsql-sys"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf4a7f2d76f49442c273a892a574a272b8b35f4bf0b1b25a475f2cc95885fe0f"
+dependencies = [
+ "bytes",
+ "libsql-ffi",
+ "once_cell",
+ "tracing",
+ "zerocopy 0.7.35",
+]
+
+[[package]]
 name = "libsqlite3-sys"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3697,6 +3819,12 @@ name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.4.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
 
 [[package]]
 name = "linux-raw-sys"
@@ -3735,7 +3863,7 @@ version = "0.1.161"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9bea77fde41bbc15a278891cd5edd2ba07c5260d162614b41080ba1f100b39b"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
  "cc",
  "cmake",
  "find_cuda_helper",
@@ -4695,6 +4823,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "peeking_take_while"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19b17cddbe7ec3f8bc800887bab5e717348c95ea2ca0b1bf0837fb964dc67099"
+
+[[package]]
 name = "pem"
 version = "3.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5094,7 +5228,7 @@ version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
 dependencies = [
- "zerocopy",
+ "zerocopy 0.8.63",
 ]
 
 [[package]]
@@ -5774,6 +5908,12 @@ dependencies = [
 
 [[package]]
 name = "rustc-hash"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
+
+[[package]]
+name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
@@ -5808,6 +5948,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf0c4a6ece9950b9abdb62b1cfcf2a68b3b67a10ba445b3bb85be2a293d0632"
 dependencies = [
  "nom 7.1.3",
+]
+
+[[package]]
+name = "rustix"
+version = "0.38.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154"
+dependencies = [
+ "bitflags 2.13.2",
+ "errno",
+ "libc",
+ "linux-raw-sys 0.4.15",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6236,7 +6389,7 @@ dependencies = [
 name = "settings-e2e"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-accountd",
  "ultar-agentd",
  "ultar-bus",
@@ -7035,7 +7188,7 @@ dependencies = [
  "fastrand",
  "getrandom 0.3.4",
  "once_cell",
- "rustix",
+ "rustix 1.1.6",
  "windows-sys 0.61.2",
 ]
 
@@ -8679,7 +8832,7 @@ dependencies = [
  "cmac",
  "getrandom 0.4.3",
  "p256 0.14.0",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "subtle",
  "ultar-bus",
@@ -8791,7 +8944,7 @@ version = "0.9.0"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
- "rustix",
+ "rustix 1.1.6",
  "ultar-bus",
  "ultar-compositor",
  "ultar-service",
@@ -8832,7 +8985,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
  "rand_core 0.6.4",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -8856,7 +9009,7 @@ dependencies = [
 name = "ultar-compositor"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-hal",
  "ultar-hal-gfx",
  "ultar-i18n",
@@ -8914,7 +9067,7 @@ dependencies = [
 name = "ultar-devd"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "toml 0.8.23",
  "ultar-bus",
@@ -8949,7 +9102,7 @@ dependencies = [
 name = "ultar-displayd"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
@@ -9021,7 +9174,7 @@ dependencies = [
  "flate2",
  "lzma-rust2",
  "png 0.17.16",
- "rustix",
+ "rustix 1.1.6",
  "ruzstd",
  "sevenz-rust2",
  "tar",
@@ -9043,7 +9196,7 @@ dependencies = [
  "p256 0.14.0",
  "p384 0.14.0",
  "rsa 0.10.0",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "sha2 0.11.1",
  "tar",
@@ -9069,7 +9222,7 @@ name = "ultar-hal-gfx"
 version = "0.9.0"
 dependencies = [
  "drm",
- "rustix",
+ "rustix 1.1.6",
  "ultar-hal",
 ]
 
@@ -9078,7 +9231,7 @@ name = "ultar-hal-linux"
 version = "0.9.0"
 dependencies = [
  "libc",
- "rustix",
+ "rustix 1.1.6",
  "ultar-hal",
 ]
 
@@ -9087,7 +9240,7 @@ name = "ultar-hal-netlink"
 version = "0.9.0"
 dependencies = [
  "libc",
- "rustix",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -9132,7 +9285,7 @@ name = "ultar-images"
 version = "0.9.0"
 dependencies = [
  "image",
- "rustix",
+ "rustix 1.1.6",
  "ultar-bus",
  "ultar-i18n",
  "ultar-place",
@@ -9194,7 +9347,7 @@ dependencies = [
 name = "ultar-launcher"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "sha2 0.10.9",
  "toml 0.8.23",
@@ -9396,7 +9549,7 @@ version = "0.9.0"
 dependencies = [
  "aes-kw",
  "getrandom 0.2.17",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "ultar-bus",
  "ultar-hal",
@@ -9541,7 +9694,7 @@ dependencies = [
 name = "ultar-place"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -9551,7 +9704,7 @@ dependencies = [
  "mp4",
  "openh264",
  "opus-decoder",
- "rustix",
+ "rustix 1.1.6",
  "symphonia",
  "ultar-audio-stream",
 ]
@@ -9560,7 +9713,7 @@ dependencies = [
 name = "ultar-powerd"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-bus",
  "ultar-hal",
  "ultar-hal-linux",
@@ -9784,7 +9937,7 @@ dependencies = [
 name = "ultar-surface"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-hal-gfx",
  "ultar-i18n",
  "ultar-look",
@@ -9805,7 +9958,7 @@ dependencies = [
 name = "ultar-sys"
 version = "0.9.0"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-sysfilter",
 ]
 
@@ -9818,7 +9971,7 @@ name = "ultar-telegram"
 version = "0.9.0"
 dependencies = [
  "grammers-client",
- "grammers-session",
+ "grammers-session 0.12.0",
  "tokio",
 ]
 
@@ -9893,7 +10046,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
  "hex",
- "rustix",
+ "rustix 1.1.6",
  "rustls",
  "rustls-graviola",
  "serde",
@@ -9953,7 +10106,7 @@ name = "ultar-volumed"
 version = "0.9.0"
 dependencies = [
  "fatfs",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "ultar-bus",
  "ultar-hal",
@@ -9972,7 +10125,7 @@ version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
- "rustix",
+ "rustix 1.1.6",
  "serde",
  "ultar-bus",
  "ultar-hal-netlink",
@@ -9986,7 +10139,7 @@ dependencies = [
 name = "ultar-wayland"
 version = "0.8.1"
 dependencies = [
- "rustix",
+ "rustix 1.1.6",
  "ultar-compositor",
  "ultar-hal",
  "ultar-hal-gfx",
@@ -10001,7 +10154,7 @@ name = "ultar-web"
 version = "0.9.0"
 dependencies = [
  "encoding_rs",
- "rustix",
+ "rustix 1.1.6",
  "rustls-graviola",
  "rustls-rustcrypto",
  "ultar-brand",
@@ -10380,7 +10533,7 @@ checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
 dependencies = [
  "cc",
  "downcast-rs 1.2.1",
- "rustix",
+ "rustix 1.1.6",
  "smallvec",
  "wayland-sys",
 ]
@@ -10416,7 +10569,7 @@ checksum = "0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75"
 dependencies = [
  "bitflags 2.13.2",
  "downcast-rs 1.2.1",
- "rustix",
+ "rustix 1.1.6",
  "wayland-backend",
  "wayland-scanner",
 ]
@@ -10482,6 +10635,18 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "which"
+version = "4.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87ba24419a2078cd2b0f2ede2691b6c66d8e47836da3b6db8265ebad47afbfc7"
+dependencies = [
+ "either",
+ "home",
+ "once_cell",
+ "rustix 0.38.44",
+]
 
 [[package]]
 name = "wide"
@@ -10806,7 +10971,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
 dependencies = [
  "libc",
- "rustix",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -10865,11 +11030,32 @@ checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zerocopy"
+version = "0.7.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b9b4fd18abc82b8136838da5d50bae7bdea537c574d8dc1a34ed098d6c166f0"
+dependencies = [
+ "byteorder",
+ "zerocopy-derive 0.7.35",
+]
+
+[[package]]
+name = "zerocopy"
 version = "0.8.63"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5fe1f8f1b06191a00962174c61aa5005e0bb391a6d80d07e24d115c01a92ed8"
 dependencies = [
- "zerocopy-derive",
+ "zerocopy-derive 0.8.63",
+]
+
+[[package]]
+name = "zerocopy-derive"
+version = "0.7.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa4f8080344d4671fb4e831a13ad1e68092748387dfc4f55e356242fae12ce3e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
