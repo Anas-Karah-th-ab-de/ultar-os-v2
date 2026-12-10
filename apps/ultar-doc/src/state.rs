@@ -38,6 +38,8 @@ pub enum DocError {
     BadName,
     TooBig,
     Unsupported,
+    /// A `.docx` whose contents cannot be read (cut off, not a zip, no document part).
+    Damaged,
     Io,
 }
 
@@ -50,6 +52,7 @@ impl DocError {
             DocError::BadName => "doc.reason.name",
             DocError::TooBig => "doc.reason.too_big",
             DocError::Unsupported => "doc.reason.unsupported",
+            DocError::Damaged => "doc.reason.damaged",
             DocError::Io => "doc.reason.io",
         }
     }
@@ -145,7 +148,7 @@ impl Doc {
         let document = match ext.as_str() {
             "docx" | "docm" | "dotx" => {
                 lossy = ultar_office::docx::lossy_features(&bytes);
-                ultar_office::docx::read(&bytes).map_err(|_| DocError::Unsupported)?
+                ultar_office::docx::read(&bytes).map_err(|_| DocError::Damaged)?
             }
             "md" | "markdown" => Document::from_markdown(&ultar_office::code::decode(&bytes).0),
             "txt" | "text" => Document::from_text(&ultar_office::code::decode(&bytes).0),

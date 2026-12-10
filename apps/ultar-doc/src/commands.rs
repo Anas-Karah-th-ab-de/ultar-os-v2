@@ -2,7 +2,7 @@
 //! texts, whether they are "on" at the caret, and what they do.
 
 use crate::app::App;
-use crate::dialogs::{Ask, Purpose};
+use crate::dialogs::{Ask, Purpose, Then};
 use crate::state::Doc;
 use ultar_office::doc::{Align, Block, Dir, Para, Style};
 use ultar_ui::widgets::Label;
@@ -274,11 +274,11 @@ impl App {
     pub fn do_cmd(&mut self, cmd: Cmd) -> Result<(), ultar_ui::ui::UiError> {
         match cmd {
             New => return self.new_doc(),
-            Save => return self.save(false),
-            SaveAs => return self.ask_file(false, Purpose::Save),
+            Save => return self.save(Then::Stay),
+            SaveAs => return self.ask_file(Then::Stay, Purpose::Save),
             Find => return self.ask_for(Ask::Find),
-            Pdf => return self.ask_file(false, Purpose::Pdf),
-            Picture => return self.ask_file(false, Purpose::Picture),
+            Pdf => return self.ask_file(Then::Stay, Purpose::Pdf),
+            Picture => return self.ask_file(Then::Stay, Purpose::Picture),
             Color => return self.ask_for(Ask::Color),
             Highlight => return self.ask_for(Ask::Highlight),
             More => return self.ask_for(Ask::More),

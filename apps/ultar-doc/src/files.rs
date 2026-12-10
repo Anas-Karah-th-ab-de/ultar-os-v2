@@ -7,7 +7,7 @@
 
 use crate::action::Out;
 use crate::app::App;
-use crate::dialogs::{Ask, Purpose};
+use crate::dialogs::{Ask, Purpose, Then};
 use crate::picture::{is_jpeg, is_png, jpeg_size, png_size};
 use crate::state::{write_replacing, DocError};
 use crate::{place, recovery};
@@ -22,11 +22,7 @@ const FIRST_WIDTH_PT: f32 = 400.0;
 
 impl App {
     /// The name typed into the question was confirmed.
-    pub(crate) fn submit_name(
-        &mut self,
-        then_close: bool,
-        purpose: Purpose,
-    ) -> Result<(), UiError> {
+    pub(crate) fn submit_name(&mut self, then: Then, purpose: Purpose) -> Result<(), UiError> {
         let name = self.field(self.nodes.name_field);
         let result = match purpose {
             Purpose::Save => self.save_named(&name),
@@ -38,8 +34,8 @@ impl App {
             Ok(label) => {
                 self.message = Some(label);
                 self.touch_title();
-                if then_close && purpose == Purpose::Save {
-                    self.io.out.push(Out::Close);
+                if purpose == Purpose::Save {
+                    return self.after_save(then);
                 }
             }
             Err(e) => {
@@ -129,7 +125,7 @@ impl App {
 
     /// The asking dialog for a picture/PDF/name when nothing else is open.
     pub fn ask_name(&mut self, purpose: Purpose) -> Result<(), UiError> {
-        self.ask_file(false, purpose)
+        self.ask_file(Then::Stay, purpose)
     }
 }
 
@@ -143,14 +139,11 @@ impl App {
 
     /// Asks for the file of `purpose`: in the system picker when there is one, else by
     /// the name question.
-    pub(crate) fn ask_file(&mut self, then_close: bool, purpose: Purpose) -> Result<(), UiError> {
+    pub(crate) fn ask_file(&mut self, then: Then, purpose: Purpose) -> Result<(), UiError> {
         if !self.io.picker {
-            return self.ask_for(Ask::Name {
-                then_close,
-                purpose,
-            });
+            return self.ask_for(Ask::Name { then, purpose });
         }
-        self.io.picking = Some((purpose, then_close));
+        self.io.picking = Some((purpose, then));
         let asked = match purpose {
             Purpose::Picture => Out::PickOpen,
             Purpose::Save => Out::PickSave(self.suggested("docx")),
@@ -201,7 +194,7 @@ impl App {
         file: impl Into<ultar_pick::Kept>,
         name: &str,
     ) -> Result<(), UiError> {
-        let (purpose, then_close) = match self.io.picking.take() {
+        let (purpose, then) = match self.io.picking.take() {
             Some((Purpose::Picture, _)) | None => return Ok(()),
             Some(asked) => asked,
         };
@@ -215,8 +208,8 @@ impl App {
             Ok(label) => {
                 self.message = Some(label);
                 self.touch_title();
-                if then_close && saving {
-                    self.io.out.push(Out::Close);
+                if saving {
+                    return self.after_save(then);
                 }
             }
             Err(e) => {

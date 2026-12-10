@@ -12,6 +12,17 @@ use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Text, TextField};
 
+/// What follows once the document is saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Then {
+    /// The document stays open.
+    Stay,
+    /// The window closes.
+    Close,
+    /// A new, empty document ("New" with unsaved changes).
+    New,
+}
+
 /// What a file-name question is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
@@ -23,8 +34,8 @@ pub enum Purpose {
 /// An open question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
-    Unsaved { then_close: bool },
-    Name { then_close: bool, purpose: Purpose },
+    Unsaved { then: Then },
+    Name { then: Then, purpose: Purpose },
     Find,
     Color,
     Highlight,
@@ -465,11 +476,11 @@ impl App {
 
     fn discard_ask(&mut self) -> Result<(), UiError> {
         match self.ask.clone() {
-            Some(Ask::Unsaved { then_close }) => {
+            Some(Ask::Unsaved { then }) => {
                 self.ask = None;
                 self.doc.dirty = false;
                 crate::recovery::remove(self.doc.path.as_deref(), &self.areas);
-                if then_close {
+                if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
                 }
@@ -485,15 +496,12 @@ impl App {
 
     fn ok_ask(&mut self) -> Result<(), UiError> {
         match self.ask.clone() {
-            Some(Ask::Unsaved { then_close }) => {
+            Some(Ask::Unsaved { then }) => {
                 self.ask = None;
                 self.rebuild()?;
-                self.save(then_close)
+                self.save(then)
             }
-            Some(Ask::Name {
-                then_close,
-                purpose,
-            }) => self.submit_name(then_close, purpose),
+            Some(Ask::Name { then, purpose }) => self.submit_name(then, purpose),
             Some(Ask::Recover { copy }) => {
                 let message = match crate::recovery::restore(&mut self.doc, &copy) {
                     Ok(()) => Label::key("doc.recover.done"),

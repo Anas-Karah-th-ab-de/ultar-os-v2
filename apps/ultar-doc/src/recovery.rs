@@ -56,7 +56,7 @@ pub fn pending(doc: Option<&Path>, areas: &Path) -> Option<PathBuf> {
 /// Replaces the content of `doc` with the copy; the document stays unsaved and keeps its name.
 pub fn restore(doc: &mut Doc, copy: &Path) -> Result<(), DocError> {
     let bytes = std::fs::read(copy).map_err(|e| DocError::of(&e))?;
-    let document = ultar_office::docx::read(&bytes).map_err(|_| DocError::Unsupported)?;
+    let document = ultar_office::docx::read(&bytes).map_err(|_| DocError::Damaged)?;
     let (path, zoom, page_view) = (doc.path.clone(), doc.zoom, doc.page_view);
     *doc = Doc::from_document(document);
     doc.path = path;

@@ -5,7 +5,7 @@
 
 use crate::action::{AgentResult, Out};
 use crate::commands::{self, Class, Cmd};
-use crate::dialogs::{Ask, Nodes};
+use crate::dialogs::{Ask, Nodes, Then};
 use crate::layout::{build, Geo, Layout, ParaCache};
 use crate::paint::{paper_x, Artist, Marks}; // physical
 use crate::place;
@@ -51,9 +51,9 @@ impl Default for Memo {
 pub(crate) struct Io {
     /// The window has a system picker ([`App::set_picker`]).
     pub(crate) picker: bool,
-    /// What the picker was asked for and not yet answered: the purpose, and whether the
-    /// window closes after saving.
-    pub(crate) picking: Option<(crate::dialogs::Purpose, bool)>,
+    /// What the picker was asked for and not yet answered: the purpose, and what follows
+    /// after saving.
+    pub(crate) picking: Option<(crate::dialogs::Purpose, Then)>,
     pub(crate) timer: Timer,
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
@@ -508,7 +508,7 @@ impl App {
 
     pub(crate) fn new_doc(&mut self) -> Result<(), UiError> {
         if self.doc.dirty() {
-            return self.ask_for(Ask::Unsaved { then_close: false });
+            return self.ask_for(Ask::Unsaved { then: Then::New });
         }
         self.reset_doc()
     }
@@ -517,9 +517,9 @@ impl App {
         self.install(Doc::new(), None)
     }
 
-    pub(crate) fn save(&mut self, then_close: bool) -> Result<(), UiError> {
+    pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
         if !self.doc.saves_in_place() {
-            return self.ask_file(then_close, crate::dialogs::Purpose::Save);
+            return self.ask_file(then, crate::dialogs::Purpose::Save);
         }
         let name = self.doc.name().unwrap_or_default();
         let kept = !self.doc.lossy.is_empty();
@@ -533,13 +533,31 @@ impl App {
                     Label::key_with("doc.saved", &[("name", &name)])
                 });
                 self.touch_title();
-                if then_close {
-                    self.io.out.push(Out::Close);
-                }
+                return self.after_save(then);
             }
             Err(e) => self.message = Some(self.reason("doc.save_failed", &name, e)),
         }
         self.rebuild()
+    }
+
+    /// Goes on with what the person asked for once the document is saved: nothing, closing
+    /// the window, or a new document (the message about the saved file stays).
+    pub(crate) fn after_save(&mut self, then: Then) -> Result<(), UiError> {
+        match then {
+            Then::Stay => self.rebuild(),
+            Then::Close => {
+                self.io.out.push(Out::Close);
+                self.rebuild()
+            }
+            Then::New => {
+                let said = self.message.take();
+                self.reset_doc()?;
+                match said {
+                    Some(m) => self.say(m),
+                    None => Ok(()),
+                }
+            }
+        }
     }
 
     pub(crate) fn reason(&self, key: &'static str, name: &str, e: DocError) -> Label {
@@ -555,7 +573,7 @@ impl App {
             return Ok(());
         }
         if !matches!(self.ask, Some(Ask::Unsaved { .. })) {
-            self.ask_for(Ask::Unsaved { then_close: true })?;
+            self.ask_for(Ask::Unsaved { then: Then::Close })?;
         }
         Ok(())
     }

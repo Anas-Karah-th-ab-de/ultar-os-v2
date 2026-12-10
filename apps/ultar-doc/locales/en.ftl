@@ -138,4 +138,5 @@ doc.reason.exists = a file with this name exists
 doc.reason.name = the name is not valid
 doc.reason.too_big = the file is too large to open here
 doc.reason.unsupported = this type is not supported (docx, txt and md open; odt is not supported)
+doc.reason.damaged = the file is damaged or not a valid docx document
 doc.reason.io = reading or writing failed
