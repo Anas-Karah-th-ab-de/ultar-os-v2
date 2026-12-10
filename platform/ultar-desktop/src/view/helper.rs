@@ -101,6 +101,9 @@ fn head(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         "desk.helper.incognito.off"
     };
     let hide = view.ui.add(row, Button::new(Label::key(hide)))?;
+    // without the helper's service there is nothing to keep out of a list: the switch
+    // could not be set (the helper turns incognito off at its start anyway)
+    view.ui.set_disabled(hide, !d.overview.sources.helper)?;
     view.mark(hide, Target::HelperIncognito);
     let gear = IconButton::new(IconId::Gear, Label::key("desk.helper.reach"));
     let gear = view.ui.add(row, gear)?;

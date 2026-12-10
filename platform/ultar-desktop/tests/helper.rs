@@ -280,6 +280,30 @@ fn the_tab_says_how_the_request_is_meant_and_incognito_is_a_setting() {
     assert!(shown(&h).contains("desk.helper.incognito.note"));
 }
 
+/// Without the helper's service the sheet has no button that does nothing: incognito
+/// could not be set (nobody keeps a list), so it cannot be pressed; Stop waits for a
+/// request; the way to Settings › Assistant stays.
+#[test]
+fn without_the_helper_no_button_of_the_sheet_is_a_dead_click() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    assert!(shown(&h).contains("desk.helper.off"));
+    assert!(
+        disabled(&h, Target::HelperIncognito),
+        "incognito without the helper would be a dead click"
+    );
+    assert!(disabled(&h, Target::HelperStop));
+    assert!(!disabled(&h, Target::HelperSettings));
+    // once the service is there, incognito can be pressed again
+    h.shell.d.overview.sources.helper = true;
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    assert!(!disabled(&h, Target::HelperIncognito));
+}
+
 #[test]
 fn a_card_of_a_request_asked_elsewhere_becomes_a_notice_the_own_one_does_not() {
     use ultar_desktop::model::helper::CardNote;
