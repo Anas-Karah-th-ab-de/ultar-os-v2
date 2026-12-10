@@ -68,7 +68,9 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 
 * New entries: type | (`mode & ~umask`), owner = effective uid/gid of the creator (links `0777`). Entries made
   by `bind` are sockets (`S_IFSOCK`).
-* `/tmp` (`1777`) and `/run` (`0755`) are created in memory at boot if the disk has none.
+* `/tmp` (`1777`) and `/run` (`0755`) are created in memory at boot if the disk has none. Their entries always live in
+  memory, so their mode is the kernel's even where the disk has the directory (since 10.12.2026: a `mkdir`-made `0755`
+  `/tmp` on the disk had closed `/tmp` to every user but root – scp of an SSH session as 851 was refused).
 * tmpfs mount: root of the tree `mode=` (octal), `uid=`, `gid=`; default root `0755` (Linux: `1777`, stricter
   on purpose: whoever mounts a tmpfs for others says so).
 * `stat`/`lstat`/`fstat`/`newfstatat`: mode, uid, gid as stored (before: every regular file
