@@ -459,6 +459,8 @@ pub struct SystemWorld {
     pub drives: Option<Vec<Drive>>,
     /// The device mesh (`None`: service down).
     pub mesh: Option<ultar_bus::messages::mesh::MeshState>,
+    /// The mesh's folder for received files (`None`: it offers no choice).
+    pub mesh_inbox: Option<String>,
     /// Apps from other systems (`None`: service down).
     pub foreign: Option<super::foreign::ForeignWorld>,
     /// The cloud model (`None`: no such service).

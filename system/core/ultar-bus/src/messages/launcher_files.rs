@@ -141,13 +141,19 @@ pub struct FileSendReply {
 /// `launcher.file_receive`: makes a new, hidden part file in the area [`RECEIVE_AREA`]
 /// for a file of `size` bytes that shall be called `name`. The answer carries one
 /// descriptor for writing only. Nothing is overwritten and nothing shows under `name`
-/// until [`FileKeep`] says the file is complete.
+/// until [`FileKeep`] says the file is complete; then it gets its name in `folder`, the
+/// folder of the person's areas the person chose for received files – in the downloads when
+/// none is named or that folder is not there (any more).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct FileReceive {
     /// The name the file shall get ([`file_name_ok`]).
     pub name: String,
     /// Its size in bytes (at most [`MAX_FILE_BYTES`]).
     pub size: u64,
+    /// Where it shall lie: a folder of the person's areas as `files://<area>/<folder>/…`
+    /// (`mesh.set_inbox`, [`crate::messages::mesh_received::inbox_ok`]); empty: the
+    /// downloads.
+    pub folder: String,
 }
 
 /// Reply to [`FileReceive`], beside the open descriptor.
@@ -280,8 +286,12 @@ pub struct SaveEndReply {
 
 macro_rules! launcher_call {
     ($call:ty, $method:literal, $reply:ty) => {
+        launcher_call!($call, $method, $reply, 1);
+    };
+    ($call:ty, $method:literal, $reply:ty, $version:literal) => {
         impl Message for $call {
-            const VERSION: u16 = 1;
+            // 2 for `file_receive`: the folder of the received file was added (10.12.2026)
+            const VERSION: u16 = $version;
         }
         impl Message for $reply {
             const VERSION: u16 = 1;
@@ -295,7 +305,7 @@ macro_rules! launcher_call {
 }
 
 launcher_call!(FileSend, "file_send", FileSendReply);
-launcher_call!(FileReceive, "file_receive", FileReceiveReply);
+launcher_call!(FileReceive, "file_receive", FileReceiveReply, 2);
 launcher_call!(FileKeep, "file_keep", FileKeepReply);
 launcher_call!(Pick, "pick", PickReply);
 launcher_call!(FileTicket, "file_ticket", Ticket);

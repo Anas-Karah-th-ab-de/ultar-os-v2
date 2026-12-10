@@ -37,6 +37,11 @@ pub struct MeshView {
     pub code: Option<PairCode>,
     /// The nearby device whose code is being typed.
     pub join: Option<String>,
+    /// The folder for received files as a `files://` place, empty for the downloads
+    /// (`None`: this device's mesh offers no choice).
+    pub inbox: Option<String>,
+    /// The ticket of the picker opened to choose that folder.
+    pub inbox_pick: Option<String>,
 }
 
 impl MeshView {

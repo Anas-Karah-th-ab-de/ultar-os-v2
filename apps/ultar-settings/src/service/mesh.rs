@@ -8,6 +8,7 @@ use std::time::Duration;
 use ultar_bus::messages::mesh::{
     Done, Grant, MeshState, PairBegin, PairCode, PairJoin, SetEnabled, Unpair,
 };
+use ultar_bus::messages::mesh_received::{inbox_ok, Inbox, SetInbox};
 use ultar_bus::{Client, Text};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -26,6 +27,11 @@ pub trait MeshPort {
     fn unpair(&mut self, device: &str) -> PortResult<()>;
     /// What a paired device may do.
     fn set_grants(&mut self, device: &str, grants: Vec<Grant>) -> PortResult<()>;
+    /// The folder for received files as a `files://` place (empty: the downloads); an error
+    /// when this device's mesh offers no choice (it keeps them in a folder of its own).
+    fn inbox(&mut self) -> PortResult<String>;
+    /// Received files go to `place` (a folder of the person's areas) from now on.
+    fn set_inbox(&mut self, place: &str) -> PortResult<()>;
 }
 
 /// `mesh` over the bus.
@@ -93,7 +99,20 @@ impl MeshPort for BusMesh {
         let reply = call(&self.client, &set, CALL_TIMEOUT);
         done(reply, "app.settings.error.failed")
     }
+
+    fn inbox(&mut self) -> PortResult<String> {
+        call(&self.client, &Inbox, CALL_TIMEOUT).map(|r| r.place)
+    }
+
+    fn set_inbox(&mut self, place: &str) -> PortResult<()> {
+        let place = place.to_owned();
+        let reply = call(&self.client, &SetInbox { place }, CALL_TIMEOUT);
+        done(reply, INBOX_REFUSED)
+    }
 }
+
+/// The mesh did not take the folder: not one of the person's own.
+pub const INBOX_REFUSED: &str = "app.settings.mesh.inbox.refused";
 
 /// The code the fake mesh shows and accepts.
 pub const FAKE_CODE: &str = "482913";
@@ -169,5 +188,29 @@ impl MeshPort for FakeMesh {
                 p.set_grants(grants);
             }
         })
+    }
+
+    fn inbox(&mut self) -> PortResult<String> {
+        let world = self.0.borrow();
+        let inbox = world
+            .system
+            .mesh
+            .as_ref()
+            .and(world.system.mesh_inbox.clone());
+        inbox.ok_or(PortError::Unavailable)
+    }
+
+    fn set_inbox(&mut self, place: &str) -> PortResult<()> {
+        self.change(format!("mesh.set_inbox {place}"), |_| {})?;
+        let mut world = self.0.borrow_mut();
+        // as the service: only a folder of the person's areas, and only where it offers one
+        match world.system.mesh_inbox.as_mut() {
+            Some(inbox) if inbox_ok(place) => {
+                place.clone_into(inbox);
+                Ok(())
+            }
+            Some(_) => Err(PortError::Refused(Text::key(INBOX_REFUSED))),
+            None => Err(PortError::Unavailable),
+        }
     }
 }

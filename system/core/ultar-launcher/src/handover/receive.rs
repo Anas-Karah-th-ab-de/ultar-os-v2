@@ -1,6 +1,32 @@
-//! Opening an existing file, making a new one and receiving a file into the downloads (moved unchanged out of `handover.rs`).
+//! Opening an existing file, making a new one and receiving a file: the part file in the
+//! downloads, the whole file under its name in the folder the person chose for received
+//! files (`mesh.set_inbox`) or in the downloads.
 
 use super::*;
+use ultar_bus::messages::mesh_received::inbox_folders;
+
+/// The folder `folder` names for a received file: `None` for the downloads (empty).
+fn received_into(folder: &str) -> Result<Option<(String, Vec<String>)>, Refusal> {
+    if folder.is_empty() {
+        return Ok(None);
+    }
+    inbox_folders(folder).map(Some).ok_or(Refusal::Invalid)
+}
+
+/// The `files://` URI of `name` in `folders` of `area` (each part percent-encoded).
+fn uri_of(area: &str, folders: &[String], name: &str) -> String {
+    let mut uri = format!("files://{area}/");
+    for part in folders
+        .iter()
+        .map(String::as_str)
+        .chain(std::iter::once(name))
+    {
+        uri.push_str(&percent_encode(part));
+        uri.push('/');
+    }
+    uri.pop();
+    uri
+}
 
 impl Handover {
     /// Opens the regular file at `place` – it must exist – with `access`: `RDONLY`, or
@@ -40,16 +66,19 @@ impl Handover {
         })
     }
 
-    /// Makes the part file of a file `caller` receives.
+    /// Makes the part file of a file `caller` receives; when whole it shall lie in `folder`
+    /// (a folder of the person's areas as a `files://` place, empty: the downloads).
     pub fn receive(
         &self,
         caller: &str,
         name: &str,
         size: u64,
+        folder: &str,
     ) -> Result<(File, FileReceiveReply), Refusal> {
         if !file_name_ok(name) || size > MAX_FILE_BYTES {
             return Err(Refusal::Invalid);
         }
+        let into = received_into(folder)?;
         let dir = self.folder(RECEIVE_AREA, &[])?;
         let mut receiving = lock(&self.receiving);
         let now = Instant::now();
@@ -74,6 +103,7 @@ impl Handover {
             name: name.to_owned(),
             size,
             since: now,
+            into,
         });
         Ok((file, FileReceiveReply { ticket }))
     }
@@ -91,23 +121,44 @@ impl Handover {
         let dir = self.folder(RECEIVE_AREA, &[])?;
         let hidden = part_name(ticket);
         let kept = if keep {
-            self.name_part(&dir, &hidden, &part)
+            self.name_chosen(&dir, &hidden, &part)
         } else {
             Ok(None)
         };
         if !matches!(kept, Ok(Some(_))) {
             let _ = unlinkat(&dir, hidden.as_str(), AtFlags::empty());
         }
-        kept.map(|name| FileKeepReply {
-            uri: name.map(|n| format!("files://{RECEIVE_AREA}/{}", percent_encode(&n))),
-        })
+        kept.map(|uri| FileKeepReply { uri })
     }
 
-    /// Gives the whole part file a free name. The name is taken first by making it
-    /// (`O_EXCL`), then the part file moves onto that empty file of ours.
+    /// Names the whole part file in the folder the person chose – opened again now, one name
+    /// at a time without following a link – or in the downloads when that folder is not
+    /// there (any more) or the file cannot move into it. The answer is its URI.
+    fn name_chosen(
+        &self,
+        downloads: &OwnedFd,
+        hidden: &str,
+        part: &Part,
+    ) -> Result<Option<String>, Refusal> {
+        let chosen = part.into.as_ref().and_then(|(area, folders)| {
+            let to = self.folder(area, folders).ok()?;
+            Some((area, folders, to))
+        });
+        if let Some((area, folders, to)) = chosen {
+            if let Ok(Some(name)) = self.name_part(downloads, &to, hidden, part) {
+                return Ok(Some(uri_of(area, folders, &name)));
+            }
+        }
+        let named = self.name_part(downloads, downloads, hidden, part)?;
+        Ok(named.map(|name| uri_of(RECEIVE_AREA, &[], &name)))
+    }
+
+    /// Gives the whole part file in `dir` a free name in `to`. The name is taken first by
+    /// making it (`O_EXCL`), then the part file moves onto that empty file of ours.
     pub(super) fn name_part(
         &self,
         dir: &OwnedFd,
+        to: &OwnedFd,
         hidden: &str,
         part: &Part,
     ) -> Result<Option<String>, Refusal> {
@@ -119,12 +170,12 @@ impl Handover {
         }
         for n in 1..=MAX_NAMES {
             let name = numbered(&part.name, n);
-            match self.make(dir, &name) {
+            match self.make(to, &name) {
                 Ok(_) => {
-                    return match renameat(dir, hidden, dir, name.as_str()) {
+                    return match renameat(dir, hidden, to, name.as_str()) {
                         Ok(()) => Ok(Some(name)),
                         Err(_) => {
-                            let _ = unlinkat(dir, name.as_str(), AtFlags::empty());
+                            let _ = unlinkat(to, name.as_str(), AtFlags::empty());
                             Err(Refusal::Storage)
                         }
                     };
