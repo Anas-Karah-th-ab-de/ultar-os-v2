@@ -29,6 +29,6 @@ getrandom = "0.2"
 zeroize = "1"
 
 [dev-dependencies]
-aes-kw = "0.2"
+aes-kw = "0.3"
 rustix = { version = "1", default-features = false, features = ["std", "thread", "fs"] }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

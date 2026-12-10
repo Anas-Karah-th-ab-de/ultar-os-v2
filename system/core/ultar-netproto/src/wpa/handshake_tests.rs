@@ -417,3 +417,21 @@ fn message_3_with_a_filled_key_iv_is_answered_with_message_4() {
         other => panic!("{other:?}"),
     }
 }
+
+/// RFC 3394 4.1 (128-bit KEK, 128-bit key data): the unwrap gives exactly the known key, and a
+/// changed byte is refused (the integrity check of the wrap).
+#[test]
+fn key_unwrap_matches_rfc3394_and_refuses_a_changed_byte() {
+    let kek: Vec<u8> = (0u8..16).collect();
+    let wrapped = [
+        0x1f, 0xa6, 0x8b, 0x0a, 0x81, 0x12, 0xb4, 0x47, 0xae, 0xf3, 0x4b, 0xd8, 0xfb, 0x5a, 0x7b,
+        0x82, 0x9d, 0x3e, 0x86, 0x23, 0x71, 0xd2, 0xcf, 0xe5,
+    ];
+    let plain = super::unwrap(&kek, &wrapped).unwrap();
+    let want: Vec<u8> = (0u8..16).map(|i| i * 0x11).collect();
+    assert_eq!(&plain[..], &want[..]);
+    let mut bad = wrapped;
+    bad[5] ^= 1;
+    assert!(super::unwrap(&kek, &bad).is_err());
+    assert!(super::unwrap(&kek[..15], &wrapped).is_err());
+}

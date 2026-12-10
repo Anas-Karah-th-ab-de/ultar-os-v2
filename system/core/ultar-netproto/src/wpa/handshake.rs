@@ -14,7 +14,7 @@ use super::rsn::{Cipher, RsnInfo};
 use super::{KeyMgmt, WpaError};
 use crate::ie;
 use crate::Mac;
-use aes_kw::KekAes128;
+use aes_kw::{KeyInit, KwAes128};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Length of the CCMP group key.
@@ -318,9 +318,13 @@ fn unwrap(kek: &[u8], data: &[u8]) -> Result<Zeroizing<Vec<u8>>, WpaError> {
         return Err(WpaError::BadKeyData);
     }
     let kek: [u8; 16] = kek.try_into().map_err(|_| WpaError::BadKeyData)?;
-    let mut out = Zeroizing::new(vec![0u8; data.len() - 8]);
-    // RFC 3394 unwrap (the method is called `unwrap`; it returns a Result).
-    KekAes128::unwrap(&KekAes128::from(kek), data, &mut out).map_err(|_| WpaError::BadKeyData)?;
+    // aes-kw 0.3 wants room for the whole input; the plain text is 8 bytes shorter
+    let mut out = Zeroizing::new(vec![0u8; data.len()]);
+    let len = KwAes128::new(&kek.into())
+        .unwrap_key(data, &mut out)
+        .map_err(|_| WpaError::BadKeyData)?
+        .len();
+    out.truncate(len);
     Ok(out)
 }
 
