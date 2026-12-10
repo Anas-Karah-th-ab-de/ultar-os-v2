@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use ultar_doc::action::{AgentAction, Out};
 use ultar_doc::commands::Cmd;
-use ultar_doc::dialogs::{Ask, Purpose};
+use ultar_doc::dialogs::{Ask, Purpose, Then};
 use ultar_doc::state::{Cursor, Doc};
 use ultar_office::doc::{Align, Block, Style};
 use ultar_ui::event::Key;
@@ -124,7 +124,7 @@ fn the_unsaved_changes_question_on_close() {
     let mut app = common::app(&areas);
     type_text(&mut app, "keep me");
     app.close_requested().unwrap();
-    assert!(matches!(app.ask, Some(Ask::Unsaved { then_close: true })));
+    assert!(matches!(app.ask, Some(Ask::Unsaved { then: Then::Close })));
     assert!(!app.take_out().contains(&Out::Close));
     {
         let n = app.nodes.cancel.unwrap();
@@ -152,7 +152,7 @@ fn the_unsaved_changes_question_on_close() {
     assert!(matches!(
         app.ask,
         Some(Ask::Name {
-            then_close: true,
+            then: Then::Close,
             ..
         })
     ));

@@ -138,4 +138,5 @@ doc.reason.exists = eine Datei mit diesem Namen gibt es schon
 doc.reason.name = der Name ist ungültig
 doc.reason.too_big = die Datei ist zu groß, um sie hier zu öffnen
 doc.reason.unsupported = dieser Typ wird nicht unterstützt (docx, txt und md öffnen sich; odt wird nicht unterstützt)
+doc.reason.damaged = die Datei ist beschädigt oder kein gültiges docx-Dokument
 doc.reason.io = Lesen oder Schreiben ist fehlgeschlagen
