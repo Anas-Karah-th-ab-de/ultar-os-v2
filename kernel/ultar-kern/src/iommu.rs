@@ -61,6 +61,9 @@ static ROOT: AtomicU64 = AtomicU64::new(0);
 static STATE: AtomicU8 = AtomicU8::new(State::NoVtd as u8);
 /// The owner's choice for machines without VT-d (`\ultar\dma-schutz`, [`ultar_iommu::policy`]).
 static CHOICE: AtomicU8 = AtomicU8::new(0);
+/// The machine has an AMD IOMMU (ACPI IVRS): the kernel does not drive it (plan 4.3) – it counts
+/// as a machine without VT-d, and says so.
+static AMD_VI: AtomicBool = AtomicBool::new(false);
 
 /// Firmware phase, before any driver: the owner's choice for a machine without VT-d. A missing or
 /// unreadable file leaves the default (locked on real hardware).
@@ -419,6 +422,11 @@ fn switch_on(bases: &[u64]) -> (usize, State) {
 pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
     let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"DMAR") }) else {
+        // SAFETY: as above (only the firmware's ACPI tables are read).
+        if unsafe { crate::acpi::find_table(rsdp, b"IVRS") }.is_some() {
+            AMD_VI.store(true, Ordering::Relaxed);
+            crate::kprintln!("[iommu] AMD IOMMU (IVRS) present - not supported by this kernel (AMD-Vi): handled as a machine without VT-d");
+        }
         crate::kprintln!(
             "[iommu] no DMAR - no DMA protection (no VT-d): every device reaches all memory"
         );
@@ -532,7 +540,9 @@ pub fn quiet_locked(d: &crate::pci::PciDev) {
 pub fn state_text() -> &'static str {
     match state() {
         State::NoVtd => match ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor) {
+            Some(_) if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt",
             Some(_) => "keine (kein vt-d) - dma-geraete gesperrt",
+            None if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - treiber erlaubt, geraete ungeschuetzt",
             None if crate::cpuschutz::faehigkeiten().hypervisor => "keine (virtuelle maschine ohne vt-d) - treiber erlaubt",
             None => "keine (kein vt-d) - vom inhaber erlaubt, geraete ungeschuetzt",
         },

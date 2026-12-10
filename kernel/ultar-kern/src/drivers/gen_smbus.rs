@@ -113,7 +113,10 @@ pub fn speichertyp(t: u8) -> &'static str {
 
 /// Byte von einem SMBus-Gerät lesen (für Konsole und spätere Sensor-Treiber)
 pub fn lies(adr: u8, reg: u8) -> Option<u8> {
-    let b = BUS.lock().as_ref()?.0;
+    // the lock is held for the whole transaction: the controller has one set of host registers, two
+    // readers at once (console, a sensor driver) would mix their address, command and data (4.20)
+    let bus = BUS.lock();
+    let b = bus.as_ref()?.0;
     lies_byte(b, adr & 0x7f, reg)
 }
 

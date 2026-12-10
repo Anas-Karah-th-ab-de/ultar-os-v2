@@ -29,8 +29,24 @@ fn inside(root: &Path, path: &Path) -> PathBuf {
 }
 
 fn mount_point(root: &Path, path: &Path) -> Result<PathBuf, CellFailure> {
+    use std::os::unix::fs::PermissionsExt;
     let target = inside(root, path);
-    std::fs::create_dir_all(&target).map_err(|_| CellFailure::Mounts)?;
+    // Each directory made here gets 0755 whatever the umask: the launcher runs with 077 (service
+    // hardening), and a 0700 `/etc` kept the app from everything below it – its own passwd and the
+    // bound `/etc/ultar/locale` (CI `APPS` 10.12.2026: "/etc/passwd: Permission denied").
+    let mut dir = root.to_path_buf();
+    for part in target
+        .strip_prefix(root)
+        .map_err(|_| CellFailure::Mounts)?
+        .components()
+    {
+        dir.push(part);
+        if std::fs::symlink_metadata(&dir).is_err() {
+            std::fs::create_dir(&dir).map_err(|_| CellFailure::Mounts)?;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))
+                .map_err(|_| CellFailure::Mounts)?;
+        }
+    }
     Ok(target)
 }
 
@@ -151,6 +167,51 @@ fn bind_foreign(root: &Path, plan: &CellPlan) -> Result<(), CellFailure> {
     Ok(())
 }
 
+/// The cell's own user and group database (`/etc/passwd`, `/etc/group` in the cell's root tree,
+/// never the host's): `root`, `nobody` and the app as `app` with its ids, home `/data`. Without
+/// one, programs that ask who they are fail (Tor in the browser: "Error accessing passwd/group
+/// databases", OFFEN-PLAN 7.20, Beelink 10.12.2026). The name is the same in every cell, so it
+/// tells nothing about the app or the person. Left alone where the view already has the files.
+fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
+    let (uid, gid) = identity;
+    let files = [
+        (
+            "passwd",
+            format!(
+                "root:x:0:0:root:/:/nonexistent\nnobody:x:65534:65534:nobody:/:/nonexistent\n\
+                 app:x:{uid}:{gid}:app:{DATA}:/nonexistent\n"
+            ),
+        ),
+        (
+            "group",
+            format!("root:x:0:\nnogroup:x:65534:\napp:x:{gid}:\n"),
+        ),
+    ];
+    let etc = mount_point(root, Path::new("/etc"))?;
+    for (name, text) in files {
+        let at = etc.join(name);
+        if std::fs::symlink_metadata(&at).is_ok() {
+            continue;
+        }
+        write_readable(&at, text.as_bytes()).map_err(|_| CellFailure::Mounts)?;
+    }
+    Ok(())
+}
+
+/// A new file with mode 0644 whatever the umask: the launcher runs with 077 (service hardening);
+/// a database only its writer can read is the same as none for the app.
+fn write_readable(at: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(at)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o644))?;
+    file.write_all(bytes)
+}
+
 /// Builds the view at `plan.root` and switches to it (stage 2, pid 1 of
 /// the cell, in its own mount namespace).
 pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
@@ -161,7 +222,12 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     sys_cell::mount_tmpfs(&tmp, &tmp_options(plan)).map_err(|_| CellFailure::Mounts)?;
     match &plan.foreign.runtime {
         Some(runtime) => bind_runtime(root, runtime)?,
-        None => bind_dirs(root, &plan.view)?,
+        None => {
+            bind_dirs(root, &plan.view)?;
+            if let (true, Some(identity)) = (plan.own.user_db, plan.identity) {
+                user_db(root, identity)?;
+            }
+        }
     }
     bind_foreign(root, plan)?;
     let data = mount_point(root, Path::new(DATA))?;
@@ -209,6 +275,30 @@ mod tests {
     use crate::cell::{CellLimits, ForeignBinds};
     use crate::manifest::Program;
     use ultar_sys::cell::Namespaces;
+
+    #[test]
+    fn the_cell_names_its_app_and_nothing_else() {
+        let root = std::env::temp_dir().join(format!("ulaunch-userdb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        user_db(&root, (20000, 20000)).unwrap();
+        let passwd = std::fs::read_to_string(root.join("etc/passwd")).unwrap();
+        assert!(
+            passwd.contains("app:x:20000:20000:app:/data:/nonexistent\n"),
+            "{passwd}"
+        );
+        assert_eq!(passwd.lines().count(), 3);
+        let group = std::fs::read_to_string(root.join("etc/group")).unwrap();
+        assert!(group.contains("app:x:20000:\n"), "{group}");
+        // a view that brings its own files keeps them
+        std::fs::write(root.join("etc/passwd"), "own\n").unwrap();
+        user_db(&root, (20001, 20001)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("etc/passwd")).unwrap(),
+            "own\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn paths_inside_the_root_and_tmp_options() {

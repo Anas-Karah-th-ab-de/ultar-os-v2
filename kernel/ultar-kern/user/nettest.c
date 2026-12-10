@@ -1,6 +1,6 @@
 // nettest – the wired network on the Ultar kernel, as the network service sees it.
 //
-//   nettest <driver> <host-port> [dns-name]   detection, link, DHCP lease, DNS, TCP to the host,
+//   nettest <driver> <host-port> [dns-name]   detection, link, DHCP lease, DNS, TCP to the host, ping,
 //                                             outgoing firewall blocks, renew, static address and back to DHCP
 //   nettest link <0|1> [driver]               wait (20 s) until the interface's carrier is 0 / 1
 //                                             (with 1 also until it holds a DHCP lease again)
@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -256,6 +257,65 @@ static void firewall_out(int port, const char *dns, const char *name) {
     CHECK(fw(rule) == 0 && tcp_host(port, "ultar-frei"), "firewall: blocks lifted, TCP to the host again");
 }
 
+// One ICMP echo through a ping socket (SOCK_DGRAM: the kernel sets the identifier, the answer comes without
+// its IP header) or a raw socket (root: own identifier, the answer with its IP header). 1: the matching
+// echo reply arrived within 3 s.
+static int echo(int raw, const char *ip) {
+    int s = socket(AF_INET, raw ? SOCK_RAW : SOCK_DGRAM, IPPROTO_ICMP);
+    if (s < 0) {
+        printf("       icmp socket (%s): %s\n", raw ? "raw" : "dgram", strerror(errno));
+        return 0;
+    }
+    unsigned char m[64] = {8, 0, 0, 0, 0x12, 0x34, 0, 7};
+    memcpy(m + 8, "ultar-nettest-echo", 18);
+    unsigned sum = 0;
+    for (int i = 0; i < 26; i += 2) sum += (m[i] << 8) | m[i + 1];
+    while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
+    m[2] = (unsigned char)(~sum >> 8);
+    m[3] = (unsigned char)~sum;
+    struct sockaddr_in a = {.sin_family = AF_INET};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    if (sendto(s, m, 26, 0, (void *)&a, sizeof a) != 26) {
+        printf("       icmp sendto: %s\n", strerror(errno));
+        close(s);
+        return 0;
+    }
+    int ok = 0;
+    double end = now_s() + 3;
+    while (!ok && now_s() < end) {
+        struct pollfd pf = {.fd = s, .events = POLLIN};
+        if (poll(&pf, 1, 500) <= 0) continue;
+        unsigned char in[256];
+        ssize_t k = recv(s, in, sizeof in, 0);
+        int off = raw && k > 0 ? (in[0] & 0xf) * 4 : 0;
+        // an echo reply with our sequence and data; through the raw socket also with our identifier
+        ok = k >= off + 26 && in[off] == 0 && in[off + 7] == 7 && !memcmp(in + off + 8, m + 8, 18) &&
+             (!raw || (in[off + 4] == 0x12 && in[off + 5] == 0x34));
+    }
+    close(s);
+    return ok;
+}
+
+// What a ping socket refuses: anything but an echo request; a raw ICMP socket for a user other than root.
+static void echo_limits(void) {
+    int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
+    unsigned char m[8] = {3, 0, 0, 0, 0, 0, 0, 0};
+    struct sockaddr_in a = {.sin_family = AF_INET};
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    CHECK(s >= 0 && sendto(s, m, 8, 0, (void *)&a, sizeof a) < 0 && errno == EINVAL, "ping socket: no ICMP but an echo request (EINVAL)");
+    close(s);
+    pid_t c = fork();
+    if (c == 0) {
+        if (setuid(65534)) _exit(2);
+        int r = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+        int p = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
+        _exit(r < 0 && errno == EPERM && p >= 0 ? 0 : 1);
+    }
+    int st = -1;
+    waitpid(c, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "user 65534: ping socket yes, raw ICMP socket no (EPERM)");
+}
+
 static int link_mode(int want, const char *drv) {
     char ifn[64], v[32], ipv4[1024];
     if (!find_if(drv, ifn, sizeof ifn)) {
@@ -439,6 +499,14 @@ int main(int argc, char **argv) {
     // 4. TCP to the host through the router
     CHECK(tcp_host(port, "ultar-dhcp"), "TCP to the host 10.0.2.2:%d (address from DHCP)", port);
     firewall_out(port, server, name);
+
+    // 4b. ping: ICMP echo through a ping socket (every user) and a raw socket (root) – the router and the loopback
+    CHECK(echo(0, "10.0.2.2"), "ping socket: echo reply from the router 10.0.2.2");
+    CHECK(echo(0, "127.0.0.1"), "ping socket: echo reply from 127.0.0.1");
+    if (geteuid() == 0) {
+        CHECK(echo(1, "10.0.2.2"), "raw ICMP socket (root): echo reply from 10.0.2.2 with its IP header");
+        echo_limits();
+    }
 
     // 5. renew: the lease is asked for again and stays
     char path[256];

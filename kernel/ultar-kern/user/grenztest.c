@@ -150,6 +150,13 @@ int settled(long base) {
         if (cells == base && left == 0) return 1;
         if (now_ms() > end) {
             say("       (cells: %ld statt %ld Bytes, entfernte Gruppen mit Rest: %ld)\n", cells, base, left);
+            /* which count holds each of them (OFFEN-PLAN 3.24) */
+            static char t[16384];
+            if (slurp("/proc/ultar/gruppen", t, sizeof t) >= 0) {
+                char *l = strstr(t, "reste-liste"), *e = l ? strchr(l, '\n') : NULL;
+                if (e) *e = 0;
+                if (l) say("       (%s)\n", l);
+            }
             return 0;
         }
         nap_ms(20);

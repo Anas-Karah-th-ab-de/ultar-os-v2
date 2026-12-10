@@ -9378,6 +9378,7 @@ version = "0.9.5"
 dependencies = [
  "base64 0.22.1",
  "llama-cpp-2",
+ "self_cell",
  "serde",
  "serde_json",
  "sha2 0.10.9",

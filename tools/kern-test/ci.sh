@@ -173,12 +173,20 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
 # and the button changes of a polled mouse between two polls (drivers/kernel/zeiger)
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger firewall; do
+# and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl firewall; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi
   echo "ok    $crate unit tests ($(echo "$cout" | grep -oE '[0-9]+ passed' | head -1))"
 done
+# what devices report through DMA rings (virtio, NVMe, xHCI, e1000): the checks fed with random input, longer than in
+# the unit tests above (random, not coverage-guided; PRE-PRODUCTION-REMEDIATION-PLAN 4.4, coverage-guided is 6.1)
+FSEED="${FUZZ_SEED:-$(date +%s)}"; FITERS="${FUZZ_ITERS:-20000000}"
+if ! fout=$(FUZZ_ITERS="$FITERS" FUZZ_SEED="$FSEED" cargo test -q --release --manifest-path drivers/kernel/ringe/Cargo.toml fuzz_ 2>&1); then
+  echo "FAIL  ringe fuzz (again with FUZZ_SEED=$FSEED)"; echo "$fout" | tail -30; exit 1
+fi
+echo "ok    ringe fuzz ($(echo "$fout" | grep -oE '[0-9]+ passed' | head -1), $FITERS inputs each, FUZZ_SEED=$FSEED)"
 # the loader's pure part (kernel floor, signature roles, slot fallback): release and laboratory build. From /tmp,
 # so that kernel/ultar-loader/.cargo/config.toml (UEFI target, build-std) does not apply (SECURITY-AUDIT B-10)
 REPO=$PWD

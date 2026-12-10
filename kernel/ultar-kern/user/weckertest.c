@@ -355,33 +355,60 @@ static void console_lines(void) {
     if (fd >= 0) {
         if (write(fd, "kein ELF, nur Text\n", 19) != 19) fails++;
         close(fd);
+    } else {
+        say("--     Konsole: %s nicht angelegt (%s)\n", bad, strerror(errno));
     }
     pid_t kids[4];
     for (int k = 0; k < 4; k++) {
         kids[k] = fork();
         if (kids[k] == 0) {
             char *av[] = {(char *)bad, NULL};
-            for (int i = 0; i < 40; i++) execve(bad, av, environ);
-            _exit(0);
+            int e = 0;
+            for (int i = 0; i < 40; i++) {
+                execve(bad, av, environ);
+                e = errno;
+            }
+            _exit(e & 0xff); /* the errno of the refused exec: ENOEXEC (8) is the case looked for */
         }
     }
-    for (int k = 0; k < 4; k++) waitpid(kids[k], NULL, 0);
+    for (int k = 0; k < 4; k++) {
+        int st = 0;
+        waitpid(kids[k], &st, 0);
+        /* only the kernel's ENOEXEC path prints the line; another refusal (not found, no right to
+         * execute here) leaves nothing to check - said, so a device log shows which (Beelink remote test 10.12.2026: 0 lines) */
+        if (WIFEXITED(st) && WEXITSTATUS(st) != ENOEXEC) say("--     Konsole: execve abgelehnt mit %s statt ENOEXEC\n", strerror(WEXITSTATUS(st)));
+    }
     unlink(bad);
     static char log[65536 * 2];
     int lf = open("/proc/ultar/protokoll", O_RDONLY);
+    if (lf < 0) say("--     Konsole: /proc/ultar/protokoll nicht lesbar (%s)\n", strerror(errno));
     long n = 0, k;
     while (lf >= 0 && n < (long)sizeof log - 1 && (k = read(lf, log + n, sizeof log - 1 - n)) > 0) n += k;
     if (lf >= 0) close(lf);
     log[n] = 0;
-    int seen = 0, broken = 0;
-    char want[128];
-    snprintf(want, sizeof want, "[exec] %s: ", bad);
-    for (char *p = strstr(log, bad); p; p = strstr(p + 1, bad)) {
+    /* matched by the file name, not the whole path: the kernel prints the path as the caller's view
+     * names it, which may differ from the name given here (Beelink remote test 10.12.2026: 0 lines
+     * found although the log had them). Whole means: "[exec] " at a line start, then the path, the
+     * name, ": " and the reason up to the line end without the start of another line inside. */
+    const char *name = strrchr(bad, '/') + 1;
+    int seen = 0, broken = 0, exec_lines = 0;
+    for (char *p = strstr(log, "[exec] "); p; p = strstr(p + 1, "[exec] ")) exec_lines++;
+    for (char *p = strstr(log, name); p; p = strstr(p + 1, name)) {
+        char *colon = p + strlen(name);
+        if (strncmp(colon, ": ", 2) != 0) continue; /* the name elsewhere, not an exec line */
         seen++;
-        char *start = p - 7; /* "[exec] " */
+        char *line = p;
+        while (line > log && line[-1] != '\n') line--;
         char *end = strchr(p, '\n');
-        if (start < log || strncmp(start, want, strlen(want)) != 0 || (start > log && start[-1] != '\n')) broken++;
-        else if (!end || (strchr(p + strlen(bad) + 2, '[') && strchr(p + strlen(bad) + 2, '[') < end)) broken++;
+        char *other = strchr(colon, '[');
+        if (strncmp(line, "[exec] /", 8) != 0 || memchr(line + 7, '[', (size_t)(p - line - 7))) broken++;
+        else if (!end || (other && other < end)) broken++;
+    }
+    if (seen == 0) {
+        char *first = strstr(log, "[exec] ");
+        char *eol = first ? strchr(first, '\n') : NULL;
+        say("--     Konsole: Protokoll %ld Bytes, %d Zeilen [exec] insgesamt, erste: %.*s\n", n, exec_lines,
+            first ? (int)(eol ? eol - first : 80) : 6, first ? first : "(keine)");
     }
     say("--     Konsole: %d Zeilen [exec] gefunden, %d zerrissen\n", seen, broken);
     check("Konsole: Kernzeilen von mehreren Kernen zugleich bleiben ganz (Protokoll)", seen >= 40 && broken == 0);

@@ -46,15 +46,28 @@ for rel in i915/mtl_guc_70.bin intel/vpu/vpu_37xx_v1.bin; do
   if [ -n "$s" ]; then put "$s" "$rel"; else missing+=("$rel"); fi
 done
 
-# WLAN: the newest API (highest number before .ucode) of each prefix in gen_iwl.rs KNOWN, and its .pnvm
+# WLAN: per prefix in gen_iwl.rs KNOWN the firmware gen_iwl.rs picks, and its .pnvm. Newer linux-firmware
+# names the core release (`-c107.ucode`); such a name ranks above the plain API numbers (`-101.ucode`),
+# up to the newest core the driver is built and checked against (IWL_CORE_MAX, docs/integration/wlan.md):
+# the Beelink's BE200 crashed with -101 (fw-error lmac 0x71, 10.12.2026), its driver speaks c107.
+IWL_CORE_MAX=107
+iwl_rank() { # <api part of the name> -> rank, empty: not usable
+  local v="$1"
+  if [[ "$v" =~ ^c([0-9]+)$ ]]; then
+    if [ "${BASH_REMATCH[1]}" -le "$IWL_CORE_MAX" ]; then echo $((BASH_REMATCH[1] + 1000)); fi
+  elif [[ "$v" =~ ^[0-9]+$ ]]; then
+    echo "$v"
+  fi
+}
 for prefix in iwlwifi-gl- iwlwifi-ty-a0-gf-a0- iwlwifi-cc-a0- iwlwifi-so-a0-gf-a0- iwlwifi-ma-b0-fm-c0- iwlwifi-bz-b0-fm-c0-; do
   best=; best_api=-1
   for f in "$SRC/$prefix"*.ucode "$SRC/$prefix"*.ucode.zst "$SRC/$prefix"*.ucode.xz; do
     [ -e "$f" ] || continue
     b=${f##*/}; b=${b%.zst}; b=${b%.xz}
     api=${b##*-}; api=${api%.ucode}
-    [[ "$api" =~ ^[0-9]+$ ]] || continue
-    if [ "$api" -gt "$best_api" ]; then best=$f; best_api=$api; fi
+    rank=$(iwl_rank "$api")
+    [ -n "$rank" ] || continue
+    if [ "$rank" -gt "$best_api" ]; then best=$f; best_api=$rank; fi
   done
   if [ -z "$best" ]; then
     if [ "$prefix" = iwlwifi-gl- ]; then missing+=("${prefix}*.ucode"); fi

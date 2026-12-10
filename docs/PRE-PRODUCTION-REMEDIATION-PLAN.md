@@ -1,6 +1,6 @@
 # Pre-Production-Behebungsplan Ultar OS
 
-Stand: 09.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
+Stand: 10.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`; 0.2 und Phase 4 gegen `cdedb26a`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
 
 Reihenfolge nach Risiko und Abhängigkeit. Jede Aufgabe ist erst erledigt, wenn ihr Nachweis automatisiert in der CI
 läuft (Spalte „Nachweis“) und das Kriterium in `PRE-PRODUCTION-READINESS.md` auf `PASS` steht. Offene Einzelpunkte
@@ -13,7 +13,7 @@ eigener Meilenstein danach. Spalte „Stand 09.12.“ (Phasen 0–3): „erledig
 | # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
 |---|---|---|---|---|---|
 | 0.1 | `vmware-input` stabil und unter der Zeitgrenze: Ursache „browser did not open“ klären, Bauzeit des Jobs senken (Bau 45 min) | S-07 | 3 aufeinanderfolgende grüne Läufe auf `main` | Claude | erledigt 08.12. (PR #41 apt-Zeitgrenzen, #42 Klick über den Neubau der Leiste): `vmware-input` auf jedem `main`-Lauf seit 08.12. grün; Rest S-07: andere Jobs vereinzelt rot |
-| 0.2 | Ruleset für `main`: Pflicht-Checks (alle Jobs aus `ci.yml`), ≥1 Review, kein Force-Push, CODEOWNERS | S-01 | API zeigt Ruleset | **Inhaber** (aus der Cloud gesperrt) | offen (09.12.: API zeigt keine Rulesets, `main` nicht geschützt, kein CODEOWNERS) |
+| 0.2 | Ruleset für `main`: Pflicht-Checks (alle Jobs aus `ci.yml`), ≥1 Review, kein Force-Push, CODEOWNERS | S-01 | API zeigt Ruleset | **Inhaber** (aus der Cloud gesperrt) | teilweise (API 10.12.): Branch-Schutz mit Pflicht-Check `CI result`, kein Force-Push; offen: ≥1 Review, CODEOWNERS, Geltung für Admins |
 | 0.3 | Sicherheitsdienste in `STRICT_PACKAGES`; Lader-Unit-Tests in die CI | S-08, B-10 | Jobs „Clippy“ und „kernel“ | Claude | erledigt 08.12., PR #41 (Lader-Tests in `ci.sh`, fünf Dienste in `STRICT_PACKAGES`) |
 | 0.4 | Doku-Widersprüche beheben (OFFEN-PLAN P3.5, P7.6–7.7; Bedrohungsmodell §2/§3/§6; `enforce.rs:7`) | S-12 | `tools/doku-check.py` + Durchsicht | Claude | teilweise: OFFEN-PLAN P3.5, P7.6–7.7 (PR #40), Bedrohungsmodell §2 (09.12.); offen: §3 („keine offenen Ports“), §6, `enforce.rs:7` |
 
@@ -57,11 +57,11 @@ Stand 09.12.2026: Phasen 4–6 offen. Am Code geprüft: seit `f099985d5` (07.12.
 
 | # | Aufgabe | Befund | Nachweis | Wer |
 |---|---|---|---|---|
-| 4.1 | Ohne VT-d: Bus-Master-Treiber fail-closed sperren (Ausnahme nur bewusst einstellbar) – **gebaut 10.12.** (echte Hardware gesperrt, VM erlaubt, `\ultar\dma-schutz`; Zweig `offen/phase4-dma`) | K-01 | QEMU ohne `intel-iommu` (`iommu-fehler.sh`, 4 Starts): belegt 10.12. lokal (TCG), CI ausstehend | Claude |
-| 4.2 | Interrupt Remapping (OFFEN-PLAN 7.18) – **gebaut 10.12.** mit Queued Invalidation (auch Ursache des VT-d-Fehlers am Beelink, PR #68) und Toren für alle Vektoren (Zweig `offen/phase4-qi`) | K-02 | `iommu-fehler.sh` mit `intremap=on`: eigener Eintrag kommt an, leerer blockiert (0x22) – QEMU lokal 10.12., CI ausstehend; Quellprüfung und altes Format nur am Gerät belegbar | Claude |
-| 4.3 | AMD-Vi (IVRS) oder AMD ausdrücklich als nicht unterstützt kennzeichnen | K-01 | QEMU `amd-iommu` | Claude |
-| 4.4 | Fuzzing der Geräte-Eingaben (Deskriptoren, Ringe) für xHCI, NVMe, Netz; Plan für Treiber im Benutzermodus | K-03 | Fuzz-Job in CI; ADR | Claude |
-| 4.5 | Quarantäne begrenzen, Fehlersturm je Zeit – **gebaut 10.12.** (4096 Seiten, 32 Fehler/s je Gerät, 256 Ereignisse/s gesamt, 256 gezählte IDs) | K-12 | `iommu-fehler.sh` `iommu grenze` (QEMU, 10.12. lokal); Sturm und Flut nur Host-Test | Claude |
+| 4.1 | Ohne VT-d: Bus-Master-Treiber fail-closed sperren (Ausnahme nur bewusst einstellbar) – **gebaut 10.12.** (echte Hardware gesperrt, VM erlaubt, `\ultar\dma-schutz`; #70, gemergt 10.12.) | K-01 | QEMU ohne `intel-iommu` (`iommu-fehler.sh`, 4 Starts): belegt 10.12. lokal (TCG) und im CI-Artefakt (KVM) | Claude |
+| 4.2 | Interrupt Remapping (OFFEN-PLAN 7.18) – **gebaut 10.12.** mit Queued Invalidation (auch Ursache des VT-d-Fehlers am Beelink, PR #68) und Toren für alle Vektoren (#72, gemergt 10.12.) | K-02 | `iommu-fehler.sh` mit `intremap=on`: eigener Eintrag kommt an, leerer blockiert (0x22) – QEMU lokal 10.12. und CI; Start `ir-alt` unter KVM grün seit #82 (QEMU-CI auf `main` 10.12., Lauf 48620962735; OFFEN-PLAN 7.21 erledigt); am Beelink an (7.19) | Claude |
+| 4.3 | AMD-Vi (IVRS) oder AMD ausdrücklich als nicht unterstützt kennzeichnen – **gekennzeichnet 10.12.** (IVRS erkannt, gemeldet, Treiber gesperrt wie ohne VT-d; #75); AMD-Vi selbst offen | K-01 | QEMU `amd-iommu` (`iommu-fehler.sh`, lokal 10.12.) | Claude |
+| 4.4 | Fuzzing der Geräte-Eingaben (Deskriptoren, Ringe) für xHCI, NVMe, Netz; Plan für Treiber im Benutzermodus – **gebaut 10.12.** (Crate `ultar-ringe`: virtio used ring, NVMe-Abschluss, xHCI-Ereignis, e1000/ixgbe-Empfang geprüft und im Kern genutzt; ADR `architecture/adr-treiber-benutzermodus.md`; #75) | K-03 | Host-Tests + Zufalls-Fuzz (20 Mio. Eingaben je Prüfung) in `ci.sh`, im Kern-Job auf `main` 10.12. grün, nicht abdeckungsgeführt (6.1); QEMU `netz-e2e.sh`, `vmware-like.sh` lokal 10.12.; Umzug in den Benutzermodus nicht gebaut | Claude |
+| 4.5 | Quarantäne begrenzen, Fehlersturm je Zeit – **gebaut 10.12.** (4096 Seiten, 32 Fehler/s je Gerät, 256 Ereignisse/s gesamt, 256 gezählte IDs) | K-12 | `iommu-fehler.sh` `iommu grenze` (QEMU, 10.12. lokal und im CI-Artefakt); Sturm und Flut nur Host-Test | Claude |
 
 ## Phase 5 – System-, Netz- und KI-Sicherheit (P1)
 

@@ -74,6 +74,17 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   (`vmxnet3` `reap_tx`/`recv`, `ps2maus` `abholen` über die VMware-Hintertür, `iwl_trans` `take`): ein Gerät, das
   ohne Ende neue Einträge meldet, hielte dort den Kern fest. Bei paravirtuellen Geräten ist der Wirt ohnehin
   vertrauenswürdig; für echte Geräte ist das ein offener Punkt.
+* **Ring-Meldungen geprüft** (seit 10.12.2026, Plan 4.4, Crate `drivers/kernel/ringe`): was ein Gerät über einen
+  Ring meldet, glaubt der Kern erst nach einer reinen, auf dem Host gefuzzten Prüfung. virtio (`virtio.rs`
+  `Queue::poll`): nur Köpfe, die gerade beim Gerät sind, Länge ≤ beschreibbare Puffer, `used.idx` höchstens eine
+  Ringlänge voraus, höchstens eine Ringlänge verworfener Einträge je Aufruf, `wait_for` hält auch bei fremden
+  Abschlüssen die Frist; Zähler `virtio::REJECTED`. NVMe (`nvme.rs` `Q::run`): CID, SQ-Kennung und SQ-Kopf des
+  Abschlusses; späte Abschlüsse früherer Befehle werden übergangen (`nvme::STALE`), unmögliche brechen ab. xHCI
+  (`gen_xhci.rs` `pump`): Slot und Endpunkt jedes Ereignisses, höchstens ein Ring je Durchlauf, höchstens 256
+  zurückgelegte Ereignisse (`gen_xhci::DROPPED`). e1000/e1000e/ixgbe (`recv`): DD, EOP, Fehlerbits, Länge 1..=Puffer;
+  ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. Nicht geprüft: Deskriptoren aus
+  USB-Steuerübertragungen, AHCI, vmxnet3, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
+  `architecture/adr-treiber-benutzermodus.md`.
 * **Abschalten zur Laufzeit** gibt es nur für virtio-net, e1000/e1000e und vmxnet3 (und für USB-Geräte hinter dem
   xHCI). Alle anderen Treiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
 * **Reset zur Laufzeit** (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
@@ -88,6 +99,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
 bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
 cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 57 Tests, u. a. Fehlerspeicher, Fehlersturm je Zeit, Sperre ohne VT-d
+cargo test --manifest-path drivers/kernel/ringe/Cargo.toml   # Ring-Prüfungen; FUZZ_ITERS/FUZZ_SEED für längere Zufallsläufe (ci.sh: 20 Mio.)
 ```
 
 * 06.12.2026, `ultar-check all`: ok (Regel `dma` ohne Befund nach dem Fix in `gen_intel_eth` und den zwei
@@ -98,6 +110,10 @@ cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 57 Tests, u. a. F
   (`mem::free_run`): 24 → 32 Puffer, die Prüfung schlägt an.
 * 10.12.2026, QEMU (TCG, lokal): `iommu-fehler.sh` mit den vier Starts ohne VT-d und `iommu grenze` →
   `IOMMU-FEHLER: ALLES OK` (`iommu.md`, Prüfung).
+* 10.12.2026, Ring-Prüfungen: `ultar-ringe` 9 Tests, Zufalls-Fuzz 20 Mio. Eingaben je Prüfung (Saat 7) ohne Befund;
+  QEMU (TCG, lokal) mit dem geprüften Kern: `netz-e2e.sh` (e1000, virtio-net, e1000e, vmxnet3) `NETZ: ALLES OK`,
+  `vmware-like.sh` (AHCI/NVMe, xHCI, e1000) ok. Ein bösartiges Gerät wurde nicht nachgestellt (QEMU-Geräte melden
+  nur Gültiges) – die Ablehnungspfade sind nur auf dem Host belegt.
 * Nicht belegt: Fehlersturm (32 Fehler/s) und Ereignisflut in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
   nicht, falsche Länge, Endlos-Ring) außer den Host-Tests von GPU, NPU, USB4, WLAN.
 

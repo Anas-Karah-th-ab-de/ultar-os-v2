@@ -265,6 +265,15 @@ fn read_parts(uap: &Path) -> Result<Parts, String> {
     })
 }
 
+/// The full identities ([`key_fingerprint`]) of the keys `dir` trusts and does not revoke.
+pub fn trusted_fingerprints(dir: &Path) -> Vec<String> {
+    let (keys, revoked) = trusted_keys_named(dir);
+    keys.iter()
+        .filter(|(_, k)| !revoked.revokes(k))
+        .map(|(_, k)| key_fingerprint(k))
+        .collect()
+}
+
 /// Vertrauenswürdige öffentliche Schlüssel laden (Dateien mit hex-Pubkey in /etc/ultar/trusted-keys/).
 /// Trusted keys with the name of their file (the part before the first `.`, e.g. the
 /// publisher `acme` for `acme.ed25519`), and the keys that lines `revoke <hex key>` in the

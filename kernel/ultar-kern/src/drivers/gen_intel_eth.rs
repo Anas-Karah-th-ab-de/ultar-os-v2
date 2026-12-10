@@ -4,6 +4,7 @@
 //! Register CTRL/STATUS/RCTL/TCTL, Empfangs- und Sende-Deskriptorringe (Legacy-Format), Abfragebetrieb.
 //! Auftrag: werkstatt/auftraege/intel-eth.md · Status: ausgeschrieben, in QEMU (e1000, e1000e) geprüft.
 
+use ultar_ringe::e1000::Empfang;
 use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
@@ -59,6 +60,8 @@ struct Nic {
     tx_ring: u64,
     tx_bufs: u64,
     rx_next: usize,
+    /// Receive check (DD, EOP, error bits, length; a frame split over descriptors is dropped whole).
+    rx_check: ultar_ringe::e1000::Rx,
     tx_next: usize,
 }
 
@@ -182,7 +185,7 @@ impl Driver for Drv {
             "[intel-eth] {name}: {:04x} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {} {}",
             d.device, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], if link { "steht" } else { "fehlt" }, speed
         );
-        nl.push(Box::new(Nic { name, mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0 }));
+        nl.push(Box::new(Nic { name, mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default() }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -265,12 +268,13 @@ impl NetDev for Nic {
         let i = self.rx_next;
         let d = self.rx_ring + i as u64 * 16;
         let status = dr::<u8>(d + 12);
-        if status & 1 == 0 {
-            return None;
-        }
-        let len = dr::<u16>(d + 8) as usize;
-        // the length comes from the device: never past the slot's BUF bytes
-        let n = len.min(buf.len()).min(BUF);
+        // the descriptor comes from the device: a frame is taken only whole (EOP), without receive
+        // errors and with a length of 1..=BUF (`ultar_ringe::e1000`, PRE-PRODUCTION 4.4)
+        let n = match self.rx_check.einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF) {
+            Empfang::Leer => return None,
+            Empfang::Rahmen(len) => len.min(buf.len()),
+            Empfang::Verwerfen => 0,
+        };
         // SAFETY: slot `i` of the receive buffers (BUF bytes, DMA pages of this NIC), handed back by the
         // device (DD set); `n <= BUF`.
         unsafe { core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n) };
@@ -278,6 +282,7 @@ impl NetDev for Nic {
         dw::<u8>(d + 12, 0);
         self.rx_next = (i + 1) % N;
         w(self.mmio, RDT, i as u32);
+        // a dropped descriptor gives an empty frame (0 bytes), which the network stack passes over
         Some(n)
     }
 }

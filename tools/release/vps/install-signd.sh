@@ -27,3 +27,9 @@ systemctl enable ultar-signd >/dev/null 2>&1
 systemctl restart ultar-signd
 sleep 1
 systemctl is-active ultar-signd
+# Neue Schlüssel sofort in den Schlüssel-Tresor des Portals (install-vault-export.sh, SIGNING.md §6)
+if [ -x /usr/local/lib/ultar-sign/vault-export.sh ] && [ -r /var/lib/codecraft/ultar/vault.pub ]; then
+  /usr/local/lib/ultar-sign/vault-export.sh || echo "INSTALL: Hinweis: Tresor-Export fehlgeschlagen – vault-export.sh von Hand prüfen"
+else
+  echo "INSTALL: Hinweis: Schlüssel-Tresor nicht eingerichtet (install-vault-export.sh) – Schlüssel nur auf diesem Server!"
+fi

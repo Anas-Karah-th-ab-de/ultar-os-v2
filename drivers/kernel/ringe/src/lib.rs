@@ -1,0 +1,29 @@
+//! # ultar-ringe – was ein Gerät über seine Ringe meldet, wird geprüft, bevor der Kern es glaubt
+//!
+//! **Bereich:** Treiber, Kernteil (reine Logik). Ein Gerät schreibt per DMA in Ringe, die der Kern liest:
+//! Indizes, Längen, Kennungen. Ein fehlerhaftes oder bösartiges Gerät (Thunderbolt, präparierte
+//! Firmware, eine kompromittierte VM-Gegenseite) kann dort beliebige Werte ablegen. Jeder Wert, der als
+//! Index, Länge oder Zuordnung dient, läuft deshalb durch eine Prüfung aus diesem Crate
+//! (PRE-PRODUCTION-REMEDIATION-PLAN 4.4, SECURITY-AUDIT K-03):
+//!
+//! * [`virtq`]: virtio split virtqueue – Abstand des `used.idx`, Kopf-Index, gemeldete Länge;
+//!   Warten mit begrenzter Zahl veralteter Abschlüsse;
+//! * [`nvme`]: Abschlusseintrag – Befehlskennung (CID), SQ-Kopf, SQ-Kennung;
+//! * [`xhci`]: Ereignis-TRB – Typ, Slot, Endpunkt; Obergrenzen für zurückgelegte Ereignisse und
+//!   Ereignisse je Durchlauf;
+//! * [`e1000`]: Empfangsdeskriptor – DD, EOP, Fehlerbits, Länge.
+//!
+//! Die Tests in `tests.rs` füttern jede Prüfung zusätzlich mit Zufallswerten (eigener xorshift-Generator,
+//! Durchläufe über `FUZZ_ITERS`, Startwert über `FUZZ_SEED`). Das ist **zufallsbasiertes, nicht
+//! abdeckungsgeführtes** Fuzzing; abdeckungsgeführtes Fuzzing (cargo-fuzz) ist Plan 6.1.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+pub mod e1000;
+pub mod nvme;
+pub mod virtq;
+pub mod xhci;
+
+#[cfg(test)]
+mod tests;

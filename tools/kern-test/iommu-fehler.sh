@@ -5,7 +5,11 @@
 #  - interrupt remapping (plan 4.2): on, compatibility format blocked; two more starts: virtio-rng
 #    writes into the interrupt window - with its own entry the message arrives, with the handle of
 #    a vector it was not given it is blocked (reason 0x22); a compatibility-format message (QEMU lets
-#    it through, hardware blocks it with reason 0x25) must not stop the kernel;
+#    it through, hardware blocks it with reason 0x25) must not stop the kernel. Its data are the
+#    bytes virtio-rng writes: from the host's random source any delivery mode can come out, INIT or
+#    a vector of an exception resets the machine (KVM and TCG alike; CI red since #72). For that
+#    start virtio-rng reads a file of 0x48 bytes: the message QEMU lets through is then always
+#    0x48484848 - fixed delivery, edge, vector 0x48 that nobody owns - and must arrive as a stray;
 #  - iommu quarantaene: a buffer whose IOTLB invalidation counts as not confirmed is held back, and
 #    given back after the next confirmed invalidation of its domain;
 #  - iommu probe: virtio-rng is offered a page outside its domain - the unit blocks the write and
@@ -19,7 +23,8 @@
 #  - no VT-d (plan 4.1, docs/integration/iommu.md "Ohne VT-d"): QEMU without intel-iommu and with
 #    the CPU's hypervisor bit cleared stands for real hardware - no PCI driver binds and the bus
 #    mastering the firmware left on goes off; `ohne-vtd-erlauben` in \ultar\dma-schutz lets the
-#    drivers bind; `streng` locks a virtual machine too.
+#    drivers bind; `streng` locks a virtual machine too; with an AMD IOMMU (`amd-iommu`, no AMD-Vi
+#    in the kernel) the same lock, named as such (plan 4.3).
 # Verdict line: IOMMU-FEHLER: ALLES OK. Log: $IOMMU_LOG (default out/iommu-fehler.log).
 set -u
 cd "$(dirname "$0")/../.."
@@ -91,21 +96,25 @@ absent() { # <log> <what> <fixed string that must not appear>
   if grep -aqF -- "$3" "$1"; then echo "FAIL  iommu: $2 (found: $3, log $1)"; fail=1; else echo "ok    iommu: $2"; fi
 }
 # interrupt remapping: one start for the own and the foreign handle, one for the old format
-irstart() { # <name> <commands...>
-  local name="$1" img="${LOG%.log}-ir-$1.img" log="${LOG%.log}-ir-$1.log"; shift
+irstart() { # <name> <virtio-rng options> <commands...>
+  local name="$1" rng="$2" img="${LOG%.log}-ir-$1.img" log="${LOG%.log}-ir-$1.log"; shift 2
   cp "$IMG" "$img"
   MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU_DEV" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
-    QARGS="-device virtio-rng-pci$V" SMP=1 timeout 300 python3 tools/kern-test/qtest.py "$img" "$@" > "$log" 2>&1 || true
+    QARGS="$rng" SMP=1 timeout 300 python3 tools/kern-test/qtest.py "$img" "$@" > "$log" 2>&1 || true
   rm -f "$img"
   echo "$log"
 }
-ir1=$(irstart fremd "iommu umleitung eigen" "iommu umleitung fremd" "sicherheit")
+ir1=$(irstart fremd "-device virtio-rng-pci$V" "iommu umleitung eigen" "iommu umleitung fremd" "sicherheit")
 check "$ir1" "remapping: own entry delivers the message" "iommu umleitung eigen: nachrichten 1, fehler 0"
 check "$ir1" "remapping: a vector the device was not given is blocked" "interrupt message blocked: entry not present (reason 0x22)"
 check "$ir1" "remapping: verdict foreign handle" "iommu umleitung fremd: nachrichten 0, fehler 1 (grund 0x22)"
 check "$ir1" "remapping: sicherheit says on" "unterbrechungs-umleitung an"
-ir2=$(irstart alt "iommu umleitung alt" "sicherheit")
-check "$ir2" "remapping: old-format message does not stop the kernel" "iommu umleitung alt: nachrichten 0"
+# the old-format message carries fixed data (0x48484848, see the head of this file), not the host's random bytes
+rngfile="${LOG%.log}-ir-rng.bin"
+head -c 1048576 /dev/zero | tr '\0' 'H' > "$rngfile"
+ir2=$(irstart alt "-object rng-random,id=rngf,filename=$rngfile -device virtio-rng-pci$V,rng=rngf" "iommu umleitung alt" "sicherheit")
+rm -f "$rngfile"
+check "$ir2" "remapping: old-format message does not stop the kernel" "iommu umleitung alt: nachrichten 0, fehler 0 (grund 0x0), verirrt 1"
 check "$ir2" "remapping: kernel answers after the old-format message" "unterbrechungs-umleitung an"
 hw=$(novtd hw "max,+smep,+smap,-hypervisor" "")
 check "$hw" "no VT-d on real hardware: virtio-net locked" "1af4:1000 GESPERRT: no VT-d on this machine"
@@ -121,7 +130,12 @@ check "$vm" "no VT-d in a virtual machine: virtio-net binds" "1af4:1000 -> virti
 check "$vm" "no VT-d in a virtual machine: sicherheit says so" "virtuelle maschine ohne vt-d"
 strict=$(novtd streng "max,+smep,+smap" "streng")
 check "$strict" "no VT-d, streng: a virtual machine is locked too" "1af4:1000 GESPERRT"
-for l in "$hw" "$allow" "$vm" "$strict" "$ir1" "$ir2"; do
+# an AMD IOMMU (plan 4.3): named as not supported, handled as no VT-d (real hardware: locked)
+amd=$(PREARGS="-device amd-iommu" novtd amd "max,+smep,+smap,-hypervisor" "")
+check "$amd" "AMD IOMMU named as not supported" "AMD IOMMU (IVRS) present - not supported by this kernel"
+check "$amd" "AMD IOMMU: sicherheit says locked" "dma-schutz (vt-d) keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt"
+check "$amd" "AMD IOMMU: virtio-net locked" "1af4:1000 GESPERRT"
+for l in "$hw" "$allow" "$vm" "$strict" "$ir1" "$ir2" "$amd"; do
   if grep -aqiE "kernel panic|PANIK" "$l"; then echo "FAIL  iommu: kernel panic ($l)"; fail=1; fi
 done
 if [ "$fail" = 0 ]; then

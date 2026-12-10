@@ -102,13 +102,25 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
     not_downwards(previous, version)
 }
 
-/// Whether a system app (verified with a key of the system's own key directory) in `version` may
-/// take over `previous`, a system app too: the signer may differ. The system key is part of the
-/// verified system image and changes with it (a build without `SYSTEM_KEY` makes its own,
-/// `docs/integration/release.md`); after an update its apps are signed by the new key, and
-/// refusing them left every system app at the old version – the browser at 0.9.0 no longer
-/// started (OFFEN-PLAN 7.20, Beelink 10.12.2026). Never downwards.
-pub fn may_replace_system(previous: &Entry, version: &str) -> Result<(), PackageError> {
+/// Whether a system app (verified with a key of the system's own key directory) signed by
+/// `fingerprint` in `version` may take over `previous`, a system app too. The same signer: never
+/// downwards. Another signer only when the previous one is no longer a key of the system's key
+/// directory (`trusted`: the full identities it holds now): the system key is part of the verified
+/// system image and changes with it (a build without `SYSTEM_KEY` makes its own,
+/// `docs/integration/release.md`); after an update its apps are signed by the new key, and refusing
+/// them left every system app at the old version (OFFEN-PLAN 7.20, Beelink 10.12.2026). While the
+/// previous key is still trusted, a second system key takes over nothing (L-1).
+pub fn may_replace_system(
+    previous: &Entry,
+    fingerprint: &str,
+    version: &str,
+    trusted: &[String],
+) -> Result<(), PackageError> {
+    if !same_signer(&previous.signer, fingerprint)
+        && trusted.iter().any(|k| same_signer(&previous.signer, k))
+    {
+        return Err(PackageError::Signer);
+    }
     not_downwards(previous, version)
 }
 
@@ -360,9 +372,11 @@ impl Launcher {
             } else {
                 &manifest.version
             };
-            // both are system apps here (same profile): the system image's key takes over its own
+            // both are system apps here (same profile): the key of a new system image takes over
+            // the apps of a key the image no longer holds, never those of a key it still trusts
             let allowed = if profile_name == ProfileName::System {
-                may_replace_system(previous, version)
+                let trusted = ultar_pkg::trusted_fingerprints(&core.config.paths.system_keys);
+                may_replace_system(previous, &signed.key_fingerprint, version, &trusted)
             } else {
                 may_replace(previous, &signed.key_fingerprint, version)
             };
@@ -462,6 +476,48 @@ mod tests {
         assert!(!id_fits_signer(&id("acme.game"), None, "", store));
     }
 
+    /// 7.20 and L-1: a system app changes signer only with a new system image.
+    #[test]
+    fn a_new_system_key_takes_over_only_from_a_retired_one() {
+        let full = "0123456789abcdef".repeat(4);
+        let previous = Entry {
+            uid: 20000,
+            profile: ProfileName::System,
+            installed: false,
+            version: "1.4.0".into(),
+            digest: digest(b"m"),
+            granted: PermissionSet::EMPTY,
+            signer: full.clone(),
+        };
+        // a system app after an update: the new system key takes over the apps of a key the
+        // image no longer holds, never downwards (7.20)
+        let other = "fedcba9876543210".repeat(4);
+        assert_eq!(
+            may_replace(&previous, &other, "1.5"),
+            Err(PackageError::Signer)
+        );
+        let new_image = [other.clone()];
+        assert_eq!(
+            may_replace_system(&previous, &other, "1.5", &new_image),
+            Ok(())
+        );
+        assert_eq!(
+            may_replace_system(&previous, &other, "1.4.0", &new_image),
+            Ok(())
+        );
+        assert_eq!(
+            may_replace_system(&previous, &other, "1.3.9", &new_image),
+            Err(PackageError::Downgrade)
+        );
+        // L-1: while the previous key is still a system key, a second one takes over nothing
+        let both = [full.clone(), other.clone()];
+        assert_eq!(
+            may_replace_system(&previous, &other, "2.0", &both),
+            Err(PackageError::Signer)
+        );
+        assert_eq!(may_replace_system(&previous, &full, "1.5", &both), Ok(()));
+    }
+
     #[test]
     fn only_the_same_signer_replaces_and_never_downwards() {
         let full = "0123456789abcdef".repeat(4);
@@ -492,18 +548,6 @@ mod tests {
         );
         assert_eq!(
             may_replace(&previous, &full, "1.4.x"),
-            Err(PackageError::Downgrade)
-        );
-        // a system app after an update: the new system key takes over, never downwards (7.20)
-        let other = "fedcba9876543210".repeat(4);
-        assert_eq!(
-            may_replace(&previous, &other, "1.5"),
-            Err(PackageError::Signer)
-        );
-        assert_eq!(may_replace_system(&previous, "1.5"), Ok(()));
-        assert_eq!(may_replace_system(&previous, "1.4.0"), Ok(()));
-        assert_eq!(
-            may_replace_system(&previous, "1.3.9"),
             Err(PackageError::Downgrade)
         );
         // an entry of state format 2 holds the short id: its own key still replaces it

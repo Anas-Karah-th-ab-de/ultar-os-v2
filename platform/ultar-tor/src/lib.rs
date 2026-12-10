@@ -65,6 +65,19 @@ enum Front {
     Http,
 }
 
+/// What the process finds of its user database, for the error above: each file readable or the
+/// error (no content leaves this function).
+fn user_db_state() -> String {
+    ["/etc/passwd", "/etc/group"]
+        .iter()
+        .map(|f| match std::fs::read(f) {
+            Ok(b) => format!("{f}: {} Bytes", b.len()),
+            Err(e) => format!("{f}: {e}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn loopback_listener() -> std::io::Result<(std::net::TcpListener, u16)> {
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
@@ -85,7 +98,20 @@ impl Tor {
             .enable_all()
             .thread_name("ultar-tor")
             .build()?;
-        let config = TorClientConfigBuilder::from_directories(dir.join("state"), dir.join("cache"))
+        // Arti builds its default configuration once more inside `TorClient` and unwraps it; with
+        // `panic = "abort"` a failure there ends the whole app (Beelink 10.12.2026, PR #82: no
+        // passwd in the cell). The same build here turns it into an error the app can show.
+        TorClientConfigBuilder::default()
+            .build()
+            .map_err(|e| std::io::Error::other(format!("tor config: {e} ({})", user_db_state())))?;
+        let mut builder =
+            TorClientConfigBuilder::from_directories(dir.join("state"), dir.join("cache"));
+        // No group is trusted: group-accessible files count as world-accessible, stricter than
+        // the default trust of a group named like the user (OFFEN-PLAN 7.20). The lookup of the
+        // default still needs a user database: the launcher writes one into the cell of a
+        // native app with network (`CellPlan::user_db`).
+        builder.storage().permissions().trust_no_group_id();
+        let config = builder
             .build()
             .map_err(|e| std::io::Error::other(e.to_string()))?;
         let secret = (user.clone(), password.clone());

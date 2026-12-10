@@ -109,7 +109,10 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   (ungeschützt); `streng` → auch eine VM ohne VT-d bleibt gesperrt; fehlt die Datei oder steht etwas anderes darin,
   gilt die Vorgabe. Mit VT-d hat die Datei keine Wirkung. `sicherheit`: `keine (kein vt-d) - dma-geraete gesperrt`,
   `keine (virtuelle maschine ohne vt-d) - treiber erlaubt` oder `keine (kein vt-d) - vom inhaber erlaubt, geraete
-  ungeschuetzt`. Betrifft heute jeden AMD-Rechner (kein AMD-Vi, Plan 4.3).
+  ungeschuetzt`. **AMD** (Plan 4.3, seit 10.12.2026 ausdrücklich gekennzeichnet): der Kern treibt keine AMD-IOMMU
+  (AMD-Vi). Meldet die Firmware eine (ACPI IVRS), steht im Protokoll `AMD IOMMU (IVRS) present - not supported
+  by this kernel (AMD-Vi)` und `sicherheit` zeigt `keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt`;
+  ein AMD-Rechner läuft nur mit `ohne-vtd-erlauben` (ungeschützt) oder in einer VM. AMD-Vi selbst ist offen.
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
   IOTLB-Zwischenspeicher global leeren, GCMD.TE (warten auf GSTS.TES). GCMD wird immer mit den dauerhaften Bits
   aus GSTS geschrieben (`ultar_iommu::gcmd`; vorher hätte das Leeren des Schreibpuffers TE gelöscht).
@@ -291,9 +294,16 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   Starts: `iommu umleitung eigen` → `nachrichten 1, fehler 0 (ok)` (virtio-rng schreibt in das
   Unterbrechungsfenster, der Eintrag stellt zu); `iommu umleitung fremd` → `interrupt message blocked: entry not
   present (reason 0x22)`, `nachrichten 0, fehler 1 (grund 0x22) (ok)`; `iommu umleitung alt` → vom Emulator
-  durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). `IOMMU-FEHLER: ALLES OK`
+  durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). Die Daten dieser Nachricht sind
+  die Bytes, die virtio-rng schreibt; mit dem Zufall des Wirts kam jede Zustellart heraus – INIT oder ein
+  Ausnahmevektor setzt die Maschine zurück (CI unter KVM rot seit #72; unter TCG mit Datei aus
+  `0x05`-Bytes nachgestellt: Neustart). Seit 10.12.2026 liest virtio-rng für diesen Start eine Datei aus
+  `0x48`-Bytes: die Nachricht ist immer `0x48484848` (feste Zustellung, Vektor 0x48 ohne Besitzer) und muss als
+  verirrte Unterbrechung ankommen (`nachrichten 0, fehler 0 (grund 0x0), verirrt 1`, TCG 10.12.2026). `IOMMU-FEHLER: ALLES OK`
   (31 Prüfungen). Host-Tests: 69 (`qi` 6, `gcmd` 1, `irte` 5). `kerntest`, `geraetetest`, `rechtetest` ohne
   IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
+  Dazu (Zweig `offen/phase4-amd`) ein Start mit `-device amd-iommu`, CPU ohne Hypervisor-Bit: IVRS erkannt, als
+  nicht unterstützt gemeldet, Treiber gesperrt (34 Prüfungen ALLES OK).
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
@@ -303,6 +313,10 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 ## Offen
 
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
+- OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
+- Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.
+- AMD-Vi (IVRS: Gerätetabelle, Befehlspuffer, eigene Seitentabellen) – bis dahin ist ein AMD-Rechner ohne
+  `ohne-vtd-erlauben` ohne PCI-Treiber (gekennzeichnet seit 10.12.2026).
 - OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen.
 - Am Beelink belegt (10.12.2026, Abbild 0.9.5 aus `main` 151e87c2, Normalstart, `STAND.md` 1.0): beide Einheiten
   `queued-invalidation`, `2/2 unit(s) on`, Unterbrechungs-Umleitung an, 0 Geräte gesperrt, `invalidierung unbestaetigt: 0`,

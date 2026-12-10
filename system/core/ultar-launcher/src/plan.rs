@@ -434,6 +434,8 @@ pub(crate) fn prepare(
         own: crate::cell::OwnDirs {
             publish: publish.clone(),
             app: app.filter(|_| cell),
+            // only a native app granted the network gets a user database (Tor asks who it is)
+            user_db: cell && !foreign && entry.granted.has(Permission::Network),
         },
         groups,
         dev,

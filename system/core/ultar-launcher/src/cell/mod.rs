@@ -205,7 +205,8 @@ impl CellLimits {
     }
 }
 
-/// The directories of the launcher that belong to one app besides its data directory.
+/// What of the launcher belongs to one app besides its data directory: its directories and its
+/// user database.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct OwnDirs {
     /// The directory the app publishes to for the system (bound writable, never executable,
@@ -214,10 +215,16 @@ pub struct OwnDirs {
     /// The app's program directory on the host (the payload of its package), bound
     /// read-only at [`crate::programs::IN_CELL`].
     pub app: Option<PathBuf>,
+    /// Write the cell's own `/etc/passwd` and `/etc/group` (only a native app granted the network:
+    /// Tor in the browser asks who it is; jobs and apps from other systems never get an `/etc`).
+    pub user_db: bool,
 }
 
 impl OwnDirs {
     fn push_args(&self, args: &mut Vec<String>) {
+        if self.user_db {
+            args.extend(["--user-db".into(), "app".into()]);
+        }
         for (option, dir) in [("--publish", &self.publish), ("--app", &self.app)] {
             if let Some(dir) = dir {
                 args.extend([option.into(), text(dir)]);
@@ -439,6 +446,7 @@ impl CellPlan {
                 "--group-dir" => plan.group_dir = Some(path()?),
                 "--ns" => plan.namespaces = parse_flags(value)?,
                 "--net-guard" if value == "internet" => plan.net_guard = true,
+                "--user-db" if value == "app" => plan.own.user_db = true,
                 "--root" => plan.root = path()?,
                 "--data" => plan.data = path()?,
                 "--view" => plan.view.push(path()?),

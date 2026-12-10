@@ -1,0 +1,16 @@
+[package]
+name = "ultar-ringe"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Prüfung dessen, was Geräte über DMA-Ringe melden (virtio used ring, NVMe-Abschlüsse, xHCI-Ereignisse, e1000-Empfang), als reine Logik – no_std, ohne Hardwarezugriff, mit Zufalls-Fuzz-Tests"
+
+[lib]
+name = "ultar_ringe"
+path = "src/lib.rs"
+
+[dependencies]
+
+# eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
+[workspace]
