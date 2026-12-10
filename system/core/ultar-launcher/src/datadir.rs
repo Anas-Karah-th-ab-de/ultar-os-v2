@@ -123,7 +123,84 @@ fn app_dir(root: &Path, name: &str, owner: Option<Owner>, mode: u32) -> Result<P
     if meta.uid() != wanted || meta.mode() & 0o7777 != mode {
         return Err(DirError::Untrusted);
     }
+    if let Some(owner) = owner {
+        adopt_leftovers(&path, owner);
+    }
     Ok(path)
+}
+
+/// Most entries [`adopt_leftovers`] looks at, and how deep it goes.
+const ADOPT_ENTRIES: usize = 200_000;
+const ADOPT_DEPTH: usize = 64;
+
+/// Gives the app what the launcher's own user left in its data directory: before every app had a
+/// user of its own (0.9.0), the app's folders (`.local`, `Downloads`) were made as the launcher's
+/// user; after the update the app could not write into them (browser: `Permission denied`,
+/// OFFEN-PLAN 7.20, Beelink 10.12.2026). Cheap when there is nothing to do: only when an entry
+/// right below `dir` belongs to the launcher is the tree walked. Only entries of the launcher's
+/// user change owner; links are changed themselves, never followed; other file systems are not
+/// entered; the walk is bounded ([`ADOPT_ENTRIES`], [`ADOPT_DEPTH`]).
+fn adopt_leftovers(dir: &Path, owner: Owner) {
+    use rustix::fs::{chownat, fstat, open, openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
+    use rustix::process::{Gid, Uid};
+    use std::os::fd::OwnedFd;
+    let me = ultar_sys::euid();
+    if owner.uid == me {
+        return;
+    }
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let Ok(top) = open(dir, flags, Mode::empty()) else {
+        return;
+    };
+    let Ok(device) = fstat(&top).map(|s| s.st_dev) else {
+        return;
+    };
+    let mine = |fd: &OwnedFd, name: &std::ffi::CStr| {
+        statat(fd, name, AtFlags::SYMLINK_NOFOLLOW)
+            .ok()
+            .filter(|s| s.st_uid == me)
+    };
+    let names = |fd: &OwnedFd| -> Vec<std::ffi::CString> {
+        Dir::read_from(fd)
+            .map(|d| {
+                d.filter_map(Result::ok)
+                    .map(|e| e.file_name().to_owned())
+                    .filter(|n| !matches!(n.to_bytes(), b"." | b".."))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    if !names(&top).iter().any(|n| mine(&top, n).is_some()) {
+        return;
+    }
+    let (uid, gid) = (
+        Some(Uid::from_raw(owner.uid)),
+        Some(Gid::from_raw(owner.gid)),
+    );
+    let mut left = ADOPT_ENTRIES;
+    let mut stack: Vec<(OwnedFd, usize)> = vec![(top, 0)];
+    while let Some((fd, depth)) = stack.pop() {
+        for name in names(&fd) {
+            if left == 0 {
+                return;
+            }
+            left -= 1;
+            let Ok(stat) = statat(&fd, &name, AtFlags::SYMLINK_NOFOLLOW) else {
+                continue;
+            };
+            if stat.st_uid == me {
+                let _ = chownat(&fd, &name, uid, gid, AtFlags::SYMLINK_NOFOLLOW);
+            }
+            if FileType::from_raw_mode(stat.st_mode) == FileType::Directory
+                && stat.st_dev == device
+                && depth < ADOPT_DEPTH
+            {
+                if let Ok(sub) = openat(&fd, &name, flags, Mode::empty()) {
+                    stack.push((sub, depth + 1));
+                }
+            }
+        }
+    }
 }
 
 /// Removes the data directory `name` below `root` with everything in it
@@ -165,6 +242,43 @@ mod tests {
         assert_eq!(ensure_private_dir(&link), Err(DirError::NotADirectory));
         let _ = std::fs::remove_file(&link);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 7.20: folders the launcher's user left in an app's data directory (0.9.0) become the
+    /// app's; a link is changed itself, what it points to is not (needs root to give files away).
+    #[test]
+    fn leftovers_of_the_launcher_become_the_apps() {
+        if ultar_sys::euid() != 0 {
+            return;
+        }
+        let root = scratch("adopt");
+        ensure_private_dir(&root).unwrap();
+        let app = root.join("browser");
+        std::fs::create_dir_all(app.join(".local/share/ultar-web")).unwrap();
+        std::fs::create_dir_all(app.join("Downloads")).unwrap();
+        std::fs::write(app.join(".local/share/ultar-web/state"), b"s").unwrap();
+        let outside = scratch("adopt-outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("keep"), b"k").unwrap();
+        std::os::unix::fs::symlink(outside.join("keep"), app.join("Downloads/link")).unwrap();
+        let owner = Owner {
+            uid: 20000,
+            gid: 20000,
+        };
+        ensure_app_dir(&root, "browser", Some(owner)).unwrap();
+        let uid = |p: &Path| std::fs::symlink_metadata(p).unwrap().uid();
+        for p in [
+            ".local",
+            ".local/share/ultar-web",
+            ".local/share/ultar-web/state",
+            "Downloads",
+            "Downloads/link",
+        ] {
+            assert_eq!(uid(&app.join(p)), 20000, "{p}");
+        }
+        assert_eq!(uid(&outside.join("keep")), 0, "a link is never followed");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]
