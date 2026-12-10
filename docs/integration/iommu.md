@@ -109,7 +109,10 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   (ungeschützt); `streng` → auch eine VM ohne VT-d bleibt gesperrt; fehlt die Datei oder steht etwas anderes darin,
   gilt die Vorgabe. Mit VT-d hat die Datei keine Wirkung. `sicherheit`: `keine (kein vt-d) - dma-geraete gesperrt`,
   `keine (virtuelle maschine ohne vt-d) - treiber erlaubt` oder `keine (kein vt-d) - vom inhaber erlaubt, geraete
-  ungeschuetzt`. Betrifft heute jeden AMD-Rechner (kein AMD-Vi, Plan 4.3).
+  ungeschuetzt`. **AMD** (Plan 4.3, seit 10.12.2026 ausdrücklich gekennzeichnet): der Kern treibt keine AMD-IOMMU
+  (AMD-Vi). Meldet die Firmware eine (ACPI IVRS), steht im Protokoll `AMD IOMMU (IVRS) present - not supported
+  by this kernel (AMD-Vi)` und `sicherheit` zeigt `keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt`;
+  ein AMD-Rechner läuft nur mit `ohne-vtd-erlauben` (ungeschützt) oder in einer VM. AMD-Vi selbst ist offen.
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
   IOTLB-Zwischenspeicher global leeren, GCMD.TE (warten auf GSTS.TES). GCMD wird immer mit den dauerhaften Bits
   aus GSTS geschrieben (`ultar_iommu::gcmd`; vorher hätte das Leeren des Schreibpuffers TE gelöscht).
@@ -294,6 +297,8 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). `IOMMU-FEHLER: ALLES OK`
   (31 Prüfungen). Host-Tests: 69 (`qi` 6, `gcmd` 1, `irte` 5). `kerntest`, `geraetetest`, `rechtetest` ohne
   IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
+  Dazu (Zweig `offen/phase4-amd`) ein Start mit `-device amd-iommu`, CPU ohne Hypervisor-Bit: IVRS erkannt, als
+  nicht unterstützt gemeldet, Treiber gesperrt (34 Prüfungen ALLES OK).
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
@@ -306,4 +311,5 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
 - OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
 - Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.
-- Plan 4.3 – AMD-Vi (IVRS); bis dahin ist ein AMD-Rechner ohne `ohne-vtd-erlauben` ohne PCI-Treiber.
+- AMD-Vi (IVRS: Gerätetabelle, Befehlspuffer, eigene Seitentabellen) – bis dahin ist ein AMD-Rechner ohne
+  `ohne-vtd-erlauben` ohne PCI-Treiber (gekennzeichnet seit 10.12.2026).

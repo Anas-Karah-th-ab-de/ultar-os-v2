@@ -19,7 +19,8 @@
 #  - no VT-d (plan 4.1, docs/integration/iommu.md "Ohne VT-d"): QEMU without intel-iommu and with
 #    the CPU's hypervisor bit cleared stands for real hardware - no PCI driver binds and the bus
 #    mastering the firmware left on goes off; `ohne-vtd-erlauben` in \ultar\dma-schutz lets the
-#    drivers bind; `streng` locks a virtual machine too.
+#    drivers bind; `streng` locks a virtual machine too; with an AMD IOMMU (`amd-iommu`, no AMD-Vi
+#    in the kernel) the same lock, named as such (plan 4.3).
 # Verdict line: IOMMU-FEHLER: ALLES OK. Log: $IOMMU_LOG (default out/iommu-fehler.log).
 set -u
 cd "$(dirname "$0")/../.."
@@ -121,7 +122,12 @@ check "$vm" "no VT-d in a virtual machine: virtio-net binds" "1af4:1000 -> virti
 check "$vm" "no VT-d in a virtual machine: sicherheit says so" "virtuelle maschine ohne vt-d"
 strict=$(novtd streng "max,+smep,+smap" "streng")
 check "$strict" "no VT-d, streng: a virtual machine is locked too" "1af4:1000 GESPERRT"
-for l in "$hw" "$allow" "$vm" "$strict" "$ir1" "$ir2"; do
+# an AMD IOMMU (plan 4.3): named as not supported, handled as no VT-d (real hardware: locked)
+amd=$(PREARGS="-device amd-iommu" novtd amd "max,+smep,+smap,-hypervisor" "")
+check "$amd" "AMD IOMMU named as not supported" "AMD IOMMU (IVRS) present - not supported by this kernel"
+check "$amd" "AMD IOMMU: sicherheit says locked" "dma-schutz (vt-d) keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt"
+check "$amd" "AMD IOMMU: virtio-net locked" "1af4:1000 GESPERRT"
+for l in "$hw" "$allow" "$vm" "$strict" "$ir1" "$ir2" "$amd"; do
   if grep -aqiE "kernel panic|PANIK" "$l"; then echo "FAIL  iommu: kernel panic ($l)"; fail=1; fi
 done
 if [ "$fail" = 0 ]; then
