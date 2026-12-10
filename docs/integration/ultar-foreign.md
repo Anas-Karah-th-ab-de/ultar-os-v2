@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-05 · checked against `main` 6c58334 · Evidence: QEMU (`tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
+Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end and QEMU not run then); QEMU (`tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
 
 ## Purpose
 
@@ -843,6 +843,16 @@ host hidden, no bus, only harmless devices, only `lo`, no capabilities, `NoNewPr
 the app, private `/tmp`), more permissions ask again and network without the barrier refuses the start, a
 hostile package (set-id file, `/proc/sys` write, write outside, mount, icon link out, entry pointing out)
 stays in the installation cell, and removal leaves the area's package set as before.
+
+Run on 2026-12-10 (Linux, without root): `cargo test --locked -p ultar-foreign` 81 green (library 79,
+`android_contacts` 2); `ultar-files` `tests/foreign.rs` 8 (new: `the_menu_of_a_package_just_clicked_offers_install` –
+until then the context menu of a package selected by a click kept the selection of the last build and lacked
+"Install", "Extract" and "Show contents"); `ultar-settings` `tests/foreign.rs` 7. Not run then: the root end to
+end scripts, the area build and QEMU. The service's handling of the calls (`src/service.rs`) has no unit test of
+its own; only the root end to end covers it. `uapp` (v1, `system/core/ultar-apps`): a policy file that is not
+valid TOML or cannot be read counts as strict since 2026-12-10 (`allow_foreign = false`, `wine_isolate = true`;
+before, it fell back to the open default); test `policy_and_ids`, red with the old loading. `uapp --allow-foreign`
+is described as "admin only" but checks nothing.
 
 ### The Ultar kernel (QEMU)
 
