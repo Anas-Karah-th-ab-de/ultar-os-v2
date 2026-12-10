@@ -288,9 +288,9 @@ def d_road(lang):
                  "Drei Stufen: Pre-Production (Software, jetzt 6 von 10), dann die Hardware-Prüfung an zwei Beelink-Rechnern, dann die Produktionsreife."))
     bw, gap, y, bh = 280, 44, 40, 150
     st = [
-        ("PRE-PRODUCTION-READY", L("كل المتطلبات البرمجية\nواختبارات آلية ناجحة\nدون اختبارات عتاد", "all software requirements\nautomated tests passed\nno hardware tests", "alle Software-Anforderungen\nautomatische Prüfungen bestanden\nohne Hardware-Tests")),
-        ("HARDWARE-VALIDATION", L("على جهازَي Beelink GTi15 Ultra:\nالإقلاع، VT-d، الرسوميات وNPU،\nالحرارة، السكون، التشغيل الطويل", "on two Beelink GTi15 Ultra:\nstart, VT-d, graphics and NPU,\nheat, sleep, long runs", "an zwei Beelink GTi15 Ultra:\nStart, VT-d, Grafik und NPU,\nWärme, Ruhezustand, Dauerlauf")),
-        ("PRODUCTION-READY", L("جاهز للاستعمال اليومي", "ready for daily use", "bereit für den Alltag")),
+        (L("جاهز لما قبل الإنتاج", "PRE-PRODUCTION-READY", "Pre-Production-reif"), L("كل المتطلبات البرمجية\nواختبارات آلية ناجحة\nدون اختبارات عتاد", "all software requirements\nautomated tests passed\nno hardware tests", "alle Software-Anforderungen\nautomatische Prüfungen bestanden\nohne Hardware-Tests")),
+        (L("فحص العتاد", "HARDWARE-VALIDATION", "Hardware-Prüfung"), L("على جهازَي Beelink GTi15 Ultra:\nالإقلاع، VT-d، الرسوميات وNPU،\nالحرارة، السكون، التشغيل الطويل", "on two Beelink GTi15 Ultra:\nstart, VT-d, graphics and NPU,\nheat, sleep, long runs", "an zwei Beelink GTi15 Ultra:\nStart, VT-d, Grafik und NPU,\nWärme, Ruhezustand, Dauerlauf")),
+        (L("جاهز للإنتاج", "PRODUCTION-READY", "Produktionsreif"), L("جاهز للاستعمال اليومي", "ready for daily use", "bereit für den Alltag")),
     ]
     for i, (h, s) in enumerate(st):
         x = 12 + i * (bw + gap)
