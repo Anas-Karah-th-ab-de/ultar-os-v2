@@ -185,9 +185,10 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
 * `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
   nur als root; Programme wie `iputils-ping` nehmen ohne root den ping-Socket.
 * Durchsatz: 10.12.2026 1 GiB Download über `wlan0` mit 8,1 MB/s bei gestecktem Kabel (alles im Netz
-  192.168.100.x ging über `wlan0`, der Standardweg über das Kabel). Das passt zu 64 KiB je Umlaufzeit, weil TCP-
-  Fensterskalierung fehlt (OFFEN-PLAN 8.3; Schätzung, Umlaufzeit nicht gemessen). Senden großer Mengen über WLAN
-  ist nicht gemessen (ging wegen 4.3k nicht).
+  192.168.100.x ging über `wlan0`, der Standardweg über das Kabel). Das passte zu 64 KiB je Umlaufzeit (Schätzung,
+  Umlaufzeit nicht gemessen). Seit 10.12. skaliert TCP das Fenster bis 1 MiB, bestätigt je Abfragerunde statt je
+  Segment, und ein voller Datenring hält Pakete zurück statt sie zu verwerfen (`integration/kernel-tcp.md`) – am
+  Gerät nicht gemessen (OFFEN-PLAN 8.3). Senden großer Mengen über WLAN ist nicht gemessen (ging wegen 4.3k nicht).
 * Andere Intel-Karten (AX201) sind nie gelaufen; `wlan-start` erzwingt nur den Versuch.
 
 ## Prüfung
@@ -231,11 +232,15 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
    `ping` nicht, die Fehlermeldung notieren (ohne root ist ein `Operation not permitted` bzw. bei busybox
    `permission denied (are you root?)` beim Roh-Socket richtig). Ein laufendes `ping` muss mit Strg+C enden.
 3. Router-Webseite im Browser oder `curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.100.1/`. Eingehend
-   (4.3l): auf Ultar `cat /sys/kernel/ultar/wlan` (Zeile `rx data … group … arp …` merken); auf .68
-   `ip neigh del 192.168.100.16 dev <if>`, dann `arping -c 3 -I <if> 192.168.100.16` (oder `ping`, wenn auf Ultar
-   `ping an` in `/proc/ultar/firewall` steht) und `ssh` zu Ultar, falls der Fernzugang an ist; danach die Zeile auf
-   Ultar erneut lesen. Steigen `group`/`arp` nicht, kommen Rundrufe nicht an (Funk oder Firmware); steigen sie, aber
-   `arping` bleibt ohne Antwort, liegt es im Kern.
+   (4.3l): auf Ultar die eigene Adresse lesen – `cat /sys/class/net/wlan0/ultar_ipv4` (`address=`, Zeilen `arp_…`)
+   und `cat /sys/kernel/ultar/wlan` (Zeile `rx data … arp …`). Auf .68 mit `ip -br addr` und
+   `ip route get <Adresse>` prüfen, über welche Schnittstelle .68 Ultar erreicht, dann
+   `sudo tcpdump -eni <if> arp &`, `sudo ip neigh flush dev <if>` und `sudo arping -c 3 -I <if> <Adresse>`;
+   danach beide Dateien auf Ultar erneut lesen. Deutung: steigt `arp_requests_for_me` nicht, aber
+   `arp_requests_other` mit `arp_last_request` = eine andere Adresse, fragt .68 nach der falschen Adresse;
+   steigen `arp_requests_for_me` und `arp_replies_sent`, aber `tcpdump` auf .68 zeigt keine Antwort, geht sie
+   auf dem Funk oder im Zugangspunkt verloren (Verlauf sichern); steigt `arp_replies_refused`, hat die Karte
+   abgelehnt; steigt nichts, erreicht die Frage den Kern nicht.
 4. Durchsatz: eine große Datei laden (z. B. `curl -o /dev/null -w '%{speed_download}\n' <URL>`, auf Ultar
    `wget -O /dev/null <URL>`; `iperf3`, wenn vorhanden), Wert in MB/s notieren. Senden: auf .68
    `nc -l -p 9000 > /dev/null`, auf Ultar `dd if=/dev/zero bs=1M count=512 | nc 192.168.100.68 9000` mit `time`.
@@ -262,6 +267,9 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
   Ping des Kerns; `ssh` von .68 zu Ultar: Zeitüberschreitung (4.3l); busybox-`ping` als root hing (4.3j), `nc`
   brach nach 64 KB ab (4.3k). Logs auf .68 unter `/root/hwv-pr87/logs/`. Station wach und Zähler (4.3l): Tests
   von `ultar-iwl`, Kernbau – am Gerät nicht.
+* Gerät (10.12.2026 spät, `main` 50e07367, Inhaber): 1 GiB Download mit 9,1 MB/s, 256 MiB Senden mit `nc` mit
+  9,0 MB/s (Gegenstelle .68 selbst im WLAN), `ping` als root 20/20; Block Ack 2/2, 0 nicht entschlüsselt, alle
+  verworfenen Rahmen auf `tid 0` sind Wiederholungen. `ssh` von .68 zu Ultar über WLAN: „No route to host“ (4.3l).
 
 ## Offen
 
@@ -271,7 +279,7 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * siehe OFFEN-PLAN 4.3e – 802.11ax/be, 160 MHz, 6 GHz.
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
-* siehe OFFEN-PLAN 4.3l – eingehende Verbindungen über `wlan0` (Station wach und Zähler am Gerät prüfen).
+* siehe OFFEN-PLAN 4.3l – eingehende Verbindungen über `wlan0` (ARP-Zähler je Schnittstelle am Gerät lesen).
 * siehe OFFEN-PLAN B4 – Testreste und Test-Zugangspunkt auf .8.
 
 ## Verlauf

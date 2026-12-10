@@ -61,6 +61,8 @@ pub fn ipv4_text(n: usize) -> String {
         let left = |x: u64| if x == u64::MAX { u64::MAX / 1000 } else { x.saturating_sub(now) / 1000 };
         t += &alloc::format!("server={}\nlease={}\nrenew_in={}\nexpires_in={}\n", ip_text(l.server), l.secs, left(l.t1), left(l.end));
     }
+    // who asked for which address, and whether the answer reached the card (`socket/arp.rs`)
+    t += &crate::socket::arp_text(n);
     t
 }
 
