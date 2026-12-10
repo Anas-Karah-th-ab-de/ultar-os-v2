@@ -1,0 +1,120 @@
+//! ARP der Netzkarten: Antwort auf Anfragen nach der eigenen Adresse, Lernen (nur was uns betrifft)
+//! und Zähler je Schnittstelle für `/sys/class/net/<if>/ultar_ipv4` – damit am Gerät sichtbar ist,
+//! ob eine Gegenstelle nach unserer Adresse fragt und ob die Antwort die Karte erreicht (OFFEN-PLAN 4.3l).
+
+use super::{mac_of, raw_send, ARP, ARP_ASKED, MAX_ARP};
+use crate::net::eth;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+use spin::Mutex;
+
+/// What the ARP of one interface saw and did.
+#[derive(Clone, Copy, Default)]
+struct Stats {
+    /// requests for the interface's own address
+    for_me: u64,
+    /// requests for other addresses (another host, or an address this interface does not have)
+    other: u64,
+    /// requests that came in while the interface had no address
+    no_address: u64,
+    /// answers the card took, answers it refused
+    replied: u64,
+    refused: u64,
+    /// answers to our own questions
+    answers_in: u64,
+    /// the last request: asked-for address, sender address, sender MAC
+    last: Option<([u8; 4], [u8; 4], [u8; 6])>,
+}
+
+static STATS: Mutex<Vec<Stats>> = Mutex::new(Vec::new());
+
+fn count(n: usize, f: impl FnOnce(&mut Stats)) {
+    crate::heap::kernel(|| {
+        let mut v = STATS.lock();
+        if v.len() <= n {
+            v.resize(n + 1, Stats::default());
+        }
+        f(&mut v[n]);
+    })
+}
+
+/// An ARP frame `f` (Ethernet, at least 42 bytes) of the host's network from interface `nic`.
+pub(super) fn input(nic: Option<usize>, f: &[u8]) {
+    let (op, sha, spa, tpa) = (u16::from_be_bytes([f[20], f[21]]), &f[22..28], &f[28..32], &f[38..42]);
+    let mut ip = [0u8; 4];
+    ip.copy_from_slice(spa);
+    let mut m = [0u8; 6];
+    m.copy_from_slice(sha);
+    let mut target = [0u8; 4];
+    target.copy_from_slice(tpa);
+    let Some(n) = nic else { return };
+    // the address of the interface the question came in on
+    let Some(mine) = crate::dhcp::if_config(n).map(|c| c.ip) else {
+        if op == 1 {
+            count(n, |s| s.no_address += 1);
+        }
+        return;
+    };
+    // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut)
+    let gefragt = ARP_ASKED.lock().iter().any(|a| a.0 == ip);
+    if (op == 2 && gefragt) || (op == 1 && target == mine) {
+        let mut a = ARP.lock();
+        a.retain(|e| e.0 != ip);
+        if a.len() >= MAX_ARP {
+            a.remove(0);
+        }
+        a.push((ip, m));
+    }
+    match op {
+        1 if target == mine => {
+            let sent = mac_of(n).map(|my| {
+                let mut r = vec![0, 1, 8, 0, 6, 4, 0, 2];
+                r.extend_from_slice(&my);
+                r.extend_from_slice(&mine);
+                r.extend_from_slice(&m);
+                r.extend_from_slice(&ip);
+                raw_send(n, &eth(m, my, 0x0806, &r))
+            });
+            count(n, |s| {
+                s.for_me += 1;
+                s.last = Some((target, ip, m));
+                if sent == Some(true) {
+                    s.replied += 1;
+                } else {
+                    s.refused += 1;
+                }
+            });
+        }
+        1 => count(n, |s| {
+            s.other += 1;
+            s.last = Some((target, ip, m));
+        }),
+        2 if gefragt => count(n, |s| s.answers_in += 1),
+        _ => {}
+    }
+}
+
+/// The ARP lines of interface `n` for `ultar_ipv4`.
+pub fn text(n: usize) -> String {
+    let s = STATS.lock().get(n).copied().unwrap_or_default();
+    let ip = |a: [u8; 4]| alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3]);
+    let mut t = alloc::format!(
+        "arp_requests_for_me={}\narp_requests_other={}\narp_requests_without_address={}\narp_replies_sent={}\narp_replies_refused={}\narp_answers_received={}\n",
+        s.for_me, s.other, s.no_address, s.replied, s.refused, s.answers_in
+    );
+    if let Some((target, from, mac)) = s.last {
+        t += &alloc::format!(
+            "arp_last_request={} from {} {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
+            ip(target),
+            ip(from),
+            mac[0],
+            mac[1],
+            mac[2],
+            mac[3],
+            mac[4],
+            mac[5]
+        );
+    }
+    t
+}

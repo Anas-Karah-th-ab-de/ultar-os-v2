@@ -20,7 +20,9 @@ use ultar_tcp::congestion::{Act, Congestion};
 use ultar_tcp::window::{self as tcpwin, Scale};
 use ultar_tcp::MSS;
 
+mod arp;
 mod icmp;
+pub use arp::text as arp_text;
 pub use icmp::{create as icmp_socket, Icmp};
 
 pub const EAGAIN: i64 = 11;
@@ -590,33 +592,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     }
     let typ = u16::from_be_bytes([f[12], f[13]]);
     if typ == 0x0806 && f.len() >= 42 && ns == netns::HOST {
-        let (op, sha, spa, tpa) = (u16::from_be_bytes([f[20], f[21]]), &f[22..28], &f[28..32], &f[38..42]);
-        let mut ip = [0u8; 4];
-        ip.copy_from_slice(spa);
-        let mut m = [0u8; 6];
-        m.copy_from_slice(sha);
-        // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut)
-        let gefragt = ARP_ASKED.lock().iter().any(|a| a.0 == ip);
-        // the address of the interface the question came in on
-        let Some((nic, mine)) = nic.and_then(|n| crate::dhcp::if_config(n).map(|c| (n, c.ip))) else { return };
-        if (op == 2 && gefragt) || (op == 1 && tpa == mine) {
-            let mut a = ARP.lock();
-            a.retain(|e| e.0 != ip);
-            if a.len() >= MAX_ARP {
-                a.remove(0);
-            }
-            a.push((ip, m));
-        }
-        if op == 1 && tpa == mine {
-            if let Some(my) = mac_of(nic) {
-                let mut r = vec![0, 1, 8, 0, 6, 4, 0, 2];
-                r.extend_from_slice(&my);
-                r.extend_from_slice(&mine);
-                r.extend_from_slice(&m);
-                r.extend_from_slice(&ip);
-                raw_send(nic, &eth(m, my, 0x0806, &r));
-            }
-        }
+        arp::input(nic, f);
         return;
     }
     if typ != 0x0800 || f.len() < 34 {
