@@ -1,6 +1,7 @@
 mod combos;
 mod confirm;
 mod derived;
+mod helper;
 mod language;
 
 use super::testkit::*;
@@ -203,74 +204,6 @@ fn admin_only_settings_need_an_administrator() {
         core.set_displays(&user(), &[panel()]).unwrap_err(),
         SettingsError::NotPermitted
     );
-}
-
-/// The helper (`system.agentd`) reaches `settings.set` through the bus policy, but the service
-/// itself refuses what would widen the helper's reach (S-04, plan 5.2) – even with
-/// administrator rights, and in the listing it sees those settings as not writable.
-#[test]
-fn the_helper_never_changes_its_own_settings_or_rights_per_app() {
-    let kit = Kit::new("core-helper");
-    let mut core = kit.open();
-    let helper = Caller::user(crate::access::HELPER);
-    let helper_admin = Caller::admin(crate::access::HELPER);
-    for (key, value) in [
-        ("assistant.act", Value::Bool(true)),
-        ("assistant.enabled", Value::Bool(true)),
-        ("assistant.reach.settings", Value::Bool(false)),
-        ("assistant.history_days", Value::Int(365)),
-        ("apps.right.mail.camera", Value::Bool(true)),
-        ("apps.right.mail.files", Value::Bool(true)),
-        ("mesh.device.pc.control", Value::Bool(true)),
-        ("notifications.app.mail.lock_screen", Value::Bool(false)),
-    ] {
-        for caller in [&helper, &helper_admin] {
-            assert_eq!(
-                core.set(caller, key, value.clone()),
-                Err(SettingsError::NotPermitted),
-                "{key}"
-            );
-            assert_eq!(
-                core.reset(caller, key),
-                Err(SettingsError::NotPermitted),
-                "{key}"
-            );
-        }
-        // The person (here the settings app) changes them as before.
-        assert_eq!(core.set(&admin(), key, value), Ok(true), "{key}");
-    }
-    // Everything else stays open to the helper as to any caller without administrator rights.
-    assert_eq!(
-        core.set(&helper, "appearance.theme", Value::text("light")),
-        Ok(true)
-    );
-    assert_eq!(
-        core.set(
-            &helper,
-            "datetime.timezone.name",
-            Value::text("Europe/Berlin")
-        ),
-        Err(SettingsError::NotPermitted)
-    );
-
-    let listed = core.list(&helper, None).unwrap();
-    let item = |key: &str| {
-        listed
-            .iter()
-            .flat_map(|p| &p.items)
-            .find(|i| i.key == key)
-            .unwrap_or_else(|| panic!("{key} listed"))
-            .clone()
-    };
-    assert!(!item("assistant.act").writable);
-    assert!(!item("apps.right.<id>.camera").writable);
-    assert!(item("appearance.theme").writable);
-    let other = core.list(&admin(), None).unwrap();
-    let open = other
-        .iter()
-        .flat_map(|p| &p.items)
-        .find(|i| i.key == "assistant.act");
-    assert!(open.unwrap().writable);
 }
 
 #[test]
