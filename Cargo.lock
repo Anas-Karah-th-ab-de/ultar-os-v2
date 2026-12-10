@@ -8778,6 +8778,7 @@ dependencies = [
  "ultar-pkg",
  "ultar-profile",
  "ultar-sprache",
+ "ultar-sys",
  "zip",
 ]
 

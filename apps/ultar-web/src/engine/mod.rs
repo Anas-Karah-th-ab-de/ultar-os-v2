@@ -330,6 +330,11 @@ pub trait WebEngine {
     fn poll(&mut self, timeout: Option<Duration>) -> Result<Vec<EngineEvent>, EngineError>;
     /// The newest pixels of a tab.
     fn frame(&self, tab: TabId) -> Option<FrameView<'_>>;
+    /// Why this engine loads no page at all: the catalog key of the text the browser shows
+    /// when a load fails, instead of "the page stopped working" (`None`: it loads pages).
+    fn unable(&self) -> Option<&'static str> {
+        None
+    }
     /// A descriptor that becomes readable when [`WebEngine::poll`] has events (the window
     /// waits on it together with the compositor); `None` for engines without one.
     fn wake_fd(&self) -> Option<BorrowedFd<'_>> {

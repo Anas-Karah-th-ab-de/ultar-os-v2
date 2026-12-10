@@ -11,7 +11,7 @@ use ultar_ui::ui::{NodeId, Ui};
 use ultar_ui::{Lang, Point, Size};
 use ultar_web::app::{Browser, Handoff, HandoffError, Paths};
 use ultar_web::engine::test_engine::TestEngine;
-use ultar_web::engine::KeyInput;
+use ultar_web::engine::{KeyInput, WebEngine};
 
 /// Client area of the board's browser window (992 × 624 minus border and title bar).
 pub const CLIENT: Size = Size { w: 990.0, h: 582.0 };
@@ -91,7 +91,7 @@ pub fn click(b: &mut Browser<TestEngine>, node: NodeId) {
 }
 
 /// Types text into the focused field and presses Enter.
-pub fn type_enter(b: &mut Browser<TestEngine>, text: &str) {
+pub fn type_enter<E: WebEngine>(b: &mut Browser<E>, text: &str) {
     for c in text.chars() {
         b.key(
             KeyInput {
@@ -139,7 +139,7 @@ pub fn shortcut(b: &mut Browser<TestEngine>, code: u16, modifiers: u8) {
 }
 
 /// Opens `url` through the address field.
-pub fn open(b: &mut Browser<TestEngine>, url: &str) {
+pub fn open<E: WebEngine>(b: &mut Browser<E>, url: &str) {
     let field = b.chrome().address;
     b.ui_mut().focus(field).unwrap();
     b.ui_mut().set_text(field, "").unwrap();
