@@ -3,7 +3,7 @@
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use std::fs::File;
 use std::io::Read;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Instant;
 
@@ -160,14 +160,9 @@ pub struct Input {
     pub has_touch: bool,
 }
 
-extern "C" {
-    fn ioctl(fd: i32, req: u64, ...) -> i32;
-}
-
-fn absinfo(f: &File, code: u64) -> Option<(i32, i32)> {
-    let mut a = [0i32; 6];
-    let r = unsafe { ioctl(f.as_raw_fd(), 0x8018_4540 + code, a.as_mut_ptr()) };
-    (r == 0 && a[2] > a[1]).then_some((a[1], a[2]))
+fn absinfo(f: &File, code: u16) -> Option<(i32, i32)> {
+    let a = ultar_hal_gfx::evdev::query::abs_info(f, code)?;
+    (a[2] > a[1]).then_some((a[1], a[2]))
 }
 
 impl Input {

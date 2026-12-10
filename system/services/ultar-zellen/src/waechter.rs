@@ -137,22 +137,8 @@ pub fn http_host(b: &[u8]) -> Option<String> {
 }
 
 fn ursprungsziel(s: &TcpStream) -> Option<SocketAddrV4> {
-    use std::os::fd::AsRawFd;
-    let mut a: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-    let mut l = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-    // SO_ORIGINAL_DST = 80
-    let r = unsafe {
-        libc::getsockopt(
-            s.as_raw_fd(),
-            libc::SOL_IP,
-            80,
-            &mut a as *mut _ as *mut libc::c_void,
-            &mut l,
-        )
-    };
-    if r != 0 {
-        return None;
-    }
+    // SO_ORIGINAL_DST
+    let a = nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::OriginalDst).ok()?;
     Some(SocketAddrV4::new(
         Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)),
         u16::from_be(a.sin_port),

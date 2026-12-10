@@ -323,22 +323,11 @@ impl Profile {
 
 /// Prozess auf bestimmte CPUs festlegen (Threads, die danach entstehen, erben das).
 pub fn pin_to(cpus: &[usize]) -> bool {
-    if cpus.is_empty() {
-        return false;
-    }
-    unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        for &c in cpus {
-            libc::CPU_SET(c, &mut set);
-        }
-        libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set) == 0
-    }
+    ultar_hal_linux::process::pin_to_cpus(cpus).is_ok()
 }
 
 pub fn renice(n: i32) {
     if n != 0 {
-        unsafe {
-            libc::setpriority(libc::PRIO_PROCESS, 0, n);
-        }
+        let _ = ultar_hal_linux::process::set_nice(n);
     }
 }

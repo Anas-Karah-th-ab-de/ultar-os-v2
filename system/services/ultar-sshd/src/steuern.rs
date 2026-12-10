@@ -7,6 +7,7 @@
 use std::io::Write;
 use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant, SystemTime};
+use ultar_hal_gfx::fbdev;
 
 use crate::msg::{FOTO_FEST, GEOEFFNET};
 
@@ -68,7 +69,7 @@ fn fest_ablegen(antwort: &str, ziel: &str) -> Result<String, String> {
 fn bildschirm_roh() -> Result<String, String> {
     if let Some(pid) = shell_pid() {
         let vorher = mtime(FOTO);
-        unsafe { libc::kill(pid, libc::SIGUSR1) };
+        let _ = ultar_hal_linux::process::send_signal(pid, libc::SIGUSR1);
         let t = Instant::now();
         while t.elapsed() < Duration::from_secs(8) {
             std::thread::sleep(Duration::from_millis(100));
@@ -87,18 +88,12 @@ fn bildschirm_roh() -> Result<String, String> {
 /// Der Bildspeicher `/dev/fb0` als PNG (schnell gepackt): Bytes, Breite, Höhe.
 pub fn fb_png() -> Result<(Vec<u8>, u32, u32), String> {
     let f = std::fs::File::open("/dev/fb0").map_err(|e| format!("kein Bildschirm: {e}"))?;
-    let mut var = [0u32; 40];
-    let mut fix = [0u8; 80];
-    use std::os::fd::AsRawFd;
-    unsafe {
-        if libc::ioctl(f.as_raw_fd(), 0x4600, var.as_mut_ptr()) != 0
-            || libc::ioctl(f.as_raw_fd(), 0x4602, fix.as_mut_ptr()) != 0
-        {
-            return Err("Bildspeicher: ioctl".into());
-        }
-    }
+    let (var, fix) = match (fbdev::get_var(&f), fbdev::get_fix(&f)) {
+        (Ok(v), Ok(x)) => (v, x),
+        _ => return Err("Bildspeicher: ioctl".into()),
+    };
     let (w, h, bpp) = (var[0] as usize, var[1] as usize, var[6] as usize);
-    let line = u32::from_le_bytes(fix[48..52].try_into().unwrap()) as usize;
+    let line = fbdev::line_length(&fix) as usize;
     if bpp != 32 || w == 0 || h == 0 {
         return Err(format!("Bildspeicher {w}x{h}x{bpp} nicht unterstützt"));
     }
@@ -137,10 +132,8 @@ fn groesse() -> Option<(f32, f32)> {
         return Some((w as f32, h as f32));
     }
     let f = std::fs::File::open("/dev/fb0").ok()?;
-    let mut var = [0u32; 40];
-    use std::os::fd::AsRawFd;
-    (unsafe { libc::ioctl(f.as_raw_fd(), 0x4600, var.as_mut_ptr()) } == 0 && var[0] > 0)
-        .then(|| (var[0] as f32, var[1] as f32))
+    let var = fbdev::get_var(&f).ok()?;
+    (var[0] > 0).then(|| (var[0] as f32, var[1] as f32))
 }
 
 /// Koordinate: „0.5“ = Anteil, „640“ = Bildpunkt des Fotos
@@ -365,7 +358,7 @@ pub(crate) fn oeffne_ueber_tuer(pid: i32, s: &str, sprache: &str) -> String {
     let _ = std::fs::create_dir_all(run_dir());
     let _ = std::fs::write("/run/ultar/shell.goto", format!("{s} {sprache}"));
     let vorher = mtime(FOTO);
-    unsafe { libc::kill(pid, libc::SIGUSR1) };
+    let _ = ultar_hal_linux::process::send_signal(pid, libc::SIGUSR1);
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(8) && mtime(FOTO) == vorher {
         std::thread::sleep(Duration::from_millis(100));
