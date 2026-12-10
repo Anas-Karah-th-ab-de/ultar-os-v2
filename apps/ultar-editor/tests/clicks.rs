@@ -1,0 +1,245 @@
+//! Every button of the editor window, clicked through the widget tree the way the window
+//! delivers a click (the tree's actions first, then the pointer events), and the "save
+//! changes?" question: after it the editor goes on with what the person asked for (close,
+//! a new document, another file).
+
+use std::path::PathBuf;
+use ultar_editor::app::{Editor, Out};
+use ultar_i18n::Lang;
+use ultar_textview::Source;
+use ultar_ui::event::{Action, Event, Key, Modifiers, PointerButton};
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::widgets::Label;
+use ultar_ui::{Point, Size};
+
+fn areas(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("ultar-editor-clicks-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("documents")).unwrap();
+    d
+}
+
+fn editor(uri: Option<&str>, areas: &std::path::Path) -> Editor {
+    let ui = Ui::new(
+        PaintEnv::new(Lang::Ar, ThemeKind::Dark),
+        InputMode::Pointer,
+        Size::new(800.0, 500.0),
+        ultar_editor::i18n::translator(Lang::Ar),
+    )
+    .unwrap();
+    let (doc, failed) = Editor::open(uri, areas);
+    assert_eq!(failed, None);
+    let mut e = Editor::new(ui, doc, areas.to_path_buf()).unwrap();
+    e.take_out();
+    e
+}
+
+fn key(e: &mut Editor, key: Key, ctrl: bool) {
+    let modifiers = Modifiers {
+        ctrl,
+        ..Modifiers::default()
+    };
+    e.key(Event::Key { key, modifiers }).unwrap();
+}
+
+fn type_text(e: &mut Editor, text: &str) {
+    for c in text.chars() {
+        key(e, if c == ' ' { Key::Space } else { Key::Char(c) }, false);
+    }
+}
+
+/// The button named by the catalog key `name` (the screen reader's tree: what the person sees).
+fn button(e: &mut Editor, name: &str) -> NodeId {
+    let wanted = Some(Label::key(name));
+    e.ui.a11y_tree()
+        .into_iter()
+        .find(|n| n.name == wanted)
+        .map(|n| n.id)
+        .unwrap_or_else(|| panic!("no button {name}"))
+}
+
+/// A click in the middle of the button `name`.
+fn click(e: &mut Editor, name: &str) {
+    let id = button(e, name);
+    e.ui.layout();
+    let r = e.ui.rect(id).unwrap();
+    let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let events = [
+        Event::PointerMove { pos },
+        Event::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+        },
+        Event::PointerUp {
+            pos,
+            button: PointerButton::Primary,
+        },
+    ];
+    let mut actions: Vec<Action> = Vec::new();
+    for ev in events {
+        actions.extend(e.ui.handle(ev).actions);
+    }
+    actions.extend(e.ui.take_actions());
+    e.actions(actions).unwrap();
+    for ev in events {
+        e.pointer(ev).unwrap();
+    }
+}
+
+fn text(e: &Editor) -> String {
+    e.doc.buffer.text.clone()
+}
+
+fn asking(e: &Editor) -> bool {
+    e.ui.open_dialog_node().is_some()
+}
+
+#[test]
+fn undo_redo_save_and_new_work_from_their_buttons() {
+    let a = areas("bar");
+    let mut e = editor(None, &a);
+    type_text(&mut e, "سطر");
+    assert_eq!(text(&e), "سطر");
+    click(&mut e, "editor.undo");
+    assert_ne!(text(&e), "سطر", "undo takes the typing back");
+    click(&mut e, "editor.redo");
+    assert_eq!(text(&e), "سطر", "redo brings it again");
+    // a new document has no place yet: "Save" asks for its name
+    click(&mut e, "editor.save");
+    assert!(asking(&e));
+    let field =
+        e.ui.a11y_tree()
+            .into_iter()
+            .find(|n| n.name == Some(Label::key("editor.name.field")))
+            .map(|n| n.id)
+            .unwrap();
+    e.ui.set_text(field, "ملاحظة.txt").unwrap();
+    click(&mut e, "editor.name.ok");
+    assert!(!asking(&e));
+    assert!(!e.doc.dirty());
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/ملاحظة.txt")).unwrap(),
+        "سطر"
+    );
+    // a saved document: "New" gives an empty one without a question
+    click(&mut e, "editor.new");
+    assert!(!asking(&e));
+    assert_eq!(text(&e), "");
+    assert_eq!(e.doc.name(), None);
+}
+
+#[test]
+fn opening_another_file_with_unsaved_changes_goes_on_to_the_picker_after_the_answer() {
+    let a = areas("open");
+    std::fs::write(a.join("documents/a.txt"), "first\n").unwrap();
+    let mut e = editor(Some("files://documents/a.txt"), &a);
+    type_text(&mut e, "x");
+    // Ctrl+O asks about the changes first
+    key(&mut e, Key::Char('o'), true);
+    assert!(asking(&e));
+    assert!(!e.take_out().contains(&Out::PickOpen));
+    // "Cancel": nothing happens, the text stays
+    click(&mut e, "editor.ask.cancel");
+    assert!(!asking(&e));
+    assert!(!e.take_out().contains(&Out::PickOpen));
+    assert_eq!(text(&e), "xfirst\n");
+    // "Don't save": the picker is asked for the other file (no empty new document)
+    key(&mut e, Key::Char('o'), true);
+    click(&mut e, "editor.ask.discard");
+    assert!(!asking(&e));
+    assert!(
+        e.take_out().contains(&Out::PickOpen),
+        "the person asked to open a file"
+    );
+    assert_eq!(e.doc.name().as_deref(), Some("a.txt"), "not a new document");
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/a.txt")).unwrap(),
+        "first\n"
+    );
+    // "Save": saved first, then the picker
+    key(&mut e, Key::Char('o'), true);
+    click(&mut e, "editor.ask.save");
+    assert!(!asking(&e));
+    assert!(!e.doc.dirty());
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/a.txt")).unwrap(),
+        "xfirst\n"
+    );
+    assert!(e.take_out().contains(&Out::PickOpen));
+}
+
+#[test]
+fn a_new_document_after_saving_an_unnamed_one_is_really_new() {
+    let a = areas("new");
+    let mut e = editor(None, &a);
+    type_text(&mut e, "abc");
+    // "New" with changes asks; "Save" asks for the name; after it the new document comes
+    click(&mut e, "editor.new");
+    assert!(asking(&e));
+    click(&mut e, "editor.ask.save");
+    assert!(asking(&e), "the name of the unnamed document");
+    let field =
+        e.ui.a11y_tree()
+            .into_iter()
+            .find(|n| n.name == Some(Label::key("editor.name.field")))
+            .map(|n| n.id)
+            .unwrap();
+    e.ui.set_text(field, "abc.txt").unwrap();
+    click(&mut e, "editor.name.ok");
+    assert!(!asking(&e));
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/abc.txt")).unwrap(),
+        "abc"
+    );
+    assert_eq!(text(&e), "", "the new document the person asked for");
+    assert_eq!(e.doc.name(), None);
+    assert_eq!(e.doc.lines(), 1);
+}
+
+#[test]
+fn closing_with_changes_saves_or_discards_and_then_closes() {
+    let a = areas("close");
+    std::fs::write(a.join("documents/b.txt"), "b").unwrap();
+    let mut e = editor(Some("files://documents/b.txt"), &a);
+    type_text(&mut e, "1");
+    e.close_requested().unwrap();
+    assert!(!e.take_out().contains(&Out::Close));
+    click(&mut e, "editor.ask.save");
+    assert!(e.take_out().contains(&Out::Close));
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/b.txt")).unwrap(),
+        "1b"
+    );
+    let mut e = editor(Some("files://documents/b.txt"), &a);
+    type_text(&mut e, "2");
+    e.close_requested().unwrap();
+    click(&mut e, "editor.ask.discard");
+    assert!(e.take_out().contains(&Out::Close));
+    assert_eq!(
+        std::fs::read_to_string(a.join("documents/b.txt")).unwrap(),
+        "1b"
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_saved_says_why_and_stays_unsaved() {
+    let a = areas("fail");
+    std::fs::write(a.join("documents/c.txt"), "c").unwrap();
+    let mut e = editor(Some("files://documents/c.txt"), &a);
+    type_text(&mut e, "3");
+    // the folder went away while the file was open (a removed stick, another app)
+    std::fs::remove_dir_all(a.join("documents")).unwrap();
+    key(&mut e, Key::Char('s'), true);
+    assert!(e.doc.dirty(), "nothing was saved");
+    let status =
+        e.ui.a11y_tree()
+            .into_iter()
+            .filter_map(|n| n.name)
+            .map(|l| l.resolve(e.ui.translator()).into_owned())
+            .collect::<Vec<_>>()
+            .join(" ");
+    let why = e.ui.translator().t("editor.reason.missing").into_owned();
+    assert!(status.contains(&why), "{status}");
+}
