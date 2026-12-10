@@ -25,7 +25,7 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `action` | die Handlungen des Helfers (APP-RULES §9) |
 | `place`, `service`, `probe` | Orte und Zuletzt-Liste, Mesh-Meldung, Zugriffe für Tests |
 | `edit`, `edit_build`, `edit_save` | Bearbeiten: Werkzeuge (Auswahl, Notiz, Unterschreiben), Änderung auf eigenem Thread, Rückgängig, Bearbeiten-Leiste und Fragen, Speichern |
-| `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben |
+| `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben; die Umrisse liefert `TextEngine::glyph_outline` (`ultar-ui`), der Leser hängt nicht selbst an einem Schrift-Parser |
 | `ultar-office` `pdfedit` (`raw`, `annot`, `form`) | schreibt jede Änderung als inkrementelles Update (PDF 32000-1 §7.5.6); liest Felder und Notizen einer Datei (`PdfDoc::marks`) |
 
 Das Fenster wartet nie auf den Worker. Es schickt einen Wunsch (`Want`: sichtbare Seiten zuerst,

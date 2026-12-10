@@ -3,11 +3,9 @@
 //! embedded font for it, and every viewer shows the value as the reader drew it; the value
 //! itself is stored as text (`/V`), so copying and other programs read it.
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
 use ultar_i18n::bidi::first_strong_direction;
-use ultar_ui::text::{FontId, Overflow, TextAlign, TextEngine, TextStyle};
+use ultar_ui::text::{GlyphPath, Overflow, TextAlign, TextEngine, TextStyle};
 use ultar_ui::{Direction, Lang};
 
 /// Inner margin of the field's box in points.
@@ -40,7 +38,6 @@ pub fn look(engine: &mut TextEngine, text: &str, size: (f32, f32), multiline: bo
     } else {
         (h + layout.height) / 2.0
     };
-    let mut faces: HashMap<FontId, Option<Face<'static>>> = HashMap::new();
     let mut path = Path::default();
     for line in &layout.lines {
         let x0 = PAD + layout.line_offset(line, wrap, TextAlign::Start);
@@ -49,15 +46,8 @@ pub fn look(engine: &mut TextEngine, text: &str, size: (f32, f32), multiline: bo
             break;
         }
         for g in layout.glyphs.get(line.glyphs.clone()).unwrap_or(&[]) {
-            let face = faces
-                .entry(g.font)
-                .or_insert_with(|| Face::parse(g.font.bytes(), 0).ok());
-            let Some(face) = face else {
-                continue;
-            };
-            path.scale = layout.size / f32::from(face.units_per_em().max(1));
             path.origin = (x0 + g.x + g.dx, baseline - g.dy);
-            face.outline_glyph(GlyphId(g.id), &mut path);
+            engine.glyph_outline(g.font, g.id, layout.size, &mut path);
         }
     }
     let mut out = String::from("0 g\n");
@@ -72,17 +62,14 @@ pub fn look(engine: &mut TextEngine, text: &str, size: (f32, f32), multiline: bo
 #[derive(Default)]
 struct Path {
     ops: String,
-    scale: f32,
+    /// The glyph's pen position on the page (points).
     origin: (f32, f32),
     last: (f32, f32),
 }
 
 impl Path {
     fn at(&self, x: f32, y: f32) -> (f32, f32) {
-        (
-            self.origin.0 + x * self.scale,
-            self.origin.1 + y * self.scale,
-        )
+        (self.origin.0 + x, self.origin.1 + y)
     }
 }
 
@@ -96,7 +83,7 @@ fn n(v: f32) -> String {
     }
 }
 
-impl OutlineBuilder for Path {
+impl GlyphPath for Path {
     fn move_to(&mut self, x: f32, y: f32) {
         let p = self.at(x, y);
         let _ = writeln!(self.ops, "{} {} m", n(p.0), n(p.1));
