@@ -243,3 +243,61 @@ fn a_file_that_cannot_be_saved_says_why_and_stays_unsaved() {
     let why = e.ui.translator().t("editor.reason.missing").into_owned();
     assert!(status.contains(&why), "{status}");
 }
+
+#[test]
+fn a_file_too_big_or_outside_the_areas_is_refused_and_a_new_document_is_shown() {
+    let a = areas("big");
+    let big = vec![b'x'; (ultar_editor::doc::MAX_BYTES + 1) as usize];
+    std::fs::write(a.join("documents/big.txt"), big).unwrap();
+    let (doc, failed) = Editor::open(Some("files://documents/big.txt"), &a);
+    assert_eq!(failed, Some(ultar_editor::doc::DocError::TooBig));
+    assert_eq!(doc.name(), None, "a new document instead");
+    std::fs::remove_file(a.join("documents/big.txt")).unwrap();
+    let (doc, failed) = Editor::open(Some("files://documents/../../etc/passwd"), &a);
+    assert_eq!(failed, Some(ultar_editor::doc::DocError::Missing));
+    assert_eq!(doc.name(), None);
+}
+
+#[test]
+fn a_click_puts_the_caret_and_dragging_selects() {
+    let a = areas("pointer");
+    std::fs::write(a.join("documents/p.txt"), "one\nسطر\nthree").unwrap();
+    let mut e = editor(Some("files://documents/p.txt"), &a);
+    assert_eq!(e.doc.line_col().0, 1, "the caret starts on the first line");
+    let area =
+        e.ui.a11y_tree()
+            .into_iter()
+            .find(|n| n.name == Some(Label::key("editor.text")))
+            .map(|n| n.id)
+            .expect("the text");
+    let r = e.ui.rect(area).unwrap();
+    let low = Point::new(r.x + r.w / 2.0, r.y + r.h - 4.0);
+    let high = Point::new(r.x + r.w / 2.0, r.y + 4.0);
+    let press = |e: &mut Editor, pos| {
+        e.pointer(Event::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+        })
+        .unwrap()
+    };
+    // below the last line: the caret goes to the last line
+    press(&mut e, low);
+    e.pointer(Event::PointerUp {
+        pos: low,
+        button: PointerButton::Primary,
+    })
+    .unwrap();
+    assert_eq!(e.doc.line_col().0, 3);
+    assert!(e.doc.selection().is_none());
+    // dragging up to the first line selects all three lines
+    press(&mut e, low);
+    e.pointer(Event::PointerMove { pos: high }).unwrap();
+    e.pointer(Event::PointerUp {
+        pos: high,
+        button: PointerButton::Primary,
+    })
+    .unwrap();
+    assert_eq!(e.doc.line_col().0, 1);
+    assert!(e.doc.selection().is_some(), "the drag selected");
+    assert!(e.text_focused());
+}
