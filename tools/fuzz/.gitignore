@@ -1,0 +1,4 @@
+# `cargo fuzz run` without run.sh keeps these next to the targets (run.sh uses out/fuzz)
+corpus/
+artifacts/
+coverage/

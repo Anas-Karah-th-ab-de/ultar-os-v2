@@ -1,0 +1,17 @@
+[package]
+name = "ultar-fuzz-kern"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+publish = false
+description = "The kernel's ext4 reader and writer (kernel/ultar-kern/src/ext4.rs) built unchanged on the host, over a disk in memory, for the fuzzer in tools/fuzz"
+
+[lib]
+name = "ultar_fuzz_kern"
+path = "src/lib.rs"
+
+[dependencies]
+# what ext4.rs takes from outside the kernel: the block cache and run arithmetic, the kernel's locks
+ultar-ext4 = { path = "../../../drivers/kernel/ext4" }
+spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }
