@@ -2,6 +2,7 @@
 //! functions, so that views and clicks are tested without a compositor.
 
 pub mod apps;
+pub mod home;
 pub mod mesh;
 pub mod quick;
 pub mod signs;
@@ -26,6 +27,10 @@ pub enum Screen {
     Search,
     /// The choice of the device that continues an app (board CompactMeshSend).
     Mesh,
+    /// Every app by name ("All apps").
+    Apps,
+    /// An open folder of the home screen ([`Launcher::folder`]).
+    Folder,
 }
 
 /// What the quick settings show in place of their tiles (UI plan §3.4: a tile's arrow opens
@@ -114,6 +119,12 @@ pub struct Launcher {
     pub apps: Vec<App>,
     /// Identifiers of the dock apps.
     pub dock: Vec<String>,
+    /// The person's order of the grid and the folders.
+    pub layout: home::Layout,
+    /// The folder shown ([`Screen::Folder`]).
+    pub folder: Option<u32>,
+    /// The arrangement changed and is not kept yet.
+    pub dirty: bool,
 }
 
 /// The whole phone shell.
@@ -160,6 +171,9 @@ impl Default for Mobile {
                 page: 0,
                 apps: apps::system_apps(),
                 dock: apps::default_dock(),
+                layout: home::Layout::default(),
+                folder: None,
+                dirty: false,
             },
             recents: Vec::new(),
             now: None,
@@ -183,13 +197,14 @@ impl Mobile {
         self.launcher.apps.iter().find(|a| a.id == id)
     }
 
-    /// The apps of the grid (the dock apps are not repeated there).
+    /// The apps of the grid (the dock apps are not repeated there, folders hold theirs).
     pub fn grid_apps(&self) -> Vec<App> {
-        self.launcher
-            .apps
-            .iter()
-            .filter(|a| !self.launcher.dock.contains(&a.id))
-            .cloned()
+        self.grid_items()
+            .into_iter()
+            .filter_map(|i| match i {
+                home::Item::App(a) => Some(a),
+                home::Item::Folder(_) => None,
+            })
             .collect()
     }
 
@@ -204,7 +219,7 @@ impl Mobile {
 
     /// Number of grid pages with `per_page` apps.
     pub fn page_count(&self, per_page: usize) -> usize {
-        apps::pages(&self.grid_apps(), per_page).len()
+        apps::pages(&self.grid_items(), per_page).len()
     }
 
     /// Shows `page` (kept inside the pages there are).
@@ -238,6 +253,9 @@ impl Mobile {
             self.quick.panel = None;
             self.wifi.cancel_join();
         }
+        if screen != Screen::Folder {
+            self.launcher.folder = None;
+        }
         self.screen = screen;
     }
 
@@ -268,9 +286,12 @@ impl Mobile {
             return;
         }
         match self.screen {
-            Screen::Quick | Screen::Recents | Screen::Search | Screen::Mesh => {
-                self.go(Screen::Home)
-            }
+            Screen::Quick
+            | Screen::Recents
+            | Screen::Search
+            | Screen::Mesh
+            | Screen::Apps
+            | Screen::Folder => self.go(Screen::Home),
             Screen::Home | Screen::Lock => {}
         }
     }

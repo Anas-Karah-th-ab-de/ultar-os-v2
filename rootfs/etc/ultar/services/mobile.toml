@@ -8,8 +8,11 @@ exec = "/usr/bin/ultar-mobile"
 args = [
     "--compositor", "/run/ultar/ui/compositor.sock",
     "--bus", "/run/ultar/bus/desktop.sock",
+    "--state", "/data/ultar/mobile",
 ]
 user = 816
+# Its own folder: how the person arranged the home screen (order, favourites, folders).
+dirs = ["/data/ultar/mobile"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
 after = ["compositor", "launcher", "settingsd", "mobile-lock"]

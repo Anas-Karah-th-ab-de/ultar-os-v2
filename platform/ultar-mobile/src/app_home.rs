@@ -1,0 +1,81 @@
+//! What the home screen's arranging does (OFFEN-PLAN 11.15), shared by the window of the tests
+//! ([`crate::app::MobileApp`]) and the phone shell ([`crate::program::shell`]): "All apps",
+//! a folder, the entries of an app's menu (long press) and the folder's name.
+
+use crate::app::{apply_click, AppError, Effect, MobileApp};
+use crate::click::Click;
+use crate::model::home::menu;
+use crate::model::{Mobile, Screen};
+use crate::view::Built;
+use ultar_ui::event::ActionKind;
+use ultar_ui::ui::NodeId;
+
+/// What an action on the home screen's arranging means.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HomeAction {
+    /// Carry out this click.
+    Click(Click),
+    /// The open folder's name field changed (read its text).
+    Rename,
+}
+
+/// The meaning of `kind` on `node` for the arranging (`None`: not one of its actions).
+pub fn action(built: &Built, node: NodeId, kind: &ActionKind) -> Option<HomeAction> {
+    match kind {
+        // the long-press menu of an app's cell
+        ActionKind::MenuChosen(item) => match built.click(node)? {
+            Click::App(id) => Some(HomeAction::Click(Click::AppMenu(id.clone(), *item))),
+            _ => None,
+        },
+        ActionKind::TextChanged if Some(node) == built.folder_name => Some(HomeAction::Rename),
+        _ => None,
+    }
+}
+
+/// Whether `click` is one of the arranging clicks ([`click`]).
+pub fn owns(click: &Click) -> bool {
+    matches!(
+        click,
+        Click::AllApps | Click::Folder(_) | Click::AppMenu(..)
+    )
+}
+
+/// Carries out an arranging click; `true` when the model changed. Opening from the menu is a
+/// tap on the app.
+pub fn click(m: &mut Mobile, click: Click, per_page: usize, effects: &mut Vec<Effect>) -> bool {
+    match click {
+        Click::AllApps => m.go(Screen::Apps),
+        Click::Folder(id) => m.open_folder(id),
+        Click::AppMenu(id, menu::OPEN) => {
+            return apply_click(m, Click::App(id), per_page, effects);
+        }
+        Click::AppMenu(id, item) => return m.app_menu(&id, item),
+        _ => return false,
+    }
+    true
+}
+
+impl MobileApp {
+    /// An action of the arranging on `node` (the menu of an app, the folder's name).
+    pub(crate) fn home_action(
+        &mut self,
+        node: NodeId,
+        kind: &ActionKind,
+        effects: &mut Vec<Effect>,
+    ) -> Result<bool, AppError> {
+        Ok(match action(&self.built, node, kind) {
+            Some(HomeAction::Click(c)) => self.click(c, effects),
+            Some(HomeAction::Rename) => rename(&mut self.model, self.ui.text(node)?),
+            None => false,
+        })
+    }
+}
+
+/// The open folder gets `name`; the tree is not built again (the field keeps what is typed).
+pub fn rename(m: &mut Mobile, name: &str) -> bool {
+    if let Some(id) = m.launcher.folder {
+        m.launcher.layout.rename(id, name);
+        m.launcher.dirty = true;
+    }
+    false
+}
