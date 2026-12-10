@@ -302,8 +302,10 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 
 ## Offen
 
-- OFFEN-PLAN 7.19 – am Beelink (10.12.) bestätigen beide Einheiten die globale Context-Cache-Invalidierung nicht; ohne VT-d laufen alle Treiber (Gegenprobe `noiommu`).
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
-- OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
-- Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.
+- OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen.
+- Am Beelink belegt (10.12.2026, Abbild 0.9.5 aus `main` 151e87c2, Normalstart, `STAND.md` 1.0): beide Einheiten
+  `queued-invalidation`, `2/2 unit(s) on`, Unterbrechungs-Umleitung an, 0 Geräte gesperrt, `invalidierung unbestaetigt: 0`,
+  `dma-puffer` nach Last und App-Starts unverändert (183/807 Seiten), `dma-fehler: 0`; vier Normalstarts hintereinander.
+  Damit ist OFFEN-PLAN 7.19 erledigt.
 - Plan 4.3 – AMD-Vi (IVRS); bis dahin ist ein AMD-Rechner ohne `ohne-vtd-erlauben` ohne PCI-Treiber.
