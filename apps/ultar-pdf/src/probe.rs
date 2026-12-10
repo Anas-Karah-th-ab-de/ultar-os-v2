@@ -80,4 +80,59 @@ impl App {
     pub fn asking(&self) -> bool {
         self.ask.is_some()
     }
+
+    /// A question of the editing (a note's text, a field's value, a note, leaving) is open.
+    pub fn edit_asking(&self) -> bool {
+        self.edit.ask.is_some()
+    }
+
+    /// The document's bytes with the changes so far (`None`: nothing changed).
+    pub fn edited(&self) -> Option<std::sync::Arc<Vec<u8>>> {
+        self.edit.bytes.clone()
+    }
+
+    /// There are changes that are not saved.
+    pub fn unsaved(&self) -> bool {
+        self.edit.dirty()
+    }
+
+    /// A change is being written.
+    pub fn editing_busy(&self) -> bool {
+        self.edit.busy()
+    }
+
+    /// The edit bar's message (a key).
+    pub fn edit_status(&self) -> Option<&'static str> {
+        self.edit.status
+    }
+
+    /// The strokes of a signature being drawn.
+    pub fn ink_strokes(&self) -> usize {
+        self.edit.ink.len()
+    }
+
+    /// Night mode is on.
+    pub fn night(&self) -> bool {
+        self.edit.night
+    }
+
+    /// The middle of a page rectangle (x0, y0, x1, y1 in page points) in window pixels.
+    pub fn rect_point(&mut self, page: usize, r: [f32; 4]) -> Option<Point> {
+        let size = self.doc.sizes.get(page).copied()?;
+        let row = self.view.layout.rows.get(page).copied()?;
+        let (l, t, rr, b) = rect_to_px(
+            (r[0], r[1], r[2], r[3]),
+            size,
+            self.view.scale,
+            self.view.rot,
+        );
+        let (vw, _) = self.view_px();
+        let x0 = self.view.layout.origin_x(page, vw, self.view.scroll_x);
+        let s = self.ui.env().scale;
+        let area = self.page_area()?;
+        Some(Point {
+            x: area.x + (x0 + (l + rr) / 2.0) / s,
+            y: area.y + (row.y - self.view.scroll + (t + b) / 2.0) / s,
+        })
+    }
 }

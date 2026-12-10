@@ -200,14 +200,14 @@ PR #67.
 | 11.2 | Einstellungen | Datenschutz: Recht einer App entziehen, „Was hat sich geändert?“ mit Zurücknehmen; globale Schalter Kamera/Mikrofon | Entzug wirkt sofort; globale Schalter ohne Wirkung – bekannt (OFFEN-PLAN 11.12) | | |
 | 11.3 | Dateien | Ordner, Kopieren/Verschieben/Löschen, USB-Stick, Papierkorb | geht | | |
 | 11.4 | Store | Katalog online laden, App installieren, starten, entfernen; zweite Installation während die erste läuft | geht; die laufende wird nicht verdrängt (Fix aus PR #67) | | |
-| 11.5 | Telefon | Oberfläche ohne Modem öffnen, Telefon-Einstellungen | öffnet; Klingelton/Vibration/gesperrte Nummern fehlen – bekannt (OFFEN-PLAN 11.11) | | |
+| 11.5 | Telefon | Oberfläche ohne Modem öffnen; Zahnrad: Klingelton wählen und „Probe“, eine Nummer sperren und wieder freigeben | öffnet; ab dem Abbild nach 0.9.5 (App-Welle 3): Telefon-Einstellungen mit Klingelton (Probe klingt), Ausnahmen bei „Nicht stören“, Klingeln auf anderen Geräten, Freigeben gesperrter Nummern; Vibration fehlt – bekannt (OFFEN-PLAN 11.11) | | |
 | 11.6 | Editor | Text, „Speichern“ über die Namensfrage, wieder öffnen | Datei gespeichert (Fix aus PR #67); Suchen/Ersetzen fehlt (OFFEN-PLAN 11.2) | | |
-| 11.7 | PDF | Datei mit 300 und 500 Seiten öffnen, blättern; geschützte PDF | Seitenwechsel im Release-Bau unter 50 ms; geschützte zeigt „Schutz nicht unterstützt“ | | |
+| 11.7 | PDF | Datei mit 300 und 500 Seiten öffnen, blättern; geschützte PDF; ab dem Abbild nach 0.9.5: „Bearbeiten“ – Text markieren, Notiz setzen, unterschreiben, Formular ausfüllen, Strg+S, Nachtmodus | Seitenwechsel im Release-Bau unter 50 ms; geschützte zeigt „Schutz nicht unterstützt“; Änderungen bleiben nach erneutem Öffnen (auch in einem anderen PDF-Programm) sichtbar; Drucken fehlt (OFFEN-PLAN 11.20) | | |
 | 11.8 | Dokumente | `.docx` aus echtem Word oder LibreOffice öffnen, ändern, speichern, in LibreOffice wieder öffnen; „Speichern unter“ über das echte Dateien-Fenster | Inhalt und Format bleiben (OFFEN-PLAN 9.14, 9.2a); Datei extern geändert → stilles Überschreiben – bekannt (OFFEN-PLAN 11.1) | | |
 | 11.9 | Tabellen | `.xlsx` aus echtem Excel/LibreOffice öffnen, rechnen, speichern | Werte und Formeln bleiben; Kursiv wird nicht gezeichnet – bekannt (OFFEN-PLAN 9.14) | | |
-| 11.10 | Terminal | Befehle, Einfügen, `cp a a/b` | läuft, kein Absturz (Fix aus PR #67); Kopieren aus der Ausgabe fehlt (OFFEN-PLAN 11.9) | | |
+| 11.10 | Terminal | Befehle, Einfügen, `cp a a/b`; ab dem Abbild nach 0.9.5: Strg+Umschalt+T (Reiter), Strg+Umschalt+F (Suche), Text ziehen und Strg+Umschalt+C, `sh -c 'sleep 100 & sleep 100'` (falls `sh` im Abbild) und Strg+C | läuft, kein Absturz (Fix aus PR #67); Reiter, Suche, Kopieren gehen; Strg+C beendet beide `sleep` (Prozessgruppe) | | |
 | 11.11 | Fernzugriff | Verbindung zum zweiten Gerät | siehe 10.7 | | |
-| 11.12 | Kamera | aus dem Startmenü starten, Foto und Video mit USB-Kamera (z. B. C920) | Dienst wird geweckt (Fix aus PR #67), Foto/Video gespeichert; Galerie fehlt (OFFEN-PLAN 11.7) | | |
+| 11.12 | Kamera | aus dem Startmenü starten, Foto und Video mit USB-Kamera (z. B. C920); ab dem Abbild nach 0.9.5: kleines Bild neben dem Auslöser antippen | Dienst wird geweckt (Fix aus PR #67), Foto/Video gespeichert; die Galerie zeigt die Aufnahmen, ein Foto öffnet in „Bilder“, ein Video in „Medien“ | | |
 | 11.13 | Bilder | Foto öffnen, drehen, Text erkennen mit echtem `ultar-ocrd` | Text wird erkannt und kopierbar | | |
 | 11.14 | Medien | MP4 (H.264) mit Ton; Video der Kamera (AVI/MJPEG) | MP4 spielt; Kameravideo spielt (seit 10.12., am Gerät noch nicht gesehen) | | |
 | 11.15 | Datenträger | Platten zeigen, USB-Stick formatieren, auswerfen | geht; Einhängen fehlt (OFFEN-PLAN 11.6) | | |

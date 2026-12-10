@@ -13,6 +13,7 @@ mod shape;
 pub use cache::CacheStats;
 pub use fonts::{missing_families, FontId, FontRole, TextError, Weight};
 pub use layout::{Line, PositionedGlyph, TextLayout, ELLIPSIS};
+pub use raster::GlyphPath;
 pub use shape::is_bidi_control;
 
 use crate::canvas::Canvas;
@@ -214,6 +215,25 @@ impl TextEngine {
     /// The glyph a font maps `ch` to before shaping (its isolated form), if any.
     pub fn nominal_glyph(&self, font: FontId, ch: char) -> Option<u16> {
         self.fonts.face(font).glyph_index(ch).map(|g| g.0)
+    }
+
+    /// Walks the outline of glyph `id` of `font` at `size` into `path` (y up, origin at the pen
+    /// position on the baseline) – for programs that write text as shapes, such as the value of
+    /// a PDF form field. False when the glyph has no outline (a space).
+    pub fn glyph_outline(
+        &self,
+        font: FontId,
+        id: u16,
+        size: f32,
+        path: &mut dyn GlyphPath,
+    ) -> bool {
+        let scale = self.fonts.scale(font, size);
+        let mut scaled = raster::Scaled { path, scale };
+        let glyph = rustybuzz::ttf_parser::GlyphId(id);
+        self.fonts
+            .face(font)
+            .outline_glyph(glyph, &mut scaled)
+            .is_some()
     }
 
     /// Draws a layout into `area` (pixels): lines are aligned horizontally by `align`, the

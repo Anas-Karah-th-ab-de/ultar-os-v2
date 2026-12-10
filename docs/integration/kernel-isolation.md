@@ -217,6 +217,14 @@ file into a cell). `fchdir` does not exist in this kernel (`ENOSYS`), so a direc
   `PARENT_SETTID`/`CHILD_SETTID`, `wait4` (argument and result), `kill`, `tkill`, `tgkill`.
   `kill(-1)`, `kill(0)` and `kill(-pgid)` only reach visible processes (`kill(-1)` never the pid 1 of the
   sender's own namespace). An invisible pid is `ESRCH`.
+* Process groups (since 2026-12-10, `isolation/signals.rs` `set_group`/`group_of`; until then `setpgid` was
+  accepted and did nothing): `setpgid(pid, pgid)` moves only the caller or a child of its own (else `ESRCH`), into
+  a new group named after it or into a group with a living member the caller sees (else `EPERM`); every thread of
+  the process moves. `getpgid(pid)` names the group in the caller's namespace (0 when its leader is not visible
+  there). `setsid` makes the caller lead a new group (there are no sessions). Joining a group gives no power over
+  its members: `kill(-pgid)` asks the signal verdict for each of them. The terminal stops a program with what it
+  started this way (`apps/ultar-terminal/src/run.rs`). Check: `spawntest` part 4 (in `ci.sh`, CI job `kernel`);
+  not run locally on 2026-12-10 (no QEMU in the checking container).
 * pid 1 semantics: (a) when the first process of a namespace ends, every other process in the namespace (and
   nested ones) is killed with `SIGKILL` and the namespace is closed (`fork` into it → `ENOMEM`, as Linux);
   (b) a signal sent to the namespace's pid 1 **from inside** is dropped unless pid 1 installed a handler for

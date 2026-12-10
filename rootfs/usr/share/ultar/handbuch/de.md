@@ -1,6 +1,6 @@
 # Ultar OS – Handbuch
 
-Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026
+Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
 
 Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
 
@@ -135,13 +135,20 @@ Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bi
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
 ## mobile · Ultar auf dem Handy
-<!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil -->
+<!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
 Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Mitteilungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
 
 Alle Apps des Systems sind mit Namen in deiner Sprache da. Systemdialoge (Rechte, Verbund-Anfragen) erscheinen als eigenes Fenster zum Annehmen oder Ablehnen.
 
-> Ziel: Apps ordnen (Langdruck-Menü, Ordner) und das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
+So ordnest du deine Apps:
+
+- „Alle Apps“ (Knopf neben den Seitenpunkten) zeigt jede App nach Namen, auch die in Ordnern und Favoriten.
+- Lange drücken auf eine App öffnet ihr Menü: Öffnen, Zu den Favoriten, Nach vorn, Nach hinten, Neuer Ordner, in einen Ordner legen, Aus dem Ordner nehmen.
+- Ein Ordner öffnet sich per Tipp; seinen Namen änderst du oben im geöffneten Ordner.
+- Deine Anordnung bleibt gespeichert, auch nach einem Neustart.
+
+> Ziel: Apps durch Ziehen verschieben und das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
 
 ## accessibility · Barrierefreiheit
 <!-- such: barrierefreiheit, große schrift, kontrast, bildschirmleser, vorlesen, lupe, zoom, bildschirmtastatur, sehen, hören -->
@@ -212,7 +219,7 @@ Ohne Netz zeigt der Browser eine Fehlerseite mit Grund.
 > Ziel: Lesezeichen, eine Verlaufsseite und gespeicherte Kennwörter. „Im Ordner zeigen“ bei einem Download funktioniert noch nicht; öffne den Ordner Downloads in Dateien.
 
 ## app-phone · Telefon
-<!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, imei, sim, mobilfunk, notruf -->
+<!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, nicht stören, imei, sim, mobilfunk, notruf -->
 
 Die App Telefon wählt, nimmt Anrufe an und verwaltet Kontakte. Du wählst den Weg: über die Ultar-Nummer (braucht ein Ultar-Konto) oder über das Mobilfunknetz (braucht Modem und SIM).
 
@@ -223,9 +230,17 @@ Die App Telefon wählt, nimmt Anrufe an und verwaltet Kontakte. Du wählst den W
 - Anrufliste: alle oder verpasste, zurückrufen, als Kontakt sichern, Nummer sperren, Einträge löschen.
 - *#06# zeigt die Gerätekennung (IMEI) ohne Anruf.
 
+Das Zahnrad öffnet die Telefon-Einstellungen; jede Änderung gilt sofort:
+
+- Klingelton: Klassisch, Sanft, Digital oder Lautlos. Beim Wählen und mit „Probe hören“ klingt er kurz.
+- Bei „Nicht stören“ klingeln: Niemand, Wiederholte Anrufe (dieselbe Nummer innerhalb von 15 Minuten) oder Alle Anrufe. Angezeigt wird ein Anruf immer.
+- „Auch auf meinen anderen Geräten klingeln“ (deine Geräte im Verbund).
+- Gesperrte Nummern: „Freigeben“ hebt eine Sperre auf; über das Feld „Nummer sperren“ sperrst du eine weitere.
+- „App-Rechte und Mitteilungen“ führt zu Einstellungen › Apps.
+
 Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe bleiben möglich, wo das Netz sie erlaubt.
 
-> Ziel: eine gesperrte Nummer wieder freigeben (heute ist Sperren endgültig) und eigene Telefon-Einstellungen für Klingelton und Vibration. Der Knopf öffnet bisher Einstellungen › Apps.
+> Ziel: Vibration beim Klingeln.
 
 ## app-doc · Textverarbeitung
 <!-- such: textverarbeitung, word, docx, dokument, brief schreiben, text schreiben, formatieren, tabelle einfügen, bild einfügen, pdf exportieren, odt -->
@@ -254,15 +269,27 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, markieren, anmerken, notiz, unterschreiben, unterschrift, formular ausfüllen, nachtmodus, dunkel -->
 
-Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen.
+Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst und füllst Formulare aus.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
 - Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
 
-> Ziel: Drucken, Anmerkungen, Formulare ausfüllen, Unterschreiben und ein Nachtmodus.
+Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
+
+- Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
+- Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
+- Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
+- Formulare: Textfeld oder Kontrollkästchen antippen.
+- Strg+Z nimmt die letzte Änderung zurück, Strg+S speichert – als Kopie daneben, falls ein anderes Programm die Datei inzwischen geändert hat; ein PDF aus der Systemauswahl unter neuem Namen.
+- Ein „•“ vor dem Titel zeigt Ungespeichertes; beim Schließen fragt der Leser nach (Speichern, Nicht speichern, Abbrechen).
+- „Nachtmodus“ (Strg+Umschalt+N) zeigt die Seiten dunkel, auch beim nächsten Start.
+
+Die Unterschrift ist gezeichnet, keine digitale Signatur. Verschlüsselte PDFs lassen sich nur lesen.
+
+> Ziel: Drucken, Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen und eine digitale Signatur.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->
@@ -297,17 +324,18 @@ Bekannte Grenzen: Die App hat keinen eigenen Lautstärkeregler – nutze die Lau
 > Ziel: Lautstärke in der App, gespeicherte Wiedergabelisten, Zufall und Wiederholen, Kamera-Videos abspielen.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
 
-Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code.
+Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
 - Fotos landen im Ordner Bilder. Video nimmt auf, bis du „Stopp“ drückst oder den Reiter wechselst.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
 - QR-Code: Der Inhalt wird gezeigt und lässt sich kopieren.
+- Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: eine Galerie in der Kamera. Fotos und Videos findest du heute in Dateien oder Bilder.
+> Ziel: Ton im Video, eine zweite Kamera wählen und Zoom.
 
 ## app-disks · Datenträger
 <!-- such: datenträger, laufwerke, festplatte, usb, auswerfen, formatieren, speicherplatz, partition, einhängen -->
@@ -319,17 +347,21 @@ Bekannte Grenze: Ein ausgeworfenes Laufwerk lässt sich in der App nicht wieder 
 > Ziel: Einhängen eines ausgeworfenen Laufwerks per Knopf.
 
 ## app-terminal · Terminal
-<!-- such: terminal, konsole, befehl, kommandozeile, shell, programm ausführen, strg c -->
+<!-- such: terminal, konsole, befehl, kommandozeile, shell, programm ausführen, strg c, reiter, tab, kopieren, suchen, link öffnen, schriftgröße, profil -->
 
-Das Terminal führt Befehle in Arabisch oder Englisch aus (zum Beispiel Dateibefehle) und startet Programme; Ausgabe und Endcode erscheinen im Fenster. Mit den Pfeiltasten gehst du durch frühere Befehle.
+Das Terminal führt Befehle in Arabisch oder Englisch aus (zum Beispiel Dateibefehle) und startet Programme; Ausgabe und Endcode erscheinen im Fenster. Mit den Pfeiltasten gehst du durch frühere Befehle. Es hat Reiter, eine Suche, Profile und kopiert Text aus der Ausgabe.
 
-- Strg+C oder der Knopf „Anhalten“ beendet das laufende Programm; Strg+L leert das Fenster.
+- Strg+C oder der Knopf „Anhalten“ beendet das laufende Programm samt allem, was es gestartet hat; Strg+L leert das Fenster.
 - „exit“ oder „خروج“ beendet die Shell.
-- Einfügen in die Befehlszeile geht; Text aus der Ausgabe lässt sich nicht markieren oder kopieren.
+- Reiter: Strg+Umschalt+T öffnet einen neuen, Strg+Umschalt+W schließt ihn, Strg+Tab wechselt. Jeder Reiter hat seinen eigenen Ordner und sein eigenes Programm.
+- Suchen: Strg+Umschalt+F, Enter springt zum nächsten Treffer.
+- Kopieren: mit der Maus über die Ausgabe ziehen, dann Strg+Umschalt+C oder „Kopieren“.
+- Strg+Klick auf eine Webadresse oder einen Pfad öffnet sie mit der passenden App.
+- „Profil“ wählt die Farben (Wie das System, Dunkel, Hell, Hoher Kontrast); Strg+= und Strg+- ändern die Schriftgröße. Beides bleibt für das nächste Fenster.
 
-Bekannte Grenze: Strg+C beendet nur das direkt gestartete Programm; von ihm gestartete Programme laufen weiter.
+Bekannte Grenze: Programme, die den ganzen Bildschirm des Terminals brauchen (zum Beispiel Editoren im Terminal), laufen nicht, und Farben aus der Ausgabe werden nicht gezeigt.
 
-> Ziel: Reiter, Profile, Suche, anklickbare Verweise und Kopieren aus der Ausgabe.
+> Ziel: ein echtes Terminal für Vollbildprogramme und farbige Ausgabe.
 
 ## app-remote · Fernansicht
 <!-- such: fernansicht, fernsteuerung, remote, bildschirm anderes gerät, fernzugriff, steuern -->

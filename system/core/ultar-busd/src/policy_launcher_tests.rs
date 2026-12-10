@@ -191,7 +191,8 @@ fn a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_th
 fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go() {
     let policy = policy();
     let with_fd = ["file_offer", "file_discard", "save_begin"];
-    for app in ["app.editor", "app.doc", "app.sheet"] {
+    // the PDF reader saves its changes into a new file the person chose ("save as")
+    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf"] {
         for call in ["file_offer", "file_discard", "save_begin", "save_end"] {
             assert!(policy.may_call(&id(app), "launcher", call), "{app} {call}");
         }
@@ -210,14 +211,6 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
         ] {
             assert!(!policy.may_pass_fd(&id(app), service, call), "{app} {call}");
         }
-    }
-    // the reader offers what it shows; it saves nothing
-    let pdf = id("app.pdf");
-    assert!(policy.may_call(&pdf, "launcher", "file_offer"));
-    assert!(policy.may_pass_fd(&pdf, "launcher", "file_offer"));
-    for call in ["file_discard", "save_begin", "save_end"] {
-        assert!(!policy.may_call(&pdf, "launcher", call), "{call}");
-        assert!(!policy.may_pass_fd(&pdf, "launcher", call), "{call}");
     }
     for other in [
         "system.mesh",

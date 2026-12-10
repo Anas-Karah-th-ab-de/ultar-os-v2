@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand: 10.12.2026 · geprüft gegen `main` 6d08ca95 + PR #87 · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP, danach staute der Datenverkehr – 4.3h); Datenpfad-Korrektur aus 4.3h: Unit-Tests, Kernbau, QEMU/TCG (ping-Sockets), am Gerät nicht
+Stand: 10.12.2026 · geprüft gegen `main` 49bf26a0 + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
 
 ## Zweck
 
@@ -56,9 +56,10 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
 | WPA3-Personal | SAE (Gruppe 19) in `ultar-netd`, Authentisierungsrahmen über nl80211 AUTHENTICATE/ASSOCIATE; AKM 8 (KDF-SHA256, AES-CMAC); geschützte Verwaltungsrahmen (BIP-CMAC-128, geschütztes Abmelden, SA Query in beide Richtungen). Mischnetze: WPA3 zuerst, sonst WPA2. Ein falsches Kennwort wird als solches gemeldet |
 | 802.11n (Wi-Fi 4) | HT-Raten mit zwei Strömen, kurzem Schutzintervall, LDPC/STBC auf 20 MHz: bis 144 Mbit/s (vom Zugangspunkt in beide Richtungen als MCS 15 gemessen). Im 5-GHz-Band 40 MHz ohne Entwickler-Datei (a51ad3d7; am Gerät geprüft 01.12.2026: Kanal 36, 300 Mbit/s); im 2,4-GHz-Band 40 MHz nur mit `/data/ultar/entwickler/wlan-40mhz`. Ohne HT-Zugangspunkt bleibt es bei 802.11a/g (54 Mbit/s) |
 | Adresse | DHCP-Client des Kerns auf `wlan0`, sobald der Port offen ist |
-| Datenverkehr | 01./02.12.2026: Ping des Kerns über `wlan0` zum Router und ins Internet, auch nach einer Suche während der Verbindung. 10.12.2026 (c107, WPA2 an `Code-Craft-tech`): nach Anmeldung und DHCP lief die Sendewarteschlange voll (`tx refused … tx queue full`), keine Verbindung kam zustande. Ursache und Korrektur unter „Datenpfad“ (4.3h), **am Gerät nicht belegt** |
-| Block Ack (A-MPDU) | Empfang: Sitzungen des Zugangspunkts werden angenommen (Fenster bis 64, ohne A-MSDU im A-MPDU), umgeordnet wird im Kern. Senden: die Firmware bündelt selbst. Seit 4.3h, am Gerät nicht belegt |
-| ping | ICMP-Echo-Sockets wie Linux: `SOCK_DGRAM`/`IPPROTO_ICMP` für jeden Benutzer, `SOCK_RAW`/`IPPROTO_ICMP` nur für root; beide senden nur Echo-Anfragen und bekommen nur Antworten auf eigene Anfragen (`kernel/ultar-kern/src/socket/icmp.rs`). QEMU/TCG 10.12.2026 (`nettest`) |
+| Datenverkehr | 01./02.12.2026: Ping des Kerns über `wlan0` zum Router und ins Internet, auch nach einer Suche während der Verbindung. 10.12.2026 (c107, WPA2 an `Code-Craft-tech`): nach Anmeldung und DHCP lief die Sendewarteschlange voll (`tx queue full`). Korrektur unter „Datenpfad“ (4.3h), **am Gerät belegt 10.12.2026 abends**: 1 GiB von .68 vollständig mit 8,1 MB/s (≈ 65 Mbit/s, 802.11ac 80 MHz), HTTP zum Router und zu .68, Ping des Kerns 2 ms. **Eingehende Verbindungen** (`ssh` von .68) liefen in eine Zeitüberschreitung (4.3l, offen) |
+| Block Ack (A-MPDU) | Empfang: Sitzungen des Zugangspunkts werden angenommen (Fenster bis 64, ohne A-MSDU im A-MPDU), umgeordnet wird im Kern. Senden: die Firmware bündelt selbst. Seit 4.3h; am Gerät 10.12.2026: 3 Sitzungen angenommen, keine abgelehnt, `730076 aggregated`, `failed 0`, `bad index 0` |
+| Energie | Die Station bleibt immer wach (`MAC_PM_POWER_TABLE` ohne Energiesparen, Fassung nach der Befehlsliste der Firmware – c107: 3; Lebenszeichen alle drei DTIM-Abstände, mindestens 25 s, wie Linux), gesendet nach der Assoziation; Verlauf `power: always awake, keep-alive <n> s`. Vorher sendete der Treiber den Befehl nie. Seit 4.3l, am Gerät nicht belegt |
+| ping | ICMP-Echo-Sockets wie Linux: `SOCK_DGRAM`/`IPPROTO_ICMP` für jeden Benutzer, `SOCK_RAW`/`IPPROTO_ICMP` nur für root; beide senden nur Echo-Anfragen und bekommen nur Antworten auf eigene Anfragen (`kernel/ultar-kern/src/socket/icmp.rs`). QEMU/TCG 10.12.2026 (`nettest`). busybox-`ping` kennt nur den Roh-Socket: ohne root `permission denied (are you root?)` (so gewollt). Als root hing er am Gerät nach der ersten Antwort – es fehlte der Zeitgeber `setitimer` (4.3j, behoben; QEMU belegt) |
 | Trennen und neu verbinden | Abbau in der Reihenfolge des Linux-Treibers; Beitritt über eine bestehende Verbindung; nach Neustart von `netd`; verliert der Zugangspunkt die Verbindung (verpasste Baken, Neustart des Zugangspunkts), endet sie sauber und ein gespeichertes Netz kommt von selbst zurück |
 | Einstellungen | `netd` meldet `net.wifi` = verbunden mit Netzname, Signal, Adresse, Router (Weg der Einstellungen-App) |
 | Dienst endet | schließt `netd` seinen nl80211-Socket, endet die Verbindung (wie Linux bei `SOCKET_OWNER`) |
@@ -146,8 +147,13 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
   `tx refused … inflight <verwaltung>/<daten>`,
   `tx data done <n> single <n> aggregated, failed <n>, bad index <n>`,
   `block ack tx sent <n> acked <n>; rx sessions <n> accepted <n> declined <n> ended <n>`,
-  `rx repeated <n> replayed <n>` und je Sitzung
-  `tid <t> baid <b> waiting <n> held <n> dropped <n>`.
+  `rx repeated <n> replayed <n>`,
+  `rx data unicast <n> group <n> arp <n>, not decrypted <n>` (Datenrahmen des Zugangspunkts, die nach oben gingen:
+  an Ultar allein, an eine Gruppe – Rundrufe wie ARP-Fragen anderer Geräte –, davon ARP; verworfen, weil nicht
+  entschlüsselt) und je Sitzung
+  `tid <t> baid <b> waiting <n> held <n> dropped <n> (repeated <n> late <n> full <n>)` – wiederholt (die Firmware
+  kennt den Rahmen schon) und zu spät (hinter dem Fenster) sind der normale Preis von Block Ack auf dem Funk und
+  werden in Linux genauso verworfen; `full` hieße, der Sender überrennt den Puffer.
 
 ### Eigenheiten der Karte und des Ablaufs
 
@@ -169,17 +175,19 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
 
 * **Breite:** 40 MHz im 5-GHz-Band, im 2,4-GHz-Band nur mit der Entwickler-Datei. 80 MHz und mehr gibt es auf
   `main` nicht.
-* **Gebündelte Rahmen:** Block Ack im Empfang und das Bündeln der Firmware beim Senden seit 4.3h (am Gerät nicht
-  belegt). Fenster höchstens 64; A-MSDU im A-MPDU wird nicht angeboten, einzelne A-MSDU entbündelt die Firmware.
+* **Gebündelte Rahmen:** Block Ack im Empfang und das Bündeln der Firmware beim Senden seit 4.3h (am Gerät belegt
+  10.12.2026). Fenster höchstens 64; A-MSDU im A-MPDU wird nicht angeboten, einzelne A-MSDU entbündelt die Firmware.
 * **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** sind seit 05.12. auf `main` (Merge von `fix/wlan-tempo`), am Gerät ungetestet, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
-* AP-Modus, Stromsparen (Power-Save), Roaming, Hintergrundsuche fehlen; Landeskennung ist „ZZ“ statt aus der
-  Plattform.
+* AP-Modus, Roaming, Hintergrundsuche fehlen; Stromsparen (Power-Save) ist bewusst aus – die Station bleibt wach
+  (4.3l). Landeskennung ist „ZZ“ statt aus der Plattform.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
   (`gen_iwl.rs`), obwohl der Treiber danach läuft – die Meldung ist veraltet und kein Fehler.
 * `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
   nur als root; Programme wie `iputils-ping` nehmen ohne root den ping-Socket.
-* Durchsatz über TCP gezielt über `wlan0` wurde nicht gemessen; bei gestecktem Kabel ging im Test nur der Ping des
-  Kerns gezielt über `wlan0`. Ob das mit der Routentabelle (`netz-ton-mehrfach.md`, N1) noch gilt, ist ungeprüft.
+* Durchsatz: 10.12.2026 1 GiB Download über `wlan0` mit 8,1 MB/s bei gestecktem Kabel (alles im Netz
+  192.168.100.x ging über `wlan0`, der Standardweg über das Kabel). Das passt zu 64 KiB je Umlaufzeit, weil TCP-
+  Fensterskalierung fehlt (OFFEN-PLAN 8.3; Schätzung, Umlaufzeit nicht gemessen). Senden großer Mengen über WLAN
+  ist nicht gemessen (ging wegen 4.3k nicht).
 * Andere Intel-Karten (AX201) sind nie gelaufen; `wlan-start` erzwingt nur den Versuch.
 
 ## Prüfung
@@ -217,13 +225,20 @@ Nach 4.3h (Kern aus dem Zweig oder `main` nach dem Merge), am Beelink (server3) 
 Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 
 1. Beitreten (`WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech`), dann
-   `cat /sys/kernel/ultar/wlan`: `state connected`, `mode 802.11n …`.
+   `cat /sys/kernel/ultar/wlan`: `state connected`, `mode 802.11n …`, im Verlauf `power: always awake, keep-alive …`
+   (fehlt die Zeile oder steht `power: command refused`, den Verlauf sichern).
 2. `ping -c 20 192.168.100.1` als Benutzer und als root, dann `ping -c 20 1.1.1.1`: 0 % Verlust erwartet. Geht
-   `ping` nicht, die Fehlermeldung notieren (ohne root ist ein `Operation not permitted` beim Roh-Socket richtig).
-3. Router-Webseite im Browser oder `curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.100.1/`; von .68 aus
-   `ping 192.168.100.16` und `ssh` zu Ultar, falls der Fernzugang an ist.
-4. Durchsatz: eine große Datei laden (z. B. `curl -o /dev/null -w '%{speed_download}\n' <URL>` oder
-   `iperf3 -c <.68>` / `iperf3 -c <.68> -R`, wenn vorhanden), Wert in MB/s notieren.
+   `ping` nicht, die Fehlermeldung notieren (ohne root ist ein `Operation not permitted` bzw. bei busybox
+   `permission denied (are you root?)` beim Roh-Socket richtig). Ein laufendes `ping` muss mit Strg+C enden.
+3. Router-Webseite im Browser oder `curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.100.1/`. Eingehend
+   (4.3l): auf Ultar `cat /sys/kernel/ultar/wlan` (Zeile `rx data … group … arp …` merken); auf .68
+   `ip neigh del 192.168.100.16 dev <if>`, dann `arping -c 3 -I <if> 192.168.100.16` (oder `ping`, wenn auf Ultar
+   `ping an` in `/proc/ultar/firewall` steht) und `ssh` zu Ultar, falls der Fernzugang an ist; danach die Zeile auf
+   Ultar erneut lesen. Steigen `group`/`arp` nicht, kommen Rundrufe nicht an (Funk oder Firmware); steigen sie, aber
+   `arping` bleibt ohne Antwort, liegt es im Kern.
+4. Durchsatz: eine große Datei laden (z. B. `curl -o /dev/null -w '%{speed_download}\n' <URL>`, auf Ultar
+   `wget -O /dev/null <URL>`; `iperf3`, wenn vorhanden), Wert in MB/s notieren. Senden: auf .68
+   `nc -l -p 9000 > /dev/null`, auf Ultar `dd if=/dev/zero bs=1M count=512 | nc 192.168.100.68 9000` mit `time`.
 5. Danach erneut `cat /sys/kernel/ultar/wlan`: `inflight` bleibt klein (nicht nahe 256), `tx refused` steigt nicht
    mehr mit `tx queue full`, `tx data done … aggregated` > 0 (die Firmware bündelt), `bad index 0`,
    `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT; `replayed` bleibt 0 oder sehr
@@ -242,7 +257,11 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * WPA/WPA2 gemischt mit TKIP-Gruppenschlüssel: gebaut und in Tests geprüft, am Gerät nicht.
 * Gerät (10.12.2026, c107): WPA2 an `Code-Craft-tech` in 2,5 s, DHCP; danach staute der Datenverkehr (4.3h).
   Korrektur: Tests von `ultar-iwl` (Block-Ack-Meldung, Umordnen, Firmware-Befehle, Wiederholschutz), Kernbau, QEMU/TCG `nettest`
-  (ping-Sockets, `netz-e2e.sh`) – **am Gerät nicht belegt**.
+  (ping-Sockets, `netz-e2e.sh`).
+* Gerät (10.12.2026 abends, Kern mit PR #87, Inhaber): 1 GiB über `wlan0` mit 8,1 MB/s, HTTP zum Router und zu .68,
+  Ping des Kerns; `ssh` von .68 zu Ultar: Zeitüberschreitung (4.3l); busybox-`ping` als root hing (4.3j), `nc`
+  brach nach 64 KB ab (4.3k). Logs auf .68 unter `/root/hwv-pr87/logs/`. Station wach und Zähler (4.3l): Tests
+  von `ultar-iwl`, Kernbau – am Gerät nicht.
 
 ## Offen
 
@@ -252,7 +271,7 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * siehe OFFEN-PLAN 4.3e – 802.11ax/be, 160 MHz, 6 GHz.
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
-* siehe OFFEN-PLAN 4.3h – Datenverkehr staute (tx queue full): Korrektur am Gerät belegen.
+* siehe OFFEN-PLAN 4.3l – eingehende Verbindungen über `wlan0` (Station wach und Zähler am Gerät prüfen).
 * siehe OFFEN-PLAN B4 – Testreste und Test-Zugangspunkt auf .8.
 
 ## Verlauf
@@ -264,3 +283,6 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * 10.12.2026: Datenpfad (4.3h) – Sendeplätze nach dem Index der Firmware frei (`BA_NOTIF`, SSN aus `TX_RESP`),
   eigene Folgenummern der Daten-TID, Block Ack im Empfang angenommen, ICMP-Echo-Sockets für `ping`;
   Wiederholschutz für empfangene Daten (4.3i: wiederholte Rahmen, CCMP-Paketnummer je TID).
+* 10.12.2026 abends: Gerätebefund zu PR #87 – Datenpfad belegt (4.3h erledigt); Station bleibt wach
+  (`MAC_PM_POWER_TABLE`, 4.3l), Empfangszähler für Rundrufe/ARP, verworfene Rahmen im Umordnen nach Grund;
+  im Kern `setitimer`/`alarm` (4.3j) und blockierendes Senden auf Sockets (4.3k).

@@ -3,6 +3,7 @@
 //! check the password, switch a radio …). No bus, no compositor: the host program wires
 //! the effects to the services, so that everything here is tested without them.
 
+use crate::app_home as home;
 use crate::click::Click;
 use crate::model::mesh::Act;
 use crate::model::quick::Toggle;
@@ -116,8 +117,8 @@ pub const SWIPE: f32 = 48.0;
 pub struct MobileApp {
     /// The state.
     pub model: Mobile,
-    ui: Ui,
-    built: Built,
+    pub(crate) ui: Ui,
+    pub(crate) built: Built,
 }
 
 impl MobileApp {
@@ -242,7 +243,7 @@ impl MobileApp {
                         changed |= self.click(click, &mut effects);
                     }
                 }
-                _ => {}
+                ref kind => changed |= self.home_action(node, kind, &mut effects)?,
             }
         }
         if changed {
@@ -351,6 +352,7 @@ pub fn apply_click(
             }
             m.started(&id);
         }
+        c if home::owns(&c) => return home::click(m, c, per_page, effects),
         Click::Power => m.power_menu = true,
         c @ (Click::ToggleMore(Toggle::Mesh)
         | Click::MeshSend(_)

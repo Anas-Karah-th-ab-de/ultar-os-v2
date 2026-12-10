@@ -106,6 +106,7 @@ impl World {
             lang: ultar_ui::Lang::En,
             light: false,
             user: None,
+            state: None,
         };
         let (stop, seen) = (self.stop.clone(), self.seen.clone());
         self.threads.push(std::thread::spawn(move || {

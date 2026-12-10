@@ -339,6 +339,10 @@ pub fn start(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm_file: Option<&
             pnvm(&mut t, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
         }
         commands(&mut t, fw, &mut log)?;
+        // die Fassung des Energiebefehls, den die Verbindung nach der Assoziation sendet
+        let power = super::iwl_fw::cmd_version(fw, ultar_iwl::power::MAC_POWER_OPCODE);
+        super::iwl_fw::MAC_POWER_VERSION.store(power.unwrap_or(0), core::sync::atomic::Ordering::Relaxed);
+        log += &format!("MAC_PM_POWER_TABLE version {}\n", power.map_or(alloc::string::String::from("unnamed"), |v| format!("{v}")));
         Ok(t)
     });
     match r {

@@ -235,6 +235,11 @@ impl PdfDoc {
         out
     }
 
+    /// Formularfelder und Notizen aller Seiten (für Ausfüllen und Anzeigen, `pdfedit`).
+    pub fn marks(&self) -> crate::pdfedit::PageMarks {
+        crate::pdfedit::marks(&self.pdf)
+    }
+
     pub fn pages(&self) -> usize {
         self.pdf.pages().len()
     }
@@ -358,7 +363,7 @@ fn page_of_dest(
 }
 
 /// Zeichenkette einer PDF (UTF-16BE mit BOM, sonst UTF-8).
-fn bytes_text(b: &[u8]) -> String {
+pub(crate) fn bytes_text(b: &[u8]) -> String {
     if b.len() >= 2 && b[0] == 0xFE && b[1] == 0xFF {
         let u: Vec<u16> = b[2..]
             .chunks(2)

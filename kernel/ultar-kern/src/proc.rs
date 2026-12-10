@@ -827,7 +827,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// `run_all` wartet nicht auf ihn und seine Nachkommen.
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM)?;
-    HINTERGRUND.lock().push(pid);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
     Ok(pid)
 }
 
@@ -1008,6 +1008,8 @@ fn run_one() -> Option<bool> {
             return None;
         }
         wake(&mut ps);
+        // due interval timers: SIGALRM (`alarm`, `setitimer`)
+        crate::itimer::fire(&mut ps);
         // what runs on other cores in which address space: a `vfork` child (CLONE_VM) is a group of
         // its own inside its parent's address space and runs instead of the parent's threads,
         // never beside them (it stands on the parent's stack)
@@ -1464,6 +1466,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         return;
     }
     let mut g = None;
+    crate::itimer::forget(tgid);
     for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());

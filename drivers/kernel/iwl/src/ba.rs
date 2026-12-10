@@ -154,6 +154,26 @@ pub enum Verdict {
     Drop,
 }
 
+/// Frames a reorder buffer dropped, by reason. `repeated` and `late` are the normal cost of
+/// block acknowledgement on air (the sender repeats a frame whose acknowledgement it missed;
+/// Linux drops both alike), `full` is a sender that overran the buffer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drops {
+    /// The firmware marked the frame as a repetition of one already received.
+    pub repeated: u32,
+    /// The frame's number lies behind the window (it was released or given up already).
+    pub late: u32,
+    /// The buffer held two frames per window place already.
+    pub full: u32,
+}
+
+impl Drops {
+    /// All dropped frames.
+    pub fn total(&self) -> u32 {
+        self.repeated.saturating_add(self.late).saturating_add(self.full)
+    }
+}
+
 /// The reorder buffer of one receive session: frames wait at `sn % window` until every one
 /// before them came or the firmware lets them go (NSSN, frame release, block ack request).
 #[derive(Debug)]
@@ -163,8 +183,8 @@ pub struct Reorder<T> {
     slots: Vec<Vec<T>>,
     stored: usize,
     valid: bool,
-    /// Frames dropped as duplicates or behind the window.
-    pub dropped: u32,
+    /// Frames dropped, by reason.
+    pub dropped: Drops,
     /// Frames that came out of order and waited.
     pub held: u32,
 }
@@ -179,7 +199,7 @@ impl<T> Reorder<T> {
             slots: (0..window).map(|_| Vec::new()).collect(),
             stored: 0,
             valid: false,
-            dropped: 0,
+            dropped: Drops::default(),
             held: 0,
         }
     }
@@ -199,7 +219,8 @@ impl<T> Reorder<T> {
         }
         self.valid = true;
         if mark.duplicate || mark.old_sn {
-            self.dropped = self.dropped.saturating_add(1);
+            let n = if mark.duplicate { &mut self.dropped.repeated } else { &mut self.dropped.late };
+            *n = n.saturating_add(1);
             return Verdict::Drop;
         }
         // nothing waits and the firmware already lets this one go: straight up
@@ -218,7 +239,7 @@ impl<T> Reorder<T> {
         }
         // a misbehaving sender must not fill memory: at most two frames per window place
         if self.stored >= 2 * self.window as usize {
-            self.dropped = self.dropped.saturating_add(1);
+            self.dropped.full = self.dropped.full.saturating_add(1);
             return Verdict::Drop;
         }
         if let Some(slot) = self.slots.get_mut((mark.sn % self.window) as usize) {

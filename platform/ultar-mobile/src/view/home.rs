@@ -6,6 +6,7 @@
 use super::{app_label, bars, clock, metrics, per_page, Builder};
 use crate::click::Click;
 use crate::model::apps::{self, App};
+use crate::model::home::{Folder, Item, FOLDER_KEY};
 use crate::model::Mobile;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
@@ -13,7 +14,9 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Brick, BrickKind, Card, IconButton, Label, Progress, Text};
+use ultar_ui::widgets::{
+    Brick, BrickKind, Card, IconButton, Label, Menu, MenuItem, Progress, Text,
+};
 
 /// Height of the home screen's clock (points).
 pub const CLOCK_HEIGHT: f32 = 48.0;
@@ -143,18 +146,147 @@ fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     Ok(())
 }
 
-/// One page of the app grid and its dots.
+/// One page of the app grid (apps and folders), its dots and "All apps".
 fn grid(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let per = per_page(b.screen().h);
-    let all = m.grid_apps();
+    let all = m.grid_items();
     let pages = apps::pages(&all, per);
     let page = m.launcher.page.min(pages.len().saturating_sub(1));
     let area = b.flex(parent, Flex::column().gap(Space::S8), Sizing::grow(1))?;
     b.built.grid = Some(area);
     let shown = pages.get(page).copied().unwrap_or(&[]);
-    cell_rows(b, area, shown)?;
+    item_rows(b, area, shown, m)?;
     b.spacer(area)?;
-    bars::dots(b, parent, pages.len(), page)
+    let row = b.flex(
+        parent,
+        Flex::row().cross(CrossAlign::Center).gap(Space::S8),
+        Sizing::AUTO,
+    )?;
+    let dots = b.flex(row, Flex::column(), Sizing::grow(1))?;
+    bars::dots(b, dots, pages.len(), page)?;
+    let every = IconButton::new(IconId::Apps, Label::key("mobile.apps.all"));
+    b.click(row, every, Sizing::AUTO, Click::AllApps)?;
+    Ok(())
+}
+
+/// Rows of the grid's places: apps (with their menu) and folders.
+fn item_rows(
+    b: &mut Builder<'_>,
+    parent: NodeId,
+    items: &[Item],
+    m: &Mobile,
+) -> Result<(), UiError> {
+    for chunk in items.chunks(metrics::COLUMNS) {
+        let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
+        for item in chunk {
+            match item {
+                Item::App(app) => {
+                    app_cell(b, row, app, m, Place::Grid)?;
+                }
+                Item::Folder(f) => {
+                    let cell = Brick::new(
+                        BrickKind::PhoneCell {
+                            icon: IconId::Folder,
+                            open: false,
+                        },
+                        folder_label(f),
+                    );
+                    b.click(row, cell, Sizing::grow(1), Click::Folder(f.id))?;
+                }
+            }
+        }
+        for _ in chunk.len()..metrics::COLUMNS {
+            b.spacer(row)?;
+        }
+    }
+    Ok(())
+}
+
+/// The name of a folder (its own, or "Folder <n>").
+pub fn folder_label(f: &Folder) -> Label {
+    if f.name.trim().is_empty() {
+        Label::key_with(FOLDER_KEY, &[("number", &f.id.to_string())])
+    } else {
+        Label::data(&f.name)
+    }
+}
+
+/// Where an app's cell stands (its menu differs).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// The grid of the home screen.
+    Grid,
+    /// The favourites row.
+    Dock,
+    /// An open folder.
+    Folder,
+    /// "All apps" or the search (no arranging there).
+    List,
+}
+
+/// The menu of an app (long press): open, favourites, earlier/later, folders.
+pub fn app_menu(app: &App, m: &Mobile, place: Place) -> Menu {
+    use crate::model::home::{menu, MAX_DOCK, MAX_FOLDERS};
+    let l = &m.launcher;
+    let mut items = vec![MenuItem::new(menu::OPEN, Label::key("mobile.menu.open"))];
+    if l.dock.iter().any(|d| d == &app.id) {
+        items.push(MenuItem::new(
+            menu::FROM_DOCK,
+            Label::key("mobile.menu.from_dock"),
+        ));
+    } else {
+        let mut to = MenuItem::new(menu::TO_DOCK, Label::key("mobile.menu.to_dock"));
+        if l.dock.len() >= MAX_DOCK {
+            to = to.disabled();
+        }
+        items.push(to);
+    }
+    match place {
+        Place::Grid => {
+            items.push(MenuItem::new(
+                menu::EARLIER,
+                Label::key("mobile.menu.earlier"),
+            ));
+            items.push(MenuItem::new(menu::LATER, Label::key("mobile.menu.later")));
+            let mut new = MenuItem::new(menu::NEW_FOLDER, Label::key("mobile.menu.new_folder"));
+            if l.layout.folders.len() >= MAX_FOLDERS {
+                new = new.disabled();
+            }
+            items.push(new);
+            for (i, f) in l.layout.folders.iter().enumerate() {
+                let label = if f.name.trim().is_empty() {
+                    let number = f.id.to_string();
+                    Label::key_with("mobile.menu.into.numbered", &[("number", &number)])
+                } else {
+                    Label::key_with("mobile.menu.into", &[("folder", &f.name)])
+                };
+                items.push(MenuItem::new(menu::INTO + i as u32, label));
+            }
+        }
+        Place::Folder => items.push(MenuItem::new(menu::OUT, Label::key("mobile.menu.out"))),
+        Place::Dock | Place::List => {}
+    }
+    Menu::new(items)
+}
+
+/// One app cell with its menu.
+pub fn app_cell(
+    b: &mut Builder<'_>,
+    row: NodeId,
+    app: &App,
+    m: &Mobile,
+    place: Place,
+) -> Result<NodeId, UiError> {
+    let cell = Brick::new(
+        BrickKind::PhoneCell {
+            icon: app.icon,
+            open: false,
+        },
+        super::grid_label(app),
+    );
+    let id = b.click(row, cell, Sizing::grow(1), Click::App(app.id.clone()))?;
+    b.ui.set_context_menu(id, Some(app_menu(app, m, place)))?;
+    Ok(id)
 }
 
 /// Rows of app cells with four equal columns (short rows keep their columns).
@@ -170,6 +302,26 @@ pub fn cell_rows(b: &mut Builder<'_>, parent: NodeId, apps: &[App]) -> Result<()
                 super::grid_label(app),
             );
             b.click(row, cell, Sizing::grow(1), Click::App(app.id.clone()))?;
+        }
+        for _ in chunk.len()..metrics::COLUMNS {
+            b.spacer(row)?;
+        }
+    }
+    Ok(())
+}
+
+/// Rows of app cells, each with its menu for `place`.
+pub fn menu_rows(
+    b: &mut Builder<'_>,
+    parent: NodeId,
+    apps: &[App],
+    m: &Mobile,
+    place: Place,
+) -> Result<(), UiError> {
+    for chunk in apps.chunks(metrics::COLUMNS) {
+        let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
+        for app in chunk {
+            app_cell(b, row, app, m, place)?;
         }
         for _ in chunk.len()..metrics::COLUMNS {
             b.spacer(row)?;
@@ -194,7 +346,8 @@ fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
             },
             app_label(app),
         );
-        b.click(card, tile, Sizing::AUTO, Click::App(app.id.clone()))?;
+        let id = b.click(card, tile, Sizing::AUTO, Click::App(app.id.clone()))?;
+        b.ui.set_context_menu(id, Some(app_menu(app, m, Place::Dock)))?;
     }
     Ok(())
 }

@@ -48,7 +48,7 @@ pub fn retry_wait() -> proc::Wait {
     let (me, now) = (proc::current(), crate::arch::uptime_ns());
     let mut w = WAITING.lock();
     if !w.iter().any(|x| x.0 == me) {
-        w.push((me, now));
+        crate::heap::kernel(|| w.push((me, now)));
     }
     let core = crate::percpu::id() % 64;
     proc::Wait::Tick(ENTRY_EPOCH[core].load(core::sync::atomic::Ordering::Relaxed))

@@ -2,7 +2,7 @@
 //! reports (`BA_NOTIF`, frame releases, the reorder word of a received frame), the ADDBA answer,
 //! the BAID commands and the reorder buffer.
 
-use crate::ba::{self, Mark, Reorder, Verdict};
+use crate::ba::{self, Drops, Mark, Reorder, Verdict};
 use crate::guard::{self, PnTrack, Repeats};
 use crate::{cmd, frame, rx};
 use alloc::vec;
@@ -163,7 +163,9 @@ fn received_aggregates_go_up_in_order() {
         2,
         &mut out,
     );
-    assert_eq!((out.len(), r.dropped), (0, 2));
+    assert_eq!(out.len(), 0);
+    // counted by reason: one repetition, one behind the window
+    assert_eq!(r.dropped, Drops { repeated: 1, late: 1, full: 0 });
     // a hole the firmware gives up on (frame release): what waits behind it goes up
     take(&mut r, mark(106, 105), 106, &mut out);
     assert!(out.is_empty());
@@ -211,7 +213,7 @@ fn the_reorder_buffer_stays_bounded_and_empties_at_the_end() {
         take(&mut r, mark(5, 3), i, &mut out);
     }
     assert_eq!(r.stored(), 8);
-    assert!(r.dropped >= 12);
+    assert_eq!((r.dropped.full, r.dropped.total()), (12, 12));
     // a far NSSN empties everything in at most one pass
     r.flush(&mut out);
     assert_eq!((out.len(), r.stored()), (8, 0));

@@ -22,6 +22,7 @@
 #include <sys/epoll.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -221,6 +222,34 @@ static void accept_checks(void) {
     if (x.at != 0) pthread_join(t, NULL);
     close(l);
     unlink(a.sun_path);
+}
+
+static int listen_at(struct sockaddr_un *a, const char *tag);
+
+/* ---------------------------------------------------------------- a renamed listening socket */
+
+/* How ultar-tor makes its socket (bound in a private folder, then renamed into place): after the rename
+ * the node is still a socket and connecting to the new name reaches the listener (Beelink 10.12.2026: the
+ * rename left an empty regular file; the browser's engine could not connect, its next start failed). */
+static void renamed_socket_checks(void) {
+    struct sockaddr_un a;
+    int l = listen_at(&a, "vorher");
+    char moved[sizeof a.sun_path];
+    snprintf(moved, sizeof moved, "/tmp/weckertest-nachher-%d.sock", getpid());
+    unlink(moved);
+    int ok = l >= 0 && rename(a.sun_path, moved) == 0;
+    struct stat st;
+    int is_sock = ok && lstat(moved, &st) == 0 && S_ISSOCK(st.st_mode);
+    int old_gone = access(a.sun_path, F_OK) != 0;
+    struct sockaddr_un b = {.sun_family = AF_UNIX};
+    snprintf(b.sun_path, sizeof b.sun_path, "%s", moved);
+    int c = socket(AF_UNIX, SOCK_STREAM, 0);
+    int reached = ok && connect(c, (void *)&b, sizeof b) == 0;
+    close(c);
+    close(l);
+    say("--     Sockel umbenannt: rename %d, Sockel %d, alter Name weg %d, erreichbar %d\n", ok, is_sock, old_gone, reached);
+    check("Unix: ein umbenannter lauschender Sockel bleibt Sockel und ist unter dem neuen Namen erreichbar", ok && is_sock && old_gone && reached);
+    unlink(moved);
 }
 
 /* ---------------------------------------------------------------- listener goes away, read time limit */
@@ -457,6 +486,7 @@ int main(int argc, char **argv) {
     readiness_checks();
     accept_checks();
     gone_listener_checks();
+    renamed_socket_checks();
     signal_checks();
     console_lines();
     kill_race();

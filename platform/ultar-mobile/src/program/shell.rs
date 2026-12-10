@@ -6,6 +6,7 @@
 use super::bus::Link;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
 use crate::app::{apply_click, apply_swipe, Effect};
+use crate::app_home::HomeAction;
 use crate::click::Click;
 use crate::model::{Mobile, Screen, WinAction, Window};
 use crate::view::{self, metrics, Built, Part};
@@ -22,7 +23,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::geom::{Point, Size};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{NodeId, Ui};
 
 /// Application id of the phone shell.
 pub const APP_ID: &str = "org.ultar.mobile";
@@ -55,6 +56,8 @@ pub struct ShellProgram {
     sampled: Instant,
     /// Seconds east of UTC of the time zone (read again every minute).
     offset: i32,
+    /// Where the person's arrangement of the home screen is kept.
+    home_file: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -77,9 +80,7 @@ impl ShellProgram {
         let env = PaintEnv::new(options.lang, theme);
         let tr = crate::i18n::translator_or_keys(options.lang);
         let screen = screen_size(host.client.outputs());
-        let mut model = Mobile::default();
-        model.unlocked();
-        model.hardware.torch = false;
+        let (mut model, home_file) = first_model(options);
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
             link.start_theme(theme);
@@ -121,6 +122,7 @@ impl ShellProgram {
             sampler: Sampler::default(),
             sampled: Instant::now(),
             offset,
+            home_file,
         };
         shell.sample();
         shell.show()?;
@@ -159,6 +161,15 @@ impl ShellProgram {
         }
         if self.sampled.elapsed() >= SAMPLE {
             changed |= self.sample();
+        }
+        if std::mem::take(&mut self.model.launcher.dirty) {
+            if let Some(file) = &self.home_file {
+                crate::model::home::save(
+                    file,
+                    &self.model.launcher.layout,
+                    &self.model.launcher.dock,
+                );
+            }
         }
         if changed {
             self.show()?;
@@ -300,7 +311,10 @@ impl ShellProgram {
                 };
                 self.click(click)
             }
-            _ => false,
+            ref kind => {
+                let meant = crate::app_home::action(built, node, kind);
+                self.home_action(id, node, meant)
+            }
         }
     }
 
@@ -363,6 +377,20 @@ impl ShellProgram {
             return Some(ultar_ui::geom::Rect::new(r.x, r.y + dy, r.w, r.h));
         }
         None
+    }
+
+    /// An action of the arranging (an app's menu, the folder's name); `true`: rebuild.
+    fn home_action(&mut self, id: SurfaceId, node: NodeId, meant: Option<HomeAction>) -> bool {
+        match meant {
+            Some(HomeAction::Click(c)) => self.click(c),
+            Some(HomeAction::Rename) => {
+                let ui = self.host.view(id);
+                let text = ui.and_then(|ui| ui.text(node).ok()).unwrap_or_default();
+                let text = text.to_owned();
+                crate::app_home::rename(&mut self.model, &text)
+            }
+            None => false,
+        }
     }
 
     /// Carries out a click; `true` when the model changed.
@@ -463,7 +491,12 @@ impl ShellProgram {
     fn show_sheet(&mut self) -> Result<(), ProgramError> {
         let open = matches!(
             self.model.screen,
-            Screen::Quick | Screen::Recents | Screen::Search | Screen::Mesh
+            Screen::Quick
+                | Screen::Recents
+                | Screen::Search
+                | Screen::Mesh
+                | Screen::Apps
+                | Screen::Folder
         );
         let size = Size::new(
             self.screen.w,
@@ -504,6 +537,17 @@ impl ShellProgram {
         self.host.replace(id, ui, None);
         self.built.insert(id, built);
     }
+}
+
+/// The model at the start: unlocked, the person's arrangement of the home screen (and where it
+/// is kept), no torch until the power service says.
+fn first_model(options: &Options) -> (Mobile, Option<std::path::PathBuf>) {
+    let mut model = Mobile::default();
+    let file = crate::model::home::file(options.state.as_deref(), options.user.as_deref());
+    model.restore_home(file.as_deref());
+    model.unlocked();
+    model.hardware.torch = false;
+    (model, file)
 }
 
 /// Runs the phone shell.

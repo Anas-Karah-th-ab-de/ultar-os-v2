@@ -1,0 +1,134 @@
+//! Arranging the home screen (OFFEN-PLAN 11.15) with real touch and keys on the built tree:
+//! a long press opens an app's menu, "New folder" makes a folder in its place, the folder
+//! opens and is named, "All apps" lists every app and starts one.
+
+mod common;
+
+use common::*;
+use ultar_mobile::click::Click;
+use ultar_mobile::model::Screen;
+use ultar_mobile::Effect;
+use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::tokens::{motion, ThemeKind};
+use ultar_ui::Lang;
+
+fn key(a: &mut ultar_mobile::MobileApp, key: Key) -> Vec<Effect> {
+    a.handle(Event::Key {
+        key,
+        modifiers: Modifiers::NONE,
+    })
+    .unwrap()
+}
+
+/// With `ULTAR_MOBILE_OUT` set, the screen as a picture (to look at by hand).
+fn dump(a: &mut ultar_mobile::MobileApp, name: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_MOBILE_OUT") {
+        use ultar_ui::snapshot::{render, Image};
+        let png = Image::from_canvas(&render(a.ui()).unwrap())
+            .encode_png()
+            .unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(std::path::Path::new(&dir).join(format!("{name}.png")), png).unwrap();
+    }
+}
+
+thread_local! {
+    static CLOCK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Holds a finger on `click` until its menu opens.
+fn long_press(a: &mut ultar_mobile::MobileApp, click: &Click) {
+    let id = a.built().node(click).expect("shown");
+    a.ui().layout();
+    let pos = a.ui().rect(id).unwrap().center();
+    // the toolkit's clock goes only forward: each press starts a little later than the last
+    let start = CLOCK.with(|c| {
+        c.set(c.get() + 10_000);
+        c.get()
+    });
+    a.ui().advance_to(start);
+    a.handle(Event::TouchDown { id: 1, pos }).unwrap();
+    a.ui().advance_to(start + u64::from(motion::LONG_PRESS));
+    a.handle(Event::TouchUp { id: 1, pos }).unwrap();
+    assert_eq!(a.ui().menu_owner(), Some(id), "the menu of {click:?}");
+}
+
+/// Chooses the menu entry `steps` down from the first one that can be chosen.
+fn choose(a: &mut ultar_mobile::MobileApp, steps: usize) -> Vec<Effect> {
+    for _ in 0..=steps {
+        key(a, Key::ArrowDown);
+    }
+    key(a, Key::Enter)
+}
+
+#[test]
+fn a_long_press_makes_a_folder_that_opens_and_is_named() {
+    let mut a = app(Lang::En, ThemeKind::Dark, sample(false));
+    let camera = Click::App("org.ultar.camera".into());
+    long_press(&mut a, &camera);
+    // Open · (favourites full: off) · Move earlier · Move later · New folder
+    choose(&mut a, 3);
+    let folder = a
+        .model
+        .launcher
+        .layout
+        .folders
+        .first()
+        .expect("a folder")
+        .id;
+    assert!(
+        a.built().node(&camera).is_none(),
+        "the app is in the folder"
+    );
+    dump(&mut a, "home-folder");
+    tap(&mut a, &Click::Folder(folder));
+    assert_eq!(a.model.screen, Screen::Folder);
+    assert!(a.built().node(&camera).is_some());
+    let field = a.built().folder_name.expect("the name field");
+    a.ui().focus(field).unwrap();
+    for c in "Fotos".chars() {
+        key(&mut a, Key::Char(c));
+    }
+    assert_eq!(a.model.launcher.layout.folders[0].name, "Fotos");
+    dump(&mut a, "folder");
+    assert!(a.model.launcher.dirty, "kept by the shell");
+    tap(&mut a, &Click::Back);
+    assert_eq!(a.model.screen, Screen::Home);
+    let names = a.ui().a11y_tree();
+    let tr = a.ui().translator().clone();
+    assert!(names.iter().any(|n| n.describe(&tr).contains("Fotos")));
+}
+
+#[test]
+fn the_menu_moves_an_app_and_opens_it() {
+    let mut a = app(Lang::Ar, ThemeKind::Light, sample(false));
+    let camera = Click::App("org.ultar.camera".into());
+    long_press(&mut a, &camera);
+    // Open · Move earlier
+    choose(&mut a, 1);
+    let first = a.model.grid_apps()[0].id.clone();
+    assert_eq!(first, "org.ultar.camera");
+    long_press(&mut a, &camera);
+    let effects = choose(&mut a, 0);
+    assert!(
+        effects.contains(&Effect::Launch("org.ultar.camera".into())),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn all_apps_lists_every_app_and_starts_one() {
+    let mut a = app(Lang::De, ThemeKind::Dark, sample(false));
+    tap(&mut a, &Click::AllApps);
+    assert_eq!(a.model.screen, Screen::Apps);
+    dump(&mut a, "all-apps");
+    for app in a.model.launcher.apps.clone() {
+        assert!(
+            a.built().node(&Click::App(app.id.clone())).is_some(),
+            "{} in All apps",
+            app.id
+        );
+    }
+    let effects = tap(&mut a, &Click::App("org.ultar.terminal".into()));
+    assert!(effects.contains(&Effect::Launch("org.ultar.terminal".into())));
+}

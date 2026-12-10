@@ -282,7 +282,25 @@ impl Wlan {
         if let Some(a) = self.ap.as_mut() {
             a.link = Some(l);
         }
+        self.stay_awake(bss);
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid)).map(|_| ())
+    }
+
+    /// Die Station bleibt wach (wie Linux ohne Energiesparen): der Zugangspunkt hält keine Rahmen
+    /// für sie zurück, eingehende Verbindungen und Rundrufe (ARP) kommen sofort an. Dazu der
+    /// Abstand der Lebenszeichen nach dem Bakentakt. Lehnt die Firmware ab, bleibt die Verbindung.
+    fn stay_awake(&mut self, bss: &Bss) {
+        let keep_alive = ultar_iwl::power::keep_alive_s(bss.beacon_interval, bss.dtim_period());
+        let version = match super::iwl_fw::MAC_POWER_VERSION.load(core::sync::atomic::Ordering::Relaxed) {
+            0 => None,
+            v => Some(v),
+        };
+        let c = ultar_iwl::power::mac_power_awake(keep_alive, version);
+        let s = match self.send(ultar_iwl::power::MAC_POWER, &c) {
+            Ok(_) => format!("power: always awake, keep-alive {keep_alive} s"),
+            Err(e) => format!("power: command refused ({e})"),
+        };
+        self.note(&s);
     }
 
     /// Den Zugangspunkt geschützt fragen, ob die Verbindung noch besteht (höchstens eine Frage zugleich).

@@ -125,6 +125,12 @@ impl Ui {
         Ok(())
     }
 
+    /// The modifier keys held with the last input event (an app that draws a picture itself
+    /// tells Ctrl+click from a click with it: the terminal opens a link only with Ctrl).
+    pub fn modifiers(&self) -> crate::event::Modifiers {
+        self.input.modifiers
+    }
+
     /// Text a field put on the clipboard (Ctrl+C, Ctrl+X) since the last call; the window offers
     /// it to the compositor. Never the content of a password field.
     pub fn take_copy(&mut self) -> Option<String> {

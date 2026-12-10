@@ -77,9 +77,9 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 
 ## Wo wir stehen
 
-**Pre-Production, 6 von 10** (Software, Bewertung 09.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
-Sicherheitsarchitektur 8 · Technische Reife 7 · Nachgewiesene Sicherheit 6,5 · Produktreife 5,5 ·
-Sicherheit für Produktion 4,5. Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
+**Pre-Production, 6 von 10** (Software, Bewertung 10.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
+Sicherheitsarchitektur 8,5 · Technische Reife 7,5 · Nachgewiesene Sicherheit 7 · Produktreife 5,5 ·
+Sicherheit für Produktion 5. Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
 Hardware: erste Prüfung am Beelink am 10.12.2026 – Start, DMA-Schutz, Kern-Schutz, Anzeige, Netz, WLAN-Anmeldung,
 Dateien und 14 von 15 Apps belegt; Secure Boot an, Installation, Update, Eingabe, Ton und Verbund am Gerät noch offen.
 Noch offen außerdem: unabhängige Sicherheitsprüfung von außen.
