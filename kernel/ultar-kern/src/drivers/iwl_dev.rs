@@ -295,8 +295,12 @@ impl Wlan {
             return;
         }
         if !ap.authorized || (ap.pairwise && !m.decrypted) {
+            if ap.authorized {
+                self.dp.rx_count.undecrypted = self.dp.rx_count.undecrypted.saturating_add(1);
+            }
             return;
         }
+        self.count_rx(m);
         if let Some(eth) = frame::from_80211(m.header, m.body, m.amsdu) {
             if self.rx_eth.len() >= RX_QUEUE {
                 self.rx_eth.pop_front();
