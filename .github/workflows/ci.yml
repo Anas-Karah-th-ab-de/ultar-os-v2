@@ -113,6 +113,7 @@ jobs:
       sign_chain: ${{ steps.choose.outputs.sign_chain }}
       supply_chain: ${{ steps.choose.outputs.supply_chain }}
       reproducible: ${{ steps.choose.outputs.reproducible }}
+      repro_image: ${{ steps.choose.outputs.repro_image }}
       kernel: ${{ steps.choose.outputs.kernel }}
       installer: ${{ steps.choose.outputs.installer }}
       vmware: ${{ steps.choose.outputs.vmware }}
@@ -292,8 +293,7 @@ jobs:
   # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/integration/release.md "Reproducible builds"): the release
   # kernel, the release loader and a set of static programs (with a signed .uap) are built twice from this commit,
   # in two directories with another umask, time zone, language and CARGO_HOME path; every SHA-256 must match and no
-  # build path may be inside. The whole installation image (two full program builds) is checked by hand:
-  # `bash tools/ci/reproduzierbar.sh abbild`.
+  # build path may be inside. The whole system image on two runners: reproducible-image below.
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
     needs: changes
@@ -320,6 +320,135 @@ jobs:
 
       - name: Build twice and compare
         run: JOBS=4 bash tools/ci/reproduzierbar.sh kern lader programme
+
+  # The system image on two builders (PRE-PRODUCTION-REMEDIATION-PLAN 6.2, SECURITY-AUDIT S-14; docs/integration/
+  # release.md "Reproducible builds"): builders a and b, each on its own runner of the release environment (Ubuntu
+  # 24.04: the static programs link its glibc and its C compiler builds their C/C++ parts), build kernel, loader and
+  # the installation image with all programs once (tools/ci/reproduzierbar.sh EINMAL=1) - in other directories, with
+  # another umask, time zone, language and CARGO_HOME path - and keep a list of the SHA-256 of every artefact, of every
+  # file of the system tree, of the partitions and of the verity area; builder c builds kernel and loader (pure Rust,
+  # nothing of the host goes in) on Ubuntu 22.04. The job reproducible-image-compare judges the lists. A pull request
+  # runs them when the image's build can change (tools/ci/betroffen.py, repro_image); main and the nightly run always.
+  # Kept: the lists and the build log (30 days); the artefacts up to 64 MiB - kernel, loader, every file of the
+  # system tree - for diffoscope (3 days); the images themselves only as SHA-256.
+  reproducible-image:
+    name: Reproducible image (builder ${{ matrix.builder }}, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.repro_image != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { builder: a, os: ubuntu-24.04, variante: a, teile: kern lader abbild, minuten: 150 }
+          - { builder: b, os: ubuntu-24.04, variante: b, teile: kern lader abbild, minuten: 150 }
+          - { builder: c, os: ubuntu-22.04, variante: b, teile: kern lader, minuten: 40 }
+    runs-on: ${{ matrix.os }}
+    # one cold build of every program of the image: about an hour on 4 processors
+    timeout-minutes: ${{ matrix.minuten }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Room on a hosted runner (preinstalled SDKs the build does not use)
+        if: runner.environment == 'github-hosted' && matrix.builder != 'c'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE" /tmp
+
+      - name: Rust toolchain (rust-src for the UEFI builds)
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src
+          rustup default 1.97.0
+
+      - name: Cargo cache (sources only; every build is cold)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: repro-image-${{ matrix.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: repro-image-${{ matrix.os }}-
+
+      - name: Packages of the image build (no QEMU; busybox-static as in a release image)
+        if: matrix.builder != 'c'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs busybox-static
+
+      - name: Build once and list every artefact
+        env:
+          TEILE: ${{ matrix.teile }}
+          VARIANTE: ${{ matrix.variante }}
+        run: |
+          mkdir -p out
+          EINMAL=1 OUT=out/repro-image-${{ matrix.builder }} JOBS=4 bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
+          grep -q "^REPRODUZIERBAR: BAU OK" out/repro-image.log
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: repro-image-${{ matrix.builder }}
+          path: |
+            out/repro-image-${{ matrix.builder }}/sha256.txt
+            out/repro-image-${{ matrix.builder }}/diagnose
+            out/repro-image-${{ matrix.builder }}/bau.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: repro-image-${{ matrix.builder }}-dateien
+          path: out/repro-image-${{ matrix.builder }}/dateien
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  reproducible-image-compare:
+    name: Reproducible image (compare the builders)
+    needs: [changes, reproducible-image]
+    # also after a failed builder: its list tells how far it came
+    if: ${{ !cancelled() && needs.reproducible-image.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The lists of the builders
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: repro-image-[abc]
+          path: out/repro
+
+      - name: a and b equal in everything, c equal to a in kernel and loader
+        run: |
+          mkdir -p out/repro
+          bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b | tee out/repro/vergleich.txt
+          bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-c --teilmenge | tee -a out/repro/vergleich.txt
+          [ "$(grep -c "^REPRODUZIERBAR: ALLES OK" out/repro/vergleich.txt)" = 2 ]
+
+      # only when something differs: the artefacts of both builders and diffoscope on the files that differ
+      - name: The artefacts of the builders
+        if: failure()
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: repro-image-[abc]-dateien
+          path: out/repro
+
+      - name: diffoscope on the files that differ
+        if: failure()
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils || true
+          { bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b || true
+            bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-c --teilmenge || true
+          } > out/repro/diffoscope.txt 2>&1
+          grep -v '^gleich ' out/repro/diffoscope.txt | head -400
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: repro-image-compare
+          path: |
+            out/repro/vergleich.txt
+            out/repro/diffoscope.txt
+          retention-days: 30
+          if-no-files-found: ignore
 
   design-conformance:
     name: Design conformance (artboards vs. implementation)
@@ -715,8 +844,8 @@ jobs:
   # a job before it failed or the run was cancelled, so a cancelled run never leaves a passed check behind.
   result:
     name: CI result
-    needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, design-conformance, static-aarch64,
-            kernel, installer, vmware-input, apps-kern, fuzz]
+    needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, reproducible-image,
+            reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
