@@ -219,10 +219,7 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
                 Picked::Failed => app.pick_failed()?,
             }
         }
-        app.actions(actions)?;
-        for event in pointer {
-            app.pointer(event)?;
-        }
+        app.turn(actions, pointer)?;
         for key in keys {
             app.key(key)?;
         }

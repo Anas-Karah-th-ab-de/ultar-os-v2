@@ -25,7 +25,7 @@ pub const BAR_POSITION: &str = "bar.layout";
 pub const DOCK_SIZE: &str = "dock.size";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 43] = [
+pub const FOLLOWED: [&str; 44] = [
     "region.language",
     "region.first_weekday",
     keys::THEME_EFFECTIVE,
@@ -53,6 +53,7 @@ pub const FOLLOWED: [&str; 43] = [
     "search.source.apps",
     "search.source.store",
     "search.source.settings",
+    "search.source.files",
     "search.source.calculator",
     "search.source.commands",
     "search.source.characters",

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, Format, FormatOutcome, Mounted, Space, Usage, VolumesState,
+    Eject, EjectOutcome, Format, FormatOutcome, Mount, MountOutcome, Space, Usage, VolumesState,
 };
 use ultar_bus::{Client, TypedSubscription};
 
@@ -11,12 +11,14 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// What the window asks of the drive service.
 pub trait Drives {
-    /// The mounted drives when they changed since the last call.
-    fn changed(&mut self) -> Option<Vec<Mounted>>;
+    /// The mounted and the ejected drives when they changed since the last call.
+    fn changed(&mut self) -> Option<VolumesState>;
     /// How full the device's own storage and the drives are (`None`: no answer).
     fn usage(&mut self) -> Option<Vec<Space>>;
     /// Ejects a drive: `Some(true)` done, `Some(false)` busy, `None` refused.
     fn eject(&mut self, id: &str) -> Option<bool>;
+    /// Mounts an ejected drive again; `true`: done.
+    fn mount(&mut self, id: &str) -> bool;
     /// Erases and formats a removable drive; `true`: started.
     fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool;
 }
@@ -36,11 +38,11 @@ impl BusDrives {
 }
 
 impl Drives for BusDrives {
-    fn changed(&mut self) -> Option<Vec<Mounted>> {
+    fn changed(&mut self) -> Option<VolumesState> {
         let sub = self.state.as_ref()?;
         let mut last = None;
         while let Ok(Some(state)) = sub.try_recv() {
-            last = Some(state.mounted);
+            last = Some(state);
         }
         last
     }
@@ -56,6 +58,11 @@ impl Drives for BusDrives {
             EjectOutcome::Busy => Some(false),
             EjectOutcome::Unknown | EjectOutcome::Failed => None,
         }
+    }
+
+    fn mount(&mut self, id: &str) -> bool {
+        let reply = self.bus.call(&Mount { id: id.to_owned() }, TIMEOUT);
+        reply.is_ok_and(|r| r.outcome == MountOutcome::Done)
     }
 
     fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {
@@ -74,19 +81,23 @@ impl Drives for BusDrives {
 #[derive(Default)]
 pub struct Fake {
     /// Drive lists handed out by `changed`, one per call.
-    pub states: std::collections::VecDeque<Vec<Mounted>>,
+    pub states: std::collections::VecDeque<VolumesState>,
     /// The answer of `usage`.
     pub spaces: Option<Vec<Space>>,
     /// Drives that answer "busy".
     pub busy: Vec<String>,
     /// Ids ejected.
     pub ejected: Vec<String>,
+    /// Drives the kernel refuses to mount.
+    pub unmountable: Vec<String>,
+    /// Ids mounted again.
+    pub mounted: Vec<String>,
     /// `(id, name, wipe)` of every format asked for.
     pub formatted: Vec<(String, String, bool)>,
 }
 
 impl Drives for Fake {
-    fn changed(&mut self) -> Option<Vec<Mounted>> {
+    fn changed(&mut self) -> Option<VolumesState> {
         self.states.pop_front()
     }
 
@@ -100,6 +111,14 @@ impl Drives for Fake {
         }
         self.ejected.push(id.to_owned());
         Some(true)
+    }
+
+    fn mount(&mut self, id: &str) -> bool {
+        if self.unmountable.iter().any(|b| b == id) {
+            return false;
+        }
+        self.mounted.push(id.to_owned());
+        true
     }
 
     fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {

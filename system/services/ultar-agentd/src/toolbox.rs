@@ -290,6 +290,9 @@ impl BusTools<'_> {
                 return Err(done(false, tools::OFFICE_AWAY));
             }
         }
+        if let Some(refused) = self.appbuilder_before_dialog(tool.name, call) {
+            return Err(refused);
+        }
         if let Some(why) = self.memory_refuses(tool.name, call) {
             return Err(done(false, why));
         }
@@ -360,7 +363,8 @@ impl Toolbox for BusTools<'_> {
             .or_else(|| self.run_update(tool.name))
             .or_else(|| self.run_flows(tool.name, call))
             .or_else(|| self.run_memory(tool.name, call))
-            .or_else(|| self.run_send(tool.name, call));
+            .or_else(|| self.run_send(tool.name, call))
+            .or_else(|| self.run_appbuilder(tool.name, call));
         if let Some(outcome) = elsewhere {
             return outcome;
         }

@@ -177,9 +177,20 @@ impl World {
     }
 
     pub fn receive(&self, name: &str, size: u64) -> Result<(u64, File), BusError> {
+        self.receive_into(name, size, "")
+    }
+
+    /// A file that shall lie in `folder` (a `files://` place) when it is whole.
+    pub fn receive_into(
+        &self,
+        name: &str,
+        size: u64,
+        folder: &str,
+    ) -> Result<(u64, File), BusError> {
         let call = FileReceive {
             name: name.to_owned(),
             size,
+            folder: folder.to_owned(),
         };
         let (reply, mut fds) = self.mesh.call_with_fds(&call, &[], WAIT)?;
         assert_eq!(fds.len(), 1);

@@ -1,24 +1,26 @@
 # ultar-disks – the drives app (app id `disks`, "Datenträger")
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 4 window tests with a stand-in service)
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 5 window tests with a stand-in service; mounting again with the real service on a loop device, as root)
 
 ## Purpose
 
 One card for the device's own storage and one for each drive: the name, how full it is (bar and
 "x free of y"), and for a removable drive "Eject" and "Format…". A disk built into the computer
 (another system's partition, the kernel's read-only mounts) is shown as "read-only" and has no
-buttons.
+buttons. A drive the person ejected and has not pulled out yet keeps its card, marked "ejected",
+with "Mount" where "Eject" was.
 
 ## Structure
 
 - Crate `apps/ultar-disks`: `src/port.rs` (`Drives`, `BusDrives`, `Fake`), `src/app.rs` (the window),
   `src/i18n.rs`.
-- Everything is the drive service's (`ultar-volumed`): `volumes.state` (list), `volumes.usage`,
-  `volumes.eject`, `volumes.format`. The service decides what may be formatted; the app cannot widen
-  that.
+- Everything is the drive service's (`ultar-volumed`): `volumes.state` (list of the mounted and of
+  the ejected drives), `volumes.usage`, `volumes.eject`, `volumes.mount`, `volumes.format`. The
+  service decides what may be formatted and what may be mounted again; the app cannot widen that.
 - Manifest without file areas and network; bus rule `app.disks` in `rootfs/etc/ultar/bus-policy.toml`
-  (call `volumes.usage`, `volumes.eject`, `volumes.format`; subscribe `volumes.state`), asserted in
-  `system/core/ultar-busd/src/policy_tests.rs`.
+  (call `volumes.usage`, `volumes.eject`, `volumes.mount`, `volumes.format`; subscribe
+  `volumes.state`), asserted in `system/core/ultar-busd/src/policy_tests.rs` (Files, the picture
+  viewer and store apps may not call `volumes.mount`).
 - In `tools/release/apps.list` (`ultar-disks`, profile `system`).
 
 ## Behaviour and limits
@@ -32,18 +34,38 @@ buttons.
 - Every 10 s the window asks the service for the free space again; it is built anew only when
   something changed, and the focused button keeps the focus (before 2026-12-10 the regular look
   took it away, also in the middle of the format question).
+- Mounting again (since 2026-12-10): after "Eject" the card stays with "Mount" (the keyboard focus
+  moves to it); "Mount" calls `volumes.mount` and says how it went ("mounted again" or "cannot be
+  mounted now – pull it out and put it in again"). The service mounts only a drive it ejected for
+  the person in front that is still put in, re-reads it from the disk (no path or name from the
+  app) and puts it at the same place with the same options as when it was put in
+  (`ultar-volumed/src/remount.rs`). The scan does not mount an ejected drive by itself; pulled
+  out, it is forgotten and mounts by itself again when put back. The cards of ejected drives come
+  after the mounted ones.
+- On a phone the window does not scroll: with more than two drives the format question can fall
+  below the window's edge (seen 2026-12-10 in the window test with a third card; not changed).
 - Not there: partitioning, built-in disks (administrator), SMART/health, progress of a running
-  format, naming the new file system, mounting again: an ejected drive comes back only by
-  pulling it out and putting it in (the service has no call to mount).
+  format, naming the new file system.
 
 ## Verification
 
-- `cargo test --locked -p ultar-disks` (`tests/window.rs`, 4 tests, green on 2026-12-10): format only
+- `cargo test --locked -p ultar-disks` (`tests/window.rs`, 5 tests, green on 2026-12-10): format only
   after the question and never for a built-in disk, eject and what it says, every button inside the
-  window on a phone (ar, de) and wide, the window without a service, the regular look at the service
-  keeps the focus and the open question (counter-check: without the change the focus was `None`).
-  Pictures: `ULTAR_DISKS_SHOTS=<dir>`.
-- Not run: against the real service, on the Ultar kernel, on a device.
+  window on a phone (ar, de) and wide (also "Mount" after ejecting), the window without a service,
+  the regular look at the service keeps the focus and the open question (counter-check: without the
+  change the focus was `None`), `an_ejected_drive_is_mounted_again_from_its_card` (eject → "Mount"
+  in its place with the focus, refused → said so, mounted → back among the mounted drives;
+  counter-check: without the button the test is red). Pictures: `ULTAR_DISKS_SHOTS=<dir>` (also
+  `disks-<lang>-<width>-ejected.png`).
+- The service (Linux, 2026-12-10, `cargo test --locked -p ultar-volumed`): `remount::tests` (only a
+  drive the person ejected and still put in; another person, nobody in front, a pulled drive, a
+  kernel mount or a made-up name → nothing), `tests/process.rs` (the real daemon answers `Unknown`
+  for drives it did not eject, an app without the right gets `PermissionDenied`), and as root
+  `cargo test --locked -p ultar-volumed --test remount -- --ignored`: an ext4 file system on a loop
+  device as stick `sdz1` is mounted, ejected (listed as ejected, not mounted again by the scans),
+  mounted again at the same place with its file, then pulled and forgotten (green; counter-check:
+  with the old eject the ejected list stays empty and the test is red).
+- Not run: the app against the real service over the bus, on the Ultar kernel, on a device.
 
 ## Open
 

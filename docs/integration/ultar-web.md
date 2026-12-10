@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (unit, click, conformance and headless window tests over the test engine and the reader engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
 
 ## Purpose
 
@@ -87,6 +87,11 @@ is refused, never allowed unasked. At most 16 requests wait, more are refused.
 - **Show in folder** starts the Files app as `ultar-files --select FILE` (`src/app/handoff.rs`); the Files
   binary knows no `--select` (`docs/integration/ultar-files.md`). Open uses a `file://` tab.
 - Blocked counts appear only for engines that report them.
+- **No page at all:** when Tor does not start (no page goes out without it) or neither the full engine nor the
+  reader engine starts, `bin/ultar-web` opens the window over the offline engine (`src/engine/offline.rs`). Every
+  load and every reload then fails at once, and the toast says why (`WebEngine::unable`, `Offline::NoTor` →
+  `web.offline.no_tor`, `Offline::NoEngine` → `web.offline.no_engine`) – before 2026-12-10 it said "This page
+  stopped working. Reload to try again", which a reload never cured.
 - Downloads go to the download folder only; the system's picker (`platform/ultar-pick`) is not used, there is
   no upload through it. The browser reports no activity to the mesh.
 - `scripts/build-ultar-web.sh` and `tools/ultar-web-br/` still describe the former in-process WPE WebKit
@@ -97,7 +102,8 @@ is refused, never allowed unasked. At most 16 requests wait, more are refused.
 
 ## Verification
 
-Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-web`): 72 tests, all green.
+Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-web`, `main` 1b79a82d with the fixes of that day): 74 tests,
+all green (72 before).
 
 | Target | Tests |
 |---|---|
@@ -105,6 +111,7 @@ Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-web`): 72 tests, all gre
 | `tests/clicks.rs` | 14 – every `browser.*` click, menu, settings, shortcuts, prompts, private tabs, page input, crash, suggestions; reload and the shield on the start page (2026-12-10: they did nothing before); the history outlives the window and "Clear history" empties it on disk |
 | `tests/design_conformance.rs` | 4 – 12 board elements' boxes ±1 point, disabled states, colour samples (strip, lines, chips, field, start page), protection green |
 | `tests/ui_headless.rs` | 3 – ar/en × dark/light: theme colours, RTL mirroring, page pixels in the window, roles/names/translations |
+| `tests/offline.rs` | 2 – the offline engine: opening an address and Reload say that no page can be loaded and why (no Tor, no engine), not "the page stopped working" (red with the old text); the texts in ar/en/de |
 | `tests/remote_engine.rs` | 4 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host, the cell without network |
 | `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button (not run 2026-12-10) |
 

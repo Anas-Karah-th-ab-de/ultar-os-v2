@@ -11,6 +11,16 @@ use alloc::vec::Vec;
 
 const DATEI: &str = "ultar-kern/selbsttest.txt";
 
+/// Before each longer step: names it and writes the log so far into the file, so a step that hangs on
+/// a machine is seen in the file after the restart (OFFEN-PLAN 3.25: the remote-test kernel ran into its
+/// 15-minute limit and left no protocol, it was written only at the end).
+fn zwischenstand(step: &str) {
+    kprintln!("[test] Schritt: {step}");
+    let mut log = Vec::new();
+    crate::klog::dump(|b| log.extend_from_slice(b));
+    let _ = crate::fs::fat_overwrite(DATEI, &log);
+}
+
 pub fn wanted() -> bool {
     #[cfg(feature = "remote-test")]
     return true;
@@ -152,8 +162,11 @@ pub fn run() {
     for (p, args) in [("kerntest", vec!["kerntest"]), ("ereignis", vec!["ereignis"]), ("hallo-glibc", vec!["hallo-glibc"]), ("busck", vec!["busck"]), ("zelltest", vec!["zelltest"]), ("rechtetest", vec!["rechtetest"]), ("geraetetest", vec!["geraetetest"]), ("weckertest", vec!["weckertest"]), ("spawntest", vec!["spawntest"]), ("fenstertest", vec!["fenstertest"]), ("grenztest", vec!["grenztest"]), ("ultar-compositor-testclient", vec!["ultar-compositor-testclient", "/tmp/ultar-ui", "kerncheck", "/bin/ultar-compositor"])] {
         match programm(p) {
             Some(path) => {
+                zwischenstand(p);
                 kprintln!("[test] Programm {p}:");
-                let argv = args.into_iter().map(String::from).collect();
+                // argv[0] is where the program lies: on a test medium that is /boot/efi/bin, and a
+                // program that starts itself again (spawntest) needs it (SPAWNTEST on the Beelink)
+                let argv = core::iter::once(path.clone()).chain(args.into_iter().skip(1).map(String::from)).collect();
                 match crate::proc::spawn(&path, argv, vec![String::from("PATH=/bin")]) {
                     Ok(_) => crate::proc::run_all(),
                     Err(e) => kprintln!("  Fehler: {e}"),
@@ -163,10 +176,13 @@ pub fn run() {
         }
     }
     // Intel display: takeover, flips with CRC proof, vblank rate, hot-plug, EDID (INTELTEST: …)
+    zwischenstand("intel-display");
     crate::drivers::intel_display::selftest::run();
     // Intel GT (render/compute side): identification, engines, GuC image and signature (GTTEST: …)
+    zwischenstand("intel-gt");
     crate::drivers::intel_display::gt::selftest();
     // a program on the GPU render node the GT test published (DRITEST: …); only on the test medium
+    zwischenstand("dritest");
     if let Some(path) = programm("dritest") {
         kprintln!("[test] Programm dritest:");
         match crate::proc::spawn(&path, vec![String::from("dritest")], vec![String::from("PATH=/bin")]) {
@@ -174,10 +190,13 @@ pub fn run() {
             Err(e) => kprintln!("  Fehler: {e}"),
         }
     }
+    zwischenstand("extra-program");
     extra_program();
     // Intel NPU: clock fuses, power-up to a running IP block, power-down (NPUTEST: …)
+    zwischenstand("intel-npu");
     crate::drivers::intel_npu::selftest();
     // a program on the NPU's node (ACCELTEST: …); only on the test medium
+    zwischenstand("acceltest");
     if let Some(path) = programm("acceltest") {
         kprintln!("[test] Programm acceltest:");
         match crate::proc::spawn(&path, vec![String::from("acceltest")], vec![String::from("PATH=/bin")]) {
@@ -186,6 +205,7 @@ pub fn run() {
         }
     }
     // USB4: host router over the driver's own rings, ports, adapters (USB4TEST: …)
+    zwischenstand("usb4");
     crate::drivers::usb4_cmd::selftest();
     crate::werkstatt::report();
     kprintln!("[test] Dauer des Selbsttests: {} ms, Kern läuft seit {} ms", crate::arch::uptime_ms() - t0, crate::arch::uptime_ms());

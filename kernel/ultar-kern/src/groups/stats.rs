@@ -46,10 +46,44 @@ pub fn lingering() -> (u64, u64) {
     let mut out = (0, 0);
     for g in FIXED..MAX_GROUPS as u16 {
         let s = slot(g);
-        if s.state.load(Ordering::Relaxed) == DYING {
+        // a slot that holds nothing any more is given back here at the latest
+        super::release_if_done(g);
+        if s.state.load(Ordering::SeqCst) == DYING {
             out.0 += 1;
             out.1 += s.mem.load(Ordering::Relaxed);
         }
+    }
+    out
+}
+
+/// The removed groups that still hold something, at most four, each as ` g<slot> <name> eltern
+/// <parent> speicher <bytes> threads <all> eigene <own>` (one line of `/proc/ultar/gruppen`): which
+/// count keeps a group from being given back (GRENZTEST on the Beelink, OFFEN-PLAN 3.24).
+pub fn lingering_text() -> alloc::string::String {
+    use core::fmt::Write;
+    let mut out = alloc::string::String::new();
+    let mut shown = 0;
+    for g in FIXED..MAX_GROUPS as u16 {
+        let s = slot(g);
+        if s.state.load(Ordering::SeqCst) != DYING {
+            continue;
+        }
+        if shown == 4 {
+            out.push_str(" ...");
+            break;
+        }
+        shown += 1;
+        let mut name = [0u8; super::MAX_NAME];
+        let n = super::tree::name(g, &mut name);
+        let _ = write!(
+            out,
+            " g{g} {} eltern {} speicher {} threads {} eigene {}",
+            core::str::from_utf8(&name[..n]).unwrap_or("?"),
+            s.parent.load(Ordering::Relaxed),
+            s.mem.load(Ordering::SeqCst),
+            s.pids.load(Ordering::SeqCst),
+            s.own.load(Ordering::SeqCst)
+        );
     }
     out
 }

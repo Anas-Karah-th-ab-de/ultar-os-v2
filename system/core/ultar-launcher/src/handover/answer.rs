@@ -9,7 +9,7 @@ impl Handover {
             Err(code) => return request.fail(code),
         };
         let caller = request.caller().to_owned();
-        match self.receive(&caller, &call.name, call.size) {
+        match self.receive(&caller, &call.name, call.size, &call.folder) {
             Ok((file, reply)) => {
                 let sent = request.reply_with_fds(&reply, &[file.as_fd()]);
                 if sent.is_err() {

@@ -157,6 +157,7 @@ fn spawn_shell(w: &World, stop: Arc<AtomicBool>) -> std::thread::JoinHandle<()> 
         bar: None,
         state: None,
         desk_folder: None,
+        areas: None,
     };
     std::thread::spawn(move || {
         let mut app = ultar_desktop::app::desktop::DesktopApp::start(

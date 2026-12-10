@@ -298,10 +298,14 @@ pub fn uncharge(g: u16, n: u64) {
         let s = slot(cur);
         let up = s.parent.load(Ordering::Relaxed);
         // charges and releases are balanced; should a count ever fall below zero it stays at zero
-        if s.mem.fetch_sub(n, Ordering::Relaxed) < n {
-            s.mem.store(0, Ordering::Relaxed);
+        if s.mem.fetch_sub(n, Ordering::SeqCst) < n {
+            s.mem.store(0, Ordering::SeqCst);
         }
-        if s.state.load(Ordering::Relaxed) == DYING {
+        // SeqCst with `tree::remove` (store DYING, then read `mem`): with Relaxed a processor may
+        // read the state before its own release is seen while `remove` reads `mem` before the
+        // state is seen – both skip the release and the slot stays DYING with nothing charged
+        // (GRENZTEST on the Beelink, 16 cores: "entfernte Gruppen mit Rest: 1", OFFEN-PLAN 3.24)
+        if s.state.load(Ordering::SeqCst) == DYING {
             release_if_done(cur);
         }
         if cur == ROOT {
@@ -314,8 +318,8 @@ pub fn uncharge(g: u16, n: u64) {
 /// A removed group gives its slot back once nothing is charged to it any more.
 fn release_if_done(g: u16) {
     let s = slot(g);
-    if s.state.load(Ordering::Relaxed) == DYING && s.mem.load(Ordering::Relaxed) == 0 && s.pids.load(Ordering::Relaxed) == 0 {
-        let _ = s.state.compare_exchange(DYING, FREE, Ordering::Relaxed, Ordering::Relaxed);
+    if s.state.load(Ordering::SeqCst) == DYING && s.mem.load(Ordering::SeqCst) == 0 && s.pids.load(Ordering::SeqCst) == 0 {
+        let _ = s.state.compare_exchange(DYING, FREE, Ordering::SeqCst, Ordering::SeqCst);
     }
 }
 

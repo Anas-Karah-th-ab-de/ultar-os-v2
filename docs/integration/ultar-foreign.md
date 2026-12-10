@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
+Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
 
 ## Purpose
 
@@ -853,7 +853,10 @@ scripts, the area build, `foreign-e2e.sh` and `foreign-app-kern.sh` (install, st
 its own; only the root end to end covers it. `uapp` (v1, `system/core/ultar-apps`): a policy file that is not
 valid TOML or cannot be read counts as strict since 2026-12-10 (`allow_foreign = false`, `wine_isolate = true`;
 before, it fell back to the open default); test `policy_and_ids`, red with the old loading. `uapp --allow-foreign`
-is described as "admin only" but checks nothing.
+("admin only") is refused since 2026-12-10 for every caller but root (effective user id 0, as for starting cells in
+`ultar-zellen`) before the file is touched; without it only the policy applies. `unique_id` ends at `name-9999` with
+an error instead of an `unwrap`. Test `only_root_may_pass_over_the_policy` (red without the check); `cargo test
+--locked -p ultar-apps` 5 green (Linux, `main` 1b79a82d).
 
 ### The Ultar kernel (QEMU)
 

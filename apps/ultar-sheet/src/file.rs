@@ -110,6 +110,8 @@ pub struct Opened {
     pub book: Workbook,
     /// How it was stored (kept for saving).
     pub format: Format,
+    /// How the file looked when it was read (`None`: not read from a path).
+    pub stamp: Option<ultar_office::stamp::Stamp>,
 }
 
 /// The separator of delimited text: the one that is most frequent in the first line.
@@ -140,6 +142,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
             Ok(book) => Ok(Opened {
                 book,
                 format: Format::Xlsx,
+                stamp: None,
             }),
             Err(e) if e == xlsx::TOO_LARGE => Err(DocError::TooBig),
             Err(_) => Err(DocError::Damaged),
@@ -162,6 +165,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
             sep: separator(&text),
             eol,
         },
+        stamp: None,
     })
 }
 
@@ -199,8 +203,12 @@ pub fn open(path: &Path) -> Result<Opened, DocError> {
     if size > MAX_BYTES {
         return Err(DocError::TooBig);
     }
+    // taken before reading: a write in between is asked about, never lost
+    let seen = ultar_office::stamp::Stamp::of_path(path);
     let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
-    read_bytes(path, &bytes)
+    let mut opened = read_bytes(path, &bytes)?;
+    opened.stamp = seen;
+    Ok(opened)
 }
 
 /// What a save did besides saving.

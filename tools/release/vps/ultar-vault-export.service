@@ -1,0 +1,12 @@
+# Signierschlüssel für den Schlüssel-Tresor im Portal versiegeln (vault-export.sh; server/ultar-signd/SIGNING.md §6)
+[Unit]
+Description=Ultar OS: Signierschlüssel für den Schlüssel-Tresor des Portals versiegeln
+After=ultar-signd.service codecraft.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ultar-sign/vault-export.sh
+PrivateNetwork=yes
+NoNewPrivileges=no
+ProtectHome=yes
+PrivateTmp=yes

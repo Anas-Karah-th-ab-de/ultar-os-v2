@@ -1,7 +1,9 @@
-//! The pictures of an MP4 file with H.264 video: samples read with the `mp4` crate (pure
+//! The pictures of a video file: H.264 in MP4 – samples read with the `mp4` crate (pure
 //! Rust), turned into an Annex B stream (start codes, SPS/PPS in front) and decoded by
-//! OpenH264; each picture as `0xXXRRGGBB` rows, larger ones reduced to [`MAX_WIDTH`].
+//! OpenH264 – or Motion JPEG in AVI, as the camera records ([`crate::avi`]). Each picture as
+//! `0xXXRRGGBB` rows, larger ones reduced to [`MAX_WIDTH`].
 
+use crate::avi::{is_avi, AviVideo};
 use crate::source::{Reader, Source};
 use crate::Picture;
 use mp4::{MediaType, Mp4Reader, TrackType};
@@ -24,10 +26,77 @@ pub enum VideoError {
     Codec(String),
     /// The decoder could not start.
     Decoder,
+    /// An AVI file whose pictures cannot be found or decoded (cut off or damaged).
+    Damaged,
 }
 
-/// The pictures of a video track.
+/// The pictures of a video: H.264 of an MP4 file or Motion JPEG of an AVI file.
 pub struct VideoStream {
+    inner: Inner,
+    /// Width and height of the video.
+    pub size: (u32, u32),
+}
+
+enum Inner {
+    Mp4(Box<Mp4Video>),
+    Avi(AviVideo),
+}
+
+impl VideoStream {
+    /// The video of the file in `source`: an AVI file by its head, an MP4 file otherwise.
+    pub fn open(source: impl Into<Source>) -> Result<VideoStream, VideoError> {
+        let source = source.into();
+        if is_avi(&source) {
+            let avi = AviVideo::open(&source)?;
+            return Ok(VideoStream {
+                size: avi.size,
+                inner: Inner::Avi(avi),
+            });
+        }
+        let mp4 = Mp4Video::open(source)?;
+        Ok(VideoStream {
+            size: mp4.size,
+            inner: Inner::Mp4(Box::new(mp4)),
+        })
+    }
+
+    /// Length of the video, when the file says.
+    pub fn duration(&self) -> Option<Duration> {
+        match &self.inner {
+            Inner::Mp4(v) => v.duration(),
+            Inner::Avi(v) => Some(v.duration()).filter(|d| !d.is_zero()),
+        }
+    }
+
+    /// Number (from 1) of the picture shown at `at`; the last one for a time behind the end.
+    #[cfg(test)]
+    pub(crate) fn sample_at(&self, at: Duration) -> u32 {
+        match &self.inner {
+            Inner::Mp4(v) => v.sample_at(at),
+            Inner::Avi(v) => u32::try_from(v.picture_at(at) + 1).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// Goes on at `to`: decoding starts again at the key picture at or before it; the player
+    /// skips the pictures before `to`.
+    pub fn seek(&mut self, to: Duration) {
+        match &mut self.inner {
+            Inner::Mp4(v) => v.seek(to),
+            Inner::Avi(v) => v.seek(to),
+        }
+    }
+
+    /// The next picture and when it is shown; `None` at the end.
+    pub fn next_picture(&mut self) -> Option<(Duration, Picture)> {
+        match &mut self.inner {
+            Inner::Mp4(v) => v.next_picture(),
+            Inner::Avi(v) => v.next_picture(),
+        }
+    }
+}
+
+/// The pictures of an H.264 track of an MP4 file.
+struct Mp4Video {
     reader: Mp4Reader<BufReader<Reader>>,
     track: u32,
     next: u32,
@@ -44,13 +113,12 @@ pub struct VideoStream {
     header: Vec<u8>,
     decoder: Decoder,
     /// Width and height of the video.
-    pub size: (u32, u32),
+    size: (u32, u32),
 }
 
-impl VideoStream {
+impl Mp4Video {
     /// The H.264 track of the MP4 file in `source`.
-    pub fn open(source: impl Into<Source>) -> Result<VideoStream, VideoError> {
-        let source = source.into();
+    fn open(source: Source) -> Result<Mp4Video, VideoError> {
         let reader = BufReader::new(source.reader());
         let reader =
             Mp4Reader::read_header(reader, source.len()).map_err(|_| VideoError::NoVideo)?;
@@ -91,7 +159,7 @@ impl VideoStream {
         let (runs, keys) = tables(track);
         let duration = track.duration();
         let decoder = Decoder::new().map_err(|_| VideoError::Decoder)?;
-        Ok(VideoStream {
+        Ok(Mp4Video {
             reader,
             track: id,
             next: 1,
@@ -109,12 +177,12 @@ impl VideoStream {
     }
 
     /// Length of the track, when the file says.
-    pub fn duration(&self) -> Option<Duration> {
+    fn duration(&self) -> Option<Duration> {
         (!self.duration.is_zero()).then_some(self.duration)
     }
 
     /// Number (from 1) of the sample shown at `at`; the last one for a time behind the end.
-    pub(crate) fn sample_at(&self, at: Duration) -> u32 {
+    fn sample_at(&self, at: Duration) -> u32 {
         let target = (at.as_secs_f64() * f64::from(self.timescale)) as u64;
         let (mut id, mut start) = (1u64, 0u64);
         for &(count, delta) in &self.runs {
@@ -131,7 +199,7 @@ impl VideoStream {
 
     /// Goes on at `to`: decoding starts again at the key picture at or before it (a picture
     /// can only be decoded from there); the player skips the pictures before `to`.
-    pub fn seek(&mut self, to: Duration) {
+    fn seek(&mut self, to: Duration) {
         let wanted = self.sample_at(to);
         let key = match &self.keys {
             None => wanted,
@@ -145,7 +213,7 @@ impl VideoStream {
 
     /// The next picture and when it is shown; `None` at the end. Samples the decoder cannot
     /// use yet (it waits for more) are read on.
-    pub fn next_picture(&mut self) -> Option<(Duration, Picture)> {
+    fn next_picture(&mut self) -> Option<(Duration, Picture)> {
         while self.next <= self.count {
             let id = self.next;
             self.next += 1;

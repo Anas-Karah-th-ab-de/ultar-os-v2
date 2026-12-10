@@ -1,6 +1,6 @@
 //! Every button of the editor window, clicked through the widget tree the way the window
-//! delivers a click (the tree's actions first, then the pointer events), and the "save
-//! changes?" question: after it the editor goes on with what the person asked for (close,
+//! delivers a click (the pointer events to the text first, then the tree's actions), and
+//! the "save changes?" question: after it the editor goes on with what the person asked for (close,
 //! a new document, another file).
 
 use std::path::PathBuf;
@@ -82,10 +82,11 @@ fn click(e: &mut Editor, name: &str) {
         actions.extend(e.ui.handle(ev).actions);
     }
     actions.extend(e.ui.take_actions());
-    e.actions(actions).unwrap();
+    // as the window: the text sees the pointer first, then the widgets' actions follow
     for ev in events {
         e.pointer(ev).unwrap();
     }
+    e.actions(actions).unwrap();
 }
 
 fn text(e: &Editor) -> String {

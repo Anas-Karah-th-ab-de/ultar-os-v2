@@ -283,7 +283,8 @@ impl SheetApp {
     ) -> Result<(), UiError> {
         match result {
             Ok(o) => {
-                let book = Book::of(o.book, Some(path.clone()), o.format);
+                let mut book = Book::of(o.book, Some(path.clone()), o.format);
+                book.stamp = o.stamp;
                 self.core = Core::new(book);
                 let dir = self.upkeep.recovery.dir().to_owned();
                 self.upkeep.recovery = Recovery::new(&dir, Some(&path));

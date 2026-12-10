@@ -27,6 +27,8 @@ pub enum Effect {
     Page(bool),
     /// A new document (Ctrl+N).
     New,
+    /// Find (Ctrl+F) or find and replace (Ctrl+H: `true`).
+    Find(bool),
 }
 
 /// Applies `key` to `doc`; `rtl` tells whether the caret's line runs right to left.
@@ -44,7 +46,8 @@ pub fn apply(doc: &mut Doc, key: Key, m: Modifiers, rtl: bool) -> Effect {
     effect
 }
 
-/// Ctrl with a key: save, new, select all, undo/redo, clipboard, start and end of the text.
+/// Ctrl with a key: save, new, open, find, select all, undo/redo, clipboard, start and end of
+/// the text.
 fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
     let b = &mut doc.buffer;
     match key {
@@ -53,6 +56,8 @@ fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
             's' => Effect::Save,
             'o' => Effect::Open,
             'n' => Effect::New,
+            'f' => Effect::Find(false),
+            'h' => Effect::Find(true),
             'a' => {
                 b.select_all();
                 Effect::Moved

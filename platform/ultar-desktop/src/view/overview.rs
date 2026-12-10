@@ -4,7 +4,7 @@
 //! windows, grouped (apps, settings, calculation, commands).
 
 use super::{new_ui, Look, Target, View};
-use crate::model::search::{self, Hit};
+use crate::model::search::Hit;
 use crate::model::Desktop;
 use crate::shell::Effect;
 use ultar_i18n::Translator;
@@ -240,6 +240,7 @@ pub(crate) fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
         Hit::Setting(panel) => ListItem::new(Label::key(format!("desk.search.panel.{panel}")))
             .icon(IconId::Gear)
             .sublabel(Label::key("desk.ov.group.settings")),
+        Hit::File(file) => file_item(file, tr),
         Hit::Calc(value) => ListItem::new(Label::key_with("desk.ov.calc", &[("value", value)]))
             .icon(IconId::Plus)
             .sublabel(Label::key("desk.ov.group.calc")),
@@ -257,6 +258,23 @@ pub(crate) fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
         }
         Hit::History(record) => history_item(record, d, tr),
     }
+}
+
+/// A file found by its name: its kind's icon, its name, and where it lies (the area's name
+/// and the folders on the way) – two files of one name are told apart.
+fn file_item(file: &crate::model::file_search::FoundFile, tr: &Translator) -> ListItem {
+    let kind = crate::model::desk_files::DeskFile {
+        name: file.name.clone(),
+        folder: false,
+    };
+    let mut place = tr.t(&file.area_key()).into_owned();
+    for folder in &file.folders {
+        place.push_str(" › ");
+        place.push_str(folder);
+    }
+    ListItem::new(Label::data(&file.name))
+        .icon(crate::model::desk_files::icon(&kind))
+        .sublabel(Label::data(&place))
 }
 
 /// A remembered search, app, Settings page or file.
@@ -285,14 +303,7 @@ fn history_item(record: &crate::model::history::Record, d: &Desktop, tr: &Transl
 }
 
 fn results(view: &mut View, root: NodeId, d: &Desktop, tr: &Translator) -> Result<(), UiError> {
-    let hits = search::search_in_with_history(
-        &d.overview.query,
-        &d.catalog,
-        tr,
-        d.overview.sources,
-        &d.overview.history,
-        d.overview.store.as_ref(),
-    );
+    let hits = d.overview.hits(&d.catalog, tr);
     let row = view.ui.add(root, Flex::row().main(MainAlign::Center))?;
     if hits.is_empty() {
         view.ui.add(

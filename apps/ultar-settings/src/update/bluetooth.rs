@@ -1,5 +1,6 @@
-//! Clicks of the Bluetooth page: the search switch; a device row pairs a found device,
-//! connects a paired one and disconnects a connected one; "Remove" forgets a paired one.
+//! Clicks of the Bluetooth page: the radio switch (`bluetooth.set`); the search switch; a
+//! device row pairs a found device, connects a paired one and disconnects a connected one;
+//! "Remove" forgets a paired one.
 //! The list follows the service: it is read when the page opens, whenever
 //! `bluetooth.state` changes its `devices_revision`, and on every look while a search runs
 //! (found devices must appear even when a stack reports them without a new revision).
@@ -31,12 +32,16 @@ pub fn load_devices(
 
 /// `true` for the actions of this page.
 pub fn owns(act: Act) -> bool {
-    matches!(act, Act::BtScan | Act::BtPair(_) | Act::BtForget(_))
+    matches!(
+        act,
+        Act::BtRadio | Act::BtScan | Act::BtPair(_) | Act::BtForget(_)
+    )
 }
 
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     let call = match (act, kind) {
+        (Act::BtRadio, ActionKind::Toggled(on)) => BtCall::Power(on),
         (Act::BtScan, ActionKind::Toggled(on)) => BtCall::Scan(on),
         (Act::BtPair(n), ActionKind::Activated) => {
             let shown = crate::view::bluetooth::order(&c.state.status.bt_devices.0);

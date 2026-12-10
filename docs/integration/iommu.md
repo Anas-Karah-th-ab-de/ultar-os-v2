@@ -294,7 +294,12 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   Starts: `iommu umleitung eigen` → `nachrichten 1, fehler 0 (ok)` (virtio-rng schreibt in das
   Unterbrechungsfenster, der Eintrag stellt zu); `iommu umleitung fremd` → `interrupt message blocked: entry not
   present (reason 0x22)`, `nachrichten 0, fehler 1 (grund 0x22) (ok)`; `iommu umleitung alt` → vom Emulator
-  durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). `IOMMU-FEHLER: ALLES OK`
+  durchgelassen, der Kern läuft weiter (vorher: Schutzverletzung bei Vektor 0x5d). Die Daten dieser Nachricht sind
+  die Bytes, die virtio-rng schreibt; mit dem Zufall des Wirts kam jede Zustellart heraus – INIT oder ein
+  Ausnahmevektor setzt die Maschine zurück (CI unter KVM rot seit #72; unter TCG mit Datei aus
+  `0x05`-Bytes nachgestellt: Neustart). Seit 10.12.2026 liest virtio-rng für diesen Start eine Datei aus
+  `0x48`-Bytes: die Nachricht ist immer `0x48484848` (feste Zustellung, Vektor 0x48 ohne Besitzer) und muss als
+  verirrte Unterbrechung ankommen (`nachrichten 0, fehler 0 (grund 0x0), verirrt 1`, TCG 10.12.2026). `IOMMU-FEHLER: ALLES OK`
   (31 Prüfungen). Host-Tests: 69 (`qi` 6, `gcmd` 1, `irte` 5). `kerntest`, `geraetetest`, `rechtetest` ohne
   IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
   Dazu (Zweig `offen/phase4-amd`) ein Start mit `-device amd-iommu`, CPU ohne Hypervisor-Bit: IVRS erkannt, als

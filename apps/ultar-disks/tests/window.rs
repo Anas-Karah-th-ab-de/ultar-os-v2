@@ -1,10 +1,10 @@
-//! The drives window on a stand-in service: what is shown, ejecting, and that a drive is
-//! formatted only after the question – and a built-in disk never.
+//! The drives window on a stand-in service: what is shown, ejecting and mounting again, and
+//! that a drive is formatted only after the question – and a built-in disk never.
 #![allow(clippy::unwrap_used)]
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use ultar_bus::messages::volumes::{Mounted, Space, INTERNAL};
+use ultar_bus::messages::volumes::{DriveKind, Ejected, Mounted, Space, VolumesState, INTERNAL};
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::{Drives, Fake};
 use ultar_i18n::Lang;
@@ -18,7 +18,7 @@ use ultar_ui::Size;
 struct Shared(Rc<RefCell<Fake>>);
 
 impl Drives for Shared {
-    fn changed(&mut self) -> Option<Vec<Mounted>> {
+    fn changed(&mut self) -> Option<VolumesState> {
         self.0.borrow_mut().changed()
     }
     fn usage(&mut self) -> Option<Vec<Space>> {
@@ -26,6 +26,9 @@ impl Drives for Shared {
     }
     fn eject(&mut self, id: &str) -> Option<bool> {
         self.0.borrow_mut().eject(id)
+    }
+    fn mount(&mut self, id: &str) -> bool {
+        self.0.borrow_mut().mount(id)
     }
     fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {
         self.0.borrow_mut().format(id, name, wipe)
@@ -42,6 +45,20 @@ fn drive(id: &str, name: &str, internal: bool) -> Mounted {
     }
 }
 
+/// A memory card the person ejected and left in.
+fn card() -> Ejected {
+    Ejected {
+        id: "sdc1".into(),
+        name: "CARD".into(),
+        internal: false,
+        kind: DriveKind::Card,
+    }
+}
+
+fn state(mounted: Vec<Mounted>, ejected: Vec<Ejected>) -> VolumesState {
+    VolumesState { mounted, ejected }
+}
+
 fn space(id: &str, total: u64, free: u64) -> Space {
     Space {
         id: id.into(),
@@ -53,10 +70,13 @@ fn space(id: &str, total: u64, free: u64) -> Space {
 
 fn open(lang: Lang, size: Size) -> (DisksApp, Rc<RefCell<Fake>>) {
     let fake = Rc::new(RefCell::new(Fake::default()));
-    fake.borrow_mut().states.push_back(vec![
-        drive("sdb1", "STICK", false),
-        drive("kern:nvme0-2048", "Windows", true),
-    ]);
+    fake.borrow_mut().states.push_back(state(
+        vec![
+            drive("sdb1", "STICK", false),
+            drive("kern:nvme0-2048", "Windows", true),
+        ],
+        vec![],
+    ));
     fake.borrow_mut().spaces = Some(vec![
         space(INTERNAL, 256 << 30, 100 << 30),
         space("sdb1", 32 << 30, 8 << 30),
@@ -79,6 +99,17 @@ fn press(app: &mut DisksApp, target: Target) {
 }
 
 const WIDE: Size = Size::new(900.0, 600.0);
+
+/// With `ULTAR_DISKS_SHOTS=<dir>`: the window as a picture.
+fn shot(app: &mut DisksApp, file: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_DISKS_SHOTS") {
+        let img = ultar_ui::snapshot::Image::from_canvas(
+            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
+        );
+        let png = img.encode_png().unwrap();
+        ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
+    }
+}
 
 #[test]
 fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
@@ -114,7 +145,7 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
     // it comes back (empty) with the service's next list
     fake.borrow_mut()
         .states
-        .push_back(vec![drive("sdb1", "STICK", false)]);
+        .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
     assert!(app.poll().unwrap());
     press(&mut app, Target::Format("sdb1".into()));
     press(&mut app, Target::Quick);
@@ -169,14 +200,26 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
                 "{lang:?} {target:?} {r:?}"
             );
         }
-        if let Ok(dir) = std::env::var("ULTAR_DISKS_SHOTS") {
-            let img = ultar_ui::snapshot::Image::from_canvas(
-                &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-            );
-            let file = format!("disks-{}-{}.png", lang.code(), size.w as u32);
-            let png = img.encode_png().unwrap();
-            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
-        }
+        shot(
+            &mut app,
+            &format!("disks-{}-{}.png", lang.code(), size.w as u32),
+        );
+        // "Mount" of the ejected drive, where "Eject" was
+        press(&mut app, Target::Cancel);
+        press(&mut app, Target::Eject("sdb1".into()));
+        app.ui.layout();
+        let r = app
+            .ui
+            .rect(app.button(&Target::Mount("sdb1".into())).unwrap());
+        let r = r.unwrap();
+        assert!(
+            r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
+            "{lang:?} Mount {r:?}"
+        );
+        shot(
+            &mut app,
+            &format!("disks-{}-{}-ejected.png", lang.code(), size.w as u32),
+        );
     }
     let ui = Ui::new(
         PaintEnv::new(Lang::En, ThemeKind::Dark),
@@ -219,4 +262,64 @@ fn the_regular_look_at_the_service_keeps_the_focus() {
     assert_eq!(app.ui.focused(), Some(full), "new numbers");
     assert_eq!(app.asking(), Some("sdb1"), "the question is still open");
     assert_ne!(free(&mut app), before, "the new numbers are shown");
+}
+
+/// After "Eject" the drive keeps its card, with "Mount" where "Eject" was (and the keyboard
+/// focus moves there); "Mount" asks the service, says how it went, and the drive comes back
+/// among the mounted ones with the service's next list.
+#[test]
+fn an_ejected_drive_is_mounted_again_from_its_card() {
+    let (mut app, fake) = open(Lang::De, WIDE);
+    // a card ejected before the window opened has "Mount" too
+    let windows = drive("kern:nvme0-2048", "Windows", true);
+    let mounted = vec![drive("sdb1", "STICK", false), windows.clone()];
+    fake.borrow_mut()
+        .states
+        .push_back(state(mounted, vec![card()]));
+    assert!(app.poll().unwrap());
+    assert_eq!(app.ejected(), [card()]);
+    assert!(app.button(&Target::Mount("sdc1".into())).is_some());
+    let stick = Target::Eject("sdb1".into());
+    app.ui.focus(app.button(&stick).unwrap()).unwrap();
+    press(&mut app, stick.clone());
+    let mount = Target::Mount("sdb1".into());
+    let node = app.button(&mount).expect("Mount where Eject was");
+    assert_eq!(app.ui.focused(), Some(node), "the focus follows to Mount");
+    for gone in [stick, Target::Format("sdb1".into())] {
+        assert!(app.button(&gone).is_none(), "{gone:?}");
+    }
+    let ids: Vec<_> = app.ejected().iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["sdc1", "sdb1"]);
+    // the service's list says the same: nothing changes
+    let stick_ejected = Ejected {
+        id: "sdb1".into(),
+        name: "STICK".into(),
+        ..Ejected::default()
+    };
+    fake.borrow_mut().states.push_back(state(
+        vec![windows.clone()],
+        vec![card(), stick_ejected.clone()],
+    ));
+    assert!(app.poll().unwrap());
+    assert!(app.button(&mount).is_some());
+    // the kernel refuses: said so, the card stays
+    fake.borrow_mut().unmountable.push("sdb1".into());
+    press(&mut app, mount.clone());
+    let failed = ("disks.notice.mount_failed", "STICK".to_owned());
+    assert_eq!(app.notice(), Some(&failed));
+    assert!(app.button(&mount).is_some() && fake.borrow().mounted.is_empty());
+    // mounted again
+    fake.borrow_mut().unmountable.clear();
+    press(&mut app, mount.clone());
+    assert_eq!(fake.borrow().mounted, ["sdb1"]);
+    let done = ("disks.notice.mounted", "STICK".to_owned());
+    assert_eq!(app.notice(), Some(&done));
+    assert!(app.button(&mount).is_none());
+    fake.borrow_mut().states.push_back(state(
+        vec![drive("sdb1", "STICK", false), windows],
+        vec![card()],
+    ));
+    assert!(app.poll().unwrap());
+    assert!(app.button(&Target::Eject("sdb1".into())).is_some());
+    assert_eq!(app.drives().len(), 2);
 }

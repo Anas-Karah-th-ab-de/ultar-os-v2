@@ -1,6 +1,6 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
@@ -182,6 +182,20 @@ helper sheet (`shell/bar.rs` `launch`) instead of asking the launcher. The other
 base system start with their launcher id (`ports/bus.rs` `launcher_id`), the ids the VMware image
 installs (`tools/vm/make-vmware.sh` `APPS`).
 
+### The files of the search
+
+`search.source.files` (Settings › Search) is followed: the search lists files of the person's areas by name, after the
+settings (DESKTOP-SPEC §5.1). `--areas /data/ultar/areas` (`rootfs/etc/ultar/services/desktop.toml`) names the root;
+the shell reads it with the files group it already has for the desktop folder (`userfiles`, `ids.toml`) – the same areas
+Files shows the person in front, never the trash or a drive. `model/file_search.rs` walks home, documents, downloads,
+pictures, music, videos and desktop breadth first: names only (no file is opened), no link followed, no hidden name,
+at most 5000 names, 20000 entries, 8 folders deep and 500 ms. The walk runs on a worker (`app/desktop/file_scan.rs`)
+while the start surface or the overview is open and again when its names are older than 30 s; the loop only takes the
+finished walk and filters the names in memory, at most six hits. A hit shows its kind's icon and where it lies
+("Documents › Projekte"); choosing it asks the launcher which app opens its `files://` URI (`launcher.resolve`), starts
+that app on it and remembers it like a file opened on the desktop. Switched off, no walk runs and the names are
+forgotten. `search.file_places` (places to search) is not followed (`settings-wiring.md`, section 2).
+
 ### Limits
 
 - **Not persisted:** the pinned apps of the bar live in memory (the start surface's pins are kept,
@@ -215,6 +229,15 @@ wrong then the right password in the same lock screen), shortcuts. Protocol (`pl
 `tests/input_routing.rs` (close, maximise and minimise buttons of the title bar; 10 passed on
 2026-12-10), `tests/phone_mode.rs` (the compositor's phone mode, which the phone shell
 `platform/ultar-mobile` uses).
+
+The files of the search, against 1b79a82d on 2026-12-10 (`cargo test --locked -p ultar-desktop`: 284 passed, 0
+failed): `model::file_search` (walk without trash, hidden names and links; budget of names, entries, depth, time),
+`tests/search_files.rs` (a name typed in English and Arabic shows the file and where it lies; a click and Enter open
+it and remember it; the switch off takes the files away) and `tests/e2e_files.rs` (real compositor, real shell loop with
+`--areas` on disk, stand-in launcher on a real bus: Super, the name typed on the keyboard, the walk on the worker, a real
+click → `launcher.resolve` and `launcher.start` of the PDF app on `files://documents/Bericht%202026.pdf`). Counter-checks:
+without `scan_files` in the loop the end-to-end test times out waiting for the hit; without the switch's check the
+switch test fails.
 
 ### End to end on the Ultar kernel
 

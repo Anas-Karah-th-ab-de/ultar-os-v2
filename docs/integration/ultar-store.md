@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -342,8 +342,10 @@ Run on 2026-12-10 (Linux): `cargo test --locked -p ultar-store` 178 tests green 
 `store_install_of_a_second_app_waits_with_its_reason_while_one_runs` – until then a second Install, Update or
 Remove while one ran took its place: the first lost its progress, and Cancel on the second page stopped the
 first's download). With the bus and the online source: `cargo test --locked -p ultar-store --features bus,online
---lib --test space_bus --test install_backend --test component_bus` 60 + 9 + 7 + 4 green. **The CI runs these
-feature-gated tests nowhere** (it only checks them with clippy, `--features gui`); the revocation of a signing key
+--lib --test space_bus --test install_backend --test component_bus` 60 + 9 + 7 + 4 green. Since 2026-12-10 the CI
+runs them: the step "Store window + launcher backend" of `.github/workflows/ci.yml` calls `cargo test --locked -p
+ultar-store --features bus,online` (all targets; locally on `main` 1b79a82d, Linux: 207 tests green, the CI run itself
+not yet seen); the revocation of a signing key
 is tested in `ultar-catalog` (`sign::tests::revoked_key_is_no_longer_trusted`, run 2026-12-10).
 
 `tools/design-conformance/run.sh` runs the store suites as part of the design

@@ -148,6 +148,9 @@ pub struct OverviewState {
     pub store: Option<ultar_catalog::Catalog>,
     /// The remembered searches and opened results (`search.history`).
     pub history: super::history::History,
+    /// The names of the person's files from the last walk through the areas
+    /// (`search.source.files`); empty while the source is off.
+    pub files: super::file_search::FileIndex,
     /// The conversation with the helper (asked from the search or in its own sheet).
     pub helper: super::helper::Helper,
     /// Shown workspace and how many there are (`Event::Workspaces`); `None` until the
@@ -161,6 +164,21 @@ pub struct OverviewState {
 pub const MAX_THUMBS: usize = 12;
 
 impl OverviewState {
+    /// The results of the search as typed, from every source that is on (the overview, the
+    /// start surface and Enter show the same).
+    pub fn hits(
+        &self,
+        apps: &[super::apps::AppInfo],
+        tr: &ultar_i18n::Translator,
+    ) -> Vec<super::search::Hit> {
+        let kept = super::search::Kept {
+            history: &self.history,
+            store: self.store.as_ref(),
+            files: &self.files,
+        };
+        super::search::search_kept(&self.query, apps, tr, self.sources, &kept)
+    }
+
     /// Keeps the copy of window `id` (replacing an older one, dropping the oldest beyond
     /// the limit).
     pub fn keep_thumb(&mut self, id: u32, thumb: std::rc::Rc<Thumbnail>) {

@@ -1,6 +1,8 @@
-//! Settings › Bluetooth, below the service's state: the search switch in a row with its
-//! label (under it what the search is doing), a busy bar while the service searches, the
-//! paired and found devices (named and nearer ones first, a nameless one by its address) –
+//! Settings › Bluetooth: the radio switch on top (as the Wi-Fi page's; a hardware switch that
+//! keeps the radio off is only said), the service's state, and while the radio is on the
+//! devices part: the search switch in a row with its label (under it what the search is
+//! doing), a busy bar while the service searches, the paired and found devices (named and
+//! nearer ones first, a nameless one by its address) –
 //! a click pairs a found one (the system dialog asks), connects a paired one, disconnects a
 //! connected one; a paired one has "Remove" – and, after a search without result, "no
 //! devices found". Device names are data from the air.
@@ -10,8 +12,9 @@ use crate::action::Act;
 use ultar_bus::messages::bluetooth::{BluetoothState, Device, PairPhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
+use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Card, IconButton, Label, List, ListItem, Progress, Row, Switch};
+use ultar_ui::widgets::{Card, IconButton, Label, List, ListItem, Progress, Row, Switch, Text};
 
 /// Most devices shown.
 pub const MAX_SHOWN: usize = 24;
@@ -60,8 +63,46 @@ fn state_key(bt: &BluetoothState, d: &Device) -> &'static str {
     }
 }
 
+/// The page below its title and state line: the radio, the service's state (whether it is on
+/// says the switch), and the devices while the radio is on.
+pub(crate) fn page(cx: &mut Cx<'_>, content: NodeId, bt: &BluetoothState) -> Result<(), UiError> {
+    if bt.present {
+        radio(cx, content, bt)?;
+    }
+    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
+    for (key, value) in super::status::bluetooth_rows(bt) {
+        if bt.present && key == "app.settings.status.bt.on" {
+            continue;
+        }
+        let row = cx.ui.add(card, Row::new(k(key)))?;
+        cx.ui
+            .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+    }
+    if bt.on {
+        build(cx, content)?;
+    }
+    Ok(())
+}
+
+/// The radio: a switch, or (blocked by a hardware switch) only the reason.
+fn radio(cx: &mut Cx<'_>, content: NodeId, bt: &BluetoothState) -> Result<(), UiError> {
+    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
+    let sub = match (bt.switch_off, bt.on) {
+        (true, _) => "app.settings.bt.blocked",
+        (false, false) => "app.settings.bt.off",
+        (false, true) => "app.settings.bt.on",
+    };
+    let row = Row::new(k("app.settings.bt.radio")).sublabel(k(sub));
+    let row = cx.ui.add(card, row.last())?;
+    if !bt.switch_off {
+        let switch = Switch::new(k("app.settings.bt.radio"), bt.on);
+        cx.act(row, switch, Act::BtRadio)?;
+    }
+    Ok(())
+}
+
 /// The devices part of the Bluetooth page.
-pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let st = &cx.state.status;
     let Some(bt) = st.bluetooth.clone().filter(|b| b.devices_supported) else {
         return Ok(());

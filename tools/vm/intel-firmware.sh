@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Intel firmware for a system tree: graphics (GuC), NPU and WLAN – what the kernel's drivers load at start.
+#   tools/vm/intel-firmware.sh <firmware dir> <system root>
+# <firmware dir> is a linux-firmware tree (e.g. /lib/firmware of an Ubuntu machine with the package linux-firmware,
+# files there plain, .zst or .xz). Written uncompressed to <system root>/lib/firmware, where the kernel looks:
+#   i915/mtl_guc_70.bin          intel_display/gt.rs (GUC_PATHS) – Meteor/Arrow Lake graphics
+#   intel/vpu/vpu_37xx_v1.bin    intel_npu/run.rs – NPU 3720 (Meteor/Arrow Lake)
+#   iwlwifi-<prefix>*.ucode/.pnvm gen_iwl.rs (KNOWN) – the newest API of each prefix the driver knows
+# plus the licence files of these families (redistribution under their terms, see WHENCE of linux-firmware).
+# Required (missing = exit 3): GuC, vpu_37xx, iwlwifi-gl (the reference machine, Beelink GTi15: Arc 140T, NPU,
+# BE200); the other WLAN prefixes are taken when present. Exit: 0 written (list on standard output), 3 a required
+# file missing (names on standard error), 1 any other failure (unpacking, empty result). OFFEN-PLAN 4.21.
+set -euo pipefail
+SRC=${1:?firmware dir}; ROOT=${2:?system root}
+DST=$ROOT/lib/firmware
+err() { echo "INTEL-FIRMWARE: FEHLER ($*)" >&2; exit 1; }
+[ -d "$ROOT" ] || err "system root missing: $ROOT"
+
+# the source of <rel> (plain, .zst or .xz), empty if there is none
+source_of() {
+  local s
+  for s in "$SRC/$1" "$SRC/$1.zst" "$SRC/$1.xz"; do
+    if [ -e "$s" ]; then echo "$s"; return; fi
+  done
+}
+
+# copies <source> to $DST/<rel>, unpacking it
+put() {
+  local src=$1 rel=$2
+  mkdir -p "$(dirname "$DST/$rel")"
+  case "$src" in
+    *.zst) command -v zstd >/dev/null || err "tool missing: zstd (for $src)"
+           zstd -q -d -f "$src" -o "$DST/$rel" || err "unpacking $src" ;;
+    *.xz) command -v xz >/dev/null || err "tool missing: xz (for $src)"
+          xz -dc "$src" >"$DST/$rel" || err "unpacking $src" ;;
+    *) cp -L "$src" "$DST/$rel" ;;
+  esac
+  [ -s "$DST/$rel" ] || err "empty file: $rel"
+  chmod 644 "$DST/$rel"
+  echo "intel-firmware: $rel ($(du -k "$DST/$rel" | cut -f1) KiB)"
+}
+
+missing=()
+for rel in i915/mtl_guc_70.bin intel/vpu/vpu_37xx_v1.bin; do
+  s=$(source_of "$rel")
+  if [ -n "$s" ]; then put "$s" "$rel"; else missing+=("$rel"); fi
+done
+
+# WLAN: per prefix in gen_iwl.rs KNOWN the firmware gen_iwl.rs picks, and its .pnvm. Newer linux-firmware
+# names the core release (`-c107.ucode`); such a name ranks above the plain API numbers (`-101.ucode`),
+# up to the newest core the driver is built and checked against (IWL_CORE_MAX, docs/integration/wlan.md):
+# the Beelink's BE200 crashed with -101 (fw-error lmac 0x71, 10.12.2026), its driver speaks c107.
+IWL_CORE_MAX=107
+iwl_rank() { # <api part of the name> -> rank, empty: not usable
+  local v="$1"
+  if [[ "$v" =~ ^c([0-9]+)$ ]]; then
+    if [ "${BASH_REMATCH[1]}" -le "$IWL_CORE_MAX" ]; then echo $((BASH_REMATCH[1] + 1000)); fi
+  elif [[ "$v" =~ ^[0-9]+$ ]]; then
+    echo "$v"
+  fi
+}
+for prefix in iwlwifi-gl- iwlwifi-ty-a0-gf-a0- iwlwifi-cc-a0- iwlwifi-so-a0-gf-a0- iwlwifi-ma-b0-fm-c0- iwlwifi-bz-b0-fm-c0-; do
+  best=; best_api=-1
+  for f in "$SRC/$prefix"*.ucode "$SRC/$prefix"*.ucode.zst "$SRC/$prefix"*.ucode.xz; do
+    [ -e "$f" ] || continue
+    b=${f##*/}; b=${b%.zst}; b=${b%.xz}
+    api=${b##*-}; api=${api%.ucode}
+    rank=$(iwl_rank "$api")
+    [ -n "$rank" ] || continue
+    if [ "$rank" -gt "$best_api" ]; then best=$f; best_api=$rank; fi
+  done
+  if [ -z "$best" ]; then
+    if [ "$prefix" = iwlwifi-gl- ]; then missing+=("${prefix}*.ucode"); fi
+    continue
+  fi
+  name=${best##*/}; name=${name%.zst}; name=${name%.xz}
+  put "$best" "$name"
+  # the .pnvm belongs to the full name without the API (iwlwifi-gl-c0-fm-c0-92.ucode -> iwlwifi-gl-c0-fm-c0.pnvm)
+  pn=$(source_of "${name%-*}.pnvm")
+  if [ -n "$pn" ]; then put "$pn" "${name%-*}.pnvm"; fi
+done
+
+# licence files of these families, as linux-firmware names them (whichever exist)
+for l in LICENSE.i915 LICENCE.iwlwifi_firmware LICENSE.intel_vpu LICENSE.Intel WHENCE; do
+  if [ -e "$SRC/$l" ]; then mkdir -p "$DST"; cp -L "$SRC/$l" "$DST/$l"; chmod 644 "$DST/$l"; fi
+done
+
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo "INTEL-FIRMWARE: missing in $SRC (package linux-firmware): ${missing[*]}" >&2
+  exit 3
+fi
+echo "intel-firmware: $(du -sm "$DST" | cut -f1) MiB in /lib/firmware"

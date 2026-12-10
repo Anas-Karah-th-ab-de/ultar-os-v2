@@ -1374,9 +1374,11 @@ boards = "MeshPairJoin:3, MeshPairShow:3, SettingsMesh:3, SettingsMeshLight:3"
 note = ""
 
 [action."mesh.inbox"]
-status = "missing"
+status = "different"
+impl = "apps/ultar-settings/src/view/mesh_cards.rs + src/update/mesh.rs (mesh.inbox, mesh.set_inbox)"
+test = "apps/ultar-settings/tests/mesh_inbox.rs"
 boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
-note = "mesh surface (boards approved 2026-11-24): not built yet, see docs/OFFEN-PLAN.md"
+note = "click proven; the row is the last of the card of this device (as its id row, UI plan 3.4), without the folder icon, and names the chosen folder beside Change"
 
 [action."mesh.near.pair"]
 status = "ok"

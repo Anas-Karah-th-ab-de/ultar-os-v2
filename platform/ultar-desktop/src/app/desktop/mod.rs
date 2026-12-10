@@ -4,6 +4,7 @@ mod actions;
 mod autohide;
 mod banners;
 mod effects;
+mod file_scan;
 pub mod link;
 mod mesh_toasts;
 mod panels;
@@ -185,7 +186,7 @@ impl DesktopApp {
             shell,
             look,
             bar,
-            side: panels::SidePanels::new(options.desk_folder.clone()),
+            side: panels::SidePanels::new(options.desk_folder.clone(), options.areas.clone()),
             bar_fixed: options.bar.is_some(),
             popup: None,
             banners: BannerSurface::default(),
@@ -243,6 +244,7 @@ impl DesktopApp {
         self.link.iter_mut().for_each(Link::keep_told);
         self.poll_bus()?;
         self.scan_desk_folder()?;
+        self.scan_files()?;
         self.sample_metrics();
         self.finish_slow()?;
         self.launch_due(None)?;

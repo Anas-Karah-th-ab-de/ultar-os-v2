@@ -8,6 +8,7 @@
 //! | Module | Job |
 //! |---|---|
 //! | [`file`] | open / save, atomic, encodings, reasons for failure |
+//! | [`saving`] | saving; a file another program wrote meanwhile: overwrite, copy, cancel |
 //! | [`recover`] | the copy for crash recovery |
 //! | [`book`] | workbook, undo, recalculation |
 //! | [`sel`], [`core`], [`ops`] | selection, keys, the commands of the user |
@@ -35,4 +36,5 @@ pub mod input;
 pub mod ops;
 pub mod place;
 pub mod recover;
+pub mod saving;
 pub mod sel;

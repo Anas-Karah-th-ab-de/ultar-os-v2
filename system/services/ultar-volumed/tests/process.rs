@@ -1,11 +1,13 @@
 //! The real `ultar-volumed` on a prepared kernel tree: a stick is seen for the person in
 //! front; mounting a regular file is refused by the kernel, so nothing is shown (no fake
-//! drive); ejecting unknown drives answers `Unknown`; apps are refused.
+//! drive); ejecting or mounting again unknown drives answers `Unknown`; apps are refused.
 
 use std::time::Duration;
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::volumes::{Eject, EjectOutcome, Usage, VolumesState, INTERNAL};
+use ultar_bus::messages::volumes::{
+    Eject, EjectOutcome, Mount, MountOutcome, Usage, VolumesState, INTERNAL,
+};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, World, WAIT};
 
@@ -23,7 +25,7 @@ publish = ["session.state"]
 
 [[rule]]
 identity = "system.shell"
-call = ["volumes.eject", "volumes.usage"]
+call = ["volumes.eject", "volumes.mount", "volumes.usage"]
 subscribe = ["volumes.state"]
 
 [[rule]]
@@ -51,6 +53,14 @@ fn usage_is_measured(shell: &Client, root: &std::path::Path) {
     assert!(own.free_bytes <= own.total_bytes && own.total_bytes > 0);
 }
 
+/// Put in but never mounted and ejected: "mount again" does not take it up, nor any name.
+fn mounting_again_takes_up_nothing_else(shell: &Client) {
+    for id in ["sdz1", "../../dev/sdz1", "kern:usb0-0", ""] {
+        let outcome = call(shell, &Mount { id: id.into() }).unwrap().outcome;
+        assert_eq!(outcome, MountOutcome::Unknown, "{id}");
+    }
+}
+
 fn an_app_without_the_right_gets_nothing(app: &Client) {
     assert!(matches!(
         app.call(&Eject { id: "sdz1".into() }, WAIT),
@@ -58,6 +68,10 @@ fn an_app_without_the_right_gets_nothing(app: &Client) {
     ));
     assert!(matches!(
         app.call(&Usage {}, WAIT),
+        Err(BusError::Remote(ErrorCode::PermissionDenied))
+    ));
+    assert!(matches!(
+        app.call(&Mount { id: "sdz1".into() }, WAIT),
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
 }
@@ -113,6 +127,7 @@ fn nothing_is_shown_that_is_not_mounted() {
     // The "device" is a regular file: the kernel refuses it, the folder is removed again.
     std::thread::sleep(Duration::from_secs(3));
     assert!(call(&shell, &Eject { id: "sdz1".into() }).unwrap().outcome == EjectOutcome::Unknown);
+    mounting_again_takes_up_nothing_else(&shell);
     assert!(std::fs::read_dir(&media)
         .unwrap()
         .flatten()

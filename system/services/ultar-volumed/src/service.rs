@@ -1,6 +1,7 @@
 //! The bus side of the removable-drive service: the drives themselves (mount, eject,
 //! pull, usage) and the `Service` loop. The Storage settings it follows live in
-//! [`crate::follow`], the drive offers of automount-off in [`crate::offer`].
+//! [`crate::follow`], the drive offers of automount-off in [`crate::offer`], mounting an
+//! ejected drive again in [`crate::remount`].
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,8 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Format, FormatReply, Space, Usage, UsageReply, VolumesState,
-    INTERNAL, MAX_USAGE, SERVICE,
+    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountReply, Space,
+    Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
@@ -48,6 +49,9 @@ pub struct VolumeService {
     pub(crate) mounts: BTreeMap<String, Mount>,
     /// Drives that failed to mount (not tried again until they are pulled).
     pub(crate) failed: Vec<String>,
+    /// Drives the person ejected, as they were mounted: not mounted again by a scan until
+    /// they are pulled, only by `volumes.mount` ([`crate::remount`]).
+    pub(crate) ejected: BTreeMap<String, Mount>,
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
@@ -105,6 +109,7 @@ impl VolumeService {
             uids: BTreeMap::new(),
             mounts: BTreeMap::new(),
             failed: Vec::new(),
+            ejected: BTreeMap::new(),
             offered: BTreeMap::new(),
             last: None,
             present: Present::default(),
@@ -208,6 +213,7 @@ impl VolumeService {
             let id = &volume.device;
             if self.mounts.contains_key(id)
                 || self.failed.contains(id)
+                || self.ejected.contains_key(id)
                 || self.offered.contains_key(id)
             {
                 continue;
@@ -250,6 +256,9 @@ impl VolumeService {
         }
         self.failed
             .retain(|id| present.iter().any(|v| &v.device == id));
+        // an ejected drive that was pulled is mounted by itself again when it is put back
+        self.ejected
+            .retain(|id, _| present.iter().any(|v| &v.device == id));
         self.mount_new(&present, bus);
         self.publish(bus);
     }
@@ -264,9 +273,11 @@ impl VolumeService {
         match self.drives.unmount(&m.target) {
             Ok(()) => {
                 let _ = std::fs::remove_dir(&m.target);
-                // Not mounted again until it is pulled and put back.
-                self.failed.push(id.to_owned());
-                self.mounts.remove(id);
+                // Not mounted again by a scan until it is pulled and put back; the person
+                // can mount it again (`volumes.mount`).
+                if let Some(m) = self.mounts.remove(id) {
+                    self.ejected.insert(id.to_owned(), m);
+                }
                 EjectOutcome::Done
             }
             Err(HalError::Busy) => EjectOutcome::Busy,
@@ -311,6 +322,18 @@ impl Service for VolumeService {
                 Ok(f) => {
                     let outcome = self.format(&f, bus);
                     request.reply(&FormatReply { outcome })
+                }
+                Err(_) => request.fail(ErrorCode::BadPayload),
+            };
+            return;
+        }
+        if request.method() == MountCall::METHOD {
+            let _ = match request.decode::<MountCall>() {
+                Ok(m) => {
+                    let outcome = self.mount_again(&m.id, bus);
+                    let sent = request.reply(&MountReply { outcome });
+                    self.publish(bus);
+                    sent
                 }
                 Err(_) => request.fail(ErrorCode::BadPayload),
             };

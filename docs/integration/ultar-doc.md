@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -134,6 +134,20 @@ Verwerfen, Abbrechen), ebenso bei „Neu“; nach „Speichern“ (auch nach der
 Systemauswahl) folgt, was gewählt war (`dialogs::Then`: schließen oder neues Dokument). Nach dem
 Speichern verschwindet die Kopie.
 
+### Änderung von außen
+
+Beim Öffnen (vor dem Lesen) und nach jedem eigenen Speichern merkt sich die App Änderungszeit, Größe und – bei einer
+übergebenen Datei – ob die Datei unter ihrem Namen ersetzt wurde (`ultar_office::stamp`). Vor dem Speichern
+vergleicht sie; hat ein anderes Programm die Datei inzwischen geschrieben, fragt sie „Überschreiben / Als Kopie
+speichern / Abbrechen“ (`dialogs::Ask::Outside`, derselbe Frage-Dialog wie bei Schließen/Neu; Esc = Abbrechen).
+„Überschreiben“ speichert wie bisher; „Als Kopie speichern“ schreibt `<name> (2).docx` (erste freie Nummer bis 999)
+neben die Datei und arbeitet in der Kopie weiter; bei einer übergebenen Datei ohne Ordner geht die Kopie über die
+Systemauswahl. „Abbrechen“ speichert nichts, die Änderungen bleiben. Was nach dem Speichern folgen sollte
+(schließen, neues Dokument), folgt nach Überschreiben oder Kopie. Ohne Änderung von außen wird nichts gefragt.
+Grenzen: eine gelöschte Datei löst keine Frage aus (Speichern legt sie neu an); ein Schreiben gleicher Größe in
+derselben Zeitmarke auf einem Dateisystem mit grober Zeit bleibt unbemerkt; das Speichern über den Starter mit
+echtem Bus (Kopie wird über die Datei geschoben) ist für die Frage nicht eigens geprüft.
+
 ### Aktionen für den Assistenten
 
 Das Manifest `ultar-app.toml` nennt `open` und `read_text` (frei) sowie `insert_text` und
@@ -180,6 +194,7 @@ Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks a
 | `tests/input.rs` | Tastatur (RTL-Pfeile, Wörter, Auf/Ab), Maus, Touch, Tabelle und Bild |
 | `tests/window.rs` | Fenster ohne Bildschirm: ar/en, dunkel/hell, compact/medium/wide, alle Zustände |
 | `tests/latency.rs` | Tippen in 112 Seiten gegen das Budget |
+| `tests/outside.rs` | Änderung von außen: ohne Änderung keine Frage, Überschreiben, Kopie (Weiterarbeit in der Kopie), Abbrechen/Esc, Schließen nach Änderung, Datei aus der Auswahl (Kopie über die Auswahl) |
 | `tests/pick.rs` | Speichern unter, spätere Speicherungen, Schließen nach dem Speichern, PDF, Bild, falsche Endung, fremde Antwort, ohne Auswahl |
 | `tests/clicks.rs` | jeder der 44 Knöpfe der breiten Leiste, über den Widget-Baum geklickt, hat eine Wirkung; „Neu“ → Speichern/Nicht speichern/Abbrechen; beschädigte `.docx` |
 
@@ -192,10 +207,11 @@ und extrahiert Text, auch arabische Buchstaben; ein Bild wird gerendert.
     cargo test -p ultar-doc -p ultar-office
     cargo test --release -p ultar-doc --test latency -- --nocapture
 
-Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-doc` 82 grün (51 Modul, 3 Klick,
-10 Ablauf, 8 Eingabe, 2 Zeit, 4 Auswahl, 4 Fenster), `cargo test -p ultar-office` 85 grün,
-`cargo test -p ultar-launcher --test handover_apps` 7 grün (Speichern über den Starter). Der Release-Lauf von
-`latency` und ein Austausch mit Word/LibreOffice liefen nicht.
+Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-doc` 88 grün (51 Modul, 3 Klick,
+10 Ablauf, 8 Eingabe, 2 Zeit, 6 außen, 4 Auswahl, 4 Fenster), `cargo test -p ultar-office` 92 grün. Gegenprobe:
+ohne den Vergleich vor dem Speichern werden 5 der 6 Tests in `tests/outside.rs` rot. Früher am selben Tag:
+`cargo test -p ultar-launcher --test handover_apps` 7 grün (Speichern über den Starter; in dieser Runde nicht
+erneut gelaufen). Der Release-Lauf von `latency` und ein Austausch mit Word/LibreOffice liefen nicht.
 
 ### Antwortzeit
 

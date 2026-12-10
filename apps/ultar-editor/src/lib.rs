@@ -10,6 +10,7 @@
 //! | [`doc`] | the document: buffer, line index, load and save |
 //! | [`place`] | where a URI or a new document lives in the cell's areas |
 //! | [`keys`] | what a key does to the document |
+//! | [`find`] | find and replace, forgiving for Arabic |
 //! | [`app`] | the window: tool bar, text, status line, dialogs |
 
 #![forbid(unsafe_code)]
@@ -17,6 +18,7 @@
 
 pub mod app;
 pub mod doc;
+pub mod find;
 pub mod i18n;
 pub mod keys;
 pub mod place;

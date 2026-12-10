@@ -1,6 +1,6 @@
 # Settings – what takes effect, what waits, what is hidden
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
+Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
 
 ## Purpose
 
@@ -71,6 +71,7 @@ its line from section 2 to section 1.
 | Accessibility | `accessibility.sticky_keys`, `.slow_keys`, `.bounce_keys`, `.mouse_keys` | compositor | displayd sends `Request::ConfigureKeyHelpers` (again after every reconnect); the key input path (`state/key_helpers.rs`) latches a modifier pressed and released alone for the next key (twice locks it), holds a press back until it has been held 300 ms, drops a re-press of the same key within 300 ms, and turns the numeric keypad into pointer motion (20 points a step) and clicks | compositor `tests/key_helpers.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
 | Keyboard | `keyboard.compose_key` (`none`, `alt_gr`, `menu`, `caps_lock`) | compositor | displayd sends it in `Request::ConfigureKeyHelpers`; the chosen key starts a two-key sequence that the compose table (`state/compose_table.rs`, data: common Latin accents and symbols, Arabic hamza carriers, madda and the rial sign) turns into text delivered to the keyboard's target; as Caps Lock it no longer toggles caps | the same three |
 | Search | `search.source.apps`, `.settings`, `.calculator`, `.commands`, `.characters`, `search.history`, `search.arabic_variants` | the shell's overview search | `model/search.rs` `Sources`, read at start and on `settings.changed`; characters from the shell's own table (`model/characters.rs`, ar+en names), choosing one inserts it; history kept beside the shell per person (`model/history.rs`, bounded, off deletes it), matching entries offered and run again | desktop `model/search.rs`, `model/characters.rs`, `model/history.rs`, `link.rs` tests, settings-e2e |
+| Search | `search.source.files` | the shell's overview search | the names of the files in the person's file areas (`/data/ultar/areas/{home,documents,downloads,media-*,desktop}`, never the trash or a drive), read with the files group the shell already has for the desktop folder (`userfiles`, rootfs `ids.toml`; `--areas` in `services/desktop.toml`): names only, no link followed, no hidden name, at most 5000 names, 20000 entries, 8 folders deep and 500 ms per walk, on a worker while the start surface or the overview is open (again after 30 s); a hit shows where it lies and opens with the app `launcher.resolve` names; off forgets the names. These are the same areas Files shows the person in front (one desktop per seat, review S-1); the person's `0700` home is not searched (`search.file_places`, section 2) | desktop `model/file_search.rs` (2), `tests/search_files.rs` (3), `tests/e2e_files.rs` (1, real compositor + bus + stand-in launcher), `link.rs` tests, settings-e2e (not run 2026-12-10) |
 | Search | `search.source.store` | the shell's overview search, the Store, the launcher | the Store publishes its verified catalogue to its publish directory (launcher `publishers`, `/publish` in its cell); the shell reads it at start and when the switch changes (`model/store.rs`), checks the signature (fail closed) and offers matching apps with the deep link `store://app/<id>` | desktop `model/store.rs`/`link.rs`, ultar-catalog `source.rs` (plain files only), launcher `datadir.rs`/`config.rs`/`cell/tests.rs`, store `online_tests.rs`, settings-e2e |
 | Storage | "Space used": this device and every mounted drive, free of total with a bar | volume service | new call `volumes.usage` (statvfs of the data partition and of each mount of the person in front) | volumed unit + `tests/process.rs`, settings `tests/groups.rs`, settings-e2e (real volumed; `tools/settings-e2e`) |
 | Storage | `storage.low_space_percent`, `.automount` | volume service | volumed reads them at start and follows `settings.changed`: it warns once (through notifyd) when the free space of the data partition drops below the percentage and re-arms only after it rose above it; with automount off a drive is offered with a "Mount" button instead of mounted | volumed unit + `tests/process.rs` (real daemon, `settings.changed`), settings-e2e |
@@ -224,7 +225,7 @@ Nothing in the system follows these. Each line says what it waits for.
 | Emergency | `emergency.key_escape` | holding both volume keys must close the app, then the session, then restart – the three stages belong to the compositor/shell input path, which does not report the volume keys as a pair yet (outside this package) |
 | Mouse and touchpad | `pointer.touchpad.tap_to_click`, `.two_finger_scroll`, `.natural_scroll`, `.disable_while_typing`, `.gestures` | an input layer that tells touchpads apart: the kernel's PS/2 driver (`kernel/ultar-kern/src/drivers/ps2maus.rs`) reports plain relative motion, and the evdev classifier (`ultar-hal-gfx/src/evdev_devices.rs`, `classify`) reports every relative device and every absolute device with buttons as `Mouse` – there are no tap, finger or gesture events to follow, so no touchpad scroll is distinguishable from a wheel either |
 | Accessibility | `screen_reader`, `reader_rate`, `captions`, `dwell_click` | no screen reader program yet; dwell click in the compositor's pointer path |
-| Search | `search.source.files`, `search.file_places` | a file-search service that runs **as the person in front** and searches that person's own places (the home folders named by `search.file_places`, empty = the home), answering the shell – bounded in count and time, no root for the caller, nothing outside the person's places. The home is `0700`, owned by the person, so only a process with that person's id can read it, and **the session layer cannot start a service as that person**: `ultar-sessiond` only records who is signed in (it starts no programs and holds no kernel rights), `ultar-init` starts each service only as the fixed `user` of its service file (`launch.rs`, `spec.rs` – a person's id 1000–19999 is given out at run time and cannot be named there), and the launcher runs apps only as their own app users (20000–49999), never as a person. Starting a per-person search service would need a new privileged spawn path (root or `set_id`) that this change must not add; the shared file areas (`/data/ultar/areas/*`, `0770 launcher:userfiles`) are not the person's home and reach every person's files, so they are not a substitute. Until the session layer starts per-person services, both keys stay unwired |
+| Search | `search.file_places` | the places of the file search as the person's **home** folders (`0700`, owned by the person): only a process with that person's id can read them, and **the session layer cannot start a service as that person** – `ultar-sessiond` only records who is signed in, `ultar-init` starts each service only as the fixed `user` of its service file (`launch.rs`, `spec.rs`), the launcher runs apps only as their own app users (20000–49999). Starting a per-person search service would need a new privileged spawn path (root or `set_id`). The file search itself (`search.source.files`, section 1) searches the person's file areas, which are not these homes |
 | Users | `users.guest` | a guest session needs a credential in authd and a desktop of its own with a temporary home the seat wipes at sign-out. Today one desktop runs for the seat and only the session's owner may unlock it (review security S-1), so a guest entry would land in the owner's desktop and reach their files; accountd/sessiond alone cannot keep a guest away from them |
 | Storage | `storage.trim`, `storage.clean_old_updates` | trim: the Ultar kernel has no FITRIM (its ioctl path answers ENOTTY and its ext4/FAT drivers have no discard), and on Linux FITRIM needs CAP_SYS_ADMIN, which the unprivileged volume service must not be given; clean_old_updates: `ultar-update` keeps no superseded images – the A/B slots are the running and the fallback system (never to delete) and the one staged bundle is purged by the updater itself – and it offers no clean-up call |
 
@@ -253,7 +254,11 @@ page can say why.
 | Power: battery rows (charge limit, saver) | a battery (rows, not the area) |
 
 Wi-Fi, Network, Bluetooth and Sound are status pages of their services (not part of this change);
-they say when their service or adapter is missing.
+they say when their service or adapter is missing. The Bluetooth page has the radio switch on top since
+2026-12-10, built like the Wi-Fi page's (card, row with the state under its name, switch; `bluetooth.set`): off
+hides the search and the devices, a hardware switch that keeps the radio off is only said (no switch), and the
+switch shows what `bluetooth.state` reports, also when the page opens anew. A refusal of any service the app
+calls is said with that service's own text (`settings-installer.md`, Settings).
 
 ## Verification
 
@@ -267,7 +272,18 @@ they say when their service or adapter is missing.
   language pack, chosen on the page: `settings.set`, the window switches at once and keeps the page, a new start
   shows the stored choice). The rows of the other services were not checked again; `settings-e2e.sh` was not run
   (no QEMU in the checking container).
+- 2026-12-10, Linux, against 1b79a82d: `search.source.files` – `cargo test -p ultar-desktop` (284 green, among them
+  `model::file_search` 2, `tests/search_files.rs` 3, `tests/e2e_files.rs` 1: a typed name shows the file, a real click
+  opens it through `launcher.resolve`/`launcher.start`, the switch off takes the files away) and `wired.rs` of the
+  Settings app; the step in `settingstest` (`search_sources`) is built, not run (no QEMU).
 - A test in `wired.rs` pins which keys take effect and which do not.
+- 2026-12-10, Linux, `main` 1b79a82d with the fixes of that day: `cargo test --locked -p ultar-settings` 202 green
+  (196 before). New: `tests/bluetooth.rs` `the_radio_switch_turns_bluetooth_off_and_on_and_a_new_page_shows_it`
+  (click → `bluetooth.set false`/`true`, off hides the devices, a new page shows the service's state, a hardware
+  switch leaves only the reason; red without the switch) and `service::errors::tests` (5: the switch and a refusal
+  of a hardware switch over a real in-process bus to a stand-in `bluetooth` service, the refusals of display,
+  launcher, settings and network services each with its own text). The service's side of `bluetooth.set` is
+  `ultar-btd` `tests/process.rs` (not run again here); not seen on a device.
 
 ## Open
 
@@ -286,3 +302,5 @@ they say when their service or adapter is missing.
 - 2026-12-03: `region.first_weekday`, `dock.size`, `bar.autohide` followed. 2026-12-04: `region.format.date`
   followed; the default of `keyboard.switch_shortcut` changed from `super_space` (which left Ctrl+Shift dead) to
   Ctrl+Shift beside Super+Space.
+- 2026-12-10: `search.source.files` followed by the shell (the names of the person's file areas); `search.file_places`
+  still waits.

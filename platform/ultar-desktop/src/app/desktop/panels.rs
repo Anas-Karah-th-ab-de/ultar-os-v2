@@ -29,13 +29,20 @@ pub(super) struct SidePanels {
     pub(super) sampler: Option<(Sampler, u64)>,
     /// The bar hides itself (`bar.autohide`).
     pub(super) hide: crate::model::autohide::AutoHide,
+    /// The walks through the person's areas for the search (`--areas`).
+    pub(super) files: super::file_scan::FileScan,
 }
 
 impl SidePanels {
-    /// No surfaces yet; `folder`: the desktop folder whose items the background shows.
-    pub(super) fn new(folder: Option<std::path::PathBuf>) -> SidePanels {
+    /// No surfaces yet; `folder`: the desktop folder whose items the background shows;
+    /// `areas`: the root of the person's areas, whose file names the search finds.
+    pub(super) fn new(
+        folder: Option<std::path::PathBuf>,
+        areas: Option<std::path::PathBuf>,
+    ) -> SidePanels {
         SidePanels {
             folder,
+            files: super::file_scan::FileScan::new(areas),
             ..SidePanels::default()
         }
     }

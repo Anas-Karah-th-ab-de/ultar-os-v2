@@ -1,8 +1,10 @@
 //! The helper's door with the real office program (not the stand-in of `tests/agent.rs`):
 //! `ULTAR_OFFICE_BIN=<…/ibisOffice> ULTAR_OFFICE_DOC=<a .docx> [ULTAR_OFFICE_RUNTIME_LIB=<…/runtime/lib>]
-//!  cargo test -p ultar-office-suite --test real_office -- --nocapture`.
+//!  cargo test -p ultar-office-suite --test real_office -- --include-ignored --nocapture`.
 //! With `ULTAR_OFFICE_RUNTIME_LIB` the program is started through that directory's loader, as in
-//! the cell. Without `ULTAR_OFFICE_BIN` it says so and passes (nothing was checked).
+//! the cell. A plain `cargo test` shows the test as "ignored" (the program is only on a builder,
+//! `pruefung/nachweis.sh`); run on purpose without `ULTAR_OFFICE_BIN` it fails: nothing would be
+//! checked.
 
 use std::path::PathBuf;
 use ultar_office_suite::agent::job;
@@ -11,13 +13,12 @@ use ultar_office_suite::LOADER;
 
 const PLACE: &str = "files://documents/a.docx";
 
-fn bench(tag: &str) -> Option<(PathBuf, Office)> {
+fn bench(tag: &str) -> (PathBuf, Office) {
     let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
     let (Some(bin), Some(doc)) = (var("ULTAR_OFFICE_BIN"), var("ULTAR_OFFICE_DOC")) else {
-        eprintln!(
+        panic!(
             "real_office: ULTAR_OFFICE_BIN / ULTAR_OFFICE_DOC are not set – nothing was checked"
         );
-        return None;
     };
     let root = std::env::temp_dir().join(format!("ultar-office-real-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -44,7 +45,7 @@ fn bench(tag: &str) -> Option<(PathBuf, Office)> {
     };
     let mut office = office;
     office.backups = Some(root.join("data/backups"));
-    Some((root, office))
+    (root, office)
 }
 
 /// A piece of the document's text to replace: the start of its first word (any script).
@@ -90,10 +91,9 @@ fn nothing_leaves_the_areas(root: &std::path::Path, areas: &std::path::Path, bef
 }
 
 #[test]
+#[ignore = "needs the real office program: set ULTAR_OFFICE_BIN and ULTAR_OFFICE_DOC, run with --include-ignored"]
 fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
-    let Some((root, office)) = bench("all") else {
-        return;
-    };
+    let (root, office) = bench("all");
     let areas = root.join("areas");
     let file = areas.join("documents/a.docx");
     let before = std::fs::read(&file).unwrap();
