@@ -22,6 +22,8 @@ use ultar_bus::messages::session::{SessionOutcome, SessionState, SignOut, Signed
 use ultar_bus::messages::volumes::{Eject, EjectOutcome, VolumesState};
 use ultar_bus::messages::vpn::{SetVpn, VpnOutcome, VpnState};
 use ultar_bus::{Call, Client, Text, Topic};
+use ultar_service::log::confirm::{ConfirmLink, Reply};
+use ultar_service::log::{Level, Record};
 
 const CALL: Duration = Duration::from_secs(30);
 
@@ -347,6 +349,22 @@ fn restart_after_kill(admin: &Client, shell: &Client) -> Result<(), String> {
     Ok(())
 }
 
+/// The shipped log service confirms a record on the helper's socket (`--confirm`) once it is
+/// stored, synced and chained – what the helper waits for before each change (SECURITY-AUDIT
+/// S-06) – here on the kernel the run uses, with logd as its own user under its filter.
+fn confirmed_log(run: &Run) -> Result<(), String> {
+    let mut link = ConfirmLink::to(&run.at("run/log/agentd.sock"));
+    let record = Record::new(Level::Notice, "agent.audit.intent").count("request", 1);
+    let reply = wait("confirmed log record", || {
+        link.send(&record, Duration::from_secs(10))
+    })?;
+    let Reply::Stored { seq, .. } = reply else {
+        return Err(format!("log confirm {reply:?}"));
+    };
+    println!("DIENSTE: helper's log record stored, synced and chained at {seq}");
+    Ok(())
+}
+
 /// Every step; the last one ends the machine through init.
 pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     if run.fake_root {
@@ -367,6 +385,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     let (lock, locks) = lock_screen(run)?;
+    confirmed_log(run)?;
     let shell = run.client("system.shell")?;
     sign_in(run, &lock, &shell)?;
     notifications(run, &shell)?;

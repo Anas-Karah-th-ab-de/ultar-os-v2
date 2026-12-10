@@ -73,6 +73,7 @@ fn the_output_listener_takes_output_frames_and_refuses_records() {
         names: SourceNames::Output,
         mode: Some(0o600),
         group: None,
+        confirm: false,
     };
     let limits = IngestLimits {
         max_connections: 1,

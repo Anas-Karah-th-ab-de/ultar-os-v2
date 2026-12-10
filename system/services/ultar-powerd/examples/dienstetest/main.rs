@@ -2,7 +2,8 @@
 //! manager: `ultar-init` (not PID 1) starts the **shipped** definitions of logd, bus,
 //! authd, sessiond, powerd, notifyd, calendard and audiod (paths moved below a work
 //! directory), each as its own user. The test plays the shell, the lock screen (it
-//! answers `lock.lock`), an app with notifications and the calendar app. Checked: a
+//! answers `lock.lock`), an app with notifications and the calendar app. Checked: the log
+//! service confirms a record on the helper's socket as stored, synced and chained (S-06), a
 //! sign-in through the credential store, notification buttons back to their sender
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,

@@ -219,6 +219,7 @@ fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
             names,
             mode: listener.mode,
             group: listener.group,
+            confirm: listener.confirm,
         });
     }
     Some(Loaded {

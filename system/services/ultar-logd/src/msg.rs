@@ -54,6 +54,12 @@ pub enum Msg {
     VerifyGap,
     /// The newest record is only partly written.
     VerifyTornTail,
+    /// An anchor older than the oldest record (retention); its position follows.
+    VerifyAnchorExpired,
+    /// The head file is missing or not authentic.
+    HeadNone,
+    /// What to do with the printed head.
+    HeadKeep,
     /// The export was written.
     ExportDone,
     /// How many kernel lines were withheld.
@@ -64,7 +70,7 @@ pub enum Msg {
 
 impl Msg {
     /// All messages, for completeness checks.
-    pub const ALL: [Msg; 26] = [
+    pub const ALL: [Msg; 29] = [
         Msg::Usage,
         Msg::BadArguments,
         Msg::PolicyRequired,
@@ -88,6 +94,9 @@ impl Msg {
         Msg::VerifyUnkeyedNote,
         Msg::VerifyGap,
         Msg::VerifyTornTail,
+        Msg::VerifyAnchorExpired,
+        Msg::HeadNone,
+        Msg::HeadKeep,
         Msg::ExportDone,
         Msg::ExportRedacted,
         Msg::ExportFailed,
@@ -97,7 +106,7 @@ impl Msg {
 /// Synopsis of `ultar-logd` (language independent).
 pub const LOGD_SYNOPSIS: &str =
     "ultar-logd --dir DIR (--listen PATH | --listen PATH=NAME | --listen-output PATH)... \
-[--mode OCTAL] [--group GID] \
+[--mode OCTAL] [--group GID] [--confirm] \
 [--uid-map FILE] [--bus PATH (--policy FILE | --allow-all) [--bus-token-file FILE | --bus-token-fd N]] \
 [--chain-key-file FILE [--chain-key-create] | --chain-key-fd N] [--kernel-log PATH] [--segment-bytes N] [--total-bytes N] [--max-age-s N] \
 [--ring-records N] [--rate-burst N] [--rate-per-second N] [--fsync always|batch|rotate] \
@@ -107,7 +116,8 @@ pub const LOGD_SYNOPSIS: &str =
 pub const ULOG_SYNOPSIS: &str =
     "ulog [--bus PATH] [--token-file FILE | --token-fd N] [--lang ar|en|de] \
 (query | follow [--count N] | stats) [--service NAME] [--level LEVEL] [--since MS] [--until MS] \
-[--after SEQ] [--limit N]\n  ulog verify DIR [--key-file FILE | --key-fd N]\n  \
+[--after SEQ] [--limit N]\n  ulog verify DIR [--key-file FILE | --key-fd N] [--anchor SEQ:LINK]...\n  \
+ulog head DIR [--key-file FILE | --key-fd N]\n  \
 ulog export DIR OUT [--key-file FILE | --key-fd N] [--include-kernel-text]";
 
 fn arabic(msg: Msg) -> &'static str {
@@ -140,6 +150,11 @@ fn arabic(msg: Msg) -> &'static str {
         Msg::VerifyGap => "مواضع لم تُكتب على القرص (عطل في التخزين):",
         Msg::VerifyTornTail => {
             "آخر سجل مكتوب جزئيًا (انقطاع أثناء الكتابة)؛ يُصلَح عند التشغيل التالي."
+        }
+        Msg::VerifyAnchorExpired => "مرساة أقدم من أقدم سجل (أزيلت بفعل مدة الحفظ، لم تُفحص):",
+        Msg::HeadNone => "لا يوجد ملف رأس موثوق في هذا المجلد.",
+        Msg::HeadKeep => {
+            "احفظ هذا السطر خارج الجهاز؛ يفحص ‎ulog verify DIR --anchor‎ السجل مقابله لاحقًا."
         }
         Msg::ExportDone => "تم تصدير السجل:",
         Msg::ExportRedacted => "أسطر النواة المحجوبة:",
@@ -180,6 +195,11 @@ fn english(msg: Msg) -> &'static str {
         Msg::VerifyTornTail => {
             "The newest record is only partly written (interrupted write); repaired at the next start."
         }
+        Msg::VerifyAnchorExpired => "Anchor older than the oldest record (removed by retention, not checked):",
+        Msg::HeadNone => "No authentic head file in this directory.",
+        Msg::HeadKeep => {
+            "Keep this line outside the device; ulog verify DIR --anchor checks the log against it later."
+        }
         Msg::ExportDone => "Log exported:",
         Msg::ExportRedacted => "Kernel lines withheld:",
         Msg::ExportFailed => "The log could not be exported:",
@@ -218,6 +238,11 @@ fn german(msg: Msg) -> &'static str {
         Msg::VerifyGap => "Nie auf den Datenträger geschriebene Positionen (Speicherfehler):",
         Msg::VerifyTornTail => {
             "Der neueste Eintrag ist nur teilweise geschrieben (Abbruch beim Schreiben); wird beim nächsten Start bereinigt."
+        }
+        Msg::VerifyAnchorExpired => "Anker älter als der älteste Eintrag (durch die Aufbewahrung entfernt, nicht geprüft):",
+        Msg::HeadNone => "Keine echte Kopfdatei in diesem Ordner.",
+        Msg::HeadKeep => {
+            "Diese Zeile außerhalb des Geräts aufbewahren; ulog verify DIR --anchor prüft das Protokoll später dagegen."
         }
         Msg::ExportDone => "Protokoll exportiert:",
         Msg::ExportRedacted => "Zurückgehaltene Kern-Zeilen:",

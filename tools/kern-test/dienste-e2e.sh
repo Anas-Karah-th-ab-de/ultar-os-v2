@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The system services behind the desktop shell on the Ultar kernel: ultar-init (not PID 1) starts the
 # shipped logd, bus, authd, sessiond, powerd, notifyd, calendard and audiod definitions, each as its own
-# user; dienstetest plays the shell, the lock screen and two apps: a sign-in through the credential store,
+# user; dienstetest plays the shell, the lock screen and two apps: logd confirming a record on the helper's
+# socket as stored, synced and chained (SECURITY-AUDIT S-06), a sign-in through the credential store,
 # notification buttons back to their sender only, calendar events of the person in front, "no device"
 # for sound and sleep where QEMU has none, a killed service restarted by init, signing out behind the
 # lock screen and power off through init.power. On the Ultar kernel /proc/ultar/rechte shows no root process but

@@ -1,15 +1,17 @@
 //! A stand-in for the log service (`ultar-logd`): a socket that takes the helper's records
 //! and keeps them decoded, so a test sees the audit log (P6.8). It speaks the real wire
-//! format (`ultar_service::log::wire`).
+//! format (`ultar_service::log::wire`) and confirms a change's record as stored
+//! (`ultar_service::log::confirm`, S-06) – `tests/audit_logd.rs` uses the real `logd`.
 
 #![allow(dead_code)]
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_service::log::wire::{decode_body, FrameReader};
+use ultar_service::log::confirm::{decode_request, encode_reply, Reply};
+use ultar_service::log::wire::FrameReader;
 use ultar_service::log::{OwnedRecord, OwnedValue};
 
 /// The socket and what came in.
@@ -38,11 +40,19 @@ impl LogSink {
                         if n == 0 {
                             return;
                         }
+                        let mut out = Vec::new();
                         let _ = reader.push(&buf[..n], |body| {
-                            if let Ok(record) = decode_body(body) {
-                                kept.lock().unwrap().push(record);
+                            let Ok((record, wants)) = decode_request(body) else {
+                                return;
+                            };
+                            let mut kept = kept.lock().unwrap();
+                            kept.push(record);
+                            if wants {
+                                let seq = kept.len() as u64;
+                                out.extend(encode_reply(&Reply::Stored { seq, link: [0; 32] }));
                             }
                         });
+                        let _ = stream.write_all(&out);
                     }
                 });
             }

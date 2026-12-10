@@ -11,6 +11,13 @@
 //! compared with an earlier report. And without a chain key, someone who
 //! can rewrite the files can also recompute the links (see
 //! [`crate::chain`]).
+//!
+//! **Anchors** (SECURITY-AUDIT S-06) close what the device alone cannot: a position and its
+//! link kept *outside* the device – the head `ulog head` prints, or the answer to a confirmed
+//! record (`ultar_service::log::confirm`) – are checked against the log
+//! ([`verify_anchored`]). Whoever holds the chain key can rewrite the history and the head
+//! file together, but not so that an anchored record keeps its link; a log cut back below an
+//! anchor shows as well. An anchor older than the oldest record is only named (retention).
 
 use crate::chain::{links_equal, Chain, Link};
 use crate::segment::{parse_segment_name, scan, Damage, Scan};
@@ -69,6 +76,18 @@ pub enum Problem {
     /// Segments exist but no head file: the head is written before the
     /// first segment, so it was removed, possibly together with the tail.
     HeadMissing,
+    /// The record at an anchored position has another link than the anchor:
+    /// the history was rewritten.
+    AnchorMismatch {
+        /// The anchored position.
+        seq: u64,
+    },
+    /// No intact record at an anchored position within the log: it was cut
+    /// back below the anchor, or the record was removed or damaged.
+    AnchorMissing {
+        /// The anchored position.
+        seq: u64,
+    },
 }
 
 impl Problem {
@@ -84,6 +103,8 @@ impl Problem {
             Self::HeadMismatch => "head_mismatch",
             Self::HeadInvalid => "head_invalid",
             Self::HeadMissing => "head_missing",
+            Self::AnchorMismatch { .. } => "anchor_mismatch",
+            Self::AnchorMissing { .. } => "anchor_missing",
         }
     }
 }
@@ -107,6 +128,8 @@ pub struct Report {
     pub torn_tail: bool,
     /// Whether an authentic head file was found.
     pub head: Option<u64>,
+    /// Anchors older than the oldest record (removed by retention; not judged).
+    pub anchors_expired: Vec<u64>,
     /// Everything that is wrong; empty for an intact log.
     pub problems: Vec<Problem>,
 }
@@ -127,6 +150,10 @@ struct Walk<'a> {
     previous: Option<(Link, u64)>,
     /// Link of the record at the head position, if seen.
     head_link: Option<Link>,
+    /// Positions to check against links kept outside the device.
+    anchors: &'a [(u64, Link)],
+    /// The links found at the anchored positions.
+    anchored: Vec<(u64, Link)>,
 }
 
 /// Adds the intact records of a segment to the report and remembers the
@@ -141,6 +168,27 @@ fn count_records(result: &Scan, head_seq: Option<u64>, walk: &mut Walk<'_>, repo
     }
     if let Some(index) = head_seq.and_then(|seq| result.records.iter().position(|r| r.seq == seq)) {
         walk.head_link = result.links.get(index).copied();
+    }
+    for (seq, _) in walk.anchors {
+        if let Some(index) = result.records.iter().position(|r| r.seq == *seq) {
+            walk.anchored
+                .extend(result.links.get(index).map(|link| (*seq, *link)));
+        }
+    }
+}
+
+/// Checks every anchor against the link found at its position.
+fn check_anchors(walk: &Walk<'_>, report: &mut Report) {
+    for (seq, kept) in walk.anchors {
+        let seq = *seq;
+        match walk.anchored.iter().find(|(at, _)| *at == seq) {
+            Some((_, found)) if links_equal(found, kept) => {}
+            Some(_) => report.problems.push(Problem::AnchorMismatch { seq }),
+            None if report.first_seq.is_some_and(|first| seq < first) => {
+                report.anchors_expired.push(seq);
+            }
+            None => report.problems.push(Problem::AnchorMissing { seq }),
+        }
     }
 }
 
@@ -231,6 +279,16 @@ fn check_head(storage: &dyn Storage, chain: &Chain, walk: &Walk<'_>, report: &mu
 /// Verifies the log in `storage`. Segment files larger than
 /// `max_segment_bytes` are reported as unreadable instead of being loaded.
 pub fn verify(storage: &dyn Storage, chain: &Chain, max_segment_bytes: u64) -> Report {
+    verify_anchored(storage, chain, max_segment_bytes, &[])
+}
+
+/// As [`verify`], and checks the `anchors` – positions and links kept outside the device.
+pub fn verify_anchored(
+    storage: &dyn Storage,
+    chain: &Chain,
+    max_segment_bytes: u64,
+    anchors: &[(u64, Link)],
+) -> Report {
     let mut report = Report::default();
     let mut names: Vec<(u64, String)> = storage
         .list()
@@ -245,6 +303,8 @@ pub fn verify(storage: &dyn Storage, chain: &Chain, max_segment_bytes: u64) -> R
         head_seq: head_of(storage, chain).map(|(seq, _)| seq),
         previous: None,
         head_link: None,
+        anchors,
+        anchored: Vec::new(),
     };
     let count = names.len();
     for (index, (base, name)) in names.iter().enumerate() {
@@ -262,5 +322,6 @@ pub fn verify(storage: &dyn Storage, chain: &Chain, max_segment_bytes: u64) -> R
         }
     }
     check_head(storage, chain, &walk, &mut report);
+    check_anchors(&walk, &mut report);
     report
 }

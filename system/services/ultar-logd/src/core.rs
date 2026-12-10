@@ -2,7 +2,7 @@
 //! ring, store, queries. Everything here is deterministic – time comes
 //! from an injected clock – so the bounds can be proven by tests.
 
-use crate::chain::Chain;
+use crate::chain::{Chain, Link};
 use crate::clock::Clock;
 use crate::delivery::Counts;
 use crate::record::{clean_text, SourceKind, Stored, INTERNAL_NAME, KERNEL_NAME};
@@ -83,6 +83,9 @@ pub struct Core {
     sources: BTreeMap<String, SourceState>,
     seq: u64,
     was_degraded: bool,
+    /// Position and link of the record the last [`Core::commit`] wrote to disk (`None`: it
+    /// stayed in memory), for a writer that waits for it ([`Core::ingest_confirmed`]).
+    written: Option<(u64, Link)>,
 }
 
 fn field(name: &str, value: OwnedValue) -> (String, OwnedValue) {
@@ -132,6 +135,7 @@ impl Core {
             ring: Ring::new(config.ring_records, config.ring_bytes),
             seq: store.last_seq(),
             was_degraded: false,
+            written: None,
             store,
             sources: BTreeMap::new(),
             config,
@@ -170,7 +174,8 @@ impl Core {
     /// then stores again what the store carried out of evicted segments.
     fn commit(&mut self, mut record: Stored) -> u64 {
         record.time_ms = self.clock.wall_ms();
-        let seq = self.commit_one(record);
+        let (seq, written) = self.commit_one(record);
+        self.written = written.map(|link| (seq, link));
         // Each round stores at most half a segment and only after a whole
         // segment was freed, so this ends.
         loop {
@@ -184,12 +189,14 @@ impl Core {
         }
     }
 
-    /// Stores one record under the next position; its time is kept.
-    fn commit_one(&mut self, mut record: Stored) -> u64 {
+    /// Stores one record under the next position; its time is kept. Its position, and its
+    /// link when it reached the disk.
+    fn commit_one(&mut self, mut record: Stored) -> (u64, Option<Link>) {
         self.seq += 1;
         record.seq = self.seq;
         let urgent = record.level >= Level::Error;
         let persisted = self.store.append(&record, record.time_ms);
+        let written = persisted.then(|| self.store.last_link());
         if urgent && persisted {
             self.store.sync();
         }
@@ -200,7 +207,7 @@ impl Core {
         }
         // May store a record of its own; `seq` is this record's position.
         self.note_disk_state();
-        seq
+        (seq, written)
     }
 
     /// Records the moment the disk stops or resumes taking data. The
@@ -248,6 +255,16 @@ impl Core {
     /// Stores a record of the service `service` (its verified identity).
     pub fn ingest(&mut self, service: &str, record: OwnedRecord) -> Option<u64> {
         self.limited(service, Stored::from_owned(0, 0, service, record))
+    }
+
+    /// Stores a record of `service` whose writer waits until it is stored (a confirm request,
+    /// SECURITY-AUDIT S-06): its position and link once it is chained, synced to disk and named
+    /// by the head file; `None` when it was refused or stayed in memory.
+    pub fn ingest_confirmed(&mut self, service: &str, record: OwnedRecord) -> Option<(u64, Link)> {
+        self.written = None;
+        let seq = self.ingest(service, record)?;
+        let written = self.written.take().filter(|(at, _)| *at == seq)?;
+        self.store.sync_for_confirm().then_some(written)
     }
 
     /// Counts records of `service` that did not reach the core (rate limit

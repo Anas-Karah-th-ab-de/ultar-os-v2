@@ -239,6 +239,21 @@ pub fn bench_in(
     local: Option<ModelClass>,
     kept: bool,
 ) -> Bench {
+    bench_at(tag, (lender, local), kept, None)
+}
+
+/// The bench whose helper writes its audit log to the log service at `log_socket` (the
+/// real `logd`, `tests/audit_logd.rs`) instead of the stand-in.
+pub fn bench_logd(tag: &str, log_socket: &std::path::Path) -> Bench {
+    bench_at(tag, (None, None), false, Some(log_socket))
+}
+
+fn bench_at(
+    tag: &str,
+    (lender, local): (Option<ModelClass>, Option<ModelClass>),
+    kept: bool,
+    log_socket: Option<&std::path::Path>,
+) -> Bench {
     let world = World::new(tag, POLICY, &IDENTITIES);
     let seen = Arc::new(Seen::default());
     serve_settings(&world);
@@ -255,7 +270,8 @@ pub fn bench_in(
     }
     let log = log_sink::LogSink::new(&world.dir);
     let state = kept.then(|| world.subdir("state"));
-    let mut args = vec!["--log-socket".to_owned(), log.arg()];
+    let socket = log_socket.map_or_else(|| log.arg(), |p| p.to_string_lossy().into_owned());
+    let mut args = vec!["--log-socket".to_owned(), socket];
     if let Some(dir) = &state {
         args.extend(["--state".to_owned(), dir.to_string_lossy().into_owned()]);
     }

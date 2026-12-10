@@ -1,4 +1,4 @@
-//! `ulog`: read the log over the bus, verify and export a log directory.
+//! `ulog`: read the log over the bus, verify and export a log directory, print its head.
 
 use crate::export::ExportOptions;
 use crate::format::format_record;
@@ -45,6 +45,15 @@ pub enum Command {
         dir: PathBuf,
         /// Chain key (`--key-file` or `--key-fd`).
         key: Option<SecretSource>,
+        /// Positions and links kept outside the device (`--anchor SEQ:LINK`).
+        anchors: Vec<Anchor>,
+    },
+    /// Print the authentic head of a log directory, to be kept outside the device.
+    Head {
+        /// The directory.
+        dir: PathBuf,
+        /// Chain key (`--key-file` or `--key-fd`).
+        key: Option<SecretSource>,
     },
     /// Write a log directory to a text file for support.
     Export {
@@ -75,6 +84,29 @@ pub struct CliArgs {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsageError;
 
+/// A position of the log and its link, kept outside the device (SECURITY-AUDIT S-06).
+pub type Anchor = (u64, crate::chain::Link);
+
+/// Reads `SEQ:LINK` (the link as 64 hexadecimal digits), as `ulog head` prints it.
+pub fn parse_anchor(text: &str) -> Result<Anchor, UsageError> {
+    let (seq, hex) = text.split_once(':').ok_or(UsageError)?;
+    if hex.len() != 2 * crate::chain::LINK_LEN || !hex.is_ascii() {
+        return Err(UsageError);
+    }
+    let mut link = [0u8; crate::chain::LINK_LEN];
+    for (byte, pair) in link.iter_mut().zip(hex.as_bytes().chunks(2)) {
+        let pair = std::str::from_utf8(pair).map_err(|_| UsageError)?;
+        *byte = u8::from_str_radix(pair, 16).map_err(|_| UsageError)?;
+    }
+    Ok((number(seq)?, link))
+}
+
+/// An anchor as `parse_anchor` reads it.
+pub fn anchor_text((seq, link): &Anchor) -> String {
+    let hex: String = link.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{seq}:{hex}")
+}
+
 #[derive(Default)]
 struct Options {
     bus: Option<PathBuf>,
@@ -83,6 +115,7 @@ struct Options {
     query: Query,
     count: Option<u64>,
     include_kernel_text: bool,
+    anchors: Vec<Anchor>,
     words: Vec<String>,
 }
 
@@ -126,6 +159,7 @@ fn option(options: &mut Options, name: &str, value: String) -> Result<(), UsageE
         "--after" => options.query.after_seq = number(&value)?,
         "--limit" => options.query.limit = number(&value)?,
         "--count" => options.count = Some(number(&value)?),
+        "--anchor" => options.anchors.push(parse_anchor(&value)?),
         _ => return Err(UsageError),
     }
     Ok(())
@@ -153,6 +187,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<CliArgs, UsageErr
         },
         ["stats"] => Command::Stats,
         ["verify", dir] => Command::Verify {
+            dir: PathBuf::from(dir),
+            key: options.key,
+            anchors: options.anchors,
+        },
+        ["head", dir] if options.anchors.is_empty() => Command::Head {
             dir: PathBuf::from(dir),
             key: options.key,
         },
@@ -284,7 +323,10 @@ fn stats(client: &Client, io: &mut Streams<'_>) -> i32 {
 /// Runs `ulog` and returns its exit code.
 pub fn run(args: &CliArgs, io: &mut Streams<'_>) -> i32 {
     match &args.command {
-        Command::Verify { dir, key } => offline::run_verify(dir, key.as_ref(), io),
+        Command::Verify { dir, key, anchors } => {
+            offline::run_verify(dir, key.as_ref(), anchors, io)
+        }
+        Command::Head { dir, key } => offline::run_head(dir, key.as_ref(), io),
         Command::Export {
             dir,
             out,
@@ -371,7 +413,22 @@ mod tests {
                 .command,
             Command::Verify {
                 dir: "/d".into(),
-                key: Some(SecretSource::File("/k".into()))
+                key: Some(SecretSource::File("/k".into())),
+                anchors: Vec::new(),
+            }
+        );
+        let link = "00ff".repeat(16);
+        let anchored = parsed(&["verify", "/d", "--anchor", &format!("12:{link}")]);
+        let Command::Verify { anchors, .. } = anchored.unwrap().command else {
+            panic!("verify expected");
+        };
+        assert_eq!(anchors.len(), 1);
+        assert_eq!(anchor_text(&anchors[0]), format!("12:{link}"));
+        assert_eq!(
+            parsed(&["head", "/d"]).unwrap().command,
+            Command::Head {
+                dir: "/d".into(),
+                key: None
             }
         );
         assert_eq!(
@@ -389,6 +446,9 @@ mod tests {
 
     #[test]
     fn bad_command_lines_are_usage_errors() {
+        let not_hex = format!("1:{}", "0g".repeat(32));
+        let short = format!("1:{}", "00".repeat(31));
+        let fine = format!("1:{}", "00".repeat(32));
         for bad in [
             &[][..],
             &["query", "extra"],
@@ -401,6 +461,12 @@ mod tests {
             &["query", "--token", "abc"],
             &["verify", "/d", "--key-fd", "1"],
             &["verify", "/d", "--key-fd", "3", "--key-file", "/k"],
+            &["verify", "/d", "--anchor", "12"],
+            &["verify", "/d", "--anchor", "x:00"],
+            &["verify", "/d", "--anchor", not_hex.as_str()],
+            &["verify", "/d", "--anchor", short.as_str()],
+            &["head"],
+            &["head", "/d", "--anchor", fine.as_str()],
             &["stats", "--token-file", "/t", "--token-fd", "4"],
             &["bogus"],
         ] {

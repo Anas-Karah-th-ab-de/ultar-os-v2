@@ -8,6 +8,7 @@
 
 use crate::share::Ticket;
 use std::sync::mpsc::{SyncSender, TrySendError};
+use ultar_service::log::confirm::Reply;
 use ultar_service::log::output::OutputLine;
 use ultar_service::log::OwnedRecord;
 
@@ -23,6 +24,9 @@ pub enum Delivery {
         /// The record's place in its source's share of the queue; given
         /// back when the delivery is dropped.
         ticket: Ticket,
+        /// Where the answer goes when the writer waits until the record is stored (a confirm
+        /// request, `ultar_service::log::confirm`); dropped unanswered, it means "not stored".
+        answer: Option<SyncSender<Reply>>,
     },
     /// A line of output of a service, from `ultar-init`.
     Output {
