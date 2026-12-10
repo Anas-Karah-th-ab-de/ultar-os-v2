@@ -1,7 +1,8 @@
 //! Changing a document in the reader's window (OFFEN-PLAN 11.3), driven the way the window
 //! delivers events: highlight the selected text, place a note with a click and read it again,
 //! sign with the pointer and with a finger, fill in a text field and tick a check box, take a
-//! change back, save into the file, night mode, and the question when leaving unsaved.
+//! change back, save into the file (or, for a file the picker handed over, into a new one),
+//! night mode, and the question when leaving unsaved.
 //! `ULTAR_PDF_OUT=<dir>` writes pictures of the window to look at.
 
 mod common;
@@ -392,4 +393,57 @@ fn an_encrypted_file_says_it_cannot_be_changed() {
     assert!(pump_until(&mut app, LIMIT, |a| !a.editing_busy()));
     assert_eq!(app.edit_status(), Some("pdf.edit.error.encrypted"));
     assert!(app.edited().is_none() && !app.unsaved());
+}
+
+#[test]
+fn a_file_from_the_picker_is_saved_as_a_new_file_and_later_saves_go_there() {
+    let a = areas("edit-save-as", &["plain3.pdf"]);
+    let shown = a.join("documents").join("plain3.pdf");
+    let original = std::fs::read(&shown).expect("file");
+    let mut app = reader(None, &a, Lang::En, ThemeKind::Light, WIDE);
+    app.set_picker(true);
+    // the launcher hands the chosen file over for reading only
+    let file = std::fs::File::open(&shown).expect("file");
+    app.picked_open(file, "plain3.pdf").expect("open");
+    open_and_show(&mut app);
+    assert!(pump_until(&mut app, LIMIT, |a| a.doc.text(0).is_some()));
+    app.take_out();
+    click(&mut app, "pdf.edit");
+    ctrl(&mut app, 'a');
+    click(&mut app, "pdf.edit.highlight");
+    written(&mut app);
+    // Ctrl+S asks the system picker for a new file, with the document's name
+    ctrl(&mut app, 's');
+    assert_eq!(app.edit_status(), Some("pdf.edit.save_as"));
+    assert!(app.take_out().contains(&Out::PickSave("plain3.pdf".into())));
+    let new = a.join("documents").join("plain3 signed.pdf");
+    let made = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&new)
+        .expect("new file");
+    app.picked_save(ultar_pick::Kept::from(made), "plain3 signed.pdf")
+        .expect("save");
+    assert_eq!(app.edit_status(), Some("pdf.edit.saved"));
+    assert!(!app.unsaved());
+    assert!(
+        app.title().starts_with("plain3 signed.pdf"),
+        "{}",
+        app.title()
+    );
+    let first = std::fs::read(&new).expect("new file");
+    assert!(first.starts_with(&original) && contains(&first, "/Subtype /Highlight"));
+    let kept = std::fs::read(&shown).expect("file");
+    assert_eq!(kept, original, "the file that was read stays as it was");
+    // a later change goes into the same new file, without asking again
+    ctrl(&mut app, 'a');
+    click(&mut app, "pdf.edit.highlight");
+    written(&mut app);
+    ctrl(&mut app, 's');
+    assert!(!app.take_out().iter().any(|o| matches!(o, Out::PickSave(_))));
+    assert_eq!(app.edit_status(), Some("pdf.edit.saved"));
+    let second = std::fs::read(&new).expect("new file");
+    assert!(second.len() > first.len() && second.starts_with(&first));
+    assert!(PdfDoc::open(second).is_ok());
 }

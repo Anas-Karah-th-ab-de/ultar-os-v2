@@ -1,11 +1,13 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (Unit-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 10.12.2026 · geprüft gegen `main` bccfa3bb mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
 `apps/ultar-pdf` zeigt PDF-Dateien des Nutzers: fortlaufende Seiten, Zoom, Suche mit Arabisch-
-Normalisierung, Text markieren und kopieren, Vorschaubilder und Gliederung. Der Leser läuft als
+Normalisierung, Text markieren und kopieren, Vorschaubilder und Gliederung. Seit 10.12.2026 ändert er
+das Dokument auch: Text farbig markieren, Notizen, eine Unterschrift von Hand, Textfelder und
+Kontrollkästchen ausfüllen; dazu ein Nachtmodus. Der Leser läuft als
 Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten des Nutzers
 (`files://<ort>/<pfad>[#page=N]`) und hat kein Netz. Das PDF wird mit hayro (reines Rust) über
 `ultar-office` (`pdf.rs`) gelesen und gezeichnet.
@@ -22,6 +24,9 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `input`, `keys`, `touch` | Tasten, Zeiger, Wischen und Zwei-Finger-Zoom |
 | `action` | die Handlungen des Helfers (APP-RULES §9) |
 | `place`, `service`, `probe` | Orte und Zuletzt-Liste, Mesh-Meldung, Zugriffe für Tests |
+| `edit`, `edit_build`, `edit_save` | Bearbeiten: Werkzeuge (Auswahl, Notiz, Unterschreiben), Änderung auf eigenem Thread, Rückgängig, Bearbeiten-Leiste und Fragen, Speichern |
+| `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben |
+| `ultar-office` `pdfedit` (`raw`, `annot`, `form`) | schreibt jede Änderung als inkrementelles Update (PDF 32000-1 §7.5.6); liest Felder und Notizen einer Datei (`PdfDoc::marks`) |
 
 Das Fenster wartet nie auf den Worker. Es schickt einen Wunsch (`Want`: sichtbare Seiten zuerst,
 die mittlere zuerst, dann die Nachbarn, Texte, Vorschaubilder); ein neuer Wunsch ersetzt den alten,
@@ -47,8 +52,10 @@ nicht als Absturz.
 - `apps/ultar-pdf/ultar-app.toml`: App-Kennung `pdf`, `[open] schemes = ["files"]`, `multi_window = true`; Orte `home`,
   `documents`, `downloads`, `desktop`, `removable`; kein Netz; 120 MB; `[agent] actions = ["open", "go_to_page",
   "search", "copy_text"]`, `confirm = []`.
-- Bus-Regel `app.pdf` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer` (mit `pass_fd`);
-  dazu wie jede App `mesh.set_activity`.
+- Bus-Regel `app.pdf` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`, seit 10.12.
+  `launcher.save_begin`, `launcher.save_end`, `launcher.file_discard` („Speichern unter“ in eine neue Datei; `pass_fd`
+  für `file_offer`, `file_discard`, `save_begin`); dazu wie jede App `mesh.set_activity`. Die Regel erweitert keine
+  Rechte an Dateien: das Manifest bindet die Orte ohnehin mit `rw`.
 - In `tools/release/apps.list` (`ultar-pdf`, Profil `system`).
 
 ### Was die App außerhalb ihres Crates nutzt
@@ -57,7 +64,8 @@ nicht als Absturz.
 Fenster legt jede Berührung (unten, bewegt, oben, abgebrochen) zusätzlich zur Behandlung durch den
 Widget-Baum ab; der Leser braucht sie für Wischen und Zwei-Finger-Zoom auf seinem eigenen Bild.
 Die Warteschlange ist begrenzt (`MAX_UNHANDLED`), bestehende Apps sind nicht betroffen.
-In `apps/ultar-office/src/pdf.rs`: `OpenError::Unsupported`, `outline()`, `render_limited()`.
+In `apps/ultar-office/src/pdf.rs`: `OpenError::Unsupported`, `outline()`, `render_limited()`, `marks()`;
+`apps/ultar-office/src/pdfedit.rs` mit `raw.rs`, `annot.rs`, `form.rs` (das Schreiben der Änderungen).
 
 ## Verhalten und Grenzen
 
@@ -84,8 +92,14 @@ gewählte, installierte Standard-App gewinnt.
 | Suche | Strg+F, Enter / F3 weiter, Umschalt+Enter zurück, Esc schließt; „n von m“ im Suchfeld |
 | Markieren | Ziehen über den Text; Strg+A alles auf der Seite; Strg+C kopiert, Esc hebt auf |
 | Öffnen | Strg+O |
+| Bearbeiten | Knopf „Bearbeiten“ in der Leiste blendet die Bearbeiten-Leiste ein: Markieren, Notiz, Unterschreiben, Rückgängig, Speichern |
+| Speichern, Rückgängig | Strg+S, Strg+Z |
+| Nachtmodus | Knopf „Nachtmodus“ in der Leiste, Strg+Umschalt+N |
 
-Die Seite bleibt immer weiß, auch im dunklen Thema; nur die Oberfläche spiegelt sich in RTL
+Die Seite bleibt weiß, auch im dunklen Thema – außer im Nachtmodus, den die Person selbst einschaltet
+(Seiten und Vorschaubilder: jeder Farbkanal umgekehrt und in einen Bereich ohne Blendung gedrückt –
+weißes Papier wird dunkelgrau, schwarzer Text hellgrau, Bilder behalten ihre Formen, ihre Farben kehren
+sich mit um; die Wahl bleibt in `app:data/night` für den nächsten Start). Nur die Oberfläche spiegelt sich in RTL
 (das Panel mit Seiten und Gliederung liegt auf der Startseite, im Arabischen rechts). Das Panel
 gibt es nur in der Klasse Wide (ab 1024 px), Compact und Medium haben die ganze Breite für die Seite.
 
@@ -104,6 +118,39 @@ von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …�
 Ein Bus-Vertrag, der den Helfer an diese Methoden bindet, existiert nicht (an 4eee87dd: kein Treffer für die
 Handlungsnamen in `system/` und `platform/`); die Namen stehen im Manifest und in `action::NAMES`.
 
+### Bearbeiten (seit 10.12.2026, OFFEN-PLAN 11.3)
+
+| Werkzeug | Bedienung | Was in die Datei kommt |
+|---|---|---|
+| Markieren | Text auswählen (Ziehen, Strg+A), dann „Markieren“ | Anmerkung `/Highlight` je Zeile mit `QuadPoints` und eigenem Erscheinungsbild (Gelb, Mischmodus `Multiply`, der Text darunter bleibt dunkel) |
+| Notiz | „Notiz“, dann auf die Stelle klicken, Text eingeben (bis 2000 Zeichen) | Anmerkung `/Text` mit `Contents`; ein Klick auf eine Notiz zeigt ihren Text |
+| Unterschreiben | „Unterschreiben“, mit Zeiger oder Finger zeichnen (bis 64 Striche, 4096 Punkte), „Fertig“ | Anmerkung `/Ink` je Seite, runde Strichenden; „Verwerfen“ nimmt die Striche zurück |
+| Textfeld | Klick oder Tippen auf das Feld, Wert eingeben (`/MaxLen` oder 500 Zeichen) | `/V` am Feld (oder an seinem Elternfeld) und ein neues Erscheinungsbild |
+| Kontrollkästchen | Klick oder Tippen | `/V` und `/AS` (An-Zustand aus `/AP /N`) |
+
+Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhabers vom 10.12.2026):
+
+- **Nur anhängen.** Jede Änderung ist ein inkrementelles Update: die alten Bytes bleiben unverändert,
+  neue Objekte und ein neuer Querverweis (Tabelle oder unkomprimierter Strom, wie der letzte Abschnitt
+  der Datei; `/Prev`, `/Root`, `/Info`, `/ID` übernommen) kommen dahinter. Rückgängig schneidet die
+  Bytes auf ihre Länge vor der Änderung – kein Neuschreiben der Datei, keine Gefahr für Inhalte, die
+  der Leser nicht versteht. Verschlüsselte Dateien werden nicht geändert (Meldung statt Schaden).
+- **Keine eingebettete Schrift.** Der Wert eines Textfelds wird als Glyphen-Umrisse ins
+  Erscheinungsbild geschrieben (`look.rs`, Schriften des Systems, auch Arabisch und RTL); andere
+  Programme zeigen ihn genauso, ohne dass eine Schriftdatei in das PDF kopiert wird.
+- **Ganz oder gar nicht speichern.** Strg+S schreibt die Bytes in eine neue Datei neben der alten,
+  synchronisiert und verschiebt sie dann auf die Datei. Hat ein anderes Programm die Datei
+  inzwischen geändert (`ultar_office::stamp`), bleibt sie stehen und die Änderungen gehen in eine
+  Kopie daneben (Meldung). Ein Dokument, das die Systemauswahl nur zum Lesen übergeben hat, wird
+  über „Speichern unter“ in eine neue Datei gespeichert; spätere Strg+S gehen in diese Datei.
+- **Nachfrage beim Schließen.** Mit ungespeicherten Änderungen steht „• “ vor dem Titel, und Schließen
+  fragt: Speichern, Verwerfen, Abbrechen.
+- **Unterschrift = Tinte.** Die Unterschrift ist eine gezeichnete Anmerkung, keine digitale Signatur
+  (PAdES); sie beweist nichts über die Person (Rest unter OFFEN-PLAN 11.3).
+
+Die Änderung läuft auf einem eigenen Thread („pdf-edit“); das Fenster bleibt bedienbar und zeigt das
+Dokument danach aus den neuen Bytes, Seitenbilder anderer Seiten bleiben im Speicher.
+
 ### Verbund
 
 `service::report` meldet über `ultar-bus` (`SetActivity`) das offene Dokument und die Seite
@@ -113,7 +160,11 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 ### Grenzen
 
 - Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
-- Auswahl nur innerhalb einer Seite, wortweise; keine Formularfelder, keine Anmerkungen.
+- Auswahl nur innerhalb einer Seite, wortweise.
+- Bearbeiten: nur Textfelder (nicht Kennwort, nicht Datei) und Kontrollkästchen; Options-, Auswahl- und
+  Signaturfelder werden gezählt, aber nicht angeboten. Vorhandene Anmerkungen lassen sich nicht löschen
+  oder verschieben (Rückgängig nur für eigene, noch nicht gespeicherte Änderungen). Kein Drucken
+  (OFFEN-PLAN 11.20). Höchstens 2000 Felder und Notizen je Dokument werden gelesen.
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
   Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
@@ -130,6 +181,8 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 | `tests/window.rs` | kopflos gerendert: ar/en × dunkel/hell × Compact/Medium/Wide, Seite weiß, Spiegelung nur der Oberfläche, nichts ragt heraus, alle Zustände |
 | `tests/perf.rs` | 300 Seiten: Öffnen und Blättern; 500 Seiten: Speichergrenze; Mausrad/Zoom; Suche in 300 Seiten |
 | `tests/pick.rs` | Öffnen aus der übergebenen Datei, Passwort, beschädigte Datei, Fehler, ohne Auswahl |
+| `tests/edit.rs` | Bearbeiten im Fenster: Markieren, Rückgängig und Speichern in die Datei; Notiz per Klick setzen und wieder lesen; Unterschrift mit Zeiger und Finger (die Ansicht rollt dabei nicht); Textfeld ausfüllen und Kästchen ankreuzen (dunkle Pixel im Feld); Nachtmodus (dunkle Seite, bleibt erhalten, Strg+Umschalt+N); Nachfrage beim Schließen (Abbrechen/Verwerfen/Speichern); verschlüsselte Datei; Datei aus der Systemauswahl: „Speichern unter“, die gelesene Datei bleibt, spätere Speichern in die neue Datei. `ULTAR_PDF_OUT=<dir>` schreibt Bilder zum Ansehen |
+| `ultar-office` `src/pdfedit/tests.rs` | Markierung (auch über Text), Notiz und Tinte mit zweitem Update in Folge, Datei mit Querverweis-Strom, gedrehte Seite (`/Rotate 90`), Formular (Wert am Elternfeld, Kästchen an/aus), verschlüsselt, beschädigt, fehlende Seite – jedes Ergebnis wieder mit hayro geöffnet und gezeichnet |
 | `tests/clicks.rs` | jeder Knopf mit dem Zeiger über den Widget-Baum: Zoom, Einpassen, Drehen, Suchen/Weiter/Zurück/Schließen, Reiter Seiten/Gliederung, Gliederungseintrag, Vorschaubild, „Öffnen“ (Leiste und leeres Fenster), Abbrechen, Adresse bestätigen, Zuletzt-Liste; ohne Dokument sind die Werkzeuge aus |
 | `tests/fixtures/` | `mixed.pdf` (2 Seiten, Noto Naskh + DejaVu, ToUnicode, Presentation Forms, arabische Gliederung), `plain3.pdf`, `locked.pdf` (RC4-40, Passwort `ultar`), `broken.pdf`; alle unter 50 kB, erzeugt von `tests/make_fixtures.py` |
 
@@ -140,8 +193,11 @@ im Mittel 9,5 ms, schlimmster 17,6 ms; Mausrad schlimmster 11,4 ms, Zoomschritt 
 500 Seiten: Öffnen 36 ms (alle vier Tests grün gegen die 50-ms-Grenze). Im Debug-Bau (`cargo test`) gelten wegen der ungeoptimierten Pixel-
 schleifen großzügige Grenzen (5 s statt 50 ms, die Maschine ist geteilt), siehe Kopf von `perf.rs`.
 
-Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-pdf` 77 grün (39 Unit, 4 Klick,
-12 Ablauf, 10 Logik, 4 Zeit, 2 Auswahl, 6 Fenster); die Zeitgrenzen des Release-Baus liefen dabei nicht.
+Lauf am 10.12.2026 (Linux, Container, Debug-Bau, Zweig `claude/project-thread-6cyy4s` nach Merge von `main`
+bccfa3bb): `cargo test -p ultar-pdf` 90 grün (44 Unit, 4 Klick, 8 Bearbeiten, 12 Ablauf, 10 Logik, 4 Zeit,
+2 Auswahl, 6 Fenster); `cargo test -p ultar-office --lib` 65 grün (davon 8 `pdfedit`); `clippy -D warnings`
+sauber. Die gerenderten Bilder (Markierung, Notiz, Unterschrift, Formular, Nachtmodus) am 10.12. angesehen.
+Die Zeitgrenzen des Release-Baus liefen dabei nicht.
 
 Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`).
 
@@ -152,3 +208,5 @@ Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
 - siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
+- siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, digitale Signatur).
+- siehe OFFEN-PLAN 11.20 – Drucken.

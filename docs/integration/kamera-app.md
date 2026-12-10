@@ -1,11 +1,11 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 30 Tests)
+Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb)
 
 ## Zweck
 
 Die Kamera-App des Systems (App-Kennung `camera`): Livebild, Foto, Dokument scannen und als PDF speichern, Video
-aufnehmen, QR-Code lesen. Sie liest die Bilder über den Kameradienst `ultar-camerad` (nie den Knoten des Kerns) und
+aufnehmen, QR-Code lesen, die eigenen Aufnahmen in einer Galerie ansehen. Sie liest die Bilder über den Kameradienst `ultar-camerad` (nie den Knoten des Kerns) und
 schreibt nur in die Orte Bilder, Videos und Dokumente.
 
 ## Aufbau
@@ -20,8 +20,11 @@ schreibt nur in die Orte Bilder, Videos und Dokumente.
   in dieser App). `video` – Aufnahme als AVI (Motion-JPEG); der Schreiber selbst liegt seit 10.12.2026 in
   `system/core/ultar-mjpeg` (`avi::Recorder`), damit die Tests des Spielers mit genau diesem Code geschriebene Dateien
   lesen. `frame` – Bild ins Fenster einpassen. `app`, `app_work` – Fenster
-  und Arbeit im Hintergrund.
-* In `tools/release/apps.list` (`ultar-camera`, Profil `system`); Manifest `apps/ultar-camera/ultar-app.toml`.
+  und Arbeit im Hintergrund. `gallery`, `app_gallery` – die Galerie (seit 10.12.2026): Aufnahmen suchen, kleine Bilder
+  machen, Kacheln, Öffnen über den Starter.
+* In `tools/release/apps.list` (`ultar-camera`, Profil `system`); Manifest `apps/ultar-camera/ultar-app.toml` (Version
+  0.2.0, `bus = ["camera.prepare", "launcher.start"]`; Bus-Regel `app.camera` in `rootfs/etc/ultar/bus-policy.toml`
+  ebenso).
 
 ### Kern
 
@@ -71,6 +74,7 @@ Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 | Dokument scannen | Blatt wird im Bild gesucht und umrandet; „Seite scannen“ entzerrt es zu einer geraden Seite, hellt das Papier auf (Farbe / Grau / Schwarzweiß) und legt die Seite ins Dokument; „Als PDF speichern“ schreibt alle Seiten nach Dokumente › `Scans/Scan_….pdf` (A4, hoch oder quer je Seite); „Seiten verwerfen“ |
 | Ecken von Hand | Im Reiter „Dokument“ lässt sich jede Ecke des Umrisses mit dem Zeiger greifen und ziehen (auch wenn kein Blatt gefunden wurde: Umriss mit Rand als Ausgang); die Suche lässt den Umriss dann in Ruhe, „Blatt neu suchen“ gibt ihn zurück. Ein Umriss, der kein Blatt mehr wäre (gekreuzt, Seite zusammengefallen), wird nicht angenommen |
 | Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ohne Ton** |
+| Galerie | Neben dem Auslöser (Foto und Video) die neueste Aufnahme als kleines Bild und der Knopf „Galerie“; die Galerie zeigt die Aufnahmen der Kamera (Bilder › `Kamera`, Videos › `Kamera`), neueste zuerst, als Kacheln mit kleinem Bild (Foto selbst, beim Video das erste Bild) und Dateinamen (mit Datum und Uhrzeit); eine Kachel öffnet ein Foto in „Bilder“, ein Video in „Medien“ (`launcher.start` mit der `files://`-Adresse); „Zurück zur Kamera“ oder Esc. Während einer Aufnahme bleibt die Galerie zu. Leer: eigener Text |
 | QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage |
 | Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“; auch wenn der Strom im Betrieb endet (Kamera abgezogen, Recht entzogen): ein laufendes Video wird fertig gespeichert, gescannte Seiten bleiben und lassen sich noch als PDF sichern |
 | Sprachen | ar, en, de |
@@ -90,6 +94,10 @@ Bekannte Grenzen:
   `docs/integration/texterkennung.md`); der Bildbetrachter nutzt sie (`ocr.read`), die Kamera-App nicht.
 * Dateinamen in Weltzeit (UTC), nicht in der Zeitzone des Geräts.
 * Handy-Layout nicht eigens entworfen (die Leisten sind dieselben).
+* Galerie (Entscheidungen vom 10.12.2026, selbst getroffen nach Sicherheit und Leistung): sie zeigt nur, was die Kamera
+  benannt hat (`.jpg`, `.avi` in den Ordnern `Kamera`; eine laufende Aufnahme `.part` nicht), höchstens 60 Aufnahmen,
+  kleine Bilder mit höchstens 96 Pixel Kante und höchstens 8 MB gelesen je Datei; Löschen, Teilen und Bearbeiten
+  bleiben in „Bilder“ und „Medien“ – die Kamera bekommt dafür keine weiteren Rechte, nur `launcher.start`.
 * Bildstrom: `ultar-camerad` liest jedes Bild einmal vom Kern-Knoten und reicht dasselbe JPEG an alle Leser gleicher
   Größe weiter (Kamera-App, Videoanruf, Android-Apps); je Leser wird das komprimierte JPEG in den Stromsockel kopiert
   (bei 720p grob 1 MB/s je Leser) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
@@ -109,6 +117,10 @@ Bekannte Grenzen:
   Gegenprobe je Fehler: ohne die Änderung rot (Bus `None` statt des Sockets; kein Fehlerzustand nach dem Ende des
   Stroms), mit ihr grün. Nicht gelaufen: der Weg über den echten `ultar-camerad` mit dem Ende des Stroms und
   `tools/kern-test/kamera-e2e.sh` (kein QEMU im Prüfbehälter).
+* Galerie (10.12.2026, Linux, Zweig nach Merge von `main` bccfa3bb): `cargo test -p ultar-camera` 35 grün – 23 in den
+  Modulen, 1 im Programm, 8 in `tests/window.rs`, 3 in `tests/gallery.rs` (Foto erscheint neben dem Auslöser und öffnet
+  in „Bilder“; Video zeigt sein erstes Bild und öffnet in „Medien“; leere Galerie sagt es). Am Bildschirm noch nicht
+  angesehen.
 * Gerät (server3, Logitech C920, 02.12.2026): der Kern liefert über `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern
   je Sekunde ohne verlorenes Bild, ein gespeichertes Bild ist scharf; die App startet, verbindet sich mit dem Compositor
   und hält den Strom (23 MB Speicher). Je zweimal hintereinander klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.
@@ -121,6 +133,8 @@ Bekannte Grenzen:
 4. Ecke ziehen mit Maus und Finger; Video 1 Minute aufnehmen, Datei am PC abspielen (Länge = Aufnahmezeit); QR-Code vom
    Handy-Bildschirm lesen und in den Editor einfügen.
 5. Während eines Videoanrufs: „Die Kamera ist belegt“; nach dem Auflegen „Erneut versuchen“.
+6. Galerie: kleines Bild neben dem Auslöser zeigt das letzte Foto; antippen öffnet die Galerie; Foto öffnet in „Bilder“,
+   Video in „Medien“.
 
 ## Offen
 
@@ -131,6 +145,8 @@ Bekannte Grenzen:
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 
 ## Verlauf
+
+* 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).
 
 * 05.12.2026: Kamera als Gerät im Manifest statt Kernrecht `camera`; Nachfrage je App im Systemdialog durch
   `ultar-camerad` (OFFEN-PLAN 7.10).

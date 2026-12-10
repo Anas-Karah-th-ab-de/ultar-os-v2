@@ -695,9 +695,10 @@ call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "la
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
-# ("Open", "Save as") and the PDF reader ("Open", read-only: it offers, it never saves).
-# One rule each, nothing else in it; the picture viewer and the media player have no
-# "Open" and get no rule.
+# ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
+# saves highlights, notes, signatures and form values only into a new file the person
+# chooses, "Save as"). One rule each, nothing else in it; the picture viewer and the media
+# player have no "Open" and get no rule.
 [[rule]]
 identity = "app.doc"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
@@ -710,8 +711,8 @@ pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin
 
 [[rule]]
 identity = "app.pdf"
-call     = ["launcher.pick", "launcher.file_offer"]
-pass_fd  = ["launcher.file_offer"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The broker itself needs no rule: it is not a client of the bus.
 

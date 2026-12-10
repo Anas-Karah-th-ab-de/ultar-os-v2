@@ -9,14 +9,15 @@
 //! changed the file meanwhile), or – for a file the system picker handed over for reading
 //! only – into a new file the person chooses ("save as").
 
-use crate::app::{App, Out};
+use crate::app::App;
 use crate::doc::DocState;
+use crate::edit_save::Origin;
 use crate::worker::{self, Source};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use ultar_office::pdfedit::{self, Change, EditError, FieldKind, Mark};
-use ultar_office::stamp::{self, Stamp};
+use ultar_office::stamp::Stamp;
 use ultar_ui::text::TextEngine;
 use ultar_ui::ui::UiError;
 
@@ -81,7 +82,7 @@ pub(crate) struct Edit {
     /// The length that is saved (the file's).
     pub saved: usize,
     /// Where the document came from (where "save" writes) and how its file looked then.
-    pub origin: Option<(Source, Option<Stamp>)>,
+    pub origin: Option<Origin>,
     job: Option<Receiver<Job>>,
     pub ask: Option<EditAsk>,
     /// A message for the edit bar (a key).
@@ -168,14 +169,15 @@ impl App {
             let Some(source) = self.doc.source().cloned() else {
                 return;
             };
-            let known = match &source {
-                Source::Path(p) => Stamp::of_path(p),
-                Source::File(f) => Stamp::of_file(f),
-                Source::Bytes(_) => None,
-            };
-            self.edit.origin = Some((source, known));
+            self.edit.origin = Some(match source {
+                Source::Path(p) => {
+                    let known = Stamp::of_path(&p);
+                    Origin::Path(p, known)
+                }
+                other => Origin::Ask(other),
+            });
         }
-        let origin = self.edit.origin.as_ref().map(|o| o.0.clone());
+        let origin = self.edit.origin.as_ref().and_then(Origin::source);
         let (tx, rx) = channel();
         let stamp = now();
         let work = move || {
@@ -424,65 +426,6 @@ impl App {
         self.rebuild()
     }
 
-    /// Saves the changes (Ctrl+S).
-    pub(crate) fn save(&mut self) -> Result<(), UiError> {
-        let Some(bytes) = self.edit.bytes.clone().filter(|_| self.edit.dirty()) else {
-            return Ok(());
-        };
-        match self.edit.origin.clone() {
-            Some((Source::Path(path), known)) => {
-                match save_path(&path, &bytes, known) {
-                    Ok((target, copy)) => {
-                        self.edit.status = Some(if copy {
-                            "pdf.edit.saved_copy"
-                        } else {
-                            "pdf.edit.saved"
-                        });
-                        self.edit.saved = bytes.len();
-                        let now = Stamp::of_path(&target);
-                        self.edit.origin = Some((Source::Path(target), now));
-                        if self.edit.close_after_save {
-                            self.out.push(Out::Close);
-                        }
-                    }
-                    Err(_) => self.edit.status = Some("pdf.edit.error.save"),
-                }
-                self.rebuild()
-            }
-            _ if self.picker => {
-                let name = self.title_name().unwrap_or_else(|| "Dokument.pdf".into());
-                self.out.push(Out::PickSave(name));
-                self.edit.status = Some("pdf.edit.save_as");
-                self.rebuild()
-            }
-            _ => {
-                self.edit.status = Some("pdf.edit.error.save");
-                self.rebuild()
-            }
-        }
-    }
-
-    /// The picker handed over the new file the person chose for "save as".
-    pub fn picked_save(&mut self, mut kept: ultar_pick::Kept, name: &str) -> Result<(), UiError> {
-        let Some(bytes) = self.edit.bytes.clone() else {
-            kept.discard();
-            return Ok(());
-        };
-        if kept.save(&bytes).is_ok() {
-            self.edit.saved = bytes.len();
-            self.edit.status = Some("pdf.edit.saved");
-            self.doc.label = Some(name.to_owned());
-            if self.edit.close_after_save {
-                self.out.push(Out::Close);
-            }
-        } else {
-            self.edit.status = Some("pdf.edit.error.save");
-        }
-        let title = self.title();
-        self.out.push(Out::Title(title));
-        self.rebuild()
-    }
-
     /// Night mode on or off (kept for the next start).
     pub(crate) fn toggle_night(&mut self) -> Result<(), UiError> {
         self.edit.night = !self.edit.night;
@@ -502,35 +445,6 @@ pub fn night_kept(data: &Path) -> bool {
     std::fs::read(data.join(NIGHT_FILE)).is_ok_and(|b| b.starts_with(b"1"))
 }
 
-/// Writes `bytes` onto `path` whole: into a new file beside it, synced, then moved onto it.
-/// When another program changed the file since it was opened (`known`), it stays and the
-/// bytes go into a copy beside it (`true`). Returns where they went.
-fn save_path(path: &Path, bytes: &[u8], known: Option<Stamp>) -> std::io::Result<(PathBuf, bool)> {
-    use std::io::Write as _;
-    let changed = known.is_some() && stamp::changed(known, Stamp::of_path(path));
-    let target: PathBuf = if changed {
-        stamp::copy_path(path).ok_or(std::io::ErrorKind::AlreadyExists)?
-    } else {
-        path.to_path_buf()
-    };
-    let dir = target.parent().ok_or(std::io::ErrorKind::NotFound)?;
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = dir.join(format!(".{name}.ultar-pdf"));
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()));
-    if let Err(e) = written.and_then(|()| std::fs::rename(&temp, &target)) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(e);
-    }
-    Ok((target, changed))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -542,42 +456,5 @@ mod tests {
         assert_eq!(pdf_date(1_796_906_096), "D:20261210123456Z");
         // 2024-02-29 (a leap day)
         assert_eq!(pdf_date(1_709_164_800), "D:20240229000000Z");
-    }
-
-    #[test]
-    fn saving_replaces_the_file_whole_or_writes_a_copy_when_it_changed() {
-        let dir = std::env::temp_dir().join(format!("ultar-pdf-save-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("a.pdf");
-        let _ = std::fs::write(&path, b"old");
-        let known = Stamp::of_path(&path);
-        assert!(matches!(
-            save_path(&path, b"new bytes", known),
-            Ok((_, false))
-        ));
-        assert_eq!(
-            std::fs::read(&path).unwrap_or_default(),
-            b"new bytes".to_vec()
-        );
-        // another program wrote the file in between: a copy, the file stays
-        let _ = std::fs::write(&path, b"theirs, longer");
-        assert!(matches!(save_path(&path, b"mine", known), Ok((_, true))));
-        assert_eq!(
-            std::fs::read(&path).unwrap_or_default(),
-            b"theirs, longer".to_vec()
-        );
-        let names: Vec<String> = std::fs::read_dir(&dir)
-            .map(|d| {
-                d.flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
-        assert_eq!(names.len(), 2, "{names:?}");
-        assert!(
-            names.iter().all(|n| !n.starts_with('.')),
-            "no temporary file left: {names:?}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
