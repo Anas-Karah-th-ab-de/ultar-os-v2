@@ -112,6 +112,8 @@ pub enum Act {
     BtPair(usize),
     /// Bluetooth page: remove paired device `n` (in the order shown).
     BtForget(usize),
+    /// Bluetooth page: the radio switch (`bluetooth.set`).
+    BtRadio,
     /// Wi-Fi page: the radio switch.
     WifiRadio,
     /// Wi-Fi page: leave the connected network.

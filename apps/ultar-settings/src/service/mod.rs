@@ -4,6 +4,7 @@
 pub mod bus;
 pub mod cloud;
 pub mod connect;
+pub mod errors;
 pub mod fake;
 pub mod foreign;
 pub mod ident;
@@ -213,7 +214,7 @@ pub enum BtCall {
     Connect(String, bool),
     /// Remove a paired device (by id).
     Forget(String),
-    /// `bluetooth.set`: the radio on or off (the problem solver).
+    /// `bluetooth.set`: the radio on or off (the switch of the page, the problem solver).
     Power(bool),
 }
 

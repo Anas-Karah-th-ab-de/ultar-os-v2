@@ -3,7 +3,7 @@
 //! launcher's installed apps and their permissions, and how full the storage and the mounted
 //! drives are (volume service).
 
-use super::bus::{port_error, CALL_TIMEOUT, SLOW_TIMEOUT};
+use super::bus::{call, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use ultar_bus::messages::account_local as users;
 use ultar_bus::messages::launcher;
@@ -104,17 +104,17 @@ impl BusSystem {
     /// One change of the users (the account service may wait for the system dialog).
     fn change<C: ultar_bus::Call<Reply = users::UsersReply>>(
         &mut self,
-        call: &C,
+        change: &C,
     ) -> PortResult<Vec<LocalUser>> {
-        let reply = self.client.call(call, SLOW_TIMEOUT).map_err(port_error);
+        let reply = call(&self.client, change, SLOW_TIMEOUT);
         self.users_of(reply)
     }
 }
 
 impl SystemPort for BusSystem {
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
-        let reply = self.client.call(&users::ListUsers {}, CALL_TIMEOUT);
-        self.users_of(reply.map_err(port_error))
+        let reply = call(&self.client, &users::ListUsers {}, CALL_TIMEOUT);
+        self.users_of(reply)
     }
 
     fn user_create(
@@ -188,10 +188,7 @@ impl SystemPort for BusSystem {
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
-        let list = self
-            .client
-            .call(&launcher::List {}, CALL_TIMEOUT)
-            .map_err(port_error)?;
+        let list = call(&self.client, &launcher::List {}, CALL_TIMEOUT)?;
         let mut apps = Vec::new();
         // A launcher that does not answer for one app is not asked for the others: the page
         // opens at once instead of waiting a timeout per app (UI-UMBAU N10).
@@ -218,24 +215,21 @@ impl SystemPort for BusSystem {
 
     fn candidates(&mut self, kind: launcher::Kind) -> PortResult<Vec<String>> {
         let ask = launcher::Candidates { kind };
-        let reply = self.client.call(&ask, CALL_TIMEOUT).map_err(port_error)?;
+        let reply = call(&self.client, &ask, CALL_TIMEOUT)?;
         Ok(reply.apps)
     }
 
     fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool> {
-        let call = launcher::Revoke {
+        let revoke = launcher::Revoke {
             app: app.to_owned(),
             permission: permission.to_owned(),
         };
-        let reply = self.client.call(&call, CALL_TIMEOUT).map_err(port_error)?;
+        let reply = call(&self.client, &revoke, CALL_TIMEOUT)?;
         Ok(reply.granted)
     }
 
     fn drives(&mut self) -> PortResult<Vec<Drive>> {
-        let reply = self
-            .client
-            .call(&volumes::Usage {}, CALL_TIMEOUT)
-            .map_err(port_error)?;
+        let reply = call(&self.client, &volumes::Usage {}, CALL_TIMEOUT)?;
         let drive = |s: volumes::Space| Drive {
             name: s.name,
             total_bytes: s.total_bytes,

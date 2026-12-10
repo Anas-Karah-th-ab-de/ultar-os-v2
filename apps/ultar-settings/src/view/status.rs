@@ -1,8 +1,8 @@
 //! Settings › Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
 //! (their retained topics `net.state`, `bluetooth.state`, `audio.state`) and what can be done
-//! there (Network: ask for an address again; Bluetooth: search and pair, [`super::bluetooth`];
-//! Sound: [`super::sound`]); Wi-Fi is its own page ([`super::wifi`]). A service that cannot be
-//! read shows why.
+//! there (Network: ask for an address again; Bluetooth: on and off, search and pair,
+//! [`super::bluetooth`]; Sound: [`super::sound`]); Wi-Fi is its own page ([`super::wifi`]). A
+//! service that cannot be read shows why.
 
 use super::{k, title, Cx};
 use crate::areas::{StatusKind, AREAS};
@@ -325,14 +325,14 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
     if let (StatusKind::Network, Some(net)) = (kind, st.net.clone()) {
         return super::network::build(cx, content, &net);
     }
+    if let (StatusKind::Bluetooth, Some(bt)) = (kind, st.bluetooth.clone()) {
+        return super::bluetooth::page(cx, content, &bt);
+    }
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     for (key, value) in rows {
         let row = cx.ui.add(card, Row::new(k(key)))?;
         cx.ui
             .add(row, Text::new(value).color(ColorRole::TextMuted))?;
     }
-    match kind {
-        StatusKind::Bluetooth => super::bluetooth::build(cx, content),
-        _ => Ok(()),
-    }
+    Ok(())
 }
