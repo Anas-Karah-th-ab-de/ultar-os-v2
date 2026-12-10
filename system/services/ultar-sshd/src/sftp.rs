@@ -307,6 +307,35 @@ impl russh_sftp::server::Handler for Sitzung {
     }
 }
 
+/// The SFTP server of one session over stdin and stdout (`ultar-sshd sftp-server HOME`): a process
+/// of the session's user without rights (`sitzung::befehl`), never the server itself. Ends when the
+/// client closes its side or the protocol ends.
+pub fn stdio(home: &str) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        let (a, b) = tokio::io::duplex(512 * 1024);
+        russh_sftp::server::run(a, Sitzung::neu(home)).await;
+        let (mut br, mut bw) = tokio::io::split(b);
+        let ein = async {
+            let _ = tokio::io::copy(&mut tokio::io::stdin(), &mut bw).await;
+            let _ = bw.shutdown().await;
+            std::future::pending::<()>().await
+        };
+        let mut stdout = tokio::io::stdout();
+        let aus = tokio::io::copy(&mut br, &mut stdout);
+        tokio::select! {
+            _ = ein => {}
+            _ = aus => {}
+        }
+    });
+    // the blocking read of stdin may still wait: do not wait for it
+    rt.shutdown_background();
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

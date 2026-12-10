@@ -4,9 +4,13 @@
 //! Kernprotokoll und Dienst-Protokolle lesen, Dateien kopieren (SFTP/scp), Gerätedienste weiterleiten
 //! (`ssh -L 8080:127.0.0.1:8080`). Läuft gleich auf dem Ultar-Kern (eigener Kern, Linux-ABI) und auf dem Handy.
 //!
-//! Sicherheit: nur Schlüssel (kein Kennwort), nur wenn eingeschaltet (`/data/ultar/entwickler/an`,
-//! `/etc/ultar/entwickler` oder Startparameter `ultar.entwickler=1`), Weiterleitung nur zu 127.0.0.1.
+//! Sicherheit: nur Schlüssel (kein Kennwort), nur wenn eingeschaltet (`/data/ultar/entwickler/an`
+//! in the folder of one owner, [`orte`], or `/etc/ultar/entwickler` of a development image),
+//! Weiterleitung nur zu 127.0.0.1. SECURITY-AUDIT S-03: the server keeps only three kernel rights,
+//! every session runs as its own user without rights ([`sitzung`]), connections end after a sign-in
+//! deadline and when idle ([`annahme`]).
 
+mod annahme;
 mod befehle;
 mod bus;
 mod eingabe;
@@ -15,11 +19,12 @@ mod msg;
 mod orte;
 mod schalter;
 mod sftp;
+mod sitzung;
 mod steuern;
 
 use russh::keys::ssh_key::{private::Ed25519Keypair, HashAlg, LineEnding};
 use russh::keys::{PrivateKey, PublicKey};
-use russh::server::{Auth, Msg, PublicKeyOffer, Server as _, Session, VerifiedPublicKey};
+use russh::server::{Auth, Msg, PublicKeyOffer, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId, ChannelMsg};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -33,20 +38,11 @@ use ultar_hal_linux::{process, pty};
 
 pub(crate) use orte::Orte;
 
-/// Startparameter des Kerns (`ultar.entwickler=1` schaltet ein).
-pub(crate) const CMDLINE: &str = "/proc/cmdline";
-
 fn log(s: &str) {
     eprintln!("[entwickler-ssh] {s}");
 }
 
 // ------------------------------------------------------------------ Einstellungen
-
-fn dir() -> PathBuf {
-    std::env::var("ULTAR_ENTWICKLER_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| "/data/ultar/entwickler".into())
-}
 
 fn eingeschaltet() -> bool {
     Orte::system().eingeschaltet()
@@ -76,8 +72,19 @@ fn aktiv() -> bool {
 
 /// Schreibt ins Protokoll, warum der Zugang gerade zu ist.
 fn melde_zu() {
+    let o = Orte::system();
+    // a folder that is there but does not count (owner, mode, link) closes the access: say why
+    if let Some(m) = o
+        .mangel()
+        .filter(|_| std::fs::symlink_metadata(&o.dir).is_ok())
+    {
+        log(&format!("Ordner gilt nicht: {m}"));
+    }
+    if let Some(m) = o.liste_mangel() {
+        log(&format!("Liste gilt nicht: {m}"));
+    }
     if !eingeschaltet() {
-        log("aus (einschalten: ultar-sshd an, /etc/ultar/entwickler oder Startparameter ultar.entwickler=1)");
+        log("aus (einschalten: ultar-sshd an oder /etc/ultar/entwickler)");
         return;
     }
     log(&format!(
@@ -116,34 +123,45 @@ fn schluessel_erlaubt(k: &PublicKey) -> bool {
         .any(|e| e.key_data() == k.key_data())
 }
 
+/// Name des Wirtsschlüssels im Ordner, und wo er sonst liegt (Abbild, flüchtig)
+const WIRT: &str = "host_ed25519";
+const WIRT_ABBILD: &str = "/etc/ultar/entwickler.host";
+const WIRT_RUN: &str = "/run/ultar/entwickler-host_ed25519";
+
+/// Der vorhandene Wirtsschlüssel: aus dem Ordner nur, wenn er gilt (sonst könnte ein fremder Besitzer
+/// dem Gerät einen Schlüssel unterschieben, den er kennt)
+fn wirtsschluessel_lesen() -> Option<PrivateKey> {
+    let o = Orte::system();
+    let mut orte = vec![PathBuf::from(WIRT_ABBILD), PathBuf::from(WIRT_RUN)];
+    if o.ordner_zaehlt() {
+        orte.insert(0, o.dir.join(WIRT));
+    }
+    orte.iter()
+        .find_map(|p| PrivateKey::from_openssh(&std::fs::read_to_string(p).ok()?).ok())
+}
+
 /// Wirtsschlüssel laden oder einmalig erzeugen (bleibt über Neustarts gleich, damit der PC ihn wiedererkennt)
 fn wirtsschluessel() -> anyhow::Result<PrivateKey> {
-    let mut orte = vec![
-        dir().join("host_ed25519"),
-        PathBuf::from("/etc/ultar/entwickler.host"),
-    ];
-    orte.push(PathBuf::from("/run/ultar/entwickler-host_ed25519"));
-    for o in &orte {
-        if let Ok(s) = std::fs::read_to_string(o) {
-            if let Ok(k) = PrivateKey::from_openssh(&s) {
-                return Ok(k);
-            }
-        }
+    if let Some(k) = wirtsschluessel_lesen() {
+        return Ok(k);
     }
     let mut seed = [0u8; 32];
     getrandom::getrandom(&mut seed).map_err(|e| anyhow::anyhow!("Zufall: {e}"))?;
     let k = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
     let text = k.to_openssh(LineEnding::LF)?;
-    for o in [&orte[0], &orte[2]] {
-        if let Some(d) = o.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        if std::fs::write(o, text.as_bytes()).is_ok() {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(o, std::fs::Permissions::from_mode(0o600));
-            log(&format!("neuer Wirtsschlüssel: {}", o.display()));
-            break;
-        }
+    let o = Orte::system();
+    // im Ordner, sonst flüchtig; geht beides nicht, gilt er nur für diesen Lauf
+    let wo = if o.ablegen(WIRT, text.as_bytes()).is_ok() {
+        Some(o.dir.join(WIRT))
+    } else {
+        let run = Path::new(WIRT_RUN);
+        let _ = std::fs::create_dir_all(run.parent().unwrap_or(Path::new("/")));
+        orte::privat_schreiben(run, text.as_bytes())
+            .is_ok()
+            .then(|| run.to_path_buf())
+    };
+    if let Some(wo) = wo {
+        log(&format!("neuer Wirtsschlüssel: {}", wo.display()));
     }
     Ok(k)
 }
@@ -416,6 +434,7 @@ fn schreiber(mut w: impl Write + Send + 'static) -> std::sync::mpsc::Sender<Vec<
     tx
 }
 
+/// Startet die Shell (oder `cmd`) einer Sitzung: als Sitzungsnutzer ohne Rechte im Heim ([`sitzung`]).
 fn starten(
     cmd: Option<&str>,
     pty: Option<&Pty>,
@@ -444,17 +463,8 @@ fn starten(
             None => args.push("-i".into()),
         }
     }
-    let mut c = Command::new(&prog);
-    c.args(&args).current_dir(if Path::new("/root").is_dir() {
-        "/root"
-    } else {
-        "/"
-    });
-    c.env("HOME", "/root")
-        .env("USER", "root")
-        .env("LOGNAME", "root")
-        .env("SHELL", &prog)
-        .env("ULTAR_ENTWICKLER", "1");
+    let mut c = sitzung::befehl(&prog, &heim());
+    c.args(&args).env("SHELL", &prog);
     let pfad = std::env::var("PATH")
         .unwrap_or_else(|_| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into());
     match WERKZEUG_DIR.get().cloned().flatten() {
@@ -466,53 +476,68 @@ fn starten(
             c.env(k, v);
         }
     }
-    let (tx, rx) = mpsc::channel(64);
     if let Some(p) = pty {
         if let Ok((m, s)) = openpty(p) {
-            c.env(
-                "TERM",
-                if p.term.is_empty() {
-                    "xterm-256color"
-                } else {
-                    &p.term
-                },
-            );
-            let s0 = s.try_clone()?;
-            let s1 = s.try_clone()?;
-            c.stdin(Stdio::from(s0))
-                .stdout(Stdio::from(s1))
-                .stderr(Stdio::from(s));
-            pty::make_controlling_terminal(&mut c);
-            let mut kind = c.spawn()?;
-            drop(c);
-            // eigene Kopie: bleibt gültig, auch wenn der Schreiber seine Datei schließt
-            let mfd = m.try_clone()?;
-            let rf = std::fs::File::from(m.try_clone()?);
-            let wf = std::fs::File::from(m);
-            leser(rf, tx.clone(), false);
-            let pid = kind.id() as i32;
-            let txe = tx;
-            std::thread::spawn(move || {
-                let code = kind.wait().ok().and_then(|s| s.code()).unwrap_or(255) as u32;
-                let _ = txe.blocking_send(Ereignis::Ende(code));
-            });
-            return Ok(Lauf {
-                ein: Some(schreiber(wf)),
-                master: Some(mfd),
-                pid,
-                rx,
-                stroeme: 1,
-            });
+            return mit_terminal(c, p, m, s);
         }
         // kein Pseudo-Terminal (Ultar-Kern): weiter mit Rohren, Ausgabe bleibt lesbar
     }
+    mit_rohren(c)
+}
+
+/// Startet `c` an einem Pseudo-Terminal (`m` Herr, `s` Knecht).
+fn mit_terminal(mut c: Command, p: &Pty, m: OwnedFd, s: OwnedFd) -> std::io::Result<Lauf> {
+    let (tx, rx) = mpsc::channel(64);
+    c.env(
+        "TERM",
+        if p.term.is_empty() {
+            "xterm-256color"
+        } else {
+            &p.term
+        },
+    );
+    let s0 = s.try_clone()?;
+    let s1 = s.try_clone()?;
+    c.stdin(Stdio::from(s0))
+        .stdout(Stdio::from(s1))
+        .stderr(Stdio::from(s));
+    pty::make_controlling_terminal(&mut c);
+    let mut kind = c.spawn()?;
+    drop(c);
+    // eigene Kopie: bleibt gültig, auch wenn der Schreiber seine Datei schließt
+    let mfd = m.try_clone()?;
+    let rf = std::fs::File::from(m.try_clone()?);
+    let wf = std::fs::File::from(m);
+    leser(rf, tx.clone(), false);
+    let pid = kind.id() as i32;
+    let txe = tx;
+    std::thread::spawn(move || {
+        let code = kind.wait().ok().and_then(|s| s.code()).unwrap_or(255) as u32;
+        let _ = txe.blocking_send(Ereignis::Ende(code));
+    });
+    Ok(Lauf {
+        ein: Some(schreiber(wf)),
+        master: Some(mfd),
+        pid,
+        rx,
+        stroeme: 1,
+    })
+}
+
+/// Startet `c` mit Rohren für Ein- und Ausgabe (ohne Terminal, SFTP).
+fn mit_rohren(mut c: Command) -> std::io::Result<Lauf> {
+    let (tx, rx) = mpsc::channel(64);
     c.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut kind = c.spawn()?;
     let ein = kind.stdin.take().map(schreiber);
-    leser(kind.stdout.take().unwrap(), tx.clone(), false);
-    leser(kind.stderr.take().unwrap(), tx.clone(), true);
+    if let Some(r) = kind.stdout.take() {
+        leser(r, tx.clone(), false);
+    }
+    if let Some(r) = kind.stderr.take() {
+        leser(r, tx.clone(), true);
+    }
     let pid = kind.id() as i32;
     std::thread::spawn(move || {
         let code = kind.wait().ok().and_then(|s| s.code()).unwrap_or(255) as u32;
@@ -527,8 +552,9 @@ fn starten(
     })
 }
 
-/// Kanal bedienen, bis der Prozess endet und seine Ausgabe vollständig übertragen ist
-async fn bedienen(channel: Channel<Msg>, mut l: Lauf) {
+/// Kanal bedienen, bis der Prozess endet und seine Ausgabe vollständig übertragen ist; Daten in beide
+/// Richtungen halten die Verbindung offen (`zeit`, [`annahme::LEERLAUF`])
+async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
     let (mut lesen, schreiben) = channel.split();
     let mut ende: Option<u32> = None;
     let mut offen = l.stroeme;
@@ -542,6 +568,7 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf) {
         tokio::select! {
             m = lesen.wait() => match m {
                 Some(ChannelMsg::Data { data }) => {
+                    zeit.regt();
                     if let Some(e) = &l.ein {
                         let _ = e.send(data.to_vec());
                     }
@@ -569,8 +596,8 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf) {
                 }
             },
             e = l.rx.recv() => match e {
-                Some(Ereignis::Aus(d)) => { let _ = schreiben.data_bytes(d).await; }
-                Some(Ereignis::Err(d)) => { let _ = schreiben.extended_data_bytes(1, d).await; }
+                Some(Ereignis::Aus(d)) => { zeit.regt(); let _ = schreiben.data_bytes(d).await; }
+                Some(Ereignis::Err(d)) => { zeit.regt(); let _ = schreiben.extended_data_bytes(1, d).await; }
                 Some(Ereignis::Zu) => offen = offen.saturating_sub(1),
                 Some(Ereignis::Ende(c)) => {
                     ende = Some(c);
@@ -599,42 +626,6 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf) {
     let _ = schreiben.close().await;
 }
 
-/// SFTP über eine Brücke: so bekommt der Client am Ende einen Rückgabewert (scp prüft ihn)
-async fn sftp_bruecke(ch: Channel<Msg>, b: tokio::io::DuplexStream) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let (mut lesen, schreiben) = ch.split();
-    let (mut br, mut bw) = tokio::io::split(b);
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut ein_offen = true;
-    loop {
-        tokio::select! {
-            m = lesen.wait(), if ein_offen => match m {
-                Some(ChannelMsg::Data { data }) => {
-                    if bw.write_all(&data).await.is_err() {
-                        break;
-                    }
-                }
-                Some(ChannelMsg::Eof) | None => {
-                    ein_offen = false;
-                    let _ = bw.shutdown().await;
-                }
-                Some(_) => {}
-            },
-            n = br.read(&mut buf) => match n {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if schreiben.data_bytes(buf[..n].to_vec()).await.is_err() {
-                        return;
-                    }
-                }
-            },
-        }
-    }
-    let _ = schreiben.exit_status(0).await;
-    let _ = schreiben.eof().await;
-    let _ = schreiben.close().await;
-}
-
 async fn text_senden(channel: Channel<Msg>, text: String, code: u32) {
     let _ = channel
         .data_bytes(text.replace("\n", "\r\n").into_bytes())
@@ -646,28 +637,32 @@ async fn text_senden(channel: Channel<Msg>, text: String, code: u32) {
 
 // ------------------------------------------------------------------ SSH-Server
 
-#[derive(Clone)]
-struct Server;
+/// Das Heim der Sitzungen, beim Start des Dienstes vorbereitet (sonst `/`)
+static HEIM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-impl russh::server::Server for Server {
-    type Handler = Verbindung;
-    fn new_client(&mut self, adr: Option<std::net::SocketAddr>) -> Verbindung {
-        Verbindung {
-            adr: adr.map(|a| a.to_string()).unwrap_or_default(),
-            ..Default::default()
-        }
-    }
+fn heim() -> PathBuf {
+    HEIM.get().cloned().unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// Eine Verbindung ([`annahme::annehmen`])
 #[derive(Default)]
-struct Verbindung {
+pub(crate) struct Verbindung {
     adr: String,
+    zeit: annahme::Zeit,
     kanaele: Arc<Mutex<HashMap<ChannelId, Channel<Msg>>>>,
     pty: HashMap<ChannelId, Pty>,
     env: HashMap<String, String>,
 }
 
 impl Verbindung {
+    pub(crate) fn neu(adr: String, zeit: annahme::Zeit) -> Self {
+        Verbindung {
+            adr,
+            zeit,
+            ..Default::default()
+        }
+    }
+
     async fn nimm(&self, id: ChannelId) -> Option<Channel<Msg>> {
         self.kanaele.lock().await.remove(&id)
     }
@@ -694,6 +689,7 @@ impl russh::server::Handler for Verbindung {
         k: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         if schluessel_erlaubt(k.public_key) {
+            self.zeit.anmelden();
             log(&format!(
                 "angemeldet: {user} von {} ({})",
                 self.adr,
@@ -784,7 +780,7 @@ impl russh::server::Handler for Verbindung {
         let pty = self.pty.get(&id).cloned();
         match starten(Some(&cmd), pty.as_ref(), &self.env) {
             Ok(l) => {
-                tokio::spawn(bedienen(ch, l));
+                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
             }
             Err(e) => {
                 tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
@@ -811,7 +807,7 @@ impl russh::server::Handler for Verbindung {
         let _ = ch.data_bytes(gruss.into_bytes()).await;
         match starten(None, pty.as_ref(), &self.env) {
             Ok(l) => {
-                tokio::spawn(bedienen(ch, l));
+                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
             }
             Err(e) => {
                 tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
@@ -834,14 +830,19 @@ impl russh::server::Handler for Verbindung {
         };
         s.channel_success(id)?;
         log(&format!("sftp ({})", self.adr));
-        let home = if Path::new("/root").is_dir() {
-            "/root"
-        } else {
-            "/"
-        };
-        let (a, b) = tokio::io::duplex(512 * 1024);
-        russh_sftp::server::run(a, sftp::Sitzung::neu(home)).await;
-        tokio::spawn(sftp_bruecke(ch, b));
+        // ein eigener Prozess der Sitzung (ohne Rechte), nie der Dienst selbst
+        let exe = std::env::current_exe()?;
+        let heim = heim();
+        let mut c = sitzung::befehl(&exe.to_string_lossy(), &heim);
+        c.arg("sftp-server").arg(&heim);
+        match mit_rohren(c) {
+            Ok(l) => {
+                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
+            }
+            Err(e) => {
+                tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
+            }
+        }
         Ok(())
     }
 
@@ -859,7 +860,10 @@ impl russh::server::Handler for Verbindung {
         if matches!(host, "127.0.0.1" | "localhost" | "::1") && port == fernbild::PORT {
             reply.accept().await;
             log(&format!("fernbild ({})", self.adr));
-            tokio::spawn(fernbild::bedienen(ch.into_stream()));
+            tokio::spawn(fernbild::bedienen(annahme::Bewegt::neu(
+                ch.into_stream(),
+                self.zeit.clone(),
+            )));
             return Ok(());
         }
         // nur Dienste auf dem Gerät selbst (Sprachmodell, Web-Verwaltung …) – kein Sprungbrett ins Netz
@@ -874,8 +878,9 @@ impl russh::server::Handler for Verbindung {
             Ok(mut tcp) => {
                 reply.accept().await;
                 log(&format!("weiterleitung ({}) → {ziel}", self.adr));
+                let zeit = self.zeit.clone();
                 tokio::spawn(async move {
-                    let mut st = ch.into_stream();
+                    let mut st = annahme::Bewegt::neu(ch.into_stream(), zeit);
                     let _ = tokio::io::copy_bidirectional(&mut st, &mut tcp).await;
                 });
             }
@@ -895,21 +900,23 @@ impl russh::server::Handler for Verbindung {
 
 // ------------------------------------------------------------------ Befehlszeile
 
+/// Stand für die Einstellungen (liest nur: erzeugt keinen Wirtsschlüssel)
 fn status() -> String {
-    let k = wirtsschluessel()
-        .ok()
+    let k = wirtsschluessel_lesen()
         .map(|k| k.public_key().fingerprint(HashAlg::Sha256).to_string())
         .unwrap_or_else(|| "?".into());
+    let o = Orte::system();
     format!(
         "entwickler-ssh: {}\nport: {}\nwirtsschlüssel: {}\nerlaubte schlüssel: {}\nordner: {}\n",
         if eingeschaltet() { "an" } else { "aus" },
         port(),
         k,
         erlaubte_schluessel().len(),
-        dir().display()
+        o.mangel().unwrap_or_else(|| o.dir.display().to_string())
     )
 }
 
+/// Erlaubt einen Schlüssel: nur in den Ordner seines einen Besitzers (eine Sitzung kann es nicht)
 fn schluessel_hinzu(z: &str) -> anyhow::Result<()> {
     let k = PublicKey::from_openssh(z.trim())
         .map_err(|e| anyhow::anyhow!("kein gültiger öffentlicher Schlüssel: {e}"))?;
@@ -917,16 +924,20 @@ fn schluessel_hinzu(z: &str) -> anyhow::Result<()> {
         println!("schon erlaubt: {}", k.fingerprint(HashAlg::Sha256));
         return Ok(());
     }
-    std::fs::create_dir_all(dir())?;
-    let p = dir().join("authorized_keys");
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&p)?;
-    writeln!(f, "{}", k.to_openssh()?)?;
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+    Orte::system().hinzu(&k)?;
     println!("erlaubt: {}", k.fingerprint(HashAlg::Sha256));
+    Ok(())
+}
+
+/// `ultar-sshd aus`: am Ordner, sonst (aus einer Sitzung, die ihn nicht erreicht) beim Dienst angefragt
+fn ausschalten() -> anyhow::Result<()> {
+    match Orte::system().schalten(false) {
+        Ok(()) => println!("Entwickler-Zugang aus; offene Sitzungen enden in wenigen Sekunden."),
+        Err(_) => {
+            sitzung::aus_anfragen()?;
+            println!("Entwickler-Zugang aus (beim Dienst angefragt); offene Sitzungen enden in wenigen Sekunden.");
+        }
+    }
     Ok(())
 }
 
@@ -938,21 +949,18 @@ fn main() -> anyhow::Result<()> {
             return Ok(());
         }
         Some("an") => {
-            std::fs::create_dir_all(dir())?;
-            let _ = std::fs::remove_file(dir().join("aus"));
-            std::fs::write(dir().join("an"), b"")?;
+            Orte::system().schalten(true)?;
             println!(
                 "Entwickler-Zugang an (Port {}); wirksam nach wenigen Sekunden (Stand: ultar-sshd status).",
                 port()
             );
             return Ok(());
         }
-        Some("aus") => {
-            let _ = std::fs::remove_file(dir().join("an"));
-            std::fs::create_dir_all(dir())?;
-            std::fs::write(dir().join("aus"), b"")?;
-            println!("Entwickler-Zugang aus; offene Sitzungen enden in wenigen Sekunden.");
-            return Ok(());
+        Some("aus") => return ausschalten(),
+        Some("sftp-server") => {
+            // der SFTP-Teil einer Sitzung, als ihr eigener Prozess (subsystem_request)
+            sftp::stdio(a.get(1).map_or("/", String::as_str))?;
+            std::process::exit(0);
         }
         Some("schluessel") => {
             let z = a[1..].join(" ");
@@ -1011,6 +1019,26 @@ fn main() -> anyhow::Result<()> {
         }
         _ => {}
     }
+    dienen(&a)
+}
+
+/// Der Dienst: hält nur seine Rechte, bereitet das Heim der Sitzungen vor, wartet auf den Schalter und
+/// nimmt dann Verbindungen an.
+fn dienen(a: &[String]) -> anyhow::Result<()> {
+    match sitzung::dienst_rechte() {
+        Ok(t) => log(&t),
+        Err(e) => anyhow::bail!(e),
+    }
+    let heim = sitzung::heim_vorbereiten().unwrap_or_else(|e| {
+        log(&format!("Heim der Sitzungen: {e}; Sitzungen beginnen in /"));
+        PathBuf::from("/")
+    });
+    let _ = sitzung::aus_angefragt(&heim);
+    let _ = HEIM.set(heim.clone());
+    let n = sitzung::alle_beenden();
+    if n > 0 {
+        log(&format!("{n} Prozesse alter Sitzungen beendet"));
+    }
     let immer = a.iter().any(|x| x == "--immer");
     let port = a
         .iter()
@@ -1037,42 +1065,40 @@ fn main() -> anyhow::Result<()> {
         .enable_all()
         .build()?;
     rt.block_on(async move {
-        let cfg = russh::server::Config {
-            keys: vec![key],
-            methods: russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]),
-            auth_rejection_time: Duration::from_secs(2),
-            auth_rejection_time_initial: Some(Duration::from_millis(0)),
-            inactivity_timeout: None,
-            keepalive_interval: Some(Duration::from_secs(30)),
-            server_id: russh::SshId::Standard("SSH-2.0-UltarOS_Entwickler".into()),
-            ..Default::default()
-        };
-        let mut s = Server;
-        let dienst = s.run_on_address(Arc::new(cfg), ("0.0.0.0", port));
+        let id = russh::SshId::Standard("SSH-2.0-UltarOS_Entwickler".into());
+        let dienst = annahme::annehmen(Arc::new(annahme::config(key, id)), port);
         if immer {
             return dienst.await;
         }
-        // zugeschaltet (`aus`, Schlüssel entfernt): Port und alle Sitzungen schließen – erst wenn
-        // zwei Takte hintereinander zu sind, so dass die Sitzung, die `ultar-sshd aus` ausführt,
-        // ihre Antwort noch bekommt (sonst traf der Takt sie manchmal mitten in der Ausgabe)
-        let waechter = async {
-            let mut zu = false;
-            loop {
-                tokio::time::sleep(PRUEFTAKT).await;
-                let jetzt_zu = !aktiv();
-                if jetzt_zu && zu {
-                    melde_zu();
-                    std::process::exit(EXIT_ZU);
-                }
-                zu = jetzt_zu;
-            }
-        };
         tokio::select! {
             r = dienst => r,
-            _ = waechter => Ok(()),
+            _ = waechter(heim) => Ok(()),
         }
     })?;
     Ok(())
+}
+
+/// Zugeschaltet (`aus`, auch aus einer Sitzung angefragt; Schlüssel entfernt): Port und alle Sitzungen
+/// schließen – erst wenn zwei Takte hintereinander zu sind, so dass die Sitzung, die `ultar-sshd aus`
+/// ausführt, ihre Antwort noch bekommt (sonst traf der Takt sie manchmal mitten in der Ausgabe).
+async fn waechter(heim: PathBuf) {
+    let mut zu = false;
+    loop {
+        tokio::time::sleep(PRUEFTAKT).await;
+        if sitzung::aus_angefragt(&heim) {
+            log("aus, aus einer Sitzung angefragt");
+            if let Err(e) = Orte::system().schalten(false) {
+                log(&format!("ausschalten: {e}"));
+            }
+        }
+        let jetzt_zu = !aktiv();
+        if jetzt_zu && zu {
+            melde_zu();
+            sitzung::alle_beenden();
+            std::process::exit(EXIT_ZU);
+        }
+        zu = jetzt_zu;
+    }
 }
 
 #[cfg(test)]
@@ -1095,6 +1121,9 @@ mod tests {
     fn schluessel_pruefen() {
         let t = std::env::temp_dir().join(format!("ussh-{}", std::process::id()));
         std::fs::create_dir_all(&t).unwrap();
+        // the folder counts only closed to others (orte.rs)
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o700)).unwrap();
         std::env::set_var("ULTAR_ENTWICKLER_DIR", &t);
         let k = PrivateKey::from(Ed25519Keypair::from_seed(&[7u8; 32]));
         let fremd = PrivateKey::from(Ed25519Keypair::from_seed(&[8u8; 32]));
@@ -1110,6 +1139,7 @@ mod tests {
             w2.public_key().key_data(),
             "Wirtsschlüssel bleibt gleich"
         );
+        assert!(t.join(WIRT).exists(), "im Ordner abgelegt");
         // an/aus: „aus“ gewinnt auch gegen /etc/ultar/entwickler; offen nur mit Schlüssel
         std::fs::write(t.join("an"), b"").unwrap();
         assert!(eingeschaltet());

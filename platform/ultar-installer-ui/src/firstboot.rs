@@ -173,6 +173,8 @@ pub struct Extras {
     pub install_dir: PathBuf,
     /// Developer access directory: the installer's SSH key goes into its `authorized_keys`.
     pub developer_dir: PathBuf,
+    /// Its one owner (`ultar-sshd`'s switch, 850); `None` leaves the caller as owner (tests).
+    pub developer_owner: Option<u32>,
 }
 
 /// Applies the record on `bootctl` (a file or the raw partition node): the account goes to
@@ -219,7 +221,9 @@ pub fn apply_all(
     if let Some(x) = extras {
         apply_settings(&answers, &x.settings_dir, &x.settings_user, &mut report);
         apply_selection(&answers, &x.install_dir, &mut report);
-        report.ssh_key = crate::firstboot_ssh::apply_ssh_key(&answers, &x.developer_dir);
+        let (dir, owner) = (&x.developer_dir, x.developer_owner);
+        report.ssh_key = crate::firstboot_ssh::apply_ssh_key(&answers, dir, owner);
+        report.ssh_on = crate::firstboot_ssh::apply_switch(&answers, report.ssh_key, dir, owner);
     }
     dev.seek(SeekFrom::Start(OFFSET as u64))
         .map_err(io("seek"))?;
@@ -334,6 +338,7 @@ mod tests {
             settings_user: "default".into(),
             install_dir: d.join("install"),
             developer_dir: d.join("entwickler"),
+            developer_owner: None,
         };
         let (outcome, report) = apply_all(&ctl, &d.join("auth"), None, Some(&extras)).unwrap();
         assert_eq!(outcome, Outcome::Created("anas".into()));

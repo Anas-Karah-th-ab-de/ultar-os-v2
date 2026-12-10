@@ -76,6 +76,10 @@ seatd = 848
 # administrator confirmed exactly that change in the system dialog. Not the root process that
 # serves the sessions. With it the bus daemon is in 35 groups.
 sshd = 850
+# The developer access's sessions (ultar-sshd, SECURITY-AUDIT S-03): shell, commands and SFTP of every
+# SSH session run as this user, in no other group, without kernel rights, in their own home
+# /data/ultar/entwickler-heim. The folder of 850 with the key list is closed to them.
+entwickler = 851
 nobody = 65534
 
 [groups]

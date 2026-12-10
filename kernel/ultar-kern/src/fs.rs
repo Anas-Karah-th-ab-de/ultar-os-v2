@@ -751,11 +751,26 @@ pub fn open(path: &str) -> Option<Node> {
 }
 
 /// Developer access is on: switched on (`/etc/ultar/entwickler` of a developer image, or
-/// `/data/ultar/entwickler/an` from the developer setting) and not switched off (`…/aus`). Every
-/// developer switch (`kern-schreiben`, `wlan-start`, `wlan-40mhz`, packages from another disk)
-/// counts only with it - a stray file alone opens nothing.
+/// `/data/ultar/entwickler/an` from the developer setting, in the sealed folder) and not switched off
+/// (`…/aus`, wherever it lies: off is always safe). Every developer switch (`kern-schreiben`,
+/// `wlan-start`, `wlan-40mhz`, packages from another disk) counts only with it - a stray file alone
+/// opens nothing.
 pub fn developer() -> bool {
-    stat("/data/ultar/entwickler/aus").is_none() && (stat("/etc/ultar/entwickler").is_some() || stat("/data/ultar/entwickler/an").is_some())
+    stat("/data/ultar/entwickler/aus").is_none() && (stat("/etc/ultar/entwickler").is_some() || (stat("/data/ultar/entwickler/an").is_some() && developer_dir_sealed()))
+}
+
+/// The developer folder on the data partition.
+pub const DEVELOPER_DIR: &str = "/data/ultar/entwickler";
+/// Its one owner: the user of the developer access's switch (`sshd`, `rootfs/etc/ultar/ids.toml`), as
+/// `ultar-firstboot`, `ultar-sshd` and the service file `sshd.toml` set it (SECURITY-AUDIT S-03).
+pub const DEVELOPER_OWNER: u32 = 850;
+
+/// The developer folder counts only as a real folder (no link) of [`DEVELOPER_OWNER`] that nobody
+/// else may enter (no group or other bits, `0700`): its files switch developer access on, give the
+/// port and open the kernel partition, so a folder another user could write would let that user
+/// switch it on. Otherwise its files count as absent.
+pub fn developer_dir_sealed() -> bool {
+    crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
 }
 
 /// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the

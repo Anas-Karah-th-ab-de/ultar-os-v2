@@ -825,9 +825,10 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 }
 
 /// Dienst im Hintergrund starten (z. B. Entwickler-Zugang ultar-sshd): läuft neben Konsole und Oberfläche weiter;
-/// `run_all` wartet nicht auf ihn und seine Nachkommen.
-pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
-    let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, Rights::ALL)?;
+/// `run_all` wartet nicht auf ihn und seine Nachkommen. `rights`: what it may do (the developer access
+/// gets `Rights::DEVELOPER`, not every right).
+pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights) -> Result<u64, String> {
+    let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights)?;
     HINTERGRUND.lock().push(pid);
     Ok(pid)
 }

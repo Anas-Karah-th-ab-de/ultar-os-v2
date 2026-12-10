@@ -3,7 +3,7 @@
 //! ```text
 //! ultar-firstboot --bootctl PATH [--auth-dir DIR] [--owner UID]
 //!                 [--settings-dir DIR] [--settings-user NAME] [--install-dir DIR]
-//!                 [--developer-dir DIR]
+//!                 [--developer-dir DIR] [--developer-owner UID]
 //!                                                                  apply the record once
 //! ultar-firstboot --list [--auth-dir DIR]                          print the accounts
 //! ```
@@ -12,7 +12,9 @@
 //! keyboard, time zone, accessibility, device name) go into the settings service's store
 //! (`user-<--settings-user, default "default">.toml` / `system.toml`) and edition and
 //! components into `<--install-dir, default /data/ultar/install>/selection.toml`, the SSH key of
-//! the PC into `<--developer-dir, default /data/ultar/entwickler>/authorized_keys`. Lines go to standard error
+//! the PC into `<--developer-dir, default /data/ultar/entwickler>/authorized_keys`, owned by
+//! `--developer-owner` (default 850, the one owner `ultar-sshd` and the kernel accept); the server
+//! edition with a key also gets the switch `an` there. Lines go to standard error
 //! (`[firstboot] …`, never a hash). Exit status: 0 done or nothing to do, 1 failure, 2 usage.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -51,17 +53,18 @@ fn list_accounts(auth: &std::path::Path) -> ExitCode {
 /// One line of what part 2 did (key names only, never a value).
 fn report_settings(r: &SettingsReport) {
     say!(
-        "[firstboot] settings stored={} kept={} refused=[{}] damaged=[{}] selection={} ssh_key={:?}",
+        "[firstboot] settings stored={} kept={} refused=[{}] damaged=[{}] selection={} ssh_key={:?} ssh_on={}",
         r.stored.len(),
         r.kept.len(),
         r.refused.join(","),
         r.damaged.join(","),
         r.selection,
-        r.ssh_key
+        r.ssh_key,
+        r.ssh_on
     );
 }
 
-const USAGE: &str = "[firstboot] usage: ultar-firstboot --bootctl PATH [--auth-dir DIR] [--owner UID] [--settings-dir DIR] [--settings-user NAME] [--install-dir DIR] [--developer-dir DIR] | --list";
+const USAGE: &str = "[firstboot] usage: ultar-firstboot --bootctl PATH [--auth-dir DIR] [--owner UID] [--settings-dir DIR] [--settings-user NAME] [--install-dir DIR] [--developer-dir DIR] [--developer-owner UID] | --list";
 
 /// The command line.
 struct Args {
@@ -73,6 +76,7 @@ struct Args {
     settings_user: String,
     install: PathBuf,
     developer: PathBuf,
+    developer_owner: u32,
 }
 
 /// Reads the command line; `None` on a usage error.
@@ -86,6 +90,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
         settings_user: String::from("default"),
         install: PathBuf::from("/data/ultar/install"),
         developer: PathBuf::from("/data/ultar/entwickler"),
+        developer_owner: ultar_installer_ui::firstboot_ssh::OWNER,
     };
     while let Some(a) = args.next() {
         if a == "--list" {
@@ -101,6 +106,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
             "--settings-user" => out.settings_user = value,
             "--install-dir" => out.install = value.into(),
             "--developer-dir" => out.developer = value.into(),
+            "--developer-owner" => out.developer_owner = value.parse::<u32>().ok()?,
             _ => return None,
         }
     }
@@ -124,6 +130,7 @@ fn main() -> ExitCode {
         settings_user: args.settings_user,
         install_dir: args.install,
         developer_dir: args.developer,
+        developer_owner: Some(args.developer_owner),
     });
     let result = apply_all(&bootctl, &args.auth, args.owner, extras.as_ref());
     match result {

@@ -7,11 +7,14 @@
 #   c) scp of a 1 MiB random file up and back, sha256 equal;  d) sftp `ls`;
 #   e) a different key is rejected;  f) password auth is rejected;
 #   g) three connections one after another and two at the same time work;
-#   i) who the access is: listener and sessions are root with every kernel right (the developer's root shell,
-#      listed in system/core/ultar-init/tests/kernel_started.rs);
-#   j) the switch decides: a disk with program and key but no switch starts nothing and answers on no port (what
-#      a shipped system is); a disk switched on like a device (/data/ultar/entwickler/an, key in authorized_keys
-#      there) is reachable.
+#   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is root with Rights::DEVELOPER only (308:
+#      kill_any, set_id, file_admin), a session is user 851 without any kernel right, the port is open only for
+#      the listener's user (offen tcp 2222 nutzer 0) – listed in system/core/ultar-init/tests/kernel_started.rs;
+#   k) a session cannot reach the key list: the folder of 850 is closed to it, the image's list is not writable,
+#      `ultar-sshd schluessel` and an sftp put into the folder fail, a foreign key stays rejected;
+#   j) the switch decides: a disk with program and key but no switch starts nothing, opens no firewall port and
+#      answers on no port (what a shipped system is); a disk switched on like a device (/data/ultar/entwickler/an
+#      in the folder of 850, key in authorized_keys there) is reachable, as user 851.
 # KERNPASSTHROUGH=1 / VIRTIO=0 / SHUTDOWN=0 as in other e2e tests. Verdict line: "SSH: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -168,18 +171,48 @@ else
   fi
 fi
 
-# i) who the access is. The kernel starts it as root with every right, in the system group; a session is the
-#    same. This is the documented state (kernel_started.rs): a change here must change the list.
-"${SSH[@]}" 'cat /proc/self/status; cat /proc/ultar/rechte' > "$WORK/wer.out" 2>/dev/null || true
-if grep -qP '^Uid:\t0\t0\t0\t0$' "$WORK/wer.out" && grep -qP '^UltarRights:\t1ffff$' "$WORK/wer.out"; then
-  ok "a session is root with every kernel right (Uid 0, UltarRights 1ffff)"
+# i) who the access is. The kernel starts the listener as root with Rights::DEVELOPER only (308), in the system
+#    group; every session is user 851 without groups and without any kernel right. This is the documented
+#    state (kernel_started.rs): a change here must change the list.
+"${SSH[@]}" 'cat /proc/self/status; id -u; id -G; cat /proc/ultar/rechte; cat /proc/ultar/firewall' > "$WORK/wer.out" 2>/dev/null || true
+if grep -qP '^Uid:\t851\t851\t851\t851$' "$WORK/wer.out" && grep -qP '^UltarRights:\t00000$' "$WORK/wer.out" \
+   && grep -qx '851' "$WORK/wer.out"; then
+  ok "a session is user 851 without any kernel right (Uid 851, UltarRights 00000, id -u 851)"
 else
-  bad "identity of a session ($(grep -aE 'Uid|UltarRights' "$WORK/wer.out" | tr '\n\t' '  '))"
+  bad "identity of a session ($(grep -aE 'Uid|Gid|UltarRights|^[0-9 ]+$' "$WORK/wer.out" | head -4 | tr '\n\t' '  '))"
 fi
-if grep -qE '^ *[0-9]+ +0 +0 +1ffff +1 +- +ultar-sshd$' "$WORK/wer.out"; then
-  ok "the listener is root with every kernel right in the system group, no syscall filter ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
+if grep -qE '^ *[0-9]+ +0 +0 +308 +1 +- +ultar-sshd$' "$WORK/wer.out"; then
+  ok "the listener is root with kill_any, set_id, file_admin only (308) in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
 else
   bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
+fi
+if grep -qx 'offen tcp 2222 nutzer 0' "$WORK/wer.out"; then
+  ok "the port is open for the listener's user only (offen tcp 2222 nutzer 0)"
+else
+  bad "firewall rule of the access ($(grep -a '2222' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
+fi
+
+# k) a session cannot reach the key list (no key that outlives it): the folder of 850 is closed, the image's
+#    list is not writable, `ultar-sshd schluessel` fails, an sftp put into the folder fails
+"${SSH[@]}" "ls /data/ultar/entwickler; echo rc-ls=\$?; echo boese >> /data/ultar/entwickler/authorized_keys; echo rc-liste=\$?; \
+  echo boese >> /etc/ultar/entwickler.keys; echo rc-abbild=\$?; ultar-sshd schluessel '$(cat "$FREMD.pub")'; echo rc-schluessel=\$?" \
+  > "$WORK/liste.out" 2>&1 || true
+printf 'put %s /data/ultar/entwickler/authorized_keys\n' "$FREMD.pub" > "$WORK/put.batch"
+sftp_put=0
+sftp -b "$WORK/put.batch" -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR root@127.0.0.1 >/dev/null 2>&1 && sftp_put=1
+if grep -q 'rc-ls=[1-9]' "$WORK/liste.out" && grep -q 'rc-liste=[1-9]' "$WORK/liste.out" \
+   && grep -q 'rc-abbild=[1-9]' "$WORK/liste.out" && grep -q 'rc-schluessel=[1-9]' "$WORK/liste.out" && [ "$sftp_put" = 0 ]; then
+  ok "a session cannot read or change the key list (folder, image list, ultar-sshd schluessel, sftp put refused)"
+else
+  bad "key list reachable from a session ($(grep -a 'rc-' "$WORK/liste.out" | tr '\n' ' ') sftp_put=$sftp_put)"
+fi
+if ssh -p "$PORT" -i "$FREMD" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+     -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR \
+     root@127.0.0.1 'true' >/dev/null 2>&1; then
+  bad "the foreign key got in after a session tried to add it"
+else
+  ok "the foreign key stays rejected after a session tried to add it"
 fi
 
 # g) three connections one after another and two at the same time
@@ -255,6 +288,11 @@ if up "$WORK/ohne.log"; then
   else
     ok "no switch (program and key on the disk): the kernel does not start ultar-sshd"
   fi
+  if grep -aqE '\[firewall\] offen tcp 2222' "$WORK/ohne.log"; then
+    bad "no switch: the firewall opened port 2222 ($(grep -ao '\[firewall\] offen tcp 2222.*' "$WORK/ohne.log" | head -1))"
+  else
+    ok "no switch: the firewall keeps port 2222 closed"
+  fi
   b="$(banner)"
   if [ -z "$b" ] && ! "${SSH[@]}" -o ConnectTimeout=3 'true' 2>/dev/null; then
     ok "no switch: port 2222 answers nothing, no session"
@@ -275,8 +313,8 @@ for _ in $(seq 1 300); do
   kill -0 "$QEMU" 2>/dev/null || break
   sleep 1
 done
-if [ "$reached" = 1 ] && "${SSH[@]}" 'id -u' 2>/dev/null | grep -qx 0 && banner | grep -q '^SSH-2.0-UltarOS'; then
-  ok "switched on like a device (/data/ultar/entwickler/an, key in authorized_keys): reachable, command runs"
+if [ "$reached" = 1 ] && "${SSH[@]}" 'id -u' 2>/dev/null | grep -qx 851 && banner | grep -q '^SSH-2.0-UltarOS'; then
+  ok "switched on like a device (/data/ultar/entwickler/an in the folder of 850, key in authorized_keys): reachable, session as 851"
 else
   bad "switched on through /data/ultar/entwickler/an: not reachable"; tail -20 "$WORK/daten.log"
 fi

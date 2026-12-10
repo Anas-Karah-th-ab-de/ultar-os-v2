@@ -59,6 +59,8 @@ pub struct SettingsReport {
     pub selection: bool,
     /// What happened to the installer's SSH key ([`crate::firstboot_ssh`]).
     pub ssh_key: crate::firstboot_ssh::SshKey,
+    /// Whether the developer access was switched on (server edition with a key).
+    pub ssh_on: bool,
 }
 
 /// The settings the answers ask for, in a fixed order (keys of the seed schema).

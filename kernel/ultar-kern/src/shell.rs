@@ -96,21 +96,27 @@ pub fn leerlauf() {
 
 /// Entwickler-Zugang (SSH) starten, wenn eingeschaltet und vorhanden: `/etc/ultar/entwickler` oder
 /// `/data/ultar/entwickler/an` (`…/aus` schaltet ab); Port aus `/data/ultar/entwickler/port` (Standard 2222). Öffnet nur diesen Port.
+/// The program runs as root with `Rights::DEVELOPER` only; it starts every session as a user of its own
+/// without any right (SECURITY-AUDIT S-03, `system/services/ultar-sshd/src/sitzung.rs`).
 pub fn entwickler_starten() {
     let an = crate::fs::developer();
     let Some(prog) = ["/usr/bin/ultar-sshd", "/boot/efi/bin/ultar-sshd"].iter().find(|p| matches!(crate::fs::stat(p), Some((0, _)))) else { return };
     if !an {
         return;
     }
+    // the port file counts only in the sealed folder, like the switch
     let port: u16 = crate::fs::read_all("/data/ultar/entwickler/port")
+        .filter(|_| crate::fs::developer_dir_sealed())
         .and_then(|d| core::str::from_utf8(&d).ok().and_then(|s| s.trim().parse().ok()))
         .unwrap_or(2222);
-    let _ = crate::firewall::befehl(&alloc::format!("offen {port}"));
+    // open only for sockets of the listener's user (root, as started here): a program of another user
+    // cannot take the port, and with the listener gone the port stays closed
+    let _ = crate::firewall::befehl(&alloc::format!("offen {port} nutzer 0"));
     let envp: alloc::vec::Vec<String> = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "USER=root", "TERM=linux", "LANG=C.UTF-8", "ULTAR_KERN=1"]
         .iter()
         .map(|s| String::from(*s))
         .collect();
-    match crate::proc::spawn_hintergrund(prog, alloc::vec![String::from("ultar-sshd")], envp) {
+    match crate::proc::spawn_hintergrund(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER) {
         Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid}"),
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }

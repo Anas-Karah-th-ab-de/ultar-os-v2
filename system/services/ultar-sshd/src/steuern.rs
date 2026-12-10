@@ -59,10 +59,29 @@ pub fn bildschirm() -> Result<String, String> {
 fn fest_ablegen(antwort: &str, ziel: &str) -> Result<String, String> {
     let quelle = antwort.split_whitespace().next().unwrap_or_default();
     if quelle != ziel {
-        std::fs::copy(quelle, ziel).map_err(|e| format!("{ziel}: {e}"))?;
+        let b = std::fs::read(quelle).map_err(|e| format!("{quelle}: {e}"))?;
+        fest_schreiben(ziel, &b)?;
     }
     let (w, h) = png_groesse(ziel).ok_or_else(|| format!("{ziel}: kein PNG"))?;
     Ok(format!("{ziel} {w}x{h}\n"))
+}
+
+/// Writes `b` to the fixed place `ziel` in the shared `/tmp`, where sessions (another user) may put
+/// anything: an entry there – a link as well – is removed first, the new file is created exclusively
+/// (`O_EXCL` follows no link; `0644`, sessions read it). Never through a link into another file.
+fn fest_schreiben(ziel: &str, b: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    match std::fs::remove_file(ziel) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{ziel}: {e}")),
+        _ => {}
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(ziel)
+        .and_then(|mut f| f.write_all(b))
+        .map_err(|e| format!("{ziel}: {e}"))
 }
 
 /// Oberfläche (SIGUSR1 → /data/ultar/screen.png), sonst Bildspeicher /dev/fb0
@@ -122,7 +141,7 @@ pub fn fb_png() -> Result<(Vec<u8>, u32, u32), String> {
 
 fn fb_foto() -> Result<String, String> {
     let (b, w, h) = fb_png()?;
-    std::fs::write(FOTO_FEST, b).map_err(|e| e.to_string())?;
+    fest_schreiben(FOTO_FEST, &b)?;
     Ok(format!("{FOTO_FEST} {w}x{h}\n"))
 }
 
@@ -406,6 +425,25 @@ pub(crate) fn ev_rollen(u: f32, v: f32, schritte: &[(u16, i32)]) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foto_nie_durch_eine_verknuepfung() {
+        let d = std::env::temp_dir().join(format!("ultar-sshd-foto-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let opfer = d.join("opfer");
+        std::fs::write(&opfer, b"bleibt").unwrap();
+        let ziel = d.join("bildschirm.png");
+        std::os::unix::fs::symlink(&opfer, &ziel).unwrap();
+        let ziel = ziel.to_str().unwrap();
+        fest_schreiben(ziel, b"neu").unwrap();
+        assert_eq!(std::fs::read(&opfer).unwrap(), b"bleibt");
+        assert_eq!(std::fs::read(ziel).unwrap(), b"neu");
+        assert!(!std::fs::symlink_metadata(ziel)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn fernsteuerung_nur_mit_schalter() {

@@ -134,7 +134,7 @@ pub fn starten() {
         .map(|s| String::from(*s))
         .collect();
     let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(LOOP)];
-    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp) {
+    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp, crate::isolation::rights::Rights::ALL) {
         crate::kprintln!("[ferntest] no record loop: {e}");
     }
 }

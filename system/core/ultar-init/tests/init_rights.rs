@@ -159,8 +159,8 @@ fn the_kernel_starts_init_with_exactly_this_set() {
         init_mask(),
         "Rights::INIT differs from INIT_RIGHTS"
     );
-    // PID 1 gets it; the console, the self test and the developer access keep every right
-    // (tests/kernel_started.rs)
+    // PID 1 gets it; the console and the self test keep every right, the developer access starts
+    // with Rights::DEVELOPER (tests/kernel_started.rs)
     let proc = kernel("proc.rs");
     let init_start = proc
         .split("pub fn spawn_init(")

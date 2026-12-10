@@ -9,6 +9,9 @@
 # Needs on the machine: developer SSH on, the file /data/ultar/entwickler/kern-schreiben (this script
 # creates it) and a kernel that knows both (from commit "s3dev" on). Safety nets stay: the hardware
 # watchdog restarts a hanging kernel, and the firmware then starts its first boot entry.
+# Since SECURITY-AUDIT S-03 (plan 5.1) an SSH session is user 851 without kernel rights: it can neither
+# create kern-schreiben in the folder of 850, write the kernel partition nor restart the machine, so this
+# loop stops at its first write. Write the kernel at the machine's console or through a signed update.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 HOST=${HOST:-192.168.100.70}; PORT=${PORT:-2222}; KEY=${KEY:-/root/s3ssh/vmkey}

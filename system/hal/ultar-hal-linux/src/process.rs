@@ -97,6 +97,95 @@ pub fn child_isolate(
     Ok(())
 }
 
+/// `prctl` option of the Ultar kernel: the caller's rights as a bit mask
+/// (`kernel/ultar-kern/src/isolation/calls.rs`); other kernels answer `EINVAL`.
+const PR_ULTAR_RIGHTS_GET: libc::c_int = 0x554c_5200;
+/// `prctl` option of the Ultar kernel: drop the rights of the mask (rights only shrink).
+const PR_ULTAR_RIGHTS_DROP: libc::c_int = 0x554c_5201;
+
+/// Drops every Ultar kernel right but those in `keep` and reads back what is left: `None` on a
+/// kernel without such rights. Only raw `prctl` calls with integers: safe between `fork` and
+/// `exec` as well.
+fn drop_rights_but(keep: u64) -> Option<u64> {
+    let none: libc::c_ulong = 0;
+    // SAFETY: both options take integers only (the mask by value) and touch no memory.
+    let left = unsafe {
+        libc::prctl(
+            PR_ULTAR_RIGHTS_DROP,
+            !keep as libc::c_ulong,
+            none,
+            none,
+            none,
+        );
+        libc::prctl(PR_ULTAR_RIGHTS_GET, none, none, none, none)
+    };
+    u64::try_from(left).ok()
+}
+
+/// Keeps only the Ultar kernel rights in `keep` for this process: every other right is dropped
+/// (`PR_ULTAR_RIGHTS_DROP`, there is no way back) and the rest is read back. `Ok(None)`: the
+/// kernel has no such rights (Linux). An error when a right outside `keep` is still held.
+pub fn keep_rights(keep: u64) -> io::Result<Option<u64>> {
+    match drop_rights_but(keep) {
+        Some(left) if left & !keep != 0 => Err(Errno::PERM.into()),
+        left => Ok(left),
+    }
+}
+
+/// Confines the child of `command` between `fork` and `exec`, after the ids of
+/// `CommandExt::uid`/`gid` were set: with `uid`, its real and effective user id must be `uid`;
+/// it keeps only the Ultar kernel rights in `keep` (read back: a right left over fails the start
+/// with `EPERM`), gets `no_new_privs` (no set-user-id program gives it more) and `SIGKILL` when
+/// its parent ends. Any failure makes `spawn` fail; nothing runs half-confined.
+pub fn child_confine(command: &mut std::process::Command, uid: Option<u32>, keep: u64) {
+    use std::os::unix::process::CommandExt;
+    let refused = || io::Error::from_raw_os_error(libc::EPERM);
+    let hook = move || {
+        if let Some(uid) = uid {
+            // SAFETY: `getuid` and `geteuid` take no argument and touch no memory.
+            if unsafe { libc::getuid() != uid || libc::geteuid() != uid } {
+                return Err(refused());
+            }
+        }
+        if drop_rights_but(keep).is_some_and(|left| left & !keep != 0) {
+            return Err(refused());
+        }
+        let (on, kill): (libc::c_ulong, libc::c_ulong) = (1, libc::SIGKILL as libc::c_ulong);
+        let none: libc::c_ulong = 0;
+        // SAFETY: both options take integers only and touch no memory.
+        let failed = unsafe {
+            libc::prctl(libc::PR_SET_NO_NEW_PRIVS, on, none, none, none) != 0
+                || libc::prctl(libc::PR_SET_PDEATHSIG, kill, none, none, none) != 0
+        };
+        if failed {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    };
+    // SAFETY: the hook runs in the child after `fork`; it only makes the integer system calls
+    // above (`getuid`, `geteuid`, `prctl`), neither allocates nor takes a lock.
+    unsafe { command.pre_exec(hook) };
+}
+
+/// The processes (ids) that run as user `uid`: real, effective, saved or file system user id
+/// (`Uid:` of `/proc/<pid>/status`). Unreadable entries are left out.
+pub fn processes_of(uid: u32) -> Vec<i32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
+            let status = std::fs::read_to_string(entry.path().join("status")).ok()?;
+            let ids = status.lines().find_map(|l| l.strip_prefix("Uid:"))?;
+            ids.split_whitespace()
+                .any(|id| id.parse() == Ok(uid))
+                .then_some(pid)
+        })
+        .collect()
+}
+
 /// Number of threads of this process (`Threads:` in `/proc/self/status`).
 fn thread_count() -> io::Result<usize> {
     let status = std::fs::read_to_string("/proc/self/status")?;
@@ -312,6 +401,33 @@ mod tests {
         let mut c = std::process::Command::new("true");
         let e = child_isolate(&mut c, ns, 0, Some(std::path::Path::new("a\0b"))).unwrap_err();
         assert_eq!(e.raw_os_error(), Some(libc::EINVAL));
+    }
+
+    #[test]
+    fn keep_rights_on_linux_has_no_rights_to_keep() {
+        // Linux does not know the Ultar options: nothing is held, nothing is refused.
+        assert_eq!(keep_rights(0).unwrap(), None);
+    }
+
+    #[test]
+    fn child_confine_gives_no_new_privs_and_checks_the_user() {
+        let mut c = std::process::Command::new("cat");
+        c.arg("/proc/self/status");
+        child_confine(&mut c, None, 0);
+        let out = c.output().unwrap();
+        assert!(out.status.success());
+        let status = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(status.lines().any(|l| l == "NoNewPrivs:\t1"), "{status}");
+        // a user the child does not have: refused before `exec`
+        let mut c = std::process::Command::new("true");
+        child_confine(&mut c, Some(effective_uid().wrapping_add(1)), 0);
+        assert_eq!(c.status().unwrap_err().raw_os_error(), Some(libc::EPERM));
+    }
+
+    #[test]
+    fn processes_of_finds_this_process_and_nobody_for_an_unused_user() {
+        assert!(processes_of(effective_uid()).contains(&(std::process::id() as i32)));
+        assert!(processes_of(4_000_000_000).is_empty());
     }
 
     #[test]

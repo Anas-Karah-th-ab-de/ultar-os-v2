@@ -1,7 +1,8 @@
 //! Per-process rights: a bit set that is inherited and can only shrink.
 //!
 //! Programs started by the kernel hold every right (the behaviour before rights existed), except
-//! `ultar-init`: it starts with [`Rights::INIT`], the rights its services keep and its own. A right is
+//! `ultar-init`: it starts with [`Rights::INIT`], the rights its services keep and its own, and the
+//! developer access `ultar-sshd` with [`Rights::DEVELOPER`]. A right is
 //! checked at the system call it guards; there is no operation that adds a right.
 
 /// Set of rights of one thread group.
@@ -69,6 +70,12 @@ impl Rights {
     /// reboot for power off and restart) - every right but `LOAD_DRIVER`, which no service keeps. A
     /// service never holds more than this; the list is fixed in `system/core/ultar-init/tests/init_rights.rs`.
     pub const INIT: Rights = Rights(Rights::ALL.0 & !Rights::LOAD_DRIVER.0);
+    /// The set the developer access `ultar-sshd` starts with (SECURITY-AUDIT S-03, plan 5.1): read its
+    /// folder of user 850 and run the remote-control commands (`file_admin`), start every session as
+    /// its own user 851 (`set_id`; the session keeps no right at all) and signal the surface and
+    /// leftover sessions (`kill_any`). Not the firewall, raw partitions, drivers, mounts or a restart.
+    /// The list with its reasons: `system/core/ultar-init/tests/kernel_started.rs`.
+    pub const DEVELOPER: Rights = Rights(Rights::KILL_ANY.0 | Rights::SET_ID.0 | Rights::FILE_ADMIN.0);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {
