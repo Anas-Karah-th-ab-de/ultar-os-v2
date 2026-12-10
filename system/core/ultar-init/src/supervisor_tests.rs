@@ -7,7 +7,6 @@ use super::control::SWITCH_PAUSE;
 use super::*;
 use crate::groups::GroupTree;
 use nix::sys::wait::{waitpid, WaitPidFlag, WaitStatus};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use ultar_bus::messages::init::{Action, Exit};
 
@@ -19,14 +18,25 @@ fn temp(tag: &str) -> PathBuf {
 }
 
 /// A launcher that only executes the program after `--`.
+///
+/// Written by a child process, not by the test: the tests run in parallel, and a write handle
+/// held here would be inherited by a child another test forks in that moment; until that child
+/// execs, `exec` of the script fails with "text file busy" (the service then counts a failed
+/// start: `Backoff`, or a restart without an exit).
 fn fake_launcher(dir: &std::path::Path) -> PathBuf {
     let path = dir.join("launcher");
-    std::fs::write(
-        &path,
-        "#!/bin/sh\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = "#!/bin/sh\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n";
+    let written = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
+            "sh",
+            script,
+        ])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(written.success());
     path
 }
 
@@ -46,7 +56,14 @@ fn supervisor(dir: &std::path::Path, specs: Vec<ServiceSpec>) -> Supervisor {
         net_allowed: None,
         all_rights_allowed: Vec::new(),
     };
-    Supervisor::new(specs, env, Forwarder::new(None), Box::new(|_| {}))
+    // init's own lines go to the test output: a failing test then shows why a start was
+    // refused (`refused <name> reason=… detail=…`)
+    Supervisor::new(
+        specs,
+        env,
+        Forwarder::new(None),
+        Box::new(|line| eprintln!("init: {line}")),
+    )
 }
 
 /// Reaps only this supervisor's children (tests run in parallel).
