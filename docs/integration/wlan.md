@@ -135,10 +135,18 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
   Zugangspunkts, Abbau der Verbindung und ein neues ADDBA für dieselbe TID beenden die Sitzung; zurückgehaltene
   Rahmen gehen dabei noch nach oben. Block-Ack-Aktionsrahmen sind bei geschützten Verwaltungsrahmen (PMF)
   geschützt und werden nur dann angenommen.
+* **Wiederholschutz** (4.3i, wie `iwl_mld_is_dup`/`iwl_mld_check_pn`; die Firmware prüft für Daten weder
+  Wiederholungen außerhalb einer Block-Ack-Sitzung noch die Paketnummer): ein Unicast-Datenrahmen des
+  Zugangspunkts mit Retry-Bit und derselben Folgenummer wie der letzte seiner TID fällt vor dem Umordnen weg. Nach
+  dem Umordnen muss die CCMP-Paketnummer (PN) über der letzten derselben TID liegen – paarweise gegen den
+  paarweisen Schlüssel (neu ab 0 mit jedem paarweisen Schlüssel und jeder Verbindung), Gruppenrahmen gegen ihren
+  Gruppenschlüssel (ab dem Zähler aus dem Handschlag; unbekannter Gruppenschlüssel: verworfen). Dieselbe PN nur
+  für spätere Teilrahmen eines A-MSDU. TKIP-Gruppenrahmen prüft weiter `iwl_keys.rs`.
 * **Anzeige** in `/sys/kernel/ultar/wlan` (und `/proc/ultar/wlan`):
   `tx refused … inflight <verwaltung>/<daten>`,
   `tx data done <n> single <n> aggregated, failed <n>, bad index <n>`,
-  `block ack tx sent <n> acked <n>; rx sessions <n> accepted <n> declined <n> ended <n>` und je Sitzung
+  `block ack tx sent <n> acked <n>; rx sessions <n> accepted <n> declined <n> ended <n>`,
+  `rx repeated <n> replayed <n>` und je Sitzung
   `tid <t> baid <b> waiting <n> held <n> dropped <n>`.
 
 ### Eigenheiten der Karte und des Ablaufs
@@ -168,8 +176,6 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
   Plattform.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
   (`gen_iwl.rs`), obwohl der Treiber danach läuft – die Meldung ist veraltet und kein Fehler.
-* **Wiederholschutz:** die Paketnummer (PN) paarweiser CCMP-Datenrahmen prüft weder die Firmware noch der Kern; wiederholte
-  Rahmen außerhalb einer Block-Ack-Sitzung werden nicht erkannt (4.3i).
 * `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
   nur als root; Programme wie `iputils-ping` nehmen ohne root den ping-Socket.
 * Durchsatz über TCP gezielt über `wlan0` wurde nicht gemessen; bei gestecktem Kabel ging im Test nur der Ping des
@@ -220,7 +226,8 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
    `iperf3 -c <.68>` / `iperf3 -c <.68> -R`, wenn vorhanden), Wert in MB/s notieren.
 5. Danach erneut `cat /sys/kernel/ultar/wlan`: `inflight` bleibt klein (nicht nahe 256), `tx refused` steigt nicht
    mehr mit `tx queue full`, `tx data done … aggregated` > 0 (die Firmware bündelt), `bad index 0`,
-   `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT. Bleibt `aggregated` bei 0 und staut es
+   `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT; `replayed` bleibt 0 oder sehr
+   klein (steigt es mit dem Verkehr, verwirft der Wiederholschutz echte Rahmen – Verlauf sichern). Bleibt `aggregated` bei 0 und staut es
    trotzdem, den Verlauf sichern – dann meldet die Firmware die Bestätigungen anders als in Linux.
 
 ### Wo es zuletzt lief
@@ -234,7 +241,7 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
   scheiterte, behoben in bf4385d4; der Beitritt nach der Korrektur ist seit 10.12.2026 belegt (nächster Punkt).
 * WPA/WPA2 gemischt mit TKIP-Gruppenschlüssel: gebaut und in Tests geprüft, am Gerät nicht.
 * Gerät (10.12.2026, c107): WPA2 an `Code-Craft-tech` in 2,5 s, DHCP; danach staute der Datenverkehr (4.3h).
-  Korrektur: Tests von `ultar-iwl` (Block-Ack-Meldung, Umordnen, Firmware-Befehle), Kernbau, QEMU/TCG `nettest`
+  Korrektur: Tests von `ultar-iwl` (Block-Ack-Meldung, Umordnen, Firmware-Befehle, Wiederholschutz), Kernbau, QEMU/TCG `nettest`
   (ping-Sockets, `netz-e2e.sh`) – **am Gerät nicht belegt**.
 
 ## Offen
@@ -246,7 +253,6 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
 * siehe OFFEN-PLAN 4.3h – Datenverkehr staute (tx queue full): Korrektur am Gerät belegen.
-* siehe OFFEN-PLAN 4.3i – Wiederholschutz (CCMP-Paketnummer) für paarweise Datenrahmen fehlt.
 * siehe OFFEN-PLAN B4 – Testreste und Test-Zugangspunkt auf .8.
 
 ## Verlauf
@@ -256,4 +262,5 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
   deshalb als „nicht unterstützt“ in der Liste stand.
 * 05.12.2026: MIC von EAPOL-Nachricht 3 über die empfangenen Bytes (bf4385d4).
 * 10.12.2026: Datenpfad (4.3h) – Sendeplätze nach dem Index der Firmware frei (`BA_NOTIF`, SSN aus `TX_RESP`),
-  eigene Folgenummern der Daten-TID, Block Ack im Empfang angenommen, ICMP-Echo-Sockets für `ping`.
+  eigene Folgenummern der Daten-TID, Block Ack im Empfang angenommen, ICMP-Echo-Sockets für `ping`;
+  Wiederholschutz für empfangene Daten (4.3i: wiederholte Rahmen, CCMP-Paketnummer je TID).

@@ -3,6 +3,7 @@
 //! the BAID commands and the reorder buffer.
 
 use crate::ba::{self, Mark, Reorder, Verdict};
+use crate::guard::{self, PnTrack, Repeats};
 use crate::{cmd, frame, rx};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -252,4 +253,64 @@ fn received_frames_carry_the_reorder_word_and_a_msdu_marks() {
     assert_eq!(frame::from_80211(&h, &b, false), None);
     let eth = frame::from_80211(&h, &b, true).unwrap();
     assert_eq!((&eth[0..6], &eth[12..14]), (&OWN[..], &[8u8, 0][..]));
+}
+
+/// A data header from the access point: QoS with `tid` or none, sequence control `seq`, retry bit.
+fn data_header(tid: Option<u8>, seq: u16, retry: bool) -> Vec<u8> {
+    let mut h = vec![if tid.is_some() { 0x88 } else { 0x08 }, if retry { 0x0a } else { 0x02 }, 0, 0];
+    h.extend_from_slice(&OWN);
+    h.extend_from_slice(&AP);
+    h.extend_from_slice(&AP);
+    h.extend_from_slice(&seq.to_le_bytes());
+    if let Some(t) = tid {
+        h.extend_from_slice(&[t, 0]);
+    }
+    h
+}
+
+#[test]
+fn repeated_frames_are_dropped_per_tid_and_a_msdu_subframes_share_their_number() {
+    assert_eq!(guard::place(&data_header(None, 0, false)), Some(8));
+    assert_eq!(guard::place(&data_header(Some(5), 0, false)), Some(5));
+    assert_eq!(guard::place(&data_header(Some(9), 0, false)), None, "traffic streams are never set up");
+    let mut r = Repeats::default();
+    assert_eq!(r.arrive(&data_header(Some(0), 0x100, false), 0), Some(false));
+    // the same frame again with the retry bit: a repetition
+    assert_eq!(r.arrive(&data_header(Some(0), 0x100, true), 0), None);
+    // the same sequence on another TID is another frame
+    assert_eq!(r.arrive(&data_header(Some(6), 0x100, true), 0), Some(false));
+    // a split A-MSDU: the later subframes may carry the first one's packet number, a repeated one is dropped
+    assert_eq!(r.arrive(&data_header(Some(0), 0x110, false), 0), Some(false));
+    assert_eq!(r.arrive(&data_header(Some(0), 0x110, false), 1), Some(true));
+    assert_eq!(r.arrive(&data_header(Some(0), 0x110, true), 1), None);
+    assert_eq!(r.arrive(&data_header(Some(0), 0x110, false), 2), Some(true));
+    // without the retry bit (it is not covered by the MIC) the frame comes through here, but
+    // it may not repeat the packet number: the same subframe again is no later subframe
+    assert_eq!(r.arrive(&data_header(Some(0), 0x110, false), 2), Some(false));
+    assert_eq!(r.arrive(&data_header(Some(12), 0x120, false), 0), None);
+    assert_eq!(r.dropped, 3);
+}
+
+#[test]
+fn replayed_packet_numbers_are_refused_per_tid() {
+    assert_eq!(guard::ccmp_header(&[0x01, 0x02, 0, 0x60, 3, 4, 5, 6]), Some((1, 0x0605_0403_0201)));
+    assert_eq!(guard::ccmp_header(&[0x01, 0x02, 0, 0x40, 3, 4, 5, 6]), None, "no extended IV");
+    assert_eq!(guard::ccmp_header(&[0x01, 0x02, 0, 0x20, 3, 4, 5]), None);
+    // a new pairwise key: counters start at 0
+    let mut t = PnTrack::after(0);
+    assert!(t.admit(0, 1, false));
+    assert!(!t.admit(0, 1, false), "the same number again: a replay");
+    assert!(t.admit(0, 1, true), "a later subframe of the same A-MSDU");
+    assert!(t.admit(0, 5, false));
+    assert!(!t.admit(0, 4, false), "behind the last one taken");
+    assert!(!t.admit(0, 4, true));
+    // each TID counts for itself (the access point sends them from separate queues)
+    assert!(t.admit(3, 2, false));
+    assert!(t.admit(8, 2, false));
+    assert!(!t.admit(9, 10, false), "no such place");
+    // a group key starts behind the counter the handshake named, on every place
+    let mut g = PnTrack::after(100);
+    assert!(!g.admit(8, 100, false));
+    assert!(g.admit(8, 101, false));
+    assert!(g.admit(0, 101, false));
 }

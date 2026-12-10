@@ -221,8 +221,10 @@ impl Wlan {
         }
         if p.is(cmd::notif::RX_MPDU) {
             if let Some(m) = rx::mpdu(p.payload) {
-                if super::iwl_keys::admit(self.ap.as_mut(), &m) && !self.ba_rx_frame(raw, &m) {
-                    self.frame_in(&m);
+                // TKIP-Gruppenrahmen, dann wiederholte Rahmen (vor dem Umordnen), dann Block Ack
+                let same_pn = if super::iwl_keys::admit(self.ap.as_mut(), &m) { self.rx_arrive(&m) } else { None };
+                if let Some(same) = same_pn.filter(|&same| !self.ba_rx_frame(raw, &m, same)) {
+                    self.frame_in(&m, same);
                 }
             }
         } else if p.is(cmd::notif::SCAN_COMPLETE) && p.seq & 0x8000 != 0 {
@@ -255,7 +257,8 @@ impl Wlan {
         }
     }
 
-    pub(super) fn frame_in(&mut self, m: &rx::Mpdu<'_>) {
+    /// `same_pn`: ein späterer A-MSDU-Teilrahmen, der die Paketnummer des vorigen tragen darf.
+    pub(super) fn frame_in(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) {
         let fc = m.frame_control();
         if fc & 0x000c == 0 {
             // Verwaltung
@@ -278,10 +281,11 @@ impl Wlan {
             return;
         }
         // Daten nur vom verbundenen Zugangspunkt
-        let Some(ap) = self.ap.as_ref() else { return };
-        if m.header.get(10..16) != Some(&ap.bssid[..]) {
+        let from_ap = self.ap.as_ref().is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
+        if !from_ap || !self.rx_fresh(m, same_pn) {
             return;
         }
+        let Some(ap) = self.ap.as_ref() else { return };
         if frame::ethertype(m.body) == Some(ETH_P_PAE) {
             let mut from = [0u8; 6];
             from.copy_from_slice(&m.header[16..22]);

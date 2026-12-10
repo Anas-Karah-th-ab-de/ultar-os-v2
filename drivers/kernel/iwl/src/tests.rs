@@ -332,6 +332,24 @@ fn a_tkip_group_frame_the_firmware_decrypted() {
 }
 
 #[test]
+fn a_ccmp_frame_gives_its_packet_number_and_subframe_index() {
+    // CRC and overrun fine, MIC fine, cipher CCM, decrypted
+    const CCMP: u32 = 0x3 | 1 << 6 | 0x200 | 1 << 11;
+    // PN 0x0605_0403_0201 with key id 0: PN0, PN1, reserved, key id and extended IV, PN2..PN5
+    let hdr = [0x01, 0x02, 0x00, 0x20, 0x03, 0x04, 0x05, 0x06];
+    for qos in [false, true] {
+        let mut p = tkip_group_mpdu(CCMP, qos, hdr);
+        p[4] = 0x80 | 2; // the third and last subframe of a split A-MSDU
+        let m = rx::mpdu(&p).unwrap();
+        assert_eq!((m.ccmp, m.subframe, m.last_subframe), (Some((0, 0x0605_0403_0201)), 2, true));
+        assert_eq!(frame::ethertype(m.body), Some(0x0806), "the body starts behind the CCMP header");
+    }
+    // a TKIP frame, or one the firmware did not decrypt, gives none
+    assert_eq!(rx::mpdu(&tkip_group_mpdu(0x3 | 1 << 5 | 1 << 6 | 0x300, false, hdr)).unwrap().ccmp, None);
+    assert_eq!(rx::mpdu(&tkip_group_mpdu(0x3 | 0x200, false, hdr)).unwrap().ccmp, None);
+}
+
+#[test]
 fn replayed_sequence_counters_are_refused() {
     let mut r = rx::Replay::after(5);
     assert!(!r.admit(5) && !r.admit(4) && !r.admit(0));

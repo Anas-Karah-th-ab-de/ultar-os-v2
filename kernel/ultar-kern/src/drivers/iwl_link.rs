@@ -386,6 +386,10 @@ impl Wlan {
                 KeyKind::Igtk => {}
             }
         }
+        // ein neuer paarweiser Schlüssel: seine Paketnummern beginnen wieder bei 1
+        if matches!(kind, KeyKind::Pairwise { .. }) {
+            self.dp.pn = ultar_iwl::guard::PnTrack::default();
+        }
         let s = format!("{name} key {idx} installed");
         self.note(&s);
         Ok(())
@@ -400,6 +404,7 @@ impl Wlan {
         self.vht_verdict(&ap.radio);
         // Empfangssitzungen gebündelter Rahmen zuerst (wie Linux vor dem Entfernen der Station);
         // was noch im Umordnungspuffer wartet, gehört zur alten Verbindung und fällt weg
+        self.rx_guard_reset();
         for s in core::mem::take(&mut self.dp.rx) {
             let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.tid));
         }

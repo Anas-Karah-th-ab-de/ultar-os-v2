@@ -135,6 +135,11 @@ pub struct Mpdu<'a> {
     pub amsdu: bool,
     /// The last subframe of such an A-MSDU (`IWL_RX_MPDU_AMSDU_LAST_SUBFRAME`).
     pub last_subframe: bool,
+    /// The index of the subframe in that A-MSDU (0 otherwise).
+    pub subframe: u8,
+    /// Decrypted with CCMP: key index and packet number from its header (the caller checks the
+    /// number against replays, [`crate::guard`]).
+    pub ccmp: Option<(u8, u64)>,
 }
 
 /// `IWL_RX_MPDU_STATUS_DUPLICATE`.
@@ -218,7 +223,10 @@ pub fn mpdu(p: &[u8]) -> Option<Mpdu<'_>> {
     let signal_dbm = -(energy as i16) as i8;
     let reorder = Reorder::from_word(get32(p, 16));
     let (duplicate, amsdu, last_subframe) = (status & STATUS_DUPLICATE != 0, flags2 & MFLG2_AMSDU != 0, p[4] & AMSDU_LAST != 0);
-    Some(Mpdu { header: &raw[..hl], body: &raw[start..len], signal_dbm, channel: p[42], ok, decrypted, tkip, reorder, duplicate, amsdu, last_subframe })
+    // like the TKIP header, the CCMP header stays right behind the 802.11 header
+    let ccmp = (decrypted && sec == STATUS_SEC_CCM).then(|| raw.get(hl..hl + 8).and_then(crate::guard::ccmp_header)).flatten();
+    let (header, body, subframe) = (&raw[..hl], &raw[start..len], p[4] & !AMSDU_LAST);
+    Some(Mpdu { header, body, signal_dbm, channel: p[42], ok, decrypted, tkip, reorder, duplicate, amsdu, last_subframe, subframe, ccmp })
 }
 
 /// Result of one transmitted frame (`TX_RSP`): the status byte (1: acknowledged) and the TFD

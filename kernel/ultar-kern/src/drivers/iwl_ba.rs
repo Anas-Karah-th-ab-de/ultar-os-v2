@@ -3,21 +3,26 @@
 //! Empfangssitzung (BAID) und bestätigt in Blöcken, der Treiber bringt die Rahmen mit dem
 //! Umordnungspuffer (`ultar_iwl::ba::Reorder`) wieder in Folge. Senden: die Firmware bündelt
 //! selbst und meldet den Abschluss mit `BA_NOTIF` (`iwl_dev.rs`, `iwl_trans.rs`).
-//! Unterlage: `iwl_mld_ampdu_rx_start`/`iwl_mld_reorder` des Linux-Treibers (beschrieben, eigener Code).
+//! Dazu der Wiederholschutz empfangener Daten (`ultar_iwl::guard`): wiederholte Rahmen vor dem
+//! Umordnen, die CCMP-Paketnummer je TID danach – die Firmware prüft beides für Daten nicht.
+//! Unterlage: `iwl_mld_ampdu_rx_start`/`iwl_mld_reorder`/`iwl_mld_is_dup`/`iwl_mld_check_pn` des
+//! Linux-Treibers (beschrieben, eigener Code).
 
 use super::iwl_dev::Wlan;
 use alloc::format;
 use alloc::vec::Vec;
 use ultar_iwl::ba::{self, AddbaRequest, Mark, Reorder, Verdict};
+use ultar_iwl::guard::{self, PnTrack, Repeats};
 use ultar_iwl::{cmd, rx, Mac};
 
 /// Eine Empfangssitzung: Verkehrsklasse, Sitzung der Firmware, Umordnungspuffer (ganze
-/// Empfangspakete, wie sie die Firmware lieferte).
+/// Empfangspakete, wie sie die Firmware lieferte, mit dem Befund der Wiederholprüfung: darf die
+/// Paketnummer die des vorigen Teilrahmens sein).
 pub(super) struct RxSession {
     pub(super) tid: u8,
     pub(super) baid: u8,
     token: u8,
-    buf: Reorder<Vec<u8>>,
+    buf: Reorder<(Vec<u8>, bool)>,
 }
 
 /// Der Datenweg einer Karte: Folgenummern, Empfangssitzungen und Zähler (seit dem Start der Firmware).
@@ -39,6 +44,12 @@ pub(super) struct DataPath {
     tx_acked: u64,
     /// Einzeln gesendete Datenrahmen, die der Zugangspunkt nicht bestätigt hat.
     tx_failed: u32,
+    /// Wiederholte Unicast-Datenrahmen des Zugangspunkts (je TID) …
+    pub(super) repeats: Repeats,
+    /// … und die Paketnummern des paarweisen Schlüssels (je TID; neu mit jedem Schlüssel).
+    pub(super) pn: PnTrack,
+    /// Verworfene Rahmen mit alter Paketnummer (paarweise und Gruppe).
+    replays: u32,
 }
 
 impl DataPath {
@@ -160,8 +171,8 @@ impl Wlan {
         let mut out = Vec::new();
         s.buf.flush(&mut out);
         self.dp.ended = self.dp.ended.saturating_add(1);
-        for raw in out {
-            self.frame_in_raw(&raw);
+        for (raw, same) in out {
+            self.frame_in_raw(&raw, same);
         }
         true
     }
@@ -169,7 +180,7 @@ impl Wlan {
     /// Ein empfangener Rahmen einer Sitzung: `true`, wenn der Puffer ihn übernommen, verworfen
     /// oder schon weitergegeben hat; `false`: er gehört zu keiner Sitzung und geht direkt hinauf.
     /// Umgeordnet werden nur Unicast-QoS-Datenrahmen mit Inhalt (wie Linux).
-    pub(super) fn ba_rx_frame(&mut self, raw: &[u8], m: &rx::Mpdu<'_>) -> bool {
+    pub(super) fn ba_rx_frame(&mut self, raw: &[u8], m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let r = m.reorder;
         if r.baid == rx::NO_BAID || m.frame_control() & 0x00fc != 0x0088 || m.header.get(4).is_some_and(|b| b & 1 != 0) {
             return false;
@@ -178,12 +189,12 @@ impl Wlan {
         let Some(s) = self.dp.rx.iter_mut().find(|s| s.baid == r.baid && s.tid == tid) else { return false };
         let mark = Mark { sn: r.sn, nssn: r.nssn, old_sn: r.old_sn, duplicate: m.duplicate, amsdu: m.amsdu, last_subframe: m.last_subframe };
         let mut out = Vec::new();
-        match s.buf.admit(mark, || raw.to_vec(), &mut out) {
-            Verdict::Pass => self.frame_in(m),
+        match s.buf.admit(mark, || (raw.to_vec(), same_pn), &mut out) {
+            Verdict::Pass => self.frame_in(m, same_pn),
             Verdict::Drop => {}
             Verdict::Held => {
-                for f in out {
-                    self.frame_in_raw(&f);
+                for (f, same) in out {
+                    self.frame_in_raw(&f, same);
                 }
             }
         }
@@ -196,23 +207,62 @@ impl Wlan {
         if let Some(s) = self.dp.rx.iter_mut().find(|s| s.baid == baid) {
             s.buf.release(nssn, &mut out);
         }
-        for f in out {
-            self.frame_in_raw(&f);
+        for (f, same) in out {
+            self.frame_in_raw(&f, same);
         }
     }
 
     /// Ein gespeichertes Empfangspaket (aus dem Umordnungspuffer) verarbeiten.
-    fn frame_in_raw(&mut self, raw: &[u8]) {
+    fn frame_in_raw(&mut self, raw: &[u8], same_pn: bool) {
         if let Some(m) = rx::packet(raw).and_then(|p| rx::mpdu(p.payload)) {
-            self.frame_in(&m);
+            self.frame_in(&m, same_pn);
         }
+    }
+
+    /// Ankunft eines Rahmens (vor dem Umordnen): Unicast-Daten des Zugangspunkts, die er
+    /// wiederholt gesendet hat, fallen weg (`None`). `Some(true)`: ein späterer Teilrahmen des
+    /// zuletzt gesehenen A-MSDU, der dessen Paketnummer tragen darf.
+    pub(super) fn rx_arrive(&mut self, m: &rx::Mpdu<'_>) -> Option<bool> {
+        let fc = m.frame_control();
+        // Daten mit Inhalt (keine Null-Rahmen), an uns allein, vom verbundenen Zugangspunkt
+        let unicast_data = fc & 0x000c == 0x0008 && fc & 0x0040 == 0 && m.header.get(4).is_some_and(|b| b & 1 == 0);
+        let from_ap = self.ap.as_ref().is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
+        if !unicast_data || !from_ap {
+            return Some(false);
+        }
+        self.dp.repeats.arrive(m.header, m.subframe)
+    }
+
+    /// Paketnummer eines mit CCMP entschlüsselten Datenrahmens (nach dem Umordnen): Unicast gegen
+    /// den paarweisen Schlüssel, Gruppenrahmen gegen ihren Gruppenschlüssel, je TID. `false`:
+    /// eine alte oder wiederholte Nummer (oder ein Gruppenschlüssel, den der Treiber nicht kennt).
+    pub(super) fn rx_fresh(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
+        let Some((key, pn)) = m.ccmp else { return true };
+        let Some(place) = guard::place(m.header) else { return false };
+        let ok = if m.header.get(4).is_some_and(|b| b & 1 != 0) {
+            let keys = self.ap.as_mut().map(|a| &mut a.group_keys);
+            let track = keys.and_then(|k| k.iter_mut().find(|k| k.idx == key)).and_then(|k| k.ccmp.as_mut());
+            track.is_some_and(|t| t.admit(place, pn, false))
+        } else {
+            self.dp.pn.admit(place, pn, same_pn)
+        };
+        if !ok {
+            self.dp.replays = self.dp.replays.saturating_add(1);
+        }
+        ok
+    }
+
+    /// Neuer paarweiser Schlüssel oder neue Verbindung: Paketnummern und Folgenummern zählen neu.
+    pub(super) fn rx_guard_reset(&mut self) {
+        self.dp.repeats = Repeats::default();
+        self.dp.pn = PnTrack::default();
     }
 
     /// Datenweg für `/sys/kernel/ultar/wlan`: zurückgegebene Senderahmen, Sitzungen.
     pub(super) fn ba_text(&self) -> alloc::string::String {
         let (d, dp) = (&self.data_q, &self.dp);
         let mut t = format!(
-            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\n",
+            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {}\n",
             d.done_single,
             d.done_ba,
             dp.tx_failed,
@@ -222,7 +272,9 @@ impl Wlan {
             dp.rx.len(),
             dp.accepted,
             dp.declined,
-            dp.ended
+            dp.ended,
+            dp.repeats.dropped,
+            dp.replays
         );
         for s in &self.dp.rx {
             t += &format!("  tid {} baid {} waiting {} held {} dropped {}\n", s.tid, s.baid, s.buf.stored(), s.buf.held, s.buf.dropped);
