@@ -4,8 +4,8 @@
 //! ultar-camera [--compositor PATH] [--bus PATH] [--node PATH] [--lang ar|en|de] [--light]
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--node` (the camera service's socket) to
-//! `$ULTAR_CAMERA` (the launcher names it there). With `--bus` the app asks the camera
-//! service to be there (`camera.prepare`) before it connects.
+//! `$ULTAR_CAMERA` (the launcher names it there), `--bus` to `$ULTAR_BUS_SOCKET`. With a bus the
+//! app asks the camera service to be there (`camera.prepare`) before it connects.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -37,10 +37,19 @@ struct Options {
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
+    parse_with(args, |k| std::env::var_os(k))
+}
+
+/// [`parse`] with the environment as `env` (tests).
+fn parse_with(
+    args: impl Iterator<Item = String>,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<Options> {
     let mut o = Options {
-        compositor: std::env::var_os("ULTAR_COMPOSITOR").map(PathBuf::from),
-        bus: None,
-        node: std::env::var_os(NODE_ENV).map(PathBuf::from),
+        compositor: env("ULTAR_COMPOSITOR").map(PathBuf::from),
+        // the launcher names the bus only here
+        bus: env("ULTAR_BUS_SOCKET").map(PathBuf::from),
+        node: env(NODE_ENV).map(PathBuf::from),
         lang: Lang::from_env(),
         light: false,
     };
@@ -153,9 +162,44 @@ fn main() -> ExitCode {
         },
         None => {
             eprintln!(
-                "usage: ultar-camera [--compositor PATH] [--node PATH] [--lang ar|en|de] [--light]"
+                "usage: ultar-camera [--compositor PATH] [--bus PATH] [--node PATH] [--lang ar|en|de] [--light]"
             );
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The launcher hands an app its bus only in `ULTAR_BUS_SOCKET` (never as `--bus`): the
+    /// camera must take it from there, or it never asks the camera service to start
+    /// (`camera.prepare`) and the person is never asked – the window says "no camera".
+    #[test]
+    fn the_bus_comes_from_the_launchers_environment() {
+        let env = |k: &str| match k {
+            "ULTAR_BUS_SOCKET" => Some("/run/bus/app.sock".into()),
+            "ULTAR_CAMERA" => Some("/.ultar-camera/camera.sock".into()),
+            _ => None,
+        };
+        let o = parse_with(std::iter::empty(), env);
+        let o = o.as_ref();
+        assert_eq!(
+            o.and_then(|o| o.bus.clone()),
+            Some(PathBuf::from("/run/bus/app.sock"))
+        );
+        assert_eq!(
+            o.and_then(|o| o.node.clone()),
+            Some(PathBuf::from("/.ultar-camera/camera.sock"))
+        );
+        // the command line still wins
+        let args = ["--bus", "/tmp/other.sock"].map(String::from).into_iter();
+        let o = parse_with(args, env);
+        assert_eq!(
+            o.and_then(|o| o.bus),
+            Some(PathBuf::from("/tmp/other.sock"))
+        );
+        assert!(parse_with(std::iter::once("--wrong".to_owned()), env).is_none());
     }
 }
