@@ -12,7 +12,7 @@ Rules for this file (owner, 2026-11-28):
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
 
-ASSET_VERSION = "093"
+ASSET_VERSION = "094"
 
 
 def L(ar, en, de):
@@ -432,7 +432,7 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
                  L("جهاز ضعيف يستعير نموذج الذكاء الاصطناعي من جهاز أقوى – بإذنك", "A weak device borrows the AI model of a stronger one – with your permission", "Ein schwaches Gerät leiht sich das KI-Modell eines stärkeren – mit Ihrer Erlaubnis"),
                  L("في الشبكة نفسها مباشرة، وعبر الإنترنت من خلال مرحِّل لا يرى إلا نصاً مشفّراً", "Directly in the same network, across the internet through a relay that sees only ciphertext", "Im selben Netz direkt, über das Internet durch ein Relais, das nur Verschlüsseltes sieht")],
         "btns": [(L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"), "/mesh/", "")],
-        "img": "handoff", "alt": L("سؤال الجهاز الهدف قبل المتابعة", "The target device asks before continuing", "Das Zielgerät fragt vor dem Weitermachen")})]}),
+        "video": "verbund", "alt": L("رسم متحرك: الإقران، ثم التمرير، الجهاز الهدف يسأل، والمتابعة في الموضع نفسه", "Animation: pair, hand on, the target device asks, carry on at the same place", "Animation: koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen")})]}),
     ("sec", {"alt": True, "id": "ai", "body": [("split", {
         "rev": True,
         "k": L("الذكاء الاصطناعي المحلي", "Local AI", "Lokale KI"),
@@ -776,7 +776,10 @@ page("kernel", "products", L("نواة Ultar", "The Ultar kernel", "Der Ultar-Ke
 page("mesh", "products", L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"),
      lead=L("هاتفك وحاسوبك وخادمك – فريق واحد. ابدأ على جهاز وتابع على آخر.", "Your phone, computer and server – one team. Start on one device and carry on with another.", "Handy, Rechner und Server – ein Team. Auf einem Gerät beginnen, auf dem anderen weitermachen."),
      blocks=[
-    ("sec", {"body": [("split", {
+    ("sec", {"body": [("video", "verbund", L("الخطوات كرسم متحرك: الإقران مرة واحدة، ثم التمرير، الجهاز الهدف يسأل، والمتابعة في الموضع نفسه. النصوص على الشاشات هي نصوص النظام؛ مبنيّ ومختبَر على Linux، ولم يُجرَّب بعد بجهازين حقيقيين.",
+                                       "The steps as an animation: pair once, hand on, the target device asks, carry on at the same place. The screens show the system's own texts; built and tested under Linux, not yet tried with two real devices.",
+                                       "Der Ablauf als Animation: einmal koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen. Die Bildschirme zeigen die Texte des Systems; gebaut und unter Linux geprüft, mit zwei echten Geräten noch nicht erprobt."), "lab"),
+                      ("split", {
         "h": L("تابع من حيث توقفت", "Continue where you stopped", "Weitermachen, wo Sie aufgehört haben"),
         "ps": [L("ما هو مفتوح على جهاز ينتقل إلى جهاز آخر مقترن. لا شيء يصل دون سؤال: الجهاز الهدف يسألك دائماً، وإذا وُجدت عدة أجهزة يسألك المرسل إلى أيها. وما لم تقبله خلال دقيقة يُرفض.",
                  "What is open on one device moves to another paired one. Nothing arrives unasked: the target device always asks you, and with several possible devices the sender asks which one. What you do not accept within a minute is declined.",
@@ -786,7 +789,7 @@ page("mesh", "products", L("مجموعة الأجهزة", "Device mesh", "Gerät
                       ("gal", [("mesh-set", L("الإعدادات ← المجموعة: الأجهزة المقترنة وصلاحياتها", "Settings → Mesh: paired devices and their rights", "Einstellungen → Verbund: gekoppelte Geräte und ihre Rechte"), "lab"),
                                ("handoff-dlg", L("الجهاز الهدف يسأل: ماذا، ومن أين، وهل هو مشفّر", "The target device asks: what, from where, and whether it is encrypted", "Das Zielgerät fragt: was, woher und ob verschlüsselt"), "lab")])]}),
     ("sec", {"alt": True, "h": L("ما تستطيع أجهزتك فعله معاً", "What your devices can do together", "Was Ihre Geräte zusammen können"), "body": [("cards", [
-        {"h": L("المتابعة على جهاز آخر", "Continue on another device", "Auf anderem Gerät weitermachen"), "p": L("من قائمة التطبيق أو بـ Super+M، أو من بطاقة المجموعة في الإعدادات السريعة. الملف يُفتح في المكان نفسه.", "From the app menu or with Super+M, or from the mesh tile in quick settings. A file opens at the same place.", "Aus dem App-Menü oder mit Super+M, oder über die Verbund-Kachel in den Schnelleinstellungen. Eine Datei öffnet sich an derselben Stelle.")},
+        {"h": L("المتابعة على جهاز آخر", "Continue on another device", "Auf anderem Gerät weitermachen"), "p": L("من قائمة التطبيق أو بـ Super+K، أو من بطاقة المجموعة في الإعدادات السريعة. الملف يُفتح في المكان نفسه.", "From the app menu or with Super+K, or from the mesh tile in quick settings. A file opens at the same place.", "Aus dem App-Menü oder mit Super+K, oder über die Verbund-Kachel in den Schnelleinstellungen. Eine Datei öffnet sich an derselben Stelle.")},
         {"h": L("إرسال الملفات", "Send files", "Dateien senden"), "p": L("أرسل ملفاً إلى جهاز مقترن؛ الجهاز الآخر يسأل قبل أن يحفظ أي شيء.", "Send a file to a paired device; the other device asks before it stores anything.", "Eine Datei an ein gekoppeltes Gerät senden; das andere Gerät fragt, bevor es etwas speichert.")},
         {"h": L("حافظة مشتركة", "Shared clipboard", "Gemeinsame Zwischenablage"), "p": L("انسخ هنا والصق هناك (نص حتى 16 KB). ما هو سرّي – مثل كلمات المرور – لا يغادر الجهاز أبداً. جديد قيد التطوير.", "Copy here, paste there (text up to 16 KB). Confidential entries – such as passwords – never leave the device. New in development.", "Hier kopieren, dort einfügen (Text bis 16 KB). Vertrauliches – etwa Kennwörter – verlässt das Gerät nie. Neu in der Entwicklung.")},
         {"h": L("إعارة نموذج الذكاء الاصطناعي", "Lending the AI model", "KI-Modell verleihen"), "p": L("الهاتف يفكّر بنموذج الحاسوب وينفّذ عنده؛ السؤال والجواب داخل القناة المشفّرة.", "The phone thinks with the computer's model and acts on itself; question and answer stay inside the encrypted channel.", "Das Handy denkt mit dem Modell des Rechners und handelt bei sich; Frage und Antwort bleiben im verschlüsselten Kanal.")},

@@ -102,6 +102,15 @@ def img(name, lang, alt, lazy=True):
     return f'<img src="{shot(name, lang)}" alt="{html.escape(alt)}"{lz} width="{w}" height="{h}">'
 
 
+def video(name, lang, label):
+    """An animation from site-src/video (site/media/<name>-<lang>.mp4 and its poster .webp). It starts muted and
+    loops; app.js stops it for people who asked for reduced motion; the controls can always pause it."""
+    return (f'<video controls autoplay muted loop playsinline preload="metadata" width="1920" height="1080" '
+            f'poster="/media/{name}-{lang}.webp?v={VERSION}" aria-label="{html.escape(label)}">'
+            f'<source src="/media/{name}-{lang}.webm?v={VERSION}" type="video/webm">'
+            f'<source src="/media/{name}-{lang}.mp4?v={VERSION}" type="video/mp4"></video>')
+
+
 # ---------------------------------------------------------------- blocks
 
 def b_hero(d, lang):
@@ -230,6 +239,8 @@ def b_split(d, lang):
            if d.get("img") else "")
     if d.get("aside"):
         pic = f'<div class="split-aside">{render(d["aside"], lang)}</div>'
+    if d.get("video"):
+        pic = f'<figure class="split-img">{video(d["video"], lang, tx(d.get("alt") or d["h"], lang))}</figure>'
     body = []
     if d.get("k"):
         body.append(f'<p class="kicker">{inline(tx(d["k"], lang), lang)}</p>')
@@ -309,6 +320,11 @@ def b_one(name, cap, lang):
     return f'<figure class="shot-one">{img(name, lang, tx(cap, lang))}<figcaption>{inline(tx(cap, lang), lang)}</figcaption></figure>'
 
 
+def b_video(name, cap, kind, lang):
+    return (f'<figure class="shot-one video">{video(name, lang, tx(cap, lang))}<figcaption>{inline(tx(cap, lang), lang)}'
+            f'{"<br>" + ev(kind, lang) if kind else ""}</figcaption></figure>')
+
+
 def b_big(value, unit, text, lang):
     return (f'<div class="big"><b>{html.escape(tx(value, lang))}</b><span>{html.escape(tx(unit, lang))}</span></div>'
             f'<p class="lead">{inline(tx(text, lang), lang)}</p>')
@@ -328,6 +344,8 @@ def render(blk, lang):
         return b_gal(blk[1], lang)
     if kind == "one":
         return b_one(blk[1], blk[2], lang)
+    if kind == "video":
+        return b_video(blk[1], blk[2], blk[3] if len(blk) > 3 else None, lang)
     if kind == "big":
         return b_big(blk[1], blk[2], blk[3], lang)
     if kind == "hero":
