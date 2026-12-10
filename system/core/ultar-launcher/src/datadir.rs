@@ -141,36 +141,22 @@ const ADOPT_DEPTH: usize = 64;
 /// user change owner; links are changed themselves, never followed; other file systems are not
 /// entered; the walk is bounded ([`ADOPT_ENTRIES`], [`ADOPT_DEPTH`]).
 fn adopt_leftovers(dir: &Path, owner: Owner) {
-    use rustix::fs::{chownat, fstat, open, openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
+    use rustix::fs::{chownat, fstat, open, openat, statat, AtFlags, FileType, Mode};
     use rustix::process::{Gid, Uid};
-    use std::os::fd::OwnedFd;
     let me = ultar_sys::euid();
     if owner.uid == me {
         return;
     }
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let Ok(top) = open(dir, flags, Mode::empty()) else {
+    let Ok(top) = open(dir, walk_flags(), Mode::empty()) else {
         return;
     };
     let Ok(device) = fstat(&top).map(|s| s.st_dev) else {
         return;
     };
-    let mine = |fd: &OwnedFd, name: &std::ffi::CStr| {
-        statat(fd, name, AtFlags::SYMLINK_NOFOLLOW)
-            .ok()
-            .filter(|s| s.st_uid == me)
+    let mine = |fd: &std::os::fd::OwnedFd, name: &std::ffi::CStr| {
+        statat(fd, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|s| s.st_uid == me)
     };
-    let names = |fd: &OwnedFd| -> Vec<std::ffi::CString> {
-        Dir::read_from(fd)
-            .map(|d| {
-                d.filter_map(Result::ok)
-                    .map(|e| e.file_name().to_owned())
-                    .filter(|n| !matches!(n.to_bytes(), b"." | b".."))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    if !names(&top).iter().any(|n| mine(&top, n).is_some()) {
+    if !entry_names(&top).iter().any(|n| mine(&top, n)) {
         return;
     }
     let (uid, gid) = (
@@ -178,9 +164,9 @@ fn adopt_leftovers(dir: &Path, owner: Owner) {
         Some(Gid::from_raw(owner.gid)),
     );
     let mut left = ADOPT_ENTRIES;
-    let mut stack: Vec<(OwnedFd, usize)> = vec![(top, 0)];
+    let mut stack = vec![(top, 0)];
     while let Some((fd, depth)) = stack.pop() {
-        for name in names(&fd) {
+        for name in entry_names(&fd) {
             if left == 0 {
                 return;
             }
@@ -191,16 +177,32 @@ fn adopt_leftovers(dir: &Path, owner: Owner) {
             if stat.st_uid == me {
                 let _ = chownat(&fd, &name, uid, gid, AtFlags::SYMLINK_NOFOLLOW);
             }
-            if FileType::from_raw_mode(stat.st_mode) == FileType::Directory
-                && stat.st_dev == device
-                && depth < ADOPT_DEPTH
-            {
-                if let Ok(sub) = openat(&fd, &name, flags, Mode::empty()) {
+            let folder = FileType::from_raw_mode(stat.st_mode) == FileType::Directory;
+            if folder && stat.st_dev == device && depth < ADOPT_DEPTH {
+                if let Ok(sub) = openat(&fd, &name, walk_flags(), Mode::empty()) {
                     stack.push((sub, depth + 1));
                 }
             }
         }
     }
+}
+
+/// A directory opened for a walk: never through a link.
+fn walk_flags() -> rustix::fs::OFlags {
+    use rustix::fs::OFlags;
+    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
+}
+
+/// The names in the directory `fd` (without `.` and `..`); none where it cannot be read.
+fn entry_names(fd: &std::os::fd::OwnedFd) -> Vec<std::ffi::CString> {
+    rustix::fs::Dir::read_from(fd)
+        .map(|d| {
+            d.filter_map(Result::ok)
+                .map(|e| e.file_name().to_owned())
+                .filter(|n| !matches!(n.to_bytes(), b"." | b".."))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Removes the data directory `name` below `root` with everything in it
