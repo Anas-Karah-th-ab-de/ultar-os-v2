@@ -321,34 +321,19 @@ impl App {
             };
             self.nodes.cancel = Some(button(&mut self.ui, key, plain)?);
         }
-        match ask {
-            Ask::Unsaved { .. } => {
-                self.nodes.discard = Some(button(
-                    &mut self.ui,
-                    "doc.ask.discard",
-                    ButtonVariant::Danger,
-                )?)
-            }
-            Ask::Recover { .. } => {
-                self.nodes.discard = Some(button(
-                    &mut self.ui,
-                    "doc.recover.discard",
-                    ButtonVariant::Danger,
-                )?)
-            }
-            Ask::Outside { .. } => {
-                self.nodes.discard = Some(button(
-                    &mut self.ui,
-                    "doc.outside.overwrite",
-                    ButtonVariant::Danger,
-                )?)
-            }
-            Ask::Find => {
-                self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
-                self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
-                self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
-            }
-            _ => {}
+        let discard = match ask {
+            Ask::Unsaved { .. } => Some("doc.ask.discard"),
+            Ask::Recover { .. } => Some("doc.recover.discard"),
+            Ask::Outside { .. } => Some("doc.outside.overwrite"),
+            _ => None,
+        };
+        if let Some(key) = discard {
+            self.nodes.discard = Some(button(&mut self.ui, key, ButtonVariant::Danger)?);
+        }
+        if *ask == Ask::Find {
+            self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
+            self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
+            self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
         }
         // Escape is "cancel" or "close" (never one of the other answers)
         self.ui.set_cancel_action(dialog, self.nodes.cancel)?;
