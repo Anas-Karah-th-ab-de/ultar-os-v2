@@ -21,12 +21,12 @@ impl App {
     /// Says whether the window has a system picker: with one, "open" asks the person in
     /// the Files window and the reader gets the file open, for reading only, without a path.
     pub fn set_picker(&mut self, available: bool) {
-        self.picker = available;
+        self.system.picker = available;
     }
 
     /// "Open": the system picker when the window has one, else the question for an address.
     pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
-        if self.picker {
+        if self.system.picker {
             self.ask = None;
             self.out.push(Out::PickOpen);
         } else {
@@ -56,12 +56,14 @@ impl App {
         self.ask = None;
         self.replace_doc(doc)?;
         self.tried_password = true;
+        self.system.print.password = Some(password.to_owned());
         Ok(())
     }
 
     /// Swaps in a freshly started document and resets the view.
     pub(crate) fn replace_doc(&mut self, doc: Doc) -> Result<(), UiError> {
         self.tried_password = false;
+        self.system.print.password = None;
         self.view.start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {

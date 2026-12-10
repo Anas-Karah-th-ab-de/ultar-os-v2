@@ -98,7 +98,9 @@ mod tests {
     use super::*;
 
     /// A motor that records what it was told and answers `present`.
-    fn recorder(present: Option<bool>) -> (Vec<u32>, impl FnMut(&mut Vec<u32>, u32) -> Option<bool>) {
+    fn recorder(
+        present: Option<bool>,
+    ) -> (Vec<u32>, impl FnMut(&mut Vec<u32>, u32) -> Option<bool>) {
         (Vec::new(), move |seen: &mut Vec<u32>, ms| {
             seen.push(ms);
             present
@@ -119,7 +121,6 @@ mod tests {
         b.stop(&mut motor);
         assert!(!b.buzzing());
         b.pump(t + CYCLE * 2, &mut motor);
-        drop(motor);
         assert_eq!(seen, vec![PULSE_MS, PULSE_MS, 0]);
     }
 
@@ -133,7 +134,6 @@ mod tests {
         b.pump(t, &mut motor);
         b.pump(t + CYCLE * 5, &mut motor);
         b.pump(t + CYCLE * 5 + Duration::from_millis(10), &mut motor);
-        drop(motor);
         assert_eq!(seen, vec![PULSE_MS, PULSE_MS]);
     }
 
@@ -149,7 +149,6 @@ mod tests {
         assert!(!b.buzzing());
         b.feedback(&mut motor);
         b.stop(&mut motor);
-        drop(motor);
         assert_eq!(seen, vec![0], "only the question");
     }
 
@@ -160,7 +159,6 @@ mod tests {
         let mut b = Buzzer::default();
         assert!(!b.present(&mut motor));
         assert!(!b.present(&mut motor));
-        drop(motor);
         assert_eq!(seen, vec![0, 0]);
     }
 
@@ -170,7 +168,6 @@ mod tests {
         let mut motor = |ms| answer(&mut seen, ms);
         let mut b = Buzzer::default();
         b.feedback(&mut motor);
-        drop(motor);
         assert_eq!(seen, vec![0, FEEDBACK_MS]);
     }
 }

@@ -9670,9 +9670,7 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.5"
 dependencies = [
- "p256 0.14.0",
  "ultar-bus",
- "ultar-docsign",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
@@ -9748,6 +9746,16 @@ dependencies = [
  "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-init",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-print"
+version = "0.9.5"
+dependencies = [
+ "serde",
+ "ultar-bus",
  "ultar-service",
  "ultar-svckit",
 ]

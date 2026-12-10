@@ -1,0 +1,24 @@
+[package]
+name = "ultar-print"
+description = "Ultar OS printing: IPP Everywhere printers in the local network (driverless), added and used only after the person's yes in the system dialog; the service ultar-printd offers it on the bus (print.*)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ultar_print"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-printd"
+path = "src/bin/ultar-printd.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

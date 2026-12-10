@@ -59,11 +59,22 @@ pub fn time(unix_secs: u64) -> Vec<u8> {
     let secs = unix_secs as i64;
     let (year, month, day) = civil(secs.div_euclid(86_400));
     let s = secs.rem_euclid(86_400);
-    let clock = format!("{month:02}{day:02}{:02}{:02}{:02}Z", s / 3600, s / 60 % 60, s % 60);
+    let clock = format!(
+        "{month:02}{day:02}{:02}{:02}{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    );
     if (1950..2050).contains(&year) {
-        tlv(der::UTC_TIME, format!("{:02}{clock}", year % 100).as_bytes())
+        tlv(
+            der::UTC_TIME,
+            format!("{:02}{clock}", year % 100).as_bytes(),
+        )
     } else {
-        tlv(der::GENERALIZED_TIME, format!("{year:04}{clock}").as_bytes())
+        tlv(
+            der::GENERALIZED_TIME,
+            format!("{year:04}{clock}").as_bytes(),
+        )
     }
 }
 
@@ -102,7 +113,11 @@ pub fn make(key: &SigningKey, cn: &str, serial: &[u8; SERIAL_LEN], now: u64) -> 
         tlv(0xa3, &seq(&[usage])),
     ]);
     let signature: Signature = key.sign(&tbs);
-    seq(&[tbs, ecdsa_sha256(), der::bits(signature.to_der().as_bytes())])
+    seq(&[
+        tbs,
+        ecdsa_sha256(),
+        der::bits(signature.to_der().as_bytes()),
+    ])
 }
 
 /// The parts of a certificate the signature refers to.
@@ -149,9 +164,15 @@ mod tests {
     fn times_are_utc_until_2049_then_generalized() {
         assert_eq!(time(0), tlv(der::UTC_TIME, b"700101000000Z"));
         assert_eq!(time(1_796_947_199), tlv(der::UTC_TIME, b"261210235959Z"));
-        assert_eq!(time(2_524_608_000), tlv(der::GENERALIZED_TIME, b"20500101000000Z"));
+        assert_eq!(
+            time(2_524_608_000),
+            tlv(der::GENERALIZED_TIME, b"20500101000000Z")
+        );
         assert_eq!(common_name("  \u{7}Anas\n "), "Anas");
-        assert_eq!(common_name(&"x".repeat(80)).chars().count(), MAX_COMMON_NAME);
+        assert_eq!(
+            common_name(&"x".repeat(80)).chars().count(),
+            MAX_COMMON_NAME
+        );
         assert_eq!(common_name(""), "?");
     }
 

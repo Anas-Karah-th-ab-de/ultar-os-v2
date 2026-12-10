@@ -38,6 +38,8 @@ pub mod layout;
 pub mod look;
 pub mod paint;
 pub mod place;
+pub mod print;
+pub mod print_build;
 mod probe;
 pub mod raster;
 pub mod search;

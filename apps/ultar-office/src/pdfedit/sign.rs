@@ -42,7 +42,11 @@ pub struct Signing<'a> {
 }
 
 /// Writes the signature update of `bytes` with the invisible field on page `page` (from 0).
-pub fn prepare(bytes: &Arc<Vec<u8>>, page: usize, who: &Signing<'_>) -> Result<Prepared, EditError> {
+pub fn prepare(
+    bytes: &Arc<Vec<u8>>,
+    page: usize,
+    who: &Signing<'_>,
+) -> Result<Prepared, EditError> {
     let tail = Tail::read(bytes)?;
     let pdf = Pdf::new(Arc::clone(bytes)).map_err(|_| EditError::Unreadable)?;
     let sep = !matches!(bytes.last(), Some(b'\n' | b'\r'));
@@ -75,7 +79,8 @@ pub fn prepare(bytes: &Arc<Vec<u8>>, page: usize, who: &Signing<'_>) -> Result<P
     let start = out.len();
     out.extend_from_slice(&sec.out);
     let range_at = raw::find(&out[start..], RANGE_HOLDER).ok_or(EditError::Unreadable)? + start;
-    let open = raw::find(&out[range_at..], b"/Contents <").ok_or(EditError::Unreadable)? + range_at + 10;
+    let open =
+        raw::find(&out[range_at..], b"/Contents <").ok_or(EditError::Unreadable)? + range_at + 10;
     let close = open + 1 + 2 * SIG_SPACE;
     if out.get(close) != Some(&b'>') {
         return Err(EditError::Unreadable);
@@ -91,8 +96,9 @@ pub fn prepare(bytes: &Arc<Vec<u8>>, page: usize, who: &Signing<'_>) -> Result<P
 
 /// The signature dictionary with the room for the signature.
 fn signature_dict(who: &Signing<'_>) -> Vec<u8> {
-    let mut d = b"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached\n/ByteRange "
-        .to_vec();
+    let mut d =
+        b"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached\n/ByteRange "
+            .to_vec();
     d.extend_from_slice(RANGE_HOLDER);
     d.extend_from_slice(b"\n/M ");
     d.extend_from_slice(&raw::text(who.stamp));
@@ -135,7 +141,12 @@ fn acro_form(sec: &mut Section, pdf: &Pdf, tail: &Tail, field: u32) -> Result<()
 
 /// The form dictionary `raw` with `entry` added to `/Fields` (the array object rewritten when
 /// it is one of its own) and `/SigFlags 3`.
-fn with_field(sec: &mut Section, pdf: &Pdf, form: &[u8], entry: &str) -> Result<Vec<u8>, EditError> {
+fn with_field(
+    sec: &mut Section,
+    pdf: &Pdf,
+    form: &[u8],
+    entry: &str,
+) -> Result<Vec<u8>, EditError> {
     let bad = EditError::Unreadable;
     let fields = match raw::value(form, b"Fields") {
         Some(v) if reference(v).is_some() => {
@@ -203,10 +214,16 @@ pub fn signatures(bytes: &[u8]) -> Vec<([usize; 4], Vec<u8>)> {
             continue;
         };
         let [_, open, after, _] = range;
-        let hex = bytes.get(open + 1..after.saturating_sub(1)).unwrap_or_default();
+        let hex = bytes
+            .get(open + 1..after.saturating_sub(1))
+            .unwrap_or_default();
         let cms = hex
             .chunks(2)
-            .map_while(|p| std::str::from_utf8(p).ok().and_then(|s| u8::from_str_radix(s, 16).ok()))
+            .map_while(|p| {
+                std::str::from_utf8(p)
+                    .ok()
+                    .and_then(|s| u8::from_str_radix(s, 16).ok())
+            })
             .collect::<Vec<u8>>();
         out.push((range, trim_der(cms)));
     }
@@ -225,7 +242,10 @@ pub fn covered_digest(bytes: &[u8], range: [usize; 4]) -> Option<[u8; 32]> {
 /// The four numbers of `[a b c d]` at the start of `text`.
 fn numbers(text: &[u8]) -> Option<[usize; 4]> {
     let end = text.iter().position(|&b| b == b']')?;
-    let inner = std::str::from_utf8(text.get(..end)?).ok()?.trim_start().strip_prefix('[')?;
+    let inner = std::str::from_utf8(text.get(..end)?)
+        .ok()?
+        .trim_start()
+        .strip_prefix('[')?;
     let v: Vec<usize> = inner
         .split_ascii_whitespace()
         .map(|n| n.parse().ok())

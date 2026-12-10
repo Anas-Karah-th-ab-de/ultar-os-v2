@@ -146,7 +146,10 @@ fn vibration_follows_the_wish_and_do_not_disturb_but_not_the_tone() {
         ..PhonePrefs::default()
     };
     assert!(!rings(&silent, false, false));
-    assert!(vibrates(&silent, false, false), "silent tone still vibrates");
+    assert!(
+        vibrates(&silent, false, false),
+        "silent tone still vibrates"
+    );
     let off = PhonePrefs {
         vibrate: false,
         ..PhonePrefs::default()
@@ -156,7 +159,10 @@ fn vibration_follows_the_wish_and_do_not_disturb_but_not_the_tone() {
         quiet: QuietCalls::Nobody,
         ..PhonePrefs::default()
     };
-    assert!(!vibrates(&nobody, true, true), "do not disturb holds it back");
+    assert!(
+        !vibrates(&nobody, true, true),
+        "do not disturb holds it back"
+    );
     let repeated = PhonePrefs::default();
     assert!(!vibrates(&repeated, true, false));
     assert!(vibrates(&repeated, true, true));

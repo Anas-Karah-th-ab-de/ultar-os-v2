@@ -95,7 +95,10 @@ fn work(client: &Client, keys: &Keys, front: &Mutex<Option<String>>, ask: Ask) -
         Some(id) => Ok(id),
         None => keys.create(&ask.account, &signer, now()),
     };
-    match identity.ok().and_then(|id| cms::sign(&id.key, &id.certificate, &ask.digest)) {
+    match identity
+        .ok()
+        .and_then(|id| cms::sign(&id.key, &id.certificate, &ask.digest))
+    {
         Some(cms) => SignOutcome::Signed(cms),
         None => SignOutcome::Failed,
     }
@@ -131,7 +134,10 @@ impl DocSignService {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         };
-        let early = match (self.front(), <[u8; DIGEST_LEN]>::try_from(call.digest.as_slice())) {
+        let early = match (
+            self.front(),
+            <[u8; DIGEST_LEN]>::try_from(call.digest.as_slice()),
+        ) {
             (None, _) => Err(SignOutcome::NoPerson),
             (_, Err(_)) => Err(SignOutcome::BadDigest),
             (Some(account), Ok(digest)) => Ok((digest, account)),
@@ -166,7 +172,11 @@ impl DocSignService {
             }
             busy.store(false, Ordering::SeqCst);
             Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
-                let level = if word == "failed" { Level::Error } else { Level::Info };
+                let level = if word == "failed" {
+                    Level::Error
+                } else {
+                    Level::Info
+                };
                 let record = Record::new(level, "docsignd.sign_pdf").word("outcome", word);
                 bus.log(record.id_or_invalid("app", &app));
             }) as Done<Self>

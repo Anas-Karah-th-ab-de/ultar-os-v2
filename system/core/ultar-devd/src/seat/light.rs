@@ -138,7 +138,10 @@ mod tests {
         } else {
             assert_eq!(got, Light::Refused);
         }
-        assert_eq!(report("vibrator", &Light::Set).as_deref(), Some("vibrator set"));
+        assert_eq!(
+            report("vibrator", &Light::Set).as_deref(),
+            Some("vibrator set")
+        );
         let _ = fs::remove_dir_all(root);
     }
 }

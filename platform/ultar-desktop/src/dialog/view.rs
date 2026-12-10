@@ -7,6 +7,7 @@ use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
+use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::AskPermission;
 use ultar_i18n::Translator;
@@ -57,6 +58,7 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
         Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
         Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
+        Some(Question::Print(a)) => asker_name(&a.app_name, tr),
         Some(Question::Keep { .. } | Question::BtPair(_) | Question::Handoff(_)) | None => {
             tr.t("dialog.system").into_owned()
         }
@@ -201,7 +203,13 @@ fn doc_sign(
         .ui
         .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     // the keyboard's first place is "Cancel": Enter alone never signs
-    let cancel = button(view, row, "dialog.cancel", ButtonVariant::Plain, Target::Deny)?;
+    let cancel = button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
     button(
         view,
         row,
@@ -209,6 +217,55 @@ fn doc_sign(
         ButtonVariant::Primary,
         Target::AllowOnce,
     )?;
+    Ok(cancel)
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
+fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+    let app = asker_name(&a.app_name, tr);
+    let address: String = a.address.chars().take(64).collect();
+    let printer: String = a.printer.chars().take(64).collect();
+    let (title, text, yes) = match &a.document {
+        None => (
+            Label::key_with(
+                "dialog.print.add_title",
+                &[("app", &app), ("address", &address)],
+            ),
+            Label::key("dialog.print.add_text"),
+            "dialog.print.add",
+        ),
+        Some(document) => {
+            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+            let args = [
+                ("printer", printer.as_str()),
+                ("address", address.as_str()),
+                ("pages", pages.as_str()),
+                ("copies", copies.as_str()),
+            ];
+            (
+                Label::key_with(
+                    "dialog.print.title",
+                    &[("app", &app), ("document", &document)],
+                ),
+                Label::key_with("dialog.print.text", &args),
+                "dialog.print.print",
+            )
+        }
+    };
+    texts(view, title, text)?;
+    let row = view
+        .ui
+        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let cancel = button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
+    button(view, row, yes, ButtonVariant::Primary, Target::AllowOnce)?;
     Ok(cancel)
 }
 
@@ -236,6 +293,7 @@ pub fn build(
         Question::Permission(p) => permission(&mut view, root, p, tr)?,
         Question::BtPair(p) => bt_pair(&mut view, root, p)?,
         Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
+        Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
         Question::Keep { value, .. } => keep(

@@ -135,7 +135,7 @@ Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bi
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
 ## mobile · Ultar auf dem Handy
-<!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, ordner, langdruck, lange drücken, alle apps, favoriten -->
+<!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, apps verschieben, ziehen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
 Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Mitteilungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
 
@@ -145,10 +145,11 @@ So ordnest du deine Apps:
 
 - „Alle Apps“ (Knopf neben den Seitenpunkten) zeigt jede App nach Namen, auch die in Ordnern und Favoriten.
 - Lange drücken auf eine App öffnet ihr Menü: Öffnen, Zu den Favoriten, Nach vorn, Nach hinten, Neuer Ordner, in einen Ordner legen, Aus dem Ordner nehmen.
+- Ziehen: Drück auf eine App und zieh sie auf eine andere (sie nimmt deren Platz), auf einen Ordner (sie kommt hinein) oder in die Favoritenzeile.
 - Ein Ordner öffnet sich per Tipp; seinen Namen änderst du oben im geöffneten Ordner.
 - Deine Anordnung bleibt gespeichert, auch nach einem Neustart.
 
-> Ziel: Apps durch Ziehen verschieben und das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
+> Ziel: das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
 
 ## accessibility · Barrierefreiheit
 <!-- such: barrierefreiheit, große schrift, kontrast, bildschirmleser, vorlesen, lupe, zoom, bildschirmtastatur, sehen, hören -->
@@ -219,7 +220,7 @@ Ohne Netz zeigt der Browser eine Fehlerseite mit Grund.
 > Ziel: Lesezeichen, eine Verlaufsseite und gespeicherte Kennwörter. „Im Ordner zeigen“ bei einem Download funktioniert noch nicht; öffne den Ordner Downloads in Dateien.
 
 ## app-phone · Telefon
-<!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, nicht stören, imei, sim, mobilfunk, notruf -->
+<!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, vibration, vibrieren, nicht stören, imei, sim, mobilfunk, notruf -->
 
 Die App Telefon wählt, nimmt Anrufe an und verwaltet Kontakte. Du wählst den Weg: über die Ultar-Nummer (braucht ein Ultar-Konto) oder über das Mobilfunknetz (braucht Modem und SIM).
 
@@ -235,12 +236,11 @@ Das Zahnrad öffnet die Telefon-Einstellungen; jede Änderung gilt sofort:
 - Klingelton: Klassisch, Sanft, Digital oder Lautlos. Beim Wählen und mit „Probe hören“ klingt er kurz.
 - Bei „Nicht stören“ klingeln: Niemand, Wiederholte Anrufe (dieselbe Nummer innerhalb von 15 Minuten) oder Alle Anrufe. Angezeigt wird ein Anruf immer.
 - „Auch auf meinen anderen Geräten klingeln“ (deine Geräte im Verbund).
+- „Beim Klingeln vibrieren“ – nur auf Geräten mit Vibrationsmotor; beim Einschalten vibriert es einmal kurz.
 - Gesperrte Nummern: „Freigeben“ hebt eine Sperre auf; über das Feld „Nummer sperren“ sperrst du eine weitere.
 - „App-Rechte und Mitteilungen“ führt zu Einstellungen › Apps.
 
 Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe bleiben möglich, wo das Netz sie erlaubt.
-
-> Ziel: Vibration beim Klingeln.
 
 ## app-doc · Textverarbeitung
 <!-- such: textverarbeitung, word, docx, dokument, brief schreiben, text schreiben, formatieren, tabelle einfügen, bild einfügen, pdf exportieren, odt -->
@@ -269,13 +269,14 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, markieren, anmerken, notiz, unterschreiben, unterschrift, formular ausfüllen, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, nachtmodus, dunkel -->
 
-Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst und füllst Formulare aus.
+Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
 - Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
+- Drucken (Strg+P): Drucker und Exemplare wählen, „Drucken“. Einen Drucker fügst du mit seiner Adresse im Heimnetz hinzu (etwa 192.168.1.20); das System fragt dich vorher und vor jedem Auftrag.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
@@ -283,13 +284,14 @@ Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
 - Formulare: Textfeld oder Kontrollkästchen antippen.
+- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei.
 - Strg+Z nimmt die letzte Änderung zurück, Strg+S speichert – als Kopie daneben, falls ein anderes Programm die Datei inzwischen geändert hat; ein PDF aus der Systemauswahl unter neuem Namen.
 - Ein „•“ vor dem Titel zeigt Ungespeichertes; beim Schließen fragt der Leser nach (Speichern, Nicht speichern, Abbrechen).
 - „Nachtmodus“ (Strg+Umschalt+N) zeigt die Seiten dunkel, auch beim nächsten Start.
 
-Die Unterschrift ist gezeichnet, keine digitale Signatur. Verschlüsselte PDFs lassen sich nur lesen.
+Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: Drucken, Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen und eine digitale Signatur.
+> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen, Drucker im Netz von selbst finden, beidseitig drucken und ein Zeitstempel für die Signatur.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->

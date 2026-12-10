@@ -229,13 +229,18 @@ struct Signer {
 
 impl SignPort for Signer {
     fn sign(&self, digest: [u8; 32], document: &str) -> SignOutcome {
-        self.asked.lock().unwrap().push((digest, document.to_owned()));
+        self.asked
+            .lock()
+            .unwrap()
+            .push((digest, document.to_owned()));
         if !self.yes {
             return SignOutcome::Declined;
         }
-        let key = p256::ecdsa::SigningKey::from_bytes(&[3u8; 32].into()).unwrap();
-        let cert = ultar_docsign::cert::make(&key, "Test", &[1; 16], 0);
-        SignOutcome::Signed(ultar_docsign::cms::sign(&key, &cert, &digest).unwrap())
+        // a stand-in for the CMS (a DER SEQUENCE holding the digest); the real one is made
+        // and checked in ultar-docsign
+        let mut cms = vec![0x30, 0x22, 0x04, 0x20];
+        cms.extend_from_slice(&digest);
+        SignOutcome::Signed(cms)
     }
 }
 
@@ -256,7 +261,10 @@ fn a_digital_signature_needs_the_persons_yes_and_covers_the_whole_file() {
     let (mut app, path) = opened("edit-digital", "plain3.pdf", Lang::De);
     let original = std::fs::read(&path).expect("file");
     click(&mut app, "pdf.edit");
-    assert!(!has_button(&mut app, "pdf.edit.digital"), "no signing service");
+    assert!(
+        !has_button(&mut app, "pdf.edit.digital"),
+        "no signing service"
+    );
     click(&mut app, "pdf.edit");
     // The person says no: nothing changes.
     let no = signer(false);
@@ -281,7 +289,8 @@ fn a_digital_signature_needs_the_persons_yes_and_covers_the_whole_file() {
     let asked = yes.asked.lock().unwrap()[0].0;
     assert_eq!(sign::covered_digest(&bytes, *range), Some(asked));
     assert_eq!((range[0], range[2] + range[3]), (0, bytes.len()));
-    assert_eq!(cms[0], 0x30);
+    // the signature the service gave is the one in the file
+    assert!(cms.starts_with(&[0x30, 0x22, 0x04, 0x20]) && cms[4..36] == asked);
     dump(&mut app, "edit-digital");
     // Saved, the file is the signed one and still opens.
     ctrl(&mut app, 's');

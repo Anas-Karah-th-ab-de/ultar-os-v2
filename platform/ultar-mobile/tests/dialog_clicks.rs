@@ -5,6 +5,7 @@
 use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, ANSWER_WITHIN_MS};
 use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
@@ -191,5 +192,42 @@ fn signing_a_document_needs_the_tap_on_sign_and_nobody_answering_is_no() {
     assert_eq!(
         d.tick(ANSWER_WITHIN_MS),
         vec![DialogEffect::Reply(3, Answer::DocSign(false))]
+    );
+}
+
+#[test]
+fn adding_a_printer_and_printing_need_the_tap_and_nobody_answering_is_no() {
+    let add = || {
+        Question::Print(AskPrint {
+            app_name: "app.pdf".into(),
+            address: "192.168.178.20:631".into(),
+            ..AskPrint::default()
+        })
+    };
+    let job = || {
+        Question::Print(AskPrint {
+            app_name: "app.pdf".into(),
+            printer: "Büro".into(),
+            address: "192.168.178.20:631".into(),
+            document: Some("Brief.pdf".into()),
+            pages: 2,
+            copies: 1,
+        })
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, add(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Accept),
+        vec![DialogEffect::Reply(1, Answer::Print(true))]
+    );
+    d.ask(2, job(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        vec![DialogEffect::Reply(2, Answer::Print(false))]
+    );
+    d.ask(3, job(), 0);
+    assert_eq!(
+        d.tick(ANSWER_WITHIN_MS),
+        vec![DialogEffect::Reply(3, Answer::Print(false))]
     );
 }

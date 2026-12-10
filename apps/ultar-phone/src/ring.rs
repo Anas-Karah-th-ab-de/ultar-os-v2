@@ -112,25 +112,14 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 other_devices: on,
                 ..prefs
             }),
-            (Click::RingVibrate, ActionKind::Toggled(on), Some(prefs)) => {
-                self.change(PhonePrefs {
-                    vibrate: on,
-                    ..prefs
-                })
-            }
+            (Click::RingVibrate, ActionKind::Toggled(on), Some(prefs)) => self.change(PhonePrefs {
+                vibrate: on,
+                ..prefs
+            }),
             (Click::RingTest, ActionKind::Activated, Some(prefs)) => {
                 self.send(Request::RingTest(RingTest { tone: prefs.tone }))
             }
-            (Click::BlockNumber, ActionKind::TextChanged, Some(_)) => {
-                let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
-                let Some(r) = self.ring_mut() else {
-                    return Some(false);
-                };
-                // rebuilt only when "Block" turns on or off
-                let flips = r.typed.trim().is_empty() != text.trim().is_empty();
-                r.typed = text;
-                flips
-            }
+            (Click::BlockNumber, ActionKind::TextChanged, Some(_)) => self.block_typing(node),
             (Click::BlockNumber, ActionKind::Submitted, Some(_))
             | (Click::BlockAdd, ActionKind::Activated, Some(_)) => self.block_typed(),
             (Click::Unblock(i), ActionKind::Activated, Some(_)) => self.unblock(i),
@@ -154,6 +143,17 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             ) => false,
             _ => return None,
         })
+    }
+
+    /// The number to block was typed; `true`: "Block" turned on or off (rebuild).
+    fn block_typing(&mut self, node: NodeId) -> bool {
+        let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
+        let Some(r) = self.ring_mut() else {
+            return false;
+        };
+        let flips = r.typed.trim().is_empty() != text.trim().is_empty();
+        r.typed = text;
+        flips
     }
 
     /// Keeps `prefs` at the call service; shows them when it took them, what it keeps when

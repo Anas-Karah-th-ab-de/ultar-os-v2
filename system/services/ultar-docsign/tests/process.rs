@@ -177,14 +177,21 @@ fn files(dir: &Path) -> Vec<String> {
 fn nothing_is_signed_without_the_yes_and_the_yes_signs_in_the_persons_name() {
     let r = rig("docsignd-yes", Duration::ZERO);
     let pdf = r.world.client("app.pdf");
-    assert_eq!(sign(&pdf, &[1; 32]), SignOutcome::NoPerson, "nobody in front");
+    assert_eq!(
+        sign(&pdf, &[1; 32]),
+        SignOutcome::NoPerson,
+        "nobody in front"
+    );
     front(&r.world, Some("anas"));
     someone_in_front(&pdf);
 
     // The person says no: nothing signed, no key made.
     assert_eq!(sign(&pdf, &[1; 32]), SignOutcome::Declined);
     let question = r.asked.recv_timeout(WAIT).unwrap();
-    assert_eq!(question.app_name, "app.pdf", "the app as the broker knows it");
+    assert_eq!(
+        question.app_name, "app.pdf",
+        "the app as the broker knows it"
+    );
     assert_eq!(question.document, "Vertrag.pdf");
     assert_eq!(question.signer, "Anas Kara");
     assert!(files(&r.keys).is_empty());
@@ -213,7 +220,10 @@ fn nothing_is_signed_without_the_yes_and_the_yes_signs_in_the_persons_name() {
         },
         Duration::from_secs(5),
     );
-    assert!(matches!(refused, Err(BusError::Remote(ErrorCode::PermissionDenied))));
+    assert!(matches!(
+        refused,
+        Err(BusError::Remote(ErrorCode::PermissionDenied))
+    ));
 }
 
 #[test]

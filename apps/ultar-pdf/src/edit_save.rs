@@ -65,7 +65,7 @@ impl App {
             }
             other => {
                 self.edit.origin = other;
-                if self.picker {
+                if self.system.picker {
                     let name = self.title_name().unwrap_or_else(|| "Dokument.pdf".into());
                     self.out.push(Out::PickSave(name));
                     self.edit.status = Some("pdf.edit.save_as");

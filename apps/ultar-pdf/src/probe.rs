@@ -106,6 +106,16 @@ impl App {
         self.edit.status
     }
 
+    /// The print dialog's message (a key).
+    pub fn print_status(&self) -> Option<&'static str> {
+        self.system.print.status
+    }
+
+    /// The print dialog is open; a step of it is under way.
+    pub fn printing(&self) -> (bool, bool) {
+        (self.system.print.open, self.system.print.busy())
+    }
+
     /// The strokes of a signature being drawn.
     pub fn ink_strokes(&self) -> usize {
         self.edit.ink.len()

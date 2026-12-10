@@ -302,11 +302,18 @@ fn a_signature_update_covers_all_but_its_contents_in_both_kinds_of_file() {
         let base = arc(base);
         let prepared = sign::prepare(&base, 0, &who).expect("prepared");
         let bytes = prepared.bytes().to_vec();
-        assert!(bytes.starts_with(&base), "earlier revisions stay as they were");
+        assert!(
+            bytes.starts_with(&base),
+            "earlier revisions stay as they were"
+        );
         let digest = prepared.digest();
         let cms = vec![0x30, 0x03, 0x02, 0x01, 0x07];
         let signed = prepared.finish(&cms).expect("fits");
-        assert_eq!(signed.len(), bytes.len(), "the room is filled, nothing moves");
+        assert_eq!(
+            signed.len(),
+            bytes.len(),
+            "the room is filled, nothing moves"
+        );
         let found = sign::signatures(&signed);
         assert_eq!(found.len(), 1);
         let (range, got) = &found[0];

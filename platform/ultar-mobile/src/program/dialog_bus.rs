@@ -5,10 +5,11 @@
 
 use std::path::Path;
 use std::time::Duration;
-use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
+use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
@@ -155,6 +156,8 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
         Some(Question::Handoff(p))
     } else if let Ok(p) = request.decode::<AskDocSign>() {
         Some(Question::DocSign(p))
+    } else if let Ok(p) = request.decode::<AskPrint>() {
+        Some(Question::Print(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -175,5 +178,6 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
         Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
+        Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
     };
 }

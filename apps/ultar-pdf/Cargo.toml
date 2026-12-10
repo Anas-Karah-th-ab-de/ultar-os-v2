@@ -26,6 +26,3 @@ ultar-office = { path = "../ultar-office" }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
-# a stand-in for the signing service makes a real signature with a test key
-ultar-docsign = { path = "../../system/services/ultar-docsign" }
-p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }

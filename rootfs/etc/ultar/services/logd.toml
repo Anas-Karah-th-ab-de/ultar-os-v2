@@ -54,6 +54,7 @@ args = [
     "--listen", "/run/ultar/log/camerad.sock=system.camerad", "--mode", "0660", "--group", "846",
     "--listen", "/run/ultar/log/contactsd.sock=system.contactsd", "--mode", "0660", "--group", "847",
     "--listen", "/run/ultar/log/docsignd.sock=system.docsignd", "--mode", "0660", "--group", "853",
+    "--listen", "/run/ultar/log/printd.sock=system.printd", "--mode", "0660", "--group", "854",
     "--listen", "/run/ultar/log/mesh.sock=system.mesh", "--mode", "0660", "--group", "833",
     # The helper waits for each change's record until it is stored, synced and chained
     # (SECURITY-AUDIT S-06): only this socket answers confirm requests (each costs a sync).
@@ -77,7 +78,7 @@ args = [
 user = 802
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app, belegt mit init-e2e.sh und launcher-e2e.sh
 syscalls = "app"
-groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 837, 841, 842, 843, 844, 845, 846, 847, 853]
+groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854]
 dirs = ["/data/ultar/log", "/data/ultar/log-key"]
 public_dirs = ["/run/ultar/log"]
 notify = true

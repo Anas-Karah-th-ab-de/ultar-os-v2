@@ -289,18 +289,7 @@ impl ShellProgram {
                 self.model.query = text.to_owned();
                 true
             }
-            ActionKind::DragEnded { delta, target } => {
-                let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-                let per = view::per_page(self.screen.h);
-                let drag = (node, delta, target);
-                if let Some(c) = crate::app_home::drop(&mut self.model, built, drag, rtl, per) {
-                    return c;
-                }
-                let Some(click) = crate::app::drag_click(built.click(node), delta) else {
-                    return false;
-                };
-                self.click(click)
-            }
+            ActionKind::DragEnded { delta, target } => self.drag_ended(id, (node, delta, target)),
             ActionKind::Submitted if Some(node) == built.wifi_password => self.join(id),
             ActionKind::Activated if built.click(node) == Some(&Click::WifiJoin) => self.join(id),
             ActionKind::Closed if self.model.power_menu => {
@@ -322,6 +311,23 @@ impl ShellProgram {
                 self.home_action(id, node, meant)
             }
         }
+    }
+
+    /// A drag on surface `id` ended: an app dropped on the home screen moves
+    /// (`app_home::drop`), else a drag that means a click is that click.
+    fn drag_ended(&mut self, id: SurfaceId, drag: (NodeId, Point, Option<NodeId>)) -> bool {
+        let Some(built) = self.built.get(&id) else {
+            return false;
+        };
+        let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
+        let per = view::per_page(self.screen.h);
+        if let Some(changed) = crate::app_home::drop(&mut self.model, built, drag, rtl, per) {
+            return changed;
+        }
+        let Some(click) = crate::app::drag_click(built.click(drag.0), drag.1) else {
+            return false;
+        };
+        self.click(click)
     }
 
     /// The password step's "join" on surface `id`: the typed password leaves the field

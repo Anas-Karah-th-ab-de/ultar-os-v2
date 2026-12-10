@@ -116,7 +116,10 @@ impl App {
         }
         let undo = ui.add(bar, plain("pdf.edit.undo"))?;
         let save = ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
-        for id in [n.highlight, n.note, n.sign, n.digital].into_iter().flatten() {
+        for id in [n.highlight, n.note, n.sign, n.digital]
+            .into_iter()
+            .flatten()
+        {
             ui.set_disabled(id, busy)?;
         }
         ui.set_disabled(undo, busy || self.edit.undo.is_empty())?;

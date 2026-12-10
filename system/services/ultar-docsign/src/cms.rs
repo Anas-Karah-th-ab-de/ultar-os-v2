@@ -22,8 +22,9 @@ const CONTENT_TYPE: [u8; 9] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0
 /// `id-messageDigest` (1.2.840.113549.1.9.4).
 const MESSAGE_DIGEST: [u8; 9] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04];
 /// `id-aa-signingCertificateV2` (1.2.840.113549.1.9.16.2.47).
-const SIGNING_CERTIFICATE_V2: [u8; 11] =
-    [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f];
+const SIGNING_CERTIFICATE_V2: [u8; 11] = [
+    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f,
+];
 
 /// The algorithm SHA-256 (parameters absent, RFC 5754 §2).
 fn sha256() -> Vec<u8> {
@@ -108,13 +109,18 @@ mod tests {
         assert_eq!(&fields[3][fields[3].len() - cert.len()..], &cert[..]);
         let signer = inside(inside(fields[4])[0]);
         let parts = cert::parts(&cert).unwrap();
-        assert_eq!(signer[1], seq(&[parts.issuer.to_vec(), parts.serial.to_vec()]));
+        assert_eq!(
+            signer[1],
+            seq(&[parts.issuer.to_vec(), parts.serial.to_vec()])
+        );
 
         let mut attrs = signer[3].to_vec();
         assert_eq!(attrs[0], 0xa0);
         attrs[0] = der::SET;
         assert_eq!(attrs, signed_attributes(&digest, &cert));
-        assert!(attrs.windows(34).any(|w| w[..2] == [4, 32] && w[2..] == digest));
+        assert!(attrs
+            .windows(34)
+            .any(|w| w[..2] == [4, 32] && w[2..] == digest));
 
         let (_, sig, _) = der::read(signer[5]).unwrap();
         let sig = Signature::from_der(sig).unwrap();

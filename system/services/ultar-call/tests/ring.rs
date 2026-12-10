@@ -12,9 +12,9 @@ use ultar_bus::messages::call::{
     RingTest, RingTone, SetPrefs, Ultar, Way,
 };
 use ultar_bus::messages::power::{Vibrate, VibrateReply};
-use ultar_call::buzz::{FEEDBACK_MS, PULSE_MS};
 use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
+use ultar_call::buzz::{FEEDBACK_MS, PULSE_MS};
 use ultar_call::fake::{FakeAudio, FakeControl, FakeLine, ManualClock};
 use ultar_call::ring::{OpenSink, RingSink};
 use ultar_call::service::{Service, DND_KEY};
@@ -309,7 +309,11 @@ fn a_ringing_call_vibrates_until_it_is_answered_and_turning_it_on_is_felt() {
     while seen.lock().unwrap().last() != Some(&0) && start.elapsed() < WAIT {
         thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(seen.lock().unwrap().last(), Some(&0), "the pulse is not cut");
+    assert_eq!(
+        seen.lock().unwrap().last(),
+        Some(&0),
+        "the pulse is not cut"
+    );
     // off, then on again: one short pulse to feel it
     let off = PhonePrefs {
         vibrate: false,

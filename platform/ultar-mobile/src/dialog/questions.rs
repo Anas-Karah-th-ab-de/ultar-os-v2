@@ -6,6 +6,7 @@ use super::sheet::{heading, Sheet};
 use super::{DialogClick, Dialogs};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
+use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate};
 use ultar_bus::{Text as BusText, TextArg};
@@ -122,7 +123,10 @@ pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), U
 pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
     let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
     let signer: String = a.signer.chars().take(64).collect();
-    let args = [("app", a.app_name.as_str()), ("document", document.as_str())];
+    let args = [
+        ("app", a.app_name.as_str()),
+        ("document", document.as_str()),
+    ];
     let title = Label::key_with("mobile.dialog.docsign.title", &args);
     let text = Label::key_with("mobile.dialog.docsign.text", &[("signer", signer.as_str())]);
     b.texts(title, text)?;
@@ -130,6 +134,45 @@ pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
         Some(("mobile.dialog.docsign.sign", DialogClick::Accept)),
         "mobile.dialog.cancel",
     )?;
+    Ok(())
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
+pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
+    let address: String = a.address.chars().take(64).collect();
+    let printer: String = a.printer.chars().take(64).collect();
+    let (title, text, yes) = match &a.document {
+        None => {
+            let args = [("app", a.app_name.as_str()), ("address", address.as_str())];
+            (
+                Label::key_with("mobile.dialog.print.add_title", &args),
+                Label::key("mobile.dialog.print.add_text"),
+                "mobile.dialog.print.add",
+            )
+        }
+        Some(document) => {
+            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+            let args = [
+                ("app", a.app_name.as_str()),
+                ("document", document.as_str()),
+            ];
+            let details = [
+                ("printer", printer.as_str()),
+                ("address", address.as_str()),
+                ("pages", pages.as_str()),
+                ("copies", copies.as_str()),
+            ];
+            (
+                Label::key_with("mobile.dialog.print.title", &args),
+                Label::key_with("mobile.dialog.print.text", &details),
+                "mobile.dialog.print.print",
+            )
+        }
+    };
+    b.texts(title, text)?;
+    b.yes_no(Some((yes, DialogClick::Accept)), "mobile.dialog.cancel")?;
     Ok(())
 }
 

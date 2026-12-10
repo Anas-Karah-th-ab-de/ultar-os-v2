@@ -418,6 +418,15 @@ register  = ["docsign"]
 subscribe = ["session.state"]
 call      = ["sysdialog.doc_sign", "session.users"]
 
+# Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
+# the person in the system dialog before a printer is added and before each job
+# (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
+# app hands the job's data over through a pipe. Only the PDF reader may print.
+[[rule]]
+identity  = "system.printd"
+register  = ["print"]
+call      = ["sysdialog.print"]
+
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"
@@ -732,8 +741,9 @@ pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin
 # sends a digest, the service asks the person in the system dialog and keeps the key.
 [[rule]]
 identity = "app.pdf"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print"]
+# print.print: the job's data as the read end of a pipe (the service reads no file)
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 # The broker itself needs no rule: it is not a client of the bus.
 

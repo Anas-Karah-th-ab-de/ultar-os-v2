@@ -17,11 +17,13 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 
 | Service | Crate (bin) | uid | Bus name | What is real | Kernel right / group |
 |---|---|---|---|---|---|
-| power | `system/services/ultar-powerd` | 819 | `power` | battery/charger/temperature (`power.state`), sleep only where the kernel offers `mem` (screen locked first, fail closed), restart/power off through `init.power` (ordered shutdown), administrator dialog when others are signed in | – |
+| power | `system/services/ultar-powerd` | 819 | `power` | battery/charger/temperature (`power.state`), sleep only where the kernel offers `mem` (screen locked first, fail closed), restart/power off through `init.power` (ordered shutdown), administrator dialog when others are signed in; torch (`power.torch`) and the vibration motor (`power.vibrate`, only `system.calld`, each pulse at most 5 s and ended by the kernel) through files `ultar-devd-seat` gives to group 819 | – |
 | session | `system/services/ultar-sessiond` | 820 | `session` | signed-in people, person in front, switch (lock first), sign out (lock first), kept in `/run` across crashes, drops removed accounts | – |
 | notifications | `system/services/ultar-notifyd` | 821 | `notify` | numbered notifications with ≤ 3 buttons, sender identity, buttons back to the sender only, limits (64 open, 30/min/sender) | – |
 | calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/remove for `app.calendar` | – |
 | contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
+| document signing | `system/services/ultar-docsign` (`ultar-docsignd`) | 853 | `docsign` | each person's signing key (ECDSA P-256, made at their first yes), PAdES signature over a hash from `app.pdf` only after `sysdialog.doc_sign`; `docs/integration/ultar-docsign.md` | – |
+| printing | `system/services/ultar-print` (`ultar-printd`) | 854 | `print` | printers the person added (IPP Everywhere, home network only), jobs from `app.pdf` as a pipe, each after `sysdialog.print`; `docs/integration/ultar-print.md` | – (network to the home network) |
 | developer access switch | `system/services/ultar-sshd` (`ultar-sshd schalter`) | 850 | `ssh` | follows `sharing.ssh`; switching on and every change of the key list only after `sysdialog.authenticate` V2 with a checked grant, switching off without a question; `ssh.state` → `security.state` → lock screen; `docs/integration/ssh.md` (OFFEN-PLAN 7.6) | – |
 | audio | `system/services/ultar-audiod` | 823 | `audio` | the sound server (mixer, streams, microphone, outputs): `docs/integration/ultar-audiod.md` | `sound`, group 830 |
 | media | `system/services/ultar-mediad` | 824 | `media` | media session (heartbeat 30 s), lock-screen buttons to the player | – |
@@ -33,7 +35,7 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
 
-Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`; the others run all the time.
+Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`; `printd` with `idle_stop = 120`; the others run all the time.
 
 Accessibility: settings keys `accessibility.*` (20 keys in the schema, among them `large_text`, `high_contrast`,
 `screen_reader`, `on_screen_keyboard`, `mono_audio`, `reduce_motion`, `zoom`) – read/written with `settings.*`,

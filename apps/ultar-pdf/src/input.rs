@@ -69,6 +69,7 @@ impl App {
             Effect::Save => self.save()?,
             Effect::Undo => self.undo_change()?,
             Effect::Night => self.toggle_night()?,
+            Effect::Print => self.print_open()?,
             Effect::LineDown => self.scroll_by(0.0, line)?,
             Effect::LineUp => self.scroll_by(0.0, -line)?,
             Effect::LineLeft => self.scroll_by(-line, 0.0)?, // physical
@@ -315,7 +316,7 @@ impl App {
     }
 
     fn action(&mut self, a: Action) -> Result<(), UiError> {
-        if self.edit_action(&a)? {
+        if self.edit_action(&a)? || self.print_action(&a)? {
             return Ok(());
         }
         let node = Some(a.node);

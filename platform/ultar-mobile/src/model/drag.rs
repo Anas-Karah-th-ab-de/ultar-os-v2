@@ -51,10 +51,9 @@ impl Mobile {
             },
             DropOn::Folder(id) => {
                 let l = &mut self.launcher;
-                let room = l
-                    .layout
-                    .folder(*id)
-                    .is_some_and(|f| f.apps.len() < MAX_IN_FOLDER && !f.apps.iter().any(|a| a == app));
+                let room = l.layout.folder(*id).is_some_and(|f| {
+                    f.apps.len() < MAX_IN_FOLDER && !f.apps.iter().any(|a| a == app)
+                });
                 if room {
                     l.dock.retain(|d| d != app);
                     l.layout.into_folder(app, *id)
@@ -171,8 +170,14 @@ mod tests {
         // and back to the front
         assert!(m.drop_app(&first, &DropOn::App(app(&before[1]))));
         assert_eq!(grid(&m)[..3], before[..3]);
-        assert!(!m.drop_app(&first, &DropOn::App(first.clone())), "on itself");
-        assert!(!m.drop_app("org.ultar.none", &DropOn::App(first)), "unknown app");
+        assert!(
+            !m.drop_app(&first, &DropOn::App(first.clone())),
+            "on itself"
+        );
+        assert!(
+            !m.drop_app("org.ultar.none", &DropOn::App(first)),
+            "unknown app"
+        );
     }
 
     #[test]
@@ -183,11 +188,17 @@ mod tests {
         assert!(m.app_menu(&a, menu::NEW_FOLDER));
         let id = m.launcher.layout.folders[0].id;
         assert!(m.drop_app(&b, &DropOn::Folder(id)));
-        assert_eq!(m.launcher.layout.folder(id).unwrap().apps, vec![a.clone(), b.clone()]);
+        assert_eq!(
+            m.launcher.layout.folder(id).unwrap().apps,
+            vec![a.clone(), b.clone()]
+        );
         assert!(!m.drop_app(&b, &DropOn::Folder(id)), "already inside");
         // inside the folder: b before a
         assert!(m.drop_app(&b, &DropOn::App(a.clone())));
-        assert_eq!(m.launcher.layout.folder(id).unwrap().apps, vec![b.clone(), a.clone()]);
+        assert_eq!(
+            m.launcher.layout.folder(id).unwrap().apps,
+            vec![b.clone(), a.clone()]
+        );
         // out onto the grid at c's place
         assert!(m.drop_app(&b, &DropOn::App(c.clone())));
         assert_eq!(m.launcher.layout.folder_of(&b), None);

@@ -61,6 +61,8 @@
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
+//! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
+//! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
@@ -169,6 +171,7 @@ pub mod notify_mirror;
 pub mod ocr;
 pub mod office;
 pub mod power;
+pub mod print;
 pub mod security;
 pub mod sensor;
 pub mod session;
@@ -305,6 +308,11 @@ mod tests {
         check_call::<super::ocr::Read>();
         check_call::<super::docsign::SignPdf>();
         check_call::<super::docsign::AskDocSign>();
+        check_call::<super::print::Printers>();
+        check_call::<super::print::AddPrinter>();
+        check_call::<super::print::RemovePrinter>();
+        check_call::<super::print::PrintJob>();
+        check_call::<super::print::AskPrint>();
         check_call::<super::power::Vibrate>();
         check_call::<super::office::Tools>();
         check_call::<super::office::Read>();

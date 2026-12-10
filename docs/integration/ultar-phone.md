@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -139,6 +139,7 @@ The gear (`phone.settings`) opens the phone's own settings dialog (`src/ring.rs`
 | Ringtone | Classic, Soft, Digital, Silent; choosing one plays it for a moment | `call.set_prefs`, `call.ring_test` |
 | While "Do not disturb" is on | nobody rings / a number that called within 15 minutes rings the second time (default) / everyone rings; a call always shows | `call.set_prefs` (`QuietCalls`) |
 | Ring on my other devices | on (default) / off: a ringing Ultar call is offered to the person's paired devices only when on | `call.set_prefs` (`other_devices`) |
+| Vibrate when ringing | on (default) / off; shown only on a device with a vibration motor (`can_vibrate` in the answer of `call.prefs`); turning it on gives one short pulse (300 ms) | `call.set_prefs` (`vibrate`, contract version 2) |
 | Blocked numbers | the list with "Set free" per number, a field to block one more | `call.blocked`, `call.block{on}` |
 | App rights | one button to Settings › Apps (`settings://apps/phone`) | – |
 
@@ -153,7 +154,15 @@ Decisions (made in the thread for best security and performance, owner's order o
   quietly; a `call.ring_test` ends by itself.
 - **"Do not disturb" is read, not copied.** `ultar-calld` reads `notifications.do_not_disturb` through
   `settings.get` when a call rings.
-- **No vibration.** There is no driver for a vibration motor; the dialog does not offer it (OFFEN-PLAN 11.11).
+- **Vibration through the power service, every pulse ends by itself.** A ringing call that rings through
+  (the same rule as the tone, "Do not disturb" included) vibrates 1 s on, 1.5 s off (`ultar-call`
+  `buzz.rs`) by calling `power.vibrate { ms }` (policy: only `system.calld`). `ultar-powerd` writes the
+  pulse to the motor (`ultar-hal-system` `vibrator.rs`: `timed_output/vibrator/enable`, or an LED class
+  device `vibrator*` with `duration` and `activate`); the kernel ends each pulse by itself (at most 5 s), so a
+  call service that hangs never leaves the motor on. `ultar-devd-seat` gives the control files to group 819
+  (`vibrator_group` in `rootfs/etc/ultar/devd-seat.toml`), owner root, mode 0660. Answering, declining or the
+  call ending cuts the pulse that is on. A device without a motor answers `present: false` and is not asked
+  again during that call.
 
 ### Limits
 
@@ -166,8 +175,8 @@ Decisions (made in the thread for best security and performance, owner's order o
 - The permission prompt for screen sharing is the system dialog's, asked by the call service (OFFEN-PLAN 7.11);
   the app has no dialog of its own (`tests/clicks.rs` `in_call_controls`). `call.text` is unsupported by both real
   lines (as of 2026-11-24; not checked again).
-- `docs/ui/CLICKS.md` (generated from the boards) still names vibration for `phone.settings`; there is none
-  (no motor driver).
+- Vibration: a motor behind an input device with force feedback (mainline phones) is not driven; no
+  vibration pattern per contact, no vibration for messages or notifications. Not felt on a device.
 - The ringtone on a real device (speaker, loudness, the `ring` class over music) has not been heard.
 - A camera that streams only over bulk endpoints and uncompressed (YUY2) cameras are not
   offered (every current USB webcam offers MJPEG over isochronous endpoints).
@@ -210,6 +219,16 @@ the driver.
   every language); `cargo test -p ultar-call` 84 green (unit 65 with 6 `ring_tests`, `tests/ring.rs` 3 over a real
   broker: a ringing call plays until answered, preferences kept and "Do not disturb" holds the tone back, a ring test
   plays and a blocked number is set free); `cargo test -p ultar-bus call` 25 green (contract incl. `call_prefs`).
+- 2026-12-10, Linux (branch `claude/project-thread-6cyy4s` on `main` e65fb01f, vibration, OFFEN-PLAN 11.11):
+  `cargo test -p ultar-phone` 80 green (`ring.rs` 7, new: the vibration switch shows only with a motor and is kept);
+  `cargo test -p ultar-call` 91 green (unit `buzz.rs`: pulses every cycle and cuts the last one, a late step skips
+  missed pulses, without a motor nothing more is sent, an absent power service is asked again, feedback is one short
+  pulse; `ring_tests`: vibration follows the wish and "Do not disturb", not the tone; `tests/ring.rs`: a ringing call
+  vibrates until it is answered and turning it on is felt, over a real broker with a stand-in power service);
+  `ultar-powerd` `tests/process.rs` (the call service pulses the motor and others may not; without a motor
+  `vibrate` says so); `ultar-hal-system` `vibrator.rs` (LED vibrator gets `duration` then `activate`, no vibrator
+  and other LEDs are not one); `ultar-devd` seat (both files of an LED vibrator are given to the group or none). No
+  motor was felt: not run on a device.
 
 ## Open
 
@@ -227,3 +246,4 @@ the driver.
 - 2026-12-02: contacts in the phone, stored by `ultar-contactsd`.
 - 2026-12-04: the call band is `ultar-sysdialog`'s, not the app's (security rule S-7).
 - 2026-12-10: phone settings dialog, ringtone in the call service, blocked numbers can be set free (OFFEN-PLAN 11.11).
+- 2026-12-10: vibration when ringing (power service, App-Welle 4).

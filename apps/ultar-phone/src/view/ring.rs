@@ -34,7 +34,13 @@ pub(crate) fn dialog(
     let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
     tone(b, d, r)?;
     if r.can_vibrate {
-        switch_row(b, d, "phone.ring.vibrate", r.prefs.vibrate, Click::RingVibrate)?;
+        switch_row(
+            b,
+            d,
+            "phone.ring.vibrate",
+            r.prefs.vibrate,
+            Click::RingVibrate,
+        )?;
     }
     let quiet = QuietCalls::ALL
         .iter()

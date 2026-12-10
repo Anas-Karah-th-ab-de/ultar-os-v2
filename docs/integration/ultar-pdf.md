@@ -1,13 +1,15 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 10.12.2026 · geprüft gegen `main` bccfa3bb mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
 `apps/ultar-pdf` zeigt PDF-Dateien des Nutzers: fortlaufende Seiten, Zoom, Suche mit Arabisch-
 Normalisierung, Text markieren und kopieren, Vorschaubilder und Gliederung. Seit 10.12.2026 ändert er
 das Dokument auch: Text farbig markieren, Notizen, eine Unterschrift von Hand, Textfelder und
-Kontrollkästchen ausfüllen; dazu ein Nachtmodus. Der Leser läuft als
+Kontrollkästchen ausfüllen, digital signieren (PAdES, mit dem Schlüssel der Person im Dienst
+`ultar-docsignd`, `ultar-docsign.md`); dazu ein Nachtmodus und Drucken (Dienst `ultar-printd`,
+`ultar-print.md`). Der Leser läuft als
 Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten des Nutzers
 (`files://<ort>/<pfad>[#page=N]`) und hat kein Netz. Das PDF wird mit hayro (reines Rust) über
 `ultar-office` (`pdf.rs`) gelesen und gezeichnet.
@@ -25,6 +27,8 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `action` | die Handlungen des Helfers (APP-RULES §9) |
 | `place`, `service`, `probe` | Orte und Zuletzt-Liste, Mesh-Meldung, Zugriffe für Tests |
 | `edit`, `edit_build`, `edit_save` | Bearbeiten: Werkzeuge (Auswahl, Notiz, Unterschreiben), Änderung auf eigenem Thread, Rückgängig, Bearbeiten-Leiste und Fragen, Speichern |
+| `edit_sign` | digitale Signatur: Update vorbereiten, Hash an `docsign.sign_pdf`, Signatur einsetzen |
+| `print`, `print_build` | Drucken: Drucker des Dienstes, Hinzufügen, Kopien, Auftrag als PDF oder PWG-Raster über eine Pipe; Druckdialog |
 | `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben; die Umrisse liefert `TextEngine::glyph_outline` (`ultar-ui`), der Leser hängt nicht selbst an einem Schrift-Parser |
 | `ultar-office` `pdfedit` (`raw`, `annot`, `form`) | schreibt jede Änderung als inkrementelles Update (PDF 32000-1 §7.5.6); liest Felder und Notizen einer Datei (`PdfDoc::marks`) |
 
@@ -54,7 +58,9 @@ nicht als Absturz.
   "search", "copy_text"]`, `confirm = []`.
 - Bus-Regel `app.pdf` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`, seit 10.12.
   `launcher.save_begin`, `launcher.save_end`, `launcher.file_discard` („Speichern unter“ in eine neue Datei; `pass_fd`
-  für `file_offer`, `file_discard`, `save_begin`); dazu wie jede App `mesh.set_activity`. Die Regel erweitert keine
+  für `file_offer`, `file_discard`, `save_begin`); seit App-Welle 4 `docsign.sign_pdf` (nur der Hash geht hinaus) und
+  `print.printers`, `print.add`, `print.remove`, `print.print` (`pass_fd` für `print.print`: die Auftragsdaten als
+  Lese-Ende einer Pipe); dazu wie jede App `mesh.set_activity`. Die Regel erweitert keine
   Rechte an Dateien: das Manifest bindet die Orte ohnehin mit `rw`.
 - In `tools/release/apps.list` (`ultar-pdf`, Profil `system`).
 
@@ -95,6 +101,7 @@ gewählte, installierte Standard-App gewinnt.
 | Bearbeiten | Knopf „Bearbeiten“ in der Leiste blendet die Bearbeiten-Leiste ein: Markieren, Notiz, Unterschreiben, Rückgängig, Speichern |
 | Speichern, Rückgängig | Strg+S, Strg+Z |
 | Nachtmodus | Knopf „Nachtmodus“ in der Leiste, Strg+Umschalt+N |
+| Drucken | Knopf „Drucken“ in der Leiste (nur mit Bus), Strg+P |
 
 Die Seite bleibt weiß, auch im dunklen Thema – außer im Nachtmodus, den die Person selbst einschaltet
 (Seiten und Vorschaubilder: jeder Farbkanal umgekehrt und in einen Bereich ohne Blendung gedrückt –
@@ -127,6 +134,7 @@ Handlungsnamen in `system/` und `platform/`); die Namen stehen im Manifest und i
 | Unterschreiben | „Unterschreiben“, mit Zeiger oder Finger zeichnen (bis 64 Striche, 4096 Punkte), „Fertig“ | Anmerkung `/Ink` je Seite, runde Strichenden; „Verwerfen“ nimmt die Striche zurück |
 | Textfeld | Klick oder Tippen auf das Feld, Wert eingeben (`/MaxLen` oder 500 Zeichen) | `/V` am Feld (oder an seinem Elternfeld) und ein neues Erscheinungsbild |
 | Kontrollkästchen | Klick oder Tippen | `/V` und `/AS` (An-Zustand aus `/AP /N`) |
+| Digital signieren | „Digital signieren“ (nur mit Bus), dann Ja im Systemdialog | unsichtbares Signaturfeld auf der gezeigten Seite, `/Sig` mit `/SubFilter /ETSI.CAdES.detached`, `/ByteRange` über die ganze Datei, CMS-Signatur (ECDSA P-256) in `/Contents` |
 
 Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhabers vom 10.12.2026):
 
@@ -145,11 +153,27 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
   über „Speichern unter“ in eine neue Datei gespeichert; spätere Strg+S gehen in diese Datei.
 - **Nachfrage beim Schließen.** Mit ungespeicherten Änderungen steht „• “ vor dem Titel, und Schließen
   fragt: Speichern, Verwerfen, Abbrechen.
-- **Unterschrift = Tinte.** Die Unterschrift ist eine gezeichnete Anmerkung, keine digitale Signatur
-  (PAdES); sie beweist nichts über die Person (Rest unter OFFEN-PLAN 11.3).
+- **Unterschrift = Tinte, Signatur = Nachweis.** „Unterschreiben“ ist eine gezeichnete Anmerkung und
+  beweist nichts. „Digital signieren“ ist eine PAdES-Signatur (B-B): der Leser schickt nur den
+  SHA-256 der abgedeckten Bytes, der Dienst `ultar-docsignd` fragt die Person und signiert mit ihrem
+  Schlüssel, den der Leser nie sieht (`ultar-docsign.md`). Die Signatur ist die letzte Änderung;
+  jede spätere Änderung hängt hinter ihr an, Prüfprogramme melden dann „nach der Signatur geändert“.
+  Rückgängig nimmt sie vor dem Speichern zurück.
 
 Die Änderung läuft auf einem eigenen Thread („pdf-edit“); das Fenster bleibt bedienbar und zeigt das
 Dokument danach aus den neuen Bytes, Seitenbilder anderer Seiten bleiben im Speicher.
+
+### Drucken (seit 10.12.2026, OFFEN-PLAN 11.20)
+
+Strg+P oder „Drucken“ öffnet den Druckdialog mit den Druckern, die die Person hinzugefügt hat. Ohne
+Drucker steht gleich das Adressfeld offen („Adresse des Druckers im Heimnetz“). Kopien 1 bis 99. Der
+Leser schickt das Dokument, wie es gerade gezeigt wird (Änderungen eingeschlossen): an einen Drucker,
+der PDF nimmt, die Datei selbst; sonst zeichnet er jede Seite als PWG-Raster mit 300 dpi (Grau bei
+Schwarzweiß-Druckern) auf einem eigenen Thread und schreibt sie in eine Pipe, deren Lese-Ende der
+Druckdienst bekommt – nichts wird ganz in den Speicher gelegt. Ein mit Kennwort geöffnetes Dokument geht
+nur als Raster hinaus. Hinzufügen und jeder Auftrag fragen die Person im Systemdialog; die Meldung
+(gesendet, abgelehnt, Drucker antwortet nicht, Drucker lehnt ab) steht im Dialog und nach dem Senden in
+der Bearbeiten-Leiste. Einzelheiten und Grenzen: `ultar-print.md`.
 
 ### Verbund
 
@@ -163,8 +187,9 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 - Auswahl nur innerhalb einer Seite, wortweise.
 - Bearbeiten: nur Textfelder (nicht Kennwort, nicht Datei) und Kontrollkästchen; Options-, Auswahl- und
   Signaturfelder werden gezählt, aber nicht angeboten. Vorhandene Anmerkungen lassen sich nicht löschen
-  oder verschieben (Rückgängig nur für eigene, noch nicht gespeicherte Änderungen). Kein Drucken
-  (OFFEN-PLAN 11.20). Höchstens 2000 Felder und Notizen je Dokument werden gelesen.
+  oder verschieben (Rückgängig nur für eigene, noch nicht gespeicherte Änderungen). Höchstens 2000
+  Felder und Notizen je Dokument werden gelesen.
+- Drucken: kein Seitenbereich, kein beidseitiger Druck, keine Papierwahl (OFFEN-PLAN 11.20).
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
   Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
@@ -181,8 +206,9 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 | `tests/window.rs` | kopflos gerendert: ar/en × dunkel/hell × Compact/Medium/Wide, Seite weiß, Spiegelung nur der Oberfläche, nichts ragt heraus, alle Zustände |
 | `tests/perf.rs` | 300 Seiten: Öffnen und Blättern; 500 Seiten: Speichergrenze; Mausrad/Zoom; Suche in 300 Seiten |
 | `tests/pick.rs` | Öffnen aus der übergebenen Datei, Passwort, beschädigte Datei, Fehler, ohne Auswahl |
-| `tests/edit.rs` | Bearbeiten im Fenster: Markieren, Rückgängig und Speichern in die Datei; Notiz per Klick setzen und wieder lesen; Unterschrift mit Zeiger und Finger (die Ansicht rollt dabei nicht); Textfeld ausfüllen und Kästchen ankreuzen (dunkle Pixel im Feld); Nachtmodus (dunkle Seite, bleibt erhalten, Strg+Umschalt+N); Nachfrage beim Schließen (Abbrechen/Verwerfen/Speichern); verschlüsselte Datei; Datei aus der Systemauswahl: „Speichern unter“, die gelesene Datei bleibt, spätere Speichern in die neue Datei. `ULTAR_PDF_OUT=<dir>` schreibt Bilder zum Ansehen |
-| `ultar-office` `src/pdfedit/tests.rs` | Markierung (auch über Text), Notiz und Tinte mit zweitem Update in Folge, Datei mit Querverweis-Strom, gedrehte Seite (`/Rotate 90`), Formular (Wert am Elternfeld, Kästchen an/aus), verschlüsselt, beschädigt, fehlende Seite – jedes Ergebnis wieder mit hayro geöffnet und gezeichnet |
+| `tests/edit.rs` | Bearbeiten im Fenster: Markieren, Rückgängig und Speichern in die Datei; Notiz per Klick setzen und wieder lesen; Unterschrift mit Zeiger und Finger (die Ansicht rollt dabei nicht); Textfeld ausfüllen und Kästchen ankreuzen (dunkle Pixel im Feld); Nachtmodus (dunkle Seite, bleibt erhalten, Strg+Umschalt+N); Nachfrage beim Schließen (Abbrechen/Verwerfen/Speichern); verschlüsselte Datei; Datei aus der Systemauswahl: „Speichern unter“, die gelesene Datei bleibt, spätere Speichern in die neue Datei; digitale Signatur: ohne Dienst kein Knopf, Nein ändert nichts, Ja deckt jedes Byte außer der Signatur ab und die Signatur des Dienstes steht in der Datei. `ULTAR_PDF_OUT=<dir>` schreibt Bilder zum Ansehen |
+| `tests/print.rs` | Drucken gegen einen nachgebauten Druckdienst: ohne Dienst kein Knopf; Strg+P, Drucker über die Adresse hinzufügen, Kopien, die Datei Byte für Byte an einen PDF-Drucker; drei PWG-Rasterseiten an einen Drucker ohne PDF, Nein im Dialog druckt nichts; ein Dokument mit Kennwort geht nur als Raster |
+| `ultar-office` `src/pdfedit/tests.rs` | Markierung (auch über Text), Notiz und Tinte mit zweitem Update in Folge, Datei mit Querverweis-Strom, gedrehte Seite (`/Rotate 90`), Formular (Wert am Elternfeld, Kästchen an/aus), verschlüsselt, beschädigt, fehlende Seite – jedes Ergebnis wieder mit hayro geöffnet und gezeichnet; Signatur-Update (`sign.rs`: `/ByteRange` über die ganze Datei, Hash, Einsetzen, Lesen); `pwg.rs`: Kopf und Lauflängen des PWG-Rasters |
 | `tests/clicks.rs` | jeder Knopf mit dem Zeiger über den Widget-Baum: Zoom, Einpassen, Drehen, Suchen/Weiter/Zurück/Schließen, Reiter Seiten/Gliederung, Gliederungseintrag, Vorschaubild, „Öffnen“ (Leiste und leeres Fenster), Abbrechen, Adresse bestätigen, Zuletzt-Liste; ohne Dokument sind die Werkzeuge aus |
 | `tests/fixtures/` | `mixed.pdf` (2 Seiten, Noto Naskh + DejaVu, ToUnicode, Presentation Forms, arabische Gliederung), `plain3.pdf`, `locked.pdf` (RC4-40, Passwort `ultar`), `broken.pdf`; alle unter 50 kB, erzeugt von `tests/make_fixtures.py` |
 
@@ -199,6 +225,12 @@ bccfa3bb): `cargo test -p ultar-pdf` 90 grün (44 Unit, 4 Klick, 8 Bearbeiten, 1
 sauber. Die gerenderten Bilder (Markierung, Notiz, Unterschrift, Formular, Nachtmodus) am 10.12. angesehen.
 Die Zeitgrenzen des Release-Baus liefen dabei nicht.
 
+Lauf am 10.12.2026 (Linux, Container, Debug-Bau, Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f, App-Welle 4):
+`cargo test -p ultar-pdf` 95 grün (45 Unit, 4 Klick, 9 Bearbeiten, 12 Ablauf, 10 Logik, 4 Zeit, 2 Auswahl, 6 Fenster,
+3 Drucken); `cargo test -p ultar-office` 104 grün (Bibliothek 69 mit `pdfedit`, Signatur-Update und `pwg`); `clippy -D warnings`
+sauber. Eine im Test signierte Datei prüften `pdfsig` (gültig, ganzes Dokument signiert) und `openssl cms -verify`; das
+PWG-Raster lasen `ippevepcl` und `ippeveps` (CUPS 2.4).
+
 Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`).
 
 ## Offen
@@ -208,5 +240,5 @@ Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
 - siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
-- siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, digitale Signatur).
-- siehe OFFEN-PLAN 11.20 – Drucken.
+- siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
+- siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).

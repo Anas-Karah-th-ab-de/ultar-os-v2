@@ -10,6 +10,7 @@ use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
     AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
@@ -33,6 +34,8 @@ pub enum Question {
     /// Sign a document with the person's signature? (`sysdialog.doc_sign`, asked by the
     /// document signing service.)
     DocSign(AskDocSign),
+    /// Add a printer, or print on one? (`sysdialog.print`, asked by the print service.)
+    Print(AskPrint),
     /// Keep the new display settings?
     Keep {
         /// Setting key.
@@ -58,6 +61,8 @@ pub enum Answer {
     Handoff(bool),
     /// Sign (true) or not (false).
     DocSign(bool),
+    /// Add the printer or print (true) or not (false).
+    Print(bool),
 }
 
 /// Something the dialog service asks of the world.
@@ -114,6 +119,7 @@ fn safe(question: &Question) -> Answer {
         Question::BtPair(_) => Answer::BtPair(false),
         Question::Handoff(_) => Answer::Handoff(false),
         Question::DocSign(_) => Answer::DocSign(false),
+        Question::Print(_) => Answer::Print(false),
     }
 }
 

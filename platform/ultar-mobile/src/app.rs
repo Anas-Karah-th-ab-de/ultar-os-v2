@@ -14,7 +14,7 @@ use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::geom::{Point, Size};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::Lang;
 
 /// How the shell looks.
@@ -239,14 +239,7 @@ impl MobileApp {
                     }
                 }
                 ActionKind::DragEnded { delta, target } => {
-                    let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-                    let per = view::per_page(self.ui.size().h);
-                    let drag = (node, delta, target);
-                    if let Some(c) = crate::app_home::drop(&mut self.model, &self.built, drag, rtl, per) {
-                        changed |= c;
-                    } else if let Some(click) = drag_click(self.built.click(node), delta) {
-                        changed |= self.click(click, &mut effects);
-                    }
+                    changed |= self.drag_ended((node, delta, target), &mut effects);
                 }
                 ref kind => changed |= self.home_action(node, kind, &mut effects)?,
             }
@@ -261,6 +254,16 @@ impl MobileApp {
             }
         }
         Ok(effects)
+    }
+
+    /// A drag ended: an app dropped on the home screen moves, else a drag that means a click
+    /// (an app swiped up) is that click.
+    fn drag_ended(&mut self, drag: (NodeId, Point, Option<NodeId>), fx: &mut Vec<Effect>) -> bool {
+        let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
+        let per = view::per_page(self.ui.size().h);
+        home::drop(&mut self.model, &self.built, drag, rtl, per).unwrap_or_else(|| {
+            drag_click(self.built.click(drag.0), drag.1).is_some_and(|c| self.click(c, fx))
+        })
     }
 
     /// The password step's "join": the typed password leaves the field (wiped) straight

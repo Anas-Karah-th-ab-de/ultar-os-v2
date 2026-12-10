@@ -56,7 +56,8 @@ pub fn valid_account(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && name.len() <= MAX_ACCOUNT
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
 }
 
 /// The keys below one directory.
@@ -158,7 +159,18 @@ mod tests {
     #[test]
     fn account_names_are_safe_file_names() {
         assert!(valid_account("anas") && valid_account("a.b-c_9"));
-        for bad in ["", ".", "..", "../x", "Anas", "9a", "a b", "a/b", "ä", &"a".repeat(33)] {
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../x",
+            "Anas",
+            "9a",
+            "a b",
+            "a/b",
+            "ä",
+            &"a".repeat(33),
+        ] {
             assert!(!valid_account(bad), "{bad}");
         }
     }
@@ -178,7 +190,10 @@ mod tests {
         assert!(keys.create("anas", "Other", 0).is_err(), "never replaced");
         let other = keys.create("lina", "Lina", 0).unwrap();
         assert_ne!(other.key.to_bytes(), made.key.to_bytes());
-        assert_eq!(keys.create("../anas", "x", 0).err(), Some(KeyError::BadAccount));
+        assert_eq!(
+            keys.create("../anas", "x", 0).err(),
+            Some(KeyError::BadAccount)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -194,7 +209,11 @@ mod tests {
         std::fs::write(&file, &bytes).unwrap();
         assert_eq!(keys.load("anas").err(), Some(KeyError::Damaged));
         assert!(keys.create("anas", "Anas", 0).is_err());
-        assert_eq!(std::fs::read(&file).unwrap(), bytes, "left for a person to look at");
+        assert_eq!(
+            std::fs::read(&file).unwrap(),
+            bytes,
+            "left for a person to look at"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -135,7 +135,7 @@ With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB
 > Planned: clipboard history with Super+V.
 
 ## mobile · Ultar on the phone
-<!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, folder, long press, all apps, favourites -->
+<!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, move apps, drag, folder, long press, all apps, favourites -->
 
 On the phone Ultar shows a status bar, a home screen with pages and a dock. Swipe down from the top for quick settings and notifications. A tap starts an app; "Recents" shows open apps to switch to or close. While you type in the search, matching apps appear.
 
@@ -145,10 +145,11 @@ How you arrange your apps:
 
 - "All apps" (the button beside the page dots) lists every app by name, also those in folders and favourites.
 - A long press on an app opens its menu: Open, Add to favourites, Move earlier, Move later, New folder, put into a folder, Take out of the folder.
+- Drag: press an app and drag it onto another (it takes that place), onto a folder (it goes in) or into the favourites row.
 - A tap opens a folder; you change its name at the top of the open folder.
 - Your arrangement is kept, also after a restart.
 
-> Planned: moving apps by dragging and the helper's sheet on the phone. Today you reach the helper there through the search.
+> Planned: the helper's sheet on the phone. Today you reach the helper there through the search.
 
 ## accessibility · Accessibility
 <!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
@@ -219,7 +220,7 @@ Without a network the browser shows an error page with the reason.
 > Planned: bookmarks, a history page and saved passwords. "Show in folder" on a download does not work yet; open the Downloads folder in Files.
 
 ## app-phone · Phone
-<!-- such: phone, call, calling, dial, contacts, call history, missed, block number, unblock, ringtone, do not disturb, imei, sim, mobile network, emergency call -->
+<!-- such: phone, call, calling, dial, contacts, call history, missed, block number, unblock, ringtone, vibration, vibrate, do not disturb, imei, sim, mobile network, emergency call -->
 
 The Phone app dials, takes calls and manages contacts. You choose the way: through the Ultar number (needs an Ultar account) or through the mobile network (needs modem and SIM).
 
@@ -235,12 +236,11 @@ The gear opens the phone settings; every change takes effect at once:
 - Ringtone: Classic, Soft, Digital or Silent. Choosing one and "Play sample" let you hear it briefly.
 - Ring during Do not disturb: Nobody, Repeat callers (the same number within 15 minutes) or All calls. A call is always shown.
 - "Also ring on my other devices" (your devices in the mesh).
+- "Vibrate when ringing" – only on devices with a vibration motor; turning it on vibrates once briefly.
 - Blocked numbers: "Unblock" lifts a block; the field "Number to block" blocks one more.
 - "App permissions and notifications" leads to Settings › Apps.
 
 Without modem, SIM or network and in airplane mode the app says what is missing; emergency calls stay possible where the network allows them.
-
-> Planned: vibration when a call rings.
 
 ## app-doc · Word processor
 <!-- such: word processor, word, docx, document, write a document, write text, format, insert table, insert picture, export pdf, odt -->
@@ -269,13 +269,14 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, highlight, annotate, note, sign, signature, fill in form, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, night mode, dark -->
 
-The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign and fill in forms.
+The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
 - Select text and copy it with Ctrl+C.
 - A protected PDF asks for the password; damaged or missing files name the reason.
+- Print (Ctrl+P): choose the printer and copies, then "Print". You add a printer by its address on the home network (for example 192.168.1.20); the system asks you first and before every job.
 
 Editing (the "Edit" button in the bar):
 
@@ -283,13 +284,14 @@ Editing (the "Edit" button in the bar):
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
 - Forms: tap a text field and fill it in, tap a check box.
+- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file.
 - Ctrl+Z takes the last change back, Ctrl+S saves. If another program changed the file meanwhile, the reader saves a copy beside it. A PDF from the system picker is saved under a new name.
 - A "•" before the title shows unsaved changes; when you close, the reader asks (Save, Don't save, Cancel).
 - "Night mode" (also Ctrl+Shift+N) shows the pages dark and stays on for the next start.
 
-The signature is a drawn signature, not a digital signature. Encrypted PDFs can be read but not changed.
+A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: printing, choice lists and option buttons in forms, deleting annotations and a digital signature.
+> Planned: choice lists and option buttons in forms, deleting annotations, finding printers on the network by themselves, printing on both sides and a time stamp for the signature.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->

@@ -36,7 +36,7 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 | Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App-Name (nie Kennung) und Anzahl (Inhalt verborgen); Entsperren; Notruf (`call.emergency`, ohne Nummer) wenn das Funknetz ihn tragen kann (`call.state`); Zeile „Verschlüsselt · Startkette geprüft“ nur wenn `security.state` beides belegt; nach oben wischen = Anmeldung |
 | Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück |
 | Statusleiste | Uhr; Schild (Warnfarbe) nur wenn `security.state` Aufmerksamkeit braucht; Netz/Mobilfunk (`modem.summary`)/WLAN/Akku; am Ende bleibt der Platz der Aufnahme-Punkte frei – die Punkte zeichnet der Compositor (`Request::SensorMarks`, Kamera grün, Mikrofon orange, Bildschirm blau) |
-| Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten, in der Reihenfolge der Person, mit **Ordnern** (Name, bis 16 Apps, höchstens 6); Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Knopf „Alle Apps“ neben den Punkten; **Langdruck** auf eine App = Menü: Öffnen, zu den Favoriten / aus den Favoriten, nach vorn / nach hinten, neuer Ordner, in einen Ordner, aus dem Ordner; Wisch von der Unterkante = Zuletzt verwendet |
+| Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten, in der Reihenfolge der Person, mit **Ordnern** (Name, bis 16 Apps, höchstens 6); Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Knopf „Alle Apps“ neben den Punkten; **Langdruck** auf eine App = Menü: Öffnen, zu den Favoriten / aus den Favoriten, nach vorn / nach hinten, neuer Ordner, in einen Ordner, aus dem Ordner; **Ziehen** einer App (Raster, Favoritenzeile, offener Ordner) verschiebt sie an den Ort, auf den sie fällt; Wisch von der Unterkante = Zuletzt verwendet |
 | Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü; „Wer nimmt auf“ (App-Name, nie Kennung, mit „Beenden“) und Sicherheitszeile nur bei belegtem Zustand; große Kacheln WLAN (Pfeil → **WLAN-Liste im selben Blatt**, Modell `ultar-netui`: Liste, Verbinden, Kennwort mit Fehlergrund, Trennen, Zustände laden/leer/aus/kein Adapter), mobile Daten, Verbund; runde Schalter (Bluetooth, Flugmodus, Nicht stören, **Dunkel/Hell** über `ultar-look`, Nachtlicht, Energiesparen, Standort, VPN, Taschenlampe) – nur Kacheln mit Fähigkeit; Helligkeit und Lautstärke mit Wert, nur wenn einstellbar; Mitteilungen |
 | Zuletzt verwendet | neueste zuerst, öffnen oder schließen, „Alle schließen“ |
 | Suche | Zurück, Suchfeld, passende Apps im Raster |
@@ -49,9 +49,14 @@ mobilen Daten, ohne Bluetooth kein Bluetooth, ohne Akku kein Energiesparen.
 Anordnung (seit 10.12.2026, `src/model/home.rs`): die Reihenfolge, Favoriten und Ordner bleiben je Person in
 der Datei `home` im eigenen Ordner der Hülle (`--state /data/ultar/mobile`, `mobile.toml` `dirs`); einfache
 Zeilen, beim Lesen geprüft (Kennungen nicht installierter Apps werden nicht gezeigt, eine beschädigte Datei gibt die Standard-Anordnung),
-geschrieben neben die Datei und umbenannt. Entscheidung (selbst getroffen nach Sicherheit und Leistung): Verschieben
-über das Menü statt Ziehen – kein neuer Gestenweg im Compositor, ein Tipp genügt, und die Bedienung bleibt mit einem
-Finger und mit Bedienungshilfen gleich. Ziehen, „Details“ (Store) und „Entfernen“ im Menü fehlen (OFFEN-PLAN 11.15).
+geschrieben neben die Datei und umbenannt. Verschieben geht über das Menü (ein Tipp, auch mit Bedienungshilfen) und
+seit App-Welle 4 durch Ziehen (`src/model/drag.rs`, `src/app_home.rs` `drop`): auf eine andere App = ihr Platz (die
+anderen rücken nach), auf einen Ordner = hinein (ans Ende, höchstens 16), auf eine App der Favoritenzeile = ihr
+Platz dort (aus dem Raster nur, solange die Zeile Platz hat), auf den freien Teil der Zeile = letzter Favorit, im
+offenen Ordner auf eine andere App = ihr Platz im Ordner; alles andere ändert nichts, und ein seitliches Ziehen ohne
+Ziel blättert wie ein Wisch. Entscheidung (selbst getroffen nach Sicherheit und Leistung): kein neuer Gestenweg im
+Compositor – das Ziehen nutzt die Zieh-Ziele des Toolkits (`Ui::set_drop_target`, `ActionKind::DragEnded`), eine
+App startet beim Ziehen nicht. „Details“ (Store) und „Entfernen“ im Menü fehlen (OFFEN-PLAN 11.15).
 Die Schnellkachel „Mobile Daten“ schaltet über `modem.set_data` (belegt in `tests/e2e.rs`).
 
 ## Woher die Daten kommen (Bus)
@@ -121,10 +126,10 @@ auf der sicheren Antwort. Texte unter `mobile.dialog.*` (gleicher Wortlaut wie `
 
 ## Prüfung
 
-Stand: 10.12.2026 · geprüft gegen `main` bccfa3bb mit Zweig `claude/project-thread-6cyy4s` · Beleg: Linux (`cargo test -p ultar-mobile`: 15 Testziele, 104 bestanden, 0 fehlgeschlagen)
+Stand: 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (App-Welle 4: Ziehen, Druckfrage im Systemdialog) · Beleg: Linux (`cargo test -p ultar-mobile`: 112 bestanden, 0 fehlgeschlagen)
 
 ```bash
-cargo test -p ultar-mobile                                              # 104 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
+cargo test -p ultar-mobile                                              # 112 Tests (dazu Tests in ultar-ril, ultar-powerd, ultar-hal-system, ultar-devd)
 ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildschirmfotos als PNG
 ```
 
@@ -137,7 +142,9 @@ ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildsc
   Raster ihren Namen (ar/en/de, nie die Kennung) und startet per Tipp über die Seiten mit der Kennung, die
   der Launcher kennt; der Mikrofonknopf der Suche erscheint nur, wenn der Launcher einen Assistenten führt.
 - `tests/arrange.rs`: Langdruck macht einen Ordner, der sich öffnet und einen Namen bekommt; das Menü
-  verschiebt eine App und öffnet sie; „Alle Apps“ zeigt jede App und startet eine. Die Modellregeln (Grenzen,
+  verschiebt eine App und öffnet sie; „Alle Apps“ zeigt jede App und startet eine; eine auf eine andere
+  gezogene App nimmt deren Platz und startet nichts; Ziehen legt Apps in einen Ordner und aus der
+  Favoritenzeile (echte Fingerereignisse über den gebauten Baum). Die Modellregeln (Grenzen,
   Datei lesen und schreiben, beschädigte Datei) in `src/model/home_tests.rs`.
 - `tests/e2e.rs`: echter Compositor (Handy-Bildschirm 360 × 760), echter Bus, Launcher und Anmeldedienst
   als Stellvertreter. Ein Finger tippt Statusleiste, Schalter, Navigationsleiste und eine App (Start über den

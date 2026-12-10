@@ -1,0 +1,33 @@
+# Print service (docs/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person added
+# by their address and the way to them (IPP/1.1 over HTTP, port 631). Only printers on the home
+# network (private IPv4 ranges, link-local, IPv6 ULA) are taken; a name is resolved again before
+# every job and refused when it points elsewhere. The system dialog asks the person before a
+# printer is added and before each job (sysdialog.print). It reads no document: the app hands the
+# job's data over through a pipe (print.print with one descriptor) and the service sends it on.
+#
+# Its own user (854), its own sockets at the bus and the log (identity system.printd), no kernel
+# right, no group besides its own; the way out to the home network only.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-printd"
+args = [
+    "--bus", "/run/ultar/bus/printd.sock",
+    "--dir", "/data/ultar/print",
+    "--log-socket", "/run/ultar/log/printd.sock",
+]
+user = 854
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+dirs = ["/data/ultar/print"]
+notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `print`
+# starts it, two minutes of quiet end it.
+after = ["bus"]
+manual = true
+wake = ["call:print"]
+idle_stop = 120
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"
