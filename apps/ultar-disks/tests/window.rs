@@ -188,3 +188,35 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
     let app = DisksApp::new(ui, Box::new(Fake::default())).unwrap();
     assert!(app.drives().is_empty() && app.button(&Target::Cancel).is_none());
 }
+
+/// The window asks the service every 10 seconds how full the drives are. Before, every such
+/// turn built the whole window again and the keyboard focus was gone – a person on the
+/// keyboard who had just reached "Erase completely" landed nowhere. Now the focus stays on
+/// the same button, also when the numbers changed, and nothing is rebuilt when nothing did.
+#[test]
+fn the_regular_look_at_the_service_keeps_the_focus() {
+    let (mut app, fake) = open(Lang::De, WIDE);
+    let free = |app: &mut DisksApp| {
+        let tree = app.ui.a11y_tree();
+        let texts = tree.into_iter().filter_map(|n| n.name);
+        let free = |l: &ultar_ui::widgets::Label| matches!(l, ultar_ui::widgets::Label::Key { key, .. } if key == "disks.free");
+        texts.filter(free).collect::<Vec<_>>()
+    };
+    let before = free(&mut app);
+    press(&mut app, Target::Format("sdb1".into()));
+    let full = app.button(&Target::Full).unwrap();
+    app.ui.focus(full).unwrap();
+    app.refresh().unwrap();
+    let full = app.button(&Target::Full).unwrap();
+    assert_eq!(app.ui.focused(), Some(full), "nothing changed");
+    // the drive filled up meanwhile: the bar shows it, the focus stays where it was
+    fake.borrow_mut().spaces = Some(vec![
+        space(INTERNAL, 256 << 30, 100 << 30),
+        space("sdb1", 32 << 30, 1 << 30),
+    ]);
+    app.refresh().unwrap();
+    let full = app.button(&Target::Full).unwrap();
+    assert_eq!(app.ui.focused(), Some(full), "new numbers");
+    assert_eq!(app.asking(), Some("sdb1"), "the question is still open");
+    assert_ne!(free(&mut app), before, "the new numbers are shown");
+}

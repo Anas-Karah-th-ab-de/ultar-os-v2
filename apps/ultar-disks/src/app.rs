@@ -54,7 +54,8 @@ impl DisksApp {
             notice: None,
             buttons: Vec::new(),
         };
-        app.refresh()?;
+        app.ask();
+        app.rebuild()?;
         Ok(app)
     }
 
@@ -86,8 +87,13 @@ impl DisksApp {
         drive.map_or_else(|| id.to_owned(), |d| d.name.clone())
     }
 
-    /// Asks the service how things stand and builds the window anew.
-    pub fn refresh(&mut self) -> Result<(), UiError> {
+    /// Asks the service how things stand; `true` when something the window shows changed.
+    fn ask(&mut self) -> bool {
+        let before = (
+            self.drives.clone(),
+            self.spaces.clone(),
+            self.asking.clone(),
+        );
         if let Some(drives) = self.port.changed() {
             self.drives = drives;
         }
@@ -100,7 +106,20 @@ impl DisksApp {
         {
             self.asking = None;
         }
-        self.rebuild()
+        (
+            self.drives.clone(),
+            self.spaces.clone(),
+            self.asking.clone(),
+        ) != before
+    }
+
+    /// Asks the service how things stand and builds the window anew when that changed
+    /// anything (the binary does this every few seconds: the focus must not get lost).
+    pub fn refresh(&mut self) -> Result<(), UiError> {
+        if self.ask() {
+            self.rebuild()?;
+        }
+        Ok(())
     }
 
     /// Takes a new drive list when the service sent one; `true`: the window changed.
@@ -108,7 +127,8 @@ impl DisksApp {
         match self.port.changed() {
             Some(drives) => {
                 self.drives = drives;
-                self.refresh().map(|()| true)
+                self.ask();
+                self.rebuild().map(|()| true)
             }
             None => Ok(false),
         }
@@ -263,8 +283,20 @@ impl DisksApp {
         Ok(())
     }
 
-    /// Builds the tree (also after a size change).
+    /// Builds the tree (also after a size change); the focus stays on the button it was on.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let focus = self.ui.focused().and_then(|node| {
+            let hit = self.buttons.iter().find(|(n, _)| *n == node);
+            hit.map(|(_, target)| target.clone())
+        });
+        self.build()?;
+        if let Some(node) = focus.and_then(|target| self.button(&target)) {
+            self.ui.focus(node)?;
+        }
+        Ok(())
+    }
+
+    fn build(&mut self) -> Result<(), UiError> {
         self.buttons.clear();
         self.ui.clear();
         self.ui
