@@ -24,7 +24,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| Doku | Doku an Code und GitHub angleichen (11 Widersprüche aus der Gesamtliste vom 10.12.) | Offene Punkte 10.12. (Projekt-Thread) | `doku/offen-abgleich` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
