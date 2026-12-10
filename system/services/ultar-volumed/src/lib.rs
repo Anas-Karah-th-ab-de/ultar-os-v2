@@ -6,13 +6,15 @@
 //! `nosuid,nodev,noexec`; FAT/exFAT files belong to that person only (`0077` masks).
 //! `volumes.state` (retained) lists the drives of the person in front;
 //! `volumes.eject` (the shell's drive tile) unmounts – refused while files are open – so
-//! the drive can be pulled out. A pulled drive is detached at once. Needs the kernel
-//! right `mount`; without it nothing is mounted and nothing is shown.
+//! the drive can be pulled out; until it is, `volumes.state` lists it as `ejected` and
+//! `volumes.mount` (the Drives app's "Mount") mounts it again at the same place. A pulled
+//! drive is detached at once. Needs the kernel right `mount`; without it nothing is mounted
+//! and nothing is shown.
 //!
 //! The partitions of other systems on the disks built into the computer (another Linux:
 //! ext4; Windows: NTFS where the kernel reads it, FAT, exFAT) are mounted the same way,
 //! always **read-only** and without asking, and listed as `internal`; "eject" takes such a
-//! partition out of the list until the service starts again.
+//! partition out of the list until it is mounted again or the service starts again.
 //!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
@@ -31,6 +33,7 @@ mod format_job;
 pub mod jobs;
 mod offer;
 mod present;
+mod remount;
 pub mod service;
 pub mod settings;
 mod state;

@@ -298,11 +298,12 @@ subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
 
-# Drives app: the drive list and how full they are, eject, erase and format a removable
-# drive (volumed refuses built-in disks whoever asks).
+# Drives app: the drive list and how full they are, eject, mount an ejected drive again,
+# erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts
+# again only a drive it ejected for the person in front).
 [[rule]]
 identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.format"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
 subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
