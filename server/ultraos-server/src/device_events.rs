@@ -30,6 +30,8 @@ pub enum EventKind {
     PasswordChanged,
     /// A managing device gave an added device its management rights.
     DeviceApproved,
+    /// The portal sent a command to a device (ring, lock, message).
+    DeviceCommand,
 }
 
 impl EventKind {
@@ -45,6 +47,7 @@ impl EventKind {
             EventKind::RecoveryFinished => "recovery_finished",
             EventKind::PasswordChanged => "password_changed",
             EventKind::DeviceApproved => "device_approved",
+            EventKind::DeviceCommand => "device_command",
         }
     }
 }

@@ -31,6 +31,8 @@ tower = { version = "0.5", features = ["util"] }
 hex = "0.4"
 tracing = "0.1"
 tracing-subscriber = "0.3"
+# the provider behind the bought helper key (rustls, bundled roots: no system certificates needed)
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dev-dependencies]
 ureq = { version = "2", default-features = false }

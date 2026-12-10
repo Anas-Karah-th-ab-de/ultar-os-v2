@@ -485,3 +485,43 @@ pub fn publish_release(
 #[cfg(test)]
 #[path = "admin_tests.rs"]
 mod tests;
+
+/// What the switch to accounts only through the company portal would change, counted
+/// (`admin portal-status`; no names: only numbers leave the database).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PortalStatus {
+    /// All accounts.
+    pub accounts: i64,
+    /// Linked to a customer account of the portal.
+    pub linked: i64,
+    /// Not linked.
+    pub unlinked: i64,
+    /// Not linked, with a device in contact during the last 30 days: switched off by
+    /// `ULTRAOS_PORTAL_ENFORCE=1` until linked.
+    pub unlinked_in_use: i64,
+    /// Accounts whose bought helper key runs now.
+    pub helper: i64,
+    /// Commands from the portal no device fetched yet (not expired).
+    pub open_commands: i64,
+}
+
+/// Counts the [`PortalStatus`] at `now` (Unix seconds).
+pub fn portal_status(db: &Db, now: i64) -> Result<PortalStatus, AdminError> {
+    let conn = db.lock();
+    let at = |sql: &str| -> rusqlite::Result<i64> { conn.query_row(sql, [now], |r| r.get(0)) };
+    let count = |sql: &str| -> rusqlite::Result<i64> { conn.query_row(sql, [], |r| r.get(0)) };
+    Ok(PortalStatus {
+        accounts: count("SELECT COUNT(*) FROM accounts")?,
+        linked: count("SELECT COUNT(*) FROM accounts WHERE portal_user IS NOT NULL")?,
+        unlinked: count("SELECT COUNT(*) FROM accounts WHERE portal_user IS NULL")?,
+        unlinked_in_use: at(
+            "SELECT COUNT(*) FROM accounts a WHERE a.portal_user IS NULL AND EXISTS (
+                 SELECT 1 FROM devices d WHERE d.account_id = a.id AND d.state IN (0, 1)
+                 AND d.last_seen >= ?1 - 30 * 86400)",
+        )?,
+        helper: at("SELECT COUNT(*) FROM account_features WHERE feature = 'helper' AND until > ?1")?,
+        open_commands: at(
+            "SELECT COUNT(*) FROM device_commands WHERE fetched IS NULL AND done IS NULL AND expires > ?1",
+        )?,
+    })
+}

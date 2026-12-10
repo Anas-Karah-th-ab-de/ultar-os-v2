@@ -115,8 +115,8 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let table = Arc::new(ConnTable::new(
-        state.max_connections,
-        state.max_connections_per_peer,
+        state.connections.0,
+        state.connections.1,
         state.trusted_proxies.clone(),
     ));
     let app = crate::router(state);

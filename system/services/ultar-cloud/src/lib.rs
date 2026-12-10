@@ -39,7 +39,7 @@ pub mod watch;
 pub use client::{Client, TurnCredentials, VpnPeer};
 pub use client_device::{
     authorize_replacement, AccountDevices, AddedDevice, Challenge, DeviceEntry, DeviceEvent,
-    RecoveryState, Registration, ReplaceGrant, ReplaceRequest,
+    HelperTicket, PortalCommand, RecoveryState, Registration, ReplaceGrant, ReplaceRequest,
 };
 pub use device::{
     base_url, client, device_id, legacy_device_id, login, my_number, portal_login, register,

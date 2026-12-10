@@ -58,6 +58,10 @@ pub struct CloudState {
     pub providers: Vec<ProviderInfo>,
     /// The models the provider offered for the key (empty until it was asked).
     pub models: Vec<ModelInfo>,
+    /// End of the account's bought helper key (Unix seconds; 0: none): until then the large
+    /// model answers through the account server, without a key of the person.
+    #[serde(default)]
+    pub helper_until: u64,
 }
 
 /// `llmcloud.configure` – choose provider, address and model. Another provider or address

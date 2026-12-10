@@ -45,6 +45,9 @@ cargo test                     # startet den echten Server auf einem freien Port
 | `ULTRAOS_MAX_CONNECTIONS` | gleichzeitig offene Verbindungen des Prozesses (16–1000000). Ist die Grenze erreicht, wird für eine neue Verbindung die älteste **untätige** geschlossen (keine laufende Anfrage, keine laufende Antwort); sind alle tätig, wird die neue geschlossen. | `4096` |
 | `ULTRAOS_PORTAL_PUBKEY` | öffentlicher Schlüssel des Firmenportals (base64, `GET https://code-craft.tech/api/v1/public/ultar/account-key`). Gesetzt: Konten nur noch über das Portal, VPN und Anrufe nur mit gekaufter Funktion (`docs/PORTAL-KONTO.md`) | leer = wie bisher |
 | `ULTRAOS_PORTAL_ENFORCE` | `1`: Konten ohne Portal-Verbindung sind abgeschaltet, bis sie verbunden sind · `0`: laufen weiter | `1` |
+| `ULTRAOS_HELPER_KEY_FILE` | Datei mit dem Schlüssel des Anbieters für den gekauften Helfer-Schlüssel (nie als Umgebungsvariable; Container: schreibgeschützt eingehängt). Fehlt sie: Funktion aus (`helper_not_configured`) | leer = aus |
+| `ULTRAOS_HELPER_API` / `ULTRAOS_HELPER_URL` / `ULTRAOS_HELPER_MODEL` | Schnittstelle `anthropic` oder `openai`, Adresse (nur `https://`), Modell | `anthropic` / `https://api.anthropic.com` / `claude-opus-5-5` |
+| `ULTRAOS_HELPER_PER_HOUR` / `ULTRAOS_HELPER_PARALLEL` | Antworten je Konto und Stunde / gleichzeitig auf dem Server | `120` / `8` |
 | `ULTRAOS_MAX_CONNECTIONS_PER_PEER` | Verbindungen je Client-Adresse (IPv6: /64), gleiche Regel; Adressen aus `ULTRAOS_TRUSTED_PROXIES` sind ausgenommen (hinter Caddy kommt jede Verbindung von Caddy) | `64` |
 
 Fehlerhafte Werte bei den Proxys und Grenzen werden im Protokoll gemeldet (`ignored_trusted_proxy`,
@@ -201,6 +204,9 @@ ultraos-admin grant  <benutzer> app com.kmcc.pro
 ultraos-admin grant  <benutzer> channel preview
 ultraos-admin revoke <benutzer> app com.kmcc.pro
 ultraos-admin entitlements <benutzer>
+
+# Konto über das Portal: was ULTRAOS_PORTAL_ENFORCE=1 abschalten würde (nur Zahlen, keine Namen)
+ultraos-admin portal-status
 ```
 Regeln: veröffentlichte Versionen sind unveränderlich (gleiche Version erneut → Fehler); unbekannte
 Felder in der JSON-Beschreibung werden abgelehnt; jede Änderung steht in der Tabelle `audit`.

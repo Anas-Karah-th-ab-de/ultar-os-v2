@@ -73,6 +73,7 @@ pub fn notice_key(event: &str) -> Option<&'static str> {
         "recovery_cancelled" => "cloud.alert.event.recovery_cancelled",
         "recovery_finished" => "cloud.alert.event.recovery_finished",
         "password_changed" => "cloud.alert.event.password_changed",
+        "device_command" => "cloud.alert.event.device_command",
         _ => return None,
     })
 }
@@ -225,6 +226,7 @@ mod tests {
             "recovery_cancelled",
             "recovery_finished",
             "password_changed",
+            "device_command",
         ];
         for lang in ultar_i18n::Lang::ALL {
             let mut tr = ultar_i18n::Translator::empty(lang);
@@ -244,7 +246,7 @@ mod tests {
                 assert!(tr.catalog(lang).contains(key), "{key} missing in {lang:?}");
             }
         }
-        assert_eq!(events.iter().filter_map(|e| notice_key(e)).count(), 9);
+        assert_eq!(events.iter().filter_map(|e| notice_key(e)).count(), 10);
         assert_eq!(notice_key("something_new"), None);
     }
 

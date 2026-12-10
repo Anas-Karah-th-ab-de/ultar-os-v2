@@ -1,11 +1,17 @@
 //! The real `ultar-llm-cloud` between a test bus and a stand-in for a provider: nothing
 //! leaves the device without the person's key, a refused key is not stored, the model is
-//! one the provider offers, and a key never follows to another server.
+//! one the provider offers, and a key never follows to another server. With the account's
+//! bought helper key the answer comes through the account server with a short-lived ticket of
+//! the account service, never with a provider's key.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_service::{
+    AccountFeatures, HelperTicket, HelperTicketReply, PaidFeature,
+};
 use ultar_bus::messages::llm_cloud::{
     ClearKey, CloudComplete, CloudState, Configure, Refusal, Saved, SetKey,
 };
@@ -17,6 +23,8 @@ const POLICY: &str = r#"
 identity = "system.llmcloud"
 register = ["llmcloud"]
 publish = ["llmcloud.state"]
+subscribe = ["account.features"]
+call = ["account.helper_ticket"]
 
 [[rule]]
 identity = "system.agentd"
@@ -27,6 +35,11 @@ subscribe = ["llmcloud.state"]
 identity = "app.settings"
 call = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
 subscribe = ["llmcloud.state"]
+
+[[rule]]
+identity = "system.accountd"
+register = ["account"]
+publish = ["account.features"]
 "#;
 
 type Seen = Arc<Mutex<Vec<String>>>;
@@ -93,6 +106,30 @@ fn provider(seen: &Seen) -> String {
 
 /// The stand-in of [`provider`] on a socket already bound.
 fn serve(listener: TcpListener, seen: &Seen) {
+    serve_with(listener, seen, answer);
+}
+
+/// The account server's helper path: answers only the ticket `t-good`.
+fn helper_answer(request: &str) -> (&'static str, &'static str) {
+    let path = request.split_whitespace().nth(1).unwrap_or("");
+    if path != "/v1/helper/complete" {
+        return ("404 Not Found", r#"{"error":"not_found"}"#);
+    }
+    if !request
+        .to_lowercase()
+        .contains("authorization: bearer t-good")
+    {
+        return ("401 Unauthorized", r#"{"error":"auth_required"}"#);
+    }
+    ("200 OK", r#"{"text":"from the helper"}"#)
+}
+
+/// A stand-in at `127.0.0.1` answering with `answer`, writing down every request it got.
+fn serve_with(
+    listener: TcpListener,
+    seen: &Seen,
+    answer: fn(&str) -> (&'static str, &'static str),
+) {
     let seen = seen.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -153,10 +190,8 @@ fn bench(tag: &str) -> Bench {
     bench_at(tag, &endpoint, claude)
 }
 
-/// The service with Claude at `endpoint` (`claude`: what the stand-in there saw).
-fn bench_at(tag: &str, endpoint: &str, claude: Seen) -> Bench {
-    let ids = ["system.llmcloud", "system.agentd", "app.settings"];
-    let world = World::new(tag, POLICY, &ids);
+/// The real service in `world`, with Claude at `endpoint`.
+fn start_service(world: &World, endpoint: &str) -> ultar_svckit::testkit::Daemon {
     let (dir, seal) = (world.subdir("state"), world.subdir("seal"));
     let args = [
         ["--state", dir.to_str().unwrap()],
@@ -164,7 +199,14 @@ fn bench_at(tag: &str, endpoint: &str, claude: Seen) -> Bench {
         ["--claude-endpoint", endpoint],
     ];
     let program = env!("CARGO_BIN_EXE_ultar-llm-cloud");
-    let daemon = world.spawn(program, "system.llmcloud", &args.concat());
+    world.spawn(program, "system.llmcloud", &args.concat())
+}
+
+/// The service with Claude at `endpoint` (`claude`: what the stand-in there saw).
+fn bench_at(tag: &str, endpoint: &str, claude: Seen) -> Bench {
+    let ids = ["system.llmcloud", "system.agentd", "app.settings"];
+    let world = World::new(tag, POLICY, &ids);
+    let daemon = start_service(&world, endpoint);
     let (helper, settings) = (world.client("system.agentd"), world.client("app.settings"));
     Bench {
         _world: world,
@@ -351,5 +393,127 @@ fn without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered() {
     assert!(
         checked.models.iter().any(|m| m.id == "claude-opus-5-5"),
         "checked again: the models of the key are known now"
+    );
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn helper_until(until: u64) -> AccountFeatures {
+    AccountFeatures {
+        features: vec![PaidFeature {
+            feature: "helper".into(),
+            until,
+        }],
+    }
+}
+
+/// The account service as a stand-in: every ticket it gave is counted; the first one is refused
+/// by the server (ended), the next ones run.
+fn account_service(world: &World, server: String) -> Arc<AtomicUsize> {
+    let tickets = Arc::new(AtomicUsize::new(0));
+    let given = tickets.clone();
+    world.serve("system.accountd", "account", move |request| {
+        if request.method() != HelperTicket::METHOD {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+            return;
+        }
+        let n = given.fetch_add(1, Ordering::SeqCst);
+        let server = server.clone();
+        let _ = request.respond(move |_: HelperTicket| {
+            Ok::<_, ErrorCode>(HelperTicketReply {
+                ok: true,
+                server,
+                ticket: if n == 0 { "t-old" } else { "t-good" }.into(),
+                until: unix_now() + 3600,
+            })
+        });
+    });
+    tickets
+}
+
+/// What the account server got: only the helper path with the ticket `t-good`, never a
+/// provider's key, the request as asked.
+fn sent_as_asked(sent: &[String]) {
+    assert_eq!(sent.len(), 2);
+    let last = sent[1].to_lowercase();
+    assert!(last.starts_with("post /v1/helper/complete "), "{last}");
+    assert!(last.contains("authorization: bearer t-good"));
+    assert!(sent.iter().all(|r| !r.to_lowercase().contains("x-api-key")));
+    let body = sent[1].split("\r\n\r\n").nth(1).unwrap();
+    let body: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(
+        (&body["system"], &body["prompt"], &body["max_tokens"]),
+        (&"rules".into(), &"hello".into(), &64.into())
+    );
+}
+
+/// Once the answers stop, no request reaches the account server any more.
+fn nothing_leaves(agent: &Client, account: &Seen) {
+    assert!(wait_until(WAIT, || !call(agent, &ask()).unwrap().ok));
+    let sent = account.lock().unwrap().len();
+    assert!(!call(agent, &ask()).unwrap().ok);
+    assert_eq!(account.lock().unwrap().len(), sent);
+}
+
+#[test]
+fn the_bought_helper_key_answers_through_the_account_server_with_a_ticket_only() {
+    let claude = Seen::default();
+    let endpoint = provider(&claude);
+    let ids = [
+        "system.llmcloud",
+        "system.agentd",
+        "app.settings",
+        "system.accountd",
+    ];
+    let world = World::new("llmcloud-helper", POLICY, &ids);
+    let account = Seen::default();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    serve_with(listener, &account, helper_answer);
+    let tickets = account_service(&world, server);
+    let accountd = world.client("system.accountd");
+    let _daemon = start_service(&world, &endpoint);
+    let agent = world.client("system.agentd");
+
+    // not bought: nothing leaves the device (no key of the person either)
+    assert!(!call(&agent, &ask()).unwrap().ok);
+    assert_eq!(tickets.load(Ordering::SeqCst), 0, "no ticket asked for");
+
+    let until = unix_now() + 3600;
+    accountd.publish(&helper_until(until)).unwrap();
+    // the helper learns it from the cloud model's state, not from the account
+    assert_eq!(state(&agent, |s| s.helper_until > 0).helper_until, until);
+    let mut said = None;
+    assert!(wait_until(WAIT, || {
+        said = call(&agent, &ask()).ok().filter(|c| c.ok);
+        said.is_some()
+    }));
+    assert_eq!(said.unwrap().text, "from the helper");
+    assert_eq!(
+        tickets.load(Ordering::SeqCst),
+        2,
+        "a refused ticket is replaced once"
+    );
+    sent_as_asked(&account.lock().unwrap());
+    // the ticket is kept while it lasts
+    assert!(call(&agent, &ask()).unwrap().ok);
+    assert_eq!(
+        (
+            tickets.load(Ordering::SeqCst),
+            account.lock().unwrap().len()
+        ),
+        (2, 3)
+    );
+
+    // the function ended: nothing leaves the device any more
+    accountd.publish(&helper_until(unix_now() - 1)).unwrap();
+    nothing_leaves(&agent, &account);
+    assert!(
+        claude.lock().unwrap().is_empty(),
+        "the person's provider is not asked"
     );
 }

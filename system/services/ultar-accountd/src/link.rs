@@ -29,10 +29,12 @@ use ultar_bus::{Call, Text};
 
 mod device;
 mod portal;
+mod remote;
 mod server;
 mod steer;
 
 pub use device::{decode_device, is_device_method, DeviceCall};
+pub use remote::{RemoteCommand, COMMAND_POLL};
 pub use server::Server;
 
 /// The server the account uses unless the person chose another (§12.1).
@@ -189,8 +191,17 @@ pub fn is_link_method(method: &str) -> bool {
         DeviceRemove::METHOD,
         PortalStart::METHOD,
         PortalCancel::METHOD,
+        ultar_bus::messages::account_service::HelperTicket::METHOD,
     ]
     .contains(&method)
+}
+
+/// This device as the account shows it.
+struct ThisDevice {
+    /// Its name.
+    name: String,
+    /// Its kind (`laptop`, `desktop`, …).
+    kind: String,
 }
 
 /// The Ultar account link of this device.
@@ -201,8 +212,7 @@ pub struct Link<S: Server> {
     pending: Option<Pending>,
     features: Vec<PaidFeature>,
     store: Store,
-    device_name: String,
-    kind: String,
+    this: ThisDevice,
     saved: Saved,
     token: Option<String>,
     devices: Vec<RemoteDevice>,
@@ -210,6 +220,8 @@ pub struct Link<S: Server> {
     error: Option<Text>,
     attempts: u32,
     locked_until: Option<Instant>,
+    /// When to ask the server next for commands from the portal.
+    next_commands: Option<Instant>,
 }
 
 fn text(key: Key) -> Text {
@@ -264,8 +276,10 @@ impl<S: Server> Link<S> {
             pending: None,
             features: Vec::new(),
             store,
-            device_name: device_name.to_owned(),
-            kind: kind.to_owned(),
+            this: ThisDevice {
+                name: device_name.to_owned(),
+                kind: kind.to_owned(),
+            },
             saved,
             token,
             devices: Vec::new(),
@@ -273,6 +287,7 @@ impl<S: Server> Link<S> {
             error: None,
             attempts: SIGN_IN_ATTEMPTS,
             locked_until: None,
+            next_commands: None,
         }
     }
 
@@ -337,7 +352,7 @@ impl<S: Server> Link<S> {
                 id: d.id.clone(),
                 name: d.name.clone(),
                 kind: if d.current {
-                    self.kind.clone()
+                    self.this.kind.clone()
                 } else {
                     "desktop".into()
                 },
@@ -405,7 +420,7 @@ impl<S: Server> Link<S> {
         let host = self.host();
         let outcome = self
             .server
-            .enroll(&host, &token, &self.device_name)
+            .enroll(&host, &token, &self.this.name)
             .and_then(|e| {
                 let list = self.server.devices(&host, &token)?;
                 Ok((e, list))
@@ -506,7 +521,7 @@ impl<S: Server> Link<S> {
             Ok(t) => t,
             Err(e) => return Err(self.failed(e, now)),
         };
-        let enrolled = match self.server.enroll(&host, &token, &self.device_name) {
+        let enrolled = match self.server.enroll(&host, &token, &self.this.name) {
             Ok(e) => e,
             Err(e) => {
                 self.error = Some(text(reason(&e)));
@@ -530,8 +545,17 @@ impl<S: Server> Link<S> {
     }
 
     /// When the waiting sign-in through the portal wants to ask again (the daemon wakes then).
+    /// Also when commands of the portal are due (signed in only).
     pub fn next_wake(&self) -> Option<Instant> {
-        self.pending.as_ref().map(|p| p.next.min(p.until))
+        let portal = self.pending.as_ref().map(|p| p.next.min(p.until));
+        // signed in and never asked yet: at once
+        let commands = self
+            .signed_in()
+            .then(|| self.next_commands.unwrap_or_else(Instant::now));
+        match (portal, commands) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     fn failed(&mut self, e: LinkError, now: Instant) -> Refusal {

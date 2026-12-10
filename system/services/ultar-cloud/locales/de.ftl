@@ -95,6 +95,7 @@ cloud.alert.event.recovery_started = Mit deinem Kennwort wurde der Umzug der Num
 cloud.alert.event.recovery_cancelled = Ein beantragter Umzug einer Nummer wurde abgebrochen.
 cloud.alert.event.recovery_finished = Nach der Wartezeit wurde eine Nummer auf Gerät {device} umgezogen.
 cloud.alert.event.password_changed = Das Kennwort deines Kontos wurde geändert.
+cloud.alert.event.device_command = Über dein Kundenkonto wurde ein Befehl an Gerät {device} geschickt (klingeln, sperren oder Nachricht).
 cloud.device.state.active = registriert
 cloud.device.state.legacy = vor Einführung der Geräteschlüssel registriert – dieses Gerät aktualisieren
 cloud.device.this_device = dieses Gerät

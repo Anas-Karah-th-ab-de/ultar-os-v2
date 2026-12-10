@@ -22,7 +22,7 @@ use crate::search;
 use rusqlite::{Connection, Transaction};
 
 /// The schema version this build reads and writes.
-pub const LATEST: i64 = 5;
+pub const LATEST: i64 = 6;
 
 /// Brings the database to [`LATEST`]. Idempotent.
 pub fn run(conn: &mut Connection) -> Result<(), DbError> {
@@ -50,6 +50,10 @@ pub fn run(conn: &mut Connection) -> Result<(), DbError> {
     }
     if found < 5 {
         to_v5(&tx)?;
+    }
+    if found < 6 {
+        // commands from the portal to a device ([`crate::remote`])
+        tx.execute_batch(crate::remote::SCHEMA)?;
     }
     if found < LATEST {
         tx.pragma_update(None, "user_version", LATEST)?;

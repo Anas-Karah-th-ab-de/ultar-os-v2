@@ -502,6 +502,9 @@ desk.helper.needs_you.body = النظام يسألك في نافذته الخا�
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء
 volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. احذف ما لم تعد بحاجة إليه.
+accountd.remote.ring.title = يجري البحث عن هذا الجهاز
+accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
+accountd.remote.message.title = رسالة من مالك هذا الجهاز
 volumed.drive.title = تم توصيل محرك الأقراص "{arg0}"
 volumed.format.done.title = تمت تهيئة محرك الأقراص "{arg0}"
 volumed.format.done.body = هو فارغ وجاهز للاستخدام.

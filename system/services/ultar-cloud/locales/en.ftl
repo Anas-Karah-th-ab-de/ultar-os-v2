@@ -95,6 +95,7 @@ cloud.alert.event.recovery_started = A request to move the number of device {dev
 cloud.alert.event.recovery_cancelled = A request to move a number was stopped.
 cloud.alert.event.recovery_finished = A number was moved to device {device} after the waiting time.
 cloud.alert.event.password_changed = The password of your account was changed.
+cloud.alert.event.device_command = A command was sent to device {device} from your customer account (ring, lock or message).
 cloud.device.state.active = registered
 cloud.device.state.legacy = registered before device keys – update this device
 cloud.device.this_device = this device

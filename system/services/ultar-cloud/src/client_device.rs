@@ -125,6 +125,27 @@ pub struct DeviceEvent {
     pub at: i64,
 }
 
+/// A command of the company portal for this device (`docs/PORTAL-KONTO.md` §Geräte steuern).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct PortalCommand {
+    /// Id at the server (for the report).
+    pub id: i64,
+    /// `ring`, `lock` or `message`.
+    pub command: String,
+    /// The text of a `message`.
+    #[serde(default)]
+    pub text: String,
+}
+
+/// A ticket for the bought helper key.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct HelperTicket {
+    /// The ticket (`Authorization: Bearer` of `/v1/helper/complete`).
+    pub ticket: String,
+    /// It ends then (Unix seconds).
+    pub until: i64,
+}
+
 /// What a new device shows to the old one to ask for its number (QR code, cable, any channel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplaceRequest {
@@ -332,6 +353,31 @@ impl Client {
     }
 
     /// Security notices with an id above `after`, read with the device token this client holds.
+    /// The open commands of the company portal for this device. Needs a device token
+    /// ([`Client::as_device`]); the server marks them fetched.
+    pub fn portal_commands(&self) -> Result<Vec<PortalCommand>, CloudError> {
+        self.require_token()?;
+        let v = self.get_value("/v1/device/commands")?;
+        parse(
+            v.get("commands")
+                .cloned()
+                .ok_or(CloudError::InvalidResponse)?,
+        )
+    }
+
+    /// Reports a command of the portal done (`ok`) or failed. Needs a device token.
+    pub fn portal_command_done(&self, id: i64, ok: bool) -> Result<(), CloudError> {
+        self.require_token()?;
+        self.post("/v1/device/commands/done", &json!({"id": id, "ok": ok}))
+            .map(|_| ())
+    }
+
+    /// A ticket for the bought helper key (account token; `not_entitled` without the function).
+    pub fn helper_ticket(&self) -> Result<HelperTicket, CloudError> {
+        self.require_token()?;
+        parse(self.post("/v1/helper/ticket", &json!({}))?)
+    }
+
     pub(crate) fn events_after(&self, after: i64) -> Result<Vec<DeviceEvent>, CloudError> {
         let v = self.get_value(&format!("/v1/device/events?after={after}"))?;
         parse(

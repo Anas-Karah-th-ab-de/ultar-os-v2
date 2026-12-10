@@ -303,7 +303,7 @@ pub async fn sign_in(
 
 /// The account of a portal action (`x-ultar-portal` header, assertion for `act`). A customer
 /// without Ultar account yet has none (`Ok(None)`).
-fn portal_caller(st: &AppState, h: &HeaderMap, act: &str) -> Result<Option<i64>, ApiError> {
+pub(crate) fn caller(st: &AppState, h: &HeaderMap, act: &str) -> Result<Option<i64>, ApiError> {
     let key = st.portal.key.ok_or(ApiError::PortalNotConfigured)?;
     let text = h
         .get("x-ultar-portal")
@@ -325,7 +325,7 @@ fn portal_caller(st: &AppState, h: &HeaderMap, act: &str) -> Result<Option<i64>,
 
 /// `GET /v1/portal/devices` — the devices of the customer for the portal.
 pub async fn devices(State(st): State<Shared>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
-    let Some(acc) = portal_caller(&st, &h, "devices.list")? else {
+    let Some(acc) = caller(&st, &h, "devices.list")? else {
         return Ok(Json(json!({ "linked": false, "devices": [] })));
     };
     let (now, cooldown) = (
@@ -333,7 +333,7 @@ pub async fn devices(State(st): State<Shared>, h: HeaderMap) -> Result<Json<Valu
         st.devices.config.recovery_cooldown_secs,
     );
     let conn = st.db.lock();
-    let entries: Vec<Value> = devices::list(&conn, acc, now, cooldown)?
+    let mut entries: Vec<Value> = devices::list(&conn, acc, now, cooldown)?
         .into_iter()
         .map(|d| {
             json!({
@@ -347,6 +347,10 @@ pub async fn devices(State(st): State<Shared>, h: HeaderMap) -> Result<Json<Valu
             })
         })
         .collect();
+    for entry in &mut entries {
+        let id = entry["device_id"].as_str().unwrap_or_default().to_owned();
+        crate::remote::with_commands(&conn, entry, &id, now)?;
+    }
     let email: Option<String> =
         conn.query_row("SELECT email FROM accounts WHERE id=?1", [acc], |r| {
             r.get(0)
@@ -372,7 +376,7 @@ pub async fn rename(
     h: HeaderMap,
     ApiJson(r): ApiJson<Rename>,
 ) -> Result<Json<Value>, ApiError> {
-    let acc = portal_caller(&st, &h, "devices.rename")?.ok_or(ApiError::NotFound)?;
+    let acc = caller(&st, &h, "devices.rename")?.ok_or(ApiError::NotFound)?;
     devices::rename(&st.db.lock(), acc, &r.device_id, &r.name)?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -390,7 +394,7 @@ pub async fn remove(
     h: HeaderMap,
     ApiJson(r): ApiJson<DeviceRef>,
 ) -> Result<Json<Value>, ApiError> {
-    let acc = portal_caller(&st, &h, "devices.remove")?.ok_or(ApiError::NotFound)?;
+    let acc = caller(&st, &h, "devices.remove")?.ok_or(ApiError::NotFound)?;
     let now = st.devices.now_secs();
     let number = devices::remove(&mut st.db.lock(), acc, &r.device_id, now)?;
     if let Some(number) = &number {
@@ -413,7 +417,7 @@ pub async fn entitlements(
     h: HeaderMap,
     ApiJson(holdings): ApiJson<crate::features::Holdings>,
 ) -> Result<Json<Value>, ApiError> {
-    let Some(acc) = portal_caller(&st, &h, "entitlements.set")? else {
+    let Some(acc) = caller(&st, &h, "entitlements.set")? else {
         return Ok(Json(json!({ "linked": false })));
     };
     crate::features::apply(&st.db.lock(), acc, &holdings, db::now())?;
