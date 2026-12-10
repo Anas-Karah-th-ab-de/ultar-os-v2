@@ -200,7 +200,9 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
             if request.decode::<CloudComplete>().is_ok() {
                 count.fetch_add(1, Ordering::SeqCst);
                 let text = seen.script.lock().unwrap().remove(0).to_owned();
-                let _ = request.reply(&Completion { ok: true, text });
+                // an empty line of the script: the provider could not be reached
+                let ok = !text.is_empty();
+                let _ = request.reply(&Completion { ok, text });
             }
         });
     // the person entered a key: the provider's model is the last way
@@ -219,6 +221,12 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
     assert_eq!(answer.brain, Brain::Cloud);
     assert_eq!(asked.load(Ordering::SeqCst), 2);
     assert_eq!(*b.seen.muted.lock().unwrap(), vec![true]);
+    // no network: the cloud service answers without a text – the smallest help answers
+    // the same request, and the answer says where it really thought
+    *b.seen.script.lock().unwrap() = vec![""];
+    let offline = ask(&b, "please make it quiet");
+    assert_eq!(offline.brain, Brain::Minimal);
+    assert_eq!(asked.load(Ordering::SeqCst), 3);
     // an own model appears: the cloud is not asked any more
     let own = LlmState {
         ready: true,
@@ -229,7 +237,7 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
     brain(&b, &Brain::Local);
     *b.seen.script.lock().unwrap() = vec!["{\"say\":\"here\"}"];
     assert_eq!(ask(&b, "hello there").brain, Brain::Local);
-    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert_eq!(asked.load(Ordering::SeqCst), 3);
 }
 
 /// Collects the cards that arrive within `ms`.
