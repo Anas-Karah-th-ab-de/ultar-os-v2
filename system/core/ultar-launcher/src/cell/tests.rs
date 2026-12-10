@@ -28,6 +28,7 @@ fn plan() -> CellPlan {
         own: OwnDirs {
             publish: Some("/data/ultar/publish/camera".into()),
             app: Some("/data/ultar/programs/camera".into()),
+            user_db: true,
         },
         groups: vec![833],
         dev: DevMode::Binds,

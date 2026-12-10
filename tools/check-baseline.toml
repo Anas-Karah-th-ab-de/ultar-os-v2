@@ -1604,11 +1604,6 @@ path = "system/services/ultar-zellen/src/zelle.rs"
 count = 4
 
 [[entry]]
-rule = "unsafe"
-path = "system/services/ultar-llm/src/llama.rs"
-count = 6
-
-[[entry]]
 rule = "unwrap"
 path = "apps/ultar-office/src/code.rs"
 count = 2

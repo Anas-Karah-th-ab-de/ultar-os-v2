@@ -119,6 +119,25 @@ impl Slabs {
     }
 }
 
+/// Every block of the one-page slabs (blocks up to 512 bytes), free or not, with its size, under the
+/// slab lock: `f` must not allocate. For the report of what a removed group still holds (OFFEN-PLAN
+/// 3.24); larger blocks are not looked at.
+pub(crate) fn each_small_block(mut f: impl FnMut(u64, u32)) {
+    let _s = SLABS.lock();
+    crate::mem::each_slab_page(|slab, class| {
+        let class = class as usize;
+        if class >= CLASSES.len() || slab_pages(class) != 1 {
+            return;
+        }
+        let size = CLASSES[class] as u64;
+        let mut block = slab + HEAD;
+        while block + size <= slab + PAGE {
+            f(block, size as u32);
+            block += size;
+        }
+    });
+}
+
 /// A block of class `class`; `None` if no page can be had (`keep_reserve`: do not go below the
 /// kernel reserve for it).
 pub fn alloc(class: usize, keep_reserve: bool) -> Option<NonNull<u8>> {

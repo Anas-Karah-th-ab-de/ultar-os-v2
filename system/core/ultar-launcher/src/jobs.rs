@@ -256,6 +256,7 @@ fn plan(
         own: OwnDirs {
             publish: None,
             app: Some(rules.programs.clone()),
+            user_db: false,
         },
         groups: Vec::new(),
         dev: crate::plan::dev_mode(true, platform),
