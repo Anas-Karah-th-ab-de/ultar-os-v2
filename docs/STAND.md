@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -36,6 +36,9 @@ Prüfung über `ultar-sshd` (Entwicklerzugang, Port 2222). Prüfliste: `HARDWARE
 | Speicher (7.1) | 128 MiB schreiben und lesen ok; jede Datei endet bei genau 256 MiB mit `ENOMEM` (3.23) |
 | Nicht am Gerät | Grafikkern (GuC-Firmware fehlt im Abbild), NPU-Firmware, WLAN-Firmware fehlen (4.21); Ferntest-Kern `remote-test` aus `main` schreibt in 15 min kein Selbsttest-Protokoll (3.25); `kvm-on-target` GRENZTEST (3.24) |
 | Nicht gelaufen (braucht jemanden am Gerät oder ist ausgelassen) | Secure Boot an, Stick-Installation/LUKS, Eingabe, Ton, WLAN/Bluetooth-Kopplung, Update/Recovery mit Laborbündel, Verbund (ausgelassen), Apps per Klick |
+
+Nachtrag: Für 3.23, 3.24, 3.25, 4.21 und 7.20 ist seit PR #80 eine Behebung auf `main` (b3a318e4); am Gerät
+noch nicht nachgeprüft – die Ergebnisse oben gelten für das Abbild aus 151e87c2 (`OFFEN-PLAN.md`, dort je Zeile).
 
 ### 1.0a Abbild aus `main` 683d539a (Pre-Production, alle P1–P7-Zweige außer `p3-unsafe-hal`), 09./10.12.2026 – kein Normalbetrieb
 

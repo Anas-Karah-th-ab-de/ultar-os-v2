@@ -70,7 +70,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Supply Chain | Reproduzierbare Builds | PARTIAL | Kern, Lader, 6 Programme doppelt gebaut, gleicher Runner | S-14 |
 | Recovery | Wiederherstellung und Rollback getestet | PASS | `ab-test.sh`, startbild.py (Rückfall → Rettung → Firmware) – QEMU-CI | B-03 |
 | Dokumentation | Bedrohungsmodell, Restrisiken, Nachweise | PARTIAL | `SECURITY-THREAT-MODEL.md`, dieses Dokument; Widersprüche | S-12 |
-| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20), 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen | 3.23, 4.21, 7.20 |
+| Hardware | Abnahme auf Zielgeräten | FAIL | Gerät 10.12.2026 (Beelink GTi15 Ultra, Abbild 0.9.5 aus `main` 151e87c2): Normalbetrieb mit VT-d und Unterbrechungs-Umleitung belegt (7.19 erledigt, `STAND.md` 1.0); offen: Dateien über 256 MiB (3.23), Firmware für GPU/NPU/WLAN fehlt im Abbild (4.21), Browser abgelehnt (7.20) – für alle drei seit PR #80 eine Behebung auf `main`, am Gerät zu bestätigen –, 100 Mbit/s (4.8a), Secure Boot an, Installation vom Stick, Update/Recovery, Eingabe und Ton am Gerät nicht gelaufen | 3.23, 4.21, 7.20 |
 
 Zählung 10.12.2026: 14 PASS · 18 PARTIAL · 9 FAIL (Hardware am Gerät, 7.19); 09.12.: 14 · 18 · 8 · 1 NOT VERIFIED; 07.12.: 9 · 18 · 13 · 1.
 
