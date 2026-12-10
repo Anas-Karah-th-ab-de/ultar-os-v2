@@ -17,22 +17,25 @@ install -d -m 0750 -o "$PORTAL_USER" -g "$PORTAL_USER" /var/lib/codecraft/ultar
 install -d -m 0700 -o root -g root /etc/ultar-vault
 if [ ! -e /etc/ultar-vault/extra.list ]; then
   cat >/etc/ultar-vault/extra.list <<'LIST'
-# Weitere Schlüssel für den Tresor, je Zeile: rolle|bezeichnung|schlüsseldatei|öffentliche-datei[|retired]
-# (ultar-signd os/system/store werden immer gesichert.) Beispiele – Zeile aktivieren, wenn die Datei da ist:
-#secureboot-db|Secure Boot db (Authenticode, verschlüsselt)|/var/lib/ultar-sign/sb/db.key|/var/lib/ultar-sign/sb/db.crt
-#update|System-Update (uupdate-sign)|/var/lib/ultar-sign/update/update.key|/var/lib/ultar-sign/update/update.pub
-#bot-github|Source-Bot (GitHub-App)|/etc/ultar-vault/bot/github-app.pem|/etc/ultar-vault/bot/github-app.id
+# Weitere Schlüssel für den Tresor, je Zeile: rolle|bezeichnung|schlüssel|öffentlich[|retired]
+#   schlüssel:  Datei oder env:<datei>:<VARIABLE>    öffentlich: Datei oder auto
+# Immer gesichert (wenn vorhanden): ultar-signd os/system/store (+ zurückgezogene), Update-Schlüssel,
+# Start-Unterschlüssel, Secure-Boot-db, ULTAR_ACCOUNT_PRIVKEY des Portals. Beispiel für einen Bot:
+#bot-github|Source-Bot (GitHub-App)|/etc/ultar-vault/bot/github-app.pem|auto
 LIST
   chmod 0600 /etc/ultar-vault/extra.list
-  [ -r /var/lib/ultar-sign/sb/db.key ] && [ -r /var/lib/ultar-sign/sb/db.crt ] && \
-    sed -i 's|^#secureboot-db|secureboot-db|' /etc/ultar-vault/extra.list
 fi
 install -m 0644 "$D/ultar-vault-export.service" "$D/ultar-vault-export.timer" "$D/ultar-vault-export.path" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now ultar-vault-export.timer ultar-vault-export.path >/dev/null
 ENV=/etc/codecraft/server.env
 if [ -f "$ENV" ]; then
-  grep -q '^ULTAR_VAULT_DIR=' "$ENV" || { echo 'ULTAR_VAULT_DIR=/var/lib/ultar-portal/vault' >>"$ENV"; echo "INSTALL: ULTAR_VAULT_DIR gesetzt – Portal neu starten (systemctl restart codecraft-server)"; }
+  changed=0
+  grep -q '^ULTAR_PUBLISH_DIR=' "$ENV" || { echo 'ULTAR_PUBLISH_DIR=/var/lib/codecraft/ultar' >>"$ENV"; changed=1; }
+  grep -q '^ULTAR_VAULT_DIR=' "$ENV" || { echo 'ULTAR_VAULT_DIR=/var/lib/ultar-portal/vault' >>"$ENV"; changed=1; }
+  if [ "$changed" = 1 ] && systemctl list-unit-files codecraft.service >/dev/null 2>&1; then
+    systemctl restart codecraft.service && echo "INSTALL: Portal mit ULTAR_VAULT_DIR neu gestartet"
+  fi
 else
   echo "INSTALL: Hinweis: $ENV fehlt – ULTAR_VAULT_DIR=/var/lib/ultar-portal/vault für das Portal selbst setzen"
 fi

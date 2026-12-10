@@ -10,8 +10,13 @@
 # * Schlüssel:
 #   - ultar-signd: /var/lib/ultar-sign/keys/{os,system,store}.key mit /var/lib/ultar-sign/<rolle>.pub (active)
 #     und /var/lib/ultar-sign/retired/<rolle>-<datum>.key mit gleichnamiger .pub (retired)
-#   - weitere (Update-Schlüssel, Authenticode, Bots, Portal-Schlüssel …): $EXTRA, je Zeile
-#       rolle|bezeichnung|schlüsseldatei|öffentliche-schlüssel-datei[|retired]
+#   - Update-Schlüssel /var/lib/ultar-sign/update/update.secret (+ km-code-craft.ed25519), Start-Unterschlüssel
+#     /var/lib/ultar-sign/boot/<rolle>.secret (+ .cert), Secure-Boot-db /var/lib/ultar-sign/sb/db.key (+ db.crt),
+#     Portal-Anmeldeschlüssel ULTAR_ACCOUNT_PRIVKEY aus /etc/codecraft/server.env – jeweils, wenn vorhanden
+#   - weitere (Bots …): $EXTRA, je Zeile  rolle|bezeichnung|schlüssel|öffentlich[|retired]
+#       schlüssel:  Pfad einer Datei  oder  env:<datei>:<VARIABLE> (Wert aus einer env-Datei)
+#       öffentlich: Pfad einer Datei  oder  auto (= "sha256:" + Prüfsumme des Schlüssels, für Schlüssel ohne
+#                   öffentliche Datei; ein neuer Schlüssel bekommt so eine neue Zeile im Tresor)
 #
 # Usage: vault-export.sh            (alles exportieren; Ausgabe: eine Zeile je Schlüssel)
 #        vault-export.sh --check    (nur prüfen, ob jeder Schlüssel ein aktuelles Siegel hat; Exit 1 sonst)
@@ -22,7 +27,8 @@ SIGN_DIR=${ULTAR_SIGN_DIR:-/var/lib/ultar-sign}
 VAULT_PUB=${ULTAR_VAULT_PUB:-/var/lib/codecraft/ultar/vault.pub}
 OUT=${ULTAR_VAULT_DIR:-/var/lib/ultar-portal/vault}
 EXTRA=${ULTAR_VAULT_EXTRA:-/etc/ultar-vault/extra.list}
-SEAL_BIN=${CODECRAFT_SERVER:-/opt/codecraft/codecraft-server}
+SEAL_BIN=${CODECRAFT_SERVER:-/opt/codecraft-platform/bin/codecraft-server}
+PORTAL_ENV=${CODECRAFT_ENV:-/etc/codecraft/server.env}
 SEAL_USER=${CODECRAFT_USER:-codecraft}
 CHECK=0
 [ "${1:-}" = "--check" ] && CHECK=1
@@ -36,11 +42,24 @@ KID=$(sha256sum "$VAULT_PUB" | cut -c1-16)   # nur für die Wiedererkennung hier
 install -d -o root -g "$SEAL_USER" -m 0750 "$OUT"
 STATE="$OUT/.state"
 touch "$STATE"; chmod 0600 "$STATE"
+WORK=$(mktemp -d "$OUT/.work.XXXXXX")   # 0700 root (umask): Werte aus env-Dateien, erzeugte öffentliche Angaben
+trap 'rm -rf "$WORK"' EXIT
 
 missing=0
-seal_one() { # rolle bezeichnung schlüsseldatei pub-datei status
+seal_one() { # rolle bezeichnung schlüssel öffentlich status
   local role=$1 label=$2 key=$3 pub=$4 status=$5
   [[ "$role" =~ ^[a-z0-9][a-z0-9._-]{0,47}$ ]] || { echo "SKIP $role: ungültige Rolle" >&2; return; }
+  if [[ "$key" == env:* ]]; then # env:<datei>:<VARIABLE>
+    local spec=${key#env:} file var val
+    file=${spec%:*}; var=${spec##*:}
+    [ -r "$file" ] || { echo "SKIP $role: $file fehlt" >&2; return; }
+    val=$(grep -m1 "^$var=" "$file" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//") || true
+    [ -n "$val" ] || { echo "SKIP $role: $var nicht gesetzt in $file" >&2; return; }
+    key="$WORK/$role.key"; printf '%s' "$val" >"$key"; val=
+  fi
+  if [ "$pub" = auto ] && [ -f "$key" ]; then
+    echo "sha256:$(sha256sum "$key" | cut -c1-64)" >"$WORK/$role.pub"; pub="$WORK/$role.pub"
+  fi
   [ -f "$key" ] || { echo "SKIP $role: $key fehlt" >&2; return; }
   [ -f "$pub" ] || { echo "SKIP $role: $pub fehlt" >&2; return; }
   local fp tag out tmp
@@ -86,6 +105,26 @@ if [ -d "$SIGN_DIR/retired" ]; then
     base=$(basename "$key" .key); role=${base%%-*}
     seal_one "$role" "ultar-signd: $role (zurückgezogen ${base#*-})" "$key" "${key%.key}.pub" retired
   done
+fi
+# Update-Schlüssel (publish-update.sh keygen; signiert System-Updates und den verity-Bereich)
+if [ -e "$SIGN_DIR/update/update.secret" ]; then
+  seal_one update "System-Update (uupdate-sign)" "$SIGN_DIR/update/update.secret" "$SIGN_DIR/update/km-code-craft.ed25519" active
+fi
+# Start-Unterschlüssel (kernel, rescue …; sign-verity.sh), öffentlich ist das Zertifikat
+if [ -d "$SIGN_DIR/boot" ]; then
+  for key in "$SIGN_DIR"/boot/*.secret; do
+    [ -e "$key" ] || continue
+    role=$(basename "$key" .secret)
+    seal_one "boot-$role" "Start-Unterschlüssel $role" "$key" "${key%.secret}.cert" active
+  done
+fi
+# Secure-Boot-db (authenticode.sh) – die Datei ist selbst mit Kennwort verschlüsselt; das Kennwort getrennt sichern
+if [ -e "$SIGN_DIR/sb/db.key" ]; then
+  seal_one secureboot-db "Secure Boot db (Authenticode, mit Kennwort verschlüsselt)" "$SIGN_DIR/sb/db.key" "$SIGN_DIR/sb/db.crt" active
+fi
+# Anmeldeschlüssel des Portals für Ultar-Konten (docs/PORTAL-KONTO.md)
+if [ -r "$PORTAL_ENV" ] && grep -q '^ULTAR_ACCOUNT_PRIVKEY=.' "$PORTAL_ENV"; then
+  seal_one portal-account "Portal: Ultar-Kontoschlüssel (ULTAR_ACCOUNT_PRIVKEY)" "env:$PORTAL_ENV:ULTAR_ACCOUNT_PRIVKEY" auto active
 fi
 # weitere Schlüssel
 if [ -r "$EXTRA" ]; then

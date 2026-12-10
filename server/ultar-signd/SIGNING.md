@@ -126,10 +126,11 @@ So that no key is lost with the server, every key is also kept **sealed** in the
   at the end of `install-signd.sh`) seals each key: ECDH P-256 → HKDF-SHA256 → AES-256-GCM, bound to role and
   public key. Sealing runs as user `codecraft` (`codecraft-server vault-seal`), gets the key only on stdin and
   cannot decrypt. Output: `/var/lib/ultar-portal/vault/<role>-<fingerprint>.json` (root:codecraft 0640).
-* Sealed: `os`, `system`, `store` (active), `retired/<role>-<date>.key` with a `.pub` beside it (retired),
-  and every line of `/etc/ultar-vault/extra.list` (`role|label|key file|public file[|retired]`) – update key,
-  Secure Boot db key (`sb/db.key`, still passphrase-encrypted: keep its passphrase in the vault's safe too),
-  bot keys.
+* Sealed, when present: `os`, `system`, `store` (active), `retired/<role>-<date>.key` with a `.pub` beside it
+  (retired), the update key (`update/update.secret`), the boot subkeys (`boot/<role>.secret` + `.cert`), the
+  Secure Boot db key (`sb/db.key`, itself passphrase-encrypted: keep that passphrase in the safe with the
+  recovery code), the portal's `ULTAR_ACCOUNT_PRIVKEY`, and every line of `/etc/ultar-vault/extra.list`
+  (`role|label|key|public[|retired]`; key = file or `env:<file>:<VAR>`, public = file or `auto`) – e.g. bot keys.
 * Decrypting needs the portal user's **2FA code and** the vault passphrase (or the recovery code); admin or
   grant `ultar_keys`. Every decryption is in the audit log and goes to all admins as an important notice. Five
   wrong attempts lock the user for 15 minutes. Rows are never deleted.
