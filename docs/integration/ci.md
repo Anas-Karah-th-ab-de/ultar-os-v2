@@ -73,7 +73,7 @@ QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Dat
 
 ## Prüfung
 
-- `python3 tools/ci/betroffen.py --selbsttest` – 22 Fälle (darunter #66, #71, #56, #49, #68) und jeder
+- `python3 tools/ci/betroffen.py --selbsttest` (Schritt im Job `gate`) – 22 Fälle (darunter #66, #71, #56, #49, #68) und jeder
   Workspace-Ordner fällt in den Bereich „Crate“: `BETROFFEN-SELBSTTEST: ALLES OK` (10.12.2026).
 - `python3 tools/ci/betroffen.py --dateien <pfad>…` zeigt die Auswahl für beliebige Pfade.
 - Nachgerechnet an den Merge-Commits von #40–#69 (10.12.2026): nur `gate` bei #40, #65, #66, #69; sieben von zehn
