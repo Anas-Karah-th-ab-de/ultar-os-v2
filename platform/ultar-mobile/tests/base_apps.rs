@@ -1,4 +1,4 @@
-//! Every app the phone edition installs (`tools/vm/make-vmware.sh`, `APPS`; the launcher lists
+//! Every app the phone edition installs (`tools/vm/system-apps.sh`, `SYSTEM_APPS`; the launcher lists
 //! them as `launcher.list` does) is on the home screen – in the grid's pages or the dock –
 //! under its name in the language, never its id, and starts with a tap: the start asks the
 //! launcher for an id it knows. The voice button belongs to the assistant, which is no package
@@ -14,14 +14,14 @@ use ultar_mobile::Effect;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 
-/// The launcher ids of the apps the image installs (`APPS="id:binary:args|…"`).
+/// The launcher ids of the apps the image installs (`SYSTEM_APPS="id:binary:args|…"`).
 fn vmware_apps() -> Vec<String> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/vm/make-vmware.sh");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/vm/system-apps.sh");
     let script = std::fs::read_to_string(path).unwrap();
     let list = script
         .lines()
-        .find_map(|l| l.strip_prefix("APPS=\""))
-        .expect("APPS= in make-vmware.sh");
+        .find_map(|l| l.trim_start().strip_prefix("SYSTEM_APPS=\""))
+        .expect("SYSTEM_APPS= in system-apps.sh");
     list.split('|')
         .filter_map(|entry| entry.split(':').next())
         .map(str::to_owned)

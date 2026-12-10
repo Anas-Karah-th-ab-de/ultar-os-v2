@@ -1,7 +1,7 @@
 //! Every app of the base system (`model::apps::all_base_apps`, 16) starts from the app grid,
 //! the bar, the start surface and the search with an id the launcher knows: its launcher id
-//! (`ports::bus::launcher_id`) is one the VMware image installs (`tools/vm/make-vmware.sh`,
-//! `APPS`) and the manifest id (`apps/*/ultar-app.toml`) of a release package
+//! (`ports::bus::launcher_id`) is one the VMware image installs (`tools/vm/system-apps.sh`,
+//! `SYSTEM_APPS`) and the manifest id (`apps/*/ultar-app.toml`) of a release package
 //! (`tools/release/apps.list`). The assistant is no package of the launcher: every way to it
 //! opens the shell's helper sheet and asks the launcher for nothing.
 //!
@@ -28,13 +28,14 @@ fn repo(path: &str) -> String {
     std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
 }
 
-/// The launcher ids of the apps the VMware image installs (`APPS="id:binary:args|…"`).
+/// The launcher ids of the apps the VMware image installs (`tools/vm/system-apps.sh`, the one
+/// list of `make-vmware.sh` and the kernel test `apps-e2e.sh`: `SYSTEM_APPS="id:binary:args|…"`).
 fn vmware_apps() -> BTreeSet<String> {
-    let script = repo("tools/vm/make-vmware.sh");
+    let script = repo("tools/vm/system-apps.sh");
     let list = script
         .lines()
-        .find_map(|l| l.strip_prefix("APPS=\""))
-        .expect("APPS= in make-vmware.sh");
+        .find_map(|l| l.trim_start().strip_prefix("SYSTEM_APPS=\""))
+        .expect("SYSTEM_APPS= in system-apps.sh");
     list.split('|')
         .filter_map(|entry| entry.split(':').next())
         .map(str::to_owned)
