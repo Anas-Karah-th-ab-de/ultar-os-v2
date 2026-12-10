@@ -225,21 +225,6 @@ for entry in "${app_list[@]}"; do
   id=${entry%%:*}; rest=${entry#*:}; prog=${rest%%:*}; args=${rest#*:}
   # its manifest: what it declares and opens, from its own apps/<crate>/ultar-app.toml (system-apps.sh)
   system_app_manifest "$id" "$prog" "$args" "$APP_VERSION" >"$W/apps/$id.toml"
-id = "$id"
-version = "$APP_VERSION"
-publisher = "km-code-craft"
-kind = "native"
-name = "app.$id.name"
-exec = "/usr/bin/$prog"
-args = [$args]
-
-$open
-[permissions]
-$perms
-
-[limits]
-memory_mb = 384
-MANIFEST
   "$TOOL_BIN/upkg-sign" "$W/apps/$id.toml" "$W/apps/payload" "$R/usr/lib/ultar/apps/$id.uap" "$KEY" >/dev/null \
     || fail "package $id"
   cat >"$R/etc/ultar/services/app-$id.toml" <<SERVICE
