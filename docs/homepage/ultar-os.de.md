@@ -44,6 +44,7 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 | 2,4–2,8 s | Kern bereit am Beelink GTi15 Ultra, mit DMA-Schutz für jedes Gerät (fünf Starts) | am Gerät, 10.12.2026 |
 | 99,6 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 10.12.2026 |
 | 0 DMA-Fehler | 31 Geräte je in eigener Domäne, Unterbrechungs-Umleitung an, auch unter Last | am Gerät, 10.12.2026 |
+| 10 Gbit/s | Kabelnetz-Verbindung über die E610-Karte am Beelink | am Gerät, 10.12.2026 |
 | 2000 MiB | in eine Datei geschrieben; 1,1-GiB-Datei über Neustarts unverändert | am Gerät, 10.12.2026 |
 | 14 von 15 | System-Apps starten (der Browser scheiterte am Tor-Start, Behebung gebaut) | am Gerät, 10.12.2026 |
 | 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
@@ -71,7 +72,6 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 - Hardware: Ultar läuft auf zwei Testrechnern und in virtuellen Maschinen, die anderen auf Millionen Geräten.
 - WLAN: Anmeldung mit WPA2 und DHCP am Gerät belegt, Daten fließen darüber noch nicht. Bluetooth-Tastatur und -Maus,
   Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
-- Das Kabelnetz am Beelink verbindet bisher nur mit 100 Mbit/s statt 10 Gbit/s.
 - Der Store ist klein; Android-Apps bisher nur im Emulator.
 - Treiber laufen wie bei Linux und Windows im Kern; Ultar schottet bisher nur ihren Speicherzugriff ab (IOMMU).
 

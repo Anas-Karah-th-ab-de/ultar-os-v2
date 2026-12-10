@@ -44,6 +44,7 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 | 2.4–2.8 s | kernel ready on the Beelink GTi15 Ultra, with DMA protection for every device (five starts) | on the device, 2026-12-10 |
 | 99.6 % | idle time of the kernel, 16 cores | on the device, 2026-12-10 |
 | 0 DMA faults | 31 devices each in its own domain, interrupt remapping on, also under load | on the device, 2026-12-10 |
+| 10 Gbit/s | wired network link over the E610 card on the Beelink | on the device, 2026-12-10 |
 | 2000 MiB | written to one file; a 1.1 GiB file unchanged across restarts | on the device, 2026-12-10 |
 | 14 of 15 | system apps start (the browser failed to start Tor, fix built) | on the device, 2026-12-10 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
@@ -71,7 +72,6 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 - Hardware: Ultar runs on two test computers and in virtual machines, the others on millions of devices.
 - Wi-Fi: sign-in with WPA2 and DHCP proven on the device, but no data flows over it yet. Bluetooth keyboard and mouse,
   graphics acceleration: built, not yet proven on the device.
-- The wired network on the Beelink so far connects at only 100 Mbit/s instead of 10 Gbit/s.
 - The store is small; Android apps only in the emulator so far.
 - Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).
 
