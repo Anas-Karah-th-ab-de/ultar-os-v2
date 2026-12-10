@@ -9,6 +9,7 @@ mod call;
 mod contacts;
 pub(crate) mod dial;
 mod parts;
+mod ring;
 
 use crate::click::Click;
 use crate::model::{Model, Screen};

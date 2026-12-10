@@ -7,8 +7,9 @@ use crate::ident::DeviceIds;
 use std::fmt;
 use std::time::Duration;
 use ultar_bus::messages::call::{
-    Answer, Block, CallError, CallState, ClearLog, Decline, Dial, Dtmf, Forget, Hangup, Hold, Log,
-    LogEntry, Mute, NextCamera, SendText, SetOutput, SetVideo, Share, Snapshot,
+    Answer, Block, Blocked, CallError, CallState, ClearLog, Decline, Dial, Dtmf, Forget, Hangup,
+    Hold, Log, LogEntry, Mute, NextCamera, PhonePrefs, Prefs, RingTest, SendText, SetOutput,
+    SetPrefs, SetVideo, Share, Snapshot,
 };
 use ultar_bus::messages::devices::DeviceIdentity;
 use ultar_bus::messages::modem::ModemImei;
@@ -47,6 +48,10 @@ pub enum Request {
     Block(Block),
     /// `call.clear`.
     Clear(ClearLog),
+    /// `call.set_prefs`.
+    SetPrefs(SetPrefs),
+    /// `call.ring_test`.
+    RingTest(RingTest),
 }
 
 /// Why a request did not work.
@@ -75,6 +80,11 @@ pub trait CallPort {
     fn send(&mut self, request: Request) -> Result<Option<u32>, PortError>;
     /// The call history, newest first.
     fn log(&mut self, missed_only: bool) -> Result<Vec<LogEntry>, PortError>;
+    /// How calls ring and the blocked numbers (`call.prefs`, `call.blocked`); a port without
+    /// them has nothing to show.
+    fn ring_settings(&mut self) -> Result<(PhonePrefs, Vec<String>), PortError> {
+        Err(PortError::Unreachable)
+    }
 }
 
 /// What the platform does for the phone.
@@ -158,7 +168,15 @@ impl CallPort for BusPort {
             Request::Forget(r) => done(b.call(&r, t)),
             Request::Block(r) => done(b.call(&r, t)),
             Request::Clear(r) => done(b.call(&r, t)),
+            Request::SetPrefs(r) => done(b.call(&r, t)),
+            Request::RingTest(r) => done(b.call(&r, t)),
         }
+    }
+
+    fn ring_settings(&mut self) -> Result<(PhonePrefs, Vec<String>), PortError> {
+        let prefs = self.bus.call(&Prefs, self.timeout).map_err(bus_err)?;
+        let blocked = self.bus.call(&Blocked, self.timeout).map_err(bus_err)?;
+        Ok((prefs, blocked.numbers))
     }
 
     fn log(&mut self, missed_only: bool) -> Result<Vec<LogEntry>, PortError> {

@@ -1485,6 +1485,48 @@ def close_all(vm):
         vm.pump(1.5)
 
 
+# OFFEN-PLAN 11.18: the system apps with no place in the bar (and not the phone, opened from the app grid)
+OTHER_APPS = [a for a in INSTALLED if a not in APPS]
+
+
+def usb_run():
+    """The run `usb` of tools/vm/vmware-input-e2e.sh: USB input at the firmware's own resolution, no Bluetooth."""
+    return (os.environ.get("INPUT", "usb") == "usb" and not os.environ.get("VGA_DEVICE")
+            and os.environ.get("BT_USB", "0") != "1")
+
+
+def other_apps(vm, m, pos):
+    """Every other system app opens by a person's way (OFFEN-PLAN 11.18): the start button puts the caret
+    into the start surface's search field, the app's launcher id typed in Latin letters (Super+Space first:
+    the default layout is Arabic) matches it (model/search.rs: apps come first, their id counts), Enter
+    opens the first hit. Its window must appear and the start surface must be gone; then it is closed.
+    Only in the run `usb`: the way is the same on every screen, one pass is enough."""
+    problems = []
+    vm.key(SWITCH_KEYS)  # Latin
+    vm.pump(1)
+    for name in OTHER_APPS:
+        vm.move(vm.size[0] // 2, vm.size[1] // 2)
+        vm.pump(1)
+        before = vm.shot(f"before-{name}")
+        vm.click(*pos["start"])
+        ok, home = m.wait_for(vm, f"search-{name}", lambda x: x.diff(before, work(vm)) > 0.1, 30)
+        if not ok:
+            problems.append(f"{name}: the start surface did not open")
+            vm.key("esc")
+            continue
+        vm.type(name)
+        vm.pump(1)
+        vm.key("ret")
+        if not app_window(vm, f"app-{name}", before, seconds=45, unlike=home):
+            problems.append(f"{name} did not open from the start surface's search")
+            vm.key("esc")  # the start surface, if it is still open
+        close_all(vm)
+    vm.key(SWITCH_KEYS)  # back to the first layout
+    vm.pump(1)
+    log(f"other apps from the search: {len(OTHER_APPS) - len(problems)}/{len(OTHER_APPS)} opened")
+    return problems
+
+
 def sign_in(vm):
     """From wherever the lock screen is: Escape (back to the cover), a key (the sign-in), an empty field."""
     vm.key("esc")
@@ -1683,6 +1725,8 @@ def run(vm, m):
         failures += layout_switch(vm, m, pos)
     if not failures:
         failures += files_list(vm, m, pos)
+    if not failures and usb_run():
+        failures += other_apps(vm, m, pos)
     if not failures:
         failures += quick_settings(vm, m)
     if not failures:
@@ -1694,5 +1738,7 @@ def run(vm, m):
         return 1
     log("VMWARE-INPUT: ALLES OK (locked at start, keyboard, pointer, start menu, 5 apps, settings pages, maximized, "
         "a change that takes effect and survives a restart, store, files, phone answers, its dial pad whole and "
-        "scrolling in a small window, clipboard, layout switch, list view, quick settings, layout after restart)")
+        "scrolling in a small window, clipboard, layout switch, list view, "
+        + (f"{len(OTHER_APPS)} more apps from the start surface's search, " if usb_run() else "")
+        + "quick settings, layout after restart)")
     return 0

@@ -29,6 +29,10 @@ fn every_call_has_a_valid_unique_name() {
         check::<ClearLog>(),
         check::<Block>(),
         check::<Snapshot>(),
+        check::<Prefs>(),
+        check::<SetPrefs>(),
+        check::<RingTest>(),
+        check::<Blocked>(),
     ];
     let n = names.len();
     names.sort_unstable();
@@ -134,4 +138,27 @@ fn state_round_trips_on_the_wire() {
     };
     let bytes = encode(&state).unwrap();
     assert_eq!(decode::<CallState>(&bytes).unwrap(), state);
+}
+
+#[test]
+fn prefs_and_the_blocked_list_round_trip() {
+    let p = SetPrefs {
+        prefs: PhonePrefs {
+            tone: RingTone::Digital,
+            quiet: QuietCalls::Everyone,
+            other_devices: false,
+        },
+    };
+    assert_eq!(decode::<SetPrefs>(&encode(&p).unwrap()).unwrap(), p);
+    assert_eq!(PhonePrefs::default().tone, RingTone::Classic);
+    assert_eq!(PhonePrefs::default().quiet, QuietCalls::Repeated);
+    assert!(PhonePrefs::default().other_devices);
+    let b = BlockedReply {
+        numbers: vec!["0955".into(), "+963115".into()],
+    };
+    assert_eq!(decode::<BlockedReply>(&encode(&b).unwrap()).unwrap(), b);
+    let t = RingTest {
+        tone: RingTone::Soft,
+    };
+    assert_eq!(decode::<RingTest>(&encode(&t).unwrap()).unwrap(), t);
 }

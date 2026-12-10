@@ -1,126 +1,267 @@
-//! The terminal window: the output as a picture (newest lines at the bottom, Arabic lines
-//! from the right), the prompt with the command line, and Run / Stop. Up and Down walk the
-//! history, Page Up/Down and the wheel scroll the output, Ctrl+C stops a running program,
-//! Ctrl+L clears the screen.
+//! The terminal window: tabs (each its own shell, output and program), the tab row with
+//! Search, the profile and a new tab, the search row, the output as a picture (newest lines
+//! at the bottom, Arabic lines from the right) and the prompt with the command line and
+//! Run / Stop.
+//!
+//! Keys: Up and Down walk the history, Page Up/Down and the wheel scroll the output, Ctrl+C
+//! stops the running program (with every program it started: they share its process group),
+//! Ctrl+L clears the screen, Ctrl+Shift+T / Ctrl+Shift+W open and close a tab, Ctrl+Tab and
+//! Ctrl+Page Down / Page Up switch tabs, Ctrl+Shift+F searches, Ctrl+Shift+C copies the text
+//! marked in the output, Ctrl+= / Ctrl+- / Ctrl+0 change the text size. Dragging over the
+//! output marks text; Ctrl+click on a link opens it with the app the system chose.
 
+use crate::profile::Profile;
 use crate::run::{Event as RunEvent, Running};
 use crate::shell::{Next, Shell};
 use std::path::PathBuf;
 use ultar_i18n::Arg;
-use ultar_textview::{Marks, TextView, ViewError};
-use ultar_ui::event::{Action, ActionKind, Event, Key};
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_textview::{Marks, Pos, TextView, ViewError};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text, TextField};
 
-/// Most output lines kept (older ones are dropped).
+mod build;
+mod input;
+mod tabs;
+
+/// Most output lines kept per tab (older ones are dropped).
 pub const MAX_LINES: usize = 10_000;
+/// Most tabs in one window (each holds up to [`MAX_LINES`] lines and a program).
+pub const MAX_TABS: usize = 8;
+
+/// Why a link did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenError {
+    /// No app of the system opens this kind of link.
+    NoApp,
+    /// The system did not answer or refused.
+    Failed,
+}
+
+/// Opens a link with the app the system chose for it (the launcher; the terminal itself
+/// opens nothing).
+pub trait Opener {
+    fn open(&mut self, uri: &str) -> Result<(), OpenError>;
+}
+
+/// One tab: a shell with its folder and history, its output, its program.
+pub struct Tab {
+    /// The shell (folder, history).
+    pub shell: Shell,
+    /// The output lines.
+    pub lines: Vec<String>,
+    running: Option<Running>,
+    /// Place in the history while walking it with Up/Down.
+    walk: Option<usize>,
+    /// The view follows new output (not while the user scrolled up).
+    follow: bool,
+    /// First visible line while the tab is not shown.
+    first: usize,
+    /// The command typed but not run (kept while another tab is shown).
+    typed: String,
+}
+
+impl Tab {
+    fn new(home: PathBuf, welcome: String) -> Tab {
+        Tab {
+            shell: Shell::new(home),
+            lines: vec![welcome],
+            running: None,
+            walk: None,
+            follow: true,
+            first: 0,
+            typed: String::new(),
+        }
+    }
+
+    /// Adds lines to the output (the oldest go beyond [`MAX_LINES`]).
+    fn print(&mut self, lines: impl IntoIterator<Item = String>) {
+        self.lines.extend(lines);
+        if self.lines.len() > MAX_LINES {
+            let extra = self.lines.len() - MAX_LINES;
+            self.lines.drain(..extra);
+            self.first = self.first.saturating_sub(extra);
+        }
+    }
+
+    /// The tab's name in the tab row: its number and its folder (or program).
+    fn title(&self, n: usize) -> String {
+        let folder = self
+            .shell
+            .cwd
+            .file_name()
+            .map_or_else(|| "/".to_owned(), |f| f.to_string_lossy().into_owned());
+        let busy = if self.running.is_some() { " ●" } else { "" };
+        format!("{n} {folder}{busy}")
+    }
+}
 
 #[derive(Default)]
 struct Nodes {
+    tabs: Option<NodeId>,
+    new_tab: Option<NodeId>,
+    find_open: Option<NodeId>,
+    copy: Option<NodeId>,
+    profile: Option<NodeId>,
+    find_field: Option<NodeId>,
+    find_prev: Option<NodeId>,
+    find_next: Option<NodeId>,
+    find_count: Option<NodeId>,
+    find_close: Option<NodeId>,
     output: Option<NodeId>,
     prompt: Option<NodeId>,
     field: Option<NodeId>,
     run: Option<NodeId>,
 }
 
-/// The terminal: shell, output, the running program.
+/// The search over the shown tab's output.
+#[derive(Default)]
+struct Finder {
+    open: bool,
+    query: String,
+    hits: Vec<(Pos, Pos)>,
+    current: Option<usize>,
+}
+
+/// The terminal: its tabs and what the window shows of the active one.
 pub struct Terminal {
     /// The widget tree (the window draws it).
     pub ui: Ui,
-    /// The shell (folder, history).
-    pub shell: Shell,
-    /// The output lines.
-    pub lines: Vec<String>,
+    tabs: Vec<Tab>,
+    active: usize,
+    home: PathBuf,
     view: TextView,
     nodes: Nodes,
-    running: Option<Running>,
-    /// Place in the history while walking it with Up/Down.
-    walk: Option<usize>,
-    /// The view follows new output (not while the user scrolled up).
-    follow: bool,
+    profile: Profile,
+    /// The app's data folder (the profile is kept there); `None`: not kept.
+    data: Option<PathBuf>,
+    finder: Finder,
+    /// Text marked in the output of the shown tab.
+    selection: Option<(Pos, Pos)>,
+    /// A drag over the output: where it started and whether it moved.
+    drag: Option<(Pos, bool)>,
+    opener: Option<Box<dyn Opener>>,
+    copied: Option<String>,
     closed: bool,
 }
 
 impl Terminal {
-    /// A terminal over `ui`, starting in `home`.
+    /// A terminal over `ui` with one tab, starting in `home`.
     pub fn new(ui: Ui, home: PathBuf) -> Result<Terminal, ViewError> {
+        Terminal::with_data(ui, home, None)
+    }
+
+    /// A terminal that keeps its profile in `data` (the app's data folder).
+    pub fn with_data(ui: Ui, home: PathBuf, data: Option<PathBuf>) -> Result<Terminal, ViewError> {
         let view = TextView::new(*ui.env(), true)?;
+        let profile = data.as_deref().map(Profile::load).unwrap_or_default();
         let welcome = ui.translator().t("term.welcome").into_owned();
         let mut t = Terminal {
             ui,
-            shell: Shell::new(home),
-            lines: vec![welcome],
+            tabs: vec![Tab::new(home.clone(), welcome)],
+            active: 0,
+            home,
             view,
             nodes: Nodes::default(),
-            running: None,
-            walk: None,
-            follow: true,
+            profile,
+            data,
+            finder: Finder::default(),
+            selection: None,
+            drag: None,
+            opener: None,
+            copied: None,
             closed: false,
         };
         t.rebuild().map_err(|e| ViewError(format!("{e:?}")))?;
         Ok(t)
     }
 
-    /// `true` once `exit` was typed.
+    /// Links open through `opener` (without one, Ctrl+click says that nothing opens links).
+    pub fn set_opener(&mut self, opener: Box<dyn Opener>) {
+        self.opener = Some(opener);
+    }
+
+    /// `true` once the last tab was closed (`exit`, Ctrl+Shift+W).
     pub fn closed(&self) -> bool {
         self.closed
     }
 
-    /// `true` while a program runs.
+    /// `true` while a program runs in the shown tab.
     pub fn busy(&self) -> bool {
-        self.running.is_some()
+        self.tab().running.is_some()
+    }
+
+    /// `true` while the search row is open (Escape closes it).
+    pub fn finding(&self) -> bool {
+        self.finder.open
+    }
+
+    /// The shown tab.
+    pub fn tab(&self) -> &Tab {
+        &self.tabs[self.active]
+    }
+
+    pub(super) fn tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.active]
+    }
+
+    /// The shell of the shown tab.
+    pub fn shell(&self) -> &Shell {
+        &self.tab().shell
+    }
+
+    /// The shell of the shown tab, to change (tests set its program path).
+    pub fn shell_mut(&mut self) -> &mut Shell {
+        &mut self.tab_mut().shell
+    }
+
+    /// The output lines of the shown tab.
+    pub fn lines(&self) -> &[String] {
+        &self.tab().lines
+    }
+
+    /// Number of tabs and the shown one.
+    pub fn tabs(&self) -> (usize, usize) {
+        (self.tabs.len(), self.active)
+    }
+
+    /// The profile in use.
+    pub fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// The text marked in the output.
+    pub fn selection(&self) -> Option<(Pos, Pos)> {
+        self.selection
+    }
+
+    /// The number of hits and the shown one (from 0) of the open search.
+    pub fn hits(&self) -> (usize, Option<usize>) {
+        (self.finder.hits.len(), self.finder.current)
+    }
+
+    /// Text to offer on the clipboard (Ctrl+Shift+C, Copy), once.
+    pub fn take_copy(&mut self) -> Option<String> {
+        self.copied.take()
     }
 
     /// Builds the whole tree (also after a size change); the typed command is kept.
-    pub fn rebuild(&mut self) -> Result<(), UiError> {
-        let typed = self
-            .nodes
-            .field
-            .and_then(|f| self.ui.text(f).ok())
-            .unwrap_or_default()
-            .to_owned();
-        let ui = &mut self.ui;
-        ui.clear();
-        ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        let root = ui.root();
-        self.nodes.output = Some(ui.add_sized(
-            root,
-            PixelArea::new(Label::key("term.output")),
-            Sizing::grow(1),
-        )?);
-        let row = ui.add(
-            root,
-            Flex::row()
-                .gap(Space::S8)
-                .padding(Padding::all(Space::S8))
-                .cross(CrossAlign::Center),
-        )?;
-        self.nodes.prompt = Some(ui.add(
-            row,
-            Text::new(Label::data(&self.shell.prompt())).color(ColorRole::AccentText),
-        )?);
-        let field = TextField::new(Label::key("term.command"))
-            .direction(ultar_ui::widgets::TextDirection::Auto)
-            .text(&typed);
-        let field = ui.add_sized(row, field, Sizing::grow(1))?;
-        self.nodes.field = Some(field);
-        let (key, variant) = if self.running.is_some() {
-            ("term.stop", ButtonVariant::Danger)
-        } else {
-            ("term.run", ButtonVariant::Plain)
-        };
-        self.nodes.run = Some(ui.add(row, Button::new(Label::key(key)).variant(variant))?);
-        ui.focus(field)?;
-        self.draw()
+    /// Keeps the command typed in the shown tab's field (before the tree or the tab changes).
+    pub(super) fn keep_typed(&mut self) {
+        if let Some(text) = self.nodes.field.and_then(|f| self.ui.text(f).ok()) {
+            let text = text.to_owned();
+            self.tab_mut().typed = text;
+        }
     }
 
-    fn rows(&mut self) -> usize {
+    pub(super) fn output_env(&self) -> ultar_ui::paint::PaintEnv {
+        self.profile.env(*self.ui.env())
+    }
+
+    pub(super) fn rows(&mut self) -> usize {
+        self.view.set_env(self.output_env());
         self.size().map_or(1, |(_, h)| self.view.rows(h))
     }
 
-    fn size(&mut self) -> Option<(u32, u32)> {
+    pub(super) fn size(&mut self) -> Option<(u32, u32)> {
         self.ui.layout();
         let rect = self.ui.rect(self.nodes.output?)?;
         let s = self.ui.env().scale;
@@ -133,201 +274,120 @@ impl Terminal {
         let (Some(node), Some((w, h))) = (self.nodes.output, self.size()) else {
             return Ok(());
         };
-        self.view.set_env(*self.ui.env());
+        self.view.set_env(self.output_env());
         let rows = self.view.rows(h);
-        if self.follow {
-            self.view.first = self.lines.len().saturating_sub(rows);
+        let tab = &mut self.tabs[self.active];
+        if tab.follow {
+            self.view.first = tab.lines.len().saturating_sub(rows);
+        } else {
+            self.view.first = tab.first.min(tab.lines.len().saturating_sub(1));
         }
+        tab.first = self.view.first;
+        let marks = Marks {
+            caret: None,
+            selection: self.selection,
+        };
         let frame = self
             .view
-            .render(w, h, &self.lines, &Marks::default())
+            .render(w, h, &tab.lines, &marks)
             .map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, frame)
     }
 
-    /// Adds lines to the output (the oldest go beyond [`MAX_LINES`]).
+    /// Adds lines to the shown tab's output.
     pub fn print(&mut self, lines: impl IntoIterator<Item = String>) {
-        self.lines.extend(lines);
-        if self.lines.len() > MAX_LINES {
-            let extra = self.lines.len() - MAX_LINES;
-            self.lines.drain(..extra);
-        }
+        self.tab_mut().print(lines);
     }
 
-    /// Runs `line` as typed into the command line.
+    /// Runs `line` as typed into the command line of the shown tab.
     pub fn submit(&mut self, line: &str) -> Result<(), UiError> {
-        if self.running.is_some() {
+        if self.busy() {
             let busy = self.ui.translator().t("term.busy").into_owned();
             self.print([busy]);
             return self.draw();
         }
-        self.walk = None;
-        self.follow = true;
-        let echo = format!("{} {line}", self.shell.prompt());
-        self.print([echo]);
+        let tr = self.ui.translator();
+        let tab = &mut self.tabs[self.active];
+        tab.walk = None;
+        tab.follow = true;
+        let echo = format!("{} {line}", tab.shell.prompt());
+        tab.print([echo]);
         let mut out = Vec::new();
-        let next = self.shell.run(line, self.ui.translator(), &mut out);
-        self.print(out);
+        let next = tab.shell.run(line, tr, &mut out);
+        tab.print(out);
+        tab.typed.clear();
         match next {
             Next::Done => {}
-            Next::Clear => self.lines.clear(),
-            Next::Exit => self.closed = true,
-            Next::Program(program, args) => {
-                match Running::start(&program, &args, &self.shell.cwd) {
-                    Ok(r) => self.running = Some(r),
-                    Err(e) => {
-                        let name = program.display().to_string();
-                        let msg = self.ui.translator().t_args(
-                            "term.start_failed",
-                            &[
-                                ("name", Arg::Str(&name)),
-                                ("reason", Arg::Str(&e.to_string())),
-                            ],
-                        );
-                        self.print([msg]);
-                    }
+            Next::Clear => tab.lines.clear(),
+            Next::Exit => return self.close_tab(self.active),
+            Next::Program(program, args) => match Running::start(&program, &args, &tab.shell.cwd) {
+                Ok(r) => tab.running = Some(r),
+                Err(e) => {
+                    let name = program.display().to_string();
+                    let msg = tr.t_args(
+                        "term.start_failed",
+                        &[
+                            ("name", Arg::Str(&name)),
+                            ("reason", Arg::Str(&e.to_string())),
+                        ],
+                    );
+                    tab.print([msg]);
                 }
-            }
+            },
         }
+        self.selection = None;
         if let Some(f) = self.nodes.field {
             self.ui.set_text(f, "")?;
         }
         self.rebuild()
     }
 
-    /// Takes the output of the running program; `true` when something changed.
+    /// Takes the output of every tab's program; `true` when something changed.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        let Some(r) = self.running.as_mut() else {
-            return Ok(false);
-        };
-        let events = r.poll();
-        if events.is_empty() {
-            return Ok(false);
-        }
-        let mut ended = None;
-        let mut lines = Vec::new();
-        for e in events {
-            match e {
-                RunEvent::Line(l) => lines.push(l),
-                RunEvent::Ended(code) => ended = Some(code),
+        let tr = self.ui.translator();
+        let mut changed_shown = false;
+        let mut ended_any = false;
+        for (i, tab) in self.tabs.iter_mut().enumerate() {
+            let Some(r) = tab.running.as_mut() else {
+                continue;
+            };
+            let events = r.poll();
+            if events.is_empty() {
+                continue;
             }
-        }
-        self.print(lines);
-        match ended {
-            Some(code) => {
-                self.running = None;
-                let tr = self.ui.translator();
+            let mut ended = None;
+            let mut lines = Vec::new();
+            for e in events {
+                match e {
+                    RunEvent::Line(l) => lines.push(l),
+                    RunEvent::Ended(code) => ended = Some(code),
+                }
+            }
+            tab.print(lines);
+            if let Some(code) = ended {
+                tab.running = None;
                 let msg = match code {
                     Some(0) => None,
                     Some(c) => Some(tr.t_args("term.exit_code", &[("code", Arg::Int(c.into()))])),
                     None => Some(tr.t("term.stopped").into_owned()),
                 };
-                self.print(msg);
-                self.rebuild()?;
+                tab.print(msg);
+                ended_any = true;
             }
-            None => self.draw()?,
+            changed_shown |= i == self.active;
         }
-        Ok(true)
+        if ended_any {
+            self.rebuild()?;
+        } else if changed_shown {
+            self.draw()?;
+        }
+        Ok(changed_shown || ended_any)
     }
 
-    /// Stops the running program (Ctrl+C, Stop).
+    /// Stops the shown tab's program (Ctrl+C, Stop) with the programs it started.
     pub fn stop(&mut self) {
-        if let Some(r) = self.running.as_mut() {
+        if let Some(r) = self.tab_mut().running.as_mut() {
             r.stop();
         }
-    }
-
-    /// A key that came to the terminal (history, scrolling, Ctrl+C, Ctrl+L).
-    pub fn key(&mut self, event: Event) -> Result<(), UiError> {
-        let Event::Key { key, modifiers: m } = event else {
-            return Ok(());
-        };
-        match key {
-            Key::Char('c' | 'C') if m.ctrl => self.stop(),
-            Key::Char('l' | 'L') if m.ctrl => {
-                self.lines.clear();
-                return self.draw();
-            }
-            Key::ArrowUp | Key::ArrowDown if !m.command() => {
-                return self.walk_history(key == Key::ArrowUp)
-            }
-            Key::PageUp | Key::PageDown => {
-                let rows = self.rows();
-                let step = rows.saturating_sub(1).max(1) as isize;
-                self.scroll(if key == Key::PageUp { -step } else { step })?;
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    fn walk_history(&mut self, back: bool) -> Result<(), UiError> {
-        let n = self.shell.history.len();
-        if n == 0 {
-            return Ok(());
-        }
-        let next = match (self.walk, back) {
-            (None, true) => Some(n - 1),
-            (None, false) => None,
-            (Some(i), true) => Some(i.saturating_sub(1)),
-            (Some(i), false) if i + 1 < n => Some(i + 1),
-            (Some(_), false) => None,
-        };
-        self.walk = next;
-        let text = next
-            .map_or("", |i| self.shell.history[i].as_str())
-            .to_owned();
-        if let Some(f) = self.nodes.field {
-            self.ui.set_text(f, &text)?;
-        }
-        Ok(())
-    }
-
-    fn scroll(&mut self, lines: isize) -> Result<(), UiError> {
-        let rows = self.rows();
-        let total = self.lines.len();
-        self.view.scroll(lines, total, rows);
-        self.follow = self.view.first + rows >= total;
-        self.draw()
-    }
-
-    /// A pointer event: the wheel over the output scrolls it.
-    pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if let Event::Scroll { pos, lines } = event {
-            let over = self
-                .nodes
-                .output
-                .and_then(|n| self.ui.rect(n))
-                .is_some_and(|r| r.contains(pos));
-            if over {
-                self.scroll(lines.round() as isize * 3)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The actions of the widget tree: Enter in the command line, Run / Stop.
-    pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
-        for a in actions {
-            let field = Some(a.node) == self.nodes.field;
-            let run = Some(a.node) == self.nodes.run;
-            match a.kind {
-                ActionKind::Submitted if field => self.submit_field()?,
-                ActionKind::Activated if run && self.running.is_some() => self.stop(),
-                ActionKind::Activated if run => self.submit_field()?,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    fn submit_field(&mut self) -> Result<(), UiError> {
-        let line = self
-            .nodes
-            .field
-            .and_then(|f| self.ui.text(f).ok())
-            .unwrap_or_default()
-            .to_owned();
-        self.submit(&line)
     }
 }

@@ -1,7 +1,12 @@
 //! A program of the system started by the shell: its output and errors arrive line by line
 //! (two reader threads); it can be stopped. No pseudo-terminal: the program sees pipes.
+//!
+//! Each program starts as the leader of a process group of its own; what it starts is born
+//! into that group. Stopping sends SIGKILL to the whole group, so `sh -c 'sleep 30'` ends with
+//! its `sleep` (on the Ultar kernel since setpgid works, 10.12.2026).
 
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -25,7 +30,7 @@ pub struct Running {
     readers: usize,
     ended: bool,
     /// [`Running::stop`] was asked: the program ends with its own end, even if a child of it
-    /// still holds the output open (there are no process groups to stop it too).
+    /// that left the group still holds the output open.
     stopped: bool,
 }
 
@@ -38,6 +43,8 @@ impl Running {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
+            // a group of its own: Stop reaches what it starts too
+            .process_group(0)
             .spawn()?;
         let (tx, lines) = channel();
         let mut readers = 0;
@@ -112,13 +119,24 @@ impl Running {
     /// programs it started itself that still hold its output.
     pub fn stop(&mut self) {
         self.stopped = true;
+        self.kill_group();
         let _ = self.child.kill();
+    }
+
+    /// SIGKILL to the program's process group (its id is the program's own).
+    fn kill_group(&self) {
+        let Some(pid) = rustix::process::Pid::from_raw(self.child.id() as i32) else {
+            return;
+        };
+        // the group is gone already (ESRCH) when the program and all it started ended
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
         if !self.ended {
+            self.kill_group();
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
@@ -184,5 +202,43 @@ mod tests {
         let all = until_end(&mut r);
         assert_eq!(all.last(), Some(&Event::Ended(None)), "{all:?}");
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn stop_ends_the_programs_a_program_started_too() {
+        // `sh` starts `sleep` and writes its number; Stop must end `sleep` as well (same group)
+        let mut r = Running::start(
+            Path::new("/bin/sh"),
+            &["-c".into(), "sleep 30 & echo $!; wait".into()],
+            Path::new("/"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let start = Instant::now();
+        let mut child = None;
+        while child.is_none() && start.elapsed() < Duration::from_secs(10) {
+            for e in r.poll() {
+                if let Event::Line(l) = e {
+                    child = l.trim().parse::<u32>().ok();
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let child = child.unwrap_or_else(|| panic!("no pid of the child"));
+        r.stop();
+        let all = until_end(&mut r);
+        assert_eq!(all.last(), Some(&Event::Ended(None)), "{all:?}");
+        // the child is gone (a zombie of init counts as gone: its state is Z)
+        let gone = || {
+            std::fs::read_to_string(format!("/proc/{child}/stat")).map_or(true, |s| {
+                s.rsplit(')')
+                    .next()
+                    .is_some_and(|r| r.trim_start().starts_with('Z'))
+            })
+        };
+        let start = Instant::now();
+        while !gone() && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(gone(), "sleep {child} still runs after Stop");
     }
 }

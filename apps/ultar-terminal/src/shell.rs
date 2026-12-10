@@ -419,7 +419,7 @@ impl Shell {
 const EXDEV: i32 = 18;
 
 /// The lines of `help`.
-const HELP: [&str; 18] = [
+const HELP: [&str; 19] = [
     "term.help.title",
     "term.help.ls",
     "term.help.cd",
@@ -438,6 +438,7 @@ const HELP: [&str; 18] = [
     "term.help.env",
     "term.help.exit",
     "term.help.programs",
+    "term.help.keys",
 ];
 
 fn say(tr: &Translator, key: &str, path: &Path) -> String {

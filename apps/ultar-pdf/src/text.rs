@@ -75,6 +75,30 @@ impl PageText {
         out
     }
 
+    /// The boxes of the words `first..=last`, one per line they are on (x0, y0, x1, y1): what
+    /// a highlight covers.
+    pub fn line_boxes(&self, first: usize, last: usize) -> Vec<[f32; 4]> {
+        let (first, last) = (first.min(last), first.max(last));
+        let mut out: Vec<(usize, [f32; 4])> = Vec::new();
+        for i in first..=last.min(self.words.len().saturating_sub(1)) {
+            let (Some(w), Some(&line)) = (self.words.get(i), self.lines.get(i)) else {
+                break;
+            };
+            match out.last_mut() {
+                Some((l, b)) if *l == line => {
+                    *b = [
+                        b[0].min(w.x0),
+                        b[1].min(w.y0),
+                        b[2].max(w.x1),
+                        b[3].max(w.y1),
+                    ];
+                }
+                _ => out.push((line, [w.x0, w.y0, w.x1, w.y1])),
+            }
+        }
+        out.into_iter().map(|(_, b)| b).collect()
+    }
+
     /// The whole page text.
     pub fn all(&self) -> String {
         if self.words.is_empty() {
@@ -134,6 +158,16 @@ mod tests {
         assert_eq!(p.all(), "مرحبا بكم\nhello world");
         assert_eq!(p.text(2, 99), "hello world");
         assert_eq!(PageText::default().all(), "");
+    }
+
+    #[test]
+    fn a_highlight_covers_one_box_per_line() {
+        let p = page();
+        assert_eq!(
+            p.line_boxes(1, 3),
+            vec![[100.0, 700.0, 140.0, 712.0], [50.0, 680.0, 140.0, 692.0]]
+        );
+        assert!(PageText::default().line_boxes(0, 3).is_empty());
     }
 
     #[test]

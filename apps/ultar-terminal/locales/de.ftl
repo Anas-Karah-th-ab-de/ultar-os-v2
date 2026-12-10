@@ -40,6 +40,26 @@ term.start_failed = „{name}“ ließ sich nicht starten: {reason}
 term.stopped = Das Programm wurde angehalten
 term.busy = Ein Programm läuft; Strg+C hält es an.
 term.empty = (leer)
+term.tabs = Reiter des Terminals
+term.tab.new = Neuer Reiter
+term.tab.full = Höchstens {count} Reiter in einem Fenster.
+term.find = Suchen
+term.find.field = In der Ausgabe suchen
+term.find.hint = Wonach suchen
+term.find.prev = Zurück
+term.find.next = Weiter
+term.find.close = Suche schließen
+term.find.none = Kein Treffer
+term.find.count = {n} von {total}
+term.copy = Kopieren
+term.profile = Profil
+term.profile.system = Wie das System
+term.profile.dark = Dunkel
+term.profile.light = Hell
+term.profile.contrast = Hoher Kontrast
+term.link.no_app = Keine App öffnet {link}
+term.link.failed = {link} ließ sich nicht öffnen
+term.help.keys = Strg+Umschalt+T neuer Reiter, Strg+Umschalt+W schließt ihn, Strg+Tab nächster, Strg+Umschalt+F suchen, Strg+Umschalt+C kopiert Markiertes, Strg+= und Strg+- Schriftgröße, Strg+Klick öffnet einen Verweis.
 # The Arabic names of the commands (they work in every language of the interface)
 term.cmd.help = مساعدة
 term.cmd.ls = اعرض

@@ -9,6 +9,7 @@ const SIGKILL: u64 = 9;
 const SIGSTOP: u64 = 19;
 const ESRCH: i64 = 3;
 const EPERM: i64 = 1;
+const EINVAL: i64 = 22;
 
 /// What happens to one signal from a sender to a target group.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -62,6 +63,67 @@ pub fn verdict(ps: &[Box<Proc>], sender: usize, target: u64, sig: u64) -> Verdic
         }
     }
     Verdict::Deliver
+}
+
+/// `setpgid(pid, pgid)` of the thread at index `caller` (numbers in its pid namespace, 0 = itself):
+/// a process may move only itself or a child of its own, into a new group named after it or into a
+/// group that already has a living member the caller sees. All threads of the target move. Returns 0
+/// or the negative error number. Joining a group gives no power over its members: `kill(-group)`
+/// still asks [`verdict`] for every one of them.
+pub fn set_group(ps: &mut [Box<Proc>], caller: usize, pid: i64, pgid: i64) -> i64 {
+    if pid < 0 || pgid < 0 {
+        return -EINVAL;
+    }
+    let me = ps[caller].tgid;
+    let ns = ps[caller].link.ns().clone();
+    let target = if pid == 0 {
+        me
+    } else {
+        match ns.global(pid as u64) {
+            Some(t) => t,
+            None => return -ESRCH,
+        }
+    };
+    let alive = |p: &Proc| !matches!(p.state, State::Zombie(_) | State::Dead);
+    let Some(t) = leader(ps, target).filter(|p| alive(p)) else { return -ESRCH };
+    if target != me && t.ppid != me {
+        return -ESRCH;
+    }
+    let group = if pgid == 0 {
+        target
+    } else {
+        match ns.global(pgid as u64) {
+            Some(g) => g,
+            None => return -EPERM,
+        }
+    };
+    let exists = ps.iter().any(|p| p.pid == p.tgid && p.pgid == group && alive(p) && ns.local(p.tgid).is_some());
+    if group != target && !exists {
+        return -EPERM;
+    }
+    for p in ps.iter_mut().filter(|p| p.tgid == target) {
+        p.pgid = group;
+    }
+    0
+}
+
+/// `getpgid(pid)` of the thread at index `caller`: the group of a process it sees (0 = itself), as
+/// a number in the caller's namespace (0 when the group's leader is not visible there).
+pub fn group_of(ps: &[Box<Proc>], caller: usize, pid: i64) -> i64 {
+    let s = &ps[caller];
+    let ns = s.link.ns();
+    let target = match pid {
+        0 => s.tgid,
+        p if p > 0 => match ns.global(p as u64) {
+            Some(t) => t,
+            None => return -ESRCH,
+        },
+        _ => return -EINVAL,
+    };
+    match leader(ps, target) {
+        Some(t) if !matches!(t.state, State::Dead) => ns.local(t.pgid).unwrap_or(0) as i64,
+        _ => -ESRCH,
+    }
 }
 
 /// Groups (global numbers) a `kill(pid, ..)` of the thread at index `sender` addresses, before the

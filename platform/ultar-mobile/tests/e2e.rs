@@ -121,6 +121,7 @@ impl World {
             lang: ultar_ui::Lang::En,
             light: false,
             user: Some("anas".into()),
+            state: None,
         }
     }
 

@@ -7,6 +7,10 @@
  *     of two descriptors add up, a child's writes survive the parent's later close, a renamed open
  *     file keeps what is written after the rename, a removed one does not come back, and a hard
  *     link is the same file under two names.
+ *  4. process groups (the terminal stops a program together with what it started): setpgid(0, 0)
+ *     makes a group of its own, a child is born into its parent's group, getpgid names the group of
+ *     another process, kill(-group) ends every member; a process moves only itself or its own child,
+ *     never another process; setsid leads a new group.
  * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -14,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/file.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -125,6 +130,57 @@ static void descriptions(void) {
     unlink(b);
 }
 
+static void groups(void) {
+    int fds[2];
+    if (pipe(fds) != 0) {
+        check(0, "Gruppe: pipe");
+        return;
+    }
+    pid_t leader = fork();
+    if (leader == 0) {
+        setpgid(0, 0);
+        pid_t inner = fork();
+        if (inner == 0) {
+            for (;;) pause();
+        }
+        if (write(fds[1], &inner, sizeof inner) != sizeof inner) _exit(1);
+        for (;;) pause();
+    }
+    close(fds[1]);
+    pid_t inner = 0;
+    check(read(fds[0], &inner, sizeof inner) == sizeof inner && inner > 0, "Gruppe: Kind des Kindes gestartet");
+    check(getpgid(leader) == leader, "setpgid(0, 0): eigene Gruppe");
+    check(getpgid(inner) == leader, "ein Kind wird in die Gruppe seines Elternteils geboren");
+    check(getpgid(0) == getpgrp() && getpgrp() != leader, "der Aufrufer bleibt in seiner Gruppe");
+    errno = 0;
+    check(setpgid(inner, 0) == -1 && errno == ESRCH, "setpgid auf ein fremdes Kind: ESRCH");
+    errno = 0;
+    check(setpgid(getppid(), 0) == -1 && errno == ESRCH, "setpgid auf den Elternteil: ESRCH");
+    errno = 0;
+    check(setpgid(0, 999999) == -1, "setpgid in eine Gruppe, die es nicht gibt: abgelehnt");
+    check(kill(-leader, SIGKILL) == 0, "kill(-Gruppe)");
+    int st = 0;
+    check(waitpid(leader, &st, 0) == leader && WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL, "Gruppenführer beendet");
+    /* the inner child holds the pipe's write end too: end of file only once it is gone as well */
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    long start = now_ms();
+    ssize_t got = -1;
+    while (now_ms() - start < 3000) {
+        char c;
+        got = read(fds[0], &c, 1);
+        if (got == 0) break;
+        usleep(20 * 1000);
+    }
+    check(got == 0, "kill(-Gruppe) beendet auch das Kind des Kindes");
+    close(fds[0]);
+    pid_t s = fork();
+    if (s == 0) {
+        pid_t sid = setsid();
+        _exit(sid == getpid() && getpgid(0) == getpid() ? 0 : 1);
+    }
+    check(waitpid(s, &st, 0) == s && WIFEXITED(st) && WEXITSTATUS(st) == 0, "setsid: eigene Gruppe");
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "sleep") == 0) {
         usleep(atoi(argv[2]) * 1000);
@@ -141,6 +197,7 @@ int main(int argc, char **argv) {
     vfork_exec(self);
     locks();
     descriptions();
+    groups();
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

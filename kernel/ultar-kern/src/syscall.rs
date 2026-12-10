@@ -419,7 +419,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         88 => Res::Val(calls::sys_symlink(a[0], -100, a[1])),
         266 => Res::Val(calls::sys_symlink(a[0], a[1] as i32 as i64, a[2])),
         0 => sys_read(a[0], a[1], a[2], None),
-        1 => crate::rtnl::route_fd(a[0]).map(|_| sys_sendto(a[0], a[1], a[2], 0, 0)).unwrap_or_else(|| write_res(a[0], a[1], a[2])),
+        1 => crate::rtnl::route_fd(a[0]).map(|_| sys_sendto(a[0], a[1], a[2], 0, 0, 0)).unwrap_or_else(|| write_res(a[0], a[1], a[2])),
         2 => Res::Val(sys_open(-100, a[0], a[1], a[2])),
         // get_mempolicy(mode, nodemask, maxnode, addr, flags): one memory node, the default policy
         239 => Res::Val({
@@ -457,7 +457,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 | 28 | 273 | 109 => Res::Val(0),
+        149 | 150 | 151 | 152 | 28 | 273 => Res::Val(0),
+        // setpgid, getpgid: real process groups (the terminal stops a program with all it started)
+        109 => Res::Val(sys_setpgid(a[0] as i32 as i64, a[1] as i32 as i64)),
+        121 => Res::Val(sys_getpgid(a[0] as i32 as i64)),
         131 => Res::Val(with(|p| crate::signal::sigaltstack(p, f.rsp, a[0], a[1])).unwrap_or(-EINVAL)),
         11 => Res::Val(sys_munmap(a[0], a[1])),
         12 => Res::Val(sys_brk(a[0])),
@@ -470,7 +473,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             }
             Res::Keep
         }
-        37 => Res::Val(0),
+        36 => Res::Val(crate::itimer::sys_getitimer(a[0], a[1])),
+        37 => Res::Val(crate::itimer::sys_alarm(a[0])),
+        38 => Res::Val(crate::itimer::sys_setitimer(a[0], a[1], a[2])),
         16 => match crate::shm::vsync_wait(a[0], a[1]) {
             Some(until) => Res::BlockWith(Wait::Sleep(until), 0),
             None => match sys_ioctl(a[0], a[1], a[2]) {
@@ -586,7 +591,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Some(d) => scm_res(crate::scm::send(a[0], &d, &[], a[3])),
             None => Res::Val(-EFAULT),
         },
-        44 => sys_sendto(a[0], a[1], a[2], a[4], a[5]),
+        44 => sys_sendto(a[0], a[1], a[2], a[3], a[4], a[5]),
         45 => sys_recvfrom(a[0], a[1], a[2], a[3], a[4], a[5]),
         46 => sys_sendmsg(a[0], a[1], a[2]),
         47 => sys_recvmsg(a[0], a[1], a[2]),
@@ -629,8 +634,13 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         99 => Res::Val(sys_sysinfo(a[0])),
 
         110 => Res::Val(with(|p| shown(p, p.ppid)).unwrap_or(0)),
-        111 | 121 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
-        112 | 124 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
+        111 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
+        // setsid: there are no sessions, but the caller leads a new group of its own (as on Linux)
+        112 => {
+            let _ = sys_setpgid(0, 0);
+            Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0))
+        }
+        124 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
         158 => Res::Val(sys_arch_prctl(a[0], a[1])),
         200 => Res::Val(sys_tgkill(None, a[0], a[1])),
         234 => Res::Val(sys_tgkill(Some(a[0]), a[1], a[2])),
@@ -1120,6 +1130,8 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     let piece = if want > crate::pipe::PIPE_DEFAULT as usize {
         with(|p| match p.fd(fd).map(|d| &d.kind) {
             Some(FdKind::PipeW(pp)) | Some(FdKind::UnixConn(_, pp)) => want.min(pp.capacity() as usize),
+            // TCP holds at most 64 KiB unacknowledged, a datagram is smaller (larger: EMSGSIZE)
+            Some(FdKind::Sock(_)) => want.min(SOCK_PIECE),
             _ => want,
         })
         .unwrap_or(want)
@@ -1238,7 +1250,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
             data.len() as i64
         }
         Out::Done(k) => k as i64,
-        Out::Sock(id) => crate::socket::send(id, &data, None),
+        Out::Sock(id) => return sock_send(id, &data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
         Out::Group(path) => {
             let r = control_write(&path, &data);
@@ -3495,21 +3507,43 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
     }
 }
 
-fn sys_sendto(fd: u64, buf: u64, len: u64, addr: u64, alen: u64) -> Res {
+fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> Res {
     if let Some(p) = crate::rtnl::route_fd(fd) {
         let Some(data) = get(buf, len.min(1 << 16) as usize) else { return Res::Val(-EFAULT) };
         return Res::Val(crate::rtnl::request(&p, &data));
     }
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
-    let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
+    let Some(data) = get(buf, (len as usize).min(SOCK_PIECE)) else { return Res::Val(-EFAULT) };
     let to = if addr != 0 { get(addr, (alen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
+    sock_send(id, &data, len as usize, to, flags & crate::scm::MSG_DONTWAIT != 0)
+}
+
+/// Most bytes one attempt to send on a socket copies from the caller: TCP holds at most 64 KiB
+/// unacknowledged, a datagram is smaller (a larger one stays too large: EMSGSIZE).
+const SOCK_PIECE: usize = 1 << 16;
+
+/// `write`/`sendto` on a socket: `data` is the piece copied from the caller (at most
+/// [`SOCK_PIECE`]) of the `want` bytes asked for. A blocking socket delivers everything, like
+/// Linux: what does not fit into the send window yet is sent after the peer's acknowledgement
+/// makes room (the call is continued, see [`Res::Partial`]; nothing fits: wait and repeat). A
+/// nonblocking socket returns what fit, or EAGAIN. A continued call reports the sum, also when
+/// the rest fails.
+fn sock_send(id: usize, data: &[u8], want: usize, to: Option<([u8; 4], u16)>, dontwait: bool) -> Res {
     // read before the attempt: an acknowledgement that makes room right after still ends the wait
     let seen = crate::socket::gen(id);
-    let r = crate::socket::send(id, &data, to);
-    if r == -crate::socket::EAGAIN && !crate::socket::is_nonblock(id) {
-        return Res::Block(Wait::Net(seen));
+    let r = crate::socket::send(id, data, to);
+    let blocking = !dontwait && !crate::socket::is_nonblock(id);
+    let done = || with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64;
+    match r {
+        // a piece went out whole or in part: the window is full now, the rest waits for room
+        n if n > 0 && (n as usize) < want && blocking => Res::Partial(n as u64, Wait::Net(seen)),
+        n if n >= 0 => Res::Val(n + done()),
+        e if e == -crate::socket::EAGAIN && blocking => Res::Block(Wait::Net(seen)),
+        e => match done() {
+            0 => Res::Val(e),
+            d => Res::Val(d),
+        },
     }
-    Res::Val(r)
 }
 
 fn sys_recvfrom(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, lenp: u64) -> Res {
@@ -3604,7 +3638,14 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
         return write_bytes(fd, &data);
     };
     let to = if name != 0 { get(name, (nlen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
-    Res::Val(crate::socket::send(id, &data, to))
+    // read before the attempt: an acknowledgement that makes room right after still ends the wait
+    let seen = crate::socket::gen(id);
+    match crate::socket::send(id, &data, to) {
+        // the message is gathered from several buffers, the call cannot be continued: a full send
+        // window waits, what fit is a short send (the caller sends the rest)
+        r if r == -crate::socket::EAGAIN && flags & crate::scm::MSG_DONTWAIT == 0 && !crate::socket::is_nonblock(id) => Res::Block(Wait::Net(seen)),
+        r => Res::Val(r),
+    }
 }
 
 fn sys_sendmmsg(fd: u64, vec: u64, n: u64) -> Res {
@@ -4409,6 +4450,22 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
         return Res::Val(0);
     }
     Res::Block(Wait::Child(pid))
+}
+
+/// `setpgid(pid, pgid)`: the rules are in isolation::signals::set_group.
+fn sys_setpgid(pid: i64, pgid: i64) -> i64 {
+    let mut ps = PROCS.lock();
+    let me = proc::current();
+    let Some(caller) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
+    signals::set_group(&mut ps, caller, pid, pgid)
+}
+
+/// `getpgid(pid)`: the group of a process the caller sees.
+fn sys_getpgid(pid: i64) -> i64 {
+    let ps = PROCS.lock();
+    let me = proc::current();
+    let Some(caller) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
+    signals::group_of(&ps, caller, pid)
 }
 
 /// `kill`: the targets are named in the caller's pid namespace; visibility, the pid 1 rule and the

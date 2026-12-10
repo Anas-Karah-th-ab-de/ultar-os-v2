@@ -298,4 +298,9 @@ impl Session {
     pub fn block(&mut self, number: &str, on: bool) -> Result<(), CallError> {
         self.log.block(number, on)
     }
+
+    /// `call.blocked`: the blocked numbers, oldest first.
+    pub fn blocked(&self) -> Vec<String> {
+        self.log.blocked()
+    }
 }

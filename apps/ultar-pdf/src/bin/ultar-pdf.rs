@@ -120,6 +120,8 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
         Out::Close => return Ok(false),
         // the reader only reads: the chosen file comes read-only
         Out::PickOpen => picker.ask(Purpose::File, String::new()),
+        // a changed document from a file handed over for reading: "save as" a new file
+        Out::PickSave(name) => picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Title(title) => {
             let surface = window.window().surface();
@@ -155,7 +157,8 @@ fn turn(
         while let Some(picked) = picker.take() {
             match picked {
                 Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
-                Picked::Save(..) | Picked::Failed => app.pick_failed()?,
+                Picked::Save(kept, name) => app.picked_save(kept, &name)?,
+                Picked::Failed => app.pick_failed()?,
             }
         }
         app.actions(actions)?;
@@ -171,7 +174,7 @@ fn turn(
             }
         }
         if closing {
-            app.close_requested();
+            app.close_requested()?;
         }
         app.poll()
     })();

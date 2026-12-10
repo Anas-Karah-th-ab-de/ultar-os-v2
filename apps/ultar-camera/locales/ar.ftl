@@ -18,9 +18,11 @@ camera.hint.photo = مفتاح المسافة أو الإدخال يلتقط ص�
 camera.hint.document = ضع الورقة على سطح أغمق. اسحب إحدى زوايا الإطار لتصحيحه.
 camera.saved = تم الحفظ: {name}
 camera.pages = {count ->
+    [zero] لا صفحات في المستند
     [one] صفحة واحدة في المستند
     [two] صفحتان في المستند
     [few] {count} صفحات في المستند
+    [many] {count} صفحة في المستند
    *[other] {count} صفحة في المستند
 }
 camera.failed = تعذّر الحفظ. تحقق من وجود مساحة على القرص.
@@ -44,3 +46,9 @@ camera.hint.video = مفتاح المسافة أو الإدخال يبدأ ال�
 camera.hint.code = ضع رمز QR أمام الكاميرا.
 camera.recording = تسجيل {time}
 camera.copied = تم النسخ.
+camera.gallery = المعرض
+camera.gallery.back = العودة إلى الكاميرا
+camera.gallery.empty = لا توجد لقطات بعد
+camera.gallery.empty.message = تظهر هنا الصور ومقاطع الفيديو من هذه الكاميرا.
+camera.gallery.hint = انقر على لقطة: تُفتح الصور في «الصور» والفيديو في «الوسائط».
+camera.last = آخر لقطة – تفتح المعرض

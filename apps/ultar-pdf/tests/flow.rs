@@ -345,6 +345,6 @@ fn opening_another_file_by_ctrl_o_and_the_recents_list() {
 #[test]
 fn closing_the_window_asks_nothing() {
     let mut app = opened("close", WIDE);
-    app.close_requested();
+    app.close_requested().expect("close");
     assert!(app.take_out().contains(&Out::Close));
 }
