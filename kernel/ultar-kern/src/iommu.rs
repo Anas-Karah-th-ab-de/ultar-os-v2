@@ -251,6 +251,35 @@ fn warte(base: u64, bit: u32) -> bool {
     false
 }
 
+/// Kontext-Zwischenspeicher und IOTLB einer Einheit global leeren; eine Einheit, die das nicht
+/// bestätigt (Zeitüberschreitung, Granularität 00, Fehler der Warteschlange), bleibt aus – fail-closed
+/// wie bei PMEN. Über die Warteschlange, wenn die Einheit sie anbietet (ab Version 6 der einzige Weg).
+fn invalidate_all(base: u64) -> Result<(), &'static str> {
+    let cap = rd64(base, CAP);
+    if qi::enable(base)? {
+        let batch = [
+            ultar_iommu::qi::context_global(),
+            ultar_iommu::qi::iotlb_global(cap & (1 << 55) != 0, cap & (1 << 54) != 0),
+        ];
+        qi::submit(base, &batch)
+            .unwrap_or(Err(ultar_iommu::inval::Unconfirmed::Ignored))
+            .map_err(|_| "global invalidation through the queue not confirmed")?;
+    } else if !ultar_iommu::qi::has_register_invalidation(rd32(base, VER)) {
+        return Err("no queued invalidation (ECAP.QI) and no register invalidation (VT-d version 6 or later)");
+    } else {
+        use ultar_iommu::inval;
+        let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
+            inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
+        };
+        wr64(base, CCMD, inval::context_global());
+        poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
+        let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
+        wr64(base, iro + 8, inval::iotlb_global());
+        poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+    }
+    Ok(())
+}
+
 /// Eine VT-d-Einheit einschalten: Wurzeltabelle setzen, Zwischenspeicher leeren, Übersetzung an.
 fn enable_unit(base: u64) -> Result<(), &'static str> {
     let root = ROOT.load(Ordering::Relaxed);
@@ -284,31 +313,7 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     if !warte(base, RTPS) {
         return Err("root table not taken over");
     }
-    // Kontext-Zwischenspeicher und IOTLB global leeren; eine Einheit, die das nicht bestätigt
-    // (Zeitüberschreitung, Granularität 00, Fehler der Warteschlange), bleibt aus – fail-closed wie
-    // bei PMEN. Über die Warteschlange, wenn die Einheit sie anbietet (ab Version 6 der einzige Weg)
-    let cap = rd64(base, CAP);
-    if qi::enable(base)? {
-        let batch = [
-            ultar_iommu::qi::context_global(),
-            ultar_iommu::qi::iotlb_global(cap & (1 << 55) != 0, cap & (1 << 54) != 0),
-        ];
-        qi::submit(base, &batch)
-            .unwrap_or(Err(ultar_iommu::inval::Unconfirmed::Ignored))
-            .map_err(|_| "global invalidation through the queue not confirmed")?;
-    } else if !ultar_iommu::qi::has_register_invalidation(rd32(base, VER)) {
-        return Err("no queued invalidation (ECAP.QI) and no register invalidation (VT-d version 6 or later)");
-    } else {
-        use ultar_iommu::inval;
-        let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
-            inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
-        };
-        wr64(base, CCMD, inval::context_global());
-        poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
-        let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
-        wr64(base, iro + 8, inval::iotlb_global());
-        poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
-    }
+    invalidate_all(base)?;
     // Übersetzung einschalten
     gcmd(base, TE, 0);
     if !warte(base, TES) {
