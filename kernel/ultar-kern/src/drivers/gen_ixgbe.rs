@@ -98,6 +98,7 @@ struct Nic {
     tx_ring: u64,
     tx_bufs: u64,
     rx_next: usize,
+    rx_check: ultar_ringe::e1000::Rx, // device-written descriptors: whole frames (EOP), no errors, 1..=BUF
     tx_next: usize,
     e610: bool,
     /// E610: last link answer of the firmware (bit 31 up, low bits Mbit/s) and when it was asked
@@ -454,7 +455,7 @@ impl Driver for Drv {
         };
         let mut nl = NET.lock();
         let name = format!("eth{}", nl.len());
-        let mut nic = Nic { name: name.clone(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, e610, link_cache: core::sync::atomic::AtomicU32::new(0), link_asked: core::sync::atomic::AtomicU64::new(0) };
+        let mut nic = Nic { name: name.clone(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default(), e610, link_cache: core::sync::atomic::AtomicU32::new(0), link_asked: core::sync::atomic::AtomicU64::new(0) };
         let verb = if link { format!("steht ({mbit} Mbit/s)") } else { format!("fehlt – Schleifentest: {}", nic.schleifentest()) };
         // Bei MSI-X: hat die Schleife/der Verkehr Unterbrechungen ausgelöst? (Beleg der Zustellung)
         if msix.is_some() {
@@ -582,12 +583,11 @@ impl NetDev for Nic {
         let i = self.rx_next;
         let d = self.rx_ring + i as u64 * 16;
         let status = dr::<u8>(d + 12);
-        if status & 1 == 0 {
-            return None;
-        }
-        let len = dr::<u16>(d + 8) as usize;
-        // the length comes from the device: never past the slot's BUF bytes
-        let n = len.min(buf.len()).min(BUF);
+        let n = match self.rx_check.einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF) {
+            ultar_ringe::e1000::Empfang::Leer => return None,
+            ultar_ringe::e1000::Empfang::Rahmen(len) => len.min(buf.len()),
+            ultar_ringe::e1000::Empfang::Verwerfen => 0,
+        };
         // SAFETY: slot `i` (BUF bytes) of this NIC's receive buffers, handed back (DD), `n <= BUF`.
         unsafe { core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n) };
         dw(d, self.rx_bufs + (i * BUF) as u64);

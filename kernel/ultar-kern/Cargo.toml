@@ -45,6 +45,8 @@ ultar-lvm = { path = "../../drivers/kernel/lvm" }
 ultar-iommu = { path = "../../drivers/kernel/iommu" }
 # processor protection: which mitigations a CPU needs (CPUID, ARCH_CAPABILITIES), pure, host-tested
 ultar-cpu-schutz = { path = "../../drivers/kernel/cpu-schutz" }
+# what devices report through DMA rings (virtio, NVMe, xHCI, e1000), checked before use (pure, host-fuzzed)
+ultar-ringe = { path = "../../drivers/kernel/ringe" }
 # button changes of a polled mouse kept between two polls (pure logic, host-tested)
 ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)

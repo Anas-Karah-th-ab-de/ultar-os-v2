@@ -40,11 +40,11 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | Memory Safety | Kernel-Stack-Schutz | PASS | Guard-Seite, IST für Double-Fault, dazu 1 MiB Lücke unter dem Hauptstapel der Programme; Kernstapel-Überlauf und Wachhund in `panik-test.sh`, `stapeltest` – QEMU-CI 09.12. | K-09 |
 | Memory Safety | Benutzerzeiger geprüft | PASS | `read_user`/`write_user` über Seitentabelle; `sysfuzz` – QEMU-CI | – |
 | Isolation | Prozessisolation, Rechte, Namensräume | PASS | `rechtetest`, `zelltest`, `zell-netz-e2e`, `launcher-e2e` – QEMU-CI | K-11 |
-| Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert | K-03 |
+| Isolation | Treiberisolation | FAIL | Treiber in Ring 0, nur DMA isoliert; seit 10.12. (Zweig) prüft der Kern Ring-Meldungen von virtio, NVMe, xHCI, e1000/ixgbe (`ultar-ringe`, Host-Fuzz), Umzug in den Benutzermodus als ADR geplant, nicht gebaut | K-03 |
 | Isolation | Dienste mit minimalen Rechten | PARTIAL | Busd default-deny (77 Tests); root-Dienste ohne Filter | S-09 |
 | IOMMU | Domänen je Gerät, Quarantäne, IOTLB fail-closed | PASS | `iommu-fehler.sh` – QEMU-CI (emulierte VT-d); seit 10.12. Quarantäne begrenzt, Sturm je Zeit (#70); CI 10.12.: die Prüfungen dieser Zeile stimmen im Artefakt, der Job ist rot nur wegen des Starts `ir-alt` (OFFEN-PLAN 7.21) | K-12 |
 | IOMMU | Interrupt Remapping | FAIL | 10.12.: gemergt (#72); am Beelink an, fremde Vektoren und altes Format gesperrt (Gerät 10.12., `STAND.md` 1.0); CI: fremder Vektor blockiert, aber nach einer Nachricht im alten Format antwortet der Kern unter KVM nicht mehr (`IOMMU-FEHLER` rot, OFFEN-PLAN 7.21) | K-02 |
-| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gemergt (#70; im CI-Artefakt stimmen alle vier Starts ohne VT-d); AMD-Vi fehlt, ausdrücklich gesperrt erst mit PR #75 (Plan 4.3) | K-01 |
+| IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gemergt (#70; im CI-Artefakt stimmen alle vier Starts ohne VT-d); AMD-Vi fehlt, AMD seit 10.12. ausdrücklich als nicht unterstützt gekennzeichnet und gesperrt (#75, Plan 4.3) | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
 | Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
 | Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Fehlt: Sealing, Attestierung; Messfehler blockiert den Start nicht | B-09 |

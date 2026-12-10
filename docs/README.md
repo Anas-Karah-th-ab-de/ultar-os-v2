@@ -108,6 +108,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `ARCHITECTURE-DECISION-SECURITY.md` | Sicherheitsarchitektur (verbindlich) |
 | `SECURITY-THREAT-MODEL.md` | Bedrohungsmodell zur Sicherheitsarchitektur |
 | `architecture/adr-warten-je-objekt.md` | Warten je Objekt statt eines Zählers für das ganze System |
+| `architecture/adr-treiber-benutzermodus.md` | Treiber im Benutzermodus: Weg, Reihenfolge; bis dahin Ring-Prüfung (`ultar-ringe`) |
 | `architecture/adr-wecken-und-ruhe.md` | Wecken, Ruhe, Leichtschlaf für Apps |
 | `architecture/dienste-bei-bedarf.md` | Dienste starten bei Bedarf (Auslöser) |
 | `architecture/kern-altlast-3.7.md` | Installer, Startseite, Konsole aus dem Kern (S0–S7) |
