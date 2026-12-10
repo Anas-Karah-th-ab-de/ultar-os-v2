@@ -9,6 +9,7 @@ newest network update) are filled by /app.js from /downloads/releases.json and /
     python3 tools/release/site-src/sitegen.py [out-dir]
 """
 import html
+import json
 import re
 import shutil
 import sys
@@ -16,7 +17,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import diagrams as D  # noqa: E402
 import pages as P  # noqa: E402
+
+# Sizes of the pictures written by shots.py (width, height); older pictures are 1440 x 900.
+SIZES = json.loads((HERE / "shots.json").read_text()) if (HERE / "shots.json").exists() else {}
 
 SITE = "https://ultar.code-craft.tech"
 LANGS = ("ar", "en", "de")
@@ -25,6 +30,7 @@ ASSET_PATHS = ("/downloads/", "/img/", "/store/", "/v1/", "/style.css", "/app.js
 VERSION = P.ASSET_VERSION
 # The Arabic home carries the choice: "/" alone sends English and German browsers to /en/ or /de/ (app.js).
 HOME_AR = "/?lang=ar"
+OG_LOCALE = {"ar": "ar_AR", "en": "en_US", "de": "de_DE"}
 
 
 def tx(v, lang):
@@ -49,9 +55,15 @@ def ext(href):
     return href.startswith("http") or href.startswith("mailto:")
 
 
+def ev(kind, lang):
+    """Evidence mark: how far a claim is proven (P.EV: dev, ci, lab, built, pub, goal)."""
+    return f'<span class="ev {kind}">{html.escape(tx(P.EV[kind], lang))}</span>'
+
+
 def inline(text, lang):
-    """Escape, then a tiny markup: [label](href), **bold**, `code`."""
+    """Escape, then a tiny markup: [label](href), **bold**, `code`, {{ci}} = evidence mark."""
     s = html.escape(text, quote=False)
+    s = re.sub(r"\{\{(dev|ci|lab|built|pub|goal)\}\}", lambda m: ev(m.group(1), lang), s)
     s = re.sub(r"`([^`]+)`", lambda m: f'<code dir="ltr">{m.group(1)}</code>', s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
 
@@ -78,9 +90,16 @@ def btns(items, lang):
 
 
 def shot(name, lang):
-    """Screenshots exist in Arabic and English; German pages use the English ones."""
-    v = "ar" if lang == "ar" else "en"
+    """Screenshots exist in Arabic and English; German pages use the English ones. Screens of the running
+    system in QEMU (qemu-*) exist only in Arabic, the language the CI job starts it in."""
+    v = "ar" if lang == "ar" or name.startswith("qemu-") else "en"
     return f"/img/shots/{name}-{v}.webp"
+
+
+def img(name, lang, alt, lazy=True):
+    w, h = SIZES.get(name, (1440, 900))
+    lz = ' loading="lazy"' if lazy else ""
+    return f'<img src="{shot(name, lang)}" alt="{html.escape(alt)}"{lz} width="{w}" height="{h}">'
 
 
 # ---------------------------------------------------------------- blocks
@@ -100,7 +119,7 @@ def b_hero(d, lang):
         parts.append(f'<p class="latest" data-latest>{html.escape(tx(P.T["latest_wait"], lang))}</p>')
     parts.append("</div>")
     if d.get("img"):
-        parts.append(f'<figure class="hero-img"><img src="{shot(d["img"], lang)}" alt="{html.escape(tx(d.get("alt"), lang))}" width="1440" height="900"></figure>')
+        parts.append(f'<figure class="hero-img">{img(d["img"], lang, tx(d.get("alt"), lang), lazy=False)}</figure>')
     parts.append("</div></section>")
     return "".join(parts)
 
@@ -185,7 +204,7 @@ def b_rel(kind, lang):
 def b_shots(items, lang):
     figs = []
     for name, cap in items:
-        figs.append(f'<figure><img src="{shot(name, lang)}" alt="{html.escape(tx(cap, lang))}" loading="lazy" width="1440" height="900">'
+        figs.append(f'<figure>{img(name, lang, tx(cap, lang))}'
                     f'<figcaption>{inline(tx(cap, lang), lang)}</figcaption></figure>')
     return f'<div class="strip">{"".join(figs)}</div><p class="muted small">{html.escape(tx(P.T["shots_note"], lang))}</p>'
 
@@ -207,10 +226,10 @@ def b_news(items, lang, limit=None):
 
 
 def b_split(d, lang):
-    img = (f'<figure class="split-img"><img src="{shot(d["img"], lang)}" alt="{html.escape(tx(d.get("alt") or d["h"], lang))}" loading="lazy" width="1440" height="900"></figure>'
+    pic = (f'<figure class="split-img">{img(d["img"], lang, tx(d.get("alt") or d["h"], lang))}</figure>'
            if d.get("img") else "")
     if d.get("aside"):
-        img = f'<div class="split-aside">{render(d["aside"], lang)}</div>'
+        pic = f'<div class="split-aside">{render(d["aside"], lang)}</div>'
     body = []
     if d.get("k"):
         body.append(f'<p class="kicker">{inline(tx(d["k"], lang), lang)}</p>')
@@ -222,7 +241,7 @@ def b_split(d, lang):
     if d.get("btns"):
         body.append(btns(d["btns"], lang))
     rev = " rev" if d.get("rev") else ""
-    return f'<div class="split{rev}"><div class="split-tx">{"".join(body)}</div>{img}</div>'
+    return f'<div class="split{rev}"><div class="split-tx">{"".join(body)}</div>{pic}</div>'
 
 
 def b_ladder(items, lang):
@@ -240,8 +259,77 @@ def b_kv(items, lang):
     return f'<dl class="kv">{dl}</dl>'
 
 
+def b_svg(name, cap, lang):
+    c = f"<figcaption>{inline(tx(cap, lang), lang)}</figcaption>" if cap else ""
+    return f'<figure class="diagram">{D.svg(name, lang)}{c}</figure>'
+
+
+def b_evlegend(lang):
+    items = "".join(ev(k, lang) + f'<span>{html.escape(tx(P.EV_HELP[k], lang))}</span>' for k in ("dev", "ci", "lab", "built", "pub", "goal"))
+    return f'<p class="evlegend">{items}</p>'
+
+
+def b_compare(head, rows, lang):
+    """Comparison table: aspect | Ultar OS (text, evidence) | other systems (one cell each, or one cell for all)."""
+    th = "".join(f'<th scope="col">{inline(tx(h, lang), lang)}</th>' for h in head)
+    trs = []
+    for r in rows:
+        aspect, (u, kind), others = r[0], r[1], r[2:]
+        cells = [f'<th scope="row">{inline(tx(aspect, lang), lang)}</th>', f"<td>{inline(tx(u, lang), lang)}{ev(kind, lang)}</td>"]
+        if len(others) == 1:
+            cells.append(f'<td colspan="{len(head) - 2}">{inline(tx(others[0], lang), lang)}</td>')
+        else:
+            cells += [f"<td>{inline(tx(o, lang), lang)}</td>" for o in others]
+        trs.append("<tr>" + "".join(cells) + "</tr>")
+    return f'<div class="tbl cmp"><table><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
+
+
+def b_proof(items, lang, cols=3):
+    out = [f'<div class="cards c{cols} proof">']
+    for it in items:
+        inner = [f'<h3>{inline(tx(it["h"], lang), lang)}{ev(it["ev"], lang)}</h3>']
+        if it.get("p"):
+            inner.append(f'<p>{inline(tx(it["p"], lang), lang)}</p>')
+        if it.get("src"):
+            inner.append(f'<p class="src">{inline(tx(it["src"], lang), lang)}</p>')
+        out.append(f'<article class="card">{"".join(inner)}</article>')
+    out.append("</div>")
+    return "".join(out)
+
+
+def b_gal(items, lang):
+    figs = []
+    for name, cap, kind in items:
+        figs.append(f'<figure>{img(name, lang, tx(cap, lang))}<figcaption>{inline(tx(cap, lang), lang)}'
+                    f'{"<br>" + ev(kind, lang) if kind else ""}</figcaption></figure>')
+    return f'<div class="gal">{"".join(figs)}</div>'
+
+
+def b_one(name, cap, lang):
+    return f'<figure class="shot-one">{img(name, lang, tx(cap, lang))}<figcaption>{inline(tx(cap, lang), lang)}</figcaption></figure>'
+
+
+def b_big(value, unit, text, lang):
+    return (f'<div class="big"><b>{html.escape(tx(value, lang))}</b><span>{html.escape(tx(unit, lang))}</span></div>'
+            f'<p class="lead">{inline(tx(text, lang), lang)}</p>')
+
+
 def render(blk, lang):
     kind = blk[0]
+    if kind == "svg":
+        return b_svg(blk[1], blk[2] if len(blk) > 2 else None, lang)
+    if kind == "evlegend":
+        return b_evlegend(lang)
+    if kind == "compare":
+        return b_compare(blk[1], blk[2], lang)
+    if kind == "proof":
+        return b_proof(blk[1], lang, blk[2] if len(blk) > 2 else 3)
+    if kind == "gal":
+        return b_gal(blk[1], lang)
+    if kind == "one":
+        return b_one(blk[1], blk[2], lang)
+    if kind == "big":
+        return b_big(blk[1], blk[2], blk[3], lang)
     if kind == "hero":
         return b_hero(blk[1], lang)
     if kind == "sec":
@@ -382,6 +470,12 @@ def page_html(page, lang):
         f'<title>{html.escape(full)}</title>\n'
         f'<meta name="description" content="{html.escape(tx(page.get("desc") or page.get("lead") or P.T["desc"], lang))}">\n'
         f'<link rel="canonical" href="{SITE}{PREFIX[lang]}{path}">{alts}\n'
+        f'<meta property="og:type" content="website"><meta property="og:site_name" content="Ultar OS">'
+        f'<meta property="og:title" content="{html.escape(full)}"><meta property="og:url" content="{SITE}{PREFIX[lang]}{path}">'
+        f'<meta property="og:description" content="{html.escape(tx(page.get("desc") or page.get("lead") or P.T["desc"], lang))}">'
+        f'<meta property="og:image" content="{SITE}/img/og-{lang}.png"><meta property="og:image:width" content="1200">'
+        f'<meta property="og:image:height" content="630"><meta property="og:locale" content="{OG_LOCALE[lang]}">'
+        f'<meta name="twitter:card" content="summary_large_image">\n'
         '<link rel="icon" href="/img/icon-192.png">\n'
         f'<link rel="stylesheet" href="/style.css?v={VERSION}">\n<script src="/app.js?v={VERSION}" defer></script>\n'
         f'</head>\n<body data-page="{slug or "home"}">\n'

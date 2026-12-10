@@ -187,6 +187,67 @@ td{background:var(--card)}
 .fbottom{border-top:1px solid var(--line);margin-top:2rem;padding-top:1.2rem;display:grid;gap:.3rem}
 .fbottom p{margin:0}
 
+/* ---- evidence marks: every claim says how far it is proven (Gerät, Emulator, Linux, gebaut, Ziel) */
+.ev{display:inline-flex;align-items:center;gap:.35rem;font-size:.74rem;font-weight:650;line-height:1.3;padding:.14rem .55rem;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:.12em;margin-inline-start:.35rem}
+.ev::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:currentColor;flex-shrink:0}
+.ev.dev{color:#7FD1A0}.ev.ci{color:var(--new)}.ev.lab{color:#C3B2F0}.ev.built{color:var(--mu)}.ev.pub{color:var(--gold2)}
+.ev.goal{color:var(--gold2);border-style:dashed}.ev.goal::before{background:none;border:1.5px solid currentColor}
+.evlegend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.4rem 0 1rem;color:var(--mu);font-size:.88rem;align-items:center}
+.evlegend .ev{margin:0}
+.cards.proof{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.proof .card h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem}
+.proof .card h3 .ev{margin-inline-start:0}
+.proof .src{font-size:.8rem;color:var(--mu);margin-top:auto;padding-top:.6rem;border-top:1px solid var(--line)}
+.big{display:flex;align-items:baseline;gap:.4rem;margin:.2rem 0 .6rem}
+.big b{font-size:clamp(3rem,9vw,4.6rem);line-height:1;color:var(--gold2);font-weight:800}
+.big span{font-size:1.3rem;color:var(--mu);font-weight:700}
+
+/* ---- comparison table */
+.tbl.cmp table{min-width:980px}
+.tbl.cmp th:first-child,.tbl.cmp td:first-child{width:13%;font-weight:650;color:var(--tx)}
+.tbl.cmp th:nth-child(2){color:var(--gold2);background:#1d1a10}
+.tbl.cmp td:nth-child(2){background:#16140d;width:25%}
+.tbl.cmp td{font-size:.92rem}
+.tbl.cmp td:not(:nth-child(-n+2)){color:var(--mu)}
+.tbl.cmp td .ev{margin:.35rem 0 0;display:flex;width:max-content}
+
+/* ---- diagrams (inline SVG from diagrams.py) */
+.diagram{margin:1.4rem 0 .4rem;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1rem;overflow-x:auto}
+.diagram svg{min-width:700px}
+.diagram figcaption{color:var(--mu);font-size:.88rem;margin-top:.6rem}
+.dg{width:100%;height:auto;display:block}
+.dg .bx{fill:var(--card2);stroke:var(--line);stroke-width:1.5}
+.dg .bx.hi{fill:#1d1a10;stroke:var(--gold)}
+.dg .bx.mu{fill:var(--bg2)}
+.dg .bx.warn{fill:#20170f;stroke:#C98A3A}
+.dg .bx.num{fill:var(--bg2)}
+.dg .bx.num.hi{fill:var(--gold);stroke:var(--gold)}
+.dg text{font-family:inherit}
+.dg .t{fill:var(--tx);font-size:16px;font-weight:650}
+.dg .t.n{font-size:14px;font-weight:800}
+.dg .t.on{fill:var(--on)}
+.dg .s{fill:var(--mu);font-size:13px}
+.dg .g{fill:var(--gold2)}
+.dg .ln{stroke:var(--mu);stroke-width:1.6;fill:none}
+.dg .ln.gold{stroke:var(--gold)}
+.dg .ln.dash{stroke-dasharray:6 5}
+.dg .ah{fill:var(--gold)}
+.dg .grid{stroke:var(--line);stroke-width:1}
+.dg .grid.strong{stroke:#3a4152}
+.dg .bar{fill:#7d6a2c}
+.dg .bar.hi{fill:var(--gold)}
+.dg .track{fill:var(--bg2);stroke:var(--line)}
+
+/* ---- gallery of real screens */
+.gal{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));margin-top:1rem}
+.gal figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:.7rem;display:flex;flex-direction:column}
+.gal img{border-radius:12px;width:100%;aspect-ratio:16/10;object-fit:contain;background:var(--bg2)}
+.gal figcaption{color:var(--mu);font-size:.9rem;padding:.6rem .2rem 0}
+.gal figcaption .ev{margin-inline-start:0;margin-top:.35rem}
+.shot-one{margin:0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:.7rem}
+.shot-one img{border-radius:12px;margin:0 auto}
+.shot-one figcaption{color:var(--mu);font-size:.9rem;padding:.6rem .2rem 0}
+
 /* ---- narrow screens */
 @media (max-width:1180px){
   .menu-btn{display:inline-flex}
