@@ -25,9 +25,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 # the output names; the workflow's jobs read needs.changes.outputs.<name>
-JOBS = ("test", "design", "static", "sign_chain", "supply_chain", "reproducible",
+JOBS = ("test", "design", "static", "sign_chain", "supply_chain", "reproducible", "repro_image",
         "kernel", "installer", "vmware", "apps_kern", "fuzz")
 EVERY = frozenset(JOBS)
+# The system image built once on each of two runners and compared (jobs reproducible-image*, about an hour each): in
+# a pull request only when what shapes the image's build changes - the build and image scripts, the toolchain and the
+# dependencies, a crate's manifest or build script; content (rootfs, design, a crate's code) cannot make the build
+# unreproducible and is checked on main and in the nightly run. The kernel, the loader and six programs are built
+# twice on every crate or kernel change anyway (job reproducible).
+REPRO_IMAGE = frozenset({"repro_image"})
+CONTENT = EVERY - REPRO_IMAGE
 QEMU = frozenset({"kernel", "installer", "vmware", "apps_kern"})
 # what a change inside a workspace crate can reach: its tests, the UI boards, the static core, the signing chain's
 # programs, the reproducible program build, the image of every QEMU job
@@ -42,13 +49,13 @@ AREAS = (
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
-    ("rootfs", ["rootfs/"], EVERY),
+    ("rootfs", ["rootfs/"], CONTENT),
     # docs/ui/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh in ci.sh), static_checks.py
     ("ui-docs", ["docs/ui/"], frozenset({"test", "design", "kernel"})),
     # the boards' manifests: design-conformance and the conformance tests of the crates
     ("design-boards", ["design/conformance/"], frozenset({"design", "test"})),
     # tokens, boards and their generated lists (Markdown too): the toolkit compiles them into every program
-    ("design", ["design/"], EVERY),
+    ("design", ["design/"], CONTENT),
     # read by no job but gate; other workflows have their own triggers
     ("docs", ["docs/", "*.md", "tools/release/site/", "tools/release/site-src/", "tools/doku-check.py",
               ".gitignore", ".github/dependabot.yml", ".github/workflows/"], frozenset()),
@@ -56,7 +63,7 @@ AREAS = (
     ("rules", ["tools/ultar-check/", "tools/check-baseline.toml", "tools/check-layers.toml", "tools/budgets.toml"],
      frozenset({"test", "static"})),
     ("supply-chain", ["deny.toml", "tools/ci/lieferkette.py"], frozenset({"supply_chain"})),
-    ("reproducible", ["tools/ci/reproduzierbar.sh"], frozenset({"reproducible"})),
+    ("reproducible", ["tools/ci/reproduzierbar.sh"], frozenset({"reproducible"}) | REPRO_IMAGE),
     ("design-tools", ["tools/design-conformance/"], frozenset({"design"})),
     ("signd", ["server/ultar-signd/"], frozenset({"sign_chain"})),
     # Cargo.toml of a crate also changes what cargo-deny and the licence list see
@@ -64,12 +71,14 @@ AREAS = (
     # kernel and drivers: ultar-init reads kernel/ultar-kern/src, ultar-driverpkg drivers/manifests in tests
     ("kernel", ["kernel/", "drivers/", "scripts/build-kern.sh", "scripts/build-loader.sh"],
      QEMU | {"test", "reproducible"}),
-    # the QEMU scripts; sign-chain-staging.sh uses gptimg.py
+    # the partition table of every image (make-vmware.sh, sign-chain-staging.sh)
+    ("image-tools", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain"} | REPRO_IMAGE),
+    # the QEMU scripts
     ("kern-test", ["tools/kern-test/"], QEMU | {"sign_chain"}),
     # the fuzz targets, their harness and script (own workspace, built by no other job)
     ("fuzz", ["tools/fuzz/"], frozenset({"fuzz"})),
     # ultar-init and ultar-mobile tests read make-vmware.sh and system-apps.sh; sign-chain-staging.sh vmware-vm.py
-    ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"}),
+    ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"} | REPRO_IMAGE),
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
@@ -116,7 +125,9 @@ def area_of(path, crates, fuzzed=()):
             if name == "docs":
                 return name, jobs
             if name == "crate" and path.endswith("/Cargo.toml"):
-                return name, jobs | {"supply_chain"} | fuzz
+                return name, jobs | {"supply_chain"} | REPRO_IMAGE | fuzz
+            if name == "crate" and path.endswith("/build.rs"):
+                return name, jobs | REPRO_IMAGE | fuzz
             return name, jobs | fuzz
     return "unknown", EVERY
 
@@ -162,27 +173,30 @@ def everything(reason):
 CASES = (
     ("#66 website and docs", ["docs/STAND.md", "docs/homepage/x.png", "tools/release/site/de/index.html",
                               "tools/release/site-src/pages.py"], set()),
-    ("#71 VMware script", ["tools/vm/make-vmware.sh"], QEMU | {"test", "sign_chain"}),
+    ("#71 VMware script", ["tools/vm/make-vmware.sh"], QEMU | {"test", "sign_chain", "repro_image"}),
     ("#56 kernel with baseline", ["docs/OFFEN-PLAN.md", "kernel/ultar-kern/src/main.rs", "tools/check-baseline.toml"],
      QEMU | {"test", "reproducible", "static"}),
     ("#49 Dependabot lock file", ["Cargo.lock"], EVERY),
     ("#68 test guide and QEMU script", ["docs/HARDWARE-TESTANLEITUNG.md", "tools/kern-test/apps-e2e.sh"],
      QEMU | {"sign_chain"}),
     ("app source", ["apps/ultar-sheet/src/lib.rs"], RUST),
-    ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain"}),
+    ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain", "repro_image"}),
+    ("build script of a crate", ["platform/ultar-ui/build.rs"], RUST | {"repro_image"}),
     ("README in a crate", ["apps/ultar-sheet/README.md"], set()),
-    ("README in the image", ["rootfs/etc/ultar/trusted-keys/README.md"], EVERY),
+    ("README in the image", ["rootfs/etc/ultar/trusted-keys/README.md"], CONTENT),
     ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design", "kernel"}),
     ("design tool", ["tools/design-conformance/static_checks.py"], {"design"}),
     ("other workflow", [".github/workflows/ui-budgets.yml"], set()),
     ("this workflow", [".github/workflows/ci.yml"], EVERY),
     ("this script", ["tools/ci/betroffen.py"], EVERY),
     ("supply-chain rules", ["deny.toml"], {"supply_chain"}),
+    ("reproducibility check", ["tools/ci/reproduzierbar.sh"], {"reproducible", "repro_image"}),
+    ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "repro_image"}),
     ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),
     ("crate inside tools/kern-test", ["tools/kern-test/ab-agent/src/main.rs"], RUST),
     ("unknown folder", ["assets/fonts/x.ttf"], EVERY),
-    ("design tokens", ["design/tokens.toml"], EVERY),
-    ("Markdown under design", ["design/boards/CLICKS.md"], EVERY),
+    ("design tokens", ["design/tokens.toml"], CONTENT),
+    ("Markdown under design", ["design/boards/CLICKS.md"], CONTENT),
     ("board manifest", ["design/conformance/states.tsv"], {"design", "test"}),
     ("nothing changed", [], set()),
     ("fuzz harness", ["tools/fuzz/src/ext4.rs", "tools/fuzz/run.sh"], {"fuzz"}),
