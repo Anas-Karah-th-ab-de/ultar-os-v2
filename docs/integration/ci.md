@@ -58,8 +58,9 @@ QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Dat
 - **Fail-open:** unbekannter Pfad, nicht lesbare Basis (neuer Zweig, `000…`), fehlende Ausgabe oder ein Fehler im
   Skript → der Job läuft. Scheitert `changes` selbst, werden die Jobs übersprungen und `CI result` ist rot.
 - **Übersprungen = bestanden:** GitHub wertet einen per `if` übersprungenen Job als erfolgreich. `CI result` läuft
-  mit `always()` und ist rot bei `failure` oder `cancelled` irgendeines Jobs – der eine Check, der für `main` als
-  erforderlich gesetzt werden sollte (Branch-Schutz setzt nur der Inhaber; heute ist keiner gesetzt).
+  mit `always()` und ist rot bei `failure` oder `cancelled` irgendeines Jobs. Seit 10.12.2026
+  verlangt der Branch-Schutz von `main` genau diesen einen Check (Quelle GitHub Actions, „up to date“ aus, Admins
+  dürfen vorbei; setzt nur der Inhaber).
 - **Grenze – Code-PRs:** die QEMU-Gruppe ist nicht teilbar (`ci.sh` prüft das ganze System vom Kern bis zu den Apps),
   darum braucht jede Änderung an Kern, Treibern, Diensten oder Apps weiter die Dauer des längsten Jobs. Gemessen im
   Lauf 48555312641 (10.12.2026, `main`): kernel 78 min (davon AB-TEST 17, PANIK-TEST 7), vmware-input 75 min (Bau rund
@@ -83,8 +84,9 @@ QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Dat
 
 ## Offen
 
-OFFEN-PLAN 1.11, B29.
+OFFEN-PLAN 1.11.
 
 ## Verlauf
 
-- 10.12.2026: Jobauswahl nach Bereichen, Sammel-Job `CI result`, Nacht- und Handlauf (CI-1).
+- 10.12.2026: Jobauswahl nach Bereichen, Sammel-Job `CI result`, Nacht- und Handlauf (CI-1); `CI result` als
+  erforderlicher Check für `main` gesetzt.

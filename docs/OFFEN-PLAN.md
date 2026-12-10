@@ -428,9 +428,8 @@ Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
 | B26 | **F:** App-Nachbau: gelten die Vorgaben des Dauerlaufs – Abnahme bei 90 % Abdeckung je Funktion, Strategiewechsel nach 5 Runden ohne Fortschritt – und welcher Zeitrahmen je Auftrag? | `docs/WERKSTATT-PLAN.md` 12.4 |
 | B27 | **F:** App-Nachbau: bleibt die Analyse (Ghidra) auf den Servern .8/.12, und dürfen große Apps über den Schlüssel rechnen (nur Beschreibungen gehen hinaus, nie Binärcode oder Kundendaten)? | `docs/WERKSTATT-PLAN.md` 12.5 |
 | B28 | **H:** Webseite ausrollen: nach dem Zusammenführen von `claude/project-thread-5v9ea3` auf dem VPS `tools/release/vps/deploy-web.sh tools/release/site` (behält `downloads/` und `store/`); dabei die Seiten `/why/` und `/status/` und die Vorschaubilder (`img/og-*.png`) ansehen | Seite im Zweig gebaut und lokal angesehen (10.12.); öffentlich noch der Stand vom 05.12. |
-| B29 | **H:** In den Repo-Einstellungen für `main` den Check „CI result“ als erforderlich setzen (Branch-Schutz; aus der Cloud gesperrt). Ein übersprungener Job zählt bei GitHub als bestanden, „CI result“ ist rot, sobald ein gelaufener Job scheitert (`integration/ci.md`) | kein Branch-Schutz gesetzt (API 10.12.: „Branch not protected“) |
 
-Nicht mehr offen: Admin-2FA im Portal, Signieren/Veröffentlichen (siehe „Erledigt“ 2.1) · Kern-Installer gelöscht (3.7 S4,
+Nicht mehr offen: „CI result“ ist seit 10.12. erforderlicher Check für `main` (B29, vom Inhaber gesetzt) · Admin-2FA im Portal, Signieren/Veröffentlichen (siehe „Erledigt“ 2.1) · Kern-Installer gelöscht (3.7 S4,
 05.12.) · A30-Updates und altes Linux-Abbild gestrichen.
 
 ## C. Groß, nach Release 1
