@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app: Linux only
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -24,9 +24,10 @@ the launcher) and never a path.
 `Purpose::Save` (`?pick=save&ticket=…`): the request's URI names the folder to start in and, as its
 last part, the name to suggest (`files://documents/Bericht.docx`). The picker's bar shows a name
 field and "Save"; the person walks to a folder and may change the name. The answer (`Picked`) names
-a file that **does not exist yet**: a name Files would make itself, in the folder shown. A name that
-is taken, empty or has a `/` does nothing (no replacing through the picker). Files writes nothing –
-the requester saves at the place it was given.
+a file that **does not exist yet**: a name Files would make itself, in the folder shown. For a name that
+is taken, empty or has a `/` "Save" is off (no replacing through the picker); for a taken or a not
+allowed name the field says why ("taken", "not allowed"), already when the suggested name is taken at the
+start. Files writes nothing – the requester saves at the place it was given.
 
 ### `launcher.pick`: the chosen file as an open descriptor
 
@@ -193,10 +194,10 @@ Last recorded runs (Linux x86-64, Rust 1.97):
 | What | Command | Result |
 |---|---|---|
 | contract | `cargo test -p ultar-bus filepick` | ok (2026-12-03) |
-| Files: logic, clicks, pictures ar/en | `cargo test -p ultar-files` (`tests/pick.rs`, `pick::tests`) | ok (2026-12-03) |
+| Files: logic, clicks, pictures ar/en; "Save" off and the field saying why for a taken or not allowed name | `cargo test --locked -p ultar-files --test pick` (7), `pick::tests` | ok (2026-12-10) |
 | Settings: rows, tickets, cancel, remove, names | `cargo test -p ultar-settings --test place` (5) | ok (2026-12-03) |
 | `Purpose::Edit` at the launcher, real broker: the fd reads and writes the chosen file, `openat` through it reaches nothing (`..`, `.`, a neighbour), a link, a folder, a missing name, the trash, a path outside give nothing and nothing is made | `cargo test -p ultar-launcher --test handover` | 11 of 11 |
-| the helper, real broker (the test is the launcher): read-only / read-write / new write-only file, cancelled, refused, no bus right, never a folder | `cargo test -p ultar-pick` | 4 + 2 |
+| the helper, real broker (the test is the launcher): read-only / read-write / new write-only file, cancelled, refused, no bus right, never a folder | `cargo test --locked -p ultar-pick` | 4 + 2 (2026-12-10) |
 | editor: opened to edit, Ctrl+S into the same file, save as | `cargo test -p ultar-editor` | lib 11, `tests/window.rs` 4 |
 | doc: save as, later saves, close after saving, PDF, picture, wrong ending, stray answer, no picker | `cargo test -p ultar-doc --test pick` | 4 |
 | sheet: open and edit in place, unsaved changes first, save as, csv, wrong ending, damaged file, no picker | `cargo test -p ultar-sheet --test pick` | 3 |

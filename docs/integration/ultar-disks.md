@@ -1,6 +1,6 @@
 # ultar-disks – the drives app (app id `disks`, "Datenträger")
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (window tests with a stand-in service; date of the last run not recorded)
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 4 window tests with a stand-in service)
 
 ## Purpose
 
@@ -29,14 +29,20 @@ buttons.
   wrap on a phone (the German answers did not fit one line).
 - On the Ultar kernel the kernel mounts drives itself, read-only: eject and format are refused by
   the service there.
+- Every 10 s the window asks the service for the free space again; it is built anew only when
+  something changed, and the focused button keeps the focus (before 2026-12-10 the regular look
+  took it away, also in the middle of the format question).
 - Not there: partitioning, built-in disks (administrator), SMART/health, progress of a running
-  format, naming the new file system.
+  format, naming the new file system, mounting again: an ejected drive comes back only by
+  pulling it out and putting it in (the service has no call to mount).
 
 ## Verification
 
-- `cargo test -p ultar-disks` (`tests/window.rs`, 3 tests): format only after the question and never
-  for a built-in disk, eject and what it says, every button inside the window on a phone (ar, de)
-  and wide, the window without a service. Pictures: `ULTAR_DISKS_SHOTS=<dir>`.
+- `cargo test --locked -p ultar-disks` (`tests/window.rs`, 4 tests, green on 2026-12-10): format only
+  after the question and never for a built-in disk, eject and what it says, every button inside the
+  window on a phone (ar, de) and wide, the window without a service, the regular look at the service
+  keeps the focus and the open question (counter-check: without the change the focus was `None`).
+  Pictures: `ULTAR_DISKS_SHOTS=<dir>`.
 - Not run: against the real service, on the Ultar kernel, on a device.
 
 ## Open

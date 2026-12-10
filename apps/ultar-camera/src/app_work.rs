@@ -42,7 +42,7 @@ impl CameraApp {
         }
         self.tick(now)?;
         let Some(jpeg) = newest else {
-            return Ok(());
+            return self.ended(now);
         };
         let Some(frame) = Frame::from_jpeg(&jpeg) else {
             return Ok(());
@@ -54,6 +54,29 @@ impl CameraApp {
         self.live.frame = Some(frame);
         self.live.jpeg = jpeg;
         self.redraw()
+    }
+
+    /// No picture came: when the stream ended (camera unplugged, permission taken back, service
+    /// gone) a running recording is completed and the window says why, with "Try again" – the
+    /// last picture does not stay on the screen as if it were live.
+    fn ended(&mut self, now: Instant) -> Result<(), UiError> {
+        let Some(fault) = self.source.as_mut().and_then(|s| s.ended()) else {
+            return Ok(());
+        };
+        // a recording that ran is completed and named on the notice line
+        let notice = if self.rec.is_some() {
+            self.stop_recording(now)?;
+            self.notice.clone()
+        } else {
+            Notice::Ready
+        };
+        self.source = None;
+        self.fault = Some(fault);
+        self.live.frame = None;
+        self.live.jpeg.clear();
+        self.live.quad = None;
+        self.live.code = None;
+        self.say(notice)
     }
 
     /// The sheet (unless its outline was set by hand) or a code in the picture.

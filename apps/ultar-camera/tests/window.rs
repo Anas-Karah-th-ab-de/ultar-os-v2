@@ -318,3 +318,100 @@ fn a_code_is_read_shown_and_copied() {
     assert_eq!(app.take_wish(), Some(Wish::Copy(text.into())));
     assert_eq!(app.notice(), &Notice::Copied);
 }
+
+/// A camera whose stream a test can end (unplugged, permission taken back).
+#[derive(Clone, Default)]
+struct Ending {
+    feed: Feed,
+    end: Rc<RefCell<Option<Fault>>>,
+}
+
+impl Source for Ending {
+    fn take(&mut self) -> Option<Vec<u8>> {
+        self.feed.take()
+    }
+
+    fn ended(&mut self) -> Option<Fault> {
+        *self.end.borrow()
+    }
+}
+
+fn app_on(camera: Ending, places: Places) -> CameraApp {
+    let ui = Ui::new(
+        PaintEnv::new(Lang::En, ThemeKind::Dark),
+        InputMode::Pointer,
+        Size::new(900.0, 600.0),
+        ultar_camera::i18n::translator(Lang::En),
+    )
+    .unwrap();
+    let opener: Opener = Box::new(move || Ok(Box::new(camera.clone()) as Box<dyn Source>));
+    CameraApp::new(ui, opener, places).unwrap()
+}
+
+fn says(app: &mut CameraApp, key: &str) -> bool {
+    app.ui
+        .a11y_tree()
+        .iter()
+        .any(|n| n.name == Some(Label::key(key)))
+}
+
+/// The camera goes away while the window runs (unplugged: the service ends the stream with
+/// "no camera"). Before, the last picture stayed on the screen as if it were live and "Take
+/// photo" saved it again and again; now the window says why, a running recording is completed
+/// and kept, scanned pages can still be saved, and "Try again" brings the camera back.
+#[test]
+fn a_camera_that_goes_away_is_said_and_nothing_recorded_is_lost() {
+    let dir = root("gone");
+    let camera = Ending::default();
+    let mut app = app_on(camera.clone(), Places::in_areas(&dir));
+    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    let start = Instant::now();
+    camera.feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(start).unwrap();
+    app.shoot(1_796_133_789, start).unwrap();
+    assert!(app.recording());
+    for _ in 0..2 {
+        camera.feed.0.borrow_mut().push_back(sheet_jpeg());
+    }
+    app.poll(start + Duration::from_secs(1)).unwrap();
+    // unplugged: no more pictures, the stream ended with "no camera"
+    *camera.end.borrow_mut() = Some(Fault::Missing);
+    app.poll(start + Duration::from_secs(2)).unwrap();
+    assert_eq!(app.fault(), Some(Fault::Missing));
+    assert!(!app.recording(), "the recording is completed");
+    let name = "Video_2026-12-01_14-03-09.avi";
+    assert_eq!(app.notice(), &Notice::Saved(name.into()));
+    let avi = std::fs::read(dir.join("media-videos/Kamera").join(name)).unwrap();
+    assert_eq!(
+        u32::from_le_bytes([avi[48], avi[49], avi[50], avi[51]]),
+        2,
+        "the pictures that came before"
+    );
+    assert!(says(&mut app, "camera.none.title"));
+    assert!(find(&mut app, "camera.stop").is_none() && find(&mut app, "camera.record").is_none());
+    assert!(app
+        .ui
+        .a11y_tree()
+        .iter()
+        .all(|n| n.name != Some(Label::key("camera.picture"))));
+    // "Try again" with the camera back: the picture runs again
+    *camera.end.borrow_mut() = None;
+    act(&mut app, "camera.retry", ActionKind::Activated);
+    assert_eq!(app.fault(), None);
+    // the person takes the permission back while pages are scanned: they can still be saved
+    act(&mut app, "camera.mode", ActionKind::Selected(2));
+    camera.feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(start + Duration::from_secs(3)).unwrap();
+    act(&mut app, "camera.scan", ActionKind::Activated);
+    assert_eq!(app.notice(), &Notice::Page(1));
+    *camera.end.borrow_mut() = Some(Fault::Denied);
+    app.poll(start + Duration::from_secs(4)).unwrap();
+    assert_eq!(app.fault(), Some(Fault::Denied));
+    assert!(says(&mut app, "camera.denied.title"));
+    assert!(find(&mut app, "camera.scan").is_none());
+    act(&mut app, "camera.finish", ActionKind::Activated);
+    let pdf = "Scan_2026-12-01_14-03-09.pdf";
+    assert_eq!(app.notice(), &Notice::Saved(pdf.into()));
+    assert!(dir.join("documents/Scans").join(pdf).is_file());
+    std::fs::remove_dir_all(dir).unwrap();
+}

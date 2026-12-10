@@ -286,17 +286,19 @@ impl CameraApp {
         if self.fault.is_some() {
             let retry = Button::new(Label::key("camera.retry")).variant(ButtonVariant::Primary);
             self.nodes.retry = Some(self.ui.add(row, retry)?);
-            return Ok(());
-        }
-        if self.mode == Mode::Document && self.live.manual {
+        } else if self.mode == Mode::Document && self.live.manual {
             let auto = Button::new(Label::key("camera.auto"));
             self.nodes.auto = Some(self.ui.add(row, auto)?);
         }
+        // pages scanned before the camera went away can still be saved or discarded
         if self.mode == Mode::Document && !self.pages.is_empty() {
             let discard = Button::new(Label::key("camera.discard"));
             self.nodes.discard = Some(self.ui.add(row, discard)?);
             let finish = Button::new(Label::key("camera.finish"));
             self.nodes.finish = Some(self.ui.add(row, finish)?);
+        }
+        if self.fault.is_some() {
+            return Ok(());
         }
         let shoot = match (self.mode, self.rec.is_some()) {
             (Mode::Photo, _) => "camera.shoot",

@@ -476,3 +476,124 @@ fn f5_and_ctrl_r_read_the_folder_again_f2_renames() {
     key(&mut app, Key::F(2), Modifiers::default());
     assert!(matches!(app.state.dialog, Some(Dialog::Rename(_))));
 }
+
+/// Whether a node of the window is named by the text `wanted` (dialog titles, hints).
+fn shows(app: &mut ultar_files::App, wanted: &str) -> bool {
+    use ultar_ui::widgets::Label;
+    app.ui
+        .a11y_tree()
+        .iter()
+        .any(|n| matches!(&n.name, Some(Label::Key { key, .. }) if key == wanted))
+}
+
+/// Rename from the item menu: the file gets the new name, Ctrl+Z gives the old one back; a name
+/// that is taken changes nothing and says so in plain words.
+#[test]
+fn rename_from_the_menu_undo_and_a_taken_name() {
+    let r = board_root();
+    let (mut app, _) = app(&r, Mode::Window, Lang::Ar, None);
+    docs(&mut app);
+    let item = node(&app, &Target::Item("تقرير.docx".into()));
+    click(&mut app, item);
+    act(&mut app, item, ActionKind::MenuChosen(Command::Rename.id()));
+    assert!(matches!(app.state.dialog, Some(Dialog::Rename(_))));
+    let field = app.built().rename.unwrap();
+    app.ui.set_text(field, "تقرير 2026.docx").unwrap();
+    let ok = node(&app, &Target::DialogOk);
+    click(&mut app, ok);
+    assert!(app.state.dialog.is_none());
+    assert_eq!(
+        std::fs::read(r.path("documents/تقرير 2026.docx")).unwrap(),
+        b"docx"
+    );
+    assert!(!r.path("documents/تقرير.docx").exists());
+    assert_eq!(app.state.selected, ["تقرير 2026.docx"]);
+    key(&mut app, Key::Char('z'), ctrl());
+    assert!(
+        r.path("documents/تقرير.docx").exists(),
+        "Ctrl+Z renames it back"
+    );
+    assert!(!r.path("documents/تقرير 2026.docx").exists());
+    // the name of another item: nothing is replaced, the dialog says why
+    let item = node(&app, &Target::Item("ميزانية.xlsx".into()));
+    click(&mut app, item);
+    key(&mut app, Key::F(2), Modifiers::default());
+    let field = app.built().rename.unwrap();
+    app.ui.set_text(field, "تقرير.docx").unwrap();
+    let ok = node(&app, &Target::DialogOk);
+    click(&mut app, ok);
+    assert_eq!(
+        app.state.dialog,
+        Some(Dialog::Failed(ultar_files::fs::FsError::Exists, 1))
+    );
+    assert!(shows(&mut app, "files.hint.name"), "what to do about it");
+    assert_eq!(
+        std::fs::read(r.path("documents/تقرير.docx")).unwrap(),
+        b"docx"
+    );
+    assert_eq!(
+        std::fs::read(r.path("documents/ميزانية.xlsx")).unwrap(),
+        b"xlsx"
+    );
+    let close = node(&app, &Target::DialogCancel);
+    click(&mut app, close);
+    assert!(app.state.dialog.is_none());
+}
+
+/// A small file system mounted for one test; taken away again when the test ends.
+struct Mounted(std::path::PathBuf);
+
+impl Mounted {
+    fn tmpfs(at: std::path::PathBuf, size: &str) -> Mounted {
+        let done = std::process::Command::new("mount")
+            .args(["-t", "tmpfs", "-o", &format!("size={size}"), "tmpfs"])
+            .arg(&at)
+            .status();
+        assert!(
+            done.is_ok_and(|s| s.success()),
+            "needs root and mount: cargo test -p ultar-files --test clicks -- --ignored"
+        );
+        Mounted(at)
+    }
+}
+
+impl Drop for Mounted {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("umount").arg(&self.0).status();
+    }
+}
+
+/// A drive that is full: the copy fails with "no space", the dialog says what to do, and no
+/// half file (`.<name>.part`) is left on the drive. Needs a real small file system (tmpfs),
+/// so root: `cargo test -p ultar-files --test clicks -- --ignored`.
+#[test]
+#[ignore = "needs root to mount a small tmpfs as the drive"]
+fn a_full_drive_is_said_plainly_and_keeps_no_half_file() {
+    let r = board_root();
+    r.write("documents/gross.bin", &vec![7u8; 1 << 20]);
+    let _drive = Mounted::tmpfs(r.path("removable/USB"), "64k");
+    let (mut app, _) = app(&r, Mode::Window, Lang::De, None);
+    docs(&mut app);
+    let item = node(&app, &Target::Item("gross.bin".into()));
+    click(&mut app, item);
+    key(&mut app, Key::Char('c'), ctrl());
+    let usb = node(&app, &Target::Drive(0));
+    click(&mut app, usb);
+    assert_eq!(app.state.folder, Loc::root(AreaId::Drive("USB".into())));
+    key(&mut app, Key::Char('v'), ctrl());
+    assert_eq!(
+        app.state.dialog,
+        Some(Dialog::Failed(ultar_files::fs::FsError::NoSpace, 1))
+    );
+    assert!(shows(&mut app, "files.error.no_space"), "the title");
+    assert!(
+        shows(&mut app, "files.hint.no_space"),
+        "what to do about it"
+    );
+    let left: Vec<_> = std::fs::read_dir(r.path("removable/USB"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "nothing half written stays: {left:?}");
+    assert!(r.path("documents/gross.bin").exists(), "the original stays");
+}

@@ -112,7 +112,8 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             };
             Vec::new()
         }
-        (Target::Sort, ActionKind::Sorted(column, ascending)) => {
+        // a click on a column header of the list: the table is the node of the items
+        (Target::Items, ActionKind::Sorted(column, ascending)) => {
             let key = [
                 SortKey::Name,
                 SortKey::Size,

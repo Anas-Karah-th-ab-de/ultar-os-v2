@@ -41,8 +41,6 @@ pub enum Target {
     DialogCancel,
     /// Cancel the running job.
     JobCancel,
-    /// The sort choice of the list view.
-    Sort,
     /// Compact layout: the button that opens the places menu.
     PlacesMenu,
     /// Picker: hand over what is chosen.

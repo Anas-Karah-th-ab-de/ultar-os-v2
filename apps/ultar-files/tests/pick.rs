@@ -33,6 +33,8 @@ fn a_folder_request_hands_over_the_folder_the_person_walked_to() {
     assert!(app.built().node(&Target::TrashPlace).is_none());
     let folder = node(&app, &Target::Item("عقود".into()));
     double_click(&mut app, folder);
+    // walked into a folder where the suggested name is free: "Save here" is on
+    assert!(!app.ui.is_disabled(node(&app, &Target::PickOk)));
     assert_eq!(app.state.folder.parts, ["عقود"]);
     // a file is never opened or taken by a folder request
     let file = node(&app, &Target::Item("a.pdf".into()));
@@ -198,18 +200,30 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     );
     let folder = node(&app, &Target::Item("عقود".into()));
     double_click(&mut app, folder);
-    // a name that is taken, one with a slash, an empty one: the button does nothing
+    // a name that is taken, one with a slash, an empty one: "Save here" is off and nothing is
+    // handed over; the field says why (before, the button only went grey without a word)
     let field = node(&app, &Target::PickName);
-    for bad in ["a.pdf", "x/y.docx", "  ", ".."] {
+    for (bad, why) in [
+        ("a.pdf", Some("files.error.exists")),
+        ("x/y.docx", Some("files.error.bad_name")),
+        ("  ", None),
+        ("..", Some("files.error.bad_name")),
+    ] {
         app.ui.set_text(field, bad).unwrap();
         act(&mut app, field, ActionKind::TextChanged);
         let ok = node(&app, &Target::PickOk);
+        assert!(app.ui.is_disabled(ok), "{bad:?}");
         click(&mut app, ok);
         assert!(fake.borrow().picked.is_empty() && !app.is_done(), "{bad:?}");
+        let field = node(&app, &Target::PickName);
+        let why = why.map(ultar_ui::widgets::Label::key);
+        assert_eq!(app.ui.error(field), why.as_ref(), "{bad:?}");
     }
     let field = node(&app, &Target::PickName);
     app.ui.set_text(field, "Vertrag neu.docx").unwrap();
     act(&mut app, field, ActionKind::TextChanged);
+    assert_eq!(app.ui.error(field), None, "a free name: nothing to say");
+    assert!(!app.ui.is_disabled(node(&app, &Target::PickOk)));
     let ok = node(&app, &Target::PickOk);
     click(&mut app, ok);
     assert!(app.is_done());
@@ -222,4 +236,11 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     assert_eq!(choice.name, "Vertrag neu.docx");
     // Files itself wrote nothing: the requester saves
     assert!(!exists(&root.path("documents/عقود/Vertrag neu.docx")));
+    // a suggested name that is taken where the picker starts: said at once, "Save here" off
+    let uri = request("files://documents/b.txt", Purpose::Save);
+    let (start, _) = common::app(&root, Mode::Window, Lang::De, Some(&uri));
+    let field = node(&start, &Target::PickName);
+    let taken = ultar_ui::widgets::Label::key("files.error.exists");
+    assert_eq!(start.ui.error(field), Some(&taken));
+    assert!(start.ui.is_disabled(node(&start, &Target::PickOk)));
 }
