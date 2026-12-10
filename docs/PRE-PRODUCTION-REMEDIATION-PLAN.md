@@ -81,13 +81,13 @@ Anweisung des Inhabers, „beste Sicherheit, dann Leistung“; Begründung im je
 
 ## Phase 6 – Verifikation und Release-Reife (P1)
 
-Stand 10.12.2026: alle Punkte **umgesetzt** im selben Zweig wie Phase 5; CI ausstehend.
+Stand 10.12.2026: alle Punkte **umgesetzt** im selben Zweig wie Phase 5, gemergt (#94). Belegt im CI-Lauf 48655252339 auf `main` e65fb01f, 10.12.2026: Job `fuzz` grün, `reproducible-image` a↔b 225 Einträge gleich (a↔c Kern/Lader gleich), `RECHTETEST-INIT: ALLES OK`.
 
 | # | Aufgabe | Befund | Nachweis | Wer | Stand 10.12. |
 |---|---|---|---|---|---|
-| 6.1 | Abdeckungsgesteuertes Fuzzing: `cargo-fuzz` für Parser (ext4, FAT, Pakete, Netz), sysfuzz mit Rechten | K-10 | Fuzz-Job mit Korpus | Claude | umgesetzt: `tools/fuzz` (8 Ziele: Kern-ext4, exFAT, NTFS, LVM, Lader, Verity, Pakete, Netzprotokolle), Job `fuzz` mit Korpus-Cache und Artefakt; 7 Parser-Fehler behoben (ext4 ×3, NTFS ×2, LVM, Verity); `sysfuzz` zusätzlich als root mit Rechten (`integration/ci.md`); Rest: FAT32 des Kerns nicht host-baubar |
-| 6.2 | Reproduzierbarkeit auf Systemabbild und zweiten Builder ausdehnen | S-14 | Job `reproducible` vergleicht Abbild | Claude | umgesetzt: Jobs `reproducible-image` (zwei getrennte Runner, dazu Kern/Lader auf 22.04) und `reproducible-image-compare`; `make-vmware.sh` ohne Abhängigkeit vom Baurechner (`integration/release.md`); lokal 223/223 gleich mit Platzhalter-Programmen – voller Lauf CI ausstehend |
-| 6.3 | Init mit minimalem Rechtesatz | K-11 | Test | Claude | umgesetzt: PID 1 startet mit `Rights::INIT` (alle außer `load_driver`), Test `init_rights.rs` (Linux 10.12.), `RECHTETEST-INIT` in QEMU – CI ausstehend; mehr lässt sich nicht streichen, solange Init die Rechte aller Dienste weitergibt |
+| 6.1 | Abdeckungsgesteuertes Fuzzing: `cargo-fuzz` für Parser (ext4, FAT, Pakete, Netz), sysfuzz mit Rechten | K-10 | Fuzz-Job mit Korpus | Claude | umgesetzt: `tools/fuzz` (8 Ziele: Kern-ext4, exFAT, NTFS, LVM, Lader, Verity, Pakete, Netzprotokolle), Job `fuzz` mit Korpus-Cache und Artefakt; 7 Parser-Fehler behoben (ext4 ×3, NTFS ×2, LVM, Verity); `sysfuzz` zusätzlich als root mit Rechten (`integration/ci.md`); Job `fuzz` grün (CI-Lauf 48655252339 auf `main` e65fb01f, 10.12.2026); Rest: FAT32 des Kerns nicht host-baubar |
+| 6.2 | Reproduzierbarkeit auf Systemabbild und zweiten Builder ausdehnen | S-14 | Job `reproducible` vergleicht Abbild | Claude | umgesetzt: Jobs `reproducible-image` (zwei getrennte Runner, dazu Kern/Lader auf 22.04) und `reproducible-image-compare`; `make-vmware.sh` ohne Abhängigkeit vom Baurechner (`integration/release.md`); lokal 223/223 gleich mit Platzhalter-Programmen; voller Lauf grün: a↔b 225 Einträge gleich, a↔c (22.04) Kern und Lader gleich (CI-Lauf 48655252339 auf `main` e65fb01f, 10.12.2026) |
+| 6.3 | Init mit minimalem Rechtesatz | K-11 | Test | Claude | umgesetzt: PID 1 startet mit `Rights::INIT` (alle außer `load_driver`), Test `init_rights.rs` (Linux 10.12.), `RECHTETEST-INIT: ALLES OK` in QEMU (CI-Lauf 48655252339 auf `main` e65fb01f, 10.12.2026); mehr lässt sich nicht streichen, solange Init die Rechte aller Dienste weitergibt |
 
 ## Phase 7 – Freigabe
 
