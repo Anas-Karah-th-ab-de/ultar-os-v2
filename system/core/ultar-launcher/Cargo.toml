@@ -30,6 +30,11 @@ doc = false
 name = "launchtest"
 path = "examples/launchtest/main.rs"
 
+# Every system app of the image through the launcher onto the screen (tools/kern-test/apps-e2e.sh).
+[[example]]
+name = "appstest"
+path = "examples/appstest.rs"
+
 [[example]]
 name = "foreignapp"
 path = "examples/foreignapp/main.rs"
