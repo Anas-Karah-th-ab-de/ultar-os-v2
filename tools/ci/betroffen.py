@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Which CI jobs a change needs (docs/integration/ci.md; OFFEN-PLAN CI-1).
+
+Every changed file falls into the first area of AREAS whose pattern matches it; the area names the jobs that
+can see a change there. A file in no area runs every job, so a new folder is tested in full until somebody
+adds it here. The job `gate` (format, ultar-check, doku-check) runs for every change and is not listed.
+
+  betroffen.py --basis <rev>          jobs for the change <rev>..HEAD (pull request: HEAD^1 of the merge commit)
+  betroffen.py --basis <rev> --grob   coarse: only documentation changed -> no job, otherwise every job (main)
+  betroffen.py --alles <reason>       every job (nightly run, manual run)
+  betroffen.py --dateien <path>...    jobs for these paths (trying out a rule)
+  betroffen.py --selbsttest           the rules against changes of earlier pull requests
+
+Writes `<job>=true|false` to $GITHUB_OUTPUT and a table to $GITHUB_STEP_SUMMARY when they are set. Fails open:
+a base that git cannot read, or any error in here, runs every job.
+"""
+
+import fnmatch
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# the output names; the workflow's jobs read needs.changes.outputs.<name>
+JOBS = ("test", "design", "static", "sign_chain", "supply_chain", "reproducible",
+        "kernel", "installer", "vmware", "apps_kern")
+EVERY = frozenset(JOBS)
+QEMU = frozenset({"kernel", "installer", "vmware", "apps_kern"})
+# what a change inside a workspace crate can reach: its tests, the UI boards, the static core, the signing chain's
+# programs, the reproducible program build, the image of every QEMU job
+RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | QEMU
+
+# (area, patterns, jobs) - first match wins. A pattern ending in "/" is a folder, one with "*" a glob over the
+# whole path ("*" also matches "/"), anything else one file. "@crates" stands for the folders of the workspace
+# members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
+AREAS = (
+    # the selection itself and what every build reads
+    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py"], EVERY),
+    ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
+               "tools/release/VERSION"], EVERY),
+    # copied into the image and read by crates (include_str!) - also its README files
+    ("rootfs", ["rootfs/"], EVERY),
+    # docs/ui/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh in ci.sh), static_checks.py
+    ("ui-docs", ["docs/ui/"], frozenset({"test", "design", "kernel"})),
+    # the boards' manifests: design-conformance and the conformance tests of the crates
+    ("design-boards", ["design/conformance/"], frozenset({"design", "test"})),
+    # tokens, boards and their generated lists (Markdown too): the toolkit compiles them into every program
+    ("design", ["design/"], EVERY),
+    # read by no job but gate; other workflows have their own triggers
+    ("docs", ["docs/", "*.md", "tools/release/site/", "tools/release/site-src/", "tools/doku-check.py",
+              ".gitignore", ".github/dependabot.yml", ".github/workflows/"], frozenset()),
+    # ultar-check: gate, its own tests and the size budgets of the static job; no crate depends on it
+    ("rules", ["tools/ultar-check/", "tools/check-baseline.toml", "tools/check-layers.toml", "tools/budgets.toml"],
+     frozenset({"test", "static"})),
+    ("supply-chain", ["deny.toml", "tools/ci/lieferkette.py"], frozenset({"supply_chain"})),
+    ("reproducible", ["tools/ci/reproduzierbar.sh"], frozenset({"reproducible"})),
+    ("design-tools", ["tools/design-conformance/"], frozenset({"design"})),
+    ("signd", ["server/ultar-signd/"], frozenset({"sign_chain"})),
+    # Cargo.toml of a crate also changes what cargo-deny and the licence list see
+    ("crate", ["@crates"], RUST),
+    # kernel and drivers: ultar-init reads kernel/ultar-kern/src, ultar-driverpkg drivers/manifests in tests
+    ("kernel", ["kernel/", "drivers/", "scripts/build-kern.sh", "scripts/build-loader.sh"],
+     QEMU | {"test", "reproducible"}),
+    # the QEMU scripts; sign-chain-staging.sh uses gptimg.py
+    ("kern-test", ["tools/kern-test/"], QEMU | {"sign_chain"}),
+    # ultar-init and ultar-mobile tests read make-vmware.sh and system-apps.sh; sign-chain-staging.sh vmware-vm.py
+    ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"}),
+)
+
+
+def crate_dirs():
+    members = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["members"]
+    return sorted({m.rstrip("/") + "/" for m in members}, key=len, reverse=True)
+
+
+def matches(path, pattern, crates):
+    if pattern == "@crates":
+        return any(path.startswith(c) for c in crates)
+    if pattern.endswith("/"):
+        return path.startswith(pattern)
+    if "*" in pattern:
+        return fnmatch.fnmatchcase(path, pattern)
+    return path == pattern
+
+
+def area_of(path, crates):
+    for name, patterns, jobs in AREAS:
+        if any(matches(path, p, crates) for p in patterns):
+            if name == "crate" and path.endswith("/Cargo.toml"):
+                return name, jobs | {"supply_chain"}
+            return name, jobs
+    return "unknown", EVERY
+
+
+def choose(paths, crates):
+    """{job: [why, ...]} for every job that has to run; why = 'area: path'."""
+    why = {}
+    for path in paths:
+        name, jobs = area_of(path, crates)
+        for job in jobs:
+            why.setdefault(job, []).append(f"{name}: {path}")
+    return why
+
+
+def changed_since(base):
+    out = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
+                         capture_output=True, check=True).stdout
+    return [p for p in out.decode("utf-8", "replace").split("\0") if p]
+
+
+def report(why, headline):
+    lines = [f"### {headline}", "", "| Job | runs | because of |", "|---|---|---|"]
+    for job in JOBS:
+        reasons = why.get(job, [])
+        shown = ", ".join(f"`{r}`" for r in reasons[:3]) + (f" and {len(reasons) - 3} more" if len(reasons) > 3 else "")
+        lines.append(f"| {job} | {'yes' if reasons else 'no'} | {shown or '–'} |")
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(text)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            for job in JOBS:
+                f.write(f"{job}={'true' if job in why else 'false'}\n")
+
+
+def everything(reason):
+    return {job: [reason] for job in JOBS}
+
+
+# Changes of earlier pull requests (file lists shortened) and the jobs they need
+CASES = (
+    ("#66 website and docs", ["docs/STAND.md", "docs/homepage/x.png", "tools/release/site/de/index.html",
+                              "tools/release/site-src/pages.py"], set()),
+    ("#71 VMware script", ["tools/vm/make-vmware.sh"], QEMU | {"test", "sign_chain"}),
+    ("#56 kernel with baseline", ["docs/OFFEN-PLAN.md", "kernel/ultar-kern/src/main.rs", "tools/check-baseline.toml"],
+     QEMU | {"test", "reproducible", "static"}),
+    ("#49 Dependabot lock file", ["Cargo.lock"], EVERY),
+    ("#68 test guide and QEMU script", ["docs/HARDWARE-TESTANLEITUNG.md", "tools/kern-test/apps-e2e.sh"],
+     QEMU | {"sign_chain"}),
+    ("app source", ["apps/ultar-sheet/src/lib.rs"], RUST),
+    ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain"}),
+    ("README in a crate", ["apps/ultar-sheet/README.md"], set()),
+    ("README in the image", ["rootfs/etc/ultar/trusted-keys/README.md"], EVERY),
+    ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design", "kernel"}),
+    ("design tool", ["tools/design-conformance/static_checks.py"], {"design"}),
+    ("other workflow", [".github/workflows/ui-budgets.yml"], set()),
+    ("this workflow", [".github/workflows/ci.yml"], EVERY),
+    ("this script", ["tools/ci/betroffen.py"], EVERY),
+    ("supply-chain rules", ["deny.toml"], {"supply_chain"}),
+    ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),
+    ("crate inside tools/kern-test", ["tools/kern-test/ab-agent/src/main.rs"], RUST),
+    ("unknown folder", ["assets/fonts/x.ttf"], EVERY),
+    ("design tokens", ["design/tokens.toml"], EVERY),
+    ("Markdown under design", ["design/boards/CLICKS.md"], EVERY),
+    ("board manifest", ["design/conformance/states.tsv"], {"design", "test"}),
+    ("nothing changed", [], set()),
+)
+
+
+def selftest(crates):
+    bad = 0
+    for name, paths, want in CASES:
+        got = set(choose(paths, crates))
+        if got != set(want):
+            bad += 1
+            print(f"FAIL  {name}: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
+        else:
+            print(f"ok    {name}: {', '.join(j for j in JOBS if j in got) or 'gate only'}")
+    for c in crates:                              # every member folder exists and is not swallowed by an earlier area
+        if not (ROOT / c / "Cargo.toml").is_file():
+            bad += 1
+            print(f"FAIL  workspace member {c} has no Cargo.toml")
+        elif area_of(c + "src/lib.rs", crates)[0] not in ("crate", "rules"):
+            bad += 1
+            print(f"FAIL  {c}src/lib.rs falls into {area_of(c + 'src/lib.rs', crates)[0]}, not crate")
+    print(f"BETROFFEN-SELBSTTEST: {'ALLES OK' if bad == 0 else f'{bad} FEHLER'} ({len(CASES)} cases, {len(crates)} crates)")
+    return 1 if bad else 0
+
+
+def main(argv):
+    crates = crate_dirs()
+    if "--selbsttest" in argv:
+        return selftest(crates)
+    if "--alles" in argv:
+        reason = argv[argv.index("--alles") + 1] if len(argv) > argv.index("--alles") + 1 else "requested"
+        report(everything(f"every job: {reason}"), f"Every job ({reason})")
+        return 0
+    if "--dateien" in argv:
+        paths = argv[argv.index("--dateien") + 1:]
+        report(choose(paths, crates), f"{len(paths)} path(s)")
+        return 0
+    base = argv[argv.index("--basis") + 1]
+    try:
+        paths = changed_since(base)
+    except (subprocess.CalledProcessError, OSError) as e:
+        report(everything(f"no diff against {base[:12]} ({type(e).__name__})"), "Every job (base not readable)")
+        return 0
+    why = choose(paths, crates)
+    if "--grob" in argv and why:
+        why = everything(f"main: {len(paths)} file(s), not only documentation")
+    report(why, f"{len(paths)} changed file(s) since {base[:12]}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:                        # fail open: a broken selection runs every job
+        print(f"betroffen.py: {type(e).__name__}: {e} - every job runs", file=sys.stderr)
+        report(everything(f"selection failed ({type(e).__name__})"), "Every job (selection failed)")
+        sys.exit(0)
