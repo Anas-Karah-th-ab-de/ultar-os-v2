@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-05 · checked against `main` e1545925 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -154,6 +154,10 @@ Behaviour notes:
   Nothing extra is asked when the rights are only those shown on the page.
 - **`store.remove`** asks first (keep data / delete data / cancel); Escape and
   Enter take the safe way out.
+- **One operation at a time:** the worker does one command after the other; while an installation, update or
+  removal runs, the buttons that would start another one (Install, Update, Update all, a package file's Install,
+  Remove) are shown disabled with the reason (`store.app.busy`, on the app page as a line; `Store::busy`,
+  `view::bind_operation`), and the model ignores them. Cancel and Open stay.
 - **`store.free.go`** frees the selected kinds through the launcher and tries the blocked
   install again; **`store.free.cancel`** cancels and frees nothing. With nothing to free the
   surface shows `store.storage.open` instead of `store.free.go`.
@@ -332,6 +336,15 @@ version; later files: `tests/progress.rs`, `tests/no_space.rs`, `tests/space_bus
 | `tests/clicks.rs` (19) | every board `store.*` driven through real pointer/key events on the headless tree |
 | `tests/flow.rs` (8) | full command→backend→event loops: boot, offline boot, install success/refusal, no-space→free→continue, remove with data choice, search flow, log flow |
 | `tests/screens.rs` (7) | every page × every state rendered headless in ar+en × dark+light, desktop 1280×800 and phone 360×800; board strings asserted verbatim; no unresolved keys |
+
+Run on 2026-12-10 (Linux): `cargo test --locked -p ultar-store` 178 tests green (176 before; new:
+`tests/transitions2.rs` `a_second_operation_never_takes_the_place_of_the_running_one` and `tests/clicks.rs`
+`store_install_of_a_second_app_waits_with_its_reason_while_one_runs` – until then a second Install, Update or
+Remove while one ran took its place: the first lost its progress, and Cancel on the second page stopped the
+first's download). With the bus and the online source: `cargo test --locked -p ultar-store --features bus,online
+--lib --test space_bus --test install_backend --test component_bus` 60 + 9 + 7 + 4 green. **The CI runs these
+feature-gated tests nowhere** (it only checks them with clippy, `--features gui`); the revocation of a signing key
+is tested in `ultar-catalog` (`sign::tests::revoked_key_is_no_longer_trusted`, run 2026-12-10).
 
 `tools/design-conformance/run.sh` runs the store suites as part of the design
 conformance run; `design/conformance/coverage.toml` names the proving test per
