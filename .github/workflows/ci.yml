@@ -538,7 +538,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
-        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools build-essential
+        # runner-prep.sh checks every tool of the QEMU jobs (qemu-img and mke2fs among them): their packages too
+        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential
       - name: Each system app through the launcher, its window on the screen
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH LOG=$PWD/out/apps-kern.log SHOTS=out/apps-kern/shot \
