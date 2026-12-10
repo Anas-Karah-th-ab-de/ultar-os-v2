@@ -24,6 +24,9 @@ pub struct Running {
     lines: Receiver<String>,
     readers: usize,
     ended: bool,
+    /// [`Running::stop`] was asked: the program ends with its own end, even if a child of it
+    /// still holds the output open (there are no process groups to stop it too).
+    stopped: bool,
 }
 
 impl Running {
@@ -76,6 +79,7 @@ impl Running {
             lines,
             readers,
             ended: false,
+            stopped: false,
         })
     }
 
@@ -95,7 +99,7 @@ impl Running {
                 }
             }
         }
-        if self.readers == 0 {
+        if self.readers == 0 || self.stopped {
             if let Ok(Some(status)) = self.child.try_wait() {
                 self.ended = true;
                 out.push(Event::Ended(status.code()));
@@ -104,8 +108,10 @@ impl Running {
         out
     }
 
-    /// Stops the program (Ctrl+C).
+    /// Stops the program (Ctrl+C). Its end is reported once it is gone, without waiting for
+    /// programs it started itself that still hold its output.
     pub fn stop(&mut self) {
+        self.stopped = true;
         let _ = self.child.kill();
     }
 }
@@ -160,5 +166,23 @@ mod tests {
         r.stop();
         let all = until_end(&mut r);
         assert_eq!(all.last(), Some(&Event::Ended(None)));
+    }
+
+    #[test]
+    fn a_program_whose_child_keeps_the_output_open_can_be_stopped() {
+        // `sh` starts `sleep` as a child of its own: stopping `sh` leaves `sleep` with the
+        // pipes open, the stop must still end the program in the window.
+        let mut r = Running::start(
+            Path::new("/bin/sh"),
+            &["-c".into(), "sleep 30; echo never".into()],
+            Path::new("/"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        std::thread::sleep(Duration::from_millis(200));
+        r.stop();
+        let start = Instant::now();
+        let all = until_end(&mut r);
+        assert_eq!(all.last(), Some(&Event::Ended(None)), "{all:?}");
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

@@ -2,7 +2,8 @@
 //! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private]`
 //!
 //! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
-//! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.\n//! `--no-cell` (development only) starts the engine host unconfined.
+//! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
+//! `--no-cell` (development only) starts the engine host unconfined.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;

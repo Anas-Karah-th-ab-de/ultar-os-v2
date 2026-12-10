@@ -202,3 +202,61 @@ fn update_all_chains_the_updates() {
     });
     assert!(s.update_queue.is_empty());
 }
+
+#[test]
+fn a_second_operation_never_takes_the_place_of_the_running_one() {
+    use ultar_store::state::OpState;
+    let mut s = store_with(&[
+        ("a", "1.0", &[], Some("a.uap")),
+        ("b", "1.0", &[], Some("b.uap")),
+        ("c", "2.0", &[], Some("c.uap")),
+    ]);
+    s.installed = vec![InstalledApp {
+        id: "c".into(),
+        version: "1.0".into(),
+        size: None,
+        last_used_ms: None,
+    }];
+    let cmds = s.act(StoreAction::Install("a".into()));
+    assert!(matches!(&cmds[..], [Command::Install { app, .. }] if app == "a"));
+    s.event(StoreEvent::Progress {
+        app: "a".into(),
+        percent: Some(0.4),
+    });
+    // The worker runs one command after the other: a second one would only wait, and its
+    // operation would hide the progress and the Cancel of the first (Cancel stopped the
+    // first's download from the page of the second).
+    for action in [
+        StoreAction::Install("b".into()),
+        StoreAction::UpdateAll,
+        StoreAction::InstallFile("/media/x/d.uap".into()),
+        StoreAction::RemoveConfirmed {
+            app: "c".into(),
+            keep_data: true,
+        },
+    ] {
+        assert_eq!(s.act(action.clone()), Vec::new(), "{action:?}");
+    }
+    assert!(s.update_queue.is_empty());
+    let op = s
+        .operation
+        .as_ref()
+        .expect("the first operation is still there");
+    assert_eq!(op.state("a"), Some(&OpState::Running(Some(0.4))));
+    assert_eq!(op.states.len(), 1);
+    // The first one ends: the next may start.
+    s.event(StoreEvent::OperationDone {
+        app: "a".into(),
+        result: Ok(()),
+    });
+    let cmds = s.act(StoreAction::Install("b".into()));
+    assert!(matches!(&cmds[..], [Command::Install { app, .. }] if app == "b"));
+    // a failed one does not block: its page offers the next try
+    s.event(StoreEvent::OperationDone {
+        app: "b".into(),
+        result: Err(ultar_store::error::StoreError::Backend(
+            ultar_store::error::BackendError::Unreachable,
+        )),
+    });
+    assert_eq!(s.act(StoreAction::UpdateAll).len(), 1);
+}

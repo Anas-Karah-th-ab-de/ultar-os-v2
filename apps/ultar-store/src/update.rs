@@ -36,6 +36,12 @@ impl Store {
                 self.open_app = None;
                 Vec::new()
             }
+            action if self.busy() && starts_operation(&action) => {
+                // one after the other (the buttons say so while one runs); a confirmed
+                // removal is dropped with its question
+                self.pending_remove = None;
+                Vec::new()
+            }
             action => self.act_operations(action),
         }
     }
@@ -447,6 +453,18 @@ impl Store {
             self.surface, self.area, e
         )
     }
+}
+
+/// Actions that start an installation, update or removal of their own.
+pub(crate) fn starts_operation(action: &StoreAction) -> bool {
+    matches!(
+        action,
+        StoreAction::Install(_)
+            | StoreAction::UpdateAll
+            | StoreAction::InstallFile(_)
+            | StoreAction::Remove(_)
+            | StoreAction::RemoveConfirmed { .. }
+    )
 }
 
 /// The hits for the current query (views and tests).

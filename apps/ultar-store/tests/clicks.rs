@@ -213,6 +213,57 @@ fn store_install_cancel_leaves_nothing_running() {
     assert!(s.store.operation.is_none());
 }
 
+#[test]
+fn store_install_of_a_second_app_waits_with_its_reason_while_one_runs() {
+    let mut s = Scene::ready(Lang::Ar, ar(), true);
+    s.store.act(StoreAction::Open("media".into()));
+    s.rebuild();
+    s.click(&StoreAction::Install("media".into()));
+    let _ = s.answer(ultar_store::action::StoreEvent::Progress {
+        app: "media".into(),
+        percent: Some(0.4),
+    });
+    s.store.act(StoreAction::Back);
+    s.store.act(StoreAction::Open("communication".into()));
+    s.rebuild();
+    // the other app's Install: shown, disabled, with the reason on the page
+    let install = s
+        .hits
+        .node_for(&StoreAction::Install("communication".into()))
+        .expect("Install shown on the page of the second app");
+    assert!(s.ui.is_disabled(install));
+    let reason = s.ui.translator().t("store.app.busy").into_owned();
+    assert!(s.a11y_texts().iter().any(|t| t.contains(&reason)));
+    // a click starts nothing and leaves the first installation (its percent, its Cancel)
+    assert!(s.click_node(install).is_empty());
+    assert_eq!(
+        s.store.operation.as_ref().and_then(|o| o.state("media")),
+        Some(&OpState::Running(Some(0.4)))
+    );
+    // the Remove of an installed app waits the same way
+    s.store.act(StoreAction::Back);
+    s.store.act(StoreAction::Open("coder".into()));
+    s.rebuild();
+    let remove = s
+        .hits
+        .node_for(&StoreAction::Remove("coder".into()))
+        .expect("Remove shown");
+    assert!(s.ui.is_disabled(remove));
+    assert!(s.click_node(remove).is_empty());
+    assert!(s.store.pending_remove.is_none());
+    s.store.act(StoreAction::Back);
+    s.store.act(StoreAction::Open("communication".into()));
+    s.rebuild();
+    // once it is done the button works again
+    let _ = s.answer(ultar_store::action::StoreEvent::OperationDone {
+        app: "media".into(),
+        result: Ok(()),
+    });
+    s.rebuild();
+    let cmds = s.click(&StoreAction::Install("communication".into()));
+    assert!(matches!(&cmds[..], [Command::Install { app, .. }] if app == "communication"));
+}
+
 // --- store.retry / store.log ------------------------------------------------
 
 #[test]

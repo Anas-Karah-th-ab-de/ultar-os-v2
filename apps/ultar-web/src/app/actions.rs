@@ -69,7 +69,8 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Reload, or stop while the page loads (`browser.reload`).
+    /// Reload, or stop while the page loads (`browser.reload`). On the start page (nothing
+    /// to load) it is a fresh start page: its field emptied, the caret in it.
     pub fn reload_or_stop(&mut self) -> Result<(), AppError> {
         let Some(tab) = self
             .state
@@ -78,6 +79,11 @@ impl<E: WebEngine> Browser<E> {
             .filter(|t| !t.on_start_page())
             .cloned()
         else {
+            if let Some(field) = self.chrome.start_search {
+                self.ui.set_text(field, "")?;
+                let _ = self.ui.set_error(field, None);
+                self.ui.focus(field)?;
+            }
             return Ok(());
         };
         if tab.loading {
