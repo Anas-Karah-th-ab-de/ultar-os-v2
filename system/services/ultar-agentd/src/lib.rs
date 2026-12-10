@@ -30,6 +30,7 @@ pub mod flows;
 pub mod grant;
 pub mod help;
 pub mod links;
+pub mod manual;
 pub mod memory;
 pub mod minimal;
 pub mod model;

@@ -201,6 +201,7 @@ pub fn bind_all(devs: Vec<PciDev>) {
             if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
                 crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
             }
+            crate::iommu::quiet_locked(&d);
             b.error = Some(String::from(why));
             out.push(b);
             continue;

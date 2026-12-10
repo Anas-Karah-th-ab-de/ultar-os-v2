@@ -3,6 +3,12 @@
 #
 # fmt -> ultar-check (areas, paths, clean-code rules, budgets) -> clippy -> tests -> i18n
 # -> static aarch64 build (the "+crt-static" lesson from the A30).
+#
+# Only what a change can reach runs (docs/integration/ci.md): the job `changes` sorts the changed files into the
+# areas of tools/ci/betroffen.py and every other job runs only when its area changed; `gate` runs always. A pull
+# request is judged by its whole change against main; a push to main runs every job unless it changed only
+# documentation; the nightly run and "Run workflow" run every job. A skipped job counts as passed, `CI result`
+# fails when a job that ran did not pass – it is the one check to require for main.
 name: CI
 
 on:
@@ -10,6 +16,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 2 * * *"   # every job on main once a day: what changed outside the repository (advisories, mirrors)
+  workflow_dispatch:       # every job on the chosen branch
 
 permissions:
   contents: read
@@ -74,6 +83,9 @@ jobs:
       - name: Document rules (doku-check)
         run: python3 tools/doku-check.py
 
+      - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
+        run: python3 -I tools/ci/betroffen.py --selbsttest
+
       - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
         run: bash tools/release/test-release-guard.sh
 
@@ -88,6 +100,45 @@ jobs:
           path: ultar-check.json
           if-no-files-found: ignore
 
+  # Which jobs this change needs (tools/ci/betroffen.py, table in the run's summary). Every job below reads its
+  # output; an output that is missing counts as "run" (`!= 'false'`), and if this job fails, `CI result` fails.
+  changes:
+    name: Choose the jobs from the change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      test: ${{ steps.choose.outputs.test }}
+      design: ${{ steps.choose.outputs.design }}
+      static: ${{ steps.choose.outputs.static }}
+      sign_chain: ${{ steps.choose.outputs.sign_chain }}
+      supply_chain: ${{ steps.choose.outputs.supply_chain }}
+      reproducible: ${{ steps.choose.outputs.reproducible }}
+      kernel: ${{ steps.choose.outputs.kernel }}
+      installer: ${{ steps.choose.outputs.installer }}
+      vmware: ${{ steps.choose.outputs.vmware }}
+      apps_kern: ${{ steps.choose.outputs.apps_kern }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # a pull request's merge commit and its first parent, the tip of main
+
+      - name: Changed files and the jobs they need
+        id: choose
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              python3 -I tools/ci/betroffen.py --basis HEAD^1 ;;
+            push)
+              # main before this push (several commits, or a new branch: 000…, then every job runs)
+              git fetch -q --depth=1 origin "$BEFORE" 2>/dev/null || true
+              python3 -I tools/ci/betroffen.py --basis "$BEFORE" --grob ;;
+            *)
+              python3 -I tools/ci/betroffen.py --alles "$EVENT" ;;
+          esac
+
   # The release signing chain as a staging run with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
   # SECURITY-AUDIT B-12; docs/integration/release.md "Staging run of the signing chain"): the signing service's gate
   # (ci-release.sh signd), then the real server scripts (portal-publish.sh → publish-update.sh → sign-verity.sh
@@ -96,6 +147,8 @@ jobs:
   # with wrong keys and changed files must be refused. No secrets: every key is made and thrown away in the run.
   sign-chain-staging:
     name: Signing chain (staging run, throw-away keys)
+    needs: changes
+    if: needs.changes.outputs.sign_chain != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -137,6 +190,8 @@ jobs:
 
   test:
     name: Clippy, tests, i18n
+    needs: changes
+    if: needs.changes.outputs.test != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -195,6 +250,8 @@ jobs:
     # sources and licences of the third-party crates, and the SBOM of the build – on every commit, the
     # reports always kept as artefacts
     name: Supply chain (advisories, licences, SBOM)
+    needs: changes
+    if: needs.changes.outputs.supply_chain != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -238,6 +295,8 @@ jobs:
   # `bash tools/ci/reproduzierbar.sh abbild`.
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
+    needs: changes
+    if: needs.changes.outputs.reproducible != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -263,6 +322,8 @@ jobs:
 
   design-conformance:
     name: Design conformance (artboards vs. implementation)
+    needs: changes
+    if: needs.changes.outputs.design != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -301,6 +362,8 @@ jobs:
 
   static-aarch64:
     name: Static aarch64 build
+    needs: changes
+    if: needs.changes.outputs.static != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -376,6 +439,8 @@ jobs:
   # message when a tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
   kernel:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
+    needs: changes
+    if: needs.changes.outputs.kernel != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # with KVM about 35 minutes on the owner's runner; a hosted runner has 4 processors and builds cold
     timeout-minutes: 120
@@ -422,6 +487,8 @@ jobs:
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
+    needs: changes
+    if: needs.changes.outputs.installer != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # with KVM about 15 minutes on the owner's runner; a hosted runner builds cold
     timeout-minutes: 75
@@ -470,6 +537,8 @@ jobs:
 
   vmware-input:
     name: VMware disk driven by emulated input (QEMU, lock screen to apps)
+    needs: changes
+    if: needs.changes.outputs.vmware != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # builds the VMware disk, then five runs (usb, ps2, usb-hd, usb-xga, bt)
     timeout-minutes: 90
@@ -523,6 +592,8 @@ jobs:
 
   apps-kern:
     name: Every system app on the Ultar kernel (QEMU, launcher to window)
+    needs: changes
+    if: needs.changes.outputs.apps_kern != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # the kernel and the static programs of the image's 15 system apps built cold, then each app started through the
     # launcher and its window judged; with KVM the run itself takes a few minutes (tools/kern-test/apps-e2e.sh)
@@ -571,3 +642,23 @@ jobs:
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
+
+  # The one check to require for main: every job that ran passed. A job skipped because its area did not change
+  # counts as passed; a failed or cancelled job, or a failed `changes`, fails it. `always()`: it also reports when
+  # a job before it failed or the run was cancelled, so a cancelled run never leaves a passed check behind.
+  result:
+    name: CI result
+    needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, design-conformance, static-aarch64,
+            kernel, installer, vmware-input, apps-kern]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job that had to run passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' | sort
+          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(" ")')
+          if [ -n "$bad" ]; then echo "::error::did not pass: $bad"; exit 1; fi
+          echo "CI result: every job that had to run passed"

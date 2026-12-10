@@ -1,0 +1,678 @@
+# Ultar OS – Handbook
+
+Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10
+
+This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
+
+## about · What is Ultar OS?
+<!-- such: ultar, operating system, system, version, pre-release, beta, what is, about -->
+
+Ultar OS is an operating system of its own, with its own kernel, for PCs and phones. Every app runs sealed off in a cell of its own, apps and updates are signed, and a built-in helper does tasks when you ask. The interface speaks Arabic, German and English.
+
+This version (0.9.5) is a pre-release: the software is largely built and tested automatically, the test on real hardware is still going on. The exact version is under Settings › About.
+
+Where this handbook names a limit, it means it: better to know what is still missing than to look for it in vain.
+
+## help · Getting help
+<!-- such: help, question, support, guide, handbook, manual, how to, solve a problem -->
+
+Press Super+H and type your question, for example "Why is there no sound?". The helper answers from this handbook and names the section. For network, sound, Bluetooth and displays, Settings also has "Solve a problem": it checks the usual causes step by step.
+
+Other ways to the helper: the search (Super+S) with "Ask the helper", or the "Assistant" tile in the quick settings. Without a language model the helper understands fixed commands and answers questions with the short text of the matching section.
+
+> Planned: a reading view of the handbook in the system. Today you read it through the helper.
+
+## install · Installing Ultar OS
+<!-- such: install, installation, installer, set up, usb stick, medium, partition, hard disk, reinstall, encryption -->
+
+Start the computer from the installation medium and follow the steps: language, accessibility, keyboard, network, try or install, kind of installation, hardware and drivers, components, extras, disk and encryption, account, time zone, summary. Nothing is written to the disk before you confirm in the summary.
+
+1. "Try Ultar OS" starts the system without any change; "Install Ultar OS" goes on.
+2. Kind: "Desktop" or "Server without interface" (with web administration).
+3. Under "Hardware and drivers" the drivers of the medium are tested on your device. If one is missing, you can still go on.
+4. Components (office apps, developer, media …) can be added or removed later in the Ultar Store.
+5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself.
+6. Encryption: with a passphrase your data is encrypted. Without the passphrase nobody gets at the data, you neither.
+7. Account: user name of small Latin letters, digits and "-"; the password needs at least 8 characters.
+8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
+9. At the end remove the medium and choose "Restart".
+
+A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen at installation"; you install each from its page, with its permissions.
+
+## first-start · First start, unlocking and signing in
+<!-- such: first start, sign in, log in, login, passphrase, unlock, lock screen, enter password, boot, start up -->
+
+At the first start the system takes over everything you chose at the installation: language, keyboard, time zone, accessibility and device name. Then you sign in with your account.
+
+If you encrypted the data, the system asks for the passphrase before anything else. What you type is tried in every keyboard layout (Arabic, English, German), so you need not mind the layout. If Caps Lock is on, the screen warns you.
+
+A wrong password on the lock screen is refused; after a short wait the same screen takes the right one. While locked, no input reaches an app.
+
+## power · Lock, sign out, restart and power off
+<!-- such: lock, power off, shut down, shutdown, restart, reboot, sign out, log out, sleep, suspend, energy, power button, switch user -->
+
+Open the quick settings (click the battery or status area in the bar) and choose "Power options": there you find Suspend, Restart, Power off, Sign out and Switch user. "Lock" is a tile of its own.
+
+The helper can lock, suspend, restart or power off, but asks in the system window first for everything except locking.
+
+You choose the power mode (Power saver, Balanced, Performance) in the quick settings or under Settings › Power; there you also set when the screen turns off.
+
+## desktop · The desktop at a glance
+<!-- such: desktop, interface, bar, taskbar, start menu, start surface, dock, icons, all apps, overview -->
+
+At the bottom (or at the top, as you set it) is the bar with pinned apps, the status area (opens the quick settings) and the clock (opens calendar and notifications). The Super key opens the start surface with search, pinned apps and "All apps".
+
+- You start an app from the start surface, from "All apps" (Super+A), through the search or with a click on its tile in the bar. A middle click on a tile opens a new window.
+- Super+Tab shows the overview of all windows.
+- Super+D shows the desktop and back.
+- Look of the bar, icons on the desktop and dock size are under Settings › Desktop and dock.
+
+In Arabic the whole interface runs from right to left.
+
+> Planned: the arrangement of the apps (order, favourites, folders) and the pinned apps of the bar survive a restart. Today they last only until the restart.
+
+## shortcuts · Keyboard shortcuts
+<!-- such: shortcuts, keyboard, shortcut, hotkey, super key, windows key, key combination, screenshot, screen shot -->
+
+The most important ones: Super opens the start surface, Super+S searches, Super+Tab shows all windows, Super+H calls the helper, and Print takes a screenshot into the Pictures folder. Super is the Windows key; all shortcuts are in the list.
+
+- Super: start surface · Super+A: all apps · Super+S or Super+R: search
+- Super+Tab: overview · Alt+Tab: switch between windows
+- Super+D: show desktop · Super+M: minimise all windows · Super+Shift+M: bring them back
+- Super+arrow key: put a window at an edge or in a corner · Alt+F4: close a window
+- Super+1 to 9: app 1 to 9 of the bar
+- Super+I: Settings · Super+E: Files
+- Super+N: calendar and notifications · Super+X: quick menu
+- Super+P: display mode (press several times, Enter confirms, Esc cancels)
+- Super+K: continue on another device
+- Print or Super+Shift+S: screenshot (whole screen, saved in the Pictures folder)
+- Super+H: helper · Super+Shift+P: incognito of the helper
+- Super+Space: switch the input language
+- Esc: closes what is open
+
+None of them works while the screen is locked.
+
+> Planned: Super+V for the clipboard history, and screenshots of a part of the screen.
+
+## windows · Using windows
+<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone -->
+
+Every window has a title bar at the top with minimise, maximise and close. A double click on the title bar maximises or restores. Alt+F4 closes the window; if the app has unsaved changes, it asks first.
+
+Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
+
+> Planned: a window menu (right click on the title bar).
+
+## quick-settings · Quick settings, notifications and calendar
+<!-- such: quick settings, tiles, notifications, do not disturb, calendar, appointments, events, clock, date -->
+
+A click on the status area of the bar opens the quick settings: tiles for Wi-Fi, wired network, Bluetooth, airplane mode, VPN, mesh, night light, dark style, do not disturb, screenshot, lock, assistant and accessibility, plus sliders for volume and brightness. The arrow of a tile opens its list (Wi-Fi networks, Bluetooth devices, sound output).
+
+A click on the clock (or Super+N) shows calendar and notifications. There you switch "Do not disturb", clear single or all notifications (with undo) and see the events of a day. Banners stay while the pointer rests on them; Esc closes the newest.
+
+> Planned: creating, changing and deleting events. A calendar app is still missing for that; a click on an event says so.
+
+## search · Search, calculator and characters
+<!-- such: search, find, calculator, calculate, emoji, character, symbol, command -->
+
+Super+S (or just typing in the start surface) searches apps, pages of Settings, commands and apps in the Store catalogue. Results are grouped by kind; Arabic is searched tolerantly (with or without hamza and vowel marks).
+
+- Calculate: type an expression like "12*7+3", also with Arabic digits; the result is shown in both digit forms.
+- Characters: type the name of an emoji or symbol (Arabic or English) and insert it into the field.
+- "Ask the helper": sends the search text to the helper.
+
+Which sources the search uses is set under Settings › Search.
+
+> Planned: finding files in the search (its switch in Settings has no effect yet) and copying the calculator's result. Today you find files with the search in the Files app.
+
+## clipboard · Copy and paste
+<!-- such: copy, paste, cut, clipboard, ctrl c, ctrl v, copy paste -->
+
+Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes – also from one app into another. The clipboard runs through the system.
+
+With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB) when you allowed that for the device. Content marked as confidential (for example passwords) never goes across.
+
+> Planned: clipboard history with Super+V.
+
+## mobile · Ultar on the phone
+<!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile -->
+
+On the phone Ultar shows a status bar, a home screen with pages and a dock. Swipe down from the top for quick settings and notifications. A tap starts an app; "Recents" shows open apps to switch to or close. While you type in the search, matching apps appear.
+
+All apps of the system are there with names in your language. System dialogs (permissions, mesh requests) appear as a window of their own to accept or decline.
+
+> Planned: arranging apps (long-press menu, folders) and the helper's sheet on the phone. Today you reach the helper there through the search.
+
+## accessibility · Accessibility
+<!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
+
+Large text and the screen reader can already be switched on during the installation. After that everything is under Settings › Accessibility; the "Accessibility" tile in the quick settings switches the most important ones.
+
+There you find: high contrast, reduced motion, magnification, colour filters, mono audio, a visual alert instead of sound, on-screen keyboard, large pointer, double-click time, sticky keys, slow keys, bounce keys and mouse keys.
+
+Known limit: how well the screen reader and the on-screen keyboard work in every app has not been fully tested yet.
+
+## app-settings · Settings
+<!-- such: settings, control panel, options, configuration, preferences, what changed, undo -->
+
+Settings (Super+I) has a start page and 36 areas in six groups: Connections, Device, Personalisation, Apps and accounts, Security and protection, System. A field at the top searches all pages. Every change takes effect at once and is stored.
+
+- "What changed?" lists your recent changes; each one can be taken back.
+- "Solve a problem" exists for Wi-Fi, network, sound, Bluetooth and displays.
+- What a page cannot do right now because a service is not running, it says with the reason instead of silently doing nothing.
+
+Settings the system does not put into effect yet are not shown.
+
+## app-files · Files
+<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick -->
+
+The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), drives and the trash.
+
+- Open: double click; the file opens in the app set as default under Settings › Apps.
+- Copy, cut, paste, drag and drop; if a name is taken, Files asks. Undo is in the notice afterwards.
+- Rename with F2 or in the context menu; new folder through the menu.
+- Delete moves to the trash; there restore, delete for good or empty the trash (asks first).
+- Search (Ctrl+F) by name and content, Arabic tolerantly too. A click on a column header sorts.
+- Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
+- Open and eject drives.
+- Right click › "Send to device ▸" sends a file to a paired device.
+
+Full disk, missing permissions and taken names are told in plain words.
+
+> Planned: sending several files or folders to a device at once, and "Show in folder" from the browser.
+
+## app-store · Ultar Store
+<!-- such: store, app store, install apps, download app, remove app, delete app, uninstall, update app, catalogue, catalog, offline -->
+
+In the Ultar Store you find, install, update and remove apps. Areas: Discover, Categories, Installed, Updates, Install from a file, Offline sources, Account.
+
+- An app page shows its permissions in plain words; only "Install" installs, with progress and "Cancel".
+- If an installation is already running, a second one waits, with the reason, until the first is done.
+- Update one or all; automatically only when you allow it under Settings › Updates and the device has nothing to do.
+- Remove asks: "Remove, keep the data" or "Remove and delete the data".
+- Without internet the Store works from offline sources (USB stick or folder with a signed catalogue).
+- If the space is not enough, the Store proposes what can be freed (trash, temporary files, old updates, leftovers); your files stay.
+
+Every app and every catalogue is signed; what does not match or is revoked is refused. An Ultar account is only needed for paid apps.
+
+> Planned: history of app updates and rolling back to an earlier version.
+
+## app-browser · Browser
+<!-- such: browser, internet, web page, website, surf, tab, tabs, private, incognito browser, download, search engine, history, bookmarks -->
+
+Type an address or a search term into the address field. Back, Forward, Reload and Stop are in the bar. Ctrl+T opens a tab, Ctrl+W closes it, Ctrl+Tab switches; a middle click closes a tab.
+
+- Private mode: nothing is kept in the history; permissions you grant last only until closing.
+- The shield icon shows the protection and permissions of the page. If a page wants camera, microphone or location, the system asks in its own window.
+- Downloads: list with progress, Open, Cancel and Clear.
+- You choose the search engine in the browser's settings; you clear the history there too.
+
+Without a network the browser shows an error page with the reason.
+
+> Planned: bookmarks, a history page and saved passwords. "Show in folder" on a download does not work yet; open the Downloads folder in Files.
+
+## app-phone · Phone
+<!-- such: phone, call, calling, dial, contacts, call history, missed, block number, imei, sim, mobile network, emergency call -->
+
+The Phone app dials, takes calls and manages contacts. You choose the way: through the Ultar number (needs an Ultar account) or through the mobile network (needs modem and SIM).
+
+- Dial with digits (Arabic ones too); a video call is possible.
+- In a call: mute, speaker, hold, keypad (tones), video, switch camera, share screen. A second call can be answered while the first is held or ended.
+- Declining also works with a short message.
+- Contacts: create, search, edit, delete (asks first).
+- Call history: all or missed, call back, save as contact, block a number, delete entries.
+- *#06# shows the device identity (IMEI) without a call.
+
+Without modem, SIM or network and in airplane mode the app says what is missing; emergency calls stay possible where the network allows them.
+
+> Planned: unblocking a blocked number (today blocking is final) and phone settings of its own for ringtone and vibration. The button opens Settings › Apps so far.
+
+## app-doc · Word processor
+<!-- such: word processor, word, docx, document, write a document, write text, format, insert table, insert picture, export pdf, odt -->
+
+The word processor writes and formats documents: bold, italic, underlined, struck through, size, colour, headings, lists, alignment and spacing; plus tables and pictures. Arabic runs from right to left per paragraph.
+
+- Open: .docx, .txt and .md. An .odt file is refused with the reason.
+- Save as .docx; export as PDF (Arabic and pictures too).
+- Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
+- Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
+
+Known limit: exchange with Word or LibreOffice is only tested with rebuilt files; complex documents may look different. Careful: if another program changed the file meanwhile, "Save" overwrites that change without asking.
+
+> Planned: a warning when a file was changed outside, and an "Open" command in the app.
+
+## app-sheet · Spreadsheet
+<!-- such: spreadsheet, excel, xlsx, csv, table, formula, calculate table, sort, sheet, cell -->
+
+The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is recognised) and saves back into the same format. Formulas calculate with references to other sheets, error values and detection of circular references.
+
+- Enter and Tab go to the next cell; copy, paste, fill, insert or delete rows and columns, sort (Arabic by the alphabet), add sheets.
+- Find and replace across all sheets.
+- An Arabic sheet runs from right to left, the arrow keys follow.
+- Unsaved changes survive a crash and are offered again.
+
+Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
+
+## app-pdf · PDF reader
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print -->
+
+The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch.
+
+- Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
+- Select text and copy it with Ctrl+C.
+- A protected PDF asks for the password; damaged or missing files name the reason.
+
+> Planned: printing, annotations, filling in forms, signing and a night mode.
+
+## app-editor · Text editor
+<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->
+
+The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Windows-1256, Windows-1252) and line ending (LF/CRLF) when saving. Arabic lines run from right to left, the arrow keys move visibly.
+
+- Open with Ctrl+O through the system picker or from Files; save with Ctrl+S, save as with Ctrl+Shift+S.
+- New, Save, Undo and Redo are buttons; a click puts the cursor, dragging selects.
+- Unsaved changes: questions on closing, New and Open.
+- Files that are too big or outside your places are refused with the reason.
+
+> Planned: find and replace, highlighting of source code, tabs, automatic saving, restoring the session and an Open button (on a phone without a keyboard, Open is missing today).
+
+## app-images · Pictures
+<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->
+
+Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, rotate and move.
+
+The "Text" button recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. Files that cannot be shown name the reason.
+
+Known limit: text recognition is tested with test data, not yet on real hardware.
+
+## app-media · Media
+<!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
+
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+
+Media plays video only as H.264 in MP4. What cannot be played names the reason.
+
+Known limits: the app has no volume control of its own – use the system volume (quick settings). Videos of the camera (Motion-JPEG in AVI) are not played by Media yet.
+
+> Planned: volume in the app, saved playlists, shuffle and repeat, playing camera videos.
+
+## app-camera · Camera
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery -->
+
+The camera shows the live picture and has tabs for photo, video, document scan and QR code.
+
+- Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
+- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
+- QR code: the content is shown and can be copied.
+
+Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
+
+> Planned: a gallery in the camera. Today you find photos and videos in Files or Pictures.
+
+## app-disks · Drives
+<!-- such: drives, disks, hard disk, usb, eject, format, storage space, partition, mount -->
+
+Drives shows every drive with its usage. "Eject" unmounts a drive safely, then you can unplug it. "Format" asks first and erases everything on the drive; the built-in system disk cannot be formatted.
+
+Known limit: an ejected drive cannot be mounted again in the app. Unplug it and plug it in again.
+
+> Planned: mounting an ejected drive with a button.
+
+## app-terminal · Terminal
+<!-- such: terminal, console, command, command line, shell, run program, ctrl c -->
+
+The terminal runs commands in Arabic or English (file commands, for example) and starts programs; output and exit code appear in the window. With the arrow keys you walk through earlier commands.
+
+- Ctrl+C or the "Stop" button ends the running program; Ctrl+L clears the window.
+- "exit" or "خروج" ends the shell.
+- Pasting into the command line works; text of the output cannot be selected or copied.
+
+Known limit: Ctrl+C ends only the program started directly; programs it started keep running.
+
+> Planned: tabs, profiles, search, clickable links and copying from the output.
+
+## app-remote · Remote view
+<!-- such: remote view, remote control, remote, screen of another device, remote access, control -->
+
+With Remote view you see and use the screen of a paired device. Choose the device; it asks there, and only after the yes does the picture come. Mouse, dragging, wheel and keys go across; "Send keys" sends key combinations. "End" disconnects, full screen is possible.
+
+Refused, ended, locked, connection lost or too slow: each case has its own screen with "Try again", which asks again.
+
+Known limit: between two real devices Remote view has not been tried yet.
+
+## app-office · Ultar Office
+<!-- such: ultar office, office, office suite, presentation, pptx, ibis office -->
+
+Ultar Office is the full office suite (documents, spreadsheets, presentations) as an app of its own from the Ultar Store. It runs sealed off and sees only the places you share; Open and Save as go through its own file window.
+
+The helper can read documents through Ultar Office and – after you confirm – change them; it makes a copy first.
+
+Known limit: if Ultar Office does not start, it does not tell you a reason yet. Try again or reinstall the component in the Store.
+
+## wifi · Wi-Fi, wired network and airplane mode
+<!-- such: wifi, wi-fi, wlan, network, internet, connect, wifi password, cable, lan, ethernet, airplane mode, ip address, vpn, hidden network -->
+
+You switch Wi-Fi in the quick settings; the arrow of the tile shows the networks. Choose a network, enter the password, connect. Under Settings › Wi-Fi you can also disconnect, forget a network, enter a hidden network and choose "connect automatically".
+
+- Wired network: plug in the cable, the address comes from the router (DHCP). Under Settings › Network a fixed IPv4 address can be set. If you do not confirm it within 15 seconds, the previous one comes back – so you cannot lock yourself out.
+- Airplane mode switches Wi-Fi, Bluetooth and mobile network off together.
+- VPN: import a WireGuard file (.conf) in Settings.
+
+The helper switches Wi-Fi, Bluetooth and airplane mode when you ask ("Wi-Fi on"). If something does not work: section "No internet or Wi-Fi does not connect".
+
+## bluetooth · Bluetooth
+<!-- such: bluetooth, headphones, bluetooth speaker, bluetooth mouse, bluetooth keyboard, pair bluetooth, pairing -->
+
+You switch Bluetooth in the quick settings; the arrow of the tile searches devices, pairs and connects them. Under Settings › Bluetooth you can search, pair, connect, disconnect and remove devices.
+
+Known limit: the page in Settings only shows "Bluetooth: off", it does not switch it on. Switching on works through the quick settings, through "Solve a problem" or with the helper ("Bluetooth on").
+
+> Planned: an on/off switch on the page Settings › Bluetooth.
+
+## display · Displays
+<!-- such: display, screen, monitor, resolution, scaling, scale, brightness, night light, second screen, projector, mirror, refresh rate, hz -->
+
+Under Settings › Displays you set arrangement, mode (extend, mirror, only one), resolution, scaling, refresh rate and brightness, switch the night light and show numbers on the screens. "Detect" looks for newly connected displays.
+
+Super+P switches the display mode quickly: press several times, Enter confirms, Esc cancels. Brightness and night light are in the quick settings too.
+
+## sound · Sound
+<!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->
+
+You set volume and mute in the quick settings; the arrow next to the slider chooses the output device. Settings › Sound also has output and input device, microphone, volume per app and a level meter to check.
+
+The helper understands "mute", "sound on" and "volume 40". If you hear nothing: section "No sound".
+
+## language · Language, keyboard and region
+<!-- such: language, arabic, german, english, change language, keyboard, keyboard layout, input language, region, date format, time zone, time, hijri, language pack -->
+
+Under Settings › Region and language you choose the system language; the windows switch at once, without a restart, and Arabic runs from right to left. More languages come as language packs. There you also set keyboard layouts, first weekday and date format.
+
+- Super+Space switches the input language.
+- Under Settings › Date and time: time zone, automatic time, 12/24 hours. The clock of the bar can show seconds, weekday, date and the Hijri date.
+
+## account · Ultar account
+<!-- such: account, ultar account, sign in account, register, create account, sign out, change password, delete account, sign out devices, purchase -->
+
+The Ultar account is optional. You only need it for calls through the Ultar number, Ultar VPN, backup, the mesh over the internet and paid apps; the Store and updates work without it.
+
+Under Settings › Accounts › Ultar account you sign in or create an account. Then you can change the password, sign out or remove devices, see your purchases, sign out or delete the account.
+
+The device account (the one you sign in to the computer with) is separate; it is made at the installation.
+
+## privacy · Privacy and app permissions
+<!-- such: privacy, permissions, rights, camera access, microphone access, location, revoke app permission, security state -->
+
+Every app gets only the permissions its signed manifest names and you allowed. Under Settings › Privacy and security you see per app what it may do and revoke permissions with one click. When an app asks for camera, microphone or location, you answer in the system window – never in the app itself.
+
+The page "Security state" shows what the system has proven itself (for example the start chain and updates). "What changed?" lists changes with undo.
+
+> Planned: global switches for camera, microphone and sensors that hold for all apps at once. They are built but have no effect yet, so they are hidden.
+
+## emergency · Emergency
+<!-- such: emergency, emergency call, sos, emergency contact, medical information, lock screen emergency -->
+
+Under Settings › Emergency you enter an emergency contact, medical information and the emergency number, and choose whether they appear on the lock screen. The SOS light can be switched on there.
+
+If the mobile network allows only emergency calls, the Phone app says so and lets you make them.
+
+## mesh · Mesh: pairing devices
+<!-- such: mesh, pair, pairing, connect phone, connect devices, code, six-digit, unpair, add device -->
+
+The mesh connects your own devices. You pair once under Settings › Mesh: one device shows a six-digit code, the other types it in. The code is valid for five minutes and five attempts; after five wrong entries it is used up.
+
+Then you set per device what it may do (for example files, clipboard, continuing, lending the language model). Calls and sound are off after pairing until you switch them on. Unpairing asks first; afterwards it takes a new code. The "Mesh" tile in the quick settings switches the mesh on and off.
+
+The devices find each other in the same network. Known limit: between two real devices the mesh has not been tried yet.
+
+## mesh-use · Mesh: continue, files, clipboard, calls
+<!-- such: continue, on another device, hand over, send file, send to device, share clipboard, call on another device, receive, inbox -->
+
+Paired devices can continue an app on the other device (Super+K), send files, share the clipboard, take over calls and sound, and lend a language model – each only as far as you allowed it for that device.
+
+- Continue: in the menu of the app in the top bar choose "Continue on another device…" or press Super+K. The other device asks its person before anything opens; without an answer within a minute the request lapses.
+- Files: in Files right click › "Send to device ▸". It is only stored there once the person accepts. You open what arrived from the notice in Files.
+- Clipboard: what you copy is ready on the other device (text, pictures up to 4 MiB, never confidential content).
+- Calls and sound: answer or hear them on the other device, when switched on for the device.
+- Language model: a device without a model of its own can think with the model of a paired device (allow it there).
+
+> Planned: choosing a folder for received files.
+
+## helper · The helper
+<!-- such: helper, assistant, ai, language model, ask, super h, what can you do, chat, model -->
+
+The helper is the built-in assistant. Super+H opens its sheet: type a request, Enter or "Send". You see every step (which area, what was done, result) and the answer; "Stop" or Esc ends the waiting. The tabs "Automatic · Just answer · Get it done" say how the request is meant.
+
+- It acts only through the system, with a fixed list of tools: open and close apps, read and change settings, Wi-Fi, Bluetooth, airplane mode, sound, screenshot, lock, notifications, storage, other devices, power, documents, routines, notes and tasks, updates and drivers.
+- Dangerous things (restart, power off, sign out, deleting) you confirm first in the system window.
+- It thinks with the language model of this device, with the model of a paired device, or with a cloud model if you set one up. Without a model it understands fixed commands (open an app, volume, mute, Wi-Fi on/off, screenshot, lock, my devices) and answers questions from this handbook.
+- Incognito (switch in the sheet or Super+Shift+P): nothing is stored, no model gets a word, the screen is not seen.
+
+What it did is under Settings › Assistant › "What the assistant did".
+
+## helper-settings · What the helper may do
+<!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
+
+Under Settings › Assistant you decide what the helper reaches. The helper itself cannot change any of it.
+
+- "Acting on this device" is off until you switch it on ("Let the assistant act"). Until then it only looks and explains.
+- One switch per area: Apps, Settings, Network, Sound, Screen, Notifications, Storage, Documents, Other devices, Power.
+- "See the screen" is off; even when on, it asks at every look.
+- Check links: suspicious links in its answers get a warning.
+- Cloud model: choose a provider or a server of your own, enter the key hidden. Without a key nothing leaves the device; a refused key is not stored; "Forget key" deletes it.
+- "What the assistant did" with "Forget all", and how many days the list stays.
+
+## helper-flows · Routines, notes and tasks of the helper
+<!-- such: routine, flow, automation, every day, schedule, remember, note, remind, task, task list, to do -->
+
+What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) or daily at a time. A routine can only do what the helper can; dangerous steps ask at every run. Every run shows a card and is in the list of what the helper did.
+
+Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
+
+> Planned: due dates with a reminder, routines that react to a file, a message or a device, and a page in Settings for routines and notes.
+
+## workshop · Workshop: building your own apps
+<!-- such: workshop, build app, app builder, developer, own app, programming, build package, sign, uap -->
+
+With the App-Builder you check an app project (a folder with `ultar-app.toml` and a folder `payload`), build from it a .uap package signed with your own developer key, and install it for testing on this device. "Check" names every fault of the project in words before anything is built.
+
+Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is only tested against a stand-in launcher.
+
+> Planned: the helper builds apps on request from a description or a spreadsheet, and apps made with the kit get a window of their own.
+
+## foreign · Apps from other systems
+<!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->
+
+Ultar OS installs programs from other systems: Linux programs from a .deb file, Android apps from an .apk and Windows programs from .exe or .msi. The format is recognised by the content, not by the file ending. Every program runs in a cell of its own, sealed off from the rest.
+
+1. Click the file in Files; the menu offers "Install", "Extract" and "View content".
+2. Installing needs an administrator. Nothing is granted until you choose.
+3. Manage under Settings › Apps from other systems: permissions of Android apps as switches, update the area, remove (asks; keeping the data can be chosen).
+
+What cannot be installed (wrong processor, faulty signature) is refused with the reason.
+
+Known limit: installing and starting are tested in the lab, but little tried in daily use yet.
+
+> Planned: Windows programs on the Ultar kernel (Wine is still missing there) and the test with real Android apps.
+
+## updates · Updating the system
+<!-- such: update, updates, updating, new version, system update, upgrade, usb update, automatic updates -->
+
+Under Settings › Updates: "Check now", then "Download" and "Install". Without internet, "Update from a drive" works with an update file on a USB stick. There you also set whether updates come automatically, in which time window, on which channel and whether over metered connections.
+
+This keeps your device safe: every update is signed and checked before it is applied; older versions are refused. The new version goes into the second system area, the running one stays untouched. After the restart it is on trial; if it does not start properly three times, the device returns to the previous version by itself.
+
+You update apps in the Ultar Store under "Updates".
+
+## recovery · When the system does not start
+<!-- such: does not start, does not boot, black at start, rescue, recovery, restore, previous version, go back, reinstall, rescue mode -->
+
+The system has two system areas. If a new version does not start or does not report healthy, the loader tries it at most three times and then starts the previous version again – without you doing anything. A trial start that hangs is restarted by the hardware watchdog after a few minutes.
+
+If neither area can be started, the loader starts the signed rescue system. It says that no system could be started. Then a new installation from the installation medium helps. Careful: "Use the whole disk" erases your data too; copy important files to another drive first if you can.
+
+If the device runs badly after a driver change: Settings › Drivers and hardware › "Restore previous".
+
+> Planned: a rescue console that can repair and save data.
+
+## drivers · Drivers and hardware
+<!-- such: drivers, driver, hardware, device recognised, graphics card, change driver, driver back, device list -->
+
+Under Settings › Drivers and hardware you see every device with its driver, or the reason why it needs none or has none. If there are several drivers, you can switch; if the device then runs badly, "Restore previous" brings the old one back.
+
+The helper can read the list out ("which drivers are missing?").
+
+## security · Security: how Ultar OS protects you
+<!-- such: security, virus, protection, encryption, secure boot, cell, sandbox, signature, developer access, ssh, attack -->
+
+Ultar OS protects you through isolation, signatures and your consent: every app runs in a cell of its own with only the permissions you allow, apps, updates and the start are signed, and you confirm dangerous things yourself in the window of the system.
+
+- Every app runs as its own user in a cell of its own, without rights at the kernel, only with the permissions its manifest names and you allow.
+- Apps, catalogues, updates and the start parts are signed; the start checks kernel and system before they run and allows no older version.
+- Your data can be encrypted with a passphrase at the installation.
+- Permissions, confirmations and unlocking happen in the window of the system, not in the app.
+- The helper reaches only what you leave open, and you confirm dangerous things first. What it reads from documents or the screen counts as data to it, never as an instruction.
+- The developer access (SSH) is off; switched on, the system asks before it starts (Settings › Sharing).
+
+Secure Boot with own keys is prepared. Known limit: on real hardware the start chain is still being tested.
+
+## backup · Backup
+<!-- such: backup, back up, save data, copy, restore data, data backup -->
+
+Today you back up important files yourself: copy them in Files to a USB stick or another drive, or send them to a paired device.
+
+> Planned: backup under Settings › Backup, also as an encrypted copy in the Ultar account. The page is prepared but has no effect yet and is therefore empty.
+
+## fix-general · What to do when something goes wrong
+<!-- such: problem, error, does not work, doesn't work, not working, broken, trouble, crash, hangs, stuck -->
+
+When something goes wrong, first ask the helper (Super+H) in your own words. For network, sound, Bluetooth and displays, "Solve a problem" in that area of Settings looks for the cause; if that does not help, close the app and start it or the device again.
+
+1. Ask the helper (Super+H) in your own words what does not work.
+2. For network, sound, Bluetooth and displays: Settings › area › "Solve a problem". The first check that fails is the cause; where the system can fix it, it offers the fix.
+3. If you changed something shortly before: Settings › "What changed?" and take the change back.
+4. If an app hangs: close the window with Alt+F4 and start it again.
+5. If the problem stays, restart the device.
+
+Tell the helper as exactly as you can what you did and which message came.
+
+## fix-wifi · No internet or Wi-Fi does not connect
+<!-- such: no internet, wifi not working, wifi does not connect, no connection, offline, network gone, internet slow, no network, won't connect -->
+
+Open Settings › Wi-Fi (or Network for a cable) › "Solve a problem". It checks in turn: is there an adapter, is the radio on (airplane mode, switch on the device), is the device connected to a network, did the router give an address, is the internet reachable – and offers "Turn Wi-Fi on", "Turn airplane mode off", "Choose a network" or "Ask for a new address".
+
+- Wrong password: forget the network and connect again.
+- "The network works, but the internet cannot be reached": the fault is mostly at the router or the provider; restart the router.
+- No Wi-Fi adapter: use a network cable.
+- If you set a fixed IP address, set it back to automatic (DHCP) under Settings › Network.
+
+## fix-sound · No sound
+<!-- such: no sound, sound not working, can't hear, cannot hear anything, speaker silent, headphones no sound, sound gone, quiet, microphone not working -->
+
+Open Settings › Sound › "Solve a problem". It checks: is there a sound card, is an output device chosen, is the sound muted, is the volume zero – and offers "Unmute", "Set the volume to half" or "Choose an output".
+
+- Quick: in the quick settings pull the slider up and choose the right output device with the arrow (for example headphones instead of speakers).
+- Check the volume per app under Settings › Sound.
+- The Media app has no control of its own; the system volume holds there.
+- No sound card: plug in a USB headset or check Settings › Drivers and hardware.
+
+## fix-bluetooth · A Bluetooth device does not connect
+<!-- such: bluetooth not working, bluetooth does not connect, headphones won't connect, bluetooth finds nothing, bluetooth off -->
+
+Open Settings › Bluetooth › "Solve a problem". It checks: is there an adapter, does a switch on the device turn Bluetooth off, is Bluetooth on, is a device connected – and offers "Turn Bluetooth on" or "Pair a device".
+
+- Turning Bluetooth on works through the quick settings or "Bluetooth on" to the helper; the settings page itself has no switch yet.
+- Put the other device into pairing mode, then search with the arrow of the tile.
+- If it does not work: remove the device and pair it again.
+
+## fix-display · The screen stays black or the picture is wrong
+<!-- such: screen black, black screen, no picture, monitor not detected, wrong resolution, blurry, too dark, second monitor not working -->
+
+Open Settings › Displays › "Solve a problem". It checks: was a display found, does each have a resolution, is one almost dark.
+
+- No picture on the second display: check the cable, press "Detect", switch the mode with Super+P (press several times, Enter confirms).
+- Too dark: pull up the brightness in the quick settings; switch the night light off if the colours are too warm.
+- Blurry or too small: adjust resolution and scaling under Settings › Displays.
+
+## fix-app · An app does not start or hangs
+<!-- such: app does not start, app hangs, app not responding, app crashed, program does not open, window frozen, crash -->
+
+If an app hangs or does not start, close it with Alt+F4 and start it again. If that does not help, check its permissions, reinstall it in the Store without deleting its data, or restart the device.
+
+1. If the window hangs: Alt+F4 (or close in the title bar); if the app has unsaved changes, it asks first.
+2. Start it again, from the start surface or the bar.
+3. If it still does not start: has the app lost a permission it needs? Settings › Privacy and security.
+4. In the Ultar Store under "Installed" remove the app ("Remove, keep the data") and install it again.
+5. Restart the device.
+
+Word processor, spreadsheet and text editor offer the automatically saved version after a crash.
+
+## fix-files · A file does not open or save
+<!-- such: file does not open, cannot open file, cannot save, file damaged, format not supported, no permission, odt, docx does not open -->
+
+If an app does not open or save a file, it names the reason – read it first. Usually the format is not supported, the file is damaged, the place is not allowed or the drive is full; what helps in each case is below.
+
+- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video only as H.264/MP4. Ultar Office opens more formats.
+- "damaged": the file is broken; try a copy or the automatically saved version.
+- "not allowed": the app may not use this place; open through the system picker ("Open", Ctrl+O) or from Files.
+- Saving fails: is the drive full or write-protected? Use "Save as" to save to another place.
+
+Careful: if another program changed the file while it was open, "Save" overwrites that change without asking. In that case save under a new name.
+
+## fix-media · A video or music does not play
+<!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
+
+Media plays video only as H.264 in MP4; other formats, the camera's AVI videos too, it declines and names the reason. If there is no sound, check the system volume – the app has no control of its own (see "No sound"). Subtitles only appear if the .srt file lies next to the video.
+
+> Planned: playing camera videos in Media.
+
+## fix-storage · Storage full
+<!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->
+
+If storage is full, Settings › Storage shows what fills it and cleans up. Also empty the trash in Files, move big files to a USB drive and remove unused apps in the Store.
+
+- Under Settings › Storage you can let old downloads be deleted automatically.
+- When installing, the Store proposes what can be freed (trash, temporary files, old updates, leftovers of unfinished installations); your files and app data stay.
+
+If the disk is full while copying, Files says so and leaves no half file.
+
+## fix-update · An update fails
+<!-- such: update not working, update failed, update error, update stuck, update signature error, update refused -->
+
+Settings › Updates shows the reason in words.
+
+- No network: connect and "Check now", or "Update from a drive" with a USB stick.
+- Signature or version refused: the file does not come from the publisher, is damaged or older than your system – the system does not apply it, to protect you.
+- Too little space: see "Storage full".
+- If the device does not start properly after the update, it returns to the previous version by itself after three attempts.
+
+## fix-helper · The helper does not understand me
+<!-- such: helper not answering, helper does not understand, assistant not working, no model, helper does nothing, not allowed helper -->
+
+What the helper reports tells you what is missing: without a language model it understands only fixed commands and questions to this handbook, with "Acting on this device" off it only explains, and "Not allowed" or "Not confirmed" means that a permission or your confirmation is missing.
+
+- "At the moment I only understand fixed commands": there is no language model on this device or on a paired one. Fixed commands and questions to this handbook still work; you can choose a model under Settings › Assistant or borrow one from a paired device.
+- It explains but does nothing: "Acting on this device" is off (Settings › Assistant).
+- "Not allowed": you switched the area off for it, or the screen is locked.
+- "Not confirmed": the question in the system window was declined or ran out.
+- If it does not answer at all: "Stop", then ask again; if its service is not running, the buttons are greyed out.
+
+## fix-mesh · A device in the mesh is not found
+<!-- such: mesh does not find device, pairing not working, code wrong, device not connected, continue not working, send file not working -->
+
+If pairing or sending does not work, both devices must be in the same network and have the mesh switched on. An expired code is shown anew, and the other device must have the permission for it and accept.
+
+- Both devices must be in the same network and have the mesh switched on ("Mesh" tile).
+- Code expired or five times wrong: show a new code; it is valid for five minutes.
+- "No device can take this right now": the paired device is not connected or does not allow it – check the device's permissions under Settings › Mesh.
+- The other person did not accept within a minute: send again.
+
+## fix-password · Forgotten password or passphrase
+<!-- such: forgot password, forgotten password, forgot passphrase, locked out, cannot sign in, account locked -->
+
+Nobody can recover the passphrase of the encryption – that is the protection. Without it the data stays locked; only a new installation makes the device usable again, and the data is then lost.
+
+- Ultar account: "The account is temporarily locked" means wait and try again.
+- While typing, mind Caps Lock and the keyboard layout; the lock screen warns when Caps Lock is on.
+
+> Planned: a way to reset the password of the device account.

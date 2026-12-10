@@ -134,6 +134,43 @@ pub const HOW: [&str; 9] = [
     "was ",
     "hilfe",
 ];
+/// Words that tell of a problem: such a request is answered from the handbook.
+pub const PROBLEM: [&str; 34] = [
+    "لا ",
+    "لم ",
+    "مشكلة",
+    "خطأ",
+    "عطل",
+    "لماذا",
+    "أين",
+    "اين",
+    "توقف",
+    " not ",
+    "n't",
+    "error",
+    "problem",
+    "broken",
+    "why",
+    "where",
+    "fails",
+    "failed",
+    "cannot",
+    " nicht",
+    " kein",
+    "fehler",
+    "kaputt",
+    "hängt",
+    "warum",
+    " wo ",
+    "geht nicht",
+    "vergessen",
+    " voll",
+    "forgot",
+    " full",
+    "نسيت",
+    "فشل",
+    "ممتلئ",
+];
 /// Help topics by the words people use for them: `(words, topic)`. The first match counts.
 pub const HELP_TOPICS: [(&[&str], &str); 8] = [
     (
@@ -178,3 +215,6 @@ pub const HELP_TOPICS: [(&[&str], &str); 8] = [
         "helper",
     ),
 ];
+
+/// The words of the handbook search.
+pub mod manual;

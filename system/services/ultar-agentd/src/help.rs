@@ -32,6 +32,23 @@ pub fn text(topic: &str) -> Option<&'static str> {
     line.strip_prefix(" = ")
 }
 
+/// Whether `request` asks something or tells of a problem (a question word, a question
+/// mark, a word like "not working"): only then does the smallest help look in the handbook.
+pub fn is_question(request: &str) -> bool {
+    let text = format!(" {} ", request.to_lowercase());
+    text.contains('?')
+        || text.contains('؟')
+        || msg::HOW.iter().any(|w| text.contains(w))
+        || msg::PROBLEM.iter().any(|w| text.contains(w))
+}
+
+/// Whether `request` tells of a problem or asks why or where (`msg::PROBLEM`): such a
+/// request is answered, never carried out as a fixed command.
+pub fn tells_of_a_problem(request: &str) -> bool {
+    let text = format!(" {} ", request.to_lowercase());
+    msg::PROBLEM.iter().any(|w| text.contains(w))
+}
+
 /// The topic a question is about: it asks "how" or for help, and names the topic.
 pub fn topic_of(request: &str) -> Option<&'static str> {
     let text = format!(" {} ", request.to_lowercase());

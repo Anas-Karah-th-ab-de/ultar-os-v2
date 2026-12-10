@@ -143,7 +143,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Fremd-Apps | `ultar-foreign.md` |
 | Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
-| Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md` |
+| Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
 
 ## Außerhalb von `docs/`
 
@@ -155,6 +155,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | `server/ultraos-server/API.md`, `DEPLOY.md`, `server/ultar-signd/SIGNING.md` | Konto-/Store-Server und Signierdienst |
 | `devices/beelink-gti15/hardware.md`, `devices/thinkpad-p1-gen3/hardware.md` | Hardware der Testrechner |
 | `tools/*/README.md`, `tools/*/LIESMICH.md` | je Werkzeug |
+| `rootfs/usr/share/ultar/handbuch/{de,en,ar}.md` | Handbuch für Nutzer (je Sprache eine Datei, im Abbild unter `/usr/share/ultar/handbuch/`); der Helfer sucht darin und antwortet daraus (`integration/ultar-agentd.md`, „Handbuch“) |
 
 ## Nicht der Stand von v2
 

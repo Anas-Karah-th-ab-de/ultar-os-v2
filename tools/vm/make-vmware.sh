@@ -187,10 +187,11 @@ cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
 [ -x "$BIN/ultar-sound" ] && cp "$BIN/ultar-sound" "$R/usr/lib/ultar/foreign/ultar-sound"
 for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
 cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
-# the models of the text recognition and the shipped theme packs
+# the models of the text recognition, the shipped theme packs and the handbook (de/en/ar; the
+# helper has it built in, docs/integration/ultar-agentd.md "Handbuch")
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
-cp -r rootfs/usr/share/ultar/themes "$R/usr/share/ultar/"
+cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/share/ultar/"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
@@ -225,21 +226,6 @@ for entry in "${app_list[@]}"; do
   id=${entry%%:*}; rest=${entry#*:}; prog=${rest%%:*}; args=${rest#*:}
   # its manifest: what it declares and opens, from its own apps/<crate>/ultar-app.toml (system-apps.sh)
   system_app_manifest "$id" "$prog" "$args" "$APP_VERSION" >"$W/apps/$id.toml"
-id = "$id"
-version = "$APP_VERSION"
-publisher = "km-code-craft"
-kind = "native"
-name = "app.$id.name"
-exec = "/usr/bin/$prog"
-args = [$args]
-
-$open
-[permissions]
-$perms
-
-[limits]
-memory_mb = 384
-MANIFEST
   "$TOOL_BIN/upkg-sign" "$W/apps/$id.toml" "$W/apps/payload" "$R/usr/lib/ultar/apps/$id.uap" "$KEY" >/dev/null \
     || fail "package $id"
   cat >"$R/etc/ultar/services/app-$id.toml" <<SERVICE

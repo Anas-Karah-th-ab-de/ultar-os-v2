@@ -44,7 +44,10 @@ pub fn system_prompt(limits: &Limits) -> String {
          To do or change something on this device, use the tool. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
-         Never invent a tool. If you cannot help, say so.\n\
+         Never invent a tool. If you cannot help, say so. \
+         A question how to use this system or about a problem with it: use help with the \
+         person's words, answer from the section it returns and name that section; what it \
+         marks as planned is not available yet.\n\
          Examples: mute the sound -> {\"tool\":\"mute\",\"args\":{\"on\":\"true\"}} ; \
          how much battery is left -> {\"tool\":\"battery\",\"args\":{}} ; \
          thank you -> {\"say\":\"You are welcome.\"}\n",

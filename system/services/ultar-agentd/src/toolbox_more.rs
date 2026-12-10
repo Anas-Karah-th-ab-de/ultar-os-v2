@@ -2,6 +2,7 @@
 //! screen, sleep, and the help topics.
 
 use crate::help;
+use crate::manual;
 use crate::toolbox::{done, flag, BusTools, BAD, CALL_TIME};
 use crate::tools::Outcome;
 use ultar_bus::messages::agent::StepOutcome;
@@ -151,10 +152,27 @@ impl BusTools<'_> {
         done(reply.is_ok_and(|r| r.outcome == ActionOutcome::Done), "")
     }
 
+    /// The handbook's section for `topic` (the person's question or a section id); the
+    /// short texts of the smallest help where the handbook has nothing.
     pub(crate) fn help(topic: &str) -> Outcome {
+        if let Some(text) = manual::for_model(topic) {
+            return done(true, &text);
+        }
         match help::text(topic) {
             Some(text) => done(true, text),
-            None => done(false, &format!("topics: {}", help::TOPICS.join(", "))),
+            None => {
+                let sections: Vec<String> = manual::contents("en")
+                    .into_iter()
+                    .map(|(id, title)| format!("{id} ({title})"))
+                    .collect();
+                done(
+                    false,
+                    &format!(
+                        "nothing in the handbook fits; ask with other words or name a section: {}",
+                        sections.join(", ")
+                    ),
+                )
+            }
         }
     }
 }

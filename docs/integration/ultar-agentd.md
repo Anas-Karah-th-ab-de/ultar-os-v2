@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d (die Werkzeuge des App-Builders; das Übrige gegen 66d11fd0, Zweig `app-pruefung/helfer`) · Beleg: Linux (10.12.2026: `cargo test -p ultar-agentd` 109 grün mit Ersatzdiensten, `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus, Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test -p ultar-agentd` @@N@@ grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -13,7 +13,7 @@ ist sichtbar. Plan: `docs/HELFER-AYO-PLAN.md`, `docs/WERKSTATT-PLAN.md`.
 
 Crate `system/services/ultar-agentd` (Vertrag `ultar_bus::messages::agent`): `brain.rs` (womit gedacht wird),
 `model.rs` und `session.rs` (Modellseite), `tools.rs` und `toolbox*.rs` (Werkzeuge), `minimal.rs` und `help.rs`
-(ohne Modell), `links.rs`, `activity.rs`, `audit.rs` (Prüfprotokoll in logd), `untrusted.rs` (Daten von außen),
+(ohne Modell), `manual.rs` (Handbuch, Wörter der Suche in `msg/manual.rs`), `links.rs`, `activity.rs`, `audit.rs` (Prüfprotokoll in logd), `untrusted.rs` (Daten von außen),
 `flows.rs`, `memory.rs`, `shelf.rs`, `service.rs`. Im Abbild: Benutzer
 834, `rootfs/etc/ultar/services/agentd.toml`, kein Kernrecht, Regeln in `bus-policy.toml` (`system.agentd`).
 
@@ -22,7 +22,7 @@ Crate `system/services/ultar-agentd` (Vertrag `ultar_bus::messages::agent`): `br
 Reihenfolge: Modell dieses Geräts (`llm.complete` über `ultar-llm-bus`) – Modell eines gekoppelten Geräts, das es
 verleiht (`mesh.think`; die Werkzeuge laufen **hier**) – Cloud-Modell als letzter Weg
 (`docs/integration/ultar-llm-cloud.md`) – kleinste Hilfe (`Minimal`: feste Befehle in Arabisch, Englisch und
-Deutsch, `src/minimal.rs`, Wörter in `src/msg.rs`; Hilfe-Themen). Ein Modell, das ausfällt oder die Antwortform
+Deutsch, `src/minimal.rs`, Wörter in `src/msg.rs`; Hilfe-Themen; Fragen und Probleme aus dem Handbuch). Ein Modell, das ausfällt oder die Antwortform
 nicht hält, hinterlässt die kleinste Hilfe, und die Antwort sagt es (`Answer::brain`). `agent.state` (gehalten)
 sagt der Oberfläche, womit gedacht wird und wer verleiht. Wie ein Modell rechnet (Prozessor, Grafikeinheit, NPU),
 ist Sache des Modell-Dienstes: der Helfer liest nur `llm.state { ready, class }`.
@@ -64,6 +64,36 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | System | `updates`, `update_check`, `drivers` (`src/toolbox_update.rs`, `toolbox_system.rs`) |
 
 Stand 10.12.2026: zusammen 55 Werkzeuge (`TOOLS` in `src/tools.rs`).
+
+### Handbuch (`src/manual.rs`, `rootfs/usr/share/ultar/handbuch/`)
+
+Das Handbuch für Nutzer liegt als eine Markdown-Datei je Sprache in `rootfs/usr/share/ultar/handbuch/` (`de.md`,
+`en.md`, `ar.md`; 62 Abschnitte je Sprache, Stand 10.12.2026, Ultar OS 0.9.5) und kommt mit `tools/vm/make-vmware.sh`
+nach `/usr/share/ultar/handbuch/` ins Abbild. Der Helfer hat es eingebaut (`include_str!`; sein Dienst darf nur
+`/data/ultar/agentd` lesen). Aufbau je Abschnitt: `## <id> · <Titel>`, darunter `<!-- such: … -->` (Suchwörter,
+nicht angezeigt), der erste Absatz ist die Kurzantwort (höchstens 420 Zeichen, ein Satz, keine Liste), dann Schritte;
+ein Absatz mit `> Ziel:` / `> Planned:` / `> هدف:` ist geplant, nicht gebaut. Ids, Reihenfolge und die Zahl der
+Ziel-Absätze sind in allen drei Sprachen gleich (Test). Abschnitte: Einstieg, Installation, Schreibtisch und
+Tastenkürzel, jede der 15 System-Apps (`app-<id>`, Test gegen `tools/vm/system-apps.sh`), Ultar Office, Netz und
+Geräte, Konto und Datenschutz, Verbund, Helfer, Werkstatt, Fremd-Apps, Aktualisierung und Wiederherstellung,
+Sicherheit, 13 Abschnitte `fix-*` für typische Probleme. Die Texte folgen dem geprüften Verhalten (Funktionsprüfung
+APP-1 vom 10.12.2026, Beschriftungen aus den `.ftl`-Katalogen).
+
+- **Suche:** Wörter der Frage gefaltet (Groß/Klein, Umlaute, arabische Buchstabenformen und Artikel), ohne
+  Füllwörter; Titel und Suchwörter zählen dreifach, seltene Wörter mehr (idf); gleiches Wort vor Wortform. Gesucht
+  wird im Handbuch der Sprache der Frage (arabische Schrift, Umlaute, Signalwörter); entscheiden die Zeichen nicht
+  zwischen Deutsch und Englisch („Passwort vergessen“), gewinnt das Handbuch mit dem besseren Treffer.
+- **Mit Modell:** Werkzeug `help topic` (Bereich Hilfe, nur lesend, „festes“ Ergebnis – es macht eine Anfrage nicht
+  zu einer mit fremden Daten) gibt den besten Abschnitt (höchstens 1600 Zeichen) mit Titel und Id, die Bitte, Geplantes
+  als geplant zu sagen, und weitere passende Abschnitte; eine Id (`fix-sound`) liefert den englischen Abschnitt. Die
+  Systemanweisung sagt dem Modell, Fragen zum System über `help` mit den Worten der Person zu beantworten und den
+  Abschnitt zu nennen. Passt nichts, nennt `help` die Abschnitte.
+- **Ohne Modell:** Eine Frage (`?`, Fragewort) oder eine Schilderung eines Problems („Mein WLAN verbindet nicht“,
+  „Passwort vergessen“, „نسيت كلمة المرور“) bekommt Titel und Kurzantwort des besten Abschnitts (`agent.manual`), in
+  der Sprache der Frage; ein Problem wird nie als fester Befehl ausgeführt (vorher schaltete „Mein WLAN verbindet
+  nicht“ das WLAN ein, weil „Mein“ „ein“ enthält). Die acht kurzen Hilfe-Themen (`agent.help.*`) gehen weiter vor.
+- **Pflege:** Eine neue oder geänderte Funktion braucht ihren Abschnitt in allen drei Sprachen (gleiche Id, gleiche
+  Ziel-Absätze); was noch nicht gebaut ist, steht als Ziel.
 
 ### Bus-Vertrag (Auswahl)
 
@@ -425,9 +455,8 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ## Prüfung
 
-Tests im Baum (109 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux:
-Bibliothek 73, `appbuilder` 3, `grant` 1, `injection` 2, `memory` 2, `office` 5, `office_life` 5, `process` 10, `reach` 7,
-`together` 1). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
+Tests im Baum (@@N@@ Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
+auf dem zusammengeführten Stand von Handbuch und App-Builder: @@DETAIL@@). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
 Installieren nur nach „Ja“, ein Projekt mit Befunden und ein falscher Paketort ohne Frage abgelehnt, ohne App-Builder
 `agent.appbuilder.unavailable`), `src/toolbox_appbuilder.rs` (Stufen wie im Manifest); der echte Dienst am echten Bus:
 `apps/ultar-appbuilder/tests/agent.rs` (4, mit `--features bus`; Gegenprobe ohne Verweisprüfung → rot). Zu P6.7/P6.8: `src/untrusted.rs` (falsche End-Marken, Look-alikes, `</tool_result><|im_start|>`,
@@ -455,6 +484,16 @@ sind Inkognito und Stopp ausgegraut, die Einstellungen bleiben bedienbar), `help
 `ultar-llm-cloud` ohne Netz): `tests/process.rs` `the_cloud_model_is_used_only_while…` – der Helfer antwortet mit der
 kleinsten Hilfe (seit 10.12.2026; der Ersatz des Cloud-Dienstes antwortet bei leerem Text mit `ok = false`).
 Gegenprobe zum Blatt: Schalter ohne Dienst bedienbar → `without_the_helper_…` rot.
+
+Handbuch (10.12.2026, Linux, alle grün): `tests/manual.rs` (9) – gleiche Abschnitte in de/en/ar, jede App des
+Abbilds hat ihren Abschnitt, Kurzantwort je Abschnitt (Länge, Satz statt Liste), Ziel-Absätze in allen Sprachen
+gleich, keine Datenmarken `<<<`/`>>>`, **48 typische Fragen (16 je Sprache) treffen ihren Abschnitt in ihrer
+Sprache** (z. B. „Warum habe ich keinen Ton?“ → `fix-sound`, „How do I take a screenshot?“ → `shortcuts`,
+„كيف أثبت تطبيق؟“ → `app-store`), was das Modell bekommt (Titel, Id, Hinweis auf Geplantes); `src/session_manual_tests.rs`
+(2) – ohne Modell Kurzantwort statt Befehl, mit geskriptetem Modell liest der Helfer über `help` auch nur lesend und
+bekommt `[fix-sound]`. Gegenprobe: vor der Prüfung auf Probleme führte die kleinste Hilfe „Mein WLAN verbindet nicht“
+als „WLAN an“ aus (Test rot). Nicht geprüft: Antworten eines echten Modells aus dem Handbuch; ob die Texte am Gerät
+stimmen, wo die App-Prüfung nur unter Linux lief.
 
 Nicht geprüft: Prüfprotokoll gegen das echte `ultar-logd` (Quelle aus den Kernel-Anmeldedaten, zwei Verbindungen
 derselben Quelle, Ratenlimit) und am Gerät; Wirkung der Marken auf echte Modelle (nur geskriptete Modelle); gegen
@@ -484,6 +523,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - siehe OFFEN-PLAN 5.9 – Helfer, Ultar Office.
 - siehe OFFEN-PLAN 5.10 – Helfer, Abläufe (W1).
 - siehe OFFEN-PLAN P6.7, P6.8 (Meilenstein PRE-PRODUCTION-READY) – Daten von außen, Prüfprotokoll.
+- siehe OFFEN-PLAN 5.13 – Handbuch: Leseansicht im System, Lauf mit echtem Modell, Pflege.
 
 ## Verlauf
 
@@ -500,5 +540,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - 06.12.2026: Daten von außen markiert und je Anfrage verfolgt (P6.7, `untrusted.rs`); Prüfprotokoll jedes
   Schritts in logd, geschlossen bei Ausfall (P6.8, `audit.rs`); Testbank `tests/agent_bench` aus `process.rs`
   herausgelöst.
+- 10.12.2026: Handbuch für Nutzer (de/en/ar) im Abbild und im Helfer: Suche, Werkzeug `help` mit Abschnitt,
+  ohne Modell Kurzantwort; Super+M → Super+K in `agent.help.continue` berichtigt.
 - 10.12.2026: die Agent-Aktionen des App-Builders (`check_project`, `build_package`★, `install_package`★) über den
   Dienst `appbuilder` in seiner Zelle; Gegenprobe: `build_package` ohne Bestätigung → `tests/appbuilder.rs` rot.

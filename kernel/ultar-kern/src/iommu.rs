@@ -29,8 +29,10 @@ mod dma;
 mod dmar;
 mod domains;
 mod fault;
+pub mod ir;
+mod qi;
 mod tables;
-pub use dma::{attach, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
+pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
@@ -57,13 +59,35 @@ static ON: AtomicBool = AtomicBool::new(false);
 static ROOT: AtomicU64 = AtomicU64::new(0);
 /// The outcome of `init` as [`State`] (see there); read by the driver binding and `sicherheit`.
 static STATE: AtomicU8 = AtomicU8::new(State::NoVtd as u8);
+/// The owner's choice for machines without VT-d (`\ultar\dma-schutz`, [`ultar_iommu::policy`]).
+static CHOICE: AtomicU8 = AtomicU8::new(0);
+
+/// Firmware phase, before any driver: the owner's choice for a machine without VT-d. A missing or
+/// unreadable file leaves the default (locked on real hardware).
+///
+/// # Safety
+/// Only in the firmware phase, with the `image`/`st` the firmware passed.
+// SAFETY: (for the checker) the caller guarantees the firmware phase.
+pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) {
+    let mut buf = [0u8; 32];
+    // SAFETY: firmware phase (caller), buffer valid for the call.
+    if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, ultar_iommu::policy::FILE, &mut buf) } {
+        CHOICE.store(ultar_iommu::policy::Choice::parse(&buf[..n.min(buf.len())]).as_u8(), Ordering::Relaxed);
+    }
+}
+
+fn choice() -> ultar_iommu::policy::Choice {
+    ultar_iommu::policy::Choice::from_u8(CHOICE.load(Ordering::Relaxed))
+}
 
 /// What the kernel knows about DMA protection after [`init`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum State {
-    /// The machine reports no VT-d (no DMAR, no unit): nothing to switch on. Drivers run
-    /// unprotected, and `sicherheit` says so.
+    /// The machine reports no VT-d (no DMAR, no unit): nothing to switch on. On real hardware
+    /// **fail-closed**: no PCI driver binds unless the owner allowed it in `\ultar\dma-schutz`;
+    /// inside a virtual machine drivers bind (the hypervisor sees all memory anyway), see
+    /// [`ultar_iommu::policy`].
     NoVtd = 0,
     /// Switched off on request of a remote test (`noiommu`).
     Off = 1,
@@ -164,6 +188,28 @@ fn wr64(base: u64, off: u64, v: u64) {
     unsafe { core::ptr::write_volatile((base + off) as *mut u64, v) }
 }
 
+/// Writes GCMD with `set` on and `clear` off, keeping the persistent bits that are on now
+/// (translation, queued invalidation, interrupt remapping): see [`ultar_iommu::gcmd`].
+fn gcmd(base: u64, set: u32, clear: u32) {
+    wr32(base, GCMD, ultar_iommu::gcmd::value(rd32(base, GSTS), set, clear));
+}
+
+/// Writes the cache lines of `[addr, addr + len)` back where a unit does not snoop (ECAP.C = 0 on
+/// some unit): tables and queues the units read from memory.
+fn flush_range(addr: u64, len: u64) {
+    if !FLUSH.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut a = addr & !63;
+    while a < addr + len {
+        // SAFETY: writes the cache line of a mapped kernel page back; no other effect.
+        unsafe { core::arch::asm!("clflush [{0}]", in(reg) a) };
+        a += 64;
+    }
+    // SAFETY: orders the write-backs before what follows; no other effect.
+    unsafe { core::arch::asm!("mfence") };
+}
+
 fn zero_page() -> Option<u64> {
     let p = crate::mem::alloc_page_kernel()?;
     // SAFETY: frisch zugeteilte, identisch abgebildete Seite; auf null setzen vor Gebrauch.
@@ -222,6 +268,35 @@ fn warte(base: u64, bit: u32) -> bool {
     false
 }
 
+/// Kontext-Zwischenspeicher und IOTLB einer Einheit global leeren; eine Einheit, die das nicht
+/// bestätigt (Zeitüberschreitung, Granularität 00, Fehler der Warteschlange), bleibt aus – fail-closed
+/// wie bei PMEN. Über die Warteschlange, wenn die Einheit sie anbietet (ab Version 6 der einzige Weg).
+fn invalidate_all(base: u64) -> Result<(), &'static str> {
+    let cap = rd64(base, CAP);
+    if qi::enable(base)? {
+        let batch = [
+            ultar_iommu::qi::context_global(),
+            ultar_iommu::qi::iotlb_global(cap & (1 << 55) != 0, cap & (1 << 54) != 0),
+        ];
+        qi::submit(base, &batch)
+            .unwrap_or(Err(ultar_iommu::inval::Unconfirmed::Ignored))
+            .map_err(|_| "global invalidation through the queue not confirmed")?;
+    } else if !ultar_iommu::qi::has_register_invalidation(rd32(base, VER)) {
+        return Err("no queued invalidation (ECAP.QI) and no register invalidation (VT-d version 6 or later)");
+    } else {
+        use ultar_iommu::inval;
+        let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
+            inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
+        };
+        wr64(base, CCMD, inval::context_global());
+        poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
+        let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
+        wr64(base, iro + 8, inval::iotlb_global());
+        poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+    }
+    Ok(())
+}
+
 /// Eine VT-d-Einheit einschalten: Wurzeltabelle setzen, Zwischenspeicher leeren, Übersetzung an.
 fn enable_unit(base: u64) -> Result<(), &'static str> {
     let root = ROOT.load(Ordering::Relaxed);
@@ -236,7 +311,7 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     }
     // write buffer flush where the unit needs it (CAP.RWBF)
     if rd64(base, CAP) & (1 << 4) != 0 {
-        wr32(base, GCMD, 1 << 27);
+        gcmd(base, 1 << 27, 0);
         let mut flushed = false;
         for _ in 0..100_000 {
             if rd32(base, GSTS) & (1 << 27) == 0 {
@@ -251,23 +326,13 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     }
     // Wurzeltabelle (Legacy-Format, nicht erweitert)
     wr64(base, RTADDR, root);
-    wr32(base, GCMD, SRTP);
+    gcmd(base, SRTP, 0);
     if !warte(base, RTPS) {
         return Err("root table not taken over");
     }
-    // Kontext-Zwischenspeicher und IOTLB global leeren; eine Einheit, die das nicht bestätigt
-    // (Zeitüberschreitung oder Granularität 00), bleibt aus – fail-closed wie bei PMEN
-    use ultar_iommu::inval;
-    let poll = |off: u64, status: fn(u64) -> Option<Result<(), inval::Unconfirmed>>| {
-        inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
-    };
-    wr64(base, CCMD, inval::context_global());
-    poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
-    let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
-    wr64(base, iro + 8, inval::iotlb_global());
-    poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+    invalidate_all(base)?;
     // Übersetzung einschalten
-    wr32(base, GCMD, TE);
+    gcmd(base, TE, 0);
     if !warte(base, TES) {
         return Err("translation not enabled");
     }
@@ -312,13 +377,14 @@ fn print_units() {
     let units = UNITS.lock();
     for u in units.iter() {
         crate::kprintln!(
-            "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}",
+            "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}{}",
             u.base,
             rd64(u.base, CAP),
             rd64(u.base, ECAP),
             u.segment,
             u.scopes.len(),
             if u.include_all { " +all" } else { "" },
+            if qi::on(u.base) { " queued-invalidation" } else { "" },
             if u.on { "" } else { " OFF" }
         );
     }
@@ -387,6 +453,7 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let (ok, state) = switch_on(&bases);
     let on: alloc::vec::Vec<u64> = UNITS.lock().iter().filter(|u| u.on).map(|u| u.base).collect();
     fault::arm(&on);
+    ir::enable(&on);
     print_units();
     print_domains(own, edges, &ranges);
     let ver = rd32(bases[0], VER);
@@ -422,12 +489,14 @@ pub fn state() -> State {
 }
 
 /// Why the device `bus:dev.func` must not get a driver (its DMA would run unprotected although the
-/// machine has VT-d), or `None` when it may bind. Fail-closed: with VT-d present, a device binds
-/// only when the unit that translates it is on. Without VT-d (or off for a test) nothing is locked
-/// – the machine has no protection to lose, and `sicherheit` reports that.
+/// machine has VT-d, or would reach all memory on real hardware without VT-d), or `None` when it
+/// may bind. Fail-closed: with VT-d present, a device binds only when the unit that translates it
+/// is on. Without VT-d, [`ultar_iommu::policy::without_iommu`] decides (locked on real hardware
+/// unless the owner allowed it; bound in a virtual machine). Off for a remote test: nothing locked.
 pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
     match state() {
-        State::NoVtd | State::Off => None,
+        State::Off => None,
+        State::NoVtd => ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor),
         State::Failed => Some("DMA protection could not be set up although the machine has VT-d (locked, fail-closed)"),
         State::Partial | State::Complete => {
             let units = UNITS.lock();
@@ -440,10 +509,33 @@ pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
     }
 }
 
+/// A device [`dma_blocked`] locked may still master the bus because the firmware switched it on
+/// (it read the start disk, the USB keyboard): bus mastering off, so the lock also holds where no
+/// unit translates (no VT-d, or a unit that stayed off). Two classes keep it: host bridges, which
+/// issue no DMA of their own, and display controllers, whose firmware scanout shows the start
+/// picture (the framebuffer the firmware set up, read by the display engine).
+pub fn quiet_locked(d: &crate::pci::PciDev) {
+    if d.class == 0x03 || (d.class == 0x06 && d.subclass == 0x00) {
+        return;
+    }
+    let cmd = d.r32(0x04) & 0xffff;
+    if cmd & (1 << 2) == 0 {
+        return;
+    }
+    // the upper half is the status register (write 1 to clear): write zeroes there
+    d.w32(0x04, cmd & !(1 << 2));
+    let now = d.r32(0x04) & 0xffff;
+    crate::kprintln!("[iommu] {}: locked, bus mastering the firmware left on is off (command {cmd:#x} -> {now:#x})", d.id());
+}
+
 /// One line for `sicherheit`: how far the DMA protection reaches.
 pub fn state_text() -> &'static str {
     match state() {
-        State::NoVtd => "keine (kein vt-d auf diesem geraet)",
+        State::NoVtd => match ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor) {
+            Some(_) => "keine (kein vt-d) - dma-geraete gesperrt",
+            None if crate::cpuschutz::faehigkeiten().hypervisor => "keine (virtuelle maschine ohne vt-d) - treiber erlaubt",
+            None => "keine (kein vt-d) - vom inhaber erlaubt, geraete ungeschuetzt",
+        },
         State::Off => "aus (ferntest noiommu)",
         State::Failed => "fehlgeschlagen - dma-geraete gesperrt",
         State::Partial => "teilweise - geraete abgeschalteter einheiten gesperrt",

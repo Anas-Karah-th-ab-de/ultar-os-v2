@@ -9,7 +9,7 @@
 
 use super::{rd32, rd64, wr32, CAP, FSTS, MAX_UNITS};
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use ultar_iommu::fault::{decode, records, Action, Counts, Fault, Ring};
+use ultar_iommu::fault::{decode, records, Action, Counts, EventLimit, Fault, Ring};
 
 // Fault-Event-Register (Spec 11.4.6–11.4.9)
 const FECTL: u64 = 0x38;
@@ -34,6 +34,14 @@ static PENDING: AtomicBool = AtomicBool::new(false);
 static COUNTS: spin::Mutex<Counts> = spin::Mutex::new(Counts::new());
 /// Running number of the logged faults.
 static SEEN: AtomicU64 = AtomicU64::new(0);
+/// Reason code of the last fault looked at (for the remapping check, `ir::check`).
+static LAST_REASON: AtomicU8 = AtomicU8::new(0);
+/// Fault events per time window (in the interrupt): a flood masks the event for the window.
+static LIMIT: spin::Mutex<EventLimit> = spin::Mutex::new(EventLimit::new());
+/// The fault event is masked because of a flood ([`ultar_iommu::fault::EVENT_STORM`]).
+static MASKED: AtomicBool = AtomicBool::new(false);
+/// How often a flood masked the event.
+static FLOODS: AtomicU64 = AtomicU64::new(0);
 
 /// After the units switched on: notes the bases of the units that are on and points their fault
 /// event at a vector of its own on this core (unmasked). Without a free vector the faults are
@@ -62,6 +70,24 @@ pub(super) fn arm(bases: &[u64]) {
 fn on_event(_vector: u8) {
     EVENTS.fetch_add(1, Ordering::Relaxed);
     take_all();
+    if LIMIT.lock().event(crate::arch::uptime_ms()) {
+        // a flood (forged requester ids, a broken unit): no more events this window, the units
+        // keep recording and [`work`] polls them; no printing here (interrupt)
+        mask(true);
+        MASKED.store(true, Ordering::Relaxed);
+        FLOODS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Masks (bit 31 of FECTL) or unmasks the fault event of every unit that is on.
+fn mask(on: bool) {
+    for slot in BASES.iter() {
+        let base = slot.load(Ordering::Relaxed);
+        if base == 0 {
+            break;
+        }
+        wr32(base, FECTL, if on { 1 << 31 } else { 0 });
+    }
 }
 
 /// Takes the recorded faults of every unit into [`RING`] and frees the records (F bit, write 1),
@@ -100,12 +126,25 @@ pub(super) fn poll() {
 /// Evaluates the faults taken (outside the interrupt): log, count, stop a device in a storm.
 /// Cheap when nothing is pending (Kern 0 calls it when idle).
 pub fn work() {
+    if MASKED.load(Ordering::Relaxed) {
+        crate::apic::without_interrupts(take_all);
+        if crate::apic::without_interrupts(|| LIMIT.lock().over(crate::arch::uptime_ms())) {
+            MASKED.store(false, Ordering::Relaxed);
+            crate::apic::without_interrupts(|| mask(false));
+            crate::kprintln!(
+                "[iommu] fault event flood ({} events within {} ms): the event was masked for that window, faults were polled",
+                ultar_iommu::fault::EVENT_STORM,
+                ultar_iommu::fault::WINDOW_MS
+            );
+        }
+    }
     if !PENDING.swap(false, Ordering::Relaxed) {
         return;
     }
     loop {
         let Some(f) = crate::apic::without_interrupts(|| RING.lock().pop()) else { break };
-        let action = crate::apic::without_interrupts(|| COUNTS.lock().record(f.sid));
+        let now = crate::arch::uptime_ms();
+        let action = crate::apic::without_interrupts(|| COUNTS.lock().record(f.sid, now));
         handle(f, action);
     }
 }
@@ -113,19 +152,27 @@ pub fn work() {
 fn handle(f: Fault, action: Action) {
     let (b, d, func) = f.bdf();
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
+    LAST_REASON.store(f.reason, Ordering::Relaxed);
     match action {
-        Action::Log => crate::kprintln!(
-            "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} (domain {}) address {:#x} reason {:#x} {} - blocked",
-            super::domain_of(b, d, func).unwrap_or(0),
-            f.addr,
-            f.reason,
-            if f.write { "write" } else { "read" }
-        ),
+        Action::Log => match ultar_iommu::irte::fault_reason(f.reason) {
+            Some(why) => crate::kprintln!(
+                "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} interrupt message blocked: {why} (reason {:#x})",
+                f.reason
+            ),
+            None => crate::kprintln!(
+                "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} (domain {}) address {:#x} reason {:#x} {} - blocked",
+                super::domain_of(b, d, func).unwrap_or(0),
+                f.addr,
+                f.reason,
+                if f.write { "write" } else { "read" }
+            ),
+        },
         Action::Count => {}
         Action::Stop => {
             crate::kprintln!(
-                "[iommu] fault storm: device {b:02x}:{d:02x}.{func} reached {} faults",
-                ultar_iommu::fault::STORM
+                "[iommu] fault storm: device {b:02x}:{d:02x}.{func} reached {} faults within {} ms",
+                ultar_iommu::fault::STORM,
+                ultar_iommu::fault::WINDOW_MS
             );
             super::dma::stop_device(super::dma::DmaDev::at(b, d, func));
         }
@@ -135,19 +182,26 @@ fn handle(f: Fault, action: Action) {
 /// One line for `/proc/ultar/iommu`.
 pub(super) fn line() -> alloc::string::String {
     work();
+    let untracked = crate::apic::without_interrupts(|| COUNTS.lock().untracked());
     let (total, lost) = (
         crate::apic::without_interrupts(|| COUNTS.lock().total()),
         crate::apic::without_interrupts(|| RING.lock().lost()),
     );
     let vector = VECTOR.load(Ordering::Relaxed);
     alloc::format!(
-        "dma-fehler: {total} (verloren {lost}); meldung: {}",
+        "dma-fehler: {total} (verloren {lost}, ohne eigene zaehlung {untracked}, fluten {}); meldung: {}",
+        FLOODS.load(Ordering::Relaxed),
         if vector == 0 {
             alloc::string::String::from("nur abfrage")
         } else {
             alloc::format!("unterbrechung {vector:#x}, {} mal", EVENTS.load(Ordering::Relaxed))
         }
     )
+}
+
+/// The reason code of the last fault evaluated (0: none yet).
+pub(super) fn last_reason() -> u8 {
+    LAST_REASON.load(Ordering::Relaxed)
 }
 
 /// Faults seen so far (all devices).
