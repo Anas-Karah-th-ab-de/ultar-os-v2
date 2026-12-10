@@ -39,7 +39,7 @@ des gestarteten Abbilds (PCR 9) gebaut und in QEMU geprüft (`integration/secure
 Lauf mit KPTI, W^X im Kern ohne Dauer-Ausnahme (`w+x-seiten 0`), ohne NX kein Start; definierter Kernstopp (NMI an die
 anderen Kerne, Absturzprotokoll in `UltarAbsturz`, `integration/kernel-stopp.md`); Fehlerrückgabe statt Kernstopp auf
 Systemaufruf-, Netz-, Platten- und Treiberpfaden (`unwrap` im Kern 43 → 3); `unsafe` im Kern begründet (Baseline 0;
-außerhalb des Kerns seit PR #57 noch 26 Stellen in `ultar-wm` und `llama.rs`) – teilweise, Reste OFFEN-PLAN P1.3, 7.13, 7.15. S6 teilweise – Startabbilder über
+außerhalb des Kerns seit 10.12.2026 keine geduldete Stelle mehr: `ultar-wm` entfernt, `llama.rs` über `self_cell`) – teilweise, Reste OFFEN-PLAN P1.3, 7.13, 7.15. S6 teilweise – Startabbilder über
 Wurzel → Unterschlüssel (`UKS2`, Rollen, Versionsbereich, eingebaute Widerrufsliste), Widerruf von Paket-/Store-Schlüsseln
 in `ultar-pkg` und Launcher (nur Linux-Tests); offen: Offline-Wurzel (Schlüsselzeremonie des Inhabers, B-01),
 Unterschlüssel für Verity/Manifest/Store, Rotation der Lader-Wurzeln (OFFEN-PLAN P3.4). S7 – Untergrenze mit

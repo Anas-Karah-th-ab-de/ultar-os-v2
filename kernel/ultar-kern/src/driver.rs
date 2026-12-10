@@ -192,6 +192,10 @@ pub struct Bound {
 
 pub static DEVICES: Mutex<Vec<Bound>> = Mutex::new(Vec::new());
 
+/// Start of a probe's `Err` that means "recognised, started later" (after the file systems are
+/// mounted), not a failure.
+pub const DEFERRED: &str = "deferred: ";
+
 pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
@@ -214,6 +218,13 @@ pub fn bind_all(devs: Vec<PciDev>) {
                 Ok(()) => {
                     crate::kprintln!("[treiber] {} -> {} ({}) ok", d.id(), drv.name(), drv.origin());
                     b.driver = Some(drv.name());
+                }
+                // recognised, started later (its firmware lies on a file system mounted after the
+                // probe): not an error (OFFEN-PLAN 4.3g); the driver marks itself bound once it runs
+                Err(e) if e.starts_with(DEFERRED) => {
+                    crate::kprintln!("[treiber] {} -> {} wartet: {}", d.id(), drv.name(), &e[DEFERRED.len()..]);
+                    b.error = Some(e);
+                    b.tried = Some(drv.name());
                 }
                 Err(e) => {
                     crate::kprintln!("[treiber] {} -> {} FEHLER: {e}", d.id(), drv.name());

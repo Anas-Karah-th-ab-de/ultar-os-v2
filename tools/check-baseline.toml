@@ -155,26 +155,6 @@ count = 3
 
 [[entry]]
 rule = "paths"
-path = "platform/ultar-wm/src/decon.rs"
-count = 2
-
-[[entry]]
-rule = "paths"
-path = "platform/ultar-wm/src/fb.rs"
-count = 8
-
-[[entry]]
-rule = "paths"
-path = "platform/ultar-wm/src/main.rs"
-count = 1
-
-[[entry]]
-rule = "paths"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 1
-
-[[entry]]
-rule = "paths"
 path = "system/core/ultar-apps/src/lib.rs"
 count = 1
 
@@ -662,26 +642,6 @@ count = 28
 rule = "text"
 path = "platform/ultar-shell/src/tools.rs"
 count = 4
-
-[[entry]]
-rule = "text"
-path = "platform/ultar-wm/src/decon.rs"
-count = 1
-
-[[entry]]
-rule = "text"
-path = "platform/ultar-wm/src/fb.rs"
-count = 6
-
-[[entry]]
-rule = "text"
-path = "platform/ultar-wm/src/main.rs"
-count = 3
-
-[[entry]]
-rule = "text"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 16
 
 [[entry]]
 rule = "text"
@@ -1400,76 +1360,6 @@ count = 1
 
 [[entry]]
 rule = "size"
-path = "platform/ultar-wm/src/fb.rs"
-count = 2
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/input_handler.rs"
-count = 8
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/main.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/render.rs"
-count = 2
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/shell/grabs.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/shell/mod.rs"
-count = 3
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/shell/ssd.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/shell/x11.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/shell/xdg.rs"
-count = 4
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/state.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/udev.rs"
-count = 8
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 4
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/winit.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "platform/ultar-wm/src/x11.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "system/core/ultar-apps/src/bin/uapp.rs"
 count = 1
 
@@ -1715,31 +1605,6 @@ count = 4
 
 [[entry]]
 rule = "unsafe"
-path = "platform/ultar-wm/src/decon.rs"
-count = 10
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-wm/src/fb.rs"
-count = 6
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-wm/src/state.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-wm/src/udev.rs"
-count = 1
-
-[[entry]]
-rule = "unsafe"
-path = "platform/ultar-wm/src/x11.rs"
-count = 2
-
-[[entry]]
-rule = "unsafe"
 path = "system/services/ultar-llm/src/llama.rs"
 count = 6
 
@@ -1857,91 +1722,6 @@ count = 2
 rule = "unwrap"
 path = "platform/ultar-shell/src/tools.rs"
 count = 4
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/cursor.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/drawing.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/fb.rs"
-count = 4
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/focus.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/input_handler.rs"
-count = 34
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/main.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/render.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/shell/grabs.rs"
-count = 22
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/shell/mod.rs"
-count = 14
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/shell/ssd.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/shell/x11.rs"
-count = 31
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/shell/xdg.rs"
-count = 33
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/state.rs"
-count = 24
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/udev.rs"
-count = 44
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 3
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/winit.rs"
-count = 9
-
-[[entry]]
-rule = "unwrap"
-path = "platform/ultar-wm/src/x11.rs"
-count = 22
 
 [[entry]]
 rule = "unwrap"
@@ -2244,26 +2024,6 @@ path = "platform/ultar-shell/src/wifi.rs"
 count = 4
 
 [[entry]]
-rule = "logical-layout"
-path = "platform/ultar-wm/src/fb.rs"
-count = 5
-
-[[entry]]
-rule = "logical-layout"
-path = "platform/ultar-wm/src/input_handler.rs"
-count = 3
-
-[[entry]]
-rule = "logical-layout"
-path = "platform/ultar-wm/src/shell/grabs.rs"
-count = 26
-
-[[entry]]
-rule = "logical-layout"
-path = "platform/ultar-wm/src/shell/xdg.rs"
-count = 2
-
-[[entry]]
 rule = "linux-calls"
 path = "platform/ultar-shell/src/app_spotify.rs"
 count = 2
@@ -2271,11 +2031,6 @@ count = 2
 [[entry]]
 rule = "linux-calls"
 path = "platform/ultar-shell/src/app_zellen.rs"
-count = 1
-
-[[entry]]
-rule = "linux-calls"
-path = "platform/ultar-wm/src/ultar/mod.rs"
 count = 1
 
 [[entry]]
@@ -2390,16 +2145,6 @@ count = 1
 
 [[entry]]
 rule = "brand"
-path = "platform/ultar-wm/src/main.rs"
-count = 2
-
-[[entry]]
-rule = "brand"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 2
-
-[[entry]]
-rule = "brand"
 path = "server/cloud-e2e/src/lib.rs"
 count = 2
 
@@ -2478,7 +2223,3 @@ rule = "effects"
 path = "platform/ultar-shell/src/kbd.rs"
 count = 2
 
-[[entry]]
-rule = "effects"
-path = "platform/ultar-wm/src/ultar/mod.rs"
-count = 2

@@ -113,7 +113,7 @@ Status on `main` after this change. "Branch" = not on `main`; the owner of that 
 | README header, crate `authors` | fixed / checked | README names company, website, contact, developer; `authors` compared in every manifest |
 
 Legacy code that still writes the names itself is listed in `tools/check-baseline.toml` under
-`rule = "brand"` (49 literals: `platform/ultar-shell`, `platform/ultar-wm`, `apps/ultar-web`,
+`rule = "brand"` (43 literals: `platform/ultar-shell`, `apps/ultar-web`,
 `apps/ultar-office`, `system/services/ultar-sshd`, `ultar-llm`, `ultar-apps`, `external/ultar-telegram`,
 `server/cloud-e2e`). The number only goes down.
 

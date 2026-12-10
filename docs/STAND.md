@@ -137,7 +137,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   (`ultar-devd/tests/identity.rs`), Info-Seite und `*#06#` (`ultar-settings/tests/about.rs`, `ultar-phone/tests/clicks.rs`).
 - `unsafe` außerhalb Kern, Treiber und HAL (K-05, 09.12.): Shell, `ultar-init` und Dienste über sichere Hüllen in
   `ultar-hal-linux`/`-gfx`/`ultar-sys`, deren Tests (Strukturgrößen, Fehlerwege mit ungültigem Deskriptor) laufen;
-  offen 26 Stellen (`ultar-wm`, `ultar-llm` `llama.rs`). Am Gerät nicht wiederholt.
+  seit 10.12.2026 keine mehr: `platform/ultar-wm` entfernt (ungenutzt), `llama.rs` hält Modell und Kontext über
+  `self_cell` statt roher Zeiger. Am Gerät nicht wiederholt.
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
 - Handbuch für Nutzer (de/en/ar, `rootfs/usr/share/ultar/handbuch/`) und der Helfer, der darin sucht: 48 typische Fragen treffen ihren Abschnitt, ohne Modell Kurzantwort statt Befehl, mit geskriptetem Modell Antwort aus dem Abschnitt (10.12.2026, `ultar-agentd` `tests/manual.rs`, `session_manual_tests.rs`; 5.13). Echtes Modell und Gerät nie.
 - `stage0` (Prüfung von `verity.sig`, Zähler, Linux-Kette): 17 Tests; auf dem Ultar-Kern prüft der Kern selbst (Abschnitt 2, 7.3a).
