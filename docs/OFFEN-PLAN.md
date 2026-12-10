@@ -26,6 +26,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 |---|---|---|---|---|
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
 | HW-1 | `main` am Gerät validieren (2× Beelink GTi15 Ultra, Ultar-Kern, kein QEMU): Abbild bauen, auf server3 installieren, prüfen; Ergebnisse in STAND/OFFEN-PLAN/TREIBER-STAND | HW-Prüfung 10.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-main` | 10.12.2026 |
+| WEB-1 | Webseite ultar.code-craft.tech auf den Stand bringen: Vergleich mit anderen Systemen (nur Belegtes, Ziele markiert), Reifegrad (Pre-Production 6/10), Diagramme, Bilder, Texte | Webseite 10.12. (claude.ai/code/session_01NBpLeDmHYy543NthAw3vvS) | `claude/project-thread-5v9ea3` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
