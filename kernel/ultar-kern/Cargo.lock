@@ -574,6 +574,7 @@ dependencies = [
  "ultar-ringe",
  "ultar-slots",
  "ultar-sysfilter",
+ "ultar-tcp",
  "ultar-uac",
  "ultar-usb4",
  "ultar-verity",
@@ -604,6 +605,10 @@ version = "0.9.5"
 
 [[package]]
 name = "ultar-sysfilter"
+version = "0.9.5"
+
+[[package]]
+name = "ultar-tcp"
 version = "0.9.5"
 
 [[package]]

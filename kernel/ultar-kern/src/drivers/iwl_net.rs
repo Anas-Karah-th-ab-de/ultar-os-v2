@@ -41,6 +41,11 @@ impl crate::driver::NetDev for WlanNet {
     fn metric_mbit(&self) -> Option<u32> {
         self.speed_mbit().map(|m| m.min(54))
     }
+    /// The data ring is full until the next poll takes the firmware's reports; a busy lock (the
+    /// poll is running) counts as full too – the frame waits for the next round.
+    fn tx_full(&self) -> bool {
+        WLAN.try_lock().is_none_or(|g| g.as_ref().is_some_and(|w| w.data_q.full()))
+    }
     fn wifi_text(&self) -> Option<String> {
         let g = WLAN.try_lock()?;
         let Some(ap) = g.as_ref()?.ap.as_ref().filter(|a| a.authorized) else { return Some(String::new()) };
@@ -61,6 +66,10 @@ impl crate::driver::NetDev for WlanNet {
             }
         };
         let w = g.as_mut().ok_or_else(|| String::from("no wifi"))?;
+        if w.data_q.full() {
+            // not a refusal: the network layer keeps the frame for its next round (`tx_full`)
+            return Err(String::from("tx queue full"));
+        }
         let r = w.send_eth(frame, true);
         if let Err(e) = &r {
             w.tx_errors += 1;

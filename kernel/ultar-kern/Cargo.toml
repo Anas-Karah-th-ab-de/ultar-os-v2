@@ -47,6 +47,8 @@ ultar-iommu = { path = "../../drivers/kernel/iommu" }
 ultar-cpu-schutz = { path = "../../drivers/kernel/cpu-schutz" }
 # what devices report through DMA rings (virtio, NVMe, xHCI, e1000), checked before use (pure, host-fuzzed)
 ultar-ringe = { path = "../../drivers/kernel/ringe" }
+# TCP window scaling and congestion control (pure logic, host-tested)
+ultar-tcp = { path = "../../drivers/kernel/tcp" }
 # button changes of a polled mouse kept between two polls (pure logic, host-tested)
 ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
 # firewall rules: rule file, inbound default deny (also per user), outgoing blocks (pure, host-tested)

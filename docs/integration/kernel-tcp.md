@@ -1,0 +1,93 @@
+# TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
+
+Stand: 10.12.2026 · geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+
+## Zweck
+
+Beschreibt, wie viel eine TCP-Verbindung des Ultar-Kerns senden darf, welches Fenster sie ansagt und wie
+Segmente zur Netzkarte kommen: Fensterskalierung, Staukontrolle, Bestätigungen, Rückstau zum Sendering.
+Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/socket.rs` und
+`integration/zell-netz.md`.
+
+## Aufbau
+
+* `drivers/kernel/tcp` (Crate `ultar-tcp`, reine Logik, `no_std`, Host-Tests in `ci.sh`):
+  `window` – Option „window scale“ im SYN lesen und schreiben, Fensterfeld in beide Richtungen umrechnen
+  (RFC 7323 §2); `congestion` – Slow Start und Congestion Avoidance mit Byte-Zählung (RFC 5681, RFC 3465),
+  schnelle Wiederholung nach drei doppelten Bestätigungen, NewReno-Erholung (RFC 6582).
+* `kernel/ultar-kern/src/socket.rs`: Zustand je Verbindung (`Sock`: `scale`, `cong`, `ack_due`), Empfangspuffer
+  und Vorauseilendes (`accept`, `drain_ooo`), Senden (`send`, `send_room`), Bestätigungen (`Sock::acked`,
+  `ACK_DUE`, `send_due_acks`), Wiederholung (`retransmit`, `resend_first`), Sendewarteschlange (`flush_queue`).
+* `kernel/ultar-kern/src/syscall.rs`: `write`/`sendto` auf einem Socket (`sock_send`, `send_pieces`).
+* Rückstau: `NetDev::tx_full` (`driver.rs`, `net::tx_full`); das WLAN (`drivers/iwl_net.rs`) meldet seinen
+  vollen Datenring, die Kabeltreiber warten je Rahmen selbst und melden nie „voll“.
+
+## Verhalten und Grenzen
+
+* **Fenster:** Empfangspuffer 1 MiB je Verbindung (`TCP_RX`), Sendepuffer 1 MiB (`SND_MAX`), beide dem
+  Besitzer des Sockets angerechnet und nur so groß, wie sie gefüllt sind. Unser SYN bietet die Verschiebung 5
+  an; skaliert wird nur, wenn auch der SYN der Gegenstelle die Option trägt, sonst bleibt es bei 64 KiB.
+  Verbindungen aus SYN-Cookies (SYN-Flut) skalieren nie. Das angesagte Fenster wird abgerundet: die
+  Gegenstelle bekommt nie mehr angeboten, als in den Puffer passt. UDP und ICMP behalten 256 KiB.
+* **Senden:** im Flug höchstens das Kleinste aus Staufenster, Fenster der Gegenstelle und Sendepuffer;
+  Anfangsfenster 10 Segmente (RFC 6928), MSS fest 1460. Ist nichts im Flug, geht mindestens ein Byte hinaus
+  (Probe eines geschlossenen Fensters); ist weniger als ein Segment frei, wartet der Schreiber (keine
+  Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
+  und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.
+* **Verlust:** drei doppelte Bestätigungen → das älteste Segment sofort wieder, Staufenster halbiert;
+  jede Teilbestätigung in der Erholung schickt die nächste Lücke. Zeitablauf 400 ms, je Versuch verdoppelt,
+  nach 8 Versuchen `ETIMEDOUT`; danach Staufenster ein Segment. Beantwortet die Gegenstelle die Proben eines
+  geschlossenen Fensters, bleibt die Verbindung (Probe höchstens alle 6,4 s) und das Staufenster unberührt.
+  Keine SACK, keine Zeitstempel, kein Aufblähen des Fensters während der Erholung.
+* **Bestätigen:** Daten in Reihenfolge bestätigt eine Bestätigung am Ende jeder Runde der Netzabfrage
+  (`poll_network`, bis 64 Rahmen je Karte) – wie ein Empfänger, der Segmente zusammenfasst; ein Segment
+  nach einer Lücke, eine Wiederholung, das Schließen einer Lücke und FIN sofort (RFC 5681 §4.2). Öffnet ein
+  Leser das Fenster wieder über ein Viertel, geht sofort eine Fenster-Meldung hinaus.
+* **Sendeweg:** Pakete stehen in einer Warteschlange des Kerns (1024 Pakete, 4 MiB). Meldet eine Karte
+  „voll“, warten ihre Pakete in Reihenfolge auf die nächste Runde, höchstens eine Sekunde. Das WLAN gibt
+  Plätze erst frei, wenn die Abfrage die Meldungen der Firmware liest (`BA_NOTIF`).
+* Der Netzstapel läuft ohne Unterbrechungen der Karten: je Runde des Planers und bei jedem Socket-Aufruf;
+  ein Kern im Leerlauf weckt mit 100 Hz. Die Umlaufzeit eines blockierten Lesers oder Schreibers ist deshalb
+  bis zu 10 ms – mit 64 KiB je Umlauf war das die Grenze (≈ 6,5 MB/s), mit 1 MiB ist es keine mehr.
+
+## Prüfung
+
+```bash
+cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 13 Tests (Optionen, Umrechnung, Staukontrolle)
+NETZ_NICS=virtio bash tools/kern-test/netz-e2e.sh                  # u. a. 512 KiB in einem write, 3 MiB an einen späten Leser
+IMG=out/ultar-kern-esp.img TAG=a [LOSS=1] [BUF_US=5000] bash tools/kern-test/tcp-tap.sh   # Linux als Gegenstelle, root
+```
+
+`tcp-tap.sh` braucht root, `/dev/net/tun`, iproute2, dnsmasq-base, iptables und busybox im Abbild; QEMU über
+tap7, `filter-buffer` hält Rahmen 5 ms (Umlaufzeit), `LOSS` verwirft Datensegmente des Gastes.
+
+Ergebnisse 10.12.2026 (QEMU/TCG, SMP 2, virtio-net, Linux 6.18.44-fc-v1478 als Gegenstelle, +5 ms); alter Stand = Kopf von PR #90
+(1ec55a3a, gleicher Kern wie `main` 50e07367):
+
+| Messung | alter Stand | neu |
+|---|---|---|
+| Download 64 MiB (`wget` im Gast) | 4,2 MB/s, höchstens 88 KB im Flug | 45 MB/s, bis 960 KB im Flug, Verschiebung 5/10 ausgehandelt |
+| Upload 32 MiB (Host holt von `httpd` im Gast) | 4,3 MB/s, Grenze 64 KiB im Flug | 10–12 MB/s (Grenze: `httpd` schreibt 8 KiB je Aufruf unter TCG) |
+| Upload mit 1 % Verlust | 0,3 MB/s, 134 Zeitablauf-Pausen (54,7 s von 60 s) | 1,1 MB/s, 2 Zeitablauf-Pausen, 272 Verluste schnell wiederholt |
+| Bestätigungen des Gastes beim Download (QEMU-Benutzernetz, ohne Skalierung) | 47 628 | 2 893 |
+| 3 MiB an einen Leser, der 1 s wartet (`netz-e2e.sh`, Loopback) | – | 1,36 s, vollständig |
+
+Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die Bestätigung je Runde
+(Download 16 → 32 MB/s, Sekundenauflösung).
+
+## Offen
+
+* siehe OFFEN-PLAN 8.3 – Durchsatz am Gerät (WLAN, 10G, USB-C) nicht gemessen; der Rückstau zum WLAN-Ring ist nur
+  am Gerät prüfbar.
+* SACK, Zeitstempel und das Aufblähen des Fensters in der Erholung fehlen: bei 1 % Verlust liegt der Upload unter
+  dem, was Reno erreichen könnte.
+* `sendfile` auf einen Socket liefert `EBADF` (`write_bytes` kennt keine Sockets); Programme fallen auf
+  `read`/`write` zurück.
+* Empfang: höchstens 64 Rahmen je Karte und Runde; ohne Unterbrechungen der Karten bleibt die Umlaufzeit eines
+  wartenden Prozesses an den 100-Hz-Takt gebunden.
+
+## Verlauf
+
+* 10.12.2026: Fensterskalierung, Staukontrolle, Bestätigung je Runde, Rückstau zum Sendering, `write` in Stücken
+  (Crate `ultar-tcp`); vorher höchstens 64 KiB unbestätigt, Fenster ≤ 65535, Bestätigung je Segment, Wiederholung
+  nur nach Zeitablauf.
