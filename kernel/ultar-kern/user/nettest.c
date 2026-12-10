@@ -14,10 +14,12 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -269,6 +271,62 @@ static void echo_limits(void) {
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "user 65534: ping socket yes, raw ICMP socket no (EPERM)");
 }
 
+// One write of 512 KiB on a blocking TCP socket delivers everything (the send window holds 64 KiB:
+// the call waits for acknowledgements instead of stopping short or failing with EAGAIN), and the
+// other end receives every byte. Over the loopback to a child that reads.
+static int send_whole(void) {
+    enum { N = 512 * 1024, PORT = 47019 };
+    int l = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(PORT)};
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    if (l < 0 || bind(l, (void *)&a, sizeof a) || listen(l, 1)) {
+        printf("       listener: %s\n", strerror(errno));
+        return 0;
+    }
+    pid_t c = fork();
+    if (c == 0) {
+        int s = accept(l, NULL, NULL);
+        static char in[65536];
+        long got = 0;
+        ssize_t k;
+        while (s >= 0 && (k = read(s, in, sizeof in)) > 0) got += k;
+        _exit(got == N ? 0 : 1);
+    }
+    close(l);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    static char out[N];
+    memset(out, 'u', sizeof out);
+    ssize_t w = s >= 0 && connect(s, (void *)&a, sizeof a) == 0 ? write(s, out, N) : -1;
+    if (w != N) printf("       write: %zd of %d (%s)\n", w, N, w < 0 ? strerror(errno) : "short");
+    if (s >= 0) close(s);
+    int st = -1;
+    waitpid(c, &st, 0);
+    return w == N && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+static volatile sig_atomic_t alarms;
+static void on_alarm(int sig) { (void)sig; alarms++; }
+
+// The interval timer (`setitimer`, `alarm`): ping sends every further request from its SIGALRM handler.
+static int timer_ticks(void) {
+    struct sigaction sa = {.sa_handler = on_alarm, .sa_flags = SA_RESTART};
+    sigaction(SIGALRM, &sa, NULL);
+    struct itimerval it = {.it_interval = {0, 50000}, .it_value = {0, 50000}}, left;
+    alarms = 0;
+    if (setitimer(ITIMER_REAL, &it, NULL)) return 0;
+    double end = now_s() + 0.4;
+    while (now_s() < end) usleep(10000);
+    int got = alarms, cur = getitimer(ITIMER_REAL, &left) == 0 && left.it_interval.tv_usec == 50000;
+    struct itimerval off = {0};
+    setitimer(ITIMER_REAL, &off, NULL);
+    alarm(30);
+    unsigned rest = alarm(0);
+    signal(SIGALRM, SIG_DFL);
+    printf("       %d SIGALRM in 0.4 s at 50 ms, alarm(30) then alarm(0) reports %u s\n", got, rest);
+    return got >= 4 && got <= 9 && cur && rest == 30;
+}
+
 static int link_mode(int want, const char *drv) {
     char ifn[64], v[32], ipv4[1024];
     if (!find_if(drv, ifn, sizeof ifn)) {
@@ -459,6 +517,10 @@ int main(int argc, char **argv) {
         CHECK(echo(1, "10.0.2.2"), "raw ICMP socket (root): echo reply from 10.0.2.2 with its IP header");
         echo_limits();
     }
+
+    // 4c. a large blocking send goes out whole; the interval timer fires (ping needs both)
+    CHECK(send_whole(), "TCP: one write of 512 KiB on a blocking socket delivers everything");
+    CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays
     char path[256];
