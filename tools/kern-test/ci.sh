@@ -59,7 +59,8 @@
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
-#       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed,
+#       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
+#       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
@@ -420,7 +421,8 @@ else
   echo "FAIL  ZUTEILFEHLER"; tail -40 "$ZLOG"; exit 1
 fi
 # Fuzzing of the whole system call entry (OFFEN-PLAN P4.7): a fixed and a new seed, unfiltered and under the
-# filter (sysfuzz.sh, about 1.5 minutes under TCG, ended after 290 s; the seed of a failure is in the log).
+# filter, and the new seed as root with rights (sysfuzz.sh, about 2 minutes under TCG, ended after 350 s; the
+# seed of a failure is in the log).
 FLOG="${SYSFUZZ_LOG:-$(mktemp)}"
 if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > "$FLOG" 2>&1 && grep -q "^SYSFUZZ: ALLES OK" "$FLOG"; then
   grep -E "^(ok|info)" "$FLOG"; echo "ok    SYSFUZZ: ALLES OK"
