@@ -366,6 +366,10 @@ pub fn check_text(text: &str) -> Result<(), CallError> {
 mod requests;
 pub use requests::*;
 
+#[path = "call_prefs.rs"]
+mod prefs;
+pub use prefs::*;
+
 #[cfg(test)]
 #[path = "call_tests.rs"]
 mod tests;

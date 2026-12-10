@@ -20,6 +20,10 @@ ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-textview = { path = "../../platform/ultar-textview" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
+# Links open through the launcher (launcher.resolve, launcher.start).
+ultar-bus = { path = "../../system/core/ultar-bus" }
+# kill(-group) for Stop: the program and every program it started
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }

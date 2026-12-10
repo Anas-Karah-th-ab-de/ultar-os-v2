@@ -160,8 +160,9 @@ publish   = ["call.state", "call.picture", "call.mesh"]
 subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio"]
 # The account service proves and signs with the device key for calls (the key never leaves it)
 # and hands out the relay's credentials; only this service may ask. `settings.get` reads
-# `emergency.number` for `call.emergency`.
-call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture"]
+# `emergency.number` for `call.emergency` and `notifications.do_not_disturb` (a ringing call
+# then rings only as `call.prefs` says); `audio.ring` plays the ringtone (sound class `ring`).
+call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture", "audio.ring"]
 
 # Modem service (ultar-ril): offers `modem` and its state, nothing else; `modem.summary` is the
 # line without any call data (SIM, network, signal, data) that Settings and the shell may read.
@@ -298,6 +299,13 @@ call      = ["launcher.file_ticket", "launcher.choice", "mesh.send_file"]
 subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
+
+# The terminal: Ctrl+click on a link in the output (a web address, a files:// URI, a path in
+# the person's places) asks the launcher which app opens it (launcher.resolve) and starts that
+# app with it (launcher.start v2). The terminal opens nothing itself and reads no other bus.
+[[rule]]
+identity  = "app.terminal"
+call      = ["launcher.resolve", "launcher.start"]
 
 # Drives app: the drive list and how full they are, eject, mount an ejected drive again,
 # erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts

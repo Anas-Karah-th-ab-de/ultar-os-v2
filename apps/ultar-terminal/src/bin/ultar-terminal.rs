@@ -1,10 +1,12 @@
 //! `ultar-terminal` – the terminal as a compositor client.
 //!
 //! ```text
-//! ultar-terminal [--compositor PATH] [--home DIR] [--lang ar|en|de] [--light]
+//! ultar-terminal [--compositor PATH] [--bus PATH] [--home DIR] [--data DIR] [--lang ar|en|de] [--light]
 //! ```
-//! `--compositor` defaults to `$ULTAR_COMPOSITOR`; the shell starts in `--home`, else
-//! `/areas/home` (the user's home in the app's cell), else `$HOME`.
+//! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET` (links open
+//! through the launcher: `launcher.resolve`, `launcher.start`; without a bus Ctrl+click says
+//! so); the shell starts in `--home`, else `/areas/home` (the user's home in the app's cell),
+//! else `$HOME`; the profile is kept in `--data`, else `$ULTAR_APP_DATA`, else `/data`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -12,10 +14,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use ultar_bus::messages::launcher::{launcher_id, Resolve, Role, Start};
+use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
-use ultar_terminal::app::Terminal;
+use ultar_terminal::app::{OpenError, Opener, Terminal};
 use ultar_ui::event::{Event, Key};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -27,24 +31,66 @@ const APP_ID: &str = "org.ultar.terminal";
 /// How often a running program's output is looked at.
 const POLL: Duration = Duration::from_millis(50);
 
+/// Timeout of a call to the launcher (a Ctrl+click waits for it).
+const CALL: Duration = Duration::from_secs(5);
+
 /// A program runs: Ctrl+C goes to the terminal (stop), not to the field (copy).
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// The search row is open: Escape closes it.
+static FINDING: AtomicBool = AtomicBool::new(false);
 
 fn shortcut(event: &Event) -> bool {
     match event {
         Event::Key { key, modifiers: m } => match key {
-            Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown => !m.command(),
+            Key::ArrowUp | Key::ArrowDown => !m.command(),
+            Key::PageUp | Key::PageDown => !m.alt && !m.meta,
             Key::Char('l' | 'L') => m.ctrl,
-            Key::Char('c' | 'C') => m.ctrl && RUNNING.load(Ordering::Relaxed),
+            // Ctrl+Shift: tab, close, find, copy from the output
+            Key::Char('t' | 'T' | 'w' | 'W' | 'f' | 'F') => m.ctrl && m.shift,
+            Key::Char('c' | 'C') => m.ctrl && (m.shift || RUNNING.load(Ordering::Relaxed)),
+            Key::Char('=' | '+' | '-' | '0') => m.ctrl,
+            Key::Tab => m.ctrl,
+            Key::Escape => FINDING.load(Ordering::Relaxed),
             _ => false,
         },
         _ => false,
     }
 }
 
+/// Links open with the app the launcher chose for them.
+struct BusOpener(Bus);
+
+impl Opener for BusOpener {
+    fn open(&mut self, uri: &str) -> Result<(), OpenError> {
+        let reply = self
+            .0
+            .call(
+                &Resolve {
+                    uri: uri.to_owned(),
+                },
+                CALL,
+            )
+            .map_err(|_| OpenError::Failed)?;
+        let app = reply.app.ok_or(OpenError::NoApp)?;
+        let start = Start {
+            app: launcher_id(&app).to_owned(),
+            role: Role::Ui,
+            activation_token: None,
+            uri: Some(uri.to_owned()),
+            new_window: false,
+        };
+        self.0
+            .call(&start, CALL)
+            .map(|_| ())
+            .map_err(|_| OpenError::Failed)
+    }
+}
+
 struct Options {
     compositor: Option<PathBuf>,
+    bus: Option<PathBuf>,
     home: PathBuf,
+    data: PathBuf,
     lang: Lang,
     light: bool,
 }
@@ -60,7 +106,10 @@ fn default_home() -> PathBuf {
 fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     let mut o = Options {
         compositor: std::env::var_os("ULTAR_COMPOSITOR").map(PathBuf::from),
+        bus: std::env::var_os("ULTAR_BUS_SOCKET").map(PathBuf::from),
         home: default_home(),
+        data: std::env::var_os("ULTAR_APP_DATA")
+            .map_or_else(|| PathBuf::from("/data"), PathBuf::from),
         lang: Lang::from_env(),
         light: false,
     };
@@ -69,12 +118,10 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         match arg.as_str() {
             "--compositor" => o.compositor = Some(args.next()?.into()),
             "--home" => o.home = args.next()?.into(),
+            "--data" => o.data = args.next()?.into(),
+            "--bus" => o.bus = Some(args.next()?.into()),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
-            // the launcher passes every app the apps' bus; these need none
-            "--bus" => {
-                args.next()?;
-            }
             _ => return None,
         }
     }
@@ -101,7 +148,15 @@ fn open(o: Options) -> Result<(UiWindow, Terminal), String> {
     let mut window = UiWindow::new(client, &config, ui()?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
     let tree = std::mem::replace(window.ui_mut(), ui()?);
-    let mut term = Terminal::new(tree, o.home).map_err(|e| e.to_string())?;
+    let data = o.data.is_dir().then_some(o.data);
+    let mut term = Terminal::with_data(tree, o.home, data).map_err(|e| e.to_string())?;
+    // without the bus the terminal works; only links do not open
+    if let Some(bus) = o
+        .bus
+        .and_then(|b| Bus::connect(&b, ClientOptions::named(APP_ID)).ok())
+    {
+        term.set_opener(Box::new(BusOpener(bus)));
+    }
     std::mem::swap(window.ui_mut(), &mut term.ui);
     Ok((window, term))
 }
@@ -131,8 +186,13 @@ fn turn(window: &mut UiWindow, term: &mut Terminal, size: &mut Size) -> Result<b
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     RUNNING.store(term.busy(), Ordering::Relaxed);
+    FINDING.store(term.finding(), Ordering::Relaxed);
+    let copied = term.take_copy();
     std::mem::swap(window.ui_mut(), &mut term.ui);
     result.map_err(|e| format!("{e:?}"))?;
+    if let Some(text) = copied {
+        window.offer_text(text).map_err(|e| e.to_string())?;
+    }
     if term.closed() {
         return Ok(false);
     }
@@ -157,7 +217,7 @@ fn main() -> ExitCode {
             }
         },
         None => {
-            eprintln!("usage: ultar-terminal [--compositor PATH] [--home DIR] [--lang ar|en|de] [--light]");
+            eprintln!("usage: ultar-terminal [--compositor PATH] [--bus PATH] [--home DIR] [--data DIR] [--lang ar|en|de] [--light]");
             ExitCode::from(2)
         }
     }

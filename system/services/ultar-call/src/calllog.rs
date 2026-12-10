@@ -126,6 +126,11 @@ impl CallLog {
         Ok(())
     }
 
+    /// The blocked numbers (canonical), oldest first.
+    pub fn blocked(&self) -> Vec<String> {
+        self.blocked.clone()
+    }
+
     /// True when calls from this number are refused.
     pub fn is_blocked(&self, number: &str) -> bool {
         self.blocked.contains(&canonical(number))

@@ -10,7 +10,7 @@ use ultar_bus::messages::call::{
     SetVideo, Share, Way,
 };
 use ultar_phone::model::{Dialog, Filter};
-use ultar_phone::{Request, WindowOp};
+use ultar_phone::{Click, Request, WindowOp};
 use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton};
 
 fn last(app: &mut App) -> Request {
@@ -276,7 +276,14 @@ fn filter_shows_all_or_missed() {
 fn settings_open_the_phone_settings() {
     let mut a = app(ready());
     click_action(&mut a, "phone.settings");
+    // the phone's own settings first (ringtone, exceptions, blocked numbers) …
+    assert!(matches!(a.model().dialog, Some(Dialog::Ring(_))));
+    assert_eq!(a.host().settings, 0);
+    // … and from there the app's rights in Settings
+    let rights = node_of(&a, Click::AppRights);
+    click(&mut a, rights);
     assert_eq!(a.host().settings, 1);
+    assert!(a.model().dialog.is_none());
 }
 
 #[test]

@@ -185,8 +185,9 @@ impl MeshRelay {
         None
     }
 
-    /// One step: takes what the mesh reported, offers, bridges and moves the voice.
-    pub fn step(&mut self, session: &mut Session, now: Instant) {
+    /// One step: takes what the mesh reported, offers (when `offer`: the person lets calls
+    /// ring on the other devices, `call.prefs`), bridges and moves the voice.
+    pub fn step(&mut self, session: &mut Session, now: Instant, offer: bool) {
         self.steps = self.steps.wrapping_add(1);
         if self.steps % RESUBSCRIBE == 1 {
             self.subscribe();
@@ -208,7 +209,9 @@ impl MeshRelay {
                 }
             }
         }
-        self.offer_ringing(session);
+        if offer {
+            self.offer_ringing(session);
+        }
         self.end_stale(session);
         self.voice(session, now);
         self.publish_state();

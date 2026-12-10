@@ -40,6 +40,26 @@ term.start_failed = تعذّر تشغيل «{name}»: {reason}
 term.stopped = أُوقف البرنامج
 term.busy = يعمل برنامج الآن؛ Ctrl+C يوقفه.
 term.empty = (فارغ)
+term.tabs = ألسنة الطرفية
+term.tab.new = لسان جديد
+term.tab.full = لا يُفتح أكثر من {count} ألسنة في نافذة واحدة.
+term.find = بحث
+term.find.field = البحث في المخرجات
+term.find.hint = ما تبحث عنه
+term.find.prev = السابق
+term.find.next = التالي
+term.find.close = إغلاق البحث
+term.find.none = لا نتيجة
+term.find.count = {n} من {total}
+term.copy = نسخ
+term.profile = ملف العرض
+term.profile.system = مظهر النظام
+term.profile.dark = داكن
+term.profile.light = فاتح
+term.profile.contrast = تباين عالٍ
+term.link.no_app = لا يوجد تطبيق يفتح {link}
+term.link.failed = تعذّر فتح {link}
+term.help.keys = Ctrl+Shift+T لسان جديد، Ctrl+Shift+W إغلاقه، Ctrl+Tab التالي، Ctrl+Shift+F بحث، Ctrl+Shift+C نسخ المعلَّم، Ctrl+= و Ctrl+- حجم الخط، Ctrl+نقرة تفتح الرابط.
 # أسماء الأوامر بالعربية (تعمل مهما كانت لغة الواجهة)
 term.cmd.help = مساعدة
 term.cmd.ls = اعرض
