@@ -244,7 +244,12 @@ fn quick_more(a: &str, h: &mut Harness) -> bool {
                     open: Opening::settings_page("power"),
                 }]
         }
-        "qs.assistant" => !h.popup_target(&Target::Menu),
+        // The assistant's sheet opens (without the helper service it says so and leads to
+        // Settings › Assistant, tests/helper.rs).
+        "qs.assistant" => {
+            h.click_popup(Target::Assistant);
+            h.take().is_empty() && h.shell.d.open == Open::Helper && h.popup.is_some()
+        }
         "qs.shot" => disabled(h, Target::Screenshot),
         "qs.settings" => {
             h.click_popup(Target::Settings);
@@ -553,16 +558,10 @@ fn projection() -> bool {
 }
 
 /// What is not implemented, with the reason (listed in desktop-shell.md as open points).
-const NOT_YET: [(&str, &str); 2] = [
-    (
-        "shell.drive",
-        "tested in tests/services.rs (the tile exists only while a drive is mounted)",
-    ),
-    (
-        "qs.assistant",
-        "the Assistant component is not installed: the button is absent (spec)",
-    ),
-];
+const NOT_YET: [(&str, &str); 1] = [(
+    "shell.drive",
+    "tested in tests/services.rs (the tile exists only while a drive is mounted)",
+)];
 
 #[test]
 fn every_click_of_the_shell_boards_has_its_effect() {
