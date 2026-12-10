@@ -81,7 +81,7 @@ pub const TOOLS: [Tool; 52] = [
     tool("sign_out", Power, Dangerous, &[], "ends the session of the person; open apps are closed"),
     tool("restart", Power, Dangerous, &[], "restarts this device"),
     tool("power_off", Power, Dangerous, &[], "switches this device off"),
-    tool("help", Help, Reads, &["topic"], "explains this system; topics: pairing, continue, files, model, wifi, bluetooth, updates, helper"),
+    tool("help", Help, Reads, &["topic"], "explains how to use this system and how to solve its problems, from its handbook: topic = the person's question in their words (or a section id); returns the section to answer from"),
     tool("what_can_you_do", Help, Reads, &[], "lists the areas of the system the person lets you reach and those switched off"),
     tool("what_did_you_do", Help, Reads, &[], "lists what you did lately for the person"),
     tool("remember", Help, Changes, &["text"], "keeps a short note (one line, at most 400 bytes); only when the person tells you to remember something, and only their own words"),

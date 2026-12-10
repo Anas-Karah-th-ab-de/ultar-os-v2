@@ -12,7 +12,7 @@ Rules for this file (owner, 2026-11-28):
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
 
-ASSET_VERSION = "095"
+ASSET_VERSION = "096"
 
 
 def L(ar, en, de):

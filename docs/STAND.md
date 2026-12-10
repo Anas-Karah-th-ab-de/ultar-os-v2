@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -13,7 +13,31 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0 Abbild aus `main` 683d539a (Pre-Production, alle P1–P7-Zweige außer `p3-unsafe-hal`), 09./10.12.2026 – kein Normalbetrieb
+### 1.0 Abbild 0.9.5 aus `main` 151e87c2 (mit #70–#72), 10.12.2026 – Normalbetrieb mit VT-d
+
+Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, 16 Kerne, Secure Boot aus). Abbild aus
+`tools/vm/make-vmware.sh` auf .68 gebaut, Ultar-Teile auf der Ultar-Platte geschrieben und zurückgelesen,
+`ultar-data` vom alten Stand behalten. Start über den Lader (UEFI `BootNext`), Release-Kern ohne Laborschalter;
+Prüfung über `ultar-sshd` (Entwicklerzugang, Port 2222). Prüfliste: `HARDWARE-TESTANLEITUNG.md`.
+
+| Was | Ergebnis |
+|---|---|
+| Normalstart (2.6) | viermal hintereinander: SSH nach 3–6 s Laufzeit, `bereit nach` rund 2,4 s, 0 Geräte gesperrt, `/proc/ultar/absturz` leer, Slot `a`, fünf ext4-Einhängungen |
+| VT-d (2.8, 9.1, 9.4, 9.5) | beide Einheiten `queued-invalidation`, `2/2 unit(s) on`, `dma-schutz: an`, Unterbrechungs-Umleitung an (fremde Vektoren und altes Format gesperrt), 31 Geräte in eigener Domäne, `invalidierung unbestaetigt: 0`, `dma-fehler: 0` |
+| DMA-Puffer unter Last (9.3) | 6 × 1 GiB Lesen und 200 MiB Schreiben mit `fsync`, dazu 15 App-Starts: `dma-puffer` vorher und nachher 183 (807 Seiten), nichts zurückgehalten |
+| Sicherheit (2.4) | SMEP/SMAP/UMIP/NX/WP, W^X im Kern, `w+x-seiten 0`, `luecken 0`, KPTI nicht nötig (RDCL_NO); System-Verity geprüft, Fassung 9005, 0 Fehler (Bau „labor“ aus `make-vmware.sh`) |
+| Treiber | alle `ok` (NVMe ×2, E610 ×2, xHCI ×2, USB4, HDA, SMBus, SD, NPU, Anzeige); `gen-iwl` meldet weiter `W1a … Firmware-Ladung folgt` (4.3g) |
+| Anzeige (4.1) | `intel-display` 1920x1080, Modi bis 165 Hz; Compositor, Desktop, Sperre, Systemdialog laufen |
+| Netz (5.1, 5.7) | `eth1` DHCP 192.168.10.x, Standardroute, DNS-Auflösung ok; nur TCP 2222 offen, Ping aus |
+| Durchsatz (5.2) | 11,8 MB/s über SSH, Verbindung 100 Mbit/s (4.8a) |
+| Leerlauf (13.4) | 99,6 % (10-s-Messung, 16 Kerne) |
+| Apps (11, Start über `ulaunch`) | 14 von 15 laufen; der Browser stürzt ab: „Paket abgelehnt (Signatur/Manifest/Schlüssel)“, dann `ultar-web: Permission denied` (7.20) |
+| Helfer (12.2) | `ultar-llm ask` antwortet auf der CPU (Abbild-Stand b9e718fd, 10.12.) |
+| Speicher (7.1) | 128 MiB schreiben und lesen ok; jede Datei endet bei genau 256 MiB mit `ENOMEM` (3.23) |
+| Nicht am Gerät | Grafikkern (GuC-Firmware fehlt im Abbild), NPU-Firmware, WLAN-Firmware fehlen (4.21); Ferntest-Kern `remote-test` aus `main` schreibt in 15 min kein Selbsttest-Protokoll (3.25); `kvm-on-target` GRENZTEST (3.24) |
+| Nicht gelaufen (braucht jemanden am Gerät oder ist ausgelassen) | Secure Boot an, Stick-Installation/LUKS, Eingabe, Ton, WLAN/Bluetooth-Kopplung, Update/Recovery mit Laborbündel, Verbund (ausgelassen), Apps per Klick |
+
+### 1.0a Abbild aus `main` 683d539a (Pre-Production, alle P1–P7-Zweige außer `p3-unsafe-hal`), 09./10.12.2026 – kein Normalbetrieb
 
 Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbild aus `tools/vm/make-vmware.sh`
 (`MAKE-VMWARE: ALLES OK`), Ultar-Teile p5–p10 auf nvme1 geschrieben, `ultar-data` behalten.
@@ -27,7 +51,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 | Gegenprobe `noiommu` (gleicher Kern) | alle Treiber `ok`: beide NVMe, E610 `eth1` 100 Mbit/s, Bluetooth `hci0`, xHCI, HDA, NPU, SD-Leser; ext4 (`/data`), LVM, NTFS, FAT eingehängt; Kern-DHCP ohne Antwort (kein Userland, Wurzel war die fremde `/boot`-Partition) |
 | Im selben Kernprotokoll | W^X an und Selbsttest ok; SMEP/SMAP/UMIP/NX; 16 von 16 Kernen; Hardware-Wachhund scharf; bereit nach 1839 ms |
 | Ferntest-Frist | zweimal: Kaltstart nach Ablauf, zurück zu Ubuntu |
-| Nicht prüfbar, solange 7.19 offen | Grafik und Eingabe unter der Oberfläche, Netz/WLAN, Ton, ext4 im Betrieb, Update und Recovery, Secure Boot am Gerät, Verbund |
+| Nicht prüfbar, solange 7.19 offen (behoben, siehe 1.0) | Grafik und Eingabe unter der Oberfläche, Netz/WLAN, Ton, ext4 im Betrieb, Update und Recovery, Secure Boot am Gerät, Verbund |
 
 ### 1.1 Letztes laufendes Abbild `634cfaa4` (0.9.0; b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung), 05.12.2026
 
@@ -114,6 +138,7 @@ E610: Erkennung, interne Schleife, MSI-X.
   `ultar-hal-linux`/`-gfx`/`ultar-sys`, deren Tests (Strukturgrößen, Fehlerwege mit ungültigem Deskriptor) laufen;
   offen 26 Stellen (`ultar-wm`, `ultar-llm` `llama.rs`). Am Gerät nicht wiederholt.
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
+- Handbuch für Nutzer (de/en/ar, `rootfs/usr/share/ultar/handbuch/`) und der Helfer, der darin sucht: 48 typische Fragen treffen ihren Abschnitt, ohne Modell Kurzantwort statt Befehl, mit geskriptetem Modell Antwort aus dem Abschnitt (10.12.2026, `ultar-agentd` `tests/manual.rs`, `session_manual_tests.rs`; 5.13). Echtes Modell und Gerät nie.
 - `stage0` (Prüfung von `verity.sig`, Zähler, Linux-Kette): 17 Tests; auf dem Ultar-Kern prüft der Kern selbst (Abschnitt 2, 7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
   Dateiauswahl (`ultar-pick`) – Abschnitte 5, 6 und 9 von OFFEN-PLAN nennen je Zeile den Test.
