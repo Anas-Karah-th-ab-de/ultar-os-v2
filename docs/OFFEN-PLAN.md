@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| Plan 5.1–5.7, 6.1–6.3 | Behebungsplan Phasen 5 und 6: Fernzugang, Helfer-Selbsterweiterung, Verbund, Audit, Rücknahme, Dienste, Firewall, Fuzzing, Reproduzierbarkeit, Init-Rechte | Sicherheitsphasen 5/6 10.12. (claude.ai/code/session_01NBpLe9xpjRJnHiwfeuwxFa) | `claude/project-thread-xyrk2o` | 10.12.2026 |
 | P1–P7 | Meilenstein PRE-PRODUCTION-READY: Stand festhalten, Kern und Sicherheit zuerst (zuerst P1.1 W^X, Zweig `fix/kern-wx`) | PRE-PRODUCTION 06.12. (claude.ai/code/session_01NBpLeAAJnEfPiKQgrtgj6M) | `doku/pre-production-ready` | 06.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
