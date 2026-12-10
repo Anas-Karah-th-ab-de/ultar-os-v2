@@ -100,11 +100,18 @@ pub enum Command {
     Peek,
     /// Erase and format the removable drive shown.
     Format,
+    /// Offer the one selected file to a paired device of the mesh (its devices are the
+    /// entries of the submenu, [`SEND_TARGET`] + index).
+    SendToDevice,
 }
+
+/// Menu id of the first device in the submenu of "Send to device" (device `i` is
+/// `SEND_TARGET + i`); far above the commands' ids.
+pub const SEND_TARGET: u32 = 1000;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 19] = [
+    pub const ALL: [Command; 20] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -124,6 +131,7 @@ impl Command {
         Command::Compress,
         Command::Peek,
         Command::Format,
+        Command::SendToDevice,
     ];
 
     /// Menu item id.
@@ -158,6 +166,7 @@ impl Command {
             Command::Compress => "files.cmd.compress",
             Command::Peek => "files.cmd.peek",
             Command::Format => "files.cmd.format",
+            Command::SendToDevice => "files.cmd.send_to_device",
         }
     }
 }

@@ -229,6 +229,7 @@ files.cmd.peek = عرض المحتويات
 files.password.title = كلمة المرور لـ«{name}»
 files.password.field = كلمة المرور
 files.cmd.format = تهيئة…
+files.cmd.send_to_device = إرسال إلى جهاز
 files.format.title = تهيئة «{name}»؟
 files.format.message = سيُحذف كل ما على هذا القرص. لا يمكن التراجع عن ذلك.
 files.format.flash = «محو كامل» يكتب فوق القرص كله مرة واحدة (بطيء). في أقراص USB وبطاقات الذاكرة وأقراص SSD قد تبقى آثار في كتل احتياطية لا يصل إليها النظام.

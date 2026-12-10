@@ -217,6 +217,7 @@ files.cmd.peek = Inhalt ansehen
 files.password.title = Kennwort für „{name}“
 files.password.field = Kennwort
 files.cmd.format = Formatieren…
+files.cmd.send_to_device = An Gerät senden
 files.format.title = „{name}“ formatieren?
 files.format.message = Alles auf diesem Laufwerk wird gelöscht. Das lässt sich nicht rückgängig machen.
 files.format.flash = „Vollständig löschen“ überschreibt das ganze Laufwerk einmal (langsam). Bei USB-Sticks, Speicherkarten und SSDs können trotzdem Reste in Reserveblöcken bleiben, die das System nicht erreicht.

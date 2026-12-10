@@ -117,6 +117,7 @@ impl App {
             done: false,
         };
         app.poll_drives();
+        app.state.outside.devices = app.ports.mesh.devices();
         let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
         if let Some(action) = action {
@@ -186,8 +187,8 @@ impl App {
         self.ports.mesh.devices()
     }
 
-    /// "Send to device": offers the one selected file to the paired device `device`.
-    /// No menu shows this yet (there is no approved board for the entry).
+    /// "Send to device": offers the one selected file to the paired device `device` (the
+    /// entries of the submenu "Send to device" in the context menu of the items).
     pub fn send_to_device(&mut self, device: &str) {
         let effects = update::send_to_device(&self.state, device);
         self.apply(effects);
@@ -305,6 +306,7 @@ impl App {
             }
             Mode::Desk => view::desk::build(&mut self.ui, &self.state, &self.fs)?,
         };
+        self.built.menus_for = self.state.selected.clone();
         self.shown = Some(here);
         // the install sheet keeps the focus on the choice just changed (keyboard)
         let choice = matches!(
@@ -425,6 +427,7 @@ impl App {
             let _ = self.ui.focus(n);
         }
         self.sync_pick();
+        self.sync_menus();
         Ok(())
     }
 

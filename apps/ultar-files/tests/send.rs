@@ -1,14 +1,17 @@
 //! "Send to device" (`docs/integration/ultar-mesh.md`): the one file the person selected
 //! is offered to a paired device by its place – the launcher makes the ticket for it, the
-//! mesh never names a file. There is no menu entry yet (no approved board), so the tests
-//! drive the command itself.
+//! mesh never names a file. The context menu of the items offers it ("Send to device ▸"
+//! with the devices as its submenu); the first tests drive the command itself.
 mod common;
 
 use common::*;
 use ultar_bus::messages::filepick::{request_uri, Purpose};
+use ultar_files::action::{Command, Target, SEND_TARGET};
 use ultar_files::service::Device;
-use ultar_files::Mode;
+use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
+use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
+use ultar_ui::widgets::MenuItem;
 
 fn root() -> Root {
     let root = Root::new();
@@ -77,4 +80,120 @@ fn a_picker_window_sends_nothing() {
     app.state.selected = vec!["b.txt".into()];
     app.send_to_device("pc");
     assert!(fake.borrow().sent.is_empty());
+}
+
+fn phone() -> Device {
+    Device {
+        id: "phone".into(),
+        name: "KM One".into(),
+    }
+}
+
+/// The context menu of the selected items, as the view builds it now.
+fn menu(app: &App) -> Vec<MenuItem> {
+    ultar_files::view::item_menu(&app.state).items
+}
+
+/// A key for the open menu (the tree first, as the window does).
+fn menu_key(app: &mut App, key: Key) {
+    let out = app.ui.handle(Event::Key {
+        key,
+        modifiers: Modifiers::default(),
+    });
+    let mut actions = out.actions;
+    actions.extend(app.ui.take_actions());
+    app.actions(actions, true).unwrap();
+    app.ui.layout();
+}
+
+/// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
+/// paired devices; a click selects the file, the secondary click opens the menu, the keys
+/// go to the entry and into its submenu, and Enter offers the file to the device chosen.
+/// No device, several items, a folder: no entry – nothing in the menu that does nothing.
+#[test]
+fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
+    let root = root();
+    let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
+    let entry = Command::SendToDevice.id();
+    app.state.selected = vec!["b.txt".into()];
+    assert!(
+        !menu(&app).iter().any(|i| i.id == entry),
+        "no device: no entry"
+    );
+    fake.borrow_mut().mesh_devices = vec![pc(), phone()];
+    app.poll().unwrap();
+    for selected in [vec!["b.txt", "c.txt"], vec!["sub"]] {
+        app.state.selected = selected.into_iter().map(str::to_owned).collect();
+        assert!(!menu(&app).iter().any(|i| i.id == entry));
+    }
+    app.state.selected.clear();
+    app.rebuild().unwrap();
+
+    // the person's way: click the file, open its menu, go to the entry, choose the phone
+    let file = node(&app, &Target::Item("b.txt".into()));
+    click(&mut app, file);
+    assert_eq!(app.state.selected, ["b.txt"]);
+    let shown = menu(&app);
+    let send = shown.iter().find(|i| i.id == entry).expect("the entry");
+    let names: Vec<_> = send
+        .submenu
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(names, [SEND_TARGET, SEND_TARGET + 1]);
+    click_with(
+        &mut app,
+        file,
+        Modifiers::default(),
+        PointerButton::Secondary,
+    );
+    assert_eq!(
+        app.ui.menu_owner(),
+        Some(file),
+        "the menu of the file is open"
+    );
+    let steps = shown
+        .iter()
+        .filter(|i| !i.disabled)
+        .position(|i| i.id == entry)
+        .unwrap();
+    for _ in 0..=steps {
+        menu_key(&mut app, Key::ArrowDown);
+    }
+    menu_key(&mut app, Key::Enter); // opens the submenu on its first device
+    menu_key(&mut app, Key::ArrowDown);
+    menu_key(&mut app, Key::Enter);
+    assert_eq!(app.ui.menu_owner(), None, "the menu closed");
+    assert_eq!(
+        fake.borrow().sent,
+        [(
+            "/data/ultar/areas/documents/b.txt".to_owned(),
+            "phone".to_owned()
+        )]
+    );
+    assert_eq!(notice(&app), Some("files.notice.sent"));
+
+    // a device that went away leaves the menu with the next look at the mesh
+    fake.borrow_mut().mesh_devices.clear();
+    app.poll().unwrap();
+    assert!(!menu(&app).iter().any(|i| i.id == entry));
+    let stale = ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1);
+    act(&mut app, file, stale);
+    assert_eq!(fake.borrow().sent.len(), 1, "an old choice sends nothing");
+}
+
+#[test]
+fn every_text_of_the_entry_exists_in_all_three_languages() {
+    for lang in ["ar", "en", "de"] {
+        let path = format!("{}/locales/{lang}.ftl", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(
+            text.lines()
+                .any(|l| l.starts_with("files.cmd.send_to_device = ")),
+            "{lang}"
+        );
+    }
 }

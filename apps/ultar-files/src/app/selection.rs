@@ -50,6 +50,22 @@ impl App {
         want == tree
     }
 
+    /// The context menus of the items follow the selection, which changes without a new
+    /// tree: what a menu offers is always what the selection allows now.
+    pub(super) fn sync_menus(&mut self) {
+        if self.mode != Mode::Window || self.built.menus_for == self.state.selected {
+            return;
+        }
+        let menu = crate::view::item_menu(&self.state);
+        let nodes = self.built.item_nodes.iter().map(|(n, _)| *n);
+        // the table carries one menu for all its rows
+        let table = self.built.item_nodes.is_empty().then_some(self.built.items);
+        for node in nodes.chain(table.flatten()) {
+            let _ = self.ui.set_context_menu(node, Some(menu.clone()));
+        }
+        self.built.menus_for = self.state.selected.clone();
+    }
+
     pub(crate) fn read_selection(&mut self) {
         let names = self.selected_in_tree();
         update::select(&mut self.state, names);

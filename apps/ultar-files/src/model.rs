@@ -203,6 +203,9 @@ pub struct Outside {
     /// Order of day, month and year in the dates shown (the person's `region.format.date`,
     /// handed over by the app launcher).
     pub date_order: ultar_i18n::datefmt::DateOrder,
+    /// The paired devices a file can be sent to right now (`mesh.state`: paired,
+    /// connected, keeping files) – the submenu of "Send to device".
+    pub devices: Vec<crate::service::Device>,
 }
 
 /// The search in the folder: the text and what matches it.
