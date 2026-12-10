@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; WLAN-Korrektur 4.3h/4.3i in PR #87; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -50,7 +50,7 @@ im Projekt (10.12.; Logs .68 `/root/hwv-pr82/logs/`, server3 `/root/hwpr82/logs/
 |---|---|
 | Normalstart, VT-d | bereit nach 2,8 s, 0 Geräte gesperrt, `dma-fehler 0`, `verirrte unterbrechungen 0` |
 | Firmware (4.21) | Grafikkern: GuC 70.53.0 läuft; WLAN: `iwlwifi-gl-c0-fm-c0-c107.ucode`, ALIVE, PNVM, NVM 2×2, `wlan0 bereit` |
-| WLAN (4.3a) | Suche 5–8 Netze (2,4 und 5 GHz); Anmeldung mit WPA2 nach 2,5 s, Signal 65 %; DHCP-Adresse vom Router. **Datenverkehr scheitert:** jede Verbindung läuft in eine Zeitüberschreitung (`tx queue full`, Block-Ack abgelehnt); `ping` fehlt („raw socket: Protocol not supported“) |
+| WLAN (4.3a) | Suche 5–8 Netze (2,4 und 5 GHz); Anmeldung mit WPA2 nach 2,5 s, Signal 65 %; DHCP-Adresse vom Router. **Datenverkehr scheitert:** jede Verbindung läuft in eine Zeitüberschreitung (`tx queue full`, Block-Ack abgelehnt); `ping` fehlt („raw socket: Protocol not supported“). Beitritt damit belegt (4.3a erledigt); Ursache des Staus und Korrektur mit ping-Sockets in PR #87 (4.3h), am Gerät nicht belegt |
 | Große Dateien (3.23) | 2000 MiB geschrieben; die 1,1-GiB-Datei aus dem Lauf zu #80 nach Neustarts unverändert |
 | Apps (7.20) | 14 übrige Apps `running`; Browser: Ordnerübernahme ok, Tor-Start bricht ab (`signal 6`) – Behebung in #84, am Gerät nicht nachgeprüft |
 | Kabelnetz E610 (4.8a) | 10 Gbit/s am Gerät belegt – Aussage des Inhabers im Projekt (10.12. abends); Messwert und Protokoll liegen nicht im Repo |
@@ -100,7 +100,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 | Was | Ergebnis | Wann / Abbild |
 |---|---|---|
 | `fd_pass` 5 von 5 · `files_gate` 3 von 4 · `jobs` 9 von 10 | überholt durch 1.1 | 05.12., Abbild `1e1526d` |
-| WLAN BE200: Suche, WPA2, WPA3, DHCP | belegt **nur** mit dem Netz „Ak“ und einem eigenen Test-Zugangspunkt. An Zugangspunkten, die in EAPOL-Nachricht 3 das IV-Feld füllen, scheiterte der Beitritt (05.12.); behoben in bf4385d4, am Gerät seit dem Fix kein Verbindungsversuch (4.3a) | 01./02.12. (`integration/wlan.md`) |
+| WLAN BE200: Suche, WPA2, WPA3, DHCP | 01./02.12. mit dem Netz „Ak“ und einem eigenen Test-Zugangspunkt; 10.12. WPA2 und DHCP an `Code-Craft-tech` nach der MIC-Korrektur bf4385d4 (4.3a erledigt). Datenverkehr über WLAN staute am 10.12. (4.3h, Korrektur unbelegt) | 01./02.12., 10.12. (`integration/wlan.md`) |
 | Bluetooth-Gerätesuche | laut Inhaber in Ordnung | 03.12. |
 | Intel-Anzeige: Übernahme vom Firmware-Bild, Moduswechsel, 60–144 Hz | läuft (`integration/intel-display.md`) | 30.11. |
 | Grafikkern direkt auf dem Beelink (ohne VFIO) | in fünf Starts nacheinander | 02.12. |
@@ -174,7 +174,9 @@ E610: Erkennung, interne Schleife, MSI-X.
 - xHCI mit Unterbrechung: gebaut, **im Code abgeschaltet** (`USE_INTERRUPT = false`, 4.7b). HDA mit Unterbrechung:
   eingerichtet, Wirkung unbelegt (4.7d). AHCI: das Gerät hat keinen Controller (4.7c).
 - SD-Kartenleser: Lesen und Schreiben ohne eingelegte Karte ungeprüft (4.8b).
-- WLAN: Beitritt nach bf4385d4 (4.3a); 5 GHz bevorzugen und 802.11ac sind seit 05.12. auf `main`, am Gerät ungetestet (4.3c).
+- WLAN: Datenpfad (Freigabe der Sendeplätze nach `BA_NOTIF`, Block Ack im Empfang, ping-Sockets; 4.3h),
+  Wiederholschutz empfangener Daten (4.3i); 5 GHz
+  bevorzugen und 802.11ac sind seit 05.12. auf `main`, am Gerät ungetestet (4.3c).
 - Bluetooth: Tastatur/Maus koppeln und benutzen (4.2a). DisplayLink: eigener Bildschirm je Dock-Anzeige.
 - GPU-Kopie für den Compositor (4.5a); OpenVINO-Inferenz auf der NPU und Anbindung an den Modell-Dienst (4.5c).
 - Apps am Gerät: Bilder, Medien, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket (1.2b, 9.7a); Store mit
@@ -193,7 +195,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 | Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf (Rundruf seit 05.12. ersetzt, QEMU belegt; am Gerät nicht nachgemessen) | 3.11 |
 | ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse (Zwischenspeicher seit 05.12. gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.12 |
 | `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
-| WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |
+| WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, am Gerät belegt 10.12.); nach der Anmeldung staut der Datenverkehr (10.12., Korrektur unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a (erledigt), 4.3h, 4.3g |
 | TCP/UDP und die Konsole warteten global (Abbild `634cfaa4`; seit 05.12. je Socket bzw. nur für Konsolen-Wartende gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.10 |
 | `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
 | Geprüfter Start am Beelink nicht gelaufen (nur QEMU); Release-Server signiert noch keinen Verity-Bereich (Programme dort nicht eingerichtet) | 7.3a |

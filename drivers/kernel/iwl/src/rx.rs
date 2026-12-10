@@ -126,6 +126,51 @@ pub struct Mpdu<'a> {
     pub decrypted: bool,
     /// Decrypted with a TKIP key: its header (the caller checks the sequence counter).
     pub tkip: Option<Tkip>,
+    /// What the firmware says about block acknowledgement (`reorder_data`): see [`Reorder`].
+    pub reorder: Reorder,
+    /// The firmware saw this frame before (`IWL_RX_MPDU_STATUS_DUPLICATE`).
+    pub duplicate: bool,
+    /// One subframe of an A-MSDU the hardware split up (`IWL_RX_MPDU_MFLG2_AMSDU`): the 802.11
+    /// header is the A-MSDU's, the body one subframe's (LLC/SNAP and payload).
+    pub amsdu: bool,
+    /// The last subframe of such an A-MSDU (`IWL_RX_MPDU_AMSDU_LAST_SUBFRAME`).
+    pub last_subframe: bool,
+    /// The index of the subframe in that A-MSDU (0 otherwise).
+    pub subframe: u8,
+    /// Decrypted with CCMP: key index and packet number from its header (the caller checks the
+    /// number against replays, [`crate::guard`]).
+    pub ccmp: Option<(u8, u64)>,
+}
+
+/// `IWL_RX_MPDU_STATUS_DUPLICATE`.
+const STATUS_DUPLICATE: u32 = 1 << 22;
+/// `IWL_RX_MPDU_MFLG2_AMSDU`.
+const MFLG2_AMSDU: u8 = 0x40;
+/// `IWL_RX_MPDU_AMSDU_LAST_SUBFRAME`.
+const AMSDU_LAST: u8 = 0x80;
+/// `IWL_RX_REORDER_DATA_INVALID_BAID`: the frame belongs to no block acknowledgement session.
+pub const NO_BAID: u8 = 0x7f;
+
+/// The `reorder_data` word of a received frame: the session it belongs to (`baid`, [`NO_BAID`]
+/// for none), its sequence number, the next sequence number the firmware expects in that session
+/// (`nssn`, everything below may go up) and whether the frame lies behind the window (`old_sn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reorder {
+    /// Block acknowledgement session (BAID) in the firmware.
+    pub baid: u8,
+    /// Sequence number of the frame.
+    pub sn: u16,
+    /// Next expected sequence number of the session.
+    pub nssn: u16,
+    /// The frame is older than the window (`IWL_RX_MPDU_REORDER_BA_OLD_SN`).
+    pub old_sn: bool,
+}
+
+impl Reorder {
+    /// Splits the word (`IWL_RX_MPDU_REORDER_*` masks).
+    pub fn from_word(w: u32) -> Reorder {
+        Reorder { baid: ((w >> 24) & 0x7f) as u8, sn: ((w >> 12) & 0xfff) as u16, nssn: (w & 0xfff) as u16, old_sn: w & 0x8000_0000 != 0 }
+    }
 }
 
 impl Mpdu<'_> {
@@ -176,7 +221,12 @@ pub fn mpdu(p: &[u8]) -> Option<Mpdu<'_>> {
     // energy of both chains as positive dB below 0 dBm; 0 and 255 mean "no reading": take the stronger
     let energy = [p[40], p[41]].into_iter().filter(|e| (1..=127).contains(e)).min().unwrap_or(127);
     let signal_dbm = -(energy as i16) as i8;
-    Some(Mpdu { header: &raw[..hl], body: &raw[start..len], signal_dbm, channel: p[42], ok, decrypted, tkip })
+    let reorder = Reorder::from_word(get32(p, 16));
+    let (duplicate, amsdu, last_subframe) = (status & STATUS_DUPLICATE != 0, flags2 & MFLG2_AMSDU != 0, p[4] & AMSDU_LAST != 0);
+    // like the TKIP header, the CCMP header stays right behind the 802.11 header
+    let ccmp = (decrypted && sec == STATUS_SEC_CCM).then(|| raw.get(hl..hl + 8).and_then(crate::guard::ccmp_header)).flatten();
+    let (header, body, subframe) = (&raw[..hl], &raw[start..len], p[4] & !AMSDU_LAST);
+    Some(Mpdu { header, body, signal_dbm, channel: p[42], ok, decrypted, tkip, reorder, duplicate, amsdu, last_subframe, subframe, ccmp })
 }
 
 /// Result of one transmitted frame (`TX_RSP`): the status byte (1: acknowledged) and the TFD
@@ -189,6 +239,10 @@ pub struct TxResult {
     pub frame_ctrl: u16,
     /// Firmware queue.
     pub queue: u16,
+    /// The queue's TFD index the firmware is done up to, not inclusive (the word behind the
+    /// status, `iwl_mld_handle_tx_resp_notif`): every slot before it may be used again. `None`
+    /// when the answer is too short to carry it or reports more than one frame.
+    pub ssn: Option<u16>,
 }
 
 impl TxResult {
@@ -203,5 +257,60 @@ pub fn tx_result(p: &[u8]) -> Option<TxResult> {
     if p.len() < 44 {
         return None;
     }
-    Some(TxResult { status: p[40], frame_ctrl: get16(p, 34), queue: get16(p, 36) })
+    let ssn = (p.len() >= 48 && p[0] == 1).then(|| get16(p, 44));
+    Some(TxResult { status: p[40], frame_ctrl: get16(p, 34), queue: get16(p, 36), ssn })
+}
+
+/// One queue a block acknowledgement covers: the firmware is done with its TFDs up to `index`,
+/// not inclusive (`iwl_compressed_ba_tfd`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BaTfd {
+    /// Firmware queue.
+    pub queue: u16,
+    /// TFD index done up to (not inclusive).
+    pub index: u16,
+    /// Traffic identifier.
+    pub tid: u8,
+}
+
+/// `BA_NOTIF` (compressed block acknowledgement, v4-v7): the firmware aggregates on its own
+/// (`TX_AMPDU_SETUP_IN_HW` in Linux), and frames sent in an A-MPDU are reported here, never by
+/// `TX_RSP`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaNotif {
+    /// Firmware station.
+    pub sta_id: u8,
+    /// Frames sent.
+    pub txed: u16,
+    /// Frames acknowledged.
+    pub done: u16,
+    /// The queues and how far they are done.
+    pub tfds: alloc::vec::Vec<BaTfd>,
+}
+
+/// Parses a `BA_NOTIF` payload; `None` when it is shorter than its TFD list says.
+pub fn ba_notif(p: &[u8]) -> Option<BaNotif> {
+    if p.len() < 32 {
+        return None;
+    }
+    let n = get16(p, 28) as usize;
+    let list = p.get(32..32 + n * 8)?;
+    let tfds = list.chunks_exact(8).map(|t| BaTfd { queue: get16(t, 0), index: get16(t, 2), tid: t[5] }).collect();
+    Some(BaNotif { sta_id: p[4], txed: get16(p, 14), done: get16(p, 16), tfds })
+}
+
+/// `FRAME_RELEASE`: the firmware's reorder timer ran out - everything of session `baid` before
+/// `nssn` may go up (`iwl_frame_release`).
+pub fn frame_release(p: &[u8]) -> Option<(u8, u16)> {
+    (p.len() >= 4).then(|| (p[0], get16(p, 2) & 0xfff))
+}
+
+/// `BAR_FRAME_RELEASE`: the access point moved the window with a block acknowledgement request:
+/// session, next sequence number, station and traffic identifier (`iwl_bar_frame_release`).
+pub fn bar_frame_release(p: &[u8]) -> Option<(u8, u16, u8, u8)> {
+    if p.len() < 8 {
+        return None;
+    }
+    let (sta_tid, info) = (get32(p, 0), get32(p, 4));
+    Some((((info >> 24) & 0x3f) as u8, (info & 0xfff) as u16, ((sta_tid >> 4) & 0x1f) as u8, (sta_tid & 0xf) as u8))
 }

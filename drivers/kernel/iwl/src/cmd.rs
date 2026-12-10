@@ -55,6 +55,8 @@ pub const SCAN_ABORT: Id = (0x1, 0x0e);
 pub const MCAST_FILTER: Id = (0x1, 0xd0);
 /// `TXPATH_FLUSH`: drop what still waits in the station's queues.
 pub const TX_FLUSH: Id = (0x1, 0x1e);
+/// `RX_BAID_ALLOCATION_CONFIG_CMD`: a block acknowledgement session for receiving (BAID).
+pub const RX_BAID_CONFIG: Id = (0x5, 0x16);
 
 /// Notifications (group, id) the driver reacts to.
 pub mod notif {
@@ -69,6 +71,12 @@ pub mod notif {
     pub const SESSION_PROTECTION: Id = (0x3, 0xfb);
     /// `MISSED_BEACONS_NOTIF` (link lost).
     pub const MISSED_BEACONS: Id = (0x3, 0xf6);
+    /// `BA_NOTIF`: block acknowledgement of frames the firmware sent aggregated.
+    pub const BA_NOTIF: Id = (0x0, 0xc5);
+    /// `FRAME_RELEASE`: the reorder timer of a receive session ran out.
+    pub const FRAME_RELEASE: Id = (0x0, 0xc3);
+    /// `BAR_FRAME_RELEASE`: the access point moved a receive window (block ack request).
+    pub const BAR_FRAME_RELEASE: Id = (0x0, 0xc2);
 }
 
 /// Context actions (`FW_CTXT_ACTION_*`).
@@ -465,6 +473,27 @@ pub fn sec_key_remove(key_id: u32, kind: KeyKind) -> Vec<u8> {
     put32(&mut b, 4, 1 << AP_STA_ID);
     put32(&mut b, 8, key_id);
     put32(&mut b, 12, kind.flags());
+    b
+}
+
+/// `RX_BAID_ALLOCATION_CONFIG_CMD` v3, add: a receive session of the access point's station for
+/// `tid`, starting at `ssn` with `win` frames; the answer is the BAID (4 bytes).
+pub fn baid_add(tid: u8, ssn: u16, win: u16) -> Vec<u8> {
+    let mut b = vec![0u8; 16];
+    // action 0 = add; sta_id_mask, tid, 3 reserved, ssn, win_size
+    put32(&mut b, 4, 1 << AP_STA_ID);
+    b[8] = tid;
+    put16(&mut b, 12, ssn & 0xfff);
+    put16(&mut b, 14, win);
+    b
+}
+
+/// `RX_BAID_ALLOCATION_CONFIG_CMD` v3, remove (by station and `tid`).
+pub fn baid_remove(tid: u8) -> Vec<u8> {
+    let mut b = vec![0u8; 16];
+    put32(&mut b, 0, 2);
+    put32(&mut b, 4, 1 << AP_STA_ID);
+    put32(&mut b, 8, tid as u32);
     b
 }
 
