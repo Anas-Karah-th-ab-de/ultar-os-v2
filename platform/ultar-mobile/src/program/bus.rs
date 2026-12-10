@@ -461,7 +461,7 @@ impl Link {
                 .map(|_| ()),
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
-            Effect::Voice => self.start("org.ultar.assistant", None),
+            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),

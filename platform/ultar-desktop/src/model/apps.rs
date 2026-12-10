@@ -169,16 +169,46 @@ fn media_base_apps() -> Vec<AppInfo> {
     ]
 }
 
+/// Id of the assistant. It is no package of the launcher (asking the launcher for it ends in
+/// "unknown app"): starting it opens the shell's own helper sheet (CLICKS `qs.assistant`,
+/// Super+H), and the catalog carries it beside the launcher's apps.
+pub const ASSISTANT: &str = "org.ultar.assistant";
+
+/// Id of the Calendar app the calendar sheet opens an appointment in (`calendar://event/<id>`).
+/// No package has it yet: while the launcher lists none, the appointments are shown but
+/// not offered as buttons.
+pub const CALENDAR: &str = "org.ultar.calendar";
+
+/// Every app of the base system the shell names (16): the pinned ones of the bar, the
+/// further ones, the media and drive apps.
+pub fn all_base_apps() -> Vec<AppInfo> {
+    base_apps()
+        .into_iter()
+        .chain(more_base_apps())
+        .chain(media_base_apps())
+        .collect()
+}
+
+/// The catalog from the launcher's apps (`launcher.list`, as shell ids): each one it reports,
+/// then the shell's own assistant, which the launcher never lists – without it the grid, the
+/// start surface and the search had no way to the assistant.
+pub fn from_launcher(ids: &[String]) -> Vec<AppInfo> {
+    let mut out: Vec<AppInfo> = ids
+        .iter()
+        .take(MAX_APPS - 1)
+        .map(|id| installed(id))
+        .collect();
+    if !out.iter().any(|a| a.id == ASSISTANT) {
+        out.push(installed(ASSISTANT));
+    }
+    out
+}
+
 /// An installed app the launcher reports (`launcher.list`): a base app keeps its name,
 /// icon and category; any other is named by the last part of its id (the launcher's list
 /// carries no manifest name, icon or category yet).
 pub fn installed(id: &str) -> AppInfo {
-    if let Some(known) = base_apps()
-        .into_iter()
-        .chain(more_base_apps())
-        .chain(media_base_apps())
-        .find(|a| a.id == id)
-    {
+    if let Some(known) = all_base_apps().into_iter().find(|a| a.id == id) {
         return known;
     }
     let short = id.rsplit('.').next().unwrap_or(id);
@@ -346,10 +376,8 @@ pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
     if let Some((_, key, icon)) = SYSTEM_SENDERS.iter().find(|(s, ..)| *s == id) {
         return (*icon, Label::key(*key));
     }
-    base_apps()
+    all_base_apps()
         .into_iter()
-        .chain(more_base_apps())
-        .chain(media_base_apps())
         .find(|a| a.id == id)
         .map_or((IconId::Apps, Label::key(UNKNOWN_APP_KEY)), |a| {
             (a.icon, a.label())
@@ -432,6 +460,35 @@ mod tests {
                 "{id}: {name}"
             );
         }
+    }
+
+    #[test]
+    fn the_launchers_list_keeps_the_assistant_of_the_shell() {
+        let ids: Vec<String> = ["org.ultar.files", "org.ultar.phone", "acme.notes"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let catalog = from_launcher(&ids);
+        let listed: Vec<&str> = catalog.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            listed,
+            [
+                "org.ultar.files",
+                "org.ultar.phone",
+                "acme.notes",
+                ASSISTANT
+            ]
+        );
+        assert!(catalog[3].base && catalog[3].category == Some(Category::Tools));
+        // listed by the launcher one day: still once
+        let mut with = ids.clone();
+        with.push(ASSISTANT.to_owned());
+        let once = from_launcher(&with);
+        assert_eq!(once.iter().filter(|a| a.id == ASSISTANT).count(), 1);
+        // bounded, the assistant included
+        let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
+        assert_eq!(from_launcher(&many).len(), MAX_APPS);
+        assert_eq!(all_base_apps().len(), 16);
     }
 
     #[test]

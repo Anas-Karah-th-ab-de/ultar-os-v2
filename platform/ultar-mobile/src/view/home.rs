@@ -24,7 +24,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         .padding(Padding::symmetric(Space::S16, Space::S8))
         .gap(Space::S12);
     let main = b.flex(root, main, Sizing::grow(1))?;
-    search(b, main)?;
+    search(b, main, m)?;
     header(b, main, m)?;
     cards(b, main, m)?;
     grid(b, main, m)?;
@@ -120,18 +120,26 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
     Ok(())
 }
 
-/// The search entry (opens the search) and voice search.
-fn search(b: &mut Builder<'_>, parent: NodeId) -> Result<(), UiError> {
+/// The search entry (opens the search) and voice search. Voice search is the assistant's: the
+/// button is there only while the launcher lists the assistant – without it the tap asked the
+/// launcher for an app it does not have, and nothing happened.
+fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let row = b.flex(
         parent,
         Flex::row().gap(Space::S8).cross(CrossAlign::Center),
         Sizing::AUTO,
     )?;
-    let width = b.screen().w - 2.0 * Space::S16.points() - super::TOUCH - Space::S8.points();
+    let voice = m.app(apps::ASSISTANT).is_some();
+    let mut width = b.screen().w - 2.0 * Space::S16.points();
+    if voice {
+        width -= super::TOUCH + Space::S8.points();
+    }
     let pill = Brick::new(BrickKind::SearchPill { width }, Label::key("mobile.search"));
     b.click(row, pill, Sizing::grow(1), Click::Search)?;
-    let mic = IconButton::new(IconId::Mic, Label::key("mobile.voice"));
-    b.click(row, mic, Sizing::AUTO, Click::Voice)?;
+    if voice {
+        let mic = IconButton::new(IconId::Mic, Label::key("mobile.voice"));
+        b.click(row, mic, Sizing::AUTO, Click::Voice)?;
+    }
     Ok(())
 }
 

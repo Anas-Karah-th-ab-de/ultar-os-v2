@@ -84,12 +84,7 @@ fn desk_icon() -> bool {
     let selected = h.shell.d.places.selected == Some(DeskItem::Home) && h.take().is_empty();
     let mut bg = h.background();
     h.click_background(&mut bg, home, 2);
-    selected
-        && h.take()
-            == vec![Effect::Launch {
-                app: "org.ultar.files".into(),
-                open: Opening::uri("files://home/"),
-            }]
+    selected && h.take() == launch_at("org.ultar.files", "files://home/")
 }
 
 fn check(action: &str) -> bool {
@@ -97,11 +92,7 @@ fn check(action: &str) -> bool {
         "shell.trash" => {
             let mut h = h();
             h.click_bar(Target::Trash);
-            h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.files".into(),
-                    open: Opening::uri("trash:///"),
-                }]
+            h.take() == launch_at("org.ultar.files", "trash:///")
         }
         // The overview has no button of the bar any more (UI plan §3.4): Super+Tab.
         "shell.overview" => {
@@ -244,7 +235,12 @@ fn quick_more(a: &str, h: &mut Harness) -> bool {
                     open: Opening::settings_page("power"),
                 }]
         }
-        "qs.assistant" => !h.popup_target(&Target::Menu),
+        // The assistant's sheet opens (without the helper service it says so and leads to
+        // Settings › Assistant, tests/helper.rs).
+        "qs.assistant" => {
+            h.click_popup(Target::Assistant);
+            h.take().is_empty() && h.shell.d.open == Open::Helper && h.popup.is_some()
+        }
         "qs.shot" => disabled(h, Target::Screenshot),
         "qs.settings" => {
             h.click_popup(Target::Settings);
@@ -426,14 +422,23 @@ fn calendar(a: &str) -> bool {
             h.click_popup(Target::Dismiss(2));
             h.shell.d.notes.list().len() == 1
         }
-        // A notification's button goes back to its sender through the service.
-        "note.action" => {
-            h.click_popup(Target::NoteAction(1, 0));
-            h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
-                && h.shell.d.notes.list().len() == 1
-        }
+        "note.action" => note_action(&mut h),
         _ => calendar_grid(a, &mut h),
     }
+}
+
+/// A notification's button goes back to its sender through the service; the shell's own
+/// notice opens Files at the drive, as its banner does (the service does not know its id).
+fn note_action(h: &mut Harness) -> bool {
+    h.click_popup(Target::NoteAction(1, 0));
+    let sent = h.take() == vec![Effect::Service(Call::NoteAction(1, "open".into()))]
+        && h.shell.d.notes.list().len() == 1;
+    let uri = "files:///media/usb";
+    let id = drive_notice(&mut h.shell.d, uri);
+    h.apply(ultar_desktop::shell::Outcome::surfaces());
+    h.click_popup(Target::NoteAction(id, 0));
+    let opened = h.take() == launch_at("org.ultar.files", uri);
+    sent && opened && h.shell.d.notes.list().len() == 1 && h.shell.d.open == Open::None
 }
 
 /// The month grid of the calendar sheet.
@@ -471,12 +476,20 @@ fn calendar_grid(a: &str, h: &mut Harness) -> bool {
             };
             h.shell.d.svc.set_day((2026, 11, 22), vec![event]);
             h.apply(ultar_desktop::shell::Outcome::surfaces());
+            // No package is the Calendar app yet: shown, disabled with the reason.
+            let without = disabled(h, Target::Event(42));
             h.click_popup(Target::Event(42));
-            h.take()
-                == vec![Effect::Launch {
-                    app: "org.ultar.calendar".into(),
-                    open: Opening::uri("calendar://event/42"),
-                }]
+            if !without || !h.take().is_empty() || h.popup.is_none() {
+                return false;
+            }
+            // With the Calendar app installed, the click opens the appointment there.
+            h.shell
+                .d
+                .catalog
+                .push(ultar_desktop::model::apps::installed("org.ultar.calendar"));
+            h.apply(ultar_desktop::shell::Outcome::surfaces());
+            h.click_popup(Target::Event(42));
+            h.take() == launch_at("org.ultar.calendar", "calendar://event/42")
         }
         _ => false,
     }
@@ -553,16 +566,10 @@ fn projection() -> bool {
 }
 
 /// What is not implemented, with the reason (listed in desktop-shell.md as open points).
-const NOT_YET: [(&str, &str); 2] = [
-    (
-        "shell.drive",
-        "tested in tests/services.rs (the tile exists only while a drive is mounted)",
-    ),
-    (
-        "qs.assistant",
-        "the Assistant component is not installed: the button is absent (spec)",
-    ),
-];
+const NOT_YET: [(&str, &str); 1] = [(
+    "shell.drive",
+    "tested in tests/services.rs (the tile exists only while a drive is mounted)",
+)];
 
 #[test]
 fn every_click_of_the_shell_boards_has_its_effect() {

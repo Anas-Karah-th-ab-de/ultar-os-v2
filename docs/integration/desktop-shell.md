@@ -1,11 +1,11 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/desktop-e2e.sh` in `ci.sh`: `DESKTOP: ALLES OK`); single statements below were not checked again one by one
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
-The session's own surfaces: the desktop shell `ultar-desktop` (bar, quick settings, overview, app grid, the
-phone shape), the lock screen `ultar-lock`, the system dialogs `ultar-sysdialog` and the authentication service
+The session's own surfaces: the desktop shell `ultar-desktop` (bar, quick settings, overview, app grid, start
+surface), the lock screen `ultar-lock`, the system dialogs `ultar-sysdialog` and the authentication service
 `ultar-authd`. Every element of every board covered here is listed in
 [desktop-shell-matrix.md](desktop-shell-matrix.md) (board → element → action → status → code →
 test; written by `tools/design-conformance/matrix.py`); this file gives the architecture and the security
@@ -64,12 +64,12 @@ The display service took requests 34–37 / events 36–38, so the overview's ar
   locked), `WindowAction::Back` (Escape pressed and released in the window's app). In phone mode
   app windows have no title bar and fill the work area (maximise does nothing); a touch or a
   primary-button drag starting within 16 points of the bottom or a side edge is kept from the
-  apps; 48 points make a swipe, a finger resting 400 ms at the end makes "held". The shell asks
-  for it whenever its shape is the phone (`app/desktop/panels.rs`); `Shell::on_edge`: home,
-  recent apps, back (the shell's sheet first). A system dialog opened in phone mode keeps its
+  apps; 48 points make a swipe, a finger resting 400 ms at the end makes "held". The phone's own
+  shell `ultar-mobile` asks for it at start (`program/shell.rs`) and answers the edge swipes (home,
+  recent apps, back; docs/MOBILE.md); `ultar-desktop` has no phone shape. A system dialog opened in phone mode keeps its
   trusted title bar and covers the work area below it (the phone's `ultar-mobile-dialog` draws
-  its question as a sheet from the bottom edge). Tests: compositor `tests/phone_mode.rs` (5),
-  desktop `tests/phone.rs`.
+  its question as a sheet from the bottom edge). Tests: compositor `tests/phone_mode.rs` (6),
+  phone shell `platform/ultar-mobile/tests/e2e.rs`.
 
 End-to-end aid: the compositor takes `--input-ack <file>` (test only: the number of key events
   taken, never which key); `desktoptest` passes it and prints `EINGABE: <n>`;
@@ -113,7 +113,7 @@ disabled with its reason; an answer other than done becomes the shell's banner
 | `qs.shot` | `capture.screenshot` | works |
 | `qs.power` | `power.suspend/restart/off` (from `power.actions`), `session.sign_out`; switch user = lock screen | works |
 | `note.action`, `note.dismiss` | `notify.posted` v2 `actions` → `notify.invoke`; `notify.dismiss`, topic `notify.dismissed` | works |
-| `cal.event` | `calendar.day` (on open, day change, `calendar.changed`) → opens `calendar://event/<id>` in `org.ultar.calendar` | works |
+| `cal.event` | `calendar.day` (on open, day change, `calendar.changed`) → opens `calendar://event/<id>` in `org.ultar.calendar` | shown; no package is the Calendar app, so while the launcher lists none the appointments are disabled with the reason `desk.reason.no_calendar_app`; adding, changing, removing appointments (`calendar.add`/`remove`) has no surface in the shell |
 | `shell.drive` | `volumes.state` tiles, only `kind` usb/card (built-in disks stay in Files › Other places), named by label or kind + size; a notice only for `plugged` drives → opens the uri in Files; menu `volumes.eject` | works |
 | `lock.media`, `lock.power` | `media.previous/play_pause/next`, `power.off` (when `power.actions` allows it without an administrator) | works |
 | `login.user` | every account; after the password check `session.signed_in {user}` (not `account.session`) | works |
@@ -127,16 +127,16 @@ disabled with its reason; an answer other than done becomes the shell's banner
 
 ### Shapes of the shell
 
-`ultar-desktop` is one program with three shapes (`model::Shape`, `shell/shapes.rs`); state and
-click handling are the same, only the panels and the place of popups differ.
+`ultar-desktop` is one program with two shapes (`model::Shape`, `shell/shapes.rs`); state and
+click handling are the same, only the panels and the place of popups differ. The phone has its own
+shell, `ultar-mobile` (docs/MOBILE.md, boards Compact*).
 
 | Shape | Chosen by | Surfaces |
 |---|---|---|
 | bar at the bottom (standard, §11) | default | panel bottom 56 + popups |
 | top bar + dock (board DesktopTop) | setting `bar.layout = "top_bar_dock"` (followed live: the panels are reopened) or `--bar top` | panel top 32, translucent panel bottom 68 (dock 56 + 12), popups of the top panel |
-| phone (boards CompactHome/Apps/Quick) | logical width of the primary output ≤ `layout.compact_max` (599), or `ULTAR_OBERFLAECHE=handy\|compact\|phone` / `--form`; `desktop` forces the desktop | panel top 32 (status bar), panel bottom 44 (gesture bar), `Role::Background` (home screen), popups of the status bar (all apps, search/recent apps, quick settings sheet over the screen above the gesture bar) |
 
-`ultar-lock` shows the cover of board CompactLock on a compact screen (`lock/compact.rs`).
+The phone's lock screen (board CompactLock) belongs to `ultar-mobile` (`program/lock.rs`); `ultar-lock` has no compact cover.
 The bar follows the setting `bar.layout` (`bottom_bar` | `top_bar_dock`, panel "Desktop bar" of the settings
 schema; there is no second key `desktop.bar_position`). On a phone the compositor runs in phone mode
 (no title bars, the whole work area, edge gestures).
@@ -174,17 +174,18 @@ The banners wait while the pointer is anywhere on the banner surface (`HostSurfa
 an open popup of the shell closes the newest banner first, then the popup; with the keyboard in an app Esc
 stays with the app.
 
-### Arranging apps on the phone
+### The apps the shell starts
 
-`model/arrange.rs`, `shell/arrange.rs`: drag on the home
-  screen moves an app or puts it into the favourites row (the row keeps three); in all apps an
-  app dropped onto another makes a folder (≤ 16 folders, ≤ 16 apps each; opens, takes more,
-  "drag here to take it out"); the hint wraps.
+The catalog is the launcher's list (`launcher.list`, `model::apps::from_launcher`) plus the
+Assistant, which is no package of the launcher: its tile, pin, search hit and menu open the
+helper sheet (`shell/bar.rs` `launch`) instead of asking the launcher. The other 15 apps of the
+base system start with their launcher id (`ports/bus.rs` `launcher_id`), the ids the VMware image
+installs (`tools/vm/make-vmware.sh` `APPS`).
 
 ### Limits
 
-- **Not persisted:** the phone's arrangement (home order, favourites, folders) lives in memory like
-   the pinned apps of the bar; a settings key for it is not in the schema.
+- **Not persisted:** the pinned apps of the bar live in memory (the start surface's pins are kept,
+   `start.json`).
 - **Accessibility settings take effect** only where something follows them; what the toolkit renders of them
   today (large text, high contrast) and whether a screen reader or on-screen keyboard service exists: unchecked
   at 4eee87dd.
@@ -194,16 +195,26 @@ stays with the app.
 
 ## Verification
 
-`cargo test -p ultar-desktop`: clicks (`clicks.rs` bar/sheets/overview/projection,
-`clicks_lock.rs` lock/login/keep dialog, `clicks_grid.rs` app grid and banners – every CLICKS.md
-entry of these boards has its effect, is disabled with a reason, or is listed as missing), access
-(keyboard-only paths, screen reader tree), boards (sizes/positions/colours against the board HTML),
-screens (snapshots of 18 surfaces × ar/en × dark/light in `tests/snapshots`), screens_shapes (11 more:
-phone home/apps/quick/search/lock/sign-in, top bar with app menu, quick settings, overview, tile menu, and the overview with window copies `overview-thumbs`),
-phone (every `mobile.*`/`qs.mobile*` click, board geometry at 360 × 800), top (DesktopTop geometry,
-`shell.appmenu`), e2e (compositor + bus on real sockets, incl. banners: hover pause, expiry, Esc; a wrong then
-the right password in the same lock screen). Protocol: `tests/shell_protocol.rs`, `tests/shortcuts.rs`,
-`tests/layout_switch.rs`, `tests/shell_workspaces.rs`, compositor `tests/phone_mode.rs`.
+Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux
+
+`cargo test --locked -p ultar-desktop` on 2026-12-10: 273 passed, 0 failed (268 before the
+fixes of that day), plus `tests/search_tools.rs` (4) added afterwards and run on its own. Among them:
+clicks (`clicks.rs` bar/sheets/overview/projection, `clicks_lock.rs` lock/login/keep dialog,
+`clicks_grid.rs` app grid and banners – every CLICKS.md entry of these boards has its effect, is
+disabled with a reason, or is listed as missing; only `shell.drive` is still listed as missing),
+`base_apps.rs` (each of the 16 base apps – the 15 of `tools/vm/make-vmware.sh` `APPS` and the
+Assistant – starts from the app grid incl. its menu, from a pinned tile incl. middle click, from the
+search and from the start surface's pins and "All apps"; the launcher is asked with an id it lists,
+the Assistant opens the helper sheet), `search_tools.rs` (characters, commands, calculator in Latin
+and Arabic digits, store catalogue hits), access (keyboard-only paths, screen reader tree), boards
+(sizes/positions/colours against the board HTML), screens (snapshots in `tests/snapshots`),
+screens_shapes (top bar with app menu, overview with window copies), top (DesktopTop geometry,
+`shell.appmenu`), e2e (compositor + bus on real sockets, incl. banners: hover pause, expiry, Esc; a
+wrong then the right password in the same lock screen), shortcuts. Protocol (`platform/ultar-compositor`):
+`tests/shell_protocol.rs`, `tests/shortcuts.rs`, `tests/layout_switch.rs`, `tests/shell_workspaces.rs`,
+`tests/input_routing.rs` (close, maximise and minimise buttons of the title bar; 10 passed on
+2026-12-10), `tests/phone_mode.rs` (the compositor's phone mode, which the phone shell
+`platform/ultar-mobile` uses).
 
 ### End to end on the Ultar kernel
 
