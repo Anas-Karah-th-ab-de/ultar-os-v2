@@ -367,4 +367,4 @@ The CI job `reproducible` runs `kern lader programme` on every push and pull req
 * 2026-12-08: staging run of the signing chain with throw-away keys (`sign-chain-staging.sh`, CI job
   `sign-chain-staging`, plan 2.4 / B-12); `install-portal-publish.sh` installs `release-guard.sh` as well.
 * 2026-12-10: version raised to 0.9.5 on `main` (workspace, own crates, lock files, `VERSION`) without waiting
-  for CI, so the hardware test has one fixed state; not published, no tag from the cloud (403).
+  for CI, so the hardware test has one fixed state; not published; the tag `v0.9.5` could not be set from the cloud and is left to the owner.

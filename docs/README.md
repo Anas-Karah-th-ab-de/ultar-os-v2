@@ -99,6 +99,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `SECURITY-AUDIT.md` | Read-only-Sicherheitsprüfung von `main` mit Befunden und Schweregrad (ersetzt `SECURITY-REVIEW.md`) |
 | `PRE-PRODUCTION-READINESS.md` | Reifegrade getrennt (Sicherheit, Technik, Produkt) und alle Kriterien mit PASS/PARTIAL/FAIL/NOT VERIFIED |
 | `PRE-PRODUCTION-REMEDIATION-PLAN.md` | Behebungsplan in Phasen 0–7 mit Nachweis je Aufgabe |
+| `HARDWARE-TESTANLEITUNG.md` | Anleitung und Checkliste der Hardware-Prüfung (Befehl, Erwartung, Feld für Ergebnis und Log), zurzeit für 0.9.5; Ergebnisse gehen in `STAND.md`, `OFFEN-PLAN.md`, `TREIBER-STAND.md` |
 
 ## Entscheidungen (ADR)
 
