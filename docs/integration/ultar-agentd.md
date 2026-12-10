@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 06.12.2026 · geprüft gegen `main` 03ea567b (Zweig `offen/p6-agent-audit`) · Beleg: Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit); Linux (Tests mit Ersatzdiensten; Bindung der Bestätigung 05.12.2026; Daten von außen und Prüfprotokoll 06.12.2026)
+Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 (Zweig `app-pruefung/helfer`) · Beleg: Linux (10.12.2026: `cargo test -p ultar-agentd` 104 grün mit Ersatzdiensten, Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -92,7 +92,7 @@ Stand 04.12.2026: zusammen 51 Werkzeuge (Zahl am 05.12. nicht neu gezählt).
 |---|---|
 | H2 Schnellfrage | Das Blatt des Helfers öffnet mit Super+H und – wo Super+Leertaste nicht der Wechsel der Tastaturbelegung ist – mit Super+Leertaste. Reiter „Automatisch · Nur antworten · Erledigen“ gehen als `Ask.mode` mit |
 | Stopp | „Stopp“ und Esc rufen `agent.cancel`; das erste Esc hält nur an, das zweite schließt das Blatt |
-| H13 Inkognito | Schalter im Blatt und Super+Umschalt+P setzen `assistant.incognito`; das Blatt sagt, dass nichts gespeichert und der Bildschirm nicht gesehen wird. Die Zeile in Einstellungen › Assistent ist freigeschaltet |
+| H13 Inkognito | Schalter im Blatt und Super+Umschalt+P setzen `assistant.incognito`; das Blatt sagt, dass nichts gespeichert und der Bildschirm nicht gesehen wird. Die Zeile in Einstellungen › Assistent ist freigeschaltet. Läuft der Helfer-Dienst nicht, ist der Schalter ausgegraut wie „Stopp“ (seit 10.12.2026; vorher bedienbar, ein Druck tat nichts) |
 | H1 Karten | Die Hülle folgt `agent.card`. Die Karte der hier gestellten Anfrage ist das Blatt selbst; eine anderswo gestellte (Sprache, anderes Programm) wird zur Mitteilung der Hülle: „Der Helfer wartet auf dich“ bzw. die Antwort |
 
 ### Dokumente über Ultar Office
@@ -407,7 +407,7 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ## Prüfung
 
-Tests im Baum (104 Testfunktionen im Crate; am 06.12.2026 mit `cargo test -p ultar-agentd` alle grün, Linux:
+Tests im Baum (104 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux, zuvor 06.12.2026:
 Bibliothek 71, `grant` 1, `injection` 2, `memory` 2, `office` 5, `office_life` 5, `process` 10, `reach` 7,
 `together` 1). Zu P6.7/P6.8: `src/untrusted.rs` (falsche End-Marken, Look-alikes, `</tool_result><|im_start|>`,
 Steuer- und Trennzeichen; welche Werkzeuge nach Daten fragen), `src/audit.rs` (Satz enthält keine Nummer und kein
@@ -428,7 +428,12 @@ geschieht; der gezeigte Text ist der des Subjekts), `tests/reach.rs` (Bereiche,
 Fortschritt, Zustimmung vor jedem Blick; `the_shipped_rules_let_the_services_accept_the_helper` liest die
 ausgelieferten Regeln), `tests/together.rs` (zwei Geräte, echte Dienste), `tests/office.rs`, `tests/office_life.rs`
 (Bank `tests/office_bench`, Ersatzprogramm für ibisOffice), `tests/memory.rs`. Oberfläche:
-`platform/ultar-desktop/tests/helper.rs`, `apps/ultar-settings/tests/helper.rs`.
+`platform/ultar-desktop/tests/helper.rs` (8; `without_the_helper_no_button_of_the_sheet_is_a_dead_click`: ohne Dienst
+sind Inkognito und Stopp ausgegraut, die Einstellungen bleiben bedienbar), `helper_steps.rs` (4),
+`apps/ultar-settings/tests/helper.rs` (4) – alle am 10.12.2026 grün, Linux. Cloud-Modell ohne Antwort (so antwortet
+`ultar-llm-cloud` ohne Netz): `tests/process.rs` `the_cloud_model_is_used_only_while…` – der Helfer antwortet mit der
+kleinsten Hilfe (seit 10.12.2026; der Ersatz des Cloud-Dienstes antwortet bei leerem Text mit `ok = false`).
+Gegenprobe zum Blatt: Schalter ohne Dienst bedienbar → `without_the_helper_…` rot.
 
 Nicht geprüft: Prüfprotokoll gegen das echte `ultar-logd` (Quelle aus den Kernel-Anmeldedaten, zwei Verbindungen
 derselben Quelle, Ratenlimit) und am Gerät; Wirkung der Marken auf echte Modelle (nur geskriptete Modelle); gegen

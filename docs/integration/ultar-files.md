@@ -99,8 +99,14 @@ when the list itself is locked.
 
 ### Send to device, `--select`
 
-- "Send to device": the command and its logic are built (`update.rs` `send_to_device`,
-  `Effect::SendToDevice`, `tests/send.rs`); **no menu entry leads to it**.
+- "Send to device": the context menu of one selected plain file has "Send to device ▸" with the paired,
+  connected devices as its submenu (`view/items.rs` `send_entry`, `update.rs` `send_to_device`,
+  `Effect::SendToDevice`); no device, several items, a folder: no entry. The item menus follow the
+  selection (`app/selection.rs` `sync_menus`): before 2026-12-10 they kept the selection of the last
+  build, so the menu of a file just clicked lacked "Install", "Extract" and "Show contents". Tests:
+  `tests/send.rs` (5, one through click, secondary click and the keys of the open menu),
+  `tests/foreign.rs` `the_menu_of_a_package_just_clicked_offers_install` (Linux 2026-12-10). No approved
+  board for the entry (OFFEN-PLAN 6.1d).
 - The binary knows no `--select <file>`. The browser starts Files that way for "show in folder"
   (`apps/ultar-web/src/app/handoff.rs`); what Files does with the unknown argument: unchecked.
 
