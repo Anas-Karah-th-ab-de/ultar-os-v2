@@ -1606,7 +1606,7 @@ dependencies = [
  "quote",
  "sha3",
  "strum",
- "syn 3.0.10",
+ "syn 2.0.119",
  "unicode-ident",
  "void",
 ]
@@ -4787,6 +4787,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
+ "getrandom 0.4.3",
  "phc",
 ]
 
@@ -4883,6 +4884,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
@@ -8807,7 +8809,7 @@ name = "ultar-auth"
 version = "0.9.0"
 dependencies = [
  "argon2 0.5.3",
- "password-hash 0.5.0",
+ "password-hash 0.6.1",
  "ultar-bus",
  "ultar-i18n",
  "ultar-service",
