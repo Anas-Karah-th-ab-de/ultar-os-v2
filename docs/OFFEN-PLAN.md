@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| 4.3h, 4.3j–4.3l | WLAN-Gerätebefund zu PR #87: ping hängt (Zeitgeber), Socket-Senden bricht ab (EAGAIN), eingehende Verbindungen über `wlan0`, verworfene Rahmen im Umordnen | WLAN-Datenpfad 10.12. (claude.ai/code/session_01NBpLeCZxtccFApdt89UAU1) | `claude/project-thread-sommgv` | 10.12.2026 |
 | Plan 5.1–5.7, 6.1–6.3 | Behebungsplan Phasen 5 und 6: Fernzugang, Helfer-Selbsterweiterung, Verbund, Audit, Rücknahme, Dienste, Firewall, Fuzzing, Reproduzierbarkeit, Init-Rechte | Sicherheitsphasen 5/6 10.12. (claude.ai/code/session_01NBpLe9xpjRJnHiwfeuwxFa) | `claude/project-thread-xyrk2o` | 10.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
