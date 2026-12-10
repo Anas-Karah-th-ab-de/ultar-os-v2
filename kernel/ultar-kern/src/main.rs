@@ -159,6 +159,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
     // SAFETY: as above (KPTI switch \ultar\kpti, kpti.rs).
     unsafe { kpti::firmware_phase(image, st) };
+    // SAFETY: as above (owner's choice for machines without VT-d, \ultar\dma-schutz, iommu.rs).
+    unsafe { iommu::firmware_phase(image, st) };
     // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
     unsafe { panik::firmware_phase(st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)

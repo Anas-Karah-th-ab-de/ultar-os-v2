@@ -30,7 +30,7 @@ mod dmar;
 mod domains;
 mod fault;
 mod tables;
-pub use dma::{attach, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
+pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
@@ -57,13 +57,35 @@ static ON: AtomicBool = AtomicBool::new(false);
 static ROOT: AtomicU64 = AtomicU64::new(0);
 /// The outcome of `init` as [`State`] (see there); read by the driver binding and `sicherheit`.
 static STATE: AtomicU8 = AtomicU8::new(State::NoVtd as u8);
+/// The owner's choice for machines without VT-d (`\ultar\dma-schutz`, [`ultar_iommu::policy`]).
+static CHOICE: AtomicU8 = AtomicU8::new(0);
+
+/// Firmware phase, before any driver: the owner's choice for a machine without VT-d. A missing or
+/// unreadable file leaves the default (locked on real hardware).
+///
+/// # Safety
+/// Only in the firmware phase, with the `image`/`st` the firmware passed.
+// SAFETY: (for the checker) the caller guarantees the firmware phase.
+pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) {
+    let mut buf = [0u8; 32];
+    // SAFETY: firmware phase (caller), buffer valid for the call.
+    if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, ultar_iommu::policy::FILE, &mut buf) } {
+        CHOICE.store(ultar_iommu::policy::Choice::parse(&buf[..n.min(buf.len())]).as_u8(), Ordering::Relaxed);
+    }
+}
+
+fn choice() -> ultar_iommu::policy::Choice {
+    ultar_iommu::policy::Choice::from_u8(CHOICE.load(Ordering::Relaxed))
+}
 
 /// What the kernel knows about DMA protection after [`init`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum State {
-    /// The machine reports no VT-d (no DMAR, no unit): nothing to switch on. Drivers run
-    /// unprotected, and `sicherheit` says so.
+    /// The machine reports no VT-d (no DMAR, no unit): nothing to switch on. On real hardware
+    /// **fail-closed**: no PCI driver binds unless the owner allowed it in `\ultar\dma-schutz`;
+    /// inside a virtual machine drivers bind (the hypervisor sees all memory anyway), see
+    /// [`ultar_iommu::policy`].
     NoVtd = 0,
     /// Switched off on request of a remote test (`noiommu`).
     Off = 1,
@@ -422,12 +444,14 @@ pub fn state() -> State {
 }
 
 /// Why the device `bus:dev.func` must not get a driver (its DMA would run unprotected although the
-/// machine has VT-d), or `None` when it may bind. Fail-closed: with VT-d present, a device binds
-/// only when the unit that translates it is on. Without VT-d (or off for a test) nothing is locked
-/// – the machine has no protection to lose, and `sicherheit` reports that.
+/// machine has VT-d, or would reach all memory on real hardware without VT-d), or `None` when it
+/// may bind. Fail-closed: with VT-d present, a device binds only when the unit that translates it
+/// is on. Without VT-d, [`ultar_iommu::policy::without_iommu`] decides (locked on real hardware
+/// unless the owner allowed it; bound in a virtual machine). Off for a remote test: nothing locked.
 pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
     match state() {
-        State::NoVtd | State::Off => None,
+        State::Off => None,
+        State::NoVtd => ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor),
         State::Failed => Some("DMA protection could not be set up although the machine has VT-d (locked, fail-closed)"),
         State::Partial | State::Complete => {
             let units = UNITS.lock();
@@ -440,10 +464,33 @@ pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
     }
 }
 
+/// A device [`dma_blocked`] locked may still master the bus because the firmware switched it on
+/// (it read the start disk, the USB keyboard): bus mastering off, so the lock also holds where no
+/// unit translates (no VT-d, or a unit that stayed off). Two classes keep it: host bridges, which
+/// issue no DMA of their own, and display controllers, whose firmware scanout shows the start
+/// picture (the framebuffer the firmware set up, read by the display engine).
+pub fn quiet_locked(d: &crate::pci::PciDev) {
+    if d.class == 0x03 || (d.class == 0x06 && d.subclass == 0x00) {
+        return;
+    }
+    let cmd = d.r32(0x04) & 0xffff;
+    if cmd & (1 << 2) == 0 {
+        return;
+    }
+    // the upper half is the status register (write 1 to clear): write zeroes there
+    d.w32(0x04, cmd & !(1 << 2));
+    let now = d.r32(0x04) & 0xffff;
+    crate::kprintln!("[iommu] {}: locked, bus mastering the firmware left on is off (command {cmd:#x} -> {now:#x})", d.id());
+}
+
 /// One line for `sicherheit`: how far the DMA protection reaches.
 pub fn state_text() -> &'static str {
     match state() {
-        State::NoVtd => "keine (kein vt-d auf diesem geraet)",
+        State::NoVtd => match ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor) {
+            Some(_) => "keine (kein vt-d) - dma-geraete gesperrt",
+            None if crate::cpuschutz::faehigkeiten().hypervisor => "keine (virtuelle maschine ohne vt-d) - treiber erlaubt",
+            None => "keine (kein vt-d) - vom inhaber erlaubt, geraete ungeschuetzt",
+        },
         State::Off => "aus (ferntest noiommu)",
         State::Failed => "fehlgeschlagen - dma-geraete gesperrt",
         State::Partial => "teilweise - geraete abgeschalteter einheiten gesperrt",

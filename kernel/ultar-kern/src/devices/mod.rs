@@ -155,6 +155,10 @@ pub fn bind(drv_name: &str, name: &str) -> Result<(), i64> {
         if b.disabled || !driver_on(drv_name) {
             return Err(-EPERM);
         }
+        // the same DMA lock as at start (fail-closed): a bind through sysfs must not bypass it
+        if crate::iommu::dma_blocked(b.dev.bus, b.dev.dev, b.dev.func).is_some() {
+            return Err(-EPERM);
+        }
         if !drv.matches(&b.dev) {
             return Err(-ENODEV);
         }

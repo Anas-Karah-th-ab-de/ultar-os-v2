@@ -101,6 +101,12 @@ pub struct Held {
     pub pages: u64,
 }
 
+/// Pages the quarantine may hold in all (16 MiB). Beyond it the kernel does not wait for a
+/// confirmation any longer: it switches off the bus mastering of the device whose buffer went over
+/// the limit – the device can then use no cached translation – and gives that domain's buffers
+/// back. A unit that never confirms cannot eat the memory.
+pub const HELD_LIMIT_PAGES: u64 = 4096;
+
 /// Buffers that left a domain's table without a confirmed invalidation. A device may still reach
 /// them through a cached translation, so they are never given back to the allocator – until a
 /// later invalidation of **the same domain** is confirmed on every unit (it drops every cached
@@ -118,8 +124,11 @@ impl Quarantine {
     }
 
     /// Holds `pages` pages at `addr` that left domain `did` without a confirmed invalidation.
-    pub fn hold(&mut self, did: u16, addr: u64, pages: u64) {
+    /// `true` when the quarantine now holds more than [`HELD_LIMIT_PAGES`]: the caller stops the
+    /// device of `did` and releases the domain ([`Quarantine::release`]).
+    pub fn hold(&mut self, did: u16, addr: u64, pages: u64) -> bool {
         self.held.push(Held { did, addr, pages });
+        self.pages() > HELD_LIMIT_PAGES
     }
 
     /// After an invalidation of `did` was confirmed on every unit: the buffers of that domain
@@ -275,7 +284,9 @@ mod tests {
                 freed.push((addr, pages));
                 freed.extend(q.release(did));
             }
-            Err(_) => q.hold(did, addr, pages),
+            Err(_) => {
+                q.hold(did, addr, pages);
+            }
         };
         free(&mut q, 2, 0x1000, 1, BUSY); // timeout
         free(&mut q, 2, 0x2000, 1, 0); // ignored
@@ -287,5 +298,22 @@ mod tests {
             freed,
             vec![(0x3000, 1), (0x4000, 1), (0x1000, 1), (0x2000, 1)]
         );
+    }
+
+    #[test]
+    fn the_quarantine_reports_when_it_goes_over_its_limit() {
+        let mut q = Quarantine::new();
+        let mut addr = 0x10_0000u64;
+        // just at the limit: still held quietly
+        for _ in 0..HELD_LIMIT_PAGES / 64 {
+            assert!(!q.hold(3, addr, 64));
+            addr += 64 << 12;
+        }
+        assert_eq!(q.pages(), HELD_LIMIT_PAGES);
+        // one page more: over the limit
+        assert!(q.hold(3, addr, 1));
+        // the caller stops the device and releases the domain: nothing held afterwards
+        assert_eq!(q.release(3).len() as u64, HELD_LIMIT_PAGES / 64 + 1);
+        assert!(q.is_empty());
     }
 }
