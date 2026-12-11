@@ -150,6 +150,7 @@ if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
     ./busybox dmesg > diag-dmesg.txt 2>&1
     { ./busybox ls -l ../../dev/fb0 ../../dev/graphics ../../dev/input
       for f in name bits_per_pixel virtual_size modes mode stride; do echo "$f: $(./busybox cat ../../sys/class/graphics/fb0/$f 2>&1)"; done
+      ./busybox ls -l ../../sys/class/graphics/fb0/ ../../sys/class/graphics/fb0/device/driver
     } > diag-fb.txt 2>&1
     for p in ../../proc/[0-9]*; do echo "$p $(./busybox tr "\0" " " < $p/cmdline 2>/dev/null)"; done > diag-ps.txt 2>&1
     ./busybox sync' >/dev/null 2>&1 &)
