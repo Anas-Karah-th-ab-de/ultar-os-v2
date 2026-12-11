@@ -27,9 +27,9 @@ fn the_shipped_definition_parses_with_valid_bounds() {
     let (_, args) = shipped();
     assert_eq!(args.dir, Path::new("/data/ultar/log"));
     // One socket per writing service (its group) plus the output channels of init and the launcher.
-    const WRITERS: [u32; 28] = [
+    const WRITERS: [u32; 30] = [
         801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833,
-        834, 835, 837, 841, 842, 843, 844, 845, 846, 847,
+        834, 835, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854,
     ];
     assert_eq!(args.listeners.len(), WRITERS.len() + 2);
     let (output, writers): (Vec<_>, Vec<_>) = args.listeners.iter().partition(|l| l.output);
