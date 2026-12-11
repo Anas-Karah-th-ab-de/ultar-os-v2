@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| HW-2 | Geräte-Prüfliste A–Z mit Berichtsvorlage für den Beelink-Agenten (`HARDWARE-TESTANLEITUNG.md`) | Prüfliste A–Z 11.12. | `claude/project-thread-491b63` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
