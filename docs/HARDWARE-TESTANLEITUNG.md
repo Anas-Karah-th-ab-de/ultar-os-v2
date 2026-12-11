@@ -1,6 +1,6 @@
 # Hardware-Prüfung Ultar OS – Prüfliste A bis Z mit Berichtsvorlage
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e (0.4 „Labor+“, D3, E2, F2, Anhang B: Zweig `claude/project-thread-9jjrmd`, PR #100); A3, C5, C15, E2, E3, F5, G5, G8, G9, I2, K4, K5, Q1, T1 und Anhang B nach dem Gerätebericht HW-3 gegen `main` 8d7b36cb (Zweig `claude/project-thread-masay7`) · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
+Stand: 11.12.2026 · geprüft gegen `main` 5f25456e (0.4 „Labor+“, D3, E2, F2, Anhang B: Zweig `claude/project-thread-9jjrmd`, PR #100); A3, C5, C15, E2, E3, F5, G5, G8, G9, I2, K4, K5, Q1, T1 und Anhang B nach dem Gerätebericht HW-3 gegen `main` 8d7b36cb (Zweig `claude/project-thread-masay7`); B5, C1, C15, E1, E3, F12, G4, I3, K1, Z1 nach dem Gerätebericht HW-8d7b36cb gegen `main` eaf94e2a (HW-5, derselbe Zweig) · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
 
 Diese Anleitung sagt dem Prüfer (Agent auf dem Bau-Rechner .68 oder dem Inhaber), **was** am Beelink GTi15 Ultra
 (server3) zu prüfen ist, **auf welchem Weg** (Agent allein, Laborkern, Person am Gerät), **wie** (Befehl oder
@@ -132,7 +132,7 @@ Startpartition, `/proc/ultar/protokoll`.
 | B2 | Agent | Bau | Release-Kern danach: `IMG=1 bash scripts/build-kern.sh`, Kerndatei nach `kerne/release.efi` | `KERN-FERNTEST: OK (ohne ferntest)`; `out/ultar-kern-esp.img` entsteht | 7.1b, 7.3a |
 | B3 | Agent | Bau | `INTEL_FIRMWARE=1 bash tools/vm/make-vmware.sh` | `MAKE-VMWARE: ALLES OK`; Zeile `intel-firmware: … MiB in /lib/firmware`; GuC (`i915/mtl_guc_70.bin`), NPU (`intel/vpu/vpu_37xx_v1.bin`) und WLAN-Firmware im Systembaum | 4.21 |
 | B4 | Agent | Bau | `INTEL_FIRMWARE=1 bash tools/release/build-release.sh`; danach `sha256sum -c` auf jede erzeugte `.sha256` | `out/release/ultar-os-<version>-installer-x86_64.img.xz`, `.sha256`, Update-Ordner `out/release/update-*/`; alle Prüfsummen OK; `build-release.sh` lehnt keinen Kern ab | – |
-| B5 | Agent | Bau | `cargo test -p ultar-launcher -p ultar-pkg -p ultar-tor -p ultar-netd -p ultar-iwl -p ultar-sshd -p ultar-docsign -p ultar-print` | alle Testziele grün; Zahl der Testziele im Bericht | – |
+| B5 | Agent | Bau | `cargo test -p ultar-launcher -p ultar-pkg -p ultar-tor -p ultar-netd -p ultar-sshd -p ultar-docsign -p ultar-print`; dann `(cd drivers/kernel/iwl && cargo test)` (eigener Workspace, kein `-p ultar-iwl`) | alle Testziele grün; Zahl der Testziele im Bericht | – |
 | B6 | Agent | Bau | `wlan-beitreten` aus `system/services/ultar-netd/examples/wlan-beitreten.rs` so bauen wie beim WLAN-Lauf vom 10.12. (statisch, für das Gerät) | Programm liegt bereit (für K1 über „Labor+“ oder „Konsole“) | 4.3l |
 
 ## C – Kernprüfung unter KVM (G2)
@@ -142,7 +142,7 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| C1 | Agent | KVM | `PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/ci.sh 2>&1 \| tee logs/C1.txt` (alle Teile an, auch INSTALLER, AB-TEST, PANIK-TEST) | Ende ohne `FAIL`; Dauer im Bericht | – |
+| C1 | Agent | KVM | `PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/ci.sh 2>&1 \| tee logs/C1.txt` (alle Teile an, auch INSTALLER, AB-TEST, PANIK-TEST) | Ende ohne `FAIL`; Dauer im Bericht. Zeilen `note … firmware reset before the boot option (MemoryTypeInformation), started again` sind kein Fehler (OVMF startet nach geänderter Speicherverteilung einmal neu, der Test fängt das seit HW-5 ab) | – |
 | C2 | Agent | KVM | Grundprüfungen aus C1 (`qtest.py` mit `geraete`, `sicherheit`, `init /bin/rechtetest`, kerntest … weckziel) | je Zeile `ok`: „alle Geräte haben einen Treiber“, `pruefung ok)`, `w+x-seiten 0`, SMAP/SMEP-Verstoß gefangen, ZELLTEST, RECHTETEST, RECHTETEST-INIT, GERAETETEST, WECKERTEST, **SPAWNTEST**, FENSTERTEST, BTTEST-UINPUT, AVXTEST, SCHUTZTEST, FDTEST, FILTERTEST, WECKZIEL, WECKZIEL-NETZ `ALLES OK`; keine Panik | 6.3 |
 | C3 | Agent | KVM | `IMG=out/ultar-kern-esp.img bash tools/kern-test/iommu-fehler.sh` | `IOMMU-FEHLER: ALLES OK` | 7.21 |
 | C4 | Agent | KVM | `bash tools/kern-test/ssh-e2e.sh` | `SSH: ALLES OK` (Sitzung uid 851, `scp` hin und zurück über `/tmp` 1777, #97) | 5.1 |
@@ -156,7 +156,7 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 | C12 | Agent | KVM | `installer-disk.sh`, `installer-e2e.sh` | `INSTALLER-DISK: ALLES OK`, `INSTALLER: ALLES OK` | – |
 | C13 | Agent | KVM | `ab-test.sh` | `AB-TEST: ALLES OK (<n> checks)` | P3.3 |
 | C14 | Agent | KVM | `panik-test.sh` | `PANIK-TEST: ALLES OK (<n> checks)` | P1.11 |
-| C15 | Agent | KVM | `secureboot.sh`, `startbild-signatur.sh` (vorher A3 mit allen Paketen: ohne `swtpm` wird der TPM-Teil übersprungen, ohne `virt-fw-vars` bricht SECUREBOOT ab) | `SECUREBOOT: ALLES OK`, `STARTBILD: ALLES OK` (mit swtpm ohne `skip`) | P3.1 |
+| C15 | Agent | KVM | `secureboot.sh`, `startbild-signatur.sh` (vorher A3 mit allen Paketen: ohne `swtpm` wird der TPM-Teil übersprungen, ohne `virt-fw-vars` bricht SECUREBOOT ab) | `SECUREBOOT: ALLES OK`, `STARTBILD: ALLES OK` (mit swtpm ohne `skip`; `note … firmware reset …` zählt nicht als Fehler, siehe C1) | P3.1 |
 | C16 | Agent | KVM | `konsole-zu.sh`, `ausschalten.sh`, `zuteilfehler.sh`, `sysfuzz.sh` | `KONSOLE-ZU`, `AUSSCHALTEN`, `ZUTEILFEHLER`, `SYSFUZZ: ALLES OK` | 7.1a |
 | C17 | Agent | KVM | `fremd-kern.sh`, `wine-kern.sh`, `foreign-app-kern.sh`, `zell-netz-e2e.sh`, `zell-bind-e2e.sh`, `usb-net-e2e.sh` | je `… ALLES OK` (USBNET auch `TEILWEISE` zulässig) | 3.1 |
 | C18 | Agent | KVM | alle `ok`/`skip`/`FAIL`-Zeilen aus C1 und den Einzelläufen | vollständig als Anhang des Berichts | – |
@@ -173,9 +173,9 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| E1 | Agent | Fern | `remote-boot.sh prepare out/remote-test/ultar-kern-remote-test.efi out/remote-test/bin`; `remote-boot.sh go`; nach der Rückkehr `remote-boot.sh collect` | G1 startet Ultar einmal und kehrt selbst zu Ubuntu zurück (Frist 15 min); Protokoll mit Zeilen `[test] Schritt: …` bis zum Ende | 3.25 |
+| E1 | Agent | Fern | `remote-boot.sh prepare out/remote-test/ultar-kern-remote-test.efi out/remote-test/bin <firmware-ordner>` (dritter Wert: Ordner mit `vpu_37xx_v1.bin` und `mtl_guc_70.bin`, z. B. aus `/lib/firmware` der Ultar-Systempartition kopiert; ohne ihn melden NPUTEST und GTTEST „no firmware“); `remote-boot.sh go`; nach der Rückkehr `remote-boot.sh collect` | G1 startet Ultar einmal und kehrt selbst zu Ubuntu zurück (Frist 15 min); Protokoll mit Zeilen `[test] Schritt: …` bis zum Ende | 3.25 |
 | E2 | Agent | Fern | Selbsttest-Zeilen im Protokoll von E1; die WECKERTEST-Zeile `Konsole: … (Protokoll; N gefunden, N zerrissen, N [exec] von N Bytes, N/4 Kinder ENOEXEC, N ms, N Sperr-Übernahmen, N NUL)` (die letzte Zahl: NUL-Bytes im Protokoll; der Kern schreibt seit HW-4 keine mehr hinein, >0 heißt ein alter Kern oder ein Fehler) und jede Zeile `[konsole] output lock taken over after a long wait (N times since boot)` wörtlich in den Bericht (auch bei `ALLES OK`) | ZELL-, RECHTE-, GERAETE-, FENSTER-, **SPAWN-** und **WECKERTEST** `ALLES OK`; bei einer FEHLER-Zeile diese wörtlich | 3.25 |
-| E3 | Agent | Fern | Schritt `grenztest` im Protokoll von E1; die Zeilen `(<art>: Zelle nach N ms da)`, `(frei nach N ms, N MiB waren noch belegt)` und `(Zellen vor dem Angriff N, jetzt N, beendet N)` wörtlich in den Bericht | der Schritt endet, `GRENZTEST: ALLES OK`; hängt er: letzte Zeile `[test] Schritt: …` und die letzten 40 Zeilen; bei FAIL „Angriff Rohr ohne Leser füllen“ die drei Zeilen davor | 3.24, 3.25 |
+| E3 | Agent | Fern | Schritt `grenztest` im Protokoll von E1; die Zeilen `(<art>: Zelle nach N ms da)`, `(frei nach N ms, N MiB waren noch belegt)` und `(Zellen vor dem Angriff N, jetzt N, beendet N)` wörtlich in den Bericht | der Schritt endet, `GRENZTEST: ALLES OK`; hängt er: letzte Zeile `[test] Schritt: …` und die letzten 40 Zeilen; bei FAIL „Angriff Rohr ohne Leser füllen“ die drei Zeilen davor; jede Zeile `FEHLER <name>: darin schlug eine Prüfung fehl (Status N …)` oder `… Zeilen gingen verloren (write: …)` wörtlich (seit HW-5 hat jeder gezählte Fehler eine FEHLER-Zeile) | 3.24, 3.25 |
 | E4 | Agent | Ubuntu | `efibootmgr`; `remote-boot.sh check` | kein Eintrag „Ultar remote test“, Bootreihenfolge wie in A5 | – |
 
 ## F – Laborlauf: Start, Kern-Härtung, Treiber (G1)
@@ -197,7 +197,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | F9 | Agent | Labor | `cat /proc/ultar/ext4`; `stat /usr/bin/ulog`; erneut `cat /proc/ultar/ext4` | Zähler des Zwischenspeichers steigen beim zweiten `stat` nicht mehr um Plattenzugriffe (Werte notieren) | 3.12 |
 | F10 | Agent | Labor | `grep '\[fs\] packages' /proc/ultar/protokoll` | Zeile `[fs] packages: /pkg shows …` | 5.1f |
 | F11 | Agent | Labor | Leerlauf: `/proc/stat` zweimal im Abstand von 10 s, Leerlauf in % ausrechnen | ≥ 97 % (zuletzt 99,6 %) | – |
-| F12 | Agent | Labor | `cat /proc/ultar/rechenzeit` nach 5 min Laufzeit | `ultar-btd` mit Weckungen je Sekunde notiert (vorher ~125/s) | 4.2b |
+| F12 | Agent | Labor | `cat /proc/ultar/rechenzeit` nach 5 min Laufzeit | `ultar-btd` mit Weckungen je Sekunde notiert (vorher ~125/s); `ultar-netd` bei verbundenem WLAN: `rechnen_ms` unter 1 % der Laufzeit (HW-8d7b36cb ZB3: 91 %) | 4.2b |
 | F13 | Agent | Labor | `cat /proc/ultar/verity /proc/ultar/boot_slot` | Systempartition geprüft (Bau „labor“), 0 Fehler; Slot `a` | 7.3a |
 
 ## G – Sicherheitsmodell nach Phasen 5/6 am Gerät (G1)
@@ -207,7 +207,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | G1 | Agent | Labor | `id; grep -E 'Uid\|UltarRights' /proc/self/status; echo $HOME; touch /etc/x; ls /data/ultar/entwickler; kill -0 1; reboot` | uid 851, `UltarRights 00000`, Heim `/data/ultar/entwickler-heim`; `/etc` schreiben, Entwicklerordner, Signal an PID 1 und `reboot` verweigert | 5.1 |
 | G2 | Agent | Labor | `stat -c '%a' /tmp`; `scp` einer 10-MiB-Datei von G2 nach `/tmp` und zurück, Prüfsumme | `1777`; scp hin und zurück, Prüfsumme gleich (#97) | 5.1 |
 | G3 | Agent | Labor | `grep -E 'Name\|UltarRights' /proc/1/status` | `ultar-init`, `UltarRights 1fffb` | 6.3 |
-| G4 | Agent | Labor | nach 140 s: `cat /proc/ultar/rechte` (Benutzer je Prozess) | uid 0 nur `ultar-init` (1fffb), `ultar-sshd` (00308) und die Schleife des Laborkerns (`sh`/`sleep`); `updated` 841, `verbund` 852, `docsignd` 853 und `printd` 854 nur, wenn sie laufen; jeder Dienst mit eigener uid | 5.6 |
+| G4 | Agent | Labor | nach 140 s: `cat /proc/ultar/rechte` (Benutzer je Prozess; die Liste zeigt nur Prozesse im PID-Namensraum des Lesers – erscheinen nur wenige, die Ausgabe, `id` und den Weg des Lesers wörtlich ablegen) | uid 0 nur `ultar-init` (1fffb), `ultar-sshd` (00308) und die Schleife des Laborkerns (`sh`/`sleep`); `updated` 841, `verbund` 852, `docsignd` 853 und `printd` 854 nur, wenn sie laufen; jeder Dienst mit eigener uid | 5.6 |
 | G5 | Agent | Labor | `cat /proc/ultar/firewall`; `grep firewall /proc/ultar/protokoll` | Zeilen `offen tcp 47810 nutzer 833`, `offen udp 47810 nutzer 833` (Regeln aus `/etc/ultar/firewall`, immer gelistet; lauschen tut 833 nur mit eingeschaltetem Verbund, dann auch `offen verbund …`), `sperre ziel 169.254.169.254`; mit eingeschaltetem SSH `offen tcp 2222 nutzer 0`; im Protokoll keine Zeile `/etc/ultar/firewall missing` (bis HW-4 fehlte die Datei im Abbild) | 5.7 |
 | G6 | Agent | Bau | von G2: `nmap -Pn -p- <G1-Adresse>` (oder `nc -zv` auf 1–65535) | nur 2222 offen; Ping aus | 5.7 |
 | G7 | Agent | Labor | große Dateien als 851: `dd if=/dev/zero of=$HOME/gross bs=1M count=1500 conv=fsync`, `sha256sum`, löschen | 1500 MiB geschrieben und gelesen, kein `ENOMEM` | 3.23 |
@@ -229,7 +229,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 |---|---|---|---|---|---|
 | I1 | Agent | Labor | als 851: 2 GiB nach `$HOME` mit `conv=fsync`, `sha256sum`, nach dem nächsten Start erneut `sha256sum` | gleich; keine ext4-Meldung im Kernprotokoll | 3.23 |
 | I2 | Agent | Ubuntu | nach dem Laborlauf unter Ubuntu: `e2fsck -fn` auf die Ultar-Datenpartition. Gilt erst für Läufe mit einem Kern ab HW-4 auf einer Partition, die vorher sauber war: die bis HW-3 zurückgebliebenen Blöcke (Spool eines unvollendeten Großschreibens) repariert einmal der Inhaber mit `e2fsck -fy` (Schritt im Bericht nennen) | sauber | – |
-| I3 | Agent | Labor | Heim bis voll schreiben (`dd … ` bis `No space left on device`), dann löschen und erneut 1 MiB schreiben | `ENOSPC`, kein Absturz, danach wieder schreibbar | – |
+| I3 | Agent | Labor | Heim bis voll schreiben (`dd … ` bis `No space left on device`), dann löschen und erneut 1 MiB schreiben | `ENOSPC` erst bei voller Platte (auch über 170 GiB in einer Datei: der Kern legt seit HW-5 Extent-Bäume der Tiefe 2 an), kein Absturz, nach dem Löschen laut `df` wieder der ganze Platz frei und schreibbar | – |
 | I4 | Inhaber | Hand | Strom ziehen während `dd … conv=fsync` läuft; neu starten; danach I2 | Datei ganz oder gar nicht; `e2fsck` sauber | – |
 | I5 | Person | Hand | USB-Sticks FAT32, exFAT, NTFS: einhängen, kopieren, auswerfen, wieder einstecken | Lesen geht; Auswerfen/Einhängen zur Laufzeit fehlt – bekannt | 9.9d, 9.10d, 11.6 |
 | I6 | Person | Hand | SD-Karte im Leser (O2 Micro) lesen und schreiben | geht oder klare Meldung | 4.8b |
@@ -253,7 +253,7 @@ löscht.
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| K1 | Agent | Labor+ | in `pruefung.sh`: `WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech`; danach `cat /sys/kernel/ultar/wlan /sys/class/net/wlan0/ultar_ipv4` | `state connected`, `mode 802.11ac` 80 MHz (5 GHz), im Verlauf `power: always awake`; `address=192.168.100.…/24` | 4.3a, 4.3c |
+| K1 | Agent | Labor+ | in `pruefung.sh`: `WLAN_MERKEN=1 WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech` (ohne `WLAN_MERKEN=1` wird das Netz nicht gespeichert, dann tritt WLAN nach einem Neustart nicht von selbst bei); danach `cat /sys/kernel/ultar/wlan /sys/class/net/wlan0/ultar_ipv4` | `state connected`, `mode 802.11ac` 80 MHz (5 GHz), im Verlauf `power: always awake`; `address=192.168.100.…/24`; im nächsten Laborlauf 60 s nach dem Start von selbst wieder `state connected` | 4.3a, 4.3c |
 | K2 | Agent | Labor | als 851: `cat /sys/class/net/wlan0/ultar_ipv4` (vorher), auf G2 `ip route get <ULTAR>`, `tcpdump -eni <if> arp`, `ip neigh flush dev <if>`, `arping -c 3 -I <if> <ULTAR>`, `ssh -o ConnectTimeout=10 -p 2222 <ULTAR> true`; danach erneut lesen | Deutung nach `integration/wlan.md` „Datenpfad am Gerät“ Schritt 3; Ziel: `arp_requests_for_me` +3, `arp_replies_sent` +3, `tcpdump` zeigt `Reply <ULTAR> is-at …`, ssh über WLAN verbindet | 4.3l |
 | K3 | Agent | Labor | Download 1 GiB und Senden 256 MiB wie J3, diesmal über `wlan0` (Ziel-Adresse von G2 im WLAN) | MB/s notiert (zuletzt 9,1/9,0 MB/s, Grenze der Strecke) | 8.3 |
 | K4 | Agent | Labor+ | in `pruefung.sh` als root, frühestens 30 s nach dem Beitritt (K1): `ping -c 20 192.168.100.1`; `ping -c 20 1.1.1.1`; `grep -E 'rx repeated|tx data' /sys/kernel/ultar/wlan` vorher und nachher | 0 % Verlust; ein verlorenes Paket direkt nach dem Beitritt zählt nicht (Anhang B wartet deshalb); Zählerzeilen im Bericht | 4.3j |
@@ -462,7 +462,7 @@ Prüfliste aus PR #88 (Schritte 1–9). Befehle auf dem VPS als root, Skript `to
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| Z1 | Agent | Ubuntu | Rückbau: Release-Kern (`kerne/release.efi`) in `ultar-kernel-a` zurückschreiben und zurücklesen; `ultar/ferntest`, `ultar/pruefung.sh`, `ultar/kernlog.txt` von der Startpartition entfernen; `remote-boot.sh cleanup`; `efibootmgr` | Prüfsumme gleich; keine Laborreste; Ubuntu startet als Erstes | 7.1b |
+| Z1 | Agent | Ubuntu | Rückbau: Release-Kern (`kerne/release.efi`) in `ultar-kernel-a` zurückschreiben und zurücklesen; `ultar/ferntest`, `ultar/pruefung.sh`, `ultar/kernlog.txt` von der Startpartition entfernen; `remote-boot.sh cleanup`; `efibootmgr` | Prüfsumme gleich; keine Laborreste (die Dateien `ultar/disk-irq`, `intel-display`, `intel-gt`, `intel-npu` sind Startwächter des Kerns und bleiben); Ubuntu startet als Erstes | 7.1b |
 | Z2 | Agent | Bau | Bericht nach Anhang A schreiben; Vollständigkeit prüfen (Anhang A, letzter Block) | `diff` leer: jede ID genau einmal | – |
 | Z3 | Person | Release/Konsole/Hand | Termin mit Person: alle Punkte mit „wartet auf Person“ in der Reihenfolge der Liste; Release-Kern über den Lader; zum Schluss M8 (Ausschalten) und Ubuntu-Start | jede dieser Zeilen hat danach `PASS`, `FAIL` oder `NICHT GEPRÜFT` mit Grund | – |
 | Z4 | Agent | Bau | Zählung je Abschnitt (PASS/FAIL/NICHT GEPRÜFT) in den Bericht; Logs als Archiv `/root/hwv-<k>/logs.tar.zst` | Zahlen stimmen mit den Zeilen überein | – |

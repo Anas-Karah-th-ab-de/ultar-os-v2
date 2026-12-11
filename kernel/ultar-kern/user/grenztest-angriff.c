@@ -196,7 +196,7 @@ static void own_attacks(void) {
     c = cell(small_objects, 0);
     st = -1;
     check("Angriff kleine Kern-Objekte: Zelle lief durch", wait_ms(c, &st, 600000) && WIFEXITED(st) && WEXITSTATUS(st) != 255);
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("Angriff kleine Kern-Objekte", st);
     aftermath("Angriff kleine Kern-Objekte", free_before, cells_before);
 }
 

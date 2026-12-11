@@ -4,7 +4,9 @@
 # files below EFI/ultar-test and ultar-kern/ on the EFI system partition(s) and one boot entry.
 #
 #   remote-boot.sh check                 read-only: is this machine suitable?
-#   remote-boot.sh prepare <kernel.efi> [bin-dir]   copy files, create the one-time boot entry
+#   remote-boot.sh prepare <kernel.efi> [bin-dir] [firmware-dir]   copy files, create the one-time boot entry
+#                                        (firmware-dir: vpu_37xx_v1.bin, mtl_guc_70.bin … go to <ESP>/firmware, where
+#                                        NPUTEST and GTTEST look first; without them these two report "no firmware")
 #   remote-boot.sh go                    restart into the Ultar kernel (BootNext, one time only)
 #   remote-boot.sh collect               after the machine is back: print the log, remove everything
 #   remote-boot.sh cleanup               remove boot entry and files without a test
@@ -38,11 +40,20 @@ check() {
 }
 
 prepare() {
-  local efi="${1:?kernel.efi}" bins="${2:-}"; check >/dev/null
+  local efi="${1:?kernel.efi}" bins="${2:-}" fw="${3:-}"; check >/dev/null
   [ -f "$efi" ] || die "$efi not found"
   local esp; esp=$(main_esp)
   mkdir -p "$esp/$DIR"; cp "$efi" "$esp/$DIR/ultar-kern.efi"
   if [ -n "$bins" ]; then mkdir -p "$esp/bin"; cp "$bins"/* "$esp/bin/" && echo "$bins" > "$esp/$DIR/bins-copied"; ls "$bins" > "$esp/$DIR/bins-list"; fi
+  # firmware the self tests load from the boot medium: only files that are not there yet, listed for `cleanup`
+  if [ -n "$fw" ]; then
+    [ -d "$fw" ] || die "$fw not found"
+    mkdir -p "$esp/firmware"; : > "$esp/$DIR/firmware-list"
+    for f in "$fw"/*.bin; do
+      [ -f "$f" ] && [ ! -e "$esp/firmware/$(basename "$f")" ] || continue
+      cp "$f" "$esp/firmware/" && basename "$f" >> "$esp/$DIR/firmware-list"
+    done
+  fi
   if [ ! -e "$esp/liesmich.txt" ]; then printf 'Willkommen auf dem Ultar-Kern.\n' > "$esp/liesmich.txt"; : > "$esp/$DIR/liesmich-created"; fi
   # preallocated log file on every EFI partition: the kernel overwrites it in place
   for m in $(esp_mounts); do mkdir -p "$m/$LOGDIR"; head -c 262144 /dev/zero | tr '\0' ' ' > "$m/$LOGDIR/selbsttest.txt"; done
@@ -70,6 +81,7 @@ cleanup() {
   efibootmgr -q -N 2>/dev/null || true
   for m in $(esp_mounts); do
     if [ -f "$m/$DIR/bins-list" ]; then while read -r f; do rm -f "$m/bin/$f"; done < "$m/$DIR/bins-list"; rmdir "$m/bin" 2>/dev/null || true; fi
+    if [ -f "$m/$DIR/firmware-list" ]; then while read -r f; do rm -f "$m/firmware/$f"; done < "$m/$DIR/firmware-list"; rmdir "$m/firmware" 2>/dev/null || true; fi
     if [ -f "$m/$DIR/liesmich-created" ]; then rm -f "$m/liesmich.txt"; fi
     rm -rf "${m:?}/$DIR" "${m:?}/$LOGDIR"
   done

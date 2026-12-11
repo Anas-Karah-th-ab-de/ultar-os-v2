@@ -6,6 +6,7 @@
 #include "grenztest.h"
 
 int fails;
+int lost_lines, lost_errno;
 unsigned char block[1 << 20], back[1 << 20];
 const char *bin_dir = "/bin";
 
@@ -16,7 +17,12 @@ void say(const char *fmt, ...) {
     int n = vsnprintf(b, sizeof b, fmt, ap);
     va_end(ap);
     if (n > (int)sizeof b - 1) n = sizeof b - 1;
-    if (n > 0 && write(1, b, n) < 0) fails++;
+    if (n > 0 && write(1, b, n) < 0) {
+        /* a line that cannot be written is a failure nobody would see: counted apart, so that a cell can say
+         * so through its exit status (`cell_status`; HW-8d7b36cb E3: one failure without a FEHLER line) */
+        fails++;
+        if (!lost_lines++) lost_errno = errno;
+    }
 }
 
 const char *pf(const char *fmt, ...) {
@@ -116,8 +122,21 @@ int wait_ms(pid_t pid, int *status, long ms) {
 
 pid_t cell(int (*fn)(long), long arg) {
     pid_t c = syscall(SYS_clone, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, 0, 0, 0, 0);
-    if (c == 0) _exit(fn(arg));
+    if (c == 0) {
+        int r = fn(arg);
+        /* 64 + errno: a check failed and lines were lost - its FEHLER line may be one of them */
+        _exit(r == 1 && lost_lines ? (lost_errno & 0x3f) + 64 : r);
+    }
     return c;
+}
+
+void cell_status(const char *name, int st) {
+    if (!WIFEXITED(st) || WEXITSTATUS(st) == 0 || WEXITSTATUS(st) == 255) return;
+    int code = WEXITSTATUS(st);
+    if (code >= 64 && code < 128)
+        check(pf("%s: Zeilen gingen verloren (write: %s) - der Fehler darin ist nicht zu sehen", name, strerror(code - 64)), 0);
+    else
+        check(pf("%s: darin schlug eine Prüfung fehl (Status %d, FEHLER-Zeilen darüber)", name, code), 0);
 }
 
 int grab(int fd, long mb) {
@@ -390,7 +409,7 @@ void positive_tests(void) {
     int st = -1;
     pid_t c = cell(tmpfs_cell, 0);
     check("tmpfs: Zelle mit zwei tmpfs lief durch", c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st));
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("tmpfs", st);
     mkdir("/tmp", 0755);
     check("Normal: 4 MiB in der RAM-Schicht des Wirts (/tmp), Inhalt stimmt, gelöscht", file_ok("/tmp/grenz-wirt", 4, 5) && unlink("/tmp/grenz-wirt") == 0);
     check("Abrechnung: nach der Zelle ist `cells` wieder beim alten Stand, kein Rest", settled(cells));
