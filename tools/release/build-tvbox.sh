@@ -89,6 +89,10 @@ log "start (ramdisk)"
 losetup /dev/loop0 /android/ultar-tv/system.img 2>/dev/null || { mknod /dev/loop0 b 7 0; losetup /dev/loop0 /android/ultar-tv/system.img; }
 mount -t ext4 -o ro,noatime /dev/loop0 /newroot || { log "system image not mountable"; exec sh; }
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
+# Ultar's /data: a directory on userdata, bound before ultar-init starts (it would otherwise mount the largest
+# eMMC partition – on this box Android's system partition, 2 GB – as /data)
+mkdir -p /android/ultar-tv/data
+mount --bind /android/ultar-tv/data /newroot/data || { log "/data not bindable"; exec sh; }
 mount --move /android /newroot/android
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
