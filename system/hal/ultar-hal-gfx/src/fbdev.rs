@@ -37,6 +37,7 @@ pub const FB_BLANK_POWERDOWN: usize = 4;
 pub const REFRESH_WORD: usize = 36;
 /// Refresh rate reported for a framebuffer without timing information.
 const ASSUMED_REFRESH_HZ: u32 = 60;
+use crate::rkfb::{ACTIVATE_WORD, FB_ACTIVATE_NOW_FORCE};
 
 /// Geometry of a framebuffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +187,40 @@ fn read_state(file: &File) -> Result<FbState, GfxError> {
     })
 }
 
+/// `FBIOPUT_VSCREENINFO` with `var` (written back with what the driver set).
+pub fn put_var(file: &File, var: &mut [u32; 40]) -> Result<(), GfxError> {
+    // SAFETY: FBIOPUT_VSCREENINFO reads a `struct fb_var_screeninfo` (160 bytes = 40 u32) from
+    // the pointer of the `Updater` and writes the mode set back into it; it holds no pointers.
+    unsafe {
+        rustix::ioctl::ioctl(
+            file,
+            rustix::ioctl::Updater::<FBIOPUT_VSCREENINFO, [u32; 40]>::new(var),
+        )
+    }?;
+    Ok(())
+}
+
+/// Whether the screen must first be asked for 32-bit BGRX: another depth, no usable colour
+/// layout, or a line length too short for 32 bits (the driver has not set the layer up yet).
+pub fn needs_setup(var: &[u32; 40], line_length: u32) -> bool {
+    u64::from(line_length) < u64::from(var[0]) * 4
+        || FbGeometry::from_screeninfo(var, line_length).is_err()
+}
+
+/// The `fb_var_screeninfo` `var` asking for 32 bits per pixel in BGRX order (red from bit 16,
+/// green from 8, blue from 0, the top byte unused as alpha), size and offsets unchanged.
+pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
+    var[6] = 32; // bits_per_pixel
+    var[7] = 0; // grayscale
+    for (at, offset) in [(8, 16), (11, 8), (14, 0), (17, 24)] {
+        var[at] = offset; // red, green, blue, transp: offset, length 8, msb_right 0
+        var[at + 1] = 8;
+        var[at + 2] = 0;
+    }
+    var[ACTIVATE_WORD] = FB_ACTIVATE_NOW_FORCE;
+    var
+}
+
 /// The `fb_var_screeninfo` asking for `mode`, from the current one `var`.
 pub fn var_for(mut var: [u32; 40], mode: DisplayMode) -> [u32; 40] {
     var[0] = mode.size.width;
@@ -215,6 +250,17 @@ impl FbDev {
                 std::io::ErrorKind::NotFound => GfxError::NoDevice,
                 _ => GfxError::from(e),
             })?;
+        if crate::rkfb::is_rk_fb(path) {
+            // Rockchip rk_fb: its own layer setup (format in `nonstd`), see crate::rkfb.
+            crate::rkfb::setup(&file)?;
+        } else {
+            // A driver that starts with 16 or 24 bits per pixel or reports no colour layout:
+            // ask once for 32 bits in BGRX order and take what it answers.
+            let var = get_var(&file)?;
+            if needs_setup(&var, line_length(&get_fix(&file)?)) {
+                put_var(&file, &mut var_xrgb8888(var))?;
+            }
+        }
         let state = read_state(&file)?;
         Ok(FbDev {
             file,
@@ -437,6 +483,30 @@ mod tests {
         v[8] = red;
         v[14] = blue;
         v
+    }
+
+    #[test]
+    fn a_16_bit_screen_is_asked_for_bgrx() {
+        let mut v = var(1280, 720, 11, 0);
+        v[6] = 16;
+        v[4] = 3;
+        let asked = var_xrgb8888(v);
+        let g = FbGeometry::from_screeninfo(&asked, 1280 * 4).unwrap();
+        assert_eq!((g.width, g.height, g.swap_red_blue), (1280, 720, false));
+        assert_eq!((asked[17], asked[18], asked[4]), (24, 8, 3));
+        assert_eq!(asked[ACTIVATE_WORD], FB_ACTIVATE_NOW_FORCE);
+        // a driver that reports no layout at all is refused until it was asked
+        assert!(FbGeometry::from_screeninfo(&var(1280, 720, 0, 0), 1280 * 4).is_err());
+    }
+
+    #[test]
+    fn a_screen_that_is_not_32_bit_ready_is_set_up() {
+        let v = var(1280, 720, 16, 0);
+        assert!(needs_setup(&v, 2560));
+        assert!(!needs_setup(&v, 5120));
+        let mut v16 = v;
+        v16[6] = 16;
+        assert!(needs_setup(&v16, 5120));
     }
 
     #[test]

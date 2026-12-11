@@ -12,6 +12,7 @@
 //! | [`kms`] | Linux DRM/KMS outputs with dumb buffers (development on Linux) | DRM ioctls through the pure-Rust `drm` crate |
 //! | [`fbdev`] | the Ultar kernel's framebuffer `fb0` (and Linux fbdev) | `FBIOGET_*SCREENINFO`, `pwrite` |
 //! | [`decon`] | Samsung Exynos DECON (Galaxy A30 on its Linux kernel): ION buffer + `S3CFB_WIN_CONFIG` | `/dev/ion`, DECON ioctls |
+//! | [`rkfb`] | Rockchip `rk_fb` (RK312x TV box on its Linux 3.10 kernel): layer format via `nonstd`, forced `set_par` | `FBIOPUT_VSCREENINFO`, `FBIOPAN_DISPLAY` |
 //! | [`edid`] | what a display says about itself (maker, product, serial, name) | none (bytes from [`kms`]) |
 //! | [`evdev`] | keyboards, mice, touch screens | `input_event` records, `EVIOCGBIT`/`EVIOCGABS` |
 //! | [`xe`], [`xeblit`] | frames copied to the screen by the GPU's copy engine (Intel Xe) | `xe` render node: `VM_BIND` (user pointers), `EXEC`, `WAIT_USER_FENCE` |
@@ -42,6 +43,7 @@ pub mod fbinfo;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;
+pub mod rkfb;
 pub mod shm;
 pub mod uevent;
 pub mod xe;

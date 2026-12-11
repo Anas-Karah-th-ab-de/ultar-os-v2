@@ -87,42 +87,70 @@ fi
 file -L "$BB" | grep -q "ARM, EABI5.*statically linked" || fail "busybox is not a static 32-bit ARM program"
 RD=$W/ramdisk; rm -rf "$RD"; mkdir -p "$RD"/{bin,dev,proc,sys,newroot,android}
 cp "$BB" "$RD/bin/busybox"
+# rkloader: restart into the Rockchip loader mode (reboot(2) RESTART2 "bootloader", the flag the box's U-Boot reads)
+cat >"$W/rkloader.c" <<'C'
+#include <linux/reboot.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+int main(void) {
+    sync();
+    return (int)syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART2, "bootloader");
+}
+C
+arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rkloader" "$W/rkloader.c" || fail "rkloader"
 cat >"$RD/init" <<'INIT'
 #!/bin/busybox sh
-# Ultar OS on the TV box. Root: the system partition (mmcblk0p12) when it carries the Ultar file system (label
+# Ultar OS on the TV box. Root: the system partition (third from last) when it carries the Ultar file system (label
 # ultar-tv, written in the loader mode: Ultar replaces Android), otherwise the image /data/ultar-tv/system.img
 # on Android's userdata (next to Android, started through the recovery partition). Ultar's /data is always the
-# directory ultar-tv/data on userdata (mmcblk0p14).
+# directory ultar-tv/data on userdata (the last partition).
 /bin/busybox --install -s /bin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs devtmpfs /dev
 log() { echo "ultar-tv: $*" >/dev/kmsg; [ -d /android/ultar-tv ] && echo "$(cut -d' ' -f1 /proc/uptime) $*" >>/android/ultar-tv/boot.log; }
-i=0; while [ ! -b /dev/mmcblk0p14 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
-mount -t ext4 -o noatime /dev/mmcblk0p14 /android || { log "userdata not mountable"; exec sh; }
+# On failure: log, wait, restart - without the recovery flag the loader then starts Android again (no hanging logo).
+die() { log "$*"; sync; sleep 5; reboot -f; exec sh; }
+# Partition numbers differ by boot mode: in a recovery start the loader puts "parameter" first into mtdparts, so
+# every partition moves up by one (userdata p15 instead of p14). userdata is always the last partition, system the
+# third from last (system, radical_update, userdata).
+i=0; while [ ! -b /dev/mmcblk0p12 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+last=0; for b in /sys/class/block/mmcblk0p*; do n=${b##*mmcblk0p}; [ "$n" -gt "$last" ] && last=$n; done
+DATA=/dev/mmcblk0p$last; SYS=/dev/mmcblk0p$((last - 2))
+mount -t ext4 -o noatime $DATA /android || die "userdata ($DATA) not mountable"
 mkdir -p /android/ultar-tv/data
+# Loader mode without the reset button: three starts in a row that each end (power off) within 40 s restart the box
+# into the loader mode. The counter on userdata is cleared by the helper below after 40 s of running.
+Q=/android/ultar-tv/quickstarts
+n=$(cat $Q 2>/dev/null); n=$((${n:-0} + 1))
+if [ $n -ge 3 ]; then echo 0 >$Q; sync; log "3 quick starts: loader mode"; umount /android; rkloader; fi
+echo $n >$Q; sync
 # the ext4 volume name: superblock at byte 1024, s_volume_name at offset 120 of it
-if [ "$(dd if=/dev/mmcblk0p12 bs=1 skip=1144 count=8 2>/dev/null)" = ultar-tv ]; then
-  log "start (ramdisk, system partition)"
-  mount -t ext4 -o ro,noatime /dev/mmcblk0p12 /newroot || { log "system partition not mountable"; exec sh; }
+if [ "$(dd if=$SYS bs=1 skip=1144 count=8 2>/dev/null)" = ultar-tv ]; then
+  log "start (ramdisk, system partition $SYS, data $DATA)"
+  mount -t ext4 -o ro,noatime $SYS /newroot || die "system partition ($SYS) not mountable"
 else
-  log "start (ramdisk, image on userdata)"
+  log "start (ramdisk, image on userdata $DATA)"
   losetup /dev/loop0 /android/ultar-tv/system.img 2>/dev/null || { mknod /dev/loop0 b 7 0; losetup /dev/loop0 /android/ultar-tv/system.img; }
-  mount -t ext4 -o ro,noatime /dev/loop0 /newroot || { log "system image not mountable"; exec sh; }
+  mount -t ext4 -o ro,noatime /dev/loop0 /newroot || die "system image not mountable"
 fi
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
-mount --bind /android/ultar-tv/data /newroot/data || { log "/data not bindable"; exec sh; }
+mount --bind /android/ultar-tv/data /newroot/data || die "/data not bindable"
 mount --move /android /newroot/android
+# a copy of busybox on userdata (switch_root empties the ramdisk) for the helpers that run on after the hand-over:
+# the start counter is cleared after 40 s of running
+cp /bin/busybox /newroot/android/ultar-tv/busybox
+(cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c './busybox sleep 40; echo 0 > quickstarts; ./busybox sync' >/dev/null 2>&1 &)
 # diagnosis while ultar-tv/nodiag is missing on userdata (first starts on a board): 45 s after the hand-over a copy of busybox on userdata (the ramdisk is
 # emptied by switch_root) writes the kernel log, the framebuffer and the processes to ultar-tv/diag-*.txt
 if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
   # paths relative to the working directory ultar-tv on userdata: the ramdisk and its /newroot are gone after
   # switch_root, ../.. is then the Ultar root
-  cp /bin/busybox /newroot/android/ultar-tv/busybox
   (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c '
     ./busybox sleep 45
     ./busybox dmesg > diag-dmesg.txt 2>&1
     { ./busybox ls -l ../../dev/fb0 ../../dev/graphics ../../dev/input
       for f in name bits_per_pixel virtual_size modes mode stride; do echo "$f: $(./busybox cat ../../sys/class/graphics/fb0/$f 2>&1)"; done
+      ./busybox ls -l ../../sys/class/graphics/fb0/ ../../sys/class/graphics/fb0/device/driver
     } > diag-fb.txt 2>&1
     for p in ../../proc/[0-9]*; do echo "$p $(./busybox tr "\0" " " < $p/cmdline 2>/dev/null)"; done > diag-ps.txt 2>&1
     ./busybox sync' >/dev/null 2>&1 &)
