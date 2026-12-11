@@ -216,7 +216,11 @@ fn serve(rt: &Runtime, args: &Args, lang: Lang) -> i32 {
         let kind = args.output.as_ref().unwrap_or(&OutputKind::Auto);
         match HalBackend::open(kind, seat_policy(&args.seat, args.seat_state.as_deref())) {
             Ok(b) => Box::new(b),
-            Err(_) => return fail(MsgKey::NoDisplay),
+            Err(e) => {
+                // the cause goes to the log after the translated text (devices of other boards differ)
+                eprintln!("{}: {e:?}", text(MsgKey::NoDisplay, lang));
+                return exit::FAILURE;
+            }
         }
     } else {
         Box::new(Headless::new(&args.headless))
