@@ -117,7 +117,17 @@ if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
 else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
 fi
+# the build changes no checked-in file (device report 11.12., B4: three test programs were checked in, every kernel
+# build wrote them again and tools/release/build-release.sh then refused the checkout as not clean)
+CHECKOUT_BEFORE=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
 IMG=1 bash scripts/build-kern.sh >/dev/null
+CHECKOUT_AFTER=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
+if [ "$CHECKOUT_BEFORE" != "$CHECKOUT_AFTER" ]; then
+  echo "FAIL  the kernel build changed checked-in files:"
+  diff <(echo "$CHECKOUT_BEFORE") <(echo "$CHECKOUT_AFTER") | grep '^[<>]' | head -10
+  exit 1
+fi
+echo "ok    the kernel build leaves the checkout as it was"
 # the kernel under test is the shipped one: built without the laboratory feature ferntest (OFFEN-PLAN 7.1b)
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with ferntest"; exit 1; }
