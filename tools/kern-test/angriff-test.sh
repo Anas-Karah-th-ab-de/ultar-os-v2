@@ -59,7 +59,8 @@ A scan 10.79.0.2 > $T/scan2.json
 wait $Q
 
 echo "== Ergebnisse"
-c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -aq 'prozessor SMEP SMAP UMIP' $T/qemu.txt"
+# `sicherheit` lists what is on before the first ";" (cpuschutz::kurz, lower case), gaps after it
+c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -aqE '^prozessor ([^;]* )?smep ([^;]* )?smap ([^;]* )?umip([[:space:];]|\$)' $T/qemu.txt"
 c "Brandmauer: 8080 nur für Benutzer 4242 offen" "grep -aq 'offen tcp 8080 nutzer 4242' $T/qemu.txt"
 c "Portscan (65535 TCP): nichts offen, keine Antwort (gefiltert)" "[ \"\$(j $T/scan1.json 'len(d[\"tcp_offen\"]),d[\"tcp_geschlossen_rst\"]')\" = '0 0' ]"
 c "lauschender Dienst (root) trotzdem unsichtbar (8080 nur für einen anderen Benutzer, 8081)" "[ ! -f $T/zeit.txt ] && [ \"\$(j $T/scan1.json 'd[\"udp_antwort\"]')\" = '[]' ] && grep -q fehler $T/hallo1.json"
