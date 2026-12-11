@@ -235,8 +235,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   (Kamera und Einstellungen als Leser); Apps mit der Fernbedienung bedienbar (Toolkit-Modus, Einstellungen in
   allen Bereichen geprüft); Tests unter Linux und qemu-user, auf der Box nicht gelaufen
   (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Engine-Prozess und Bindung
-  gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen, Laufzeit im Bau
-  (`integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
+  gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen; WebKit selbst ist für ARMv7 gebaut (CI, 11.12.), eine Laufzeit als
+  Artefakt gibt es noch nicht (`integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
   hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
   geprüft, an einem ARM-Kern und mit WebKit nicht. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so

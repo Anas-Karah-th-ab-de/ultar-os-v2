@@ -2,7 +2,8 @@
 # another system: WPE WebKit 2.54 (WPEPlatform, drawn by the CPU into shared memory), GStreamer with libav, glibc – for
 # ARMv7 (Cortex-A7, hard float, Thumb-2) against the kernel headers 3.10 of the box (tools/ultar-web-br). Results: the
 # artefacts "ultar-web-runtime-armv7" (what goes on the box) and "ultar-web-sdk-armv7" (compiler and headers the
-# engine host is built with). A run that hits the time limit keeps its compiler cache: the next one finishes.
+# engine host is built with). A run that hits the time limit keeps its compiler cache: the next one finishes. The
+# result is checked after it is uploaded (tools/ultar-web-br/check-runtime.sh): a red run can still carry a runtime.
 name: tvbox-web
 on:
   push:
@@ -71,8 +72,6 @@ jobs:
             ~/ultar-web-build/dl
             ~/ultar-web-build/ccache
           key: tvbox-web-armv7-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Check what was built (ARMv7, starts on kernel 3.10, every library is there)
-        run: bash tools/ultar-web-br/check-runtime.sh "$W/out"
       - name: Pack
         run: |
           cd "$W/buildroot-$BUILDROOT"
@@ -100,3 +99,7 @@ jobs:
           name: ultar-web-sdk-armv7
           path: /mnt/ultar-web/pack/ultar-web-sdk-armv7.tar.gz
           compression-level: 0
+      # last: a finding makes the run red, but what hours of building produced is kept either way (the workflow
+      # tvbox-web-host names the result of this run when it uses such a runtime)
+      - name: Check what was built (ARMv7, starts on kernel 3.10, every library is there)
+        run: bash tools/ultar-web-br/check-runtime.sh "$W/out"

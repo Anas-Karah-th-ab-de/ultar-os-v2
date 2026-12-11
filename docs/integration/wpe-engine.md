@@ -22,7 +22,7 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | Selbstbeschränkung | `external/wpe-host/src/confine.rs`, `system/hal/ultar-sys/src/seccomp.rs` | vor dem Start von WebKit: nie root, keine neuen Rechte, Filter für Systemaufrufe |
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
 | Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
-| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des letzten erfolgreichen Laufs von `tvbox-web` und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen |
+| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen |
 
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
 und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
@@ -123,7 +123,8 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 - `cargo clippy -D warnings` ohne und mit Feature, `cargo fmt --check`, `ultar-check` ohne Befund in den neuen
   Teilen.
 - Der Lauf `tvbox-web-host` (Bau gegen das SDK, Probeseite mit WebKit unter qemu-user) ist eingerichtet und noch
-  nicht gelaufen: es gibt noch keine fertige Laufzeit.
+  nicht gelaufen: es gibt noch keine Laufzeit als Artefakt. WebKit selbst ist am 11.12.2026 für ARMv7 gebaut
+  (Lauf 48876502858 von `tvbox-web`; rot an einem Fehler der Ergebnisprüfung, siehe `tools/ultar-web-br/LIESMICH.md`).
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter an einem ARM-Kern; WebKit
   unter dem Filter (der Probelauf `tvbox-web-host` läuft unter qemu-user, also ohne Filter, aber seit dieser
   Änderung als Nutzer 65534 statt als root).

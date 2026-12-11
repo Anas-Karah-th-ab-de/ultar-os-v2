@@ -165,9 +165,9 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Bildschirmcontrollers. **Stufe 3, Grafikchip:** die Mali-Bibliothek für das Zusammensetzen und Scrollen – welche
   zur Treiberfassung im Kernel der Box passt, liest `tools/release/tvbox-probe.sh` unter Android aus. Stand: die
   Bau-Konfiguration der Laufzeit für ARMv7 (`ultar_armv7_defconfig`, Kernel-Header 3.10, Thumb-2) und der CI-Lauf
-  `tvbox-web` stehen. Der erste Lauf (48859765154, 11.12.2026) baute den Compiler und die Abhängigkeiten von WebKit
-  und brach beim Patchen von WebKit ab (Buildroot lässt keine Unschärfe zu, beide Patches sind neu erzeugt);
-  WebKit selbst ist noch nicht gebaut. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
+  `tvbox-web` stehen. Der zweite Lauf (48876502858, 11.12.2026, 1 h 48 min) baute WebKit 2.54.3 für ARMv7; er
+  endete rot an einem Fehler der Ergebnisprüfung, die berichtigt ist (`tools/ultar-web-br/LIESMICH.md`). Eine
+  Laufzeit als Artefakt gibt es noch nicht, gestartet wurde WebKit noch nicht. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
   (`system/hal/ultar-hal-wpe`) sind geschrieben und ohne WebKit geprüft (`wpe-engine.md`). Eine Zelle kann der
   Prozess auf dem Kernel der Box nicht bauen; er beschränkt sich selbst, bevor WebKit startet (nie root, keine
   neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat). Der Browser startet ihn mit `ultar-web --direct`,
