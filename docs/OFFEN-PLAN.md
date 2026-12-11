@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| 3.24, 3.25, 4.3l, 7.20 | Befunde der Gerätefahrt `main` e65fb01f: grenztest-Hänger, WECKERTEST Konsole, Prüfweg nach 5.1 (Laborkern) | Thread „Befunde der Hardware-Prüfung beheben“ 11.12. | `claude/project-thread-9jjrmd` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
