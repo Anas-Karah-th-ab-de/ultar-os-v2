@@ -110,12 +110,17 @@ pub fn user_dev_tablet(name: &str, width: u16, height: u16) -> Vec<u8> {
     rec
 }
 
-/// One `struct input_event` (64-bit layout, time left 0: the kernel stamps it).
-pub fn event_record(kind: u16, code: u16, value: i32) -> [u8; 24] {
-    let mut r = [0u8; 24];
-    r[16..18].copy_from_slice(&kind.to_ne_bytes());
-    r[18..20].copy_from_slice(&code.to_ne_bytes());
-    r[20..24].copy_from_slice(&value.to_ne_bytes());
+/// Bytes of `struct timeval` at the start of a `struct input_event` (two `long`s).
+const EVENT_TIME: usize = 2 * std::mem::size_of::<std::ffi::c_long>();
+/// Size of `struct input_event`: 24 bytes on 64-bit targets, 16 on 32-bit ones.
+pub const EVENT_SIZE: usize = EVENT_TIME + 8;
+
+/// One `struct input_event` (time left 0: the kernel stamps it).
+pub fn event_record(kind: u16, code: u16, value: i32) -> [u8; EVENT_SIZE] {
+    let mut r = [0u8; EVENT_SIZE];
+    r[EVENT_TIME..EVENT_TIME + 2].copy_from_slice(&kind.to_ne_bytes());
+    r[EVENT_TIME + 2..EVENT_TIME + 4].copy_from_slice(&code.to_ne_bytes());
+    r[EVENT_TIME + 4..EVENT_SIZE].copy_from_slice(&value.to_ne_bytes());
     r
 }
 

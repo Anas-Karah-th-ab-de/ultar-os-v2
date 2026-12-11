@@ -25,12 +25,18 @@ impl Keymap {
     /// Writes the keymap text (with its terminating zero) into a sealed memory file.
     pub fn new(text: &str) -> std::io::Result<Keymap> {
         use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
-        let fd = memfd_create(
-            "ultar-keymap",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )?;
         let mut bytes = text.as_bytes().to_vec();
         bytes.push(0);
+        let fd = match memfd_create(
+            "ultar-keymap",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        ) {
+            Ok(fd) => fd,
+            // Linux before 3.17 (Android kernels of TV boxes): an ashmem region, read-only
+            // for every client mapping (ultar_hal_gfx::ashmem)
+            Err(rustix::io::Errno::NOSYS) => return Self::new_ashmem(&bytes),
+            Err(e) => return Err(e.into()),
+        };
         // pwrite keeps the file position at 0 for clients that read() instead of mmap().
         let mut done = 0;
         while done < bytes.len() {
@@ -40,6 +46,34 @@ impl Keymap {
             &fd,
             SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE | SealFlags::SEAL,
         )?;
+        Ok(Keymap {
+            fd,
+            size: bytes.len() as u32,
+        })
+    }
+}
+
+impl Keymap {
+    /// [`Keymap::new`] on a kernel without `memfd_create`.
+    fn new_ashmem(bytes: &[u8]) -> std::io::Result<Keymap> {
+        use rustix::mm::{mmap, munmap, MapFlags, ProtFlags};
+        use ultar_hal_gfx::ashmem;
+        let fd = ashmem::create("ultar-keymap", bytes.len())?;
+        // SAFETY: a fresh writable mapping of the region's `bytes.len()` bytes, written once
+        // and unmapped before the descriptor leaves this function.
+        unsafe {
+            let ptr = mmap(
+                std::ptr::null_mut(),
+                bytes.len(),
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )?;
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.cast::<u8>(), bytes.len());
+            munmap(ptr, bytes.len())?;
+        }
+        ashmem::restrict_read_only(&fd)?;
         Ok(Keymap {
             fd,
             size: bytes.len() as u32,

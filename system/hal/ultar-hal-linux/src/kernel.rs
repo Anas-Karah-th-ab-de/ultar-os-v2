@@ -20,7 +20,6 @@ use std::os::fd::{AsFd, IntoRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, Ordering};
 use std::time::Duration;
 
-const _: () = assert!(usize::BITS == 64, "64-bit targets only");
 
 /// `SYSLOG_ACTION_READ_ALL`.
 const SYSLOG_READ_ALL: i32 = 3;
@@ -96,7 +95,11 @@ pub fn rtc_set_time(rtc: &File, time: RtcTime) -> io::Result<()> {
 }
 
 /// `struct ifreq` (40 bytes): the name, then the union whose `ifru_flags` is a `short`.
+#[cfg(target_pointer_width = "64")]
 const IFREQ_SIZE: usize = 40;
+/// `struct ifreq` on 32-bit targets: the name and a 16-byte union.
+#[cfg(target_pointer_width = "32")]
+const IFREQ_SIZE: usize = 32;
 const IFNAMSIZ: usize = 16;
 const SIOCGIFFLAGS: Opcode = 0x8913;
 const SIOCSIFFLAGS: Opcode = 0x8914;

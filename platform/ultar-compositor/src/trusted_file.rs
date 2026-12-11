@@ -10,9 +10,9 @@ use std::path::PathBuf;
 /// Largest file read.
 pub const MAX_BYTES: u64 = 256 * 1024;
 /// `O_NOFOLLOW` (the generic Linux value on x86_64; aarch64 has its own).
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
 const O_NOFOLLOW: i32 = 0o100_000;
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
 const O_NOFOLLOW: i32 = 0o400_000;
 /// `O_NONBLOCK`: a FIFO in place of the file must not hold the compositor.
 const O_NONBLOCK: i32 = 0o4000;

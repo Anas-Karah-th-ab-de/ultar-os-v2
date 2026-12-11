@@ -41,6 +41,7 @@ pub mod fbinfo;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;
+pub mod ashmem;
 pub mod shm;
 pub mod uevent;
 pub mod xe;

@@ -37,8 +37,22 @@ mod nr {
     pub const SYSLOG: usize = 116;
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-compile_error!("ultar-sys supports x86_64 and aarch64 only");
+/// 32-bit ARM (EABI): Linux of the RK3128 TV box (docs/integration/tv-box-rk3128.md).
+#[cfg(target_arch = "arm")]
+mod nr {
+    pub const CLOSE: usize = 6;
+    pub const IOCTL: usize = 54;
+    pub const FCNTL: usize = 55;
+    pub const SYSLOG: usize = 103;
+    pub const PRCTL: usize = 172;
+    pub const RT_SIGPROCMASK: usize = 175;
+    pub const GETSOCKOPT: usize = 295;
+    pub const UNSHARE: usize = 337;
+    pub const SIGNALFD4: usize = 355;
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")))]
+compile_error!("ultar-sys supports x86_64, aarch64 and arm only");
 
 /// Issues one system call with up to five arguments.
 ///
@@ -91,6 +105,32 @@ unsafe fn raw(nr: usize, a: [usize; 5]) -> isize {
             in("x2") a[2],
             in("x3") a[3],
             in("x4") a[4],
+            options(nostack),
+        );
+    }
+    ret
+}
+
+/// Issues one system call with up to five arguments.
+///
+/// # Safety
+///
+/// See the x86_64 variant.
+// SAFETY: an `unsafe fn`; its contract is the `# Safety` section above.
+#[cfg(target_arch = "arm")]
+unsafe fn raw(nr: usize, a: [usize; 5]) -> isize {
+    let ret: isize;
+    // SAFETY: the `svc 0` instruction with the Linux ARM EABI register
+    // convention (number in r7, arguments in r0..r4, result in r0).
+    unsafe {
+        std::arch::asm!(
+            "svc 0",
+            in("r7") nr,
+            inlateout("r0") a[0] as isize => ret,
+            in("r1") a[1],
+            in("r2") a[2],
+            in("r3") a[3],
+            in("r4") a[4],
             options(nostack),
         );
     }
@@ -414,8 +454,13 @@ pub fn kernel_log(buf: &mut [u8]) -> Result<usize, Errno> {
 const SIOCGIFFLAGS: usize = 0x8913;
 /// `SIOCSIFFLAGS`.
 const SIOCSIFFLAGS: usize = 0x8914;
-/// Size of `struct ifreq` on 64-bit targets: 16 bytes name, 24 bytes union.
+/// Size of `struct ifreq`: 16 bytes name and a union of 24 bytes (64-bit targets) or 16 bytes
+/// (32-bit targets).
+#[cfg(target_pointer_width = "64")]
 pub(crate) const IFREQ_SIZE: usize = 40;
+/// See the 64-bit variant.
+#[cfg(target_pointer_width = "32")]
+pub(crate) const IFREQ_SIZE: usize = 32;
 
 /// Reads (`set == false`) or writes the flags of the `struct ifreq` in `req` through the
 /// socket `socket` (`SIOCGIFFLAGS` / `SIOCSIFFLAGS`).

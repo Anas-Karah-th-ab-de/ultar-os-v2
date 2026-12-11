@@ -50,10 +50,15 @@ pub mod power;
 pub mod process;
 pub mod pty;
 pub mod rfkill;
+/// ALSA structures in their 64-bit layout only (no audio service on 32-bit targets yet).
+#[cfg(target_pointer_width = "64")]
 pub mod sound;
 mod sysfs;
 pub mod uinput;
+/// V4L2 structures in their 64-bit layout only (no camera on 32-bit targets).
+#[cfg(target_pointer_width = "64")]
 pub mod v4l2;
 
 pub use power::LinuxPower;
+#[cfg(target_pointer_width = "64")]
 pub use sound::{Card, CardControls, SoundCards};

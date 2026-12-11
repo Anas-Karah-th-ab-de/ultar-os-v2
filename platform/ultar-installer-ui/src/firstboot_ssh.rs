@@ -144,7 +144,7 @@ fn add(dir: &Path, line: &str, owner: Option<u32>) -> std::io::Result<bool> {
 
 /// `O_NOFOLLOW` (the generic Linux value on x86_64; aarch64 has its own).
 const fn o_nofollow() -> i32 {
-    if cfg!(target_arch = "aarch64") {
+    if cfg!(any(target_arch = "aarch64", target_arch = "arm")) {
         0o100_000
     } else {
         0o400_000

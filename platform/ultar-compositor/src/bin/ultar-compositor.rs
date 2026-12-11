@@ -260,9 +260,9 @@ fn serve(rt: &Runtime, args: &Args, lang: Lang) -> i32 {
 }
 
 /// `O_NOFOLLOW` (the generic Linux value on x86_64; aarch64 has its own).
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
 const O_NOFOLLOW: i32 = 0o100_000;
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
 const O_NOFOLLOW: i32 = 0o400_000;
 
 /// `--input-ack`: the number of key events taken so far into the file (only the count –

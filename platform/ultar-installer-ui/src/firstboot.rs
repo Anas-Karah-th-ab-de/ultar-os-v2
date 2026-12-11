@@ -120,7 +120,7 @@ pub fn account_line(a: &Answers) -> Result<(String, String), FirstBootError> {
 
 /// `O_NOFOLLOW` (the generic Linux value on x86_64; aarch64 has its own).
 const fn libc_o_nofollow() -> i32 {
-    if cfg!(target_arch = "aarch64") {
+    if cfg!(any(target_arch = "aarch64", target_arch = "arm")) {
         0o100_000
     } else {
         0o400_000

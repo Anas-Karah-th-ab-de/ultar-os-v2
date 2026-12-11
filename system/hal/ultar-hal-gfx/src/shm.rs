@@ -47,10 +47,15 @@ impl SharedBuffer {
         if len == 0 || len as u64 > MAX_SHARED_BYTES {
             return Err(GfxError::InvalidArgument);
         }
-        let fd = memfd_create(
+        let fd = match memfd_create(
             "ultar-surface",
             MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )?;
+        ) {
+            Ok(fd) => fd,
+            // Linux before 3.17 (Android kernels of TV boxes): an ashmem region instead
+            Err(rustix::io::Errno::NOSYS) => return Self::create_ashmem(len),
+            Err(e) => return Err(e.into()),
+        };
         ftruncate(&fd, len as u64)?;
         // Allocate every page now: the pages are charged to this process
         // (the app), and the compositor refuses buffers without them.
@@ -75,6 +80,28 @@ impl SharedBuffer {
         // can punch holes or map it writable again, so the pages the
         // compositor checked stay allocated and charged to this process.
         fcntl_add_seals(&buffer.fd, SealFlags::FUTURE_WRITE | SealFlags::SEAL)?;
+        Ok(buffer)
+    }
+
+    /// [`SharedBuffer::create`] on a kernel without `memfd_create`: an ashmem region of fixed
+    /// size whose later mappings are read-only ([`crate::ashmem`]).
+    fn create_ashmem(len: usize) -> Result<SharedBuffer, GfxError> {
+        let fd = crate::ashmem::create("ultar-surface", len)?;
+        // SAFETY: a fresh mapping (null hint) of the `len` bytes of a region that has exactly
+        // that size and can no longer change it once mapped.
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )
+        }?;
+        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        let buffer = SharedBuffer { fd, ptr, len };
+        crate::ashmem::restrict_read_only(&buffer.fd)?;
         Ok(buffer)
     }
 
@@ -137,7 +164,12 @@ impl SealedMapping {
     /// [`MAX_SHARED_BYTES`]. The descriptor is closed when this returns; the
     /// mapping keeps the memory alive.
     pub fn map(fd: OwnedFd, min_len: u64) -> Result<SealedMapping, GfxError> {
-        let seals = fcntl_get_seals(&fd).map_err(|_| GfxError::NotSealed)?;
+        let seals = match fcntl_get_seals(&fd) {
+            Ok(seals) => seals,
+            // Linux before 3.17: an ashmem region is accepted when its size is fixed (it is,
+            // once mapped) and later mappings can only read (crate::ashmem)
+            Err(_) => return Self::map_ashmem(fd, min_len),
+        };
         if !seals.contains(REQUIRED_SEALS) {
             return Err(GfxError::NotSealed);
         }
@@ -176,6 +208,37 @@ impl SealedMapping {
         }?;
         let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
         Ok(SealedMapping { ptr, len })
+    }
+
+    /// [`SealedMapping::map`] for an ashmem region (kernels without `memfd_create`).
+    fn map_ashmem(fd: OwnedFd, min_len: u64) -> Result<SealedMapping, GfxError> {
+        let size = crate::ashmem::size(&fd).ok_or(GfxError::NotSealed)?;
+        if !crate::ashmem::is_read_only(&fd) {
+            return Err(GfxError::NotSealed);
+        }
+        if size as u64 > MAX_SHARED_BYTES {
+            return Err(GfxError::TooLarge);
+        }
+        if (size as u64) < min_len {
+            return Err(GfxError::TooSmall {
+                needed: min_len,
+                actual: size as u64,
+            });
+        }
+        // SAFETY: read-only shared mapping of the whole region; an ashmem region keeps its
+        // size once mapped (the app mapped it before sending), so reads cannot fault.
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                size,
+                ProtFlags::READ,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )
+        }?;
+        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        Ok(SealedMapping { ptr, len: size })
     }
 
     /// Size of the mapping in bytes.

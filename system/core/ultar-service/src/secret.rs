@@ -39,7 +39,7 @@ pub const MAX_SECRET_TABLE_LEN: usize = 256 * 1024;
 #[cfg(target_arch = "x86_64")]
 const O_NOFOLLOW: i32 = 0o400_000;
 /// `O_NOFOLLOW`: the last path component must not be a symbolic link.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]
 const O_NOFOLLOW: i32 = 0o100_000;
 
 /// A value that must not appear in logs, error messages or panics.

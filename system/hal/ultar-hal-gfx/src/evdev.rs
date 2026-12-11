@@ -23,8 +23,11 @@ use ultar_hal::{
 pub const INPUT_DIR: &str = "/dev/input";
 /// Most event devices opened.
 pub const MAX_DEVICES: usize = 32;
-/// Size of one `struct input_event` on 64-bit targets.
-pub const RECORD: usize = 24;
+/// Size of one `struct input_event`: the time (`struct timeval`, two `long`s) and 8 bytes of
+/// type, code and value – 24 bytes on 64-bit targets, 16 on 32-bit ones (RK3128 TV box).
+pub const RECORD: usize = TIME + 8;
+/// Bytes of the time at the start of a record.
+pub const TIME: usize = 2 * std::mem::size_of::<std::ffi::c_long>();
 /// Events kept between two `SYN_REPORT`s before the rest is dropped.
 const MAX_PENDING: usize = 64;
 /// `O_NONBLOCK`.
@@ -141,9 +144,14 @@ impl Decoder {
         let sec = u64::from_ne_bytes(record[0..8].try_into().unwrap_or([0; 8]));
         let usec = u64::from_ne_bytes(record[8..16].try_into().unwrap_or([0; 8]));
         let time_us = sec.saturating_mul(1_000_000).saturating_add(usec);
-        let kind = u16::from_ne_bytes([record[16], record[17]]);
-        let code = u16::from_ne_bytes([record[18], record[19]]);
-        let value = i32::from_ne_bytes([record[20], record[21], record[22], record[23]]);
+        let kind = u16::from_ne_bytes([record[TIME], record[TIME + 1]]);
+        let code = u16::from_ne_bytes([record[TIME + 2], record[TIME + 3]]);
+        let value = i32::from_ne_bytes([
+            record[TIME + 4],
+            record[TIME + 5],
+            record[TIME + 6],
+            record[TIME + 7],
+        ]);
         match kind {
             EV_KEY => self.key(time_us, code, value),
             EV_REL => match code {

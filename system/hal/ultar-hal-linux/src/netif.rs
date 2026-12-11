@@ -15,9 +15,12 @@ use std::io;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, OwnedFd};
 
-const _: () = assert!(usize::BITS == 64, "64-bit targets only");
 
+#[cfg(target_pointer_width = "64")]
 const IFREQ_SIZE: usize = 40;
+/// `struct ifreq` on 32-bit targets: the name and a 16-byte union.
+#[cfg(target_pointer_width = "32")]
+const IFREQ_SIZE: usize = 32;
 const IFNAMSIZ: usize = 16;
 const SIOCGIFFLAGS: Opcode = 0x8913;
 const SIOCSIFFLAGS: Opcode = 0x8914;
