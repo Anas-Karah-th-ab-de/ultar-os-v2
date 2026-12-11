@@ -28,7 +28,9 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
     );
     let mut view = View::new(ui);
     let root = view.ui.root();
-    let suggestions = k.suggestions();
+    // On a TV remote (as Android TV's keyboard): no row of suggestions - one row less to
+    // walk with the D-pad - and keys of one width in a plain grid.
+    let suggestions = if k.dpad { Vec::new() } else { k.suggestions() };
     if !suggestions.is_empty() {
         let row = view
             .ui
@@ -49,7 +51,12 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
             if key.act == Act::Action {
                 button = button.variant(ButtonVariant::Primary);
             }
-            let grow = (key.weight * 10.0).round().clamp(1.0, 255.0) as u8;
+            let grow = if k.dpad {
+                // the space bar stays wide, every other key is one cell of the grid
+                if key.act == Act::Space { 40 } else { 10 }
+            } else {
+                (key.weight * 10.0).round().clamp(1.0, 255.0) as u8
+            };
             let node = view.ui.add_sized(line, button, Sizing::grow(grow))?;
             view.mark(node, Target::OskKey(r, i));
         }

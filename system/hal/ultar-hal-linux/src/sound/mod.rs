@@ -97,7 +97,17 @@ impl SoundCards {
                 }
             }
         }
-        let playback = choose(&elems)?;
+        // A card without a volume or switch of its own still plays: the HDMI (S/PDIF) card of the
+        // RK3128 TV box has no controls at all. It is listed while it has a playback stream.
+        let playback = choose(&elems).or_else(|| {
+            self.root
+                .join(format!("dev/snd/pcmC{number}D0p"))
+                .exists()
+                .then_some(Playback {
+                    volume: None,
+                    switch: None,
+                })
+        })?;
         Some(Card {
             id,
             name: elem::c_text(&info[40..72]),
