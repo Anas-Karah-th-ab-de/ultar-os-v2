@@ -26,6 +26,15 @@ path = "src/probe.rs"
 test = false
 required-features = ["probe"]
 
+# test program of the fail-closed TPM measurement (B-09, tools/kern-test/secureboot.py): started by the
+# firmware in place of the loader, it makes the firmware's TCG2 protocol fail as \EFI\ULTAR\FAULT.TXT says
+# and then starts the unchanged loader. Never part of a system.
+[[bin]]
+name = "tpm-fault"
+path = "src/fault.rs"
+test = false
+required-features = ["probe"]
+
 [profile.dev]
 panic = "abort"
 debug = false
@@ -51,5 +60,5 @@ sha2 = { version = "0.10", default-features = false, features = ["force-soft"] }
 # `uverity-mk kern-sign --key system/core/ultar-secure/keys/verity-dev.secret`). Never in a release: build mark ULTAR-KENNUNG:LADER=LABOR,
 # tools/release/check-loader.sh refuses it; every start prints a line saying so.
 labor = []
-# builds the test program tpm-probe (above); the loader itself does not change
+# builds the test programs tpm-probe and tpm-fault (above); the loader itself does not change
 probe = []

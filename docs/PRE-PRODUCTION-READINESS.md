@@ -1,6 +1,6 @@
 # Pre-Production-Reife Ultar OS
 
-Stand: 11.12.2026 · geprüfter Commit `eaf94e2a` (`main`; Neubewertung 11.12.2026; davor 10.12. gegen `49bf26a05`, 09.12. gegen `a74941cb0`, Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
+Stand: 11.12.2026 · geprüfter Commit `eaf94e2a` (`main`; Neubewertung 11.12.2026; Zeile „TPM-Messung vollständig“ 11.12. gegen Zweig `offen/prod-tpm` auf `871a2c57e`; davor 10.12. gegen `49bf26a05`, 09.12. gegen `a74941cb0`, Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
@@ -61,7 +61,7 @@ softwareseitigen Kriterien erfüllt, Hardware-Abnahme separat.
 | IOMMU | Schutz auch ohne VT-d / auf AMD | FAIL | 10.12.: Sperre ohne VT-d auf echter Hardware gemergt (#70; im CI-Artefakt stimmen alle vier Starts ohne VT-d); AMD-Vi fehlt, AMD seit 10.12. ausdrücklich als nicht unterstützt gekennzeichnet und gesperrt (#75, Plan 4.3) | K-01 |
 | Boot | Kern-Signatur geprüft | PASS | UKS1/Ed25519, `startbild-signatur.sh` – QEMU-CI | – |
 | Boot | Secure Boot im Release | PARTIAL | `sign-verity.sh` setzt Authenticode vor den Anhang; Release-Lader und Medium unter Secure Boot, unsigniert/fremder db abgelehnt (`secureboot.sh` 45) – QEMU-CI 09.12. Fehlt: echte SB-Schlüssel, db auf dem Release-Server, Einschreiben am Gerät (Inhaber), dbx/Rotation | B-07 |
-| Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Fehlt: Sealing, Attestierung; Messfehler blockiert den Start nicht | B-09 |
+| Boot | TPM-Messung vollständig | PARTIAL | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Startoptionen (swtpm, QEMU-CI 09.12.). Messfehler blockiert den Start mit TPM (fail-closed, ohne TPM weiter; Zweig `offen/prod-tpm`, QEMU TCG 11.12.: `secureboot.py` `tpm` + `tpm_fault` 15/15, CI noch nicht). Fehlt: Sealing, Attestierung | B-09 |
 | Update | Anti-Rollback hardwaregestützt | PARTIAL | Kern-Floor im TPM-NV-Zähler verankert, `RESCUE.EFI` mit eigener Untergrenze, System-Floor vom Lader (`ultar.floor=`) – swtpm, QEMU-CI 09.12. Fehlt: Rettungs-Untergrenze nur in der Variable, Hardware-TPM | B-02–B-04 |
 | Update | A/B mit Recovery | PASS | `ab-test.sh` 58 Prüfungen – QEMU-CI | – |
 | Kryptografie | Schlüssel offline, je Rolle, rotierbar, widerrufbar | FAIL | Kette Wurzel → Unterschlüssel (`UKS2`) gebaut, QEMU-CI; aber Wurzel ist der Online-Update-Schlüssel bis zur Zeremonie des Inhabers; Lader-Wurzeln nur mit neuem Lader änderbar; SB-Schlüssel verschlüsselt (B-11 gebaut) | B-01, B-05 |

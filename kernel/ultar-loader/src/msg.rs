@@ -52,6 +52,8 @@ pub enum Why {
     Older,
     /// The firmware refused to load it (Secure Boot: no valid Authenticode signature in `db`).
     Firmware,
+    /// With a TPM, one of its measurements into PCR 9 failed (B-09, `crate::measure`).
+    Measurement,
 }
 
 impl Why {
@@ -71,6 +73,11 @@ impl Why {
                 " – رفضته البرمجيات الثابتة (",
                 " not started - refused by the firmware (",
                 " nicht gestartet - von der Firmware abgelehnt (",
+            ],
+            Why::Measurement => [
+                " – تعذّر قياسه في TPM (",
+                " not started - TPM measurement failed (",
+                " nicht gestartet - TPM-Messung fehlgeschlagen (",
             ],
         }
     }
@@ -178,6 +185,17 @@ mod tests {
         let fw = not_started("kernel-a", Why::Firmware, "security-violation", &mut buf4);
         assert!(fw.contains("kernel-a not started - refused by the firmware (security-violation)"));
         let raised = floor_line(true, "7", &mut buf5);
+        let mut buf6 = [0u8; 512];
+        let tpm = not_started(
+            "RESCUE.EFI",
+            Why::Measurement,
+            "ultar:rescue:v7 0x8000000000000007",
+            &mut buf6,
+        );
+        assert!(tpm.contains(
+            "RESCUE.EFI not started - TPM measurement failed (ultar:rescue:v7 0x8000000000000007)"
+        ));
+        assert!(tpm.ends_with("0x8000000000000007)\r\n"), "cut: {tpm}");
         assert!(raised.contains("rollback floor raised to 7"));
         for message in [
             NO_SLOT,
@@ -188,6 +206,7 @@ mod tests {
             old,
             fw,
             raised,
+            tpm,
         ] {
             let lines: Vec<&str> = message.lines().filter(|l| !l.is_empty()).collect();
             // Arabic first, then English and German

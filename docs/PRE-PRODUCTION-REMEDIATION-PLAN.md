@@ -25,7 +25,7 @@ eigener Meilenstein danach. Spalte „Stand 09.12.“ (Phasen 0–3): „erledig
 | 1.2 | Rollback-Floor im TPM-NV-Monotonzähler, UEFI-Variable nur Cache; Rescue mit eigener Untergrenze | B-02, B-03 | `secureboot.py` mit swtpm: Variable gelöscht → Floor bleibt; altes RESCUE.EFI abgelehnt | Claude | erledigt 08.12., PR #43 (TPM-NV-Zähler, `UltarRescueFloor`; `secureboot.sh` mit swtpm in QEMU-CI); Rettungs-Untergrenze nur in der Variable |
 | 1.3 | System-Floor an TPM-NV binden; fehlende Floor-Dateien bei bekannter Installation = Fehler | B-04 | `ab-test.sh`: Floor-Dateien gelöscht → Rückspielen abgelehnt | Claude | erledigt 08.12., PR #44 (`ultar.floor=` vom Lader; Nachweis in `secureboot.sh` statt `ab-test.sh`) |
 | 1.4 | Widerrufsliste in `ultar-pkg` und Launcher auswerten | B-06 | Unit-Test + `launcher-e2e` mit widerrufenem Schlüssel | Claude | umgesetzt 09.12., PR #45 – nur Linux-Tests (`ultar-pkg` `tests/revoke.rs`, Launcher-Angriffsfall); `launcher-e2e` nicht erweitert |
-| 1.5 | TPM: Startoptionen, Slot-Tabelle und Verity-Root mitmessen; Datenträgerschlüssel an PCR sealen | B-09 | `secureboot.py`: Eventlog-Abgleich, geänderte Option → anderer PCR, Unseal scheitert | Claude | teilweise, PR #44: Slot-Eintrag, Verity-Wurzel, Startoptionen in PCR 9 (QEMU-CI); Sealing an PCR fehlt |
+| 1.5 | TPM: Startoptionen, Slot-Tabelle und Verity-Root mitmessen; Datenträgerschlüssel an PCR sealen | B-09 | `secureboot.py`: Eventlog-Abgleich, geänderte Option → anderer PCR, Unseal scheitert | Claude | teilweise, PR #44: Slot-Eintrag, Verity-Wurzel, Startoptionen in PCR 9 (QEMU-CI); Messfehler mit TPM blockiert den Start (fail-closed, Zweig `offen/prod-tpm`, QEMU TCG 11.12.2026: `tpm_fault` 6/6); Sealing an PCR fehlt |
 
 ## Phase 2 – Secure Boot und Release-Kette (P0)
 
