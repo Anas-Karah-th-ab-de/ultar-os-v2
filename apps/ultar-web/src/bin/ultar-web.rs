@@ -8,9 +8,9 @@
 //! go from link to link of a page in the reader engine. `--direct`
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
 //! the bundle of the box's full engine (WPE WebKit) is installed, that engine shows them; its
-//! host confines itself, because the kernel of the box gives no cell
-//! (docs/integration/wpe-engine.md). Else the reader engine shows them, only from public
-//! addresses.
+//! host confines itself, because the kernel of the box gives no cell, and reaches the internet
+//! only through the browser's gate (docs/integration/wpe-engine.md). Either engine reaches only
+//! public addresses, never this device or the local network.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -215,8 +215,9 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// The full engine of the TV box (WPE WebKit, `external/wpe-host`): straight to the internet,
-/// the arrow keys of the remote move from link to link. Its host builds no cell – the kernel of
+/// The full engine of the TV box (WPE WebKit, `external/wpe-host`): to the internet without
+/// Tor, through the browser's gate (`privacy::gate`), which keeps pages off this device and the
+/// local network; the arrow keys of the remote move from link to link. Its host builds no cell – the kernel of
 /// the box gives a process without privileges none – and confines itself instead: it refuses to
 /// run as root, gives up new privileges and filters its system calls before WebKit starts. A
 /// host that cannot ends, and the box keeps the reader engine, which runs no code of a page.
@@ -231,6 +232,7 @@ fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std
         .map_or_else(|| PathBuf::from(BUNDLE), PathBuf::from);
     let engine_dir = paths.profile.join("engine");
     std::fs::create_dir_all(&engine_dir)?;
+    let gate = ultar_web::privacy::gate::Gate::start()?;
     let mut agent = ultar_brand::release::Line::<160>::new();
     ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
     let config = HostConfig {
@@ -243,12 +245,14 @@ fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std
             .filter
             .clone()
             .or_else(|| Some(bundle.join("share/ultar-web/filter.json")).filter(|p| p.is_file())),
-        proxy: None,
+        // the way out: the browser's gate, which reaches only the internet – never this
+        // device or the local network – and serves only the browser's own user
+        proxy: Some(gate.proxy_url()),
         proxy_socket: None,
         // no cell, so no relay: the page processes run under the browser's user id and play
         // into the browser's own stream socket of the sound server
         audio_socket: Some(PathBuf::from(ultar_web::media::relay::AUDIO_SOCKET)),
-        direct: true,
+        direct: false,
         spatial: a.dpad,
     };
     Ok(RemoteEngine::start(&config)?)

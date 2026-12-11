@@ -53,7 +53,9 @@ and `--direct` (no Tor client starts, the reader engine reaches the internet str
 addresses of a name); both are set by the TV box image alone, `docs/integration/tv-box-rk3128.md` describes
 them. Where the bundle of the box's full engine is installed (WPE WebKit, `docs/integration/wpe-engine.md`:
 `HostConfig` with `direct` and `spatial`), `--direct` starts that engine instead; its host builds no cell on the
-kernel of the box and confines itself (never root, no new privileges, a system call filter). The sound of its
+kernel of the box and confines itself (never root, no new privileges, a system call filter). It reaches the
+internet only through the browser's gate (`privacy/gate.rs`): an HTTP proxy on 127.0.0.1 that resolves every
+name itself, connects only to public addresses and serves only processes of the browser's own user. The sound of its
 pages goes to the browser's own stream socket of the sound server, which the browser names (`--audio-socket`);
 without a cell there is no relay in between.
 

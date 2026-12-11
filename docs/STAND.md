@@ -240,7 +240,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
   geprüft, an einem ARM-Kern und mit WebKit nicht. Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
   Tondienst (11.12. nachts): geprüft unter Linux (x86_64) gegen einen Ersatz des Tondienstes, für ARM, mit WebKit und
-  am Gerät nicht. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
+  ins lokale Netz verbindet (11.12. nachts, geprüft unter Linux und qemu-user, nicht mit WebKit). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 

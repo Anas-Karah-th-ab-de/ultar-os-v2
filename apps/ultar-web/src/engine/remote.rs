@@ -50,8 +50,9 @@ pub struct HostConfig {
     /// Compiled content-blocker list (`ultar-web-filter` output), if any.
     pub filter: Option<PathBuf>,
     /// The only way out to the internet for the engine: the browser's Tor port for HTTP
-    /// `CONNECT` with its secret (`http://user:password@127.0.0.1:port`). An engine host given
-    /// a proxy sends nothing past it.
+    /// `CONNECT` with its secret (`http://user:password@127.0.0.1:port`), or on the TV box the
+    /// browser's gate to the internet without Tor (`privacy::gate`, `http://127.0.0.1:port`).
+    /// An engine host given a proxy sends nothing past it.
     pub proxy: Option<String>,
     /// The way out of an engine in a cell **without network**: the Unix socket of the browser's
     /// Tor client (`ultar_tor::Tor::unix_proxy`, in the engine's folder, see
@@ -61,9 +62,10 @@ pub struct HostConfig {
     /// The sound socket of the engine (`--audio-socket`): in a cell the relay's socket in the
     /// engine's folder, without a cell the browser's stream socket of the sound server.
     pub audio_socket: Option<PathBuf>,
-    /// The engine goes straight to the internet (`--direct`): only the TV box, which uses
-    /// neither Tor nor a VPN (docs/integration/tv-box-rk3128.md). Never together with a proxy;
-    /// an engine host told neither refuses to run.
+    /// The engine goes straight to the internet (`--direct`), with nothing between it and the
+    /// local network: only for trying the engine (the probe of `tvbox-web-host`); the browser
+    /// of the TV box gives its gate as `proxy` instead (docs/integration/tv-box-rk3128.md).
+    /// Never together with a proxy; an engine host told neither refuses to run.
     pub direct: bool,
     /// The arrow keys of a remote control move the focus from link to link of a page
     /// (`--spatial`, the TV box).

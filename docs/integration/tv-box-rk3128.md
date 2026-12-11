@@ -170,7 +170,8 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Laufzeit als Artefakt gibt es noch nicht, gestartet wurde WebKit noch nicht. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
   (`system/hal/ultar-hal-wpe`) sind geschrieben und ohne WebKit geprüft (`wpe-engine.md`). Eine Zelle kann der
   Prozess auf dem Kernel der Box nicht bauen; er beschränkt sich selbst, bevor WebKit startet (nie root, keine
-  neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat). Der Ton der Seiten geht aus den Seitenprozessen
+  neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat), und erreicht das Internet nur über die Pforte des
+  Browsers, die nie zu diesem Gerät oder ins lokale Netz verbindet. Der Ton der Seiten geht aus den Seitenprozessen
   über eine eigene GStreamer-Ausgabe an `ultar-audiod` (Stream-Socket des Browsers; geprüft unter Linux gegen einen
   Ersatz des Tondienstes, nicht für ARM, nicht mit WebKit, nicht am Gerät). Der Browser startet ihn mit `ultar-web --direct`,
   sobald das Bündel der Engine im Abbild liegt; bis dahin und wenn der Prozess endet, bleibt die Reader-Engine.
@@ -318,6 +319,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 - 11.12.2026 (nachts): der Engine-Prozess der vollen Engine beschränkt sich selbst statt in einer Zelle zu laufen
   (`wpe-engine.md`); der Entwicklungsschalter `--no-cell` entfällt für die Box.
 - 11.12.2026 (nachts): Ton der Seiten in der vollen Engine – GStreamer-Ausgabe zum Tondienst (`wpe-engine.md`).
+- 11.12.2026 (nachts): Pforte des Browsers – die volle Engine erreicht nur Adressen im Internet (`wpe-engine.md`).
 - 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,
