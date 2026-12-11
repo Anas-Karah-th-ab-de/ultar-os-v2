@@ -200,9 +200,15 @@ def b_code(text, lang):
     return f'<pre dir="ltr"><code>{html.escape(tx(text, lang))}</code></pre>'
 
 
+def label(h, lang):
+    """Plain column name for data-label (narrow screens show each cell under its column name)."""
+    return html.escape(re.sub(r"[`*]", "", tx(h, lang)))
+
+
 def b_table(head, rows, lang):
     th = "".join(f"<th>{inline(tx(h, lang), lang)}</th>" for h in head)
-    trs = "".join("<tr>" + "".join(f"<td>{inline(tx(c, lang), lang)}</td>" for c in r) + "</tr>" for r in rows)
+    trs = "".join("<tr>" + "".join(f'<td data-label="{label(head[i], lang)}">{inline(tx(c, lang), lang)}</td>'
+                                   for i, c in enumerate(r)) + "</tr>" for r in rows)
     return f'<div class="tbl"><table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table></div>'
 
 
@@ -273,7 +279,8 @@ def b_kv(items, lang):
 
 def b_svg(name, cap, lang):
     c = f"<figcaption>{inline(tx(cap, lang), lang)}</figcaption>" if cap else ""
-    return f'<figure class="diagram">{D.svg(name, lang)}{c}</figure>'
+    swipe = f'<p class="swipe">{html.escape(tx(P.T["swipe"], lang))}</p>'
+    return f'<figure class="diagram">{swipe}{D.svg(name, lang)}{c}</figure>'
 
 
 def b_evlegend(lang):
@@ -287,11 +294,13 @@ def b_compare(head, rows, lang):
     trs = []
     for r in rows:
         aspect, (u, kind), others = r[0], r[1], r[2:]
-        cells = [f'<th scope="row">{inline(tx(aspect, lang), lang)}</th>', f"<td>{inline(tx(u, lang), lang)}{ev(kind, lang)}</td>"]
+        cells = [f'<th scope="row">{inline(tx(aspect, lang), lang)}</th>',
+                 f'<td data-label="{label(head[1], lang)}">{inline(tx(u, lang), lang)}{ev(kind, lang)}</td>']
         if len(others) == 1:
-            cells.append(f'<td colspan="{len(head) - 2}">{inline(tx(others[0], lang), lang)}</td>')
+            names = " · ".join(label(h, lang) for h in head[2:])
+            cells.append(f'<td colspan="{len(head) - 2}" data-label="{names}">{inline(tx(others[0], lang), lang)}</td>')
         else:
-            cells += [f"<td>{inline(tx(o, lang), lang)}</td>" for o in others]
+            cells += [f'<td data-label="{label(head[2 + i], lang)}">{inline(tx(o, lang), lang)}</td>' for i, o in enumerate(others)]
         trs.append("<tr>" + "".join(cells) + "</tr>")
     return f'<div class="tbl cmp"><table><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
 
