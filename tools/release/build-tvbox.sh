@@ -242,8 +242,9 @@ if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv
       echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
     fi
     ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
-    # The serial port of the gadget (function acm, "Ultar OS" 1209:0001) is ultar-init's USB door (src/diag.rs
+    # The serial port of the gadget (function acm, "Ultar OS" 1209:0001) is the USB door of ultar-init (src/diag.rs
     # cmd_server): commands through /system/bin/sh = rootsh. PC side: tools/release/tvbox-serial.ps1.
+    # (no apostrophe in this single-quoted block: one ended it and the ramdisk died, kernel panic, 11.12.2026)
     ./busybox sleep 2; [ "$E" != 1 ] && echo 1 > $G/enable
     ./busybox sleep 3; ./busybox cat $G/state $G/functions $G/enable >&2; ./busybox ls -l ../../dev/usb-ffs/adb >&2
     ./busybox dmesg | ./busybox tail -30 >&2
@@ -256,6 +257,8 @@ mount --move /dev /newroot/dev
 exec switch_root /newroot /sbin/ultar-init
 INIT
 chmod 755 "$RD/init"
+# a shell error in the ramdisk ends init and panics the kernel: checked here
+sh -n "$RD/init" || fail "ramdisk init: shell syntax"
 (cd "$RD" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet | gzip -9n) >"$W/ramdisk.cpio.gz"
 python3 - "$W/ramdisk.cpio.gz" "$W/recovery-ultar.img" <<'KRNL'
 # Rockchip legacy image: "KRNL", length, data, CRC (polynomial 0x04c10db7, not reflected, start 0)
