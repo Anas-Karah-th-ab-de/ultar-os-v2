@@ -1,6 +1,6 @@
 # PC side of Ultar's USB door on the TV box (ultar-init, src/diag.rs cmd_server): while Ultar runs, the box's OTG
 # port is a USB serial port (CDC ACM, "Ultar OS") and each line sent to it runs in /system/bin/sh (on the box the
-# root shell rootsh); the answer is STX, the output, ETX "RC=<status>". "@<s> command" sets the time limit.
+# root shell rootsh); the answer is STX, the output, ETX "RC=<status>" (time limit of the door: 120 s).
 #
 #   powershell -File tvbox-serial.ps1 "uname -a"                 # run one command, print its output
 #   powershell -File tvbox-serial.ps1 -Pull /dev/fb0 -To fb.raw   # copy a file from the box (base64 over the line)
@@ -41,7 +41,9 @@ $sp.Open()
 try {
   Start-Sleep -Milliseconds 300
   $sp.DiscardInBuffer()
-  $sp.Write("@$TimeoutS $Cmd`n")
+  # no "@<s>" time limit prefix: the gadget's tty takes "@" as its line-kill character (box, 11.12.2026);
+  # the door's own limit is 120 s
+  $sp.Write("$Cmd`n")
   $buf = New-Object System.Text.StringBuilder
   $deadline = (Get-Date).AddSeconds($TimeoutS + 5)
   $status = $null
@@ -54,7 +56,8 @@ try {
 if ($null -eq $status) { Write-Error "no end of the command within $TimeoutS s"; exit 3 }
 if ($Pull) {
   $dest = if ($To) { $To } else { Split-Path -Leaf $Pull }
-  [IO.File]::WriteAllBytes($dest, [Convert]::FromBase64String(($out -replace '\s', '')))
+  $b64 = ($out -split "`r?`n" | Where-Object { $_ -match '^[A-Za-z0-9+/=]+$' }) -join ''
+  [IO.File]::WriteAllBytes($dest, [Convert]::FromBase64String($b64))
   "pulled $Pull -> $dest"
 } else {
   $out.TrimEnd()
