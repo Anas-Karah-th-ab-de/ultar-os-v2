@@ -150,8 +150,10 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Bildschirmcontrollers. **Stufe 3, Grafikchip:** die Mali-Bibliothek für das Zusammensetzen und Scrollen – welche
   zur Treiberfassung im Kernel der Box passt, liest `tools/release/tvbox-probe.sh` unter Android aus. Stand: die
   Bau-Konfiguration der Laufzeit für ARMv7 (`ultar_armv7_defconfig`, Kernel-Header 3.10, Thumb-2) und der CI-Lauf
-  `tvbox-web` stehen; gebaut ist die Laufzeit noch nicht, der Engine-Prozess ist nicht geschrieben, Stufe 2 und 3
-  sind nicht begonnen.
+  `tvbox-web` stehen. Der erste Lauf (48859765154, 11.12.2026) baute den Compiler und die Abhängigkeiten von WebKit
+  und brach beim Patchen von WebKit ab (Buildroot lässt keine Unschärfe zu, beide Patches sind neu erzeugt);
+  WebKit selbst ist noch nicht gebaut, der Engine-Prozess ist nicht geschrieben, Stufe 2 und 3 sind nicht
+  begonnen.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
