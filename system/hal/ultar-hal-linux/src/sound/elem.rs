@@ -80,10 +80,19 @@ fn word(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
 }
 
+use super::ioctl::{LONG, VALUES_AT};
+
+/// A C `long` at `o` (8 or 4 bytes, little endian), widened.
 fn long(b: &[u8], o: usize) -> i64 {
-    let mut x = [0u8; 8];
-    x.copy_from_slice(&b[o..o + 8]);
-    i64::from_le_bytes(x)
+    if LONG == 8 {
+        let mut x = [0u8; 8];
+        x.copy_from_slice(&b[o..o + 8]);
+        i64::from_le_bytes(x)
+    } else {
+        let mut x = [0u8; 4];
+        x.copy_from_slice(&b[o..o + 4]);
+        i64::from(i32::from_le_bytes(x))
+    }
 }
 
 /// A NUL-terminated text field.
@@ -104,7 +113,8 @@ pub fn decode_info(b: &[u8]) -> Option<ElemInfo> {
     };
     let access = word(b, 68);
     let (min, max) = match kind {
-        ElemType::Integer => (long(b, 80), long(b, 88)),
+        // value.integer.min and .max: two longs at the start of the 8-aligned union (80)
+        ElemType::Integer => (long(b, 80), long(b, 80 + LONG)),
         _ => (0, 1),
     };
     Some(ElemInfo {
@@ -136,13 +146,14 @@ pub fn choose(elems: &[ElemInfo]) -> Option<Playback> {
 
 /// The first channel's value of a `snd_ctl_elem_value`.
 pub fn first_value(b: &[u8]) -> i64 {
-    long(b, 72)
+    long(b, VALUES_AT)
 }
 
 /// Writes `value` into the first `channels` channels of a `snd_ctl_elem_value`.
 pub fn fill(b: &mut [u8], channels: u32, value: i64) {
     for c in 0..channels.min(128) as usize {
-        b[72 + c * 8..80 + c * 8].copy_from_slice(&value.to_le_bytes());
+        let at = VALUES_AT + c * LONG;
+        b[at..at + LONG].copy_from_slice(&value.to_le_bytes()[..LONG]);
     }
 }
 
