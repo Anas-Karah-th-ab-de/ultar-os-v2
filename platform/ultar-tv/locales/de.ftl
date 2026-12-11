@@ -21,3 +21,5 @@ tv.pair.qr = QR-Code zum Verbinden
 tv.pair.done = Verbunden mit {name}
 tv.pair.unavailable = Der Verbund antwortet nicht. Versuche es später noch einmal.
 tv.pair.hint = OK oder Zurück: zur Startseite
+tv.bar.home = Startseite
+tv.bar.back = Zurück

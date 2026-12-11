@@ -23,7 +23,9 @@ use ultar_bus::{Client as Bus, ClientOptions, TypedSubscription};
 use ultar_i18n::Lang;
 use ultar_shell_host::{Host, HostEvent};
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Event, Request, ShellWindow, SurfaceId, WindowAction, WindowState};
+use ultar_surface::proto::{
+    Edge, Event, Request, Role, ShellWindow, SurfaceId, WindowAction, WindowState,
+};
 use ultar_ui::event::{ActionKind, Event as UiEvent, Key};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -218,6 +220,8 @@ enum Screen {
 
 /// The running shell.
 struct Shell {
+    /// The bar above the apps (Home, Back for a pointer): its surface and the two buttons.
+    bar: Option<(SurfaceId, Option<(NodeId, NodeId)>)>,
     host: Host<Ui>,
     surface: SurfaceId,
     home: Home,
@@ -283,7 +287,9 @@ impl Shell {
             mesh,
             screen: Screen::Home,
             paired_page: None,
+            bar: None,
         };
+        shell.open_bar(o);
         shell.refresh_apps();
         Ok(shell)
     }
@@ -405,6 +411,50 @@ impl Shell {
         let _ = launcher.start(app, uri);
     }
 
+    /// The bar above the apps (a panel at the top: the apps get the screen below it; the home
+    /// screen, full screen, covers it). Without it the shell still works with the remote.
+    fn open_bar(&mut self, o: &Options) {
+        let env = PaintEnv::new(o.lang, if o.light { ThemeKind::Light } else { ThemeKind::Dark });
+        let tr = crate::i18n::translator_or_keys(o.lang);
+        let Ok(ui) = Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr) else {
+            return;
+        };
+        let role = Role::Panel {
+            edge: Edge::Top,
+            size: view::BAR,
+        };
+        let config = WindowConfig::with_role(role, "", false);
+        let Ok(surface) = self.host.open(&config, ui, None) else {
+            return;
+        };
+        self.bar = Some((surface, None));
+        self.rebuild_bar();
+    }
+
+    fn rebuild_bar(&mut self) {
+        let Some((surface, _)) = self.bar else {
+            return;
+        };
+        if let Some(Ok(buttons)) = self.host.view_mut(surface).map(view::build_bar) {
+            self.bar = Some((surface, Some(buttons)));
+        }
+    }
+
+    /// Back of the bar: the app in front goes back one step (as Escape or the remote's Back).
+    fn back(&mut self) {
+        let front = self
+            .windows
+            .iter()
+            .find(|w| w.focused && w.app_id != APP_ID)
+            .map(|w| w.id);
+        if let Some(window) = front {
+            let _ = self.host.client.send(&Request::WindowAction {
+                window,
+                action: WindowAction::Back,
+            });
+        }
+    }
+
     /// The home key: this window to the front, with the focus where it was.
     fn go_home(&mut self) {
         self.close_pairing();
@@ -425,6 +475,21 @@ impl Shell {
     }
 
     fn handle(&mut self, event: HostEvent) {
+        if let Some((bar, buttons)) = self.bar {
+            match &event {
+                HostEvent::Action(s, a) if *s == bar && a.kind == ActionKind::Activated => {
+                    match buttons {
+                        Some((home, _)) if a.node == home => self.go_home(),
+                        Some((_, back)) if a.node == back => self.back(),
+                        _ => {}
+                    }
+                    return;
+                }
+                HostEvent::Resized(s, _) if *s == bar => return self.rebuild_bar(),
+                HostEvent::Action(s, _) | HostEvent::Key(s, ..) if *s == bar => return,
+                _ => {}
+            }
+        }
         match event {
             HostEvent::Key(_, Key::Enter, _) => self.open_focused(),
             HostEvent::Key(_, Key::Escape, _) => self.close_pairing(),

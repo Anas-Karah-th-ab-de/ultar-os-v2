@@ -21,3 +21,5 @@ tv.pair.qr = رمز الاستجابة السريعة للربط
 tv.pair.done = تم الربط مع {name}
 tv.pair.unavailable = خدمة الترابط لا تستجيب. حاول مرة أخرى لاحقاً.
 tv.pair.hint = موافق أو رجوع: إلى الرئيسية
+tv.bar.home = الرئيسية
+tv.bar.back = رجوع
