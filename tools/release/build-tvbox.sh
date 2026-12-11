@@ -9,6 +9,8 @@
 # Android stays the normal start: `adb reboot recovery` (or the reset button at power-on) starts Ultar, a plain
 # power cycle Android again. Install: tools/release/tvbox-install.sh (adb, root on the box).
 # BIN=<dir> (with TOOL_BIN=<dir>) takes programs built elsewhere instead of step 1.
+# WEB_BUNDLE=<ultar-web-bundle-armv7.tar.zst> puts the browser's full engine (WPE WebKit) into the image: the
+# artefact of the workflow tvbox-web-host (tools/release/tvbox-web-bundle.sh); without it the reader engine.
 # Needs: rustup toolchain 1.97.0 with target armv7-unknown-linux-gnueabihf, gcc-arm-linux-gnueabihf,
 # e2fsprogs, cpio, gzip, python3; BUSYBOX_ARM=<static armhf busybox> (default: downloaded once from
 # ports.ubuntu.com into out/tvbox/cache). Experimental: built here; see STAND.md for what ran on the box.
@@ -91,6 +93,14 @@ sed -i 's|^    "--device", "/dev/ultar/pcm",$|    "--alsa-play", "/dev/snd/pcmC0
 grep -q '"--alsa-play", "/dev/snd/pcmC0D0p"' "$R/etc/ultar/services/audiod.toml" || fail "audiod.toml: ALSA card"
 sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard", "cell"]/' "$R/etc/ultar/launcher.toml"
 grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
+
+# the browser's full engine, when given (docs/integration/wpe-engine.md): the browser starts it from
+# /usr/lib/ultar/web as soon as it is there, else it keeps the reader engine
+if [ -n "${WEB_BUNDLE:-}" ]; then
+  [ -f "$WEB_BUNDLE" ] || fail "WEB_BUNDLE: no file $WEB_BUNDLE"
+  tar --zstd -xpf "$WEB_BUNDLE" -C "$R" --no-same-owner || fail "WEB_BUNDLE: unpack"
+  [ -x "$R/usr/lib/ultar/web/libexec/ultar-web-engine" ] || fail "WEB_BUNDLE: no engine in the bundle"
+fi
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
 MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 32))

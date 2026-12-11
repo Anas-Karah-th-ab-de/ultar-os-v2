@@ -68,7 +68,10 @@ fn confined(args: args::Args) -> Result<(), String> {
     let confined = confine::confine()?;
     eprintln!("ultar-web-engine: {confined}");
     // before WebKit starts a thread or a process, which inherit it
-    for (name, value) in runtime::environment(&args) {
+    let bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| runtime::bundle_root(&exe, &|p| p.is_dir(), &|p| p.is_file()));
+    for (name, value) in runtime::environment(&args, bundle.as_deref()) {
         match value {
             Some(value) => std::env::set_var(name, value),
             None => std::env::remove_var(name),

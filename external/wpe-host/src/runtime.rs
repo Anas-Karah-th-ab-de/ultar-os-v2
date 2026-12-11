@@ -2,6 +2,7 @@
 //! environment for WebKit and the processes WebKit starts.
 
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use crate::args::Args;
 
@@ -13,7 +14,9 @@ pub const AUDIO_SOCKET_VARIABLE: &str = "ULTAR_AUDIO_SOCKET";
 /// painted by the CPU into shared memory (tools/ultar-web-br, patch 0002), the caches of
 /// WebKit and GStreamer stay in the profile, and the sound of pages goes to the socket the
 /// browser named – without one the variable is removed, so nothing inherited is played to.
-pub fn environment(args: &Args) -> Vec<(&'static str, Option<OsString>)> {
+/// Run from a bundle (`bundle`, its root), the libraries WebKit loads by name at run time
+/// come from the bundle only (see [`bundle_root`]).
+pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Option<OsString>)> {
     let mut env = vec![(
         "WEBKIT_DISABLE_HARDWARE_ACCELERATION",
         Some(OsString::from("1")),
@@ -24,6 +27,61 @@ pub fn environment(args: &Args) -> Vec<(&'static str, Option<OsString>)> {
     }
     let sound = args.audio_socket.clone().map(OsString::from);
     env.push((AUDIO_SOCKET_VARIABLE, sound));
+    if let Some(root) = bundle {
+        env.extend(bundle_environment(root, args.profile.as_deref()));
+    }
+    env
+}
+
+/// The bundle the program runs from: `<root>/libexec/ultar-web-engine` with `lib/` and the
+/// bundle's font configuration beside it (`/usr/lib/ultar/web` on the TV box). Its programs
+/// and libraries find each other through their run path (set when the bundle is made); what a
+/// library looks up by a path of its own is named in the environment instead. `None` for a
+/// program elsewhere (a development build): then nothing is changed.
+pub fn bundle_root(
+    exe: &Path,
+    is_dir: &dyn Fn(&Path) -> bool,
+    is_file: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let libexec = exe.parent()?;
+    if libexec.file_name()? != "libexec" {
+        return None;
+    }
+    let root = libexec.parent()?;
+    (is_dir(&root.join("lib")) && is_file(&root.join("etc/fonts/fonts.conf")))
+        .then(|| root.to_path_buf())
+}
+
+/// What WebKit's libraries look up by a path of their own, all inside the bundle and never
+/// from outside: GStreamer's plug-ins (only the bundle's, the sound output among them; the
+/// registry in the profile, not in a folder others can write), GIO's modules (TLS for every
+/// HTTPS connection), the fonts, the keyboard descriptions and the MIME database.
+fn bundle_environment(
+    root: &Path,
+    profile: Option<&Path>,
+) -> Vec<(&'static str, Option<OsString>)> {
+    let at = |rel: &str| Some(root.join(rel).into_os_string());
+    let mut env = vec![
+        ("GST_PLUGIN_SYSTEM_PATH_1_0", at("lib/gstreamer-1.0")),
+        ("GST_PLUGIN_PATH_1_0", None),
+        ("GST_PLUGIN_PATH", None),
+        (
+            "GST_PLUGIN_SCANNER_1_0",
+            at("libexec/gstreamer-1.0/gst-plugin-scanner"),
+        ),
+        ("GIO_MODULE_DIR", at("lib/gio/modules")),
+        ("GIO_EXTRA_MODULES", None),
+        ("FONTCONFIG_FILE", at("etc/fonts/fonts.conf")),
+        ("FONTCONFIG_PATH", at("etc/fonts")),
+        ("XKB_CONFIG_ROOT", at("share/X11/xkb")),
+        // the MIME database (the type of a download) and other shared data
+        ("XDG_DATA_DIRS", at("share")),
+    ];
+    let registry = profile.map(|p| {
+        p.join("xdg-cache/gstreamer-1.0/registry.bin")
+            .into_os_string()
+    });
+    env.push(("GST_REGISTRY_1_0", registry));
     env
 }
 
@@ -59,7 +117,7 @@ mod tests {
             direct: true,
             ..Args::default()
         };
-        let env = environment(&args);
+        let env = environment(&args, None);
         assert_eq!(
             value(&env, AUDIO_SOCKET_VARIABLE),
             Some(Some("/run/ultar/audio/app.browser.sock".into()))
@@ -73,9 +131,58 @@ mod tests {
             Some(Some("1".into()))
         );
         // no socket named: the variable is taken away, never left as it was inherited
-        let silent = environment(&Args::default());
+        let silent = environment(&Args::default(), None);
         assert_eq!(value(&silent, AUDIO_SOCKET_VARIABLE), Some(None));
         assert_eq!(value(&silent, "XDG_CACHE_HOME"), None);
+    }
+
+    #[test]
+    fn a_program_in_libexec_with_lib_and_fonts_belongs_to_the_bundle() {
+        let dirs = |p: &Path| p == Path::new("/usr/lib/ultar/web/lib");
+        let files = |p: &Path| p == Path::new("/usr/lib/ultar/web/etc/fonts/fonts.conf");
+        let exe = Path::new("/usr/lib/ultar/web/libexec/ultar-web-engine");
+        assert_eq!(
+            bundle_root(exe, &dirs, &files),
+            Some(PathBuf::from("/usr/lib/ultar/web"))
+        );
+        // elsewhere, or without the libraries or the fonts: no bundle, nothing changed
+        let none = |_: &Path| false;
+        assert_eq!(bundle_root(exe, &none, &files), None);
+        assert_eq!(bundle_root(exe, &dirs, &none), None);
+        let elsewhere = Path::new("/home/dev/target/release/ultar-web-engine");
+        assert_eq!(bundle_root(elsewhere, &|_| true, &|_| true), None);
+    }
+
+    #[test]
+    fn in_a_bundle_webkits_libraries_load_only_from_the_bundle() {
+        let args = Args {
+            profile: Some("/p".into()),
+            ..Args::default()
+        };
+        let env = environment(&args, Some(Path::new("/b")));
+        let has = |name: &str, want: Option<&str>| {
+            assert_eq!(value(&env, name), Some(want.map(String::from)), "{name}");
+        };
+        has("GST_PLUGIN_SYSTEM_PATH_1_0", Some("/b/lib/gstreamer-1.0"));
+        has(
+            "GST_PLUGIN_SCANNER_1_0",
+            Some("/b/libexec/gstreamer-1.0/gst-plugin-scanner"),
+        );
+        has(
+            "GST_REGISTRY_1_0",
+            Some("/p/xdg-cache/gstreamer-1.0/registry.bin"),
+        );
+        has("GIO_MODULE_DIR", Some("/b/lib/gio/modules"));
+        has("FONTCONFIG_FILE", Some("/b/etc/fonts/fonts.conf"));
+        has("XKB_CONFIG_ROOT", Some("/b/share/X11/xkb"));
+        has("XDG_DATA_DIRS", Some("/b/share"));
+        // paths given from outside that would add code are taken away
+        has("GST_PLUGIN_PATH_1_0", None);
+        has("GST_PLUGIN_PATH", None);
+        has("GIO_EXTRA_MODULES", None);
+        // outside a bundle none of it is set
+        let plain = environment(&args, None);
+        assert_eq!(value(&plain, "GIO_MODULE_DIR"), None);
     }
 
     #[test]

@@ -24,6 +24,7 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | Pforte | `apps/ultar-web/src/privacy/gate.rs`, `system/hal/ultar-hal-system/src/tcp_peers.rs` | der einzige Weg der Engine ins Internet auf der Box: HTTP-Proxy des Browsers auf 127.0.0.1, erreicht nur Adressen im Internet und bedient nur Prozesse des eigenen Nutzers |
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
 | Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--proxy http://127.0.0.1:<Port> --spatial --no-cell --audio-socket /run/ultar/audio/app.browser.sock`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
+| Bündel | `tools/release/tvbox-web-bundle.sh`, `external/wpe-host/src/runtime.rs` (`bundle_root`, Umgebung) | `/usr/lib/ultar/web` für das Abbild der Box: Engine-Prozess, WebKits Seiten- und Netzprozess, glibc mit Lader und alle Bibliotheken der Laufzeit, GStreamer-Plug-ins (mit der Ton-Ausgabe), GIO-Module (TLS), Schriften, Tastaturbeschreibungen, Zertifikate; jedes Programm mit dem Lader des Bündels, jede Datei mit relativem Laufpfad |
 | Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen. Derselbe Lauf baut das Ton-Plug-in für ARMv7 und spielt in der Laufzeit eine Sekunde Ton über `autoaudiosink` zu einem Ersatz des Tondienstes (`tools/web-e2e/sound-server.py`); Programm und Plug-in liegen im Artefakt wie im Bündel |
 
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
@@ -102,6 +103,15 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   Befehlszeile der Engine kann jeder Prozess der Box lesen, und libsoup 3 schickt nach einer `407` die erste
   Anfrage an die falsche Adresse. Höchstens 128 Verbindungen zugleich. `--direct` (ohne Pforte) bleibt nur für
   den Probelauf der Engine.
+- **Bündel.** Die Laufzeit ist für den Präfix `/usr` gebaut, das Abbild der Box hat aber keine glibc: das
+  Bündel bringt sie mit und liegt unter `/usr/lib/ultar/web`. Jedes Programm nimmt den Lader des Bündels, jede
+  Bibliothek und jedes Plug-in findet seine Abhängigkeiten über einen Laufpfad relativ zu sich (`$ORIGIN`), ohne
+  `LD_LIBRARY_PATH`. Was eine Bibliothek über einen eigenen Pfad sucht, setzt der Engine-Prozess, sobald er in
+  einem Bündel liegt (`libexec/` mit `lib/` und `etc/fonts/fonts.conf` daneben): GStreamer-Plug-ins und
+  -Scanner nur aus dem Bündel (Pfade von außen werden entfernt), die Registry im Profil, GIO-Module (TLS jeder
+  HTTPS-Verbindung), Schriften, Tastaturbeschreibungen, MIME-Datenbank. Zwei Pfade sind in WebKit und GnuTLS
+  fest eingebaut und führen über je eine Verknüpfung ins Bündel: `/usr/libexec/wpe-webkit-2.0` (Seiten- und
+  Netzprozess) und `/etc/ssl/certs/ca-certificates.crt` (Zertifikate). Das Skript prüft beide im Bündel nach.
 - **Ton der Seiten.** WebKit spielt Ton in seinen Seitenprozessen über GStreamer und fragt nach `autoaudiosink`.
   Das Plug-in `ultaraudiosink` meldet sich mit einem Rang über den Ausgaben für ALSA und Tonserver an (356), wird
   also gewählt, und schreibt jeden Puffer als Stream an den Tondienst: 48 kHz, 16 Bit, Stereo, Klasse Medien; was
@@ -161,6 +171,14 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   hier `200`). Dieselben 8 Tests unter qemu-user (ARMv7) grün. Von Hand: libsoup 3.4.4, eingestellt wie WebKit
   den Proxy einstellt (`GSimpleProxyResolver`), holte zwei Seiten durch die Pforte und bekam für `http://192.168.1.1/`
   und `https://10.1.2.3/` `403`. Unbelegt: mit WebKit, auf der Box.
+- Bündel (11.12.2026 nachts): `cargo test` in `external/wpe-host` – 36 und 3 grün, darunter Erkennung des
+  Bündels und seine Umgebung. `tools/release/tvbox-web-bundle.sh` an einer nachgebauten Mini-Laufzeit für ARMv7
+  (glibc und Lader der Cross-Toolchain, Attrappen für WebKit, Seitenprozess, Scanner, Plug-in und GIO-Modul):
+  12 Objekte geprüft, ohne Befund; aus dem entpackten Paket starteten Engine-Prozess und Seitenprozess (über die
+  Verknüpfung `/usr/libexec/wpe-webkit-2.0`) unter qemu-user mit dem Lader des Bündels. Gegenprobe: ohne eine
+  Bibliothek, die ein Plug-in braucht, meldete das Skript sie und brach ab. Mit der echten Laufzeit nicht
+  gelaufen; der Lauf `tvbox-web-host` baut das Bündel und zeigt die Probeseite ein zweites Mal mit dem Bündel als
+  einzigem Wurzeldateisystem.
 - Unbelegt zum Ton: das Plug-in für ARMv7 und im GStreamer der Laufzeit (1.24.13) – der Lauf `tvbox-web-host`
   baut es gegen das SDK und spielt in der Laufzeit eine Sekunde Ton zum Ersatz des Tondienstes, sobald eine
   Laufzeit vorliegt; mit WebKit; gegen `ultar-audiod`; am Gerät.
@@ -199,3 +217,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 - 11.12.2026 (nachts): Ton der Seiten – GStreamer-Ausgabe `ultaraudiosink` zum Tondienst, Socket vom Browser über
   den Engine-Prozess bis in die Umgebung von WebKit.
 - 11.12.2026 (nachts): Pforte des Browsers – die volle Engine der Box erreicht nur noch Adressen im Internet.
+- 11.12.2026 (nachts): Bündel für das Abbild der Box (`tools/release/tvbox-web-bundle.sh`, `WEB_BUNDLE` in
+  `build-tvbox.sh`); der Engine-Prozess lädt im Bündel nur dessen Plug-ins und Module.

@@ -16,7 +16,7 @@ Bluetooth, Mobilfunk.
 
 | Teil | Wo | Was |
 |---|---|---|
-| Bau | `tools/release/build-tvbox.sh`, `tools/vm/make-vmware.sh` (`MINIMAL=1 TV=1 TREE_ONLY=1`) | Ziel `armv7-unknown-linux-gnueabihf`, statisch gelinkt (`+crt-static`, `cortex-a7`); Systembaum, ext4-Abbild, Rockchip-Recovery-Ramdisk |
+| Bau | `tools/release/build-tvbox.sh`, `tools/vm/make-vmware.sh` (`MINIMAL=1 TV=1 TREE_ONLY=1`) | Ziel `armv7-unknown-linux-gnueabihf`, statisch gelinkt (`+crt-static`, `cortex-a7`); Systembaum, ext4-Abbild, Rockchip-Recovery-Ramdisk; mit `WEB_BUNDLE=<ultar-web-bundle-armv7.tar.zst>` (Artefakt von `tvbox-web-host`, `tools/release/tvbox-web-bundle.sh`) zusätzlich die volle Engine des Browsers |
 | Anzeige | `ultar-hal-gfx` (`fbdev.rs`) | `/dev/fb0`, kein DRM; gezeichnet wird in Software (Mali-400 hat nur einen Android-Treiber) |
 | Gemeinsamer Speicher | `ultar-hal-gfx` (`ashmem.rs`, `shm.rs`) | ashmem statt memfd (3.10 hat kein `memfd_create`) |
 | Eingabe | `ultar-hal-gfx` (`evdev.rs`, `evdev_devices.rs`) | erkennt eine Fernbedienung an ihren Tasten (`looks_like_remote`) und bildet ihre Codes ab (`remote_code`) |
@@ -320,6 +320,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   (`wpe-engine.md`); der Entwicklungsschalter `--no-cell` entfällt für die Box.
 - 11.12.2026 (nachts): Ton der Seiten in der vollen Engine – GStreamer-Ausgabe zum Tondienst (`wpe-engine.md`).
 - 11.12.2026 (nachts): Pforte des Browsers – die volle Engine erreicht nur Adressen im Internet (`wpe-engine.md`).
+- 11.12.2026 (nachts): Bündel der vollen Engine (`tools/release/tvbox-web-bundle.sh`), ins Abbild mit `WEB_BUNDLE`.
 - 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,

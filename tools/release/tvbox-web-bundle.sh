@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Makes the bundle of the TV box's full browser engine (WPE WebKit, docs/integration/wpe-engine.md) for the box image:
+#   usr/lib/ultar/web/libexec/ultar-web-engine     the engine host (loader and run path patched to the bundle)
+#   usr/lib/ultar/web/libexec/wpe-webkit-2.0/      WebKit's page and network processes
+#   usr/lib/ultar/web/libexec/gstreamer-1.0/       GStreamer's plug-in scanner
+#   usr/lib/ultar/web/lib/                         glibc with its loader and every library of the runtime
+#   usr/lib/ultar/web/lib/gstreamer-1.0/           GStreamer's plug-ins, the sound output to ultar-audiod among them
+#   usr/lib/ultar/web/lib/gio/modules/             GIO's modules (TLS of every HTTPS connection)
+#   usr/lib/ultar/web/share/{fonts,X11/xkb,ssl}    fonts, keyboard descriptions, certificates
+#   usr/lib/ultar/web/etc/fonts/fonts.conf         fontconfig knows only the fonts of the bundle
+#   usr/libexec/wpe-webkit-2.0  -> the bundle's    WebKit looks its processes up at this path, compiled in
+#   etc/ssl/certs/ca-certificates.crt -> the bundle's certificates (GnuTLS' trust store, compiled in)
+# The engine host sets what the libraries look up by a path of their own (external/wpe-host/src/runtime.rs).
+# Then it proves that nothing points outside the bundle and that the bundle's loader resolves every program and
+# plug-in completely (under qemu-arm, the bundle at its real place through -L), and packs it.
+#
+# Usage: tools/release/tvbox-web-bundle.sh --runtime FILE --engine DIR [--out DIR]
+#   --runtime FILE  ultar-web-runtime-armv7.tar.zst, artefact of the workflow tvbox-web (the runtime as a root
+#                   file system, built by tools/ultar-web-br)
+#   --engine DIR    artefact ultar-web-engine-armv7 of the workflow tvbox-web-host: libexec/ultar-web-engine and
+#                   lib/gstreamer-1.0/libgstultaraudio.so
+#   --out DIR       result folder (default out/tvbox-web): the tree, CHECK.txt, ultar-web-bundle-armv7.tar.zst
+# Into the box image: tar --zstd -xpf ultar-web-bundle-armv7.tar.zst -C <tree> (the browser starts the full engine
+# once usr/lib/ultar/web/libexec/ultar-web-engine is there). Needs: patchelf, readelf, qemu-arm (QEMU=other name),
+# tar, zstd.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+BUNDLE=/usr/lib/ultar/web
+LOADER=ld-linux-armhf.so.3
+runtime=""; engine=""; out="$here/out/tvbox-web"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --runtime) runtime=$2; shift 2 ;;
+    --engine) engine=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+[ -f "$runtime" ] && [ -f "$engine/libexec/ultar-web-engine" ] \
+  || { echo "usage: $0 --runtime ultar-web-runtime-armv7.tar.zst --engine DIR [--out DIR]" >&2; exit 2; }
+QEMU=${QEMU:-qemu-arm}
+for t in patchelf readelf "$QEMU" tar zstd; do command -v "$t" >/dev/null || { echo "$t missing" >&2; exit 2; }; done
+fail() { echo "TVBOX-WEB-BUNDLE: ERROR ($*)" >&2; exit 1; }
+is_elf() { [ "$(head -c4 "$1" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ]; }
+
+rt="$out/runtime"; tree="$out/tree"; root="$tree$BUNDLE"
+rm -rf "$out"; mkdir -p "$rt" "$root"/{lib,libexec,share,etc/fonts}
+tar --zstd -xf "$runtime" -C "$rt" --no-same-owner --exclude='./dev/*' 2>/dev/null || tar --zstd -xf "$runtime" -C "$rt" --no-same-owner
+[ -e "$rt/lib/$LOADER" ] || fail "the runtime has no $LOADER"
+[ -d "$rt/usr/libexec/wpe-webkit-2.0" ] || fail "the runtime has no usr/libexec/wpe-webkit-2.0"
+
+# 1) libraries: every shared object of lib/ and usr/lib/ (the links between their names too); plug-ins and
+#    modules in their folders
+for d in "$rt/lib" "$rt/usr/lib"; do
+  find "$d" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' \) \( -type f -o -type l \) -exec cp -a {} "$root/lib/" \;
+done
+for sub in gstreamer-1.0 gio/modules gconv; do
+  [ -d "$rt/usr/lib/$sub" ] || continue
+  mkdir -p "$root/lib/$sub"
+  find "$rt/usr/lib/$sub" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' -o -name '*.cache' -o -name 'gconv-modules*' \) \
+    -exec cp -a {} "$root/lib/$sub/" \;
+done
+cp -a "$engine/lib/gstreamer-1.0/libgstultaraudio.so" "$root/lib/gstreamer-1.0/" || fail "no sound output in --engine"
+# glibc's static helpers and linker scripts are no shared objects
+find "$root/lib" -maxdepth 1 -type f ! -name '*.so*' -delete
+for f in "$root"/lib/*.so; do [ -f "$f" ] && ! is_elf "$f" && rm -f "$f"; done
+
+# 2) programs: the host, WebKit's processes, GStreamer's scanner
+install -m 0755 "$engine/libexec/ultar-web-engine" "$root/libexec/ultar-web-engine"
+mkdir -p "$root/libexec/wpe-webkit-2.0" "$root/libexec/gstreamer-1.0"
+cp -a "$rt/usr/libexec/wpe-webkit-2.0/." "$root/libexec/wpe-webkit-2.0/"
+[ -f "$rt/usr/libexec/gstreamer-1.0/gst-plugin-scanner" ] \
+  && install -m 0755 "$rt/usr/libexec/gstreamer-1.0/gst-plugin-scanner" "$root/libexec/gstreamer-1.0/"
+
+# 3) data: keyboard descriptions, the MIME database (downloads), certificates, fonts
+[ -d "$rt/usr/share/X11/xkb" ] && { mkdir -p "$root/share/X11"; cp -a "$rt/usr/share/X11/xkb" "$root/share/X11/"; }
+[ -d "$rt/usr/share/mime" ] && cp -a "$rt/usr/share/mime" "$root/share/"
+ca=$rt/etc/ssl/certs/ca-certificates.crt
+[ -f "$ca" ] || fail "the runtime has no certificates ($ca)"
+mkdir -p "$root/share/ssl" && install -m 0644 "$ca" "$root/share/ssl/cacert.pem"
+mkdir -p "$root/share/fonts/noto" "$root/share/licenses"
+cp "$here"/assets/fonts/*.ttf "$root/share/fonts/noto/"
+cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$root/share/licenses/" 2>/dev/null || true
+[ -d "$rt/usr/share/fonts" ] && { mkdir -p "$root/share/fonts/runtime"; cp -a "$rt/usr/share/fonts/." "$root/share/fonts/runtime/"; }
+cat > "$root/etc/fonts/fonts.conf" <<'XML'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<!-- Ultar web engine of the TV box: knows only the fonts of the bundle, never those of the machine. -->
+<fontconfig>
+  <dir prefix="relative">../../share/fonts</dir>
+  <!-- the cache in the engine's profile (XDG_CACHE_HOME), which only the browser's user can write -->
+  <cachedir prefix="xdg">fontconfig</cachedir>
+  <alias binding="same"><family>sans-serif</family>
+    <prefer><family>Noto Sans</family><family>DejaVu Sans</family><family>Noto Naskh Arabic</family><family>Noto Kufi Arabic</family></prefer></alias>
+  <alias binding="same"><family>serif</family>
+    <prefer><family>Noto Serif</family><family>DejaVu Serif</family><family>Noto Naskh Arabic</family></prefer></alias>
+  <alias binding="same"><family>monospace</family>
+    <prefer><family>DejaVu Sans Mono</family></prefer></alias>
+  <alias binding="same"><family>Arial</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+  <alias binding="same"><family>Helvetica</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+  <alias binding="same"><family>Times New Roman</family><prefer><family>Noto Serif</family><family>DejaVu Serif</family></prefer></alias>
+  <alias binding="same"><family>system-ui</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+</fontconfig>
+XML
+
+# 4) loader and run paths: every program takes the bundle's loader, every object finds its libraries next to it
+interp="$BUNDLE/lib/$LOADER"
+patch_dir() { # folder, run path, with interpreter (1/0)
+  local f
+  while IFS= read -r -d '' f; do
+    is_elf "$f" || continue
+    case "$(basename "$f")" in ld-linux*|libc.so*|libc-*) continue ;; esac
+    if [ "$3" = 1 ] && readelf -l "$f" 2>/dev/null | grep -q 'program interpreter'; then
+      patchelf --set-interpreter "$interp" "$f"
+    fi
+    patchelf --set-rpath "$2" "$f"
+  done < <(find "$1" -maxdepth 1 -type f -print0)
+}
+patch_dir "$root/libexec" '$ORIGIN/../lib' 1
+patch_dir "$root/libexec/wpe-webkit-2.0" '$ORIGIN/../../lib' 1
+patch_dir "$root/libexec/gstreamer-1.0" '$ORIGIN/../../lib' 1
+patch_dir "$root/lib" '$ORIGIN' 0
+patch_dir "$root/lib/gstreamer-1.0" '$ORIGIN/..' 0
+[ -d "$root/lib/gio/modules" ] && patch_dir "$root/lib/gio/modules" '$ORIGIN/../..' 0
+[ -d "$root/lib/gconv" ] && patch_dir "$root/lib/gconv" '$ORIGIN/..' 0
+
+# 5) the two paths compiled into WebKit and GnuTLS (Buildroot's prefix /usr) lead into the bundle
+mkdir -p "$tree/usr/libexec" "$tree/etc/ssl/certs"
+ln -s ../lib/ultar/web/libexec/wpe-webkit-2.0 "$tree/usr/libexec/wpe-webkit-2.0"
+ln -s "../../..$BUNDLE/share/ssl/cacert.pem" "$tree/etc/ssl/certs/ca-certificates.crt"
+store=$(grep -haoE '/[a-z/_.-]*ca-certificates\.crt' "$root"/lib/libgnutls.so* 2>/dev/null | head -1 || true)
+[ -z "$store" ] || [ "$store" = /etc/ssl/certs/ca-certificates.crt ] || fail "GnuTLS looks for its certificates at $store"
+pkg=$(grep -haoE '/usr/libexec/wpe-webkit-2\.0' "$root"/lib/libWPEWebKit-2.0.so* 2>/dev/null | head -1 || true)
+[ "$pkg" = /usr/libexec/wpe-webkit-2.0 ] || fail "WebKit does not look its processes up at /usr/libexec/wpe-webkit-2.0"
+
+# 6) proof: interpreter and run paths inside, every needed library there, and the loader resolves each object
+check="$out/CHECK.txt"; : > "$check"; n=0; bad=0
+while IFS= read -r -d '' f; do
+  is_elf "$f" || continue
+  rel=${f#"$tree"}; n=$((n+1))
+  i=$(readelf -l "$f" 2>/dev/null | sed -n 's/.*Requesting program interpreter: \(.*\)\]/\1/p')
+  # (glibc's libc.so.6 can be run itself and names the usual loader; it is only ever loaded as a library)
+  if [ -n "$i" ] && [ "$i" != "$interp" ] && [ "${rel##*/}" != libc.so.6 ]; then
+    echo "OUTSIDE interpreter $i in $rel" | tee -a "$check"; bad=$((bad+1))
+  fi
+  for rp in $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(\(RPATH\|RUNPATH\)).*\[\(.*\)\]/\2/p' | tr ':' ' '); do
+    case "$rp" in '$ORIGIN'*) ;; *) echo "OUTSIDE run path $rp in $rel" | tee -a "$check"; bad=$((bad+1)) ;; esac
+  done
+  for need in $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    [ -e "$root/lib/$need" ] || { echo "MISSING $need needed by $rel" | tee -a "$check"; bad=$((bad+1)); }
+  done
+  case "$rel" in */ld-linux*) continue ;; esac
+  # the bundle at its real place (qemu-arm -L): the loader of the bundle resolves the object without any environment
+  listed=$(env -i "$(command -v "$QEMU")" -L "$tree" "$root/lib/$LOADER" --list "$f" 2>&1) || { echo "UNRESOLVED $rel: $listed" | tee -a "$check"; bad=$((bad+1)); continue; }
+  if echo "$listed" | grep -q 'not found'; then echo "UNRESOLVED $rel: $(echo "$listed" | grep 'not found' | tr -s ' ' | head -3)" | tee -a "$check"; bad=$((bad+1)); fi
+  outside=$(echo "$listed" | awk '/=>/ {print $3}' | grep -v -e "^$tree/" -e "^$BUNDLE/" -e '^$' || true)
+  [ -z "$outside" ] || { echo "OUTSIDE $rel resolves to $outside" | tee -a "$check"; bad=$((bad+1)); }
+done < <(find "$root" -type f -print0)
+echo "checked $n programs and libraries, problems: $bad" | tee -a "$check"
+[ "$bad" = 0 ] || fail "$bad problems, see $check"
+
+# 7) the package for the image
+rm -rf "$rt"
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$tree" -cf - usr etc | zstd -q -19 -T0 -o "$out/ultar-web-bundle-armv7.tar.zst"
+(cd "$out" && sha256sum ultar-web-bundle-armv7.tar.zst > SHA256SUMS)
+echo "TVBOX-WEB-BUNDLE: OK $root ($(du -sh "$root" | cut -f1)), $(stat -c %s "$out/ultar-web-bundle-armv7.tar.zst") bytes packed, $n objects checked"

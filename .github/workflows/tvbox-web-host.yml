@@ -5,7 +5,9 @@
 # system/hal/ultar-hal-wpe/gst) is built for ARMv7 too and plays a second of sound inside the runtime to a stand-in
 # for the sound server (tools/web-e2e/sound-server.py). Results: the artefacts "ultar-web-engine-armv7" (the program
 # and the plug-in, laid out as in the bundle) and "ultar-web-shot" (the picture, what the engine said and what the
-# sound check heard). Without a finished runtime the run ends with a notice and builds nothing.
+# sound check heard). The bundle of the box (tools/release/tvbox-web-bundle.sh, artefact "ultar-web-bundle-armv7")
+# is made from runtime, program and plug-in and shows the same page again as the only root file system. Without a
+# finished runtime the run ends with a notice and builds nothing.
 name: tvbox-web-host
 on:
   push:
@@ -17,6 +19,7 @@ on:
       - "apps/ultar-web/src/ipc/**"
       - "apps/ultar-web/src/engine/remote.rs"
       - "tools/web-e2e/sound-server.py"
+      - "tools/release/tvbox-web-bundle.sh"
 permissions:
   contents: read
   actions: read
@@ -60,7 +63,7 @@ jobs:
         if: steps.runtime.outputs.have == 'yes'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential file zstd qemu-user-static binfmt-support
+          sudo apt-get install -y --no-install-recommends build-essential file zstd qemu-user-static binfmt-support patchelf
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
           rustup target add "$TARGET"
@@ -84,6 +87,7 @@ jobs:
           key: tvbox-web-host-${{ hashFiles('external/wpe-host/Cargo.lock') }}
           restore-keys: tvbox-web-host-
       - name: Build the engine host against WebKit (ARMv7)
+        id: build
         if: steps.runtime.outputs.have == 'yes'
         run: |
           export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
@@ -93,6 +97,7 @@ jobs:
           cd external/wpe-host
           cargo build --release --locked --features wpe --target "$TARGET" --bin ultar-web-engine --example shot
       - name: Build the sound output of pages (GStreamer plug-in, ARMv7)
+        id: plugin
         if: steps.runtime.outputs.have == 'yes'
         run: |
           export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
@@ -117,8 +122,21 @@ jobs:
           missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$bin" | grep 'not found' || true)
           [ -z "$missing" ] || { echo "$missing"; exit 1; }
           ls -la "$bin"
+      - name: The program and the plug-in, laid out as in the bundle (/usr/lib/ultar/web)
+        id: layout
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.plugin.outcome == 'success'
+        run: |
+          install -D -m 0755 "external/wpe-host/target/$TARGET/release/ultar-web-engine" "$W/engine/libexec/ultar-web-engine"
+          install -D -m 0644 "$W/libgstultaraudio.so" "$W/engine/lib/gstreamer-1.0/libgstultaraudio.so"
+          find "$W/engine" -type f -exec ls -la {} +
+      - name: The bundle of the box (tools/release/tvbox-web-bundle.sh)
+        id: bundle
+        if: (success() || failure()) && steps.layout.outcome == 'success'
+        run: |
+          QEMU=qemu-arm-static tools/release/tvbox-web-bundle.sh --runtime "$W/dl/ultar-web-runtime-armv7.tar.zst" \
+            --engine "$W/engine" --out "$W/bundle"
       - name: A first page with WebKit (the runtime as root file system, ARM programs through qemu-user)
-        if: steps.runtime.outputs.have == 'yes'
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.plugin.outcome == 'success'
         run: |
           R=$W/root
           out=external/wpe-host/target/$TARGET/release
@@ -154,6 +172,26 @@ jobs:
           [ $status -eq 0 ] || echo "::error::the first page failed ($status)"
           [ $sound -eq 0 ] || echo "::error::the sound of pages did not reach the sound server ($sound)"
           [ $status -eq 0 ] && [ $sound -eq 0 ]
+      - name: The same page from the bundle alone (as on the box, ARM programs through qemu-user)
+        if: (success() || failure()) && steps.bundle.outcome == 'success'
+        run: |
+          # a root file system of nothing but the bundle: proves it carries everything WebKit needs
+          T=$W/bundle-root
+          sudo mkdir -p "$T" && sudo tar --zstd -xpf "$W/bundle/ultar-web-bundle-armv7.tar.zst" -C "$T"
+          out=external/wpe-host/target/$TARGET/release
+          sudo install -m 0755 "$out/examples/shot" "$T/shot"
+          sudo patchelf --set-interpreter /usr/lib/ultar/web/lib/ld-linux-armhf.so.3 --set-rpath /usr/lib/ultar/web/lib "$T/shot"
+          sudo install -D -m 0755 "$(command -v qemu-arm-static)" "$T$(command -v qemu-arm-static)"
+          sudo mkdir -p "$T/proc" "$T/dev" "$T/tmp"
+          sudo mount -t proc proc "$T/proc"
+          sudo mount --rbind /dev "$T/dev"
+          sudo mount -t tmpfs -o mode=1777 tmpfs "$T/tmp"
+          set +e
+          sudo timeout 900 chroot --userspec=65534:65534 "$T" /shot /usr/lib/ultar/web/libexec/ultar-web-engine /tmp/shot.ppm > "$W/shot-bundle.log" 2>&1
+          status=$?
+          cat "$W/shot-bundle.log"
+          sudo cp "$T/tmp/shot.ppm" "$W/shot-bundle.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot-bundle.ppm"
+          exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.runtime.outputs.have == 'yes'
         with:
@@ -163,16 +201,23 @@ jobs:
             /mnt/ultar-web-host/shot.ppm
             /mnt/ultar-web-host/sound.log
             /mnt/ultar-web-host/sound-player.log
+            /mnt/ultar-web-host/shot-bundle.log
+            /mnt/ultar-web-host/shot-bundle.ppm
+            /mnt/ultar-web-host/bundle/CHECK.txt
           if-no-files-found: ignore
-      - name: The program and the plug-in, laid out as in the bundle (/usr/lib/ultar/web)
-        if: always() && steps.runtime.outputs.have == 'yes'
-        run: |
-          install -D -m 0755 "external/wpe-host/target/$TARGET/release/ultar-web-engine" "$W/engine/libexec/ultar-web-engine"
-          install -D -m 0644 "$W/libgstultaraudio.so" "$W/engine/lib/gstreamer-1.0/libgstultaraudio.so"
-          find "$W/engine" -type f -exec ls -la {} +
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.runtime.outputs.have == 'yes'
         with:
           name: ultar-web-engine-armv7
           path: /mnt/ultar-web-host/engine
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-bundle-armv7
+          path: |
+            /mnt/ultar-web-host/bundle/ultar-web-bundle-armv7.tar.zst
+            /mnt/ultar-web-host/bundle/SHA256SUMS
+            /mnt/ultar-web-host/bundle/CHECK.txt
+          compression-level: 0
           if-no-files-found: ignore
