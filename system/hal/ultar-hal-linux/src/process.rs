@@ -186,6 +186,53 @@ pub fn processes_of(uid: u32) -> Vec<i32> {
         .collect()
 }
 
+/// Parent and process group of `pid` (`/proc/<pid>/stat`, the two numbers after the state).
+fn parent_and_group(pid: i32) -> Option<(i32, i32)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // the name may hold blanks and brackets: the fields begin after the last ")"
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace().skip(1);
+    Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+}
+
+/// The process `root` with what it started and has not let go, as `/proc` shows it now: the
+/// members of the process group `root` leads and every process that descends from `root`
+/// (children, their children, …; a shell with job control gives each job a group of its own).
+/// `root` itself is in the list while it lives. A process that left the group **and** whose
+/// parent ended is not found; a `root` of 1 or below gives nothing.
+pub fn family_of(root: i32) -> Vec<i32> {
+    if root <= 1 {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let all: Vec<(i32, i32, i32)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
+            let (parent, group) = parent_and_group(pid)?;
+            Some((pid, parent, group))
+        })
+        .collect();
+    let mut family: Vec<i32> = all
+        .iter()
+        .filter(|(pid, _, group)| *pid == root || *group == root)
+        .map(|(pid, ..)| *pid)
+        .collect();
+    // children of members join until nobody new is found (the list of `/proc` is finite)
+    let mut at = 0;
+    while at < family.len() {
+        let parent = family[at];
+        for (pid, of, _) in &all {
+            if *of == parent && !family.contains(pid) {
+                family.push(*pid);
+            }
+        }
+        at += 1;
+    }
+    family
+}
+
 /// Number of threads of this process (`Threads:` in `/proc/self/status`).
 fn thread_count() -> io::Result<usize> {
     let status = std::fs::read_to_string("/proc/self/status")?;
@@ -422,6 +469,52 @@ mod tests {
         let mut c = std::process::Command::new("true");
         child_confine(&mut c, Some(effective_uid().wrapping_add(1)), 0);
         assert_eq!(c.status().unwrap_err().raw_os_error(), Some(libc::EPERM));
+    }
+
+    #[test]
+    fn family_of_finds_the_group_and_the_descendants_that_left_it() {
+        use std::os::unix::process::CommandExt;
+        // two jobs in the group of the shell, one in a session of its own (as a shell with job
+        // control would start it)
+        let mut shell = std::process::Command::new("sh");
+        shell
+            .args(["-c", "sleep 30 & setsid sleep 30 & sleep 30 & wait"])
+            .process_group(0);
+        let mut child = shell.spawn().unwrap();
+        let root = child.id() as i32;
+        let mut family = Vec::new();
+        for _ in 0..200 {
+            family = family_of(root);
+            let left = family
+                .iter()
+                .filter(|pid| parent_and_group(**pid).is_some_and(|(_, group)| group != root))
+                .count();
+            if family.len() >= 4 && left >= 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(family.contains(&root) && family.len() >= 4, "{family:?}");
+        assert!(!family.contains(&(std::process::id() as i32)));
+        for pid in &family {
+            let _ = send_signal(*pid, libc::SIGKILL);
+        }
+        let _ = child.wait();
+        // gone, or ended and waiting for whoever adopted it (no init in every test container)
+        let runs = |pid: &i32| {
+            std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| Some(stat.rsplit_once(')')?.1.trim_start().starts_with('Z')))
+                == Some(false)
+        };
+        for _ in 0..200 {
+            if !family.iter().any(runs) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!family.iter().any(runs), "{family:?}");
+        assert!(family_of(1).is_empty() && family_of(0).is_empty() && family_of(-5).is_empty());
     }
 
     #[test]

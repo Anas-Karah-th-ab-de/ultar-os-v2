@@ -91,8 +91,31 @@ pub fn befehl(prog: &str, heim: &Path) -> Command {
     c
 }
 
-/// Ends every process of the session user (closed access, a new server): nothing a session
-/// started outlives it. Without root there is no own session user and nothing is ended.
+/// Ends the program `pid` of a channel with all it started and has not let go
+/// ([`process::family_of`]: the process group it leads and its descendants): SIGHUP, then SIGKILL.
+/// As root only processes of the session user are signalled. Returns how many there were.
+///
+/// The server does this because nobody else can: the kernel lets a process signal only itself
+/// and its descendants, so a later session cannot end what an earlier one left behind (device
+/// report HW-5f70e717 I3: the connection was cut, `dd` went on filling the disk, and `kill` from
+/// a new session was refused).
+pub fn baum_beenden(pid: i32) -> usize {
+    let mut familie = process::family_of(pid);
+    if let Some(uid) = als() {
+        let eigene = process::processes_of(uid);
+        familie.retain(|p| eigene.contains(p));
+    }
+    for signal in [libc::SIGHUP, libc::SIGKILL] {
+        for &p in &familie {
+            let _ = process::send_signal(p, signal);
+        }
+    }
+    familie.len()
+}
+
+/// Ends every process of the session user (closed access, a new server, the last connection
+/// gone): nothing a session started outlives it. Without root there is no own session user and
+/// nothing is ended.
 pub fn alle_beenden() -> usize {
     let Some(uid) = als() else { return 0 };
     let pids = process::processes_of(uid);
@@ -182,6 +205,46 @@ mod tests {
     }
 
     #[test]
+    fn baum_beenden_trifft_auch_was_das_programm_gestartet_hat() {
+        // ein Befehl mit einer Kette und einem Auftrag in eigener Sitzung, wie `dd … | tail` am
+        // Gerät (als root laufen die Programme als Sitzungsbenutzer, sonst als der Prüfer selbst)
+        let t = std::env::temp_dir();
+        let mut c = befehl("sh", &t);
+        c.args(["-c", "sleep 60 | sleep 60 & setsid sleep 60 & wait"])
+            .process_group(0);
+        let mut kind = c.spawn().unwrap();
+        let pid = kind.id() as i32;
+        let mut n = 0;
+        for _ in 0..200 {
+            n = process::family_of(pid).len();
+            if n >= 4 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(n >= 4, "Schale und drei Programme erwartet, {n} gefunden");
+        let familie = process::family_of(pid);
+        assert_eq!(baum_beenden(pid), familie.len());
+        let _ = kind.wait();
+        let lebt = |p: &i32| {
+            std::fs::read_to_string(format!("/proc/{p}/stat")).is_ok_and(|s| {
+                !s.rsplit(')')
+                    .next()
+                    .unwrap_or("")
+                    .trim_start()
+                    .starts_with('Z')
+            })
+        };
+        for _ in 0..200 {
+            if !familie.iter().any(lebt) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!familie.iter().any(lebt), "{familie:?}");
+    }
+
+    #[test]
     fn befehl_laeuft_eingeschraenkt_im_heim() {
         let t = std::env::temp_dir().join(format!("ussh-befehl-{}", std::process::id()));
         std::fs::create_dir_all(&t).unwrap();
@@ -194,7 +257,11 @@ mod tests {
         assert_eq!(z[0], t.canonicalize().unwrap().to_string_lossy());
         assert_eq!(z[1], NAME);
         assert_eq!(z[2], "NoNewPrivs:\t1");
-        assert_eq!(alle_beenden(), 0, "not root: nothing is ended");
+        // as root the programs of other tests run as the session user beside this one: the
+        // sweep is not for a test there (tools/kern-test/ssh-e2e.sh l shows it on the kernel)
+        if als().is_none() {
+            assert_eq!(alle_beenden(), 0, "not root: nothing is ended");
+        }
         let _ = std::fs::remove_dir_all(&t);
     }
 }
