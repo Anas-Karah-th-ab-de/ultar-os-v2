@@ -35,5 +35,9 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   `Content-Signal: search=yes, ai-input=yes`; Cloudflare puts its managed comment block in front) and `llms.txt`
   are written by `sitegen.py`. `app.js` never redirects crawlers from `/` to `/en/` or `/de/`, so the Arabic home
   is indexed too. Bump `ASSET_VERSION` in `pages.py` when `app.js` or `style.css` change.
+* Phones: every page must fit 360 px without sideways scrolling. Grids that hold `pre` need `minmax(0,1fr)`;
+  under 640 px tables turn into one card per row (each cell shows its column name from `data-label`), diagrams
+  keep their width and show a "swipe" hint, `pre` wraps. In Arabic texts write `VT‑d`, `Wi‑Fi`, `USB‑C`,
+  `SHA‑256` with U+2011 so they do not break at the hyphen. Check with Playwright at 360 and 390 px.
 * Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
 * Account/portal: no link to the customer portal yet; `/account/` says web management is planned.

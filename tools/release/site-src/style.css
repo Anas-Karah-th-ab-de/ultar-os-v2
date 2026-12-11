@@ -126,8 +126,8 @@ p{margin:0 0 1rem}
 .col{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.3rem}
 .col h3{margin-bottom:.9rem}
 .col .checks li::before{box-shadow:inset 0 0 0 4px var(--card)}
-.steps{list-style:none;counter-reset:s;padding:0;margin:1rem 0;display:grid;gap:1rem}
-.steps>li{counter-increment:s;position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.2rem;padding-inline-start:4rem}
+.steps{list-style:none;counter-reset:s;padding:0;margin:1rem 0;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.steps>li{min-width:0;counter-increment:s;position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.2rem;padding-inline-start:4rem}
 .steps>li::before{content:counter(s);position:absolute;inset-inline-start:1.1rem;top:1rem;width:2rem;height:2rem;border-radius:50%;background:var(--gold);color:var(--on);font-weight:800;display:grid;place-items:center}
 .steps p{color:var(--mu);margin:.2rem 0 .6rem}
 .steps p:last-child{margin-bottom:0}
@@ -215,6 +215,7 @@ td{background:var(--card)}
 .diagram{margin:1.4rem 0 .4rem;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1rem;overflow-x:auto}
 .diagram svg{min-width:700px}
 .diagram figcaption{color:var(--mu);font-size:.88rem;margin-top:.6rem}
+.swipe{display:none}
 .dg{width:100%;height:auto;display:block}
 .dg .bx{fill:var(--card2);stroke:var(--line);stroke-width:1.5}
 .dg .bx.hi{fill:#1d1a10;stroke:var(--gold)}
@@ -266,10 +267,29 @@ td{background:var(--card)}
   .hero-in,.split{grid-template-columns:1fr}
   .split.rev .split-img{order:0}
 }
+@media (max-width:640px){
+  /* tables become one card per row; each cell shows its column name (data-label) */
+  .tbl{overflow:visible;border:0;border-radius:0}
+  .tbl table,.tbl.cmp table{min-width:0}
+  .tbl thead{display:none}
+  .tbl table,.tbl tbody,.tbl tr,.tbl td,.tbl tbody th{display:block;width:auto!important}
+  .tbl tr{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 .8rem;overflow:hidden}
+  .tbl td,.tbl tbody th{padding:.65rem .95rem;border-bottom:1px solid var(--line)}
+  .tbl tr>:last-child{border-bottom:0}
+  .tbl td[data-label]::before{content:attr(data-label);display:block;font-size:.74rem;font-weight:650;color:var(--mu);margin-bottom:.15rem}
+  .tbl:not(.cmp) td:first-child{background:var(--card2);font-weight:650;color:var(--tx)}
+  .tbl:not(.cmp) td:first-child::before{display:none}
+  .tbl.cmp tbody th{background:var(--card2);color:var(--tx);font-size:1rem}
+  .tbl.cmp td:nth-child(2)::before{color:var(--gold2)}
+}
 @media (max-width:520px){
   .brand img{height:30px}
   .brand span{font-size:.95rem}
   .steps>li{padding-inline-start:1.2rem;padding-top:3.4rem}
   .steps>li::before{top:.9rem}
+  pre{font-size:.8rem;padding:.75rem .85rem;white-space:pre-wrap;overflow-wrap:anywhere}
+  .swipe{display:block;position:sticky;inset-inline-start:0;width:max-content;max-width:calc(100vw - 4rem);margin:0 0 .6rem;font-size:.8rem;color:var(--mu)}
+  .swipe::before{content:"⇆ "}
+  .fcols{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem 1rem}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dd summary::after{transition:none}}
