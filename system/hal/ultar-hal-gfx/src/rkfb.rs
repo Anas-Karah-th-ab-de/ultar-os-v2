@@ -41,10 +41,19 @@ pub fn is_rk_fb(fb: &Path) -> bool {
     is_rk_fb_in(Path::new("/sys/class/graphics"), name)
 }
 
-/// [`is_rk_fb`] with the sysfs class directory given (for tests).
+/// [`is_rk_fb`] with the sysfs class directory given (for tests): one of rk_fb's own files,
+/// or the device's driver `rk-fb` / device `rockchip-fb` (names from the box's kernel log).
 pub fn is_rk_fb_in(class: &Path, name: &str) -> bool {
     let dir = class.join(name);
+    let link_named = |link: &str, want: &str| {
+        std::fs::read_link(dir.join(link))
+            .ok()
+            .and_then(|t| t.file_name().map(|n| n == want))
+            .unwrap_or(false)
+    };
     MARKERS.iter().any(|m| dir.join(m).exists())
+        || link_named("device/driver", "rk-fb")
+        || link_named("device", "rockchip-fb")
 }
 
 /// The `fb_var_screeninfo` that makes `rk_fb` show the full screen in 32-bit BGRA, from the
@@ -127,6 +136,8 @@ mod tests {
         std::fs::write(dir.join("fb0").join("disp_info"), "").unwrap();
         assert!(is_rk_fb_in(&dir, "fb0"));
         assert!(!is_rk_fb_in(&dir, "fb1"));
+        std::os::unix::fs::symlink("../../devices/platform/rockchip-fb", dir.join("fb1").join("device")).unwrap();
+        assert!(is_rk_fb_in(&dir, "fb1"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
