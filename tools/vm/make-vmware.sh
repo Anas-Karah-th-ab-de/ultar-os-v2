@@ -164,8 +164,9 @@ INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
 [ -n "$MINIMAL" ] && SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd mediad captured volumed displayd accountd screend"
-# TV=1: the on-screen keyboard is the only keyboard of a remote control (ultar-osk --dpad)
-[ -n "${TV:-}" ] && SERVICES_UP="$SERVICES_UP osk"
+# TV=1: the on-screen keyboard is the only keyboard of a remote control (ultar-osk --dpad); the device mesh pairs
+# the box with the person's phone by the QR code of the TV shell (tile "Connect devices")
+if [ -n "${TV:-}" ]; then SERVICES_UP="$SERVICES_UP osk mesh"; PROGRAMS="$PROGRAMS ultar-mesh"; fi
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -303,6 +304,9 @@ if [ -n "${TV:-}" ]; then
   for s in compositor osk; do
     grep -q '^    "--dpad",$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: --dpad"
   done
+  # the other devices of the person see the box as a television
+  sed -i 's|^    "--bus", "/run/ultar/bus/mesh.sock",$|&\n    "--kind", "tv",|' "$R/etc/ultar/services/mesh.toml"
+  grep -q '^    "--kind", "tv",$' "$R/etc/ultar/services/mesh.toml" || fail "mesh.toml: --kind"
 fi
 if [ -n "$INSTALLER_IMG" ]; then
   # the installer (profile installer only) and the first start (profile system); the authentication

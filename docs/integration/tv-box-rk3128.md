@@ -8,7 +8,8 @@ Ultar OS für ältere Android-TV-Boxen, zuerst die MXQ Pro 4K 5G: RK3128A mit vi
 RAM, WLAN ESP8285, Board ZQ01F, auf ihrem Android-Kernel 3.10. Bedient wird nur mit der Fernbedienung: eine
 TV-Startseite mit App-Kacheln und ein einfacher Browser. Die Box gehört einer Person: kein Sperrbildschirm, keine
 Anmeldung, kein zweites Konto. Der Browser geht direkt ins Internet, ohne Tor und ohne VPN (Vorgabe des Inhabers
-vom 11.12.2026, nur für die Box). Nicht dabei: Helfer und Sprachmodell, Texterkennung, Telefon, Büro, Kamera,
+vom 11.12.2026, nur für die Box). Mit dem Handy oder Rechner der Person wird die Box über einen QR-Code auf dem
+Fernseher gekoppelt (Geräteverbund). Nicht dabei: Helfer und Sprachmodell, Texterkennung, Telefon, Büro, Kamera,
 Bluetooth, Mobilfunk.
 
 ## Aufbau
@@ -24,6 +25,7 @@ Bluetooth, Mobilfunk.
 | Compositor | `platform/ultar-compositor` (`state/shell.rs`, `state/keys.rs`), `--dpad` | Home-Taste (172) geht als `ShellKey` an die Hülle, nie an eine App; Pfeile und OK gehen an die gezeigte Bildschirmtastatur |
 | Toolkit | `ultar-surface` (`ui.rs`), `ultar-shell-host`, `ultar-ui` (`focus_with_ring`) | Zurück (158) liest das Toolkit als Escape; die Hülle fängt Pfeile und OK vor dem Toolkit ab |
 | Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link |
+| Verbund | `platform/ultar-tv` (`pairing.rs`, `view.rs`), `ultar-mesh` mit `--kind tv`, `ultar-bus` (`PairJoin::link`) | Kachel „Geräte verbinden“: QR-Code und sechsstelliger Code; Leser sind `apps/ultar-camera` und `apps/ultar-settings` |
 | Sitzung | `tools/vm/make-vmware.sh` (`TV=1`) | kein `ultar-lock`, Compositor ohne `--start-locked-in`: die Sitzung ist vom Start an offen |
 
 Tasten der Fernbedienung (nur an einem Gerät, das wie eine Fernbedienung aussieht: Pfeile oder D-Pad, eine
@@ -93,6 +95,19 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
 - **Eine Person, kein Sperrbildschirm:** das TV-Abbild enthält `ultar-lock` nicht, der Dienst `tv` wartet nicht
   auf `lock`, und der Compositor startet ohne `--start-locked-in`. Ohne Sperrbildschirm-Client lehnt der Compositor
   jede spätere Sperre ab. Der Baum hat kein Konto; Einstellungen und App-Daten liegen im Gerät, nicht je Person.
+- **Verbund per QR-Code:** im TV-Abbild läuft `ultar-mesh` (als Gerät der Art `tv`). Läuft der Dienst, steht nach
+  den System-Apps die Kachel „Geräte verbinden“. OK darauf schaltet den Verbund ein, falls er aus ist, holt einen
+  Code (`mesh.pair_begin`: sechs Ziffern, fünf Minuten, fünf Versuche) und zeigt ihn groß neben einem QR-Code;
+  ein abgelaufener Code wird erneuert, solange die Seite offen ist, und nach der Kopplung nennt die Seite das
+  Gerät. OK oder Zurück schließen sie. Der QR-Code trägt `settings://mesh/pair?device=<Geräte-ID>&code=<Code>`,
+  also nicht mehr, als der Bildschirm ohnehin zeigt. Auf dem anderen Gerät liest ihn die Kamera-App (Reiter
+  „QR-Code“), nennt ihn als Kopplungscode und öffnet mit „Koppeln“ die Einstellungen; dort erscheint der
+  Kopplungsdialog für genau dieses Gerät mit dem Code im Feld. Gekoppelt wird erst, wenn die Person bestätigt: ein
+  fremder QR-Code kann nichts koppeln, er öffnet nur diesen Dialog. Die Adresse wird streng gelesen (Geräte-ID
+  aus 20 Zeichen `a-z2-7`, sechs Ziffern, nichts sonst). Ist das Gerät noch nicht in Reichweite oder der Verbund
+  des Handys aus, sagt die Seite Verbund das und wartet höchstens fünf Minuten. Ohne Kamera geht es wie bisher:
+  Einstellungen › Verbund, die Box antippen, Code eintippen. Grenze: laufen die Einstellungen schon, kommt die
+  Adresse nicht an (der Starter reicht sie nur einer frisch gestarteten App); die Kamera zeigt deshalb den Code.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
@@ -108,6 +123,17 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   `the_pictures_of_a_page_come_after_it_and_are_drawn_in_the_text`,
   `a_video_shows_its_still_picture_and_ok_on_the_remote_plays_it`, `only_internet_addresses_are_kept`; die ganze
   Bibliothek 60) und `--test clicks` (15, darunter `the_back_key_of_a_remote_goes_back_and_leaves_the_address_field`).
+- Verbund per QR-Code, Host: `ultar-tv` (16, darunter
+  `the_pairing_tile_stands_after_the_system_apps_only_where_the_mesh_runs`,
+  `the_pairing_page_is_built_in_every_state_and_language`), `ultar-bus` mesh (11, darunter
+  `a_pairing_link_is_read_back_and_nothing_else_is_taken`), `ultar-ui` QR (1), `ultar-camera` (37, darunter
+  `a_pairing_code_of_the_mesh_is_handed_to_settings`: der QR-Code aus `PairJoin::link` wird aus einem JPEG
+  gelesen), `ultar-settings --test mesh` (13, darunter
+  `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`,
+  `a_scanned_code_waits_for_its_device_and_ends_by_itself`); alle Tests von `ultar-settings`, `ultar-tv` und
+  `ultar-camera` zusammen 261 grün. ARMv7 unter `qemu-arm`: `ultar-tv` (16), `ultar-bus` mesh (11), `ultar-ui`
+  QR (1); `ultar-tv` und `ultar-mesh` als Release gebaut. Die Kopplungsseite wurde als Bild angesehen (Deutsch und
+  Arabisch, 1280×720).
 - ARMv7 unter `qemu-arm`: `ultar-hal-gfx` und `ultar-hal-linux` (109 grün), `ultar-tv` (12), `ultar-desktop`
   osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
@@ -116,12 +142,13 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   Änderungen an Compositor, Tastatur und Hülle `ultar-compositor`, `ultar-osk`, `ultar-tv` erneut.
 - Nicht gelaufen: irgendetwas auf der Box; eine Seite aus dem Internet (die Tests holen Seiten, Bilder und Video
   von einem Server auf demselben Rechner); TLS-Verbindung mit RustCrypto auf ARMv7; der Start des TV-Abbilds ohne
-  Sperrbildschirm (nur das Bau-Skript und die Dienstdateien sind geprüft);
+  Sperrbildschirm (nur das Bau-Skript und die Dienstdateien sind geprüft); eine Kopplung zwischen zwei Geräten
+  (die Tests fahren Hülle, Kamera und Einstellungen je für sich gegen einen nachgestellten Verbund-Dienst);
   `ASHMEM_GET_PIN_STATUS` an einem echten ashmem-Gerät (im Container gibt es keins).
 
 ## Offen
 
-12.2, 12.3, 12.4, 12.5, 12.6 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
+12.2, 12.3, 12.4, 12.5, 12.6, 12.7 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
 
 ## Verlauf
 
@@ -129,4 +156,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   (cba62afb), dann Fernbedienung, TV-Startseite `ultar-tv` und Browser mit D-Pad (6b06bcc3); danach
   Bildschirmtastatur mit dem Steuerkreuz (12.1), Uhr und Netzanzeige, Pin-Prüfung für ashmem.
 - 11.12.2026 (Vorgabe des Inhabers): eine Person ohne Sperrbildschirm; Browser direkt ohne Tor (`--direct`); Bilder
-  in der Reader-Engine, Standbild und OK-Taste für Video.
+  in der Reader-Engine, Standbild und OK-Taste für Video; Verbund per QR-Code (Kachel und Kopplungsseite der
+  Hülle, `ultar-mesh` im TV-Abbild, Kamera und Einstellungen als Leser).

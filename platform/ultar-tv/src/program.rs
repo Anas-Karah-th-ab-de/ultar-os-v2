@@ -5,16 +5,21 @@
 //! Keys: the D-pad moves the focus over the grid ([`crate::model::Home::step`]), OK opens the
 //! focused app through the launcher, the home key (`KEY_HOMEPAGE`, which the compositor gives
 //! only to the shell) brings this window back to the front. The back key belongs to the app in
-//! front (it is Escape there).
+//! front (it is Escape there); here it closes the pairing page.
+//!
+//! The tile "Connect devices" (only while the device mesh runs) opens the pairing page
+//! ([`crate::pairing`]): the mesh is switched on, its code is shown in digits and as a QR code.
 
-use crate::model::{tiles_for, Dir, Home};
+use crate::model::{tiles_for, with_pairing, Dir, Home};
+use crate::pairing::{Page, Pairing};
 use crate::status::{self, Status};
 use crate::view;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher;
+use ultar_bus::messages::mesh::{MeshState, PairBegin, PairCode, SetEnabled};
 use ultar_bus::messages::settings::{Get, SettingValue};
-use ultar_bus::{Client as Bus, ClientOptions};
+use ultar_bus::{Client as Bus, ClientOptions, TypedSubscription};
 use ultar_i18n::Lang;
 use ultar_shell_host::{Host, HostEvent};
 use ultar_surface::client::WindowConfig;
@@ -35,6 +40,8 @@ const CALL: Duration = Duration::from_secs(3);
 const REFRESH: Duration = Duration::from_secs(30);
 /// Longest wait for one compositor event.
 const TICK: Duration = Duration::from_millis(500);
+/// Longest wait for the mesh's first word about itself (it is sent on subscribing).
+const FIRST_STATE: Duration = Duration::from_millis(300);
 
 /// What the program was started with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,16 +77,24 @@ pub fn parse_options(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
-/// The keys the shell handles itself before its tree sees them: the D-pad and OK. Every
-/// other key (Escape, Tab, Menu) goes to the tree as usual.
+/// The keys the shell handles itself before its tree sees them: the D-pad, OK and back
+/// (Escape). Every other key (Tab, Menu) goes to the tree as usual.
 fn own_key(event: &UiEvent) -> bool {
-    matches!(
+    let arrow = matches!(
         event,
         UiEvent::Key {
-            key: Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Enter, // physical
+            key: Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight, // physical
             ..
         }
-    )
+    );
+    let ok_or_back = matches!(
+        event,
+        UiEvent::Key {
+            key: Key::Enter | Key::Escape,
+            ..
+        }
+    );
+    arrow || ok_or_back
 }
 
 /// The D-pad direction of a key.
@@ -137,6 +152,70 @@ impl Launcher {
     }
 }
 
+/// The device mesh on the bus: what it says about itself (a retained topic) and the calls
+/// of pairing.
+struct Mesh {
+    bus: Bus,
+    states: Option<TypedSubscription<MeshState>>,
+    last: Option<MeshState>,
+    waited: bool,
+}
+
+impl Mesh {
+    fn new(bus: &Bus) -> Mesh {
+        Mesh {
+            bus: bus.clone(),
+            states: bus.subscribe::<MeshState>().ok(),
+            last: None,
+            waited: false,
+        }
+    }
+
+    /// The mesh as it is now; `None` while the service has said nothing (it does not run).
+    /// Only the first look waits for it.
+    fn state(&mut self) -> Option<&MeshState> {
+        let sub = self.states.as_ref()?;
+        if self.last.is_none() && !self.waited {
+            self.waited = true;
+            self.last = sub.recv_timeout(FIRST_STATE).ok();
+        }
+        while let Ok(Some(next)) = sub.try_recv() {
+            self.last = Some(next);
+        }
+        self.last.as_ref()
+    }
+
+    /// A new pairing code.
+    fn code(&self) -> Option<PairCode> {
+        self.bus.call(&PairBegin, CALL).ok()
+    }
+
+    /// Starts a pairing: switches the mesh on when it is off (the person asked for it with
+    /// the tile) and asks for a code. `None` when the mesh does not answer.
+    fn begin(&mut self, now: Instant) -> Option<Pairing> {
+        if !self.state()?.enabled {
+            let on = self.bus.call(&SetEnabled { enabled: true }, CALL).ok()?;
+            if !on.ok {
+                return None;
+            }
+            // the mesh says that it is on
+            let said = self.states.as_ref()?.recv_timeout(CALL).ok();
+            self.last = said.or(self.last.take());
+        }
+        let code = self.code()?;
+        let state = self.state().filter(|s| !s.id.is_empty())?;
+        Some(Pairing::new(state, code, now))
+    }
+}
+
+/// What the window shows.
+enum Screen {
+    /// The tiles.
+    Home,
+    /// The pairing page; `None`: the mesh gave no code.
+    Pairing(Option<Pairing>),
+}
+
 /// The running shell.
 struct Shell {
     host: Host<Ui>,
@@ -150,6 +229,10 @@ struct Shell {
     /// The time zone (read with the apps, every [`REFRESH`]).
     zone: String,
     status: Status,
+    mesh: Option<Mesh>,
+    screen: Screen,
+    /// The pairing page as it was drawn last.
+    paired_page: Option<Page>,
 }
 
 impl Shell {
@@ -180,11 +263,12 @@ impl Shell {
                 state: WindowState::Fullscreen,
             })
             .map_err(|e| e.to_string())?;
-        let launcher = o
+        let bus = o
             .bus
             .as_ref()
-            .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok())
-            .map(|bus| Launcher { bus });
+            .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok());
+        let mesh = bus.as_ref().map(Mesh::new);
+        let launcher = bus.map(|bus| Launcher { bus });
         let mut shell = Shell {
             host,
             surface,
@@ -196,6 +280,9 @@ impl Shell {
             listed: Instant::now(),
             zone: ultar_i18n::tz::DEFAULT.to_owned(),
             status: Status::default(),
+            mesh,
+            screen: Screen::Home,
+            paired_page: None,
         };
         shell.refresh_apps();
         Ok(shell)
@@ -212,7 +299,9 @@ impl Shell {
             .as_ref()
             .map(Launcher::list)
             .unwrap_or_default();
-        let tiles = tiles_for(&listed);
+        // the pairing tile only where the device mesh runs
+        let mesh = self.mesh.as_mut().is_some_and(|m| m.state().is_some());
+        let tiles = with_pairing(tiles_for(&listed), mesh);
         if tiles != self.home.tiles || self.nodes.len() != tiles.len() {
             self.home.set_tiles(tiles);
             self.rebuild();
@@ -228,18 +317,67 @@ impl Shell {
         }
     }
 
-    /// Builds the home screen again (new size, new apps, new status).
+    /// Builds what the window shows again (new size, new apps, new status, another page).
     fn rebuild(&mut self) {
         let Some(ui) = self.host.view_mut(self.surface) else {
             return;
         };
         self.home.columns = view::columns(ui.size().w);
+        if let Screen::Pairing(pairing) = &self.screen {
+            let page = pairing.as_ref().map_or(Page::Unavailable, Pairing::page);
+            let _ = view::build_pairing(ui, &page, &self.status);
+            self.paired_page = Some(page);
+            self.nodes = Vec::new();
+            return;
+        }
         self.nodes = view::build(ui, &self.home, &self.status).unwrap_or_default();
+    }
+
+    /// The tile "Connect devices": the pairing page with a fresh code.
+    fn open_pairing(&mut self) {
+        let pairing = self.mesh.as_mut().and_then(|m| m.begin(Instant::now()));
+        self.screen = Screen::Pairing(pairing);
+        self.rebuild();
+    }
+
+    /// Back to the tiles (the code on the mesh runs out by itself).
+    fn close_pairing(&mut self) {
+        if matches!(self.screen, Screen::Pairing(_)) {
+            self.screen = Screen::Home;
+            self.paired_page = None;
+            self.rebuild();
+        }
+    }
+
+    /// While the pairing page is open: a device that paired ends it, a code that ran out is
+    /// replaced; the page is drawn again when it says something else.
+    fn tick_pairing(&mut self) {
+        let (Screen::Pairing(Some(pairing)), Some(mesh)) = (&mut self.screen, &mut self.mesh)
+        else {
+            return;
+        };
+        if let Some(state) = mesh.state() {
+            pairing.update(state);
+        }
+        let now = Instant::now();
+        if pairing.expired(now) {
+            match mesh.code() {
+                Some(code) => pairing.renew(code, now),
+                None => self.screen = Screen::Pairing(None),
+            }
+        }
+        let page = match &self.screen {
+            Screen::Pairing(Some(p)) => p.page(),
+            _ => Page::Unavailable,
+        };
+        if self.paired_page.as_ref() != Some(&page) {
+            self.rebuild();
+        }
     }
 
     /// Moves the focus on the grid.
     fn step(&mut self, dir: Dir) {
-        if !self.home.step(dir, self.rtl) {
+        if !matches!(self.screen, Screen::Home) || !self.home.step(dir, self.rtl) {
             return;
         }
         let (Some(id), Some(ui)) = (
@@ -251,8 +389,15 @@ impl Shell {
         let _ = ui.focus_with_ring(id);
     }
 
-    /// Opens the focused app.
+    /// OK: opens the focused app, or the pairing page for its tile; on the pairing page it
+    /// leads back to the tiles.
     fn open_focused(&mut self) {
+        if matches!(self.screen, Screen::Pairing(_)) {
+            return self.close_pairing();
+        }
+        if self.home.focused().is_some_and(|t| t.pairs()) {
+            return self.open_pairing();
+        }
         let (Some(tile), Some(launcher)) = (self.home.focused(), self.launcher.as_ref()) else {
             return;
         };
@@ -261,6 +406,7 @@ impl Shell {
 
     /// The home key: this window to the front, with the focus where it was.
     fn go_home(&mut self) {
+        self.close_pairing();
         let own = self
             .windows
             .iter()
@@ -280,6 +426,7 @@ impl Shell {
     fn handle(&mut self, event: HostEvent) {
         match event {
             HostEvent::Key(_, Key::Enter, _) => self.open_focused(),
+            HostEvent::Key(_, Key::Escape, _) => self.close_pairing(),
             HostEvent::Key(_, key, _) => {
                 if let Some(d) = dir(key) {
                     self.step(d);
@@ -312,6 +459,7 @@ pub fn run(o: &Options, stop: &dyn Fn() -> bool) -> Result<(), String> {
             shell.refresh_apps();
         }
         shell.refresh_status();
+        shell.tick_pairing();
     }
     Ok(())
 }
@@ -342,7 +490,7 @@ mod tests {
     }
 
     #[test]
-    fn the_d_pad_and_ok_are_the_shells_and_back_goes_to_the_tree() {
+    fn the_d_pad_ok_and_back_are_the_shells_the_rest_goes_to_the_tree() {
         let key = |key| UiEvent::Key {
             key,
             modifiers: Modifiers::default(),
@@ -353,10 +501,11 @@ mod tests {
             Key::ArrowLeft,
             Key::ArrowRight,
             Key::Enter,
+            Key::Escape,
         ] {
             assert!(own_key(&key(k)), "{k:?}");
         }
-        for k in [Key::Escape, Key::Tab, Key::Menu, Key::Char('a')] {
+        for k in [Key::Tab, Key::Menu, Key::Char('a')] {
             assert!(!own_key(&key(k)), "{k:?}");
         }
         assert_eq!(dir(Key::ArrowLeft), Some(Dir::Left));

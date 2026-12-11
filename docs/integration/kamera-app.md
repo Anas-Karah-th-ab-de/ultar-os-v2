@@ -75,7 +75,7 @@ Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 | Ecken von Hand | Im Reiter „Dokument“ lässt sich jede Ecke des Umrisses mit dem Zeiger greifen und ziehen (auch wenn kein Blatt gefunden wurde: Umriss mit Rand als Ausgang); die Suche lässt den Umriss dann in Ruhe, „Blatt neu suchen“ gibt ihn zurück. Ein Umriss, der kein Blatt mehr wäre (gekreuzt, Seite zusammengefallen), wird nicht angenommen |
 | Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ohne Ton** |
 | Galerie | Neben dem Auslöser (Foto und Video) die neueste Aufnahme als kleines Bild und der Knopf „Galerie“; die Galerie zeigt die Aufnahmen der Kamera (Bilder › `Kamera`, Videos › `Kamera`), neueste zuerst, als Kacheln mit kleinem Bild (Foto selbst, beim Video das erste Bild) und Dateinamen (mit Datum und Uhrzeit); eine Kachel öffnet ein Foto in „Bilder“, ein Video in „Medien“ (`launcher.start` mit der `files://`-Adresse); „Zurück zur Kamera“ oder Esc. Während einer Aufnahme bleibt die Galerie zu. Leer: eigener Text |
-| QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage |
+| QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage. Nur Zweig `tv-box` (11.12.2026): den Kopplungscode eines Geräts im Verbund (`settings://mesh/pair?…`, streng gelesen mit `PairJoin::from_link`) nennt die App als solchen, zeigt die sechs Ziffern statt der Adresse und öffnet mit „Koppeln“ die Einstellungen (`launcher.start` mit der Adresse); gekoppelt wird erst nach der Bestätigung dort (`docs/integration/tv-box-rk3128.md`) |
 | Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“; auch wenn der Strom im Betrieb endet (Kamera abgezogen, Recht entzogen): ein laufendes Video wird fertig gespeichert, gescannte Seiten bleiben und lassen sich noch als PDF sichern |
 | Sprachen | ar, en, de |
 
@@ -146,6 +146,7 @@ Bekannte Grenzen:
 
 ## Verlauf
 
+* 11.12.2026 (nur Zweig `tv-box`): Kopplungscode des Verbunds aus einem QR-Code an die Einstellungen geben.
 * 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).
 
 * 05.12.2026: Kamera als Gerät im Manifest statt Kernrecht `camera`; Nachfrage je App im Systemdialog durch

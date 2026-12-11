@@ -4,23 +4,38 @@
 //! read from the sofa, several metres away.
 
 use crate::model::{Home, Tile};
+use crate::pairing::{spaced, Page};
 use crate::status::Status;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Brick, BrickKind, Label, Text};
+use ultar_ui::widgets::{Brick, BrickKind, Label, QrCode, Text};
 
 /// The catalog keys the view uses besides the tiles' names.
-pub const KEYS: [&str; 6] = [
+pub const KEYS: [&str; 14] = [
     "tv.brand",
     "tv.home",
     "tv.hint",
     "tv.empty",
     "tv.online",
     "tv.offline",
+    "tv.pair.tile",
+    "tv.pair.title",
+    "tv.pair.scan",
+    "tv.pair.type",
+    "tv.pair.qr",
+    "tv.pair.done",
+    "tv.pair.unavailable",
+    "tv.pair.hint",
 ];
+
+/// Edge of the pairing QR code in points for a screen `height` points high: half of it,
+/// large enough for a phone on the sofa, never larger than the room beside the header.
+pub fn qr_edge(height: f32) -> u16 {
+    (height / 2.0).clamp(96.0, 480.0) as u16
+}
 
 /// Tiles per row for a screen `width` logical points wide (a 16:9 television: four, five on a
 /// wide one, three on a small window).
@@ -41,8 +56,8 @@ fn name(tile: &Tile) -> Label {
     }
 }
 
-/// The top line: the brand, the page's name, the network and the time.
-fn header(ui: &mut Ui, page: NodeId, status: &Status) -> Result<(), UiError> {
+/// The top line: the brand, the page's name (`title`), the network and the time.
+fn header(ui: &mut Ui, page: NodeId, title: &str, status: &Status) -> Result<(), UiError> {
     let top = Flex::row()
         .main(MainAlign::SpaceBetween)
         .cross(CrossAlign::Center)
@@ -50,8 +65,8 @@ fn header(ui: &mut Ui, page: NodeId, status: &Status) -> Result<(), UiError> {
     let top = ui.add_sized(page, top, Sizing::AUTO)?;
     let mark = Brick::new(BrickKind::Mark { points: 48 }, Label::key("tv.brand"));
     ui.add_sized(top, mark, Sizing::AUTO)?;
-    let title = Text::new(Label::key("tv.home"))
-        .spec(TextSpec::new(TypeSize::S28).weight(Weight::Semibold));
+    let title =
+        Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S28).weight(Weight::Semibold));
     ui.add_sized(top, title, Sizing::grow(1))?;
     let net = if status.online {
         "tv.online"
@@ -77,7 +92,7 @@ pub fn build(ui: &mut Ui, home: &Home, status: &Status) -> Result<Vec<NodeId>, U
         .padding(Padding::symmetric(Space::S48, Space::S32))
         .gap(Space::S24);
     let page = ui.add_sized(root, page, Sizing::grow(1))?;
-    header(ui, page, status)?;
+    header(ui, page, "tv.home", status)?;
 
     let mut nodes = Vec::with_capacity(home.tiles.len());
     if home.tiles.is_empty() {
@@ -109,6 +124,57 @@ pub fn build(ui: &mut Ui, home: &Home, status: &Status) -> Result<Vec<NodeId>, U
         ui.focus_with_ring(*id)?;
     }
     Ok(nodes)
+}
+
+/// A line of the pairing page.
+fn line(ui: &mut Ui, parent: NodeId, label: Label, size: TypeSize) -> Result<NodeId, UiError> {
+    let text = Text::new(label).spec(TextSpec::new(size).overflow(Overflow::Wrap));
+    ui.add_sized(parent, text, Sizing::AUTO)
+}
+
+/// Builds the pairing page into `ui` (cleared first): the QR code beside what to do with it
+/// and the code in digits; when a device was paired, its name; when the mesh does not answer,
+/// that. The remote's OK and back lead home (the program's keys).
+pub fn build_pairing(ui: &mut Ui, shown: &Page, status: &Status) -> Result<(), UiError> {
+    ui.clear();
+    let root = ui.root();
+    let page = Flex::column()
+        .padding(Padding::symmetric(Space::S48, Space::S32))
+        .gap(Space::S24);
+    let page = ui.add_sized(root, page, Sizing::grow(1))?;
+    header(ui, page, "tv.pair.title", status)?;
+    let body = Flex::row().gap(Space::S48).cross(CrossAlign::Center);
+    let body = ui.add_sized(page, body, Sizing::grow(1))?;
+    match shown {
+        Page::Code { code, link, name } => {
+            let edge = qr_edge(ui.size().h);
+            if let Ok(qr) = QrCode::new(Label::key("tv.pair.qr"), link.as_bytes()) {
+                ui.add_sized(body, qr.edge(edge), Sizing::AUTO)?;
+            }
+            let words = ui.add_sized(body, Flex::column().gap(Space::S16), Sizing::grow(1))?;
+            line(ui, words, Label::key("tv.pair.scan"), TypeSize::S20)?;
+            let typed = Label::key_with("tv.pair.type", &[("name", name)]);
+            let typed = Text::new(typed)
+                .spec(TextSpec::new(TypeSize::S17).overflow(Overflow::Wrap))
+                .color(ColorRole::TextMuted);
+            ui.add_sized(words, typed, Sizing::AUTO)?;
+            let digits = Text::new(Label::data(&spaced(code)))
+                .spec(TextSpec::title(TypeSize::S28).weight(Weight::Bold));
+            ui.add_sized(words, digits, Sizing::AUTO)?;
+        }
+        Page::Paired(name) => {
+            let done = Label::key_with("tv.pair.done", &[("name", name)]);
+            line(ui, body, done, TypeSize::S28)?;
+        }
+        Page::Unavailable => {
+            line(ui, body, Label::key("tv.pair.unavailable"), TypeSize::S20)?;
+        }
+    }
+    let hint = Text::new(Label::key("tv.pair.hint"))
+        .spec(TextSpec::new(TypeSize::S17).overflow(Overflow::Wrap))
+        .color(ColorRole::TextMuted);
+    ui.add_sized(page, hint, Sizing::AUTO)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -152,6 +218,27 @@ mod tests {
         let nodes = build(&mut ui, &Home::new(Vec::new(), 4), &Status::default()).unwrap();
         assert!(nodes.is_empty());
         assert_eq!(ui.focused(), None);
+    }
+
+    #[test]
+    fn the_pairing_page_is_built_in_every_state_and_language() {
+        let code = Page::Code {
+            code: "042917".into(),
+            link: "settings://mesh/pair?device=abcdefghij234567klmn&code=042917".into(),
+            name: "Wohnzimmer".into(),
+        };
+        for lang in [Lang::Ar, Lang::En, Lang::De] {
+            for page in [&code, &Page::Paired("Handy".into()), &Page::Unavailable] {
+                let mut ui = ui(lang);
+                build_pairing(&mut ui, page, &status()).unwrap();
+                assert_eq!(ui.focused(), None, "{lang:?} {page:?}");
+            }
+        }
+        // half the screen, readable from the sofa, never below the toolkit's own size
+        assert_eq!(qr_edge(540.0), 270);
+        assert_eq!(qr_edge(720.0), 360);
+        assert_eq!(qr_edge(100.0), 96);
+        assert_eq!(qr_edge(2160.0), 480);
     }
 
     #[test]

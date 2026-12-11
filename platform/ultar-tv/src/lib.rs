@@ -6,6 +6,7 @@
 //!
 //! - [`model`]: the tiles and the focus on their grid (pure, tested).
 //! - [`view`]: the widget tree of the home screen.
+//! - [`pairing`]: pairing with the person's phone or computer by a QR code (the device mesh).
 //! - [`program`]: the connection to the compositor and the bus, the loop.
 //!
 //! See `docs/integration/tv-box-rk3128.md`.
@@ -15,6 +16,7 @@
 
 pub mod i18n;
 pub mod model;
+pub mod pairing;
 pub mod program;
 pub mod status;
 pub mod view;

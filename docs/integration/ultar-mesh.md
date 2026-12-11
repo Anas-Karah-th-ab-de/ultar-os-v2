@@ -289,6 +289,13 @@ A freshly paired device may: offer activities, offer files (`DEFAULT_RIGHTS` in 
 model are off until granted (`mesh.set_rights`). Unpaired devices can pair and
 nothing else – every other frame is dropped.
 
+The code can travel as a QR code (branch `tv-box` only, 2026-12-11): `PairJoin::link` in `ultar-bus` writes
+`settings://mesh/pair?device=<id>&code=<code>`, `PairJoin::from_link` reads it strictly (a device id of 20
+characters `a-z2-7`, six digits, nothing else). The TV shell shows it beside the digits; the camera app hands
+it to Settings, which open the join dialog with the code filled in. The person confirms there – reading a code
+pairs nothing, and the protocol (SPAKE2 over the code, 5 attempts, 5 min) is unchanged
+(`docs/integration/tv-box-rk3128.md`).
+
 ### Acting on another device
 
 `mesh.act { device, text }` → `{ ok, steps, by }` (`ultar_bus::messages::mesh_remote`): the helper here asks
@@ -468,3 +475,5 @@ real devices.
   file of the areas); the open file travels with the activity.
 - 2026-12-10: the folder for received files (`mesh.inbox`, `mesh.set_inbox`, Settings › Mesh); before, every
   received file went to the downloads.
+- 2026-12-11 (branch `tv-box` only): the pairing code as a QR code (`PairJoin::link`); `ultar-mesh` in the TV
+  image as a device of kind `tv`.

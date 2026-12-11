@@ -14,11 +14,39 @@ pub struct Tile {
     pub known: bool,
 }
 
+/// The id of the tile that pairs the box with another device of the person. It is no app:
+/// a launcher id holds no colon.
+pub const PAIR_TILE: &str = "tv:pair";
+
 impl Tile {
     /// The catalog key of the tile's name (`tv.app.<id>`).
     pub fn name_key(&self) -> String {
+        if self.pairs() {
+            return "tv.pair.tile".to_owned();
+        }
         format!("tv.app.{}", self.app)
     }
+
+    /// The tile that pairs the box with another device ([`PAIR_TILE`]).
+    pub fn pairs(&self) -> bool {
+        self.app == PAIR_TILE
+    }
+}
+
+/// `tiles` with the pairing tile after the system apps, when the device mesh runs here (`mesh`).
+pub fn with_pairing(mut tiles: Vec<Tile>, mesh: bool) -> Vec<Tile> {
+    if mesh {
+        let at = tiles.iter().take_while(|t| t.known).count();
+        tiles.insert(
+            at,
+            Tile {
+                app: PAIR_TILE.to_owned(),
+                icon: IconId::Qr,
+                known: true,
+            },
+        );
+    }
+    tiles
 }
 
 /// The system apps of the TV edition, in the order of the home screen: watching and browsing
@@ -153,6 +181,23 @@ mod tests {
     fn home(n: usize, cols: usize) -> Home {
         let listed: Vec<String> = (0..n).map(|i| format!("app{i:02}")).collect();
         Home::new(tiles_for(&listed), cols)
+    }
+
+    #[test]
+    fn the_pairing_tile_stands_after_the_system_apps_only_where_the_mesh_runs() {
+        let listed = ["settings", "browser", "x.game"].map(String::from);
+        let without = with_pairing(tiles_for(&listed), false);
+        assert!(without.iter().all(|t| !t.pairs()));
+        let with = with_pairing(tiles_for(&listed), true);
+        let apps: Vec<&str> = with.iter().map(|t| t.app.as_str()).collect();
+        assert_eq!(apps, ["browser", "settings", PAIR_TILE, "x.game"]);
+        assert_eq!(with[2].name_key(), "tv.pair.tile");
+        assert_eq!(with[0].name_key(), "tv.app.browser");
+        // the focus stays on its app when the tile comes
+        let mut home = Home::new(without, 4);
+        home.focus = 2;
+        home.set_tiles(with);
+        assert_eq!(home.focused().map(|t| t.app.as_str()), Some("x.game"));
     }
 
     #[test]
