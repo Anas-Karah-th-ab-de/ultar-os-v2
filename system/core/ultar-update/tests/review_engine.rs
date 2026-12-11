@@ -13,6 +13,7 @@ use ultar_update::fault::InterruptAfter;
 use ultar_update::keys::{KeySet, Rotation};
 use ultar_update::sign::public_of;
 use ultar_update::stage::NoPacing;
+use ultar_update::version::Version;
 
 fn stage(device: &Device, release: &Release) {
     let mut engine = device.engine();
@@ -223,4 +224,78 @@ fn time_floor_learns_only_from_accepted_releases() {
         .check(&mut MemSource::new(&good.bundle), "stable")
         .unwrap();
     assert_eq!(engine.now().unwrap(), good.manifest.created);
+}
+
+/// Device report 2026-12-11, Q1: the system partition was written from outside (a laboratory wrote slot A
+/// with 0.9.5, the data partition and with it the updater's state were kept) and the status went on naming
+/// the version the state directory remembered.
+#[test]
+fn a_slot_written_outside_the_updater_is_named_by_the_running_image() {
+    let mut device = Device::new();
+    assert_eq!(
+        device.engine().current_version().unwrap(),
+        Version::new(0, 7, 0)
+    );
+    // the same slot now holds another image: its configuration names its own version and index
+    device.config.factory_version = Version::new(0, 9, 5);
+    device.config.factory_rollback_index = 9005;
+    let engine = device.engine();
+    assert_eq!(
+        engine.current_version().unwrap(),
+        Version::new(0, 7, 0),
+        "the stale record"
+    );
+    assert_eq!(
+        engine.adopt_running_image().unwrap(),
+        Some((Version::new(0, 7, 0), Version::new(0, 9, 5)))
+    );
+    assert_eq!(engine.current_version().unwrap(), Version::new(0, 9, 5));
+    assert_eq!(
+        engine.slot_facts(Slot::A),
+        Some((Version::new(0, 9, 5), 9005))
+    );
+    assert_eq!(
+        engine.adopt_running_image().unwrap(),
+        None,
+        "nothing left to correct"
+    );
+    // and it stays after a restart of the service
+    assert_eq!(
+        device.engine().current_version().unwrap(),
+        Version::new(0, 9, 5)
+    );
+}
+
+/// The record of a release the updater installed itself stays: its manifest names the version of the image
+/// it wrote, a slot on trial is never touched, and the rollback floor does not go down.
+#[test]
+fn adopting_the_running_image_leaves_installed_releases_and_the_floor_alone() {
+    let device = Device::new();
+    let new = release((0, 7, 1), 2);
+    let mut engine = device.engine();
+    install(&mut engine, &new).unwrap();
+    assert_eq!(device.reboot(&[&new]), (Slot::B, 1));
+    // on trial: the configuration of this rig still says 0.7.0, the manifest 0.7.1 - not confirmed, not touched
+    let mut engine = device.engine();
+    assert_eq!(engine.adopt_running_image().unwrap(), None);
+    engine.resume_after_boot(&Health(true)).unwrap();
+    let floor = engine.rollback_floor().unwrap();
+    assert_eq!(floor, 2);
+    // confirmed, and the image says the same as the manifest (as every release build does)
+    let mut device = device;
+    device.config.factory_version = Version::new(0, 7, 1);
+    device.config.factory_rollback_index = 2;
+    let engine = device.engine();
+    assert_eq!(engine.adopt_running_image().unwrap(), None);
+    assert!(engine.slot_manifest(Slot::B).is_some());
+    // written from outside with an older image: the status names it, the floor stays
+    device.config.factory_version = Version::new(0, 6, 0);
+    device.config.factory_rollback_index = 0;
+    let engine = device.engine();
+    assert_eq!(
+        engine.adopt_running_image().unwrap(),
+        Some((Version::new(0, 7, 1), Version::new(0, 6, 0)))
+    );
+    assert_eq!(engine.current_version().unwrap(), Version::new(0, 6, 0));
+    assert_eq!(engine.rollback_floor().unwrap(), floor);
 }

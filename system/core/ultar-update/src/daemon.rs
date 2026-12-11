@@ -19,6 +19,7 @@ use crate::partctl::PartitionBootControl;
 use crate::service::{Core, SourceFactory};
 use crate::settings::UpdateSettings;
 use crate::source::UpdateSource;
+use crate::version::Version;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -217,6 +218,9 @@ pub struct Hooks<'a> {
     /// Called once the service is registered on the bus, with what the start-up check found
     /// (`None` when that check itself failed or was interrupted by a stop).
     pub ready: &'a mut dyn FnMut(Option<BootOutcome>),
+    /// Called when the record of the running slot named another version than the running image and was
+    /// written again from the image ([`Engine::adopt_running_image`]): the recorded version, the image's.
+    pub adopted: &'a dyn Fn(Version, Version),
     /// Registers what has to happen on a stop signal. Returns `false` when the stop has
     /// already begun (the action is then not registered and the daemon ends at once).
     pub on_stop: &'a dyn Fn(Box<dyn FnOnce() + Send>) -> bool,
@@ -257,6 +261,22 @@ pub fn run(args: &DaemonArgs, hooks: Hooks<'_>) -> Result<(), DaemonError> {
     }
 }
 
+/// On a device with partitions the configuration is the running image's own: its version is
+/// what runs, whatever the state directory remembers about the slot. (With slots in files the
+/// configuration is the device's set-up only and says nothing about the slot that runs.)
+fn adopt_running_image<B: BootControl + 'static>(
+    engine: &Engine<B>,
+    config: &DaemonConfig,
+    hooks: &Hooks<'_>,
+) -> Result<(), DaemonError> {
+    if matches!(config.boot, BootStore::Partitions { .. }) {
+        if let Some((recorded, image)) = engine.adopt_running_image()? {
+            (hooks.adopted)(recorded, image);
+        }
+    }
+    Ok(())
+}
+
 /// The daemon over one boot control backend; `_lock` is the state directory lock, held until
 /// the service ends.
 fn run_with<B: BootControl + 'static>(
@@ -273,6 +293,7 @@ fn run_with<B: BootControl + 'static>(
         control: cancel.clone(),
     };
     let engine = Engine::open(config.engine.clone(), env, boot)?;
+    adopt_running_image(&engine, config, &hooks)?;
     let client = Client::connect(&args.socket, ClientOptions::named("ultar-updated"))?;
     if !register_stop(&hooks, &cancel, &client) {
         return Ok(());
