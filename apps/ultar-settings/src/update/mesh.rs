@@ -4,11 +4,13 @@
 
 use super::{ask, close, dialog_error, fields, Ctl, Outcome};
 use crate::action::Act;
+use crate::areas::PageKind;
 use crate::service::Ports;
-use crate::state::mesh::GRANTS;
+use crate::state::mesh::{GRANTS, OFFER_WAIT};
 use crate::state::{DialogPurpose, State, SubPage};
+use std::time::Instant;
 use ultar_bus::messages::filepick::{Picked, Purpose};
-use ultar_bus::messages::mesh::Grant;
+use ultar_bus::messages::mesh::{Grant, PairJoin};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
@@ -44,6 +46,49 @@ pub fn open(state: &mut State, ports: &mut Ports) {
     load(state, ports);
     let known = state.status.mesh.state.is_some();
     state.status.mesh.inbox = known.then(|| ports.mesh.inbox().ok()).flatten();
+}
+
+/// Takes a pairing the camera read from a QR code. Nothing is paired by it: [`poll_offer`]
+/// opens the dialog once the device is in reach, and the person confirms there.
+pub fn offer(state: &mut State, join: PairJoin, now: Instant) {
+    state.status.mesh.offer = Some((join, now));
+}
+
+/// Follows a waiting [`offer`] while the mesh page is open: its device in reach opens the
+/// join dialog with the code filled in; a device already paired, this device itself or five
+/// minutes without the device end the wait. `Some` when the page must be redrawn.
+pub fn poll_offer(state: &mut State, now: Instant) -> Option<Outcome> {
+    if state.page() != PageKind::Mesh || state.dialog.is_some() {
+        return None;
+    }
+    let mesh = &mut state.status.mesh;
+    let (join, since) = mesh.offer.as_ref()?;
+    let is = |p: &&ultar_bus::messages::mesh::Peer| p.id == join.device;
+    let own = mesh.state.as_ref().is_some_and(|s| s.id == join.device);
+    if mesh.paired().iter().any(is) {
+        mesh.offer = None;
+        return Some(Outcome {
+            rebuild: true,
+            ..Outcome::toast(Tone::Success, "app.settings.mesh.paired_now")
+        });
+    }
+    if own || now.saturating_duration_since(*since) > OFFER_WAIT {
+        mesh.offer = None;
+        return Some(Outcome {
+            rebuild: true,
+            ..Outcome::toast(Tone::Warning, "app.settings.mesh.scan.gone")
+        });
+    }
+    if !mesh.near().iter().any(is) {
+        return None;
+    }
+    let (join, _) = mesh.offer.take()?;
+    mesh.join = Some(join.device);
+    mesh.scanned = Some(join.code);
+    Some(Outcome {
+        rebuild: true,
+        ..ask(state, DialogPurpose::MeshPairJoin)
+    })
 }
 
 /// `true` for the actions of this page.
@@ -165,6 +210,8 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
                 return Outcome::default();
             }
             c.state.status.mesh.join = id;
+            // a code typed by hand: nothing a QR code said stays in the field
+            c.state.status.mesh.scanned = None;
             ask(c.state, DialogPurpose::MeshPairJoin)
         }
         (Act::MeshBack, ActionKind::Activated) => {
@@ -190,6 +237,7 @@ fn join(c: &mut Ctl<'_>) -> Outcome {
     match c.ports.mesh.pair_join(&device, &code) {
         Ok(()) => {
             c.state.status.mesh.join = None;
+            c.state.status.mesh.scanned = None;
             close(c.state);
             let out = reload(c, Ok(()));
             Outcome {

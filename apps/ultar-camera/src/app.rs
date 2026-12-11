@@ -53,11 +53,12 @@ impl Mode {
 pub enum Wish {
     /// Put this text on the clipboard.
     Copy(String),
-    /// Start `app` (launcher id) to open `uri` (a shot of the gallery).
+    /// Start `app` (launcher id) to open `uri`: a shot of the gallery, or the pairing a QR
+    /// code of the mesh asks for.
     Open {
-        /// Images for a photo, Media for a video.
+        /// Images for a photo, Media for a video, Settings for a pairing.
         app: &'static str,
-        /// The shot's `files://` address.
+        /// The shot's `files://` address, or the `settings://mesh/pair?…` address of the code.
         uri: String,
     },
 }
@@ -82,6 +83,19 @@ pub enum Notice {
     Recording(u64),
     /// The code's text is on the clipboard.
     Copied,
+    /// Settings were asked to pair with the device whose code (in two groups) was read.
+    Pairing(String),
+}
+
+/// The launcher id of Settings, which pairs after the person confirmed.
+pub(crate) const SETTINGS: &str = "settings";
+
+/// A pairing code as it is read aloud and typed: two groups of three.
+pub(crate) fn spaced(code: &str) -> String {
+    match (code.get(..3), code.get(3..)) {
+        (Some(a), Some(b)) if !b.is_empty() => format!("{a} {b}"),
+        _ => code.to_owned(),
+    }
 }
 
 /// Opens the camera (again).
@@ -98,6 +112,7 @@ pub(crate) struct Nodes {
     pub(crate) retry: Option<NodeId>,
     pub(crate) auto: Option<NodeId>,
     pub(crate) copy: Option<NodeId>,
+    pub(crate) pair: Option<NodeId>,
     pub(crate) note: Option<NodeId>,
     /// The gallery: its button, the newest shot in the bar, "Back to camera", the tiles.
     pub(crate) gallery: Option<NodeId>,
@@ -260,7 +275,13 @@ impl CameraApp {
                 (Mode::Photo, _) => Label::key("camera.hint.photo"),
                 (Mode::Video, _) => Label::key("camera.hint.video"),
                 (Mode::Document, _) => Label::key("camera.hint.document"),
-                (Mode::Code, Some(code)) => Label::data(&code.text),
+                (Mode::Code, Some(code)) => match code.pairing() {
+                    // never the raw address: the person reads what the other screen shows
+                    Some(join) => {
+                        Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))])
+                    }
+                    None => Label::data(&code.text),
+                },
                 (Mode::Code, None) => Label::key("camera.hint.code"),
             },
             Notice::Recording(secs) => {
@@ -268,6 +289,7 @@ impl CameraApp {
                 Label::key_with("camera.recording", &[("time", &time)])
             }
             Notice::Copied => Label::key("camera.copied"),
+            Notice::Pairing(code) => Label::key_with("camera.pair.opening", &[("code", code)]),
             Notice::Saved(name) => Label::key_with("camera.saved", &[("name", name)]),
             Notice::Page(n) => Label::key_count("camera.pages", "count", *n as i64),
             Notice::Failed => Label::key("camera.failed"),
@@ -322,7 +344,12 @@ impl CameraApp {
             (Mode::Video, true) => "camera.stop",
             (Mode::Document, _) => "camera.scan",
             (Mode::Code, _) => {
-                if self.live.code.is_some() {
+                let pairs = self.live.code.as_ref().map(|c| c.pairing().is_some());
+                if pairs == Some(true) {
+                    let pair =
+                        Button::new(Label::key("camera.pair")).variant(ButtonVariant::Primary);
+                    self.nodes.pair = Some(self.ui.add(row, pair)?);
+                } else if pairs == Some(false) {
                     let copy =
                         Button::new(Label::key("camera.copy")).variant(ButtonVariant::Primary);
                     self.nodes.copy = Some(self.ui.add(row, copy)?);

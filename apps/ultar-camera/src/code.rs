@@ -1,6 +1,7 @@
 //! QR codes in the camera's picture: where the code is and what it says.
 
 use crate::frame::Frame;
+use ultar_bus::messages::mesh::PairJoin;
 
 /// Width above which the picture is shrunk before the search (a code fills much of the picture
 /// when someone holds it up; the search is quick on a small picture).
@@ -21,6 +22,13 @@ impl Code {
         let t = self.text.trim();
         let web = t.starts_with("https://") || t.starts_with("http://");
         (web && !t.contains(char::is_whitespace)).then_some(t)
+    }
+
+    /// The pairing the code asks for, when a device of the mesh shows it to be paired (a TV
+    /// box, a desktop): `settings://mesh/pair?device=…&code=…`, read strictly. The camera only
+    /// hands it to Settings; the person confirms there before anything is paired.
+    pub fn pairing(&self) -> Option<PairJoin> {
+        PairJoin::from_link(&self.text)
     }
 }
 
@@ -61,6 +69,23 @@ mod tests {
         assert_eq!(code("WIFI:S:net;T:WPA;P:secret;;").link(), None);
         assert_eq!(code("https://a b").link(), None);
         assert_eq!(code("javascript:alert(1)").link(), None);
+    }
+
+    #[test]
+    fn only_the_mesh_pairing_address_is_a_pairing() {
+        let code = |text: &str| Code {
+            text: text.to_owned(),
+            corners: [(0.0, 0.0); 4],
+        };
+        let join = PairJoin {
+            device: "abcdefghij234567klmn".into(),
+            code: "042917".into(),
+        };
+        assert_eq!(code(&join.link()).pairing(), Some(join.clone()));
+        assert_eq!(code(&join.link()).link(), None, "not a web address");
+        assert_eq!(code("settings://users").pairing(), None);
+        assert_eq!(code("settings://mesh/pair?device=x&code=1").pairing(), None);
+        assert_eq!(code("https://ultar.code-craft.tech/").pairing(), None);
     }
 
     #[test]

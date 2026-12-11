@@ -249,6 +249,17 @@ pub fn poll_account(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     account::poll(state, ports)
 }
 
+/// A pairing the camera read from a QR code (`settings://mesh/pair?…`): it waits on the mesh
+/// page for its device and opens the dialog there; the person confirms.
+pub fn offer_pairing(state: &mut State, join: ultar_bus::messages::mesh::PairJoin) {
+    mesh::offer(state, join, std::time::Instant::now());
+}
+
+/// The waiting pairing of [`offer_pairing`] at `now`; `Some` when the page must be redrawn.
+pub fn poll_pairing(state: &mut State, now: std::time::Instant) -> Option<Outcome> {
+    mesh::poll_offer(state, now)
+}
+
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {

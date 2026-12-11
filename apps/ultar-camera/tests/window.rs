@@ -319,6 +319,43 @@ fn a_code_is_read_shown_and_copied() {
     assert_eq!(app.notice(), &Notice::Copied);
 }
 
+/// The QR code a device of the mesh shows to be paired (a TV box): the camera names it,
+/// shows the code as the other screen does and hands the pairing to Settings, where the
+/// person confirms. The raw address is neither shown nor copied.
+#[test]
+fn a_pairing_code_of_the_mesh_is_handed_to_settings() {
+    use ultar_bus::messages::mesh::PairJoin;
+    let feed = Feed::default();
+    let mut app = app(Ok(feed.clone()), Places::default());
+    act(&mut app, "camera.mode", ActionKind::Selected(3));
+    let join = PairJoin {
+        device: "abcdefghij234567klmn".into(),
+        code: "042917".into(),
+    };
+    feed.0.borrow_mut().push_back(code_jpeg(&join.link()));
+    app.poll(Instant::now()).unwrap();
+    let code = app.code().expect("the code is read").clone();
+    assert_eq!(code.pairing(), Some(join.clone()));
+    assert!(find(&mut app, "camera.copy").is_none());
+    let named = Label::key_with("camera.pair.found", &[("code", "042 917")]);
+    let tree = app.ui.a11y_tree();
+    assert!(tree.iter().any(|n| n.name == Some(named.clone())), "named");
+    assert!(
+        !tree
+            .iter()
+            .any(|n| n.name == Some(Label::data(&join.link()))),
+        "the raw address is not shown"
+    );
+    assert_eq!(app.take_wish(), None, "reading a code asks for nothing");
+    act(&mut app, "camera.pair", ActionKind::Activated);
+    let wish = Wish::Open {
+        app: "settings",
+        uri: join.link(),
+    };
+    assert_eq!(app.take_wish(), Some(wish));
+    assert_eq!(app.notice(), &Notice::Pairing("042 917".into()));
+}
+
 /// A camera whose stream a test can end (unplugged, permission taken back).
 #[derive(Clone, Default)]
 struct Ending {
