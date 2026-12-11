@@ -5,6 +5,7 @@ tv.hint = Arrows to move · OK to open · Back to go back · Home to come back h
 tv.empty = No apps yet
 tv.online = Online
 tv.offline = Offline
+tv.app.youtube = YouTube
 tv.app.browser = Browser
 tv.app.media = Media
 tv.app.images = Pictures

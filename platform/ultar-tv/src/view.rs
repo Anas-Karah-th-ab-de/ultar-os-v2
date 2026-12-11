@@ -63,8 +63,15 @@ fn header(ui: &mut Ui, page: NodeId, title: &str, status: &Status) -> Result<(),
         .cross(CrossAlign::Center)
         .gap(Space::S16);
     let top = ui.add_sized(page, top, Sizing::AUTO)?;
-    let mark = Brick::new(BrickKind::Mark { points: 48 }, Label::key("tv.brand"));
-    ui.add_sized(top, mark, Sizing::AUTO)?;
+    // the company logo of KM Code Craft (docs/BRAND.md §3), as on the box's boot screen
+    let logo = Brick::new(
+        BrickKind::Logo {
+            width: 160,
+            quiet: false,
+        },
+        Label::key("tv.brand"),
+    );
+    ui.add_sized(top, logo, Sizing::AUTO)?;
     let title =
         Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S28).weight(Weight::Semibold));
     ui.add_sized(top, title, Sizing::grow(1))?;

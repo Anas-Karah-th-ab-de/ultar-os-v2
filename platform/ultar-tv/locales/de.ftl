@@ -5,6 +5,7 @@ tv.hint = Pfeiltasten bewegen · OK öffnet · Zurück geht zurück · Home komm
 tv.empty = Noch keine Apps
 tv.online = Verbunden
 tv.offline = Nicht verbunden
+tv.app.youtube = YouTube
 tv.app.browser = Browser
 tv.app.media = Medien
 tv.app.images = Bilder

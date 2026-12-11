@@ -61,6 +61,12 @@ mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/run" "$R/tmp" "$R/data" "$R/android"
 # The box's framebuffer is the compositor's display (no DRM/KMS in Linux 3.10)
 sed -i 's|^args = \[$|args = [\n    "--fb", "/dev/fb0",|' "$R/etc/ultar/services/compositor.toml"
 grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: --fb"
+# Linux 3.10 of the box has no cgroup2 (memory/pids limits) and no Ultar kernel ("internet only"
+# barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
+# showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other
+# systems still need everything (accept_missing never counts for them).
+sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard"]/' "$R/etc/ultar/launcher.toml"
+grep -q '^accept_missing = \["net", "groups", "net-guard"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
 MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 32))

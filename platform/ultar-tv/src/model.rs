@@ -18,13 +18,32 @@ pub struct Tile {
 /// a launcher id holds no colon.
 pub const PAIR_TILE: &str = "tv:pair";
 
+/// The YouTube tile: the browser on YouTube's television page (made for the remote control's
+/// D-pad). No app of its own: a launcher id holds no colon.
+pub const YOUTUBE_TILE: &str = "tv:youtube";
+
+/// The page the YouTube tile opens in the browser.
+pub const YOUTUBE_URI: &str = "https://www.youtube.com/tv";
+
 impl Tile {
     /// The catalog key of the tile's name (`tv.app.<id>`).
     pub fn name_key(&self) -> String {
         if self.pairs() {
             return "tv.pair.tile".to_owned();
         }
+        if self.app == YOUTUBE_TILE {
+            return "tv.app.youtube".to_owned();
+        }
         format!("tv.app.{}", self.app)
+    }
+
+    /// The app and page this tile starts: YouTube is the browser on [`YOUTUBE_URI`].
+    pub fn target(&self) -> (&str, Option<&str>) {
+        if self.app == YOUTUBE_TILE {
+            ("browser", Some(YOUTUBE_URI))
+        } else {
+            (&self.app, None)
+        }
     }
 
     /// The tile that pairs the box with another device ([`PAIR_TILE`]).
@@ -84,6 +103,17 @@ pub fn tiles_for(listed: &[String]) -> Vec<Tile> {
         .into_iter()
         .filter(|t| ids.contains(&t.app))
         .collect();
+    // watching first: YouTube (in the browser) before every app, where the browser is there
+    if ids.iter().any(|id| id == "browser") {
+        tiles.insert(
+            0,
+            Tile {
+                app: YOUTUBE_TILE.to_owned(),
+                icon: IconId::Video,
+                known: true,
+            },
+        );
+    }
     let mut others: Vec<&String> = ids
         .iter()
         .filter(|id| !tiles.iter().any(|t| &t.app == *id))
@@ -181,6 +211,19 @@ mod tests {
     fn home(n: usize, cols: usize) -> Home {
         let listed: Vec<String> = (0..n).map(|i| format!("app{i:02}")).collect();
         Home::new(tiles_for(&listed), cols)
+    }
+
+    #[test]
+    fn youtube_comes_first_and_opens_the_browser_where_the_browser_is_installed() {
+        let tiles = tiles_for(&["org.ultar.files".to_owned(), "org.ultar.browser".to_owned()]);
+        let apps: Vec<&str> = tiles.iter().map(|t| t.app.as_str()).collect();
+        assert_eq!(apps, [YOUTUBE_TILE, "browser", "files"]);
+        assert_eq!(tiles[0].target(), ("browser", Some(YOUTUBE_URI)));
+        assert_eq!(tiles[0].name_key(), "tv.app.youtube");
+        assert_eq!(tiles[1].target(), ("browser", None));
+        assert!(!tiles_for(&["org.ultar.files".to_owned()])
+            .iter()
+            .any(|t| t.app == YOUTUBE_TILE));
     }
 
     #[test]

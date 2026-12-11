@@ -136,13 +136,13 @@ impl Launcher {
         }
     }
 
-    /// Starts `app` (a running one comes to the front instead).
-    fn start(&self, app: &str) -> Result<(), String> {
+    /// Starts `app`, on the page `uri` where given (a running one comes to the front instead).
+    fn start(&self, app: &str, uri: Option<&str>) -> Result<(), String> {
         let start = launcher::Start {
             app: app.to_owned(),
             role: launcher::Role::Ui,
             activation_token: None,
-            uri: None,
+            uri: uri.map(str::to_owned),
             new_window: false,
         };
         self.bus
@@ -401,7 +401,8 @@ impl Shell {
         let (Some(tile), Some(launcher)) = (self.home.focused(), self.launcher.as_ref()) else {
             return;
         };
-        let _ = launcher.start(&tile.app);
+        let (app, uri) = tile.target();
+        let _ = launcher.start(app, uri);
     }
 
     /// The home key: this window to the front, with the focus where it was.

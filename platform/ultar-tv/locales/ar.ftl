@@ -5,6 +5,7 @@ tv.hint = الأسهم للتنقل · موافق للفتح · رجوع للع�
 tv.empty = لا توجد تطبيقات بعد
 tv.online = متصل
 tv.offline = غير متصل
+tv.app.youtube = يوتيوب
 tv.app.browser = المتصفح
 tv.app.media = الوسائط
 tv.app.images = الصور
