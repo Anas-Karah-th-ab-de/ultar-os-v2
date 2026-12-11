@@ -11,7 +11,9 @@
 //! * [`map_blocks`], [`span`]: the disk blocks behind a range of bytes;
 //! * [`new_runs`]: the blocks that were added, to give them back when the file is not finished;
 //! * [`cache::BlockCache`]: the bounded cache of metadata blocks (inodes, directories) and how a
-//!   write drops what it touched.
+//!   write drops what it touched;
+//! * [`dirent`]: where a new entry fits in a directory block and where a name lies, without an
+//!   index past a block that comes broken from the disk.
 //!
 //! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
 //! without holes, so the position of a run in the file is the sum of the runs before it.
@@ -28,6 +30,9 @@ use alloc::vec::Vec;
 pub mod cache;
 #[cfg(test)]
 mod cache_tests;
+pub mod dirent;
+#[cfg(test)]
+mod dirent_tests;
 #[cfg(test)]
 mod tests;
 

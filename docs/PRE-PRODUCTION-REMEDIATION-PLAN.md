@@ -1,6 +1,6 @@
 # Pre-Production-Behebungsplan Ultar OS
 
-Stand: 10.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`; 0.2 und Phase 4 gegen `cdedb26a`; Phasen 5 und 6: Zweig `claude/project-thread-xyrk2o` auf `main` `1160dabf`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
+Stand: 11.12.2026 (Erledigt-Stand gegen `main` `a74941cb0`; 3.1 Nachtrag: Zweig `offen/prod-indizes` auf `871a2c57e`; 0.2 und Phase 4 gegen `cdedb26a`; Phasen 5 und 6: Zweig `claude/project-thread-xyrk2o` auf `main` `1160dabf`) · Grundlage: `SECURITY-AUDIT.md` (Befund-IDs) und `PRE-PRODUCTION-READINESS.md` (Kriterien)
 
 Reihenfolge nach Risiko und Abhängigkeit. Jede Aufgabe ist erst erledigt, wenn ihr Nachweis automatisiert in der CI
 läuft (Spalte „Nachweis“) und das Kriterium in `PRE-PRODUCTION-READINESS.md` auf `PASS` steht. Offene Einzelpunkte
@@ -41,7 +41,7 @@ eigener Meilenstein danach. Spalte „Stand 09.12.“ (Phasen 0–3): „erledig
 
 | # | Aufgabe | Befund | Nachweis | Wer | Stand 09.12. |
 |---|---|---|---|---|---|
-| 3.1 | Panic-Stellen auf Syscall-, Netz- und Treiberpfaden durch Fehlerrückgabe ersetzen; Ratchet „unwrap“ senken | K-07 | `ultar-check` Baseline kleiner, `sysfuzz` grün | Claude | umgesetzt 09.12., PR #54 (`unwrap` 43 → 3, `sysfuzz` in QEMU-CI); Kriterium PARTIAL: direkte Indizes `syscall.rs`/`ext4.rs`, ext4-Schreibpfade, genl/rtnl |
+| 3.1 | Panic-Stellen auf Syscall-, Netz- und Treiberpfaden durch Fehlerrückgabe ersetzen; Ratchet „unwrap“ senken | K-07 | `ultar-check` Baseline kleiner, `sysfuzz` grün | Claude | umgesetzt 09.12., PR #54 (`unwrap` 43 → 3, `sysfuzz` in QEMU-CI); Kriterium PARTIAL: genl/rtnl (Indizes `syscall.rs`/`ext4.rs` samt ext4-Schreibpfaden 11.12. durchgesehen, Zweig `offen/prod-indizes`) |
 | 3.2 | unsafe begründen und klassifizieren, zuerst `proc.rs`, `paging.rs`, `arch.rs`, `gen_xhci.rs`; Ratchet auf 0 | K-05 | `ultar-check` Baseline „unsafe“ = 0 | Claude | teilweise: Kern erledigt 09.12., PR #56 (Baseline `kernel/` 230 → 0, Klassen im Audit); außerhalb des Kerns 228 → 26 (PR #57, HAL-Hüllen, Linux-Tests); offen `ultar-wm` 20 und `llama.rs` 6 (Inhaber-Entscheidung) |
 | 3.3 | W^X ohne Ausnahmen (Trampolin, EFI-Runtime), Start ohne NX verweigern | K-04 | `sicherheit` meldet 0 W+X-Seiten; CI prüft das | Claude | erledigt 09.12., PR #53 (`w+x-seiten 0` in QEMU-CI, auch mit KPTI) |
 | 3.4 | SMEP/SMAP erzwingen (`-cpu …,+smep,+smap`), zweiter Lauf mit `ultar.kpti=an`; Verletzungstests | K-06 | `schutztest` verlangt „an“ und provoziert Verstöße | Claude | erledigt 09.12., PR #53 (QEMU-CI) |
