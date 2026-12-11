@@ -36,7 +36,7 @@ export CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc CXX_armv7_unknow
 export AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
 CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor ultar-auth ultar-desktop ultar-tv
   ultar-launcher ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd
-  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
+  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web ultar-netd"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
   "${CARGO[@]}" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
@@ -58,6 +58,8 @@ file -L "$R/sbin/ultar-init" | grep -q "ARM, EABI5" || fail "ultar-init is not a
 ln -sf sbin/ultar-init "$R/init"
 # where the ramdisk leaves Android's userdata (holder of the system image) mounted
 mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/run" "$R/tmp" "$R/data" "$R/android"
+# the shell of the USB debug bridge (adbd runs /system/bin/sh): rootsh on userdata
+mkdir -p "$R/system/bin" && ln -sf /android/ultar-tv/rootsh "$R/system/bin/sh"
 # The box's framebuffer is the compositor's display (no DRM/KMS in Linux 3.10)
 sed -i 's|^args = \[$|args = [\n    "--fb", "/dev/fb0",|' "$R/etc/ultar/services/compositor.toml"
 grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: --fb"
@@ -65,12 +67,21 @@ grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "co
 # barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
 # showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other
 # systems still need everything (accept_missing never counts for them).
-# netd configures links, addresses, routes and Wi-Fi (nl80211, the EAPOL socket): on a Linux kernel without Ultar
-# rights only root may, so it stays root there (its rights would not survive the change of user).
-grep -q '^root_on_linux' "$R/etc/ultar/services/netd.toml" || sed -i 's/^user = 826$/user = 826\nroot_on_linux = true/' "$R/etc/ultar/services/netd.toml"
-grep -q '^root_on_linux = true$' "$R/etc/ultar/services/netd.toml" || fail "netd.toml: root_on_linux"
-sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard"]/' "$R/etc/ultar/launcher.toml"
-grep -q '^accept_missing = \["net", "groups", "net-guard"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
+# On this Linux kernel there are no Ultar rights: a service that needs privileges keeps them only as root
+# (root_on_linux, and --allow-root for its hardening). The box's log of 11.12.2026: the launcher as user 805
+# saw ids, cell and net all missing (no app installed, the home screen empty); netd as 826 could configure
+# nothing. Each stays in its own bus identity (its own socket), not more on the bus.
+root_service() {
+  local f="$R/etc/ultar/services/$1.toml"
+  [ -f "$f" ] || fail "$1.toml missing"
+  grep -q '^root_on_linux = true$' "$f" || sed -i '0,/^user = .*$/s//&\nroot_on_linux = true/' "$f"
+  grep -q '"--allow-root"' "$f" || sed -i '0,/^args = \[$/s//args = [\n    "--allow-root",/' "$f"
+  grep -q '^root_on_linux = true$' "$f" && grep -q '"--allow-root"' "$f" || fail "$1.toml: root on Linux"
+}
+root_service launcher
+root_service netd
+sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard", "cell"]/' "$R/etc/ultar/launcher.toml"
+grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
 MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 32))
@@ -108,6 +119,23 @@ int main(void) {
 }
 C
 arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rkloader" "$W/rkloader.c" || fail "rkloader"
+# rootsh: the shell of the USB debug bridge (below). adbd may drop to user 2000 without Android's properties;
+# its /system/bin/sh is this program, setuid root on userdata only while ultar-tv/adb-enable exists: a root
+# busybox shell with the busybox applets in the path.
+cat >"$W/rootsh.c" <<'C'
+#include <unistd.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+  (void)argc;
+  if (setgid(0) != 0 || setuid(0) != 0) { /* not setuid: stays the caller */ }
+  setenv("PATH", "/android/ultar-tv/bin:/usr/bin:/bin:/sbin", 1);
+  setenv("HOME", "/android/ultar-tv", 1);
+  argv[0] = "sh";
+  execv("/android/ultar-tv/busybox", argv);
+  return 127;
+}
+C
+arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rootsh" "$W/rootsh.c" || fail "rootsh"
 cat >"$RD/init" <<'INIT'
 #!/bin/busybox sh
 # Ultar OS on the TV box. Root: the system partition (third from last) when it carries the Ultar file system (label
@@ -177,6 +205,30 @@ if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
     } > diag-fb.txt 2>&1
     for p in ../../proc/[0-9]*; do echo "$p $(./busybox tr "\0" " " < $p/cmdline 2>/dev/null)"; done > diag-ps.txt 2>&1
     ./busybox sync' >/dev/null 2>&1 &)
+fi
+# USB debug bridge (developer switch: ultar-tv/adb-enable on userdata, set by tools/release/tvbox-flash): Android's
+# own adbd (ultar-tv/adbd, static, copied from the box's stock recovery by the PC) on the OTG port, so the PC
+# reaches the running Ultar with "adb shell" as under Android. The gadget is the kernel's android_usb with
+# functionfs; started 20 s after the hand-over, chrooted into the Ultar root (../.. from ultar-tv).
+cp /bin/rootsh /newroot/android/ultar-tv/rootsh
+if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv/adbd ]; then
+  chown 0:0 /newroot/android/ultar-tv/rootsh; chmod 4755 /newroot/android/ultar-tv/rootsh
+  chmod 755 /newroot/android/ultar-tv/adbd
+  (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c '
+    ./busybox sleep 20
+    ./busybox mkdir -p bin && ./busybox --install -s /android/ultar-tv/bin 2>/dev/null
+    G=../../sys/class/android_usb/android0
+    ./busybox mkdir -p ../../dev/usb-ffs/adb ../../dev/pts ../../data/local/tmp
+    ./busybox grep -q " /dev/pts " ../../proc/mounts || ./busybox mount -t devpts devpts ../../dev/pts
+    ./busybox mount -t functionfs adb ../../dev/usb-ffs/adb
+    echo 0 > $G/enable; echo 2207 > $G/idVendor; echo 0006 > $G/idProduct
+    echo adb > $G/f_ffs/aliases; echo adb > $G/functions
+    echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
+    ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
+    ./busybox sleep 2; echo 1 > $G/enable
+    echo "$(./busybox cat ../../proc/uptime) adb bridge up" >> boot.log' >/dev/null 2>&1 &)
+else
+  chmod 755 /newroot/android/ultar-tv/rootsh
 fi
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
