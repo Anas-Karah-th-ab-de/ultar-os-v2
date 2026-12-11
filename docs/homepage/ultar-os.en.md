@@ -14,16 +14,19 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 
 ## Its strengths
 
-- **Its own kernel in Rust** (CI, 2026-12-09). Not Linux and not derived from it. Every `unsafe` place in the kernel
-  is justified (230 were not, now 0); kernel code is never writable and executable at once (W^X).
-- **Every app in its own cell** (CI). Its own user, its own view of the file system, its own network, a system call
-  filter. Network, folders and camera only after permission. Every system service has its own user too; only the
-  system start and the SSH service run as root (on the device, 2026-12-11).
+- **Its own kernel in Rust** (on the device and CI, 2026-12-11: runs on the Beelink with kernel protection and 24
+  drivers). Not Linux and not derived from it. Every `unsafe` place in the kernel is justified (230 were not, now 0);
+  kernel code is never writable and executable at once (W^X).
+- **Every app in its own cell** (on the device and CI: cell and rights tests passed on the Beelink). Its own user, its
+  own view of the file system, its own network, a system call filter. Network, folders and camera only after
+  permission. Every system service has its own user too; only the system start and the SSH service run as root (on the
+  device, 2026-12-11).
 - **Ubuntu programs – isolated** (CI). `.deb` packages from Ubuntu 26.04 run on the Ultar kernel, each in its own
   cell, without system rights, network off by default. Windows programs through Wine in the emulator; for Android
   apps the runtime starts, the test with a real app is still to come.
 - **Checked from the first instruction** (CI). Secure Boot with our own keys, signed loader and kernel, a system
-  checked block by block, a TPM floor against older versions (Secure Boot 45 checks, boot image 21).
+  checked block by block, a TPM floor against older versions (Secure Boot 45 checks, boot image 21). On the device so
+  far only the block-wise check (0 errors); Secure Boot is still off there.
 - **Updates that break nothing** (CI). The new system goes into the second copy (A/B), starts on trial, falls back
   automatically (A/B test with 58 checks).
 - **A helper that asks first** (lab). Local first, off by default, only allowed abilities, which it cannot widen

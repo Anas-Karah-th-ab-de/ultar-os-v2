@@ -14,16 +14,19 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 
 ## Seine Stärken
 
-- **Eigener Kern in Rust** (CI, 09.12.2026). Nicht Linux und nicht davon abgeleitet. Jede `unsafe`-Stelle im Kern
-  ist begründet (vorher 230 ohne Begründung, jetzt 0); Kern-Code ist nie zugleich beschreib- und ausführbar (W^X).
-- **Jede App in eigener Zelle** (CI). Eigener Benutzer, eigene Sicht aufs Dateisystem, eigenes Netz, Filter für
-  Systemaufrufe. Netz, Ordner und Kamera nur nach Freigabe. Auch jeder Systemdienst hat einen eigenen Benutzer; als root
-  laufen nur Systemstart und SSH-Dienst (am Gerät belegt, 11.12.2026).
+- **Eigener Kern in Rust** (am Gerät und CI, 11.12.2026: läuft am Beelink mit Kern-Schutz und 24 Treibern). Nicht
+  Linux und nicht davon abgeleitet. Jede `unsafe`-Stelle im Kern ist begründet (vorher 230 ohne Begründung, jetzt 0);
+  Kern-Code ist nie zugleich beschreib- und ausführbar (W^X).
+- **Jede App in eigener Zelle** (am Gerät und CI: Zellen- und Rechtetests am Beelink bestanden). Eigener Benutzer,
+  eigene Sicht aufs Dateisystem, eigenes Netz, Filter für Systemaufrufe. Netz, Ordner und Kamera nur nach Freigabe.
+  Auch jeder Systemdienst hat einen eigenen Benutzer; als root laufen nur Systemstart und SSH-Dienst (am Gerät belegt,
+  11.12.2026).
 - **Programme aus Ubuntu – abgeschottet** (CI). `.deb`-Pakete aus Ubuntu 26.04 laufen auf dem Ultar-Kern, jedes in
   eigener Zelle, ohne Systemrechte, Netz standardmäßig aus. Windows-Programme über Wine im Emulator; für
   Android-Apps startet die Laufzeit, der Test mit einer echten App steht noch aus.
 - **Geprüft ab dem ersten Befehl** (CI). Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, blockweise
-  geprüftes System, TPM-Untergrenze gegen ältere Fassungen (Secure Boot 45 Prüfungen, Startabbild 21).
+  geprüftes System, TPM-Untergrenze gegen ältere Fassungen (Secure Boot 45 Prüfungen, Startabbild 21). Am Gerät bisher
+  nur die blockweise Prüfung (0 Fehler); Secure Boot ist dort noch aus.
 - **Updates, die nichts kaputt machen** (CI). Neues System in die zweite Kopie (A/B), Start zur Probe, automatischer
   Rückfall (A/B-Test mit 58 Prüfungen).
 - **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten, die er
