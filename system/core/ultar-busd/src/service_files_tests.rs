@@ -387,6 +387,22 @@ fn the_sum_of_the_connection_bounds_fits_the_limits() {
     let total = budget::with_reserve(needs);
     let pids: usize = bus.cgroup["pids.max"].parse().unwrap();
     assert!(total.threads <= pids, "{total:?} > pids.max {pids}");
+    // Room for eight more sockets of four connections each: the next services, and the six
+    // sockets the services test adds (`dienstetest`; HW-3 C8, 11.12.2026: the broker refused to
+    // start with them, `descriptors 1055 > 1024`).
+    let mut more = builder;
+    for n in 0..8 {
+        let auth = std::sync::Arc::new(ultar_bus::FixedIdentity::new(id("x")));
+        let access = ultar_bus::SocketAccess {
+            connections: Some(4),
+            ..parsed.listeners[0].access
+        };
+        more = more.listen_with_access(std::path::Path::new(&format!("/x/{n}.sock")), auth, access);
+    }
+    let room = more.needs();
+    assert_eq!(budget::check(room), Ok(()), "{room:?}");
+    let room = budget::with_reserve(room);
+    assert!(room.threads <= pids, "{room:?} > pids.max {pids}");
     // The administrator's socket has a bound of its own.
     let admin = parsed
         .listeners

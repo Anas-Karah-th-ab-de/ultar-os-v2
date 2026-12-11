@@ -9,7 +9,11 @@
 #   3. tools, the OVMF firmware, KVM (/dev/kvm readable and writable for the runner's user), passwordless
 #      sudo where the tests need it (NEED_SUDO=1: the Linux area via mmdebstrap, the LUKS test via
 #      cryptsetup), free disk space.
-# Usage: [NEED_SUDO=1] tools/kern-test/runner-prep.sh PACKAGE...
+# Usage: [NEED_SUDO=1] tools/kern-test/runner-prep.sh [PACKAGE...]
+#   Without packages: the list of the kernel job (ci.sh with every part: Secure Boot needs virt-fw-vars
+#   and swtpm, the token check softhsm2 and opensc) – also what the device check list A3 runs. Before
+#   11.12.2026 no list meant no package checked: "all 0 packages present", then ci.sh stopped at
+#   SECUREBOOT with "tool missing: virt-fw-vars" (device report HW-3 C1/C15).
 # Exit 1 with one "::error::" line per problem; the job then stops before the tests.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -40,6 +44,12 @@ if [ "${used_gb:-0}" -gt "$limit_gb" ]; then
 fi
 
 # 2. packages: only what is missing
+KERN_PAKETE="rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl"
+if [ "$#" -eq 0 ]; then
+  # shellcheck disable=SC2086 # the list is words
+  set -- $KERN_PAKETE
+  echo "prep: no packages named - the kernel job's list ($# packages)"
+fi
 missing=()
 for p in "$@"; do
   dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")

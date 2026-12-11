@@ -30,8 +30,13 @@ pub const RESERVE_DESCRIPTORS: usize = 32;
 /// Threads besides the gates and connections: main, work, signal and
 /// logger threads, with room.
 pub const RESERVE_THREADS: usize = 16;
-/// Descriptor limit of the broker.
-pub const OPEN_FILES: u64 = 1024;
+/// Descriptor limit of the broker. Each socket costs its connection bound plus
+/// `max_handshakes` + 1 descriptors even while idle: with 42 sockets (App-Welle 4,
+/// 11.12.2026) the shipped file needed 929 of the former 1024, and the six extra
+/// sockets of the services test (`dienstetest`) made the broker refuse to start
+/// (`descriptors 1055 > 1024`, device report HW-3 C8). Descriptors are cheap; the
+/// memory bound is the group's `memory.max`, the per-socket bounds stay as they are.
+pub const OPEN_FILES: u64 = 4096;
 /// Thread limit of the broker (`RLIMIT_NPROC`; the service file's
 /// `pids.max` must be at least as large).
 pub const PROCESSES: u64 = 1024;
@@ -117,19 +122,19 @@ mod tests {
     #[test]
     fn a_configuration_beyond_the_limits_is_refused() {
         let too_many = Needs {
-            descriptors: 1000,
+            descriptors: 4072,
             threads: 10,
         };
         let shortfall = check(too_many).unwrap_err();
         assert_eq!(shortfall.what, "descriptors");
-        assert_eq!(shortfall.to_string(), "descriptors 1032 > 1024");
+        assert_eq!(shortfall.to_string(), "descriptors 4104 > 4096");
         let threads = Needs {
             descriptors: 10,
             threads: 1009,
         };
         assert_eq!(check(threads).unwrap_err().what, "threads");
         assert!(check(Needs {
-            descriptors: 992,
+            descriptors: 4064,
             threads: 1008
         })
         .is_ok());

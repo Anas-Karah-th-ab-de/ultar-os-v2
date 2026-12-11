@@ -69,15 +69,18 @@ fn a_descriptor_that_was_not_passed_stops_the_start() {
 #[test]
 fn bounds_beyond_the_broker_limits_stop_the_start() {
     let dir = temp_dir("too-many");
-    let output = busd()
-        .arg("--listen")
-        .arg(format!("{}=app.a", dir.join("a.sock").display()))
-        .args(["--max-connections", "600"])
-        .arg("--listen")
-        .arg(format!("{}=app.b", dir.join("b.sock").display()))
-        .args(["--max-connections", "600", "--allow-all"])
-        .output()
-        .unwrap();
+    // four sockets of 1000 (the most one socket may have): 4 x (1000 + 16 + 1) + 32 > 4096
+    let mut command = busd();
+    for name in ["a", "b", "c", "d"] {
+        command
+            .arg("--listen")
+            .arg(format!(
+                "{}=app.{name}",
+                dir.join(format!("{name}.sock")).display()
+            ))
+            .args(["--max-connections", "1000"]);
+    }
+    let output = command.arg("--allow-all").output().unwrap();
     assert_eq!(output.status.code(), Some(exit::FAILURE));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(

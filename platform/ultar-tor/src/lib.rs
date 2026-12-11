@@ -27,6 +27,7 @@ mod unix;
 use arti_client::config::TorClientConfigBuilder;
 use arti_client::{IsolationToken, StreamPrefs, TorClient};
 use std::collections::HashMap;
+use std::io::Write as _;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -185,12 +186,16 @@ async fn run(
     let ready = tx.subscribe();
     let boot = client.clone();
     tokio::spawn(async move {
+        // one line on standard error either way: the app's log (`ulog query --service app-<id>`)
+        // is then the evidence that Tor runs (device check list T1; before, success left no line)
         match TorClient::create_bootstrapped(config).await {
             Ok(c) => {
                 *boot.lock().unwrap_or_else(PoisonError::into_inner) = Some(c);
                 let _ = tx.send(State::Ready);
+                let _ = writeln!(std::io::stderr(), "ultar-tor: bootstrapped");
             }
             Err(e) => {
+                let _ = writeln!(std::io::stderr(), "ultar-tor: bootstrap failed: {e}");
                 let _ = tx.send(State::Failed(e.to_string()));
             }
         }

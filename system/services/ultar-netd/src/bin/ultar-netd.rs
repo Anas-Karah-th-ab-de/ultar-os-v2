@@ -19,8 +19,10 @@ use ultar_svckit::msg::Msg;
 use ultar_vpnd::VpnService;
 
 fn main() -> ExitCode {
-    // Joining networks configures addresses and routes: the network right.
-    let rights = Some(RightSet::of(&[Right::NetAdmin]));
+    // Joining networks configures addresses and routes: the network right. The clock from the
+    // network (`time.rs`, datetime.automatic) needs set_time; the service file keeps both, and
+    // dropping set_time here left the clock unset (services test, HW-3 C8, 11.12.2026).
+    let rights = Some(RightSet::of(&[Right::NetAdmin, Right::SetTime]));
     ultar_svckit::main_pair(
         "ultar-netd",
         &["state", "root", "run", "probe"],
