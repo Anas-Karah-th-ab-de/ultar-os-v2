@@ -73,12 +73,12 @@ pub trait WifiDriver: Send {
     /// Next event (no wait).
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError>;
     /// Descriptor to wait on.
+    fn fd(&self) -> Option<BorrowedFd<'_>>;
     /// A second descriptor to wait on: the EAPOL socket of a kernel without the control port
     /// over nl80211 (Linux before 4.17), while one is open.
     fn eapol_fd(&self) -> Option<BorrowedFd<'_>> {
         None
     }
-    fn fd(&self) -> Option<BorrowedFd<'_>>;
 }
 
 impl WifiDriver for Nl80211 {
