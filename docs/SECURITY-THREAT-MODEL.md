@@ -49,7 +49,7 @@ bestätigt eine schädliche Aktion.
 ## 6. Entwickler-Zugang (`ultar-sshd`)
 
 Stand 10.12.2026 (Behebungsplan 5.1, SECURITY-AUDIT S-03, Zweig `claude/project-thread-xyrk2o`; QEMU-Beleg `ssh-e2e.sh`
-mit der CI ausstehend), Einzelheiten: `integration/ssh.md`.
+`SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026), Einzelheiten: `integration/ssh.md`.
 
 | | |
 |---|---|
