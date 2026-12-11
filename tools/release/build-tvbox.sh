@@ -65,12 +65,21 @@ grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "co
 # barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
 # showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other
 # systems still need everything (accept_missing never counts for them).
-# netd configures links, addresses, routes and Wi-Fi (nl80211, the EAPOL socket): on a Linux kernel without Ultar
-# rights only root may, so it stays root there (its rights would not survive the change of user).
-grep -q '^root_on_linux' "$R/etc/ultar/services/netd.toml" || sed -i 's/^user = 826$/user = 826\nroot_on_linux = true/' "$R/etc/ultar/services/netd.toml"
-grep -q '^root_on_linux = true$' "$R/etc/ultar/services/netd.toml" || fail "netd.toml: root_on_linux"
-sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard"]/' "$R/etc/ultar/launcher.toml"
-grep -q '^accept_missing = \["net", "groups", "net-guard"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
+# On this Linux kernel there are no Ultar rights: a service that needs privileges keeps them only as root
+# (root_on_linux, and --allow-root for its hardening). The box's log of 11.12.2026: the launcher as user 805
+# saw ids, cell and net all missing (no app installed, the home screen empty); netd as 826 could configure
+# nothing. Each stays in its own bus identity (its own socket), not more on the bus.
+root_service() {
+  local f="$R/etc/ultar/services/$1.toml"
+  [ -f "$f" ] || fail "$1.toml missing"
+  grep -q '^root_on_linux = true$' "$f" || sed -i '0,/^user = .*$/s//&\nroot_on_linux = true/' "$f"
+  grep -q '"--allow-root"' "$f" || sed -i '0,/^args = \[$/s//args = [\n    "--allow-root",/' "$f"
+  grep -q '^root_on_linux = true$' "$f" && grep -q '"--allow-root"' "$f" || fail "$1.toml: root on Linux"
+}
+root_service launcher
+root_service netd
+sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard", "cell"]/' "$R/etc/ultar/launcher.toml"
+grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
 MIB=$(($(du -sm "$R" | cut -f1) * 13 / 10 + 32))
