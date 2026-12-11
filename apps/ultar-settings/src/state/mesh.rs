@@ -1,6 +1,7 @@
 //! State of the page Settings › Mesh.
 
-use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, Peer};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, PairJoin, Peer};
 use ultar_bus::Text;
 
 /// The grants of a paired device in the order of the board *MeshDevice*.
@@ -24,6 +25,9 @@ pub fn end_to_end(peer: &Peer) -> bool {
     peer.paired && peer.reachable
 }
 
+/// How long a pairing read from a QR code waits for its device: as long as a code is valid.
+pub const OFFER_WAIT: Duration = Duration::from_secs(300);
+
 /// What the page knows.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MeshView {
@@ -37,6 +41,11 @@ pub struct MeshView {
     pub code: Option<PairCode>,
     /// The nearby device whose code is being typed.
     pub join: Option<String>,
+    /// A pairing the camera read from a QR code (`settings://mesh/pair?…`) and since when it
+    /// waits for its device to come in reach. Nothing is paired by it: it opens the dialog.
+    pub offer: Option<(PairJoin, Instant)>,
+    /// The code of the open join dialog when it came from a QR code (the field starts with it).
+    pub scanned: Option<String>,
     /// The folder for received files as a `files://` place, empty for the downloads
     /// (`None`: this device's mesh offers no choice).
     pub inbox: Option<String>,

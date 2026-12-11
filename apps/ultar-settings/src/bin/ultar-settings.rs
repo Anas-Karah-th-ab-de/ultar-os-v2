@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
+use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_settings::areas::{index_of, AREAS, HOME};
@@ -43,6 +44,8 @@ struct Options {
     area: usize,
     catalogs: Option<PathBuf>,
     documents: Option<PathBuf>,
+    /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
+    pair: Option<PairJoin>,
 }
 
 /// The page a `settings://<area>[/…]` URI names (an unknown area: none).
@@ -66,6 +69,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             .unwrap_or(0),
         catalogs: env("ULTAR_CATALOGS"),
         documents: env("ULTAR_DOCUMENTS"),
+        pair: std::env::var("ULTAR_OPEN_URI")
+            .ok()
+            .and_then(|uri| PairJoin::from_link(&uri)),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -148,6 +154,9 @@ fn run(o: Options) -> Result<(), AppError> {
     )?;
     if !o.light {
         app.apply_stored_theme();
+    }
+    if let Some(join) = o.pair.clone() {
+        app.offer_pairing(join)?;
     }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.

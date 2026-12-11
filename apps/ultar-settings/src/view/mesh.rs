@@ -104,6 +104,21 @@ fn near(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
+/// A pairing read from a QR code waits for its device (or for the mesh to be switched on).
+fn waiting(cx: &mut Cx<'_>, content: NodeId, enabled: bool) -> Result<(), UiError> {
+    if cx.state.status.mesh.offer.is_none() {
+        return Ok(());
+    }
+    let key = if enabled {
+        "app.settings.mesh.scan.waiting"
+    } else {
+        "app.settings.mesh.scan.off"
+    };
+    cx.ui
+        .add(content, InfoBar::new(Tone::Info, k(key)))
+        .map(|_| ())
+}
+
 /// The page.
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     title(cx, content, k("app.settings.area.mesh"))?;
@@ -117,6 +132,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let row = cx.ui.add(card, row)?;
     let switch = Switch::new(k("app.settings.area.mesh"), mesh.enabled);
     cx.act(row, switch, Act::MeshToggle)?;
+    waiting(cx, content, mesh.enabled)?;
     if !mesh.enabled {
         return muted(cx.ui, content, k("app.settings.mesh.off")).map(|_| ());
     }

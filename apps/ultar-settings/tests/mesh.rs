@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::mesh::{DeviceKind, Grant, MeshState, Peer};
+use ultar_bus::messages::mesh::{DeviceKind, Grant, MeshState, PairJoin, Peer};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
@@ -485,4 +485,86 @@ fn the_device_cards_look_as_designed() {
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+fn scanned(device: &str) -> PairJoin {
+    PairJoin {
+        device: device.into(),
+        code: FAKE_CODE.into(),
+    }
+}
+
+fn joins(world: &Shared) -> usize {
+    let lines = log(world);
+    lines
+        .iter()
+        .filter(|l| l.starts_with("mesh.pair_join"))
+        .count()
+}
+
+/// The camera read a pairing QR code (a TV box shows one): Settings opens the dialog for
+/// exactly that device with the code in the field. Nothing is paired until the person
+/// confirms, and cancelling pairs nothing.
+#[test]
+fn a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms() {
+    let (world, mut app) = open(Lang::De, Some(mesh(true)));
+    app.offer_pairing(scanned("board-id")).unwrap();
+    let purpose = |app: &App| app.state.dialog.as_ref().map(|d| d.purpose);
+    assert_eq!(purpose(&app), Some(DialogPurpose::MeshPairJoin));
+    let text = shown(&app);
+    assert!(text.contains("app.settings.mesh.scan.text"), "{text}");
+    let field = app.view.dialog_fields[0];
+    assert_eq!(app.ui.text(field).ok(), Some(FAKE_CODE));
+    assert_eq!(joins(&world), 0, "reading a code pairs nothing");
+
+    press(&mut app, Act::DialogCancel);
+    assert_eq!(purpose(&app), None);
+    app.poll().unwrap();
+    assert_eq!(purpose(&app), None, "a cancelled code does not come back");
+    assert_eq!(joins(&world), 0);
+
+    app.offer_pairing(scanned("board-id")).unwrap();
+    press(&mut app, Act::DialogOk);
+    assert_eq!(last(&world), "mesh.pair_join board-id");
+    assert!(app.state.dialog.is_none());
+    assert!(app.view.node(Act::MeshDevice(1)).is_some(), "now paired");
+    // a code typed for another device afterwards starts with an empty field
+    assert_eq!(app.state.status.mesh.scanned, None);
+}
+
+/// The device of a scanned code is not in reach yet, or the mesh is off: the page says what
+/// it waits for, and the dialog opens by itself once the device is there. A code for a
+/// device that never comes is dropped; one for a device already paired pairs nothing.
+#[test]
+fn a_scanned_code_waits_for_its_device_and_ends_by_itself() {
+    let (world, mut app) = open(Lang::Ar, Some(mesh(false)));
+    app.offer_pairing(scanned("tvbox2345tvbox2345tv")).unwrap();
+    assert!(shown(&app).contains("app.settings.mesh.scan.off"));
+    press(&mut app, Act::MeshToggle);
+    assert!(shown(&app).contains("app.settings.mesh.scan.waiting"));
+    assert!(app.state.dialog.is_none());
+    if let Some(m) = world.borrow_mut().system.mesh.state.as_mut() {
+        let tv = peer("tvbox2345tvbox2345tv", "Ultar TV", DeviceKind::Tv, false);
+        m.peers.push(tv);
+    }
+    app.poll().unwrap();
+    let purpose = app.state.dialog.as_ref().map(|d| d.purpose);
+    assert_eq!(purpose, Some(DialogPurpose::MeshPairJoin));
+    assert!(shown(&app).contains("Ultar TV"));
+    assert!(!shown(&app).contains("app.settings.mesh.scan.waiting"));
+    press(&mut app, Act::DialogCancel);
+
+    // already paired: nothing to ask
+    app.offer_pairing(scanned("phone-id")).unwrap();
+    assert!(app.state.dialog.is_none());
+    assert_eq!(app.state.status.mesh.offer, None);
+
+    // never in reach: the wait ends after the time a code is valid
+    app.offer_pairing(scanned("gone2345gone2345gone")).unwrap();
+    let wait = ultar_settings::state::mesh::OFFER_WAIT + std::time::Duration::from_secs(1);
+    let late = std::time::Instant::now() + wait;
+    let out = ultar_settings::update::poll_pairing(&mut app.state, late);
+    assert!(out.is_some_and(|o| o.toast.is_some()));
+    assert_eq!(app.state.status.mesh.offer, None);
+    assert_eq!(joins(&world), 0);
 }

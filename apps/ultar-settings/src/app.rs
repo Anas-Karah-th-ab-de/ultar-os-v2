@@ -87,6 +87,21 @@ impl App {
         Ok(app)
     }
 
+    /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
+    /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
+    pub fn offer_pairing(
+        &mut self,
+        join: ultar_bus::messages::mesh::PairJoin,
+    ) -> Result<(), AppError> {
+        update::offer_pairing(&mut self.state, join);
+        let out =
+            update::poll_pairing(&mut self.state, std::time::Instant::now()).unwrap_or(Outcome {
+                rebuild: true,
+                ..Outcome::default()
+            });
+        self.apply(out)
+    }
+
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).
     fn read_effective(&mut self) {
         if let Ok(Some(value)) = self.ports.settings.get(keys::THEME_EFFECTIVE) {
@@ -289,6 +304,9 @@ impl App {
         );
         self.follow_settings()?;
         update::load_page_light(&mut self.state, &mut self.ports);
+        if let Some(out) = update::poll_pairing(&mut self.state, std::time::Instant::now()) {
+            self.apply(out)?;
+        }
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
