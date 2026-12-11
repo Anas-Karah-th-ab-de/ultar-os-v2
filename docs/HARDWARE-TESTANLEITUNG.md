@@ -247,14 +247,14 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 
 ## K – WLAN BE200 (G1)
 
-Ablauf nach `integration/wlan.md` „Datenpfad am Gerät“ und `/mnt/project-files/hw-test/WLAN-DATENPFAD-PRUEFUNG.md`.
+Ablauf nach `integration/wlan.md`, Abschnitt „Datenpfad am Gerät“.
 Das Kabel bleibt für SSH gesteckt. Kennwort nur als Umgebungsvariable oder als Datei 0600, die `pruefung.sh` sofort
 löscht.
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
 | K1 | Agent | Labor+ | in `pruefung.sh`: `WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech`; danach `cat /sys/kernel/ultar/wlan /sys/class/net/wlan0/ultar_ipv4` | `state connected`, `mode 802.11ac` 80 MHz (5 GHz), im Verlauf `power: always awake`; `address=192.168.100.…/24` | 4.3a, 4.3c |
-| K2 | Agent | Labor | als 851: `cat /sys/class/net/wlan0/ultar_ipv4` (vorher), auf G2 `ip route get <ULTAR>`, `tcpdump -eni <if> arp`, `ip neigh flush dev <if>`, `arping -c 3 -I <if> <ULTAR>`, `ssh -o ConnectTimeout=10 -p 2222 <ULTAR> true`; danach erneut lesen | Deutung nach der Tabelle in `WLAN-DATENPFAD-PRUEFUNG.md` Schritt 2; Ziel: `arp_requests_for_me` +3, `arp_replies_sent` +3, `tcpdump` zeigt `Reply <ULTAR> is-at …`, ssh über WLAN verbindet | 4.3l |
+| K2 | Agent | Labor | als 851: `cat /sys/class/net/wlan0/ultar_ipv4` (vorher), auf G2 `ip route get <ULTAR>`, `tcpdump -eni <if> arp`, `ip neigh flush dev <if>`, `arping -c 3 -I <if> <ULTAR>`, `ssh -o ConnectTimeout=10 -p 2222 <ULTAR> true`; danach erneut lesen | Deutung nach `integration/wlan.md` „Datenpfad am Gerät“ Schritt 3; Ziel: `arp_requests_for_me` +3, `arp_replies_sent` +3, `tcpdump` zeigt `Reply <ULTAR> is-at …`, ssh über WLAN verbindet | 4.3l |
 | K3 | Agent | Labor | Download 1 GiB und Senden 256 MiB wie J3, diesmal über `wlan0` (Ziel-Adresse von G2 im WLAN) | MB/s notiert (zuletzt 9,1/9,0 MB/s, Grenze der Strecke) | 8.3 |
 | K4 | Agent | Labor+ | in `pruefung.sh` als root: `ping -c 20 192.168.100.1`; `ping -c 20 1.1.1.1` | 0 % Verlust | 4.3j |
 | K5 | Agent | Labor | `cat /sys/kernel/ultar/wlan` nach K3 | `inflight` klein, `tx refused` steigt nicht mit `tx queue full`, `aggregated` > 0, `bad index 0`, `rx sessions ≥ 1 accepted ≥ 1`, `replayed` ~0 | 4.3d |
