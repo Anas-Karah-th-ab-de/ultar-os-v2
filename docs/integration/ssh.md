@@ -57,7 +57,8 @@ Schlüssel, nur wenn er eingeschaltet ist.
   **Was ein Entwickler über SSH nicht mehr kann:** Treiber laden, die Kernpartition schreiben (`kern-schreiben`;
   `s3dev.sh` geht deshalb nicht mehr), neu starten, die Brandmauer ändern, Dienst- oder root-Dateien schreiben, die
   Schlüsselliste ändern, fremde Prozesse signalisieren. Root-Schritte gehen nur an der Gerätekonsole. Die
-  Hardware-Testanleitung führt nichts über SSH aus.
+  Hardware-Testanleitung liest über SSH nur (Sitzung 851) und führt Root-Schritte über einen Laborkern oder die
+  Gerätekonsole aus (Prüfwege „Labor+“ und „Konsole“).
   Der Dienst steht weiter mit Bedingung und Grund in der Liste der vom Kern gestarteten Programme
   (`system/core/ultar-init/tests/kernel_started.rs`).
 - **Installationsabbild** (`tools/vm/make-vmware.sh`, Desktop): enthält `ultar-sshd` seit 0.9. Der Kern startet es

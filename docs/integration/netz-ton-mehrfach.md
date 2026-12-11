@@ -1,6 +1,6 @@
 # Mehrere Netzkarten und Tonausgaben
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
+Stand: 11.12.2026 · geprüft gegen `main` 5f25456e · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
 
 ## Zweck
 
@@ -29,6 +29,9 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 
 ## Verhalten und Grenzen
 
+* Verbindungszustand: eine Karte gilt nur als getrennt, wenn ihr Treiber das sagt – eine belegte WLAN-Karte oder
+  eine unbeantwortete Frage an die E610-Firmware behält den letzten Stand (4.3m). Verliert eine Karte die Verbindung,
+  fallen ihre Wege aus der Tabelle; Pakete ihrer Verbindungen nehmen dann die Standardroute einer anderen Karte.
 * N3: die Regel kennt „getaktet“, Energiesparen, Datenlimit, Roaming und einen festen Wert des Nutzers, aber die
   Quellen dafür sind nicht an `ultar-settingsd` angebunden (`service.rs` setzt `metered: false` fest). Die
   Internet-Rate wird nicht gemessen (nur erreichbar / nicht erreichbar). Mehrere WLAN-Karten im Dienst: nicht gebaut.
@@ -43,7 +46,9 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 ## Prüfung
 
 * QEMU: `tools/kern-test/netz-zwei.sh` (zwei Karten in zwei Netzen: beide Netze gleichzeitig, Metrik und gezogenes
-  Kabel verschieben den Standardweg, Metrik setzen und „auto“ zurück); `netz-e2e.sh` (vier Kartentypen),
+  Kabel verschieben den Standardweg, Metrik setzen und „auto“ zurück); `zwei-netze-tap.sh` (Linux als Router und
+  Gegenstelle über tap: zwei Netze oder ein gemeinsames, Verbindungen direkt und über den Router, 11.12.2026 grün);
+  `netz-e2e.sh` (vier Kartentypen),
   `zell-netz-e2e.sh`; `usb-ton-e2e.sh` (USB-Tonkarten).
 * Linux: Unit-Tests zu N3 (`metric.rs`) und T1 (Tonserver mit zwei Karten).
 * Gerät (Beelink, 02.12.2026, `docs/TREIBER-STAND.md` B1): USB-Headset spielt und nimmt auf, Kamera- und reines
@@ -58,3 +63,4 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * siehe OFFEN-PLAN 8.2c – Ton T2 und folgende.
 * siehe OFFEN-PLAN 4.1a/4.1b – Mikrofonwahl speichern, USB-Audio-Klasse 2.0.
 * siehe OFFEN-PLAN 1.2b – zwei Netze und Ton-Ausgabe am Gerät prüfen.
+* siehe OFFEN-PLAN 4.3m – Kabel und WLAN zugleich am Gerät (SSH gestört).

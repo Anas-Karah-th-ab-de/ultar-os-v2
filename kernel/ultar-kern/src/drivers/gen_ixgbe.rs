@@ -530,8 +530,8 @@ impl Nic {
         let now = crate::arch::uptime_ms();
         let asked = self.link_asked.load(Relaxed);
         if asked == 0 || now.saturating_sub(asked) >= 2000 {
-            let (up, mbit) = e610_link(self.mmio).unwrap_or((false, 0));
-            self.link_cache.store(u32::from(up) << 31 | mbit, Relaxed);
+            // keine Antwort der Firmware (belegt, zu spät) ist kein gezogenes Kabel: die letzte bleibt (4.3m)
+            self.link_cache.store(e610_link(self.mmio).map_or(self.link_cache.load(Relaxed), |(up, mbit)| u32::from(up) << 31 | mbit), Relaxed);
             self.link_asked.store(now.max(1), Relaxed);
         }
         let v = self.link_cache.load(Relaxed);
