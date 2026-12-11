@@ -61,8 +61,12 @@ mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/run" "$R/tmp" "$R/data" "$R/android"
 # the shell of the USB debug bridge (adbd runs /system/bin/sh): rootsh on userdata
 mkdir -p "$R/system/bin" && ln -sf /android/ultar-tv/rootsh "$R/system/bin/sh"
 # The box's framebuffer is the compositor's display (no DRM/KMS in Linux 3.10)
-sed -i 's|^args = \[$|args = [\n    "--fb", "/dev/fb0",|' "$R/etc/ultar/services/compositor.toml"
+sed -i 's|^args = \[$|args = [\n    "--fb", "/dev/fb0",\n    "--allow-virtual-input", "ultar-tv-remote",|' "$R/etc/ultar/services/compositor.toml"
 grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: --fb"
+# the virtual remote of the USB door (tvkey, made by root only: /dev/uinput is 0600) reaches the compositor
+grep -q '"ultar-tv-remote"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: tv remote"
+sed -i 's/^virtual_allowed = \[\]$/virtual_allowed = ["ultar-tv-remote"]/' "$R/etc/ultar/devd-seat.toml"
+grep -q '^virtual_allowed = \["ultar-tv-remote"\]$' "$R/etc/ultar/devd-seat.toml" || fail "devd-seat.toml: tv remote"
 # Linux 3.10 of the box has no cgroup2 (memory/pids limits) and no Ultar kernel ("internet only"
 # barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
 # showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other
@@ -136,6 +140,8 @@ int main(int argc, char **argv) {
 }
 C
 arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rootsh" "$W/rootsh.c" || fail "rootsh"
+# tvkey: a virtual remote control (uinput "ultar-tv-remote") for tests from the PC over the USB door
+arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/tvkey" tools/release/tvbox-tvkey.c || fail "tvkey"
 cat >"$RD/init" <<'INIT'
 #!/bin/busybox sh
 # Ultar OS on the TV box. Root: the system partition (third from last) when it carries the Ultar file system (label
@@ -211,6 +217,7 @@ fi
 # reaches the running Ultar with "adb shell" as under Android. The gadget is the kernel's android_usb with
 # functionfs; started 20 s after the hand-over, chrooted into the Ultar root (../.. from ultar-tv).
 cp /bin/rootsh /newroot/android/ultar-tv/rootsh
+cp /bin/tvkey /newroot/android/ultar-tv/tvkey
 if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv/adbd ]; then
   chown 0:0 /newroot/android/ultar-tv/rootsh; chmod 4755 /newroot/android/ultar-tv/rootsh
   chmod 755 /newroot/android/ultar-tv/adbd
@@ -235,6 +242,9 @@ if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv
       echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
     fi
     ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
+    # The serial port of the gadget (function acm, "Ultar OS" 1209:0001) is the USB door of ultar-init (src/diag.rs
+    # cmd_server): commands through /system/bin/sh = rootsh. PC side: tools/release/tvbox-serial.ps1.
+    # (no apostrophe in this single-quoted block: one ended it and the ramdisk died, kernel panic, 11.12.2026)
     ./busybox sleep 2; [ "$E" != 1 ] && echo 1 > $G/enable
     ./busybox sleep 3; ./busybox cat $G/state $G/functions $G/enable >&2; ./busybox ls -l ../../dev/usb-ffs/adb >&2
     ./busybox dmesg | ./busybox tail -30 >&2
@@ -247,6 +257,8 @@ mount --move /dev /newroot/dev
 exec switch_root /newroot /sbin/ultar-init
 INIT
 chmod 755 "$RD/init"
+# a shell error in the ramdisk ends init and panics the kernel: checked here
+sh -n "$RD/init" || fail "ramdisk init: shell syntax"
 (cd "$RD" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet | gzip -9n) >"$W/ramdisk.cpio.gz"
 python3 - "$W/ramdisk.cpio.gz" "$W/recovery-ultar.img" <<'KRNL'
 # Rockchip legacy image: "KRNL", length, data, CRC (polynomial 0x04c10db7, not reflected, start 0)
