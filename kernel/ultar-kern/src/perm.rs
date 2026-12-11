@@ -184,10 +184,13 @@ pub fn store(path: &str, attr: Attr) {
 }
 
 /// The directories every program expects: `/tmp` (anyone may add entries, the sticky bit protects
-/// them from others) and `/run` (root only). Kept in memory unless the disk already has them.
+/// them from others) and `/run` (root only). Their entries always live in memory (`fs::ext4_target`
+/// never writes below them), so their mode is the kernel's even where the disk has the directory:
+/// a disk's `mkdir`-made `0755` `/tmp` closed it to every user but root (SSH sessions as 851: scp
+/// to `/tmp` refused).
 pub fn standard_dirs() {
     for (dir, mode) in [("/tmp", 0o1777), ("/run", 0o755)] {
-        if fs::stat(dir).is_none() && tmpfs::store(&alloc::format!("{dir}/"), alloc::sync::Arc::new(alloc::vec::Vec::new())) {
+        if fs::stat(dir).is_some() || tmpfs::store(&alloc::format!("{dir}/"), alloc::sync::Arc::new(alloc::vec::Vec::new())) {
             store(dir, Attr { mode: S_IFDIR | mode, uid: 0, gid: 0 });
         }
     }

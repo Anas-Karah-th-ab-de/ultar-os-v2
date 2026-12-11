@@ -94,24 +94,25 @@ fi
 # c) scp 1 MiB up and back, sha256 equal
 head -c 1048576 /dev/urandom > "$WORK/up.bin"
 scp_ok=0
-if "${SCP[@]}" "$WORK/up.bin" root@127.0.0.1:/tmp/ssh-e2e-up.bin 2>/dev/null && \
-   "${SCP[@]}" root@127.0.0.1:/tmp/ssh-e2e-up.bin "$WORK/down.bin" 2>/dev/null; then
+# (into /tmp as user 851: the kernel's /tmp is 1777 even where the disk has a mkdir-made 0755 /tmp)
+if "${SCP[@]}" "$WORK/up.bin" root@127.0.0.1:/tmp/ssh-e2e-up.bin 2>"$WORK/scp.err" && \
+   "${SCP[@]}" root@127.0.0.1:/tmp/ssh-e2e-up.bin "$WORK/down.bin" 2>>"$WORK/scp.err"; then
   a=$(sha256sum "$WORK/up.bin" | cut -d' ' -f1)
   b=$(sha256sum "$WORK/down.bin" | cut -d' ' -f1)
   if [ "$a" = "$b" ]; then scp_ok=1; ok "scp 1 MiB up and back, sha256 equal ($a)"; else bad "scp sha256 differs"; fi
 else
-  bad "scp up and back"
+  bad "scp up and back ($(tail -2 "$WORK/scp.err" | tr '\n' ' '))"
 fi
 
 # benchmark: scp 16 MiB up and down, sha256 equal (numbers go into docs/integration/ssh.md)
 head -c 16777216 /dev/urandom > "$WORK/up16.bin"
 t0=$(date +%s.%N)
-"${SCP[@]}" "$WORK/up16.bin" root@127.0.0.1:/tmp/ssh-e2e-up16.bin 2>/dev/null
+"${SCP[@]}" "$WORK/up16.bin" root@127.0.0.1:/tmp/ssh-e2e-up16.bin 2>/dev/null || true   # a failure shows below (sha256), the later checks still run
 t1=$(date +%s.%N)
-"${SCP[@]}" root@127.0.0.1:/tmp/ssh-e2e-up16.bin "$WORK/down16.bin" 2>/dev/null
+"${SCP[@]}" root@127.0.0.1:/tmp/ssh-e2e-up16.bin "$WORK/down16.bin" 2>/dev/null || true   # a failure shows below (sha256), the later checks still run
 t2=$(date +%s.%N)
 a16=$(sha256sum "$WORK/up16.bin" | cut -d' ' -f1)
-b16=$(sha256sum "$WORK/down16.bin" | cut -d' ' -f1)
+b16=$(sha256sum "$WORK/down16.bin" 2>/dev/null | cut -d' ' -f1 || true)
 up_s=$(awk "BEGIN{printf \"%.1f\", $t1-$t0}")
 down_s=$(awk "BEGIN{printf \"%.1f\", $t2-$t1}")
 if [ "$a16" = "$b16" ]; then
