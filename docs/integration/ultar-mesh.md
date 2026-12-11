@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the folder for received files; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-11 · checked against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -289,6 +289,21 @@ A freshly paired device may: offer activities, offer files (`DEFAULT_RIGHTS` in 
 model are off until granted (`mesh.set_rights`). Unpaired devices can pair and
 nothing else – every other frame is dropped.
 
+The code can travel as a QR code (2026-12-11): `PairJoin::link` in `ultar-bus` writes
+`settings://mesh/pair?device=<id>&code=<code>`, `PairJoin::from_link` reads it strictly (a device id of 20
+characters `a-z2-7`, six digits, nothing else). The address says no more than the screen that shows the code.
+The camera app (`apps/ultar-camera`, tab "QR code") names such a code, shows its digits and hands the address
+to Settings through the launcher. Settings › Mesh keeps it as a waiting offer (`update/mesh.rs` `offer`,
+`poll_offer`): once the device is in reach, the join dialog opens for exactly that device with the code in the
+field; a device that is not in reach or a mesh that is off is said on the page, and the wait ends after five
+minutes. Reading a code pairs nothing – the person confirms in the dialog, and the protocol (SPAKE2 over the
+code, 5 attempts, 5 min) is unchanged. Limits: Settings that already run do not get the address (the launcher
+hands a URI only to a fresh app; the camera shows the digits for that case), and on `main` no device shows
+the QR code yet – the dialog "Pair a device" of Settings shows digits only (the TV shell on branch `tv-box`
+shows both). Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
+`ultar-settings --test mesh` 13, new `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`
+and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
+
 ### Acting on another device
 
 `mesh.act { device, text }` → `{ ok, steps, by }` (`ultar_bus::messages::mesh_remote`): the helper here asks
@@ -454,6 +469,7 @@ real devices.
 - see OFFEN-PLAN 9.6c – mesh devices as a place in Files.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.11.
+- see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.
 
 ## History
@@ -468,3 +484,5 @@ real devices.
   file of the areas); the open file travels with the activity.
 - 2026-12-10: the folder for received files (`mesh.inbox`, `mesh.set_inbox`, Settings › Mesh); before, every
   received file went to the downloads.
+- 2026-12-11: the pairing code as an address a QR code carries (`PairJoin::link`); the camera reads it and
+  Settings open the join dialog filled in.

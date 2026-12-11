@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb)
+Stand: 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -75,7 +75,7 @@ Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 | Ecken von Hand | Im Reiter „Dokument“ lässt sich jede Ecke des Umrisses mit dem Zeiger greifen und ziehen (auch wenn kein Blatt gefunden wurde: Umriss mit Rand als Ausgang); die Suche lässt den Umriss dann in Ruhe, „Blatt neu suchen“ gibt ihn zurück. Ein Umriss, der kein Blatt mehr wäre (gekreuzt, Seite zusammengefallen), wird nicht angenommen |
 | Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ohne Ton** |
 | Galerie | Neben dem Auslöser (Foto und Video) die neueste Aufnahme als kleines Bild und der Knopf „Galerie“; die Galerie zeigt die Aufnahmen der Kamera (Bilder › `Kamera`, Videos › `Kamera`), neueste zuerst, als Kacheln mit kleinem Bild (Foto selbst, beim Video das erste Bild) und Dateinamen (mit Datum und Uhrzeit); eine Kachel öffnet ein Foto in „Bilder“, ein Video in „Medien“ (`launcher.start` mit der `files://`-Adresse); „Zurück zur Kamera“ oder Esc. Während einer Aufnahme bleibt die Galerie zu. Leer: eigener Text |
-| QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage |
+| QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage. Den Kopplungscode eines Geräts im Verbund (`settings://mesh/pair?device=…&code=…`, streng gelesen mit `PairJoin::from_link`) nennt die App als solchen, zeigt die sechs Ziffern statt der Adresse und öffnet mit „Koppeln“ die Einstellungen (`launcher.start` mit der Adresse); gekoppelt wird erst nach der Bestätigung dort (`docs/integration/ultar-mesh.md`) |
 | Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“; auch wenn der Strom im Betrieb endet (Kamera abgezogen, Recht entzogen): ein laufendes Video wird fertig gespeichert, gescannte Seiten bleiben und lassen sich noch als PDF sichern |
 | Sprachen | ar, en, de |
 
@@ -121,6 +121,9 @@ Bekannte Grenzen:
   Modulen, 1 im Programm, 8 in `tests/window.rs`, 3 in `tests/gallery.rs` (Foto erscheint neben dem Auslöser und öffnet
   in „Bilder“; Video zeigt sein erstes Bild und öffnet in „Medien“; leere Galerie sagt es). Am Bildschirm noch nicht
   angesehen.
+* Kopplungscode (11.12.2026, Linux): `cargo test -p ultar-camera` 37 grün – neu `only_the_mesh_pairing_address_is_a_pairing`
+  und in `tests/window.rs` `a_pairing_code_of_the_mesh_is_handed_to_settings` (der QR-Code aus `PairJoin::link` wird aus
+  einem JPEG gelesen, „Koppeln“ bittet den Starter um die Einstellungen mit der Adresse). An keinem Gerät gelaufen.
 * Gerät (server3, Logitech C920, 02.12.2026): der Kern liefert über `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern
   je Sekunde ohne verlorenes Bild, ein gespeichertes Bild ist scharf; die App startet, verbindet sich mit dem Compositor
   und hält den Strom (23 MB Speicher). Je zweimal hintereinander klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.
@@ -143,9 +146,11 @@ Bekannte Grenzen:
 * siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
 * siehe OFFEN-PLAN 7.10b – Bildstrom in geteiltem Speicher statt Kopie je Leser.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
+* siehe OFFEN-PLAN 6.13 – Kopplung über einen QR-Code: Reste.
 
 ## Verlauf
 
+* 11.12.2026: Kopplungscode des Verbunds aus einem QR-Code an die Einstellungen geben.
 * 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).
 
 * 05.12.2026: Kamera als Gerät im Manifest statt Kernrecht `camera`; Nachfrage je App im Systemdialog durch
