@@ -235,21 +235,8 @@ if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv
       echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
     fi
     ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
-    # The kernel has the gadget up as a USB serial port (function acm, box log 11.12.2026: CONFIGURED) - the PC
-    # sees a COM port. A command loop on it (ttyGS0): each line is run by the root shell in the Ultar root, its
-    # output follows, then "@@END <status>". tools/release/tvbox-serial.ps1 is the PC side.
-    if ./busybox grep -q acm $G/functions; then
-      ./busybox chroot ../.. /android/ultar-tv/busybox sh -c "
-        /android/ultar-tv/busybox stty -F /dev/ttyGS0 raw -echo 2>/dev/null
-        while :; do
-          while IFS= read -r line; do
-            /android/ultar-tv/rootsh -c \"\$line\" 2>&1
-            echo \"@@END \$?\"
-          done < /dev/ttyGS0 > /dev/ttyGS0
-          /android/ultar-tv/busybox sleep 1
-        done" > serial.log 2>&1 &
-      echo "serial command loop on ttyGS0" >&2
-    fi
+    # The serial port of the gadget (function acm, "Ultar OS" 1209:0001) is ultar-init's USB door (src/diag.rs
+    # cmd_server): commands through /system/bin/sh = rootsh. PC side: tools/release/tvbox-serial.ps1.
     ./busybox sleep 2; [ "$E" != 1 ] && echo 1 > $G/enable
     ./busybox sleep 3; ./busybox cat $G/state $G/functions $G/enable >&2; ./busybox ls -l ../../dev/usb-ffs/adb >&2
     ./busybox dmesg | ./busybox tail -30 >&2
