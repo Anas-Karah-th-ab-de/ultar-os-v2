@@ -17,7 +17,7 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 | `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien und `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben) |
 | `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
 | `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
-| `/proc/ultar/ext4` | Zähler des Zwischenspeichers |
+| `/proc/ultar/ext4` | Zähler des Zwischenspeichers; zweite Zeile: Aufrufe der Blockzuteilung und dabei angesehene Bitmaps |
 
 Zwei Zwischenspeicher:
 
@@ -51,6 +51,19 @@ Zwei Zwischenspeicher:
 
 **Extent-Baum bis Tiefe 2.** `extent_tree` legt bis 4 Läufe in die Inode (Tiefe 0), darüber Blätter zu je 340 Läufen (4-KiB-Blöcke) unter der Wurzel (Tiefe 1, bis 4 Blätter) und darüber Indexblöcke zu je 340 Blättern dazwischen (Tiefe 2, bis 4 Indexblöcke). Ein Lauf fasst höchstens 32768 Blöcke (128 MiB); Tiefe 1 allein endete damit bei etwa 170 GiB je Datei – die 193-GiB-Datei des Geräteberichts HW-8d7b36cb (I3) ließ sich nicht abschließen (`Datei zu zerstückelt`). Tiefe 2 reicht für rund 462 000 Läufe; die Grenze ist danach die 32-Bit-Blocknummer der Datei (16 TiB). Lesen, Löschen und Anhängen gingen schon vorher durch Bäume beliebiger Tiefe (`extent_walk`, `data_and_tree`). Beleg: `ext4-gross.sh` schreibt die 300-MiB-Datei in einen Platz mit 2000 einzelnen freien Blöcken (über 2000 Läufe, `debugfs ex` zeigt Tiefe 2), liest sie nach hartem Stopp zurück, `e2fsck -fn` sauber (QEMU/TCG 11.12.2026).
 
+**Die Suche nach freien Blöcken beginnt, wo zuletzt belegt wurde.** `alloc_blocks_mode` ging bei jedem Aufruf alle
+Blockgruppen von vorn durch. Für reservierte Blöcke (große Dateien, siehe unten) ändern sich die Zähler der
+Gruppendeskriptoren erst beim Abschluss – eine Gruppe, die die Datei schon ganz reserviert hat, sah weiter frei aus,
+ihre Bitmap wurde für jedes 32-MiB-Stück neu geladen und Bit für Bit abgesucht (bei einer Gruppe ohne initialisierte
+Bitmap samt `init_block_bitmap` über alle Gruppendeskriptoren). Am Gerät fiel das Schreiben einer Datei von 1,3 GB/s
+auf etwa 80 MB/s bei 196 GB und weiter (HW-5f70e717 I3, 7442 Gruppen). Jetzt merkt sich das Dateisystem die Stelle
+(`Ext4::alloc_from`): die Suche beginnt in der Gruppe der letzten Zuteilung und läuft einmal im Kreis; eine Gruppe,
+deren freie Blöcke laut Deskriptor alle reserviert sind, wird ohne Bitmap übersprungen (`reserved_count`). Wird etwas
+frei (`set_runs` mit „frei“, zurückgegebene Reservierung über `give_back`), rückt die Stelle dorthin zurück –
+erreichbar bleibt jeder freie Block, weil die Suche im Kreis läuft. `init_block_bitmap` liest die Deskriptoren
+blockweise statt einzeln. `/proc/ultar/ext4` nennt in einer zweiten Zeile `zuteilung aufrufe N bitmaps M`: wie viele
+Bitmaps die Suchen angesehen haben.
+
 **Große Dateien (`spool.rs`) reservieren nur.** Ein stückweise geschriebener Block ist bis zum Abschluss
 (`spool_finish`) nur im Speicher belegt (`Ext4::reserved`, Liste von Läufen): `alloc_blocks_mode(n, false)` sucht
 freie Bits an der Bitmap vorbei an diesen Läufen und schreibt nichts auf die Platte; `space()` zieht die Reservierung
@@ -77,7 +90,12 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
   verworfene Einträge (`/proc/ultar/ext4`).
 - QEMU (TCG, 11.12.2026, Zweig `claude/project-thread-masay7`): `ext4-gross.sh` – „GROSSDATEI: ALLES OK“; Schritt 6
   (Anhängen offen gelassen, harter Stopp) prüft jetzt `e2fsck -fn` sauber statt zu reparieren.
-- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2); eine Datei über 170 GiB (Tiefe 2, HW-8d7b36cb I3).
+- QEMU (TCG, 11.12.2026 abends, Zweig `claude/project-thread-masay7`): `ext4-gross.sh` mit neuem Schritt 7 – eine
+  Datei von 300 MiB auf einem Dateisystem mit 76 Gruppen zu 8 MiB (`mke2fs -g 2048`): „GROSSDATEI: ALLES OK“, die
+  Suchen sahen 52 Bitmaps an (Grenze im Test: 100), `e2fsck -fn` sauber. Gegenprobe mit der alten Reihenfolge der
+  Suche, sonst gleicher Kern: 256 Bitmaps bei gleicher Blockbelegung (92696). Mit der üblichen Geometrie
+  (32768 Blöcke je Gruppe): 9 Aufrufe, 11 Bitmaps.
+- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2). Eine Datei über 170 GiB: am Gerät 11.12. bis 199 GB ohne `ENOSPC` geschrieben (Tiefe 2, HW-5f70e717 I3); das Tempo mit der neuen Suche und das Vollschreiben bis `ENOSPC` sind am Gerät offen.
 
 ## Offen
 
@@ -88,3 +106,4 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
 - 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).
+- 11.12.2026: Suche nach freien Blöcken beginnt an der Stelle der letzten Zuteilung (HW-5f70e717 I3); zweite Zeile in `/proc/ultar/ext4`.

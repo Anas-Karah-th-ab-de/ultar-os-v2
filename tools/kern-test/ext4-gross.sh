@@ -17,6 +17,11 @@
 # files removed): the file gets more than 4 × 340 extents, so its extent tree needs depth 2 (index
 # blocks between root and leaves). Depth 1 alone ends at about 170 GiB; the Beelink's 193-GiB file
 # of HW-8d7b36cb I3 could not be finished.
+# Step 7 writes the 300 MiB again onto a file system of 76 small groups (8 MiB each) and reads the kernel's
+# count of block bitmaps its searches for free blocks looked at (/proc/ultar/ext4, printed by grossdatei):
+# every piece must start where the last one ended. Before 11.12.2026 every piece walked over all groups the
+# file had filled already - 256 bitmaps here instead of 52; on the Beelink a 180-GiB file read 1440 bitmaps
+# before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -54,6 +59,17 @@ from_disk
 debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $GROWN" || { echo "FAIL  /gross changed its size through the unfinished append"; fail=1; }
 # the lost pieces were never marked used on the disk: nothing to repair
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the unfinished append (blocks left taken without an owner?)"; tail -12 "$LOGS/fsck"; fail=1; }
-cat "$LOGS"/[1-6] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+# 7: many groups - the search for free blocks does not walk over the file's own full groups again
+truncate -s 0 "$D"; mke2fs -q -t ext4 -g 2048 "$D" 600M
+dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups, the kernel does not write that layout)"; fail=1; }
+python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
+step 7 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write onto 76 small groups"
+BITMAPS=$(grep -a "GROSSDATEI: zuteilung" "$LOGS/7" | sed -n 's/.* bitmaps \([0-9]*\).*/\1/p' | tail -1)
+if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt 100 ]; then
+  echo "FAIL  GROSSDATEI (the searches for free blocks looked at ${BITMAPS:-no counted} block bitmaps for 300 MiB in 38 groups, at most 100 expected)"; fail=1
+fi
+from_disk
+e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the write onto small groups"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
+cat "$LOGS"/[1-7] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
