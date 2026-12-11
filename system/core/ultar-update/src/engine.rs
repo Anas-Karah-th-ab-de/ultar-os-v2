@@ -225,6 +225,27 @@ impl<B: BootControl> Engine<B> {
         Ok(())
     }
 
+    /// The slot records are in the state directory on the data partition, the system on its own. A slot
+    /// written from outside the updater (the system installed again over kept data, a slot written in a
+    /// laboratory) leaves the record of what was there before, and the status went on naming that version
+    /// (device report 2026-12-11, Q1: 0.9.0 on a 0.9.5 system). Where the configuration is that of the
+    /// running image, the record of the running, confirmed slot must name the image's version: if it does
+    /// not, it is dropped and written again from the image. The rollback floor is not touched. Returns the
+    /// version the record named and the image's.
+    pub fn adopt_running_image(&self) -> Result<Option<(Version, Version)>, UpdateError> {
+        let active = self.boot.active_slot()?;
+        let image = self.config.factory_version;
+        let Some((recorded, _)) = self.slot_facts(active) else {
+            return Ok(None);
+        };
+        if recorded == image || !self.boot.slot_state(active)?.successful {
+            return Ok(None);
+        }
+        self.forget_slot(active)?;
+        self.record_factory_slot()?;
+        Ok(Some((recorded, image)))
+    }
+
     /// Forgets what was known about `slot` (before it is rewritten).
     pub(crate) fn forget_slot(&self, slot: Slot) -> Result<(), UpdateError> {
         crate::fsutil::remove_if_present(&self.factory_record_path(slot))?;

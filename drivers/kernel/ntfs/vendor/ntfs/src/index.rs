@@ -17,6 +17,14 @@ use crate::indexes::NtfsIndexEntryType;
 use crate::structured_values::{NtfsIndexAllocation, NtfsIndexRoot};
 use crate::types::NtfsPosition;
 
+// Ultar: the subnode references come from the disk, so a node may name itself or an ancestor;
+// unbounded, both the in-order walk and the search then descend forever (fuzzing, target `ntfs`).
+// A real tree of 4 KiB records holds millions of names within ten levels.
+/// Deepest subnode level followed below the Index Root.
+const MAX_INDEX_DEPTH: usize = 32;
+/// Most subnodes one in-order walk reads (65536 records of 4 KiB = 256 MiB of index).
+const MAX_INDEX_NODES: usize = 65_536;
+
 /// Helper structure to iterate over all entries of an index or find a specific one.
 ///
 /// The `E` type parameter of [`NtfsIndexEntryType`] specifies the type of the index entries.
@@ -106,6 +114,8 @@ where
     index: &'i NtfsIndex<'n, 'f, E>,
     inner_iterators: Vec<IndexNodeEntryRanges<E>>,
     following_entries: Vec<Option<IndexEntryRange<E>>>,
+    // Ultar: subnodes read so far (bounded by `MAX_INDEX_NODES`).
+    nodes_read: usize,
 }
 
 impl<'n, 'f, 'i, E> NtfsIndexEntries<'n, 'f, 'i, E>
@@ -120,6 +130,7 @@ where
             index,
             inner_iterators,
             following_entries,
+            nodes_read: 0,
         }
     }
 
@@ -161,6 +172,17 @@ where
                 // Does this entry have a subnode that needs to be iterated first?
                 if let Some(subnode_vcn) = entry.subnode_vcn() {
                     let subnode_vcn = iter_try!(subnode_vcn);
+
+                    // Ultar: a cycle of subnodes (or a tree too large to be real) ends the walk.
+                    self.nodes_read += 1;
+                    if self.inner_iterators.len() > MAX_INDEX_DEPTH
+                        || self.nodes_read > MAX_INDEX_NODES
+                    {
+                        return Some(Err(NtfsError::VcnOutOfBoundsInIndexAllocation {
+                            position: self.index.index_root_position,
+                            vcn: subnode_vcn,
+                        }));
+                    }
 
                     // Read the subnode from the filesystem and get an iterator for it.
                     let index_allocation_item =
@@ -263,6 +285,8 @@ where
     {
         // Always (re)start by iterating through the Index Root entry ranges.
         self.inner_iterator = self.index.index_root_entry_ranges.clone();
+        // Ultar: subnode levels descended (bounded by `MAX_INDEX_DEPTH`).
+        let mut depth = 0;
 
         loop {
             // Get the next entry.
@@ -300,6 +324,14 @@ where
             // it comes lexicographically AFTER what we're looking for.
             // In both cases, we have to continue iterating in the subnode of this entry (if there is any).
             let subnode_vcn = iter_try!(entry.subnode_vcn()?);
+            // Ultar: a subnode that names itself or an ancestor would be searched forever.
+            depth += 1;
+            if depth > MAX_INDEX_DEPTH {
+                return Some(Err(NtfsError::VcnOutOfBoundsInIndexAllocation {
+                    position: self.index.index_root_position,
+                    vcn: subnode_vcn,
+                }));
+            }
             let index_allocation_item = iter_try!(self.index.index_allocation_item.as_ref().ok_or(
                 NtfsError::MissingIndexAllocation {
                     position: self.index.index_root_position,

@@ -86,6 +86,9 @@ jobs:
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         run: python3 -I tools/ci/betroffen.py --selbsttest
 
+      - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
+        run: python3 -I tools/vm/vmware-vm.py selftest
+
       - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
         run: bash tools/release/test-release-guard.sh
 
@@ -589,7 +592,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
-        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl
+        # no packages named: the kernel job's list in runner-prep.sh (one place, also the device check list's A3)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
       - name: Build, boot and test
         # the graphical installation, the VMware input gate and the system apps run in their own jobs (below):
         # the whole chain in one job passed the 120 minutes of a hosted runner

@@ -92,5 +92,8 @@ pub fn laden() {
         for (zeile, f) in fehler {
             crate::kprintln!("[firewall] /etc/ultar/firewall Zeile {zeile}: {} - uebergangen", f.text());
         }
+    } else {
+        // said, so a missing file is seen at once (HW-3 G5: the image lacked it, no outgoing block was set)
+        crate::kprintln!("[firewall] /etc/ultar/firewall missing - only the built-in default (everything closed from outside)");
     }
 }

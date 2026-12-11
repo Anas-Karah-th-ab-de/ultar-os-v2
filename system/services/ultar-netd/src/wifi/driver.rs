@@ -83,7 +83,15 @@ pub trait WifiDriver: Send {
 
 impl WifiDriver for Nl80211 {
     fn interfaces(&mut self) -> Result<Vec<WifiInterface>, NetError> {
-        Nl80211::interfaces(self)
+        let list = Nl80211::interfaces(self)?;
+        // Linux starts a Wi-Fi link down (the RK3128 box: wlan0 of esp8089), and a scan on a down
+        // link fails (ENETDOWN): the station's link goes up when it is found. The Ultar kernel's is up.
+        if let Ok(mut rtnl) = Rtnl::open() {
+            for i in &list {
+                let _ = rtnl.set_up(i.index, true);
+            }
+        }
+        Ok(list)
     }
     fn trigger_scan(&mut self, ifindex: u32) -> Result<(), NetError> {
         Nl80211::trigger_scan(self, ifindex)

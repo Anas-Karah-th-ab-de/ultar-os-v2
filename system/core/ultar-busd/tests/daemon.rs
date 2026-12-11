@@ -132,7 +132,7 @@ fn limits_are_applied_to_the_running_broker() {
             .collect()
     };
     let row = |name: &str| row_of(&limits, name);
-    assert_eq!(row("Max open files"), ["1024", "1024"]);
+    assert_eq!(row("Max open files"), ["4096", "4096"]);
     // No address-space limit of its own (review round 3, R3-B0): inherited.
     let space = "Max address space";
     assert_eq!(row(space), row_of(&own, space));

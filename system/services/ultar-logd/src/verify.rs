@@ -20,7 +20,7 @@
 //! anchor shows as well. An anchor older than the oldest record is only named (retention).
 
 use crate::chain::{links_equal, Chain, Link};
-use crate::segment::{parse_segment_name, scan, Damage, Scan};
+use crate::segment::{parse_segment_name, scan, Damage, Scan, HEADER_LEN};
 use crate::storage::Storage;
 use crate::store::{head_of, HEAD_NAME};
 
@@ -40,6 +40,14 @@ pub enum Problem {
         damage: Damage,
         /// Byte offset in the file.
         offset: usize,
+    },
+    /// The segment's first record is linked without a key while the log is checked with
+    /// one: written before the device key existed (OFFEN-PLAN 7.8; the service then logs
+    /// `log.chain_key_created`), or by someone who does not hold the key. Still a problem: an
+    /// unkeyed segment proves nothing (HW-3 G8 told it apart from damage only by hand).
+    Unkeyed {
+        /// File name.
+        name: String,
     },
     /// The file name and the header disagree about the first position.
     WrongName {
@@ -96,6 +104,7 @@ impl Problem {
         match self {
             Self::Unreadable { .. } => "unreadable",
             Self::Segment { .. } => "segment_damaged",
+            Self::Unkeyed { .. } => "unkeyed_segment",
             Self::WrongName { .. } => "wrong_name",
             Self::BrokenChain { .. } => "broken_chain",
             Self::Overlap { .. } => "overlap",
@@ -202,13 +211,13 @@ fn check_segment(
 ) {
     let result = scan(walk.chain, data);
     let head_seq = walk.head_seq;
-    let Some(header) = result.header else {
-        report.problems.push(Problem::Segment {
-            name: name.to_owned(),
-            damage: Damage::BadHeader,
-            offset: 0,
-        });
-        walk.previous = None;
+    let previous = walk.previous.as_ref().map(|(link, _)| link);
+    let Some(header) = result.header.filter(|_| !result.is_stranger(previous)) else {
+        // No part of the chain: named, and the next segment is judged against the one before.
+        let (damage, offset) = result.damage.unwrap_or((Damage::BadHeader, 0));
+        report
+            .problems
+            .push(damage_problem(walk.chain, name, data, damage, offset));
         return;
     };
     if header.base_seq != base {
@@ -233,17 +242,38 @@ fn check_segment(
     match result.damage {
         None => {}
         Some((Damage::TornTail, _)) if is_last => report.torn_tail = true,
-        Some((damage, offset)) => report.problems.push(Problem::Segment {
-            name: name.to_owned(),
-            damage,
-            offset,
-        }),
+        Some((damage, offset)) => report
+            .problems
+            .push(damage_problem(walk.chain, name, data, damage, offset)),
     }
     // The chain continues from the last intact record; after damage in the
     // middle the next segment cannot be judged against this one.
     let clean = result.damage.is_none() || (is_last && report.torn_tail);
     let last = result.last_seq().unwrap_or(header.base_seq.wrapping_sub(1));
     walk.previous = clean.then_some((result.last_link, last));
+}
+
+/// The finding for a segment that reads damaged; one linked without the key is named apart.
+fn damage_problem(
+    chain: &Chain,
+    name: &str,
+    data: &[u8],
+    damage: Damage,
+    offset: usize,
+) -> Problem {
+    let name = name.to_owned();
+    if (damage, offset) == (Damage::BadLink, HEADER_LEN) && unkeyed(chain, data) {
+        return Problem::Unkeyed { name };
+    }
+    Problem::Segment {
+        name,
+        damage,
+        offset,
+    }
+}
+
+fn unkeyed(chain: &Chain, data: &[u8]) -> bool {
+    chain.is_keyed() && !scan(&Chain::unkeyed(), data).records.is_empty()
 }
 
 fn check_head(storage: &dyn Storage, chain: &Chain, walk: &Walk<'_>, report: &mut Report) {

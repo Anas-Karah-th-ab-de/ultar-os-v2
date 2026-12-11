@@ -6,6 +6,7 @@
 #include "grenztest.h"
 
 int fails;
+int lost_lines, lost_errno;
 unsigned char block[1 << 20], back[1 << 20];
 const char *bin_dir = "/bin";
 
@@ -16,7 +17,12 @@ void say(const char *fmt, ...) {
     int n = vsnprintf(b, sizeof b, fmt, ap);
     va_end(ap);
     if (n > (int)sizeof b - 1) n = sizeof b - 1;
-    if (n > 0 && write(1, b, n) < 0) fails++;
+    if (n > 0 && write(1, b, n) < 0) {
+        /* a line that cannot be written is a failure nobody would see: counted apart, so that a cell can say
+         * so through its exit status (`cell_status`; HW-8d7b36cb E3: one failure without a FEHLER line) */
+        fails++;
+        if (!lost_lines++) lost_errno = errno;
+    }
 }
 
 const char *pf(const char *fmt, ...) {
@@ -116,8 +122,24 @@ int wait_ms(pid_t pid, int *status, long ms) {
 
 pid_t cell(int (*fn)(long), long arg) {
     pid_t c = syscall(SYS_clone, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, 0, 0, 0, 0);
-    if (c == 0) _exit(fn(arg));
+    if (c == 0) {
+        /* the cell counts its own failures: with the parent's count it reported status 1 for a failure that
+         * was the parent's (device report HW-5f70e717 E3: "Status 1" and no FEHLER line of the cell) */
+        fails = lost_lines = 0;
+        int r = fn(arg);
+        /* 64 + errno: a check failed and lines were lost - its FEHLER line may be one of them */
+        _exit(r == 1 && lost_lines ? (lost_errno & 0x3f) + 64 : r);
+    }
     return c;
+}
+
+void cell_status(const char *name, int st) {
+    if (!WIFEXITED(st) || WEXITSTATUS(st) == 0 || WEXITSTATUS(st) == 255) return;
+    int code = WEXITSTATUS(st);
+    if (code >= 64 && code < 128)
+        check(pf("%s: Zeilen gingen verloren (write: %s) - der Fehler darin ist nicht zu sehen", name, strerror(code - 64)), 0);
+    else
+        check(pf("%s: darin schlug eine Prüfung fehl (Status %d, FEHLER-Zeilen darüber)", name, code), 0);
 }
 
 int grab(int fd, long mb) {
@@ -157,10 +179,17 @@ long group_mem(const char *group) {
 }
 
 int settled(long base) {
-    long end = now_ms() + 3000;
+    /* 3 s, and 1 s more per GiB still charged: the tmpfs attack leaves up to 8 GiB on a machine with
+     * much memory, freeing them takes longer than in a small test machine (HW-3 E3) */
+    long t0 = now_ms(), charged = group_mem("/cells") - base;
+    long wait = 3000 + (charged > 0 ? charged >> 30 : 0) * 1000;
+    long end = t0 + (wait > 60000 ? 60000 : wait);
     for (;;) {
         long cells = group_mem("/cells"), left = keyed_num("/proc/ultar/gruppen", "reste");
-        if (cells == base && left == 0) return 1;
+        if (cells == base && left == 0) {
+            if (now_ms() - t0 > 1000) say("       (frei nach %ld ms, %ld MiB waren noch belegt)\n", now_ms() - t0, charged >> 20);
+            return 1;
+        }
         if (now_ms() > end) {
             say("       (cells: %ld statt %ld Bytes, entfernte Gruppen mit Rest: %ld)\n", cells, base, left);
             /* which count holds each of them (OFFEN-PLAN 3.24) */
@@ -383,7 +412,7 @@ void positive_tests(void) {
     int st = -1;
     pid_t c = cell(tmpfs_cell, 0);
     check("tmpfs: Zelle mit zwei tmpfs lief durch", c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st));
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("tmpfs", st);
     mkdir("/tmp", 0755);
     check("Normal: 4 MiB in der RAM-Schicht des Wirts (/tmp), Inhalt stimmt, gelöscht", file_ok("/tmp/grenz-wirt", 4, 5) && unlink("/tmp/grenz-wirt") == 0);
     check("Abrechnung: nach der Zelle ist `cells` wieder beim alten Stand, kein Rest", settled(cells));

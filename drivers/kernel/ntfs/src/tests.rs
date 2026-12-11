@@ -150,3 +150,35 @@ fn an_index_root_whose_entries_end_before_they_start_is_an_error() {
     let fs = Volume::open(&mut disk).unwrap();
     assert_eq!(fs.list(&mut disk, "").err(), Some(Error::Damaged));
 }
+
+#[test]
+fn an_index_subnode_that_leads_back_up_is_an_error_not_a_hang() {
+    // Found by the coverage-guided fuzzer (tools/fuzz, target `ntfs`, main run 48773837532):
+    // after this change an index entry of a folder names a subnode that leads back to itself, and
+    // the vendored crate's search descended forever (timeout). Every walk of an index is now
+    // bounded in depth and in nodes read (vendor/ntfs/src/index.rs, "Ultar:").
+    let mut disk = volume();
+    disk.0.resize(4 << 20, 0);
+    disk.0[0x45544..0x45565].copy_from_slice(&[
+        0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0xde, 0x05, 0x41,
+        0x12, 0x97, 0x00, 0x40, 0x58, 0x00, 0x05, 0x55, 0x55, 0x55, 0xff, 0x55, 0x01, 0xff, 0x55,
+        0x45, 0x40, 0x00,
+    ]);
+    let fs = Volume::open(&mut disk).unwrap();
+    let mut folders = vec![String::new()];
+    let mut walked = 0;
+    while let Some(path) = folders.pop() {
+        walked += 1;
+        if walked > 16 {
+            break;
+        }
+        let Ok(entries) = fs.list(&mut disk, &path) else { continue };
+        for e in entries.iter().take(24) {
+            let p = format!("{path}/{}", e.name);
+            let _ = fs.stat(&mut disk, &p);
+            if e.dir {
+                folders.push(p);
+            }
+        }
+    }
+}

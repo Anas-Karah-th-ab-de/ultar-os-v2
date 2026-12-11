@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, QEMU mit dessen CI ausstehend) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -288,7 +288,7 @@ Antwort „gespeichert“ ändert er nichts (`audit_down`). Anker außerhalb des
 aus, `ulog verify DIR --anchor SEQ:LINK` meldet umgeschriebene (`anchor_mismatch`) oder gekürzte (`anchor_missing`)
 Geschichte, auch durch jemanden mit dem Kettenschlüssel. Den Anker regelmäßig nach außen zu bringen ist noch
 Handarbeit (OFFEN-PLAN P6.8). Belege: `tests/audit_logd.rs` mit echtem `ultar-logd` und `ulog` (Linux 10.12.), Schritt
-`confirmed_log` in `dienstetest` (QEMU, CI ausstehend).
+`confirmed_log` in `dienstetest` (QEMU: grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026; CI-Beleg mit dem nächsten main-Lauf).
 
 ### Prüfprotokoll in logd (P6.8, `src/audit.rs`)
 

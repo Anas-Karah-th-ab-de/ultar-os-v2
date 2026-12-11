@@ -12,8 +12,9 @@
 # Each socket has its own connection bound (--max-connections): an admitted
 # connection costs one descriptor and two threads, one in the handshake one
 # descriptor. The broker refuses to start when the sum does not fit its
-# limits (1024 descriptors, 1024 threads); pids.max below covers the sum
-# with room (checked by service_files_tests.rs).
+# limits (4096 descriptors, 1024 threads); pids.max below covers the sum
+# with room for eight more sockets of four connections (the services test
+# adds six, checked by service_files_tests.rs).
 #
 # SIGTERM: clients are told, the socket files are removed, exit code 0.
 # SIGHUP: the policy file is read again.
@@ -104,5 +105,5 @@ installer = "start"
 
 [cgroup]
 "memory.max" = "64M"
-"pids.max" = "480"
+"pids.max" = "640"
 "cpu.weight" = "100"

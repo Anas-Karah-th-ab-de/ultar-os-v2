@@ -150,3 +150,41 @@ fn restart_after_an_outage_continues_with_new_positions() {
     assert!(report.is_intact(), "{:?}", report.problems);
     assert_eq!(report.last_seq, Some(11));
 }
+
+#[test]
+fn a_sync_that_fails_on_a_full_disk_leaves_a_declared_gap_not_a_broken_chain() {
+    // HW-3 G8: on Ultar a written file waits in the descriptor until it is stored, so a full
+    // disk shows only at the sync. The records of the closed segment that no sync stored are
+    // lost; the next segment must continue the last record on the disk and declare the rest.
+    let disk = MemStorage::with_capacity(u64::MAX / 2);
+    disk.set_buffered(true);
+    let mut rig = Rig::on(disk, small_config(), Chain::keyed(b"device key"));
+    for n in 0..10 {
+        rig.core.ingest("app.a", numbered(n));
+    }
+    rig.core.sync();
+    let report = verify(&rig.disk, &rig.chain, 1 << 20);
+    assert!(report.is_intact(), "{:?}", report.problems);
+    let stored = report.last_seq.unwrap();
+    // The disk is full: writes are taken, every sync fails, until the segment is closed.
+    rig.disk.set_capacity(rig.disk.used());
+    let segments = rig.disk.names().len();
+    let mut n = 0;
+    while rig.disk.names().len() == segments {
+        rig.core.ingest("app.a", numbered(n));
+        n += 1;
+        assert!(n < 1000, "the segment never rotated");
+    }
+    // Space returns; the new segment is stored from here on.
+    rig.disk.set_capacity(u64::MAX / 2);
+    for n in 0..10 {
+        rig.core.ingest("app.a", numbered(n));
+    }
+    rig.core.sync();
+    let report = verify(&rig.disk, &rig.chain, 1 << 20);
+    assert!(report.is_intact(), "{:?}", report.problems);
+    assert_eq!(report.declared_gaps.len(), 1, "{:?}", report.declared_gaps);
+    assert_eq!(report.declared_gaps[0].0, stored + 1);
+    assert_eq!(report.last_seq, Some(rig.core.last_seq()));
+    assert!(rig.core.stats(&ultar_logd::core::Scope::All).not_persisted > 0);
+}

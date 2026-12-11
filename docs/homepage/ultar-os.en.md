@@ -4,7 +4,7 @@
 right to left and one code base for computers, servers and phones.
 
 This file is the text template for ultar.code-craft.tech. The site itself is generated from
-`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-10.
+`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-11.
 
 ## Evidence levels
 
@@ -14,27 +14,32 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 
 ## Its strengths
 
-- **Its own kernel in Rust** (CI, 2026-12-09). Not Linux and not derived from it. Every `unsafe` place in the kernel
-  is justified (230 were not, now 0); kernel code is never writable and executable at once (W^X).
-- **Every app in its own cell** (CI). Its own user, its own view of the file system, its own network, a system call
-  filter. Network, folders and camera only after permission.
+- **Its own kernel in Rust** (on the device and CI, 2026-12-11: runs on the Beelink with kernel protection and 24
+  drivers). Not Linux and not derived from it. Every `unsafe` place in the kernel is justified (230 were not, now 0);
+  kernel code is never writable and executable at once (W^X).
+- **Every app in its own cell** (on the device and CI: cell and rights tests passed on the Beelink). Its own user, its
+  own view of the file system, its own network, a system call filter. Network, folders and camera only after
+  permission. Every system service has its own user too; only the system start and the SSH service run as root (on the
+  device, 2026-12-11).
 - **Ubuntu programs – isolated** (CI). `.deb` packages from Ubuntu 26.04 run on the Ultar kernel, each in its own
   cell, without system rights, network off by default. Windows programs through Wine in the emulator; for Android
   apps the runtime starts, the test with a real app is still to come.
 - **Checked from the first instruction** (CI). Secure Boot with our own keys, signed loader and kernel, a system
-  checked block by block, a TPM floor against older versions (Secure Boot 45 checks, boot image 21).
+  checked block by block, a TPM floor against older versions (Secure Boot 45 checks, boot image 21). On the device so
+  far only the block-wise check (0 errors); Secure Boot is still off there.
 - **Updates that break nothing** (CI). The new system goes into the second copy (A/B), starts on trial, falls back
   automatically (A/B test with 58 checks).
-- **A helper that asks first** (lab). Local first, off by default, only allowed abilities; sending, deleting and
-  paying are asked by the system in its own window. Not yet tested on the device.
+- **A helper that asks first** (lab). Local first, off by default, only allowed abilities, which it cannot widen
+  itself; sending, deleting and paying are asked by the system in its own window. On the device the local model
+  answers; the helper sheet is not yet tested there.
 - **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
   becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
 - **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
   brings fewer programs; more come from the store.
-- **Calm when idle** (on the device, 2026-12-10). The kernel rests 99.6 % of the time across 16 cores.
+- **Calm when idle** (on the device, 2026-12-10 and 2026-12-11). The kernel rests 98.3–99.6 % of the time across 16 cores.
 - **Arabic as the source language** (CI). Six plural forms, Hijri date, search that skips vowel marks; English and
   German follow.
-- **Reproducible builds** (CI). Kernel, loader and 75 programs come out bit for bit the same.
+- **Reproducible builds** (CI). Kernel, loader, 75 programs and the whole installer image come out bit for bit the same.
 
 ## Measured
 
@@ -42,13 +47,16 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 |---|---|---|
 | 0.6 s | kernel ready in the emulator, median 582 ms over 19 starts | CI on main `00bd4a8a`, 2026-12-09 |
 | 2.4–2.8 s | kernel ready on the Beelink GTi15 Ultra, with DMA protection for every device (five starts) | on the device, 2026-12-10 |
-| 99.6 % | idle time of the kernel, 16 cores | on the device, 2026-12-10 |
+| 98.3–99.6 % | idle time of the kernel, 16 cores | on the device, 2026-12-10 and 2026-12-11 |
 | 0 DMA faults | 31 devices each in its own domain, interrupt remapping on, also under load | on the device, 2026-12-10 |
-| 10 Gbit/s | wired network link over the E610 card on the Beelink | on the device, 2026-12-10 |
+| 10 Gbit/s | wired network link over the E610 card on the Beelink | per the owner, 2026-12-10 |
+| 11.5 MB/s | wired network on a 100 Mbit/s port, the full line (10.9 MB/s up) | on the device, 2026-12-11 |
+| 13.0 MB/s | Wi-Fi down, 802.11ac on 5 GHz (8.8 MB/s up) | on the device, 2026-12-11 |
 | 2000 MiB | written to one file; a 1.1 GiB file unchanged across restarts | on the device, 2026-12-10 |
-| 14 of 15 | system apps start (the browser failed to start Tor, fix built) | on the device, 2026-12-10 |
+| 15 of 15 | system apps start without a crash (pages over Tor not yet proven on the device) | on the device, 2026-12-11 |
+| 71 of 204 | items of the device checklist passed, 14 with an error, 119 still open | on the device, 2026-12-11 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
-| ≈ 7 200 | automatic tests, ten CI jobs per change | CI, December 2026 |
+| ≈ 7 200 | automatic tests, CI jobs per change, fuzzing of 8 targets | CI, December 2026 |
 | 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
 
 ## Side by side (Ubuntu, Windows, macOS, Android)
@@ -70,19 +78,21 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 ## Honestly: where others are ahead today
 
 - Hardware: Ultar runs on two test computers and in virtual machines, the others on millions of devices.
-- Wi-Fi: sign-in with WPA2 and DHCP proven on the device, but no data flows over it yet. Bluetooth keyboard and mouse,
-  graphics acceleration: built, not yet proven on the device.
+- Wi-Fi: data flows on the device (13.0 MB/s down), some errors are still being investigated. Bluetooth keyboard and
+  mouse, graphics acceleration: built, not yet proven on the device.
 - The store is small; Android apps only in the emulator so far.
 - Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).
 
 ## Where we stand
 
-**Pre-production, 6 of 10** (software, assessment of 2026-12-10 in `docs/PRE-PRODUCTION-READINESS.md`):
-security architecture 8.5 · technical maturity 7.5 · proven security 7 · product maturity 5.5 · security ready for
-production 5. Path: PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: first check on the
-Beelink on 2026-12-10 – start, DMA protection, kernel protection, display, network, Wi-Fi sign-in, files and 14 of 15
-apps proven; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also still
-open: an independent security review from outside.
+**Pre-production, 6 of 10** (software, assessment of 2026-12-11 in `docs/PRE-PRODUCTION-READINESS.md`):
+security architecture 9 · technical maturity 7.5 · proven security 7.5 · product maturity 5.5 · security ready for
+production 5.5. Not higher because `main` was mostly red after code changes on 10 and 11 December. Path:
+PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: the check on the Beelink has been running
+since 2026-12-10 along a checklist of 204 items – run of 2026-12-11: 71 passed, 14 with an error, 119 still open.
+Proven: start, DMA protection, kernel protection, rights of services, display, wired and Wi-Fi network with data,
+files and all 15 apps; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also
+still open: an independent security review from outside.
 
 ## Goals (not reached yet)
 
