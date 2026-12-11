@@ -32,6 +32,9 @@
 # TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account): used by
 # tools/release/build-a30.sh for the Galaxy A30 on its Linux kernel, with BIN=<aarch64 programs> and TOOL_BIN=<host
 # programs> (upkg-keygen, upkg-sign run here).
+# MINIMAL=1 (with TREE_ONLY=1, tools/release/build-tvbox.sh): the minimal desktop tree of the TV box (RK3128,
+# docs/integration/tv-box-rk3128.md) – no helper or language model, no text recognition, no phone, office,
+# camera, Bluetooth, mobile network, network or sound service; apps: settings, files, images, media, terminal.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
@@ -144,9 +147,17 @@ PROGRAMS="$PROGRAMS ultar-sshd"
 PROGRAMS="$PROGRAMS ultar-ident"
 # the system apps (installed as signed packages through the launcher, step 2)
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-doc ultar-sheet ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks"
+MINIMAL=${MINIMAL:-}
+if [ -n "$MINIMAL" ]; then
+  [ -n "$TREE_ONLY" ] || fail "MINIMAL=1 needs TREE_ONLY=1"
+  PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
+  PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd ultar-screend ultar-ident"
+  PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-terminal ultar-images ultar-media"
+fi
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
+[ -n "$MINIMAL" ] && SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd mediad captured volumed displayd accountd screend"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -158,6 +169,9 @@ fi
 source tools/vm/system-apps.sh
 system_apps "$LANG_CODE"
 APPS=$SYSTEM_APPS
+if [ -n "$MINIMAL" ]; then
+  APPS=$(printf '%s' "$SYSTEM_APPS" | tr '|' '\n' | grep -E '^(settings|files|terminal|images|media):' | paste -sd'|')
+fi
 if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
@@ -169,7 +183,7 @@ if [ -z "${BIN:-}" ]; then
 fi
 TOOL_BIN=${TOOL_BIN:-$BIN}
 for p in $PROGRAMS; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
-[ -x "$BIN/ultar-wayland" ] || fail "program missing: $BIN/ultar-wayland"
+[ -n "$MINIMAL" ] || [ -x "$BIN/ultar-wayland" ] || fail "program missing: $BIN/ultar-wayland"
 for p in upkg-keygen upkg-sign; do [ -x "$TOOL_BIN/$p" ] || fail "program missing: $TOOL_BIN/$p"; done
 # step 3 runs these two on the build computer (package ultar-installer-ui)
 if [ -z "$TREE_ONLY" ] && [ -z "$INSTALLER_IMG" ]; then
@@ -191,7 +205,7 @@ for p in $PROGRAMS; do [ "$p" = ultar-init ] || cp "$BIN/$p" "$R/usr/bin/"; done
 # not part of the image: the person installs the component "Linux programs" (Store or USB), ultar-foreign
 # checks its signature and unpacks it to /data/ultar/foreign/linux (docs/integration/ultar-foreign.md).
 mkdir -p "$R/usr/lib/ultar/foreign"
-cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
+[ -x "$BIN/ultar-wayland" ] && cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
 # the sound of these apps (the Linux area's ALSA device starts it in the cell)
 [ -x "$BIN/ultar-sound" ] && cp "$BIN/ultar-sound" "$R/usr/lib/ultar/foreign/ultar-sound"
 for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
@@ -199,7 +213,7 @@ cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 # the models of the text recognition, the shipped theme packs and the handbook (de/en/ar; the
 # helper has it built in, docs/integration/ultar-agentd.md "Handbuch")
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
-cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
+[ -n "$MINIMAL" ] || cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
 cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/share/ultar/"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
