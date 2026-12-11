@@ -1460,16 +1460,17 @@ def installed(vm, m, seconds):
     return False
 
 
-def app_window(vm, name, before, seconds=60, unlike=None):
+def app_window(vm, name, before, seconds=60, unlike=None, need=None):
     """True when a window appeared: a large part of the work area differs from the empty desktop (and,
-    with `unlike`, from that screen too: the app grid the app was started from must be gone)."""
+    with `unlike`, from that screen too: the app grid the app was started from must be gone). `need`
+    replaces the share that counts."""
     end = time.time() + seconds
     while time.time() < end:
         vm.pump(2)
         s = vm.shot(name)
         # windows open at their own size: 15 % of the work area at 1280x800, less on larger screens
         w, h = vm.size
-        need = min(0.15, 0.15 * 1280 * 740 / (w * (h - 60)))
+        need = need or min(0.15, 0.15 * 1280 * 740 / (w * (h - 60)))
         changed = s.diff(before, work(vm))
         if changed >= need and (unlike is None or s.diff(unlike, work(vm)) >= need):
             log(f"{name}: window ({changed:.2f} of the work area changed)")
@@ -1517,9 +1518,16 @@ def other_apps(vm, m, pos):
         vm.type(name)
         vm.pump(1)
         vm.key("ret")
-        if not app_window(vm, f"app-{name}", before, seconds=45, unlike=home):
+        # an empty window of the dark theme has the desktop's ground as its body (pdf without a document,
+        # remote without a device): only its frame, tools and text differ, 10-13 % at 1280x800 (CI run
+        # 48660376716). Nothing opened differs by about 0 from `before`, the start surface by about half.
+        if not app_window(vm, f"app-{name}", before, seconds=45, unlike=home, need=0.05):
             problems.append(f"{name} did not open from the start surface's search")
-            vm.key("esc")  # the start surface, if it is still open
+        # Escape: the start surface if it is still open, or a system question the app asked (camera:
+        # permission). Keys go to such a question and it blocks every later click; Escape gives its
+        # safe answer (ultar-dialog-core `dismiss`).
+        vm.key("esc")
+        vm.pump(1)
         close_all(vm)
     vm.key(SWITCH_KEYS)  # back to the first layout
     vm.pump(1)

@@ -131,8 +131,8 @@ static void descriptions(void) {
 }
 
 static void groups(void) {
-    int fds[2];
-    if (pipe(fds) != 0) {
+    int fds[2], verdict[2];
+    if (pipe(fds) != 0 || pipe(verdict) != 0) {
         check(0, "Gruppe: pipe");
         return;
     }
@@ -141,6 +141,13 @@ static void groups(void) {
         setpgid(0, 0);
         pid_t inner = fork();
         if (inner == 0) {
+            /* Its parent (the leader) is visible and alive, but neither the caller nor its child:
+             * ESRCH. Checked here, not in the test program itself: the kernel's shell starts the
+             * test program without a parent process, getppid() is 0 there and setpgid(0, 0) is
+             * allowed (CI 10.12.2026, main 1160dabf). */
+            errno = 0;
+            char ok = setpgid(getppid(), 0) == -1 && errno == ESRCH;
+            if (write(verdict[1], &ok, 1) != 1) _exit(1);
             for (;;) pause();
         }
         if (write(fds[1], &inner, sizeof inner) != sizeof inner) _exit(1);
@@ -154,8 +161,10 @@ static void groups(void) {
     check(getpgid(0) == getpgrp() && getpgrp() != leader, "der Aufrufer bleibt in seiner Gruppe");
     errno = 0;
     check(setpgid(inner, 0) == -1 && errno == ESRCH, "setpgid auf ein fremdes Kind: ESRCH");
-    errno = 0;
-    check(setpgid(getppid(), 0) == -1 && errno == ESRCH, "setpgid auf den Elternteil: ESRCH");
+    close(verdict[1]);
+    char parent_ok = 0;
+    check(read(verdict[0], &parent_ok, 1) == 1 && parent_ok, "setpgid auf den Elternteil: ESRCH");
+    close(verdict[0]);
     errno = 0;
     check(setpgid(0, 999999) == -1, "setpgid in eine Gruppe, die es nicht gibt: abgelehnt");
     check(kill(-leader, SIGKILL) == 0, "kill(-Gruppe)");
