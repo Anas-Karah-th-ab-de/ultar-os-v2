@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| 4.3m | SSH mit Kabel und WLAN zugleich (Gerät 11.12.); `wlan0` meldete bei belegter Karte „getrennt“ | WLAN+LAN 11.12. (claude.ai/code/session_01NBpLeCZxtccFApdt89UAU1) | `claude/project-thread-sommgv` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
