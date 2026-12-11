@@ -111,6 +111,17 @@ dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
 mount --bind /android/ultar-tv/data /newroot/data || { log "/data not bindable"; exec sh; }
 mount --move /android /newroot/android
+# diagnosis while ultar-tv/nodiag is missing on userdata (first starts on a board): 45 s after the hand-over a copy of busybox on userdata (the ramdisk is
+# emptied by switch_root) writes the kernel log, the framebuffer and the processes to ultar-tv/diag-*.txt
+if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
+  cp /bin/busybox /newroot/android/ultar-tv/busybox
+  /newroot/android/ultar-tv/busybox nohup /newroot/android/ultar-tv/busybox sh -c '
+    B=/newroot/android/ultar-tv/busybox; D=/newroot/android/ultar-tv
+    $B sleep 45
+    $B dmesg > $D/diag-dmesg.txt 2>&1
+    { $B ls -l /newroot/dev/fb0 /newroot/dev/graphics /newroot/dev/input; for f in name bits_per_pixel virtual_size modes mode stride; do echo "$f: $($B cat /newroot/sys/class/graphics/fb0/$f 2>&1)"; done; } > $D/diag-fb.txt 2>&1
+    $B ps > $D/diag-ps.txt 2>&1; $B sync' >/dev/null 2>&1 &
+fi
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
 exec switch_root /newroot /sbin/ultar-init
