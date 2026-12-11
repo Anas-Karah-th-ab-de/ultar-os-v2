@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand: 10.12.2026 · geprüft gegen `main` 49bf26a0 + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
+Stand: 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
 
 ## Zweck
 
@@ -280,6 +280,7 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
 * siehe OFFEN-PLAN 4.3l – eingehende Verbindungen über `wlan0` (ARP-Zähler je Schnittstelle am Gerät lesen).
+* siehe OFFEN-PLAN 4.3m – Kabel und WLAN zugleich: SSH gestört (Gerätebeleg; Pakete einer getrennten Karte).
 * siehe OFFEN-PLAN B4 – Testreste und Test-Zugangspunkt auf .8.
 
 ## Verlauf
@@ -294,3 +295,5 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * 10.12.2026 abends: Gerätebefund zu PR #87 – Datenpfad belegt (4.3h erledigt); Station bleibt wach
   (`MAC_PM_POWER_TABLE`, 4.3l), Empfangszähler für Rundrufe/ARP, verworfene Rahmen im Umordnen nach Grund;
   im Kern `setitimer`/`alarm` (4.3j) und blockierendes Senden auf Sockets (4.3k).
+* 11.12.2026: `wlan0` meldet bei belegter Karte den letzten Verbindungsstand statt „getrennt“ (4.3m); vorher fiel
+  `wlan0` dabei kurz aus der Wegetabelle und DHCP begann neu.
