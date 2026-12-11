@@ -37,15 +37,7 @@ pub const FB_BLANK_POWERDOWN: usize = 4;
 pub const REFRESH_WORD: usize = 36;
 /// Refresh rate reported for a framebuffer without timing information.
 const ASSUMED_REFRESH_HZ: u32 = 60;
-/// Word of `fb_var_screeninfo.nonstd`.
-const NONSTD_WORD: usize = 20;
-/// Android's `HAL_PIXEL_FORMAT_BGRA_8888` (bytes B, G, R, A), as rk_fb reads it from `nonstd`.
-const HAL_PIXEL_FORMAT_BGRA_8888: u32 = 5;
-/// Word of `fb_var_screeninfo.activate`.
-const ACTIVATE_WORD: usize = 21;
-/// `FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE`: apply now even if the values look unchanged, so the
-/// driver runs its `set_par` (rk_fb sets the layer format and the line length only there).
-const FB_ACTIVATE_NOW_FORCE: u32 = 128;
+use crate::rkfb::{ACTIVATE_WORD, FB_ACTIVATE_NOW_FORCE};
 
 /// Geometry of a framebuffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +182,7 @@ fn read_state(file: &File) -> Result<FbState, GfxError> {
     let var = get_var(file)?;
     let fix = get_fix(file)?;
     Ok(FbState {
-        geometry: FbGeometry::from_screeninfo(&var, usable_line_length(&var, line_length(&fix)))?,
+        geometry: FbGeometry::from_screeninfo(&var, line_length(&fix))?,
         refresh_mhz: var[REFRESH_WORD],
     })
 }
@@ -206,18 +198,6 @@ pub fn put_var(file: &File, var: &mut [u32; 40]) -> Result<(), GfxError> {
         )
     }?;
     Ok(())
-}
-
-/// The bytes per line to draw with. Rockchip rk_fb on Linux 3.10 keeps the 16-bit line length
-/// (1280 px -> 2560 bytes) in `fb_fix_screeninfo` after switching to 32 bits per pixel; the
-/// layer itself then uses the virtual width times 4, which is taken instead.
-pub fn usable_line_length(var: &[u32; 40], line_length: u32) -> u32 {
-    let (width, virtual_width, bits) = (var[0], var[2], var[6]);
-    if bits == 32 && u64::from(line_length) < u64::from(width) * 4 {
-        virtual_width.max(width).saturating_mul(4)
-    } else {
-        line_length
-    }
 }
 
 /// Whether the screen must first be asked for 32-bit BGRX: another depth, no usable colour
@@ -237,10 +217,6 @@ pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
         var[at + 1] = 8;
         var[at + 2] = 0;
     }
-    // rk_fb takes the layer format from the low byte of `nonstd` (Android HAL pixel format; the
-    // higher bits are the layer position) and leaves a YUV format from the boot logo otherwise:
-    // the screen came out green. 5 = HAL_PIXEL_FORMAT_BGRA_8888, the byte order drawn here.
-    var[NONSTD_WORD] = HAL_PIXEL_FORMAT_BGRA_8888;
     var[ACTIVATE_WORD] = FB_ACTIVATE_NOW_FORCE;
     var
 }
@@ -274,13 +250,16 @@ impl FbDev {
                 std::io::ErrorKind::NotFound => GfxError::NoDevice,
                 _ => GfxError::from(e),
             })?;
-        // A driver that starts with 16 or 24 bits per pixel, reports no colour layout, or 32 bits
-        // with the 16-bit line length (Rockchip rk_fb on Linux 3.10 before Android's
-        // hwcomposer set it up; the screen still shows the boot logo): ask once for 32 bits in
-        // BGRX order and take what it answers.
-        let var = get_var(&file)?;
-        if needs_setup(&var, line_length(&get_fix(&file)?)) {
-            put_var(&file, &mut var_xrgb8888(var))?;
+        if crate::rkfb::is_rk_fb(path) {
+            // Rockchip rk_fb: its own layer setup (format in `nonstd`), see crate::rkfb.
+            crate::rkfb::setup(&file)?;
+        } else {
+            // A driver that starts with 16 or 24 bits per pixel or reports no colour layout:
+            // ask once for 32 bits in BGRX order and take what it answers.
+            let var = get_var(&file)?;
+            if needs_setup(&var, line_length(&get_fix(&file)?)) {
+                put_var(&file, &mut var_xrgb8888(var))?;
+            }
         }
         let state = read_state(&file)?;
         Ok(FbDev {
@@ -516,24 +495,18 @@ mod tests {
         assert_eq!((g.width, g.height, g.swap_red_blue), (1280, 720, false));
         assert_eq!((asked[17], asked[18], asked[4]), (24, 8, 3));
         assert_eq!(asked[ACTIVATE_WORD], FB_ACTIVATE_NOW_FORCE);
-        assert_eq!(asked[NONSTD_WORD], HAL_PIXEL_FORMAT_BGRA_8888);
         // a driver that reports no layout at all is refused until it was asked
         assert!(FbGeometry::from_screeninfo(&var(1280, 720, 0, 0), 1280 * 4).is_err());
     }
 
     #[test]
-    fn a_stale_16_bit_line_length_is_replaced() {
-        // the RK3128 box: 32 bits per pixel, fix.line_length still 2560
+    fn a_screen_that_is_not_32_bit_ready_is_set_up() {
         let v = var(1280, 720, 16, 0);
-        assert_eq!(usable_line_length(&v, 2560), 5120);
-        assert_eq!(usable_line_length(&v, 5120), 5120);
-        assert_eq!(usable_line_length(&v, 5632), 5632);
+        assert!(needs_setup(&v, 2560));
+        assert!(!needs_setup(&v, 5120));
         let mut v16 = v;
         v16[6] = 16;
-        assert_eq!(usable_line_length(&v16, 2560), 2560);
-        assert!(needs_setup(&v, 2560));
         assert!(needs_setup(&v16, 5120));
-        assert!(!needs_setup(&v, 5120));
     }
 
     #[test]
