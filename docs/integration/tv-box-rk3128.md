@@ -106,7 +106,16 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   erreicht wird, ist nur überfahren: es meldet dem Compositor kein Textfeld, die Bildschirmtastatur bleibt weg.
   OK beginnt das Tippen (die Tastatur zeigt sich und bekommt die Pfeile), Zurück oder die Eingabetaste der
   Tastatur beenden es, das Getippte bleibt. Setzt die App selbst den Fokus in ein Feld (ein Dialog) oder klickt
-  jemand hinein, wird sofort getippt. OK kreuzt ein Kästchen an. Ohne `ULTAR_INPUT` (jedes andere Abbild) gelten
+  jemand hinein, wird sofort getippt. OK kreuzt ein Kästchen an. Der Modus gehört zum Gerät, nicht zum Baum: er
+  übersteht `Ui::clear`, mit dem die Apps ihre Seite nach fast jeder Handlung neu aufbauen (die erste Fassung
+  b7fb1087 verlor ihn beim ersten Neuaufbau – gefunden am Test der Medien-App). Weil kaum eine App den Fokus
+  danach selbst zurücksetzt, tut es der Baum vor dem nächsten Bild und der nächsten Taste: auf den Halt mit
+  demselben Namen und derselben Art (bei mehreren den nächstliegenden), sonst auf den Halt am selben Platz der
+  Reihenfolge – OK auf „Weiter“ bleibt auf „Weiter“; ein überfahrenes Textfeld bleibt überfahren. Setzt die App
+  den Fokus selbst, gilt ihre Wahl. In Dateien öffnet OK einen Ordner oder eine Datei, und Zurück geht eine
+  Ebene hoch, wenn nichts ausgewählt, gesucht oder geöffnet ist (`App::remote_back`; ohne den Modus hebt Escape
+  wie bisher nur die Auswahl auf). In Medien und Bilder erreichen die Pfeile jeden Knopf, Links/Rechts stellen
+  den Balken oder gehen die Knopfreihe entlang. Ohne `ULTAR_INPUT` (jedes andere Abbild) gelten
   die Tasten einer Tastatur unverändert. Den Modus bekommen Einstellungen, Dateien, Medien, Bilder und Terminal
   (alle über `UiWindow`); der Browser öffnet sein Fenster selbst und kennt ihn nicht – dort gilt weiter `--dpad`
   der Reader-Engine. Grenzen: Auf/Ab folgen der logischen Reihenfolge, nicht der Lage – in einem Raster geht Ab
@@ -169,24 +178,34 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   `ultar-camera` zusammen 261 grün. ARMv7 unter `qemu-arm`: `ultar-tv` (16), `ultar-bus` mesh (11), `ultar-ui`
   QR (1); `ultar-tv` und `ultar-mesh` als Release gebaut. Die Kopplungsseite wurde als Bild angesehen (Deutsch und
   Arabisch, 1280×720).
-- Apps mit der Fernbedienung, Host: `ultar-ui --test remote` (9, darunter
+- Apps mit der Fernbedienung, Host: `ultar-ui --test remote` (11, darunter
+  `a_tree_built_again_keeps_the_remote_control_and_the_passed_field`,
+  `a_tree_built_again_gets_its_focus_back_by_name_and_else_by_place`,
   `down_and_up_pass_every_stop_once_and_no_widget_holds_them`,
   `a_text_field_is_passed_until_ok_and_left_with_back`,
   `a_scroll_container_with_stops_is_no_stop_and_a_text_to_read_is_scrolled`,
-  `without_a_remote_control_the_keys_of_a_keyboard_hold`); alle Tests von `ultar-ui` 414 grün;
-  `ultar-settings --test remote` (4, darunter `every_stop_of_every_area_is_reached_with_down_and_again_with_up`:
+  `without_a_remote_control_the_keys_of_a_keyboard_hold`); alle Tests von `ultar-ui` 416 grün;
+  `ultar-settings --test remote` (5, darunter `every_stop_of_every_area_is_reached_with_down_and_again_with_up`:
   alle 36 Bereiche, Deutsch und Arabisch auf leerem Gerät und Deutsch auf einem Gerät in Benutzung, je mit Ab
   hin und mit Auf zurück; `the_search_field_is_only_passed_until_ok`, `the_page_lies_beside_the_list`,
-  `a_slider_of_a_page_is_set_sideways_and_left_with_down`); `ultar-surface` und `ultar-launcher` zusammen 292
-  grün (darunter `a_remote_control_is_told_to_every_app`, `the_input_of_a_tv_box_is_a_remote_control`). ARMv7
-  unter `qemu-arm`: `ultar-ui --test remote` (9), `ultar-settings --test remote` (4). Clippy `-D warnings` für
-  `ultar-ui`, `ultar-surface`, `ultar-launcher`, `ultar-settings` auf Host und ARMv7 (ohne `ultar-settings`)
-  ohne Befund. `cargo fmt --check` und `ultar-check` melden an diesem Stand (677a616b) Befunde nur in Dateien
+  `a_slider_of_a_page_is_set_sideways_and_left_with_down`,
+  `after_ok_on_an_area_the_remote_control_still_leads_on`); `ultar-files --test remote` (3:
+  `down_passes_the_places_the_bar_and_every_file`, `ok_opens_a_folder_and_back_leaves_it`,
+  `without_a_remote_control_escape_stays_in_the_folder`; alle Tests von `ultar-files` 105 grün);
+  `ultar-media --test window` (8, darunter
+  `with_a_remote_control_every_control_is_reached_and_the_bar_is_moved_sideways`); `ultar-images --test window`
+  (8, darunter `with_a_remote_control_ok_on_a_button_goes_through_the_folder`); `ultar-surface` und
+  `ultar-launcher` zusammen 292 grün (darunter `a_remote_control_is_told_to_every_app`,
+  `the_input_of_a_tv_box_is_a_remote_control`). ARMv7 unter `qemu-arm`: `ultar-ui --test remote` (11),
+  `ultar-settings --test remote` (5), `ultar-files --test remote` (3). Clippy `-D warnings` für `ultar-ui`,
+  `ultar-surface`, `ultar-launcher`, `ultar-settings`, `ultar-files`, `ultar-media`, `ultar-images` auf dem Host
+  und für `ultar-ui`, `ultar-surface`, `ultar-launcher`, `ultar-files` auf ARMv7 ohne Befund. `cargo fmt --check` und `ultar-check` melden an diesem Stand (677a616b) Befunde nur in Dateien
   anderer Commits: Format in `ultar-tv/src/model.rs`, `ultar-hal-gfx/src/rkfb.rs`,
   `ultar-hal-netlink/src/genl.rs`; Größe in `ultar-compositor/src/bin/ultar-compositor.rs` (`Args` 17 Felder,
   `serve` 63 Zeilen), `ultar-hal-gfx/src/fbdev.rs` (648 Zeilen), `ultar-hal-netlink/src/nl80211/mod.rs` (632).
   Nicht gelaufen: eine App im TV-Abbild mit dem Compositor und der Bildschirmtastatur zusammen (die Tests fahren
-  das Toolkit und die Einstellungen-App ohne Fenster); Dateien, Medien und Bilder im Modus.
+  das Toolkit und die Apps ohne Fenster); das Öffnen einer Datei aus Dateien in Medien oder Bilder über den
+  Starter; Dateien in der Listenansicht und im Papierkorb.
 - ARMv7 unter `qemu-arm`: `ultar-hal-gfx` und `ultar-hal-linux` (109 grün), `ultar-tv` (12), `ultar-desktop`
   osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
@@ -216,4 +235,6 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   `tools/release/tvbox-probe.sh` für Grafikchip, Videodecoder und Bildebenen.
 - 11.12.2026 (Frage des Inhabers nach den Einstellungen auf der Box): Fernbedienungsmodus des Toolkits für alle
   Apps (`Ui::set_remote`), eingeschaltet vom Starter des TV-Abbilds; die Einstellungen sind damit Seite für Seite
-  nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests).
+  nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests). Danach Medien, Bilder und Dateien geprüft:
+  der Modus übersteht den Neuaufbau einer Seite, der Fokus kommt danach zurück, Zurück verlässt in Dateien den
+  Ordner.

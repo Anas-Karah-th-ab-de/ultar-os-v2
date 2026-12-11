@@ -25,13 +25,25 @@ pub(crate) struct Remote {
     pub(crate) on: bool,
     /// The focused text field is only passed: no typing until OK.
     pub(crate) parked: bool,
+    /// Where the focus stood when the tree was cleared, until the tree built again has it back.
+    pub(crate) resume: Option<Place>,
+}
+
+/// The place of a stop in a tree that is gone: its place in the order and what it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Place {
+    index: u16,
+    mark: u64,
 }
 
 impl Ui {
     /// Whether the keys come from a remote control (see the module: Up and Down always move
     /// the focus, a text field waits for OK). Off: the keys of a keyboard.
     pub fn set_remote(&mut self, on: bool) {
-        self.input.remote = Remote { on, parked: false };
+        self.input.remote = Remote {
+            on,
+            ..Remote::default()
+        };
     }
 
     /// `true` when the tree is operated by a remote control.
@@ -59,6 +71,76 @@ impl Ui {
             stack.extend_from_slice(self.children(node));
         }
         false
+    }
+
+    /// What tells a stop from the others of its tree: its name (as a screen reader gets it)
+    /// and its kind.
+    fn stop_mark(&self, id: NodeId) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.a11y_node(id)
+            .and_then(|node| node.name)
+            .hash(&mut hasher);
+        self.widget(id)
+            .map(std::mem::discriminant)
+            .hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// The remote control of a tree that is being cleared ([`Ui::clear`]): it belongs to the
+    /// device and stays, with the passed text field and the place of the focus.
+    pub(crate) fn remote_kept(&self) -> Remote {
+        let remote = self.input.remote;
+        let place = self.input.focus.filter(|_| remote.on).and_then(|focus| {
+            let index = self.focusable().position(|id| id == focus)?;
+            Some(Place {
+                index: u16::try_from(index).ok()?,
+                mark: self.stop_mark(focus),
+            })
+        });
+        Remote {
+            resume: place.or(remote.resume),
+            ..remote
+        }
+    }
+
+    /// Gives a tree built again its focus back, before the next frame and the next key: to
+    /// the stop of the same name and kind (the nearest of several), else to the stop at the
+    /// same place of the order. Apps build their tree anew after most actions and few put
+    /// the focus back – with a keyboard the next Tab starts over, with a remote control OK
+    /// on "next" must stay on "next". An app that set the focus itself keeps its choice.
+    pub(crate) fn remote_resume(&mut self) {
+        let Some(place) = self.input.remote.resume.take() else {
+            return;
+        };
+        if self.input.focus.is_some() {
+            return;
+        }
+        let stops: Vec<NodeId> = self.focusable().collect();
+        let at = usize::from(place.index);
+        let same = stops
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| self.stop_mark(**id) == place.mark)
+            .min_by_key(|(index, _)| index.abs_diff(at))
+            .map(|(_, id)| *id);
+        let fallback = stops.get(at.min(stops.len().saturating_sub(1))).copied();
+        if let Some(target) = same.or(fallback) {
+            self.set_focus(Some(target), true);
+        }
+    }
+
+    /// The focus is about to change to `focus`: another stop, or a click into the field
+    /// itself, and nothing is only passed any more – except in a tree built again
+    /// ([`Ui::clear`] left no focus), where the text field that gets the focus back stays as
+    /// it was (the on-screen keyboard must not come up because a page was rebuilt).
+    pub(crate) fn remote_focus_change(&mut self, focus: Option<NodeId>, visible: bool) {
+        if !self.input.remote.parked || (self.input.focus == focus && visible) {
+            return;
+        }
+        let rebuilt = self.input.focus.is_none() && visible;
+        let field = focus.and_then(|id| self.widget(id));
+        self.input.remote.parked = rebuilt && matches!(field, Some(Widget::TextField(_)));
     }
 
     /// The focus arrived at `id` with an arrow of the remote control: a text field is parked.

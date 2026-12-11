@@ -88,10 +88,7 @@ impl Ui {
     /// the widget into view and shows its tooltip at once; a press never moves the content
     /// under the pointer.
     pub(crate) fn set_focus(&mut self, focus: Option<NodeId>, visible: bool) {
-        // another stop, or a click into the field itself: nothing is only passed any more
-        if self.input.focus != focus || !visible {
-            self.input.remote.parked = false;
-        }
+        self.remote_focus_change(focus, visible);
         if self.input.focus != focus || self.input.focus_visible != visible {
             let previous = std::mem::replace(&mut self.input.focus, focus);
             self.input.focus_visible = visible;

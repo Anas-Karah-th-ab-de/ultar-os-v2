@@ -5,6 +5,7 @@
 mod common;
 
 use common::{display_settings, key};
+use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::tokens::ThemeKind;
@@ -241,6 +242,91 @@ fn a_scroll_container_with_stops_is_no_stop_and_a_text_to_read_is_scrolled() {
     assert!(ui.scroll_offset(text).unwrap() > 0.0, "Down reads on");
     assert_eq!(ui.focused(), Some(text));
     go(&mut ui, Key::ArrowDown, after, 200);
+}
+
+/// Apps build their tree again all the time (a new state of a service, the minute turning):
+/// the remote control stays, and a field that was only passed is not typed in afterwards.
+#[test]
+fn a_tree_built_again_keeps_the_remote_control_and_the_passed_field() {
+    let mut ui = remote(Lang::En, SURFACE);
+    let s = display_settings(&mut ui).unwrap();
+    go(&mut ui, Key::ArrowDown, s.name, 20);
+    assert!(ui.text_parked());
+    ui.clear();
+    assert!(ui.is_remote(), "the device has not changed");
+    let s = display_settings(&mut ui).unwrap();
+    ui.focus(s.name).unwrap();
+    assert!(
+        ui.text_parked(),
+        "no keyboard comes up because a page was rebuilt"
+    );
+    assert!(key(&mut ui, Key::ArrowUp).consumed);
+    assert_eq!(ui.focused(), Some(s.brightness), "and Up still leads on");
+    key(&mut ui, Key::ArrowDown);
+    assert!((ui.value(s.brightness).unwrap() - 70.0).abs() < 0.01);
+    // typing goes on after a rebuild as well
+    key(&mut ui, Key::Enter);
+    assert!(!ui.text_parked());
+    ui.clear();
+    let s = display_settings(&mut ui).unwrap();
+    ui.focus(s.name).unwrap();
+    assert!(!ui.text_parked());
+    // a field passed before the rebuild does not park the button that gets the focus after it
+    key(&mut ui, Key::Escape);
+    assert!(ui.text_parked());
+    ui.clear();
+    let s = display_settings(&mut ui).unwrap();
+    ui.focus(s.apply).unwrap();
+    assert!(!ui.text_parked());
+}
+
+/// Few apps put the focus back after they built their tree again. Under a remote control the
+/// tree does it: the stop of the same name, else the one at the same place.
+#[test]
+fn a_tree_built_again_gets_its_focus_back_by_name_and_else_by_place() {
+    let mut ui = remote(Lang::En, SURFACE);
+    let build = |ui: &mut Ui, names: &[&str]| -> Vec<NodeId> {
+        ui.clear();
+        let root = ui.root();
+        names
+            .iter()
+            .map(|n| ui.add(root, Button::new(d(n))).unwrap())
+            .collect()
+    };
+    let first = build(&mut ui, &["Prev", "Next", "Zoom"]);
+    go(&mut ui, Key::ArrowDown, first[1], 3);
+    // "Prev" is gone (the first picture): the focus stays on "Next", not on the second stop
+    let second = build(&mut ui, &["Next", "Zoom"]);
+    assert_eq!(ui.focused(), None, "nothing before the tree is used");
+    key(&mut ui, Key::Enter);
+    assert_eq!(ui.focused(), Some(second[0]), "OK went to Next again");
+    // the name changed (play became pause): the stop at the same place
+    let third = build(&mut ui, &["Back", "Pause"]);
+    ui.layout();
+    let mut canvas = Canvas::new(720, 760, PixelFormat::Rgba8).unwrap();
+    ui.paint(&mut canvas);
+    assert_eq!(
+        ui.focused(),
+        Some(third[0]),
+        "the frame already shows the ring"
+    );
+    assert!(ui.visual(third[0]).focused);
+    // the app chose a stop itself: its choice holds
+    let fourth = build(&mut ui, &["Back", "Pause", "Close"]);
+    ui.focus(fourth[2]).unwrap();
+    key(&mut ui, Key::ArrowUp);
+    assert_eq!(ui.focused(), Some(fourth[1]));
+    // without a remote control nothing comes back by itself
+    let mut plain = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = plain.root();
+    let b = plain.add(root, Button::new(d("Next"))).unwrap();
+    plain.focus_with_ring(b).unwrap();
+    plain.clear();
+    let root = plain.root();
+    plain.add(root, Button::new(d("Next"))).unwrap();
+    plain.layout();
+    key(&mut plain, Key::Char('x'));
+    assert_eq!(plain.focused(), None);
 }
 
 #[test]

@@ -286,7 +286,8 @@ DESKTOP-SPEC §3 "Fokusrahmen"), `state.spinner_sweep, busy_segment`;
 - **Remote control** (branch `tv-box` only, `Ui::set_remote`, `src/event/remote.rs`; the window switches it on
   for `ULTAR_INPUT=remote`): Up/Down always move the focus, Left/Right operate the widget or go to the stop
   beside it, a text field reached with the arrows takes no text until OK (`Ui::text_parked`), OK ticks a
-  checkbox. Off by default; `tests/remote.rs`, behaviour in `docs/integration/tv-box-rk3128.md`.
+  checkbox. It outlasts `Ui::clear`, and a tree built again gets its focus back (same name and kind, else
+  the same place). Off by default; `tests/remote.rs`, behaviour in `docs/integration/tv-box-rk3128.md`.
 
 ### Behaviour and look (boards *States*, *StatesLight*, *Menus*, *Bricks*)
 
