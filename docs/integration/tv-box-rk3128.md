@@ -108,6 +108,22 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   des Handys aus, sagt die Seite Verbund das und wartet höchstens fünf Minuten. Ohne Kamera geht es wie bisher:
   Einstellungen › Verbund, die Box antippen, Code eintippen. Grenze: laufen die Einstellungen schon, kommt die
   Adresse nicht an (der Starter reicht sie nur einer frisch gestarteten App); die Kamera zeigt deshalb den Code.
+- **Volle Engine und schnelles Bild (begonnen 11.12.2026, Auftrag des Inhabers: „wie Android“):** Android
+  bekommt auf dieser Box sein Bild über drei Treiber desselben Kernels 3.10: den Videodecoder des Chips (VPU), der
+  H.264 und H.265 ohne die CPU dekodiert; die Ebenen des Bildschirmcontrollers (`rk_fb`), der das dekodierte
+  Videobild selbst skaliert und unter die Oberfläche legt; und den Grafikchip Mali-400 (OpenGL ES 2) für die
+  Oberfläche. Ultar nimmt dieselben Treiber, in drei Stufen. **Stufe 1, volle Engine:** WPE WebKit als eigener
+  Engine-Prozess hinter dem vorhandenen Engine-Protokoll des Browsers (`apps/ultar-web` `engine::remote`, `ipc`
+  Version 1), gezeichnet von der CPU in geteilten Speicher (`tools/ultar-web-br`, Patch 0002) – JavaScript, CSS,
+  Formulare, Streaming. Servo, die volle Engine auf `main`, scheidet hier aus: WebRender verlangt OpenGL ES 3, der
+  Mali-400 kann nur ES 2, und ohne Grafikchip (llvmpipe) ist es auf vier Cortex-A7 zu langsam; WebKit zeichnet
+  ohne Grafikchip und kann Video als Loch in der Seite der Bildebene darunter überlassen. **Stufe 2, Video:** der
+  Hardware-Decoder über Rockchips offene Bibliothek MPP und das Videobild als eigene Ebene des
+  Bildschirmcontrollers. **Stufe 3, Grafikchip:** die Mali-Bibliothek für das Zusammensetzen und Scrollen – welche
+  zur Treiberfassung im Kernel der Box passt, liest `tools/release/tvbox-probe.sh` unter Android aus. Stand: die
+  Bau-Konfiguration der Laufzeit für ARMv7 (`ultar_armv7_defconfig`, Kernel-Header 3.10, Thumb-2) und der CI-Lauf
+  `tvbox-web` stehen; gebaut ist die Laufzeit noch nicht, der Engine-Prozess ist nicht geschrieben, Stufe 2 und 3
+  sind nicht begonnen.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
@@ -158,3 +174,6 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
 - 11.12.2026 (Vorgabe des Inhabers): eine Person ohne Sperrbildschirm; Browser direkt ohne Tor (`--direct`); Bilder
   in der Reader-Engine, Standbild und OK-Taste für Video; Verbund per QR-Code (Kachel und Kopplungsseite der
   Hülle, `ultar-mesh` im TV-Abbild, Kamera und Einstellungen als Leser).
+- 11.12.2026 (Auftrag des Inhabers: voller Browser mit flüssigem Bild wie unter Android): Entscheidung für WPE
+  WebKit als volle Engine der Box, Bau-Konfiguration für ARMv7 und CI-Lauf `tvbox-web`, Prüfskript
+  `tools/release/tvbox-probe.sh` für Grafikchip, Videodecoder und Bildebenen.

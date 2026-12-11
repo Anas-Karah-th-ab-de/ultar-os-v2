@@ -1,0 +1,102 @@
+# Branch tv-box only. Builds the runtime of the full browser engine for the TV box from source, without packages of
+# another system: WPE WebKit 2.54 (WPEPlatform, drawn by the CPU into shared memory), GStreamer with libav, glibc – for
+# ARMv7 (Cortex-A7, hard float, Thumb-2) against the kernel headers 3.10 of the box (tools/ultar-web-br). Results: the
+# artefacts "ultar-web-runtime-armv7" (what goes on the box) and "ultar-web-sdk-armv7" (compiler and headers the
+# engine host is built with). A run that hits the time limit keeps its compiler cache: the next one finishes.
+name: tvbox-web
+on:
+  push:
+    branches: [tv-box]
+    paths:
+      - ".github/workflows/tvbox-web.yml"
+      - "tools/ultar-web-br/**"
+permissions:
+  contents: read
+concurrency:
+  group: tvbox-web-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BUILDROOT: "2026.08.2"
+  BUILDROOT_SHA256: bc9497c8e3a734c277e541e2f7fcf9a6275dc92f75bd2f753b05981c54be8705
+  W: /mnt/ultar-web
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bc cpio unzip rsync file wget python3 git zstd qemu-user
+      - name: Room for the build
+        run: |
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"
+          mkdir -p "$HOME/ultar-web-build/dl" "$HOME/ultar-web-build/ccache"
+          df -h / /mnt
+      - name: Sources and compiler cache of earlier runs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/ultar-web-build/dl
+            ~/ultar-web-build/ccache
+          key: tvbox-web-armv7-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: tvbox-web-armv7-
+      - name: Buildroot (checked against its SHA-256)
+        run: |
+          cd "$W"
+          wget -q "https://buildroot.org/downloads/buildroot-$BUILDROOT.tar.xz"
+          echo "$BUILDROOT_SHA256  buildroot-$BUILDROOT.tar.xz" | sha256sum -c -
+          tar xJf "buildroot-$BUILDROOT.tar.xz"
+      - name: Configure (ARMv7, kernel headers 3.10)
+        run: |
+          make -C "$W/buildroot-$BUILDROOT" BR2_EXTERNAL="$GITHUB_WORKSPACE/tools/ultar-web-br/br-ext" O="$W/out" ultar_armv7_defconfig
+          grep -E '^BR2_(cortex_a7|ARM_EABIHF|GCC_TARGET_MODE|TOOLCHAIN_HEADERS_AT_LEAST|PACKAGE_ULTAR_WPEWEBKIT)=' "$W/out/.config"
+          grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="3.10"$' "$W/out/.config"
+          grep -q '^BR2_PACKAGE_ULTAR_WPEWEBKIT=y$' "$W/out/.config"
+      - name: Build (the steps of Buildroot are shown, everything is in the log artefact)
+        # below the limit of the job: the steps after it (cache, log) still run when the build runs out of time
+        timeout-minutes: 320
+        run: |
+          set -o pipefail
+          cd "$W/buildroot-$BUILDROOT"
+          make BR2_EXTERNAL="$GITHUB_WORKSPACE/tools/ultar-web-br/br-ext" O="$W/out" 2>&1 \
+            | tee "$W/build.log" | grep --line-buffered -E '^>>>|\*\*\*|^FAILED:' \
+            || { echo "== the end of the log"; tail -n 150 "$W/build.log"; exit 1; }
+      - name: Keep sources and compiler cache (also of a run that failed or ran out of time)
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/ultar-web-build/dl
+            ~/ultar-web-build/ccache
+          key: tvbox-web-armv7-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check what was built (ARMv7, starts on kernel 3.10, every library is there)
+        run: bash tools/ultar-web-br/check-runtime.sh "$W/out"
+      - name: Pack
+        run: |
+          cd "$W/buildroot-$BUILDROOT"
+          make BR2_EXTERNAL="$GITHUB_WORKSPACE/tools/ultar-web-br/br-ext" O="$W/out" sdk > "$W/sdk.log" 2>&1 || { tail -n 60 "$W/sdk.log"; exit 1; }
+          mkdir -p "$W/pack"
+          tar --zstd -cf "$W/pack/ultar-web-runtime-armv7.tar.zst" -C "$W/out/target" .
+          cp "$W"/out/images/*_sdk-buildroot.tar.gz "$W/pack/ultar-web-sdk-armv7.tar.gz"
+          ls -la "$W/pack"
+      - name: Log
+        if: always()
+        run: zstd -q -19 -T0 "$W/build.log" -o "$W/build.log.zst" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ultar-web-build-log
+          path: /mnt/ultar-web/build.log.zst
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ultar-web-runtime-armv7
+          path: /mnt/ultar-web/pack/ultar-web-runtime-armv7.tar.zst
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ultar-web-sdk-armv7
+          path: /mnt/ultar-web/pack/ultar-web-sdk-armv7.tar.gz
+          compression-level: 0
