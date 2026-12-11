@@ -18,7 +18,13 @@ for tool in arm-linux-gnueabihf-gcc mke2fs debugfs cpio gzip python3 cargo file;
 TARGET=armv7-unknown-linux-gnueabihf
 TOOLCHAIN=${TOOLCHAIN:-1.97.0}
 # through rustup when there is one (a cargo outside rustup knows no "+toolchain")
-if command -v rustup >/dev/null; then CARGO=(rustup run "$TOOLCHAIN" cargo); else CARGO=(cargo); fi
+# (and with that toolchain's rustc, not one earlier on PATH without the ARMv7 standard library)
+if command -v rustup >/dev/null; then
+  CARGO=("$(rustup which --toolchain "$TOOLCHAIN" cargo)")
+  RUSTC=$(rustup which --toolchain "$TOOLCHAIN" rustc); export RUSTC
+else
+  CARGO=(cargo)
+fi
 TDIR=${CARGO_TARGET_DIR:-target}-tvbox
 W=out/tvbox; mkdir -p "$W/cache"
 
