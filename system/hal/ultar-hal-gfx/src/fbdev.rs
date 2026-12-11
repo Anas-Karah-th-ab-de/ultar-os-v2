@@ -37,6 +37,11 @@ pub const FB_BLANK_POWERDOWN: usize = 4;
 pub const REFRESH_WORD: usize = 36;
 /// Refresh rate reported for a framebuffer without timing information.
 const ASSUMED_REFRESH_HZ: u32 = 60;
+/// Word of `fb_var_screeninfo.activate`.
+const ACTIVATE_WORD: usize = 21;
+/// `FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE`: apply now even if the values look unchanged, so the
+/// driver runs its `set_par` (rk_fb sets the layer format and the line length only there).
+const FB_ACTIVATE_NOW_FORCE: u32 = 128;
 
 /// Geometry of a framebuffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,7 +186,7 @@ fn read_state(file: &File) -> Result<FbState, GfxError> {
     let var = get_var(file)?;
     let fix = get_fix(file)?;
     Ok(FbState {
-        geometry: FbGeometry::from_screeninfo(&var, line_length(&fix))?,
+        geometry: FbGeometry::from_screeninfo(&var, usable_line_length(&var, line_length(&fix)))?,
         refresh_mhz: var[REFRESH_WORD],
     })
 }
@@ -199,6 +204,18 @@ pub fn put_var(file: &File, var: &mut [u32; 40]) -> Result<(), GfxError> {
     Ok(())
 }
 
+/// The bytes per line to draw with. Rockchip rk_fb on Linux 3.10 keeps the 16-bit line length
+/// (1280 px -> 2560 bytes) in `fb_fix_screeninfo` after switching to 32 bits per pixel; the
+/// layer itself then uses the virtual width times 4, which is taken instead.
+pub fn usable_line_length(var: &[u32; 40], line_length: u32) -> u32 {
+    let (width, virtual_width, bits) = (var[0], var[2], var[6]);
+    if bits == 32 && u64::from(line_length) < u64::from(width) * 4 {
+        virtual_width.max(width).saturating_mul(4)
+    } else {
+        line_length
+    }
+}
+
 /// The `fb_var_screeninfo` `var` asking for 32 bits per pixel in BGRX order (red from bit 16,
 /// green from 8, blue from 0, the top byte unused as alpha), size and offsets unchanged.
 pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
@@ -209,6 +226,7 @@ pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
         var[at + 1] = 8;
         var[at + 2] = 0;
     }
+    var[ACTIVATE_WORD] = FB_ACTIVATE_NOW_FORCE;
     var
 }
 
@@ -245,7 +263,9 @@ impl FbDev {
             // A driver that starts with 16 or 24 bits per pixel, or reports no colour layout
             // (Rockchip rk_fb on Linux 3.10 before Android's hwcomposer set it): ask once for
             // 32 bits in BGRX order and take what it answers.
-            Err(GfxError::UnsupportedFormat) => {
+            // InvalidArgument: 32 bits reported, but a line length too short for them (rk_fb left
+            // the 16-bit one; the screen still shows the boot logo in the old layout).
+            Err(GfxError::UnsupportedFormat | GfxError::InvalidArgument) => {
                 put_var(&file, &mut var_xrgb8888(get_var(&file)?))?;
                 read_state(&file)?
             }
@@ -483,8 +503,21 @@ mod tests {
         let g = FbGeometry::from_screeninfo(&asked, 1280 * 4).unwrap();
         assert_eq!((g.width, g.height, g.swap_red_blue), (1280, 720, false));
         assert_eq!((asked[17], asked[18], asked[4]), (24, 8, 3));
+        assert_eq!(asked[ACTIVATE_WORD], FB_ACTIVATE_NOW_FORCE);
         // a driver that reports no layout at all is refused until it was asked
         assert!(FbGeometry::from_screeninfo(&var(1280, 720, 0, 0), 1280 * 4).is_err());
+    }
+
+    #[test]
+    fn a_stale_16_bit_line_length_is_replaced() {
+        // the RK3128 box: 32 bits per pixel, fix.line_length still 2560
+        let v = var(1280, 720, 16, 0);
+        assert_eq!(usable_line_length(&v, 2560), 5120);
+        assert_eq!(usable_line_length(&v, 5120), 5120);
+        assert_eq!(usable_line_length(&v, 5632), 5632);
+        let mut v16 = v;
+        v16[6] = 16;
+        assert_eq!(usable_line_length(&v16, 2560), 2560);
     }
 
     #[test]
