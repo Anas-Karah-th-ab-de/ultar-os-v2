@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| HW-4 | FAIL-Punkte aus dem Gerätebericht HW-3 (2e173279) beheben: C1 C5 C8 C15 E2 E3 F5 G5 G8 G9 I2 K4 K5 Q1 T1, Fuzz ntfs | Befunde HW-3 11.12. (claude.ai/code/session_01NBpLe9UXsMUeeHvVmW6rwJ) | `claude/project-thread-masay7` | 11.12.2026 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
