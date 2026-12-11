@@ -338,6 +338,23 @@ fn refused_errno(r: Res) -> Res {
     }
 }
 
+/// The end of a `write`/`sendto` that was continued after [`Res::Partial`]: it reports everything it
+/// delivered, also when the rest fails, and the count ends with the call. Some ends of the continued
+/// call did not look at the count (the copy from the caller refused under memory pressure, a
+/// terminal that took the rest whole, the descriptor closed meanwhile): the call reported an error
+/// or too little, and the left-over count was added to the next write of the thread – a nonblocking
+/// `writev` then reported bytes the pipe never got (ZUTEILFEHLER, `readv – Daten falsch`).
+fn continued(nr: u64, r: Res) -> Res {
+    match r {
+        Res::Val(v) if matches!(nr, 1 | 44) => match with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64 {
+            0 => Res::Val(v),
+            done if v < 0 => Res::Val(done),
+            done => Res::Val(v + done),
+        },
+        r => r,
+    }
+}
+
 fn block(f: &mut TrapFrame, w: Wait, restart: bool, val: i64) -> ! {
     if restart {
         f.rip -= 2;
@@ -723,7 +740,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             }
         }
     }
-    match refused_errno(r) {
+    match continued(nr, refused_errno(r)) {
         Res::Val(v) => f.rax = v as u64,
         Res::Keep => {}
         Res::Block(w) => block(f, w, true, 0),
