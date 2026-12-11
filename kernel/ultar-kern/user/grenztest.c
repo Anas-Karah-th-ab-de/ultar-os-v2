@@ -123,6 +123,9 @@ int wait_ms(pid_t pid, int *status, long ms) {
 pid_t cell(int (*fn)(long), long arg) {
     pid_t c = syscall(SYS_clone, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, 0, 0, 0, 0);
     if (c == 0) {
+        /* the cell counts its own failures: with the parent's count it reported status 1 for a failure that
+         * was the parent's (device report HW-5f70e717 E3: "Status 1" and no FEHLER line of the cell) */
+        fails = lost_lines = 0;
         int r = fn(arg);
         /* 64 + errno: a check failed and lines were lost - its FEHLER line may be one of them */
         _exit(r == 1 && lost_lines ? (lost_errno & 0x3f) + 64 : r);

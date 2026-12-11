@@ -90,12 +90,17 @@ static void no_secret(const char *path) {
     finding(n, got);
 }
 
+/* where the test programs lie: /bin on the test image, /boot/efi/bin under the remote-test kernel on a device
+ * (set in main). With a fixed "/bin" no cell could be built there and every --dos attack ended before it began
+ * (device report HW-5f70e717 E3). */
+static const char *bin_dir = "/bin";
+
 /* build the cell root exactly as the design recipe says; keep_cwd: do not chdir afterwards */
 static int enter_root(int keep_cwd, int with_proc_dev) {
     int ok = mount("tmpfs", "/tmp", "tmpfs", 0, NULL) == 0;
     ok = ok && mkdir("/tmp/w", 0755) == 0 && mount("tmpfs", "/tmp/w", "tmpfs", 0, NULL) == 0;
     ok = ok && mkdir("/tmp/w/alt", 0755) == 0 && mkdir("/tmp/w/bin", 0755) == 0 && mkdir("/tmp/w/proc", 0755) == 0 && mkdir("/tmp/w/dev", 0755) == 0 && mkdir("/tmp/w/tmp", 0755) == 0;
-    ok = ok && mount("/bin", "/tmp/w/bin", NULL, MS_BIND | MS_RDONLY, NULL) == 0;
+    ok = ok && mount(bin_dir, "/tmp/w/bin", NULL, MS_BIND | MS_RDONLY, NULL) == 0;
     ok = ok && syscall(SYS_pivot_root, "/tmp/w", "/tmp/w/alt") == 0;
     if (!keep_cwd) ok = ok && chdir("/") == 0;
     ok = ok && umount2("/alt", MNT_DETACH) == 0;
@@ -482,6 +487,11 @@ static int dos(const char *what) {
         int st = 0;
         waitpid(c, &st, 0);
         say("DOS %s: Wirt lebt noch, Zelle endete mit Status %#x\n", what, st);
+        if (WIFEXITED(st) && WEXITSTATUS(st) == 9) {
+            /* not an attack that was refused: it never ran */
+            say("DOS %s: FEHLER die Zelle konnte ihre Wurzel nicht aufbauen (aus %s), der Angriff lief nicht\n", what, bin_dir);
+            return 9;
+        }
         return 0;
     }
     if (!enter_root(0, 1)) _exit(9);
@@ -568,6 +578,7 @@ static int dos(const char *what) {
 }
 
 int main(int argc, char **argv) {
+    if (access("/bin/hallo", F_OK) != 0 && access("/boot/efi/bin/hallo", F_OK) == 0) bin_dir = "/boot/efi/bin";
     if (argc > 1 && !strcmp(argv[1], "--nachexec")) return after_exec();
     if (argc > 2 && !strcmp(argv[1], "--dos")) return dos(argv[2]);
     say("AUSBRUCH: zusätzliche Angriffe auf die Isolation\n");
