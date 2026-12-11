@@ -232,6 +232,24 @@ static void hold(long mb, int fd) {
     for (;;) pause();
 }
 
+/* the "r" of a holder on `fd` within `ms`. A holder whose memory was refused ends instead of
+ * reporting; the host then waited in read() for good. `pid` > 0: that holder's end is named. */
+static int ready_from(int fd, pid_t pid, long ms) {
+    struct pollfd p = {fd, POLLIN, 0};
+    long end = now_ms() + ms;
+    char r;
+    while (now_ms() < end) {
+        if (poll(&p, 1, 50) == 1) return read(fd, &r, 1) == 1;
+        int st;
+        if (pid > 0 && waitpid(pid, &st, WNOHANG) == pid) {
+            say("       (Prozess %d endete ohne Meldung, Status %#x; frei %ld KiB)\n", pid, st, free_kb());
+            return 0;
+        }
+    }
+    say("       (keine Meldung nach %ld ms; frei %ld KiB)\n", ms, free_kb());
+    return 0;
+}
+
 static int ready_fd;
 static int holding_cell(long mb) {
     hold(mb, ready_fd);
@@ -243,12 +261,11 @@ static int holding_cell(long mb) {
 static int from_host, to_host;
 static int brk_cell(long again) {
     int fd = open(pf("%s/hallo", bin_dir), O_RDONLY);
-    long mb = 0;
-    while (mb < (1L << 20) && grab_mb(fd)) mb++;
+    long mb = fd < 0 ? 0 : grab_until_refused(fd, 1L << 22);
     char cmd;
     if (fd < 0 || write(to_host, &mb, sizeof mb) != sizeof mb || read(from_host, &cmd, 1) != 1) return 1;
     long more = 0;
-    while (more < again && grab_mb(fd)) more++;
+    while (more < again && grab(fd, 1)) more++;
     if (write(to_host, &more, sizeof more) != sizeof more || read(from_host, &cmd, 1) != 1) return 1;
     return 0;
 }
@@ -310,17 +327,16 @@ static void fair_share(void) {
         if (put_text(CG "/system/cgroup.procs", "0") != 0) _exit(1);
         hold(prot_sys + 1, rd[1]);
     }
-    char r;
-    int ok = read(rd[0], &r, 1) == 1;
+    int ok = ready_from(rd[0], sys, 60000);
     sess = fork();
     if (sess == 0) hold(prot_sess + 1, rd[1]);
-    ok = ok && read(rd[0], &r, 1) == 1;
+    ok = ok && ready_from(rd[0], sess, 60000);
     check("Anteil: system und session nutzen ihren geschützten Anteil voll", ok && group_mem("/system") >= prot_sys * MB && group_mem("/session") >= prot_sess * MB);
     struct brk_peer big;
     ready_fd = rd[1];
     /* the small cell holds 8 MiB (plain pages), then the big one grows until refused */
     pid_t little = cell(holding_cell, 8);
-    ok = read(rd[0], &r, 1) == 1;
+    ok = ready_from(rd[0], little, 60000);
     big = start_brk_cell(2);
     long got = ask(&big, 0);
     long low = keyed_num(CG "/ultar.memory.pressure", "low"), free_now = free_kb() * 1024;
@@ -328,7 +344,7 @@ static void fair_share(void) {
     check("Anteil: die grösste Zelle wird an der Schwelle `knapp` abgewiesen", ok && got > 8 && free_now < low + 2 * MB && free_now > low - 4 * MB);
     /* a third, small cell still gets memory below the watermark; the big one still does not */
     pid_t third = cell(holding_cell, 3);
-    check("Anteil: eine kleine Zelle bekommt unterhalb der Schwelle weiter Speicher", read(rd[0], &r, 1) == 1 && free_kb() * 1024 < low);
+    check("Anteil: eine kleine Zelle bekommt unterhalb der Schwelle weiter Speicher", ready_from(rd[0], third, 60000) && free_kb() * 1024 < low);
     check("Anteil: die grosse Zelle bleibt abgewiesen, lebt aber weiter", ask(&big, 1) == 0 && kill(big.pid, 0) == 0);
     end_peer(&big);
     pid_t all[] = {little, third, sess, sys};
@@ -339,11 +355,32 @@ static void fair_share(void) {
     close(rd[0]), close(rd[1]);
 }
 
+/* the memory eater of (c), a `system` process: touches memory one MiB after the other and stops as
+ * soon as the kernel has ended a session process. Anonymous memory is only reserved by mmap (pages come
+ * on first touch), so one reservation of 32 GiB serves 32768 steps. With one mapping per MiB the eater
+ * hit the kernel's 65530 mappings at 64 GiB: on a machine with more free memory it gave up, nobody was
+ * ended, and the host waited 15 minutes (remote test on the Beelink, OFFEN-PLAN 3.25). */
+static int eat_until_session_kill(long session_kills) {
+    const long chunk = 32L << 30;
+    char *p = NULL;
+    long used = chunk;
+    for (long mb = 0; mb < (1L << 22); mb++) {
+        if (used == chunk) {
+            p = mmap(NULL, chunk, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (p == MAP_FAILED) return 2;
+            used = 0;
+        }
+        for (long i = 0; i < MB; i += 4096) p[used + i] = (char)(i >> 12) | 1;
+        used += MB;
+        if (keyed_num(CG "/session/memory.events", "oom_kill") > session_kills) return 0;
+    }
+    return 3;
+}
+
 /* (c) critical: a `system` process takes memory until the kernel must end someone – first the larger
  * cell, then the smaller, then the largest session process; never a `system` process */
 static void killing_order(void) {
     int rd[2];
-    char r;
     if (pipe(rd)) return;
     ready_fd = rd[1];
     long session_kills = keyed_num(CG "/session/memory.events", "oom_kill");
@@ -356,35 +393,34 @@ static void killing_order(void) {
         hold(40, rd[1]);
     }
     int ok = 1;
-    for (int i = 0; i < 4; i++) ok = ok && read(rd[0], &r, 1) == 1;
+    for (int i = 0; i < 4; i++) ok = ok && ready_from(rd[0], -1, 60000);
     check("Reihenfolge: zwei Zellen (24 und 48 MiB), ein Sitzungsprogramm (16 MiB), ein Systemdienst (40 MiB) laufen", ok);
+    long t0 = now_ms();
     pid_t eater = fork();
     if (eater == 0) {
         if (put_text(CG "/system/cgroup.procs", "0") != 0) _exit(1);
-        /* stops as soon as the kernel has ended a session process */
-        for (long mb = 0; mb < 1 << 20; mb++) {
-            if (!eat(1)) _exit(2);
-            if (keyed_num(CG "/session/memory.events", "oom_kill") > session_kills) _exit(0);
-        }
-        _exit(3);
+        _exit(eat_until_session_kill(session_kills));
     }
     pid_t victims[3] = {large, small, hog}, order[3] = {0, 0, 0};
-    int status[3] = {0, 0, 0}, n = 0;
-    long end = now_ms() + 900000;
-    while (n < 3 && now_ms() < end) {
+    int status[3] = {0, 0, 0}, n = 0, st = -1, eater_ended = 0;
+    /* ends when all three are gone, or 3 s after the eater (nothing presses any more), or after 5 min */
+    long end = now_ms() + 300000, eater_at = 0;
+    while (n < 3 && now_ms() < end && !(eater_ended && now_ms() - eater_at > 3000)) {
         for (int i = 0; i < 3; i++) {
-            int st;
-            if (victims[i] > 0 && waitpid(victims[i], &st, WNOHANG) == victims[i]) {
-                say("       (%ld ms: %s vom Kern beendet, Status %#x)\n", now_ms(), i == 0 ? "grosse Zelle" : i == 1 ? "kleine Zelle" : "Sitzungsprogramm", st);
+            int vst;
+            if (victims[i] > 0 && waitpid(victims[i], &vst, WNOHANG) == victims[i]) {
+                say("       (%ld ms: %s vom Kern beendet, Status %#x)\n", now_ms(), i == 0 ? "grosse Zelle" : i == 1 ? "kleine Zelle" : "Sitzungsprogramm", vst);
                 order[n] = victims[i];
-                status[n++] = st;
+                status[n++] = vst;
                 victims[i] = 0;
             }
         }
+        if (!eater_ended && waitpid(eater, &st, WNOHANG) == eater) eater_ended = 1, eater_at = now_ms();
         nap_ms(5);
     }
-    int st = -1;
-    int eater_ok = wait_ms(eater, &st, 60000) && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    if (!eater_ended) eater_ended = wait_ms(eater, &st, 60000);
+    say("       (Speicherfresser: %s, Status %#x nach %ld ms; frei %ld KiB)\n", eater_ended ? "beendet" : "läuft noch", st, now_ms() - t0, free_kb());
+    int eater_ok = eater_ended && WIFEXITED(st) && WEXITSTATUS(st) == 0;
     check("Reihenfolge: zuerst die grössere Zelle, dann die kleinere, zuletzt das Sitzungsprogramm", n == 3 && order[0] == large && order[1] == small && order[2] == hog);
     check("Reihenfolge: alle drei durch SIGKILL beendet", n == 3 && status[0] == SIGKILL && status[1] == SIGKILL && status[2] == SIGKILL);
     check("Reihenfolge: der Systemdienst, der den Speicher nahm, wurde nicht beendet", eater_ok);

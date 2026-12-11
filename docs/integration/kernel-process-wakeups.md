@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -126,6 +126,13 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   path as the caller's view names it); with none found the test prints the log size, the number of `[exec]` lines
   and the first one, or why `/proc/ultar/protokoll` could not be read (Beelink 10.12.2026: "0 lines" with the lines
   in the log – cause not yet known, the next device run names it). The check itself is unchanged (≥ 40, none torn).
+  Since 2026-12-11 the verdict line itself carries the numbers – lines found and torn, `[exec]` lines and bytes
+  of the log read, children that got `ENOEXEC`, the time of the 160 attempts, takeovers of the output lock –
+  because the device run of `main` e65fb01f failed again and its diagnostic lines were not in the kept log. A core
+  that waited about 200 million spins for the output lock takes it over (an escape for a lock whose holder
+  died); then two cores write at once and lines can tear. That used to leave no trace; the next kernel line now
+  says `[konsole] output lock taken over after a long wait (N times since boot)`, and the test counts those
+  lines (QEMU/TCG 2026-12-11: 160 found, 0 torn, 266 ms, 0 takeovers).
 - A listening Unix socket renamed into place (how `ultar-tor` makes its sockets) became an empty regular file
   and its listener stayed under the old name. `rename` now moves a socket node with its listener
   (`syscall.rs` `rename_socket`); `weckertest` checks it (QEMU 10.12.2026: 1 failure without, none with).

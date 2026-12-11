@@ -1,6 +1,6 @@
 # Sicherheits-Fahrplan S1–S8
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (S4, S6–S8; „Stand 7.2“: Zweig `claude/project-thread-xyrk2o`; übrige Phasen gegen 8faa4d00) · Art: Plan · Gilt: ja
+Stand: 11.12.2026 · geprüft gegen `main` a74941cb0 (Prüfskript `ultar/pruefung.sh` des Laborkerns: Zweig `claude/project-thread-9jjrmd`; S4, S6–S8; „Stand 7.2“: Zweig `claude/project-thread-xyrk2o`; übrige Phasen gegen 8faa4d00) · Art: Plan · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fahrplan vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -193,6 +193,7 @@ oder der Entwickler-Zugang nicht mehr hinter seinem Schalter steht.
 | beliebiges Programm von der Kern-Konsole | `spawn` (`shell.rs`: `run_program`) | nur bei offener Konsole: Testabbild, Installationsmedium oder Entwickler-Zugang an (`console_open`, `konsole-zu.sh`) | Test- und Installationsmedien sind in der Hand dessen, der sie startet |
 | **`ultar-sshd`** (Entwickler-Zugang, Port 2222) | `spawn_hintergrund` (`shell.rs`: `entwickler_starten`) | nur mit Schalter: `/etc/ultar/entwickler` (Entwicklungsabbild) oder `/data/ultar/entwickler/an`, und kein `…/aus` (`fs::developer`); lauscht erst, wenn ein Schlüssel erlaubt ist | gewollte root-Shell des Entwicklers: Sitzungen laden Treiber, schreiben die Kern-Partition, starten neu; Rechte können nur schrumpfen, also hält der Lauscher, was eine Sitzung braucht. Ausgeliefert ohne Schalter: startet nicht |
 | `/bin/sh` (Aufzeichnung des Fern-Tests) | `spawn_hintergrund` (`ferntest.rs`) | nur Laborkern (cargo-Feature `ferntest`) **und** Datei `ultar/ferntest` auf einer Startpartition | im ausgelieferten Kern nicht enthalten (`ferntest_off.rs`); jeder Kernbau prüft es an der Kerndatei: Kennung `ULTAR-KENNUNG:FERNTEST=AUS` verlangt, die des Laborkerns verboten (`tools/release/check-kern-ferntest.sh` in `scripts/build-kern.sh`, `tools/vm/make-vmware.sh`, `tools/release/build-release.sh`, CI-Kernprüfung `tools/kern-test/ci.sh`; Linux 05.12.2026) |
+| `/bin/sh` mit dem Prüfskript des Labors (`ultar/pruefung.sh`) | `spawn_hintergrund` (`ferntest.rs` `pruefung`), einmal je Start, uid 0 mit allen Rechten | nur Laborkern (cargo-Feature `ferntest`) **und** `ultar/ferntest` **und** `ultar/pruefung.sh` (UTF-8, höchstens 16 KiB) auf einer Startpartition; Ausgabe `/data/ultar/ferntest/pruefung.txt` | Prüfweg für WLAN beitreten, `ulaunch`, Browser-Engine und `ultar-ctl`, seit die SSH-Sitzung (uid 851) ohne Rechte und Systembus läuft (OFFEN-PLAN 5.1, 11.12.2026); das Release-Abbild bleibt unverändert, der ausgelieferte Kern liest die Datei nie (`ferntest_off.rs`, Kennung wie oben). Wer die Startpartition beschreiben kann, kann ohnehin den Kern tauschen |
 | Kern-Prüfprogramme (`kerntest`, `rechtetest` …) | `spawn` ×4 (`selftest.rs`) | nur mit `ultar-kern/selbsttest.txt` auf der FAT-Startpartition oder Feature `remote-test` | Selbsttest der Testabbilder; im Release weder Datei noch Programme |
 
 #### Entwickler-Zugang `ultar-sshd`: wie er läuft

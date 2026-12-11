@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-06 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`) · Evidence: QEMU (`grenztest`, `zuteilfehler.sh` in `ci.sh`); device: groups in use, a run of `grenztest` on the device is not recorded
+Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -272,7 +272,10 @@ machine can use everything down to that line.
   shared between the stored file and descriptors until written (copy on write) – opening a RAM file no longer
   copies it.
 * **Descriptors**: 65536 per process (`EMFILE`). **Mappings**: 65530 reserved ranges per address space
-  (`ENOMEM`). **epoll**: 65536 entries. **Arguments of `execve`**: 192 KiB per vector (`E2BIG`).
+  (`ENOMEM`); one `mmap` reserves at most 64 GiB (`MMAP_MAX`), so one mapping per MiB ends at 64 GiB. A page
+  fault looks at the range of the last fault first, then the list from its end (the newest range); `mmap`
+  without an address skips the list when the place lies above every reserved range (2026-12-11: before, each
+  fault searched the list from the front – quadratic in the number of mappings). **epoll**: 65536 entries. **Arguments of `execve`**: 192 KiB per vector (`E2BIG`).
 * **Sockets**: 4096 in all, 512 per group below `apps`/`cells` (`ENFILE`); UDP datagrams waiting on a socket
   ≤ 256 KiB in total; the send queue ≤ 4 MiB; received data that the owner's group gets no memory for is
   dropped (TCP: not acknowledged).
@@ -370,7 +373,7 @@ merged now); files and pipes are faster by orders of magnitude because small obj
   `zuteilfehler.sh` since 2026-12-06 (a segment the receiver had no memory for comes again after the sender's
   retransmission timeout – one segment per timeout, no fast retransmit).
 * `selftest::run` on real hardware runs `grenztest`, which fills memory on purpose (minutes on machines
-  with much RAM).
+  with much RAM; with more than 64 GiB free it stood until the remote test's deadline before 2026-12-11).
 
 ## Verification
 
@@ -394,6 +397,18 @@ merged now); files and pipes are faster by orders of magnitude because small obj
   watermark while a small one still gets memory; at the critical line the kernel ends the larger cell, then
   the smaller, then the largest session program, never the `system` process that took the memory.
 * At the end: no bad free in the page allocator, the kernel's own memory as at the start.
+
+Machines with much memory (2026-12-11, remote test on the Beelink stood in `grenztest` until its 15-minute
+deadline, while `kvm-on-target` with 4 GiB passed): the memory eater of the critical part took one mapping per
+MiB and ran into the 65530 reserved ranges at 64 GiB before memory was short – it gave up, nobody was ended, and
+the host waited 900 s for the victims. Reproduced in QEMU with a kernel whose `MAX_RANGES` is 1000 (2048 MiB):
+the old test stood until its 900-s limit and then reported 5 errors in „Reihenfolge“, the new one passed. Now the eater reserves 32 GiB at a time and touches it MiB by MiB;
+the cells of the protection and fair-share parts take pieces of at most a sixteenth of the free memory (halved
+after a refusal down to 1 MiB, never growing – pieces of 1 GiB first made a later `clone` of a small cell fail with
+`ENOMEM` at 512 MiB, see OFFEN-PLAN 7.7); the host waits at most 5 minutes and stops 3 s after the eater ended; a
+holder that ends instead of reporting is named (it used to leave the host in `read` for good). The hardware self
+test writes its log every 10 s while a test program runs (`selftest::tick` from `proc::run_all`), so the last
+line of a program that hangs is on the stick.
 
 `grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
 are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.

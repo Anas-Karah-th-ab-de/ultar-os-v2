@@ -1,6 +1,8 @@
 //! Kernprotokoll im Speicher (Ringpuffer, 64 KB) – für `protokoll` in der Kern-Konsole und die Werkstatt.
 
 const N: usize = 64 * 1024;
+/// Bytes the ring keeps (the most [`dump`] hands over).
+pub const GROESSE: usize = N;
 static mut BUF: [u8; N] = [0; N];
 static mut POS: usize = 0;
 static mut WRAPPED: bool = false;

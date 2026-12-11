@@ -446,16 +446,27 @@ fn lock() -> Guard {
         if n > 200_000_000 {
             // Notausgang: festgefahrene Sperre übernehmen
             OWNER.store(me, core::sync::atomic::Ordering::Release);
+            // two cores may write at once from here on: said in the log (WECKERTEST counts it)
+            TAKEOVERS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             break;
         }
     }
     Guard(true, was_on)
 }
 
+/// Times a core took the output lock over after its long wait (`lock`), and how many of them the log
+/// has named. Before, a takeover left no trace: the lines it tore looked like a fault of the writer.
+static TAKEOVERS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static TAKEOVERS_SAID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 impl Write for Out {
     /// A formatted message is written under one lock: its pieces and its line end stay together.
     fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> fmt::Result {
         let _g = lock();
+        let n = TAKEOVERS.load(core::sync::atomic::Ordering::Relaxed);
+        if TAKEOVERS_SAID.swap(n, core::sync::atomic::Ordering::Relaxed) != n {
+            fmt::write(self, format_args!("[konsole] output lock taken over after a long wait ({n} times since boot)\n"))?;
+        }
         fmt::write(self, args)
     }
 

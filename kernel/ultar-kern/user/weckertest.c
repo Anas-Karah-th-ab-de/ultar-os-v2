@@ -388,6 +388,8 @@ static void console_lines(void) {
         say("--     Konsole: %s nicht angelegt (%s)\n", bad, strerror(errno));
     }
     pid_t kids[4];
+    long t0 = ms();
+    int noexec = 0;
     for (int k = 0; k < 4; k++) {
         kids[k] = fork();
         if (kids[k] == 0) {
@@ -406,7 +408,9 @@ static void console_lines(void) {
         /* only the kernel's ENOEXEC path prints the line; another refusal (not found, no right to
          * execute here) leaves nothing to check - said, so a device log shows which (Beelink remote test 10.12.2026: 0 lines) */
         if (WIFEXITED(st) && WEXITSTATUS(st) != ENOEXEC) say("--     Konsole: execve abgelehnt mit %s statt ENOEXEC\n", strerror(WEXITSTATUS(st)));
+        noexec += WIFEXITED(st) && WEXITSTATUS(st) == ENOEXEC;
     }
+    long took = ms() - t0;
     unlink(bad);
     static char log[65536 * 2];
     int lf = open("/proc/ultar/protokoll", O_RDONLY);
@@ -420,8 +424,11 @@ static void console_lines(void) {
      * found although the log had them). Whole means: "[exec] " at a line start, then the path, the
      * name, ": " and the reason up to the line end without the start of another line inside. */
     const char *name = strrchr(bad, '/') + 1;
-    int seen = 0, broken = 0, exec_lines = 0;
+    int seen = 0, broken = 0, exec_lines = 0, takeovers = 0;
     for (char *p = strstr(log, "[exec] "); p; p = strstr(p + 1, "[exec] ")) exec_lines++;
+    /* the kernel says when a core took the console lock over after a long wait (console.rs): two cores
+     * then write at once, and lines can tear */
+    for (char *p = strstr(log, "[konsole] "); p; p = strstr(p + 1, "[konsole] ")) takeovers++;
     for (char *p = strstr(log, name); p; p = strstr(p + 1, name)) {
         char *colon = p + strlen(name);
         if (strncmp(colon, ": ", 2) != 0) continue; /* the name elsewhere, not an exec line */
@@ -440,7 +447,13 @@ static void console_lines(void) {
             first ? (int)(eol ? eol - first : 80) : 6, first ? first : "(keine)");
     }
     say("--     Konsole: %d Zeilen [exec] gefunden, %d zerrissen\n", seen, broken);
-    check("Konsole: Kernzeilen von mehreren Kernen zugleich bleiben ganz (Protokoll)", seen >= 40 && broken == 0);
+    /* the numbers stand in the verdict line itself: a device log that keeps only some lines still says why */
+    char verdict[256];
+    snprintf(verdict, sizeof verdict,
+             "Konsole: Kernzeilen von mehreren Kernen zugleich bleiben ganz (Protokoll; %d gefunden, %d zerrissen, %d [exec] von %ld Bytes, "
+             "%d/4 Kinder ENOEXEC, %ld ms, %d Sperr-Übernahmen)",
+             seen, broken, exec_lines, n, noexec, took, takeovers);
+    check(verdict, seen >= 40 && broken == 0);
 }
 
 /* ---------------------------------------------------------------- SIGKILL while the victim is about to block */
