@@ -50,8 +50,8 @@ fail=0
 check() { grep -aq "$1" "$LOG" || { echo "FAIL  $2"; fail=1; }; }
 check '\[fs\] NTFS "WINDATEN"' "the kernel did not mount the NTFS partition"
 check '\[fs\] exFAT "STICK"' "the kernel did not mount the exFAT partition"
-check "ntfs (nur lesen)" "/proc/mounts does not list the NTFS mount"
-check "exfat (nur lesen)" "/proc/mounts does not list the exFAT mount"
+check " ntfs ro 0 0" "/proc/mounts does not list the NTFS mount (read only)"
+check " exfat ro 0 0" "/proc/mounts does not list the exFAT mount (read only)"
 check "TEXT Hallo von NTFS" "a small file on NTFS"
 check "TEXT Hallo von exFAT" "a small file on exFAT"
 [ "$(grep -ac "TIEF tief unten" "$LOG")" -ge 2 ] || { echo "FAIL  a file below an Arabic folder name (both disks)"; fail=1; }

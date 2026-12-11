@@ -16,6 +16,9 @@
        screen is not empty.
    vmware-vm.py zip FOLDER OUT.zip
        packs the folder (with its name as the top entry) without needing the zip program.
+   vmware-vm.py selftest
+       checks the fixed content id of a .vmdk on descriptors as qemu-img leaves them (needs no QEMU):
+       "VMDK-CID: OK …" or "VMDK-CID: FAIL …".
    Environment: SMP (4, as the .vmx), MEM (1024), WAIT (seconds per step, 600), VGA (std | vmware: the VMware
    SVGA II adapter, for which the kernel has no driver and keeps the firmware's frame buffer),
    ACCEL (tcg | kvm; kvm uses the processor of the build computer)."""
@@ -266,16 +269,24 @@ def installer(medium, prefix):
 
 
 def fixed_cid(path, epoch):
-    """qemu-img writes a random content id (CID) into the descriptor of a .vmdk: one from the file name and
-    SOURCE_DATE_EPOCH instead (same length, so the descriptor keeps its place)."""
-    import hashlib
+    """qemu-img writes a random content id (CID) into the descriptor of a .vmdk, printed without leading
+    zeros: one in sixteen has fewer than eight digits and the text after it then sits earlier. One from the
+    file name and SOURCE_DATE_EPOCH instead, always eight digits; the descriptor area (place and size from
+    the sparse header) is written again as that text and NUL up to its end."""
+    import hashlib, struct
     cid = hashlib.sha256(f"ultar-vmdk:{epoch}:{os.path.basename(path)}".encode()).hexdigest()[:8].encode()
     with open(path, "r+b") as f:
-        head = f.read(1 << 16)
-        m = re.search(rb"\nCID=[0-9a-f]{8}\n", head)
-        if m:
-            f.seek(m.start() + 5)
-            f.write(cid)
+        head = f.read(512)
+        if head[:4] != b"KDMV":
+            sys.exit(f"vmware-vm.py: {path} is not a sparse .vmdk, its content id cannot be fixed")
+        start, sectors = struct.unpack_from("<QQ", head, 28)
+        f.seek(start * 512)
+        area = f.read(sectors * 512)
+        text, found = re.subn(rb"(?m)^CID=[0-9a-f]{1,8}$", b"CID=" + cid, area.split(b"\0", 1)[0], count=1)
+        if found != 1 or len(text) >= len(area):
+            sys.exit(f"vmware-vm.py: no CID line in the descriptor of {path}")
+        f.seek(start * 512)
+        f.write(text.ljust(len(area), b"\0"))
 
 
 def pack(folder, out):
@@ -303,8 +314,35 @@ def pack(folder, out):
     return 0
 
 
+def selftest():
+    """fixed_cid on descriptors as qemu-img leaves them: a content id of eight digits, of seven (the text after
+    it one byte earlier) and of six (the last byte of the longer text still behind the NUL) give one file."""
+    import hashlib, struct
+    text = ('# Disk DescriptorFile\nversion=1\nCID={}\nparentCID=ffffffff\ncreateType="monolithicSparse"\n\n'
+            '# Extent description\nRW 131072 SPARSE "UltarOS-v2-medium.vmdk"\n\nddb.adapterType = "lsilogic"\n')
+    head = (b"KDMV" + struct.pack("<IIQQQQ", 1, 3, 131072, 128, 1, 20)).ljust(512, b"\0")
+    grains = bytes(range(256)) * 2
+    want = hashlib.sha256(b"ultar-vmdk:1765400000:UltarOS-v2-medium.vmdk").hexdigest()[:8]
+    results = set()
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "UltarOS-v2-medium.vmdk")
+        for cid, behind in (("9f3c5a17", b""), ("5c49b62", b""), ("d4015d", b"\0\n")):
+            with open(path, "wb") as f:
+                f.write(head + (text.format(cid).encode() + behind).ljust(20 * 512, b"\0") + grains)
+            fixed_cid(path, "1765400000")
+            with open(path, "rb") as f:
+                results.add(f.read())
+    if results != {head + text.format(want).encode().ljust(20 * 512, b"\0") + grains}:
+        print(f"VMDK-CID: FAIL ({len(results)} different files from 3 descriptors, or not the expected one)")
+        return 1
+    print("VMDK-CID: OK (content ids of 8, 7 and 6 digits give the same file)")
+    return 0
+
+
 def main():
     a = sys.argv[1:]
+    if a == ["selftest"]:
+        return selftest()
     if len(a) == 3 and a[0] == "zip" and os.path.isdir(a[1]):
         return pack(a[1], a[2])
     if len(a) == 3 and a[0] == "installer":

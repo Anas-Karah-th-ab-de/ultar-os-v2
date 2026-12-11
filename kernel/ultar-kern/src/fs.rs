@@ -1047,14 +1047,17 @@ pub fn fat_has(rel: &str) -> bool {
     MOUNTS.lock().iter().any(|(_, mnt)| matches!(mnt, Mnt::Fat(f) if f.lookup(rel).is_some()))
 }
 
-pub fn mounts() -> Vec<(String, &'static str)> {
-    MOUNTS.lock().iter().map(|(p, m)| (p.clone(), match m {
-        Mnt::Fat(_) => "vfat",
-        Mnt::Exfat(_) => "exfat (nur lesen)",
-        Mnt::Ntfs(_) => "ntfs (nur lesen)",
-        Mnt::Ext4(_, true) => "ext4",
-        Mnt::Ext4(_, false) => "ext4 (nur lesen)",
-    })).collect()
+/// The host's mounts: (place, file system type, writable).
+pub fn mounts() -> Vec<(String, &'static str, bool)> {
+    MOUNTS.lock().iter().map(|(p, m)| {
+        let (t, rw) = match m {
+            Mnt::Fat(_) => ("vfat", true),
+            Mnt::Exfat(_) => ("exfat", false),
+            Mnt::Ntfs(_) => ("ntfs", false),
+            Mnt::Ext4(_, rw) => ("ext4", *rw),
+        };
+        (p.clone(), t, rw)
+    }).collect()
 }
 
 /// The error number of an ext4 writer's refusal: no room, a missing parent directory (`ENOENT` – with

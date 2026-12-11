@@ -1191,9 +1191,45 @@ impl Ext4 {
         }
     }
 
-    /// The 60-byte extent root of the inode for `runs`, and the leaf blocks it needs. Up to 4
-    /// runs fit in the inode itself (depth 0); more get a tree of depth 1 with up to 4 leaf
-    /// blocks (`4 × leaf_capacity` runs). Leaves are written (with checksum) before returning.
+    /// Writes an index node: header (magic, entries, `max`, `depth`) and the entries
+    /// `(child block, first logical block below it)`.
+    fn index_node(node: &mut [u8], entries: &[(u64, u64)], max: usize, depth: u64) {
+        put16(node, 0, 0xF30A);
+        put16(node, 2, entries.len() as u64);
+        put16(node, 4, max as u64);
+        put16(node, 6, depth);
+        for (k, &(child, first)) in entries.iter().enumerate() {
+            let o = 12 + k * 12;
+            put32(node, o, first);
+            put32(node, o + 4, child);
+            put16(node, o + 8, child >> 32);
+        }
+    }
+
+    /// One block of an extent tree with its checksum tail: a leaf over the runs `entries` from
+    /// logical block `first` (`depth` 0), else an index node over `(child block, first)` entries.
+    fn tree_block(&self, sb: &[u8], ino: u64, raw: &[u8], entries: &[(u64, u64)], first: u64, depth: u64) -> Vec<u8> {
+        let per = self.leaf_capacity();
+        let mut blk = alloc::vec![0u8; self.bs as usize];
+        if depth == 0 {
+            Self::extent_node(&mut blk, entries, first, per, 0);
+        } else {
+            Self::index_node(&mut blk, entries, per, depth);
+        }
+        let tail = 12 + 12 * per;
+        if self.csum(sb) {
+            let c = crc32c(self.inode_seed(sb, ino, raw), &blk[..tail]);
+            put32(&mut blk, tail, c as u64);
+        }
+        blk
+    }
+
+    /// The 60-byte extent root of the inode for `runs`, and the tree blocks it needs. Up to 4
+    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs under the
+    /// root (depth 1, up to 4 leaves), beyond that index blocks of `leaf_capacity` leaves each
+    /// between them (depth 2, up to 4 index blocks: about 56 TiB of 128-MiB extents). Depth 1 alone
+    /// ended at about 170 GiB: the 193-GiB file of the device report HW-8d7b36cb I3 could not be
+    /// finished. The tree blocks are written (with checksum) before returning.
     fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
         let mut root = [0u8; 60];
         if runs.len() <= 4 {
@@ -1202,39 +1238,38 @@ impl Ext4 {
         }
         let per = self.leaf_capacity();
         let leaves = runs.len().div_ceil(per);
-        if leaves > 4 {
+        let indexes = if leaves <= 4 { 0 } else { leaves.div_ceil(per) };
+        if indexes > 4 {
             return Err(crate::msg::EXT4_FRAGMENTED);
         }
-        let blocks: Vec<u64> = self.alloc_blocks(leaves as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
         let sb = self.sb().ok_or("Lesefehler")?;
-        let mut index = Vec::new();
+        let blocks: Vec<u64> = self.alloc_blocks((leaves + indexes) as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
+        let taken: Vec<(u64, u64)> = blocks.iter().map(|&b| (b, 1)).collect();
+        // (block, first logical block) of each node of the level being written, leaves first
+        let mut level = Vec::new();
         let mut logical = 0u64;
         for (chunk, &leaf) in runs.chunks(per).zip(&blocks) {
-            let mut blk = alloc::vec![0u8; self.bs as usize];
-            Self::extent_node(&mut blk, chunk, logical, per, 0);
-            let tail = 12 + 12 * per;
-            if self.csum(&sb) {
-                let c = crc32c(self.inode_seed(&sb, ino, raw), &blk[..tail]);
-                put32(&mut blk, tail, c as u64);
-            }
+            level.push((leaf, logical));
+            let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
+            logical += chunk.iter().map(|r| r.1).sum::<u64>();
             if let Err(e) = self.put_block(leaf, &blk) {
-                let _ = self.free_runs(&blocks.iter().map(|&b| (b, 1)).collect::<Vec<_>>());
+                let _ = self.free_runs(&taken);
                 return Err(e);
             }
-            index.push((leaf, logical));
-            logical += chunk.iter().map(|r| r.1).sum::<u64>();
         }
-        put16(&mut root, 0, 0xF30A);
-        put16(&mut root, 2, index.len() as u64);
-        put16(&mut root, 4, 4);
-        put16(&mut root, 6, 1);
-        for (k, &(leaf, first)) in index.iter().enumerate() {
-            let o = 12 + k * 12;
-            put32(&mut root, o, first);
-            put32(&mut root, o + 4, leaf);
-            put16(&mut root, o + 8, leaf >> 32);
+        if indexes > 0 {
+            let mut upper = Vec::new();
+            for (chunk, &node) in level.chunks(per).zip(&blocks[leaves..]) {
+                upper.push((node, chunk[0].1));
+                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, 1)) {
+                    let _ = self.free_runs(&taken);
+                    return Err(e);
+                }
+            }
+            level = upper;
         }
-        Ok((root, blocks.iter().map(|&b| (b, 1)).collect()))
+        Self::index_node(&mut root, &level, 4, if indexes > 0 { 2 } else { 1 });
+        Ok((root, taken))
     }
 
     /// Writes `data` into freshly allocated blocks; returns the runs.

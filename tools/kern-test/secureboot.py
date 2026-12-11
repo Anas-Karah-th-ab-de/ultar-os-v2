@@ -39,8 +39,8 @@ def image(name, version, role="kernel", key=sb.DEV_KEY, src=None, sbsign=True):
     return dst
 
 
-def boot(img, vars_, until, code=CODE, secure=False, tpm=None, timeout=300):
-    """Starts `img` with the variable store `vars_` (written in place); returns the serial log."""
+def boot_once(img, vars_, until, code, secure, tpm, timeout):
+    """One QEMU start of `img`: (serial log, True when QEMU ended by itself before `until` appeared)."""
     args = ["qemu-system-x86_64", "-machine", "q35,smm=on" if secure else "q35", "-m", "1024",
             "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot",
             "-serial", "stdio", "-nic", "none",
@@ -53,7 +53,7 @@ def boot(img, vars_, until, code=CODE, secure=False, tpm=None, timeout=300):
                  "-device", "tpm-tis,tpmdev=tpm0"]
     p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     os.set_blocking(p.stdout.fileno(), False)
-    log, end, pat = b"", time.time() + timeout, re.compile(until.encode())
+    log, end, pat, ended = b"", time.time() + timeout, re.compile(until.encode()), False
     while time.time() < end:
         chunk = p.stdout.read(65536)
         if chunk:
@@ -63,14 +63,36 @@ def boot(img, vars_, until, code=CODE, secure=False, tpm=None, timeout=300):
                 log += p.stdout.read(65536) or b""
                 break
         elif p.poll() is not None:
+            ended = True
             break
         else:
             time.sleep(0.1)
     p.kill()
     p.wait()
-    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log.decode("utf-8", "replace"))
+    text = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", log.decode("utf-8", "replace"))
     with open(os.path.join(os.path.dirname(img), "serial.log"), "w") as f:
         f.write(text)
+    return text, ended
+
+
+def firmware_reset(img, text, ended):
+    """True when the firmware reset the machine before it printed anything (QEMU ends with -no-reboot): OVMF
+    resizes its memory type bins (variable MemoryTypeInformation) when a start needed more ACPI NVS pages than
+    the last one - with a TPM and several processors on the second start of a fresh variable store - and resets
+    once. A real machine passes through that reset; the test starts again (HW-8d7b36cb C1: SMP=8)."""
+    if ended and not text.strip():
+        print(f"note  {os.path.basename(os.path.dirname(img)) or img}: firmware reset before the boot option "
+              "(MemoryTypeInformation), started again")
+        return True
+    return False
+
+
+def boot(img, vars_, until, code=CODE, secure=False, timeout=300):
+    """Starts `img` with the variable store `vars_` (written in place); returns the serial log."""
+    for _ in range(3):
+        text, ended = boot_once(img, vars_, until, code, secure, None, timeout)
+        if not firmware_reset(img, text, ended):
+            break
     return text
 
 
@@ -302,22 +324,28 @@ def system_floor():
 
 
 def tpm_boot(img, vars_, until, st, timeout=300):
-    """`boot` under Secure Boot with a swtpm on the state directory `st` (kept across starts)."""
+    """`boot` under Secure Boot with a swtpm on the state directory `st` (kept across starts). After a reset of the
+    firmware itself (`firmware_reset`) the swtpm has ended with QEMU (--terminate) and is started again."""
     os.makedirs(st, exist_ok=True)
     sock = os.path.join(st, "sock")
-    if os.path.exists(sock):
-        os.unlink(sock)
-    sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl", f"type=unixio,path={sock}",
-                           "--flags", "startup-clear", "--terminate"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(50):
+    for _ in range(3):
         if os.path.exists(sock):
+            os.unlink(sock)
+        sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
+                               f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            if os.path.exists(sock):
+                break
+            time.sleep(0.1)
+        try:
+            text, ended = boot_once(img, vars_, until, CODE_SB, True, sock, timeout)
+        finally:
+            sw.kill()
+            sw.wait()
+        if not firmware_reset(img, text, ended):
             break
-        time.sleep(0.1)
-    try:
-        return boot(img, vars_, until, code=CODE_SB, secure=True, tpm=sock, timeout=timeout)
-    finally:
-        sw.kill()
-        sw.wait()
+    return text
 
 
 def record(slot, root):

@@ -79,7 +79,7 @@ static void memory_limit_calls(void) {
     if (c == 0) _exit(refused_calls());
     int st = -1;
     check("Grenze 8 MiB: Prozess lief durch (nicht beendet)", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) < 40);
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("Grenze 8 MiB", st);
     say("       (nach dem Ende: memory.current %ld, pids.current %ld)\n", num_at(G_MEM "/memory.current"), num_at(G_MEM "/pids.current"));
     check("Abrechnung: memory.current = 0, pids.current = 0", num_at(G_MEM "/memory.current") == 0 && num_at(G_MEM "/pids.current") == 0);
     check("Gruppe: entfernen (rmdir), Verzeichnis ist weg", rmdir(G_MEM) == 0 && access(G_MEM, F_OK) == -1);
@@ -118,7 +118,7 @@ static void pids_limit(void) {
     if (c == 0) _exit(fork_until_refused());
     int st = -1;
     check("Grenze pids.max: Prozess lief durch", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) < 40);
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("Grenze pids.max", st);
     check("Grenze pids.max: pids.events zählt die Ablehnung, pids.peak = 6", keyed_num(G_PIDS "/pids.events", "max") >= 1 && num_at(G_PIDS "/pids.peak") == 6);
     check("Abrechnung: pids.current = 0, memory.current = 0", num_at(G_PIDS "/pids.current") == 0 && num_at(G_PIDS "/memory.current") == 0);
 }
@@ -171,7 +171,7 @@ static void tree_rules(void) {
     if (c == 0) _exit(without_right());
     int st = -1;
     check("Recht: Prozess ohne MANAGE_GROUPS lief durch", waitpid(c, &st, 0) == c && WIFEXITED(st));
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("Recht ohne MANAGE_GROUPS", st);
     check("Baum: Untergruppe, dann Gruppe entfernen", rmdir(G_PIDS "/unter") == 0 && rmdir(G_PIDS) == 0 && access(G_PIDS, F_OK) == -1);
 }
 

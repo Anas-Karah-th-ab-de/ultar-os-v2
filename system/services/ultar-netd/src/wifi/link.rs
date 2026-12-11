@@ -11,6 +11,9 @@ use ultar_netproto::wpa::{KeyMgmt, Pmk, Step, Supplicant};
 
 /// How often the signal is read while connected.
 pub const SIGNAL_MS: u64 = 10_000;
+/// How often the kernel's lease is read back while the address is still missing (Ultar: the
+/// kernel runs DHCP itself and sends no event when it has an address).
+pub const KERNEL_LEASE_MS: u64 = 250;
 
 /// The link to an access point.
 pub(super) struct Link {
@@ -22,6 +25,10 @@ pub(super) struct Link {
     pub lease: Option<Lease>,
     pub signal: Option<u8>,
     pub signal_at: u64,
+    /// When the kernel's lease was read back last ([`IpLayer::kernel_dhcp`]).
+    ///
+    /// [`IpLayer::kernel_dhcp`]: super::driver::IpLayer::kernel_dhcp
+    pub lease_at: u64,
 }
 
 impl Link {
@@ -33,8 +40,20 @@ impl Link {
         }
     }
 
-    pub fn deadline(&self) -> u64 {
-        self.dhcp.next_deadline().min(self.signal_at + SIGNAL_MS)
+    /// When the link needs the next tick. With `kernel_dhcp` the own DHCP client is never
+    /// polled, so its deadline (the join time) must not count: it stayed in the past and the
+    /// worker woke without pause for as long as the link lasted (HW-8d7b36cb ZB3: 91 % of a
+    /// core, nearly all of it in the kernel).
+    pub fn deadline(&self, kernel_dhcp: bool) -> u64 {
+        let signal = self.signal_at + SIGNAL_MS;
+        if !kernel_dhcp {
+            return self.dhcp.next_deadline().min(signal);
+        }
+        if self.lease.is_none() {
+            (self.lease_at + KERNEL_LEASE_MS).min(signal)
+        } else {
+            signal
+        }
     }
 
     pub fn describe(&self, s: &mut WifiLink) {
@@ -140,6 +159,7 @@ impl WifiCore {
             lease: None,
             signal: Some(WifiCore::percent(bss.signal_mbm)),
             signal_at: now,
+            lease_at: now,
         });
         self.reset_backoff();
         j.finish(JoinOutcome::Connected);
@@ -164,6 +184,7 @@ impl WifiCore {
         };
         if self.ip.kernel_dhcp() {
             link.lease = self.ip.kernel_lease(&iface.name);
+            link.lease_at = now;
             self.update_signal(now);
             return;
         }

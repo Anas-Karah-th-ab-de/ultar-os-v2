@@ -38,7 +38,11 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
   Authentisierungsrahmen an den Besitzer – jedes Ereignis weckt wartende `poll()`); `rtnl.rs` – Netlink-Sockets
   mit Gruppen (`NETLINK_ADD_MEMBERSHIP`); `/sys/class/net/wlan0/wireless` wie Linux.
 * **netd**: `UltarIp` – auf dem Ultar-Kern holt der Kern die Adresse; `netd` liest sie über die HAL
-  (`ultar_ipv4`) zurück statt selbst DHCP zu sprechen.
+  (`ultar_ipv4`) zurück statt selbst DHCP zu sprechen: solange die Adresse fehlt alle 250 ms, danach mit der
+  Signalabfrage alle 10 s (`Link::deadline`). Bis 11.12.2026 zählte dabei die Frist des eigenen, nie benutzten
+  DHCP-Clients mit; sie lag seit dem Beitritt in der Vergangenheit, der WLAN-Faden wachte ohne Pause auf
+  (Gerätebericht HW-8d7b36cb ZB3: `ultar-netd` 91 % eines Kerns, fast alles Kernzeit). Beleg: Linux-Test
+  `with_the_kernel_running_dhcp_a_joined_link_does_not_wake_the_worker_without_pause`; am Gerät offen (F12).
 
 ## Verhalten und Grenzen
 

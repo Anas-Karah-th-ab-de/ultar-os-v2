@@ -128,8 +128,10 @@ pub fn open(path: &str) -> Option<Node> {
                 }
                 return file(s);
             }
-            for (p, t) in crate::fs::mounts() {
-                s += &format!("ultar {p} {t} ro 0 0\n");
+            // the Linux layout: the type alone, its mode in the options (HW-8d7b36cb ZB6: every place
+            // was "ro", the writable /data too, and "(nur lesen)" stood in the type field)
+            for (p, t, rw) in crate::fs::mounts() {
+                s += &format!("ultar {p} {t} {} 0 0\n", if rw { "rw" } else { "ro" });
             }
             s += "proc /proc proc rw 0 0\nram / ramfs rw 0 0\n";
             file(s)

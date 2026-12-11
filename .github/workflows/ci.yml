@@ -86,6 +86,9 @@ jobs:
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         run: python3 -I tools/ci/betroffen.py --selbsttest
 
+      - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
+        run: python3 -I tools/vm/vmware-vm.py selftest
+
       - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
         run: bash tools/release/test-release-guard.sh
 

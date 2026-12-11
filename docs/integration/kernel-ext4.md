@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 11.12.2026 · geprüft gegen `main` 8d7b36cb (Spool-Reservierung: Zweig `claude/project-thread-masay7`) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 11.12.2026 · geprüft gegen `main` eaf94e2a (Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -49,6 +49,8 @@ Zwei Zwischenspeicher:
    davor – wie ein Lesen, das vor dem Schreiben kam. Nach dem Ende von `write_dev` sieht jeder Leser den neuen
    Stand.
 
+**Extent-Baum bis Tiefe 2.** `extent_tree` legt bis 4 Läufe in die Inode (Tiefe 0), darüber Blätter zu je 340 Läufen (4-KiB-Blöcke) unter der Wurzel (Tiefe 1, bis 4 Blätter) und darüber Indexblöcke zu je 340 Blättern dazwischen (Tiefe 2, bis 4 Indexblöcke). Ein Lauf fasst höchstens 32768 Blöcke (128 MiB); Tiefe 1 allein endete damit bei etwa 170 GiB je Datei – die 193-GiB-Datei des Geräteberichts HW-8d7b36cb (I3) ließ sich nicht abschließen (`Datei zu zerstückelt`). Tiefe 2 reicht für rund 462 000 Läufe; die Grenze ist danach die 32-Bit-Blocknummer der Datei (16 TiB). Lesen, Löschen und Anhängen gingen schon vorher durch Bäume beliebiger Tiefe (`extent_walk`, `data_and_tree`). Beleg: `ext4-gross.sh` schreibt die 300-MiB-Datei in einen Platz mit 2000 einzelnen freien Blöcken (über 2000 Läufe, `debugfs ex` zeigt Tiefe 2), liest sie nach hartem Stopp zurück, `e2fsck -fn` sauber (QEMU/TCG 11.12.2026).
+
 **Große Dateien (`spool.rs`) reservieren nur.** Ein stückweise geschriebener Block ist bis zum Abschluss
 (`spool_finish`) nur im Speicher belegt (`Ext4::reserved`, Liste von Läufen): `alloc_blocks_mode(n, false)` sucht
 freie Bits an der Bitmap vorbei an diesen Läufen und schreibt nichts auf die Platte; `space()` zieht die Reservierung
@@ -75,7 +77,7 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
   verworfene Einträge (`/proc/ultar/ext4`).
 - QEMU (TCG, 11.12.2026, Zweig `claude/project-thread-masay7`): `ext4-gross.sh` – „GROSSDATEI: ALLES OK“; Schritt 6
   (Anhängen offen gelassen, harter Stopp) prüft jetzt `e2fsck -fn` sauber statt zu reparieren.
-- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2).
+- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2); eine Datei über 170 GiB (Tiefe 2, HW-8d7b36cb I3).
 
 ## Offen
 
@@ -85,3 +87,4 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
 
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
+- 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).

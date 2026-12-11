@@ -13,12 +13,21 @@
 #                          append were only reserved in memory, never marked used on the disk
 #                          (before 11.12.2026 they stayed taken without an owner – device report
 #                          HW-3 I2: 193 GiB lost on the Beelink after a large write and a restart)
+# Before step 1 the free space starts with 2000 single free blocks (every second of 4000 small
+# files removed): the file gets more than 4 × 340 extents, so its extent tree needs depth 2 (index
+# blocks between root and leaves). Depth 1 alone ends at about 170 GiB; the Beelink's 193-GiB file
+# of HW-8d7b36cb I3 could not be finished.
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 D="$(mktemp)"; DISK="$(mktemp)"; LOGS="$(mktemp -d)"; trap 'rm -rf "$D" "$DISK" "$LOGS"' EXIT
 GROWN=359663579   # 300 MiB + 40 MiB + 1234 + 3 MiB + 777
 mke2fs -q -t ext4 "$D" 700M
+head -c 4096 /dev/urandom > "$LOGS/one"
+{ echo "mkdir /frag"; echo "cd /frag"; for i in $(seq 0 3999); do echo "write $LOGS/one f$i"; done
+  for i in $(seq 0 2 3999); do echo "rm f$i"; done; } > "$LOGS/frag.cmd"
+debugfs -w -f "$LOGS/frag.cmd" "$D" >/dev/null 2>&1
+e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  GROSSDATEI (the prepared file system is not clean)"; exit 1; }
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command, [text that ends the run instead of the prompt]
   QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" UNTIL="${3:-PROMPT}" \
@@ -37,6 +46,8 @@ step 4 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "verify the 
 from_disk
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the appends and the hard stop"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
 debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $GROWN" || { echo "FAIL  /gross does not have $GROWN bytes on disk"; fail=1; }
+debugfs -R "ex /gross" "$D" 2>/dev/null > "$LOGS/ex"
+grep -qE '^ *0/ *2 ' "$LOGS/ex" || { echo "FAIL  /gross has no extent tree of depth 2 ($(grep -c . "$LOGS/ex") lines)"; head -5 "$LOGS/ex"; fail=1; }
 step 5 "/bin/grossdatei offen /data" "GROSSDATEI: OFFEN" "append left open" "GROSSDATEI: OFFEN"
 step 6 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "the file after an append that was never closed"
 from_disk
@@ -45,4 +56,4 @@ debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $GROWN" || { echo "FA
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the unfinished append (blocks left taken without an owner?)"; tail -12 "$LOGS/fsck"; fail=1; }
 cat "$LOGS"/[1-6] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean)"

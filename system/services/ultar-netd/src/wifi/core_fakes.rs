@@ -404,6 +404,9 @@ pub struct Net {
     pub queue: VecDeque<Vec<u8>>,
     pub configured: Option<Lease>,
     pub open: bool,
+    /// The kernel runs DHCP (as on Ultar); `kernel_lease` is what it holds.
+    pub kernel: bool,
+    pub kernel_lease: Option<Lease>,
 }
 
 pub struct FakeIp(pub Arc<Mutex<Net>>);
@@ -459,6 +462,12 @@ impl IpLayer for FakeIp {
     }
     fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         None
+    }
+    fn kernel_dhcp(&self) -> bool {
+        self.0.lock().unwrap().kernel
+    }
+    fn kernel_lease(&mut self, _: &str) -> Option<Lease> {
+        self.0.lock().unwrap().kernel_lease.clone()
     }
 }
 
