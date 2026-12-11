@@ -205,6 +205,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   Fortschritt, Abbrechen, vollem Gerät (2.6b).
 - Verbund: Starter und `ultar-mesh` als echte Dienste zusammen (6.1c); „An Gerät senden“ ohne Menüeintrag (6.1d).
 - Veröffentlichung des Paketsatzes vom 04.12. (2.1a).
+- TV-Box RK3128 (nur Zweig `tv-box`, 11.12.): ARMv7-Bau mit TV-Startseite `ultar-tv`, Fernbedienung und Browser mit
+  D-Pad; Tests unter Linux und qemu-user, auf der Box nicht gelaufen (12.1–12.5, `integration/tv-box-rk3128.md`).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
 

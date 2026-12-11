@@ -536,3 +536,20 @@ fn the_history_outlives_the_window_and_settings_clear_it() {
         ultar_web::model::history::History::load(&paths.profile.join("history.tsv")).unwrap();
     assert!(saved.is_empty());
 }
+
+#[test]
+fn the_back_key_of_a_remote_goes_back_and_leaves_the_address_field() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    open(&mut b, "a.example");
+    open(&mut b, "b.example");
+    let page = b.chrome().page.unwrap();
+    b.ui_mut().focus(page).unwrap();
+    shortcut(&mut b, 158, 0);
+    assert_eq!(b.state().tabs.active().unwrap().url, "https://a.example/");
+    // in the address field Back returns to the page and goes nowhere
+    let field = b.chrome().address;
+    b.ui_mut().focus(field).unwrap();
+    shortcut(&mut b, 158, 0);
+    assert_eq!(b.ui().focused(), Some(page));
+    assert_eq!(b.state().tabs.active().unwrap().url, "https://a.example/");
+}

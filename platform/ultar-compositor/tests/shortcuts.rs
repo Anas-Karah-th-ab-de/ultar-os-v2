@@ -380,3 +380,27 @@ fn nothing_of_it_works_while_locked() {
     let touched = |e: &Event| matches!(e, Event::Key { .. } | Event::CloseRequested { .. });
     assert!(!events.iter().any(touched), "{events:?}");
 }
+
+/// The home key of a TV remote control (`KEY_HOMEPAGE`, its `KEY_HOME` as the HAL reports it)
+/// belongs to the shell: it goes home from any app, the app sees neither it nor its repeat
+/// and release, and while the session is locked it is not the shell's.
+#[test]
+fn the_home_key_of_a_remote_goes_to_the_shell_and_never_to_the_app() {
+    const HOME: u16 = 172;
+    let (mut comp, mut shell, mut app) = setup(&[(800, 600)]);
+    app.window(&mut comp, 1, 0xff0000);
+    shell_keys(&mut shell, &mut comp);
+    keys_of(&mut app, &mut comp);
+    key(&mut comp, HOME, true);
+    comp.inject(&[ev(ultar_hal::InputEventKind::Key {
+        code: HOME,
+        state: ultar_hal::KeyState::Repeated,
+    })]);
+    key(&mut comp, HOME, false);
+    assert_eq!(shell_keys(&mut shell, &mut comp), vec![(HOME, 0)]);
+    assert!(keys_of(&mut app, &mut comp).is_empty());
+    let _lock = lock(&mut comp);
+    shell_keys(&mut shell, &mut comp);
+    chord(&mut comp, &[HOME]);
+    assert!(shell_keys(&mut shell, &mut comp).is_empty());
+}

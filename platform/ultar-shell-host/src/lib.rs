@@ -79,6 +79,9 @@ pub struct Host<T: Tree> {
     press: Option<(SurfaceId, ultar_ui::geom::Point)>,
     /// The kind of each surface's focused text field last told to the compositor.
     text_fields: BTreeMap<SurfaceId, u8>,
+    /// Keys the program handles itself before any tree sees them ([`HostEvent::Key`]): the
+    /// TV shell moves its focus over a grid with the arrow keys of the remote control.
+    pub key_filter: Option<fn(&UiEvent) -> bool>,
 }
 
 impl<T: Tree> std::fmt::Debug for Host<T> {
@@ -106,6 +109,7 @@ impl<T: Tree> Host<T> {
             caps_lock: false,
             press: None,
             text_fields: BTreeMap::new(),
+            key_filter: None,
         }
     }
 
@@ -303,6 +307,10 @@ impl<T: Tree> Host<T> {
             }
             return Ok(());
         }
+        if let Some((key, modifiers)) = self.key_filter.and_then(|f| own_key(f, event, s)) {
+            out.push(HostEvent::Key(id, key, modifiers));
+            return Ok(());
+        }
         let Some((ui_event, response)) = s.input(event) else {
             out.push(HostEvent::Compositor(event.clone()));
             return Ok(());
@@ -319,6 +327,18 @@ impl<T: Tree> Host<T> {
             unconsumed(id, s, ui_event, response.consumed, out);
         }
         Ok(())
+    }
+}
+
+/// The key of `event` when the program's own `filter` takes it ([`Host::key_filter`]).
+fn own_key<T: Tree>(
+    filter: fn(&UiEvent) -> bool,
+    event: &Event,
+    s: &HostSurface<T>,
+) -> Option<(Key, Modifiers)> {
+    match ultar_surface::ui::translate(event, s.pointer()) {
+        Some(ev @ UiEvent::Key { key, modifiers }) if filter(&ev) => Some((key, modifiers)),
+        _ => None,
     }
 }
 

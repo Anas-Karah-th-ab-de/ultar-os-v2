@@ -103,6 +103,8 @@ pub struct Decoder {
     slot: usize,
     slots: [Slot; SLOTS],
     held: Vec<u16>,
+    /// A TV remote control ([`remote_code`] maps its keys).
+    remote: bool,
 }
 
 impl Decoder {
@@ -126,7 +128,14 @@ impl Decoder {
             slot: 0,
             slots: [Slot::default(); SLOTS],
             held: Vec::new(),
+            remote: false,
         }
+    }
+
+    /// Marks the device as a TV remote control: its OK, home, menu and D-pad keys are
+    /// reported as the keys the system understands ([`remote_code`]).
+    pub fn set_remote(&mut self, remote: bool) {
+        self.remote = remote;
     }
 
     fn push(&mut self, time_us: u64, kind: InputEventKind) {
@@ -190,6 +199,7 @@ impl Decoder {
     }
 
     fn key(&mut self, time_us: u64, code: u16, value: i32) {
+        let code = if self.remote { remote_code(code) } else { code };
         self.track(code, value);
         let button = match code {
             BTN_LEFT => Some(PointerButton::Primary),
@@ -342,6 +352,37 @@ pub use devices::{Evdev, SeatPolicy};
 
 #[path = "evdev_query.rs"]
 pub mod query;
+
+/// `KEY_HOMEPAGE`: the home key of a remote control (the TV shell's own key, never an app's).
+pub const KEY_HOMEPAGE: u16 = 172;
+
+/// The key a TV remote control's key stands for. Remotes report OK as `KEY_OK`, `KEY_SELECT`
+/// or `KEY_REPLY` (Rockchip's IR receiver), home as `KEY_HOME` (on a keyboard that is Pos1,
+/// so only for remotes), the menu key as `KEY_MENU` and the D-pad sometimes as gamepad
+/// `BTN_DPAD_*`: they become Enter, `KEY_HOMEPAGE`, the menu key (`KEY_COMPOSE`) and the
+/// arrow keys. `KEY_BACK` stays (the toolkit reads it as Escape).
+pub fn remote_code(code: u16) -> u16 {
+    match code {
+        232 | 352 | 353 => 28,
+        102 => KEY_HOMEPAGE,
+        139 => 127,
+        0x220 => 103,
+        0x221 => 108,
+        0x222 => 105,
+        0x223 => 106,
+        other => other,
+    }
+}
+
+/// Whether a device with key bitmap `keys` and no letter keys is a remote control: it has the
+/// four arrow keys (or the gamepad D-pad) and an OK key.
+pub fn looks_like_remote(keys: &[u8; crate::evdev::query::KEY_BITS_BYTES]) -> bool {
+    use crate::evdev::query::has_key;
+    let arrows = [103, 105, 106, 108].iter().all(|k| has_key(keys, *k))
+        || (0x220..=0x223).all(|k| has_key(keys, k));
+    let ok = [28, 232, 352, 353].iter().any(|k| has_key(keys, *k));
+    arrows && ok && !has_key(keys, 30)
+}
 
 /// One `long` of the record's time: 8 bytes on 64-bit targets, 4 on 32-bit ones.
 fn time_field(bytes: &[u8]) -> u64 {

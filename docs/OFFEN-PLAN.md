@@ -392,6 +392,16 @@ Welle 3 (APP-3, 10.12.) hat 11.7 und 11.9 geschlossen und 11.3, 11.11, 11.15 und
 | 11.18 | **Start aller Apps, Rest:** belegt ist seit 10.12. der Start jeder der 15 System-Apps über den Starter mit Fenster auf dem Ultar-Kern (`tools/kern-test/apps-e2e.sh`, CI-Job `apps-kern`; QEMU/TCG lokal 15/15). Seit 10.12. (APP-3) öffnet das VMware-Tor im Durchgang `usb` die zehn übrigen Apps auf dem Weg einer Person (Startknopf, Kennung tippen, Enter öffnet den ersten Treffer; Fenster muss erscheinen); belegt am 11.12. im CI-Job `vmware-input` (Lauf 48672240331, PR #95: alle fünf Durchgänge grün, nachdem die Prüfung leere dunkle Fenster erkennt und die Berechtigungsfrage der Kamera mit Escape beantwortet). Es fehlt noch: die Apps zusammen mit ihren echten Diensten außerhalb des VMware-Abbilds. Fachdokument: `integration/ultar-launcher.md`, `vmware.md` | QEMU · CI 11.12. | CI · Cloud |
 | 11.20 | **Drucken – Rest:** seit App-Welle 4 (APP-4) druckt der PDF-Leser über den Dienst `ultar-printd` (IPP Everywhere, PDF oder PWG-Raster, nur Heimnetz, Systemdialog vor dem Hinzufügen und vor jedem Auftrag). Fehlt: Drucker im Netz von selbst finden (mDNS/DNS-SD), IPPS (TLS), beidseitig und Seitenbereich im Leser, Drucken aus Bearbeiter, Office und Bilder (DESKTOP-SPEC §9), Beleg an einem echten Drucker Fachdokument: `integration/ultar-print.md` | Linux (`ultar-print` mit nachgebautem IPP-Drucker, `apps/ultar-pdf/tests/print.rs`; Raster von CUPS `ippevepcl`/`ippeveps` gelesen) | Cloud · Gerät |
 
+### 12. TV-Box RK3128 (Zweig `tv-box`, bleibt außerhalb von `main`; `docs/integration/tv-box-rk3128.md`)
+
+| # | Offen | Beleg bisher | Wo |
+|---|---|---|---|
+| 12.1 | **Bedienen ohne Tastatur:** Sperrbildschirm und Adressfeld brauchen Text; die Bildschirmtastatur ist per D-Pad nicht bedienbar (der Compositor leitet Pfeile und OK nicht an das Eingabefeld der Tastatur) | – | `ultar-compositor`, `ultar-lock` |
+| 12.2 | **Browser auf der Box:** Start und Seitenzeit von Tor (Arti) und RustCrypto-TLS auf dem Cortex-A7 unbelegt; keine Bilder und kein Video in der Reader-Engine; volle Engine (WPE WebKit mit Software-Zeichnen in eigener Zelle) als späterer Schritt | qemu-user (Tests), gebaut | `apps/ultar-web`, `ultar-tor` |
+| 12.3 | **ashmem nach UNPIN:** räumt der Kernel eine freigegebene Region, zeigt der Compositor Nullseiten (falscher Inhalt, kein Speicherfehler); Region beim Annehmen anheften oder neu anfordern | am Code gelesen | `ultar-hal-gfx` |
+| 12.4 | **Am Gerät:** nichts davon lief auf der Box; die Tastencodes der MXQ-Fernbedienung (OK 232, Home 102) aus Rockchip-Gerätebäumen übernommen; `ultar-sys`-Test unter qemu-user mit SIGABRT | gebaut, qemu-user | Box |
+| 12.5 | **TV-Startseite:** Uhr, Netzstatus und Medienquellen (USB-Stick) fehlen; Einstellungen-App per D-Pad nicht geprüft | Linux | `platform/ultar-tv` |
+
 ## B. Braucht den Inhaber oder Hardware
 
 Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.

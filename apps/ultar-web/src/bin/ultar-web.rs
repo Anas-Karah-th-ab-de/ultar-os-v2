@@ -1,9 +1,10 @@
 //! `ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR]
-//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private]`
+//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad]`
 //!
 //! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
 //! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
-//! `--no-cell` (development only) starts the engine host unconfined.
+//! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image)
+//! lets Up and Down of a remote go from link to link of a page in the reader engine.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -35,6 +36,7 @@ struct Args {
     lang: Option<Lang>,
     light: bool,
     private: bool,
+    dpad: bool,
 }
 
 fn parse() -> Option<Args> {
@@ -57,6 +59,7 @@ fn parse() -> Option<Args> {
             "--no-cell" => a.no_cell = true,
             "--light" => a.light = true,
             "--private" => a.private = true,
+            "--dpad" => a.dpad = true,
             s if s.starts_with("--") => return None,
             s => a.url = Some(s.to_string()),
         }
@@ -180,7 +183,10 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             );
             let route = Route::Tor(tor.proxy_url());
             match ReaderEngine::new(lang, &route) {
-                Ok(reader) => show(reader, a, lang, Paths { profile, downloads }),
+                Ok(reader) => {
+                    let reader = reader.with_dpad(a.dpad);
+                    show(reader, a, lang, Paths { profile, downloads })
+                }
                 Err(e) => {
                     let _ = writeln!(std::io::stderr(), "ultar-web: reader engine: {e}");
                     let engine = OfflineEngine::new(Offline::NoEngine);
@@ -239,7 +245,7 @@ fn show<E: WebEngine>(
 
 fn main() -> ExitCode {
     let Some(args) = parse() else {
-        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private]");
+        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad]");
         return ExitCode::from(2);
     };
     match start(args) {

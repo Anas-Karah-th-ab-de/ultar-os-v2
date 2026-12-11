@@ -41,13 +41,17 @@ rustix = { version = "1", default-features = false, features = ["std", "net", "f
 # Graviola provider where the CPU and the kernel offer AVX2, else the pure-Rust RustCrypto
 # provider (the Ultar kernel does not keep AVX registers yet); Mozilla roots compiled in.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "socks-proxy"] }
-rustls-graviola = "0.4"
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 rustls-rustcrypto = "0.1.0-pre.0"
 encoding_rs = "0.8"
 # Sound and video of pages (media::): the system's player.
 ultar-playback = { path = "../../platform/ultar-playback" }
 ultar-tor = { path = "../../platform/ultar-tor", optional = true }
 ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
+
+# Graviola has code only for x86_64 and aarch64; elsewhere (ARMv7 TV boxes) RustCrypto alone.
+[target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
+rustls-graviola = "0.4"
 
 [dev-dependencies]
 ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }

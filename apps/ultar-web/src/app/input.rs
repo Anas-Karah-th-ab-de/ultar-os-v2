@@ -27,6 +27,8 @@ mod code {
     pub const LEFT: u16 = 105; // physical arrow key
     pub const RIGHT: u16 = 106; // physical arrow key
     pub const MENU: u16 = 127;
+    /// Back of a remote control and of media keyboards.
+    pub const BACK: u16 = 158;
 }
 
 fn button_number(button: PointerButton) -> u8 {
@@ -81,6 +83,18 @@ impl<E: WebEngine> Browser<E> {
             }
             (0, code::ESC) if self.chrome.is_loading() && matches!(self.overlay, Overlay::None) => {
                 self.reload_or_stop()?
+            }
+            // with something open, Back closes it (the toolkit takes it as Escape)
+            (0, code::BACK)
+                if matches!(self.overlay, Overlay::None) && self.ui.menu_owner().is_none() =>
+            {
+                match self.chrome.page {
+                    // from the address field back to the page
+                    Some(page) if self.ui.focused() == Some(self.chrome.address) => {
+                        let _ = self.ui.focus(page);
+                    }
+                    _ => self.history_step(true)?,
+                }
             }
             _ => return Ok(false),
         }

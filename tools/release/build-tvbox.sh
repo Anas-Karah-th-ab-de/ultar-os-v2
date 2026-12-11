@@ -24,9 +24,9 @@ echo "== 1/4 programs for $TARGET (static)"
 if [ -z "${BIN:-}" ]; then
 export CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc CXX_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-g++
 export AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
-CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor ultar-auth ultar-desktop
+CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor ultar-auth ultar-desktop ultar-tv
   ultar-launcher ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd
-  ultar-screend ultar-ident ultar-settings ultar-files ultar-terminal ultar-images ultar-media"
+  ultar-screend ultar-ident ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
   cargo "+$TOOLCHAIN" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
@@ -41,7 +41,7 @@ else
 fi
 
 echo "== 2/4 system tree (minimal desktop edition)"
-MINIMAL=1 EDITION=desktop TREE_ONLY=1 BIN=$BIN TOOL_BIN=$TOOL_BIN LANG_CODE=${LANG_CODE:-ar} bash tools/vm/make-vmware.sh
+MINIMAL=1 TV=1 EDITION=desktop TREE_ONLY=1 BIN=$BIN TOOL_BIN=$TOOL_BIN LANG_CODE=${LANG_CODE:-ar} bash tools/vm/make-vmware.sh
 R=out/vmware/UltarOS-v2-tree
 [ -x "$R/sbin/ultar-init" ] || fail "tree without ultar-init"
 file -L "$R/sbin/ultar-init" | grep -q "ARM, EABI5" || fail "ultar-init is not a 32-bit ARM program"

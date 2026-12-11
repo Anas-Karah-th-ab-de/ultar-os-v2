@@ -1,0 +1,24 @@
+[package]
+name = "ultar-tv"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "TV shell of Ultar OS (platform, area 5): a home screen of large tiles for older TV boxes, operated with the remote control (D-pad, OK, back, home); apps run full screen"
+
+[lib]
+name = "ultar_tv"
+path = "src/lib.rs"
+
+# The TV shell (role ui.shell, user 816 like the other shells): docs/integration/tv-box-rk3128.md.
+[[bin]]
+name = "ultar-tv"
+path = "src/bin/ultar-tv.rs"
+
+[dependencies]
+ultar-ui = { path = "../ultar-ui", default-features = false }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-surface = { path = "../ultar-surface" }
+ultar-shell-host = { path = "../ultar-shell-host" }
+ultar-service = { path = "../../system/core/ultar-service" }

@@ -20,6 +20,10 @@ use ultar_surface::proto::{
 
 /// Left and right Super (logo) key codes.
 const SUPER_KEYS: [u16; 2] = [125, 126];
+/// `KEY_HOMEPAGE`: the home key of a TV remote control (its `KEY_HOME` is reported as this,
+/// `ultar_hal_gfx::evdev::remote_code`). It is the shell's, like Super: no app can keep the
+/// person from going home.
+const HOME_KEY: u16 = 172;
 
 /// What the compositor keeps for the shell.
 #[derive(Debug, Default)]
@@ -190,6 +194,10 @@ impl State {
                     self.send_shell_key(code);
                 }
                 false
+            }
+            KeyState::Pressed if code == HOME_KEY => {
+                self.session.shell.super_tap = false;
+                self.shell_shortcut(code)
             }
             KeyState::Pressed => {
                 self.session.shell.super_tap = false;

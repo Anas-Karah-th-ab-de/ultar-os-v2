@@ -216,3 +216,99 @@ fn a_sound_file_address_plays_at_once() {
     frames_until(&mut e, |e| playing(e, tab, Status::Ended));
     assert!(playing(&e, tab, Status::Ended));
 }
+
+fn view(scroll: f32) -> View {
+    View {
+        scroll,
+        height: 400.0,
+        max: 1000.0,
+        step: 40.0,
+    }
+}
+
+#[test]
+fn the_dpad_goes_to_a_link_on_the_screen_before_it_scrolls() {
+    let spans = [(50.0, 20.0), (120.0, 20.0)];
+    assert_eq!(dpad(&spans, None, view(0.0), true), (Some(0), 0.0));
+    assert_eq!(dpad(&spans, Some(0), view(0.0), true), (Some(1), 0.0));
+    // past the last link the page scrolls on; the focus stays while its link is shown
+    assert_eq!(dpad(&spans, Some(1), view(0.0), true), (Some(1), 40.0));
+    assert_eq!(dpad(&spans, Some(1), view(0.0), false), (Some(0), 0.0));
+    // up without a focus: the last link wholly on the screen
+    assert_eq!(dpad(&spans, None, view(0.0), false), (Some(1), 0.0));
+}
+
+#[test]
+fn a_link_just_off_the_screen_is_brought_in_one_far_away_is_not() {
+    let spans = [(10.0, 20.0), (410.0, 20.0), (900.0, 20.0)];
+    // within one step below: focused and scrolled in with half a step to spare
+    assert_eq!(dpad(&spans, Some(0), view(0.0), true), (Some(1), 50.0));
+    // far below: one step of scrolling, the focus kept while its link is shown …
+    assert_eq!(dpad(&spans, Some(1), view(50.0), true), (Some(1), 90.0));
+    // … and let go once it left the screen (OK must never open a link that is not seen)
+    assert_eq!(dpad(&spans, Some(1), view(400.0), true), (None, 440.0));
+    // far above, going up: one step back, the focus kept while shown
+    assert_eq!(dpad(&spans, Some(2), view(600.0), false), (Some(2), 560.0));
+    // the scroll stays within the page
+    let short = View {
+        max: 20.0,
+        ..view(0.0)
+    };
+    assert_eq!(dpad(&[], None, short, true), (None, 20.0));
+    assert_eq!(dpad(&[], None, view(10.0), false), (None, 0.0));
+}
+
+fn press(e: &mut ReaderEngine, tab: TabId, code: u16) {
+    e.key(
+        tab,
+        KeyInput {
+            code,
+            character: 0,
+            modifiers: 0,
+            pressed: true,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn with_a_remote_down_reaches_the_links_and_ok_opens_one() {
+    let page = b"<html><body><p>Start</p><p><a href=\"/two\">Zwei</a></p>\
+                 <p><a href=\"/three\">Drei</a></p></body></html>"
+        .to_vec();
+    let two = b"<html><head><title>Zwei</title></head><body><p>2</p></body></html>".to_vec();
+    let addr = serve(vec![("/", "text/html", page), ("/two", "text/html", two)]);
+
+    // a keyboard: Down scrolls, no link is chosen
+    let mut e = engine();
+    let tab = e.create_tab(false).unwrap();
+    e.resize(tab, 640, 400, 1.0).unwrap();
+    e.load(tab, &format!("{addr}/")).unwrap();
+    wait(&mut e);
+    press(&mut e, tab, code::DOWN);
+    assert_eq!(e.tabs[&tab].focus, None);
+    assert_eq!(e.tabs[&tab].stops.len(), 2, "{:?}", e.tabs[&tab].stops);
+
+    // a remote: Down goes to the first link, again to the second, Up back, OK opens it
+    let mut e = engine().with_dpad(true);
+    let tab = e.create_tab(false).unwrap();
+    e.resize(tab, 640, 400, 1.0).unwrap();
+    e.load(tab, &format!("{addr}/")).unwrap();
+    wait(&mut e);
+    press(&mut e, tab, code::DOWN);
+    assert_eq!(e.tabs[&tab].focus, Some(0));
+    press(&mut e, tab, code::DOWN);
+    assert_eq!(e.tabs[&tab].focus, Some(1));
+    press(&mut e, tab, code::UP);
+    assert_eq!(e.tabs[&tab].focus, Some(0));
+    press(&mut e, tab, code::ENTER);
+    let events = wait(&mut e);
+    assert!(
+        events.iter().any(
+            |ev| matches!(ev, EngineEvent::Navigated { url, .. } if url == &format!("{addr}/two"))
+        ),
+        "{events:?}"
+    );
+    // a new page starts without a chosen link
+    assert_eq!(e.tabs[&tab].focus, None);
+}

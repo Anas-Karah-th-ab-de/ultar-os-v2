@@ -88,6 +88,7 @@ members = [
     "platform/ultar-ime",
     "platform/ultar-shell",
     "platform/ultar-mobile",
+    "platform/ultar-tv",
     "platform/ultar-shell-host",
     "platform/ultar-lock-core",
     "platform/ultar-dialog-core",

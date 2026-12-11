@@ -69,7 +69,8 @@ fn named_key(code: u16) -> Option<Key> {
         15 => Key::Tab,
         28 | 96 => Key::Enter,
         57 => Key::Space,
-        1 => Key::Escape,
+        // KEY_BACK of a remote control or a phone: the same as Escape (close, go back)
+        1 | 158 => Key::Escape,
         105 => Key::ArrowLeft,  // physical arrow key
         106 => Key::ArrowRight, // physical arrow key
         103 => Key::ArrowUp,

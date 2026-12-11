@@ -186,12 +186,14 @@ impl Painting {
 
     /// Draws the part of `laid` from `scroll` (pixels) into a `width` × `height` canvas;
     /// `media` tells what each media box shows (by its file).
+    /// `focus` is the box of the link the D-pad is on (page pixels): it gets a ring.
     pub fn draw(
         &mut self,
         laid: &Laid,
         (width, height): (u32, u32),
         scroll: f32,
         media: &dyn Fn(&str) -> MediaView,
+        focus: Option<(f32, f32, f32, f32)>,
     ) -> Option<Canvas> {
         let mut canvas = Canvas::new(width.max(1), height.max(1), PixelFormat::Bgrx8).ok()?;
         let env = self.env;
@@ -214,6 +216,18 @@ impl Painting {
                     }
                     None => draw_text(&mut p, b, top),
                 }
+            }
+            if let Some((x, y, w, h)) = focus {
+                // the system's focus ring: accent, around the link with a little room
+                let ring = p.color(ColorRole::Accent);
+                let pad = 3.0 * s;
+                let rect = Rect::new(
+                    (x - pad) / s,
+                    (y - scroll - pad) / s,
+                    (w + 2.0 * pad) / s,
+                    (h + 2.0 * pad) / s,
+                );
+                p.stroke(rect, None, 2.0, ring);
             }
         }
         canvas.take_damage();
@@ -371,6 +385,45 @@ fn link_spans(b: &Placed) -> Vec<(f32, f32, f32)> {
     out
 }
 
+/// One stop of the D-pad on a page: a link's address and the box of its first piece (left,
+/// top, width, height in page pixels).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkStop {
+    /// Where it leads.
+    pub href: String,
+    /// Its first piece on the page.
+    pub rect: (f32, f32, f32, f32),
+}
+
+/// The links of a laid page in reading order, one stop per link (a link wrapped over two
+/// lines is one stop, at its first line).
+pub fn link_stops(laid: &Laid) -> Vec<LinkStop> {
+    let mut out = Vec::new();
+    for b in &laid.placed {
+        for link in &b.links {
+            let first = b.layout.lines.iter().find_map(|line| {
+                let origin = b.x + b.layout.line_offset(line, b.w, TextAlign::Start);
+                let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+                let inside = |g: &&ultar_ui::text::PositionedGlyph| {
+                    (link.start..link.end).contains(&(g.cluster as usize))
+                };
+                for g in b.layout.glyphs[line.glyphs.clone()].iter().filter(inside) {
+                    x0 = x0.min(origin + g.x);
+                    x1 = x1.max(origin + g.x + g.advance);
+                }
+                (x1 > x0).then_some((x0, b.y + line.top, x1 - x0, line.height))
+            });
+            if let Some(rect) = first {
+                out.push(LinkStop {
+                    href: link.href.clone(),
+                    rect,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// The link at the page point `(x, y)` (pixels from the page's top left), if any.
 pub fn link_at(laid: &Laid, x: f32, y: f32) -> Option<String> {
     let b = laid
@@ -412,7 +465,7 @@ mod tests {
             progress: None,
             picture: None,
         };
-        let canvas = p.draw(&laid, (800, 400), 0.0, &none).unwrap();
+        let canvas = p.draw(&laid, (800, 400), 0.0, &none, None).unwrap();
         assert_eq!(canvas.width(), 800);
         // every underline is on a link
         let mut found = Vec::new();

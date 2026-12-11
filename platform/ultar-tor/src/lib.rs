@@ -223,16 +223,22 @@ fn install_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_some() {
         return;
     }
-    let provider = if graviola_usable() {
-        rustls_graviola::default_provider()
-    } else {
-        rustls_rustcrypto::provider()
-    };
+    let provider = crypto_provider();
     // a provider installed meanwhile by another thread is as good
     let _ = provider.install_default();
 }
+/// The TLS crypto of rustls: Graviola where the CPU has its instructions, else RustCrypto (the
+/// only one on CPUs Graviola has no code for, such as the ARMv7 of TV boxes).
+fn crypto_provider() -> rustls::crypto::CryptoProvider {
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    if graviola_usable() {
+        return rustls_graviola::default_provider();
+    }
+    rustls_rustcrypto::provider()
+}
 
 /// Whether Graviola can run: the CPU has its instructions (the same test as the browser's reader).
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 fn graviola_usable() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
@@ -249,10 +255,6 @@ fn graviola_usable() -> bool {
             && std::arch::is_aarch64_feature_detected!("aes")
             && std::arch::is_aarch64_feature_detected!("pmull")
             && std::arch::is_aarch64_feature_detected!("sha2")
-    }
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    {
-        false
     }
 }
 

@@ -324,8 +324,15 @@ fn open_device(path: &Path, id: InputDeviceId) -> Option<Device> {
             name,
             internal: true,
         },
+        decoder: {
+            let mut decoder = Decoder::new(id, x, y, multitouch);
+            let remote = kind == InputDeviceKind::Buttons
+                && crate::evdev::query::key_bits(&file)
+                    .is_some_and(|keys| crate::evdev::looks_like_remote(&keys));
+            decoder.set_remote(remote);
+            decoder
+        },
         file,
-        decoder: Decoder::new(id, x, y, multitouch),
         partial: Vec::new(),
     })
 }

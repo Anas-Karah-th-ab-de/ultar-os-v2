@@ -20,8 +20,11 @@ getrandom = "0.4"
 # Arti's TLS needs a process-wide crypto provider: Graviola where the CPU and the kernel offer its
 # instructions, else RustCrypto (both pure Rust, as the browser's reader uses them)
 rustls = { version = "0.23", default-features = false, features = ["std"] }
-rustls-graviola = "0.4"
 rustls-rustcrypto = "0.1.0-pre.0"
+
+# Graviola has code only for x86_64 and aarch64; elsewhere (ARMv7 TV boxes) RustCrypto alone.
+[target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
+rustls-graviola = "0.4"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }

@@ -5,6 +5,7 @@
 //! Used when the full engine bundle (`/usr/lib/ultar/web`) is not installed, e.g. on the PC
 //! image and on the Ultar kernel.
 
+mod dpad;
 pub mod fetch;
 pub mod html;
 pub mod page;
@@ -15,6 +16,7 @@ use super::{
     RequestId, TabId, WebEngine, MAX_TABS,
 };
 use crate::privacy::persona::Persona;
+use dpad::{dpad, visible, View};
 use html::{Block, Document, Kind};
 use page::{Laid, Painting};
 use rustix::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -38,6 +40,8 @@ mod code {
     pub const END: u16 = 107;
     pub const DOWN: u16 = 108;
     pub const PAGE_DOWN: u16 = 109;
+    /// Enter, and OK of a remote control (the HAL reports it as Enter).
+    pub const ENTER: u16 = 28;
 }
 
 struct Tab {
@@ -53,6 +57,10 @@ struct Tab {
     pressed: Option<(f32, f32)>,
     /// Sound and video playing in the page.
     media: playing::TabMedia,
+    /// The links of the laid page, the stops of the D-pad ([`page::link_stops`]).
+    stops: Vec<page::LinkStop>,
+    /// The link the D-pad is on (an index into `stops`), shown with a ring; OK opens it.
+    focus: Option<usize>,
 }
 
 struct Done {
@@ -75,6 +83,8 @@ pub struct ReaderEngine {
     done_rx: Receiver<Done>,
     wake_read: OwnedFd,
     wake_write: OwnedFd,
+    /// Up and Down move between the links (the D-pad of a TV remote) instead of scrolling.
+    dpad: bool,
 }
 
 impl ReaderEngine {
@@ -100,7 +110,15 @@ impl ReaderEngine {
             done_rx,
             wake_read,
             wake_write,
+            dpad: false,
         })
+    }
+
+    /// The engine for a D-pad (a TV remote): Up and Down go from link to link ([`dpad`]), OK
+    /// opens the focused one. Without it Up and Down scroll, as with a keyboard.
+    pub fn with_dpad(mut self, on: bool) -> ReaderEngine {
+        self.dpad = on;
+        self
     }
 
     fn tab(&mut self, tab: TabId) -> Result<&mut Tab, EngineError> {
@@ -174,6 +192,7 @@ impl ReaderEngine {
         t.doc = Some(doc);
         t.scroll = 0.0;
         t.laid = None;
+        t.focus = None;
         t.media.clear();
         let (can_back, can_forward) = (t.index > 0, t.index + 1 < t.history.len());
         self.events.extend([
@@ -279,7 +298,9 @@ impl ReaderEngine {
             return;
         };
         if t.laid.is_none() {
-            t.laid = Some(self.painting.lay_out(doc, w, scale));
+            let laid = self.painting.lay_out(doc, w, scale);
+            t.stops = page::link_stops(&laid);
+            t.laid = Some(laid);
         }
         let Some(laid) = &t.laid else {
             return;
@@ -287,7 +308,8 @@ impl ReaderEngine {
         t.scroll = t.scroll.clamp(0.0, (laid.height - h as f32).max(0.0));
         let (media, tr) = (&t.media, &self.tr);
         let view = |src: &str| media.view(src, tr);
-        t.frame = self.painting.draw(laid, (w, h), t.scroll, &view);
+        let focus = t.focus.and_then(|i| t.stops.get(i)).map(|l| l.rect);
+        t.frame = self.painting.draw(laid, (w, h), t.scroll, &view, focus);
         if t.frame.is_some() {
             self.events.push(EngineEvent::Frame {
                 tab,
@@ -298,6 +320,36 @@ impl ReaderEngine {
                     y1: h,
                 },
             });
+        }
+    }
+
+    /// Up or down on the D-pad: to the previous or next link when it is near, else one step
+    /// of scrolling ([`dpad`]).
+    fn step_link(&mut self, tab: TabId, down: bool) -> Result<(), EngineError> {
+        let t = self.tab(tab)?;
+        let (h, s) = (t.size.1 as f32, t.size.2);
+        let Some(laid) = &t.laid else {
+            return Ok(());
+        };
+        let spans: Vec<(f32, f32)> = t.stops.iter().map(|l| (l.rect.1, l.rect.3)).collect();
+        let view = View {
+            scroll: t.scroll,
+            height: h,
+            max: (laid.height - h).max(0.0),
+            step: STEP * s,
+        };
+        (t.focus, t.scroll) = dpad(&spans, t.focus, view, down);
+        self.render(tab);
+        Ok(())
+    }
+
+    /// OK on the D-pad: the focused link opens.
+    fn open_focused(&mut self, tab: TabId) -> Result<(), EngineError> {
+        let t = self.tab(tab)?;
+        let href = t.focus.and_then(|i| t.stops.get(i)).map(|l| l.href.clone());
+        match href {
+            Some(href) => self.navigate(tab, href),
+            None => Ok(()),
         }
     }
 
@@ -347,6 +399,8 @@ impl WebEngine for ReaderEngine {
                 loading: None,
                 pressed: None,
                 media: playing::TabMedia::default(),
+                stops: Vec::new(),
+                focus: None,
             },
         );
         Ok(tab)
@@ -406,6 +460,7 @@ impl WebEngine for ReaderEngine {
         if t.size != size {
             if t.size.0 != width || t.size.2 != scale {
                 t.laid = None;
+                t.focus = None;
             }
             t.size = size;
             self.render(tab);
@@ -455,15 +510,28 @@ impl WebEngine for ReaderEngine {
         };
         let page = (h - STEP * s).max(STEP * s);
         let by = match input.code {
+            code::UP | code::DOWN if self.dpad => {
+                return self.step_link(tab, input.code == code::DOWN)
+            }
             code::UP => -STEP * s,
             code::DOWN => STEP * s,
+            code::ENTER => return self.open_focused(tab),
             code::PAGE_UP => -page,
             code::PAGE_DOWN | code::SPACE => page,
             code::HOME => f32::MIN / 4.0,
             code::END => f32::MAX / 4.0,
             _ => return Ok(()),
         };
-        self.scroll_by(tab, by)
+        let t = self.tab(tab)?;
+        let max = t.laid.as_ref().map_or(0.0, |l| (l.height - h).max(0.0));
+        t.scroll = (t.scroll + by).clamp(0.0, max);
+        // a link that left the screen is no longer the D-pad's (OK would open it unseen)
+        let (scroll, stops) = (t.scroll, &t.stops);
+        t.focus = t
+            .focus
+            .filter(|i| stops.get(*i).is_some_and(|l| visible(l.rect, scroll, h)));
+        self.render(tab);
+        Ok(())
     }
     fn set_protection(&mut self, tab: TabId, _on: bool) -> Result<(), EngineError> {
         // nothing runs and nothing third-party is fetched: there is nothing to block

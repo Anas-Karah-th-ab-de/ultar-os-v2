@@ -34,7 +34,8 @@
 # programs> (upkg-keygen, upkg-sign run here).
 # MINIMAL=1 (with TREE_ONLY=1, tools/release/build-tvbox.sh): the minimal desktop tree of the TV box (RK3128,
 # docs/integration/tv-box-rk3128.md) – no helper or language model, no text recognition, no phone, office,
-# camera, Bluetooth, mobile network, network or sound service; apps: settings, files, images, media, terminal.
+# camera, Bluetooth, mobile network, network or sound service; apps: settings, files, images, media, terminal,
+# browser (its reader engine; TV=1 starts it with --dpad).
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
@@ -123,6 +124,11 @@ fi
 if [ "$EDITION" = phone ]; then
   SESSION_PROGRAMS="ultar-mobile-lock ultar-mobile-dialog ultar-mobile"; SESSION_CRATE=ultar-mobile
   SESSION_SERVICES="compositor mobile-lock mobile-dialog mobile"
+elif [ -n "${TV:-}" ]; then
+  # TV=1 (tools/release/build-tvbox.sh): the desktop's lock screen and dialogs, the TV shell in place of the
+  # desktop shell (ultar-tv: large tiles for the remote control, apps full screen)
+  SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-tv"; SESSION_CRATE=ultar-tv
+  SESSION_SERVICES="compositor lock sysdialog tv"
 else
   SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-desktop"; SESSION_CRATE=ultar-desktop
   SESSION_SERVICES="compositor lock sysdialog desktop"
@@ -170,8 +176,10 @@ source tools/vm/system-apps.sh
 system_apps "$LANG_CODE"
 APPS=$SYSTEM_APPS
 if [ -n "$MINIMAL" ]; then
-  APPS=$(printf '%s' "$SYSTEM_APPS" | tr '|' '\n' | grep -E '^(settings|files|terminal|images|media):' | paste -sd'|')
+  APPS=$(printf '%s' "$SYSTEM_APPS" | tr '|' '\n' | grep -E '^(settings|files|terminal|images|media|browser):' | paste -sd'|')
 fi
+# TV=1: the browser on a remote control goes from link to link with Up and Down (ultar-web --dpad)
+[ -n "${TV:-}" ] && APPS=${APPS//browser:ultar-web:/browser:ultar-web:\"--dpad\", }
 if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
