@@ -1,6 +1,6 @@
 # Ultar OS v2 – offene Punkte, nach Wichtigkeit
 
-Stand: 11.12.2026 · geprüft gegen `main` a74941cb0 (3.24, 3.25, 7.7, 4.3l-/7.20-Prüfweg: Gerätebericht `main` e65fb01f vom 10./11.12., Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abgleich mit Code und GitHub am 10.12. gegen `main` cdedb26a: P1.4–P1.7, P2.2, P7.1, P7.3–7.4, 1.1a, 7.12, 7.21, B2, B28, C; 7.19 erledigt, 3.23–3.25, 4.21, 7.20: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2; Meilenstein-Tabelle P1–P7; Abschnitt 11, 6.1d: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; übrige Abschnitte wie 06.12., `main` 8faa4d00; 4.9, 7.12, 7.18: Zweig `claude/project-thread-nf9tvo`) · Art: Plan · Gilt: ja
+Stand: 11.12.2026 · geprüft gegen `main` a74941cb0 (P4.5 Nachtrag: Zweig `claude/project-thread-9jjrmd` auf `main` 2e173279; 3.24, 3.25, 7.7, 4.3l-/7.20-Prüfweg: Gerätebericht `main` e65fb01f vom 10./11.12., Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abgleich mit Code und GitHub am 10.12. gegen `main` cdedb26a: P1.4–P1.7, P2.2, P7.1, P7.3–7.4, 1.1a, 7.12, 7.21, B2, B28, C; 7.19 erledigt, 3.23–3.25, 4.21, 7.20: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2; Meilenstein-Tabelle P1–P7; Abschnitt 11, 6.1d: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; übrige Abschnitte wie 06.12., `main` 8faa4d00; 4.9, 7.12, 7.18: Zweig `claude/project-thread-nf9tvo`) · Art: Plan · Gilt: ja
 
 Die Punkte wurden am 05.12.2026 einzeln gegen den Code geprüft (`main` 5f80fbb1; bis 4eee87dd kamen nur Dokumente dazu) · KM Code Craft
 
@@ -26,6 +26,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 |---|---|---|---|---|
 | HW-4 | FAIL-Punkte aus dem Gerätebericht HW-3 (2e173279) beheben: C1 C5 C8 C15 E2 E3 F5 G5 G8 G9 I2 K4 K5 Q1 T1, Fuzz ntfs | Befunde HW-3 11.12. (claude.ai/code/session_01NBpLe9UXsMUeeHvVmW6rwJ) | `claude/project-thread-masay7` | 11.12.2026 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
+| TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
@@ -65,7 +66,7 @@ reproduzierbar und als CI-Artefakt. Bewertung gegen `main` 8faa4d003 (06.12.2026
 | P4.2 | Treibertests | teilweise | Host-Tests in `ci.sh`, QEMU-Geräte · fehlt: Gerätefehler-Simulation je Treiber, `fremd-platten.sh` (9.10e) |
 | P4.3 | IOMMU-Fehlerinjektion | teilweise | `iommu probe` nur von Hand in QEMU · fehlt: QEMU mit `intel-iommu` und `iommu probe` in `ci.sh` |
 | P4.4 | DMA-Fehlerinjektion | teilweise | Host-Tests (doppelte Freigabe, falsche Länge) · fehlt: Abbruch/Timeout in Treiberpfaden |
-| P4.5 | Speicherfehler-Tests | erledigt (QEMU, 06.12.) | Zuteilungsfehler-Injektion (`zuteilfehler.rs`, nur über die Kernkonsole) mit `zuteiltest` (15 Arten) und ext4/e2fsck; `zuteilfehler.sh` in `ci.sh`; 4 Kernfehler dabei behoben · Seitenfehler-Pfade nicht injiziert |
+| P4.5 | Speicherfehler-Tests | erledigt (QEMU, 06.12.) | Zuteilungsfehler-Injektion (`zuteilfehler.rs`, nur über die Kernkonsole) mit `zuteiltest` (15 Arten) und ext4/e2fsck; `zuteilfehler.sh` in `ci.sh`; 4 Kernfehler dabei behoben; 11.12. fünfter (CI-Lauf 48782268511, `main` 2bdd3239: `readv – Daten falsch`): eine fortgesetzte Schreib-Anfrage ließ ihren Zähler `io_done` liegen, das nächste `writev` meldete 14600 Bytes zu viel – behoben im Zweig `claude/project-thread-9jjrmd` (QEMU/TCG 11.12. vorher 2 Fehler, danach ALLES OK) · Seitenfehler-Pfade nicht injiziert; offen (Code-Befund 11.12.): Pipe-`read` nimmt die Bytes aus dem Puffer, bevor die Zielseite da ist (`integration/kernel-memory-groups.md` „Open“) |
 | P4.6 | Race-Condition-Tests | teilweise | SMP-Lasttests (`mehrkern`, `weckziel`, `spawntest`) · fehlt: loom/Miri für nebenläufige Crates |
 | P4.7 | Fuzzing der Systemaufrufe | erledigt (QEMU, 06.12.) | `sysfuzz` (Saat, nobody, eigener PID-Namensraum, mit/ohne Filter, ~210 000 Aufrufe je Saat) in `ci.sh`; großer Lauf 1,25 Mio. Aufrufe ok; 10.12. (Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1): vierter Lauf als root mit allen Rechten außer mount, load_driver, raw_device, reboot, device_nodes (`SYSFUZZ-RECHTE`, CI ausstehend) und abdeckungsgesteuert `tools/fuzz` (8 Parser, Job `fuzz`) |
 | P4.8 | Fuzzing der Treiberschnittstellen | teilweise | `medien-fuzz.sh`, Fuzz-Tests in exfat, intel-display, Compositor, Updater · fehlt: uAPI von GT/NPU, `medien-fuzz.sh` in der CI |

@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -456,8 +456,23 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
     took on every failure after `new_inode`, the release after `dir_remove` and every undo run in `heap::undo`.
   * `syscall.rs` `rename_empty_dir`/`rename_full_dir`: the undo after a failed second step could itself be
     refused, leaving a second directory behind – now in `heap::undo`.
+  * `syscall.rs` `continued` (2026-12-11, branch `claude/project-thread-9jjrmd`): a blocking `write`/`sendto` that
+    delivered part of its data and waits (`Res::Partial`) keeps the count in `Proc.io_done` until it is
+    continued. Some ends of the continued call did not take the count – the copy from the caller refused
+    (`get` → `EFAULT`/`ENOMEM`), a terminal that took the rest whole, the descriptor closed meanwhile – so the
+    call reported an error or too little, and the left-over count was added to the thread's next write: a
+    nonblocking `writev` of `zuteiltest` reported 17600 and 38600 bytes while the pipe got 14600 bytes less,
+    and `readv` found "Daten falsch" (CI run 48782268511 on `main` 2bdd3239, reproduced in QEMU with the same
+    seeds 11 and 7). Now the dispatcher ends every continued `write`/`sendto` itself: what it delivered plus
+    the last part, or what it delivered when the last part failed, and the count is 0 afterwards. QEMU TCG
+    2026-12-11: before 2 of 6 ZUTEILTEST verdicts wrong, after `ZUTEILFEHLER: ALLES OK`.
 
 ## Open
+
+* A pipe or Unix-socket `read` takes the bytes out of the buffer before it copies them to the caller; if the
+  caller's page cannot be made present then (memory short), the bytes are gone and the call ends with
+  `EFAULT`/`ENOMEM` (code finding 2026-12-11, not seen in a test). Remedy: make the target pages present
+  before taking.
 
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
 * see OFFEN-PLAN 7.7.

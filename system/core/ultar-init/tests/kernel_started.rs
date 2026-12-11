@@ -57,10 +57,10 @@ const KERNEL_STARTED: [Started; 5] = [
     Started {
         file: "ferntest.rs",
         call: "spawn_hintergrund",
-        times: 1,
-        program: "/bin/sh with the record loop of the remote hardware test",
-        when: "laboratory kernel only (cargo feature ferntest; the shipped kernel compiles ferntest_off.rs instead) and the flag file ultar/ferntest on a start partition",
-        why: "copies the kernel's state files to /data/ultar/ferntest while a test computer runs unattended; the shipped kernel does not contain this code",
+        times: 2,
+        program: "/bin/sh with the record loop of the remote hardware test; /bin/sh running the operator's check script ultar/pruefung.sh once",
+        when: "laboratory kernel only (cargo feature ferntest; the shipped kernel compiles ferntest_off.rs instead) and the flag file ultar/ferntest on a start partition; the check script only when a start partition has ultar/pruefung.sh",
+        why: "copies the kernel's state files to /data/ultar/ferntest while a test computer runs unattended, and checks with every right what the developer session no longer may since OFFEN-PLAN 5.1 (WLAN, ulaunch, ultar-ctl), output in /data/ultar/ferntest/pruefung.txt; the shipped kernel does not contain this code",
     },
     Started {
         file: "selftest.rs",
