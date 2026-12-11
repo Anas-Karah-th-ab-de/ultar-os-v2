@@ -58,6 +58,8 @@ file -L "$R/sbin/ultar-init" | grep -q "ARM, EABI5" || fail "ultar-init is not a
 ln -sf sbin/ultar-init "$R/init"
 # where the ramdisk leaves Android's userdata (holder of the system image) mounted
 mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/run" "$R/tmp" "$R/data" "$R/android"
+# the shell of the USB debug bridge (adbd runs /system/bin/sh): rootsh on userdata
+mkdir -p "$R/system/bin" && ln -sf /android/ultar-tv/rootsh "$R/system/bin/sh"
 # The box's framebuffer is the compositor's display (no DRM/KMS in Linux 3.10)
 sed -i 's|^args = \[$|args = [\n    "--fb", "/dev/fb0",|' "$R/etc/ultar/services/compositor.toml"
 grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: --fb"
@@ -117,6 +119,23 @@ int main(void) {
 }
 C
 arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rkloader" "$W/rkloader.c" || fail "rkloader"
+# rootsh: the shell of the USB debug bridge (below). adbd may drop to user 2000 without Android's properties;
+# its /system/bin/sh is this program, setuid root on userdata only while ultar-tv/adb-enable exists: a root
+# busybox shell with the busybox applets in the path.
+cat >"$W/rootsh.c" <<'C'
+#include <unistd.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+  (void)argc;
+  if (setgid(0) != 0 || setuid(0) != 0) { /* not setuid: stays the caller */ }
+  setenv("PATH", "/android/ultar-tv/bin:/usr/bin:/bin:/sbin", 1);
+  setenv("HOME", "/android/ultar-tv", 1);
+  argv[0] = "sh";
+  execv("/android/ultar-tv/busybox", argv);
+  return 127;
+}
+C
+arm-linux-gnueabihf-gcc -static -Os -s -o "$RD/bin/rootsh" "$W/rootsh.c" || fail "rootsh"
 cat >"$RD/init" <<'INIT'
 #!/bin/busybox sh
 # Ultar OS on the TV box. Root: the system partition (third from last) when it carries the Ultar file system (label
@@ -186,6 +205,30 @@ if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
     } > diag-fb.txt 2>&1
     for p in ../../proc/[0-9]*; do echo "$p $(./busybox tr "\0" " " < $p/cmdline 2>/dev/null)"; done > diag-ps.txt 2>&1
     ./busybox sync' >/dev/null 2>&1 &)
+fi
+# USB debug bridge (developer switch: ultar-tv/adb-enable on userdata, set by tools/release/tvbox-flash): Android's
+# own adbd (ultar-tv/adbd, static, copied from the box's stock recovery by the PC) on the OTG port, so the PC
+# reaches the running Ultar with "adb shell" as under Android. The gadget is the kernel's android_usb with
+# functionfs; started 20 s after the hand-over, chrooted into the Ultar root (../.. from ultar-tv).
+cp /bin/rootsh /newroot/android/ultar-tv/rootsh
+if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv/adbd ]; then
+  chown 0:0 /newroot/android/ultar-tv/rootsh; chmod 4755 /newroot/android/ultar-tv/rootsh
+  chmod 755 /newroot/android/ultar-tv/adbd
+  (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c '
+    ./busybox sleep 20
+    ./busybox mkdir -p bin && ./busybox --install -s /android/ultar-tv/bin 2>/dev/null
+    G=../../sys/class/android_usb/android0
+    ./busybox mkdir -p ../../dev/usb-ffs/adb ../../dev/pts ../../data/local/tmp
+    ./busybox grep -q " /dev/pts " ../../proc/mounts || ./busybox mount -t devpts devpts ../../dev/pts
+    ./busybox mount -t functionfs adb ../../dev/usb-ffs/adb
+    echo 0 > $G/enable; echo 2207 > $G/idVendor; echo 0006 > $G/idProduct
+    echo adb > $G/f_ffs/aliases; echo adb > $G/functions
+    echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
+    ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
+    ./busybox sleep 2; echo 1 > $G/enable
+    echo "$(./busybox cat ../../proc/uptime) adb bridge up" >> boot.log' >/dev/null 2>&1 &)
+else
+  chmod 755 /newroot/android/ultar-tv/rootsh
 fi
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
