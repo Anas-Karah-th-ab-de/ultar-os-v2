@@ -1,7 +1,12 @@
 //! nl80211, the kernel's Wi-Fi interface: station interfaces, scanning,
 //! connecting with the supplicant in user space (keys installed by this
-//! service, EAPOL frames over the control port of nl80211, so no raw packet
-//! socket is needed), the port opened after the handshake, link signal.
+//! service, EAPOL frames over the control port of nl80211), the port opened
+//! after the handshake, link signal.
+//!
+//! Kernels before 4.17 (the RK3128 TV box: Linux 3.10) have no control port
+//! over nl80211 (`CONTROL_PORT_FRAME` is not among the family's commands):
+//! there the EAPOL frames go over a link-layer socket for `ETH_P_PAE` bound to
+//! the interface, opened at connect, as every supplicant did before.
 //!
 //! Constants are those of `linux/nl80211.h` (checked against the header).
 
@@ -225,6 +230,9 @@ pub enum WifiEvent {
 pub struct Nl80211 {
     socket: Socket,
     family: Family,
+    /// The EAPOL socket of a kernel without the control port over nl80211: its interface
+    /// and descriptor (opened at connect).
+    pae: Option<(u32, std::os::fd::OwnedFd)>,
 }
 
 /// The names a scan probes for: the wildcard (every network) first, then each name (at most
@@ -249,7 +257,11 @@ impl Nl80211 {
                 socket.join(id)?;
             }
         }
-        Ok(Nl80211 { socket, family })
+        Ok(Nl80211 {
+            socket,
+            family,
+            pae: None,
+        })
     }
 
     /// The descriptor (to wait for events).
@@ -259,6 +271,40 @@ impl Nl80211 {
 
     fn msg(&self, cmd: u8, flags: u16) -> Builder {
         genl::header(self.family.id, cmd, flags)
+    }
+
+    /// Whether EAPOL goes over nl80211's control port (kernel 4.17 and later); otherwise
+    /// over the link-layer socket.
+    pub fn eapol_over_nl80211(&self) -> bool {
+        self.family.has_op(cmd::CONTROL_PORT_FRAME)
+    }
+
+    /// The EAPOL socket's descriptor where one is open (to wait for frames).
+    pub fn pae_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        use std::os::fd::AsFd;
+        self.pae.as_ref().map(|(_, fd)| fd.as_fd())
+    }
+
+    /// Opens the EAPOL socket for `ifindex` on a kernel without the control port over
+    /// nl80211 (before connecting, so the first handshake message is not missed).
+    fn prepare_eapol(&mut self, ifindex: u32) -> Result<(), NetError> {
+        if self.eapol_over_nl80211() || self.pae.as_ref().is_some_and(|(i, _)| *i == ifindex) {
+            return Ok(());
+        }
+        self.pae = Some((ifindex, crate::sys::pae_socket(ifindex)?));
+        Ok(())
+    }
+
+    /// The control-port attributes of a connect or associate request.
+    fn control_port(&self, m: Builder) -> Builder {
+        let m = m
+            .flag(attr::CONTROL_PORT)
+            .u16(attr::CONTROL_PORT_ETHERTYPE, ETH_P_PAE);
+        if self.eapol_over_nl80211() {
+            m.flag(attr::CONTROL_PORT_OVER_NL80211)
+        } else {
+            m
+        }
     }
 
     /// The station interfaces.
@@ -304,16 +350,15 @@ impl Nl80211 {
             .u32(attr::AUTH_TYPE, 0)
             .flag(attr::SOCKET_OWNER);
         if let Some(rsn) = &p.rsn {
+            self.prepare_eapol(ifindex)?;
             m = m
                 .flag(attr::PRIVACY)
                 .u32(attr::WPA_VERSIONS, 2)
                 .u32(attr::CIPHER_SUITES_PAIRWISE, CIPHER_CCMP)
                 .u32(attr::CIPHER_SUITE_GROUP, group_cipher(rsn))
                 .u32(attr::AKM_SUITES, AKM_PSK)
-                .attr(attr::IE, rsn)
-                .flag(attr::CONTROL_PORT)
-                .u16(attr::CONTROL_PORT_ETHERTYPE, ETH_P_PAE)
-                .flag(attr::CONTROL_PORT_OVER_NL80211);
+                .attr(attr::IE, rsn);
+            m = self.control_port(m);
         }
         self.socket.change(m)
     }
@@ -342,16 +387,15 @@ impl Nl80211 {
     /// Associates after [`Nl80211::authenticate`] succeeded, with management frame
     /// protection; `p.rsn` is the RSN element of the association request.
     pub fn associate(&mut self, ifindex: u32, p: &ConnectParams) -> Result<(), NetError> {
-        let mut m = self
+        let m = self
             .msg(cmd::ASSOCIATE, CHANGE)
             .u32(attr::IFINDEX, ifindex)
             .attr(attr::SSID, &p.ssid)
             .attr(attr::MAC, &p.bssid)
             .u32(attr::WIPHY_FREQ, p.freq_mhz)
-            .u32(attr::USE_MFP, 1)
-            .flag(attr::CONTROL_PORT)
-            .u16(attr::CONTROL_PORT_ETHERTYPE, ETH_P_PAE)
-            .flag(attr::CONTROL_PORT_OVER_NL80211);
+            .u32(attr::USE_MFP, 1);
+        self.prepare_eapol(ifindex)?;
+        let mut m = self.control_port(m);
         if let Some(rsn) = &p.rsn {
             m = m.attr(attr::IE, rsn);
         }
@@ -360,6 +404,9 @@ impl Nl80211 {
 
     /// Disconnects (reason 3: leaving).
     pub fn disconnect(&mut self, ifindex: u32) -> Result<(), NetError> {
+        if self.pae.as_ref().is_some_and(|(i, _)| *i == ifindex) {
+            self.pae = None;
+        }
         let m = self
             .msg(cmd::DISCONNECT, CHANGE)
             .u32(attr::IFINDEX, ifindex)
@@ -376,6 +423,11 @@ impl Nl80211 {
         frame: &[u8],
         encrypt: bool,
     ) -> Result<(), NetError> {
+        if let Some((_, fd)) = self.pae.as_ref().filter(|(i, _)| *i == ifindex) {
+            use std::os::fd::AsFd;
+            // the link-layer socket: encrypted by the kernel once the pairwise key is in
+            return Ok(crate::sys::pae_send(fd.as_fd(), ifindex, to, frame)?);
+        }
         let mut m = self
             .msg(cmd::CONTROL_PORT_FRAME, CHANGE)
             .u32(attr::IFINDEX, ifindex)
@@ -452,6 +504,17 @@ impl Nl80211 {
 
     /// The next event, waiting at most `wait`.
     pub fn next_event(&mut self, wait: Option<Duration>) -> Result<Option<WifiEvent>, NetError> {
+        if let Some((ifindex, fd)) = self.pae.as_ref() {
+            use std::os::fd::AsFd;
+            let mut buf = [0u8; 2048];
+            if let Some((n, from)) = crate::sys::pae_recv(fd.as_fd(), &mut buf)? {
+                return Ok(Some(WifiEvent::Eapol {
+                    ifindex: *ifindex,
+                    from,
+                    frame: buf[..n].to_vec(),
+                }));
+            }
+        }
         while let Some(e) = self.socket.next_event(wait)? {
             if e.kind != self.family.id {
                 continue;

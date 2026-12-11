@@ -78,6 +78,9 @@ fn wait(core: &WifiCore, wake: &UnixStream, ms: u64) {
     if let Some(fd) = core.driver.as_ref().and_then(|d| d.fd()) {
         fds.push(PollFd::from_borrowed_fd(fd, PollFlags::IN));
     }
+    if let Some(fd) = core.driver.as_ref().and_then(|d| d.eapol_fd()) {
+        fds.push(PollFd::from_borrowed_fd(fd, PollFlags::IN));
+    }
     if let Some(fd) = core.ip.fd() {
         fds.push(PollFd::from_borrowed_fd(fd, PollFlags::IN));
     }

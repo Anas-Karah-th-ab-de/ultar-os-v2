@@ -10,6 +10,8 @@ pub const GENL_ID_CTRL: u16 = 16;
 const CTRL_CMD_GETFAMILY: u8 = 3;
 const CTRL_ATTR_FAMILY_ID: u16 = 1;
 const CTRL_ATTR_FAMILY_NAME: u16 = 2;
+const CTRL_ATTR_OPS: u16 = 6;
+const CTRL_ATTR_OP_ID: u16 = 1;
 const CTRL_ATTR_MCAST_GROUPS: u16 = 7;
 const CTRL_ATTR_MCAST_GRP_NAME: u16 = 1;
 const CTRL_ATTR_MCAST_GRP_ID: u16 = 2;
@@ -21,6 +23,8 @@ pub struct Family {
     pub id: u16,
     /// Multicast groups (name, id).
     pub groups: Vec<(String, u32)>,
+    /// The commands the kernel offers (`None`: the answer named none, so nothing is known).
+    pub ops: Option<Vec<u32>>,
 }
 
 impl Family {
@@ -30,6 +34,13 @@ impl Family {
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, id)| *id)
+    }
+
+    /// Whether the kernel offers command `cmd` (`true` when it did not list its commands).
+    pub fn has_op(&self, cmd: u8) -> bool {
+        self.ops
+            .as_ref()
+            .is_none_or(|ops| ops.contains(&u32::from(cmd)))
     }
 }
 
@@ -62,7 +73,13 @@ pub fn parse_family(payload: &[u8]) -> Result<Family, NetError> {
             }
         }
     }
-    Ok(Family { id, groups })
+    let ops = attr::find(attrs, CTRL_ATTR_OPS).map(|list| {
+        attr::attrs(list)
+            .take(512)
+            .filter_map(|(_, op)| attr::get_u32(op, CTRL_ATTR_OP_ID))
+            .collect()
+    });
+    Ok(Family { id, groups, ops })
 }
 
 /// Looks a family up by name; [`NetError::Unavailable`] when the kernel
@@ -88,6 +105,15 @@ mod tests {
         let ctrl = resolve(&mut s, "nlctrl").unwrap();
         assert_eq!(ctrl.id, GENL_ID_CTRL);
         assert!(ctrl.group("notify").is_some());
+        // the controller lists its own commands: GETFAMILY among them
+        assert!(ctrl.has_op(CTRL_CMD_GETFAMILY));
+        assert!(!ctrl.has_op(200));
+        let silent = Family {
+            id: 1,
+            groups: Vec::new(),
+            ops: None,
+        };
+        assert!(silent.has_op(200), "a family that lists nothing is not judged");
         assert_eq!(
             resolve(&mut s, "no-such-family"),
             Err(NetError::Unavailable)

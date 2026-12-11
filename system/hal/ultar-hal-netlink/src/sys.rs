@@ -1,5 +1,6 @@
 //! The only `unsafe` code of the crate: two socket options rustix does not
-//! offer (netlink group membership, binding to a device) and the TUN ioctl.
+//! offer (netlink group membership, binding to a device), the TUN ioctl and
+//! the link-layer (`AF_PACKET`) socket for EAPOL on kernels before 4.17.
 //! Each call passes a pointer to a local, fixed-size, initialised buffer and
 //! its exact length; the kernel copies from or into it and keeps nothing.
 #![allow(unsafe_code)]
@@ -102,9 +103,116 @@ pub fn tun_set_iff(fd: BorrowedFd<'_>, name: &str, flags: i16) -> Result<String,
     String::from_utf8(req.name[..end].to_vec()).map_err(|_| Errno::INVAL)
 }
 
+/// `ETH_P_PAE` in network byte order, as `AF_PACKET` wants the protocol.
+fn pae_be() -> u16 {
+    0x888e_u16.to_be()
+}
+
+/// A `sockaddr_ll` for interface `ifindex`, EAPOL, to `mac` (zero: any).
+fn link_addr(ifindex: u32, mac: [u8; 6]) -> libc::sockaddr_ll {
+    let mut addr = libc::sockaddr_ll {
+        sll_family: libc::AF_PACKET as u16,
+        sll_protocol: pae_be(),
+        sll_ifindex: ifindex as i32,
+        sll_hatype: 0,
+        sll_pkttype: 0,
+        sll_halen: 6,
+        sll_addr: [0; 8],
+    };
+    addr.sll_addr[..6].copy_from_slice(&mac);
+    addr
+}
+
+/// A non-blocking `AF_PACKET` datagram socket for EAPOL (`ETH_P_PAE`) bound to `ifindex`:
+/// the kernel adds and removes the Ethernet header.
+pub fn pae_socket(ifindex: u32) -> Result<std::os::fd::OwnedFd, Errno> {
+    use std::os::fd::FromRawFd;
+    // SAFETY: plain system call with integer arguments; a new descriptor is owned below.
+    let fd = unsafe {
+        libc::socket(
+            libc::AF_PACKET,
+            libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            i32::from(pae_be()),
+        )
+    };
+    if fd < 0 {
+        return Err(last());
+    }
+    // SAFETY: `fd` was just returned by socket() and is owned by nothing else.
+    let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+    let addr = link_addr(ifindex, [0; 6]);
+    // SAFETY: `addr` is a live, initialised sockaddr_ll; its exact size is passed.
+    let r = unsafe {
+        libc::bind(
+            owned.as_raw_fd(),
+            &addr as *const libc::sockaddr_ll as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_ll>() as libc::socklen_t,
+        )
+    };
+    if r != 0 {
+        return Err(last());
+    }
+    Ok(owned)
+}
+
+/// Sends `frame` (the EAPOL body, without Ethernet header) to `to` on `ifindex`.
+pub fn pae_send(fd: BorrowedFd<'_>, ifindex: u32, to: [u8; 6], frame: &[u8]) -> Result<(), Errno> {
+    let addr = link_addr(ifindex, to);
+    // SAFETY: `frame` and `addr` are live for the call; their exact lengths are passed.
+    let r = unsafe {
+        libc::sendto(
+            fd.as_raw_fd(),
+            frame.as_ptr().cast(),
+            frame.len(),
+            0,
+            &addr as *const libc::sockaddr_ll as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_ll>() as libc::socklen_t,
+        )
+    };
+    if r < 0 {
+        return Err(last());
+    }
+    Ok(())
+}
+
+/// Receives one waiting EAPOL frame into `buf`: its length and the sender's address
+/// (`None`: nothing waiting).
+pub fn pae_recv(fd: BorrowedFd<'_>, buf: &mut [u8]) -> Result<Option<(usize, [u8; 6])>, Errno> {
+    let mut addr = link_addr(0, [0; 6]);
+    let mut len = std::mem::size_of::<libc::sockaddr_ll>() as libc::socklen_t;
+    // SAFETY: `buf` and `addr` are live, writable locals; their exact sizes are passed and
+    // the kernel writes at most that much.
+    let r = unsafe {
+        libc::recvfrom(
+            fd.as_raw_fd(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            0,
+            &mut addr as *mut libc::sockaddr_ll as *mut libc::sockaddr,
+            &mut len,
+        )
+    };
+    if r < 0 {
+        let e = last();
+        return if e == Errno::AGAIN { Ok(None) } else { Err(e) };
+    }
+    let mut from = [0u8; 6];
+    from.copy_from_slice(&addr.sll_addr[..6]);
+    Ok(Some((r as usize, from)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_eapol_link_address_names_interface_protocol_and_peer() {
+        let a = link_addr(7, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(a.sll_family, libc::AF_PACKET as u16);
+        assert_eq!(a.sll_protocol.to_ne_bytes(), [0x88, 0x8e]);
+        assert_eq!((a.sll_ifindex, a.sll_halen), (7, 6));
+        assert_eq!(a.sll_addr, [1, 2, 3, 4, 5, 6, 0, 0]);
+    }
     use std::os::fd::AsFd;
 
     #[test]
