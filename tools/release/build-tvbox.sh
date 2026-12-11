@@ -65,6 +65,10 @@ grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "co
 # barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
 # showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other
 # systems still need everything (accept_missing never counts for them).
+# netd configures links, addresses, routes and Wi-Fi (nl80211, the EAPOL socket): on a Linux kernel without Ultar
+# rights only root may, so it stays root there (its rights would not survive the change of user).
+grep -q '^root_on_linux' "$R/etc/ultar/services/netd.toml" || sed -i 's/^user = 826$/user = 826\nroot_on_linux = true/' "$R/etc/ultar/services/netd.toml"
+grep -q '^root_on_linux = true$' "$R/etc/ultar/services/netd.toml" || fail "netd.toml: root_on_linux"
 sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard"]/' "$R/etc/ultar/launcher.toml"
 grep -q '^accept_missing = \["net", "groups", "net-guard"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
@@ -137,6 +141,19 @@ else
   log "start (ramdisk, image on userdata $DATA)"
   losetup /dev/loop0 /android/ultar-tv/system.img 2>/dev/null || { mknod /dev/loop0 b 7 0; losetup /dev/loop0 /android/ultar-tv/system.img; }
   mount -t ext4 -o ro,noatime /dev/loop0 /newroot || die "system image not mountable"
+fi
+# Wi-Fi: the ESP8285's driver (esp8089.ko, firmware inside) is a module of Android's system partition, loaded by
+# Android only when Wi-Fi is switched on. Kept on userdata (ultar-tv/modules) so it is there also after Ultar has
+# replaced Android, and loaded here; the chip is already powered (rfkill-wlan at boot), wlan0 appears after it.
+M=/android/ultar-tv/modules; mkdir -p $M
+if [ ! -f $M/esp8089.ko ] && [ "$(dd if=$SYS bs=1 skip=1144 count=8 2>/dev/null)" != ultar-tv ]; then
+  mkdir -p /asys && mount -t ext4 -o ro $SYS /asys 2>/dev/null && {
+    cp /asys/lib/modules/esp8089.ko $M/ 2>/dev/null && log "Wi-Fi driver copied from Android"; umount /asys; }
+fi
+if [ -f $M/esp8089.ko ]; then
+  insmod $M/esp8089.ko && log "Wi-Fi driver loaded" || log "Wi-Fi driver not loaded"
+else
+  log "no Wi-Fi driver (esp8089.ko) found"
 fi
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
