@@ -99,7 +99,8 @@ log() { echo "ultar-tv: $*" >/dev/kmsg; [ -d /android/ultar-tv ] && echo "$(cut 
 i=0; while [ ! -b /dev/mmcblk0p14 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 mount -t ext4 -o noatime /dev/mmcblk0p14 /android || { log "userdata not mountable"; exec sh; }
 mkdir -p /android/ultar-tv/data
-if blkid /dev/mmcblk0p12 | grep -q 'LABEL="ultar-tv"'; then
+# the ext4 volume name: superblock at byte 1024, s_volume_name at offset 120 of it
+if [ "$(dd if=/dev/mmcblk0p12 bs=1 skip=1144 count=8 2>/dev/null)" = ultar-tv ]; then
   log "start (ramdisk, system partition)"
   mount -t ext4 -o ro,noatime /dev/mmcblk0p12 /newroot || { log "system partition not mountable"; exec sh; }
 else
@@ -114,13 +115,17 @@ mount --move /android /newroot/android
 # diagnosis while ultar-tv/nodiag is missing on userdata (first starts on a board): 45 s after the hand-over a copy of busybox on userdata (the ramdisk is
 # emptied by switch_root) writes the kernel log, the framebuffer and the processes to ultar-tv/diag-*.txt
 if [ ! -f /newroot/android/ultar-tv/nodiag ]; then
+  # paths relative to the working directory ultar-tv on userdata: the ramdisk and its /newroot are gone after
+  # switch_root, ../.. is then the Ultar root
   cp /bin/busybox /newroot/android/ultar-tv/busybox
-  /newroot/android/ultar-tv/busybox nohup /newroot/android/ultar-tv/busybox sh -c '
-    B=/newroot/android/ultar-tv/busybox; D=/newroot/android/ultar-tv
-    $B sleep 45
-    $B dmesg > $D/diag-dmesg.txt 2>&1
-    { $B ls -l /newroot/dev/fb0 /newroot/dev/graphics /newroot/dev/input; for f in name bits_per_pixel virtual_size modes mode stride; do echo "$f: $($B cat /newroot/sys/class/graphics/fb0/$f 2>&1)"; done; } > $D/diag-fb.txt 2>&1
-    $B ps > $D/diag-ps.txt 2>&1; $B sync' >/dev/null 2>&1 &
+  (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c '
+    ./busybox sleep 45
+    ./busybox dmesg > diag-dmesg.txt 2>&1
+    { ./busybox ls -l ../../dev/fb0 ../../dev/graphics ../../dev/input
+      for f in name bits_per_pixel virtual_size modes mode stride; do echo "$f: $(./busybox cat ../../sys/class/graphics/fb0/$f 2>&1)"; done
+    } > diag-fb.txt 2>&1
+    for p in ../../proc/[0-9]*; do echo "$p $(./busybox tr "\0" " " < $p/cmdline 2>/dev/null)"; done > diag-ps.txt 2>&1
+    ./busybox sync' >/dev/null 2>&1 &)
 fi
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
