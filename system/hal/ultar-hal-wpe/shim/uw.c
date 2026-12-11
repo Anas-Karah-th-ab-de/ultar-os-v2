@@ -1,0 +1,750 @@
+/* The engine host's use of WebKit (see uw.h): tabs, what pages report, pictures, input,
+ * site permissions, downloads and the content filter. Single-threaded: every function here is
+ * called from the thread that runs uw_iterate. Nothing calls back into the Rust side; what
+ * happened is queued as events. */
+#include "uw_internal.h"
+
+#include <glib-unix.h>
+#include <math.h>
+#include <string.h>
+
+/* Bounds: a page cannot make the host hold more than this. */
+#define UW_MAX_REQUESTS 64
+#define UW_MAX_DOWNLOADS 16
+#define UW_MAX_EVENTS 4096
+
+typedef struct {
+    uint32_t id;
+    WebKitWebView *web_view;
+    WPEView *view;                     /* owned by web_view */
+    WebKitUserContentManager *content;
+    WPEBuffer *pending;                /* rendered, the browser has not read it yet */
+    WPEBuffer *committed;              /* the picture the browser has */
+    gboolean protection;
+    gboolean filter_added;
+    guint buttons;                     /* pointer buttons held, as WPE modifier bits */
+    double scale;
+} UwTab;
+
+static struct {
+    gboolean running;
+    WPEDisplay *display;
+    WebKitWebContext *context;
+    WebKitNetworkSession *session;
+    WebKitNetworkSession *private_session;
+    WebKitSettings *settings;
+    WebKitUserContentFilter *filter;
+    GHashTable *tabs;      /* id → UwTab */
+    GHashTable *requests;  /* id → WebKitPermissionRequest */
+    GHashTable *downloads; /* id → WebKitDownload */
+    GQueue events;
+    char *proxy;
+    uint32_t next_request;
+    uint32_t next_download;
+    guint socket_source;
+    gboolean socket_queued;
+} uw;
+
+/* ---- events ---- */
+
+static UwEvent *event_new(uint32_t kind, uint32_t tab)
+{
+    UwEvent *event = g_new0(UwEvent, 1);
+    event->kind = kind;
+    event->tab = tab;
+    /* A full queue means the Rust side is not reading (it is gone): drop the oldest. */
+    if (g_queue_get_length(&uw.events) >= UW_MAX_EVENTS) {
+        UwEvent *old = g_queue_pop_head(&uw.events);
+        if (old->kind == UW_EVENT_SOCKET)
+            uw.socket_queued = FALSE;
+        uw_event_clear(old);
+        g_free(old);
+    }
+    g_queue_push_tail(&uw.events, event);
+    return event;
+}
+
+int32_t uw_next_event(UwEvent *event)
+{
+    UwEvent *next = g_queue_pop_head(&uw.events);
+    if (!next)
+        return 0;
+    if (next->kind == UW_EVENT_SOCKET)
+        uw.socket_queued = FALSE;
+    *event = *next;
+    g_free(next);
+    return 1;
+}
+
+void uw_event_clear(UwEvent *event)
+{
+    g_clear_pointer(&event->text, g_free);
+    g_clear_pointer(&event->text2, g_free);
+}
+
+void uw_string_free(char *text)
+{
+    g_free(text);
+}
+
+void uw_iterate(int32_t may_block)
+{
+    g_main_context_iteration(NULL, may_block != 0);
+}
+
+static gboolean on_socket(gint fd, GIOCondition condition, gpointer data)
+{
+    (void)fd;
+    (void)condition;
+    (void)data;
+    if (!uw.socket_queued) {
+        uw.socket_queued = TRUE;
+        event_new(UW_EVENT_SOCKET, 0);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+/* ---- what a page reports ---- */
+
+static UwTab *tab_of(uint32_t id)
+{
+    return uw.tabs ? g_hash_table_lookup(uw.tabs, GUINT_TO_POINTER(id)) : NULL;
+}
+
+static void emit_navigated(UwTab *tab)
+{
+    const char *uri = webkit_web_view_get_uri(tab->web_view);
+    UwEvent *event = event_new(UW_EVENT_NAVIGATED, tab->id);
+    event->text = g_strdup(uri ? uri : "");
+    event->a = webkit_web_view_can_go_back(tab->web_view) ? 1 : 0;
+    event->b = webkit_web_view_can_go_forward(tab->web_view) ? 1 : 0;
+}
+
+static void emit_progress(UwTab *tab)
+{
+    UwEvent *event = event_new(UW_EVENT_PROGRESS, tab->id);
+    double progress = webkit_web_view_get_estimated_load_progress(tab->web_view);
+    event->a = webkit_web_view_is_loading(tab->web_view) ? 1 : 0;
+    event->value = isfinite(progress) ? CLAMP(progress, 0.0, 1.0) : 0.0;
+}
+
+static void emit_security(UwTab *tab)
+{
+    const char *uri = webkit_web_view_get_uri(tab->web_view);
+    GTlsCertificate *certificate = NULL;
+    GTlsCertificateFlags errors = 0;
+    gboolean secure = uri && g_str_has_prefix(uri, "https://")
+        && webkit_web_view_get_tls_info(tab->web_view, &certificate, &errors) && certificate && !errors;
+    event_new(UW_EVENT_SECURITY, tab->id)->a = secure ? 1 : 0;
+}
+
+static void on_uri(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
+{
+    (void)web_view;
+    (void)pspec;
+    emit_navigated(data);
+}
+
+static void on_title(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
+{
+    UwTab *tab = data;
+    const char *title = webkit_web_view_get_title(web_view);
+    (void)pspec;
+    event_new(UW_EVENT_TITLE, tab->id)->text = g_strdup(title ? title : "");
+}
+
+static void on_progress(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
+{
+    (void)web_view;
+    (void)pspec;
+    emit_progress(data);
+}
+
+static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event, gpointer data)
+{
+    UwTab *tab = data;
+    (void)web_view;
+    if (load_event == WEBKIT_LOAD_COMMITTED || load_event == WEBKIT_LOAD_FINISHED) {
+        /* the history behind and ahead is known now */
+        emit_navigated(tab);
+        emit_security(tab);
+    }
+    emit_progress(tab);
+}
+
+static gboolean on_tls_errors(WebKitWebView *web_view, const char *failing_uri, GTlsCertificate *certificate,
+                              GTlsCertificateFlags errors, gpointer data)
+{
+    UwTab *tab = data;
+    (void)web_view;
+    (void)failing_uri;
+    (void)certificate;
+    (void)errors;
+    event_new(UW_EVENT_SECURITY, tab->id)->a = 0;
+    return FALSE; /* WebKit shows its error; the page is never loaded */
+}
+
+static WebKitWebView *on_create(WebKitWebView *web_view, WebKitNavigationAction *action, gpointer data)
+{
+    UwTab *tab = data;
+    WebKitURIRequest *request = webkit_navigation_action_get_request(action);
+    const char *uri = request ? webkit_uri_request_get_uri(request) : NULL;
+    (void)web_view;
+    if (uri && *uri)
+        event_new(UW_EVENT_NEW_TAB, tab->id)->text = g_strdup(uri);
+    return NULL; /* the browser opens the tab, never the page */
+}
+
+static void on_terminated(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, gpointer data)
+{
+    UwTab *tab = data;
+    (void)web_view;
+    (void)reason;
+    event_new(UW_EVENT_CRASHED, tab->id);
+}
+
+/* ---- site permissions ---- */
+
+/* The right a page asks for: 1 camera, 2 microphone, 3 location, 4 notifications; 0 for anything
+ * the browser has no question for (it is refused). Camera and microphone in one request are
+ * refused too: one answer must not grant two rights. */
+static uint32_t permission_kind(WebKitPermissionRequest *request)
+{
+    if (WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(request))
+        return 3;
+    if (WEBKIT_IS_NOTIFICATION_PERMISSION_REQUEST(request))
+        return 4;
+    if (WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(request)) {
+        WebKitUserMediaPermissionRequest *media = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request);
+        gboolean audio = webkit_user_media_permission_is_for_audio_device(media);
+        gboolean video = webkit_user_media_permission_is_for_video_device(media);
+        if (video && !audio)
+            return 1;
+        if (audio && !video)
+            return 2;
+    }
+    return 0;
+}
+
+static gboolean on_permission(WebKitWebView *web_view, WebKitPermissionRequest *request, gpointer data)
+{
+    UwTab *tab = data;
+    uint32_t kind = permission_kind(request);
+    if (!kind || g_hash_table_size(uw.requests) >= UW_MAX_REQUESTS) {
+        webkit_permission_request_deny(request);
+        return TRUE;
+    }
+    do {
+        uw.next_request++;
+    } while (!uw.next_request || g_hash_table_contains(uw.requests, GUINT_TO_POINTER(uw.next_request)));
+    g_hash_table_insert(uw.requests, GUINT_TO_POINTER(uw.next_request), g_object_ref(request));
+    UwEvent *event = event_new(UW_EVENT_PERMISSION, tab->id);
+    event->id = uw.next_request;
+    event->a = kind;
+    const char *uri = webkit_web_view_get_uri(web_view);
+    GUri *parsed = uri ? g_uri_parse(uri, G_URI_FLAGS_NONE, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL;
+    event->text = g_strdup(host ? host : "");
+    g_clear_pointer(&parsed, g_uri_unref);
+    return TRUE;
+}
+
+void uw_permission_answer(uint32_t request, int32_t allow)
+{
+    WebKitPermissionRequest *pending = uw.requests ? g_hash_table_lookup(uw.requests, GUINT_TO_POINTER(request)) : NULL;
+    if (!pending)
+        return;
+    if (allow)
+        webkit_permission_request_allow(pending);
+    else
+        webkit_permission_request_deny(pending);
+    g_hash_table_remove(uw.requests, GUINT_TO_POINTER(request));
+}
+
+/* ---- downloads ---- */
+
+static uint32_t download_id(WebKitDownload *download)
+{
+    return GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(download), "uw-id"));
+}
+
+static gboolean on_download_destination(WebKitDownload *download, const char *suggested, gpointer data)
+{
+    WebKitURIRequest *request = webkit_download_get_request(download);
+    const char *uri = request ? webkit_uri_request_get_uri(request) : NULL;
+    UwEvent *event = event_new(UW_EVENT_DOWNLOAD_ASKED, 0);
+    (void)data;
+    event->id = download_id(download);
+    event->text = g_strdup(uri ? uri : "");
+    event->text2 = g_strdup(suggested ? suggested : "");
+    return TRUE; /* the Rust side names the file (uw_download_destination) */
+}
+
+static void on_download_data(WebKitDownload *download, guint64 length, gpointer data)
+{
+    WebKitURIResponse *response = webkit_download_get_response(download);
+    UwEvent *event = event_new(UW_EVENT_DOWNLOAD_PROGRESS, 0);
+    (void)length;
+    (void)data;
+    event->id = download_id(download);
+    event->n0 = webkit_download_get_received_data_length(download);
+    event->n1 = response ? webkit_uri_response_get_content_length(response) : 0;
+}
+
+static void on_download_failed(WebKitDownload *download, GError *error, gpointer data)
+{
+    (void)error;
+    (void)data;
+    g_object_set_data(G_OBJECT(download), "uw-failed", GUINT_TO_POINTER(1));
+}
+
+static void on_download_finished(WebKitDownload *download, gpointer data)
+{
+    UwEvent *event = event_new(UW_EVENT_DOWNLOAD_FINISHED, 0);
+    (void)data;
+    event->id = download_id(download);
+    event->a = g_object_get_data(G_OBJECT(download), "uw-failed") ? 0 : 1;
+    g_signal_handlers_disconnect_by_data(download, &uw);
+    g_hash_table_remove(uw.downloads, GUINT_TO_POINTER(event->id));
+}
+
+static void on_download_started(WebKitNetworkSession *session, WebKitDownload *download, gpointer data)
+{
+    (void)session;
+    (void)data;
+    if (g_hash_table_size(uw.downloads) >= UW_MAX_DOWNLOADS) {
+        webkit_download_cancel(download);
+        return;
+    }
+    do {
+        uw.next_download++;
+    } while (!uw.next_download || g_hash_table_contains(uw.downloads, GUINT_TO_POINTER(uw.next_download)));
+    g_object_set_data(G_OBJECT(download), "uw-id", GUINT_TO_POINTER(uw.next_download));
+    g_hash_table_insert(uw.downloads, GUINT_TO_POINTER(uw.next_download), g_object_ref(download));
+    g_signal_connect(download, "decide-destination", G_CALLBACK(on_download_destination), &uw);
+    g_signal_connect(download, "received-data", G_CALLBACK(on_download_data), &uw);
+    g_signal_connect(download, "failed", G_CALLBACK(on_download_failed), &uw);
+    g_signal_connect(download, "finished", G_CALLBACK(on_download_finished), &uw);
+}
+
+void uw_download_destination(uint32_t id, const char *path)
+{
+    WebKitDownload *download = uw.downloads ? g_hash_table_lookup(uw.downloads, GUINT_TO_POINTER(id)) : NULL;
+    if (!download)
+        return;
+    if (path && *path)
+        webkit_download_set_destination(download, path);
+    else
+        webkit_download_cancel(download);
+}
+
+void uw_download_cancel(uint32_t id)
+{
+    WebKitDownload *download = uw.downloads ? g_hash_table_lookup(uw.downloads, GUINT_TO_POINTER(id)) : NULL;
+    if (download)
+        webkit_download_cancel(download);
+}
+
+/* ---- the content filter ---- */
+
+static void tab_apply_filter(UwTab *tab)
+{
+    gboolean want = tab->protection && uw.filter;
+    if (want && !tab->filter_added)
+        webkit_user_content_manager_add_filter(tab->content, uw.filter);
+    else if (!want && tab->filter_added)
+        webkit_user_content_manager_remove_filter(tab->content, uw.filter);
+    tab->filter_added = want;
+}
+
+static void on_filter_ready(GObject *source, GAsyncResult *result, gpointer data)
+{
+    GError *error = NULL;
+    WebKitUserContentFilter *filter =
+        webkit_user_content_filter_store_save_finish(WEBKIT_USER_CONTENT_FILTER_STORE(source), result, &error);
+    (void)data;
+    if (!filter) {
+        g_printerr("ultar-web-engine: content filter: %s\n", error ? error->message : "not compiled");
+        g_clear_error(&error);
+    } else if (!uw.running) {
+        webkit_user_content_filter_unref(filter);
+    } else {
+        GHashTableIter iter;
+        gpointer tab;
+        uw.filter = filter;
+        g_hash_table_iter_init(&iter, uw.tabs);
+        while (g_hash_table_iter_next(&iter, NULL, &tab))
+            tab_apply_filter(tab);
+    }
+    g_object_unref(source);
+}
+
+static void filter_load(const UwConfig *config)
+{
+    char *folder = config->profile ? g_build_filename(config->profile, "filter", NULL)
+                                   : g_dir_make_tmp("ultar-web-filter-XXXXXX", NULL);
+    if (!folder)
+        return;
+    WebKitUserContentFilterStore *store = webkit_user_content_filter_store_new(folder);
+    GFile *file = g_file_new_for_path(config->filter);
+    webkit_user_content_filter_store_save_from_file(store, "ultar", file, NULL, on_filter_ready, NULL);
+    g_object_unref(file);
+    g_free(folder);
+}
+
+/* ---- pictures ---- */
+
+void uw_host_buffer_rendered(WPEView *view, WPEBuffer *buffer)
+{
+    UwTab *tab = g_object_get_data(G_OBJECT(view), "uw-tab");
+    if (!tab)
+        return;
+    g_set_object(&tab->pending, buffer);
+    event_new(UW_EVENT_FRAME, tab->id);
+}
+
+int32_t uw_tab_frame(uint32_t id, UwFrame *frame)
+{
+    UwTab *tab = tab_of(id);
+    GBytes *bytes = NULL;
+    guint stride = 0;
+    if (!tab || !tab->pending)
+        return 0;
+    int width = wpe_buffer_get_width(tab->pending);
+    int height = wpe_buffer_get_height(tab->pending);
+    if (WPE_IS_BUFFER_SHM(tab->pending)) {
+        WPEBufferSHM *shm = WPE_BUFFER_SHM(tab->pending);
+        if (wpe_buffer_shm_get_format(shm) != WPE_PIXEL_FORMAT_ARGB8888)
+            return 0;
+        bytes = wpe_buffer_shm_get_data(shm);
+        stride = wpe_buffer_shm_get_stride(shm);
+    } else {
+        bytes = wpe_buffer_import_to_pixels(tab->pending, NULL);
+        stride = width > 0 ? (guint)width * 4 : 0;
+    }
+    if (!bytes || width <= 0 || height <= 0)
+        return 0;
+    gsize len = 0;
+    const guint8 *pixels = g_bytes_get_data(bytes, &len);
+    if (!pixels || stride < (guint)width * 4 || len / stride < (gsize)height)
+        return 0;
+    frame->pixels = pixels; /* the buffer keeps the bytes; the tab keeps the buffer */
+    frame->len = len;
+    frame->width = (uint32_t)width;
+    frame->height = (uint32_t)height;
+    frame->stride = stride;
+    return 1;
+}
+
+void uw_tab_frame_done(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab || !tab->pending)
+        return;
+    if (tab->committed) {
+        wpe_view_buffer_released(tab->view, tab->committed);
+        g_clear_object(&tab->committed);
+    }
+    tab->committed = g_steal_pointer(&tab->pending);
+    wpe_view_buffer_rendered(tab->view, tab->committed);
+}
+
+/* ---- tabs ---- */
+
+static void session_setup(WebKitNetworkSession *session)
+{
+    if (uw.proxy) {
+        WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(uw.proxy, NULL);
+        webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, settings);
+        webkit_network_proxy_settings_free(settings);
+    } else {
+        webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_NO_PROXY, NULL);
+    }
+    g_signal_connect(session, "download-started", G_CALLBACK(on_download_started), NULL);
+}
+
+static void tab_free(gpointer data)
+{
+    UwTab *tab = data;
+    g_signal_handlers_disconnect_by_data(tab->web_view, tab);
+    g_object_set_data(G_OBJECT(tab->view), "uw-tab", NULL);
+    g_clear_object(&tab->pending);
+    g_clear_object(&tab->committed);
+    g_clear_object(&tab->web_view);
+    g_clear_object(&tab->content);
+    g_free(tab);
+}
+
+int32_t uw_tab_create(uint32_t id, int32_t is_private)
+{
+    if (!uw.running || tab_of(id))
+        return -1;
+    if (is_private && !uw.private_session) {
+        uw.private_session = webkit_network_session_new_ephemeral();
+        session_setup(uw.private_session);
+    }
+    UwTab *tab = g_new0(UwTab, 1);
+    tab->id = id;
+    tab->protection = TRUE;
+    tab->scale = 1.0;
+    tab->content = webkit_user_content_manager_new();
+    tab->web_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
+        "display", uw.display,
+        "web-context", uw.context,
+        "network-session", is_private ? uw.private_session : uw.session,
+        "settings", uw.settings,
+        "user-content-manager", tab->content,
+        NULL));
+    tab->view = webkit_web_view_get_wpe_view(tab->web_view);
+    if (!tab->view) {
+        g_clear_object(&tab->web_view);
+        g_clear_object(&tab->content);
+        g_free(tab);
+        return -1;
+    }
+    g_object_set_data(G_OBJECT(tab->view), "uw-tab", tab);
+    g_signal_connect(tab->web_view, "notify::uri", G_CALLBACK(on_uri), tab);
+    g_signal_connect(tab->web_view, "notify::title", G_CALLBACK(on_title), tab);
+    g_signal_connect(tab->web_view, "notify::estimated-load-progress", G_CALLBACK(on_progress), tab);
+    g_signal_connect(tab->web_view, "load-changed", G_CALLBACK(on_load_changed), tab);
+    g_signal_connect(tab->web_view, "load-failed-with-tls-errors", G_CALLBACK(on_tls_errors), tab);
+    g_signal_connect(tab->web_view, "create", G_CALLBACK(on_create), tab);
+    g_signal_connect(tab->web_view, "permission-request", G_CALLBACK(on_permission), tab);
+    g_signal_connect(tab->web_view, "web-process-terminated", G_CALLBACK(on_terminated), tab);
+    g_hash_table_insert(uw.tabs, GUINT_TO_POINTER(id), tab);
+    tab_apply_filter(tab);
+    return 0;
+}
+
+void uw_tab_close(uint32_t id)
+{
+    if (uw.tabs)
+        g_hash_table_remove(uw.tabs, GUINT_TO_POINTER(id));
+}
+
+void uw_tab_load(uint32_t id, const char *address)
+{
+    UwTab *tab = tab_of(id);
+    if (tab && address)
+        webkit_web_view_load_uri(tab->web_view, address);
+}
+
+void uw_tab_back(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    if (tab)
+        webkit_web_view_go_back(tab->web_view);
+}
+
+void uw_tab_forward(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    if (tab)
+        webkit_web_view_go_forward(tab->web_view);
+}
+
+void uw_tab_reload(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    if (tab)
+        webkit_web_view_reload(tab->web_view);
+}
+
+void uw_tab_stop(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    if (tab)
+        webkit_web_view_stop_loading(tab->web_view);
+}
+
+void uw_tab_resize(uint32_t id, uint32_t width, uint32_t height, double scale)
+{
+    UwTab *tab = tab_of(id);
+    WPEToplevel *toplevel = tab ? wpe_view_get_toplevel(tab->view) : NULL;
+    if (!toplevel || !width || !height || !(scale > 0.0) || !isfinite(scale))
+        return;
+    /* WebKit sizes a view in units of the page and renders width × scale pixels */
+    tab->scale = scale;
+    wpe_toplevel_scale_changed(toplevel, scale);
+    wpe_toplevel_resize(toplevel, MAX(1, (int)lround(width / scale)), MAX(1, (int)lround(height / scale)));
+}
+
+void uw_tab_visible(uint32_t id, int32_t visible)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab)
+        return;
+    wpe_view_set_visible(tab->view, visible != 0);
+    if (visible)
+        wpe_view_focus_in(tab->view);
+    else
+        wpe_view_focus_out(tab->view);
+}
+
+void uw_tab_protection(uint32_t id, int32_t on)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab)
+        return;
+    tab->protection = on != 0;
+    tab_apply_filter(tab);
+}
+
+/* ---- input ---- */
+
+static guint32 event_time(void)
+{
+    return (guint32)(g_get_monotonic_time() / 1000);
+}
+
+static guint button_bit(uint32_t button)
+{
+    switch (button) {
+    case 1:
+        return WPE_MODIFIER_POINTER_BUTTON1;
+    case 2:
+        return WPE_MODIFIER_POINTER_BUTTON2;
+    case 3:
+        return WPE_MODIFIER_POINTER_BUTTON3;
+    default:
+        return 0;
+    }
+}
+
+void uw_tab_pointer(uint32_t id, int32_t kind, uint32_t button, double x, double y, double dx, double dy,
+                    uint32_t modifiers)
+{
+    UwTab *tab = tab_of(id);
+    WPEEvent *event = NULL;
+    if (!tab || !isfinite(x) || !isfinite(y) || !isfinite(dx) || !isfinite(dy))
+        return;
+    guint32 time = event_time();
+    /* positions arrive in device pixels, WebKit counts in units of the page */
+    x /= tab->scale;
+    y /= tab->scale;
+    switch (kind) {
+    case 0:
+        event = wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, tab->view, WPE_INPUT_SOURCE_MOUSE, time,
+                                           modifiers | tab->buttons, x, y, 0, 0);
+        break;
+    case 1: {
+        guint count = wpe_view_compute_press_count(tab->view, x, y, button, time);
+        event = wpe_event_pointer_button_new(WPE_EVENT_POINTER_DOWN, tab->view, WPE_INPUT_SOURCE_MOUSE, time,
+                                             modifiers | tab->buttons, button, x, y, count);
+        tab->buttons |= button_bit(button);
+        break;
+    }
+    case 2:
+        event = wpe_event_pointer_button_new(WPE_EVENT_POINTER_UP, tab->view, WPE_INPUT_SOURCE_MOUSE, time,
+                                             modifiers | tab->buttons, button, x, y, 0);
+        tab->buttons &= ~button_bit(button);
+        break;
+    case 3:
+        /* the browser counts "towards the end" as positive, WebKit "towards the start" */
+        event = wpe_event_scroll_new(tab->view, WPE_INPUT_SOURCE_MOUSE, time, modifiers | tab->buttons,
+                                     -dx / tab->scale, -dy / tab->scale, TRUE, FALSE, x, y);
+        break;
+    default:
+        return;
+    }
+    wpe_view_event(tab->view, event);
+    wpe_event_unref(event);
+}
+
+void uw_tab_key(uint32_t id, int32_t pressed, uint32_t keycode, uint32_t keyval, uint32_t modifiers)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab)
+        return;
+    WPEEvent *event = wpe_event_keyboard_new(pressed ? WPE_EVENT_KEYBOARD_KEY_DOWN : WPE_EVENT_KEYBOARD_KEY_UP,
+                                             tab->view, WPE_INPUT_SOURCE_KEYBOARD, event_time(), modifiers,
+                                             keycode, keyval);
+    wpe_view_event(tab->view, event);
+    wpe_event_unref(event);
+}
+
+/* ---- start and end ---- */
+
+static void settings_setup(const UwConfig *config)
+{
+    uw.settings = webkit_settings_new();
+    /* no graphics processor here: WebGL through a software rasteriser only stalls the page */
+    webkit_settings_set_enable_webgl(uw.settings, FALSE);
+    webkit_settings_set_enable_2d_canvas_acceleration(uw.settings, FALSE);
+    webkit_settings_set_enable_developer_extras(uw.settings, FALSE);
+    webkit_settings_set_enable_spatial_navigation(uw.settings, config->spatial != 0);
+}
+
+int32_t uw_init(const UwConfig *config, char **error)
+{
+    GError *failure = NULL;
+    if (uw.running) {
+        *error = g_strdup("started twice");
+        return -1;
+    }
+    if (!config->direct && !(config->proxy && *config->proxy)) {
+        *error = g_strdup("no way out named: neither a proxy nor the direct route");
+        return -1;
+    }
+    uw.display = uw_display_new();
+    if (!wpe_display_connect(uw.display, &failure)) {
+        *error = g_strdup(failure ? failure->message : "display");
+        g_clear_error(&failure);
+        g_clear_object(&uw.display);
+        return -1;
+    }
+    uw.proxy = config->direct ? NULL : g_strdup(config->proxy);
+    uw.tabs = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, tab_free);
+    uw.requests = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_object_unref);
+    uw.downloads = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_object_unref);
+    g_queue_init(&uw.events);
+    if (config->memory_limit_mb) {
+        WebKitMemoryPressureSettings *memory = webkit_memory_pressure_settings_new();
+        webkit_memory_pressure_settings_set_memory_limit(memory, config->memory_limit_mb);
+        uw.context = WEBKIT_WEB_CONTEXT(g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL));
+        webkit_memory_pressure_settings_free(memory);
+    } else {
+        uw.context = webkit_web_context_new();
+    }
+    if (config->profile) {
+        char *data = g_build_filename(config->profile, "data", NULL);
+        char *cache = g_build_filename(config->profile, "cache", NULL);
+        uw.session = webkit_network_session_new(data, cache);
+        g_free(data);
+        g_free(cache);
+    } else {
+        uw.session = webkit_network_session_new_ephemeral();
+    }
+    session_setup(uw.session);
+    settings_setup(config);
+    uw.running = TRUE;
+    if (config->filter && *config->filter)
+        filter_load(config);
+    if (config->socket_fd >= 0)
+        uw.socket_source = g_unix_fd_add(config->socket_fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_socket, NULL);
+    return 0;
+}
+
+void uw_shutdown(void)
+{
+    UwEvent *event;
+    if (!uw.running)
+        return;
+    uw.running = FALSE;
+    g_clear_handle_id(&uw.socket_source, g_source_remove);
+    g_clear_pointer(&uw.tabs, g_hash_table_destroy);
+    g_clear_pointer(&uw.requests, g_hash_table_destroy);
+    g_clear_pointer(&uw.downloads, g_hash_table_destroy);
+    g_clear_pointer(&uw.filter, webkit_user_content_filter_unref);
+    g_clear_object(&uw.settings);
+    g_clear_object(&uw.private_session);
+    g_clear_object(&uw.session);
+    g_clear_object(&uw.context);
+    g_clear_object(&uw.display);
+    g_clear_pointer(&uw.proxy, g_free);
+    while ((event = g_queue_pop_head(&uw.events))) {
+        uw_event_clear(event);
+        g_free(event);
+    }
+    uw.socket_queued = FALSE;
+}

@@ -60,6 +60,13 @@ pub struct HostConfig {
     /// The sound socket of the engine (`--audio-socket`): in a cell the relay's socket in the
     /// engine's folder, without a cell the browser's stream socket of the sound server.
     pub audio_socket: Option<PathBuf>,
+    /// The engine goes straight to the internet (`--direct`): only the TV box, which uses
+    /// neither Tor nor a VPN (docs/integration/tv-box-rk3128.md). Never together with a proxy;
+    /// an engine host told neither refuses to run.
+    pub direct: bool,
+    /// The arrow keys of a remote control move the focus from link to link of a page
+    /// (`--spatial`, the TV box).
+    pub spatial: bool,
 }
 
 /// The environment of the host (it starts with an empty one): the time zone every page sees
@@ -92,6 +99,12 @@ impl HostConfig {
         if let Some(socket) = &self.audio_socket {
             args.push("--audio-socket".into());
             args.push(socket.clone().into_os_string());
+        }
+        if self.direct {
+            args.push("--direct".into());
+        }
+        if self.spatial {
+            args.push("--spatial".into());
         }
         match &self.cell {
             Some(cell) => args.extend(cell.args()),
@@ -265,7 +278,9 @@ impl RemoteEngine {
         let fd = self.fds.pop_front().ok_or(EngineError::Disconnected)?;
         let file = File::from(fd);
         let size = u64::from(stride) * u64::from(height);
-        let len = file.metadata().map_err(EngineError::Io)?.len();
+        // how much shared memory the host gave: a memory file, or an ashmem region on a kernel
+        // without memory files (the TV box)
+        let len = ultar_surface::shared::len(&file).map_err(EngineError::Io)?;
         if size > MAX_BUFFER || len < size || !self.tabs.contains_key(&tab) {
             return Err(EngineError::Limit);
         }

@@ -1,0 +1,39 @@
+# The WPE WebKit engine host of the Ultar Browser (apps/ultar-web) for devices whose graphics
+# chip cannot run Servo's renderer (the TV box RK3128, docs/integration/tv-box-rk3128.md): its own
+# workspace, because it links the WebKit runtime built by tools/ultar-web-br and is never part of
+# the main workspace build.
+[package]
+name = "ultar-web-wpe"
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Ultar Browser – WPE WebKit engine host: renders the pages of ultar-web in its own process on the CPU, speaks the protocol of apps/ultar-web/src/ipc (apps, area 7)"
+publish = false
+
+[[bin]]
+name = "ultar-web-engine"
+path = "src/main.rs"
+
+[dependencies]
+# the protocol, its host end and the engine types are the browser's own (one definition)
+ultar-web = { path = "../../apps/ultar-web", default-features = false }
+# the frame buffer: a sealed memory file, an ashmem region on kernels without memfd_create
+ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
+# WebKit behind a safe interface: the C layer and every unsafe call of it live in the HAL
+ultar-hal-wpe = { path = "../../system/hal/ultar-hal-wpe" }
+
+[features]
+default = []
+# Links WPE WebKit (through ultar-hal-wpe). Without it the crate builds and tests everywhere,
+# with a stand-in for WebKit.
+wpe = ["ultar-hal-wpe/wpe"]
+
+[profile.release]
+opt-level = 3
+debug = false
+strip = true
+lto = "thin"
+codegen-units = 16
+
+[workspace]

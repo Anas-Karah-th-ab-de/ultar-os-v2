@@ -1,0 +1,22 @@
+[package]
+name = "ultar-hal-wpe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "WPE WebKit behind a safe interface, for the engine host of the Ultar Browser on devices whose graphics chip cannot run Servo's renderer (external/wpe-host, the TV box RK3128): the C layer over WebKit's API and every unsafe call into it live here (system HAL, area 3)"
+build = "build.rs"
+
+[lib]
+name = "ultar_hal_wpe"
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1"
+
+[features]
+default = []
+# Compiles the C layer (shim/) against WPE WebKit and links it (wpe-webkit-2.0 and
+# wpe-platform-2.0 through pkg-config; the runtime is built by tools/ultar-web-br). Without the
+# feature the crate holds only the plain event type and builds everywhere.
+wpe = []

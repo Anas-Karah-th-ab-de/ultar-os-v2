@@ -234,7 +234,9 @@ E610: Erkennung, interne Schleife, MSI-X.
   Browser direkt ohne Tor mit Bildern und Video; Kopplung mit dem Verbund über einen QR-Code auf dem Fernseher
   (Kamera und Einstellungen als Leser); Apps mit der Fernbedienung bedienbar (Toolkit-Modus, Einstellungen in
   allen Bereichen geprüft); Tests unter Linux und qemu-user, auf der Box nicht gelaufen
-  (12.2–12.7, `integration/tv-box-rk3128.md`).
+  (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Engine-Prozess und Bindung
+  gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen, Laufzeit im Bau
+  (`integration/wpe-engine.md`).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
 

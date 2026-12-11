@@ -9285,6 +9285,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-wpe"
+version = "0.9.5"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.5"
 dependencies = [

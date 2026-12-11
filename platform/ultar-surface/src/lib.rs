@@ -17,6 +17,7 @@
 
 pub mod client;
 pub mod proto;
+pub mod shared;
 #[cfg(feature = "ui")]
 pub mod ui;
 pub mod wire;

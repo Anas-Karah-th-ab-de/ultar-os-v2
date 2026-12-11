@@ -152,8 +152,10 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Bau-Konfiguration der Laufzeit für ARMv7 (`ultar_armv7_defconfig`, Kernel-Header 3.10, Thumb-2) und der CI-Lauf
   `tvbox-web` stehen. Der erste Lauf (48859765154, 11.12.2026) baute den Compiler und die Abhängigkeiten von WebKit
   und brach beim Patchen von WebKit ab (Buildroot lässt keine Unschärfe zu, beide Patches sind neu erzeugt);
-  WebKit selbst ist noch nicht gebaut, der Engine-Prozess ist nicht geschrieben, Stufe 2 und 3 sind nicht
-  begonnen.
+  WebKit selbst ist noch nicht gebaut. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
+  (`system/hal/ultar-hal-wpe`) sind geschrieben und ohne WebKit geprüft (`wpe-engine.md`); der Browser startet
+  ihn mit `ultar-web --direct --no-cell`, ohne den Schalter bleibt die Reader-Engine, weil der Prozess noch keine
+  Zelle hat. Stufe 2 und 3 sind nicht begonnen.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
@@ -235,6 +237,8 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
 - 11.12.2026 (Auftrag des Inhabers: voller Browser mit flüssigem Bild wie unter Android): Entscheidung für WPE
   WebKit als volle Engine der Box, Bau-Konfiguration für ARMv7 und CI-Lauf `tvbox-web`, Prüfskript
   `tools/release/tvbox-probe.sh` für Grafikchip, Videodecoder und Bildebenen.
+- 11.12.2026: Engine-Prozess für WPE WebKit (`external/wpe-host`, `system/hal/ultar-hal-wpe`, `wpe-engine.md`)
+  und sein Start im Browser (`ultar-web --direct --no-cell`); geprüft ohne WebKit, die Laufzeit ist noch im Bau.
 - 11.12.2026 (Frage des Inhabers nach den Einstellungen auf der Box): Fernbedienungsmodus des Toolkits für alle
   Apps (`Ui::set_remote`), eingeschaltet vom Starter des TV-Abbilds; die Einstellungen sind damit Seite für Seite
   nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests). Danach Medien, Bilder und Dateien geprüft:

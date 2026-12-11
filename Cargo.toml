@@ -47,6 +47,7 @@ members = [
     "system/services/ultar-volumed",
     "system/hal/ultar-hal-system",
     "system/hal/ultar-hal-vk",
+    "system/hal/ultar-hal-wpe",
     "system/core/ultar-bus",
     "system/core/ultar-driverpkg",
     "system/core/ultar-devd",

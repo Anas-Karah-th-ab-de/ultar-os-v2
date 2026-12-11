@@ -6,7 +6,8 @@
 //! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image)
 //! lets Up and Down of a remote go from link to link of a page in the reader engine. `--direct`
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor, only
-//! to public addresses, through the reader engine.
+//! to public addresses, through the reader engine. `--direct --no-cell` starts the box's full
+//! engine (WPE WebKit) instead where its bundle is installed; it has no cell yet.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -148,6 +149,8 @@ fn start_engine(
         proxy,
         proxy_socket,
         audio_socket,
+        direct: false,
+        spatial: false,
     };
     Ok(RemoteEngine::start(&config)?)
 }
@@ -209,8 +212,60 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// The TV box (`--direct`): the reader engine straight to the internet, no Tor client started.
+/// The full engine of the TV box (WPE WebKit, `external/wpe-host`): straight to the internet,
+/// the arrow keys of the remote move from link to link. It has no cell yet (OFFEN-PLAN 12.2c),
+/// so it starts only with the development switch `--no-cell`; without it the box keeps the
+/// reader engine, which needs no cell because it runs no code of a page.
+fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
+    if !a.no_cell {
+        return Err("the full engine of the box has no cell yet".into());
+    }
+    let program = a
+        .engine
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(BUNDLE).join("libexec/ultar-web-engine"));
+    let bundle = program
+        .parent()
+        .and_then(|p| p.parent())
+        .map_or_else(|| PathBuf::from(BUNDLE), PathBuf::from);
+    let engine_dir = paths.profile.join("engine");
+    std::fs::create_dir_all(&engine_dir)?;
+    let mut agent = ultar_brand::release::Line::<160>::new();
+    ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
+    let config = HostConfig {
+        program,
+        cell: None,
+        profile: engine_dir,
+        downloads: paths.downloads.clone(),
+        user_agent: agent.as_str().to_string(),
+        filter: a
+            .filter
+            .clone()
+            .or_else(|| Some(bundle.join("share/ultar-web/filter.json")).filter(|p| p.is_file())),
+        proxy: None,
+        proxy_socket: None,
+        audio_socket: None,
+        direct: true,
+        spatial: a.dpad,
+    };
+    Ok(RemoteEngine::start(&config)?)
+}
+
+/// The TV box (`--direct`): pages straight to the internet, no Tor client started. The full
+/// engine where it may start ([`start_box_engine`]), else the reader engine.
 fn start_direct(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
+    match start_box_engine(&a, &paths) {
+        Ok(engine) => {
+            let _ = writeln!(std::io::stderr(), "ultar-web: full engine started");
+            return show(engine, a, lang, paths);
+        }
+        Err(e) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "ultar-web: full engine not available: {e}"
+            );
+        }
+    }
     match ReaderEngine::new(lang, &Route::Direct) {
         Ok(reader) => {
             let reader = reader.with_dpad(a.dpad);

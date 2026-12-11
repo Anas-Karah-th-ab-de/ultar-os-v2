@@ -1,0 +1,83 @@
+//! # ultar-web-engine – the WPE WebKit engine host of the Ultar Browser
+//!
+//! **Area:** apps (area 7). Started only by the browser (`apps/ultar-web`,
+//! `engine::remote::RemoteEngine`) with the browser socket as standard input. Renders the pages
+//! of the browser's tabs with WPE WebKit (HTML, CSS, JavaScript) on the CPU, hands the pixels
+//! over as shared memory and speaks the protocol of `apps/ultar-web/src/ipc`. It is the full
+//! engine of devices whose graphics chip cannot run Servo's renderer (the TV box RK3128,
+//! `docs/integration/tv-box-rk3128.md`).
+//!
+//! * **The way out is named by the browser:** a proxy (`--proxy`) or the direct route
+//!   (`--direct`, the TV box, which uses neither Tor nor a VPN). A host given neither refuses to
+//!   run.
+//! * **No cell yet** (OFFEN-PLAN 12.2c): the host starts only with `--no-cell`; with the cell
+//!   options of the Servo host it ends, and the browser shows pages with its reader engine.
+//! * **Pictures follow the browser:** WebKit renders the next picture of a tab only when the
+//!   browser has read the last one (`system/hal/ultar-hal-wpe`, `shim/uw_platform.c`).
+//! * **A remote control** (`--spatial`): arrow keys move the focus from link to link, OK
+//!   follows it.
+//! * **Downloads** go only into the downloads folder, under a name the host makes safe.
+//!
+//! Exit codes: 0 the browser said `Quit` or went away, 1 failed, 2 usage.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+// without WebKit only the tests use the host
+#![cfg_attr(not(any(feature = "wpe", test)), allow(dead_code))]
+
+mod args;
+mod downloads;
+mod engine;
+mod events;
+mod frames;
+mod host;
+mod input;
+mod runtime;
+#[cfg(test)]
+mod tests;
+#[cfg(feature = "wpe")]
+mod wpe;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let Some(args) = args::parse(std::env::args_os().skip(1)) else {
+        eprintln!("ultar-web-engine: started with unknown options (only the browser starts it)");
+        return ExitCode::from(2);
+    };
+    match serve(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("ultar-web-engine: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(feature = "wpe")]
+fn serve(args: args::Args) -> Result<(), String> {
+    use ultar_web::ipc::{HostLink, LinkError};
+    // before WebKit starts a thread or a process: pages are painted by the CPU into shared
+    // memory (tools/ultar-web-br, patch 0002), and WebKit's own caches stay in the profile
+    std::env::set_var("WEBKIT_DISABLE_HARDWARE_ACCELERATION", "1");
+    if let Some(profile) = &args.profile {
+        std::env::set_var("XDG_CACHE_HOME", profile.join("xdg-cache"));
+        std::env::set_var("XDG_DATA_HOME", profile.join("xdg-data"));
+    }
+    let link = HostLink::from_stdin().map_err(|e| format!("no browser socket: {e}"))?;
+    let engine = wpe::start(&args, &link)?;
+    eprintln!(
+        "ultar-web-engine: WPE WebKit for {}",
+        args.product.as_deref().unwrap_or("the browser")
+    );
+    match host::Host::new(engine, link, args.downloads).run() {
+        Ok(()) | Err(LinkError::Closed) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(not(feature = "wpe"))]
+fn serve(_args: args::Args) -> Result<(), String> {
+    Err("built without WebKit (feature wpe)".into())
+}
