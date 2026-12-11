@@ -37,6 +37,10 @@ pub const FB_BLANK_POWERDOWN: usize = 4;
 pub const REFRESH_WORD: usize = 36;
 /// Refresh rate reported for a framebuffer without timing information.
 const ASSUMED_REFRESH_HZ: u32 = 60;
+/// Word of `fb_var_screeninfo.nonstd`.
+const NONSTD_WORD: usize = 20;
+/// Android's `HAL_PIXEL_FORMAT_BGRA_8888` (bytes B, G, R, A), as rk_fb reads it from `nonstd`.
+const HAL_PIXEL_FORMAT_BGRA_8888: u32 = 5;
 /// Word of `fb_var_screeninfo.activate`.
 const ACTIVATE_WORD: usize = 21;
 /// `FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE`: apply now even if the values look unchanged, so the
@@ -226,6 +230,10 @@ pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
         var[at + 1] = 8;
         var[at + 2] = 0;
     }
+    // rk_fb takes the layer format from the low byte of `nonstd` (Android HAL pixel format; the
+    // higher bits are the layer position) and leaves a YUV format from the boot logo otherwise:
+    // the screen came out green. 5 = HAL_PIXEL_FORMAT_BGRA_8888, the byte order drawn here.
+    var[NONSTD_WORD] = HAL_PIXEL_FORMAT_BGRA_8888;
     var[ACTIVATE_WORD] = FB_ACTIVATE_NOW_FORCE;
     var
 }
@@ -504,6 +512,7 @@ mod tests {
         assert_eq!((g.width, g.height, g.swap_red_blue), (1280, 720, false));
         assert_eq!((asked[17], asked[18], asked[4]), (24, 8, 3));
         assert_eq!(asked[ACTIVATE_WORD], FB_ACTIVATE_NOW_FORCE);
+        assert_eq!(asked[NONSTD_WORD], HAL_PIXEL_FORMAT_BGRA_8888);
         // a driver that reports no layout at all is refused until it was asked
         assert!(FbGeometry::from_screeninfo(&var(1280, 720, 0, 0), 1280 * 4).is_err());
     }
