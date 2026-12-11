@@ -22,6 +22,9 @@ ultar-web = { path = "../../apps/ultar-web", default-features = false }
 ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
 # WebKit behind a safe interface: the C layer and every unsafe call of it live in the HAL
 ultar-hal-wpe = { path = "../../system/hal/ultar-hal-wpe" }
+# what the host gives up before WebKit starts: no new privileges and the system call filter
+# (safe calls of the HAL, no unsafe in the host)
+ultar-sys = { path = "../../system/hal/ultar-sys" }
 
 [features]
 default = []

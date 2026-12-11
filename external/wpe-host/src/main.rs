@@ -10,8 +10,10 @@
 //! * **The way out is named by the browser:** a proxy (`--proxy`) or the direct route
 //!   (`--direct`, the TV box, which uses neither Tor nor a VPN). A host given neither refuses to
 //!   run.
-//! * **No cell yet** (OFFEN-PLAN 12.2c): the host starts only with `--no-cell`; with the cell
-//!   options of the Servo host it ends, and the browser shows pages with its reader engine.
+//! * **Confined by itself** (`confine`): the kernel of the box gives no cell, so before WebKit
+//!   starts the host refuses to be root, gives up new privileges and puts a system call filter
+//!   on itself and everything it starts. It builds no cell and says so: it starts only with
+//!   `--no-cell`, and with the cell options of the Servo host it ends.
 //! * **Pictures follow the browser:** WebKit renders the next picture of a tab only when the
 //!   browser has read the last one (`system/hal/ultar-hal-wpe`, `shim/uw_platform.c`).
 //! * **A remote control** (`--spatial`): arrow keys move the focus from link to link, OK
@@ -27,6 +29,7 @@
 #![cfg_attr(not(any(feature = "wpe", test)), allow(dead_code))]
 
 mod args;
+mod confine;
 mod downloads;
 mod engine;
 mod events;
@@ -46,13 +49,21 @@ fn main() -> ExitCode {
         eprintln!("ultar-web-engine: started with unknown options (only the browser starts it)");
         return ExitCode::from(2);
     };
-    match serve(args) {
+    match confined(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("ultar-web-engine: {e}");
             ExitCode::from(1)
         }
     }
+}
+
+/// Serves the browser, confined: first of all, while the host is one thread and one process –
+/// what WebKit starts afterwards inherits it.
+fn confined(args: args::Args) -> Result<(), String> {
+    let confined = confine::confine()?;
+    eprintln!("ultar-web-engine: {confined}");
+    serve(args)
 }
 
 #[cfg(feature = "wpe")]

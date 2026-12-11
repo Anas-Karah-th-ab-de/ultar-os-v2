@@ -33,11 +33,12 @@
 //! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_syscall_profile`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
 //! | [`cell::unshare`] | `rustix` marks `unshare` unsafe because of `CLONE_FILES`; the raw call here passes namespace flags only |
 //! | [`kernel_log`] | `syslog(2)` is not in `rustix` |
+//! | [`seccomp`]: a Linux system call filter for a process that cannot be put into a cell | `rustix::thread::set_secure_computing_mode` passes the mode only, not the filter program |
 //! | [`key_bits`], [`cellnet::set_link_up`] | `EVIOCGBIT` and `SIOC[GS]IFFLAGS`: `rustix` has the generic `ioctl`, but this crate keeps all `unsafe` in `raw` |
 //! | [`is_open`], [`take_inherited`] | work on descriptor *numbers* inherited from the parent; turning a number into an owned descriptor is `unsafe` in `std` and `rustix` alike. The safe API is one call per process ([`inherit`]) – no function hands out an owner for an arbitrary number |
 //!
 //! x86_64 and aarch64, Linux system call ABI (which the Ultar kernel
-//! implements for these calls).
+//! implements for these calls); 32-bit ARM on the branch `tv-box`.
 
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -53,6 +54,7 @@ pub mod fdpass;
 mod identity;
 pub mod inherit;
 pub mod machine;
+pub mod seccomp;
 pub mod uevent;
 mod wait;
 

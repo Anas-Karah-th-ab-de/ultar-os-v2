@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers auf der TV-Box (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 11.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: Linux (Host-Tests ohne WebKit), qemu-user (ARMv7-Tests ohne WebKit), gebaut (C-Schicht gegen die Kopfdateien von WPE WebKit 2.54.3 übersetzt, nicht gelinkt); mit WebKit und auf der Box nicht gelaufen
+Stand: 11.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel), qemu-user (ARMv7-Tests ohne WebKit), gebaut (C-Schicht gegen die Kopfdateien von WPE WebKit 2.54.3 übersetzt, nicht gelinkt); mit WebKit und auf der Box nicht gelaufen
 
 ## Zweck
 
@@ -19,12 +19,13 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | C-Schicht | `system/hal/ultar-hal-wpe/shim/` (`uw.h`, `uw.c`, `uw_platform.c`) | alles, was WebKits GObject-API berührt; eigene WPE-Plattform (Anzeige, Ansicht, Fenster) ohne Bildschirm; ruft nie nach Rust zurück, meldet Ereignisse als Daten (`uw_next_event`) |
 | HAL-Crate | `system/hal/ultar-hal-wpe` (Feature `wpe`) | jeder `unsafe`-Aufruf der C-Schicht, sichere Schnittstelle nach außen (`Wpe`, `Frame`, `Event`); ohne Feature nur der Ereignistyp, baut überall |
 | Engine-Prozess | `external/wpe-host` (eigener Workspace, Programm `ultar-web-engine`, `forbid(unsafe_code)`) | Protokoll zum Browser, Tabs, Bildübergabe, Tasten, Downloads, Berechtigungen |
+| Selbstbeschränkung | `external/wpe-host/src/confine.rs`, `system/hal/ultar-sys/src/seccomp.rs` | vor dem Start von WebKit: nie root, keine neuen Rechte, Filter für Systemaufrufe |
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
-| Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell` |
+| Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
 | Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des letzten erfolgreichen Laufs von `tvbox-web` und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen |
 
-Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe` und `system/hal/ultar-hal-gfx`
-benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
+Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
+und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
 `memfd_create`).
 
 ## Verhalten und Grenzen
@@ -42,10 +43,33 @@ benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface
 - **Weg ins Netz.** Der Browser nennt genau einen: `--proxy` oder `--direct` (die Box, weder Tor noch VPN). Ein
   Prozess ohne Angabe oder mit beiden startet nicht. Mit `--direct` gibt es, anders als in der Reader-Engine, keine
   Sperre privater Adressen.
-- **Keine Zelle.** Der Prozess startet nur mit `--no-cell`; die Zellen-Optionen des Servo-Hosts lehnt er ab, statt
-  sie zu übergehen. WebKits eigener Sandbox ist im Bau der Laufzeit aus. Der Browser startet die volle Engine der
-  Box deshalb nur mit dem Entwicklungsschalter `--no-cell` (`ultar-web --direct --no-cell`); ohne ihn bleibt die Box
-  bei der Reader-Engine, die keinen Code einer Seite ausführt.
+- **Keine Zelle, der Prozess beschränkt sich selbst.** Der Kernel der Box (Androids Linux 3.10) hat keine
+  User-Namespaces; ein Prozess ohne Rechte kann dort keine Zelle bauen. Der Prozess gibt deshalb selbst ab, was
+  er abgeben kann, als Erstes und bevor WebKit einen Thread oder einen Prozess startet (`confine.rs`). Es gilt
+  damit auch für WebKits eigene Prozesse.
+  - Er läuft nie als root und endet sonst mit 1. Der Browser startet ihn unter der Kennung der Browser-App.
+  - Keine neuen Rechte (`PR_SET_NO_NEW_PRIVS`). Auf der Box liegt, solange die USB-Tür offen ist, eine
+    setuid-Shell (`rootsh`, `tools/release/build-tvbox.sh`); sie gibt dem Prozess damit nichts.
+  - Filter für Systemaufrufe (seccomp mit klassischem BPF-Programm, `ultar_sys::seccomp`), wo der Kernel ihn hat.
+    Er ist eine Verbotsliste, weil eine Engine zu viele Aufrufe braucht, um sie aufzuzählen. Abgelehnt werden:
+    Aufrufe, die das System ändern oder in andere Prozesse sehen (`ptrace`, `mount`, Kernel-Module,
+    Kernel-Schlüssel, `perf_event_open`, `bpf` und weitere, `EPERM`); neue Namespaces (`unshare`, `setns`, `clone`
+    mit Namespace-Flag, `EPERM`; `clone3` und `io_uring` mit `ENOSYS`); jeder Socket außer Unix, TCP und UDP über
+    IPv4/IPv6 und Route-Netlink (also kein Ping-Socket, CVE-2015-3636; kein DCCP, CVE-2017-6074; kein SCTP, kein
+    Paket-Socket, kein Bluetooth); `futex` mit den Requeue-PI-Operationen (CVE-2014-3153); jeder Aufruf aus der
+    Tabelle einer anderen Architektur. Die Nummer wird durch Halbieren gesucht: ein gewöhnlicher Aufruf kostet
+    höchstens 12 Befehle des Programms, das der Kernel 3.10 bei jedem Aufruf interpretiert.
+  - Hat der Kernel keine seccomp-Filter, startet der Prozess ohne Filter und schreibt es
+    (`this kernel has no seccomp filters`). Dann trennt ihn nur seine Kennung vom Rest, wie unter Android auf
+    diesem Gerät. Nimmt ein Kernel mit Filtern das Programm nicht an, endet der Prozess.
+  - Was das nicht leistet: Der Filter sieht Nummern, keine Dateinamen. Was der Prozess öffnen darf, entscheidet
+    seine Kennung, und das ist die des Browsers (Profil, Downloads). Lücken des Kerns in Aufrufen, die eine
+    Engine braucht (`madvise`, `ioctl` eines Geräts, das sie öffnen darf), bleiben offen.
+
+  Der Prozess startet weiter nur mit `--no-cell` und lehnt die Zellen-Optionen des Servo-Hosts ab, statt sie zu
+  übergehen. WebKits eigener Sandbox ist im Bau der Laufzeit aus. Der Browser der Box startet die volle Engine
+  ohne Entwicklungsschalter, sobald ihr Bündel installiert ist; endet der Prozess vor `Ready`, zeigt der Browser
+  die Seiten sofort mit der Reader-Engine.
 - **Fernbedienung.** `--spatial` schaltet WebKits räumliche Navigation ein (Pfeiltasten von Link zu Link); die
   OK-Tasten einer Fernbedienung (evdev 232, 352, 353) kommen als Eingabetaste an.
 - **Textfelder.** Der Prozess zeigt keine eigene Tastatur. WebKit sagt der C-Schicht über deren
@@ -69,12 +93,25 @@ benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface
 
 Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`; WebKit selbst lag nicht vor.
 
-- Linux: `cargo test` in `external/wpe-host` – 31 grün (29 am Abend, 2 zur Meldung der Textfelder in der Nacht).
+- Linux: `cargo test` in `external/wpe-host` – 33 und 3 grün (29 am Abend, 2 zur Meldung der Textfelder und 5 zur
+  Selbstbeschränkung in der Nacht).
   Der Engine-Prozess läuft dabei gegen einen Ersatz für WebKit und gegen das echte Browser-Ende (`RemoteEngine`):
   neuer Tab versteckt, Bild als geänderte Zeilen mit Deskriptor-Übergabe, Rückstau, unbekannte Tabs, Tab-Grenze,
   Download-Name, Berechtigung, Textfeld der Seite, `Quit` und abgerissene Verbindung, dazu ein Lauf von `Ready` bis
   `Quit` mit dem Prozess in eigenem Thread.
-- qemu-user (ARMv7): dieselben 31 Tests grün.
+- qemu-user (ARMv7): dieselben 33 und 3 Tests grün; die drei Tests am gebauten Programm sagen dort nichts, weil
+  der Emulator das ARM-Programm nicht aus dem Test heraus startet.
+- Selbstbeschränkung (11.12.2026 nachts), Linux, Kernel 6.18: `cargo test -p ultar-sys seccomp` – 12 grün. Das
+  Programm des Filters wird von einem Interpreter seiner sechs Befehle beurteilt (jede Nummer von 0 bis 460,
+  Sockets, `futex`, `clone`, fremde Architektur, Länge des Wegs) und auf einem Thread am Kernel eingeschaltet:
+  Unix, UDP und Route-Netlink öffnen; Ping-Socket, Geräteereignisse und Paket-Socket scheitern mit dem erwarteten
+  Fehler, auch in einem danach gestarteten Thread; ein Programm lässt sich weiter starten. Gegenprobe: mit dem
+  Netlink-Protokoll aus dem falschen Argument schlugen der Interpreter-Test und der Test am Kernel fehl.
+- Selbstbeschränkung, gebautes Programm ohne WebKit: als root endet es mit „does not run as root“; als Nutzer
+  65534 (`setpriv`) schreibt es `confined: no new privileges, system calls filtered` und erst danach, dass WebKit
+  fehlt. `RemoteEngine::start` des Browsers kehrt bei einem beendeten Prozess sofort mit Fehler zurück.
+- Selbstbeschränkung, qemu-user (ARMv7): die 12 Tests grün mit den Nummern von ARM, aber nur im Interpreter:
+  qemu-user nimmt keinen seccomp-Filter an, das ARM-Programm meldet dort `this kernel has no seccomp filters`.
 - Linux: `cargo test -p ultar-hal-wpe` – 2 grün: Kopfdatei der C-Schicht und Rust-Deklarationen stimmen überein
   (23 Funktionen, 3 Strukturen, 13 Ereignisnummern). Gegenprobe: ein geänderter Parametertyp und ein geänderter
   Feldtyp ließen den Test fehlschlagen.
@@ -87,6 +124,9 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   Teilen.
 - Der Lauf `tvbox-web-host` (Bau gegen das SDK, Probeseite mit WebKit unter qemu-user) ist eingerichtet und noch
   nicht gelaufen: es gibt noch keine fertige Laufzeit.
+- Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter an einem ARM-Kern; WebKit
+  unter dem Filter (der Probelauf `tvbox-web-host` läuft unter qemu-user, also ohne Filter, aber seit dieser
+  Änderung als Nutzer 65534 statt als root).
 - Unbelegt: jeder Lauf mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
@@ -101,3 +141,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   Tests ohne WebKit.
 - 11.12.2026 (nachts): Textfelder der Seite werden dem Browser gemeldet (Eingabemethoden-Kontext der C-Schicht,
   Nachricht 115).
+- 11.12.2026 (nachts): Selbstbeschränkung statt Zelle (nie root, keine neuen Rechte, Filter für Systemaufrufe);
+  der Browser der Box braucht für die volle Engine keinen Entwicklungsschalter mehr.

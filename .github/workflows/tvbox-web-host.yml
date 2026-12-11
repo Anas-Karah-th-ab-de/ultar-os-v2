@@ -109,9 +109,10 @@ jobs:
           sudo mkdir -p "$R/proc" "$R/dev" "$R/tmp" "$R/run"
           sudo mount -t proc proc "$R/proc"
           sudo mount --rbind /dev "$R/dev"
-          sudo mount -t tmpfs tmpfs "$R/tmp"
+          sudo mount -t tmpfs -o mode=1777 tmpfs "$R/tmp"
           set +e
-          sudo timeout 900 chroot "$R" /shot /ultar-web-engine /tmp/shot.ppm > "$W/shot.log" 2>&1
+          # as a user without privileges, as the browser starts it on the box: the engine refuses to run as root
+          sudo timeout 900 chroot --userspec=65534:65534 "$R" /shot /ultar-web-engine /tmp/shot.ppm > "$W/shot.log" 2>&1
           status=$?
           cat "$W/shot.log"
           sudo cp "$R/tmp/shot.ppm" "$W/shot.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot.ppm"

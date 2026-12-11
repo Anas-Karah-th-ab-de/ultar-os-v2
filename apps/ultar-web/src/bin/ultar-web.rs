@@ -6,9 +6,11 @@
 //! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image):
 //! a remote control operates the window (a text field is typed in after OK), and Up and Down
 //! go from link to link of a page in the reader engine. `--direct`
-//! (the TV box, the owner's choice there): pages go straight to the internet, without Tor, only
-//! to public addresses, through the reader engine. `--direct --no-cell` starts the box's full
-//! engine (WPE WebKit) instead where its bundle is installed; it has no cell yet.
+//! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
+//! the bundle of the box's full engine (WPE WebKit) is installed, that engine shows them; its
+//! host confines itself, because the kernel of the box gives no cell
+//! (docs/integration/wpe-engine.md). Else the reader engine shows them, only from public
+//! addresses.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -214,13 +216,11 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The full engine of the TV box (WPE WebKit, `external/wpe-host`): straight to the internet,
-/// the arrow keys of the remote move from link to link. It has no cell yet (OFFEN-PLAN 12.2c),
-/// so it starts only with the development switch `--no-cell`; without it the box keeps the
-/// reader engine, which needs no cell because it runs no code of a page.
+/// the arrow keys of the remote move from link to link. Its host builds no cell – the kernel of
+/// the box gives a process without privileges none – and confines itself instead: it refuses to
+/// run as root, gives up new privileges and filters its system calls before WebKit starts. A
+/// host that cannot ends, and the box keeps the reader engine, which runs no code of a page.
 fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
-    if !a.no_cell {
-        return Err("the full engine of the box has no cell yet".into());
-    }
     let program = a
         .engine
         .clone()

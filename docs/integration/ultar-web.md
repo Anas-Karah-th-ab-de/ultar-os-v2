@@ -51,9 +51,9 @@ in pure Rust within fixed bounds, kept per tab within a budget) and plays sound 
 no script runs and no style is applied. On the branch `tv-box` only: `--dpad` (Up and Down go from link to link)
 and `--direct` (no Tor client starts, the reader engine reaches the internet straight and keeps only public
 addresses of a name); both are set by the TV box image alone, `docs/integration/tv-box-rk3128.md` describes
-them. `--direct --no-cell` starts the full engine of the box instead where its bundle is installed (WPE WebKit,
-`docs/integration/wpe-engine.md`: `HostConfig` with `direct` and `spatial`); it has no cell yet, so it needs the
-development switch.
+them. Where the bundle of the box's full engine is installed (WPE WebKit, `docs/integration/wpe-engine.md`:
+`HostConfig` with `direct` and `spatial`), `--direct` starts that engine instead; its host builds no cell on the
+kernel of the box and confines itself (never root, no new privileges, a system call filter).
 
 Typing without keys, on the branch `tv-box` only (2026-12-11, `app/text.rs`, `window.rs`): the window names the
 text field that is typed in to the compositor (`Request::TextInput`), whose on-screen keyboard shows only for a

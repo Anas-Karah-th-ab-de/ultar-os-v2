@@ -25,9 +25,10 @@ pub struct Args {
 
 /// Parses the options; `None` for anything unknown, incomplete or contradictory.
 ///
-/// This host builds no cell yet (OFFEN-PLAN 12.2c), so it starts only when the browser says so
-/// itself with `--no-cell`; the cell options of the Servo host are refused, never ignored. The
-/// way out must be named: a proxy or `--direct`, never both and never neither.
+/// This host builds no cell (it confines itself, `confine`), so it starts only when the
+/// browser says so itself with `--no-cell`; the cell options of the Servo host are refused,
+/// never ignored. The way out must be named: a proxy or `--direct`, never both and never
+/// neither.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Option<Args> {
     let mut a = Args::default();
     let mut uncelled = false;
