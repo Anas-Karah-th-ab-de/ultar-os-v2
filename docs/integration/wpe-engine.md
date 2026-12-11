@@ -21,6 +21,7 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | Engine-Prozess | `external/wpe-host` (eigener Workspace, Programm `ultar-web-engine`, `forbid(unsafe_code)`) | Protokoll zum Browser, Tabs, Bildübergabe, Tasten, Downloads, Berechtigungen |
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
 | Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell` |
+| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des letzten erfolgreichen Laufs von `tvbox-web` und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen |
 
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe` und `system/hal/ultar-hal-gfx`
 benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
@@ -78,6 +79,8 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   und gestartet wurde nichts.
 - `cargo clippy -D warnings` ohne und mit Feature, `cargo fmt --check`, `ultar-check` ohne Befund in den neuen
   Teilen.
+- Der Lauf `tvbox-web-host` (Bau gegen das SDK, Probeseite mit WebKit unter qemu-user) ist eingerichtet und noch
+  nicht gelaufen: es gibt noch keine fertige Laufzeit.
 - Unbelegt: jeder Lauf mit WebKit; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
 

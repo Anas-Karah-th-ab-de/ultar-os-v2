@@ -1,0 +1,131 @@
+# Branch tv-box only. Builds the browser's WPE WebKit engine host (external/wpe-host with system/hal/ultar-hal-wpe)
+# for ARMv7 against the newest runtime the workflow "tvbox-web" has built, and shows a first page with it: the
+# runtime is the root file system, ARM programs run through qemu-user, and the page must run its script and come out
+# in the right colours (external/wpe-host/examples/shot.rs). Results: the artefacts "ultar-web-engine-armv7" (the
+# program) and "ultar-web-shot" (the picture and what the engine said). Without a finished runtime the run ends
+# with a notice and builds nothing.
+name: tvbox-web-host
+on:
+  push:
+    branches: [tv-box]
+    paths:
+      - ".github/workflows/tvbox-web-host.yml"
+      - "external/wpe-host/**"
+      - "system/hal/ultar-hal-wpe/**"
+      - "apps/ultar-web/src/ipc/**"
+      - "apps/ultar-web/src/engine/remote.rs"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tvbox-web-host-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  W: /mnt/ultar-web-host
+  TARGET: armv7-unknown-linux-gnueabihf
+  CROSS: arm-buildroot-linux-gnueabihf
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The newest runtime of the workflow tvbox-web
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tvbox-web.yml/runs?branch=tv-box&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then
+            echo "::notice::no finished runtime yet (workflow tvbox-web): nothing to build the engine host against"
+            echo "have=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "runtime of run $run"
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n ultar-web-sdk-armv7 -D "$W/dl"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n ultar-web-runtime-armv7 -D "$W/dl"
+          ls -la "$W/dl"
+          echo "have=yes" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential file zstd qemu-user-static binfmt-support
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+          rustup target add "$TARGET"
+      - name: Unpack (compiler and headers; the runtime as a root file system)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          mkdir -p "$W/sdk" "$W/root"
+          tar xzf "$W/dl/ultar-web-sdk-armv7.tar.gz" -C "$W/sdk" --strip-components=1
+          "$W/sdk/relocate-sdk.sh"
+          sudo tar --zstd -xpf "$W/dl/ultar-web-runtime-armv7.tar.zst" -C "$W/root"
+          "$W/sdk/bin/$CROSS-gcc" --version | head -1
+          "$W/sdk/bin/pkg-config" --modversion wpe-webkit-2.0 wpe-platform-2.0
+      - name: Rust packages and build results of earlier runs
+        if: steps.runtime.outputs.have == 'yes'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            external/wpe-host/target
+          key: tvbox-web-host-${{ hashFiles('external/wpe-host/Cargo.lock') }}
+          restore-keys: tvbox-web-host-
+      - name: Build the engine host against WebKit (ARMv7)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$CROSS-gcc"
+          export CC_armv7_unknown_linux_gnueabihf="$CROSS-gcc" CXX_armv7_unknown_linux_gnueabihf="$CROSS-g++"
+          export AR_armv7_unknown_linux_gnueabihf="$CROSS-ar"
+          cd external/wpe-host
+          cargo build --release --locked --features wpe --target "$TARGET" --bin ultar-web-engine --example shot
+      - name: Check the program (ARMv7, every library it needs is in the runtime)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          bin=external/wpe-host/target/$TARGET/release/ultar-web-engine
+          file "$bin"
+          file "$bin" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
+          readelf -d "$bin" | grep NEEDED
+          readelf -d "$bin" | grep -q 'libWPEWebKit-2.0.so'
+          readelf -d "$bin" | grep -q 'libWPEPlatform-2.0.so'
+          R=$W/root
+          missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$bin" | grep 'not found' || true)
+          [ -z "$missing" ] || { echo "$missing"; exit 1; }
+          ls -la "$bin"
+      - name: A first page with WebKit (the runtime as root file system, ARM programs through qemu-user)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          R=$W/root
+          out=external/wpe-host/target/$TARGET/release
+          sudo install -m 0755 "$out/ultar-web-engine" "$R/ultar-web-engine"
+          sudo install -m 0755 "$out/examples/shot" "$R/shot"
+          # the emulator under the path the kernel starts it from, also inside the root file system
+          sudo install -D -m 0755 "$(command -v qemu-arm-static)" "$R$(command -v qemu-arm-static)"
+          cat /proc/sys/fs/binfmt_misc/qemu-arm || true
+          sudo mkdir -p "$R/proc" "$R/dev" "$R/tmp" "$R/run"
+          sudo mount -t proc proc "$R/proc"
+          sudo mount --rbind /dev "$R/dev"
+          sudo mount -t tmpfs tmpfs "$R/tmp"
+          set +e
+          sudo timeout 900 chroot "$R" /shot /ultar-web-engine /tmp/shot.ppm > "$W/shot.log" 2>&1
+          status=$?
+          cat "$W/shot.log"
+          sudo cp "$R/tmp/shot.ppm" "$W/shot.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot.ppm"
+          exit $status
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-shot
+          path: |
+            /mnt/ultar-web-host/shot.log
+            /mnt/ultar-web-host/shot.ppm
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-engine-armv7
+          path: external/wpe-host/target/armv7-unknown-linux-gnueabihf/release/ultar-web-engine
