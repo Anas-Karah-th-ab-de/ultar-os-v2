@@ -174,13 +174,22 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
             &[],
             false,
         ),
-        DialogPurpose::MeshPairJoin => plain(
-            "app.settings.mesh.pair.join.title",
-            text("app.settings.mesh.pair.join.text"),
-            "app.settings.mesh.pair.join",
-            &[("app.settings.mesh.pair.code", false)],
-            false,
-        ),
+        DialogPurpose::MeshPairJoin => {
+            // a code read from a QR code stands in the field; the person still confirms
+            let message = match m.scanned {
+                Some(_) => "app.settings.mesh.scan.text",
+                None => "app.settings.mesh.pair.join.text",
+            };
+            let mut spec = plain(
+                "app.settings.mesh.pair.join.title",
+                text(message),
+                "app.settings.mesh.pair.join",
+                &[("app.settings.mesh.pair.code", false)],
+                false,
+            );
+            spec.prefill = m.scanned.clone();
+            spec
+        }
         _ => plain(
             "app.settings.mesh.unpair.title",
             text("app.settings.mesh.unpair.text"),

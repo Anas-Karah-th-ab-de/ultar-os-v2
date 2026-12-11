@@ -305,6 +305,17 @@ impl CameraApp {
                         self.say(Notice::Copied)?;
                     }
                 }
+                ActionKind::Activated if at == self.nodes.pair => {
+                    let join = self.live.code.as_ref().and_then(|c| c.pairing());
+                    if let Some(join) = join {
+                        // Settings ask the person before anything is paired
+                        self.wish = Some(Wish::Open {
+                            app: crate::app::SETTINGS,
+                            uri: join.link(),
+                        });
+                        self.say(Notice::Pairing(crate::app::spaced(&join.code)))?;
+                    }
+                }
                 ActionKind::Activated if at == self.nodes.retry => self.retry()?,
                 _ => {}
             }
