@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 11.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0c: Gerätebericht des Inhabers zu `main` e65fb01f mit Laborkern, 10./11.12., Behebungen im Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -12,6 +12,23 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 **unbelegt** = hier nicht nachprüfbar. Was nicht in Abschnitt 1 steht, ist am Gerät nicht belegt.
 
 ## 1. Am Gerät belegt
+
+### 1.0c `main` e65fb01f mit Laborkern, 10./11.12.2026 – Gerätebericht des Inhabers (server3)
+
+Bau auf .68 (Baum `main` ab9cdba4 + Delta), `MAKE-VMWARE: ALLES OK`. Seit 5.1 (S-03) läuft jede SSH-Sitzung als 851 ohne
+Rechte und darf nicht neu starten; das Abbild lief deshalb mit einem **Laborkern** (`verity-labor ferntest`, Frist
+40 min, Kaltstart zurück zu Ubuntu) in kernel-a – Belegstufe **Gerät (Labor)**. Logs: .68 `/root/hwv-me65/logs/`,
+server3 `/root/hwme65/logs/`. Was der Bericht offen ließ, steht in OFFEN-PLAN 3.25, 4.3l, 7.20.
+
+| Was | Ergebnis |
+|---|---|
+| Entwicklerzugang 5.1 (S-03) | `uid=851(entwickler)`, `UltarRights 00000`, Heim `/data/ultar/entwickler-heim`; `/data/ultar/entwickler`, `/etc` schreiben, `reboot`, Signal an PID 1 verweigert; Brandmauer `offen tcp 2222 nutzer 0` |
+| PID 1 (6.3, K-11) und uid 0 (5.6, S-09) | `ultar-init` mit `UltarRights 1fffb`; nach 140 s uid 0 nur `ultar-init`, `ultar-sshd` (00308) und die Schleife des Laborkerns; 30 Dienste je mit eigener uid |
+| Kern-Härtung, VT-d, Treiber | SMEP/SMAP/UMIP/NX/WP, W^X `pruefung ok`, bereit nach 2840 ms; DMA-Schutz und Unterbrechungs-Umleitung an, `dma-fehler 0`; 24 Treiber ok, WLAN „wartet“; GuC 70.53.0 läuft |
+| Große Dateien (3.23), TCP (8.3) | 1500 MiB im Heim; über Kabel (100 Mbit/s) als 851: 1 GiB laden 11,7 MB/s, 256 MiB senden 11,6 MB/s |
+| GRENZTEST unter `kvm-on-target` (3.24) | **ALLES OK** (erstmals auf dem echten Prozessor) |
+| Ferntest `remote-test`, 15 min (3.25) | ZELL-, RECHTE-, GERÄTE-, FENSTERTEST ALLES OK; WECKERTEST 1 Fehler (`Konsole`); SPAWNTEST `setpgid auf den Elternteil: ESRCH` (Prüfung, nicht Kern – behoben mit #95, QEMU); Lauf steht in `grenztest` bis zur Frist (Ursache: OFFEN-PLAN 3.25) |
+| Laborlauf allgemein | 40 min ohne Absturz (`UltarAbsturz` leer), Frist hielt, Kaltstart zurück zu Ubuntu |
 
 ### 1.0 Abbild 0.9.5 aus `main` 151e87c2 (mit #70–#72), 10.12.2026 – Normalbetrieb mit VT-d
 

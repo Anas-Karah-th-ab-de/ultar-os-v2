@@ -8,6 +8,7 @@ use crate::{kprintln, shell};
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const DATEI: &str = "ultar-kern/selbsttest.txt";
 
@@ -16,9 +17,31 @@ const DATEI: &str = "ultar-kern/selbsttest.txt";
 /// 15-minute limit and left no protocol, it was written only at the end).
 fn zwischenstand(step: &str) {
     kprintln!("[test] Schritt: {step}");
-    let mut log = Vec::new();
+    write_log();
+}
+
+/// The log so far into the file. The buffer may be refused (a test program has taken the memory on
+/// purpose): then this copy is left out.
+fn write_log() {
+    LAST_COPY.store(crate::arch::uptime_ms(), Ordering::Relaxed);
+    let Some(mut log) = crate::mem::try_with_capacity::<u8>(crate::klog::GROESSE) else { return };
     crate::klog::dump(|b| log.extend_from_slice(b));
     let _ = crate::fs::fat_overwrite(DATEI, &log);
+}
+
+/// The self test runs (set by [`run`] until its end).
+static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Uptime (ms) of the last copy of the log into the file.
+static LAST_COPY: AtomicU64 = AtomicU64::new(0);
+
+/// From the kernel's process loop (`proc::run_all`): while the self test runs, the log goes into the
+/// file every 10 s – also in the middle of a test program, so a program that hangs on a machine shows
+/// how far it got (OFFEN-PLAN 3.25: the remote test stood in `grenztest` with nothing after the step
+/// line). Cheap when no self test runs.
+pub fn tick() {
+    if RUNNING.load(Ordering::Relaxed) && crate::arch::uptime_ms().saturating_sub(LAST_COPY.load(Ordering::Relaxed)) >= 10_000 {
+        write_log();
+    }
 }
 
 pub fn wanted() -> bool {
@@ -80,6 +103,7 @@ pub fn run() {
         crate::testfehler::kstapel();
     }
     let t0 = crate::arch::uptime_ms();
+    RUNNING.store(true, Ordering::Relaxed);
     kprintln!("=== Ultar-Kern Selbsttest (Version {}) ===", env!("CARGO_PKG_VERSION"));
     kprintln!("Zeit (RTC, UTC): {} s seit 1970", crate::syscall::epoch_secs());
     shell::info();
@@ -209,6 +233,7 @@ pub fn run() {
     crate::drivers::usb4_cmd::selftest();
     crate::werkstatt::report();
     kprintln!("[test] Dauer des Selbsttests: {} ms, Kern läuft seit {} ms", crate::arch::uptime_ms() - t0, crate::arch::uptime_ms());
+    RUNNING.store(false, Ordering::Relaxed);
     // Protokoll schreiben
     let mut log = alloc::vec::Vec::new();
     crate::klog::dump(|b| log.extend_from_slice(b));

@@ -106,7 +106,7 @@ impl AddrSpace {
 
     /// Access rights (write, execute) of the reserved range holding `va`.
     pub fn reserved_at(&self, va: u64) -> Option<(bool, bool)> {
-        self.lazy.lock().iter().find(|r| va >= r.0 && va < r.1).map(|r| (r.2, r.3))
+        self.reserved_rights(va)
     }
 
     /// Whether a shared mapping touches `[va, va + len)`.

@@ -11,7 +11,12 @@
 //!   only: no file system of the system or data partition is needed). The operator creates that file
 //!   beforehand with the room it may fill (FAT files are only overwritten in place);
 //! * starts a small shell loop (when the system has one) that copies devices, network and services
-//!   to `/data/ultar/ferntest/`.
+//!   to `/data/ultar/ferntest/`;
+//! * runs the operator's check script `ultar/pruefung.sh` once, when a start partition has it
+//!   ([`pruefung`]): as root with every right, its output in `/data/ultar/ferntest/pruefung.txt`. Since
+//!   OFFEN-PLAN 5.1 the developer's SSH session (uid 851) has no rights and no system bus, so joining
+//!   a WLAN, starting apps (`ulaunch`), the browser engine and `ultar-ctl` are checked this way – never
+//!   by making the release image's session stronger.
 //!
 //! Only a laboratory kernel does this (cargo feature `ferntest`): this file is compiled only with the
 //! feature. The shipped kernel gets `ferntest_off.rs` instead and never looks at the file. Without the file nothing of this happens. It is written by the operator from the other system on
@@ -35,6 +40,16 @@ const LOOP: &str = "d=/data/ultar/ferntest; mkdir -p $d; i=0; \
 while true; do i=$((i+1)); \
 for f in protokoll geraet anzeige firewall boot_slot sicherheit; do cat /proc/ultar/$f > $d/$f.tmp 2>&1; mv $d/$f.tmp $d/$f.txt; done; \
 echo \"$i $(cat /proc/uptime)\" > $d/lauf.txt; sync; sleep 10; done";
+
+/// The operator's check script (relative to a FAT start partition), see [`pruefung`].
+const SKRIPT: &str = "ultar/pruefung.sh";
+/// Longest check script taken: it travels to the shell as one argument.
+const SKRIPT_MAX: usize = 16 * 1024;
+/// Runs the script (`$1`) and appends its output, with start, end and exit code, to a file the
+/// developer session can read while it runs (directory 0755, file 0644).
+const SKRIPT_LAUF: &str = "d=/data/ultar/ferntest; umask 022; mkdir -p $d; f=$d/pruefung.txt; \
+echo \"start $(cat /proc/uptime)\" > $f; sh -c \"$1\" pruefung >> $f 2>&1; \
+echo \"ende rc=$? $(cat /proc/uptime)\" >> $f; sync";
 
 /// Uptime (ms) at which the test restarts the machine; 0 = no test.
 static DEADLINE: AtomicU64 = AtomicU64::new(0);
@@ -134,8 +149,30 @@ pub fn starten() {
         .map(|s| String::from(*s))
         .collect();
     let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(LOOP)];
-    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp, crate::isolation::rights::Rights::ALL) {
+    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp.clone(), crate::isolation::rights::Rights::ALL) {
         crate::kprintln!("[ferntest] no record loop: {e}");
+    }
+    pruefung(envp);
+}
+
+/// The operator's check script `ultar/pruefung.sh` from a start partition, once, in the background:
+/// as root with every right (like the record loop), the output in `/data/ultar/ferntest/pruefung.txt`.
+/// The script waits itself for what it needs (e.g. `/run/ultar/bus/desktop.sock`). Only the
+/// laboratory kernel has this; whoever can write the start partition can also exchange the kernel.
+fn pruefung(envp: Vec<String>) {
+    let Some(text) = crate::fs::fat_read_any(SKRIPT) else { return };
+    let Ok(text) = core::str::from_utf8(&text) else {
+        crate::kprintln!("[ferntest] {SKRIPT}: not UTF-8, not run");
+        return;
+    };
+    if text.len() > SKRIPT_MAX || text.contains('\0') {
+        crate::kprintln!("[ferntest] {SKRIPT}: {} bytes (at most {SKRIPT_MAX}, no NUL), not run", text.len());
+        return;
+    }
+    let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(SKRIPT_LAUF), String::from("pruefung-lauf"), String::from(text)];
+    match crate::proc::spawn_hintergrund(SHELL, argv, envp, crate::isolation::rights::Rights::ALL) {
+        Ok(pid) => crate::kprintln!("[ferntest] {SKRIPT} ({} bytes) runs as root, pid {pid}, output /data/ultar/ferntest/pruefung.txt", text.len()),
+        Err(e) => crate::kprintln!("[ferntest] {SKRIPT} not started: {e}"),
     }
 }
 

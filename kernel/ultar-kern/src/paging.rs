@@ -9,7 +9,7 @@
 //! Bereich für fest gebundene Programme (ET_EXEC, z. B. Ubuntu-`busybox`): 0x40_0000 .. 0x1000_0000 –
 //! dort legt der Kern selbst keinen Speicher ab (siehe mem.rs).
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 pub const P: u64 = 1;
 pub const W: u64 = 2;
@@ -198,6 +198,8 @@ pub struct AddrSpace {
     /// no reserved range reaches up to or beyond this address (lets `unreserve` skip the search for
     /// a fresh address above everything – the usual case of `mmap` without a fixed address)
     lazy_end: AtomicU64,
+    /// index in `lazy` of the range the last page fault hit (`ranges.rs` `reserved_rights`)
+    fault_hint: AtomicUsize,
     /// shared mappings (`MAP_SHARED` of a memory object, the framebuffer): (start, end, what). Their
     /// pages carry no ownership bit – nothing here frees them; the entry keeps the object alive.
     pub shared: spin::Mutex<alloc::vec::Vec<(u64, u64, crate::memfd::Backing)>>,
@@ -241,7 +243,7 @@ impl AddrSpace {
     pub fn new() -> Option<AddrSpace> {
         let (p, sicht) = sicht::Sicht::neu()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -505,8 +507,7 @@ impl AddrSpace {
 
     /// Seitenfehler in einem reservierten Bereich: genullte Seite einsetzen
     pub fn fault_in(&self, va: u64) -> Fault {
-        let hit = self.lazy.lock().iter().find(|r| va >= r.0 && va < r.1).map(|r| (r.2, r.3));
-        match hit {
+        match self.reserved_rights(va) {
             Some((w, x)) => match self.map_inner(va & !0xfff, w, x) {
                 Some(_) => Fault::Mapped,
                 None => Fault::NoMemory,

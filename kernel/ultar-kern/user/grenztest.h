@@ -68,9 +68,16 @@ pid_t cell(int (*fn)(long), long arg);
 /* inside a cell: private root on a tmpfs with /bin (read-only), /proc, /dev and – if `small` is given –
  * a second tmpfs at /klein mounted with these options; then drop every right */
 int enter_root(const char *small);
-/* take 1 MiB of memory with a call that is refused (ENOMEM) instead of ending the process: a
+/* take `mb` MiB of memory with a call that is refused (ENOMEM) instead of ending the process: a
  * populated file mapping. `fd`: any open regular file. Returns 1 if the memory was granted. */
-int grab_mb(int fd);
+int grab(int fd, long mb);
+/* grab memory until refused, at most `limit` MiB: each piece at most a sixteenth of the free memory
+ * (never growing), halved after a refusal down to 1 MiB – the last refusal is exact to 1 MiB, a few
+ * hundred mappings cover any machine, and a refused piece reaches only a little past the threshold
+ * (pieces of 1 GiB first left a small cell's clone refused at 512 MiB). One mapping per MiB stopped at
+ * the kernel's 65530 mappings (64 GiB) before memory ran short on a machine with more (OFFEN-PLAN 3.25).
+ * Returns the MiB granted. */
+long grab_until_refused(int fd, long limit);
 /* memory charged to a group path below CG ("" = root) */
 long group_mem(const char *group);
 /* wait until the kernel has released everything of ended cells: `cells` back at `base` bytes and no

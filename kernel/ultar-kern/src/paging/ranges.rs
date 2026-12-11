@@ -1,6 +1,8 @@
 //! Ranges of an address space: what lies where (`/proc/<pid>/maps`, free for an address wish), the
 //! unmapping of large ranges and the faults of the low windows over the kernel's 2-MiB pages.
 
+use core::sync::atomic::Ordering;
+
 use super::{big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
 /// The low window (start, end) that holds all of `[va, end)`, if any.
@@ -139,10 +141,28 @@ impl AddrSpace {
     /// mapping, no own user page (`mmap` with an address wish or `MAP_FIXED_NOREPLACE`).
     pub fn range_free(&self, va: u64, len: u64) -> bool {
         let end = va + len;
-        if self.lazy.lock().iter().any(|r| r.0 < end && r.1 > va) || self.has_shared(va, len) {
+        // above every reserved range (the usual new mapping): no search through all of them
+        let below_reserved = va < self.lazy_end.load(Ordering::Relaxed);
+        if below_reserved && self.lazy.lock().iter().any(|r| r.0 < end && r.1 > va) || self.has_shared(va, len) {
             return false;
         }
         !self.any_page(va, end)
+    }
+    /// Rights (write, execute) of the reserved range holding `va`. A page fault mostly lands in the
+    /// range of the fault before (a program touches a fresh mapping page by page), and the newest
+    /// range is the last in the list: the range of the last hit is tried first, then the list from
+    /// its end. Before, every fault searched the list from its start – a process with tens of
+    /// thousands of ranges (grenztest's memory eater on a machine with much memory) paid for all of
+    /// them on each page. The ranges do not overlap, so the order of the search changes no answer.
+    pub fn reserved_rights(&self, va: u64) -> Option<(bool, bool)> {
+        let l = self.lazy.lock();
+        let hint = self.fault_hint.load(Ordering::Relaxed);
+        if let Some(r) = l.get(hint).filter(|r| va >= r.0 && va < r.1) {
+            return Some((r.2, r.3));
+        }
+        let (i, r) = l.iter().enumerate().rev().find(|(_, r)| va >= r.0 && va < r.1)?;
+        self.fault_hint.store(i, Ordering::Relaxed);
+        Some((r.2, r.3))
     }
     /// Whether an own user page lies in `[va, end)`; tables that are absent or the kernel's are skipped
     /// a whole level at a time (a reservation of gigabytes costs a few steps).

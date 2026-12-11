@@ -120,8 +120,21 @@ pid_t cell(int (*fn)(long), long arg) {
     return c;
 }
 
-int grab_mb(int fd) {
-    return mmap(NULL, MB, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) != MAP_FAILED;
+int grab(int fd, long mb) {
+    return mmap(NULL, mb * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) != MAP_FAILED;
+}
+
+long grab_until_refused(int fd, long limit) {
+    long mb = 0, piece = limit;
+    while (mb < limit) {
+        long cap = free_kb() / 1024 / 16;
+        if (piece > cap) piece = cap > 0 ? cap : 1;
+        if (piece > limit - mb) piece = limit - mb;
+        if (grab(fd, piece)) mb += piece;
+        else if (piece > 1) piece /= 2;
+        else break;
+    }
+    return mb;
 }
 
 int enter_root(const char *small) {
