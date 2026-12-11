@@ -4,7 +4,24 @@
 use super::iwl_dev::{BUSY_DROPS, WLAN};
 use alloc::format;
 use alloc::string::String;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use ultar_iwl::Mac;
+
+/// Verbindung und Rate, wie sie zuletzt mit der Sperre der Karte gelesen wurden. Ist die Karte
+/// belegt (ein anderer Prozessorkern pumpt sie gerade, `iwl_dev::poll`), gilt der letzte Stand:
+/// eine belegte Sperre ist keine getrennte Verbindung (sonst nähme der Kern `wlan0` kurz aus der
+/// Wegetabelle und finge DHCP neu an, OFFEN-PLAN 4.3m).
+static LINKED: AtomicBool = AtomicBool::new(false);
+static RATE: AtomicU32 = AtomicU32::new(0);
+
+/// Den Stand der Karte lesen, wenn sie frei ist; sonst bleibt der letzte.
+fn look() {
+    if let Some(g) = WLAN.try_lock() {
+        let ap = g.as_ref().and_then(|w| w.ap.as_ref()).filter(|a| a.authorized);
+        LINKED.store(ap.is_some(), Relaxed);
+        RATE.store(ap.map_or(0, |a| super::iwl_ht::mode(&a.radio).2), Relaxed);
+    }
+}
 
 /// Die Netzwerkschnittstelle `wlan0` in der Liste der Netzkarten des Kerns.
 pub struct WlanNet {
@@ -28,12 +45,12 @@ impl crate::driver::NetDev for WlanNet {
         "gen-iwl"
     }
     fn link(&self) -> Option<bool> {
-        Some(WLAN.try_lock().and_then(|g| g.as_ref().map(|w| w.ap.as_ref().is_some_and(|a| a.authorized))).unwrap_or(false))
+        look();
+        Some(LINKED.load(Relaxed))
     }
     fn speed_mbit(&self) -> Option<u32> {
-        let g = WLAN.try_lock()?;
-        let ap = g.as_ref()?.ap.as_ref().filter(|a| a.authorized)?;
-        Some(super::iwl_ht::mode(&ap.radio).2)
+        look();
+        Some(RATE.load(Relaxed)).filter(|&r| r > 0 && LINKED.load(Relaxed))
     }
     /// Für die Wahl der Standardroute zählt, was ohne gebündelte Rahmen (A-MPDU) netto höchstens
     /// durchgeht, nicht die Rate auf dem Funkkanal: sonst zöge eine 866-Mbit/s-Funkverbindung an

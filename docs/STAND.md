@@ -200,7 +200,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 | Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf (Rundruf seit 05.12. ersetzt, QEMU belegt; am Gerät nicht nachgemessen) | 3.11 |
 | ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse (Zwischenspeicher seit 05.12. gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.12 |
 | `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
-| WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, am Gerät belegt 10.12.); nach der Anmeldung staute der Datenverkehr (10.12., mit PR #87 behoben und am Gerät belegt); eingehende Verbindungen über WLAN kommen nicht an; veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3h (erledigt), 4.3l, 4.3g |
+| WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, am Gerät belegt 10.12.); nach der Anmeldung staute der Datenverkehr (10.12., mit PR #87 behoben und am Gerät belegt); eingehende Verbindungen über WLAN kommen nicht an; SSH gestört, wenn Kabel und WLAN zugleich angeschlossen sind (11.12.; `wlan0` galt bei belegter Karte als getrennt – behoben im Zweig, am Gerät unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3h (erledigt), 4.3l, 4.3m, 4.3g |
 | TCP/UDP und die Konsole warteten global (Abbild `634cfaa4`; seit 05.12. je Socket bzw. nur für Konsolen-Wartende gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.10 |
 | `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
 | Geprüfter Start am Beelink nicht gelaufen (nur QEMU); Release-Server signiert noch keinen Verity-Bereich (Programme dort nicht eingerichtet) | 7.3a |
