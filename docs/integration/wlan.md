@@ -147,7 +147,9 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
   `tx refused … inflight <verwaltung>/<daten>`,
   `tx data done <n> single <n> aggregated, failed <n>, bad index <n>`,
   `block ack tx sent <n> acked <n>; rx sessions <n> accepted <n> declined <n> ended <n>`,
-  `rx repeated <n> replayed <n>`,
+  `rx repeated <n> replayed <n> (group <n> unknown key <n> equal <n> retry <n>)` (seit 11.12.: die verworfenen
+  Paketnummern nach Art – an eine Gruppe, unbekannter Gruppenschlüssel, gleich der letzten, Retry-Bit gesetzt; ein
+  Rahmen kann in mehreren zählen),
   `rx data unicast <n> group <n> arp <n>, not decrypted <n>` (Datenrahmen des Zugangspunkts, die nach oben gingen:
   an Ultar allein, an eine Gruppe – Rundrufe wie ARP-Fragen anderer Geräte –, davon ARP; verworfen, weil nicht
   entschlüsselt) und je Sitzung
@@ -246,8 +248,10 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
    `nc -l -p 9000 > /dev/null`, auf Ultar `dd if=/dev/zero bs=1M count=512 | nc 192.168.100.68 9000` mit `time`.
 5. Danach erneut `cat /sys/kernel/ultar/wlan`: `inflight` bleibt klein (nicht nahe 256), `tx refused` steigt nicht
    mehr mit `tx queue full`, `tx data done … aggregated` > 0 (die Firmware bündelt), `bad index 0`,
-   `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT; `replayed` bleibt 0 oder sehr
-   klein (steigt es mit dem Verkehr, verwirft der Wiederholschutz echte Rahmen – Verlauf sichern). Bleibt `aggregated` bei 0 und staut es
+   `rx sessions ≥ 1 accepted ≥ 1`, `declined` nur bei Anfragen ohne HT; `replayed` bleibt sehr
+   klein (höchstens 0,1 % von `rx data unicast`; Gerät 11.12. unter Last: 431, HW-3 K5) und `unknown key 0`
+   (steigt es mit dem Verkehr, verwirft der Wiederholschutz echte Rahmen – Verlauf sichern; `retry` nahe `replayed`
+   heißt: Wiederholungen des Zugangspunkts, die Linux ebenso verwirft). Bleibt `aggregated` bei 0 und staut es
    trotzdem, den Verlauf sichern – dann meldet die Firmware die Bestätigungen anders als in Linux.
 
 ### Wo es zuletzt lief

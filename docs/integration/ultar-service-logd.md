@@ -1,6 +1,6 @@
 # ultar-service and ultar-logd – the service runtime and the log service
 
-Status: 2026-12-10 · checked against `main` e1545925 (confirmed records and anchors: branch `claude/project-thread-xyrk2o`, remediation plan 5.4, Linux tests 2026-12-10) · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
+Status: 2026-12-11 · checked against `main` e1545925 (confirmed records and anchors: branch `claude/project-thread-xyrk2o`, remediation plan 5.4, Linux tests 2026-12-10; failed sync and `unkeyed_segment`: `main` 8d7b36cb + branch `claude/project-thread-masay7`, Linux tests 2026-12-11) · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -151,15 +151,21 @@ Paths given to a daemon must be absolute (cwd is `/`).
   name, synced, renamed – never half a key) in a directory of its own (`dirs`, `0700`), apart from the log,
   so an exported or copied log never takes it along; it logs `log.chain_key_created` once. No image ships a
   key; an existing file is never touched, only read and checked (owner, type, no group/other bits). Segments
-  written before the key (unkeyed) show up as damage at that start and in `ulog verify`, explained by the
-  record. Checking by hand as root (the file belongs to user 802, `--key-file` wants root's own file):
+  written before the key (unkeyed) show up at that start and in `ulog verify` – since 2026-12-11 as their own
+  problem `unkeyed_segment` (the first record links without a key), not as `segment_damaged`; still a problem,
+  because an unkeyed segment proves nothing. Checking by hand as root (the file belongs to user 802, `--key-file` wants root's own file):
   `ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key`. `ulog verify DIR [--key-file F]` detects a changed, removed, inserted,
   duplicated or swapped record, a removed middle/last segment, a cut tail (through the authenticated head file),
   a changed header.
 * **Disk full / broken:** a failed write is cut back, the store becomes *degraded* (records stay in the ring, are
   counted, `log.persist_failed`), retries every 64 records in a **new segment** whose header declares the gap;
   `verify` reports declared gaps separately from damage. Clients are never blocked: the logging API only appends to
-  a bounded queue.
+  a bounded queue. **A kernel that fails only the sync** (Ultar keeps a written file in the descriptor until it is
+  stored; a full disk shows at `fsync`): when the active segment is closed with records no sync stored, the store
+  reads it back and the next segment continues the last record **on the disk** – the lost records become a declared
+  gap. Before 2026-12-11 the new header named the in-memory link, and `ulog verify` reported `broken_chain` (device
+  report HW-3 G8, on a disk filled by the ext4 leak of HW-3 I2). Test: `tests/disk_full.rs`
+  (`MemStorage::set_buffered`, fails without the fix with exactly that `BrokenChain`).
 * **Reading:** bus service `log` (`ultar_bus::messages::log`): `query {service, min_level, since_ms, until_ms,
   after_seq, limit ≤ 256, wait_ms ≤ 30 s}` (long poll = follow, ≤ 16 waiting readers), `stats`. An identity sees
   records with its own identity as source; the call rule `log.read_all` shows all sources and the kernel's text.

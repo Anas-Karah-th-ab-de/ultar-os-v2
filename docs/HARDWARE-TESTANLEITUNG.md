@@ -1,6 +1,6 @@
 # Hardware-Prüfung Ultar OS – Prüfliste A bis Z mit Berichtsvorlage
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e (0.4 „Labor+“, D3, E2, F2, Anhang B: Zweig `claude/project-thread-9jjrmd`, PR #100) · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
+Stand: 11.12.2026 · geprüft gegen `main` 5f25456e (0.4 „Labor+“, D3, E2, F2, Anhang B: Zweig `claude/project-thread-9jjrmd`, PR #100); A3, C5, C15, E2, E3, F5, G5, G8, G9, I2, K4, K5, Q1, T1 und Anhang B nach dem Gerätebericht HW-3 gegen `main` 8d7b36cb (Zweig `claude/project-thread-masay7`) · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
 
 Diese Anleitung sagt dem Prüfer (Agent auf dem Bau-Rechner .68 oder dem Inhaber), **was** am Beelink GTi15 Ultra
 (server3) zu prüfen ist, **auf welchem Weg** (Agent allein, Laborkern, Person am Gerät), **wie** (Befehl oder
@@ -118,7 +118,7 @@ Startpartition, `/proc/ultar/protokoll`.
 |---|---|---|---|---|---|
 | A1 | Agent | Bau | `git fetch origin && git checkout --detach origin/main`; `git rev-parse HEAD`; `git log --oneline 5f25456e..HEAD` | HEAD ist 5f25456e oder neuer; neuere Commits stehen im Bericht | – |
 | A2 | Agent | Bau | `cat tools/release/VERSION`; `grep -A1 '^\[workspace.package\]' Cargo.toml`; `git status --short` | beide Versionen gleich (zurzeit `0.9.5`), Baum sauber | – |
-| A3 | Agent | Bau | `bash tools/kern-test/runner-prep.sh` | Pakete und `/dev/kvm` da, Ende ohne Fehler | – |
+| A3 | Agent | Bau | `bash tools/kern-test/runner-prep.sh` (ohne Paketnamen: das Skript prüft dann die Paketliste des Kern-Jobs, u. a. `python3-virt-firmware` für `virt-fw-vars` und `swtpm`; Zeile `prep: no packages named - the kernel job's list (N packages)`) | Pakete und `/dev/kvm` da, Ende ohne Fehler; fehlt ein Paket, mit `NEED_SUDO=1` nachinstallieren lassen und erneut prüfen | – |
 | A4 | Agent | Bau | Prüfweg „Labor+“ vorhanden? `grep -c 'pruefung' kernel/ultar-kern/src/ferntest.rs` und den Kommentar dort lesen | `PASS`: Zahl > 0, Datei- und Ausgabename wie in 0.4 (sonst die Namen aus `ferntest.rs` nehmen und in „Abweichungen“ nennen). Zahl 0 → `NICHT GEPRÜFT (W)`; alle Punkte mit Weg „Labor+“ dann über „Konsole“ im Termin Z3 | 5.1 |
 | A5 | Agent | Ubuntu | auf G1: `tools/kern-test/remote-boot.sh check`; `mokutil --sb-state`; `lsblk -f`; `efibootmgr -v` | „OK – suitable“; Secure Boot aus; Ubuntu- und Ultar-Platte benannt; Bootreihenfolge (Ubuntu zuerst) im Log | – |
 | A6 | Agent | Ubuntu | Entwicklerordner auf der Ultar-Datenpartition (unter Ubuntu eingehängt): `stat -c '%u %a %n' <ultar-data>/ultar/entwickler <ultar-data>/ultar/entwickler/*` | Ordner `850 700`, Dateien `850 600` (wie `ultar-firstboot` sie anlegt, `integration/ssh.md`); sonst einmal so setzen und im Bericht nennen | 5.1 |
@@ -146,7 +146,7 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 | C2 | Agent | KVM | Grundprüfungen aus C1 (`qtest.py` mit `geraete`, `sicherheit`, `init /bin/rechtetest`, kerntest … weckziel) | je Zeile `ok`: „alle Geräte haben einen Treiber“, `pruefung ok)`, `w+x-seiten 0`, SMAP/SMEP-Verstoß gefangen, ZELLTEST, RECHTETEST, RECHTETEST-INIT, GERAETETEST, WECKERTEST, **SPAWNTEST**, FENSTERTEST, BTTEST-UINPUT, AVXTEST, SCHUTZTEST, FDTEST, FILTERTEST, WECKZIEL, WECKZIEL-NETZ `ALLES OK`; keine Panik | 6.3 |
 | C3 | Agent | KVM | `IMG=out/ultar-kern-esp.img bash tools/kern-test/iommu-fehler.sh` | `IOMMU-FEHLER: ALLES OK` | 7.21 |
 | C4 | Agent | KVM | `bash tools/kern-test/ssh-e2e.sh` | `SSH: ALLES OK` (Sitzung uid 851, `scp` hin und zurück über `/tmp` 1777, #97) | 5.1 |
-| C5 | Agent | KVM | `IMG=out/ultar-kern-esp.img bash tools/kern-test/angriff-test.sh` (root) | `ANGRIFF: ALLES OK` | 5.7 |
+| C5 | Agent | KVM | `IMG=out/ultar-kern-esp.img bash tools/kern-test/angriff-test.sh` (root) | `ANGRIFF: ALLES OK`; die Zeile „Prozessor-Schutz SMEP/SMAP/UMIP aktiv“ prüft seit #101 die kleingeschriebene Kernzeile `prozessor smep smap umip` (vorher FAIL trotz aktivem Schutz) | 5.7 |
 | C6 | Agent | KVM | `netz-e2e.sh`, `netz-zwei.sh` | `NETZ: ALLES OK`, `NETZ-ZWEI: ALLES OK` | 8.3 |
 | C7 | Agent | KVM | GRENZTEST aus C1 (512 und 2048 MiB) | `GRENZTEST: ALLES OK` für beide Größen | 3.24 |
 | C8 | Agent | KVM | `init-e2e.sh`, `dienste-e2e.sh`, `svc-e2e.sh` | `INIT: ALLES OK`, `DIENSTE: ALLES OK`, `SVC: ALLES OK` | 5.6 |
@@ -156,7 +156,7 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 | C12 | Agent | KVM | `installer-disk.sh`, `installer-e2e.sh` | `INSTALLER-DISK: ALLES OK`, `INSTALLER: ALLES OK` | – |
 | C13 | Agent | KVM | `ab-test.sh` | `AB-TEST: ALLES OK (<n> checks)` | P3.3 |
 | C14 | Agent | KVM | `panik-test.sh` | `PANIK-TEST: ALLES OK (<n> checks)` | P1.11 |
-| C15 | Agent | KVM | `secureboot.sh`, `startbild-signatur.sh` | `SECUREBOOT: ALLES OK`, `STARTBILD: ALLES OK` (mit swtpm ohne `skip`) | P3.1 |
+| C15 | Agent | KVM | `secureboot.sh`, `startbild-signatur.sh` (vorher A3 mit allen Paketen: ohne `swtpm` wird der TPM-Teil übersprungen, ohne `virt-fw-vars` bricht SECUREBOOT ab) | `SECUREBOOT: ALLES OK`, `STARTBILD: ALLES OK` (mit swtpm ohne `skip`) | P3.1 |
 | C16 | Agent | KVM | `konsole-zu.sh`, `ausschalten.sh`, `zuteilfehler.sh`, `sysfuzz.sh` | `KONSOLE-ZU`, `AUSSCHALTEN`, `ZUTEILFEHLER`, `SYSFUZZ: ALLES OK` | 7.1a |
 | C17 | Agent | KVM | `fremd-kern.sh`, `wine-kern.sh`, `foreign-app-kern.sh`, `zell-netz-e2e.sh`, `zell-bind-e2e.sh`, `usb-net-e2e.sh` | je `… ALLES OK` (USBNET auch `TEILWEISE` zulässig) | 3.1 |
 | C18 | Agent | KVM | alle `ok`/`skip`/`FAIL`-Zeilen aus C1 und den Einzelläufen | vollständig als Anhang des Berichts | – |
@@ -174,8 +174,8 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
 | E1 | Agent | Fern | `remote-boot.sh prepare out/remote-test/ultar-kern-remote-test.efi out/remote-test/bin`; `remote-boot.sh go`; nach der Rückkehr `remote-boot.sh collect` | G1 startet Ultar einmal und kehrt selbst zu Ubuntu zurück (Frist 15 min); Protokoll mit Zeilen `[test] Schritt: …` bis zum Ende | 3.25 |
-| E2 | Agent | Fern | Selbsttest-Zeilen im Protokoll von E1; die WECKERTEST-Zeile `Konsole: … (Protokoll; N gefunden, N zerrissen, N [exec] von N Bytes, N/4 Kinder ENOEXEC, N ms, N Sperr-Übernahmen)` und jede Zeile `[konsole] output lock taken over after a long wait (N times since boot)` wörtlich in den Bericht (auch bei `ALLES OK`) | ZELL-, RECHTE-, GERAETE-, FENSTER-, **SPAWN-** und **WECKERTEST** `ALLES OK`; bei einer FEHLER-Zeile diese wörtlich | 3.25 |
-| E3 | Agent | Fern | Schritt `grenztest` im Protokoll von E1 | der Schritt endet, `GRENZTEST: ALLES OK`; hängt er: letzte Zeile `[test] Schritt: …` und die letzten 40 Zeilen | 3.24, 3.25 |
+| E2 | Agent | Fern | Selbsttest-Zeilen im Protokoll von E1; die WECKERTEST-Zeile `Konsole: … (Protokoll; N gefunden, N zerrissen, N [exec] von N Bytes, N/4 Kinder ENOEXEC, N ms, N Sperr-Übernahmen, N NUL)` (die letzte Zahl: NUL-Bytes im Protokoll; der Kern schreibt seit HW-4 keine mehr hinein, >0 heißt ein alter Kern oder ein Fehler) und jede Zeile `[konsole] output lock taken over after a long wait (N times since boot)` wörtlich in den Bericht (auch bei `ALLES OK`) | ZELL-, RECHTE-, GERAETE-, FENSTER-, **SPAWN-** und **WECKERTEST** `ALLES OK`; bei einer FEHLER-Zeile diese wörtlich | 3.25 |
+| E3 | Agent | Fern | Schritt `grenztest` im Protokoll von E1; die Zeilen `(<art>: Zelle nach N ms da)`, `(frei nach N ms, N MiB waren noch belegt)` und `(Zellen vor dem Angriff N, jetzt N, beendet N)` wörtlich in den Bericht | der Schritt endet, `GRENZTEST: ALLES OK`; hängt er: letzte Zeile `[test] Schritt: …` und die letzten 40 Zeilen; bei FAIL „Angriff Rohr ohne Leser füllen“ die drei Zeilen davor | 3.24, 3.25 |
 | E4 | Agent | Ubuntu | `efibootmgr`; `remote-boot.sh check` | kein Eintrag „Ultar remote test“, Bootreihenfolge wie in A5 | – |
 
 ## F – Laborlauf: Start, Kern-Härtung, Treiber (G1)
@@ -190,7 +190,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | F2 | Agent | Labor | Start über den Lader (`efibootmgr --bootnext`), SSH auf Port 2222 | SSH antwortet; `id` → `uid=851(entwickler)`; Kernprotokoll `[ferntest] end in 2400 s (cold restart)`; bei Weg „Labor+“ (A4 `PASS`) zusätzlich `[ferntest] ultar/pruefung.sh (N bytes) runs as root, pid P, output /data/ultar/ferntest/pruefung.txt` | – |
 | F3 | Agent | Labor | `cat /proc/ultar/sicherheit /proc/ultar/cpu-schutz /proc/ultar/kpti` | SMEP/SMAP/UMIP/NX/WP an, W^X `pruefung ok`, `w+x-seiten 0`, `dma-schutz (vt-d)` an, `unterbrechungs-umleitung` an; KPTI nicht nötig (RDCL_NO) oder an | P1.1, 7.14 |
 | F4 | Agent | Labor | `cat /proc/ultar/iommu`; `grep -i iommu /proc/ultar/protokoll` | `VT-d 7.0: 2/2 unit(s) on` ohne „INCOMPLETE“, beide Einheiten `queued-invalidation`, `dma-fehler 0`, `invalidierung unbestaetigt 0`, jedes Gerät in eigener Domäne | 7.12, P1.4 |
-| F5 | Agent | Labor | Treiberzeilen in `/proc/ultar/protokoll`; `cat /proc/ultar/geraet` | alle Treiber `ok` (NVMe ×2, E610 ×2, xHCI ×2, USB4, HDA, SMBus, SD, NPU, Anzeige), WLAN wartet/bereit; Zeile `[kern] bereit nach … ms` (Wert notieren) | P4.2 |
+| F5 | Agent | Labor | Treiberzeilen in `/proc/ultar/protokoll`; `cat /proc/ultar/geraet` | alle Treiber `ok` (NVMe ×2, E610 ×2, xHCI ×2, USB4, HDA, SMBus, SD, NPU, Anzeige), WLAN wartet/bereit; Startzeit: `grep bereit /proc/ultar/zeitplan` (Zeile `<ms> bereit`, Wert notieren) – die Protokollzeile `[kern] … ms` steht in der Sprache des Abbilds (ar: `[kern] جاهز بعد … ms`, en: `ready after`, de: `bereit nach`) | P4.2 |
 | F6 | Agent | Labor | Firmware: Kernprotokoll nach `GuC`, `c107`, `vpu`; `ls /lib/firmware/intel/vpu/ /lib/firmware/i915/` | `GuC 70.53.0 running`; WLAN-Firmware ALIVE; `vpu_37xx_v1.bin` vorhanden (Laden der NPU erst in X5) | 4.21 |
 | F7 | Agent | Ubuntu | nach dem Lauf unter Ubuntu: UEFI-Variable `UltarAbsturz` (`ls /sys/firmware/efi/efivars/ \| grep -i ultar`) | kein Absturzprotokoll | P1.11 |
 | F8 | Agent | Labor | `cat /proc/ultar/zeitplan` zweimal im Abstand von 10 s (Zeilen `weck_ipi`, `leitung_geweckt`, `geraet_geweckt`) | Raten je Sekunde notiert; Weck-IPI im Leerlauf deutlich unter 12 000/s (vorher 12–16 Tsd./s) | 3.11 |
@@ -208,11 +208,11 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | G2 | Agent | Labor | `stat -c '%a' /tmp`; `scp` einer 10-MiB-Datei von G2 nach `/tmp` und zurück, Prüfsumme | `1777`; scp hin und zurück, Prüfsumme gleich (#97) | 5.1 |
 | G3 | Agent | Labor | `grep -E 'Name\|UltarRights' /proc/1/status` | `ultar-init`, `UltarRights 1fffb` | 6.3 |
 | G4 | Agent | Labor | nach 140 s: `cat /proc/ultar/rechte` (Benutzer je Prozess) | uid 0 nur `ultar-init` (1fffb), `ultar-sshd` (00308) und die Schleife des Laborkerns (`sh`/`sleep`); `updated` 841, `verbund` 852, `docsignd` 853 und `printd` 854 nur, wenn sie laufen; jeder Dienst mit eigener uid | 5.6 |
-| G5 | Agent | Labor | `cat /proc/ultar/firewall` | `offen tcp 2222 nutzer 0`; 47810 nur offen, wenn der Verbund an ist (`nutzer 833`); ausgehend `sperre 169.254.169.254` | 5.7 |
+| G5 | Agent | Labor | `cat /proc/ultar/firewall`; `grep firewall /proc/ultar/protokoll` | Zeilen `offen tcp 47810 nutzer 833`, `offen udp 47810 nutzer 833` (Regeln aus `/etc/ultar/firewall`, immer gelistet; lauschen tut 833 nur mit eingeschaltetem Verbund, dann auch `offen verbund …`), `sperre ziel 169.254.169.254`; mit eingeschaltetem SSH `offen tcp 2222 nutzer 0`; im Protokoll keine Zeile `/etc/ultar/firewall missing` (bis HW-4 fehlte die Datei im Abbild) | 5.7 |
 | G6 | Agent | Bau | von G2: `nmap -Pn -p- <G1-Adresse>` (oder `nc -zv` auf 1–65535) | nur 2222 offen; Ping aus | 5.7 |
 | G7 | Agent | Labor | große Dateien als 851: `dd if=/dev/zero of=$HOME/gross bs=1M count=1500 conv=fsync`, `sha256sum`, löschen | 1500 MiB geschrieben und gelesen, kein `ENOMEM` | 3.23 |
-| G8 | Agent | Labor+ | in `pruefung.sh`: `ulog head /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key` und `ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key` (`integration/ultar-service-logd.md`) | Kette prüft ohne Bruch, Kopf ausgegeben | 5.4 |
-| G9 | Agent | Labor+ | in `pruefung.sh`: `ultar-ctl status` | alle Dienste mit Zustand; keiner im Dauerneustart | – |
+| G8 | Agent | Labor+ | in `pruefung.sh`: `ulog head …` und `ulog verify …` wie in Anhang B, dazu `ls -ln /data/ultar/log /data/ultar/log-key` und `ulog query --service logd --limit 200` (`integration/ultar-service-logd.md`); **jede** `problem=`-Zeile wörtlich in den Bericht | Kette prüft ohne Bruch, Kopf ausgegeben. Seit HW-4 nennt `verify` Segmente ohne Schlüssel eigens (`problem=unkeyed_segment`): erklärt nur, wenn alle älter sind als der Schlüssel (Zeit von `chain.key`, `log.chain_key_created` in der Abfrage) – dann `FAIL` mit Grund und Hinweis „vor dem Geräteschlüssel“; `broken_chain` und `segment_damaged` sind immer Befunde (`broken_chain` war bis HW-4 die Folge eines Syncs, der auf voller Platte scheiterte – seitdem eine erklärte Lücke) | 5.4 |
+| G9 | Agent | Labor+ | in `pruefung.sh`: `uinit status` (Systembus `system.sock`, Identität `system.admin`; `ultar-ctl` ist das alte Textwerkzeug und nicht im Abbild) | alle Dienste mit Zustand; keiner im Dauerneustart | – |
 
 ## H – IOMMU und DMA unter Last (G1)
 
@@ -228,7 +228,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
 | I1 | Agent | Labor | als 851: 2 GiB nach `$HOME` mit `conv=fsync`, `sha256sum`, nach dem nächsten Start erneut `sha256sum` | gleich; keine ext4-Meldung im Kernprotokoll | 3.23 |
-| I2 | Agent | Ubuntu | nach dem Laborlauf unter Ubuntu: `e2fsck -fn` auf die Ultar-Datenpartition | sauber | – |
+| I2 | Agent | Ubuntu | nach dem Laborlauf unter Ubuntu: `e2fsck -fn` auf die Ultar-Datenpartition. Gilt erst für Läufe mit einem Kern ab HW-4 auf einer Partition, die vorher sauber war: die bis HW-3 zurückgebliebenen Blöcke (Spool eines unvollendeten Großschreibens) repariert einmal der Inhaber mit `e2fsck -fy` (Schritt im Bericht nennen) | sauber | – |
 | I3 | Agent | Labor | Heim bis voll schreiben (`dd … ` bis `No space left on device`), dann löschen und erneut 1 MiB schreiben | `ENOSPC`, kein Absturz, danach wieder schreibbar | – |
 | I4 | Inhaber | Hand | Strom ziehen während `dd … conv=fsync` läuft; neu starten; danach I2 | Datei ganz oder gar nicht; `e2fsck` sauber | – |
 | I5 | Person | Hand | USB-Sticks FAT32, exFAT, NTFS: einhängen, kopieren, auswerfen, wieder einstecken | Lesen geht; Auswerfen/Einhängen zur Laufzeit fehlt – bekannt | 9.9d, 9.10d, 11.6 |
@@ -256,8 +256,8 @@ löscht.
 | K1 | Agent | Labor+ | in `pruefung.sh`: `WLAN_KENNWORT=… wlan-beitreten /run/ultar/bus/desktop.sock Code-Craft-tech`; danach `cat /sys/kernel/ultar/wlan /sys/class/net/wlan0/ultar_ipv4` | `state connected`, `mode 802.11ac` 80 MHz (5 GHz), im Verlauf `power: always awake`; `address=192.168.100.…/24` | 4.3a, 4.3c |
 | K2 | Agent | Labor | als 851: `cat /sys/class/net/wlan0/ultar_ipv4` (vorher), auf G2 `ip route get <ULTAR>`, `tcpdump -eni <if> arp`, `ip neigh flush dev <if>`, `arping -c 3 -I <if> <ULTAR>`, `ssh -o ConnectTimeout=10 -p 2222 <ULTAR> true`; danach erneut lesen | Deutung nach `integration/wlan.md` „Datenpfad am Gerät“ Schritt 3; Ziel: `arp_requests_for_me` +3, `arp_replies_sent` +3, `tcpdump` zeigt `Reply <ULTAR> is-at …`, ssh über WLAN verbindet | 4.3l |
 | K3 | Agent | Labor | Download 1 GiB und Senden 256 MiB wie J3, diesmal über `wlan0` (Ziel-Adresse von G2 im WLAN) | MB/s notiert (zuletzt 9,1/9,0 MB/s, Grenze der Strecke) | 8.3 |
-| K4 | Agent | Labor+ | in `pruefung.sh` als root: `ping -c 20 192.168.100.1`; `ping -c 20 1.1.1.1` | 0 % Verlust | 4.3j |
-| K5 | Agent | Labor | `cat /sys/kernel/ultar/wlan` nach K3 | `inflight` klein, `tx refused` steigt nicht mit `tx queue full`, `aggregated` > 0, `bad index 0`, `rx sessions ≥ 1 accepted ≥ 1`, `replayed` ~0 | 4.3d |
+| K4 | Agent | Labor+ | in `pruefung.sh` als root, frühestens 30 s nach dem Beitritt (K1): `ping -c 20 192.168.100.1`; `ping -c 20 1.1.1.1`; `grep -E 'rx repeated|tx data' /sys/kernel/ultar/wlan` vorher und nachher | 0 % Verlust; ein verlorenes Paket direkt nach dem Beitritt zählt nicht (Anhang B wartet deshalb); Zählerzeilen im Bericht | 4.3j |
+| K5 | Agent | Labor | `cat /sys/kernel/ultar/wlan` nach K3 | `inflight` klein, `tx refused` steigt nicht mit `tx queue full`, `aggregated` > 0, `bad index 0`, `rx sessions ≥ 1 accepted ≥ 1`; Zeile `rx repeated N replayed N (group N unknown key N equal N retry N)` wörtlich: `unknown key 0`, `replayed` höchstens 0,1 % von `rx data unicast` (verworfen wird wie bei Linux: alte Paketnummer nach dem Umordnen, meist Wiederholungen des Zugangspunkts unter Last) | 4.3d |
 | K6 | Person | Hand | Einstellungen → WLAN: Netze suchen, WPA2 beitreten, WPA3-Netz beitreten (falls vorhanden), trennen | Liste erscheint; beide Beitritte | 4.3a |
 | K7 | Inhaber | Hand | 48 Beitritte nacheinander zählen (Testzugangspunkt oder Router) | Fehlversuche notiert (Ziel 0, zuletzt 4/48 vom 01.12.) | 4.3b, B4 (TS) |
 
@@ -323,7 +323,7 @@ Für Q2–Q6 ein Laborabbild mit Prüfschlüssel in `rootfs/etc/ultar/update-key
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| Q1 | Agent | Labor+ | in `pruefung.sh`: `uupdate status; uupdate history`; als 851 `cat /proc/ultar/boot_slot` | aktive Version, Slot und Kanal; passt zu `boot_slot` | 5.5b |
+| Q1 | Agent | Labor+ | in `pruefung.sh`: `uupdate status --socket /run/ultar/bus/system.sock; uupdate history --socket /run/ultar/bus/system.sock` (ohne `--socket` oder `ULTAR_BUS_SOCKET` fragt `uupdate` keinen Dienst und zeigt nur die Hilfe); als 851 `cat /proc/ultar/boot_slot` | aktive Version, Slot und Kanal; passt zu `boot_slot` | 5.5b |
 | Q2 | Person | Konsole | Bündel mit höherer Nummer auf Stick, `uupdate offline /run/ultar/media/<stick>`, Neustart | installiert in den anderen Slot, Probestart, Übernahme, neue Version aktiv | P3.3 |
 | Q3 | Person | Konsole | Bündel mit absichtlich defektem Kern (wie Bündel `c` in `ab-test.sh`) | Lader fällt nach drei Versuchen selbst auf den vorigen Slot zurück; Untergrenze nicht erhöht | P3.3 |
 | Q4 | Person | Konsole | `uupdate previous` | voriger Slot startet, nichts wird geschrieben | – |
@@ -385,7 +385,7 @@ Aus der Beelink-Prüfliste zu PR #96 (W4.1–W4.17), unverändert in der Sache.
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
-| T1 | Agent | Labor+ | in `pruefung.sh`: `ulaunch start browser`, 60 s warten; danach als 851 Kernprotokoll nach `tor`, `engine`, `entity already exists`, `signal 6` | Tor läuft, Engine verbindet; keine der drei Meldungen | 7.20 |
+| T1 | Agent | Labor+ | in `pruefung.sh`: `ulaunch start browser`, 60 s warten, dann `ulog query --service app-browser --limit 200` (die Ausgaben der App stehen im Log unter `app-browser`, nicht im Kernprotokoll); als 851 Kernprotokoll nach `entity already exists`, `signal 6` | in der Abfrage `ultar-tor: bootstrapped` und `ultar-web: full engine started` (seit HW-4; `reader engine started` heißt: ohne volle Engine); kein `bootstrap failed`, keine der zwei Kernmeldungen | 7.20 |
 | T2 | Person | Release | HTTPS-Seite mit der Servo-Engine, Download, „Im Ordner zeigen“, Verlauf löschen | Seite lädt; „Im Ordner zeigen“ wirkungslos – bekannt | 7.20 |
 | T3 | Person | Release | Browser ohne Engine-Bündel starten | Leser- oder Offline-Engine statt Absturz | – |
 
@@ -553,16 +553,19 @@ H=/data/ultar/entwickler-heim
 i=0; while [ ! -S /run/ultar/bus/desktop.sock ] && [ $i -lt 60 ]; do sleep 2; i=$((i+1)); done
 echo "== G8"; K=/data/ultar/log-key/chain.key
 ulog head /data/ultar/log --key-fd 3 3<"$K"; ulog verify /data/ultar/log --key-fd 3 3<"$K"
-echo "== G9"; ultar-ctl status
-echo "== Q1"; uupdate status; uupdate history
+ls -ln /data/ultar/log /data/ultar/log-key; ulog query --service logd --limit 200
+echo "== G9"; uinit status
+B=/run/ultar/bus/system.sock
+echo "== Q1"; uupdate status --socket "$B"; uupdate history --socket "$B"
 echo "== R1"; ulaunch list
 for a in settings files store phone editor pdf doc sheet terminal remote camera images media disks browser; do
   echo "== R1 $a"; ulaunch start "$a"; sleep 5; ulaunch stop "$a"
 done
-echo "== T1"; ulaunch start browser; sleep 60
+echo "== T1"; ulaunch start browser; sleep 60; ulog query --service app-browser --limit 200
 echo "== K1"; WLAN_KENNWORT="$(cat "$H/wlan.key")" "$H/wlan-beitreten" /run/ultar/bus/desktop.sock Code-Craft-tech
 rm -f "$H/wlan.key"; sleep 10; cat /sys/kernel/ultar/wlan /sys/class/net/wlan0/ultar_ipv4
-echo "== K4"; ping -c 20 192.168.100.1; ping -c 20 1.1.1.1
+echo "== K4"; sleep 30; grep -E 'rx repeated|tx data' /sys/kernel/ultar/wlan
+ping -c 20 192.168.100.1; ping -c 20 1.1.1.1; grep -E 'rx repeated|tx data' /sys/kernel/ultar/wlan
 echo "== S6/S14"; ls -ln /data/ultar/docsign /data/ultar/print
 echo "== Ende"; date
 ```

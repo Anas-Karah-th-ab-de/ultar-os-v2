@@ -20,7 +20,7 @@
 //! anchor shows as well. An anchor older than the oldest record is only named (retention).
 
 use crate::chain::{links_equal, Chain, Link};
-use crate::segment::{parse_segment_name, scan, Damage, Scan};
+use crate::segment::{parse_segment_name, scan, Damage, Scan, HEADER_LEN};
 use crate::storage::Storage;
 use crate::store::{head_of, HEAD_NAME};
 
@@ -40,6 +40,14 @@ pub enum Problem {
         damage: Damage,
         /// Byte offset in the file.
         offset: usize,
+    },
+    /// The segment's first record is linked without a key while the log is checked with
+    /// one: written before the device key existed (OFFEN-PLAN 7.8; the service then logs
+    /// `log.chain_key_created`), or by someone who does not hold the key. Still a problem: an
+    /// unkeyed segment proves nothing (HW-3 G8 told it apart from damage only by hand).
+    Unkeyed {
+        /// File name.
+        name: String,
     },
     /// The file name and the header disagree about the first position.
     WrongName {
@@ -96,6 +104,7 @@ impl Problem {
         match self {
             Self::Unreadable { .. } => "unreadable",
             Self::Segment { .. } => "segment_damaged",
+            Self::Unkeyed { .. } => "unkeyed_segment",
             Self::WrongName { .. } => "wrong_name",
             Self::BrokenChain { .. } => "broken_chain",
             Self::Overlap { .. } => "overlap",
@@ -233,6 +242,11 @@ fn check_segment(
     match result.damage {
         None => {}
         Some((Damage::TornTail, _)) if is_last => report.torn_tail = true,
+        Some((Damage::BadLink, HEADER_LEN)) if unkeyed(walk.chain, data) => {
+            report.problems.push(Problem::Unkeyed {
+                name: name.to_owned(),
+            });
+        }
         Some((damage, offset)) => report.problems.push(Problem::Segment {
             name: name.to_owned(),
             damage,
@@ -244,6 +258,12 @@ fn check_segment(
     let clean = result.damage.is_none() || (is_last && report.torn_tail);
     let last = result.last_seq().unwrap_or(header.base_seq.wrapping_sub(1));
     walk.previous = clean.then_some((result.last_link, last));
+}
+
+/// Whether a segment whose first link fails under the keyed `chain` holds records linked
+/// without a key.
+fn unkeyed(chain: &Chain, data: &[u8]) -> bool {
+    chain.is_keyed() && !scan(&Chain::unkeyed(), data).records.is_empty()
 }
 
 fn check_head(storage: &dyn Storage, chain: &Chain, walk: &Walk<'_>, report: &mut Report) {

@@ -884,6 +884,22 @@ impl Ext4 {
         done
     }
 
+    /// Sets (`used`) or clears the bits of blocks `b..end` that lie in group `g` (groups of `bpg`
+    /// blocks from block `first`) in its bitmap `bm`; the next block and the bits that changed.
+    fn flip_bits(bm: &mut [u8], mut b: u64, end: u64, (first, bpg, g): (u64, u64, u64), used: bool) -> (u64, u64) {
+        let mut changed = 0;
+        while b < end && (b - first) / bpg == g {
+            let i = (b - first) % bpg;
+            let (byte, bit) = ((i / 8) as usize, 1u8 << (i % 8));
+            if (bm[byte] & bit != 0) != used {
+                bm[byte] ^= bit;
+                changed += 1;
+            }
+            b += 1;
+        }
+        (b, changed)
+    }
+
     /// Clears (`used` false: frees) or sets (`used` true) the bits of `runs` in the block bitmaps,
     /// with the free counts of the groups and the superblock.
     fn set_runs(&self, runs: &[(u64, u64)], used: bool) -> WResult<()> {
@@ -910,19 +926,9 @@ impl Ext4 {
                 } else {
                     self.block(bmb)?
                 };
-                let (mut k, mut t) = (0, 0);
-                while b < end && (b - first) / bpg == g {
-                    let i = (b - first) % bpg;
-                    let set = bm[(i / 8) as usize] & (1 << (i % 8)) != 0;
-                    if used && !set {
-                        bm[(i / 8) as usize] |= 1 << (i % 8);
-                        t += 1;
-                    } else if !used && set {
-                        bm[(i / 8) as usize] &= !(1 << (i % 8));
-                        k += 1;
-                    }
-                    b += 1;
-                }
+                let (next, n) = Self::flip_bits(&mut bm, b, end, (first, bpg, g), used);
+                b = next;
+                let (k, t) = if used { (0, n) } else { (n, 0) };
                 self.put_block(bmb, &bm)?;
                 let nf = (Self::gd_field(&dblk, o, 12, 0x2C, wide, 16) + k).saturating_sub(t);
                 taken_all += t;

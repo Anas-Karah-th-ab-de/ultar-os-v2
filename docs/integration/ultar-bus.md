@@ -1,6 +1,6 @@
 # ultar-bus – the system bus (library, contracts, broker)
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (`launcher.file_receive` with its folder; the rest against 4eee87dd) · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
+Status: 2026-12-11 · checked against `main` 1b79a82d (`launcher.file_receive` with its folder; the rest against 4eee87dd; broker budget 4096 descriptors: `main` 8d7b36cb + branch `claude/project-thread-masay7`, QEMU `dienste-e2e.sh` 2026-12-11) · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
 
 ## Purpose
 
@@ -197,6 +197,11 @@ after 24 hours).
 ### Limits
 
 - Events cannot carry descriptors (each subscriber would need its own).
+- The broker's own limits (`budget.rs`): 4096 open files, 1024 threads (`bus.toml`: `pids.max` 640). The sum of
+  all sockets' connection bounds plus the reserve 32 must fit before the broker starts; until 2026-12-11 the limit
+  was 1024 – the shipped 42 sockets used 929, and the services test's six more gave `descriptors 1055 > 1024`, so the
+  broker stopped in a loop and `system.admin` was missing (device report HW-3 C8). A host test now demands room for
+  eight more sockets of four connections.
 - The descriptor budget of `ultar-busd` (`budget.rs`, reserve 32) does not count descriptors on their way
   (at most 16 per connection that is being sent some). At the limit the kernel cuts the surplus and the
   sender's connection ends – closed, not leaked.
@@ -244,6 +249,7 @@ publish/subscribe 165–180 k messages/s (64-byte payload, one subscriber).
   `recvmsg`.
 - 2026-12-05: `launcher.pick` for `app.doc`, `app.sheet`, `app.pdf`; `launcher.save_begin`; apps prove a file by
   descriptor (`launcher.file_offer`).
+- 2026-12-11: broker budget 1024 → 4096 descriptors, `pids.max` 480 → 640 (HW-3 C8).
 - 2026-12-10: `app.pdf` may save (`launcher.save_begin`, `save_end`, `file_discard`) – its changes go into a new file the
   person chose; `app.terminal` calls `launcher.resolve`/`launcher.start`; the camera `launcher.start`; `ultar-calld`
   reads the setting `notifications.do_not_disturb` and plays `audio.ring`.
