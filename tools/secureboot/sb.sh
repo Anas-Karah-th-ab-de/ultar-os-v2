@@ -100,6 +100,8 @@ key() {
     # sbsign only names the engine; uninitialised it crashes in RSA_sign (sbsigntool 0.9.4, libp11 0.4.12): an
     # openssl configuration that loads and initialises it with the token's module
     [ -n "${SB_PKCS11_MODULE:-}" ] && [ -r "$SB_PKCS11_MODULE" ] || die "PKCS#11: set SB_PKCS11_MODULE to the token's module"
+    # OpenSSL 4 has no engines (and no `version -e`): say that instead of asking for the engine's package
+    openssl version -e >/dev/null 2>&1 || die "PKCS#11: this $(openssl version 2>/dev/null | cut -d' ' -f1-2) has no engines; a token signs through the engine pkcs11 of OpenSSL 3"
     local edir; edir=$(openssl version -e | sed -n 's/^ENGINESDIR: "\(.*\)"$/\1/p')
     [ -r "$edir/pkcs11.so" ] || die "PKCS#11: engine missing (apt install libengine-pkcs11-openssl)"
     private

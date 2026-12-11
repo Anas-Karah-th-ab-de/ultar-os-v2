@@ -124,7 +124,18 @@ has "after=data" || bad "... trailer behind the image"
 
 # 5) the db key on a PKCS#11 token (SoftHSM stands in for a smartcard)
 SOFTHSM=/usr/lib/softhsm/libsofthsm2.so
-if command -v softhsm2-util >/dev/null && command -v pkcs11-tool >/dev/null && [ -r "$SOFTHSM" ]; then
+# an openssl without engines (OpenSSL 4, Ubuntu 26.10; device check HW-5f70e717 C1) cannot use the token: the
+# script says so and refuses. Checked on every computer with an openssl in front that answers as that one does.
+mkdir -p "$T/ohne-engine"
+printf '%s\n' '#!/bin/sh' 'if [ "$1 $2" = "version -e" ]; then echo "version: Unknown option: -e" >&2; exit 1; fi' \
+  "exec $(command -v openssl) \"\$@\"" >"$T/ohne-engine/openssl"
+chmod 0755 "$T/ohne-engine/openssl"
+expect 1 "PKCS#11 token: refused with its reason where openssl has no engines" env -u SB_PASS_FILE PATH="$T/ohne-engine:$PATH" \
+  SB_PKCS11_MODULE="$SOFTHSM" SB_DB_KEY="pkcs11:token=ultar-sb;object=db" bash -c ". '$LIB'; sb_open"
+has "has no engines" || bad "... the reason is named"
+if ! openssl version -e >/dev/null 2>&1; then
+  echo "skip  PKCS#11 token (this openssl has no engines: the token path needs OpenSSL 3)"
+elif command -v softhsm2-util >/dev/null && command -v pkcs11-tool >/dev/null && [ -r "$SOFTHSM" ]; then
   mkdir -p "$T/hsm"; printf 'directories.tokendir = %s\nobjectstore.backend = file\n' "$T/hsm" >"$T/softhsm.conf"
   export SOFTHSM2_CONF=$T/softhsm.conf
   softhsm2-util --init-token --free --label ultar-sb --pin 246810 --so-pin 13579135 >/dev/null

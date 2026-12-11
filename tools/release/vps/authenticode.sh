@@ -16,7 +16,8 @@
 #   SB_DB_KEY    default /var/lib/ultar-sign/sb/db.key: a PEM key ENCRYPTED with a passphrase (an unencrypted key is
 #                refused, B-11), or a PKCS#11 URI "pkcs11:…" (smartcard or HSM token through the openssl engine
 #                pkcs11 of libengine-pkcs11-openssl; SB_PKCS11_MODULE names the token's PKCS#11 module, e.g.
-#                /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so; the PIN in the URI as pin-source=file:… or asked)
+#                /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so; the PIN in the URI as pin-source=file:… or asked).
+#                Needs OpenSSL 3: OpenSSL 4 removed engines, a token key is refused there with that reason
 #   SB_DB_CERT   default /var/lib/ultar-sign/sb/db.crt: its certificate, the one enrolled as db on the devices; a
 #                laboratory or development certificate (tools/secureboot/sb.sh lab-keys) is refused
 #   passphrase:  SB_PASS_FILE, else $CREDENTIALS_DIRECTORY/ultar-sb-db-pass (systemd credential of the portal's agent),
@@ -45,6 +46,9 @@ sb_open() {
   case "$SB_KEY_IN" in
   pkcs11:*)
     SB_ENGINE=pkcs11; SB_KEY=$SB_KEY_IN
+    # OpenSSL 4 has no engines any more (`openssl version -e` is gone with them; Ubuntu 26.10, device check
+    # HW-5f70e717 C1): say so, the hint below would send the reader to a package that cannot help there
+    openssl version -e >/dev/null 2>&1 || { sb_close; sb_fail "PKCS#11: this $(openssl version 2>/dev/null | cut -d' ' -f1-2) has no engines; a token signs through the engine pkcs11 of OpenSSL 3 (sign on the release server)"; }
     sb_engine_conf "$SB_DIR" || { sb_close; sb_fail "PKCS#11: set SB_PKCS11_MODULE to the token's module (and install libengine-pkcs11-openssl)"; }
     ;;
   *)
