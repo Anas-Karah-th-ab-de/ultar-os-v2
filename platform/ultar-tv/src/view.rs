@@ -214,7 +214,7 @@ mod tests {
         for lang in [Lang::Ar, Lang::En, Lang::De] {
             let mut ui = ui(lang);
             let nodes = build(&mut ui, &home, &status()).unwrap();
-            assert_eq!(nodes.len(), 6);
+            assert_eq!(nodes.len(), 7, "YouTube, five apps, x.app");
             assert_eq!(ui.focused(), Some(nodes[4]), "{lang:?}");
         }
     }

@@ -233,12 +233,12 @@ mod tests {
         assert!(without.iter().all(|t| !t.pairs()));
         let with = with_pairing(tiles_for(&listed), true);
         let apps: Vec<&str> = with.iter().map(|t| t.app.as_str()).collect();
-        assert_eq!(apps, ["browser", "settings", PAIR_TILE, "x.game"]);
-        assert_eq!(with[2].name_key(), "tv.pair.tile");
-        assert_eq!(with[0].name_key(), "tv.app.browser");
+        assert_eq!(apps, [YOUTUBE_TILE, "browser", "settings", PAIR_TILE, "x.game"]);
+        assert_eq!(with[3].name_key(), "tv.pair.tile");
+        assert_eq!(with[1].name_key(), "tv.app.browser");
         // the focus stays on its app when the tile comes
         let mut home = Home::new(without, 4);
-        home.focus = 2;
+        home.focus = 3;
         home.set_tiles(with);
         assert_eq!(home.focused().map(|t| t.app.as_str()), Some("x.game"));
     }
@@ -285,14 +285,17 @@ mod tests {
         ]
         .map(String::from);
         let apps: Vec<String> = tiles_for(&listed).into_iter().map(|t| t.app).collect();
-        assert_eq!(apps, ["browser", "media", "settings", "aa.app", "zeta.app"]);
+        assert_eq!(
+            apps,
+            [YOUTUBE_TILE, "browser", "media", "settings", "aa.app", "zeta.app"]
+        );
         assert!(tiles_for(&[]).is_empty());
     }
 
     #[test]
     fn new_tiles_keep_the_focus_on_the_same_app() {
         let mut h = Home::new(tiles_for(&["browser".into(), "files".into()]), 4);
-        h.focus = 1;
+        h.focus = 2;
         h.set_tiles(tiles_for(&[
             "media".into(),
             "browser".into(),
