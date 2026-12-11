@@ -224,12 +224,19 @@ if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv
     ./busybox mount -t functionfs adb ../../dev/usb-ffs/adb
     # only an enabled gadget may be disabled: "0" on a disabled one oopses this kernel (usb_remove_function from
     # acm_function_unbind_config, box log 11.12.2026) and kills the writer
+    # the OTG port to device mode (RK usb20_otg: 0 auto, 1 host, 2 device); Ultar logged "currently in Host mode"
+    for m in ../../sys/bus/platform/drivers/usb20_otg/force_usb_mode ../../sys/devices/*usb*/force_usb_mode; do
+      [ -w "$m" ] && echo 2 > "$m"
+    done
+    ./busybox ls ../../sys/bus/platform/drivers/ >&2
     [ "$(./busybox cat $G/enable)" = 1 ] && echo 0 > $G/enable
     echo 2207 > $G/idVendor; echo 0006 > $G/idProduct
     echo adb > $G/f_ffs/aliases; echo adb > $G/functions
     echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
     ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
     ./busybox sleep 2; echo 1 > $G/enable
+    ./busybox sleep 3; ./busybox cat $G/state $G/functions $G/enable >&2; ./busybox ls -l ../../dev/usb-ffs/adb >&2
+    ./busybox dmesg | ./busybox tail -30 >&2
     echo "$(./busybox cat ../../proc/uptime) adb bridge up" >> boot.log' >/dev/null 2>&1 &)
 else
   chmod 755 /newroot/android/ultar-tv/rootsh
