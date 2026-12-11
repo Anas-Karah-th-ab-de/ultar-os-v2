@@ -27,6 +27,41 @@ impl CallPort for NoPort {
     fn log(&mut self, _m: bool) -> Result<Vec<LogEntry>, PortError> {
         Ok(Vec::new())
     }
+    /// The phone's settings (behind the gear since APP-3) open with what a call service keeps.
+    fn ring_settings(
+        &mut self,
+    ) -> Result<(ultar_bus::messages::call::PhonePrefs, Vec<String>), PortError> {
+        Ok((Default::default(), Vec::new()))
+    }
+}
+
+/// Presses and releases the primary button on the node of `click`, then lets the window run.
+fn press(win: &mut PhoneWindow<NoPort>, click: ultar_phone::Click) {
+    let node = win
+        .app()
+        .clicks()
+        .iter()
+        .find(|(_, c)| *c == click)
+        .unwrap_or_else(|| panic!("{click:?} is shown"))
+        .0;
+    win.app().ui().layout();
+    let pos = win.app().ui().rect(node).unwrap().center();
+    for event in [
+        ultar_ui::event::Event::PointerDown {
+            pos,
+            button: ultar_ui::event::PointerButton::Primary,
+        },
+        ultar_ui::event::Event::PointerUp {
+            pos,
+            button: ultar_ui::event::PointerButton::Primary,
+        },
+    ] {
+        win.app().handle(event).unwrap();
+    }
+    assert_eq!(
+        win.step(Duration::from_millis(5), 0).unwrap(),
+        Step::Running
+    );
 }
 
 /// What the compositor shows: (window has a compositor title bar, call screens in the scene).
@@ -162,8 +197,9 @@ fn client_header_and_no_call_screen() {
     worker.join().unwrap();
 }
 
-/// Settings through the launcher (`launcher.start` v2 with `settings://apps/org.ultar.phone`):
-/// a fake launcher on a bus answers; without a launcher the app says it could not open them.
+/// Settings through the launcher (`launcher.start` v2 with `settings://apps/org.ultar.phone`),
+/// from the button "App rights" of the phone's settings behind the gear: a fake launcher on a
+/// bus answers; without a launcher the app says it could not open them.
 #[test]
 fn settings_open_through_the_launcher() {
     use ultar_bus::{Broker, ClientOptions, FixedIdentity, Identity, Policy};
@@ -185,31 +221,9 @@ fn settings_open_through_the_launcher() {
     let mut win = PhoneWindow::open(client, app, host, "phone")
         .unwrap()
         .with_launcher(bus);
-    let gear = win
-        .app()
-        .clicks()
-        .iter()
-        .find(|(_, c)| *c == ultar_phone::Click::Settings)
-        .unwrap()
-        .0;
-    win.app().ui().layout();
-    let pos = win.app().ui().rect(gear).unwrap().center();
-    win.app()
-        .handle(ultar_ui::event::Event::PointerDown {
-            pos,
-            button: ultar_ui::event::PointerButton::Primary,
-        })
-        .unwrap();
-    win.app()
-        .handle(ultar_ui::event::Event::PointerUp {
-            pos,
-            button: ultar_ui::event::PointerButton::Primary,
-        })
-        .unwrap();
-    assert_eq!(
-        win.step(Duration::from_millis(5), 0).unwrap(),
-        Step::Running
-    );
+    // The gear opens the phone's own settings; their button "App rights" opens Settings.
+    press(&mut win, ultar_phone::Click::Settings);
+    press(&mut win, ultar_phone::Click::AppRights);
     let start = seen.recv_timeout(Duration::from_secs(20)).unwrap();
     // The phone asks for the Settings manifest id with its own page (R2-4).
     assert_eq!(start.app, ultar_phone::launch::SETTINGS_APP);

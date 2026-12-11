@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12. – CI ausstehend); Gerät (05.12.2026, Stand vor 5.1)
+Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK` – CI des Fix-PR ausstehend); Gerät (05.12.2026, Stand vor 5.1)
 
 ## Zweck
 
@@ -142,8 +142,12 @@ QEMU mit dem Ultar-Kern, frischer Test-Schlüssel: erreichbar; Befehl + `uname` 
 kommt an; scp 1 MiB hin und zurück (sha256 gleich); sftp `ls`; fremder Schlüssel abgewiesen;
 Kennwort abgewiesen; 3 Sitzungen nacheinander und 2 gleichzeitig; Hochladen hält mit dem Herunterladen
 Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit. Grün auf .12 und .8.
-Seit 04.12.2026 dazu: Sitzung und Dienst sind root mit allen Rechten (`UltarRights: 1ffff`, `/proc/ultar/rechte`);
-ein Abbild mit Programm und Schlüssel, aber **ohne Schalter** (`ENTWICKLER_SCHALTER=ohne`) startet den Dienst
+Seit 10.12.2026 (Behebungsplan 5.1) dazu: eine Sitzung ist 851 ohne Kern-Rechte (`UltarRights 00000`, `id -u` 851),
+der Dienst root nur mit `308`, Port 2222 nur für uid 0; die Schlüsselliste ist aus einer Sitzung weder lesbar noch
+änderbar (Ordner, Abbild-Liste, `ultar-sshd schluessel`, sftp put). scp schreibt als 851 nach `/tmp`: der Kern
+führt `/tmp` immer mit `1777` (`perm::standard_dirs`), auch wenn die Platte ein mit `mkdir` angelegtes `0755`-`/tmp`
+hat – vorher übernahm er dessen Modus, und scp bekam „Permission denied“ (Kern-Job nach dem Merge von 5.1).
+Ein Abbild mit Programm und Schlüssel, aber **ohne Schalter** (`ENTWICKLER_SCHALTER=ohne`) startet den Dienst
 nicht und antwortet auf Port 2222 nicht; ein Abbild, das wie ein Gerät eingeschaltet ist
 (`ENTWICKLER_SCHALTER=daten`: `/data/ultar/entwickler/an`, Schlüssel in `authorized_keys`), ist erreichbar.
 `installer-e2e.sh`: der Schlüssel wird im Installer getippt, der erste Start der installierten Platte meldet

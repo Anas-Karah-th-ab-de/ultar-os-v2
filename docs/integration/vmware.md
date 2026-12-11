@@ -223,6 +223,11 @@ with no place in the bar or the grid step (`editor`, `pdf`, `doc`, `sheet`, `ter
 search field), Super+Space to the Latin layout, the app's launcher id typed, Enter opens the first hit (apps come
 first, their id counts, `platform/ultar-desktop/src/model/search.rs`); its window must appear and the start surface
 be gone, then it is closed. One pass is enough: the way is the same on every screen. The other runs skip it.
+A window counts here from 5 % of the work area changed (not 15 %): an empty window of the dark theme has the
+desktop's ground as its body (PDF reader without a document, remote without a device), only frame, tools and
+text differ – 10–13 % at 1280x800 in CI run 48660376716, where the step failed on that. Nothing opened differs by
+about 0, the start surface by about half. Before closing, Escape gives an open system question its safe answer
+(the camera asks for its permission; keys go to the question and it blocks every later click).
 Run `bt` (as `usb` with a 1024x768 firmware screen and `BT_USB=1`: the scripted USB Bluetooth controller
 `tools/kern-test/bt-usb.py` behind `usb-redir` on the xHCI, as a controller passed through to the machine) goes
 from the unlock and the start menu to Settings › Bluetooth: the search switch is found on the screen and clicked,
