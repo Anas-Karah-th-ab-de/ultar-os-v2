@@ -9,11 +9,13 @@ mod data_keys;
 mod gesture;
 mod keys;
 mod pointer;
+mod remote;
 mod scroll_input;
 mod selection;
 
 pub(crate) use gesture::{Gestures, Grab, Hold};
 pub(crate) use keys::{next_match, starts_with};
+pub(crate) use remote::Remote;
 
 use crate::geom::Point;
 use crate::ui::{NodeId, Pointer, Ui};

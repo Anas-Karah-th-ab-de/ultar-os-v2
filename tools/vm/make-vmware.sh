@@ -309,6 +309,10 @@ if [ -n "${TV:-}" ]; then
   for s in compositor osk; do
     grep -q '^    "--dpad",$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: --dpad"
   done
+  # every app is operated with the remote control (ULTAR_INPUT=remote from the launcher: Up and Down always
+  # move the focus, Left and Right set a slider or go to the stop beside, a text field waits for OK)
+  sed -i 's|^max_running = 32$|&\ninput = "remote"|' "$R/etc/ultar/launcher.toml"
+  grep -q '^input = "remote"$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: input"
   # the other devices of the person see the box as a television
   sed -i 's|^    "--bus", "/run/ultar/bus/mesh.sock",$|&\n    "--kind", "tv",|' "$R/etc/ultar/services/mesh.toml"
   grep -q '^    "--kind", "tv",$' "$R/etc/ultar/services/mesh.toml" || fail "mesh.toml: --kind"

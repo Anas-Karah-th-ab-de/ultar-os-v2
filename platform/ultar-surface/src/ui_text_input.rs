@@ -10,9 +10,10 @@ pub const TEXT: u8 = 0;
 /// Kind code of a password field (no suggestions, no learning).
 pub const PASSWORD: u8 = 2;
 
-/// The kind of the focused text field, `None` when the focus is not in one.
+/// The kind of the focused text field, `None` when the focus is not in one – or when a
+/// remote control only passes it (`Ui::text_parked`: no on-screen keyboard until OK).
 pub fn focused(ui: &Ui) -> Option<u8> {
-    let id = ui.focused()?;
+    let id = ui.focused().filter(|_| !ui.text_parked())?;
     match ui.widget(id)? {
         Widget::TextField(field) if field.is_password() => Some(PASSWORD),
         Widget::TextField(_) => Some(TEXT),

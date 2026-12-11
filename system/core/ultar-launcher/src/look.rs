@@ -2,7 +2,8 @@
 //! `ultar-look`: the theme in effect, accent colour, text size, theme pack): the launcher
 //! reads it at start and follows `settings.changed` ([`crate::follow`]), and hands it to each
 //! app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`,
-//! `ULTAR_DATE_ORDER` and `ULTAR_THEME_PACK`. An app started after the person changed the
+//! `ULTAR_DATE_ORDER` and `ULTAR_THEME_PACK`; on a TV box (`input = "remote"` in the
+//! configuration) also `ULTAR_INPUT=remote`. An app started after the person changed the
 //! language or the theme opens in it – nothing waits for a new start of the system. The theme
 //! is the one in effect (`auto` is resolved by the settings service), never the choice. Only
 //! known words and numbers in range pass; anything else keeps the schema's default (the value
@@ -54,6 +55,8 @@ pub struct Look {
     date_order: Option<&'static str>,
     /// Theme, accent, text size and pack, once the settings service told one of them.
     look: Option<ultar_look::Look>,
+    /// The keys come from a remote control (`input = "remote"` of the configuration).
+    remote: bool,
 }
 
 fn known(list: &'static [&'static str], word: &str) -> Option<&'static str> {
@@ -61,6 +64,14 @@ fn known(list: &'static [&'static str], word: &str) -> Option<&'static str> {
 }
 
 impl Look {
+    /// The look of a device whose keys come from a remote control (`remote`) or a keyboard.
+    pub fn for_input(remote: bool) -> Look {
+        Look {
+            remote,
+            ..Look::default()
+        }
+    }
+
     /// Takes a changed setting; `true` when it was one of [`KEYS`].
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         match (key, value) {
@@ -94,6 +105,9 @@ impl Look {
         if let Some(order) = self.date_order {
             push("ULTAR_DATE_ORDER", order);
         }
+        if self.remote {
+            push("ULTAR_INPUT", "remote");
+        }
         env
     }
 }
@@ -101,6 +115,14 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remote_control_is_told_to_every_app() {
+        assert!(Look::default().env().is_empty());
+        let env = Look::for_input(true).env();
+        assert_eq!(env, [("ULTAR_INPUT".to_owned(), "remote".to_owned())]);
+        assert!(Look::for_input(false).env().is_empty());
+    }
 
     #[test]
     fn only_known_values_reach_an_app() {

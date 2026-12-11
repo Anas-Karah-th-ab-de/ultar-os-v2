@@ -24,6 +24,7 @@ Bluetooth, Mobilfunk.
 | Bildschirmtastatur | `ultar-osk --dpad` (`platform/ultar-desktop`, `osk/dpad.rs`), Dienst `osk.toml` | einzige Tastatur der Fernbedienung: Fokusring über die Tasten, OK tippt |
 | Compositor | `platform/ultar-compositor` (`state/shell.rs`, `state/keys.rs`), `--dpad` | Home-Taste (172) geht als `ShellKey` an die Hülle, nie an eine App; Pfeile und OK gehen an die gezeigte Bildschirmtastatur |
 | Toolkit | `ultar-surface` (`ui.rs`), `ultar-shell-host`, `ultar-ui` (`focus_with_ring`) | Zurück (158) liest das Toolkit als Escape; die Hülle fängt Pfeile und OK vor dem Toolkit ab |
+| Apps mit der Fernbedienung | `ultar-ui` (`event/remote.rs`, `Ui::set_remote`), `ultar-surface` (`UiWindow::new`), `ultar-launcher` (`input = "remote"` in `launcher.toml`, `ULTAR_INPUT=remote` für jede App) | Auf/Ab führen immer weiter, Links/Rechts bedienen oder gehen zum Halt daneben, ein Textfeld wartet auf OK |
 | Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link |
 | Verbund | `platform/ultar-tv` (`pairing.rs`, `view.rs`), `ultar-mesh` mit `--kind tv`, `ultar-bus` (`PairJoin::link`) | Kachel „Geräte verbinden“: QR-Code und sechsstelliger Code; Leser sind `apps/ultar-camera` und `apps/ultar-settings` |
 | Sitzung | `tools/vm/make-vmware.sh` (`TV=1`) | kein `ultar-lock`, Compositor ohne `--start-locked-in`: die Sitzung ist vom Start an offen |
@@ -92,6 +93,24 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   gehen zur Taste der nächsten Reihe, die quer am nächsten liegt (die breite Leertaste ist von jeder Taste darüber
   erreichbar), Links/Rechts folgen dem Bildschirm (Arabisch von rechts). OK tippt die Taste unter dem Fokusring,
   ihre Eingabetaste schickt das Feld ab. Ohne `--dpad` behalten Felder ihre Pfeiltasten.
+- **Apps mit der Fernbedienung:** das TV-Abbild schreibt `input = "remote"` in `launcher.toml`; der Starter gibt
+  jeder App `ULTAR_INPUT=remote` mit, und jedes App-Fenster (`UiWindow::new`) schaltet damit im Toolkit den
+  Fernbedienungsmodus ein (`Ui::set_remote`). Ohne ihn blieb die Fernbedienung in jeder App hängen: der erste
+  Druck auf Ab landete in den Einstellungen auf dem Rollbereich der Seitenleiste und rollte sie zeilenweise, ein
+  Schieberegler, eine Auswahlgruppe und das Suchfeld behielten die Pfeile, ein Kästchen ließ sich ohne Leertaste
+  nicht ankreuzen. Im Modus gilt: Auf/Ab gehen immer zum nächsten Halt (Schieberegler, Auswahlgruppe und
+  Anordnung geben sie ab; Tabelle, Baum und Monatsraster an ihrem Rand; ein Rollbereich mit eigenen Halten ist
+  kein Halt, der Fokus rollt ihn; ein reiner Lesetext bleibt Halt und wird mit Auf/Ab gerollt). Links/Rechts
+  bedienen das Element (Regler, Auswahl, Reiter, Baum); wo es sie nicht braucht, gehen sie zum nächsten Halt auf
+  dieser Seite – von der Liste in die Seite daneben, eine Knopfreihe entlang. Ein Textfeld, das mit den Pfeilen
+  erreicht wird, ist nur überfahren: es meldet dem Compositor kein Textfeld, die Bildschirmtastatur bleibt weg.
+  OK beginnt das Tippen (die Tastatur zeigt sich und bekommt die Pfeile), Zurück oder die Eingabetaste der
+  Tastatur beenden es, das Getippte bleibt. Setzt die App selbst den Fokus in ein Feld (ein Dialog) oder klickt
+  jemand hinein, wird sofort getippt. OK kreuzt ein Kästchen an. Ohne `ULTAR_INPUT` (jedes andere Abbild) gelten
+  die Tasten einer Tastatur unverändert. Den Modus bekommen Einstellungen, Dateien, Medien, Bilder und Terminal
+  (alle über `UiWindow`); der Browser öffnet sein Fenster selbst und kennt ihn nicht – dort gilt weiter `--dpad`
+  der Reader-Engine. Grenzen: Auf/Ab folgen der logischen Reihenfolge, nicht der Lage – in einem Raster geht Ab
+  zum nächsten Element der Reihe; die Zeichenfläche des Terminals kennt den Modus nicht.
 - **Eine Person, kein Sperrbildschirm:** das TV-Abbild enthält `ultar-lock` nicht, der Dienst `tv` wartet nicht
   auf `lock`, und der Compositor startet ohne `--start-locked-in`. Ohne Sperrbildschirm-Client lehnt der Compositor
   jede spätere Sperre ab. Der Baum hat kein Konto; Einstellungen und App-Daten liegen im Gerät, nicht je Person.
@@ -150,6 +169,24 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   `ultar-camera` zusammen 261 grün. ARMv7 unter `qemu-arm`: `ultar-tv` (16), `ultar-bus` mesh (11), `ultar-ui`
   QR (1); `ultar-tv` und `ultar-mesh` als Release gebaut. Die Kopplungsseite wurde als Bild angesehen (Deutsch und
   Arabisch, 1280×720).
+- Apps mit der Fernbedienung, Host: `ultar-ui --test remote` (9, darunter
+  `down_and_up_pass_every_stop_once_and_no_widget_holds_them`,
+  `a_text_field_is_passed_until_ok_and_left_with_back`,
+  `a_scroll_container_with_stops_is_no_stop_and_a_text_to_read_is_scrolled`,
+  `without_a_remote_control_the_keys_of_a_keyboard_hold`); alle Tests von `ultar-ui` 414 grün;
+  `ultar-settings --test remote` (4, darunter `every_stop_of_every_area_is_reached_with_down_and_again_with_up`:
+  alle 36 Bereiche, Deutsch und Arabisch auf leerem Gerät und Deutsch auf einem Gerät in Benutzung, je mit Ab
+  hin und mit Auf zurück; `the_search_field_is_only_passed_until_ok`, `the_page_lies_beside_the_list`,
+  `a_slider_of_a_page_is_set_sideways_and_left_with_down`); `ultar-surface` und `ultar-launcher` zusammen 292
+  grün (darunter `a_remote_control_is_told_to_every_app`, `the_input_of_a_tv_box_is_a_remote_control`). ARMv7
+  unter `qemu-arm`: `ultar-ui --test remote` (9), `ultar-settings --test remote` (4). Clippy `-D warnings` für
+  `ultar-ui`, `ultar-surface`, `ultar-launcher`, `ultar-settings` auf Host und ARMv7 (ohne `ultar-settings`)
+  ohne Befund. `cargo fmt --check` und `ultar-check` melden an diesem Stand (677a616b) Befunde nur in Dateien
+  anderer Commits: Format in `ultar-tv/src/model.rs`, `ultar-hal-gfx/src/rkfb.rs`,
+  `ultar-hal-netlink/src/genl.rs`; Größe in `ultar-compositor/src/bin/ultar-compositor.rs` (`Args` 17 Felder,
+  `serve` 63 Zeilen), `ultar-hal-gfx/src/fbdev.rs` (648 Zeilen), `ultar-hal-netlink/src/nl80211/mod.rs` (632).
+  Nicht gelaufen: eine App im TV-Abbild mit dem Compositor und der Bildschirmtastatur zusammen (die Tests fahren
+  das Toolkit und die Einstellungen-App ohne Fenster); Dateien, Medien und Bilder im Modus.
 - ARMv7 unter `qemu-arm`: `ultar-hal-gfx` und `ultar-hal-linux` (109 grün), `ultar-tv` (12), `ultar-desktop`
   osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
@@ -177,3 +214,6 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
 - 11.12.2026 (Auftrag des Inhabers: voller Browser mit flüssigem Bild wie unter Android): Entscheidung für WPE
   WebKit als volle Engine der Box, Bau-Konfiguration für ARMv7 und CI-Lauf `tvbox-web`, Prüfskript
   `tools/release/tvbox-probe.sh` für Grafikchip, Videodecoder und Bildebenen.
+- 11.12.2026 (Frage des Inhabers nach den Einstellungen auf der Box): Fernbedienungsmodus des Toolkits für alle
+  Apps (`Ui::set_remote`), eingeschaltet vom Starter des TV-Abbilds; die Einstellungen sind damit Seite für Seite
+  nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests).

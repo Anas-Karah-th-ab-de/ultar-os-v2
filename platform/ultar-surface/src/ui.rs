@@ -175,8 +175,16 @@ pub fn translate(event: &Event, last_pointer: Point) -> Option<UiEvent> {
 
 impl UiWindow {
     /// Creates the window for `ui` and waits for its first configure.
-    pub fn new(mut client: Client, config: &WindowConfig, ui: Ui) -> Result<UiWindow, ClientError> {
+    pub fn new(
+        mut client: Client,
+        config: &WindowConfig,
+        mut ui: Ui,
+    ) -> Result<UiWindow, ClientError> {
         let window = Window::create(&mut client, config)?;
+        // a TV box: every app window is operated with the remote control
+        if ultar_ui::session::remote_input() {
+            ui.set_remote(true);
+        }
         let mut this = UiWindow {
             client,
             window,
