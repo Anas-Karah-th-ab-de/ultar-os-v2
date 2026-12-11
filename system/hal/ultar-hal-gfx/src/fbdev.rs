@@ -220,6 +220,13 @@ pub fn usable_line_length(var: &[u32; 40], line_length: u32) -> u32 {
     }
 }
 
+/// Whether the screen must first be asked for 32-bit BGRX: another depth, no usable colour
+/// layout, or a line length too short for 32 bits (the driver has not set the layer up yet).
+pub fn needs_setup(var: &[u32; 40], line_length: u32) -> bool {
+    u64::from(line_length) < u64::from(var[0]) * 4
+        || FbGeometry::from_screeninfo(var, line_length).is_err()
+}
+
 /// The `fb_var_screeninfo` `var` asking for 32 bits per pixel in BGRX order (red from bit 16,
 /// green from 8, blue from 0, the top byte unused as alpha), size and offsets unchanged.
 pub fn var_xrgb8888(mut var: [u32; 40]) -> [u32; 40] {
@@ -267,18 +274,15 @@ impl FbDev {
                 std::io::ErrorKind::NotFound => GfxError::NoDevice,
                 _ => GfxError::from(e),
             })?;
-        let state = match read_state(&file) {
-            // A driver that starts with 16 or 24 bits per pixel, or reports no colour layout
-            // (Rockchip rk_fb on Linux 3.10 before Android's hwcomposer set it): ask once for
-            // 32 bits in BGRX order and take what it answers.
-            // InvalidArgument: 32 bits reported, but a line length too short for them (rk_fb left
-            // the 16-bit one; the screen still shows the boot logo in the old layout).
-            Err(GfxError::UnsupportedFormat | GfxError::InvalidArgument) => {
-                put_var(&file, &mut var_xrgb8888(get_var(&file)?))?;
-                read_state(&file)?
-            }
-            other => other?,
-        };
+        // A driver that starts with 16 or 24 bits per pixel, reports no colour layout, or 32 bits
+        // with the 16-bit line length (Rockchip rk_fb on Linux 3.10 before Android's
+        // hwcomposer set it up; the screen still shows the boot logo): ask once for 32 bits in
+        // BGRX order and take what it answers.
+        let var = get_var(&file)?;
+        if needs_setup(&var, line_length(&get_fix(&file)?)) {
+            put_var(&file, &mut var_xrgb8888(var))?;
+        }
+        let state = read_state(&file)?;
         Ok(FbDev {
             file,
             index: index_of(path),
@@ -527,6 +531,9 @@ mod tests {
         let mut v16 = v;
         v16[6] = 16;
         assert_eq!(usable_line_length(&v16, 2560), 2560);
+        assert!(needs_setup(&v, 2560));
+        assert!(needs_setup(&v16, 5120));
+        assert!(!needs_setup(&v, 5120));
     }
 
     #[test]
