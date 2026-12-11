@@ -403,6 +403,18 @@ void uw_host_buffer_rendered(WPEView *view, WPEBuffer *buffer)
     event_new(UW_EVENT_FRAME, tab->id);
 }
 
+/* ---- text fields ---- */
+
+void uw_host_text_field(WPEView *view, gboolean focused, uint32_t kind)
+{
+    UwTab *tab = view ? g_object_get_data(G_OBJECT(view), "uw-tab") : NULL;
+    if (!tab)
+        return;
+    UwEvent *event = event_new(UW_EVENT_TEXT_FIELD, tab->id);
+    event->a = focused ? 1 : 0;
+    event->b = focused ? kind : 0;
+}
+
 int32_t uw_tab_frame(uint32_t id, UwFrame *frame)
 {
     UwTab *tab = tab_of(id);

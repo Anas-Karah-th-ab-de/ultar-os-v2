@@ -305,6 +305,7 @@ fn plain_event(happened: Happened) -> Option<EngineEvent> {
         },
         Happened::NewTab { opener, url } => EngineEvent::NewTab { opener, url },
         Happened::Crashed { tab } => EngineEvent::Crashed { tab },
+        Happened::TextField { tab, field } => EngineEvent::TextField { tab, field },
         // these need the host's own state
         Happened::Socket
         | Happened::Frame { .. }
@@ -323,6 +324,7 @@ fn tab_of(event: &EngineEvent) -> Option<TabId> {
         | EngineEvent::Frame { tab, .. }
         | EngineEvent::Permission { tab, .. }
         | EngineEvent::Blocked { tab, .. }
+        | EngineEvent::TextField { tab, .. }
         | EngineEvent::Crashed { tab } => Some(*tab),
         EngineEvent::NewTab { opener, .. } => Some(*opener),
         _ => None,

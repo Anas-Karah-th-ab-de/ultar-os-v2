@@ -11,6 +11,7 @@ pub mod handoff;
 mod input;
 mod overlay;
 mod page;
+mod text;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
@@ -145,6 +146,8 @@ pub struct Browser<E: WebEngine> {
     asker: Box<dyn Asker>,
     /// The request the system dialog is asked about now.
     asking: Option<Pending>,
+    /// The typing in a text field of the page (`text.rs`).
+    text: text::PageText,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -196,6 +199,7 @@ impl<E: WebEngine> Browser<E> {
             closed: false,
             asker: Box::new(NoDialog),
             asking: None,
+            text: text::PageText::default(),
         };
         browser.new_tab(false)?;
         Ok(browser)

@@ -55,6 +55,16 @@ them. `--direct --no-cell` starts the full engine of the box instead where its b
 `docs/integration/wpe-engine.md`: `HostConfig` with `direct` and `spatial`); it has no cell yet, so it needs the
 development switch.
 
+Typing without keys, on the branch `tv-box` only (2026-12-11, `app/text.rs`, `window.rs`): the window names the
+text field that is typed in to the compositor (`Request::TextInput`), whose on-screen keyboard shows only for a
+named field – the address field (kind "address"), the start page's search field, a text field of the page the
+engine reports (`EngineEvent::TextField`, message 115: tab, focused, kind 0–9 of `ultar-ime`; an unknown kind is
+refused). The keyboard's text (`Event::Text`) goes into the window's field or, while the page has the keyboard,
+to the page as key presses with characters. On `main` the window names no field and takes no such text: no
+on-screen keyboard ever shows for the browser there (OFFEN-PLAN 12.8). With `--dpad` a remote control operates
+the whole window (`Browser::with_remote`, `Ui::set_remote`); `docs/integration/tv-box-rk3128.md` has the rules.
+The test engine scripts a page with a focused field by `/field/<kind>`.
+
 ### What it uses outside the crate
 
 | Where | What |
@@ -132,6 +142,10 @@ all green (72 before).
 | `tests/offline.rs` | 2 – the offline engine: opening an address and Reload say that no page can be loaded and why (no Tor, no engine), not "the page stopped working" (red with the old text); the texts in ar/en/de |
 | `tests/remote_engine.rs` | 4 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host, the cell without network |
 | `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button (not run 2026-12-10) |
+
+Branch `tv-box`, 2026-12-11 (Linux): `cargo test -p ultar-web` green with `tests/typing.rs` (7) and two more
+protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real compositor with an input method
+(`docs/integration/tv-box-rk3128.md`, Prüfung).
 
 Not covered by a test: the choice of engine in `bin/ultar-web` (Servo host → reader engine → offline engine) – each
 engine is tested alone; bookmarks, a history page, saved passwords and translation (DESKTOP-SPEC §9) are not built;

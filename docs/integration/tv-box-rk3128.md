@@ -25,7 +25,7 @@ Bluetooth, Mobilfunk.
 | Compositor | `platform/ultar-compositor` (`state/shell.rs`, `state/keys.rs`), `--dpad` | Home-Taste (172) geht als `ShellKey` an die Hülle, nie an eine App; Pfeile und OK gehen an die gezeigte Bildschirmtastatur |
 | Toolkit | `ultar-surface` (`ui.rs`), `ultar-shell-host`, `ultar-ui` (`focus_with_ring`) | Zurück (158) liest das Toolkit als Escape; die Hülle fängt Pfeile und OK vor dem Toolkit ab |
 | Apps mit der Fernbedienung | `ultar-ui` (`event/remote.rs`, `Ui::set_remote`), `ultar-surface` (`UiWindow::new`), `ultar-launcher` (`input = "remote"` in `launcher.toml`, `ULTAR_INPUT=remote` für jede App) | Auf/Ab führen immer weiter, Links/Rechts bedienen oder gehen zum Halt daneben, ein Textfeld wartet auf OK |
-| Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link |
+| Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link; das Fenster meldet dem Compositor sein Textfeld (`app/text.rs`), ein Feld wird nach OK betippt |
 | Verbund | `platform/ultar-tv` (`pairing.rs`, `view.rs`), `ultar-mesh` mit `--kind tv`, `ultar-bus` (`PairJoin::link`) | Kachel „Geräte verbinden“: QR-Code und sechsstelliger Code; Leser sind `apps/ultar-camera` und `apps/ultar-settings` |
 | Sitzung | `tools/vm/make-vmware.sh` (`TV=1`) | kein `ultar-lock`, Compositor ohne `--start-locked-in`: die Sitzung ist vom Start an offen |
 
@@ -63,6 +63,21 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Link ganz sichtbar ist: OK öffnet nie einen Link, den man nicht sieht. Ohne `--dpad` rollen Auf/Ab wie bisher.
   Zurück geht eine Seite zurück, führt aus dem Adressfeld zur Seite und schließt Geöffnetes. „Neuer Tab“ im Menü
   setzt den Fokus ins Adressfeld.
+- **Tippen im Browser** (`apps/ultar-web/src/app/text.rs`, `window.rs`): Das Browser-Fenster meldet dem Compositor
+  das Textfeld, in das getippt wird (`Request::TextInput`) – das Adressfeld (Art „Adresse“), das Suchfeld der
+  Startseite, ein Textfeld der Seite, das die Engine meldet (`EngineEvent::TextField`; bisher nur die volle Engine,
+  `wpe-engine.md`). Der Text der Bildschirmtastatur (`Event::Text`) geht in das Feld des Fensters oder, solange
+  die Seite die Tastatur hat, als Tastendrücke mit Zeichen an die Seite. **Bis zum 11.12.2026 nachts meldete das
+  Fenster kein Feld: im Browser erschien die Bildschirmtastatur nie, auch nicht für das Adressfeld – mit der
+  Fernbedienung ließ sich keine Adresse eingeben** (gefunden beim Lesen des Codes, belegt durch die Gegenprobe des
+  Tests `tools/web-e2e`; auf `main` ist es noch so, 12.8). Mit `--dpad` gilt im ganzen Fenster die Regel der
+  Fernbedienung (`Browser::with_remote`, `Ui::set_remote`): die Pfeile führen durch Leiste und Seite, ein Feld
+  wird erst nach OK betippt, Zurück oder die Eingabetaste der Tastatur beenden das Tippen. Ein Feld, in das der
+  Browser den Fokus selbst setzt (Suchfeld der Startseite nach „Neuer Tab“), wird sofort betippt. Für ein Feld
+  der Seite hält der Browser die Regel selbst: wählt die Seite das Feld oder erreichen es die Pfeile, wartet es
+  auf OK (die Seite bekommt dieses OK nicht, es würde das Feld abschicken); wurde es mit dem Zeiger gedrückt,
+  wird sofort getippt. Zurück ohne Seite dahinter öffnet das Browser-Menü (von dort ist alles Weitere
+  erreichbar); die Vorschlagsliste unter dem Adressfeld (Ab) gibt es mit der Fernbedienung nicht.
 - **Ohne Tor:** mit `--direct` (setzt nur das TV-Abbild) startet der Browser keinen Tor-Client; die Reader-Engine
   holt Seiten direkt (`Route::Direct`). Namen löst das System auf (`/etc/resolv.conf` muss es auf der Box geben),
   behalten werden nur öffentliche Adressen (`reader/public_dns.rs`): eine Seite kann den Browser weder über eine
@@ -214,6 +229,16 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
 - Clippy `-D warnings` für Host und ARMv7, `cargo fmt --check`, `ultar-check`, `tools/doku-check.py`: ohne Befund.
+- Tippen im Browser (11.12.2026 nachts, Linux): `cargo test -p ultar-web` grün, darin neu `tests/typing.rs` (7:
+  Felder des Fensters und der Seite, Text der Tastatur, Fernbedienung mit OK, Zurück, gedrücktes Feld, Menü bei
+  Zurück ohne Seite dahinter; Gegenprobe ohne die Warteregel: 3 rot) und 2 Protokoll-Tests (Nachricht 115).
+  `cargo test -p web-e2e` (2): die echte Fensterschleife des Browsers (`window::run`, Test-Engine) in einem
+  echten Compositor (kopflos, eigener Thread) mit dem Test als Eingabemethode – das Suchfeld der Startseite wird
+  gemeldet, Adresse und Eingabetaste werden getippt, das Feld der geladenen Seite wird gemeldet und betippt; mit
+  Fernbedienung wird ein Feld, das die Seite selbst wählt, nicht gemeldet. Gegenproben: ohne die Meldung im
+  Fenster hört die Eingabemethode nur „kein Feld“ (der Stand davor), ohne den Textweg kommt nichts an – beide
+  Male rot. Unter `qemu-arm` (ARMv7) dieselben Tests grün (`tests/typing.rs` 7, `web-e2e` 2). Nicht gelaufen: mit
+  `ultar-osk` selbst, mit einer Seite in WebKit, auf der Box.
 - Gebaut: `ultar-web` für ARMv7 (Release, 16,5 MB mit den Bild-Dekodierern); alle Programme von `build-tvbox.sh` für ARMv7, nach den
   Änderungen an Compositor, Tastatur und Hülle `ultar-compositor`, `ultar-osk`, `ultar-tv` erneut.
 - Nicht gelaufen: irgendetwas auf der Box; eine Seite aus dem Internet (die Tests holen Seiten, Bilder und Video
@@ -257,7 +282,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 
 ## Offen
 
-12.2, 12.3, 12.4, 12.5, 12.6, 12.7 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
+12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
 
 ## Verlauf
 
@@ -277,6 +302,9 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests). Danach Medien, Bilder und Dateien geprüft:
   der Modus übersteht den Neuaufbau einer Seite, der Fokus kommt danach zurück, Zurück verlässt in Dateien den
   Ordner.
+- 11.12.2026 (nachts): Tippen im Browser – das Fenster meldet dem Compositor sein Textfeld (vorher kam im Browser
+  keine Bildschirmtastatur), Regel der Fernbedienung im ganzen Browser-Fenster, Textfelder der Seite aus der vollen
+  Engine; Ende-zu-Ende-Test `tools/web-e2e`.
 - 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,

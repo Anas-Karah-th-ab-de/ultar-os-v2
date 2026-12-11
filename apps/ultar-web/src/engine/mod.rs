@@ -253,7 +253,21 @@ pub enum EngineEvent {
         /// Tab.
         tab: TabId,
     },
+    /// A text field of the page got or lost the keyboard focus (the on-screen keyboard
+    /// follows it, see `app/text.rs`).
+    TextField {
+        /// Tab.
+        tab: TabId,
+        /// Kind of the focused field (a code below [`TEXT_FIELD_KINDS`]), `None` when no
+        /// field of the page has the focus.
+        field: Option<u8>,
+    },
 }
+
+/// Number of kinds a text field can have: the codes of `ultar-ime` (`Purpose::code`: 0 text,
+/// 1 several lines, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail, 7 address, 8 search,
+/// 9 send), as the compositor's input method takes them.
+pub const TEXT_FIELD_KINDS: u8 = 10;
 
 /// Why an engine refused or failed.
 #[derive(Debug)]

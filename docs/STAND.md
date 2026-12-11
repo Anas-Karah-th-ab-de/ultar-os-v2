@@ -236,7 +236,9 @@ E610: Erkennung, interne Schleife, MSI-X.
   allen Bereichen geprüft); Tests unter Linux und qemu-user, auf der Box nicht gelaufen
   (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Engine-Prozess und Bindung
   gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen, Laufzeit im Bau
-  (`integration/wpe-engine.md`).
+  (`integration/wpe-engine.md`). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
+  (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
 

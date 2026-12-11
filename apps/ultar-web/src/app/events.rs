@@ -53,7 +53,9 @@ impl<E: WebEngine> Browser<E> {
                 self.state.downloads.finish(download, ok)
             }
             EngineEvent::NewTab { opener, url } => self.open_from(opener, &url)?,
+            EngineEvent::TextField { tab, field } => self.page_text_field(tab, field),
             EngineEvent::Crashed { tab } => {
+                self.page_text_field(tab, None);
                 if let Some(t) = self.state.tabs.by_engine(tab) {
                     t.crashed = true;
                     t.loading = false;

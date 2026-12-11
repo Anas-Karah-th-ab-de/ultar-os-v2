@@ -29,6 +29,9 @@ pub mod kind {
     pub const NEW_TAB: u32 = 11;
     /// The page process of `tab` ended on its own.
     pub const CRASHED: u32 = 12;
+    /// A text field of `tab`'s page got or lost the keyboard: `a` a field has it, `b` its kind
+    /// (0 text, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail, 7 address, 8 search).
+    pub const TEXT_FIELD: u32 = 13;
 }
 
 /// One thing that happened; which fields count depends on [`Event::kind`] (see [`kind`]).

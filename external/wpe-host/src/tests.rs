@@ -381,6 +381,19 @@ fn reports_reach_the_browser() {
 }
 
 #[test]
+fn the_browser_hears_which_text_field_of_the_page_has_the_keyboard() {
+    let mut b = Bench::new(None);
+    let tab = b.shown_tab();
+    let field = |tab, field| Happened::TextField { tab, field };
+    b.happens(field(tab, Some(8)));
+    b.happens(field(tab, None));
+    // a tab the browser closed has no field to type in
+    b.happens(field(TabId(50), Some(0)));
+    let said = |field| EngineEvent::TextField { tab, field };
+    assert_eq!(b.seen(), [said(Some(8)), said(None)]);
+}
+
+#[test]
 fn a_report_is_dropped_when_its_tab_is_gone_and_a_share_stays_a_share() {
     let mut b = Bench::new(None);
     let tab = b.shown_tab();

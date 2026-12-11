@@ -179,5 +179,5 @@ fn the_event_kinds_have_the_numbers_of_the_c_layer() {
     let c = c_kinds();
     assert_eq!(c.first(), Some(&("NONE".to_string(), 0)), "0 is no event");
     assert_eq!(c[1..], rust_kinds());
-    assert_eq!(c.len(), 13);
+    assert_eq!(c.len(), 14);
 }

@@ -3,8 +3,9 @@
 //!
 //! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
 //! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
-//! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image)
-//! lets Up and Down of a remote go from link to link of a page in the reader engine. `--direct`
+//! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image):
+//! a remote control operates the window (a text field is typed in after OK), and Up and Down
+//! go from link to link of a page in the reader engine. `--direct`
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor, only
 //! to public addresses, through the reader engine. `--direct --no-cell` starts the box's full
 //! engine (WPE WebKit) instead where its bundle is installed; it has no cell yet.
@@ -300,7 +301,8 @@ fn show<E: WebEngine>(
     let files = Box::new(FilesApp {
         program: PathBuf::from("/usr/bin/ultar-files"),
     });
-    let mut browser = Browser::new(engine, ui, Some(paths), files)?;
+    // the TV image: arrows, OK and Back of a remote control operate the window too
+    let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {

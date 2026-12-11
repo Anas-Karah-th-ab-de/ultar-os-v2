@@ -48,6 +48,12 @@ benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface
   bei der Reader-Engine, die keinen Code einer Seite ausführt.
 - **Fernbedienung.** `--spatial` schaltet WebKits räumliche Navigation ein (Pfeiltasten von Link zu Link); die
   OK-Tasten einer Fernbedienung (evdev 232, 352, 353) kommen als Eingabetaste an.
+- **Textfelder.** Der Prozess zeigt keine eigene Tastatur. WebKit sagt der C-Schicht über deren
+  Eingabemethoden-Kontext (`UwTextField`, `WPEDisplayClass.create_input_method_context`), wann ein Textfeld der
+  Seite die Tastatur bekommt oder verliert und welcher Art es ist; der Prozess meldet es dem Browser
+  (`EngineEvent::TextField`, Nachricht 115: Tab, Feld ja/nein, Art 0–9 wie `ultar-ime`). Ein Feld mit
+  `inputmode="none"` gilt als keines. Der Browser entscheidet, ob getippt wird (`ultar-web.md`), und schickt den
+  Text der Bildschirmtastatur als Tastendrücke mit Zeichen zurück; zusammengesetzt wird hier nichts.
 - **Downloads** landen nur im Download-Ordner, unter einem Namen, den der Prozess sicher macht (kein Pfad, keine
   versteckte Datei, belegte Namen nummeriert, eine Verknüpfung zählt als belegt). Ohne Ordner wird jeder Download
   abgelehnt.
@@ -57,20 +63,20 @@ benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface
   2048 MiB) wird von WebKit beendet; der Tab meldet `Crashed`.
 - **Ende.** `Quit` beendet den Prozess mit 0. Was der Browser vor dem Schließen der Verbindung noch gesendet hat,
   wird erst abgearbeitet, dann gilt die Verbindung als geschlossen.
-- Nicht vorhanden: Ton und Video der Seiten, Meldung an die Bildschirmtastatur, Zähler blockierter Inhalte,
-  WebGL und beschleunigtes 2D-Canvas (aus).
+- Nicht vorhanden: Ton und Video der Seiten, Zähler blockierter Inhalte, WebGL und beschleunigtes 2D-Canvas (aus).
 
 ## Prüfung
 
 Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`; WebKit selbst lag nicht vor.
 
-- Linux: `cargo test` in `external/wpe-host` – 29 grün. Der Engine-Prozess läuft dabei gegen einen Ersatz für
-  WebKit und gegen das echte Browser-Ende (`RemoteEngine`): neuer Tab versteckt, Bild als geänderte Zeilen mit
-  Deskriptor-Übergabe, Rückstau, unbekannte Tabs, Tab-Grenze, Download-Name, Berechtigung, `Quit` und abgerissene
-  Verbindung, dazu ein Lauf von `Ready` bis `Quit` mit dem Prozess in eigenem Thread.
-- qemu-user (ARMv7): dieselben 29 Tests grün.
+- Linux: `cargo test` in `external/wpe-host` – 31 grün (29 am Abend, 2 zur Meldung der Textfelder in der Nacht).
+  Der Engine-Prozess läuft dabei gegen einen Ersatz für WebKit und gegen das echte Browser-Ende (`RemoteEngine`):
+  neuer Tab versteckt, Bild als geänderte Zeilen mit Deskriptor-Übergabe, Rückstau, unbekannte Tabs, Tab-Grenze,
+  Download-Name, Berechtigung, Textfeld der Seite, `Quit` und abgerissene Verbindung, dazu ein Lauf von `Ready` bis
+  `Quit` mit dem Prozess in eigenem Thread.
+- qemu-user (ARMv7): dieselben 31 Tests grün.
 - Linux: `cargo test -p ultar-hal-wpe` – 2 grün: Kopfdatei der C-Schicht und Rust-Deklarationen stimmen überein
-  (23 Funktionen, 3 Strukturen, 12 Ereignisnummern). Gegenprobe: ein geänderter Parametertyp und ein geänderter
+  (23 Funktionen, 3 Strukturen, 13 Ereignisnummern). Gegenprobe: ein geänderter Parametertyp und ein geänderter
   Feldtyp ließen den Test fehlschlagen.
 - Linux: `cargo test -p ultar-web --lib ipc::host` (3), `--test remote_engine` (5), `cargo test -p ultar-surface
   --lib shared` (1) grün.
@@ -81,7 +87,8 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   Teilen.
 - Der Lauf `tvbox-web-host` (Bau gegen das SDK, Probeseite mit WebKit unter qemu-user) ist eingerichtet und noch
   nicht gelaufen: es gibt noch keine fertige Laufzeit.
-- Unbelegt: jeder Lauf mit WebKit; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
+- Unbelegt: jeder Lauf mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
+  es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
 
 ## Offen
@@ -92,3 +99,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 
 - 11.12.2026: Engine-Prozess, HAL-Crate mit C-Schicht, Host-Ende der Verbindung und Start im Browser gebaut;
   Tests ohne WebKit.
+- 11.12.2026 (nachts): Textfelder der Seite werden dem Browser gemeldet (Eingabemethoden-Kontext der C-Schicht,
+  Nachricht 115).

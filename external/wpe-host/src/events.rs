@@ -53,8 +53,21 @@ pub fn happened(e: Event) -> Option<Happened> {
             url: e.text,
         },
         kind::CRASHED => Happened::Crashed { tab },
+        kind::TEXT_FIELD => Happened::TextField {
+            tab,
+            field: (e.a != 0).then(|| field_kind(e.b)),
+        },
         _ => return None,
     })
+}
+
+/// The kind of a text field as the browser takes it; one this host has no code for is plain
+/// text.
+fn field_kind(kind: u32) -> u8 {
+    u8::try_from(kind)
+        .ok()
+        .filter(|kind| *kind < ultar_web::engine::TEXT_FIELD_KINDS)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -108,9 +121,27 @@ mod tests {
     }
 
     #[test]
+    fn a_text_field_of_the_page_has_a_kind_the_browser_knows() {
+        let tab = TabId(3);
+        let mut e = event(kind::TEXT_FIELD);
+        (e.a, e.b) = (1, 8);
+        let field = Some(8);
+        assert_eq!(happened(e), Some(Happened::TextField { tab, field }));
+        // a kind without a code is plain text; without the keyboard the kind does not count
+        let mut e = event(kind::TEXT_FIELD);
+        (e.a, e.b) = (1, 70_000);
+        let field = Some(0);
+        assert_eq!(happened(e), Some(Happened::TextField { tab, field }));
+        let mut e = event(kind::TEXT_FIELD);
+        (e.a, e.b) = (0, 8);
+        let field = None;
+        assert_eq!(happened(e), Some(Happened::TextField { tab, field }));
+    }
+
+    #[test]
     fn what_this_host_does_not_know_is_no_event_and_no_right() {
         assert_eq!(happened(event(0)), None);
-        assert_eq!(happened(event(13)), None, "a kind of a newer layer");
+        assert_eq!(happened(event(14)), None, "a kind of a newer layer");
         let mut e = event(kind::PERMISSION);
         (e.a, e.text) = (70_000, "ultar.example".into());
         let asked = Happened::Permission {

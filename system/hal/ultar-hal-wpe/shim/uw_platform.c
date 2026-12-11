@@ -130,6 +130,109 @@ static void uw_toplevel_init(UwToplevel *self)
     (void)self;
 }
 
+/* ---- the text field of a page ---- */
+
+/* The host shows no keyboard of its own: the on-screen keyboard is the system's and belongs to
+ * the browser's window. WebKit tells this object when a text field of the page gets or loses
+ * the keyboard and what is typed there; the host passes that on (UW_EVENT_TEXT_FIELD). What
+ * the keyboard types comes back as key presses, so nothing is composed here. */
+#define UW_TYPE_TEXT_FIELD (uw_text_field_get_type())
+G_DECLARE_FINAL_TYPE(UwTextField, uw_text_field, UW, TEXT_FIELD, WPEInputMethodContext)
+
+struct _UwTextField {
+    WPEInputMethodContext parent;
+    gboolean focused;
+};
+
+G_DEFINE_FINAL_TYPE(UwTextField, uw_text_field, WPE_TYPE_INPUT_METHOD_CONTEXT)
+
+static uint32_t uw_text_field_kind(WPEInputPurpose purpose)
+{
+    switch (purpose) {
+    case WPE_INPUT_PURPOSE_PASSWORD:
+        return 2;
+    case WPE_INPUT_PURPOSE_PIN:
+        return 3;
+    case WPE_INPUT_PURPOSE_PHONE:
+        return 4;
+    case WPE_INPUT_PURPOSE_DIGITS:
+    case WPE_INPUT_PURPOSE_NUMBER:
+        return 5;
+    case WPE_INPUT_PURPOSE_EMAIL:
+        return 6;
+    case WPE_INPUT_PURPOSE_URL:
+        return 7;
+    case WPE_INPUT_PURPOSE_SEARCH:
+        return 8;
+    default:
+        return 0;
+    }
+}
+
+static void uw_text_field_report(UwTextField *self)
+{
+    WPEInputMethodContext *context = WPE_INPUT_METHOD_CONTEXT(self);
+    /* a page that shows keys of its own (inputmode="none") wants no keyboard */
+    gboolean wanted = self->focused
+        && !(wpe_input_method_context_get_input_hints(context) & WPE_INPUT_HINT_INHIBIT_OSK);
+    uw_host_text_field(wpe_input_method_context_get_view(context), wanted,
+                       uw_text_field_kind(wpe_input_method_context_get_input_purpose(context)));
+}
+
+static void uw_text_field_focus_in(WPEInputMethodContext *context)
+{
+    UW_TEXT_FIELD(context)->focused = TRUE;
+    uw_text_field_report(UW_TEXT_FIELD(context));
+}
+
+static void uw_text_field_focus_out(WPEInputMethodContext *context)
+{
+    UW_TEXT_FIELD(context)->focused = FALSE;
+    uw_text_field_report(UW_TEXT_FIELD(context));
+}
+
+/* The kind of the focused field changed without the focus moving. */
+static void uw_text_field_changed(GObject *object, GParamSpec *pspec, gpointer data)
+{
+    (void)pspec;
+    (void)data;
+    if (UW_TEXT_FIELD(object)->focused)
+        uw_text_field_report(UW_TEXT_FIELD(object));
+}
+
+static void uw_text_field_get_preedit_string(WPEInputMethodContext *context, gchar **text, GList **underlines,
+                                             guint *cursor_offset)
+{
+    (void)context;
+    if (text)
+        *text = g_strdup("");
+    if (underlines)
+        *underlines = NULL;
+    if (cursor_offset)
+        *cursor_offset = 0;
+}
+
+static void uw_text_field_constructed(GObject *object)
+{
+    G_OBJECT_CLASS(uw_text_field_parent_class)->constructed(object);
+    g_signal_connect(object, "notify::input-purpose", G_CALLBACK(uw_text_field_changed), NULL);
+    g_signal_connect(object, "notify::input-hints", G_CALLBACK(uw_text_field_changed), NULL);
+}
+
+static void uw_text_field_class_init(UwTextFieldClass *klass)
+{
+    WPEInputMethodContextClass *context_class = WPE_INPUT_METHOD_CONTEXT_CLASS(klass);
+    G_OBJECT_CLASS(klass)->constructed = uw_text_field_constructed;
+    context_class->get_preedit_string = uw_text_field_get_preedit_string;
+    context_class->focus_in = uw_text_field_focus_in;
+    context_class->focus_out = uw_text_field_focus_out;
+}
+
+static void uw_text_field_init(UwTextField *self)
+{
+    (void)self;
+}
+
 /* ---- the display ---- */
 
 #define UW_TYPE_DISPLAY (uw_display_get_type())
@@ -158,6 +261,12 @@ static WPEToplevel *uw_display_create_toplevel(WPEDisplay *display, guint max_vi
     return WPE_TOPLEVEL(g_object_new(UW_TYPE_TOPLEVEL, "display", display, "max-views", max_views, NULL));
 }
 
+static WPEInputMethodContext *uw_display_create_input_method_context(WPEDisplay *display, WPEView *view)
+{
+    (void)display;
+    return WPE_INPUT_METHOD_CONTEXT(g_object_new(UW_TYPE_TEXT_FIELD, "view", view, NULL));
+}
+
 /* No get_egl_display: this display has no graphics processor; pages are painted by the CPU. */
 static void uw_display_class_init(UwDisplayClass *klass)
 {
@@ -165,6 +274,7 @@ static void uw_display_class_init(UwDisplayClass *klass)
     display_class->connect = uw_display_connect;
     display_class->create_view = uw_display_create_view;
     display_class->create_toplevel = uw_display_create_toplevel;
+    display_class->create_input_method_context = uw_display_create_input_method_context;
 }
 
 static void uw_display_init(UwDisplay *self)

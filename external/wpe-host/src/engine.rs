@@ -98,6 +98,13 @@ pub enum Happened {
         /// Tab.
         tab: TabId,
     },
+    /// A text field of the page got or lost the keyboard.
+    TextField {
+        /// Tab.
+        tab: TabId,
+        /// The kind of the field that has it (a code the browser knows), `None` for none.
+        field: Option<u8>,
+    },
 }
 
 /// A rendered picture: BGRA rows (what the browser shows). The pixels may lie in memory another

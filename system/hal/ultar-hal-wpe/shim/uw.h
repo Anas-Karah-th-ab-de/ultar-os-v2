@@ -26,7 +26,10 @@ enum {
     UW_EVENT_DOWNLOAD_PROGRESS = 9, /* id, n0 = bytes received, n1 = bytes expected (0 unknown) */
     UW_EVENT_DOWNLOAD_FINISHED = 10,/* id, a = complete */
     UW_EVENT_NEW_TAB = 11,          /* tab = opener, text = address */
-    UW_EVENT_CRASHED = 12           /* tab */
+    UW_EVENT_CRASHED = 12,          /* tab */
+    UW_EVENT_TEXT_FIELD = 13        /* tab, a = a text field of the page has the keyboard, b = its kind
+                                       (0 text, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail,
+                                       7 address, 8 search: the codes of the system's keyboard) */
 };
 
 typedef struct {

@@ -45,13 +45,11 @@ impl<E: WebEngine> Browser<E> {
         if key.pressed && self.shortcut(key)? {
             return Ok(());
         }
-        let page = self.chrome.page.filter(|p| self.ui.focused() == Some(*p));
-        let tab = self.state.tabs.active().map(|t| t.engine);
-        if let (Some(_), Some(tab), Overlay::None) = (page, tab, &self.overlay) {
-            if self.ui.menu_owner().is_none() {
+        if let Some(tab) = self.page_tab() {
+            if !self.typing_key(key) {
                 self.engine.key(tab, key)?;
-                return Ok(());
             }
+            return Ok(());
         }
         if let Some(event) = ui_event {
             let response = self.ui.handle(event);
@@ -63,6 +61,9 @@ impl<E: WebEngine> Browser<E> {
     fn shortcut(&mut self, key: KeyInput) -> Result<bool, AppError> {
         let m = key.modifiers & (SHIFT | CTRL | ALT);
         let index = self.state.tabs.active_index();
+        if (m, key.code) == (0, code::BACK) && self.end_page_typing() {
+            return Ok(true);
+        }
         match (m, key.code) {
             (CTRL, code::T) => self.new_tab(false)?,
             (x, code::N) if x == CTRL | SHIFT => self.new_tab(true)?,
@@ -78,7 +79,10 @@ impl<E: WebEngine> Browser<E> {
             (ALT, code::LEFT) => self.history_step(true)?, // physical arrow key
             (ALT, code::RIGHT) => self.history_step(false)?, // physical arrow key
             (0, code::F10) | (0, code::MENU) | (ALT, code::F) => self.open_menu()?,
-            (0, code::DOWN) if self.ui.focused() == Some(self.chrome.address) => {
+            // (a remote control's Down leads on from the field instead: `Ui::set_remote`)
+            (0, code::DOWN)
+                if self.ui.focused() == Some(self.chrome.address) && !self.is_remote() =>
+            {
                 return self.open_suggestions();
             }
             (0, code::ESC) if self.chrome.is_loading() && matches!(self.overlay, Overlay::None) => {
@@ -88,15 +92,27 @@ impl<E: WebEngine> Browser<E> {
             (0, code::BACK)
                 if matches!(self.overlay, Overlay::None) && self.ui.menu_owner().is_none() =>
             {
-                match self.chrome.page {
-                    // from the address field back to the page
-                    Some(page) if self.ui.focused() == Some(self.chrome.address) => {
-                        let _ = self.ui.focus(page);
-                    }
-                    _ => self.history_step(true)?,
-                }
+                return self.back();
             }
             _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Back with nothing open. `false` when the key is the toolkit's (it ends the typing in a
+    /// field of the window).
+    fn back(&mut self) -> Result<bool, AppError> {
+        let typing = ultar_surface::ui::text_input::focused(&self.ui).is_some();
+        let behind = self.state.tabs.active().is_some_and(|t| t.can_back);
+        match self.chrome.page {
+            // from the address field back to the page
+            Some(page) if self.ui.focused() == Some(self.chrome.address) => {
+                let _ = self.ui.focus(page);
+            }
+            _ if typing && self.is_remote() => return Ok(false),
+            // nothing behind: the menu, from where a remote control reaches everything else
+            _ if self.is_remote() && !behind => self.open_menu()?,
+            _ => self.history_step(true)?,
         }
         Ok(true)
     }
@@ -122,6 +138,7 @@ impl<E: WebEngine> Browser<E> {
             {
                 if matches!(input, PointerInput::Down { .. }) {
                     let _ = self.ui.focus(page);
+                    self.text.pressed = true;
                 }
                 self.engine.pointer(tab, input)?;
                 return Ok(());
