@@ -159,7 +159,8 @@ a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
 `ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
 docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
-first start only).
+first start only). Branch `tv-box` only: with `input = "remote"` in `launcher.toml` (the TV image; any word
+but `remote` or `keyboard` is refused) every app also gets `ULTAR_INPUT=remote` (`src/look.rs`).
 
 Platform (detected at start by `--probe`, never assumed; record `launcher.platform`): `ids` (root on Linux,
 `set_id` on Ultar), `cell`, `net`, `groups`, file binds, Ultar rights. A missing `ids|cell|groups|net` refuses

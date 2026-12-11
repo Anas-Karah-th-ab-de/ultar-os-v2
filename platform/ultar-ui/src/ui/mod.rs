@@ -145,6 +145,8 @@ pub(crate) struct InputState {
     pub(crate) focus_hint: Option<NodeId>,
     /// Modifier keys held.
     pub(crate) modifiers: crate::event::Modifiers,
+    /// Operation by a remote control (`event::remote`).
+    pub(crate) remote: crate::event::Remote,
     /// The node a middle press landed on (a middle click is reported on release over it).
     pub(crate) middle: Option<NodeId>,
 }

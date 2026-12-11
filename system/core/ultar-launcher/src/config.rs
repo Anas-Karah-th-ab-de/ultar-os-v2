@@ -68,6 +68,7 @@ struct Raw {
     #[serde(default)]
     publishers: Vec<String>,
     install_reserve_mb: Option<u64>,
+    input: Option<String>,
     sleep: Option<crate::sleep::RawSleep>,
     jobs: Option<crate::jobs::RawJobs>,
 }
@@ -274,6 +275,9 @@ pub struct Config {
     /// Bytes that stay free beyond what an installation takes (`install_reserve_mb`): a
     /// package whose program would leave less is refused as "no space" before unpacking.
     pub install_reserve: u64,
+    /// `input = "remote"`: the keys of the device come from a remote control (a TV box);
+    /// every app is told (`ULTAR_INPUT`, [`crate::look`]). Without the key: a keyboard.
+    pub remote: bool,
     /// Light sleep for apps (`[sleep]`, [`crate::sleep`]); without the table: off.
     pub sleep: crate::sleep::Rules,
     /// Computing jobs of the device mesh (`[jobs]`, [`crate::jobs`]); without the table
@@ -330,6 +334,11 @@ impl Config {
         if reserve_mb > MAX_RESERVE_MB {
             return Err(ConfigError::Bound("install_reserve_mb"));
         }
+        let remote = match raw.input.as_deref() {
+            None | Some("keyboard") => false,
+            Some("remote") => true,
+            Some(_) => return Err(ConfigError::Bound("input")),
+        };
         let accept_missing = raw
             .accept_missing
             .iter()
@@ -349,6 +358,7 @@ impl Config {
             areas_group: raw.areas_group,
             publishers: publishers(raw.publishers)?,
             install_reserve: reserve_mb << 20,
+            remote,
             sleep: crate::sleep::Rules::check(raw.sleep)?,
             jobs: crate::jobs::Rules::check(
                 raw.jobs,
@@ -475,6 +485,21 @@ mod tests {
             Err(ConfigError::Io(_))
         ));
         assert_eq!(ConfigError::Range.to_string(), "launcher.config.range");
+    }
+
+    /// A TV box names the remote control (`tools/vm/make-vmware.sh` with TV=1 writes the key
+    /// after `max_running`); any other word is refused.
+    #[test]
+    fn the_input_of_a_tv_box_is_a_remote_control() {
+        assert!(!Config::parse(SHIPPED).unwrap().remote);
+        let line = "max_running = 32";
+        let with = |word: &str| SHIPPED.replacen(line, &format!("{line}\ninput = \"{word}\""), 1);
+        assert!(Config::parse(&with("remote")).unwrap().remote);
+        assert!(!Config::parse(&with("keyboard")).unwrap().remote);
+        assert_eq!(
+            Config::parse(&with("mouse")),
+            Err(ConfigError::Bound("input"))
+        );
     }
 
     /// The keys for apps from other systems are a part of their own but `[paths]` still

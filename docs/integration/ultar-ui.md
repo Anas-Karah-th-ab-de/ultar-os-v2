@@ -283,6 +283,10 @@ DESKTOP-SPEC §3 "Fokusrahmen"), `state.spinner_sweep, busy_segment`;
   Enter/Space opens, Up/Down/Home/End move, Enter/Space choose, Escape closes; slider: arrows,
   Home/End; text field: characters, Backspace, Delete, arrows, Home/End, Enter = `Submitted`.
   The focus ring shows for keyboard focus only.
+- **Remote control** (branch `tv-box` only, `Ui::set_remote`, `src/event/remote.rs`; the window switches it on
+  for `ULTAR_INPUT=remote`): Up/Down always move the focus, Left/Right operate the widget or go to the stop
+  beside it, a text field reached with the arrows takes no text until OK (`Ui::text_parked`), OK ticks a
+  checkbox. Off by default; `tests/remote.rs`, behaviour in `docs/integration/tv-box-rk3128.md`.
 
 ### Behaviour and look (boards *States*, *StatesLight*, *Menus*, *Bricks*)
 

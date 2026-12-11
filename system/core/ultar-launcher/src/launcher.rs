@@ -274,6 +274,7 @@ impl Launcher {
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
         let ident = crate::ident::load(&config.paths.apps.ident_secret, &logger);
+        let look = crate::look::Look::for_input(config.remote);
         let core = Core {
             ident,
             sleep: crate::sleep::SleepState::new(config.sleep),
@@ -287,7 +288,7 @@ impl Launcher {
             defaults: crate::defaults::Defaults::default(),
             autostart: crate::defaults::Autostart::default(),
             clean: crate::clean::Clean::default(),
-            look: crate::look::Look::default(),
+            look,
             sizes: crate::size::Sizes::default(),
         };
         core.write_rights_or_withdraw()?;
