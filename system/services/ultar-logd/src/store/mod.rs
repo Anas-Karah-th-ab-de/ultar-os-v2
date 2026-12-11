@@ -25,6 +25,19 @@
 //! (`ulog verify`, and a record at the next start): whoever removes the
 //! newest segment and the head together is seen (R3-L3).
 //!
+//! # Files outside the chain
+//!
+//! A file with a segment name need not be a part of this chain: a segment written before the
+//! device had its key (or under another one), or an empty file that a power cut between creating
+//! a segment and storing its header left behind ([`Scan::is_stranger`]). The chain ends in its own
+//! newest segment, **not** in the file with the highest number: a start goes on there. Such files
+//! are named at every start (`log.segment_damaged`) and by `ulog verify`, they count towards
+//! [`StoreConfig::total_bytes`], and when room is needed they are removed **before** any segment
+//! of the chain, because nothing in them can be checked; an empty one is removed at the start
+//! (device report HW-5f70e717, G8: with old segments of higher numbers in the directory every start
+//! began a segment that named a link of theirs – a broken chain per start – and retention removed
+//! the chain's own history to keep them).
+//!
 //! # A disk that does not take data
 //!
 //! A failed write is undone (the partly written frame is cut off again)
@@ -73,8 +86,11 @@ pub struct SegmentStore {
     storage: Box<dyn Storage>,
     chain: Chain,
     config: StoreConfig,
-    /// Oldest first; the last one is the active segment when `active` is set.
+    /// The segments of the chain, oldest first; the last one is the active segment when
+    /// `active` is set.
     segments: VecDeque<Meta>,
+    /// Files with a segment name that are no part of the chain (see "Files outside the chain").
+    strangers: VecDeque<Meta>,
     active: Option<Active>,
     last_link: Link,
     last_seq: u64,
@@ -122,6 +138,7 @@ impl SegmentStore {
             chain,
             config,
             segments: std::mem::take(&mut opened.segments),
+            strangers: std::mem::take(&mut opened.strangers),
             active: None,
             last_link: GENESIS,
             last_seq: head.map_or(0, |(seq, _)| seq),
@@ -145,8 +162,11 @@ impl SegmentStore {
             store.last_seq = store.last_seq.max(disk_last);
             store.written_seq = disk_last;
         }
+        store.clear_empty_strangers();
         // A smaller limit than last time: make the directory fit now.
-        while store.disk_bytes() > store.config.total_bytes && store.remove_oldest() {}
+        while store.disk_bytes() > store.config.total_bytes
+            && (store.remove_stranger() || store.remove_oldest())
+        {}
         (store, opened.notices)
     }
 
@@ -198,14 +218,15 @@ impl SegmentStore {
         self.last_seq
     }
 
-    /// Bytes of all segment files.
+    /// Bytes of all segment files, those outside the chain included.
     pub fn disk_bytes(&self) -> u64 {
-        self.segments.iter().map(|meta| meta.bytes).sum()
+        let files = self.segments.iter().chain(&self.strangers);
+        files.map(|meta| meta.bytes).sum()
     }
 
-    /// Number of segment files.
+    /// Number of segment files, those outside the chain included.
     pub fn segment_count(&self) -> usize {
-        self.segments.len()
+        self.segments.len() + self.strangers.len()
     }
 
     /// Whether records currently do not reach the disk.
@@ -221,6 +242,27 @@ impl SegmentStore {
     /// The limits in effect.
     pub fn config(&self) -> &StoreConfig {
         &self.config
+    }
+
+    /// Removes the oldest file that is no part of the chain, if there is one.
+    fn remove_stranger(&mut self) -> bool {
+        let Some(meta) = self.strangers.pop_front() else {
+            return false;
+        };
+        if self.storage.remove(&meta.name).is_err() {
+            self.strangers.push_front(meta);
+            return false;
+        }
+        self.stats.removed_segments += 1;
+        true
+    }
+
+    /// An empty file holds nothing, not even a header: a power cut between creating a segment
+    /// and storing its first bytes leaves one. It goes at the start, whatever the limits say.
+    fn clear_empty_strangers(&mut self) {
+        let storage = &mut self.storage;
+        self.strangers
+            .retain(|meta| meta.bytes > 0 || storage.remove(&meta.name).is_err());
     }
 
     fn remove_oldest(&mut self) -> bool {
@@ -275,6 +317,9 @@ impl SegmentStore {
             self.settle_from_disk();
         }
         while self.disk_bytes() + self.config.segment_bytes > self.config.total_bytes {
+            if self.remove_stranger() {
+                continue;
+            }
             let keep = self.select_carry(now_ms);
             if !self.remove_oldest() {
                 return Err(std::io::ErrorKind::StorageFull.into());
@@ -291,6 +336,11 @@ impl SegmentStore {
             prev_link: self.last_link,
         };
         let name = segment_name(seq);
+        // A file outside the chain that has this very name gives way to the chain's segment.
+        if let Some(at) = self.strangers.iter().position(|meta| meta.name == name) {
+            self.storage.remove(&name)?;
+            self.strangers.remove(at);
+        }
         let mut file = self.storage.create(&name)?;
         if let Err(error) = file.append(&header.encode()) {
             drop(file);

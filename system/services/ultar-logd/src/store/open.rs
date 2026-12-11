@@ -61,7 +61,11 @@ pub fn head_state(storage: &dyn Storage, chain: &Chain) -> HeadState {
 
 /// Outcome of reading the directory at start.
 pub(super) struct Opened {
+    /// The segments of the chain, oldest first.
     pub(super) segments: VecDeque<Meta>,
+    /// Files with a segment name that are no part of the chain ([`Scan::is_stranger`]), by number.
+    pub(super) strangers: VecDeque<Meta>,
+    /// How the newest segment of the chain reads.
     pub(super) last: Option<Scan>,
     pub(super) notices: Vec<Notice>,
 }
@@ -91,6 +95,7 @@ pub fn head_of(storage: &dyn Storage, chain: &Chain) -> Option<(u64, Link)> {
 pub(super) fn scan_directory(storage: &dyn Storage, chain: &Chain, config: &StoreConfig) -> Opened {
     let mut opened = Opened {
         segments: VecDeque::new(),
+        strangers: VecDeque::new(),
         last: None,
         notices: Vec::new(),
     };
@@ -103,8 +108,7 @@ pub(super) fn scan_directory(storage: &dyn Storage, chain: &Chain, config: &Stor
         .filter_map(|(name, size)| parse_segment_name(&name).map(|base| (base, name, size)))
         .collect();
     names.sort();
-    let count = names.len();
-    for (index, (base_seq, name, bytes)) in names.into_iter().enumerate() {
+    for (base_seq, name, bytes) in names {
         // A file larger than a segment can be is not read into memory.
         let limit = config.segment_bytes.saturating_add(4096);
         let scanned = storage
@@ -117,22 +121,41 @@ pub(super) fn scan_directory(storage: &dyn Storage, chain: &Chain, config: &Stor
             .map(|record| record.time_ms)
             .max()
             .unwrap_or(0);
-        opened.segments.push_back(Meta {
+        let meta = Meta {
             name,
             base_seq,
             bytes,
             last_time,
             sources: source_bytes(records),
-        });
-        match scanned {
-            Some(result) if index + 1 == count => opened.last = Some(result),
-            Some(result) => {
-                if let Some((damage, _)) = result.damage {
-                    opened.notices.push(Notice::Damaged(damage));
-                }
-            }
-            None => opened.notices.push(Notice::Damaged(Damage::BadHeader)),
-        }
+        };
+        place(&mut opened, meta, scanned);
     }
     opened
+}
+
+/// Sorts one file into the chain or beside it. The chain ends in its own newest segment, not in
+/// the file with the highest number: a file that is no part of it is named and left out.
+fn place(opened: &mut Opened, meta: Meta, scanned: Option<Scan>) {
+    let previous = opened
+        .last
+        .as_ref()
+        .filter(|before| before.damage.is_none())
+        .map(|before| &before.last_link);
+    match scanned {
+        Some(result) if !result.is_stranger(previous) => {
+            // The segment before it is not the newest one: its damage is only named.
+            if let Some((damage, _)) = opened.last.as_ref().and_then(|before| before.damage) {
+                opened.notices.push(Notice::Damaged(damage));
+            }
+            opened.segments.push_back(meta);
+            opened.last = Some(result);
+        }
+        other => {
+            let damage = other
+                .and_then(|result| result.damage)
+                .map_or(Damage::BadHeader, |(damage, _)| damage);
+            opened.notices.push(Notice::Damaged(damage));
+            opened.strangers.push_back(meta);
+        }
+    }
 }
