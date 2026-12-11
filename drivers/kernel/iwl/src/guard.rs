@@ -78,6 +78,11 @@ impl PnTrack {
         PnTrack { last: [last & 0xffff_ffff_ffff; PLACES] }
     }
 
+    /// The packet number taken last on `place` (for telling a repeated number from an older one).
+    pub fn last(&self, place: usize) -> Option<u64> {
+        self.last.get(place).copied()
+    }
+
     /// Whether the frame with packet number `pn` on `place` is new (`same_ok`: a later subframe
     /// of one A-MSDU may repeat the number); it then is the last one taken there.
     pub fn admit(&mut self, place: usize, pn: u64, same_ok: bool) -> bool {

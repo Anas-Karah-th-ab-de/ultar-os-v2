@@ -1,6 +1,6 @@
 # ultar-service and ultar-logd – the service runtime and the log service
 
-Status: 2026-12-10 · checked against `main` e1545925 (confirmed records and anchors: branch `claude/project-thread-xyrk2o`, remediation plan 5.4, Linux tests 2026-12-10) · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
+Status: 2026-12-11 · checked against `main` e1545925 (confirmed records and anchors: branch `claude/project-thread-xyrk2o`, remediation plan 5.4, Linux tests 2026-12-10; failed sync and `unkeyed_segment`: `main` 8d7b36cb + branch `claude/project-thread-masay7`, Linux tests 2026-12-11) · Evidence: device (every service of the booted image runs on this runtime; `ulog` was read on the Beelink on 2026-12-05); QEMU (`init-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -151,15 +151,36 @@ Paths given to a daemon must be absolute (cwd is `/`).
   name, synced, renamed – never half a key) in a directory of its own (`dirs`, `0700`), apart from the log,
   so an exported or copied log never takes it along; it logs `log.chain_key_created` once. No image ships a
   key; an existing file is never touched, only read and checked (owner, type, no group/other bits). Segments
-  written before the key (unkeyed) show up as damage at that start and in `ulog verify`, explained by the
-  record. Checking by hand as root (the file belongs to user 802, `--key-file` wants root's own file):
+  written before the key (unkeyed) show up at that start and in `ulog verify` – since 2026-12-11 as their own
+  problem `unkeyed_segment` (the first record links without a key), not as `segment_damaged`; still a problem,
+  because an unkeyed segment proves nothing. Checking by hand as root (the file belongs to user 802, `--key-file` wants root's own file):
   `ulog verify /data/ultar/log --key-fd 3 3</data/ultar/log-key/chain.key`. `ulog verify DIR [--key-file F]` detects a changed, removed, inserted,
   duplicated or swapped record, a removed middle/last segment, a cut tail (through the authenticated head file),
   a changed header.
 * **Disk full / broken:** a failed write is cut back, the store becomes *degraded* (records stay in the ring, are
   counted, `log.persist_failed`), retries every 64 records in a **new segment** whose header declares the gap;
   `verify` reports declared gaps separately from damage. Clients are never blocked: the logging API only appends to
-  a bounded queue.
+  a bounded queue. **A kernel that fails only the sync** (Ultar keeps a written file in the descriptor until it is
+  stored; a full disk shows at `fsync`): when the active segment is closed with records no sync stored, the store
+  reads it back and the next segment continues the last record **on the disk** – the lost records become a declared
+  gap. Before 2026-12-11 the new header named the in-memory link, and `ulog verify` reported `broken_chain` (device
+  report HW-3 G8, on a disk filled by the ext4 leak of HW-3 I2). Test: `tests/disk_full.rs`
+  (`MemStorage::set_buffered`, fails without the fix with exactly that `BrokenChain`).
+* **Files outside the chain (since 2026-12-11, device report HW-5f70e717 G8):** a file with a segment name need not
+  belong to this chain – a segment written before the device had its key, or an empty file a power cut left between
+  creating a segment and storing its header (`Scan::is_stranger`: no header, or nothing in it is authentic under the
+  key and its header does not continue the segment before it). The chain ends in its **own** newest segment, not in
+  the file with the highest number: a start goes on there. Before, `open` took the highest-numbered file for the end
+  of the chain; with twelve old segments of higher numbers in the directory every start of the service began a new
+  segment whose header named a link of theirs – one `broken_chain` per start (13 on the device), and retention removed
+  the chain's own oldest segment at every start to keep 13 MiB that cannot be checked. Now such files are named at
+  every start (`log.segment_damaged`) and by `ulog verify` (`unkeyed_segment`, `segment_damaged`) without taking part
+  in the chain: `verify` judges the next segment against the last one of the chain before them, so a file that
+  replaced a real segment shows as `broken_chain` at the segment after it (it hid that until now). They count towards
+  the total size and are removed **before** any segment of the chain when room is needed; an empty one is removed at
+  the start; one that carries the name the chain's next segment needs gives way. Breaks that old code wrote into
+  headers stay until retention removes those segments. Test: `tests/strangers.rs` (4 tests; all fail without the
+  change, the first with exactly the device's `BrokenChain` at the first restart).
 * **Reading:** bus service `log` (`ultar_bus::messages::log`): `query {service, min_level, since_ms, until_ms,
   after_seq, limit ≤ 256, wait_ms ≤ 30 s}` (long poll = follow, ≤ 16 waiting readers), `stats`. An identity sees
   records with its own identity as source; the call rule `log.read_all` shows all sources and the kernel's text.
@@ -217,7 +238,7 @@ Paths given to a daemon must be absolute (cwd is `/`).
 
 - `system/core/ultar-service/tests/` (`runtime_process.rs`, `bus_identity_session.rs`, `log_wire_fuzz.rs`),
   `system/services/ultar-logd/tests/` (`bounds.rs`, `tamper.rs`, `disk_full.rs`, `query_and_fuzz.rs`, `daemon.rs`,
-  `daemon_reload.rs` (also: key made at the first start and kept, another key does not verify; a changed policy
+  `strangers.rs` (files outside the chain, 2026-12-11), `daemon_reload.rs` (also: key made at the first start and kept, another key does not verify; a changed policy
   file read again without a signal – Linux, 2026-12-05), `daemon_tools.rs`, `fair_queue.rs`, `output.rs`, `service_file.rs`, `review3_logd.rs`), the
   runtime tests of the daemons (`*/tests/runtime*.rs`, `ultar-busd/tests/daemon.rs`). Not run again on 2026-12-05.
 - What they cover:
@@ -255,3 +276,6 @@ build) · every single-record change and removal detected, keyed and unkeyed (`t
   the service files no longer carry `--allow-root` and sockets are per group.
 - 2026-12-05 (OFFEN-PLAN 7.8): the device's own chain key at the first start (`--chain-key-create`), the policy read
   again when its file changed.
+- 2026-12-11 (device report HW-3 G8): a sync that failed on a full disk becomes a declared gap, not a broken chain.
+- 2026-12-11 (device report HW-5f70e717 G8): files outside the chain are named and left out; a start continues the
+  chain's own newest segment; retention removes them first.

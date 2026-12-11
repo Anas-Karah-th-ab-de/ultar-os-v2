@@ -27,6 +27,7 @@ mod unix;
 use arti_client::config::TorClientConfigBuilder;
 use arti_client::{IsolationToken, StreamPrefs, TorClient};
 use std::collections::HashMap;
+use std::io::Write as _;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -185,12 +186,16 @@ async fn run(
     let ready = tx.subscribe();
     let boot = client.clone();
     tokio::spawn(async move {
-        match TorClient::create_bootstrapped(config).await {
+        // one line on standard error either way: the app's log (`ulog query --service app-<id>`)
+        // is then the evidence that Tor runs (device check list T1; before, success left no line)
+        match bootstrap(config).await {
             Ok(c) => {
                 *boot.lock().unwrap_or_else(PoisonError::into_inner) = Some(c);
                 let _ = tx.send(State::Ready);
+                let _ = writeln!(std::io::stderr(), "ultar-tor: bootstrapped");
             }
             Err(e) => {
+                let _ = writeln!(std::io::stderr(), "ultar-tor: bootstrap failed: {e}");
                 let _ = tx.send(State::Failed(e.to_string()));
             }
         }
@@ -215,6 +220,46 @@ async fn run(
         }
     });
     serve(socks_listener, port, Front::Socks).await;
+}
+
+/// How often the bootstrap is looked at while it runs.
+const PROGRESS_EVERY: Duration = Duration::from_secs(2);
+/// After this long without a change the last state is said again.
+const PROGRESS_REPEAT: Duration = Duration::from_secs(30);
+
+type Client = Arc<TorClient<tor_rtcompat::PreferredRuntime>>;
+
+/// Builds the client and bootstraps it. While that runs, standard error says where it stands:
+/// a bootstrap that neither ended nor failed left no line at all (device report HW-5f70e717 T1:
+/// 60 s after the start the app's log had no word of Tor, and nothing told why).
+async fn bootstrap(config: arti_client::config::TorClientConfig) -> arti_client::Result<Client> {
+    let client = TorClient::builder()
+        .config(config)
+        .create_unbootstrapped()?;
+    let progress = tokio::spawn(report_progress(client.clone()));
+    let outcome = client.bootstrap().await;
+    progress.abort();
+    outcome.map(|()| client)
+}
+
+/// One line whenever the state of the bootstrap changes, and one every [`PROGRESS_REPEAT`] while
+/// it does not (Arti's own words: the share done, what it waits for, why it is stuck). No
+/// address and no name of a site is in them.
+async fn report_progress(client: Client) {
+    let start = std::time::Instant::now();
+    let mut said = (String::new(), start);
+    loop {
+        tokio::time::sleep(PROGRESS_EVERY).await;
+        let state = client.bootstrap_status().to_string();
+        if state != said.0 || said.1.elapsed() >= PROGRESS_REPEAT {
+            let waited = start.elapsed().as_secs();
+            let _ = writeln!(
+                std::io::stderr(),
+                "ultar-tor: bootstrap after {waited} s: {state}"
+            );
+            said = (state, std::time::Instant::now());
+        }
+    }
 }
 
 /// Arti's TLS links need the process-wide crypto provider of rustls (without one its first
@@ -265,7 +310,7 @@ fn secret() -> std::io::Result<String> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-type Shared = Arc<Mutex<Option<Arc<TorClient<tor_rtcompat::PreferredRuntime>>>>>;
+type Shared = Arc<Mutex<Option<Client>>>;
 
 type Circuits = Arc<Mutex<HashMap<String, IsolationToken>>>;
 

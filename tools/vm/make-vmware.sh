@@ -221,7 +221,11 @@ mkdir -p "$R/usr/lib/ultar/foreign"
 [ -x "$BIN/ultar-wayland" ] && cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
 # the sound of these apps (the Linux area's ALSA device starts it in the cell)
 [ -x "$BIN/ultar-sound" ] && cp "$BIN/ultar-sound" "$R/usr/lib/ultar/foreign/ultar-sound"
-for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
+# firewall: the kernel reads it at boot (firewall.rs `laden`): the mesh port only for its user, the cloud
+# metadata address blocked outgoing. Missing until 11.12.2026 (device report HW-3 G5: no `sperre ziel
+# 169.254.169.254` in /proc/ultar/firewall)
+for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml firewall; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
+grep -qx 'sperre ziel 169.254.169.254' "$R/etc/ultar/firewall" || fail "etc/ultar/firewall: no block of the metadata address"
 cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 # the models of the text recognition, the shipped theme packs and the handbook (de/en/ar; the
 # helper has it built in, docs/integration/ultar-agentd.md "Handbuch")

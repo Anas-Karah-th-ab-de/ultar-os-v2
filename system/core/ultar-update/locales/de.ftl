@@ -95,6 +95,7 @@ update.daemon.usage = Aufruf: ultar-updated --config DATEI [--socket PFAD] [--lo
 update.daemon.config = Die Konfigurationsdatei ist ungültig (Zeile {line}): {detail}
 update.daemon.bus = Verbindung zum Systembus fehlgeschlagen
 update.daemon.ready = Aktualisierungsdienst bereit
+update.daemon.adopted = Der Eintrag zum laufenden Slot nannte Version {recorded}, das laufende System ist {image}: Eintrag berichtigt (der Slot wurde außerhalb des Aktualisierungsdienstes geschrieben)
 update.daemon.hardening_failed = Der Aktualisierungsdienst konnte sich beim Start nicht einschränken: {detail}
 
 update.sign.usage = Aufruf: uupdate-sign BEFEHL [Optionen]

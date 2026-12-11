@@ -25,6 +25,18 @@ pub struct Ext4 {
     /// Group descriptor blocks read so far (disk block, content): every inode lookup and every
     /// allocation needs one, so they are read from the disk only once.
     gd_cache: spin::Mutex<Vec<(u64, Vec<u8>)>>,
+    /// Blocks a large file being written holds in memory only (`ext4/spool.rs`): written with data,
+    /// but marked used on the disk only when the file is finished. A stop before that (restart,
+    /// power, the deadline of a laboratory run) leaves them free on the disk instead of taken
+    /// without an owner (device report HW-3 I2: 193 GiB lost that way, e2fsck "block bitmap
+    /// differences"). Runs `(first block, count)`, adjacent ones merged.
+    reserved: spin::Mutex<Vec<(u64, u64)>>,
+    /// Where the search for free blocks starts (a block number; its group is the first one looked at): no
+    /// group before it has a block to give - all taken on the disk or held in `reserved`. The blocks found
+    /// are the same as with a search from group 0, only the walk over the full groups is saved: a file of
+    /// 180 GiB read the bitmaps of 1440 full groups before every 32-MiB piece (device report 2026-12-11
+    /// I3: 80 MB/s and falling). Blocks given back lower it ([`Ext4::give_back`], [`Ext4::set_runs`]).
+    alloc_from: core::sync::atomic::AtomicU64,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -64,12 +76,18 @@ pub fn cache_clear() {
     CACHE.lock().clear();
 }
 
-/// `/proc/ultar/ext4`: the metadata cache's counters since the start.
+/// Searches for free blocks since the start and the block bitmaps they looked at (all ext4 mounts).
+static ALLOC_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// `/proc/ultar/ext4`: the metadata cache's counters since the start, and how many block bitmaps the
+/// searches for free blocks looked at (a large file must not look at the full groups before it again).
 pub fn cache_text() -> String {
     let s = CACHE.lock().stats();
+    let relaxed = core::sync::atomic::Ordering::Relaxed;
     alloc::format!(
-        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\n",
-        s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted
+        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n",
+        s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted, ALLOC_CALLS.load(relaxed), ALLOC_BITMAPS.load(relaxed)
     )
 }
 
@@ -189,7 +207,7 @@ impl Ext4 {
         if blocks <= first {
             return None;
         }
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -691,12 +709,18 @@ impl Ext4 {
             (start..start + 1 + gdt).for_each(&mut mark);
         }
         let itable = (le32(sb, 40) * self.isize).div_ceil(self.bs);
-        for other in 0..groups {
-            let (_, o, d) = self.gd(other)?;
-            mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
-            mark(Self::gd_field(&d, o, 4, 0x24, wide, 32));
-            let it = Self::gd_field(&d, o, 8, 0x28, wide, 32);
-            (it..it.saturating_add(itable)).for_each(&mut mark);
+        // every group's bitmaps and inode table, one descriptor block at a time (a copy of the block per
+        // group made this a walk of 7442 copies for every new group of a 930-GiB disk)
+        let per = self.bs / self.dsize;
+        for blk in 0..groups.div_ceil(per) {
+            let d = self.gd_block(self.gdt + blk).ok_or("Lesefehler")?;
+            for k in 0..per.min(groups - blk * per) {
+                let o = (k * self.dsize) as usize;
+                mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
+                mark(Self::gd_field(&d, o, 4, 0x24, wide, 32));
+                let it = Self::gd_field(&d, o, 8, 0x28, wide, 32);
+                (it..it.saturating_add(itable)).for_each(&mut mark);
+            }
         }
         for i in in_group..self.bs * 8 {
             bm[(i / 8) as usize] |= 1 << (i % 8);
@@ -704,22 +728,102 @@ impl Ext4 {
         Ok(Some(bm))
     }
 
-    fn alloc_blocks(&self, mut n: u64) -> WResult<Vec<(u64, u64)>> {
+    fn alloc_blocks(&self, n: u64) -> WResult<Vec<(u64, u64)>> {
+        self.alloc_blocks_mode(n, true)
+    }
+
+    /// Reserved runs inside blocks `start..start + len` (relative to `start`).
+    fn reserved_in(&self, start: u64, len: u64) -> Vec<(u64, u64)> {
+        let end = start + len;
+        self.reserved
+            .lock()
+            .iter()
+            .filter(|r| r.0 < end && r.0 + r.1 > start)
+            .map(|r| (r.0.max(start) - start, (r.0 + r.1).min(end) - r.0.max(start)))
+            .collect()
+    }
+
+    /// How many of the blocks `start..start + len` are held in memory.
+    fn reserved_count(&self, start: u64, len: u64) -> u64 {
+        let end = start + len;
+        self.reserved.lock().iter().filter(|r| r.0 < end && r.0 + r.1 > start).map(|r| (r.0 + r.1).min(end) - r.0.max(start)).sum()
+    }
+
+    /// Reserved `runs` that are not needed after all: out of the reservation, and the search for free
+    /// blocks starts no later than at the first of them.
+    fn give_back(&self, runs: &[(u64, u64)]) {
+        self.unreserve(runs);
+        if let Some(lowest) = runs.iter().map(|r| r.0).min() {
+            self.alloc_from.fetch_min(lowest, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Blocks held in memory only (see [`Ext4::reserved`]).
+    fn reserved_total(&self) -> u64 {
+        self.reserved.lock().iter().map(|r| r.1).sum()
+    }
+
+    fn reserve(&self, runs: &[(u64, u64)]) {
+        let mut r = self.reserved.lock();
+        for &(start, len) in runs {
+            match r.last_mut() {
+                Some(l) if l.0 + l.1 == start => l.1 += len,
+                _ => r.push((start, len)),
+            }
+        }
+    }
+
+    /// Takes `runs` out of the reservation (any part of a reserved run; adjacent runs of the
+    /// caller were merged, so the pieces need not match).
+    fn unreserve(&self, runs: &[(u64, u64)]) {
+        let mut r = self.reserved.lock();
+        for &(start, len) in runs {
+            let end = start + len;
+            let mut kept = Vec::with_capacity(r.len() + 1);
+            for &(a, l) in r.iter() {
+                let b = a + l;
+                if b <= start || a >= end {
+                    kept.push((a, l));
+                    continue;
+                }
+                if a < start {
+                    kept.push((a, start - a));
+                }
+                if b > end {
+                    kept.push((end, b - end));
+                }
+            }
+            *r = kept;
+        }
+    }
+
+    /// `n` blocks, as contiguous as possible. `mark`: taken on the disk at once (bitmap, group,
+    /// superblock); otherwise only reserved in memory ([`Ext4::reserved`]) – the caller marks them
+    /// with [`Ext4::commit_runs`] or gives them back with [`Ext4::unreserve`]. Reserved blocks are
+    /// never handed out twice.
+    fn alloc_blocks_mode(&self, mut n: u64, mark: bool) -> WResult<Vec<(u64, u64)>> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let (bpg, first) = self.bpg_first(&sb)?;
         let wide = self.dsize >= 64;
         let mut runs: Vec<(u64, u64)> = Vec::new();
         let total = n;
-        for g in 0..self.groups(&sb) {
+        let groups = self.groups(&sb);
+        // the walk starts at the first group that can have a free block and goes once around
+        let from = (self.alloc_from.load(core::sync::atomic::Ordering::Relaxed).saturating_sub(first) / bpg).min(groups.saturating_sub(1));
+        let mut last = from;
+        ALLOC_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        for g in (from..groups).chain(0..from) {
             if n == 0 {
                 break;
             }
             let (db, o, mut dblk) = self.gd(g)?;
             let free = Self::gd_field(&dblk, o, 12, 0x2C, wide, 16);
-            if free == 0 {
+            // nothing free, or everything free is held for unfinished files: no need to read the bitmap
+            if free <= self.reserved_count(first + g * bpg, bpg) {
                 continue;
             }
             let bmb = Self::gd_field(&dblk, o, 0, 0x20, wide, 32);
+            ALLOC_BITMAPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             // BLOCK_UNINIT: the bitmap on disk was never written; build it (written below, with
             // the flag cleared, once a block of the group is taken)
             let uninit = le16(&dblk, o + 18) & 2 != 0;
@@ -735,12 +839,20 @@ impl Ext4 {
                 let flags = le16(&dblk, o + 18) & !2;
                 put16(&mut dblk, o + 18, flags);
             }
+            // what is free here: the bitmap without the blocks held in memory for unfinished files
+            let mut scan = bm.clone();
+            for (a, l) in self.reserved_in(first + g * bpg, bpg) {
+                for i in a..a + l {
+                    scan[(i / 8) as usize] |= 1 << (i % 8);
+                }
+            }
             let mut taken = 0u64;
             let mut i = 0u64;
             while i < bpg && n > 0 {
-                if bm[(i / 8) as usize] & (1 << (i % 8)) == 0 {
+                if scan[(i / 8) as usize] & (1 << (i % 8)) == 0 {
                     let start = i;
-                    while i < bpg && n > 0 && bm[(i / 8) as usize] & (1 << (i % 8)) == 0 && i - start < 32768 {
+                    while i < bpg && n > 0 && scan[(i / 8) as usize] & (1 << (i % 8)) == 0 && i - start < 32768 {
+                        scan[(i / 8) as usize] |= 1 << (i % 8);
                         bm[(i / 8) as usize] |= 1 << (i % 8);
                         i += 1;
                         n -= 1;
@@ -755,7 +867,10 @@ impl Ext4 {
                     i += 1;
                 }
             }
-            if taken == 0 {
+            if taken > 0 {
+                last = g;
+            }
+            if taken == 0 || !mark {
                 continue;
             }
             self.put_block(bmb, &bm)?;
@@ -773,6 +888,17 @@ impl Ext4 {
             }
             self.gd_csum(&sb, g, &mut dblk, o);
             self.put_block(db, &dblk)?;
+        }
+        if n > 0 && !mark {
+            return Err(NO_SPACE);
+        }
+        if n == 0 {
+            // every group walked before the last one that gave blocks is full now
+            self.alloc_from.store(first + last * bpg, core::sync::atomic::Ordering::Relaxed);
+        }
+        if !mark {
+            self.reserve(&runs);
+            return Ok(runs);
         }
         if n > 0 {
             // zurückgeben, was schon belegt wurde: the superblock counts it as taken first, so that
@@ -794,11 +920,46 @@ impl Ext4 {
     }
 
     fn free_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        self.set_runs(runs, false)
+    }
+
+    /// Marks reserved `runs` used on the disk ([`Ext4::alloc_blocks_mode`] without `mark`) and
+    /// takes them out of the reservation – the moment a large file is finished.
+    fn commit_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        let done = self.set_runs(runs, true);
+        self.unreserve(runs);
+        done
+    }
+
+    /// Sets (`used`) or clears the bits of blocks `b..end` that lie in group `g` (groups of `bpg`
+    /// blocks from block `first`) in its bitmap `bm`; the next block and the bits that changed.
+    fn flip_bits(bm: &mut [u8], mut b: u64, end: u64, (first, bpg, g): (u64, u64, u64), used: bool) -> (u64, u64) {
+        let mut changed = 0;
+        while b < end && (b - first) / bpg == g {
+            let i = (b - first) % bpg;
+            let (byte, bit) = ((i / 8) as usize, 1u8 << (i % 8));
+            if (bm[byte] & bit != 0) != used {
+                bm[byte] ^= bit;
+                changed += 1;
+            }
+            b += 1;
+        }
+        (b, changed)
+    }
+
+    /// Clears (`used` false: frees) or sets (`used` true) the bits of `runs` in the block bitmaps,
+    /// with the free counts of the groups and the superblock.
+    fn set_runs(&self, runs: &[(u64, u64)], used: bool) -> WResult<()> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let (bpg, first) = self.bpg_first(&sb)?;
         let wide = self.dsize >= 64;
         let mut freed = 0u64;
+        let mut taken_all = 0u64;
         for &(start, len) in runs {
+            if !used {
+                // freed blocks are found again: the search starts no later than here
+                self.alloc_from.fetch_min(start, core::sync::atomic::Ordering::Relaxed);
+            }
             // runs come from extent trees on the disk: only blocks of the file system are freed
             let mut b = start.max(first);
             let end = start.saturating_add(len).min(self.blocks);
@@ -806,18 +967,22 @@ impl Ext4 {
                 let g = (b - first) / bpg;
                 let (db, o, mut dblk) = self.gd(g)?;
                 let bmb = Self::gd_field(&dblk, o, 0, 0x20, wide, 32);
-                let mut bm = self.block(bmb)?;
-                let mut k = 0;
-                while b < end && (b - first) / bpg == g {
-                    let i = (b - first) % bpg;
-                    if bm[(i / 8) as usize] & (1 << (i % 8)) != 0 {
-                        bm[(i / 8) as usize] &= !(1 << (i % 8));
-                        k += 1;
-                    }
-                    b += 1;
-                }
+                // a reserved block may lie in a group whose bitmap was never written (BLOCK_UNINIT)
+                let uninit = used && le16(&dblk, o + 18) & 2 != 0;
+                let mut bm = if uninit {
+                    let Some(bm) = self.init_block_bitmap(&sb, g)? else { return Err(READ_FAILED) };
+                    let flags = le16(&dblk, o + 18) & !2;
+                    put16(&mut dblk, o + 18, flags);
+                    bm
+                } else {
+                    self.block(bmb)?
+                };
+                let (next, n) = Self::flip_bits(&mut bm, b, end, (first, bpg, g), used);
+                b = next;
+                let (k, t) = if used { (0, n) } else { (n, 0) };
                 self.put_block(bmb, &bm)?;
-                let nf = Self::gd_field(&dblk, o, 12, 0x2C, wide, 16) + k;
+                let nf = (Self::gd_field(&dblk, o, 12, 0x2C, wide, 16) + k).saturating_sub(t);
+                taken_all += t;
                 put16(&mut dblk, o + 12, nf & 0xffff);
                 if wide {
                     put16(&mut dblk, o + 0x2C, nf >> 16);
@@ -834,7 +999,7 @@ impl Ext4 {
                 freed += k;
             }
         }
-        let fb = (le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed;
+        let fb = ((le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed).saturating_sub(taken_all);
         put32(&mut sb, 12, fb);
         put32(&mut sb, 0x158, fb >> 32);
         self.write_sb(&mut sb).ok_or("Schreibfehler")?;
@@ -1077,9 +1242,45 @@ impl Ext4 {
         }
     }
 
-    /// The 60-byte extent root of the inode for `runs`, and the leaf blocks it needs. Up to 4
-    /// runs fit in the inode itself (depth 0); more get a tree of depth 1 with up to 4 leaf
-    /// blocks (`4 × leaf_capacity` runs). Leaves are written (with checksum) before returning.
+    /// Writes an index node: header (magic, entries, `max`, `depth`) and the entries
+    /// `(child block, first logical block below it)`.
+    fn index_node(node: &mut [u8], entries: &[(u64, u64)], max: usize, depth: u64) {
+        put16(node, 0, 0xF30A);
+        put16(node, 2, entries.len() as u64);
+        put16(node, 4, max as u64);
+        put16(node, 6, depth);
+        for (k, &(child, first)) in entries.iter().enumerate() {
+            let o = 12 + k * 12;
+            put32(node, o, first);
+            put32(node, o + 4, child);
+            put16(node, o + 8, child >> 32);
+        }
+    }
+
+    /// One block of an extent tree with its checksum tail: a leaf over the runs `entries` from
+    /// logical block `first` (`depth` 0), else an index node over `(child block, first)` entries.
+    fn tree_block(&self, sb: &[u8], ino: u64, raw: &[u8], entries: &[(u64, u64)], first: u64, depth: u64) -> Vec<u8> {
+        let per = self.leaf_capacity();
+        let mut blk = alloc::vec![0u8; self.bs as usize];
+        if depth == 0 {
+            Self::extent_node(&mut blk, entries, first, per, 0);
+        } else {
+            Self::index_node(&mut blk, entries, per, depth);
+        }
+        let tail = 12 + 12 * per;
+        if self.csum(sb) {
+            let c = crc32c(self.inode_seed(sb, ino, raw), &blk[..tail]);
+            put32(&mut blk, tail, c as u64);
+        }
+        blk
+    }
+
+    /// The 60-byte extent root of the inode for `runs`, and the tree blocks it needs. Up to 4
+    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs under the
+    /// root (depth 1, up to 4 leaves), beyond that index blocks of `leaf_capacity` leaves each
+    /// between them (depth 2, up to 4 index blocks: about 56 TiB of 128-MiB extents). Depth 1 alone
+    /// ended at about 170 GiB: the 193-GiB file of the device report HW-8d7b36cb I3 could not be
+    /// finished. The tree blocks are written (with checksum) before returning.
     fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
         let mut root = [0u8; 60];
         if runs.len() <= 4 {
@@ -1088,45 +1289,50 @@ impl Ext4 {
         }
         let per = self.leaf_capacity();
         let leaves = runs.len().div_ceil(per);
-        if leaves > 4 {
+        let indexes = if leaves <= 4 { 0 } else { leaves.div_ceil(per) };
+        if indexes > 4 {
             return Err(crate::msg::EXT4_FRAGMENTED);
         }
-        let blocks: Vec<u64> = self.alloc_blocks(leaves as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
         let sb = self.sb().ok_or("Lesefehler")?;
-        let mut index = Vec::new();
+        let blocks: Vec<u64> = self.alloc_blocks((leaves + indexes) as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
+        let taken: Vec<(u64, u64)> = blocks.iter().map(|&b| (b, 1)).collect();
+        // (block, first logical block) of each node of the level being written, leaves first
+        let mut level = Vec::new();
         let mut logical = 0u64;
         for (chunk, &leaf) in runs.chunks(per).zip(&blocks) {
-            let mut blk = alloc::vec![0u8; self.bs as usize];
-            Self::extent_node(&mut blk, chunk, logical, per, 0);
-            let tail = 12 + 12 * per;
-            if self.csum(&sb) {
-                let c = crc32c(self.inode_seed(&sb, ino, raw), &blk[..tail]);
-                put32(&mut blk, tail, c as u64);
-            }
+            level.push((leaf, logical));
+            let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
+            logical += chunk.iter().map(|r| r.1).sum::<u64>();
             if let Err(e) = self.put_block(leaf, &blk) {
-                let _ = self.free_runs(&blocks.iter().map(|&b| (b, 1)).collect::<Vec<_>>());
+                let _ = self.free_runs(&taken);
                 return Err(e);
             }
-            index.push((leaf, logical));
-            logical += chunk.iter().map(|r| r.1).sum::<u64>();
         }
-        put16(&mut root, 0, 0xF30A);
-        put16(&mut root, 2, index.len() as u64);
-        put16(&mut root, 4, 4);
-        put16(&mut root, 6, 1);
-        for (k, &(leaf, first)) in index.iter().enumerate() {
-            let o = 12 + k * 12;
-            put32(&mut root, o, first);
-            put32(&mut root, o + 4, leaf);
-            put16(&mut root, o + 8, leaf >> 32);
+        if indexes > 0 {
+            let mut upper = Vec::new();
+            for (chunk, &node) in level.chunks(per).zip(&blocks[leaves..]) {
+                upper.push((node, chunk[0].1));
+                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, 1)) {
+                    let _ = self.free_runs(&taken);
+                    return Err(e);
+                }
+            }
+            level = upper;
         }
-        Ok((root, blocks.iter().map(|&b| (b, 1)).collect()))
+        Self::index_node(&mut root, &level, 4, if indexes > 0 { 2 } else { 1 });
+        Ok((root, taken))
     }
 
     /// Writes `data` into freshly allocated blocks; returns the runs.
     fn write_runs(&self, data: &[u8]) -> WResult<Vec<(u64, u64)>> {
+        self.write_runs_mode(data, true)
+    }
+
+    /// [`Ext4::write_runs`]; `mark` false: the blocks are only reserved in memory (a large file
+    /// being written, see [`Ext4::reserved`]).
+    fn write_runs_mode(&self, data: &[u8], mark: bool) -> WResult<Vec<(u64, u64)>> {
         let nb = (data.len() as u64).div_ceil(self.bs);
-        let runs = if nb > 0 { self.alloc_blocks(nb)? } else { Vec::new() };
+        let runs = if nb > 0 { self.alloc_blocks_mode(nb, mark)? } else { Vec::new() };
         let mut logical = 0u64;
         for &(start, len) in &runs {
             let s = (logical * self.bs) as usize;
@@ -1134,7 +1340,11 @@ impl Ext4 {
             let mut chunk = data[s.min(data.len())..e.min(data.len())].to_vec();
             chunk.resize((len * self.bs) as usize, 0);
             if let Err(e) = self.put_block_n(start, &chunk) {
-                let _ = self.free_runs(&runs);
+                if mark {
+                    let _ = self.free_runs(&runs);
+                } else {
+                    self.give_back(&runs);
+                }
                 return Err(e);
             }
             logical += len;
@@ -1238,7 +1448,8 @@ impl Ext4 {
         let hi = |o: usize| if wide { le32(&sb, o) << 32 } else { 0 };
         let blocks = le32(&sb, 4) | hi(0x150);
         let reserved = le32(&sb, 8) | hi(0x154);
-        let free = le32(&sb, 12) | hi(0x158);
+        // blocks of unfinished large files are free on the disk but not to be had
+        let free = (le32(&sb, 12) | hi(0x158)).saturating_sub(self.reserved_total());
         Some((self.bs, blocks, free, free.saturating_sub(reserved), le32(&sb, 0), le32(&sb, 16)))
     }
 

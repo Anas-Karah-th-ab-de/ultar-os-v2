@@ -2,8 +2,10 @@
 //!
 //! A new file ([`Ext4::spool_begin`]): its blocks are allocated and written as the pieces come;
 //! the extent tree and the inode are written at the end ([`Ext4::spool_finish`]). Until then the
-//! file keeps its old content, and a stop leaves only blocks that are marked used without an
-//! owner.
+//! file keeps its old content. The new blocks are held in memory only (`Ext4::reserved`) and
+//! marked used on the disk when the file is finished: a stop before that leaves them free
+//! (before 11.12.2026 they were marked at once, and a restart in the middle of a large write
+//! left them taken without an owner – device report HW-3 I2).
 //!
 //! An existing file ([`Ext4::spool_open`]) is read through its runs and grows at its end: its
 //! blocks stay where they are, new blocks are written first, the tree and the size follow in
@@ -121,13 +123,14 @@ impl Ext4 {
         if sp.tail.is_some() && !self.unchanged(sp) {
             return Err(EXT4_CHANGED);
         }
-        // new blocks first; the old last block is filled only when they are on the disk
-        let added = self.write_runs(&data[head..])?;
+        // new blocks first (reserved in memory, see the module documentation); the old last block
+        // is filled only when they are on the disk
+        let added = self.write_runs_mode(&data[head..], false)?;
         if let Some(block) = sp.tail {
             let mut first = data[..head].to_vec();
             first.resize(self.bs as usize, 0);
             if let Err(e) = self.put_block(block, &first) {
-                let _ = self.free_runs(&added);
+                self.give_back(&added);
                 return Err(e);
             }
             sp.tail = None;
@@ -171,6 +174,8 @@ impl Ext4 {
         }
         let mut raw = self.get_raw(sp.ino)?;
         let old = if sp.kept > 0 { self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default() } else { self.inode_blocks(&raw) };
+        // the new blocks are taken on the disk now, right before the tree and the inode name them
+        self.commit_runs(&new_runs(&sp.runs, sp.kept))?;
         let (root, leaves) = self.extent_tree(sp.ino, &raw, &sp.runs)?;
         raw[40..100].copy_from_slice(&root);
         let flags = (le32(&raw, 32) | 0x80000) & !0x1000;
@@ -201,17 +206,22 @@ impl Ext4 {
                 Ok(())
             }
             Err(e) => {
-                let _ = self.free_runs(&new_runs(&sp.runs, sp.kept));
+                // taken on the disk already (the error came after `commit_runs`) or still only
+                // reserved: both given back
+                let added = new_runs(&sp.runs, sp.kept);
+                let _ = self.free_runs(&added);
+                self.give_back(&added);
                 Err(e)
             }
         }
     }
 
-    /// Gives the new pieces of an unfinished spool back (never the blocks of an existing file).
+    /// Gives the new pieces of an unfinished spool back (never the blocks of an existing file):
+    /// they were only reserved in memory, the disk is not written.
     pub fn spool_abort(&self, sp: Spool) {
         let added = new_runs(&sp.runs, sp.kept);
         if !added.is_empty() {
-            let _ = self.free_runs(&added);
+            self.give_back(&added);
         }
     }
 }

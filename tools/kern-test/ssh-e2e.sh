@@ -7,6 +7,8 @@
 #   c) scp of a 1 MiB random file up and back, sha256 equal;  d) sftp `ls`;
 #   e) a different key is rejected;  f) password auth is rejected;
 #   g) three connections one after another and two at the same time work;
+#   l) nothing a command started outlives its channel (cut connection, background job of an ended command, with
+#      another connection open), and what left group and parent ends with the last connection;
 #   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is root with Rights::DEVELOPER only (308:
 #      kill_any, set_id, file_admin), a session is user 851 without any kernel right, the port is open only for
 #      the listener's user (offen tcp 2222 nutzer 0) – listed in system/core/ultar-init/tests/kernel_started.rs;
@@ -230,6 +232,53 @@ if grep -q par-A "$WORK/parA.out" && grep -q par-B "$WORK/parB.out"; then
   ok "two connections at the same time work"
 else
   bad "two parallel connections (A: $(cat "$WORK/parA.out" 2>/dev/null | tr '\n' ' '), B: $(cat "$WORK/parB.out" 2>/dev/null | tr '\n' ' '))"
+fi
+
+# l) nothing a command started outlives its channel (device report HW-5f70e717 I3: after a cut connection `dd`
+#    went on filling the disk, and no later session may signal it – the kernel allows only own descendants).
+#    A second connection stays open meanwhile, so that it is the end of the CHANNEL that ends the programs and not
+#    the sweep after the last connection. A command with a pipe and a job that closed its output runs; the PC side
+#    is cut; a new session sees none of them any more. A command that ends takes its background job along. What
+#    left its group and lost its parent stays until the last connection is gone, then it ends as well.
+zaehlen='cat /proc/[0-9]*/cmdline 2>/dev/null | tr "\000" " " | grep -o "sleep 30[0-9]" | wc -l'
+zahl() { "${SSH[@]}" "$zaehlen" 2>/dev/null | tr -dc 0-9; }
+"${SSH[@]}" 'sleep 100' >/dev/null 2>&1 & pH=$!
+"${SSH[@]}" 'sleep 300 | sleep 301 & sleep 302 >/dev/null 2>&1 & wait' >/dev/null 2>&1 & pL=$!
+laufen=0
+for _ in $(seq 1 10); do
+  sleep 1
+  laufen=$(zahl); [ "${laufen:-0}" -ge 3 ] && break
+done
+kill "$pL" 2>/dev/null || true; wait "$pL" 2>/dev/null || true
+rest=9
+for _ in $(seq 1 10); do
+  sleep 1
+  rest=$(zahl); [ "${rest:-9}" = 0 ] && break
+done
+if [ "${laufen:-0}" -ge 3 ] && [ "${rest:-9}" = 0 ]; then
+  ok "a cut connection ends the command with all it started ($laufen matches while it ran, 0 left; another connection open)"
+else
+  bad "programs of a cut connection: ${laufen:-?} matches while it ran, ${rest:-?} left (wanted 3 or more, then 0)"
+fi
+"${SSH[@]}" 'sleep 305 >/dev/null 2>&1 & echo fertig' > "$WORK/hinter.out" 2>/dev/null || true
+sleep 2
+rest=$(zahl)
+if grep -q fertig "$WORK/hinter.out" && [ "${rest:-9}" = 0 ]; then
+  ok "a command that ends takes its background job along (0 left)"
+else
+  bad "background job of an ended command: ${rest:-?} left ($(tr '\n' ' ' < "$WORK/hinter.out" | head -c 80))"
+fi
+# job control of the shell gives the job a group of its own; the shell ends, so the job has no parent either
+"${SSH[@]}" 'set -m; sleep 309 >/dev/null 2>&1 & sleep 1; echo los' > "$WORK/los.out" 2>/dev/null || true
+sleep 2
+frei=$(zahl)
+kill "$pH" 2>/dev/null || true; wait "$pH" 2>/dev/null || true
+sleep 3   # the last connection is gone now: the service ends every process of the session user
+rest=$(zahl)
+if grep -q los "$WORK/los.out" && [ "${frei:-0}" -ge 1 ] && [ "${rest:-9}" = 0 ]; then
+  ok "what left its group and its parent ends with the last connection (${frei:-?} before, 0 after)"
+else
+  bad "a program that left group and parent: ${frei:-?} before (wanted 1 or more), ${rest:-?} after the last connection ($(tr '\n' ' ' < "$WORK/los.out" | head -c 80))"
 fi
 
 # h) switching off closes the access at run time (no service restart): `ultar-sshd aus` over SSH, then

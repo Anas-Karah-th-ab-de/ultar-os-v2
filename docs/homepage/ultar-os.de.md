@@ -4,7 +4,7 @@
 Oberfläche von rechts nach links und eine Codebasis für Rechner, Server und Handy.
 
 Diese Datei ist die Textvorlage für ultar.code-craft.tech. Maßgeblich für die Seite ist
-`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 10.12.2026.
+`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 11.12.2026.
 
 ## Belegstufen
 
@@ -14,27 +14,32 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 
 ## Seine Stärken
 
-- **Eigener Kern in Rust** (CI, 09.12.2026). Nicht Linux und nicht davon abgeleitet. Jede `unsafe`-Stelle im Kern
-  ist begründet (vorher 230 ohne Begründung, jetzt 0); Kern-Code ist nie zugleich beschreib- und ausführbar (W^X).
-- **Jede App in eigener Zelle** (CI). Eigener Benutzer, eigene Sicht aufs Dateisystem, eigenes Netz, Filter für
-  Systemaufrufe. Netz, Ordner und Kamera nur nach Freigabe.
+- **Eigener Kern in Rust** (am Gerät und CI, 11.12.2026: läuft am Beelink mit Kern-Schutz und 24 Treibern). Nicht
+  Linux und nicht davon abgeleitet. Jede `unsafe`-Stelle im Kern ist begründet (vorher 230 ohne Begründung, jetzt 0);
+  Kern-Code ist nie zugleich beschreib- und ausführbar (W^X).
+- **Jede App in eigener Zelle** (am Gerät und CI: Zellen- und Rechtetests am Beelink bestanden). Eigener Benutzer,
+  eigene Sicht aufs Dateisystem, eigenes Netz, Filter für Systemaufrufe. Netz, Ordner und Kamera nur nach Freigabe.
+  Auch jeder Systemdienst hat einen eigenen Benutzer; als root laufen nur Systemstart und SSH-Dienst (am Gerät belegt,
+  11.12.2026).
 - **Programme aus Ubuntu – abgeschottet** (CI). `.deb`-Pakete aus Ubuntu 26.04 laufen auf dem Ultar-Kern, jedes in
   eigener Zelle, ohne Systemrechte, Netz standardmäßig aus. Windows-Programme über Wine im Emulator; für
   Android-Apps startet die Laufzeit, der Test mit einer echten App steht noch aus.
 - **Geprüft ab dem ersten Befehl** (CI). Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, blockweise
-  geprüftes System, TPM-Untergrenze gegen ältere Fassungen (Secure Boot 45 Prüfungen, Startabbild 21).
+  geprüftes System, TPM-Untergrenze gegen ältere Fassungen (Secure Boot 45 Prüfungen, Startabbild 21). Am Gerät bisher
+  nur die blockweise Prüfung (0 Fehler); Secure Boot ist dort noch aus.
 - **Updates, die nichts kaputt machen** (CI). Neues System in die zweite Kopie (A/B), Start zur Probe, automatischer
   Rückfall (A/B-Test mit 58 Prüfungen).
-- **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten; Senden,
-  Löschen und Zahlen fragt das System im eigenen Fenster. Am Gerät noch nicht geprüft.
+- **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten, die er
+  nicht selbst erweitern kann; Senden, Löschen und Zahlen fragt das System im eigenen Fenster. Am Gerät antwortet das
+  lokale Modell, das Helfer-Blatt ist dort noch nicht geprüft.
 - **Eine Werkstatt: der Helfer baut** (am Gerät im Test, 03.12.2026). Aus einem Satz wird ein Ablauf, aus einer Excel- oder
   CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
 - **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
   6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
-- **Ruhig im Leerlauf** (am Gerät, 10.12.2026). Der Kern ruht 99,6 % der Zeit über 16 Kerne.
+- **Ruhig im Leerlauf** (am Gerät, 10. und 11.12.2026). Der Kern ruht 98,3–99,6 % der Zeit über 16 Kerne.
 - **Arabisch als Ausgangssprache** (CI). Sechs Mehrzahlformen, Hijri-Datum, Suche ohne Vokalzeichen; Englisch und
   Deutsch folgen.
-- **Reproduzierbare Bauten** (CI). Kern, Lader und 75 Programme entstehen bitgleich.
+- **Reproduzierbare Bauten** (CI). Kern, Lader, 75 Programme und das ganze Installationsabbild entstehen bitgleich.
 
 ## Gemessen
 
@@ -42,13 +47,16 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 |---|---|---|
 | 0,6 s | Kern bereit im Emulator, Median 582 ms aus 19 Starts | CI auf main `00bd4a8a`, 09.12.2026 |
 | 2,4–2,8 s | Kern bereit am Beelink GTi15 Ultra, mit DMA-Schutz für jedes Gerät (fünf Starts) | am Gerät, 10.12.2026 |
-| 99,6 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 10.12.2026 |
+| 98,3–99,6 % | Ruhezeit des Kerns im Leerlauf, 16 Kerne | am Gerät, 10. und 11.12.2026 |
 | 0 DMA-Fehler | 31 Geräte je in eigener Domäne, Unterbrechungs-Umleitung an, auch unter Last | am Gerät, 10.12.2026 |
-| 10 Gbit/s | Kabelnetz-Verbindung über die E610-Karte am Beelink | am Gerät, 10.12.2026 |
+| 10 Gbit/s | Kabelnetz-Verbindung über die E610-Karte am Beelink | laut Inhaber, 10.12.2026 |
+| 11,5 MB/s | Kabelnetz am 100-Mbit/s-Anschluss, volle Leitung (hoch 10,9 MB/s) | am Gerät, 11.12.2026 |
+| 13,0 MB/s | WLAN herunter, 802.11ac auf 5 GHz (hoch 8,8 MB/s) | am Gerät, 11.12.2026 |
 | 2000 MiB | in eine Datei geschrieben; 1,1-GiB-Datei über Neustarts unverändert | am Gerät, 10.12.2026 |
-| 14 von 15 | System-Apps starten (der Browser scheiterte am Tor-Start, Behebung gebaut) | am Gerät, 10.12.2026 |
+| 15 von 15 | System-Apps starten ohne Absturz (Seiten über Tor am Gerät noch nicht belegt) | am Gerät, 11.12.2026 |
+| 71 von 204 | Punkte der Geräte-Prüfliste bestanden, 14 mit Fehler, 119 noch offen | am Gerät, 11.12.2026 |
 | 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
-| ≈ 7 200 | automatische Tests, zehn CI-Aufträge je Änderung | CI, Dezember 2026 |
+| ≈ 7 200 | automatische Tests, CI-Aufträge je Änderung, Fuzzing für 8 Ziele | CI, Dezember 2026 |
 | 18,1 Token/s | eigener Rechenweg `ultar-infer`, Qwen3.6 35B (llama.cpp: 14,7–16,1; mit MTP 22–32); noch nicht im System | unter Linux, 05.12.2026 |
 
 ## Im Vergleich (Ubuntu, Windows, macOS, Android)
@@ -70,19 +78,21 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 ## Ehrlich: wo andere heute noch vorne sind
 
 - Hardware: Ultar läuft auf zwei Testrechnern und in virtuellen Maschinen, die anderen auf Millionen Geräten.
-- WLAN: Anmeldung mit WPA2 und DHCP am Gerät belegt, Daten fließen darüber noch nicht. Bluetooth-Tastatur und -Maus,
-  Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
+- WLAN: Daten fließen am Gerät (13,0 MB/s herunter), einzelne Fehler werden noch untersucht. Bluetooth-Tastatur und
+  -Maus, Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
 - Der Store ist klein; Android-Apps bisher nur im Emulator.
 - Treiber laufen wie bei Linux und Windows im Kern; Ultar schottet bisher nur ihren Speicherzugriff ab (IOMMU).
 
 ## Wo wir stehen
 
-**Pre-Production, 6 von 10** (Software, Bewertung 10.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
-Sicherheitsarchitektur 8,5 · Technische Reife 7,5 · Nachgewiesene Sicherheit 7 · Produktreife 5,5 ·
-Sicherheit für Produktion 5. Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
-Hardware: erste Prüfung am Beelink am 10.12.2026 – Start, DMA-Schutz, Kern-Schutz, Anzeige, Netz, WLAN-Anmeldung,
-Dateien und 14 von 15 Apps belegt; Secure Boot an, Installation, Update, Eingabe, Ton und Verbund am Gerät noch offen.
-Noch offen außerdem: unabhängige Sicherheitsprüfung von außen.
+**Pre-Production, 6 von 10** (Software, Bewertung 11.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
+Sicherheitsarchitektur 9 · Technische Reife 7,5 · Nachgewiesene Sicherheit 7,5 · Produktreife 5,5 ·
+Sicherheit für Produktion 5,5. Nicht höher, weil `main` nach Code-Änderungen am 10. und 11.12. meist rot war.
+Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
+Hardware: die Prüfung am Beelink läuft seit 10.12.2026 nach einer Prüfliste mit 204 Punkten – Durchgang 11.12.:
+71 bestanden, 14 mit Fehler, 119 noch offen. Belegt sind Start, DMA-Schutz, Kern-Schutz, Rechte der Dienste, Anzeige,
+Kabel- und WLAN-Netz mit Daten, Dateien und alle 15 Apps; Secure Boot an, Installation, Update, Eingabe, Ton und
+Verbund am Gerät noch offen. Noch offen außerdem: unabhängige Sicherheitsprüfung von außen.
 
 ## Ziele (noch nicht erreicht)
 

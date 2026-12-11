@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
+Status: 2026-12-11 · checked against `main` 1b79a82d (start lines of Tor and the engine: `main` 8d7b36cb + branch `claude/project-thread-masay7`, built) · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
 
 ## Purpose
 
@@ -35,7 +35,16 @@ The page is a `Picture` node of the window tree: menus, panels, dialogs and thei
 painted over it by the toolkit, under a dialog it is dimmed with everything else.
 
 `bin/ultar-web` starts Tor first and gives the host Tor's proxy; without the host (or when it refuses, e.g.
-with a cell) the reader engine shows pages.
+with a cell) the reader engine shows pages. Since 2026-12-11 both say on standard error which way it went – the
+app's log (`ulog query --service app-browser`) shows `ultar-tor: bootstrapped` (or `ultar-tor: bootstrap failed: …`)
+and `ultar-web: full engine started` or `ultar-web: reader engine started` (device report HW-3 T1 had no evidence
+either way). While Tor is still connecting, `ultar-tor` says where it stands whenever that changes and every 30 s
+(`ultar-tor: bootstrap after 2 s: 8%: handshaking with Tor relays; directory is fetching a consensus` – Arti's own
+status words, no address in them): device report HW-5f70e717 T1 found neither `bootstrapped` nor `bootstrap failed`
+60 s after the start and nothing that told why. **The image `make-vmware.sh` builds has no engine host**
+(`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the Servo bundle, a package of its own that is not
+published yet – OFFEN-PLAN 2.5a, 2.5b): there `full engine not available: engine host could not start: No such file or
+directory` followed by `reader engine started` is the expected state, not a finding.
 
 The reader engine (`engine/reader`) shows text, links, pictures (`images.rs`: fetched after the page, decoded
 in pure Rust within fixed bounds, kept per tab within a budget) and plays sound and video files in their boxes;

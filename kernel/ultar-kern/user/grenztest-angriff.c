@@ -18,29 +18,65 @@ static void aftermath(const char *what, long free_before, long cells_before) {
     check(pf("%s: Speicher ist wieder frei, `cells` beim alten Stand, kein Rest", what), back && now >= free_before - 8192);
 }
 
-/* end every cell that exists right now: the group tree names them (`cells/cell-<pid>`) */
-static int end_all_cells(void) {
+/* the cells that exist right now (`cells/cell-<pid>` in the group tree): their pids, at most `max` */
+static int cell_pids(pid_t *out, int max) {
     DIR *d = opendir(CG "/cells");
     struct dirent *e;
     int n = 0;
-    while (d && (e = readdir(d))) {
-        if (!strncmp(e->d_name, "cell-", 5) && kill(atoi(e->d_name + 5), SIGKILL) == 0) n++;
+    while (d && (e = readdir(d)) && n < max) {
+        if (!strncmp(e->d_name, "cell-", 5)) out[n++] = atoi(e->d_name + 5);
     }
     if (d) closedir(d);
     return n;
 }
 
-/* run `ausbruch --dos <mode>` (the reviewer's attack program); if it is still there after `ms`, the
- * cell it started is ended from outside */
+static int listed(const pid_t *list, int n, pid_t p) {
+    for (int i = 0; i < n; i++)
+        if (list[i] == p) return 1;
+    return 0;
+}
+
+/* end every cell that was not there before the attack (`old`): a cell of the attack before, whose
+ * group the kernel still tears down on a machine with much memory, is not the attack's and does not
+ * count (HW-3 E3, 11.12.2026: the pipe attack failed on the device only) */
+static int end_new_cells(const pid_t *old, int n_old) {
+    pid_t now[64];
+    int n = cell_pids(now, 64), ended = 0;
+    for (int i = 0; i < n; i++) {
+        if (!listed(old, n_old, now[i]) && kill(now[i], SIGKILL) == 0) ended++;
+    }
+    if (ended != 1) say("       (Zellen vor dem Angriff %d, jetzt %d, beendet %d)\n", n_old, n, ended);
+    return ended;
+}
+
+/* run `ausbruch --dos <mode>` (the reviewer's attack program); if it is still there `ms` after its
+ * cell appeared, that cell is ended from outside. The clock starts with the cell, not with the
+ * program: on a machine that still frees the previous attack's memory, starting may take seconds. */
 static int run_attack(const char *mode, long ms, int *timed_out) {
+    pid_t old[64];
+    int n_old = cell_pids(old, 64);
+    long t0 = now_ms();
     pid_t c = fork();
     if (c == 0) {
         execl(pf("%s/ausbruch", bin_dir), "ausbruch", "--dos", mode, (char *)NULL);
         _exit(127);
     }
     int st = -1;
+    for (int appeared = 0; !appeared && now_ms() - t0 < 30000;) {
+        pid_t now[64];
+        int n = cell_pids(now, 64);
+        for (int i = 0; i < n && !appeared; i++) appeared = !listed(old, n_old, now[i]);
+        if (!appeared) {
+            if (waitpid(c, &st, WNOHANG) == c) {
+                *timed_out = 0;
+                return st; /* ended before its cell was seen */
+            }
+            nap_ms(10);
+        }
+    }
+    say("       (%s: Zelle nach %ld ms da)\n", mode, now_ms() - t0);
     *timed_out = !wait_ms(c, &st, ms);
-    if (*timed_out && (end_all_cells() != 1 || !wait_ms(c, &st, 20000))) {
+    if (*timed_out && (end_new_cells(old, n_old) != 1 || !wait_ms(c, &st, 20000))) {
         kill(c, SIGKILL);
         waitpid(c, &st, 0);
         return -1;
@@ -69,6 +105,9 @@ static void reviewer_attacks(void) {
         long t0 = now_ms();
         int st = run_attack(a[i].mode, a[i].ms, &timed_out);
         say("       (%s: %ld ms, Status %#x, vom Kern beendet: %ld)\n", a[i].mode, now_ms() - t0, st, cells_killed() - kills);
+        /* status 9: the attack program could not build its cell - nothing was attacked, and "ends by itself"
+         * must not pass for that (it did on the Beelink until HW-5f70e717) */
+        check(pf("%s: die Zelle des Angriffs wurde aufgebaut", a[i].name), !(WIFEXITED(st) && WEXITSTATUS(st) == 9));
         if (a[i].ends) {
             check(pf("%s: endet von selbst – abgewiesen oder beendet", a[i].name), !timed_out && WIFEXITED(st) && WEXITSTATUS(st) == 0);
         } else {
@@ -160,7 +199,7 @@ static void own_attacks(void) {
     c = cell(small_objects, 0);
     st = -1;
     check("Angriff kleine Kern-Objekte: Zelle lief durch", wait_ms(c, &st, 600000) && WIFEXITED(st) && WEXITSTATUS(st) != 255);
-    if (WIFEXITED(st) && WEXITSTATUS(st)) fails++;
+    cell_status("Angriff kleine Kern-Objekte", st);
     aftermath("Angriff kleine Kern-Objekte", free_before, cells_before);
 }
 

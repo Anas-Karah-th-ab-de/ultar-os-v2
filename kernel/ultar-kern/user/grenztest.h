@@ -46,6 +46,9 @@ void say(const char *fmt, ...);
 /* build a path (rotating static buffers) */
 const char *pf(const char *fmt, ...);
 void check(const char *name, int ok);
+/* a FEHLER line for a cell or child process that ended with a status other than 0 (255: a cell could not
+ * even start, said by the caller's own check) */
+void cell_status(const char *name, int st);
 /* the call must have failed with exactly this error */
 void denied(const char *name, long r, int want);
 /* first number in a file; -1 if it cannot be read, -2 for "max" */

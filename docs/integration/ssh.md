@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK` – CI des Fix-PR ausstehend); Gerät (05.12.2026, Stand vor 5.1)
+Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK`; in der CI `SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026); Gerät (05.12.2026, Stand vor 5.1)
 
 ## Zweck
 
@@ -121,6 +121,18 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 
 ### Grenzen
 
+* **Nichts überlebt seinen Kanal (seit 11.12.2026, Gerätebericht HW-5f70e717 I3).** Endet ein Kanal – der Befehl ist
+  fertig, die Gegenseite ist weg, oder die Verbindung wurde nach 15 Minuten ohne Daten getrennt (`LEERLAUF`) –,
+  beendet der Dienst das Programm des Kanals **mit allem, was es gestartet hat**: seine Prozessgruppe (der Befehl
+  führt eine eigene; am Terminal durch `setsid`) und seine Nachfahren, auch wenn sie die Gruppe verlassen haben
+  (`sitzung::baum_beenden`, `process::family_of`; SIGHUP, dann SIGKILL; als root nur Prozesse von 851). Ist die letzte
+  Verbindung weg, endet zusätzlich jeder Prozess von 851 (`alle_beenden`) – das fängt, was sich von Gruppe **und**
+  Elternprozess gelöst hat. Grund: der Kern erlaubt Signale nur an eigene Nachfahren; was eine Sitzung zurücklässt,
+  kann keine spätere beenden. Vorher bekam nur das oberste Programm das Signal: am Gerät schrieb `dd` nach dem
+  Trennen der Verbindung weiter die Platte voll, und `kill` aus einer neuen Sitzung wurde abgelehnt. Folge: ein
+  Auftrag, der länger laufen soll als die Sitzung (`nohup … &`), geht über SSH nicht – dafür ist der Prüfweg am
+  Gerät da (`ultar/pruefung.sh`). Ein Befehl, der länger als 15 Minuten nichts ausgibt, wird getrennt und beendet:
+  lange Läufe müssen etwas ausgeben.
 * **Einschalten zur Laufzeit** öffnet den Port nur, wenn der SSH-Dienst schon wartet (er war beim Start des Kerns
   eingeschaltet); sonst erst nach dem nächsten Start – der Kern startet `ultar-sshd` nur beim Hochfahren
   (OFFEN-PLAN 7.6a). Ausschalten wirkt sofort.
@@ -153,6 +165,14 @@ nicht und antwortet auf Port 2222 nicht; ein Abbild, das wie ein Gerät eingesch
 (`ENTWICKLER_SCHALTER=daten`: `/data/ultar/entwickler/an`, Schlüssel in `authorized_keys`), ist erreichbar.
 `installer-e2e.sh`: der Schlüssel wird im Installer getippt, der erste Start der installierten Platte meldet
 `ssh_key=Added`.
+Seit 11.12.2026 dazu (Abschnitt l, eine zweite Verbindung bleibt dabei offen, damit das Ende des **Kanals** die
+Programme beendet und nicht das Aufräumen nach der letzten Verbindung): ein Befehl mit Kette und Hintergrundauftrag
+(`sleep 300 | sleep 301 & sleep 302 … & wait`) läuft, die PC-Seite wird getrennt, eine neue Sitzung findet keinen der
+Prozesse mehr; ein Befehl, der endet, nimmt seinen Hintergrundauftrag mit; ein Auftrag mit eigener Gruppe, dessen
+Schale geendet hat (`set -m; sleep 309 &`), läuft weiter, bis die letzte Verbindung weg ist, und endet dann.
+QEMU/TCG 11.12.: `SSH: ALLES OK` mit den drei Zeilen („6 matches while it ran, 0 left; another connection open“,
+„0 left“, „1 before, 0 after“). Gegenprobe mit einem Dienst, der wie vorher nur das oberste Programm beendet: die
+ersten beiden Zeilen `FAIL` (3 und 4 Prozesse übrig), `SSH: FEHLER`.
 
 ### Gerät
 

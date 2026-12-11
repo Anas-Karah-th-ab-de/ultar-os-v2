@@ -162,8 +162,8 @@ pub fn run() {
         shell::partitions(i);
     }
     kprintln!("[test] Dateisysteme:");
-    for (p, t) in crate::fs::mounts() {
-        kprintln!("  {p} ({t})");
+    for (p, t, rw) in crate::fs::mounts() {
+        kprintln!("  {p} ({t}{})", if rw { "" } else { ", read only" });
     }
     if NET.lock().is_empty() {
         kprintln!("[test] Netz: kein Netzwerkgerät mit Treiber");

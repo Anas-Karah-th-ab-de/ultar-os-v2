@@ -419,6 +419,15 @@ static void console_lines(void) {
     while (lf >= 0 && n < (long)sizeof log - 1 && (k = read(lf, log + n, sizeof log - 1 - n)) > 0) n += k;
     if (lf >= 0) close(lf);
     log[n] = 0;
+    /* a NUL inside the log would end every string search below there: counted, then made visible
+     * (the kernel replaces them since HW-3 E2; an older kernel or a torn copy may still have them) */
+    int nuls = 0;
+    for (long i = 0; i < n; i++) {
+        if (log[i] == 0) {
+            log[i] = '?';
+            nuls++;
+        }
+    }
     /* matched by the file name, not the whole path: the kernel prints the path as the caller's view
      * names it, which may differ from the name given here (Beelink remote test 10.12.2026: 0 lines
      * found although the log had them). Whole means: "[exec] " at a line start, then the path, the
@@ -451,8 +460,8 @@ static void console_lines(void) {
     char verdict[256];
     snprintf(verdict, sizeof verdict,
              "Konsole: Kernzeilen von mehreren Kernen zugleich bleiben ganz (Protokoll; %d gefunden, %d zerrissen, %d [exec] von %ld Bytes, "
-             "%d/4 Kinder ENOEXEC, %ld ms, %d Sperr-Übernahmen)",
-             seen, broken, exec_lines, n, noexec, took, takeovers);
+             "%d/4 Kinder ENOEXEC, %ld ms, %d Sperr-Übernahmen, %d NUL)",
+             seen, broken, exec_lines, n, noexec, took, takeovers, nuls);
     check(verdict, seen >= 40 && broken == 0);
 }
 

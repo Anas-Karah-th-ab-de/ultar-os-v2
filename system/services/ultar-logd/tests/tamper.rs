@@ -294,3 +294,45 @@ fn problem_keys_are_distinct() {
     let keys: std::collections::BTreeSet<&str> = problems.iter().map(Problem::key).collect();
     assert_eq!(keys.len(), problems.len());
 }
+
+#[test]
+fn segments_linked_without_the_key_are_named_apart_from_damage() {
+    // HW-3 G8: segments from before the device key (or from someone without it) failed at
+    // their first record and read like damage; `verify` names them, and they stay a problem.
+    let (rig, segments) = log(Chain::unkeyed(), 200);
+    assert!(segments.len() > 1);
+    let keyed = Chain::keyed(b"device key");
+    let report = verify(&rig.disk, &keyed, MAX);
+    assert!(!report.is_intact());
+    for name in &segments {
+        assert!(
+            report
+                .problems
+                .contains(&Problem::Unkeyed { name: name.clone() }),
+            "{name}: {:?}",
+            report.problems
+        );
+    }
+    assert!(report
+        .problems
+        .iter()
+        .all(|p| p.key() == "unkeyed_segment" || p.key() == "head_invalid"));
+    // a changed first record under the key is still damage, not "unkeyed"
+    let (rig, segments) = log(keyed.clone(), 10);
+    let mut data = rig.disk.file(&segments[0]).unwrap();
+    data[HEADER_LEN + 30] ^= 1;
+    rig.disk.put(&segments[0], data);
+    let report = check(&rig);
+    assert!(report.problems.iter().any(|p| matches!(
+        p,
+        Problem::Segment {
+            damage: Damage::BadLink,
+            offset: HEADER_LEN,
+            ..
+        }
+    )));
+    assert!(!report
+        .problems
+        .iter()
+        .any(|p| matches!(p, Problem::Unkeyed { .. })));
+}

@@ -220,7 +220,9 @@ impl WifiCore {
             self.scan.since.map(|s| s + SCAN_WAIT_MS),
             self.join.as_ref().map(|j| j.deadline),
             self.join.as_ref().and_then(|j| j.rescan_at),
-            self.link.as_ref().map(|l| l.deadline()),
+            self.link
+                .as_ref()
+                .map(|l| l.deadline(self.ip.kernel_dhcp())),
             self.reconnect_at.filter(|_| self.may_reconnect()),
         ]
         .into_iter()

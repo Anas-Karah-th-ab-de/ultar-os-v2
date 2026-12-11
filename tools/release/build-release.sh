@@ -17,6 +17,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 VER=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 [ -n "$VER" ] || { echo "BUILD-RELEASE: FEHLER (workspace version)"; exit 1; }
+# the release is built from a commit: its time stamps every file, its id is named in them (HW-8d7b36cb ZB9: a copied
+# tree without .git ended with status 2 and no word)
+git rev-parse --verify -q HEAD >/dev/null 2>&1 || {
+  echo "BUILD-RELEASE: FEHLER (no git checkout here - clone the repository, a copied tree without .git cannot be built)"
+  exit 1
+}
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "BUILD-RELEASE: FEHLER (checkout not clean)"; git status --short | head; exit 1
 fi

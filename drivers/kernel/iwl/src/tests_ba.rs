@@ -310,6 +310,8 @@ fn replayed_packet_numbers_are_refused_per_tid() {
     assert!(t.admit(3, 2, false));
     assert!(t.admit(8, 2, false));
     assert!(!t.admit(9, 10, false), "no such place");
+    // the last number taken per place (the kernel counts a refused equal number apart)
+    assert_eq!((t.last(0), t.last(3), t.last(1), t.last(9)), (Some(5), Some(2), Some(0), None));
     // a group key starts behind the counter the handshake named, on every place
     let mut g = PnTrack::after(100);
     assert!(!g.admit(8, 100, false));

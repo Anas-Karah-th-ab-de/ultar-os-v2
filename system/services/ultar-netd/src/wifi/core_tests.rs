@@ -2,9 +2,12 @@
 
 use super::fakes::*;
 use super::*;
+use crate::wifi::link;
+use std::net::Ipv4Addr;
 use std::sync::mpsc::channel;
 use std::sync::Arc;
 use ultar_hal_netlink::nl80211::WifiEvent;
+use ultar_netproto::dhcp::Lease;
 use ultar_netproto::wpa::{Pmk, Ptk};
 
 #[test]
@@ -322,5 +325,36 @@ fn sae_without_an_answer_falls_back_to_wpa2_on_a_network_with_both() {
     assert_eq!(
         r.join("wpa3", Some("whatever-pass"), false),
         JoinOutcome::Timeout
+    );
+}
+
+#[test]
+fn with_the_kernel_running_dhcp_a_joined_link_does_not_wake_the_worker_without_pause() {
+    let mut r = Rig::new("kernel-dhcp");
+    r.net.lock().unwrap().kernel = true;
+    assert_eq!(r.join("cafe", None, false), JoinOutcome::Connected);
+    // no address yet: the kernel's lease is read back soon, but not at once again and again
+    r.core.tick(r.now);
+    let due = r.core.next_deadline().expect("a link has a deadline");
+    assert!(due > r.now, "deadline {due} not after now {}", r.now);
+    assert!(due <= r.now + link::KERNEL_LEASE_MS);
+    r.net.lock().unwrap().kernel_lease = Some(Lease {
+        address: Ipv4Addr::new(10, 0, 0, 9),
+        prefix: 24,
+        router: Some(Ipv4Addr::new(10, 0, 0, 1)),
+        dns: vec![Ipv4Addr::new(10, 0, 0, 1)],
+        server: Ipv4Addr::new(10, 0, 0, 1),
+        seconds: 3600,
+    });
+    r.run(300);
+    assert_eq!(r.core.status().phase, WifiPhase::Connected);
+    // with the address: the next tick is the signal reading, seconds away (before: the join time,
+    // long past, so the worker polled with a zero timeout for as long as the link lasted)
+    let due = r.core.next_deadline().unwrap();
+    assert!(due >= r.now + 1_000, "deadline {due} at now {}", r.now);
+    assert!(due <= r.now + link::SIGNAL_MS);
+    assert!(
+        r.net.lock().unwrap().queue.is_empty(),
+        "no own DHCP message sent"
     );
 }

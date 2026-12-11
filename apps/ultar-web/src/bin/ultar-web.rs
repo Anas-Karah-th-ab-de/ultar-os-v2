@@ -179,7 +179,11 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     match start_engine(&a, &profile, &downloads, &tor) {
-        Ok(engine) => show(engine, a, lang, Paths { profile, downloads }),
+        Ok(engine) => {
+            // the evidence in the app's log that the page engine is there (device check list T1)
+            let _ = writeln!(std::io::stderr(), "ultar-web: full engine started");
+            show(engine, a, lang, Paths { profile, downloads })
+        }
         Err(e) => {
             // No full engine (bundle missing or refused to start, e.g. on the PC image): pages
             // are shown by the reader engine in pure Rust (text, links, Arabic); only if even
@@ -191,6 +195,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             let route = Route::Tor(tor.proxy_url());
             match ReaderEngine::new(lang, &route) {
                 Ok(reader) => {
+                    let _ = writeln!(std::io::stderr(), "ultar-web: reader engine started");
                     let reader = reader.with_dpad(a.dpad);
                     show(reader, a, lang, Paths { profile, downloads })
                 }
