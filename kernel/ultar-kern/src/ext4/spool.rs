@@ -130,7 +130,7 @@ impl Ext4 {
             let mut first = data[..head].to_vec();
             first.resize(self.bs as usize, 0);
             if let Err(e) = self.put_block(block, &first) {
-                self.unreserve(&added);
+                self.give_back(&added);
                 return Err(e);
             }
             sp.tail = None;
@@ -210,7 +210,7 @@ impl Ext4 {
                 // reserved: both given back
                 let added = new_runs(&sp.runs, sp.kept);
                 let _ = self.free_runs(&added);
-                self.unreserve(&added);
+                self.give_back(&added);
                 Err(e)
             }
         }
@@ -221,7 +221,7 @@ impl Ext4 {
     pub fn spool_abort(&self, sp: Spool) {
         let added = new_runs(&sp.runs, sp.kept);
         if !added.is_empty() {
-            self.unreserve(&added);
+            self.give_back(&added);
         }
     }
 }

@@ -133,7 +133,7 @@ The slot that is started is recorded as "started last".
 | `trust/chain` | accepted rotations | idem |
 | `journal` | apply phase: `idle`, `writing <slot>`, `trial <slot> <previous version>` | atomically |
 | `slots/{a,b}.manifest` | signed manifest of what is in each slot | before the slot becomes bootable |
-| `slots/{a,b}.factory` | version and rollback index of a slot that came from the installer (no manifest) | at the first start of the updater |
+| `slots/{a,b}.factory` | version and rollback index of a slot that came from the installer (no manifest) | at the first start of the updater; again when the running image names another version (below) |
 | `staging/bundle.part`, `bundle.pos` | download in progress, flushed length | every 4 MiB |
 | `staging/bundle.uup`, `bundle.ok` | complete verified bundle + completion marker (manifest digest, size, downgrade permission, channel it was fetched for or `-` for an offline bundle) | once |
 | `rejected` | digest of the signed manifest of the release this device gave up last (§6) | at fallback, failed health check, "start previous version"; removed at the next commit |
@@ -151,6 +151,17 @@ reinstallation from 0.8.3 on.
 A slot's stored manifest was verified when the slot was written. It is not verified again against
 today's keys when the updater only needs to know what its own slots hold – otherwise retiring a key
 would make the device forget its running version.
+
+**A slot written from outside the updater** (the system installed again over kept data, a slot written with `dd` in
+a laboratory): the records above are on the data partition, the system on its own, so the record of what was there
+before stays. The status then named the old version (device report HW-5f70e717 Q1: "0.9.0, slot a" on a 0.9.5
+system whose own `update.conf` said 0.9.5). On a device (boot store on partitions) the daemon compares at every
+start: if the record of the running, **confirmed** slot names another version than the running image's
+`update.conf`, the record is dropped and written again from the image (`Engine::adopt_running_image`; one line
+`update.daemon.adopted` on standard error with both versions). A slot on trial is never touched, the rollback floor
+and the history stay as they are, and a release the updater installed itself is not affected: its manifest and the
+image's `update.conf` name the same version (both come from the workspace version of one build). Tests:
+`tests/review_engine.rs` (two, 2026-12-11).
 
 **Monotonic store:** two files `value sha256(value)`; read = the larger valid one; a write is refused unless it
 is larger; both files are replaced atomically one after the other. One damaged or missing file is repaired from

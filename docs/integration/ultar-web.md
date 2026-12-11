@@ -38,7 +38,13 @@ painted over it by the toolkit, under a dialog it is dimmed with everything else
 with a cell) the reader engine shows pages. Since 2026-12-11 both say on standard error which way it went – the
 app's log (`ulog query --service app-browser`) shows `ultar-tor: bootstrapped` (or `ultar-tor: bootstrap failed: …`)
 and `ultar-web: full engine started` or `ultar-web: reader engine started` (device report HW-3 T1 had no evidence
-either way).
+either way). While Tor is still connecting, `ultar-tor` says where it stands whenever that changes and every 30 s
+(`ultar-tor: bootstrap after 2 s: 8%: handshaking with Tor relays; directory is fetching a consensus` – Arti's own
+status words, no address in them): device report HW-5f70e717 T1 found neither `bootstrapped` nor `bootstrap failed`
+60 s after the start and nothing that told why. **The image `make-vmware.sh` builds has no engine host**
+(`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the Servo bundle, a package of its own that is not
+published yet – OFFEN-PLAN 2.5a, 2.5b): there `full engine not available: engine host could not start: No such file or
+directory` followed by `reader engine started` is the expected state, not a finding.
 
 ### What it uses outside the crate
 

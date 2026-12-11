@@ -34,3 +34,6 @@ schlaftest
 zuteiltest
 sysfuzz
 stapeltest
+schutztest
+crypttest
+growtest

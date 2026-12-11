@@ -166,6 +166,21 @@ Paths given to a daemon must be absolute (cwd is `/`).
   gap. Before 2026-12-11 the new header named the in-memory link, and `ulog verify` reported `broken_chain` (device
   report HW-3 G8, on a disk filled by the ext4 leak of HW-3 I2). Test: `tests/disk_full.rs`
   (`MemStorage::set_buffered`, fails without the fix with exactly that `BrokenChain`).
+* **Files outside the chain (since 2026-12-11, device report HW-5f70e717 G8):** a file with a segment name need not
+  belong to this chain – a segment written before the device had its key, or an empty file a power cut left between
+  creating a segment and storing its header (`Scan::is_stranger`: no header, or nothing in it is authentic under the
+  key and its header does not continue the segment before it). The chain ends in its **own** newest segment, not in
+  the file with the highest number: a start goes on there. Before, `open` took the highest-numbered file for the end
+  of the chain; with twelve old segments of higher numbers in the directory every start of the service began a new
+  segment whose header named a link of theirs – one `broken_chain` per start (13 on the device), and retention removed
+  the chain's own oldest segment at every start to keep 13 MiB that cannot be checked. Now such files are named at
+  every start (`log.segment_damaged`) and by `ulog verify` (`unkeyed_segment`, `segment_damaged`) without taking part
+  in the chain: `verify` judges the next segment against the last one of the chain before them, so a file that
+  replaced a real segment shows as `broken_chain` at the segment after it (it hid that until now). They count towards
+  the total size and are removed **before** any segment of the chain when room is needed; an empty one is removed at
+  the start; one that carries the name the chain's next segment needs gives way. Breaks that old code wrote into
+  headers stay until retention removes those segments. Test: `tests/strangers.rs` (4 tests; all fail without the
+  change, the first with exactly the device's `BrokenChain` at the first restart).
 * **Reading:** bus service `log` (`ultar_bus::messages::log`): `query {service, min_level, since_ms, until_ms,
   after_seq, limit ≤ 256, wait_ms ≤ 30 s}` (long poll = follow, ≤ 16 waiting readers), `stats`. An identity sees
   records with its own identity as source; the call rule `log.read_all` shows all sources and the kernel's text.
@@ -223,7 +238,7 @@ Paths given to a daemon must be absolute (cwd is `/`).
 
 - `system/core/ultar-service/tests/` (`runtime_process.rs`, `bus_identity_session.rs`, `log_wire_fuzz.rs`),
   `system/services/ultar-logd/tests/` (`bounds.rs`, `tamper.rs`, `disk_full.rs`, `query_and_fuzz.rs`, `daemon.rs`,
-  `daemon_reload.rs` (also: key made at the first start and kept, another key does not verify; a changed policy
+  `strangers.rs` (files outside the chain, 2026-12-11), `daemon_reload.rs` (also: key made at the first start and kept, another key does not verify; a changed policy
   file read again without a signal – Linux, 2026-12-05), `daemon_tools.rs`, `fair_queue.rs`, `output.rs`, `service_file.rs`, `review3_logd.rs`), the
   runtime tests of the daemons (`*/tests/runtime*.rs`, `ultar-busd/tests/daemon.rs`). Not run again on 2026-12-05.
 - What they cover:
@@ -261,3 +276,6 @@ build) · every single-record change and removal detected, keyed and unkeyed (`t
   the service files no longer carry `--allow-root` and sockets are per group.
 - 2026-12-05 (OFFEN-PLAN 7.8): the device's own chain key at the first start (`--chain-key-create`), the policy read
   again when its file changed.
+- 2026-12-11 (device report HW-3 G8): a sync that failed on a full disk becomes a declared gap, not a broken chain.
+- 2026-12-11 (device report HW-5f70e717 G8): files outside the chain are named and left out; a start continues the
+  chain's own newest segment; retention removes them first.

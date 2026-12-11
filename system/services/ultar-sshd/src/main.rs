@@ -530,6 +530,9 @@ fn mit_rohren(mut c: Command) -> std::io::Result<Lauf> {
     c.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // eigene Prozessgruppe wie am Terminal (dort durch `setsid`): [`sitzung::baum_beenden`]
+    // findet darüber, was das Programm gestartet hat
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
     let mut kind = c.spawn()?;
     let ein = kind.stdin.take().map(schreiber);
     if let Some(r) = kind.stdout.take() {
@@ -589,9 +592,8 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
                 }
                 Some(_) => {}
                 None => {
-                    // Gegenseite weg: Prozess beenden
-                    let _ = process::send_signal(l.pid, libc::SIGHUP);
-                    let _ = process::send_signal(l.pid, libc::SIGKILL);
+                    // Gegenseite weg: das Programm beenden, mit allem, was es gestartet hat
+                    sitzung::baum_beenden(l.pid);
                     return;
                 }
             },
@@ -624,6 +626,9 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
     }
     let _ = schreiben.eof().await;
     let _ = schreiben.close().await;
+    // was das Programm im Hintergrund zurückließ, endet mit dem Kanal: eine spätere Sitzung
+    // könnte es nicht beenden (der Kern erlaubt Signale nur an eigene Nachfahren)
+    sitzung::baum_beenden(l.pid);
 }
 
 async fn text_senden(channel: Channel<Msg>, text: String, code: u32) {

@@ -410,6 +410,18 @@ holder that ends instead of reporting is named (it used to leave the host in `re
 test writes its log every 10 s while a test program runs (`selftest::tick` from `proc::run_all`), so the last
 line of a program that hangs is on the stick.
 
+The reviewer's attacks on a device (2026-12-11, device report HW-5f70e717 E3, „GRENZTEST: 2 Fehler“): `ausbruch`
+builds the root of its cell from the folder of the test programs, and that was the fixed path `/bin` – a device has
+them under `/boot/efi/bin` and no `/bin` at all. Every `--dos` cell ended with status 9 before its attack began
+(„Zelle endete mit Status 0x900“ four times in the device's log): `mem`, `tmpfs` and `fork` passed without having
+run, only `pipe` (whose check needs the running writer) failed. Now `ausbruch` takes `/boot/efi/bin` when `/bin` has
+no test programs, says `DOS <kind>: FEHLER die Zelle konnte ihre Wurzel nicht aufbauen …` when the root cannot be
+built, and `grenztest` has a check of its own per attack (`die Zelle des Angriffs wurde aufgebaut`). The second
+error was an artefact of the diagnostics of HW-5: a cell inherited the error count of the test up to then and ended
+with it as its status („darin schlug eine Prüfung fehl (Status 1 …)“ without a FEHLER line) – the count starts at 0
+in the cell now. QEMU/TCG 2026-12-11: `GRENZTEST: ALLES OK` (512 MiB) with the four new `ok` lines; counter-proof with
+a folder that does not exist: 9 errors, each attack named.
+
 `grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
 are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.
 

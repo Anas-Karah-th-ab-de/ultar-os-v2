@@ -105,6 +105,9 @@ static void reviewer_attacks(void) {
         long t0 = now_ms();
         int st = run_attack(a[i].mode, a[i].ms, &timed_out);
         say("       (%s: %ld ms, Status %#x, vom Kern beendet: %ld)\n", a[i].mode, now_ms() - t0, st, cells_killed() - kills);
+        /* status 9: the attack program could not build its cell - nothing was attacked, and "ends by itself"
+         * must not pass for that (it did on the Beelink until HW-5f70e717) */
+        check(pf("%s: die Zelle des Angriffs wurde aufgebaut", a[i].name), !(WIFEXITED(st) && WEXITSTATUS(st) == 9));
         if (a[i].ends) {
             check(pf("%s: endet von selbst – abgewiesen oder beendet", a[i].name), !timed_out && WIFEXITED(st) && WEXITSTATUS(st) == 0);
         } else {

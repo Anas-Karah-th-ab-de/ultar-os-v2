@@ -163,6 +163,20 @@ impl Scan {
     pub fn last_seq(&self) -> Option<u64> {
         self.records.last().map(|record| record.seq)
     }
+
+    /// Whether the file is no part of the chain whose newest link so far is `previous`: it has
+    /// no header, or nothing in it is authentic under the key and its header does not continue
+    /// that link either. Such a file – a segment from before the device key, an empty file a
+    /// power cut left behind – is reported, but the chain neither continues from it nor breaks
+    /// at it (HW-5f70e717 G8: every start took the highest-numbered file for the end of the
+    /// chain, a stranger, and so began a segment that fitted nothing).
+    pub fn is_stranger(&self, previous: Option<&Link>) -> bool {
+        let Some(header) = &self.header else {
+            return true;
+        };
+        matches!(self.damage, Some((Damage::BadLink, HEADER_LEN)))
+            && !previous.is_some_and(|link| links_equal(link, &header.prev_link))
+    }
 }
 
 /// How one frame at the start of `rest` reads.

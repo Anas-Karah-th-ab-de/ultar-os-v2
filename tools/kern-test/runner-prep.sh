@@ -63,7 +63,12 @@ if [ "${#missing[@]}" -gt 0 ]; then
     apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o DPkg::Lock::Timeout=300)
     installed=0
     for attempt in 1 2; do
-      if sudo -n timeout 900 apt-get "${apt_opts[@]}" update -qq && sudo -n env DEBIAN_FRONTEND=noninteractive \
+      # `update` fails as a whole when one source does not answer (device check HW-5f70e717 A3: a foreign
+      # source without a Release file on the build computer), although the lists of all others are fresh:
+      # the install decides, with the lists there are
+      sudo -n timeout 900 apt-get "${apt_opts[@]}" update -qq \
+        || echo "prep: apt-get update reported a problem (a package source that does not answer?) - installing with the lists there are"
+      if sudo -n env DEBIAN_FRONTEND=noninteractive \
           timeout 900 apt-get "${apt_opts[@]}" install -y -qq --no-install-recommends "${missing[@]}"; then
         installed=1; break
       fi

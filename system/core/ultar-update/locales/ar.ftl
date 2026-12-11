@@ -95,6 +95,7 @@ update.daemon.usage = الاستخدام: ultar-updated --config ملف [--socke
 update.daemon.config = ملف الإعداد غير صالح (السطر {line}): {detail}
 update.daemon.bus = تعذّر الاتصال بناقل النظام
 update.daemon.ready = خدمة التحديث جاهزة
+update.daemon.adopted = كان سجل الخانة العاملة يذكر النسخة {recorded}، والنظام العامل هو {image}: صُحّح السجل (كُتبت الخانة من خارج خدمة التحديث)
 update.daemon.hardening_failed = تعذّر تقييد خدمة التحديث عند بدء تشغيلها: {detail}
 
 update.sign.usage = الاستخدام: uupdate-sign الأمر [خيارات]

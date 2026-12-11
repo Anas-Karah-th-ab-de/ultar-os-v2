@@ -31,6 +31,12 @@ pub struct Ext4 {
     /// without an owner (device report HW-3 I2: 193 GiB lost that way, e2fsck "block bitmap
     /// differences"). Runs `(first block, count)`, adjacent ones merged.
     reserved: spin::Mutex<Vec<(u64, u64)>>,
+    /// Where the search for free blocks starts (a block number; its group is the first one looked at): no
+    /// group before it has a block to give - all taken on the disk or held in `reserved`. The blocks found
+    /// are the same as with a search from group 0, only the walk over the full groups is saved: a file of
+    /// 180 GiB read the bitmaps of 1440 full groups before every 32-MiB piece (device report 2026-12-11
+    /// I3: 80 MB/s and falling). Blocks given back lower it ([`Ext4::give_back`], [`Ext4::set_runs`]).
+    alloc_from: core::sync::atomic::AtomicU64,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -70,12 +76,18 @@ pub fn cache_clear() {
     CACHE.lock().clear();
 }
 
-/// `/proc/ultar/ext4`: the metadata cache's counters since the start.
+/// Searches for free blocks since the start and the block bitmaps they looked at (all ext4 mounts).
+static ALLOC_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// `/proc/ultar/ext4`: the metadata cache's counters since the start, and how many block bitmaps the
+/// searches for free blocks looked at (a large file must not look at the full groups before it again).
 pub fn cache_text() -> String {
     let s = CACHE.lock().stats();
+    let relaxed = core::sync::atomic::Ordering::Relaxed;
     alloc::format!(
-        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\n",
-        s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted
+        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n",
+        s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted, ALLOC_CALLS.load(relaxed), ALLOC_BITMAPS.load(relaxed)
     )
 }
 
@@ -195,7 +207,7 @@ impl Ext4 {
         if blocks <= first {
             return None;
         }
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -697,12 +709,18 @@ impl Ext4 {
             (start..start + 1 + gdt).for_each(&mut mark);
         }
         let itable = (le32(sb, 40) * self.isize).div_ceil(self.bs);
-        for other in 0..groups {
-            let (_, o, d) = self.gd(other)?;
-            mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
-            mark(Self::gd_field(&d, o, 4, 0x24, wide, 32));
-            let it = Self::gd_field(&d, o, 8, 0x28, wide, 32);
-            (it..it.saturating_add(itable)).for_each(&mut mark);
+        // every group's bitmaps and inode table, one descriptor block at a time (a copy of the block per
+        // group made this a walk of 7442 copies for every new group of a 930-GiB disk)
+        let per = self.bs / self.dsize;
+        for blk in 0..groups.div_ceil(per) {
+            let d = self.gd_block(self.gdt + blk).ok_or("Lesefehler")?;
+            for k in 0..per.min(groups - blk * per) {
+                let o = (k * self.dsize) as usize;
+                mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
+                mark(Self::gd_field(&d, o, 4, 0x24, wide, 32));
+                let it = Self::gd_field(&d, o, 8, 0x28, wide, 32);
+                (it..it.saturating_add(itable)).for_each(&mut mark);
+            }
         }
         for i in in_group..self.bs * 8 {
             bm[(i / 8) as usize] |= 1 << (i % 8);
@@ -723,6 +741,21 @@ impl Ext4 {
             .filter(|r| r.0 < end && r.0 + r.1 > start)
             .map(|r| (r.0.max(start) - start, (r.0 + r.1).min(end) - r.0.max(start)))
             .collect()
+    }
+
+    /// How many of the blocks `start..start + len` are held in memory.
+    fn reserved_count(&self, start: u64, len: u64) -> u64 {
+        let end = start + len;
+        self.reserved.lock().iter().filter(|r| r.0 < end && r.0 + r.1 > start).map(|r| (r.0 + r.1).min(end) - r.0.max(start)).sum()
+    }
+
+    /// Reserved `runs` that are not needed after all: out of the reservation, and the search for free
+    /// blocks starts no later than at the first of them.
+    fn give_back(&self, runs: &[(u64, u64)]) {
+        self.unreserve(runs);
+        if let Some(lowest) = runs.iter().map(|r| r.0).min() {
+            self.alloc_from.fetch_min(lowest, core::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// Blocks held in memory only (see [`Ext4::reserved`]).
@@ -774,16 +807,23 @@ impl Ext4 {
         let wide = self.dsize >= 64;
         let mut runs: Vec<(u64, u64)> = Vec::new();
         let total = n;
-        for g in 0..self.groups(&sb) {
+        let groups = self.groups(&sb);
+        // the walk starts at the first group that can have a free block and goes once around
+        let from = (self.alloc_from.load(core::sync::atomic::Ordering::Relaxed).saturating_sub(first) / bpg).min(groups.saturating_sub(1));
+        let mut last = from;
+        ALLOC_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        for g in (from..groups).chain(0..from) {
             if n == 0 {
                 break;
             }
             let (db, o, mut dblk) = self.gd(g)?;
             let free = Self::gd_field(&dblk, o, 12, 0x2C, wide, 16);
-            if free == 0 {
+            // nothing free, or everything free is held for unfinished files: no need to read the bitmap
+            if free <= self.reserved_count(first + g * bpg, bpg) {
                 continue;
             }
             let bmb = Self::gd_field(&dblk, o, 0, 0x20, wide, 32);
+            ALLOC_BITMAPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             // BLOCK_UNINIT: the bitmap on disk was never written; build it (written below, with
             // the flag cleared, once a block of the group is taken)
             let uninit = le16(&dblk, o + 18) & 2 != 0;
@@ -827,6 +867,9 @@ impl Ext4 {
                     i += 1;
                 }
             }
+            if taken > 0 {
+                last = g;
+            }
             if taken == 0 || !mark {
                 continue;
             }
@@ -848,6 +891,10 @@ impl Ext4 {
         }
         if n > 0 && !mark {
             return Err(NO_SPACE);
+        }
+        if n == 0 {
+            // every group walked before the last one that gave blocks is full now
+            self.alloc_from.store(first + last * bpg, core::sync::atomic::Ordering::Relaxed);
         }
         if !mark {
             self.reserve(&runs);
@@ -909,6 +956,10 @@ impl Ext4 {
         let mut freed = 0u64;
         let mut taken_all = 0u64;
         for &(start, len) in runs {
+            if !used {
+                // freed blocks are found again: the search starts no later than here
+                self.alloc_from.fetch_min(start, core::sync::atomic::Ordering::Relaxed);
+            }
             // runs come from extent trees on the disk: only blocks of the file system are freed
             let mut b = start.max(first);
             let end = start.saturating_add(len).min(self.blocks);
@@ -1292,7 +1343,7 @@ impl Ext4 {
                 if mark {
                     let _ = self.free_runs(&runs);
                 } else {
-                    self.unreserve(&runs);
+                    self.give_back(&runs);
                 }
                 return Err(e);
             }

@@ -21,6 +21,7 @@ use ultar_service::log::{LogTarget, LoggerConfig};
 use ultar_service::{exit, Right, RightSet, Runtime, ServiceSpec};
 use ultar_update::daemon::{parse_args, run, DaemonArgs, DaemonError, Hooks, SOCKET_ENV};
 use ultar_update::msg::{lang_hint, translator};
+use ultar_update::version::Version;
 
 fn report(tr: &Translator, error: &DaemonError) -> i32 {
     let (line, detail) = error.detail();
@@ -81,8 +82,17 @@ fn serve(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
         eprintln!("{}", tr.t("update.daemon.ready"));
     };
     let on_stop = |action: Box<dyn FnOnce() + Send>| runtime.lifecycle().on_stop(action);
+    let adopted = |recorded: Version, image: Version| {
+        let (recorded, image) = (recorded.to_string(), image.to_string());
+        let args = [
+            ("recorded", Arg::Str(&recorded)),
+            ("image", Arg::Str(&image)),
+        ];
+        eprintln!("{}", tr.t_args("update.daemon.adopted", &args));
+    };
     let hooks = Hooks {
         ready: &mut ready,
+        adopted: &adopted,
         on_stop: &on_stop,
     };
     match run(args, hooks) {

@@ -113,6 +113,23 @@ static int read_while_written(const char *path, uint64_t written) {
   return line(ok, "a second descriptor reads the file while it is written");
 }
 
+// the kernel's count of searches for free blocks and of the block bitmaps they looked at (/proc/ultar/ext4):
+// printed for tools/kern-test/ext4-gross.sh, which checks that a large file does not walk over its own full
+// groups again with every piece
+static void allocation_line(void) {
+  char text[512];
+  int fd = open("/proc/ultar/ext4", O_RDONLY);
+  ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
+  if (fd >= 0) close(fd);
+  if (n <= 0) return;
+  text[n] = 0;
+  char *at = strstr(text, "zuteilung ");
+  if (!at) return;
+  char *end = strchr(at, '\n');
+  if (end) *end = 0;
+  printf("GROSSDATEI: %s\n", at);
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -132,6 +149,7 @@ static int do_write(const char *path) {
   ok = refusals(fd) && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
   if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
+  allocation_line();
   if (!ok) return 1;
   sync();
   printf("GROSSDATEI: GESCHRIEBEN\n");

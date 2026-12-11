@@ -95,6 +95,7 @@ update.daemon.usage = Usage: ultar-updated --config FILE [--socket PATH] [--log-
 update.daemon.config = The configuration file is invalid (line {line}): {detail}
 update.daemon.bus = Could not connect to the system bus
 update.daemon.ready = Update service ready
+update.daemon.adopted = The record of the running slot named version {recorded}, the running system is {image}: record corrected (the slot was written outside the update service)
 update.daemon.hardening_failed = The update service could not restrict itself at start: {detail}
 
 update.sign.usage = Usage: uupdate-sign COMMAND [options]

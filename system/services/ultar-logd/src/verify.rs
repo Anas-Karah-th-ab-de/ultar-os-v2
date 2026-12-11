@@ -211,13 +211,13 @@ fn check_segment(
 ) {
     let result = scan(walk.chain, data);
     let head_seq = walk.head_seq;
-    let Some(header) = result.header else {
-        report.problems.push(Problem::Segment {
-            name: name.to_owned(),
-            damage: Damage::BadHeader,
-            offset: 0,
-        });
-        walk.previous = None;
+    let previous = walk.previous.as_ref().map(|(link, _)| link);
+    let Some(header) = result.header.filter(|_| !result.is_stranger(previous)) else {
+        // No part of the chain: named, and the next segment is judged against the one before.
+        let (damage, offset) = result.damage.unwrap_or((Damage::BadHeader, 0));
+        report
+            .problems
+            .push(damage_problem(walk.chain, name, data, damage, offset));
         return;
     };
     if header.base_seq != base {
@@ -242,16 +242,9 @@ fn check_segment(
     match result.damage {
         None => {}
         Some((Damage::TornTail, _)) if is_last => report.torn_tail = true,
-        Some((Damage::BadLink, HEADER_LEN)) if unkeyed(walk.chain, data) => {
-            report.problems.push(Problem::Unkeyed {
-                name: name.to_owned(),
-            });
-        }
-        Some((damage, offset)) => report.problems.push(Problem::Segment {
-            name: name.to_owned(),
-            damage,
-            offset,
-        }),
+        Some((damage, offset)) => report
+            .problems
+            .push(damage_problem(walk.chain, name, data, damage, offset)),
     }
     // The chain continues from the last intact record; after damage in the
     // middle the next segment cannot be judged against this one.
@@ -260,8 +253,25 @@ fn check_segment(
     walk.previous = clean.then_some((result.last_link, last));
 }
 
-/// Whether a segment whose first link fails under the keyed `chain` holds records linked
-/// without a key.
+/// The finding for a segment that reads damaged; one linked without the key is named apart.
+fn damage_problem(
+    chain: &Chain,
+    name: &str,
+    data: &[u8],
+    damage: Damage,
+    offset: usize,
+) -> Problem {
+    let name = name.to_owned();
+    if (damage, offset) == (Damage::BadLink, HEADER_LEN) && unkeyed(chain, data) {
+        return Problem::Unkeyed { name };
+    }
+    Problem::Segment {
+        name,
+        damage,
+        offset,
+    }
+}
+
 fn unkeyed(chain: &Chain, data: &[u8]) -> bool {
     chain.is_keyed() && !scan(&Chain::unkeyed(), data).records.is_empty()
 }

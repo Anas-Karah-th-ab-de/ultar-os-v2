@@ -274,6 +274,14 @@ pub async fn annehmen(cfg: Arc<Config>, port: u16) -> io::Result<()> {
             if let Some(grund) = zeit.abgelaufen() {
                 crate::log(&format!("{adr}: {grund}, getrennt"));
             }
+            // the last connection is gone (only this place is still taken): what its channels
+            // could not find – a program that left its group and whose parent ended – ends now
+            if platz.semaphore().available_permits() + 1 == HOECHSTENS {
+                let n = crate::sitzung::alle_beenden();
+                if n > 0 {
+                    crate::log(&format!("{n} Prozesse beendeter Sitzungen beendet"));
+                }
+            }
             drop(platz);
         });
     }
