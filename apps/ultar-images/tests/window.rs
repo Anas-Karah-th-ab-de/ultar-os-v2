@@ -309,3 +309,68 @@ fn a_picture_read_in_the_background_arrives() {
     }
     assert_eq!(size_of(&app), (400, 200));
 }
+
+/// A key as the window feeds it: the widgets first, the app's own keys for what they left.
+fn remote_key(app: &mut ImagesApp, key: Key) {
+    let event = Event::Key {
+        key,
+        modifiers: Modifiers::default(),
+    };
+    let response = app.ui.handle(event);
+    app.actions(response.actions.clone()).unwrap();
+    if !response.consumed {
+        app.key(event).unwrap();
+    }
+    // the frame the window paints after every event
+    let size = app.ui.size();
+    let format = ultar_ui::canvas::PixelFormat::Rgba8;
+    let mut canvas = ultar_ui::canvas::Canvas::new(size.w as u32, size.h as u32, format).unwrap();
+    app.ui.paint_all(&mut canvas);
+}
+
+/// A TV box (`Ui::set_remote`): the arrows reach every button of the bar, OK presses it, and
+/// the focus stays on the button when the window is built again for the next picture.
+#[test]
+fn with_a_remote_control_ok_on_a_button_goes_through_the_folder() {
+    let root = trip();
+    let mut app = open(&root, Some(B), WIDE);
+    app.ui.set_remote(true);
+    let order = app.ui.focus_order();
+    let mut passed = Vec::new();
+    for _ in 0..order.len() {
+        remote_key(&mut app, Key::ArrowDown);
+        passed.push(app.ui.focused().unwrap());
+    }
+    assert_eq!(passed, order, "one press, one button");
+    let next = app.button(Command::Next).unwrap();
+    for _ in 0..order.len() {
+        if app.ui.focused() == Some(next) {
+            break;
+        }
+        remote_key(&mut app, Key::ArrowUp);
+    }
+    assert_eq!(app.ui.focused(), Some(next));
+    remote_key(&mut app, Key::Enter);
+    assert_eq!(app.position(), Some(("c.bmp", 3, 3)));
+    assert!(app.ui.is_remote(), "the window was built again");
+    // the last picture: "next" is switched off, the focus goes to a stop that is there
+    remote_key(&mut app, Key::ArrowDown);
+    assert!(app.ui.focused().is_some());
+    let prev = app.button(Command::Prev).unwrap();
+    for _ in 0..order.len() {
+        if app.ui.focused() == Some(prev) {
+            break;
+        }
+        remote_key(&mut app, Key::ArrowUp);
+    }
+    assert_eq!(app.ui.focused(), Some(prev), "Up leads to the first button");
+    remote_key(&mut app, Key::Enter);
+    assert_eq!(app.position(), Some(("b.png", 2, 3)));
+    assert_eq!(
+        app.ui.focused(),
+        app.button(Command::Prev),
+        "OK again goes on: the focus stays on the button of the window built again"
+    );
+    remote_key(&mut app, Key::Enter);
+    assert_eq!(app.position(), Some(("A.jpg", 1, 3)));
+}

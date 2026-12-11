@@ -183,3 +183,36 @@ fn a_slider_of_a_page_is_set_sideways_and_left_with_down() {
     key(&mut app, Key::ArrowDown);
     assert_ne!(app.ui.focused(), Some(slider), "Down leads on");
 }
+
+/// OK on an area builds the page anew (`Ui::clear`): the remote control must still lead on
+/// afterwards – the first version lost it with the first rebuild.
+#[test]
+fn after_ok_on_an_area_the_remote_control_still_leads_on() {
+    let world = living::living_world();
+    let mut app = remote(&world, Lang::De, "wifi");
+    let item = app
+        .view
+        .node(Act::Area(index_of("sound").unwrap()))
+        .unwrap();
+    walk(&mut app, Key::ArrowDown, item);
+    key(&mut app, Key::Enter);
+    assert_eq!(AREAS[app.state.area].id, "sound");
+    assert!(app.ui.is_remote());
+    let order = app.ui.focus_order();
+    assert!(
+        !order.iter().any(|id| is_scroll(&app, *id)),
+        "the lists are no stops"
+    );
+    let last = order[order.len() - 1];
+    let passed = walk(&mut app, Key::ArrowDown, last);
+    assert_eq!(
+        passed.last(),
+        Some(&last),
+        "Down reaches the end of the new page"
+    );
+    let slider = order
+        .iter()
+        .find(|id| matches!(app.ui.widget(**id), Some(Widget::Slider(_))))
+        .expect("the volume");
+    assert!(passed.contains(slider), "past the slider");
+}

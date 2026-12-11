@@ -267,6 +267,7 @@ impl Ui {
     /// Feeds one input event through the widget state machine.
     pub fn handle(&mut self, event: Event) -> Response {
         self.layout();
+        self.remote_resume();
         let mut actions = std::mem::take(&mut self.pending);
         let consumed = match event {
             Event::PointerMove { pos } => {

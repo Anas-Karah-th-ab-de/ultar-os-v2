@@ -443,6 +443,19 @@ impl App {
         self.pick_hint();
     }
 
+    /// Back of a remote control (the toolkit's Escape, `Ui::is_remote`) with nothing to take
+    /// back – no selection, no search, nothing open – leaves the folder like Backspace: a
+    /// remote control has no other key for "one level up".
+    fn remote_back(&self, key: Key) -> Key {
+        let s = &self.state;
+        let idle = s.selected.is_empty() && s.search.query.is_empty() && s.dialog.is_none();
+        if key == Key::Escape && self.ui.is_remote() && idle && s.notice.is_none() {
+            Key::Backspace
+        } else {
+            key
+        }
+    }
+
     /// Key presses the widgets did not use (shortcuts). Without keys nothing happens: the
     /// binary calls this every turn of its loop.
     pub fn keys(&mut self, events: Vec<Event>) -> Result<(), UiError> {
@@ -454,6 +467,7 @@ impl App {
             if let Event::Key { key, modifiers } = e {
                 self.read_selection();
                 let had_dialog = self.state.dialog.is_some();
+                let key = self.remote_back(key);
                 effects.extend(update::key(&mut self.state, key, modifiers));
                 if key == Key::Escape
                     || had_dialog != self.state.dialog.is_some()

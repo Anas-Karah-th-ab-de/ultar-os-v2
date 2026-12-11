@@ -114,7 +114,9 @@ when the list itself is locked.
 
 Ctrl+C/X/V copy/cut/paste, Ctrl+Z undo, Ctrl+A select all, Ctrl+Shift+N new folder, Delete
 to trash (in the trash: delete permanently, asks), Alt+Left/Right back/forward, Alt+Up and
-Backspace parent folder, Ctrl+1/2 grid/list, Esc clears the search, else the selection.
+Backspace parent folder, Ctrl+1/2 grid/list, Esc clears the search, else the selection. Branch `tv-box` only: under a
+remote control (`Ui::is_remote`) Back with nothing to take back goes to the parent folder (`App::remote_back`,
+`tests/remote.rs`).
 Drag an item onto a folder tile or a sidebar place: move; onto Trash: to the trash.
 
 ### Security (cell)

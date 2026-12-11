@@ -343,3 +343,52 @@ fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
     };
     assert!(said("media.error.title"), "the window says why");
 }
+
+/// A key as the window feeds it: the widgets first, the app's own keys for what they left.
+fn remote_key(app: &mut MediaApp, key: Key) {
+    let event = Event::Key {
+        key,
+        modifiers: Modifiers::default(),
+    };
+    let response = app.ui.handle(event);
+    app.actions(response.actions.clone()).unwrap();
+    if !response.consumed {
+        app.key(event).unwrap();
+    }
+}
+
+/// A TV box (`Ui::set_remote`): Up and Down reach every control, also past the bar that moves
+/// in the file; Left and Right move the bar, and OK on a button presses it.
+#[test]
+fn with_a_remote_control_every_control_is_reached_and_the_bar_is_moved_sideways() {
+    let root = Root::new();
+    let mut app = open(&root, Some("a.wav"), Lang::En, WIDE);
+    app.ui.set_remote(true);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    assert!(
+        app.ui.is_remote(),
+        "the window is built again while it plays"
+    );
+    let order = app.ui.focus_order();
+    let bar = app.slider().unwrap();
+    let toggle = app.button(Command::Toggle).unwrap();
+    assert!(order.contains(&bar) && order.contains(&toggle));
+    let mut passed = Vec::new();
+    for _ in 0..order.len() {
+        remote_key(&mut app, Key::ArrowDown);
+        passed.push(app.ui.focused().unwrap());
+    }
+    assert_eq!(
+        passed, order,
+        "one press, one control – the bar does not hold Down"
+    );
+    for _ in 0..order.len() {
+        if app.ui.focused() == Some(toggle) {
+            break;
+        }
+        remote_key(&mut app, Key::ArrowUp);
+    }
+    assert_eq!(app.ui.focused(), Some(toggle), "Up leads back");
+    remote_key(&mut app, Key::Enter);
+    assert_eq!(app.status(), Some(Status::Paused), "OK presses the button");
+}
