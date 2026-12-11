@@ -36,7 +36,7 @@ export CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc CXX_armv7_unknow
 export AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
 CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor ultar-auth ultar-desktop ultar-tv
   ultar-launcher ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd
-  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
+  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web ultar-netd"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
   "${CARGO[@]}" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
