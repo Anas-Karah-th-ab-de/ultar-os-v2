@@ -1,6 +1,6 @@
 # Hardware-Prüfung Ultar OS – Prüfliste A bis Z mit Berichtsvorlage
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
+Stand: 11.12.2026 · geprüft gegen `main` 5f25456e (0.4 „Labor+“, D3, E2, F2, Anhang B: Zweig `claude/project-thread-9jjrmd`, PR #100) · Art: Regel · Gilt: ja (für jeden Stand ab `main` 5f25456e; ersetzt die Fassung für 0.9.5 vom 10.12.)
 
 Diese Anleitung sagt dem Prüfer (Agent auf dem Bau-Rechner .68 oder dem Inhaber), **was** am Beelink GTi15 Ultra
 (server3) zu prüfen ist, **auf welchem Weg** (Agent allein, Laborkern, Person am Gerät), **wie** (Befehl oder
@@ -39,9 +39,9 @@ Beelink-Prüfliste der App-Welle 4 (PR #96, W4.1–W4.17), die Prüfliste Konto/
 ### 0.2 Welcher Stand
 
 Geprüft wird `main` ab 5f25456e (darin #95, #96, #97). Ist `main` neuer, nennt der Bericht `git rev-parse HEAD` und
-`git log --oneline 5f25456e..HEAD`. Erwartet werden in Kürze Änderungen aus der Sitzung „Befunde der
+`git log --oneline 5f25456e..HEAD`. Die Änderungen aus der Sitzung „Befunde der
 Hardware-Prüfung beheben“ (Hänger im Schritt `grenztest` des Fernprüfkerns, Diagnose der WECKERTEST-Zeile, Prüfweg
-„Labor+“ nach 5.1); ob sie da sind, stellt A4 fest. Der Fehler `SPAWNTEST … setpgid auf den Elternteil: ESRCH` aus dem
+„Labor+“ nach 5.1) kommen mit PR #100; ob sie da sind, stellt A4 fest. Der Fehler `SPAWNTEST … setpgid auf den Elternteil: ESRCH` aus dem
 Bericht zu e65fb01f lag am Test und ist mit #95 (ca0b6f07) behoben: erwartet wird `SPAWNTEST: ALLES OK`.
 
 ### 0.3 Geräte
@@ -63,7 +63,7 @@ Bericht zu e65fb01f lag am Test und ist mit #95 (ca0b6f07) behoben: erwartet wir
 | Ubuntu | G1 unter Ubuntu als root: Platten schreiben und zurücklesen, `remote-boot.sh`, `efibootmgr`, `mokutil`, `e2fsck`, UEFI-Variablen | Agent | – (Vor- und Nacharbeit) |
 | Fern | Fernprüfkern `remote-test` einmal direkt gestartet (`remote-boot.sh`); kehrt selbst zu Ubuntu zurück | Agent | Gerät (Labor) |
 | Labor | Laborkern `verity-labor ferntest` in `ultar-kernel-a`, Datei `ultar/ferntest` mit Frist und `kalt` auf der Startpartition der Ultar-Platte; Prüfung per SSH als uid 851 | Agent | Gerät (Labor) |
-| Labor+ | wie Labor, dazu `ultar/pruefung.sh` auf der Startpartition: der Laborkern führt es einmal als root aus, Ausgabe in `/data/ultar/ferntest/pruefung.txt` (Vorlage: Anhang B). Nur wenn A4 `PASS` | Agent | Gerät (Labor) |
+| Labor+ | wie Labor, dazu `ultar/pruefung.sh` auf der Startpartition (UTF-8, höchstens 16 KiB, ohne NUL – sonst nennt das Kernprotokoll den Grund und das Skript läuft nicht): der Laborkern startet es einmal in `ferntest::starten` nach dem Einhängen als root mit allen Rechten, Ausgabe in `/data/ultar/ferntest/pruefung.txt` (0644 im Ordner 0755, für die SSH-Sitzung 851 lesbar; erste Zeile `start <uptime>`, letzte Zeile `ende rc=<n> <uptime>`; Vorlage: Anhang B). Nur wenn A4 `PASS` | Agent | Gerät (Labor) |
 | Release | Release-Kern über den Lader (Normalstart) | Person für den Rückweg | Gerät |
 | Konsole | Gerätekonsole oder Terminal-App an G1: eine Person tippt die vorgegebenen Befehle, gibt Ausgabe oder Foto zurück | Person | Gerät |
 | Hand | Person bedient G1 (Klicks, Stecker, Bildschirm ansehen, Ton hören) | Person | Gerät |
@@ -167,14 +167,14 @@ einzeln mit dem Skript aus der Spalte „Schritt“ starten, damit C2–C17 trot
 |---|---|---|---|---|---|
 | D1 | Agent | KVM-G1 | auf G1 im Checkout von A1: `bash tools/kern-test/target-stage1.sh` (baut den normalen und den Fernprüfkern nach `out/remote-test`, startet unter KVM) | Selbsttest-Protokoll ohne `FEHLER`; 16 Kerne; Geräteart PC/desktop | – |
 | D2 | Agent | KVM-G1 | Zeile GRENZTEST im Log von D1 | `GRENZTEST: ALLES OK` (am 11.12. erstmals `PASS`); sonst Zeile `reste-liste` und `objekt …` aus dem Log | 3.24 |
-| D3 | Agent | KVM-G1 | Zeilen SPAWNTEST und WECKERTEST im Log von D1 | beide `ALLES OK` | 3.25 |
+| D3 | Agent | KVM-G1 | Zeilen SPAWNTEST und WECKERTEST im Log von D1; dazu die WECKERTEST-Zeile `Konsole: Kernzeilen von mehreren Kernen zugleich bleiben ganz (Protokoll; N gefunden, N zerrissen, N [exec] von N Bytes, N/4 Kinder ENOEXEC, N ms, N Sperr-Übernahmen)` und jede Zeile `[konsole] output lock taken over after a long wait (N times since boot)` wörtlich in den Bericht | beide `ALLES OK` | 3.25 |
 
 ## E – Fernprüfkern direkt am Gerät (G1)
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
 | E1 | Agent | Fern | `remote-boot.sh prepare out/remote-test/ultar-kern-remote-test.efi out/remote-test/bin`; `remote-boot.sh go`; nach der Rückkehr `remote-boot.sh collect` | G1 startet Ultar einmal und kehrt selbst zu Ubuntu zurück (Frist 15 min); Protokoll mit Zeilen `[test] Schritt: …` bis zum Ende | 3.25 |
-| E2 | Agent | Fern | Selbsttest-Zeilen im Protokoll von E1 | ZELL-, RECHTE-, GERAETE-, FENSTER-, **SPAWN-** und **WECKERTEST** `ALLES OK`; bei einer FEHLER-Zeile diese wörtlich | 3.25 |
+| E2 | Agent | Fern | Selbsttest-Zeilen im Protokoll von E1; die WECKERTEST-Zeile `Konsole: … (Protokoll; N gefunden, N zerrissen, N [exec] von N Bytes, N/4 Kinder ENOEXEC, N ms, N Sperr-Übernahmen)` und jede Zeile `[konsole] output lock taken over after a long wait (N times since boot)` wörtlich in den Bericht (auch bei `ALLES OK`) | ZELL-, RECHTE-, GERAETE-, FENSTER-, **SPAWN-** und **WECKERTEST** `ALLES OK`; bei einer FEHLER-Zeile diese wörtlich | 3.25 |
 | E3 | Agent | Fern | Schritt `grenztest` im Protokoll von E1 | der Schritt endet, `GRENZTEST: ALLES OK`; hängt er: letzte Zeile `[test] Schritt: …` und die letzten 40 Zeilen | 3.24, 3.25 |
 | E4 | Agent | Ubuntu | `efibootmgr`; `remote-boot.sh check` | kein Eintrag „Ultar remote test“, Bootreihenfolge wie in A5 | – |
 
@@ -187,7 +187,7 @@ laufen im selben Laborlauf; bei Zeitnot einen zweiten Laborlauf ansetzen, nicht 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
 | F1 | Agent | Ubuntu | Ultar-Teile aus B3 (Lader, `ultar-kernel-a` mit `kerne/labor.efi`, `ultar-system-a`; `ultar-data` behalten) auf die Ultar-Platte schreiben wie am 10./11.12., zurücklesen; `ultar/ferntest` (`2400 kalt`) und `ultar/kernlog.txt` (mit Platz, z. B. 256 KiB Leerzeichen) auf der Startpartition anlegen; bei A4 `PASS` `ultar/pruefung.sh` aus Anhang B | Prüfsummen gleich; Dateien da | – |
-| F2 | Agent | Labor | Start über den Lader (`efibootmgr --bootnext`), SSH auf Port 2222 | SSH antwortet; `id` → `uid=851(entwickler)`; Kernprotokoll `[ferntest] end in 2400 s (cold restart)` | – |
+| F2 | Agent | Labor | Start über den Lader (`efibootmgr --bootnext`), SSH auf Port 2222 | SSH antwortet; `id` → `uid=851(entwickler)`; Kernprotokoll `[ferntest] end in 2400 s (cold restart)`; bei Weg „Labor+“ (A4 `PASS`) zusätzlich `[ferntest] ultar/pruefung.sh (N bytes) runs as root, pid P, output /data/ultar/ferntest/pruefung.txt` | – |
 | F3 | Agent | Labor | `cat /proc/ultar/sicherheit /proc/ultar/cpu-schutz /proc/ultar/kpti` | SMEP/SMAP/UMIP/NX/WP an, W^X `pruefung ok`, `w+x-seiten 0`, `dma-schutz (vt-d)` an, `unterbrechungs-umleitung` an; KPTI nicht nötig (RDCL_NO) oder an | P1.1, 7.14 |
 | F4 | Agent | Labor | `cat /proc/ultar/iommu`; `grep -i iommu /proc/ultar/protokoll` | `VT-d 7.0: 2/2 unit(s) on` ohne „INCOMPLETE“, beide Einheiten `queued-invalidation`, `dma-fehler 0`, `invalidierung unbestaetigt 0`, jedes Gerät in eigener Domäne | 7.12, P1.4 |
 | F5 | Agent | Labor | Treiberzeilen in `/proc/ultar/protokoll`; `cat /proc/ultar/geraet` | alle Treiber `ok` (NVMe ×2, E610 ×2, xHCI ×2, USB4, HDA, SMBus, SD, NPU, Anzeige), WLAN wartet/bereit; Zeile `[kern] bereit nach … ms` (Wert notieren) | P4.2 |
@@ -538,7 +538,10 @@ Erwartet: `VOLLSTAENDIG`. Jede fehlende oder doppelte ID ist zu beheben, bevor d
 ## Anhang B – Vorlage für `ultar/pruefung.sh` (Weg „Labor+“)
 
 Nur wenn A4 `PASS`. Name, Zeitpunkt der Ausführung und Ausgabedatei gelten so, wie `kernel/ultar-kern/src/ferntest.rs`
-sie beschreibt; weicht das von hier ab, gilt der Code. Das Skript läuft einmal als root. Es wartet selbst auf den
+sie beschreibt; weicht das von hier ab, gilt der Code. Das Skript läuft einmal als root; es darf höchstens 16 KiB
+groß sein (UTF-8, ohne NUL), sonst läuft es nicht und das Kernprotokoll nennt den Grund. In `pruefung.txt` steht
+zuerst `start <uptime>`, zuletzt `ende rc=<n> <uptime>` mit dem Rückgabewert des Skripts; fehlt die letzte Zeile,
+lief es bei Fristende noch. Es wartet selbst auf den
 Systembus. Programme, die nicht im Abbild sind (`wlan-beitreten`, Modelle), legt die SSH-Sitzung vor dem Lauf in ihr
 Heim (`/data/ultar/entwickler-heim`) – also erst im zweiten Laborlauf, oder vor dem ersten von Ubuntu aus in den
 Ordner auf `ultar-data` mit Besitzer 851.
