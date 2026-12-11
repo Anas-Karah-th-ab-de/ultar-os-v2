@@ -54,26 +54,9 @@ impl Keymap {
 }
 
 impl Keymap {
-    /// [`Keymap::new`] on a kernel without `memfd_create`.
+    /// [`Keymap::new`] on a kernel without `memfd_create`: a read-only ashmem region.
     fn new_ashmem(bytes: &[u8]) -> std::io::Result<Keymap> {
-        use rustix::mm::{mmap, munmap, MapFlags, ProtFlags};
-        use ultar_hal_gfx::ashmem;
-        let fd = ashmem::create("ultar-keymap", bytes.len())?;
-        // SAFETY: a fresh writable mapping of the region's `bytes.len()` bytes, written once
-        // and unmapped before the descriptor leaves this function.
-        unsafe {
-            let ptr = mmap(
-                std::ptr::null_mut(),
-                bytes.len(),
-                ProtFlags::READ | ProtFlags::WRITE,
-                MapFlags::SHARED,
-                &fd,
-                0,
-            )?;
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.cast::<u8>(), bytes.len());
-            munmap(ptr, bytes.len())?;
-        }
-        ashmem::restrict_read_only(&fd)?;
+        let fd = ultar_hal_gfx::ashmem::create_read_only("ultar-keymap", bytes)?;
         Ok(Keymap {
             fd,
             size: bytes.len() as u32,

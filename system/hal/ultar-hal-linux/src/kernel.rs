@@ -20,7 +20,6 @@ use std::os::fd::{AsFd, IntoRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, Ordering};
 use std::time::Duration;
 
-
 /// `SYSLOG_ACTION_READ_ALL`.
 const SYSLOG_READ_ALL: i32 = 3;
 

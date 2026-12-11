@@ -139,10 +139,10 @@ impl Decoder {
         }
     }
 
-    /// Feeds one 24-byte record; complete frames are appended to `out`.
+    /// Feeds one record ([`RECORD`] bytes); complete frames are appended to `out`.
     pub fn feed(&mut self, record: &[u8; RECORD], out: &mut Vec<InputEvent>) {
-        let sec = u64::from_ne_bytes(record[0..8].try_into().unwrap_or([0; 8]));
-        let usec = u64::from_ne_bytes(record[8..16].try_into().unwrap_or([0; 8]));
+        let sec = time_field(&record[..TIME / 2]);
+        let usec = time_field(&record[TIME / 2..TIME]);
         let time_us = sec.saturating_mul(1_000_000).saturating_add(usec);
         let kind = u16::from_ne_bytes([record[TIME], record[TIME + 1]]);
         let code = u16::from_ne_bytes([record[TIME + 2], record[TIME + 3]]);
@@ -342,6 +342,15 @@ pub use devices::{Evdev, SeatPolicy};
 
 #[path = "evdev_query.rs"]
 pub mod query;
+
+/// One `long` of the record's time: 8 bytes on 64-bit targets, 4 on 32-bit ones.
+fn time_field(bytes: &[u8]) -> u64 {
+    match bytes.len() {
+        8 => u64::from_ne_bytes(bytes.try_into().unwrap_or([0; 8])),
+        4 => u64::from(u32::from_ne_bytes(bytes.try_into().unwrap_or([0; 4]))),
+        _ => 0,
+    }
+}
 
 #[cfg(test)]
 #[path = "evdev_tests.rs"]

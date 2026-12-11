@@ -1,6 +1,8 @@
 //! The PCM streams against the kernel's `snd-aloop` loopback card: what is played to the
 //! playback side comes out of the capture side. Skipped unless `ULTAR_ALSA_LOOP` names the
 //! card's number (`sudo modprobe snd-aloop` first, `rmmod snd-aloop` afterwards).
+//! 64-bit targets only, like the `sound` module (its ALSA structures have that layout).
+#![cfg(target_pointer_width = "64")]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

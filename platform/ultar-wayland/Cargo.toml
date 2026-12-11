@@ -19,7 +19,7 @@ ultar-surface = { path = "../ultar-surface", default-features = false }
 ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
 # Only for the layout tables (keymap.rs): the app gets exactly the compositor's characters.
 ultar-compositor = { path = "../ultar-compositor" }
-rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "mm", "pipe", "process", "net"] }
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "pipe", "process", "net"] }
 wayland-server = { version = "0.31", default-features = false }
 wayland-protocols = { version = "0.32", default-features = false, features = ["server", "unstable", "staging"] }
 

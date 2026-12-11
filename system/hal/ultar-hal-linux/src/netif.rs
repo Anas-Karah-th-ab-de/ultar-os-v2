@@ -15,7 +15,6 @@ use std::io;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, OwnedFd};
 
-
 #[cfg(target_pointer_width = "64")]
 const IFREQ_SIZE: usize = 40;
 /// `struct ifreq` on 32-bit targets: the name and a 16-byte union.
@@ -150,9 +149,14 @@ mod tests {
 
     #[test]
     fn the_route_structure_has_the_kernel_layout() {
-        assert_eq!(std::mem::size_of::<libc::rtentry>(), 120);
-        assert_eq!(std::mem::offset_of!(libc::rtentry, rt_flags), 56);
-        assert_eq!(std::mem::offset_of!(libc::rtentry, rt_dev), 88);
+        // `unsigned long` and the pointers are 8 bytes on 64-bit targets, 4 on 32-bit ones.
+        #[cfg(target_pointer_width = "64")]
+        let (size, flags, dev) = (120, 56, 88);
+        #[cfg(target_pointer_width = "32")]
+        let (size, flags, dev) = (84, 52, 68);
+        assert_eq!(std::mem::size_of::<libc::rtentry>(), size);
+        assert_eq!(std::mem::offset_of!(libc::rtentry, rt_flags), flags);
+        assert_eq!(std::mem::offset_of!(libc::rtentry, rt_dev), dev);
     }
 
     #[test]

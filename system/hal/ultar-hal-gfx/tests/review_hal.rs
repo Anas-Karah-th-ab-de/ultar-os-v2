@@ -8,14 +8,14 @@ use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::PathBuf;
 use ultar_hal::{InputDeviceId, InputEventKind, KeyState};
-use ultar_hal_gfx::evdev::{AxisRange, Decoder, Evdev, RECORD};
+use ultar_hal_gfx::evdev::{AxisRange, Decoder, Evdev, RECORD, TIME};
 use ultar_hal_gfx::shm::{SealedMapping, SharedBuffer};
 
 fn record(kind: u16, code: u16, value: i32) -> [u8; RECORD] {
     let mut r = [0u8; RECORD];
-    r[16..18].copy_from_slice(&kind.to_ne_bytes());
-    r[18..20].copy_from_slice(&code.to_ne_bytes());
-    r[20..24].copy_from_slice(&value.to_ne_bytes());
+    r[TIME..TIME + 2].copy_from_slice(&kind.to_ne_bytes());
+    r[TIME + 2..TIME + 4].copy_from_slice(&code.to_ne_bytes());
+    r[TIME + 4..TIME + 8].copy_from_slice(&value.to_ne_bytes());
     r
 }
 

@@ -565,8 +565,14 @@ mod tests {
 
     #[test]
     fn the_line_length_sits_behind_smem_start() {
+        // 16 bytes id, `smem_start` (8 bytes on 64-bit targets, 4 on 32-bit ones), five u32,
+        // three u16 and the padding to the next u32.
+        #[cfg(target_pointer_width = "64")]
+        let at = 48;
+        #[cfg(target_pointer_width = "32")]
+        let at = 44;
         let mut fix = [0u8; 80];
-        fix[48..52].copy_from_slice(&4320u32.to_ne_bytes());
+        fix[at..at + 4].copy_from_slice(&4320u32.to_ne_bytes());
         assert_eq!(line_length(&fix), 4320);
     }
 }

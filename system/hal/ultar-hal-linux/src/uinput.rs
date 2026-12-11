@@ -223,8 +223,16 @@ mod tests {
             1079
         );
         let e = event_record(1, 30, 1);
-        assert_eq!(&e[..16], &[0; 16]);
-        assert_eq!(u16::from_ne_bytes([e[18], e[19]]), 30);
+        assert_eq!(e.len(), EVENT_TIME + 8);
+        assert!(
+            e[..EVENT_TIME].iter().all(|b| *b == 0),
+            "the kernel stamps the time"
+        );
+        assert_eq!(u16::from_ne_bytes([e[EVENT_TIME], e[EVENT_TIME + 1]]), 1);
+        assert_eq!(
+            u16::from_ne_bytes([e[EVENT_TIME + 2], e[EVENT_TIME + 3]]),
+            30
+        );
         let root = std::env::temp_dir().join(format!("hal-uinput-{}", std::process::id()));
         assert!(
             VirtualInput::create(&root, Shape::Keyboard, "x").is_err(),

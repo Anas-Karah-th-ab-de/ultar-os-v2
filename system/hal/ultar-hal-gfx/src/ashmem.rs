@@ -1,18 +1,32 @@
 //! Shared memory on old Android kernels without `memfd_create` (Linux before 3.17, e.g. the
 //! Rockchip 3.10 kernel of the RK3128 TV box, docs/integration/tv-box-rk3128.md).
 //!
-//! Only a fallback: [`crate::shm`] uses it when `memfd_create` answers `ENOSYS`. An ashmem
-//! region gets its size once and keeps it (`ASHMEM_SET_SIZE` is refused after the first
-//! mapping), so a client cannot shrink it under the compositor's mapping and reads never
-//! fault with `SIGBUS` – the guarantee the `SHRINK` seal gives on a newer kernel.
-//! `ASHMEM_SET_PROT_MASK` takes away `PROT_WRITE` for every later mapping (the guarantee of
-//! `FUTURE_WRITE`). Unpinned (purged) pages read as zeros and do not fault.
+//! Only a fallback, and only where `memfd_create` answers `ENOSYS` ([`memfd_missing`]):
+//! [`crate::shm`] creates such a region instead of a sealed memory file, and the compositor
+//! accepts one only from the ashmem device itself ([`accepted`]), so no ashmem ioctl ever runs
+//! on another descriptor of a client. What replaces the seals:
+//! - Size: an ashmem region gets its size once and keeps it from its first mapping on
+//!   (`ASHMEM_SET_SIZE` is refused then). The compositor maps first and reads the size again
+//!   afterwards; a client that changed it in between is refused, so no read past the end of
+//!   the region can raise `SIGBUS` (the guarantee of the `SHRINK` seal).
+//! - Writes: `ASHMEM_SET_PROT_MASK` takes `PROT_WRITE` away from every later mapping (the
+//!   guarantee of `FUTURE_WRITE`).
+//! - Cost: the app writes every page before sending, and the compositor refuses a region with
+//!   a hole (`SEEK_HOLE`, which ashmem passes on to its shmem file), so the pages stay charged
+//!   to the app.
+//!
+//! Left open (documented in docs/integration/tv-box-rk3128.md): the app can still unpin its
+//! pages (`ASHMEM_UNPIN`); under memory pressure the kernel drops them, and the compositor's
+//! next read allocates zero pages on its own side. Bounded by the buffer size limit.
 
-use rustix::fs::{open, Mode, OFlags};
+use rustix::fs::{
+    fstat, memfd_create, open, seek, stat, FileType, MemfdFlags, Mode, OFlags, SeekFrom,
+};
 use rustix::io::Errno;
 use rustix::ioctl::{ioctl, opcode, Ioctl, IoctlOutput, Opcode};
 use std::ffi::c_void;
 use std::os::fd::{AsFd, OwnedFd};
+use std::sync::OnceLock;
 
 const ASHMEM: u8 = 0x77;
 const SET_NAME: Opcode = opcode::write::<[u8; 256]>(ASHMEM, 1);
@@ -38,6 +52,8 @@ unsafe impl<const OP: Opcode> Ioctl for ByValue<OP> {
     fn as_ptr(&mut self) -> *mut c_void {
         self.0 as *mut c_void
     }
+    // SAFETY: an `unsafe fn` of the trait; nothing is read through the pointer, the answer is
+    // the return value of the call.
     unsafe fn output_from_ptr(out: IoctlOutput, _: *mut c_void) -> rustix::io::Result<IoctlOutput> {
         Ok(out)
     }
@@ -56,14 +72,87 @@ unsafe impl Ioctl for Name {
     fn as_ptr(&mut self) -> *mut c_void {
         self.0.as_mut_ptr().cast()
     }
+    // SAFETY: an `unsafe fn` of the trait; the call writes nothing back.
     unsafe fn output_from_ptr(_: IoctlOutput, _: *mut c_void) -> rustix::io::Result<()> {
         Ok(())
     }
 }
 
+/// The ashmem device.
+const DEVICE: &str = "/dev/ashmem";
+
+/// Whether this kernel lacks `memfd_create` (Linux before 3.17). Asked once per process.
+pub fn memfd_missing() -> bool {
+    static MISSING: OnceLock<bool> = OnceLock::new();
+    *MISSING.get_or_init(|| {
+        matches!(
+            memfd_create("ultar-probe", MemfdFlags::CLOEXEC),
+            Err(Errno::NOSYS)
+        )
+    })
+}
+
+/// Device number of the ashmem character device, if there is one.
+fn device_number() -> Option<u64> {
+    static NUMBER: OnceLock<Option<u64>> = OnceLock::new();
+    *NUMBER.get_or_init(|| {
+        let st = stat(DEVICE).ok()?;
+        let rdev: u64 = st.st_rdev;
+        (FileType::from_raw_mode(st.st_mode) == FileType::CharacterDevice).then_some(rdev)
+    })
+}
+
+/// Whether the compositor may treat the client descriptor `fd` as an ashmem region: only on
+/// a kernel without `memfd_create` (sealed memory files are the stronger contract everywhere
+/// else) and only when `fd` is the ashmem device itself (checked with `fstat`, before any
+/// ashmem ioctl touches it).
+pub fn accepted<Fd: AsFd>(fd: Fd) -> bool {
+    if !memfd_missing() {
+        return false;
+    }
+    let Some(number) = device_number() else {
+        return false;
+    };
+    let Ok(st) = fstat(fd) else {
+        return false;
+    };
+    let rdev: u64 = st.st_rdev;
+    FileType::from_raw_mode(st.st_mode) == FileType::CharacterDevice && rdev == number
+}
+
+/// Whether every page of the first `len` bytes of the region is allocated (and so charged to
+/// the process that wrote it): its first hole lies at `len` or later. Needs a mapped region
+/// (ashmem passes `SEEK_HOLE` on to its shmem file, which exists from the first mapping on).
+pub fn allocated<Fd: AsFd>(fd: Fd, len: usize) -> bool {
+    matches!(seek(fd, SeekFrom::Hole(0)), Ok(hole) if hole >= len as u64)
+}
+
+/// A read-only region holding `bytes` (with no hole), for data the process hands to others,
+/// such as the keymap: written through a mapping of its own that is gone when this returns,
+/// then every later mapping is limited to reading.
+pub fn create_read_only(name: &str, bytes: &[u8]) -> Result<OwnedFd, Errno> {
+    let fd = create(name, bytes.len())?;
+    // SAFETY: a fresh writable shared mapping (null hint) of the region's `bytes.len()` bytes,
+    // written once and unmapped before the descriptor leaves this function.
+    unsafe {
+        let ptr = rustix::mm::mmap(
+            std::ptr::null_mut(),
+            bytes.len(),
+            rustix::mm::ProtFlags::READ | rustix::mm::ProtFlags::WRITE,
+            rustix::mm::MapFlags::SHARED,
+            &fd,
+            0,
+        )?;
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.cast::<u8>(), bytes.len());
+        rustix::mm::munmap(ptr, bytes.len())?;
+    }
+    restrict_read_only(&fd)?;
+    Ok(fd)
+}
+
 /// Creates an ashmem region of `len` bytes named `name`.
 pub fn create(name: &str, len: usize) -> Result<OwnedFd, Errno> {
-    let fd = open("/dev/ashmem", OFlags::RDWR | OFlags::CLOEXEC, Mode::empty())?;
+    let fd = open(DEVICE, OFlags::RDWR | OFlags::CLOEXEC, Mode::empty())?;
     let mut buf = [0u8; 256];
     let n = name.len().min(255);
     buf[..n].copy_from_slice(&name.as_bytes()[..n]);
@@ -92,4 +181,36 @@ pub fn is_read_only<Fd: AsFd>(fd: Fd) -> bool {
 pub fn restrict_read_only<Fd: AsFd>(fd: Fd) -> Result<(), Errno> {
     // SAFETY: SET_PROT_MASK takes the mask by value.
     unsafe { ioctl(fd, ByValue::<SET_PROT_MASK>(PROT_READ)) }.map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustix::fs::{ftruncate, MemfdFlags};
+
+    #[test]
+    fn nothing_is_taken_for_ashmem_where_memfd_exists() {
+        // The build and test hosts have memfd_create: the fallback stays off, and no ashmem
+        // ioctl is ever issued on a client descriptor there.
+        assert!(!memfd_missing());
+        let fd = memfd_create("t", MemfdFlags::CLOEXEC).unwrap();
+        ftruncate(&fd, 4096).unwrap();
+        assert!(!accepted(&fd));
+        let null = open("/dev/null", OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).unwrap();
+        assert!(!accepted(&null));
+    }
+
+    #[test]
+    fn a_hole_anywhere_is_seen() {
+        // memfd and ashmem share the shmem file underneath: the same SEEK_HOLE answers.
+        let fd = memfd_create("t", MemfdFlags::CLOEXEC).unwrap();
+        ftruncate(&fd, 3 * 4096).unwrap();
+        assert!(!allocated(&fd, 3 * 4096), "nothing written yet");
+        rustix::io::pwrite(&fd, &[1u8; 4096], 0).unwrap();
+        rustix::io::pwrite(&fd, &[1u8; 4096], 2 * 4096).unwrap();
+        assert!(!allocated(&fd, 3 * 4096), "a hole in the middle");
+        assert!(allocated(&fd, 4096), "the first page alone is written");
+        rustix::io::pwrite(&fd, &[1u8; 4096], 4096).unwrap();
+        assert!(allocated(&fd, 3 * 4096));
+    }
 }

@@ -31,6 +31,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
 
+pub mod ashmem;
 pub mod decon;
 pub mod edid;
 mod error;
@@ -41,7 +42,6 @@ pub mod fbinfo;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;
-pub mod ashmem;
 pub mod shm;
 pub mod uevent;
 pub mod xe;

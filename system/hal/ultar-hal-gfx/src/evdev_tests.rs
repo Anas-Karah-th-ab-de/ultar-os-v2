@@ -3,11 +3,12 @@ use std::io::Write;
 
 fn record(kind: u16, code: u16, value: i32) -> [u8; RECORD] {
     let mut r = [0u8; RECORD];
-    r[0..8].copy_from_slice(&1u64.to_ne_bytes());
-    r[8..16].copy_from_slice(&500u64.to_ne_bytes());
-    r[16..18].copy_from_slice(&kind.to_ne_bytes());
-    r[18..20].copy_from_slice(&code.to_ne_bytes());
-    r[20..24].copy_from_slice(&value.to_ne_bytes());
+    let (sec, usec): (std::ffi::c_long, std::ffi::c_long) = (1, 500);
+    r[..TIME / 2].copy_from_slice(&sec.to_ne_bytes());
+    r[TIME / 2..TIME].copy_from_slice(&usec.to_ne_bytes());
+    r[TIME..TIME + 2].copy_from_slice(&kind.to_ne_bytes());
+    r[TIME + 2..TIME + 4].copy_from_slice(&code.to_ne_bytes());
+    r[TIME + 4..TIME + 8].copy_from_slice(&value.to_ne_bytes());
     r
 }
 
@@ -267,4 +268,17 @@ fn only_seat_devices_are_admitted() {
     };
     assert!(!other.admits(&path, &file), "node of another group refused");
     std::fs::remove_file(&path).unwrap();
+}
+
+/// The record follows `struct input_event` of the target: two `long`s of time (8 bytes each
+/// on 64-bit targets, 4 on 32-bit ones such as the RK3128 TV box), then type, code and value.
+/// The time itself is checked in every decoder test (`feed`).
+#[test]
+fn the_record_has_the_layout_of_the_target() {
+    assert_eq!(TIME, 2 * std::mem::size_of::<std::ffi::c_long>());
+    assert_eq!(RECORD, TIME + 8);
+    #[cfg(target_pointer_width = "32")]
+    assert_eq!(RECORD, 16);
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(RECORD, 24);
 }
