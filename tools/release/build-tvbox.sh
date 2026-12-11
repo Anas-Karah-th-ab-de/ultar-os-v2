@@ -2,6 +2,8 @@
 # Ultar OS, minimal edition without helper or language model, for the TV box MXQ Pro 4K 5G (Rockchip RK3128A,
 # 32-bit ARMv7, board ZQ01F) on the box's own Android kernel (Linux 3.10.104), docs/integration/tv-box-rk3128.md:
 #   out/tvbox/ultar-system.img   ext4 with the Ultar tree (ultar-init as /sbin/ultar-init)
+#   out/tvbox/boot-ultar.img     the same ramdisk for the boot partition: with ultar-system.img written to the system
+#                                partition in the loader mode Ultar replaces Android (tools/release/tvbox-flash.bat)
 #   out/tvbox/recovery-ultar.img the recovery partition (Rockchip "KRNL" ramdisk): mounts userdata, loop-mounts
 #                                /data/ultar-tv/system.img, moves on to ultar-init (switch_root)
 # Android stays the normal start: `adb reboot recovery` (or the reset button at power-on) starts Ultar, a plain
@@ -17,6 +19,14 @@ fail() { echo "BUILD-TVBOX: FEHLER ($*)"; exit 1; }
 for tool in arm-linux-gnueabihf-gcc mke2fs debugfs cpio gzip python3 cargo file; do command -v "$tool" >/dev/null || fail "tool missing: $tool"; done
 TARGET=armv7-unknown-linux-gnueabihf
 TOOLCHAIN=${TOOLCHAIN:-1.97.0}
+# through rustup when there is one (a cargo outside rustup knows no "+toolchain")
+# (and with that toolchain's rustc, not one earlier on PATH without the ARMv7 standard library)
+if command -v rustup >/dev/null; then
+  CARGO=("$(rustup which --toolchain "$TOOLCHAIN" cargo)")
+  RUSTC=$(rustup which --toolchain "$TOOLCHAIN" rustc); export RUSTC
+else
+  CARGO=(cargo)
+fi
 TDIR=${CARGO_TARGET_DIR:-target}-tvbox
 W=out/tvbox; mkdir -p "$W/cache"
 
@@ -29,10 +39,10 @@ CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd
   ultar-screend ultar-ident ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
-  cargo "+$TOOLCHAIN" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
+  "${CARGO[@]}" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
   || { grep -E '^error' -A6 "$W/build.log" | head -60; fail "program build"; }
 BIN=$TDIR/$TARGET/release
-CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target} cargo "+$TOOLCHAIN" build --release -p ultar-pkg --bins >"$W/host.log" 2>&1 \
+CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target} "${CARGO[@]}" build --release -p ultar-pkg --bins >"$W/host.log" 2>&1 \
   || { tail -20 "$W/host.log"; fail "host tools"; }
 TOOL_BIN=${CARGO_TARGET_DIR:-target}/release
 else
@@ -79,16 +89,27 @@ RD=$W/ramdisk; rm -rf "$RD"; mkdir -p "$RD"/{bin,dev,proc,sys,newroot,android}
 cp "$BB" "$RD/bin/busybox"
 cat >"$RD/init" <<'INIT'
 #!/bin/busybox sh
-# Ultar OS on the TV box: find Android's userdata, mount the Ultar system image from it, hand over to ultar-init.
+# Ultar OS on the TV box. Root: the system partition (mmcblk0p12) when it carries the Ultar file system (label
+# ultar-tv, written in the loader mode: Ultar replaces Android), otherwise the image /data/ultar-tv/system.img
+# on Android's userdata (next to Android, started through the recovery partition). Ultar's /data is always the
+# directory ultar-tv/data on userdata (mmcblk0p14).
 /bin/busybox --install -s /bin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs devtmpfs /dev
-log() { echo "ultar-tv: $*" >/dev/kmsg; [ -d /android/ultar-tv ] && echo "$(cat /proc/uptime | cut -d' ' -f1) $*" >>/android/ultar-tv/boot.log; }
+log() { echo "ultar-tv: $*" >/dev/kmsg; [ -d /android/ultar-tv ] && echo "$(cut -d' ' -f1 /proc/uptime) $*" >>/android/ultar-tv/boot.log; }
 i=0; while [ ! -b /dev/mmcblk0p14 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 mount -t ext4 -o noatime /dev/mmcblk0p14 /android || { log "userdata not mountable"; exec sh; }
-log "start (ramdisk)"
-losetup /dev/loop0 /android/ultar-tv/system.img 2>/dev/null || { mknod /dev/loop0 b 7 0; losetup /dev/loop0 /android/ultar-tv/system.img; }
-mount -t ext4 -o ro,noatime /dev/loop0 /newroot || { log "system image not mountable"; exec sh; }
+mkdir -p /android/ultar-tv/data
+if blkid /dev/mmcblk0p12 | grep -q 'LABEL="ultar-tv"'; then
+  log "start (ramdisk, system partition)"
+  mount -t ext4 -o ro,noatime /dev/mmcblk0p12 /newroot || { log "system partition not mountable"; exec sh; }
+else
+  log "start (ramdisk, image on userdata)"
+  losetup /dev/loop0 /android/ultar-tv/system.img 2>/dev/null || { mknod /dev/loop0 b 7 0; losetup /dev/loop0 /android/ultar-tv/system.img; }
+  mount -t ext4 -o ro,noatime /dev/loop0 /newroot || { log "system image not mountable"; exec sh; }
+fi
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
+# bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
+mount --bind /android/ultar-tv/data /newroot/data || { log "/data not bindable"; exec sh; }
 mount --move /android /newroot/android
 umount /proc /sys 2>/dev/null
 mount --move /dev /newroot/dev
@@ -112,5 +133,7 @@ for b in d:
     crc = ((crc << 8) & 0xFFFFFFFF) ^ t[((crc >> 24) ^ b) & 0xFF]
 open(sys.argv[2], 'wb').write(b'KRNL' + struct.pack('<I', len(d)) + d + struct.pack('<I', crc))
 KRNL
-ls -la "$W/ultar-system.img" "$W/recovery-ultar.img"
+# the same ramdisk for the boot partition (Ultar replaces Android, written in the loader mode)
+cp "$W/recovery-ultar.img" "$W/boot-ultar.img"
+ls -la "$W/ultar-system.img" "$W/recovery-ultar.img" "$W/boot-ultar.img"
 echo "BUILD-TVBOX: ALLES OK ($W)"
