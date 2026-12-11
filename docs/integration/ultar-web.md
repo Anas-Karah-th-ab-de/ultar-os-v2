@@ -53,7 +53,9 @@ and `--direct` (no Tor client starts, the reader engine reaches the internet str
 addresses of a name); both are set by the TV box image alone, `docs/integration/tv-box-rk3128.md` describes
 them. Where the bundle of the box's full engine is installed (WPE WebKit, `docs/integration/wpe-engine.md`:
 `HostConfig` with `direct` and `spatial`), `--direct` starts that engine instead; its host builds no cell on the
-kernel of the box and confines itself (never root, no new privileges, a system call filter).
+kernel of the box and confines itself (never root, no new privileges, a system call filter). The sound of its
+pages goes to the browser's own stream socket of the sound server, which the browser names (`--audio-socket`);
+without a cell there is no relay in between.
 
 Typing without keys, on the branch `tv-box` only (2026-12-11, `app/text.rs`, `window.rs`): the window names the
 text field that is typed in to the compositor (`Request::TextInput`), whose on-screen keyboard shows only for a

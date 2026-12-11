@@ -10659,6 +10659,7 @@ dependencies = [
 name = "web-e2e"
 version = "0.9.5"
 dependencies = [
+ "ultar-audio-stream",
  "ultar-compositor",
  "ultar-surface",
  "ultar-ui",

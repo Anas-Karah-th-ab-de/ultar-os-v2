@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers auf der TV-Box (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 11.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel), qemu-user (ARMv7-Tests ohne WebKit), gebaut (C-Schicht gegen die Kopfdateien von WPE WebKit 2.54.3 übersetzt, nicht gelinkt); mit WebKit und auf der Box nicht gelaufen
+Stand: 11.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes), qemu-user (ARMv7-Tests ohne WebKit), gebaut (C-Schicht gegen die Kopfdateien von WPE WebKit 2.54.3 übersetzt, nicht gelinkt); mit WebKit und auf der Box nicht gelaufen
 
 ## Zweck
 
@@ -20,9 +20,10 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | HAL-Crate | `system/hal/ultar-hal-wpe` (Feature `wpe`) | jeder `unsafe`-Aufruf der C-Schicht, sichere Schnittstelle nach außen (`Wpe`, `Frame`, `Event`); ohne Feature nur der Ereignistyp, baut überall |
 | Engine-Prozess | `external/wpe-host` (eigener Workspace, Programm `ultar-web-engine`, `forbid(unsafe_code)`) | Protokoll zum Browser, Tabs, Bildübergabe, Tasten, Downloads, Berechtigungen |
 | Selbstbeschränkung | `external/wpe-host/src/confine.rs`, `system/hal/ultar-sys/src/seccomp.rs` | vor dem Start von WebKit: nie root, keine neuen Rechte, Filter für Systemaufrufe |
+| Ton der Seiten | `system/hal/ultar-hal-wpe/gst/ultaraudiosink.c` (GStreamer-Plug-in `libgstultaraudio.so`, im Bündel unter `lib/gstreamer-1.0/`), `external/wpe-host/src/runtime.rs` (`environment`) | Ausgabe `ultaraudiosink` in den Seitenprozessen: schreibt den Ton als Stream an den Tondienst (`system/core/ultar-audio-stream`); der Engine-Prozess legt den Socket in die Umgebung (`ULTAR_AUDIO_SOCKET`) |
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
-| Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
-| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen |
+| Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--direct --spatial --no-cell --audio-socket /run/ultar/audio/app.browser.sock`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
+| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen. Derselbe Lauf baut das Ton-Plug-in für ARMv7 und spielt in der Laufzeit eine Sekunde Ton über `autoaudiosink` zu einem Ersatz des Tondienstes (`tools/web-e2e/sound-server.py`); Programm und Plug-in liegen im Artefakt wie im Bündel |
 
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
 und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
@@ -87,19 +88,33 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   2048 MiB) wird von WebKit beendet; der Tab meldet `Crashed`.
 - **Ende.** `Quit` beendet den Prozess mit 0. Was der Browser vor dem Schließen der Verbindung noch gesendet hat,
   wird erst abgearbeitet, dann gilt die Verbindung als geschlossen.
-- Nicht vorhanden: Ton und Video der Seiten, Zähler blockierter Inhalte, WebGL und beschleunigtes 2D-Canvas (aus).
+- **Ton der Seiten.** WebKit spielt Ton in seinen Seitenprozessen über GStreamer und fragt nach `autoaudiosink`.
+  Das Plug-in `ultaraudiosink` meldet sich mit einem Rang über den Ausgaben für ALSA und Tonserver an (356), wird
+  also gewählt, und schreibt jeden Puffer als Stream an den Tondienst: 48 kHz, 16 Bit, Stereo, Klasse Medien; was
+  davor umzurechnen ist, erledigen die Wandler von GStreamer. Der Socket ist der Stream-Socket des Browsers
+  (`/run/ultar/audio/app.browser.sock`): der Browser nennt ihn mit `--audio-socket`, der Engine-Prozess legt ihn
+  als `ULTAR_AUDIO_SOCKET` in die Umgebung, bevor WebKit einen Prozess startet. Ohne die Option wird die Variable
+  entfernt und Seiten bleiben stumm. Niemand hält die Seite auf: der Socket blockiert nie, was der Tondienst nicht
+  sofort nimmt, wird verworfen (ganze Frames, links und rechts tauschen nie), ohne Tondienst oder bei abgelehntem
+  Stream läuft die Seite stumm im Takt weiter und fragt nach einer Sekunde wieder. Auf der Box gibt es keine
+  Zelle, also auch keine Weiterleitung wie beim Servo-Host: die Seitenprozesse laufen unter der Kennung des
+  Browsers und erreichen dessen Socket direkt. Lautstärke und Stummschalten einer Seite rechnet GStreamer vor der
+  Ausgabe; die Lautstärke des Geräts regelt der Tondienst.
+- Nicht vorhanden: Zähler blockierter Inhalte, WebGL und beschleunigtes 2D-Canvas (aus). Video der Seiten ist
+  unbelegt: die Laufzeit bringt die Decoder mit (libav, VP8/VP9, Opus, Vorbis), gezeichnet wird auf der CPU; der
+  Hardware-Decoder der Box ist 12.2 (d).
 
 ## Prüfung
 
 Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`; WebKit selbst lag nicht vor.
 
-- Linux: `cargo test` in `external/wpe-host` – 33 und 3 grün (29 am Abend, 2 zur Meldung der Textfelder und 5 zur
-  Selbstbeschränkung in der Nacht).
+- Linux: `cargo test` in `external/wpe-host` – 34 und 3 grün (29 am Abend, 2 zur Meldung der Textfelder, 5 zur
+  Selbstbeschränkung und 1 zum Ton-Socket in der Nacht).
   Der Engine-Prozess läuft dabei gegen einen Ersatz für WebKit und gegen das echte Browser-Ende (`RemoteEngine`):
   neuer Tab versteckt, Bild als geänderte Zeilen mit Deskriptor-Übergabe, Rückstau, unbekannte Tabs, Tab-Grenze,
   Download-Name, Berechtigung, Textfeld der Seite, `Quit` und abgerissene Verbindung, dazu ein Lauf von `Ready` bis
   `Quit` mit dem Prozess in eigenem Thread.
-- qemu-user (ARMv7): dieselben 33 und 3 Tests grün; die drei Tests am gebauten Programm sagen dort nichts, weil
+- qemu-user (ARMv7): dieselben 34 und 3 Tests grün; die drei Tests am gebauten Programm sagen dort nichts, weil
   der Emulator das ARM-Programm nicht aus dem Test heraus startet.
 - Selbstbeschränkung (11.12.2026 nachts), Linux, Kernel 6.18: `cargo test -p ultar-sys seccomp` – 12 grün. Das
   Programm des Filters wird von einem Interpreter seiner sechs Befehle beurteilt (jede Nummer von 0 bis 460,
@@ -112,6 +127,19 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   fehlt. `RemoteEngine::start` des Browsers kehrt bei einem beendeten Prozess sofort mit Fehler zurück.
 - Selbstbeschränkung, qemu-user (ARMv7): die 12 Tests grün mit den Nummern von ARM, aber nur im Interpreter:
   qemu-user nimmt keinen seccomp-Filter an, das ARM-Programm meldet dort `this kernel has no seccomp filters`.
+- Ton der Seiten (11.12.2026 nachts), Linux x86_64 mit GStreamer 1.24.2: `cargo test -p web-e2e --test sound` –
+  5 grün. Der Test baut das Plug-in mit `-Wall -Wextra -Werror`, lädt es in das echte GStreamer und spielt gegen
+  einen Ersatz des Tondienstes mit dem echten Protokoll (`ultar-audio-stream`): eine Sekunde Ton kommt als Stream
+  mit dem richtigen Hello an; `autoaudiosink` wählt die Ausgabe und ihr Rang liegt über `alsasink`, `pulsesink`,
+  `pipewiresink` und `osssink`; ohne Tondienst, mit einem Tondienst, der nichts liest, und mit einem abgelehnten
+  Stream endet das Abspielen in der Zeit des Tons. Gegenproben: Hello an falscher Stelle und Rang auf den der
+  übrigen Ausgaben gesenkt ließen je einen Test fehlschlagen. Der Weg des Sockets: der Engine-Prozess versteht,
+  was der Browser für die Box schreibt (`--audio-socket`), und legt es in die Umgebung von WebKit; Gegenprobe ohne
+  Weitergabe schlug fehl. Für die CI steht ein Ersatz des Tondienstes bereit (`tools/web-e2e/sound-server.py`),
+  hier mit dem Plug-in erprobt: 191 996 Bytes für eine Sekunde, ohne Plug-in meldet er den Fehler.
+- Unbelegt zum Ton: das Plug-in für ARMv7 und im GStreamer der Laufzeit (1.24.13) – der Lauf `tvbox-web-host`
+  baut es gegen das SDK und spielt in der Laufzeit eine Sekunde Ton zum Ersatz des Tondienstes, sobald eine
+  Laufzeit vorliegt; mit WebKit; gegen `ultar-audiod`; am Gerät.
 - Linux: `cargo test -p ultar-hal-wpe` – 2 grün: Kopfdatei der C-Schicht und Rust-Deklarationen stimmen überein
   (23 Funktionen, 3 Strukturen, 13 Ereignisnummern). Gegenprobe: ein geänderter Parametertyp und ein geänderter
   Feldtyp ließen den Test fehlschlagen.
@@ -144,3 +172,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   Nachricht 115).
 - 11.12.2026 (nachts): Selbstbeschränkung statt Zelle (nie root, keine neuen Rechte, Filter für Systemaufrufe);
   der Browser der Box braucht für die volle Engine keinen Entwicklungsschalter mehr.
+- 11.12.2026 (nachts): Ton der Seiten – GStreamer-Ausgabe `ultaraudiosink` zum Tondienst, Socket vom Browser über
+  den Engine-Prozess bis in die Umgebung von WebKit.

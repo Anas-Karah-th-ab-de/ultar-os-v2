@@ -1,9 +1,11 @@
 # Branch tv-box only. Builds the browser's WPE WebKit engine host (external/wpe-host with system/hal/ultar-hal-wpe)
 # for ARMv7 against the newest runtime the workflow "tvbox-web" has built, and shows a first page with it: the
 # runtime is the root file system, ARM programs run through qemu-user, and the page must run its script and come out
-# in the right colours (external/wpe-host/examples/shot.rs). Results: the artefacts "ultar-web-engine-armv7" (the
-# program) and "ultar-web-shot" (the picture and what the engine said). Without a finished runtime the run ends
-# with a notice and builds nothing.
+# in the right colours (external/wpe-host/examples/shot.rs). The sound output of pages (the GStreamer plug-in
+# system/hal/ultar-hal-wpe/gst) is built for ARMv7 too and plays a second of sound inside the runtime to a stand-in
+# for the sound server (tools/web-e2e/sound-server.py). Results: the artefacts "ultar-web-engine-armv7" (the program
+# and the plug-in, laid out as in the bundle) and "ultar-web-shot" (the picture, what the engine said and what the
+# sound check heard). Without a finished runtime the run ends with a notice and builds nothing.
 name: tvbox-web-host
 on:
   push:
@@ -14,6 +16,7 @@ on:
       - "system/hal/ultar-hal-wpe/**"
       - "apps/ultar-web/src/ipc/**"
       - "apps/ultar-web/src/engine/remote.rs"
+      - "tools/web-e2e/sound-server.py"
 permissions:
   contents: read
   actions: read
@@ -89,6 +92,18 @@ jobs:
           export AR_armv7_unknown_linux_gnueabihf="$CROSS-ar"
           cd external/wpe-host
           cargo build --release --locked --features wpe --target "$TARGET" --bin ultar-web-engine --example shot
+      - name: Build the sound output of pages (GStreamer plug-in, ARMv7)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
+          so=$W/libgstultaraudio.so
+          "$CROSS-gcc" -Wall -Wextra -O2 -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultaraudiosink.c \
+            $("$PKG_CONFIG" --cflags --libs gstreamer-base-1.0)
+          file "$so"
+          file "$so" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
+          R=$W/root
+          missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$so" | grep 'not found' || true)
+          [ -z "$missing" ] || { echo "$missing"; exit 1; }
       - name: Check the program (ARMv7, every library it needs is in the runtime)
         if: steps.runtime.outputs.have == 'yes'
         run: |
@@ -96,8 +111,8 @@ jobs:
           file "$bin"
           file "$bin" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
           readelf -d "$bin" | grep NEEDED
+          # WebKit 2.54 carries WPEPlatform inside libWPEWebKit-2.0; there is no library of its own
           readelf -d "$bin" | grep -q 'libWPEWebKit-2.0.so'
-          readelf -d "$bin" | grep -q 'libWPEPlatform-2.0.so'
           R=$W/root
           missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$bin" | grep 'not found' || true)
           [ -z "$missing" ] || { echo "$missing"; exit 1; }
@@ -122,7 +137,23 @@ jobs:
           status=$?
           cat "$W/shot.log"
           sudo cp "$R/tmp/shot.ppm" "$W/shot.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot.ppm"
-          exit $status
+          # the sound of pages: a second of sound through the plug-in, with the GStreamer of the runtime, to a
+          # stand-in for the sound server; "autoaudiosink" is what WebKit asks for
+          sudo install -m 0644 "$W/libgstultaraudio.so" "$R/usr/lib/gstreamer-1.0/libgstultaraudio.so"
+          python3 -c 'import math,struct,sys,wave; w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"".join(struct.pack("<h",int(12000*math.sin(i*2*math.pi*440/44100))) for i in range(44100))); w.close()' "$R/tmp/tone.wav"
+          python3 tools/web-e2e/sound-server.py "$R/tmp/audio.sock" 150000 600 > "$W/sound.log" 2>&1 &
+          server=$!
+          for _ in $(seq 100); do [ -S "$R/tmp/audio.sock" ] && break; sleep 0.1; done
+          sudo env ULTAR_AUDIO_SOCKET=/tmp/audio.sock XDG_CACHE_HOME=/tmp/xdg timeout 600 chroot --userspec=65534:65534 "$R" \
+            /usr/bin/gst-launch-1.0 -q filesrc location=/tmp/tone.wav ! wavparse ! audioconvert ! audioresample ! autoaudiosink > "$W/sound-player.log" 2>&1
+          echo "player: $?" >> "$W/sound-player.log"
+          sudo env XDG_CACHE_HOME=/tmp/xdg timeout 300 chroot --userspec=65534:65534 "$R" /usr/bin/gst-inspect-1.0 ultaraudiosink 2>&1 | head -12 >> "$W/sound-player.log"
+          wait $server
+          sound=$?
+          cat "$W/sound-player.log" "$W/sound.log"
+          [ $status -eq 0 ] || echo "::error::the first page failed ($status)"
+          [ $sound -eq 0 ] || echo "::error::the sound of pages did not reach the sound server ($sound)"
+          [ $status -eq 0 ] && [ $sound -eq 0 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.runtime.outputs.have == 'yes'
         with:
@@ -130,9 +161,18 @@ jobs:
           path: |
             /mnt/ultar-web-host/shot.log
             /mnt/ultar-web-host/shot.ppm
+            /mnt/ultar-web-host/sound.log
+            /mnt/ultar-web-host/sound-player.log
           if-no-files-found: ignore
+      - name: The program and the plug-in, laid out as in the bundle (/usr/lib/ultar/web)
+        if: always() && steps.runtime.outputs.have == 'yes'
+        run: |
+          install -D -m 0755 "external/wpe-host/target/$TARGET/release/ultar-web-engine" "$W/engine/libexec/ultar-web-engine"
+          install -D -m 0644 "$W/libgstultaraudio.so" "$W/engine/lib/gstreamer-1.0/libgstultaraudio.so"
+          find "$W/engine" -type f -exec ls -la {} +
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.runtime.outputs.have == 'yes'
+        if: always() && steps.runtime.outputs.have == 'yes'
         with:
           name: ultar-web-engine-armv7
-          path: external/wpe-host/target/armv7-unknown-linux-gnueabihf/release/ultar-web-engine
+          path: /mnt/ultar-web-host/engine
+          if-no-files-found: ignore

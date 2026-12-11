@@ -21,13 +21,16 @@ pub struct Args {
     pub direct: bool,
     /// Arrow keys move the focus from link to link (`--spatial`, a remote control).
     pub spatial: bool,
+    /// The browser's stream socket of the sound server (`--audio-socket`): where the sound of
+    /// pages goes. Without one pages are silent.
+    pub audio_socket: Option<PathBuf>,
 }
 
 /// Parses the options; `None` for anything unknown, incomplete or contradictory.
 ///
 /// This host builds no cell (it confines itself, `confine`), so it starts only when the
 /// browser says so itself with `--no-cell`; the cell options of the Servo host are refused,
-/// never ignored. The way out must be named: a proxy or `--direct`, never both and never
+/// never ignored. The sound socket is no cell option: it is the sound server's own socket. The way out must be named: a proxy or `--direct`, never both and never
 /// neither.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Option<Args> {
     let mut a = Args::default();
@@ -42,6 +45,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Option<Args> {
             "--proxy" => a.proxy = Some(it.next()?.into_string().ok()?),
             "--direct" => a.direct = true,
             "--spatial" => a.spatial = true,
+            "--audio-socket" => a.audio_socket = Some(it.next()?.into()),
             "--no-cell" => uncelled = true,
             _ => return None,
         }
@@ -71,7 +75,7 @@ mod tests {
             filter: Some("/f.json".into()),
             proxy: None,
             proxy_socket: None,
-            audio_socket: None,
+            audio_socket: Some("/run/ultar/audio/app.browser.sock".into()),
             direct: true,
             spatial: true,
         };
@@ -81,16 +85,19 @@ mod tests {
         assert_eq!(a.product.as_deref(), Some("UltarWeb/0.9"));
         assert_eq!(a.filter.as_deref(), Some(std::path::Path::new("/f.json")));
         assert!(a.direct && a.spatial && a.proxy.is_none());
-        // through a proxy, without a remote control
+        let sound = std::path::Path::new("/run/ultar/audio/app.browser.sock");
+        assert_eq!(a.audio_socket.as_deref(), Some(sound));
+        // through a proxy, without a remote control and without sound
         let config = HostConfig {
             direct: false,
             spatial: false,
             proxy: Some("http://u:p@127.0.0.1:9".into()),
+            audio_socket: None,
             ..config
         };
         let a = parse(config.args()).unwrap();
         assert_eq!(a.proxy.as_deref(), Some("http://u:p@127.0.0.1:9"));
-        assert!(!a.direct && !a.spatial);
+        assert!(!a.direct && !a.spatial && a.audio_socket.is_none());
     }
 
     #[test]
@@ -123,7 +130,10 @@ mod tests {
         );
         assert!(parse(os(&["--direct", "--cell-ro", "/usr/lib/ultar/web"])).is_none());
         assert!(parse(os(&["--direct", "--no-cell", "--proxy-socket", "/s"])).is_none());
-        assert!(parse(os(&["--direct", "--no-cell", "--audio-socket", "/a"])).is_none());
+        assert!(
+            parse(os(&["--direct", "--no-cell", "--audio-socket"])).is_none(),
+            "a sound socket without a path"
+        );
         assert!(
             parse(os(&["--direct", "--no-cell", "--profile"])).is_none(),
             "value missing"

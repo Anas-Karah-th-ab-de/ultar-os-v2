@@ -170,7 +170,9 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Laufzeit als Artefakt gibt es noch nicht, gestartet wurde WebKit noch nicht. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
   (`system/hal/ultar-hal-wpe`) sind geschrieben und ohne WebKit geprüft (`wpe-engine.md`). Eine Zelle kann der
   Prozess auf dem Kernel der Box nicht bauen; er beschränkt sich selbst, bevor WebKit startet (nie root, keine
-  neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat). Der Browser startet ihn mit `ultar-web --direct`,
+  neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat). Der Ton der Seiten geht aus den Seitenprozessen
+  über eine eigene GStreamer-Ausgabe an `ultar-audiod` (Stream-Socket des Browsers; geprüft unter Linux gegen einen
+  Ersatz des Tondienstes, nicht für ARM, nicht mit WebKit, nicht am Gerät). Der Browser startet ihn mit `ultar-web --direct`,
   sobald das Bündel der Engine im Abbild liegt; bis dahin und wenn der Prozess endet, bleibt die Reader-Engine.
   Stufe 2 und 3 sind nicht begonnen.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
@@ -244,6 +246,9 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
 - Selbstbeschränkung des Engine-Prozesses der vollen Engine (11.12.2026 nachts): Belege und Lücken stehen in
   `wpe-engine.md`, Abschnitt Prüfung (Filter am Linux-Kernel x86_64 und im Interpreter mit den ARM-Nummern;
   nicht an einem ARM-Kern, nicht mit WebKit, nicht auf der Box).
+- Ton der Seiten in der vollen Engine (11.12.2026 nachts): Belege und Lücken stehen in `wpe-engine.md`, Abschnitt
+  Prüfung (GStreamer 1.24 auf Linux x86_64 gegen einen Ersatz des Tondienstes; nicht für ARM, nicht mit WebKit,
+  nicht gegen `ultar-audiod`, nicht auf der Box).
 - Gebaut: `ultar-web` für ARMv7 (Release, 16,5 MB mit den Bild-Dekodierern); alle Programme von `build-tvbox.sh` für ARMv7, nach den
   Änderungen an Compositor, Tastatur und Hülle `ultar-compositor`, `ultar-osk`, `ultar-tv` erneut.
 - Nicht gelaufen: irgendetwas auf der Box; eine Seite aus dem Internet (die Tests holen Seiten, Bilder und Video
@@ -312,6 +317,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   Engine; Ende-zu-Ende-Test `tools/web-e2e`.
 - 11.12.2026 (nachts): der Engine-Prozess der vollen Engine beschränkt sich selbst statt in einer Zelle zu laufen
   (`wpe-engine.md`); der Entwicklungsschalter `--no-cell` entfällt für die Box.
+- 11.12.2026 (nachts): Ton der Seiten in der vollen Engine – GStreamer-Ausgabe zum Tondienst (`wpe-engine.md`).
 - 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,

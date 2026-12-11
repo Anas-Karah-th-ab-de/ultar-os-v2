@@ -238,7 +238,9 @@ E610: Erkennung, interne Schleife, MSI-X.
   gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen; WebKit selbst ist für ARMv7 gebaut (CI, 11.12.), eine Laufzeit als
   Artefakt gibt es noch nicht (`integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
   hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
-  geprüft, an einem ARM-Kern und mit WebKit nicht. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  geprüft, an einem ARM-Kern und mit WebKit nicht. Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
+  Tondienst (11.12. nachts): geprüft unter Linux (x86_64) gegen einen Ersatz des Tondienstes, für ARM, mit WebKit und
+  am Gerät nicht. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 

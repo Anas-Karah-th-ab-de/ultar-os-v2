@@ -19,6 +19,10 @@
 //! * **A remote control** (`--spatial`): arrow keys move the focus from link to link, OK
 //!   follows it.
 //! * **Downloads** go only into the downloads folder, under a name the host makes safe.
+//! * **Sound** of pages goes from the page processes to the sound server: the browser names
+//!   its stream socket (`--audio-socket`), the host puts it into the environment, and the
+//!   GStreamer output `ultaraudiosink` (`system/hal/ultar-hal-wpe/gst`) of the bundle plays
+//!   into it. Without the option pages are silent.
 //!
 //! Exit codes: 0 the browser said `Quit` or went away, 1 failed, 2 usage.
 
@@ -63,19 +67,19 @@ fn main() -> ExitCode {
 fn confined(args: args::Args) -> Result<(), String> {
     let confined = confine::confine()?;
     eprintln!("ultar-web-engine: {confined}");
+    // before WebKit starts a thread or a process, which inherit it
+    for (name, value) in runtime::environment(&args) {
+        match value {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
+    }
     serve(args)
 }
 
 #[cfg(feature = "wpe")]
 fn serve(args: args::Args) -> Result<(), String> {
     use ultar_web::ipc::{HostLink, LinkError};
-    // before WebKit starts a thread or a process: pages are painted by the CPU into shared
-    // memory (tools/ultar-web-br, patch 0002), and WebKit's own caches stay in the profile
-    std::env::set_var("WEBKIT_DISABLE_HARDWARE_ACCELERATION", "1");
-    if let Some(profile) = &args.profile {
-        std::env::set_var("XDG_CACHE_HOME", profile.join("xdg-cache"));
-        std::env::set_var("XDG_DATA_HOME", profile.join("xdg-data"));
-    }
     let link = HostLink::from_stdin().map_err(|e| format!("no browser socket: {e}"))?;
     let engine = wpe::start(&args, &link)?;
     eprintln!(

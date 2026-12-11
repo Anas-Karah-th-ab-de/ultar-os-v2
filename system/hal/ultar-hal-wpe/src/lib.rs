@@ -18,6 +18,11 @@
 //!
 //! Without the feature `wpe` the crate holds only the event type and builds everywhere (the
 //! WebKit runtime exists only for the device, built by `tools/ultar-web-br`).
+//!
+//! Beside the crate, not part of it: `gst/ultaraudiosink.c`, the GStreamer plug-in through
+//! which WebKit's page processes play their sound to the Ultar sound server. It is built on
+//! its own against the runtime's GStreamer (`.github/workflows/tvbox-web-host.yml`) and
+//! tested in `tools/web-e2e/tests/sound.rs`.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]

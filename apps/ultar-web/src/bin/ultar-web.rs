@@ -245,7 +245,9 @@ fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std
             .or_else(|| Some(bundle.join("share/ultar-web/filter.json")).filter(|p| p.is_file())),
         proxy: None,
         proxy_socket: None,
-        audio_socket: None,
+        // no cell, so no relay: the page processes run under the browser's user id and play
+        // into the browser's own stream socket of the sound server
+        audio_socket: Some(PathBuf::from(ultar_web::media::relay::AUDIO_SOCKET)),
         direct: true,
         spatial: a.dpad,
     };
