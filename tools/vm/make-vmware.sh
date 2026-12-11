@@ -167,7 +167,8 @@ SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd n
 # TV=1: the on-screen keyboard is the only keyboard of a remote control (ultar-osk --dpad); the device mesh pairs
 # the box with the person's phone by the QR code of the TV shell (tile "Connect devices")
 # and the network service (wired eth0 and Wi-Fi, DHCP, DNS: without it the box has no network at all)
-if [ -n "${TV:-}" ]; then SERVICES_UP="$SERVICES_UP osk mesh netd"; PROGRAMS="$PROGRAMS ultar-mesh ultar-netd"; fi
+# and the sound server (the box: HDMI sound through ALSA card 0, see build-tvbox.sh)
+if [ -n "${TV:-}" ]; then SERVICES_UP="$SERVICES_UP osk mesh netd audiod"; PROGRAMS="$PROGRAMS ultar-mesh ultar-netd ultar-audiod"; fi
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then

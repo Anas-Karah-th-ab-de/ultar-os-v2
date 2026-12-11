@@ -21,3 +21,5 @@ tv.pair.qr = QR code for connecting
 tv.pair.done = Connected with {name}
 tv.pair.unavailable = The mesh does not answer. Try again later.
 tv.pair.hint = OK or Back: to the home screen
+tv.bar.home = Home
+tv.bar.back = Back

@@ -222,6 +222,39 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   (die Tests fahren Hülle, Kamera und Einstellungen je für sich gegen einen nachgestellten Verbund-Dienst);
   `ASHMEM_GET_PIN_STATUS` an einem echten ashmem-Gerät (im Container gibt es keins).
 
+Am Gerät (Box, 11.12.2026, Sitzung TV-1):
+
+Ultar startet neben Android über die Recovery-Partition (Abbild auf userdata) und läuft auf der Box. Belegt mit
+Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
+
+- **Start:** Die Ramdisk findet userdata und system nach Lage, nicht nach Nummer (im Recovery-Start setzt der
+  Loader `parameter` an den Anfang von mtdparts, alles rückt um eins: userdata p15). Bei einem Fehler startet sie
+  neu in Android statt am Logo zu hängen. `build-tvbox.sh` prüft die Ramdisk mit `sh -n` (ein Apostroph in einem
+  Kommentar hatte sie beendet: Kernel-Panik).
+- **Bild:** eigener Treiber `ultar-hal-gfx` `rkfb` für Rockchip `rk_fb`: Format über `nonstd`
+  (`HAL_PIXEL_FORMAT_BGRA_8888`), `FB_ACTIVATE_FORCE`, Prüfung der Zeilenlänge. Vorher grün (YUV-Ebene des Logos).
+- **Apps:** Starter und Netzdienst laufen auf diesem Kernel als root (`root_on_linux`, `--allow-root`); der Starter
+  nimmt fehlende `groups`, `net-guard`, `cell` hin. Alle Systemapps werden angemeldet, die Startseite zeigt
+  YouTube, Browser, Medien, Bilder, Dateien, Einstellungen, Terminal, Geräte verbinden, oben das Logo von
+  KM Code Craft. Leiste oben mit „Startseite“ und „Zurück“ für Maus (Panel der Hülle).
+- **Netz:** `esp8089.ko` wird beim Start aus Androids System kopiert und geladen, `wlan0` erscheint; netd schaltet
+  die Verbindung ein (Linux startet sie aus) und verbindet sich mit WPA2 über einen `AF_PACKET`-Socket für EAPOL
+  (Kernel 3.10 hat den Steuerport von nl80211 nicht). WLAN „mostafa“ verbunden, Netzanzeige „متصل“.
+- **Ton:** ALSA im 32-Bit-Layout, `ultar-audiod` auf Karte 0 (RK312X, i2s) offen und `PREPARED`; Karte 1 ist
+  HDMI über S/PDIF (`rk-hdmi-spdif`), ohne Regler – wird jetzt als Ausgang geführt. Welche Karte der Fernseher
+  hört, ist offen (Piepton über Karte 1 abgespielt, Antwort des Inhabers steht aus).
+- **USB-Tür:** Das Gadget des Kernels ist ein serieller Anschluss (ACM, „Ultar OS“ 1209:0001); über ihn läuft die
+  Befehlstür von `ultar-init` (`src/diag.rs`). PC-Seite `tools/release/tvbox-serial.ps1` (Befehle, Dateien in
+  Stücken mit MD5). `tvkey` ist eine virtuelle Fernbedienung (uinput „ultar-tv-remote“, vom Sitz und vom
+  Compositor nur unter diesem Namen zugelassen). Achtung: die Tür ist eine root-Shell ohne Kennwort, nur für die
+  Testbox des Inhabers (Schalter `ultar-tv/adb-enable`). Abschalten der Gadget-Funktion bringt diesen Kernel zum
+  Oops (acm unbind) – das Skript lässt ein eingeschaltetes Gadget in Ruhe.
+- **Android dauerhaft erreichbar:** `lite_tweaks.sh` der Android-Systempartition schaltet USB-Debugging und den
+  Gerätemodus des OTG-Anschlusses bei jedem Start ein (belegt: ADB war nach dem Neustart ohne Handgriff da).
+- **Tastatur:** mit `--dpad` ohne Vorschlagszeile, Tasten gleich breit; ein Schritt des Steuerkreuzes oder ein
+  getippter Buchstabe baut den Baum nicht mehr neu, nur der Fokusring wandert (war auf der Box „sehr langsam“).
+  Auf der Box noch nicht angesehen.
+
 ## Offen
 
 12.2, 12.3, 12.4, 12.5, 12.6, 12.7 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
@@ -244,3 +277,7 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests). Danach Medien, Bilder und Dateien geprüft:
   der Modus übersteht den Neuaufbau einer Seite, der Fokus kommt danach zurück, Zurück verlässt in Dateien den
   Ordner.
+- 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
+  Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
+  im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,
+  schnellere Bildschirmtastatur; `main` (bis 6b4fbf3) eingemischt. Einzelheiten unter Prüfung, „Am Gerät“.

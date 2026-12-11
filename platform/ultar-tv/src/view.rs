@@ -11,10 +11,11 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Brick, BrickKind, Label, QrCode, Text};
+use ultar_ui::icon::IconId;
+use ultar_ui::widgets::{Brick, BrickKind, Button, ButtonVariant, Label, QrCode, Text};
 
 /// The catalog keys the view uses besides the tiles' names.
-pub const KEYS: [&str; 14] = [
+pub const KEYS: [&str; 16] = [
     "tv.brand",
     "tv.home",
     "tv.hint",
@@ -29,6 +30,8 @@ pub const KEYS: [&str; 14] = [
     "tv.pair.done",
     "tv.pair.unavailable",
     "tv.pair.hint",
+    "tv.bar.home",
+    "tv.bar.back",
 ];
 
 /// Edge of the pairing QR code in points for a screen `height` points high: half of it,
@@ -133,6 +136,30 @@ pub fn build(ui: &mut Ui, home: &Home, status: &Status) -> Result<Vec<NodeId>, U
     Ok(nodes)
 }
 
+/// Height of the bar above the apps (logical points): Home and Back for a pointer (an air
+/// mouse) – the remote has its own keys for both.
+pub const BAR: u32 = 48;
+
+/// The bar above the apps: Home, then Back, at the start of the line. Returns (home, back).
+pub fn build_bar(ui: &mut Ui) -> Result<(NodeId, NodeId), UiError> {
+    ui.clear();
+    let root = ui.root();
+    let row = Flex::row()
+        .cross(CrossAlign::Center)
+        .padding(Padding::symmetric(Space::S16, Space::S4))
+        .gap(Space::S8);
+    let row = ui.add_sized(root, row, Sizing::grow(1))?;
+    let home = Button::new(Label::key("tv.bar.home"))
+        .icon(IconId::Home)
+        .variant(ButtonVariant::Quiet);
+    let home = ui.add_sized(row, home, Sizing::AUTO)?;
+    let back = Button::new(Label::key("tv.bar.back"))
+        .icon(IconId::Back)
+        .variant(ButtonVariant::Quiet);
+    let back = ui.add_sized(row, back, Sizing::AUTO)?;
+    Ok((home, back))
+}
+
 /// A line of the pairing page.
 fn line(ui: &mut Ui, parent: NodeId, label: Label, size: TypeSize) -> Result<NodeId, UiError> {
     let text = Text::new(label).spec(TextSpec::new(size).overflow(Overflow::Wrap));
@@ -203,6 +230,15 @@ mod tests {
         Status {
             time: "18:57".into(),
             online: true,
+        }
+    }
+
+    #[test]
+    fn the_bar_has_home_and_back_in_every_language() {
+        for lang in [Lang::Ar, Lang::En, Lang::De] {
+            let mut ui = ui(lang);
+            let (home, back) = build_bar(&mut ui).unwrap();
+            assert_ne!(home, back, "{lang:?}");
         }
     }
 

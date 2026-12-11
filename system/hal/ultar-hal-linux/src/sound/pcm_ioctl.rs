@@ -1,5 +1,6 @@
 //! The ALSA PCM ioctls (`include/uapi/sound/asound.h`) on byte buffers of the structures'
-//! exact sizes (64-bit layout, x86_64 and aarch64 alike). The samples themselves go through
+//! exact sizes: the 64-bit layout (x86_64, aarch64) or the 32-bit one (armv7), which differ
+//! only where a `long` (`snd_pcm_uframes_t`) stands. The samples themselves go through
 //! `read(2)` and `write(2)` (interleaved access), so no structure used here holds a pointer
 //! the kernel would follow. (`READI_FRAMES` is deliberately missing: its frame count is only
 //! bounded by the stream's frame size, which a caller could get wrong; `read(2)` on an
@@ -9,18 +10,21 @@
 use rustix::ioctl::{ioctl, opcode, Getter, NoArg, Opcode, Updater};
 use std::os::fd::AsFd;
 
-/// `struct snd_pcm_hw_params`.
-pub const HW_PARAMS_SIZE: usize = 608;
+use super::ioctl::LONG;
 
-/// `struct snd_pcm_sw_params`.
-pub const SW_PARAMS_SIZE: usize = 136;
+/// `struct snd_pcm_hw_params` (`fifo_size` is the one `long`; masks, intervals and the
+/// fields up to it sit at the same offsets in both layouts).
+pub const HW_PARAMS_SIZE: usize = if LONG == 8 { 608 } else { 604 };
+
+/// `struct snd_pcm_sw_params` (seven `long` fields).
+pub const SW_PARAMS_SIZE: usize = if LONG == 8 { 136 } else { 104 };
 
 /// `SNDRV_PCM_IOCTL_HW_PARAMS`.
 pub const HW_PARAMS: Opcode = opcode::read_write::<[u8; HW_PARAMS_SIZE]>(b'A', 0x11);
 /// `SNDRV_PCM_IOCTL_SW_PARAMS`.
 pub const SW_PARAMS: Opcode = opcode::read_write::<[u8; SW_PARAMS_SIZE]>(b'A', 0x13);
-/// `SNDRV_PCM_IOCTL_DELAY`: frames queued in a playback stream.
-pub const DELAY: Opcode = opcode::read::<i64>(b'A', 0x21);
+/// `SNDRV_PCM_IOCTL_DELAY`: frames queued in a playback stream (`snd_pcm_sframes_t`, a long).
+pub const DELAY: Opcode = opcode::read::<std::ffi::c_long>(b'A', 0x21);
 /// `SNDRV_PCM_IOCTL_PREPARE`.
 pub const PREPARE: Opcode = opcode::none(b'A', 0x40);
 /// `SNDRV_PCM_IOCTL_DROP`.
@@ -45,7 +49,7 @@ pub fn sw_params(fd: impl AsFd, buf: &mut [u8; SW_PARAMS_SIZE]) -> rustix::io::R
 /// Frames the stream holds (negative: an error state the driver reports as a count).
 pub fn delay(fd: impl AsFd) -> rustix::io::Result<i64> {
     // SAFETY: the opcode encodes the size of the output, a plain integer.
-    unsafe { ioctl(&fd, Getter::<DELAY, i64>::new()) }
+    unsafe { ioctl(&fd, Getter::<DELAY, std::ffi::c_long>::new()) }.map(i64::from)
 }
 
 /// Makes the stream ready (also the way out of an under- or overrun).
@@ -80,7 +84,8 @@ mod tests {
     fn the_start_and_drain_opcodes_are_the_ones_of_asound_h() {
         assert_eq!(START as u64, 0x4142);
         assert_eq!(DRAIN as u64, 0x4144);
-        assert_eq!(SW_PARAMS as u64, 0xC088_4113);
+        let sw = if LONG == 8 { 0xC088_4113 } else { 0xC068_4113 };
+        assert_eq!(SW_PARAMS as u64, sw);
     }
 
     #[test]

@@ -37,6 +37,10 @@ pub struct OskApp {
     changes: Option<TypedSubscription<Changed>>,
     devices: Option<TypedSubscription<Capabilities>>,
     dirty: bool,
+    /// What the shown tree was built for (keys, page, language, suggestions, size): a change of
+    /// anything else - the D-pad's cursor, a letter typed - only moves the focus ring. Building
+    /// the whole tree again for each key was slow on the TV box (CPU drawing, Cortex-A7).
+    built: Option<String>,
 }
 
 impl std::fmt::Debug for OskApp {
@@ -90,6 +94,7 @@ impl OskApp {
                 .as_ref()
                 .and_then(|c| c.subscribe::<Capabilities>().ok()),
             dirty: true,
+            built: None,
         })
     }
 
@@ -201,23 +206,62 @@ impl OskApp {
         Ok(())
     }
 
+    /// Everything the tree shows apart from the focus ring.
+    fn shape(&self) -> String {
+        let k = &self.keyboard;
+        let rows: Vec<String> = k
+            .rows()
+            .iter()
+            .map(|r| r.keys.iter().map(|key| format!("{:?}{}", key.act, key.label)).collect())
+            .collect();
+        let words = if k.dpad { String::new() } else { k.suggestions().join(" ") };
+        format!(
+            "{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}|{}|{}",
+            k.lang,
+            k.page,
+            k.shift,
+            rows.join("/"),
+            words,
+            self.size,
+            self.look.theme,
+            self.look.high_contrast,
+            self.look.scale
+        )
+    }
+
     /// Opens the panel when it should be seen, closes it when not, rebuilds it after a
     /// change.
     fn show(&mut self) -> Result<(), AppError> {
         let tr = crate::i18n::translator_or_keys(self.look.lang);
         match (self.keyboard.visible(), self.surface) {
             (true, None) => {
+                self.built = Some(self.shape());
                 let built = view::build(&self.keyboard, self.look, self.size, &tr)?;
                 let config = WindowConfig::with_role(Role::InputPanel, "keyboard", false);
                 self.surface = Some(self.host.open(&config, built, None)?);
             }
             (true, Some(surface)) if self.dirty => {
-                let built = view::build(&self.keyboard, self.look, self.size, &tr)?;
-                self.host.replace(surface, built, None);
+                let shape = self.shape();
+                if self.built.as_ref() == Some(&shape) {
+                    // the same keys: only the D-pad's focus ring moves
+                    if self.keyboard.dpad {
+                        let (r, i) = crate::osk::dpad::clamp(&self.keyboard.rows(), self.keyboard.cursor);
+                        if let Some(view) = self.host.view_mut(surface) {
+                            if let Some(node) = view.node(&Target::OskKey(r, i)) {
+                                let _ = view.ui.focus_with_ring(node);
+                            }
+                        }
+                    }
+                } else {
+                    let built = view::build(&self.keyboard, self.look, self.size, &tr)?;
+                    self.host.replace(surface, built, None);
+                    self.built = Some(shape);
+                }
             }
             (false, Some(surface)) => {
                 self.host.close(surface)?;
                 self.surface = None;
+                self.built = None;
             }
             _ => {}
         }

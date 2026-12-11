@@ -50,8 +50,7 @@ pub mod power;
 pub mod process;
 pub mod pty;
 pub mod rfkill;
-/// ALSA structures in their 64-bit layout only (no audio service on 32-bit targets yet).
-#[cfg(target_pointer_width = "64")]
+/// ALSA control and PCM in the 64-bit and the 32-bit layout (armv7: the RK3128 TV box).
 pub mod sound;
 mod sysfs;
 pub mod uinput;
@@ -60,5 +59,4 @@ pub mod uinput;
 pub mod v4l2;
 
 pub use power::LinuxPower;
-#[cfg(target_pointer_width = "64")]
 pub use sound::{Card, CardControls, SoundCards};

@@ -36,7 +36,7 @@ export CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc CXX_armv7_unknow
 export AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
 CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor ultar-auth ultar-desktop ultar-tv
   ultar-launcher ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd
-  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web ultar-netd"
+  ultar-screend ultar-ident ultar-mesh ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web ultar-netd ultar-audiod"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
   "${CARGO[@]}" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
@@ -84,6 +84,11 @@ root_service() {
 }
 root_service launcher
 root_service netd
+# Sound: the box's HDMI (and analog) output is ALSA card 0, device 0 (RK312X, i2s; Android's primary
+# output, AUX_DIGITAL); /dev/snd is root-only on this kernel, so the sound server stays root too.
+root_service audiod
+sed -i 's|^    "--device", "/dev/ultar/pcm",$|    "--alsa-play", "/dev/snd/pcmC0D0p",\n    "--alsa-capture", "/dev/snd/pcmC0D0c",|' "$R/etc/ultar/services/audiod.toml"
+grep -q '"--alsa-play", "/dev/snd/pcmC0D0p"' "$R/etc/ultar/services/audiod.toml" || fail "audiod.toml: ALSA card"
 sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard", "cell"]/' "$R/etc/ultar/launcher.toml"
 grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
