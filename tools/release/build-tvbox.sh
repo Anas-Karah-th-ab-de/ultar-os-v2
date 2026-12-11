@@ -214,14 +214,18 @@ cp /bin/rootsh /newroot/android/ultar-tv/rootsh
 if [ -f /newroot/android/ultar-tv/adb-enable ] && [ -f /newroot/android/ultar-tv/adbd ]; then
   chown 0:0 /newroot/android/ultar-tv/rootsh; chmod 4755 /newroot/android/ultar-tv/rootsh
   chmod 755 /newroot/android/ultar-tv/adbd
-  (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -c '
+  (cd /newroot/android/ultar-tv && ./busybox nohup ./busybox sh -xc '
+    exec 2> adb-steps.log
     ./busybox sleep 20
     ./busybox mkdir -p bin && ./busybox --install -s /android/ultar-tv/bin 2>/dev/null
     G=../../sys/class/android_usb/android0
     ./busybox mkdir -p ../../dev/usb-ffs/adb ../../dev/pts ../../data/local/tmp
     ./busybox grep -q " /dev/pts " ../../proc/mounts || ./busybox mount -t devpts devpts ../../dev/pts
     ./busybox mount -t functionfs adb ../../dev/usb-ffs/adb
-    echo 0 > $G/enable; echo 2207 > $G/idVendor; echo 0006 > $G/idProduct
+    # only an enabled gadget may be disabled: "0" on a disabled one oopses this kernel (usb_remove_function from
+    # acm_function_unbind_config, box log 11.12.2026) and kills the writer
+    [ "$(./busybox cat $G/enable)" = 1 ] && echo 0 > $G/enable
+    echo 2207 > $G/idVendor; echo 0006 > $G/idProduct
     echo adb > $G/f_ffs/aliases; echo adb > $G/functions
     echo KM-Code-Craft > $G/iManufacturer; echo Ultar-TV > $G/iProduct
     ./busybox chroot ../.. /android/ultar-tv/adbd > adbd.log 2>&1 &
