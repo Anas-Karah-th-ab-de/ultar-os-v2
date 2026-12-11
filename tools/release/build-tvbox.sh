@@ -17,6 +17,8 @@ fail() { echo "BUILD-TVBOX: FEHLER ($*)"; exit 1; }
 for tool in arm-linux-gnueabihf-gcc mke2fs debugfs cpio gzip python3 cargo file; do command -v "$tool" >/dev/null || fail "tool missing: $tool"; done
 TARGET=armv7-unknown-linux-gnueabihf
 TOOLCHAIN=${TOOLCHAIN:-1.97.0}
+# through rustup when there is one (a cargo outside rustup knows no "+toolchain")
+if command -v rustup >/dev/null; then CARGO=(rustup run "$TOOLCHAIN" cargo); else CARGO=(cargo); fi
 TDIR=${CARGO_TARGET_DIR:-target}-tvbox
 W=out/tvbox; mkdir -p "$W/cache"
 
@@ -29,10 +31,10 @@ CRATES="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd
   ultar-screend ultar-ident ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
 args=(); for c in $CRATES; do args+=(-p "$c"); done
 CARGO_TARGET_DIR=$TDIR RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=cortex-a7" \
-  cargo "+$TOOLCHAIN" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
+  "${CARGO[@]}" build --release --target $TARGET "${args[@]}" --bins >"$W/build.log" 2>&1 \
   || { grep -E '^error' -A6 "$W/build.log" | head -60; fail "program build"; }
 BIN=$TDIR/$TARGET/release
-CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target} cargo "+$TOOLCHAIN" build --release -p ultar-pkg --bins >"$W/host.log" 2>&1 \
+CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target} "${CARGO[@]}" build --release -p ultar-pkg --bins >"$W/host.log" 2>&1 \
   || { tail -20 "$W/host.log"; fail "host tools"; }
 TOOL_BIN=${CARGO_TARGET_DIR:-target}/release
 else
