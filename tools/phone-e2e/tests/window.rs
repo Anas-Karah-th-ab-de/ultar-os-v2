@@ -30,7 +30,7 @@ impl CallPort for NoPort {
     /// The phone's settings (behind the gear since APP-3) open with what a call service keeps.
     fn ring_settings(
         &mut self,
-    ) -> Result<(ultar_bus::messages::call::PhonePrefs, Vec<String>), PortError> {
+    ) -> Result<(ultar_bus::messages::call::PrefsReply, Vec<String>), PortError> {
         Ok((Default::default(), Vec::new()))
     }
 }
