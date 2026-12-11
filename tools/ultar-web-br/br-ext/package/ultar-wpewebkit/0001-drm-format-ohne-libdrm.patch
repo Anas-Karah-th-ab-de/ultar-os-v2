@@ -1,10 +1,16 @@
-WPE 2.54.3 baut ohne libdrm nicht (DRM_FORMAT_XRGB8888 fehlt). Wert der Vierzeichen-Kennung direkt setzen.
+WPE 2.54.3 baut ohne libdrm nicht (DRM_FORMAT_XRGB8888 fehlt). Wert der Vierzeichen-Kennung direkt setzen,
+falls keine der DRM-Kopfdateien ihn mitbringt.
 
 --- a/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp
 +++ b/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp
-@@ -26,2 +26,5 @@
- #include "config.h"
- #include "AcceleratedBackingStore.h"
+@@ -43,6 +43,10 @@
+ #include <drm_fourcc.h>
+ #endif
+ 
 +#ifndef DRM_FORMAT_XRGB8888
 +#define DRM_FORMAT_XRGB8888 0x34325258
 +#endif
++
+ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
+ #include <skia/core/SkColorSpace.h>
+ #include <skia/core/SkPixmap.h>
