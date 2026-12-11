@@ -14,6 +14,7 @@
 //! keeps nothing about a call.
 
 pub mod busdev;
+pub mod buzz;
 pub mod calllog;
 pub mod camera;
 pub mod e2e;

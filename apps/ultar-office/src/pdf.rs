@@ -131,24 +131,51 @@ impl PdfDoc {
         let s = scale
             .max(0.02)
             .min((max_pixels / (pw * ph).max(1.0)).sqrt());
-        let cache = RenderCache::new();
-        let pm = render(
-            page,
-            &cache,
-            &InterpreterSettings::default(),
-            &RenderSettings::default(),
-            &PixmapSettings {
-                x_scale: s,
-                y_scale: s,
-                bg_color: WHITE,
-            },
-        );
+        let pm = Self::pixmap(page, s);
         let (w, h) = (pm.width() as u32, pm.height() as u32);
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         for p in pm.data() {
             rgba.extend_from_slice(&[p.r, p.g, p.b, 255]);
         }
         Some(PageImage { w, h, rgba })
+    }
+
+    fn pixmap(page: &hayro::hayro_syntax::page::Page<'_>, scale: f32) -> hayro::vello_cpu::Pixmap {
+        let cache = RenderCache::new();
+        render(
+            page,
+            &cache,
+            &InterpreterSettings::default(),
+            &RenderSettings::default(),
+            &PixmapSettings {
+                x_scale: scale,
+                y_scale: scale,
+                bg_color: WHITE,
+            },
+        )
+    }
+
+    /// Page `i` for a printer at `dpi` (at most 40 million pixels): its size in pixels and its
+    /// lines, 3 bytes (sRGB) or 1 byte (gray) per pixel, on white.
+    pub fn render_print(&self, i: usize, dpi: u32, color: bool) -> Option<(u32, u32, Vec<u8>)> {
+        let page = self.pdf.pages().get(i)?;
+        let (pw, ph) = page.render_dimensions();
+        let s = (dpi as f32 / 72.0).min((40_000_000.0 / (pw * ph).max(1.0)).sqrt());
+        let pm = Self::pixmap(page, s);
+        let (w, h) = (pm.width() as u32, pm.height() as u32);
+        let depth = if color { 3 } else { 1 };
+        let mut out = Vec::with_capacity(w as usize * h as usize * depth);
+        for p in pm.data() {
+            if color {
+                out.extend_from_slice(&[p.r, p.g, p.b]);
+            } else {
+                // ITU-R BT.601 luma
+                let y = (u32::from(p.r) * 299 + u32::from(p.g) * 587 + u32::from(p.b) * 114 + 500)
+                    / 1000;
+                out.push(y as u8);
+            }
+        }
+        Some((w, h, out))
     }
 
     /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen).

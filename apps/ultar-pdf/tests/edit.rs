@@ -1,17 +1,21 @@
 //! Changing a document in the reader's window (OFFEN-PLAN 11.3), driven the way the window
 //! delivers events: highlight the selected text, place a note with a click and read it again,
-//! sign with the pointer and with a finger, fill in a text field and tick a check box, take a
-//! change back, save into the file (or, for a file the picker handed over, into a new one),
+//! sign with the pointer and with a finger, sign digitally (the signing service asks the
+//! person), fill in a text field and tick a check box, take a change back, save into the file (or, for a file the picker handed over, into a new one),
 //! night mode, and the question when leaving unsaved.
 //! `ULTAR_PDF_OUT=<dir>` writes pictures of the window to look at.
 
 mod common;
 
 use common::*;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_bus::messages::docsign::SignOutcome;
 use ultar_i18n::Lang;
 use ultar_office::pdf::PdfDoc;
+use ultar_office::pdfedit::sign;
 use ultar_pdf::app::{App, Out};
+use ultar_pdf::edit_sign::SignPort;
 use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::snapshot::{render, Image};
@@ -216,6 +220,86 @@ fn a_signature_is_drawn_with_the_pointer_and_a_finger() {
 }
 
 /// A one-page form: a text field and a check box (the writer's own test form, in a file).
+/// A stand-in for the signing service: the person says `yes` or not; a yes is signed with a
+/// test key (`ultar-docsign`). It keeps what it was asked.
+struct Signer {
+    yes: bool,
+    asked: Mutex<Vec<([u8; 32], String)>>,
+}
+
+impl SignPort for Signer {
+    fn sign(&self, digest: [u8; 32], document: &str) -> SignOutcome {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((digest, document.to_owned()));
+        if !self.yes {
+            return SignOutcome::Declined;
+        }
+        // a stand-in for the CMS (a DER SEQUENCE holding the digest); the real one is made
+        // and checked in ultar-docsign
+        let mut cms = vec![0x30, 0x22, 0x04, 0x20];
+        cms.extend_from_slice(&digest);
+        SignOutcome::Signed(cms)
+    }
+}
+
+fn signer(yes: bool) -> Arc<Signer> {
+    Arc::new(Signer {
+        yes,
+        asked: Mutex::new(Vec::new()),
+    })
+}
+
+fn has_button(app: &mut App, key: &str) -> bool {
+    let name = Some(Label::key(key));
+    app.ui.a11y_tree().into_iter().any(|n| n.name == name)
+}
+
+#[test]
+fn a_digital_signature_needs_the_persons_yes_and_covers_the_whole_file() {
+    let (mut app, path) = opened("edit-digital", "plain3.pdf", Lang::De);
+    let original = std::fs::read(&path).expect("file");
+    click(&mut app, "pdf.edit");
+    assert!(
+        !has_button(&mut app, "pdf.edit.digital"),
+        "no signing service"
+    );
+    click(&mut app, "pdf.edit");
+    // The person says no: nothing changes.
+    let no = signer(false);
+    app.set_signer(Some(no.clone()));
+    click(&mut app, "pdf.edit");
+    click(&mut app, "pdf.edit.digital");
+    assert!(pump_until(&mut app, LIMIT, |a| !a.editing_busy()));
+    assert_eq!(app.edit_status(), Some("pdf.sign.declined"));
+    assert!(app.edited().is_none());
+    assert_eq!(no.asked.lock().unwrap()[0].1, "plain3.pdf");
+    // Yes: the signature covers every byte of the new file except its own.
+    let yes = signer(true);
+    app.set_signer(Some(yes.clone()));
+    click(&mut app, "pdf.edit.digital");
+    written(&mut app);
+    assert_eq!(app.edit_status(), Some("pdf.sign.done"));
+    let bytes = app.edited().expect("bytes");
+    assert!(bytes.starts_with(&original) && contains(&bytes, "/ETSI.CAdES.detached"));
+    let found = sign::signatures(&bytes);
+    assert_eq!(found.len(), 1);
+    let (range, cms) = &found[0];
+    let asked = yes.asked.lock().unwrap()[0].0;
+    assert_eq!(sign::covered_digest(&bytes, *range), Some(asked));
+    assert_eq!((range[0], range[2] + range[3]), (0, bytes.len()));
+    // the signature the service gave is the one in the file
+    assert!(cms.starts_with(&[0x30, 0x22, 0x04, 0x20]) && cms[4..36] == asked);
+    dump(&mut app, "edit-digital");
+    // Saved, the file is the signed one and still opens.
+    ctrl(&mut app, 's');
+    assert_eq!(app.edit_status(), Some("pdf.edit.saved"));
+    let saved = std::fs::read(&path).expect("file");
+    assert_eq!(saved, *bytes);
+    assert!(PdfDoc::open(saved).is_ok());
+}
+
 fn form_pdf() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R] >> >>",

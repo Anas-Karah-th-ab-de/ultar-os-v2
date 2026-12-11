@@ -78,6 +78,42 @@ fn questions() -> Vec<(&'static str, Question)> {
             },
         ),
     ]
+    .into_iter()
+    .chain(document_questions())
+    .collect()
+}
+
+/// The questions about a document: signing it, adding a printer, printing it.
+fn document_questions() -> Vec<(&'static str, Question)> {
+    vec![
+        (
+            "docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "Anas Kara".into(),
+            }),
+        ),
+        (
+            "print-add",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                app_name: "app.pdf".into(),
+                address: "192.168.178.20:631".into(),
+                ..Default::default()
+            }),
+        ),
+        (
+            "print",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                app_name: "app.pdf".into(),
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                document: Some("Brief.pdf".into()),
+                pages: 12,
+                copies: 2,
+            }),
+        ),
+    ]
 }
 
 fn dialogs(question: Question, wrong: bool) -> Dialogs {

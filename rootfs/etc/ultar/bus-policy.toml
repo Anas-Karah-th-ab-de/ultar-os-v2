@@ -161,8 +161,9 @@ subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "
 # The account service proves and signs with the device key for calls (the key never leaves it)
 # and hands out the relay's credentials; only this service may ask. `settings.get` reads
 # `emergency.number` for `call.emergency` and `notifications.do_not_disturb` (a ringing call
-# then rings only as `call.prefs` says); `audio.ring` plays the ringtone (sound class `ring`).
-call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture", "audio.ring"]
+# then rings only as `call.prefs` says); `audio.ring` plays the ringtone (sound class `ring`);
+# `power.vibrate` pulses the vibration motor while a call rings (each pulse ends by itself).
+call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture", "audio.ring", "power.vibrate"]
 
 # Modem service (ultar-ril): offers `modem` and its state, nothing else; `modem.summary` is the
 # line without any call data (SIM, network, signal, data) that Settings and the shell may read.
@@ -406,6 +407,25 @@ identity  = "system.contactsd"
 register  = ["contacts"]
 publish   = ["contacts.changed"]
 subscribe = ["session.state"]
+
+# Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `docsign`, follows who is in front, asks that person in the system dialog before every
+# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
+# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+[[rule]]
+identity  = "system.docsignd"
+register  = ["docsign"]
+subscribe = ["session.state"]
+call      = ["sysdialog.doc_sign", "session.users"]
+
+# Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
+# the person in the system dialog before a printer is added and before each job
+# (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
+# app hands the job's data over through a pipe. Only the PDF reader may print.
+[[rule]]
+identity  = "system.printd"
+register  = ["print"]
+call      = ["sysdialog.print"]
 
 # The calendar app: its owner's events.
 [[rule]]
@@ -717,10 +737,13 @@ identity = "app.sheet"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
+# The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
+# sends a digest, the service asks the person in the system dialog and keeps the key.
 [[rule]]
 identity = "app.pdf"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print"]
+# print.print: the job's data as the read end of a pipe (the service reads no file)
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 # The broker itself needs no rule: it is not a client of the bus.
 

@@ -1,6 +1,7 @@
 //! The phone's own settings behind the gear (docs/ui/CLICKS.md `phone.settings`): the
-//! ringtone with a short test, who may ring while "Do not disturb" is on, whether the
-//! person's other devices ring too, and the blocked numbers (set free or block one more).
+//! ringtone with a short test, whether a ringing call vibrates (only on a device with a
+//! motor), who may ring while "Do not disturb" is on, whether the person's other devices ring
+//! too, and the blocked numbers (set free or block one more).
 //! The call service keeps all of it (`call.prefs`, `call.set_prefs`, `call.ring_test`,
 //! `call.blocked`, `call.block`); a change takes effect at once, as on other phones. The
 //! app's rights and notifications stay in Settings (one button there).
@@ -22,6 +23,8 @@ pub const NUMBER_LIMIT: usize = 32;
 pub struct RingSettings {
     /// How calls ring.
     pub prefs: PhonePrefs,
+    /// The device has a vibration motor (the switch "Vibrate when ringing" shows).
+    pub can_vibrate: bool,
     /// The blocked numbers, oldest first.
     pub blocked: Vec<String>,
     /// The number typed to be blocked.
@@ -60,9 +63,10 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     /// be asked.
     pub(crate) fn open_ring(&mut self) -> bool {
         match self.port.ring_settings() {
-            Ok((prefs, blocked)) => {
+            Ok((kept, blocked)) => {
                 self.model.dialog = Some(Dialog::Ring(RingSettings {
-                    prefs,
+                    prefs: kept.prefs,
+                    can_vibrate: kept.can_vibrate,
                     blocked,
                     typed: String::new(),
                 }));
@@ -75,9 +79,10 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     /// Asks the call service again (after a change of the list or a refused change).
     fn reload_ring(&mut self) {
         match self.port.ring_settings() {
-            Ok((prefs, blocked)) => {
+            Ok((kept, blocked)) => {
                 if let Some(r) = self.ring_mut() {
-                    r.prefs = prefs;
+                    r.prefs = kept.prefs;
+                    r.can_vibrate = kept.can_vibrate;
                     r.blocked = blocked;
                 }
             }
@@ -107,19 +112,14 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 other_devices: on,
                 ..prefs
             }),
+            (Click::RingVibrate, ActionKind::Toggled(on), Some(prefs)) => self.change(PhonePrefs {
+                vibrate: on,
+                ..prefs
+            }),
             (Click::RingTest, ActionKind::Activated, Some(prefs)) => {
                 self.send(Request::RingTest(RingTest { tone: prefs.tone }))
             }
-            (Click::BlockNumber, ActionKind::TextChanged, Some(_)) => {
-                let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
-                let Some(r) = self.ring_mut() else {
-                    return Some(false);
-                };
-                // rebuilt only when "Block" turns on or off
-                let flips = r.typed.trim().is_empty() != text.trim().is_empty();
-                r.typed = text;
-                flips
-            }
+            (Click::BlockNumber, ActionKind::TextChanged, Some(_)) => self.block_typing(node),
             (Click::BlockNumber, ActionKind::Submitted, Some(_))
             | (Click::BlockAdd, ActionKind::Activated, Some(_)) => self.block_typed(),
             (Click::Unblock(i), ActionKind::Activated, Some(_)) => self.unblock(i),
@@ -132,6 +132,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 Click::RingTone
                 | Click::RingQuiet
                 | Click::RingOthers
+                | Click::RingVibrate
                 | Click::RingTest
                 | Click::BlockNumber
                 | Click::BlockAdd
@@ -142,6 +143,17 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             ) => false,
             _ => return None,
         })
+    }
+
+    /// The number to block was typed; `true`: "Block" turned on or off (rebuild).
+    fn block_typing(&mut self, node: NodeId) -> bool {
+        let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
+        let Some(r) = self.ring_mut() else {
+            return false;
+        };
+        let flips = r.typed.trim().is_empty() != text.trim().is_empty();
+        r.typed = text;
+        flips
     }
 
     /// Keeps `prefs` at the call service; shows them when it took them, what it keeps when

@@ -14,11 +14,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
+use ultar_pdf::edit_sign::{BusSigner, SignPort};
 use ultar_pdf::keys::{self, Context};
+use ultar_pdf::print::{BusPrinter, PrintPort};
 use ultar_pdf::service;
 use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
@@ -199,6 +202,15 @@ fn run(o: Options) -> Result<(), String> {
     let (mut window, mut app, bus) = open(&o)?;
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
+    // the signing service holds the key; the reader only asks it (docsign.sign_pdf)
+    let signer = bus
+        .clone()
+        .map(|b| Arc::new(BusSigner(b)) as Arc<dyn SignPort>);
+    app.set_signer(signer);
+    let printer = bus
+        .clone()
+        .map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>);
+    app.set_printer(printer).map_err(|e| format!("{e:?}"))?;
     let mut reported = None;
     let mut offering = Offering::default();
     let mut size = Size::new(0.0, 0.0);

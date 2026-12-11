@@ -59,6 +59,9 @@ pub struct SeatConfig {
     /// Group that gets the torch's control file (`light.rs`); none: left alone.
     #[serde(default)]
     pub torch_group: Option<u32>,
+    /// Group that gets the vibration motor's control files (`light.rs`); none: left alone.
+    #[serde(default)]
+    pub vibrator_group: Option<u32>,
 }
 
 /// Why a configuration was refused.

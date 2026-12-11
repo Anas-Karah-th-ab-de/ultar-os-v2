@@ -1,5 +1,6 @@
 //! The phone's own settings dialog (the gear, `phone.settings`): ringtone with a test,
-//! who rings while "Do not disturb" is on, ringing on the other devices, the blocked
+//! vibration while ringing (only on a device with a motor), who rings while "Do not disturb"
+//! is on, ringing on the other devices, the blocked
 //! numbers with "Set free" and a field to block one more, the app's rights in Settings.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
@@ -32,6 +33,15 @@ pub(crate) fn dialog(
     let title = Label::key("phone.settings");
     let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
     tone(b, d, r)?;
+    if r.can_vibrate {
+        switch_row(
+            b,
+            d,
+            "phone.ring.vibrate",
+            r.prefs.vibrate,
+            Click::RingVibrate,
+        )?;
+    }
     let quiet = QuietCalls::ALL
         .iter()
         .map(|q| Label::key(quiet_key(*q)))
@@ -40,19 +50,13 @@ pub(crate) fn dialog(
     let select = Select::new(Label::key("phone.ring.quiet"), quiet).selected(chosen.unwrap_or(0));
     b.add(d, small(Label::key("phone.ring.quiet")), Sizing::AUTO)?;
     b.click(d, select, Sizing::AUTO, Click::RingQuiet)?;
-    let row = b.flex(
+    switch_row(
+        b,
         d,
-        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
-        Sizing::AUTO,
+        "phone.ring.others",
+        r.prefs.other_devices,
+        Click::RingOthers,
     )?;
-    let others = Label::key("phone.ring.others");
-    b.add(
-        row,
-        ultar_ui::widgets::Text::new(others.clone()),
-        Sizing::grow(1),
-    )?;
-    let switch = Switch::new(others, r.prefs.other_devices);
-    b.click(row, switch, Sizing::AUTO, Click::RingOthers)?;
     blocked(b, d, r)?;
     let rights = Button::new(Label::key("phone.ring.rights"))
         .icon(IconId::Gear)
@@ -67,6 +71,29 @@ pub(crate) fn dialog(
     let close = b.click(end, close, Sizing::AUTO, Click::CloseDialog)?;
     b.ui.set_cancel_action(d, Some(close))?;
     Ok(d)
+}
+
+/// A line with a text and its switch.
+fn switch_row(
+    b: &mut Builder<'_>,
+    d: NodeId,
+    key: &'static str,
+    on: bool,
+    click: Click,
+) -> Result<(), UiError> {
+    let row = b.flex(
+        d,
+        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
+        Sizing::AUTO,
+    )?;
+    let label = Label::key(key);
+    b.add(
+        row,
+        ultar_ui::widgets::Text::new(label.clone()),
+        Sizing::grow(1),
+    )?;
+    b.click(row, Switch::new(label, on), Sizing::AUTO, click)?;
+    Ok(())
 }
 
 /// The ringtone and the button that plays it for a moment.

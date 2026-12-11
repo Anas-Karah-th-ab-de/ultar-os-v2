@@ -77,6 +77,8 @@ members = [
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
     "system/services/ultar-ocr",
+    "system/services/ultar-docsign",
+    "system/services/ultar-print",
     "tools/ocr-e2e",
     "apps/ultar-terminal",
     "apps/ultar-remote",

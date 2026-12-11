@@ -136,7 +136,14 @@ fn run_once(
     let reports = scan(&args.root, config);
     print_reports(out, &reports);
     if let Some(group) = config.torch_group {
-        if let Some(line) = super::light::report(&super::light::apply_torch(&args.root, group)) {
+        let light = super::light::apply_torch(&args.root, group);
+        if let Some(line) = super::light::report("torch", &light) {
+            let _ = writeln!(out, "{line}");
+        }
+    }
+    if let Some(group) = config.vibrator_group {
+        let light = super::light::apply_vibrator(&args.root, group);
+        if let Some(line) = super::light::report("vibrator", &light) {
             let _ = writeln!(out, "{line}");
         }
     }

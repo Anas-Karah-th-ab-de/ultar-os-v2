@@ -179,6 +179,7 @@ phone.ring.quiet.nobody = Niemand
 phone.ring.quiet.repeated = Wiederholte Anrufe (15 Min.)
 phone.ring.quiet.everyone = Alle Anrufe
 phone.ring.others = Auch auf meinen anderen Geräten klingeln
+phone.ring.vibrate = Beim Klingeln vibrieren
 phone.ring.blocked = Gesperrte Nummern
 phone.ring.blocked.none = Keine Nummer gesperrt
 phone.ring.unblock = Freigeben

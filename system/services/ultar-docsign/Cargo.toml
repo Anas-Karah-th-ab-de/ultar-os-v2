@@ -1,0 +1,31 @@
+[package]
+name = "ultar-docsign"
+description = "Ultar OS document signing: keeps each person's signing key (ECDSA P-256) and signs a PDF's digest as CMS (PAdES baseline B-B) after the person said yes in the system dialog; the service ultar-docsignd offers it on the bus (docsign.*)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ultar_docsign"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-docsignd"
+path = "src/bin/ultar-docsignd.rs"
+
+[dependencies]
+# ECDSA P-256 with SHA-256 (as the app signatures of ultar-foreign): pure Rust.
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+sha2 = "0.11"
+# the new key's 32 bytes come from the kernel's random service
+getrandom = { version = "0.2", features = ["std"] }
+# the key's bytes are wiped when they are no longer needed
+zeroize = "1"
+serde = { version = "1", features = ["derive"] }
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

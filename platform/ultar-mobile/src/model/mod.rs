@@ -2,6 +2,7 @@
 //! functions, so that views and clicks are tested without a compositor.
 
 pub mod apps;
+pub mod drag;
 pub mod home;
 pub mod mesh;
 pub mod quick;

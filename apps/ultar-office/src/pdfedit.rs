@@ -7,7 +7,8 @@
 //!
 //! What can change: new annotations – a highlight over text, a note, ink (a handwritten
 //! signature) – each with its own appearance stream, so every viewer draws them as this one
-//! does, and the values of form fields (text fields and check boxes). Encrypted files are
+//! does, and the values of form fields (text fields and check boxes). A digital signature
+//! (PAdES) is its own last update ([`sign`]). Encrypted files are
 //! refused: their strings and streams would have to be encrypted as well.
 //!
 //! Points come in the coordinates the reader uses for a page (PDF points, origin at the
@@ -17,6 +18,7 @@
 mod annot;
 mod form;
 pub(crate) mod raw;
+pub mod sign;
 #[cfg(test)]
 mod tests;
 

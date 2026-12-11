@@ -6,6 +6,8 @@ use super::{Dialogs, Question, KEEP_SECONDS};
 use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
+use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
+use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::AskPermission;
 use ultar_i18n::Translator;
@@ -55,6 +57,8 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
         Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
+        Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
+        Some(Question::Print(a)) => asker_name(&a.app_name, tr),
         Some(Question::Keep { .. } | Question::BtPair(_) | Question::Handoff(_)) | None => {
             tr.t("dialog.system").into_owned()
         }
@@ -177,6 +181,94 @@ fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiE
     }
 }
 
+/// `sysdialog.doc_sign` (OFFEN-PLAN 11.3): may the app sign the document with the person's
+/// signature? The document's and the signer's names are data, shown as plain text; the
+/// answer that nobody gives is no.
+fn doc_sign(
+    view: &mut View,
+    root: NodeId,
+    a: &AskDocSign,
+    tr: &Translator,
+) -> Result<NodeId, UiError> {
+    let app = asker_name(&a.app_name, tr);
+    let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let signer: String = a.signer.chars().take(64).collect();
+    let title = Label::key_with(
+        "dialog.docsign.title",
+        &[("app", &app), ("document", &document)],
+    );
+    let text = Label::key_with("dialog.docsign.text", &[("signer", &signer)]);
+    texts(view, title, text)?;
+    let row = view
+        .ui
+        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    // the keyboard's first place is "Cancel": Enter alone never signs
+    let cancel = button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
+    button(
+        view,
+        row,
+        "dialog.docsign.sign",
+        ButtonVariant::Primary,
+        Target::AllowOnce,
+    )?;
+    Ok(cancel)
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
+fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+    let app = asker_name(&a.app_name, tr);
+    let address: String = a.address.chars().take(64).collect();
+    let printer: String = a.printer.chars().take(64).collect();
+    let (title, text, yes) = match &a.document {
+        None => (
+            Label::key_with(
+                "dialog.print.add_title",
+                &[("app", &app), ("address", &address)],
+            ),
+            Label::key("dialog.print.add_text"),
+            "dialog.print.add",
+        ),
+        Some(document) => {
+            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+            let args = [
+                ("printer", printer.as_str()),
+                ("address", address.as_str()),
+                ("pages", pages.as_str()),
+                ("copies", copies.as_str()),
+            ];
+            (
+                Label::key_with(
+                    "dialog.print.title",
+                    &[("app", &app), ("document", &document)],
+                ),
+                Label::key_with("dialog.print.text", &args),
+                "dialog.print.print",
+            )
+        }
+    };
+    texts(view, title, text)?;
+    let row = view
+        .ui
+        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let cancel = button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
+    button(view, row, yes, ButtonVariant::Primary, Target::AllowOnce)?;
+    Ok(cancel)
+}
+
 /// The tree of the current question (`None` when nothing is asked); `now_ms` for the
 /// countdown and the wait after a wrong password.
 pub fn build(
@@ -200,6 +292,8 @@ pub fn build(
     let focus = match &entry.question {
         Question::Permission(p) => permission(&mut view, root, p, tr)?,
         Question::BtPair(p) => bt_pair(&mut view, root, p)?,
+        Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
+        Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
         Question::Keep { value, .. } => keep(

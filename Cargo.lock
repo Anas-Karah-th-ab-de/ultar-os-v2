@@ -9137,6 +9137,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-docsign"
+version = "0.9.5"
+dependencies = [
+ "getrandom 0.2.17",
+ "p256 0.14.0",
+ "serde",
+ "sha2 0.11.1",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+ "zeroize",
+]
+
+[[package]]
 name = "ultar-driverpkg"
 version = "0.9.5"
 dependencies = [
@@ -9631,6 +9645,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "zip",
 ]
 
@@ -9731,6 +9746,16 @@ dependencies = [
  "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-init",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-print"
+version = "0.9.5"
+dependencies = [
+ "serde",
+ "ultar-bus",
  "ultar-service",
  "ultar-svckit",
 ]

@@ -180,6 +180,7 @@ phone.ring.quiet.nobody = لا أحد
 phone.ring.quiet.repeated = المتصل مجدداً خلال 15 دقيقة
 phone.ring.quiet.everyone = كل المكالمات
 phone.ring.others = الرنين على أجهزتي الأخرى أيضاً
+phone.ring.vibrate = الاهتزاز عند الرنين
 phone.ring.blocked = الأرقام المحظورة
 phone.ring.blocked.none = لا يوجد رقم محظور
 phone.ring.unblock = إلغاء الحظر

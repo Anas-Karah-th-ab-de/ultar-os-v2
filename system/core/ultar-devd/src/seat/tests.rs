@@ -10,6 +10,7 @@ fn config(allowed: &[&str]) -> SeatConfig {
     SeatConfig {
         group: SEAT,
         torch_group: None,
+        vibrator_group: None,
         virtual_allowed: allowed.iter().map(|s| (*s).to_owned()).collect(),
         virtual_owners: Vec::new(),
     }

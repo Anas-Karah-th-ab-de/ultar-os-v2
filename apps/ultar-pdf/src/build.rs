@@ -41,6 +41,7 @@ impl App {
         }
         self.build_dialog()?;
         self.build_edit_dialog()?;
+        self.build_print_dialog()?;
         self.refresh()
     }
 
@@ -86,7 +87,8 @@ impl App {
         {
             ui.set_disabled(id, !open)?;
         }
-        self.build_edit_tools(bar)
+        self.build_edit_tools(bar)?;
+        self.build_print_tool(bar)
     }
 
     fn build_search_bar(&mut self, root: NodeId) -> Result<(), UiError> {

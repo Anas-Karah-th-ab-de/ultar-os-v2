@@ -8,7 +8,7 @@ use std::fmt;
 use std::time::Duration;
 use ultar_bus::messages::call::{
     Answer, Block, Blocked, CallError, CallState, ClearLog, Decline, Dial, Dtmf, Forget, Hangup,
-    Hold, Log, LogEntry, Mute, NextCamera, PhonePrefs, Prefs, RingTest, SendText, SetOutput,
+    Hold, Log, LogEntry, Mute, NextCamera, Prefs, PrefsReply, RingTest, SendText, SetOutput,
     SetPrefs, SetVideo, Share, Snapshot,
 };
 use ultar_bus::messages::devices::DeviceIdentity;
@@ -82,7 +82,7 @@ pub trait CallPort {
     fn log(&mut self, missed_only: bool) -> Result<Vec<LogEntry>, PortError>;
     /// How calls ring and the blocked numbers (`call.prefs`, `call.blocked`); a port without
     /// them has nothing to show.
-    fn ring_settings(&mut self) -> Result<(PhonePrefs, Vec<String>), PortError> {
+    fn ring_settings(&mut self) -> Result<(PrefsReply, Vec<String>), PortError> {
         Err(PortError::Unreachable)
     }
 }
@@ -173,7 +173,7 @@ impl CallPort for BusPort {
         }
     }
 
-    fn ring_settings(&mut self) -> Result<(PhonePrefs, Vec<String>), PortError> {
+    fn ring_settings(&mut self) -> Result<(PrefsReply, Vec<String>), PortError> {
         let prefs = self.bus.call(&Prefs, self.timeout).map_err(bus_err)?;
         let blocked = self.bus.call(&Blocked, self.timeout).map_err(bus_err)?;
         Ok((prefs, blocked.numbers))

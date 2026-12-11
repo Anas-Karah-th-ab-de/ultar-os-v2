@@ -44,6 +44,8 @@ pub enum Effect {
     Undo,
     /// Night mode on or off (Ctrl+Shift+N).
     Night,
+    /// The print dialog (Ctrl+P).
+    Print,
 }
 
 /// What the app tells the key map about the moment.
@@ -96,6 +98,7 @@ fn with_ctrl(key: Key, shift: bool) -> Effect {
         Key::Char(c) => match c.to_ascii_lowercase() {
             'f' => Effect::Search,
             'o' => Effect::Open,
+            'p' => Effect::Print,
             's' => Effect::Save,
             'z' => Effect::Undo,
             'n' if shift => Effect::Night,

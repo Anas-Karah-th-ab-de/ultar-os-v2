@@ -58,12 +58,24 @@ pub const MAX_NOTE: usize = 2000;
 /// Longest text for a field without `/MaxLen`.
 pub const MAX_FIELD: usize = 500;
 
-/// What a change thread hands back: the new bytes (or why not), the page whose picture
-/// changed, and the length of the bytes it started from.
+/// What a change thread hands back: the new bytes (or the message key of why not), the page
+/// whose picture changed, the length of the bytes it started from, and the message once
+/// done.
 struct Job {
-    result: Result<Vec<u8>, EditError>,
+    result: Result<Vec<u8>, &'static str>,
     page: Option<usize>,
     base: usize,
+    done: &'static str,
+}
+
+/// A change made on a thread of its own: from the document's bytes to the new ones.
+pub(crate) type ChangeWork = Box<dyn FnOnce(Arc<Vec<u8>>) -> Result<Vec<u8>, &'static str> + Send>;
+
+/// The thread writing a change, and the signing service (`edit_sign.rs`).
+#[derive(Default)]
+pub(crate) struct Writing {
+    job: Option<Receiver<Job>>,
+    pub signer: Option<Arc<dyn crate::edit_sign::SignPort>>,
 }
 
 /// The editing state of the window.
@@ -83,7 +95,7 @@ pub(crate) struct Edit {
     pub saved: usize,
     /// Where the document came from (where "save" writes) and how its file looked then.
     pub origin: Option<Origin>,
-    job: Option<Receiver<Job>>,
+    pub writing: Writing,
     pub ask: Option<EditAsk>,
     /// A message for the edit bar (a key).
     pub status: Option<&'static str>,
@@ -111,7 +123,7 @@ impl Edit {
 
     /// A change is being written.
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        self.writing.job.is_some()
     }
 }
 
@@ -137,7 +149,7 @@ pub fn pdf_date(unix: u64) -> String {
     )
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     let unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -145,7 +157,7 @@ fn now() -> String {
 }
 
 /// The message key of a failed change.
-fn error_key(e: EditError) -> &'static str {
+pub(crate) fn error_key(e: EditError) -> &'static str {
     match e {
         EditError::Encrypted => "pdf.edit.error.encrypted",
         EditError::Unreadable | EditError::Missing => "pdf.edit.error.unreadable",
@@ -161,7 +173,24 @@ impl App {
     /// Writes `changes` on a thread of its own; `page` is the page whose picture changes
     /// (`None`: several).
     pub(crate) fn commit(&mut self, changes: Vec<Change>, page: Option<usize>) {
-        if !self.can_edit() || changes.is_empty() {
+        if changes.is_empty() {
+            return;
+        }
+        let stamp = now();
+        let work: ChangeWork =
+            Box::new(move |b| pdfedit::update(&b, &changes, &stamp).map_err(error_key));
+        self.run_change(work, page, ("pdf.edit.working", "pdf.edit.unsaved"));
+    }
+
+    /// Runs `work` on a thread of its own over the document's bytes (read from where it came
+    /// from before the first change); `say` is the message while it runs and once done.
+    pub(crate) fn run_change(
+        &mut self,
+        work: ChangeWork,
+        page: Option<usize>,
+        say: (&'static str, &'static str),
+    ) {
+        if !self.can_edit() {
             return;
         }
         let have = self.edit.bytes.clone();
@@ -179,45 +208,40 @@ impl App {
         }
         let origin = self.edit.origin.as_ref().and_then(Origin::source);
         let (tx, rx) = channel();
-        let stamp = now();
-        let work = move || {
+        let (working, done) = say;
+        let thread = move || {
+            let unreadable = error_key(EditError::Unreadable);
             let bytes = match (have, origin) {
                 (Some(b), _) => Ok(b),
-                (None, Some(source)) => worker::load(source)
-                    .map(Arc::new)
-                    .map_err(|_| EditError::Unreadable),
-                (None, None) => Err(EditError::Unreadable),
+                (None, Some(source)) => worker::load(source).map(Arc::new).map_err(|_| unreadable),
+                (None, None) => Err(unreadable),
             };
-            let job = match bytes {
-                Ok(b) => Job {
-                    base: b.len(),
-                    result: pdfedit::update(&b, &changes, &stamp),
-                    page,
-                },
-                Err(e) => Job {
-                    base: 0,
-                    result: Err(e),
-                    page,
-                },
-            };
-            let _ = tx.send(job);
+            let base = bytes.as_ref().map_or(0, |b| b.len());
+            let result = bytes.and_then(work);
+            let _ = tx.send(Job {
+                result,
+                page,
+                base,
+                done,
+            });
         };
         if std::thread::Builder::new()
             .name("pdf-edit".into())
-            .spawn(work)
+            .spawn(thread)
             .is_ok()
         {
-            self.edit.job = Some(rx);
-            self.edit.status = Some("pdf.edit.working");
+            self.edit.writing.job = Some(rx);
+            self.edit.status = Some(working);
         }
     }
 
     /// Takes a finished change: the document is shown again from the new bytes.
     pub(crate) fn edit_poll(&mut self) -> Result<(), UiError> {
-        let Some(job) = self.edit.job.as_ref().and_then(|rx| rx.try_recv().ok()) else {
+        let rx = self.edit.writing.job.as_ref();
+        let Some(job) = rx.and_then(|rx| rx.try_recv().ok()) else {
             return Ok(());
         };
-        self.edit.job = None;
+        self.edit.writing.job = None;
         match job.result {
             Ok(new) => {
                 if self.edit.bytes.is_none() {
@@ -225,9 +249,9 @@ impl App {
                 }
                 self.edit.undo.push(job.base);
                 self.show_bytes(Arc::new(new), job.page);
-                self.edit.status = Some("pdf.edit.unsaved");
+                self.edit.status = Some(job.done);
             }
-            Err(e) => self.edit.status = Some(error_key(e)),
+            Err(key) => self.edit.status = Some(key),
         }
         self.rebuild()
     }

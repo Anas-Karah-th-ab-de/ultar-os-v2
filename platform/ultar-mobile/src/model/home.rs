@@ -1,8 +1,9 @@
 //! How the person arranged the home screen (OFFEN-PLAN 11.15): the order of the grid, the
 //! favourites row (dock) and folders. A long press on an app opens its menu (open, favourites,
 //! earlier/later, new folder, into a folder, out of the folder); "All apps" lists every app
-//! by name. The arrangement is kept per person in the shell's state folder (`home`, plain
-//! lines, checked when read: a damaged file gives the standard arrangement).
+//! by name; an app is also moved by dragging it (`super::drag`). The arrangement is kept per
+//! person in the shell's state folder (`home`, plain lines, checked when read: a damaged file
+//! gives the standard arrangement).
 
 use super::apps::App;
 use super::{Mobile, Screen};
@@ -87,7 +88,7 @@ impl Layout {
         self.folders.iter().find(|f| f.id == id)
     }
 
-    fn folder_mut(&mut self, id: u32) -> Option<&mut Folder> {
+    pub(crate) fn folder_mut(&mut self, id: u32) -> Option<&mut Folder> {
         self.folders.iter_mut().find(|f| f.id == id)
     }
 
@@ -157,7 +158,7 @@ impl Layout {
     }
 
     /// The order as entries of what the grid shows now (so that a move has a place to go).
-    fn settle(&mut self, apps: &[App], dock: &[String]) {
+    pub(crate) fn settle(&mut self, apps: &[App], dock: &[String]) {
         self.order = self
             .items(apps, dock)
             .into_iter()
@@ -250,14 +251,14 @@ impl Layout {
     }
 
     /// Takes `app` out of every folder and the order.
-    fn take_out(&mut self, app: &str) {
+    pub(crate) fn take_out(&mut self, app: &str) {
         for f in &mut self.folders {
             f.apps.retain(|a| a != app);
         }
         self.order.retain(|e| e != &Entry::App(app.into()));
     }
 
-    fn drop_empty(&mut self) {
+    pub(crate) fn drop_empty(&mut self) {
         let empty: Vec<u32> = self
             .folders
             .iter()

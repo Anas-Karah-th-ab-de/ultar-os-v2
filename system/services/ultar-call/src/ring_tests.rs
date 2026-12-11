@@ -125,6 +125,7 @@ fn preferences_survive_a_restart_and_a_bad_file_gives_the_defaults() {
         tone: RingTone::Digital,
         quiet: QuietCalls::Nobody,
         other_devices: false,
+        vibrate: false,
     };
     save(&path, &p).unwrap();
     assert_eq!(load(&path), p);
@@ -136,4 +137,33 @@ fn preferences_survive_a_restart_and_a_bad_file_gives_the_defaults() {
     fs::write(&path, "garbage\ntone=silent\n").unwrap();
     assert_eq!(load(&path), PhonePrefs::default());
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn vibration_follows_the_wish_and_do_not_disturb_but_not_the_tone() {
+    let silent = PhonePrefs {
+        tone: RingTone::Silent,
+        ..PhonePrefs::default()
+    };
+    assert!(!rings(&silent, false, false));
+    assert!(
+        vibrates(&silent, false, false),
+        "silent tone still vibrates"
+    );
+    let off = PhonePrefs {
+        vibrate: false,
+        ..PhonePrefs::default()
+    };
+    assert!(!vibrates(&off, false, false));
+    let nobody = PhonePrefs {
+        quiet: QuietCalls::Nobody,
+        ..PhonePrefs::default()
+    };
+    assert!(
+        !vibrates(&nobody, true, true),
+        "do not disturb holds it back"
+    );
+    let repeated = PhonePrefs::default();
+    assert!(!vibrates(&repeated, true, false));
+    assert!(vibrates(&repeated, true, true));
 }

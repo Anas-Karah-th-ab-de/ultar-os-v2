@@ -1,0 +1,111 @@
+//! The bus policy of the services that handle the person's documents: signing (OFFEN-PLAN
+//! 11.3) and printing (OFFEN-PLAN 11.20). Each gets its part and nothing beyond; only the PDF
+//! reader may use them.
+
+use crate::policy_tests::{id, policy};
+use ultar_bus::Pattern;
+
+/// The signing service (OFFEN-PLAN 11.3): offers `docsign`, follows who is in front, asks the
+/// system dialog and reads the shown names – nothing else. Only the PDF reader may ask it for a
+/// signature; no other app and no other service can, and nobody else can offer `docsign`.
+#[test]
+fn the_signing_service_gets_exactly_its_part() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let docsignd = id("system.docsignd");
+    assert!(policy.may_register(&docsignd, "docsign"));
+    assert!(policy.may_subscribe(&docsignd, &topic("session.state")));
+    assert!(policy.may_call(&docsignd, "sysdialog", "doc_sign"));
+    assert!(policy.may_call(&docsignd, "session", "users"));
+    for (service, method) in [
+        ("sysdialog", "authenticate"),
+        ("sysdialog", "permission"),
+        ("launcher", "list"),
+        ("settings", "get"),
+        ("contacts", "list"),
+        ("net", "join"),
+    ] {
+        assert!(
+            !policy.may_call(&docsignd, service, method),
+            "{service}.{method}"
+        );
+    }
+    assert!(policy.may_call(&id("app.pdf"), "docsign", "sign_pdf"));
+    for caller in [
+        "app.doc",
+        "app.editor",
+        "app.files",
+        "system.foreign",
+        "system.mesh",
+    ] {
+        assert!(
+            !policy.may_call(&id(caller), "docsign", "sign_pdf"),
+            "{caller}"
+        );
+    }
+    for other in [
+        "system.contactsd",
+        "system.foreign",
+        "system.shell",
+        "app.pdf",
+    ] {
+        assert!(!policy.may_register(&id(other), "docsign"), "{other}");
+        assert!(
+            !policy.may_call(&id(other), "sysdialog", "doc_sign"),
+            "{other}"
+        );
+    }
+}
+
+/// The print service (OFFEN-PLAN 11.20): offers `print` and asks the system dialog – nothing
+/// else on the bus. Only the PDF reader may print, and only it may hand the job's data over as a
+/// descriptor; nobody else can offer `print` or ask the dialog's print question.
+#[test]
+fn the_print_service_gets_exactly_its_part() {
+    let policy = policy();
+    let printd = id("system.printd");
+    assert!(policy.may_register(&printd, "print"));
+    assert!(policy.may_call(&printd, "sysdialog", "print"));
+    for (service, method) in [
+        ("sysdialog", "authenticate"),
+        ("sysdialog", "doc_sign"),
+        ("launcher", "list"),
+        ("launcher", "file_offer"),
+        ("settings", "get"),
+        ("session", "users"),
+        ("net", "join"),
+    ] {
+        assert!(
+            !policy.may_call(&printd, service, method),
+            "{service}.{method}"
+        );
+    }
+    let pdf = id("app.pdf");
+    for method in ["printers", "add", "remove", "print"] {
+        assert!(policy.may_call(&pdf, "print", method), "{method}");
+    }
+    assert!(policy.may_pass_fd(&pdf, "print", "print"));
+    assert!(!policy.may_pass_fd(&pdf, "print", "add"));
+    for caller in [
+        "app.doc",
+        "app.editor",
+        "app.files",
+        "system.foreign",
+        "system.mesh",
+    ] {
+        assert!(!policy.may_call(&id(caller), "print", "print"), "{caller}");
+        assert!(!policy.may_call(&id(caller), "print", "add"), "{caller}");
+    }
+    for other in [
+        "system.docsignd",
+        "system.foreign",
+        "system.shell",
+        "app.pdf",
+    ] {
+        assert!(!policy.may_register(&id(other), "print"), "{other}");
+        assert!(
+            !policy.may_call(&id(other), "sysdialog", "print"),
+            "{other}"
+        );
+    }
+}

@@ -85,6 +85,8 @@ pub struct Built {
     pub wifi_password: Option<NodeId>,
     /// The name field of an open folder.
     pub folder_name: Option<NodeId>,
+    /// The favourites row (an app dragged onto its free part becomes a favourite).
+    pub dock: Option<NodeId>,
     /// Dot-matrix pictures to paint after layout: the node and the time.
     pub clocks: Vec<(NodeId, String)>,
 }

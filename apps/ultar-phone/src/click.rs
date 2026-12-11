@@ -108,6 +108,8 @@ pub enum Click {
     RingQuiet,
     /// Settings: ring on the person's other devices too (a switch).
     RingOthers,
+    /// Settings: vibrate while a call rings (a switch, only on a device with a motor).
+    RingVibrate,
     /// Settings: set the blocked number at this place of the list free.
     Unblock(usize),
     /// Settings: the field for a number to block.

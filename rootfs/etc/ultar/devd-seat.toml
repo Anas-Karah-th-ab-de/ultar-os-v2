@@ -22,3 +22,9 @@ virtual_owners = [827]
 # this group and mode 0660, so the power service (819) switches it
 # (power.torch) and nobody else does.
 torch_group = 819
+
+# The vibration motor's control files (timed_output vibrator/enable, or the
+# LED class device vibrator* with duration and activate) get owner root, this
+# group and mode 0660, so the power service (819) pulses it (power.vibrate:
+# every pulse ends by itself in the kernel) and nobody else does.
+vibrator_group = 819

@@ -118,6 +118,7 @@ pub(crate) struct Nodes {
     pub finder: FinderNodes,
     pub dialogs: DialogNodes,
     pub edit: crate::edit_build::EditNodes,
+    pub print: crate::print_build::PrintNodes,
     pub page: Option<NodeId>,
 }
 
@@ -156,6 +157,15 @@ pub(crate) struct Pick {
     pub pinch_from: u16,
 }
 
+/// What the system offers the window.
+#[derive(Default)]
+pub(crate) struct System {
+    /// A system picker ([`App::set_picker`]).
+    pub picker: bool,
+    /// Printing (`print.rs`).
+    pub print: crate::print::Print,
+}
+
 /// The reader: its tree, its document and its view state.
 pub struct App {
     pub ui: Ui,
@@ -169,8 +179,8 @@ pub struct App {
     pub(crate) find: Find,
     pub(crate) pick: Pick,
     pub(crate) ask: Option<Ask>,
-    /// The window has a system picker ([`App::set_picker`]).
-    pub(crate) picker: bool,
+    /// What the system offers the window: the picker, printing.
+    pub(crate) system: System,
     pub(crate) tried_password: bool,
     pub(crate) out: Vec<Out>,
     /// Changing the document, night mode (`edit.rs`).
@@ -236,7 +246,7 @@ impl App {
                 pinch_from: 100,
             },
             ask: None,
-            picker: false,
+            system: System::default(),
             tried_password: false,
             out: Vec::new(),
             edit: crate::edit::Edit::with_night(night),
@@ -548,6 +558,7 @@ impl App {
     /// Takes what the worker sent and updates the view; call it every turn of the loop.
     pub fn poll(&mut self) -> Result<(), UiError> {
         self.edit_poll()?;
+        self.print_poll()?;
         let mut redraw = false;
         for change in self.doc.poll() {
             match change {

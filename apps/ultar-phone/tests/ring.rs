@@ -97,6 +97,28 @@ fn do_not_disturb_exceptions_and_other_devices_are_kept() {
 }
 
 #[test]
+fn the_vibration_switch_shows_only_with_a_motor_and_is_kept() {
+    let mut a = settings(&[]);
+    assert!(!has(&a, Click::RingVibrate), "no motor: no switch");
+    key(&mut a, Key::Escape);
+    a.port().can_vibrate = true;
+    click_action(&mut a, "phone.settings");
+    let switch = node_of(&a, Click::RingVibrate);
+    click(&mut a, switch);
+    assert_eq!(
+        a.port().prefs,
+        PhonePrefs {
+            vibrate: false,
+            ..PhonePrefs::default()
+        }
+    );
+    let switch = node_of(&a, Click::RingVibrate);
+    click(&mut a, switch);
+    assert_eq!(a.port().prefs, PhonePrefs::default());
+    assert_eq!(set_prefs(&mut a).len(), 2);
+}
+
+#[test]
 fn a_blocked_number_is_set_free_and_another_one_blocked() {
     let mut a = settings(&["0933111222", "+96311555"]);
     let names = names(&mut a);

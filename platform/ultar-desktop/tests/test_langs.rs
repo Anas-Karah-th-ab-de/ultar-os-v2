@@ -188,10 +188,9 @@ fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     }
 }
 
-fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
-    let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
-    let look = Look::new(lang, ThemeKind::Dark);
-    let questions = [
+/// The questions of the system itself: a permission, the administrator, keeping a setting.
+fn system_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "dialog-permission",
             Question::Permission(AskPermission {
@@ -217,7 +216,46 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
                 value: SettingValue::Text("extend".into()),
             },
         ),
-    ];
+    ]
+}
+
+/// The questions about a document: signing it, adding a printer, printing it.
+fn document_questions() -> Vec<(&'static str, Question)> {
+    vec![
+        (
+            "dialog-docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "anas".into(),
+            }),
+        ),
+        (
+            "dialog-print-add",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                app_name: "app.pdf".into(),
+                address: "192.168.178.20:631".into(),
+                ..Default::default()
+            }),
+        ),
+        (
+            "dialog-print",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                app_name: "app.pdf".into(),
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                document: Some("Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into()),
+                pages: 12,
+                copies: 2,
+            }),
+        ),
+    ]
+}
+
+fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
+    let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
+    let look = Look::new(lang, ThemeKind::Dark);
+    let questions = system_questions().into_iter().chain(document_questions());
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
