@@ -457,3 +457,78 @@ impl SetRights {
         }
     }
 }
+
+/// Start of the address a pairing QR code carries: the mesh page of Settings.
+const PAIR_LINK: &str = "settings://mesh/pair?";
+/// Length of a device id (`a-z`, `2-7`).
+const DEVICE_ID_LEN: usize = 20;
+
+impl PairJoin {
+    /// The address a pairing QR code carries: `settings://mesh/pair?device=<id>&code=<code>`.
+    /// The device that shows a code shows this as a QR code; the device that reads it opens
+    /// Settings with it, where the person confirms before anything is paired. It says no
+    /// more than the screen that shows the code.
+    pub fn link(&self) -> String {
+        format!("{PAIR_LINK}device={}&code={}", self.device, self.code)
+    }
+
+    /// Reads [`PairJoin::link`]. `None` for everything else: the text comes from a camera
+    /// picture, so only a well-formed device id and six digits are taken.
+    pub fn from_link(link: &str) -> Option<PairJoin> {
+        let query = link.trim().strip_prefix(PAIR_LINK)?;
+        let (mut device, mut code) = (None, None);
+        for part in query.split('&') {
+            match part.split_once('=')? {
+                ("device", v) if device.is_none() => device = Some(v),
+                ("code", v) if code.is_none() => code = Some(v),
+                _ => return None,
+            }
+        }
+        let (device, code) = (device?, code?);
+        let id = device.len() == DEVICE_ID_LEN
+            && device
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b));
+        let digits = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
+        (id && digits).then(|| PairJoin {
+            device: device.to_owned(),
+            code: code.to_owned(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod pair_link_tests {
+    use super::PairJoin;
+
+    #[test]
+    fn a_pairing_link_is_read_back_and_nothing_else_is_taken() {
+        let join = PairJoin {
+            device: "abcdefghij234567klmn".into(),
+            code: "042917".into(),
+        };
+        let link = join.link();
+        assert_eq!(
+            link,
+            "settings://mesh/pair?device=abcdefghij234567klmn&code=042917"
+        );
+        assert_eq!(PairJoin::from_link(&link), Some(join.clone()));
+        assert_eq!(PairJoin::from_link(&format!(" {link}\n")), Some(join));
+        for wrong in [
+            "",
+            "https://example.org/",
+            "settings://mesh",
+            "settings://mesh/pair?device=abcdefghij234567klmn",
+            "settings://mesh/pair?code=042917",
+            "settings://mesh/pair?device=short&code=042917",
+            "settings://mesh/pair?device=ABCDEFGHIJ234567KLMN&code=042917",
+            "settings://mesh/pair?device=abcdefghij234567klmn&code=04291",
+            "settings://mesh/pair?device=abcdefghij234567klmn&code=04291a",
+            "settings://mesh/pair?device=abcdefghij234567klmn&code=042917&x=1",
+            "settings://mesh/pair?device=abcdefghij234567klmn&code=042917&code=111111",
+            "settings://apps/pair?device=abcdefghij234567klmn&code=042917",
+        ] {
+            assert_eq!(PairJoin::from_link(wrong), None, "{wrong}");
+        }
+    }
+}
