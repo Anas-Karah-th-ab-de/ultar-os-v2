@@ -1,7 +1,8 @@
 # TV shell (ultar-tv, role ui.shell as user 816 like the other shells): one full-screen home screen
 # of large tiles for the remote control; every app full screen (docs/integration/tv-box-rk3128.md).
 # Only in the TV box's tree (tools/release/build-tvbox.sh, TV=1 in make-vmware.sh), in place of the
-# desktop shell. Starts apps only through the app launcher (launcher.start).
+# desktop shell. Starts apps only through the app launcher (launcher.start). The box has one person and
+# no lock screen: the session is open from the start.
 editions = ["desktop"]
 manual = true
 exec = "/usr/bin/ultar-tv"
@@ -12,7 +13,7 @@ args = [
 user = 816
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
-after = ["compositor", "launcher", "settingsd", "lock"]
+after = ["compositor", "launcher", "settingsd"]
 restart = "always"
 
 [cgroup]

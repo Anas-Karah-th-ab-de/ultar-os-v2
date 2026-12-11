@@ -1,7 +1,8 @@
 //! Fetching a page in pure Rust: HTTP and HTTPS with `ureq` (redirects followed, size and
 //! time bounded), TLS by rustls with the Graviola provider where the CPU and the kernel offer
 //! its instructions, else the RustCrypto provider; Mozilla's roots compiled in. Text is
-//! decoded with the charset the server or the page names (UTF-8, Windows-1256, …).
+//! decoded with the charset the server or the page names (UTF-8, Windows-1256, …). Pictures
+//! and media files are fetched the same way, as bytes.
 
 use crate::privacy::guard::{self, Blocked};
 use crate::privacy::persona::Persona;
@@ -15,6 +16,21 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// Largest sound or video file fetched for playing.
 pub const MAX_MEDIA: u64 = 300 * 1024 * 1024;
+
+/// Largest sound or video file fetched on a device with `memory_mb` of memory (0: unknown).
+/// The file stays in memory while it plays, so a small device (a TV box with 1 GB) gives it
+/// a sixth of its memory at most.
+pub fn media_limit(memory_mb: u32) -> u64 {
+    match memory_mb {
+        0 => MAX_MEDIA,
+        mb => MAX_MEDIA.min(u64::from(mb) * 1024 * 1024 / 6),
+    }
+}
+
+/// [`media_limit`] of this device.
+pub fn max_media() -> u64 {
+    media_limit(ultar_hal_system::current_profile().capabilities.memory_mb)
+}
 /// Time for each step (name lookup, connect, answer, every read).
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -79,7 +95,8 @@ pub enum Route {
     /// Through Tor: the proxy address of the browser's Tor client
     /// (`socks5h://secret@127.0.0.1:port`, names resolved by Tor).
     Tor(String),
-    /// Straight (tests on this machine only; pages never go this way).
+    /// Straight to the internet, names resolved by the system and only public addresses kept
+    /// (the TV box, `ultar-web --direct`; and the tests on this machine).
     Direct,
 }
 
@@ -87,7 +104,8 @@ pub enum Route {
 const MAX_REDIRECTS: usize = 10;
 
 /// The HTTP client of the reader: every request carries only the persona's headers, every
-/// address (and every redirect) passes the guard, everything goes through Tor.
+/// address (and every redirect) passes the guard, everything goes through Tor (on the TV box
+/// straight, [`Route::Direct`]).
 #[derive(Clone)]
 pub struct Client {
     agent: ureq::Agent,
@@ -125,8 +143,17 @@ impl Client {
             .timeout_recv_response(Some(TIMEOUT))
             .timeout_per_read(Some(TIMEOUT))
             .build();
+        let agent = match route {
+            // Tor resolves the names (socks5h)
+            Route::Tor(_) => ureq::Agent::new_with_config(config),
+            Route::Direct => ureq::Agent::with_parts(
+                config,
+                ureq::unversioned::transport::DefaultConnector::new(),
+                super::public_dns::PublicResolver::default(),
+            ),
+        };
         Client {
-            agent: ureq::Agent::new_with_config(config),
+            agent,
             persona: Arc::new(persona),
             #[cfg(test)]
             allow_local: false,
@@ -148,11 +175,21 @@ impl Client {
 
     /// Asks for `url`, following redirects; gives the answer and the final address.
     fn open(&self, url: &str) -> Result<(ureq::http::Response<ureq::Body>, String), FetchError> {
+        self.open_for(url, None)
+    }
+
+    /// [`Client::open`] asking for `accept` instead of a page (the other headers stay).
+    fn open_for(
+        &self,
+        url: &str,
+        accept: Option<&str>,
+    ) -> Result<(ureq::http::Response<ureq::Body>, String), FetchError> {
         let mut url = url.to_owned();
         for _ in 0..=MAX_REDIRECTS {
             self.check(&url)?;
             let mut request = self.agent.get(&url);
             for (name, value) in self.persona.headers() {
+                let value = accept.filter(|_| name == "Accept").unwrap_or(value);
                 request = request.header(name, value);
             }
             let response = request
@@ -239,7 +276,7 @@ pub fn is_media(mime: &str) -> bool {
 }
 
 impl Client {
-    /// Fetches a sound or video file for playing (up to [`MAX_MEDIA`]): fills `progress` with
+    /// Fetches a sound or video file for playing (up to [`max_media`]): fills `progress` with
     /// per mille done (when the size is known) and stops early when `stop` is set. Gives the
     /// bytes and the media type.
     pub fn get_media(
@@ -259,34 +296,75 @@ impl Client {
                 .to_ascii_lowercase(),
         );
         let total = header(&response, "content-length").and_then(|v| v.parse::<u64>().ok());
-        if total.is_some_and(|t| t > MAX_MEDIA) {
+        let max = max_media();
+        if total.is_some_and(|t| t > max) {
             return Err(FetchError::TooLarge);
         }
-        let mut reader = response.into_body().into_reader();
-        let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(MAX_MEDIA) as usize);
-        let mut chunk = vec![0u8; 64 * 1024];
-        loop {
-            if stop.load(Ordering::Relaxed) {
-                return Err(FetchError::Unreachable("stopped".into()));
-            }
-            let n = reader
-                .read(&mut chunk)
-                .map_err(|e| FetchError::Unreachable(e.to_string()))?;
-            if n == 0 {
-                break;
-            }
-            bytes.extend_from_slice(&chunk[..n]);
-            if bytes.len() as u64 > MAX_MEDIA {
-                return Err(FetchError::TooLarge);
-            }
-            if let Some(t) = total.filter(|t| *t > 0) {
-                progress.store(
-                    (bytes.len() as u64 * 1000 / t).min(1000) as u32,
-                    Ordering::Relaxed,
-                );
-            }
-        }
+        let bytes = body(response, max, total, Some(progress), stop)?;
         Ok((bytes, mime))
+    }
+
+    /// Fetches a picture file of at most `max` bytes; stops early when `stop` is set. What
+    /// the server calls a page or a program is refused.
+    pub fn get_image(&self, url: &str, max: u64, stop: &AtomicBool) -> Result<Vec<u8>, FetchError> {
+        let (response, _) = self.open_for(url, Some(ACCEPT_IMAGE))?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            return Err(FetchError::Status(status));
+        }
+        let mime = mime_of(
+            &header(&response, "content-type")
+                .unwrap_or_default()
+                .to_ascii_lowercase(),
+        );
+        let picture =
+            mime.is_empty() || mime.starts_with("image/") || mime == "application/octet-stream";
+        if !picture {
+            return Err(FetchError::NotText(mime));
+        }
+        let total = header(&response, "content-length").and_then(|v| v.parse::<u64>().ok());
+        if total.is_some_and(|t| t > max) {
+            return Err(FetchError::TooLarge);
+        }
+        body(response, max, total, None, stop)
+    }
+}
+
+/// What a request for a picture accepts: the formats this browser shows.
+const ACCEPT_IMAGE: &str = "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.5";
+
+/// Reads the body of `response`, at most `max` bytes (`total` is the length the server
+/// named): fills `progress` with per mille done and stops early when `stop` is set.
+fn body(
+    response: ureq::http::Response<ureq::Body>,
+    max: u64,
+    total: Option<u64>,
+    progress: Option<&AtomicU32>,
+    stop: &AtomicBool,
+) -> Result<Vec<u8>, FetchError> {
+    let mut reader = response.into_body().into_reader();
+    let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(max) as usize);
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err(FetchError::Unreachable("stopped".into()));
+        }
+        let n = reader
+            .read(&mut chunk)
+            .map_err(|e| FetchError::Unreachable(e.to_string()))?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        if bytes.len() as u64 > max {
+            return Err(FetchError::TooLarge);
+        }
+        if let (Some(p), Some(t)) = (progress, total.filter(|t| *t > 0)) {
+            p.store(
+                (bytes.len() as u64 * 1000 / t).min(1000) as u32,
+                Ordering::Relaxed,
+            );
+        }
     }
 }
 
@@ -337,5 +415,13 @@ mod tests {
             "سلام"
         );
         assert_eq!(decode("نص".as_bytes(), None), "نص");
+    }
+
+    #[test]
+    fn a_small_device_fetches_smaller_media_files() {
+        assert_eq!(media_limit(0), MAX_MEDIA);
+        assert_eq!(media_limit(16_000), MAX_MEDIA);
+        // a TV box with 1 GB: a sixth of its memory
+        assert_eq!(media_limit(960), 160 * 1024 * 1024);
     }
 }

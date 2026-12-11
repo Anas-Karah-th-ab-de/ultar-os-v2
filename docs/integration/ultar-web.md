@@ -24,7 +24,7 @@ reader engine when the host is missing or refuses, and a headless test engine.
 | `chrome` | the window tree per board *DesktopBottom* (tab strip 48+1 `raised`, chips, toolbar 48+1, start page) and `panels` (page panel, download list, menu, settings) |
 | `app` | `Browser<E: WebEngine>`: clicks, keys, pointer, engine events, overlays, page picture and size; `Handoff` ("Show in folder" → Files app `ultar-files --select`, toast when it is missing) |
 | `window` | compositor loop: one toplevel, `ui.paint` into a BGRX canvas, `Window::present` (sealed shared memory where the kernel has it), waits on compositor + engine sockets together |
-| `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private]` |
+| `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private] [--dpad] [--direct]` |
 
 Also in `src/`: `engine/reader` (the reader engine), `engine/offline.rs`, `media` (the browser's sound relay on
 `platform/ultar-playback`), `privacy`, `catalog.rs`. For the page cell as it is built today (`network: false`,
@@ -36,6 +36,13 @@ painted over it by the toolkit, under a dialog it is dimmed with everything else
 
 `bin/ultar-web` starts Tor first and gives the host Tor's proxy; without the host (or when it refuses, e.g.
 with a cell) the reader engine shows pages.
+
+The reader engine (`engine/reader`) shows text, links, pictures (`images.rs`: fetched after the page, decoded
+in pure Rust within fixed bounds, kept per tab within a budget) and plays sound and video files in their boxes;
+no script runs and no style is applied. On the branch `tv-box` only: `--dpad` (Up and Down go from link to link)
+and `--direct` (no Tor client starts, the reader engine reaches the internet straight and keeps only public
+addresses of a name); both are set by the TV box image alone, `docs/integration/tv-box-rk3128.md` describes
+them.
 
 ### What it uses outside the crate
 

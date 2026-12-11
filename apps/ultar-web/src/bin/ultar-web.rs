@@ -1,10 +1,12 @@
 //! `ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR]
-//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad]`
+//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]`
 //!
 //! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
 //! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
 //! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image)
-//! lets Up and Down of a remote go from link to link of a page in the reader engine.
+//! lets Up and Down of a remote go from link to link of a page in the reader engine. `--direct`
+//! (the TV box, the owner's choice there): pages go straight to the internet, without Tor, only
+//! to public addresses, through the reader engine.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -37,6 +39,7 @@ struct Args {
     light: bool,
     private: bool,
     dpad: bool,
+    direct: bool,
 }
 
 fn parse() -> Option<Args> {
@@ -60,6 +63,7 @@ fn parse() -> Option<Args> {
             "--light" => a.light = true,
             "--private" => a.private = true,
             "--dpad" => a.dpad = true,
+            "--direct" => a.direct = true,
             s if s.starts_with("--") => return None,
             s => a.url = Some(s.to_string()),
         }
@@ -160,6 +164,9 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| home().join("Downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
+    if a.direct {
+        return start_direct(a, lang, Paths { profile, downloads });
+    }
     // Pages go only through Tor (the persona of privacy::persona, the site never sees this
     // device's address); if Tor cannot start, no page goes out at all. The Tor client lives in
     // this process for the whole session, the engine reaches it only through its secret port.
@@ -193,6 +200,20 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
                     show(engine, a, lang, Paths { profile, downloads })
                 }
             }
+        }
+    }
+}
+
+/// The TV box (`--direct`): the reader engine straight to the internet, no Tor client started.
+fn start_direct(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
+    match ReaderEngine::new(lang, &Route::Direct) {
+        Ok(reader) => {
+            let reader = reader.with_dpad(a.dpad);
+            show(reader, a, lang, paths)
+        }
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "ultar-web: reader engine: {e}");
+            show(OfflineEngine::new(Offline::NoEngine), a, lang, paths)
         }
     }
 }
@@ -245,7 +266,7 @@ fn show<E: WebEngine>(
 
 fn main() -> ExitCode {
     let Some(args) = parse() else {
-        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad]");
+        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
         return ExitCode::from(2);
     };
     match start(args) {

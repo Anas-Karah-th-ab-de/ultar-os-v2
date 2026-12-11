@@ -1,9 +1,19 @@
 //! A read page laid out for a width: each block wrapped in its own direction (Arabic from
-//! the right), headings larger, list items with a bullet, links underlined; drawn for the
-//! part that is scrolled into view, and asked where a link is.
+//! the right), headings larger, list items with a bullet, links underlined, pictures and
+//! players in their boxes; drawn for the part that is scrolled into view, and asked where a
+//! link is ([`hit`]). A picture that comes later gets its box without the text being laid
+//! out again ([`Laid::settle`]).
+
+mod hit;
+mod pic;
+
+pub use hit::{link_at, link_stops, media_at, media_boxes, LinkStop, MediaBox};
+pub use pic::Known;
 
 use super::html::{Block, Document, Kind, Link, MediaKind};
+use crate::media::Picture;
 use std::rc::Rc;
+use std::sync::Arc;
 use ultar_i18n::bidi::direction_of;
 use ultar_i18n::{Direction, Lang};
 use ultar_ui::canvas::{Canvas, PixelFormat};
@@ -37,14 +47,24 @@ struct Placed {
     layout: Rc<TextLayout>,
     links: Vec<Link>,
     color: ColorRole,
+    /// A heading: more room above it.
+    heading: bool,
     /// A media block: what it plays, its file, its box height (pixels).
     media: Option<(MediaKind, String, f32)>,
+    /// A picture block: its file and its box (its description stands for it until it comes).
+    picture: Option<pic::Pic>,
 }
 
 impl Placed {
     /// Height on the page in pixels.
     fn height(&self) -> f32 {
-        self.media.as_ref().map_or(self.layout.height, |m| m.2)
+        match (&self.media, &self.picture) {
+            (Some(m), _) => m.2,
+            (None, Some(p)) if p.shown => p.h,
+            // a picture that is not shown and has no description takes no room
+            (None, Some(_)) if self.layout.glyphs.is_empty() => 0.0,
+            _ => self.layout.height,
+        }
     }
 }
 
@@ -58,15 +78,14 @@ pub struct MediaView {
     pub picture: Option<std::sync::Arc<crate::media::Picture>>,
 }
 
-/// A media box on the page: its file and its rectangle in page pixels.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MediaBox {
-    /// The file.
-    pub src: String,
-    /// What it plays.
-    pub kind: MediaKind,
-    /// Left, top, width, height in page pixels.
-    pub rect: (f32, f32, f32, f32),
+/// What the boxes of a page show while it is drawn.
+pub struct Boxes<'a> {
+    /// What each media box shows (by its file).
+    pub media: &'a dyn Fn(&str) -> MediaView,
+    /// The picture of each picture box (by its file), once it came.
+    pub pictures: &'a dyn Fn(&str) -> Option<Arc<Picture>>,
+    /// The box of the link the D-pad is on (page pixels): it gets a ring.
+    pub focus: Option<(f32, f32, f32, f32)>,
 }
 
 /// A page laid out for one width.
@@ -74,6 +93,63 @@ pub struct Laid {
     placed: Vec<Placed>,
     /// Height of the whole page in pixels.
     pub height: f32,
+    /// Left edge and width of the column in pixels, and the scale it was laid out at.
+    origin: f32,
+    column: f32,
+    scale: f32,
+}
+
+impl Laid {
+    /// Puts the blocks under each other.
+    fn flow(&mut self) {
+        let s = self.scale;
+        let mut y = MARGIN * s;
+        for b in &mut self.placed {
+            if b.heading {
+                y += GAP * s;
+            }
+            b.y = y;
+            let h = b.height();
+            if h > 0.0 {
+                y += h + GAP * s;
+            }
+        }
+        self.height = y + MARGIN * s;
+    }
+
+    /// Pictures that came (or will not come) since the page was laid out get their boxes;
+    /// the text is not laid out again. Gives the scroll position that keeps the block at the
+    /// top of the view where it is, or `None` when no box changed.
+    pub fn settle(&mut self, known: &dyn Fn(&str) -> Known, scroll: f32) -> Option<f32> {
+        let (origin, column, s) = (self.origin, self.column, self.scale);
+        let mut changed = false;
+        for b in &mut self.placed {
+            if let Some(p) = &mut b.picture {
+                changed |= p.fit(known(&p.src), column, s);
+                (b.x, b.w) = if p.shown {
+                    (origin + (column - p.w) / 2.0, p.w)
+                } else {
+                    (origin, column)
+                };
+            }
+        }
+        if !changed {
+            return None;
+        }
+        let top = self.placed.iter().position(|b| b.y + b.height() > scroll);
+        let offset = top.map(|i| scroll - self.placed[i].y);
+        self.flow();
+        Some(
+            top.zip(offset)
+                .map_or(scroll, |(i, o)| self.placed[i].y + o),
+        )
+    }
+}
+
+/// Width of the text column for a page `width` pixels wide at scale `s` (pictures are kept
+/// no wider).
+pub fn column_width(width: u32, s: f32) -> f32 {
+    (width as f32 - 2.0 * MARGIN * s).min(COLUMN * s).max(40.0)
 }
 
 /// Fonts and the environment of the reader's pages.
@@ -89,7 +165,7 @@ fn spec(kind: Kind) -> TextSpec {
         Kind::Heading(_) => TextSpec::new(TypeSize::S20).weight(Weight::Bold),
         Kind::Pre => TextSpec::new(TypeSize::S15).role(FontRole::Mono),
         Kind::Para | Kind::Item | Kind::Quote => TextSpec::new(TypeSize::S17),
-        Kind::Media(_) => TextSpec::new(TypeSize::S15),
+        Kind::Media(_) | Kind::Image(..) => TextSpec::new(TypeSize::S15),
     };
     s.overflow(Overflow::Wrap)
 }
@@ -106,31 +182,40 @@ impl Painting {
         })
     }
 
-    /// Lays `doc` out for `width` pixels at `scale`.
-    pub fn lay_out(&mut self, doc: &Document, width: u32, scale: f32) -> Laid {
+    /// Lays `doc` out for `width` pixels at `scale`; `known` tells what is known of each
+    /// picture file.
+    pub fn lay_out(
+        &mut self,
+        doc: &Document,
+        width: u32,
+        scale: f32,
+        known: &dyn Fn(&str) -> Known,
+    ) -> Laid {
         self.env.scale = scale.max(0.5);
         let s = self.env.scale;
-        let w = width as f32;
-        let column = (w - 2.0 * MARGIN * s).min(COLUMN * s).max(40.0);
-        let origin = ((w - column) / 2.0).max(0.0);
-        let mut y = MARGIN * s;
-        let mut placed = Vec::with_capacity(doc.blocks.len());
-        for block in &doc.blocks {
-            if matches!(block.kind, Kind::Heading(_)) {
-                y += GAP * s;
-            }
-            let b = self.place(block, y, origin, column);
-            y += b.height() + GAP * s;
-            placed.push(b);
-        }
-        Laid {
+        let column = column_width(width, s);
+        let origin = ((width as f32 - column) / 2.0).max(0.0);
+        let placed = doc
+            .blocks
+            .iter()
+            .map(|block| self.place(block, origin, column))
+            .collect();
+        let mut laid = Laid {
             placed,
-            height: y + MARGIN * s,
+            height: 0.0,
+            origin,
+            column,
+            scale: s,
+        };
+        if laid.settle(known, 0.0).is_none() {
+            laid.flow();
         }
+        laid
     }
 
-    /// One block at height `y` in the column from `origin`, `column` pixels wide.
-    fn place(&mut self, block: &Block, y: f32, origin: f32, column: f32) -> Placed {
+    /// One block in the column from `origin`, `column` pixels wide ([`Laid::flow`] gives it
+    /// its height on the page).
+    fn place(&mut self, block: &Block, origin: f32, column: f32) -> Placed {
         let s = self.env.scale;
         let (text, links) = shown(block);
         let dir = direction_of(&text, Direction::Ltr);
@@ -148,52 +233,51 @@ impl Painting {
             Some(box_w / s),
             dir,
         );
-        let color = match block.kind {
-            Kind::Quote => ColorRole::TextMuted,
-            _ => ColorRole::Text,
+        let media = match (block.kind, block.media_src()) {
+            (Kind::Media(MediaKind::Video), Some(src)) => {
+                let h = (column * 9.0 / 16.0).min(VIDEO_MAX_H * s);
+                Some((MediaKind::Video, src.to_owned(), h))
+            }
+            (Kind::Media(kind), Some(src)) => Some((kind, src.to_owned(), AUDIO_H * s)),
+            _ => None,
         };
-        if let (Kind::Media(kind), Some(src)) = (block.kind, block.media_src()) {
-            let h = match kind {
-                MediaKind::Video => (column * 9.0 / 16.0).min(VIDEO_MAX_H * s),
-                MediaKind::Audio => AUDIO_H * s,
-            };
-            return Placed {
-                y,
-                x: origin,
-                w: column,
-                layout,
-                links: Vec::new(),
-                color,
-                media: Some((kind, src.to_owned(), h)),
-            };
-        }
-        // a quote is indented at its start: on the right for Arabic
-        let x = if dir == Direction::Rtl {
-            origin
-        } else {
-            origin + indent
+        let picture = match (block.kind, block.image_src()) {
+            (Kind::Image(w, h), Some(src)) => {
+                Some(pic::Pic::new(src, block.image_target(), (w, h)))
+            }
+            _ => None,
         };
+        let muted = block.kind == Kind::Quote || picture.is_some();
         Placed {
-            y,
-            x,
+            y: 0.0,
+            // a quote is indented at its start: on the right for Arabic
+            x: if dir == Direction::Rtl {
+                origin
+            } else {
+                origin + indent
+            },
             w: box_w,
             layout,
-            links,
-            color,
-            media: None,
+            links: if media.is_some() { Vec::new() } else { links },
+            color: if muted {
+                ColorRole::TextMuted
+            } else {
+                ColorRole::Text
+            },
+            heading: matches!(block.kind, Kind::Heading(_)),
+            media,
+            picture,
         }
     }
 
     /// Draws the part of `laid` from `scroll` (pixels) into a `width` × `height` canvas;
-    /// `media` tells what each media box shows (by its file).
-    /// `focus` is the box of the link the D-pad is on (page pixels): it gets a ring.
+    /// `boxes` tells what each media and picture box shows and where the D-pad is.
     pub fn draw(
         &mut self,
         laid: &Laid,
         (width, height): (u32, u32),
         scroll: f32,
-        media: &dyn Fn(&str) -> MediaView,
-        focus: Option<(f32, f32, f32, f32)>,
+        boxes: &Boxes<'_>,
     ) -> Option<Canvas> {
         let mut canvas = Canvas::new(width.max(1), height.max(1), PixelFormat::Bgrx8).ok()?;
         let env = self.env;
@@ -209,15 +293,19 @@ impl Painting {
                 .filter(|b| b.y + b.height() >= scroll && b.y <= bottom);
             for b in visible {
                 let top = b.y - scroll;
-                match &b.media {
-                    Some((_, src, h)) => {
+                match (&b.media, &b.picture) {
+                    (Some((_, src, h)), _) => {
                         let rect = Rect::new(b.x / s, top / s, b.w / s, h / s);
-                        draw_media(&mut p, rect, &b.layout, &media(src));
+                        draw_media(&mut p, rect, &b.layout, &(boxes.media)(src));
                     }
-                    None => draw_text(&mut p, b, top),
+                    (None, Some(pic)) if pic.shown => {
+                        let rect = Rect::new(b.x / s, top / s, pic.w / s, pic.h / s);
+                        pic::draw(&mut p, rect, (boxes.pictures)(&pic.src).as_deref());
+                    }
+                    _ => draw_text(&mut p, b, top),
                 }
             }
-            if let Some((x, y, w, h)) = focus {
+            if let Some((x, y, w, h)) = boxes.focus {
                 // the system's focus ring: accent, around the link with a little room
                 let ring = p.color(ColorRole::Accent);
                 let pad = 3.0 * s;
@@ -302,6 +390,10 @@ fn draw_media(p: &mut Painter<'_>, rect: Rect, name: &TextLayout, view: &MediaVi
         p.image(fitted, pic.width, pic.height, &pic.xrgb);
     }
     if !view.label.is_empty() {
+        if view.picture.is_some() {
+            // the still picture of a video: darkened so that the words over it can be read
+            p.fill(rect, None, Color::rgba(0, 0, 0, 120));
+        }
         let s = p.env().scale;
         let label = p.layout(&view.label, TextSpec::title(TypeSize::S17), Some(rect.w));
         let (lh, nh) = (label.height / s, name.height / s);
@@ -322,31 +414,21 @@ fn draw_media(p: &mut Painter<'_>, rect: Rect, name: &TextLayout, view: &MediaVi
     }
 }
 
-/// The media boxes of the page.
-pub fn media_boxes(laid: &Laid) -> Vec<MediaBox> {
-    laid.placed
-        .iter()
-        .filter_map(|b| {
-            let (kind, src, h) = b.media.as_ref()?;
-            Some(MediaBox {
-                src: src.clone(),
-                kind: *kind,
-                rect: (b.x, b.y, b.w, *h),
-            })
-        })
-        .collect()
-}
-
-/// The media box at the page point `(x, y)`.
-pub fn media_at(laid: &Laid, x: f32, y: f32) -> Option<MediaBox> {
-    media_boxes(laid).into_iter().find(|m| {
-        let (bx, by, bw, bh) = m.rect;
-        x >= bx && x < bx + bw && y >= by && y < by + bh
-    })
-}
-
 /// The text of a block as shown (list items get a bullet) and its links moved with it.
 fn shown(block: &Block) -> (String, Vec<Link>) {
+    if matches!(block.kind, Kind::Image(..)) {
+        // what stands for a picture that has not come: its description, leading where it leads
+        let text = match block.text.as_str() {
+            "" => String::new(),
+            alt => format!("[{alt}]"),
+        };
+        let link = block.image_target().map(|href| Link {
+            start: 0,
+            end: text.len(),
+            href: href.to_owned(),
+        });
+        return (text, link.into_iter().collect());
+    }
     if block.kind != Kind::Item {
         return (block.text.clone(), block.links.clone());
     }
@@ -385,71 +467,23 @@ fn link_spans(b: &Placed) -> Vec<(f32, f32, f32)> {
     out
 }
 
-/// One stop of the D-pad on a page: a link's address and the box of its first piece (left,
-/// top, width, height in page pixels).
-#[derive(Debug, Clone, PartialEq)]
-pub struct LinkStop {
-    /// Where it leads.
-    pub href: String,
-    /// Its first piece on the page.
-    pub rect: (f32, f32, f32, f32),
-}
-
-/// The links of a laid page in reading order, one stop per link (a link wrapped over two
-/// lines is one stop, at its first line).
-pub fn link_stops(laid: &Laid) -> Vec<LinkStop> {
-    let mut out = Vec::new();
-    for b in &laid.placed {
-        for link in &b.links {
-            let first = b.layout.lines.iter().find_map(|line| {
-                let origin = b.x + b.layout.line_offset(line, b.w, TextAlign::Start);
-                let (mut x0, mut x1) = (f32::MAX, f32::MIN);
-                let inside = |g: &&ultar_ui::text::PositionedGlyph| {
-                    (link.start..link.end).contains(&(g.cluster as usize))
-                };
-                for g in b.layout.glyphs[line.glyphs.clone()].iter().filter(inside) {
-                    x0 = x0.min(origin + g.x);
-                    x1 = x1.max(origin + g.x + g.advance);
-                }
-                (x1 > x0).then_some((x0, b.y + line.top, x1 - x0, line.height))
-            });
-            if let Some(rect) = first {
-                out.push(LinkStop {
-                    href: link.href.clone(),
-                    rect,
-                });
-            }
-        }
-    }
-    out
-}
-
-/// The link at the page point `(x, y)` (pixels from the page's top left), if any.
-pub fn link_at(laid: &Laid, x: f32, y: f32) -> Option<String> {
-    let b = laid
-        .placed
-        .iter()
-        .find(|b| y >= b.y && y < b.y + b.layout.height)?;
-    let line = b
-        .layout
-        .lines
-        .iter()
-        .find(|l| y - b.y >= l.top && y - b.y < l.top + l.height)?;
-    let origin = b.x + b.layout.line_offset(line, b.w, TextAlign::Start);
-    let g = b.layout.glyphs[line.glyphs.clone()]
-        .iter()
-        .find(|g| x >= origin + g.x && x < origin + g.x + g.advance.max(1.0))?;
-    let at = g.cluster as usize;
-    b.links
-        .iter()
-        .find(|l| at >= l.start && at < l.end)
-        .map(|l| l.href.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine::reader::html::read;
+
+    /// Boxes that show nothing.
+    fn nothing() -> Boxes<'static> {
+        Boxes {
+            media: &|_| MediaView {
+                label: String::new(),
+                progress: None,
+                picture: None,
+            },
+            pictures: &|_| None,
+            focus: None,
+        }
+    }
 
     #[test]
     fn a_page_is_laid_out_drawn_and_its_links_found() {
@@ -458,14 +492,9 @@ mod tests {
             "https://h.org/",
         );
         let mut p = Painting::new(Lang::Ar).unwrap();
-        let laid = p.lay_out(&doc, 800, 1.0);
+        let laid = p.lay_out(&doc, 800, 1.0, &|_| Known::Pending);
         assert!(laid.height > 100.0);
-        let none = |_: &str| MediaView {
-            label: String::new(),
-            progress: None,
-            picture: None,
-        };
-        let canvas = p.draw(&laid, (800, 400), 0.0, &none, None).unwrap();
+        let canvas = p.draw(&laid, (800, 400), 0.0, &nothing()).unwrap();
         assert_eq!(canvas.width(), 800);
         // every underline is on a link
         let mut found = Vec::new();

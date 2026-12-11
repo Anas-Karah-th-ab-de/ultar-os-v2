@@ -396,10 +396,11 @@ Welle 3 (APP-3, 10.12.) hat 11.7 und 11.9 geschlossen und 11.3, 11.11, 11.15 und
 
 | # | Offen | Beleg bisher | Wo |
 |---|---|---|---|
-| 12.2 | **Browser auf der Box:** Start und Seitenzeit von Tor (Arti) und RustCrypto-TLS auf dem Cortex-A7 unbelegt; keine Bilder und kein Video in der Reader-Engine; volle Engine (WPE WebKit mit Software-Zeichnen in eigener Zelle) als späterer Schritt | qemu-user (Tests), gebaut | `apps/ultar-web`, `ultar-tor` |
+| 12.2 | **Browser auf der Box – Rest:** seit 11.12. direkt ohne Tor, mit Bildern, Standbild und OK-Taste für Video. Offen: Seitenzeit, Bild-Dekodierung und H.264 in Software auf dem Cortex-A7 unbelegt (auch RustCrypto-TLS); Video wird ganz geholt, bevor es spielt (kein Streaming), kein WebM, kein HLS/DASH; Seiten mit Skript-Spieler (YouTube) und Seitenlayout (CSS) brauchen die volle Engine (WPE WebKit mit Software-Zeichnen in eigener Zelle) | Linux und qemu-user (Tests), gebaut | `apps/ultar-web` |
 | 12.3 | **ashmem nach UNPIN – Rest:** eine schon teilweise freigegebene Region lehnt der Compositor seit 11.12. ab (`ASHMEM_GET_PIN_STATUS`). Gibt die App ihre Seiten erst danach frei und räumt der Kernel sie, liest der Compositor Nullen (falscher Inhalt nur im eigenen Fenster der App, kein Speicherfehler) | Linux (Opcode, Ablehnung ohne Gerät); am Gerät nicht | `ultar-hal-gfx` |
-| 12.4 | **Am Gerät:** nichts davon lief auf der Box (auch nicht die Bildschirmtastatur mit dem Steuerkreuz); die Tastencodes der MXQ-Fernbedienung (OK 232, Home 102) aus Rockchip-Gerätebäumen übernommen; `ultar-sys`-Test unter qemu-user mit SIGABRT | gebaut, qemu-user | Box |
+| 12.4 | **Am Gerät:** nichts davon lief auf der Box (auch nicht die Bildschirmtastatur mit dem Steuerkreuz, der Start ohne Sperrbildschirm und die Namensauflösung des Browsers über `/etc/resolv.conf`); die Tastencodes der MXQ-Fernbedienung (OK 232, Home 102) aus Rockchip-Gerätebäumen übernommen; `ultar-sys`-Test unter qemu-user mit SIGABRT | gebaut, qemu-user | Box |
 | 12.5 | **TV-Startseite – Rest:** Uhr und Netzanzeige gibt es seit 11.12.; Medienquellen (USB-Stick) fehlen; die Einstellungen-App ist per D-Pad nicht geprüft | Linux | `platform/ultar-tv` |
+| 12.6 | **Eine Person ohne Anmeldung:** das TV-Abbild startet ohne Sperrbildschirm und ohne Konto. Ungeprüft ist, welche Apps und Dienste eine angemeldete Person voraussetzen (Sitzungsdienst, Daten je Person, Seiten „Konten“ und „Sperren“ der Einstellungen) | gebaut (Baum), Dienstdateien geprüft | `tools/vm/make-vmware.sh`, Box |
 
 ## B. Braucht den Inhaber oder Hardware
 

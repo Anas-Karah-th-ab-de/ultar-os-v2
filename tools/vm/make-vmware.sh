@@ -125,10 +125,10 @@ if [ "$EDITION" = phone ]; then
   SESSION_PROGRAMS="ultar-mobile-lock ultar-mobile-dialog ultar-mobile"; SESSION_CRATE=ultar-mobile
   SESSION_SERVICES="compositor mobile-lock mobile-dialog mobile"
 elif [ -n "${TV:-}" ]; then
-  # TV=1 (tools/release/build-tvbox.sh): the desktop's lock screen and dialogs, the TV shell in place of the
-  # desktop shell (ultar-tv: large tiles for the remote control, apps full screen)
-  SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-tv ultar-osk"; SESSION_CRATE=ultar-tv
-  SESSION_SERVICES="compositor lock sysdialog tv"
+  # TV=1 (tools/release/build-tvbox.sh): the desktop's dialogs, the TV shell in place of the desktop shell
+  # (ultar-tv: large tiles for the remote control, apps full screen); one person, no lock screen
+  SESSION_PROGRAMS="ultar-sysdialog ultar-tv ultar-osk"; SESSION_CRATE=ultar-tv
+  SESSION_SERVICES="compositor sysdialog tv"
 else
   SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-desktop"; SESSION_CRATE=ultar-desktop
   SESSION_SERVICES="compositor lock sysdialog desktop"
@@ -180,8 +180,9 @@ APPS=$SYSTEM_APPS
 if [ -n "$MINIMAL" ]; then
   APPS=$(printf '%s' "$SYSTEM_APPS" | tr '|' '\n' | grep -E '^(settings|files|terminal|images|media|browser):' | paste -sd'|')
 fi
-# TV=1: the browser on a remote control goes from link to link with Up and Down (ultar-web --dpad)
-[ -n "${TV:-}" ] && APPS=${APPS//browser:ultar-web:/browser:ultar-web:\"--dpad\", }
+# TV=1: the browser on a remote control goes from link to link with Up and Down (ultar-web --dpad) and
+# reaches the internet straight, without Tor (the owner's choice for the box; ultar-web --direct)
+[ -n "${TV:-}" ] && APPS=${APPS//browser:ultar-web:/browser:ultar-web:\"--dpad\", \"--direct\", }
 if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
@@ -295,6 +296,10 @@ if [ -n "${TV:-}" ]; then
   # keyboard instead of the text field; the keyboard shows for every field and moves over its keys.
   sed -i 's|^    "--socket", "/run/ultar/ui/compositor.sock",$|&\n    "--dpad",|' "$R/etc/ultar/services/compositor.toml"
   sed -i 's|^    "--bus", "/run/ultar/bus/osk.sock",$|&\n    "--dpad",|' "$R/etc/ultar/services/osk.toml"
+  # one person and no lock screen: the session is open from the start (without a lock screen client the
+  # compositor refuses every later lock, Super+L included)
+  sed -i '/^    "--start-locked-in", "system",$/d' "$R/etc/ultar/services/compositor.toml"
+  ! grep -q -- '--start-locked-in' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: --start-locked-in"
   for s in compositor osk; do
     grep -q '^    "--dpad",$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: --dpad"
   done

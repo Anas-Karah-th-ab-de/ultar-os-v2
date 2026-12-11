@@ -6,8 +6,10 @@ Stand: 11.12.2026 · geprüft gegen `main` 1565daba (Zweig `tv-box`, wird nicht 
 
 Ultar OS für ältere Android-TV-Boxen, zuerst die MXQ Pro 4K 5G: RK3128A mit vier Cortex-A7 (32 Bit), etwa 1 GB
 RAM, WLAN ESP8285, Board ZQ01F, auf ihrem Android-Kernel 3.10. Bedient wird nur mit der Fernbedienung: eine
-TV-Startseite mit App-Kacheln und ein einfacher Browser. Nicht dabei: Helfer und Sprachmodell, Texterkennung,
-Telefon, Büro, Kamera, Bluetooth, Mobilfunk.
+TV-Startseite mit App-Kacheln und ein einfacher Browser. Die Box gehört einer Person: kein Sperrbildschirm, keine
+Anmeldung, kein zweites Konto. Der Browser geht direkt ins Internet, ohne Tor und ohne VPN (Vorgabe des Inhabers
+vom 11.12.2026, nur für die Box). Nicht dabei: Helfer und Sprachmodell, Texterkennung, Telefon, Büro, Kamera,
+Bluetooth, Mobilfunk.
 
 ## Aufbau
 
@@ -21,7 +23,8 @@ Telefon, Büro, Kamera, Bluetooth, Mobilfunk.
 | Bildschirmtastatur | `ultar-osk --dpad` (`platform/ultar-desktop`, `osk/dpad.rs`), Dienst `osk.toml` | einzige Tastatur der Fernbedienung: Fokusring über die Tasten, OK tippt |
 | Compositor | `platform/ultar-compositor` (`state/shell.rs`, `state/keys.rs`), `--dpad` | Home-Taste (172) geht als `ShellKey` an die Hülle, nie an eine App; Pfeile und OK gehen an die gezeigte Bildschirmtastatur |
 | Toolkit | `ultar-surface` (`ui.rs`), `ultar-shell-host`, `ultar-ui` (`focus_with_ring`) | Zurück (158) liest das Toolkit als Escape; die Hülle fängt Pfeile und OK vor dem Toolkit ab |
-| Browser | `apps/ultar-web` mit `--dpad` | Reader-Engine (reines Rust) über Tor; Auf/Ab springen von Link zu Link |
+| Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link |
+| Sitzung | `tools/vm/make-vmware.sh` (`TV=1`) | kein `ultar-lock`, Compositor ohne `--start-locked-in`: die Sitzung ist vom Start an offen |
 
 Tasten der Fernbedienung (nur an einem Gerät, das wie eine Fernbedienung aussieht: Pfeile oder D-Pad, eine
 OK-Taste, keine Taste A):
@@ -56,17 +59,40 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   oder höchstens einen Schritt entfernt ist, sonst rollt die Seite einen Schritt. Der Fokus bleibt nur, solange sein
   Link ganz sichtbar ist: OK öffnet nie einen Link, den man nicht sieht. Ohne `--dpad` rollen Auf/Ab wie bisher.
   Zurück geht eine Seite zurück, führt aus dem Adressfeld zur Seite und schließt Geöffnetes. „Neuer Tab“ im Menü
-  setzt den Fokus ins Adressfeld. Alle Seiten gehen über Tor; ohne Tor geht keine Seite hinaus. Die Reader-Engine
-  zeigt Text und Links, keine Bilder und keine Skripte.
+  setzt den Fokus ins Adressfeld.
+- **Ohne Tor:** mit `--direct` (setzt nur das TV-Abbild) startet der Browser keinen Tor-Client; die Reader-Engine
+  holt Seiten direkt (`Route::Direct`). Namen löst das System auf (`/etc/resolv.conf` muss es auf der Box geben),
+  behalten werden nur öffentliche Adressen (`reader/public_dns.rs`): eine Seite kann den Browser weder über eine
+  Adresse noch über einen Namen, der auf das eigene Netz zeigt, an Router oder Box selbst schicken. Jede Anfrage
+  trägt nur die drei Kopfzeilen der Persona, keine Cookies, keinen Referrer. Ohne `--direct` bleibt alles wie auf
+  den anderen Ausgaben: ohne Tor geht keine Seite hinaus.
+- **Bilder:** die Reader-Engine holt die Bilder einer Seite nach dem Text (drei zugleich, höchstens 60 je Seite,
+  6 MB je Datei) und zeigt sie an ihrer Stelle im Text: in eigener Größe, nie breiter als die Spalte; ein Bild in
+  einem Link ist ein Halt des D-Pads, OK öffnet sein Ziel. PNG, JPEG, GIF (erstes Bild), WebP, BMP; kein SVG, kein
+  AVIF. Dekodiert wird in reinem Rust mit festen Grenzen (Seite höchstens 8192 px, 64 MB je Dekodierung, eine
+  zugleich), behalten wird höchstens Spaltenbreite (1024 × 2048 px), je Tab 48 MB, alle Tabs zusammen 96 MB – ein
+  Tab im Hintergrund gibt seine Bilder für den sichtbaren ab und holt sie beim Zeigen wieder. Bis ein Bild da ist,
+  steht seine Beschreibung oder (bei angegebener Größe) eine Platte; kommt es, rückt der Text nach, der sichtbare
+  Ausschnitt bleibt stehen. Bilder, die Seiten erst per Skript nachladen, werden aus `data-src` und `srcset`
+  gelesen. Zählpixel und Symbole unter 32 px bleiben Text.
+- **Video und Ton:** `<video>`/`<audio>` und Adressen, die selbst eine Datei sind, spielt der Spieler des Systems
+  (MP4/H.264 mit AAC, MP3, WAV, Ogg, FLAC) im Kasten auf der Seite; der Kasten zeigt vorher das Standbild
+  (`poster`). Er ist ein Halt des D-Pads: OK startet, hält an, spielt weiter. Die Datei wird ganz geholt, bevor sie
+  spielt, und bleibt im Speicher: höchstens ein Sechstel des Arbeitsspeichers (auf der Box rund 160 MB), sonst
+  300 MB. Nicht gespielt werden WebM, HLS/DASH und Seiten, die ihren Spieler mit Skripten bauen (YouTube und
+  ähnliche) – dort läuft kein Skript.
 - **TLS:** Graviola nur auf x86_64 und aarch64 (es hat keinen ARMv7-Code); auf ARMv7 RustCrypto
   (`rustls-rustcrypto` 0.1.0-pre.0, Vorabversion) im Browser und in `ultar-tor`.
 - **Bildschirmtastatur:** im TV-Abbild laufen Compositor und `ultar-osk` mit `--dpad`. Die Tastatur zeigt sich für
-  jedes Textfeld (die Fernbedienung zählt als Hardware-Tastatur, „automatisch“ hieße sonst nie; „nie“ gilt weiter),
-  auch auf dem Sperrbildschirm. Solange sie gezeigt wird, gibt der Compositor Pfeile und OK an sie statt an das
+  jedes Textfeld (die Fernbedienung zählt als Hardware-Tastatur, „automatisch“ hieße sonst nie; „nie“ gilt
+  weiter). Solange sie gezeigt wird, gibt der Compositor Pfeile und OK an sie statt an das
   Feld; Zurück bleibt bei der App (der Browser verlässt damit das Adressfeld, die Tastatur verschwindet). Auf/Ab
   gehen zur Taste der nächsten Reihe, die quer am nächsten liegt (die breite Leertaste ist von jeder Taste darüber
   erreichbar), Links/Rechts folgen dem Bildschirm (Arabisch von rechts). OK tippt die Taste unter dem Fokusring,
   ihre Eingabetaste schickt das Feld ab. Ohne `--dpad` behalten Felder ihre Pfeiltasten.
+- **Eine Person, kein Sperrbildschirm:** das TV-Abbild enthält `ultar-lock` nicht, der Dienst `tv` wartet nicht
+  auf `lock`, und der Compositor startet ohne `--start-locked-in`. Ohne Sperrbildschirm-Client lehnt der Compositor
+  jede spätere Sperre ab. Der Baum hat kein Konto; Einstellungen und App-Daten liegen im Gerät, nicht je Person.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
@@ -77,24 +103,30 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   `ultar-tv` (10), `ultar-compositor --test shortcuts` (7), `ultar-shell-host` und `ultar-surface` (33),
   `ultar-ui` Fokus (22), `ultar-init --test shipped_services` (14, mit `tv.toml`), `ultar-compositor --test
   ime_keyboard` (4, darunter `with_a_remote_the_dpad_moves_over_the_shown_keyboard_and_back_stays_with_the_app`),
-  `ultar-desktop` osk (14), `ultar-hal-gfx` (58 + 5), `ultar-tv` (12, mit Uhr und Netzanzeige), `ultar-web` Reader-Engine (15,
-  darunter `with_a_remote_down_reaches_the_links_and_ok_opens_one`) und `--test clicks` (15, darunter
-  `the_back_key_of_a_remote_goes_back_and_leaves_the_address_field`).
+  `ultar-desktop` osk (14), `ultar-hal-gfx` (58 + 5), `ultar-tv` (12, mit Uhr und Netzanzeige), `ultar-web` Reader-Engine (25,
+  darunter `with_a_remote_down_reaches_the_links_and_ok_opens_one`,
+  `the_pictures_of_a_page_come_after_it_and_are_drawn_in_the_text`,
+  `a_video_shows_its_still_picture_and_ok_on_the_remote_plays_it`, `only_internet_addresses_are_kept`; die ganze
+  Bibliothek 60) und `--test clicks` (15, darunter `the_back_key_of_a_remote_goes_back_and_leaves_the_address_field`).
 - ARMv7 unter `qemu-arm`: `ultar-hal-gfx` und `ultar-hal-linux` (109 grün), `ultar-tv` (12), `ultar-desktop`
-  osk (14), `ultar-web` Reader-Engine (15). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
+  osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
 - Clippy `-D warnings` für Host und ARMv7, `cargo fmt --check`, `ultar-check`, `tools/doku-check.py`: ohne Befund.
-- Gebaut: `ultar-web` für ARMv7 (Release, 15 MB); alle Programme von `build-tvbox.sh` für ARMv7, nach den
+- Gebaut: `ultar-web` für ARMv7 (Release, 16,5 MB mit den Bild-Dekodierern); alle Programme von `build-tvbox.sh` für ARMv7, nach den
   Änderungen an Compositor, Tastatur und Hülle `ultar-compositor`, `ultar-osk`, `ultar-tv` erneut.
-- Nicht gelaufen: irgendetwas auf der Box; TLS-Verbindung mit RustCrypto auf ARMv7; Tor auf dem Cortex-A7;
+- Nicht gelaufen: irgendetwas auf der Box; eine Seite aus dem Internet (die Tests holen Seiten, Bilder und Video
+  von einem Server auf demselben Rechner); TLS-Verbindung mit RustCrypto auf ARMv7; der Start des TV-Abbilds ohne
+  Sperrbildschirm (nur das Bau-Skript und die Dienstdateien sind geprüft);
   `ASHMEM_GET_PIN_STATUS` an einem echten ashmem-Gerät (im Container gibt es keins).
 
 ## Offen
 
-12.2, 12.3, 12.4, 12.5 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
+12.2, 12.3, 12.4, 12.5, 12.6 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
 
 ## Verlauf
 
 - 11.12.2026: Port nach ARMv7 mit ashmem (3f43226e), Abbild-Bau (dd685a08), Härtung von ashmem und 32-Bit-Eingabezeit
   (cba62afb), dann Fernbedienung, TV-Startseite `ultar-tv` und Browser mit D-Pad (6b06bcc3); danach
   Bildschirmtastatur mit dem Steuerkreuz (12.1), Uhr und Netzanzeige, Pin-Prüfung für ashmem.
+- 11.12.2026 (Vorgabe des Inhabers): eine Person ohne Sperrbildschirm; Browser direkt ohne Tor (`--direct`); Bilder
+  in der Reader-Engine, Standbild und OK-Taste für Video.

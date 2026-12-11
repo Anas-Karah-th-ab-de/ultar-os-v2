@@ -44,6 +44,8 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 rustls-rustcrypto = "0.1.0-pre.0"
 encoding_rs = "0.8"
+# Pictures of pages (engine::reader::images): decoded in pure Rust, sizes and memory bounded.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico"] }
 # Sound and video of pages (media::): the system's player.
 ultar-playback = { path = "../../platform/ultar-playback" }
 ultar-tor = { path = "../../platform/ultar-tor", optional = true }
