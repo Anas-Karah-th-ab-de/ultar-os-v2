@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
