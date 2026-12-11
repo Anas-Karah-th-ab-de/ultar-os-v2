@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 05.12.2026 · geprüft gegen `main` ddef2a80 · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026); Gerät: Messung offen (3.12)
+Stand: 11.12.2026 · geprüft gegen `main` 8d7b36cb (Spool-Reservierung: Zweig `claude/project-thread-masay7`) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -49,6 +49,15 @@ Zwei Zwischenspeicher:
    davor – wie ein Lesen, das vor dem Schreiben kam. Nach dem Ende von `write_dev` sieht jeder Leser den neuen
    Stand.
 
+**Große Dateien (`spool.rs`) reservieren nur.** Ein stückweise geschriebener Block ist bis zum Abschluss
+(`spool_finish`) nur im Speicher belegt (`Ext4::reserved`, Liste von Läufen): `alloc_blocks_mode(n, false)` sucht
+freie Bits an der Bitmap vorbei an diesen Läufen und schreibt nichts auf die Platte; `space()` zieht die Reservierung
+vom freien Platz ab. Erst `spool_inode` markiert die Läufe (`commit_runs`) und schreibt danach den Extent-Baum; ein
+Abbruch (`spool_abort`) gibt nur die Reservierung zurück. Vorher markierte jedes Stück seine Blöcke sofort: ein
+Neustart mitten im Schreiben ließ sie belegt ohne Besitzer (Gerät 11.12., HW-3 I2: 193 GiB, `e2fsck`
+„Block bitmap differences“, danach `ENOSPC`). Ein Stopp vor dem Abschluss lässt jetzt nichts auf der Platte zurück;
+eine Partition mit altem Rest braucht einmal `e2fsck -fy`.
+
 Grenzen: Schreibwege, die an `write_dev` und `rawpart` vorbei direkt `BlockDev::write` rufen, gibt es außer dem
 FAT-Weg und der Verschlüsselung (sie schreibt die Sektoren unter einer Abbildung, deren eigene Einträge `write_dev`
 schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen. Die Rechnung nimmt
@@ -64,7 +73,9 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
   „ALLES OK“, e2fsck sauber.
 - Zähler in QEMU nach `ext4test write` auf einer 700-MiB-Platte: 2694 Treffer, 684 Fehlgriffe, 678 durch Schreiben
   verworfene Einträge (`/proc/ultar/ext4`).
-- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12).
+- QEMU (TCG, 11.12.2026, Zweig `claude/project-thread-masay7`): `ext4-gross.sh` – „GROSSDATEI: ALLES OK“; Schritt 6
+  (Anhängen offen gelassen, harter Stopp) prüft jetzt `e2fsck -fn` sauber statt zu reparieren.
+- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2).
 
 ## Offen
 
@@ -73,3 +84,4 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
 ## Verlauf
 
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
+- 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).

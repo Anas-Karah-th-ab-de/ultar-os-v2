@@ -9,8 +9,10 @@
 #                          filled last block the second time)
 #   4 `verify-append`      size and content after the next start; e2fsck clean, size on disk
 #   5 `grossdatei offen`   an append that is never closed: stopped while the descriptor is open
-#   6 `verify-append`      the file is what it was; the blocks of the lost append are marked used
-#                          without an owner, which e2fsck -p gives back (nothing else is wrong)
+#   6 `verify-append`      the file is what it was, and e2fsck -fn is clean: the blocks of the lost
+#                          append were only reserved in memory, never marked used on the disk
+#                          (before 11.12.2026 they stayed taken without an owner – device report
+#                          HW-3 I2: 193 GiB lost on the Beelink after a large write and a restart)
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -39,10 +41,8 @@ step 5 "/bin/grossdatei offen /data" "GROSSDATEI: OFFEN" "append left open" "GRO
 step 6 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "the file after an append that was never closed"
 from_disk
 debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $GROWN" || { echo "FAIL  /gross changed its size through the unfinished append"; fail=1; }
-# the lost pieces are blocks without an owner: -p repairs exactly that kind and stops at anything else
-rc=0; e2fsck -fp "$D" >"$LOGS/fsck" 2>&1 || rc=$?
-[ "$rc" -le 1 ] || { echo "FAIL  e2fsck -p after the unfinished append (exit $rc)"; tail -12 "$LOGS/fsck"; fail=1; }
-e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after giving the lost blocks back"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
+# the lost pieces were never marked used on the disk: nothing to repair
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the unfinished append (blocks left taken without an owner?)"; tail -12 "$LOGS/fsck"; fail=1; }
 cat "$LOGS"/[1-6] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; read back after hard stops; an append left open changes nothing; e2fsck clean)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean)"

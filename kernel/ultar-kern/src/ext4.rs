@@ -25,6 +25,12 @@ pub struct Ext4 {
     /// Group descriptor blocks read so far (disk block, content): every inode lookup and every
     /// allocation needs one, so they are read from the disk only once.
     gd_cache: spin::Mutex<Vec<(u64, Vec<u8>)>>,
+    /// Blocks a large file being written holds in memory only (`ext4/spool.rs`): written with data,
+    /// but marked used on the disk only when the file is finished. A stop before that (restart,
+    /// power, the deadline of a laboratory run) leaves them free on the disk instead of taken
+    /// without an owner (device report HW-3 I2: 193 GiB lost that way, e2fsck "block bitmap
+    /// differences"). Runs `(first block, count)`, adjacent ones merged.
+    reserved: spin::Mutex<Vec<(u64, u64)>>,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -189,7 +195,7 @@ impl Ext4 {
         if blocks <= first {
             return None;
         }
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -704,7 +710,65 @@ impl Ext4 {
         Ok(Some(bm))
     }
 
-    fn alloc_blocks(&self, mut n: u64) -> WResult<Vec<(u64, u64)>> {
+    fn alloc_blocks(&self, n: u64) -> WResult<Vec<(u64, u64)>> {
+        self.alloc_blocks_mode(n, true)
+    }
+
+    /// Reserved runs inside blocks `start..start + len` (relative to `start`).
+    fn reserved_in(&self, start: u64, len: u64) -> Vec<(u64, u64)> {
+        let end = start + len;
+        self.reserved
+            .lock()
+            .iter()
+            .filter(|r| r.0 < end && r.0 + r.1 > start)
+            .map(|r| (r.0.max(start) - start, (r.0 + r.1).min(end) - r.0.max(start)))
+            .collect()
+    }
+
+    /// Blocks held in memory only (see [`Ext4::reserved`]).
+    fn reserved_total(&self) -> u64 {
+        self.reserved.lock().iter().map(|r| r.1).sum()
+    }
+
+    fn reserve(&self, runs: &[(u64, u64)]) {
+        let mut r = self.reserved.lock();
+        for &(start, len) in runs {
+            match r.last_mut() {
+                Some(l) if l.0 + l.1 == start => l.1 += len,
+                _ => r.push((start, len)),
+            }
+        }
+    }
+
+    /// Takes `runs` out of the reservation (any part of a reserved run; adjacent runs of the
+    /// caller were merged, so the pieces need not match).
+    fn unreserve(&self, runs: &[(u64, u64)]) {
+        let mut r = self.reserved.lock();
+        for &(start, len) in runs {
+            let end = start + len;
+            let mut kept = Vec::with_capacity(r.len() + 1);
+            for &(a, l) in r.iter() {
+                let b = a + l;
+                if b <= start || a >= end {
+                    kept.push((a, l));
+                    continue;
+                }
+                if a < start {
+                    kept.push((a, start - a));
+                }
+                if b > end {
+                    kept.push((end, b - end));
+                }
+            }
+            *r = kept;
+        }
+    }
+
+    /// `n` blocks, as contiguous as possible. `mark`: taken on the disk at once (bitmap, group,
+    /// superblock); otherwise only reserved in memory ([`Ext4::reserved`]) – the caller marks them
+    /// with [`Ext4::commit_runs`] or gives them back with [`Ext4::unreserve`]. Reserved blocks are
+    /// never handed out twice.
+    fn alloc_blocks_mode(&self, mut n: u64, mark: bool) -> WResult<Vec<(u64, u64)>> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let (bpg, first) = self.bpg_first(&sb)?;
         let wide = self.dsize >= 64;
@@ -735,12 +799,20 @@ impl Ext4 {
                 let flags = le16(&dblk, o + 18) & !2;
                 put16(&mut dblk, o + 18, flags);
             }
+            // what is free here: the bitmap without the blocks held in memory for unfinished files
+            let mut scan = bm.clone();
+            for (a, l) in self.reserved_in(first + g * bpg, bpg) {
+                for i in a..a + l {
+                    scan[(i / 8) as usize] |= 1 << (i % 8);
+                }
+            }
             let mut taken = 0u64;
             let mut i = 0u64;
             while i < bpg && n > 0 {
-                if bm[(i / 8) as usize] & (1 << (i % 8)) == 0 {
+                if scan[(i / 8) as usize] & (1 << (i % 8)) == 0 {
                     let start = i;
-                    while i < bpg && n > 0 && bm[(i / 8) as usize] & (1 << (i % 8)) == 0 && i - start < 32768 {
+                    while i < bpg && n > 0 && scan[(i / 8) as usize] & (1 << (i % 8)) == 0 && i - start < 32768 {
+                        scan[(i / 8) as usize] |= 1 << (i % 8);
                         bm[(i / 8) as usize] |= 1 << (i % 8);
                         i += 1;
                         n -= 1;
@@ -755,7 +827,7 @@ impl Ext4 {
                     i += 1;
                 }
             }
-            if taken == 0 {
+            if taken == 0 || !mark {
                 continue;
             }
             self.put_block(bmb, &bm)?;
@@ -773,6 +845,13 @@ impl Ext4 {
             }
             self.gd_csum(&sb, g, &mut dblk, o);
             self.put_block(db, &dblk)?;
+        }
+        if n > 0 && !mark {
+            return Err(NO_SPACE);
+        }
+        if !mark {
+            self.reserve(&runs);
+            return Ok(runs);
         }
         if n > 0 {
             // zurückgeben, was schon belegt wurde: the superblock counts it as taken first, so that
@@ -794,10 +873,41 @@ impl Ext4 {
     }
 
     fn free_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        self.set_runs(runs, false)
+    }
+
+    /// Marks reserved `runs` used on the disk ([`Ext4::alloc_blocks_mode`] without `mark`) and
+    /// takes them out of the reservation – the moment a large file is finished.
+    fn commit_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        let done = self.set_runs(runs, true);
+        self.unreserve(runs);
+        done
+    }
+
+    /// Sets (`used`) or clears the bits of blocks `b..end` that lie in group `g` (groups of `bpg`
+    /// blocks from block `first`) in its bitmap `bm`; the next block and the bits that changed.
+    fn flip_bits(bm: &mut [u8], mut b: u64, end: u64, (first, bpg, g): (u64, u64, u64), used: bool) -> (u64, u64) {
+        let mut changed = 0;
+        while b < end && (b - first) / bpg == g {
+            let i = (b - first) % bpg;
+            let (byte, bit) = ((i / 8) as usize, 1u8 << (i % 8));
+            if (bm[byte] & bit != 0) != used {
+                bm[byte] ^= bit;
+                changed += 1;
+            }
+            b += 1;
+        }
+        (b, changed)
+    }
+
+    /// Clears (`used` false: frees) or sets (`used` true) the bits of `runs` in the block bitmaps,
+    /// with the free counts of the groups and the superblock.
+    fn set_runs(&self, runs: &[(u64, u64)], used: bool) -> WResult<()> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let (bpg, first) = self.bpg_first(&sb)?;
         let wide = self.dsize >= 64;
         let mut freed = 0u64;
+        let mut taken_all = 0u64;
         for &(start, len) in runs {
             // runs come from extent trees on the disk: only blocks of the file system are freed
             let mut b = start.max(first);
@@ -806,18 +916,22 @@ impl Ext4 {
                 let g = (b - first) / bpg;
                 let (db, o, mut dblk) = self.gd(g)?;
                 let bmb = Self::gd_field(&dblk, o, 0, 0x20, wide, 32);
-                let mut bm = self.block(bmb)?;
-                let mut k = 0;
-                while b < end && (b - first) / bpg == g {
-                    let i = (b - first) % bpg;
-                    if bm[(i / 8) as usize] & (1 << (i % 8)) != 0 {
-                        bm[(i / 8) as usize] &= !(1 << (i % 8));
-                        k += 1;
-                    }
-                    b += 1;
-                }
+                // a reserved block may lie in a group whose bitmap was never written (BLOCK_UNINIT)
+                let uninit = used && le16(&dblk, o + 18) & 2 != 0;
+                let mut bm = if uninit {
+                    let Some(bm) = self.init_block_bitmap(&sb, g)? else { return Err(READ_FAILED) };
+                    let flags = le16(&dblk, o + 18) & !2;
+                    put16(&mut dblk, o + 18, flags);
+                    bm
+                } else {
+                    self.block(bmb)?
+                };
+                let (next, n) = Self::flip_bits(&mut bm, b, end, (first, bpg, g), used);
+                b = next;
+                let (k, t) = if used { (0, n) } else { (n, 0) };
                 self.put_block(bmb, &bm)?;
-                let nf = Self::gd_field(&dblk, o, 12, 0x2C, wide, 16) + k;
+                let nf = (Self::gd_field(&dblk, o, 12, 0x2C, wide, 16) + k).saturating_sub(t);
+                taken_all += t;
                 put16(&mut dblk, o + 12, nf & 0xffff);
                 if wide {
                     put16(&mut dblk, o + 0x2C, nf >> 16);
@@ -834,7 +948,7 @@ impl Ext4 {
                 freed += k;
             }
         }
-        let fb = (le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed;
+        let fb = ((le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed).saturating_sub(taken_all);
         put32(&mut sb, 12, fb);
         put32(&mut sb, 0x158, fb >> 32);
         self.write_sb(&mut sb).ok_or("Schreibfehler")?;
@@ -1125,8 +1239,14 @@ impl Ext4 {
 
     /// Writes `data` into freshly allocated blocks; returns the runs.
     fn write_runs(&self, data: &[u8]) -> WResult<Vec<(u64, u64)>> {
+        self.write_runs_mode(data, true)
+    }
+
+    /// [`Ext4::write_runs`]; `mark` false: the blocks are only reserved in memory (a large file
+    /// being written, see [`Ext4::reserved`]).
+    fn write_runs_mode(&self, data: &[u8], mark: bool) -> WResult<Vec<(u64, u64)>> {
         let nb = (data.len() as u64).div_ceil(self.bs);
-        let runs = if nb > 0 { self.alloc_blocks(nb)? } else { Vec::new() };
+        let runs = if nb > 0 { self.alloc_blocks_mode(nb, mark)? } else { Vec::new() };
         let mut logical = 0u64;
         for &(start, len) in &runs {
             let s = (logical * self.bs) as usize;
@@ -1134,7 +1254,11 @@ impl Ext4 {
             let mut chunk = data[s.min(data.len())..e.min(data.len())].to_vec();
             chunk.resize((len * self.bs) as usize, 0);
             if let Err(e) = self.put_block_n(start, &chunk) {
-                let _ = self.free_runs(&runs);
+                if mark {
+                    let _ = self.free_runs(&runs);
+                } else {
+                    self.unreserve(&runs);
+                }
                 return Err(e);
             }
             logical += len;
@@ -1238,7 +1362,8 @@ impl Ext4 {
         let hi = |o: usize| if wide { le32(&sb, o) << 32 } else { 0 };
         let blocks = le32(&sb, 4) | hi(0x150);
         let reserved = le32(&sb, 8) | hi(0x154);
-        let free = le32(&sb, 12) | hi(0x158);
+        // blocks of unfinished large files are free on the disk but not to be had
+        let free = (le32(&sb, 12) | hi(0x158)).saturating_sub(self.reserved_total());
         Some((self.bs, blocks, free, free.saturating_sub(reserved), le32(&sb, 0), le32(&sb, 16)))
     }
 

@@ -158,6 +158,8 @@ struct MemState {
     files: BTreeMap<String, Vec<u8>>,
     capacity: u64,
     fail_everything: bool,
+    /// Writes wait in the file handle until `sync` (or the close) stores them.
+    buffered: bool,
     writes: u64,
     syncs: u64,
     high_water: u64,
@@ -204,6 +206,13 @@ impl MemStorage {
         self.lock().fail_everything = broken;
     }
 
+    /// Writes of files opened from now on wait in the handle until a sync or the close stores
+    /// them, and only that step meets a full disk – as on Ultar, whose kernel keeps a written
+    /// file in the descriptor until it is stored.
+    pub fn set_buffered(&self, buffered: bool) {
+        self.lock().buffered = buffered;
+    }
+
     /// Bytes in use.
     pub fn used(&self) -> u64 {
         self.lock().used()
@@ -238,11 +247,43 @@ impl MemStorage {
 struct MemFile {
     state: Arc<Mutex<MemState>>,
     name: String,
+    /// Written, not stored yet (buffered disks only).
+    pending: Option<Vec<u8>>,
 }
 
 impl MemFile {
+    fn new(state: Arc<Mutex<MemState>>, name: &str, buffered: bool) -> Self {
+        Self {
+            state,
+            name: name.to_owned(),
+            pending: buffered.then(Vec::new),
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, MemState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stores what waits in the handle, whole or not at all.
+    fn store(&mut self) -> io::Result<()> {
+        let Some(pending) = self.pending.as_mut().filter(|p| !p.is_empty()) else {
+            return Ok(());
+        };
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.capacity.saturating_sub(state.used()) < pending.len() as u64 {
+            return Err(full());
+        }
+        let file = state.files.get_mut(&self.name).ok_or_else(broken)?;
+        file.append(pending);
+        state.high_water = state.high_water.max(state.used());
+        Ok(())
+    }
+}
+
+impl Drop for MemFile {
+    fn drop(&mut self) {
+        // the close stores once more; what does not fit is lost
+        let _ = self.store();
     }
 }
 
@@ -252,6 +293,15 @@ fn broken() -> io::Error {
 
 impl SegmentFile for MemFile {
     fn append(&mut self, data: &[u8]) -> io::Result<()> {
+        if let Some(pending) = self.pending.as_mut() {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.fail_everything {
+                return Err(broken());
+            }
+            state.writes += 1;
+            pending.extend_from_slice(data);
+            return Ok(());
+        }
         let mut state = self.lock();
         if state.fail_everything {
             return Err(broken());
@@ -270,22 +320,29 @@ impl SegmentFile for MemFile {
     }
 
     fn truncate(&mut self, len: u64) -> io::Result<()> {
-        let mut state = self.lock();
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.fail_everything {
             return Err(broken());
         }
         let name = self.name.clone();
         let file = state.files.get_mut(&name).ok_or_else(broken)?;
-        file.truncate(usize::try_from(len).unwrap_or(usize::MAX));
+        let len = usize::try_from(len).unwrap_or(usize::MAX);
+        if let Some(pending) = self.pending.as_mut() {
+            pending.truncate(len.saturating_sub(file.len()));
+        }
+        file.truncate(len);
         Ok(())
     }
 
     fn sync(&mut self) -> io::Result<()> {
-        let mut state = self.lock();
-        if state.fail_everything {
+        if self.lock().fail_everything {
             return Err(broken());
         }
-        state.syncs += 1;
+        self.store()?;
+        if let Some(pending) = self.pending.as_mut() {
+            pending.clear();
+        }
+        self.lock().syncs += 1;
         Ok(())
     }
 }
@@ -312,10 +369,11 @@ impl Storage for MemStorage {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         state.files.insert(name.to_owned(), Vec::new());
-        Ok(Box::new(MemFile {
-            state: self.state.clone(),
-            name: name.to_owned(),
-        }))
+        Ok(Box::new(MemFile::new(
+            self.state.clone(),
+            name,
+            state.buffered,
+        )))
     }
 
     fn open_append(&mut self, name: &str) -> io::Result<Box<dyn SegmentFile>> {
@@ -323,10 +381,11 @@ impl Storage for MemStorage {
         if state.fail_everything || !state.files.contains_key(name) {
             return Err(io::ErrorKind::NotFound.into());
         }
-        Ok(Box::new(MemFile {
-            state: self.state.clone(),
-            name: name.to_owned(),
-        }))
+        Ok(Box::new(MemFile::new(
+            self.state.clone(),
+            name,
+            state.buffered,
+        )))
     }
 
     fn read(&self, name: &str, max: u64) -> io::Result<Vec<u8>> {

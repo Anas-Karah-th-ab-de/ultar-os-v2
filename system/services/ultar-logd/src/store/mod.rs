@@ -32,8 +32,15 @@
 //! and stay in memory only. Every [`StoreConfig::retry_every`] records the
 //! store tries again, in a **new segment** whose header declares the gap.
 //! Nothing here ever waits for the disk to recover.
+//!
+//! A kernel may also take every write and fail only the sync (Ultar keeps a
+//! written file in the descriptor until it is stored, and a full disk shows
+//! at `fsync`). When the active segment is closed after such a sync, what it
+//! holds is read back from the disk: the next segment continues the last
+//! record **on the disk**, and its first position declares the records that
+//! never got there – a declared gap instead of a broken chain (HW-3 G8).
 
-use crate::chain::{Chain, Link, GENESIS};
+use crate::chain::{links_equal, Chain, Link, GENESIS};
 use crate::record::Stored;
 use crate::segment::{encode_frame, scan, seed, segment_name, Damage, Header, Scan, HEADER_LEN};
 use crate::storage::{SegmentFile, Storage};
@@ -262,7 +269,11 @@ impl SegmentStore {
     /// the total must hold even then.
     fn rotate(&mut self, seq: u64, now_ms: u64) -> std::io::Result<()> {
         self.sync();
+        // closing the file is the kernel's last chance to store what the sync could not
         self.active = None;
+        if self.unsynced > 0 {
+            self.settle_from_disk();
+        }
         while self.disk_bytes() + self.config.segment_bytes > self.config.total_bytes {
             let keep = self.select_carry(now_ms);
             if !self.remove_oldest() {
@@ -404,6 +415,35 @@ impl SegmentStore {
             self.unsynced_since_ms = 0;
             let _ = self.write_head();
         }
+    }
+
+    /// The newest segment was closed with records that no sync stored: the chain goes on from
+    /// the last record the disk holds (see the module documentation). An unreadable file leaves
+    /// the state as it is (the next segment then shows as a break: nothing is hidden).
+    fn settle_from_disk(&mut self) {
+        self.unsynced = 0;
+        self.unsynced_since_ms = 0;
+        let limit = self.config.segment_bytes.saturating_add(4096);
+        let Some(meta) = self.segments.back_mut() else {
+            return;
+        };
+        let Ok(data) = self.storage.read(&meta.name, limit) else {
+            return;
+        };
+        let found = scan(&self.chain, &data);
+        if found.header.is_none() {
+            return;
+        }
+        let on_disk = found
+            .last_seq()
+            .unwrap_or_else(|| meta.base_seq.wrapping_sub(1));
+        if on_disk == self.written_seq && links_equal(&found.last_link, &self.last_link) {
+            return;
+        }
+        meta.bytes = data.len() as u64;
+        self.stats.not_persisted += self.written_seq.saturating_sub(on_disk);
+        self.written_seq = on_disk;
+        self.last_link = found.last_link;
     }
 
     /// Link of the newest record written to a segment.

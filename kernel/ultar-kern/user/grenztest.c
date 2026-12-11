@@ -157,10 +157,17 @@ long group_mem(const char *group) {
 }
 
 int settled(long base) {
-    long end = now_ms() + 3000;
+    /* 3 s, and 1 s more per GiB still charged: the tmpfs attack leaves up to 8 GiB on a machine with
+     * much memory, freeing them takes longer than in a small test machine (HW-3 E3) */
+    long t0 = now_ms(), charged = group_mem("/cells") - base;
+    long wait = 3000 + (charged > 0 ? charged >> 30 : 0) * 1000;
+    long end = t0 + (wait > 60000 ? 60000 : wait);
     for (;;) {
         long cells = group_mem("/cells"), left = keyed_num("/proc/ultar/gruppen", "reste");
-        if (cells == base && left == 0) return 1;
+        if (cells == base && left == 0) {
+            if (now_ms() - t0 > 1000) say("       (frei nach %ld ms, %ld MiB waren noch belegt)\n", now_ms() - t0, charged >> 20);
+            return 1;
+        }
         if (now_ms() > end) {
             say("       (cells: %ld statt %ld Bytes, entfernte Gruppen mit Rest: %ld)\n", cells, base, left);
             /* which count holds each of them (OFFEN-PLAN 3.24) */

@@ -50,8 +50,21 @@ pub(super) struct DataPath {
     pub(super) pn: PnTrack,
     /// Verworfene Rahmen mit alter Paketnummer (paarweise und Gruppe).
     replays: u32,
+    /// Dieselben, nach Art (HW-3 K5: „replayed 431“ ohne Hinweis auf die Ursache).
+    replay_kinds: ReplayKinds,
     /// Datenrahmen des Zugangspunkts, die weitergingen oder fehlten (für die Fehlersuche am Gerät).
     pub(super) rx_count: RxCount,
+}
+
+/// Verworfene Paketnummern nach Art: an eine Gruppe, mit unbekanntem Gruppenschlüssel, gleich der
+/// zuletzt genommenen (ein wiederholter Rahmen oder ein A-MSDU-Teilrahmen ohne Vorgänger), mit
+/// gesetztem Retry-Bit (der Zugangspunkt sandte ihn erneut). Ein Rahmen kann in mehreren zählen.
+#[derive(Default)]
+struct ReplayKinds {
+    group: u32,
+    unknown_key: u32,
+    equal: u32,
+    retry: u32,
 }
 
 /// Empfangene Datenrahmen des Zugangspunkts: an uns allein, an eine Gruppe (Rundruf, ARP-Fragen
@@ -254,15 +267,32 @@ impl Wlan {
     pub(super) fn rx_fresh(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let Some((key, pn)) = m.ccmp else { return true };
         let Some(place) = guard::place(m.header) else { return false };
-        let ok = if m.header.get(4).is_some_and(|b| b & 1 != 0) {
+        let group = m.header.get(4).is_some_and(|b| b & 1 != 0);
+        let (ok, known, last) = if group {
             let keys = self.ap.as_mut().map(|a| &mut a.group_keys);
             let track = keys.and_then(|k| k.iter_mut().find(|k| k.idx == key)).and_then(|k| k.ccmp.as_mut());
-            track.is_some_and(|t| t.admit(place, pn, false))
+            let last = track.as_ref().and_then(|t| t.last(place));
+            (track.is_some_and(|t| t.admit(place, pn, false)), last.is_some(), last)
         } else {
-            self.dp.pn.admit(place, pn, same_pn)
+            let last = self.dp.pn.last(place);
+            (self.dp.pn.admit(place, pn, same_pn), true, last)
         };
         if !ok {
-            self.dp.replays = self.dp.replays.saturating_add(1);
+            let (dp, inc) = (&mut self.dp, |n: &mut u32| *n = n.saturating_add(1));
+            inc(&mut dp.replays);
+            let k = &mut dp.replay_kinds;
+            if group {
+                inc(&mut k.group);
+            }
+            if !known {
+                inc(&mut k.unknown_key);
+            }
+            if last == Some(pn) {
+                inc(&mut k.equal);
+            }
+            if m.header.get(1).is_some_and(|b| b & 0x08 != 0) {
+                inc(&mut k.retry);
+            }
         }
         ok
     }
@@ -291,7 +321,7 @@ impl Wlan {
     pub(super) fn ba_text(&self) -> alloc::string::String {
         let (d, dp) = (&self.data_q, &self.dp);
         let mut t = format!(
-            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {}\nrx data unicast {} group {} arp {}, not decrypted {}\n",
+            "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {} (group {} unknown key {} equal {} retry {})\nrx data unicast {} group {} arp {}, not decrypted {}\n",
             d.done_single,
             d.done_ba,
             dp.tx_failed,
@@ -304,6 +334,10 @@ impl Wlan {
             dp.ended,
             dp.repeats.dropped,
             dp.replays,
+            dp.replay_kinds.group,
+            dp.replay_kinds.unknown_key,
+            dp.replay_kinds.equal,
+            dp.replay_kinds.retry,
             dp.rx_count.unicast,
             dp.rx_count.group,
             dp.rx_count.arp,

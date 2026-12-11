@@ -16,7 +16,10 @@ pub fn record(s: &str) {
     unsafe {
         TOTAL += s.len() as u64;
         for &b in s.as_bytes() {
-            BUF[POS] = b;
+            // a NUL from a device or firmware string (names padded with zeros) ended every C reader of
+            // `/proc/ultar/protokoll` there: the rest of the log was invisible to it (HW-3 E2). NUL is
+            // never part of a longer UTF-8 sequence, so the replacement keeps the text valid.
+            BUF[POS] = if b == 0 { b'?' } else { b };
             POS += 1;
             if POS == N {
                 POS = 0;

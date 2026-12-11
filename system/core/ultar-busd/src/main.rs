@@ -39,7 +39,7 @@
 //! show after binding is reported as `bus.identity.unenforced` (warning).
 //!
 //! Self-limits (see `ultar_service::harden`): no core dumps, no address
-//! space limit (memory is bounded by the group), 1024 descriptors, 1024
+//! space limit (memory is bounded by the group), 4096 descriptors, 1024
 //! threads, umask 077, no kernel rights, and no root unless `--allow-root`
 //! says so.
 
