@@ -10053,6 +10053,7 @@ name = "ultar-tv"
 version = "0.9.5"
 dependencies = [
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-i18n",
  "ultar-service",
  "ultar-shell-host",

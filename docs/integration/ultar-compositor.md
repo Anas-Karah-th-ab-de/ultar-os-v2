@@ -34,7 +34,8 @@ crates, the wiring and the protocol additions made after the design.
    --app-rights-owner 805`. The desktop session starts locked (not on the installation medium). Checked by
    `ultar-init`'s `tests/shipped_services.rs`. Further options: `--headless WxH` runs without
    hardware, `--inline` forces the inline transport, `--lang ar|en|de`, `--light`, `--no-cursor`,
-   `--kms PATH`, `--fb PATH`, `--allow-root` (development only).
+   `--kms PATH`, `--fb PATH`, `--allow-root` (development only), `--dpad` (TV box: while the on-screen keyboard
+   is shown, the arrow keys and Enter go to it instead of the text field; docs/integration/tv-box-rk3128.md).
 2. Rights file `rootfs/etc/ultar/compositor-rights.toml` (`uid = "names"`; root and `u32::MAX` are refused, a uid
    twice is refused). Shipped: 814 `ui.lock-screen`; 815 `ui.system-dialog, ui.call-screen`; 816 `ui.shell`;
    839 `ui.input-method`; 817 `ui.output-config`; 825 and 843 `ui.capture`; 833 `ui.clipboard-bridge`. Rights of

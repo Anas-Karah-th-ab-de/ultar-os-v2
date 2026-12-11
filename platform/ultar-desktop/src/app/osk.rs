@@ -6,6 +6,7 @@
 
 use super::{AppError, Options};
 use crate::host::{Host, HostEvent};
+use crate::osk::dpad::Dir;
 use crate::osk::{view, Keyboard, OskSettings, Out, Special, FOLLOWED};
 use crate::view::{Look, Target};
 use std::time::Duration;
@@ -14,7 +15,7 @@ use ultar_bus::messages::settings::{Changed, Get};
 use ultar_bus::{Client, ClientOptions, TypedSubscription};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Event, ImeKey, Request, Role, SurfaceId};
-use ultar_ui::event::ActionKind;
+use ultar_ui::event::{ActionKind, Event as UiEvent, Key};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
 
@@ -47,9 +48,13 @@ impl std::fmt::Debug for OskApp {
 }
 
 impl OskApp {
-    /// Connects to the compositor and the bus and reads the settings.
-    pub fn start(options: &Options) -> Result<OskApp, AppError> {
-        let host = Host::connect(&options.compositor, APP_ID)?;
+    /// Connects to the compositor and the bus and reads the settings; `dpad` for a TV remote
+    /// (the D-pad moves over the keys, [`Keyboard::dpad`]).
+    pub fn start(options: &Options, dpad: bool) -> Result<OskApp, AppError> {
+        let mut host = Host::connect(&options.compositor, APP_ID)?;
+        if dpad {
+            host.key_filter = Some(dpad_key);
+        }
         let client = options
             .bus
             .as_deref()
@@ -72,9 +77,11 @@ impl OskApp {
         if let Some(c) = &client {
             super::look_follow::read(c, &mut look);
         }
+        let mut keyboard = Keyboard::new(settings);
+        keyboard.dpad = dpad;
         Ok(OskApp {
             host,
-            keyboard: Keyboard::new(settings),
+            keyboard,
             look,
             surface: None,
             size: FIRST_SIZE,
@@ -128,6 +135,25 @@ impl OskApp {
             }
             HostEvent::Resized(_, size) => {
                 self.size = size;
+                self.dirty = true;
+            }
+            HostEvent::Key(_, key, _) => {
+                let dir = match key {
+                    Key::ArrowUp => Some(Dir::Up),
+                    Key::ArrowDown => Some(Dir::Down),
+                    Key::ArrowLeft => Some(Dir::Left), // physical
+                    Key::ArrowRight => Some(Dir::Right), // physical
+                    _ => None,
+                };
+                let out = match dir {
+                    Some(dir) => {
+                        self.keyboard.step(dir);
+                        Vec::new()
+                    }
+                    None if key == Key::Enter => self.keyboard.press_cursor(),
+                    None => Vec::new(),
+                };
+                self.send(&out)?;
                 self.dirty = true;
             }
             HostEvent::Action(id, action) if action.kind == ActionKind::Activated => {
@@ -200,8 +226,20 @@ impl OskApp {
     }
 }
 
-/// Runs the keyboard.
-pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
-    let mut app = OskApp::start(options)?;
+/// The keys of a remote's D-pad the keyboard handles itself (the compositor sends them here
+/// with `--dpad` only while the panel is shown).
+fn dpad_key(event: &UiEvent) -> bool {
+    matches!(
+        event,
+        UiEvent::Key {
+            key: Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Enter, // physical
+            ..
+        }
+    )
+}
+
+/// Runs the keyboard (`dpad`: on a TV remote).
+pub fn run(options: &Options, dpad: bool, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
+    let mut app = OskApp::start(options, dpad)?;
     app.run(stop)
 }

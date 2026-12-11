@@ -252,8 +252,9 @@ impl SealedMapping {
         if crate::ashmem::size(&fd) != Some(size) {
             return Err(GfxError::NotSealed);
         }
-        // Pages the app never wrote would be allocated (and charged) here on the first read.
-        if !crate::ashmem::allocated(&fd, size) {
+        // Pages the app never wrote would be allocated (and charged) here on the first read;
+        // an unpinned part may be dropped by the kernel at any time.
+        if !crate::ashmem::allocated(&fd, size) || !crate::ashmem::pinned(&fd) {
             return Err(GfxError::Sparse);
         }
         Ok(mapping)

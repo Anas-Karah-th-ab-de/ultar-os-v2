@@ -131,6 +131,9 @@ pub struct Config {
     /// A window dragged to an edge of the screen docks there (`windows.edge_snap`,
     /// `Request::ConfigureWindows`).
     pub edge_snap: bool,
+    /// A TV remote is the keyboard (`--dpad`): while the on-screen keyboard is shown, the
+    /// arrow keys and OK move over its keys instead of reaching the text field.
+    pub dpad: bool,
 }
 
 impl Default for Config {
@@ -145,6 +148,7 @@ impl Default for Config {
             cursor: true,
             start_locked: false,
             edge_snap: true,
+            dpad: false,
         }
     }
 }

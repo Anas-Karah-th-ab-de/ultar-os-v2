@@ -19,6 +19,7 @@ path = "src/bin/ultar-tv.rs"
 ultar-ui = { path = "../ultar-ui", default-features = false }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-hal-linux = { path = "../../system/hal/ultar-hal-linux" }
 ultar-surface = { path = "../ultar-surface" }
 ultar-shell-host = { path = "../ultar-shell-host" }
 ultar-service = { path = "../../system/core/ultar-service" }

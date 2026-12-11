@@ -33,6 +33,8 @@ struct Args {
     lang: Option<Lang>,
     light: bool,
     no_cursor: bool,
+    /// `--dpad`: a TV remote is the keyboard (Config::dpad).
+    dpad: bool,
     allow_root: bool,
     seat: SeatPolicy,
     seat_state: Option<PathBuf>,
@@ -86,6 +88,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Option<Args> {
             "--lang" => args.lang = Some(Lang::parse(&it.next()?)?),
             "--light" => args.light = true,
             "--no-cursor" => args.no_cursor = true,
+            "--dpad" => args.dpad = true,
             "--allow-root" => args.allow_root = true,
             "--seat-group" => args.seat.group = Some(it.next()?.parse().ok()?),
             "--allow-virtual-input" => args.seat.virtual_allowed.push(it.next()?),
@@ -146,6 +149,7 @@ fn config(args: &Args, lang: Lang) -> Result<Config, MsgKey> {
         lang,
         inline_only: args.inline,
         cursor: !args.no_cursor,
+        dpad: args.dpad,
         start_locked: starts_locked(&args.start_locked_in, &boot_profile()),
         ..Config::default()
     };

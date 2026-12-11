@@ -8,10 +8,12 @@
 //! front (it is Escape there).
 
 use crate::model::{tiles_for, Dir, Home};
+use crate::status::{self, Status};
 use crate::view;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher;
+use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_shell_host::{Host, HostEvent};
@@ -105,6 +107,20 @@ impl Launcher {
             .unwrap_or_default()
     }
 
+    /// The time zone setting; the system's default zone when the settings do not answer.
+    fn zone(&self) -> String {
+        let reply = self.bus.call(
+            &Get {
+                key: status::ZONE.into(),
+            },
+            CALL,
+        );
+        match reply.ok().and_then(|r| r.value) {
+            Some(SettingValue::Text(zone)) => zone,
+            _ => ultar_i18n::tz::DEFAULT.to_owned(),
+        }
+    }
+
     /// Starts `app` (a running one comes to the front instead).
     fn start(&self, app: &str) -> Result<(), String> {
         let start = launcher::Start {
@@ -131,6 +147,9 @@ struct Shell {
     windows: Vec<ShellWindow>,
     rtl: bool,
     listed: Instant,
+    /// The time zone (read with the apps, every [`REFRESH`]).
+    zone: String,
+    status: Status,
 }
 
 impl Shell {
@@ -175,6 +194,8 @@ impl Shell {
             windows: Vec::new(),
             rtl: o.lang.direction().is_rtl(),
             listed: Instant::now(),
+            zone: ultar_i18n::tz::DEFAULT.to_owned(),
+            status: Status::default(),
         };
         shell.refresh_apps();
         Ok(shell)
@@ -183,6 +204,9 @@ impl Shell {
     /// Reads the installed apps again and shows them.
     fn refresh_apps(&mut self) {
         self.listed = Instant::now();
+        if let Some(zone) = self.launcher.as_ref().map(Launcher::zone) {
+            self.zone = zone;
+        }
         let listed = self
             .launcher
             .as_ref()
@@ -195,13 +219,22 @@ impl Shell {
         }
     }
 
-    /// Builds the home screen again (new size, new apps).
+    /// The time or the network changed: the corner is shown again.
+    fn refresh_status(&mut self) {
+        let now = Status::read(&self.zone, std::path::Path::new("/"));
+        if now != self.status {
+            self.status = now;
+            self.rebuild();
+        }
+    }
+
+    /// Builds the home screen again (new size, new apps, new status).
     fn rebuild(&mut self) {
         let Some(ui) = self.host.view_mut(self.surface) else {
             return;
         };
         self.home.columns = view::columns(ui.size().w);
-        self.nodes = view::build(ui, &self.home).unwrap_or_default();
+        self.nodes = view::build(ui, &self.home, &self.status).unwrap_or_default();
     }
 
     /// Moves the focus on the grid.
@@ -278,6 +311,7 @@ pub fn run(o: &Options, stop: &dyn Fn() -> bool) -> Result<(), String> {
         if shell.listed.elapsed() >= REFRESH {
             shell.refresh_apps();
         }
+        shell.refresh_status();
     }
     Ok(())
 }

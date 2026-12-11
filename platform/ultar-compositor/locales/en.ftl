@@ -6,7 +6,7 @@ compositor.origin.linux = Linux
 compositor.origin.helper = Helper
 
 # ultar-compositor – English: operator lines
-compositor.usage = usage: ultar-compositor --socket PATH [--headless WxH] [--kms PATH] [--fb PATH] [--rights FILE] [--inline] [--lang TAG] [--light] [--no-cursor] [--seat-group GID] [--allow-virtual-input NAME] [--seat-state PATH] [--app-rights FILE --app-uids FIRST-LAST --app-rights-owner UID]
+compositor.usage = usage: ultar-compositor --socket PATH [--headless WxH] [--kms PATH] [--fb PATH] [--rights FILE] [--inline] [--lang TAG] [--light] [--no-cursor] [--dpad] [--seat-group GID] [--allow-virtual-input NAME] [--seat-state PATH] [--app-rights FILE --app-uids FIRST-LAST --app-rights-owner UID]
 compositor.listening = listening on {path}
 compositor.bad_arguments = invalid arguments
 compositor.no_display = no display

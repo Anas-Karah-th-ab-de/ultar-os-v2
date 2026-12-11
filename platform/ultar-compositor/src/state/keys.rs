@@ -8,6 +8,9 @@ use crate::keymap::{self, Output as KeyOutput};
 use ultar_hal::KeyState;
 use ultar_surface::proto::{Event, Modifiers, SwitchShortcut};
 
+/// Up, Down, Left, Right and Enter (OK of a remote).
+const DPAD_KEYS: [u16; 5] = [103, 108, 105, 106, 28];
+
 impl State {
     pub(super) fn key(&mut self, code: u16, state: KeyState) {
         // The compose key takes the key (and its sequence) before anything else.
@@ -36,7 +39,7 @@ impl State {
         // Repeats and the release go where the press went (focus changes
         // and the lock do not split a key between two surfaces).
         let target = match state {
-            KeyState::Pressed => self.text_target(),
+            KeyState::Pressed => self.dpad_panel(code).or_else(|| self.text_target()),
             KeyState::Repeated => self.session.pressed.get(&code).copied(),
             KeyState::Released => self.session.pressed.remove(&code),
         };
@@ -66,6 +69,15 @@ impl State {
             KeyState::Repeated => 2,
         };
         self.deliver_key(key, code, state_code, modifiers, (output, serial));
+    }
+
+    /// With a TV remote (`Config::dpad`) the D-pad and OK go to a shown on-screen keyboard,
+    /// which moves over its keys and types the chosen one; Back still reaches the app.
+    fn dpad_panel(&self, code: u16) -> Option<SurfaceKey> {
+        if !self.config.dpad || !DPAD_KEYS.contains(&code) {
+            return None;
+        }
+        self.input_panel()
     }
 
     /// The modifiers in effect for a key: physical holding plus sticky keys (a latched

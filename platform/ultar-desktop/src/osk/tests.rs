@@ -126,3 +126,57 @@ fn the_language_list_comes_from_the_input_languages() {
     k.setting(LANGUAGES, &SettingValue::List(list(&["de"])));
     assert_eq!(k.lang, Lang::De, "the shown language left the list");
 }
+
+#[test]
+fn on_a_remote_the_keyboard_shows_for_every_field_and_ok_types_the_key_under_the_cursor() {
+    let mut k = Keyboard {
+        dpad: true,
+        hardware: true,
+        ..Keyboard::default()
+    };
+    k.ime_state(true, Purpose::Text.code());
+    assert!(k.visible(), "the remote counts as a hardware keyboard");
+    assert!(k.setting(MODE, &SettingValue::Text("never".into())));
+    assert!(!k.visible(), "never still means never");
+    assert!(k.setting(MODE, &SettingValue::Text("automatic".into())));
+    // Arabic runs from the right: Left on the remote goes to the second key of the row.
+    let rows = k.rows();
+    assert_eq!(k.cursor, (0, 0));
+    k.step(dpad::Dir::Left);
+    assert_eq!(k.cursor, (0, 1));
+    let want = rows[0].keys[1].text().unwrap().to_owned();
+    assert_eq!(k.press_cursor(), vec![Out::Commit(want)]);
+    // down to the last row and back: the cursor stays on the rows
+    for _ in 0..rows.len() + 2 {
+        k.step(dpad::Dir::Down);
+    }
+    assert_eq!(k.cursor.0, rows.len() - 1);
+    // a page with fewer keys keeps the cursor on it
+    k.cursor = (0, 99);
+    k.press(&Act::ToSymbols);
+    let (r, i) = dpad::clamp(&k.rows(), k.cursor);
+    assert!(k.rows()[r].keys.get(i).is_some());
+    // a new field starts at the first key
+    k.ime_state(false, 0);
+    k.ime_state(true, Purpose::Text.code());
+    assert_eq!(k.cursor, (0, 0));
+}
+
+#[test]
+fn on_a_remote_the_key_under_the_cursor_has_the_focus_ring() {
+    let tr = crate::i18n::translator(ultar_i18n::Lang::En).unwrap();
+    let mut k = Keyboard {
+        dpad: true,
+        ..Keyboard::default()
+    };
+    k.ime_state(true, 0);
+    k.cursor = (1, 2);
+    let look = crate::view::Look::new(ultar_i18n::Lang::En, ultar_ui::tokens::ThemeKind::Dark);
+    let v = view::build(&k, look, ultar_ui::geom::Size::new(800.0, 320.0), &tr).unwrap();
+    let want = v.node(&crate::view::Target::OskKey(1, 2));
+    assert!(want.is_some());
+    assert_eq!(v.ui.focused(), want);
+    k.dpad = false;
+    let v = view::build(&k, look, ultar_ui::geom::Size::new(800.0, 320.0), &tr).unwrap();
+    assert_eq!(v.ui.focused(), None, "no ring without a remote");
+}

@@ -15,9 +15,13 @@
 //!   a hole (`SEEK_HOLE`, which ashmem passes on to its shmem file), so the pages stay charged
 //!   to the app.
 //!
-//! Left open (documented in docs/integration/tv-box-rk3128.md): the app can still unpin its
-//! pages (`ASHMEM_UNPIN`); under memory pressure the kernel drops them, and the compositor's
-//! next read allocates zero pages on its own side. Bounded by the buffer size limit.
+//! - Purging: the compositor refuses a region with an unpinned part (`ASHMEM_GET_PIN_STATUS`),
+//!   which the kernel may drop under memory pressure.
+//!
+//! Left open (docs/integration/tv-box-rk3128.md): the app can still unpin its pages after the
+//! compositor took the region; under memory pressure the kernel drops them, and the
+//! compositor reads zeros there (wrong content of that app's own window, no fault: the size
+//! stays). Bounded by the buffer size limit.
 
 use rustix::fs::{
     fstat, memfd_create, open, seek, stat, FileType, MemfdFlags, Mode, OFlags, SeekFrom,
@@ -34,6 +38,9 @@ const SET_SIZE: Opcode = opcode::write::<usize>(ASHMEM, 3);
 const GET_SIZE: Opcode = opcode::none(ASHMEM, 4);
 const SET_PROT_MASK: Opcode = opcode::write::<std::ffi::c_ulong>(ASHMEM, 5);
 const GET_PROT_MASK: Opcode = opcode::none(ASHMEM, 6);
+const GET_PIN_STATUS: Opcode = opcode::none(ASHMEM, 9);
+/// `ASHMEM_IS_PINNED`, the answer of `GET_PIN_STATUS` for a range without an unpinned part.
+const IS_PINNED: IoctlOutput = 1;
 
 /// `PROT_READ` as the kernel counts it.
 const PROT_READ: usize = 1;
@@ -75,6 +82,33 @@ unsafe impl Ioctl for Name {
     // SAFETY: an `unsafe fn` of the trait; the call writes nothing back.
     unsafe fn output_from_ptr(_: IoctlOutput, _: *mut c_void) -> rustix::io::Result<()> {
         Ok(())
+    }
+}
+
+/// `struct ashmem_pin` of `ASHMEM_GET_PIN_STATUS`: offset and length (0: to the end).
+#[repr(C)]
+struct Pin {
+    offset: u32,
+    len: u32,
+}
+
+/// `ASHMEM_GET_PIN_STATUS` for a range.
+struct PinStatus(Pin);
+
+// SAFETY: the kernel reads one `struct ashmem_pin` (two u32) from the pointer and writes
+// nothing back; the answer is the return value.
+unsafe impl Ioctl for PinStatus {
+    type Output = IoctlOutput;
+    const IS_MUTATING: bool = false;
+    fn opcode(&self) -> Opcode {
+        GET_PIN_STATUS
+    }
+    fn as_ptr(&mut self) -> *mut c_void {
+        std::ptr::from_mut(&mut self.0).cast()
+    }
+    // SAFETY: an `unsafe fn` of the trait; nothing is read back through the pointer.
+    unsafe fn output_from_ptr(out: IoctlOutput, _: *mut c_void) -> rustix::io::Result<IoctlOutput> {
+        Ok(out)
     }
 }
 
@@ -177,6 +211,13 @@ pub fn is_read_only<Fd: AsFd>(fd: Fd) -> bool {
     matches!(unsafe { ioctl(fd, ByValue::<GET_PROT_MASK>(0)) }, Ok(m) if m as usize & !PROT_READ == 0)
 }
 
+/// Whether no part of the region is unpinned (given up to the kernel's purging).
+pub fn pinned<Fd: AsFd>(fd: Fd) -> bool {
+    let whole = PinStatus(Pin { offset: 0, len: 0 });
+    // SAFETY: GET_PIN_STATUS reads the `struct ashmem_pin` in `whole`, which lives for the call.
+    matches!(unsafe { ioctl(fd, whole) }, Ok(IS_PINNED))
+}
+
 /// Takes `PROT_WRITE` (and `PROT_EXEC`) away from every later mapping of the region.
 pub fn restrict_read_only<Fd: AsFd>(fd: Fd) -> Result<(), Errno> {
     // SAFETY: SET_PROT_MASK takes the mask by value.
@@ -212,5 +253,14 @@ mod tests {
         assert!(allocated(&fd, 4096), "the first page alone is written");
         rustix::io::pwrite(&fd, &[1u8; 4096], 4096).unwrap();
         assert!(allocated(&fd, 3 * 4096));
+    }
+
+    #[test]
+    fn a_region_counts_as_pinned_only_when_the_device_says_so() {
+        // `struct ashmem_pin` is two u32 on every target; any other descriptor answers no.
+        assert_eq!(std::mem::size_of::<Pin>(), 8);
+        assert_eq!(GET_PIN_STATUS, 0x7709);
+        let fd = memfd_create("t", MemfdFlags::CLOEXEC).unwrap();
+        assert!(!pinned(&fd));
     }
 }

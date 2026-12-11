@@ -1,8 +1,10 @@
-//! The home screen's widget tree: the brand and the page's name at the top, the tiles in rows
+//! The home screen's widget tree: the brand, the page's name and the status (network, time) at
+//! the top, the tiles in rows
 //! that share the width, the keys of the remote control at the bottom. Large on purpose: it is
 //! read from the sofa, several metres away.
 
 use crate::model::{Home, Tile};
+use crate::status::Status;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
@@ -11,7 +13,14 @@ use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Brick, BrickKind, Label, Text};
 
 /// The catalog keys the view uses besides the tiles' names.
-pub const KEYS: [&str; 4] = ["tv.brand", "tv.home", "tv.hint", "tv.empty"];
+pub const KEYS: [&str; 6] = [
+    "tv.brand",
+    "tv.home",
+    "tv.hint",
+    "tv.empty",
+    "tv.online",
+    "tv.offline",
+];
 
 /// Tiles per row for a screen `width` logical points wide (a 16:9 television: four, five on a
 /// wide one, three on a small window).
@@ -32,15 +41,8 @@ fn name(tile: &Tile) -> Label {
     }
 }
 
-/// Builds the home screen into `ui` (cleared first) and puts the focus, with its ring, on the
-/// focused tile. Returns the tiles' nodes in the order of `home.tiles`.
-pub fn build(ui: &mut Ui, home: &Home) -> Result<Vec<NodeId>, UiError> {
-    ui.clear();
-    let root = ui.root();
-    let page = Flex::column()
-        .padding(Padding::symmetric(Space::S48, Space::S32))
-        .gap(Space::S24);
-    let page = ui.add_sized(root, page, Sizing::grow(1))?;
+/// The top line: the brand, the page's name, the network and the time.
+fn header(ui: &mut Ui, page: NodeId, status: &Status) -> Result<(), UiError> {
     let top = Flex::row()
         .main(MainAlign::SpaceBetween)
         .cross(CrossAlign::Center)
@@ -51,6 +53,31 @@ pub fn build(ui: &mut Ui, home: &Home) -> Result<Vec<NodeId>, UiError> {
     let title = Text::new(Label::key("tv.home"))
         .spec(TextSpec::new(TypeSize::S28).weight(Weight::Semibold));
     ui.add_sized(top, title, Sizing::grow(1))?;
+    let net = if status.online {
+        "tv.online"
+    } else {
+        "tv.offline"
+    };
+    let net = Text::new(Label::key(net))
+        .spec(TextSpec::new(TypeSize::S20))
+        .color(ColorRole::TextMuted);
+    ui.add_sized(top, net, Sizing::AUTO)?;
+    let time = Text::new(Label::data(&status.time))
+        .spec(TextSpec::new(TypeSize::S28).weight(Weight::Semibold));
+    ui.add_sized(top, time, Sizing::AUTO)?;
+    Ok(())
+}
+
+/// Builds the home screen into `ui` (cleared first) and puts the focus, with its ring, on the
+/// focused tile. Returns the tiles' nodes in the order of `home.tiles`.
+pub fn build(ui: &mut Ui, home: &Home, status: &Status) -> Result<Vec<NodeId>, UiError> {
+    ui.clear();
+    let root = ui.root();
+    let page = Flex::column()
+        .padding(Padding::symmetric(Space::S48, Space::S32))
+        .gap(Space::S24);
+    let page = ui.add_sized(root, page, Sizing::grow(1))?;
+    header(ui, page, status)?;
 
     let mut nodes = Vec::with_capacity(home.tiles.len());
     if home.tiles.is_empty() {
@@ -99,6 +126,13 @@ mod tests {
         Ui::new(env, InputMode::Pointer, Size::new(960.0, 540.0), tr).unwrap()
     }
 
+    fn status() -> Status {
+        Status {
+            time: "18:57".into(),
+            online: true,
+        }
+    }
+
     #[test]
     fn every_tile_is_a_node_and_the_focused_one_has_the_focus() {
         let listed = ["browser", "media", "files", "settings", "store", "x.app"].map(String::from);
@@ -106,7 +140,7 @@ mod tests {
         home.focus = 4;
         for lang in [Lang::Ar, Lang::En, Lang::De] {
             let mut ui = ui(lang);
-            let nodes = build(&mut ui, &home).unwrap();
+            let nodes = build(&mut ui, &home, &status()).unwrap();
             assert_eq!(nodes.len(), 6);
             assert_eq!(ui.focused(), Some(nodes[4]), "{lang:?}");
         }
@@ -115,7 +149,7 @@ mod tests {
     #[test]
     fn an_empty_home_screen_says_so_and_has_no_focus() {
         let mut ui = ui(Lang::Ar);
-        let nodes = build(&mut ui, &Home::new(Vec::new(), 4)).unwrap();
+        let nodes = build(&mut ui, &Home::new(Vec::new(), 4), &Status::default()).unwrap();
         assert!(nodes.is_empty());
         assert_eq!(ui.focused(), None);
     }

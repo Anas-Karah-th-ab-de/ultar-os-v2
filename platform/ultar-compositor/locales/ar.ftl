@@ -6,7 +6,7 @@ compositor.origin.linux = لينكس
 compositor.origin.helper = المساعد
 
 # ultar-compositor – العربية (المرجع): سطور المشغّل
-compositor.usage = الاستخدام: ultar-compositor --socket مسار [--headless WxH] [--kms مسار] [--fb مسار] [--rights ملف] [--inline] [--lang وسم-اللغة] [--light] [--no-cursor] [--seat-group رقم] [--allow-virtual-input اسم] [--seat-state مسار] [--app-rights ملف --app-uids FIRST-LAST --app-rights-owner UID]
+compositor.usage = الاستخدام: ultar-compositor --socket مسار [--headless WxH] [--kms مسار] [--fb مسار] [--rights ملف] [--inline] [--lang وسم-اللغة] [--light] [--no-cursor] [--dpad] [--seat-group رقم] [--allow-virtual-input اسم] [--seat-state مسار] [--app-rights ملف --app-uids FIRST-LAST --app-rights-owner UID]
 compositor.listening = يستمع على {path}
 compositor.bad_arguments = وسائط غير صالحة
 compositor.no_display = لا توجد شاشة

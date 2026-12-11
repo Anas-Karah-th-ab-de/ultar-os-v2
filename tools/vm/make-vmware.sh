@@ -35,7 +35,7 @@
 # MINIMAL=1 (with TREE_ONLY=1, tools/release/build-tvbox.sh): the minimal desktop tree of the TV box (RK3128,
 # docs/integration/tv-box-rk3128.md) – no helper or language model, no text recognition, no phone, office,
 # camera, Bluetooth, mobile network, network or sound service; apps: settings, files, images, media, terminal,
-# browser (its reader engine; TV=1 starts it with --dpad).
+# browser (its reader engine; TV=1 starts it with --dpad); TV=1 adds the on-screen keyboard (ultar-osk --dpad).
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
@@ -127,7 +127,7 @@ if [ "$EDITION" = phone ]; then
 elif [ -n "${TV:-}" ]; then
   # TV=1 (tools/release/build-tvbox.sh): the desktop's lock screen and dialogs, the TV shell in place of the
   # desktop shell (ultar-tv: large tiles for the remote control, apps full screen)
-  SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-tv"; SESSION_CRATE=ultar-tv
+  SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-tv ultar-osk"; SESSION_CRATE=ultar-tv
   SESSION_SERVICES="compositor lock sysdialog tv"
 else
   SESSION_PROGRAMS="ultar-lock ultar-sysdialog ultar-desktop"; SESSION_CRATE=ultar-desktop
@@ -164,6 +164,8 @@ INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
 [ -n "$MINIMAL" ] && SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd mediad captured volumed displayd accountd screend"
+# TV=1: the on-screen keyboard is the only keyboard of a remote control (ultar-osk --dpad)
+[ -n "${TV:-}" ] && SERVICES_UP="$SERVICES_UP osk"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -288,6 +290,15 @@ for s in $SESSION_SERVICES; do
     fail "$s.toml: neither 'manual = true' nor 'system = \"manual\"'"
   fi
 done
+if [ -n "${TV:-}" ]; then
+  # TV=1: the remote is the keyboard. The compositor hands the D-pad and OK to the shown on-screen
+  # keyboard instead of the text field; the keyboard shows for every field and moves over its keys.
+  sed -i 's|^    "--socket", "/run/ultar/ui/compositor.sock",$|&\n    "--dpad",|' "$R/etc/ultar/services/compositor.toml"
+  sed -i 's|^    "--bus", "/run/ultar/bus/osk.sock",$|&\n    "--dpad",|' "$R/etc/ultar/services/osk.toml"
+  for s in compositor osk; do
+    grep -q '^    "--dpad",$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: --dpad"
+  done
+fi
 if [ -n "$INSTALLER_IMG" ]; then
   # the installer (profile installer only) and the first start (profile system); the authentication
   # and the settings service start after the first start has written the account and the settings

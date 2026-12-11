@@ -54,6 +54,13 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
             view.mark(node, Target::OskKey(r, i));
         }
     }
+    if k.dpad {
+        // on a remote the key under the D-pad carries the focus ring
+        let (r, i) = super::dpad::clamp(&k.rows(), k.cursor);
+        if let Some(node) = view.node(&Target::OskKey(r, i)) {
+            view.ui.focus_with_ring(node)?;
+        }
+    }
     Ok(view)
 }
 

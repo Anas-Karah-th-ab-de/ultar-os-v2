@@ -1,6 +1,6 @@
 //! Text: window titles and the input method.
 
-use super::{ClientId, State};
+use super::{ClientId, State, SurfaceKey};
 use ultar_surface::proto::{ErrorCode, Event, ImeKey, Modifiers, Rights, Role};
 
 /// Removes invisible format characters (bidi marks, overrides, isolates,
@@ -50,6 +50,19 @@ impl State {
             };
             self.send(client, event);
         }
+    }
+
+    /// The shown panel of the on-screen keyboard (its client holds `ui.input-method`).
+    pub(super) fn input_panel(&self) -> Option<SurfaceKey> {
+        self.layers.iter().copied().find(|&key| {
+            self.surface(key)
+                .is_some_and(|s| s.role == Role::InputPanel)
+                && self.layer_rect(key).is_some()
+                && self
+                    .clients
+                    .get(&key.client)
+                    .is_some_and(|c| c.rights.contains(Rights::INPUT_METHOD))
+        })
     }
 
     /// The input method may type only with the right and while its panel is shown.

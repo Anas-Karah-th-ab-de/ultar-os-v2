@@ -6,6 +6,7 @@
 //! `accessibility.on_screen_keyboard` (always, whatever the mode), `keyboard.suggestions`,
 //! `keyboard.autocorrect`, and the languages of `keyboard.input_languages`.
 
+pub mod dpad;
 pub mod view;
 pub mod words;
 
@@ -146,6 +147,11 @@ pub struct Keyboard {
     pub hardware: bool,
     /// The word typed so far (for suggestions and autocorrect).
     pub word: String,
+    /// A TV remote is the keyboard (`--dpad`): shown for every field (the remote counts as a
+    /// hardware keyboard), the D-pad moves [`Keyboard::cursor`] and OK presses its key.
+    pub dpad: bool,
+    /// The key under the D-pad: row and key in [`Keyboard::rows`].
+    pub cursor: (usize, usize),
 }
 
 impl Default for Keyboard {
@@ -167,6 +173,8 @@ impl Keyboard {
             active: false,
             hardware: false,
             word: String::new(),
+            dpad: false,
+            cursor: (0, 0),
         }
     }
 
@@ -177,7 +185,7 @@ impl Keyboard {
                 || match self.settings.mode {
                     Mode::Always => true,
                     Mode::Never => false,
-                    Mode::Automatic => !self.hardware,
+                    Mode::Automatic => self.dpad || !self.hardware,
                 })
     }
 
@@ -187,6 +195,7 @@ impl Keyboard {
         if !active || purpose != self.purpose {
             self.page = Page::Letters;
             self.shift = Shift::Off;
+            self.cursor = (0, 0);
         }
         self.active = active;
         self.purpose = purpose;
@@ -251,6 +260,28 @@ impl Keyboard {
                 Vec::new()
             }
         }
+    }
+
+    /// The D-pad moved the cursor (the keys of Arabic run from the right).
+    pub fn step(&mut self, dir: dpad::Dir) {
+        self.cursor = dpad::step(&self.rows(), self.cursor, dir, self.lang == Lang::Ar);
+    }
+
+    /// OK on the remote: the key under the cursor is pressed; the cursor stays on the rows
+    /// the key leads to (another page, another language).
+    pub fn press_cursor(&mut self) -> Vec<Out> {
+        let rows = self.rows();
+        let (r, i) = dpad::clamp(&rows, self.cursor);
+        let Some(act) = rows
+            .get(r)
+            .and_then(|row| row.keys.get(i))
+            .map(|k| k.act.clone())
+        else {
+            return Vec::new();
+        };
+        let out = self.press(&act);
+        self.cursor = dpad::clamp(&self.rows(), (r, i));
+        out
     }
 
     /// A suggestion was chosen: it replaces the word typed, followed by a space.
