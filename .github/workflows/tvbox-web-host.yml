@@ -221,6 +221,7 @@ jobs:
           status=$?
           cat "$W/shot-bundle-again.log"
           grep -q 'content filter: compiled' "$W/shot-bundle.log" || { echo "::error::the first start did not compile the filter"; exit 1; }
+          ! grep -q 'not marked to be ended first' "$W/shot-bundle.log" || { echo "::error::the engine could not raise its oom score"; exit 1; }
           grep -q 'content filter: loaded' "$W/shot-bundle-again.log" || { echo "::error::the second start did not load the compiled filter"; exit 1; }
           exit $status
       - name: The same page under a real ARM kernel (qemu-system-arm, the engine's system call filter at work)

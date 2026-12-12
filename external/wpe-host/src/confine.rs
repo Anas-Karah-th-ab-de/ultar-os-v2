@@ -4,7 +4,9 @@
 //!
 //! * it does not run as root: the browser starts it under the user id of the browser app;
 //! * no new privileges (`PR_SET_NO_NEW_PRIVS`): no program started from here gains any;
-//! * the system call filter of `ultar_sys::seccomp`, where the kernel has seccomp filters.
+//! * the system call filter of `ultar_sys::seccomp`, where the kernel has seccomp filters;
+//! * when memory runs out, the kernel ends it first ([`OOM_SCORE`]): the box has 1 GB and no
+//!   memory cgroups, so a page must never take a service of the box with it.
 //!
 //! All of it holds for WebKit's own processes too: they are started from here. What stays
 //! open is named in `docs/integration/wpe-engine.md`.
@@ -36,6 +38,21 @@ impl fmt::Display for Confined {
 const ROOT: &str = "the web engine does not run as root (the browser starts it under the user id \
                     of the browser app)";
 
+/// How readily the kernel ends the host and WebKit's processes when memory runs out (`1000` is
+/// first of all): above every service and the browser itself, which stay at their own value
+/// and show the pages with the reader engine once the full engine is gone. Android's
+/// low-memory killer on the box reads the same value and ends such processes already while a
+/// little memory is left.
+pub const OOM_SCORE: i16 = 900;
+
+/// Marks the host to be ended first when memory runs out; WebKit's processes inherit it. A
+/// failure is reported, not fatal: the host still runs, only without the mark.
+pub fn end_first() -> Result<(), String> {
+    ultar_sys::raise_oom_score(OOM_SCORE)
+        .map(|_| ())
+        .map_err(|e| format!("not marked to be ended first: {e}"))
+}
+
 /// Pages are never rendered as root, whoever asks.
 pub fn refuse_root(euid: u32) -> Result<(), String> {
     if euid == 0 {
@@ -65,6 +82,12 @@ mod tests {
         assert!(refuse_root(0).is_err());
         assert_eq!(refuse_root(1), Ok(()));
         assert_eq!(refuse_root(10_123), Ok(()));
+    }
+
+    #[test]
+    fn the_host_is_marked_to_be_ended_first() {
+        assert_eq!(end_first(), Ok(()));
+        assert!(ultar_sys::raise_oom_score(0).unwrap() >= OOM_SCORE);
     }
 
     #[test]

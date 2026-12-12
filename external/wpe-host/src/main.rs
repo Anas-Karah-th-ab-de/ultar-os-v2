@@ -65,6 +65,9 @@ fn main() -> ExitCode {
 /// Serves the browser, confined: first of all, while the host is one thread and one process –
 /// what WebKit starts afterwards inherits it.
 fn confined(args: args::Args) -> Result<(), String> {
+    if let Err(e) = confine::end_first() {
+        eprintln!("ultar-web-engine: {e}");
+    }
     let confined = confine::confine()?;
     eprintln!("ultar-web-engine: {confined}");
     // before WebKit starts a thread or a process, which inherit it

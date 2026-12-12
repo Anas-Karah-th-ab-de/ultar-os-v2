@@ -62,6 +62,11 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
     Paket-Socket, kein Bluetooth); `futex` mit den Requeue-PI-Operationen (CVE-2014-3153); jeder Aufruf aus der
     Tabelle einer anderen Architektur. Die Nummer wird durch Halbieren gesucht: ein gewöhnlicher Aufruf kostet
     höchstens 12 Befehle des Programms, das der Kernel 3.10 bei jedem Aufruf interpretiert.
+  - Wird der Speicher knapp, beendet der Kernel diesen Prozess und WebKits Prozesse zuerst: `oom_score_adj`
+    mindestens 900 (`confine::end_first`, `ultar_sys::raise_oom_score`; ein höherer geerbter Wert bleibt). Die
+    Box hat 1 GB und keine Speicher-cgroups; so nimmt eine Seite keinen Dienst und nicht den Browser mit, der
+    danach mit der Reader-Engine weiterzeigt. Androids Low-Memory-Killer im Kernel der Box liest denselben Wert
+    und beendet solche Prozesse schon, solange noch etwas Speicher frei ist (Schwellen des Kernels unbelegt).
   - Hat der Kernel keine seccomp-Filter, startet der Prozess ohne Filter und schreibt es
     (`this kernel has no seccomp filters`). Dann trennt ihn nur seine Kennung vom Rest, wie unter Android auf
     diesem Gerät. Nimmt ein Kernel mit Filtern das Programm nicht an, endet der Prozess.
@@ -224,6 +229,10 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   -Wextra` ohne Warnung übersetzt. Ob WebKit die Regeln auf ARMv7 annimmt, wie lange es übersetzt und wie viel
   Speicher es dabei braucht, zeigen die Probeläufe aus dem Bündel (zweiter Start muss laden) und unter dem echten
   ARM-Kernel mit 1 GB; noch nicht gelaufen.
+- Ende zuerst bei Speichermangel (12.12.2026), Linux: `cargo test -p ultar-sys --lib ended_first` (Wert 900
+  gesetzt und zurückgelesen, ein niedrigerer Wunsch lässt ihn stehen, 1001 abgelehnt) und in `external/wpe-host`
+  `the_host_is_marked_to_be_ended_first` (37 und 3 grün), beide als root; als Nutzer 65534 prüft es der Lauf aus
+  dem Bündel in `tvbox-web-host`.
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat. Der Filter an einem ARM-Kern mit
   WebKit darunter ist als Schritt von `tvbox-web-host` eingerichtet (qemu-system-arm, Kernel 6.1; die Box hat
   3.10), sein erster Lauf steht aus; lokal lehnt die Sandbox den Start als anderer Nutzer ab.
@@ -250,4 +259,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   `build-tvbox.sh`); der Engine-Prozess lädt im Bündel nur dessen Plug-ins und Module.
 - 12.12.2026: erste Seite mit WebKit für ARMv7 (CI, qemu-user), aus der Laufzeit und aus dem Bündel allein, mit
   Ton; `HOME` im Profil; Probe unter einem echten ARM-Kernel mit dem Filter eingerichtet. Tracking-Schutz im
-  Bündel; WebKit übersetzt die Regeln nur noch einmal je Liste statt bei jedem Start.
+  Bündel; WebKit übersetzt die Regeln nur noch einmal je Liste statt bei jedem Start. Bei Speichermangel endet
+  die volle Engine zuerst (`oom_score_adj` 900).

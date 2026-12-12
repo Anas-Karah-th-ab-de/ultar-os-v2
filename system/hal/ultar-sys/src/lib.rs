@@ -18,6 +18,7 @@
 //! | wait for descriptors ([`wait_readable`], [`poll_readable`]) | `rustix::event::poll` |
 //! | type of an inherited descriptor ([`take_inherited`]) | `rustix::fs::fstat` |
 //! | no new privileges ([`set_no_new_privileges`]) | `rustix::thread::set_no_new_privs` |
+//! | ended first when memory runs out ([`raise_oom_score`]) | `/proc/self/oom_score_adj` (a file, no system call) |
 //! | kernel device events ([`uevent::UeventSocket`]) | `rustix::net::{socket_with, bind, recv}` (`AF_NETLINK`, `NETLINK_KOBJECT_UEVENT`) |
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
 //! | an app's cell ([`cell`]): mounts, root switch, signals | `rustix::mount::*`, `rustix::process::{pivot_root, kill_process}` |
@@ -181,4 +182,21 @@ pub fn egid() -> u32 {
 /// `execve` (`PR_SET_NO_NEW_PRIVS`).
 pub fn set_no_new_privileges() -> Result<(), Errno> {
     rustix::thread::set_no_new_privs(true).map_err(Errno::from)
+}
+
+/// Makes the kernel end this process, and what it starts afterwards, at least this readily when
+/// memory runs out (`oom_score_adj`, −1000 never … 1000 first; Android's low-memory killer
+/// reads the same value). A higher inherited value is kept – lowering it would need a
+/// privilege –; the answer is the value now in force.
+pub fn raise_oom_score(at_least: i16) -> std::io::Result<i16> {
+    const PATH: &str = "/proc/self/oom_score_adj";
+    let now: i16 = std::fs::read_to_string(PATH)?
+        .trim()
+        .parse()
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
+    if now >= at_least {
+        return Ok(now);
+    }
+    std::fs::write(PATH, at_least.to_string())?;
+    Ok(at_least)
 }
