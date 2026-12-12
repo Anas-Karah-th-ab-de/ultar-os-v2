@@ -239,7 +239,9 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   mit der Probeseite pixelgenau. Auf der Box unbelegt. Im selben Lauf scheiterten die Seiten der beiden
   chroot-Proben an „Failed to create shared memory“: das Aushängen des rekursiv gebundenen `/dev` der
   Vorab-Übersetzung hatte über die geteilte Weitergabe `/dev/shm` des Runners mit ausgehängt; seitdem wird die
-  Bindung vorher zum Sklaven gemacht.
+  Bindung vorher zum Sklaven gemacht. Lauf 48926048957 (7e055b26) danach ganz grün: übersetzt in 40,9 s mit
+  303 MiB Spitze, zweiter Start aus dem Profil, Probeseite und Ton in der Laufzeit, aus dem Bündel geladen in
+  0,2 s, unter dem echten ARM-Kernel 0,1 s bei aktivem Filter für Systemaufrufe.
 - Unter einem echten ARM-Kernel (12.12.2026, CI-Lauf 48916228916, qemu-system-arm: Debian-Kernel 6.1 armmp,
   4 × Cortex-A7, 1 GB, das Bündel als einziges Wurzeldateisystem, Nutzer 65534): `confined: no new privileges,
   system calls filtered` – der Filter galt –, und WebKit zeigte darunter die Probeseite pixelgenau (57 600 Pixel
