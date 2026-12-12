@@ -172,6 +172,8 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-12: first real `deliver.yml` run (update): build and signing OK (version 9005, start chain from the new root),
+  upload refused – `ULTAR_RELEASE_REPO` ended in a dot; the sign job now checks repo name and token access first.
 * 2026-12-12: workflow "Key setup" – the owner's local steps (`files`, `anchors`, `rotation`) run in GitHub.
 * 2026-12-12: `install-delivery.sh` replaces older exact locations of the same paths (first run on the VPS refused).
 * 2026-12-12: keys as secrets of the environment `ultar-release` by default (`secret-signer.sh`,

@@ -171,6 +171,12 @@ jobs:
           for v in ULTAR_RELEASE_REPO ULTAR_RELEASE_TOKEN; do
             [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/integration/delivery.md)"; exit 1; }
           done
+          # checked before anything is signed: a stray character ("ultar-lieferung.") or a token that cannot see the repo
+          [[ $ULTAR_RELEASE_REPO =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*[A-Za-z0-9_-]$ ]] \
+            || { echo "::error::ULTAR_RELEASE_REPO '$ULTAR_RELEASE_REPO' is not <owner>/<repo>"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ULTAR_RELEASE_TOKEN" \
+            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$ULTAR_RELEASE_REPO")
+          [ "$code" = 200 ] || { echo "::error::ULTAR_RELEASE_TOKEN cannot read $ULTAR_RELEASE_REPO (HTTP $code; contents read/write on that repo)"; exit 1; }
           (cd delivery-in && sha256sum -c --quiet SHA256SUMS) || { echo "::error::the build's files changed"; exit 1; }
           KD=$RUNNER_TEMP/keys
           trap 'rm -rf "$KD"' EXIT
