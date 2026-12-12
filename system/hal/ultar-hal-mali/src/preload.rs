@@ -379,3 +379,167 @@ pub unsafe extern "C" fn mmap64(
         None => m(addr, len, prot, flags, fd, off),
     }
 }
+
+// ---- libdrm's device description ----
+//
+// Mesa asks libdrm what device a descriptor is (`drmGetDevice2`: bus, nodes); libdrm reads that
+// from sysfs, where `/dev/mali` is no DRM device. For a node the interposer answers itself: a
+// platform device with a render node and the Mali-400's compatible string.
+
+const DRM_NODE_RENDER: usize = 2;
+const DRM_NODE_MAX: usize = 3;
+const DRM_BUS_PLATFORM: c_int = 2;
+
+#[repr(C)]
+pub struct DrmDevice {
+    nodes: *mut *mut c_char,
+    available_nodes: c_int,
+    bustype: c_int,
+    businfo: *mut c_void,
+    deviceinfo: *mut c_void,
+}
+
+/// The descriptions handed out, as addresses, so `drmFreeDevice` knows its own.
+fn ours() -> &'static Mutex<std::collections::HashSet<usize>> {
+    static S: OnceLock<Mutex<std::collections::HashSet<usize>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+}
+
+fn leak_cstr(s: &str) -> *mut c_char {
+    std::ffi::CString::new(s).expect("no NUL").into_raw()
+}
+
+fn new_device() -> *mut DrmDevice {
+    // SAFETY: plain C allocations that libdrm's users only read.
+    unsafe {
+        let render = std::ffi::CStr::from_ptr(node_path())
+            .to_string_lossy()
+            .into_owned();
+        let nodes =
+            libc::calloc(DRM_NODE_MAX, std::mem::size_of::<*mut c_char>()).cast::<*mut c_char>();
+        *nodes.add(DRM_NODE_RENDER) = leak_cstr(&render);
+        // businfo: `char fullname[512]`
+        let bus = libc::calloc(1, 512).cast::<c_char>();
+        let name = b"10091000.gpu";
+        std::ptr::copy_nonoverlapping(name.as_ptr().cast::<c_char>(), bus, name.len());
+        // deviceinfo: `char **compatible`, ending with NULL
+        let compatible = libc::calloc(2, std::mem::size_of::<*mut c_char>()).cast::<*mut c_char>();
+        *compatible = leak_cstr("arm,mali-400");
+        let info =
+            libc::calloc(1, std::mem::size_of::<*mut *mut c_char>()).cast::<*mut *mut c_char>();
+        *info = compatible;
+        let dev = libc::calloc(1, std::mem::size_of::<DrmDevice>()).cast::<DrmDevice>();
+        (*dev).nodes = nodes;
+        (*dev).available_nodes = 1 << DRM_NODE_RENDER;
+        (*dev).bustype = DRM_BUS_PLATFORM;
+        (*dev).businfo = bus.cast();
+        (*dev).deviceinfo = info.cast();
+        if let Ok(mut s) = ours().lock() {
+            s.insert(dev as usize);
+        }
+        dev
+    }
+}
+
+fn node_path() -> *const c_char {
+    // SAFETY: getenv reads the environment.
+    let want = unsafe { libc::getenv(c"ULTAR_MALI_NODE".as_ptr()) };
+    if want.is_null() {
+        c"/dev/dri/renderD128".as_ptr()
+    } else {
+        want
+    }
+}
+
+/// # Safety
+/// libdrm's `drmGetDevice2`.
+#[no_mangle]
+pub unsafe extern "C" fn drmGetDevice2(
+    fd: c_int,
+    flags: u32,
+    device: *mut *mut DrmDevice,
+) -> c_int {
+    if node(fd).is_some() && !device.is_null() {
+        *device = new_device();
+        return 0;
+    }
+    real!(
+        "drmGetDevice2",
+        unsafe extern "C" fn(c_int, u32, *mut *mut DrmDevice) -> c_int
+    )(fd, flags, device)
+}
+
+/// # Safety
+/// libdrm's `drmGetDevice`.
+#[no_mangle]
+pub unsafe extern "C" fn drmGetDevice(fd: c_int, device: *mut *mut DrmDevice) -> c_int {
+    if node(fd).is_some() && !device.is_null() {
+        *device = new_device();
+        return 0;
+    }
+    real!(
+        "drmGetDevice",
+        unsafe extern "C" fn(c_int, *mut *mut DrmDevice) -> c_int
+    )(fd, device)
+}
+
+/// # Safety
+/// libdrm's `drmFreeDevice`.
+#[no_mangle]
+pub unsafe extern "C" fn drmFreeDevice(device: *mut *mut DrmDevice) {
+    if device.is_null() || (*device).is_null() {
+        return;
+    }
+    let mine = ours()
+        .lock()
+        .map(|mut s| s.remove(&(*device as usize)))
+        .unwrap_or(false);
+    if mine {
+        // The strings stay (a few bytes per call); the blocks go.
+        let d = *device;
+        libc::free((*d).nodes.cast());
+        libc::free((*d).businfo);
+        libc::free((*d).deviceinfo);
+        libc::free(d.cast());
+        *device = std::ptr::null_mut();
+        return;
+    }
+    real!("drmFreeDevice", unsafe extern "C" fn(*mut *mut DrmDevice))(device)
+}
+
+/// # Safety
+/// libdrm's `drmGetNodeTypeFromFd`: a node is a render node.
+#[no_mangle]
+pub unsafe extern "C" fn drmGetNodeTypeFromFd(fd: c_int) -> c_int {
+    if node(fd).is_some() {
+        return DRM_NODE_RENDER as c_int;
+    }
+    real!("drmGetNodeTypeFromFd", unsafe extern "C" fn(c_int) -> c_int)(fd)
+}
+
+/// # Safety
+/// libdrm's `drmGetRenderDeviceNameFromFd`.
+#[no_mangle]
+pub unsafe extern "C" fn drmGetRenderDeviceNameFromFd(fd: c_int) -> *mut c_char {
+    if node(fd).is_some() {
+        return libc::strdup(node_path());
+    }
+    real!(
+        "drmGetRenderDeviceNameFromFd",
+        unsafe extern "C" fn(c_int) -> *mut c_char
+    )(fd)
+}
+
+/// # Safety
+/// libdrm's `drmGetDeviceNameFromFd2`.
+#[no_mangle]
+pub unsafe extern "C" fn drmGetDeviceNameFromFd2(fd: c_int) -> *mut c_char {
+    if node(fd).is_some() {
+        return libc::strdup(node_path());
+    }
+    real!(
+        "drmGetDeviceNameFromFd2",
+        unsafe extern "C" fn(c_int) -> *mut c_char
+    )(fd)
+}
+
