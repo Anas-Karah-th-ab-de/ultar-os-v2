@@ -358,6 +358,24 @@ pub fn trailer_with(
     cert: &[u8; CERT_LEN],
 ) -> [u8; TRAILER_LEN] {
     let key = SigningKey::from_bytes(secret);
+    let t: Result<_, core::convert::Infallible> =
+        trailer_by(image, role, version, cert, |m| Ok(key.sign(m).to_bytes()));
+    match t {
+        Ok(t) => t,
+        Err(never) => match never {},
+    }
+}
+
+/// [`trailer_with`] with the signature made by `sign` (an external signer holds the subkey:
+/// `uverity-mk kern-sign --key ext:<name>`). `cert` must name the signer's public key; the tool
+/// checks the trailer with [`verify`] before it writes it.
+pub fn trailer_by<E>(
+    image: &[u8],
+    role: Role,
+    version: u64,
+    cert: &[u8; CERT_LEN],
+    sign: impl FnOnce(&[u8]) -> Result<[u8; 64], E>,
+) -> Result<[u8; TRAILER_LEN], E> {
     let mut t = [0u8; TRAILER_LEN];
     t[..4].copy_from_slice(&MAGIC);
     t[4] = role.byte();
@@ -365,9 +383,9 @@ pub fn trailer_with(
     t[16..24].copy_from_slice(&version.to_le_bytes());
     t[24..56].copy_from_slice(&Sha256::digest(image));
     t[CERT_AT..SIGNED_LEN].copy_from_slice(cert);
-    let s = key.sign(&signed_message(&t));
-    t[SIGNED_LEN..RESERVED_AT].copy_from_slice(&s.to_bytes());
-    t
+    let s = sign(&signed_message(&t))?;
+    t[SIGNED_LEN..RESERVED_AT].copy_from_slice(&s);
+    Ok(t)
 }
 
 /// The trailer for `image` signed with `secret` as its own root: a certificate of `secret` for

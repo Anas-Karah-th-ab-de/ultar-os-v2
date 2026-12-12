@@ -17,6 +17,8 @@ hex = "0.4"
 base64 = "0.22"
 tar = { version = "0.4", default-features = false }
 zeroize = "1"
+# `ext:` in place of the socket: keys of a key service (system/core/ultar-signer; the GitHub delivery)
+ultar-signer = { path = "../../system/core/ultar-signer" }
 rustix = { version = "1", default-features = false, features = ["std", "net", "process", "fs"] }
 
 [dev-dependencies]

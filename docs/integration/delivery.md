@@ -1,0 +1,146 @@
+# Delivery through GitHub and the portal
+
+Status: 2026-12-12 · checked against `main` fac2087 (branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch `claude/project-thread-jorqdj`) · Evidence: Linux (every step with stand-ins for AWS KMS and GitHub; never run against the real AWS account, the real release repo or the real portal)
+
+## Purpose
+
+How a delivery – store apps, a runtime component, a system update, installation media – is built, signed and
+handed to devices since 2026-12-12 (owner, LF-1):
+
+* **Built and signed in GitHub Actions** of this repository (`.github/workflows/deliver.yml`). The online signing
+  keys live in **AWS KMS** (HSM, never exportable); GitHub gets the right to sign only through OIDC and only in the
+  protected environment `ultar-release`, which waits for the owner's approval.
+* **Each result is a GitHub release in a private release repo** (variable `ULTAR_RELEASE_REPO`), described by
+  `ultar-delivery.json`.
+* **The portal is the only stop between devices and GitHub** (`codecraft-platform`,
+  `crates/server/src/routes/ultar_delivery.rs`, `docs/ultar-os.md`): devices and the website ask only
+  `ultar.code-craft.tech`; nginx hands the delivery paths to the portal, which reads the release repo with its own
+  read-only token and streams the files through (with `Range`, no redirect, nothing stored on the VPS). The token
+  never leaves the portal and is never part of delivered software.
+* **Devices trust only the signature.** Neither GitHub nor the portal nor nginx is a trust anchor; the device
+  checks every package, catalogue, bundle and start image against the keys built into its image.
+
+The release server's signing service and the portal's upload queue (`portal-publish.md`) stay until the owner has
+switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need no change of protocol.
+
+## Structure
+
+| Part | Path |
+|---|---|
+| Workflow (jobs `build` on `main`, `sign` in environment `ultar-release`) | `.github/workflows/deliver.yml` |
+| Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`) |
+| Release index, publishing to the release repo | `tools/release/gh-deliver.py` (`unpack`, `index`, `current`, `publish`) |
+| Signer for `ext:<name>` keys | `tools/release/kms-signer.sh` (AWS KMS; only the seven online keys), `test-signer.sh` (throw-away keys) |
+| Key ceremony of the owner | `tools/release/kms-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`) |
+| Public halves used by `deliver.sh` | `tools/release/keys/` (written by `kms-ceremony.sh files`) |
+| Authenticode signing without OpenSSL engines | `tools/ultar-sb-sign/` (PE/COFF digest, PKCS#7, X.509, Rust) |
+| Signer protocol shared by all tools | `system/core/ultar-signer/` |
+| nginx on the VPS | `tools/release/vps/nginx-delivery.conf`, `ultar-delivery-proxy.conf`, `install-delivery.sh` |
+| Tests | `tools/release/test-deliver.sh`, `sign-chain-staging.sh` with `CHAIN=delivery`, `fake-github.py`, `fake-aws.sh` |
+
+### Keys
+
+| Key | Where | Signs |
+|---|---|---|
+| `store`, `system` (Ed25519) | KMS `alias/ultar-store`, `alias/ultar-system` | store catalogue and packages, system apps (`ultar-signd` protocol, locally with `ext:`) |
+| `update` (Ed25519) | KMS `alias/ultar-update` | update manifests (`UUM1`) and verity records |
+| `boot-kernel`, `boot-rescue` (Ed25519) | KMS | start images (`UKS2` trailer); each certified by the **offline root** (`kern-cert`) |
+| `sb-db` (RSA 2048) | KMS, digest signing | Authenticode of every start image (`ultar-sb-sign`); certificate self-signed by this key |
+| `os` (Ed25519) | KMS | SSHSIG of installation media (`ultar-allowed-signers`) |
+| start-chain root, Secure Boot PK and KEK | **offline**, owner only | certificates of the subkeys; enrolment (`sb.sh auth`) |
+
+The signer protocol (`system/core/ultar-signer`): a key named `ext:<name>` is served by the program in
+`ULTAR_SIGNER` with `public <name>`, `sign <name>` (message on stdin, at most 4096 bytes) and `sign-digest <name>`
+(RSA). Every tool checks each returned signature against the public key before it uses it, so a wrong or swapped
+KMS answer stops the run. `uupdate-sign`, `uverity-mk`, `uverity-sign`, `ultar-signd` (socket argument `ext:` =
+answer locally) and `ultar-sb-sign` accept `ext:` names; `kms-signer.sh` refuses every name that is not one of the
+seven online keys.
+
+The OIDC role `ultar-release-signer` (`kms-ceremony.sh github`): trust only for
+`repo:<owner/repo>:environment:ultar-release` with audience `sts.amazonaws.com`; permissions only
+`kms:GetPublicKey` and `kms:Sign` on the seven keys, with `kms:SigningAlgorithm` and `kms:MessageType` fixed per key.
+The workflow takes the credentials itself (`aws sts assume-role-with-web-identity` with the job's OIDC token, no
+third-party action), in the one step that signs, and masks them.
+
+### Release repo and index
+
+Tags: `store-<UTC yyyymmdd-HHMMSS>`, `update-<version>-<edition>-<arch>-<channel>`, `os-v<version>`. Each release
+carries `ultar-delivery.json` (format `ultar-delivery-v1`): `kind`, `tag`, `created`, `commit`, and `files` – served
+path → `{asset, size, sha256}`, or `{release: <older store tag>, asset, size, sha256}` for a file that stays in an
+earlier store release (a store delivery uploads only what changed). An update index adds `update` (channel,
+version, arch, edition, roothash, sig, file); an OS index adds `os` (version, date, channel, notes, files with their
+`.sig`). Asset names replace `/` by `--`; GitHub allows at most 2 GiB per asset.
+
+The current store is the newest published (not pre-release) `store-*` release. **Taking a delivery back** = marking
+its release as pre-release on GitHub; the portal then serves the one before (within 60 s).
+
+`gh-deliver.py publish` refuses a public target repo, an existing tag, a changed file and – against
+`api.github.com` – any signer other than `kms-signer.sh`. It creates a draft, uploads the files and the index last,
+then publishes; on any error it deletes the draft. It follows GitHub's redirects by hand and never sends the token
+to the storage host.
+
+### Device anchors and moving to the KMS keys
+
+`deliver.sh` checks every result against the anchors in `rootfs/etc/ultar` (`trusted-keys/`, `update-keys/`; one
+key per line allowed) and against those built into `uverity-mk`/`uverity-sign`. `kms-ceremony.sh anchors` replaces
+the store and system keys and **adds** the KMS update key as a second line; `kms-ceremony.sh rotation` writes
+`update-rotation-<n>.uuk` (the old update key signs {old, new}), and `deliver.sh update` puts every such document into
+the bundle (`ULTAR_UPDATE_ROTATIONS`), so devices in the field take the new key with their next update. Order as in
+`server/ultar-signd/SIGNING.md` §4.
+
+## Behaviour and limits
+
+* **Run:** Actions → "Delivery" → "Run workflow" on `main` (kind, apps or runtime, edition, channel, notes ar/en/de).
+  `build` builds and packs as `pack-upload.sh` does (artifact `delivery-in` with `SHA256SUMS`); `sign` waits for
+  approval, checks the sums, builds the release tools, signs with KMS, checks everything as a device would and
+  publishes. One delivery at a time (concurrency group `ultar-delivery`).
+* **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,
+  `/v1/update/file/<id>` (only update bundles), `/downloads/releases.json`, `/downloads/<version>/<file>`,
+  `/downloads/ultar-allowed-signers`. Only what a valid index names, with exactly its size (else 502); `ETag` =
+  SHA-256, `If-None-Match` and `HEAD` without asking GitHub. Channels `stable`, `beta` open; `preview`, `lts` need the
+  device's account token with that channel (portal asks ultraos-server `GET /v1/account/entitlements`).
+* **Limits:** 64 parallel downloads in the portal; when GitHub does not answer, the last list stays valid for one
+  hour; the GitHub API rate limit of the portal's token (5000 requests/hour) is spent mostly on asset redirects, one
+  per download.
+* **What a compromise gives:** GitHub or the portal can withhold or roll back to an older signed delivery (the update
+  floor and the store's version check limit that), not forge one. A job outside `ultar-release` gets no AWS role.
+  With the environment's approval, a workflow change merged on `main` could sign anything — the required review of
+  `main` is the guard (OFFEN-PLAN P7.3, S-01).
+* `ultar-os-v2` itself is public; the release repo must be private (`publish` checks it).
+
+## Verification
+
+Linux, 2026-12-12 (local container, Rust 1.97/1.98):
+
+* `bash tools/release/test-deliver.sh` – four store releases (two apps with a list of revoked keys; one app newer,
+  the other carried; a runtime component; the apps again with the component carried) through `deliver.sh` +
+  `kms-signer.sh` + `fake-aws.sh` + `fake-github.py`; every file of the newest index fetched through its release and
+  checked with the device code (refused with a foreign store key); refusals (public repo, existing tag, non-KMS signer
+  towards github.com, a file changed after the index, a catalogue naming a file no release holds); KMS asked only for
+  online keys with their own algorithm: `ALLES OK`.
+* `CHAIN=delivery bash tools/release/sign-chain-staging.sh` – update and installation medium through `deliver.sh`
+  with throw-away KMS stand-ins and the offline-root certificate; bundle parsed, payloads checked with `uverity-mk
+  check`/`kern-check`, Authenticode by `ultar-sb-sign` checked with `sbverify` against the db certificate, SSHSIG, foreign-root counter-check:
+  `ALLES OK`. The server mode of the same script: `ALLES OK`.
+* `tools/release/test-authenticode.sh`: `ALLES OK (29 checks)` – `ultar-sb-sign` with an `ext:` key gives the same Authenticode digest as `sbsign` (`osslsigncode` reads both) and verifies with `sbverify`.
+* `cargo test` of `ultar-signer`, `ultar-sb-sign`, `ultar-update`, `ultar-secure`, `ultar-verity` (`werkzeug`),
+  `server/ultar-signd`; clippy `-D warnings`; `ultar-check all`; actionlint on `deliver.yml` and `ci.yml`.
+* Portal: `cargo test -p codecraft-server --test ultar_delivery` (7 tests against a GitHub and an ultraos-server
+  stand-in: store with carried files and pre-release rollback, Range/ETag/HEAD, size mismatch 502, channels 401/403/
+  200, bundle ids only, install media, foreign index ignored, not configured 503) and clippy `-D warnings`.
+* nginx: `nginx-delivery.conf` with `nginx -t` and a stand-in portal on 127.0.0.1:8090: the five delivery paths go to
+  the portal with `Range` and `Authorization`, the old static `/store/` and other `/downloads/` files stay, `POST` 403.
+* In CI (`ci.yml`, job `sign-chain-staging`): the `deliver.sh tools` build, `CHAIN=delivery` and `test-deliver.sh`
+  – first run with this branch's pull request.
+
+Not run: the workflow itself, the real AWS account and KMS, a real release repo, the portal on the VPS, a device
+taking a delivery through it, the OVMF boot of a start image signed this way (CI kernel job).
+
+## Open
+
+OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
+
+## History
+
+* 2026-12-12: built (LF-1): KMS signer protocol in all signing tools, `ultar-sb-sign`, `deliver.sh`,
+  `gh-deliver.py`, `kms-ceremony.sh`, `deliver.yml`, portal pass-through, nginx snippet.

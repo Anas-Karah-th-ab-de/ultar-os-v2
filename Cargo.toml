@@ -52,6 +52,8 @@ members = [
     "system/core/ultar-devd",
     "system/core/ultar-settingsd",
     "tools/ultar-check",
+    
+    "tools/ultar-sb-sign",
     "tools/kern-test/ab-agent",
     "tools/phone-e2e",
     "tools/calls-e2e",
@@ -102,6 +104,7 @@ members = [
     "system/core/ultar-secure",
     "system/core/ultar-sprache",
     "system/core/ultar-ident",
+    "system/core/ultar-signer",
     "system/services/ultar-admin",
     "system/services/ultar-audio",
     "system/services/ultar-bt",

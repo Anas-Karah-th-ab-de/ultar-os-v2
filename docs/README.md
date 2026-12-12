@@ -144,7 +144,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Fremd-Apps | `ultar-foreign.md` |
 | Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
-| Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
+| Installation, Release | `installer-boot.md`, `release.md`, `delivery.md` (Lieferung über GitHub Actions, AWS KMS und das Portal), `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
 | Sicherheit belegen | `angriffstest.md` (gleicher Angriff gegen Ultar und Ubuntu, Prompt für erlaubte Angriffstests, `security.txt`) |
 
 ## Außerhalb von `docs/`

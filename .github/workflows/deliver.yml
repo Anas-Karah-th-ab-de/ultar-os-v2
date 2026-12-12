@@ -1,0 +1,195 @@
+# Delivery (docs/integration/delivery.md): builds ONE delivery – the store apps, a runtime component, a system update
+# or the installation media –, signs it with the keys in AWS KMS and puts it as a release into the PRIVATE repository
+# ULTAR_RELEASE_REPO. Devices and the website get everything only through the portal (codecraft-platform), which
+# reads those releases with its own token; no key and no token is ever in what is delivered.
+#
+# Start: Actions -> "Delivery" -> "Run workflow" on main. The job `sign` runs in the environment `ultar-release`:
+# it waits for the owner's approval (required reviewer), and only that environment may take the AWS role
+# ultar-release-signer (OIDC, condition on the environment) – a pull request or another branch cannot sign.
+# Set up once by the owner (docs/integration/delivery.md, "Setting up"): the KMS keys and the role
+# (tools/release/kms-ceremony.sh), the environment ultar-release with the variables ULTAR_AWS_ROLE, ULTAR_RELEASE_REPO
+# (and ULTAR_AWS_REGION when not eu-central-1) and the secret ULTAR_RELEASE_TOKEN (fine-grained, contents read/write on
+# the release repository only).
+name: Delivery
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "What is delivered"
+        type: choice
+        options: [apps, components, update, os]
+        required: true
+      apps:
+        description: "apps: only these (crate, binary or short name, space-separated; empty = all of apps.list)"
+        default: ""
+      runtime:
+        description: "components: which runtime"
+        type: choice
+        options: [linux, windows, android]
+        default: linux
+      edition:
+        description: "update, os: edition"
+        type: choice
+        options: [desktop, phone]
+        default: desktop
+      channel:
+        description: "update, os: channel (stable, beta, preview, lts)"
+        default: stable
+      notes_ar:
+        description: "os: what is new (Arabic)"
+        default: ""
+      notes_en:
+        description: "os: what is new (English)"
+        default: ""
+      notes_de:
+        description: "os: what is new (German)"
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: ultar-delivery
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Build (no keys)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      KIND: ${{ inputs.kind }}
+      APPS: ${{ inputs.apps }}
+      RUNTIME: ${{ inputs.runtime }}
+      EDITION: ${{ inputs.edition }}
+      CHANNEL: ${{ inputs.channel }}
+      NOTES_AR: ${{ inputs.notes_ar }}
+      NOTES_EN: ${{ inputs.notes_en }}
+      NOTES_DE: ${{ inputs.notes_de }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Inputs
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::deliveries are built from main only"; exit 1; }
+          [[ $CHANNEL =~ ^(stable|beta|preview|lts)$ ]] || { echo "::error::channel $CHANNEL"; exit 1; }
+          [[ $APPS =~ ^[a-z0-9\ _-]*$ ]] || { echo "::error::apps: names only"; exit 1; }
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
+            qemu-system-x86 qemu-utils ovmf mtools dosfstools e2fsprogs xz-utils zip unzip python3 debootstrap \
+            linux-firmware
+      - name: Build
+        run: |
+          export PATH=/usr/lib/rust-1.97/bin:$PATH
+          mkdir -p delivery-in
+          case "$KIND" in
+          apps)
+            # shellcheck disable=SC2086
+            bash tools/release/build-apps.sh out/store-staging $APPS
+            bash tools/release/pack-upload.sh apps out/store-staging
+            mv out/upload/ultar-apps-*.zip delivery-in/ ;;
+          components)
+            case "$RUNTIME" in
+            linux) sudo -E env PATH="$PATH" sh tools/foreign/make-linux-runtime.sh out/foreign-linux; D=out/foreign-linux ;;
+            windows) sudo -E env PATH="$PATH" COMPONENTS=windows sh tools/foreign/make-linux-runtime.sh out/foreign-windows
+              D=out/foreign-windows ;;
+            android) sudo -E env PATH="$PATH" sh tools/foreign/make-android-runtime.sh out/foreign-android; D=out/foreign-android ;;
+            esac
+            sudo chown -R "$(id -u):$(id -g)" "$D/component"
+            bash tools/release/pack-upload.sh components "$D/component"
+            mv out/upload/ultar-component-*.zip delivery-in/ ;;
+          update|os)
+            EDITION=$EDITION UPDATE_CHANNEL=$CHANNEL bash tools/release/build-release.sh | tee build.log
+            if [ "$KIND" = update ]; then
+              bash tools/release/pack-upload.sh update "out/release/update-$EDITION"
+              mv out/upload/ultar-update-*.zip delivery-in/
+            else
+              mv out/release/*installer*.img.xz out/release/*installer*-vmware.zip delivery-in/
+              python3 -c 'import json,os; json.dump({k: os.environ["NOTES_" + k.upper()] or "-" for k in ("ar","en","de")}, open("delivery-in/notes.json","w"), ensure_ascii=False)'
+            fi ;;
+          esac
+          (cd delivery-in && sha256sum -- * | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-in
+          path: delivery-in/
+          retention-days: 2
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: delivery-build-logs
+          path: |
+            build.log
+            out/release/*.png
+            out/vmware/*.log
+
+  sign:
+    name: Sign and publish (environment ultar-release)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ultar-release
+    permissions:
+      contents: read
+      id-token: write       # the OIDC token for the AWS role ultar-release-signer – nothing else
+    env:
+      KIND: ${{ inputs.kind }}
+      CHANNEL: ${{ inputs.channel }}
+      ULTAR_RELEASE_REPO: ${{ vars.ULTAR_RELEASE_REPO }}
+      ULTAR_AWS_ROLE: ${{ vars.ULTAR_AWS_ROLE }}
+      AWS_REGION: ${{ vars.ULTAR_AWS_REGION || 'eu-central-1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::deliveries are signed from main only"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
+            sbsigntool openssl mtools dosfstools qemu-utils xz-utils unzip openssh-client python3
+          command -v aws >/dev/null || { echo "::error::aws CLI missing on the runner"; exit 1; }
+      - name: Programs from this commit (nothing of the build is executed)
+        run: PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/release/deliver.sh tools "$RUNNER_TEMP/tools"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: delivery-in
+          path: delivery-in
+      - name: Sign with the keys in AWS KMS and publish into the private release repository
+        env:
+          ULTAR_RELEASE_TOKEN: ${{ secrets.ULTAR_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          for v in ULTAR_RELEASE_REPO ULTAR_AWS_ROLE ULTAR_RELEASE_TOKEN; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/integration/delivery.md)"; exit 1; }
+          done
+          (cd delivery-in && sha256sum -c --quiet SHA256SUMS) || { echo "::error::the build's files changed"; exit 1; }
+          # OIDC -> AWS without a third-party action: credentials of the role for one hour, in this step only
+          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          echo "::add-mask::$OIDC"
+          read -r AK SK ST < <(aws sts assume-role-with-web-identity --role-arn "$ULTAR_AWS_ROLE" \
+            --role-session-name "ultar-delivery-$GITHUB_RUN_ID" --web-identity-token "$OIDC" --duration-seconds 3600 \
+            --output text --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]')
+          echo "::add-mask::$SK"; echo "::add-mask::$ST"
+          export AWS_ACCESS_KEY_ID=$AK AWS_SECRET_ACCESS_KEY=$SK AWS_SESSION_TOKEN=$ST
+          export ULTAR_SIGNER=$PWD/tools/release/kms-signer.sh ULTAR_TOOLS=$RUNNER_TEMP/tools
+          OUT=$RUNNER_TEMP/out
+          case "$KIND" in
+          apps|components)
+            mkdir -p "$RUNNER_TEMP/current"
+            python3 -I tools/release/gh-deliver.py current "$RUNNER_TEMP/current"
+            [ ! -f tools/release/keys/ultar-revoked.list ] || export ULTAR_REVOKED_LIST=$PWD/tools/release/keys/ultar-revoked.list
+            ULTAR_STORE_CURRENT=$RUNNER_TEMP/current bash tools/release/deliver.sh "$KIND" delivery-in/*.zip "$OUT" ;;
+          update)
+            bash tools/release/deliver.sh update delivery-in/*.zip "$OUT" ;;
+          os)
+            VER=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+            bash tools/release/deliver.sh os "$VER" "$CHANNEL" delivery-in/notes.json "$OUT" \
+              delivery-in/*installer*.img.xz delivery-in/*installer*-vmware.zip ;;
+          *) echo "::error::kind $KIND"; exit 1 ;;
+          esac
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          python3 -I tools/release/gh-deliver.py publish "$OUT" | tee "$RUNNER_TEMP/publish.log"
+          tail -1 "$RUNNER_TEMP/publish.log" >>"$GITHUB_STEP_SUMMARY"

@@ -18,6 +18,10 @@
 #                pkcs11 of libengine-pkcs11-openssl; SB_PKCS11_MODULE names the token's PKCS#11 module, e.g.
 #                /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so; the PIN in the URI as pin-source=file:… or asked).
 #                Needs OpenSSL 3: OpenSSL 4 removed engines, a token key is refused there with that reason
+#                Or "ext:<name>": the key stays in a key service (AWS KMS in the GitHub delivery, docs/integration/delivery.md);
+#                ultar-sb-sign (tools/ultar-sb-sign; ULTAR_SB_SIGN, default /usr/local/lib/ultar-sign/ultar-sb-sign) builds
+#                the Authenticode signature itself and has only the digest signed by the program in ULTAR_SIGNER – no
+#                OpenSSL engine, works with OpenSSL 3 and 4
 #   SB_DB_CERT   default /var/lib/ultar-sign/sb/db.crt: its certificate, the one enrolled as db on the devices; a
 #                laboratory or development certificate (tools/secureboot/sb.sh lab-keys) is refused
 #   passphrase:  SB_PASS_FILE, else $CREDENTIALS_DIRECTORY/ultar-sb-db-pass (systemd credential of the portal's agent),
@@ -44,6 +48,12 @@ sb_open() {
   chmod 0700 "$SB_DIR"
   SB_ENGINE=
   case "$SB_KEY_IN" in
+  ext:*)
+    SB_ENGINE=ext; SB_KEY=$SB_KEY_IN
+    SB_TOOL=${ULTAR_SB_SIGN:-/usr/local/lib/ultar-sign/ultar-sb-sign}
+    [ -x "$SB_TOOL" ] || { sb_close; sb_fail "ultar-sb-sign missing ($SB_TOOL; tools/ultar-sb-sign) for the key $SB_KEY_IN"; }
+    [ -n "${ULTAR_SIGNER:-}" ] || { sb_close; sb_fail "ULTAR_SIGNER is not set (the signer program for $SB_KEY_IN)"; }
+    ;;
   pkcs11:*)
     SB_ENGINE=pkcs11; SB_KEY=$SB_KEY_IN
     # OpenSSL 4 has no engines any more (`openssl version -e` is gone with them; Ubuntu 26.10, device check
@@ -95,7 +105,9 @@ sb_close() {
 
 # sb_sign_pe <in> <out>: Authenticode with the db key, checked with its certificate
 sb_sign_pe() {
-  if [ -n "$SB_ENGINE" ]; then
+  if [ "$SB_ENGINE" = ext ]; then
+    "$SB_TOOL" authenticode --in "$1" --out "$2" --cert "$SB_CRT" --key "$SB_KEY" >"$SB_DIR/sbsign.log" 2>&1
+  elif [ -n "$SB_ENGINE" ]; then
     sbsign --engine "$SB_ENGINE" --key "$SB_KEY" --cert "$SB_CRT" --output "$2" "$1" >"$SB_DIR/sbsign.log" 2>&1
   else
     sbsign --key "$SB_KEY" --cert "$SB_CRT" --output "$2" "$1" >"$SB_DIR/sbsign.log" 2>&1

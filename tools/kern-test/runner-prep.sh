@@ -44,7 +44,7 @@ if [ "${used_gb:-0}" -gt "$limit_gb" ]; then
 fi
 
 # 2. packages: only what is missing
-KERN_PAKETE="rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl"
+KERN_PAKETE="rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool osslsigncode python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl"
 if [ "$#" -eq 0 ]; then
   # shellcheck disable=SC2086 # the list is words
   set -- $KERN_PAKETE
