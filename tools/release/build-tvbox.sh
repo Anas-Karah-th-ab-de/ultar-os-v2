@@ -210,6 +210,10 @@ if [ -f $M/esp8089.ko ]; then
 else
   log "no Wi-Fi driver (esp8089.ko) found"
 fi
+# ashmem is how apps share pictures with each other on this kernel (no memfd_create): the browser's page frames
+# came out blank while it was 0600 root. Android opens it to everyone too (ueventd: 0666); each region stays
+# private to the processes that hold its descriptor. devtmpfs is one instance, the mode outlives switch_root.
+[ -c /dev/ashmem ] && chmod 666 /dev/ashmem
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
 mount --bind /android/ultar-tv/data /newroot/data || die "/data not bindable"
