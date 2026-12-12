@@ -112,8 +112,10 @@ $S ip tuntap add vgktap mode tap user "$(id -u)"; $S ip link set vgktap master v
 $S ip netns add vgk1; $S ip link add v-vgk1 type veth peer name e0 netns vgk1; $S ip link set v-vgk1 master vgkbr up
 $S ip -n vgk1 addr add 10.79.0.1/24 dev e0; $S ip -n vgk1 link set e0 up; $S ip -n vgk1 link set lo up
 # DHCP for this one address, the attacker as router (as in a home network; it routes nowhere), no name server
-# (--port=0: no DNS)
-$S ip netns exec vgk1 dnsmasq --port=0 --no-resolv --no-hosts --interface=e0 --bind-interfaces \
+# (--port=0: no DNS). --dhcp-ignore-clid: the lease belongs to the MAC - Ubuntu's initramfs (dracut, networkd)
+# may ask first with another client id; without this the one address stays with it and the booted system gets
+# "no address available" (seen under TCG, 12.12.2026)
+$S ip netns exec vgk1 dnsmasq --port=0 --no-resolv --no-hosts --interface=e0 --bind-interfaces --dhcp-ignore-clid \
   --dhcp-range=$IP,$IP,255.255.255.0,12h --dhcp-option=3,10.79.0.1 --dhcp-option=6 --dhcp-leasefile="$T/leases" \
   --pid-file="$T/dnsmasq.pid" --log-dhcp --log-facility="$T/dnsmasq.log" || fail "dnsmasq"
 
