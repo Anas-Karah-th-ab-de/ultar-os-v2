@@ -290,6 +290,15 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 - **Tastatur:** mit `--dpad` ohne Vorschlagszeile, Tasten gleich breit; ein Schritt des Steuerkreuzes oder ein
   getippter Buchstabe baut den Baum nicht mehr neu, nur der Fokusring wandert (war auf der Box „sehr langsam“).
   Auf der Box noch nicht angesehen.
+- **Internet-Sockets (12.12.2026):** Der Kernel der Box ist ein Android-Kernel mit „paranoid network“: nur Gruppe
+  3003 (`AID_INET`) darf TCP/UDP-Sockets öffnen (auf der Box geprüft: uid 20001 ohne 3003 → `EACCES`, mit 3003 →
+  ok). Deshalb konnte der Verbund nicht lauschen (`mesh.listen_failed`, Kopplungsseite „Der Verbund antwortet
+  nicht“) und Apps in Zellen hatten kein Netz. `ultar_sys::switch_identity` fragt den Kernel beim Wechsel der Ids
+  und gibt 3003 nur dort dazu, wo er sonst ablehnt – so viel, wie jeder Prozess auf einem gewöhnlichen
+  Linux-Kernel darf; was ins Netz darf, entscheiden weiter Zelle und Netzpforte. Belegt am Gerät: `ultar-mesh`
+  (uid 833) lauscht, die Kopplungsseite zeigt QR-Code und Ziffern.
+- **Browser-Programm (12.12.2026):** Im kleinen Baum fehlte `/usr/bin/ultar-web`; jeder Start endete im
+  Ausführungsschritt der Zelle (`launcher.ended app=browser how=setup value=127`). Jetzt im Baum.
 
 ## Offen
 
@@ -325,3 +334,5 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,
   schnellere Bildschirmtastatur; `main` (bis 6b4fbf3) eingemischt. Einzelheiten unter Prüfung, „Am Gerät“.
+- 12.12.2026 (Sitzung TV-1, am Gerät): Gruppe `AID_INET` für gewechselte Ids auf Android-Kerneln, Browser-Programm
+  im kleinen Baum; Ablauf `tvbox-image` baut das Abbild auf GitHub, wenn der Bau-Rechner nicht erreichbar ist.
