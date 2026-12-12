@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 11.12.2026 · geprüft gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/prod-indizes` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 11.12.2026 · geprüft gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -108,7 +108,7 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
   Suchen sahen 52 Bitmaps an (Grenze im Test: 100), `e2fsck -fn` sauber. Gegenprobe mit der alten Reihenfolge der
   Suche, sonst gleicher Kern: 256 Bitmaps bei gleicher Blockbelegung (92696). Mit der üblichen Geometrie
   (32768 Blöcke je Gruppe): 9 Aufrufe, 11 Bitmaps.
-- Host und QEMU (TCG, 11.12.2026, Zweig `offen/prod-indizes`): `cargo test` in `drivers/kernel/ext4` – 25 Tests
+- Host und QEMU (TCG, 11.12.2026, Zweig `offen/produktionsreife`): `cargo test` in `drivers/kernel/ext4` – 25 Tests
   bestanden, davon 7 für `dirent` (gültige Blöcke wie bisher, Satz hinter dem Blockende, zu kurze Sätze, Name hinter
   dem Blockende); `ext4-durable.sh` mit 1 KiB und `EXT4_BLOCK=4096` – beide „ALLES OK“, `e2fsck` sauber. Ein
   präparierter Verzeichnisblock in QEMU wurde nicht gefahren.
