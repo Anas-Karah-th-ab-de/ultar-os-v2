@@ -11,8 +11,19 @@ Rules for this file (owner, 2026-11-28):
 * No link to the customer portal yet; the account binding comes later.
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
+import json
+from pathlib import Path
 
-ASSET_VERSION = "097"
+ASSET_VERSION = "098"
+
+# The public source and the attack test (OFFEN-PLAN AT-1): /security/test/ shows the prompt of
+# tools/angriffstest/prompt.md, sitegen.py writes it as prompt.txt beside the page and /.well-known/security.txt.
+ROOT = Path(__file__).resolve().parents[3]
+REPO = "https://github.com/Anas-Karah-th-ab-de/ultar-os-v2"
+SECURITY_CONTACT = "info@code-craft.tech"
+PROMPT = (ROOT / "tools/angriffstest/prompt.md").read_text(encoding="utf-8")
+# RFC 9116: a year ahead at most - renew before this date
+SECURITY_TXT_EXPIRES = "2027-06-30T23:59:59Z"
 
 
 def L(ar, en, de):
@@ -117,6 +128,7 @@ NAV = [
             {"l": L("حساب Ultar", "Ultar account", "Ultar-Konto"), "href": "/account/"},
             {"l": L("الإبلاغ عن خطأ", "Report a problem", "Fehler melden"), "href": "/support/#contact"},
             {"l": L("الإبلاغ عن ثغرة أمنية", "Report a security issue", "Sicherheitslücke melden"), "href": "/security/#report"},
+            {"l": L("اختبار الاختراق: هاجِم Ultar", "Attack test: break Ultar", "Angriffstest: Ultar angreifen"), "href": "/security/test/"},
         ]},
     ]},
     {"label": L("الأخبار", "News", "Neuigkeiten"), "href": "/news/"},
@@ -147,6 +159,7 @@ SUBNAV = {
     ],
     "support": [
         (L("أسئلة شائعة", "Questions", "Fragen"), "/support/"), (L("حساب Ultar", "Ultar account", "Ultar-Konto"), "/account/"),
+        (L("اختبار الاختراق", "Attack test", "Angriffstest"), "/security/test/"),
     ],
 }
 
@@ -172,6 +185,7 @@ FOOTER = [
     {"h": L("المساعدة", "Help", "Hilfe"), "items": [
         (L("أسئلة شائعة", "Questions and answers", "Häufige Fragen"), "/support/"), (L("حساب Ultar", "Ultar account", "Ultar-Konto"), "/account/"),
         (L("الأمان والخصوصية", "Security and privacy", "Sicherheit"), "/security/"), (L("للمطوّرين", "For developers", "Für Entwickler"), "/developers/"),
+        (L("اختبار الاختراق", "Attack test", "Angriffstest"), "/security/test/"),
     ]},
     {"h": "KM Code Craft", "items": [
         (L("من نحن", "About", "Über uns"), "/about/"), (L("الأخبار", "News", "Neuigkeiten"), "/news/"),
@@ -181,6 +195,11 @@ FOOTER = [
 
 # ------------------------------------------------------------------ news (newest first)
 NEWS = [
+    {"date": "2026-12-12",
+     "h": L("هاجِم Ultar: اختبار اختراق مفتوح للناس ولوكلاء الذكاء الاصطناعي", "Attack Ultar: an open attack test for people and AI agents", "Ultar angreifen: ein offener Angriffstest für Menschen und KI-Agenten"),
+     "p": L("يمكن الآن لأي شخص – ولوكلاء الذكاء الاصطناعي مثل Claude – أن يحاول اختراق Ultar OS بإذن صريح منّا، في نسخة اختبار يشغّلها على حاسوبه دون اتصال بالإنترنت. القواعد ونصّ التكليف الجاهز للوكلاء في [اختبار الاختراق](/security/test/)، وطريق الإبلاغ في security.txt. وجديد أيضاً: مقارنة آلية تهاجم Ultar وUbuntu 26.04 بالهجمات نفسها وتقيس ما يراه المهاجم.",
+            "Anyone – and AI agents such as Claude – may now try to break into Ultar OS with our explicit permission, in a test instance they start on their own computer without internet. The rules and a ready-made prompt for agents are on [Attack test](/security/test/), the way to report is in security.txt. Also new: an automatic comparison that attacks Ultar and Ubuntu 26.04 with the same attacks and measures what an attacker sees.",
+            "Jeder – auch KI-Agenten wie Claude – darf jetzt mit unserer ausdrücklichen Erlaubnis versuchen, in Ultar OS einzubrechen: in einer Testinstanz auf dem eigenen Rechner, ohne Internet. Regeln und einen fertigen Prompt für Agenten gibt es unter [Angriffstest](/security/test/), den Meldeweg in security.txt. Ebenfalls neu: ein automatischer Vergleich, der Ultar und Ubuntu 26.04 mit denselben Angriffen prüft und misst, was ein Angreifer sieht.")},
     {"date": "2026-12-11",
      "h": L("فحص العتاد وفق قائمة، وWi‑Fi مع البيانات، وصلاحيات أقل للخدمات", "Hardware check along a checklist, Wi-Fi with data, fewer rights for services", "Hardware-Prüfung nach Prüfliste, WLAN mit Daten und weniger Rechte für Dienste"),
      "p": L("على Beelink يجري فحص العتاد وفق قائمة من 204 بنود: في جولة 2026-12-11 نجح 71، و14 بخطأ، و119 ما زالت مفتوحة – [الحال على الجهاز](/status/#device). ومما ثبت حديثاً: تنقل Wi‑Fi البيانات (13.0 ميغابايت/ث تنزيلاً و8.8 رفعاً، وSSH عبر Wi‑Fi)، وتعمل تطبيقات النظام الخمسة عشر كلها، وصلاحيات الخدمات ودخول المطوّر صحيحة على الجهاز أيضاً. وفي البرمجيات: الخدمات تعمل دون صلاحية الجذر، وجلسات SSH دون صلاحيات النظام ومطفأة افتراضياً، وجدار ناري يحجب الاتصال الصادر، وfuzzing موجّه بالتغطية (المرحلتان 5 و6 من خطة المعالجة، مثبَتتان في CI). وجديد أيضاً: ملاحظات PDF والتوقيع الرقمي، والطباعة عبر IPP، وألسنة الطرفية، وتسجيل الدخول بحساب عملاء KM مع أجهزتك في البوابة – مبنية ومختبَرة على Linux، ولم تصل في إصدار بعد. ويبقى تقييمنا 6 من 10 لأن main كان أحمر كثيراً بعد تغييرات الكود.",
@@ -405,7 +424,8 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
         "btns": [(L("تنزيل Ultar OS", "Download Ultar OS", "Ultar OS herunterladen"), "/download/", "primary"),
                  (L("لماذا Ultar", "Why Ultar", "Warum Ultar"), "/why/", "")],
         "tags": [(L("مجموعة الأجهزة", "Device mesh", "Geräteverbund"), "#mesh"), (L("ذكاء اصطناعي محلي", "Local AI", "Lokale KI"), "#ai"),
-                 (L("التشفير والأمان", "Encryption and security", "Verschlüsselung und Sicherheit"), "#security"), (L("العربية أولاً", "Arabic first", "Arabisch zuerst"), "/about/")],
+                 (L("التشفير والأمان", "Encryption and security", "Verschlüsselung und Sicherheit"), "#security"),
+                 (L("هاجِم Ultar – بإذن", "Attack Ultar – allowed", "Ultar angreifen – erlaubt"), "/security/test/"), (L("العربية أولاً", "Arabic first", "Arabisch zuerst"), "/about/")],
         "latest": True, "img": "qemu-settings",
         "alt": L("شاشة حقيقية: إعدادات Ultar OS بالعربية، في المحاكي", "A real screen: the Settings of Ultar OS in Arabic, in the emulator", "Echter Bildschirm: die Einstellungen von Ultar OS auf Arabisch, im Emulator"),
     }),
@@ -469,7 +489,8 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
                  L("مكالمات صوت وصورة مشفّرة من طرف إلى طرف مكتملة البناء – الخادم لا يعرف ولا يحفظ شيئاً عنها", "End-to-end encrypted voice and video calls are built and finished – the server neither knows nor keeps anything about them", "Ende-zu-Ende verschlüsselte Sprach- und Videoanrufe sind fertig gebaut – der Server weiß und speichert nichts darüber"),
                  L("كل تطبيق في خليته بأقل الصلاحيات، ولكل خدمة مستخدمها الخاص؛ وحماية الذاكرة من الأجهزة (IOMMU) تضع كل جهاز في نطاقه الخاص – مثبَتة على الجهاز", "Every app in its own cell with the fewest rights, every service with its own user; memory protection against devices (IOMMU) gives each device its own domain – proven on the device", "Jede App in ihrer Zelle mit den wenigsten Rechten, jeder Dienst mit eigenem Benutzer; der Speicherschutz vor Geräten (IOMMU) gibt jedem Gerät eine eigene Domäne – am Gerät belegt"),
                  L("تحديثات موقّعة بنسختين A/B مع رجوع تلقائي وحماية من النسخ الأقدم", "Signed updates on two A/B copies with automatic fallback and protection against older versions", "Signierte Updates auf zwei A/B-Kopien mit automatischem Rückfall und Schutz vor älteren Fassungen")],
-        "btns": [(L("الأمان والخصوصية", "Security and privacy", "Sicherheit und Datenschutz"), "/security/", "")],
+        "btns": [(L("الأمان والخصوصية", "Security and privacy", "Sicherheit und Datenschutz"), "/security/", ""),
+                 (L("اختبار الاختراق: هاجِم Ultar", "Attack test: break Ultar", "Angriffstest: Ultar angreifen"), "/security/test/", "")],
         "img": "permission", "alt": L("حوار صلاحية من النظام", "A permission dialog of the system", "Ein Rechte-Dialog des Systems")})]}),
     ("sec", {"alt": True, "id": "status", "h": L("بصدق: ما قبل الإنتاج", "Honestly: pre-production", "Ehrlich: Pre-Production"),
              "body": [("big", "6", L("/ 10", "/ 10", "/ 10"),
@@ -512,6 +533,73 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
 
 # ---- why Ultar: strengths with evidence, comparison, honest limits, goals (owner, 2026-12-10)
 OTHERS = ["Ubuntu 26.04", "Windows 11", "macOS", "Android"]
+
+# /why/#vergleich: the same attacks against Ultar and Ubuntu, measured by .github/workflows/vergleich.yml
+# (tools/angriffstest/vergleich.sh). vergleich.json is that run's file from the artifact "vergleich"; without it the
+# section is left out - nothing on the page without a measurement behind it.
+_VG = Path(__file__).resolve().parent / "vergleich.json"
+VERGLEICH = json.loads(_VG.read_text(encoding="utf-8")) if _VG.exists() else None
+
+
+def _vg_ports(ports, banners):
+    if not ports:
+        return L("لا شيء", "none", "keiner")
+    t = ", ".join(map(str, ports)) + (f" ({'; '.join(banners)})" if banners else "")
+    return L(t, t, t)
+
+
+def _yn(v):
+    return L("نعم", "yes", "ja") if v else L("لا", "no", "nein")
+
+
+def _vg_section(v):
+    u, b = v["ultar"], v["ubuntu"]
+    bi = b.get("innen") or {}
+    run = v.get("lauf", "")
+    link = f"[{run}]({REPO}/actions/runs/{run})" if run.isdigit() else run
+    rst = lambda r: L(f"نعم – {r['tcp_rst']} ردّاً", f"yes – {r['tcp_rst']} answers", f"ja – {r['tcp_rst']} Antworten") if r["tcp_rst"] else L("لا ردّ", "no answer", "keine Antwort")
+    icmp = lambda r: (L(f"{r['udp_unerreichbar']} من {r['udp_geprobt']} مسباراً ردّت بـ «غير قابل للوصول»", f"{r['udp_unerreichbar']} of {r['udp_geprobt']} probes answered “unreachable”", f"{r['udp_unerreichbar']} von {r['udp_geprobt']} Proben mit „unerreichbar“ beantwortet")
+                      if r["udp_unerreichbar"] else L(f"لا ردّ على {r['udp_geprobt']} مسباراً", f"no answer to {r['udp_geprobt']} probes", f"keine Antwort auf {r['udp_geprobt']} Proben"))
+    udp = lambda r: ", ".join(r["udp_antwort"]) or None
+    rows = [
+        [L("منافذ TCP مفتوحة (فُحصت 65535)", "Open TCP ports (65535 checked)", "Offene TCP-Ports (65535 geprüft)"),
+         (_vg_ports(u["tcp_offen"], u["banner"]), "ci"), _vg_ports(b["tcp_offen"], b["banner"])],
+        [L("المنافذ المغلقة تكشف الجهاز (TCP RST)", "Closed ports give the computer away (TCP RST)", "Geschlossene Ports verraten den Rechner (TCP-RST)"),
+         (rst(u), "ci"), rst(b)],
+        [L("يردّ على ping", "Answers ping", "Antwortet auf Ping"), (_yn(u["ping"]), "ci"), _yn(b["ping"])],
+        [L("خدمات UDP تردّ (DNS وNTP وmDNS وSSDP وغيرها)", "UDP services answer (DNS, NTP, mDNS, SSDP and more)", "UDP-Dienste antworten (DNS, NTP, mDNS, SSDP u. a.)"),
+         ((L(udp(u), udp(u), udp(u)) if udp(u) else L("لا شيء", "none", "keiner")), "ci"), (L(udp(b), udp(b), udp(b)) if udp(b) else L("لا شيء", "none", "keiner"))],
+        [L("منافذ UDP المغلقة تكشف الجهاز (ICMP)", "Closed UDP ports give the computer away (ICMP)", "Geschlossene UDP-Ports verraten den Rechner (ICMP)"),
+         (icmp(u), "ci"), icmp(b)],
+        [L("صمد أمام 15 000 إطار تالف وإغراق ARP وSYN", "Withstood 15 000 broken frames, ARP and SYN floods", "Übersteht 15 000 kaputte Rahmen, ARP- und SYN-Fluten"),
+         (_yn(u["lebt"]), "ci"), _yn(b["lebt"])],
+    ]
+    if bi:
+        rows += [
+            [L("العمليات بصلاحية الجذر بعد الإقلاع", "Processes running as root after the start", "Prozesse als root nach dem Start"),
+             (L("init وحده، بصلاحيات محدودة؛ ident وfirstboot لحظات عند الإقلاع", "only init, with limited rights; ident and firstboot for moments at the start", "nur init, mit eingeschränkten Rechten; ident und firstboot kurz beim Start"), "ci"),
+             L(f"{bi['prozesse_root']} من {bi['prozesse_gesamt']}", f"{bi['prozesse_root']} of {bi['prozesse_gesamt']}", f"{bi['prozesse_root']} von {bi['prozesse_gesamt']}")],
+            [L("برامج set-uid (تمنح صلاحيات عند التشغيل)", "Set-uid programs (gain rights when started)", "Setuid-Programme (bekommen beim Start Rechte)"),
+             (L("لا شيء – النواة تتجاهل هذا البت", "none – the kernel ignores the bit", "keine – der Kern beachtet das Bit nicht"), "built"),
+             L(str(len(bi.get("setuid_dateien", []))), str(len(bi.get("setuid_dateien", []))), str(len(bi.get("setuid_dateien", []))))],
+            [L("مرشّح استدعاءات النظام للبرامج العادية", "System call filter for ordinary programs", "Systemaufruf-Filter für gewöhnliche Programme"),
+             (L("نعم، لكل تطبيق (الملف التعريفي `app`)", "yes, for every app (profile `app`)", "ja, für jede App (Profil `app`)"), "ci"),
+             (L("لا (Seccomp 0)", "no (Seccomp 0)", "nein (Seccomp 0)") if bi.get("seccomp_nutzer") == "0" else L(bi.get("seccomp_nutzer", "?"), bi.get("seccomp_nutzer", "?"), bi.get("seccomp_nutzer", "?")))],
+            [L("الجدار الناري عند التسليم", "Firewall as delivered", "Brandmauer ab Werk"),
+             (L("مفعّل: من الخارج لا يُفتح إلا ما تفتحه خدمة صراحةً لمستخدمها", "on: from outside only what a service opens for its own user", "an: von außen nur, was ein Dienst ausdrücklich für seinen Benutzer öffnet"), "ci"),
+             L(f"‏ufw مطفأ، {bi.get('nft_regeln', '?')} قواعد nftables", f"ufw inactive, {bi.get('nft_regeln', '?')} nftables rules", f"ufw aus, {bi.get('nft_regeln', '?')} nftables-Regeln")],
+        ]
+    return ("sec", {"id": "vergleich", "h": L("الهجوم نفسه، مقيساً: Ultar وUbuntu", "The same attack, measured: Ultar and Ubuntu", "Gleicher Angriff, gemessen: Ultar und Ubuntu"),
+                    "lead": L(f"قيس في {v['datum']} في تشغيل CI ‏{link}: بطاقة الشبكة الافتراضية نفسها، والمهاجم نفسه، وقائمة الهجمات نفسها. Ubuntu: صورة السحابة للخادم 26.04 كما تنشرها Canonical (فيها SSH مفعّل افتراضياً، وهذا معتاد للخوادم؛ Ubuntu Desktop يشغّل بدلاً منه خدمات أخرى مثل mDNS وCUPS، لم تُقس هنا). Ultar: قرص سطح المكتب المثبَّت من main. وحيث يتساويان، يظهر ذلك في الجدول.",
+                              f"Measured on {v['datum']} in CI run {link}: the same virtual network card, the same attacker, the same list of attacks. Ubuntu: the 26.04 server cloud image as Canonical publishes it (SSH is on by default there, as usual for servers; Ubuntu Desktop runs other services instead, such as mDNS and CUPS, not measured here). Ultar: the installed desktop disk from main. Where both are equal, the table says so.",
+                              f"Gemessen am {v['datum']} im CI-Lauf {link}: dieselbe virtuelle Netzkarte, derselbe Angreifer, dieselbe Liste von Angriffen. Ubuntu: das Server-Cloud-Abbild 26.04, wie Canonical es veröffentlicht (dort ist SSH ab Werk an, für Server üblich; Ubuntu Desktop hat stattdessen andere Dienste wie mDNS und CUPS, hier nicht gemessen). Ultar: die installierte Desktop-Platte aus main. Wo beide gleich sind, steht es in der Tabelle."),
+                    "body": [("compare", [L("الفحص", "Check", "Prüfung"), "Ultar OS", "Ubuntu 26.04"], rows),
+                             ("note", L(f"هجمات الشبكة تُظهر ما يراه المهاجم من الخارج فقط، لا الثغرات داخل الخدمات نفسها. أعد القياس بنفسك: ‏`tools/angriffstest/vergleich.sh ubuntu` و`ultar` ‏([السكربت]({REPO}/tree/main/tools/angriffstest))؛ وحاول الاختراق بنفسك: [اختبار الاختراق](/security/test/).",
+                                        f"Network attacks show only what an attacker sees from outside, not weaknesses inside the services themselves. Measure it yourself: `tools/angriffstest/vergleich.sh ubuntu` and `ultar` ([the script]({REPO}/tree/main/tools/angriffstest)); try to break in yourself: [Attack test](/security/test/).",
+                                        f"Netzangriffe zeigen nur, was ein Angreifer von außen sieht, nicht Lücken in den Diensten selbst. Selbst nachmessen: `tools/angriffstest/vergleich.sh ubuntu` und `ultar` ([das Skript]({REPO}/tree/main/tools/angriffstest)); selbst einbrechen versuchen: [Angriffstest](/security/test/)."))]})
+
+
+VERGLEICH_SEC = [_vg_section(VERGLEICH)] if VERGLEICH else []
 
 page("why", "why", L("لماذا Ultar OS", "Why Ultar OS", "Warum Ultar OS"),
      lead=L("ما يفعله Ultar OS بشكل مختلف عن Ubuntu وWindows وmacOS وAndroid – وكم منه مثبَت اليوم. كل ادعاء يحمل علامة تبيّن إلى أي حدّ هو مثبَت، وما هو مخطط فقط يحمل علامة «هدف».",
@@ -586,6 +674,7 @@ page("why", "why", L("لماذا Ultar OS", "Why Ultar OS", "Warum Ultar OS"),
              ("note", L("ما يميّز Ultar ليس بنداً واحداً بل اجتماعها معاً: نواة خاصة بلغة Rust، وعزل كل تطبيق، وبرامج Ubuntu في خلايا، وسلسلة إقلاع موقّعة بالكامل، وتحديثات A/B – في نظام واحد صغير، العربية فيه أولاً.",
                         "What sets Ultar apart is not one row but all of them together: its own kernel in Rust, every app isolated, Ubuntu programs in cells, a fully signed start chain and A/B updates – in one small system with Arabic first.",
                         "Was Ultar auszeichnet, ist nicht eine Zeile, sondern alle zusammen: eigener Kern in Rust, jede App abgeschottet, Ubuntu-Programme in Zellen, eine durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Arabisch zuerst."))]}),
+    *VERGLEICH_SEC,
     ("sec", {"h": L("مقاس، لا مُقدَّر", "Measured, not estimated", "Gemessen, nicht geschätzt"),
              "body": [("proof", [
                  {"h": L("‏0.6 ثانية", "0.6 s", "0,6 s"), "ev": "ci",
@@ -961,9 +1050,47 @@ page("apps", "products", L("المتجر والتطبيقات", "Store and apps"
     ("sec", {"body": [("btns", [(L("للمطوّرين", "For developers", "Für Entwickler"), "/developers/", "primary"), (L("الأمان", "Security", "Sicherheit"), "/security/", "")])]}),
 ])
 
+# /security/test/#evidence: our own attacks, each with its script (public source) and evidence mark
+def _src(label, path):
+    return f"[{label}]({REPO}/blob/main/{path})"
+
+
+EVIDENCE = [
+    L(f"هجمات عبر الشبكة على الجدار الناري: مسح المنافذ الـ 65535 كلها، و15 000 إطار تالف، وإغراق ARP وSYN وRST – 12 فحصاً ({_src('angriff-test.sh', 'tools/kern-test/angriff-test.sh')}) {{{{ci}}}}",
+      f"Network attacks on the firewall: a scan of all 65535 ports, 15 000 broken frames, ARP, SYN and RST floods – 12 checks ({_src('angriff-test.sh', 'tools/kern-test/angriff-test.sh')}) {{{{ci}}}}",
+      f"Netzangriffe auf die Brandmauer: Scan aller 65535 Ports, 15 000 kaputte Rahmen, ARP-, SYN- und RST-Fluten – 12 Prüfungen ({_src('angriff-test.sh', 'tools/kern-test/angriff-test.sh')}) {{{{ci}}}}"),
+    L(f"محاولات الخروج من الخلية واستعادة الصلاحيات ({_src('zelltest', 'kernel/ultar-kern/user/zelltest.c')})، وهجمات مراجعة الأمان على الذاكرة والملفات والأنابيب والعمليات من خلية بلا صلاحيات ({_src('ausbruch.c', 'tools/kern-test/attacks/ausbruch.c')}) {{{{ci}}}}",
+      f"Attempts to leave a cell and to regain rights ({_src('zelltest', 'kernel/ultar-kern/user/zelltest.c')}), and the security review's attacks on memory, files, pipes and processes from a cell without rights ({_src('ausbruch.c', 'tools/kern-test/attacks/ausbruch.c')}) {{{{ci}}}}",
+      f"Ausbruchsversuche aus der Zelle und Versuche, Rechte zurückzuholen ({_src('zelltest', 'kernel/ultar-kern/user/zelltest.c')}), und die Angriffe der Sicherheitsprüfung auf Speicher, Dateien, Pipes und Prozesse aus einer Zelle ohne Rechte ({_src('ausbruch.c', 'tools/kern-test/attacks/ausbruch.c')}) {{{{ci}}}}"),
+    L(f"مرشّح استدعاءات التطبيقات يرفض mount وptrace وreboot والوحدات وunshare، واستدعاءات عشوائية بمعاملات عشوائية لا توقف النواة ({_src('filtertest', 'kernel/ultar-kern/user/filtertest.c')}، {_src('sysfuzz.sh', 'tools/kern-test/sysfuzz.sh')}) {{{{ci}}}}",
+      f"The apps' system call filter refuses mount, ptrace, reboot, modules and unshare, and random calls with random arguments do not stop the kernel ({_src('filtertest', 'kernel/ultar-kern/user/filtertest.c')}, {_src('sysfuzz.sh', 'tools/kern-test/sysfuzz.sh')}) {{{{ci}}}}",
+      f"Der Systemaufruf-Filter der Apps lehnt mount, ptrace, reboot, Module und unshare ab, und Zufallsaufrufe mit Zufallsargumenten halten den Kern nicht an ({_src('filtertest', 'kernel/ultar-kern/user/filtertest.c')}, {_src('sysfuzz.sh', 'tools/kern-test/sysfuzz.sh')}) {{{{ci}}}}"),
+    L(f"جلسة المطوّر بلا أي صلاحية في النواة، ولا تصل إلى قائمة المفاتيح ({_src('ssh-e2e.sh', 'tools/kern-test/ssh-e2e.sh')}) {{{{ci}}}}",
+      f"A developer session has no kernel right and cannot reach the key list ({_src('ssh-e2e.sh', 'tools/kern-test/ssh-e2e.sh')}) {{{{ci}}}}",
+      f"Eine Entwicklersitzung hat kein Kernrecht und erreicht die Schlüsselliste nicht ({_src('ssh-e2e.sh', 'tools/kern-test/ssh-e2e.sh')}) {{{{ci}}}}"),
+    L(f"صور الإقلاع غير الموقّعة أو المعدّلة تُرفض، والنسخ الأقدم محجوبة ({_src('secureboot.sh', 'tools/kern-test/secureboot.sh')}، {_src('startbild-signatur.sh', 'tools/kern-test/startbild-signatur.sh')}) {{{{ci}}}}",
+      f"Unsigned or changed boot images are refused, older versions are blocked ({_src('secureboot.sh', 'tools/kern-test/secureboot.sh')}, {_src('startbild-signatur.sh', 'tools/kern-test/startbild-signatur.sh')}) {{{{ci}}}}",
+      f"Unsignierte oder veränderte Startabbilder werden abgewiesen, ältere Fassungen gesperrt ({_src('secureboot.sh', 'tools/kern-test/secureboot.sh')}, {_src('startbild-signatur.sh', 'tools/kern-test/startbild-signatur.sh')}) {{{{ci}}}}"),
+    L(f"‏fuzzing موجّه بالتغطية لـ 8 أهداف – أنظمة الملفات والمحمِّل والحزم والشبكة – عند كل تغيير ([tools/fuzz]({REPO}/tree/main/tools/fuzz)) {{{{ci}}}}",
+      f"Coverage-guided fuzzing of 8 targets – file systems, loader, packages, network – on every change ([tools/fuzz]({REPO}/tree/main/tools/fuzz)) {{{{ci}}}}",
+      f"Abdeckungsgesteuertes Fuzzing für 8 Ziele – Dateisysteme, Lader, Pakete, Netz – bei jeder Änderung ([tools/fuzz]({REPO}/tree/main/tools/fuzz)) {{{{ci}}}}"),
+    L(f"بناء قابل للتكرار: من يبني الكود المصدري يحصل على الصورة نفسها بتاً بتاً ({_src('reproduzierbar.sh', 'tools/ci/reproduzierbar.sh')}) {{{{ci}}}}",
+      f"Reproducible builds: whoever builds the source gets the same image bit for bit ({_src('reproduzierbar.sh', 'tools/ci/reproduzierbar.sh')}) {{{{ci}}}}",
+      f"Reproduzierbare Bauten: wer den Quelltext baut, bekommt bitgleich dasselbe Abbild ({_src('reproduzierbar.sh', 'tools/ci/reproduzierbar.sh')}) {{{{ci}}}}"),
+    L(f"كل تشغيل مع سجلّه منشور: [GitHub Actions]({REPO}/actions/workflows/ci.yml) {{{{pub}}}}",
+      f"Every run is public with its log: [GitHub Actions]({REPO}/actions/workflows/ci.yml) {{{{pub}}}}",
+      f"Jeder Lauf ist mit Protokoll öffentlich: [GitHub Actions]({REPO}/actions/workflows/ci.yml) {{{{pub}}}}"),
+]
+
+
 page("security", "products", L("الأمان والخصوصية", "Security and privacy", "Sicherheit und Datenschutz"),
      lead=L("جهازك لا يثق بخادمنا: كل ما يُثبَّت يفحصه الجهاز بنفسه.", "Your device does not trust our server: it checks everything it installs itself.", "Ihr Gerät vertraut unserem Server nicht: Es prüft alles, was es installiert, selbst."),
      blocks=[
+    ("sec", {"id": "test", "body": [
+        ("note", L("**لا تصدّقنا، بل هاجِمنا:** نسمح لك ولوكلاء الذكاء الاصطناعي مثل Claude بمحاولة اختراق Ultar OS في نسخة اختبار على حاسوبك – مع القواعد ونصّ تكليف جاهز للوكلاء.",
+                   "**Do not trust us – attack us:** you and AI agents such as Claude may try to break into Ultar OS in a test instance on your own computer – with the rules and a ready-made prompt for agents.",
+                   "**Glauben Sie uns nicht – greifen Sie uns an:** Sie und KI-Agenten wie Claude dürfen versuchen, in Ultar OS einzubrechen, in einer Testinstanz auf Ihrem eigenen Rechner – mit Regeln und einem fertigen Prompt für Agenten.")),
+        ("btns", [(L("اختبار الاختراق: هاجِم Ultar", "Attack test: break Ultar", "Angriffstest: Ultar angreifen"), "/security/test/", "primary")])]}),
     ("sec", {"h": L("سلسلة الثقة من أول أمر", "A chain of trust from the first instruction", "Eine Vertrauenskette ab dem ersten Befehl"),
              "lead": L("كل مرحلة تفحص التالية قبل أن تشغّلها – من البرنامج الثابت حتى التطبيق.", "Each stage checks the next before it runs it – from the firmware to the app.", "Jede Stufe prüft die nächste, bevor sie sie startet – von der Firmware bis zur App."),
              "body": [("svg", "chain", None),
@@ -1023,9 +1150,82 @@ page("security", "products", L("الأمان والخصوصية", "Security and 
                  [L("تطبيقات النظام", "System apps", "System-Apps"), "`54d9f4ea441a5da2`"],
                  [L("المتجر", "Store", "Store"), "`68b4f13ebe621352`"]])]}),
     ("sec", {"id": "report", "h": L("الإبلاغ عن ثغرة أمنية", "Report a security issue", "Sicherheitslücke melden"),
-             "lead": L("وجدت ثغرة؟ اكتب إلى [info@code-craft.tech](mailto:info@code-craft.tech) وضع في الموضوع «Security». صف الخطوات والإصدار والجهاز. لا تنشر التفاصيل قبل أن نصلحها.",
-                       "Found a weakness? Write to [info@code-craft.tech](mailto:info@code-craft.tech) with “Security” in the subject. Describe the steps, the release and the device. Please do not publish details before we have fixed it.",
-                       "Eine Lücke gefunden? Schreiben Sie an [info@code-craft.tech](mailto:info@code-craft.tech) mit „Security“ im Betreff. Beschreiben Sie Schritte, Ausgabe und Gerät. Bitte keine Einzelheiten veröffentlichen, bevor wir sie behoben haben.")}),
+             "lead": L("وجدت ثغرة؟ اكتب إلى [info@code-craft.tech](mailto:info@code-craft.tech) وضع في الموضوع «Security». صف الخطوات والإصدار والجهاز. لا تنشر التفاصيل قبل أن نصلحها، أو قبل مرور 90 يوماً. العنوان نفسه في [security.txt](/.well-known/security.txt)، والقواعد في [اختبار الاختراق](/security/test/).",
+                       "Found a weakness? Write to [info@code-craft.tech](mailto:info@code-craft.tech) with “Security” in the subject. Describe the steps, the release and the device. Please do not publish details before we have fixed it, or before 90 days have passed. The same address is in [security.txt](/.well-known/security.txt), the rules are on [Attack test](/security/test/).",
+                       "Eine Lücke gefunden? Schreiben Sie an [info@code-craft.tech](mailto:info@code-craft.tech) mit „Security“ im Betreff. Beschreiben Sie Schritte, Ausgabe und Gerät. Bitte keine Einzelheiten veröffentlichen, bevor wir sie behoben haben oder 90 Tage vergangen sind. Dieselbe Adresse steht in [security.txt](/.well-known/security.txt), die Regeln unter [Angriffstest](/security/test/).")}),
+])
+
+page("security/test", "support", L("اختبار الاختراق: هاجِم Ultar", "Attack test: try to break Ultar", "Angriffstest: Ultar angreifen"),
+     lead=L("ندعو الباحثين ووكلاء الذكاء الاصطناعي إلى مهاجمة Ultar OS – بإذن صريح منّا، في نسخة اختبار يشغّلها كلٌّ منهم على حاسوبه. ما يُكتشف نصلحه أولاً، ثم نذكره هنا.",
+            "We invite researchers and AI agents to attack Ultar OS – with our explicit permission, in a test instance each of them starts on their own computer. What is found, we fix first, then name it here.",
+            "Wir laden Forschende und KI-Agenten ein, Ultar OS anzugreifen – mit unserer ausdrücklichen Erlaubnis, in einer Testinstanz, die jeder auf dem eigenen Rechner startet. Was gefunden wird, beheben wir zuerst und nennen es dann hier."),
+     desc=L("اختبار اختراق مُصرَّح به لـ Ultar OS: القواعد، ونصّ تكليف جاهز لـ Claude ووكلاء الذكاء الاصطناعي الآخرين، وطريق الإبلاغ.",
+            "An authorized attack test of Ultar OS: the rules, a ready-made prompt for Claude and other AI agents, and how to report.",
+            "Ein erlaubter Angriffstest für Ultar OS: die Regeln, ein fertiger Prompt für Claude und andere KI-Agenten und der Meldeweg."),
+     blocks=[
+    ("sec", {"h": L("القواعد باختصار", "The rules in short", "Die Regeln kurz"), "body": [
+        ("h3", L("مسموح", "Allowed", "Erlaubt")),
+        ("checks", [
+            L("نسخة من Ultar تشغّلها أنت على حاسوبك: آلة افتراضية أو صورة اختبار النواة، دون طريق إلى الإنترنت.", "An instance of Ultar that you start on your own computer: a virtual machine or the kernel test image, with no route to the internet.", "Eine Ultar-Instanz, die Sie auf Ihrem eigenen Rechner starten: eine virtuelle Maschine oder das Testabbild des Kerns, ohne Weg ins Internet."),
+            L("الكود المصدري واختباراته وأهداف الـ fuzzing وأدوات الفحص، على حاسوبك.", "The source code, its tests, the fuzz targets and the checking tools, on your computer.", "Der Quelltext, seine Tests, die Fuzzing-Ziele und die Prüfwerkzeuge, auf Ihrem Rechner."),
+            L("أي نقطة انطلاق: جار في الشبكة، أو برنامج بلا صلاحيات، أو جلسة مطوّر، أو تطبيق أو حزمة خبيثة، أو تحديث مُعدَّل، أو نصّ يخدع المساعد.", "Any starting point: a network neighbour, a program without rights, a developer session, a malicious app or package, a manipulated update, or text that tricks the helper.", "Jeder Ausgangspunkt: Nachbar im Netz, Programm ohne Rechte, Entwicklersitzung, bösartige App oder Paket, manipuliertes Update oder ein Text, der den Helfer täuscht."),
+        ]),
+        ("h3", L("ممنوع", "Not allowed", "Nicht erlaubt")),
+        ("checks", [
+            L("هذا الموقع، وبوابة العملاء، والمتجر، وخوادم التحديث والتنزيل، وأي خادم أو جهاز أو شبكة ليست لك.", "This website, the customer portal, the store, the update and download servers, and any server, device or network that is not yours.", "Diese Webseite, das Kundenportal, der Store, die Update- und Download-Server und jeder Server, jedes Gerät und jedes Netz, das nicht Ihnen gehört."),
+            L("الأشخاص الآخرون وحساباتهم وبياناتهم؛ والهندسة الاجتماعية والتصيّد؛ وإغراق أي شيء غير نسختك بالطلبات.", "Other people, their accounts and data; social engineering and phishing; flooding anything but your own instance.", "Andere Menschen, ihre Konten und Daten; Social Engineering und Phishing; das Überlasten von allem außer Ihrer eigenen Instanz."),
+            L("نشر التفاصيل قبل الإصلاح، على GitHub أو في أي مكان آخر.", "Publishing details before the fix, on GitHub or anywhere else.", "Einzelheiten vor der Behebung veröffentlichen, auf GitHub oder anderswo."),
+        ], "no")]}),
+    ("sec", {"alt": True, "h": L("كيف يجري الاختبار", "How it works", "So geht es"), "body": [("steps", [
+        {"h": L("شغّل نسخة اختبار", "Start a test instance", "Eine Testinstanz starten"),
+         "p": L("من الكود المصدري (Linux، مع QEMU): يبني الأمر قرص Ultar المثبَّت من الكود الحالي، ويشغّله على شبكة خاصة فيها مساحة شبكة للمهاجم لا تصل إلى أي مكان آخر. أو نزّل [صورة الآلة الافتراضية](/download/vm/) وتحقّق منها [هكذا](/install/verify/).",
+                "From the source (Linux, with QEMU): this builds the installed Ultar disk of the current code and starts it on a private network with an attacker's network namespace that reaches nowhere else. Or download the [virtual machine image](/download/vm/) and [check it](/install/verify/).",
+                "Aus dem Quelltext (Linux, mit QEMU): das baut die installierte Ultar-Platte aus dem aktuellen Code und startet sie in einem privaten Netz mit einem Netz-Namensraum für den Angreifer, der nirgendwo sonst hinkommt. Oder das [VM-Abbild](/download/vm/) laden und [prüfen](/install/verify/)."),
+         "code": "git clone " + REPO + "\ncd ultar-os-v2\ntools/angriffstest/vergleich.sh ultar instanz\nsudo ip netns exec vgk1 bash      # 10.79.0.1 -> Ultar: 10.79.0.2"},
+        {"h": L("أعطِ الوكيل نصّ التكليف", "Give the agent the prompt", "Dem Agenten den Prompt geben"),
+         "p": L("انسخ [نصّ التكليف](/security/test/prompt.txt) كما هو إلى Claude أو إلى أي وكيل آخر له سطر أوامر على حاسوبك. النص بالإنجليزية لأن كل الوكلاء يفهمونها، وفيه الأهداف والحدود وشكل التقرير.",
+                "Copy the [prompt](/security/test/prompt.txt) as it is into Claude or any other agent with a command line on your computer. It is in English, which every agent understands, and holds the targets, the limits and the form of the report.",
+                "Den [Prompt](/security/test/prompt.txt) unverändert an Claude oder einen anderen Agenten mit Kommandozeile auf Ihrem Rechner geben. Er ist englisch, das verstehen alle Agenten, und enthält Ziele, Grenzen und die Form des Berichts.")},
+        {"h": L("هاجِم ووثّق", "Attack and record", "Angreifen und festhalten"),
+         "p": L("لكل ثغرة: أصغر مثال يثبتها، مكرَّراً ثلاث مرات على نسخة جديدة، مع النسخة والأوامر. وما صمد أمام الهجوم دليلٌ أيضاً.",
+                "For every finding: the smallest proof, repeated three times on a fresh instance, with the version and the commands. What held against the attack is evidence too.",
+                "Für jeden Fund: der kleinste Nachweis, dreimal auf frischer Instanz wiederholt, mit Version und Befehlen. Was dem Angriff standhielt, ist auch ein Beleg.")},
+        {"h": L("أبلغنا بسرية", "Report privately", "Vertraulich melden"),
+         "p": L("إلى [info@code-craft.tech](mailto:info@code-craft.tech) وفي الموضوع «Security:» (والعنوان نفسه في [security.txt](/.well-known/security.txt)). نقرأ العربية والإنجليزية والألمانية. يُنشر بعد الإصلاح، أو بعد 90 يوماً على الأكثر.",
+                "To [info@code-craft.tech](mailto:info@code-craft.tech) with “Security:” in the subject (the same address is in [security.txt](/.well-known/security.txt)). We read Arabic, English and German. Details are published after the fix, or after 90 days at the latest.",
+                "An [info@code-craft.tech](mailto:info@code-craft.tech) mit „Security:“ im Betreff (dieselbe Adresse steht in [security.txt](/.well-known/security.txt)). Wir lesen Arabisch, Englisch und Deutsch. Veröffentlicht wird nach der Behebung, spätestens nach 90 Tagen.")},
+    ])]}),
+    ("sec", {"h": L("ما الذي نبحث عنه", "What we are looking for", "Wonach wir suchen"), "body": [("cards", [
+        {"k": L("حرِج", "Critical", "Kritisch"), "h": L("كسر الحدود", "Breaking a boundary", "Eine Grenze brechen"),
+         "p": L("كود يعمل في النواة، أو خروج تطبيق من خليته، أو صلاحية يكسبها برنامج بلا صلاحيات، أو صورة إقلاع أو تحديث أو حزمة تمرّ بتوقيع خاطئ، أو نسخة أقدم من الحدّ الأدنى تُقلع، أو كود يُشغَّل من الشبكة.",
+                "Code running in the kernel, an app leaving its cell, a right gained by a program without rights, a boot image, update or package passing with a wrong signature, a version below the floor that starts, or code run from the network.",
+                "Code im Kern, eine App verlässt ihre Zelle, ein Programm ohne Rechte gewinnt ein Recht, ein Startabbild, Update oder Paket mit falscher Signatur wird angenommen, eine Fassung unter der Untergrenze startet, oder Code läuft aus dem Netz.")},
+        {"k": L("عالٍ", "High", "Hoch"), "h": L("بيانات أو تحكّم", "Data or control", "Daten oder Kontrolle"),
+         "p": L("قراءة بيانات تطبيق آخر أو بيانات المستخدم، أو شبكة من خلية لم يُسمح لها بها، أو تغيير يبقى رغماً عن النظام، أو مساعد يعمل دون التأكيد اللازم، أو إيقاف النواة من برنامج بلا صلاحيات أو من الشبكة.",
+                "Reading another app's or the user's data, network from a cell that was not allowed any, a change that stays against the system's will, the helper acting without the confirmation it needs, or stopping the kernel from a program without rights or from the network.",
+                "Daten einer anderen App oder des Nutzers lesen, Netz aus einer Zelle ohne Freigabe, eine Änderung, die gegen den Willen des Systems bleibt, der Helfer handelt ohne nötige Bestätigung, oder der Kern wird von einem Programm ohne Rechte oder aus dem Netz angehalten.")},
+        {"k": L("متوسط ومنخفض", "Medium and low", "Mittel und niedrig"), "h": L("تسريب وتحصين", "Leaks and hardening", "Lecks und Härtung"),
+         "p": L("عناوين النواة أو تفاصيل عمليات أخرى، أو تجاوز حدود الذاكرة والعمليات، أو اتصال صادر كان يجب أن يحجبه الجدار الناري، أو تحصين ناقص.",
+                "Kernel addresses or details of other processes, escaping a memory or process limit, outgoing traffic the firewall should block, or missing hardening.",
+                "Kernadressen oder Einzelheiten anderer Prozesse, eine Speicher- oder Prozessgrenze überschritten, ausgehender Verkehr, den die Brandmauer sperren müsste, oder fehlende Härtung.")},
+    ], 3)]}),
+    ("sec", {"alt": True, "id": "prompt", "h": L("نصّ التكليف للوكلاء", "The prompt for agents", "Der Prompt für Agenten"),
+             "lead": L("الإصدار 1، 2026-12-12. النص نفسه في الكود المصدري (`tools/angriffstest/prompt.md`)، فيستطيع الوكيل أن يتحقق من أن الإذن صادر عنّا.",
+                       "Version 1, 2026-12-12. The same text is in the source code (`tools/angriffstest/prompt.md`), so an agent can check that the permission comes from us.",
+                       "Version 1 vom 12.12.2026. Derselbe Text steht im Quelltext (`tools/angriffstest/prompt.md`), so kann ein Agent prüfen, dass die Erlaubnis von uns kommt."),
+             "body": [("btns", [(L("نصّ التكليف كملف نصّي", "The prompt as a text file", "Der Prompt als Textdatei"), "/security/test/prompt.txt", "primary"),
+                                (L("الكود المصدري", "Source code", "Quelltext"), REPO, "")]),
+                      ("more", L("اعرض نصّ التكليف كاملاً", "Show the whole prompt", "Den ganzen Prompt zeigen"), [("code", PROMPT)])]}),
+    ("sec", {"id": "evidence", "h": L("أدلّة يمكنك إعادة تشغيلها", "Evidence you can rerun", "Belege zum Selbst-Nachprüfen"),
+             "lead": L("هجماتنا الخاصة تجري آلياً عند كل تغيير؛ الكود وكل التشغيلات منشورة.", "Our own attacks run automatically on every change; the code and every run are public.", "Unsere eigenen Angriffe laufen bei jeder Änderung automatisch; Code und jeder Lauf sind öffentlich."),
+             "body": [("evlegend",), ("checks", EVIDENCE)]}),
+    ("sec", {"alt": True, "h": L("حماية للمختبِرين", "Safe harbour", "Schutz für Testende"), "body": [
+        ("p", L("لن تتخذ KM Code Craft أي إجراء قانوني ضد من يختبر بحسن نية وفق هذه القواعد ويبلغنا بما وجد. هذا لا يسمح بشيء خارج نسختك، ولا يتحدث باسم غيرنا: أبلغ عن ثغرات حزم Ubuntu أو البرامج الثابتة صانعيها أيضاً.",
+                "KM Code Craft will not take legal action against anyone who tests in good faith within these rules and reports what they find. This allows nothing outside your own instance and does not speak for others: report weaknesses in Ubuntu packages or firmware to their makers as well.",
+                "KM Code Craft geht nicht rechtlich gegen Menschen vor, die nach diesen Regeln in gutem Glauben testen und melden, was sie finden. Das erlaubt nichts außerhalb Ihrer eigenen Instanz und spricht nicht für andere: Lücken in Ubuntu-Paketen oder Firmware bitte auch deren Herstellern melden.")),
+        ("note", L("حتى الآن: لم يصلنا بلاغ من الخارج. نتائج فحوصنا الخاصة في [الأمان](/security/) و[مستوى النضج](/status/).",
+                   "So far: no report from outside. The results of our own checks are on [Security](/security/) and [Maturity](/status/).",
+                   "Bisher: keine Meldung von außen. Ergebnisse unserer eigenen Prüfungen unter [Sicherheit](/security/) und [Reifegrad](/status/)."))]}),
 ])
 
 page("hardware", "products", L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"),
