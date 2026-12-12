@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers auf der TV-Box (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 11.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes; Pforte mit libsoup 3), qemu-user (ARMv7-Tests ohne WebKit), gebaut (C-Schicht gegen die Kopfdateien von WPE WebKit 2.54.3 übersetzt, nicht gelinkt); mit WebKit und auf der Box nicht gelaufen
+Stand: 12.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton; aus der Laufzeit und aus dem Bündel allein), Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes; Pforte mit libsoup 3), qemu-user (ARMv7-Tests ohne WebKit), gebaut; auf der Box nicht gelaufen
 
 ## Zweck
 
@@ -25,7 +25,7 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 | Verbindung | `apps/ultar-web/src/ipc/host.rs` (`HostLink`) | Host-Ende des Protokolls: Befehle lesen, Ereignisse und Deskriptoren (`SCM_RIGHTS`) senden |
 | Browser | `apps/ultar-web` (`engine::remote::HostConfig` mit `direct`, `spatial`; `bin/ultar-web.rs` `start_box_engine`) | startet den Prozess auf der Box mit `--proxy http://127.0.0.1:<Port> --spatial --no-cell --audio-socket /run/ultar/audio/app.browser.sock`, sobald sein Bündel installiert ist; endet er, zeigt die Reader-Engine die Seiten |
 | Bündel | `tools/release/tvbox-web-bundle.sh`, `external/wpe-host/src/runtime.rs` (`bundle_root`, Umgebung) | `/usr/lib/ultar/web` für das Abbild der Box: Engine-Prozess, WebKits Seiten- und Netzprozess, glibc mit Lader und alle Bibliotheken der Laufzeit, GStreamer-Plug-ins (mit der Ton-Ausgabe), GIO-Module (TLS), Schriften, Tastaturbeschreibungen, Zertifikate; jedes Programm mit dem Lader des Bündels, jede Datei mit relativem Laufpfad |
-| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen. Derselbe Lauf baut das Ton-Plug-in für ARMv7 und spielt in der Laufzeit eine Sekunde Ton über `autoaudiosink` zu einem Ersatz des Tondienstes (`tools/web-e2e/sound-server.py`); Programm und Plug-in liegen im Artefakt wie im Bündel |
+| Bau und Probelauf | `.github/workflows/tvbox-web-host.yml`, `external/wpe-host/examples/shot.rs` | baut den Prozess für ARMv7 gegen das SDK des neuesten Laufs von `tvbox-web`, der Laufzeit und SDK als Artefakte trägt (ein roter Lauf wird genannt), und zeigt eine erste Seite: Laufzeit als Wurzeldateisystem, ARM-Programme über qemu-user; die Seite muss ihr Skript ausführen (Titel `js-42`) und in den richtigen Farben ankommen. Derselbe Lauf baut das Ton-Plug-in für ARMv7 und spielt in der Laufzeit eine Sekunde Ton über `autoaudiosink` zu einem Ersatz des Tondienstes (`tools/web-e2e/sound-server.py`); Programm und Plug-in liegen im Artefakt wie im Bündel. Das Bündel zeigt die Seite noch zweimal als einziges Wurzeldateisystem: über qemu-user und unter einem echten ARM-Kernel (qemu-system-arm, Debians Kernel für ARMv7-Boards, 1 GB wie die Box; `tools/web-e2e/arm-init.c` hängt ein wie `ultar-init` und startet die Probe als Nutzer 65534), wo der Filter für Systemaufrufe gilt |
 
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
 und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
@@ -114,6 +114,13 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   sind in WebKit fest eingebaut und führen über je eine Verknüpfung ins Bündel: `/usr/libexec/wpe-webkit-2.0`
   (Seiten- und Netzprozess) und `/usr/lib/wpe-webkit-2.0` (das eingebettete Bündel jedes Seitenprozesses). Das
   Skript prüft alle drei in den Bibliotheken nach.
+- **Heimatordner und geteilter Speicher.** Die Kennung einer App steht auf der Box nicht in der Nutzerdatenbank;
+  ohne `HOME` fragte GLib dort nach und fiele auf `/` zurück (im Probelauf aus dem Bündel als Warnung gesehen).
+  Mit einem Profil setzt der Engine-Prozess deshalb `HOME` auf das Profil und `XDG_CONFIG_HOME`,
+  `XDG_CACHE_HOME`, `XDG_DATA_HOME` in dessen Unterordner. WebKit ist gegen die Kernel-Header 3.10 gebaut und
+  kennt dort kein `memfd_create`: geteilter Speicher zwischen Seiten- und Engine-Prozess entsteht über
+  `shm_open` (Name `/WK2SharedMemory.<Zufall>`, in `libWPEWebKit-2.0.so` nachgelesen) in `/dev/shm`, das
+  `ultar-init` als tmpfs für alle (1777) einhängt (`system/core/ultar-init/src/boot.rs`).
 - **Ton der Seiten.** WebKit spielt Ton in seinen Seitenprozessen über GStreamer und fragt nach `autoaudiosink`.
   Das Plug-in `ultaraudiosink` meldet sich mit einem Rang über den Ausgaben für ALSA und Tonserver an (356), wird
   also gewählt, und schreibt jeden Puffer als Stream an den Tondienst: 48 kHz, 16 Bit, Stereo, Klasse Medien; was
@@ -184,9 +191,16 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   qemu-user vollständig aus dem Bündel aufgelöst, ohne Befund; 183 MB entpackt, 71 MB gepackt. Gestartet wurde
   daraus noch nichts; der Lauf `tvbox-web-host` baut das Bündel mit dem echten Engine-Prozess und zeigt die
   Probeseite ein zweites Mal mit dem Bündel als einzigem Wurzeldateisystem.
-- Unbelegt zum Ton: das Plug-in für ARMv7 und im GStreamer der Laufzeit (1.24.13) – der Lauf `tvbox-web-host`
-  baut es gegen das SDK und spielt in der Laufzeit eine Sekunde Ton zum Ersatz des Tondienstes, sobald eine
-  Laufzeit vorliegt; mit WebKit; gegen `ultar-audiod`; am Gerät.
+- Mit WebKit (12.12.2026, CI-Lauf 48910340501 von `tvbox-web-host`, Stand ce599c86, ARMv7 unter qemu-user):
+  Engine-Prozess gegen das SDK gebaut, als Nutzer 65534 gestartet (`confined: no new privileges; this kernel has
+  no seccomp filters` – qemu-user), Probeseite mit Titel `js-42`, Bild 640 × 360 pixelgenau (57 600 Pixel
+  `#e0a020` oben links, 172 800 Pixel `#204080`, sonst keine). Dasselbe Bild, Byte für Byte, mit
+  dem Bündel als einzigem Wurzeldateisystem (172 Objekte ohne Befund). Ton: das Plug-in für ARMv7 mit Rang 356 im
+  GStreamer der Laufzeit, eine Sekunde über `autoaudiosink` kam beim Ersatz des Tondienstes an (191 996 Byte,
+  1,00 s, Hello wie erwartet). Gesehen dabei: im Bündel allein warnte GLib, dass die Kennung 65534 in keiner
+  Nutzerdatenbank steht und `HOME` fehlt – seitdem setzt der Engine-Prozess `HOME` (Test
+  `the_sound_socket_of_the_browser_reaches_the_page_processes`, 36 und 3 grün).
+- Unbelegt zum Ton: mit einer Seite, die Ton spielt; gegen `ultar-audiod`; am Gerät.
 - Linux: `cargo test -p ultar-hal-wpe` – 2 grün: Kopfdatei der C-Schicht und Rust-Deklarationen stimmen überein
   (23 Funktionen, 3 Strukturen, 13 Ereignisnummern). Gegenprobe: ein geänderter Parametertyp und ein geänderter
   Feldtyp ließen den Test fehlschlagen.
@@ -197,13 +211,10 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   und gestartet wurde nichts.
 - `cargo clippy -D warnings` ohne und mit Feature, `cargo fmt --check`, `ultar-check` ohne Befund in den neuen
   Teilen.
-- Der Lauf `tvbox-web-host` (Bau gegen das SDK, Probeseite mit WebKit unter qemu-user) ist eingerichtet und noch
-  nicht gelaufen: es gibt noch keine Laufzeit als Artefakt. WebKit selbst ist am 11.12.2026 für ARMv7 gebaut
-  (Lauf 48876502858 von `tvbox-web`; rot an einem Fehler der Ergebnisprüfung, siehe `tools/ultar-web-br/LIESMICH.md`).
-- Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter an einem ARM-Kern; WebKit
-  unter dem Filter (der Probelauf `tvbox-web-host` läuft unter qemu-user, also ohne Filter, aber seit dieser
-  Änderung als Nutzer 65534 statt als root).
-- Unbelegt: jeder Lauf mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
+- Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat. Der Filter an einem ARM-Kern mit
+  WebKit darunter ist als Schritt von `tvbox-web-host` eingerichtet (qemu-system-arm, Kernel 6.1; die Box hat
+  3.10), sein erster Lauf steht aus; lokal lehnt die Sandbox den Start als anderer Nutzer ab.
+- Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
 
@@ -224,3 +235,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 - 11.12.2026 (nachts): Pforte des Browsers – die volle Engine der Box erreicht nur noch Adressen im Internet.
 - 11.12.2026 (nachts): Bündel für das Abbild der Box (`tools/release/tvbox-web-bundle.sh`, `WEB_BUNDLE` in
   `build-tvbox.sh`); der Engine-Prozess lädt im Bündel nur dessen Plug-ins und Module.
+- 12.12.2026: erste Seite mit WebKit für ARMv7 (CI, qemu-user), aus der Laufzeit und aus dem Bündel allein, mit
+  Ton; `HOME` im Profil; Probe unter einem echten ARM-Kernel mit dem Filter eingerichtet.

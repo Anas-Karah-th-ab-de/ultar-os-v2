@@ -6,8 +6,9 @@
 # for the sound server (tools/web-e2e/sound-server.py). Results: the artefacts "ultar-web-engine-armv7" (the program
 # and the plug-in, laid out as in the bundle) and "ultar-web-shot" (the picture, what the engine said and what the
 # sound check heard). The bundle of the box (tools/release/tvbox-web-bundle.sh, artefact "ultar-web-bundle-armv7")
-# is made from runtime, program and plug-in and shows the same page again as the only root file system. Without a
-# finished runtime the run ends with a notice and builds nothing.
+# is made from runtime, program and plug-in and shows the same page again as the only root file system, once through
+# qemu-user and once under a real ARM kernel (qemu-system-arm), where the engine's system call filter is in force.
+# Without a finished runtime the run ends with a notice and builds nothing.
 name: tvbox-web-host
 on:
   push:
@@ -19,6 +20,7 @@ on:
       - "apps/ultar-web/src/ipc/**"
       - "apps/ultar-web/src/engine/remote.rs"
       - "tools/web-e2e/sound-server.py"
+      - "tools/web-e2e/arm-init.c"
       - "tools/release/tvbox-web-bundle.sh"
 permissions:
   contents: read
@@ -192,6 +194,47 @@ jobs:
           cat "$W/shot-bundle.log"
           sudo cp "$T/tmp/shot.ppm" "$W/shot-bundle.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot-bundle.ppm"
           exit $status
+      - name: The same page under a real ARM kernel (qemu-system-arm, the engine's system call filter at work)
+        if: (success() || failure()) && steps.bundle.outcome == 'success'
+        run: |
+          # qemu-user takes no seccomp filter, a kernel does: Debian's kernel for ARMv7 boards (6.1, pinned by its
+          # hash) in an emulated machine with the box's memory. The bundle is the whole root file system, mounted as
+          # ultar-init mounts it on the box (/dev/shm: WebKit's shared memory), and tools/web-e2e/arm-init.c shows
+          # the page as the user 65534 - so the engine filters its system calls while WebKit runs
+          sudo apt-get install -y --no-install-recommends qemu-system-arm cpio
+          K=$W/arm-kernel
+          mkdir -p "$K"
+          curl -fsSL --retry 4 -o "$K/vmlinuz" \
+            https://deb.debian.org/debian/dists/bookworm/main/installer-armhf/20230607+deb12u15/images/netboot/vmlinuz
+          echo "1ae18b60e4720ef744afac6fb51d18a1cd377521072dab55772c2fc09ed290d4  $K/vmlinuz" | sha256sum -c -
+          T=$W/vm-root
+          sudo mkdir -p "$T" && sudo tar --zstd -xpf "$W/bundle/ultar-web-bundle-armv7.tar.zst" -C "$T"
+          export PATH="$W/sdk/bin:$PATH"
+          "$CROSS-gcc" -Wall -Wextra -O2 -o "$W/arm-init" tools/web-e2e/arm-init.c
+          sudo install -m 0755 "$W/arm-init" "$T/init"
+          # the console the kernel hands to the first process, before devtmpfs is mounted
+          sudo mkdir -p "$T/dev" && sudo mknod -m 0600 "$T/dev/console" c 5 1
+          sudo install -m 0755 "external/wpe-host/target/$TARGET/release/examples/shot" "$T/shot"
+          for p in "$T/init" "$T/shot"; do
+            sudo patchelf --set-interpreter /usr/lib/ultar/web/lib/ld-linux-armhf.so.3 --set-rpath /usr/lib/ultar/web/lib "$p"
+          done
+          (cd "$T" && sudo find . | sudo cpio -o -H newc --quiet) > "$W/vm-root.cpio"
+          ls -la "$W/vm-root.cpio"
+          set +e
+          start=$(date +%s)
+          timeout 2400 qemu-system-arm -M virt -cpu cortex-a7 -smp 4 -m 1024 -nographic -no-reboot \
+            -kernel "$K/vmlinuz" -initrd "$W/vm-root.cpio" \
+            -append "console=ttyAMA0 rdinit=/init panic=-1 quiet -- /shot /usr/lib/ultar/web/libexec/ultar-web-engine /tmp/shot.ppm" \
+            < /dev/null 2>&1 | tr -d '\r' > "$W/shot-kernel.log"
+          echo "qemu-system-arm: ${PIPESTATUS[0]} after $(( $(date +%s) - start )) s" >> "$W/shot-kernel.log"
+          set -e
+          grep -v '^$' "$W/shot-kernel.log" | tail -n 80
+          grep -q 'confined: no new privileges, system calls filtered' "$W/shot-kernel.log" \
+            || { echo "::error::under a real ARM kernel the engine did not filter its system calls"; exit 1; }
+          grep -q 'WPE-SHOT: OK' "$W/shot-kernel.log" && grep -q 'ARM-INIT: exit 0' "$W/shot-kernel.log" \
+            || { echo "::error::the page under a real ARM kernel failed (with the system call filter)"; exit 1; }
+          grep -q 'e0a020 57600 204080 172800' "$W/shot-kernel.log" \
+            || { echo "::error::the picture under a real ARM kernel has the wrong colours"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.runtime.outputs.have == 'yes'
         with:

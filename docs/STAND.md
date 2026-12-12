@@ -234,16 +234,16 @@ E610: Erkennung, interne Schleife, MSI-X.
   Browser direkt ohne Tor mit Bildern und Video; Kopplung mit dem Verbund über einen QR-Code auf dem Fernseher
   (Kamera und Einstellungen als Leser); Apps mit der Fernbedienung bedienbar (Toolkit-Modus, Einstellungen in
   allen Bereichen geprüft); Tests unter Linux und qemu-user, auf der Box nicht gelaufen
-  (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Engine-Prozess und Bindung
-  gebaut, geprüft ohne WebKit unter Linux und qemu-user; mit WebKit nicht gelaufen; WebKit selbst ist für ARMv7 gebaut (CI, 11.12.), eine Laufzeit als
-  Artefakt gibt es noch nicht (`integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
+  (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Laufzeit für ARMv7 gebaut
+  (CI, 12.12.), Engine-Prozess dagegen gebaut und mit WebKit gelaufen: Probeseite mit Skript pixelgenau, aus der
+  Laufzeit und aus dem Bündel allein (CI unter qemu-user, 12.12.; `integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
   hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
-  geprüft, an einem ARM-Kern und mit WebKit nicht. Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
-  Tondienst (11.12. nachts): geprüft unter Linux (x86_64) gegen einen Ersatz des Tondienstes, für ARM, mit WebKit und
-  am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
+  geprüft, an einem ARM-Kern und mit WebKit nicht (Probe unter qemu-system-arm eingerichtet). Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
+  Tondienst (11.12. nachts): geprüft unter Linux (x86_64) und für ARMv7 in der Laufzeit (CI, 12.12.) gegen einen Ersatz des
+  Tondienstes, mit einer Seite und am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
   ins lokale Netz verbindet (11.12. nachts, geprüft unter Linux und qemu-user, nicht mit WebKit). Für das Abbild
   wird die Engine mit eigener glibc unter `/usr/lib/ultar/web` gebündelt (aus der echten Laufzeit gebaut, jedes
-  Objekt löst sich im Bündel auf; gestartet noch nicht). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  Objekt löst sich im Bündel auf; als einziges Wurzeldateisystem zeigt es die Probeseite, CI, 12.12.). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 

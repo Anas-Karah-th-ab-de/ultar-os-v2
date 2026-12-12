@@ -22,6 +22,11 @@ pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Opt
         Some(OsString::from("1")),
     )];
     if let Some(profile) = &args.profile {
+        // the user of the engine need not be in the user database (an app's own id on the
+        // box is not): without HOME, GLib asks that database for the home folder and falls
+        // back to `/`; so the profile is the home and every XDG folder lies inside it
+        env.push(("HOME", Some(profile.clone().into())));
+        env.push(("XDG_CONFIG_HOME", Some(profile.join("xdg-config").into())));
         env.push(("XDG_CACHE_HOME", Some(profile.join("xdg-cache").into())));
         env.push(("XDG_DATA_HOME", Some(profile.join("xdg-data").into())));
     }
@@ -125,6 +130,11 @@ mod tests {
         assert_eq!(
             value(&env, "XDG_CACHE_HOME"),
             Some(Some("/p/xdg-cache".into()))
+        );
+        assert_eq!(value(&env, "HOME"), Some(Some("/p".into())));
+        assert_eq!(
+            value(&env, "XDG_CONFIG_HOME"),
+            Some(Some("/p/xdg-config".into()))
         );
         assert_eq!(
             value(&env, "WEBKIT_DISABLE_HARDWARE_ACCELERATION"),
