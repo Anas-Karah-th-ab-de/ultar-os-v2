@@ -11,6 +11,12 @@ use crate::{lima, translate, uk};
 
 pub type Errno = i32;
 
+/// `ULTAR_MALI_TRACE=1`: jobs, their fences, chip events and waits to standard error.
+pub fn tracing() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("ULTAR_MALI_TRACE").is_some())
+}
+
 /// What the emulation needs from the vendor kernel driver of one session.
 pub trait Backend: Send + Sync + 'static {
     fn pp_cores(&self) -> u32;
@@ -427,6 +433,15 @@ impl<B: Backend> Emulator<B> {
     fn wait_jobs(&self, jobs: &[JobRef], all: bool, deadline_ns: i64) -> Result<usize, Errno> {
         let (m, cv) = &*self.state;
         let mut s = lock(m);
+        if tracing() && jobs.iter().any(|j| s.is_pending(j)) {
+            eprintln!(
+                "ultar-hal-mali: waiting for jobs {:?}",
+                jobs.iter()
+                    .filter(|j| s.is_pending(j))
+                    .map(|j| j.id)
+                    .collect::<Vec<_>>()
+            );
+        }
         loop {
             let done: Vec<bool> = jobs.iter().map(|j| !s.is_pending(j)).collect();
             if jobs.is_empty() || (all && done.iter().all(|d| *d)) {
@@ -599,6 +614,14 @@ fn notify_loop<B: Backend>(b: &B, state: &(Mutex<State>, Condvar)) {
             Err(libc::EINTR) => continue,
             Err(_) => break,
         };
+        if tracing() {
+            eprintln!(
+                "ultar-hal-mali: event {:#x} job {} status {:#x}",
+                n.kind,
+                n.user_job(),
+                n.status()
+            );
+        }
         match n.kind {
             uk::NOTIFICATION_GP_FINISHED | uk::NOTIFICATION_PP_FINISHED => {
                 let mut s = lock(m);
