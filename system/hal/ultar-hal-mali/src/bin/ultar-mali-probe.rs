@@ -96,6 +96,18 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
     f[17] = h * 2 - 1;
     f[18] = 0x77;
     f[19] = 1;
+    // tile blocking as Mesa lima computes it (lima_job.c, plb_max_blk 512 on the Mali-400)
+    let (mut bw, mut bh, mut sw, mut sh) = (tw, th, 0u32, 0u32);
+    while bw * bh > 512 || bw > 127 || bh > 127 {
+        if bw >= bh || bw > 127 {
+            bw = bw.div_ceil(2);
+            sw += 1;
+        } else {
+            bh = bh.div_ceil(2);
+            sh += 1;
+        }
+    }
+    f[20] = sw | (sh << 16) | (sw.min(sh).min(2) << 28);
     f[21] = 0xE0C;
     f[22] = 0x8888;
     frame.wb[..6].copy_from_slice(&[2, tva, 3, 0, 0, w * 4 / 8]);
