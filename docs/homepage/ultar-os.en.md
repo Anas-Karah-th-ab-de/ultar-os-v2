@@ -54,7 +54,7 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 | 14.9 MB/s | Wi-Fi down, 802.11ac on 5 GHz (11.8 MB/s up); SSH reaches the device over Wi-Fi | on the device, 2026-12-12 |
 | 321 GB | written to one file without an error; data unchanged across a restart, file system check clean | on the device, 2026-12-12 |
 | 15 of 15 | system apps start without a crash (pages over Tor not yet proven on the device) | on the device, 2026-12-12 |
-| 80 of 204 | items of the device checklist passed, 7 with an error, 117 still open | on the device, 2026-12-12 |
+| 85 of 204 | items of the device checklist passed, 4 with an error, 115 still open | on the device, 2026-12-12 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
 | ≈ 7 200 | automatic tests, CI jobs per change, fuzzing of 8 targets | CI, December 2026 |
 | 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
@@ -89,7 +89,7 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 security architecture 9 · technical maturity 7.5 · proven security 7.5 · product maturity 5.5 · security ready for
 production 5.5. Not higher because `main` was mostly red after code changes on 10 and 11 December. Path:
 PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: the check on the Beelink has been running
-since 2026-12-10 along a checklist of 204 items – run of 2026-12-12: 80 passed, 7 with an error, 117 still open.
+since 2026-12-10 along a checklist of 204 items – run of 2026-12-12: 85 passed, 4 with an error, 115 still open.
 Proven: start, DMA protection, kernel protection, rights of services, display, wired and Wi-Fi network with data,
 files and all 15 apps; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also
 still open: an independent security review from outside.

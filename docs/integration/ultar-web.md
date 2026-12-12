@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-11 · checked against `main` 1b79a82d (start lines of Tor and the engine: `main` 8d7b36cb + branch `claude/project-thread-masay7`, built) · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
+Status: 2026-12-12 · checked against `main` 1b79a82d (Arti's reasons per relay, `ultar-tor: why`: `main` ffbfd40a + branch `claude/project-thread-qonhm8`, Linux; start lines of Tor and the engine: `main` 8d7b36cb + branch `claude/project-thread-masay7`, built) · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
 
 ## Purpose
 
@@ -41,7 +41,12 @@ and `ultar-web: full engine started` or `ultar-web: reader engine started` (devi
 either way). While Tor is still connecting, `ultar-tor` says where it stands whenever that changes and every 30 s
 (`ultar-tor: bootstrap after 2 s: 8%: handshaking with Tor relays; directory is fetching a consensus` – Arti's own
 status words, no address in them): device report HW-5f70e717 T1 found neither `bootstrapped` nor `bootstrap failed`
-60 s after the start and nothing that told why. **The image `make-vmware.sh` builds has no engine host**
+60 s after the start and nothing that told why. Device report HW-8 T1 (2026-12-12): the device stood at `Stuck at 8%:
+Our internet connection seems filtered`, while the same library (`ultar-tor-port`) on Ubuntu in the same network
+bootstrapped – so the cause is in the device, and the status does not name it. Since then `ultar-tor` (`why.rs`) passes
+Arti's own `tracing` events to standard error as `ultar-tor: why <level> <target>: …` – warnings of every part and the
+details of the channel, circuit and guard managers (why a link to a relay failed: `ConnectionRefused`, a time-out, TLS,
+the link handshake), at most 200 lines per process, addresses replaced by `[addr]` (Arti scrubs its own). **The image `make-vmware.sh` builds has no engine host**
 (`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the Servo bundle, a package of its own that is not
 published yet – OFFEN-PLAN 2.5a, 2.5b): there `full engine not available: engine host could not start: No such file or
 directory` followed by `reader engine started` is the expected state, not a finding.

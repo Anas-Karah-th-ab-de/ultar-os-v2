@@ -447,6 +447,12 @@ int main(int argc, char **argv) {
     long kernel_after = kernel_own();
     say("       (Stapel-Seitentabellen: vorher %ld, jetzt %ld)\n", tables_before, keyed_num("/proc/ultar/gruppen", "stapeltabellen"));
     say("       (Kern selbst: vorher %ld, jetzt %ld Bytes; apps %ld, cells %ld; frei vorher %ld, jetzt %ld KiB)\n", kernel_before, kernel_after, group_mem("/apps"), group_mem("/cells"), free_before, free_kb());
+    if (kernel_after > kernel_before + 65536) {
+        /* what the kernel kept: the process table (last number: room in entries, 8 bytes each) and
+         * the heap (HW-8 E3: 128 KiB = room for 16384 entries after two floods) */
+        say_line("/proc/ultar/gruppen", "prozesstabelle");
+        say_line("/proc/ultar/gruppen", "heap ");
+    }
     check("Abrechnung: der Kern selbst hält am Ende nicht mehr als am Anfang (± 64 KiB), apps und cells sind leer", kernel_after <= kernel_before + 65536 && group_mem("/apps") == 0 && group_mem("/cells") == 0);
     say("GRENZTEST: %d Fehler\n", fails);
     say("GRENZTEST: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");

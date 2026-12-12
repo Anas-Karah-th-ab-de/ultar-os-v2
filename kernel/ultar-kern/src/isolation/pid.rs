@@ -122,7 +122,14 @@ impl PidNs {
 
     fn unregister(&self, global: u64) {
         if self.level != 0 {
-            self.map.lock().retain(|e| e.1 != global);
+            let mut map = self.map.lock();
+            map.retain(|e| e.1 != global);
+            // a flood of processes in a cell left room for thousands of numbers for as long as the
+            // namespace lives: give most of it back (charged to the kernel, like `register`)
+            if map.capacity() > 64 && map.len() * 4 < map.capacity() {
+                let keep = (map.len() * 2).max(16);
+                crate::heap::kernel(|| map.shrink_to(keep));
+            }
         }
     }
 }

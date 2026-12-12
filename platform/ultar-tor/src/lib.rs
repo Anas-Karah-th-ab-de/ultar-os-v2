@@ -23,6 +23,7 @@
 mod http;
 mod socks;
 mod unix;
+mod why;
 
 use arti_client::config::TorClientConfigBuilder;
 use arti_client::{IsolationToken, StreamPrefs, TorClient};
@@ -90,6 +91,7 @@ impl Tor {
     /// Starts Tor with its state and cache below `dir` (made if missing) and opens the ports.
     pub fn start(dir: &Path) -> std::io::Result<Tor> {
         install_crypto();
+        why::install();
         let (listener, port) = loopback_listener()?;
         let (http_listener, http_port) = loopback_listener()?;
         let (user, password) = (secret()?, secret()?);
