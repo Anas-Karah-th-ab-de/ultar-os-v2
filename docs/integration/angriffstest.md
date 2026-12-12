@@ -30,7 +30,8 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
 | Webseite: Seite `security/test` (Regeln, Ablauf, Prompt, Belege mit Quelltext-Verweisen), Abschnitt `vergleich` auf `/why/` aus `site-src/vergleich.json`, Hinweise auf Start, Sicherheit, Menü „Hilfe“, Fußzeile, Neuigkeiten, `llms.txt`; `prompt.txt` je Sprache und `/.well-known/security.txt` schreibt `sitegen.py` | `tools/release/site-src/pages.py`, `sitegen.py` |
 
 Netz (beide Seiten gleich): Brücke `vgkbr`, tap `vgktap` (gehört dem Aufrufer, QEMU ohne root), Namensraum `vgk1`
-mit `10.79.0.1/24` und `dnsmasq` nur für DHCP (eine Adresse `10.79.0.2`, Router `10.79.0.1`, kein DNS); der
+mit `10.79.0.1/24` und `dnsmasq` nur für DHCP (eine Adresse `10.79.0.2` je MAC, `--dhcp-ignore-clid`, Router
+`10.79.0.1`, kein DNS); der
 Namensraum hat keine Route nach draußen. Maschine: q35, OVMF, e1000, 2 GiB, 2 Prozessoren, Überlagerung, die nach
 dem Lauf verworfen wird. Ubuntu bekommt über cloud-init nichts außer der Messung (kein Paket, kein Schlüssel, kein
 Kennwort); das Abbild wird über `SHA256SUMS` mit Canonicals Signatur (`ubuntu-cloudimage-keyring`) geprüft, die
@@ -77,7 +78,26 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   Ping ja, kein UDP-Dienst antwortet, 19 von 59 UDP-Proben mit ICMP „unerreichbar“, Fluten überstanden; innen
   23 Prozesse, davon 16 als root, 15 Setuid-Programme, Seccomp 0 für Nutzerprogramme, ufw aus, 0 nftables-Regeln,
   Kern 7.0.0-44 (17 MB) mit 161 MB Modulen. `VERGLEICH ubuntu: GEMESSEN`.
-- Ultar-Seite: nicht lokal gelaufen (Platte ~35 min Bau); belegt erst der Workflow des Pull Requests.
+- Ultar-Seite: nicht lokal gelaufen (Platte ~35 min Bau). Workflow-Lauf 48970064685 (PR #112, KVM, 12.12.2026):
+  `VERGLEICH ultar: GEMESSEN` – Adresse nach 8 s, kein TCP-Port offen, keine RST-Antwort auf 65535 Ports, kein Ping,
+  kein UDP-Dienst und kein ICMP „unerreichbar“ auf 59 Proben, 15 000 kaputte Rahmen (12 Arten), 10 000 ARP und
+  2 × 5000 SYN überstanden, ARP danach ja, kein Kernstopp. Ubuntu fiel in diesem Lauf und in dem von #113 aus
+  (`no measurement from cloud-init`): `ubuntu-innen.py` hielt `/dev/ttyS0` offen, der Anmelde-Prompt
+  (`serial-getty`) legte die Schnittstelle beim Start auf (`vhangup`), danach gab jedes Schreiben `EIO`. Unter KVM
+  startet die Messung vor dem Prompt, unter TCG danach – lokal war es deshalb nie aufgefallen. Seitdem öffnet das
+  Skript die Schnittstelle je Zeile.
+- Lokal (TCG, 12.12.2026) danach zweimal Ubuntu ohne Netz (kein Port, kein Ping, ARP danach nein): Ubuntus
+  initramfs (dracut mit networkd) fragte nach ~26 s mit eigener Client-Kennung nach DHCP und bekam die eine
+  Adresse; das gestartete System erhielt „no address available“ und verlor die Adresse. Seit `--dhcp-ignore-clid`
+  gehört die Adresse der MAC; Gegenlauf: frühe Anfrage nach 31 s, danach dieselbe Adresse für das System, Messung
+  vollständig (TCP 22, Ping, ARP danach ja).
+- Beide Seiten im selben Lauf (AT-3): Workflow-Lauf 48978452471 (PR #115, KVM, 12.12.2026; Baum = `main` ce40e11 und
+  dieser Zweig, am System nichts geändert): `VERGLEICH ubuntu: GEMESSEN` und `VERGLEICH ultar: GEMESSEN`. Ultar: kein
+  TCP-Port offen, 0 RST, kein Ping, 0 von 59 UDP-Proben mit ICMP, Fluten überstanden, App-Angriff 17 von 17
+  abgewehrt (13 Prozesse bei `pids = 16`). Ubuntu: Port 22 (`SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3.8`), 56 492 RST,
+  Ping ja, 19 von 59 ICMP, innen 23 Prozesse (16 root), 15 Setuid-Programme, Seccomp 0; App-Angriff 8 von 16
+  gelungen (28 fremde Prozesse sichtbar). `vergleich.json` dieses Laufs liegt in `tools/release/site-src/`, die Seite
+  zeigt ihn unter `/why/#vergleich` und `/why/#app-angriff`.
 - App-Angriff, Ubuntu lokal (TCG, 12.12.2026, AT-2): gelungen 8 von 16 – Daten, Umgebung und Ende eines anderen
   Programms, 132 Prozesse sichtbar (noch mit Kern-Fäden gezählt; seitdem ohne), Dateien der Person, Autostart,
   sshd auf 127.0.0.1:22, 64 von 64 Prozessen; abgewehrt: Speicher (Yama), root, Namensraum, Einhängen,
@@ -89,7 +109,9 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   abgewehrt (13 Prozesse bei `pids = 16`), `ZELL-NETZ: ALLES OK` mit der neuen Prüfung.
 - Webseite: `sitegen.py` baut 31 Seiten × 3 Sprachen; Playwright bei 360 und 390 px (mobil, `ar-SA`) für
   `/security/test/`, `/why/` (mit Probe-`vergleich.json`), `/security/` und die Startseite in drei Sprachen: kein
-  seitliches Rollen.
+  seitliches Rollen. Mit dem echten `vergleich.json` aus Lauf 48978452471 (AT-3): `/why/` ar/en/de bei 360 und 390 px ohne
+  seitliches Rollen, beide Abschnitte da; arabisch steht die SSH-Kennung jetzt in einer Richtungs-Isolierung (sonst
+  drehten sich ihre Klammern).
 - `tools/ci/betroffen.py --selbsttest` grün; `bash -n vergleich.sh`.
 
 ## Offen
@@ -102,3 +124,8 @@ OFFEN-PLAN 7.22, B30.
   Hinweise auf der Webseite und in `llms.txt`.
 - 12.12.2026 (AT-2): dasselbe angreifende Programm auf beiden Seiten, Abschnitt `/why/#app-angriff`; dabei der
   `poll`-Fehler des Kerns gefunden und behoben; `launchtest` nimmt fehlende Netz-Namensräume nicht mehr hin.
+- 12.12.2026: `ubuntu-innen.py` öffnet die serielle Schnittstelle je Zeile (unter KVM gab der offene Deskriptor nach
+  dem Start des Anmelde-Prompts nur noch `EIO`).
+- 12.12.2026: `dnsmasq --dhcp-ignore-clid` (Ubuntus initramfs nahm sonst unter TCG die einzige Adresse mit anderer
+  Client-Kennung).
+- 12.12.2026 (AT-3): erste Messung beider Seiten im selben Lauf (48978452471) auf `/why/`.
