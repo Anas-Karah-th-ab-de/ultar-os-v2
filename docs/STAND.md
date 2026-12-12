@@ -17,7 +17,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 Stand mit #109–#111 (HW-6, Handyansicht der Webseite, Produktionsreife K-07/B-06/B-09). Laborkern (`labor-slot.efi`,
 Fassung 9005) und Ferntest in kernel-a, danach der Release-Kern zurückgeschrieben und zurückgelesen – Belegstufe
-**Gerät (Labor)**; Monitor über Typ-C/DP gesteckt. 77 PASS, 7 FAIL, 120 nicht geprüft (warten auf Person/Inhaber);
+**Gerät (Labor)**; Monitor über Typ-C/DP gesteckt. 80 PASS, 7 FAIL, 117 nicht geprüft (warten auf Person/Inhaber);
 Logs: .68 `/root/hwv-937be42f/logs/`, server3 `/root/hw937be42f/logs/`. Die sieben FAIL und ihre Behebung: OFFEN-PLAN
 „Erledigt“ HW-7 – am Gerät ist davon nichts belegt; offen bleiben 3.26, 3.27, 3.28, 7.20.
 
@@ -34,6 +34,7 @@ Logs: .68 `/root/hwv-937be42f/logs/`, server3 `/root/hw937be42f/logs/`. Die sieb
 | Anzeige (M1) | 1920×1080, Modi 60–165 Hz |
 | ext4 (I1, I2, I3) | Prüfsumme nach Neustart gleich, `e2fsck` sauber; eine Datei bis 321 GB ohne `ENOSPC`, Tempo 1320 MB/s, ab ≈ 115 GB ≈ 150 MB/s (Schreibcache der NVMe, unter Ubuntu gleich) |
 | DMA-Schutz (H1, H2) | `dma-fehler 0`, Umleitung an, 0 verirrte Unterbrechungen |
+| Nachtrag Inhaber-Punkte (12.12., 16:36) | **WLAN 48 von 48 Beitritten, 0 Fehlversuche (K7)**; **Rettungsbild `RESCUE.EFI` startet, wenn beide Kern-Slots unbrauchbar sind (Q6)** – Notoberfläche mit Prozessor, Speicher, beiden NVMe, IP und Internet, beide Slots danach zurückgeschrieben und gleich; VMware-Maschine bis zur Anmeldung (O7, Belegstufe VMware). Veralteter WLAN-Hinweis der Notoberfläche (ZB-C) berichtigt, am Gerät zu bestätigen; S9–S13 zurückgestellt (kein Netzwerkdrucker), V1–V9 ohne Zugang zum VPS |
 | Tor (T1) | `Stuck at 8%: Our internet connection seems filtered` – Gegenprobe im selben Netz offen (7.20) |
 | Auf den Bau-Rechnern (QEMU/KVM, kein Gerätebeleg) | server1: `SECUREBOOT: ALLES OK (51 checks)`, `STARTBILD: ALLES OK`, C3–C17 grün; server3 unter KVM: alle Selbsttests außer GRENZTEST (eine Fehlfreigabe, 3.28) |
 
