@@ -13,7 +13,23 @@ fn config(allowed: &[&str]) -> SeatConfig {
         vibrator_group: None,
         virtual_allowed: allowed.iter().map(|s| (*s).to_owned()).collect(),
         virtual_owners: Vec::new(),
+        shared_ion: false,
     }
+}
+
+#[test]
+fn ion_is_shared_only_when_configured() {
+    let root = std::path::Path::new("/nonexistent");
+    let seat = wanted(root, "ion", &config(&[])).unwrap();
+    assert_eq!((seat.gid, seat.mode, seat.reason), (SEAT, 0o660, Reason::SeatDisplay));
+    let shared = SeatConfig {
+        shared_ion: true,
+        ..config(&[])
+    };
+    let open = wanted(root, "ion", &shared).unwrap();
+    assert_eq!((open.uid, open.mode, open.reason), (0, 0o666, Reason::SharedIon));
+    // nothing else changes with it
+    assert_eq!(wanted(root, "uinput", &shared).unwrap().mode, 0o600);
 }
 
 /// A prepared tree: `/sys/class/input/<event>` links to a hardware or a

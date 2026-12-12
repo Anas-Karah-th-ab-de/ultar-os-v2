@@ -69,6 +69,8 @@ grep -q '"--fb", "/dev/fb0"' "$R/etc/ultar/services/compositor.toml" || fail "co
 grep -q '"ultar-tv-remote"' "$R/etc/ultar/services/compositor.toml" || fail "compositor.toml: tv remote"
 sed -i 's/^virtual_allowed = \[\]$/virtual_allowed = ["ultar-tv-remote"]/' "$R/etc/ultar/devd-seat.toml"
 grep -q '^virtual_allowed = \["ultar-tv-remote"\]$' "$R/etc/ultar/devd-seat.toml" || fail "devd-seat.toml: tv remote"
+# ion for every user, as on Android: the video unit's decoder in the browser's pages takes its picture memory there
+grep -q '^shared_ion' "$R/etc/ultar/devd-seat.toml" || echo 'shared_ion = true' >> "$R/etc/ultar/devd-seat.toml"
 # Linux 3.10 of the box has no cgroup2 (memory/pids limits) and no Ultar kernel ("internet only"
 # barrier): without accepting both, the launcher refuses every app - on 11.12.2026 the home screen
 # showed no app (app-browser etc.: "the kernel lacks an isolation feature"). Apps from other

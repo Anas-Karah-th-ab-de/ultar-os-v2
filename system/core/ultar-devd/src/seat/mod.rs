@@ -62,6 +62,11 @@ pub struct SeatConfig {
     /// Group that gets the vibration motor's control files (`light.rs`); none: left alone.
     #[serde(default)]
     pub vibrator_group: Option<u32>,
+    /// `ion` open to every user (`0666`), as Android has it: on the TV box the video unit's
+    /// decoder in the browser's pages takes its picture memory there (`ultarmppdec`). Each
+    /// buffer stays with the processes holding its descriptor. Off: `ion` belongs to the seat.
+    #[serde(default)]
+    pub shared_ion: bool,
 }
 
 /// Why a configuration was refused.
@@ -152,6 +157,8 @@ pub enum Reason {
     Untraced,
     /// `/dev/uinput`: creating input devices stays with root.
     Uinput,
+    /// `ion` for every user (`shared_ion`).
+    SharedIon,
 }
 
 impl Reason {
@@ -164,6 +171,7 @@ impl Reason {
             Self::RefusedVirtual => "refused-virtual",
             Self::Untraced => "untraced",
             Self::Uinput => "uinput",
+            Self::SharedIon => "shared-ion",
         }
     }
 }
@@ -203,6 +211,14 @@ pub fn wanted(root: &Path, devname: &str, config: &SeatConfig) -> Option<Wanted>
     };
     if devname == "uinput" {
         return Some(root_only(Reason::Uinput));
+    }
+    if devname == "ion" && config.shared_ion {
+        return Some(Wanted {
+            uid: 0,
+            gid: config.group,
+            mode: 0o666,
+            reason: Reason::SharedIon,
+        });
     }
     let Some(event) = devname.strip_prefix("input/") else {
         return Some(seat(Reason::SeatDisplay));
