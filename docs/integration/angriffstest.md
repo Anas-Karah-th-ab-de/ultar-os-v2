@@ -77,7 +77,14 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   Ping ja, kein UDP-Dienst antwortet, 19 von 59 UDP-Proben mit ICMP „unerreichbar“, Fluten überstanden; innen
   23 Prozesse, davon 16 als root, 15 Setuid-Programme, Seccomp 0 für Nutzerprogramme, ufw aus, 0 nftables-Regeln,
   Kern 7.0.0-44 (17 MB) mit 161 MB Modulen. `VERGLEICH ubuntu: GEMESSEN`.
-- Ultar-Seite: nicht lokal gelaufen (Platte ~35 min Bau); belegt erst der Workflow des Pull Requests.
+- Ultar-Seite: nicht lokal gelaufen (Platte ~35 min Bau). Workflow-Lauf 48970064685 (PR #112, KVM, 12.12.2026):
+  `VERGLEICH ultar: GEMESSEN` – Adresse nach 8 s, kein TCP-Port offen, keine RST-Antwort auf 65535 Ports, kein Ping,
+  kein UDP-Dienst und kein ICMP „unerreichbar“ auf 59 Proben, 15 000 kaputte Rahmen (12 Arten), 10 000 ARP und
+  2 × 5000 SYN überstanden, ARP danach ja, kein Kernstopp. Ubuntu fiel in diesem Lauf und in dem von #113 aus
+  (`no measurement from cloud-init`): `ubuntu-innen.py` hielt `/dev/ttyS0` offen, der Anmelde-Prompt
+  (`serial-getty`) legte die Schnittstelle beim Start auf (`vhangup`), danach gab jedes Schreiben `EIO`. Unter KVM
+  startet die Messung vor dem Prompt, unter TCG danach – lokal war es deshalb nie aufgefallen. Seitdem öffnet das
+  Skript die Schnittstelle je Zeile.
 - App-Angriff, Ubuntu lokal (TCG, 12.12.2026, AT-2): gelungen 8 von 16 – Daten, Umgebung und Ende eines anderen
   Programms, 132 Prozesse sichtbar (noch mit Kern-Fäden gezählt; seitdem ohne), Dateien der Person, Autostart,
   sshd auf 127.0.0.1:22, 64 von 64 Prozessen; abgewehrt: Speicher (Yama), root, Namensraum, Einhängen,
@@ -102,3 +109,5 @@ OFFEN-PLAN 7.22, B30.
   Hinweise auf der Webseite und in `llms.txt`.
 - 12.12.2026 (AT-2): dasselbe angreifende Programm auf beiden Seiten, Abschnitt `/why/#app-angriff`; dabei der
   `poll`-Fehler des Kerns gefunden und behoben; `launchtest` nimmt fehlende Netz-Namensräume nicht mehr hin.
+- 12.12.2026: `ubuntu-innen.py` öffnet die serielle Schnittstelle je Zeile (unter KVM gab der offene Deskriptor nach
+  dem Start des Anmelde-Prompts nur noch `EIO`).

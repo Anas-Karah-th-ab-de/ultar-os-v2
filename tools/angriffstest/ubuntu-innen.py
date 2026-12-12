@@ -12,12 +12,23 @@ import shutil
 import subprocess
 import time
 
-out = open("/dev/ttyS0", "w")
+def say(line):
+    """one line on the serial console, the port opened for each line: the login prompt (serial-getty) hangs the
+    port up when it starts (vhangup), and a descriptor opened before that only gets EIO afterwards - with KVM the
+    measurement starts before the prompt, under TCG after it. Standard output (cloud-init copies it to the console
+    as "cloud-init[pid]: ...") is the last way out."""
+    for _ in range(10):
+        try:
+            with open("/dev/ttyS0", "w") as tty:
+                tty.write(line + "\n")
+            return
+        except OSError:
+            time.sleep(1)
+    print(line, flush=True)
 
 
 def p(*a):
-    out.write("VI " + " ".join(str(x) for x in a) + "\n")
-    out.flush()
+    say("VI " + " ".join(str(x) for x in a))
 
 
 def run(*cmd):
@@ -29,7 +40,7 @@ def run(*cmd):
 
 # let the start settle (snapd seeding, timers), as a person would find the system a minute after the start
 time.sleep(int(os.environ.get("WARTE", "45")))
-out.write("VERGLEICH-INNEN-BEGIN\n")
+say("VERGLEICH-INNEN-BEGIN")
 osr = dict(line.rstrip("\n").split("=", 1) for line in open("/etc/os-release") if "=" in line)
 p("os", osr.get("PRETTY_NAME", "").strip('"'))
 rel = os.uname().release
@@ -136,5 +147,4 @@ def app_attack():
 
 
 app_attack()
-out.write("VERGLEICH-INNEN-END\n")
-out.flush()
+say("VERGLEICH-INNEN-END")

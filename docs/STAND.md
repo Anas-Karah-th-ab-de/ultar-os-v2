@@ -220,8 +220,9 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 - Gleicher Angriff gegen Ultar und Ubuntu 26.04 (`tools/angriffstest/vergleich.sh`, Workflow `vergleich.yml`; AT-1,
   12.12.2026): die Ubuntu-Seite ist lokal in QEMU/TCG gemessen (SSH 22 offen, Ping, RST, 16 von 23 Prozessen als
-  root, 15 Setuid-Programme, kein Systemaufruf-Filter), die Ultar-Seite erst im Workflow des Pull Requests
-  (`integration/angriffstest.md`; 7.22). Dasselbe angreifende Programm (AT-2): unter Ubuntu als Programm der Person
+  root, 15 Setuid-Programme, kein Systemaufruf-Filter), die Ultar-Seite im Workflow-Lauf 48970064685 (KVM,
+  12.12.2026: kein Port offen, kein Ping, keine RST- und ICMP-Antwort, Fluten überstanden, kein Kernstopp); beide im
+  selben Lauf erst nach dem Fix der seriellen Ausgabe von `ubuntu-innen.py` (`integration/angriffstest.md`; 7.22). Dasselbe angreifende Programm (AT-2): unter Ubuntu als Programm der Person
   lokal 8 von 16 Angriffen gelungen (fremde Daten, Umgebung, Prozesse, Dateien der Person, Autostart, Loopback-Dienst,
   Beenden, 64 Prozesse), unter Ultar als Store-App im Kern-Prüfabbild alle 17 abgewehrt (QEMU/TCG lokal 12.12.2026);
   dabei behoben: `poll` meldete ein abgelehntes nicht-blockierendes `connect` nur als beschreibbar
