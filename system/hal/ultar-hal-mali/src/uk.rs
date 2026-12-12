@@ -273,3 +273,17 @@ pub struct CoreVersionGet {
     pub version: u32,
     pub padding: u32,
 }
+
+/// `MALI_IOC_MEM_DMA_BUF_GET_SIZE`: the size of a dma-buf (the 3.10 kernel cannot `lseek` one).
+pub const IOC_MEM_DMA_BUF_GET_SIZE: u32 = 0x8010_8309;
+
+/// `_mali_uk_dma_buf_get_size_s`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DmaBufGetSize {
+    pub ctx: u64,
+    pub mem_fd: u32,
+    pub size: u32,
+}
+
+const _: () = assert!(core::mem::size_of::<DmaBufGetSize>() == 16);

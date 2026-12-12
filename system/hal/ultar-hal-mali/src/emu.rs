@@ -30,6 +30,18 @@ pub trait Backend: Send + Sync + 'static {
         None
     }
     fn forget_buffer(&self, _id: u64) {}
+    /// The size of a dma-buf.
+    #[allow(clippy::useless_conversion)] // off_t is 32 bits on ARMv7
+    fn dma_buf_size(&self, fd: i32) -> Result<u32, Errno> {
+        // SAFETY: lseek on a caller's descriptor.
+        let end = unsafe { libc::lseek(fd, 0, libc::SEEK_END) };
+        // SAFETY: as above.
+        unsafe { libc::lseek(fd, 0, libc::SEEK_SET) };
+        if end <= 0 || i64::from(end) > i64::from(u32::MAX) {
+            return Err(if end < 0 { errno() } else { libc::EINVAL });
+        }
+        Ok(end as u32)
+    }
     fn unbind(&self, va: u32) -> Result<(), Errno>;
     /// Starts the job; returns the point the job got on the GP timeline.
     fn start_gp(&self, job: uk::GpStartJob) -> Result<u32, Errno>;
@@ -253,17 +265,8 @@ impl<B: Backend> Emulator<B> {
     /// Imports a dma-buf (video frame, scanout buffer). The same buffer imported twice gets the
     /// same handle, as DRM does, where the backend can tell buffers apart (the 3.10 kernel gives
     /// every dma-buf the same inode, so the inode cannot).
-    #[allow(clippy::useless_conversion)] // off_t is 32 bits on ARMv7
     pub fn prime_fd_to_handle(&self, fd: i32) -> Result<u32, Errno> {
-        // SAFETY: lseek on a caller's descriptor.
-        let size = unsafe {
-            let end = libc::lseek(fd, 0, libc::SEEK_END);
-            libc::lseek(fd, 0, libc::SEEK_SET);
-            if end <= 0 || i64::from(end) > i64::from(u32::MAX) {
-                return Err(libc::EINVAL);
-            }
-            end as u32
-        };
+        let size = self.backend.dma_buf_size(fd)?;
         let id = self.backend.buffer_id(fd);
         let mut s = self.st();
         if let Some(h) = id.and_then(|id| s.imported.get(&id).copied()) {

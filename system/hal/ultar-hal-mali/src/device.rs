@@ -245,6 +245,15 @@ impl Backend for Mali {
         Some(d.handle as u32 as u64)
     }
 
+    fn dma_buf_size(&self, fd: i32) -> Result<u32, Errno> {
+        let mut s = uk::DmaBufGetSize {
+            mem_fd: fd as u32,
+            ..Default::default()
+        };
+        raw_ioctl(self.fd, uk::IOC_MEM_DMA_BUF_GET_SIZE, &mut s)?;
+        Ok(s.size)
+    }
+
     fn forget_buffer(&self, id: u64) {
         if let Some(ion) = self.ion {
             let mut h = id as i32;
