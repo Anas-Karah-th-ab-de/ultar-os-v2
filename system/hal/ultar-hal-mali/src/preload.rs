@@ -56,7 +56,10 @@ fn libdrm_symbol(name: &std::ffi::CStr) -> usize {
         if h.is_null() {
             let e = libc::dlerror();
             if !e.is_null() {
-                eprintln!("ultar-hal-mali: libdrm: {}", std::ffi::CStr::from_ptr(e).to_string_lossy());
+                eprintln!(
+                    "ultar-hal-mali: libdrm: {}",
+                    std::ffi::CStr::from_ptr(e).to_string_lossy()
+                );
             }
             return 0;
         }
@@ -64,7 +67,10 @@ fn libdrm_symbol(name: &std::ffi::CStr) -> usize {
         if p.is_null() {
             let e = libc::dlerror();
             if !e.is_null() {
-                eprintln!("ultar-hal-mali: libdrm: {}", std::ffi::CStr::from_ptr(e).to_string_lossy());
+                eprintln!(
+                    "ultar-hal-mali: libdrm: {}",
+                    std::ffi::CStr::from_ptr(e).to_string_lossy()
+                );
             }
         }
         p as usize
@@ -505,7 +511,7 @@ pub unsafe extern "C" fn drmGetDevice2(
         *device = new_device();
         return 0;
     }
-    real!(
+    drm_real!(
         "drmGetDevice2",
         unsafe extern "C" fn(c_int, u32, *mut *mut DrmDevice) -> c_int
     )(fd, flags, device)
@@ -519,7 +525,7 @@ pub unsafe extern "C" fn drmGetDevice(fd: c_int, device: *mut *mut DrmDevice) ->
         *device = new_device();
         return 0;
     }
-    real!(
+    drm_real!(
         "drmGetDevice",
         unsafe extern "C" fn(c_int, *mut *mut DrmDevice) -> c_int
     )(fd, device)
@@ -566,7 +572,7 @@ pub unsafe extern "C" fn drmGetRenderDeviceNameFromFd(fd: c_int) -> *mut c_char 
     if node(fd).is_some() {
         return libc::strdup(node_path());
     }
-    real!(
+    drm_real!(
         "drmGetRenderDeviceNameFromFd",
         unsafe extern "C" fn(c_int) -> *mut c_char
     )(fd)
@@ -579,7 +585,7 @@ pub unsafe extern "C" fn drmGetDeviceNameFromFd2(fd: c_int) -> *mut c_char {
     if node(fd).is_some() {
         return libc::strdup(node_path());
     }
-    real!(
+    drm_real!(
         "drmGetDeviceNameFromFd2",
         unsafe extern "C" fn(c_int) -> *mut c_char
     )(fd)
@@ -594,7 +600,7 @@ pub unsafe extern "C" fn drmGetDevices2(
     devices: *mut *mut DrmDevice,
     max: c_int,
 ) -> c_int {
-    let n = real!(
+    let n = drm_real!(
         "drmGetDevices2",
         unsafe extern "C" fn(u32, *mut *mut DrmDevice, c_int) -> c_int
     )(flags, devices, max);
