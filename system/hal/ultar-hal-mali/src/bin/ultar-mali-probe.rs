@@ -125,7 +125,7 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
     e.wait_bo(target, false, ultar_hal_mali::emu::now_ns() + 5_000_000_000)
         .map_err(|x| format!("wait {x}"))?;
     let ms = t.elapsed().as_secs_f64() * 1000.0;
-    let ok = e.failed_jobs() == 0 && px.iter().all(|p| *p == colour);
+    let ok = e.failed_jobs() == 0 && px[..(w * h) as usize].iter().all(|p| *p == colour);
     for b in [stream, rsw, target] {
         let _ = e.gem_close(b);
     }
