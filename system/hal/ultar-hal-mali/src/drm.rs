@@ -42,6 +42,13 @@ unsafe fn slice<'a, T>(ptr: u64, n: u32) -> &'a [T] {
 pub unsafe fn ioctl<B: Backend>(e: &Emulator<B>, req: u32, arg: *mut u8) -> Result<(), Errno> {
     // SAFETY: throughout, `arg` is the structure the request names (function contract).
     unsafe {
+        // Newer libdrm sends `drm_syncobj_handle` with a timeline point (24 bytes); the first 16
+        // bytes are the same, so these are matched without their size.
+        let req = match lima::nr(req) {
+            0x64c1 => lima::IOCTL_SYNCOBJ_HANDLE_TO_FD,
+            0x64c2 => lima::IOCTL_SYNCOBJ_FD_TO_HANDLE,
+            _ => req,
+        };
         match req {
             r if r == lima::version_request() => {
                 let mut v: lima::DrmVersion = rd(arg);
@@ -132,9 +139,18 @@ pub unsafe fn ioctl<B: Backend>(e: &Emulator<B>, req: u32, arg: *mut u8) -> Resu
                 h.fd = -1;
                 wr(arg, h);
             }
-            // Exporting a sync file: there is no kernel fence behind our sync objects, and
-            // sharing them between processes is not offered.
-            lima::IOCTL_SYNCOBJ_HANDLE_TO_FD => return Err(libc::EINVAL),
+            // Exporting a sync file (EGL native fences, WebKit hands them to the UI process):
+            // there is no kernel fence behind our sync objects, so the export waits for the
+            // job and hands out a descriptor that already counts as signalled. Sharing the sync
+            // object itself between processes is not offered.
+            lima::IOCTL_SYNCOBJ_HANDLE_TO_FD => {
+                let mut h: lima::SyncobjHandle = rd(arg);
+                if h.flags & lima::SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE == 0 {
+                    return Err(libc::EINVAL);
+                }
+                h.fd = e.syncobj_export_sync_file(h.handle)?;
+                wr(arg, h);
+            }
             lima::IOCTL_GET_CAP => return Err(libc::EINVAL),
             _ => return Err(libc::EINVAL),
         }

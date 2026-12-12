@@ -524,6 +524,22 @@ impl<B: Backend> Emulator<B> {
         self.syncobj_set(&[h], true)
     }
 
+    /// A sync file for the sync object: waits until its job is done (at most two seconds) and
+    /// returns an eventfd that polls readable, as a signalled sync file does.
+    pub fn syncobj_export_sync_file(&self, h: u32) -> Result<i32, Errno> {
+        match self.syncobj_wait(&[h], true, now_ns() + 2_000_000_000) {
+            Ok(_) | Err(libc::EINVAL) => {}
+            Err(e) => return Err(e),
+        }
+        // SAFETY: a new eventfd with the count 1 (readable).
+        let fd = unsafe { libc::eventfd(1, libc::EFD_CLOEXEC) };
+        if fd < 0 {
+            Err(errno())
+        } else {
+            Ok(fd)
+        }
+    }
+
     pub fn failed_jobs(&self) -> u64 {
         self.st().failed_jobs
     }
