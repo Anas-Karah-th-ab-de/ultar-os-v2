@@ -12,7 +12,10 @@
 #   copies on ultar-data gone, the loader's floor (ultar.floor=) still refuses an older system ·
 #   TPM (swtpm; skipped without it): the loader measures slot entry, verity root, the started image and the load
 #   options into PCR 9 (EV_IPL), checked by the test program tpm-probe against the event log, SHA-256 of the image and
-#   the PCR value; another floor in the options gives another PCR 9 (B-09) · TPM anchor of the floor (one
+#   the PCR value; another floor in the options gives another PCR 9 (B-09) · fail-closed (B-09; the test program
+#   tpm-fault makes the firmware's TCG2 protocol fail, then starts the unchanged loader): an image whose measurement
+#   failed is not started, the other slot and RESCUE.EFI are tried, a full event log and firmware without a TPM
+#   present start · TPM anchor of the floor (one
 #   swtpm state across starts, read and changed between them by tpmnv.py): a confirmed start raises the NV
 #   counter too, a cleared variable store or removed TPM indices alone do not let an older kernel start and are
 #   restored · rescue floor: RESCUE.EFI raises it at a confirmed start, an older signed RESCUE.EFI is refused.
@@ -24,7 +27,8 @@
 #   under Secure Boot with that test db enrolled: the db-signed RELEASE loader starts (and refuses the development-
 #   signed kernel itself), an unsigned and a foreign-db-signed release loader are refused by the firmware, the signed
 #   medium starts its kernel, the medium as built (no Authenticode) is refused.
-# KERN=<ultar-kern.efi> takes a kernel already built. SB_KEYS=<dir>: laboratory keys (default
+# KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, release_chain, rollback,
+# system_floor, tpm, tpm_fault, tpm_anchor) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
 # target/secureboot-lab, sb.sh lab-keys, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -67,9 +71,10 @@ cp "$OUT/ultar-loader.efi" "$W/loader-release.efi"
 LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
   || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
 cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
-(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe) \
+(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe --bin tpm-fault) \
   >>"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (tpm-probe build)"; exit 1; }
 cp "$OUT/tpm-probe.efi" "$W/tpm-probe.efi"
+cp "$OUT/tpm-fault.efi" "$W/tpm-fault.efi"
 cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
 MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
 KEYS=${SB_KEYS:-target/secureboot-lab}

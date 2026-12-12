@@ -1,5 +1,5 @@
 //! The loader's lines about the TPM anchor of the rollback floor ([`crate::anchor`]), the rescue
-//! floor ([`crate::rescue`]) and a failed TPM measurement ([`crate::measure`]): Arabic first, then
+//! floor ([`crate::rescue`]) and a full TPM event log ([`crate::measure`]): Arabic first, then
 //! English and German, as in [`crate::msg`].
 
 /// Which line.
@@ -19,8 +19,9 @@ pub enum Line {
     Behind,
     /// The rescue floor was raised (value).
     RescueRaised,
-    /// A TPM measurement failed (value: the event's name); the start goes on.
-    MeasureFailed,
+    /// PCR 9 was extended but the TPM event log is full (value: the event's name); the start goes
+    /// on. A failed measurement is a refusal (`crate::msg::Why::Measurement`), not this line.
+    MeasureLogFull,
 }
 
 impl Line {
@@ -61,10 +62,10 @@ impl Line {
                 ": rescue floor raised to ",
                 ": Untergrenze fuer RESCUE.EFI jetzt ",
             ],
-            Line::MeasureFailed => [
-                ": تعذّر القياس في TPM، يستمر الإقلاع: ",
-                ": TPM measurement failed, the start goes on: ",
-                ": TPM-Messung fehlgeschlagen, der Start geht weiter: ",
+            Line::MeasureLogFull => [
+                ": سجل أحداث TPM ممتلئ، قيس PCR 9 ويستمر الإقلاع: ",
+                ": TPM event log full, PCR 9 extended, the start goes on: ",
+                ": TPM-Ereignisprotokoll voll, PCR 9 erweitert, der Start geht weiter: ",
             ],
         }
     }
@@ -115,7 +116,7 @@ mod tests {
             (Line::Damaged, ""),
             (Line::Behind, "18446744073709551615"),
             (Line::RescueRaised, "7"),
-            (Line::MeasureFailed, "ultar:options"),
+            (Line::MeasureLogFull, "ultar:options"),
         ] {
             let mut buf = [0u8; 512];
             let text = line(l, v, &mut buf);

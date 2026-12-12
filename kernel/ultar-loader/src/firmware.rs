@@ -123,10 +123,12 @@ pub const TCG2: Guid = Guid(
 /// `EFI_TCG2_PROTOCOL` (TCG EFI Protocol Specification 2.0 §6), the functions used here.
 #[repr(C)]
 pub struct Tcg2 {
-    get_capability: usize,
+    /// GetCapability(this, EFI_TCG2_BOOT_SERVICE_CAPABILITY).
+    pub get_capability: extern "efiapi" fn(*mut Tcg2, *mut u8) -> Status,
     /// GetEventLog(this, format, location, last entry, truncated).
     pub get_event_log: extern "efiapi" fn(*mut Tcg2, u32, *mut u64, *mut u64, *mut u8) -> Status,
-    hash_log_extend_event: extern "efiapi" fn(*mut Tcg2, u64, u64, u64, *const u8) -> Status,
+    /// HashLogExtendEvent(this, flags, data address, data length, EFI_TCG2_EVENT).
+    pub hash_log_extend_event: extern "efiapi" fn(*mut Tcg2, u64, u64, u64, *const u8) -> Status,
     /// SubmitCommand(this, input size, input, output size, output).
     pub submit_command: extern "efiapi" fn(*mut Tcg2, u32, *const u8, u32, *mut u8) -> Status,
 }
@@ -144,12 +146,25 @@ pub fn tcg2() -> Option<*mut Tcg2> {
     (!p.is_null()).then_some(p)
 }
 
+/// The TCG2 protocol for measuring: only when the firmware also reports a TPM present
+/// (`GetCapability`, `measure::tpm_present`). Some firmware installs the protocol with the TPM
+/// switched off in its setup and then fails every measurement; that device has no TPM here, so it
+/// does not stop at the fail-closed rule (B-09).
+pub fn measuring_tpm() -> Option<*mut Tcg2> {
+    let tcg = tcg2()?;
+    let mut caps = [0u8; measure::CAPABILITY_LEN];
+    caps[0] = measure::CAPABILITY_LEN as u8;
+    // SAFETY: `tcg` is the firmware's TCG2 protocol; `caps` holds the size given in its first byte.
+    let status = unsafe { ((*tcg).get_capability)(tcg, caps.as_mut_ptr()) };
+    measure::tpm_present((status == 0).then_some(&caps)).then_some(tcg)
+}
+
 /// Measures `data` into [`PCR_IMAGE`] as an `EV_IPL` event with the event data `event` (an image:
 /// `ultar:kernel-a:v7`; the texts of `ultar_loader::measure`, which are their own data). `None`
-/// without a TPM; otherwise the firmware's status. A failed measurement does not stop the start
-/// (the caller prints a line): the TPM proves afterwards what ran, it does not decide.
+/// without a TPM ([`measuring_tpm`]); otherwise the firmware's status. The caller decides with
+/// `measure::Outcome` (B-09: with a TPM a failed measurement stops that image's start).
 pub fn measure(data: &[u8], event: &str) -> Option<Status> {
-    let tcg = tcg2()?;
+    let tcg = measuring_tpm()?;
     // EFI_TCG2_EVENT (packed): Size u32, Header { HeaderSize u32 = 14, HeaderVersion u16 = 1,
     // PCRIndex u32, EventType u32 }, Event[]
     let text = event.as_bytes();

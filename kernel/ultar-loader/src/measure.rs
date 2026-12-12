@@ -11,6 +11,17 @@
 //! left out of the measured options; everything else the kernel gets is in them, the rollback
 //! floor (`ultar.floor=`) included. Pure and host-tested; `main.rs` reads the disk and calls the
 //! firmware.
+//!
+//! Fail-closed (B-09): with a TPM, an image is started only when every one of its measurements
+//! reached PCR 9 ([`Outcome::may_start`]). A measurement that did not would let whatever runs next
+//! extend the missing digest itself and reach the PCR 9 of a genuine start (sealing, attestation).
+//! The rule is the same for both slots and for `RESCUE.EFI`; a refused slot counts as a failed
+//! attempt (`boot.rs`), so the other slot and then the rescue image are tried, each measured on its
+//! own. Without a TPM – no `EFI_TCG2_PROTOCOL`, or the firmware reports no TPM present
+//! ([`tpm_present`]) – nothing is measured and the start goes on, so a device without a TPM never
+//! stops here. A TPM that refuses every measurement stops the loader's starts; the firmware goes on
+//! with its next boot option (installation medium), and switching the TPM off in the firmware setup
+//! (physical access) makes the device start unmeasured again.
 
 use crate::boot::read_copies;
 use crate::disk::{Disk, Parts};
@@ -154,6 +165,59 @@ pub fn options(opts: &BootOptions) -> Option<Text> {
         t.push(c.ok()?.encode_utf8(&mut buf));
     }
     Some(t)
+}
+
+/// `EFI_VOLUME_FULL` (UEFI 2.10 Appendix D): for `HashLogExtendEvent` "the extend operation
+/// occurred, but the event could not be written to one or more event logs".
+pub const VOLUME_FULL: u64 = (1 << 63) | 11;
+
+/// What became of one measurement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// No TPM: nothing is measured, the start goes on.
+    NoTpm,
+    /// Extended into PCR 9 and logged.
+    Measured,
+    /// Extended into PCR 9, but the event log is full: the PCR holds the right value (sealing
+    /// unaffected), a verifier replaying the log sees a gap and rejects the start. Goes on, with a
+    /// line.
+    LogFull,
+    /// The firmware reported this error: PCR 9 may lack the digest. The image is not started.
+    Failed(u64),
+}
+
+impl Outcome {
+    /// The firmware's answer of `HashLogExtendEvent` (`None`: no TPM).
+    pub fn of(status: Option<u64>) -> Self {
+        match status {
+            None => Outcome::NoTpm,
+            Some(0) => Outcome::Measured,
+            Some(VOLUME_FULL) => Outcome::LogFull,
+            Some(s) => Outcome::Failed(s),
+        }
+    }
+
+    /// The image this measurement belongs to may be started (B-09: fail-closed with a TPM).
+    pub fn may_start(self) -> bool {
+        !matches!(self, Outcome::Failed(_))
+    }
+}
+
+/// Size of `EFI_TCG2_BOOT_SERVICE_CAPABILITY` (TCG EFI Protocol Specification 2.0 §6.4, natural
+/// alignment): the buffer handed to `GetCapability`, its first byte set to this size.
+pub const CAPABILITY_LEN: usize = 36;
+
+/// Whether the firmware reports a TPM, from the answer of `GetCapability` (`None`: the call
+/// failed). A structure of version 1.0 (`TCG_BOOT_SERVICE_CAPABILITY`, all fields bytes) carries
+/// the flag at offset 7, the 1.1 structure at offset 16 (as systemd-boot reads it). A failed call
+/// counts as present: the measurement itself then decides – fail-closed, the firmware reports the
+/// protocol after all.
+pub fn tpm_present(capability: Option<&[u8; CAPABILITY_LEN]>) -> bool {
+    match capability {
+        None => true,
+        Some(c) if c[1] == 1 && c[2] == 0 => c[7] != 0,
+        Some(c) => c[16] != 0,
+    }
 }
 
 #[cfg(test)]

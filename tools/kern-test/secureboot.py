@@ -3,7 +3,8 @@
 (called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
-   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi and
+   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi,
+   tpm-fault.efi and
    rel/ from tools/release/test-authenticode.sh; keys dir from tools/secureboot/sb.sh lab-keys)
 
 Secure Boot runs use OVMF_CODE_4M.secboot.fd (SMM) with a copy of the variable store that has our PK/KEK/db
@@ -434,6 +435,72 @@ def tpm(vars_sb, loader_sb):
           and e0[1][1] == "ultar:verity:a_root=unknown", str(e0[:2]))
 
 
+def fault_disk(name, fault_sb, loader_sb, mode, ka, kb, tbl, rescue=None):
+    """A disk whose BOOTX64.EFI is tpm-fault (db-signed): it makes the firmware's TCG2 protocol fail as `mode` says
+    (FAULT.TXT) and starts the unchanged loader from \\EFI\\ULTAR\\LOADER.EFI."""
+    img = sb.build(name, fault_sb, ka, kb, tbl, rescue)
+    off, _ = sb.part(img, "ULTAR-EFI")
+    txt = os.path.join(W, name, "fault.txt")
+    open(txt, "w").write(mode + "\n")
+    for src, dst in ((loader_sb, "::/EFI/ULTAR/LOADER.EFI"), (txt, "::/EFI/ULTAR/FAULT.TXT")):
+        subprocess.run(["mcopy", "-i", f"{img}@@{off}", src, dst], check=True)
+    return img
+
+
+def measure_refused(log, what, event):
+    return f"{what} not started - TPM measurement failed ({event}" in log
+
+
+def tpm_fault(vars_sb, loader_sb):
+    """B-09 fail-closed: with a TPM an image whose measurement failed is not started; the other slot and the rescue
+    image are tried, each measured on its own; firmware without a TPM present starts unmeasured."""
+    if not shutil.which("swtpm"):
+        print("skip  TPM fail-closed (swtpm missing)")
+        return
+    fault_sb = authenticode(os.path.join(W, "tpm-fault.efi"), os.path.join(W, "tpm-fault-sb.efi"))
+    k7, r7 = image("fa-k7.efi", 7), image("fa-r7.efi", 7, role="rescue")
+    until = r"no system slot can be started|\[boot\] (slot [ab]|RETTUNGSMODUS)"
+    dev = "0x8000000000000007"  # EFI_DEVICE_ERROR
+
+    def run(n, mode, ka, kb, tbl, rescue=None):
+        img = fault_disk(f"fa{n}", fault_sb, loader_sb, mode, ka, kb, tbl, rescue)
+        log = tpm_boot(img, shutil.copy(vars_sb, os.path.join(W, f"fa{n}-vars.fd")), until,
+                       os.path.join(W, f"tpm-fa{n}"), timeout=240)
+        return log, f"TPM-FAULT: {mode}" in log
+
+    # 1) the kernel's measurement fails: kernel-a not started, RESCUE.EFI (measured fine) starts
+    log, hooked = run(1, "fail ultar:kernel-a", k7, sb.KERNEL, sb.table(), r7)
+    check("TPM fail-closed: kernel measurement failed - kernel-a not started, the rescue image starts", hooked
+          and measure_refused(log, "kernel-a", f"ultar:kernel-a:v7 {dev}") and "[boot] slot a" not in log
+          and "[boot] RETTUNGSMODUS" in log, log[-500:])
+    # 2) slot entry of A fails: A not started (an attempt as any refusal), the confirmed B starts
+    log, hooked = run(2, "fail ultar:slot:a", k7, k7, sb.table(a="bs", b="bs"))
+    check("TPM fail-closed: slot entry of A not measured - A not started, the confirmed slot B starts", hooked
+          and measure_refused(log, "kernel-a", f"ultar:slot:a {dev}") and "[boot] slot a" not in log
+          and "[boot] slot b" in log, log[-500:])
+    # 3) every options measurement fails: both slots (image loaded, then unloaded) and RESCUE.EFI refused
+    log, hooked = run(3, "fail ultar:options", k7, k7, sb.table(a="bs", b="bs"), r7)
+    check("TPM fail-closed: load options not measured - kernel-a, kernel-b and RESCUE.EFI not started", hooked
+          and all(measure_refused(log, w, f"ultar:options {dev}") for w in ("kernel-a", "kernel-b", "RESCUE.EFI"))
+          and "[boot]" not in log and "starting rescue mode" not in log
+          and "no system slot can be started" in log, log[-600:])
+    # 4) every measurement fails (a broken TPM): nothing starts, the loader returns to the firmware
+    log, hooked = run(4, "fail ultar:", k7, sb.KERNEL, sb.table(), r7)
+    check("TPM fail-closed: no measurement succeeds - neither kernel nor RESCUE.EFI starts, back to the firmware",
+          hooked and measure_refused(log, "kernel-a", "ultar:slot:a") and measure_refused(log, "RESCUE.EFI",
+                                                                                        "ultar:rescue:v7")
+          and "[boot]" not in log and "no system slot can be started" in log, log[-600:])
+    # 5) PCR extended but the event log full: the start goes on with a line
+    log, hooked = run(5, "full ultar:kernel-a", k7, sb.KERNEL, sb.table())
+    check("TPM fail-closed: event log full (PCR extended) - the start goes on with a line", hooked
+          and "TPM event log full, PCR 9 extended, the start goes on: ultar:kernel-a:v7" in log
+          and "[boot] slot a" in log, log[-500:])
+    # 6) firmware with the protocol but no TPM present (switched off in its setup): not measured, starts
+    log, hooked = run(6, "absent", k7, sb.KERNEL, sb.table())
+    check("TPM fail-closed: no TPM present (protocol installed) - not measured, kernel-a starts", hooked
+          and "[boot] slot a" in log and "TPM measurement failed" not in log, log[-500:])
+
+
 def tpm_floor_of(st):
     with tpmnv.Tpm(st) as t:
         return t.floor()
@@ -501,12 +568,15 @@ def run():
     vars_sb = os.path.join(W, "vars-sb.fd")
     subprocess.run(["bash", SB, "vars", KEYS, vars_sb], check=True, stdout=subprocess.DEVNULL)
     loader_sb = authenticode(os.path.join(W, "loader-labor.efi"), os.path.join(W, "loader-labor-sb.efi"))
-    secure_boot(vars_sb, loader_sb)
-    release_chain(vars_sb)
-    rollback()
-    system_floor()
-    tpm(vars_sb, loader_sb)
-    tpm_anchor(vars_sb, loader_sb)
+    # SB_NUR=<part,…> runs only these parts (a local run; the CI runs all)
+    only = [p for p in os.environ.get("SB_NUR", "").split(",") if p]
+    for name, part in (("secure_boot", lambda: secure_boot(vars_sb, loader_sb)),
+                       ("release_chain", lambda: release_chain(vars_sb)), ("rollback", rollback),
+                       ("system_floor", system_floor), ("tpm", lambda: tpm(vars_sb, loader_sb)),
+                       ("tpm_fault", lambda: tpm_fault(vars_sb, loader_sb)),
+                       ("tpm_anchor", lambda: tpm_anchor(vars_sb, loader_sb))):
+        if not only or name in only:
+            part()
     n, bad_n = len(sb.RESULTS), sb.RESULTS.count(False)
     print(f"SECUREBOOT: ALLES OK ({n} checks)" if bad_n == 0 else f"SECUREBOOT: FEHLER ({bad_n} of {n} checks)")
     return 0 if bad_n == 0 else 1

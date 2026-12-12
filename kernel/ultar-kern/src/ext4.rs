@@ -5,6 +5,7 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+use ultar_ext4::dirent;
 
 mod spool;
 pub use spool::Spool;
@@ -599,6 +600,8 @@ pub const NOT_DIR: &str = crate::msg::EXT4_NOT_DIR;
 /// A directory that a change must read could not be read (an I/O error or refused memory): the change
 /// is not made – deciding on an empty listing instead added names twice or dropped whole directories.
 pub const READ_FAILED: &str = crate::msg::EXT4_READ;
+/// A name the directory cannot hold (empty, longer than 255 bytes; the caller maps it to `ENAMETOOLONG`).
+pub const BAD_NAME: &str = crate::msg::EXT4_BAD_NAME;
 
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
@@ -718,8 +721,10 @@ impl Ext4 {
                 let o = (k * self.dsize) as usize;
                 mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
                 mark(Self::gd_field(&d, o, 4, 0x24, wide, 32));
+                // only the part inside this group: the start and length come from the disk (a walk of
+                // up to 2^38 blocks otherwise)
                 let it = Self::gd_field(&d, o, 8, 0x28, wide, 32);
-                (it..it.saturating_add(itable)).for_each(&mut mark);
+                (it.max(start)..it.saturating_add(itable).min(start + in_group)).for_each(&mut mark);
             }
         }
         for i in in_group..self.bs * 8 {
@@ -1529,17 +1534,21 @@ impl Ext4 {
         Ok(ino)
     }
 
-    /// Verzeichnisblöcke (logisch → physisch) eines Verzeichnisses
-    fn dir_blocks(&self, ino: &Inode) -> Vec<u64> {
+    /// Verzeichnisblöcke (logisch → physisch) eines Verzeichnisses: those inside its size; `None`
+    /// when memory for the list is refused. The extents come from the disk – up to 1024 leaves of
+    /// 32768-block extents named 10^10 blocks, a list no memory holds (a kernel stop); a valid
+    /// directory has no block past its size.
+    fn dir_blocks(&self, ino: &Inode) -> Option<Vec<u64>> {
         let mut ex = Vec::new();
         self.extents(&ino.block, &mut ex);
-        let mut v = Vec::new();
-        for (_, p, len, _) in ex {
-            for k in 0..len {
-                v.push(p + k);
-            }
+        let nblocks = ino.size.div_ceil(self.bs);
+        let inside = |lb: u64, len: u64| len.min(nblocks.saturating_sub(lb));
+        let total = ex.iter().fold(0u64, |t, e| t.saturating_add(inside(e.0, e.2)));
+        let mut v = crate::mem::try_with_capacity(usize::try_from(total).ok()?)?;
+        for (lb, p, len, _) in ex {
+            v.extend((0..inside(lb, len)).map(|k| p + k));
         }
-        v
+        Some(v)
     }
 
     fn dir_tail_csum(&self, sb: &[u8], dino: u64, draw: &[u8], blk: &mut [u8]) {
@@ -1570,37 +1579,33 @@ impl Ext4 {
     }
 
     fn dir_add(&self, dino: u64, name: &str, ino: u64, ftype: u8) -> WResult<()> {
+        // the name length is one byte on the disk, and a new block must hold the entry
+        if name.is_empty() || name.len() > 255 {
+            return Err(BAD_NAME);
+        }
         let sb = self.sb().ok_or("Lesefehler")?;
         let draw = self.get_raw(dino)?;
         self.can_add(dino)?;
         let dir = self.inode(dino).ok_or("Lesefehler")?;
-        let need = (8 + name.len() + 3) & !3;
+        let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir) {
+        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
             let mut blk = self.block(b)?;
-            let mut o = 0usize;
-            while o + 8 <= end {
-                let e_ino = le32(&blk, o);
-                let rec = le16(&blk, o + 4) as usize;
-                if rec < 8 || o + rec > end + 12 {
-                    break;
+            // records come from the disk: the slot lies inside the block (a record 12 bytes past a
+            // block without checksum tail had the new entry written past it – a kernel stop, K-07)
+            if let Some(s) = dirent::slot(&blk, end, need) {
+                let (no, nrec) = s.new_entry();
+                if s.used != 0 {
+                    put16(&mut blk, s.at + 4, s.used as u64);
                 }
-                let used = if e_ino == 0 { 0 } else { (8 + blk[o + 6] as usize + 3) & !3 };
-                if rec.saturating_sub(used) >= need {
-                    let (no, nrec) = if e_ino == 0 { (o, rec) } else { (o + used, rec - used) };
-                    if e_ino != 0 {
-                        put16(&mut blk, o + 4, used as u64);
-                    }
-                    put32(&mut blk, no, ino);
-                    put16(&mut blk, no + 4, nrec as u64);
-                    blk[no + 6] = name.len() as u8;
-                    blk[no + 7] = ftype;
-                    blk[no + 8..no + 8 + name.len()].copy_from_slice(name.as_bytes());
-                    self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-                    return self.put_block(b, &blk);
-                }
-                o += rec;
+                put32(&mut blk, no, ino);
+                put16(&mut blk, no + 4, nrec as u64);
+                blk[no + 6] = name.len() as u8;
+                blk[no + 7] = ftype;
+                blk[no + 8..no + 8 + name.len()].copy_from_slice(name.as_bytes());
+                self.dir_tail_csum(&sb, dino, &draw, &mut blk);
+                return self.put_block(b, &blk);
             }
         }
         // neuer Block für das Verzeichnis
@@ -1620,7 +1625,7 @@ impl Ext4 {
         // Prüfsumme des neuen (letzten) Blocks
         let dir = self.inode(dino).ok_or("Lesefehler")?;
         let draw = self.get_raw(dino)?;
-        if let Some(&last) = self.dir_blocks(&dir).last() {
+        if let Some(&last) = self.dir_blocks(&dir).ok_or(READ_FAILED)?.last() {
             let mut blk = self.block(last)?;
             self.dir_tail_csum(&sb, dino, &draw, &mut blk);
             self.put_block(last, &blk)?;
@@ -1638,31 +1643,21 @@ impl Ext4 {
         }
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir) {
+        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
             let mut blk = self.block(b)?;
-            let mut o = 0usize;
-            let mut prev: Option<usize> = None;
-            while o + 8 <= end {
-                let e_ino = le32(&blk, o);
-                let rec = le16(&blk, o + 4) as usize;
-                if rec < 8 {
-                    break;
-                }
-                let nl = blk[o + 6] as usize;
-                if e_ino != 0 && &blk[o + 8..o + 8 + nl] == name.as_bytes() {
-                    match prev {
-                        Some(p) => {
-                            let pr = le16(&blk, p + 4) as usize;
-                            put16(&mut blk, p + 4, (pr + rec) as u64);
-                        }
-                        None => put32(&mut blk, o, 0),
+            // a name length from the disk that reaches past the block does not match (it was a
+            // slice past the block – a kernel stop, K-07)
+            if let Some(f) = dirent::find(&blk, end, name.as_bytes()) {
+                match f.prev {
+                    Some(p) => {
+                        let pr = le16(&blk, p + 4) as usize;
+                        put16(&mut blk, p + 4, (pr + f.rec) as u64);
                     }
-                    self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-                    self.put_block(b, &blk)?;
-                    return Ok(e_ino);
+                    None => put32(&mut blk, f.at, 0),
                 }
-                prev = Some(o);
-                o += rec;
+                self.dir_tail_csum(&sb, dino, &draw, &mut blk);
+                self.put_block(b, &blk)?;
+                return Ok(u64::from(f.ino));
             }
         }
         Err("nicht gefunden")
@@ -1680,7 +1675,7 @@ impl Ext4 {
     pub fn write_file(&self, path: &str, data: &[u8]) -> WResult<()> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 {
-            return Err(crate::msg::EXT4_BAD_NAME);
+            return Err(BAD_NAME);
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if !d.is_dir() {
@@ -1712,7 +1707,7 @@ impl Ext4 {
     pub fn symlink(&self, path: &str, target: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
-            return Err(crate::msg::EXT4_BAD_NAME);
+            return Err(BAD_NAME);
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if !d.is_dir() {
@@ -1746,6 +1741,11 @@ impl Ext4 {
 
     pub fn mkdir(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
+        // checked before the inode is taken (a name of 4089 bytes and more was copied past the new
+        // directory block – a kernel stop; 256 and more wrote a wrong name length, K-07)
+        if name.is_empty() || name.len() > 255 {
+            return Err(BAD_NAME);
+        }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
             return Err("existiert");
@@ -1777,7 +1777,7 @@ impl Ext4 {
             self.set_data(ino, &blk)?;
             let raw = self.get_raw(ino)?;
             let dir = self.inode(ino).ok_or("Lesefehler")?;
-            if let Some(&b0) = self.dir_blocks(&dir).first() {
+            if let Some(&b0) = self.dir_blocks(&dir).ok_or(READ_FAILED)?.first() {
                 let mut b = self.block(b0)?;
                 self.dir_tail_csum(&sb, ino, &raw, &mut b);
                 self.put_block(b0, &b)?;
@@ -1919,7 +1919,7 @@ impl Ext4 {
         let sb = self.sb().ok_or("Lesefehler")?;
         let raw = self.get_raw(ino)?;
         let dir = self.inode(ino).ok_or("Lesefehler")?;
-        let b0 = *self.dir_blocks(&dir).first().ok_or("Lesefehler")?;
+        let b0 = *self.dir_blocks(&dir).ok_or(READ_FAILED)?.first().ok_or("Lesefehler")?;
         let mut blk = self.block(b0)?;
         let second = le16(&blk, 4) as usize;
         if second < 12 || second + 10 > blk.len() || blk[second + 6] != 2 || &blk[second + 8..second + 10] != b".." {

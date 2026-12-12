@@ -116,3 +116,65 @@ fn facts_from_the_disk() {
         assert_eq!(record, Record::Unknown);
     }
 }
+
+#[test]
+fn outcome_is_fail_closed_only_with_a_tpm() {
+    // no TPM: the start goes on (a device without a TPM never stops here)
+    assert_eq!(Outcome::of(None), Outcome::NoTpm);
+    assert!(Outcome::of(None).may_start());
+    assert_eq!(Outcome::of(Some(0)), Outcome::Measured);
+    assert!(Outcome::of(Some(0)).may_start());
+    // PCR extended, only the log is full: goes on (a verifier sees the gap)
+    assert_eq!(Outcome::of(Some(VOLUME_FULL)), Outcome::LogFull);
+    assert!(Outcome::of(Some(VOLUME_FULL)).may_start());
+    // every other error of the firmware: the image is not started
+    const ERR: u64 = 1 << 63;
+    for code in [1u64, 2, 3, 7, 9, 14, 15, 26] {
+        let status = ERR | code;
+        assert_eq!(Outcome::of(Some(status)), Outcome::Failed(status));
+        assert!(!Outcome::of(Some(status)).may_start(), "{code}");
+    }
+    // a warning (high bit clear, not 0) is not a success either
+    assert!(!Outcome::of(Some(4)).may_start());
+}
+
+#[test]
+fn a_start_with_one_failed_measurement_is_refused() {
+    // the slot start measures four events; the image may start only when all four may
+    let all = |statuses: [Option<u64>; 4]| statuses.iter().all(|s| Outcome::of(*s).may_start());
+    assert!(all([Some(0); 4]));
+    assert!(all([None; 4]));
+    assert!(all([Some(0), Some(0), Some(VOLUME_FULL), Some(0)]));
+    for failing in 0..4 {
+        let mut s = [Some(0); 4];
+        s[failing] = Some((1 << 63) | 7);
+        assert!(!all(s), "event {failing}");
+    }
+}
+
+#[test]
+fn tpm_present_reads_both_structure_versions() {
+    let mut caps = [0u8; CAPABILITY_LEN];
+    caps[0] = CAPABILITY_LEN as u8;
+    // 1.1: TPMPresentFlag at offset 16 (after the 32-bit bitmaps at 8 and 12)
+    caps[1] = 1;
+    caps[2] = 1;
+    assert!(!tpm_present(Some(&caps)));
+    caps[16] = 1;
+    assert!(tpm_present(Some(&caps)));
+    // a byte at offset 7 (padding in 1.1) does not count there
+    let mut pad = [0u8; CAPABILITY_LEN];
+    pad[1] = 1;
+    pad[2] = 1;
+    pad[7] = 1;
+    assert!(!tpm_present(Some(&pad)));
+    // 1.0: the flag at offset 7
+    let mut old = [0u8; CAPABILITY_LEN];
+    old[1] = 1;
+    old[2] = 0;
+    assert!(!tpm_present(Some(&old)));
+    old[7] = 1;
+    assert!(tpm_present(Some(&old)));
+    // GetCapability failed: counts as present, the measurement decides (fail-closed)
+    assert!(tpm_present(None));
+}
