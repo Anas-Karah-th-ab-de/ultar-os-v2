@@ -233,8 +233,13 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   qemu-user übersetzt in 25,2 s, Spitzenspeicher 333 MiB (mit dem Emulator); unter dem echten ARM-Kernel
   (qemu-system-arm, 4 × Cortex-A7 emuliert, 1 GB, Filter für Systemaufrufe aktiv) in 64,7 s mit 305 MiB Spitze
   des Engine-Prozesses (VmHWM); ein zweiter Start mit demselben Profil lud den Automaten in 0,0 s. Wegen der
-  300 MB auf einer Box mit 1 GB übersetzt seitdem die CI und das Bündel trägt den Automaten; der Weg über das
-  Bündel ist als Probe in `tvbox-web-host` eingerichtet, sein erster Lauf steht aus. Auf der Box unbelegt.
+  300 MB auf einer Box mit 1 GB übersetzt seitdem die CI und das Bündel trägt den Automaten (Lauf 48923928247:
+  übersetzt in 39,1 s unter qemu-user, 48,9 MB groß, das Bündel wächst damit auf 245 MB entpackt, 90 MB gepackt);
+  aus dem Bündel geladen in 0,0 s (qemu-user) bzw. 0,1 s unter dem echten ARM-Kernel mit aktivem Filter, dort
+  mit der Probeseite pixelgenau. Auf der Box unbelegt. Im selben Lauf scheiterten die Seiten der beiden
+  chroot-Proben an „Failed to create shared memory“: das Aushängen des rekursiv gebundenen `/dev` der
+  Vorab-Übersetzung hatte über die geteilte Weitergabe `/dev/shm` des Runners mit ausgehängt; seitdem wird die
+  Bindung vorher zum Sklaven gemacht.
 - Unter einem echten ARM-Kernel (12.12.2026, CI-Lauf 48916228916, qemu-system-arm: Debian-Kernel 6.1 armmp,
   4 × Cortex-A7, 1 GB, das Bündel als einziges Wurzeldateisystem, Nutzer 65534): `confined: no new privileges,
   system calls filtered` – der Filter galt –, und WebKit zeigte darunter die Probeseite pixelgenau (57 600 Pixel

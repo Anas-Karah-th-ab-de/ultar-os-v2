@@ -164,6 +164,9 @@ jobs:
           sudo mkdir -p "$R/proc" "$R/dev" "$R/tmp"
           sudo mount -t proc proc "$R/proc"
           sudo mount --rbind /dev "$R/dev"
+          # unmounted below: as a slave the unmounting cannot reach the runner's own /dev/shm (shared propagation
+          # took it away once, and every later page failed with "Failed to create shared memory")
+          sudo mount --make-rslave "$R/dev"
           sudo mount -t tmpfs -o mode=1777 tmpfs "$R/tmp"
           sudo install -D -m 0644 "$W/filter.json" "$R/tmp/list/filter.json"
           sudo install -m 0644 "$W/filter.json.id" "$R/tmp/list/filter.json.id"
