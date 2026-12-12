@@ -72,6 +72,13 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 
 ## Verlauf
 
+- 12.12.2026 abends: Abbild mit Treiber gebaut (`build-tvbox.sh` mit dem Bündel aus `tvbox-web-host` 49018139712 und
+  `MESA_LIMA` = Mesa 25.2.8 mit lima und softpipe aus `tools/release/tvbox-mesa.sh`; `ultar-system.img` MD5
+  02bb3fd6…) und aufgespielt: `/dev/mali` `0666` aus der Ramdisk, `ultar-mali-probe` aus dem Abbild grün (ohne den
+  1080-Fall der Probe), `limatest` mit Mesa aus dem Abbild 300 Bilder 1280×720 richtig (2,8 ms je Bild); Browser im
+  CPU-Weg mit YouTube-Wiedergabeseite und YouTube TV gezeichnet. Mesa nur mit lima ließ den CPU-Weg abstürzen
+  (WebKit öffnet auch dort eine EGL-Anzeige) – daher softpipe dabei.
+
 - 12.12.2026: Crate angelegt; Probe am Gerät grün (API 900, 2 PP-Kerne, Speicher, ION-dma-buf binden, abbilden,
   aus- und einführen); ION-Heaps der Box gefunden (Bit 0 und 4), Abbildung gebundener dma-bufs über `/dev/mali`
   scheitert (`EFAULT`), daher über den dma-buf selbst; `lseek` auf dma-buf scheitert (`EINVAL`), daher

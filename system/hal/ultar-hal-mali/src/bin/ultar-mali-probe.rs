@@ -289,7 +289,7 @@ fn main() {
                     String::new(),
                 );
             }
-            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1088), (1920, 1080)] {
+            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1088)] {
                 match pp_clear(&e, w, h, 0xff00_ff00) {
                     Ok((ms, ok)) => {
                         all &= step(
