@@ -1,11 +1,17 @@
 # Branch tv-box only. Builds the TV box's image (tools/release/build-tvbox.sh: ultar-system.img and
 # recovery-ultar.img for the RK3128 box) with the browser's full engine: the bundle "ultar-web-bundle-armv7" of the
-# newest successful run of the workflow tvbox-web-host. Started by hand (workflow_dispatch) when the build host on
-# the owner's network is out of reach; artefact "ultar-tvbox-image". Flashing stays on the PC
+# newest successful run of the workflow tvbox-web-host. Runs on a push that changes this file (a new "build:" line
+# below asks for a new image; workflow_dispatch needs the file on main), used when the build host on the owner's
+# network is out of reach; artefact "ultar-tvbox-image". Flashing stays on the PC
 # (tools/release/tvbox-flash.bat or the recovery path), nothing here touches a device.
 name: tvbox-image
 on:
   workflow_dispatch:
+  push:
+    branches: [tv-box]
+    paths:
+      - ".github/workflows/tvbox-image.yml"
+# build: 1
 permissions:
   contents: read
   actions: read
