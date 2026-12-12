@@ -41,3 +41,8 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   `SHA‑256` with U+2011 so they do not break at the hyphen. Check with Playwright at 360 and 390 px.
 * Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
 * Account/portal: no link to the customer portal yet; `/account/` says web management is planned.
+* Attack test (OFFEN-PLAN AT-1, `docs/integration/angriffstest.md`): `/security/test/` shows the prompt of
+  `tools/angriffstest/prompt.md`; `sitegen.py` writes it as `prompt.txt` into each language's `security/test/` and
+  writes `/.well-known/security.txt` (RFC 9116; renew `SECURITY_TXT_EXPIRES` in `pages.py` before it expires).
+  `/why/#vergleich` appears only when `vergleich.json` (from the artifact `vergleich` of `.github/workflows/vergleich.yml`)
+  lies here – nothing on the page without a measurement behind it.

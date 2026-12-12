@@ -1,0 +1,84 @@
+name: Same attack, Ultar and Ubuntu
+
+# The measured comparison of tools/angriffstest/vergleich.sh (docs/integration/angriffstest.md, OFFEN-PLAN AT-1):
+# the Ubuntu 26.04 server cloud image as Canonical publishes it, then the installed Ultar OS disk of this tree, one
+# after the other on the same virtual network card, each attacked with the same list from a Linux network namespace
+# (TCP scan of every port, UDP service requests, ping, 15 000 broken frames, ARP and SYN floods; afterwards: does it
+# live, what is open). The table goes into the run's summary and the artifact `vergleich` (vergleich.json is what
+# the website's /why/ shows, with this run's number). It measures and does not gate: it is not part of "CI result"
+# (the kernel job's ANGRIFF test gates Ultar's firewall); it fails only when a side could not be measured or when
+# Ultar's kernel stopped under the attacks.
+
+on:
+  schedule:
+    - cron: "43 3 * * 1"   # Mondays 03:43 UTC: Ubuntu's image and Ultar's main change
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/angriffstest/**"
+      - ".github/workflows/vergleich.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vergleich-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vergleich:
+    name: Same attacks against Ultar OS and Ubuntu 26.04
+    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10
+    timeout-minutes: 120
+    env:
+      TMPDIR: ${{ github.workspace }}/out/tmp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+      - name: Room on a hosted runner (preinstalled SDKs the run does not use)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
+      - name: KVM for every process on a hosted runner (a udev rule; an ACL is lost on the next udev event)
+        if: runner.environment == 'github-hosted'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
+      - name: Runner check (tools, KVM, packages, leftovers)
+        run: |
+          NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools \
+            dosfstools qemu-utils e2fsprogs python3-pil mmdebstrap cryptsetup build-essential acl \
+            dnsmasq-base cloud-image-utils ubuntu-cloudimage-keyring iproute2
+          mkdir -p out/tmp
+      - name: Ubuntu 26.04 (server cloud image, unchanged)
+        run: |
+          bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
+          grep -q "^VERGLEICH ubuntu: GEMESSEN" out/vergleich-ubuntu.log
+      - name: Ultar OS (the installed disk of this tree)
+        if: always()
+        run: |
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ultar | tee out/vergleich-ultar.log
+          grep -q "^VERGLEICH ultar: GEMESSEN" out/vergleich-ultar.log
+      - name: The table of both
+        if: always()
+        run: |
+          python3 -I tools/angriffstest/vergleich.py bericht out/vergleich/ultar.json out/vergleich/ubuntu.json \
+            out/vergleich/vergleich.json out/vergleich/vergleich.md
+          { echo "### Same attack, Ultar and Ubuntu"; echo; cat out/vergleich/vergleich.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect the results
+        if: always()
+        run: |
+          rm -rf out/vergleich-logs; mkdir -p out/vergleich-logs
+          cp out/vergleich-*.log out/vergleich-logs/ 2>/dev/null || true
+          find out/vergleich -maxdepth 1 -type f \( -name '*.json' -o -name '*.md' -o -name '*.log' -o -name '*.err' \) \
+            -exec sh -c 'tail -c 4194304 "$1" > "out/vergleich-logs/$(basename "$1")"' _ {} \; || true
+          du -sh out/vergleich-logs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: vergleich
+          path: out/vergleich-logs
+          retention-days: 90
+          if-no-files-found: ignore
