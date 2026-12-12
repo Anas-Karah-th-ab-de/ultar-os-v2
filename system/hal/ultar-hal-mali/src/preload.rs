@@ -543,3 +543,38 @@ pub unsafe extern "C" fn drmGetDeviceNameFromFd2(fd: c_int) -> *mut c_char {
     )(fd)
 }
 
+/// # Safety
+/// libdrm's `drmGetDevices2`: the devices of the system and, while the preload is in, the
+/// emulated render node (EGL lists its devices with this and looks the node up among them).
+#[no_mangle]
+pub unsafe extern "C" fn drmGetDevices2(
+    flags: u32,
+    devices: *mut *mut DrmDevice,
+    max: c_int,
+) -> c_int {
+    let n = real!(
+        "drmGetDevices2",
+        unsafe extern "C" fn(u32, *mut *mut DrmDevice, c_int) -> c_int
+    )(flags, devices, max);
+    let n = n.max(0);
+    if devices.is_null() {
+        return n + 1;
+    }
+    if n < max {
+        *devices.add(n as usize) = new_device();
+        return n + 1;
+    }
+    n
+}
+
+/// # Safety
+/// libdrm's `drmFreeDevices`.
+#[no_mangle]
+pub unsafe extern "C" fn drmFreeDevices(devices: *mut *mut DrmDevice, count: c_int) {
+    if devices.is_null() {
+        return;
+    }
+    for i in 0..count.max(0) as usize {
+        drmFreeDevice(devices.add(i));
+    }
+}
