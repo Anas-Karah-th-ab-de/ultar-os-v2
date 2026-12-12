@@ -42,6 +42,8 @@ const CALL: Duration = Duration::from_secs(3);
 const REFRESH: Duration = Duration::from_secs(30);
 /// Longest wait for one compositor event.
 const TICK: Duration = Duration::from_millis(500);
+/// How long the window of an app started from a tile is awaited to give it the focus.
+const START_FOCUS: Duration = Duration::from_secs(30);
 /// Longest wait for the mesh's first word about itself (it is sent on subscribing).
 const FIRST_STATE: Duration = Duration::from_millis(300);
 
@@ -237,6 +239,11 @@ struct Shell {
     screen: Screen,
     /// The pairing page as it was drawn last.
     paired_page: Option<Page>,
+    /// An app just started from a tile: its window gets the focus when it is there (the
+    /// compositor keeps the focus where the user last acted, so without this the remote's keys
+    /// went on to the home screen under the app): the app, the newest window id before the
+    /// start, when.
+    starting: Option<(String, u32, Instant)>,
 }
 
 impl Shell {
@@ -287,6 +294,7 @@ impl Shell {
             mesh,
             screen: Screen::Home,
             paired_page: None,
+            starting: None,
             bar: None,
         };
         shell.open_bar(o);
@@ -408,13 +416,58 @@ impl Shell {
             return;
         };
         let (app, uri) = tile.target();
-        let _ = launcher.start(app, uri);
+        if launcher.start(app, uri).is_ok() {
+            let newest = self.windows.iter().map(|w| w.id).max().unwrap_or(0);
+            self.starting = Some((app.to_owned(), newest, Instant::now()));
+            self.focus_started();
+        }
+    }
+
+    /// Gives the keyboard focus to the window of the app just started from a tile: a window
+    /// that came after the start, or (an app already running, brought to the front) one whose
+    /// app id names the app. Given up after [`START_FOCUS`].
+    fn focus_started(&mut self) {
+        let Some((app, newest, since)) = self.starting.as_ref() else {
+            return;
+        };
+        if since.elapsed() > START_FOCUS {
+            self.starting = None;
+            return;
+        }
+        let other = |w: &&ShellWindow| w.app_id != APP_ID;
+        let window = self
+            .windows
+            .iter()
+            .filter(other)
+            .find(|w| w.id > *newest)
+            .or_else(|| {
+                self.windows
+                    .iter()
+                    .filter(other)
+                    .find(|w| w.app_id.contains(app.as_str()))
+            });
+        if let Some(w) = window {
+            if !w.focused {
+                let _ = self.host.client.send(&Request::WindowAction {
+                    window: w.id,
+                    action: WindowAction::Activate,
+                });
+            }
+            self.starting = None;
+        }
     }
 
     /// The bar above the apps (a panel at the top: the apps get the screen below it; the home
     /// screen, full screen, covers it). Without it the shell still works with the remote.
     fn open_bar(&mut self, o: &Options) {
-        let env = PaintEnv::new(o.lang, if o.light { ThemeKind::Light } else { ThemeKind::Dark });
+        let env = PaintEnv::new(
+            o.lang,
+            if o.light {
+                ThemeKind::Light
+            } else {
+                ThemeKind::Dark
+            },
+        );
         let tr = crate::i18n::translator_or_keys(o.lang);
         let Ok(ui) = Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr) else {
             return;
@@ -507,7 +560,10 @@ impl Shell {
             }
             HostEvent::Resized(..) => self.rebuild(),
             HostEvent::Compositor(Event::ShellKey { code: HOME_KEY, .. }) => self.go_home(),
-            HostEvent::Compositor(Event::WindowsChanged { windows }) => self.windows = windows,
+            HostEvent::Compositor(Event::WindowsChanged { windows }) => {
+                self.windows = windows;
+                self.focus_started();
+            }
             _ => {}
         }
     }

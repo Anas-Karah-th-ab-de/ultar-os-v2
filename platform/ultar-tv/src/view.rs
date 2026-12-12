@@ -6,12 +6,12 @@
 use crate::model::{Home, Tile};
 use crate::pairing::{spaced, Page};
 use crate::status::Status;
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::icon::IconId;
 use ultar_ui::widgets::{Brick, BrickKind, Button, ButtonVariant, Label, QrCode, Text};
 
 /// The catalog keys the view uses besides the tiles' names.

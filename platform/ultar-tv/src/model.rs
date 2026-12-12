@@ -233,7 +233,10 @@ mod tests {
         assert!(without.iter().all(|t| !t.pairs()));
         let with = with_pairing(tiles_for(&listed), true);
         let apps: Vec<&str> = with.iter().map(|t| t.app.as_str()).collect();
-        assert_eq!(apps, [YOUTUBE_TILE, "browser", "settings", PAIR_TILE, "x.game"]);
+        assert_eq!(
+            apps,
+            [YOUTUBE_TILE, "browser", "settings", PAIR_TILE, "x.game"]
+        );
         assert_eq!(with[3].name_key(), "tv.pair.tile");
         assert_eq!(with[1].name_key(), "tv.app.browser");
         // the focus stays on its app when the tile comes
@@ -287,7 +290,14 @@ mod tests {
         let apps: Vec<String> = tiles_for(&listed).into_iter().map(|t| t.app).collect();
         assert_eq!(
             apps,
-            [YOUTUBE_TILE, "browser", "media", "settings", "aa.app", "zeta.app"]
+            [
+                YOUTUBE_TILE,
+                "browser",
+                "media",
+                "settings",
+                "aa.app",
+                "zeta.app"
+            ]
         );
         assert!(tiles_for(&[]).is_empty());
     }
