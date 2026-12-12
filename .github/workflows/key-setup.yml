@@ -3,10 +3,11 @@
 # certificate, ultar-allowed-signers, device anchors, the certificates of the start subkeys and the rotation document
 # of the update key – and pushes them to a new branch `lieferung/schluessel-<run>`; a pull request takes them to main.
 #
-# The start subkeys are certified and the rotation is signed by the CURRENT update key (secret ULTAR_OLD_UPDATE_KEY:
-# the content of /var/lib/ultar-sign/update/update.secret on the release server). It is today's root of the start
-# chain (system/core/ultar-secure/keys/boot-root.ed25519), so installed devices take the new keys. Replacing that
-# root by an offline one (SECURITY-AUDIT B-01) stays a later step of its own.
+# Without the secret ULTAR_OLD_UPDATE_KEY (default, the owner's decision 2026-12-12: `key-ceremony.sh fresh`): the new
+# update key becomes the root of the start chain (system/core/ultar-secure/keys/boot-root.ed25519) and the only
+# update anchor, it certifies the start subkeys; installed devices are installed again. With that secret (content of
+# the old update.secret): `key-ceremony.sh all` – the old key certifies and signs a rotation, installed devices take
+# the new keys. An offline root (SECURITY-AUDIT B-01) stays a later step of its own.
 #
 # Start: Actions -> "Key setup" -> "Run workflow" on main; the owner approves the environment.
 name: Key setup
@@ -20,7 +21,7 @@ on:
         description: "... until release number"
         default: "9999"
       serial:
-        description: "Serial of the update-key rotation document"
+        description: "Serial of the update-key rotation document (only with ULTAR_OLD_UPDATE_KEY)"
         default: "1"
 permissions:
   contents: read
@@ -69,14 +70,17 @@ jobs:
              [ -n "${!v}" ] || { echo "::error::secret $v is not set in the environment ultar-release"; exit 1; }
              printf '%s\n' "${!v}" >"$KD/$n.pem"
            done
-           [ -n "$ULTAR_OLD_UPDATE_KEY" ] || { echo "::error::secret ULTAR_OLD_UPDATE_KEY is not set (content of update.secret)"; exit 1; }
-           printf '%s\n' "$ULTAR_OLD_UPDATE_KEY" >"$KD/old-update.secret")
+           if [ -n "$ULTAR_OLD_UPDATE_KEY" ]; then printf '%s\n' "$ULTAR_OLD_UPDATE_KEY" >"$KD/old-update.secret"; fi)
           unset ULTAR_KEY_STORE ULTAR_KEY_SYSTEM ULTAR_KEY_OS ULTAR_KEY_UPDATE ULTAR_KEY_BOOT_KERNEL ULTAR_KEY_BOOT_RESCUE \
             ULTAR_KEY_SB_DB ULTAR_OLD_UPDATE_KEY
           T=$RUNNER_TEMP/tools
           export UVERITY_MK=$T/uverity-mk ULTAR_SB_SIGN=$T/ultar-sb-sign ULTAR_SIGND=$T/ultar-signd UUPDATE_SIGN=$T/uupdate-sign
-          bash tools/release/key-ceremony.sh all "$KD" "$KD/old-update.secret" "$KD/old-update.secret" \
-            "$FROM" "$UNTIL" "$SERIAL"
+          if [ -f "$KD/old-update.secret" ]; then
+            bash tools/release/key-ceremony.sh all "$KD" "$KD/old-update.secret" "$KD/old-update.secret" \
+              "$FROM" "$UNTIL" "$SERIAL"
+          else
+            bash tools/release/key-ceremony.sh fresh "$KD" "$FROM" "$UNTIL"
+          fi
           rm -rf "$KD"
           ! git status --porcelain | grep -E '\.(pem|secret)$' || { echo "::error::a secret file would be committed"; exit 1; }
       - name: Branch for the pull request
@@ -86,7 +90,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$B"
-          git add tools/release/keys rootfs/etc/ultar
+          git add tools/release/keys rootfs/etc/ultar system/core/ultar-secure/keys/boot-root.ed25519
           git commit -q -m "Lieferung: öffentliche Schlüsseldateien (Key setup, Lauf $GITHUB_RUN_ID)"
           git show --stat HEAD | tail -n 20
           git push -q origin "$B"

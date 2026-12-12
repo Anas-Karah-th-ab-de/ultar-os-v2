@@ -19,6 +19,10 @@
 #   key-ceremony.sh all <dir> <root.secret> <old-update.secret> <from> <until> <serial>
 #       files, anchors and rotation in one go – what the workflow "Key setup" (.github/workflows/key-setup.yml)
 #       runs in GitHub with the secrets of ultar-release; the owner needs no tools on his own computer.
+#   key-ceremony.sh fresh <dir> <from> <until>
+#       new start without the old update key (the owner's decision 2026-12-12): the new update key becomes the root
+#       of the start chain (boot-root.ed25519) and the only update anchor; no rotation. Installed devices do not
+#       take it – they are installed again with a medium of the delivery.
 #
 # The roots stay offline as before: the start-chain root (system/core/ultar-secure/keys/boot-root.ed25519 holds its
 # public half) and Secure Boot's PK and KEK (tools/secureboot/sb.sh keys).
@@ -60,5 +64,15 @@ all)
   ULTAR_SIGNER=$REPO/tools/release/secret-signer.sh ULTAR_KEY_DIR=$(realpath "$D") \
     bash "$0" rotation "$OLD" "$SERIAL" || fail rotation
   echo "KEY-CEREMONY: OK (all: tools/release/keys, rootfs/etc/ultar)" ;;
-*) sed -n '4,23p' "$0" >&2; exit 2 ;;
+fresh)
+  D=${2:?key directory}; FROM=${3:?from version}; UNTIL=${4:?until version}
+  bash "$0" files "$D" ext:update "$FROM" "$UNTIL" || fail files
+  bash "$0" anchors || fail anchors
+  NEW=$(cat "$REPO/tools/release/keys/update.ed25519")
+  [[ $NEW =~ ^[0-9a-f]{64}$ ]] || fail "new update key"
+  printf '%s\n' "$NEW" >"$REPO/rootfs/etc/ultar/update-keys/km-code-craft.ed25519"
+  BR=$REPO/system/core/ultar-secure/keys/boot-root.ed25519
+  { grep -E '^[[:space:]]*(#|$)' "$BR" || true; printf '%s\n' "$NEW"; } >"$BR.new" && mv "$BR.new" "$BR"
+  echo "KEY-CEREMONY: OK (fresh: root of the start chain and update anchor = new update key)" ;;
+*) sed -n '4,27p' "$0" >&2; exit 2 ;;
 esac
