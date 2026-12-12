@@ -1301,6 +1301,17 @@ pub fn readiness(id: usize) -> (bool, bool) {
     (r, w)
 }
 
+/// What `poll` reports besides reading and writing, as Linux does: POLLERR while an error waits for
+/// `SO_ERROR`, POLLHUP once a TCP connection that had a peer is closed. A non-blocking `connect` learns its
+/// end there: a refused, reset or timed-out attempt is writable *and* in error – writable alone means
+/// "connected" to its caller (Rust's `connect_timeout`, mio, tokio), so a refused attempt read as a
+/// connection.
+pub fn error_hangup(id: usize) -> (bool, bool) {
+    let ss = SOCKS.lock();
+    let Some(s) = ss.get(&id) else { return (false, false) };
+    (s.err != 0, !s.udp && s.st == Tcp::Closed && s.rport != 0)
+}
+
 pub fn names(id: usize) -> Option<(([u8; 4], u16), ([u8; 4], u16))> {
     let ss = SOCKS.lock();
     let s = ss.get(&id)?;

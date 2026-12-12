@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 10.12.2026 · geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 12.12.2026 · geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -46,6 +46,11 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 * **Sendeweg:** Pakete stehen in einer Warteschlange des Kerns (1024 Pakete, 4 MiB). Meldet eine Karte
   „voll“, warten ihre Pakete in Reihenfolge auf die nächste Runde, höchstens eine Sekunde. Das WLAN gibt
   Plätze erst frei, wenn die Abfrage die Meldungen der Firmware liest (`BA_NOTIF`).
+* **`poll` meldet Fehler wie Linux:** `POLLERR`, solange ein Fehler auf `SO_ERROR` wartet, `POLLHUP`, sobald eine
+  TCP-Verbindung mit Gegenstelle geschlossen ist – ungefragt (`socket::error_hangup`). Ein abgelehntes,
+  zurückgesetztes oder abgelaufenes nicht-blockierendes `connect` ist damit beschreibbar *und* fehlerhaft; vorher
+  kam nur `POLLOUT`, und Aufrufer, die nur `revents` lesen (Rusts `connect_timeout`, mio, tokio), hielten den
+  Versuch für verbunden. Prüfung: `zellnetz` („a refused non-blocking connect shows in poll“).
 * Der Netzstapel läuft ohne Unterbrechungen der Karten: je Runde des Planers und bei jedem Socket-Aufruf;
   ein Kern im Leerlauf weckt mit 100 Hz. Die Umlaufzeit eines blockierten Lesers oder Schreibers ist deshalb
   bis zu 10 ms – mit 64 KiB je Umlauf war das die Grenze (≈ 6,5 MB/s), mit 1 MiB ist es keine mehr.
@@ -91,3 +96,6 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
 * 10.12.2026: Fensterskalierung, Staukontrolle, Bestätigung je Runde, Rückstau zum Sendering, `write` in Stücken
   (Crate `ultar-tcp`); vorher höchstens 64 KiB unbestätigt, Fenster ≤ 65535, Bestätigung je Segment, Wiederholung
   nur nach Zeitablauf.
+* 12.12.2026: `poll`/`epoll` melden `POLLERR`/`POLLHUP` für TCP-Sockets (Befund des Angriffstests AT-2: die
+  bösartige Test-App „erreichte“ mit `connect_timeout` einen Dienst auf dem Loopback des Rechners, den ein
+  blockierendes `connect` aus ihrer Zelle richtig abgelehnt bekam).

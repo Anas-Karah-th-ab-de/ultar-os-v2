@@ -74,10 +74,9 @@ impl Run {
     /// The launcher's configuration: the shipped one, moved, with the view
     /// of this machine and what the kernel is known to lack accepted.
     fn launcher_config(&self) -> String {
+        // network namespaces are required as shipped (`accept_missing = []`): a start without one
+        // fails here as on a device, and the malicious app's loopback attack measures the cell
         let mut accept = Vec::new();
-        if ultar_sys::ultar_rights().is_ok() {
-            accept.push("\"net\""); // the Ultar kernel has no network namespaces yet
-        }
         if !self.groups {
             accept.push("\"groups\"");
         }

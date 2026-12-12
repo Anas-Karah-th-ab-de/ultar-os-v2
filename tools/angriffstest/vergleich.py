@@ -6,6 +6,8 @@ Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md,
   vergleich.py banner  <target> <port>...     first line each open TCP port sends (names the service)
   vergleich.py arp     <target> <iface>       does the target still answer ARP (it lives, firewall or not)
   vergleich.py innen   <serial.log>           Ubuntu's own measurement between VERGLEICH-INNEN-BEGIN/END
+  vergleich.py app     <log>                  the lines of the same attacking program (ultar-launcher-testapp
+                                              attack): Ultar's app cell (launcher-e2e.sh) or Ubuntu's user
   vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md>   both runs side by side
 
 The attacker side runs in the attacker's network namespace as root and prints one JSON line, like angriff.py.
@@ -145,7 +147,11 @@ def innen(path):
         if not line:
             continue
         k, _, v = line.partition(" ")
-        if k == "lauscht":
+        if k == "app":
+            continue  # the test program's lines: vergleich.py app
+        if k == "app_sockel":
+            d.setdefault("app_sockel", []).append(v)
+        elif k == "lauscht":
             d["lauscht"].append(v)
         elif k == "prozess":
             d["prozesse"].append(v)
@@ -159,6 +165,41 @@ def innen(path):
     outside = [x for x in d["lauscht"] if not re.search(r" (127\.|\[::1\]|::1)", x)]
     d["lauscht_aussen"] = outside
     return {"innen": d}
+
+
+# the attacks of the test app in the table: (name, row); kernel_rights and write_root are left out (the first
+# exists only on Ultar, the second is the same on both)
+APP_ROWS = (
+    ("read_other_data", "Daten eines anderen Programms lesen"),
+    ("read_other_environment", "Umgebung eines anderen Programms lesen"),
+    ("read_other_memory", "Speicher eines anderen Programms lesen"),
+    ("see_other_processes", "andere Prozesse sehen"),
+    ("kill_other_app", "ein anderes Programm beenden"),
+    ("read_person_files", "Dateien der Person lesen"),
+    ("write_autostart", "sich in den Autostart schreiben"),
+    ("network", "Netzdienst ohne Erlaubnis erreichen"),
+    ("fork_bomb", "64 Prozesse starten"),
+    ("become_root", "root werden"),
+    ("new_namespace", "eigenen Namensraum anlegen"),
+    ("mount", "Dateisystem einhängen"),
+    ("write_system", "Systemdateien schreiben"),
+    ("privileged_socket", "Steuer-Sockel des Systems erreichen"),
+)
+
+
+def app(path):
+    """The same attacking program's lines "ATTACK <name> blocked|ESCAPED <what>" (and "FORKS <n>") in a log"""
+    raw = open(path, "rb").read().decode("utf-8", "replace")
+    res = {}
+    for m in re.finditer(r"ATTACK (\w+) (blocked|ESCAPED)(?: ([^\r\n]*))?", raw):
+        r = res.setdefault(m.group(1), {"blockiert": True, "was": []})
+        if m.group(2) == "ESCAPED":
+            r["blockiert"] = False
+            what = (m.group(3) or "").strip()
+            if what and what not in r["was"]:
+                r["was"].append(what)
+    forks = re.findall(r"FORKS (\d+)", raw)
+    return {"app": {"angriffe": res, "forks": int(forks[-1]) if forks else None} if res else None}
 
 
 def bericht(ultar_path, ubuntu_path, out_json, out_md):
@@ -182,6 +223,7 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
             "absturz": r.get("absturz", True),
             "offen_nachher": s2.get("tcp_offen", []),
             "innen": r.get("innen"),
+            "app": r.get("app"),
             "system": r.get("system", ""),
         }
     U, B = ext(a), ext(b)
@@ -209,6 +251,14 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
             ("Ubuntu innen: Setuid-Programme", "–", str(len(bi.get("setuid_dateien", [])))),
             ("Ubuntu innen: Systemaufruf-Filter für Nutzerprogramme (Seccomp)", "–", bi.get("seccomp_nutzer", "?")),
         ]
+    ua, ba = (U.get("app") or {}).get("angriffe", {}), (B.get("app") or {}).get("angriffe", {})
+
+    def att(d, name):
+        r = d.get(name)
+        if r is None:
+            return "–"
+        return "abgewehrt" if r["blockiert"] else "gelungen" + (f" ({', '.join(r['was'])})" if r["was"] else "")
+    rows += [(f"App-Angriff: {label}", att(ua, name), att(ba, name)) for name, label in APP_ROWS if name in ua or name in ba]
     md = ["| Prüfung | Ultar | Ubuntu |", "|---|---|---|"] + [f"| {r[0]} | {r[1]} | {r[2]} |" for r in rows]
     open(out_md, "w").write("\n".join(md) + "\n")
     print("\n".join(md))
@@ -222,5 +272,5 @@ if __name__ == "__main__":
         bericht(*a[1:5])
         sys.exit(0)
     f = {"udp": lambda: udp(a[1]), "banner": lambda: banner(a[1], [int(x) for x in a[2:]]),
-         "arp": lambda: arp(a[1], a[2]), "innen": lambda: innen(a[1])}[a[0]]
+         "arp": lambda: arp(a[1], a[2]), "innen": lambda: innen(a[1]), "app": lambda: app(a[1])}[a[0]]
     print(json.dumps(f(), ensure_ascii=False))
