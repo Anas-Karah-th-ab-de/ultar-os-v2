@@ -112,6 +112,34 @@ jobs:
           R=$W/root
           missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$so" | grep 'not found' || true)
           [ -z "$missing" ] || { echo "$missing"; exit 1; }
+      - name: Video of pages through the Rockchip video unit (MPP and the decoder ultarmppdec, ARMv7)
+        id: video
+        if: steps.runtime.outputs.have == 'yes'
+        continue-on-error: true
+        run: |
+          # the box decodes H.264 with its video unit as Android does (system/hal/ultar-hal-wpe/gst/ultarmppdec.c);
+          # Rockchip's Media Process Platform (Apache-2.0), pinned to a release and its commit
+          export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
+          git clone -q --depth 1 -b 1.0.8 https://github.com/rockchip-linux/mpp "$W/mpp"
+          [ "$(git -C "$W/mpp" rev-parse HEAD)" = 7ee7b65e18e89d9d38b7af8e0a2d9d763b0193fd ]
+          cmake -S "$W/mpp" -B "$W/mpp-build" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER="$CROSS-gcc" -DCMAKE_CXX_COMPILER="$CROSS-g++" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TEST=OFF > "$W/mpp-cmake.log"
+          make -s -C "$W/mpp-build" -j"$(nproc)"
+          make -s -C "$W/mpp-build" install DESTDIR="$W/mpp-root"
+          lib=$(dirname "$(find "$W/mpp-root" -name 'librockchip_mpp.so*' -type f | head -1)")
+          so=$W/libgstultarmpp.so
+          "$CROSS-gcc" -Wall -Wextra -O2 -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultarmppdec.c \
+            -I"$W/mpp-root/usr/include" -L"$lib" -lrockchip_mpp \
+            $("$PKG_CONFIG" --cflags --libs gstreamer-video-1.0)
+          file "$so" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
+          mkdir -p "$W/video/lib/gstreamer-1.0"
+          cp -a "$lib"/librockchip_mpp.so* "$W/video/lib/"
+          cp "$so" "$W/video/lib/gstreamer-1.0/"
+          R=$W/root
+          missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib:$W/video/lib" --list "$so" | grep 'not found' || true)
+          [ -z "$missing" ] || { echo "$missing"; exit 1; }
+          find "$W/video" -exec ls -la {} +
       - name: Check the program (ARMv7, every library it needs is in the runtime)
         if: steps.runtime.outputs.have == 'yes'
         run: |
@@ -131,6 +159,8 @@ jobs:
         run: |
           install -D -m 0755 "external/wpe-host/target/$TARGET/release/ultar-web-engine" "$W/engine/libexec/ultar-web-engine"
           install -D -m 0644 "$W/libgstultaraudio.so" "$W/engine/lib/gstreamer-1.0/libgstultaraudio.so"
+          # the video unit's decoder, when it was built (without it pages decode on the processor)
+          if [ -d "$W/video/lib" ]; then cp -a "$W/video/lib/." "$W/engine/lib/"; else echo "::warning::no video unit decoder in the bundle"; fi
           find "$W/engine" -type f -exec ls -la {} +
       - name: Tracking protection for the bundle (EasyList and EasyPrivacy, compiled by ultar-web-filter)
         id: filter

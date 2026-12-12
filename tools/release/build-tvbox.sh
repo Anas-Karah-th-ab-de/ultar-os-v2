@@ -214,6 +214,9 @@ fi
 # came out blank while it was 0600 root. Android opens it to everyone too (ueventd: 0666); each region stays
 # private to the processes that hold its descriptor. devtmpfs is one instance, the mode outlives switch_root.
 [ -c /dev/ashmem ] && chmod 666 /dev/ashmem
+# the video unit (H.264/H.265 decoder) and its memory: the browser's pages decode video there as Android's media
+# server does (system/hal/ultar-hal-wpe/gst/ultarmppdec.c); Rockchip's Android opens them to all as well
+for d in vpu_service hevc_service ion; do [ -c /dev/$d ] && chmod 666 /dev/$d; done
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
 mount --bind /android/ultar-tv/data /newroot/data || die "/data not bindable"

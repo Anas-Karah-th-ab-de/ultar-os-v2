@@ -74,6 +74,9 @@ for sub in gstreamer-1.0 gio/modules gconv; do
     -exec cp -a {} "$root/lib/$sub/" \;
 done
 cp -a "$engine/lib/gstreamer-1.0/libgstultaraudio.so" "$root/lib/gstreamer-1.0/" || fail "no sound output in --engine"
+# further plug-ins of --engine (the video unit's decoder ultarmppdec) and the libraries they bring (librockchip_mpp)
+find "$engine/lib/gstreamer-1.0" -maxdepth 1 -name '*.so' ! -name libgstultaraudio.so -exec cp -a {} "$root/lib/gstreamer-1.0/" \;
+find "$engine/lib" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' \) \( -type f -o -type l \) -exec cp -a {} "$root/lib/" \;
 # glibc's static helpers and linker scripts are no shared objects
 find "$root/lib" -maxdepth 1 -type f ! -name '*.so*' -delete
 for f in "$root"/lib/*.so; do [ -f "$f" ] && ! is_elf "$f" && rm -f "$f"; done

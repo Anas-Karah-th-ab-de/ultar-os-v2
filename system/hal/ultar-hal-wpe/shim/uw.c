@@ -5,6 +5,7 @@
 #include "uw_internal.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <glib-unix.h>
 #include <glib/gstdio.h>
 #include <math.h>
@@ -201,8 +202,47 @@ static void on_terminated(WebKitWebView *web_view, WebKitWebProcessTerminationRe
 {
     UwTab *tab = data;
     (void)web_view;
-    (void)reason;
+    /* why, in the app's log: on the TV box a page that only ended silently could not be told apart */
+    fprintf(stderr, "ultar-web-engine: page process of tab %u ended: %s\n", tab->id,
+        reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? "exceeded the memory limit"
+        : reason == WEBKIT_WEB_PROCESS_TERMINATED_BY_API ? "ended by the engine"
+        : "crashed");
     event_new(UW_EVENT_CRASHED, tab->id);
+}
+
+/* ---- video in the formats the device decodes ----
+ * YouTube offers a page VP9 and AV1 first; on a small processor (the TV box: four Cortex-A7, no
+ * decoder of its own for either) they cannot be decoded in time and fill the page's memory. The
+ * page is told that only H.264 and AAC/Opus exist - what the box's video unit and every processor
+ * here decode - so it sends those, as YouTube does for televisions. Above 1080 lines nothing is
+ * offered either. Only on YouTube's own addresses; other pages see the real answers. */
+static const char *const MEDIA_SCRIPT =
+    "(function(){"
+    "var no=/vp0?9|vp8|av01|hev1|hvc1|dvh/i;"
+    "function tall(t){var m=/height=(\\d+)/.exec(t);return m&&+m[1]>1080;}"
+    "var M=window.MediaSource;"
+    "if(M&&M.isTypeSupported){var s=M.isTypeSupported.bind(M);"
+    "M.isTypeSupported=function(t){return no.test(t)||tall(t)?false:s(t);};}"
+    "var E=window.HTMLMediaElement;"
+    "if(E&&E.prototype.canPlayType){var c=E.prototype.canPlayType;"
+    "E.prototype.canPlayType=function(t){return no.test(t)?'':c.call(this,t);};}"
+    "var C=navigator.mediaCapabilities;"
+    "if(C&&C.decodingInfo){var d=C.decodingInfo.bind(C);"
+    "C.decodingInfo=function(q){var v=q&&q.video;"
+    "if(v&&(no.test(v.contentType||'')||v.height>1080))"
+    "return Promise.resolve({supported:false,smooth:false,powerEfficient:false});return d(q);};}"
+    "})();";
+
+static const char *const MEDIA_SCRIPT_SITES[] = {
+    "https://www.youtube.com/*", "https://m.youtube.com/*", "https://youtube.com/*",
+    "https://www.youtube-nocookie.com/*", NULL};
+
+static void media_script_add(WebKitUserContentManager *content)
+{
+    WebKitUserScript *script = webkit_user_script_new(MEDIA_SCRIPT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, MEDIA_SCRIPT_SITES, NULL);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_script_unref(script);
 }
 
 /* ---- site permissions ---- */
@@ -647,6 +687,7 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     tab->protection = TRUE;
     tab->scale = 1.0;
     tab->content = webkit_user_content_manager_new();
+    media_script_add(tab->content);
     tab->web_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
         "display", uw.display,
         "web-context", uw.context,
