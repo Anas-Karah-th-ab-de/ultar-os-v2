@@ -144,6 +144,9 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   200, bundle ids only, install media, foreign index ignored, not configured 503) and clippy `-D warnings`.
 * nginx: `nginx-delivery.conf` with `nginx -t` and a stand-in portal on 127.0.0.1:8090: the five delivery paths go to
   the portal with `Range` and `Authorization`, the old static `/store/` and other `/downloads/` files stay, `POST` 403.
+  `install-delivery.sh` takes out older exact `location =` blocks of the site for the same paths (the live VPS had
+  `= /downloads/releases.json`, nginx: "duplicate location"); they stay in the backup (`removed-locations.conf`),
+  checked 2026-12-12 with `nginx -t` on a copy (**Linux**).
 * In CI (`ci.yml`, job `sign-chain-staging`): the `deliver.sh tools` build, `CHAIN=delivery` and `test-deliver.sh`
   – first run with this branch's pull request.
 
@@ -156,6 +159,7 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-12: `install-delivery.sh` replaces older exact locations of the same paths (first run on the VPS refused).
 * 2026-12-12: keys as secrets of the environment `ultar-release` by default (`secret-signer.sh`,
   `key-ceremony.sh`); AWS KMS only as an option – the owner's AWS account (free plan) may not create KMS keys.
 * 2026-12-12: built (LF-1): KMS signer protocol in all signing tools, `ultar-sb-sign`, `deliver.sh`,
