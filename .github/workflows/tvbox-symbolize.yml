@@ -11,7 +11,7 @@ permissions:
   contents: read
   actions: read
 env:
-  # library offsets from the box, newest first (run 3: code of the abort)
+  # library offsets from the box, newest first (run 4: libc)
   WEBKIT: "0x211c09f 0x4039b3c 0x2d33dc3 0x2d04b6b 0x2d0aa37 0x2a3e87 0x921219 0x878c0d 0x2ba4e25 0x3023faf 0x3ef5bcc 0x3fc33b8"
 jobs:
   names:
@@ -30,6 +30,8 @@ jobs:
           a2l=$(find sdk/bin -name '*-addr2line' | head -1)
           for a in $WEBKIT; do echo "== $a"; "$a2l" -f -C -i -e "$lib" "$a" | head -6; done
           nm -D -C --defined-only "$lib" | wc -l
+          libc=$(find sdk -path '*sysroot/lib/libc.so.6' | head -1)
+          for a in 0x6568b 0x6568a 0x23d56 0x31e91; do echo "== libc $a"; "$a2l" -f -e "$libc" "$a"; nm "$libc" 2>/dev/null | sort | awk -v t=$((a)) '{ v=strtonum("0x"$1); if (v<=t) l=$0 } END {print "nearest:", l}'; done
           od="${a2l%addr2line}objdump"
           s=$(nm -C "$lib" | grep -m1 ' WebCore::Element::styleResolver()$' | cut -d' ' -f1)
           echo "== styleResolver at $s"
