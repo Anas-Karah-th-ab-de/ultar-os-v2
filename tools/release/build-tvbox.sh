@@ -171,8 +171,12 @@ die() { log "$*"; sync; sleep 5; reboot -f; exec sh; }
 # Partition numbers differ by boot mode: in a recovery start the loader puts "parameter" first into mtdparts, so
 # every partition moves up by one (userdata p15 instead of p14). userdata is always the last partition, system the
 # third from last (system, radical_update, userdata).
-i=0; while [ ! -b /dev/mmcblk0p12 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
-last=0; for b in /sys/class/block/mmcblk0p*; do n=${b##*mmcblk0p}; [ "$n" -gt "$last" ] && last=$n; done
+# The eMMC can take longer than 10 s to show its partitions (seen once: none after 10 s, "userdata (p0)"): wait up
+# to 30 s for the twelfth, then a moment for the rest, and never take a number below 12.
+i=0; while [ ! -b /dev/mmcblk0p12 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done
+sleep 0.5
+last=0; for b in /sys/class/block/mmcblk0p*; do n=${b##*mmcblk0p}; [ "$n" -gt "$last" ] 2>/dev/null && last=$n; done
+[ "$last" -ge 12 ] || die "no userdata partition after 30 s (last mmcblk0p$last)"
 DATA=/dev/mmcblk0p$last; SYS=/dev/mmcblk0p$((last - 2))
 mount -t ext4 -o noatime $DATA /android || die "userdata ($DATA) not mountable"
 mkdir -p /android/ultar-tv/data
