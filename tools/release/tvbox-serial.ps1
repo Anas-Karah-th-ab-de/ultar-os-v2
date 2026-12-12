@@ -52,13 +52,15 @@ function Invoke-Door([string]$c) {
   $deadline = (Get-Date).AddSeconds($TimeoutS + 5)
   while ((Get-Date) -lt $deadline) {
     if ($sp.BytesToRead -gt 0) { [void]$buf.Append($sp.ReadExisting()) } else { Start-Sleep -Milliseconds 5; continue }
-    $m = [regex]::Match($buf.ToString(), "\x02([\s\S]*)\r\n\x03RC=(-?\d+)\r\n")
+    $m = [regex]::Match($buf.ToString(), "\x02([\s\S]*?)\r*\n\x03RC=(-?\d+)\r*\n")
     if ($m.Success) { return @{ status = [int]$m.Groups[2].Value; out = $m.Groups[1].Value } }
   }
   return $null
 }
 
 try {
+  # the line raw and without echo (a fresh boot has a cooked tty: echo, "@" kills the line, CR added)
+  [void](Invoke-Door "/android/ultar-tv/busybox stty -F /dev/ttyGS0 raw -echo")
   if ($Push) {
     # base64 in lines of 1000 characters, each checked on the box, then decoded and checked by its MD5
     $B = "/android/ultar-tv/busybox"; $tmp = "/android/ultar-tv/.push.b64"
