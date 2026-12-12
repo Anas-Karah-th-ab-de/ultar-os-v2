@@ -14,7 +14,7 @@ store's layout, system updates and the scripts.
 (`ultar-signd`) and hosts them (website, downloads, store). Flow: build on a builder → hand the files in →
 sign there → publish.
 
-**Since 2026-12-12 (LF-1) a second way is built:** build and sign in GitHub Actions with the online keys in AWS KMS,
+**Since 2026-12-12 (LF-1) a second way is built:** build and sign in GitHub Actions with the online keys as secrets of a protected environment (AWS KMS optional),
 one GitHub release per delivery in a private release repo, the portal streams it to devices – nothing is signed or
 stored on the VPS (`docs/integration/delivery.md`). It replaces the release server's signing and hosting once the
 owner has switched over (OFFEN-PLAN 2.21, B31); until then this document describes what runs.
@@ -56,7 +56,7 @@ Flash (`tools/ultar-flash/Update.cs`, 0.6.0) has its own version, so `release.ym
   directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
   valid start images (SECURITY-AUDIT B-01 open).
 * In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
-  are in AWS KMS and the roots stay offline (`delivery.md`, "Keys"; ceremony `tools/release/kms-ceremony.sh`).
+  are secrets of the protected environment `ultar-release` (AWS KMS optional) and the roots stay offline (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
@@ -101,7 +101,7 @@ SECURITY-AUDIT B-01 is closed only when the owner has done steps 1–4 and the u
 SECURITY-AUDIT B-12) runs the release server's real scripts in a scratch tree against keys made for the run and
 thrown away at its end; no secret of the release server is involved.
 
-With `CHAIN=delivery` the same script runs the GitHub delivery instead (`deliver.sh update`/`os` with the KMS signer
+With `CHAIN=delivery` the same script runs the GitHub delivery instead (`deliver.sh update`/`os` with the delivery's signer
 against stand-ins, `delivery.md`, "Verification"); the CI job runs both.
 
 * **Keys:** the ceremony above with `uverity-mk kern-keygen`/`kern-cert` (offline root, subkey and certificate per

@@ -1,15 +1,16 @@
 # Delivery (docs/integration/delivery.md): builds ONE delivery – the store apps, a runtime component, a system update
-# or the installation media –, signs it with the keys in AWS KMS and puts it as a release into the PRIVATE repository
-# ULTAR_RELEASE_REPO. Devices and the website get everything only through the portal (codecraft-platform), which
-# reads those releases with its own token; no key and no token is ever in what is delivered.
+# or the installation media –, signs it and puts it as a release into the PRIVATE repository ULTAR_RELEASE_REPO.
+# Devices and the website get everything only through the portal (codecraft-platform), which reads those releases
+# with its own token; no key and no token is ever in what is delivered.
 #
 # Start: Actions -> "Delivery" -> "Run workflow" on main. The job `sign` runs in the environment `ultar-release`:
-# it waits for the owner's approval (required reviewer), and only that environment may take the AWS role
-# ultar-release-signer (OIDC, condition on the environment) – a pull request or another branch cannot sign.
-# Set up once by the owner (docs/integration/delivery.md, "Setting up"): the KMS keys and the role
-# (tools/release/kms-ceremony.sh), the environment ultar-release with the variables ULTAR_AWS_ROLE, ULTAR_RELEASE_REPO
-# (and ULTAR_AWS_REGION when not eu-central-1) and the secret ULTAR_RELEASE_TOKEN (fine-grained, contents read/write on
-# the release repository only).
+# it waits for the owner's approval (required reviewer); only that environment holds the signing keys – a pull
+# request or another branch cannot sign.
+# Keys: the secrets ULTAR_KEY_<NAME> of the environment (tools/release/key-ceremony.sh, signed through
+# secret-signer.sh), or – when the variable ULTAR_AWS_ROLE is set – AWS KMS through OIDC (kms-ceremony.sh,
+# kms-signer.sh). Set up once by the owner (docs/integration/delivery.md, "Setting up"): the environment
+# ultar-release with the variable ULTAR_RELEASE_REPO, the secret ULTAR_RELEASE_TOKEN (fine-grained, contents
+# read/write on the release repository only) and the keys.
 name: Delivery
 on:
   workflow_dispatch:
@@ -132,7 +133,7 @@ jobs:
     environment: ultar-release
     permissions:
       contents: read
-      id-token: write       # the OIDC token for the AWS role ultar-release-signer – nothing else
+      id-token: write       # only for the optional AWS KMS way (OIDC token for the role ultar-release-signer)
     env:
       KIND: ${{ inputs.kind }}
       CHANNEL: ${{ inputs.channel }}
@@ -149,32 +150,54 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
             sbsigntool openssl mtools dosfstools qemu-utils xz-utils unzip openssh-client python3
-          command -v aws >/dev/null || { echo "::error::aws CLI missing on the runner"; exit 1; }
       - name: Programs from this commit (nothing of the build is executed)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/release/deliver.sh tools "$RUNNER_TEMP/tools"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: delivery-in
           path: delivery-in
-      - name: Sign with the keys in AWS KMS and publish into the private release repository
+      - name: Sign and publish into the private release repository
         env:
           ULTAR_RELEASE_TOKEN: ${{ secrets.ULTAR_RELEASE_TOKEN }}
+          ULTAR_KEY_STORE: ${{ secrets.ULTAR_KEY_STORE }}
+          ULTAR_KEY_SYSTEM: ${{ secrets.ULTAR_KEY_SYSTEM }}
+          ULTAR_KEY_OS: ${{ secrets.ULTAR_KEY_OS }}
+          ULTAR_KEY_UPDATE: ${{ secrets.ULTAR_KEY_UPDATE }}
+          ULTAR_KEY_BOOT_KERNEL: ${{ secrets.ULTAR_KEY_BOOT_KERNEL }}
+          ULTAR_KEY_BOOT_RESCUE: ${{ secrets.ULTAR_KEY_BOOT_RESCUE }}
+          ULTAR_KEY_SB_DB: ${{ secrets.ULTAR_KEY_SB_DB }}
         run: |
           set -euo pipefail
-          for v in ULTAR_RELEASE_REPO ULTAR_AWS_ROLE ULTAR_RELEASE_TOKEN; do
+          for v in ULTAR_RELEASE_REPO ULTAR_RELEASE_TOKEN; do
             [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/integration/delivery.md)"; exit 1; }
           done
           (cd delivery-in && sha256sum -c --quiet SHA256SUMS) || { echo "::error::the build's files changed"; exit 1; }
-          # OIDC -> AWS without a third-party action: credentials of the role for one hour, in this step only
-          OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
-          echo "::add-mask::$OIDC"
-          read -r AK SK ST < <(aws sts assume-role-with-web-identity --role-arn "$ULTAR_AWS_ROLE" \
-            --role-session-name "ultar-delivery-$GITHUB_RUN_ID" --web-identity-token "$OIDC" --duration-seconds 3600 \
-            --output text --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]')
-          echo "::add-mask::$SK"; echo "::add-mask::$ST"
-          export AWS_ACCESS_KEY_ID=$AK AWS_SECRET_ACCESS_KEY=$SK AWS_SESSION_TOKEN=$ST
-          export ULTAR_SIGNER=$PWD/tools/release/kms-signer.sh ULTAR_TOOLS=$RUNNER_TEMP/tools
+          KD=$RUNNER_TEMP/keys
+          trap 'rm -rf "$KD"' EXIT
+          if [ -n "$ULTAR_AWS_ROLE" ]; then
+            command -v aws >/dev/null || { echo "::error::aws CLI missing on the runner"; exit 1; }
+            # OIDC -> AWS without a third-party action: credentials of the role for one hour, in this step only
+            OIDC=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+            echo "::add-mask::$OIDC"
+            read -r AK SK ST < <(aws sts assume-role-with-web-identity --role-arn "$ULTAR_AWS_ROLE" \
+              --role-session-name "ultar-delivery-$GITHUB_RUN_ID" --web-identity-token "$OIDC" --duration-seconds 3600 \
+              --output text --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]')
+            echo "::add-mask::$SK"; echo "::add-mask::$ST"
+            export AWS_ACCESS_KEY_ID=$AK AWS_SECRET_ACCESS_KEY=$SK AWS_SESSION_TOKEN=$ST
+            export ULTAR_SIGNER=$PWD/tools/release/kms-signer.sh
+          else
+            # the keys of the environment, in a directory of this step only (0700), gone at its end
+            (umask 077; mkdir "$KD"
+             for n in store system os update boot-kernel boot-rescue sb-db; do
+               v=ULTAR_KEY_$(printf '%s' "$n" | tr 'a-z-' 'A-Z_')
+               [ -n "${!v}" ] || { echo "::error::secret $v is not set in the environment ultar-release"; exit 1; }
+               printf '%s\n' "${!v}" >"$KD/$n.pem"
+             done)
+            export ULTAR_SIGNER=$PWD/tools/release/secret-signer.sh ULTAR_KEY_DIR=$KD
+          fi
+          unset ULTAR_KEY_STORE ULTAR_KEY_SYSTEM ULTAR_KEY_OS ULTAR_KEY_UPDATE ULTAR_KEY_BOOT_KERNEL ULTAR_KEY_BOOT_RESCUE ULTAR_KEY_SB_DB
+          export ULTAR_TOOLS=$RUNNER_TEMP/tools
           OUT=$RUNNER_TEMP/out
           case "$KIND" in
           apps|components)
@@ -190,6 +213,6 @@ jobs:
               delivery-in/*installer*.img.xz delivery-in/*installer*-vmware.zip ;;
           *) echo "::error::kind $KIND"; exit 1 ;;
           esac
-          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN ULTAR_KEY_DIR; rm -rf "$KD"
           python3 -I tools/release/gh-deliver.py publish "$OUT" | tee "$RUNNER_TEMP/publish.log"
           tail -1 "$RUNNER_TEMP/publish.log" >>"$GITHUB_STEP_SUMMARY"

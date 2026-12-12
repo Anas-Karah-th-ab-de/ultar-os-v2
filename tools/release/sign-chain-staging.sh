@@ -60,6 +60,7 @@ asroot() {
   else sudo -n env ${SB_DB_KEY:+SB_DB_KEY="$SB_DB_KEY"} ${SB_DB_CERT:+SB_DB_CERT="$SB_DB_CERT"} \
     ${SB_PASS_FILE:+SB_PASS_FILE="$SB_PASS_FILE"} ${ULTAR_SIGNER:+ULTAR_SIGNER="$ULTAR_SIGNER"} \
     ${ULTAR_TEST_SIGNER_DIR:+ULTAR_TEST_SIGNER_DIR="$ULTAR_TEST_SIGNER_DIR"} ${AWS_LOG:+AWS_LOG="$AWS_LOG"} \
+    ${ULTAR_KEY_DIR:+ULTAR_KEY_DIR="$ULTAR_KEY_DIR"} \
     ${ULTAR_SB_SIGN:+ULTAR_SB_SIGN="$ULTAR_SB_SIGN"} PATH="$PATH" "$@"; fi
 }
 # the signing service runs as an unprivileged user, as on the server (it refuses root)
@@ -117,11 +118,18 @@ FOREIGN_PUB=$("$RMK" kern-keygen --out "$T/offline/foreign-root.secret" | awk '{
 mkdir -p "$T/srv"
 UPDKEY=$T/srv/update
 if [ "$CHAIN" = delivery ]; then
-  # the online keys behind kms-signer.sh (a stand-in aws on PATH), the public files as kms-ceremony.sh files makes them
-  export ULTAR_TEST_SIGNER_DIR=$T/kms ULTAR_SIGNER=$REPO/tools/release/kms-signer.sh AWS_LOG=$T/aws.log
+  # the online keys behind the delivery's signer – secret-signer.sh (keys as files, as the workflow writes the
+  # environment's secrets) or, with DELIVERY_SIGNER=kms, kms-signer.sh with a stand-in aws on PATH –, the public files
+  # as key-ceremony.sh / kms-ceremony.sh files makes them
+  export ULTAR_TEST_SIGNER_DIR=$T/kms
   for n in update os boot-kernel boot-rescue; do sh tools/release/test-signer.sh keygen "$n" ed25519; done
   sh tools/release/test-signer.sh keygen sb-db rsa
-  mkdir -p "$T/shim-aws"; ln -s "$REPO/tools/release/fake-aws.sh" "$T/shim-aws/aws"; export PATH=$T/shim-aws:$PATH
+  if [ "${DELIVERY_SIGNER:-secret}" = kms ]; then
+    export ULTAR_SIGNER=$REPO/tools/release/kms-signer.sh AWS_LOG=$T/aws.log
+    mkdir -p "$T/shim-aws"; ln -s "$REPO/tools/release/fake-aws.sh" "$T/shim-aws/aws"; export PATH=$T/shim-aws:$PATH
+  else
+    export ULTAR_SIGNER=$REPO/tools/release/secret-signer.sh ULTAR_KEY_DIR=$T/kms
+  fi
   KEYS=$T/keys; TRUST=$T/anchors; mkdir -p "$KEYS" "$TRUST/update-keys" "$TRUST/trusted-keys"
   UPD_PUB=$("$ULTAR_SIGNER" public update | sed 's/^302a300506032b6570032100//')
   printf '%s\n' "$UPD_PUB" >"$TRUST/update-keys/km-code-craft.ed25519"
@@ -134,7 +142,7 @@ if [ "$CHAIN" = delivery ]; then
   "$T/bin/ultar-signd" ssh-signers ext: >"$KEYS/ultar-allowed-signers"
   export SB_DB_KEY=ext:sb-db SB_DB_CERT=$KEYS/sb-db.crt ULTAR_SB_SIGN=$ULTAR_TOOLS/ultar-sb-sign
   UPD_SECRET=ext:update
-  ok "offline root ${ROOT_PUB:0:16}…, online keys update ${UPD_PUB:0:16}…, os, boot-kernel/boot-rescue (certificates $RBI..$((RBI + 3))), sb-db – behind kms-signer.sh"
+  ok "offline root ${ROOT_PUB:0:16}…, online keys update ${UPD_PUB:0:16}…, os, boot-kernel/boot-rescue (certificates $RBI..$((RBI + 3))), sb-db – behind ${ULTAR_SIGNER##*/}"
 else
 UPD_PUB=$(asroot env ULTAR_UPDATE_KEYDIR="$UPDKEY" bash "$V/publish-update.sh" keygen "$UUS" | tail -1)
 [[ $UPD_PUB =~ ^[0-9a-f]{64}$ ]] || fail "publish-update.sh keygen: $UPD_PUB"
@@ -514,13 +522,15 @@ refused "a changed release file (SSHSIG)" "" ssh-keygen -Y verify -f "$DL/ultar-
   -I release@ultar.code-craft.tech -n ultar-release -s "$DL/$VER/$IMGN.xz.sig" <"$T/check/changed.img.xz"
 
 if [ "$CHAIN" = delivery ]; then
-  # which keys the key service was asked for: the online keys, each for what it signs, never a root
-  for k in update os boot-kernel boot-rescue sb-db; do grep -q "^kms sign --key-id alias/ultar-$k " "$AWS_LOG" || fail "KMS: $k never signed"; done
-  if grep -vE '^kms (get-public-key|sign) --key-id alias/ultar-(store|system|os|update|boot-kernel|boot-rescue|sb-db) ' "$AWS_LOG"; then
-    fail "another KMS call"
+  if [ -n "${AWS_LOG:-}" ]; then
+    # which keys the key service was asked for: the online keys, each for what it signs, never a root
+    for k in update os boot-kernel boot-rescue sb-db; do grep -q "^kms sign --key-id alias/ultar-$k " "$AWS_LOG" || fail "KMS: $k never signed"; done
+    if grep -vE '^kms (get-public-key|sign) --key-id alias/ultar-(store|system|os|update|boot-kernel|boot-rescue|sb-db) ' "$AWS_LOG"; then
+      fail "another KMS call"
+    fi
   fi
 else
 grep -q 'op=release' "$T/signd/audit.log" 2>/dev/null || asroot grep -q 'op=release' "$T/signd/audit.log" || fail "ultar-signd audit log"
 fi
-[ "$CHAIN" = server ] || echo "SIGN-CHAIN-STAGING: ALLES OK ($VER, CHAIN=delivery: update and installation media through deliver.sh, kms-signer.sh and the stand-in GitHub, every result checked as a device fetches it; release tools refuse the throw-away keys; counter-checks refused)"
+[ "$CHAIN" = server ] || echo "SIGN-CHAIN-STAGING: ALLES OK ($VER, CHAIN=delivery: update and installation media through deliver.sh, ${ULTAR_SIGNER##*/} and the stand-in GitHub, every result checked as a device fetches it; release tools refuse the throw-away keys; counter-checks refused)"
 [ "$CHAIN" = delivery ] || echo "SIGN-CHAIN-STAGING: ALLES OK ($VER: update through the portal, installation medium and VMware zip through publish-release.sh, every result checked; release tools refuse the throw-away keys; counter-checks refused)"

@@ -118,7 +118,7 @@ files)
   "$SD" ssh-signers ext: >"$K/ultar-allowed-signers" || fail "os key"
   for n in store system update; do signer_public "$n" >"$K/$n.ed25519"; done
   for n in store system update; do [[ $(cat "$K/$n.ed25519") =~ ^[0-9a-f]{64}$ ]] || fail "public key $n"; done
-  echo "KMS-CEREMONY: OK (files in $K; check them, then: kms-ceremony.sh anchors, commit)" ;;
+  echo "KMS-CEREMONY: OK (files in $K; check them, then: anchors, commit)" ;;
 anchors)
   for n in store system update; do [[ $(cat "$K/$n.ed25519" 2>/dev/null) =~ ^[0-9a-f]{64}$ ]] || fail "$K/$n.ed25519 (files first)"; done
   E=$REPO/rootfs/etc/ultar

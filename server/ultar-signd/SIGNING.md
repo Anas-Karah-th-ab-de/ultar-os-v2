@@ -151,7 +151,6 @@ So that no key is lost with the server, every key is also kept **sealed** in the
 `ultar-signd` and every signing tool also accept a key named `ext:<name>`: the program in `ULTAR_SIGNER` signs
 (`public`, `sign`, `sign-digest`; crate `system/core/ultar-signer`), and each signature is checked against the
 public key before use. With the socket argument `ext:` `ultar-signd` answers its operations locally through that
-program instead of a socket. The GitHub delivery uses this with AWS KMS (`tools/release/kms-signer.sh`): the keys
-are never exportable (HSM), only a job in the protected environment `ultar-release` may use them, and the owner
-approves every run – which answers the two points above and puts the update key into the same protection as the
-others. Details and the ceremony: `docs/integration/delivery.md`.
+program instead of a socket. The GitHub delivery uses this with the keys as secrets of the protected environment `ultar-release`
+(`tools/release/secret-signer.sh`; AWS KMS as an option, `kms-signer.sh`): only a job of that environment on `main`
+gets them, and the owner approves every run – the update key gets the same protection as the others. Details and the ceremony: `docs/integration/delivery.md`.
