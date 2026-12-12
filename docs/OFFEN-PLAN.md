@@ -27,6 +27,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | LF-1 | Lieferung über GitHub: Bau und Signatur in Actions (Schlüssel in AWS KMS), privates Release-Repo, Portal als einzige Durchreiche für Store/Update/Downloads; danach Secure-Boot-Kette abschließen | Lieferung 12.12. (claude.ai/code/session_01NBpLeDtNwKbeiJ2f5z3Myc) | `claude/project-thread-jorqdj` | 12.12.2026 |
+| AT-2 | 7.22 Reste von AT-1: gleicher App-Angriff Ultar/Ubuntu, Vergleichstabelle auf `/why/` aus dem CI-Lauf, Innensicht | Angriffstest 12.12. (claude.ai/code/session_01NBpLeE1u871PMjHXYSZggj) | `claude/project-thread-gqbaia` | 12.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
