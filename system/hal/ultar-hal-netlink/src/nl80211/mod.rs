@@ -46,6 +46,8 @@ pub mod cmd {
     pub const CONNECT: u8 = 46;
     /// Disconnect / event: disconnected.
     pub const DISCONNECT: u8 = 48;
+    /// Switch the power saving of a station on or off.
+    pub const SET_POWER_SAVE: u8 = 61;
     /// EAPOL frame over the control port.
     pub const CONTROL_PORT_FRAME: u8 = 129;
 }
@@ -56,6 +58,8 @@ pub mod attr {
     pub const WIPHY: u16 = 1;
     /// Interface index.
     pub const IFINDEX: u16 = 3;
+    /// Power saving: 0 off, 1 on (`NL80211_ATTR_PS_STATE`).
+    pub const PS_STATE: u16 = 93;
     /// Interface name.
     pub const IFNAME: u16 = 4;
     /// Interface type.
@@ -313,6 +317,16 @@ impl Nl80211 {
             .socket
             .request(self.msg(cmd::GET_INTERFACE, F_REQUEST | F_DUMP))?;
         Ok(answers.iter().filter_map(|a| parse_interface(a)).collect())
+    }
+
+    /// Switches the power saving of the station off (`false`) or on: off, it answers at once
+    /// instead of waking for the access point's beacons (a device on mains power).
+    pub fn set_power_save(&mut self, ifindex: u32, on: bool) -> Result<(), NetError> {
+        let m = self
+            .msg(cmd::SET_POWER_SAVE, CHANGE)
+            .u32(attr::IFINDEX, ifindex)
+            .u32(attr::PS_STATE, u32::from(on));
+        self.socket.change(m)
     }
 
     /// Starts a scan of all channels for all networks.

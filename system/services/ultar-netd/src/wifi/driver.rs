@@ -83,13 +83,18 @@ pub trait WifiDriver: Send {
 
 impl WifiDriver for Nl80211 {
     fn interfaces(&mut self) -> Result<Vec<WifiInterface>, NetError> {
-        let list = Nl80211::interfaces(self)?;
+        let list = stations(Nl80211::interfaces(self)?);
         // Linux starts a Wi-Fi link down (the RK3128 box: wlan0 of esp8089), and a scan on a down
         // link fails (ENETDOWN): the station's link goes up when it is found. The Ultar kernel's is up.
         if let Ok(mut rtnl) = Rtnl::open() {
             for i in &list {
                 let _ = rtnl.set_up(i.index, true);
             }
+        }
+        // no power saving: the station answers at once (on the box it was on, and pages came
+        // slowly); a driver that cannot switch it keeps its own setting
+        for i in &list {
+            let _ = self.set_power_save(i.index, false);
         }
         Ok(list)
     }
@@ -327,5 +332,38 @@ mod tests {
             lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")),
             None
         );
+    }
+}
+
+/// The interfaces for a connection: a driver's Wi-Fi Direct companion (`p2p0` beside `wlan0`, as
+/// esp8089 on the TV box makes it) is left out while a proper station is there - the box had
+/// connected through p2p0, a virtual interface of the same radio, and pages came slowly.
+pub fn stations(list: Vec<WifiInterface>) -> Vec<WifiInterface> {
+    let is_p2p = |i: &WifiInterface| i.name.starts_with("p2p");
+    if list.iter().any(|i| !is_p2p(i)) {
+        list.into_iter().filter(|i| !is_p2p(i)).collect()
+    } else {
+        list
+    }
+}
+
+#[cfg(test)]
+mod station_tests {
+    use super::*;
+
+    fn named(index: u32, name: &str) -> WifiInterface {
+        WifiInterface {
+            index,
+            name: name.into(),
+            mac: [0; 6],
+        }
+    }
+
+    #[test]
+    fn the_wi_fi_direct_companion_is_left_out_beside_a_station() {
+        let got = stations(vec![named(5, "p2p0"), named(4, "wlan0")]);
+        assert_eq!(got.iter().map(|i| i.index).collect::<Vec<_>>(), [4]);
+        // alone it stays (better than no Wi-Fi)
+        assert_eq!(stations(vec![named(5, "p2p0")]).len(), 1);
     }
 }

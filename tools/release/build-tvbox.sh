@@ -219,6 +219,9 @@ fi
 # the video unit (H.264/H.265 decoder) and its memory: the browser's pages decode video there as Android's media
 # server does (system/hal/ultar-hal-wpe/gst/ultarmppdec.c); Rockchip's Android opens them to all as well
 for d in vpu_service hevc_service ion; do [ -c /dev/$d ] && chmod 666 /dev/$d; done
+# the box runs on mains power: every core at its highest clock (the owner's choice: everything at maximum), the
+# graphics unit with its fixed clock; Android's interactive governor idled at 816 MHz while Ultar drew its pages
+for g in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
 mount --bind /android/ultar-tv/data /newroot/data || die "/data not bindable"
