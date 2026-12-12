@@ -4,7 +4,9 @@
  * Android does it with the chip's video unit (VDPU1, up to 1080p H.264), and so does this
  * decoder: it hands the stream to Rockchip's Media Process Platform (librockchip_mpp, the
  * library Android uses, through the kernel's /dev/vpu_service) and gives GStreamer the pictures
- * as NV12 in ordinary memory. WebKit takes it like any other decoder: its rank is above the
+ * in ordinary memory - as BGRx, converted here with NEON (nv12bgrx.h), so that WebKit's own
+ * converter has nothing to do (on the box it took a core of its own in plain C), or as NV12
+ * where the next element wants that. WebKit takes it like any other decoder: its rank is above the
  * software decoders (avdec_h264), so it is chosen wherever the unit answers.
  *
  * Where there is no video unit (another device, the build machine) the library refuses at the
@@ -20,6 +22,8 @@
 #include <gst/video/gstvideodecoder.h>
 
 #include <string.h>
+
+#include "nv12bgrx.h"
 
 #include <rockchip/mpp_buffer.h>
 #include <rockchip/mpp_frame.h>
@@ -48,6 +52,8 @@ struct _UltarMppDec {
   GstVideoCodecState *input;
   /* the picture size the decoder announced (0 until the first one) */
   guint width, height, hstride, vstride;
+  /* what the pictures leave as: BGRx (converted here) or NV12 */
+  GstVideoFormat format;
   gboolean said_eos;
 };
 
@@ -59,7 +65,7 @@ static GstStaticPadTemplate sink_template = GST_STATIC_PAD_TEMPLATE(
                     "width = (int) [ 16, 1920 ], height = (int) [ 16, 1088 ]"));
 
 static GstStaticPadTemplate src_template = GST_STATIC_PAD_TEMPLATE(
-    "src", GST_PAD_SRC, GST_PAD_ALWAYS, GST_STATIC_CAPS(GST_VIDEO_CAPS_MAKE("NV12")));
+    "src", GST_PAD_SRC, GST_PAD_ALWAYS, GST_STATIC_CAPS(GST_VIDEO_CAPS_MAKE("{ BGRx, NV12 }")));
 
 static void mpp_close(UltarMppDec *self) {
   if (self->ctx) {
@@ -129,10 +135,19 @@ static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
   self->mpi->control(self->ctx, MPP_DEC_SET_INFO_CHANGE_READY, NULL);
   if (fmt != MPP_FMT_YUV420SP || self->width == 0 || self->height == 0)
     return FALSE; /* 10-bit or another layout: not for this element */
-  GstVideoCodecState *out = gst_video_decoder_set_output_state(
-      decoder, GST_VIDEO_FORMAT_NV12, self->width, self->height, self->input);
-  gst_video_codec_state_unref(out);
-  return gst_video_decoder_negotiate(decoder);
+  /* BGRx first: the conversion here is cheaper than any after it; NV12 for a peer without */
+  const GstVideoFormat formats[] = {GST_VIDEO_FORMAT_BGRx, GST_VIDEO_FORMAT_NV12};
+  for (guint i = 0; i < G_N_ELEMENTS(formats); i++) {
+    GstVideoCodecState *out = gst_video_decoder_set_output_state(
+        decoder, formats[i], self->width, self->height, self->input);
+    gst_video_codec_state_unref(out);
+    if (gst_video_decoder_negotiate(decoder)) {
+      self->format = formats[i];
+      GST_INFO_OBJECT(self, "pictures leave as %s", gst_video_format_to_string(formats[i]));
+      return TRUE;
+    }
+  }
+  return FALSE;
 }
 
 /* Copies one decoded NV12 picture into a GStreamer buffer of the frame it belongs to. */
@@ -160,6 +175,19 @@ static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
     return gst_video_decoder_drop_frame(decoder, codec);
   }
   const guint8 *src = mpp_buffer_get_ptr(buffer);
+  if (self->format == GST_VIDEO_FORMAT_BGRx) {
+    guint8 *dst = GST_VIDEO_FRAME_PLANE_DATA(&video, 0);
+    gint stride = GST_VIDEO_FRAME_PLANE_STRIDE(&video, 0);
+    guint w = MIN(self->width, (guint)GST_VIDEO_FRAME_WIDTH(&video));
+    guint h = MIN(self->height, (guint)GST_VIDEO_FRAME_HEIGHT(&video));
+    const guint8 *src_uv = src + (gsize)self->hstride * self->vstride;
+    for (guint row = 0; row < h; row++)
+      umd_nv12_row_bgrx(src + (gsize)row * self->hstride, src_uv + (gsize)(row / 2) * self->hstride,
+                        dst + (gsize)row * stride, (int)w);
+    gst_video_frame_unmap(&video);
+    gst_video_codec_state_unref(state);
+    return gst_video_decoder_finish_frame(decoder, codec);
+  }
   guint8 *y = GST_VIDEO_FRAME_PLANE_DATA(&video, 0);
   guint8 *uv = GST_VIDEO_FRAME_PLANE_DATA(&video, 1);
   gint ys = GST_VIDEO_FRAME_PLANE_STRIDE(&video, 0);

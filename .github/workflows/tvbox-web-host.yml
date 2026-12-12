@@ -134,7 +134,7 @@ jobs:
           make -s -C "$W/mpp-build" install DESTDIR="$W/mpp-root"
           lib=$(dirname "$(find "$W/mpp-root" -name 'librockchip_mpp.so*' -type f | head -1)")
           so=$W/libgstultarmpp.so
-          "$CROSS-gcc" -Wall -Wextra -O2 -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultarmppdec.c \
+          "$CROSS-gcc" -Wall -Wextra -O2 -mfpu=neon -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultarmppdec.c \
             -I"$W/mpp-root/usr/include" -L"$lib" -lrockchip_mpp \
             $("$PKG_CONFIG" --cflags --libs gstreamer-video-1.0)
           file "$so" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
