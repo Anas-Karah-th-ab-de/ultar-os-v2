@@ -64,10 +64,10 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
    damit der erste echte Auftrag am Chip (kms_swrast/surfaceless-EGL mit `LIBGL_DRIVERS`…, Bild zurücklesen).
 2. WebKit auf die GPU: die eigene WPE-Anzeige (`uw_platform.c`) braucht `get_drm_device` (Render-Knoten) und die
    Ansicht dma-buf-Bilder statt geteiltem Speicher; Engine mit `LD_PRELOAD` der Bibliothek.
-4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
-   bis zur Klärung Zielhöhen auf ganze Kacheln runden.
 3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
    Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
+4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
+   bis zur Klärung Zielhöhen auf ganze Kacheln runden.
 
 ## Verlauf
 
