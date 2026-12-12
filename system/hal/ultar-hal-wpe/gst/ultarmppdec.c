@@ -59,6 +59,9 @@ struct _UltarMppDec {
    * buffers as dma-buf when `dmabuf`) */
   GstVideoFormat format;
   gboolean dmabuf;
+  /* dma-buf was accepted by the caps but refused by an element further down (a converter that
+   * cannot pass it on): ordinary memory for the rest of the stream */
+  gboolean no_dmabuf;
   GstAllocator *dmabuf_allocator;
   gboolean said_eos;
 };
@@ -81,6 +84,7 @@ static void mpp_close(UltarMppDec *self) {
   }
   self->width = self->height = self->hstride = self->vstride = 0;
   self->said_eos = FALSE;
+  self->no_dmabuf = FALSE;
 }
 
 static gboolean mpp_open(UltarMppDec *self) {
@@ -129,25 +133,15 @@ static gboolean ultar_mpp_dec_flush(GstVideoDecoder *decoder) {
   return TRUE;
 }
 
-/* The output size changed (also before the first picture): tell GStreamer, then the library. */
-static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
+/* Chooses how pictures leave and tells the next element. */
+static gboolean negotiate_output(UltarMppDec *self) {
   GstVideoDecoder *decoder = GST_VIDEO_DECODER(self);
-  self->width = mpp_frame_get_width(frame);
-  self->height = mpp_frame_get_height(frame);
-  self->hstride = mpp_frame_get_hor_stride(frame);
-  self->vstride = mpp_frame_get_ver_stride(frame);
-  MppFrameFormat fmt = mpp_frame_get_fmt(frame) & MPP_FRAME_FMT_MASK;
-  GST_INFO_OBJECT(self, "pictures of %ux%u (stride %u, %u lines), format %d", self->width,
-                  self->height, self->hstride, self->vstride, (int)fmt);
-  self->mpi->control(self->ctx, MPP_DEC_SET_INFO_CHANGE_READY, NULL);
-  if (fmt != MPP_FMT_YUV420SP || self->width == 0 || self->height == 0)
-    return FALSE; /* 10-bit or another layout: not for this element */
   /* First the decoder's own pictures as dma-buf (no copy at all: a peer on the graphics
    * processor imports them; WebKit's GL video sink does), in the caps of GStreamer 1.24
    * (DMA_DRM) and the older ones; then BGRx (the conversion here is cheaper than any after it);
    * NV12 in ordinary memory for a peer that wants that. */
-  if (!g_getenv("ULTAR_MPP_NO_DMABUF")) {
-    for (int drm = 1; drm >= 0; drm--) {
+  if (!self->no_dmabuf && !g_getenv("ULTAR_MPP_NO_DMABUF")) {
+    for (int drm = 0; drm <= 1; drm++) {
       GstVideoCodecState *out = gst_video_decoder_set_output_state(
           decoder, GST_VIDEO_FORMAT_NV12, self->width, self->height, self->input);
       GstCaps *caps = gst_video_info_to_caps(&out->info);
@@ -182,6 +176,21 @@ static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
   return FALSE;
 }
 
+/* The output size changed (also before the first picture): tell GStreamer, then the library. */
+static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
+  self->width = mpp_frame_get_width(frame);
+  self->height = mpp_frame_get_height(frame);
+  self->hstride = mpp_frame_get_hor_stride(frame);
+  self->vstride = mpp_frame_get_ver_stride(frame);
+  MppFrameFormat fmt = mpp_frame_get_fmt(frame) & MPP_FRAME_FMT_MASK;
+  GST_INFO_OBJECT(self, "pictures of %ux%u (stride %u, %u lines), format %d", self->width,
+                  self->height, self->hstride, self->vstride, (int)fmt);
+  self->mpi->control(self->ctx, MPP_DEC_SET_INFO_CHANGE_READY, NULL);
+  if (fmt != MPP_FMT_YUV420SP || self->width == 0 || self->height == 0)
+    return FALSE; /* 10-bit or another layout: not for this element */
+  return negotiate_output(self);
+}
+
 static void release_mpp_buffer(gpointer buffer) {
   mpp_buffer_put((MppBuffer)buffer);
 }
@@ -209,7 +218,15 @@ static GstFlowReturn push_dmabuf(UltarMppDec *self, GstVideoCodecFrame *codec, M
                                  self->height, 2, offsets, strides);
   gst_buffer_replace(&codec->output_buffer, out);
   gst_buffer_unref(out);
-  return gst_video_decoder_finish_frame(decoder, codec);
+  GstFlowReturn ret = gst_video_decoder_finish_frame(decoder, codec);
+  if (ret == GST_FLOW_NOT_NEGOTIATED) {
+    /* refused further down: from now on ordinary memory (this one picture is lost) */
+    GST_INFO_OBJECT(self, "dma-buf refused downstream, pictures leave in ordinary memory");
+    self->no_dmabuf = TRUE;
+    if (negotiate_output(self))
+      ret = GST_FLOW_OK;
+  }
+  return ret;
 }
 
 /* Copies one decoded NV12 picture into a GStreamer buffer of the frame it belongs to. */
