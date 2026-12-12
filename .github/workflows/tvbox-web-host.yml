@@ -122,9 +122,14 @@ jobs:
           export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
           git clone -q --depth 1 -b 1.0.8 https://github.com/rockchip-linux/mpp "$W/mpp"
           [ "$(git -C "$W/mpp" rev-parse HEAD)" = 7ee7b65e18e89d9d38b7af8e0a2d9d763b0193fd ]
+          # the public release lacks the parsers of H.265, VP9 and AV1 (the box's unit knows none of them but H.265);
+          # their shared parts are switched off with them, which the release forgot in hal/common
+          sed -i 's/^add_subdirectory(h265)$/if(HAVE_H265D)\nadd_subdirectory(h265)\nendif()/; s/^add_subdirectory(av1)$/if(HAVE_AV1D)\nadd_subdirectory(av1)\nendif()/' \
+            "$W/mpp/mpp/hal/common/CMakeLists.txt"
           cmake -S "$W/mpp" -B "$W/mpp-build" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
             -DCMAKE_C_COMPILER="$CROSS-gcc" -DCMAKE_CXX_COMPILER="$CROSS-g++" -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TEST=OFF > "$W/mpp-cmake.log"
+            -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TEST=OFF \
+            -DENABLE_H265D=OFF -DENABLE_VP9D=OFF -DENABLE_AV1D=OFF -DENABLE_H265E=OFF > "$W/mpp-cmake.log"
           make -s -C "$W/mpp-build" -j"$(nproc)"
           make -s -C "$W/mpp-build" install DESTDIR="$W/mpp-root"
           lib=$(dirname "$(find "$W/mpp-root" -name 'librockchip_mpp.so*' -type f | head -1)")
