@@ -361,7 +361,8 @@ static void tab_apply_filter(UwTab *tab)
 
 /* The compiled filter is named after the list it came from (its size and time of change): a
  * start with the same list loads the compiled automaton, only a new list is compiled again –
- * compiling the full lists takes long on the processor of the TV box. */
+ * compiling the full lists takes long on the processor of the TV box. The probe
+ * external/wpe-host/examples/shot.rs waits for the file of this name ("ContentRuleList-" + it). */
 typedef struct {
     WebKitUserContentFilterStore *store;
     char *identifier;

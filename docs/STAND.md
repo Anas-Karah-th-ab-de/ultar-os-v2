@@ -238,7 +238,7 @@ E610: Erkennung, interne Schleife, MSI-X.
   (CI, 12.12.), Engine-Prozess dagegen gebaut und mit WebKit gelaufen: Probeseite mit Skript pixelgenau, aus der
   Laufzeit und aus dem Bündel allein (CI unter qemu-user, 12.12.; `integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
   hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
-  geprüft, an einem ARM-Kern und mit WebKit nicht (Probe unter qemu-system-arm eingerichtet). Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
+  geprüft und am ARM-Kern mit WebKit darunter (Kernel 6.1 unter qemu-system-arm, CI, 12.12.), auf dem Kernel 3.10 der Box nicht. Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
   Tondienst (11.12. nachts): geprüft unter Linux (x86_64) und für ARMv7 in der Laufzeit (CI, 12.12.) gegen einen Ersatz des
   Tondienstes, mit einer Seite und am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
   ins lokale Netz verbindet (11.12. nachts, geprüft unter Linux und qemu-user, nicht mit WebKit). Für das Abbild

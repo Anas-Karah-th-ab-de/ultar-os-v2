@@ -35,9 +35,20 @@ const TITLE: &str = "js-42";
 const PATIENCE: Duration = Duration::from_secs(240);
 /// How long compiling the full filter lists may take under an emulator.
 const FILTER_PATIENCE: Duration = Duration::from_secs(1200);
-/// What WebKit names a compiled filter in its store (`APIContentRuleListStore.cpp`); the file
-/// is written under another name and renamed when complete.
-const COMPILED_PREFIX: &str = "ContentRuleList-";
+/// The file WebKit's store keeps a compiled filter in: `ContentRuleList-<identifier>`
+/// (`APIContentRuleListStore.cpp`), the identifier as the engine's C layer names it – size and
+/// time of change of the list (`filter_load` in `system/hal/ultar-hal-wpe/shim/uw.c`). While
+/// compiling, WebKit writes a temporary `ContentRuleList-XXXXXX` beside it, so only the exact
+/// name says that the list is complete.
+fn compiled_name(list: &Path) -> std::io::Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(list)?;
+    Ok(format!(
+        "ContentRuleList-ultar-{}-{}",
+        meta.size(),
+        meta.mtime()
+    ))
+}
 
 /// The colour at `(x, y)` as red, green, blue.
 fn colour(view: &FrameView<'_>, x: u32, y: u32) -> Option<[u8; 3]> {
@@ -92,17 +103,12 @@ fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBu
     Ok((RemoteEngine::start(&config)?, profile))
 }
 
-/// Waits until the profile holds a compiled filter, serving the engine meanwhile.
-fn filter_ready(engine: &mut RemoteEngine, profile: &Path) -> Result<bool, Failure> {
-    let store = profile.join("filter");
+/// Waits until the profile holds the compiled filter, serving the engine meanwhile.
+fn filter_ready(engine: &mut RemoteEngine, profile: &Path, list: &Path) -> Result<bool, Failure> {
+    let compiled = profile.join("filter").join(compiled_name(list)?);
     let started = Instant::now();
     while started.elapsed() < FILTER_PATIENCE {
-        let compiled = std::fs::read_dir(&store).is_ok_and(|entries| {
-            entries
-                .flatten()
-                .any(|e| e.file_name().to_string_lossy().starts_with(COMPILED_PREFIX))
-        });
-        if compiled {
+        if compiled.is_file() {
             println!(
                 "WPE-SHOT: filter ready after {:.1} s",
                 started.elapsed().as_secs_f64()
@@ -185,8 +191,10 @@ fn main() -> Result<(), Failure> {
         return Err("the page did not come as expected".into());
     }
     println!("WPE-SHOT: OK");
-    if filter.is_some() && !filter_ready(&mut engine, &profile)? {
-        return Err("the content filter was not compiled".into());
+    if let Some(list) = &filter {
+        if !filter_ready(&mut engine, &profile, list)? {
+            return Err("the content filter was not compiled".into());
+        }
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers auf der TV-Box (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 12.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton; aus der Laufzeit und aus dem Bündel allein), Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes; Pforte mit libsoup 3), qemu-user (ARMv7-Tests ohne WebKit), gebaut; auf der Box nicht gelaufen
+Stand: 12.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton; aus der Laufzeit und aus dem Bündel allein) und unter qemu-system-arm (Kernel 6.1, Filter für Systemaufrufe aktiv, WebKit darunter), Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes; Pforte mit libsoup 3), qemu-user (ARMv7-Tests ohne WebKit), gebaut; auf der Box nicht gelaufen
 
 ## Zweck
 
@@ -229,13 +229,18 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   -Wextra` ohne Warnung übersetzt. Ob WebKit die Regeln auf ARMv7 annimmt, wie lange es übersetzt und wie viel
   Speicher es dabei braucht, zeigen die Probeläufe aus dem Bündel (zweiter Start muss laden) und unter dem echten
   ARM-Kernel mit 1 GB; noch nicht gelaufen.
+- Unter einem echten ARM-Kernel (12.12.2026, CI-Lauf 48916228916, qemu-system-arm: Debian-Kernel 6.1 armmp,
+  4 × Cortex-A7, 1 GB, das Bündel als einziges Wurzeldateisystem, Nutzer 65534): `confined: no new privileges,
+  system calls filtered` – der Filter galt –, und WebKit zeigte darunter die Probeseite pixelgenau (57 600 Pixel
+  `#e0a020`, 172 800 Pixel `#204080`), Start bis Ende 18 s emuliert. Der Filter ist damit mit WebKit auf ARM
+  belegt, auf dem Kernel 3.10 der Box nicht. Dieselbe Probe meldete den Tracking-Schutz fälschlich nach 0,0 s
+  als fertig: WebKit legt die Übersetzung zunächst als `ContentRuleList-XXXXXX` an; `shot` wartet seitdem auf
+  den genauen Namen.
 - Ende zuerst bei Speichermangel (12.12.2026), Linux: `cargo test -p ultar-sys --lib ended_first` (Wert 900
   gesetzt und zurückgelesen, ein niedrigerer Wunsch lässt ihn stehen, 1001 abgelehnt) und in `external/wpe-host`
   `the_host_is_marked_to_be_ended_first` (37 und 3 grün), beide als root; als Nutzer 65534 prüft es der Lauf aus
   dem Bündel in `tvbox-web-host`.
-- Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat. Der Filter an einem ARM-Kern mit
-  WebKit darunter ist als Schritt von `tvbox-web-host` eingerichtet (qemu-system-arm, Kernel 6.1; die Box hat
-  3.10), sein erster Lauf steht aus; lokal lehnt die Sandbox den Start als anderer Nutzer ab.
+- Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter auf dem Kernel 3.10.
 - Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
