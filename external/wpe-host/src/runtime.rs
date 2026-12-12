@@ -49,24 +49,49 @@ pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Opt
     env.push((AUDIO_SOCKET_VARIABLE, sound));
     if let Some(root) = bundle {
         env.extend(bundle_environment(root, args.profile.as_deref()));
-        if gpu_requested() {
+        let probe = |p: &Path| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(p)
+                .is_ok()
+        };
+        let choice = std::env::var_os("ULTAR_WEB_GPU").or_else(|| {
+            let file = args.profile.as_ref()?.join("gpu");
+            std::fs::read_to_string(file).ok().map(|s| s.trim().into())
+        });
+        if gpu_mode(root, choice.as_deref(), &|p| p.is_file(), &probe) {
             env.extend(gpu_environment(root));
+        } else {
+            env.push(("ULTAR_WEB_GPU", None));
         }
     }
     env
 }
 
-/// `ULTAR_WEB_GPU=1`: pages are rendered by the graphics processor – the Mali-400 of the TV box
-/// through Ultar's own driver (`system/hal/ultar-hal-mali`, preloaded into WebKit's processes)
-/// and Mesa's lima driver of the bundle. Off by default until it is shown on the box.
-pub fn gpu_requested() -> bool {
-    std::env::var_os("ULTAR_WEB_GPU").is_some_and(|v| v == "1")
+/// Whether pages are rendered by the graphics processor – the Mali-400 of the TV box through
+/// Ultar's own driver (`system/hal/ultar-hal-mali`, preloaded into WebKit's processes) and Mesa's
+/// lima driver of the bundle. `choice` ("1"/"0", from `ULTAR_WEB_GPU` or the file `gpu` in the
+/// profile) decides; without one, whenever the bundle carries the driver and the chip's device
+/// opens (`/dev/mali`).
+pub fn gpu_mode(
+    root: &Path,
+    choice: Option<&std::ffi::OsStr>,
+    is_file: &dyn Fn(&Path) -> bool,
+    opens: &dyn Fn(&Path) -> bool,
+) -> bool {
+    match choice.map(|c| c.to_string_lossy().into_owned()).as_deref() {
+        Some("1") => true,
+        Some("0") => false,
+        _ => is_file(&root.join("lib/libultar_hal_mali.so")) && opens(Path::new("/dev/mali")),
+    }
 }
 
 /// Skia on the graphics processor, the driver preloaded, Mesa's loader pointed into the bundle.
 fn gpu_environment(root: &Path) -> Vec<(&'static str, Option<OsString>)> {
     let at = |rel: &str| Some(root.join(rel).into_os_string());
     vec![
+        ("ULTAR_WEB_GPU", Some(OsString::from("1"))),
         ("WEBKIT_SKIA_ENABLE_CPU_RENDERING", None),
         ("LD_PRELOAD", at("lib/libultar_hal_mali.so")),
         ("GBM_BACKENDS_PATH", at("lib/gbm")),
@@ -185,6 +210,22 @@ mod tests {
         let silent = environment(&Args::default(), None);
         assert_eq!(value(&silent, AUDIO_SOCKET_VARIABLE), Some(None));
         assert_eq!(value(&silent, "XDG_CACHE_HOME"), None);
+    }
+
+    #[test]
+    fn the_graphics_processor_is_used_where_the_driver_and_the_chip_are() {
+        let root = Path::new("/usr/lib/ultar/web");
+        let driver = |p: &Path| p == Path::new("/usr/lib/ultar/web/lib/libultar_hal_mali.so");
+        let none = |_: &Path| false;
+        let mali = |p: &Path| p == Path::new("/dev/mali");
+        assert!(gpu_mode(root, None, &driver, &mali));
+        assert!(
+            !gpu_mode(root, None, &none, &mali),
+            "no driver in the bundle"
+        );
+        assert!(!gpu_mode(root, None, &driver, &none), "no chip");
+        assert!(!gpu_mode(root, Some("0".as_ref()), &driver, &mali));
+        assert!(gpu_mode(root, Some("1".as_ref()), &none, &none));
     }
 
     #[test]
