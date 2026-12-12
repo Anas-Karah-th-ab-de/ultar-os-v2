@@ -1,7 +1,8 @@
 //! uverity-sign — Release-Werkzeug: erzeugt und prüft /ultar/verity.sig für stage0
 //! (Format in `ultar_secure::signed`). Schlüsseldateien wie bei `uupdate-sign`: eine Hex-Zeile.
 //! Aufrufe:
-//!   uverity-sign sign   --conf verity.conf --key <geheim> --out verity.sig [--lab]
+//!   uverity-sign sign   --conf verity.conf --key <geheim|ext:name> --out verity.sig [--lab]
+//!     (ext:<name>: ein Schlüssel des Signierprogramms in ULTAR_SIGNER – ein Schlüsseldienst, docs/integration/delivery.md)
 //!   uverity-sign verify --conf verity.conf --sig verity.sig [--key <oeffentlich>] [--lab]
 //!   uverity-sign pubkey --key <geheim>
 //! `verify` ohne --key prüft gegen die in dieses Werkzeug (und in stage0) eingebauten Schlüssel;
@@ -74,9 +75,11 @@ fn sign(args: &[String]) -> Result<String, String> {
             "{conf_path}: state_dev=<device> is missing (a shipped stage0 refuses that; --lab signs it anyway)"
         ));
     }
-    let secret = read_secret(value(args, "--key")?)?;
-    let public = signed::public_of(&secret);
-    let sig = signed::seal(&conf, &secret).ok_or("the configuration is empty or too large")?;
+    let key = ultar_signer::Ed25519Key::open(value(args, "--key")?, read_secret)?;
+    let public = key.public();
+    let sig = signed::seal_with(&conf, &public, |m| key.sign(m))
+        .map_err(|e| e.to_string())?
+        .ok_or("the configuration is empty or too large")?;
     signed::verify(&conf, Some(&sig), &[public]).map_err(|e| e.to_string())?;
     let out = value(args, "--out")?;
     let mut file = std::fs::File::create(out).map_err(|e| format!("{out}: {e}"))?;
@@ -101,8 +104,8 @@ fn verify(args: &[String]) -> Result<String, String> {
 }
 
 fn pubkey(args: &[String]) -> Result<String, String> {
-    let secret = read_secret(value(args, "--key")?)?;
-    Ok(hex::encode(signed::public_of(&secret)))
+    let key = ultar_signer::Ed25519Key::open(value(args, "--key")?, read_secret)?;
+    Ok(hex::encode(key.public()))
 }
 
 fn main() -> ExitCode {

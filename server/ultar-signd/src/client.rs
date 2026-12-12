@@ -20,8 +20,12 @@ pub const MAX_CATALOG: u64 = 4 * 1024 * 1024;
 /// Largest answer line read from the service.
 const MAX_ANSWER: u64 = 8 * 1024;
 
-/// Sends one request line and returns the text after `ok `.
+/// Sends one request line and returns the text after `ok `. The socket path `ext:` answers it with
+/// the signer program instead ([`crate::local`]).
 pub fn request(socket: &Path, line: &str) -> Result<String, SignError> {
+    if socket.as_os_str() == crate::local::EXT {
+        return crate::local::answer(line);
+    }
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
     stream.write_all(format!("{line}\n").as_bytes())?;

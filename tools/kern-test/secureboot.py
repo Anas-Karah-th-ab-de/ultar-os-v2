@@ -222,6 +222,8 @@ def release_chain(vars_sb):
     # 3) the medium: signed by the release chain it starts its kernel; as built (no Authenticode) it is refused; the
     #    signed medium under another db (the laboratory one) is refused as well
     for n, disk, v, good, what in ((4, signed, vars_rel, True, "signed medium starts its kernel"),
+                                   (7, os.path.join(rel, "medium-signed-ext.img"), vars_rel, True,
+                                    "medium signed through the key service (ultar-sb-sign, ext:sb-db) starts its kernel"),
                                    (5, os.path.join(rel, "medium-unsigned.img"), vars_rel, False,
                                     "medium without Authenticode refused by the firmware"),
                                    (6, signed, vars_sb, False, "signed medium refused where its db is not enrolled")):
