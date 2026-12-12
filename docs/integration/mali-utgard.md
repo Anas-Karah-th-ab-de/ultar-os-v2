@@ -1,6 +1,6 @@
 # Eigener Treiber für den Mali-400 der TV-Box (`system/hal/ultar-hal-mali`)
 
-Stand: 12.12.2026 · geprüft gegen Zweig `tv-box` 1364197 (wird nicht nach `main` geführt) · Beleg: Linux x86_64 (15 Tests der Emulation gegen einen Ersatz des Chips), auf der Box (Kernel 3.10.104, Mali-400 MP2, `ultar-mali-probe` am 12.12.: Handschlag API 900, Speicher anlegen, abbilden, schreiben, lesen, freigeben; Puffer als ION-dma-buf gebunden, abgebildet, ausgeführt und zweimal eingeführt; Ereignis-Thread endet; Fragment-Aufträge über die Lima-Schnittstelle auf beiden Kernen: 1280×720 in 2,5–5 ms, 1920×1088 in 7–8 ms beschrieben); Mesa lima darauf und Vertex-Aufträge unbelegt
+Stand: 12.12.2026 · geprüft gegen Zweig `tv-box` b2880e8 (wird nicht nach `main` geführt) · Beleg: Linux x86_64 (15 Tests der Emulation gegen einen Ersatz des Chips), auf der Box (Kernel 3.10.104, Mali-400 MP2, `ultar-mali-probe` am 12.12.: Handschlag API 900, Speicher anlegen, abbilden, schreiben, lesen, freigeben; Puffer als ION-dma-buf gebunden, abgebildet, ausgeführt und zweimal eingeführt; Ereignis-Thread endet; Fragment-Aufträge über die Lima-Schnittstelle auf beiden Kernen: 1280×720 in 2,5–5 ms, 1920×1088 in 7–8 ms beschrieben; Mesa lima 25.2.8 darauf: Dreieck mit OpenGL ES 2 über GBM/EGL pixelgenau, 500 Bilder ohne Fehler, 1920×1080 in 1,4 ms je Bild – `tools/tvbox-gpu/limatest.c`; WebKit im Browser rendert über den Chip: Google- und Wikipedia-Seite gezeichnet, alle Aufträge mit Erfolg beendet; die YouTube-Wiedergabeseite bleibt nach den ersten Bildern stehen)
 
 ## Zweck
 
@@ -60,10 +60,11 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 
 ## Offen
 
-1. Mesa lima für ARMv7 in der Laufzeit (`BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA`, CI-Lauf `tvbox-web` läuft) und
-   damit der erste echte Auftrag am Chip (kms_swrast/surfaceless-EGL mit `LIBGL_DRIVERS`…, Bild zurücklesen).
-2. WebKit auf die GPU: die eigene WPE-Anzeige (`uw_platform.c`) braucht `get_drm_device` (Render-Knoten) und die
-   Ansicht dma-buf-Bilder statt geteiltem Speicher; Engine mit `LD_PRELOAD` der Bibliothek.
+1. Mesa lima ins Abbild: bis die Laufzeit (`tvbox-web`) sie trägt, baut `tools/release/tvbox-mesa.sh` sie in einer
+   Minute auf dem Bau-Rechner (am 12.12. so von Hand ins Bündel der Box gelegt).
+2. WebKit über die GPU (`ULTAR_WEB_GPU=1`): die YouTube-Wiedergabeseite bleibt nach acht Bildern stehen, ohne dass
+   ein Auftrag am Chip hängt (alle enden mit Erfolg; vermutlich Video-Pfad oder Bildübergabe); bis dahin bleibt der
+   Schalter aus.
 3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
    Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
 4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
@@ -74,6 +75,9 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 - 12.12.2026: Crate angelegt; Probe am Gerät grün (API 900, 2 PP-Kerne, Speicher, ION-dma-buf binden, abbilden,
   aus- und einführen); ION-Heaps der Box gefunden (Bit 0 und 4), Abbildung gebundener dma-bufs über `/dev/mali`
   scheitert (`EFAULT`), daher über den dma-buf selbst; `lseek` auf dma-buf scheitert (`EINVAL`), daher
-  `MEM_DMA_BUF_GET_SIZE`. Erster Auftrag am Chip: Fragment-Auftrag von Hand über die Herstellerschnittstelle
+  `MEM_DMA_BUF_GET_SIZE`. Mesa lima lief erst, nachdem die Zwischenschicht auch `__ioctl_time64`/`__fcntl_time64`
+  (32-Bit-ARM mit 64-Bit-Zeit), libdrms Gerätefragen (`drmGetDevice2`, `drmGetDevices2` – EGL sucht seinen
+  Render-Knoten darin) und Sync-Dateien (EGL-Zäune, als schon signalisierte eventfd nach dem Auftrag) beantwortet.
+  Erster Auftrag am Chip: Fragment-Auftrag von Hand über die Herstellerschnittstelle
   (64×64 in 0,44 ms), dann über die Lima-Schnittstelle der Emulation auf beiden Kernen (bis 1920×1088). Dabei
   gefunden: das Stack-Register des PP-Rahmens ist Wort 12 (0x30), nicht Wort 3 (die Flags).

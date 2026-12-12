@@ -249,7 +249,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht. Eigener Treiber für den Mali-400
   (`system/hal/ultar-hal-mali`, 12.12.): Lima-Schnittstelle über dem Herstellertreiber, damit Mesa lima auf dem
-  Kernel 3.10 läuft; am Gerät belegt bis Speicher und ION-dma-buf, Aufträge an den Chip unbelegt
+  Kernel 3.10 läuft; am Gerät belegt: Dreieck mit OpenGL ES 2 über Mesa lima, Browser-Seiten über den Chip
+  gerendert (Schalter `ULTAR_WEB_GPU=1`, aus, solange die YouTube-Wiedergabeseite dort stehen bleibt)
   (`integration/mali-utgard.md`).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
