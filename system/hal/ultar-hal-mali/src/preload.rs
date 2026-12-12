@@ -74,6 +74,13 @@ fn is_node(path: *const c_char) -> bool {
     }
 }
 
+/// `ULTAR_MALI_TRACE=1`: every request on a node and its answer to standard error.
+fn trace() -> bool {
+    static T: OnceLock<bool> = OnceLock::new();
+    // SAFETY: getenv reads the environment.
+    *T.get_or_init(|| !unsafe { libc::getenv(c"ULTAR_MALI_TRACE".as_ptr()) }.is_null())
+}
+
 fn open_node(flags: c_int) -> c_int {
     let mali = match Mali::open() {
         Ok(m) => m,
@@ -171,7 +178,11 @@ pub unsafe extern "C" fn openat64(
 pub unsafe extern "C" fn ioctl(fd: c_int, req: c_ulong, arg: *mut c_void) -> c_int {
     if let Some(n) = node(fd) {
         // SAFETY: the caller passes the structure the request names.
-        return match unsafe { crate::drm::ioctl(&n, req as u32, arg.cast()) } {
+        let r = unsafe { crate::drm::ioctl(&n, req as u32, arg.cast()) };
+        if trace() {
+            eprintln!("ultar-hal-mali: ioctl fd {fd} req {:#010x} -> {r:?}", req as u32);
+        }
+        return match r {
             Ok(()) => 0,
             Err(e) => {
                 set_errno(e);
