@@ -23,6 +23,7 @@ on:
       - "tools/web-e2e/arm-init.c"
       - "tools/release/tvbox-web-bundle.sh"
       - "apps/ultar-web/src/filter.rs"
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
