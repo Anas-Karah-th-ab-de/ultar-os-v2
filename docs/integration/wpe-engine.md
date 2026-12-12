@@ -150,9 +150,17 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   Zelle, also auch keine Weiterleitung wie beim Servo-Host: die Seitenprozesse laufen unter der Kennung des
   Browsers und erreichen dessen Socket direkt. Lautstärke und Stummschalten einer Seite rechnet GStreamer vor der
   Ausgabe; die Lautstärke des Geräts regelt der Tondienst.
-- Nicht vorhanden: Zähler blockierter Inhalte, WebGL und beschleunigtes 2D-Canvas (aus). Video der Seiten ist
-  unbelegt: die Laufzeit bringt die Decoder mit (libav, VP8/VP9, Opus, Vorbis), gezeichnet wird auf der CPU; der
-  Hardware-Decoder der Box ist 12.2 (d).
+- **Video der Seiten über die Videoeinheit (12.12.2026).** Das Element `ultarmppdec`
+  (`system/hal/ultar-hal-wpe/gst/ultarmppdec.c`) dekodiert H.264 mit der Videoeinheit des Rockchip-Chips über
+  Rockchips Media Process Platform (`librockchip_mpp` 1.0.8, im Ablauf `tvbox-web-host` gebaut, Apache-2.0) und
+  `/dev/vpu_service`, wie Androids Mediendienst; heraus kommt NV12 im gewöhnlichen Speicher. Sein Rang liegt über
+  `avdec_h264`; wo keine Videoeinheit antwortet, scheitert sein Start und GStreamer nimmt den nächsten Decoder.
+  YouTube bekommt von einem Seitenskript des Engine-Prozesses gesagt, dass es nur H.264 gibt (`MediaSource`,
+  `canPlayType`, `mediaCapabilities`, nichts über 1080 Zeilen), sonst schickt es VP9, das die Box nur auf dem
+  Prozessor dekodieren könnte (auf der Box gesehen: die Seite endete binnen einer Minute). Endet ein
+  Seitenprozess, steht der Grund im Protokoll der App (`page process of tab … ended: …`).
+- Nicht vorhanden: Zähler blockierter Inhalte, WebGL und beschleunigtes 2D-Canvas (aus). Das Umrechnen der
+  Videobilder nach RGB und das Zeichnen geschehen auf der CPU (eigene Bildebene für Video: offen, 12.2 (d)).
 
 ## Prüfung
 
