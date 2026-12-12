@@ -90,11 +90,15 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
     });
     if let (Some((i, st)), true) = (ended, options & WEXITED != 0) {
         let local = ns.local(ps[i].pid).unwrap_or(0);
-        if options & WNOWAIT == 0 {
+        let took = options & WNOWAIT == 0;
+        if took {
             let c = ps.remove(i);
             crate::proc::took_child(&mut ps, &c);
         }
         drop(ps);
+        if took {
+            crate::proc::trim_table();
+        }
         return Outcome::Val(report(info, local, st));
     }
     drop(ps);

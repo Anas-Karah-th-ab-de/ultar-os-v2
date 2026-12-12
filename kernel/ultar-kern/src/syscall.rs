@@ -4523,6 +4523,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
         let c = ps.remove(i);
         proc::took_child(&mut ps, &c);
         drop(ps);
+        proc::trim_table();
         if status != 0 {
             put(status, &st.to_le_bytes());
         }
