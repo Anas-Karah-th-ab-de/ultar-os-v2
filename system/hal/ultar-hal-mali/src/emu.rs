@@ -96,6 +96,8 @@ struct State {
     next_job: u64,
     pending: HashMap<u64, JobRef>,
     failed_jobs: u64,
+    /// Status word of the last job that did not end well (`_mali_uk_job_status`).
+    last_failure: u32,
     syncs: HashMap<u32, SyncState>,
     next_sync: u32,
     /// The notification thread ended (closing or the session broke).
@@ -524,6 +526,11 @@ impl<B: Backend> Emulator<B> {
 
     pub fn failed_jobs(&self) -> u64 {
         self.st().failed_jobs
+    }
+
+    /// The status of the last job that failed (0 if none did).
+    pub fn last_failure(&self) -> u32 {
+        self.st().last_failure
     }
 }
 

@@ -129,8 +129,16 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
     let bad = px[..(w * h) as usize].iter().position(|p| *p != colour);
     let ok = failed == 0 && bad.is_none();
     if !ok {
-        let n = px[..(w * h) as usize].iter().filter(|p| **p != colour).count();
-        println!("     failed jobs {failed}, wrong pixels {n}, first at {:?} = {:#x?}", bad.map(|i| (i as u32 % w, i as u32 / w)), bad.map(|i| px[i]));
+        let n = px[..(w * h) as usize]
+            .iter()
+            .filter(|p| **p != colour)
+            .count();
+        println!(
+            "     failed jobs {failed} (status {:#x}), wrong pixels {n}, first at {:?} = {:#x?}",
+            e.last_failure(),
+            bad.map(|i| (i as u32 % w, i as u32 / w)),
+            bad.map(|i| px[i])
+        );
     }
     for b in [stream, rsw, target] {
         let _ = e.gem_close(b);
@@ -269,7 +277,7 @@ fn main() {
                     String::new(),
                 );
             }
-            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1080)] {
+            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1088), (1920, 1080)] {
                 match pp_clear(&e, w, h, 0xff00_ff00) {
                     Ok((ms, ok)) => {
                         all &= step(
