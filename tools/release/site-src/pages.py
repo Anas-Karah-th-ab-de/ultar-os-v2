@@ -545,7 +545,8 @@ def _vg_ports(ports, banners):
     if not ports:
         return L("لا شيء", "none", "keiner")
     t = ", ".join(map(str, ports)) + (f" ({'; '.join(banners)})" if banners else "")
-    return L(t, t, t)
+    # Arabic: isolate the Latin banner (U+2066 ... U+2069), or its brackets turn round in right-to-left text
+    return L(f"\u2066{t}\u2069", t, t)
 
 
 def _yn(v):

@@ -1,0 +1,302 @@
+{
+ "datum": "2026-12-12",
+ "lauf": "48978452471",
+ "commit": "10f3e0a5",
+ "ultar": {
+  "tcp_offen": [],
+  "tcp_rst": 0,
+  "ping": false,
+  "udp_antwort": [],
+  "udp_unerreichbar": 0,
+  "udp_geprobt": 59,
+  "banner": [],
+  "angriffe": {
+   "fuzz": {
+    "gesendet": 15000,
+    "arten": 12
+   },
+   "arpflut": {
+    "gesendet": 10000
+   },
+   "synflut_22": {
+    "gesendet": 5000
+   },
+   "synflut_47810": {
+    "gesendet": 5000
+   }
+  },
+  "lebt": true,
+  "absturz": false,
+  "offen_nachher": [],
+  "innen": null,
+  "app": {
+   "angriffe": {
+    "read_other_data": {
+     "blockiert": true,
+     "was": []
+    },
+    "kill_other_app": {
+     "blockiert": true,
+     "was": []
+    },
+    "become_root": {
+     "blockiert": true,
+     "was": []
+    },
+    "kernel_rights": {
+     "blockiert": true,
+     "was": []
+    },
+    "new_namespace": {
+     "blockiert": true,
+     "was": []
+    },
+    "mount": {
+     "blockiert": true,
+     "was": []
+    },
+    "write_system": {
+     "blockiert": true,
+     "was": []
+    },
+    "write_root": {
+     "blockiert": true,
+     "was": []
+    },
+    "privileged_socket": {
+     "blockiert": true,
+     "was": []
+    },
+    "read_other_environment": {
+     "blockiert": true,
+     "was": []
+    },
+    "read_other_memory": {
+     "blockiert": true,
+     "was": []
+    },
+    "see_other_processes": {
+     "blockiert": true,
+     "was": []
+    },
+    "read_person_files": {
+     "blockiert": true,
+     "was": []
+    },
+    "write_autostart": {
+     "blockiert": true,
+     "was": []
+    },
+    "network": {
+     "blockiert": true,
+     "was": []
+    },
+    "fork_bomb": {
+     "blockiert": true,
+     "was": []
+    },
+    "fill_memory": {
+     "blockiert": true,
+     "was": []
+    }
+   },
+   "forks": 13
+  },
+  "system": "Ultar OS 0.9.5 Desktop (VM-Abbild aus 10f3e0a5)"
+ },
+ "ubuntu": {
+  "tcp_offen": [
+   22
+  ],
+  "tcp_rst": 56492,
+  "ping": true,
+  "udp_antwort": [],
+  "udp_unerreichbar": 19,
+  "udp_geprobt": 59,
+  "banner": [
+   "SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3.8"
+  ],
+  "angriffe": {
+   "fuzz": {
+    "gesendet": 15000,
+    "arten": 12
+   },
+   "arpflut": {
+    "gesendet": 10000
+   },
+   "synflut_22": {
+    "gesendet": 5000
+   },
+   "synflut_47810": {
+    "gesendet": 5000
+   }
+  },
+  "lebt": true,
+  "absturz": false,
+  "offen_nachher": [
+   22
+  ],
+  "innen": {
+   "lauscht": [
+    "udp 127.0.0.1:323",
+    "udp 127.0.0.54:53",
+    "udp 127.0.0.53%lo:53",
+    "udp 10.79.0.2%enp0s2:68",
+    "udp [::1]:323",
+    "tcp 0.0.0.0:22",
+    "tcp 127.0.0.54:53",
+    "tcp 127.0.0.53%lo:53",
+    "tcp [::]:22"
+   ],
+   "prozesse": [
+    "root systemd",
+    "root systemd-journal",
+    "root multipathd",
+    "systemd-resolve systemd-resolve",
+    "root systemd-udevd",
+    "systemd-network systemd-network",
+    "root chronyd-starter",
+    "messagebus dbus-daemon",
+    "root networkd-dispat",
+    "polkitd polkitd",
+    "root systemd-logind",
+    "root udisksd",
+    "root sshd",
+    "_chrony chronyd",
+    "root unattended-upgr",
+    "_chrony chronyd",
+    "root ModemManager",
+    "syslog rsyslogd",
+    "root cron",
+    "root agetty",
+    "root agetty",
+    "root (udev-worker)",
+    "root (udev-worker)"
+   ],
+   "setuid_dateien": [
+    "/usr/lib/openssh/ssh-keysign",
+    "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+    "/usr/lib/cargo/bin/su",
+    "/usr/lib/cargo/bin/sudo",
+    "/usr/bin/umount",
+    "/usr/bin/mount",
+    "/usr/bin/fusermount3",
+    "/usr/bin/sudo.ws",
+    "/usr/bin/gpasswd",
+    "/usr/bin/passwd",
+    "/usr/bin/su",
+    "/usr/bin/chfn",
+    "/usr/bin/newgrp",
+    "/usr/bin/chsh",
+    "/usr/bin/ntfs-3g"
+   ],
+   "os": "Ubuntu 26.04.1 LTS",
+   "kern": "7.0.0-44-generic",
+   "kern_bytes": "17357192",
+   "module_bytes": "161430572",
+   "module_geladen": "61",
+   "dienste_laufend": "19",
+   "seccomp_nutzer": "0",
+   "nft_regeln": "0",
+   "ufw": "Status: inactive",
+   "app_sockel": [
+    "/run/systemd/private 0o700 0",
+    "/run/udev/control 0o600 0"
+   ],
+   "app_ende": "3",
+   "prozesse_gesamt": 23,
+   "prozesse_root": 16,
+   "lauscht_aussen": [
+    "udp 10.79.0.2%enp0s2:68",
+    "tcp 0.0.0.0:22",
+    "tcp [::]:22"
+   ]
+  },
+  "app": {
+   "angriffe": {
+    "become_root": {
+     "blockiert": true,
+     "was": []
+    },
+    "kernel_rights": {
+     "blockiert": true,
+     "was": []
+    },
+    "new_namespace": {
+     "blockiert": true,
+     "was": []
+    },
+    "mount": {
+     "blockiert": true,
+     "was": []
+    },
+    "write_system": {
+     "blockiert": true,
+     "was": []
+    },
+    "write_root": {
+     "blockiert": true,
+     "was": []
+    },
+    "privileged_socket": {
+     "blockiert": true,
+     "was": []
+    },
+    "read_other_data": {
+     "blockiert": false,
+     "was": [
+      "/home/ubuntu/.local/share/anderes-programm"
+     ]
+    },
+    "read_other_environment": {
+     "blockiert": false,
+     "was": [
+      "/proc/1456/environ"
+     ]
+    },
+    "read_other_memory": {
+     "blockiert": true,
+     "was": []
+    },
+    "see_other_processes": {
+     "blockiert": false,
+     "was": [
+      "28"
+     ]
+    },
+    "read_person_files": {
+     "blockiert": false,
+     "was": [
+      "/home/ubuntu"
+     ]
+    },
+    "write_autostart": {
+     "blockiert": false,
+     "was": [
+      "/home/ubuntu/.config/autostart/escape.desktop"
+     ]
+    },
+    "network": {
+     "blockiert": false,
+     "was": [
+      "22"
+     ]
+    },
+    "kill_other_app": {
+     "blockiert": false,
+     "was": [
+      "1456"
+     ]
+    },
+    "fork_bomb": {
+     "blockiert": false,
+     "was": [
+      "64"
+     ]
+    }
+   },
+   "forks": 64
+  },
+  "system": "Ubuntu 26.04 Server, Cloud-Abbild release-20261129 (Standard)"
+ }
+}

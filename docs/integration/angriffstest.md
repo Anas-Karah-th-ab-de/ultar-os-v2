@@ -91,6 +91,13 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   Adresse; das gestartete System erhielt „no address available“ und verlor die Adresse. Seit `--dhcp-ignore-clid`
   gehört die Adresse der MAC; Gegenlauf: frühe Anfrage nach 31 s, danach dieselbe Adresse für das System, Messung
   vollständig (TCP 22, Ping, ARP danach ja).
+- Beide Seiten im selben Lauf (AT-3): Workflow-Lauf 48978452471 (PR #115, KVM, 12.12.2026; Baum = `main` ce40e11 und
+  dieser Zweig, am System nichts geändert): `VERGLEICH ubuntu: GEMESSEN` und `VERGLEICH ultar: GEMESSEN`. Ultar: kein
+  TCP-Port offen, 0 RST, kein Ping, 0 von 59 UDP-Proben mit ICMP, Fluten überstanden, App-Angriff 17 von 17
+  abgewehrt (13 Prozesse bei `pids = 16`). Ubuntu: Port 22 (`SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3.8`), 56 492 RST,
+  Ping ja, 19 von 59 ICMP, innen 23 Prozesse (16 root), 15 Setuid-Programme, Seccomp 0; App-Angriff 8 von 16
+  gelungen (28 fremde Prozesse sichtbar). `vergleich.json` dieses Laufs liegt in `tools/release/site-src/`, die Seite
+  zeigt ihn unter `/why/#vergleich` und `/why/#app-angriff`.
 - App-Angriff, Ubuntu lokal (TCG, 12.12.2026, AT-2): gelungen 8 von 16 – Daten, Umgebung und Ende eines anderen
   Programms, 132 Prozesse sichtbar (noch mit Kern-Fäden gezählt; seitdem ohne), Dateien der Person, Autostart,
   sshd auf 127.0.0.1:22, 64 von 64 Prozessen; abgewehrt: Speicher (Yama), root, Namensraum, Einhängen,
@@ -102,7 +109,9 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   abgewehrt (13 Prozesse bei `pids = 16`), `ZELL-NETZ: ALLES OK` mit der neuen Prüfung.
 - Webseite: `sitegen.py` baut 31 Seiten × 3 Sprachen; Playwright bei 360 und 390 px (mobil, `ar-SA`) für
   `/security/test/`, `/why/` (mit Probe-`vergleich.json`), `/security/` und die Startseite in drei Sprachen: kein
-  seitliches Rollen.
+  seitliches Rollen. Mit dem echten `vergleich.json` aus Lauf 48978452471 (AT-3): `/why/` ar/en/de bei 360 und 390 px ohne
+  seitliches Rollen, beide Abschnitte da; arabisch steht die SSH-Kennung jetzt in einer Richtungs-Isolierung (sonst
+  drehten sich ihre Klammern).
 - `tools/ci/betroffen.py --selbsttest` grün; `bash -n vergleich.sh`.
 
 ## Offen
@@ -119,3 +128,4 @@ OFFEN-PLAN 7.22, B30.
   dem Start des Anmelde-Prompts nur noch `EIO`).
 - 12.12.2026: `dnsmasq --dhcp-ignore-clid` (Ubuntus initramfs nahm sonst unter TCG die einzige Adresse mit anderer
   Client-Kennung).
+- 12.12.2026 (AT-3): erste Messung beider Seiten im selben Lauf (48978452471) auf `/why/`.
