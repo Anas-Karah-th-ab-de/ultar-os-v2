@@ -11,7 +11,7 @@ permissions:
   contents: read
   actions: read
 env:
-  # library offsets from the box, newest first (run 2: feature names)
+  # library offsets from the box, newest first (run 3: code of the abort)
   WEBKIT: "0x211c09f 0x4039b3c 0x2d33dc3 0x2d04b6b 0x2d0aa37 0x2a3e87 0x921219 0x878c0d 0x2ba4e25 0x3023faf 0x3ef5bcc 0x3fc33b8"
 jobs:
   names:
@@ -30,5 +30,8 @@ jobs:
           a2l=$(find sdk/bin -name '*-addr2line' | head -1)
           for a in $WEBKIT; do echo "== $a"; "$a2l" -f -C -i -e "$lib" "$a" | head -6; done
           nm -D -C --defined-only "$lib" | wc -l
-          echo "== features"; strings "$lib" | grep -E '^[A-Z][A-Za-z0-9]*(PseudoClass|Media)[A-Za-z0-9]*(Enabled)?$' | sort -u | head -80
-          echo "== around styleResolver"; "$(dirname "$a2l")"/*-objdump -d -C --start-address=0x211c000 --stop-address=0x211c0b0 "$lib" | tail -50
+          od="${a2l%addr2line}objdump"
+          s=$(nm -C "$lib" | grep -m1 ' WebCore::Element::styleResolver()$' | cut -d' ' -f1)
+          echo "== styleResolver at $s"
+          "$od" -d -C --start-address=0x$s --stop-address=$(printf '0x%x' $((0x$s + 0xc0))) "$lib" | tail -60
+          echo "== callers of abort helpers near 0x4039b3c"; "$od" -d -C --start-address=0x4039af0 --stop-address=0x4039b40 "$lib" | tail -25
