@@ -250,7 +250,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht. Eigener Treiber für den Mali-400
   (`system/hal/ultar-hal-mali`, 12.12.): Lima-Schnittstelle über dem Herstellertreiber, damit Mesa lima auf dem
   Kernel 3.10 läuft; am Gerät belegt: Dreieck mit OpenGL ES 2 über Mesa lima, Browser-Seiten über den Chip
-  gerendert (Schalter `ULTAR_WEB_GPU=1`, aus, solange die YouTube-Wiedergabeseite dort stehen bleibt)
+  gerendert, seit 12.12. spät Standard (Gerät 12.12.: YouTube TV per Fernbedienung mit Ton, Video ohne verworfene
+  Bilder bei ~20 % CPU dank gecachtem MPP-Speicher; Apps aus der TV-Startseite bekommen jetzt den Tastaturfokus)
   (`integration/mali-utgard.md`).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)

@@ -62,15 +62,23 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 
 1. Mesa lima ins Abbild: bis die Laufzeit (`tvbox-web`) sie trägt, baut `tools/release/tvbox-mesa.sh` sie in einer
    Minute auf dem Bau-Rechner (am 12.12. so von Hand ins Bündel der Box gelegt).
-2. WebKit über die GPU (`ULTAR_WEB_GPU=1`): die YouTube-Wiedergabeseite bleibt nach acht Bildern stehen, ohne dass
-   ein Auftrag am Chip hängt (alle enden mit Erfolg; vermutlich Video-Pfad oder Bildübergabe); bis dahin bleibt der
-   Schalter aus.
+2. WebKit über die GPU ist seit 12.12. Standard (Engine wählt selbst: `ULTAR_WEB_GPU`, sonst Datei `gpu` im
+   Engine-Profil, sonst an, wenn Treiber im Bündel und `/dev/mali` offen). Das frühere Stehenbleiben nach acht
+   Bildern war ein Prüffehler (Tasten gingen an die Startseite, siehe Verlauf). Offen: Seitenstart im GPU-Weg
+   manchmal langsam, nicht vermessen.
 3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
    Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
 4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
    bis zur Klärung Zielhöhen auf ganze Kacheln runden.
 
 ## Verlauf
+
+- 12.12.2026 spät (Gerät): GPU-Weg als Standard; YouTube TV über die echte Fernbedienungsfolge (Kachel, OK, OK auf
+  dem ersten Video) spielt mit Ton (`pcm0p` RUNNING), Treiber im WebProcess geladen. Video (sintel 720p, 6 s):
+  vorher 66–86 verworfene Bilder bei 122–198 % CPU, mit gecachtem MPP-Speicher plus `ION_IOC_SYNC` vor jedem Lesen
+  0 verworfene Bilder bei ~20 % (GPU) bzw. 106 % (CPU-Weg). Gefunden dabei: Apps aus der TV-Startseite bekamen
+  keinen Tastaturfokus (ohne Aktivierungsmarke hält der Compositor ihn bei der Startseite) – `ultar-tv` aktiviert
+  jetzt das Fenster der gestarteten App (a60689b).
 
 - 12.12.2026 abends: Abbild mit Treiber gebaut (`build-tvbox.sh` mit dem Bündel aus `tvbox-web-host` 49018139712 und
   `MESA_LIMA` = Mesa 25.2.8 mit lima und softpipe aus `tools/release/tvbox-mesa.sh`; `ultar-system.img` MD5

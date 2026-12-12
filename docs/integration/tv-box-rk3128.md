@@ -363,3 +363,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 - 12.12.2026 (Sitzung TV-1): eigener Treiber für den Mali-400 (`system/hal/ultar-hal-mali`, `mali-utgard.md`):
   ARMs libmali-Bauten scheitern auf der Box (fbdev: Absturz in `_egl_get_display`; sonst nur DRM); Probe am Gerät
   grün bis Speicher und ION-dma-buf; `/dev/mali` in der Ramdisk `0666`.
+- 12.12.2026 spät (Sitzung TV-1): Fernbedienung erreicht die aus der Startseite gestarteten Apps (Fenster wird nach
+  dem Start aktiviert, a60689b; vorher blieb der Fokus bei der Startseite). Video aus `ultarmppdec` mit gecachtem
+  ION-Speicher (`tvbox-mpp-patch.sh`, `ULTAR_MPP_CACHED`) ohne verworfene Bilder; GPU-Weg (`mali-utgard.md`) Standard;
+  `/var/tmp` zeigt auf `/data/tmp` (WebKits Medien-Zwischendateien).
