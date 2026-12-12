@@ -176,24 +176,47 @@ pub unsafe extern "C" fn openat64(
 /// C `ioctl` (the variadic argument is one pointer-sized word on ARM and x86-64).
 #[no_mangle]
 pub unsafe extern "C" fn ioctl(fd: c_int, req: c_ulong, arg: *mut c_void) -> c_int {
-    if let Some(n) = node(fd) {
-        // SAFETY: the caller passes the structure the request names.
-        let r = unsafe { crate::drm::ioctl(&n, req as u32, arg.cast()) };
-        if trace() {
-            eprintln!("ultar-hal-mali: ioctl fd {fd} req {:#010x} -> {r:?}", req as u32);
-        }
-        return match r {
-            Ok(()) => 0,
-            Err(e) => {
-                set_errno(e);
-                -1
-            }
-        };
+    match on_node(fd, req, arg) {
+        Some(r) => r,
+        None => real!(
+            "ioctl",
+            unsafe extern "C" fn(c_int, c_ulong, *mut c_void) -> c_int
+        )(fd, req, arg),
     }
-    real!(
-        "ioctl",
-        unsafe extern "C" fn(c_int, c_ulong, *mut c_void) -> c_int
-    )(fd, req, arg)
+}
+
+/// # Safety
+/// glibc's `ioctl` for programs built with 64-bit time on 32-bit ARM (`_TIME_BITS=64`, as Ubuntu
+/// and Buildroot build them): libdrm and Mesa call this name.
+#[no_mangle]
+pub unsafe extern "C" fn __ioctl_time64(fd: c_int, req: c_ulong, arg: *mut c_void) -> c_int {
+    match on_node(fd, req, arg) {
+        Some(r) => r,
+        None => real!(
+            "__ioctl_time64",
+            unsafe extern "C" fn(c_int, c_ulong, *mut c_void) -> c_int
+        )(fd, req, arg),
+    }
+}
+
+/// A request on a node: the emulation's answer as `ioctl` gives it; `None` for other descriptors.
+fn on_node(fd: c_int, req: c_ulong, arg: *mut c_void) -> Option<c_int> {
+    let n = node(fd)?;
+    // SAFETY: the caller passes the structure the request names.
+    let r = unsafe { crate::drm::ioctl(&n, req as u32, arg.cast()) };
+    if trace() {
+        eprintln!(
+            "ultar-hal-mali: ioctl fd {fd} req {:#010x} -> {r:?}",
+            req as u32
+        );
+    }
+    Some(match r {
+        Ok(()) => 0,
+        Err(e) => {
+            set_errno(e);
+            -1
+        }
+    })
 }
 
 /// # Safety
@@ -257,6 +280,11 @@ unsafe fn fcntl_with(name: &'static str, fd: c_int, cmd: c_int, arg: c_ulong) ->
             "fcntl64",
             unsafe extern "C" fn(c_int, c_int, c_ulong) -> c_int
         )(fd, cmd, arg)
+    } else if name == "__fcntl_time64" {
+        real!(
+            "__fcntl_time64",
+            unsafe extern "C" fn(c_int, c_int, c_ulong) -> c_int
+        )(fd, cmd, arg)
     } else {
         real!(
             "fcntl",
@@ -274,6 +302,13 @@ unsafe fn fcntl_with(name: &'static str, fd: c_int, cmd: c_int, arg: c_ulong) ->
 #[no_mangle]
 pub unsafe extern "C" fn fcntl(fd: c_int, cmd: c_int, arg: c_ulong) -> c_int {
     fcntl_with("fcntl", fd, cmd, arg)
+}
+
+/// # Safety
+/// glibc's `fcntl` for programs built with 64-bit time on 32-bit ARM.
+#[no_mangle]
+pub unsafe extern "C" fn __fcntl_time64(fd: c_int, cmd: c_int, arg: c_ulong) -> c_int {
+    fcntl_with("__fcntl_time64", fd, cmd, arg)
 }
 
 /// # Safety
