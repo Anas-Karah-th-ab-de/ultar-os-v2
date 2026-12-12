@@ -7,9 +7,57 @@ use crate::emu::{errno, Backend, Errno};
 use crate::uk;
 
 pub const DEVICE: &str = "/dev/mali";
+pub const ION: &str = "/dev/ion";
+
+// ION of the 3.10 kernel (legacy interface, handles).
+const ION_IOC_ALLOC: u32 = 0xc014_4900;
+const ION_IOC_FREE: u32 = 0xc004_4901;
+const ION_IOC_SHARE: u32 = 0xc008_4904;
+const ION_IOC_IMPORT: u32 = 0xc008_4905;
+/// Heaps the RK3128 kernel has: bit 4 the vmalloc heap (scattered pages – the chip has an
+/// MMU), bit 0 the contiguous one as fallback.
+const ION_HEAPS: [u32; 2] = [1 << 4, 1 << 0];
+
+#[repr(C)]
+#[derive(Default)]
+struct IonAlloc {
+    len: usize,
+    align: usize,
+    heap_id_mask: u32,
+    flags: u32,
+    handle: i32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct IonFd {
+    handle: i32,
+    fd: i32,
+}
+
+fn sys_open(path: &str) -> Result<RawFd, Errno> {
+    let path = std::ffi::CString::new(path).expect("no NUL");
+    // SAFETY: plain open(2) through the syscall, so a preloaded `open` is not re-entered.
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_openat,
+            libc::AT_FDCWD,
+            path.as_ptr(),
+            libc::O_RDWR | libc::O_CLOEXEC,
+            0,
+        )
+    };
+    if fd < 0 {
+        Err(errno())
+    } else {
+        Ok(fd as RawFd)
+    }
+}
 
 pub struct Mali {
     fd: RawFd,
+    /// `/dev/ion` (buffers as dma-bufs), if there and not switched off (`ULTAR_MALI_ION=0`).
+    ion: Option<RawFd>,
     cores: u32,
     versions: (u32, u32),
     /// Whether `fd` is ours to close.
@@ -82,8 +130,13 @@ impl Mali {
         let mut gp = uk::CoreVersionGet::default();
         let _ = raw_ioctl(fd, uk::IOC_PP_CORE_VERSION_GET, &mut pp);
         let _ = raw_ioctl(fd, uk::IOC_GP2_CORE_VERSION_GET, &mut gp);
+        let ion = match std::env::var("ULTAR_MALI_ION").as_deref() {
+            Ok("0") => None,
+            _ => sys_open(ION).ok(),
+        };
         Ok(Self {
             fd,
+            ion,
             cores: c.number_of_enabled_cores.max(1),
             versions: (gp.version, pp.version),
             owned,
@@ -97,10 +150,18 @@ impl Mali {
     pub fn total_versions(&self) -> (u32, u32) {
         self.versions
     }
+
+    pub fn has_ion(&self) -> bool {
+        self.ion.is_some()
+    }
 }
 
 impl Drop for Mali {
     fn drop(&mut self) {
+        if let Some(ion) = self.ion {
+            // SAFETY: our own descriptor (its imported handles go with it).
+            unsafe { libc::close(ion) };
+        }
         if self.owned {
             // SAFETY: our own descriptor.
             unsafe { libc::close(self.fd) };
@@ -146,6 +207,49 @@ impl Backend for Mali {
             ..Default::default()
         };
         raw_ioctl(self.fd, uk::IOC_MEM_BIND, &mut b)
+    }
+
+    fn new_dma_buf(&self, size: u32) -> Result<i32, Errno> {
+        let ion = self.ion.ok_or(libc::ENOSYS)?;
+        let mut last = libc::ENOMEM;
+        for heap in ION_HEAPS {
+            let mut a = IonAlloc {
+                len: size as usize,
+                align: 4096,
+                heap_id_mask: heap,
+                ..Default::default()
+            };
+            if let Err(e) = raw_ioctl(ion, ION_IOC_ALLOC, &mut a) {
+                last = e;
+                continue;
+            }
+            let mut s = IonFd {
+                handle: a.handle,
+                fd: -1,
+            };
+            let shared = raw_ioctl(ion, ION_IOC_SHARE, &mut s);
+            // The descriptor keeps the buffer; the handle is not needed any more.
+            let mut h = a.handle;
+            let _ = raw_ioctl(ion, ION_IOC_FREE, &mut h);
+            shared?;
+            return Ok(s.fd);
+        }
+        Err(last)
+    }
+
+    /// ION hands out one handle per buffer and client, whichever descriptor is imported.
+    fn buffer_id(&self, fd: i32) -> Option<u64> {
+        let ion = self.ion?;
+        let mut d = IonFd { handle: 0, fd };
+        raw_ioctl(ion, ION_IOC_IMPORT, &mut d).ok()?;
+        Some(d.handle as u32 as u64)
+    }
+
+    fn forget_buffer(&self, id: u64) {
+        if let Some(ion) = self.ion {
+            let mut h = id as i32;
+            let _ = raw_ioctl(ion, ION_IOC_FREE, &mut h);
+        }
     }
 
     fn unbind(&self, va: u32) -> Result<(), Errno> {

@@ -271,3 +271,65 @@ pub unsafe extern "C" fn fcntl(fd: c_int, cmd: c_int, arg: c_ulong) -> c_int {
 pub unsafe extern "C" fn fcntl64(fd: c_int, cmd: c_int, arg: c_ulong) -> c_int {
     fcntl_with("fcntl64", fd, cmd, arg)
 }
+
+/// A map of a buffer through the node: dma-buf buffers are mapped through their own
+/// descriptor (the vendor driver does not map memory bound from a dma-buf); the vendor's own
+/// allocations go to the node as they are.
+fn redirect(fd: c_int, off: i64) -> Option<c_int> {
+    let n = node(fd)?;
+    let off = u64::try_from(off).ok()?;
+    n.map_target(off).map(|(dma, _)| dma)
+}
+
+/// # Safety
+/// C `mmap`.
+#[no_mangle]
+#[allow(clippy::useless_conversion)] // off_t is 32 bits on ARMv7
+pub unsafe extern "C" fn mmap(
+    addr: *mut c_void,
+    len: usize,
+    prot: c_int,
+    flags: c_int,
+    fd: c_int,
+    off: libc::off_t,
+) -> *mut c_void {
+    let m = real!(
+        "mmap64",
+        unsafe extern "C" fn(*mut c_void, usize, c_int, c_int, c_int, i64) -> *mut c_void
+    );
+    match redirect(fd, i64::from(off) & 0xffff_ffff) {
+        Some(dma) => m(addr, len, prot, flags, dma, 0),
+        None => real!(
+            "mmap",
+            unsafe extern "C" fn(
+                *mut c_void,
+                usize,
+                c_int,
+                c_int,
+                c_int,
+                libc::off_t,
+            ) -> *mut c_void
+        )(addr, len, prot, flags, fd, off),
+    }
+}
+
+/// # Safety
+/// C `mmap64`.
+#[no_mangle]
+pub unsafe extern "C" fn mmap64(
+    addr: *mut c_void,
+    len: usize,
+    prot: c_int,
+    flags: c_int,
+    fd: c_int,
+    off: i64,
+) -> *mut c_void {
+    let m = real!(
+        "mmap64",
+        unsafe extern "C" fn(*mut c_void, usize, c_int, c_int, c_int, i64) -> *mut c_void
+    );
+    match redirect(fd, off) {
+        Some(dma) => m(addr, len, prot, flags, dma, 0),
+        None => m(addr, len, prot, flags, fd, off),
+    }
+}

@@ -20,6 +20,16 @@ pub trait Backend: Send + Sync + 'static {
     fn alloc(&self, va: u32, size: u32) -> Result<(), Errno>;
     fn free(&self, va: u32) -> Result<(), Errno>;
     fn bind_dma_buf(&self, va: u32, size: u32, fd: i32) -> Result<(), Errno>;
+    /// A new dma-buf of `size` bytes from the system allocator (ION on the RK3128).
+    fn new_dma_buf(&self, _size: u32) -> Result<i32, Errno> {
+        Err(libc::ENOSYS)
+    }
+    /// An identity of the buffer behind `fd` that is the same for every descriptor of it;
+    /// holds a reference until [`Backend::forget_buffer`].
+    fn buffer_id(&self, _fd: i32) -> Option<u64> {
+        None
+    }
+    fn forget_buffer(&self, _id: u64) {}
     fn unbind(&self, va: u32) -> Result<(), Errno>;
     /// Starts the job; returns the point the job got on the GP timeline.
     fn start_gp(&self, job: uk::GpStartJob) -> Result<u32, Errno>;
@@ -43,10 +53,18 @@ struct JobRef {
 struct Bo {
     va: u32,
     size: u32,
-    /// Imported dma-buf: our duplicate of its descriptor and its inode.
-    dma_buf: Option<(i32, u64)>,
+    /// The buffer as dma-buf (made by us or imported).
+    dma_buf: Option<DmaBuf>,
     writer: Option<JobRef>,
     readers: Vec<JobRef>,
+}
+
+#[derive(Debug)]
+struct DmaBuf {
+    /// Our own descriptor of it.
+    fd: i32,
+    /// The backend's identity of an imported buffer (see `Backend::buffer_id`).
+    id: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,32 +173,59 @@ impl<B: Backend> Emulator<B> {
 
     // ---- buffer objects ----
 
+    /// A new buffer. Preferably a dma-buf of the system allocator bound into the chip's address
+    /// space: such a buffer can be shared (scanout, other processes) and mapped by the CPU
+    /// through its own descriptor. Without one, the vendor allocator's private memory.
     pub fn gem_create(&self, size: u32, _flags: u32) -> Result<u32, Errno> {
         let size = page_align(size).filter(|s| *s > 0).ok_or(libc::EINVAL)?;
         let mut s = self.st();
         let va = s.vas.alloc(size).ok_or(libc::ENOMEM)?;
-        if let Err(e) = self.backend.alloc(va, size) {
-            s.vas.release(va, size);
-            return Err(e);
-        }
+        let dma_buf = match self.backend.new_dma_buf(size) {
+            Ok(fd) => match self.backend.bind_dma_buf(va, size, fd) {
+                Ok(()) => Some(DmaBuf { fd, id: None }),
+                Err(e) => {
+                    // SAFETY: our own new descriptor.
+                    unsafe { libc::close(fd) };
+                    s.vas.release(va, size);
+                    return Err(e);
+                }
+            },
+            Err(_) => {
+                if let Err(e) = self.backend.alloc(va, size) {
+                    s.vas.release(va, size);
+                    return Err(e);
+                }
+                None
+            }
+        };
         Ok(insert_bo(
             &mut s,
             Bo {
                 va,
                 size,
-                dma_buf: None,
+                dma_buf,
                 writer: None,
                 readers: Vec::new(),
             },
         ))
     }
 
-    /// GPU address and CPU map offset (the address itself: the vendor driver maps an
-    /// allocation when `mmap` is called on its address).
+    /// GPU address and CPU map offset. The offset is the address: the vendor driver maps its
+    /// own allocations at it, and the interposer sends maps of dma-buf buffers to their
+    /// descriptor ([`Self::map_target`]).
     pub fn gem_info(&self, handle: u32) -> Result<(u32, u64), Errno> {
         let s = self.st();
         let bo = s.bos.get(&handle).ok_or(libc::ENOENT)?;
         Ok((bo.va, u64::from(bo.va)))
+    }
+
+    /// For a CPU map at `offset`: the dma-buf descriptor of the buffer there, if it has one.
+    pub fn map_target(&self, offset: u64) -> Option<(i32, u32)> {
+        let s = self.st();
+        s.bos
+            .values()
+            .find(|b| u64::from(b.va) == offset)
+            .and_then(|b| b.dma_buf.as_ref().map(|d| (d.fd, b.size)))
     }
 
     pub fn gem_close(&self, handle: u32) -> Result<(), Errno> {
@@ -190,10 +235,13 @@ impl<B: Backend> Emulator<B> {
         let mut s = self.st();
         let bo = s.bos.remove(&handle).ok_or(libc::ENOENT)?;
         let r = match bo.dma_buf {
-            Some((fd, ino)) => {
-                s.imported.remove(&ino);
-                // SAFETY: our own duplicate.
-                unsafe { libc::close(fd) };
+            Some(d) => {
+                if let Some(id) = d.id {
+                    s.imported.remove(&id);
+                    self.backend.forget_buffer(id);
+                }
+                // SAFETY: our own descriptor.
+                unsafe { libc::close(d.fd) };
                 self.backend.unbind(bo.va)
             }
             None => self.backend.free(bo.va),
@@ -203,24 +251,26 @@ impl<B: Backend> Emulator<B> {
     }
 
     /// Imports a dma-buf (video frame, scanout buffer). The same buffer imported twice gets the
-    /// same handle, as DRM does.
+    /// same handle, as DRM does, where the backend can tell buffers apart (the 3.10 kernel gives
+    /// every dma-buf the same inode, so the inode cannot).
+    #[allow(clippy::useless_conversion)] // off_t is 32 bits on ARMv7
     pub fn prime_fd_to_handle(&self, fd: i32) -> Result<u32, Errno> {
-        // SAFETY: fstat/lseek on a caller's descriptor.
-        let (ino, size) = unsafe {
-            let mut st: libc::stat = std::mem::zeroed();
-            if libc::fstat(fd, &mut st) != 0 {
-                return Err(errno());
-            }
+        // SAFETY: lseek on a caller's descriptor.
+        let size = unsafe {
             let end = libc::lseek(fd, 0, libc::SEEK_END);
             libc::lseek(fd, 0, libc::SEEK_SET);
-            if end <= 0 || (end as i64) > i64::from(u32::MAX) {
+            if end <= 0 || i64::from(end) > i64::from(u32::MAX) {
                 return Err(libc::EINVAL);
             }
-            (st.st_ino as u64, end as u32)
+            end as u32
         };
+        let id = self.backend.buffer_id(fd);
         let mut s = self.st();
-        if let Some(h) = s.imported.get(&ino) {
-            return Ok(*h);
+        if let Some(h) = id.and_then(|id| s.imported.get(&id).copied()) {
+            if let Some(id) = id {
+                self.backend.forget_buffer(id);
+            }
+            return Ok(h);
         }
         let size = page_align(size).ok_or(libc::EINVAL)?;
         let va = s.vas.alloc(size).ok_or(libc::ENOMEM)?;
@@ -228,30 +278,32 @@ impl<B: Backend> Emulator<B> {
             s.vas.release(va, size);
             return Err(e);
         }
-        // SAFETY: duplicate so the buffer can be exported again.
+        // SAFETY: our own duplicate, so the buffer outlives the caller's descriptor.
         let own = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
         let h = insert_bo(
             &mut s,
             Bo {
                 va,
                 size,
-                dma_buf: Some((own, ino)),
+                dma_buf: Some(DmaBuf { fd: own, id }),
                 writer: None,
                 readers: Vec::new(),
             },
         );
-        s.imported.insert(ino, h);
+        if let Some(id) = id {
+            s.imported.insert(id, h);
+        }
         Ok(h)
     }
 
-    /// Exports a buffer as dma-buf: possible for imported buffers; buffers of the vendor
-    /// allocator have no dma-buf (ENOSYS: Mesa then keeps them private).
+    /// Exports a buffer as dma-buf: every buffer that is one (all of them when the system
+    /// allocator is there); private vendor memory cannot be shared (ENOSYS).
     pub fn prime_handle_to_fd(&self, handle: u32) -> Result<i32, Errno> {
         let s = self.st();
         let bo = s.bos.get(&handle).ok_or(libc::ENOENT)?;
-        match bo.dma_buf {
+        match &bo.dma_buf {
             // SAFETY: duplicating our own descriptor.
-            Some((fd, _)) => match unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) } {
+            Some(d) => match unsafe { libc::fcntl(d.fd, libc::F_DUPFD_CLOEXEC, 3) } {
                 -1 => Err(errno()),
                 n => Ok(n),
             },
@@ -561,6 +613,8 @@ pub(crate) mod tests {
         events: Mutex<VecDeque<uk::WaitForNotification>>,
         cv: Condvar,
         points: Mutex<[u32; 3]>,
+        /// Buffers as dma-bufs (memfd stands in for ION).
+        pub dma: std::sync::atomic::AtomicBool,
     }
 
     impl Fake {
@@ -606,6 +660,24 @@ pub(crate) mod tests {
         fn unbind(&self, va: u32) -> Result<(), Errno> {
             self.log.lock().unwrap().push(format!("unbind {va:#x}"));
             Ok(())
+        }
+        fn new_dma_buf(&self, size: u32) -> Result<i32, Errno> {
+            if !self.dma.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(libc::ENOSYS);
+            }
+            // SAFETY: a new anonymous file of the size.
+            unsafe {
+                let fd = libc::memfd_create(c"bo".as_ptr(), libc::MFD_CLOEXEC);
+                libc::ftruncate(fd, libc::off_t::from(size as i32));
+                Ok(fd)
+            }
+        }
+        fn buffer_id(&self, fd: i32) -> Option<u64> {
+            // SAFETY: fstat on a valid descriptor.
+            unsafe {
+                let mut st: libc::stat = std::mem::zeroed();
+                (libc::fstat(fd, &mut st) == 0).then_some(st.st_ino as u64)
+            }
         }
         fn start_gp(&self, job: uk::GpStartJob) -> Result<u32, Errno> {
             self.gp.lock().unwrap().push(job);
@@ -823,6 +895,30 @@ pub(crate) mod tests {
         e.wait_bo(bo, false, now_ns() + 2_000_000_000).unwrap();
         assert!(f.log.lock().unwrap().contains(&"abort 77".to_string()));
         assert_eq!(e.failed_jobs(), 1);
+    }
+
+    #[test]
+    fn dma_buf_buffers_map_through_their_descriptor_and_export() {
+        let (f, e) = emu();
+        f.dma.store(true, std::sync::atomic::Ordering::Relaxed);
+        let a = e.gem_create(5000, 0).unwrap();
+        let (va, off) = e.gem_info(a).unwrap();
+        let (fd, size) = e.map_target(off).unwrap();
+        assert!(fd >= 0);
+        assert_eq!(size, 8192);
+        assert_eq!(e.map_target(off + 4096), None);
+        let exported = e.prime_handle_to_fd(a).unwrap();
+        // Importing a buffer twice gives one handle.
+        let b = e.prime_fd_to_handle(exported).unwrap();
+        assert_ne!(a, b, "our own buffers are not registered as imports");
+        assert_eq!(e.prime_fd_to_handle(exported).unwrap(), b);
+        unsafe { libc::close(exported) };
+        e.gem_close(b).unwrap();
+        e.gem_close(a).unwrap();
+        let log = f.log.lock().unwrap().clone();
+        assert_eq!(log[0], format!("bind {va:#x} 8192"));
+        assert!(log.contains(&format!("unbind {va:#x}")));
+        assert!(!log.iter().any(|l| l.starts_with("alloc")));
     }
 
     #[test]

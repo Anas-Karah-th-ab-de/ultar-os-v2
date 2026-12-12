@@ -71,6 +71,7 @@ fn main() {
 
     match Mali::open() {
         Ok(m) => {
+            let ion = m.has_ion();
             let e = Emulator::new(m);
             let cores = e.get_param(lima::PARAM_NUM_PP);
             let bo = e.gem_create(1 << 20, 0);
@@ -78,9 +79,58 @@ fn main() {
             all &= step(
                 "emulation: 1 MiB buffer",
                 info.is_ok(),
-                format!("cores {cores:?}, {info:x?}"),
+                format!("ion {ion}, cores {cores:?}, {info:x?}"),
             );
-            if let Ok(h) = bo {
+            if let (Ok(h), Ok((_, off))) = (bo, info) {
+                if let Some((fd, size)) = e.map_target(off) {
+                    // SAFETY: mapping the buffer's dma-buf.
+                    let p = unsafe {
+                        libc::mmap(
+                            std::ptr::null_mut(),
+                            size as usize,
+                            libc::PROT_READ | libc::PROT_WRITE,
+                            libc::MAP_SHARED,
+                            fd,
+                            0,
+                        )
+                    };
+                    let ok = p != libc::MAP_FAILED;
+                    if ok {
+                        // SAFETY: the mapping is `size` bytes.
+                        let s = unsafe {
+                            std::slice::from_raw_parts_mut(p.cast::<u32>(), size as usize / 4)
+                        };
+                        s.iter_mut().enumerate().for_each(|(i, w)| *w = i as u32);
+                        all &= step(
+                            "emulation: map dma-buf buffer",
+                            s[1000] == 1000,
+                            format!("{p:?}"),
+                        );
+                        // SAFETY: our mapping.
+                        unsafe { libc::munmap(p, size as usize) };
+                    } else {
+                        all &= step(
+                            "emulation: map dma-buf buffer",
+                            false,
+                            std::io::Error::last_os_error().to_string(),
+                        );
+                    }
+                    let out = e.prime_handle_to_fd(h);
+                    let back = out.and_then(|fd| e.prime_fd_to_handle(fd));
+                    let again = out.and_then(|fd| e.prime_fd_to_handle(fd));
+                    all &= step(
+                        "emulation: export, import twice",
+                        back.is_ok() && back == again,
+                        format!("{out:?} {back:?} {again:?}"),
+                    );
+                    if let Ok(b) = back {
+                        let _ = e.gem_close(b);
+                    }
+                    if let Ok(fd) = out {
+                        // SAFETY: the exported descriptor is ours.
+                        unsafe { libc::close(fd) };
+                    }
+                }
                 all &= step(
                     "emulation: close buffer",
                     e.gem_close(h).is_ok(),
