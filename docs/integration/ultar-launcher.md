@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the folder of a received file; the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-11 · checked against `main` 871a2c57 (revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -186,7 +186,18 @@ no longer verifies refuses every installation and start (`launcher.error.revocat
 already running are not stopped. Evidence: Linux, 2026-12-08 – `tests/review_attacks.rs`
 `a_revoked_store_key_neither_installs_nor_starts` (a list signed with the store key is ignored; after the signed
 list: store package refused, store app does not start, system app starts; an older list does not bring the key
-back).
+back). Evidence: QEMU (Ultar kernel, TCG on the build container), 2026-12-11 – `tools/kern-test/apps-e2e.sh`
+with `APPS_ONLY=terminal`, check `examples/appstest/widerruf.rs` of the driver `examples/appstest.rs` before the apps run: a second system key
+signs the probe `widerruf-alt` (installed); a list `ultar-revoked 1`, serial 1, revoking that key and signed with
+the run's system key (`ultar_pkg::revoke::list_body` / `sign_list_hex`) is put where the Store publishes it;
+then the package `widerruf-neu` of the revoked key is refused (`ERROR_PACKAGE_REFUSED`, not recorded), the same
+manifest signed with the system key installs, the launcher's `<state_dir>/revoked.list` verifies with serial 1
+and the key, and `launcher.start` of `widerruf-alt` is refused with nothing running; the terminal (system key)
+then starts with the list in force: `APPTEST: WIDERRUF OK installation-verweigert widerruf-neu start-verweigert
+widerruf-alt liste-uebernommen serial=1 …`, `APPS: ALLES OK (1 apps: terminal)`. The bus carries only the code
+4 for every package refusal; the controls around each call (same key accepted before the list, same manifest
+accepted with the other key) are what tie the refusal to the revocation. Not run on the device; a store key
+(`app.standard`) is revoked only in the Linux test.
 
 ### Size of an app and room on the device
 
@@ -575,7 +586,9 @@ Tests in the tree (not run again on 2026-12-05):
   apps' own services (settingsd, volumed, mediad, camerad, screend, calld …) – the windows show their
   "service not running"/empty states; the shell's tile click itself (the gate `tools/vm/vmware-input-e2e.sh`
   clicks five of the apps and, since 2026-12-10 in its run `usb`, opens the other ten from the start surface's
-  search – `vmware.md`, OFFEN-PLAN 11.18; green in CI since 2026-12-11, run 48672240331).
+  search – `vmware.md`, OFFEN-PLAN 11.18; green in CI since 2026-12-11, run 48672240331). Since 2026-12-11 the
+  driver first checks the revoked keys (section "Revoked keys"; `APPTEST: WIDERRUF OK …`, required by the
+  script).
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
   parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives

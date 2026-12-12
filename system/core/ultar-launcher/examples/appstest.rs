@@ -17,6 +17,11 @@
 //!    `APPTEST: LAEUFT <id> pid=<pid> nach <s> s` (else `APPTEST: LAEUFT-NICHT <id> …` with the
 //!    app's last output lines), then `launcher.stop` and `APPTEST: GESTOPPT <id>`.
 //!
+//! Before the apps run, the revoked keys (B-06) on this kernel, as production reads them
+//! (`appstest/widerruf.rs`): a package of a key on the signed list the Store published is refused at
+//! installation, an installed app of that key is refused at start; the apps of the system key
+//! then run with that list in force. `APPTEST: WIDERRUF OK …` or `APPTEST: FEHLER widerruf …`.
+//!
 //! An instance that ends on its own while the host looks is reported at once
 //! (`APPTEST: BEENDET <id> <exit>`). Last line `APPTEST: ALLES OK` (every app ran until it was
 //! stopped) or `APPTEST: FEHLER <what>`.
@@ -28,6 +33,9 @@
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
 //! run where a bus already lives there.
+
+#[path = "appstest/widerruf.rs"]
+mod widerruf;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -221,8 +229,8 @@ impl Run {
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
-/// installs the packages over the bus.
-fn install_all(run: &Run, admin: &Client, ids: &[String]) -> Result<(), String> {
+/// installs the packages over the bus; answers the key's private half.
+fn install_all(run: &Run, admin: &Client, ids: &[String]) -> Result<String, String> {
     let (secret, public) = ultar_pkg::keygen();
     std::fs::write(run.at("etc/trusted-keys/system").join(SYSTEM_KEY), public)
         .map_err(|e| format!("key {e}"))?;
@@ -254,7 +262,7 @@ fn install_all(run: &Run, admin: &Client, ids: &[String]) -> Result<(), String> 
             reply.app, reply.uid, reply.profile
         );
     }
-    Ok(())
+    Ok(secret)
 }
 
 /// Waits until every service of the run is up, each as its user, and the launcher answers.
@@ -504,7 +512,10 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
-            install_all(run, &admin, &ids)?;
+            let system = install_all(run, &admin, &ids)?;
+            let revoked = widerruf::check(run, &admin, &ids[0], &system)
+                .map_err(|e| format!("widerruf {e}"))?;
+            println!("APPTEST: WIDERRUF OK {revoked}");
             println!("APPTEST: BEREIT {} apps", ids.len());
             let mut failed = Vec::new();
             for id in &ids {
