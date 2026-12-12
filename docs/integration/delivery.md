@@ -32,7 +32,8 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 | Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`) |
 | Release index, publishing to the release repo | `tools/release/gh-deliver.py` (`unpack`, `index`, `current`, `publish`) |
 | Signer for `ext:<name>` keys | `tools/release/secret-signer.sh` (the environment's secrets as files of the step; only the seven online keys), `kms-signer.sh` (option: AWS KMS), `test-signer.sh` (throw-away keys) |
-| Key ceremony of the owner | `tools/release/key-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`); for KMS `kms-ceremony.sh` |
+| Key ceremony of the owner | `tools/release/key-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`, `all`); for KMS `kms-ceremony.sh` |
+| Key setup in GitHub | `.github/workflows/key-setup.yml` (`key-ceremony.sh all` with the environment's secrets, pushes `lieferung/schluessel-<run>`) |
 | Public halves used by `deliver.sh` | `tools/release/keys/` (written by `key-ceremony.sh files`) |
 | Authenticode signing without OpenSSL engines | `tools/ultar-sb-sign/` (PE/COFF digest, PKCS#7, X.509, Rust) |
 | Signer protocol shared by all tools | `system/core/ultar-signer/` |
@@ -98,6 +99,13 @@ the store and system keys and **adds** the new update key as a second line; `key
 the bundle (`ULTAR_UPDATE_ROTATIONS`), so devices in the field take the new key with their next update. Order as in
 `server/ultar-signd/SIGNING.md` §4.
 
+**Without tools on the owner's computer:** the workflow "Key setup" (`key-setup.yml`, `main` only, environment
+`ultar-release`) runs `key-ceremony.sh all` with the secrets and pushes the public files to a branch for a pull
+request. It needs one more secret, `ULTAR_OLD_UPDATE_KEY` (content of the release server's `update.secret`): that key
+is today's root of the start chain (`boot-root.ed25519`), so it certifies the start subkeys and signs the rotation,
+and installed devices take both. The offline root (SECURITY-AUDIT B-01) stays a later step; after the move the
+release server's `update.secret` can go (2.21).
+
 ## Behaviour and limits
 
 * **Run:** Actions → "Delivery" → "Run workflow" on `main` (kind, apps or runtime, edition, channel, notes ar/en/de).
@@ -136,6 +144,8 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   `secret-signer.sh` (the default now): `ALLES OK`; `test-deliver.sh` checks `secret-signer.sh` against the same keys
   (same public key, signature verifies with openssl, root key, wrong key type, 33-byte digest and missing key
   refused): `ALLES OK`; `key-ceremony.sh keys` (refuses a second run) and `files` with a throw-away root.
+  `key-ceremony.sh all` with throw-away keys and the built programs (as `key-setup.yml` calls it): files, anchors,
+  `update-rotation-1.uuk` written (2026-12-12, **Linux**); actionlint on `key-setup.yml`.
 * `tools/release/test-authenticode.sh`: `ALLES OK (29 checks)` – `ultar-sb-sign` with an `ext:` key gives the same Authenticode digest as `sbsign` (`osslsigncode` reads both) and verifies with `sbverify`.
 * `cargo test` of `ultar-signer`, `ultar-sb-sign`, `ultar-update`, `ultar-secure`, `ultar-verity` (`werkzeug`),
   `server/ultar-signd`; clippy `-D warnings`; `ultar-check all`; actionlint on `deliver.yml` and `ci.yml`.
@@ -159,6 +169,7 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-12: workflow "Key setup" – the owner's local steps (`files`, `anchors`, `rotation`) run in GitHub.
 * 2026-12-12: `install-delivery.sh` replaces older exact locations of the same paths (first run on the VPS refused).
 * 2026-12-12: keys as secrets of the environment `ultar-release` by default (`secret-signer.sh`,
   `key-ceremony.sh`); AWS KMS only as an option – the owner's AWS account (free plan) may not create KMS keys.

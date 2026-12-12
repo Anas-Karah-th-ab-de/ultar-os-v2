@@ -16,6 +16,9 @@
 #       as in kms-ceremony.sh (certificates of the start subkeys by the OFFLINE root, db certificate,
 #       ultar-allowed-signers, public keys into tools/release/keys; device anchors; rotation document of the update
 #       key), with the keys of <dir> through tools/release/secret-signer.sh.
+#   key-ceremony.sh all <dir> <root.secret> <old-update.secret> <from> <until> <serial>
+#       files, anchors and rotation in one go – what the workflow "Key setup" (.github/workflows/key-setup.yml)
+#       runs in GitHub with the secrets of ultar-release; the owner needs no tools on his own computer.
 #
 # The roots stay offline as before: the start-chain root (system/core/ultar-secure/keys/boot-root.ed25519 holds its
 # public half) and Secure Boot's PK and KEK (tools/secureboot/sb.sh keys).
@@ -49,5 +52,13 @@ files)
     exec bash "$REPO/tools/release/kms-ceremony.sh" files "$@" ;;
 anchors|rotation)
   exec bash "$REPO/tools/release/kms-ceremony.sh" "$@" ;;
-*) sed -n '4,19p' "$0" >&2; exit 2 ;;
+all)
+  D=${2:?key directory}; ROOT=${3:?root secret}; OLD=${4:?old update key}
+  FROM=${5:?from version}; UNTIL=${6:?until version}; SERIAL=${7:?serial}
+  bash "$0" files "$D" "$ROOT" "$FROM" "$UNTIL" || fail files
+  bash "$0" anchors || fail anchors
+  ULTAR_SIGNER=$REPO/tools/release/secret-signer.sh ULTAR_KEY_DIR=$(realpath "$D") \
+    bash "$0" rotation "$OLD" "$SERIAL" || fail rotation
+  echo "KEY-CEREMONY: OK (all: tools/release/keys, rootfs/etc/ultar)" ;;
+*) sed -n '4,23p' "$0" >&2; exit 2 ;;
 esac

@@ -1,0 +1,93 @@
+# Key setup, once, entirely in GitHub (docs/integration/delivery.md, "Setting up"): from the secrets ULTAR_KEY_* of
+# the environment ultar-release it writes the public files of the delivery keys – public keys, Secure Boot db
+# certificate, ultar-allowed-signers, device anchors, the certificates of the start subkeys and the rotation document
+# of the update key – and pushes them to a new branch `lieferung/schluessel-<run>`; a pull request takes them to main.
+#
+# The start subkeys are certified and the rotation is signed by the CURRENT update key (secret ULTAR_OLD_UPDATE_KEY:
+# the content of /var/lib/ultar-sign/update/update.secret on the release server). It is today's root of the start
+# chain (system/core/ultar-secure/keys/boot-root.ed25519), so installed devices take the new keys. Replacing that
+# root by an offline one (SECURITY-AUDIT B-01) stays a later step of its own.
+#
+# Start: Actions -> "Key setup" -> "Run workflow" on main; the owner approves the environment.
+name: Key setup
+on:
+  workflow_dispatch:
+    inputs:
+      boot_from:
+        description: "Start subkeys valid from release number (rollback_index)"
+        default: "9005"
+      boot_until:
+        description: "... until release number"
+        default: "9999"
+      serial:
+        description: "Serial of the update-key rotation document"
+        default: "1"
+permissions:
+  contents: read
+concurrency:
+  group: ultar-delivery
+  cancel-in-progress: false
+jobs:
+  setup:
+    name: Public key files (environment ultar-release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ultar-release
+    permissions:
+      contents: write   # push of the branch lieferung/schluessel-<run>, nothing else
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::key setup runs from main only"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
+            openssl openssh-client python3
+      - name: Programs from this commit
+        run: PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/release/deliver.sh tools "$RUNNER_TEMP/tools"
+      - name: Files from the keys
+        env:
+          ULTAR_KEY_STORE: ${{ secrets.ULTAR_KEY_STORE }}
+          ULTAR_KEY_SYSTEM: ${{ secrets.ULTAR_KEY_SYSTEM }}
+          ULTAR_KEY_OS: ${{ secrets.ULTAR_KEY_OS }}
+          ULTAR_KEY_UPDATE: ${{ secrets.ULTAR_KEY_UPDATE }}
+          ULTAR_KEY_BOOT_KERNEL: ${{ secrets.ULTAR_KEY_BOOT_KERNEL }}
+          ULTAR_KEY_BOOT_RESCUE: ${{ secrets.ULTAR_KEY_BOOT_RESCUE }}
+          ULTAR_KEY_SB_DB: ${{ secrets.ULTAR_KEY_SB_DB }}
+          ULTAR_OLD_UPDATE_KEY: ${{ secrets.ULTAR_OLD_UPDATE_KEY }}
+          FROM: ${{ inputs.boot_from }}
+          UNTIL: ${{ inputs.boot_until }}
+          SERIAL: ${{ inputs.serial }}
+        run: |
+          set -euo pipefail
+          [[ $FROM =~ ^[0-9]+$ && $UNTIL =~ ^[0-9]+$ && $SERIAL =~ ^[1-9][0-9]*$ ]] || { echo "::error::inputs"; exit 1; }
+          KD=$RUNNER_TEMP/keys
+          trap 'rm -rf "$KD"' EXIT
+          (umask 077; mkdir "$KD"
+           for n in store system os update boot-kernel boot-rescue sb-db; do
+             v=ULTAR_KEY_$(printf '%s' "$n" | tr 'a-z-' 'A-Z_')
+             [ -n "${!v}" ] || { echo "::error::secret $v is not set in the environment ultar-release"; exit 1; }
+             printf '%s\n' "${!v}" >"$KD/$n.pem"
+           done
+           [ -n "$ULTAR_OLD_UPDATE_KEY" ] || { echo "::error::secret ULTAR_OLD_UPDATE_KEY is not set (content of update.secret)"; exit 1; }
+           printf '%s\n' "$ULTAR_OLD_UPDATE_KEY" >"$KD/old-update.secret")
+          unset ULTAR_KEY_STORE ULTAR_KEY_SYSTEM ULTAR_KEY_OS ULTAR_KEY_UPDATE ULTAR_KEY_BOOT_KERNEL ULTAR_KEY_BOOT_RESCUE \
+            ULTAR_KEY_SB_DB ULTAR_OLD_UPDATE_KEY
+          T=$RUNNER_TEMP/tools
+          export UVERITY_MK=$T/uverity-mk ULTAR_SB_SIGN=$T/ultar-sb-sign ULTAR_SIGND=$T/ultar-signd UUPDATE_SIGN=$T/uupdate-sign
+          bash tools/release/key-ceremony.sh all "$KD" "$KD/old-update.secret" "$KD/old-update.secret" \
+            "$FROM" "$UNTIL" "$SERIAL"
+          rm -rf "$KD"
+          ! git status --porcelain | grep -E '\.(pem|secret)$' || { echo "::error::a secret file would be committed"; exit 1; }
+      - name: Branch for the pull request
+        run: |
+          set -euo pipefail
+          B=lieferung/schluessel-$GITHUB_RUN_ID
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$B"
+          git add tools/release/keys rootfs/etc/ultar
+          git commit -q -m "Lieferung: öffentliche Schlüsseldateien (Key setup, Lauf $GITHUB_RUN_ID)"
+          git show --stat HEAD | tail -n 20
+          git push -q origin "$B"
+          echo "::notice::branch $B pushed – open a pull request into main"
