@@ -5,7 +5,7 @@
 #
 #   tools/release/tvbox-mesa.sh <mesa-25.2.8.tar.xz> <out.tgz>
 #
-# Needs: arm-linux-gnueabihf-gcc/g++, meson >= 1.4, ninja, python3-mako/yaml/packaging, bison, flex, glslang-tools,
+# Needs: arm-linux-gnueabihf-gcc/g++, patchelf, meson >= 1.4, ninja, python3-mako/yaml/packaging, bison, flex, glslang-tools,
 # and libdrm-dev:armhf (multiarch). The archive holds libEGL, libGLESv2, libgbm, libgallium, gbm/dri_gbm.so and
 # libdrm.so.2, stripped.
 set -euo pipefail
@@ -37,6 +37,9 @@ ninja -C build >/dev/null
 DESTDIR="$w/inst" ninja -C build install >/dev/null
 cd "$w/inst/usr/lib"
 arm-linux-gnueabihf-strip libgallium-*.so libEGL.so.1.0.0 libGLESv2.so.2.0.0 libgbm.so.1.0.0 gbm/dri_gbm.so
+# each library finds the others beside it (WebKit loads libEGL by name from the bundle's lib/)
+for f in libEGL.so.1.0.0 libGLESv2.so.2.0.0 libgbm.so.1.0.0 libgallium-*.so; do patchelf --set-rpath '$ORIGIN' "$f"; done
+patchelf --set-rpath '$ORIGIN/..' gbm/dri_gbm.so
 cp -L /usr/lib/arm-linux-gnueabihf/libdrm.so.2 .
 tar czf "$out" .
 echo "$out: $(du -h "$out" | cut -f1)"
