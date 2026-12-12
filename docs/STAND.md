@@ -247,7 +247,10 @@ E610: Erkennung, interne Schleife, MSI-X.
   Tracking-Schutz (EasyList/EasyPrivacy, von der CI für ARMv7 fertig übersetzt, die Engine lädt ihn nur) und so,
   dass bei Speichermangel zuerst die Engine endet. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
-  (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
+  (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht. Eigener Treiber für den Mali-400
+  (`system/hal/ultar-hal-mali`, 12.12.): Lima-Schnittstelle über dem Herstellertreiber, damit Mesa lima auf dem
+  Kernel 3.10 läuft; am Gerät belegt bis Speicher und ION-dma-buf, Aufträge an den Chip unbelegt
+  (`integration/mali-utgard.md`).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
 

@@ -1,0 +1,71 @@
+# Eigener Treiber für den Mali-400 der TV-Box (`system/hal/ultar-hal-mali`)
+
+Stand: 12.12.2026 · geprüft gegen Zweig `tv-box` 1364197 (wird nicht nach `main` geführt) · Beleg: Linux x86_64 (15 Tests der Emulation gegen einen Ersatz des Chips), auf der Box (Kernel 3.10.104, Mali-400 MP2, `ultar-mali-probe` am 12.12.: Handschlag API 900, Speicher anlegen, abbilden, schreiben, lesen, freigeben; Puffer als ION-dma-buf gebunden, abgebildet, ausgeführt und zweimal eingeführt; Ereignis-Thread endet); Mesa lima darauf und Aufträge an den Chip unbelegt
+
+## Zweck
+
+Die Box (`tv-box-rk3128.md`) hat einen Mali-400 MP2 (2 Fragment-Kerne, GP 0x0b070101, PP 0xcd070101, 297 MHz).
+Ihr Kernel 3.10 trägt nur den Herstellertreiber (Utgard r7p0, Gerät `/dev/mali`, UK-API 900) – kein DRM, kein
+lima. Die passenden ARM-Bibliotheken (`libmali-utgard-400-r7p0`) sind für diese Box unbrauchbar: die fbdev-Bauten
+von radxa und Rockchip stürzen in `_egl_get_display` ab (sie suchen ein Symbol, das sie nicht ausführen), die Bauten
+von tsukumijima/libmali-rockchip verlangen DRM (geprüft am 12.12.). Mesa hat mit **lima** einen freien Treiber für
+genau diesen Chip – OpenGL ES 2 samt Shader-Übersetzern –, der aber die Lima-DRM-Schnittstelle des neuen Kernels
+erwartet.
+
+Diese Crate schließt die Lücke im Nutzerraum: sie spricht die Schnittstelle des Herstellertreibers und bietet darauf
+die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der Box.
+
+## Aufbau
+
+| Teil | Ort | Aufgabe |
+|---|---|---|
+| Herstellerschnittstelle | `src/uk.rs` | Strukturen und Anfrage-Nummern der UK-API 900, aus den Kopfdateien des Rockchip-Kernels 4.4 (`drivers/gpu/arm/mali400/mali/include/linux/mali/`) mit dem ARMv7-Compiler ausgemessen; Größen und Lagen zur Übersetzungszeit geprüft |
+| Lima-Schnittstelle | `src/lima.rs` | die DRM-Anfragen, die Mesa lima und libdrm senden (`lima_drm.h`, `drm.h`) |
+| Adressraum | `src/vaspace.rs` | Grafikadressen je Sitzung, seitenweise, 0x1000_0000–0x7000_0000 (bleibt als 32-Bit-`mmap`-Versatz positiv) |
+| Übersetzung | `src/translate.rs` | Lima-Rahmen in Herstelleraufträge: GP 6 Register 1:1; PP 23 Register, die Adressen von Kern 0 im Rahmen (`FRAME` 0x00, `STACK` 0x0c), die der Kerne 1…n in `frame_registers_addr_frame/_stack`, Write-back-Einheiten 3×12 |
+| Emulation | `src/emu.rs` | Puffer, Kontexte, Aufträge mit Reihenfolge, Warten, Sync-Objekte; hinter dem Merkmal `Backend`, daher ohne Chip prüfbar |
+| Gerät | `src/device.rs` | die echte Sitzung auf `/dev/mali`, ION (`/dev/ion`) für Puffer |
+| Anfragen | `src/drm.rs` | entschlüsselt die Argumente der DRM-Anfragen, ruft die Emulation |
+| Zwischenschicht | `src/preload.rs` (Merkmal `preload`, `libultar_hal_mali.so`) | vorgeladen: Öffnen des Render-Knotens (`ULTAR_MALI_NODE`, Vorgabe `/dev/dri/renderD128` – auf der Box frei) wird eine Sitzung auf `/dev/mali`; `ioctl` auf diesem Deskriptor geht an die Emulation; `dup`/`fcntl` werden mitverfolgt; `mmap` eines dma-buf-Puffers geht an dessen Deskriptor |
+| Probe | `src/bin/ultar-mali-probe.rs` | prüft den Chip am Gerät, Rückgabe 0 nur wenn jeder Schritt gelingt |
+
+## Verhalten und Grenzen
+
+| Lima / DRM | auf dem Herstellertreiber |
+|---|---|
+| `DRM_IOCTL_VERSION` | Name `lima`, Version 1.0 – Mesa nimmt dann feste Tile-Heaps (der Herstellertreiber kann sie nicht wachsen lassen) |
+| `LIMA_GET_PARAM` | GPU Mali-400, Zahl der PP-Kerne aus `PP_NUMBER_OF_CORES_GET`, Versionen aus `*_CORE_VERSION_GET` |
+| `LIMA_GEM_CREATE` | ION-Puffer (Heap vmalloc, Bit 4; sonst CMA, Bit 0) als dma-buf, mit `MEM_BIND` (Backend DMA_BUF) an eine eigene Grafikadresse; ohne ION `MEM_ALLOC` (privater Speicher) |
+| `LIMA_GEM_INFO` | Grafikadresse; Abbildungsversatz = Adresse |
+| CPU-`mmap` | dma-buf-Puffer über ihren eigenen Deskriptor (der Herstellertreiber bildet gebundenen dma-buf-Speicher nicht ab: `EFAULT`, am Gerät gesehen); privater Speicher über `/dev/mali` mit Versatz = Adresse |
+| `GEM_CLOSE` | wartet auf die Aufträge des Puffers, `MEM_UNBIND` bzw. `MEM_FREE` |
+| `PRIME_FD_TO_HANDLE` | Größe über `MEM_DMA_BUF_GET_SIZE` (der Kernel 3.10 kann auf dma-buf nicht `lseek`en), Bindung wie oben; derselbe Puffer bekommt dieselbe Nummer – erkannt über `ION_IOC_IMPORT`, weil der Kernel 3.10 allen dma-bufs dieselbe Inode gibt |
+| `PRIME_HANDLE_TO_FD` | Duplikat des dma-buf-Deskriptors; privater Speicher: `ENOSYS` |
+| `LIMA_GEM_SUBMIT` | `GP2_START_JOB` / `PP_START_JOB`; die Reihenfolge zu früheren Aufträgen (Schreiber vor Lesern, Leser vor dem nächsten Schreiber, `in_sync`) als Zeitleisten-Punkte des Herstellerzauns (`fence.points[GP/PP]`), der Punkt jedes Auftrags kommt über `timeline_point_ptr` zurück |
+| `LIMA_GEM_WAIT`, `SYNCOBJ_*` | eigene Sync-Objekte im Nutzerraum; ein Thread liest `WAIT_FOR_NOTIFICATION` (Ende von GP/PP, Abbruch); ein angehaltener GP-Auftrag (Heap voll) wird mit `GP2_SUSPEND_RESPONSE` abgebrochen und als fehlgeschlagen gezählt; Sync-Dateien werden beim Einführen abgewartet, Ausführen nicht angeboten |
+
+## Prüfung
+
+- Host: `cargo test -p ultar-hal-mali` (15 Tests: Adressraum, Übersetzung, Reihenfolge über Zäune, Warten mit
+  Zeitgrenze, Sync-Objekte, Abbruch, dma-buf-Puffer mit Ein- und Ausführen, Anfragen samt `DRM_IOCTL_VERSION` in
+  beiden Durchgängen von libdrm); Zwischenschicht unter Linux vorgeladen (andere Dateien unberührt).
+- Box: `ld-linux-armhf.so.3 --library-path /usr/lib/ultar/web/lib /usr/lib/ultar/web/libexec/ultar-mali-probe`
+  (am 12.12. von Hand nach `/android/ultar-tv` gelegt: alle Schritte `ok`).
+- Bau: `tools/release/build-tvbox.sh` baut Bibliothek und Probe mit dem Bündel (`WEB_BUNDLE`) gegen dessen C-Bibliothek
+  und legt sie nach `/usr/lib/ultar/web/{lib,libexec}`; die Ramdisk öffnet `/dev/mali` für alle (wie Android).
+
+## Offen
+
+1. Mesa lima für ARMv7 in der Laufzeit (`BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA`, CI-Lauf `tvbox-web` läuft) und
+   damit der erste echte Auftrag am Chip (kms_swrast/surfaceless-EGL mit `LIBGL_DRIVERS`…, Bild zurücklesen).
+2. WebKit auf die GPU: die eigene WPE-Anzeige (`uw_platform.c`) braucht `get_drm_device` (Render-Knoten) und die
+   Ansicht dma-buf-Bilder statt geteiltem Speicher; Engine mit `LD_PRELOAD` der Bibliothek.
+3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
+   Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
+
+## Verlauf
+
+- 12.12.2026: Crate angelegt; Probe am Gerät grün (API 900, 2 PP-Kerne, Speicher, ION-dma-buf binden, abbilden,
+  aus- und einführen); ION-Heaps der Box gefunden (Bit 0 und 4), Abbildung gebundener dma-bufs über `/dev/mali`
+  scheitert (`EFAULT`), daher über den dma-buf selbst; `lseek` auf dma-buf scheitert (`EINVAL`), daher
+  `MEM_DMA_BUF_GET_SIZE`.

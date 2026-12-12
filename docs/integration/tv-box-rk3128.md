@@ -360,3 +360,6 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   im kleinen Baum; Ablauf `tvbox-image` baut das Abbild auf GitHub, wenn der Bau-Rechner nicht erreichbar ist.
   Danach voller Browser (WPE) im Abbild: Datenordner `0711` ohne Zellen, Namensauflösung, `/dev/ashmem` `0666`;
   YouTube TV auf der Box gezeichnet.
+- 12.12.2026 (Sitzung TV-1): eigener Treiber für den Mali-400 (`system/hal/ultar-hal-mali`, `mali-utgard.md`):
+  ARMs libmali-Bauten scheitern auf der Box (fbdev: Absturz in `_egl_get_display`; sonst nur DRM); Probe am Gerät
+  grün bis Speicher und ION-dma-buf; `/dev/mali` in der Ramdisk `0666`.

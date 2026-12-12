@@ -48,6 +48,7 @@ CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target} "${CARGO[@]}" build --release -p ul
   || { tail -20 "$W/host.log"; fail "host tools"; }
 TOOL_BIN=${CARGO_TARGET_DIR:-target}/release
 else
+  BIN_GIVEN=1
   # BIN=<armv7 programs> TOOL_BIN=<host upkg-keygen/upkg-sign>: built elsewhere (e.g. with -Z build-std)
   TOOL_BIN=${TOOL_BIN:?TOOL_BIN: host programs upkg-keygen, upkg-sign}
 fi
@@ -104,6 +105,16 @@ if [ -n "${WEB_BUNDLE:-}" ]; then
   [ -f "$WEB_BUNDLE" ] || fail "WEB_BUNDLE: no file $WEB_BUNDLE"
   tar --zstd -xpf "$WEB_BUNDLE" -C "$R" --no-same-owner || fail "WEB_BUNDLE: unpack"
   [ -x "$R/usr/lib/ultar/web/libexec/ultar-web-engine" ] || fail "WEB_BUNDLE: no engine in the bundle"
+  # Our own Mali-400 driver (system/hal/ultar-hal-mali): the Lima interface over /dev/mali for Mesa's
+  # lima driver of the bundle, preloaded into the engine; linked against the bundle's C library, so
+  # without crt-static. The probe checks the chip: ld-linux-armhf.so.3 --library-path <web>/lib <probe>.
+  if [ -z "${BIN_GIVEN:-}" ]; then
+    CARGO_TARGET_DIR=$TDIR-dyn RUSTFLAGS="-C target-cpu=cortex-a7" \
+      "${CARGO[@]}" build --release --target $TARGET -p ultar-hal-mali --features preload >"$W/mali.log" 2>&1 \
+      || { grep -E '^error' -A6 "$W/mali.log" | head -30; fail "ultar-hal-mali build"; }
+    install -m 0755 "$TDIR-dyn/$TARGET/release/libultar_hal_mali.so" "$R/usr/lib/ultar/web/lib/libultar_hal_mali.so"
+    install -m 0755 "$TDIR-dyn/$TARGET/release/ultar-mali-probe" "$R/usr/lib/ultar/web/libexec/ultar-mali-probe"
+  fi
 fi
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
@@ -218,7 +229,7 @@ fi
 [ -c /dev/ashmem ] && chmod 666 /dev/ashmem
 # the video unit (H.264/H.265 decoder) and its memory: the browser's pages decode video there as Android's media
 # server does (system/hal/ultar-hal-wpe/gst/ultarmppdec.c); Rockchip's Android opens them to all as well
-for d in vpu_service hevc_service ion; do [ -c /dev/$d ] && chmod 666 /dev/$d; done
+for d in vpu_service hevc_service ion mali; do [ -c /dev/$d ] && chmod 666 /dev/$d; done
 # the box runs on mains power: every core at its highest clock (the owner's choice: everything at maximum), the
 # graphics unit with its fixed clock; Android's interactive governor idled at 816 MHz while Ultar drew its pages
 for g in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done
