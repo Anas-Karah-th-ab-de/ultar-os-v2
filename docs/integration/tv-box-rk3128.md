@@ -309,6 +309,18 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   gezeichnet; Engine-Protokoll „full engine started“, Gruppe 3003 an Browser, Engine und Netzprozess. Noch nicht
   geprüft: Bedienung von YouTube mit der Fernbedienung, Videowiedergabe, Ton der Seite.
 - **Ramdisk:** wartet bis 30 s auf die Partitionen der eMMC (einmal nach 10 s noch keine: „userdata (p0)“).
+- **Video, Netz, Takt (12.12.2026, nachmittags):**
+  - Seiten mit Video beendeten ihren Seitenprozess (SIGABRT im Layer-Compositor von WebKit), sobald ein Video
+    begann – mit dem Software-Decoder wie mit der Videoeinheit. WebKit behält jetzt seinen Compositor und zeichnet
+    mit Skia auf der CPU (`external/wpe-host/src/runtime.rs`); belegt: die YouTube-Seite eines Videos bleibt stehen
+    und wird vollständig gezeichnet.
+  - Videoeinheit: `ultarmppdec` wird gewählt und meldet Bilder (256x144 zuerst), `vcodec_service` schaltet die
+    Einheit ein (`dmesg`). `/dev/ion` gibt devd-seat mit `shared_ion = true` allen (`0666`, wie Android).
+  - WLAN lief über `p2p0` (die Wi-Fi-Direct-Schnittstelle von esp8089) statt `wlan0`; gemessen 0,76 Mbit/s.
+    netd lässt `p2p*` neben einer Station weg und schaltet das Stromsparen ab (`NL80211_CMD_SET_POWER_SAVE`).
+  - Prozessor: Governor `interactive` hielt 816 MHz; die Ramdisk setzt `performance` (Vorgabe des Inhabers:
+    alles auf Maximum). Die Grafikeinheit hat nur 297 MHz (fest), mehr bietet der Kernel nicht an.
+  - Nicht belegt: Wiedergabe mit Bild und Ton (YouTube startet nicht von selbst), Geschwindigkeit über `wlan0`.
 
 ## Offen
 
