@@ -6,10 +6,12 @@
 #   usr/lib/ultar/web/lib/                         glibc with its loader and every library of the runtime
 #   usr/lib/ultar/web/lib/gstreamer-1.0/           GStreamer's plug-ins, the sound output to ultar-audiod among them
 #   usr/lib/ultar/web/lib/gio/modules/             GIO's modules (TLS of every HTTPS connection)
-#   usr/lib/ultar/web/share/{fonts,X11/xkb,ssl}    fonts, keyboard descriptions, certificates
+#   usr/lib/ultar/web/lib/wpe-webkit-2.0/          WebKit's injected bundle (loaded by every page process)
+#   usr/lib/ultar/web/share/{fonts,X11/xkb,mime}   fonts, keyboard descriptions, MIME database
 #   usr/lib/ultar/web/etc/fonts/fonts.conf         fontconfig knows only the fonts of the bundle
-#   usr/libexec/wpe-webkit-2.0  -> the bundle's    WebKit looks its processes up at this path, compiled in
-#   etc/ssl/certs/ca-certificates.crt -> the bundle's certificates (GnuTLS' trust store, compiled in)
+#   usr/lib/ultar/web/etc/ssl/certs/ca-certificates.crt   GnuTLS' trust store (path compiled in, external.mk)
+#   usr/libexec/wpe-webkit-2.0 -> the bundle's     WebKit looks its processes up at this path, compiled in
+#   usr/lib/wpe-webkit-2.0     -> the bundle's     and its injected bundle at this one
 # The engine host sets what the libraries look up by a path of their own (external/wpe-host/src/runtime.rs).
 # Then it proves that nothing points outside the bundle and that the bundle's loader resolves every program and
 # plug-in completely (under qemu-arm, the bundle at its real place through -L), and packs it.
@@ -69,6 +71,10 @@ for f in "$root"/lib/*.so; do [ -f "$f" ] && ! is_elf "$f" && rm -f "$f"; done
 install -m 0755 "$engine/libexec/ultar-web-engine" "$root/libexec/ultar-web-engine"
 mkdir -p "$root/libexec/wpe-webkit-2.0" "$root/libexec/gstreamer-1.0"
 cp -a "$rt/usr/libexec/wpe-webkit-2.0/." "$root/libexec/wpe-webkit-2.0/"
+if [ -d "$rt/usr/lib/wpe-webkit-2.0/injected-bundle" ]; then
+  mkdir -p "$root/lib/wpe-webkit-2.0/injected-bundle"
+  cp -a "$rt/usr/lib/wpe-webkit-2.0/injected-bundle/." "$root/lib/wpe-webkit-2.0/injected-bundle/"
+fi
 [ -f "$rt/usr/libexec/gstreamer-1.0/gst-plugin-scanner" ] \
   && install -m 0755 "$rt/usr/libexec/gstreamer-1.0/gst-plugin-scanner" "$root/libexec/gstreamer-1.0/"
 
@@ -77,7 +83,7 @@ cp -a "$rt/usr/libexec/wpe-webkit-2.0/." "$root/libexec/wpe-webkit-2.0/"
 [ -d "$rt/usr/share/mime" ] && cp -a "$rt/usr/share/mime" "$root/share/"
 ca=$rt/etc/ssl/certs/ca-certificates.crt
 [ -f "$ca" ] || fail "the runtime has no certificates ($ca)"
-mkdir -p "$root/share/ssl" && install -m 0644 "$ca" "$root/share/ssl/cacert.pem"
+mkdir -p "$root/etc/ssl/certs" && install -m 0644 "$ca" "$root/etc/ssl/certs/ca-certificates.crt"
 mkdir -p "$root/share/fonts/noto" "$root/share/licenses"
 cp "$here"/assets/fonts/*.ttf "$root/share/fonts/noto/"
 cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$root/share/licenses/" 2>/dev/null || true
@@ -123,15 +129,24 @@ patch_dir "$root/lib" '$ORIGIN' 0
 patch_dir "$root/lib/gstreamer-1.0" '$ORIGIN/..' 0
 [ -d "$root/lib/gio/modules" ] && patch_dir "$root/lib/gio/modules" '$ORIGIN/../..' 0
 [ -d "$root/lib/gconv" ] && patch_dir "$root/lib/gconv" '$ORIGIN/..' 0
+[ -d "$root/lib/wpe-webkit-2.0/injected-bundle" ] && patch_dir "$root/lib/wpe-webkit-2.0/injected-bundle" '$ORIGIN/../..' 0
 
-# 5) the two paths compiled into WebKit and GnuTLS (Buildroot's prefix /usr) lead into the bundle
-mkdir -p "$tree/usr/libexec" "$tree/etc/ssl/certs"
+# 5) the paths compiled into WebKit (Buildroot's prefix /usr) lead into the bundle through a link each; GnuTLS
+#    was built for the bundle's certificates (tools/ultar-web-br/br-ext/external.mk)
+mkdir -p "$tree/usr/libexec"
 ln -s ../lib/ultar/web/libexec/wpe-webkit-2.0 "$tree/usr/libexec/wpe-webkit-2.0"
-ln -s "../../..$BUNDLE/share/ssl/cacert.pem" "$tree/etc/ssl/certs/ca-certificates.crt"
-store=$(grep -haoE '/[a-z/_.-]*ca-certificates\.crt' "$root"/lib/libgnutls.so* 2>/dev/null | head -1 || true)
-[ -z "$store" ] || [ "$store" = /etc/ssl/certs/ca-certificates.crt ] || fail "GnuTLS looks for its certificates at $store"
-pkg=$(grep -haoE '/usr/libexec/wpe-webkit-2\.0' "$root"/lib/libWPEWebKit-2.0.so* 2>/dev/null | head -1 || true)
-[ "$pkg" = /usr/libexec/wpe-webkit-2.0 ] || fail "WebKit does not look its processes up at /usr/libexec/wpe-webkit-2.0"
+ln -s ultar/web/lib/wpe-webkit-2.0 "$tree/usr/lib/wpe-webkit-2.0"
+compiled() { # text, file pattern below lib/
+  local f
+  for f in "$root"/lib/$2; do grep -qa "$1" "$f" && return 0; done
+  return 1
+}
+compiled "$BUNDLE/etc/ssl/certs/ca-certificates.crt" 'libgnutls.so.30.*' \
+  || fail "GnuTLS does not look for its certificates in the bundle"
+compiled /usr/libexec/wpe-webkit-2.0 'libWPEWebKit-2.0.so.1.*' \
+  || fail "WebKit does not look its processes up at /usr/libexec/wpe-webkit-2.0"
+compiled /usr/lib/wpe-webkit-2.0/injected-bundle/ 'libWPEWebKit-2.0.so.1.*' \
+  || fail "WebKit does not look its injected bundle up at /usr/lib/wpe-webkit-2.0"
 
 # 6) proof: interpreter and run paths inside, every needed library there, and the loader resolves each object
 check="$out/CHECK.txt"; : > "$check"; n=0; bad=0
@@ -161,6 +176,6 @@ echo "checked $n programs and libraries, problems: $bad" | tee -a "$check"
 
 # 7) the package for the image
 rm -rf "$rt"
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$tree" -cf - usr etc | zstd -q -19 -T0 -o "$out/ultar-web-bundle-armv7.tar.zst"
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$tree" -cf - usr | zstd -q -19 -T0 -o "$out/ultar-web-bundle-armv7.tar.zst"
 (cd "$out" && sha256sum ultar-web-bundle-armv7.tar.zst > SHA256SUMS)
 echo "TVBOX-WEB-BUNDLE: OK $root ($(du -sh "$root" | cut -f1)), $(stat -c %s "$out/ultar-web-bundle-armv7.tar.zst") bytes packed, $n objects checked"

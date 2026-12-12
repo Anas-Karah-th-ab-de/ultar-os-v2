@@ -242,8 +242,8 @@ E610: Erkennung, interne Schleife, MSI-X.
   Tondienst (11.12. nachts): geprüft unter Linux (x86_64) gegen einen Ersatz des Tondienstes, für ARM, mit WebKit und
   am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
   ins lokale Netz verbindet (11.12. nachts, geprüft unter Linux und qemu-user, nicht mit WebKit). Für das Abbild
-  wird die Engine mit eigener glibc unter `/usr/lib/ultar/web` gebündelt (Skript an einer nachgebauten
-  Mini-Laufzeit geprüft, mit der echten noch nicht). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  wird die Engine mit eigener glibc unter `/usr/lib/ultar/web` gebündelt (aus der echten Laufzeit gebaut, jedes
+  Objekt löst sich im Bündel auf; gestartet noch nicht). Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
   Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
   (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 

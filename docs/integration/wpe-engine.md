@@ -109,9 +109,11 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   `LD_LIBRARY_PATH`. Was eine Bibliothek über einen eigenen Pfad sucht, setzt der Engine-Prozess, sobald er in
   einem Bündel liegt (`libexec/` mit `lib/` und `etc/fonts/fonts.conf` daneben): GStreamer-Plug-ins und
   -Scanner nur aus dem Bündel (Pfade von außen werden entfernt), die Registry im Profil, GIO-Module (TLS jeder
-  HTTPS-Verbindung), Schriften, Tastaturbeschreibungen, MIME-Datenbank. Zwei Pfade sind in WebKit und GnuTLS
-  fest eingebaut und führen über je eine Verknüpfung ins Bündel: `/usr/libexec/wpe-webkit-2.0` (Seiten- und
-  Netzprozess) und `/etc/ssl/certs/ca-certificates.crt` (Zertifikate). Das Skript prüft beide im Bündel nach.
+  HTTPS-Verbindung), Schriften, Tastaturbeschreibungen, MIME-Datenbank. GnuTLS ist für die Zertifikate des
+  Bündels gebaut (`etc/ssl/certs/ca-certificates.crt` darin, `tools/ultar-web-br/br-ext/external.mk`). Zwei Pfade
+  sind in WebKit fest eingebaut und führen über je eine Verknüpfung ins Bündel: `/usr/libexec/wpe-webkit-2.0`
+  (Seiten- und Netzprozess) und `/usr/lib/wpe-webkit-2.0` (das eingebettete Bündel jedes Seitenprozesses). Das
+  Skript prüft alle drei in den Bibliotheken nach.
 - **Ton der Seiten.** WebKit spielt Ton in seinen Seitenprozessen über GStreamer und fragt nach `autoaudiosink`.
   Das Plug-in `ultaraudiosink` meldet sich mit einem Rang über den Ausgaben für ALSA und Tonserver an (356), wird
   also gewählt, und schreibt jeden Puffer als Stream an den Tondienst: 48 kHz, 16 Bit, Stereo, Klasse Medien; was
@@ -176,9 +178,12 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   (glibc und Lader der Cross-Toolchain, Attrappen für WebKit, Seitenprozess, Scanner, Plug-in und GIO-Modul):
   12 Objekte geprüft, ohne Befund; aus dem entpackten Paket starteten Engine-Prozess und Seitenprozess (über die
   Verknüpfung `/usr/libexec/wpe-webkit-2.0`) unter qemu-user mit dem Lader des Bündels. Gegenprobe: ohne eine
-  Bibliothek, die ein Plug-in braucht, meldete das Skript sie und brach ab. Mit der echten Laufzeit nicht
-  gelaufen; der Lauf `tvbox-web-host` baut das Bündel und zeigt die Probeseite ein zweites Mal mit dem Bündel als
-  einzigem Wurzeldateisystem.
+  Bibliothek, die ein Plug-in braucht, meldete das Skript sie und brach ab.
+- Bündel aus der echten Laufzeit (12.12.2026, Lauf 48895118620 von `tvbox-web`; Engine-Prozess und Ton-Plug-in
+  durch Platzhalter aus der Laufzeit ersetzt): 172 Programme und Bibliotheken, jedes vom Lader des Bündels unter
+  qemu-user vollständig aus dem Bündel aufgelöst, ohne Befund; 183 MB entpackt, 71 MB gepackt. Gestartet wurde
+  daraus noch nichts; der Lauf `tvbox-web-host` baut das Bündel mit dem echten Engine-Prozess und zeigt die
+  Probeseite ein zweites Mal mit dem Bündel als einzigem Wurzeldateisystem.
 - Unbelegt zum Ton: das Plug-in für ARMv7 und im GStreamer der Laufzeit (1.24.13) – der Lauf `tvbox-web-host`
   baut es gegen das SDK und spielt in der Laufzeit eine Sekunde Ton zum Ersatz des Tondienstes, sobald eine
   Laufzeit vorliegt; mit WebKit; gegen `ultar-audiod`; am Gerät.
