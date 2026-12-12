@@ -36,7 +36,17 @@
 #                                                   mtools, qemu-img, xz, unzip, ssh-keygen, setpriv when root)
 # SIGND=<ultar-signd> takes a built signing service (the CI passes the one of `ci-release.sh signd`); without it
 # `ci-release.sh signd` runs first.
+#
+# CHAIN=delivery runs the same chain as the GitHub delivery does it (docs/integration/delivery.md): the online keys
+# (update, os, start subkeys, db) behind tools/release/kms-signer.sh and a stand-in `aws` (fake-aws.sh with throw-away
+# keys of test-signer.sh), the offline root still a file; the certificates and the db certificate as
+# kms-ceremony.sh files makes them; deliver.sh update / deliver.sh os in place of the portal and publish-release.sh;
+# gh-deliver.py publish to a stand-in GitHub (fake-github.py); the independent checks then read what a device gets
+# from there. The portal counter-check becomes: a delivery with a foreign-root certificate publishes nothing.
+# ULTAR_TOOLS=<dir> takes the programs of `deliver.sh tools` (else they are built here).
 set -euo pipefail
+CHAIN=${CHAIN:-server}
+case "$CHAIN" in server|delivery) ;; *) echo "CHAIN=server|delivery"; exit 2 ;; esac
 cd "$(dirname "$0")/../.."
 REPO=$PWD
 export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
@@ -48,11 +58,15 @@ SIGND_PID=
 asroot() {
   if [ "$(id -u)" = 0 ]; then "$@"
   else sudo -n env ${SB_DB_KEY:+SB_DB_KEY="$SB_DB_KEY"} ${SB_DB_CERT:+SB_DB_CERT="$SB_DB_CERT"} \
-    ${SB_PASS_FILE:+SB_PASS_FILE="$SB_PASS_FILE"} "$@"; fi
+    ${SB_PASS_FILE:+SB_PASS_FILE="$SB_PASS_FILE"} ${ULTAR_SIGNER:+ULTAR_SIGNER="$ULTAR_SIGNER"} \
+    ${ULTAR_TEST_SIGNER_DIR:+ULTAR_TEST_SIGNER_DIR="$ULTAR_TEST_SIGNER_DIR"} ${AWS_LOG:+AWS_LOG="$AWS_LOG"} \
+    ${ULTAR_SB_SIGN:+ULTAR_SB_SIGN="$ULTAR_SB_SIGN"} PATH="$PATH" "$@"; fi
 }
 # the signing service runs as an unprivileged user, as on the server (it refuses root)
 svc() { if [ "$(id -u)" = 0 ]; then setpriv --reuid=65534 --regid=65534 --clear-groups -- "$@"; else "$@"; fi; }
+GH_PID=
 cleanup() {
+  if [ -n "$GH_PID" ]; then kill "$GH_PID" 2>/dev/null || true; fi
   if [ -n "$SIGND_PID" ]; then asroot kill "$SIGND_PID" 2>/dev/null || true; wait "$SIGND_PID" 2>/dev/null || true; fi
   asroot rm -rf "$T"
 }
@@ -76,15 +90,21 @@ python3 -c 'import tomllib' 2>/dev/null || fail "python3 >= 3.11 needed"
 VER=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 IFS=. read -r V_MAJ V_MIN V_PAT <<<"$VER"
 RBI=$((V_MAJ * 1000000 + V_MIN * 1000 + V_PAT))
-echo "SIGN-CHAIN-STAGING: version $VER, rollback_index $RBI, scratch tree $T"
+echo "SIGN-CHAIN-STAGING: version $VER, rollback_index $RBI, scratch tree $T, chain $CHAIN"
 
 step "release tools (as build-release.sh builds them) and the signing service"
-cargo build -q --locked --release -p ultar-verity -p ultar-secure -p ultar-update --features ultar-verity/werkzeug \
-  --bin uverity-mk --bin uverity-sign --bin uupdate-sign
 mkdir -p "$T/rel" "$T/bin"
-cp "$TD/release/uverity-mk" "$TD/release/uverity-sign" "$TD/release/uupdate-sign" "$T/rel/"
+if [ "$CHAIN" = delivery ]; then
+  if [ -z "${ULTAR_TOOLS:-}" ]; then bash tools/release/deliver.sh tools "$T/dtools" >/dev/null; ULTAR_TOOLS=$T/dtools; fi
+  cp "$ULTAR_TOOLS/uverity-mk" "$ULTAR_TOOLS/uverity-sign" "$ULTAR_TOOLS/uupdate-sign" "$T/rel/"
+  SIGND=$ULTAR_TOOLS/ultar-signd
+else
+  cargo build -q --locked --release -p ultar-verity -p ultar-secure -p ultar-update --features ultar-verity/werkzeug \
+    --bin uverity-mk --bin uverity-sign --bin uupdate-sign
+  cp "$TD/release/uverity-mk" "$TD/release/uverity-sign" "$TD/release/uupdate-sign" "$T/rel/"
+  if [ -z "${SIGND:-}" ]; then bash tools/release/ci-release.sh signd; SIGND=out/release-ci/ultar-signd; fi
+fi
 RMK=$T/rel/uverity-mk; RSIGN=$T/rel/uverity-sign; UUS=$T/rel/uupdate-sign
-if [ -z "${SIGND:-}" ]; then bash tools/release/ci-release.sh signd; SIGND=out/release-ci/ultar-signd; fi
 [ -x "$SIGND" ] || fail "no signing service $SIGND"
 cp "$SIGND" "$T/bin/ultar-signd"; chmod 0755 "$T/bin/ultar-signd"
 ok "uverity-mk, uverity-sign, uupdate-sign, ultar-signd"
@@ -96,6 +116,26 @@ FOREIGN_PUB=$("$RMK" kern-keygen --out "$T/offline/foreign-root.secret" | awk '{
 [[ $ROOT_PUB =~ ^[0-9a-f]{64}$ && $FOREIGN_PUB =~ ^[0-9a-f]{64}$ ]] || fail "kern-keygen"
 mkdir -p "$T/srv"
 UPDKEY=$T/srv/update
+if [ "$CHAIN" = delivery ]; then
+  # the online keys behind kms-signer.sh (a stand-in aws on PATH), the public files as kms-ceremony.sh files makes them
+  export ULTAR_TEST_SIGNER_DIR=$T/kms ULTAR_SIGNER=$REPO/tools/release/kms-signer.sh AWS_LOG=$T/aws.log
+  for n in update os boot-kernel boot-rescue; do sh tools/release/test-signer.sh keygen "$n" ed25519; done
+  sh tools/release/test-signer.sh keygen sb-db rsa
+  mkdir -p "$T/shim-aws"; ln -s "$REPO/tools/release/fake-aws.sh" "$T/shim-aws/aws"; export PATH=$T/shim-aws:$PATH
+  KEYS=$T/keys; TRUST=$T/anchors; mkdir -p "$KEYS" "$TRUST/update-keys" "$TRUST/trusted-keys"
+  UPD_PUB=$("$ULTAR_SIGNER" public update | sed 's/^302a300506032b6570032100//')
+  printf '%s\n' "$UPD_PUB" >"$TRUST/update-keys/km-code-craft.ed25519"
+  for role in kernel rescue; do
+    "$RMK" kern-cert --root "$T/offline/root.secret" --sub "ext:boot-$role" --roles "$role" --from "$RBI" \
+      --until $((RBI + 3)) --out "$KEYS/boot-$role.cert" >/dev/null
+  done
+  "$ULTAR_TOOLS/ultar-sb-sign" cert --cn "Ultar OS db (staging)" --key ext:sb-db --usage signing --days 30 \
+    --out "$KEYS/sb-db.crt" >/dev/null
+  "$T/bin/ultar-signd" ssh-signers ext: >"$KEYS/ultar-allowed-signers"
+  export SB_DB_KEY=ext:sb-db SB_DB_CERT=$KEYS/sb-db.crt ULTAR_SB_SIGN=$ULTAR_TOOLS/ultar-sb-sign
+  UPD_SECRET=ext:update
+  ok "offline root ${ROOT_PUB:0:16}…, online keys update ${UPD_PUB:0:16}…, os, boot-kernel/boot-rescue (certificates $RBI..$((RBI + 3))), sb-db – behind kms-signer.sh"
+else
 UPD_PUB=$(asroot env ULTAR_UPDATE_KEYDIR="$UPDKEY" bash "$V/publish-update.sh" keygen "$UUS" | tail -1)
 [[ $UPD_PUB =~ ^[0-9a-f]{64}$ ]] || fail "publish-update.sh keygen: $UPD_PUB"
 asroot install -d -m 0700 "$T/srv/boot"
@@ -125,6 +165,8 @@ SIGND_PID=$!
 for _ in $(seq 50); do [ -S "$T/run/sign.sock" ] && break; sleep 0.1; done
 [ -S "$T/run/sign.sock" ] || fail "ultar-signd did not start"
 ok "offline root ${ROOT_PUB:0:16}…, subkeys kernel/rescue with certificates $RBI..$((RBI + 3)), update key ${UPD_PUB:0:16}…, ultar-signd os/system/store"
+UPD_SECRET=$UPDKEY/update.secret
+fi
 
 step "staging tools: the same source, only the two built-in public-key files hold this run's keys"
 mkdir "$T/src"
@@ -137,6 +179,11 @@ mkdir -p "$T/stage"; cp "$T/stage-target/release/uverity-mk" "$T/stage-target/re
 rm -rf "$T/src" "$T/stage-target"
 SMK=$T/stage/uverity-mk; SSIGN=$T/stage/uverity-sign
 if cmp -s "$SMK" "$RMK"; then fail "the staging uverity-mk is the release one"; fi
+if [ "$CHAIN" = delivery ]; then
+  # deliver.sh's programs: the staging uverity-mk/uverity-sign, the rest as built
+  DT=$T/deliver-tools; mkdir -p "$DT"
+  cp "$SMK" "$SSIGN" "$DT/"; cp "$UUS" "$ULTAR_TOOLS/ultar-signd" "$ULTAR_TOOLS/ultar-sb-sign" "$ULTAR_TOOLS/catalog-check" "$DT/"
+fi
 ok "uverity-mk, uverity-sign (trust only this run's root and update key)"
 
 step "builder: system image with verity area, kernel, manifest, upload ZIP, installation medium"
@@ -199,6 +246,71 @@ python3 tools/vm/vmware-vm.py zip "$IVM" "$T/files/${IMGN%.img}-vmware.zip"
 rm -rf "$M" "$T/vm" "$T/tree"
 ok "system.ext4 (root ${ROOT:0:16}…), kernel.efi, $(basename "$T/files/$IMGN.xz"), $(basename "$T/files/${IMGN%.img}-vmware.zip"), upload ZIP"
 
+if [ "$CHAIN" = delivery ]; then
+DL=$T/web/downloads; mkdir -p "$DL" "$T/served" "$T/gh"
+python3 -I tools/release/fake-github.py "$T/gh" "$T/gh.port" >"$T/gh.log" 2>&1 </dev/null &
+GH_PID=$!
+for _ in $(seq 50); do [ -s "$T/gh.port" ] && break; sleep 0.1; done
+[ -s "$T/gh.port" ] || fail "fake-github.py did not start"
+export GITHUB_API_URL=http://127.0.0.1:$(cat "$T/gh.port") ULTAR_RELEASE_REPO=owner/ultar-lieferung ULTAR_RELEASE_TOKEN=test-token
+DENV=(env ULTAR_TOOLS="$DT" ULTAR_KEYS="$KEYS" ULTAR_TRUST="$TRUST")
+# fetch <tag> <dir>: every own file of a release, as a device gets it (asset API, then the storage URL without token)
+fetch() {
+  python3 - "$1" "$2" <<'PY'
+import json, os, sys, urllib.error, urllib.request
+api, repo, tok = os.environ["GITHUB_API_URL"], os.environ["ULTAR_RELEASE_REPO"], os.environ["ULTAR_RELEASE_TOKEN"]
+H = {"Authorization": "Bearer " + tok}
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+op = urllib.request.build_opener(NoRedirect)
+rel = json.loads(urllib.request.urlopen(urllib.request.Request(f"{api}/repos/{repo}/releases/tags/{sys.argv[1]}", headers=H)).read())
+for a in rel["assets"]:
+    try:
+        op.open(urllib.request.Request(f"{api}/repos/{repo}/releases/assets/{a['id']}", headers={**H, "Accept": "application/octet-stream"}))
+        sys.exit("no redirect")
+    except urllib.error.HTTPError as e:
+        data = urllib.request.urlopen(e.headers["Location"]).read()
+    open(os.path.join(sys.argv[2], a["name"]), "wb").write(data)
+PY
+}
+
+step "delivery: system update (deliver.sh update → gh-deliver.py publish → what a device fetches)"
+"${DENV[@]}" bash tools/release/deliver.sh update "$T/upload.zip" "$T/out-update" | tee "$T/deliver-update.log" | sed 's/^/     /'
+grep -q '^PUBLISH-UPDATE: ALLES OK' "$T/deliver-update.log" || fail "deliver.sh update"
+python3 -I tools/release/gh-deliver.py publish "$T/out-update" | sed 's/^/     /'
+UTAG=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag"])' "$T/out-update/ultar-delivery.json")
+mkdir -p "$T/got-update"; fetch "$UTAG" "$T/got-update"
+cp "$T/got-update"/*.uup "$T/served/"
+UUP=$(ls "$T/served"/*.uup)
+python3 - "$T/got-update/ultar-delivery.json" "$UUP" <<'PY' || fail "ultar-delivery.json of the update"
+import hashlib, json, os, sys
+d = json.load(open(sys.argv[1])); u = d["update"]; data = open(sys.argv[2], "rb").read()
+assert d["kind"] == "update" and u["channel"] == "stable" and u["edition"] == "desktop" and u["arch"] == "x86_64"
+assert u["file"] == os.path.basename(sys.argv[2]) and u["size"] == len(data) and u["sha256"] == hashlib.sha256(data).hexdigest()
+PY
+
+step "delivery: installation media (deliver.sh os → gh-deliver.py publish → what the website serves)"
+printf '{"ar":"تجربة","en":"staging","de":"Staging"}\n' >"$T/notes.json"
+"${DENV[@]}" bash tools/release/deliver.sh os "$VER" beta "$T/notes.json" "$T/out-os" "$T/files/$IMGN.xz" \
+  "$T/files/${IMGN%.img}-vmware.zip" | tee "$T/release.log" | sed 's/^/     /'
+grep -q "^PUBLISH-RELEASE: OK $VER (2) files" "$T/release.log" || fail "deliver.sh os"
+python3 -I tools/release/gh-deliver.py publish "$T/out-os" | sed 's/^/     /'
+mkdir -p "$T/got-os" "$DL/$VER"; fetch "os-v$VER" "$T/got-os"
+# the downloads tree as the portal serves it: /downloads/releases.json from the index, /downloads/<ver>/<file>
+python3 - "$T/got-os" "$DL" <<'PY' || fail "the os release's index"
+import json, os, shutil, sys
+src, dl = sys.argv[1:3]; d = json.load(open(os.path.join(src, "ultar-delivery.json"))); o = d["os"]
+files = [{"name": f["name"], "url": "/downloads/%s/%s" % (o["version"], f["name"]), "size": f["size"],
+          "sha256": f["sha256"], "sig": "/downloads/%s/%s" % (o["version"], f["sig"])} for f in o["files"]]
+rel = {"version": o["version"], "date": o["date"], "channel": o["channel"], "notes": o["notes"], "files": files}
+json.dump({"releases": [rel]}, open(os.path.join(dl, "releases.json"), "w"))
+for f in o["files"]:
+    for n in (f["name"], f["sig"]):
+        shutil.copyfile(os.path.join(src, d["files"][n]["asset"]), os.path.join(dl, o["version"], n))
+shutil.copyfile(os.path.join(src, d["files"]["ultar-allowed-signers"]["asset"]), os.path.join(dl, "ultar-allowed-signers"))
+PY
+cmp -s "$DL/ultar-allowed-signers" "$KEYS/ultar-allowed-signers" || fail "the delivered allowed-signers file"
+else
 # the release server's tree: the portal agent's files exactly as install-portal-publish.sh installs them
 P=$T/portal; mkdir -p "$P"/{queue,builds,results,work,lib} "$T/volume" "$T/served" "$T/shim" "$T/srv/lib"
 LIBFILES=$(sed -n '/^install -m 0755 -o root -g root "\$D\/portal-publish.sh"/,/"\$LIB\/"$/p' "$V/install-portal-publish.sh" \
@@ -247,10 +359,11 @@ asroot "$T/bin/ultar-signd" ssh-signers "$T/run/sign.sock" >"$DL/ultar-allowed-s
 printf '{"ar":"تجربة","en":"staging","de":"Staging"}\n' >"$T/notes.json"
 asroot env -u BOOT_KEY -u BOOT_CERT ULTAR_SIGN_SOCK="$T/run/sign.sock" ULTAR_SIGND="$T/bin/ultar-signd" \
   ULTAR_DOWNLOADS="$DL" ULTAR_BACKUP_DIR="$T/backup" UVERITY_SIGN="$SSIGN" UVERITY_MK="$SMK" \
-  VERITY_SECRET="$UPDKEY/update.secret" BOOT_DIR="$T/srv/boot" \
+  VERITY_SECRET="$UPD_SECRET" BOOT_DIR="$T/srv/boot" \
   bash "$V/publish-release.sh" "$VER" beta "$T/notes.json" "$T/files/$IMGN.xz" "$T/files/${IMGN%.img}-vmware.zip" \
   | tee "$T/release.log" | sed 's/^/     /'
 grep -q "^PUBLISH-RELEASE: OK $VER (2) files" "$T/release.log" || fail "publish-release.sh"
+fi
 
 # auth_ok <file> <what>: the PE image without the start-image trailer (the bytes the firmware sees) carries an
 # Authenticode signature of this run's db certificate, and nothing but the trailer follows it
@@ -263,11 +376,20 @@ auth_ok() {
 }
 step "independent check: the update bundle (device code) and its payloads"
 mkdir -p "$T/trust" "$T/check"
-asroot cat "$UPDKEY/km-code-craft.ed25519" >"$T/trust/km-code-craft.ed25519"
+if [ "$CHAIN" = delivery ]; then cp "$TRUST/update-keys/km-code-craft.ed25519" "$T/trust/"
+else asroot cat "$UPDKEY/km-code-craft.ed25519" >"$T/trust/km-code-craft.ed25519"; fi
 # ultraos-server (here: root) keeps the bundle readable for root only; the device side reads its own copy
 asroot cat "$UUP" >"$T/check/bundle.uup"; UUP=$T/check/bundle.uup
 "$UUS" verify --bundle "$UUP" --keys "$T/trust" --lang en | sed 's/^/     /'
-asroot cat "$P/results/$ID/signatures/manifest.txt" >"$T/check/manifest.txt"
+if [ "$CHAIN" = delivery ]; then
+  # the signed manifest inside the bundle: "UUP1", u32 rotation section, rotations, "UUM1", u16 length, manifest
+  python3 - "$UUP" "$T/check/manifest.txt" <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read(); assert b[:4] == b"UUP1"
+at = 8 + struct.unpack_from("<I", b, 4)[0]; assert b[at:at + 4] == b"UUM1"
+n = struct.unpack_from("<H", b, at + 4)[0]; open(sys.argv[2], "wb").write(b[at + 6:at + 6 + n])
+PY
+else asroot cat "$P/results/$ID/signatures/manifest.txt" >"$T/check/manifest.txt"; fi
 # the payloads stand at the end of the bundle, in the order of the signed manifest
 python3 - "$UUP" "$T/check/manifest.txt" "$T/check" <<'PY'
 import hashlib, os, sys
@@ -328,7 +450,7 @@ refused "release uverity-mk check of the staging system image" "start refused" \
 refused "release kern-check of the staging kernel" "kern-check:" "$RMK" kern-check --image "$T/check/kernel" --role kernel
 refused "release kern-check of the medium's RESCUE.EFI" "kern-check:" "$RMK" kern-check --image "$T/check/rescue.efi" --role rescue
 "$SMK" conf --image "$T/check/system" --out "$T/check/verity.conf"
-asroot "$SSIGN" sign --conf "$T/check/verity.conf" --key "$UPDKEY/update.secret" --out "$T/check/verity.sig" >/dev/null
+asroot "$SSIGN" sign --conf "$T/check/verity.conf" --key "$UPD_SECRET" --out "$T/check/verity.sig" >/dev/null
 "$SSIGN" verify --conf "$T/check/verity.conf" --sig "$T/check/verity.sig" >/dev/null || fail "staging uverity-sign verify"
 refused "release uverity-sign verify of the staging verity.conf" "uverity-sign:" \
   "$RSIGN" verify --conf "$T/check/verity.conf" --sig "$T/check/verity.sig"
@@ -343,21 +465,32 @@ asroot "$RMK" kern-keygen --out "$T/check/sub.secret" >"$T/check/sub.pub"
 "$RMK" kern-cert --root "$T/offline/foreign-root.secret" --sub "$(awk '{print $2}' "$T/check/sub.pub")" --roles kernel \
   --from "$RBI" --until "$RBI" --out "$T/check/foreign.cert" >/dev/null
 refused "kernel certificate from a foreign root" "does not pass the release loader's check" \
-  asroot env BOOT_KEY="$T/check/sub.secret" BOOT_CERT="$T/check/foreign.cert" VERITY_SECRET="$UPDKEY/update.secret" \
+  asroot env BOOT_KEY="$T/check/sub.secret" BOOT_CERT="$T/check/foreign.cert" VERITY_SECRET="$UPD_SECRET" \
   bash "$V/sign-verity.sh" kernel "$SMK" "$T/check/k.efi" kernel "$RBI"
 cp "$T/kernel.efi" "$T/check/k.efi"; mkdir -p "$T/check/no-boot"
 refused "the update key certifying itself (no root after the ceremony)" "does not pass the release loader's check" \
-  asroot env -u BOOT_KEY -u BOOT_CERT BOOT_DIR="$T/check/no-boot" VERITY_SECRET="$UPDKEY/update.secret" \
+  asroot env -u BOOT_KEY -u BOOT_CERT BOOT_DIR="$T/check/no-boot" VERITY_SECRET="$UPD_SECRET" \
   bash "$V/sign-verity.sh" kernel "$SMK" "$T/check/k.efi" kernel "$RBI"
 "$RMK" kern-cert --root "$T/offline/root.secret" --sub "$(awk '{print $2}' "$T/check/sub.pub")" --roles kernel \
   --from 1 --until $((RBI - 1)) --out "$T/check/old.cert" >/dev/null
 cp "$T/kernel.efi" "$T/check/k.efi"
 refused "a certificate whose versions end below the release" "start-image signature of" \
-  asroot env BOOT_KEY="$T/check/sub.secret" BOOT_CERT="$T/check/old.cert" VERITY_SECRET="$UPDKEY/update.secret" \
+  asroot env BOOT_KEY="$T/check/sub.secret" BOOT_CERT="$T/check/old.cert" VERITY_SECRET="$UPD_SECRET" \
   bash "$V/sign-verity.sh" kernel "$SMK" "$T/check/k.efi" kernel "$RBI"
 { cat "$T/kernel.efi"; printf 'ULTAR-KENNUNG:VERITY=LABOR'; } >"$T/check/lab.efi"
 refused "a laboratory kernel (release-guard.sh)" "release-guard refused" \
-  asroot env VERITY_SECRET="$UPDKEY/update.secret" BOOT_DIR="$T/srv/boot" bash "$V/sign-verity.sh" kernel "$SMK" "$T/check/lab.efi" kernel "$RBI"
+  asroot env VERITY_SECRET="$UPD_SECRET" BOOT_DIR="$T/srv/boot" bash "$V/sign-verity.sh" kernel "$SMK" "$T/check/lab.efi" kernel "$RBI"
+if [ "$CHAIN" = delivery ]; then
+# the whole delivery with a certificate from a foreign root: deliver.sh fails, nothing reaches GitHub
+mkdir -p "$T/foreign-keys"; cp "$KEYS"/* "$T/foreign-keys/"
+"$RMK" kern-cert --root "$T/offline/foreign-root.secret" --sub ext:boot-kernel --roles kernel --from "$RBI" --until "$RBI" \
+  --out "$T/foreign-keys/boot-kernel.cert" >/dev/null
+refused "the delivery with a foreign-root certificate" "does not pass the release loader's check" \
+  env ULTAR_TOOLS="$DT" ULTAR_KEYS="$T/foreign-keys" ULTAR_TRUST="$TRUST" bash tools/release/deliver.sh update "$T/upload.zip" "$T/out-foreign"
+[ ! -e "$T/out-foreign/ultar-delivery.json" ] || fail "an index after the refused delivery"
+[ "$(python3 -c 'import json,os,sys,urllib.request; print(len(json.loads(urllib.request.urlopen(urllib.request.Request(os.environ["GITHUB_API_URL"]+"/repos/"+os.environ["ULTAR_RELEASE_REPO"]+"/releases", headers={"Authorization":"Bearer test-token"})).read())))')" = 2 ] \
+  || fail "something reached GitHub after the refused delivery"
+else
 # the whole portal path with a certificate from a foreign root: the request fails, nothing reaches ultraos-server
 asroot install -d -m 0700 "$T/srv/foreign-boot"
 for role in kernel rescue; do asroot install -m 0400 "$T/srv/boot/$role.secret" "$T/srv/foreign-boot/$role.secret"; done
@@ -368,6 +501,7 @@ if portal "$ID2" "$T/srv/foreign-boot"; then cat "$T/portal-$ID2.log"; fail "the
 grep -q "does not pass the release loader's check" "$T/portal-$ID2.log" || { cat "$T/portal-$ID2.log"; fail "portal: another reason"; }
 [ "$(ls "$T/served" | wc -l)" = 2 ] || fail "something reached ultraos-server after the refused request"
 ok "refused: the portal path with a foreign-root certificate (nothing published)"
+fi
 cp "$T/check/system" "$T/check/system-changed"
 python3 -c 'import sys; f=open(sys.argv[1],"r+b"); f.seek(8192*2+17); b=f.read(1); f.seek(-1,1); f.write(bytes([b[0]^1]))' "$T/check/system-changed"
 refused "a changed data block of the signed system image" "block " \
@@ -379,5 +513,14 @@ cp "$DL/$VER/$IMGN.xz" "$T/check/changed.img.xz"; printf 'x' >>"$T/check/changed
 refused "a changed release file (SSHSIG)" "" ssh-keygen -Y verify -f "$DL/ultar-allowed-signers" \
   -I release@ultar.code-craft.tech -n ultar-release -s "$DL/$VER/$IMGN.xz.sig" <"$T/check/changed.img.xz"
 
+if [ "$CHAIN" = delivery ]; then
+  # which keys the key service was asked for: the online keys, each for what it signs, never a root
+  for k in update os boot-kernel boot-rescue sb-db; do grep -q "^kms sign --key-id alias/ultar-$k " "$AWS_LOG" || fail "KMS: $k never signed"; done
+  if grep -vE '^kms (get-public-key|sign) --key-id alias/ultar-(store|system|os|update|boot-kernel|boot-rescue|sb-db) ' "$AWS_LOG"; then
+    fail "another KMS call"
+  fi
+else
 grep -q 'op=release' "$T/signd/audit.log" 2>/dev/null || asroot grep -q 'op=release' "$T/signd/audit.log" || fail "ultar-signd audit log"
-echo "SIGN-CHAIN-STAGING: ALLES OK ($VER: update through the portal, installation medium and VMware zip through publish-release.sh, every result checked; release tools refuse the throw-away keys; counter-checks refused)"
+fi
+[ "$CHAIN" = server ] || echo "SIGN-CHAIN-STAGING: ALLES OK ($VER, CHAIN=delivery: update and installation media through deliver.sh, kms-signer.sh and the stand-in GitHub, every result checked as a device fetches it; release tools refuse the throw-away keys; counter-checks refused)"
+[ "$CHAIN" = delivery ] || echo "SIGN-CHAIN-STAGING: ALLES OK ($VER: update through the portal, installation medium and VMware zip through publish-release.sh, every result checked; release tools refuse the throw-away keys; counter-checks refused)"

@@ -41,40 +41,8 @@ export ULTAR_TEST_SIGNER_DIR=$T/signer ULTAR_TEST_SIGNER_LOG=$T/signer.log AWS_L
 for n in store system os update boot-kernel boot-rescue boot-root; do sh "$R/test-signer.sh" keygen "$n" ed25519; done
 sh "$R/test-signer.sh" keygen sb-db rsa
 mkdir -p "$T/bin"
-cat >"$T/bin/aws" <<'SH'
-#!/usr/bin/env bash
-# stand-in for `aws kms get-public-key|sign` (the test keys of test-signer.sh), with KMS's own argument checks
-set -euo pipefail
-echo "$*" >>"$AWS_LOG"
-[ "$1" = kms ] || { echo "aws stand-in: only kms" >&2; exit 2; }
-op=$2; shift 2
-key= msg= mtype= alg=
-while [ $# -gt 0 ]; do
-  case "$1" in
-  --key-id) key=$2; shift 2 ;; --message) msg=${2#fileb://}; shift 2 ;; --message-type) mtype=$2; shift 2 ;;
-  --signing-algorithm) alg=$2; shift 2 ;; --output|--query) shift 2 ;; *) echo "aws stand-in: $1" >&2; exit 2 ;;
-  esac
-done
-name=${key#alias/ultar-}
-[ "$name" != "$key" ] || { echo "aws stand-in: key $key" >&2; exit 2; }
-S=$TEST_SIGNER
-case "$op" in
-get-public-key)
-  spec=ECC_NIST_EDWARDS25519; case "$name" in sb-*) spec=RSA_2048 ;; esac
-  pub=$(sh "$S" public "$name" | python3 -c 'import base64,sys; print(base64.b64encode(bytes.fromhex(sys.stdin.read().strip())).decode())')
-  printf '{"KeyId":"%s","KeyUsage":"SIGN_VERIFY","KeySpec":"%s","PublicKey":"%s"}\n' "$key" "$spec" "$pub" ;;
-sign)
-  case "$name:$mtype:$alg" in
-  sb-*:DIGEST:RSASSA_PKCS1_V1_5_SHA_256) sh "$S" sign-digest "$name" <"$msg" | base64 -w0; echo ;;
-  sb-*:*) echo "aws stand-in: ValidationException ($alg/$mtype on RSA)" >&2; exit 254 ;;
-  *:RAW:ED25519_SHA_512) sh "$S" sign "$name" <"$msg" | base64 -w0; echo ;;
-  *) echo "aws stand-in: ValidationException ($alg/$mtype on Ed25519)" >&2; exit 254 ;;
-  esac ;;
-*) echo "aws stand-in: $op" >&2; exit 2 ;;
-esac
-SH
-chmod 0755 "$T/bin/aws"
-export PATH=$T/bin:$PATH TEST_SIGNER=$R/test-signer.sh ULTAR_SIGNER=$R/kms-signer.sh
+ln -s "$R/fake-aws.sh" "$T/bin/aws"
+export PATH=$T/bin:$PATH ULTAR_SIGNER=$R/kms-signer.sh
 refused "a root key through kms-signer.sh" "online keys only" sh -c "echo x | '$R/kms-signer.sh' sign boot-root"
 refused "a 33-byte digest" "digest of 33 bytes" sh -c "head -c 33 /dev/zero | '$R/kms-signer.sh' sign-digest sb-db"
 pub() { "$ULTAR_SIGNER" public "$1" | sed 's/^302a300506032b6570032100//'; }

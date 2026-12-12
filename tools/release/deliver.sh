@@ -62,6 +62,8 @@ export ULTAR_SIGNER ULTAR_SB_SIGN=$TOOLS/ultar-sb-sign ULTAR_SIGN_SOCK=ext: ULTA
 export UUPDATE_SIGN=$TOOLS/uupdate-sign UVERITY_SIGN=$TOOLS/uverity-sign UVERITY_MK=$TOOLS/uverity-mk
 # the start images: the subkeys in the key service, their certificates from the offline root; Authenticode with db
 export BOOT_KEY='ext:boot-{role}' BOOT_CERT="$KEYS/boot-{role}.cert" SB_DB_KEY=ext:sb-db SB_DB_CERT=$KEYS/sb-db.crt
+# the verity area of an installation medium (sign-verity.sh installer) with the update key
+export VERITY_SECRET=ext:update
 COMMIT=${GITHUB_SHA:-$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
