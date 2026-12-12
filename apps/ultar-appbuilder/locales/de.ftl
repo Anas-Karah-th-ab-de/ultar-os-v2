@@ -33,3 +33,4 @@ appbuilder.error.verify = Das gebaute Paket hat die Signaturprüfung nicht besta
 appbuilder.error.not-checked = Bitte zuerst das Projekt prüfen und das Paket bauen.
 appbuilder.error.no-launcher = Der Startdienst ist in dieser Sitzung nicht verfügbar.
 appbuilder.error.refused = Das System hat das Paket abgelehnt: Der Schlüssel ist auf diesem Gerät nicht vertrauenswürdig oder das Recht fehlt.
+appbuilder.error.no-runtime = Die Laufzeit für Apps aus Vorlagen fehlt; bitte den App-Builder neu installieren.

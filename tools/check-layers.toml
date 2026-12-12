@@ -283,6 +283,14 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-doc"]
 
+# The App-Builder lays out apps from the kit's templates and sheets and changes their plans in
+# checked steps (WERKSTATT-PLAN W2): it reads and writes plans with the kit's library; the kit's
+# runtime (`ultar-appkit-run`) is a program of its own in the App-Builder's package.
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-appkit"]
+
 # third-party packages use the same API as system apps
 [[allow]]
 from = "external"

@@ -73,6 +73,8 @@ pub enum AppError {
     NoLauncher,
     /// The launcher refused the package (untrusted key or missing right).
     Refused,
+    /// The kit's runtime (`ultar-appkit-run`) is not beside the App-Builder.
+    NoRuntime,
 }
 
 impl AppError {
@@ -89,6 +91,7 @@ impl AppError {
             Self::NotChecked => "appbuilder.error.not-checked",
             Self::NoLauncher => "appbuilder.error.no-launcher",
             Self::Refused => "appbuilder.error.refused",
+            Self::NoRuntime => "appbuilder.error.no-runtime",
         }
     }
 }

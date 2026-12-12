@@ -9,15 +9,21 @@
 //!
 //! What is here: the catalogue of parts, the plan and its check, the rows of a table with
 //! the small functions ([`data`]), starting an app from a sheet such as an Excel stock list
-//! ([`import`]), and the standard documents as PDF ([`report`]). The window that shows the
-//! screens is the next step (`docs/WERKSTATT-PLAN.md`, stage W2).
+//! ([`import`]), the standard documents as PDF ([`report`]), the templates an app starts from
+//! ([`templates`]), the checked steps that extend a plan ([`change`]), and the running app
+//! ([`run`]) with its window ([`window`], feature `gui`; program `ultar-appkit-run`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod change;
 pub mod data;
 pub mod i18n;
 pub mod import;
 pub mod parts;
 pub mod plan;
 pub mod report;
+pub mod run;
+pub mod templates;
+#[cfg(feature = "gui")]
+pub mod window;

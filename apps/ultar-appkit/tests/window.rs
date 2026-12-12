@@ -1,0 +1,163 @@
+//! The window of a running app: every template's every screen builds in Arabic, English and
+//! German, its buttons answer a pointer click with their press, and the texts it names exist
+//! in all three catalogues.
+#![cfg(feature = "gui")]
+
+use std::collections::BTreeSet;
+use ultar_appkit::run::{Act, App, Note, Places};
+use ultar_appkit::window::{self, Built, Target};
+use ultar_appkit::{i18n, parts, templates};
+use ultar_i18n::Lang;
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::{NodeId, Ui};
+
+fn ui(lang: Lang) -> Ui {
+    Ui::new(
+        PaintEnv::new(lang, ThemeKind::Dark),
+        InputMode::Pointer,
+        ultar_ui::Size::new(960.0, 1400.0),
+        i18n::translator(lang),
+    )
+    .unwrap()
+}
+
+/// What a pointer click on `id` reports, mapped as the program maps it.
+fn click(ui: &mut Ui, built: &Built, id: NodeId) -> Option<Target> {
+    use ultar_ui::event::{ActionKind, Event as Input, PointerButton};
+    ui.layout();
+    let pos = ui.rect(id)?.center();
+    let mut actions = Vec::new();
+    for input in [
+        Input::PointerMove { pos },
+        Input::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+        },
+        Input::PointerUp {
+            pos,
+            button: PointerButton::Primary,
+        },
+    ] {
+        actions.extend(ui.handle(input).actions);
+    }
+    actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Activated)
+        .and_then(|a| built.targets.get(&a.node).cloned())
+}
+
+fn keys(source: &str) -> BTreeSet<String> {
+    source
+        .lines()
+        .filter_map(|l| l.split_once(" = ").map(|(k, _)| k.trim().to_owned()))
+        .collect()
+}
+
+#[test]
+fn the_three_catalogues_hold_every_text_the_window_names() {
+    let ar = keys(i18n::source(Lang::Ar).unwrap());
+    let en = keys(i18n::source(Lang::En).unwrap());
+    let de = keys(include_str!("../locales/de.ftl"));
+    assert_eq!(ar, en);
+    assert_eq!(ar, de);
+    let code = include_str!("../src/window.rs");
+    for piece in code
+        .split('"')
+        .filter(|p| p.starts_with("appkit.") && !p.ends_with('.') && !p.contains('{'))
+    {
+        assert!(ar.contains(piece), "{piece}");
+    }
+    for p in parts::PARTS {
+        if matches!(p.kind, parts::Kind::Document) {
+            assert!(ar.contains(&format!("appkit.run.doc.{}", p.id)), "{}", p.id);
+        }
+    }
+    for f in ["count", "sum", "average", "low_stock", "stock_value"] {
+        assert!(ar.contains(&format!("appkit.run.fn.{f}")));
+        assert!(ar.contains(&format!("appkit.run.fn.{f}.line")));
+    }
+    for t in templates::TEMPLATES {
+        let plan = templates::make(t.id, "x", &i18n::translator(Lang::En)).unwrap();
+        for s in plan.screens {
+            assert!(ar.contains(&s.title), "{}", s.title);
+        }
+    }
+}
+
+#[test]
+fn every_screen_builds_and_its_buttons_answer() {
+    let tmp = tempfile::tempdir().unwrap();
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let tr = i18n::translator(lang);
+        for t in templates::TEMPLATES {
+            let plan = templates::make(t.id, "Test", &tr).unwrap();
+            let places = Places {
+                data: tmp.path().join(format!("{}-{lang:?}", t.id)),
+                seed: tmp.path().join("seed"),
+                out: None,
+            };
+            let mut app = App::open(plan.clone(), places);
+            for n in 0..plan.screens.len() {
+                app.act(Act::Screen(n), &tr);
+                let mut ui = ui(lang);
+                let built = window::build(&mut ui, &app).unwrap();
+                assert!(!built.targets.is_empty(), "{} screen {n}", t.id);
+                let buttons: Vec<(NodeId, Target)> = built
+                    .targets
+                    .iter()
+                    .filter(|(_, x)| {
+                        matches!(x, Target::Act(Act::Screen(_) | Act::Save(_) | Act::New(_)))
+                    })
+                    .map(|(n, x)| (*n, x.clone()))
+                    .collect();
+                for (node, target) in buttons {
+                    assert_eq!(
+                        click(&mut ui, &built, node),
+                        Some(target),
+                        "{} {lang:?}",
+                        t.id
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_task_is_entered_through_the_window_and_listed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tr = i18n::translator(Lang::Ar);
+    let plan = templates::make("tasks", "مهامي", &tr).unwrap();
+    let places = Places {
+        data: tmp.path().join("data"),
+        seed: tmp.path().join("seed"),
+        out: None,
+    };
+    let mut app = App::open(plan, places);
+    app.act(Act::Screen(1), &tr);
+    let mut ui = ui(Lang::Ar);
+    let built = window::build(&mut ui, &app).unwrap();
+    let title = built
+        .node(&Target::Field {
+            table: "tasks".into(),
+            field: "title".into(),
+        })
+        .expect("the form has the title field");
+    ui.set_text(title, "فاتورة الكهرباء").unwrap();
+    app.set_field("tasks", "title", ui.text(title).unwrap());
+    let save = built.node(&Target::Act(Act::Save("tasks".into()))).unwrap();
+    let Some(Target::Act(act)) = click(&mut ui, &built, save) else {
+        panic!("save answers");
+    };
+    app.act(act, &tr);
+    assert_eq!(app.note, Some(Note::Saved));
+    app.act(Act::Screen(0), &tr);
+    let built = window::build(&mut ui, &app).unwrap();
+    assert!(
+        built
+            .node(&Target::Act(Act::Choose { part: 4, row: 0 }))
+            .is_some(),
+        "listed"
+    );
+}

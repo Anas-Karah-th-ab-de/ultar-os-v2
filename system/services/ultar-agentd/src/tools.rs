@@ -38,7 +38,7 @@ use Area::{
 use Risk::{Changes, Dangerous, Reads};
 
 /// Every tool of the helper.
-pub const TOOLS: [Tool; 55] = [
+pub const TOOLS: [Tool; 59] = [
     tool("list_apps", Apps, Reads, &[], "lists the ids of the installed apps"),
     tool("open_app", Apps, Changes, &["app"], "opens the app with this id"),
     tool("close_app", Apps, Dangerous, &["app"], "closes the app with this id; unsaved work in it is lost"),
@@ -50,6 +50,10 @@ pub const TOOLS: [Tool; 55] = [
     tool("check_project", Apps, Reads, &["project"], "checks an app project of the person's documents with the App-Builder (project is its folder as files://documents/<folder>): says the app id and version, or each problem of its manifest and payload"),
     tool("build_package", Apps, Dangerous, &["project"], "builds the signed package (.uap) of an app project with the App-Builder and the developer's own key; says where the package lies; the person confirms it first"),
     tool("install_package", Apps, Dangerous, &["package"], "installs a package the App-Builder built (package is the place build_package told) on this device for testing; the launcher checks its signature and an administrator confirms; the person confirms it first"),
+    tool("app_start", Apps, Changes, &["template", "name", "sheet"], "makes the app the person wishes with the App-Builder, from the closest template - stock (articles, quantity, price), appointments (customers and their appointments), tasks, invoices, contacts - or from a sheet of the documents (sheet as files://documents/<file>.xlsx or .csv, template empty); name is the app's name in the person's words; says the project (files://documents/Apps/<folder>) and its tables, fields and screens"),
+    tool("app_change", Apps, Changes, &["project", "steps"], "extends the app of app_start with what its template lacks, or changes it: steps is a JSON list, e.g. [{\"op\":\"add_field\",\"table\":\"tasks\",\"field\":{\"name\":\"Cost\",\"kind\":\"money\"}}]; ops add_field, remove_field, set_choices, add_table, add_screen (title, parts), add_part (screen, part, table, fields, params), remove_part, remove_screen, add_document, set_stock, rename; kinds text, number, money, date, flag, choice, code; only parts app_templates lists; nothing changes when a step does not fit and you are told why; steps undo takes the last change back"),
+    tool("app_templates", Apps, Reads, &[], "lists the templates of app_start and every part an app can be put together from, with what each part needs and its settings"),
+    tool("app_show", Apps, Reads, &["project"], "shows the tables, fields, screens and parts of an app made with app_start"),
     tool("settings_panels", Settings, Reads, &[], "lists the panels of the system settings"),
     tool("settings_list", Settings, Reads, &["panel"], "lists every setting of one panel with its key, value and accepted values"),
     tool("setting_get", Settings, Reads, &["key"], "reads one setting by its key"),
@@ -158,9 +162,10 @@ impl Default for Limits {
 }
 
 /// Tools that only look but still show something private: closed while the screen is locked.
-pub const LOCKED_CLOSED: [&str; 11] = [
+pub const LOCKED_CLOSED: [&str; 12] = [
     "recall",
     "check_project",
+    "app_show",
     "tasks",
     "see_screen",
     "office_read",
