@@ -2781,9 +2781,11 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Console => r(inp) | w(true),
         FdKind::PipeR(pp) => r(!pp.buf.lock().is_empty() || pp.writers.load(Ordering::SeqCst) == 0) | if pp.writers.load(Ordering::SeqCst) == 0 { 0x10 } else { 0 },
         FdKind::PipeW(pp) => w(pp.writable()) | if pp.read_closed() { 8 } else { 0 },
+        // POLLERR and POLLHUP are reported whether asked for or not (socket::error_hangup)
         FdKind::Sock(h) => {
             let (rr, ww) = crate::socket::readiness(h.0);
-            r(rr) | w(ww)
+            let (err, hup) = crate::socket::error_hangup(h.0);
+            r(rr) | w(ww) | if err { 8 } else { 0 } | if hup { 0x10 } else { 0 }
         }
         FdKind::SigFd(m) => r(pending & *m != 0),
         // end of file: readable; POLLRDHUP when the peer stopped sending (or we shut reading down),

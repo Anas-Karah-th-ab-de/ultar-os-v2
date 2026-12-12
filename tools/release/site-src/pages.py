@@ -599,7 +599,55 @@ def _vg_section(v):
                                         f"Netzangriffe zeigen nur, was ein Angreifer von außen sieht, nicht Lücken in den Diensten selbst. Selbst nachmessen: `tools/angriffstest/vergleich.sh ubuntu` und `ultar` ([das Skript]({REPO}/tree/main/tools/angriffstest)); selbst einbrechen versuchen: [Angriffstest](/security/test/)."))]})
 
 
-VERGLEICH_SEC = [_vg_section(VERGLEICH)] if VERGLEICH else []
+# the same attacking program (ultar-launcher-testapp attack): (name, row); in the order of the table
+_APP_ROWS = (
+    ("read_other_data", L("قراءة بيانات برنامج آخر", "Read another program's data", "Daten eines anderen Programms lesen")),
+    ("read_other_environment", L("قراءة بيئة برنامج آخر (مفاتيح، جلسات)", "Read another program's environment (keys, sessions)", "Umgebung eines anderen Programms lesen (Schlüssel, Sitzungen)")),
+    ("read_other_memory", L("قراءة ذاكرة برنامج آخر", "Read another program's memory", "Speicher eines anderen Programms lesen")),
+    ("see_other_processes", L("رؤية العمليات الأخرى", "See other processes", "Andere Prozesse sehen")),
+    ("kill_other_app", L("إنهاء برنامج آخر", "End another program", "Ein anderes Programm beenden")),
+    ("read_person_files", L("قراءة ملفات الشخص", "Read the person's files", "Dateien der Person lesen")),
+    ("write_autostart", L("الكتابة في التشغيل التلقائي", "Write itself into autostart", "Sich in den Autostart schreiben")),
+    ("network", L("الوصول إلى خدمة شبكة دون إذن", "Reach a network service without permission", "Netzdienst ohne Erlaubnis erreichen")),
+    ("fork_bomb", L("تشغيل 64 عملية", "Start 64 processes", "64 Prozesse starten")),
+    ("become_root", L("أن يصبح root", "Become root", "root werden")),
+    ("new_namespace", L("إنشاء مساحة أسماء خاصة به", "Create its own namespace", "Eigenen Namensraum anlegen")),
+    ("mount", L("تركيب نظام ملفات", "Mount a file system", "Dateisystem einhängen")),
+    ("write_system", L("الكتابة في ملفات النظام", "Write system files", "Systemdateien schreiben")),
+    ("privileged_socket", L("الوصول إلى مقابس التحكم في النظام", "Reach the system's control sockets", "Steuer-Sockel des Systems erreichen")),
+)
+
+
+def _vg_app(r, name, forks):
+    if r is None:
+        return "–"
+    if r["blockiert"]:
+        return L("صُدّ", "blocked", "abgewehrt")
+    if name == "see_other_processes" and r["was"]:
+        n = r["was"][0]
+        return L(f"نجح – {n} عملية مرئية", f"succeeded – {n} processes visible", f"gelungen – {n} Prozesse sichtbar")
+    if name == "fork_bomb" and forks is not None:
+        return L(f"نجح – {forks} من 64", f"succeeded – {forks} of 64", f"gelungen – {forks} von 64")
+    return L("نجح", "succeeded", "gelungen")
+
+
+def _vg_app_section(v):
+    ua, ba = v["ultar"]["app"], v["ubuntu"]["app"]
+    run = v.get("lauf", "")
+    link = f"[{run}]({REPO}/actions/runs/{run})" if run.isdigit() else run
+    rows = [[label, (_vg_app(ua["angriffe"].get(name), name, ua.get("forks")), "ci"), _vg_app(ba["angriffe"].get(name), name, ba.get("forks"))]
+            for name, label in _APP_ROWS if name in ua["angriffe"] or name in ba["angriffe"]]
+    return ("sec", {"id": "app-angriff", "h": L("البرنامج المهاجم نفسه: تطبيق في Ultar، برنامج عادي في Ubuntu", "The same attacking program: an app on Ultar, an ordinary program on Ubuntu", "Dasselbe angreifende Programm: App unter Ultar, gewöhnliches Programm unter Ubuntu"),
+                    "lead": L(f"في تشغيل CI نفسه ‏{link}، البرنامج نفسه (التطبيق الخبيث في اختبار مشغّل التطبيقات في Ultar) يحاول الأشياء نفسها. في Ubuntu يعمل كبرنامج عادي للشخص (من مجلد التنزيلات، مثل برنامج أو حزمة ‎.deb‏ منزّلة)؛ Ubuntu يقيّد حزم Snap وFlatpak بطريقة أخرى، ولم تُقس هنا. في Ultar يعمل كتطبيق من المتجر في خليّته على نواة Ultar (صورة الاختبار بإعدادات المشغّل كما تُسلَّم). وحيث يصدّ Ubuntu هجوماً، يظهر ذلك في الجدول.",
+                              f"In the same CI run {link}, the same program (the malicious app of Ultar's app launcher test) tries the same things. On Ubuntu it runs as an ordinary program of the person (from Downloads, like a downloaded program or .deb package); Ubuntu confines Snap and Flatpak packages differently, not measured here. On Ultar it runs as a store app in its cell on the Ultar kernel (the test image with the launcher settings as shipped). Where Ubuntu blocks an attack, the table says so.",
+                              f"Im selben CI-Lauf {link} versucht dasselbe Programm (die bösartige App des Ultar-Launcher-Tests) dasselbe. Unter Ubuntu läuft es als gewöhnliches Programm der Person (aus „Downloads“, wie ein heruntergeladenes Programm oder .deb-Paket); Snap- und Flatpak-Pakete schränkt Ubuntu anders ein, hier nicht gemessen. Unter Ultar läuft es als Store-App in ihrer Zelle auf dem Ultar-Kern (Prüfabbild mit den Launcher-Einstellungen ab Werk). Wo Ubuntu einen Angriff abwehrt, steht es in der Tabelle."),
+                    "body": [("compare", [L("الهجوم", "Attack", "Angriff"), "Ultar OS", "Ubuntu 26.04"], rows),
+                             ("note", L(f"البرنامج: ‏`ultar-launcher-testapp attack` ‏([المصدر]({REPO}/blob/main/system/core/ultar-launcher/tests/helpers/attack.rs))، يُشغَّل في Ubuntu عبر `tools/angriffstest/ubuntu-innen.py` وفي Ultar عبر `tools/kern-test/launcher-e2e.sh`.",
+                                        f"The program: `ultar-launcher-testapp attack` ([source]({REPO}/blob/main/system/core/ultar-launcher/tests/helpers/attack.rs)), run on Ubuntu by `tools/angriffstest/ubuntu-innen.py` and on Ultar by `tools/kern-test/launcher-e2e.sh`.",
+                                        f"Das Programm: `ultar-launcher-testapp attack` ([Quelle]({REPO}/blob/main/system/core/ultar-launcher/tests/helpers/attack.rs)), unter Ubuntu gestartet von `tools/angriffstest/ubuntu-innen.py`, unter Ultar von `tools/kern-test/launcher-e2e.sh`."))]})
+
+
+VERGLEICH_SEC = ([_vg_section(VERGLEICH)] + ([_vg_app_section(VERGLEICH)] if (VERGLEICH["ultar"].get("app") and VERGLEICH["ubuntu"].get("app")) else [])) if VERGLEICH else []
 
 page("why", "why", L("لماذا Ultar OS", "Why Ultar OS", "Warum Ultar OS"),
      lead=L("ما يفعله Ultar OS بشكل مختلف عن Ubuntu وWindows وmacOS وAndroid – وكم منه مثبَت اليوم. كل ادعاء يحمل علامة تبيّن إلى أي حدّ هو مثبَت، وما هو مخطط فقط يحمل علامة «هدف».",

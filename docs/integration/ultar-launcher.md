@@ -567,8 +567,11 @@ Tests in the tree (not run again on 2026-12-05):
 * Ultar kernel in QEMU (`tools/kern-test/launcher-e2e.sh`, via `ultar-init` with the shipped logd, bus and
   launcher definitions, `--groups`): `LAUNCHER: ALLES OK`; a step of `tools/kern-test/ci.sh`.
   The launcher runs as user 805 with its rights; app `good` reports `uid=20000 gid=20000 pid=2 rights=0 cwd=/data
-  root_readonly=true token=5`; the malicious app's 11 attacks blocked (forks stopped at 13 with `pids.max=16`,
-  memory hog ended by the kernel: `[mem] oom-end … group=/apps/evil reason=group-limit`); `apps/evil` has
+  root_readonly=true token=5`; the malicious app's 17 attacks blocked (forks stopped at 13 with `pids.max=16`,
+  memory hog ended by the kernel: `[mem] oom-end … group=/apps/evil reason=group-limit`; since 12.12.2026 also
+  another app's environment and memory, the processes it can see, the person's files and autostart, and a
+  service on the host's loopback – the same list `tools/angriffstest` runs as an ordinary program on Ubuntu;
+  network namespaces are required as shipped, no longer accepted as missing); `apps/evil` has
   `memory.max=67108864 pids.max=16`; stop → `Signal(15)`; reinstall gets uid 20000 back, a new app 20003; every
   service exits 0 at shutdown.
 * Every system app of the image through the launcher onto the screen, Ultar kernel in QEMU
@@ -619,3 +622,7 @@ Tests in the tree (not run again on 2026-12-05):
   unpacked piece by piece (before: whole in memory, 256 MiB).
 - 2026-12-05: the Store's changes (OFFEN-PLAN 2.11): `launcher.store` instead of `launcher.admin`, the question in
   the system dialog before a new app, an update with new rights and a removal (`src/confirm.rs`, error 16).
+- 2026-12-12: the malicious test app tries six more things (another app's environment and memory, the processes it
+  sees, the person's files, an autostart entry, the host's loopback); `launchtest` requires network namespaces as
+  shipped. Found with it: the kernel reported a refused non-blocking `connect` in `poll` as writable only, so
+  `connect_timeout` read it as connected (kernel fix `socket::error_hangup`, `docs/integration/kernel-tcp.md`).

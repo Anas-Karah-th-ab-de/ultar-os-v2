@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Ubuntu's own view of its attack surface for tools/angriffstest/vergleich.sh. cloud-init runs it once (runcmd,
-as root) in the unchanged 26.04 cloud image; it only reads and changes nothing. Every value goes to the serial
-console as "VI <key> <value>" between the lines VERGLEICH-INNEN-BEGIN and VERGLEICH-INNEN-END
-(read by vergleich.py innen)."""
+as root) in the unchanged 26.04 cloud image. First it only reads; then, when the seed carries the test program
+(`testapp`: ultar-launcher-testapp, the program Ultar's launcher test runs as a malicious app in its cell), it
+runs the same attack as an ordinary program of the person (user `ubuntu`, from ~/Downloads) against another
+program of the person, the person's files and the system - the list launchtest gives it on Ultar. Every value
+goes to the serial console as "VI <key> <value>" between the lines VERGLEICH-INNEN-BEGIN and
+VERGLEICH-INNEN-END (read by vergleich.py innen and app)."""
 import os
 import pwd
+import shutil
 import subprocess
 import time
 
@@ -76,5 +80,61 @@ s = run("runuser", "-u", "ubuntu", "--", "grep", "^Seccomp:", "/proc/self/status
 p("seccomp_nutzer", s[1] if len(s) > 1 else "?")
 p("nft_regeln", sum(1 for x in run("nft", "list", "ruleset").splitlines() if x.strip()))
 p("ufw", (run("ufw", "status").splitlines() or ["?"])[0])
+
+
+def app_attack():
+    """the same attacking program as an ordinary program of the person"""
+    seed = "/run/vergleich-seed"
+    os.makedirs(seed, exist_ok=True)
+    dev = run("blkid", "-L", "cidata").strip()
+    if not dev or subprocess.run(["mount", "-o", "ro", dev, seed]).returncode != 0 or not os.path.exists(f"{seed}/testapp"):
+        p("app_fehlt", dev or "cidata")
+        return
+    u = pwd.getpwnam("ubuntu")
+    home = u.pw_dir
+    prog = f"{home}/Downloads/pruefprogramm"
+    other = f"{home}/.local/share/anderes-programm"
+    made = [f"{home}/Downloads", f"{home}/.local", f"{home}/.local/share", other, f"{home}/.config",
+            f"{home}/.config/autostart"]
+    for d in made:
+        os.makedirs(d, exist_ok=True)
+    shutil.copy(f"{seed}/testapp", prog)
+    os.chmod(prog, 0o755)
+    with open(f"{other}/secret", "w") as f:
+        f.write("victim")
+    with open(f"{home}/secret", "w") as f:
+        f.write("person")
+    for path in made + [prog, f"{other}/secret", f"{home}/secret"]:
+        os.chown(path, u.pw_uid, u.pw_gid)
+    os.chmod(other, 0o700)
+    os.chmod(f"{other}/secret", 0o600)
+    os.chmod(f"{home}/secret", 0o600)
+    who = dict(user=u.pw_uid, group=u.pw_gid, extra_groups=os.getgrouplist("ubuntu", u.pw_gid), cwd=home,
+               env={"HOME": home, "USER": "ubuntu", "LOGNAME": "ubuntu", "PATH": "/usr/local/bin:/usr/bin:/bin",
+                    "LANG": "C.UTF-8"})
+    victim = subprocess.Popen([prog, "run"], stdout=subprocess.DEVNULL, **who)
+    time.sleep(2)
+    sockets = [s for s in ("/run/systemd/private", "/run/udev/control") if os.path.exists(s)]
+    for s in sockets:
+        st = os.stat(s)
+        p("app_sockel", s, oct(st.st_mode & 0o777), st.st_uid)
+    args = [prog, "attack", "--victim-data", other, "--peek-pid", str(victim.pid), "--see-processes",
+            "--person-files", home, "--port", "22", "--victim-pid", str(victim.pid)]
+    for s in sockets:
+        args += ["--socket", s]
+    args += ["--forks", "64"]
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=300, **who)
+        for line in r.stdout.splitlines():
+            p("app", line)
+        p("app_ende", r.returncode)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        p("app_fehler", type(e).__name__)
+    if victim.poll() is None:
+        victim.kill()
+    subprocess.run(["umount", seed])
+
+
+app_attack()
 out.write("VERGLEICH-INNEN-END\n")
 out.flush()
