@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 12.12.2026 · geprüft gegen `main` a74941cb0 (Lieferung über GitHub, Abschnitt 3: Zweig `claude/project-thread-jorqdj` auf `main` fac2087; Abschnitt 2 Angriffstest: Zweig `claude/project-thread-gqbaia` auf `main` d81daf1d, fac2087d (AT-2) und ce40e11 (AT-3), 12.12.; Abschnitt 1.0d und Befunde HW-5f70e717: Gerätebericht des Inhabers zu `main` 5f70e717, 11.12., Behebungen im Zweig `claude/project-thread-masay7` auf `main` 5f70e717; Befunde HW-8d7b36cb: Zweig `claude/project-thread-masay7` auf `main` eaf94e2a; Befunde HW-3: derselbe Zweig auf `main` 8d7b36cb; Abschnitt 1.0c: Gerätebericht des Inhabers zu `main` e65fb01f mit Laborkern, 10./11.12., Behebungen im Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 12.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 1.0e und Befunde HW-7: Gerätebericht des Inhabers zu `main` 937be42f, 12.12., Behebungen im Zweig `claude/project-thread-pcqd38` auf `main` 91749a9f; Lieferung über GitHub, Abschnitt 3: Zweig `claude/project-thread-jorqdj` auf `main` fac2087; Abschnitt 2 Angriffstest: Zweig `claude/project-thread-gqbaia` auf `main` d81daf1d, fac2087d (AT-2) und ce40e11 (AT-3), 12.12.; Abschnitt 1.0d und Befunde HW-5f70e717: Gerätebericht des Inhabers zu `main` 5f70e717, 11.12., Behebungen im Zweig `claude/project-thread-masay7` auf `main` 5f70e717; Befunde HW-8d7b36cb: Zweig `claude/project-thread-masay7` auf `main` eaf94e2a; Befunde HW-3: derselbe Zweig auf `main` 8d7b36cb; Abschnitt 1.0c: Gerätebericht des Inhabers zu `main` e65fb01f mit Laborkern, 10./11.12., Behebungen im Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -12,6 +12,30 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 **unbelegt** = hier nicht nachprüfbar. Was nicht in Abschnitt 1 steht, ist am Gerät nicht belegt.
 
 ## 1. Am Gerät belegt
+
+### 1.0e `main` 937be42f mit Laborkern, 12.12.2026 – Gerätebericht HW-7 des Inhabers (server3)
+
+Stand mit #109–#111 (HW-6, Handyansicht der Webseite, Produktionsreife K-07/B-06/B-09). Laborkern (`labor-slot.efi`,
+Fassung 9005) und Ferntest in kernel-a, danach der Release-Kern zurückgeschrieben und zurückgelesen – Belegstufe
+**Gerät (Labor)**; Monitor über Typ-C/DP gesteckt. 77 PASS, 7 FAIL, 120 nicht geprüft (warten auf Person/Inhaber);
+Logs: .68 `/root/hwv-937be42f/logs/`, server3 `/root/hw937be42f/logs/`. Die sieben FAIL und ihre Behebung: OFFEN-PLAN
+„Erledigt“ HW-7 – am Gerät ist davon nichts belegt; offen bleiben 3.26, 3.27, 3.28, 7.20.
+
+| Was | Ergebnis |
+|---|---|
+| Ferntest mit Firmware und Monitor (E1/E2) | GTTEST, NPUTEST ALLES OK; ZELL-, RECHTE-, GERÄTE-, WECKER-, SPAWN- und FENSTERTEST ALLES OK (FENSTER erstmals mit Monitor); INTELTEST `pipe CRC` (3.26) |
+| Angriffe am Gerät (E3) | alle vier Angriffszellen aufgebaut und abgewehrt, Wirt lebt; danach 16 MiB weniger frei und 256 KiB mehr beim Kern (Prozesstabelle) – Behebung gebaut, am Gerät zu bestätigen |
+| WLAN (K1–K5) | Wiederbeitritt nach 61,9 s von selbst; **eingehend über `wlan0`: `arping` 3 Antworten, `ssh` rc=0 (4.3l)**; 1 GiB laden 14,9 MB/s, 256 MiB senden 11,8 MB/s; `replayed` 478 von 784296 (0,061 %); Router 18/20 (K4, kurze Störung), `1.1.1.1` 20/20 |
+| Kabel (J1–J3) | `eth1` 100 Mbit/s; 1 GiB 11,8 MB/s, 256 MiB 11,0 MB/s |
+| Protokollkette (G8) | kein neuer Bruch über zwei Starts (nur Altlast vor dem Geräteschlüssel) |
+| Rechte und Dienste (G1–G9) | uid 0 nur `ultar-init`, `ultar-sshd` und die Schleife des Laborkerns; alle Dauerdienste `running`, 0 Neustarts; Compositor, Desktop, Sperre, Systemdialog laufen (mit Monitor) |
+| Slot-Eintrag (Q1) | `ultar-data` nennt 0.9.5, Slot a |
+| Apps (R1) | alle 15 `running` |
+| Anzeige (M1) | 1920×1080, Modi 60–165 Hz |
+| ext4 (I1, I2, I3) | Prüfsumme nach Neustart gleich, `e2fsck` sauber; eine Datei bis 321 GB ohne `ENOSPC`, Tempo 1320 MB/s, ab ≈ 115 GB ≈ 150 MB/s (Schreibcache der NVMe, unter Ubuntu gleich) |
+| DMA-Schutz (H1, H2) | `dma-fehler 0`, Umleitung an, 0 verirrte Unterbrechungen |
+| Tor (T1) | `Stuck at 8%: Our internet connection seems filtered` – Gegenprobe im selben Netz offen (7.20) |
+| Auf den Bau-Rechnern (QEMU/KVM, kein Gerätebeleg) | server1: `SECUREBOOT: ALLES OK (51 checks)`, `STARTBILD: ALLES OK`, C3–C17 grün; server3 unter KVM: alle Selbsttests außer GRENZTEST (eine Fehlfreigabe, 3.28) |
 
 ### 1.0d `main` 5f70e717 mit Laborkern, 11.12.2026 – Gerätebericht HW-5f70e717 des Inhabers (server3)
 

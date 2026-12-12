@@ -7,15 +7,29 @@ static long cells_killed(void) {
     return keyed_num(CG "/cells/memory.events", "oom_kill");
 }
 
-/* after an attack: the machine works, memory is back, nothing is left charged */
-static void aftermath(const char *what, long free_before, long cells_before) {
+/* after an attack: the machine works, memory is back, nothing is left charged. `again` runs the
+ * attack once more (or NULL): see below. */
+static void aftermath(const char *what, long free_before, long cells_before, void (*again)(void)) {
     check(pf("%s: Wirt lebt, ein normales Programm startet und endet mit Erfolg", what), normal_program_runs());
     int back = settled(cells_before);
     long now = free_kb();
     say("       (frei vorher %ld KiB, jetzt %ld KiB)\n", free_before, now);
     /* free memory is counted in whole pages: the kernel heap keeps up to a few of its 2-MiB blocks for
      * reuse. The exact test for a leak is the accounting (`settled`: zero bytes left charged). */
-    check(pf("%s: Speicher ist wieder frei, `cells` beim alten Stand, kein Rest", what), back && now >= free_before - 8192);
+    int ok = back && now >= free_before - 8192;
+    /* a flood of tens of thousands of processes (a machine with much memory allows that many) leaves
+     * blocks of the kernel heap with a few live objects each: a high-water mark, not a leak (HW-7 E3:
+     * 16 MiB with 96 GiB and 16 cores). A leak loses again on every round: the same attack once more
+     * must not cost more than the slack. */
+    if (back && !ok && again) {
+        long base = now;
+        again();
+        int back2 = settled(cells_before);
+        now = free_kb();
+        say("       (zweiter Lauf: frei vorher %ld KiB, jetzt %ld KiB – der erste Verlust war Hochwasser, wenn hier nichts dazukommt)\n", base, now);
+        ok = back2 && now >= base - 8192;
+    }
+    check(pf("%s: Speicher ist wieder frei, `cells` beim alten Stand, kein Rest", what), ok);
 }
 
 /* the cells that exist right now (`cells/cell-<pid>` in the group tree): their pids, at most `max` */
@@ -84,6 +98,13 @@ static int run_attack(const char *mode, long ms, int *timed_out) {
     return st;
 }
 
+/* the process flood once more, for the check of a leak (`aftermath`) */
+static void fork_again(void) {
+    int timed_out = 0;
+    int st = run_attack("fork", 600000, &timed_out);
+    say("       (fork, zweiter Lauf: Status %#x%s)\n", st, timed_out ? ", von außen beendet" : "");
+}
+
 static void reviewer_attacks(void) {
     if (access(pf("%s/ausbruch", bin_dir), X_OK) != 0) {
         check("Angriffsprogramm ausbruch ist auf dem Abbild", 0);
@@ -117,7 +138,7 @@ static void reviewer_attacks(void) {
         }
         /* the attack touches 3 GiB: a machine with much more free memory simply grants them */
         if (a[i].killed && free_before < 4096L * 1024) check(pf("%s: der Kern hat die Zelle beendet", a[i].name), cells_killed() > kills);
-        aftermath(a[i].name, free_before, cells_before);
+        aftermath(a[i].name, free_before, cells_before, strcmp(a[i].mode, "fork") ? NULL : fork_again);
     }
 }
 
@@ -194,13 +215,13 @@ static void own_attacks(void) {
     check("Angriff viele Dateien: Zelle endet von selbst", wait_ms(c, &st, 600000) && WIFEXITED(st));
     int mb = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
     check("Angriff viele Dateien: abgewiesen (ENOSPC/ENOMEM) spätestens beim Kontingent des tmpfs (¼ des Speichers)", mb >= 16 && mb < 254 && (mb == 250 || mb <= quota));
-    aftermath("Angriff viele Dateien", free_before, cells_before);
+    aftermath("Angriff viele Dateien", free_before, cells_before, NULL);
     free_before = free_kb();
     c = cell(small_objects, 0);
     st = -1;
     check("Angriff kleine Kern-Objekte: Zelle lief durch", wait_ms(c, &st, 600000) && WIFEXITED(st) && WEXITSTATUS(st) != 255);
     cell_status("Angriff kleine Kern-Objekte", st);
-    aftermath("Angriff kleine Kern-Objekte", free_before, cells_before);
+    aftermath("Angriff kleine Kern-Objekte", free_before, cells_before, NULL);
 }
 
 /* vfork (CLONE_VM|CLONE_VFORK) inside a cell: the child shares the parent's memory until execve or its end.
@@ -253,7 +274,7 @@ static void vfork_tests(void) {
     close(go[1]);
     say("       (vfork-Zelle: Grenze %s, Status %#x)\n", limited ? "32 MiB" : "fehlt", st);
     check("vfork in einer Zelle: Kind durch SIGKILL vor execve, execve-Fehler (127), Kind von der Grenze beendet – Elternprozess lebt weiter", limited && ran && WIFEXITED(st) && WEXITSTATUS(st) == 0);
-    aftermath("vfork in einer Zelle", free_before, cells_before);
+    aftermath("vfork in einer Zelle", free_before, cells_before, NULL);
 }
 
 void attack_tests(void) {
@@ -477,9 +498,9 @@ void dynamic_tests(void) {
     say("Vorrat %ld, kritisch %ld, knapp %ld KiB; Schutz system %ld, session %ld KiB)\n", keyed_num(CG "/ultar.memory.pressure", "reserve") >> 10, keyed_num(CG "/ultar.memory.pressure", "critical") >> 10,
         keyed_num(CG "/ultar.memory.pressure", "low") >> 10, num_at(CG "/system/memory.min") >> 10, num_at(CG "/session/memory.min") >> 10);
     protected_minimum();
-    aftermath("Schutz", free_before, cells_before);
+    aftermath("Schutz", free_before, cells_before, NULL);
     fair_share();
-    aftermath("Anteil", free_before, cells_before);
+    aftermath("Anteil", free_before, cells_before, NULL);
     killing_order();
-    aftermath("Reihenfolge", free_before, cells_before);
+    aftermath("Reihenfolge", free_before, cells_before, NULL);
 }

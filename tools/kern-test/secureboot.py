@@ -504,8 +504,23 @@ def tpm_fault(vars_sb, loader_sb):
 
 
 def tpm_floor_of(st):
-    with tpmnv.Tpm(st) as t:
-        return t.floor()
+    """The floor in the TPM state `st`, or None (with a line why) when the swtpm cannot be asked."""
+    try:
+        with tpmnv.Tpm(st) as t:
+            return t.floor()
+    except tpmnv.TpmError as e:
+        print(f"note  TPM state {os.path.basename(st)}: {e}")
+        return None
+
+
+def tpm_remove(st):
+    """Removes the floor's NV indices from the TPM state `st`: the response codes, or None (with a line why)."""
+    try:
+        with tpmnv.Tpm(st) as tp:
+            return tp.remove()
+    except tpmnv.TpmError as e:
+        print(f"note  TPM state {os.path.basename(st)}: {e}")
+        return None
 
 
 def tpm_anchor(vars_sb, loader_sb):
@@ -544,8 +559,7 @@ def tpm_anchor(vars_sb, loader_sb):
     check("TPM floor: ... and the variable is restored from the TPM (7)", "rollback floor restored from the TPM: 7"
           in log and floor_var(v2) == (3, 7), f"{floor_var(v2)} {log[-300:]}")
     # 3) TPM indices removed (root with the empty owner authorization): v5 refused, indices made again
-    with tpmnv.Tpm(st) as tp:
-        removed = tp.remove()
+    removed = tpm_remove(st)
     log = tpm_boot(img, v2, r"\[boot\] slot [ab]|no system slot", st)
     t = tpm_floor_of(st)
     check("TPM floor: indices removed, older v5 still refused (variable), confirmed B starts", removed == [0, 0]

@@ -27,6 +27,31 @@ static TOTAL: AtomicU64 = AtomicU64::new(0);
 static REGIONS: AtomicU64 = AtomicU64::new(0);
 static RESERVE: AtomicU64 = AtomicU64::new(0);
 static BAD_FREE: AtomicU64 = AtomicU64::new(0);
+/// The first refused frees: (address, pages, kind, caller's line, caller's file). No heap: a refused
+/// free may come from the heap itself. A bad free stays rare and must be found from one device run
+/// (HW-7 D1: one under KVM with 16 cores, no reproduction): `/proc/ultar/gruppen` names the caller.
+static BAD_FREE_AT: spin::Mutex<[(u64, u64, &str, u32, &str); 4]> = spin::Mutex::new([(0, 0, "", 0, ""); 4]);
+
+/// Counts a free the page allocator refused and remembers where it came from (first four).
+#[track_caller]
+fn bad_free(addr: u64, pages: u64, kind: &'static str) {
+    let n = BAD_FREE.fetch_add(1, Ordering::Relaxed) as usize;
+    let at = core::panic::Location::caller();
+    if n < 4 {
+        if let Some(mut l) = BAD_FREE_AT.try_lock() {
+            l[n] = (addr, pages, kind, at.line(), at.file());
+        }
+    }
+}
+
+/// Where the first refused frees came from (`/proc/ultar/gruppen`, line `fehlfreigaben-orte`).
+pub fn bad_free_text() -> alloc::string::String {
+    let mut s = alloc::string::String::new();
+    for &(addr, pages, kind, line, file) in BAD_FREE_AT.lock().iter().filter(|e| e.3 != 0) {
+        s.push_str(&alloc::format!(" {kind}:{file}:{line}:{addr:#x}+{pages}"));
+    }
+    s
+}
 /// Page records for readers without the lock: (address of the array, first address covered, pages).
 static META: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
@@ -207,6 +232,7 @@ pub fn alloc_page_kernel() -> Option<u64> {
 }
 
 /// Give a page from [`alloc_page`] back.
+#[track_caller]
 pub fn free_page(p: u64) {
     free_run(p, 1);
 }
@@ -231,13 +257,12 @@ pub(crate) fn alloc_run(pages: u64, owner: u16, policy: bool) -> Result<u64, Den
 }
 
 /// Give a run from [`alloc_run`] (or a single page) back and un-charge its owner.
+#[track_caller]
 pub(crate) fn free_run(addr: u64, pages: u64) {
     let owner = BUDDY.lock().give(addr, pages, ST_USED);
     match owner {
         Some(g) => groups::uncharge(g, pages * PAGE),
-        None => {
-            BAD_FREE.fetch_add(1, Ordering::Relaxed);
-        }
+        None => bad_free(addr, pages, "seiten"),
     }
 }
 
@@ -248,9 +273,10 @@ pub(crate) fn alloc_chunk(pages: u64, slot: u16, keep_reserve: bool) -> Option<u
 }
 
 /// Give a heap chunk back.
+#[track_caller]
 pub(crate) fn free_chunk(addr: u64, pages: u64) {
     if BUDDY.lock().give(addr, pages, ST_HEAP).is_none() {
-        BAD_FREE.fetch_add(1, Ordering::Relaxed);
+        bad_free(addr, pages, "heap");
     }
 }
 
@@ -261,9 +287,10 @@ pub(crate) fn alloc_slab(pages: u64, class: u16, keep_reserve: bool) -> Option<u
 }
 
 /// Give a slab back.
+#[track_caller]
 pub(crate) fn free_slab(addr: u64, pages: u64) {
     if BUDDY.lock().give(addr, pages, ST_SLAB).is_none() {
-        BAD_FREE.fetch_add(1, Ordering::Relaxed);
+        bad_free(addr, pages, "slab");
     }
 }
 

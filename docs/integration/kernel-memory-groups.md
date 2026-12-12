@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-12 · checked against `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -422,6 +422,25 @@ with it as its status („darin schlug eine Prüfung fehl (Status 1 …)“ with
 in the cell now. QEMU/TCG 2026-12-11: `GRENZTEST: ALLES OK` (512 MiB) with the four new `ok` lines; counter-proof with
 a folder that does not exist: 9 errors, each attack named.
 
+Device report HW-7 (`main` 937be42f, 2026-12-12): with the attacks running for the first time on the device (96 GiB,
+16 cores), the process flood (`fork`) reached tens of thousands of processes. Afterwards the accounting was exact
+(`cells` back, nothing left charged), but free memory was 16 MiB lower and the kernel itself held 256 KiB more
+(„Abrechnung: der Kern selbst …“ ± 64 KiB failed). The 256 KiB were the process table: `PROCS` is a
+`Vec<Box<Proc>>` and kept the room of 32768 entries (8 bytes each) for good. Now `proc::trim_table` gives the room
+back once three quarters of it are unused (above 1024 entries; called after `wait4`/`waitid` took a child, after
+orphans were reaped and after `kill_all`): the smaller table is allocated without the table's lock held (no
+allocation under `PROCS`), filled under the lock, the old one is dropped after it; refused memory or a busy lock
+leave it for the next call. The 16 MiB are blocks of the kernel heap that keep a few live objects each after the
+flood – a high-water mark: when the flood loses more than 8 MiB, `grenztest` runs it a second time and only a loss
+in that round counts as a leak (line `(zweiter Lauf: frei vorher N KiB, jetzt M KiB – …)`).
+
+The same report had one refused free in the page allocator under KVM with 16 cores (server3, `target-stage1.sh`,
+„FEHLER Kern: keine fehlerhafte Freigabe im Seitenverwalter“; green on the commit before, green in CI). The counter
+says nothing about where. Now `mem::free_page`, `free_run`, `free_chunk` and `free_slab` carry `#[track_caller]`
+and remember the first four refused frees without the heap (kind, source file and line of the caller, address,
+pages); `/proc/ultar/gruppen` shows them in the line `fehlfreigaben-orte`, and `grenztest` prints that line and the
+count before the test when the check fails (OFFEN-PLAN 3.28).
+
 `grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
 are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.
 
@@ -488,4 +507,6 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
 
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
 * see OFFEN-PLAN 7.7.
+* OFFEN-PLAN 3.28 – a refused free in the page allocator under KVM with 16 cores (HW-7 D1), cause unknown;
+  the next run names the caller.
 * OFFEN-PLAN P4.5 – allocation failure injection: what is not covered yet (see there).

@@ -1415,10 +1415,40 @@ fn has_sigfd(p: &Proc) -> bool {
 }
 
 fn reap_orphans() {
-    let mut ps = PROCS.lock();
-    let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
-    ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
+    {
+        let mut ps = PROCS.lock();
+        let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
+        ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
+    }
+    trim_table();
 }
+
+/// Gives back the room of the process table once most of it is unused: a flood of processes left
+/// room for tens of thousands of entries for good before (HW-7 E3: 256 KiB stayed with the kernel
+/// after the fork attack on a machine with 96 GiB). The new, smaller table is made without the lock
+/// held, so nothing is allocated under it; when the lock is busy or memory is refused, it waits for
+/// the next call. Call without holding `PROCS`.
+pub fn trim_table() {
+    let Some((len, cap)) = PROCS.try_lock().map(|ps| (ps.len(), ps.capacity())) else { return };
+    if cap < TABLE_KEEP || len.saturating_mul(4) > cap {
+        return;
+    }
+    let want = len.saturating_mul(2).max(TABLE_KEEP / 4);
+    let Some(mut fresh) = crate::heap::kernel(|| crate::mem::try_with_capacity::<Box<Proc>>(want)) else { return };
+    let old = {
+        let mut ps = PROCS.lock();
+        if ps.len() > fresh.capacity() {
+            None
+        } else {
+            fresh.extend(ps.drain(..));
+            Some(core::mem::replace(&mut *ps, fresh))
+        }
+    };
+    drop(old);
+}
+
+/// Entries the process table keeps room for without trimming.
+const TABLE_KEEP: usize = 1024;
 
 pub fn kill_all() {
     crate::arch::kernel_cr3();
