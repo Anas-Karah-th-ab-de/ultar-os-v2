@@ -17,13 +17,24 @@
 # /v1/update/latest and /v1/update/file/<id>.
 # ULTAR_UPDATE_KEYDIR and ULTAR_UPDATE_VOLUME exist for the staging run with throw-away keys
 # (tools/release/sign-chain-staging.sh); the keys a device trusts are built into the checking tools, not chosen here.
+# The GitHub delivery (tools/release/deliver.sh, docs/integration/delivery.md) sets
+#   ULTAR_UPDATE_KEY=ext:update        the update key in the key service (ULTAR_SIGNER), not a file on this machine
+#   ULTAR_UPDATE_PUBLIC=<file>         the public key the bundle is checked with (the one built into the devices)
+#   ULTAR_UPDATE_OUT=<dir>             the bundle and its <bundle>.json go there instead of to ultraos-server
+#   ULTAR_UPDATE_ROTATIONS=<dir>       every update-rotation-*.uuk there (name order) goes into the bundle: the key
+#                                      rotations a device in the field needs to trust the signing key (SYSTEM-UPDATE.md §2.3)
+# and then needs no root (there is no secret key file to protect).
 set -euo pipefail
 KEYDIR=${ULTAR_UPDATE_KEYDIR:-/var/lib/ultar-sign/update}
-SECRET=$KEYDIR/update.secret
-PUBLIC=$KEYDIR/km-code-craft.ed25519
+SECRET=${ULTAR_UPDATE_KEY:-$KEYDIR/update.secret}
+PUBLIC=${ULTAR_UPDATE_PUBLIC:-$KEYDIR/km-code-craft.ed25519}
 VOLUME=${ULTAR_UPDATE_VOLUME:-/var/lib/docker/volumes/ultar_ultar_daten/_data}
+OUT=${ULTAR_UPDATE_OUT:-}
 fail() { echo "PUBLISH-UPDATE: FEHLER ($*)"; exit 1; }
-[ "$(id -u)" = 0 ] || fail "run as root"
+case "$SECRET" in
+ext:?*) [ -n "${ULTAR_SIGNER:-}" ] || fail "$SECRET needs ULTAR_SIGNER (the signer program)" ;;
+*) [ "$(id -u)" = 0 ] || fail "run as root" ;;
+esac
 
 case "${1:-}" in
 keygen)
@@ -37,7 +48,9 @@ keygen)
 publish)
   DIR=$(realpath "${2:?the update directory}")
   CHANNEL=${3:-stable}
-  [ -r "$SECRET" ] || fail "no update key; run: publish-update.sh keygen <uupdate-sign>"
+  case "$SECRET" in ext:?*) ;; *) [ -r "$SECRET" ] || fail "no update key; run: publish-update.sh keygen <uupdate-sign>" ;; esac
+  [ -r "$PUBLIC" ] || fail "no public update key $PUBLIC"
+  [ -z "$OUT" ] || { OUT=$(realpath "$OUT"); [ -d "$OUT" ] || fail "no directory $OUT"; }
   cd "$DIR"
   [ -f system.ext4 ] || xz -d -k system.ext4.xz
   sha256sum -c --quiet SHA256SUMS || fail "checksums"
@@ -78,14 +91,27 @@ publish)
   [ "$(sed -n 's/^channel=//p' manifest.txt)" = "$CHANNEL" ] || fail "the manifest is for another channel"
   OUTF=ultar-os-$VER-$EDITION-$ARCH.uup
   "$TOOL" sign --manifest manifest.txt --key "$SECRET" --out manifest.sig --lang en >/dev/null
-  "$TOOL" bundle --signed manifest.sig --out "$OUTF" --payload kernel=kernel.efi --payload system=system.ext4 --lang en >/dev/null
-  KEYS=$(mktemp -d); cp "$PUBLIC" "$KEYS/"
+  ROTS=()
+  if [ -n "${ULTAR_UPDATE_ROTATIONS:-}" ]; then
+    for r in "$ULTAR_UPDATE_ROTATIONS"/update-rotation-*.uuk; do [ -f "$r" ] && ROTS+=(--rotation "$r"); done
+  fi
+  "$TOOL" bundle --signed manifest.sig --out "$OUTF" "${ROTS[@]}" --payload kernel=kernel.efi --payload system=system.ext4 --lang en >/dev/null
+  KEYS=$(mktemp -d); cp "$PUBLIC" "$KEYS/km-code-craft.ed25519"
   "$TOOL" verify --bundle "$OUTF" --keys "$KEYS" --lang en || fail "the bundle does not verify with the public key"
   rm -rf "$KEYS"
   # ultraos-server keeps two legacy fields per release (the device checks the bundle itself): the
   # manifest's digest and the Ed25519 signature from the signed manifest (its last 64 bytes).
   ROOTHASH=$(sha256sum manifest.txt | cut -d' ' -f1)
   SIG=$(tail -c 64 manifest.sig | base64 -w0)
+  if [ -n "$OUT" ]; then
+    # the GitHub delivery: bundle + description; ultar-delivery.json and the portal serve them (no server here)
+    cp "$OUTF" "$OUT/$OUTF.part" && mv "$OUT/$OUTF.part" "$OUT/$OUTF"
+    printf '{"channel":"%s","version":"%s","arch":"%s","edition":"%s","roothash":"%s","sig":"%s","file":"%s","size":%s,"sha256":"%s"}\n' \
+      "$CHANNEL" "$VER" "$ARCH" "$EDITION" "$ROOTHASH" "$SIG" "$OUTF" "$(stat -c %s "$OUTF")" \
+      "$(sha256sum "$OUTF" | cut -d' ' -f1)" >"$OUT/$OUTF.json"
+    echo "PUBLISH-UPDATE: ALLES OK ($VER, $CHANNEL, $EDITION) -> $OUT/$OUTF"
+    exit 0
+  fi
   INC=$VOLUME/incoming; install -d -m 0755 "$INC"
   cp "$OUTF" "$INC/"
   printf '{"channel":"%s","version":"%s","arch":"%s","edition":"%s","roothash":"%s","sig":"%s"}\n' \

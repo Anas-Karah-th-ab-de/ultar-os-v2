@@ -9,17 +9,15 @@
 #   kms-signer.sh sign-digest <name>   SHA-256 digest on stdin → RSA PKCS#1 v1.5 (RSASSA_PKCS1_V1_5_SHA_256, DIGEST)
 #
 # Key of <name>: ULTAR_KMS_KEY_<NAME> (upper case, - → _; key id, ARN or alias), else alias/ultar-<name>.
-# Region: AWS_REGION. Online keys only: store system os update boot-kernel boot-rescue sb-db. The root keys
-# (boot-root, sb-pk, sb-kek) only with ULTAR_KMS_CEREMONY=1 (tools/release/kms-ceremony.sh, run by the owner with the owner's
-# own credentials; the CI role is not allowed to use them anyway – this is the second lock).
+# Region: AWS_REGION. Online keys only: store system os update boot-kernel boot-rescue sb-db. The roots never come
+# here: the start-chain root and Secure Boot's PK and KEK stay offline with the owner (tools/release/kms-ceremony.sh).
 set -euo pipefail
 cmd=${1:-}; name=${2:-}
 fail() { echo "kms-signer: $*" >&2; exit 1; }
 [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || fail "bad key name '$name'"
 case "$name" in
 store|system|os|update|boot-kernel|boot-rescue|sb-db) ;;
-boot-root|sb-pk|sb-kek) [ "${ULTAR_KMS_CEREMONY:-0}" = 1 ] || fail "$name is a root key: only in the key ceremony" ;;
-*) fail "unknown key $name" ;;
+*) fail "unknown key $name (online keys only; the roots stay offline)" ;;
 esac
 command -v aws >/dev/null || fail "aws CLI missing"
 var=ULTAR_KMS_KEY_$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')

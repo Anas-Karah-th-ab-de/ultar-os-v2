@@ -10,7 +10,13 @@
 # are carried over: their tables are appended to the new catalogue and their files hard-linked into the
 # new set, so publishing apps never drops a component.
 # Rollback: store-rollback.sh (points v1 back to the previous set).
-# The ULTAR_* variables below exist for test-portal-publish.sh (a scratch tree and a stand-in signer).
+# The ULTAR_* variables below exist for test-portal-publish.sh (a scratch tree and a stand-in signer) and for the
+# GitHub delivery (tools/release/deliver.sh, docs/integration/delivery.md), which sets
+#   ULTAR_SIGN_SOCK=ext:               the keys of the key service (ULTAR_SIGNER) instead of the signing service
+#   ULTAR_STORE_CURRENT=<dir>          the current set's ultar-catalog.toml (from the newest store release)
+#   ULTAR_STORE_CARRY=1                carried files are not copied: they stay in the release that holds them, and
+#                                      ultar-delivery.json points there
+#   ULTAR_REVOKED_LIST=<file>          the list of revoked keys (default: $BASE/ultar-revoked.list)
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 IN=$(realpath "${1:?staging dir}")
@@ -18,9 +24,11 @@ SOCK=${ULTAR_SIGN_SOCK:-/run/ultar-sign/sign.sock}
 SIGN=${ULTAR_SIGND:-/usr/local/lib/ultar-sign/ultar-signd}
 BASE=${ULTAR_STORE_BASE:-/opt/ultar/store}
 WEB=${ULTAR_STORE_WEB:-/opt/ultar/web/store}
+CARRY=${ULTAR_STORE_CARRY:-0}
 NEW=
 fail() { echo "PUBLISH-STORE: ERROR ($*)" >&2; [ -z "$NEW" ] || rm -rf "$NEW"; exit 1; }
-[ -S "$SOCK" ] || fail "signing service not running"
+if [ "$SOCK" = ext: ]; then [ -n "${ULTAR_SIGNER:-}" ] || fail "ext: needs ULTAR_SIGNER (the signer program)"
+else [ -S "$SOCK" ] || fail "signing service not running"; fi
 [ -f "$IN/apps.tsv" ] && [ -f "$IN/ultar-catalog.in.toml" ] || fail "staging incomplete"
 (cd "$IN" && sha256sum -c --quiet SHA256SUMS) || fail "staging damaged in transit"
 # one publisher at a time (publish-component.sh takes the same lock)
@@ -39,26 +47,26 @@ while IFS=$'\t' read -r id ver role stem; do
   echo "PUBLISH-STORE: $stem.uap $size $sum ($role)"
 done <"$IN/apps.tsv"
 grep -v '^#' "$NEW/ultar-catalog.toml.in" | grep -q '@SIZE:\|@SHA256:' && fail "unfilled placeholders"
-CUR=$(readlink -f "$WEB/v1" 2>/dev/null || true)
+CUR=${ULTAR_STORE_CURRENT:-$(readlink -f "$WEB/v1" 2>/dev/null || true)}
+# carry <file> <what>: a file of the current set goes into the new one (hard link), or – ULTAR_STORE_CARRY=1 – stays
+# in the release that holds it
+carry() {
+  if [ "$CARRY" = 1 ]; then echo "PUBLISH-STORE: carried $2 $1 (stays in its release)"; return 0; fi
+  [ -f "$CUR/$1" ] && [ ! -e "$NEW/$1" ] || fail "$2 file $1"
+  ln "$CUR/$1" "$NEW/$1" 2>/dev/null || cp "$CUR/$1" "$NEW/$1"
+  echo "PUBLISH-STORE: kept $2 $1"
+}
 # the apps of the current set that this upload does not bring stay
 if [ "${ULTAR_STORE_REPLACE:-0}" != 1 ] && [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
   kept=$(python3 -I "$D/component-catalog.py" carry-apps "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
     || fail "carrying the apps of the current set over"
-  for f in $kept; do
-    [ -f "$CUR/$f" ] && [ ! -e "$NEW/$f" ] || fail "app file $f"
-    ln "$CUR/$f" "$NEW/$f" 2>/dev/null || cp "$CUR/$f" "$NEW/$f"
-    echo "PUBLISH-STORE: kept app $f"
-  done
+  for f in $kept; do carry "$f" app; done
 fi
 # the components of the current set stay (their files as hard links: archives are hundreds of MB)
 if [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
   carried=$(python3 -I "$D/component-catalog.py" carry "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
     || fail "carrying the components of the current set over"
-  for f in $carried; do
-    [ -f "$CUR/$f" ] && [ ! -e "$NEW/$f" ] || fail "component file $f"
-    ln "$CUR/$f" "$NEW/$f" 2>/dev/null || cp "$CUR/$f" "$NEW/$f"
-    echo "PUBLISH-STORE: kept component file $f"
-  done
+  for f in $carried; do carry "$f" component; done
 fi
 mv "$NEW/ultar-catalog.toml.in" "$NEW/ultar-catalog.toml"
 "$SIGN" sign-catalog "$SOCK" "$NEW/ultar-catalog.toml" >/dev/null || fail "signing catalogue"
@@ -69,8 +77,9 @@ mkdir -p "$NEW/keys"
 # The list of revoked keys (server/ultar-signd/SIGNING.md §5): kept by the operator at
 # $BASE/ultar-revoked.list (serial raised with every change), signed with the system key and served
 # with every set; the Store app hands it to the launcher, which takes it only if it is newer.
-if [ -f "$BASE/ultar-revoked.list" ]; then
-  cp "$BASE/ultar-revoked.list" "$NEW/ultar-revoked.list"
+REVOKED=${ULTAR_REVOKED_LIST:-$BASE/ultar-revoked.list}
+if [ -f "$REVOKED" ]; then
+  cp "$REVOKED" "$NEW/ultar-revoked.list"
   "$SIGN" sign-revoked "$SOCK" "$NEW/ultar-revoked.list" >/dev/null || fail "signing revoked list"
 fi
 find "$NEW" -type d -exec chmod 0755 {} +; find "$NEW" -type f -exec chmod 0644 {} +

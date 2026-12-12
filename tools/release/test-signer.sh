@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stand-in for the key service in tests: the signer program of system/core/ultar-signer (protocol in its src/lib.rs) with
-# THROW-AWAY keys made by openssl. Never for a release: the delivery (.github/workflows/deliver.yml) signs only through
-# tools/release/kms-signer.sh, and release-guard.sh refuses this program.
+# THROW-AWAY keys made by openssl. Never for a release: gh-deliver.py publishes to GitHub only what
+# tools/release/kms-signer.sh signed, and every result must pass the devices' anchors (deliver.sh, ULTAR_TRUST).
 #
 #   ULTAR_TEST_SIGNER_DIR=<dir> test-signer.sh keygen <name> ed25519|rsa     make a key (refuses to overwrite)
 #   test-signer.sh public <name>        hex of the DER SubjectPublicKeyInfo

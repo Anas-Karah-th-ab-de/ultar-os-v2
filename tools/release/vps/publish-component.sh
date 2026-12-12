@@ -16,7 +16,9 @@
 #  4. the catalogue is signed again, v1 switches atomically, the last 5 sets stay, the set v1 points to is
 #     never deleted. Rollback: store-rollback.sh.
 # Needs a published store (the apps); publish-store.sh carries the components over to every later set.
-# The ULTAR_* variables exist for test-portal-publish.sh (a scratch tree and a stand-in signer).
+# The ULTAR_* variables exist for test-portal-publish.sh (a scratch tree and a stand-in signer) and for the GitHub
+# delivery (ULTAR_SIGN_SOCK=ext:, ULTAR_STORE_CURRENT, ULTAR_STORE_CARRY=1 as in publish-store.sh: the new set holds
+# only what changed, ultar-delivery.json points to the release of every other file).
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 IN=$(realpath "${1:?the unpacked component}")
@@ -24,9 +26,11 @@ SOCK=${ULTAR_SIGN_SOCK:-/run/ultar-sign/sign.sock}
 SIGN=${ULTAR_SIGND:-/usr/local/lib/ultar-sign/ultar-signd}
 BASE=${ULTAR_STORE_BASE:-/opt/ultar/store}
 WEB=${ULTAR_STORE_WEB:-/opt/ultar/web/store}
+CARRY=${ULTAR_STORE_CARRY:-0}
 NEW=
 fail() { echo "PUBLISH-COMPONENT: ERROR ($*)" >&2; [ -z "$NEW" ] || rm -rf "$NEW"; exit 1; }
-[ -S "$SOCK" ] || fail "signing service not running"
+if [ "$SOCK" = ext: ]; then [ -n "${ULTAR_SIGNER:-}" ] || fail "ext: needs ULTAR_SIGNER (the signer program)"
+else [ -S "$SOCK" ] || fail "signing service not running"; fi
 cd "$IN"
 for f in component.manifest.toml component.payload.tar.gz component.catalog.toml SHA256SUMS; do
   [ -f "$f" ] && [ ! -L "$f" ] || fail "$f missing"
@@ -48,12 +52,13 @@ INFO=$(python3 -I "$D/component-catalog.py" check component.manifest.toml compon
 read -r CID CARCH CVER STEM <<<"$INFO"
 echo "PUBLISH-COMPONENT: $CID $CVER $CARCH ($STEM)"
 
+mkdir -p "$BASE/releases"
 exec 8>"$BASE/.publish.lock"; flock 8
-CUR=$(readlink -f "$WEB/v1" 2>/dev/null || true)
+CUR=${ULTAR_STORE_CURRENT:-$(readlink -f "$WEB/v1" 2>/dev/null || true)}
 [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ] || fail "no published store set (publish the apps first)"
 TS=$(date -u +%Y%m%d-%H%M%S); NEW=$BASE/releases/$TS; n=1
 while [ -e "$NEW" ]; do NEW=$BASE/releases/$TS-$n; n=$((n + 1)); done
-cp -al "$CUR" "$NEW" || fail "linking the current set"
+if [ "$CARRY" = 1 ]; then mkdir -p "$NEW"; else cp -al "$CUR" "$NEW" || fail "linking the current set"; fi
 # never write into a linked file: whatever changes is removed first and written anew
 rm -f "$NEW/ultar-catalog.toml" "$NEW/ultar-catalog.toml.sig" "$NEW/$STEM.uap" "$NEW/$ARCHIVE"
 rm -rf "$NEW/keys"
@@ -71,7 +76,8 @@ for f in "$NEW"/foreign.linux-runtime-*.uap "$NEW"/foreign.linux-runtime-*.tar.g
   [ -e "$f" ] || continue
   grep -q -x -F "$(basename "$f")" <<<"$files" || { rm -f "$f"; echo "PUBLISH-COMPONENT: replaced $(basename "$f")"; }
 done
-for f in $files; do [ -f "$NEW/$f" ] || fail "component file $f missing in the set"; done
+# (ULTAR_STORE_CARRY=1: the other components' files stay in their releases)
+for f in $files; do [ -f "$NEW/$f" ] || [ "$CARRY" = 1 ] || fail "component file $f missing in the set"; done
 echo "PUBLISH-COMPONENT: $STEM.uap $size $sum (store), $ARCHIVE $(stat -c %s "$NEW/$ARCHIVE")"
 mv "$NEW/ultar-catalog.toml.in" "$NEW/ultar-catalog.toml"
 "$SIGN" sign-catalog "$SOCK" "$NEW/ultar-catalog.toml" >/dev/null || fail "signing catalogue"
