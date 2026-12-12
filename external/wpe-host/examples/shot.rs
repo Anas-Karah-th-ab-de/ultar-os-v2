@@ -9,9 +9,14 @@
 //! sets the title to `js-42`. For it the program checks the title and both colours and prints
 //! `WPE-SHOT: OK`; if they do not come it ends with exit code 1. For another address it saves
 //! the first picture after the page has loaded. Every event of the engine is printed.
+//!
+//! `ULTAR_SHOT_FILTER=<filter.json>` gives the engine the content filter the browser gives it;
+//! after the page the program then waits until WebKit has compiled it into the profile
+//! (`WPE-SHOT: filter ready`). `ULTAR_SHOT_FOLDER=<dir>` keeps profile and downloads there
+//! instead of a new folder, so a second run finds what the first compiled.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::{EngineEvent, FrameView, TabId, WebEngine};
@@ -28,6 +33,11 @@ const PAGE: &str = "data:text/html,<body style=\"margin:0;background:%23204080\"
 const TITLE: &str = "js-42";
 /// How long a page may take (WebKit under an emulator is slow).
 const PATIENCE: Duration = Duration::from_secs(240);
+/// How long compiling the full filter lists may take under an emulator.
+const FILTER_PATIENCE: Duration = Duration::from_secs(1200);
+/// What WebKit names a compiled filter in its store (`APIContentRuleListStore.cpp`); the file
+/// is written under another name and renamed when complete.
+const COMPILED_PREFIX: &str = "ContentRuleList-";
 
 /// The colour at `(x, y)` as red, green, blue.
 fn colour(view: &FrameView<'_>, x: u32, y: u32) -> Option<[u8; 3]> {
@@ -58,25 +68,52 @@ fn save(view: &FrameView<'_>, out: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-fn start(program: &str) -> Result<RemoteEngine, Failure> {
-    let folder = std::env::temp_dir().join(format!("ultar-wpe-shot-{}", std::process::id()));
+fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBuf), Failure> {
+    let folder = std::env::var_os("ULTAR_SHOT_FOLDER").map_or_else(
+        || std::env::temp_dir().join(format!("ultar-wpe-shot-{}", std::process::id())),
+        PathBuf::from,
+    );
     let (profile, downloads) = (folder.join("profile"), folder.join("downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
     let config = HostConfig {
         program: program.into(),
         cell: None,
-        profile,
+        profile: profile.clone(),
         downloads,
         user_agent: "UltarWeb/shot".into(),
-        filter: None,
+        filter,
         proxy: None,
         proxy_socket: None,
         audio_socket: None,
         direct: true,
         spatial: false,
     };
-    Ok(RemoteEngine::start(&config)?)
+    Ok((RemoteEngine::start(&config)?, profile))
+}
+
+/// Waits until the profile holds a compiled filter, serving the engine meanwhile.
+fn filter_ready(engine: &mut RemoteEngine, profile: &Path) -> Result<bool, Failure> {
+    let store = profile.join("filter");
+    let started = Instant::now();
+    while started.elapsed() < FILTER_PATIENCE {
+        let compiled = std::fs::read_dir(&store).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with(COMPILED_PREFIX))
+        });
+        if compiled {
+            println!(
+                "WPE-SHOT: filter ready after {:.1} s",
+                started.elapsed().as_secs_f64()
+            );
+            return Ok(true);
+        }
+        for event in engine.poll(Some(Duration::from_millis(500)))? {
+            println!("{event:?}");
+        }
+    }
+    Ok(false)
 }
 
 /// What the run has seen so far.
@@ -132,7 +169,8 @@ fn main() -> Result<(), Failure> {
         [program, out, address] => (program, out, Some(address.as_str())),
         _ => return Err("usage: shot <ultar-web-engine> <out.ppm> [address]".into()),
     };
-    let mut engine = start(program)?;
+    let filter = std::env::var_os("ULTAR_SHOT_FILTER").map(PathBuf::from);
+    let (mut engine, profile) = start(program, filter.clone())?;
     println!("engine ready");
     let tab = engine.create_tab(false)?;
     engine.resize(tab, SIZE.0, SIZE.1, 1.0)?;
@@ -147,5 +185,8 @@ fn main() -> Result<(), Failure> {
         return Err("the page did not come as expected".into());
     }
     println!("WPE-SHOT: OK");
+    if filter.is_some() && !filter_ready(&mut engine, &profile)? {
+        return Err("the content filter was not compiled".into());
+    }
     Ok(())
 }

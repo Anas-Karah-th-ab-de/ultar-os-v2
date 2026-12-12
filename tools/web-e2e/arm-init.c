@@ -4,8 +4,9 @@
  * /dev/shm and /tmp for everyone, WebKit's shared memory lies in /dev/shm). It starts the
  * program named after "--" on the kernel command line as the user 65534, like an app of the
  * box, so the engine confines itself with a real system call filter: qemu-user takes no
- * seccomp filter, a kernel does. Afterwards it counts the two colours of the probe page in
- * /tmp/shot.ppm and turns the machine off.
+ * seccomp filter, a kernel does. Variables ULTAR_SHOT_…=… on the kernel command line (the
+ * kernel hands them to the first process) are passed on to the program. Afterwards it counts
+ * the two colours of the probe page in /tmp/shot.ppm and turns the machine off.
  *
  *   ARM-INIT: kernel <release>
  *   ARM-INIT: exit <code>            (or: signal <n>)
@@ -24,6 +25,9 @@
 #include <unistd.h>
 
 #define NOBODY 65534
+#define PASSED "ULTAR_SHOT_"
+
+extern char **environ;
 
 static void mnt(const char *type, const char *dir, unsigned long flags, const char *data)
 {
@@ -80,7 +84,11 @@ int main(int argc, char **argv)
                 printf("ARM-INIT: cannot become %d: %s\n", NOBODY, strerror(errno));
                 _exit(126);
             }
-            char *env[] = {"PATH=/usr/bin:/bin", "LANG=C.UTF-8", NULL};
+            char *env[16] = {"PATH=/usr/bin:/bin", "LANG=C.UTF-8"};
+            int n = 2;
+            for (char **e = environ; *e && n < 15; e++)
+                if (strncmp(*e, PASSED, strlen(PASSED)) == 0)
+                    env[n++] = *e;
             execve(argv[first], &argv[first], env);
             printf("ARM-INIT: %s: %s\n", argv[first], strerror(errno));
             _exit(127);

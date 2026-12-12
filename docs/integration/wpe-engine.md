@@ -114,6 +114,14 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   sind in WebKit fest eingebaut und führen über je eine Verknüpfung ins Bündel: `/usr/libexec/wpe-webkit-2.0`
   (Seiten- und Netzprozess) und `/usr/lib/wpe-webkit-2.0` (das eingebettete Bündel jedes Seitenprozesses). Das
   Skript prüft alle drei in den Bibliotheken nach.
+- **Tracking-Schutz.** Das Bündel trägt die Regeln aus EasyList und EasyPrivacy
+  (`share/ultar-web/filter.json`, von `ultar-web-filter` aus `apps/ultar-web/src/filter.rs` übersetzt; der Lauf
+  `tvbox-web-host` lädt die Listen bei jedem Bau neu, `tvbox-web-bundle.sh --filter`); der Browser gibt die Datei
+  dem Engine-Prozess mit `--filter`. WebKit übersetzt die Regeln in einen Automaten und blockiert Anfragen, bevor
+  sie das Netz erreichen. Übersetzt wird nur einmal je Liste: der Automat liegt im Profil unter einem Namen aus
+  Größe und Änderungszeit der Liste; ein späterer Start lädt ihn, erst eine neue Liste (Update) wird neu übersetzt
+  und der alte Automat entfernt. Der Engine-Prozess schreibt Dauer und Spitzenspeicher ins Protokoll
+  (`content filter: compiled in … s, peak memory of the engine … MiB` bzw. `loaded in … s`).
 - **Heimatordner und geteilter Speicher.** Die Kennung einer App steht auf der Box nicht in der Nutzerdatenbank;
   ohne `HOME` fragte GLib dort nach und fiele auf `/` zurück (im Probelauf aus dem Bündel als Warnung gesehen).
   Mit einem Profil setzt der Engine-Prozess deshalb `HOME` auf das Profil und `XDG_CONFIG_HOME`,
@@ -211,6 +219,11 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   und gestartet wurde nichts.
 - `cargo clippy -D warnings` ohne und mit Feature, `cargo fmt --check`, `ultar-check` ohne Befund in den neuen
   Teilen.
+- Tracking-Schutz (12.12.2026): EasyList und EasyPrivacy vom 12.12. ergaben mit `ultar-web-filter` 122 083 Regeln
+  (4 426 Zeilen übersprungen, 15,7 MB JSON, x86_64 in 0,1 s). C-Schicht gegen die Kopfdateien 2.54.3 mit `-Wall
+  -Wextra` ohne Warnung übersetzt. Ob WebKit die Regeln auf ARMv7 annimmt, wie lange es übersetzt und wie viel
+  Speicher es dabei braucht, zeigen die Probeläufe aus dem Bündel (zweiter Start muss laden) und unter dem echten
+  ARM-Kernel mit 1 GB; noch nicht gelaufen.
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat. Der Filter an einem ARM-Kern mit
   WebKit darunter ist als Schritt von `tvbox-web-host` eingerichtet (qemu-system-arm, Kernel 6.1; die Box hat
   3.10), sein erster Lauf steht aus; lokal lehnt die Sandbox den Start als anderer Nutzer ab.
@@ -236,4 +249,5 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 - 11.12.2026 (nachts): Bündel für das Abbild der Box (`tools/release/tvbox-web-bundle.sh`, `WEB_BUNDLE` in
   `build-tvbox.sh`); der Engine-Prozess lädt im Bündel nur dessen Plug-ins und Module.
 - 12.12.2026: erste Seite mit WebKit für ARMv7 (CI, qemu-user), aus der Laufzeit und aus dem Bündel allein, mit
-  Ton; `HOME` im Profil; Probe unter einem echten ARM-Kernel mit dem Filter eingerichtet.
+  Ton; `HOME` im Profil; Probe unter einem echten ARM-Kernel mit dem Filter eingerichtet. Tracking-Schutz im
+  Bündel; WebKit übersetzt die Regeln nur noch einmal je Liste statt bei jedem Start.

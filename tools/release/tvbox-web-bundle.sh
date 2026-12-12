@@ -10,17 +10,20 @@
 #   usr/lib/ultar/web/share/{fonts,X11/xkb,mime}   fonts, keyboard descriptions, MIME database
 #   usr/lib/ultar/web/etc/fonts/fonts.conf         fontconfig knows only the fonts of the bundle
 #   usr/lib/ultar/web/etc/ssl/certs/ca-certificates.crt   GnuTLS' trust store (path compiled in, external.mk)
+#   usr/lib/ultar/web/share/ultar-web/filter.json  tracking protection (--filter): the browser hands it to the engine
 #   usr/libexec/wpe-webkit-2.0 -> the bundle's     WebKit looks its processes up at this path, compiled in
 #   usr/lib/wpe-webkit-2.0     -> the bundle's     and its injected bundle at this one
 # The engine host sets what the libraries look up by a path of their own (external/wpe-host/src/runtime.rs).
 # Then it proves that nothing points outside the bundle and that the bundle's loader resolves every program and
 # plug-in completely (under qemu-arm, the bundle at its real place through -L), and packs it.
 #
-# Usage: tools/release/tvbox-web-bundle.sh --runtime FILE --engine DIR [--out DIR]
+# Usage: tools/release/tvbox-web-bundle.sh --runtime FILE --engine DIR [--filter FILE] [--out DIR]
 #   --runtime FILE  ultar-web-runtime-armv7.tar.zst, artefact of the workflow tvbox-web (the runtime as a root
 #                   file system, built by tools/ultar-web-br)
 #   --engine DIR    artefact ultar-web-engine-armv7 of the workflow tvbox-web-host: libexec/ultar-web-engine and
 #                   lib/gstreamer-1.0/libgstultaraudio.so
+#   --filter FILE   content-blocker rules compiled from ad-block lists by ultar-web-filter (apps/ultar-web, e.g.
+#                   EasyList and EasyPrivacy); without it the pages of the full engine have no tracking protection
 #   --out DIR       result folder (default out/tvbox-web): the tree, CHECK.txt, ultar-web-bundle-armv7.tar.zst
 # Into the box image: tar --zstd -xpf ultar-web-bundle-armv7.tar.zst -C <tree> (the browser starts the full engine
 # once usr/lib/ultar/web/libexec/ultar-web-engine is there). Needs: patchelf, readelf, qemu-arm (QEMU=other name),
@@ -29,17 +32,19 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 BUNDLE=/usr/lib/ultar/web
 LOADER=ld-linux-armhf.so.3
-runtime=""; engine=""; out="$here/out/tvbox-web"
+runtime=""; engine=""; filter=""; out="$here/out/tvbox-web"
 while [ $# -gt 0 ]; do
   case "$1" in
     --runtime) runtime=$2; shift 2 ;;
     --engine) engine=$2; shift 2 ;;
+    --filter) filter=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
 [ -f "$runtime" ] && [ -f "$engine/libexec/ultar-web-engine" ] \
-  || { echo "usage: $0 --runtime ultar-web-runtime-armv7.tar.zst --engine DIR [--out DIR]" >&2; exit 2; }
+  || { echo "usage: $0 --runtime ultar-web-runtime-armv7.tar.zst --engine DIR [--filter FILE] [--out DIR]" >&2; exit 2; }
+[ -z "$filter" ] || [ "$(head -c1 "$filter" 2>/dev/null)" = "[" ] || { echo "--filter: no rule list in $filter" >&2; exit 2; }
 QEMU=${QEMU:-qemu-arm}
 for t in patchelf readelf "$QEMU" tar zstd; do command -v "$t" >/dev/null || { echo "$t missing" >&2; exit 2; }; done
 fail() { echo "TVBOX-WEB-BUNDLE: ERROR ($*)" >&2; exit 1; }
@@ -88,6 +93,11 @@ mkdir -p "$root/share/fonts/noto" "$root/share/licenses"
 cp "$here"/assets/fonts/*.ttf "$root/share/fonts/noto/"
 cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$root/share/licenses/" 2>/dev/null || true
 [ -d "$rt/usr/share/fonts" ] && { mkdir -p "$root/share/fonts/runtime"; cp -a "$rt/usr/share/fonts/." "$root/share/fonts/runtime/"; }
+if [ -n "$filter" ]; then
+  install -D -m 0644 "$filter" "$root/share/ultar-web/filter.json"
+else
+  echo "TVBOX-WEB-BUNDLE: no --filter, the pages of the full engine get no tracking protection" >&2
+fi
 cat > "$root/etc/fonts/fonts.conf" <<'XML'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
