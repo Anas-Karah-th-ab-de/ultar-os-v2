@@ -11,6 +11,14 @@ RH_OWNER, RS_PW = 0x40000001, 0x40000009
 AUTH = struct.pack(">IIHBH", 9, RS_PW, 0, 0, 0)  # empty password session
 
 
+# seconds a swtpm may take for one answer
+TIMEOUT = 30
+
+
+class TpmError(Exception):
+    """The swtpm could not be reached or did not answer."""
+
+
 def _cmd(tag, code, body):
     return struct.pack(">HII", tag, 10 + len(body), code) + body
 
@@ -24,29 +32,59 @@ class Tpm:
     def __enter__(self):
         self.dir = tempfile.mkdtemp(prefix="tpmnv.")
         srv, ctl = os.path.join(self.dir, "srv"), os.path.join(self.dir, "ctl")
+        self.err = open(os.path.join(self.dir, "swtpm.err"), "w+")
         self.p = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={self.state}",
                                    "--server", f"type=unixio,path={srv}", "--ctrl", f"type=unixio,path={ctl}",
                                    "--flags", "not-need-init,startup-clear"],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                  stdout=subprocess.DEVNULL, stderr=self.err)
         for _ in range(100):
-            if os.path.exists(srv):
+            if os.path.exists(srv) or self.p.poll() is not None:
                 break
             time.sleep(0.05)
         self.s = socket.socket(socket.AF_UNIX)
-        self.s.connect(srv)
+        # a swtpm that does not answer ends the test with a reason instead of holding it for hours
+        # (HW-7 C15 on Ubuntu 26.10 with swtpm 0.10.1: SMP=8 waited 3 h 38 min here)
+        self.s.settimeout(TIMEOUT)
+        try:
+            self.s.connect(srv)
+        except OSError as e:
+            why = f"swtpm socket not reachable: {e}; {self.stderr()}"
+            self._exit()
+            raise TpmError(why) from e
         return self
 
+    def stderr(self):
+        self.err.flush()
+        self.err.seek(0)
+        text = self.err.read().strip().replace("\n", " | ")
+        return f"swtpm: {text[-300:]}" if text else "swtpm said nothing"
+
     def __exit__(self, *exc):
+        self._exit()
+
+    def _exit(self):
         self.s.close()
         self.p.terminate()
-        self.p.wait()
+        try:
+            self.p.wait(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
+        self.err.close()
         subprocess.run(["rm", "-rf", self.dir])
 
     def send(self, cmd):
-        self.s.sendall(cmd)
-        resp = self.s.recv(4096)
-        while len(resp) < 6 or len(resp) < struct.unpack_from(">I", resp, 2)[0]:
-            resp += self.s.recv(4096)
+        """(response code, response) of one command; `TpmError` when the swtpm closes or stays silent."""
+        resp = b""
+        try:
+            self.s.sendall(cmd)
+            while len(resp) < 6 or len(resp) < struct.unpack_from(">I", resp, 2)[0]:
+                chunk = self.s.recv(4096)
+                if not chunk:  # closed: recv returns b"" for ever (the loop spun before)
+                    raise TpmError(f"swtpm closed the connection after {len(resp)} bytes; {self.stderr()}")
+                resp += chunk
+        except OSError as e:
+            raise TpmError(f"swtpm did not answer within {TIMEOUT} s ({e}); {self.stderr()}") from e
         return struct.unpack_from(">I", resp, 6)[0], resp
 
     def public(self, index):
