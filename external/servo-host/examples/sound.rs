@@ -141,6 +141,8 @@ fn main() -> Result<(), Failure> {
         proxy: None,
         proxy_socket: None,
         audio_socket: Some(PathBuf::from(upstream)),
+        direct: false,
+        spatial: false,
     };
     if in_cell {
         let socket = ultar_web::cell::proxy_socket(&engine_dir);

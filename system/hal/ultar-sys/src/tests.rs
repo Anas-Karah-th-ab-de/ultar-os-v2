@@ -267,3 +267,15 @@ fn the_kernel_log_is_read_or_refused() {
         Err(e) => assert!(e == Errno::EPERM || e.0 == 13, "{e}"),
     }
 }
+
+#[test]
+fn the_process_can_ask_to_be_ended_first_and_never_lowers_it() {
+    // raising needs no privilege, and the test process may be ended first like any other
+    assert_eq!(raise_oom_score(900).unwrap(), 900);
+    let back = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap();
+    assert_eq!(back.trim(), "900");
+    // a lower wish keeps what is in force
+    assert_eq!(raise_oom_score(100).unwrap(), 900);
+    // the kernel takes nothing above 1000
+    assert!(raise_oom_score(1001).is_err());
+}

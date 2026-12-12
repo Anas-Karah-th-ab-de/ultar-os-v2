@@ -254,6 +254,15 @@ from = "external"
 to = "system-hal"
 crates = ["system/hal/ultar-sys"]
 
+# the browser's WPE WebKit engine host of the TV box (external/wpe-host, docs/integration/wpe-engine.md):
+# WebKit's C API and every unsafe call into it stay in the HAL (ultar-hal-wpe), and the pictures go
+# to the browser as shared memory the HAL makes (ultar-hal-gfx: a memory file, an ashmem region on
+# kernels without one) – no unsafe and no device path in the host
+[[allow]]
+from = "external"
+to = "system-hal"
+crates = ["system/hal/ultar-hal-wpe", "system/hal/ultar-hal-gfx"]
+
 # App-Builder packs and signs the developer's own packages with the package format library
 # (no own crypto in the app, APP-RULES §5); the Store checks the signature of a runtime
 # component's small file with it before the archive is fetched

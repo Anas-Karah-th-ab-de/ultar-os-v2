@@ -42,6 +42,8 @@ else
   echo "no /proc/config.gz"
 fi
 cat /proc/cgroups 2>/dev/null
+# without /proc/config.gz: the line exists only in a kernel built with seccomp
+grep -i '^Seccomp' /proc/self/status 2>/dev/null || echo "no Seccomp line in /proc/self/status"
 say "android graphics and video libraries (they stay on the box; only their names and versions are read)"
 for d in /system/lib/egl /vendor/lib/egl /system/vendor/lib/egl /system/lib/hw /vendor/lib/hw /system/vendor/lib/hw; do
   [ -d "$d" ] && { echo "$d:"; ls -l "$d" 2>/dev/null | grep -i -E 'mali|gles|egl|gralloc|hwcomposer' | sed 's/^/  /'; }

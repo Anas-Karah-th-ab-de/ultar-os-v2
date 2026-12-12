@@ -9,7 +9,7 @@ use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::fmt;
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
-use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers};
+use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers, Request};
 use ultar_surface::ui::{device_size, translate};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::geom::Point;
@@ -83,9 +83,28 @@ struct Surface {
     canvas: Option<Canvas>,
     pointer: Point,
     started: Instant,
+    /// The kind of the text field the compositor was told is typed in.
+    text_input: Option<u8>,
 }
 
 impl Surface {
+    /// Tells the compositor when a text field begins or ends to be typed in – the address
+    /// field, a field of the page – so that its on-screen keyboard shows for it and goes
+    /// with it. Without this a device without keys could type nowhere in the browser.
+    fn announce<E: WebEngine>(&mut self, browser: &mut Browser<E>) -> Result<(), WindowError> {
+        let now = browser.text_input();
+        if now == self.text_input {
+            return Ok(());
+        }
+        self.text_input = now;
+        self.client.send(&Request::TextInput {
+            surface: self.window.surface(),
+            enabled: now.is_some(),
+            purpose: now.unwrap_or(0),
+        })?;
+        Ok(())
+    }
+
     fn configure<E: WebEngine>(
         &mut self,
         browser: &mut Browser<E>,
@@ -125,6 +144,11 @@ impl Surface {
             if let Event::Configure(c) = &event {
                 self.configure(browser, c)?;
             }
+            return Ok(());
+        }
+        // what the on-screen keyboard typed
+        if let Event::Text { text, .. } = &event {
+            browser.text(text)?;
             return Ok(());
         }
         if let Event::PointerEnter { .. } | Event::PointerMotion { .. } = &event {
@@ -226,6 +250,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         canvas: None,
         pointer: Point::new(0.0, 0.0),
         started: Instant::now(),
+        text_input: None,
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
@@ -237,6 +262,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         }
         browser.pump(Some(Duration::ZERO))?;
         browser.tick(s.started.elapsed().as_millis() as u64)?;
+        s.announce(browser)?;
         s.draw(browser)?;
     }
     browser.save()?;

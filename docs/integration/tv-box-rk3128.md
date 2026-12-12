@@ -16,7 +16,7 @@ Bluetooth, Mobilfunk.
 
 | Teil | Wo | Was |
 |---|---|---|
-| Bau | `tools/release/build-tvbox.sh`, `tools/vm/make-vmware.sh` (`MINIMAL=1 TV=1 TREE_ONLY=1`) | Ziel `armv7-unknown-linux-gnueabihf`, statisch gelinkt (`+crt-static`, `cortex-a7`); Systembaum, ext4-Abbild, Rockchip-Recovery-Ramdisk |
+| Bau | `tools/release/build-tvbox.sh`, `tools/vm/make-vmware.sh` (`MINIMAL=1 TV=1 TREE_ONLY=1`) | Ziel `armv7-unknown-linux-gnueabihf`, statisch gelinkt (`+crt-static`, `cortex-a7`); Systembaum, ext4-Abbild, Rockchip-Recovery-Ramdisk; mit `WEB_BUNDLE=<ultar-web-bundle-armv7.tar.zst>` (Artefakt von `tvbox-web-host`, `tools/release/tvbox-web-bundle.sh`) zusätzlich die volle Engine des Browsers |
 | Anzeige | `ultar-hal-gfx` (`fbdev.rs`) | `/dev/fb0`, kein DRM; gezeichnet wird in Software (Mali-400 hat nur einen Android-Treiber) |
 | Gemeinsamer Speicher | `ultar-hal-gfx` (`ashmem.rs`, `shm.rs`) | ashmem statt memfd (3.10 hat kein `memfd_create`) |
 | Eingabe | `ultar-hal-gfx` (`evdev.rs`, `evdev_devices.rs`) | erkennt eine Fernbedienung an ihren Tasten (`looks_like_remote`) und bildet ihre Codes ab (`remote_code`) |
@@ -25,7 +25,7 @@ Bluetooth, Mobilfunk.
 | Compositor | `platform/ultar-compositor` (`state/shell.rs`, `state/keys.rs`), `--dpad` | Home-Taste (172) geht als `ShellKey` an die Hülle, nie an eine App; Pfeile und OK gehen an die gezeigte Bildschirmtastatur |
 | Toolkit | `ultar-surface` (`ui.rs`), `ultar-shell-host`, `ultar-ui` (`focus_with_ring`) | Zurück (158) liest das Toolkit als Escape; die Hülle fängt Pfeile und OK vor dem Toolkit ab |
 | Apps mit der Fernbedienung | `ultar-ui` (`event/remote.rs`, `Ui::set_remote`), `ultar-surface` (`UiWindow::new`), `ultar-launcher` (`input = "remote"` in `launcher.toml`, `ULTAR_INPUT=remote` für jede App) | Auf/Ab führen immer weiter, Links/Rechts bedienen oder gehen zum Halt daneben, ein Textfeld wartet auf OK |
-| Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link |
+| Browser | `apps/ultar-web` mit `--dpad --direct` | Reader-Engine (reines Rust) direkt ins Internet, mit Bildern und Video; Auf/Ab springen von Link zu Link; das Fenster meldet dem Compositor sein Textfeld (`app/text.rs`), ein Feld wird nach OK betippt |
 | Verbund | `platform/ultar-tv` (`pairing.rs`, `view.rs`), `ultar-mesh` mit `--kind tv`, `ultar-bus` (`PairJoin::link`) | Kachel „Geräte verbinden“: QR-Code und sechsstelliger Code; Leser sind `apps/ultar-camera` und `apps/ultar-settings` |
 | Sitzung | `tools/vm/make-vmware.sh` (`TV=1`) | kein `ultar-lock`, Compositor ohne `--start-locked-in`: die Sitzung ist vom Start an offen |
 
@@ -63,6 +63,21 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Link ganz sichtbar ist: OK öffnet nie einen Link, den man nicht sieht. Ohne `--dpad` rollen Auf/Ab wie bisher.
   Zurück geht eine Seite zurück, führt aus dem Adressfeld zur Seite und schließt Geöffnetes. „Neuer Tab“ im Menü
   setzt den Fokus ins Adressfeld.
+- **Tippen im Browser** (`apps/ultar-web/src/app/text.rs`, `window.rs`): Das Browser-Fenster meldet dem Compositor
+  das Textfeld, in das getippt wird (`Request::TextInput`) – das Adressfeld (Art „Adresse“), das Suchfeld der
+  Startseite, ein Textfeld der Seite, das die Engine meldet (`EngineEvent::TextField`; bisher nur die volle Engine,
+  `wpe-engine.md`). Der Text der Bildschirmtastatur (`Event::Text`) geht in das Feld des Fensters oder, solange
+  die Seite die Tastatur hat, als Tastendrücke mit Zeichen an die Seite. **Bis zum 11.12.2026 nachts meldete das
+  Fenster kein Feld: im Browser erschien die Bildschirmtastatur nie, auch nicht für das Adressfeld – mit der
+  Fernbedienung ließ sich keine Adresse eingeben** (gefunden beim Lesen des Codes, belegt durch die Gegenprobe des
+  Tests `tools/web-e2e`; auf `main` ist es noch so, 12.8). Mit `--dpad` gilt im ganzen Fenster die Regel der
+  Fernbedienung (`Browser::with_remote`, `Ui::set_remote`): die Pfeile führen durch Leiste und Seite, ein Feld
+  wird erst nach OK betippt, Zurück oder die Eingabetaste der Tastatur beenden das Tippen. Ein Feld, in das der
+  Browser den Fokus selbst setzt (Suchfeld der Startseite nach „Neuer Tab“), wird sofort betippt. Für ein Feld
+  der Seite hält der Browser die Regel selbst: wählt die Seite das Feld oder erreichen es die Pfeile, wartet es
+  auf OK (die Seite bekommt dieses OK nicht, es würde das Feld abschicken); wurde es mit dem Zeiger gedrückt,
+  wird sofort getippt. Zurück ohne Seite dahinter öffnet das Browser-Menü (von dort ist alles Weitere
+  erreichbar); die Vorschlagsliste unter dem Adressfeld (Ab) gibt es mit der Fernbedienung nicht.
 - **Ohne Tor:** mit `--direct` (setzt nur das TV-Abbild) startet der Browser keinen Tor-Client; die Reader-Engine
   holt Seiten direkt (`Route::Direct`). Namen löst das System auf (`/etc/resolv.conf` muss es auf der Box geben),
   behalten werden nur öffentliche Adressen (`reader/public_dns.rs`): eine Seite kann den Browser weder über eine
@@ -150,10 +165,17 @@ Die Codes 232 (OK) und 102 (Home) stammen aus den Tastentabellen der Rockchip-Ge
   Bildschirmcontrollers. **Stufe 3, Grafikchip:** die Mali-Bibliothek für das Zusammensetzen und Scrollen – welche
   zur Treiberfassung im Kernel der Box passt, liest `tools/release/tvbox-probe.sh` unter Android aus. Stand: die
   Bau-Konfiguration der Laufzeit für ARMv7 (`ultar_armv7_defconfig`, Kernel-Header 3.10, Thumb-2) und der CI-Lauf
-  `tvbox-web` stehen. Der erste Lauf (48859765154, 11.12.2026) baute den Compiler und die Abhängigkeiten von WebKit
-  und brach beim Patchen von WebKit ab (Buildroot lässt keine Unschärfe zu, beide Patches sind neu erzeugt);
-  WebKit selbst ist noch nicht gebaut, der Engine-Prozess ist nicht geschrieben, Stufe 2 und 3 sind nicht
-  begonnen.
+  `tvbox-web` stehen. Der zweite Lauf (48876502858, 11.12.2026, 1 h 48 min) baute WebKit 2.54.3 für ARMv7; er
+  endete rot an einem Fehler der Ergebnisprüfung, die berichtigt ist (`tools/ultar-web-br/LIESMICH.md`). Eine
+  Laufzeit als Artefakt gibt es noch nicht, gestartet wurde WebKit noch nicht. Der Engine-Prozess (`external/wpe-host`) und die Bindung an WebKit
+  (`system/hal/ultar-hal-wpe`) sind geschrieben und ohne WebKit geprüft (`wpe-engine.md`). Eine Zelle kann der
+  Prozess auf dem Kernel der Box nicht bauen; er beschränkt sich selbst, bevor WebKit startet (nie root, keine
+  neuen Rechte, Filter für Systemaufrufe, wo der Kernel ihn hat), und erreicht das Internet nur über die Pforte des
+  Browsers, die nie zu diesem Gerät oder ins lokale Netz verbindet. Der Ton der Seiten geht aus den Seitenprozessen
+  über eine eigene GStreamer-Ausgabe an `ultar-audiod` (Stream-Socket des Browsers; geprüft unter Linux gegen einen
+  Ersatz des Tondienstes, nicht für ARM, nicht mit WebKit, nicht am Gerät). Der Browser startet ihn mit `ultar-web --direct`,
+  sobald das Bündel der Engine im Abbild liegt; bis dahin und wenn der Prozess endet, bleibt die Reader-Engine.
+  Stufe 2 und 3 sind nicht begonnen.
 - musl scheidet aus: `libc::SIOCADDRT` hat dort einen anderen Typ (`netif.rs`); gebaut wird gegen glibc, statisch.
 
 ## Prüfung
@@ -212,6 +234,22 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`:
   osk (14), `ultar-web` Reader-Engine (25, mit Bildern und Video). `ultar-sys` bricht unter qemu-user in `ids_are_switched_and_read_back_or_refused` mit SIGABRT
   ab (ein Thread gibt root ab); auf Hardware nicht geprüft.
 - Clippy `-D warnings` für Host und ARMv7, `cargo fmt --check`, `ultar-check`, `tools/doku-check.py`: ohne Befund.
+- Tippen im Browser (11.12.2026 nachts, Linux): `cargo test -p ultar-web` grün, darin neu `tests/typing.rs` (7:
+  Felder des Fensters und der Seite, Text der Tastatur, Fernbedienung mit OK, Zurück, gedrücktes Feld, Menü bei
+  Zurück ohne Seite dahinter; Gegenprobe ohne die Warteregel: 3 rot) und 2 Protokoll-Tests (Nachricht 115).
+  `cargo test -p web-e2e` (2): die echte Fensterschleife des Browsers (`window::run`, Test-Engine) in einem
+  echten Compositor (kopflos, eigener Thread) mit dem Test als Eingabemethode – das Suchfeld der Startseite wird
+  gemeldet, Adresse und Eingabetaste werden getippt, das Feld der geladenen Seite wird gemeldet und betippt; mit
+  Fernbedienung wird ein Feld, das die Seite selbst wählt, nicht gemeldet. Gegenproben: ohne die Meldung im
+  Fenster hört die Eingabemethode nur „kein Feld“ (der Stand davor), ohne den Textweg kommt nichts an – beide
+  Male rot. Unter `qemu-arm` (ARMv7) dieselben Tests grün (`tests/typing.rs` 7, `web-e2e` 2). Nicht gelaufen: mit
+  `ultar-osk` selbst, mit einer Seite in WebKit, auf der Box.
+- Selbstbeschränkung des Engine-Prozesses der vollen Engine (11.12.2026 nachts): Belege und Lücken stehen in
+  `wpe-engine.md`, Abschnitt Prüfung (Filter am Linux-Kernel x86_64 und im Interpreter mit den ARM-Nummern;
+  nicht an einem ARM-Kern, nicht mit WebKit, nicht auf der Box).
+- Ton der Seiten in der vollen Engine (11.12.2026 nachts): Belege und Lücken stehen in `wpe-engine.md`, Abschnitt
+  Prüfung (GStreamer 1.24 auf Linux x86_64 gegen einen Ersatz des Tondienstes; nicht für ARM, nicht mit WebKit,
+  nicht gegen `ultar-audiod`, nicht auf der Box).
 - Gebaut: `ultar-web` für ARMv7 (Release, 16,5 MB mit den Bild-Dekodierern); alle Programme von `build-tvbox.sh` für ARMv7, nach den
   Änderungen an Compositor, Tastatur und Hülle `ultar-compositor`, `ultar-osk`, `ultar-tv` erneut.
 - Nicht gelaufen: irgendetwas auf der Box; eine Seite aus dem Internet (die Tests holen Seiten, Bilder und Video
@@ -255,7 +293,7 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 
 ## Offen
 
-12.2, 12.3, 12.4, 12.5, 12.6, 12.7 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
+12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8 in `OFFEN-PLAN.md`; Zeile TV-1 in „In Arbeit“.
 
 ## Verlauf
 
@@ -268,11 +306,21 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
 - 11.12.2026 (Auftrag des Inhabers: voller Browser mit flüssigem Bild wie unter Android): Entscheidung für WPE
   WebKit als volle Engine der Box, Bau-Konfiguration für ARMv7 und CI-Lauf `tvbox-web`, Prüfskript
   `tools/release/tvbox-probe.sh` für Grafikchip, Videodecoder und Bildebenen.
+- 11.12.2026: Engine-Prozess für WPE WebKit (`external/wpe-host`, `system/hal/ultar-hal-wpe`, `wpe-engine.md`)
+  und sein Start im Browser (`ultar-web --direct --no-cell`); geprüft ohne WebKit, die Laufzeit ist noch im Bau.
 - 11.12.2026 (Frage des Inhabers nach den Einstellungen auf der Box): Fernbedienungsmodus des Toolkits für alle
   Apps (`Ui::set_remote`), eingeschaltet vom Starter des TV-Abbilds; die Einstellungen sind damit Seite für Seite
   nur mit Pfeilen, OK und Zurück erreichbar (Host- und qemu-Tests). Danach Medien, Bilder und Dateien geprüft:
   der Modus übersteht den Neuaufbau einer Seite, der Fokus kommt danach zurück, Zurück verlässt in Dateien den
   Ordner.
+- 11.12.2026 (nachts): Tippen im Browser – das Fenster meldet dem Compositor sein Textfeld (vorher kam im Browser
+  keine Bildschirmtastatur), Regel der Fernbedienung im ganzen Browser-Fenster, Textfelder der Seite aus der vollen
+  Engine; Ende-zu-Ende-Test `tools/web-e2e`.
+- 11.12.2026 (nachts): der Engine-Prozess der vollen Engine beschränkt sich selbst statt in einer Zelle zu laufen
+  (`wpe-engine.md`); der Entwicklungsschalter `--no-cell` entfällt für die Box.
+- 11.12.2026 (nachts): Ton der Seiten in der vollen Engine – GStreamer-Ausgabe zum Tondienst (`wpe-engine.md`).
+- 11.12.2026 (nachts): Pforte des Browsers – die volle Engine erreicht nur Adressen im Internet (`wpe-engine.md`).
+- 11.12.2026 (nachts): Bündel der vollen Engine (`tools/release/tvbox-web-bundle.sh`), ins Abbild mit `WEB_BUNDLE`.
 - 11.12.2026 (Sitzung TV-1, am Gerät): Start über Recovery mit Partitionen nach Lage, eigener Bildtreiber `rkfb`,
   Apps und Netz mit root auf dem Linux-Kernel, WLAN mit Treiber `esp8089` und EAPOL über `AF_PACKET`, Ton über ALSA
   im 32-Bit-Layout, USB-Tür mit `tvbox-serial.ps1` und virtueller Fernbedienung, Leiste mit Startseite/Zurück,

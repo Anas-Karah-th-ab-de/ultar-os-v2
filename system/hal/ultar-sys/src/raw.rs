@@ -404,6 +404,45 @@ pub fn ultar_syscalls_filtered() -> Result<bool, Errno> {
     .map(|v| v == 1)
 }
 
+/// `PR_SET_SECCOMP`.
+const PR_SET_SECCOMP: usize = 22;
+/// `SECCOMP_MODE_FILTER`.
+const SECCOMP_MODE_FILTER: usize = 2;
+/// `EFAULT`.
+const EFAULT: i32 = 14;
+
+/// The head of a filter program as the kernel reads it (`struct sock_fprog`).
+#[repr(C)]
+struct FilterProgram {
+    len: u16,
+    filter: *const crate::seccomp::Instruction,
+}
+
+/// Whether this kernel can filter system calls with a program (seccomp filters). Asked to
+/// install a program that is not there, a kernel that can says "bad address" and one that
+/// cannot says "invalid"; nothing changes either way.
+pub fn seccomp_available() -> bool {
+    // SAFETY: the null program is never read by this process; the kernel answers with an
+    // error and changes nothing.
+    let answer = unsafe { raw(nr::PRCTL, [PR_SET_SECCOMP, SECCOMP_MODE_FILTER, 0, 0, 0]) };
+    check(answer) == Err(Errno(EFAULT))
+}
+
+/// Puts the system call filter `program` on this thread and everything it starts afterwards
+/// (`crate::seccomp`); it cannot be taken off again. Needs `set_no_new_privileges` first.
+pub fn seccomp_set_filter(program: &[crate::seccomp::Instruction]) -> Result<(), Errno> {
+    let len = u16::try_from(program.len()).map_err(|_| Errno::EINVAL)?;
+    let head = FilterProgram {
+        len,
+        filter: program.as_ptr(),
+    };
+    let head = std::ptr::from_ref(&head) as usize;
+    // SAFETY: the head and the `len` instructions it points to (each `repr(C)`, the layout of
+    // `struct sock_filter`) live until the call returns; the kernel copies them and keeps no
+    // pointer.
+    check(unsafe { raw(nr::PRCTL, [PR_SET_SECCOMP, SECCOMP_MODE_FILTER, head, 0, 0]) }).map(|_| ())
+}
+
 /// `CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWPID | CLONE_NEWNET`:
 /// the only flags [`unshare_namespaces`] passes on. Notably not
 /// `CLONE_FILES`, `CLONE_FS` or `CLONE_NEWUSER`.

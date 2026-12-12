@@ -1,0 +1,110 @@
+/* The C layer of ultar-hal-wpe: everything that touches WebKit's GObject API, for the WPE WebKit
+ * engine host of the Ultar Browser (external/wpe-host). The Rust side (src/ffi.rs) drives it from
+ * one thread and reads what happened as plain events (uw_next_event) – this layer never calls
+ * back into Rust. One engine per process. */
+#ifndef ULTAR_WEB_UW_H
+#define ULTAR_WEB_UW_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What happened (UwEvent.kind). */
+enum {
+    UW_EVENT_NONE = 0,
+    UW_EVENT_SOCKET = 1,            /* the browser socket can be read (or was closed) */
+    UW_EVENT_NAVIGATED = 2,         /* tab, text = address, a = can go back, b = can go forward */
+    UW_EVENT_TITLE = 3,             /* tab, text = title */
+    UW_EVENT_PROGRESS = 4,          /* tab, a = loading, value = share loaded 0..1 */
+    UW_EVENT_SECURITY = 5,          /* tab, a = verified encrypted connection */
+    UW_EVENT_FRAME = 6,             /* tab: a rendered picture waits (uw_tab_frame) */
+    UW_EVENT_PERMISSION = 7,        /* tab, id = request, a = kind (1 camera … 4 notifications), text = host */
+    UW_EVENT_DOWNLOAD_ASKED = 8,    /* id, text = address, text2 = name the page suggests */
+    UW_EVENT_DOWNLOAD_PROGRESS = 9, /* id, n0 = bytes received, n1 = bytes expected (0 unknown) */
+    UW_EVENT_DOWNLOAD_FINISHED = 10,/* id, a = complete */
+    UW_EVENT_NEW_TAB = 11,          /* tab = opener, text = address */
+    UW_EVENT_CRASHED = 12,          /* tab */
+    UW_EVENT_TEXT_FIELD = 13        /* tab, a = a text field of the page has the keyboard, b = its kind
+                                       (0 text, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail,
+                                       7 address, 8 search: the codes of the system's keyboard) */
+};
+
+typedef struct {
+    uint32_t kind;
+    uint32_t tab;
+    uint32_t id;
+    uint32_t a;
+    uint32_t b;
+    double value;
+    uint64_t n0;
+    uint64_t n1;
+    char *text;  /* owned by the event until uw_event_clear */
+    char *text2;
+} UwEvent;
+
+/* How the host was started (strings may be NULL). */
+typedef struct {
+    const char *profile;    /* folder for cookies, storage and cache; NULL keeps nothing */
+    const char *filter;     /* content-blocker list (JSON), NULL for none */
+    const char *proxy;      /* the only way out (http://user:password@host:port); NULL with direct */
+    int32_t direct;         /* straight to the internet, no proxy (the TV box) */
+    int32_t spatial;        /* arrow keys move the focus from link to link (a remote control) */
+    int32_t socket_fd;      /* the browser socket: readable → UW_EVENT_SOCKET; -1 for none */
+    uint32_t memory_limit_mb; /* a page process above this is ended by WebKit; 0 for no limit */
+} UwConfig;
+
+/* The rendered picture of a tab: premultiplied BGRA rows, valid until uw_tab_frame_done. */
+typedef struct {
+    const uint8_t *pixels;
+    size_t len;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+} UwFrame;
+
+/* Starts WebKit. 0 on success; otherwise *error names the reason (free with uw_string_free). */
+int32_t uw_init(const UwConfig *config, char **error);
+void uw_string_free(char *text);
+/* Runs the main loop once; waits for something to do when may_block is not 0. */
+void uw_iterate(int32_t may_block);
+/* The next event, 0 when there is none. The caller clears every event it got. */
+int32_t uw_next_event(UwEvent *event);
+void uw_event_clear(UwEvent *event);
+
+int32_t uw_tab_create(uint32_t tab, int32_t is_private);
+void uw_tab_close(uint32_t tab);
+void uw_tab_load(uint32_t tab, const char *address);
+void uw_tab_back(uint32_t tab);
+void uw_tab_forward(uint32_t tab);
+void uw_tab_reload(uint32_t tab);
+void uw_tab_stop(uint32_t tab);
+/* Size in device pixels and the scale of the screen. */
+void uw_tab_resize(uint32_t tab, uint32_t width, uint32_t height, double scale);
+void uw_tab_visible(uint32_t tab, int32_t visible);
+/* kind: 0 move, 1 button down, 2 button up, 3 scroll (dx, dy in pixels, positive = towards the end).
+ * Positions in device pixels; modifiers as WPE bits (uw_tab_key). */
+void uw_tab_pointer(uint32_t tab, int32_t kind, uint32_t button, double x, double y, double dx, double dy,
+                    uint32_t modifiers);
+/* keycode: hardware code (evdev + 8); keyval: key symbol; modifiers: 1 Ctrl, 2 Shift, 4 Alt, 8 Meta. */
+void uw_tab_key(uint32_t tab, int32_t pressed, uint32_t keycode, uint32_t keyval, uint32_t modifiers);
+void uw_tab_protection(uint32_t tab, int32_t on);
+/* The waiting picture of the tab (after UW_EVENT_FRAME); 0 when there is none. */
+int32_t uw_tab_frame(uint32_t tab, UwFrame *frame);
+/* The browser has the picture: WebKit may render the next one. */
+void uw_tab_frame_done(uint32_t tab);
+
+void uw_permission_answer(uint32_t request, int32_t allow);
+/* Where a download asked for with UW_EVENT_DOWNLOAD_ASKED is written; NULL refuses it. */
+void uw_download_destination(uint32_t id, const char *path);
+void uw_download_cancel(uint32_t id);
+/* Closes every tab and lets go of WebKit. */
+void uw_shutdown(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -27,6 +27,9 @@ pub struct Tab {
     pub blocked: Option<u32>,
     /// The page process ended unexpectedly.
     pub crashed: bool,
+    /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
+    /// engine said it; `None` when no field of the page has it.
+    pub text_field: Option<u8>,
 }
 
 impl Tab {
@@ -44,6 +47,7 @@ impl Tab {
             private,
             blocked: None,
             crashed: false,
+            text_field: None,
         }
     }
 

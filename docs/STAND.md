@@ -234,7 +234,20 @@ E610: Erkennung, interne Schleife, MSI-X.
   Browser direkt ohne Tor mit Bildern und Video; Kopplung mit dem Verbund über einen QR-Code auf dem Fernseher
   (Kamera und Einstellungen als Leser); Apps mit der Fernbedienung bedienbar (Toolkit-Modus, Einstellungen in
   allen Bereichen geprüft); Tests unter Linux und qemu-user, auf der Box nicht gelaufen
-  (12.2–12.7, `integration/tv-box-rk3128.md`).
+  (12.2–12.7, `integration/tv-box-rk3128.md`). Volle Engine der Box (WPE WebKit): Laufzeit für ARMv7 gebaut
+  (CI, 12.12.), Engine-Prozess dagegen gebaut und mit WebKit gelaufen: Probeseite mit Skript pixelgenau, aus der
+  Laufzeit und aus dem Bündel allein (CI unter qemu-user, 12.12.; `integration/wpe-engine.md`). Der Engine-Prozess beschränkt sich selbst, weil der Kernel der Box keine Zelle
+  hergibt (nie root, keine neuen Rechte, Filter für Systemaufrufe): der Filter ist am Linux-Kernel (x86_64)
+  geprüft und am ARM-Kern mit WebKit darunter (Kernel 6.1 unter qemu-system-arm, CI, 12.12.), auf dem Kernel 3.10 der Box nicht. Der Ton der Seiten geht über eine eigene GStreamer-Ausgabe an den
+  Tondienst (11.12. nachts): geprüft unter Linux (x86_64) und für ARMv7 in der Laufzeit (CI, 12.12.) gegen einen Ersatz des
+  Tondienstes, mit einer Seite und am Gerät nicht. Ins Internet kommt die volle Engine nur über die Pforte des Browsers, die nie zu diesem Gerät oder
+  ins lokale Netz verbindet (11.12. nachts, geprüft unter Linux und qemu-user, nicht mit WebKit). Für das Abbild
+  wird die Engine mit eigener glibc unter `/usr/lib/ultar/web` gebündelt (aus der echten Laufzeit gebaut, jedes
+  Objekt löst sich im Bündel auf; als einziges Wurzeldateisystem zeigt es die Probeseite, CI, 12.12.), mit
+  Tracking-Schutz (EasyList/EasyPrivacy, von der CI für ARMv7 fertig übersetzt, die Engine lädt ihn nur) und so,
+  dass bei Speichermangel zuerst die Engine endet. Tippen im Browser (11.12. nachts, nur `tv-box`): das Browser-Fenster meldet dem
+  Compositor sein Textfeld – vorher erschien im Browser nie eine Bildschirmtastatur, auf `main` ist es noch so
+  (12.8); geprüft unter Linux mit echtem Compositor, am Gerät nicht.
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
 

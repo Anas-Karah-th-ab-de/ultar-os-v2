@@ -16,6 +16,10 @@ pub mod page;
 mod playing;
 mod public_dns;
 
+/// The addresses a page may reach on the direct route (also the full engine's gate,
+/// `privacy::gate`).
+pub use public_dns::public as public_addresses;
+
 use super::{
     DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PointerInput,
     RequestId, TabId, WebEngine, MAX_TABS,

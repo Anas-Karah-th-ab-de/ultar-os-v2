@@ -1,0 +1,344 @@
+# Branch tv-box only. Builds the browser's WPE WebKit engine host (external/wpe-host with system/hal/ultar-hal-wpe)
+# for ARMv7 against the newest runtime the workflow "tvbox-web" has built, and shows a first page with it: the
+# runtime is the root file system, ARM programs run through qemu-user, and the page must run its script and come out
+# in the right colours (external/wpe-host/examples/shot.rs). The sound output of pages (the GStreamer plug-in
+# system/hal/ultar-hal-wpe/gst) is built for ARMv7 too and plays a second of sound inside the runtime to a stand-in
+# for the sound server (tools/web-e2e/sound-server.py). Results: the artefacts "ultar-web-engine-armv7" (the program
+# and the plug-in, laid out as in the bundle) and "ultar-web-shot" (the picture, what the engine said and what the
+# sound check heard). The bundle of the box (tools/release/tvbox-web-bundle.sh, artefact "ultar-web-bundle-armv7")
+# is made from runtime, program and plug-in and shows the same page again as the only root file system, once through
+# qemu-user and once under a real ARM kernel (qemu-system-arm), where the engine's system call filter is in force.
+# Without a finished runtime the run ends with a notice and builds nothing.
+name: tvbox-web-host
+on:
+  push:
+    branches: [tv-box]
+    paths:
+      - ".github/workflows/tvbox-web-host.yml"
+      - "external/wpe-host/**"
+      - "system/hal/ultar-hal-wpe/**"
+      - "apps/ultar-web/src/ipc/**"
+      - "apps/ultar-web/src/engine/remote.rs"
+      - "tools/web-e2e/sound-server.py"
+      - "tools/web-e2e/arm-init.c"
+      - "tools/release/tvbox-web-bundle.sh"
+      - "apps/ultar-web/src/filter.rs"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tvbox-web-host-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  W: /mnt/ultar-web-host
+  TARGET: armv7-unknown-linux-gnueabihf
+  CROSS: arm-buildroot-linux-gnueabihf
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The newest runtime of the workflow tvbox-web
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the newest run that carries both artefacts; its check of the result may have failed (then it says so here)
+          run=""
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tvbox-web.yml/runs?branch=tv-box&status=completed&per_page=10" --jq '.workflow_runs[].id'); do
+            have=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name == "ultar-web-sdk-armv7" or .name == "ultar-web-runtime-armv7"))] | length')
+            if [ "$have" = 2 ]; then run=$id; break; fi
+          done
+          if [ -z "$run" ]; then
+            echo "::notice::no finished runtime yet (workflow tvbox-web): nothing to build the engine host against"
+            echo "have=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion')
+          echo "::notice::runtime of run $run of tvbox-web (that run: $result)"
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n ultar-web-sdk-armv7 -D "$W/dl"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n ultar-web-runtime-armv7 -D "$W/dl"
+          ls -la "$W/dl"
+          echo "have=yes" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential file zstd qemu-user-static binfmt-support patchelf
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+          rustup target add "$TARGET"
+      - name: Unpack (compiler and headers; the runtime as a root file system)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          mkdir -p "$W/sdk" "$W/root"
+          tar xzf "$W/dl/ultar-web-sdk-armv7.tar.gz" -C "$W/sdk" --strip-components=1
+          "$W/sdk/relocate-sdk.sh"
+          sudo tar --zstd -xpf "$W/dl/ultar-web-runtime-armv7.tar.zst" -C "$W/root"
+          "$W/sdk/bin/$CROSS-gcc" --version | head -1
+          "$W/sdk/bin/pkg-config" --modversion wpe-webkit-2.0 wpe-platform-2.0
+      - name: Rust packages and build results of earlier runs
+        if: steps.runtime.outputs.have == 'yes'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            external/wpe-host/target
+          key: tvbox-web-host-${{ hashFiles('external/wpe-host/Cargo.lock') }}
+          restore-keys: tvbox-web-host-
+      - name: Build the engine host against WebKit (ARMv7)
+        id: build
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$CROSS-gcc"
+          export CC_armv7_unknown_linux_gnueabihf="$CROSS-gcc" CXX_armv7_unknown_linux_gnueabihf="$CROSS-g++"
+          export AR_armv7_unknown_linux_gnueabihf="$CROSS-ar"
+          cd external/wpe-host
+          cargo build --release --locked --features wpe --target "$TARGET" --bin ultar-web-engine --example shot
+      - name: Build the sound output of pages (GStreamer plug-in, ARMv7)
+        id: plugin
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          export PATH="$W/sdk/bin:$PATH" PKG_CONFIG="$W/sdk/bin/pkg-config"
+          so=$W/libgstultaraudio.so
+          "$CROSS-gcc" -Wall -Wextra -O2 -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultaraudiosink.c \
+            $("$PKG_CONFIG" --cflags --libs gstreamer-base-1.0)
+          file "$so"
+          file "$so" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
+          R=$W/root
+          missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$so" | grep 'not found' || true)
+          [ -z "$missing" ] || { echo "$missing"; exit 1; }
+      - name: Check the program (ARMv7, every library it needs is in the runtime)
+        if: steps.runtime.outputs.have == 'yes'
+        run: |
+          bin=external/wpe-host/target/$TARGET/release/ultar-web-engine
+          file "$bin"
+          file "$bin" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
+          readelf -d "$bin" | grep NEEDED
+          # WebKit 2.54 carries WPEPlatform inside libWPEWebKit-2.0; there is no library of its own
+          readelf -d "$bin" | grep -q 'libWPEWebKit-2.0.so'
+          R=$W/root
+          missing=$(qemu-arm-static -L "$R" "$R/lib/ld-linux-armhf.so.3" --library-path "$R/lib:$R/usr/lib" --list "$bin" | grep 'not found' || true)
+          [ -z "$missing" ] || { echo "$missing"; exit 1; }
+          ls -la "$bin"
+      - name: The program and the plug-in, laid out as in the bundle (/usr/lib/ultar/web)
+        id: layout
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.plugin.outcome == 'success'
+        run: |
+          install -D -m 0755 "external/wpe-host/target/$TARGET/release/ultar-web-engine" "$W/engine/libexec/ultar-web-engine"
+          install -D -m 0644 "$W/libgstultaraudio.so" "$W/engine/lib/gstreamer-1.0/libgstultaraudio.so"
+          find "$W/engine" -type f -exec ls -la {} +
+      - name: Tracking protection for the bundle (EasyList and EasyPrivacy, compiled by ultar-web-filter)
+        id: filter
+        if: (success() || failure()) && steps.layout.outcome == 'success'
+        run: |
+          # the lists change every day; ultar-web-filter (apps/ultar-web/src/filter.rs) reads them as data, bounded
+          # in line length and rule count, and writes WebKit's content-blocker rules
+          cargo build --release --locked -p ultar-web --bin ultar-web-filter
+          L=$W/filter-lists
+          mkdir -p "$L"
+          for l in easylist easyprivacy; do
+            curl -fsSL --retry 4 -o "$L/$l.txt" "https://easylist.to/easylist/$l.txt"
+            grep -m1 '^! Version:' "$L/$l.txt"
+          done
+          target/release/ultar-web-filter "$W/filter.json" "$L/easylist.txt" "$L/easyprivacy.txt"
+          ls -la "$W/filter.json"
+      - name: Compile the tracking protection for the box (WebKit of the runtime, ARMv7 through qemu-user)
+        id: precompile
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.filter.outcome == 'success'
+        run: |
+          # WebKit turns the rules into its automaton; on the box that would take about a minute and 300 MB at the
+          # first start (measured under qemu-system-arm, 12.12.), so the bundle carries it, compiled by the same
+          # WebKit. A second start with the same profile must load it instead of compiling again.
+          sha256sum "$W/filter.json" | cut -c1-16 > "$W/filter.json.id"
+          id=$(cat "$W/filter.json.id")
+          R=$W/root
+          out=external/wpe-host/target/$TARGET/release
+          sudo install -m 0755 "$out/ultar-web-engine" "$R/ultar-web-engine"
+          sudo install -m 0755 "$out/examples/shot" "$R/shot"
+          sudo install -D -m 0755 "$(command -v qemu-arm-static)" "$R$(command -v qemu-arm-static)"
+          sudo mkdir -p "$R/proc" "$R/dev" "$R/tmp"
+          sudo mount -t proc proc "$R/proc"
+          sudo mount --rbind /dev "$R/dev"
+          # unmounted below: as a slave the unmounting cannot reach the runner's own /dev/shm (shared propagation
+          # took it away once, and every later page failed with "Failed to create shared memory")
+          sudo mount --make-rslave "$R/dev"
+          sudo mount -t tmpfs -o mode=1777 tmpfs "$R/tmp"
+          sudo install -D -m 0644 "$W/filter.json" "$R/tmp/list/filter.json"
+          sudo install -m 0644 "$W/filter.json.id" "$R/tmp/list/filter.json.id"
+          with=(ULTAR_SHOT_FILTER=/tmp/list/filter.json ULTAR_SHOT_FOLDER=/tmp/precompile)
+          set +e
+          sudo env "${with[@]}" timeout 1800 chroot --userspec=65534:65534 "$R" /shot /ultar-web-engine /tmp/p1.ppm > "$W/precompile.log" 2>&1
+          first=$?
+          sudo env "${with[@]}" timeout 900 chroot --userspec=65534:65534 "$R" /shot /ultar-web-engine /tmp/p2.ppm > "$W/precompile-again.log" 2>&1
+          again=$?
+          mkdir -p "$W/filter-store"
+          sudo cp "$R/tmp/precompile/profile/filter/ContentRuleList-ultar-$id" "$W/filter-store/"
+          copied=$?
+          set -e
+          sudo umount -l "$R/tmp" "$R/proc"
+          sudo umount -R -l "$R/dev"
+          cat "$W/precompile.log" "$W/precompile-again.log" | grep -E 'content filter|WPE-SHOT|confined|not marked'
+          sudo chown -R "$USER" "$W/filter-store"
+          ls -la "$W/filter-store"
+          [ $first -eq 0 ] && [ $copied -eq 0 ] || { echo "::error::the tracking protection was not compiled ($first)"; exit 1; }
+          grep -q 'content filter: compiled' "$W/precompile.log" || { echo "::error::the first start did not compile the filter"; exit 1; }
+          [ $again -eq 0 ] && grep -q 'content filter: loaded from the profile' "$W/precompile-again.log" \
+            || { echo "::error::the second start did not load the compiled filter from the profile"; exit 1; }
+          ! grep -q 'not marked to be ended first' "$W/precompile.log" || { echo "::error::the engine could not raise its oom score"; exit 1; }
+      - name: The bundle of the box (tools/release/tvbox-web-bundle.sh)
+        id: bundle
+        if: (success() || failure()) && steps.layout.outcome == 'success'
+        run: |
+          filter=()
+          [ -s "$W/filter.json" ] && filter=(--filter "$W/filter.json")
+          [ -s "$W/filter.json" ] && [ -d "$W/filter-store" ] && [ -n "$(ls -A "$W/filter-store")" ] \
+            && filter+=(--filter-store "$W/filter-store")
+          QEMU=qemu-arm-static tools/release/tvbox-web-bundle.sh --runtime "$W/dl/ultar-web-runtime-armv7.tar.zst" \
+            --engine "$W/engine" "${filter[@]}" --out "$W/bundle"
+      - name: A first page with WebKit (the runtime as root file system, ARM programs through qemu-user)
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.plugin.outcome == 'success'
+        run: |
+          R=$W/root
+          out=external/wpe-host/target/$TARGET/release
+          sudo install -m 0755 "$out/ultar-web-engine" "$R/ultar-web-engine"
+          sudo install -m 0755 "$out/examples/shot" "$R/shot"
+          # the emulator under the path the kernel starts it from, also inside the root file system
+          sudo install -D -m 0755 "$(command -v qemu-arm-static)" "$R$(command -v qemu-arm-static)"
+          cat /proc/sys/fs/binfmt_misc/qemu-arm || true
+          sudo mkdir -p "$R/proc" "$R/dev" "$R/tmp" "$R/run"
+          sudo mount -t proc proc "$R/proc"
+          sudo mount --rbind /dev "$R/dev"
+          sudo mount -t tmpfs -o mode=1777 tmpfs "$R/tmp"
+          set +e
+          # as a user without privileges, as the browser starts it on the box: the engine refuses to run as root
+          sudo timeout 900 chroot --userspec=65534:65534 "$R" /shot /ultar-web-engine /tmp/shot.ppm > "$W/shot.log" 2>&1
+          status=$?
+          cat "$W/shot.log"
+          sudo cp "$R/tmp/shot.ppm" "$W/shot.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot.ppm"
+          # the sound of pages: a second of sound through the plug-in, with the GStreamer of the runtime, to a
+          # stand-in for the sound server; "autoaudiosink" is what WebKit asks for
+          sudo install -m 0644 "$W/libgstultaraudio.so" "$R/usr/lib/gstreamer-1.0/libgstultaraudio.so"
+          python3 -c 'import math,struct,sys,wave; w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"".join(struct.pack("<h",int(12000*math.sin(i*2*math.pi*440/44100))) for i in range(44100))); w.close()' "$R/tmp/tone.wav"
+          python3 tools/web-e2e/sound-server.py "$R/tmp/audio.sock" 150000 600 > "$W/sound.log" 2>&1 &
+          server=$!
+          for _ in $(seq 100); do [ -S "$R/tmp/audio.sock" ] && break; sleep 0.1; done
+          sudo env ULTAR_AUDIO_SOCKET=/tmp/audio.sock XDG_CACHE_HOME=/tmp/xdg timeout 600 chroot --userspec=65534:65534 "$R" \
+            /usr/bin/gst-launch-1.0 -q filesrc location=/tmp/tone.wav ! wavparse ! audioconvert ! audioresample ! autoaudiosink > "$W/sound-player.log" 2>&1
+          echo "player: $?" >> "$W/sound-player.log"
+          sudo env XDG_CACHE_HOME=/tmp/xdg timeout 300 chroot --userspec=65534:65534 "$R" /usr/bin/gst-inspect-1.0 ultaraudiosink 2>&1 | head -12 >> "$W/sound-player.log"
+          wait $server
+          sound=$?
+          cat "$W/sound-player.log" "$W/sound.log"
+          [ $status -eq 0 ] || echo "::error::the first page failed ($status)"
+          [ $sound -eq 0 ] || echo "::error::the sound of pages did not reach the sound server ($sound)"
+          [ $status -eq 0 ] && [ $sound -eq 0 ]
+      - name: The same page from the bundle alone (as on the box, ARM programs through qemu-user)
+        if: (success() || failure()) && steps.bundle.outcome == 'success'
+        run: |
+          # a root file system of nothing but the bundle: proves it carries everything WebKit needs
+          T=$W/bundle-root
+          sudo mkdir -p "$T" && sudo tar --zstd -xpf "$W/bundle/ultar-web-bundle-armv7.tar.zst" -C "$T"
+          out=external/wpe-host/target/$TARGET/release
+          sudo install -m 0755 "$out/examples/shot" "$T/shot"
+          sudo patchelf --set-interpreter /usr/lib/ultar/web/lib/ld-linux-armhf.so.3 --set-rpath /usr/lib/ultar/web/lib "$T/shot"
+          sudo install -D -m 0755 "$(command -v qemu-arm-static)" "$T$(command -v qemu-arm-static)"
+          sudo mkdir -p "$T/proc" "$T/dev" "$T/tmp"
+          sudo mount -t proc proc "$T/proc"
+          sudo mount --rbind /dev "$T/dev"
+          sudo mount -t tmpfs -o mode=1777 tmpfs "$T/tmp"
+          set +e
+          # with the bundle's tracking protection, as the browser starts it: the automaton compiled into the bundle
+          # is loaded, nothing is compiled on the box
+          F=/usr/lib/ultar/web/share/ultar-web/filter.json
+          [ -f "$T$F" ] && with=(ULTAR_SHOT_FILTER=$F) || with=()
+          sudo env "${with[@]}" timeout 1800 chroot --userspec=65534:65534 "$T" /shot /usr/lib/ultar/web/libexec/ultar-web-engine /tmp/shot.ppm > "$W/shot-bundle.log" 2>&1
+          status=$?
+          cat "$W/shot-bundle.log"
+          sudo cp "$T/tmp/shot.ppm" "$W/shot-bundle.ppm" 2>/dev/null && sudo chown "$USER" "$W/shot-bundle.ppm"
+          [ $status -eq 0 ] || exit $status
+          [ ${#with[@]} -gt 0 ] || { echo "::error::the bundle has no content filter"; exit 1; }
+          grep -q 'content filter: loaded from the bundle' "$W/shot-bundle.log" \
+            || { echo "::error::the engine did not load the automaton compiled into the bundle"; exit 1; }
+          ! grep -q 'not marked to be ended first' "$W/shot-bundle.log" || { echo "::error::the engine could not raise its oom score"; exit 1; }
+      - name: The same page under a real ARM kernel (qemu-system-arm, the engine's system call filter at work)
+        if: (success() || failure()) && steps.bundle.outcome == 'success'
+        run: |
+          # qemu-user takes no seccomp filter, a kernel does: Debian's kernel for ARMv7 boards (6.1, pinned by its
+          # hash) in an emulated machine with the box's memory. The bundle is the whole root file system, mounted as
+          # ultar-init mounts it on the box (/dev/shm: WebKit's shared memory), and tools/web-e2e/arm-init.c shows
+          # the page as the user 65534 - so the engine filters its system calls while WebKit runs
+          sudo apt-get install -y --no-install-recommends qemu-system-arm cpio
+          K=$W/arm-kernel
+          mkdir -p "$K"
+          curl -fsSL --retry 4 -o "$K/vmlinuz" \
+            https://deb.debian.org/debian/dists/bookworm/main/installer-armhf/20230607+deb12u15/images/netboot/vmlinuz
+          echo "1ae18b60e4720ef744afac6fb51d18a1cd377521072dab55772c2fc09ed290d4  $K/vmlinuz" | sha256sum -c -
+          T=$W/vm-root
+          sudo mkdir -p "$T" && sudo tar --zstd -xpf "$W/bundle/ultar-web-bundle-armv7.tar.zst" -C "$T"
+          export PATH="$W/sdk/bin:$PATH"
+          "$CROSS-gcc" -Wall -Wextra -O2 -o "$W/arm-init" tools/web-e2e/arm-init.c
+          sudo install -m 0755 "$W/arm-init" "$T/init"
+          # the console the kernel hands to the first process, before devtmpfs is mounted
+          sudo mkdir -p "$T/dev" && sudo mknod -m 0600 "$T/dev/console" c 5 1
+          sudo install -m 0755 "external/wpe-host/target/$TARGET/release/examples/shot" "$T/shot"
+          for p in "$T/init" "$T/shot"; do
+            sudo patchelf --set-interpreter /usr/lib/ultar/web/lib/ld-linux-armhf.so.3 --set-rpath /usr/lib/ultar/web/lib "$p"
+          done
+          (cd "$T" && sudo find . | sudo cpio -o -H newc --quiet) > "$W/vm-root.cpio"
+          ls -la "$W/vm-root.cpio"
+          set +e
+          start=$(date +%s)
+          timeout 2400 qemu-system-arm -M virt -cpu cortex-a7 -smp 4 -m 1024 -nic none -nographic -no-reboot \
+            -kernel "$K/vmlinuz" -initrd "$W/vm-root.cpio" \
+            -append "console=ttyAMA0 rdinit=/init panic=-1 quiet ULTAR_SHOT_FILTER=/usr/lib/ultar/web/share/ultar-web/filter.json -- /shot /usr/lib/ultar/web/libexec/ultar-web-engine /tmp/shot.ppm" \
+            < /dev/null 2>&1 | tr -d '\r' > "$W/shot-kernel.log"
+          echo "qemu-system-arm: ${PIPESTATUS[0]} after $(( $(date +%s) - start )) s" >> "$W/shot-kernel.log"
+          set -e
+          grep -v '^$' "$W/shot-kernel.log" | tail -n 80
+          grep -q 'confined: no new privileges, system calls filtered' "$W/shot-kernel.log" \
+            || { echo "::error::under a real ARM kernel the engine did not filter its system calls"; exit 1; }
+          grep -q 'WPE-SHOT: OK' "$W/shot-kernel.log" \
+            || { echo "::error::the page under a real ARM kernel failed (with the system call filter)"; exit 1; }
+          grep -q 'ARM-INIT: exit 0' "$W/shot-kernel.log" \
+            || { echo "::error::the tracking protection under a real ARM kernel (1 GB) was not ready"; exit 1; }
+          grep -q 'content filter: loaded from the bundle' "$W/shot-kernel.log" \
+            || { echo "::error::under a real ARM kernel the engine did not load the automaton of the bundle"; exit 1; }
+          grep -q 'e0a020 57600 204080 172800' "$W/shot-kernel.log" \
+            || { echo "::error::the picture under a real ARM kernel has the wrong colours"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-shot
+          path: |
+            /mnt/ultar-web-host/shot.log
+            /mnt/ultar-web-host/shot.ppm
+            /mnt/ultar-web-host/sound.log
+            /mnt/ultar-web-host/sound-player.log
+            /mnt/ultar-web-host/shot-bundle.log
+            /mnt/ultar-web-host/shot-bundle.ppm
+            /mnt/ultar-web-host/precompile.log
+            /mnt/ultar-web-host/precompile-again.log
+            /mnt/ultar-web-host/shot-kernel.log
+            /mnt/ultar-web-host/bundle/CHECK.txt
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-engine-armv7
+          path: /mnt/ultar-web-host/engine
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.runtime.outputs.have == 'yes'
+        with:
+          name: ultar-web-bundle-armv7
+          path: |
+            /mnt/ultar-web-host/bundle/ultar-web-bundle-armv7.tar.zst
+            /mnt/ultar-web-host/bundle/SHA256SUMS
+            /mnt/ultar-web-host/bundle/CHECK.txt
+          compression-level: 0
+          if-no-files-found: ignore

@@ -26,10 +26,18 @@ ein, mit neueren Headern endet jedes Programm auf dem Kernel 3.10 der Box mit �
 GStreamer-Plug-ins für V4L2 (sie brauchen neuere Header; der Decoder der Box hat eine eigene Schnittstelle), dafür
 mit HLS. Gebaut wird im CI-Lauf `tvbox-web` (`.github/workflows/tvbox-web.yml`, nur bei Änderungen in diesem
 Ordner; Ergebnis als Artefakte `ultar-web-runtime-armv7` und `ultar-web-sdk-armv7`), `check-runtime.sh` prüft das
-Ergebnis (ARMv7, Thumb-2, C-Bibliothek für Kernel 3.10, keine fehlende Bibliothek, Decoder für H.264 und AAC).
+Ergebnis (ARMv7, Thumb-2, C-Bibliothek für Kernel 3.10, WPEPlatform in der Engine-Bibliothek, keine fehlende
+Bibliothek, Decoder für H.264 und AAC; fehlende Parser für gestückelte Streams nennt es nur).
 
 Stand 11.12.2026: die Konfiguration löst in Buildroot 2026.08.2 auf (Header 3.10, Thumb-2, WPE, GStreamer mit
 libav). Der erste CI-Lauf (48859765154) baute in 80 Minuten den Compiler und die Abhängigkeiten von WebKit und
 brach beim Patchen von WebKit ab: beide Patches passten nur mit Unschärfe. Sie sind gegen den Quelltext 2.54.3
-neu erzeugt und mit dem Aufruf von Buildroot geprüft (lokal, 11.12.2026). WebKit selbst ist noch nicht gebaut,
-auf der Box gelaufen ist davon nichts.
+neu erzeugt und mit dem Aufruf von Buildroot geprüft (lokal, 11.12.2026). Der zweite Lauf (48876502858, 11.12.2026,
+1 h 48 min) baute WebKit 2.54.3 für ARMv7 und installierte Engine-Bibliothek, Prozesse und Medien-Plug-ins; er
+endete rot, weil `check-runtime.sh` eine eigene Bibliothek `libWPEPlatform-2.0` verlangte – WPEPlatform steckt in
+diesem WebKit in `libWPEWebKit-2.0` (`wpe-platform-2.0.pc` nennt sie). Die Prüfung ist berichtigt; dazu kamen die
+Plug-ins, die gestückelte Streams brauchen (`audioparsers`, `audiofx`, `mpegtsdemux`, `opus` aus -bad, `subenc`,
+`debugutils`; die Auswahl folgt Buildroots eigenem Paket `wpewebkit`). Seitdem lädt der Lauf Laufzeit und SDK hoch,
+bevor er sie prüft, und die Prüfung nennt alle Befunde in einem Durchgang: ein Fehler der Prüfung kostet keinen
+Bau mehr. Geprüft ist das Skript an einer nachgebauten kleinen ARM-Laufzeit unter qemu-arm. Artefakte gibt es noch
+keine, gestartet wurde WebKit noch nicht, auf der Box gelaufen ist davon nichts.

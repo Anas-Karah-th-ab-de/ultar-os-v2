@@ -9285,6 +9285,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-wpe"
+version = "0.9.5"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.5"
 dependencies = [
@@ -10646,6 +10653,17 @@ checksum = "5eba2ec791141b0bf4db542f6b038a8f9310cee33e076cb181245780b09a24ff"
 dependencies = [
  "cfg-if",
  "hashbrown 0.16.1",
+]
+
+[[package]]
+name = "web-e2e"
+version = "0.9.5"
+dependencies = [
+ "ultar-audio-stream",
+ "ultar-compositor",
+ "ultar-surface",
+ "ultar-ui",
+ "ultar-web",
 ]
 
 [[package]]
