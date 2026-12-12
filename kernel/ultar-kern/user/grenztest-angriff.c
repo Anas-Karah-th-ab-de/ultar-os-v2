@@ -25,8 +25,12 @@ static void aftermath(const char *what, long free_before, long cells_before, voi
         long base = now;
         again();
         int back2 = settled(cells_before);
-        now = free_kb();
-        say("       (zweiter Lauf: frei vorher %ld KiB, jetzt %ld KiB – der erste Verlust war Hochwasser, wenn hier nichts dazukommt)\n", base, now);
+        /* the kernel gives the memory of thousands of ended processes back over some seconds (HW-8
+         * E3: 16 MiB were missing right after the second flood and back at the next measurement):
+         * wait up to 30 s for it – a leak does not come back however long one waits */
+        long t0 = now_ms();
+        while ((now = free_kb()) < base - 8192 && now_ms() - t0 < 30000) nap_ms(100);
+        say("       (zweiter Lauf: frei vorher %ld KiB, jetzt %ld KiB nach %ld ms – der erste Verlust war Hochwasser, wenn hier nichts dazukommt)\n", base, now, now_ms() - t0);
         ok = back2 && now >= base - 8192;
     }
     check(pf("%s: Speicher ist wieder frei, `cells` beim alten Stand, kein Rest", what), ok);
