@@ -9258,6 +9258,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-mali"
+version = "0.9.5"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "ultar-hal-netlink"
 version = "0.9.5"
 dependencies = [

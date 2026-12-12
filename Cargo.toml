@@ -48,6 +48,7 @@ members = [
     "system/hal/ultar-hal-system",
     "system/hal/ultar-hal-vk",
     "system/hal/ultar-hal-wpe",
+    "system/hal/ultar-hal-mali",
     "system/core/ultar-bus",
     "system/core/ultar-driverpkg",
     "system/core/ultar-devd",

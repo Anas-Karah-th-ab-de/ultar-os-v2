@@ -1,0 +1,27 @@
+[package]
+name = "ultar-hal-mali"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Our own user-space driver for the Mali-400 (Utgard) graphics chip of the TV box RK3128: speaks the vendor kernel driver's interface (/dev/mali, UK API 900) and presents the Lima DRM interface on top, so Mesa's lima driver (OpenGL ES 2) renders on the vendor kernel (system HAL, area 3)"
+
+[lib]
+name = "ultar_hal_mali"
+path = "src/lib.rs"
+# rlib for the probe and the tests; cdylib is the interposer libultar_hal_mali.so that is
+# preloaded into the engine (feature "preload").
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+# Exports open/openat/ioctl/close so that a preloaded copy answers a render node with the
+# Lima interface on /dev/mali. Off by default: the plain library replaces no symbol.
+preload = []
+
+[dependencies]
+libc = "0.2"
+
+[[bin]]
+name = "ultar-mali-probe"
+path = "src/bin/ultar-mali-probe.rs"
