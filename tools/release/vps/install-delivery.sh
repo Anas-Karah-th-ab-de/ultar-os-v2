@@ -24,10 +24,33 @@ cp -a "$CONF" "$B/ultar.conf"
 echo "DELIVERY: backup in $B"
 install -m 0644 "$D/ultar-delivery-proxy.conf" "$SNIP"
 if ! grep -q 'location \^~ /store/v1/' "$CONF"; then
-  python3 - "$CONF" "$D/nginx-delivery.conf" <<'PY'
-import sys
-conf, snip = sys.argv[1], open(sys.argv[2]).read()
+  python3 - "$CONF" "$D/nginx-delivery.conf" "$B/removed-locations.conf" <<'PY'
+import re, sys
+conf, snip, removed_out = sys.argv[1], open(sys.argv[2]).read(), sys.argv[3]
 s = open(conf).read()
+# Exact-match locations of the snippet that the site already has (for example an older
+# `location = /downloads/releases.json` with its own headers) would make nginx refuse the
+# configuration ("duplicate location"): take the old block out; it is kept in the backup.
+removed = []
+for name in re.findall(r"location = (\S+) \{", snip):
+    while True:
+        m = re.search(r"\n[ \t]*location = " + re.escape(name) + r" \{", s)
+        if not m:
+            break
+        depth, i = 0, s.index("{", m.start())
+        while True:
+            if s[i] == "{":
+                depth += 1
+            elif s[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        removed.append(s[m.start():i + 1].strip("\n"))
+        s = s[:m.start()] + s[i + 1:]
+if removed:
+    open(removed_out, "w").write("\n\n".join(removed) + "\n")
+    print("DELIVERY: replaced %d older location(s), saved in %s" % (len(removed), removed_out))
 anchor = "    location /v1/account/ {"
 if s.count(anchor) != 1:
     sys.exit("anchor not found once")

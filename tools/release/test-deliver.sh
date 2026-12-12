@@ -46,6 +46,19 @@ export PATH=$T/bin:$PATH ULTAR_SIGNER=$R/kms-signer.sh
 refused "a root key through kms-signer.sh" "online keys only" sh -c "echo x | '$R/kms-signer.sh' sign boot-root"
 refused "a 33-byte digest" "digest of 33 bytes" sh -c "head -c 33 /dev/zero | '$R/kms-signer.sh' sign-digest sb-db"
 pub() { "$ULTAR_SIGNER" public "$1" | sed 's/^302a300506032b6570032100//'; }
+# secret-signer.sh (the workflow's default: the keys as the environment's secrets) on the same key files
+SS=$R/secret-signer.sh
+refused "a root key through secret-signer.sh" "online keys only" sh -c "echo x | ULTAR_KEY_DIR='$ULTAR_TEST_SIGNER_DIR' '$SS' sign boot-root"
+refused "secret-signer.sh: a message to the RSA key" "digests only" sh -c "echo x | ULTAR_KEY_DIR='$ULTAR_TEST_SIGNER_DIR' '$SS' sign sb-db"
+refused "secret-signer.sh: a 33-byte digest" "digest of 33 bytes" sh -c "head -c 33 /dev/zero | ULTAR_KEY_DIR='$ULTAR_TEST_SIGNER_DIR' '$SS' sign-digest sb-db"
+refused "secret-signer.sh without its key" "no key store" sh -c "echo x | ULTAR_KEY_DIR='$T/none' '$SS' sign store"
+[ "$(ULTAR_KEY_DIR=$ULTAR_TEST_SIGNER_DIR "$SS" public store)" = "$("$ULTAR_SIGNER" public store)" ] || fail "secret-signer.sh public key"
+printf 'ultar' >"$T/msg"
+ULTAR_KEY_DIR=$ULTAR_TEST_SIGNER_DIR "$SS" sign store <"$T/msg" >"$T/msg.sig"
+openssl pkey -in "$ULTAR_TEST_SIGNER_DIR/store.pem" -pubout -out "$T/store.pub"
+openssl pkeyutl -verify -pubin -inkey "$T/store.pub" -rawin -in "$T/msg" -sigfile "$T/msg.sig" >/dev/null \
+  || fail "secret-signer.sh signature does not verify"
+ok "secret-signer.sh: same public key as through KMS, signature verifies, roots and wrong uses refused"
 # the device anchors of this run (in place of rootfs/etc/ultar)
 TRUST=$T/trust; mkdir -p "$TRUST/trusted-keys/system" "$TRUST/update-keys"
 pub store >"$TRUST/trusted-keys/km-code-craft.ed25519"; pub system >"$TRUST/trusted-keys/system/km-code-craft.ed25519"
@@ -249,7 +262,7 @@ d = json.load(open(sys.argv[1])); d["tag"] = "store-29991231-000000"; json.dump(
 PY
 printf 'x' >>"$T/s2b/files-1.1.0.uap"
 refused "a file changed after the index" "changed after the index" "${GHD[@]}" publish "$T/s2b"
-refused "the test signer towards github.com" "only through tools/release/kms-signer.sh" \
+refused "the test signer towards github.com" "only through tools/release/secret-signer.sh or kms-signer.sh" \
   env GITHUB_API_URL=https://api.github.com ULTAR_SIGNER="$R/test-signer.sh" "${GHD[@]}" publish "$T/s2b"
 gh_start "$T/gh-public" PUB --public
 refused "a public repository" "is not private" env GITHUB_API_URL="http://127.0.0.1:$PUB" "${GHD[@]}" current "$T/x2"

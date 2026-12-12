@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub delivery (docs/integration/delivery.md): signs ONE build with the keys of the key service and lays out the
 # files of one GitHub release in <out>, described by ultar-delivery.json. Runs in .github/workflows/deliver.yml (job
-# sign, environment ultar-release, keys in AWS KMS) and in tools/release/test-deliver.sh (stand-in signer).
+# sign, environment ultar-release, keys as its secrets or in AWS KMS) and in tools/release/test-deliver.sh (stand-in signer).
 # The same publish scripts as on the release server do the signing (tools/release/vps/publish-*.sh, sign-verity.sh,
 # authenticode.sh); only their keys (ext:<name>) and their destination (a directory instead of the web tree and
 # ultraos-server) differ. Nothing from the upload is executed: the programs come from ULTAR_TOOLS, built in the same
@@ -14,7 +14,7 @@
 #   deliver.sh os <version> <channel> <notes.json> <out> <file>...   installation media (build-release.sh)
 #
 # Environment:
-#   ULTAR_SIGNER          the signer program (system/core/ultar-signer; tools/release/kms-signer.sh in the workflow)
+#   ULTAR_SIGNER          the signer program (system/core/ultar-signer; secret-signer.sh or kms-signer.sh in the workflow)
 #   ULTAR_TOOLS           the programs of `deliver.sh tools`
 #   ULTAR_KEYS            public files of the key ceremony (default tools/release/keys; tools/release/kms-ceremony.sh
 #                         writes them): boot-kernel.cert, boot-rescue.cert (start-image subkey certificates of the

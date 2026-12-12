@@ -93,7 +93,7 @@ and `test-authenticode.sh` skips its two token checks with a `skip` line (it sti
 
 **db in a key service, without OpenSSL** (2026-12-12, `delivery.md`): `tools/ultar-sb-sign` computes the PE/COFF
 Authenticode digest, builds the PKCS#7 `SignedData` and the X.509 certificate itself and gets only the RSA signature
-of a digest from a signer (`ext:sb-db` → `kms-signer.sh` → AWS KMS, RSA 2048, `RSASSA_PKCS1_V1_5_SHA_256`); it
+of a digest from a signer (`ext:sb-db` → `secret-signer.sh` with the environment secret, or `kms-signer.sh` → AWS KMS; RSA 2048, PKCS#1 v1.5 SHA-256); it
 checks that signature against the certificate's key before it writes the image. `authenticode.sh` uses it when
 `SB_DB_KEY` is `ext:<name>` (`ULTAR_SB_SIGN`); the certificate is self-signed by the same KMS key (`ultar-sb-sign
 cert`, `kms-ceremony.sh files`) and enrolled like any db (`sb.sh auth`). This is how the GitHub delivery signs; a
@@ -191,7 +191,7 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 ## History
 
-* 2026-12-12: db in a key service (AWS KMS) through `ultar-sb-sign` (own Authenticode, no OpenSSL engine or provider needed); medium `medium-signed-ext.img` in the Secure Boot test.
+* 2026-12-12: db through a signer program (GitHub secret or AWS KMS) with `ultar-sb-sign` (own Authenticode, no OpenSSL engine or provider needed); medium `medium-signed-ext.img` in the Secure Boot test.
 
 * 2026-12-11: fail-closed TPM measurement (B-09): with a TPM an image whose measurement failed is not started (slots and `RESCUE.EFI`), `EFI_VOLUME_FULL` goes on with a line, a protocol without TPM present counts as no TPM; test program `tpm-fault` and the part `tpm_fault` of `secureboot.py`.
 * 2026-12-08: release chain with Authenticode (B-07): db key on the release server (encrypted or token), PK/KEK offline; `sign-verity.sh` signs update kernel, medium kernel, release loader, `RESCUE.EFI` and `ultar-kernel` before the trailer; release loader and medium tested under Secure Boot; keys with passphrase, laboratory keys marked, enrolment guide (B-11).

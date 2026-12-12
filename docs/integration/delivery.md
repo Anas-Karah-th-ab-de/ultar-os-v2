@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-12 · checked against `main` fac2087 (branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch `claude/project-thread-jorqdj`) · Evidence: Linux (every step with stand-ins for AWS KMS and GitHub; never run against the real AWS account, the real release repo or the real portal)
+Status: 2026-12-12 · checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
 
 ## Purpose
 
@@ -8,8 +8,9 @@ How a delivery – store apps, a runtime component, a system update, installatio
 handed to devices since 2026-12-12 (owner, LF-1):
 
 * **Built and signed in GitHub Actions** of this repository (`.github/workflows/deliver.yml`). The online signing
-  keys live in **AWS KMS** (HSM, never exportable); GitHub gets the right to sign only through OIDC and only in the
-  protected environment `ultar-release`, which waits for the owner's approval.
+  keys are **secrets of the protected environment `ultar-release`** (owner, 2026-12-12: no AWS, no server of his
+  own); a job gets them only on `main` and only after the owner's approval. AWS KMS (HSM) stays possible as an
+  option: with the variable `ULTAR_AWS_ROLE` set, the job signs through KMS with OIDC instead.
 * **Each result is a GitHub release in a private release repo** (variable `ULTAR_RELEASE_REPO`), described by
   `ultar-delivery.json`.
 * **The portal is the only stop between devices and GitHub** (`codecraft-platform`,
@@ -30,9 +31,10 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 | Workflow (jobs `build` on `main`, `sign` in environment `ultar-release`) | `.github/workflows/deliver.yml` |
 | Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`) |
 | Release index, publishing to the release repo | `tools/release/gh-deliver.py` (`unpack`, `index`, `current`, `publish`) |
-| Signer for `ext:<name>` keys | `tools/release/kms-signer.sh` (AWS KMS; only the seven online keys), `test-signer.sh` (throw-away keys) |
-| Key ceremony of the owner | `tools/release/kms-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`) |
-| Public halves used by `deliver.sh` | `tools/release/keys/` (written by `kms-ceremony.sh files`) |
+| Signer for `ext:<name>` keys | `tools/release/secret-signer.sh` (the environment's secrets as files of the step; only the seven online keys), `kms-signer.sh` (option: AWS KMS), `test-signer.sh` (throw-away keys) |
+| Key ceremony of the owner | `tools/release/key-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`, `all`, `fresh`); for KMS `kms-ceremony.sh` |
+| Key setup in GitHub | `.github/workflows/key-setup.yml` (`key-ceremony.sh all` with the environment's secrets, pushes `lieferung/schluessel-<run>`) |
+| Public halves used by `deliver.sh` | `tools/release/keys/` (written by `key-ceremony.sh files`) |
 | Authenticode signing without OpenSSL engines | `tools/ultar-sb-sign/` (PE/COFF digest, PKCS#7, X.509, Rust) |
 | Signer protocol shared by all tools | `system/core/ultar-signer/` |
 | nginx on the VPS | `tools/release/vps/nginx-delivery.conf`, `ultar-delivery-proxy.conf`, `install-delivery.sh` |
@@ -42,19 +44,28 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 
 | Key | Where | Signs |
 |---|---|---|
-| `store`, `system` (Ed25519) | KMS `alias/ultar-store`, `alias/ultar-system` | store catalogue and packages, system apps (`ultar-signd` protocol, locally with `ext:`) |
-| `update` (Ed25519) | KMS `alias/ultar-update` | update manifests (`UUM1`) and verity records |
-| `boot-kernel`, `boot-rescue` (Ed25519) | KMS | start images (`UKS2` trailer); each certified by the **offline root** (`kern-cert`) |
-| `sb-db` (RSA 2048) | KMS, digest signing | Authenticode of every start image (`ultar-sb-sign`); certificate self-signed by this key |
-| `os` (Ed25519) | KMS | SSHSIG of installation media (`ultar-allowed-signers`) |
+| `store`, `system` (Ed25519) | secrets `ULTAR_KEY_STORE`, `ULTAR_KEY_SYSTEM` | store catalogue and packages, system apps (`ultar-signd` protocol, locally with `ext:`) |
+| `update` (Ed25519) | `ULTAR_KEY_UPDATE` | update manifests (`UUM1`) and verity records |
+| `boot-kernel`, `boot-rescue` (Ed25519) | `ULTAR_KEY_BOOT_KERNEL`, `ULTAR_KEY_BOOT_RESCUE` | start images (`UKS2` trailer); each certified by the **offline root** (`kern-cert`) |
+| `sb-db` (RSA 2048) | `ULTAR_KEY_SB_DB`, digest signing | Authenticode of every start image (`ultar-sb-sign`); certificate self-signed by this key |
+| `os` (Ed25519) | `ULTAR_KEY_OS` | SSHSIG of installation media (`ultar-allowed-signers`) |
 | start-chain root, Secure Boot PK and KEK | **offline**, owner only | certificates of the subkeys; enrolment (`sb.sh auth`) |
 
 The signer protocol (`system/core/ultar-signer`): a key named `ext:<name>` is served by the program in
 `ULTAR_SIGNER` with `public <name>`, `sign <name>` (message on stdin, at most 4096 bytes) and `sign-digest <name>`
 (RSA). Every tool checks each returned signature against the public key before it uses it, so a wrong or swapped
-KMS answer stops the run. `uupdate-sign`, `uverity-mk`, `uverity-sign`, `ultar-signd` (socket argument `ext:` =
-answer locally) and `ultar-sb-sign` accept `ext:` names; `kms-signer.sh` refuses every name that is not one of the
-seven online keys.
+signer answer stops the run. `uupdate-sign`, `uverity-mk`, `uverity-sign`, `ultar-signd` (socket argument `ext:` =
+answer locally) and `ultar-sb-sign` accept `ext:` names; `secret-signer.sh` and `kms-signer.sh` refuse every name
+that is not one of the seven online keys.
+
+**Secrets (default):** `key-ceremony.sh keys <dir>` makes the seven keys on the owner's computer (PKCS#8 PEM, 0700);
+`key-ceremony.sh github <dir> <owner/repo>` stores them as environment secrets with `gh`. The only other copy is that
+directory, kept offline (encrypted stick). In the job, the one step that signs writes them into a directory of its
+own (0700), signs through `secret-signer.sh` and removes it; GitHub masks secret values in the log. Weaker than an
+HSM: during that step the key bytes are in the runner's memory, so a workflow change on `main` that the owner
+approves could copy them – the required review of `main` and the approval are the guard (OFFEN-PLAN P7.3, S-01).
+
+**Option AWS KMS:**
 
 The OIDC role `ultar-release-signer` (`kms-ceremony.sh github`): trust only for
 `repo:<owner/repo>:environment:ultar-release` with audience `sts.amazonaws.com`; permissions only
@@ -79,20 +90,29 @@ its release as pre-release on GitHub; the portal then serves the one before (wit
 then publishes; on any error it deletes the draft. It follows GitHub's redirects by hand and never sends the token
 to the storage host.
 
-### Device anchors and moving to the KMS keys
+### Device anchors and moving to the delivery's keys
 
 `deliver.sh` checks every result against the anchors in `rootfs/etc/ultar` (`trusted-keys/`, `update-keys/`; one
-key per line allowed) and against those built into `uverity-mk`/`uverity-sign`. `kms-ceremony.sh anchors` replaces
-the store and system keys and **adds** the KMS update key as a second line; `kms-ceremony.sh rotation` writes
+key per line allowed) and against those built into `uverity-mk`/`uverity-sign`. `key-ceremony.sh anchors` replaces
+the store and system keys and **adds** the new update key as a second line; `key-ceremony.sh rotation` writes
 `update-rotation-<n>.uuk` (the old update key signs {old, new}), and `deliver.sh update` puts every such document into
 the bundle (`ULTAR_UPDATE_ROTATIONS`), so devices in the field take the new key with their next update. Order as in
 `server/ultar-signd/SIGNING.md` §4.
+
+**Without tools on the owner's computer:** the workflow "Key setup" (`key-setup.yml`, `main` only, environment
+`ultar-release`) writes the public files from the secrets and pushes them to a branch for a pull request. Default
+(owner's decision 2026-12-12, the old update key is not carried over): `key-ceremony.sh fresh` – the new update key
+becomes the root of the start chain (`boot-root.ed25519`) and the only update anchor and certifies the start
+subkeys; no rotation, so devices installed before take nothing of the delivery and are installed again with its
+medium. With the secret `ULTAR_OLD_UPDATE_KEY` it runs `key-ceremony.sh all` instead (old key certifies and signs a
+rotation). The root is an online key as before (in GitHub instead of on the release server); an offline root
+(SECURITY-AUDIT B-01) stays a later step. The release server's `update.secret` is no longer needed (2.21).
 
 ## Behaviour and limits
 
 * **Run:** Actions → "Delivery" → "Run workflow" on `main` (kind, apps or runtime, edition, channel, notes ar/en/de).
   `build` builds and packs as `pack-upload.sh` does (artifact `delivery-in` with `SHA256SUMS`); `sign` waits for
-  approval, checks the sums, builds the release tools, signs with KMS, checks everything as a device would and
+  approval, checks the sums, builds the release tools, signs, checks everything as a device would and
   publishes. One delivery at a time (concurrency group `ultar-delivery`).
 * **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,
   `/v1/update/file/<id>` (only update bundles), `/downloads/releases.json`, `/downloads/<version>/<file>`,
@@ -103,7 +123,7 @@ the bundle (`ULTAR_UPDATE_ROTATIONS`), so devices in the field take the new key 
   hour; the GitHub API rate limit of the portal's token (5000 requests/hour) is spent mostly on asset redirects, one
   per download.
 * **What a compromise gives:** GitHub or the portal can withhold or roll back to an older signed delivery (the update
-  floor and the store's version check limit that), not forge one. A job outside `ultar-release` gets no AWS role.
+  floor and the store's version check limit that), not forge one. A job outside `ultar-release` gets no key.
   With the environment's approval, a workflow change merged on `main` could sign anything — the required review of
   `main` is the guard (OFFEN-PLAN P7.3, S-01).
 * `ultar-os-v2` itself is public; the release repo must be private (`publish` checks it).
@@ -122,6 +142,13 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   with throw-away KMS stand-ins and the offline-root certificate; bundle parsed, payloads checked with `uverity-mk
   check`/`kern-check`, Authenticode by `ultar-sb-sign` checked with `sbverify` against the db certificate, SSHSIG, foreign-root counter-check:
   `ALLES OK`. The server mode of the same script: `ALLES OK`.
+* Keys as secrets (2026-12-12, branch `fix/kms-ohne-tag`): `CHAIN=delivery sign-chain-staging.sh` with
+  `secret-signer.sh` (the default now): `ALLES OK`; `test-deliver.sh` checks `secret-signer.sh` against the same keys
+  (same public key, signature verifies with openssl, root key, wrong key type, 33-byte digest and missing key
+  refused): `ALLES OK`; `key-ceremony.sh keys` (refuses a second run) and `files` with a throw-away root.
+  `key-ceremony.sh all` with throw-away keys and the built programs (as `key-setup.yml` calls it): files, anchors,
+  `update-rotation-1.uuk` written, and `fresh` (root and update anchor = new update key, comments of
+  `boot-root.ed25519` kept) (2026-12-12, **Linux**); actionlint on `key-setup.yml`.
 * `tools/release/test-authenticode.sh`: `ALLES OK (29 checks)` – `ultar-sb-sign` with an `ext:` key gives the same Authenticode digest as `sbsign` (`osslsigncode` reads both) and verifies with `sbverify`.
 * `cargo test` of `ultar-signer`, `ultar-sb-sign`, `ultar-update`, `ultar-secure`, `ultar-verity` (`werkzeug`),
   `server/ultar-signd`; clippy `-D warnings`; `ultar-check all`; actionlint on `deliver.yml` and `ci.yml`.
@@ -130,10 +157,13 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   200, bundle ids only, install media, foreign index ignored, not configured 503) and clippy `-D warnings`.
 * nginx: `nginx-delivery.conf` with `nginx -t` and a stand-in portal on 127.0.0.1:8090: the five delivery paths go to
   the portal with `Range` and `Authorization`, the old static `/store/` and other `/downloads/` files stay, `POST` 403.
+  `install-delivery.sh` takes out older exact `location =` blocks of the site for the same paths (the live VPS had
+  `= /downloads/releases.json`, nginx: "duplicate location"); they stay in the backup (`removed-locations.conf`),
+  checked 2026-12-12 with `nginx -t` on a copy (**Linux**).
 * In CI (`ci.yml`, job `sign-chain-staging`): the `deliver.sh tools` build, `CHAIN=delivery` and `test-deliver.sh`
   – first run with this branch's pull request.
 
-Not run: the workflow itself, the real AWS account and KMS, a real release repo, the portal on the VPS, a device
+Not run: the workflow itself, real GitHub secrets, AWS, a real release repo, the portal on the VPS, a device
 taking a delivery through it, the OVMF boot of a start image signed this way (CI kernel job).
 
 ## Open
@@ -142,5 +172,9 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-12: workflow "Key setup" – the owner's local steps (`files`, `anchors`, `rotation`) run in GitHub.
+* 2026-12-12: `install-delivery.sh` replaces older exact locations of the same paths (first run on the VPS refused).
+* 2026-12-12: keys as secrets of the environment `ultar-release` by default (`secret-signer.sh`,
+  `key-ceremony.sh`); AWS KMS only as an option – the owner's AWS account (free plan) may not create KMS keys.
 * 2026-12-12: built (LF-1): KMS signer protocol in all signing tools, `ultar-sb-sign`, `deliver.sh`,
   `gh-deliver.py`, `kms-ceremony.sh`, `deliver.yml`, portal pass-through, nginx snippet.

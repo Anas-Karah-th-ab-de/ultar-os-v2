@@ -50,7 +50,7 @@ keys)
     fi
     spec=ECC_NIST_EDWARDS25519; [ "$n" = sb-db ] && spec=RSA_2048
     id=$(aws kms create-key --region "$REGION" --key-spec "$spec" --key-usage SIGN_VERIFY \
-      --description "Ultar OS delivery key $n" --tags TagKey=ultar-delivery,TagValue="$n" \
+      --description "Ultar OS delivery key $n" \
       --output text --query KeyMetadata.KeyId) || fail "create-key $n"
     aws kms create-alias --region "$REGION" --alias-name "alias/ultar-$n" --target-key-id "$id" || fail "create-alias $n"
     echo "KMS-CEREMONY: alias/ultar-$n = $id ($spec)"
@@ -118,7 +118,7 @@ files)
   "$SD" ssh-signers ext: >"$K/ultar-allowed-signers" || fail "os key"
   for n in store system update; do signer_public "$n" >"$K/$n.ed25519"; done
   for n in store system update; do [[ $(cat "$K/$n.ed25519") =~ ^[0-9a-f]{64}$ ]] || fail "public key $n"; done
-  echo "KMS-CEREMONY: OK (files in $K; check them, then: kms-ceremony.sh anchors, commit)" ;;
+  echo "KMS-CEREMONY: OK (files in $K; check them, then: anchors, commit)" ;;
 anchors)
   for n in store system update; do [[ $(cat "$K/$n.ed25519" 2>/dev/null) =~ ^[0-9a-f]{64}$ ]] || fail "$K/$n.ed25519 (files first)"; done
   E=$REPO/rootfs/etc/ultar

@@ -321,9 +321,10 @@ mod tests {
     #[tokio::test]
     async fn ohne_anmeldung_wird_geschnitten() {
         let (a, mut b) = tokio::io::duplex(64);
+        // measured from before the deadline's start, so the check holds however long setup takes
+        let t = Instant::now();
         let zeit = Zeit::mit(KURZ, Duration::from_secs(60));
         let mut l = Leitung::neu(a, zeit.clone());
-        let t = Instant::now();
         b.write_all(b"SSH-2.0-x\r\n").await.unwrap();
         let mut buf = [0u8; 64];
         assert!(
@@ -340,11 +341,11 @@ mod tests {
     async fn daten_halten_die_verbindung_offen() {
         let (a, _b) = tokio::io::duplex(64);
         let (c, mut d) = tokio::io::duplex(64);
+        let t = Instant::now();
         let zeit = Zeit::mit(Duration::from_secs(60), KURZ);
         zeit.anmelden();
         let mut l = Leitung::neu(a, zeit.clone());
         let mut kanal = Bewegt::neu(c, zeit.clone());
-        let t = Instant::now();
         let lesen = tokio::spawn(async move {
             let mut buf = [0u8; 8];
             l.read(&mut buf).await.unwrap_err().kind()
