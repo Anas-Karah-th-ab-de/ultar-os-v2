@@ -125,7 +125,13 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
     e.wait_bo(target, false, ultar_hal_mali::emu::now_ns() + 5_000_000_000)
         .map_err(|x| format!("wait {x}"))?;
     let ms = t.elapsed().as_secs_f64() * 1000.0;
-    let ok = e.failed_jobs() == 0 && px[..(w * h) as usize].iter().all(|p| *p == colour);
+    let failed = e.failed_jobs();
+    let bad = px[..(w * h) as usize].iter().position(|p| *p != colour);
+    let ok = failed == 0 && bad.is_none();
+    if !ok {
+        let n = px[..(w * h) as usize].iter().filter(|p| **p != colour).count();
+        println!("     failed jobs {failed}, wrong pixels {n}, first at {:?} = {:#x?}", bad.map(|i| (i as u32 % w, i as u32 / w)), bad.map(|i| px[i]));
+    }
     for b in [stream, rsw, target] {
         let _ = e.gem_close(b);
     }
