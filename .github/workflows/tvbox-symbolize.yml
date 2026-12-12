@@ -1,0 +1,32 @@
+# Branch tv-box only. Names the functions behind addresses of a crash of WebKit's page process on the TV box
+# (lines "CRASHLOG … libWPEWebKit-2.0.so.1+0x…" of a test helper on the box): the SDK of the newest finished run of
+# tvbox-web carries the library with its symbols. Runs on a push that changes this file; the addresses below.
+name: tvbox-symbolize
+on:
+  push:
+    branches: [tv-box]
+    paths:
+      - ".github/workflows/tvbox-symbolize.yml"
+permissions:
+  contents: read
+  actions: read
+env:
+  # library offsets from the box, newest first
+  WEBKIT: "0x211c09f 0x4039b3c 0x2d33dc3 0x2d04b6b 0x2d0aa37 0x2a3e87 0x921219 0x878c0d 0x2ba4e25 0x3023faf 0x3ef5bcc 0x3fc33b8"
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Names of the addresses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tvbox-web.yml/runs?branch=tv-box&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n ultar-web-sdk-armv7 -D sdk-dl
+          mkdir sdk && tar xzf sdk-dl/ultar-web-sdk-armv7.tar.gz -C sdk --strip-components=1
+          lib=$(find sdk -name 'libWPEWebKit-2.0.so.1*' -type f | head -1)
+          file "$lib"
+          a2l=$(find sdk/bin -name '*-addr2line' | head -1)
+          for a in $WEBKIT; do echo "== $a"; "$a2l" -f -C -i -e "$lib" "$a" | head -6; done
+          nm -D -C --defined-only "$lib" | wc -l
