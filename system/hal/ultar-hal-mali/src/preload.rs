@@ -54,9 +54,20 @@ fn libdrm_symbol(name: &std::ffi::CStr) -> usize {
             h = libc::dlopen(c"libdrm.so.2".as_ptr(), libc::RTLD_NOW);
         }
         if h.is_null() {
+            let e = libc::dlerror();
+            if !e.is_null() {
+                eprintln!("ultar-hal-mali: libdrm: {}", std::ffi::CStr::from_ptr(e).to_string_lossy());
+            }
             return 0;
         }
-        libc::dlsym(h, name.as_ptr()) as usize
+        let p = libc::dlsym(h, name.as_ptr());
+        if p.is_null() {
+            let e = libc::dlerror();
+            if !e.is_null() {
+                eprintln!("ultar-hal-mali: libdrm: {}", std::ffi::CStr::from_ptr(e).to_string_lossy());
+            }
+        }
+        p as usize
     }
 }
 
