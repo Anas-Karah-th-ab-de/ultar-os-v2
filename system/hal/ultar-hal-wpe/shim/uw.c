@@ -4,6 +4,8 @@
  * happened is queued as events. */
 #include "uw_internal.h"
 
+#include <sys/mman.h>
+
 #include <errno.h>
 #include <stdio.h>
 #include <glib-unix.h>
@@ -602,6 +604,41 @@ void uw_host_text_field(WPEView *view, gboolean focused, uint32_t kind)
     event->b = focused ? kind : 0;
 }
 
+static void uw_unmap(gpointer data)
+{
+    GBytes *bytes = data;
+    gsize len = 0;
+    gconstpointer p = g_bytes_get_data(bytes, &len);
+    munmap((void *)p, len);
+    g_bytes_unref(bytes);
+}
+
+/* A picture the graphics processor rendered (ULTAR_WEB_GPU): a linear ARGB/XRGB dma-buf, read by
+ * mapping it. The mapping stays with the buffer, which WebKit uses again for later pictures. */
+static gboolean uw_dma_buf_pixels(WPEBufferDMABuf *buffer, int height, GBytes **bytes, guint *stride)
+{
+    GBytes *mapped = g_object_get_data(G_OBJECT(buffer), "uw-map");
+    if (!mapped) {
+        guint32 format = wpe_buffer_dma_buf_get_format(buffer);
+        guint64 modifier = wpe_buffer_dma_buf_get_modifier(buffer);
+        if (wpe_buffer_dma_buf_get_n_planes(buffer) != 1 || (modifier != 0 && modifier != 0x00ffffffffffffffULL)
+            || (format != 0x34325241 && format != 0x34325258))
+            return FALSE;
+        guint32 offset = wpe_buffer_dma_buf_get_offset(buffer, 0);
+        gsize len = (gsize)offset + (gsize)wpe_buffer_dma_buf_get_stride(buffer, 0) * (gsize)height;
+        void *p = mmap(NULL, len, PROT_READ, MAP_SHARED, wpe_buffer_dma_buf_get_fd(buffer, 0), 0);
+        if (p == MAP_FAILED)
+            return FALSE;
+        GBytes *whole = g_bytes_new_with_free_func(p, len, NULL, NULL);
+        g_object_set_data_full(G_OBJECT(buffer), "uw-map", whole, uw_unmap);
+        g_object_set_data_full(G_OBJECT(buffer), "uw-pixels", g_bytes_new_from_bytes(whole, offset, len - offset),
+                               (GDestroyNotify)g_bytes_unref);
+    }
+    *bytes = g_object_get_data(G_OBJECT(buffer), "uw-pixels");
+    *stride = wpe_buffer_dma_buf_get_stride(buffer, 0);
+    return *bytes != NULL;
+}
+
 int32_t uw_tab_frame(uint32_t id, UwFrame *frame)
 {
     UwTab *tab = tab_of(id);
@@ -611,7 +648,10 @@ int32_t uw_tab_frame(uint32_t id, UwFrame *frame)
         return 0;
     int width = wpe_buffer_get_width(tab->pending);
     int height = wpe_buffer_get_height(tab->pending);
-    if (WPE_IS_BUFFER_SHM(tab->pending)) {
+    if (WPE_IS_BUFFER_DMA_BUF(tab->pending)) {
+        if (!uw_dma_buf_pixels(WPE_BUFFER_DMA_BUF(tab->pending), height, &bytes, &stride))
+            return 0;
+    } else if (WPE_IS_BUFFER_SHM(tab->pending)) {
         WPEBufferSHM *shm = WPE_BUFFER_SHM(tab->pending);
         if (wpe_buffer_shm_get_format(shm) != WPE_PIXEL_FORMAT_ARGB8888)
             return 0;

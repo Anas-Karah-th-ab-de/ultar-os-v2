@@ -267,7 +267,48 @@ static WPEInputMethodContext *uw_display_create_input_method_context(WPEDisplay 
     return WPE_INPUT_METHOD_CONTEXT(g_object_new(UW_TYPE_TEXT_FIELD, "view", view, NULL));
 }
 
-/* No get_egl_display: this display has no graphics processor; pages are painted by the CPU. */
+/* The graphics processor (Mali-400 through Ultar's own driver, system/hal/ultar-hal-mali): only
+ * when the engine is started with ULTAR_WEB_GPU=1 and the driver preloaded. Then WebKit renders
+ * into buffers of the render node, linear ARGB/XRGB, so the host can read them by mapping the
+ * dma-buf. Otherwise no device: pages are painted by the CPU. */
+#define UW_FOURCC(a, b, c, d) ((guint32)(a) | ((guint32)(b) << 8) | ((guint32)(c) << 16) | ((guint32)(d) << 24))
+#define UW_DRM_FORMAT_ARGB8888 UW_FOURCC('A', 'R', '2', '4')
+#define UW_DRM_FORMAT_XRGB8888 UW_FOURCC('X', 'R', '2', '4')
+#define UW_DRM_MOD_LINEAR 0
+
+static const char *uw_render_node(void)
+{
+    const char *gpu = g_getenv("ULTAR_WEB_GPU");
+    if (!gpu || g_strcmp0(gpu, "1") != 0)
+        return NULL;
+    const char *node = g_getenv("ULTAR_MALI_NODE");
+    return node && *node ? node : "/dev/dri/renderD128";
+}
+
+static WPEDRMDevice *uw_display_get_drm_device(WPEDisplay *display)
+{
+    (void)display;
+    const char *node = uw_render_node();
+    return node ? wpe_drm_device_new(NULL, node) : NULL;
+}
+
+static WPEBufferFormats *uw_display_get_preferred_buffer_formats(WPEDisplay *display)
+{
+    (void)display;
+    const char *node = uw_render_node();
+    if (!node)
+        return NULL;
+    WPEDRMDevice *device = wpe_drm_device_new(NULL, node);
+    WPEBufferFormatsBuilder *builder = wpe_buffer_formats_builder_new(device);
+    wpe_buffer_formats_builder_append_group(builder, device, WPE_BUFFER_FORMAT_USAGE_RENDERING);
+    wpe_buffer_formats_builder_append_format(builder, UW_DRM_FORMAT_ARGB8888, UW_DRM_MOD_LINEAR);
+    wpe_buffer_formats_builder_append_format(builder, UW_DRM_FORMAT_XRGB8888, UW_DRM_MOD_LINEAR);
+    WPEBufferFormats *formats = wpe_buffer_formats_builder_end(builder);
+    wpe_buffer_formats_builder_unref(builder);
+    wpe_drm_device_unref(device);
+    return formats;
+}
+
 static void uw_display_class_init(UwDisplayClass *klass)
 {
     WPEDisplayClass *display_class = WPE_DISPLAY_CLASS(klass);
@@ -275,6 +316,8 @@ static void uw_display_class_init(UwDisplayClass *klass)
     display_class->create_view = uw_display_create_view;
     display_class->create_toplevel = uw_display_create_toplevel;
     display_class->create_input_method_context = uw_display_create_input_method_context;
+    display_class->get_drm_device = uw_display_get_drm_device;
+    display_class->get_preferred_buffer_formats = uw_display_get_preferred_buffer_formats;
 }
 
 static void uw_display_init(UwDisplay *self)

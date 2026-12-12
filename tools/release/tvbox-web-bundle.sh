@@ -67,10 +67,11 @@ tar --zstd -xf "$runtime" -C "$rt" --no-same-owner --exclude='./dev/*' 2>/dev/nu
 for d in "$rt/lib" "$rt/usr/lib"; do
   find "$d" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' \) \( -type f -o -type l \) -exec cp -a {} "$root/lib/" \;
 done
-for sub in gstreamer-1.0 gio/modules gconv; do
+# dri and gbm: Mesa's lima driver for the graphics processor (ULTAR_WEB_GPU, system/hal/ultar-hal-mali)
+for sub in gstreamer-1.0 gio/modules gconv dri gbm; do
   [ -d "$rt/usr/lib/$sub" ] || continue
   mkdir -p "$root/lib/$sub"
-  find "$rt/usr/lib/$sub" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' -o -name '*.cache' -o -name 'gconv-modules*' \) \
+  find "$rt/usr/lib/$sub" -maxdepth 1 \( -name '*.so' -o -name '*.so.*' -o -name '*.cache' -o -name 'gconv-modules*' \) \( -type f -o -type l \) \
     -exec cp -a {} "$root/lib/$sub/" \;
 done
 cp -a "$engine/lib/gstreamer-1.0/libgstultaraudio.so" "$root/lib/gstreamer-1.0/" || fail "no sound output in --engine"
@@ -157,6 +158,8 @@ patch_dir "$root/lib" '$ORIGIN' 0
 patch_dir "$root/lib/gstreamer-1.0" '$ORIGIN/..' 0
 [ -d "$root/lib/gio/modules" ] && patch_dir "$root/lib/gio/modules" '$ORIGIN/../..' 0
 [ -d "$root/lib/gconv" ] && patch_dir "$root/lib/gconv" '$ORIGIN/..' 0
+[ -d "$root/lib/dri" ] && patch_dir "$root/lib/dri" '$ORIGIN/..' 0
+[ -d "$root/lib/gbm" ] && patch_dir "$root/lib/gbm" '$ORIGIN/..' 0
 [ -d "$root/lib/wpe-webkit-2.0/injected-bundle" ] && patch_dir "$root/lib/wpe-webkit-2.0/injected-bundle" '$ORIGIN/../..' 0
 
 # 5) the paths compiled into WebKit (Buildroot's prefix /usr) lead into the bundle through a link each; GnuTLS

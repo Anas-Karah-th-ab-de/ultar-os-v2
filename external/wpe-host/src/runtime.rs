@@ -30,7 +30,10 @@ pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Opt
     } else {
         vec![
             ("WEBKIT_DISABLE_HARDWARE_ACCELERATION", None),
-            ("WEBKIT_SKIA_ENABLE_CPU_RENDERING", Some(OsString::from("1"))),
+            (
+                "WEBKIT_SKIA_ENABLE_CPU_RENDERING",
+                Some(OsString::from("1")),
+            ),
         ]
     };
     if let Some(profile) = &args.profile {
@@ -46,8 +49,30 @@ pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Opt
     env.push((AUDIO_SOCKET_VARIABLE, sound));
     if let Some(root) = bundle {
         env.extend(bundle_environment(root, args.profile.as_deref()));
+        if gpu_requested() {
+            env.extend(gpu_environment(root));
+        }
     }
     env
+}
+
+/// `ULTAR_WEB_GPU=1`: pages are rendered by the graphics processor – the Mali-400 of the TV box
+/// through Ultar's own driver (`system/hal/ultar-hal-mali`, preloaded into WebKit's processes)
+/// and Mesa's lima driver of the bundle. Off by default until it is shown on the box.
+pub fn gpu_requested() -> bool {
+    std::env::var_os("ULTAR_WEB_GPU").is_some_and(|v| v == "1")
+}
+
+/// Skia on the graphics processor, the driver preloaded, Mesa's loader pointed into the bundle.
+fn gpu_environment(root: &Path) -> Vec<(&'static str, Option<OsString>)> {
+    let at = |rel: &str| Some(root.join(rel).into_os_string());
+    vec![
+        ("WEBKIT_SKIA_ENABLE_CPU_RENDERING", None),
+        ("LD_PRELOAD", at("lib/libultar_hal_mali.so")),
+        ("GBM_BACKENDS_PATH", at("lib/gbm")),
+        ("LIBGL_DRIVERS_PATH", at("lib/dri")),
+        ("MESA_LOADER_DRIVER_OVERRIDE", Some(OsString::from("lima"))),
+    ]
 }
 
 /// The bundle the program runs from: `<root>/libexec/ultar-web-engine` with `lib/` and the
@@ -148,7 +173,10 @@ mod tests {
             value(&env, "XDG_CONFIG_HOME"),
             Some(Some("/p/xdg-config".into()))
         );
-        assert_eq!(value(&env, "WEBKIT_DISABLE_HARDWARE_ACCELERATION"), Some(None));
+        assert_eq!(
+            value(&env, "WEBKIT_DISABLE_HARDWARE_ACCELERATION"),
+            Some(None)
+        );
         assert_eq!(
             value(&env, "WEBKIT_SKIA_ENABLE_CPU_RENDERING"),
             Some(Some("1".into()))
@@ -157,6 +185,20 @@ mod tests {
         let silent = environment(&Args::default(), None);
         assert_eq!(value(&silent, AUDIO_SOCKET_VARIABLE), Some(None));
         assert_eq!(value(&silent, "XDG_CACHE_HOME"), None);
+    }
+
+    #[test]
+    fn the_graphics_processor_way_preloads_our_driver_from_the_bundle() {
+        let env = gpu_environment(Path::new("/usr/lib/ultar/web"));
+        assert_eq!(value(&env, "WEBKIT_SKIA_ENABLE_CPU_RENDERING"), Some(None));
+        assert_eq!(
+            value(&env, "LD_PRELOAD"),
+            Some(Some("/usr/lib/ultar/web/lib/libultar_hal_mali.so".into()))
+        );
+        assert_eq!(
+            value(&env, "MESA_LOADER_DRIVER_OVERRIDE"),
+            Some(Some("lima".into()))
+        );
     }
 
     #[test]
