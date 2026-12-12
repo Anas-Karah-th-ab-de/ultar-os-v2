@@ -19,6 +19,13 @@
 #                           enrolment files for a device: PK/KEK/db as EFI signature lists (.esl) and as signed
 #                           updates (.auth: db and KEK signed by KEK resp. PK, PK by itself) for the firmware setup,
 #                           KeyTool or efi-updatevar (efitools); only certificates and signatures leave the machine
+#   sb.sh enrol <dir> <out-dir> [<db.crt>]
+#                           enrolment files for the RELEASE db of the GitHub delivery: PK and KEK of <dir> (made with
+#                           `keys`; its own db key is not used), db = the certificate the delivery signs with
+#                           (default tools/release/keys/sb-db.crt; a laboratory certificate is refused). Writes .cer
+#                           (DER) and .esl for each with openssl and python3 only – enough for a firmware in setup mode
+#                           (Beelink/AMI: "Append ... from file") – and the signed .auth only when efitools is there.
+#                           Checks that the db certificate is the one in the repository (SHA-256 printed).
 #
 # Release keys: made and kept OFFLINE (ARCHITECTURE-DECISION-SECURITY: master key offline); PK and KEK never leave it.
 # The db key signs the start images on the release server (tools/release/vps/authenticode.sh; secure-boot.md,
@@ -157,11 +164,52 @@ auth() {
   echo "SB: enrolment files in $o (db.auth, KEK.auth, PK.auth; .esl, .cer, .crt)"
 }
 
+# esl <guid> <cert.der> <out.esl>: one EFI_SIGNATURE_LIST with one X.509 certificate (UEFI 2.10, 32.4.1)
+esl() {
+  python3 -I - "$1" "$2" "$3" <<'PY' || die "esl $3"
+import struct, sys, uuid
+owner, cert, out = uuid.UUID(sys.argv[1]), open(sys.argv[2], 'rb').read(), sys.argv[3]
+x509 = uuid.UUID('a5c059a1-94e4-4aa7-87b5-ab155c2bf072')  # EFI_CERT_X509_GUID
+size = 16 + len(cert)
+open(out, 'wb').write(x509.bytes_le + struct.pack('<III', 28 + size, 0, size) + owner.bytes_le + cert)
+PY
+}
+
+enrol() {
+  local d=$1 o=$2 dbc=${3:-$(cd "$(dirname "$0")/../.." && pwd)/tools/release/keys/sb-db.crt} g n
+  need openssl; need python3
+  for n in PK KEK; do [ -r "$d/$n.crt" ] || die "no $n.crt in $d (make PK and KEK with: sb.sh keys $d)"; done
+  [ -f "$d/LABOR" ] && die "$d holds laboratory keys; a device gets release keys (sb.sh keys)"
+  [ -r "$dbc" ] || die "no db certificate $dbc"
+  openssl x509 -in "$dbc" -noout -subject 2>/dev/null | grep -qi aborator && die "$dbc is a laboratory certificate"
+  g=$(cat "$d/owner.guid"); mkdir -p "$o"
+  cp "$d/PK.crt" "$d/KEK.crt" "$o/"; cp "$dbc" "$o/db.crt"
+  for n in PK KEK db; do
+    openssl x509 -in "$o/$n.crt" -outform DER -out "$o/$n.cer" || die "cer $n"
+    esl "$g" "$o/$n.cer" "$o/$n.esl"
+  done
+  if command -v sign-efi-sig-list >/dev/null; then
+    local signer
+    for n in db KEK PK; do
+      case $n in db) signer=KEK ;; *) signer=PK ;; esac
+      key "$d" "$signer"
+      sign-efi-sig-list ${ENGINE:+-e "$ENGINE"} -g "$g" -c "$d/$signer.crt" -k "$KEY" "$n" "$o/$n.esl" "$o/$n.auth" \
+        >/dev/null || die "auth $n"
+    done
+  else
+    echo "SB: efitools missing - no .auth (the firmware in setup mode takes .cer/.esl)"
+  fi
+  echo "SB: db = $(openssl x509 -in "$o/db.crt" -noout -subject | sed 's/^subject=//')," \
+    "SHA-256 $(openssl x509 -in "$o/db.crt" -noout -fingerprint -sha256 | sed 's/^.*=//')"
+  echo "SB: enrolment files in $o (PK, KEK, db as .cer and .esl); order: db, KEK, PK last"
+}
+
 case "${1:-}" in
   keys) [ $# = 2 ] || die "usage: sb.sh keys <dir>"; make_keys "$2" 0 ;;
   lab-keys) [ $# = 2 ] || die "usage: sb.sh lab-keys <dir>"; make_keys "$2" 1 ;;
   sign) [ $# = 4 ] || die "usage: sb.sh sign <dir> <in.efi> <out.efi>"; sign "$2" "$3" "$4" ;;
   vars) [ $# -ge 3 ] || die "usage: sb.sh vars <dir> <out-vars.fd> [<in-vars.fd>]"; vars "$2" "$3" "${4:-}" ;;
   auth) [ $# = 3 ] || die "usage: sb.sh auth <dir> <out-dir>"; auth "$2" "$3" ;;
-  *) sed -n '2,32p' "$0"; exit 2 ;;
+  enrol) [ $# -ge 3 ] || die "usage: sb.sh enrol <dir> <out-dir> [<db.crt>]"; enrol "$2" "$3" "${4:-}" ;;
+  *) sed -n '2,36p' "$0"; exit 2 ;;
 esac
