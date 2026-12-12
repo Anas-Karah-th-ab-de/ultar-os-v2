@@ -115,6 +115,15 @@ if [ -n "${WEB_BUNDLE:-}" ]; then
     install -m 0755 "$TDIR-dyn/$TARGET/release/libultar_hal_mali.so" "$R/usr/lib/ultar/web/lib/libultar_hal_mali.so"
     install -m 0755 "$TDIR-dyn/$TARGET/release/ultar-mali-probe" "$R/usr/lib/ultar/web/libexec/ultar-mali-probe"
   fi
+  # MESA_LIMA=<tgz of tools/release/tvbox-mesa.sh>: Mesa with lima and softpipe in place of the bundle's, for a
+  # bundle whose runtime has no lima yet
+  if [ -n "${MESA_LIMA:-}" ]; then
+    [ -f "$MESA_LIMA" ] || fail "MESA_LIMA: no file $MESA_LIMA"
+    rm -f "$R"/usr/lib/ultar/web/lib/libgallium-*.so
+    tar -xzf "$MESA_LIMA" -C "$R/usr/lib/ultar/web/lib" --no-same-owner --exclude=pkgconfig --exclude=libdrm.so.2 \
+      || fail "MESA_LIMA: unpack"
+  fi
+  ls "$R"/usr/lib/ultar/web/lib/libgallium-*.so >/dev/null 2>&1 || fail "no Mesa (libgallium) in the bundle"
 fi
 
 echo "== 3/4 ultar-system.img (ext4 for Linux 3.10)"
