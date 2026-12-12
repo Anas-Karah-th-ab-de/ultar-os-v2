@@ -331,14 +331,17 @@ def tpm_boot(img, vars_, until, st, timeout=300):
     firmware itself (`firmware_reset`) the swtpm has ended with QEMU (--terminate) and is started again."""
     os.makedirs(st, exist_ok=True)
     sock = os.path.join(st, "sock")
-    for _ in range(3):
+    busy_retries = 1
+    for _ in range(4):
         if os.path.exists(sock):
             os.unlink(sock)
         sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
                                f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(50):
-            if os.path.exists(sock):
+        # 30 s, not 5: in the whole ci.sh on a busy machine (.68, HW-7/HW-8 C1) swtpm needed longer
+        # to make its socket, and the TPM part alone always passed
+        for _ in range(300):
+            if os.path.exists(sock) or sw.poll() is not None:
                 break
             time.sleep(0.1)
         try:
@@ -346,9 +349,21 @@ def tpm_boot(img, vars_, until, st, timeout=300):
         finally:
             sw.kill()
             sw.wait()
-        if not firmware_reset(img, text, ended):
-            break
+        if firmware_reset(img, text, ended):
+            continue
+        # the TPM did not answer the loader's first reads (the loader then fails closed: with the UEFI
+        # variable gone the floor is unreadable and no kernel starts – "floor-unreadable" in ci.sh on
+        # .68). That is the host, not the loader: one more start on the same state, said in the log.
+        if busy_retries and TPM_UNUSABLE in text and "TPM-FAULT:" not in text:
+            busy_retries -= 1
+            print("note  TPM: the swtpm did not answer the loader (busy machine) - started once more")
+            continue
+        break
     return text
+
+
+# the loader's line when its first TPM reads fail (msg/anker.rs, Line::TpmError)
+TPM_UNUSABLE = "TPM anchor of the rollback floor not usable"
 
 
 def record(slot, root):

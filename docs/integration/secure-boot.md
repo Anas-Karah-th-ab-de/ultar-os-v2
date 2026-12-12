@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-12 · checked against `main` 91749a9f (`tpmnv.py` waits at most 30 s for the swtpm: branch `claude/project-thread-pcqd38`, device report HW-7; before: `main` fac2087, db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
+Status: 2026-12-12 · checked against `main` ffbfd40a (swtpm start under load, one more start: branch `claude/project-thread-qonhm8`, device report HW-8; before: `main` 91749a9f, `tpmnv.py` waits at most 30 s for the swtpm: branch `claude/project-thread-pcqd38`, device report HW-7; before: `main` fac2087, db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
 
 ## Purpose
 
@@ -191,6 +191,13 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 ## History
 
+* 2026-12-12 (device report HW-8): in the whole `ci.sh` on .68 the TPM part failed again – the loader wrote
+  `kernel-a not started - older than the confirmed release (floor-unreadable)`: its first TPM reads failed (the swtpm
+  did not answer in time on the busy machine), the floor variable of a fresh store was missing, and the loader stayed
+  closed as it must (`anchor::decide`: TPM error and no variable = unreadable). `secureboot.sh` alone on the same
+  machine passed 52/52. `tpm_boot` now waits up to 30 s for the swtpm's socket (5 s before) and starts once more on
+  the same state when the loader prints `TPM anchor of the rollback floor not usable` outside the fault-injection
+  runs (line `note  TPM: the swtpm did not answer the loader (busy machine) - started once more`).
 * 2026-12-12 (device report HW-7): `tpmnv.py` waited for ever when the swtpm closed the connection or did not answer
   (`recv` returned `b""` in a loop): `SMP=8 secureboot.sh` on the build machine .68 (Ubuntu 26.10, swtpm 0.10.1)
   stood 3 h 38 min in the TPM anchor part. Now a socket time limit of 30 s, a closed connection ends the command,

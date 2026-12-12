@@ -10070,6 +10070,7 @@ dependencies = [
  "rustls-rustcrypto",
  "tokio",
  "tor-rtcompat",
+ "tracing",
  "ureq 3.5.2",
 ]
 

@@ -17,6 +17,8 @@ arti-client = { version = "0.49", default-features = false, features = ["tokio",
 tor-rtcompat = { version = "0.49", default-features = false, features = ["tokio", "rustls"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
 getrandom = "0.4"
+# Arti says why a link to a relay failed only through `tracing` (why.rs, device report HW-8 T1)
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 # Arti's TLS needs a process-wide crypto provider: Graviola where the CPU and the kernel offer its
 # instructions, else RustCrypto (both pure Rust, as the browser's reader uses them)
 rustls = { version = "0.23", default-features = false, features = ["std"] }

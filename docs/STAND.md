@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand: 12.12.2026 · geprüft gegen `main` a74941cb0 (Apps aus Vorlagen W2-1, Abschnitt 3: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5; Abschnitt 1.0e und Befunde HW-7: Gerätebericht des Inhabers zu `main` 937be42f, 12.12., Behebungen im Zweig `claude/project-thread-pcqd38` auf `main` 91749a9f; Lieferung über GitHub, Abschnitt 3: Zweig `claude/project-thread-jorqdj` auf `main` fac2087; Abschnitt 2 Angriffstest: Zweig `claude/project-thread-gqbaia` auf `main` d81daf1d, fac2087d (AT-2) und ce40e11 (AT-3), 12.12.; Abschnitt 1.0d und Befunde HW-5f70e717: Gerätebericht des Inhabers zu `main` 5f70e717, 11.12., Behebungen im Zweig `claude/project-thread-masay7` auf `main` 5f70e717; Befunde HW-8d7b36cb: Zweig `claude/project-thread-masay7` auf `main` eaf94e2a; Befunde HW-3: derselbe Zweig auf `main` 8d7b36cb; Abschnitt 1.0c: Gerätebericht des Inhabers zu `main` e65fb01f mit Laborkern, 10./11.12., Behebungen im Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
+Stand: 12.12.2026 · geprüft gegen `main` a74941cb0 (Apps aus Vorlagen W2-1, Abschnitt 3: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5; Abschnitt 1.0f und Befunde HW-8: Gerätebericht des Agenten zu `main` 1d3a528d, 12.12., Behebungen im Zweig `claude/project-thread-qonhm8` auf `main` ffbfd40a; Abschnitt 1.0e und Befunde HW-7: Gerätebericht des Inhabers zu `main` 937be42f, 12.12., Behebungen im Zweig `claude/project-thread-pcqd38` auf `main` 91749a9f; Lieferung über GitHub, Abschnitt 3: Zweig `claude/project-thread-jorqdj` auf `main` fac2087; Abschnitt 2 Angriffstest: Zweig `claude/project-thread-gqbaia` auf `main` d81daf1d, fac2087d (AT-2) und ce40e11 (AT-3), 12.12.; Abschnitt 1.0d und Befunde HW-5f70e717: Gerätebericht des Inhabers zu `main` 5f70e717, 11.12., Behebungen im Zweig `claude/project-thread-masay7` auf `main` 5f70e717; Befunde HW-8d7b36cb: Zweig `claude/project-thread-masay7` auf `main` eaf94e2a; Befunde HW-3: derselbe Zweig auf `main` 8d7b36cb; Abschnitt 1.0c: Gerätebericht des Inhabers zu `main` e65fb01f mit Laborkern, 10./11.12., Behebungen im Zweig `claude/project-thread-9jjrmd` auf `main` 5f25456e; Abschnitt 3 „App-Lücken, Welle 4“: Zweig `claude/project-thread-6cyy4s` auf `main` e65fb01f; Abschnitt 3 „Behebungsplan Phasen 5 und 6“: Zweig `claude/project-thread-xyrk2o`; Abschnitt 1.0: Gerät 10.12., Abbild 0.9.5 aus `main` 151e87c2, Nachtrag PR #80 gegen `main` cdedb26a; 1.0b: Gerätebericht des Inhabers zum Abbild aus PR #82 0d4d0813, 10.12. abends; 1.0a: Abbild aus `main` 683d539a; Sicherheits- und Startketten-Zeilen, CI-Lauf; App-Zeilen in 2 und 3: App-Prüfung APP-1 gegen `main` 66d11fd0, Welle 2 (APP-2) gegen `main` a58ec203, Zweig `claude/project-thread-mze9m7`; Welle 3 (APP-3) gegen `main` bccfa3bb, Zweig `claude/project-thread-6cyy4s`; WLAN-Korrektur 4.3h/4.3i in PR #87, am Gerät belegt 10.12. abends; 4.3j–4.3l im Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `integration/produktionsreife-1` dc9844552) · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
@@ -12,6 +12,27 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 **unbelegt** = hier nicht nachprüfbar. Was nicht in Abschnitt 1 steht, ist am Gerät nicht belegt.
 
 ## 1. Am Gerät belegt
+
+### 1.0f `main` 1d3a528d mit Laborkern, 12.12.2026 – Gerätebericht HW-8 (Nachprüfung HW-7, server3)
+
+Stand mit #119 und #120. Laborteile mit dem Abbild dieses Stands, danach Release-Kern in kernel-a (KERN-VERITY und
+FERNTEST OK) – Belegstufe **Gerät (Labor)**; Kamera C920 und USB-Stick gesteckt. 85 PASS, 4 FAIL, 115 nicht geprüft
+(73 warten auf die Person; Installation O2–O6 lief nicht, Tastatur/Maus über ESP32 nicht geflasht). Logs: .68
+`/root/hwv-1d3a528d/logs/`. Die vier FAIL und ihre Behebung: OFFEN-PLAN „Erledigt“ HW-8 – am Gerät ist davon nichts
+belegt.
+
+| Was | Ergebnis |
+|---|---|
+| Grenztest unter KVM mit 16 Kernen (D1/D2) | `GRENZTEST: ALLES OK`, keine Fehlfreigabe (3.28 trat nicht wieder auf), `STAGE1 PASSED` 16/16 Kerne |
+| Angriffe am Gerät (E3) | vier Angriffszellen aufgebaut und abgewehrt, Wirt lebt; die Lawine endet bei 8191 Prozessen; danach 130 KiB mehr beim Kern (Prozesstabelle: Platz für 16384 Einträge) und im zweiten Lauf 16 MiB, die bei der nächsten Messung zurück waren – Behebung gebaut, am Gerät zu bestätigen |
+| WLAN (K1–K7) | verbunden 802.11ac 80 MHz, Wiederbeitritt von selbst; K4 Router 50/50 in der Wiederholung, `1.1.1.1` 20/20; K7 48/48 (aus HW-7) |
+| Tor (T1) | Gerät `Stuck at 8%: filtered`, **G2 im selben Netz `bootstrapped`** – Gerätebefund (7.20) |
+| Modell-Dienst (X1/X4) | Qwen3.6-35B-A3B Q4: `ultar-llm bench` 8 Fäden 7,6 Token/s Erzeugen, 16 Fäden 7,0; der Dienst lief ohne `llm.toml` mit 1 Faden – Behebung gebaut |
+| ext4 (I1–I3) | eine Datei bis 506 GB ohne `ENOSPC`, 935 MB/s am Anfang, 177 MB/s am Ende; nach dem Kaltstart hatte sie die Länge 0 (ZB-D: die Länge kam ohne `fsync`/Schließen nie auf die Platte, `e2fsck` sauber) |
+| Geräte | Kamera C920 erkannt (`/dev/ultar/kamera`, 320×240 MJPEG), USB-Stick 58674 MB; USB4-Router beide `ALLES OK`, NPUTEST `ALLES OK` |
+| Rechte, Dienste, Kette, Slot, Apps (G1–G9, Q1, R1) | uid 0 nur `ultar-init`, `ultar-sshd` und die Laborschleife; alle Dauerdienste `running`, 0 Neustarts; kein neuer Kettenbruch; 0.9.5 Slot a; 15 Apps `running` |
+| Lieferung (O1) | Medium os-v0.9.5 aus dem Release `ultar-lieferung` (Commit 1d3a528d), Signatur „Good "ultar-release" signature“, auf den Stick geschrieben |
+| Auf den Bau-Rechnern (QEMU/KVM, kein Gerätebeleg) | server1: C3–C17 grün, `ANGRIFF: ALLES OK`, SECUREBOOT 52/52; G2 SMP=8 52/52; im ganzen `ci.sh` auf G2 11 × `FAIL TPM` (floor-unreadable, C1) |
 
 ### 1.0e `main` 937be42f mit Laborkern, 12.12.2026 – Gerätebericht HW-7 des Inhabers (server3)
 

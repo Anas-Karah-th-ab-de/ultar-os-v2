@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-12 · checked against `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-12 · checked against `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -433,6 +433,17 @@ allocation under `PROCS`), filled under the lock, the old one is dropped after i
 leave it for the next call. The 16 MiB are blocks of the kernel heap that keep a few live objects each after the
 flood – a high-water mark: when the flood loses more than 8 MiB, `grenztest` runs it a second time and only a loss
 in that round counts as a leak (line `(zweiter Lauf: frei vorher N KiB, jetzt M KiB – …)`).
+
+Device report HW-8 (`main` 1d3a528d, 2026-12-12): the flood now ends at 8191 processes, and the kernel still held
+130 KiB more – the room of 16384 entries: `trim_table` had never shrunk the table. Its calls come with the last reaps
+of the flood, when the schedulers of the other 15 cores hold `PROCS` (each walks thousands of entries under it), so
+`try_lock` failed, and nothing called it again. Now a call that finds the lock busy or gets no memory leaves a note
+(`TRIM_PENDING`), and a core going idle (`proc::idle`, no lock held) does the trim. `/proc/ultar/gruppen`
+`prozesstabelle (…)` names the room as its last number; `grenztest` prints that line and `heap …` when the
+accounting check fails. The pid namespace of a cell (`isolation/pid.rs`) keeps its number table (16 bytes per
+process, charged to the kernel) as long as the namespace lives: it gives the room back as well. The second round of
+the flood lost 16 MiB right after it, and they were back at the next measurement: `grenztest` now waits up to 30 s
+for free memory to come back before it calls the loss a leak (a leak never comes back).
 
 The same report had one refused free in the page allocator under KVM with 16 cores (server3, `target-stage1.sh`,
 „FEHLER Kern: keine fehlerhafte Freigabe im Seitenverwalter“; green on the commit before, green in CI). The counter
