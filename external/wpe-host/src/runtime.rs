@@ -17,10 +17,21 @@ pub const AUDIO_SOCKET_VARIABLE: &str = "ULTAR_AUDIO_SOCKET";
 /// Run from a bundle (`bundle`, its root), the libraries WebKit loads by name at run time
 /// come from the bundle only (see [`bundle_root`]).
 pub fn environment(args: &Args, bundle: Option<&Path>) -> Vec<(&'static str, Option<OsString>)> {
-    let mut env = vec![(
-        "WEBKIT_DISABLE_HARDWARE_ACCELERATION",
-        Some(OsString::from("1")),
-    )];
+    // ULTAR_WEB_COMPOSITING=1 (a trial on the TV box): WebKit keeps its layer compositor and
+    // draws with Skia on the CPU instead of switching compositing off - a page with video
+    // needs a layer, and without the compositor the page process aborted when a video began
+    let compositing = std::env::var_os("ULTAR_WEB_COMPOSITING").is_some_and(|v| v == "1");
+    let mut env = if compositing {
+        vec![
+            ("WEBKIT_DISABLE_HARDWARE_ACCELERATION", None),
+            ("WEBKIT_SKIA_ENABLE_CPU_RENDERING", Some(OsString::from("1"))),
+        ]
+    } else {
+        vec![(
+            "WEBKIT_DISABLE_HARDWARE_ACCELERATION",
+            Some(OsString::from("1")),
+        )]
+    };
     if let Some(profile) = &args.profile {
         // the user of the engine need not be in the user database (an app's own id on the
         // box is not): without HOME, GLib asks that database for the home folder and falls
