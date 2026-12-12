@@ -17,7 +17,7 @@
 #       tools/release/kms-signer.sh): boot-kernel.cert, boot-rescue.cert – the start-image subkeys in KMS certified by
 #       the OFFLINE root of the start chain (uverity-mk kern-cert; versions <from>..<until> = rollback_index range,
 #       e.g. 9005..9999 for 0.9.5..0.9.999), sb-db.crt – the db certificate, self-signed by the db key in KMS (enrol
-#       it with tools/secureboot/sb.sh auth: copy it as db.crt into the offline key directory), ultar-allowed-signers
+#       it with tools/secureboot/sb.sh enrol <offline-keys> <out> <this sb-db.crt>), ultar-allowed-signers
 #       (os key), store.ed25519, system.ed25519, update.ed25519 (hex public keys)
 #   kms-ceremony.sh anchors
 #       puts those public keys into the device anchors (a reviewed commit afterwards; order: server/ultar-signd/
