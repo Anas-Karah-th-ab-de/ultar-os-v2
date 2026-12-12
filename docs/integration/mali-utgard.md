@@ -1,6 +1,6 @@
 # Eigener Treiber für den Mali-400 der TV-Box (`system/hal/ultar-hal-mali`)
 
-Stand: 12.12.2026 · geprüft gegen Zweig `tv-box` 1364197 (wird nicht nach `main` geführt) · Beleg: Linux x86_64 (15 Tests der Emulation gegen einen Ersatz des Chips), auf der Box (Kernel 3.10.104, Mali-400 MP2, `ultar-mali-probe` am 12.12.: Handschlag API 900, Speicher anlegen, abbilden, schreiben, lesen, freigeben; Puffer als ION-dma-buf gebunden, abgebildet, ausgeführt und zweimal eingeführt; Ereignis-Thread endet); Mesa lima darauf und Aufträge an den Chip unbelegt
+Stand: 12.12.2026 · geprüft gegen Zweig `tv-box` 1364197 (wird nicht nach `main` geführt) · Beleg: Linux x86_64 (15 Tests der Emulation gegen einen Ersatz des Chips), auf der Box (Kernel 3.10.104, Mali-400 MP2, `ultar-mali-probe` am 12.12.: Handschlag API 900, Speicher anlegen, abbilden, schreiben, lesen, freigeben; Puffer als ION-dma-buf gebunden, abgebildet, ausgeführt und zweimal eingeführt; Ereignis-Thread endet; Fragment-Aufträge über die Lima-Schnittstelle auf beiden Kernen: 1280×720 in 2,5–5 ms, 1920×1088 in 7–8 ms beschrieben); Mesa lima darauf und Vertex-Aufträge unbelegt
 
 ## Zweck
 
@@ -50,7 +50,11 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
   Zeitgrenze, Sync-Objekte, Abbruch, dma-buf-Puffer mit Ein- und Ausführen, Anfragen samt `DRM_IOCTL_VERSION` in
   beiden Durchgängen von libdrm); Zwischenschicht unter Linux vorgeladen (andere Dateien unberührt).
 - Box: `ld-linux-armhf.so.3 --library-path /usr/lib/ultar/web/lib /usr/lib/ultar/web/libexec/ultar-mali-probe`
-  (am 12.12. von Hand nach `/android/ultar-tv` gelegt: alle Schritte `ok`).
+  (am 12.12. von Hand nach `/android/ultar-tv` gelegt). Sie schickt auch Fragment-Aufträge ohne Polygone über die
+  Lima-Schnittstelle an den Chip (jede Kachel mit der Löschfarbe gefüllt und zurückgeschrieben, Kacheln auf beide
+  Kerne verteilt wie bei Mesa) und prüft jedes Bildpunkt: 64×64, 1280×720 und 1920×1088 richtig; 1920×1080 nicht –
+  die letzte, nur halb im Bild liegende Kachelzeile bleibt ab der dritten Kachel ungeschrieben und der Auftrag endet
+  mit Status 0 (offen, Punkt 4).
 - Bau: `tools/release/build-tvbox.sh` baut Bibliothek und Probe mit dem Bündel (`WEB_BUNDLE`) gegen dessen C-Bibliothek
   und legt sie nach `/usr/lib/ultar/web/{lib,libexec}`; die Ramdisk öffnet `/dev/mali` für alle (wie Android).
 
@@ -60,6 +64,8 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
    damit der erste echte Auftrag am Chip (kms_swrast/surfaceless-EGL mit `LIBGL_DRIVERS`…, Bild zurücklesen).
 2. WebKit auf die GPU: die eigene WPE-Anzeige (`uw_platform.c`) braucht `get_drm_device` (Render-Knoten) und die
    Ansicht dma-buf-Bilder statt geteiltem Speicher; Engine mit `LD_PRELOAD` der Bibliothek.
+4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
+   bis zur Klärung Zielhöhen auf ganze Kacheln runden.
 3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
    Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
 
@@ -68,4 +74,6 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 - 12.12.2026: Crate angelegt; Probe am Gerät grün (API 900, 2 PP-Kerne, Speicher, ION-dma-buf binden, abbilden,
   aus- und einführen); ION-Heaps der Box gefunden (Bit 0 und 4), Abbildung gebundener dma-bufs über `/dev/mali`
   scheitert (`EFAULT`), daher über den dma-buf selbst; `lseek` auf dma-buf scheitert (`EINVAL`), daher
-  `MEM_DMA_BUF_GET_SIZE`.
+  `MEM_DMA_BUF_GET_SIZE`. Erster Auftrag am Chip: Fragment-Auftrag von Hand über die Herstellerschnittstelle
+  (64×64 in 0,44 ms), dann über die Lima-Schnittstelle der Emulation auf beiden Kernen (bis 1920×1088). Dabei
+  gefunden: das Stack-Register des PP-Rahmens ist Wort 12 (0x30), nicht Wort 3 (die Flags).
