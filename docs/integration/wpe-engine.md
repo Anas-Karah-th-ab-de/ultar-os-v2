@@ -123,10 +123,14 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
   (`share/ultar-web/filter.json`, von `ultar-web-filter` aus `apps/ultar-web/src/filter.rs` übersetzt; der Lauf
   `tvbox-web-host` lädt die Listen bei jedem Bau neu, `tvbox-web-bundle.sh --filter`); der Browser gibt die Datei
   dem Engine-Prozess mit `--filter`. WebKit übersetzt die Regeln in einen Automaten und blockiert Anfragen, bevor
-  sie das Netz erreichen. Übersetzt wird nur einmal je Liste: der Automat liegt im Profil unter einem Namen aus
-  Größe und Änderungszeit der Liste; ein späterer Start lädt ihn, erst eine neue Liste (Update) wird neu übersetzt
-  und der alte Automat entfernt. Der Engine-Prozess schreibt Dauer und Spitzenspeicher ins Protokoll
-  (`content filter: compiled in … s, peak memory of the engine … MiB` bzw. `loaded in … s`).
+  sie das Netz erreichen. Den Automaten bringt das Bündel fertig mit (`filter.json.store/`, im Lauf
+  `tvbox-web-host` von demselben WebKit für ARMv7 übersetzt, nur gelesen); sein Name ist der Hash der Liste
+  (`filter.json.id`, erste 16 Stellen von SHA-256). Fehlt er dort, lädt der Engine-Prozess ihn aus dem Profil und
+  übersetzt erst, wenn auch dort keiner liegt – auf der Box wäre das beim ersten Start rund eine Minute und
+  300 MB Spitze (siehe Belege). Was das Profil sonst hält (frühere Listen, abgebrochene Übersetzungen), wird
+  entfernt. Ohne `.id` (eine Liste von Hand) gelten Größe und Änderungszeit als Name. Das Protokoll nennt den Weg:
+  `content filter: loaded from the bundle in … s`, `… from the profile …` oder `compiled in … s, peak memory of
+  the engine … MiB`.
 - **Heimatordner und geteilter Speicher.** Die Kennung einer App steht auf der Box nicht in der Nutzerdatenbank;
   ohne `HOME` fragte GLib dort nach und fiele auf `/` zurück (im Probelauf aus dem Bündel als Warnung gesehen).
   Mit einem Profil setzt der Engine-Prozess deshalb `HOME` auf das Profil und `XDG_CONFIG_HOME`,
@@ -224,11 +228,13 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   und gestartet wurde nichts.
 - `cargo clippy -D warnings` ohne und mit Feature, `cargo fmt --check`, `ultar-check` ohne Befund in den neuen
   Teilen.
-- Tracking-Schutz (12.12.2026): EasyList und EasyPrivacy vom 12.12. ergaben mit `ultar-web-filter` 122 083 Regeln
-  (4 426 Zeilen übersprungen, 15,7 MB JSON, x86_64 in 0,1 s). C-Schicht gegen die Kopfdateien 2.54.3 mit `-Wall
-  -Wextra` ohne Warnung übersetzt. Ob WebKit die Regeln auf ARMv7 annimmt, wie lange es übersetzt und wie viel
-  Speicher es dabei braucht, zeigen die Probeläufe aus dem Bündel (zweiter Start muss laden) und unter dem echten
-  ARM-Kernel mit 1 GB; noch nicht gelaufen.
+- Tracking-Schutz (12.12.2026): EasyList und EasyPrivacy vom 12.12. ergaben mit `ultar-web-filter` 122 087 Regeln
+  (4 426 Zeilen übersprungen, 15,7 MB JSON). WebKit für ARMv7 nahm sie an (CI-Lauf 48920217582): unter
+  qemu-user übersetzt in 25,2 s, Spitzenspeicher 333 MiB (mit dem Emulator); unter dem echten ARM-Kernel
+  (qemu-system-arm, 4 × Cortex-A7 emuliert, 1 GB, Filter für Systemaufrufe aktiv) in 64,7 s mit 305 MiB Spitze
+  des Engine-Prozesses (VmHWM); ein zweiter Start mit demselben Profil lud den Automaten in 0,0 s. Wegen der
+  300 MB auf einer Box mit 1 GB übersetzt seitdem die CI und das Bündel trägt den Automaten; der Weg über das
+  Bündel ist als Probe in `tvbox-web-host` eingerichtet, sein erster Lauf steht aus. Auf der Box unbelegt.
 - Unter einem echten ARM-Kernel (12.12.2026, CI-Lauf 48916228916, qemu-system-arm: Debian-Kernel 6.1 armmp,
   4 × Cortex-A7, 1 GB, das Bündel als einziges Wurzeldateisystem, Nutzer 65534): `confined: no new privileges,
   system calls filtered` – der Filter galt –, und WebKit zeigte darunter die Probeseite pixelgenau (57 600 Pixel

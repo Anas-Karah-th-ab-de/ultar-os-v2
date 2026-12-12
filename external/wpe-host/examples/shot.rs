@@ -36,12 +36,23 @@ const PATIENCE: Duration = Duration::from_secs(240);
 /// How long compiling the full filter lists may take under an emulator.
 const FILTER_PATIENCE: Duration = Duration::from_secs(1200);
 /// The file WebKit's store keeps a compiled filter in: `ContentRuleList-<identifier>`
-/// (`APIContentRuleListStore.cpp`), the identifier as the engine's C layer names it – size and
-/// time of change of the list (`filter_load` in `system/hal/ultar-hal-wpe/shim/uw.c`). While
-/// compiling, WebKit writes a temporary `ContentRuleList-XXXXXX` beside it, so only the exact
-/// name says that the list is complete.
+/// (`APIContentRuleListStore.cpp`), the identifier as the engine's C layer names it – the hash
+/// in `<list>.id`, else size and time of change of the list (`filter_identifier` in
+/// `system/hal/ultar-hal-wpe/shim/uw.c`). While compiling, WebKit writes a temporary
+/// `ContentRuleList-XXXXXX` beside it, so only the exact name says that the list is complete.
 fn compiled_name(list: &Path) -> std::io::Result<String> {
     use std::os::unix::fs::MetadataExt;
+    let mut id_path = list.as_os_str().to_owned();
+    id_path.push(".id");
+    let hash = std::fs::read_to_string(&id_path).unwrap_or_default();
+    let hash = hash.trim();
+    let hex = (8..=64).contains(&hash.len())
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if hex {
+        return Ok(format!("ContentRuleList-ultar-{hash}"));
+    }
     let meta = std::fs::metadata(list)?;
     Ok(format!(
         "ContentRuleList-ultar-{}-{}",
@@ -103,12 +114,19 @@ fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBu
     Ok((RemoteEngine::start(&config)?, profile))
 }
 
-/// Waits until the profile holds the compiled filter, serving the engine meanwhile.
+/// Waits until the compiled filter is there – in `<list>.store` beside the list (compiled into
+/// the bundle) or in the profile –, serving the engine meanwhile.
 fn filter_ready(engine: &mut RemoteEngine, profile: &Path, list: &Path) -> Result<bool, Failure> {
-    let compiled = profile.join("filter").join(compiled_name(list)?);
+    let name = compiled_name(list)?;
+    let mut bundled = list.as_os_str().to_owned();
+    bundled.push(".store");
+    let places = [
+        PathBuf::from(bundled).join(&name),
+        profile.join("filter").join(&name),
+    ];
     let started = Instant::now();
     while started.elapsed() < FILTER_PATIENCE {
-        if compiled.is_file() {
+        if places.iter().any(|p| p.is_file()) {
             println!(
                 "WPE-SHOT: filter ready after {:.1} s",
                 started.elapsed().as_secs_f64()

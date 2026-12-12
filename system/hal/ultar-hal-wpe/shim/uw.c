@@ -359,15 +359,18 @@ static void tab_apply_filter(UwTab *tab)
     tab->filter_added = want;
 }
 
-/* The compiled filter is named after the list it came from (its size and time of change): a
- * start with the same list loads the compiled automaton, only a new list is compiled again –
- * compiling the full lists takes long on the processor of the TV box. The probe
- * external/wpe-host/examples/shot.rs waits for the file of this name ("ContentRuleList-" + it). */
+/* The compiled filter (WebKit's automaton) is named after the list it came from: the content
+ * hash in "<list>.id" beside it (written with the list into the bundle), else its size and time
+ * of change. It is looked up first in "<list>.store" beside the list – the bundle carries it
+ * compiled by the same WebKit for ARMv7, read only –, then in the profile; only when neither
+ * has it, WebKit compiles the list into the profile (on the TV box a minute and some 300 MB).
+ * The probe external/wpe-host/examples/shot.rs waits for "ContentRuleList-" + this name. */
 typedef struct {
-    WebKitUserContentFilterStore *store;
+    WebKitUserContentFilterStore *store;  /* the profile's */
     char *identifier;
     char *path;
     gint64 started;
+    gboolean keep_none;                   /* the bundle's was taken: the profile keeps nothing */
 } UwFilterJob;
 
 static void filter_job_free(UwFilterJob *job)
@@ -407,17 +410,28 @@ static void filter_use(WebKitUserContentFilter *filter)
         tab_apply_filter(tab);
 }
 
-/* Lists compiled from earlier lists are never loaded again: they go. */
+static double seconds_since(gint64 started)
+{
+    return (double)(g_get_monotonic_time() - started) / G_USEC_PER_SEC;
+}
+
+/* What the profile holds besides the list in use is never loaded again: it goes (an earlier
+ * list, a compilation that was cut off). */
 static void on_filter_identifiers(GObject *source, GAsyncResult *result, gpointer data)
 {
     UwFilterJob *job = data;
     gchar **identifiers =
         webkit_user_content_filter_store_fetch_identifiers_finish(WEBKIT_USER_CONTENT_FILTER_STORE(source), result);
     for (gchar **id = identifiers; id && *id; id++)
-        if (strcmp(*id, job->identifier) != 0)
+        if (job->keep_none || strcmp(*id, job->identifier) != 0)
             webkit_user_content_filter_store_remove(job->store, *id, NULL, NULL, NULL);
     g_strfreev(identifiers);
     filter_job_free(job);
+}
+
+static void filter_tidy(UwFilterJob *job)
+{
+    webkit_user_content_filter_store_fetch_identifiers(job->store, NULL, on_filter_identifiers, job);
 }
 
 static void on_filter_compiled(GObject *source, GAsyncResult *result, gpointer data)
@@ -434,9 +448,9 @@ static void on_filter_compiled(GObject *source, GAsyncResult *result, gpointer d
     }
     g_printerr("ultar-web-engine: content filter: compiled in %.1f s, peak memory of the engine %" G_GUINT64_FORMAT
                " MiB\n",
-               (double)(g_get_monotonic_time() - job->started) / G_USEC_PER_SEC, peak_kib() / 1024);
+               seconds_since(job->started), peak_kib() / 1024);
     filter_use(filter);
-    webkit_user_content_filter_store_fetch_identifiers(job->store, NULL, on_filter_identifiers, job);
+    filter_tidy(job);
 }
 
 static void on_filter_loaded(GObject *source, GAsyncResult *result, gpointer data)
@@ -445,10 +459,9 @@ static void on_filter_loaded(GObject *source, GAsyncResult *result, gpointer dat
     WebKitUserContentFilter *filter =
         webkit_user_content_filter_store_load_finish(WEBKIT_USER_CONTENT_FILTER_STORE(source), result, NULL);
     if (filter) {
-        g_printerr("ultar-web-engine: content filter: loaded in %.1f s\n",
-                   (double)(g_get_monotonic_time() - job->started) / G_USEC_PER_SEC);
+        g_printerr("ultar-web-engine: content filter: loaded from the profile in %.1f s\n", seconds_since(job->started));
         filter_use(filter);
-        filter_job_free(job);
+        filter_tidy(job);
         return;
     }
     GFile *file = g_file_new_for_path(job->path);
@@ -456,24 +469,73 @@ static void on_filter_loaded(GObject *source, GAsyncResult *result, gpointer dat
     g_object_unref(file);
 }
 
+static void on_bundle_filter_loaded(GObject *source, GAsyncResult *result, gpointer data)
+{
+    UwFilterJob *job = data;
+    WebKitUserContentFilter *filter =
+        webkit_user_content_filter_store_load_finish(WEBKIT_USER_CONTENT_FILTER_STORE(source), result, NULL);
+    g_object_unref(source);
+    if (filter) {
+        g_printerr("ultar-web-engine: content filter: loaded from the bundle in %.1f s\n", seconds_since(job->started));
+        filter_use(filter);
+        job->keep_none = TRUE;
+        filter_tidy(job);
+        return;
+    }
+    webkit_user_content_filter_store_load(job->store, job->identifier, NULL, on_filter_loaded, job);
+}
+
+/* "ultar-" + the content hash from "<list>.id" (8 to 64 hexadecimal digits), else size and time of
+ * change of the list; NULL when the list is not there. */
+static char *filter_identifier(const char *list)
+{
+    char *id_path = g_strconcat(list, ".id", NULL);
+    char *text = NULL;
+    char *identifier = NULL;
+    if (g_file_get_contents(id_path, &text, NULL, NULL)) {
+        char *hash = g_strstrip(text);
+        size_t length = strlen(hash);
+        gboolean hex = length >= 8 && length <= 64;
+        for (size_t i = 0; hex && i < length; i++)
+            hex = g_ascii_isxdigit(hash[i]) && !g_ascii_isupper(hash[i]);
+        if (hex)
+            identifier = g_strconcat("ultar-", hash, NULL);
+        g_free(text);
+    }
+    g_free(id_path);
+    GStatBuf meta;
+    if (!identifier && g_stat(list, &meta) == 0)
+        identifier = g_strdup_printf("ultar-%" G_GINT64_FORMAT "-%" G_GINT64_FORMAT, (gint64)meta.st_size,
+                                     (gint64)meta.st_mtime);
+    return identifier;
+}
+
 static void filter_load(const UwConfig *config)
 {
-    GStatBuf list;
-    if (g_stat(config->filter, &list) != 0) {
+    char *identifier = filter_identifier(config->filter);
+    if (!identifier) {
         g_printerr("ultar-web-engine: content filter: %s: %s\n", config->filter, g_strerror(errno));
         return;
     }
     char *folder = config->profile ? g_build_filename(config->profile, "filter", NULL)
                                    : g_dir_make_tmp("ultar-web-filter-XXXXXX", NULL);
-    if (!folder)
+    if (!folder) {
+        g_free(identifier);
         return;
+    }
     UwFilterJob *job = g_new0(UwFilterJob, 1);
     job->store = webkit_user_content_filter_store_new(folder);
-    job->identifier = g_strdup_printf("ultar-%" G_GINT64_FORMAT "-%" G_GINT64_FORMAT, (gint64)list.st_size,
-                                      (gint64)list.st_mtime);
+    job->identifier = identifier;
     job->path = g_strdup(config->filter);
     job->started = g_get_monotonic_time();
-    webkit_user_content_filter_store_load(job->store, job->identifier, NULL, on_filter_loaded, job);
+    char *bundled = g_strconcat(config->filter, ".store", NULL);
+    if (g_file_test(bundled, G_FILE_TEST_IS_DIR)) {
+        WebKitUserContentFilterStore *store = webkit_user_content_filter_store_new(bundled);
+        webkit_user_content_filter_store_load(store, job->identifier, NULL, on_bundle_filter_loaded, job);
+    } else {
+        webkit_user_content_filter_store_load(job->store, job->identifier, NULL, on_filter_loaded, job);
+    }
+    g_free(bundled);
     g_free(folder);
 }
 
