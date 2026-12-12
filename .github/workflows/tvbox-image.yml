@@ -1,0 +1,46 @@
+# Branch tv-box only. Builds the TV box's image (tools/release/build-tvbox.sh: ultar-system.img and
+# recovery-ultar.img for the RK3128 box) with the browser's full engine: the bundle "ultar-web-bundle-armv7" of the
+# newest successful run of the workflow tvbox-web-host. Started by hand (workflow_dispatch) when the build host on
+# the owner's network is out of reach; artefact "ultar-tvbox-image". Flashing stays on the PC
+# (tools/release/tvbox-flash.bat or the recovery path), nothing here touches a device.
+name: tvbox-image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tvbox-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-linux-gnueabihf e2fsprogs cpio zstd file python3 >/dev/null
+          rustup toolchain install 1.97.0 --profile minimal -t armv7-unknown-linux-gnueabihf
+      - name: The browser's full engine (newest successful tvbox-web-host)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tvbox-web-host.yml/runs?branch=tv-box&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          [ -n "$run" ] || { echo "::error::no successful run of tvbox-web-host"; exit 1; }
+          echo "::notice::engine bundle of run $run"
+          mkdir -p "$RUNNER_TEMP/web"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n ultar-web-bundle-armv7 -D "$RUNNER_TEMP/web"
+          ls -la "$RUNNER_TEMP/web"
+      - name: Image
+        run: |
+          WEB_BUNDLE=$(ls "$RUNNER_TEMP"/web/*.tar.zst | head -1) bash tools/release/build-tvbox.sh
+          ls -la out/tvbox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ultar-tvbox-image
+          path: |
+            out/tvbox/ultar-system.img
+            out/tvbox/recovery-ultar.img
+          retention-days: 7
