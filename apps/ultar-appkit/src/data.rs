@@ -70,32 +70,46 @@ pub fn flag(text: &str) -> Option<bool> {
     }
 }
 
+/// Whether `value` (not empty) fits what `field` holds.
+fn fits(field: &crate::plan::Field, value: &str) -> bool {
+    match field.kind {
+        FieldKind::Text | FieldKind::Code => true,
+        FieldKind::Number | FieldKind::Money => number(value).is_some(),
+        FieldKind::Date => date(value).is_some(),
+        FieldKind::Flag => flag(value).is_some(),
+        FieldKind::Choice => field.choices.iter().any(|c| c == value),
+    }
+}
+
+/// The first field of `table` whose value in `row` is missing (when needed) or does not fit.
+pub fn unfit<'a>(table: &'a Table, row: &Row) -> Option<&'a crate::plan::Field> {
+    table.fields.iter().find(|f| {
+        let value = row.get(&f.id).map_or("", |v| v.trim());
+        if value.is_empty() {
+            f.required
+        } else {
+            !fits(f, value)
+        }
+    })
+}
+
 /// Why `row` does not fit `table`, in words (`Ok`: it fits). Unknown fields are refused, empty
 /// values are allowed unless the field is required.
 pub fn check(table: &Table, row: &Row) -> Result<(), String> {
     if let Some(unknown) = row.keys().find(|k| table.field(k).is_none()) {
         return Err(format!("{} has no field {unknown}", table.id));
     }
-    for f in &table.fields {
-        let value = row.get(&f.id).map_or("", |v| v.trim());
-        if value.is_empty() {
-            if f.required {
-                return Err(format!("{} is needed", f.name));
+    match unfit(table, row) {
+        None => Ok(()),
+        Some(f) => {
+            let value = row.get(&f.id).map_or("", |v| v.trim());
+            if value.is_empty() {
+                Err(format!("{} is needed", f.name))
+            } else {
+                Err(format!("{}: {value} does not fit", f.name))
             }
-            continue;
-        }
-        let fits = match f.kind {
-            FieldKind::Text | FieldKind::Code => true,
-            FieldKind::Number | FieldKind::Money => number(value).is_some(),
-            FieldKind::Date => date(value).is_some(),
-            FieldKind::Flag => flag(value).is_some(),
-            FieldKind::Choice => f.choices.iter().any(|c| c == value),
-        };
-        if !fits {
-            return Err(format!("{}: {value} does not fit", f.name));
         }
     }
-    Ok(())
 }
 
 fn value(row: &Row, field: &str) -> f64 {

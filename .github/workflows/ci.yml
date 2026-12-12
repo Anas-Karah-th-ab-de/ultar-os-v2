@@ -246,6 +246,9 @@ jobs:
           # The tests of the bus backend and the online catalogue (library, space_bus,
           # install_backend, component_bus) need these features; the default test run skips them.
           cargo test --locked -p ultar-store --features bus,online
+          # The App-Builder's helper door (bus) and the kit's runtime window (gui): apps from templates.
+          cargo clippy --locked -p ultar-appbuilder -p ultar-appkit --features ultar-appbuilder/gui,ultar-appkit/gui --all-targets -- -D warnings
+          cargo test --locked -p ultar-appbuilder -p ultar-appkit --features ultar-appbuilder/bus,ultar-appkit/gui
 
       - name: Tests
         run: |

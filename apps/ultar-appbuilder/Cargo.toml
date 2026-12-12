@@ -41,6 +41,10 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-pkg = { path = "../../system/core/ultar-pkg" }
 ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
 ultar-surface = { path = "../../platform/ultar-surface", optional = true }
+# Apps from templates and sheets (WERKSTATT-PLAN W2): the kit's plans, steps and import.
+ultar-appkit = { path = "../ultar-appkit" }
+ultar-office = { path = "../ultar-office" }
+serde_json = "1"
 toml = "0.8"
 hex = "0.4"
 # Only to derive the public half and key id of the developer key (signing is ultar-pkg's).

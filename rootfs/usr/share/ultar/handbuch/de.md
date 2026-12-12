@@ -506,13 +506,28 @@ Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine No
 > Ziel: Fälligkeiten mit Erinnerung, Abläufe, die auf eine Datei, Nachricht oder ein Gerät reagieren, und eine Seite in den Einstellungen für Abläufe und Notizen.
 
 ## workshop · Werkstatt: eigene Apps bauen
-<!-- such: werkstatt, app bauen, app builder, entwickler, eigene app, programmieren, paket bauen, signieren, uap -->
+<!-- such: werkstatt, app projekt, app builder, entwickler, eigene app, programmieren, paket bauen, signieren, uap -->
 
 Mit dem App-Builder prüfst du ein App-Projekt (Ordner mit `ultar-app.toml` und einem Ordner `payload`), baust daraus ein mit deinem eigenen Entwicklerschlüssel signiertes .uap-Paket und installierst es zum Testen auf diesem Gerät. „Prüfen“ nennt jeden Fehler des Projekts in Worten, bevor etwas gebaut wird.
 
 Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist nur gegen einen nachgestellten Starter geprüft.
 
-> Ziel: Der Helfer baut auf Zuruf Apps aus einer Beschreibung oder einer Tabelle, und mit dem Baukasten erzeugte Apps bekommen ein eigenes Fenster.
+Apps nach deinem Wunsch baut der Helfer für dich aus Vorlagen; das steht im Abschnitt „Der Helfer baut dir eine App“.
+
+> Ziel: Apps mit eigener Programmlogik, die der Helfer auf dem Gerät übersetzt (Stufe W3 der Werkstatt).
+
+## workshop-wish · Der Helfer baut dir eine App
+<!-- such: app bauen, bau mir eine app, app für meine, kundentermine, app nach wunsch, helfer baut app, app erstellen, vorlage, lager app, termine app, aufgaben app, rechnungen app, kontakte app, app aus tabelle, app erweitern, feld hinzufügen -->
+
+Sag dem Helfer, welche App du brauchst, etwa „eine App für meine Kundentermine“. Er nimmt die passende Vorlage – Lager, Termine, Aufgaben, Rechnungen oder Kontakte – oder eine Tabelle aus deinen Dokumenten als Grundlage und ergänzt, was ihr fehlt, zum Beispiel ein Feld „Kosten“ oder einen eigenen Bildschirm. Bauen und Installieren bestätigst du jeweils im Systemdialog.
+
+1. Wunsch nennen, zum Beispiel „Bau mir eine App für meine Aufgaben mit Kosten“. Der Helfer legt das Projekt in Dokumente/Apps an und sagt dir, welche Tabellen, Felder und Bildschirme es hat.
+2. Fehlt etwas, sag es: Der Helfer erweitert die App Schritt für Schritt. Jeder Schritt wird geprüft; passt er nicht, ändert sich nichts und der Helfer sagt dir den Grund. „Nimm das zurück“ macht die letzte Änderung rückgängig.
+3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog.
+
+Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie nur, wenn du ihr den Ordner Dokumente erlaubst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
+
+Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App); am Gerät ist es noch nicht gelaufen. Das Paket ist mit dem Entwicklerschlüssel dieses Geräts signiert, den ein Administrator einmal als vertrauenswürdig eintragen muss. Das Einlesen einer Tabelle in eine schon laufende App und das Scannen mit der Kamera kommen später; einen Code kannst du eintippen.
 
 ## foreign · Apps aus anderen Systemen
 <!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->

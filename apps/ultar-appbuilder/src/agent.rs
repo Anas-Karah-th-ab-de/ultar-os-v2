@@ -11,12 +11,15 @@
 //! file from elsewhere (the developer key) or put the package elsewhere.
 
 use crate::error::{AppError, Issue};
-use crate::{devkey, package, project};
+use crate::{devkey, kit, package, project};
 use std::path::{Path, PathBuf};
+use ultar_appkit::{change, templates};
 use ultar_bus::messages::appbuilder::{
-    in_documents, package_ok, project_ok, BuildPackage, CheckProject, InstallPackage, PackageBuilt,
-    PackageInstalled, ProjectReport, AREA, ERROR_KEY, ERROR_LAUNCHER, ERROR_PACK, ERROR_PLACE,
-    ERROR_REFUSED, MAX_ISSUES,
+    in_documents, package_ok, project_ok, sheet_ok, AppChanged, AppShown, AppStarted, AppTemplates,
+    BuildPackage, ChangeApp, CheckProject, InstallPackage, PackageBuilt, PackageInstalled,
+    ProjectReport, ShowApp, StartApp, TemplateList, AREA, ERROR_KEY, ERROR_LAUNCHER, ERROR_PACK,
+    ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_RUNTIME, ERROR_TEMPLATE, MAX_ISSUES, MAX_NAME,
+    MAX_STEPS_TEXT,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 
@@ -32,6 +35,9 @@ pub struct Place {
     pub areas: PathBuf,
     /// The app's data area with the developer key (`ULTAR_APP_DATA`, `/data`).
     pub data: PathBuf,
+    /// The kit's runtime that apps from templates run (`ULTAR_APPKIT_RUNTIME`, by default
+    /// `/app/ultar-appkit-run` – in the App-Builder's own package).
+    pub runtime: PathBuf,
 }
 
 /// Hands a built package to the launcher (the bus in the program, a double in tests).
@@ -183,6 +189,95 @@ pub fn install(
     }
 }
 
+/// `app_templates`: the templates and the parts of the kit.
+pub fn app_templates() -> TemplateList {
+    TemplateList {
+        templates: templates::describe(),
+        parts: ultar_appkit::parts::describe(),
+    }
+}
+
+fn name_ok(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name.chars().count() <= MAX_NAME && !name.chars().any(char::is_control)
+}
+
+/// `app_start`: a new project from a template or a sheet, in the language of the session.
+pub fn app_start(
+    place: &Place,
+    call: &StartApp,
+    lang: ultar_i18n::Lang,
+) -> Result<AppStarted, u32> {
+    if !name_ok(&call.name) {
+        return Err(ERROR_TEMPLATE);
+    }
+    let (plan, rows, fallback) = if call.sheet.is_empty() {
+        let tr = ultar_appkit::i18n::translator(lang);
+        let plan = templates::make(&call.template, &call.name, &tr).ok_or(ERROR_TEMPLATE)?;
+        (plan, Vec::new(), call.template.clone())
+    } else {
+        let path = sheet_ok(&call.sheet)
+            .then(|| place.path_of(&call.sheet))
+            .flatten()
+            .filter(|p| p.is_file())
+            .ok_or(ERROR_PLACE)?;
+        let made = kit::from_sheet(&path, &call.name).map_err(|_| ERROR_PLACE)?;
+        let (plan, rows) = made.ok_or(ERROR_TEMPLATE)?;
+        let table = plan
+            .tables
+            .first()
+            .map(|t| t.id.clone())
+            .unwrap_or_default();
+        (plan, vec![(table, rows)], "sheet".to_owned())
+    };
+    let made = kit::start(&place.documents(), &place.runtime, &plan, &rows, &fallback);
+    let dir = made.map_err(|e| match e {
+        AppError::NoRuntime => ERROR_RUNTIME,
+        _ => ERROR_PACK,
+    })?;
+    Ok(AppStarted {
+        project: place.place_of(&dir).ok_or(ERROR_PACK)?,
+        summary: change::summary(&plan),
+    })
+}
+
+/// `app_change`: the plan after the steps (or after taking the last change back).
+pub fn app_change(place: &Place, call: &ChangeApp) -> Result<AppChanged, u32> {
+    let dir = project_dir(place, &call.project)?;
+    if call.steps.len() > MAX_STEPS_TEXT {
+        return Ok(AppChanged {
+            refused: format!("the steps are longer than {MAX_STEPS_TEXT} bytes"),
+            ..AppChanged::default()
+        });
+    }
+    let done = if call.undo {
+        kit::undo(&dir)
+    } else {
+        kit::change(&dir, &call.steps)
+    };
+    Ok(match done.map_err(|_| ERROR_PLAN)? {
+        kit::Changed::Kept(summary) => AppChanged {
+            summary,
+            refused: String::new(),
+        },
+        kit::Changed::Refused(refused) => AppChanged {
+            summary: kit::load(&dir)
+                .map(|p| change::summary(&p))
+                .unwrap_or_default(),
+            refused,
+        },
+    })
+}
+
+/// `app_show`: the plan of a kit app in words.
+pub fn app_show(place: &Place, call: &ShowApp) -> Result<AppShown, u32> {
+    let dir = project_dir(place, &call.project)?;
+    let plan = kit::load(&dir).map_err(|_| ERROR_PLAN)?;
+    Ok(AppShown {
+        summary: change::summary(&plan),
+    })
+}
+
 fn respond<C: Call>(request: IncomingRequest, work: impl FnOnce(C) -> Result<C::Reply, u32>) {
     let _ = request.respond(|call: C| work(call).map_err(ErrorCode::Service));
 }
@@ -198,6 +293,15 @@ pub fn serve(place: &Place, request: IncomingRequest, installer: Installer) {
         respond(request, |c: InstallPackage| {
             install(place, &c.package, installer)
         });
+    } else if method == AppTemplates::METHOD {
+        respond(request, |_: AppTemplates| Ok(app_templates()));
+    } else if method == StartApp::METHOD {
+        let lang = ultar_i18n::Lang::from_env();
+        respond(request, |c: StartApp| app_start(place, &c, lang));
+    } else if method == ChangeApp::METHOD {
+        respond(request, |c: ChangeApp| app_change(place, &c));
+    } else if method == ShowApp::METHOD {
+        respond(request, |c: ShowApp| app_show(place, &c));
     } else {
         let _ = request.fail(ErrorCode::UnknownMethod);
     }

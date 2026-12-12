@@ -10,7 +10,8 @@ use std::time::Duration;
 use ultar_appbuilder::agent::{self, Place};
 use ultar_appbuilder::{devkey, package};
 use ultar_bus::messages::appbuilder::{
-    BuildPackage, CheckProject, InstallPackage, ERROR_PLACE, ERROR_REFUSED,
+    AppTemplates, BuildPackage, ChangeApp, CheckProject, InstallPackage, ShowApp, StartApp,
+    ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_TEMPLATE,
 };
 use ultar_bus::messages::launcher::{Install, InstallReply};
 use ultar_bus::{
@@ -29,7 +30,8 @@ register = ["launcher"]
 
 [[rule]]
 identity = "system.agentd"
-call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package"]
+call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
+            "appbuilder.app_templates", "appbuilder.app_start", "appbuilder.app_change", "appbuilder.app_show"]
 
 [[rule]]
 identity = "app.other"
@@ -140,7 +142,9 @@ fn bench(refuse: bool) -> Bench {
     let place = Place {
         areas: dir.path().join("areas"),
         data: dir.path().join("data"),
+        runtime: dir.path().join("ultar-appkit-run"),
     };
+    std::fs::write(&place.runtime, b"\x7fELF runtime").unwrap();
     let service = app.clone();
     std::thread::spawn(move || {
         let installer = |p: &Path| package::install(&service, p);
@@ -322,4 +326,183 @@ fn only_a_package_of_the_documents_is_installed_and_strangers_get_nothing() {
         stranger,
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
+}
+
+/// Starts "Meine Aufgaben" from the template `tasks` (twice: the second gets its own folder).
+fn start_tasks(b: &Bench) -> String {
+    let list = b.helper.call(&AppTemplates {}, WAIT).unwrap();
+    assert!(list.templates.contains("tasks:") && list.parts.contains("low_stock"));
+    let start = StartApp {
+        template: "tasks".into(),
+        name: "Meine Aufgaben".into(),
+        ..StartApp::default()
+    };
+    let started = b.helper.call(&start, WAIT).unwrap();
+    assert_eq!(started.project, "files://documents/Apps/meine-aufgaben");
+    assert!(
+        started.summary.contains("table tasks"),
+        "{}",
+        started.summary
+    );
+    // the same name again gets a folder of its own
+    let again = b.helper.call(&start, WAIT).unwrap();
+    assert_eq!(again.project, "files://documents/Apps/meine-aufgaben-2");
+    started.project
+}
+
+/// Extends the app with a field and a screen; a missing part is refused without a change;
+/// the change is taken back and made again.
+fn extend_tasks(b: &Bench, project: &str) {
+    let project = project.to_owned();
+    let add = ChangeApp {
+        project: project.clone(),
+        steps: r#"[{"op":"add_field","table":"tasks","field":{"name":"Kosten","kind":"money"}},
+                   {"op":"add_screen","title":"Kosten","parts":[{"part":"sum","table":"tasks","fields":["kosten"]}]}]"#.into(),
+        undo: false,
+    };
+    let changed = b.helper.call(&add, WAIT).unwrap();
+    assert!(changed.refused.is_empty(), "{}", changed.refused);
+    assert!(changed.summary.contains("kosten (money)"));
+    let missing = ChangeApp {
+        project: project.clone(),
+        steps: r#"{"op":"add_part","screen":"overview","part":"send_mail"}"#.into(),
+        undo: false,
+    };
+    let refused = b.helper.call(&missing, WAIT).unwrap();
+    assert!(
+        refused.refused.contains("no such part"),
+        "{}",
+        refused.refused
+    );
+    assert!(
+        refused.summary.contains("kosten (money)"),
+        "nothing changed"
+    );
+    let undo = ChangeApp {
+        project: project.clone(),
+        undo: true,
+        ..ChangeApp::default()
+    };
+    let back = b.helper.call(&undo, WAIT).unwrap();
+    assert!(!back.summary.contains("kosten"), "{}", back.summary);
+    let made = b.helper.call(&add, WAIT).unwrap();
+    assert!(made.refused.is_empty());
+    let shown = b
+        .helper
+        .call(
+            &ShowApp {
+                project: project.clone(),
+            },
+            WAIT,
+        )
+        .unwrap();
+    assert_eq!(shown.summary, made.summary);
+}
+
+/// The wish "an app for my tasks, with costs": the helper starts from the template, extends
+/// it with a field and a screen, a step the kit cannot do is refused without a change, the
+/// last change is taken back and made again; the project passes the check, is built with the
+/// plan and the runtime in its package, and is installed.
+#[test]
+fn the_helper_makes_an_app_from_a_template_and_extends_it() {
+    let b = bench(false);
+    let project = start_tasks(&b);
+    extend_tasks(&b, &project);
+    let report = b
+        .helper
+        .call(
+            &CheckProject {
+                project: project.clone(),
+            },
+            WAIT,
+        )
+        .unwrap();
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+    assert_eq!(report.id, "local.meine-aufgaben");
+    assert_eq!(report.version, "1.0.3", "every kept change counts up");
+    let dir = b.documents().join("Apps/meine-aufgaben");
+    let manifest = std::fs::read_to_string(dir.join("ultar-app.toml")).unwrap();
+    assert!(manifest.contains("\"documents:rw\"") && manifest.contains("network     = \"none\""));
+    let built = b
+        .helper
+        .call(
+            &BuildPackage {
+                project: project.clone(),
+            },
+            WAIT,
+        )
+        .unwrap();
+    assert!(built.issues.is_empty());
+    let key = devkey::load_or_create(&b.data()).unwrap();
+    let trust = b.dir.path().join("trust");
+    std::fs::create_dir_all(&trust).unwrap();
+    std::fs::write(trust.join("local.ed25519"), format!("{}\n", key.public_hex)).unwrap();
+    let file = dir.join("out/local.meine-aufgaben-1.0.3.uap");
+    assert_eq!(
+        ultar_pkg::verify(&file, &trust).unwrap().id,
+        "local.meine-aufgaben"
+    );
+    let installed = b
+        .helper
+        .call(
+            &InstallPackage {
+                package: built.package,
+            },
+            WAIT,
+        )
+        .unwrap();
+    assert_eq!(
+        installed.app, "acme.notes",
+        "the stand-in launcher's answer"
+    );
+}
+
+/// An app from a sheet of the documents: its table and rows; a missing template, a sheet
+/// outside the documents and a folder that is no kit app are refused.
+#[test]
+fn the_helper_makes_an_app_from_a_sheet_and_refuses_what_is_not_there() {
+    let b = bench(false);
+    std::fs::write(
+        b.documents().join("Lager.csv"),
+        "Artikel;Bestand;Mindestbestand\nSchraube;120;50\nMutter;40;50\n",
+    )
+    .unwrap();
+    let start = StartApp {
+        sheet: "files://documents/Lager.csv".into(),
+        name: "Lager".into(),
+        ..StartApp::default()
+    };
+    let started = b.helper.call(&start, WAIT).unwrap();
+    assert_eq!(started.project, "files://documents/Apps/lager");
+    let rows =
+        std::fs::read_to_string(b.documents().join("Apps/lager/payload/rows-main.json")).unwrap();
+    assert!(rows.contains("Schraube"));
+    let code = |call: &StartApp| service_error(&b.helper.call(call, WAIT).unwrap_err());
+    let unknown = StartApp {
+        template: "shop".into(),
+        name: "x".into(),
+        ..StartApp::default()
+    };
+    assert_eq!(code(&unknown), Some(ERROR_TEMPLATE));
+    let outside = StartApp {
+        sheet: "files://home/a.csv".into(),
+        name: "x".into(),
+        ..StartApp::default()
+    };
+    assert_eq!(code(&outside), Some(ERROR_PLACE));
+    let nameless = StartApp {
+        template: "tasks".into(),
+        ..StartApp::default()
+    };
+    assert_eq!(code(&nameless), Some(ERROR_TEMPLATE));
+    project(&b.documents().join("plain"));
+    let show = ShowApp {
+        project: "files://documents/plain".into(),
+    };
+    assert_eq!(
+        service_error(&b.helper.call(&show, WAIT).unwrap_err()),
+        Some(ERROR_PLAN)
+    );
+    // a caller the policy does not name gets nothing
+    assert!(b.other.call(&AppTemplates {}, WAIT).is_err());
 }

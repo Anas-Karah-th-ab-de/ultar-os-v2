@@ -506,13 +506,28 @@ Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" l
 > Planned: due dates with a reminder, routines that react to a file, a message or a device, and a page in Settings for routines and notes.
 
 ## workshop · Workshop: building your own apps
-<!-- such: workshop, build app, app builder, developer, own app, programming, build package, sign, uap -->
+<!-- such: workshop, app project, app builder, developer, own app, programming, build package, sign, uap -->
 
 With the App-Builder you check an app project (a folder with `ultar-app.toml` and a folder `payload`), build from it a .uap package signed with your own developer key, and install it for testing on this device. "Check" names every fault of the project in words before anything is built.
 
 Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is only tested against a stand-in launcher.
 
-> Planned: the helper builds apps on request from a description or a spreadsheet, and apps made with the kit get a window of their own.
+Apps to your wish are built for you by the helper from templates; see the section "The helper builds an app for you".
+
+> Planned: apps with logic of their own that the helper compiles on the device (stage W3 of the workshop).
+
+## workshop-wish · The helper builds an app for you
+<!-- such: build app, build me an app, app for my, customer appointments, app to my wish, helper builds app, make an app, create app, template, stock app, appointments app, tasks app, invoices app, contacts app, app from spreadsheet, extend app, add field -->
+
+Tell the helper which app you need, for example "an app for my customer appointments". It takes the closest template – stock, appointments, tasks, invoices or contacts – or a spreadsheet of your documents as the base and adds what it lacks, for example a field "Cost" or a screen of its own. You confirm building and installing each in the system dialog.
+
+1. Say what you want, for example "Build me an app for my tasks with costs". The helper makes the project in Documents/Apps and tells you its tables, fields and screens.
+2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
+3. Build and install for testing: both ask you first in the system dialog.
+
+The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) only when you allow it the Documents folder. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
+
+Known limit: this is tested on Linux (templates, extending, building, the app's window); it has not run on the device yet. The package is signed with this device's developer key, which an administrator must mark as trusted once. Importing a spreadsheet into an app that already runs and scanning with the camera come later; you can type a code.
 
 ## foreign · Apps from other systems
 <!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->

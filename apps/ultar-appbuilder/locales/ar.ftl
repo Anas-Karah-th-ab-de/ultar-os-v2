@@ -33,3 +33,4 @@ appbuilder.error.verify = الحزمة المبنية لم تجتز فحص ال�
 appbuilder.error.not-checked = افحص المشروع وابنِ الحزمة أولاً.
 appbuilder.error.no-launcher = خدمة التشغيل غير متاحة في هذه الجلسة.
 appbuilder.error.refused = رفض النظام الحزمة: المفتاح غير موثوق على هذا الجهاز أو الصلاحية ناقصة.
+appbuilder.error.no-runtime = بيئة تشغيل التطبيقات المبنية من القوالب مفقودة؛ أعد تثبيت باني التطبيقات.

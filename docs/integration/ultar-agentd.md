@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 10.12.2026 · geprüft gegen `main` f40cc548 (Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 12.12.2026 · geprüft gegen `main` f40cc548 (Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -48,7 +48,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 
 | Bereich | Werkzeuge (★ = die Person bestätigt vorher) |
 |---|---|
-| Apps | `list_apps`, `open_app`, `close_app`★; App-Builder: `check_project`, `build_package`★, `install_package`★ |
+| Apps | `list_apps`, `open_app`, `close_app`★; App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show` |
 | Einstellungen | `settings_panels`, `settings_list`, `setting_get`, `setting_set` (heikle Bereiche ★) |
 | Netz | `network_status`, `wifi`, `bluetooth`, `airplane` |
 | Ton | `sound_status`, `set_volume`, `mute`, `media` |
@@ -396,7 +396,8 @@ Dokumente: ein Dienst in der Zelle der App, der Helfer ruft ihn mit festen Werkz
 | Vertrag `appbuilder` | `ultar_bus::messages::appbuilder` | `appbuilder.check_project {project}` → `{id, version, issues}`; `build_package {project}` → `{package, key, issues}` (bei Befunden wird nichts gebaut); `install_package {package}` → `{app}`. Projekt und Paket als `files://documents/<pfad>` (nur die Dokumente, ohne `.`/`..`, versteckte Namen, kodiertes `/`, Steuerzeichen; Paket mit Endung `.uap`). Was der Dienst ablehnt: `Service(1…5)` (Ort, Schlüssel, Packen, kein Starter, Starter lehnt ab); 90 s je Aufruf |
 | Dienst in der Zelle der App | `ultar-appbuilder-agent` (`apps/ultar-appbuilder/src/agent.rs`, `src/bin/ultar-appbuilder-agent.rs`; `[service]` im Manifest, `restart = "never"`, endet nach 120 s ohne Aufruf; ins Paket über `prepare-payload.sh`) | meldet sich als `app.km-code-craft.appbuilder` an, bietet `appbuilder`; prüft, baut und installiert mit demselben Code wie die Knöpfe des Fensters. Ein Verweis irgendwo im Projekt oder auf dem Weg dorthin → `Service(1)` (sonst könnte das Paket den Entwicklerschlüssel aus `app:data` mitnehmen); der Helfer bekommt Befunde, Ort des Pakets und Schlüssel-Id, nie den Schlüssel |
 | Helfer | Bereich `Area::Apps`, `src/toolbox_appbuilder.rs`, Start des Dienstes über `BusTools::wake` (wie Ultar Office) | `check_project` (frei; bei gesperrtem Bildschirm zu), `build_package` (★; vor dem Dialog wird das Projekt geprüft – mit Befunden fragt niemand), `install_package` (★; vor dem Dialog nur die Form des Orts). Texte `agent.action.build_package`/`install_package`, ohne App-Builder `agent.appbuilder.unavailable` (ar/en/de) |
-| Regeln | `rootfs/etc/ultar/bus-policy.toml` | `app.km-code-craft.appbuilder` meldet `appbuilder` an; `system.agentd` ruft genau die drei Methoden |
+| Apps aus Vorlagen (W2) | Vertrag: `appbuilder.app_templates {}` → `{templates, parts}`; `app_start {template, sheet, name}` → `{project, summary}`; `app_change {project, steps, undo}` → `{summary, refused}`; `app_show {project}` → `{summary}`; dazu `Service(6…8)` (keine solche Vorlage/kein Name/Tabelle ohne Kopfzeile, Laufzeit fehlt, kein Plan). Dienst: `apps/ultar-appbuilder/src/kit.rs` | `app_start` nimmt eine der fünf Vorlagen von `ultar-appkit` (`templates.rs`: stock, appointments, tasks, invoices, contacts; Namen der Tabellen und Felder in der Sprache der Sitzung) oder eine `.xlsx`/`.csv` der Dokumente und legt `files://documents/Apps/<name>` an (freier Ordner, Id `local.<name>`, Programm = Laufzeit `ultar-appkit-run` aus dem Paket des App-Builders, Plan `payload/app.uapp`, Zeilen der Tabelle als Startdaten). `app_change` wendet geprüfte Schritte an (`ultar_appkit::change`: Feld, Tabelle, Bildschirm, Baustein, Dokument, Auswahl, Bestand, Name; nur Bausteine des Katalogs) – nur wenn der ganze Plan danach stimmt, sonst bleibt alles und der Grund geht ans Modell; der Plan davor bleibt als `app.uapp.prev` (Schritt `undo`); jede Änderung zählt die Version hoch. Das Manifest schreibt der Dienst selbst: `app:data:rw`, `documents:rw` nur wenn der Plan Dokumente schreibt, Netz `none`, kein Bus, kein Hintergrund. Im Helfer sind `app_start`/`app_change` „ändert“ (ohne Dialog; aus fremden Daten bestätigt, Texte `agent.action.app_start`/`app_change`), `app_templates`/`app_show` „liest“ (`app_show` bei gesperrtem Bildschirm zu) |
+| Regeln | `rootfs/etc/ultar/bus-policy.toml` | `app.km-code-craft.appbuilder` meldet `appbuilder` an; `system.agentd` ruft genau die sieben Methoden (`busd` `policy_agent_tests.rs`) |
 
 Grenzen: Der App-Builder ist eine Store-App (Profil `app.standard`); sein Dienst läuft nur mit dem Recht `background`,
 das die Person der App gibt – ohne es antwortet der Helfer mit `agent.appbuilder.unavailable`. Das Installieren selbst
@@ -563,6 +564,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - siehe OFFEN-PLAN 5.10 – Helfer, Abläufe (W1).
 - siehe OFFEN-PLAN P6.7, P6.8 (Meilenstein PRE-PRODUCTION-READY) – Daten von außen, Prüfprotokoll.
 - siehe OFFEN-PLAN 5.13 – Handbuch: Leseansicht im System, Lauf mit echtem Modell, Pflege.
+- siehe OFFEN-PLAN 11.13 – Werkstatt: Apps aus Vorlagen am Gerät, Lauf mit echtem Modell.
 
 ## Verlauf
 
@@ -583,6 +585,10 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
   ohne Modell Kurzantwort; Super+M → Super+K in `agent.help.continue` berichtigt.
 - 10.12.2026: die Agent-Aktionen des App-Builders (`check_project`, `build_package`★, `install_package`★) über den
   Dienst `appbuilder` in seiner Zelle; Gegenprobe: `build_package` ohne Bestätigung → `tests/appbuilder.rs` rot.
+- 12.12.2026: Apps nach Wunsch (11.13): Werkzeuge `app_start`, `app_change`, `app_templates`, `app_show` über
+  den Dienst `appbuilder`; Vorlagen, Schritte und Laufzeit im Baukasten `ultar-appkit`. Gegenprobe: ein Schritt mit
+  einem Baustein, den es nicht gibt (`send_mail`), ändert nichts und meldet den Grund (`tests/appbuilder.rs`,
+  `apps/ultar-appbuilder/tests/agent.rs`).
 - 10.12.2026: `tests/memory.rs` (Inkognito) war auf `main` einmal rot (CI-Lauf 48573612989): die Prüfung „kein
   Modell bekommt ein Wort der Notiz“ suchte „9321“ irgendwo im Prompt, und die Marken um Daten (P6.7) sind
   16 zufällige Hex-Ziffern – sie enthalten „9321“ in etwa einem von 1300 Läufen. Jetzt zählen nur ganze Wörter der

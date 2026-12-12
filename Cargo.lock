@@ -8749,10 +8749,13 @@ version = "0.9.5"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
+ "serde_json",
  "tempfile",
  "toml 0.8.23",
+ "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
  "ultar-pkg",
  "ultar-surface",
  "ultar-ui",
@@ -8764,9 +8767,12 @@ version = "0.9.5"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "ultar-doc",
  "ultar-i18n",
  "ultar-office",
+ "ultar-surface",
+ "ultar-ui",
 ]
 
 [[package]]

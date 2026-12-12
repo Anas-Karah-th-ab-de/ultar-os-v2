@@ -107,7 +107,11 @@ fn every_app_of_the_image_has_its_section() {
 }
 
 /// Typical questions of people, in their words, and the section that answers them.
-const GERMAN: [(&str, &str); 16] = [
+const GERMAN: [(&str, &str); 17] = [
+    (
+        "Kannst du mir eine App für meine Kundentermine bauen?",
+        "workshop-wish",
+    ),
     ("Warum habe ich keinen Ton?", "fix-sound"),
     ("Mein WLAN verbindet nicht", "fix-wifi"),
     ("kein internet", "fix-wifi"),
@@ -125,7 +129,11 @@ const GERMAN: [(&str, &str); 16] = [
     ("Der Helfer tut nichts", "fix-helper"),
     ("Bildschirm schwarz", "fix-display"),
 ];
-const ENGLISH: [(&str, &str); 16] = [
+const ENGLISH: [(&str, &str); 17] = [
+    (
+        "Can you build me an app for my customer appointments?",
+        "workshop-wish",
+    ),
     ("Why is there no sound?", "fix-sound"),
     ("My wifi does not connect", "fix-wifi"),
     ("How do I install an app?", "app-store"),
@@ -143,7 +151,8 @@ const ENGLISH: [(&str, &str); 16] = [
     ("how do I change the language to Arabic", "language"),
     ("can I print a pdf", "app-pdf"),
 ];
-const ARABIC: [(&str, &str); 16] = [
+const ARABIC: [(&str, &str); 17] = [
+    ("هل يمكنك بناء تطبيق لمواعيد عملائي؟", "workshop-wish"),
     ("لماذا لا يوجد صوت؟", "fix-sound"),
     ("الواي فاي لا يتصل", "fix-wifi"),
     ("ما في نت", "fix-wifi"),
