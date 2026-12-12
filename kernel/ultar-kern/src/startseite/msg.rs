@@ -30,9 +30,9 @@ const SYSTEM: &[(&str, [&str; 3])] = &[
     (
         "wlan",
         [
-            "WLAN-Karte erkannt – Treiber in Arbeit, vorerst bitte Kabel nutzen",
-            "بطاقة WLAN موجودة – تعريفها قيد التطوير، استخدم الكابل حالياً",
-            "Wi-Fi card found – driver in progress, please use a cable for now",
+            "WLAN-Karte erkannt – WLAN gibt es im installierten System, hier bitte Kabel nutzen",
+            "بطاقة WLAN موجودة – الشبكة اللاسلكية تعمل في النظام المثبت، استخدم الكابل هنا",
+            "Wi-Fi card found – Wi-Fi works in the installed system, please use a cable here",
         ],
     ),
     (
