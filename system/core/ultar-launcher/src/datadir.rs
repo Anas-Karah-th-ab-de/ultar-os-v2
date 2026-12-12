@@ -62,6 +62,13 @@ pub fn ensure_private_dir(path: &Path) -> Result<(), DirError> {
     Ok(())
 }
 
+/// Lets others pass through the private directory `path` (`0711`: search, no listing, no
+/// writing) - the data root where apps run without cells and reach their directory by path.
+pub fn allow_passing(path: &Path) -> Result<(), DirError> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o711))?;
+    Ok(())
+}
+
 /// Like [`ensure_private_dir`], but `0755`: others may pass through (the publish root).
 pub fn ensure_public_dir(path: &Path) -> Result<(), DirError> {
     create_dir(path, 0o755)?;

@@ -94,6 +94,8 @@ grep -q '"--alsa-play", "/dev/snd/pcmC0D0p"' "$R/etc/ultar/services/audiod.toml"
 sed -i 's/^accept_missing = .*$/accept_missing = ["net", "groups", "net-guard", "cell"]/' "$R/etc/ultar/launcher.toml"
 grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
 
+# names: every program reads the name servers netd writes (rootfs/etc/ultar/services/netd.toml)
+ln -sfn /run/ultar/net/resolv.conf "$R/etc/resolv.conf"
 # the browser's full engine, when given (docs/integration/wpe-engine.md): the browser starts it from
 # /usr/lib/ultar/web as soon as it is there, else it keeps the reader engine
 if [ -n "${WEB_BUNDLE:-}" ]; then

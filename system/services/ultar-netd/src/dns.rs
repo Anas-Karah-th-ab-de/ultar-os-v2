@@ -45,6 +45,10 @@ pub fn write(path: &Path, servers: &[IpAddr]) -> std::io::Result<()> {
         .truncate(true)
         .mode(0o644)
         .open(&tmp)?;
+    // every program resolves names with it: readable for all, whatever the service's umask
+    // (on the TV box it came out 0600 and no app could resolve a name)
+    use std::os::unix::fs::PermissionsExt;
+    f.set_permissions(std::fs::Permissions::from_mode(0o644))?;
     f.write_all(render(servers).as_bytes())?;
     f.sync_all()?;
     std::fs::rename(&tmp, path)?;

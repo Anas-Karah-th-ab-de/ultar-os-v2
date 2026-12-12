@@ -264,6 +264,12 @@ impl Launcher {
             |_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::PermissionDenied));
         datadir::ensure_private_dir(&config.paths.data_root).map_err(dir_error)?;
         datadir::ensure_private_dir(&config.paths.cell_root).map_err(dir_error)?;
+        if !platform.cell {
+            // Without cells an app reaches its data directory by its host path (HOME), not
+            // through a mount: it must pass the root (search only, no listing, no writing).
+            // Seen on the TV box: the browser ended with "Permission denied" at its HOME.
+            datadir::allow_passing(&config.paths.data_root).map_err(dir_error)?;
+        }
         if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
             crate::areas::ensure(root, group);
         }
