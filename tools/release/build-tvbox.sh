@@ -99,6 +99,7 @@ grep -q '^accept_missing = \["net", "groups", "net-guard", "cell"\]$' "$R/etc/ul
 
 # names: every program reads the name servers netd writes (rootfs/etc/ultar/services/netd.toml)
 ln -sfn /run/ultar/net/resolv.conf "$R/etc/resolv.conf"
+mkdir -p "$R/var" && rm -rf "$R/var/tmp" && ln -sfn /data/tmp "$R/var/tmp"
 # the browser's full engine, when given (docs/integration/wpe-engine.md): the browser starts it from
 # /usr/lib/ultar/web as soon as it is there, else it keeps the reader engine
 if [ -n "${WEB_BUNDLE:-}" ]; then
@@ -243,6 +244,9 @@ for d in vpu_service hevc_service ion mali; do [ -c /dev/$d ] && chmod 666 /dev/
 # graphics unit with its fixed clock; Android's interactive governor idled at 816 MHz while Ultar drew its pages
 for g in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done
 dmesg >/android/ultar-tv/dmesg-ramdisk.txt 2>&1
+# /var/tmp (a link to /data/tmp in the image): WebKit buffers a progressively downloaded video there (its path is
+# fixed: /var/tmp/WebKit-Media-XXXXXX); on userdata rather than in RAM, emptied at each start
+rm -rf /android/ultar-tv/data/tmp; mkdir -p /android/ultar-tv/data/tmp && chmod 1777 /android/ultar-tv/data/tmp
 # bound before ultar-init starts: it would otherwise mount the largest eMMC partition (the system partition) as /data
 mount --bind /android/ultar-tv/data /newroot/data || die "/data not bindable"
 mount --move /android /newroot/android

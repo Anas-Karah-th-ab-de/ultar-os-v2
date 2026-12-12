@@ -20,6 +20,9 @@
 #include <gst/gst.h>
 #include <gst/video/video.h>
 #include <gst/video/gstvideodecoder.h>
+#include <gst/allocators/gstdmabuf.h>
+
+#include <unistd.h>
 
 #include <string.h>
 
@@ -52,8 +55,11 @@ struct _UltarMppDec {
   GstVideoCodecState *input;
   /* the picture size the decoder announced (0 until the first one) */
   guint width, height, hstride, vstride;
-  /* what the pictures leave as: BGRx (converted here) or NV12 */
+  /* what the pictures leave as: BGRx (converted here) or NV12 (copied, or the decoder's own
+   * buffers as dma-buf when `dmabuf`) */
   GstVideoFormat format;
+  gboolean dmabuf;
+  GstAllocator *dmabuf_allocator;
   gboolean said_eos;
 };
 
@@ -103,6 +109,7 @@ static gboolean ultar_mpp_dec_start(GstVideoDecoder *decoder) {
 static gboolean ultar_mpp_dec_stop(GstVideoDecoder *decoder) {
   UltarMppDec *self = ULTAR_MPP_DEC(decoder);
   mpp_close(self);
+  gst_clear_object(&self->dmabuf_allocator);
   g_clear_pointer(&self->input, gst_video_codec_state_unref);
   return TRUE;
 }
@@ -135,7 +142,32 @@ static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
   self->mpi->control(self->ctx, MPP_DEC_SET_INFO_CHANGE_READY, NULL);
   if (fmt != MPP_FMT_YUV420SP || self->width == 0 || self->height == 0)
     return FALSE; /* 10-bit or another layout: not for this element */
-  /* BGRx first: the conversion here is cheaper than any after it; NV12 for a peer without */
+  /* First the decoder's own pictures as dma-buf (no copy at all: a peer on the graphics
+   * processor imports them; WebKit's GL video sink does), in the caps of GStreamer 1.24
+   * (DMA_DRM) and the older ones; then BGRx (the conversion here is cheaper than any after it);
+   * NV12 in ordinary memory for a peer that wants that. */
+  if (!g_getenv("ULTAR_MPP_NO_DMABUF")) {
+    for (int drm = 1; drm >= 0; drm--) {
+      GstVideoCodecState *out = gst_video_decoder_set_output_state(
+          decoder, GST_VIDEO_FORMAT_NV12, self->width, self->height, self->input);
+      GstCaps *caps = gst_video_info_to_caps(&out->info);
+      if (drm)
+        gst_caps_set_simple(caps, "format", G_TYPE_STRING, "DMA_DRM", "drm-format", G_TYPE_STRING, "NV12", NULL);
+      gst_caps_set_features(caps, 0, gst_caps_features_new_single(GST_CAPS_FEATURE_MEMORY_DMABUF));
+      gst_caps_replace(&out->caps, caps);
+      gst_caps_unref(caps);
+      gst_video_codec_state_unref(out);
+      if (gst_video_decoder_negotiate(decoder)) {
+        self->format = GST_VIDEO_FORMAT_NV12;
+        self->dmabuf = TRUE;
+        if (!self->dmabuf_allocator)
+          self->dmabuf_allocator = gst_dmabuf_allocator_new();
+        GST_INFO_OBJECT(self, "pictures leave as dma-buf NV12 (%s caps)", drm ? "DMA_DRM" : "NV12");
+        return TRUE;
+      }
+    }
+  }
+  self->dmabuf = FALSE;
   const GstVideoFormat formats[] = {GST_VIDEO_FORMAT_BGRx, GST_VIDEO_FORMAT_NV12};
   for (guint i = 0; i < G_N_ELEMENTS(formats); i++) {
     GstVideoCodecState *out = gst_video_decoder_set_output_state(
@@ -150,6 +182,36 @@ static gboolean take_info_change(UltarMppDec *self, MppFrame frame) {
   return FALSE;
 }
 
+static void release_mpp_buffer(gpointer buffer) {
+  mpp_buffer_put((MppBuffer)buffer);
+}
+
+/* The decoder's own picture as dma-buf, without a copy: the memory holds a reference to the
+ * library's buffer until the last user lets go of it. */
+static GstFlowReturn push_dmabuf(UltarMppDec *self, GstVideoCodecFrame *codec, MppBuffer buffer) {
+  GstVideoDecoder *decoder = GST_VIDEO_DECODER(self);
+  int fd = mpp_buffer_get_fd(buffer);
+  gsize size = mpp_buffer_get_size(buffer);
+  int own = fd >= 0 ? dup(fd) : -1;
+  if (own < 0)
+    return gst_video_decoder_drop_frame(decoder, codec);
+  GstMemory *mem = gst_dmabuf_allocator_alloc(self->dmabuf_allocator, own, size);
+  mpp_buffer_inc_ref(buffer);
+  static GQuark quark;
+  if (!quark)
+    quark = g_quark_from_static_string("ultar-mpp-buffer");
+  gst_mini_object_set_qdata(GST_MINI_OBJECT(mem), quark, buffer, release_mpp_buffer);
+  GstBuffer *out = gst_buffer_new();
+  gst_buffer_append_memory(out, mem);
+  gsize offsets[GST_VIDEO_MAX_PLANES] = {0, (gsize)self->hstride * self->vstride};
+  gint strides[GST_VIDEO_MAX_PLANES] = {(gint)self->hstride, (gint)self->hstride};
+  gst_buffer_add_video_meta_full(out, GST_VIDEO_FRAME_FLAG_NONE, GST_VIDEO_FORMAT_NV12, self->width,
+                                 self->height, 2, offsets, strides);
+  gst_buffer_replace(&codec->output_buffer, out);
+  gst_buffer_unref(out);
+  return gst_video_decoder_finish_frame(decoder, codec);
+}
+
 /* Copies one decoded NV12 picture into a GStreamer buffer of the frame it belongs to. */
 static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
   GstVideoDecoder *decoder = GST_VIDEO_DECODER(self);
@@ -162,6 +224,8 @@ static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
   if (!buffer || mpp_frame_get_discard(frame) || mpp_frame_get_errinfo(frame)) {
     return gst_video_decoder_drop_frame(decoder, codec);
   }
+  if (self->dmabuf)
+    return push_dmabuf(self, codec, buffer);
   GstFlowReturn ret = gst_video_decoder_allocate_output_frame(decoder, codec);
   if (ret != GST_FLOW_OK) {
     gst_video_decoder_release_frame(decoder, codec);

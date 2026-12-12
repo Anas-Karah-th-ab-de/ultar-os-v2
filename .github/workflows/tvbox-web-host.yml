@@ -137,7 +137,7 @@ jobs:
           so=$W/libgstultarmpp.so
           "$CROSS-gcc" -Wall -Wextra -O2 -mfpu=neon -shared -fPIC -o "$so" system/hal/ultar-hal-wpe/gst/ultarmppdec.c \
             -I"$W/mpp-root/usr/include" -L"$lib" -lrockchip_mpp \
-            $("$PKG_CONFIG" --cflags --libs gstreamer-video-1.0)
+            $("$PKG_CONFIG" --cflags --libs gstreamer-video-1.0 gstreamer-allocators-1.0)
           file "$so" | grep -q 'ELF 32-bit LSB.*ARM, EABI5'
           mkdir -p "$W/video/lib/gstreamer-1.0"
           cp -a "$lib"/librockchip_mpp.so* "$W/video/lib/"
