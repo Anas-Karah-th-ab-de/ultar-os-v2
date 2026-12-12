@@ -299,6 +299,16 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   (uid 833) lauscht, die Kopplungsseite zeigt QR-Code und Ziffern.
 - **Browser-Programm (12.12.2026):** Im kleinen Baum fehlte `/usr/bin/ultar-web`; jeder Start endete im
   Ausführungsschritt der Zelle (`launcher.ended app=browser how=setup value=127`). Jetzt im Baum.
+- **Voller Browser auf der Box (12.12.2026):** Abbild mit `WEB_BUNDLE` (WPE WebKit, Lauf 48926048957 von
+  `tvbox-web-host`). Drei Hürden, je auf der Box gefunden und behoben: (1) ohne Zellen erreicht eine App ihr
+  `HOME` nur über den Pfad – der Datenordner der Apps ist jetzt `0711` (vorher „Permission denied“ beim Start);
+  (2) `/etc/resolv.conf` fehlte und netd schrieb seine Datei `0600` – jetzt Verweis auf
+  `/run/ultar/net/resolv.conf` und `0644`; (3) `/dev/ashmem` war `0600` root, die Bilder der Seite kamen nie im
+  Fenster an – die Ramdisk setzt `0666` wie Android. Belegt (Bildschirmfoto über die USB-Tür, Stände 2 und 3 von
+  Hand auf der Box gesetzt): Kachel YouTube öffnet `https://www.youtube.com/tv`, die Seite von YouTube wird
+  gezeichnet; Engine-Protokoll „full engine started“, Gruppe 3003 an Browser, Engine und Netzprozess. Noch nicht
+  geprüft: Bedienung von YouTube mit der Fernbedienung, Videowiedergabe, Ton der Seite.
+- **Ramdisk:** wartet bis 30 s auf die Partitionen der eMMC (einmal nach 10 s noch keine: „userdata (p0)“).
 
 ## Offen
 
@@ -336,3 +346,5 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   schnellere Bildschirmtastatur; `main` (bis 6b4fbf3) eingemischt. Einzelheiten unter Prüfung, „Am Gerät“.
 - 12.12.2026 (Sitzung TV-1, am Gerät): Gruppe `AID_INET` für gewechselte Ids auf Android-Kerneln, Browser-Programm
   im kleinen Baum; Ablauf `tvbox-image` baut das Abbild auf GitHub, wenn der Bau-Rechner nicht erreichbar ist.
+  Danach voller Browser (WPE) im Abbild: Datenordner `0711` ohne Zellen, Namensauflösung, `/dev/ashmem` `0666`;
+  YouTube TV auf der Box gezeichnet.
