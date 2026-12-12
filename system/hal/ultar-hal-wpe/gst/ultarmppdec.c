@@ -22,6 +22,8 @@
 #include <gst/video/gstvideodecoder.h>
 #include <gst/allocators/gstdmabuf.h>
 
+#include <fcntl.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include <string.h>
@@ -64,6 +66,11 @@ struct _UltarMppDec {
   gboolean no_dmabuf;
   GstAllocator *dmabuf_allocator;
   gboolean said_eos;
+  /* /dev/ion when the library's picture memory is cached (see mpp_open), -1 otherwise */
+  int ion;
+  /* time spent reading pictures out, for the log */
+  gint64 read_us;
+  guint read_count;
 };
 
 G_DEFINE_TYPE(UltarMppDec, ultar_mpp_dec, GST_TYPE_VIDEO_DECODER)
@@ -76,6 +83,21 @@ static GstStaticPadTemplate sink_template = GST_STATIC_PAD_TEMPLATE(
 static GstStaticPadTemplate src_template = GST_STATIC_PAD_TEMPLATE(
     "src", GST_PAD_SRC, GST_PAD_ALWAYS, GST_STATIC_CAPS(GST_VIDEO_CAPS_MAKE("{ BGRx, NV12 }")));
 
+/* ION_IOC_SYNC of the 3.10 kernel (_IOWR('I', 7, struct ion_fd_data)): writes back and drops the
+ * cache lines of a buffer, so the processor sees what the video unit wrote. */
+#define UMD_ION_IOC_SYNC 0xc0084907u
+struct umd_ion_fd {
+  int handle;
+  int fd;
+};
+
+static gboolean sync_for_cpu(UltarMppDec *self, MppBuffer buffer) {
+  if (self->ion < 0)
+    return TRUE;
+  struct umd_ion_fd data = {0, mpp_buffer_get_fd(buffer)};
+  return ioctl(self->ion, UMD_ION_IOC_SYNC, &data) == 0;
+}
+
 static void mpp_close(UltarMppDec *self) {
   if (self->ctx) {
     mpp_destroy(self->ctx);
@@ -85,12 +107,28 @@ static void mpp_close(UltarMppDec *self) {
   self->width = self->height = self->hstride = self->vstride = 0;
   self->said_eos = FALSE;
   self->no_dmabuf = FALSE;
+  if (self->ion >= 0) {
+    close(self->ion);
+    self->ion = -1;
+  }
 }
 
 static gboolean mpp_open(UltarMppDec *self) {
+  /* The library's picture memory cached (patched MPP, tools/release/tvbox-mpp-patch.sh): reading a
+   * 720p picture from uncached memory held this thread at a full core on the box. Only where the
+   * cache can be synced before each read (/dev/ion); ULTAR_MPP_UNCACHED keeps it uncached. */
+  self->ion = -1;
+  if (!g_getenv("ULTAR_MPP_UNCACHED")) {
+    self->ion = open("/dev/ion", O_RDWR | O_CLOEXEC);
+    if (self->ion >= 0)
+      g_setenv("ULTAR_MPP_CACHED", "1", TRUE);
+    else
+      g_unsetenv("ULTAR_MPP_CACHED");
+  }
   if (mpp_create(&self->ctx, &self->mpi) != MPP_OK) {
     self->ctx = NULL;
     GST_INFO_OBJECT(self, "no video unit (mpp_create)");
+    mpp_close(self);
     return FALSE;
   }
   /* the input comes in whole access units (h264parse): no splitting inside the library */
@@ -140,7 +178,7 @@ static gboolean negotiate_output(UltarMppDec *self) {
    * processor imports them; WebKit's GL video sink does), in the caps of GStreamer 1.24
    * (DMA_DRM) and the older ones; then BGRx (the conversion here is cheaper than any after it);
    * NV12 in ordinary memory for a peer that wants that. */
-  if (!self->no_dmabuf && !g_getenv("ULTAR_MPP_NO_DMABUF")) {
+  if (!self->no_dmabuf && g_getenv("ULTAR_MPP_DMABUF")) {
     for (int drm = 0; drm <= 1; drm++) {
       GstVideoCodecState *out = gst_video_decoder_set_output_state(
           decoder, GST_VIDEO_FORMAT_NV12, self->width, self->height, self->input);
@@ -229,6 +267,17 @@ static GstFlowReturn push_dmabuf(UltarMppDec *self, GstVideoCodecFrame *codec, M
   return ret;
 }
 
+/* Every 120 pictures the mean time to read one out (cached or not) into the log. */
+static void note_read(UltarMppDec *self, gint64 started) {
+  self->read_us += g_get_monotonic_time() - started;
+  if (++self->read_count == 120) {
+    GST_INFO_OBJECT(self, "reading a picture out takes %" G_GINT64_FORMAT " us (%s memory)",
+                    self->read_us / 120, self->ion >= 0 ? "cached" : "uncached");
+    self->read_us = 0;
+    self->read_count = 0;
+  }
+}
+
 /* Copies one decoded NV12 picture into a GStreamer buffer of the frame it belongs to. */
 static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
   GstVideoDecoder *decoder = GST_VIDEO_DECODER(self);
@@ -255,6 +304,12 @@ static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
       gst_video_codec_state_unref(state);
     return gst_video_decoder_drop_frame(decoder, codec);
   }
+  if (!sync_for_cpu(self, buffer)) {
+    GST_WARNING_OBJECT(self, "cache sync failed, picture memory read uncached from now on");
+    close(self->ion);
+    self->ion = -1;
+  }
+  gint64 started = g_get_monotonic_time();
   const guint8 *src = mpp_buffer_get_ptr(buffer);
   if (self->format == GST_VIDEO_FORMAT_BGRx) {
     guint8 *dst = GST_VIDEO_FRAME_PLANE_DATA(&video, 0);
@@ -265,6 +320,7 @@ static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
     for (guint row = 0; row < h; row++)
       umd_nv12_row_bgrx(src + (gsize)row * self->hstride, src_uv + (gsize)(row / 2) * self->hstride,
                         dst + (gsize)row * stride, (int)w);
+    note_read(self, started);
     gst_video_frame_unmap(&video);
     gst_video_codec_state_unref(state);
     return gst_video_decoder_finish_frame(decoder, codec);
@@ -280,6 +336,7 @@ static GstFlowReturn push_picture(UltarMppDec *self, MppFrame frame) {
   const guint8 *src_uv = src + (gsize)self->hstride * self->vstride;
   for (guint row = 0; row < (h + 1) / 2; row++)
     memcpy(uv + (gsize)row * uvs, src_uv + (gsize)row * self->hstride, (w + 1) & ~1u);
+  note_read(self, started);
   gst_video_frame_unmap(&video);
   gst_video_codec_state_unref(state);
   return gst_video_decoder_finish_frame(decoder, codec);
@@ -389,6 +446,7 @@ static void ultar_mpp_dec_class_init(UltarMppDecClass *klass) {
 }
 
 static void ultar_mpp_dec_init(UltarMppDec *self) {
+  self->ion = -1;
   gst_video_decoder_set_packetized(GST_VIDEO_DECODER(self), TRUE);
   gst_video_decoder_set_needs_format(GST_VIDEO_DECODER(self), TRUE);
 }
