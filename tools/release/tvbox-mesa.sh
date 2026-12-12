@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mesa with only the lima driver (Mali-400) for the TV box, cross-built on an Ubuntu 24.04 host in about a
+# Mesa with the lima driver (Mali-400) and softpipe (the CPU path of WebKit still needs an EGL display) for the TV box, cross-built on an Ubuntu 24.04 host in about a
 # minute – faster than the whole Buildroot runtime (tvbox-web) when the driver is being worked on. It runs on the
 # box with the bundle's C library over Ultar's own driver (system/hal/ultar-hal-mali, docs/integration/mali-utgard.md).
 #
@@ -28,7 +28,7 @@ cpu = 'cortex-a7'
 endian = 'little'
 X
 PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig meson setup build --cross-file cross.txt \
-  --prefix=/usr --libdir=lib -Dbuildtype=release -Dgallium-drivers=lima -Dvulkan-drivers= -Dplatforms= -Degl=enabled \
+  --prefix=/usr --libdir=lib -Dbuildtype=release -Dgallium-drivers=lima,softpipe -Dvulkan-drivers= -Dplatforms= -Degl=enabled \
   -Dgbm=enabled -Dglx=disabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true -Dllvm=disabled -Dshared-llvm=disabled \
   -Dzstd=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled -Dxmlconfig=disabled -Dexpat=disabled \
   -Dtools= -Dbuild-tests=false -Dgallium-va=disabled -Dgallium-vdpau=disabled -Dgallium-extra-hud=false \
