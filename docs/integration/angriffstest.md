@@ -1,6 +1,6 @@
 # Angriffstest und Vergleich mit Ubuntu – `tools/angriffstest`
 
-Stand: 12.12.2026 · geprüft gegen `main` d81daf1d (Zweig `claude/project-thread-gqbaia`) · Beleg: QEMU (Ubuntu-Seite lokal unter TCG am 12.12.2026 gemessen; Ultar-Seite und beide zusammen erst im Workflow `vergleich.yml` des Pull Requests)
+Stand: 12.12.2026 · geprüft gegen `main` fac2087d (Zweig `claude/project-thread-gqbaia`, AT-2) · Beleg: QEMU (Ubuntu-Seite mit App-Angriff lokal unter TCG am 12.12.2026 gemessen; Ultars App-Seite lokal unter TCG mit `launcher-e2e.sh`; die Netzseite von Ultar und beide zusammen erst im Workflow `vergleich.yml`)
 
 ## Zweck
 
@@ -8,7 +8,9 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
 
 1. **Gleicher Angriff, gemessen.** Dieselbe Angriffsliste läuft gegen die installierte Ultar-Platte aus dem
    Quelltext und gegen das unveränderte Ubuntu-26.04-Server-Cloud-Abbild; das Ergebnis steht als Tabelle auf der
-   Webseite (`/why/#vergleich`), mit Datum und Lauf-Nummer.
+   Webseite (`/why/#vergleich`), mit Datum und Lauf-Nummer. Dazu **dasselbe angreifende Programm** auf beiden:
+   unter Ubuntu als gewöhnliches Programm der Person, unter Ultar als Store-App in ihrer Zelle
+   (`/why/#app-angriff`).
 2. **Angriffe durch andere, erlaubt.** Ein fertiger Prompt erlaubt Menschen und KI-Agenten (Claude und andere),
    Ultar in einer eigenen Testinstanz anzugreifen, mit festen Grenzen, Berichtsform und Meldeweg
    (`/security/test/`, `/.well-known/security.txt`).
@@ -19,7 +21,9 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
 |---|---|
 | Start einer Seite, Netz, Angriffe, Ergebnis je System (`ultar`, `ubuntu`); Modus `instanz` = nur starten und warten | `tools/angriffstest/vergleich.sh` |
 | Zusätzliche Proben des Angreifers (UDP-Dienste, ICMP „unerreichbar“, erste Zeile offener Ports, ARP danach), Auslesen der Ubuntu-Messung, Tabelle beider Seiten | `tools/angriffstest/vergleich.py` |
-| Ubuntus eigene Sicht (lauschende Sockel, Prozesse und ihre Benutzer ohne Kern-Fäden und ohne cloud-init, Setuid-Dateien, Seccomp eines Nutzerprogramms, nftables/ufw), als cloud-init-`runcmd`, liest nur | `tools/angriffstest/ubuntu-innen.py` |
+| Ubuntus eigene Sicht (lauschende Sockel, Prozesse und ihre Benutzer ohne Kern-Fäden und ohne cloud-init, Setuid-Dateien, Seccomp eines Nutzerprogramms, nftables/ufw), als cloud-init-`runcmd`, liest nur; danach der App-Angriff als Benutzer `ubuntu` (Programm aus `~/Downloads`, Opfer: ein anderes Programm der Person mit Daten in `~/.local/share/anderes-programm`, Dokument `~/secret`, Autostart `~/.config/autostart`, Dienst: sshd auf 127.0.0.1:22, Steuer-Sockel `/run/systemd/private` und `/run/udev/control`) | `tools/angriffstest/ubuntu-innen.py` |
+| Das angreifende Programm (`ultar-launcher-testapp attack`, statisch): Daten, Umgebung, Speicher und Ende eines anderen Programms, sichtbare Prozesse (ohne sich, seine Vorfahren und Linux-Kern-Fäden), Dateien und Autostart der Person, Dienst auf dem Loopback, root, Namensraum, Einhängen, Systemdateien, Steuer-Sockel, 64 Prozesse | `system/core/ultar-launcher/tests/helpers/attack.rs` |
+| Ultars Seite des App-Angriffs: `launchtest` installiert es als Store-App (`store.evil`, Grenzen `pids = 16`, `memory_mb = 64`) mit derselben Liste; Netz-Namensräume sind wie ab Werk Pflicht | `system/core/ultar-launcher/examples/launchtest/checks.rs`, `tools/kern-test/launcher-e2e.sh` |
 | Netzangriffe, die auch der Kern-Test nutzt (Scan aller 65535 TCP-Ports mit RST-Zählung und Ping, kaputte Rahmen, ARP-/SYN-Flut) | `tools/kern-test/angriff.py` |
 | Workflow: Ubuntu, dann Ultar (Platte mit `make-vmware.sh`, `CHECK=0`), Tabelle in die Zusammenfassung, Artefakt `vergleich` (90 Tage) | `.github/workflows/vergleich.yml` |
 | Prompt für Agenten (englisch, Version 1) | `tools/angriffstest/prompt.md` |
@@ -35,7 +39,8 @@ Ausgabe ist fest (`release-20261129`, `UBUNTU_RELEASE=` ändert sie).
 Ablauf je Seite: Adresse abwarten → Ubuntu: Messung abwarten (`VERGLEICH-INNEN-END` auf der seriellen Konsole),
 Ultar: 120 s (KVM) bzw. 480 s (TCG) für Dienste und Sperrbildschirm → `scan` → `udp` → `banner` der offenen Ports →
 15 000 kaputte Rahmen → 10 000 ARP → je 5000 SYN auf 22 und 47810 → ARP-Antwort und zweiter Scan → Kernstopp in der
-seriellen Ausgabe? Ergebnis `out/vergleich/<system>.json`, Urteil `VERGLEICH <system>: GEMESSEN`.
+seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `launcher-e2e.sh` nach dem Netzteil,
+`APP=0` schaltet ihn ab) → Ergebnis `out/vergleich/<system>.json` mit `app`, Urteil `VERGLEICH <system>: GEMESSEN`.
 
 ## Verhalten und Grenzen
 
@@ -49,6 +54,12 @@ seriellen Ausgabe? Ergebnis `out/vergleich/<system>.json`, Urteil `VERGLEICH <sy
   „Brandmauer ab Werk“ auf `/why/` stammen aus den vorhandenen Belegen (`init-e2e.sh` mit `/proc/ultar/rechte`,
   `filtertest`, Brandmauer-Datei; Setuid: der Kern beachtet das Bit beim `execve` nicht, `kernel/ultar-kern/src/perm.rs`)
   und tragen deren Belegstufe.
+- App-Angriff, offen benannt: Ubuntu-Seite = gewöhnliches Programm der Person (wie ein heruntergeladenes Programm
+  oder `.deb`); Snap und Flatpak schränkt Ubuntu anders ein, nicht gemessen. Der Standardbenutzer des Cloud-Abbilds
+  hat `sudo` ohne Kennwort – das Programm nutzt es nicht (`become_root` = `setuid(0)`), weil ein Desktop nach dem
+  Kennwort fragt. Ultar-Seite = Ultar-Kern im Prüfabbild mit den ausgelieferten Launcher-, Bus- und
+  Protokolldiensten, nicht die installierte Platte des Netzteils. Ubuntus Yama (`ptrace_scope=1`) wehrt das Lesen
+  fremden Speichers ab; die Tabelle zeigt das.
 - Wie viele ICMP-„unerreichbar“ zurückkommen, begrenzt Linux selbst (etwa eine je Sekunde mit Vorrat); die Tabelle
   zeigt die Zahl, entscheidend ist, ob überhaupt eine kommt. Die RST-Zahl hängt von der Geschwindigkeit ab.
 - Netzangriffe zeigen, was ein Angreifer von außen sieht – nicht Lücken in den Diensten selbst; dafür ist der
@@ -67,6 +78,15 @@ seriellen Ausgabe? Ergebnis `out/vergleich/<system>.json`, Urteil `VERGLEICH <sy
   23 Prozesse, davon 16 als root, 15 Setuid-Programme, Seccomp 0 für Nutzerprogramme, ufw aus, 0 nftables-Regeln,
   Kern 7.0.0-44 (17 MB) mit 161 MB Modulen. `VERGLEICH ubuntu: GEMESSEN`.
 - Ultar-Seite: nicht lokal gelaufen (Platte ~35 min Bau); belegt erst der Workflow des Pull Requests.
+- App-Angriff, Ubuntu lokal (TCG, 12.12.2026, AT-2): gelungen 8 von 16 – Daten, Umgebung und Ende eines anderen
+  Programms, 132 Prozesse sichtbar (noch mit Kern-Fäden gezählt; seitdem ohne), Dateien der Person, Autostart,
+  sshd auf 127.0.0.1:22, 64 von 64 Prozessen; abgewehrt: Speicher (Yama), root, Namensraum, Einhängen,
+  Systemdateien, beide Steuer-Sockel (`0700`/`0600` root).
+- App-Angriff, Ultar lokal (`launcher-e2e.sh`, TCG, 12.12.2026): zuerst `network ESCAPED` – Ursache im Kern, nicht in
+  der Zelle: ein blockierendes `connect` aus der Zelle bekam `ECONNREFUSED`, aber `connect_timeout` auch zu dem
+  geschlossenen Port 1 „Ok“, weil `poll` ein abgelehntes nicht-blockierendes `connect` nur als `POLLOUT` meldete.
+  Nach dem Fix (`socket::error_hangup`, `docs/integration/kernel-tcp.md`) `LAUNCHER: ALLES OK`, alle 17 Angriffe
+  abgewehrt (13 Prozesse bei `pids = 16`), `ZELL-NETZ: ALLES OK` mit der neuen Prüfung.
 - Webseite: `sitegen.py` baut 31 Seiten × 3 Sprachen; Playwright bei 360 und 390 px (mobil, `ar-SA`) für
   `/security/test/`, `/why/` (mit Probe-`vergleich.json`), `/security/` und die Startseite in drei Sprachen: kein
   seitliches Rollen.
@@ -80,3 +100,5 @@ OFFEN-PLAN 7.22, B30.
 
 - 12.12.2026: angelegt (AT-1): Vergleichsskript, Workflow, Prompt, Seite `/security/test/`, `security.txt`,
   Hinweise auf der Webseite und in `llms.txt`.
+- 12.12.2026 (AT-2): dasselbe angreifende Programm auf beiden Seiten, Abschnitt `/why/#app-angriff`; dabei der
+  `poll`-Fehler des Kerns gefunden und behoben; `launchtest` nimmt fehlende Netz-Namensräume nicht mehr hin.

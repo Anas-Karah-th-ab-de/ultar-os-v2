@@ -4,7 +4,8 @@ name: Same attack, Ultar and Ubuntu
 # the Ubuntu 26.04 server cloud image as Canonical publishes it, then the installed Ultar OS disk of this tree, one
 # after the other on the same virtual network card, each attacked with the same list from a Linux network namespace
 # (TCP scan of every port, UDP service requests, ping, 15 000 broken frames, ARP and SYN floods; afterwards: does it
-# live, what is open). The table goes into the run's summary and the artifact `vergleich` (vergleich.json is what
+# live, what is open). Then the same attacking program on both: on Ubuntu an ordinary program of the person, on Ultar
+# a store app in its cell (tools/kern-test/launcher-e2e.sh). The table goes into the run's summary and the artifact `vergleich` (vergleich.json is what
 # the website's /why/ shows, with this run's number). It measures and does not gate: it is not part of "CI result"
 # (the kernel job's ANGRIFF test gates Ultar's firewall); it fails only when a side could not be measured or when
 # Ultar's kernel stopped under the attacks.
@@ -18,6 +19,9 @@ on:
     paths:
       - "tools/angriffstest/**"
       - ".github/workflows/vergleich.yml"
+      # the attacking program of the app comparison and the launcher test that runs it on Ultar
+      - "system/core/ultar-launcher/tests/helpers/**"
+      - "system/core/ultar-launcher/examples/launchtest/**"
 
 permissions:
   contents: read
@@ -30,8 +34,9 @@ jobs:
   vergleich:
     name: Same attacks against Ultar OS and Ubuntu 26.04
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
-    # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10
-    timeout-minutes: 120
+    # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10, the
+    # launcher test on the Ultar kernel takes ~15 more
+    timeout-minutes: 150
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
@@ -54,7 +59,7 @@ jobs:
           mkdir -p out/tmp
       - name: Ubuntu 26.04 (server cloud image, unchanged)
         run: |
-          bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
+          PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
           grep -q "^VERGLEICH ubuntu: GEMESSEN" out/vergleich-ubuntu.log
       - name: Ultar OS (the installed disk of this tree)
         if: always()
