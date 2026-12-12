@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-11 · checked against `main` 871a2c57e (branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
+Status: 2026-12-12 · checked against `main` fac2087 (db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
 
 ## Purpose
 
@@ -91,6 +91,14 @@ and `test-authenticode.sh` skips its two token checks with a `skip` line (it sti
 `openssl` in front that answers as that one does). Signing with a token through a PKCS#11 *provider* is not built
 (OFFEN-PLAN P3.1); the release server runs OpenSSL 3.
 
+**db in a key service, without OpenSSL** (2026-12-12, `delivery.md`): `tools/ultar-sb-sign` computes the PE/COFF
+Authenticode digest, builds the PKCS#7 `SignedData` and the X.509 certificate itself and gets only the RSA signature
+of a digest from a signer (`ext:sb-db` → `kms-signer.sh` → AWS KMS, RSA 2048, `RSASSA_PKCS1_V1_5_SHA_256`); it
+checks that signature against the certificate's key before it writes the image. `authenticode.sh` uses it when
+`SB_DB_KEY` is `ext:<name>` (`ULTAR_SB_SIGN`); the certificate is self-signed by the same KMS key (`ultar-sb-sign
+cert`, `kms-ceremony.sh files`) and enrolled like any db (`sb.sh auth`). This is how the GitHub delivery signs; a
+token through OpenSSL stays possible on a computer with OpenSSL 3. PK and KEK stay offline.
+
 **Enrolling the keys on a device** (owner, physical access; not done on a device yet):
 
 1. Offline: `sb.sh auth <keys> <out>` – `db.auth`, `KEK.auth`, `PK.auth` (signed updates: db by KEK, KEK and PK by
@@ -174,6 +182,7 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 | `secureboot.sh`, release chain part (QEMU TCG, OVMF 4M Secure Boot, the test db of `test-authenticode.sh` enrolled) | 2026-12-08: `SECUREBOOT: ALLES OK (45 checks)` with the kernel built – the 38 below plus 7: the RELEASE loader as the release chain signed it (taken from the medium) starts under Secure Boot and refuses the development-signed kernel itself (`unknown-root`, no laboratory line, nothing started); the release loader unsigned and signed with a db that is not enrolled are refused by the firmware; the signed medium starts its kernel (`Ultar-Kern` on the serial line); the medium as built (no Authenticode) is refused; the signed medium under the laboratory db (its db not enrolled) is refused. |
 | `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, swtpm 0.7.3, **8 cores**: `SMP=8`) | 2026-12-11 (branch `claude/project-thread-masay7`, HW-5): `SECUREBOOT: ALLES OK (45 checks)` with two lines `note  a1/a2: firmware reset before the boot option (MemoryTypeInformation), started again`. The device report HW-8d7b36cb (C1/C15: KVM, `SMP=8`) had 3 TPM checks fail with an empty serial log. Cause, reproduced here under TCG with `SMP=8` and read from the swtpm command log: with a TPM and 8 processors a start needs 154 pages of ACPI NVS memory, more than the 128 of OVMF's first `MemoryTypeInformation`; on the second start of a variable store OVMF enlarges the variable (193) and resets the machine before it loads the boot option (the last TPM command is `TPM2_Shutdown`, after the separators of PCR 0-6). QEMU runs with `-no-reboot` and ended. A real machine passes through that reset; `secureboot.py` now starts again (with the swtpm, which ends with QEMU) when QEMU ended by itself without a line of output. With 2 cores (CI) the reset does not happen. |
 | `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-08 (branch `offen/p3-systemfloor`): `SECUREBOOT: ALLES OK (38 checks)` in 150 s with the release kernel built (the laboratory kernel built by the script, incremental) – the TPM part now checks four `EV_IPL` events in PCR 9 in the order slot entry, verity root (of a slot record written into the test disk), kernel, load options; text events' digest = SHA-256 of their event data; options carry `ultar.floor=7` and no time stamp; PCR 9 = the four replayed from 0; the same disk with floor 0 and floor 5 in the variable store: only the options event differs and PCR 9 differs; plus 3 checks of the system floor (`verity-start.md`). Earlier the same day: `SECUREBOOT: ALLES OK (29 checks)` in 87 s with the kernel built – as below, plus 1 rollback check (line without a TPM) and 10 checks of the TPM anchor and the rescue floor (swtpm state kept across starts; `boot-ab.md`). 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
+| `test-authenticode.sh` with `ultar-sb-sign` (Linux, 2026-12-12, branch `claude/project-thread-jorqdj`, synthetic PE images) | `AUTHENTICODE-TEST: ALLES OK (29 checks)`: in addition `ultar-sb-sign` with the stand-in signer (`ext:sb-db`) gives the same Authenticode digest as `sbsign` for the same image and key, `sbverify` accepts it, and the test writes `medium-signed-ext.img`, which `secureboot.py` starts under Secure Boot (part 7; first run in CI with the pull request). |
 
 ## Open
 
@@ -181,6 +190,8 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 * OFFEN-PLAN P3.4
 
 ## History
+
+* 2026-12-12: db in a key service (AWS KMS) through `ultar-sb-sign` (own Authenticode, no OpenSSL engine or provider needed); medium `medium-signed-ext.img` in the Secure Boot test.
 
 * 2026-12-11: fail-closed TPM measurement (B-09): with a TPM an image whose measurement failed is not started (slots and `RESCUE.EFI`), `EFI_VOLUME_FULL` goes on with a line, a protocol without TPM present counts as no TPM; test program `tpm-fault` and the part `tpm_fault` of `secureboot.py`.
 * 2026-12-08: release chain with Authenticode (B-07): db key on the release server (encrypted or token), PK/KEK offline; `sign-verity.sh` signs update kernel, medium kernel, release loader, `RESCUE.EFI` and `ultar-kernel` before the trailer; release loader and medium tested under Secure Boot; keys with passphrase, laboratory keys marked, enrolment guide (B-11).

@@ -10,6 +10,10 @@ A finished build reaches the Ultar Store and the update channels through the com
 The portal checks and asks an administrator; the release server signs and publishes. Nothing is built on the
 release server.
 
+Since 2026-12-12 a delivery path without the release server is built: GitHub Actions signs with keys in AWS KMS,
+the result is a release in a private repo, and the portal only streams it (`delivery.md`). This upload path stays
+until the owner switches over (OFFEN-PLAN 2.21, B31) and is then switched off.
+
 ## Structure
 
 ### Who does what

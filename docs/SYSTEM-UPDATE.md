@@ -86,6 +86,9 @@ package or a driver index can never be taken for an update). Key id: first 8 byt
   burned-in serial of the running image are dropped (not earlier, so that a fall-back to an older image still
   finds its way through the chain). Only if none can be dropped is a further rotation refused.
 * Rotations travel inside bundles (§2.4), so they need no server support and work offline.
+* Release side: `publish-update.sh` puts every `update-rotation-*.uuk` of `ULTAR_UPDATE_ROTATIONS` into the bundle
+  (`--rotation`); the GitHub delivery does so for the move of the update key into AWS KMS
+  (`tools/release/kms-ceremony.sh rotation`, `docs/integration/delivery.md`).
 
 ### 2.4 Bundle `.uup` (download file and USB file are the same)
 

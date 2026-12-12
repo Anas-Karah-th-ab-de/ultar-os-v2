@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-10 · checked against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -13,6 +13,11 @@ store's layout, system updates and the scripts.
 (Beelink .18, server .8, server1 .12, PC WSL). The VPS (ultar.code-craft.tech) only signs the finished files
 (`ultar-signd`) and hosts them (website, downloads, store). Flow: build on a builder → hand the files in →
 sign there → publish.
+
+**Since 2026-12-12 (LF-1) a second way is built:** build and sign in GitHub Actions with the online keys in AWS KMS,
+one GitHub release per delivery in a private release repo, the portal streams it to devices – nothing is signed or
+stored on the VPS (`docs/integration/delivery.md`). It replaces the release server's signing and hosting once the
+owner has switched over (OFFEN-PLAN 2.21, B31); until then this document describes what runs.
 
 ## Structure
 
@@ -50,6 +55,8 @@ Flash (`tools/ultar-flash/Update.cs`, 0.6.0) has its own version, so `release.ym
   `INSTALLER_IMG` refuses a laboratory loader. **For now the root is the update key itself**, which also signs
   directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
   valid start images (SECURITY-AUDIT B-01 open).
+* In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
+  are in AWS KMS and the roots stay offline (`delivery.md`, "Keys"; ceremony `tools/release/kms-ceremony.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
@@ -93,6 +100,9 @@ SECURITY-AUDIT B-01 is closed only when the owner has done steps 1–4 and the u
 `tools/release/sign-chain-staging.sh` (CI job `sign-chain-staging`, PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
 SECURITY-AUDIT B-12) runs the release server's real scripts in a scratch tree against keys made for the run and
 thrown away at its end; no secret of the release server is involved.
+
+With `CHAIN=delivery` the same script runs the GitHub delivery instead (`deliver.sh update`/`os` with the KMS signer
+against stand-ins, `delivery.md`, "Verification"); the CI job runs both.
 
 * **Keys:** the ceremony above with `uverity-mk kern-keygen`/`kern-cert` (offline root, subkey and certificate per
   role, versions `N..N+3`), the update key by `publish-update.sh keygen`, the signing service's keys by

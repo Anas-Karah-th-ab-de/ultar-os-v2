@@ -143,5 +143,15 @@ So that no key is lost with the server, every key is also kept **sealed** in the
 ## 7. Not done
 
 * Signing system **update manifests** (`UUM1`, domain `ultar-update-v1`) is not part of this
-  service yet; the update key stays with `uupdate-sign` until it is added (one more operation).
-* No hardware security module; no second person needed to sign.
+  service yet; on the release server the update key stays with `uupdate-sign` until it is added.
+* On the release server: no hardware security module; no second person needed to sign.
+
+## 8. Keys in a key service (GitHub delivery, built 2026-12-12)
+
+`ultar-signd` and every signing tool also accept a key named `ext:<name>`: the program in `ULTAR_SIGNER` signs
+(`public`, `sign`, `sign-digest`; crate `system/core/ultar-signer`), and each signature is checked against the
+public key before use. With the socket argument `ext:` `ultar-signd` answers its operations locally through that
+program instead of a socket. The GitHub delivery uses this with AWS KMS (`tools/release/kms-signer.sh`): the keys
+are never exportable (HSM), only a job in the protected environment `ultar-release` may use them, and the owner
+approves every run – which answers the two points above and puts the update key into the same protection as the
+others. Details and the ceremony: `docs/integration/delivery.md`.
