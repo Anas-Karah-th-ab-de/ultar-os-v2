@@ -65,6 +65,6 @@ fi
 systemctl reload nginx
 echo "$B" >/opt/ultar/last-delivery-backup
 # quick check: the portal answers (503 = not configured yet, 404 = no store release yet)
-code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ultar.code-craft.tech' http://127.0.0.1:8090/store/v1/catalog.toml || true)
-echo "DELIVERY: portal /store/v1/catalog.toml -> HTTP $code"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ultar.code-craft.tech' http://127.0.0.1:8090/store/v1/ultar-catalog.toml || true)
+echo "DELIVERY: portal /store/v1/ultar-catalog.toml -> HTTP $code"
 echo "DELIVERY: OK"
