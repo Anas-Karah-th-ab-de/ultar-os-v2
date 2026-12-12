@@ -50,7 +50,7 @@ keys)
     fi
     spec=ECC_NIST_EDWARDS25519; [ "$n" = sb-db ] && spec=RSA_2048
     id=$(aws kms create-key --region "$REGION" --key-spec "$spec" --key-usage SIGN_VERIFY \
-      --description "Ultar OS delivery key $n" --tags TagKey=ultar-delivery,TagValue="$n" \
+      --description "Ultar OS delivery key $n" \
       --output text --query KeyMetadata.KeyId) || fail "create-key $n"
     aws kms create-alias --region "$REGION" --alias-name "alias/ultar-$n" --target-key-id "$id" || fail "create-alias $n"
     echo "KMS-CEREMONY: alias/ultar-$n = $id ($spec)"
