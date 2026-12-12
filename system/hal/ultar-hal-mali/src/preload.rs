@@ -40,6 +40,37 @@ fn remove(fd: c_int) -> Option<Node> {
     nodes().lock().ok()?.remove(&fd)
 }
 
+/// libdrm's own definition of a symbol: libdrm may have come with a library opened later
+/// with `dlopen` (local scope), where `RTLD_NEXT` does not look.
+fn libdrm_symbol(name: &std::ffi::CStr) -> usize {
+    // SAFETY: looking up a symbol of libdrm, loaded if it is not there yet.
+    unsafe {
+        let next = libc::dlsym(libc::RTLD_NEXT, name.as_ptr());
+        if !next.is_null() {
+            return next as usize;
+        }
+        let mut h = libc::dlopen(c"libdrm.so.2".as_ptr(), libc::RTLD_NOW | libc::RTLD_NOLOAD);
+        if h.is_null() {
+            h = libc::dlopen(c"libdrm.so.2".as_ptr(), libc::RTLD_NOW);
+        }
+        if h.is_null() {
+            return 0;
+        }
+        libc::dlsym(h, name.as_ptr()) as usize
+    }
+}
+
+macro_rules! drm_real {
+    ($name:literal, $ty:ty) => {{
+        let p = libdrm_symbol(unsafe {
+            std::ffi::CStr::from_bytes_with_nul_unchecked(concat!($name, "\0").as_bytes())
+        });
+        assert!(p != 0, concat!("ultar-hal-mali: no ", $name));
+        // SAFETY: the symbol has this C signature.
+        unsafe { std::mem::transmute::<usize, $ty>(p) }
+    }};
+}
+
 macro_rules! real {
     ($name:literal, $ty:ty) => {{
         static F: OnceLock<usize> = OnceLock::new();
@@ -504,7 +535,7 @@ pub unsafe extern "C" fn drmFreeDevice(device: *mut *mut DrmDevice) {
         *device = std::ptr::null_mut();
         return;
     }
-    real!("drmFreeDevice", unsafe extern "C" fn(*mut *mut DrmDevice))(device)
+    drm_real!("drmFreeDevice", unsafe extern "C" fn(*mut *mut DrmDevice))(device)
 }
 
 /// # Safety
@@ -514,7 +545,7 @@ pub unsafe extern "C" fn drmGetNodeTypeFromFd(fd: c_int) -> c_int {
     if node(fd).is_some() {
         return DRM_NODE_RENDER as c_int;
     }
-    real!("drmGetNodeTypeFromFd", unsafe extern "C" fn(c_int) -> c_int)(fd)
+    drm_real!("drmGetNodeTypeFromFd", unsafe extern "C" fn(c_int) -> c_int)(fd)
 }
 
 /// # Safety
