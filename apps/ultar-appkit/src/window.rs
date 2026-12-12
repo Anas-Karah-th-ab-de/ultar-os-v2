@@ -309,76 +309,11 @@ impl Cx<'_> {
                 let id = self.ui.add(parent, field)?;
                 self.built.targets.insert(id, Target::Search);
             }
-            "filter" => {
-                let field = u.fields.first().cloned().unwrap_or_default();
-                let choices = self
-                    .app
-                    .plan
-                    .table(&table)
-                    .and_then(|t| t.field(&field))
-                    .map_or_else(Vec::new, |f| f.choices.clone());
-                let now = self.app.filter.get(&table).cloned();
-                let bar = self.row(parent)?;
-                self.button(
-                    bar,
-                    Label::key("appkit.run.all"),
-                    Act::Filter {
-                        part: n,
-                        choice: None,
-                    },
-                    now.is_none(),
-                )?;
-                for c in choices {
-                    let on = now.as_deref() == Some(c.as_str());
-                    self.button(
-                        bar,
-                        Label::data(&c),
-                        Act::Filter {
-                            part: n,
-                            choice: Some(c.clone()),
-                        },
-                        on,
-                    )?;
-                }
-            }
-            "tiles" => {
-                let bar = self.row(parent)?;
-                for (part, value) in self.app.tiles(u) {
-                    let tile = self
-                        .ui
-                        .add(bar, Card::padded().flex(Flex::column().gap(Space::S4)))?;
-                    self.ui.add(tile, Text::new(Label::data(&value)))?;
-                    let what = Text::new(Label::key(format!("appkit.run.fn.{part}")))
-                        .color(ColorRole::TextMuted);
-                    self.ui.add(tile, what)?;
-                }
-            }
-            "chart" => {
-                for (group, value) in self.app.chart(u).iter().take(12) {
-                    let top = self.app.chart(u).first().map_or(1.0, |b| b.1.max(1.0));
-                    let line = format!("{group}: {}", crate::data::plain(*value));
-                    self.ui.add(parent, Text::new(Label::data(&line)))?;
-                    #[allow(clippy::cast_possible_truncation)]
-                    let share = (value / top).clamp(0.0, 1.0) as f32;
-                    self.ui
-                        .add(parent, Progress::new(Label::data(group)).value(share))?;
-                }
-            }
+            "filter" => self.filter(parent, n, u)?,
+            "tiles" => self.tiles(parent, u)?,
+            "chart" => self.chart(parent, u)?,
             "calendar" => self.calendar(parent, n, u)?,
-            "scan" => {
-                let bar = self.row(parent)?;
-                let field = TextField::new(Label::key("appkit.run.code"))
-                    .text(&self.app.code)
-                    .labelled();
-                let id = self.ui.add(bar, field)?;
-                self.built.targets.insert(id, Target::Code);
-                let code_field = u.params.get("field").cloned().unwrap_or_default();
-                let act = Act::FindCode {
-                    table,
-                    field: code_field,
-                };
-                self.button(bar, Label::key("appkit.run.find"), act, false)?;
-            }
+            "scan" => self.scan(parent, u)?,
             "note" => {
                 let text = u.params.get("text").cloned().unwrap_or_default();
                 self.ui.add(
@@ -386,42 +321,11 @@ impl Cx<'_> {
                     Text::new(Label::data(&text)).color(ColorRole::TextMuted),
                 )?;
             }
-            "stock_in" | "stock_out" => {
-                let bar = self.row(parent)?;
-                if self.built.node(&Target::Amount).is_none() {
-                    let field = TextField::new(Label::key("appkit.run.amount"))
-                        .text(&self.app.amount)
-                        .labelled();
-                    let id = self.ui.add(bar, field)?;
-                    self.built.targets.insert(id, Target::Amount);
-                }
-                let (key, act) = if u.part == "stock_in" {
-                    ("appkit.run.in", Act::In(table))
-                } else {
-                    ("appkit.run.out", Act::Out(table))
-                };
-                let label = u
-                    .params
-                    .get("label")
-                    .map_or_else(|| Label::key(key), |l| Label::data(l));
-                self.button(bar, label, act, false)?;
-            }
-            "delete_row" => {
-                let sure = self.app.sure.as_deref() == Some(table.as_str());
-                let key = if sure {
-                    "appkit.run.delete_sure"
-                } else {
-                    "appkit.run.delete"
-                };
-                self.button(parent, Label::key(key), Act::Delete(table), false)?;
-            }
+            "stock_in" | "stock_out" => self.stock(parent, u)?,
+            "delete_row" => self.delete(parent, table)?,
             "export_sheet" => {
-                self.button(
-                    parent,
-                    Label::key("appkit.run.export"),
-                    Act::Export(table),
-                    false,
-                )?;
+                let export = Label::key("appkit.run.export");
+                self.button(parent, export, Act::Export(table), false)?;
             }
             "import_sheet" => {
                 let hint =
@@ -429,26 +333,137 @@ impl Cx<'_> {
                 self.ui.add(parent, hint)?;
             }
             "count" | "sum" | "average" | "low_stock" | "stock_value" => {
-                let shown_in_tiles = self.app.parts().iter().any(|p| {
-                    p.part == "tiles"
-                        && p.params.get("show").is_some_and(|s| {
-                            u.params
-                                .get("id")
-                                .is_some_and(|id| s.split(',').any(|x| x.trim() == id))
-                        })
-                });
-                if !shown_in_tiles {
-                    if let Some(value) = self.app.result(u) {
-                        let line = Label::key_with(
-                            format!("appkit.run.fn.{}.line", u.part),
-                            &[("value", &value)],
-                        );
-                        self.ui.add(parent, Text::new(line))?;
-                    }
-                }
+                self.function(parent, u)?;
             }
             // next_number works when a row is kept
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// Delete asks for a second press: the button says so.
+    fn delete(&mut self, parent: NodeId, table: String) -> Result<(), UiError> {
+        let sure = self.app.sure.as_deref() == Some(table.as_str());
+        let key = if sure {
+            "appkit.run.delete_sure"
+        } else {
+            "appkit.run.delete"
+        };
+        self.button(parent, Label::key(key), Act::Delete(table), false)?;
+        Ok(())
+    }
+
+    fn filter(&mut self, parent: NodeId, n: usize, u: &Use) -> Result<(), UiError> {
+        let field = u.fields.first().cloned().unwrap_or_default();
+        let choices = self
+            .app
+            .plan
+            .table(&u.table)
+            .and_then(|t| t.field(&field))
+            .map_or_else(Vec::new, |f| f.choices.clone());
+        let now = self.app.filter.get(&u.table).cloned();
+        let bar = self.row(parent)?;
+        let all = Act::Filter {
+            part: n,
+            choice: None,
+        };
+        self.button(bar, Label::key("appkit.run.all"), all, now.is_none())?;
+        for c in choices {
+            let on = now.as_deref() == Some(c.as_str());
+            let act = Act::Filter {
+                part: n,
+                choice: Some(c.clone()),
+            };
+            self.button(bar, Label::data(&c), act, on)?;
+        }
+        Ok(())
+    }
+
+    fn tiles(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
+        let bar = self.row(parent)?;
+        for (part, value) in self.app.tiles(u) {
+            let tile = self
+                .ui
+                .add(bar, Card::padded().flex(Flex::column().gap(Space::S4)))?;
+            self.ui.add(tile, Text::new(Label::data(&value)))?;
+            let what =
+                Text::new(Label::key(format!("appkit.run.fn.{part}"))).color(ColorRole::TextMuted);
+            self.ui.add(tile, what)?;
+        }
+        Ok(())
+    }
+
+    fn chart(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
+        let bars = self.app.chart(u);
+        let top = bars.first().map_or(1.0, |b| b.1.max(1.0));
+        for (group, value) in &bars {
+            let line = format!("{group}: {}", crate::data::plain(*value));
+            self.ui.add(parent, Text::new(Label::data(&line)))?;
+            #[allow(clippy::cast_possible_truncation)]
+            let share = (value / top).clamp(0.0, 1.0) as f32;
+            self.ui
+                .add(parent, Progress::new(Label::data(group)).value(share))?;
+        }
+        Ok(())
+    }
+
+    fn scan(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
+        let bar = self.row(parent)?;
+        let field = TextField::new(Label::key("appkit.run.code"))
+            .text(&self.app.code)
+            .labelled();
+        let id = self.ui.add(bar, field)?;
+        self.built.targets.insert(id, Target::Code);
+        let act = Act::FindCode {
+            table: u.table.clone(),
+            field: u.params.get("field").cloned().unwrap_or_default(),
+        };
+        self.button(bar, Label::key("appkit.run.find"), act, false)?;
+        Ok(())
+    }
+
+    fn stock(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
+        let bar = self.row(parent)?;
+        if self.built.node(&Target::Amount).is_none() {
+            let field = TextField::new(Label::key("appkit.run.amount"))
+                .text(&self.app.amount)
+                .labelled();
+            let id = self.ui.add(bar, field)?;
+            self.built.targets.insert(id, Target::Amount);
+        }
+        let table = u.table.clone();
+        let (key, act) = if u.part == "stock_in" {
+            ("appkit.run.in", Act::In(table))
+        } else {
+            ("appkit.run.out", Act::Out(table))
+        };
+        let label = u
+            .params
+            .get("label")
+            .map_or_else(|| Label::key(key), |l| Label::data(l));
+        self.button(bar, label, act, false)?;
+        Ok(())
+    }
+
+    /// A function part on its own line, unless a tiles part of the screen shows it.
+    fn function(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
+        let shown_in_tiles = self.app.parts().iter().any(|p| {
+            p.part == "tiles"
+                && p.params.get("show").is_some_and(|s| {
+                    u.params
+                        .get("id")
+                        .is_some_and(|id| s.split(',').any(|x| x.trim() == id))
+                })
+        });
+        if shown_in_tiles {
+            return Ok(());
+        }
+        if let Some(value) = self.app.result(u) {
+            let line = Label::key_with(
+                format!("appkit.run.fn.{}.line", u.part),
+                &[("value", &value)],
+            );
+            self.ui.add(parent, Text::new(line))?;
         }
         Ok(())
     }

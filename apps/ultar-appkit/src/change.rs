@@ -175,42 +175,31 @@ fn no_part(part: &str) -> String {
     )
 }
 
+fn given_or(id: &str, name: &str) -> String {
+    if id.trim().is_empty() {
+        id_of(name)
+    } else {
+        id.trim().to_owned()
+    }
+}
+
+fn known(part: &str) -> Result<(), String> {
+    crate::parts::find(part)
+        .map(|_| ())
+        .ok_or_else(|| no_part(part))
+}
+
 fn apply(plan: &mut Plan, step: Step) -> Result<(), String> {
     match step {
         Step::Rename { name } => plan.name = name.trim().to_owned(),
-        Step::AddTable { name, id, fields } => {
-            let id = if id.trim().is_empty() {
-                id_of(&name)
-            } else {
-                id.trim().to_owned()
-            };
-            plan.tables.push(Table {
-                id,
-                name: name.trim().to_owned(),
-                fields: fields.iter().map(NewField::field).collect(),
-                stock: None,
-            });
-        }
+        Step::AddTable { name, id, fields } => plan.tables.push(Table {
+            id: given_or(&id, &name),
+            name: name.trim().to_owned(),
+            fields: fields.iter().map(NewField::field).collect(),
+            stock: None,
+        }),
         Step::AddField { table, field } => table_mut(plan, &table)?.fields.push(field.field()),
-        Step::RemoveField { table, field } => {
-            let named = plan
-                .screens
-                .iter()
-                .flat_map(|s| &s.parts)
-                .chain(&plan.documents);
-            if named
-                .filter(|u| u.table == table)
-                .any(|u| u.fields.contains(&field) || u.params.values().any(|v| *v == field))
-            {
-                return Err(format!("a part still names the field {field} of {table}"));
-            }
-            let t = table_mut(plan, &table)?;
-            let before = t.fields.len();
-            t.fields.retain(|f| f.id != field);
-            if t.fields.len() == before {
-                return Err(format!("table {table} has no field {field}"));
-            }
-        }
+        Step::RemoveField { table, field } => remove_field(plan, &table, &field)?,
         Step::SetChoices {
             table,
             field,
@@ -230,40 +219,10 @@ fn apply(plan: &mut Plan, step: Step) -> Result<(), String> {
             quantity,
             minimum,
         } => table_mut(plan, &table)?.stock = Some(Stock { quantity, minimum }),
-        Step::AddScreen { title, id, parts } => {
-            let id = if id.trim().is_empty() {
-                id_of(&title)
-            } else {
-                id.trim().to_owned()
-            };
-            if let Some(u) = parts.iter().find(|u| crate::parts::find(&u.part).is_none()) {
-                return Err(no_part(&u.part));
-            }
-            let new = id.clone();
-            navigation(plan, |mut ids| {
-                ids.push(new.clone());
-                ids
-            });
-            plan.screens.push(Screen {
-                id,
-                title: title.trim().to_owned(),
-                parts,
-            });
-        }
-        Step::RemoveScreen { screen } => {
-            let before = plan.screens.len();
-            plan.screens.retain(|s| s.id != screen);
-            if plan.screens.len() == before {
-                return Err(format!("there is no screen {screen}"));
-            }
-            navigation(plan, |ids| {
-                ids.into_iter().filter(|i| *i != screen).collect()
-            });
-        }
+        Step::AddScreen { title, id, parts } => add_screen(plan, &title, &id, parts)?,
+        Step::RemoveScreen { screen } => remove_screen(plan, &screen)?,
         Step::AddPart { screen, part, at } => {
-            if crate::parts::find(&part.part).is_none() {
-                return Err(no_part(&part.part));
-            }
+            known(&part.part)?;
             let s = screen_mut(plan, &screen)?;
             let at = at.unwrap_or(s.parts.len()).min(s.parts.len());
             s.parts.insert(at, part);
@@ -278,12 +237,61 @@ fn apply(plan: &mut Plan, step: Step) -> Result<(), String> {
             s.parts.remove(at);
         }
         Step::AddDocument { part } => {
-            if crate::parts::find(&part.part).is_none() {
-                return Err(no_part(&part.part));
-            }
+            known(&part.part)?;
             plan.documents.push(part);
         }
     }
+    Ok(())
+}
+
+fn remove_field(plan: &mut Plan, table: &str, field: &str) -> Result<(), String> {
+    let named = plan
+        .screens
+        .iter()
+        .flat_map(|s| &s.parts)
+        .chain(&plan.documents);
+    if named
+        .filter(|u| u.table == table)
+        .any(|u| u.fields.iter().any(|f| f == field) || u.params.values().any(|v| v == field))
+    {
+        return Err(format!("a part still names the field {field} of {table}"));
+    }
+    let t = table_mut(plan, table)?;
+    let before = t.fields.len();
+    t.fields.retain(|f| f.id != field);
+    if t.fields.len() == before {
+        return Err(format!("table {table} has no field {field}"));
+    }
+    Ok(())
+}
+
+fn add_screen(plan: &mut Plan, title: &str, id: &str, parts: Vec<Use>) -> Result<(), String> {
+    if let Some(u) = parts.iter().find(|u| crate::parts::find(&u.part).is_none()) {
+        return Err(no_part(&u.part));
+    }
+    let id = given_or(id, title);
+    let new = id.clone();
+    navigation(plan, |mut ids| {
+        ids.push(new.clone());
+        ids
+    });
+    plan.screens.push(Screen {
+        id,
+        title: title.trim().to_owned(),
+        parts,
+    });
+    Ok(())
+}
+
+fn remove_screen(plan: &mut Plan, screen: &str) -> Result<(), String> {
+    let before = plan.screens.len();
+    plan.screens.retain(|s| s.id != screen);
+    if plan.screens.len() == before {
+        return Err(format!("there is no screen {screen}"));
+    }
+    navigation(plan, |ids| {
+        ids.into_iter().filter(|i| i != screen).collect()
+    });
     Ok(())
 }
 

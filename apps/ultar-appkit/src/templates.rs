@@ -204,8 +204,18 @@ fn appointments(w: &Words) -> (Vec<Table>, Vec<Screen>, Vec<Use>) {
             w.field("done", Flag),
         ],
     );
+    let docs = vec![part(
+        "pdf_list",
+        "visits",
+        &["day", "time", "customer", "topic"],
+        &[],
+    )];
+    (vec![customers, visits], appointment_screens(), docs)
+}
+
+fn appointment_screens() -> Vec<Screen> {
     let menu = || part("menu", "", &[], &[("screens", "calendar,entry,customers")]);
-    let screens = vec![
+    vec![
         screen(
             "calendar",
             vec![
@@ -238,14 +248,7 @@ fn appointments(w: &Words) -> (Vec<Table>, Vec<Screen>, Vec<Use>) {
                 part("delete_row", "customers", &[], &[]),
             ],
         ),
-    ];
-    let docs = vec![part(
-        "pdf_list",
-        "visits",
-        &["day", "time", "customer", "topic"],
-        &[],
-    )];
-    (vec![customers, visits], screens, docs)
+    ]
 }
 
 fn tasks(w: &Words) -> (Vec<Table>, Vec<Screen>, Vec<Use>) {

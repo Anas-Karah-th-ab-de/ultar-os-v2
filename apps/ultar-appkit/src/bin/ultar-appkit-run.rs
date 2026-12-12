@@ -18,7 +18,7 @@ use ultar_appkit::i18n;
 use ultar_appkit::plan::{self, Plan};
 use ultar_appkit::run::{Act, App, Places};
 use ultar_appkit::window::{self, Target};
-use ultar_i18n::Lang;
+use ultar_i18n::{Lang, Translator};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::event::ActionKind;
@@ -50,18 +50,67 @@ fn load(dir: &Path) -> Option<Plan> {
     plan::fault(&plan).is_none().then_some(plan)
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let seed = path_var("ULTAR_APP", "/app");
-    let plan = load(&seed).ok_or("app.uapp missing or not sound")?;
+/// Where the app keeps rows and writes documents (documents only when it was given them).
+fn places(plan: &Plan, seed: PathBuf) -> Places {
     let documents = path_var("ULTAR_AREAS", "/areas").join("documents");
     let out = documents
         .is_dir()
         .then(|| documents.join(plan::id_of(&plan.name)));
-    let places = Places {
+    Places {
         data: path_var("ULTAR_APP_DATA", "/data"),
         seed,
         out,
-    };
+    }
+}
+
+/// One press or entry: whether the window must be built again, and what gets the focus then.
+fn handle(
+    app: &mut App,
+    target: Target,
+    kind: &ActionKind,
+    text: String,
+    tr: &Translator,
+) -> (bool, Option<Target>) {
+    match (target, kind) {
+        (Target::Act(act), ActionKind::Activated) => {
+            app.act(act, tr);
+            return (true, None);
+        }
+        (Target::Search, ActionKind::TextChanged) => {
+            app.search = text;
+            return (true, Some(Target::Search));
+        }
+        (Target::Amount, ActionKind::TextChanged) => app.amount = text,
+        (Target::Code, ActionKind::TextChanged) => app.code = text,
+        (Target::Field { table, field }, ActionKind::TextChanged) => {
+            app.set_field(&table, &field, &text);
+        }
+        (Target::Flag { table, field }, ActionKind::Toggled(on)) => {
+            let word = if *on { "yes" } else { "no" };
+            app.set_field(&table, &field, word);
+        }
+        (Target::Choice { table, field }, ActionKind::Selected(i)) => {
+            let choice = app
+                .plan
+                .table(&table)
+                .and_then(|t| t.field(&field))
+                .and_then(|f| i.checked_sub(1).and_then(|i| f.choices.get(i)).cloned())
+                .unwrap_or_default();
+            app.set_field(&table, &field, &choice);
+        }
+        (Target::Rows(part), ActionKind::Selected(row)) => {
+            app.act(Act::Choose { part, row: *row }, tr);
+            return (true, None);
+        }
+        _ => {}
+    }
+    (false, None)
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let seed = path_var("ULTAR_APP", "/app");
+    let plan = load(&seed).ok_or("app.uapp missing or not sound")?;
+    let places = places(&plan, seed);
     let app_id = std::env::var("ULTAR_APP_ID").unwrap_or_else(|_| "local.app".to_owned());
     let lang = Lang::from_env();
     let tr = i18n::translator(lang);
@@ -90,40 +139,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             };
             let text = win.ui_mut().text(a.node).unwrap_or_default().to_owned();
-            match (target, &a.kind) {
-                (Target::Act(act), ActionKind::Activated) => {
-                    app.act(act, &tr);
-                    dirty = true;
-                }
-                (Target::Search, ActionKind::TextChanged) => {
-                    app.search = text;
-                    dirty = true;
-                    focus = Some(Target::Search);
-                }
-                (Target::Amount, ActionKind::TextChanged) => app.amount = text,
-                (Target::Code, ActionKind::TextChanged) => app.code = text,
-                (Target::Field { table, field }, ActionKind::TextChanged) => {
-                    app.set_field(&table, &field, &text);
-                }
-                (Target::Flag { table, field }, ActionKind::Toggled(on)) => {
-                    let word = if *on { "yes" } else { "no" };
-                    app.set_field(&table, &field, word);
-                }
-                (Target::Choice { table, field }, ActionKind::Selected(i)) => {
-                    let choice = app
-                        .plan
-                        .table(&table)
-                        .and_then(|t| t.field(&field))
-                        .and_then(|f| i.checked_sub(1).and_then(|i| f.choices.get(i)).cloned())
-                        .unwrap_or_default();
-                    app.set_field(&table, &field, &choice);
-                }
-                (Target::Rows(part), ActionKind::Selected(row)) => {
-                    app.act(Act::Choose { part, row: *row }, &tr);
-                    dirty = true;
-                }
-                _ => {}
-            }
+            let (again, to) = handle(&mut app, target, &a.kind, text, &tr);
+            dirty |= again;
+            focus = to.or(focus);
         }
         if dirty {
             built = window::build(win.ui_mut(), &app)?;
