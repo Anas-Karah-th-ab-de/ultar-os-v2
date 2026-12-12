@@ -158,7 +158,7 @@ if [ -n "$MINIMAL" ]; then
   [ -n "$TREE_ONLY" ] || fail "MINIMAL=1 needs TREE_ONLY=1"
   PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
   PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-mediad ultar-captured ultar-volumed ultar-displayd ultar-accountd ultar-screend ultar-ident"
-  PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-terminal ultar-images ultar-media"
+  PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-terminal ultar-images ultar-media ultar-web"
 fi
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
