@@ -77,6 +77,8 @@ AREAS = (
     ("kern-test", ["tools/kern-test/"], QEMU | {"sign_chain"}),
     # the fuzz targets, their harness and script (own workspace, built by no other job)
     ("fuzz", ["tools/fuzz/"], frozenset({"fuzz"})),
+    # the comparison with Ubuntu and the attack-test prompt: read by no job here; own workflow vergleich.yml
+    ("angriffstest", ["tools/angriffstest/"], frozenset()),
     # ultar-init and ultar-mobile tests read make-vmware.sh and system-apps.sh; sign-chain-staging.sh vmware-vm.py
     ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"} | REPRO_IMAGE),
 )

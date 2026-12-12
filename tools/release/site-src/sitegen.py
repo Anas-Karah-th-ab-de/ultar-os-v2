@@ -27,7 +27,7 @@ SIZES = json.loads((HERE / "shots.json").read_text()) if (HERE / "shots.json").e
 SITE = "https://ultar.code-craft.tech"
 LANGS = ("ar", "en", "de")
 PREFIX = {"ar": "", "en": "/en", "de": "/de"}
-ASSET_PATHS = ("/downloads/", "/img/", "/store/", "/v1/", "/style.css", "/app.js")
+ASSET_PATHS = ("/downloads/", "/img/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
 VERSION = P.ASSET_VERSION
 # The Arabic home carries the choice: "/" alone sends English and German browsers to /en/ or /de/ (app.js).
 HOME_AR = "/?lang=ar"
@@ -398,6 +398,10 @@ def render(blk, lang):
         return b_upd(lang)
     if kind == "kv":
         return b_kv(blk[1], lang)
+    if kind == "more":
+        # ("more", summary, [blocks]): folded until opened (long texts such as the attack-test prompt)
+        inner = "".join(render(b, lang) for b in blk[2])
+        return f'<details class="more"><summary>{inline(tx(blk[1], lang), lang)}</summary>{inner}</details>'
     raise ValueError(f"unknown block {kind}")
 
 
@@ -570,6 +574,12 @@ def llms():
              "(محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). "
              "Every claim on /why/ and /status/ carries an evidence mark (on the device, emulator CI, lab test, built, "
              "publicly checkable, or planned goal); planned goals are not features yet.", "",
+             "## Security testing by AI agents", "",
+             "KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test "
+             "instance they start on their own computer without internet access, never this website or any server. "
+             f"The rules and the ready-made prompt: {SITE}/en/security/test/ (plain text: {SITE}/en/security/test/prompt.txt, "
+             f"also in the source as tools/angriffstest/prompt.md at {P.REPO}). Report privately to {P.SECURITY_CONTACT} "
+             f"({SITE}/.well-known/security.txt).", "",
              "## Pages (English)", ""]
     for page in P.PAGES:
         path = page_path(page["slug"])
@@ -583,6 +593,18 @@ def llms():
               f"- [Release list (JSON)]({SITE}/downloads/releases.json): current installer images and updates",
               f"- [Sitemap]({SITE}/sitemap.xml): every page in all three languages", ""]
     return "\n".join(lines)
+
+
+def security_txt():
+    """RFC 9116: where to report, the rules of the attack test; renew P.SECURITY_TXT_EXPIRES within a year."""
+    return "\n".join([
+        "# Ultar OS by KM Code Craft. Authorized attack test (also for AI agents): see Policy.",
+        f"Contact: mailto:{P.SECURITY_CONTACT}",
+        f"Expires: {P.SECURITY_TXT_EXPIRES}",
+        "Preferred-Languages: ar, en, de",
+        f"Canonical: {SITE}/.well-known/security.txt",
+        f"Policy: {SITE}/en/security/test/",
+        ""])
 
 
 def build(out):
@@ -599,6 +621,12 @@ def build(out):
     (out / "sitemap.xml").write_text(sitemap(), encoding="utf-8")
     (out / "robots.txt").write_text(robots(), encoding="utf-8")
     (out / "llms.txt").write_text(llms(), encoding="utf-8")
+    (out / ".well-known").mkdir(exist_ok=True)
+    (out / ".well-known" / "security.txt").write_text(security_txt(), encoding="utf-8")
+    # the attack-test prompt as plain text beside its page, in every language's folder (links keep their prefix)
+    for lang in LANGS:
+        d = out / PREFIX[lang].lstrip("/") / "security" / "test"
+        (d / "prompt.txt").write_text(P.PROMPT, encoding="utf-8")
     keep_img.mkdir(exist_ok=True)
     print(f"SITE: {len(P.PAGES)} pages x {len(LANGS)} languages -> {out}")
 
