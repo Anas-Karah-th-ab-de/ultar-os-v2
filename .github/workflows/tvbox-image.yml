@@ -11,7 +11,7 @@ on:
     branches: [tv-box]
     paths:
       - ".github/workflows/tvbox-image.yml"
-# build: 1
+# build: 2
 permissions:
   contents: read
   actions: read
@@ -27,7 +27,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-arm-linux-gnueabihf e2fsprogs cpio zstd file python3 >/dev/null
+          sudo apt-get install -y -qq gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf e2fsprogs cpio zstd file python3 >/dev/null
           rustup toolchain install 1.97.0 --profile minimal -t armv7-unknown-linux-gnueabihf
       - name: The browser's full engine (newest successful tvbox-web-host)
         env:

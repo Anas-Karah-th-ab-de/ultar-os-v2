@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH=$PATH:/usr/sbin:/sbin
 fail() { echo "BUILD-TVBOX: FEHLER ($*)"; exit 1; }
-for tool in arm-linux-gnueabihf-gcc mke2fs debugfs cpio gzip python3 cargo file; do command -v "$tool" >/dev/null || fail "tool missing: $tool"; done
+for tool in arm-linux-gnueabihf-gcc arm-linux-gnueabihf-g++ mke2fs debugfs cpio gzip python3 cargo file; do command -v "$tool" >/dev/null || fail "tool missing: $tool"; done
 TARGET=armv7-unknown-linux-gnueabihf
 TOOLCHAIN=${TOOLCHAIN:-1.97.0}
 # through rustup when there is one (a cargo outside rustup knows no "+toolchain")
