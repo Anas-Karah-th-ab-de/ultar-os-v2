@@ -6,6 +6,132 @@ use ultar_hal_mali::device::Mali;
 use ultar_hal_mali::emu::{Backend, Emulator};
 use ultar_hal_mali::lima;
 
+/// Maps a buffer of the emulation for the CPU (through its dma-buf).
+fn map(e: &Emulator<Mali>, h: u32) -> Option<&'static mut [u32]> {
+    let (_, off) = e.gem_info(h).ok()?;
+    let (fd, size) = e.map_target(off)?;
+    // SAFETY: mapping the buffer's dma-buf; it lives until the probe ends.
+    let p = unsafe {
+        libc::mmap(
+            std::ptr::null_mut(),
+            size as usize,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_SHARED,
+            fd,
+            0,
+        )
+    };
+    // SAFETY: the mapping is `size` bytes.
+    (p != libc::MAP_FAILED)
+        .then(|| unsafe { std::slice::from_raw_parts_mut(p.cast::<u32>(), size as usize / 4) })
+}
+
+/// A fragment job without polygons through the Lima interface: every 16x16 tile starts with the
+/// clear colour and is written back, the tiles shared between the chip's cores as Mesa lima
+/// does. Returns (milliseconds from submit to done, every pixel right).
+fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, bool), String> {
+    let cores = e
+        .get_param(lima::PARAM_NUM_PP)
+        .map_err(|e| format!("cores {e}"))? as usize;
+    let (tw, th) = (w.div_ceil(16), h.div_ceil(16));
+    let tiles = (tw * th) as usize;
+    let per = (tiles / cores + 2) * 16;
+    let stream = e
+        .gem_create((per * cores) as u32 + 64, 0)
+        .map_err(|x| format!("stream {x}"))?;
+    let rsw = e.gem_create(4096, 0).map_err(|x| format!("rsw {x}"))?;
+    let target = e
+        .gem_create(w * h * 4, 0)
+        .map_err(|x| format!("target {x}"))?;
+    let (sva, _) = e.gem_info(stream).unwrap();
+    let (rva, _) = e.gem_info(rsw).unwrap();
+    let (tva, _) = e.gem_info(target).unwrap();
+    let (s, r, px) = (
+        map(e, stream).ok_or("map stream")?,
+        map(e, rsw).ok_or("map rsw")?,
+        map(e, target).ok_or("map target")?,
+    );
+    px.iter_mut().for_each(|p| *p = 0x1111_1111);
+    // Mesa lima's frame render state and clear program
+    let clear = [
+        0x0002_0425u32,
+        0x0000_000c,
+        0x01e0_07cf,
+        0xb000_0000,
+        0x0000_05f5,
+        0,
+        0,
+        0,
+    ];
+    r[16..24].copy_from_slice(&clear);
+    r[8] = 0x0000_f008;
+    r[9] = rva + 0x40;
+    r[13] = 0x100;
+    let mut frame = lima::M400PpFrame {
+        num_pp: cores as u32,
+        ..Default::default()
+    };
+    let mut idx = vec![0usize; cores];
+    for t in 0..tiles {
+        let c = t % cores;
+        let base = c * per / 4;
+        let (x, y) = (t as u32 % tw, t as u32 / tw);
+        s[base + idx[c]] = 0;
+        s[base + idx[c] + 1] = 0xB800_0000 | x | (y << 8);
+        idx[c] += 2;
+    }
+    for c in 0..cores {
+        let base = c * per / 4;
+        s[base + idx[c]..base + idx[c] + 4].copy_from_slice(&[0, 0xBC00_0000, 0, 0]);
+        frame.plbu_array_address[c] = sva + (c * per) as u32;
+    }
+    let f = &mut frame.frame;
+    f[1] = rva;
+    f[3] = 0x2;
+    f[4] = 0xff_ffff;
+    f[6..10].copy_from_slice(&[colour; 4]);
+    f[10] = w - 1;
+    f[11] = h - 1;
+    f[16] = 1;
+    f[17] = h * 2 - 1;
+    f[18] = 0x77;
+    f[19] = 1;
+    f[21] = 0xE0C;
+    f[22] = 0x8888;
+    frame.wb[..6].copy_from_slice(&[2, tva, 3, 0, 0, w * 4 / 8]);
+    let bytes = unsafe {
+        std::slice::from_raw_parts(
+            (&frame as *const lima::M400PpFrame).cast::<u8>(),
+            std::mem::size_of::<lima::M400PpFrame>(),
+        )
+    };
+    let bos = [
+        lima::SubmitBo {
+            handle: stream,
+            flags: lima::SUBMIT_BO_READ,
+        },
+        lima::SubmitBo {
+            handle: rsw,
+            flags: lima::SUBMIT_BO_READ,
+        },
+        lima::SubmitBo {
+            handle: target,
+            flags: lima::SUBMIT_BO_WRITE,
+        },
+    ];
+    let t = std::time::Instant::now();
+    e.submit(lima::PIPE_PP, &bos, bytes, [0; 2], 0)
+        .map_err(|x| format!("submit {x}"))?;
+    e.wait_bo(target, false, ultar_hal_mali::emu::now_ns() + 5_000_000_000)
+        .map_err(|x| format!("wait {x}"))?;
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    let ok = e.failed_jobs() == 0 && px.iter().all(|p| *p == colour);
+    for b in [stream, rsw, target] {
+        let _ = e.gem_close(b);
+    }
+    Ok((ms, ok))
+}
+
 fn step(name: &str, ok: bool, detail: String) -> bool {
     println!("{} {name}: {detail}", if ok { "ok  " } else { "FAIL" });
     ok
@@ -136,6 +262,18 @@ fn main() {
                     e.gem_close(h).is_ok(),
                     String::new(),
                 );
+            }
+            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1080)] {
+                match pp_clear(&e, w, h, 0xff00_ff00) {
+                    Ok((ms, ok)) => {
+                        all &= step(
+                            &format!("chip: fragment job {w}x{h} (Lima interface, all cores)"),
+                            ok,
+                            format!("{ms:.2} ms"),
+                        )
+                    }
+                    Err(x) => all &= step(&format!("chip: fragment job {w}x{h}"), false, x),
+                }
             }
             let t = std::time::Instant::now();
             drop(e);

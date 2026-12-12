@@ -22,7 +22,7 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 | Herstellerschnittstelle | `src/uk.rs` | Strukturen und Anfrage-Nummern der UK-API 900, aus den Kopfdateien des Rockchip-Kernels 4.4 (`drivers/gpu/arm/mali400/mali/include/linux/mali/`) mit dem ARMv7-Compiler ausgemessen; Größen und Lagen zur Übersetzungszeit geprüft |
 | Lima-Schnittstelle | `src/lima.rs` | die DRM-Anfragen, die Mesa lima und libdrm senden (`lima_drm.h`, `drm.h`) |
 | Adressraum | `src/vaspace.rs` | Grafikadressen je Sitzung, seitenweise, 0x1000_0000–0x7000_0000 (bleibt als 32-Bit-`mmap`-Versatz positiv) |
-| Übersetzung | `src/translate.rs` | Lima-Rahmen in Herstelleraufträge: GP 6 Register 1:1; PP 23 Register, die Adressen von Kern 0 im Rahmen (`FRAME` 0x00, `STACK` 0x0c), die der Kerne 1…n in `frame_registers_addr_frame/_stack`, Write-back-Einheiten 3×12 |
+| Übersetzung | `src/translate.rs` | Lima-Rahmen in Herstelleraufträge: GP 6 Register 1:1; PP 23 Register, die Adressen von Kern 0 im Rahmen (`FRAME` 0x00, `STACK` 0x30), die der Kerne 1…n in `frame_registers_addr_frame/_stack`, Write-back-Einheiten 3×12 |
 | Emulation | `src/emu.rs` | Puffer, Kontexte, Aufträge mit Reihenfolge, Warten, Sync-Objekte; hinter dem Merkmal `Backend`, daher ohne Chip prüfbar |
 | Gerät | `src/device.rs` | die echte Sitzung auf `/dev/mali`, ION (`/dev/ion`) für Puffer |
 | Anfragen | `src/drm.rs` | entschlüsselt die Argumente der DRM-Anfragen, ruft die Emulation |

@@ -15,9 +15,10 @@ pub fn gp_job(frame: &lima::GpFrame, user_job: u64, fence: uk::Fence) -> uk::GpS
     }
 }
 
-/// Register indices inside the PP frame (`MALI200_REG_ADDR_FRAME` 0x00, `..._STACK` 0x0c).
+/// Register indices inside the PP frame (`MALI200_REG_ADDR_FRAME` 0x00, `..._STACK` 0x30; word 3
+/// holds the flags – Mesa's `PP Frame` layout in `genxml/common.xml`).
 const PP_REG_FRAME: usize = 0;
-const PP_REG_STACK: usize = 3;
+const PP_REG_STACK: usize = 12;
 
 /// PP (fragment) job on a Mali-400. Lima hands the polygon-list and stack addresses of every
 /// core in arrays and lets the kernel patch them into each core's copy of the frame; the vendor
@@ -84,7 +85,8 @@ mod tests {
         f.fragment_stack_address = [0xb0, 0xb1, 0, 0];
         let j = pp_job(&f, 2, 9, uk::Fence::NONE).unwrap();
         assert_eq!(j.frame_registers[0], 0xa0);
-        assert_eq!(j.frame_registers[3], 0xb0);
+        assert_eq!(j.frame_registers[12], 0xb0);
+        assert_eq!(j.frame_registers[3], 103, "the flags stay");
         assert_eq!(j.frame_registers[1], 101);
         assert_eq!(j.frame_registers[22], 122);
         assert_eq!(j.frame_registers_addr_frame[0], 0xa1);
