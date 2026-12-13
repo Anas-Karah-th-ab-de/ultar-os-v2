@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-12 · checked against `main` ffbfd40a (swtpm start under load, one more start: branch `claude/project-thread-qonhm8`, device report HW-8; before: `main` 91749a9f, `tpmnv.py` waits at most 30 s for the swtpm: branch `claude/project-thread-pcqd38`, device report HW-7; before: `main` fac2087, db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
+Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (retry of the swtpm start also in the fault runs, device report HW-9) and `main` ffbfd40a (swtpm start under load, one more start: branch `claude/project-thread-qonhm8`, device report HW-8; before: `main` 91749a9f, `tpmnv.py` waits at most 30 s for the swtpm: branch `claude/project-thread-pcqd38`, device report HW-7; before: `main` fac2087, db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
 
 ## Purpose
 
@@ -200,6 +200,22 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 ## History
 
+* 2026-12-13 (device report HW-9, `main` 9acec0c0): in the whole `ci.sh` on .68 four fail-closed checks of
+  `tpm_fault` failed again, without a `note` line: the retry above left out exactly the fault-injection runs, and
+  the logs of the failing runs show a kernel starting where none may (the loader found no usable TPM). Since branch
+  `fix/hw9-befunde` `tpm_boot` starts once more (up to twice) also in those runs when the loader prints the TPM
+  anchor line – none of the injected faults touches the anchor's reads, the six fault runs alone never print it –
+  and when the fault program says `TPM-FAULT: no TCG2 protocol` (the firmware saw no TPM at all); a fault run
+  counts as hooked only without `TPM-FAULT: not set`. Evidence on .68 (16 cores, 13.12.): `secureboot.sh`
+  alone `ALLES OK (52 checks)`, and again with 32 busy loops beside it `ALLES OK (52 checks)` – load was not it.
+  The whole `ci.sh` then failed two other TPM checks: it exports `SMP=8` and KVM, and `secureboot.py` took
+  that. Run alone with the kvm shim and `SMP=8`: the OVMF Secure Boot build stopped five times after its first
+  escape sequences and printed nothing more (QEMU idle until the time limit), besides its resets; one check red,
+  1140 s for the run (ci.sh allows 1200). With 2 processors under KVM the same: the whole `ci.sh` saw 11 silent
+  TPM starts and the part ran out of its 20 minutes. Under pure emulation it never happened (all runs alone,
+  and GitHub's CI). Now `secureboot.py` starts its test machines without KVM (`ULTAR_KVM=0` for the wrapper;
+  `SB_KVM=1` brings KVM back) and with 2 processors (`SB_SMP`), and a start without one visible character for
+  90 s is stopped and started again like a reset (`note  …: no output from the firmware for 90 s - stopped`).
 * 2026-12-12 (device report HW-8): in the whole `ci.sh` on .68 the TPM part failed again – the loader wrote
   `kernel-a not started - older than the confirmed release (floor-unreadable)`: its first TPM reads failed (the swtpm
   did not answer in time on the busy machine), the floor variable of a fresh store was missing, and the loader stayed

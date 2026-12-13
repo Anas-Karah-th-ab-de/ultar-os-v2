@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-12 · checked against `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged; pid number table always charged to the kernel; device report HW-9, cell residue still open) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -441,7 +441,14 @@ of the flood, when the schedulers of the other 15 cores hold `PROCS` (each walks
 (`TRIM_PENDING`), and a core going idle (`proc::idle`, no lock held) does the trim. `/proc/ultar/gruppen`
 `prozesstabelle (…)` names the room as its last number; `grenztest` prints that line and `heap …` when the
 accounting check fails. The pid namespace of a cell (`isolation/pid.rs`) keeps its number table (16 bytes per
-process, charged to the kernel) as long as the namespace lives: it gives the room back as well. The second round of
+process, charged to the kernel) as long as the namespace lives: it gives the room back as well. Device report HW-9
+(`main` 9acec0c0): before `grenztest` began, a removed cell already held 4112 bytes (`reste-liste g5 cell-24 eltern 4
+speicher 4112`), so every later "`cells` beim alten Stand, kein Rest" check failed (16 errors). Since branch
+`fix/hw9-befunde` the entries of that number table are added under `heap::kernel` too (only the shrinking was) – it
+did not remove the residue. Found on the device on 2026-12-13 (four remote-test runs, server3): the residue is left by
+one of the steps before `grenztest` (`kerntest`, `busck`, `zelltest`, `rechtetest` … `fenstertest`); the same steps
+in QEMU/KVM with 16 processors leave none; interrupts charged to the kernel did not change it, and a record of the
+cells' chunk-heap objects of a page or more did not contain it. **Open**, OFFEN-PLAN HW-9 / 3.24. The second round of
 the flood lost 16 MiB right after it, and they were back at the next measurement: `grenztest` now waits up to 30 s
 for free memory to come back before it calls the loss a leak (a leak never comes back).
 
@@ -451,6 +458,15 @@ says nothing about where. Now `mem::free_page`, `free_run`, `free_chunk` and `fr
 and remember the first four refused frees without the heap (kind, source file and line of the caller, address,
 pages); `/proc/ultar/gruppen` shows them in the line `fehlfreigaben-orte`, and `grenztest` prints that line and the
 count before the test when the check fails (OFFEN-PLAN 3.28).
+
+Device report HW-9 (`main` 9acec0c0, KVM-G1): the line named the place – `fehlfreigaben-orte
+seiten:src/paging/guard.rs:83:…+1`, the free of a table of 4-KiB pages after the last guard page of its 2-MiB page
+went (`paging/guard.rs`, `free_flushed`). `set_guard` merged any such table whose 512 entries had the same rights
+again, also tables split elsewhere: `wx.rs` splits the 2-MiB pages of the kernel image and of `set_page` (the AP
+trampoline, firmware regions) with `table_page`, which takes the first tables from a pool inside the kernel image –
+never handed out by the page allocator, so its free was refused. A stack whose guard page fell into such a 2-MiB page
+made it happen, hence now and then. Since branch `fix/hw9-befunde` a table made for a guard page carries bit 11 in its
+directory entry (`GUARD_TABLE`, ignored by the processor there), and only such a table is merged and freed.
 
 `grenztest` is a step of `tools/kern-test/ci.sh` (QEMU) and part of the hardware self test; the attack programs
 are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with up to 4 processors.
