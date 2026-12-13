@@ -82,8 +82,36 @@ impl GpuModel<'_> {
         rec.barrier();
         rec.mark("Router + geteilter Experte gate/up");
         let shf = self.shared_f(l);
+        self.rec_shared_gate_up(rec, l, n, shf)?;
+        k.matvec_ex(
+            rec,
+            &l.sh_inp,
+            1,
+            b.act.xn.addr,
+            D,
+            b.moe.gs.addr,
+            1,
+            n,
+            false,
+        )?;
+        self.rec_router_sigmoid(rec, l, n)?;
         if shf {
-            // gate → h[c][0..512], up → h + SH_UP (h ist bis zu den Experten frei); SiluMul nach der Barriere
+            self.rec_shared_silu(rec, n)?;
+        }
+        Ok(())
+    }
+
+    /// gate/up des geteilten Experten: ueber `matvec_f` nach h[c][0..512] und h + SH_UP (h ist bis zu den Experten
+    /// frei; SiluMul nach der Barriere), sonst als MoE mit einem Platz je Spalte
+    fn rec_shared_gate_up(
+        &self,
+        rec: &mut Recorder,
+        l: &LayerW,
+        n: u32,
+        shf: bool,
+    ) -> VkResult<()> {
+        let (k, b) = (&self.k, &self.b);
+        if shf {
             let xn = b.act.xn.addr;
             self.s.matvec_f(
                 rec,
@@ -120,36 +148,28 @@ impl GpuModel<'_> {
                 n,
             )?;
         }
-        k.matvec_ex(
+        Ok(())
+    }
+
+    /// SiluMul des geteilten Experten (Weg `matvec_f`): h × h + SH_UP → hs
+    fn rec_shared_silu(&self, rec: &mut Recorder, n: u32) -> VkResult<()> {
+        let (k, b) = (&self.k, &self.b);
+        let h = b.moe.h.addr;
+        let f = SH_FF as u32;
+        k.eltwise(
             rec,
-            &l.sh_inp,
+            EltOp::SiluMul,
+            h,
+            f,
+            h + SH_UP,
+            f,
             1,
-            b.act.xn.addr,
-            D,
-            b.moe.gs.addr,
-            1,
+            b.moe.hs.addr,
+            f,
+            f,
             n,
-            false,
+            0.0,
         )?;
-        self.rec_router_sigmoid(rec, l, n)?;
-        if shf {
-            let h = b.moe.h.addr;
-            let f = SH_FF as u32;
-            k.eltwise(
-                rec,
-                EltOp::SiluMul,
-                h,
-                f,
-                h + SH_UP,
-                f,
-                1,
-                b.moe.hs.addr,
-                f,
-                f,
-                n,
-                0.0,
-            )?;
-        }
         Ok(())
     }
 

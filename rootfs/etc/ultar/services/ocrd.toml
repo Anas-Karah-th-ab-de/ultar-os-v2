@@ -13,6 +13,7 @@ args = [
     "--log-socket", "/run/ultar/log/ocrd.sock",
 ]
 user = 845
+# right compute: the NPU's node /dev/accel/accel0 (the networks of the text recognition)
 rights = ["compute"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
