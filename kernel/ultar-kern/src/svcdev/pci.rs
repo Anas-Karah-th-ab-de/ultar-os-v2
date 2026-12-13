@@ -84,6 +84,7 @@ const SLOTS: usize = 16;
 const EPERM: i64 = 1;
 const EACCES: i64 = 13;
 
+mod netz;
 mod window;
 pub use window::{get_window, set_window, DeviceWindow};
 
@@ -168,6 +169,7 @@ impl Drop for Bound {
             }
             crate::msi::free(v);
         }
+        netz::detach(self.slot);
         PENDING[self.slot].store(0, Ordering::Release);
         // 3. the buffers leave the domain (no mapping holds them any more: each holds this handle)
         let pages = inner.pages;
@@ -530,7 +532,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => -super::ENOTTY,
+        _ => netz::ioctl(&b, req, arg),
     })
 }
 
@@ -588,5 +590,6 @@ pub fn text() -> alloc::string::String {
     }
     let _ = writeln!(s, "unterbrechungen:{}", FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>());
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
+    netz::text(&mut s);
     s
 }

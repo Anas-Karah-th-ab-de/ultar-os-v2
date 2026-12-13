@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -128,4 +128,7 @@ neustart-ultar: neustart-ultar.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # device handle /dev/ultar/pci for drivers in user mode (tools/kern-test/pci-griff.sh)
 pcitest: pcitest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# the network card's driver as a process: start and crash (tools/kern-test/netz-treiber.sh)
+netzproz: netzproz.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<

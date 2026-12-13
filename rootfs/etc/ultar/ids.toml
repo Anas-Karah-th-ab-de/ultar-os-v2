@@ -101,6 +101,10 @@ printd = 854
 # drives the virtio random source through /dev/ultar/pci (right device_handle, device window
 # 1af4:1044) and hands its bytes to the kernel's pool. No bus, no folder, no other right.
 zufallsquelle = 855
+# Network card driver in user mode (ultar-netztreiber, docs/integration/pci-griff.md): drives
+# virtio-net through /dev/ultar/pci (right device_handle, device window 1af4:1041 / 1af4:1000); the
+# frames cross the handle's frame bridge to the kernel's network stack. No bus, no folder, no socket.
+netztreiber = 856
 nobody = 65534
 
 [groups]

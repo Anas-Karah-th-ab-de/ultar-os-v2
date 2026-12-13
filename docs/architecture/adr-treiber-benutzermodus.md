@@ -76,6 +76,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 ## Offen
 
 * Geräte-Handle im Kern – gebaut 13.12.2026 (`integration/pci-griff.md`); CI-Lauf und Gerät offen.
+* Rahmenbrücke Treiberprozess ↔ Netzstapel und virtio-net als Prozess – gebaut 13.12.2026 (QEMU/TCG lokal,
+  `tools/kern-test/netz-treiber.sh`); e1000/e1000e, WLAN, USB-Klassentreiber, Blockgeräte offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24): Rahmenbrücke Treiberprozess ↔ Netzstapel des Kerns, dann WLAN (`iwl_*`) und
   e1000/e1000e als Prozess; Endpunkt-Schnittstelle des xHCI für USB-Klassentreiber; Geräte mit ausgezogenem Treiber

@@ -901,6 +901,19 @@ pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, right
     Ok(pid)
 }
 
+/// A driver process in the background, started by the kernel console (`treiberprozess`, for kernels
+/// that run without init): the one right `DEVICE_HANDLE` and the device window `window`, as init
+/// gives a service with `geraete` (docs/integration/pci-griff.md).
+pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+    let mut p = made?;
+    p.g.iso.devices = Some(window);
+    let pid = p.pid;
+    PROCS.lock().push(p);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
+    Ok(pid)
+}
+
 /// Gruppen-Kennungen der Hintergrund-Dienste (Wurzeln; Nachkommen zählen mit)
 static HINTERGRUND: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
@@ -1250,8 +1263,19 @@ fn run_one() -> Option<bool> {
 }
 
 /// Alle Prozesse laufen lassen, bis keiner mehr lebt (Vordergrund der Kern-Konsole). Strg+C: SIGINT, zweimal: beenden.
+/// Whether `run_all` runs: programs in the foreground own the terminal. While only background
+/// services run (console idle, `hintergrund_schritt`, or on another core), what is typed belongs to
+/// the kernel console – their timer ticks must not move it into the terminal's buffer.
+static VORDERGRUND_LAEUFT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// See [`VORDERGRUND_LAEUFT`].
+pub fn vordergrund_laeuft() -> bool {
+    VORDERGRUND_LAEUFT.load(Ordering::Relaxed)
+}
+
 pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
+    VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
     loop {
         reap_orphans();
         let ran = match run_one() {
@@ -1279,6 +1303,7 @@ pub fn run_all() {
             idle();
         }
     }
+    VORDERGRUND_LAEUFT.store(false, Ordering::Relaxed);
     crate::arch::kernel_cr3();
 }
 

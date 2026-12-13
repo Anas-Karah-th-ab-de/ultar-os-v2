@@ -14,6 +14,10 @@
 //! command register's decode, bus-master and INTx-off bits), and the teardown when the process
 //! ends. This is the only crate with `unsafe` for it; drivers above it have none.
 
+mod netz;
+pub mod virtio;
+pub use netz::{MAX_FRAME, NET_PENDING};
+
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -167,8 +171,8 @@ impl Device {
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {
         // SAFETY: `ioctl` on our own descriptor; every request of the node takes a plain integer
-        // except `UPCI_INFO`, whose pointer `info` passes (a live buffer of the size the kernel
-        // writes).
+        // except `UPCI_INFO` and the frame bridge's (`netz.rs`), whose callers pass a live buffer
+        // of the size the kernel reads or writes.
         errno(unsafe { libc::syscall(libc::SYS_ioctl, self.file.as_raw_fd(), req, arg) })
     }
 
@@ -372,6 +376,22 @@ impl DmaBuffer<'_> {
             // SAFETY: inside the mapping (checked above).
             *b = unsafe { std::ptr::read_volatile(self.base.add(offset + i)) };
         }
+        true
+    }
+
+    /// Copies `data` to `offset` (volatile, byte by byte); `false` outside.
+    pub fn write_bytes(&self, offset: usize, data: &[u8]) -> bool {
+        if offset
+            .checked_add(data.len())
+            .is_none_or(|end| end > self.len)
+        {
+            return false;
+        }
+        for (i, b) in data.iter().enumerate() {
+            // SAFETY: inside the mapping (checked above).
+            unsafe { std::ptr::write_volatile(self.base.add(offset + i), *b) };
+        }
+        fence(Ordering::Release);
         true
     }
 

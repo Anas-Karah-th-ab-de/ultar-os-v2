@@ -9652,6 +9652,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-netztreiber"
+version = "0.9.5"
+dependencies = [
+ "ultar-hal-pci",
+]
+
+[[package]]
 name = "ultar-notify"
 version = "0.9.5"
 

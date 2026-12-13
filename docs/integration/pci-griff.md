@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (erster: `ultar-zufallsquelle`)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` auf `main` c7bb193 · Beleg: QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: 35 Prüfungen, `PCI-GRIFF: ALLES OK`; dazu `rechtetest`, `zellbind` grün); Host-Tests `ultar-init`, `ultar-service`, `ultar-sys`, `ultar-hal-pci`, `ultar-zufallsquelle` (13.12.2026); CI und Gerät offen
+Stand: 13.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` auf `main` c7bb193 · Beleg: QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: 35 Prüfungen, `PCI-GRIFF: ALLES OK`; dazu `rechtetest`, `zellbind` grün); Rahmenbrücke und Netztreiber: QEMU/TCG lokal 13.12.2026 (`tools/kern-test/netz-treiber.sh`, `NETZ-TREIBER: ALLES OK`; Gegenprobe `netz-e2e.sh` virtio und e1000 mit Kerntreiber grün); Host-Tests `ultar-init`, `ultar-service`, `ultar-sys`, `ultar-launcher`, `ultar-hal-pci`, `ultar-zufallsquelle`, `ultar-netztreiber` (13.12.2026); CI und Gerät offen
 
 ## Zweck
 
@@ -26,11 +26,29 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 | Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
 | Abbau | letzter Bezug weg (Schließen, Ende, Absturz): Bus-Master aus, MSI/MSI-X aus, Vektoren frei, Puffer aus der Domäne (IOTLB geleert, Quarantäne wie `dma_free`), Gerät frei für den nächsten Treiber; `/proc/ultar/pci-griffe` |
 
+**Rahmenbrücke** (`svcdev/pci/netz.rs`): der Treiber einer Netzkarte läuft als Prozess, der Netzstapel bleibt im Kern.
+
+| Was | Wie |
+|---|---|
+| Anmelden | `UPCI_NET_ATTACH` (Zeiger auf 6 Byte MAC): nur Geräte der PCI-Klasse 02, keine Gruppen- oder Nulladresse; legt die Schnittstelle `ethN` an (Treibername `treiberprozess`) oder übernimmt die vorhandene desselben Geräts |
+| Empfangen | `UPCI_NET_RX` (`Puffer \| Länge << 48`, Bit 63 = weitere folgen): 14 bis 2048 Byte, sonst `EINVAL`; der Rahmen gilt wie einer vom Kabel – der Kern prüft ihn in seinem Stapel, nichts davon wird vertraut |
+| Senden | `UPCI_NET_TX` (`Puffer \| Platz << 48`) holt einen Rahmen des Stapels, `EAGAIN` ohne; Bit 63 der `read`-Maske weckt den Treiber |
+| Verbindung | `UPCI_NET_LINK` (Bit 0, Mbit/s ab Bit 8); der DHCP-Zustand des Kerns folgt ihr wie bei einem Kerntreiber |
+| Grenzen | je Richtung 256 Rahmen, darüber verworfen (Zähler in `/proc/ultar/pci-griffe`) |
+| Ende des Treibers | die Schnittstelle bleibt (Nummern im Kern verschieben sich nie), zeigt „keine Verbindung“, Schlangen geleert; der nächste Prozess desselben Geräts übernimmt sie |
+
+Konsolenbefehl `treiberprozess <programm> <vvvv:dddd> [<vvvv:dddd>]` (nur offene Kernkonsole: Prüfabbild,
+Installationsmedium, Entwicklerzugang): startet einen Treiberprozess im Hintergrund mit dem einen Recht `device_handle`
+und dem Gerätefenster – wie init es einem Dienst mit `geraete` gibt (`proc::spawn_treiber`, in
+`ultar-init/tests/kernel_started.rs` geführt).
+
 `/dev/random` schreiben mischt die Bytes ohne Anrechnung in den Vorrat des Kerns (`zufall::von_programm`), wie Linux.
 
 **Benutzerseite:** `system/hal/ultar-hal-pci` (das einzige `unsafe`: Systemaufrufe, flüchtige Zugriffe mit
 Grenzprüfung) – `Device::bind`, `info`, `config_read`, `set_command`, `map_bar` → `Registers`, `dma` → `DmaBuffer`,
-`interrupts`, `wait`, `random_pool`. `ultar-init` (`spec_devices.rs`): Schlüssel `geraete = ["vvvv:dddd"]` nur zusammen
+`interrupts`, `wait`, `random_pool`; Rahmenbrücke `net_attach`, `net_fetch`, `net_deliver`, `net_link` (`netz.rs`);
+Modul `virtio` (moderner PCI-Transport, Merkmale, geteilte Warteschlangen bis 256 Einträge in DMA-Puffern; jede
+Meldung des Geräts geprüft) für virtio-Treiber im Benutzermodus. `ultar-init` (`spec_devices.rs`): Schlüssel `geraete = ["vvvv:dddd"]` nur zusammen
 mit dem Recht `device_handle` und nur für die Dienste in `DEVICE_HANDLE_SERVICES`; der Starter setzt das Fenster
 (`--geraete`) und prüft es zurück.
 
@@ -41,7 +59,21 @@ Länge ≤ Puffer, höchstens eine Ringlänge je Durchlauf). Dienst `rootfs/etc/
 nur `device_handle`, Fenster `1af4:1044`, Filter `app`, `restart = "on-failure"`; ohne Gerät oder wenn der Kern es behält
 endet er mit 0.
 
+**Netztreiber:** `system/services/ultar-netztreiber` – virtio-net (`1af4:1041`, `1af4:1000` über die moderne
+Schnittstelle): Merkmale `MAC`, `STATUS`; zwei Warteschlangen zu 64 Einträgen mit je 2-KiB-Puffern, MSI-X-Eintrag 0
+für beide Schlangen, 1 für Konfigurationsänderungen (Verbindung). Empfangene Längen außerhalb 14…1518 Byte kosten den
+Rahmen; ein gemeldeter Sendepuffer, der nicht unterwegs war, beendet den Treiber (Gerät nicht mehr vertrauenswürdig).
+Dienst `rootfs/etc/ultar/services/netztreiber.toml`: uid 856, nur `device_handle`, Fenster `1af4:1041`/`1af4:1000`,
+Filter `app`, `restart = "on-failure"`. Kein Paket kann das Recht nennen (`ultar-launcher` `INTERNAL_RIGHTS`).
+
 ## Verhalten und Grenzen
+
+* Ohne Schalter ändert sich nichts: `USER_MODE` ist leer, jede Karte bleibt beim Kerntreiber, beide Dienste enden
+  still mit 0 (Gegenprobe 13.12.2026: `netz-e2e.sh` virtio und e1000 grün auf demselben Kern).
+* Die Rahmenbrücke kopiert jeden Rahmen zweimal (Gerätepuffer → Prozess → Kern) und kostet einen Systemaufruf je
+  Rahmen; Durchsatz nicht gemessen. Für schnelle Karten ist ein geteilter Ring der nächste Schritt.
+* Der Treiberprozess sieht und formt allen Verkehr seiner Karte – wie der Kerntreiber zuvor; neu ist nur, dass ein
+  Fehler in ihm den Kern nicht mehr trifft. Prüfsummen- und Segmentierungs-Auslagerung handelt er nicht aus.
 
 * Ohne den Schalter `\ultar\treiberprozess` behält der Kern virtio-rng (die IOMMU-Prüfungen nutzen es als Testgerät);
   der Dienst endet dann still. Auf echter Hardware gibt es kein virtio-rng: der erste Treiber ist ein Beleg der
@@ -63,6 +95,14 @@ Freigeben unter Abbildung `EBUSY`; Schließen gibt frei; der Treiber liefert zwe
 1024 Byte in den Vorrat); nach `SIGKILL` ist das Gerät frei (Kern meldet „2 dma-seiten zurueck“) und der Neustart
 läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35.
 
+`bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach; virtio-net `disable-legacy=on,iommu_platform=on`
+hinter VT-d mit Remapping, Schalter `1af4:1041`): die Konsole startet den Treiber nur mit `device_handle`;
+`/bin/netzproz warte` (Verbindung da, ein zweites Programm bekommt die Karte nicht: `EBUSY`); `/bin/nettest
+treiberprozess` – die ganze Prüfung von `netz-e2e.sh` über die Brücke (DHCP, DNS, TCP zum Wirt, Ping, 512 KiB in einem
+Schreiben, 3 MiB an einen späten Leser, Firewall, Erneuern, feste Adresse); Kabel ziehen und stecken; `/bin/netzproz
+absturz` (`SIGKILL`: Schnittstelle bleibt ohne Verbindung und Treiber, Karte frei); neu gestarteter Treiber, `nettest`
+noch einmal. Lokal 13.12.2026 unter TCG grün.
+
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (weitere Treiber, Rahmenbrücke Netz/WLAN, USB-Klassentreiber, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (e1000/e1000e und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI, Gerätelauf); ADR-Abschnitt „Offen“.

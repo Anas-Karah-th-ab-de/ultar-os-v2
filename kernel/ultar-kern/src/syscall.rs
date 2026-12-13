@@ -68,6 +68,10 @@ pub fn poll_input() {
 }
 
 fn poll_terminal() {
+    // only background services run: the keys belong to the kernel console (`proc::run_all`)
+    if !proc::vordergrund_laeuft() {
+        return;
+    }
     let mut t = TTY.lock();
     for _ in 0..64 {
         let c = match crate::console::serial_get() {

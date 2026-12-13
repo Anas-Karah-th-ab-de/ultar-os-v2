@@ -15,6 +15,11 @@ pub struct DeviceWindow {
 }
 
 impl DeviceWindow {
+    /// The window of a driver process the kernel starts itself (`proc::spawn_treiber`).
+    pub fn of(ids: [u32; 2]) -> DeviceWindow {
+        DeviceWindow { ids }
+    }
+
     pub(super) fn allows(&self, d: &PciDev) -> bool {
         let id = (d.vendor as u32) << 16 | d.device as u32;
         id != 0 && self.ids.contains(&id)
