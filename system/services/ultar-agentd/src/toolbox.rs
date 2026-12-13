@@ -1,7 +1,7 @@
 //! The tools on the real system: each one is a typed call on the system bus, made with
 //! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
 
-use crate::model::{Thinker, MAX_TOKENS};
+use crate::model::{Thinker, MAX_TOKENS, WORKSHOP_TOKENS};
 use crate::tools::{self, Call, Outcome, Toolbox};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
@@ -25,6 +25,9 @@ const REMOTE_TIME: Duration = Duration::from_secs(155);
 const MESH_IDENTITY: &str = "system.mesh";
 /// How long a model may take for one answer.
 pub const THINK_TIME: Duration = Duration::from_secs(125);
+/// How long a long answer in the workshop may take: the model service's time for 4096 tokens
+/// (`ultar-llm-bus` `think_time`, 410 s) and the way there and back.
+pub const WORKSHOP_THINK_TIME: Duration = Duration::from_secs(450);
 /// The helper's app id in the trusted dialog.
 pub const APP_ID: &str = "org.ultar.helper";
 
@@ -386,7 +389,8 @@ impl BusTools<'_> {
             .or_else(|| self.run_flows(name, call))
             .or_else(|| self.run_memory(name, call))
             .or_else(|| self.run_send(name, call))
-            .or_else(|| self.run_appbuilder(name, call));
+            .or_else(|| self.run_appbuilder(name, call))
+            .or_else(|| self.run_codewerk(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
 
@@ -421,6 +425,16 @@ impl BusTools<'_> {
 
 impl Thinker for BusThinker<'_> {
     fn think(&self, system: &str, prompt: &str) -> Option<String> {
+        self.ask(system, prompt, MAX_TOKENS, THINK_TIME)
+    }
+
+    fn think_long(&self, system: &str, prompt: &str) -> Option<String> {
+        self.ask(system, prompt, WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
+    }
+}
+
+impl BusThinker<'_> {
+    fn ask(&self, system: &str, prompt: &str, max_tokens: u32, wait: Duration) -> Option<String> {
         let (system, prompt) = (system.to_owned(), prompt.to_owned());
         match &self.brain {
             Brain::Minimal => None,
@@ -428,18 +442,18 @@ impl Thinker for BusThinker<'_> {
                 let ask = Complete {
                     system,
                     prompt,
-                    max_tokens: MAX_TOKENS,
+                    max_tokens,
                 };
-                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                let reply = self.client.call(&ask, wait).ok()?;
                 reply.ok.then_some(reply.text)
             }
             Brain::Cloud => {
                 let ask = CloudComplete {
                     system,
                     prompt,
-                    max_tokens: MAX_TOKENS,
+                    max_tokens,
                 };
-                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                let reply = self.client.call(&ask, wait).ok()?;
                 reply.ok.then_some(reply.text)
             }
             Brain::Mesh(device) => {
@@ -447,9 +461,9 @@ impl Thinker for BusThinker<'_> {
                     device: Some(device.clone()),
                     system,
                     prompt,
-                    max_tokens: MAX_TOKENS,
+                    max_tokens,
                 };
-                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                let reply = self.client.call(&ask, wait).ok()?;
                 reply.ok.then_some(reply.text)
             }
         }

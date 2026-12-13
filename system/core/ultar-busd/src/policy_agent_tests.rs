@@ -82,3 +82,24 @@ fn only_the_helper_calls_the_app_builder() {
     }
     assert!(!policy.may_call(&helper, "appbuilder", "sign"));
 }
+
+/// The Code-Werkstatt's service (`codewerk`): registered only by its cell, called only by the
+/// helper, one method.
+#[test]
+fn only_the_helper_calls_the_workshop() {
+    let policy = policy();
+    let helper = id("system.agentd");
+    let workshop = id("app.km-code-craft.codewerk");
+    assert!(policy.may_register(&workshop, "codewerk"));
+    assert!(!policy.may_register(&helper, "codewerk"));
+    assert!(policy.may_call(&helper, "codewerk", "act"));
+    for other in [
+        "app.some-other",
+        "system.shell",
+        "app.km-code-craft.appbuilder",
+        "app.km-code-craft.codewerk",
+    ] {
+        assert!(!policy.may_call(&id(other), "codewerk", "act"), "{other}");
+    }
+    assert!(!policy.may_call(&workshop, "launcher", "install"));
+}

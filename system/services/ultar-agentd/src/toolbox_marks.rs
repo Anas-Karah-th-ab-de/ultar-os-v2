@@ -3,7 +3,7 @@
 //! windows and the mark goes when the step ends – whichever way it ends.
 
 use ultar_bus::messages::agent_marks::Operating;
-use ultar_bus::messages::{appbuilder, office};
+use ultar_bus::messages::{appbuilder, codewerk, office};
 use ultar_bus::Client;
 
 /// The app a tool works in (`None`: the tool works in no app's window).
@@ -12,6 +12,7 @@ pub fn operated_app(tool: &str) -> Option<&'static str> {
         "office_tools" | "office_read" | "office_change" => Some(office::APP),
         "check_project" | "build_package" | "install_package" | "app_start" | "app_change"
         | "app_templates" | "app_show" => Some(appbuilder::APP),
+        name if crate::tools::WORKSHOP.contains(&name) => Some(codewerk::APP),
         _ => None,
     }
 }

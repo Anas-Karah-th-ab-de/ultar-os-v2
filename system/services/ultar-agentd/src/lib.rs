@@ -41,6 +41,7 @@ pub mod session;
 pub mod shelf;
 pub mod toolbox;
 mod toolbox_appbuilder;
+mod toolbox_codewerk;
 mod toolbox_flows;
 mod toolbox_marks;
 pub mod toolbox_memory;
@@ -53,5 +54,6 @@ pub mod toolbox_update;
 pub mod tools;
 pub mod undo;
 pub mod untrusted;
+pub mod workshop;
 
 pub use service::AgentService;

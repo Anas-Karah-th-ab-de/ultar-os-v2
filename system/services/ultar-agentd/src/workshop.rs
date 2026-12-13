@@ -1,0 +1,229 @@
+//! The work of one request with a model: the rules it gets, the prompt that grows with every
+//! result, and the workshop (WERKSTATT-PLAN W3/W5).
+//!
+//! A request starts with the short list of tools and [`MAX_STEPS`](crate::session::MAX_STEPS)
+//! steps. When the model opens the workshop (`workshop`), the rules become the workshop's (its
+//! tools, how it works there), the request gets [`WORKSHOP_STEPS`] steps and the model room for
+//! a whole source file per answer. The prompt then keeps the request and as many of the latest
+//! results as fit [`WORKSHOP_PROMPT`]: older results are left out whole, never cut in the middle,
+//! so a result's data markers always stay a pair.
+
+use crate::model::{self, Thinker};
+use crate::tools::{self, Limits};
+
+/// Steps of a request in the workshop: write, test, fix, build, many times over.
+pub const WORKSHOP_STEPS: usize = 60;
+/// Longest prompt in the workshop, in bytes: with the workshop's rules and a long answer it
+/// stays inside the 16 384 tokens the device's model has (`ultar-llm` `auto_ctx`).
+pub const WORKSHOP_PROMPT: usize = 28_000;
+/// What the prompt says when older results were left out.
+const LEFT_OUT: &str = "\n(earlier results of this request are left out)";
+
+/// The model's side of one request.
+pub struct Work {
+    /// The rules.
+    pub system: String,
+    /// The workshop is open.
+    pub workshop: bool,
+    /// How many steps the request may take.
+    pub budget: usize,
+    prompt: String,
+    /// Where each result starts in `prompt` (the request before the first).
+    blocks: Vec<usize>,
+}
+
+impl Work {
+    /// The start of a request.
+    pub fn new(request: &str, limits: &Limits, steps: usize) -> Self {
+        Self {
+            system: model::system_prompt(limits),
+            workshop: false,
+            budget: steps,
+            prompt: format!("The person asks: {request}"),
+            blocks: Vec::new(),
+        }
+    }
+
+    /// The prompt as the model gets it now.
+    pub fn prompt(&self) -> &str {
+        &self.prompt
+    }
+
+    /// The model's next answer (long in the workshop).
+    pub fn think(&self, thinker: &dyn Thinker) -> Option<String> {
+        if self.workshop {
+            thinker.think_long(&self.system, &self.prompt)
+        } else {
+            thinker.think(&self.system, &self.prompt)
+        }
+    }
+
+    /// Opens the workshop; what to tell the model (the person may have switched it off).
+    pub fn open(&mut self, limits: &Limits) -> String {
+        let closed = tools::find("workshop").and_then(|t| limits.closes(t));
+        if let Some(why) = closed {
+            return format!("workshop -> NotAllowed: {why}");
+        }
+        self.workshop = true;
+        self.system = model::workshop_prompt(limits);
+        self.budget = self.budget.max(WORKSHOP_STEPS);
+        "workshop -> Done: the workshop is open, its tools are listed in your rules. Continue with the request.".to_owned()
+    }
+
+    /// What to ask after a result.
+    pub fn next_ask(&self) -> &'static str {
+        if self.workshop {
+            "Continue with the next step of the work; when it is done or cannot be done, tell the person with {\"say\":\"text\"}."
+        } else {
+            "Now tell the person the result with {\"say\":\"text\"}; use another tool only if the request needs more."
+        }
+    }
+
+    /// Adds a result (and what to ask next); in the workshop older results go when it grows.
+    pub fn add(&mut self, block: &str) {
+        self.blocks.push(self.prompt.len());
+        self.prompt.push('\n');
+        self.prompt.push_str(block);
+        if self.workshop {
+            self.trim();
+        }
+    }
+
+    fn trim(&mut self) {
+        if self.prompt.len() <= WORKSHOP_PROMPT {
+            return;
+        }
+        let Some(&first) = self.blocks.first() else {
+            return;
+        };
+        let head = self.prompt[..first].to_owned();
+        let room = WORKSHOP_PROMPT.saturating_sub(head.len() + LEFT_OUT.len());
+        let end = self.prompt.len();
+        // the earliest result from which the rest fits; the latest always stays
+        let keep = self
+            .blocks
+            .iter()
+            .copied()
+            .find(|&b| end - b <= room)
+            .or_else(|| self.blocks.last().copied())
+            .unwrap_or(first);
+        if keep == first {
+            return;
+        }
+        let tail = self.prompt[keep..].to_owned();
+        self.prompt = format!("{head}{LEFT_OUT}{tail}");
+        let shift = keep - (head.len() + LEFT_OUT.len());
+        self.blocks = self
+            .blocks
+            .iter()
+            .filter(|&&b| b >= keep)
+            .map(|&b| b - shift)
+            .collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_workshop_has_its_own_tools_and_more_steps() {
+        let limits = Limits::default();
+        let mut w = Work::new("make me an app", &limits, 6);
+        assert!(w.system.contains("- workshop(") && !w.system.contains("- code_write("));
+        let told = w.open(&limits);
+        assert!(told.contains("Done") && w.workshop && w.budget == WORKSHOP_STEPS);
+        assert!(w.system.contains("- code_write(") && w.system.contains("- app_change("));
+        assert!(!w.system.contains("- set_volume(") && !w.system.contains("- workshop("));
+    }
+
+    #[test]
+    fn a_closed_area_keeps_the_workshop_shut() {
+        let limits = Limits {
+            off: vec![ultar_bus::messages::agent::Area::Apps],
+            ..Limits::default()
+        };
+        let mut w = Work::new("x", &limits, 6);
+        assert!(w.open(&limits).contains("NotAllowed") && !w.workshop);
+    }
+
+    /// A model that answers from a script and notes whether it was asked for a long answer.
+    struct Script(std::cell::RefCell<(Vec<String>, Vec<bool>)>);
+    impl Thinker for Script {
+        fn think(&self, _: &str, _: &str) -> Option<String> {
+            let mut s = self.0.borrow_mut();
+            s.1.push(false);
+            (!s.0.is_empty()).then(|| s.0.remove(0))
+        }
+        fn think_long(&self, _: &str, _: &str) -> Option<String> {
+            let mut s = self.0.borrow_mut();
+            s.1.push(true);
+            (!s.0.is_empty()).then(|| s.0.remove(0))
+        }
+    }
+    struct Notes(std::cell::RefCell<Vec<tools::Call>>);
+    impl tools::Toolbox for Notes {
+        fn run(&self, call: &tools::Call) -> tools::Outcome {
+            self.0.borrow_mut().push(call.clone());
+            (
+                ultar_bus::messages::agent::StepOutcome::Done,
+                "ok".to_owned(),
+            )
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_request_in_the_workshop_works_past_six_steps_with_long_answers() {
+        let limits = Limits {
+            see_screen: true,
+            ..Limits::default()
+        };
+        let mut script = vec![r#"{"tool":"workshop","args":{}}"#.to_owned()];
+        script.push(r#"{"tool":"code_start","args":{"name":"Kasse"}}"#.to_owned());
+        for n in 0..10 {
+            script.push(format!(r#"{{"tool":"code_write","args":{{"project":"files://documents/Apps/kasse","file":"src/m{n}.rs","text":"pub fn f() {{}}"}}}}"#));
+        }
+        script.push(
+            r#"{"tool":"code_build","args":{"project":"files://documents/Apps/kasse"}}"#.to_owned(),
+        );
+        script.push(r#"{"say":"fertig"}"#.to_owned());
+        let model = Script(std::cell::RefCell::new((script, Vec::new())));
+        let tools = Notes(std::cell::RefCell::new(Vec::new()));
+        let a = crate::session::answer(
+            "programmiere eine Kasse",
+            ultar_bus::messages::agent::Brain::Local,
+            &model,
+            &tools,
+            &limits,
+        );
+        let used: Vec<String> = tools.0.borrow().iter().map(|c| c.tool.clone()).collect();
+        assert_eq!(used.len(), 12, "{used:?}");
+        assert!(used.iter().all(|t| t != "workshop"));
+        assert_eq!(a.steps.len(), 12);
+        let long = &model.0.borrow().1;
+        assert_eq!((long[0], long[1..].iter().all(|l| *l)), (false, true));
+    }
+
+    #[test]
+    fn old_results_go_whole_and_the_request_stays() {
+        let limits = Limits::default();
+        let mut w = Work::new("build it", &limits, 6);
+        w.open(&limits);
+        for n in 0..40 {
+            w.add(&format!(
+                "code_read -> Done:\n<<<DATA x\n{}\n<<<END DATA x",
+                format!("{n} ").repeat(400)
+            ));
+        }
+        let p = w.prompt();
+        assert!(p.len() <= WORKSHOP_PROMPT && p.starts_with("The person asks: build it"));
+        assert!(p.contains(LEFT_OUT) && p.contains("39 39"));
+        assert_eq!(
+            p.matches("<<<DATA").count(),
+            p.matches("<<<END DATA").count()
+        );
+    }
+}

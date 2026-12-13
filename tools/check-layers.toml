@@ -291,6 +291,13 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-appkit"]
 
+# The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
+# App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-appbuilder"]
+
 # third-party packages use the same API as system apps
 [[allow]]
 from = "external"

@@ -333,18 +333,25 @@ identity = "app.km-code-craft.appbuilder"
 register = ["appbuilder"]
 call     = ["launcher.install"]
 
+# The Code-Werkstatt (store id km-code-craft.codewerk, WERKSTATT-PLAN W3/W5): its service
+# program (`ultar-codewerk-agent`) offers the workshop's tools as `codewerk.act` – to the helper
+# only (below). It calls nobody: packing and installing are the App-Builder's.
+[[rule]]
+identity = "app.km-code-craft.codewerk"
+register = ["codewerk"]
+
 # The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its seven
 # methods; check_project, app_templates and app_show only look, app_start and app_change
 # write a project below the person's documents/Apps (the plan before a change is kept),
 # build_package and install_package are dangerous tools of the helper (the person confirms
 # in the system dialog first). `launcher.start` in the helper's rule starts the service
 # when a call finds nobody (only with the right `background`, which the person grants the
-# App-Builder).
+# App-Builder). `codewerk.act`: the workshop's tools (the Code-Werkstatt, above).
 [[rule]]
 identity = "system.agentd"
 call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
             "appbuilder.app_templates", "appbuilder.app_start", "appbuilder.app_change",
-            "appbuilder.app_show"]
+            "appbuilder.app_show", "codewerk.act"]
 
 # The desktop shell: Super+P (display.apply), "Keep?" answers, identify.
 

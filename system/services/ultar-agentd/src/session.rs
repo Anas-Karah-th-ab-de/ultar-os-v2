@@ -168,24 +168,28 @@ fn with_model(
     toolbox: &dyn Toolbox,
     limits: &Limits,
 ) -> Option<(Text, Vec<Step>)> {
-    let system = model::system_prompt(limits);
-    let mut prompt = format!("The person asks: {request}");
+    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
     let mut steps = Vec::new();
     let mut last: Option<(Call, tools::Outcome)> = None;
     // the markers of this request's data, and whether it read data from outside (P6.7); a
     // request that itself comes from outside (a paired device, S-05) is so from the start
     let nonce = untrusted::nonce();
     let mut tainted = limits.from_outside;
-    for _ in 0..MAX_STEPS {
+    let mut taken = 0;
+    while taken < work.budget {
+        taken += 1;
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
         }
-        match model::read(&thinker.think(&system, &prompt)?)? {
-            Move::Say(text) => {
-                return Some((checked(text, limits), steps));
-            }
+        match model::read(&work.think(thinker)?)? {
+            Move::Say(text) => return Some((checked(text, limits), steps)),
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
+            // the workshop is opened by the work itself, not by a tool of the system
+            Move::Use(call) if call.tool == "workshop" => {
+                let told = work.open(limits);
+                work.add(&told);
+            }
             Move::Use(mut call) => {
                 // after data from outside, a change is confirmed by the person first
                 call.tainted = tainted;
@@ -205,11 +209,12 @@ fn with_model(
                 // what the tool told goes back only as data between this request's markers
                 let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
                 tainted |= untrusted::taints(source, &told);
-                prompt.push_str(&format!(
-                    "\n{source} -> {outcome:?}:\n{}\nNow tell the person the result with \
-                     {{\"say\":\"text\"}}; use another tool only if the request needs more.",
-                    untrusted::wrap(&nonce, source, &told)
-                ));
+                let block = format!(
+                    "{source} -> {outcome:?}:\n{}\n{}",
+                    untrusted::wrap(&nonce, source, &told),
+                    work.next_ask()
+                );
+                work.add(&block);
                 last = Some((call, (outcome, told)));
             }
         }

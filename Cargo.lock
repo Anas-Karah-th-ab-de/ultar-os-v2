@@ -9013,6 +9013,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-codewerk"
+version = "0.9.5"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "toml 0.8.23",
+ "ultar-appbuilder",
+ "ultar-appkit",
+ "ultar-bus",
+ "ultar-i18n",
+]
+
+[[package]]
 name = "ultar-compat"
 version = "0.9.5"
 dependencies = [

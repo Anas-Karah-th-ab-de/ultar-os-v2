@@ -17,8 +17,15 @@ use ultar_svckit::{Bus, Service};
 
 /// How often the model service is asked what it can do.
 pub const TICK: Duration = Duration::from_secs(10);
-/// How long the model may take for one answer.
+/// How long the model may take for one short answer.
 pub const THINK_TIME: Duration = Duration::from_secs(110);
+
+/// How long the model may take for an answer of `max_tokens`: [`THINK_TIME`], longer for a long
+/// answer (a source file in the workshop) at a tenth of a second per token (the device makes
+/// 14–17 tokens/s with the 35B model).
+pub fn think_time(max_tokens: u32) -> Duration {
+    THINK_TIME.max(Duration::from_millis(u64::from(max_tokens) * 100))
+}
 
 /// The setting the model service follows: the person switched the assistant on.
 pub const ENABLED_KEY: &str = "assistant.enabled";
@@ -190,7 +197,7 @@ impl LlmBus {
                 &ask.system,
                 &ask.prompt,
                 ask.max_tokens,
-                THINK_TIME,
+                think_time(ask.max_tokens),
             );
             Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
         });

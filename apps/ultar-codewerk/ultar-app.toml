@@ -1,0 +1,47 @@
+# Code-Werkstatt – app manifest (docs/APP-RULES.md §3).
+id          = "km-code-craft.codewerk"
+version     = "0.9.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "development"
+name        = "app.codewerk.name"
+description = "app.codewerk.desc"
+icon        = "assets/icon.svg"
+exec        = "/app/ultar-codewerk-agent"
+
+[form]
+factors     = ["tablet", "laptop", "desktop"]
+modes       = ["desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[permissions]
+# Reads and writes code projects (Apps/) and rebuild orders (Werkstatt/) in the person's
+# documents and the Windows programs the person names there; builds in its own data area with
+# the Rust toolchain of its package (/app/rust). No network: the crates are in the package.
+# `codewerk`: the service program offers the tools to the local helper only (bus policy).
+bus         = ["codewerk"]
+files       = ["documents:rw", "app:data:rw"]
+network     = "none"
+# Needed for the [service] program; it does not stay (it leaves after two minutes without a call).
+background  = true
+
+# The helper's tools (APP-RULES §9), offered as `codewerk.act`; packing, signing and installing
+# a project is the App-Builder's, confirmed by the person.
+[agent]
+actions     = ["code_start", "code_files", "code_read", "code_write", "code_edit", "code_search", "code_test", "code_build", "win_inspect", "rebuild_start", "rebuild_note", "rebuild_compare"]
+confirm     = []
+
+[service]
+exec        = "/app/ultar-codewerk-agent"
+restart     = "never"
+
+[limits]
+# rustc and the linker of a first build of the app SDK: 1.5 GiB measured with four compilers
+# (`--jobs 4`), so the app is signed as a system app (app.system allows up to 4096 MiB)
+memory_mb   = 3072
+pids        = 512
+cpu         = "background"

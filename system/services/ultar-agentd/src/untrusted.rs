@@ -41,6 +41,22 @@ pub const FIXED_OUTPUT: [&str; 16] = [
 /// anything, and the person undoes them with one key.
 pub const FREE_AFTER_DATA: [&str; 4] = ["set_volume", "mute", "media", "lock"];
 
+/// Workshop changes that stay free after data was read (WERKSTATT-PLAN W3/W5): they change only
+/// the sources of a code project or the notes of a rebuild order, each write judged first
+/// (no unsafe, no foreign code, no other program, no network, no files in the logic); a test
+/// runs only the plain logic, in the Code-Werkstatt's cell without network. What could reach
+/// further – a new project (it may ask for the documents), a new order, packing and installing –
+/// is confirmed as before. Without this, every write of a long programming task would wait
+/// for the person once the helper had read its own sources.
+pub const CONFINED_AFTER_DATA: [&str; 6] = [
+    "code_write",
+    "code_edit",
+    "code_test",
+    "code_build",
+    "rebuild_note",
+    "rebuild_compare",
+];
+
 /// Why the person confirms a step before it runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Confirm {
@@ -64,7 +80,11 @@ impl Confirm {
 pub fn confirm_reason(tool: &Tool, call: &Call) -> Option<Confirm> {
     match tool.risk {
         Risk::Dangerous => Some(Confirm::Risk),
-        Risk::Changes if call.tainted && !FREE_AFTER_DATA.contains(&tool.name) => {
+        Risk::Changes
+            if call.tainted
+                && !FREE_AFTER_DATA.contains(&tool.name)
+                && !CONFINED_AFTER_DATA.contains(&tool.name) =>
+        {
             Some(Confirm::Data)
         }
         _ => None,
@@ -207,7 +227,10 @@ mod tests {
                 Risk::Dangerous => {
                     assert_eq!((before, after), (Some(Confirm::Risk), Some(Confirm::Risk)))
                 }
-                Risk::Changes if FREE_AFTER_DATA.contains(&tool.name) => {
+                Risk::Changes
+                    if FREE_AFTER_DATA.contains(&tool.name)
+                        || CONFINED_AFTER_DATA.contains(&tool.name) =>
+                {
                     assert_eq!((before, after), (None, None), "{}", tool.name)
                 }
                 Risk::Changes => {
