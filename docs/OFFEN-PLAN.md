@@ -249,7 +249,6 @@ Je Zeile: **Fehlt** · **Vorhanden** · **Nächster Schritt**.
 | 5.14b | **Tafeln „Helfer einrichten“** im Helfer-Blatt und in Einstellungen › Assistent (Gerät, Stufe, Quelle, Fortschritt, Fertig/Fehler), Texte `setup.models.*` ar/en/de, Handbuch-Abschnitt in drei Sprachen. Entwurf im ADR | keiner | Cloud |
 | 5.14c | **Installer:** `Component::Assistant` anbieten (heute ohne Katalogeintrag verborgen), Stufe und Quelle in `selection.toml`, Ordner `ultar-models/` des Installations-Sticks ohne Netz übernehmen | keiner | Cloud |
 | 5.14d | **Lieferung der Pakete:** in GitHub Actions von Hugging Face holen, Lizenz prüfen (nur Apache-2.0/MIT), mit `ultar-modelpack make` schneiden, mit dem Store-Schlüssel signieren, Teile als Release-Anhänge über das Portal; Stick-Abzug für offline. Größe des Pakets `gross` beim Packen messen | keiner | Cloud · Inhaber (Speicher im Release-Repo) |
-| 5.14e | **Abstimmen nach dem Einrichten** (Gedanke aus Magnitude, 13.12.): `ultar-llm bench` misst einmal je Modell und Gerät Rechenkern, Fäden, MTP-`k` und Prefill-Block, behält die schnellste Einstellung mit gleicher greedy-Ausgabe, schreibt `.<modell>.tune.toml`; Phase „Abstimmen“ in der Oberfläche. Dazu Magnitude als Messlatte neben llama.cpp am Beelink (5.1g). Vorhanden: `ultar-llm bench` misst Fäden und Rechenkern | keiner | Cloud · Gerät |
 
 Hinweis vom Gerät (05.12., kein Arbeitspunkt): `ultar-voiced` verbraucht im Leerlauf rund 3 % eines Kerns.
 
@@ -468,6 +467,10 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
   `platform/ultar-mobile/src/program/bus.rs` setzt vor `mesh.handoff_send` eine eigene Aktivität mit `uri: None,
   file: None` und ruft dann `launcher.file_offer_arm`. Fehlt: die Handy-Shell lässt die Aktivität der App (mit ihrer
   Datei) stehen. Test heute ohne Datei: `platform/ultar-mobile/tests/handoff_flow.rs`.
+- **Magnitude und Abstimmen aufs Gerät** (Entscheidung des Inhabers, 13.12.: „als Gedanke behalten, nur für den
+  Fall“): die Engine Magnitude als Messlatte und ihr Abstimmen beim ersten Laden (`ultar-llm bench` misst einmal je
+  Modell und Gerät, behält nur ausgabegleiche Einstellungen, Phase „Abstimmen“). Wieder aufnehmen, falls `ultar-infer`
+  am Beelink das Ziel von 5.1g nicht erreicht. Beschrieben in `architecture/adr-modellpakete.md`, „Vergleich mit Magnitude“.
 - **LLM-Leistungsmessreihe** (Entscheidung des Inhabers, 05.12.): im Baum gibt es kein Messwerkzeug dafür (Messläufe nur
   für Oberfläche, Compositor, `devd`). Bei Wiederaufnahme: Messskript und Ergebnistabelle.
 - **Ton über Bluetooth** (späteres Vorhaben, Entscheidung des Inhabers, 05.12.): `ultar-btd` kann nur HID. Es fehlen

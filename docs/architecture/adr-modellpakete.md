@@ -76,8 +76,9 @@ Ergebnis: Helfer-Oberfläche und Modell-Dienst laufen mit einem Modell, sobald e
    - Texte, Schlüssel `setup.models.*`, in `ar`/`en`/`de` (Arabisch zuerst, rechts nach links); Entwurf der Tafeln siehe
      „Oberfläche“.
 
-8. **Abstimmen auf das Gerät nach dem Einrichten** (Gedanke aus der Engine Magnitude, Hinweis des Inhabers
-   13.12.2026). Nach dem Einrichten misst `ultar-llm bench` einmal das neue Modell auf diesem Gerät. Gemessen wird
+8. **Zurückgestellt – nur als Gedanke für den Fall** (Inhaber 13.12.2026; OFFEN-PLAN Abschnitt D): **Abstimmen auf
+   das Gerät nach dem Einrichten** (Gedanke aus der Engine Magnitude). Wird aufgenommen, falls `ultar-infer` am
+   Beelink das Ziel von 5.1g nicht erreicht. Nach dem Einrichten misst `ultar-llm bench` einmal das neue Modell auf diesem Gerät. Gemessen wird
    der Rechenkern (`infer` mit Vulkan oder llama.cpp), die Fäden, die Entwurfslänge `k` des MTP und die Blockgröße
    des Prefill, je höchstens etwa eine Minute. Behalten wird die schnellste Einstellung, deren Ausgabe Token für
    Token gleich der greedy-Ausgabe ohne Entwurf bleibt (keine Qualität kosten, Vorgabe vom 05.12.). Das Ergebnis
@@ -96,13 +97,13 @@ DFlash, DSpark), ein quantisierter KV-Speicher und geteilte Präfixe. Selbst gem
 0,79-fache von Ollama (Quelle: aiwiki.ai, „Magnitude (inference engine)“, Stand 12.12.2026). Intel-Grafik über
 Vulkan ist dort nicht bestätigt.
 
-Entschieden: Übernommen wird der Gedanke des Abstimmens (Punkt 8), nicht die Engine. Gründe:
+Entschieden: Weder die Engine noch das Abstimmen kommen jetzt. Beides bleibt als Gedanke für den Fall (Inhaber 13.12.2026), dass `ultar-infer` am Beelink das Ziel von 5.1g nicht erreicht. Gegen die Engine selbst spricht auch dann: Gründe:
 - Ultar rechnet mit `ultar-infer` im eigenen Dienst (Benutzer 810, Recht `compute`, verlustfrei geprüft).
 - Magnitude bringt einen eigenen Modellkatalog und eigenes Laden mit. Das würde die Signaturkette dieses ADR umgehen.
 - Arc/Vulkan ist dort unbelegt.
 
-Als Messlatte gehört Magnitude neben llama.cpp in den Tempo-Vergleich am Beelink (OFFEN-PLAN 5.1g, 5.14e). Läge sie
-dort klar vorn, werden ihre Verfahren (DFlash/DSpark-Entwurf, abgestimmte Kerne) in `ultar-infer` nachgebaut.
+Für diesen Fall wäre Magnitude die Messlatte neben llama.cpp am Beelink. Liegt sie dort klar vorn, werden ihre
+Verfahren (DFlash/DSpark-Entwurf, abgestimmte Kerne) in `ultar-infer` nachgebaut.
 
 ## Oberfläche (Entwurf)
 
@@ -113,7 +114,7 @@ Fünf Tafeln im Helfer-Blatt, gleiche Bausteine wie die übrigen Tafeln (`ultar-
 | 1 Gerät | „Dein Helfer denkt auf diesem Gerät.“ Speicher, Grafikeinheit, freier Platz | Weiter · Später |
 | 2 Stufe | Liste der Stufen mit Größe, Fähigkeiten, Passung (`setup.models.fit.best/fits/memory/graphics/space`), ★ empfohlen; Schalter „Sprachsteuerung ‚Hey KM‘“, „Sehen (Zusatz)“ | Weiter · Zurück |
 | 3 Quelle | Internet (Ultar-Server) · USB-Stick (gefundene Pakete mit „signiert von KM Code Craft“) · Später | Laden · Zurück |
-| 4 Fortschritt | Phase (Laden · Prüfen · Einrichten · Abstimmen), „7,4 von 22,6 GB · 38 MB/s · noch 7 Min.“, je Datei ein Haken nach der Prüfung | Pausieren · Im Hintergrund |
+| 4 Fortschritt | Phase (Laden · Prüfen · Einrichten), „7,4 von 22,6 GB · 38 MB/s · noch 7 Min.“, je Datei ein Haken nach der Prüfung | Pausieren · Im Hintergrund |
 | 5 Fertig / Fehler | Fertig: Beispiele zum Ausprobieren. Fehler: nicht vertrauenswürdig (nichts installiert), Platz fehlt (was frei werden muss), Netz weg (geht von allein weiter) | Ausprobieren · Erneut · Anderer Weg |
 
 Ein klickbarer Entwurf in allen drei Sprachen liegt beim Inhaber (Projektablage, Link im Thread vom 13.12.2026).
@@ -147,7 +148,6 @@ Ein klickbarer Entwurf in allen drei Sprachen liegt beim Inhaber (Projektablage,
 | 4 | Tafeln im Helfer-Blatt und in Einstellungen › Assistent, Texte `setup.models.*` ar/en/de, Handbuch-Abschnitt | offen – 5.14b |
 | 5 | Installer: `Component::Assistant` anbieten, Stufe in `selection.toml`, Stick-Ordner des Installations-Sticks | offen – 5.14c |
 | 6 | Lieferung: Pakete in GitHub Actions packen (Hugging Face → Teile, Lizenzprüfung), mit Store-Schlüssel signieren, Teile als Release-Anhänge, Portal-Durchreiche | offen – 5.14d |
-| 7a | Abstimmen nach dem Einrichten (`ultar-llm bench` → `.tune.toml`, nur ausgabegleiche Einstellungen); Magnitude als Messlatte am Beelink | offen – 5.14e |
 | 7 | „Hey KM“ fertig: `whisper-server` und `espeak-ng` ins Abbild, `voice.set_locked`/`owner_confirmed` anschließen | offen – 5.6 |
 
 ## Prüfung
