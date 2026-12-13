@@ -11,8 +11,9 @@ pub const SERVICE: &str = "llm";
 
 /// Longest system text plus prompt of one call, in bytes.
 pub const MAX_PROMPT: usize = 40 * 1024;
-/// Longest answer of one call, in bytes.
-pub const MAX_ANSWER: usize = 16 * 1024;
+/// Longest answer of one call, in bytes: 4096 tokens of the helper's workshop (a whole source
+/// file) fit, also in Arabic (up to 8 bytes a token).
+pub const MAX_ANSWER: usize = 32 * 1024;
 
 /// How much a model can be trusted with (ordered: a larger class thinks better).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]

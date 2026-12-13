@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 12.12.2026 · geprüft gegen `main` f40cc548 (Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 13.12.2026 · geprüft gegen `main` f40cc548 (Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -48,7 +48,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 
 | Bereich | Werkzeuge (★ = die Person bestätigt vorher) |
 |---|---|
-| Apps | `list_apps`, `open_app`, `close_app`★; App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show` |
+| Apps | `list_apps`, `open_app`, `close_app`★; App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
 | Einstellungen | `settings_panels`, `settings_list`, `setting_get`, `setting_set` (heikle Bereiche ★) |
 | Netz | `network_status`, `wifi`, `bluetooth`, `airplane` |
 | Ton | `sound_status`, `set_volume`, `mute`, `media` |
@@ -404,6 +404,20 @@ das die Person der App gibt – ohne es antwortet der Helfer mit `agent.appbuild
 prüft der Starter (Signatur, Administrator); der Weg `launcher.install` mit dem Pfad aus der Zelle ist derselbe wie im
 Fenster und nur gegen einen Ersatz-Starter geprüft.
 
+### Code-Werkstatt (`src/workshop.rs`, `src/toolbox_codewerk.rs`)
+
+Ruft das Modell `workshop`, öffnet die Sitzung den Werkstatt-Modus selbst (kein Werkzeug des Systems): ab dann
+stehen die 12 Werkzeuge der App `km-code-craft.codewerk` mit den Apps- und Bildschirm-Werkzeugen und den
+Werkstatt-Regeln (`model.rs` `WORKSHOP_RULES`) im Prompt; es gelten 60 Schritte statt 6, Antworten bis 4096 Token
+(`Thinker::think_long`, `WORKSHOP_TOKENS`) und 450 s Wartezeit; der Prompt bleibt unter 28 000 Bytes, ältere
+Ergebnisse fallen paarweise heraus. Die Werkzeuge gehen als `codewerk.act` an den Dienst der App
+(`BusTools::wake`, 20 min); ohne die App antwortet der Helfer mit `agent.codewerk.unavailable`. Nach Daten von außen
+bleiben `code_write`, `code_edit`, `code_test`, `code_build`, `rebuild_note`, `rebuild_compare` ohne Dialog
+(`untrusted.rs` `CONFINED_AFTER_DATA`: sie wirken nur im Projekt oder Auftrag); `code_start` und `rebuild_start`
+fragen dann (Texte `agent.action.code_start`/`rebuild_start`). Verpacken und Installieren bleiben ★ beim App-Builder.
+Regel: nur `system.agentd` ruft `codewerk.act` (`bus-policy.toml`, `busd` `policy_agent_tests.rs`). Aufbau und
+Grenzen der App: `ultar-codewerk.md`.
+
 ### Ultar Office: ein Lauf des eingebauten Servers je Aufruf
 
 Die Dokument-Werkzeuge von ibisOffice 0.8.10 (`docx_get_text`, `xlsx_set_cells` …) nehmen keinen Pfad, sondern die
@@ -565,6 +579,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - siehe OFFEN-PLAN P6.7, P6.8 (Meilenstein PRE-PRODUCTION-READY) – Daten von außen, Prüfprotokoll.
 - siehe OFFEN-PLAN 5.13 – Handbuch: Leseansicht im System, Lauf mit echtem Modell, Pflege.
 - siehe OFFEN-PLAN 11.13 – Werkstatt: Apps aus Vorlagen am Gerät, Lauf mit echtem Modell.
+- siehe OFFEN-PLAN 11.21 – Code-Werkstatt (W3/W5) am Gerät und am Ultar-Kern, eigene Bau-Zelle.
 
 ## Verlauf
 
@@ -593,3 +608,5 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
   Modell bekommt ein Wort der Notiz“ suchte „9321“ irgendwo im Prompt, und die Marken um Daten (P6.7) sind
   16 zufällige Hex-Ziffern – sie enthalten „9321“ in etwa einem von 1300 Läufen. Jetzt zählen nur ganze Wörter der
   Notiz („safe“, „opens“, „9321“); Gegenprobe: nach `recall` vor Inkognito schlägt die Prüfung an.
+- 13.12.2026: Code-Werkstatt (W3-1, 11.21): Werkzeug `workshop` und Werkstatt-Modus (`workshop.rs`), 12 Werkzeuge der App
+  `km-code-craft.codewerk` über `codewerk.act` (`toolbox_codewerk.rs`), `CONFINED_AFTER_DATA`, lange Antworten (`think_long`).

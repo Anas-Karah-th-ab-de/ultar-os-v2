@@ -249,6 +249,17 @@ jobs:
           # The App-Builder's helper door (bus) and the kit's runtime window (gui): apps from templates.
           cargo clippy --locked -p ultar-appbuilder -p ultar-appkit --features ultar-appbuilder/gui,ultar-appkit/gui --all-targets -- -D warnings
           cargo test --locked -p ultar-appbuilder -p ultar-appkit --features ultar-appbuilder/bus,ultar-appkit/gui
+          # The Code-Werkstatt's helper door (bus): programmed apps and rebuilt Windows programs.
+          cargo clippy --locked -p ultar-codewerk --features bus --all-targets -- -D warnings
+          cargo test --locked -p ultar-codewerk --features bus
+
+      - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
+        run: |
+          # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
+          # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
+          sudo apt-get install -y -q patchelf >/dev/null
+          bash tools/werkstatt/make-rust-toolchain.sh "$RUNNER_TEMP/werkstatt-rust" "$RUNNER_TEMP/werkstatt-rust"
+          ULTAR_TEST_RUST="$RUNNER_TEMP/werkstatt-rust" cargo test --locked -p ultar-codewerk --test toolchain -- --nocapture
 
       - name: Tests
         run: |

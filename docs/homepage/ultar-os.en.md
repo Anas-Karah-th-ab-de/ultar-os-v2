@@ -35,7 +35,10 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 - **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
   becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
   Apps on request from five templates, changed in checked steps, with their own window and as a signed package
-  (Linux tests, 2026-12-12; not yet run on the device).
+  (Linux tests, 2026-12-12; not yet run on the device). Where no block fits, the helper programs the logic in Rust –
+  tested and built offline with the Rust toolchain in the package, a check refuses unsafe code, network and other
+  programs; it reads a Windows program without starting it and writes a description, a building plan and a test list
+  for the rebuild (Linux tests, 2026-12-13; not run on Ultar's kernel or on the device).
 - **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
   brings fewer programs; more come from the store.
 - **Calm when idle** (on the device, 2026-12-10 and 2026-12-11). The kernel rests 98.3–99.6 % of the time across 16 cores.
@@ -104,8 +107,9 @@ still open: an independent security review from outside.
 - Voice control “Hey KM” on the device – the path is built and tested on Linux; speech recognition, speech output
   and their models are not in the system image yet.
 - The phone edition on real phones, the Ultar kernel for ARM64.
-- Workshop: an app on request on the device with a real model up to its start in its own cell, programmed apps and
-  rebuilding a Windows app.
+- Workshop: an app on request on the device with a real model up to its start in its own cell, programmed apps on
+  the device (the Rust toolchain on Ultar's kernel, a build cell of its own) and rebuilding with the original running
+  side by side.
 - An independent security review from outside.
 - Releases with a root key kept offline – ceremony script and delivery path built and tested on Linux, the ceremony
   itself has not taken place yet.

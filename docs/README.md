@@ -152,7 +152,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `servo-bundle.md`, `servo-cell.md`, `servo-engine.md` |
 | Fremd-Apps | `ultar-foreign.md` |
-| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |
+| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md`, `ultar-codewerk.md` (Code-Werkstatt: programmierte Apps W3, Windows-Nachbau W5) |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
 | Installation, Release | `installer-boot.md`, `release.md`, `delivery.md` (Lieferung über GitHub Actions, AWS KMS und das Portal), `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
 | Sicherheit belegen | `angriffstest.md` (gleicher Angriff gegen Ultar und Ubuntu, Prompt für erlaubte Angriffstests, `security.txt`) |
