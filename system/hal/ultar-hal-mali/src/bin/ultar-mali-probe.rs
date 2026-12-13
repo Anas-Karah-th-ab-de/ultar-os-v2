@@ -40,8 +40,10 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
         .gem_create((per * cores) as u32 + 64, 0)
         .map_err(|x| format!("stream {x}"))?;
     let rsw = e.gem_create(4096, 0).map_err(|x| format!("rsw {x}"))?;
+    // render targets are whole tiles high, as Mesa lima allocates them (lima_resource.c): the last,
+    // partly visible tile row is written back in full
     let target = e
-        .gem_create(w * h * 4, 0)
+        .gem_create(w * th * 16 * 4, 0)
         .map_err(|x| format!("target {x}"))?;
     let (sva, _) = e.gem_info(stream).unwrap();
     let (rva, _) = e.gem_info(rsw).unwrap();
@@ -90,10 +92,11 @@ fn pp_clear(e: &Emulator<Mali>, w: u32, h: u32, colour: u32) -> Result<(f64, boo
     f[3] = 0x2;
     f[4] = 0xff_ffff;
     f[6..10].copy_from_slice(&[colour; 4]);
-    f[10] = w - 1;
-    f[11] = h - 1;
+    // bounding box, origin_x and origin_y as Mesa lima sets them (lima_job.c)
+    f[10] = w;
+    f[11] = h;
     f[16] = 1;
-    f[17] = h * 2 - 1;
+    f[17] = h * 2;
     f[18] = 0x77;
     f[19] = 1;
     // tile blocking as Mesa lima computes it (lima_job.c, plb_max_blk 512 on the Mali-400)
@@ -289,7 +292,7 @@ fn main() {
                     String::new(),
                 );
             }
-            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1088)] {
+            for (w, h) in [(64u32, 64u32), (1280, 720), (1920, 1080), (1920, 1088)] {
                 match pp_clear(&e, w, h, 0xff00_ff00) {
                     Ok((ms, ok)) => {
                         all &= step(
