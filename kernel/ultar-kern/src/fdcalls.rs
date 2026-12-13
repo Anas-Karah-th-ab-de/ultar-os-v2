@@ -24,13 +24,20 @@ pub fn close_range(first: u64, last: u64, flags: u64) -> i64 {
     if flags & !(CLOSE_RANGE_CLOEXEC | CLOSE_RANGE_UNSHARE) != 0 || first > last {
         return -EINVAL;
     }
-    let Some(open) = with(|p| p.g.fds.len()) else { return -EBADF };
+    let Some(open) = with(|p| p.g.fds.len()) else {
+        return -EBADF;
+    };
     let end = last.min(open.saturating_sub(1));
     if first > end {
         return 0;
     }
     if flags & CLOSE_RANGE_CLOEXEC != 0 {
-        with(|p| p.g.fds[first..=end].iter_mut().flatten().for_each(|d| d.cloexec = true));
+        with(|p| {
+            p.g.fds[first..=end]
+                .iter_mut()
+                .flatten()
+                .for_each(|d| d.cloexec = true)
+        });
         return 0;
     }
     for fd in first..=end {
@@ -64,7 +71,11 @@ pub fn msync(addr: u64, len: u64, flags: u64) -> i64 {
     const MS_INVALIDATE: u64 = 2;
     const MS_SYNC: u64 = 4;
     let both = flags & MS_ASYNC != 0 && flags & MS_SYNC != 0;
-    if addr & 0xfff != 0 || flags & !(MS_ASYNC | MS_INVALIDATE | MS_SYNC) != 0 || both || len > 1 << 36 {
+    if addr & 0xfff != 0
+        || flags & !(MS_ASYNC | MS_INVALIDATE | MS_SYNC) != 0
+        || both
+        || len > 1 << 36
+    {
         return -EINVAL;
     }
     // shared file mappings in the range are written to their files (filemap.rs)
@@ -79,7 +90,9 @@ pub fn fchdir(fd: u64) -> i64 {
     let target = with(|p| {
         let tag = View::of(&p.g.iso).tag();
         match p.fd(fd).map(|d| &d.kind) {
-            Some(FdKind::Dir { view, path, tag: t, .. }) if *t == tag => Ok((view.clone(), path.clone())),
+            Some(FdKind::Dir {
+                view, path, tag: t, ..
+            }) if *t == tag => Ok((view.clone(), path.clone())),
             Some(FdKind::Dir { .. }) => Err(-EXDEV),
             Some(_) => Err(-ENOTDIR),
             None => Err(-EBADF),

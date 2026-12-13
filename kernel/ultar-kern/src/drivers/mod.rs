@@ -1,16 +1,16 @@
 //! Alle Treiber des Ultar-Kerns. Die Treiber-Werkstatt trägt erzeugte Treiber zwischen den Markierungen ein.
 
 pub mod bruecke;
+pub mod disk_irq;
 pub mod intel_display;
 pub mod intel_npu;
 pub mod nvidia;
+pub mod nvidia_display;
 pub mod nvme;
-pub mod disk_irq;
-pub mod usb4;
-pub mod usb4_cmd;
 pub mod ps2kbd;
 pub mod ps2maus;
-pub mod nvidia_display;
+pub mod usb4;
+pub mod usb4_cmd;
 pub mod virtio;
 pub mod virtio_blk;
 pub mod virtio_gpu;
@@ -19,24 +19,24 @@ pub mod virtio_rng;
 pub mod vmxnet3;
 // WERKSTATT-MODULE-BEGINN
 pub mod gen_ahci;
-pub mod gen_sdhci;
 pub mod gen_bochs_vga;
 pub mod gen_hda;
+pub mod gen_intel_eth;
 pub mod gen_iwl;
+pub mod gen_ixgbe;
+pub mod gen_sdhci;
+pub mod gen_smbus;
+pub mod gen_xhci;
 mod iwl_ba;
 pub mod iwl_boot;
 pub mod iwl_ctl;
 pub mod iwl_dev;
+pub mod iwl_fw;
 pub mod iwl_ht;
 mod iwl_keys;
 pub mod iwl_link;
 pub mod iwl_net;
-pub mod iwl_fw;
 pub mod iwl_trans;
-pub mod gen_intel_eth;
-pub mod gen_ixgbe;
-pub mod gen_smbus;
-pub mod gen_xhci;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;
@@ -56,12 +56,15 @@ pub const USER_MODE: &[(u16, u16)] = &[];
 pub const SWITCH_PATH: &str = "\\ultar\\treiberprozess";
 /// Most ids the switch names.
 pub const SWITCH_IDS: usize = 4;
-static SWITCH: [core::sync::atomic::AtomicU32; SWITCH_IDS] = [const { core::sync::atomic::AtomicU32::new(0) }; SWITCH_IDS];
+static SWITCH: [core::sync::atomic::AtomicU32; SWITCH_IDS] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; SWITCH_IDS];
 
 /// The ids of the switch's text (unknown words are skipped).
 pub fn parse_switch(text: &[u8]) -> [u32; SWITCH_IDS] {
     let mut out = [0u32; SWITCH_IDS];
-    let words = text.split(|b| b.is_ascii_whitespace() || *b == b',').filter(|w| !w.is_empty());
+    let words = text
+        .split(|b| b.is_ascii_whitespace() || *b == b',')
+        .filter(|w| !w.is_empty());
     let ids = words.filter_map(|w| {
         let w = core::str::from_utf8(w).ok()?;
         let (v, d) = w.split_once(':')?;
@@ -98,7 +101,10 @@ pub const USER_MODE_NAME: &str = "benutzermodus";
 /// Whether the driver of `d` runs as a process.
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
-    USER_MODE.contains(&(d.vendor, d.device)) || SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id)
+    USER_MODE.contains(&(d.vendor, d.device))
+        || SWITCH
+            .iter()
+            .any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id)
 }
 
 pub static ALL: &[&dyn Driver] = &[

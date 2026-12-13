@@ -44,8 +44,16 @@ impl Gpu {
         // SAFETY: the header of the response page; the device is idle (one request at a time).
         unsafe { core::ptr::write_bytes(self.response as *mut u8, 0, HDR) };
         let head = self.ctrl.submit(&[
-            Buf { addr: self.request, len: request_len as u32, write: false },
-            Buf { addr: self.response, len: answer_len as u32, write: true },
+            Buf {
+                addr: self.request,
+                len: request_len as u32,
+                write: false,
+            },
+            Buf {
+                addr: self.response,
+                len: answer_len as u32,
+                write: true,
+            },
         ]);
         self.ctrl.kick();
         let Some((id, written)) = self.ctrl.wait(TIMEOUT_MS) else {
@@ -74,7 +82,10 @@ impl Gpu {
     /// Size of scanout `index` if the device has it enabled with a usable size.
     pub(super) fn display_one(&self, index: u32) -> Option<(u32, u32)> {
         let at = HDR + index as usize * DISPLAY_ONE;
-        let (mode, enabled) = ((self.get(at + 8), self.get(at + 12)), self.get(at + 16) != 0);
+        let (mode, enabled) = (
+            (self.get(at + 8), self.get(at + 12)),
+            self.get(at + 16) != 0,
+        );
         (enabled && sane(mode)).then_some(mode)
     }
 
@@ -83,7 +94,9 @@ impl Gpu {
         self.begin(CMD_GET_DISPLAY_INFO);
         self.run(HDR, DISPLAY_INFO_LEN, RESP_OK_DISPLAY_INFO)?;
         if choose {
-            self.scanout = (0..self.scanouts).find(|i| self.display_one(*i).is_some()).unwrap_or(0);
+            self.scanout = (0..self.scanouts)
+                .find(|i| self.display_one(*i).is_some())
+                .unwrap_or(0);
         }
         self.preferred = self.display_one(self.scanout).unwrap_or(FALLBACK_MODE);
         Ok(())
@@ -103,7 +116,13 @@ impl Gpu {
             return Ok(());
         }
         // SAFETY: `size` <= EDID_MAX bytes behind header and size word, inside the response page.
-        unsafe { core::ptr::copy_nonoverlapping((self.response + HDR as u64 + 8) as *const u8, self.edid.bytes.as_mut_ptr(), size) };
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                (self.response + HDR as u64 + 8) as *const u8,
+                self.edid.bytes.as_mut_ptr(),
+                size,
+            )
+        };
         if self.edid.bytes[..8] == [0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0] {
             // the base block names its extension blocks; the device pads to its buffer size
             self.edid.len = size.min((1 + usize::from(self.edid.bytes[126])) * EDID_BLOCK);

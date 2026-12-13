@@ -73,6 +73,23 @@ const NPU_3720: Model = Model {
     dma: Range::new(0x2_0000_0000, 8 << 30),
 };
 
+impl Model {
+    /// The disabled tiles, as Linux' `ivpu` keeps them in `hw->tile_fuse`: they go to the firmware
+    /// (boot parameter `feature_exclusion`) and to the user-space driver (`DRM_IVPU_PARAM_TILE_CONFIG`,
+    /// which counts the enabled tiles as the zero bits below its fuse mask). NPU 3720: none – both
+    /// tiles, as Linux sets for Meteor/Arrow Lake (`info_init_mtl`, `TILE_FUSE_ENABLE_BOTH`); its
+    /// buttress register 0x2c holds only a valid bit (reads 1 on the Beelink). Taken raw, Intel's
+    /// driver refused every network translated for two tiles and the firmware ended inference jobs
+    /// with a processing error (Beelink, 14.12.2026). Later generations: the raw fuse.
+    pub fn disabled_tiles(&self, raw_fuse: u32) -> u32 {
+        if self.ip_gen == 37 {
+            0
+        } else {
+            raw_fuse
+        }
+    }
+}
+
 /// The model for a PCI device id. Later generations (Lunar Lake and newer) have another buttress
 /// and another power sequence; they are known but not supported yet.
 pub fn lookup(device: u16) -> Result<Model> {
@@ -115,5 +132,14 @@ mod tests {
         assert!(known(DEVICE_ARL) && lookup(DEVICE_ARL).is_ok());
         assert_eq!(lookup(0x1234), Err(Error::UnknownDevice(0x1234)));
         assert!(!known(0x1234));
+    }
+
+    #[test]
+    fn npu_3720_reports_both_tiles_whatever_the_fuse_register_says() {
+        let m = lookup(DEVICE_ARL).unwrap();
+        assert_eq!(m.disabled_tiles(1), 0);
+        assert_eq!(m.disabled_tiles(0), 0);
+        let later = Model { ip_gen: 40, ..m };
+        assert_eq!(later.disabled_tiles(2), 2);
     }
 }

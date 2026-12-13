@@ -63,7 +63,12 @@ impl Region {
     }
 
     /// Allocates `pages` zeroed pages and maps them read-write into `table` at the next address.
-    pub fn buffer(&mut self, mem: &mut impl Mem, table: &mut PageTable, pages: u64) -> Result<Buffer> {
+    pub fn buffer(
+        &mut self,
+        mem: &mut impl Mem,
+        table: &mut PageTable,
+        pages: u64,
+    ) -> Result<Buffer> {
         let va = self.take(pages, PAGE)?;
         let phys = mem.alloc(pages as usize).ok_or(Error::NoMemory)?;
         table.map_run(mem, va, phys, pages, crate::mmu::PTE_MAPPED)?;
@@ -114,7 +119,9 @@ pub fn write_runs(mem: &mut impl Mem, runs: &[Buffer], va: u64, data: &[u8]) -> 
             .ok_or(Error::Invalid("write outside the mapped runs"))?;
         let room = (run.va + run.size() - at) as usize;
         let n = room.min(data.len() - done);
-        let phys = run.phys_of(at, n as u64).ok_or(Error::Invalid("run bounds"))?;
+        let phys = run
+            .phys_of(at, n as u64)
+            .ok_or(Error::Invalid("run bounds"))?;
         mem.write(phys, &data[done..done + n]);
         done += n;
     }

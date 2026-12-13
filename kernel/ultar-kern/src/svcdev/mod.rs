@@ -41,13 +41,24 @@ pub mod pcm;
 pub mod uinput;
 
 /// Names below `/dev/` of the controller nodes (index = node number).
-const HCI_NODES: [&str; crate::drivers::gen_xhci::bt::MAX_CONTROLLERS] = ["ultar/hci0", "ultar/hci1", "ultar/hci2", "ultar/hci3"];
+const HCI_NODES: [&str; crate::drivers::gen_xhci::bt::MAX_CONTROLLERS] =
+    ["ultar/hci0", "ultar/hci1", "ultar/hci2", "ultar/hci3"];
 /// Name below `/dev/` of the virtual input node.
 pub const UINPUT_NODE: &str = "ultar/uinput";
 /// Names below `/dev/` of the USB sound cards' nodes (index = card number).
-const USB_PCM_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = ["ultar/pcm-usb0", "ultar/pcm-usb1", "ultar/pcm-usb2", "ultar/pcm-usb3"];
+const USB_PCM_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = [
+    "ultar/pcm-usb0",
+    "ultar/pcm-usb1",
+    "ultar/pcm-usb2",
+    "ultar/pcm-usb3",
+];
 /// The same for cards that only record (a camera's microphone): no output to choose.
-const USB_MIC_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = ["ultar/mic-usb0", "ultar/mic-usb1", "ultar/mic-usb2", "ultar/mic-usb3"];
+const USB_MIC_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = [
+    "ultar/mic-usb0",
+    "ultar/mic-usb1",
+    "ultar/mic-usb2",
+    "ultar/mic-usb3",
+];
 
 /// The node `d` (path below `/dev/`) if it is one of these and exists now.
 pub fn node(d: &str) -> Option<&'static str> {
@@ -77,22 +88,37 @@ pub fn node(d: &str) -> Option<&'static str> {
     }
     if let Some(i) = usb_pcm_index(d) {
         let plays = USB_PCM_NODES[i] == d;
-        return crate::drivers::gen_xhci::uac::nodes().contains(&(i, plays)).then_some(if plays { USB_PCM_NODES[i] } else { USB_MIC_NODES[i] });
+        return crate::drivers::gen_xhci::uac::nodes()
+            .contains(&(i, plays))
+            .then_some(if plays {
+                USB_PCM_NODES[i]
+            } else {
+                USB_MIC_NODES[i]
+            });
     }
     let i = HCI_NODES.iter().position(|n| *n == d)?;
-    crate::drivers::gen_xhci::bt::nodes().contains(&(i as u8)).then_some(HCI_NODES[i])
+    crate::drivers::gen_xhci::bt::nodes()
+        .contains(&(i as u8))
+        .then_some(HCI_NODES[i])
 }
 
 /// The names in `/dev/ultar` that belong to this module.
 pub fn names() -> Vec<String> {
-    let mut v: Vec<String> = crate::drivers::gen_xhci::bt::nodes().into_iter().map(|i| alloc::format!("hci{i}")).collect();
+    let mut v: Vec<String> = crate::drivers::gen_xhci::bt::nodes()
+        .into_iter()
+        .map(|i| alloc::format!("hci{i}"))
+        .collect();
     v.push(String::from("uinput"));
     v.push(String::from("pci"));
     if pcm::present() {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
     }
-    v.extend(crate::drivers::gen_xhci::uac::nodes().into_iter().map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })));
+    v.extend(
+        crate::drivers::gen_xhci::uac::nodes()
+            .into_iter()
+            .map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })),
+    );
     if kamera::present() {
         v.push(String::from("kamera"));
         v.push(String::from("kamera-voll"));
@@ -124,7 +150,10 @@ pub fn right_for(path: &str) -> Option<Rights> {
 
 /// Number of USB sound card node `d` (`ultar/pcm-usbN`, `ultar/mic-usbN`).
 fn usb_pcm_index(d: &str) -> Option<usize> {
-    USB_PCM_NODES.iter().position(|n| *n == d).or_else(|| USB_MIC_NODES.iter().position(|n| *n == d))
+    USB_PCM_NODES
+        .iter()
+        .position(|n| *n == d)
+        .or_else(|| USB_MIC_NODES.iter().position(|n| *n == d))
 }
 
 /// Whether `rights` open the service node at host path `path` (`None`: it is not one). Each node opens
@@ -132,7 +161,8 @@ fn usb_pcm_index(d: &str) -> Option<usize> {
 /// them (`COMPUTE`).
 pub fn opens(path: &str, rights: Rights) -> Option<bool> {
     let need = right_for(path)?;
-    let compute = matches!(path.strip_prefix("/dev/"), Some(dri::NODE | accel::NODE)) && rights.has(Rights::COMPUTE);
+    let compute = matches!(path.strip_prefix("/dev/"), Some(dri::NODE | accel::NODE))
+        && rights.has(Rights::COMPUTE);
     Some(rights.has(need) || compute)
 }
 

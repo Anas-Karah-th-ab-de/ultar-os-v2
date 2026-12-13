@@ -17,7 +17,10 @@ static RATE: AtomicU32 = AtomicU32::new(0);
 /// Den Stand der Karte lesen, wenn sie frei ist; sonst bleibt der letzte.
 fn look() {
     if let Some(g) = WLAN.try_lock() {
-        let ap = g.as_ref().and_then(|w| w.ap.as_ref()).filter(|a| a.authorized);
+        let ap = g
+            .as_ref()
+            .and_then(|w| w.ap.as_ref())
+            .filter(|a| a.authorized);
         LINKED.store(ap.is_some(), Relaxed);
         RATE.store(ap.map_or(0, |a| super::iwl_ht::mode(&a.radio).2), Relaxed);
     }
@@ -61,13 +64,19 @@ impl crate::driver::NetDev for WlanNet {
     /// The data ring is full until the next poll takes the firmware's reports; a busy lock (the
     /// poll is running) counts as full too – the frame waits for the next round.
     fn tx_full(&self) -> bool {
-        WLAN.try_lock().is_none_or(|g| g.as_ref().is_some_and(|w| w.data_q.full()))
+        WLAN.try_lock()
+            .is_none_or(|g| g.as_ref().is_some_and(|w| w.data_q.full()))
     }
     fn wifi_text(&self) -> Option<String> {
         let g = WLAN.try_lock()?;
-        let Some(ap) = g.as_ref()?.ap.as_ref().filter(|a| a.authorized) else { return Some(String::new()) };
+        let Some(ap) = g.as_ref()?.ap.as_ref().filter(|a| a.authorized) else {
+            return Some(String::new());
+        };
         let (standard, width, mbit) = super::iwl_ht::mode(&ap.radio);
-        Some(format!("standard={standard}\nwidth={width}\nchannel={}\nrate={mbit}\n", ap.channel))
+        Some(format!(
+            "standard={standard}\nwidth={width}\nchannel={}\nrate={mbit}\n",
+            ap.channel
+        ))
     }
     fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
         // die Netzabfrage hält die Karte nur kurz: einen Moment warten statt den Rahmen zu verlieren

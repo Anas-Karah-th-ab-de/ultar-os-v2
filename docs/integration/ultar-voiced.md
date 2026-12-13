@@ -211,6 +211,10 @@ Folgerungen:
 
 ## Prüfung
 
+- Whisper auf der NPU unter dem **Ultar-Kern** am Beelink (14.12.2026, Fernprüfkern, `npu_transcribe` als
+  Zusatzprogramm des Selbsttests): „Schalte das WLAN aus!“ / „Turn the Wi-Fi off.“, `small` 0,48–0,50 s je Anfrage
+  (erste mit Laden 3,9 s). Der Dienst im Abbild ist statisch gebaut und kann den Treiber nicht laden; er braucht
+  einen Bau gegen `grafik-laufzeit` wie `ultar-llm` (offen, OFFEN-PLAN 4.5c).
 - Whisper auf der NPU am Beelink (server3 .68, Ubuntu, 13.12.2026): `cargo run --release -p ultar-voiced --example
   npu_transcribe -- <netze> <aufnahme.wav> <sprache> [modell]` mit dem Paket `npu-laufzeit` in `/pkg`: `small`
   0,32–0,36 s je Anfrage (erste mit Laden 1,0–1,2 s), `base` 0,12 s; „Turn the Wi-Fi off.“, „What time is it?“,

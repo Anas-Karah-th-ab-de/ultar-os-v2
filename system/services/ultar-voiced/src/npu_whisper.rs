@@ -59,7 +59,7 @@ impl Loaded {
     fn load(npu: &Arc<Npu>, dir: &Path, name: &str) -> Result<Loaded, EngineError> {
         let file = |suffix: &str| dir.join(format!("whisper-{name}{suffix}"));
         let read = |p: PathBuf| {
-            std::fs::read(p).map_err(|e| EngineError::Failed(format!("npu read: {e}")))
+            ultar_hal_npu::read_blob(&p).map_err(|e| EngineError::Failed(format!("npu read: {e}")))
         };
         let meta: Meta = serde_json::from_slice(&read(file(".json"))?)
             .map_err(|_| EngineError::Failed("npu meta".into()))?;

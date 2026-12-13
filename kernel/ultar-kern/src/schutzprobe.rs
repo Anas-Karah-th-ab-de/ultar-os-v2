@@ -69,7 +69,9 @@ pub fn catch(f: &mut TrapFrame) -> bool {
     unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
     let caught = core::ptr::addr_of!(ultar_probe_caught) as u64;
     match KIND.load(SeqCst) {
-        READ if f.rip == core::ptr::addr_of!(ultar_probe_read_at) as u64 && cr2 == target => f.rip = caught,
+        READ if f.rip == core::ptr::addr_of!(ultar_probe_read_at) as u64 && cr2 == target => {
+            f.rip = caught
+        }
         // the fetch from the user page: return address of `call rdi` on the stack, dropped
         CALL if f.rip == target && cr2 == target && f.err & 0x10 != 0 => {
             f.rsp += 8;
@@ -116,7 +118,13 @@ fn probe(kind: u64, at: u64) -> i64 {
         KIND.store(kind, SeqCst);
         TARGET.store(at, SeqCst);
         // SAFETY: `at` is a present user page of the caller (checked); a fault is caught by `catch`.
-        let r = unsafe { if kind == READ { ultar_probe_read(at) } else { ultar_probe_call(at) } };
+        let r = unsafe {
+            if kind == READ {
+                ultar_probe_read(at)
+            } else {
+                ultar_probe_call(at)
+            }
+        };
         TARGET.store(0, SeqCst);
         r as i64
     };

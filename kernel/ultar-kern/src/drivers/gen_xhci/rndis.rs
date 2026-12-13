@@ -12,11 +12,11 @@
 //! und die Übertragung neu armiert. `recv` läutet die IN-Türklingel, pumpt den Controller und nimmt
 //! aus der Warteschlange. `send` schickt synchron über Bulk-OUT.
 
-use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::net_common::{rd32, wr32, InEp, RX_MAX, TD};
 use super::{w32, Desc, Hc};
 use crate::driver::{NetDev, Result, NET};
+use crate::iommu::dma_alloc;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -89,8 +89,12 @@ impl NetDev for RndisHandle {
         // SAFETY: tx ist eine ≥ TX Byte große, identisch abgebildete Seite.
         unsafe { core::ptr::copy_nonoverlapping(frame.as_ptr(), (self.tx + 44) as *mut u8, n) };
         let mut hcs = super::HC.lock();
-        let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
-        hc.transfer(self.slot, self.out_dci, self.tx, 44 + n, 100).ok_or("USB-Senden fehlgeschlagen")?;
+        let hc = hcs
+            .iter_mut()
+            .find(|h| h.index == self.hc_index)
+            .ok_or("USB-Controller weg")?;
+        hc.transfer(self.slot, self.out_dci, self.tx, 44 + n, 100)
+            .ok_or("USB-Senden fehlgeschlagen")?;
         Ok(())
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
@@ -103,7 +107,9 @@ impl NetDev for RndisHandle {
             }
         }
         let mut list = NICS.lock();
-        let nic = list.iter_mut().find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
+        let nic = list
+            .iter_mut()
+            .find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
         let f = nic.rx.pop_front()?;
         let n = f.len().min(buf.len());
         buf[..n].copy_from_slice(&f[..n]);
@@ -115,7 +121,8 @@ impl NetDev for RndisHandle {
 fn send_cmd(hc: &mut Hc, slot: u32, iface: u16, buf: u64, msg: &[u8]) -> bool {
     // SAFETY: `buf` is a DMA page (4096 bytes) and every control message is shorter than a page.
     unsafe { core::ptr::copy_nonoverlapping(msg.as_ptr(), buf as *mut u8, msg.len()) };
-    hc.control(slot, 0x21, 0x00, 0, iface, msg.len() as u16, buf).is_some()
+    hc.control(slot, 0x21, 0x00, 0, iface, msg.len() as u16, buf)
+        .is_some()
 }
 /// Antwort abholen (GET_ENCAPSULATED_RESPONSE), Länge zurück.
 fn get_resp(hc: &mut Hc, slot: u32, iface: u16, buf: u64, len: u16) -> Option<usize> {
@@ -126,7 +133,10 @@ fn get_resp(hc: &mut Hc, slot: u32, iface: u16, buf: u64, len: u16) -> Option<us
 /// Warteschlange legen, Übertragung neu armieren. Aus der Ereignisschleife (`pump`).
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
     let mut list = NICS.lock();
-    let Some(nic) = list.iter_mut().find(|n| n.hc_index == hc.index && n.slot == slot && n.in_ep.dci == dci) else {
+    let Some(nic) = list
+        .iter_mut()
+        .find(|n| n.hc_index == hc.index && n.slot == slot && n.in_ep.dci == dci)
+    else {
         return false;
     };
     let part = nic.in_ep.part(trb);
@@ -140,7 +150,12 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
                 let mut f: Vec<u8> = Vec::new();
                 if !crate::heap::kernel(|| f.try_reserve_exact(data_len).is_err()) {
                     // SAFETY: the source lies in part `part` of the DMA page, within `got`.
-                    unsafe { f.extend_from_slice(core::slice::from_raw_parts((base + data_off as u64) as *const u8, data_len)) };
+                    unsafe {
+                        f.extend_from_slice(core::slice::from_raw_parts(
+                            (base + data_off as u64) as *const u8,
+                            data_len,
+                        ))
+                    };
                     nic.rx.push_back(f);
                 }
             }
@@ -187,7 +202,10 @@ fn set_packet_filter(hc: &mut Hc, slot: u32, iface: u16, buf: u64) {
     if send_cmd(hc, slot, iface, buf, &set) {
         if let Some(rl) = get_resp(hc, slot, iface, buf, 1025) {
             if rl < 16 || rd32(buf, 0) != SET_CMPLT || rd32(buf, 12) != 0 {
-                crate::kprintln!("[usb-net] slot {slot}: packet filter not set (rl={rl}, status={})", rd32(buf, 12));
+                crate::kprintln!(
+                    "[usb-net] slot {slot}: packet filter not set (rl={rl}, status={})",
+                    rd32(buf, 12)
+                );
             }
         }
     }
@@ -210,7 +228,13 @@ fn query_mac(hc: &mut Hc, slot: u32, iface: u16, buf: u64) -> [u8; 6] {
                 let off = rd32(buf, 20) as usize + 8;
                 if rd32(buf, 16) as usize >= 6 && off + 6 <= rl {
                     // SAFETY: `off + 6 <= rl`, and `rl` bytes of the answer lie in the page `buf`.
-                    unsafe { core::ptr::copy_nonoverlapping((buf + off as u64) as *const u8, mac.as_mut_ptr(), 6) };
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(
+                            (buf + off as u64) as *const u8,
+                            mac.as_mut_ptr(),
+                            6,
+                        )
+                    };
                 }
             }
         }
@@ -231,20 +255,31 @@ pub(super) fn attach(
     ifs: &[Desc],
     buf: u64,
 ) -> core::result::Result<Option<String>, String> {
-    let Some(ctrl) = ifs.iter().find(|d| d.class == 0x02 && d.sub == 0x02 && d.proto == 0xFF) else {
+    let Some(ctrl) = ifs
+        .iter()
+        .find(|d| d.class == 0x02 && d.sub == 0x02 && d.proto == 0xFF)
+    else {
         return Ok(None);
     };
     let ctrl_iface = ctrl.iface as u16;
     let Some(&(ina, _, inmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 2) else {
         return Ok(None);
     };
-    let Some(&(outa, _, outmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 == 0 && e.1 & 3 == 2) else {
+    let Some(&(outa, _, outmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 == 0 && e.1 & 3 == 2)
+    else {
         return Ok(None);
     };
     let in_dci = (ina as u32 & 0xf) * 2 + 1;
     let out_dci = (outa as u32 & 0xf) * 2;
-    super::config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(in_dci, 6, inmp as u32, 0), (out_dci, 2, outmp as u32, 0)])
-        .map_err(|_| "RNDIS: Bulk-Endpunkte nicht eingerichtet")?;
+    super::config_ep(
+        hc,
+        slot,
+        ctx.0,
+        ctx.1,
+        ctx.2,
+        &[(in_dci, 6, inmp as u32, 0), (out_dci, 2, outmp as u32, 0)],
+    )
+    .map_err(|_| "RNDIS: Bulk-Endpunkte nicht eingerichtet")?;
 
     rndis_init(hc, slot, ctrl_iface, buf)?;
     set_packet_filter(hc, slot, ctrl_iface, buf);
@@ -264,11 +299,26 @@ pub(super) fn attach(
         mac[4],
         mac[5]
     );
-    nl.push(Box::new(RndisHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx }));
+    nl.push(Box::new(RndisHandle {
+        name: name.clone(),
+        hc_index: hc.index,
+        slot,
+        in_dci,
+        out_dci,
+        mac,
+        tx,
+    }));
     drop(nl);
     {
         let mut list = NICS.lock();
-        let mut nic = Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, rx: VecDeque::new() };
+        let mut nic = Nic {
+            hc_index: hc.index,
+            slot,
+            name: name.clone(),
+            in_ep,
+            tx,
+            rx: VecDeque::new(),
+        };
         nic.in_ep.arm_all(hc, slot);
         list.push(nic);
     }
@@ -279,7 +329,12 @@ pub(super) fn attach(
 /// Listenplatz), DMA-Seiten freigeben. Der xHCI-Ring und der Slot werden danach von `hotplug`
 /// abgeräumt; ein erneutes Anstecken bindet eine neue Karte.
 pub(super) fn remove(hc_index: usize, slot: u32) {
-    let names: Vec<String> = NICS.lock().iter().filter(|n| n.hc_index == hc_index && n.slot == slot).map(|n| n.name.clone()).collect();
+    let names: Vec<String> = NICS
+        .lock()
+        .iter()
+        .filter(|n| n.hc_index == hc_index && n.slot == slot)
+        .map(|n| n.name.clone())
+        .collect();
     // erst aus der Netzliste nehmen (unter deren Sperre), dann die DMA-Seiten freigeben – so kann
     // kein laufender `send`/`recv` mehr auf die Seiten greifen, wenn sie freigegeben werden.
     for name in &names {
@@ -287,7 +342,10 @@ pub(super) fn remove(hc_index: usize, slot: u32) {
         crate::kprintln!("[usb-net] {name}: entfernt");
     }
     let mut list = NICS.lock();
-    for n in list.iter().filter(|n| n.hc_index == hc_index && n.slot == slot) {
+    for n in list
+        .iter()
+        .filter(|n| n.hc_index == hc_index && n.slot == slot)
+    {
         n.in_ep.free();
         free_dma_page(n.tx);
     }

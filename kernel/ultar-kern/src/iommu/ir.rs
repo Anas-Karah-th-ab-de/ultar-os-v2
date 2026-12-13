@@ -32,12 +32,19 @@ pub(super) fn enable(bases: &[u64]) {
     if bases.is_empty() {
         return;
     }
-    if let Some(&b) = bases.iter().find(|&&b| !irte::supported(super::rd64(b, super::ECAP))) {
-        crate::kprintln!("[iommu] interrupt remapping: unit {b:#x} does not offer it (ECAP.IR) - off");
+    if let Some(&b) = bases
+        .iter()
+        .find(|&&b| !irte::supported(super::rd64(b, super::ECAP)))
+    {
+        crate::kprintln!(
+            "[iommu] interrupt remapping: unit {b:#x} does not offer it (ECAP.IR) - off"
+        );
         return;
     }
     if let Some(&b) = bases.iter().find(|&&b| !qi::on(b)) {
-        crate::kprintln!("[iommu] interrupt remapping: unit {b:#x} has no invalidation queue - off");
+        crate::kprintln!(
+            "[iommu] interrupt remapping: unit {b:#x} has no invalidation queue - off"
+        );
         return;
     }
     let Some(table) = super::zero_page() else {
@@ -51,7 +58,9 @@ pub(super) fn enable(bases: &[u64]) {
         match enable_unit(b, table) {
             Ok(()) => done.push(b),
             Err(e) => {
-                crate::kprintln!("[iommu] interrupt remapping: unit {b:#x}: {e} - off on every unit");
+                crate::kprintln!(
+                    "[iommu] interrupt remapping: unit {b:#x}: {e} - off on every unit"
+                );
                 for &d in &done {
                     super::gcmd(d, 0, irte::IRE);
                 }
@@ -161,7 +170,9 @@ pub fn check(case: &str) -> alloc::string::String {
     if !active() {
         return format!("iommu umleitung {case}: umleitung aus");
     }
-    let Some(vector) = crate::msi::alloc(on_check) else { return format!("iommu umleitung {case}: kein vektor frei") };
+    let Some(vector) = crate::msi::alloc(on_check) else {
+        return format!("iommu umleitung {case}: kein vektor frei");
+    };
     let apic = crate::apic::id();
     let Some((b, d, f)) = crate::drivers::virtio_rng::pci() else {
         crate::msi::free(vector);

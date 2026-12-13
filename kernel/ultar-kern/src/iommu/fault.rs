@@ -63,7 +63,10 @@ pub(super) fn arm(bases: &[u64]) {
         // interrupt mask (bit 31) off
         wr32(b, FECTL, 0);
     }
-    crate::kprintln!("[iommu] fault events: vector {vector:#x} on {} unit(s)", bases.len());
+    crate::kprintln!(
+        "[iommu] fault events: vector {vector:#x} on {} unit(s)",
+        bases.len()
+    );
 }
 
 /// The fault event (interrupt): takes the records of every unit into the ring.
@@ -142,7 +145,9 @@ pub fn work() {
         return;
     }
     loop {
-        let Some(f) = crate::apic::without_interrupts(|| RING.lock().pop()) else { break };
+        let Some(f) = crate::apic::without_interrupts(|| RING.lock().pop()) else {
+            break;
+        };
         let now = crate::arch::uptime_ms();
         let action = crate::apic::without_interrupts(|| COUNTS.lock().record(f.sid, now));
         handle(f, action);

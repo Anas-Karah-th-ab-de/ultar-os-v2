@@ -4,25 +4,26 @@
 //! Register CTRL/STATUS/RCTL/TCTL, Empfangs- und Sende-Deskriptorringe (Legacy-Format), Abfragebetrieb.
 //! Auftrag: werkstatt/auftraege/intel-eth.md · Status: ausgeschrieben, in QEMU (e1000, e1000e) geprüft.
 
-use ultar_ringe::e1000::Empfang;
 use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
+use ultar_ringe::e1000::Empfang;
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
 /// bekannte Geräte: 8254x (e1000), 82571–82574 (e1000e), I217/I218/I219 (e1000e, Laptops)
 const IDS: &[u16] = &[
-    0x100e, 0x100f, 0x1004, 0x1008, 0x1010, 0x1015, 0x1019, 0x101e, 0x1026, 0x1075, 0x1076, 0x1079, 0x107c, 0x105e, 0x105f, 0x10a4, 0x10b9,
-    0x10d3, 0x10f6, 0x150c, 0x153a, 0x153b, 0x155a, 0x1559, 0x15a0, 0x15a1, 0x15a2, 0x15a3, 0x156f, 0x1570, 0x15b7, 0x15b8, 0x15b9, 0x15bb,
-    0x15bc, 0x15bd, 0x15be, 0x15d6, 0x15d7, 0x15d8, 0x15e3, 0x0d4e, 0x0d4f, 0x0d4c, 0x0d4d, 0x15fb, 0x15fc, 0x1a1e, 0x1a1f,
-    // I210/I211 (1G), I225/I226 (2.5G)
-    0x1533, 0x1536, 0x1539, 0x157b, 0x157c, 0x15f2, 0x15f3, 0x0d9f, 0x15f8,
-    0x125b, 0x125c, 0x125d, 0x125f,
+    0x100e, 0x100f, 0x1004, 0x1008, 0x1010, 0x1015, 0x1019, 0x101e, 0x1026, 0x1075, 0x1076, 0x1079,
+    0x107c, 0x105e, 0x105f, 0x10a4, 0x10b9, 0x10d3, 0x10f6, 0x150c, 0x153a, 0x153b, 0x155a, 0x1559,
+    0x15a0, 0x15a1, 0x15a2, 0x15a3, 0x156f, 0x1570, 0x15b7, 0x15b8, 0x15b9, 0x15bb, 0x15bc, 0x15bd,
+    0x15be, 0x15d6, 0x15d7, 0x15d8, 0x15e3, 0x0d4e, 0x0d4f, 0x0d4c, 0x0d4d, 0x15fb, 0x15fc, 0x1a1e,
+    0x1a1f, // I210/I211 (1G), I225/I226 (2.5G)
+    0x1533, 0x1536, 0x1539, 0x157b, 0x157c, 0x15f2, 0x15f3, 0x0d9f, 0x15f8, 0x125b, 0x125c, 0x125d,
+    0x125f,
 ];
 
 const CTRL: u64 = 0x0000;
@@ -132,10 +133,21 @@ impl Driver for Drv {
             return Err("Rücksetzen hängt".into());
         }
         w(m, IMC, 0xffff_ffff);
-        w(m, CTRL, (r(m, CTRL) | (1 << 6) | (1 << 5)) & !(1 << 3) & !(1 << 31) & !(1 << 7));
+        w(
+            m,
+            CTRL,
+            (r(m, CTRL) | (1 << 6) | (1 << 5)) & !(1 << 3) & !(1 << 31) & !(1 << 7),
+        );
         // MAC: Empfangsadresse 0 (aus dem EEPROM geladen), sonst EEPROM direkt lesen
         let (lo, hi) = (r(m, RAL), r(m, RAH));
-        let mut mac = [lo as u8, (lo >> 8) as u8, (lo >> 16) as u8, (lo >> 24) as u8, hi as u8, (hi >> 8) as u8];
+        let mut mac = [
+            lo as u8,
+            (lo >> 8) as u8,
+            (lo >> 16) as u8,
+            (lo >> 24) as u8,
+            hi as u8,
+            (hi >> 8) as u8,
+        ];
         if mac == [0; 6] || mac == [0xff; 6] {
             for i in 0..3u32 {
                 w(m, EERD, 1 | (i << 8));
@@ -147,7 +159,11 @@ impl Driver for Drv {
                 mac[i as usize * 2 + 1] = (v >> 8) as u8;
             }
             w(m, RAL, u32::from_le_bytes([mac[0], mac[1], mac[2], mac[3]]));
-            w(m, RAH, u16::from_le_bytes([mac[4], mac[5]]) as u32 | (1 << 31));
+            w(
+                m,
+                RAH,
+                u16::from_le_bytes([mac[4], mac[5]]) as u32 | (1 << 31),
+            );
         }
         for i in 0..128 {
             w(m, MTA + i * 4, 0);
@@ -185,7 +201,18 @@ impl Driver for Drv {
             "[intel-eth] {name}: {:04x} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {} {}",
             d.device, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], if link { "steht" } else { "fehlt" }, speed
         );
-        nl.push(Box::new(Nic { name, mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default() }));
+        nl.push(Box::new(Nic {
+            name,
+            mmio: m,
+            mac,
+            rx_ring,
+            rx_bufs,
+            tx_ring,
+            tx_bufs,
+            rx_next: 0,
+            tx_next: 0,
+            rx_check: Default::default(),
+        }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -270,14 +297,23 @@ impl NetDev for Nic {
         let status = dr::<u8>(d + 12);
         // the descriptor comes from the device: a frame is taken only whole (EOP), without receive
         // errors and with a length of 1..=BUF (`ultar_ringe::e1000`, PRE-PRODUCTION 4.4)
-        let n = match self.rx_check.einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF) {
+        let n = match self
+            .rx_check
+            .einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF)
+        {
             Empfang::Leer => return None,
             Empfang::Rahmen(len) => len.min(buf.len()),
             Empfang::Verwerfen => 0,
         };
         // SAFETY: slot `i` of the receive buffers (BUF bytes, DMA pages of this NIC), handed back by the
         // device (DD set); `n <= BUF`.
-        unsafe { core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n) };
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                (self.rx_bufs + (i * BUF) as u64) as *const u8,
+                buf.as_mut_ptr(),
+                n,
+            )
+        };
         dw::<u64>(d + 8, 0);
         dw::<u8>(d + 12, 0);
         self.rx_next = (i + 1) % N;

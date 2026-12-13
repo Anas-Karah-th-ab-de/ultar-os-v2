@@ -4,8 +4,8 @@
 //! Without this only what was plugged in when the hub itself appeared would work: a keyboard
 //! put into a dock later, or one that takes longer to start than the hub says, was never seen.
 
-use crate::iommu::dma_alloc;
 use super::{attach, r32, Hc, Lage};
+use crate::iommu::dma_alloc;
 
 /// Hub class requests (USB 2.0 §11.24.2): SET_FEATURE/CLEAR_FEATURE to a port, GET_STATUS of a port.
 const TO_PORT: u8 = 0x23;
@@ -88,7 +88,15 @@ fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
     }
     let s = status(hc, hub, p).map(|x| x.0).unwrap_or(0);
     // speed: USB 3 hub → SuperSpeed; USB 2 hub: bit 9 low, bit 10 high, else full
-    let cs = if hub.ss { 4 } else if s & (1 << 9) != 0 { 2 } else if s & (1 << 10) != 0 { 3 } else { 1 };
+    let cs = if hub.ss {
+        4
+    } else if s & (1 << 9) != 0 {
+        2
+    } else if s & (1 << 10) != 0 {
+        3
+    } else {
+        1
+    };
     if cs <= 2 && hub.speed == 3 {
         kind.tt_slot = hub.slot;
         kind.tt_port = p;
@@ -106,7 +114,9 @@ pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
     if hub.lage.depth >= MAX_DEPTH {
         return crate::kprintln!("[xhci] hub {}: nested too deep", hub.lage.name());
     }
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
+    let Some(buf) = dma_alloc(hc.dma, 1) else {
+        return;
+    };
     hub.buf = buf;
     if !crate::heap::kernel(|| hc.hubs.try_reserve(1).is_ok()) {
         return;
@@ -118,7 +128,10 @@ pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
     crate::arch::sleep_us((hub.pwr_ms.max(20) + 100) * 1000);
     for p in 1..=hub.ports {
         let Some((s, _)) = status(hc, &hub, p) else {
-            crate::kprintln!("[xhci] hub {} port {p}: status not readable", hub.lage.name());
+            crate::kprintln!(
+                "[xhci] hub {} port {p}: status not readable",
+                hub.lage.name()
+            );
             continue;
         };
         if s & CONNECTED != 0 {
@@ -136,7 +149,9 @@ pub(super) fn poll(hc: &mut Hc) {
     hc.next_hub = (hc.next_hub + 1) % hc.hubs.len();
     let hub = hc.hubs[hc.next_hub];
     for p in 1..=hub.ports {
-        let Some((s, c)) = status(hc, &hub, p) else { return };
+        let Some((s, c)) = status(hc, &hub, p) else {
+            return;
+        };
         if c & C_CONNECTION == 0 {
             continue;
         }

@@ -15,7 +15,10 @@ pub struct Mmio {
 impl Mmio {
     /// A second handle on the same registers (for the interrupt handler).
     pub fn alias(&self) -> Mmio {
-        Mmio { ip: self.ip, buttress: self.buttress }
+        Mmio {
+            ip: self.ip,
+            buttress: self.buttress,
+        }
     }
 
     /// Address of a register, if it is a 4-byte aligned offset inside its block.
@@ -24,7 +27,8 @@ impl Mmio {
             Space::Ip => self.ip,
             Space::Buttress => self.buttress,
         };
-        ((reg.1 as u64).is_multiple_of(width) && reg.1 as u64 + width <= size).then_some(base + reg.1 as u64)
+        ((reg.1 as u64).is_multiple_of(width) && reg.1 as u64 + width <= size)
+            .then_some(base + reg.1 as u64)
     }
 
     /// The blocks of `d` (BAR0 and BAR4, page aligned memory BARs).

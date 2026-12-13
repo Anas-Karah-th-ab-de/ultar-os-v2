@@ -40,7 +40,15 @@ pub fn set_window(arg: u64) -> i64 {
             return -EPERM;
         }
         iso.devices = Some(match iso.devices {
-            Some(old) => DeviceWindow { ids: new.map(|id| if id != 0 && old.ids.contains(&id) { id } else { 0 }) },
+            Some(old) => DeviceWindow {
+                ids: new.map(|id| {
+                    if id != 0 && old.ids.contains(&id) {
+                        id
+                    } else {
+                        0
+                    }
+                }),
+            },
             None => DeviceWindow { ids: new },
         });
         0
@@ -52,4 +60,3 @@ pub fn set_window(arg: u64) -> i64 {
 pub fn get_window() -> i64 {
     with(|p| p.g.iso.devices.map_or(-ENODATA, |w| w.packed() as i64)).unwrap_or(-ENODATA)
 }
-

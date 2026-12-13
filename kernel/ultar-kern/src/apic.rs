@@ -130,7 +130,8 @@ static TLB_SEEN: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
 /// off, so it cannot answer the flush interrupt – is not waited for: it drops its translations
 /// itself before it returns to user code ([`to_user`]). Before, two cores flushing at once each
 /// waited [`TLB_WAIT`] for the other, on 16 cores so often that services took minutes to start.
-static IN_USER: [core::sync::atomic::AtomicBool; 64] = [const { core::sync::atomic::AtomicBool::new(false) }; 64];
+static IN_USER: [core::sync::atomic::AtomicBool; 64] =
+    [const { core::sync::atomic::AtomicBool::new(false) }; 64];
 
 /// Entry into the kernel from user code (every trap and system call).
 pub fn enter_kernel() {
@@ -157,13 +158,19 @@ static TLB_TAKEN: AtomicU64 = AtomicU64::new(0);
 
 /// (waits for another core's flush that ran out, flush interrupts taken) since the start.
 pub fn tlb_stats() -> (u64, u64) {
-    (TLB_TIMEOUTS.load(Ordering::Relaxed), TLB_TAKEN.load(Ordering::Relaxed))
+    (
+        TLB_TIMEOUTS.load(Ordering::Relaxed),
+        TLB_TAKEN.load(Ordering::Relaxed),
+    )
 }
 
 /// The flush generation and what each online core has seen of it (`/proc/ultar/gruppen`).
 pub fn tlb_text() -> alloc::string::String {
     let mut s = alloc::format!("{}", TLB_GEN.load(Ordering::Relaxed));
-    for c in TLB_SEEN.iter().take((ONLINE.load(Ordering::Relaxed) as usize).min(64)) {
+    for c in TLB_SEEN
+        .iter()
+        .take((ONLINE.load(Ordering::Relaxed) as usize).min(64))
+    {
         s.push_str(&alloc::format!(" {}", c.load(Ordering::Relaxed)));
     }
     s
@@ -174,7 +181,10 @@ pub fn tlb_text() -> alloc::string::String {
 /// on another core could go on writing or running a page for as long as its TLB held it.
 /// `false`: a wait ran out – some core may still hold old translations.
 pub fn flush_tlb_others() -> bool {
-    let (online, before) = (ONLINE.load(Ordering::Relaxed) as usize, TLB_TIMEOUTS.load(Ordering::Relaxed));
+    let (online, before) = (
+        ONLINE.load(Ordering::Relaxed) as usize,
+        TLB_TIMEOUTS.load(Ordering::Relaxed),
+    );
     if online <= 1 {
         return true;
     }
@@ -182,7 +192,10 @@ pub fn flush_tlb_others() -> bool {
     icr(0, crate::trap::VEC_TLB as u32 | 1 << 14 | 0b11 << 18);
     for core in (0..online.min(64)).filter(|&c| c != crate::percpu::id()) {
         let mut rounds = 0;
-        while TLB_SEEN[core].load(Ordering::Acquire) < gen && IN_USER[core].load(Ordering::SeqCst) && rounds < TLB_WAIT {
+        while TLB_SEEN[core].load(Ordering::Acquire) < gen
+            && IN_USER[core].load(Ordering::SeqCst)
+            && rounds < TLB_WAIT
+        {
             arch::pause();
             rounds += 1;
         }
@@ -208,7 +221,8 @@ pub fn ask_tlb_flush() -> u64 {
 
 /// Whether every online core flushed its translations at generation `gen` or later.
 pub fn tlb_flushed_since(gen: u64) -> bool {
-    (0..(ONLINE.load(Ordering::Relaxed) as usize).min(64)).all(|c| TLB_SEEN[c].load(Ordering::Acquire) >= gen)
+    (0..(ONLINE.load(Ordering::Relaxed) as usize).min(64))
+        .all(|c| TLB_SEEN[c].load(Ordering::Acquire) >= gen)
 }
 
 /// The interrupt of [`flush_tlb_others`] on this core.
@@ -267,13 +281,20 @@ pub fn tick() {
     } else {
         CPU_BUSY.fetch_add(weight, Ordering::Relaxed);
     }
-    if crate::percpu::id() == 0 && crate::input::hot() { // core 0 reads the input devices: fast while in use
+    if crate::percpu::id() == 0 && crate::input::hot() {
+        // core 0 reads the input devices: fast while in use
         fast_timer(true);
-    } else if fast && !crate::svcdev::dri::waiting() && !crate::svcdev::accel::waiting() && !crate::drivers::gen_xhci::dl3::pictures_move() {
+    } else if fast
+        && !crate::svcdev::dri::waiting()
+        && !crate::svcdev::accel::waiting()
+        && !crate::drivers::gen_xhci::dl3::pictures_move()
+    {
         fast_timer(false);
     }
     // core 0 counts ticks of the normal rate also while its timer runs fast
-    if crate::percpu::id() == 0 && (!fast || FAST_SUB.fetch_add(1, Ordering::Relaxed) % FAST_DIV == FAST_DIV - 1) {
+    if crate::percpu::id() == 0
+        && (!fast || FAST_SUB.fetch_add(1, Ordering::Relaxed) % FAST_DIV == FAST_DIV - 1)
+    {
         if TICKS.fetch_add(1, Ordering::Relaxed) % HZ == 0 {
             crate::wachhund::kick();
         }
@@ -331,7 +352,16 @@ pub unsafe fn init() {
     wr(0x380, count);
     TIMER_COUNT.store(count, Ordering::Relaxed);
     arch::sti();
-    crate::kprintln!("[apic] {} · Zeitgeber {} Hz{}", if X2.load(Ordering::Relaxed) { "x2APIC" } else { "xAPIC" }, HZ, "");
+    crate::kprintln!(
+        "[apic] {} · Zeitgeber {} Hz{}",
+        if X2.load(Ordering::Relaxed) {
+            "x2APIC"
+        } else {
+            "xAPIC"
+        },
+        HZ,
+        ""
+    );
 }
 
 // ------------------------------------------------------------------ SMP
@@ -365,7 +395,9 @@ pub fn sched_stack_deep() -> (usize, bool) {
             if m.iter().any(|b| *b != 0) {
                 m.fill(0);
                 deep += 1;
-                over |= core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0);
+                over |= core::slice::from_raw_parts(base as *const u8, 64)
+                    .iter()
+                    .any(|b| *b != 0);
             }
         }
     }
@@ -436,7 +468,10 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
         return crate::kprintln!("[smp] 1 Prozessorkern");
     }
     if !tramp_ok {
-        return crate::kprintln!("[smp] {} Kerne gemeldet – Start nicht möglich (keine freie Seite unter 1 MB)", cpus.len());
+        return crate::kprintln!(
+            "[smp] {} Kerne gemeldet – Start nicht möglich (keine freie Seite unter 1 MB)",
+            cpus.len()
+        );
     }
     // SAFETY: `tramp` and the page after it are free memory below 1 MiB (the caller's duty).
     let vars = unsafe { write_start_code(tramp) };
@@ -466,7 +501,11 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     }
     // the cores run: the start code is data again, never executable (W^X without exceptions)
     crate::paging::wx::set_kind(tramp, Kind::Writable);
-    crate::kprintln!("[smp] {} von {} Prozessorkernen aktiv", ONLINE.load(Ordering::SeqCst), cpus.len());
+    crate::kprintln!(
+        "[smp] {} von {} Prozessorkernen aktiv",
+        ONLINE.load(Ordering::SeqCst),
+        cpus.len()
+    );
     // how fast the first core really runs (a fixed loop against the clock) and whether HWP is on
     let t = arch::uptime_ns();
     let mut x = 0u64;
@@ -474,7 +513,11 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
         x = core::hint::black_box(x.wrapping_add(i));
     }
     let ns = (arch::uptime_ns() - t).max(1);
-    crate::kprintln!("[cpu] {} Mio. Schritte/s, HWP {}", 2_000_000u64 * 1000 / ns, arch::HWP_MAX.load(Ordering::Relaxed));
+    crate::kprintln!(
+        "[cpu] {} Mio. Schritte/s, HWP {}",
+        2_000_000u64 * 1000 / ns,
+        arch::HWP_MAX.load(Ordering::Relaxed)
+    );
     crate::kernspeed::report(ONLINE.load(Ordering::Relaxed) as usize);
 }
 

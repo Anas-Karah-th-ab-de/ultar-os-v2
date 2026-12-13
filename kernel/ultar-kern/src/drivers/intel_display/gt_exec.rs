@@ -7,9 +7,9 @@
 //! spaces of programs and the IOMMU: `gt_vm.rs`.
 
 use super::device::Device;
-use super::gt_vm;
 use super::gt_mem::GgttBuf;
 use super::gt_run::{Runtime, RUNTIME};
+use super::gt_vm;
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
@@ -371,7 +371,12 @@ static UNBIND_WAITS: AtomicU64 = AtomicU64::new(0);
 /// submitted job still uses (llama.cpp grows a scratch buffer while recording) must not have the
 /// pages taken from under the GPU.
 pub(super) fn quiesce(rt: &mut Runtime) {
-    let busy = |rt: &Runtime| rt.programs.queues.values().any(|q| !q.banned && done(q) < q.submitted);
+    let busy = |rt: &Runtime| {
+        rt.programs
+            .queues
+            .values()
+            .any(|q| !q.banned && done(q) < q.submitted)
+    };
     if !busy(rt) {
         return;
     }

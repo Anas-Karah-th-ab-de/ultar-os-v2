@@ -41,7 +41,12 @@ fn count(n: usize, f: impl FnOnce(&mut Stats)) {
 
 /// An ARP frame `f` (Ethernet, at least 42 bytes) of the host's network from interface `nic`.
 pub(super) fn input(nic: Option<usize>, f: &[u8]) {
-    let (op, sha, spa, tpa) = (u16::from_be_bytes([f[20], f[21]]), &f[22..28], &f[28..32], &f[38..42]);
+    let (op, sha, spa, tpa) = (
+        u16::from_be_bytes([f[20], f[21]]),
+        &f[22..28],
+        &f[28..32],
+        &f[38..42],
+    );
     let mut ip = [0u8; 4];
     ip.copy_from_slice(spa);
     let mut m = [0u8; 6];

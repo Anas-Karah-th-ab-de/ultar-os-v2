@@ -34,17 +34,17 @@
 
 extern crate alloc;
 
-pub mod error;
-pub mod fw;
 pub mod bootparams;
 pub mod ctx;
 pub mod device;
+pub mod error;
+pub mod fw;
 pub mod hw;
+pub mod ident;
 pub mod ipc;
 pub mod irq;
 pub mod job;
 pub mod layout;
-pub mod ident;
 pub mod mem;
 pub mod mmu;
 pub mod optin;

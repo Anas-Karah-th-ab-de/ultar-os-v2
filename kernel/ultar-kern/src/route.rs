@@ -47,8 +47,13 @@ pub fn auto_metric(mbit: Option<u32>, wireless: bool) -> u32 {
         (20, 45, 55),
         (10, 55, 60),
     ];
-    let Some(m) = mbit else { return if wireless { 50 } else { 25 } };
-    let row = TABLE.iter().find(|r| m >= r.0).map_or((55, 65), |r| (r.1, r.2));
+    let Some(m) = mbit else {
+        return if wireless { 50 } else { 25 };
+    };
+    let row = TABLE
+        .iter()
+        .find(|r| m >= r.0)
+        .map_or((55, 65), |r| (r.1, r.2));
     if wireless {
         row.1
     } else {
@@ -66,12 +71,30 @@ pub fn table() -> Vec<Route> {
     let ifs = crate::dhcp::configs();
     let mut t = Vec::new();
     for (nic, c, metric) in &ifs {
-        t.push(Route { dst: masked(c.ip, c.mask), mask: c.mask, gw: [0; 4], nic: *nic, metric: *metric });
+        t.push(Route {
+            dst: masked(c.ip, c.mask),
+            mask: c.mask,
+            gw: [0; 4],
+            nic: *nic,
+            metric: *metric,
+        });
         if c.gw != [0; 4] {
-            t.push(Route { dst: [0; 4], mask: [0; 4], gw: c.gw, nic: *nic, metric: *metric });
+            t.push(Route {
+                dst: [0; 4],
+                mask: [0; 4],
+                gw: c.gw,
+                nic: *nic,
+                metric: *metric,
+            });
         }
     }
-    t.extend(EXTRA.lock().iter().filter(|r| ifs.iter().any(|i| i.0 == r.nic)).copied());
+    t.extend(
+        EXTRA
+            .lock()
+            .iter()
+            .filter(|r| ifs.iter().any(|i| i.0 == r.nic))
+            .copied(),
+    );
     t
 }
 
@@ -86,7 +109,11 @@ pub fn pick(routes: &[Route], dst: [u8; 4], only: Option<usize>) -> Option<Route
 
 fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
     let cfg = crate::dhcp::if_config(r.nic)?;
-    Some(Hop { nic: r.nic, cfg, via: if r.gw == [0; 4] { dst } else { r.gw } })
+    Some(Hop {
+        nic: r.nic,
+        cfg,
+        via: if r.gw == [0; 4] { dst } else { r.gw },
+    })
 }
 
 /// Der Weg zu `dst`.
@@ -98,8 +125,13 @@ pub fn lookup(dst: [u8; 4]) -> Option<Hop> {
 /// der Karte, der ihre Adresse gehört, solange diese das Ziel erreicht.
 pub fn lookup_from(src: [u8; 4], dst: [u8; 4]) -> Option<Hop> {
     let t = table();
-    let mine = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src).map(|i| i.0);
-    mine.and_then(|n| pick(&t, dst, Some(n))).or_else(|| pick(&t, dst, None)).and_then(|r| hop(r, dst))
+    let mine = crate::dhcp::configs()
+        .into_iter()
+        .find(|i| i.1.ip == src)
+        .map(|i| i.0);
+    mine.and_then(|n| pick(&t, dst, Some(n)))
+        .or_else(|| pick(&t, dst, None))
+        .and_then(|r| hop(r, dst))
 }
 
 /// Gehört `ip` einer der Karten?
@@ -109,7 +141,10 @@ pub fn own(ip: [u8; 4]) -> bool {
 
 /// Einen zusätzlichen Weg setzen (ein gleicher Weg über dieselbe Karte wird ersetzt).
 pub fn add(r: Route) -> Result<(), &'static str> {
-    let r = Route { dst: masked(r.dst, r.mask), ..r };
+    let r = Route {
+        dst: masked(r.dst, r.mask),
+        ..r
+    };
     crate::heap::kernel(|| {
         let mut e = EXTRA.lock();
         e.retain(|x| !(x.dst == r.dst && x.mask == r.mask && x.nic == r.nic));
@@ -123,7 +158,9 @@ pub fn add(r: Route) -> Result<(), &'static str> {
 
 /// Zusätzliche Wege zu `dst`/`mask` über Karte `nic` entfernen.
 pub fn remove(dst: [u8; 4], mask: [u8; 4], nic: usize) {
-    EXTRA.lock().retain(|x| !(x.dst == masked(dst, mask) && x.mask == mask && x.nic == nic));
+    EXTRA
+        .lock()
+        .retain(|x| !(x.dst == masked(dst, mask) && x.mask == mask && x.nic == nic));
 }
 
 /// Alle zusätzlichen Wege einer Karte entfernen (die Karte ist weg).
@@ -133,12 +170,23 @@ pub fn forget(nic: usize) {
 
 /// Die Tabelle als Text: `ziel/maske router karte metrik` je Zeile.
 pub fn text() -> String {
-    let names = crate::driver::NET.lock().iter().map(|d| d.name()).collect::<Vec<String>>();
+    let names = crate::driver::NET
+        .lock()
+        .iter()
+        .map(|d| d.name())
+        .collect::<Vec<String>>();
     let ip = |a: [u8; 4]| alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3]);
     let mut out = String::new();
     for r in table() {
         let name = names.get(r.nic).cloned().unwrap_or_default();
-        out += &alloc::format!("{}/{} {} {} {}\n", ip(r.dst), u32::from_be_bytes(r.mask).count_ones(), ip(r.gw), name, r.metric);
+        out += &alloc::format!(
+            "{}/{} {} {} {}\n",
+            ip(r.dst),
+            u32::from_be_bytes(r.mask).count_ones(),
+            ip(r.gw),
+            name,
+            r.metric
+        );
     }
     out
 }

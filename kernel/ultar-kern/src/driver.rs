@@ -73,7 +73,9 @@ pub trait BlockDev: Send {
 
 /// Reads sectors of device `disk` (a mapped device decrypts from the device beneath).
 pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
-    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    let dev = bl
+        .get_mut(disk)
+        .ok_or_else(|| String::from("no such device"))?;
     if let Some(runs) = dev.runs() {
         return runs.read(bl, lba, buf);
     }
@@ -88,7 +90,9 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
 
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
-    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    let dev = bl
+        .get_mut(disk)
+        .ok_or_else(|| String::from("no such device"))?;
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
@@ -100,7 +104,9 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
 
 /// Flushes device `disk` (a mapped device flushes the device beneath).
 pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
-    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    let dev = bl
+        .get_mut(disk)
+        .ok_or_else(|| String::from("no such device"))?;
     match dev.mapping() {
         None => dev.flush(),
         Some(m) => m.flush(bl),
@@ -180,7 +186,10 @@ impl NetDev for NetGone {
 pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
     let mut nl = NET.lock();
     let i = nl.iter().position(|d| d.name() == name)?;
-    Some(core::mem::replace(&mut nl[i], Box::new(NetGone(String::from(name)))))
+    Some(core::mem::replace(
+        &mut nl[i],
+        Box::new(NetGone(String::from(name))),
+    ))
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)
@@ -205,7 +214,14 @@ pub const DEFERRED: &str = "deferred: ";
 pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
-        let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+        let mut b = Bound {
+            dev: d.clone(),
+            driver: None,
+            error: None,
+            tried: None,
+            disabled: false,
+            slots: crate::devices::Slots::default(),
+        };
         // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
         if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
             if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
@@ -220,7 +236,11 @@ pub fn bind_all(devs: Vec<PciDev>) {
         if crate::drivers::user_mode(&d) {
             let cmd = d.r32(0x04) & 0xffff;
             d.w32(0x04, cmd & !(1 << 2));
-            crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
+            crate::kprintln!(
+                "[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)",
+                d.id(),
+                crate::drivers::USER_MODE_NAME
+            );
             b.driver = Some(crate::drivers::USER_MODE_NAME);
             out.push(b);
             continue;
@@ -231,13 +251,23 @@ pub fn bind_all(devs: Vec<PciDev>) {
             b.slots = slots;
             match r {
                 Ok(()) => {
-                    crate::kprintln!("[treiber] {} -> {} ({}) ok", d.id(), drv.name(), drv.origin());
+                    crate::kprintln!(
+                        "[treiber] {} -> {} ({}) ok",
+                        d.id(),
+                        drv.name(),
+                        drv.origin()
+                    );
                     b.driver = Some(drv.name());
                 }
                 // recognised, started later (its firmware lies on a file system mounted after the
                 // probe): not an error (OFFEN-PLAN 4.3g); the driver marks itself bound once it runs
                 Err(e) if e.starts_with(DEFERRED) => {
-                    crate::kprintln!("[treiber] {} -> {} wartet: {}", d.id(), drv.name(), &e[DEFERRED.len()..]);
+                    crate::kprintln!(
+                        "[treiber] {} -> {} wartet: {}",
+                        d.id(),
+                        drv.name(),
+                        &e[DEFERRED.len()..]
+                    );
                     b.error = Some(e);
                     b.tried = Some(drv.name());
                 }

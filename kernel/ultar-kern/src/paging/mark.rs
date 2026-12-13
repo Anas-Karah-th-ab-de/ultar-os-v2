@@ -136,7 +136,12 @@ struct Slot {
 // whose interrupts never reach it (they do not come from user code).
 unsafe impl Sync for Slot {}
 
-static SLOTS: [Slot; crate::arch::MAXCPU] = [const { Slot { space: UnsafeCell::new(None), held: AtomicBool::new(false) } }; crate::arch::MAXCPU];
+static SLOTS: [Slot; crate::arch::MAXCPU] = [const {
+    Slot {
+        space: UnsafeCell::new(None),
+        held: AtomicBool::new(false),
+    }
+}; crate::arch::MAXCPU];
 
 fn slot() -> &'static Slot {
     &SLOTS[crate::percpu::id() % SLOTS.len()]
@@ -160,7 +165,9 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
 pub fn enter() -> bool {
     let s = slot();
     // SAFETY: this core's own slot (see `Slot`).
-    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
+    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else {
+        return false;
+    };
     while sp.smp.busy.swap(true, Ordering::Acquire) {
         crate::arch::pause();
     }
@@ -195,7 +202,9 @@ fn release(user: bool) {
         return;
     }
     // SAFETY: this core's own slot (see `Slot`).
-    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return };
+    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else {
+        return;
+    };
     sp.settle();
     // (an exchange, not a plain store: a full barrier before the look at `wanted`, see `wait_for`)
     sp.smp.busy.swap(false, Ordering::SeqCst);

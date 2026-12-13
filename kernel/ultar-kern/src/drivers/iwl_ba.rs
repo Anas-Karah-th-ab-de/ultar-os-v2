@@ -94,7 +94,9 @@ impl Wlan {
     pub(super) fn datapath_notif(&mut self, p: &rx::Packet<'_>) -> bool {
         if p.is(cmd::notif::TX_RESP) {
             // ein einzeln gesendeter Rahmen: frei bis zum gemeldeten Index (wie Linux, nicht gezählt)
-            let Some(r) = rx::tx_result(p.payload) else { return true };
+            let Some(r) = rx::tx_result(p.payload) else {
+                return true;
+            };
             for q in [&mut self.mgmt_q, &mut self.data_q] {
                 if q.id == r.queue {
                     match r.ssn {
@@ -111,7 +113,9 @@ impl Wlan {
             }
         } else if p.is(cmd::notif::BA_NOTIF) {
             // gebündelt gesendete Rahmen (die Firmware bündelt selbst): nur hier kommen sie zurück
-            let Some(n) = rx::ba_notif(p.payload) else { return true };
+            let Some(n) = rx::ba_notif(p.payload) else {
+                return true;
+            };
             for t in &n.tfds {
                 for q in [&mut self.mgmt_q, &mut self.data_q] {
                     if q.id == t.queue {
@@ -150,10 +154,16 @@ impl Wlan {
                 }
             };
             let seq = self.next_seq();
-            let _ = self.tx_mgmt(&ba::addba_response(bssid, self.mac, seq, protected, &req, status));
+            let _ = self.tx_mgmt(&ba::addba_response(
+                bssid, self.mac, seq, protected, &req, status,
+            ));
             if status == ba::SUCCESS {
                 self.dp.accepted = self.dp.accepted.saturating_add(1);
-                let s = format!("block ack tid {} accepted, window {}", req.tid, req.our_window());
+                let s = format!(
+                    "block ack tid {} accepted, window {}",
+                    req.tid,
+                    req.our_window()
+                );
                 self.note(&s);
             } else {
                 self.dp.declined = self.dp.declined.saturating_add(1);
@@ -176,24 +186,43 @@ impl Wlan {
             return Err("no 802.11n connection");
         }
         // dieselbe Anfrage noch einmal (die Antwort ging verloren): die Sitzung steht schon
-        if self.dp.rx.iter().any(|s| s.tid == req.tid && s.token == req.token) {
+        if self
+            .dp
+            .rx
+            .iter()
+            .any(|s| s.tid == req.tid && s.token == req.token)
+        {
             return Ok(());
         }
         self.ba_stop(req.tid);
         let window = req.our_window();
-        let a = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_add(req.tid, req.ssn, window)).map_err(|_| "firmware refused")?;
-        let baid = a.get(0..4).map_or(u32::MAX, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let a = self
+            .send(
+                cmd::RX_BAID_CONFIG,
+                &cmd::baid_add(req.tid, req.ssn, window),
+            )
+            .map_err(|_| "firmware refused")?;
+        let baid = a
+            .get(0..4)
+            .map_or(u32::MAX, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         if baid >= rx::NO_BAID as u32 || self.dp.rx.iter().any(|s| s.baid == baid as u8) {
             let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(req.tid));
             return Err("firmware gave no usable session");
         }
-        self.dp.rx.push(RxSession { tid: req.tid, baid: baid as u8, token: req.token, buf: Reorder::new(req.ssn, window) });
+        self.dp.rx.push(RxSession {
+            tid: req.tid,
+            baid: baid as u8,
+            token: req.token,
+            buf: Reorder::new(req.ssn, window),
+        });
         Ok(())
     }
 
     /// Die Empfangssitzung der Klasse `tid` beenden: Firmware, dann alles Wartende hinauf.
     pub(super) fn ba_stop(&mut self, tid: u8) -> bool {
-        let Some(i) = self.dp.rx.iter().position(|s| s.tid == tid) else { return false };
+        let Some(i) = self.dp.rx.iter().position(|s| s.tid == tid) else {
+            return false;
+        };
         let mut s = self.dp.rx.remove(i);
         let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(tid));
         let mut out = Vec::new();
@@ -210,12 +239,29 @@ impl Wlan {
     /// Umgeordnet werden nur Unicast-QoS-Datenrahmen mit Inhalt (wie Linux).
     pub(super) fn ba_rx_frame(&mut self, raw: &[u8], m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let r = m.reorder;
-        if r.baid == rx::NO_BAID || m.frame_control() & 0x00fc != 0x0088 || m.header.get(4).is_some_and(|b| b & 1 != 0) {
+        if r.baid == rx::NO_BAID
+            || m.frame_control() & 0x00fc != 0x0088
+            || m.header.get(4).is_some_and(|b| b & 1 != 0)
+        {
             return false;
         }
         let tid = m.header.get(24).map_or(0, |q| q & 0xf);
-        let Some(s) = self.dp.rx.iter_mut().find(|s| s.baid == r.baid && s.tid == tid) else { return false };
-        let mark = Mark { sn: r.sn, nssn: r.nssn, old_sn: r.old_sn, duplicate: m.duplicate, amsdu: m.amsdu, last_subframe: m.last_subframe };
+        let Some(s) = self
+            .dp
+            .rx
+            .iter_mut()
+            .find(|s| s.baid == r.baid && s.tid == tid)
+        else {
+            return false;
+        };
+        let mark = Mark {
+            sn: r.sn,
+            nssn: r.nssn,
+            old_sn: r.old_sn,
+            duplicate: m.duplicate,
+            amsdu: m.amsdu,
+            last_subframe: m.last_subframe,
+        };
         let mut out = Vec::new();
         match s.buf.admit(mark, || (raw.to_vec(), same_pn), &mut out) {
             Verdict::Pass => self.frame_in(m, same_pn),
@@ -253,8 +299,13 @@ impl Wlan {
     pub(super) fn rx_arrive(&mut self, m: &rx::Mpdu<'_>) -> Option<bool> {
         let fc = m.frame_control();
         // Daten mit Inhalt (keine Null-Rahmen), an uns allein, vom verbundenen Zugangspunkt
-        let unicast_data = fc & 0x000c == 0x0008 && fc & 0x0040 == 0 && m.header.get(4).is_some_and(|b| b & 1 == 0);
-        let from_ap = self.ap.as_ref().is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
+        let unicast_data = fc & 0x000c == 0x0008
+            && fc & 0x0040 == 0
+            && m.header.get(4).is_some_and(|b| b & 1 == 0);
+        let from_ap = self
+            .ap
+            .as_ref()
+            .is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
         if !unicast_data || !from_ap {
             return Some(false);
         }
@@ -266,13 +317,21 @@ impl Wlan {
     /// eine alte oder wiederholte Nummer (oder ein Gruppenschlüssel, den der Treiber nicht kennt).
     pub(super) fn rx_fresh(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let Some((key, pn)) = m.ccmp else { return true };
-        let Some(place) = guard::place(m.header) else { return false };
+        let Some(place) = guard::place(m.header) else {
+            return false;
+        };
         let group = m.header.get(4).is_some_and(|b| b & 1 != 0);
         let (ok, known, last) = if group {
             let keys = self.ap.as_mut().map(|a| &mut a.group_keys);
-            let track = keys.and_then(|k| k.iter_mut().find(|k| k.idx == key)).and_then(|k| k.ccmp.as_mut());
+            let track = keys
+                .and_then(|k| k.iter_mut().find(|k| k.idx == key))
+                .and_then(|k| k.ccmp.as_mut());
             let last = track.as_ref().and_then(|t| t.last(place));
-            (track.is_some_and(|t| t.admit(place, pn, false)), last.is_some(), last)
+            (
+                track.is_some_and(|t| t.admit(place, pn, false)),
+                last.is_some(),
+                last,
+            )
         } else {
             let last = self.dp.pn.last(place);
             (self.dp.pn.admit(place, pn, same_pn), true, last)

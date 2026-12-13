@@ -26,7 +26,15 @@ fn read(dev: usize, lba: u64, sectors: usize) -> Option<Vec<u8>> {
 
 /// Letters, digits, `.`, `_` and `-` of a name; everything else becomes `_`.
 fn plain(name: &str) -> String {
-    name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect()
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// The ext4 file systems in logical volumes of the physical volume that starts at sector
@@ -39,10 +47,17 @@ pub fn ext4_volumes(dev: usize, part: u64) -> Vec<(String, crate::ext4::Ext4)> {
     };
     let (offset, size) = label.metadata;
     if offset % disk::SECTOR != 0 || size > MAX_AREA {
-        crate::kprintln!("[lvm] physical volume at sector {part}: metadata area of {size} bytes not read");
+        crate::kprintln!(
+            "[lvm] physical volume at sector {part}: metadata area of {size} bytes not read"
+        );
         return found;
     }
-    let text = read(dev, part + offset / disk::SECTOR, (size / disk::SECTOR) as usize).and_then(|area| disk::text(&area));
+    let text = read(
+        dev,
+        part + offset / disk::SECTOR,
+        (size / disk::SECTOR) as usize,
+    )
+    .and_then(|area| disk::text(&area));
     let Some(group) = text.as_deref().and_then(Group::parse) else {
         crate::kprintln!("[lvm] physical volume at sector {part}: the volume group's description was not understood");
         return found;
@@ -61,10 +76,18 @@ pub fn ext4_volumes(dev: usize, part: u64) -> Vec<(String, crate::ext4::Ext4)> {
         };
         match crate::ext4::Ext4::probe(on, first) {
             Some(x) => {
-                crate::kprintln!("[lvm] {name}: {} MiB in {} run(s), ext4", sectors / 2048, runs.len());
+                crate::kprintln!(
+                    "[lvm] {name}: {} MiB in {} run(s), ext4",
+                    sectors / 2048,
+                    runs.len()
+                );
                 found.push((alloc::format!("/media/{name}"), x));
             }
-            None => crate::kprintln!("[lvm] {name}: {} MiB in {} run(s), no ext4 – not shown", sectors / 2048, runs.len()),
+            None => crate::kprintln!(
+                "[lvm] {name}: {} MiB in {} run(s), no ext4 – not shown",
+                sectors / 2048,
+                runs.len()
+            ),
         }
     }
     found
@@ -79,9 +102,18 @@ pub struct Runs {
 
 impl Runs {
     /// Reads sectors of the volume from the device beneath, run by run.
-    pub fn read(&self, bl: &mut [Box<dyn BlockDev>], mut lba: u64, mut buf: &mut [u8]) -> Result<()> {
+    pub fn read(
+        &self,
+        bl: &mut [Box<dyn BlockDev>],
+        mut lba: u64,
+        mut buf: &mut [u8],
+    ) -> Result<()> {
         while !buf.is_empty() {
-            let &(from, len, at) = self.runs.iter().find(|r| lba >= r.0 && lba < r.0 + r.1).ok_or_else(|| String::from("beyond the volume"))?;
+            let &(from, len, at) = self
+                .runs
+                .iter()
+                .find(|r| lba >= r.0 && lba < r.0 + r.1)
+                .ok_or_else(|| String::from("beyond the volume"))?;
             let sectors = ((from + len - lba) as usize).min(buf.len() / 512);
             let (now, later) = buf.split_at_mut(sectors * 512);
             crate::driver::read_dev(bl, self.disk, at + (lba - from), now)?;
@@ -112,8 +144,15 @@ impl BlockDev for VolumeDev {
 
 /// Puts the joined volume into the list of block devices and returns its number there.
 fn join(name: &str, disk: usize, part: u64, runs: Vec<(u64, u64, u64)>, sectors: u64) -> usize {
-    let runs = runs.into_iter().map(|(from, len, at)| (from, len, part + at)).collect();
+    let runs = runs
+        .into_iter()
+        .map(|(from, len, at)| (from, len, part + at))
+        .collect();
     let mut list = BLOCK.lock();
-    list.push(Box::new(VolumeDev(String::from(name), sectors, Arc::new(Runs { disk, runs }))));
+    list.push(Box::new(VolumeDev(
+        String::from(name),
+        sectors,
+        Arc::new(Runs { disk, runs }),
+    )));
     list.len() - 1
 }

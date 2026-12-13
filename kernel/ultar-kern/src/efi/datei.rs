@@ -1,7 +1,9 @@
 //! Files of the own start partition and the image's load options, through the firmware's boot
 //! services (before ExitBootServices).
 
-use super::{protokoll, u16z, FileProto, Handle, SimpleFs, SystemTable, LOADED_IMAGE_GUID, SIMPLE_FS_GUID};
+use super::{
+    protokoll, u16z, FileProto, Handle, SimpleFs, SystemTable, LOADED_IMAGE_GUID, SIMPLE_FS_GUID,
+};
 use core::ffi::c_void;
 
 /// The load options this image was started with (UTF-16 units, as the parent set them), copied
@@ -44,7 +46,12 @@ pub unsafe fn sprache_lesen(image: Handle, st: *mut SystemTable) -> Option<u8> {
 /// Liest bis zu `buf.len()` Bytes der Datei `pfad` (UEFI-Pfad) der eigenen Startpartition – vor
 /// ExitBootServices; liefert die Zahl der gelesenen Bytes.
 // SAFETY: (Aufrufer) nur in der Firmware-Phase, mit `image`/`st` so, wie die Firmware sie übergab.
-pub unsafe fn datei_lesen(image: Handle, st: *mut SystemTable, pfad: &str, buf: &mut [u8]) -> Option<usize> {
+pub unsafe fn datei_lesen(
+    image: Handle,
+    st: *mut SystemTable,
+    pfad: &str,
+    buf: &mut [u8],
+) -> Option<usize> {
     let li = protokoll(st, image, &LOADED_IMAGE_GUID);
     if li.is_null() {
         return None;
@@ -75,7 +82,12 @@ pub unsafe fn datei_lesen(image: Handle, st: *mut SystemTable, pfad: &str, buf: 
 /// Writes `data` at the start of the file `pfad` (UEFI path) of the own start partition, created
 /// when missing (its folder must exist) – before ExitBootServices. Whether all bytes were written.
 // SAFETY: (Aufrufer) nur in der Firmware-Phase, mit `image`/`st` so, wie die Firmware sie übergab.
-pub unsafe fn datei_schreiben(image: Handle, st: *mut SystemTable, pfad: &str, data: &[u8]) -> bool {
+pub unsafe fn datei_schreiben(
+    image: Handle,
+    st: *mut SystemTable,
+    pfad: &str,
+    data: &[u8],
+) -> bool {
     let li = protokoll(st, image, &LOADED_IMAGE_GUID);
     if li.is_null() {
         return false;
@@ -89,7 +101,9 @@ pub unsafe fn datei_schreiben(image: Handle, st: *mut SystemTable, pfad: &str, d
     let mut b = [0u16; 64];
     let mut f: *mut FileProto = core::ptr::null_mut();
     let mut ok = false; // mode: EFI_FILE_MODE_READ | WRITE | CREATE (UEFI 2.10 §13.5.2)
-    if ((*root).open)(root, &mut f, u16z(pfad, &mut b), 0x8000_0000_0000_0003, 0) == 0 && !f.is_null() {
+    if ((*root).open)(root, &mut f, u16z(pfad, &mut b), 0x8000_0000_0000_0003, 0) == 0
+        && !f.is_null()
+    {
         let mut n = data.len();
         ok = ((*f).write)(f, &mut n, data.as_ptr() as *const c_void) == 0 && n == data.len();
         ok &= ((*f).close)(f) == 0; // closing flushes the file to the medium

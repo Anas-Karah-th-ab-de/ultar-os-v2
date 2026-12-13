@@ -208,6 +208,21 @@ on the build side).
   libraries, nothing outside `/pkg/npu-laufzeit`; the check `ze-probe` in an empty root with only the packages,
   `/dev/accel` and `/sys` finds `Intel(R) AI Boost` (`NPU-LAUFZEIT: ALLES OK`). Whisper through the packaged loader and
   driver gives the same text and times as with Intel's packages.
+* **Under the Ultar kernel on the Beelink (14.12.):** the remote-test kernel (`remote-boot.sh`, returns to Ubuntu by
+  itself) runs one extra program after its self tests (`ultar/testprogramm` on the boot partition): the package's
+  loader `ld-linux` with `--library-path`, `npu_transcribe` (built against `grafik-laufzeit`), the networks on the
+  Ubuntu disk (shown read-only at `/media/ubuntu-vg-ubuntu-lv`). Three fixes on the way, each found by a run:
+  1. **Tile count.** The kernel reported the raw buttress register 0x2c (reads 1, a valid bit) as the disabled tiles;
+     Intel's driver then refused every network translated for two tiles (`Incorrect tile count … '2' exceeds hardware
+     tile count '1'`) and the firmware, which got the same value as boot parameter `feature_exclusion`, ended the
+     encoder with `VPU_JSM_STATUS_PROCESSING_ERR`. Linux sets 0 for NPU 3720 (`info_init_mtl`); so does
+     `Model::disabled_tiles` now, for both places.
+  2. **Large files.** One read of 190–365 MB was refused with ENOMEM; `ultar_hal_npu::read_blob` reads in 8 MiB pieces
+     (also used by `ultar-ocr` and `ultar-face`). Files of that size on the FAT boot partition are refused even so; on
+     ext4 they load.
+  3. **NPUTEST after a program.** A program that used `/dev/accel/accel0` left the firmware running; NPUTEST's power
+     cycle switched the NPU off under it and its first round read only ones. NPUTEST now stops such firmware first.
+  Result: `small` 0.48–0.50 s per request (Ubuntu on the same machine 0.32–0.36 s), same text; 42 NPU interrupts.
 * **On the Beelink (Ubuntu, 13.12.):** the same package and networks run on the device itself, faster than on server1
   (kernel 7.3 instead of 6.8): `small` 0.32–0.36 s per request. The package lies in the Ubuntu disk's `/pkg`, which
   the Ultar kernel shows at `/pkg` with developer access (`fs::packages`).
@@ -230,12 +245,14 @@ What is proven, by level – each line is a separate claim:
 | Driver N1/N2 (MMU, firmware boot, heartbeat, jobs) | device through VFIO (NPU of server .8), 03.12.2026: `NPUTEST: ALLES OK` |
 | Interface N3 (`/dev/accel/accel0`, commit 04a5d663) | device through VFIO, 03.12.2026: `ACCELTEST: ALLES OK`; with the interrupt 116 µs mean per job (1.0 ms before) |
 | Level Zero (N4, first part) | ZETEST through VFIO, 03.12.2026: six steps ok (`zeInit` … buffer); the log has **no** `ZETEST: ALLES OK` line. Program and medium script are in the tree (commit dad383cc); 814cdbdd fixed that the run ended before ZETEST. A later complete run is not recorded in the repository |
-| Inference with a model | Linux, server1 .17, 2026-12-13: OCR, YuNet, SFace and Whisper (`ultar-voiced`, `tests/real_speech.rs` with `ULTAR_WHISPER_NPU`) through `ultar-hal-npu` (no OpenVINO on the device), also with loader and driver built from source. Ultar kernel: **none** |
+| Inference with a model | **Ultar kernel on the Beelink, 2026-12-14: Whisper `small` (three networks, encoder, cross KV, decoder) – see the next row.** Linux, server1 .17, 2026-12-13: OCR, YuNet, SFace and Whisper (`ultar-voiced`, `tests/real_speech.rs` with `ULTAR_WHISPER_NPU`) through `ultar-hal-npu` (no OpenVINO on the device), also with loader and driver built from source. Ultar kernel: **none** |
 | Connection to the model service | **none** – `ultar-llm` has no NPU branch; outside `tools/kern-test` nothing opens `/dev/accel` |
-| Directly on the Beelink (no VFIO) | Ultar kernel 05.12.2026: detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90); no job. **Ubuntu on the Beelink** (server3 .68, kernel 7.3.0-15, `intel_vpu` firmware 20261028, 13.12.2026): package `npu-laufzeit` in `/pkg` (next to `grafik-laufzeit`), `ze-probe` `NPU-LAUFZEIT: ALLES OK`; Whisper `small` through `npu_transcribe` (example of `ultar-voiced`) 0.32–0.36 s per request after loading (first 1.0–1.2 s), `base` 0.12 s; texts `Turn the Wi-Fi off.`, `What time is it?`, `Schalte das WLAN aus!` (same as server1) |
+| Directly on the Beelink (no VFIO) | **Ultar kernel 14.12.2026 (remote-test kernel, `remote-boot.sh`, extra program `ultar/testprogramm`): Whisper `small` through Intel's driver and the Level Zero loader of the package `npu-laufzeit` on `/dev/accel/accel0`** – `Schalte das WLAN aus!` / `Turn the Wi-Fi off.`, 0.48–0.50 s per request after loading (first with loading 3.9 s; Ubuntu 0.32–0.36 s), then `NPUTEST: ALLES OK`. Earlier: 05.12.2026 detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90). **Ubuntu on the Beelink** (server3 .68, kernel 7.3.0-15, `intel_vpu` firmware 20261028, 13.12.2026): package `npu-laufzeit` in `/pkg` (next to `grafik-laufzeit`), `ze-probe` `NPU-LAUFZEIT: ALLES OK`; Whisper `small` through `npu_transcribe` (example of `ultar-voiced`) 0.32–0.36 s per request after loading (first 1.0–1.2 s), `base` 0.12 s; texts `Turn the Wi-Fi off.`, `What time is it?`, `Schalte das WLAN aus!` (same as server1) |
 
 ## Open
 
-* OFFEN-PLAN 4.5c – NPU inference: delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
+* OFFEN-PLAN 4.5c – NPU inference: the service `ultar-voiced` itself on the device (its build against
+  `grafik-laufzeit` and a hand-over like `ultar-llm`'s GPU build – the static build cannot load the driver); why the
+  Ultar kernel is slower than Linux (0.48 vs 0.34 s); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
   signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.

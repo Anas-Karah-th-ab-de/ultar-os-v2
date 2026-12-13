@@ -4,9 +4,9 @@
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::mem::PAGE;
 use crate::pci::PciDev;
-use core::ptr::{read_volatile, write_volatile};
 use alloc::vec;
 use alloc::vec::Vec;
+use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{fence, AtomicU64, Ordering};
 use ultar_ringe::virtq::{pending, Offen};
 
@@ -98,7 +98,9 @@ impl Transport {
             let typ = d.r8(p + 3);
             let bar = d.r8(p + 4) as usize;
             let off = d.r32(p + 8) as u64;
-            let Some(Some(b)) = d.bars.get(bar) else { continue };
+            let Some(Some(b)) = d.bars.get(bar) else {
+                continue;
+            };
             if b.io {
                 continue;
             }
@@ -116,7 +118,13 @@ impl Transport {
         if common == 0 || notify == 0 {
             return Err("keine moderne virtio-Schnittstelle (nur Altgerät)".into());
         }
-        Ok(Transport { common, notify, notify_mul: mul, device, dma: DmaDev::of(d) })
+        Ok(Transport {
+            common,
+            notify,
+            notify_mul: mul,
+            device,
+            dma: DmaDev::of(d),
+        })
     }
 
     /// Zurücksetzen, Merkmale aushandeln. Liefert die angenommenen Merkmale.
@@ -167,7 +175,18 @@ impl Transport {
         w64(c + 48, used);
         let noff = r16(c + 30) as u64;
         w16(c + 28, 1);
-        Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0, writable: vec![0; size as usize], out: vec![None; size as usize] })
+        Ok(Queue {
+            size,
+            desc,
+            avail,
+            used,
+            notify: self.notify + noff * self.notify_mul as u64,
+            idx,
+            last_used: 0,
+            free_head: 0,
+            writable: vec![0; size as usize],
+            out: vec![None; size as usize],
+        })
     }
 
     /// Device reset (status 0): the device stops using every queue. `false`: it did not confirm.
@@ -181,7 +200,10 @@ impl Transport {
     }
 
     pub fn ready(&self) {
-        w8(self.common + 20, ST_ACK | ST_DRIVER | ST_FEATURES_OK | ST_DRIVER_OK)
+        w8(
+            self.common + 20,
+            ST_ACK | ST_DRIVER | ST_FEATURES_OK | ST_DRIVER_OK,
+        )
     }
     pub fn dev_r8(&self, off: u64) -> u8 {
         r8(self.device + off)
@@ -230,7 +252,10 @@ impl Queue {
             w16(d + 14, ((di + 1) % self.size as usize) as u16);
         }
         self.free_head = ((head as usize + bufs.len()) % self.size as usize) as u16;
-        let w = bufs.iter().filter(|b| b.write).fold(0u32, |a, b| a.saturating_add(b.len));
+        let w = bufs
+            .iter()
+            .filter(|b| b.write)
+            .fold(0u32, |a, b| a.saturating_add(b.len));
         if let Some(slot) = self.writable.get_mut(head as usize) {
             *slot = w;
         }

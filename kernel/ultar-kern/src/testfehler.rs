@@ -25,7 +25,9 @@ pub fn ausloesen(art: &str) -> bool {
     core::hint::black_box(&KENNUNG);
     match art {
         // what the panic handler does (`main.rs`: its only step), with the message of a panic
-        "panik" => crate::stop(format_args!("panicked at testfehler: Kernel-Panik auf Bestellung")),
+        "panik" => crate::stop(format_args!(
+            "panicked at testfehler: Kernel-Panik auf Bestellung"
+        )),
         "kstapel" => kstapel(),
         "wachhund" => wachhund(),
         _ => false,
@@ -34,15 +36,30 @@ pub fn ausloesen(art: &str) -> bool {
 
 /// Runs a fresh kernel stack over its bottom into its guard page.
 pub fn kstapel() -> ! {
-    let Some(s) = crate::kstack::KStack::new(8192).map(|s| s.leak()) else { crate::arch::halt_forever() };
+    let Some(s) = crate::kstack::KStack::new(8192).map(|s| s.leak()) else {
+        crate::arch::halt_forever()
+    };
     let unten = s.as_ptr() as u64;
-    crate::kprintln!("[test] Kernel-Stapel {unten:#x}..{:#x}: laeuft ueber sein unteres Ende", unten + s.len() as u64);
+    crate::kprintln!(
+        "[test] Kernel-Stapel {unten:#x}..{:#x}: laeuft ueber sein unteres Ende",
+        unten + s.len() as u64
+    );
     // SAFETY: deliberately runs a fresh stack into its guard page; the double fault stops the machine.
-    unsafe { core::arch::asm!("mov rsp, {0}", "2:", "push rax", "jmp 2b", in(reg) unten + 256, options(noreturn)) }
+    unsafe {
+        core::arch::asm!("mov rsp, {0}", "2:", "push rax", "jmp 2b", in(reg) unten + 256, options(noreturn))
+    }
 }
 
 /// This core hangs with interrupts off (core 0 reloads the watchdog from its timer interrupt).
 pub fn wachhund() -> ! {
-    crate::kprintln!("[test] Kern {} haengt mit gesperrten Unterbrechungen (Wachhund {})", crate::percpu::id(), if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
+    crate::kprintln!(
+        "[test] Kern {} haengt mit gesperrten Unterbrechungen (Wachhund {})",
+        crate::percpu::id(),
+        if crate::wachhund::armed() {
+            "aktiv"
+        } else {
+            "nicht vorhanden"
+        }
+    );
     crate::arch::halt_forever()
 }

@@ -24,7 +24,9 @@ fn zwischenstand(step: &str) {
 /// purpose): then this copy is left out.
 fn write_log() {
     LAST_COPY.store(crate::arch::uptime_ms(), Ordering::Relaxed);
-    let Some(mut log) = crate::mem::try_with_capacity::<u8>(crate::klog::GROESSE) else { return };
+    let Some(mut log) = crate::mem::try_with_capacity::<u8>(crate::klog::GROESSE) else {
+        return;
+    };
     crate::klog::dump(|b| log.extend_from_slice(b));
     let _ = crate::fs::fat_overwrite(DATEI, &log);
 }
@@ -39,7 +41,9 @@ static LAST_COPY: AtomicU64 = AtomicU64::new(0);
 /// how far it got (OFFEN-PLAN 3.25: the remote test stood in `grenztest` with nothing after the step
 /// line). Cheap when no self test runs.
 pub fn tick() {
-    if RUNNING.load(Ordering::Relaxed) && crate::arch::uptime_ms().saturating_sub(LAST_COPY.load(Ordering::Relaxed)) >= 10_000 {
+    if RUNNING.load(Ordering::Relaxed)
+        && crate::arch::uptime_ms().saturating_sub(LAST_COPY.load(Ordering::Relaxed)) >= 10_000
+    {
         write_log();
     }
 }
@@ -52,7 +56,10 @@ pub fn wanted() -> bool {
 }
 
 fn programm(name: &str) -> Option<String> {
-    ["/bin/", "/boot/efi/bin/"].iter().map(|d| alloc::format!("{d}{name}")).find(|p| matches!(crate::fs::stat(p), Some((0, _))))
+    ["/bin/", "/boot/efi/bin/"]
+        .iter()
+        .map(|d| alloc::format!("{d}{name}"))
+        .find(|p| matches!(crate::fs::stat(p), Some((0, _))))
 }
 
 /// One more program, named by the test medium in `ultar/testprogramm`: the first line is the
@@ -60,11 +67,23 @@ fn programm(name: &str) -> Option<String> {
 /// system calls) or `abgewiesen` (log the requests the graphics node refuses). Runs after the
 /// graphics tests, e.g. a Vulkan probe from a package disk.
 fn extra_program() {
-    let Some(text) = ["/ultar/testprogramm", "/boot/efi/ultar/testprogramm"].iter().find_map(|p| crate::fs::read_all(p)) else { return };
+    let Some(text) = ["/ultar/testprogramm", "/boot/efi/ultar/testprogramm"]
+        .iter()
+        .find_map(|p| crate::fs::read_all(p))
+    else {
+        return;
+    };
     let text = String::from_utf8_lossy(&text).into_owned();
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let argv: Vec<String> = lines.next().unwrap_or("").split_whitespace().map(String::from).collect();
-    let Some(path) = argv.first().cloned() else { return };
+    let argv: Vec<String> = lines
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+    let Some(path) = argv.first().cloned() else {
+        return;
+    };
     let mut env = Vec::new();
     let mut trace = false;
     for l in lines {
@@ -104,26 +123,55 @@ pub fn run() {
     }
     let t0 = crate::arch::uptime_ms();
     RUNNING.store(true, Ordering::Relaxed);
-    kprintln!("=== Ultar-Kern Selbsttest (Version {}) ===", env!("CARGO_PKG_VERSION"));
-    kprintln!("Zeit (RTC, UTC): {} s seit 1970", crate::syscall::epoch_secs());
+    kprintln!(
+        "=== Ultar-Kern Selbsttest (Version {}) ===",
+        env!("CARGO_PKG_VERSION")
+    );
+    kprintln!(
+        "Zeit (RTC, UTC): {} s seit 1970",
+        crate::syscall::epoch_secs()
+    );
     shell::info();
     let (on, all) = crate::apic::cpu_count();
-    kprintln!("[test] Prozessorkerne: {on} von {all} gestartet {}", if on as usize == all { "OK" } else { "– TEILWEISE" });
+    kprintln!(
+        "[test] Prozessorkerne: {on} von {all} gestartet {}",
+        if on as usize == all {
+            "OK"
+        } else {
+            "– TEILWEISE"
+        }
+    );
     match crate::kstack::KStack::new(4096) {
         Some(s) => {
             let guard = s.as_ptr() as u64 - crate::kstack::GUARD as u64;
             let on = s.guarded() && crate::paging::is_guard(guard);
             drop(s);
             let off = !crate::paging::is_guard(guard);
-            kprintln!("[test] Kernel-Stapel: Schutzseite {}", if on && off { "OK" } else { "FEHLER" });
+            kprintln!(
+                "[test] Kernel-Stapel: Schutzseite {}",
+                if on && off { "OK" } else { "FEHLER" }
+            );
         }
         None => kprintln!("[test] Kernel-Stapel: kein Speicher"),
     }
-    kprintln!("[test] Hardware-Wachhund: {}", if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
+    kprintln!(
+        "[test] Hardware-Wachhund: {}",
+        if crate::wachhund::armed() {
+            "aktiv"
+        } else {
+            "nicht vorhanden"
+        }
+    );
     kprintln!("[test] PCI-Geräte:");
     for b in DEVICES.lock().iter() {
         let d = &b.dev;
-        kprintln!("  {}  {:<28} {}", d.id(), d.class_name(), b.driver.unwrap_or(if b.error.is_some() { "FEHLER" } else { "-" }));
+        kprintln!(
+            "  {}  {:<28} {}",
+            d.id(),
+            d.class_name(),
+            b.driver
+                .unwrap_or(if b.error.is_some() { "FEHLER" } else { "-" })
+        );
         if let Some(e) = &b.error {
             kprintln!("      Fehler: {e}");
         }
@@ -156,9 +204,20 @@ pub fn run() {
             let mut buf = vec![0u8; d.sector_size().max(512)];
             let t = crate::arch::uptime_ms();
             let ok = d.read(0, &mut buf).is_ok();
-            (d.name(), d.sectors() * d.sector_size() as u64 >> 20, ok, crate::arch::uptime_ms() - t)
+            (
+                d.name(),
+                d.sectors() * d.sector_size() as u64 >> 20,
+                ok,
+                crate::arch::uptime_ms() - t,
+            )
         };
-        kprintln!("  {}: {} MB, Sektor 0 lesen {} ({} ms)", r.0, r.1, if r.2 { "OK" } else { "FEHLER" }, r.3);
+        kprintln!(
+            "  {}: {} MB, Sektor 0 lesen {} ({} ms)",
+            r.0,
+            r.1,
+            if r.2 { "OK" } else { "FEHLER" },
+            r.3
+        );
         shell::partitions(i);
     }
     kprintln!("[test] Dateisysteme:");
@@ -170,7 +229,13 @@ pub fn run() {
     } else {
         let cfg = *crate::net::CONFIG.lock();
         match cfg {
-            Some(c) => kprintln!("[test] Netz: DHCP OK, IP {}.{}.{}.{}", c.ip[0], c.ip[1], c.ip[2], c.ip[3]),
+            Some(c) => kprintln!(
+                "[test] Netz: DHCP OK, IP {}.{}.{}.{}",
+                c.ip[0],
+                c.ip[1],
+                c.ip[2],
+                c.ip[3]
+            ),
             None => kprintln!("[test] Netz: DHCP ohne Antwort (Kabel gesteckt?)"),
         }
         if let Some(c) = cfg {
@@ -183,14 +248,37 @@ pub fn run() {
     // Programme in Ring 3 (vom Stick): Fäden, Signale, Sockets, epoll, glibc; zelltest = escape tests of the isolation;
     // grenztest = resource groups, limits and the attacks that must not stop the machine;
     // ultar-compositor-testclient kerncheck = compositor on fb0 + two app processes (verdict COMPOSITOR-CHECK:)
-    for (p, args) in [("kerntest", vec!["kerntest"]), ("ereignis", vec!["ereignis"]), ("hallo-glibc", vec!["hallo-glibc"]), ("busck", vec!["busck"]), ("zelltest", vec!["zelltest"]), ("rechtetest", vec!["rechtetest"]), ("geraetetest", vec!["geraetetest"]), ("weckertest", vec!["weckertest"]), ("spawntest", vec!["spawntest"]), ("fenstertest", vec!["fenstertest"]), ("grenztest", vec!["grenztest"]), ("ultar-compositor-testclient", vec!["ultar-compositor-testclient", "/tmp/ultar-ui", "kerncheck", "/bin/ultar-compositor"])] {
+    for (p, args) in [
+        ("kerntest", vec!["kerntest"]),
+        ("ereignis", vec!["ereignis"]),
+        ("hallo-glibc", vec!["hallo-glibc"]),
+        ("busck", vec!["busck"]),
+        ("zelltest", vec!["zelltest"]),
+        ("rechtetest", vec!["rechtetest"]),
+        ("geraetetest", vec!["geraetetest"]),
+        ("weckertest", vec!["weckertest"]),
+        ("spawntest", vec!["spawntest"]),
+        ("fenstertest", vec!["fenstertest"]),
+        ("grenztest", vec!["grenztest"]),
+        (
+            "ultar-compositor-testclient",
+            vec![
+                "ultar-compositor-testclient",
+                "/tmp/ultar-ui",
+                "kerncheck",
+                "/bin/ultar-compositor",
+            ],
+        ),
+    ] {
         match programm(p) {
             Some(path) => {
                 zwischenstand(p);
                 kprintln!("[test] Programm {p}:");
                 // argv[0] is where the program lies: on a test medium that is /boot/efi/bin, and a
                 // program that starts itself again (spawntest) needs it (SPAWNTEST on the Beelink)
-                let argv = core::iter::once(path.clone()).chain(args.into_iter().skip(1).map(String::from)).collect();
+                let argv = core::iter::once(path.clone())
+                    .chain(args.into_iter().skip(1).map(String::from))
+                    .collect();
                 match crate::proc::spawn(&path, argv, vec![String::from("PATH=/bin")]) {
                     Ok(_) => crate::proc::run_all(),
                     Err(e) => kprintln!("  Fehler: {e}"),
@@ -199,7 +287,10 @@ pub fn run() {
                 // 4112 bytes of a cell were there before `grenztest`, from one of the steps before)
                 let (groups, bytes) = crate::groups::lingering();
                 if groups != 0 {
-                    kprintln!("[test] nach {p}: entfernte Gruppen mit Rest {groups}, {bytes} Bytes:{}", crate::groups::lingering_text());
+                    kprintln!(
+                        "[test] nach {p}: entfernte Gruppen mit Rest {groups}, {bytes} Bytes:{}",
+                        crate::groups::lingering_text()
+                    );
                 }
             }
             None => kprintln!("[test] Programm {p}: nicht auf dem Stick"),
@@ -215,7 +306,11 @@ pub fn run() {
     zwischenstand("dritest");
     if let Some(path) = programm("dritest") {
         kprintln!("[test] Programm dritest:");
-        match crate::proc::spawn(&path, vec![String::from("dritest")], vec![String::from("PATH=/bin")]) {
+        match crate::proc::spawn(
+            &path,
+            vec![String::from("dritest")],
+            vec![String::from("PATH=/bin")],
+        ) {
             Ok(_) => crate::proc::run_all(),
             Err(e) => kprintln!("  Fehler: {e}"),
         }
@@ -229,7 +324,11 @@ pub fn run() {
     zwischenstand("acceltest");
     if let Some(path) = programm("acceltest") {
         kprintln!("[test] Programm acceltest:");
-        match crate::proc::spawn(&path, vec![String::from("acceltest")], vec![String::from("PATH=/bin")]) {
+        match crate::proc::spawn(
+            &path,
+            vec![String::from("acceltest")],
+            vec![String::from("PATH=/bin")],
+        ) {
             Ok(_) => crate::proc::run_all(),
             Err(e) => kprintln!("  Fehler: {e}"),
         }
@@ -238,14 +337,22 @@ pub fn run() {
     zwischenstand("usb4");
     crate::drivers::usb4_cmd::selftest();
     crate::werkstatt::report();
-    kprintln!("[test] Dauer des Selbsttests: {} ms, Kern läuft seit {} ms", crate::arch::uptime_ms() - t0, crate::arch::uptime_ms());
+    kprintln!(
+        "[test] Dauer des Selbsttests: {} ms, Kern läuft seit {} ms",
+        crate::arch::uptime_ms() - t0,
+        crate::arch::uptime_ms()
+    );
     RUNNING.store(false, Ordering::Relaxed);
     // Protokoll schreiben
     let mut log = alloc::vec::Vec::new();
     crate::klog::dump(|b| log.extend_from_slice(b));
     match crate::fs::fat_overwrite(DATEI, &log) {
-        Some(p) => kprintln!("[test] Protokoll geschrieben: {p} – Stick unter Windows öffnen und Datei schicken"),
-        None => kprintln!("[test] Protokoll konnte nicht geschrieben werden (Bildschirmfoto machen)"),
+        Some(p) => kprintln!(
+            "[test] Protokoll geschrieben: {p} – Stick unter Windows öffnen und Datei schicken"
+        ),
+        None => {
+            kprintln!("[test] Protokoll konnte nicht geschrieben werden (Bildschirmfoto machen)")
+        }
     }
     #[cfg(feature = "remote-test")]
     {

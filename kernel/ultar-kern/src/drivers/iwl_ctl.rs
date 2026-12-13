@@ -29,11 +29,21 @@ pub fn control(text: &str) -> Result<(), i64> {
         Some("ping") => {
             // Erreichbarkeit über wlan0 prüfen (auch wenn eine andere Karte die aktive ist)
             let dst = it.next().and_then(crate::net::parse_ip).ok_or(EINVAL)?;
-            let n = crate::driver::NET.lock().iter().position(|d| d.name() == "wlan0").ok_or(EINVAL)?;
+            let n = crate::driver::NET
+                .lock()
+                .iter()
+                .position(|d| d.name() == "wlan0")
+                .ok_or(EINVAL)?;
             let r = crate::net::ping(n, dst);
             let s = match r {
-                Some(us) => format!("ping {}.{}.{}.{} over wlan0: answer after {us} ms", dst[0], dst[1], dst[2], dst[3]),
-                None => format!("ping {}.{}.{}.{} over wlan0: no answer", dst[0], dst[1], dst[2], dst[3]),
+                Some(us) => format!(
+                    "ping {}.{}.{}.{} over wlan0: answer after {us} ms",
+                    dst[0], dst[1], dst[2], dst[3]
+                ),
+                None => format!(
+                    "ping {}.{}.{}.{} over wlan0: no answer",
+                    dst[0], dst[1], dst[2], dst[3]
+                ),
             };
             crate::kprintln!("[wlan] {s}");
             with(|w| w.note(&s));
@@ -48,7 +58,9 @@ pub fn control(text: &str) -> Result<(), i64> {
 }
 
 /// RSN-Element einer WPA2-Personal-Station: CCMP für Gruppe und Paar, PSK.
-const RSN_WPA2_PSK: [u8; 22] = [48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
+const RSN_WPA2_PSK: [u8; 22] = [
+    48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0,
+];
 
 fn parse_mac(s: &str) -> Option<Mac> {
     let mut m = [0u8; 6];

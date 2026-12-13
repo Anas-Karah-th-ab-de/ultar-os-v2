@@ -96,7 +96,10 @@ fn boot_failure(npu: &mut Npu, dev: &mut Device, e: ultar_intel_npu::Error) -> S
     let _ = power::down(&mut npu.mmio, &npu.ratios);
     format!(
         "firmware boot: {e}; MMU events {:?}, GERROR {:#x}, ICB {:#x}, log: {}",
-        d.mmu_events, d.mmu_gerror, d.icb_status, d.log.trim()
+        d.mmu_events,
+        d.mmu_gerror,
+        d.icb_status,
+        d.log.trim()
     )
 }
 
@@ -114,11 +117,18 @@ fn start(npu: &mut Npu) -> Result<u64, String> {
                 d.release(&mut KMem);
             }
             let (path, file) = firmware().ok_or("no NPU firmware (vpu_37xx_v1.bin) on the boot medium or under /lib/firmware/intel/vpu")?;
-            (Device::prepare(&mut KMem, npu.model, npu.silicon, &file).map_err(|e| format!("{path}: {e}"))?, file)
+            (
+                Device::prepare(&mut KMem, npu.model, npu.silicon, &file)
+                    .map_err(|e| format!("{path}: {e}"))?,
+                file,
+            )
         }
     };
     let up = power::up(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-up: {e}"));
-    let booted = up.and_then(|_| dev.boot(&mut npu.mmio, &mut KMem, &file, system_time_us()).map_err(|e| boot_failure(npu, &mut dev, e)));
+    let booted = up.and_then(|_| {
+        dev.boot(&mut npu.mmio, &mut KMem, &file, system_time_us())
+            .map_err(|e| boot_failure(npu, &mut dev, e))
+    });
     if let Err(e) = booted {
         // contexts of programs keep their memory; their next job tries again
         match dev.contexts() {
@@ -205,7 +215,9 @@ pub fn idle_tick() {
             if dev.outstanding() > 0 && idle < BUSY_OFF_NS {
                 // look once a second whether it finished meanwhile
                 let now = crate::arch::uptime_ns();
-                if now.saturating_sub(BUSY_LOOK.swap(now, core::sync::atomic::Ordering::Relaxed)) < 1_000_000_000 {
+                if now.saturating_sub(BUSY_LOOK.swap(now, core::sync::atomic::Ordering::Relaxed))
+                    < 1_000_000_000
+                {
                     return;
                 }
                 let _ = dev.poll(&mut npu.mmio, &mut KMem);

@@ -60,7 +60,9 @@ pub(super) fn check_edges(root: u64, levels: u32, ranges: &[(u64, u64)]) -> Resu
             (last.checked_add(1).filter(|&a| a < limit), false),
         ] {
             if let Some(a) = a {
-                if ultar_iommu::table::translates(&mut Phys { flush: false }, root, levels, a) != want {
+                if ultar_iommu::table::translates(&mut Phys { flush: false }, root, levels, a)
+                    != want
+                {
                     return Err(a);
                 }
                 n += 1;

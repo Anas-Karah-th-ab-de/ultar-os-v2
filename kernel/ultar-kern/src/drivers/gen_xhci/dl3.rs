@@ -5,8 +5,8 @@
 //! Step 1: read the identity. Every such device carries a sixteen-byte vendor descriptor of type
 //! 0x40 in its configuration descriptor (firmware version, eight characters of platform name).
 
-use crate::iommu::dma_alloc;
 use super::Desc;
+use crate::iommu::dma_alloc;
 use alloc::format;
 use alloc::string::String;
 
@@ -40,7 +40,10 @@ fn identity(cd: &[u8]) -> Option<&[u8]> {
 pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
     let mut s = String::new();
     for d in ifs {
-        s += &format!(" if{}.{}={:02x}/{:02x}/{:02x}[", d.iface, d.alt, d.class, d.sub, d.proto);
+        s += &format!(
+            " if{}.{}={:02x}/{:02x}/{:02x}[",
+            d.iface, d.alt, d.class, d.sub, d.proto
+        );
         for (addr, attr, mps, _) in &d.eps {
             s += &format!("{addr:02x}:{}:{mps} ", attr & 3);
         }
@@ -48,7 +51,19 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
     }
     match identity(cd) {
         Some(id) => {
-            let name: String = id.iter().rev().take(8).rev().map(|b| if b.is_ascii_graphic() { *b as char } else { '.' }).collect();
+            let name: String = id
+                .iter()
+                .rev()
+                .take(8)
+                .rev()
+                .map(|b| {
+                    if b.is_ascii_graphic() {
+                        *b as char
+                    } else {
+                        '.'
+                    }
+                })
+                .collect();
             s += &format!(" identity \"{name}\" raw");
             for b in id {
                 s += &format!(" {b:02x}");
@@ -95,19 +110,37 @@ pub(super) struct Link {
 
 impl Link {
     fn new(dma: crate::iommu::DmaDev, slot: u32, (dout, din): (u32, u32)) -> Option<Self> {
-        Some(Self { slot, dout, din, obuf: dma_alloc(dma, OUT_PAGES)?, ibuf: dma_alloc(dma, 1)?, reading: false })
+        Some(Self {
+            slot,
+            dout,
+            din,
+            obuf: dma_alloc(dma, OUT_PAGES)?,
+            ibuf: dma_alloc(dma, 1)?,
+            reading: false,
+        })
     }
 
     /// Send `m`, in transfers of at most [`OUT_MAX`] bytes. A message whose length is a whole
     /// number of packets would not end on a short one: its last 16 bytes then go separately (what
     /// the vendor's driver does on this family).
     fn send(&mut self, hc: &mut super::Hc, m: &[u8]) -> Result<(), String> {
-        let split = if !m.is_empty() && m.len() % PACKET == 0 { m.len() - 16 } else { m.len() };
+        let split = if !m.is_empty() && m.len() % PACKET == 0 {
+            m.len() - 16
+        } else {
+            m.len()
+        };
         for part in [&m[..split], &m[split..]] {
             for chunk in part.chunks(OUT_MAX) {
                 // SAFETY: `obuf` is OUT_PAGES pages this link owns; a chunk is at most that long.
-                unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.obuf as *mut u8, chunk.len()) };
-                hc.transfer(self.slot, self.dout, self.obuf, chunk.len(), 2000).ok_or_else(|| format!("{} of {} bytes not taken", chunk.len(), m.len()))?;
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        chunk.as_ptr(),
+                        self.obuf as *mut u8,
+                        chunk.len(),
+                    )
+                };
+                hc.transfer(self.slot, self.dout, self.obuf, chunk.len(), 2000)
+                    .ok_or_else(|| format!("{} of {} bytes not taken", chunk.len(), m.len()))?;
             }
         }
         Ok(())
@@ -119,12 +152,19 @@ impl Link {
     fn recv(&mut self, hc: &mut super::Hc, ms: u64) -> Option<alloc::vec::Vec<u8>> {
         if !self.reading {
             let ring = hc.ring(self.slot, self.din)?;
-            ring.push(self.ibuf, IN_MAX as u32, (super::TRB_NORMAL << 10) | (1 << 5));
+            ring.push(
+                self.ibuf,
+                IN_MAX as u32,
+                (super::TRB_NORMAL << 10) | (1 << 5),
+            );
             super::w32(hc.db + u64::from(self.slot) * 4, self.din);
             self.reading = true;
         }
         let (slot, din) = (self.slot, self.din);
-        let e = hc.wait_for(|e| e.typ() == super::EV_TRANSFER && e.slot() == slot && e.ep() == din, ms)?;
+        let e = hc.wait_for(
+            |e| e.typ() == super::EV_TRANSFER && e.slot() == slot && e.ep() == din,
+            ms,
+        )?;
         self.reading = false;
         if !matches!(e.code(), 1 | 13) {
             return None;
@@ -167,13 +207,22 @@ const BEAT_MS: u64 = 2000;
 /// Note the display function of the device in `slot` (`iface`: its interface number, `eps`: the
 /// configured control endpoints).
 pub(super) fn attach(hc: &super::Hc, slot: u32, iface: u8, eps: (u32, u32)) {
-    WAITING.lock().push(Waiting { hc: hc.index, slot, iface, eps });
+    WAITING.lock().push(Waiting {
+        hc: hc.index,
+        slot,
+        iface,
+        eps,
+    });
 }
 
 /// The device in `slot` left.
 pub(super) fn remove(hc: &super::Hc, slot: u32) {
-    WAITING.lock().retain(|w| !(w.hc == hc.index && w.slot == slot));
-    DOCKS.lock().retain(|d| !(d.hc == hc.index && d.slot == slot));
+    WAITING
+        .lock()
+        .retain(|w| !(w.hc == hc.index && w.slot == slot));
+    DOCKS
+        .lock()
+        .retain(|d| !(d.hc == hc.index && d.slot == slot));
 }
 
 /// From the driver's regular look at its controllers: open the session of one waiting display
@@ -181,7 +230,10 @@ pub(super) fn remove(hc: &super::Hc, slot: u32) {
 pub(super) fn poll(hc: &mut super::Hc) {
     let next = {
         let mut waiting = WAITING.lock();
-        waiting.iter().position(|w| w.hc == hc.index).map(|i| waiting.remove(i))
+        waiting
+            .iter()
+            .position(|w| w.hc == hc.index)
+            .map(|i| waiting.remove(i))
     };
     if let Some(w) = next {
         match bring_up(hc, w.slot, w.iface, w.eps) {
@@ -190,17 +242,28 @@ pub(super) fn poll(hc: &mut super::Hc) {
         }
         return;
     }
-    let Some(mut docks) = DOCKS.try_lock() else { return };
+    let Some(mut docks) = DOCKS.try_lock() else {
+        return;
+    };
     let (now, index) = (crate::arch::uptime_ms(), hc.index);
-    for d in docks.iter_mut().filter(|d| d.hc == index && now > d.beat + BEAT_MS) {
+    for d in docks
+        .iter_mut()
+        .filter(|d| d.hc == index && now > d.beat + BEAT_MS)
+    {
         d.beat = now;
         if d.dead {
             continue;
         }
         // the heartbeat, and a status query (its answer carries the dock's own log)
-        let beat = d.channel.say(hc, &mut d.link, 0x16, 0x75, &[0xe0, 0x2e]).and_then(|_| d.channel.say(hc, &mut d.link, 0x14, 0x0c, &[]));
+        let beat = d
+            .channel
+            .say(hc, &mut d.link, 0x16, 0x75, &[0xe0, 0x2e])
+            .and_then(|_| d.channel.say(hc, &mut d.link, 0x14, 0x0c, &[]));
         if let Err(e) = beat {
-            crate::kprintln!("[dl3] slot {}: the dock takes no more messages ({e}); session given up", d.slot);
+            crate::kprintln!(
+                "[dl3] slot {}: the dock takes no more messages ({e}); session given up",
+                d.slot
+            );
             d.dead = true;
         }
     }
@@ -223,18 +286,28 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
             hc.control(slot, 0x80, 6, 0x0300, 0, 255, link.ibuf);
             hc.control(slot, 0x80, 6, 0x0303, 0x0409, 255, link.ibuf);
         }
-        link.send(hc, m).map_err(|e| format!("opening {}: {e}", i + 1))?;
+        link.send(hc, m)
+            .map_err(|e| format!("opening {}: {e}", i + 1))?;
     }
     let ack = link.recv(hc, 3000).ok_or("no acknowledgment")?;
-    crate::kprintln!("[dl3] slot {slot}: session acknowledged ({} bytes)", ack.len());
+    crate::kprintln!(
+        "[dl3] slot {slot}: session acknowledged ({} bytes)",
+        ack.len()
+    );
     let session = ake::run(hc, &mut link)?;
-    crate::kprintln!("[dl3] slot {slot}: key exchange done, repeater={}, {} receiver byte(s)", session.repeater, session.receivers.len());
+    crate::kprintln!(
+        "[dl3] slot {slot}: key exchange done, repeater={}, {} receiver byte(s)",
+        session.repeater,
+        session.receivers.len()
+    );
     let mut channel = control::Channel::new(&session);
     let answers = control::open(hc, &mut link, &mut channel)?;
     crate::kprintln!("[dl3] slot {slot}: sealed channel open, {answers} verified answer(s)");
     let mut streams: [Option<video::Stream>; control::CONNECTORS as usize] = [None, None];
     for connector in 0..control::CONNECTORS {
-        streams[usize::from(connector)] = head::authenticate(hc, &mut link, &mut channel, &session, connector)?.map(video::Stream::new);
+        streams[usize::from(connector)] =
+            head::authenticate(hc, &mut link, &mut channel, &session, connector)?
+                .map(video::Stream::new);
     }
     // the vendor state request that commits the streams on this family, and its read-back
     hc.control(slot, 0x40, 0x24, 0, 0, 0, 0);
@@ -244,7 +317,10 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
     for connector in 0..control::CONNECTORS {
         match head::edid(hc, &mut link, &mut channel, connector)? {
             Some(e) => {
-                crate::kprintln!("[dl3] slot {slot} connector {connector}: {}", head::describe_edid(&e));
+                crate::kprintln!(
+                    "[dl3] slot {slot} connector {connector}: {}",
+                    head::describe_edid(&e)
+                );
                 screens[usize::from(connector)] = true;
             }
             None => crate::kprintln!("[dl3] slot {slot} connector {connector}: no EDID"),
@@ -262,5 +338,14 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
             Err(e) => crate::kprintln!("[dl3] slot {slot}: no picture: {e}"),
         }
     }
-    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms(), dead: false, streams, lit })
+    Ok(Dock {
+        hc: hc.index,
+        slot,
+        link,
+        channel,
+        beat: crate::arch::uptime_ms(),
+        dead: false,
+        streams,
+        lit,
+    })
 }

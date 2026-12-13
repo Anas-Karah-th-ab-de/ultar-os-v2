@@ -35,7 +35,11 @@ impl Report {
 /// N0: fuses, power-up to a running IP block, hardware version, power-down.
 fn power_cycle(npu: &mut Npu, r: &mut Report) {
     match state::read(&mut npu.mmio) {
-        Ok(f) => r.check(f.ratios.pn != 0 && f.ratios.max >= f.ratios.min, "clock fuses", &format!("{f}")),
+        Ok(f) => r.check(
+            f.ratios.pn != 0 && f.ratios.max >= f.ratios.min,
+            "clock fuses",
+            &format!("{f}"),
+        ),
         Err(e) => return r.check(false, "clock fuses", &format!("{e}")),
     }
     let t0 = crate::arch::uptime_ns();
@@ -46,8 +50,14 @@ fn power_cycle(npu: &mut Npu, r: &mut Report) {
             r.check(true, "power-up", &format!("{us} us"));
             let v = power::hw_version(&mut npu.mmio);
             let ok = v.is_some_and(|v| v.sku() == npu.model.sku);
-            let detail = v.map_or(String::from("all ones"), |v| format!("{:#06x} rev {}", v.sku(), v.revision));
-            r.check(ok, "IP block answers with the expected hardware version", &detail);
+            let detail = v.map_or(String::from("all ones"), |v| {
+                format!("{:#06x} rev {}", v.sku(), v.revision)
+            });
+            r.check(
+                ok,
+                "IP block answers with the expected hardware version",
+                &detail,
+            );
         }
         Err(e) => r.check(false, "power-up", &format!("{e}")),
     }
@@ -70,21 +80,42 @@ fn job(r: &mut Report) {
     let res = run::with_running(|dev, hw| -> Result<String, String> {
         let e = |e: ultar_intel_npu::Error| format!("{e}");
         let ssid = dev.context_open(hw, &mut super::hw::KMem).map_err(e)?;
-        let buf = dev.buffer(&mut super::hw::KMem, ssid, Kind::User, 4).map_err(e)?;
+        let buf = dev
+            .buffer(&mut super::hw::KMem, ssid, Kind::User, 4)
+            .map_err(e)?;
         let (cmd, src, dst, misc) = (buf.va, buf.va + 0x1000, buf.va + 0x2000, buf.va + 0x3000);
         let p = |va: u64| buf.phys + (va - buf.va);
-        let words: Vec<u8> = (0..256u32).flat_map(|i| (SRC_WORD + i).to_le_bytes()).collect();
+        let words: Vec<u8> = (0..256u32)
+            .flat_map(|i| (SRC_WORD + i).to_le_bytes())
+            .collect();
         let m = &mut super::hw::KMem;
         m.write(p(src), &words);
         m.write(p(misc + 64), &copy_desc(src, dst, 1024).0);
         let mut c = CmdBuf::new();
-        c.fill(dst + 2048, 1024, FILL).copy(misc + 64, 1).fence_signal(misc, FENCE);
+        c.fill(dst + 2048, 1024, FILL)
+            .copy(misc + 64, 1)
+            .fence_signal(misc, FENCE);
         let t0 = crate::arch::uptime_ns();
-        let id = match dev.submit(hw, m, ssid, ultar_intel_npu::layout::Buffer { va: cmd, phys: buf.phys, pages: 1 }, &mut c) {
+        let id = match dev.submit(
+            hw,
+            m,
+            ssid,
+            ultar_intel_npu::layout::Buffer {
+                va: cmd,
+                phys: buf.phys,
+                pages: 1,
+            },
+            &mut c,
+        ) {
             Ok(id) => id,
             Err(x) => {
                 let d = dev.diagnose(hw, &mut super::hw::KMem);
-                return Err(format!("submit: {x}; MMU {:?}, GERROR {:#x}, log: {}", d.mmu_events, d.mmu_gerror, d.log.trim()));
+                return Err(format!(
+                    "submit: {x}; MMU {:?}, GERROR {:#x}, log: {}",
+                    d.mmu_events,
+                    d.mmu_gerror,
+                    d.log.trim()
+                ));
             }
         };
         let status = dev.wait_job(hw, m, id, 2_000_000).map_err(|x| {
@@ -100,7 +131,9 @@ fn job(r: &mut Report) {
         let fence = m.read_u64(p(misc));
         dev.context_close(hw, m, ssid);
         if status != 0 || !copied || !filled || fence != FENCE {
-            return Err(format!("status {status:#x}, copy {copied}, fill {filled}, fence {fence:#x}"));
+            return Err(format!(
+                "status {status:#x}, copy {copied}, fill {filled}, fence {fence:#x}"
+            ));
         }
         Ok(format!("job {id} done in {us} us: fill, copy 1 KiB, fence"))
     });
@@ -114,8 +147,15 @@ fn job(r: &mut Report) {
 fn firmware(r: &mut Report, round: u32) {
     match run::ensure_running() {
         Ok(us) => {
-            let v = DEVICE.lock().as_ref().and_then(|n| n.dev.as_ref().map(|d| String::from(d.firmware_version())));
-            r.check(true, "firmware boot", &format!("round {round}, {us} us, {}", v.unwrap_or_default()));
+            let v = DEVICE
+                .lock()
+                .as_ref()
+                .and_then(|n| n.dev.as_ref().map(|d| String::from(d.firmware_version())));
+            r.check(
+                true,
+                "firmware boot",
+                &format!("round {round}, {us} us, {}", v.unwrap_or_default()),
+            );
         }
         Err(e) => return r.check(false, "firmware boot", &e),
     }
@@ -150,6 +190,14 @@ pub fn selftest() {
             return;
         };
         let mut r = Report { fails: Vec::new() };
+        // a program before the test (`/dev/accel/accel0`) may have left the firmware running: the
+        // power cycle below switches the NPU off under it, so stop it properly first – else the
+        // first round takes the firmware for running and reads only ones (Beelink, 14.12.2026)
+        if npu.dev.is_some() {
+            if let Err(e) = run::stop(npu) {
+                kprintln!("NPUTEST: note: firmware of an earlier user not stopped: {e}");
+            }
+        }
         power_cycle(npu, &mut r);
         drop(g);
         for round in 1..=2 {

@@ -56,7 +56,10 @@ const SECTOR: u64 = 512;
 enum Zustand {
     /// Not an A/B start: nothing to check.
     Aus,
-    Geprueft { root: [u8; 32], version: u64 },
+    Geprueft {
+        root: [u8; 32],
+        version: u64,
+    },
     Ungeprueft(&'static str),
     Verweigert(&'static str),
 }
@@ -89,7 +92,12 @@ impl Mapping {
 
     /// Reads the blocks from `first` on into `data` (whole blocks) and checks them; keeps them in the
     /// data cache when all passed. `Some((block, error))`: the first block that did not.
-    fn check_run(&self, bl: &mut [Box<dyn BlockDev>], first: u64, data: &mut [u8]) -> Result<Option<(u64, VerifyError)>> {
+    fn check_run(
+        &self,
+        bl: &mut [Box<dyn BlockDev>],
+        first: u64,
+        data: &mut [u8],
+    ) -> Result<Option<(u64, VerifyError)>> {
         self.read_inner(bl, first * VB as u64, data)?;
         let t0 = crate::arch::rdtsc();
         let mut bad = None;
@@ -97,7 +105,10 @@ impl Mapping {
             let mut v = self.verifier.lock();
             for (j, block) in data.chunks(VB).enumerate() {
                 let hash_offset = self.hash_offset;
-                let mut read_hash = |pos: u64, out: &mut [u8]| self.read_inner(bl, hash_offset + pos * VB as u64, out).is_ok();
+                let mut read_hash = |pos: u64, out: &mut [u8]| {
+                    self.read_inner(bl, hash_offset + pos * VB as u64, out)
+                        .is_ok()
+                };
                 if let Err(e) = v.verify(first + j as u64, block, &mut read_hash) {
                     bad = Some((first + j as u64, e));
                     break;
@@ -192,9 +203,16 @@ fn read_bytes(disk: usize, first: u64, ss: u64, off: u64, len: usize) -> Option<
 /// Whether the ext4 at sector `first` of `disk` carries a verity area (such a file system is
 /// mounted read only also outside an A/B start: the installer copies it unchanged).
 pub fn has_area(disk: usize, first: u64) -> bool {
-    let ss = BLOCK.lock().get(disk).map_or(512, |d| d.sector_size() as u64);
-    let Some(sb) = read_bytes(disk, first, ss, area::EXT4_SB_OFFSET, area::EXT4_SB_LEN) else { return false };
-    let Some(d) = area::data_bytes(&sb) else { return false };
+    let ss = BLOCK
+        .lock()
+        .get(disk)
+        .map_or(512, |d| d.sector_size() as u64);
+    let Some(sb) = read_bytes(disk, first, ss, area::EXT4_SB_OFFSET, area::EXT4_SB_LEN) else {
+        return false;
+    };
+    let Some(d) = area::data_bytes(&sb) else {
+        return false;
+    };
     read_bytes(disk, first, ss, d, 4).is_some_and(|m| m[..] == area::MAGIC)
 }
 
@@ -210,7 +228,13 @@ pub enum Root {
 
 /// The start decision for the system partition (`disk`, `first`, `sectors` in the disk's
 /// sectors) of `slot`; `floor_files` are the two copies of the updater's rollback floor.
-pub fn open_root(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_files: [Option<Vec<u8>>; 2]) -> Root {
+pub fn open_root(
+    disk: usize,
+    first: u64,
+    sectors: u64,
+    slot: ultar_slots::Slot,
+    floor_files: [Option<Vec<u8>>; 2],
+) -> Root {
     let r = crate::heap::kernel(|| decide(disk, first, sectors, slot, floor_files));
     match &r {
         Root::Verified(_) => {}
@@ -224,15 +248,32 @@ pub fn open_root(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot,
     r
 }
 
-fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_files: [Option<Vec<u8>>; 2]) -> Root {
-    let ss = BLOCK.lock().get(disk).map_or(512, |d| d.sector_size() as u64);
+fn decide(
+    disk: usize,
+    first: u64,
+    sectors: u64,
+    slot: ultar_slots::Slot,
+    floor_files: [Option<Vec<u8>>; 2],
+) -> Root {
+    let ss = BLOCK
+        .lock()
+        .get(disk)
+        .map_or(512, |d| d.sector_size() as u64);
     let part_bytes = sectors * ss;
-    let data_bytes = read_bytes(disk, first, ss, area::EXT4_SB_OFFSET, area::EXT4_SB_LEN).and_then(|sb| area::data_bytes(&sb));
-    let region = data_bytes.filter(|d| d + HEADER <= part_bytes).and_then(|d| read_bytes(disk, first, ss, d, HEADER as usize)).unwrap_or_else(|| alloc::vec![0u8; HEADER as usize]);
+    let data_bytes = read_bytes(disk, first, ss, area::EXT4_SB_OFFSET, area::EXT4_SB_LEN)
+        .and_then(|sb| area::data_bytes(&sb));
+    let region = data_bytes
+        .filter(|d| d + HEADER <= part_bytes)
+        .and_then(|d| read_bytes(disk, first, ss, d, HEADER as usize))
+        .unwrap_or_else(|| alloc::vec![0u8; HEADER as usize]);
     // the record the updater wrote for this slot (the loader started it, so the table is valid)
-    let record_root = crate::rawpart::read_part(ultar_slots::layout::BOOTCTL_PART, ultar_slots::layout::META_OFFSETS[slot.index()], ultar_slots::meta::META_LEN)
-        .and_then(|b| ultar_slots::meta::SlotRecord::decode(&b, slot).ok())
-        .and_then(|r| r.verity_root);
+    let record_root = crate::rawpart::read_part(
+        ultar_slots::layout::BOOTCTL_PART,
+        ultar_slots::layout::META_OFFSETS[slot.index()],
+        ultar_slots::meta::META_LEN,
+    )
+    .and_then(|b| ultar_slots::meta::SlotRecord::decode(&b, slot).ok())
+    .and_then(|r| r.verity_root);
     // the larger of the updater's copies and the loader's floor (B-04): deleting the copies does not lower it
     let files = ultar_verity::floor::read(floor_files[0].as_deref(), floor_files[1].as_deref());
     let loader = crate::bootslot::loader_floor();
@@ -244,8 +285,17 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
     }
     let keys = ultar_verity::sign::trusted_keys(LABOR);
     let t0 = crate::arch::rdtsc();
-    let decision = policy::decide(&Facts { lab: LABOR, data_bytes, part_bytes, header: area::parse(&region), record_root, floor, keys: &keys });
-    let us = crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
+    let decision = policy::decide(&Facts {
+        lab: LABOR,
+        data_bytes,
+        part_bytes,
+        header: area::parse(&region),
+        record_root,
+        floor,
+        keys: &keys,
+    });
+    let us =
+        crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
     let c = match decision {
         Decision::Refused(r) => return Root::Refused(r.text()),
         Decision::Unverified(why) => {
@@ -255,7 +305,9 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
         }
         Decision::Verified(c) => c,
     };
-    let Some(geo) = Geometry::new(c.data_blocks) else { return Root::Refused("Geometrie") };
+    let Some(geo) = Geometry::new(c.data_blocks) else {
+        return Root::Refused("Geometrie");
+    };
     let map = Arc::new(Mapping {
         inner: disk,
         first,
@@ -271,7 +323,10 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
         bl.len() - 1
     };
     MAPPINGS.lock().push(map);
-    *ZUSTAND.lock() = Zustand::Geprueft { root: c.root, version: c.rollback_index };
+    *ZUSTAND.lock() = Zustand::Geprueft {
+        root: c.root,
+        version: c.rollback_index,
+    };
     crate::kprintln!(
         "[verity] Slot {} geprueft: Signatur gueltig, Fassung {}, Wurzel {}, {} Bloecke ({} us)",
         slot.letter(),
@@ -288,12 +343,19 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
 pub fn proc_text() -> String {
     let head = match &*ZUSTAND.lock() {
         Zustand::Aus => String::from("zustand aus (kein A/B-Start)\n"),
-        Zustand::Geprueft { root, version } => alloc::format!("zustand geprueft\nfassung {version}\nwurzel {}\n", ultar_verity::hex::encode(root)),
+        Zustand::Geprueft { root, version } => alloc::format!(
+            "zustand geprueft\nfassung {version}\nwurzel {}\n",
+            ultar_verity::hex::encode(root)
+        ),
         Zustand::Ungeprueft(why) => alloc::format!("zustand ungeprueft\ngrund {why}\n"),
         Zustand::Verweigert(why) => alloc::format!("zustand verweigert\ngrund {why}\n"),
     };
     let mut s = head;
-    s.push_str(if LABOR { "bau labor\n" } else { "bau release\n" });
+    s.push_str(if LABOR {
+        "bau labor\n"
+    } else {
+        "bau release\n"
+    });
     for m in MAPPINGS.lock().iter() {
         let st = m.verifier.lock().stats();
         let dc = m.data.lock().stats();

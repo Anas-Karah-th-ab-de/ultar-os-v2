@@ -19,7 +19,9 @@ const EPERM: i64 = 1;
 const EFAULT: i64 = 14;
 const EINVAL: i64 = 22;
 
-pub use ultar_sysfilter::{PR_ULTAR_SYSCALLS_GET, PR_ULTAR_SYSCALLS_LIMIT, PR_ULTAR_SYSCALLS_PROFILE};
+pub use ultar_sysfilter::{
+    PR_ULTAR_SYSCALLS_GET, PR_ULTAR_SYSCALLS_LIMIT, PR_ULTAR_SYSCALLS_PROFILE,
+};
 
 /// Set `f` as the calling thread's filter.
 fn install(f: Filter) -> i64 {
@@ -31,7 +33,9 @@ fn install(f: Filter) -> i64 {
 pub fn prctl(option: u64, arg: u64) -> Option<i64> {
     Some(match option {
         PR_ULTAR_SYSCALLS_LIMIT => {
-            let Some(raw) = get(arg, BYTES) else { return Some(-EFAULT) };
+            let Some(raw) = get(arg, BYTES) else {
+                return Some(-EFAULT);
+            };
             let mut b = [0u8; BYTES];
             b.copy_from_slice(&raw);
             let old = with(|p| p.sysfilter.as_deref().copied()).flatten();
@@ -42,7 +46,9 @@ pub fn prctl(option: u64, arg: u64) -> Option<i64> {
             }
         }
         PR_ULTAR_SYSCALLS_PROFILE => {
-            let Some(profil) = Profil::aus_nummer(arg) else { return Some(-EINVAL) };
+            let Some(profil) = Profil::aus_nummer(arg) else {
+                return Some(-EINVAL);
+            };
             let old = with(|p| p.sysfilter.as_deref().copied()).flatten();
             install(profil_anwenden(old.as_ref(), profil))
         }
@@ -88,6 +94,8 @@ pub fn refused(pid: u64, nr: u64) {
         .is_ok();
     if w {
         let name = with(|p| p.name.clone()).unwrap_or_default();
-        crate::kprintln!("[filter] {pid} {name}: Aufruf {nr} verweigert (EPERM, {total} insgesamt)");
+        crate::kprintln!(
+            "[filter] {pid} {name}: Aufruf {nr} verweigert (EPERM, {total} insgesamt)"
+        );
     }
 }

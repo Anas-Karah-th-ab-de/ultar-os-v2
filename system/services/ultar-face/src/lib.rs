@@ -122,7 +122,7 @@ fn open_npu() -> Option<Arc<Npu>> {
 /// Blob `npu/<name>.blob` im Ordner von `model` auf die NPU laden (`None`: fehlt oder laedt nicht)
 fn npu_net(npu: &Arc<Npu>, model: &str, name: &str) -> Option<Mutex<Net>> {
     let dir = std::path::Path::new(model).parent()?;
-    let blob = std::fs::read(dir.join("npu").join(format!("{name}.blob"))).ok()?;
+    let blob = ultar_hal_npu::read_blob(&dir.join("npu").join(format!("{name}.blob"))).ok()?;
     Net::load(npu, &blob).ok().map(Mutex::new)
 }
 

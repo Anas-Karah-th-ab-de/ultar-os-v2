@@ -19,7 +19,7 @@ pub fn open() -> Option<Arc<Npu>> {
 
 /// The blob `dir/npu/<name>.blob` loaded on the NPU (`None`: no file, or it does not load).
 pub fn load(npu: &Arc<Npu>, dir: &Path, name: &str) -> Option<Net> {
-    let blob = std::fs::read(dir.join("npu").join(format!("{name}.blob"))).ok()?;
+    let blob = ultar_hal_npu::read_blob(&dir.join("npu").join(format!("{name}.blob"))).ok()?;
     Net::load(npu, &blob).ok()
 }
 

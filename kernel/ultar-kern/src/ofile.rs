@@ -65,9 +65,17 @@ impl Content {
 
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
     fn spool_out(&mut self, all: bool) -> bool {
-        let Some(sp) = self.spool.as_mut() else { return true };
-        let n = if all { self.data.len() } else { self.data.len() / sp.block as usize * sp.block as usize };
-        let Some(disk) = sp.disk.as_mut() else { return false };
+        let Some(sp) = self.spool.as_mut() else {
+            return true;
+        };
+        let n = if all {
+            self.data.len()
+        } else {
+            self.data.len() / sp.block as usize * sp.block as usize
+        };
+        let Some(disk) = sp.disk.as_mut() else {
+            return false;
+        };
         if n == 0 {
             return true;
         }
@@ -84,12 +92,18 @@ impl Content {
     /// that failed (the file keeps its old content). Nothing written, or the file was removed:
     /// nothing is stored.
     fn finish(&mut self) -> bool {
-        let Some(path) = self.path.clone().filter(|_| self.spool.is_some() && self.dirty) else {
+        let Some(path) = self
+            .path
+            .clone()
+            .filter(|_| self.spool.is_some() && self.dirty)
+        else {
             self.spool = None;
             return true;
         };
         let flushed = self.spool_out(true);
-        let Some(mut sp) = self.spool.take() else { return true };
+        let Some(mut sp) = self.spool.take() else {
+            return true;
+        };
         self.dirty = false;
         let done = match (flushed, sp.disk.take()) {
             (true, Some(disk)) => crate::fs::spool_finish(sp.mount, disk, sp.base),
@@ -126,7 +140,10 @@ impl OpenFile {
     /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
         let content = shared(path, stored)?;
-        Some(Arc::new(OpenFile { content, pos: AtomicU64::new(0) }))
+        Some(Arc::new(OpenFile {
+            content,
+            pos: AtomicU64::new(0),
+        }))
     }
 
     /// A description of `path` that empties the file (`O_TRUNC`, `O_CREAT` of a new file): the
@@ -168,7 +185,12 @@ impl OpenFile {
     /// memory limit `limit` does not allow, or into a file that is spooled already: the bytes
     /// go to the disk piece by piece. `None`: an ordinary write (the caller does it).
     /// `Some(Ok((at, end)))`: written from `at` to `end`.
-    pub fn spool_write(&self, append: bool, data: &[u8], limit: u64) -> Option<Result<(u64, u64), i64>> {
+    pub fn spool_write(
+        &self,
+        append: bool,
+        data: &[u8],
+        limit: u64,
+    ) -> Option<Result<(u64, u64), i64>> {
         let mut c = self.content.lock();
         let total = c.size();
         let pos = if append { total } else { self.pos() };
@@ -178,7 +200,12 @@ impl OpenFile {
                 return None;
             }
             let (mount, disk, block) = crate::fs::spool_begin(c.path.as_deref()?)?;
-            c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
+            c.spool = Some(Spooled {
+                mount,
+                disk: Some(disk),
+                base: 0,
+                block,
+            });
         }
         if pos != total {
             return Some(Err(-ESPIPE));
@@ -192,13 +219,16 @@ impl OpenFile {
         }
         // the tail grows in place; a copy only when a reader still holds the old bytes
         if Arc::get_mut(&mut c.data).is_none() {
-            let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len()) else {
+            let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len())
+            else {
                 return Some(Err(-ENOMEM));
             };
             own.extend_from_slice(&c.data);
             c.data = Arc::new(own);
         }
-        let Some(tail) = Arc::get_mut(&mut c.data) else { return Some(Err(-ENOMEM)) };
+        let Some(tail) = Arc::get_mut(&mut c.data) else {
+            return Some(Err(-ENOMEM));
+        };
         if !crate::mem::try_reserve(tail, data.len()) {
             return Some(Err(-ENOMEM));
         }
@@ -269,7 +299,11 @@ impl OpenFile {
 /// stored yet count – or `None` when no description of it is open. `stat` by name answers with
 /// it, so it agrees with `fstat` and with what a reader gets, as on Linux.
 pub fn open_size(path: &str) -> Option<u64> {
-    let content = OPEN.lock().iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())?;
+    let content = OPEN
+        .lock()
+        .iter()
+        .find(|(p, _)| p == path)
+        .and_then(|(_, w)| w.upgrade())?;
     let size = content.lock().size();
     Some(size)
 }
@@ -291,10 +325,21 @@ pub fn write_only(fd: &Fd) -> bool {
 fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
     let mut open = OPEN.lock();
     open.retain(|(_, w)| w.strong_count() > 0);
-    if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
+    if let Some(c) = open
+        .iter()
+        .find(|(p, _)| p == path)
+        .and_then(|(_, w)| w.upgrade())
+    {
         return Some(c);
     }
-    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), spool: None })));
+    let content = crate::heap::kernel(|| {
+        Arc::new(Mutex::new(Content {
+            data: stored,
+            dirty: false,
+            path: Some(String::from(path)),
+            spool: None,
+        }))
+    });
     // the list is shared: its growth belongs to the kernel, not to the caller's group (a 256-byte
     // list grown in a cell stayed charged to the removed cell, GRENZTEST OFFEN-PLAN 3.24)
     if !crate::heap::kernel(|| crate::mem::try_reserve(&mut open, 1)) {

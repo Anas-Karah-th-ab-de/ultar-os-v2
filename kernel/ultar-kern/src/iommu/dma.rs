@@ -33,7 +33,11 @@ pub struct DmaDev {
 impl DmaDev {
     /// The device `d` of the PCI scan.
     pub fn of(d: &crate::pci::PciDev) -> Self {
-        DmaDev { bus: d.bus, dev: d.dev, func: d.func }
+        DmaDev {
+            bus: d.bus,
+            dev: d.dev,
+            func: d.func,
+        }
     }
 
     /// The device at `bus:dev.func` (a driver that keeps only the address).
@@ -84,7 +88,9 @@ pub fn isolates(dev: DmaDev) -> bool {
 }
 
 fn mem() -> super::tables::Phys {
-    super::tables::Phys { flush: FLUSH.load(Ordering::Relaxed) }
+    super::tables::Phys {
+        flush: FLUSH.load(Ordering::Relaxed),
+    }
 }
 
 /// Polls (at most this often, with a pause between) for a unit to finish an invalidation: some
@@ -94,8 +100,17 @@ const INVALIDATION_TRIES: u32 = 1_000_000;
 /// Waits until the unit at `base` finished the invalidation in the 64-bit register `off` and
 /// checks that it carried it out ([`inval::iotlb_status`] / [`inval::context_status`]: busy bit
 /// clear **and** a granularity reported). `Err`: not confirmed – a cached entry may survive.
-fn wait_done(base: u64, off: u64, status: fn(u64) -> Option<Result<(), Unconfirmed>>) -> Result<(), Unconfirmed> {
-    let r = inval::wait(INVALIDATION_TRIES, || rd64(base, off), status, crate::arch::pause);
+fn wait_done(
+    base: u64,
+    off: u64,
+    status: fn(u64) -> Option<Result<(), Unconfirmed>>,
+) -> Result<(), Unconfirmed> {
+    let r = inval::wait(
+        INVALIDATION_TRIES,
+        || rd64(base, off),
+        status,
+        crate::arch::pause,
+    );
     if let Err(e) = r {
         crate::kprintln!("[iommu] unit {base:#x}: invalidation at {off:#x} not confirmed ({e:?})");
     }
@@ -123,7 +138,11 @@ fn flush_write_buffer(base: u64) -> Result<(), Unconfirmed> {
 /// The outcome of one invalidation over every unit that is on: `Ok` only when each confirmed.
 /// Counts failures and honours the check switch ([`FORCE_UNCONFIRMED`]).
 fn outcome(r: Result<(), Unconfirmed>) -> Result<(), Unconfirmed> {
-    let r = if FORCE_UNCONFIRMED.swap(false, Ordering::Relaxed) { Err(Unconfirmed::Timeout) } else { r };
+    let r = if FORCE_UNCONFIRMED.swap(false, Ordering::Relaxed) {
+        Err(Unconfirmed::Timeout)
+    } else {
+        r
+    };
     if r.is_err() {
         UNCONFIRMED.fetch_add(1, Ordering::Relaxed);
     }
@@ -159,7 +178,10 @@ fn invalidate_iotlb(did: u16) -> Result<(), Unconfirmed> {
 fn with_domain<R>(dev: DmaDev, f: impl FnOnce((u16, u64, &mut Space)) -> R) -> R {
     crate::apic::without_interrupts(|| {
         let mut doms = DOMAINS.lock();
-        if let Some(d) = doms.iter_mut().find(|d| (d.bus, d.dev, d.func) == (dev.bus, dev.dev, dev.func)) {
+        if let Some(d) = doms
+            .iter_mut()
+            .find(|d| (d.bus, d.dev, d.func) == (dev.bus, dev.dev, dev.func))
+        {
             return f((d.did, d.slpt, &mut d.space));
         }
         drop(doms);
@@ -179,7 +201,10 @@ fn enter(dev: DmaDev, runs: &[(u64, u64)]) -> bool {
         let mut entered: Vec<(u64, u64, Vec<(u64, u64)>)> = Vec::new();
         for &(first, last) in runs.iter().filter(|r| r.0 <= r.1) {
             let fresh = space.add(first, last);
-            if let Some(i) = fresh.iter().position(|&(f, l)| table::map_run(&mut m, slpt, levels, f, l).is_none()) {
+            if let Some(i) = fresh
+                .iter()
+                .position(|&(f, l)| table::map_run(&mut m, slpt, levels, f, l).is_none())
+            {
                 // undo this run and every run before it
                 entered.push((first, last, fresh[..i].to_vec()));
                 for (f0, l0, made) in entered.iter().rev() {
@@ -308,11 +333,22 @@ pub fn dma_alloc(dev: DmaDev, n: usize) -> Option<u64> {
         return Some(a);
     }
     if !enter(dev, &[(a >> 12, (a >> 12) + n as u64 - 1)]) {
-        crate::kprintln!("[iommu] dma_alloc: no memory for the table of {:02x}:{:02x}.{}", dev.bus, dev.dev, dev.func);
+        crate::kprintln!(
+            "[iommu] dma_alloc: no memory for the table of {:02x}:{:02x}.{}",
+            dev.bus,
+            dev.dev,
+            dev.func
+        );
         crate::mem::free_run(a, n as u64);
         return None;
     }
-    crate::apic::without_interrupts(|| ALLOCS.lock().push(Alloc { addr: a, pages: n as u64, dev }));
+    crate::apic::without_interrupts(|| {
+        ALLOCS.lock().push(Alloc {
+            addr: a,
+            pages: n as u64,
+            dev,
+        })
+    });
     Some(a)
 }
 
@@ -339,9 +375,14 @@ pub fn dma_free(addr: u64, n: usize) {
         return;
     };
     match leave(dev, &[(addr >> 12, (addr >> 12) + n - 1)]) {
-        (_, Some(NotMapped(p))) => crate::kprintln!("[iommu] dma_free {addr:#x}: page {:#x} not mapped - kept", p << 12),
+        (_, Some(NotMapped(p))) => crate::kprintln!(
+            "[iommu] dma_free {addr:#x}: page {:#x} not mapped - kept",
+            p << 12
+        ),
         (Left::Gone(_), None) => crate::mem::free_run(addr, n),
-        (Left::Shared(_), None) => crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): a page is still mapped for the device - kept"),
+        (Left::Shared(_), None) => crate::kprintln!(
+            "[iommu] dma_free {addr:#x} ({n} pages): a page is still mapped for the device - kept"
+        ),
         (Left::Unconfirmed(did), None) => {
             crate::kprintln!("[iommu] dma_free {addr:#x} ({n} pages): invalidation of domain {did} not confirmed - held, not freed");
             if crate::apic::without_interrupts(|| QUARANTINE.lock().hold(did, addr, n)) {
@@ -425,12 +466,19 @@ pub fn stop_device(dev: DmaDev) {
 /// confirmed, must be held; the next confirmed invalidation of the domain must release it. The
 /// device itself is not told about the buffers. A line with the outcome.
 pub fn check_quarantine() -> String {
-    let first = crate::apic::without_interrupts(|| DOMAINS.lock().first().map(|d| DmaDev::at(d.bus, d.dev, d.func)));
+    let first = crate::apic::without_interrupts(|| {
+        DOMAINS
+            .lock()
+            .first()
+            .map(|d| DmaDev::at(d.bus, d.dev, d.func))
+    });
     let (true, Some(dev)) = (managed(), first) else {
         return String::from("iommu quarantaene: keine geraetedomaenen (vt-d aus)");
     };
     let held_before = crate::apic::without_interrupts(|| QUARANTINE.lock().len());
-    let Some(a) = dma_alloc(dev, 1) else { return String::from("iommu quarantaene: kein speicher") };
+    let Some(a) = dma_alloc(dev, 1) else {
+        return String::from("iommu quarantaene: kein speicher");
+    };
     FORCE_UNCONFIRMED.store(true, Ordering::Relaxed);
     dma_free(a, 1);
     FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
@@ -446,7 +494,11 @@ pub fn check_quarantine() -> String {
     alloc::format!(
         "iommu quarantaene: unbestaetigt {} gehalten, bestaetigt {}",
         if held { "->" } else { "-> NICHT" },
-        if released { "-> freigegeben (ok)" } else { "-> NICHT freigegeben" }
+        if released {
+            "-> freigegeben (ok)"
+        } else {
+            "-> NICHT freigegeben"
+        }
     )
 }
 
@@ -471,7 +523,9 @@ pub fn check_limit() -> String {
     };
     let held_before = crate::apic::without_interrupts(|| QUARANTINE.lock().pages());
     let n = inval::HELD_LIMIT_PAGES as usize + 1;
-    let Some(a) = dma_alloc(dev, n) else { return String::from("iommu grenze: kein speicher") };
+    let Some(a) = dma_alloc(dev, n) else {
+        return String::from("iommu grenze: kein speicher");
+    };
     FORCE_UNCONFIRMED.store(true, Ordering::Relaxed);
     dma_free(a, n);
     FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
@@ -494,7 +548,9 @@ pub fn check_stop() -> String {
     let (true, Some(dev)) = (managed(), rng()) else {
         return String::from("iommu fehlertest: kein virtio-rng mit eigener domaene");
     };
-    let Some(page) = crate::mem::alloc_pages(1) else { return String::from("iommu fehlertest: kein speicher") };
+    let Some(page) = crate::mem::alloc_pages(1) else {
+        return String::from("iommu fehlertest: kein speicher");
+    };
     if !dma_map(dev, &[(page >> 12, page >> 12)]) {
         crate::mem::free_run(page, 1);
         return String::from("iommu fehlertest: kein tabellenspeicher");
@@ -511,7 +567,11 @@ pub fn check_stop() -> String {
         "iommu fehlertest: unbestaetigtes austragen {} fehler, bus-master {}{}",
         if refused { "->" } else { "-> KEIN" },
         if off && listed { "aus" } else { "NICHT aus" },
-        if refused && off && listed { " (ok)" } else { "" }
+        if refused && off && listed {
+            " (ok)"
+        } else {
+            ""
+        }
     )
 }
 
@@ -522,7 +582,11 @@ pub fn attach(d: &crate::pci::PciDev, name: &'static str) {
         return;
     }
     crate::apic::without_interrupts(|| {
-        if let Some(dm) = DOMAINS.lock().iter_mut().find(|x| (x.bus, x.dev, x.func) == (d.bus, d.dev, d.func)) {
+        if let Some(dm) = DOMAINS
+            .lock()
+            .iter_mut()
+            .find(|x| (x.bus, x.dev, x.func) == (d.bus, d.dev, d.func))
+        {
             dm.driver = Some(name);
         }
     });
@@ -533,20 +597,46 @@ pub fn text() -> String {
     let mut s = String::new();
     let _ = writeln!(s, "dma-schutz: {}", super::state_text());
     let _ = writeln!(s, "unterbrechungs-umleitung: {}", super::ir::text());
-    let _ = writeln!(s, "verirrte unterbrechungen: {}", crate::trap::STRAY.load(core::sync::atomic::Ordering::Relaxed));
-    let _ = writeln!(s, "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)");
+    let _ = writeln!(
+        s,
+        "verirrte unterbrechungen: {}",
+        crate::trap::STRAY.load(core::sync::atomic::Ordering::Relaxed)
+    );
+    let _ = writeln!(
+        s,
+        "ganzer ram fuer ein geraet: nie (nur eigene puffer, eingetragener fremder speicher, rmrr)"
+    );
     if !managed() {
         return s;
     }
     crate::apic::without_interrupts(|| {
         let shared = SHARED.lock();
-        let _ = writeln!(s, "domaene {} (gemeinsam: geraete ausserhalb des scans, dma-aliasse): {} seiten", ultar_iommu::SHARED_DOMAIN, shared.1.pages());
+        let _ = writeln!(
+            s,
+            "domaene {} (gemeinsam: geraete ausserhalb des scans, dma-aliasse): {} seiten",
+            ultar_iommu::SHARED_DOMAIN,
+            shared.1.pages()
+        );
         drop(shared);
         for d in DOMAINS.lock().iter() {
-            let _ = writeln!(s, "{:02x}:{:02x}.{} domaene {} {}: eigene puffer + rmrr, {} seiten", d.bus, d.dev, d.func, d.did, d.driver.unwrap_or("-"), d.space.pages());
+            let _ = writeln!(
+                s,
+                "{:02x}:{:02x}.{} domaene {} {}: eigene puffer + rmrr, {} seiten",
+                d.bus,
+                d.dev,
+                d.func,
+                d.did,
+                d.driver.unwrap_or("-"),
+                d.space.pages()
+            );
         }
         let list = ALLOCS.lock();
-        let _ = writeln!(s, "dma-puffer: {} ({} seiten)", list.len(), list.iter().map(|a| a.pages).sum::<u64>());
+        let _ = writeln!(
+            s,
+            "dma-puffer: {} ({} seiten)",
+            list.len(),
+            list.iter().map(|a| a.pages).sum::<u64>()
+        );
         drop(list);
         let q = QUARANTINE.lock();
         let _ = writeln!(s, "invalidierung unbestaetigt: {}; zurueckgehalten (nicht freigegeben): {} puffer ({} seiten)", UNCONFIRMED.load(Ordering::Relaxed), q.len(), q.pages());

@@ -88,7 +88,9 @@ impl Mapping {
 
     pub fn read(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<()> {
         let at = self.place(lba, buf.len())?;
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.read(at, buf)?;
+        bl.get_mut(self.inner)
+            .ok_or_else(|| String::from("device gone"))?
+            .read(at, buf)?;
         let xts = self.xts.lock();
         let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
         xts.decrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
@@ -97,18 +99,28 @@ impl Mapping {
 
     pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
         let at = self.place(lba, data.len())?;
-        let mut sealed = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
+        let mut sealed =
+            crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
         sealed.copy_from_slice(data);
         {
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            xts.encrypt_area(&mut sealed, SECTOR as usize, u128::from(lba), get_tweak_default);
+            xts.encrypt_area(
+                &mut sealed,
+                SECTOR as usize,
+                u128::from(lba),
+                get_tweak_default,
+            );
         }
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.write(at, &sealed)
+        bl.get_mut(self.inner)
+            .ok_or_else(|| String::from("device gone"))?
+            .write(at, &sealed)
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()
+        bl.get_mut(self.inner)
+            .ok_or_else(|| String::from("device gone"))?
+            .flush()
     }
 }
 
@@ -170,7 +182,11 @@ struct Sealed {
     tpm: bool,
 }
 
-static SEALED: Mutex<Sealed> = Mutex::new(Sealed { state: ultar_slots::seal::State::None, payload: None, tpm: false });
+static SEALED: Mutex<Sealed> = Mutex::new(Sealed {
+    state: ultar_slots::seal::State::None,
+    payload: None,
+    tpm: false,
+});
 
 /// Firmware phase (`efi_main`): the loader's handoff (`None`: the loader gave none – an installation
 /// medium, an older loader) and whether the firmware has a TPM.
@@ -188,7 +204,10 @@ pub fn take_handoff(handoff: Option<&[u8]>, tpm: bool) {
 /// `no-tpm`.
 pub fn seal_status() -> String {
     let s = SEALED.lock();
-    let word = if s.state == ultar_slots::seal::State::Key && s.payload.is_none() && !matches!(*STATE.lock(), State::Open) {
+    let word = if s.state == ultar_slots::seal::State::Key
+        && s.payload.is_none()
+        && !matches!(*STATE.lock(), State::Open)
+    {
         "rejected"
     } else {
         s.state.word()
@@ -198,7 +217,11 @@ pub fn seal_status() -> String {
 
 /// `fs::mount`: the data partition (`first`, `sectors` on `disk`) is encrypted.
 pub fn found(disk: usize, first: u64, sectors: u64) {
-    let l = Locked { disk, first, sectors };
+    let l = Locked {
+        disk,
+        first,
+        sectors,
+    };
     *STATE.lock() = State::Locked(l);
     crate::rawpart::add_data(disk, first, sectors);
     // VS-1: the key the loader read from the TPM opens it at once; used once, then wiped
@@ -211,7 +234,11 @@ pub fn found(disk: usize, first: u64, sectors: u64) {
         *STATE.lock() = State::Opening;
         let r = crate::heap::kernel(|| open_key(l, off, &mut key));
         wipe(&mut key);
-        *STATE.lock() = if r.is_ok() { State::Open } else { State::Locked(l) };
+        *STATE.lock() = if r.is_ok() {
+            State::Open
+        } else {
+            State::Locked(l)
+        };
         if r.is_ok() {
             crate::kprintln!("[crypt] ultar-data opened with the key sealed in the TPM");
             return;
@@ -239,26 +266,33 @@ fn nibble(c: u8) -> Option<u8> {
     }
 }
 
-
 /// `open <offset> <hex key>`: maps the data segment and mounts it as `/data`.
 pub fn control(text: &str) -> core::result::Result<(), i64> {
     if crate::cred::current().euid() != 0 {
         return Err(-EACCES);
     }
     let mut words = text.split_ascii_whitespace();
-    let (Some("open"), Some(off), Some(hex), None) = (words.next(), words.next(), words.next(), words.next()) else {
+    let (Some("open"), Some(off), Some(hex), None) =
+        (words.next(), words.next(), words.next(), words.next())
+    else {
         return Err(-EINVAL);
     };
     // one opener at a time: the state says "opening" until the mapping is mounted or refused
     let l = {
         let mut s = STATE.lock();
-        let State::Locked(l) = *s else { return Err(-EBUSY) };
+        let State::Locked(l) = *s else {
+            return Err(-EBUSY);
+        };
         *s = State::Opening;
         l
     };
     // the mapping, the device entry and the mount outlive the caller: kernel memory
     let r = crate::heap::kernel(|| open(l, off, hex));
-    *STATE.lock() = if r.is_ok() { State::Open } else { State::Locked(l) };
+    *STATE.lock() = if r.is_ok() {
+        State::Open
+    } else {
+        State::Locked(l)
+    };
     r
 }
 
@@ -288,13 +322,24 @@ fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(),
         wipe(&mut key[..]);
         return Err(-EINVAL);
     }
-    let xts = Xts128::new(Aes256::new(GenericArray::from_slice(&key[..32])), Aes256::new(GenericArray::from_slice(&key[32..])));
+    let xts = Xts128::new(
+        Aes256::new(GenericArray::from_slice(&key[..32])),
+        Aes256::new(GenericArray::from_slice(&key[32..])),
+    );
     wipe(&mut key[..]);
-    let map = Arc::new(Mapping { inner: l.disk, first: l.first + off / SECTOR, sectors: l.sectors - off / SECTOR, xts: Mutex::new(Some(xts)) });
+    let map = Arc::new(Mapping {
+        inner: l.disk,
+        first: l.first + off / SECTOR,
+        sectors: l.sectors - off / SECTOR,
+        xts: Mutex::new(Some(xts)),
+    });
     let keep = map.clone();
     let index = {
         let mut bl = BLOCK.lock();
-        if bl.get(l.disk).is_none_or(|d| d.sector_size() != SECTOR as usize) {
+        if bl
+            .get(l.disk)
+            .is_none_or(|d| d.sector_size() != SECTOR as usize)
+        {
             return Err(-EINVAL);
         }
         bl.push(Box::new(CryptDev(map)));

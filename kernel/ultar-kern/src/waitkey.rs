@@ -86,7 +86,8 @@ impl Key {
     /// copy of: use [`Key::of`] for an `Arc`.
     pub(crate) fn at<T>(obj: &T) -> Key {
         // (heap blocks are 16 bytes apart at least; a multiplicative hash spreads the rest)
-        let hash = ((obj as *const T as usize >> 4) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
+        let hash =
+            ((obj as *const T as usize >> 4) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
         Key((FIXED as u64 + hash % (SLOTS - FIXED) as u64) as u16)
     }
 
@@ -105,7 +106,10 @@ impl Key {
 
     /// How this key stands now. Read it before looking at the object.
     pub fn seen(self) -> Seen {
-        Seen { what: self.0, gen: gen(self.0) }
+        Seen {
+            what: self.0,
+            gen: gen(self.0),
+        }
     }
 
     /// Something threads wait for changed at this key; call it after the change. `src` says who
@@ -174,7 +178,12 @@ impl Seen {
 
     /// Whether what this stands for changed since. `watch`: the waiting thread's `Proc::watch`.
     pub fn moved(self, watch: &[u16]) -> bool {
-        self.gen != if self.what == SET { sum(watch) } else { gen(self.what) }
+        self.gen
+            != if self.what == SET {
+                sum(watch)
+            } else {
+                gen(self.what)
+            }
     }
 }
 
@@ -204,7 +213,14 @@ pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
         FdKind::Pcm(_) => add(Key::SOUND),
         FdKind::Kamera(_) => add(Key::CAMERA),
         FdKind::Console => add(Key::CONSOLE),
-        FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir { .. } => {}
-        FdKind::Fb(_) | FdKind::Ns(_) | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) => {}
+        FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir { .. } => {
+        }
+        FdKind::Fb(_)
+        | FdKind::Ns(_)
+        | FdKind::RawPart(_)
+        | FdKind::Mem(..)
+        | FdKind::Uinput(_)
+        | FdKind::Dri(_)
+        | FdKind::Accel(_) => {}
     }
 }

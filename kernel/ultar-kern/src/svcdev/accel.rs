@@ -38,13 +38,18 @@ static UNIQUE: AtomicU64 = AtomicU64::new(0);
 /// The programs' buffers the NPU may reach, per context and NPU address: the runs of memory pages
 /// entered into its IOMMU domain (`hw::map_foreign`), taken out again when the NPU lets go of the
 /// buffer or the context ends.
-static FOREIGN: Mutex<alloc::collections::BTreeMap<(u32, u64), Vec<(u64, u64)>>> = Mutex::new(alloc::collections::BTreeMap::new());
+static FOREIGN: Mutex<alloc::collections::BTreeMap<(u32, u64), Vec<(u64, u64)>>> =
+    Mutex::new(alloc::collections::BTreeMap::new());
 
 /// Takes the buffers of context `ssid` (all, or the one at `va`) out of the NPU's domain.
 fn forget(ssid: u32, va: Option<u64>) {
     let gone: Vec<Vec<(u64, u64)>> = {
         let mut map = FOREIGN.lock();
-        let keys: Vec<(u32, u64)> = map.keys().filter(|k| k.0 == ssid && va.is_none_or(|v| k.1 == v)).copied().collect();
+        let keys: Vec<(u32, u64)> = map
+            .keys()
+            .filter(|k| k.0 == ssid && va.is_none_or(|v| k.1 == v))
+            .copied()
+            .collect();
         keys.iter().filter_map(|k| map.remove(k)).collect()
     };
     for runs in gone {
@@ -65,7 +70,9 @@ pub fn present() -> bool {
 /// then wake in fast steps): only while the NPU's interrupt does not arrive.
 pub fn waiting() -> bool {
     let t = LAST_WAIT.load(Ordering::Relaxed);
-    t != 0 && crate::arch::uptime_ns().saturating_sub(t) < WAIT_FRESH_NS && !crate::drivers::intel_npu::irq::working()
+    t != 0
+        && crate::arch::uptime_ns().saturating_sub(t) < WAIT_FRESH_NS
+        && !crate::drivers::intel_npu::irq::working()
 }
 
 /// An open NPU node: what the opener created.
@@ -80,9 +87,16 @@ impl Drop for AccelFd {
         if let Some(npu) = g.as_mut() {
             self.file.lock().close(&mut Live(npu));
             if crate::syscall::TRACE.load(Ordering::Relaxed) {
-                crate::kprintln!("[accel] closed; interrupt handler runs, with a source, re-arms: {:?}", crate::drivers::intel_npu::irq::counts());
+                crate::kprintln!(
+                    "[accel] closed; interrupt handler runs, with a source, re-arms: {:?}",
+                    crate::drivers::intel_npu::irq::counts()
+                );
             }
-            if npu.dev.as_ref().is_some_and(|d| !d.powered() && d.contexts() == 0) {
+            if npu
+                .dev
+                .as_ref()
+                .is_some_and(|d| !d.powered() && d.contexts() == 0)
+            {
                 let _ = run::stop(npu); // no context left: the prepared memory goes too
             }
         }
@@ -97,7 +111,9 @@ impl Live<'_> {
     /// `true`: there were faults (and the reset).
     fn check_faults(&mut self) -> bool {
         let npu = &mut *self.0;
-        let Some(dev) = npu.dev.as_mut() else { return false };
+        let Some(dev) = npu.dev.as_mut() else {
+            return false;
+        };
         let faults = dev.faults(&mut npu.mmio, &mut KMem);
         if faults.is_empty() {
             return false;
@@ -122,7 +138,8 @@ impl Engine<Arc<MemObj>> for Live<'_> {
             run::power_on(npu).map_err(|_| Errno::NoDev)?;
         }
         let dev = npu.dev.as_mut().ok_or(Errno::NoDev)?;
-        dev.context_open(&mut npu.mmio, &mut KMem).map_err(|_| Errno::Busy)
+        dev.context_open(&mut npu.mmio, &mut KMem)
+            .map_err(|_| Errno::Busy)
     }
 
     fn close(&mut self, ssid: u32) {
@@ -134,14 +151,23 @@ impl Engine<Arc<MemObj>> for Live<'_> {
         forget(ssid, None);
     }
 
-    fn map(&mut self, ssid: u32, kind: Kind, frames: &[u64], read_only: bool, coherent: bool) -> Result<u64, Errno> {
+    fn map(
+        &mut self,
+        ssid: u32,
+        kind: Kind,
+        frames: &[u64],
+        read_only: bool,
+        coherent: bool,
+    ) -> Result<u64, Errno> {
         let dev = self.0.dev.as_mut().ok_or(Errno::NoDev)?;
         // the program's pages into the NPU's IOMMU domain before its own MMU maps them
         let runs = crate::drivers::intel_npu::hw::map_foreign(frames).ok_or(Errno::NoMem)?;
-        let mapped = dev.map(&mut KMem, ssid, kind, frames, read_only, coherent).map_err(|e| match e {
-            ultar_intel_npu::Error::NoMemory => Errno::NoMem,
-            _ => Errno::NoSpc,
-        });
+        let mapped = dev
+            .map(&mut KMem, ssid, kind, frames, read_only, coherent)
+            .map_err(|e| match e {
+                ultar_intel_npu::Error::NoMemory => Errno::NoMem,
+                _ => Errno::NoSpc,
+            });
         match mapped {
             Ok(va) => {
                 // an entry still there for this address (the NPU reused it without an unmap
@@ -172,10 +198,11 @@ impl Engine<Arc<MemObj>> for Live<'_> {
         let npu = &mut *self.0;
         run::power_on(npu).map_err(|_| Errno::NoDev)?;
         let dev = npu.dev.as_mut().ok_or(Errno::NoDev)?;
-        dev.submit_at(&mut npu.mmio, &mut KMem, ssid, cmd).map_err(|e| {
-            crate::kprintln!("[intel-npu] submit: {e}");
-            Errno::Busy
-        })
+        dev.submit_at(&mut npu.mmio, &mut KMem, ssid, cmd)
+            .map_err(|e| {
+                crate::kprintln!("[intel-npu] submit: {e}");
+                Errno::Busy
+            })
     }
 
     fn done(&mut self, id: u32) -> Option<u32> {
@@ -206,7 +233,8 @@ impl Engine<Arc<MemObj>> for Live<'_> {
         let npu = &mut *self.0;
         run::power_on(npu).map_err(|_| Errno::NoDev)?;
         let dev = npu.dev.as_mut().ok_or(Errno::NoDev)?;
-        dev.heartbeat(&mut npu.mmio, &mut KMem).map_err(|_| Errno::NoDev)
+        dev.heartbeat(&mut npu.mmio, &mut KMem)
+            .map_err(|_| Errno::NoDev)
     }
 
     fn now_ns(&mut self) -> u64 {
@@ -240,7 +268,10 @@ pub fn open() -> Result<FdKind, i64> {
     let mut g = crate::drivers::intel_npu::DEVICE.lock();
     let npu = g.as_mut().ok_or(-ENODEV)?;
     let facts = facts(npu).ok_or(-ENODEV)?;
-    Ok(FdKind::Accel(Arc::new(AccelFd { file: Mutex::new(File::default()), facts })))
+    Ok(FdKind::Accel(Arc::new(AccelFd {
+        file: Mutex::new(File::default()),
+        facts,
+    })))
 }
 
 /// The calling process' memory.
@@ -281,10 +312,19 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
     super::dri::begin_request();
     let ret = {
         let mut g = crate::drivers::intel_npu::DEVICE.lock();
-        let Some(npu) = g.as_mut() else { return Some(-ENODEV) };
+        let Some(npu) = g.as_mut() else {
+            return Some(-ENODEV);
+        };
         npu.last_use = crate::arch::uptime_ns();
         let mut file = node.file.lock();
-        uapi::ioctl(&node.facts, &mut file, &mut Live(npu), req as u32, &mut buf, &mut user)
+        uapi::ioctl(
+            &node.facts,
+            &mut file,
+            &mut Live(npu),
+            req as u32,
+            &mut buf,
+            &mut user,
+        )
     };
     match ret {
         Err(Errno::Again) => {

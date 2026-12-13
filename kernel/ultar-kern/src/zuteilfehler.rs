@@ -40,7 +40,10 @@ pub fn set(period: u64, seed: u64) {
 
 /// (requests that could have failed, requests made to fail) since [`set`].
 pub fn stats() -> (u64, u64) {
-    (ASKED.load(Ordering::Relaxed), INJECTED.load(Ordering::Relaxed))
+    (
+        ASKED.load(Ordering::Relaxed),
+        INJECTED.load(Ordering::Relaxed),
+    )
 }
 
 /// Whether the request that may be refused now is to fail. Only true inside a system call of a
@@ -56,7 +59,9 @@ pub fn jetzt() -> bool {
         return false;
     }
     ASKED.fetch_add(1, Ordering::Relaxed);
-    let x = STATE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| Some(step(x))).unwrap_or(1);
+    let x = STATE
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| Some(step(x)))
+        .unwrap_or(1);
     if step(x) % n != 0 {
         return false;
     }
@@ -67,7 +72,11 @@ pub fn jetzt() -> bool {
 
 /// Mark the thread group `tgid` (and, through inheritance, every child it makes from now on).
 pub fn mark(tgid: u64) {
-    for p in crate::proc::PROCS.lock().iter_mut().filter(|p| p.tgid == tgid) {
+    for p in crate::proc::PROCS
+        .lock()
+        .iter_mut()
+        .filter(|p| p.tgid == tgid)
+    {
         p.zuteilfehler = true;
     }
 }

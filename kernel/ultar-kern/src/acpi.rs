@@ -25,11 +25,19 @@ pub unsafe fn find_table(rsdp: u64, want: &[u8; 4]) -> Option<u64> {
         return None;
     }
     let rev = *((rsdp + 15) as *const u8);
-    let (root, wide) = if rev >= 2 && u64at(rsdp + 24) != 0 { (u64at(rsdp + 24), true) } else { (u32at(rsdp + 16) as u64, false) };
+    let (root, wide) = if rev >= 2 && u64at(rsdp + 24) != 0 {
+        (u64at(rsdp + 24), true)
+    } else {
+        (u32at(rsdp + 16) as u64, false)
+    };
     let len = u32at(root + 4) as u64;
     let n = (len - 36) / if wide { 8 } else { 4 };
     for i in 0..n {
-        let t = if wide { u64at(root + 36 + i * 8) } else { u32at(root + 36 + i * 4) as u64 };
+        let t = if wide {
+            u64at(root + 36 + i * 8)
+        } else {
+            u32at(root + 36 + i * 4) as u64
+        };
         if t != 0 && &sig(t) == want {
             return Some(t);
         }
@@ -41,7 +49,9 @@ pub unsafe fn find_table(rsdp: u64, want: &[u8; 4]) -> Option<u64> {
 // SAFETY: (for the callers) as for `find_table`; the MADT's entries lie within the length of its header.
 pub unsafe fn madt_cpus(rsdp: u64) -> alloc::vec::Vec<u32> {
     let mut v = alloc::vec::Vec::new();
-    let Some(m) = find_table(rsdp, b"APIC") else { return v };
+    let Some(m) = find_table(rsdp, b"APIC") else {
+        return v;
+    };
     let len = u32at(m + 4) as u64;
     let mut p = m + 44;
     while p + 2 <= m + len {

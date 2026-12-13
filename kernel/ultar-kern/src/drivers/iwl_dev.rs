@@ -193,8 +193,19 @@ impl Wlan {
         self.send(cmd::POWER_TABLE, &cmd::device_power())?;
         self.send(cmd::MCC_UPDATE, &cmd::mcc_update(*b"ZZ"))?;
         let mac = self.mac;
-        self.send(cmd::MAC_CONFIG, &cmd::mac_config(cmd::ADD, mac, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None))?;
-        self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::ADD, &Link::new(mac)))?;
+        self.send(
+            cmd::MAC_CONFIG,
+            &cmd::mac_config(
+                cmd::ADD,
+                mac,
+                cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON,
+                None,
+            ),
+        )?;
+        self.send(
+            cmd::LINK_CONFIG,
+            &cmd::link_config(cmd::ADD, &Link::new(mac)),
+        )?;
         let mut l = Link::new(mac);
         l.modify = cmd::link_modify::RATES | cmd::link_modify::PROTECT;
         self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::MODIFY, &l))?;
@@ -222,7 +233,11 @@ impl Wlan {
         if p.is(cmd::notif::RX_MPDU) {
             if let Some(m) = rx::mpdu(p.payload) {
                 // TKIP-Gruppenrahmen, dann wiederholte Rahmen (vor dem Umordnen), dann Block Ack
-                let same_pn = if super::iwl_keys::admit(self.ap.as_mut(), &m) { self.rx_arrive(&m) } else { None };
+                let same_pn = if super::iwl_keys::admit(self.ap.as_mut(), &m) {
+                    self.rx_arrive(&m)
+                } else {
+                    None
+                };
                 if let Some(same) = same_pn.filter(|&same| !self.ba_rx_frame(raw, &m, same)) {
                     self.frame_in(&m, same);
                 }
@@ -245,14 +260,25 @@ impl Wlan {
             }
         } else if p.is(cmd::notif::MISSED_BEACONS) {
             // Nutzlast: Link, verpasste Baken seit dem letzten Empfang, verpasste Baken in Folge
-            let word = |o: usize| p.payload.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+            let word = |o: usize| {
+                p.payload
+                    .get(o..o + 4)
+                    .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+            };
             let (since_rx, missed) = (word(4), word(8));
             // wie Linux: verloren erst, wenn auch sonst nichts mehr ankommt – und nicht während einer Suche
-            if missed >= MISSED_BEACONS_LOST && since_rx >= MISSED_SINCE_RX && !self.scanning && self.ap.is_some() {
+            if missed >= MISSED_BEACONS_LOST
+                && since_rx >= MISSED_SINCE_RX
+                && !self.scanning
+                && self.ap.is_some()
+            {
                 let s = format!("access point lost ({missed} beacons missed)");
                 self.note(&s);
                 self.teardown();
-                self.events.push_back(Event::Disconnected { reason: 4, by_ap: false });
+                self.events.push_back(Event::Disconnected {
+                    reason: 4,
+                    by_ap: false,
+                });
             }
         }
     }
@@ -281,7 +307,10 @@ impl Wlan {
             return;
         }
         // Daten nur vom verbundenen Zugangspunkt
-        let from_ap = self.ap.as_ref().is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
+        let from_ap = self
+            .ap
+            .as_ref()
+            .is_some_and(|a| m.header.get(10..16) == Some(&a.bssid[..]));
         if !from_ap || !self.rx_fresh(m, same_pn) {
             return;
         }
@@ -290,7 +319,10 @@ impl Wlan {
             let mut from = [0u8; 6];
             from.copy_from_slice(&m.header[16..22]);
             let s = format!("eapol in, {} bytes", m.body.len() - 8);
-            self.events.push_back(Event::Eapol { from, frame: m.body[8..].to_vec() });
+            self.events.push_back(Event::Eapol {
+                from,
+                frame: m.body[8..].to_vec(),
+            });
             self.note(&s);
             return;
         }
@@ -328,7 +360,11 @@ impl Wlan {
         c.extend_from_slice(header);
         c.extend_from_slice(&[0u8; 2][..pad]);
         c.extend_from_slice(body);
-        let q = if data { &mut self.data_q } else { &mut self.mgmt_q };
+        let q = if data {
+            &mut self.data_q
+        } else {
+            &mut self.mgmt_q
+        };
         q.push(&self.t.h, &c, len)
     }
 
@@ -336,7 +372,16 @@ impl Wlan {
     pub(super) fn tx_mgmt(&mut self, f: &[u8]) -> Result<(), String> {
         let (h, b) = f.split_at(24.min(f.len()));
         let protected = f.len() > 1 && u16::from_le_bytes([f[0], f[1]]) & frame::FC_PROTECTED != 0;
-        self.tx(false, h, b, if protected { TX_HIGH_PRI } else { TX_ENCRYPT_DIS | TX_HIGH_PRI })
+        self.tx(
+            false,
+            h,
+            b,
+            if protected {
+                TX_HIGH_PRI
+            } else {
+                TX_ENCRYPT_DIS | TX_HIGH_PRI
+            },
+        )
     }
 
     pub(super) fn next_seq(&mut self) -> u16 {
@@ -349,7 +394,13 @@ impl Wlan {
         if self.scanning {
             return Ok(());
         }
-        let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS.iter().map(|&c| ScanChannel { channel: c, active: !ultar_iwl::dfs(c) }).collect();
+        let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS
+            .iter()
+            .map(|&c| ScanChannel {
+                channel: c,
+                active: !ultar_iwl::dfs(c),
+            })
+            .collect();
         self.scan_uid = self.scan_uid.wrapping_add(1) % 4;
         let req = cmd::scan_request(self.scan_uid, self.mac, &chans, self.ap.is_some());
         self.scan.clear();
@@ -381,11 +432,21 @@ impl Wlan {
     pub(super) fn add_queue(&mut self, data: bool) -> Result<(), String> {
         let tid = if data { 0 } else { cmd::MGMT_TID };
         let q = if data { &self.data_q } else { &self.mgmt_q };
-        let payload = cmd::scd_queue_add(1 << cmd::AP_STA_ID, tid, q.slots(), q.bc_addr(), q.tfd_addr());
+        let payload = cmd::scd_queue_add(
+            1 << cmd::AP_STA_ID,
+            tid,
+            q.slots(),
+            q.bc_addr(),
+            q.tfd_addr(),
+        );
         let a = self.send(cmd::SCD_QUEUE_CONFIG, &payload)?;
         let id = a.get(0..2).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]));
         let wp = a.get(4..6).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]));
-        let q = if data { &mut self.data_q } else { &mut self.mgmt_q };
+        let q = if data {
+            &mut self.data_q
+        } else {
+            &mut self.mgmt_q
+        };
         q.reset(id, wp as usize);
         Ok(())
     }
@@ -416,7 +477,11 @@ impl Wlan {
             Some(a) => {
                 t += &format!(
                     "state {} bssid {} channel {} signal {} dBm\n",
-                    if a.authorized { "connected" } else { "associated" },
+                    if a.authorized {
+                        "connected"
+                    } else {
+                        "associated"
+                    },
                     super::iwl_boot::fmt_mac(&a.bssid),
                     a.channel,
                     a.signal_dbm
@@ -425,14 +490,39 @@ impl Wlan {
                 t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
                 t += &super::iwl_keys::text(a);
             }
-            None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },
+            None => {
+                t += if self.scanning {
+                    "state scanning\n"
+                } else {
+                    "state idle\n"
+                }
+            }
         }
         for b in &self.scan {
             let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
-            let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
-            t += &format!("bss {} ch {} {} dBm {} {:?}\n", super::iwl_boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
+            let sec = if b.rsn().is_some() {
+                "rsn"
+            } else if b.capability & 0x10 != 0 {
+                "wep"
+            } else {
+                "open"
+            };
+            t += &format!(
+                "bss {} ch {} {} dBm {} {:?}\n",
+                super::iwl_boot::fmt_mac(&b.bssid),
+                b.channel,
+                b.signal_dbm,
+                sec,
+                ssid
+            );
         }
-        t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight(), self.data_q.inflight());
+        t += &format!(
+            "tx refused {} busy drops {} inflight {}/{}\n",
+            self.tx_errors,
+            BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed),
+            self.mgmt_q.inflight(),
+            self.data_q.inflight()
+        );
         t += &self.ba_text();
         t += &self.log;
         t
@@ -467,7 +557,10 @@ pub fn install(t: Trans) -> Result<Mac, String> {
         w.log = old.log;
         w.events = old.events;
         if old.ap.is_some() {
-            w.events.push_back(Event::Disconnected { reason: 1, by_ap: false });
+            w.events.push_back(Event::Disconnected {
+                reason: 1,
+                by_ap: false,
+            });
         }
         w.note("firmware restarted");
     }
@@ -495,7 +588,9 @@ pub fn poll() {
 fn restart() {
     use core::sync::atomic::Ordering;
     let now = crate::arch::uptime_ms();
-    if now < NEXT_RESTART.load(Ordering::Relaxed) || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS {
+    if now < NEXT_RESTART.load(Ordering::Relaxed)
+        || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS
+    {
         return;
     }
     NEXT_RESTART.store(now + 3000, Ordering::Relaxed);
@@ -513,7 +608,6 @@ pub(super) static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic
 static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const MAX_RESTARTS: u32 = 5;
-
 
 /// Mit der Karte arbeiten (wartet auf die Sperre).
 pub fn with<R>(f: impl FnOnce(&mut Wlan) -> R) -> Option<R> {
@@ -538,19 +632,29 @@ pub fn connect(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String
     with(|w| w.connect(bssid, ssid, rsn)).unwrap_or_else(|| Err(String::from("no wifi")))
 }
 /// Einen Authentisierungsrahmen an `bssid` senden (SAE in `netd`); der erste richtet die Verbindung ein.
-pub fn authenticate(bssid: Mac, algorithm: u16, transaction: u16, status: u16, body: &[u8]) -> Result<(), String> {
-    with(|w| w.auth_frame(bssid, algorithm, transaction, status, body)).unwrap_or_else(|| Err(String::from("no wifi")))
+pub fn authenticate(
+    bssid: Mac,
+    algorithm: u16,
+    transaction: u16,
+    status: u16,
+    body: &[u8],
+) -> Result<(), String> {
+    with(|w| w.auth_frame(bssid, algorithm, transaction, status, body))
+        .unwrap_or_else(|| Err(String::from("no wifi")))
 }
 /// Nach einer Authentisierung über `authenticate`: assoziieren (`mfp`: Verwaltungsrahmen schützen).
 pub fn associate(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
-    with(|w| w.associate_after_auth(bssid, ssid, rsn, mfp)).unwrap_or_else(|| Err(String::from("no wifi")))
+    with(|w| w.associate_after_auth(bssid, ssid, rsn, mfp))
+        .unwrap_or_else(|| Err(String::from("no wifi")))
 }
 pub fn disconnect(reason: u16) {
     with(|w| w.disconnect(reason));
 }
 /// Trennen, wenn die Karte gerade frei ist; `false`: belegt, später nochmal.
 pub fn try_disconnect(reason: u16) -> bool {
-    let Some(mut g) = WLAN.try_lock() else { return false };
+    let Some(mut g) = WLAN.try_lock() else {
+        return false;
+    };
     if let Some(w) = g.as_mut() {
         w.disconnect(reason);
     }

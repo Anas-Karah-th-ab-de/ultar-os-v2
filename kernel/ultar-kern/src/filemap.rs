@@ -39,7 +39,11 @@ pub fn object(path: &str, data: &[u8], writable: bool) -> Option<Arc<MemObj>> {
     if !crate::mem::try_reserve(&mut l, 1) {
         return None;
     }
-    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable });
+    l.push(Entry {
+        path: String::from(path),
+        obj: obj.clone(),
+        written: writable,
+    });
     Some(obj)
 }
 
@@ -48,12 +52,20 @@ pub fn live(path: &str) -> Option<Arc<MemObj>> {
     if FILES.lock().is_empty() {
         return None;
     }
-    FILES.lock().iter().find(|e| e.path == path).map(|e| e.obj.clone())
+    FILES
+        .lock()
+        .iter()
+        .find(|e| e.path == path)
+        .map(|e| e.obj.clone())
 }
 
 /// The path of a file object (`None`: `obj` is a memory object of `memfd_create`, not a file).
 fn path_of(obj: &Arc<MemObj>) -> Option<(String, bool)> {
-    FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.written))
+    FILES
+        .lock()
+        .iter()
+        .find(|e| Arc::ptr_eq(&e.obj, obj))
+        .map(|e| (e.path.clone(), e.written))
 }
 
 /// The bytes of a file object as one stored file. `None`: they could not all be read (no
@@ -88,7 +100,9 @@ pub fn sync_range(p: &mut Proc, va: u64, len: u64) {
         })
         .collect();
     for o in objs {
-        let Some((path, _)) = path_of(&o) else { continue };
+        let Some((path, _)) = path_of(&o) else {
+            continue;
+        };
         let Some(bytes) = content(&o) else { continue };
         if crate::fs::store_file(&path, bytes.clone()) {
             refresh_fds(p, &path, &bytes);
@@ -115,9 +129,14 @@ pub fn unmapped(obj: &Arc<MemObj>) {
     }
     let taken = {
         let mut l = FILES.lock();
-        l.iter().position(|e| Arc::ptr_eq(&e.obj, obj)).map(|i| l.swap_remove(i))
+        l.iter()
+            .position(|e| Arc::ptr_eq(&e.obj, obj))
+            .map(|i| l.swap_remove(i))
     };
-    if let Some(bytes) = taken.filter(|e| e.written).and_then(|e| content(&e.obj).map(|b| (e.path, b))) {
+    if let Some(bytes) = taken
+        .filter(|e| e.written)
+        .and_then(|e| content(&e.obj).map(|b| (e.path, b)))
+    {
         crate::fs::store_file(&bytes.0, bytes.1);
     }
 }

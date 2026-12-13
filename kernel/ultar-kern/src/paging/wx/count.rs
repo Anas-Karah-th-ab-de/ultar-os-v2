@@ -30,7 +30,11 @@ pub fn count() -> Count {
     let kpti = crate::kpti::an();
     // with KPTI the two views of an address space share an 8-KiB block (kernel view on the even
     // page); without KPTI a top-level table may lie on any page
-    let cur = if kpti { cur & ADDR & !0x1000 } else { cur & ADDR };
+    let cur = if kpti {
+        cur & ADDR & !0x1000
+    } else {
+        cur & ADDR
+    };
     let mut roots = [kernel, crate::kpti::vorlage(), 0, 0];
     if cur != kernel {
         roots[2] = cur;
@@ -52,7 +56,11 @@ fn walk(t: u64, sh: u64, va: u64, up: [bool; 3], n: &mut Count) {
             continue;
         }
         let va = va | ((i as u64) << sh);
-        let [w, x, user] = [up[0] && e & W != 0, up[1] && e & NX == 0, up[2] && e & U != 0];
+        let [w, x, user] = [
+            up[0] && e & W != 0,
+            up[1] && e & NX == 0,
+            up[2] && e & U != 0,
+        ];
         if sh == 12 || (sh < 39 && e & HUGE != 0) {
             let pages = 1u64 << (sh - 12);
             if user {
@@ -61,7 +69,8 @@ fn walk(t: u64, sh: u64, va: u64, up: [bool; 3], n: &mut Count) {
             if w && x {
                 n.wx += pages;
             }
-            if x && (va < IMAGE.load(Ordering::Relaxed) || va >= IMAGE_END.load(Ordering::Relaxed)) {
+            if x && (va < IMAGE.load(Ordering::Relaxed) || va >= IMAGE_END.load(Ordering::Relaxed))
+            {
                 n.foreign_exec += pages;
             }
         } else {

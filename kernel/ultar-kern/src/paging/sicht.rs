@@ -45,7 +45,10 @@ impl Sicht {
     /// Oberste Tabelle eines neuen Adressraums: ohne KPTI eine Seite, mit KPTI ein 8-KiB-Block
     /// (Kern-Sicht, dahinter die Benutzer-Sicht als Kopie der Vorlage). Die Kern-Sicht füllt der Aufrufer.
     pub(super) fn neu() -> Option<(u64, Sicht)> {
-        let sicht = |u| Sicht { upml4: u, schatten: spin::Mutex::new([(0, 0); SCHATTEN]) };
+        let sicht = |u| Sicht {
+            upml4: u,
+            schatten: spin::Mutex::new([(0, 0); SCHATTEN]),
+        };
         if !crate::kpti::an() {
             return Some((crate::mem::alloc_page()?, sicht(0)));
         }
@@ -91,7 +94,10 @@ pub(super) struct Weg {
 impl Weg {
     pub(super) fn neu(sp: &AddrSpace) -> Weg {
         let s = sp.sicht.upml4;
-        Weg { s, m: if s != 0 { crate::kpti::vorlage() } else { 0 } }
+        Weg {
+            s,
+            m: if s != 0 { crate::kpti::vorlage() } else { 0 },
+        }
     }
 
     /// Vor `AddrSpace::next` auf Ebene `lvl` (0 = PML4) mit dem Eintrag `old`: wird gleich eine
@@ -111,9 +117,20 @@ impl Weg {
 
     /// Nach `next`: Eintrag `i` der Benutzer-Sicht nachziehen. `e`: der Eintrag der Kern-Sicht jetzt,
     /// `child` seine Tabelle, `neu` die Seite aus [`Weg::vorher`].
-    pub(super) fn nachher(&mut self, sp: &AddrSpace, i: usize, e: u64, child: u64, neu: Option<u64>) {
+    pub(super) fn nachher(
+        &mut self,
+        sp: &AddrSpace,
+        i: usize,
+        e: u64,
+        child: u64,
+        neu: Option<u64>,
+    ) {
         let x = if self.m != 0 { tab(self.m)[i] } else { 0 };
-        let mc = if x & P != 0 && x & HUGE == 0 { x & ADDR } else { 0 };
+        let mc = if x & P != 0 && x & HUGE == 0 {
+            x & ADDR
+        } else {
+            0
+        };
         if self.s != 0 {
             let sc = match neu {
                 Some(n) => {
@@ -125,7 +142,13 @@ impl Weg {
                     }
                     n
                 }
-                None => sp.sicht.schatten.lock().iter().find(|x| x.0 == child).map_or(0, |x| x.1),
+                None => sp
+                    .sicht
+                    .schatten
+                    .lock()
+                    .iter()
+                    .find(|x| x.0 == child)
+                    .map_or(0, |x| x.1),
             };
             let want = if sc != 0 { sc | (e & !ADDR) } else { e };
             let se = &mut tab(self.s)[i];

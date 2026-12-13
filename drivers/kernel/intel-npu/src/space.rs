@@ -35,7 +35,10 @@ impl Space {
 
     /// `pages` pages of address space; their first address.
     pub fn take(&mut self, pages: u64) -> Result<u64> {
-        let size = pages.checked_mul(PAGE).filter(|s| *s != 0).ok_or(Error::Invalid("empty or huge buffer"))?;
+        let size = pages
+            .checked_mul(PAGE)
+            .filter(|s| *s != 0)
+            .ok_or(Error::Invalid("empty or huge buffer"))?;
         let i = self
             .free
             .iter()
@@ -74,7 +77,10 @@ mod tests {
     use super::*;
 
     fn space() -> Space {
-        Space::new(Range { start: 0x1000_0000, end: 0x1000_0000 + 16 * PAGE })
+        Space::new(Range {
+            start: 0x1000_0000,
+            end: 0x1000_0000 + 16 * PAGE,
+        })
     }
 
     #[test]

@@ -38,8 +38,10 @@ const EFER_AUTOIBRS: u64 = 1 << 21;
 
 static WAHL: spin::Once<(Faehigkeiten, Entscheidung, [u8; 12])> = spin::Once::new();
 /// je Kern: Gruppe (tgid) und Rechte-Schlüssel des zuletzt fortgesetzten Prozesses
-static LETZTE_GRUPPE: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
-static LETZTER_SCHLUESSEL: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
+static LETZTE_GRUPPE: [AtomicU64; crate::arch::MAXCPU] =
+    [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
+static LETZTER_SCHLUESSEL: [AtomicU64; crate::arch::MAXCPU] =
+    [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
 static IBPB_ZAHL: AtomicU64 = AtomicU64::new(0);
 
 /// Fähigkeiten dieses Kerns messen (CPUID, MSRs nur, wenn CPUID sie meldet).
@@ -58,29 +60,65 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
     let l1 = __cpuid(1);
     let (l7, l7_2) = if l0.eax >= 7 {
         let l7 = __cpuid_count(7, 0);
-        let l7_2 = if l7.eax >= 2 { __cpuid_count(7, 2).edx } else { 0 };
+        let l7_2 = if l7.eax >= 2 {
+            __cpuid_count(7, 2).edx
+        } else {
+            0
+        };
         (l7, l7_2)
     } else {
-        (core::arch::x86_64::CpuidResult { eax: 0, ebx: 0, ecx: 0, edx: 0 }, 0)
+        (
+            core::arch::x86_64::CpuidResult {
+                eax: 0,
+                ebx: 0,
+                ecx: 0,
+                edx: 0,
+            },
+            0,
+        )
     };
     let ext = __cpuid(0x8000_0000).eax;
-    let e1 = if ext >= 0x8000_0001 { __cpuid(0x8000_0001).edx } else { 0 };
-    let e8 = if ext >= 0x8000_0008 { __cpuid(0x8000_0008).ebx } else { 0 };
-    let e21 = if ext >= 0x8000_0021 { __cpuid(0x8000_0021).eax } else { 0 };
+    let e1 = if ext >= 0x8000_0001 {
+        __cpuid(0x8000_0001).edx
+    } else {
+        0
+    };
+    let e8 = if ext >= 0x8000_0008 {
+        __cpuid(0x8000_0008).ebx
+    } else {
+        0
+    };
+    let e21 = if ext >= 0x8000_0021 {
+        __cpuid(0x8000_0021).eax
+    } else {
+        0
+    };
     let amd = hersteller == Hersteller::Amd;
     let b = |r: u32, n: u32| r & (1 << n) != 0;
     // SAFETY: MSR 0x10A exists when CPUID.7.0:EDX[29] says so; ring 0.
-    let arch_cap = if b(l7.edx, 29) { Some(unsafe { crate::paging::rdmsr(IA32_ARCH_CAPABILITIES) }) } else { None };
+    let arch_cap = if b(l7.edx, 29) {
+        Some(unsafe { crate::paging::rdmsr(IA32_ARCH_CAPABILITIES) })
+    } else {
+        None
+    };
     let gds_ctrl = arch_cap.unwrap_or(0) & ultar_cpu_schutz::arch_cap::GDS_CTRL != 0;
     // SAFETY: MSR 0x123 exists when ARCH_CAPABILITIES.GDS_CTRL says so.
-    let mcu_opt_ctrl = if gds_ctrl { Some(unsafe { crate::paging::rdmsr(IA32_MCU_OPT_CTRL) }) } else { None };
+    let mcu_opt_ctrl = if gds_ctrl {
+        Some(unsafe { crate::paging::rdmsr(IA32_MCU_OPT_CTRL) })
+    } else {
+        None
+    };
     let f = Faehigkeiten {
         hersteller,
         hypervisor: b(l1.ecx, 31),
         smep: b(l7.ebx, 7),
         smap: b(l7.ebx, 20),
         umip: b(l7.ecx, 2),
-        seiten: ultar_cpu_schutz::Seitentabellen { nx: b(e1, 20), pcid: b(l1.ecx, 17), invpcid: b(l7.ebx, 10) },
+        seiten: ultar_cpu_schutz::Seitentabellen {
+            nx: b(e1, 20),
+            pcid: b(l1.ecx, 17),
+            invpcid: b(l7.ebx, 10),
+        },
         rtm: b(l7.ebx, 11),
         md_clear: b(l7.edx, 10),
         ibrs: b(l7.edx, 26) || (amd && b(e8, 14)),
@@ -93,7 +131,10 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
             srso_no: amd && b(e21, 29),
         },
         bhi_ctrl: b(l7_2, 4),
-        msr: ultar_cpu_schutz::Msr { arch_cap, mcu_opt_ctrl },
+        msr: ultar_cpu_schutz::Msr {
+            arch_cap,
+            mcu_opt_ctrl,
+        },
     };
     (f, name)
 }
@@ -101,7 +142,11 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
 fn wahl() -> &'static (Faehigkeiten, Entscheidung, [u8; 12]) {
     WAHL.call_once(|| {
         let (f, name) = messen();
-        (f, ultar_cpu_schutz::entscheiden(&f, crate::kpti::schalter()), name)
+        (
+            f,
+            ultar_cpu_schutz::entscheiden(&f, crate::kpti::schalter()),
+            name,
+        )
     })
 }
 
@@ -142,7 +187,10 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_KERN.store(e.spec_ctrl_kern as u32, Relaxed);
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
-    crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
+    crate::kpti::ULTAR_KPTI
+        .0
+        .verw_an
+        .store(e.verw as u8, Relaxed);
     e
 }
 
@@ -236,7 +284,9 @@ fn geprueft() -> (Entscheidung, &'static Faehigkeiten, &'static [u8; 12]) {
             _ => true,
         };
         if !ok && z.0 == "kpti" {
-            z.1 = Zustand::Ungeschuetzt(crate::kpti::fehler().unwrap_or("KPTI noch nicht eingerichtet"));
+            z.1 = Zustand::Ungeschuetzt(
+                crate::kpti::fehler().unwrap_or("KPTI noch nicht eingerichtet"),
+            );
         } else if !ok {
             z.1 = Zustand::Ungeschuetzt("Steuerbit auf diesem Kern nicht gesetzt");
         }
@@ -251,7 +301,11 @@ pub fn text() -> alloc::string::String {
     let kopf = alloc::format!(
         "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}",
         core::str::from_utf8(name).unwrap_or("?"),
-        if f.hypervisor { " (virtuell: Angaben des Hypervisors)" } else { "" },
+        if f.hypervisor {
+            " (virtuell: Angaben des Hypervisors)"
+        } else {
+            ""
+        },
         match f.msr.arch_cap {
             Some(v) => alloc::format!("{v:#x}"),
             None => alloc::string::String::from("nicht vorhanden"),
@@ -266,10 +320,20 @@ pub fn text() -> alloc::string::String {
 pub fn kurz() -> alloc::string::String {
     let (e, _, _) = geprueft();
     let mut s = alloc::string::String::new();
-    let an: alloc::vec::Vec<&str> = e.zeilen.iter().filter(|z| matches!(z.1, ultar_cpu_schutz::Zustand::An(_))).map(|z| z.0).collect();
+    let an: alloc::vec::Vec<&str> = e
+        .zeilen
+        .iter()
+        .filter(|z| matches!(z.1, ultar_cpu_schutz::Zustand::An(_)))
+        .map(|z| z.0)
+        .collect();
     s.push_str(&an.join(" "));
     for z in e.zeilen.iter().filter(|z| z.1.luecke()) {
-        s.push_str(&alloc::format!("; {} {} ({})", z.0, z.1.wort(), z.1.grund()));
+        s.push_str(&alloc::format!(
+            "; {} {} ({})",
+            z.0,
+            z.1.wort(),
+            z.1.grund()
+        ));
     }
     s
 }

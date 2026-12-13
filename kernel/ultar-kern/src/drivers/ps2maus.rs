@@ -143,7 +143,9 @@ fn neu_einschalten(st: u32) {
     let an = vmmouse_an();
     ABSOLUT.store(an, Ordering::Relaxed);
     if let Some(n) = selten(&NEU_AN) {
-        crate::kprintln!("[maus] vmmouse meldete Fehler (Status {st:#x}), neu eingeschaltet: {an} ({n}. Mal)");
+        crate::kprintln!(
+            "[maus] vmmouse meldete Fehler (Status {st:#x}), neu eingeschaltet: {an} ({n}. Mal)"
+        );
     }
 }
 
@@ -167,8 +169,14 @@ fn abholen() {
         RAD.fetch_add(z as i8 as i32, Ordering::Relaxed);
         let mx = MAX_X.load(Ordering::Relaxed) + 1;
         let my = MAX_Y.load(Ordering::Relaxed) + 1;
-        X.store(((x as i64 & 0xffff) * mx as i64 / 0x10000) as i32, Ordering::Relaxed);
-        Y.store(((y as i64 & 0xffff) * my as i64 / 0x10000) as i32, Ordering::Relaxed);
+        X.store(
+            ((x as i64 & 0xffff) * mx as i64 / 0x10000) as i32,
+            Ordering::Relaxed,
+        );
+        Y.store(
+            ((y as i64 & 0xffff) * my as i64 / 0x10000) as i32,
+            Ordering::Relaxed,
+        );
         let mut t = 0u8;
         if fl & 0x20 != 0 {
             t |= 1;
@@ -189,11 +197,17 @@ fn abholen() {
 /// Zeitgeber eines Kerns pumpt (`proc` → `socket::poll`), mitten in einer Abfrage dieses Kerns;
 /// ist die Folge gerade belegt, bleibt dieser Wechsel nur im letzten Stand (wie bisher jeder).
 fn merken(tasten: u8) {
-    let stand = ultar_zeiger::Stand { x: X.load(Ordering::Relaxed), y: Y.load(Ordering::Relaxed), tasten };
+    let stand = ultar_zeiger::Stand {
+        x: X.load(Ordering::Relaxed),
+        y: Y.load(Ordering::Relaxed),
+        tasten,
+    };
     if let Some(mut folge) = WECHSEL.try_lock() {
         folge.paket(stand);
     } else if let Some(n) = selten(&VERWORFEN) {
-        crate::kprintln!("[maus] Tastenwechsel nicht gemerkt (Folge belegt, Tasten {tasten:#x}, {n}. Mal)");
+        crate::kprintln!(
+            "[maus] Tastenwechsel nicht gemerkt (Folge belegt, Tasten {tasten:#x}, {n}. Mal)"
+        );
     }
 }
 
@@ -270,7 +284,9 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     i8042_write(0x64, 0xa8); // Hilfsanschluss an
     warte_schreiben();
     i8042_write(0x64, 0x20); // Steuerbyte lesen
-    let Some(mut c) = warte_lesen() else { return false };
+    let Some(mut c) = warte_lesen() else {
+        return false;
+    };
     let gelesen = c;
     c &= !0x20; // Maus-Takt nicht sperren
     c &= !0x02; // kein IRQ12 (Abfragebetrieb)
@@ -281,7 +297,8 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     i8042_write(0x60, c);
     crate::kprintln!("[maus] i8042-Steuerbyte {gelesen:#04x} -> {c:#04x}");
     // Standardwerte, 200 Meldungen/s, 8 Zählschritte/mm, Daten senden
-    let ok = befehl(0xf6) && befehl(0xf3) && befehl(200) && befehl(0xe8) && befehl(3) && befehl(0xf4);
+    let ok =
+        befehl(0xf6) && befehl(0xf3) && befehl(200) && befehl(0xe8) && befehl(3) && befehl(0xf4);
     let abs = vmmouse_an();
     ABSOLUT.store(abs, Ordering::Relaxed);
     if abs {
@@ -327,7 +344,15 @@ pub fn byte(b: u8) {
             return; // Position kommt aus der vmmouse-Schnittstelle
         }
         // Beschleunigung: langsame Bewegungen fein, schnelle weit
-        let beschl = |d: i32| if d.abs() > 12 { d * 3 } else if d.abs() > 4 { d * 2 } else { d };
+        let beschl = |d: i32| {
+            if d.abs() > 12 {
+                d * 3
+            } else if d.abs() > 4 {
+                d * 2
+            } else {
+                d
+            }
+        };
         let dx = beschl(p[1] as i32 - (((f as i32) << 4) & 0x100));
         let dy = beschl(p[2] as i32 - (((f as i32) << 3) & 0x100));
         let x = (X.load(Ordering::Relaxed) + dx).clamp(0, MAX_X.load(Ordering::Relaxed));
@@ -342,7 +367,12 @@ pub fn byte(b: u8) {
 
 /// (x, y, linke Taste gedrückt, Ereigniszähler)
 pub fn zustand() -> (i32, i32, bool, usize) {
-    (X.load(Ordering::Relaxed), Y.load(Ordering::Relaxed), TASTEN.load(Ordering::Relaxed) & 1 != 0, EREIGNIS.load(Ordering::Relaxed))
+    (
+        X.load(Ordering::Relaxed),
+        Y.load(Ordering::Relaxed),
+        TASTEN.load(Ordering::Relaxed) & 1 != 0,
+        EREIGNIS.load(Ordering::Relaxed),
+    )
 }
 
 /// Mausrad-Schritte seit dem letzten Aufruf (positiv = nach unten)

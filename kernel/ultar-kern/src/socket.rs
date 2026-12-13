@@ -148,7 +148,10 @@ impl Sock {
 
     /// What this socket may reach: its namespace, and the barrier of its creator or of `caller`.
     fn view(&self, caller: NetView) -> NetView {
-        NetView { ns: self.ns, guard: self.guard || caller.guard }
+        NetView {
+            ns: self.ns,
+            guard: self.guard || caller.guard,
+        }
     }
 
     /// Whether a frame received in namespace `frame` from `src` may reach this socket: a socket sees the
@@ -162,7 +165,9 @@ impl Sock {
     /// owner's group gets no memory – the segment is dropped (not acknowledged, the peer repeats it).
     fn take(&mut self, data: &[u8]) -> bool {
         let rx = &mut self.rx;
-        let ok = crate::heap::scope(self.owner, || crate::heap::fallible(|| rx.try_reserve(data.len())).is_ok());
+        let ok = crate::heap::scope(self.owner, || {
+            crate::heap::fallible(|| rx.try_reserve(data.len())).is_ok()
+        });
         if ok {
             rx.extend(data.iter().copied());
         }
@@ -194,7 +199,10 @@ impl Sock {
         let behind = self.rcv_nxt.wrapping_sub(seq);
         if behind < 0x8000_0000 {
             let skip = behind as usize;
-            if skip < data.len() && self.rx.len() + data.len() - skip <= TCP_RX && self.take(&data[skip..]) {
+            if skip < data.len()
+                && self.rx.len() + data.len() - skip <= TCP_RX
+                && self.take(&data[skip..])
+            {
                 self.rcv_nxt = self.rcv_nxt.wrapping_add((data.len() - skip) as u32);
                 self.drain_ooo();
             }
@@ -203,7 +211,11 @@ impl Sock {
         let ahead = seq.wrapping_sub(self.rcv_nxt) as usize;
         let room = TCP_RX.saturating_sub(self.rx.len());
         let kept: usize = self.ooo.iter().map(|o| o.1.len()).sum();
-        if ahead + data.len() > room || kept + data.len() > room || self.ooo.len() >= MAX_OOO || self.ooo.iter().any(|o| o.0 == seq) {
+        if ahead + data.len() > room
+            || kept + data.len() > room
+            || self.ooo.len() >= MAX_OOO
+            || self.ooo.iter().any(|o| o.0 == seq)
+        {
             return;
         }
         let ooo = &mut self.ooo;
@@ -221,8 +233,15 @@ impl Sock {
         loop {
             let nxt = self.rcv_nxt;
             // keep only segments that end after rcv_nxt
-            self.ooo.retain(|o| (o.0.wrapping_add(o.1.len() as u32).wrapping_sub(nxt) as i32) > 0);
-            let Some(i) = self.ooo.iter().position(|o| nxt.wrapping_sub(o.0) < 0x8000_0000) else { return };
+            self.ooo
+                .retain(|o| (o.0.wrapping_add(o.1.len() as u32).wrapping_sub(nxt) as i32) > 0);
+            let Some(i) = self
+                .ooo
+                .iter()
+                .position(|o| nxt.wrapping_sub(o.0) < 0x8000_0000)
+            else {
+                return;
+            };
             let (start, d) = self.ooo.swap_remove(i);
             let skip = nxt.wrapping_sub(start) as usize;
             if self.rx.len() + d.len() - skip > TCP_RX || !self.take(&d[skip..]) {
@@ -269,7 +288,11 @@ fn cookie(src: [u8; 4], sp: u16, dp: u16, fenster: u64) -> u32 {
         COOKIE_GEHEIM.store(g, Ordering::Relaxed);
     }
     // splitmix64 über Geheimnis, Adressen, Ports und Zeitfenster (64 s)
-    let mut x = g ^ (u32::from_be_bytes(src) as u64) << 32 ^ (sp as u64) << 16 ^ dp as u64 ^ fenster.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut x = g
+        ^ (u32::from_be_bytes(src) as u64) << 32
+        ^ (sp as u64) << 16
+        ^ dp as u64
+        ^ fenster.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     for _ in 0..2 {
         x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -306,7 +329,14 @@ pub fn create(udp: bool) -> Option<usize> {
     let branch = crate::groups::branch_of(sock.owner);
     let limited = branch == crate::groups::APPS || branch == crate::groups::CELLS;
     let unit = crate::groups::top_of(sock.owner);
-    if ss.len() >= MAX_SOCKS || limited && ss.values().filter(|s| crate::groups::top_of(s.owner) == unit).count() >= MAX_SOCKS_GROUP {
+    if ss.len() >= MAX_SOCKS
+        || limited
+            && ss
+                .values()
+                .filter(|s| crate::groups::top_of(s.owner) == unit)
+                .count()
+                >= MAX_SOCKS_GROUP
+    {
         return None;
     }
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
@@ -362,10 +392,19 @@ pub fn device() -> Device {
     match c {
         Some(c) => Device {
             ip: c.ip,
-            broadcast: [c.ip[0] | !c.mask[0], c.ip[1] | !c.mask[1], c.ip[2] | !c.mask[2], c.ip[3] | !c.mask[3]],
+            broadcast: [
+                c.ip[0] | !c.mask[0],
+                c.ip[1] | !c.mask[1],
+                c.ip[2] | !c.mask[2],
+                c.ip[3] | !c.mask[3],
+            ],
             dns: [c.dns, c.dns2],
         },
-        None => Device { ip: [0; 4], broadcast: [255; 4], dns: [[0; 4]; 2] },
+        None => Device {
+            ip: [0; 4],
+            broadcast: [255; 4],
+            dns: [[0; 4]; 2],
+        },
     }
 }
 
@@ -390,7 +429,10 @@ fn send_ip(ns: u64, dst: [u8; 4], proto: u8, payload: &[u8]) {
 /// [`send_ip`] with the sender address given (a connection keeps the one it started with).
 fn send_ip_from(ns: u64, src: [u8; 4], dst: [u8; 4], proto: u8, payload: &[u8]) {
     if (proto == 17 || proto == 6) && payload.len() >= 4 {
-        let (sp, dp) = (u16::from_be_bytes([payload[0], payload[1]]), u16::from_be_bytes([payload[2], payload[3]]));
+        let (sp, dp) = (
+            u16::from_be_bytes([payload[0], payload[1]]),
+            u16::from_be_bytes([payload[2], payload[3]]),
+        );
         if !crate::verbund::erlaubt(proto, sp, dp) {
             return; // Verbund AUS: nichts verlässt das Gerät
         }
@@ -423,7 +465,8 @@ fn flush_queue() {
     let mut full: Vec<usize> = Vec::new();
     for (t, dst, pkt, ns) in q {
         if is_local(ns, dst) {
-            LOOP.lock().push_back((ns, eth([0; 6], [0; 6], 0x0800, &pkt)));
+            LOOP.lock()
+                .push_back((ns, eth([0; 6], [0; 6], 0x0800, &pkt)));
             continue;
         }
         if ns != netns::HOST && crate::route::own(dst) {
@@ -433,12 +476,25 @@ fn flush_queue() {
         // reaches the destination; the limited broadcast leaves through the default interface
         let src = [pkt[12], pkt[13], pkt[14], pkt[15]];
         let limited = dst == [255; 4];
-        let way = if limited { CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }) } else { crate::route::lookup_from(src, dst) };
+        let way = if limited {
+            CONFIG.lock().map(|cfg| crate::route::Hop {
+                nic: net::active_nic(),
+                cfg,
+                via: dst,
+            })
+        } else {
+            crate::route::lookup_from(src, dst)
+        };
         let Some(way) = way else { continue };
         let (cfg, nic) = (way.cfg, way.nic);
         let Some(my) = mac_of(nic) else { continue };
         // Rundruf (255.255.255.255 oder Netz-Broadcast): an alle, ohne ARP
-        let bc = [cfg.ip[0] | !cfg.mask[0], cfg.ip[1] | !cfg.mask[1], cfg.ip[2] | !cfg.mask[2], cfg.ip[3] | !cfg.mask[3]];
+        let bc = [
+            cfg.ip[0] | !cfg.mask[0],
+            cfg.ip[1] | !cfg.mask[1],
+            cfg.ip[2] | !cfg.mask[2],
+            cfg.ip[3] | !cfg.mask[3],
+        ];
         if limited || dst == bc {
             raw_send(nic, &eth([0xff; 6], my, 0x0800, &pkt));
             continue;
@@ -447,7 +503,8 @@ fn flush_queue() {
         let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
         match m {
             Some(m) => {
-                let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, &pkt)) && crate::net::tx_full(nic);
+                let wait = full.contains(&nic)
+                    || !raw_send(nic, &eth(m, my, 0x0800, &pkt)) && crate::net::tx_full(nic);
                 if wait {
                     if !full.contains(&nic) {
                         full.push(nic);
@@ -513,7 +570,11 @@ fn tcp_out(s: &Sock, seq: u32, flags: u8, data: &[u8]) {
     let syn = flags & SYN != 0;
     if syn {
         // MSS 1460; window scale in our SYN always, in a SYN-ACK only when the peer's SYN offered it
-        let offer = if flags & ACK == 0 { Some(RCV_SHIFT) } else { (s.scale != Scale::default()).then_some(s.scale.rcv) };
+        let offer = if flags & ACK == 0 {
+            Some(RCV_SHIFT)
+        } else {
+            (s.scale != Scale::default()).then_some(s.scale.rcv)
+        };
         let (o, n) = tcpwin::syn_options(offer);
         t.extend_from_slice(&o[..n]);
     }
@@ -571,7 +632,10 @@ fn poll_network() {
                 match d.recv(&mut buf) {
                     Some(n) => {
                         crate::net::count_rx(nic, n);
-                        frames.push((netns::HOST | (nic as u64 + 1) << NIC_SHIFT, buf[..n].to_vec()))
+                        frames.push((
+                            netns::HOST | (nic as u64 + 1) << NIC_SHIFT,
+                            buf[..n].to_vec(),
+                        ))
                     }
                     None => break,
                 }
@@ -582,7 +646,10 @@ fn poll_network() {
     let had = !frames.is_empty();
     for (tagged, f) in frames {
         // the DHCP client and other kernel listeners see only the host's frames
-        let (ns, nic) = (tagged & ((1 << NIC_SHIFT) - 1), ((tagged >> NIC_SHIFT) as usize).checked_sub(1));
+        let (ns, nic) = (
+            tagged & ((1 << NIC_SHIFT) - 1),
+            ((tagged >> NIC_SHIFT) as usize).checked_sub(1),
+        );
         match nic {
             Some(nic) if crate::net::input(nic, &f) => {}
             _ => handle_on(ns, nic, &f),
@@ -638,7 +705,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     let body = &ip[ihl..tot];
     match ip[9] {
         // an echo request with at least its 8-byte header (type, code, checksum, id, sequence)
-        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) => {
+        1 if body.len() >= 8
+            && body[0] == 8
+            && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) =>
+        {
             // Echo-Antwort
             let mut r = body.to_vec();
             r[0] = 0;
@@ -647,10 +717,22 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             let c = csum(&r);
             r[2..4].copy_from_slice(&c.to_be_bytes());
             // the answer carries the address that was asked
-            send_ip_from(ns, if crate::route::own(dst) || dst[0] == 127 { dst } else { src_for(src) }, src, 1, &r);
+            send_ip_from(
+                ns,
+                if crate::route::own(dst) || dst[0] == 127 {
+                    dst
+                } else {
+                    src_for(src)
+                },
+                src,
+                1,
+                &r,
+            );
         }
         // an echo reply: only to the ping sockets that sent the request (`socket/icmp.rs`)
-        1 if body.len() >= 8 && body[0] == 0 && body[1] == 0 => icmp::reply_in(ns, src, &ip[..tot], body),
+        1 if body.len() >= 8 && body[0] == 0 && body[1] == 0 => {
+            icmp::reply_in(ns, src, &ip[..tot], body)
+        }
         17 if body.len() >= 8 => {
             let sp = u16::from_be_bytes([body[0], body[1]]);
             let dp = u16::from_be_bytes([body[2], body[3]]);
@@ -660,11 +742,24 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             }
             let mut ss = SOCKS.lock();
             // a socket of the frame's own namespace first, then one that went out through the barrier
-            let target = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src))).map(|(k, _)| *k);
+            let target = ss
+                .iter()
+                .find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns)
+                .or_else(|| {
+                    ss.iter()
+                        .find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src))
+                })
+                .map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rip == src && s.rport == sp);
-                let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
-                if (!antwort && s.ns != ns) || !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
+                let ziel = if antwort {
+                    Ziel::Antwort
+                } else {
+                    Ziel::Dienst { nutzer: s.uid }
+                };
+                if (!antwort && s.ns != ns)
+                    || !crate::firewall::eingehend_erlaubt(17, src, dp, ziel)
+                {
                     return; // Brandmauer: niemand hat diesen Port (für diesen Benutzer) geöffnet
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
@@ -672,13 +767,14 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
                 if s.dgrams.len() < 256 && waiting + (len - 8) <= MAX_RX {
                     let owner = s.owner;
                     let dgrams = &mut s.dgrams;
-                    let stored = crate::heap::scope(owner, || match crate::mem::try_copy(&body[8..len]) {
-                        Some(d) if crate::heap::fallible(|| dgrams.try_reserve(1)).is_ok() => {
-                            dgrams.push_back((src, sp, d));
-                            true
-                        }
-                        _ => false,
-                    });
+                    let stored =
+                        crate::heap::scope(owner, || match crate::mem::try_copy(&body[8..len]) {
+                            Some(d) if crate::heap::fallible(|| dgrams.try_reserve(1)).is_ok() => {
+                                dgrams.push_back((src, sp, d));
+                                true
+                            }
+                            _ => false,
+                        });
                     if stored {
                         key(id).changed(crate::kernspeed::Src::Udp);
                     }
@@ -689,7 +785,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
             }
         }
         6 if body.len() >= 20 => {
-            let (sp, dp) = (u16::from_be_bytes([body[0], body[1]]), u16::from_be_bytes([body[2], body[3]]));
+            let (sp, dp) = (
+                u16::from_be_bytes([body[0], body[1]]),
+                u16::from_be_bytes([body[2], body[3]]),
+            );
             if crate::verbund::erlaubt(6, sp, dp) {
                 tcp_in(ns, src, dst, body)
             }
@@ -700,12 +799,16 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
 
 /// The socket listening on TCP port `dp` in namespace `ns` and its creator's user id.
 fn listener(ss: &BTreeMap<usize, Sock>, ns: u64, dp: u16) -> Option<(usize, u32)> {
-    ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns).map(|(k, s)| (*k, s.uid))
+    ss.iter()
+        .find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns)
+        .map(|(k, s)| (*k, s.uid))
 }
 
 fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     // a segment shorter than its header, or whose data offset points into the header, is dropped
-    let Some(h) = crate::le::arr::<20>(seg, 0) else { return };
+    let Some(h) = crate::le::arr::<20>(seg, 0) else {
+        return;
+    };
     let off = ((h[12] >> 4) as usize * 4).min(seg.len());
     if off < 20 {
         return;
@@ -721,16 +824,34 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     let mut ss = SOCKS.lock();
     // (each change below is reported at the socket it changed, under `SOCKS`: a waiter that looks
     // at the socket after reading its key sees the change or the moved key)
-    let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
+    let id = ss
+        .iter()
+        .find(|(_, s)| {
+            !s.udp
+                && s.lport == dp
+                && s.rport == sp
+                && s.rip == src
+                && s.st != Tcp::Listen
+                && s.sees(ns, src)
+        })
+        .map(|(k, _)| *k);
     let Some(id) = id else {
         // neue Verbindung an einem lauschenden Socket?
         if fl & SYN != 0 && fl & ACK == 0 {
             let lauscher = listener(&ss, ns, dp);
-            if !crate::firewall::eingehend_erlaubt(6, src, dp, lauscher.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
+            if !crate::firewall::eingehend_erlaubt(
+                6,
+                src,
+                dp,
+                lauscher.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }),
+            ) {
                 return; // Brandmauer: still verwerfen – von außen sieht der Port „gefiltert“ aus
             }
             if let Some((lid, _)) = lauscher {
-                let halboffen = ss.values().filter(|s| s.parent == Some(lid) && s.st == Tcp::SynRcvd).count();
+                let halboffen = ss
+                    .values()
+                    .filter(|s| s.parent == Some(lid) && s.st == Tcp::SynRcvd)
+                    .count();
                 if halboffen >= MAX_HALBOFFEN || ss.len() >= MAX_SOCKS {
                     // SYN-Flut: zustandslos mit Cookie antworten
                     let mut t = Sock::new(false);
@@ -770,11 +891,25 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
             }
         }
         // ACK auf eine Cookie-Antwort: Verbindung jetzt anlegen
-        if fl & ACK != 0 && fl & (SYN | RST) == 0 && crate::firewall::eingehend_erlaubt(6, src, dp, listener(&ss, ns, dp).map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
+        if fl & ACK != 0
+            && fl & (SYN | RST) == 0
+            && crate::firewall::eingehend_erlaubt(
+                6,
+                src,
+                dp,
+                listener(&ss, ns, dp)
+                    .map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }),
+            )
+        {
             let f = cookie_fenster();
-            let gueltig = [f, f.wrapping_sub(1)].iter().any(|&w| ack.wrapping_sub(1) == cookie(src, sp, dp, w));
+            let gueltig = [f, f.wrapping_sub(1)]
+                .iter()
+                .any(|&w| ack.wrapping_sub(1) == cookie(src, sp, dp, w));
             if gueltig && ss.len() < MAX_SOCKS {
-                if let Some((&lid, _)) = ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns) {
+                if let Some((&lid, _)) = ss
+                    .iter()
+                    .find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns)
+                {
                     if ss[&lid].backlog.len() < 64 {
                         let nid = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
                         let mut c = Sock::new(false);
@@ -789,7 +924,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                         c.parent = Some(lid);
                         c.last_tx = crate::arch::uptime_ms();
                         c.peer_win = win as u32; // the cookie answer offered no scaling
-                        // the connection belongs to whoever listens
+                                                 // the connection belongs to whoever listens
                         c.owner = ss[&lid].owner;
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
@@ -826,11 +961,19 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
     if fl & RST != 0 {
         // nur echte RST annehmen (passende Folgenummer bzw. Bestätigung) – gegen blind eingeschleuste Abbrüche
-        let echt = if s.st == Tcp::SynSent { fl & ACK != 0 && ack == s.snd_nxt } else { seq == s.rcv_nxt };
+        let echt = if s.st == Tcp::SynSent {
+            fl & ACK != 0 && ack == s.snd_nxt
+        } else {
+            seq == s.rcv_nxt
+        };
         if !echt {
             return;
         }
-        s.err = if s.st == Tcp::SynSent { -ECONNREFUSED } else { -ECONNRESET };
+        s.err = if s.st == Tcp::SynSent {
+            -ECONNREFUSED
+        } else {
+            -ECONNRESET
+        };
         s.st = Tcp::Closed;
         s.fin_rcvd = true;
         key(id).changed(crate::kernspeed::Src::Tcp);
@@ -951,7 +1094,12 @@ impl Sock {
                 self.st = Tcp::Closed;
             }
             self.cong.acked(acked, ack)
-        } else if acked == 0 && pure && !self.unacked.is_empty() && self.peer_win == old_win && old_win != 0 {
+        } else if acked == 0
+            && pure
+            && !self.unacked.is_empty()
+            && self.peer_win == old_win
+            && old_win != 0
+        {
             self.cong.duplicate(self.unacked.len() as u32, self.snd_nxt)
         } else {
             Act::Nothing
@@ -969,7 +1117,9 @@ impl Sock {
 
     /// `ack` reaches the timed segment: one measurement of the round-trip time (RFC 6298 §2).
     fn sample_rtt(&mut self, ack: u32) {
-        let Some((end, sent)) = self.timed else { return };
+        let Some((end, sent)) = self.timed else {
+            return;
+        };
         if (ack.wrapping_sub(end) as i32) < 0 {
             return;
         }
@@ -1016,8 +1166,16 @@ fn retransmit() {
         if s.udp || matches!(s.st, Tcp::Closed | Tcp::Listen) {
             continue;
         }
-        let pending = s.st == Tcp::SynSent || s.st == Tcp::SynRcvd || !s.unacked.is_empty() || (s.fin_sent && s.snd_una != s.snd_nxt);
-        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX.max(RTO_MIN << s.tries.min(5))) {
+        let pending = s.st == Tcp::SynSent
+            || s.st == Tcp::SynRcvd
+            || !s.unacked.is_empty()
+            || (s.fin_sent && s.snd_una != s.snd_nxt);
+        if !pending
+            || now
+                < s.last_tx
+                    + (s.rto() << s.tries.min(5))
+                        .min(RTO_BACKOFF_MAX.max(RTO_MIN << s.tries.min(5)))
+        {
             continue;
         }
         s.timed = None;
@@ -1080,12 +1238,24 @@ pub fn make_addr(ip: [u8; 4], port: u16) -> Vec<u8> {
 pub fn bind(id: usize, ip: [u8; 4], port: u16) -> i64 {
     let caller = NetView::current();
     let mut ss = SOCKS.lock();
-    let Some((udp, icmp, ns, view)) = ss.get(&id).map(|s| (s.udp, s.icmp, s.ns, s.view(caller))) else { return -9 };
+    let Some((udp, icmp, ns, view)) = ss.get(&id).map(|s| (s.udp, s.icmp, s.ns, s.view(caller)))
+    else {
+        return -9;
+    };
     if let Err(e) = view.may_bind(ip, port) {
         return e;
     }
     // ports are taken per namespace
-    if port != 0 && ss.iter().any(|(k, s)| *k != id && s.udp == udp && s.icmp == icmp && s.lport == port && s.parent.is_none() && s.ns == ns) {
+    if port != 0
+        && ss.iter().any(|(k, s)| {
+            *k != id
+                && s.udp == udp
+                && s.icmp == icmp
+                && s.lport == port
+                && s.parent.is_none()
+                && s.ns == ns
+        })
+    {
         return -EADDRINUSE;
     }
     let Some(s) = ss.get_mut(&id) else { return -9 };
@@ -1114,10 +1284,14 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     let caller = NetView::current();
     let dev = device();
     let mut ss = SOCKS.lock();
-    let Some(s) = ss.get_mut(&id) else { return Err(-9) };
+    let Some(s) = ss.get_mut(&id) else {
+        return Err(-9);
+    };
     s.view(caller).may_reach(ip, port, &dev)?;
     give_port(&mut ss, id);
-    let Some(s) = ss.get_mut(&id) else { return Err(-9) };
+    let Some(s) = ss.get_mut(&id) else {
+        return Err(-9);
+    };
     if s.udp {
         s.rip = ip;
         s.rport = port;
@@ -1164,7 +1338,13 @@ pub fn accept(id: usize) -> Option<usize> {
 /// Build the UDP datagram `s` sends to `to` (or its connected peer) and remember the peer, whose
 /// answers may come in. Returns the destination and the datagram, or the negative error number.
 /// `view`/`dev`: what the sender may reach (checked before anything is sent or remembered).
-fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<([u8; 4], u16)>, view: NetView, dev: &Device) -> Result<([u8; 4], Vec<u8>), i64> {
+fn udp_datagram(
+    s: &mut Sock,
+    data: &[u8],
+    to: Option<([u8; 4], u16)>,
+    view: NetView,
+    dev: &Device,
+) -> Result<([u8; 4], Vec<u8>), i64> {
     let (ip, port) = to.unwrap_or((s.rip, s.rport));
     if port == 0 {
         return Err(-89); // EDESTADDRREQ
@@ -1236,7 +1416,10 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
     // in segments of the size the peer accepts (`smss`)
     let smss = s.smss as usize;
     if s.timed.is_none() {
-        s.timed = Some((s.snd_nxt.wrapping_add(n.min(smss) as u32), crate::arch::uptime_ms()));
+        s.timed = Some((
+            s.snd_nxt.wrapping_add(n.min(smss) as u32),
+            crate::arch::uptime_ms(),
+        ));
     }
     for part in data[..n].chunks(smss) {
         let seq = s.snd_nxt;
@@ -1276,9 +1459,15 @@ pub enum Recv {
 pub fn recv(id: usize, max: usize, peek: bool) -> Recv {
     poll();
     let mut ss = SOCKS.lock();
-    let Some(s) = ss.get_mut(&id) else { return Recv::Err(-9) };
+    let Some(s) = ss.get_mut(&id) else {
+        return Recv::Err(-9);
+    };
     if s.udp {
-        return match if peek { s.dgrams.front().cloned() } else { s.dgrams.pop_front() } {
+        return match if peek {
+            s.dgrams.front().cloned()
+        } else {
+            s.dgrams.pop_front()
+        } {
             Some((ip, port, mut d)) => {
                 d.truncate(max);
                 Recv::Data(d, Some((ip, port)))
@@ -1288,7 +1477,9 @@ pub fn recv(id: usize, max: usize, peek: bool) -> Recv {
     }
     if !s.rx.is_empty() {
         let n = max.min(s.rx.len());
-        let Some(mut d) = crate::mem::try_with_capacity::<u8>(n) else { return Recv::Err(-12) };
+        let Some(mut d) = crate::mem::try_with_capacity::<u8>(n) else {
+            return Recv::Err(-12);
+        };
         if peek {
             d.extend(s.rx.iter().take(n).copied());
         } else {
@@ -1297,7 +1488,10 @@ pub fn recv(id: usize, max: usize, peek: bool) -> Recv {
             // the window had shrunk below a quarter and opened again: tell the peer now, not at its
             // next window probe
             let quarter = s.seen_window(TCP_RX) / 4;
-            if before < quarter && s.seen_window(s.rcv_free()) >= quarter && matches!(s.st, Tcp::Established | Tcp::FinWait) {
+            if before < quarter
+                && s.seen_window(s.rcv_free()) >= quarter
+                && matches!(s.st, Tcp::Established | Tcp::FinWait)
+            {
                 tcp_out(s, s.snd_nxt, ACK, &[]);
             }
         }
@@ -1322,7 +1516,11 @@ pub fn shutdown_write(id: usize) {
             s.fin_sent = true;
             let seq = s.snd_nxt;
             s.snd_nxt = s.snd_nxt.wrapping_add(1);
-            s.st = if s.st == Tcp::CloseWait { Tcp::LastAck } else { Tcp::FinWait };
+            s.st = if s.st == Tcp::CloseWait {
+                Tcp::LastAck
+            } else {
+                Tcp::FinWait
+            };
             s.last_tx = crate::arch::uptime_ms();
             tcp_out(s, seq, FIN | ACK, &[]);
         }
@@ -1349,12 +1547,15 @@ pub fn close(id: usize) {
 /// Lesebereit (Daten, Verbindung zum Annehmen, Ende), schreibbereit
 pub fn readiness(id: usize) -> (bool, bool) {
     let ss = SOCKS.lock();
-    let Some(s) = ss.get(&id) else { return (true, true) };
+    let Some(s) = ss.get(&id) else {
+        return (true, true);
+    };
     if s.udp {
         return (!s.dgrams.is_empty(), true);
     }
     let r = !s.rx.is_empty() || !s.backlog.is_empty() || s.fin_rcvd || s.st == Tcp::Closed;
-    let w = matches!(s.st, Tcp::Established | Tcp::CloseWait) && s.unacked.len() < 65536 || s.st == Tcp::Closed;
+    let w = matches!(s.st, Tcp::Established | Tcp::CloseWait) && s.unacked.len() < 65536
+        || s.st == Tcp::Closed;
     (r, w)
 }
 
@@ -1365,7 +1566,9 @@ pub fn readiness(id: usize) -> (bool, bool) {
 /// connection.
 pub fn error_hangup(id: usize) -> (bool, bool) {
     let ss = SOCKS.lock();
-    let Some(s) = ss.get(&id) else { return (false, false) };
+    let Some(s) = ss.get(&id) else {
+        return (false, false);
+    };
     (s.err != 0, !s.udp && s.st == Tcp::Closed && s.rport != 0)
 }
 
@@ -1387,7 +1590,11 @@ pub fn is_nonblock(id: usize) -> bool {
 }
 
 pub fn pending_error(id: usize) -> i64 {
-    SOCKS.lock().get_mut(&id).map(|s| core::mem::replace(&mut s.err, 0)).unwrap_or(0)
+    SOCKS
+        .lock()
+        .get_mut(&id)
+        .map(|s| core::mem::replace(&mut s.err, 0))
+        .unwrap_or(0)
 }
 
 /// Anzeige für `netz`: offene Verbindungen
@@ -1403,7 +1610,17 @@ pub fn list() -> Vec<alloc::string::String> {
                     (Icmp::No, false) => "tcp",
                     _ => "icmp",
                 },
-                s.lip[0], s.lip[1], s.lip[2], s.lip[3], s.lport, s.rip[0], s.rip[1], s.rip[2], s.rip[3], s.rport, s.st
+                s.lip[0],
+                s.lip[1],
+                s.lip[2],
+                s.lip[3],
+                s.lport,
+                s.rip[0],
+                s.rip[1],
+                s.rip[2],
+                s.rip[3],
+                s.rport,
+                s.st
             )
         })
         .collect()
@@ -1426,7 +1643,10 @@ static PACED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 pub fn bump_paced(last: &AtomicU64, ms: u64, key: crate::waitkey::Key, src: crate::kernspeed::Src) {
     let now = crate::arch::uptime_ms();
     let was = last.load(Ordering::Relaxed);
-    let pass = now.saturating_sub(was) >= ms && last.compare_exchange(was, now, Ordering::Relaxed, Ordering::Relaxed).is_ok();
+    let pass = now.saturating_sub(was) >= ms
+        && last
+            .compare_exchange(was, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok();
     PACED[!pass as usize].fetch_add(1, Ordering::Relaxed);
     if pass {
         key.changed(src);
@@ -1435,7 +1655,10 @@ pub fn bump_paced(last: &AtomicU64, ms: u64, key: crate::waitkey::Key, src: crat
 
 /// Stream events passed on and held back since the start (`/proc/ultar/zeitplan`).
 pub fn paced() -> (u64, u64) {
-    (PACED[0].load(Ordering::Relaxed), PACED[1].load(Ordering::Relaxed))
+    (
+        PACED[0].load(Ordering::Relaxed),
+        PACED[1].load(Ordering::Relaxed),
+    )
 }
 
 /// How socket `id` stands (`waitkey`): what a wait for it remembers before it looks at the socket.

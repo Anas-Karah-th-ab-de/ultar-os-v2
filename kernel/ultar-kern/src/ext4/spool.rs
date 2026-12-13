@@ -53,8 +53,16 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = match self.entries(&d).ok_or(super::READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1) {
-            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err("ist ein Verzeichnis"),
+        let ino = match self
+            .entries(&d)
+            .ok_or(super::READ_FAILED)?
+            .into_iter()
+            .find(|e| e.0 == name)
+            .map(|e| e.1)
+        {
+            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => {
+                return Err("ist ein Verzeichnis")
+            }
             Some(i) => i,
             None => {
                 self.can_add(dino)?;
@@ -69,7 +77,14 @@ impl Ext4 {
         if le32(&self.get_raw(ino)?, 32) & 0x1000_0000 != 0 {
             return Err(EXT4_INLINE);
         }
-        Ok(Spool { ino, runs: Vec::new(), blocks: 0, kept: 0, old_size: 0, tail: None })
+        Ok(Spool {
+            ino,
+            runs: Vec::new(),
+            blocks: 0,
+            kept: 0,
+            old_size: 0,
+            tail: None,
+        })
     }
 
     /// The runs of the regular file with inode `ino` when it covers exactly its blocks, all of
@@ -83,7 +98,15 @@ impl Ext4 {
         }
         let mut found = Vec::new();
         self.extents(&node.block, &mut found);
-        let leaves: Vec<Extent> = found.iter().map(|e| Extent { file_block: e.0, disk_block: e.1, blocks: e.2, uninit: e.3 }).collect();
+        let leaves: Vec<Extent> = found
+            .iter()
+            .map(|e| Extent {
+                file_block: e.0,
+                disk_block: e.1,
+                blocks: e.2,
+                uninit: e.3,
+            })
+            .collect();
         let plan = append_plan(node.size, self.bs, &leaves).map_err(|_| EXT4_NOT_DENSE)?;
         Ok((node.size, plan))
     }
@@ -101,13 +124,26 @@ impl Ext4 {
             }
             None => Vec::new(),
         };
-        Ok(Grown { spool: Spool { ino, runs: plan.runs, blocks: plan.blocks, kept: plan.blocks, old_size: size, tail: plan.tail_block }, size, tail })
+        Ok(Grown {
+            spool: Spool {
+                ino,
+                runs: plan.runs,
+                blocks: plan.blocks,
+                kept: plan.blocks,
+                old_size: size,
+                tail: plan.tail_block,
+            },
+            size,
+            tail,
+        })
     }
 
     /// Whether the existing file of `sp` is still what [`Ext4::spool_open`] found: no other
     /// writer replaced it since (its kept blocks would belong to someone else then).
     fn unchanged(&self, sp: &Spool) -> bool {
-        let Ok((size, plan)) = self.dense(sp.ino) else { return false };
+        let Ok((size, plan)) = self.dense(sp.ino) else {
+            return false;
+        };
         let mut kept = Vec::new();
         for (start, len) in map_blocks(&sp.runs, 0, sp.kept).unwrap_or_default() {
             push_run(&mut kept, start, len);
@@ -119,7 +155,11 @@ impl Ext4 {
     /// except for the last piece). The first piece of an existing file with a partly filled
     /// last block starts with the bytes of that block.
     pub fn spool_append(&self, sp: &mut Spool, data: &[u8]) -> WResult<()> {
-        let head = if sp.tail.is_some() { data.len().min(self.bs as usize) } else { 0 };
+        let head = if sp.tail.is_some() {
+            data.len().min(self.bs as usize)
+        } else {
+            0
+        };
         if sp.tail.is_some() && !self.unchanged(sp) {
             return Err(EXT4_CHANGED);
         }
@@ -145,7 +185,9 @@ impl Ext4 {
     /// Reads `out.len()` bytes from byte `pos` of the pieces written so far (and of the
     /// existing file below them).
     pub fn spool_read(&self, sp: &Spool, pos: u64, out: &mut [u8]) -> WResult<()> {
-        let Some((first, count, skip)) = span(pos, out.len() as u64, self.bs) else { return Ok(()) };
+        let Some((first, count, skip)) = span(pos, out.len() as u64, self.bs) else {
+            return Ok(());
+        };
         let pieces = map_blocks(&sp.runs, first, count).ok_or(EXT4_READ)?;
         let (mut at, mut skip) = (0usize, skip as usize);
         for (start, len) in pieces {
@@ -162,7 +204,11 @@ impl Ext4 {
                 done += n;
             }
         }
-        if at == out.len() { Ok(()) } else { Err(EXT4_READ) }
+        if at == out.len() {
+            Ok(())
+        } else {
+            Err(EXT4_READ)
+        }
     }
 
     /// Writes the inode of a finished spool: extent tree over all runs, size, block count,
@@ -173,7 +219,11 @@ impl Ext4 {
             return Err(EXT4_CHANGED);
         }
         let mut raw = self.get_raw(sp.ino)?;
-        let old = if sp.kept > 0 { self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default() } else { self.inode_blocks(&raw) };
+        let old = if sp.kept > 0 {
+            self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default()
+        } else {
+            self.inode_blocks(&raw)
+        };
         // the new blocks are taken on the disk now, right before the tree and the inode name them
         self.commit_runs(&new_runs(&sp.runs, sp.kept))?;
         let (root, leaves) = self.extent_tree(sp.ino, &raw, &sp.runs)?;

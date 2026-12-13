@@ -38,7 +38,12 @@ use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering
 /// Name of the firmware variable.
 const NAME: &str = "UltarAbsturz";
 /// Vendor GUID of the record variable (only Ultar uses it).
-const GUID: crate::efi::Guid = crate::efi::Guid(0x5b1f_3a7e, 0x0c42, 0x4d8b, [0xa1, 0x6e, 0x39, 0x52, 0x7d, 0xe0, 0x14, 0xc8]);
+const GUID: crate::efi::Guid = crate::efi::Guid(
+    0x5b1f_3a7e,
+    0x0c42,
+    0x4d8b,
+    [0xa1, 0x6e, 0x39, 0x52, 0x7d, 0xe0, 0x14, 0xc8],
+);
 /// Largest record (bytes): below the variable size every common firmware accepts.
 pub const MAX: usize = 4096;
 /// The record when the firmware refuses [`MAX`] bytes.
@@ -154,7 +159,9 @@ fn andere_anhalten() {
 
 /// Seconds until the restart after a stop.
 pub fn wartezeit() -> u64 {
-    option_env!("ULTAR_PANIK_S").and_then(|s| s.parse().ok()).unwrap_or(10)
+    option_env!("ULTAR_PANIK_S")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10)
 }
 
 /// The end of every kernel stop, after its lines were printed: record, then the restart policy.
@@ -163,7 +170,8 @@ pub fn ende() -> ! {
     // SAFETY: only the owning core gets here (`eintritt` parked every other one), once; the stack
     // it leaves is never used again.
     unsafe {
-        let top = (core::ptr::addr_of!(STAPEL) as u64 + core::mem::size_of::<Stapel>() as u64) & !15;
+        let top =
+            (core::ptr::addr_of!(STAPEL) as u64 + core::mem::size_of::<Stapel>() as u64) & !15;
         core::arch::asm!("mov rsp, {top}", "call {f}", "ud2", top = in(reg) top, f = sym ende_fest, options(noreturn))
     }
 }
@@ -172,7 +180,14 @@ extern "C" fn ende_fest() -> ! {
     let andere = ANDERE.load(SeqCst);
     if andere > 0 {
         let p = PARKED.load(SeqCst).min(andere);
-        kprintln!("[panik] {p} von {andere} weiteren Kernen angehalten, Zeitgeber {}", if STILL.load(SeqCst) { "still" } else { "LAUFEN WEITER" });
+        kprintln!(
+            "[panik] {p} von {andere} weiteren Kernen angehalten, Zeitgeber {}",
+            if STILL.load(SeqCst) {
+                "still"
+            } else {
+                "LAUFEN WEITER"
+            }
+        );
     }
     let folge = folge();
     sichern(folge);
@@ -212,9 +227,14 @@ fn folge() -> u32 {
 fn kopf(rec: &[u8]) -> Option<(u64, u32)> {
     let kopf = &rec[..rec.len().min(512)];
     // the header is ASCII; the log after it may be cut inside a character
-    let text = core::str::from_utf8(kopf).unwrap_or_else(|e| core::str::from_utf8(&kopf[..e.valid_up_to()]).unwrap_or(""));
+    let text = core::str::from_utf8(kopf)
+        .unwrap_or_else(|e| core::str::from_utf8(&kopf[..e.valid_up_to()]).unwrap_or(""));
     let text = text.strip_prefix(KOPF)?;
-    let wert = |k: &str| text.lines().take(10).find_map(|l| l.strip_prefix(k)?.trim().parse::<u64>().ok());
+    let wert = |k: &str| {
+        text.lines()
+            .take(10)
+            .find_map(|l| l.strip_prefix(k)?.trim().parse::<u64>().ok())
+    };
     Some((wert("zeit ")?, wert("folge ")?.min(1000) as u32))
 }
 
@@ -237,7 +257,10 @@ impl Write for Puffer<'_> {
 fn bauen(folge: u32) -> usize {
     // SAFETY: only the owning core builds the record, once.
     let buf: &mut [u8; MAX] = unsafe { &mut *core::ptr::addr_of_mut!(NEU) };
-    let mut p = Puffer { b: &mut buf[..], n: 0 };
+    let mut p = Puffer {
+        b: &mut buf[..],
+        n: 0,
+    };
     let slot = crate::bootslot::slot().map_or("-", |s| s.letter());
     let _ = write!(
         p,
@@ -252,12 +275,20 @@ fn bauen(folge: u32) -> usize {
     // the stop's own lines take what is left after half the context; the context before them the rest
     let mark = MARK.load(SeqCst);
     let rest = MAX - n;
-    let stopp = (crate::klog::stand().saturating_sub(mark) as usize).min(rest - (KONTEXT / 2).min(rest));
+    let stopp =
+        (crate::klog::stand().saturating_sub(mark) as usize).min(rest - (KONTEXT / 2).min(rest));
     let kontext = (rest - stopp).min(KONTEXT);
     let mut k = [0u8; KONTEXT];
     let kn = crate::klog::auszug(mark.saturating_sub(kontext as u64), mark, &mut k[..kontext]);
     // the context from the start of a line (when the ring held all of it, its first line is cut)
-    let anfang = if kn == kontext { k[..kn].iter().position(|&b| b == b'\n').map_or(kn, |i| i + 1) } else { 0 };
+    let anfang = if kn == kontext {
+        k[..kn]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(kn, |i| i + 1)
+    } else {
+        0
+    };
     buf[n..n + kn - anfang].copy_from_slice(&k[anfang..kn]);
     n += kn - anfang;
     n += crate::klog::auszug(mark, mark + stopp as u64, &mut buf[n..n + stopp]);
@@ -267,11 +298,15 @@ fn bauen(folge: u32) -> usize {
 /// Keeps this stop's record in the firmware variable (see the module text for when it does not).
 fn sichern(folge: u32) {
     if crate::paging::kernel_pml4() == 0 {
-        kprintln!("[panik] Absturzprotokoll nicht gesichert (Stopp vor dem Einrichten der Seitentabelle)");
+        kprintln!(
+            "[panik] Absturzprotokoll nicht gesichert (Stopp vor dem Einrichten der Seitentabelle)"
+        );
         return;
     }
     if im_aufruf() {
-        kprintln!("[panik] Absturzprotokoll nicht gesichert (ein Firmware-Aufruf wurde unterbrochen)");
+        kprintln!(
+            "[panik] Absturzprotokoll nicht gesichert (ein Firmware-Aufruf wurde unterbrochen)"
+        );
         return;
     }
     let n = bauen(folge);
@@ -279,7 +314,12 @@ fn sichern(folge: u32) {
     let rec: &[u8] = unsafe { &(&*core::ptr::addr_of!(NEU))[..n] };
     // SAFETY: the runtime call through `laufzeit` (kernel page table, interrupts off), with a valid
     // name, GUID and buffer; the other cores are halted, no other runtime call is under way.
-    let ok = unsafe { laufzeit(|rt| crate::efi::set_variable(rt, NAME, &GUID, rec) || crate::efi::set_variable(rt, NAME, &GUID, &rec[..n.min(KLEIN)])) };
+    let ok = unsafe {
+        laufzeit(|rt| {
+            crate::efi::set_variable(rt, NAME, &GUID, rec)
+                || crate::efi::set_variable(rt, NAME, &GUID, &rec[..n.min(KLEIN)])
+        })
+    };
     match ok {
         Some(true) => kprintln!("[panik] Absturzprotokoll gesichert ({n} Bytes, Firmware-Variable {NAME}, Folge {folge})"),
         _ => kprintln!("[panik] Absturzprotokoll NICHT gesichert (die Firmware nahm die Variable {NAME} nicht)"),
@@ -324,7 +364,10 @@ pub fn text() -> alloc::string::String {
     }
     // SAFETY: written only in the firmware phase.
     let alt = unsafe { &(&*core::ptr::addr_of!(ALT))[..n] };
-    let mut s: alloc::string::String = alloc::string::String::from_utf8_lossy(alt).chars().map(|c| if c == '\n' || !c.is_control() { c } else { '?' }).collect();
+    let mut s: alloc::string::String = alloc::string::String::from_utf8_lossy(alt)
+        .chars()
+        .map(|c| if c == '\n' || !c.is_control() { c } else { '?' })
+        .collect();
     if !s.ends_with('\n') {
         s.push('\n');
     }
@@ -351,7 +394,11 @@ fn im_aufruf() -> bool {
 unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
     use core::sync::atomic::Ordering::SeqCst;
     let rt = crate::efi::runtime();
-    if rt.is_null() || IM_AUFRUF.compare_exchange(false, true, SeqCst, SeqCst).is_err() {
+    if rt.is_null()
+        || IM_AUFRUF
+            .compare_exchange(false, true, SeqCst, SeqCst)
+            .is_err()
+    {
         return None;
     }
     let flags: u64;

@@ -91,7 +91,8 @@ pub use window::{get_window, set_window, DeviceWindow};
 // ------------------------------------------------------------------ interrupts
 
 /// Per pool vector (index = vector − first pool vector): `0` or `(slot + 1) << 8 | entry`.
-static VECTOR_OWNER: [AtomicU16; crate::msi::POOL_LEN] = [const { AtomicU16::new(0) }; crate::msi::POOL_LEN];
+static VECTOR_OWNER: [AtomicU16; crate::msi::POOL_LEN] =
+    [const { AtomicU16::new(0) }; crate::msi::POOL_LEN];
 /// Per slot: the entries that fired since the holder's last `read`.
 static PENDING: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 /// Interrupts delivered per slot since the bind (`/proc/ultar/pci-griffe`).
@@ -107,7 +108,9 @@ fn key(slot: usize) -> crate::waitkey::Key {
 /// Interrupt handler of every vector given to a handle: note the entry, wake the reader. Only
 /// atomics – no lock, no allocation.
 fn fired(vector: u8) {
-    let Some(i) = crate::msi::pool_index(vector) else { return };
+    let Some(i) = crate::msi::pool_index(vector) else {
+        return;
+    };
     let owner = VECTOR_OWNER[i].load(Ordering::Acquire);
     if owner == 0 {
         return;
@@ -176,7 +179,11 @@ impl Drop for Bound {
         drop(inner);
         SLOT_USED.lock()[self.slot] = false;
         HELD.lock().retain(|b| *b != (d.bus, d.dev, d.func));
-        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {} dma-seiten zurueck", d.id(), pages);
+        crate::kprintln!(
+            "[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {} dma-seiten zurueck",
+            d.id(),
+            pages
+        );
         key(self.slot).changed(crate::kernspeed::Src::Geraet);
     }
 }
@@ -239,7 +246,9 @@ impl Mapping {
 
 /// Open the node (the caller holds the right).
 pub fn open() -> Result<FdKind, i64> {
-    Ok(FdKind::Pci(Arc::new(PciFd { bound: Mutex::new(None) })))
+    Ok(FdKind::Pci(Arc::new(PciFd {
+        bound: Mutex::new(None),
+    })))
 }
 
 /// The node behind descriptor `fd` and whether it is non-blocking.
@@ -260,7 +269,13 @@ fn bound(h: &PciFd) -> Result<Arc<Bound>, i64> {
 
 /// Whether `d` is left to a driver process (the kernel binds no driver to it).
 fn user_mode(d: &PciDev) -> bool {
-    crate::driver::DEVICES.lock().iter().any(|b| b.dev.bus == d.bus && b.dev.dev == d.dev && b.dev.func == d.func && b.driver == Some(crate::drivers::USER_MODE_NAME) && !b.disabled)
+    crate::driver::DEVICES.lock().iter().any(|b| {
+        b.dev.bus == d.bus
+            && b.dev.dev == d.dev
+            && b.dev.func == d.func
+            && b.driver == Some(crate::drivers::USER_MODE_NAME)
+            && !b.disabled
+    })
 }
 
 fn bind(h: &PciFd, bdf: u64) -> i64 {
@@ -268,7 +283,12 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         return -EINVAL;
     }
     let (bus, dev, func) = ((bdf >> 8) as u8, (bdf >> 3 & 0x1f) as u8, (bdf & 7) as u8);
-    let Some(d) = crate::driver::DEVICES.lock().iter().find(|b| b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func).map(|b| b.dev.clone()) else {
+    let Some(d) = crate::driver::DEVICES
+        .lock()
+        .iter()
+        .find(|b| b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func)
+        .map(|b| b.dev.clone())
+    else {
         return -ENODEV;
     };
     if !with(|p| p.g.iso.devices.is_some_and(|w| w.allows(&d))).unwrap_or(false) {
@@ -280,7 +300,10 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
     }
     // fail-closed: DMA in its own domain and interrupts through the remapping table, or nothing
     if !crate::iommu::isolates(DmaDev::of(&d)) || !crate::iommu::ir::active() {
-        crate::kprintln!("[pci-griff] {} abgelehnt: dma oder unterbrechungen nicht abgeschottet", d.id());
+        crate::kprintln!(
+            "[pci-griff] {} abgelehnt: dma oder unterbrechungen nicht abgeschottet",
+            d.id()
+        );
         return -EPERM;
     }
     // (before any lock of this module: a teardown may run under the process table's lock)
@@ -311,7 +334,11 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         let cmd = d.r32(0x04) & 0xffff;
         d.w32(0x04, cmd & !(1 << 2));
         crate::kprintln!("[pci-griff] {} -> prozess {tgid} (slot {slot})", d.id());
-        *slot_lock = Some(Arc::new(Bound { dev: d, slot, inner: Mutex::new(Inner::default()) }));
+        *slot_lock = Some(Arc::new(Bound {
+            dev: d,
+            slot,
+            inner: Mutex::new(Inner::default()),
+        }));
     }
     0
 }
@@ -332,7 +359,10 @@ fn info(b: &Bound) -> Vec<u8> {
     v.push(0);
     for (i, bar) in d.bars.iter().enumerate() {
         let (size, flags) = match bar {
-            Some(b) => (b.size, b.io as u64 | (bar_mappable(d, i).is_ok() as u64) << 1),
+            Some(b) => (
+                b.size,
+                b.io as u64 | (bar_mappable(d, i).is_ok() as u64) << 1,
+            ),
             None => (0, 0),
         };
         v.extend_from_slice(&size.to_le_bytes());
@@ -353,7 +383,11 @@ fn msix_layout(d: &PciDev) -> Option<MsixLayout> {
     let entries = ((d.r32(at) >> 16) & 0x7ff) as u16 + 1;
     let t = d.r32(at + 4);
     let p = d.r32(at + 8);
-    Some(MsixLayout { entries, table: ((t & 7) as usize, (t & !7) as u64), pba: ((p & 7) as usize, (p & !7) as u64) })
+    Some(MsixLayout {
+        entries,
+        table: ((t & 7) as usize, (t & !7) as u64),
+        pba: ((p & 7) as usize, (p & !7) as u64),
+    })
 }
 
 /// Whether BAR `i` of `d` may be mapped: its page range, or why not.
@@ -370,7 +404,9 @@ fn clear_of_msix(d: &PciDev, i: usize, first: u64, n: u64) -> bool {
     let Some(m) = msix_layout(d) else { return true };
     let table_bytes = m.entries as u64 * 16;
     let pba_bytes = (m.entries as u64).div_ceil(64) * 8;
-    let hits = |(bir, off): (usize, u64), len: u64| bir == i && off / 4096 < first + n && (off + len).div_ceil(4096) > first;
+    let hits = |(bir, off): (usize, u64), len: u64| {
+        bir == i && off / 4096 < first + n && (off + len).div_ceil(4096) > first
+    };
     !hits(m.table, table_bytes) && !hits(m.pba, pba_bytes)
 }
 
@@ -381,13 +417,21 @@ pub fn mmap_region(h: &PciFd, off: u64, len: u64) -> Result<Mapping, i64> {
     if off & DMA_TAG != 0 {
         let addr = off & !DMA_TAG;
         let inner = b.inner.lock();
-        let buf = inner.bufs.iter().find(|x| x.addr <= addr && addr < x.addr + x.pages * 4096).ok_or(-EINVAL)?.clone();
+        let buf = inner
+            .bufs
+            .iter()
+            .find(|x| x.addr <= addr && addr < x.addr + x.pages * 4096)
+            .ok_or(-EINVAL)?
+            .clone();
         let first = (addr - buf.addr) / 4096;
         if first + pages > buf.pages {
             return Err(-EINVAL);
         }
         drop(inner);
-        return Ok(Mapping { _holder: b, region: Region::Dma(buf, first) });
+        return Ok(Mapping {
+            _holder: b,
+            region: Region::Dma(buf, first),
+        });
     }
     let i = (off >> 40) as usize;
     let (base, n) = bar_mappable(&b.dev, i)?;
@@ -398,19 +442,34 @@ pub fn mmap_region(h: &PciFd, off: u64, len: u64) -> Result<Mapping, i64> {
     if !clear_of_msix(&b.dev, i, first, pages) {
         return Err(-EACCES);
     }
-    Ok(Mapping { _holder: b, region: Region::Bar(base + first * 4096, pages) })
+    Ok(Mapping {
+        _holder: b,
+        region: Region::Bar(base + first * 4096, pages),
+    })
 }
 
 fn cfg_read(b: &Bound, arg: u64) -> i64 {
     let (off, width) = ((arg & 0xffff) as u16, (arg >> 16 & 0xff) as u16);
-    let limit = if crate::pci::ecam_available() { 4096 } else { 256 };
+    let limit = if crate::pci::ecam_available() {
+        4096
+    } else {
+        256
+    };
     if !matches!(width, 1 | 2 | 4) || off % width != 0 || off + width > limit {
         return -EINVAL;
     }
-    let word = if off < 256 { Some(b.dev.r32(off as u8 & 0xfc)) } else { b.dev.r32x(off & !3) };
+    let word = if off < 256 {
+        Some(b.dev.r32(off as u8 & 0xfc))
+    } else {
+        b.dev.r32x(off & !3)
+    };
     let Some(word) = word else { return -EINVAL };
     let shift = (off & 3) * 8;
-    let mask = if width == 4 { u32::MAX } else { (1u32 << (width * 8)) - 1 };
+    let mask = if width == 4 {
+        u32::MAX
+    } else {
+        (1u32 << (width * 8)) - 1
+    };
     ((word >> shift) & mask) as i64
 }
 
@@ -439,7 +498,9 @@ fn dma_alloc(b: &Bound, n: u64) -> i64 {
     if inner.pages + n > MAX_HANDLE_PAGES || !crate::mem::try_reserve(&mut inner.bufs, 1) {
         return -ENOMEM;
     }
-    let Some(addr) = crate::iommu::dma_alloc(b.dma(), n as usize) else { return -ENOMEM };
+    let Some(addr) = crate::iommu::dma_alloc(b.dma(), n as usize) else {
+        return -ENOMEM;
+    };
     inner.bufs.push(Arc::new(DmaBuf { addr, pages: n }));
     inner.pages += n;
     addr as i64
@@ -447,7 +508,9 @@ fn dma_alloc(b: &Bound, n: u64) -> i64 {
 
 fn dma_free(b: &Bound, addr: u64) -> i64 {
     let mut inner = b.inner.lock();
-    let Some(i) = inner.bufs.iter().position(|x| x.addr == addr) else { return -EINVAL };
+    let Some(i) = inner.bufs.iter().position(|x| x.addr == addr) else {
+        return -EINVAL;
+    };
     // a mapping still holds it: the process could still reach pages the device keeps using
     if Arc::strong_count(&inner.bufs[i]) > 1 {
         return -EBUSY;
@@ -489,13 +552,23 @@ fn irq(b: &Bound, n: u64) -> i64 {
     }
     let apic = crate::apic::id();
     let r = if msix.is_some() {
-        let entries: Vec<crate::msi::MsixEntry> = vectors.iter().enumerate().map(|(i, &vector)| crate::msi::MsixEntry { index: i as u16, vector }).collect();
+        let entries: Vec<crate::msi::MsixEntry> = vectors
+            .iter()
+            .enumerate()
+            .map(|(i, &vector)| crate::msi::MsixEntry {
+                index: i as u16,
+                vector,
+            })
+            .collect();
         crate::msi::program_msix(&b.dev, &entries, apic)
     } else {
         crate::msi::program_msi(&b.dev, vectors[0], apic)
     };
     if let Err(e) = r {
-        crate::kprintln!("[pci-griff] {}: unterbrechungen nicht eingerichtet: {e}", b.dev.id());
+        crate::kprintln!(
+            "[pci-griff] {}: unterbrechungen nicht eingerichtet: {e}",
+            b.dev.id()
+        );
         for &v in &vectors {
             if let Some(i) = crate::msi::pool_index(v) {
                 VECTOR_OWNER[i].store(0, Ordering::Release);
@@ -558,7 +631,11 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let seen = key(b.slot).seen();
     let mask = PENDING[b.slot].swap(0, Ordering::AcqRel);
     if mask == 0 {
-        return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block(seen) });
+        return Some(if nonblock {
+            Io::Val(-EAGAIN)
+        } else {
+            Io::Block(seen)
+        });
     }
     if !with(|p| proc::write_user(p.space(), buf, &mask.to_le_bytes())).unwrap_or(false) {
         PENDING[b.slot].fetch_or(mask, Ordering::AcqRel);
@@ -569,7 +646,10 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 
 /// Whether a `read` would not wait (`poll`).
 pub fn ready(h: &PciFd) -> bool {
-    h.bound.lock().as_ref().is_some_and(|b| PENDING[b.slot].load(Ordering::Acquire) != 0)
+    h.bound
+        .lock()
+        .as_ref()
+        .is_some_and(|b| PENDING[b.slot].load(Ordering::Acquire) != 0)
 }
 
 /// The wait key of an open node (unbound: none).
@@ -588,8 +668,16 @@ pub fn text() -> alloc::string::String {
     for (bus, dev, func) in held {
         let _ = writeln!(s, "{bus:02x}:{dev:02x}.{func} gebunden");
     }
-    let _ = writeln!(s, "unterbrechungen:{}", FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>());
-    let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
+    let _ = writeln!(
+        s,
+        "unterbrechungen:{}",
+        FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>()
+    );
+    let _ = writeln!(
+        s,
+        "zufall-von-programmen:{}",
+        crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed)
+    );
     netz::text(&mut s);
     s
 }

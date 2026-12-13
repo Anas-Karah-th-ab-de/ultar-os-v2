@@ -32,7 +32,12 @@ pub struct Cred {
 
 impl Cred {
     /// Root: what every program started by the kernel has.
-    pub const ROOT: Cred = Cred { uid: [0; 3], gid: [0; 3], groups: [0; MAX_GROUPS], ngroups: 0 };
+    pub const ROOT: Cred = Cred {
+        uid: [0; 3],
+        gid: [0; 3],
+        groups: [0; MAX_GROUPS],
+        ngroups: 0,
+    };
 
     /// Effective user id.
     pub fn euid(&self) -> u32 {
@@ -147,7 +152,10 @@ impl IdWindow {
 
     /// Whether a group id (primary or supplementary) may be given with `SET_ID`.
     pub fn group_ok(&self, id: u32) -> bool {
-        id == KEEP || self.inside(id) || self.base.gid.contains(&id) || self.base.groups().contains(&id)
+        id == KEEP
+            || self.inside(id)
+            || self.base.gid.contains(&id)
+            || self.base.groups().contains(&id)
     }
 }
 
@@ -168,8 +176,16 @@ pub fn set_window(arg: u64) -> i64 {
         let iso = &mut p.g.iso;
         iso.ids = Some(match iso.ids {
             // narrowing only: the new window is the overlap with the old one, the held ids stay the first ones
-            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base },
-            None => IdWindow { lo, hi, base: iso.cred },
+            Some(old) => IdWindow {
+                lo: lo.max(old.lo),
+                hi: hi.min(old.hi),
+                base: old.base,
+            },
+            None => IdWindow {
+                lo,
+                hi,
+                base: iso.cred,
+            },
         });
         0
     })
@@ -178,7 +194,12 @@ pub fn set_window(arg: u64) -> i64 {
 
 /// `prctl(PR_ULTAR_ID_WINDOW_GET)`.
 pub fn get_window() -> i64 {
-    with(|p| p.g.iso.ids.map_or(-ENODATA, |w| (w.lo as u64 | (w.hi as u64) << 32) as i64)).unwrap_or(-ENODATA)
+    with(|p| {
+        p.g.iso
+            .ids
+            .map_or(-ENODATA, |w| (w.lo as u64 | (w.hi as u64) << 32) as i64)
+    })
+    .unwrap_or(-ENODATA)
 }
 
 /// Which ids a `set*id` call gives.
@@ -208,7 +229,12 @@ pub fn current() -> Cred {
 }
 
 fn put_ids(ptrs: [u64; 3], ids: [u32; 3]) -> i64 {
-    let ok = with(|p| ptrs.iter().zip(ids).all(|(&ptr, id)| ptr == 0 || crate::proc::write_user(p.space(), ptr, &id.to_le_bytes()))).unwrap_or(false);
+    let ok = with(|p| {
+        ptrs.iter().zip(ids).all(|(&ptr, id)| {
+            ptr == 0 || crate::proc::write_user(p.space(), ptr, &id.to_le_bytes())
+        })
+    })
+    .unwrap_or(false);
     if ok {
         0
     } else {
@@ -225,7 +251,13 @@ fn get_groups(size: u64, ptr: u64) -> i64 {
     if (size as usize) < n {
         return -EINVAL;
     }
-    let ok = with(|p| c.groups().iter().enumerate().all(|(i, g)| crate::proc::write_user(p.space(), ptr + 4 * i as u64, &g.to_le_bytes()))).unwrap_or(false);
+    let ok = with(|p| {
+        c.groups()
+            .iter()
+            .enumerate()
+            .all(|(i, g)| crate::proc::write_user(p.space(), ptr + 4 * i as u64, &g.to_le_bytes()))
+    })
+    .unwrap_or(false);
     if ok {
         n as i64
     } else {
@@ -238,8 +270,13 @@ fn set_groups(size: u64, ptr: u64) -> i64 {
     if size > MAX_GROUPS as u64 {
         return -EINVAL;
     }
-    let Some(raw) = with(|p| crate::proc::read_user(p.space(), ptr, n * 4)).flatten() else { return -EFAULT };
-    let wanted: alloc::vec::Vec<u32> = raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let Some(raw) = with(|p| crate::proc::read_user(p.space(), ptr, n * 4)).flatten() else {
+        return -EFAULT;
+    };
+    let wanted: alloc::vec::Vec<u32> = raw
+        .chunks_exact(4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
     change(Kind::Group, &wanted, |c, privileged| {
         if !privileged {
             return -EPERM;
@@ -265,8 +302,12 @@ pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
         106 => change(Kind::Group, &[x], |c, p| set_one(&mut c.gid, x, p)),
         113 => change(Kind::User, &[x, y], |c, p| set_two(&mut c.uid, x, y, p)),
         114 => change(Kind::Group, &[x, y], |c, p| set_two(&mut c.gid, x, y, p)),
-        117 => change(Kind::User, &[x, y, z], |c, p| set_three(&mut c.uid, [x, y, z], p)),
-        119 => change(Kind::Group, &[x, y, z], |c, p| set_three(&mut c.gid, [x, y, z], p)),
+        117 => change(Kind::User, &[x, y, z], |c, p| {
+            set_three(&mut c.uid, [x, y, z], p)
+        }),
+        119 => change(Kind::Group, &[x, y, z], |c, p| {
+            set_three(&mut c.gid, [x, y, z], p)
+        }),
         118 => put_ids([a[0], a[1], a[2]], c.uid),
         120 => put_ids([a[0], a[1], a[2]], c.gid),
         115 => get_groups(a[0] & 0xffff_ffff, a[1]),

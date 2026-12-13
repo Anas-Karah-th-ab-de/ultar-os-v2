@@ -68,7 +68,9 @@ static FATCACHE: Mutex<(u64, Vec<u8>, usize)> = Mutex::new((0, Vec::new(), 0));
 /// Stands for a disk file that could not be read: `open` returns `EIO` (verity.rs, ext4 read errors).
 pub const EIO_NODE: &str = "ultar/eio";
 
-const DEVS: [&str; 7] = ["null", "zero", "tty", "console", "urandom", "random", "ptmx"];
+const DEVS: [&str; 7] = [
+    "null", "zero", "tty", "console", "urandom", "random", "ptmx",
+];
 /// Geräte für Oberflächenprogramme (nur mit Bildschirm)
 const UI_DEVS: [&str; 3] = ["fb0", "input/event0", "input/event1"];
 
@@ -107,8 +109,16 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
     let reserved = le16(&b, 14);
     let nfats = b[16] as u64;
     let root_ent = le16(&b, 17);
-    let total = if le16(&b, 19) != 0 { le16(&b, 19) } else { le32(&b, 32) };
-    let fatsz = if le16(&b, 22) != 0 { le16(&b, 22) } else { le32(&b, 36) };
+    let total = if le16(&b, 19) != 0 {
+        le16(&b, 19)
+    } else {
+        le32(&b, 32)
+    };
+    let fatsz = if le16(&b, 22) != 0 {
+        le16(&b, 22)
+    } else {
+        le32(&b, 36)
+    };
     if nfats == 0 || fatsz == 0 {
         return None;
     }
@@ -121,17 +131,34 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
         return None; // FAT12 nicht unterstützt
     }
     let fat32 = clusters >= 65525;
-    Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs })
+    Some(Fat {
+        disk,
+        part,
+        bps,
+        spc,
+        fat_start,
+        data_start,
+        root_clus: le32(&b, 44) as u32,
+        fat32,
+        root_start,
+        root_secs,
+    })
 }
 
 /// The running slot's system partition (on the boot disk), taken out of `exts`, mounted through
 /// the verity check (verity.rs). Missing or refused: the start failed (a trial restarts, see
 /// bootslot.rs; a regular start keeps the console and says why).
-fn take_slot_root(exts: &mut Vec<(String, crate::ext4::Ext4, String)>, slot: ultar_slots::Slot, floor: [Option<Vec<u8>>; 2]) -> Option<(crate::ext4::Ext4, String)> {
+fn take_slot_root(
+    exts: &mut Vec<(String, crate::ext4::Ext4, String)>,
+    slot: ultar_slots::Slot,
+    floor: [Option<Vec<u8>>; 2],
+) -> Option<(crate::ext4::Ext4, String)> {
     let name = ultar_slots::layout::system_part(slot);
     let loc = crate::rawpart::locate_sized(name);
     let at = loc.map(|(disk, first, _)| alloc::format!("{}:{first}", BLOCK.lock()[disk].name()));
-    let i = exts.iter().position(|e| e.0 == name && Some(&e.2) == at.as_ref());
+    let i = exts
+        .iter()
+        .position(|e| e.0 == name && Some(&e.2) == at.as_ref());
     let (Some(i), Some((disk, first, sectors))) = (i, loc) else {
         crate::bootslot::start_failed(name);
         return None;
@@ -160,10 +187,21 @@ fn take_slot_root(exts: &mut Vec<(String, crate::ext4::Ext4, String)>, slot: ult
 /// (`state_dir=/data/ultar/update`); missing (or an encrypted data partition) = `None`.
 fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>; 2] {
     let own = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name()));
-    let Some((_, x, _)) = exts.iter().find(|e| e.0 == ultar_slots::layout::DATA_PART && own.as_ref().is_some_and(|o| e.2.starts_with(o.as_str()))) else {
+    let Some((_, x, _)) = exts.iter().find(|e| {
+        e.0 == ultar_slots::layout::DATA_PART
+            && own.as_ref().is_some_and(|o| e.2.starts_with(o.as_str()))
+    }) else {
         return [None, None];
     };
-    ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
+    [
+        "/ultar/update/state/rollback.a",
+        "/ultar/update/state/rollback.b",
+    ]
+    .map(|p| {
+        x.lookup(p)
+            .filter(|(_, i)| !i.is_dir() && i.size <= 128)
+            .map(|(_, i)| x.read(&i, 128))
+    })
 }
 
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
@@ -188,13 +226,24 @@ pub fn mount() {
                 let lba = le32(&h, 72) | le32(&h, 76) << 32;
                 let cnt = le32(&h, 80).min(128) as usize;
                 let esz = le32(&h, 84) as usize;
-                let table = if gpt_entry_size_ok(esz) { rd(disk, lba, (cnt * esz).div_ceil(512)) } else { None };
+                let table = if gpt_entry_size_ok(esz) {
+                    rd(disk, lba, (cnt * esz).div_ceil(512))
+                } else {
+                    None
+                };
                 if let Some(t) = table {
                     for e in t.chunks_exact(esz).take(cnt) {
                         if e[..16].iter().all(|&x| x == 0) {
                             continue;
                         }
-                        let name: String = char::decode_utf16(e[56..128].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
+                        let name: String = char::decode_utf16(
+                            e[56..128]
+                                .chunks(2)
+                                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                                .take_while(|&u| u != 0),
+                        )
+                        .map(|r| r.unwrap_or('?'))
+                        .collect();
                         if name == "ULTAR-INSTALL" {
                             installer_platten.push(alloc::format!("{dname}:"));
                         }
@@ -214,7 +263,9 @@ pub fn mount() {
                 exfats.push((x, alloc::format!("{dname}:{p}")));
             } else if let Some(x) = fs_ntfs::Ntfs::probe(disk, p, sectors) {
                 ntfss.push((x, alloc::format!("{dname}:{p}")));
-            } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
+            } else if name == ultar_slots::layout::DATA_PART
+                && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h))
+            {
                 lukss.push((disk, p, sectors));
             } else if p != 0 {
                 // an LVM physical volume (Ubuntu's installation): its plain volumes, read only
@@ -231,7 +282,11 @@ pub fn mount() {
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
     // the slots' partitions are never mounted otherwise (raw access only, rawpart.rs)
-    let floor = if crate::bootslot::slot().is_some() { floor_files(&exts) } else { [None, None] };
+    let floor = if crate::bootslot::slot().is_some() {
+        floor_files(&exts)
+    } else {
+        [None, None]
+    };
     let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s, floor));
     exts.retain(|e| !crate::rawpart::is_ab_name(&e.0));
     if let Some(disk) = crate::rawpart::boot_disk() {
@@ -239,7 +294,8 @@ pub fn mount() {
         exts.retain(|e| e.0 != "ultar-data" || e.2.starts_with(own.as_str()));
     }
     let mut m = MOUNTS.lock();
-    if crate::bootslot::slot().is_some() || crate::bootslot::refused() || crate::bootslot::rescue() {
+    if crate::bootslot::slot().is_some() || crate::bootslot::refused() || crate::bootslot::rescue()
+    {
         exts.retain(|e| e.0 != "ultar-compat");
     }
     if let Some(Some((x, w))) = slot_root {
@@ -249,7 +305,9 @@ pub fn mount() {
     // ext4: ultar-compat (sonst erstes ext4 außer ultar-data) als /, ultar-data als /data, weitere unter /media
     let vom_installer = crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed);
     let auf_installer = |w: &str| installer_platten.iter().any(|d| w.starts_with(d.as_str()));
-    let legacy = crate::bootslot::slot().is_none() && !crate::bootslot::refused() && !crate::bootslot::rescue();
+    let legacy = crate::bootslot::slot().is_none()
+        && !crate::bootslot::refused()
+        && !crate::bootslot::rescue();
     let root_idx = exts
         .iter()
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
@@ -257,13 +315,18 @@ pub fn mount() {
         .or_else(|| exts.iter().position(|e| e.0 != "ultar-data"))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
-    let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
+    let mut root_platte = crate::rawpart::boot_disk()
+        .map(|d| alloc::format!("{}:", BLOCK.lock()[d].name()))
+        .unwrap_or_default();
     if let Some(i) = root_idx {
         let (name, x, w) = exts.remove(i);
         root_platte = alloc::format!("{}:", w.split(':').next().unwrap_or(""));
         // a system image with a verity area stays unchanged (the installer copies it into slot A)
         let rw = name.starts_with("ultar-") && !crate::verity::has_area(x.disk, x.part);
-        crate::kprintln!("[fs] ext4 auf {w} als /{}", if rw { "" } else { " (nur lesen)" });
+        crate::kprintln!(
+            "[fs] ext4 auf {w} als /{}",
+            if rw { "" } else { " (nur lesen)" }
+        );
         m.push((String::from("/"), Mnt::Ext4(x, rw)));
         root_taken = true;
     }
@@ -304,11 +367,18 @@ pub fn mount() {
             .or_else(|| fats.iter().position(|(_, w, _)| on_root(w)))
     });
     let main = ab_esp
-        .or_else(|| fats.iter().position(|(f, w, _)| !root_platte.is_empty() && on_root(w) && hat_kern(f)))
+        .or_else(|| {
+            fats.iter()
+                .position(|(f, w, _)| !root_platte.is_empty() && on_root(w) && hat_kern(f))
+        })
         .or_else(|| fats.iter().position(|(f, _, _)| hat_kern(f)))
         .unwrap_or(0);
     for (i, (f, w, _)) in fats.into_iter().enumerate() {
-        let at = if i == main { String::from(if root_taken { "/boot/efi" } else { "/" }) } else { alloc::format!("/media/{}", w.replace(':', "-")) };
+        let at = if i == main {
+            String::from(if root_taken { "/boot/efi" } else { "/" })
+        } else {
+            alloc::format!("/media/{}", w.replace(':', "-"))
+        };
         crate::kprintln!("[fs] FAT{} auf {w} als {at}", if f.fat32 { 32 } else { 16 });
         m.push((at, Mnt::Fat(f)));
     }
@@ -319,7 +389,10 @@ pub fn mount() {
     // busybox-Programme als /bin/<name> verfügbar machen
     for list in ["/bin/.applets", "/boot/efi/bin/.applets"] {
         if let Some(Node::File(d)) = open(list) {
-            *APPLETS.lock() = String::from_utf8_lossy(&d).lines().map(String::from).collect();
+            *APPLETS.lock() = String::from_utf8_lossy(&d)
+                .lines()
+                .map(String::from)
+                .collect();
             break;
         }
     }
@@ -328,14 +401,20 @@ pub fn mount() {
 /// The opened encrypted data partition (crypt.rs) becomes `/data`.
 pub fn attach_data(x: crate::ext4::Ext4) {
     crate::kprintln!("[fs] ext4 on ultar-data-crypt as /data");
-    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x, true)));
+    MOUNTS
+        .lock()
+        .push((String::from("/data"), Mnt::Ext4(x, true)));
 }
 
 impl Fat {
     /// The cluster after `c` in the chain; `None` when the FAT cannot be read (an I/O error or refused
     /// memory – reading it as "end of chain" cut files short).
     fn next(&self, c: u32) -> Option<u32> {
-        let (off, sz) = if self.fat32 { (c as u64 * 4, 4) } else { (c as u64 * 2, 2) };
+        let (off, sz) = if self.fat32 {
+            (c as u64 * 4, 4)
+        } else {
+            (c as u64 * 2, 2)
+        };
         let sec = self.fat_start + off / self.bps;
         let b = {
             let mut c = FATCACHE.lock();
@@ -377,7 +456,10 @@ impl Fat {
         while i < clus.len() {
             // zusammenhängende Cluster in einem Zug lesen (höchstens 4 MB)
             let mut j = i + 1;
-            while j < clus.len() && clus[j] == clus[j - 1] + 1 && ((j - i) as u64) * csize < (4 << 20) {
+            while j < clus.len()
+                && clus[j] == clus[j - 1] + 1
+                && ((j - i) as u64) * csize < (4 << 20)
+            {
                 j += 1;
             }
             let lba = self.data_start + (clus[i] as u64 - 2) * self.spc;
@@ -428,14 +510,26 @@ impl Fat {
                 continue; // Datenträgername
             }
             let name = if !lfn.is_empty() {
-                let v: Vec<u16> = lfn.iter().copied().take_while(|&u| u != 0 && u != 0xffff).collect();
+                let v: Vec<u16> = lfn
+                    .iter()
+                    .copied()
+                    .take_while(|&u| u != 0 && u != 0xffff)
+                    .collect();
                 String::from_utf16_lossy(&v)
             } else {
                 let base = core::str::from_utf8(&e[0..8]).unwrap_or("").trim_end();
                 let ext = core::str::from_utf8(&e[8..11]).unwrap_or("").trim_end();
                 let (lb, le) = (e[12] & 0x08 != 0, e[12] & 0x10 != 0);
-                let base = if lb { base.to_lowercase() } else { base.to_string() };
-                let ext = if le { ext.to_lowercase() } else { ext.to_string() };
+                let base = if lb {
+                    base.to_lowercase()
+                } else {
+                    base.to_string()
+                };
+                let ext = if le {
+                    ext.to_lowercase()
+                } else {
+                    ext.to_string()
+                };
                 if ext.is_empty() {
                     base
                 } else {
@@ -453,7 +547,9 @@ impl Fat {
     }
     /// vorhandene Datei an Ort und Stelle überschreiben (Größe und Cluster bleiben, Rest mit Leerzeichen)
     fn overwrite(&self, path: &str, data: &[u8]) -> bool {
-        let Some((false, size, mut c)) = self.lookup(path) else { return false };
+        let Some((false, size, mut c)) = self.lookup(path) else {
+            return false;
+        };
         let csize = (self.spc * self.bps) as usize;
         let mut off = 0usize;
         while (2..0x0fff_fff7).contains(&c) && off < size as usize {
@@ -497,7 +593,11 @@ impl Fat {
 /// Pfad normalisieren (absolut, ohne . und ..)
 pub fn normalize(cwd: &str, p: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
-    let full = if p.starts_with('/') { String::from(p) } else { alloc::format!("{cwd}/{p}") };
+    let full = if p.starts_with('/') {
+        String::from(p)
+    } else {
+        alloc::format!("{cwd}/{p}")
+    };
     for c in full.split('/') {
         match c {
             "" | "." => {}
@@ -515,15 +615,26 @@ pub fn normalize(cwd: &str, p: &str) -> String {
 /// Whether `path` is a directory of the RAM layer (created there, or the parent of an entry) – the
 /// same answer as `ram_dir(path).is_some()` without building the listing.
 pub(crate) fn ram_is_dir(path: &str) -> bool {
-    let pre = if path == "/" { String::from("/") } else { alloc::format!("{path}/") };
+    let pre = if path == "/" {
+        String::from("/")
+    } else {
+        alloc::format!("{path}/")
+    };
     let ram = RAM.lock();
-    let found = ram.range(pre.clone()..).next().is_some_and(|(k, _)| k.starts_with(&pre));
+    let found = ram
+        .range(pre.clone()..)
+        .next()
+        .is_some_and(|(k, _)| k.starts_with(&pre));
     found
 }
 
 pub(crate) fn ram_dir(path: &str) -> Option<Vec<DirEnt>> {
     let ram = RAM.lock();
-    let pre = if path == "/" { String::from("/") } else { alloc::format!("{path}/") };
+    let pre = if path == "/" {
+        String::from("/")
+    } else {
+        alloc::format!("{path}/")
+    };
     let mut out: BTreeMap<String, DirEnt> = BTreeMap::new();
     let mut found = ram.contains_key(&pre);
     for (k, v) in ram.range(pre.clone()..) {
@@ -540,7 +651,14 @@ pub(crate) fn ram_dir(path: &str) -> Option<Vec<DirEnt>> {
             Some(i) => (&rest[..i], true),
             None => (rest, false),
         };
-        out.insert(name.to_string(), DirEnt { name: name.to_string(), dir, size: if dir { 0 } else { v.len() as u64 } });
+        out.insert(
+            name.to_string(),
+            DirEnt {
+                name: name.to_string(),
+                dir,
+                size: if dir { 0 } else { v.len() as u64 },
+            },
+        );
     }
     if !found {
         return None;
@@ -556,16 +674,46 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
         Mnt::Fat(f) => match f.lookup(rel)? {
             // refused memory or a cluster that cannot be read: an I/O error (ENOMEM in a system call
             // that was refused memory), never an empty or shortened file
-            (false, size, c) => Some(f.chain(c, size).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))),
-            (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size, c) => Some(
+                f.chain(c, size)
+                    .map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))),
+            ),
+            (true, _, c) => Some(Node::Dir(
+                f.list(c)
+                    .into_iter()
+                    .map(|e| DirEnt {
+                        name: e.0,
+                        dir: e.1,
+                        size: e.2,
+                    })
+                    .collect(),
+            )),
         },
         Mnt::Exfat(x) => match x.lookup(rel)? {
             (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (true, _) => Some(Node::Dir(
+                x.list(rel)?
+                    .into_iter()
+                    .map(|e| DirEnt {
+                        name: e.0,
+                        dir: e.1,
+                        size: e.2,
+                    })
+                    .collect(),
+            )),
         },
         Mnt::Ntfs(x) => match x.lookup(rel)? {
             (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (true, _) => Some(Node::Dir(
+                x.list(rel)?
+                    .into_iter()
+                    .map(|e| DirEnt {
+                        name: e.0,
+                        dir: e.1,
+                        size: e.2,
+                    })
+                    .collect(),
+            )),
         },
         Mnt::Ext4(x, _) => {
             let (_, ino) = x.lookup(rel)?;
@@ -573,13 +721,20 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
                 Some(Node::Dir(
                     x.list(&ino)
                         .into_iter()
-                        .map(|(name, _, t)| DirEnt { name, dir: t == 2, size: 0 })
+                        .map(|(name, _, t)| DirEnt {
+                            name,
+                            dir: t == 2,
+                            size: 0,
+                        })
                         .collect(),
                 ))
             } else {
                 // a block that could not be read (a verified block that does not match its hash
                 // included, verity.rs) makes the file an I/O error instead of zeros
-                Some(x.read_res(&ino, 1 << 31).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
+                Some(
+                    x.read_res(&ino, 1 << 31)
+                        .map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))),
+                )
             }
         }
     }
@@ -587,7 +742,10 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
 
 fn fs_open(path: &str) -> Option<Node> {
     let m = MOUNTS.lock();
-    let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let best = m
+        .iter()
+        .filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+        .max_by_key(|(p, _)| p.len())?;
     let rel = &path[best.0.len().min(path.len())..];
     mnt_open(&best.1, rel)
 }
@@ -602,20 +760,65 @@ fn raw_node(d: &str) -> Option<Node> {
     let installer = crate::rawpart::installer_medium().is_some();
     match d {
         "ultar" => {
-            let mut v: Vec<DirEnt> = crate::svcdev::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = crate::svcdev::names()
+                .into_iter()
+                .map(|name| DirEnt {
+                    name,
+                    dir: false,
+                    size: 0,
+                })
+                .collect();
             if !names.is_empty() {
-                v.push(DirEnt { name: "part".into(), dir: true, size: 0 });
+                v.push(DirEnt {
+                    name: "part".into(),
+                    dir: true,
+                    size: 0,
+                });
             }
             if installer {
-                v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
-                v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
+                v.push(DirEnt {
+                    name: "disk".into(),
+                    dir: true,
+                    size: 0,
+                });
+                v.push(DirEnt {
+                    name: "medium".into(),
+                    dir: false,
+                    size: 0,
+                });
             }
             Some(Node::Dir(v))
         }
-        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "renderD128".into(), dir: false, size: 0 }])),
-        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "accel0".into(), dir: false, size: 0 }])),
-        "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
-        "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt {
+            name: "renderD128".into(),
+            dir: false,
+            size: 0
+        }])),
+        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt {
+            name: "accel0".into(),
+            dir: false,
+            size: 0
+        }])),
+        "ultar/part" if !names.is_empty() => Some(Node::Dir(
+            names
+                .into_iter()
+                .map(|name| DirEnt {
+                    name,
+                    dir: false,
+                    size: 0,
+                })
+                .collect(),
+        )),
+        "ultar/disk" if installer => Some(Node::Dir(
+            crate::rawpart::disk_names()
+                .into_iter()
+                .map(|name| DirEnt {
+                    name,
+                    dir: false,
+                    size: 0,
+                })
+                .collect(),
+        )),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
         _ => crate::rawpart::installer_node(d).map(Node::Dev),
     }
@@ -628,9 +831,21 @@ pub fn open(path: &str) -> Option<Node> {
     }
     // pseudo-terminals (pty.rs): /dev/pts lists the live ones, a slave opens for its owner only
     if path == "/dev/pts" {
-        return Some(Node::Dir(crate::pty::all().into_iter().map(|n| DirEnt { name: alloc::format!("{n}"), dir: false, size: 0 }).collect()));
+        return Some(Node::Dir(
+            crate::pty::all()
+                .into_iter()
+                .map(|n| DirEnt {
+                    name: alloc::format!("{n}"),
+                    dir: false,
+                    size: 0,
+                })
+                .collect(),
+        ));
     }
-    if let Some(n) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse::<u32>().ok()) {
+    if let Some(n) = path
+        .strip_prefix("/dev/pts/")
+        .and_then(|n| n.parse::<u32>().ok())
+    {
         return crate::pty::all().contains(&n).then_some(Node::Dev("pts"));
     }
     if let Some(d) = path.strip_prefix("/dev/") {
@@ -645,40 +860,91 @@ pub fn open(path: &str) -> Option<Node> {
                 return Some(Node::Dev(n));
             }
         }
-        if let Some((i, n)) = ["fb1", "fb2", "fb3"].iter().enumerate().find(|(_, n)| **n == d) {
+        if let Some((i, n)) = ["fb1", "fb2", "fb3"]
+            .iter()
+            .enumerate()
+            .find(|(_, n)| **n == d)
+        {
             if crate::grafik::fb(i as u8 + 1).is_some() {
                 return Some(Node::Dev(n));
             }
         }
         // input nodes: the fixed ones with a screen, USB keyboards while attached
-        if d.strip_prefix("input/").and_then(crate::input::parse).is_some_and(|n| n >= crate::input::FIRST && crate::input::exists(n)) {
+        if d.strip_prefix("input/")
+            .and_then(crate::input::parse)
+            .is_some_and(|n| n >= crate::input::FIRST && crate::input::exists(n))
+        {
             return Some(Node::Dev("input/usb"));
         }
         if d == "input" && !crate::input::all().is_empty() {
-            return Some(Node::Dir(crate::input::all().into_iter().map(|n| DirEnt { name: alloc::format!("event{n}"), dir: false, size: 0 }).collect()));
+            return Some(Node::Dir(
+                crate::input::all()
+                    .into_iter()
+                    .map(|n| DirEnt {
+                        name: alloc::format!("event{n}"),
+                        dir: false,
+                        size: 0,
+                    })
+                    .collect(),
+            ));
         }
     }
     if path == "/dev" {
-        let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt { name: n.to_string(), dir: false, size: 0 }).collect();
+        let mut v: Vec<DirEnt> = DEVS
+            .iter()
+            .map(|n| DirEnt {
+                name: n.to_string(),
+                dir: false,
+                size: 0,
+            })
+            .collect();
         if crate::console::framebuffer().is_some() {
-            v.push(DirEnt { name: "fb0".into(), dir: false, size: 0 });
+            v.push(DirEnt {
+                name: "fb0".into(),
+                dir: false,
+                size: 0,
+            });
         }
         for i in 1..4u8 {
             if crate::grafik::fb(i).is_some() {
-                v.push(DirEnt { name: alloc::format!("fb{i}"), dir: false, size: 0 });
+                v.push(DirEnt {
+                    name: alloc::format!("fb{i}"),
+                    dir: false,
+                    size: 0,
+                });
             }
         }
         if !crate::input::all().is_empty() {
-            v.push(DirEnt { name: "input".into(), dir: true, size: 0 });
+            v.push(DirEnt {
+                name: "input".into(),
+                dir: true,
+                size: 0,
+            });
         }
         // the service nodes (svcdev) and the pseudo-terminals are always there
-        v.push(DirEnt { name: "ultar".into(), dir: true, size: 0 });
-        v.push(DirEnt { name: "pts".into(), dir: true, size: 0 });
+        v.push(DirEnt {
+            name: "ultar".into(),
+            dir: true,
+            size: 0,
+        });
+        v.push(DirEnt {
+            name: "pts".into(),
+            dir: true,
+            size: 0,
+        });
         if crate::svcdev::dri::present() {
-            v.push(DirEnt { name: "dri".into(), dir: true, size: 0 });
+            v.push(DirEnt {
+                name: "dri".into(),
+                dir: true,
+                size: 0,
+            });
         }
         if crate::svcdev::accel::present() {
-            v.push(DirEnt { name: "accel".into(), dir: true, size: 0 });
+            v.push(DirEnt {
+                name: "accel".into(),
+                dir: true,
+                size: 0,
+            });
         }
         return Some(Node::Dir(v));
     }
@@ -699,10 +965,15 @@ pub fn open(path: &str) -> Option<Node> {
     match (fs_open(path), ramd) {
         (Some(Node::Dir(mut v)), r) => {
             // Einhängepunkte und /dev, /proc in der Liste zeigen
-            let mut extra: Vec<String> = MOUNTS.lock().iter().filter_map(|(p, _)| {
-                let parent = normalize(p, "..");
-                (p != "/" && parent == path).then(|| String::from(p.rsplit('/').next().unwrap_or("")))
-            }).collect();
+            let mut extra: Vec<String> = MOUNTS
+                .lock()
+                .iter()
+                .filter_map(|(p, _)| {
+                    let parent = normalize(p, "..");
+                    (p != "/" && parent == path)
+                        .then(|| String::from(p.rsplit('/').next().unwrap_or("")))
+                })
+                .collect();
             if path == "/" {
                 extra.push("dev".into());
                 extra.push("proc".into());
@@ -713,7 +984,11 @@ pub fn open(path: &str) -> Option<Node> {
             }
             for e in extra {
                 if !v.iter().any(|x| x.name == e) {
-                    v.push(DirEnt { name: e, dir: true, size: 0 });
+                    v.push(DirEnt {
+                        name: e,
+                        dir: true,
+                        size: 0,
+                    });
                 }
             }
             for e in r.unwrap_or_default() {
@@ -727,10 +1002,30 @@ pub fn open(path: &str) -> Option<Node> {
         (None, Some(r)) => Some(Node::Dir(r)),
         (None, None) => {
             if path == "/" {
-                return Some(Node::Dir(vec![DirEnt { name: "dev".into(), dir: true, size: 0 }, DirEnt { name: "proc".into(), dir: true, size: 0 }, DirEnt { name: "sys".into(), dir: true, size: 0 }]));
+                return Some(Node::Dir(vec![
+                    DirEnt {
+                        name: "dev".into(),
+                        dir: true,
+                        size: 0,
+                    },
+                    DirEnt {
+                        name: "proc".into(),
+                        dir: true,
+                        size: 0,
+                    },
+                    DirEnt {
+                        name: "sys".into(),
+                        dir: true,
+                        size: 0,
+                    },
+                ]));
             }
             // Zwischenverzeichnis eines Einhängepunkts (z. B. /boot für /boot/efi)
-            if MOUNTS.lock().iter().any(|(p, _)| p.starts_with(&alloc::format!("{path}/"))) {
+            if MOUNTS
+                .lock()
+                .iter()
+                .any(|(p, _)| p.starts_with(&alloc::format!("{path}/")))
+            {
                 return Some(Node::Dir(Vec::new()));
             }
             // busybox-Programm unter /bin/<name>
@@ -756,7 +1051,9 @@ pub fn open(path: &str) -> Option<Node> {
 /// `wlan-start`, `wlan-40mhz`, packages from another disk) counts only with it - a stray file alone
 /// opens nothing.
 pub fn developer() -> bool {
-    stat("/data/ultar/entwickler/aus").is_none() && (stat("/etc/ultar/entwickler").is_some() || (stat("/data/ultar/entwickler/an").is_some() && developer_dir_sealed()))
+    stat("/data/ultar/entwickler/aus").is_none()
+        && (stat("/etc/ultar/entwickler").is_some()
+            || (stat("/data/ultar/entwickler/an").is_some() && developer_dir_sealed()))
 }
 
 /// The developer folder on the data partition.
@@ -770,7 +1067,11 @@ pub const DEVELOPER_OWNER: u32 = 850;
 /// port and open the kernel partition, so a folder another user could write would let that user
 /// switch it on. Otherwise its files count as absent.
 pub fn developer_dir_sealed() -> bool {
-    crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
+    crate::perm::of(DEVELOPER_DIR).is_some_and(|a| {
+        a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR
+            && a.uid == DEVELOPER_OWNER
+            && a.mode & 0o077 == 0
+    })
 }
 
 /// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
@@ -779,7 +1080,12 @@ pub fn packages() {
     let developer = developer();
     let mut places = alloc::vec![String::from("/data/pkg")];
     if developer {
-        let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
+        let media = MOUNTS
+            .lock()
+            .iter()
+            .filter(|(p, _)| p.starts_with("/media/"))
+            .map(|(p, _)| alloc::format!("{p}/pkg"))
+            .collect::<Vec<_>>();
         places.extend(media);
     }
     if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
@@ -803,7 +1109,11 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
     }
     if !path.starts_with("/dev") && !path.starts_with("/proc") {
         let m = MOUNTS.lock();
-        if let Some(best) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len()) {
+        if let Some(best) = m
+            .iter()
+            .filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+            .max_by_key(|(p, _)| p.len())
+        {
             let rel = &path[best.0.len().min(path.len())..];
             let r = match &best.1 {
                 Mnt::Fat(f) => f.lookup(rel).map(|(d, s, _)| (d as u8, s)),
@@ -817,7 +1127,11 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
         }
     }
     // a directory of the RAM layer: known without building its listing
-    if !path.starts_with("/dev") && !path.starts_with("/proc") && !crate::groups::files::is_tree(path) && ram_is_dir(path) {
+    if !path.starts_with("/dev")
+        && !path.starts_with("/proc")
+        && !crate::groups::files::is_tree(path)
+        && ram_is_dir(path)
+    {
         return Some((1, 0));
     }
     match open(path)? {
@@ -832,24 +1146,41 @@ pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
     if tmpfs::is_private(path) {
         return None;
     }
-    if ["/dev", "/proc", "/tmp", "/run", "/sys"].iter().any(|d| path == *d || path.starts_with(&alloc::format!("{d}/"))) {
+    if ["/dev", "/proc", "/tmp", "/run", "/sys"]
+        .iter()
+        .any(|d| path == *d || path.starts_with(&alloc::format!("{d}/")))
+    {
         return None;
     }
     let m = MOUNTS.lock();
-    let (i, (p, mnt)) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
+    let (i, (p, mnt)) = m
+        .iter()
+        .enumerate()
+        .filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+        .max_by_key(|(_, (p, _))| p.len())?;
     match mnt {
-        Mnt::Ext4(x, true) if x.writable() => Some((i, String::from(&path[p.len().min(path.len())..]))),
+        Mnt::Ext4(x, true) if x.writable() => {
+            Some((i, String::from(&path[p.len().min(path.len())..])))
+        }
         _ => None,
     }
 }
 
 /// The ext4 mount (also a read-only one) that holds `path`, and the path inside it.
 pub(crate) fn ext4_at(path: &str) -> Option<(usize, String)> {
-    if tmpfs::is_private(path) || ["/dev", "/proc", "/tmp", "/run", "/sys"].iter().any(|d| path == *d || path.starts_with(&alloc::format!("{d}/"))) {
+    if tmpfs::is_private(path)
+        || ["/dev", "/proc", "/tmp", "/run", "/sys"]
+            .iter()
+            .any(|d| path == *d || path.starts_with(&alloc::format!("{d}/")))
+    {
         return None;
     }
     let m = MOUNTS.lock();
-    let (i, (p, mnt)) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
+    let (i, (p, mnt)) = m
+        .iter()
+        .enumerate()
+        .filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+        .max_by_key(|(_, (p, _))| p.len())?;
     matches!(mnt, Mnt::Ext4(..)).then(|| (i, String::from(&path[p.len().min(path.len())..])))
 }
 
@@ -901,9 +1232,14 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
         return None;
     }
     let m = MOUNTS.lock();
-    let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let (p, mnt) = m
+        .iter()
+        .filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+        .max_by_key(|(p, _)| p.len())?;
     match mnt {
-        Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
+        Mnt::Ext4(x, _) => x
+            .lookup(&path[p.len().min(path.len())..])
+            .map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
     }
 }
@@ -915,7 +1251,10 @@ pub fn set_disk_attr(path: &str, perm: u32, uid: u32, gid: u32) -> bool {
         return false;
     }
     match ext4_target(path) {
-        Some((i, rel)) => matches!(with_ext4(i, |x| x.set_attr(&rel, perm as u16, uid, gid)), Some(Ok(()))),
+        Some((i, rel)) => matches!(
+            with_ext4(i, |x| x.set_attr(&rel, perm as u16, uid, gid)),
+            Some(Ok(()))
+        ),
         None => false,
     }
 }
@@ -930,7 +1269,10 @@ pub fn write_file(path: &str, data: Vec<u8>) {
 /// Whether a file at `path` may grow to `len` bytes: the quota of the RAM tree it would be stored in
 /// (a tmpfs or the host's RAM layer). Files that go to a writable disk and control files have none.
 pub fn grow(path: &str, len: u64) -> bool {
-    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && ext4_target(path).is_some() {
+    if path.starts_with("/proc/")
+        || crate::groups::files::is_tree(path)
+        || !tmpfs::is_private(path) && ext4_target(path).is_some()
+    {
         return true;
     }
     tmpfs::grow(path, len)
@@ -945,7 +1287,11 @@ pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
 }
 
 pub fn ram_usage(path: &str) -> Option<(u64, u64)> {
-    if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && ext4_target(path).is_some() {
+    if path.starts_with("/proc")
+        || path.starts_with("/dev")
+        || crate::groups::files::is_tree(path)
+        || !tmpfs::is_private(path) && ext4_target(path).is_some()
+    {
         return None;
     }
     // on the FAT test image and without a disk everything written lives in the RAM layer
@@ -977,19 +1323,28 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
         return Ok(());
     }
     // control files are written directly (syscall::control_write); nothing is ever stored there
-    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
+    if path.starts_with("/proc/")
+        || crate::groups::files::is_tree(path)
+        || crate::devices::sysfs::is_tree(path)
+    {
         return Err(-ENOSPC);
     }
     if tmpfs::is_private(path) {
         // a file of a tree that no longer exists is dropped
         return ok(tmpfs::write(path, data));
     }
-    let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
+    let Some((i, rel)) = ext4_target(path) else {
+        return ok(tmpfs::store(path, data));
+    };
     match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.disk)) {
         Some(Ok(disk)) => {
             tmpfs::discard(path);
             let flushed = crate::driver::flush_dev(&mut BLOCK.lock(), disk).is_ok();
-            if flushed { Ok(()) } else { Err(-EIO) }
+            if flushed {
+                Ok(())
+            } else {
+                Err(-EIO)
+            }
         }
         Some(Err(e)) => {
             let mut w = WARNED.lock();
@@ -1044,20 +1399,27 @@ pub fn fat_overwrite_alle(rel: &str, data: &[u8]) -> usize {
 
 /// FAT-Partition mit dieser Datei vorhanden?
 pub fn fat_has(rel: &str) -> bool {
-    MOUNTS.lock().iter().any(|(_, mnt)| matches!(mnt, Mnt::Fat(f) if f.lookup(rel).is_some()))
+    MOUNTS
+        .lock()
+        .iter()
+        .any(|(_, mnt)| matches!(mnt, Mnt::Fat(f) if f.lookup(rel).is_some()))
 }
 
 /// The host's mounts: (place, file system type, writable).
 pub fn mounts() -> Vec<(String, &'static str, bool)> {
-    MOUNTS.lock().iter().map(|(p, m)| {
-        let (t, rw) = match m {
-            Mnt::Fat(_) => ("vfat", true),
-            Mnt::Exfat(_) => ("exfat", false),
-            Mnt::Ntfs(_) => ("ntfs", false),
-            Mnt::Ext4(_, rw) => ("ext4", *rw),
-        };
-        (p.clone(), t, rw)
-    }).collect()
+    MOUNTS
+        .lock()
+        .iter()
+        .map(|(p, m)| {
+            let (t, rw) = match m {
+                Mnt::Fat(_) => ("vfat", true),
+                Mnt::Exfat(_) => ("exfat", false),
+                Mnt::Ntfs(_) => ("ntfs", false),
+                Mnt::Ext4(_, rw) => ("ext4", *rw),
+            };
+            (p.clone(), t, rw)
+        })
+        .collect()
 }
 
 /// The error number of an ext4 writer's refusal: no room, a missing parent directory (`ENOENT` – with
@@ -1106,7 +1468,9 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
         return match with_ext4(i, |x| x.mkdir(&rel)) {
             Some(Ok(())) => Ok(()),
             // a missing parent is the caller's everyday case (`mkdir -p` walks up on ENOENT): no line
-            Some(Err(e)) if e == crate::ext4::NO_DIR || e == crate::ext4::NOT_DIR => Err(ext4_errno(e)),
+            Some(Err(e)) if e == crate::ext4::NO_DIR || e == crate::ext4::NOT_DIR => {
+                Err(ext4_errno(e))
+            }
             Some(Err(e)) => {
                 crate::kprintln!("[fs] {path}: {e} - Verzeichnis nicht angelegt");
                 Err(ext4_errno(e))
@@ -1153,7 +1517,9 @@ pub fn unlink(path: &str) -> bool {
 /// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
 /// nothing of the memory layer below `old` (that would stay behind).
 pub fn disk_dir_movable(old: &str, new: &str) -> bool {
-    let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else { return false };
+    let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else {
+        return false;
+    };
     let below = alloc::format!("{old}/");
     i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
 }
@@ -1161,7 +1527,9 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
 /// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
 /// [`disk_dir_movable`] first): the error number of a failure.
 pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
-    let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else { return Err(-18) };
+    let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else {
+        return Err(-18);
+    };
     match with_ext4(i, |x| x.rename_dir(&rel_old, &rel_new)) {
         Some(Ok(())) => Ok(()),
         Some(Err(e)) => {
@@ -1207,7 +1575,10 @@ pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
 /// path is not a link). Parent directories must already be free of links (the path walker ensures that).
 pub fn disk_link(path: &str) -> Option<String> {
     let m = MOUNTS.lock();
-    let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let best = m
+        .iter()
+        .filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/")))
+        .max_by_key(|(p, _)| p.len())?;
     match &best.1 {
         Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,

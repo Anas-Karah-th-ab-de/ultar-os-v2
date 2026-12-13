@@ -25,12 +25,24 @@ pub(in super::super) struct Stream {
 
 impl Stream {
     pub(super) fn new(video: Video) -> Self {
-        Self { video, seq: 0, frame: 0, report_due: false }
+        Self {
+            video,
+            seq: 0,
+            frame: 0,
+            report_due: false,
+        }
     }
 
     /// Seal `content` as the next record of the stream.
     fn sealed(&mut self, connector: u8, aux: u16, content: &[u8]) -> Vec<u8> {
-        let f = seal::seal_stream(&self.video.key, &self.video.nonce, stream_id(connector), aux, self.seq, content);
+        let f = seal::seal_stream(
+            &self.video.key,
+            &self.video.nonce,
+            stream_id(connector),
+            aux,
+            self.seq,
+            content,
+        );
         self.seq += seal::blocks(content.len());
         f
     }
@@ -44,13 +56,25 @@ fn status(hc: &mut Hc, link: &mut Link, ch: &mut Channel) -> Result<(), String> 
     ch.say(hc, link, 0x14, 0x0c, &[]).map(|_| ())
 }
 
-fn marker(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, sub: u16, state: u8) -> Result<(), String> {
+fn marker(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    connector: u8,
+    sub: u16,
+    state: u8,
+) -> Result<(), String> {
     ch.say(hc, link, 0x16, sub, &[connector, state]).map(|_| ())
 }
 
 /// After the screens are known: greet again, engage the sinks, and open every connector's sealed
 /// stream (block 0 of its own counter) with the plane announced behind it.
-pub(super) fn open_streams(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mut [Option<Stream>]) -> Result<(), String> {
+pub(super) fn open_streams(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    streams: &mut [Option<Stream>],
+) -> Result<(), String> {
     ch.say(hc, link, 0x14, 0, &[])?;
     for connector in 0..streams.len() as u8 {
         ch.say(hc, link, 0x16, 0x23, &[connector, connector])?;
@@ -77,7 +101,16 @@ pub(super) fn open_streams(hc: &mut Hc, link: &mut Link, ch: &mut Channel, strea
 
 /// A test picture: eight colour bars, a grey ramp below them, a white frame around all.
 fn bars(width: usize, height: usize) -> impl FnMut(usize, usize) -> (u8, u8, u8) {
-    const BARS: [(u8, u8, u8); 8] = [(255, 255, 255), (255, 255, 0), (0, 255, 255), (0, 255, 0), (255, 0, 255), (255, 0, 0), (0, 0, 255), (0, 0, 0)];
+    const BARS: [(u8, u8, u8); 8] = [
+        (255, 255, 255),
+        (255, 255, 0),
+        (0, 255, 255),
+        (0, 255, 0),
+        (255, 0, 255),
+        (255, 0, 0),
+        (0, 0, 255),
+        (0, 0, 0),
+    ];
     move |x, y| {
         if y >= height {
             (0, 0, 0)
@@ -155,13 +188,30 @@ const BOTH_UP: [Step; 35] = [
 
 /// Send one frame (`records`) on `connector`: the stream report where it is due, the records,
 /// the record that closes the frame.
-pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8]) -> Result<(), String> {
+pub(super) fn present(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    connector: u8,
+    stream: &mut Stream,
+    header: &[u8; 26],
+    records: &[u8],
+) -> Result<(), String> {
     present_then(hc, link, ch, connector, stream, header, records, 2)
 }
 
 /// [`present`] with the time the dock gets to answer afterwards (0: only what is already there –
 /// the running picture must not hold the kernel up).
-pub(super) fn present_then(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8], answer_ms: u64) -> Result<(), String> {
+pub(super) fn present_then(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    connector: u8,
+    stream: &mut Stream,
+    header: &[u8; 26],
+    records: &[u8],
+    answer_ms: u64,
+) -> Result<(), String> {
     let mut wire = Vec::with_capacity(records.len() + 128);
     if stream.frame >= 2 && stream.report_due {
         stream.report_due = false;
@@ -170,14 +220,24 @@ pub(super) fn present_then(hc: &mut Hc, link: &mut Link, ch: &mut Channel, conne
     }
     wire.extend_from_slice(records);
     wire.extend_from_slice(&ella::frame_close(connector, stream.frame));
-    link.send(hc, &wire).map_err(|e| format!("frame {}: {e}", stream.frame))?;
+    link.send(hc, &wire)
+        .map_err(|e| format!("frame {}: {e}", stream.frame))?;
     stream.frame += 1;
     ch.drain(hc, link, answer_ms);
     Ok(())
 }
 
 /// Run the table that brings both connectors up (`black`: each connector's first frame).
-fn both_up(hc: &mut Hc, link: &mut Link, ch: &mut Channel, both: &mut [&mut Stream; 2], screens: [bool; 2], mode: &Timing, header: &[u8; 26], black: &[Vec<u8>; 2]) -> Result<(), String> {
+fn both_up(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    both: &mut [&mut Stream; 2],
+    screens: [bool; 2],
+    mode: &Timing,
+    header: &[u8; 26],
+    black: &[Vec<u8>; 2],
+) -> Result<(), String> {
     for (i, step) in BOTH_UP.into_iter().enumerate() {
         let done: Result<(), String> = (|| {
             match step {
@@ -199,12 +259,28 @@ fn both_up(hc: &mut Hc, link: &mut Link, ch: &mut Channel, both: &mut [&mut Stre
                 // after the first frame for its empty second connector.
                 Step::Carrier(1) | Step::Frames(1, _) if !screens[1] => {}
                 Step::Carrier(c) => {
-                    present(hc, link, ch, c, both[usize::from(c)], header, &black[usize::from(c)])?;
+                    present(
+                        hc,
+                        link,
+                        ch,
+                        c,
+                        both[usize::from(c)],
+                        header,
+                        &black[usize::from(c)],
+                    )?;
                     crate::arch::sleep_us(16_000);
                 }
                 Step::Frames(c, n) => {
                     for _ in 0..n {
-                        present(hc, link, ch, c, both[usize::from(c)], header, &black[usize::from(c)])?;
+                        present(
+                            hc,
+                            link,
+                            ch,
+                            c,
+                            both[usize::from(c)],
+                            header,
+                            &black[usize::from(c)],
+                        )?;
                         crate::arch::sleep_us(16_000);
                     }
                 }
@@ -217,7 +293,13 @@ fn both_up(hc: &mut Hc, link: &mut Link, ch: &mut Channel, both: &mut [&mut Stre
 }
 
 /// Bring both connectors up at 1920×1080, 60 Hz, and show the test picture where a screen is.
-pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mut [Option<Stream>; 2], screens: [bool; 2]) -> Result<String, String> {
+pub(super) fn light(
+    hc: &mut Hc,
+    link: &mut Link,
+    ch: &mut Channel,
+    streams: &mut [Option<Stream>; 2],
+    screens: [bool; 2],
+) -> Result<String, String> {
     let mode = Timing::FULL_HD;
     let (w, h) = ella::padded(usize::from(mode.hactive), usize::from(mode.vactive));
     let header = ella::mode_header(w, h);
@@ -227,7 +309,10 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
     };
     let mut both = [first, second];
     // encode before the mode set: the dock expects the first frame right behind it
-    let black = [ella::black_frame(w, h, 0).ok_or("no black frame")?, ella::black_frame(w, h, 1).ok_or("no black frame")?];
+    let black = [
+        ella::black_frame(w, h, 0).ok_or("no black frame")?,
+        ella::black_frame(w, h, 1).ok_or("no black frame")?,
+    ];
     let patient = ch.wait;
     ch.wait = 2;
     ch.verbose = true;
@@ -243,7 +328,13 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
     let mut shown = 0;
     for c in 0..2u8 {
         if screens[usize::from(c)] {
-            let picture = ella::frame(w, h, c, bars(usize::from(mode.hactive), usize::from(mode.vactive))).ok_or("no picture")?;
+            let picture = ella::frame(
+                w,
+                h,
+                c,
+                bars(usize::from(mode.hactive), usize::from(mode.vactive)),
+            )
+            .ok_or("no picture")?;
             for _ in 0..5 {
                 present(hc, link, ch, c, both[usize::from(c)], &header, &picture)?;
                 crate::arch::sleep_us(16_000);
@@ -251,5 +342,8 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
             shown += 1;
         }
     }
-    Ok(format!("both connectors at {}x{}, {} Hz; test picture on {shown} screen(s)", mode.hactive, mode.vactive, mode.refresh_hz))
+    Ok(format!(
+        "both connectors at {}x{}, {} Hz; test picture on {shown} screen(s)",
+        mode.hactive, mode.vactive, mode.refresh_hz
+    ))
 }

@@ -39,6 +39,32 @@ pub(crate) fn check(r: ffi::ZeResult, what: &str) -> NpuResult<()> {
     }
 }
 
+/// Groesster Lese-Aufruf beim Laden eines Blobs
+const READ_CHUNK: usize = 8 << 20;
+
+/// Liest einen Blob in Stuecken von 8 MiB: der Ultar-Kern lehnt einen einzelnen Lese-Aufruf ueber
+/// Hunderte MiB mit ENOMEM ab (Whisper-Decoder 365 MB, Fernpruefkern am Beelink 14.12.2026), wie ihn
+/// `std::fs::read` mit der Dateigroesse als Wunsch stellt.
+pub fn read_blob(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path)?;
+    let size = f.metadata()?.len() as usize;
+    let mut out = vec![0u8; size];
+    let mut at = 0;
+    while at < size {
+        let end = (at + READ_CHUNK).min(size);
+        let n = f.read(&mut out[at..end])?;
+        if n == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "Blob kuerzer als gemeldet",
+            ));
+        }
+        at += n;
+    }
+    Ok(out)
+}
+
 /// Der Level-Zero-Lader des Pakets `npu-laufzeit` (`tools/ultar-paketbau/pakete/npu-laufzeit`)
 pub const PKG_LOADER: &str = "/pkg/npu-laufzeit/lib/libze_loader.so.1";
 /// Der NPU-Treiber desselben Pakets
@@ -187,5 +213,19 @@ impl Drop for Npu {
             (self.fns.queue_destroy)(self.queue);
             (self.fns.context_destroy)(self.ctx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_blob_is_read_whole_in_pieces() {
+        let p = std::env::temp_dir().join(format!("npu-blob-{}", std::process::id()));
+        let data: Vec<u8> = (0..(super::READ_CHUNK * 2 + 123))
+            .map(|i| (i % 251) as u8)
+            .collect();
+        std::fs::write(&p, &data).unwrap();
+        assert_eq!(super::read_blob(&p).unwrap(), data);
+        std::fs::remove_file(&p).unwrap();
     }
 }

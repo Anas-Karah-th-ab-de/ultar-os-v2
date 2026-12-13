@@ -2,11 +2,11 @@
 //! Erneuerung und festen Adressen steht in `dhcp.rs`.
 
 use crate::driver::NET;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use alloc::string::String;
-use spin::Mutex;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use spin::Mutex;
 
 #[derive(Clone, Copy, Default)]
 pub struct Config {
@@ -34,7 +34,10 @@ pub fn set_active_nic(n: usize) {
 /// Send a frame through interface `n`.
 pub fn send_on(n: usize, frame: &[u8]) -> Result<(), String> {
     count_tx(n, frame.len());
-    NET.lock().get_mut(n).ok_or_else(|| String::from("no such network interface"))?.send(frame)
+    NET.lock()
+        .get_mut(n)
+        .ok_or_else(|| String::from("no such network interface"))?
+        .send(frame)
 }
 
 /// Whether interface `n`'s send ring is full right now (`NetDev::tx_full`).
@@ -53,8 +56,14 @@ struct Traffic {
     tx_frames: AtomicU64,
 }
 
-static TRAFFIC: [Traffic; COUNTED] =
-    [const { Traffic { rx_bytes: AtomicU64::new(0), rx_frames: AtomicU64::new(0), tx_bytes: AtomicU64::new(0), tx_frames: AtomicU64::new(0) } }; COUNTED];
+static TRAFFIC: [Traffic; COUNTED] = [const {
+    Traffic {
+        rx_bytes: AtomicU64::new(0),
+        rx_frames: AtomicU64::new(0),
+        tx_bytes: AtomicU64::new(0),
+        tx_frames: AtomicU64::new(0),
+    }
+}; COUNTED];
 
 /// A frame of `len` bytes was received on interface `n`.
 pub fn count_rx(n: usize, len: usize) {
@@ -73,7 +82,10 @@ pub fn count_tx(n: usize, len: usize) {
 /// Bytes received and sent on interface `n` so far.
 pub fn traffic(n: usize) -> (u64, u64) {
     let t = &TRAFFIC[n.min(COUNTED - 1)];
-    (t.rx_bytes.load(Ordering::Relaxed), t.tx_bytes.load(Ordering::Relaxed))
+    (
+        t.rx_bytes.load(Ordering::Relaxed),
+        t.tx_bytes.load(Ordering::Relaxed),
+    )
 }
 
 /// `/proc/net/dev`: the traffic in the Linux layout, one line per interface of the network
@@ -90,8 +102,14 @@ pub fn dev_text(ns: u64) -> String {
     let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
     for (n, name) in names.iter().enumerate().take(COUNTED) {
         let t = &TRAFFIC[n];
-        let (rb, rf) = (t.rx_bytes.load(Ordering::Relaxed), t.rx_frames.load(Ordering::Relaxed));
-        let (tb, tf) = (t.tx_bytes.load(Ordering::Relaxed), t.tx_frames.load(Ordering::Relaxed));
+        let (rb, rf) = (
+            t.rx_bytes.load(Ordering::Relaxed),
+            t.rx_frames.load(Ordering::Relaxed),
+        );
+        let (tb, tf) = (
+            t.tx_bytes.load(Ordering::Relaxed),
+            t.tx_frames.load(Ordering::Relaxed),
+        );
         out += &alloc::format!("{name:>6}: {rb} {rf} 0 0 0 0 0 0 {tb} {tf} 0 0 0 0 0 0\n");
     }
     out
@@ -122,7 +140,20 @@ pub fn eth(dst: [u8; 6], src: [u8; 6], typ: u16, payload: &[u8]) -> Vec<u8> {
 
 pub fn ipv4(src: [u8; 4], dst: [u8; 4], proto: u8, payload: &[u8]) -> Vec<u8> {
     let len = 20 + payload.len();
-    let mut h = vec![0x45, 0, (len >> 8) as u8, len as u8, 0, 1, 0x40, 0, 64, proto, 0, 0];
+    let mut h = vec![
+        0x45,
+        0,
+        (len >> 8) as u8,
+        len as u8,
+        0,
+        1,
+        0x40,
+        0,
+        64,
+        proto,
+        0,
+        0,
+    ];
     h.extend_from_slice(&src);
     h.extend_from_slice(&dst);
     let c = csum(&h);
@@ -199,7 +230,9 @@ pub fn ping(n: usize, dst: [u8; 4]) -> Option<u64> {
     let frame = eth(hmac, mac, 0x0800, &ipv4(cfg.ip, dst, 1, &icmp));
     count_tx(n, frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
-    let ok = wait_frame(n, 2000, |f| f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0);
+    let ok = wait_frame(n, 2000, |f| {
+        f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0
+    });
     ok.then(|| crate::arch::uptime_ms() - t0)
 }
 

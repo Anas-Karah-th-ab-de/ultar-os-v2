@@ -31,7 +31,11 @@ pub fn disable(hw: &mut impl Hw) {
 pub fn handle(hw: &mut impl Hw) -> u32 {
     hw.write(BTRS_GLOBAL_INT_MASK, 1);
     let status = hw.read(ICB_STATUS_0);
-    let fired = if status == u32::MAX { 0 } else { status & SOURCES };
+    let fired = if status == u32::MAX {
+        0
+    } else {
+        status & SOURCES
+    };
     if fired != 0 {
         hw.write(ICB_ENABLE_0, 0);
         hw.write(ICB_CLEAR_0, fired);
@@ -55,7 +59,14 @@ mod tests {
     fn a_message_is_acknowledged_and_masked_until_rearm() {
         let mut s = Sim::new();
         enable(&mut s);
-        assert_eq!((s.get(ICB_ENABLE_0), s.get(BTRS_GLOBAL_INT_MASK), s.get(BTRS_LOCAL_INT_MASK)), (SOURCES, 0, u32::MAX));
+        assert_eq!(
+            (
+                s.get(ICB_ENABLE_0),
+                s.get(BTRS_GLOBAL_INT_MASK),
+                s.get(BTRS_LOCAL_INT_MASK)
+            ),
+            (SOURCES, 0, u32::MAX)
+        );
         s.set(ICB_STATUS_0, ICB_HOST_IPC_FIFO | 1 << 20);
         assert_eq!(handle(&mut s), ICB_HOST_IPC_FIFO);
         assert_eq!(s.writes_to(ICB_CLEAR_0), [SOURCES, ICB_HOST_IPC_FIFO]);

@@ -32,7 +32,10 @@ mod fault;
 pub mod ir;
 mod qi;
 mod tables;
-pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, isolates, text, DmaDev};
+pub use dma::{
+    attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap,
+    isolates, text, DmaDev,
+};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
@@ -74,8 +77,13 @@ static AMD_VI: AtomicBool = AtomicBool::new(false);
 pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) {
     let mut buf = [0u8; 32];
     // SAFETY: firmware phase (caller), buffer valid for the call.
-    if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, ultar_iommu::policy::FILE, &mut buf) } {
-        CHOICE.store(ultar_iommu::policy::Choice::parse(&buf[..n.min(buf.len())]).as_u8(), Ordering::Relaxed);
+    if let Some(n) =
+        unsafe { crate::efi::datei_lesen(image, st, ultar_iommu::policy::FILE, &mut buf) }
+    {
+        CHOICE.store(
+            ultar_iommu::policy::Choice::parse(&buf[..n.min(buf.len())]).as_u8(),
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -194,7 +202,11 @@ fn wr64(base: u64, off: u64, v: u64) {
 /// Writes GCMD with `set` on and `clear` off, keeping the persistent bits that are on now
 /// (translation, queued invalidation, interrupt remapping): see [`ultar_iommu::gcmd`].
 fn gcmd(base: u64, set: u32, clear: u32) {
-    wr32(base, GCMD, ultar_iommu::gcmd::value(rd32(base, GSTS), set, clear));
+    wr32(
+        base,
+        GCMD,
+        ultar_iommu::gcmd::value(rd32(base, GSTS), set, clear),
+    );
 }
 
 /// Writes the cache lines of `[addr, addr + len)` back where a unit does not snoop (ECAP.C = 0 on
@@ -292,10 +304,12 @@ fn invalidate_all(base: u64) -> Result<(), &'static str> {
             inval::wait(100_000, || rd64(base, off), status, crate::arch::pause)
         };
         wr64(base, CCMD, inval::context_global());
-        poll(CCMD, inval::context_status).map_err(|_| "global context-cache invalidation not confirmed")?;
+        poll(CCMD, inval::context_status)
+            .map_err(|_| "global context-cache invalidation not confirmed")?;
         let iro = ((rd64(base, ECAP) >> 8) & 0x3ff) * 16;
         wr64(base, iro + 8, inval::iotlb_global());
-        poll(iro + 8, inval::iotlb_status).map_err(|_| "global IOTLB invalidation not confirmed")?;
+        poll(iro + 8, inval::iotlb_status)
+            .map_err(|_| "global IOTLB invalidation not confirmed")?;
     }
     Ok(())
 }
@@ -387,7 +401,11 @@ fn print_units() {
             u.segment,
             u.scopes.len(),
             if u.include_all { " +all" } else { "" },
-            if qi::on(u.base) { " queued-invalidation" } else { "" },
+            if qi::on(u.base) {
+                " queued-invalidation"
+            } else {
+                ""
+            },
             if u.on { "" } else { " OFF" }
         );
     }
@@ -445,7 +463,14 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let Some((levels, aw)) = address_width(first_cap) else {
         return;
     };
-    let Some(Built { root, edges, own, ranges, ram_n }) = build(t, boot, devs, did_count, (levels, aw)) else {
+    let Some(Built {
+        root,
+        edges,
+        own,
+        ranges,
+        ram_n,
+    }) = build(t, boot, devs, did_count, (levels, aw))
+    else {
         return;
     };
     let kept = ranges.len();
@@ -459,7 +484,12 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     }
     ROOT.store(root, Ordering::Relaxed);
     let (ok, state) = switch_on(&bases);
-    let on: alloc::vec::Vec<u64> = UNITS.lock().iter().filter(|u| u.on).map(|u| u.base).collect();
+    let on: alloc::vec::Vec<u64> = UNITS
+        .lock()
+        .iter()
+        .filter(|u| u.on)
+        .map(|u| u.base)
+        .collect();
     fault::arm(&on);
     ir::enable(&on);
     print_units();
@@ -539,11 +569,20 @@ pub fn quiet_locked(d: &crate::pci::PciDev) {
 /// One line for `sicherheit`: how far the DMA protection reaches.
 pub fn state_text() -> &'static str {
     match state() {
-        State::NoVtd => match ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor) {
-            Some(_) if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt",
+        State::NoVtd => match ultar_iommu::policy::without_iommu(
+            choice(),
+            crate::cpuschutz::faehigkeiten().hypervisor,
+        ) {
+            Some(_) if AMD_VI.load(Ordering::Relaxed) => {
+                "keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt"
+            }
             Some(_) => "keine (kein vt-d) - dma-geraete gesperrt",
-            None if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - treiber erlaubt, geraete ungeschuetzt",
-            None if crate::cpuschutz::faehigkeiten().hypervisor => "keine (virtuelle maschine ohne vt-d) - treiber erlaubt",
+            None if AMD_VI.load(Ordering::Relaxed) => {
+                "keine (amd-vi nicht unterstuetzt) - treiber erlaubt, geraete ungeschuetzt"
+            }
+            None if crate::cpuschutz::faehigkeiten().hypervisor => {
+                "keine (virtuelle maschine ohne vt-d) - treiber erlaubt"
+            }
             None => "keine (kein vt-d) - vom inhaber erlaubt, geraete ungeschuetzt",
         },
         State::Off => "aus (ferntest noiommu)",

@@ -35,7 +35,11 @@ pub fn set(g: u16, on: bool) -> Result<(), GroupError> {
     if g < FIXED {
         return Err(GroupError::Invalid);
     }
-    let old = if on { bits(g).fetch_or(HELD, Ordering::Relaxed) } else { bits(g).swap(0, Ordering::Relaxed) };
+    let old = if on {
+        bits(g).fetch_or(HELD, Ordering::Relaxed)
+    } else {
+        bits(g).swap(0, Ordering::Relaxed)
+    };
     match (old & HELD != 0, on) {
         (false, true) => {
             COUNT.fetch_add(1, Ordering::Relaxed);
@@ -79,7 +83,10 @@ pub fn look() {
         return;
     }
     // one core looks
-    if LOOKED.compare_exchange(last, now.max(1), Ordering::Relaxed, Ordering::Relaxed).is_err() {
+    if LOOKED
+        .compare_exchange(last, now.max(1), Ordering::Relaxed, Ordering::Relaxed)
+        .is_err()
+    {
         return;
     }
     SEEN.store(gen, Ordering::Relaxed);
@@ -88,11 +95,22 @@ pub fn look() {
             continue;
         }
         let (socks, pipes) = crate::heap::kernel(|| crate::proc::connections_in(g));
-        let data = socks.iter().any(|s| crate::socket::readiness(s.0).0) || pipes.iter().any(|p| !p.buf.lock().is_empty() || p.write_closed());
+        let data = socks.iter().any(|s| crate::socket::readiness(s.0).0)
+            || pipes
+                .iter()
+                .any(|p| !p.buf.lock().is_empty() || p.write_closed());
         crate::heap::kernel(|| drop((socks, pipes)));
         if data && bits(g).fetch_or(WAITS, Ordering::Relaxed) == HELD {
             let path = super::files::path_of(g);
-            crate::devices::events::emit("change", &alloc::format!("/kernel/ultar/group{path}"), "ultar-group", &[("GROUP", path.clone()), ("WAKE", alloc::string::String::from("1"))]);
+            crate::devices::events::emit(
+                "change",
+                &alloc::format!("/kernel/ultar/group{path}"),
+                "ultar-group",
+                &[
+                    ("GROUP", path.clone()),
+                    ("WAKE", alloc::string::String::from("1")),
+                ],
+            );
         }
     }
 }

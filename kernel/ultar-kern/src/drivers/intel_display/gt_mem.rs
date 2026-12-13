@@ -36,7 +36,8 @@ impl GgttBuf {
     /// Allocates zeroed pages for `bytes` and maps them.
     pub fn new(dev: &mut Device, bytes: u64) -> Result<GgttBuf, String> {
         let pages = bytes.div_ceil(4096).max(1);
-        let phys = crate::iommu::dma_alloc(dev.dma_dev(), pages as usize).ok_or("no memory for a GuC buffer")?;
+        let phys = crate::iommu::dma_alloc(dev.dma_dev(), pages as usize)
+            .ok_or("no memory for a GuC buffer")?;
         let gtt = match dev.win.alloc(pages * 4096) {
             Ok(g) => g,
             Err(e) => {
@@ -190,7 +191,10 @@ pub struct TableMem {
 impl TableMem {
     /// No tables yet; their pages will be DMA memory of `dma`.
     pub fn new(dma: crate::iommu::DmaDev) -> TableMem {
-        TableMem { pages: alloc::collections::BTreeSet::new(), dma }
+        TableMem {
+            pages: alloc::collections::BTreeSet::new(),
+            dma,
+        }
     }
 
     /// Frees the table pages `pages` of one address space that ended.

@@ -43,7 +43,12 @@ pub fn create(raw: bool) -> Result<usize, i64> {
 
 /// Die Echo-Anfrage, die `s` an `to` (oder sein verbundenes Ziel) sendet: geprüft, mit Kennung
 /// (Ping-Socket) und Prüfsumme; das Ziel und die Kennung werden gemerkt, ihre Antworten dürfen herein.
-fn echo_request(s: &mut Sock, data: &[u8], to: Option<[u8; 4]>, view: NetView) -> Result<([u8; 4], Vec<u8>), i64> {
+fn echo_request(
+    s: &mut Sock,
+    data: &[u8],
+    to: Option<[u8; 4]>,
+    view: NetView,
+) -> Result<([u8; 4], Vec<u8>), i64> {
     let ip = to.unwrap_or(s.rip);
     if ip == [0; 4] && to.is_none() {
         return Err(-89); // EDESTADDRREQ

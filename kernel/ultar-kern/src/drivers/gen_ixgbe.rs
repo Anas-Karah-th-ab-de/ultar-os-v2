@@ -23,8 +23,9 @@ pub static DRV: Drv = Drv;
 const E610: &[u16] = &[0x57ae, 0x57af, 0x57b0, 0x57b1, 0x57b2];
 /// 82599, X540, X550/X550EM, X552, X553 (Verbindung über LINKS)
 const ALT: &[u16] = &[
-    0x10f7, 0x10f8, 0x10f9, 0x10fb, 0x10fc, 0x1507, 0x1514, 0x1517, 0x151c, 0x1528, 0x154a, 0x154d, 0x1557, 0x1558, 0x1560, 0x1563,
-    0x15aa, 0x15ab, 0x15ac, 0x15ad, 0x15ae, 0x15c2, 0x15c3, 0x15c4, 0x15c6, 0x15c7, 0x15c8, 0x15ce, 0x15d1, 0x15e4, 0x15e5,
+    0x10f7, 0x10f8, 0x10f9, 0x10fb, 0x10fc, 0x1507, 0x1514, 0x1517, 0x151c, 0x1528, 0x154a, 0x154d,
+    0x1557, 0x1558, 0x1560, 0x1563, 0x15aa, 0x15ab, 0x15ac, 0x15ad, 0x15ae, 0x15c2, 0x15c3, 0x15c4,
+    0x15c6, 0x15c7, 0x15c8, 0x15ce, 0x15d1, 0x15e4, 0x15e5,
 ];
 
 const CTRL: u64 = 0x00000;
@@ -123,7 +124,8 @@ fn on_irq(vector: u8) {
     if let Some(irq) = g.iter().find(|q| q.vector == vector) {
         let m = irq.mmio;
         let _ = r(m, EICR); // Ursache lesen/quittieren
-        irq.count.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        irq.count
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         w(m, EIMS, 1); // Vektor 0 wieder scharf (Auto-Maske hatte ihn gesperrt)
         crate::apic::wake_waiters();
     }
@@ -131,7 +133,10 @@ fn on_irq(vector: u8) {
 
 /// Zähler aller 10G-Unterbrechungen (für Selbsttest/Protokoll).
 pub fn irq_count() -> u64 {
-    IRQS.lock().iter().map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed)).sum()
+    IRQS.lock()
+        .iter()
+        .map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed))
+        .sum()
 }
 
 fn r(b: u64, o: u64) -> u32 {
@@ -165,7 +170,13 @@ fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
 
 /// ACI-Befehl ausführen. `params` = 16 Byte Befehlsparameter (Byte 16–31 des Deskriptors).
 /// `buf`: indirekter Puffer – mit `an_fw` wird er an die Firmware geschickt, sonst füllt ihn die Antwort.
-fn aci(m: u64, op: u16, params: [u32; 4], buf: Option<&mut [u8]>, an_fw: bool) -> core::result::Result<[u32; 8], String> {
+fn aci(
+    m: u64,
+    op: u16,
+    params: [u32; 4],
+    buf: Option<&mut [u8]>,
+    an_fw: bool,
+) -> core::result::Result<[u32; 8], String> {
     let hicr = r(m, PF_HICR);
     if hicr & HICR_EN == 0 {
         return Err("ACI ausgeschaltet".into());
@@ -197,16 +208,31 @@ fn aci(m: u64, op: u16, params: [u32; 4], buf: Option<&mut [u8]>, an_fw: bool) -
             w(m, pf_hiba(i), u32::from_le_bytes(x));
         }
     }
-    let d = [flags | (op as u32) << 16, len as u32, 0, 0, params[0], params[1], params[2], params[3]];
+    let d = [
+        flags | (op as u32) << 16,
+        len as u32,
+        0,
+        0,
+        params[0],
+        params[1],
+        params[2],
+        params[3],
+    ];
     for (i, v) in d.iter().enumerate() {
         w(m, pf_hida(i), *v);
     }
     w(m, PF_HICR, (r(m, PF_HICR) | HICR_C) & !(HICR_SV | HICR_EV));
     // erst synchrone Antwort, dann ggf. verzögerte (Ereignis)
-    wait(|| r(m, PF_HICR) & HICR_SV != 0 || r(m, PF_HICR) & HICR_C == 0, 1000);
+    wait(
+        || r(m, PF_HICR) & HICR_SV != 0 || r(m, PF_HICR) & HICR_C == 0,
+        1000,
+    );
     let mut h = r(m, PF_HICR);
     if h & HICR_SV != 0 && h & HICR_C != 0 {
-        wait(|| r(m, PF_HICR) & HICR_EV != 0 || r(m, PF_HICR) & HICR_C == 0, 3000);
+        wait(
+            || r(m, PF_HICR) & HICR_EV != 0 || r(m, PF_HICR) & HICR_C == 0,
+            3000,
+        );
         h = r(m, PF_HICR);
     }
     let mut a = [0u32; 8];
@@ -301,7 +327,11 @@ fn setup_msix(d: &PciDev, m: u64) -> Option<u8> {
     w(m, EITR0, 100 << 3);
     w(m, EIAC, 1); // Ursache Bit 0 quittiert sich selbst
     w(m, EIAM, 1); // Ursache Bit 0 maskiert sich beim Auslösen, Handler schaltet wieder scharf
-    IRQS.lock().push(Irq { vector, mmio: m, count: core::sync::atomic::AtomicU64::new(0) });
+    IRQS.lock().push(Irq {
+        vector,
+        mmio: m,
+        count: core::sync::atomic::AtomicU64::new(0),
+    });
     w(m, EIMS, 1); // Bit 0 scharf
     Some(vector)
 }
@@ -314,7 +344,9 @@ impl Driver for Drv {
         "werkstatt"
     }
     fn matches(&self, d: &PciDev) -> bool {
-        d.vendor == 0x8086 && d.class == 0x02 && (E610.contains(&d.device) || ALT.contains(&d.device))
+        d.vendor == 0x8086
+            && d.class == 0x02
+            && (E610.contains(&d.device) || ALT.contains(&d.device))
     }
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
@@ -345,7 +377,14 @@ impl Driver for Drv {
         w(m, CTRL_EXT, r(m, CTRL_EXT) | (1 << 28) | (1 << 16));
         // MAC aus Empfangsadresse 0 (beim Rücksetzen aus dem NVM geladen)
         let (lo, hi) = (r(m, RAL0), r(m, RAH0));
-        let mac = [lo as u8, (lo >> 8) as u8, (lo >> 16) as u8, (lo >> 24) as u8, hi as u8, (hi >> 8) as u8];
+        let mac = [
+            lo as u8,
+            (lo >> 8) as u8,
+            (lo >> 16) as u8,
+            (lo >> 24) as u8,
+            hi as u8,
+            (hi >> 8) as u8,
+        ];
         if mac == [0; 6] || mac == [0xff; 6] {
             return Err("keine MAC-Adresse im NVM".into());
         }
@@ -404,7 +443,10 @@ impl Driver for Drv {
                 Ok(a) => {
                     let fw = a[6].to_le_bytes();
                     let api = a[7].to_le_bytes();
-                    info += &format!(" · Firmware {}.{}.{} API {}.{}", fw[1], fw[2], fw[3], api[1], api[2]);
+                    info += &format!(
+                        " · Firmware {}.{}.{} API {}.{}",
+                        fw[1], fw[2], fw[3], api[1], api[2]
+                    );
                 }
                 Err(e) => info += &format!(" · {e}"),
             }
@@ -434,7 +476,11 @@ impl Driver for Drv {
                     Ok(_) => {
                         info += &format!(
                             " · {} (Rahmen bis {} Byte)",
-                            if b[2] & (1 << 6) != 0 { "Kabel steckt" } else { "kein Kabel/keine Gegenstelle" },
+                            if b[2] & (1 << 6) != 0 {
+                                "Kabel steckt"
+                            } else {
+                                "kein Kabel/keine Gegenstelle"
+                            },
                             u16::from_le_bytes([b[6], b[7]])
                         )
                     }
@@ -455,8 +501,26 @@ impl Driver for Drv {
         };
         let mut nl = NET.lock();
         let name = format!("eth{}", nl.len());
-        let mut nic = Nic { name: name.clone(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default(), e610, link_cache: core::sync::atomic::AtomicU32::new(0), link_asked: core::sync::atomic::AtomicU64::new(0) };
-        let verb = if link { format!("steht ({mbit} Mbit/s)") } else { format!("fehlt – Schleifentest: {}", nic.schleifentest()) };
+        let mut nic = Nic {
+            name: name.clone(),
+            mmio: m,
+            mac,
+            rx_ring,
+            rx_bufs,
+            tx_ring,
+            tx_bufs,
+            rx_next: 0,
+            tx_next: 0,
+            rx_check: Default::default(),
+            e610,
+            link_cache: core::sync::atomic::AtomicU32::new(0),
+            link_asked: core::sync::atomic::AtomicU64::new(0),
+        };
+        let verb = if link {
+            format!("steht ({mbit} Mbit/s)")
+        } else {
+            format!("fehlt – Schleifentest: {}", nic.schleifentest())
+        };
         // Bei MSI-X: hat die Schleife/der Verkehr Unterbrechungen ausgelöst? (Beleg der Zustellung)
         if msix.is_some() {
             info += &format!(" · {} MSI-X-Unterbrechungen", irq_count());
@@ -531,7 +595,12 @@ impl Nic {
         let asked = self.link_asked.load(Relaxed);
         if asked == 0 || now.saturating_sub(asked) >= 2000 {
             // keine Antwort der Firmware (belegt, zu spät) ist kein gezogenes Kabel: die letzte bleibt (4.3m)
-            self.link_cache.store(e610_link(self.mmio).map_or(self.link_cache.load(Relaxed), |(up, mbit)| u32::from(up) << 31 | mbit), Relaxed);
+            self.link_cache.store(
+                e610_link(self.mmio).map_or(self.link_cache.load(Relaxed), |(up, mbit)| {
+                    u32::from(up) << 31 | mbit
+                }),
+                Relaxed,
+            );
             self.link_asked.store(now.max(1), Relaxed);
         }
         let v = self.link_cache.load(Relaxed);
@@ -583,13 +652,22 @@ impl NetDev for Nic {
         let i = self.rx_next;
         let d = self.rx_ring + i as u64 * 16;
         let status = dr::<u8>(d + 12);
-        let n = match self.rx_check.einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF) {
+        let n = match self
+            .rx_check
+            .einordnen(status, dr::<u8>(d + 13), dr::<u16>(d + 8), BUF)
+        {
             ultar_ringe::e1000::Empfang::Leer => return None,
             ultar_ringe::e1000::Empfang::Rahmen(len) => len.min(buf.len()),
             ultar_ringe::e1000::Empfang::Verwerfen => 0,
         };
         // SAFETY: slot `i` (BUF bytes) of this NIC's receive buffers, handed back (DD), `n <= BUF`.
-        unsafe { core::ptr::copy_nonoverlapping((self.rx_bufs + (i * BUF) as u64) as *const u8, buf.as_mut_ptr(), n) };
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                (self.rx_bufs + (i * BUF) as u64) as *const u8,
+                buf.as_mut_ptr(),
+                n,
+            )
+        };
         dw(d, self.rx_bufs + (i * BUF) as u64);
         dw::<u64>(d + 8, 0);
         dw::<u8>(d + 12, 0);

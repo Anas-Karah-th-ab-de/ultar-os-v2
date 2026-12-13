@@ -92,12 +92,15 @@ impl Hw {
 /// eingetragen in die IOMMU-Domäne der Karte `h` – nur sie erreicht sie (`iommu::dma_alloc`). Sie
 /// bleiben bis zum nächsten Start (wie bisher; ein Wiederanlauf teilt neu zu).
 pub(super) fn dma(h: &Hw, bytes: usize) -> Result<u64, String> {
-    crate::iommu::dma_alloc(h.dma, bytes.div_ceil(4096).max(1)).ok_or_else(|| String::from("no memory"))
+    crate::iommu::dma_alloc(h.dma, bytes.div_ceil(4096).max(1))
+        .ok_or_else(|| String::from("no memory"))
 }
 
 pub(super) fn put(base: u64, off: usize, bytes: &[u8]) {
     // SAFETY: `base` is a buffer from `dma` large enough for every offset written by this driver.
-    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + off as u64) as *mut u8, bytes.len()) }
+    unsafe {
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + off as u64) as *mut u8, bytes.len())
+    }
 }
 pub(super) fn put16(base: u64, off: usize, v: u16) {
     put(base, off, &v.to_le_bytes());
@@ -143,7 +146,9 @@ impl Rx {
             bd: dma(h, RX_SLOTS * 16)?,
             used: dma(h, RX_SLOTS * 4)?,
             stts: dma(h, 64)?,
-            bufs: (0..RX_BUFS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
+            bufs: (0..RX_BUFS)
+                .map(|_| dma(h, 4096))
+                .collect::<Result<_, _>>()?,
             read: 0,
             write: 0,
         })
@@ -158,7 +163,9 @@ impl Rx {
     }
 
     fn give(&mut self, rbid: u16) {
-        let Some(&addr) = self.bufs.get(rbid as usize - 1) else { return };
+        let Some(&addr) = self.bufs.get(rbid as usize - 1) else {
+            return;
+        };
         let slot = self.write % RX_SLOTS;
         put64(self.bd, slot * 16 + 8, addr);
         put16(self.bd, slot * 16, rbid);
@@ -178,7 +185,9 @@ impl Rx {
         while self.read != closed {
             let rbid = get16(self.used, self.read as usize * 4);
             self.read = (self.read + 1) % RX_SLOTS as u16;
-            let Some(&b) = self.bufs.get((rbid as usize).wrapping_sub(1)) else { continue };
+            let Some(&b) = self.bufs.get((rbid as usize).wrapping_sub(1)) else {
+                continue;
+            };
             let len = (get32(b, 0) & 0x3fff) as usize;
             out.push_back(copy_out(b, 0, (4 + len).min(4096)));
             self.give(rbid);
@@ -219,7 +228,9 @@ impl TxQ {
             id: 0,
             tfd: dma(h, TX_SLOTS * 256)?,
             bc: dma(h, BC_ENTRIES * 2)?,
-            bufs: (0..TX_SLOTS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
+            bufs: (0..TX_SLOTS)
+                .map(|_| dma(h, 4096))
+                .collect::<Result<_, _>>()?,
             write: 0,
             read: 0,
             done_single: 0,
@@ -308,7 +319,10 @@ impl TxQ {
         // Bytezähler (ab AX210 in Bytes), ein 64-Byte-Abschnitt des TFD genügt
         put16(self.bc, idx * 2, frame_len & 0x3fff);
         self.write = self.write.wrapping_add(1);
-        h.w(HBUS_TARG_WRPTR, (self.write % PTR_WRAP) as u32 | ((self.id as u32) << 16));
+        h.w(
+            HBUS_TARG_WRPTR,
+            (self.write % PTR_WRAP) as u32 | ((self.id as u32) << 16),
+        );
         Ok(())
     }
 }
@@ -334,8 +348,20 @@ pub struct Trans {
 
 impl Trans {
     pub(super) fn new(h: Hw, rx: Rx, cmdq: u64) -> Result<Trans, String> {
-        let bufs = (0..CMD_SLOTS).map(|_| dma(&h, 4096)).collect::<Result<_, _>>()?;
-        Ok(Trans { h, rx, cmd: Cmd { q: cmdq, bufs, write: 0, errs: [0, 0] }, pending: VecDeque::new() })
+        let bufs = (0..CMD_SLOTS)
+            .map(|_| dma(&h, 4096))
+            .collect::<Result<_, _>>()?;
+        Ok(Trans {
+            h,
+            rx,
+            cmd: Cmd {
+                q: cmdq,
+                bufs,
+                write: 0,
+                errs: [0, 0],
+            },
+            pending: VecDeque::new(),
+        })
     }
 
     /// Fertige Pakete in `pending` holen.
@@ -357,7 +383,11 @@ impl Trans {
     }
 
     /// Einen Befehl in den Befehlsring legen, ohne auf die Antwort zu warten; gibt die Folgenummer.
-    pub(super) fn post(&mut self, (group, id): ultar_iwl::cmd::Id, payload: &[u8]) -> Result<u16, String> {
+    pub(super) fn post(
+        &mut self,
+        (group, id): ultar_iwl::cmd::Id,
+        payload: &[u8],
+    ) -> Result<u16, String> {
         // Mit breitem Kopf tragen Befehle ohne Gruppe die Gruppe 1 (LONG_GROUP); Gruppe 0 lässt die Firmware abstürzen.
         let group = if group == 0 { 1 } else { group };
         let idx = self.cmd.write % CMD_SLOTS;
@@ -379,20 +409,37 @@ impl Trans {
         put64(tfd, 4, buf);
         put16(tfd, 0, 1);
         self.cmd.write += 1;
-        self.h.w(HBUS_TARG_WRPTR, (self.cmd.write % PTR_WRAP) as u32);
+        self.h
+            .w(HBUS_TARG_WRPTR, (self.cmd.write % PTR_WRAP) as u32);
         Ok(seq)
     }
 
     /// Einen Befehl senden und auf die Antwort mit derselben Folgenummer warten (ihre Nutzlast).
-    pub(super) fn send(&mut self, id: ultar_iwl::cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
+    pub(super) fn send(
+        &mut self,
+        id: ultar_iwl::cmd::Id,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, String> {
         let seq = self.post(id, payload)?;
         let want = id;
         self.wait(1000, |p| p.answers(seq) && p.cmd == want.1)
-            .ok_or_else(|| format!("no answer to {:#x}/{:#x} (int={:#x}){}", id.0, id.1, self.h.ints(), self.fw_error()))
+            .ok_or_else(|| {
+                format!(
+                    "no answer to {:#x}/{:#x} (int={:#x}){}",
+                    id.0,
+                    id.1,
+                    self.h.ints(),
+                    self.fw_error()
+                )
+            })
     }
 
     /// Wartet bis `ms` auf ein Paket, das `want` erfüllt (seine Nutzlast); andere bleiben in `pending`.
-    pub(super) fn wait(&mut self, ms: u64, want: impl Fn(&ultar_iwl::rx::Packet<'_>) -> bool) -> Option<Vec<u8>> {
+    pub(super) fn wait(
+        &mut self,
+        ms: u64,
+        want: impl Fn(&ultar_iwl::rx::Packet<'_>) -> bool,
+    ) -> Option<Vec<u8>> {
         let end = crate::arch::uptime_ms() + ms;
         let mut seen = 0usize;
         loop {

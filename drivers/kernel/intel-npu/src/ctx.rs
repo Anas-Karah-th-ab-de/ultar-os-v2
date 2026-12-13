@@ -74,7 +74,10 @@ fn doorbell(ssid: u32) -> u32 {
 
 impl Device {
     fn user(&mut self, ssid: u32) -> Result<&mut UserCtx> {
-        self.users.iter_mut().find(|u| u.ssid == ssid).ok_or(Error::Invalid("no such job context"))
+        self.users
+            .iter_mut()
+            .find(|u| u.ssid == ssid)
+            .ok_or(Error::Invalid("no such job context"))
     }
 
     /// Job queues are gone with the firmware (before a boot, after a stop).
@@ -152,11 +155,21 @@ impl Device {
 
     /// Maps the pages `frames` (physical addresses) into context `ssid`; their NPU address.
     /// `coherent`: the NPU looks into the processor's caches for them.
-    pub fn map(&mut self, mem: &mut impl Mem, ssid: u32, kind: Kind, frames: &[u64], read_only: bool, coherent: bool) -> Result<u64> {
+    pub fn map(
+        &mut self,
+        mem: &mut impl Mem,
+        ssid: u32,
+        kind: Kind,
+        frames: &[u64],
+        read_only: bool,
+        coherent: bool,
+    ) -> Result<u64> {
         let u = self.user(ssid)?;
         let pages = frames.len() as u64;
         let va = u.space(kind).take(pages)?;
-        let flags = PTE_MAPPED | if read_only { PTE_RO } else { 0 } | if coherent { PTE_LLC_COHERENT } else { 0 };
+        let flags = PTE_MAPPED
+            | if read_only { PTE_RO } else { 0 }
+            | if coherent { PTE_LLC_COHERENT } else { 0 };
         for (i, f) in frames.iter().enumerate() {
             if let Err(e) = u.table.map(mem, va + i as u64 * PAGE, *f, flags) {
                 for j in 0..i as u64 {
@@ -171,7 +184,15 @@ impl Device {
     }
 
     /// Removes a mapping of [`Device::map`]; afterwards the NPU cannot reach the pages.
-    pub fn unmap(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, ssid: u32, kind: Kind, va: u64, pages: u64) -> Result<()> {
+    pub fn unmap(
+        &mut self,
+        hw: &mut impl Hw,
+        mem: &mut impl Mem,
+        ssid: u32,
+        kind: Kind,
+        va: u64,
+        pages: u64,
+    ) -> Result<()> {
         let powered = self.powered;
         let u = self.user(ssid)?;
         for i in 0..pages {
@@ -185,7 +206,13 @@ impl Device {
     }
 
     /// A zeroed, kernel-owned buffer of `pages` contiguous pages in context `ssid`.
-    pub fn buffer(&mut self, mem: &mut impl Mem, ssid: u32, kind: Kind, pages: u64) -> Result<Buffer> {
+    pub fn buffer(
+        &mut self,
+        mem: &mut impl Mem,
+        ssid: u32,
+        kind: Kind,
+        pages: u64,
+    ) -> Result<Buffer> {
         let phys = mem.alloc(pages as usize).ok_or(Error::NoMemory)?;
         let frames: Vec<u64> = (0..pages).map(|i| phys + i * PAGE).collect();
         let va = match self.map(mem, ssid, kind, &frames, false, false) {
@@ -219,9 +246,13 @@ impl Device {
         };
         mem.zero(buf.phys, buf.size());
         self.user(ssid)?.qbuf = Some(buf);
-        self.mmu.invalidate_context(hw, mem, crate::mmu::SSID_GLOBAL)?;
+        self.mmu
+            .invalidate_context(hw, mem, crate::mmu::SSID_GLOBAL)?;
         let mut req = Msg::new(jsm::REGISTER_DB);
-        req.put32(0, doorbell(ssid)).put64(8, buf.va).put32(16, buf.size() as u32).put32(20, ssid);
+        req.put32(0, doorbell(ssid))
+            .put64(8, buf.va)
+            .put32(16, buf.size() as u32)
+            .put32(20, ssid);
         self.request(hw, mem, ipc::CHAN_ASYNC, &req, jsm::REGISTER_DB_DONE)?;
         self.user(ssid)?.queue = Some(JobQueue::new(buf)?);
         Ok(())
@@ -229,7 +260,13 @@ impl Device {
 
     /// Queues the command buffer at NPU address `cmd` of context `ssid` and rings the doorbell.
     /// Returns the job id.
-    pub fn submit_at(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, ssid: u32, cmd: u64) -> Result<u32> {
+    pub fn submit_at(
+        &mut self,
+        hw: &mut impl Hw,
+        mem: &mut impl Mem,
+        ssid: u32,
+        cmd: u64,
+    ) -> Result<u32> {
         if !self.powered {
             return Err(Error::Invalid("the NPU is not running"));
         }
@@ -239,15 +276,32 @@ impl Device {
         }
         self.next_job = self.next_job.wrapping_add(1).max(1);
         let id = self.next_job;
-        let q = self.user(ssid)?.queue.as_mut().ok_or(Error::Invalid("no job queue"))?;
+        let q = self
+            .user(ssid)?
+            .queue
+            .as_mut()
+            .ok_or(Error::Invalid("no job queue"))?;
         q.push(mem, cmd, id)?;
         self.outstanding += 1;
-        hw.write(Reg(DOORBELL_0.0, DOORBELL_0.1 + doorbell(ssid) * DOORBELL_STRIDE), DOORBELL_SET);
+        hw.write(
+            Reg(
+                DOORBELL_0.0,
+                DOORBELL_0.1 + doorbell(ssid) * DOORBELL_STRIDE,
+            ),
+            DOORBELL_SET,
+        );
         Ok(id)
     }
 
     /// Writes `cmds` into `buf` (a kernel-owned buffer of context `ssid`) and submits it.
-    pub fn submit(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, ssid: u32, buf: Buffer, cmds: &mut CmdBuf) -> Result<u32> {
+    pub fn submit(
+        &mut self,
+        hw: &mut impl Hw,
+        mem: &mut impl Mem,
+        ssid: u32,
+        buf: Buffer,
+        cmds: &mut CmdBuf,
+    ) -> Result<u32> {
         let bytes = cmds.finish(buf.va);
         if bytes.len() as u64 + 64 > buf.size() {
             return Err(Error::Invalid("command buffer larger than its buffer"));

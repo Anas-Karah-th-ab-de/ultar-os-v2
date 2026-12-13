@@ -57,7 +57,10 @@ fn w(a: u64, v: u32) {
 
 /// Text aus IDENTIFY-Wörtern (Modell: 27–46, Seriennummer: 10–19): je Wort das höhere Byte zuerst
 fn ata_text(words: &[u16]) -> String {
-    words.iter().flat_map(|wd| [(wd >> 8) as u8 as char, *wd as u8 as char]).collect()
+    words
+        .iter()
+        .flat_map(|wd| [(wd >> 8) as u8 as char, *wd as u8 as char])
+        .collect()
 }
 
 fn wait(cond: impl Fn() -> bool, ms: u64) -> bool {
@@ -100,7 +103,10 @@ fn bind_irq(d: &PciDev, abar: u64) -> bool {
         Ok((v, kind)) => {
             // GHC.IE on
             w(abar + GHC, r(abar + GHC) | (1 << 1));
-            crate::kprintln!("[ahci] {} vector {v:#x} for command completions", kind.name());
+            crate::kprintln!(
+                "[ahci] {} vector {v:#x} for command completions",
+                kind.name()
+            );
             true
         }
         Err(e) => {
@@ -177,7 +183,10 @@ impl Disk {
             w(e + 12, (n as u32 - 1) & 0x3f_ffff);
         }
         // Kopf in der Befehlsliste: FIS 5 Doppelwörter, W-Bit beim Schreiben, PRDTL
-        w(self.clb, 5 | if cmd == ATA_WRITE_DMA_EXT { 1 << 6 } else { 0 } | ((pages as u32) << 16));
+        w(
+            self.clb,
+            5 | if cmd == ATA_WRITE_DMA_EXT { 1 << 6 } else { 0 } | ((pages as u32) << 16),
+        );
         w(self.clb + 4, 0);
         w(self.clb + 8, self.ctba as u32);
         w(self.clb + 12, (self.ctba >> 32) as u32);
@@ -265,7 +274,11 @@ impl Driver for Drv {
             wait(|| r(p + P_SIG) != 0xffff_ffff, 500);
             if r(p + P_SIG) != 0x0000_0101 {
                 let sig = r(p + P_SIG);
-                let what = if sig == 0xeb14_0101 { "CD/DVD-Laufwerk (ATAPI) – Treiber folgt" } else { "unbekanntes Gerät" };
+                let what = if sig == 0xeb14_0101 {
+                    "CD/DVD-Laufwerk (ATAPI) – Treiber folgt"
+                } else {
+                    "unbekanntes Gerät"
+                };
                 crate::kprintln!("[ahci] Port {i}: {what} (Signatur {sig:#x})");
                 continue;
             }
@@ -273,7 +286,16 @@ impl Driver for Drv {
                 w(p + P_IE, PORT_IE);
                 (abar + HBA_IS, 1u32 << i)
             });
-            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new() };
+            let mut disk = Disk {
+                name: String::new(),
+                port: p,
+                irq,
+                clb,
+                ctba,
+                data,
+                sectors: 0,
+                serial: String::new(),
+            };
             if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
                 crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
                 continue;
@@ -281,20 +303,34 @@ impl Driver for Drv {
             // SAFETY: IDENTIFY completed into the first page of this port's DMA buffer `data`
             // (512 bytes, page-aligned); the slice is read before the next command uses it.
             let id = unsafe { core::slice::from_raw_parts(data as *const u16, 256) };
-            disk.sectors = id[100] as u64 | (id[101] as u64) << 16 | (id[102] as u64) << 32 | (id[103] as u64) << 48;
+            disk.sectors = id[100] as u64
+                | (id[101] as u64) << 16
+                | (id[102] as u64) << 32
+                | (id[103] as u64) << 48;
             if disk.sectors == 0 {
                 disk.sectors = id[60] as u64 | (id[61] as u64) << 16;
             }
             let model = ata_text(&id[27..47]);
             disk.serial = String::from(ata_text(&id[10..20]).trim());
             let mut bl = BLOCK.lock();
-            disk.name = format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count());
-            crate::kprintln!("[ahci] {}: {}, {} MB (Port {i} von {nports})", disk.name, model.trim(), disk.sectors / 2048);
+            disk.name = format!(
+                "sata{}",
+                bl.iter().filter(|b| b.name().starts_with("sata")).count()
+            );
+            crate::kprintln!(
+                "[ahci] {}: {}, {} MB (Port {i} von {nports})",
+                disk.name,
+                model.trim(),
+                disk.sectors / 2048
+            );
             bl.push(Box::new(disk));
             found += 1;
         }
         if found == 0 {
-            crate::kprintln!("[ahci] Controller {}: keine SATA-Laufwerke angeschlossen", d.id());
+            crate::kprintln!(
+                "[ahci] Controller {}: keine SATA-Laufwerke angeschlossen",
+                d.id()
+            );
         }
         Ok(())
     }
@@ -313,9 +349,20 @@ impl BlockDev for Disk {
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
         for (i, chunk) in buf.chunks_mut(MAXB).enumerate() {
             let start = lba + (i * MAXB / 512) as u64;
-            self.ata(ATA_READ_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;
+            self.ata(
+                ATA_READ_DMA_EXT,
+                start,
+                (chunk.len() / 512) as u16,
+                chunk.len(),
+            )?;
             // SAFETY: a chunk is at most MAXB = the 16 DMA pages of `data`; the command completed.
-            unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    self.data as *const u8,
+                    chunk.as_mut_ptr(),
+                    chunk.len(),
+                )
+            };
         }
         Ok(())
     }
@@ -323,8 +370,15 @@ impl BlockDev for Disk {
         for (i, chunk) in buf.chunks(MAXB).enumerate() {
             let start = lba + (i * MAXB / 512) as u64;
             // SAFETY: at most MAXB bytes into `data`; no command runs between two `ata` calls.
-            unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len()) };
-            self.ata(ATA_WRITE_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;
+            unsafe {
+                core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len())
+            };
+            self.ata(
+                ATA_WRITE_DMA_EXT,
+                start,
+                (chunk.len() / 512) as u16,
+                chunk.len(),
+            )?;
         }
         Ok(())
     }

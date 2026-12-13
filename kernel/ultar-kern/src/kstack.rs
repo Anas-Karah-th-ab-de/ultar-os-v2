@@ -73,6 +73,11 @@ impl Drop for KStack {
             crate::paging::set_guard(self.base as u64, false);
         }
         // SAFETY: `base` came from `alloc_zeroed` with this layout and is freed once.
-        unsafe { dealloc(self.base, Layout::from_size_align_unchecked(self.len + GUARD, GUARD)) };
+        unsafe {
+            dealloc(
+                self.base,
+                Layout::from_size_align_unchecked(self.len + GUARD, GUARD),
+            )
+        };
     }
 }

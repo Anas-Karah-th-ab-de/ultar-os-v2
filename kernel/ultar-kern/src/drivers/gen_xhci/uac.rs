@@ -16,9 +16,9 @@
 //! The driver has no interrupts: the host controller is pumped by the node's reads and writes and
 //! by the system's tick (`poll`), so [`TDS`] transfers cover more than a tick.
 
-use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP};
+use crate::iommu::dma_alloc;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -152,7 +152,9 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     if have < len {
         d.seen[2] += 1;
     }
-    let Some(ring) = hc.ring(slot, d.dci) else { return };
+    let Some(ring) = hc.ring(slot, d.dci) else {
+        return;
+    };
     // IOC, start as soon as possible
     d.trb[i] = ring.push(
         d.pages[i],
@@ -164,7 +166,9 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
 /// Queue transfer `i` of a recording direction.
 fn arm_in(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     let len = d.packet_max() as u32;
-    let Some(ring) = hc.ring(slot, d.dci) else { return };
+    let Some(ring) = hc.ring(slot, d.dci) else {
+        return;
+    };
     // IOC, ISP (a short packet is the normal case), start as soon as possible
     d.trb[i] = ring.push(
         d.pages[i],
@@ -238,7 +242,12 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
     w32(hc.db + slot as u64 * 4, dci);
     // not every packet wakes every waiting thread of the system: a blocked reader or writer looks every 5 ms anyway (`svcdev/pcm.rs`)
     static LAST_BUMP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-    crate::socket::bump_paced(&LAST_BUMP, 5, crate::waitkey::Key::SOUND, crate::kernspeed::Src::Sound);
+    crate::socket::bump_paced(
+        &LAST_BUMP,
+        5,
+        crate::waitkey::Key::SOUND,
+        crate::kernspeed::Src::Sound,
+    );
     true
 }
 
@@ -258,7 +267,11 @@ pub enum UacError {
 /// The numbers of the cards that are there, each with whether it has an output (a card
 /// without one is a microphone and gets a node of another name).
 pub fn nodes() -> Vec<(usize, bool)> {
-    CARDS.lock().iter().map(|c| (c.index, c.layout.play.is_some())).collect()
+    CARDS
+        .lock()
+        .iter()
+        .map(|c| (c.index, c.layout.play.is_some()))
+        .collect()
 }
 
 /// Drop endpoint `dci` of `slot` (Configure Endpoint with only its drop flag).
@@ -285,7 +298,9 @@ fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
     if !ch.alt.rate_control {
         return;
     }
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
+    let Some(buf) = dma_alloc(hc.dma, 1) else {
+        return;
+    };
     let rate = desc::rate_bytes(ch.rate);
     // SAFETY: `buf` is a page of this function; three bytes are written.
     unsafe { core::ptr::copy_nonoverlapping(rate.as_ptr(), buf as *mut u8, 3) };
@@ -305,8 +320,16 @@ fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
 fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
     let records = ch.alt.records();
     let us = interval_us(ch.alt.interval, high_speed);
-    let (from, to) = if records { (ch.rate, SYSTEM_RATE) } else { (SYSTEM_RATE, ch.rate) };
-    let room = if records { KEEP } else { ch.rate as usize * ch.alt.frame() * AHEAD_MS / 1000 };
+    let (from, to) = if records {
+        (ch.rate, SYSTEM_RATE)
+    } else {
+        (SYSTEM_RATE, ch.rate)
+    };
+    let room = if records {
+        KEEP
+    } else {
+        ch.rate as usize * ch.alt.frame() * AHEAD_MS / 1000
+    };
     Dir {
         choice: ch.clone(),
         dci,
