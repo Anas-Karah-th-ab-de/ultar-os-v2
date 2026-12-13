@@ -21,6 +21,10 @@ W, MK = sys.argv[1], sys.argv[2]
 check = sb.check
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 PIN = b"482915"
+# QEMU without KVM unless SEAL_KVM=1, as in secureboot.py (SB_ENV): ci.sh puts a wrapper in front of QEMU that
+# adds KVM; on .68 the firmware then often found no TPM (TCG2 submit failed, "0x00000000", no PIN asked) - in
+# 1 of 2 standalone runs with the wrapper and in two ci.sh runs, never under pure emulation (as in GitHub's CI)
+SEAL_ENV = dict(os.environ, ULTAR_KVM=os.environ.get("SEAL_KVM", "0"))
 PROBE = b"ultar seal probe - nur mit dem TPM lesbar"
 OPENED = r"\[crypt\] ultar-data opened with the key sealed in the TPM"
 WAITS = r"\[crypt\] ultar-data is encrypted \(LUKS2\): /data waits"
@@ -87,7 +91,7 @@ def start(img, vars_, st, until, keys=(), timeout=240):
             "-drive", f"file={img},if=none,id=d0,format=raw", "-device", "virtio-blk-pci,drive=d0",
             "-chardev", f"socket,id=chrtpm,path={sock}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
             "-device", "tpm-tis,tpmdev=tpm0"]
-    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=SEAL_ENV)
     os.set_blocking(p.stdout.fileno(), False)
     log, end, todo, pos = b"", time.time() + timeout, list(keys), 0
     pat = re.compile(until.encode())
