@@ -13,14 +13,20 @@
 //! own rules (`kaslr.rs`, `ultar_iommu::policy::Choice::parse`, `drivers::parse_switch`).
 
 /// The files, as the kernel reads them.
-pub const FILES: [&str; 3] = ["\\ultar\\kaslr", "\\ultar\\dma-schutz", "\\ultar\\treiberprozess"];
+pub const FILES: [&str; 3] = [
+    "\\ultar\\kaslr",
+    "\\ultar\\dma-schutz",
+    "\\ultar\\treiberprozess",
+];
 /// The most bytes read of one file (the kernel reads 16, 32 and 128).
 pub const MAX: usize = 128;
 
 /// Whether the content of `FILES[index]` weakens the kernel (by the kernel's own reading of it).
 pub fn weakens(index: usize, content: &[u8]) -> bool {
     match index {
-        0 => content[..content.len().min(16)].trim_ascii().eq_ignore_ascii_case(b"aus"),
+        0 => content[..content.len().min(16)]
+            .trim_ascii()
+            .eq_ignore_ascii_case(b"aus"),
         1 => content[..content.len().min(32)].trim_ascii() == b"ohne-vtd-erlauben",
         2 => names_a_device(&content[..content.len().min(MAX)]),
         _ => false,
@@ -29,16 +35,21 @@ pub fn weakens(index: usize, content: &[u8]) -> bool {
 
 /// `vvvv:dddd` words (hex, not 0) as `drivers::parse_switch` takes them.
 fn names_a_device(text: &[u8]) -> bool {
-    text.split(|b| b.is_ascii_whitespace() || *b == b',').any(|w| {
-        let Ok(w) = core::str::from_utf8(w) else { return false };
-        let Some((v, d)) = w.split_once(':') else { return false };
-        v.len() == 4
-            && d.len() == 4
-            && matches!(
-                (u32::from_str_radix(v, 16), u32::from_str_radix(d, 16)),
-                (Ok(v), Ok(d)) if v << 16 | d != 0
-            )
-    })
+    text.split(|b| b.is_ascii_whitespace() || *b == b',')
+        .any(|w| {
+            let Ok(w) = core::str::from_utf8(w) else {
+                return false;
+            };
+            let Some((v, d)) = w.split_once(':') else {
+                return false;
+            };
+            v.len() == 4
+                && d.len() == 4
+                && matches!(
+                    (u32::from_str_radix(v, 16), u32::from_str_radix(d, 16)),
+                    (Ok(v), Ok(d)) if v << 16 | d != 0
+                )
+        })
 }
 
 /// What was found: one bit per file of [`FILES`] that weakens the kernel.
@@ -60,9 +71,19 @@ impl Found {
 
     /// The text measured into PCR 9 (`ultar-schalter kaslr=aus …`), empty names left out.
     pub fn text(self, out: &mut [u8; 96]) -> &str {
-        const NAMES: [&str; 3] = ["kaslr=aus", "dma-schutz=ohne-vtd-erlauben", "treiberprozess"];
+        const NAMES: [&str; 3] = [
+            "kaslr=aus",
+            "dma-schutz=ohne-vtd-erlauben",
+            "treiberprozess",
+        ];
         let mut n = 0;
-        for part in core::iter::once("ultar-schalter").chain(NAMES.iter().enumerate().filter(|(i, _)| self.0 & 1 << i != 0).map(|(_, s)| *s)) {
+        for part in core::iter::once("ultar-schalter").chain(
+            NAMES
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| self.0 & 1 << i != 0)
+                .map(|(_, s)| *s),
+        ) {
             let sep = usize::from(n != 0);
             if n + sep + part.len() > out.len() {
                 break;
@@ -83,9 +104,20 @@ mod tests {
 
     #[test]
     fn the_kernels_reading_of_each_file() {
-        assert!(weakens(0, b"aus\n") && weakens(0, b" AUS ") && !weakens(0, b"an") && !weakens(0, b""));
-        assert!(weakens(1, b"ohne-vtd-erlauben\n") && !weakens(1, b"streng") && !weakens(1, b"OHNE-VTD-ERLAUBEN"));
-        assert!(weakens(2, b"1af4:1041\n") && weakens(2, b"x 8086:15f3,") && !weakens(2, b"0000:0000") && !weakens(2, b"wort"));
+        assert!(
+            weakens(0, b"aus\n") && weakens(0, b" AUS ") && !weakens(0, b"an") && !weakens(0, b"")
+        );
+        assert!(
+            weakens(1, b"ohne-vtd-erlauben\n")
+                && !weakens(1, b"streng")
+                && !weakens(1, b"OHNE-VTD-ERLAUBEN")
+        );
+        assert!(
+            weakens(2, b"1af4:1041\n")
+                && weakens(2, b"x 8086:15f3,")
+                && !weakens(2, b"0000:0000")
+                && !weakens(2, b"wort")
+        );
         assert!(!weakens(3, b"aus"));
     }
 

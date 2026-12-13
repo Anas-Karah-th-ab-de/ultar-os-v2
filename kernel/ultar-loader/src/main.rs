@@ -186,7 +186,10 @@ fn weakening_switches(esp: Handle) -> bool {
     let mut found = ultar_loader::schalter::Found::default();
     for (i, path) in ultar_loader::schalter::FILES.iter().enumerate() {
         match uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
-            Ok((mut pages, n)) => found.note(i, Some(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)])),
+            Ok((mut pages, n)) => found.note(
+                i,
+                Some(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)]),
+            ),
             Err(_) => found.note(i, None),
         }
     }

@@ -345,15 +345,19 @@ const PR_ULTAR_ID_WINDOW_CELL_ROOT_GET: usize = 0x554c_520d;
 pub fn ultar_id_window_cell_root(lo: u32, hi: u32) -> Result<(), Errno> {
     let arg = lo as u64 | (hi as u64) << 32;
     // SAFETY: the option takes the window as a plain integer, no pointer.
-    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT, arg as usize, 0, 0, 0]) })
-        .map(|_| ())
+    check(unsafe {
+        raw(
+            nr::PRCTL,
+            [PR_ULTAR_ID_WINDOW_CELL_ROOT, arg as usize, 0, 0, 0],
+        )
+    })
+    .map(|_| ())
 }
 
 /// Whether the id window of this process reaches id 0 in a cell; `Err(ENODATA)` without a window.
 pub fn ultar_id_window_cell_root_get() -> Result<bool, Errno> {
     // SAFETY: the option takes no argument and only returns an integer.
-    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0]) })
-        .map(|v| v == 1)
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0]) }).map(|v| v == 1)
 }
 
 /// `prctl` option of the Ultar kernel: set or narrow the device window.
