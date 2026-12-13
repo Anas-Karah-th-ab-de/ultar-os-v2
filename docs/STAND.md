@@ -23,8 +23,8 @@ KVM-G1 und G2 – Belegstufe **Gerät (Ferntest/Labor)** bzw. **KVM/QEMU**. Logs
 | D1/D2 Fehlfreigabe `guard.rs:83` | behoben (eigene Tabellen markiert); `target-stage1.sh` 16 Läufe KVM-G1 und 4 Ferntest-Läufe am Gerät ohne Fehlfreigabe |
 | C1 SECUREBOOT im ganzen `ci.sh` (G2) | `SECUREBOOT: ALLES OK (52 checks)` nach der Änderung (ohne KVM, 2 Prozessoren); vorher 2–4 FAIL |
 | X4 Fäden von `ultar-llm` | Gerät: `auto_threads [8,16]` dreimal, `bench` 8 Fäden 14,5 Token/s; Dienst im Abbild erst mit dem nächsten Abbild |
-| E3 GRENZTEST am Gerät | **offen:** 16 Fehler wie zuvor, Rest 4112 Bytes einer entfernten Zelle schon vor `grenztest`; in QEMU/KVM nicht nachzustellen |
-| T1 Tor am Gerät | **offen:** `Stuck at 8%`; im selben Lauf kein Ping ins Internet, also nicht entschieden |
+| E3 GRENZTEST am Gerät | behoben (nachts): ext4-Zwischenspeicher zu Lasten des Kerns, Liste der Wächter-Tabellen schrumpft; Ferntest-Kern am Gerät `GRENZTEST: ALLES OK` |
+| T1 Tor am Gerät | **offen:** Kabelnetz des Prüfplatzes filtert Tor (auch Ubuntu scheitert dort); über WLAN `ChanTimeout` am Gerät, G2 kommt durch – Befund in Ultar |
 
 ### 1.0f `main` 1d3a528d mit Laborkern, 12.12.2026 – Gerätebericht HW-8 (Nachprüfung HW-7, server3)
 

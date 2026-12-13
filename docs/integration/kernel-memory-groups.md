@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged; pid number table always charged to the kernel; device report HW-9, cell residue still open) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -443,12 +443,17 @@ of the flood, when the schedulers of the other 15 cores hold `PROCS` (each walks
 accounting check fails. The pid namespace of a cell (`isolation/pid.rs`) keeps its number table (16 bytes per
 process, charged to the kernel) as long as the namespace lives: it gives the room back as well. Device report HW-9
 (`main` 9acec0c0): before `grenztest` began, a removed cell already held 4112 bytes (`reste-liste g5 cell-24 eltern 4
-speicher 4112`), so every later "`cells` beim alten Stand, kein Rest" check failed (16 errors). Since branch
-`fix/hw9-befunde` the entries of that number table are added under `heap::kernel` too (only the shrinking was) – it
-did not remove the residue. Found on the device on 2026-12-13 (four remote-test runs, server3): the residue is left by
-one of the steps before `grenztest` (`kerntest`, `busck`, `zelltest`, `rechtetest` … `fenstertest`); the same steps
-in QEMU/KVM with 16 processors leave none; interrupts charged to the kernel did not change it, and a record of the
-cells' chunk-heap objects of a page or more did not contain it. **Open**, OFFEN-PLAN HW-9 / 3.24. The second round of
+speicher 4112`), so every later "`cells` beim alten Stand, kein Rest" check failed (16 errors). The self test now
+prints, after each of its programs, the removed groups that still hold memory (`[test] nach <programm>: entfernte
+Gruppen mit Rest …`): on the Beelink it was `zelltest`. Its cells read files of the ext4 root (in QEMU the root is
+FAT, hence never there), and the ext4 metadata cache (`ext4.rs`, `meta_blocks`) kept each 4-KiB block it inserted
+under the charge of the reader – one block of 4096 bytes plus the 16-byte heap header stayed charged to the cell after
+it ended. The cache now inserts under `heap::kernel`; `grenztest` counts the cache (`/proc/ultar/ext4`, `eintraege`,
+`bytes`) out of "Kern selbst". The remaining error of that run, the kernel holding 132848 bytes more at the end, was
+the list of retired guard-page tables (`paging/guard.rs`, 16 bytes per table): the flood of 8191 processes grew it to
+8192 entries = 128 KiB, and it never gave the room back; now it shrinks once mostly empty. Evidence: Beelink,
+remote-test kernel, 2026-12-13: `GRENZTEST: ALLES OK` ("Kern selbst: vorher 14621912, jetzt 14624072 Bytes"),
+before 16 and then 1 error. The pid number table is now also filled under `heap::kernel` (only the shrinking was). The second round of
 the flood lost 16 MiB right after it, and they were back at the next measurement: `grenztest` now waits up to 30 s
 for free memory to come back before it calls the loss a leak (a leak never comes back).
 
