@@ -1217,6 +1217,7 @@ pub fn run_all() {
 /// Nothing to run on this core: sleep until the next interrupt – soon if threads wait for the GPU.
 /// With interrupts from the GPU the waiting threads are woken by those, not by the timer.
 fn idle() {
+    trim_pending();
     if crate::percpu::id() == 0 {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
@@ -1415,13 +1416,12 @@ fn has_sigfd(p: &Proc) -> bool {
 }
 
 fn reap_orphans() {
-    let size = {
+    {
         let mut ps = PROCS.lock();
         let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
         ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
-        (ps.len(), ps.capacity())
-    };
-    trim_to(size);
+    }
+    trim_table();
 }
 
 /// Gives back the room of the process table once most of it is unused: a flood of processes left
@@ -1430,27 +1430,24 @@ fn reap_orphans() {
 /// held, so nothing is allocated under it; when the lock is busy or memory is refused, it waits for
 /// the next call. Call without holding `PROCS`.
 ///
-/// The calls after a `wait` only try the lock (16 cores whose schedulers walk thousands of entries
-/// under it); the sure one is [`reap_orphans`]: core 0 runs it on every pass of its scheduler loop
-/// and, while only background services run, every 20 ms from the console (`hintergrund_schritt`),
-/// with the size it read under its own lock (HW-8 E3: the kernel kept 128 KiB = room for 16384
-/// entries after two floods of 8191 processes, because the last `wait`s found the lock busy).
-///
-/// Not from `idle` (HW-8 had a retry there): a core on its way to `hlt` runs between its look and
-/// its sleep (`proc/nap.rs`), and since that retry `WECKZIEL` under KVM lost a woken thread for 46 s.
+/// A call that finds the lock busy (16 cores whose schedulers walk thousands of entries under it) or
+/// gets no memory leaves a note, and an idle core tries again (`trim_pending`): the last ends of a
+/// flood are often reaped exactly then, and without the retry nothing called it again (HW-8 E3: the
+/// kernel kept 128 KiB = room for 16384 entries after two floods of 8191 processes).
 pub fn trim_table() {
-    if let Some(size) = PROCS.try_lock().map(|ps| (ps.len(), ps.capacity())) {
-        trim_to(size);
-    }
-}
-
-/// [`trim_table`] with the table's (entries, room) as read under the lock a moment ago.
-fn trim_to((len, cap): (usize, usize)) {
+    let Some((len, cap)) = PROCS.try_lock().map(|ps| (ps.len(), ps.capacity())) else {
+        TRIM_PENDING.store(true, Ordering::Relaxed);
+        return;
+    };
     if cap < TABLE_KEEP || len.saturating_mul(4) > cap {
+        TRIM_PENDING.store(false, Ordering::Relaxed);
         return;
     }
     let want = len.saturating_mul(2).max(TABLE_KEEP / 4);
-    let Some(mut fresh) = crate::heap::kernel(|| crate::mem::try_with_capacity::<Box<Proc>>(want)) else { return };
+    let Some(mut fresh) = crate::heap::kernel(|| crate::mem::try_with_capacity::<Box<Proc>>(want)) else {
+        TRIM_PENDING.store(true, Ordering::Relaxed);
+        return;
+    };
     let old = {
         let mut ps = PROCS.lock();
         if ps.len() > fresh.capacity() {
@@ -1460,7 +1457,18 @@ fn trim_to((len, cap): (usize, usize)) {
             Some(core::mem::replace(&mut *ps, fresh))
         }
     };
+    TRIM_PENDING.store(old.is_none(), Ordering::Relaxed);
     drop(old);
+}
+
+/// A trim of the process table that could not be done yet (see [`trim_table`]).
+static TRIM_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Called by a core with nothing to run (no lock held): the trim that was left over.
+fn trim_pending() {
+    if TRIM_PENDING.load(Ordering::Relaxed) {
+        trim_table();
+    }
 }
 
 /// Entries the process table keeps room for without trimming.
