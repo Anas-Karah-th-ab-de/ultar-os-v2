@@ -446,13 +446,20 @@ impl Shell {
                     .filter(other)
                     .find(|w| w.app_id.contains(app.as_str()))
             });
-        if let Some(w) = window {
-            // always: the list's focus flag can be older than the home key that took the focus
-            let _ = self.host.client.send(&Request::WindowAction {
-                window: w.id,
-                action: WindowAction::Activate,
-            });
-            self.starting = None;
+        match window {
+            // the list says it has the focus: done
+            Some(w) if w.focused => self.starting = None,
+            // asked again on every list change and every tick until the list says so: the
+            // first request can come before the new window can take the focus, and the list's
+            // focus flag can be older than the home key that took it away
+            Some(w) => {
+                eprintln!("ultar-tv: activating window {} ({})", w.id, w.app_id);
+                let _ = self.host.client.send(&Request::WindowAction {
+                    window: w.id,
+                    action: WindowAction::Activate,
+                });
+            }
+            None => {}
         }
     }
 
@@ -581,6 +588,7 @@ pub fn run(o: &Options, stop: &dyn Fn() -> bool) -> Result<(), String> {
         }
         shell.refresh_status();
         shell.tick_pairing();
+        shell.focus_started();
     }
     Ok(())
 }
