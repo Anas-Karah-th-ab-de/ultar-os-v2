@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 13.12.2026 · geprüft gegen `main` 41b7fef (Zweig `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12.); Teil E nur Linux mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 13.12.2026 · geprüft gegen `main` fd6cdfb7 (Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -920,6 +920,60 @@ Ziehen (3), Regel (3), Rechenkern-Wahl (1).
 **Am Gerät zu messen** (Bau mit Grafikeinheit, Paket `grafik-laufzeit`): `ultar-llm bench --tokens 128` (Rechenkern
 infer, drei Läufe) und zum Vergleich `--engine llama`; `ultar-infer bw` (Bandbreite unter Ultar).
 
+### Teil F – Tempo auf server1 (13.12.2026, Zweig `offen/5.1g-tempo`)
+
+Ziel des Inhabers 13.12.: über 50 Token/s erzeugen. Gemessen auf server1 (192.168.100.17, derselbe Rechner wie
+„.12“ oben), Last 0,2–0,7, Modell Original UD-Q4_K_XL, f32-Weg, KV f16, MTP mit Teilvokabular 65536, `--k 4
+--adaptive`, 128 Token je Prompt (en/ar/code wie Teil C).
+
+**Geändert (verlustfrei, Ausgabe greedy-identisch):**
+
+- **MoE mit f32-x in Einheiten-Bauart** (`shaders/moef_*`, `dotf_q4_k.glsl`, `dotf_q5_k.glsl`, `moef_unit.glsl`;
+  Erzeugung in `tools/gen-shaders.sh`): eine Lane rechnet eine 16-Byte-Einheit (32 Werte), x der Einheit wird
+  einmal geladen und für R Zeilen genutzt, Skalen ohne Verzweigung. gate+up R=1, down R=2 (`ULTAR_MOEF_RG`,
+  `ULTAR_MOEF_RD`; `ULTAR_MOEF=0` = alte Kerne). Jede Spalte rechnet unabhängig von der Blockgröße.
+- **Geteilter Experte über `matvec_f`** (gate, up, down; Gewicht einmal für alle Spalten statt je Spalte); sein
+  down (ohne Gewicht, Puffer `ysh`) addiert der Experten-down-Kern mit sigmoid-Gewicht (`moe_down_ex`) – keine
+  weitere Barriere. `ULTAR_SHF=0` = alter Weg.
+
+**Prüfung:** `kcheck` 155 Prüfungen, 0 fehlerhaft; `gcheck --kv32` en/ar/code gegen die CPU-Referenz Top-1 32/32,
+max. rel. Logit-Fehler 1,1e-6 / 7,9e-7 / 4,1e-7 (vorher 1,4e-6 / 7,6e-7 / 4,0e-7); `spec`: gleich ohne Entwurf,
+dieselben angenommenen Entwürfe wie vorher (en 54/118, ar 60/121, code 93/115).
+
+| Messung | vorher (`main` fd6cdfb7) | nachher |
+|---|---|---|
+| Decode-Schritt (Profil, Grafikzeit) | 47,0 ms | 46,0 ms |
+| davon Router + geteilter Experte / MoE gate+up / MoE down | 3,7 / 7,3 / 5,4 ms | 3,5 / 6,7 / 4,5 ms |
+| Prüfblock N=4 (spec code `--k 3`) | 94,2 ms | 83,3 ms |
+| davon Router / MoE gate+up / MoE down | 7,1 / 26,0 / 17,2 ms | 4,4 / 20,7 / 13,9 ms |
+| `bench` tg128 ohne Entwurf | 21,3 | 21,8 |
+| `gen` en / ar / code (MTP) | 22,4 / 23,4 / 32,1 | 24,2 / 25,4 / 36,0 |
+| `ultar-llm bench` Text / JSON / JSON gleicher System-Prompt | 27,4 / 21,8 / 22,6 | 29,5 / 23,4 / 24,2 |
+
+`ultar-llm bench`: Bau `cargo build -p ultar-llm --no-default-features --features infer`, `ULTAR_LLM_MODEL` auf das
+Modell; zwei Läufe je Stand, Werte gleich bis auf ±1 %.
+
+**Versucht, nicht übernommen (gemessen):**
+
+- `mvf` mit Wandlung der Gewichte vor der Spaltenschleife: Prüfblock qkv 16,3 → 23,4 ms (Register).
+- `mvf` mit x aller Spalten im geteilten Speicher (32-Bit-Adressen, mehrere Zeilenblöcke je Gruppe): richtig,
+  aber qkv 16,3 → 58 ms (Bankkonflikte: benachbarte Lanes lesen x im Abstand von 256 Byte).
+- `mvf`-Einstellungen (`ULTAR_MVF_L` 4/16, `_NSG` 2/8, `_MAXC` 2): keine besser als der Standard. `ULTAR_MVF_R=2`
+  liefert falsche Werte (Annahme 0/6 bei MTP) – nicht Standard, Ursache offen.
+- MoE-Zeilen je Subgruppe R=4/8 für gate+up, R=4/8 für down (Zahlen im Kommentar von `moef_rows_for`).
+- Höchstes k 3/5/6 statt 4 beim anpassbaren k: gleich oder schlechter (code 35,1 / 35,4 / 34,5 gegen 36,0).
+- Teilvokabular 32768 statt 65536: en/ar gleich, code 31,7 statt 35,9.
+- Modellvariante dense5 (dichte Teile Q5_K, nicht Standard): tg128 22,0, mit MTP en 23,0 / ar 23,2 – ohne Gewinn,
+  weil die Q5_K-Matvecs mit f32-x keinen Einheiten-Kern wie `mvf` haben.
+
+**Einordnung zum Ziel über 50 Token/s.** Ein Schritt liest 2,75 GB; bei 80 GB/s (R0) ist die Decke ohne Entwurf
+34 ms ≈ 29 Token/s, erreicht 46 ms. Jede weitere Prüfspalte kostet jetzt ≈ 12 ms (vorher ≈ 16), davon ≈ 7,6 ms
+reine Expertenbytes. Selbst bei voller Bandbreite liegen damit Fließtext (Annahme 1. Position 65–80 %) bei rund
+35 und Code/JSON bei rund 45 Token/s – über 50 ist mit diesem Modell auf dieser Speicherbandbreite verlustfrei
+nicht erreichbar. Mehr gibt es nur mit weniger Bytes je Token (anderes/kleineres Modell oder Quantisierung mit
+Qualitätsverlust) oder höherer Annahme der Entwürfe. Nächste verlustfreie Hebel: dichte Q8_0-Matvecs bei N>1
+(qkv N=4 16,3 ms gegen 10 ms Bytes – x-Ladezugriffe je Spalte), Ausgabekopf N=4 9,4 gegen 6,8 ms, Prefill (d).
+
 ## Offen
 
 OFFEN-PLAN 5.1g.
@@ -934,3 +988,5 @@ OFFEN-PLAN 5.1g.
   tokenize, cpu-gen, gen, gcheck, MTP, spec, tokbench, kcheck) vor und nach dem Umbau mit gleicher Ausgabe.
 - 13.12.2026: Teil E – Erzeugen für den Dienst (`gpu::stream`, Wächter, Wiederverwendung), Rechenkern `infer` in
   `ultar-llm`, Testmodelle (`tools/mini-model.py`), `tests/stream.rs`; Tempo-Einordnung zum Ziel 40–60 Token/s.
+- 13.12.2026: Teil F – MoE-Kerne `moef_*`, geteilter Experte über `matvec_f` (server1 .17: gen en/ar/code
+  24,2 / 25,4 / 36,0 Token/s, Helfer-Bench JSON 23,4–24,2; Prüfblock N=4 94 → 83 ms), Einordnung zum Ziel > 50.

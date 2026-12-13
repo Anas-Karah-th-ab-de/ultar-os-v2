@@ -3,17 +3,22 @@
 use super::*;
 
 impl Kernels {
-
     /// Zeilen je Subgruppe der f32-MoE-Kerne in Einheiten-Bauart (`moef_*`, Q4_K/Q5_K) oder `None` fuer die
     /// alten Kerne. `ULTAR_MOEF=0` schaltet zurueck; `ULTAR_MOEF_RG` (gate+up, Standard 1) und `ULTAR_MOEF_RD`
     /// (down, Standard 2) setzen R (1..8). Gemessen 13.12. auf .17 (Profil N=1 / Pruefblock N=4, ms):
     /// gate+up R=1 6,7 / 22,4, R=2 7,3 / 23,5, R=4 7,8 / 24,7; down R=2 4,6 / 13,7, R=4 5,1 / 14,4, R=8 7,2 / 12,4;
     /// alte Kerne 7,3 / 26,2 und 5,4 / 17,2.
     fn moef_rows_for(ty: GgmlType, down: bool) -> Option<u32> {
-        if !matches!(ty, GgmlType::Q4K | GgmlType::Q5K) || std::env::var("ULTAR_MOEF").is_ok_and(|v| v == "0") {
+        if !matches!(ty, GgmlType::Q4K | GgmlType::Q5K)
+            || std::env::var("ULTAR_MOEF").is_ok_and(|v| v == "0")
+        {
             return None;
         }
-        let (var, def) = if down { ("ULTAR_MOEF_RD", 2) } else { ("ULTAR_MOEF_RG", 1) };
+        let (var, def) = if down {
+            ("ULTAR_MOEF_RD", 2)
+        } else {
+            ("ULTAR_MOEF_RG", 1)
+        };
         Some(env_u32(var).unwrap_or(def).clamp(1, 8))
     }
 
@@ -51,7 +56,13 @@ impl Kernels {
         check_k(gate.ty, gate.ne[0])?;
         let rf = Self::moef_rows_for(gate.ty, false);
         let k = match rf {
-            Some(r) => self.get(Self::name("moef_gate_up", gate.ty)?, self.sg * self.nsg, self.sg, &[1, r], 72)?,
+            Some(r) => self.get(
+                Self::name("moef_gate_up", gate.ty)?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, r],
+                72,
+            )?,
             None => self.get(
                 Self::name_k("moe_gate_up", gate.ty, gate.ne[0])?,
                 self.sg * self.nsg,
@@ -98,7 +109,9 @@ impl Kernels {
         ncols: u32,
         accumulate: bool,
     ) -> VkResult<()> {
-        self.moe_down_ex(rec, down, h, ids, wts, n_used, y, y_stride, ncols, accumulate, None)
+        self.moe_down_ex(
+            rec, down, h, ids, wts, n_used, y, y_stride, ncols, accumulate, None,
+        )
     }
 
     /// Wie `moe_down`, zusaetzlich + sw[c] · sy[c][row] (down des geteilten Experten, Abstand M je Spalte)
@@ -121,7 +134,13 @@ impl Kernels {
         check_k(down.ty, down.ne[0])?;
         let rf = Self::moef_rows_for(down.ty, true);
         let k = match rf {
-            Some(r) => self.get(Self::name("moef_down", down.ty)?, self.sg * self.nsg, self.sg, &[1, r], 88)?,
+            Some(r) => self.get(
+                Self::name("moef_down", down.ty)?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, r],
+                88,
+            )?,
             None => self.get(
                 Self::name_k("moe_down", down.ty, down.ne[0])?,
                 self.sg * self.nsg,
@@ -151,7 +170,9 @@ impl Kernels {
                 p.u64(sy).u64(sw)
             }
             (None, None) => p,
-            (None, Some(_)) => return verr("moe_down_ex: geteilter Experte nur mit den Kernen moef_*"),
+            (None, Some(_)) => {
+                return verr("moe_down_ex: geteilter Experte nur mit den Kernen moef_*")
+            }
         };
         rec.dispatch(&k, [m.div_ceil(rows_per_group) as u32, 1, ncols], &p);
         Ok(())

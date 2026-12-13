@@ -85,8 +85,28 @@ impl GpuModel<'_> {
         if shf {
             // gate → h[c][0..512], up → h + SH_UP (h ist bis zu den Experten frei); SiluMul nach der Barriere
             let xn = b.act.xn.addr;
-            self.s.matvec_f(rec, &l.sh_gate, SH_FF, xn, D, b.moe.h.addr, SH_FF as u32, n, false)?;
-            self.s.matvec_f(rec, &l.sh_up, SH_FF, xn, D, b.moe.h.addr + SH_UP, SH_FF as u32, n, false)?;
+            self.s.matvec_f(
+                rec,
+                &l.sh_gate,
+                SH_FF,
+                xn,
+                D,
+                b.moe.h.addr,
+                SH_FF as u32,
+                n,
+                false,
+            )?;
+            self.s.matvec_f(
+                rec,
+                &l.sh_up,
+                SH_FF,
+                xn,
+                D,
+                b.moe.h.addr + SH_UP,
+                SH_FF as u32,
+                n,
+                false,
+            )?;
         } else {
             k.moe_gate_up(
                 rec,
@@ -115,7 +135,20 @@ impl GpuModel<'_> {
         if shf {
             let h = b.moe.h.addr;
             let f = SH_FF as u32;
-            k.eltwise(rec, EltOp::SiluMul, h, f, h + SH_UP, f, 1, b.moe.hs.addr, f, f, n, 0.0)?;
+            k.eltwise(
+                rec,
+                EltOp::SiluMul,
+                h,
+                f,
+                h + SH_UP,
+                f,
+                1,
+                b.moe.hs.addr,
+                f,
+                f,
+                n,
+                0.0,
+            )?;
         }
         Ok(())
     }
@@ -139,9 +172,29 @@ impl GpuModel<'_> {
     /// plus sigmoid-Gewicht · ysh in einem Kern; Residuum direkt in x (mit Barriere am Ende)
     fn rec_moe_experts_f(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         let (k, b) = (&self.k, &self.b);
-        k.moe_gate_up(rec, &l.gate_exps, &l.up_exps, b.act.xn.addr, D, b.moe.ids.addr, 8, b.moe.h.addr, n)?;
+        k.moe_gate_up(
+            rec,
+            &l.gate_exps,
+            &l.up_exps,
+            b.act.xn.addr,
+            D,
+            b.moe.ids.addr,
+            8,
+            b.moe.h.addr,
+            n,
+        )?;
         let f = SH_FF as u32;
-        self.s.matvec_f(rec, &l.sh_down, D as u64, b.moe.hs.addr, f, b.moe.ysh.addr, D, n, false)?;
+        self.s.matvec_f(
+            rec,
+            &l.sh_down,
+            D as u64,
+            b.moe.hs.addr,
+            f,
+            b.moe.ysh.addr,
+            D,
+            n,
+            false,
+        )?;
         rec.barrier();
         rec.mark("MoE down");
         k.moe_down_ex(
