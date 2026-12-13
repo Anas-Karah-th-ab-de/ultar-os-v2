@@ -299,6 +299,16 @@ impl Backend for Mali {
         raw_ioctl(self.fd, uk::IOC_GP2_SUSPEND_RESPONSE, &mut r)
     }
 
+    fn gp_resume(&self, cookie: u32, start: u32, end: u32) -> Result<(), Errno> {
+        let mut r = uk::GpSuspendResponse {
+            cookie,
+            code: uk::GP_JOB_RESUME_WITH_NEW_HEAP,
+            arguments: [start, end],
+            ..Default::default()
+        };
+        raw_ioctl(self.fd, uk::IOC_GP2_SUSPEND_RESPONSE, &mut r)
+    }
+
     fn wake(&self) -> Result<(), Errno> {
         let mut p = uk::PostNotification {
             kind: uk::NOTIFICATION_APPLICATION_QUIT,

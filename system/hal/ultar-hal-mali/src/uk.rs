@@ -35,6 +35,8 @@ pub const NOTIFICATION_GP_STALLED: u32 = 0x3_0020;
 
 pub const JOB_STATUS_END_SUCCESS: u32 = 1 << 16;
 pub const GP_JOB_ABORT: u32 = 0;
+/// `_MALIGP_JOB_RESUME_WITH_NEW_HEAP`: `arguments` = new heap start and end.
+pub const GP_JOB_RESUME_WITH_NEW_HEAP: u32 = 1;
 
 pub const MEMORY_BIND_BACKEND_DMA_BUF: u32 = 1 << 9;
 

@@ -56,6 +56,10 @@ pub trait Backend: Send + Sync + 'static {
     /// Blocks until the session's next event.
     fn wait_notification(&self) -> Result<uk::WaitForNotification, Errno>;
     fn gp_abort(&self, cookie: u32) -> Result<(), Errno>;
+    /// Lets a stalled vertex job go on with a new heap `start..end`.
+    fn gp_resume(&self, cookie: u32, _start: u32, _end: u32) -> Result<(), Errno> {
+        self.gp_abort(cookie)
+    }
     /// Wakes `wait_notification` with `APPLICATION_QUIT` (closing).
     fn wake(&self) -> Result<(), Errno>;
 }
@@ -108,7 +112,18 @@ struct State {
     next_sync: u32,
     /// The notification thread ended (closing or the session broke).
     dead: bool,
+    /// Running vertex jobs: their tile heap (start address) and how often they ran out of it.
+    gp_heap: HashMap<u64, (u32, usize)>,
+    /// Extra heap pieces per tile heap (start address), handed out in order when a job of that
+    /// heap stalls. A later job of the same heap starts only after the fragment jobs that read
+    /// the earlier one (buffer order), so the pieces are free again by then.
+    heap_more: HashMap<u32, Vec<u32>>,
 }
+
+/// One extra piece of tile heap, and at most this many per heap (with Mesa's 1 MiB heap: 16 MiB,
+/// what Mesa itself reserves for a growing heap).
+const HEAP_PIECE: u32 = 1 << 20;
+const HEAP_PIECES: usize = 15;
 
 impl State {
     fn is_pending(&self, j: &JobRef) -> bool {
@@ -254,6 +269,10 @@ impl<B: Backend> Emulator<B> {
         self.wait_bo(handle, true, i64::MAX)?;
         let mut s = self.st();
         let bo = s.bos.remove(&handle).ok_or(libc::ENOENT)?;
+        for va in s.heap_more.remove(&bo.va).unwrap_or_default() {
+            let _ = self.backend.free(va);
+            s.vas.release(va, HEAP_PIECE);
+        }
         let r = match bo.dma_buf {
             Some(d) => {
                 if let Some(id) = d.id {
@@ -384,6 +403,10 @@ impl<B: Backend> Emulator<B> {
             }
             _ => return Err(libc::EINVAL),
         };
+        if pipe == lima::PIPE_GP {
+            let f: lima::GpFrame = read_frame(frame)?;
+            s.gp_heap.insert(id, (f.frame[GP_TILE_HEAP_START], 0));
+        }
         s.next_job += 1;
         let j = JobRef {
             id,
@@ -604,8 +627,29 @@ pub fn errno() -> Errno {
         .unwrap_or(libc::EIO)
 }
 
-/// The session's event loop: job ends release their waiters, a stalled vertex job (its heap
-/// ran out; the emulation offers no growing heap) is aborted.
+/// Index of `tile_heap_start` in Mesa's vertex frame (`lima_gp_frame_reg`).
+const GP_TILE_HEAP_START: usize = 4;
+
+/// The next heap piece for a stalled job of `heap` (its `n`-th stall): an earlier one of the
+/// heap, or a new one from the chip's own memory.
+fn heap_piece<B: Backend>(b: &B, s: &mut State, heap: u32, n: usize) -> Option<u32> {
+    if n >= HEAP_PIECES {
+        return None;
+    }
+    if let Some(va) = s.heap_more.get(&heap).and_then(|v| v.get(n)) {
+        return Some(*va);
+    }
+    let va = s.vas.alloc(HEAP_PIECE)?;
+    if b.alloc(va, HEAP_PIECE).is_err() {
+        s.vas.release(va, HEAP_PIECE);
+        return None;
+    }
+    s.heap_more.entry(heap).or_default().push(va);
+    Some(va)
+}
+
+/// The session's event loop: job ends release their waiters; a stalled vertex job (its tile
+/// heap ran out) goes on with another piece of heap, or is aborted when there is none.
 fn notify_loop<B: Backend>(b: &B, state: &(Mutex<State>, Condvar)) {
     let (m, cv) = state;
     loop {
@@ -625,6 +669,7 @@ fn notify_loop<B: Backend>(b: &B, state: &(Mutex<State>, Condvar)) {
         match n.kind {
             uk::NOTIFICATION_GP_FINISHED | uk::NOTIFICATION_PP_FINISHED => {
                 let mut s = lock(m);
+                s.gp_heap.remove(&n.user_job());
                 if s.pending.remove(&n.user_job()).is_some()
                     && n.status() != uk::JOB_STATUS_END_SUCCESS
                 {
@@ -634,7 +679,25 @@ fn notify_loop<B: Backend>(b: &B, state: &(Mutex<State>, Condvar)) {
                 cv.notify_all();
             }
             uk::NOTIFICATION_GP_STALLED => {
-                let _ = b.gp_abort(n.cookie());
+                let mut s = lock(m);
+                let piece = s.gp_heap.get(&n.user_job()).copied().and_then(|(heap, k)| {
+                    let va = heap_piece(b, &mut s, heap, k)?;
+                    s.gp_heap.insert(n.user_job(), (heap, k + 1));
+                    Some(va)
+                });
+                drop(s);
+                let resumed = piece.is_some_and(|va| {
+                    if tracing() {
+                        eprintln!(
+                            "ultar-hal-mali: job {} heap +1 MiB at {va:#x}",
+                            n.user_job()
+                        );
+                    }
+                    b.gp_resume(n.cookie(), va, va + HEAP_PIECE).is_ok()
+                });
+                if !resumed {
+                    let _ = b.gp_abort(n.cookie());
+                }
             }
             uk::NOTIFICATION_APPLICATION_QUIT | uk::NOTIFICATION_CORE_SHUTDOWN_IN_PROGRESS => break,
             _ => {}
@@ -747,6 +810,13 @@ pub(crate) mod tests {
         }
         fn gp_abort(&self, cookie: u32) -> Result<(), Errno> {
             self.log.lock().unwrap().push(format!("abort {cookie}"));
+            Ok(())
+        }
+        fn gp_resume(&self, cookie: u32, start: u32, end: u32) -> Result<(), Errno> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("resume {cookie} {start:#x} {:#x}", end - start));
             Ok(())
         }
         fn wake(&self) -> Result<(), Errno> {
@@ -924,7 +994,53 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_stalled_vertex_job_is_aborted_and_counted_as_failed() {
+    fn a_stalled_vertex_job_gets_more_heap_and_reuses_it_in_the_next_frame() {
+        let (f, e) = emu();
+        let heap = e.gem_create(4096, 0).unwrap();
+        let (hva, _) = e.gem_info(heap).unwrap();
+        let mut gp = lima::GpFrame::default();
+        gp.frame[GP_TILE_HEAP_START] = hva;
+        let run = |job: u64, stalls: u32| {
+            e.submit(
+                lima::PIPE_GP,
+                &[lima::SubmitBo {
+                    handle: heap,
+                    flags: lima::SUBMIT_BO_WRITE,
+                }],
+                bytes(&gp),
+                [0; 2],
+                0,
+            )
+            .unwrap();
+            for c in 0..stalls {
+                f.finish(uk::NOTIFICATION_GP_STALLED, job, 100 + c);
+            }
+            f.finish(uk::NOTIFICATION_GP_FINISHED, job, 1 << 16);
+            e.wait_bo(heap, true, now_ns() + 2_000_000_000).unwrap();
+        };
+        run(1, 2);
+        run(2, 1);
+        let log = f.log.lock().unwrap().clone();
+        let resumes: Vec<&String> = log.iter().filter(|l| l.starts_with("resume")).collect();
+        assert_eq!(resumes.len(), 3, "{log:?}");
+        assert!(resumes.iter().all(|l| l.ends_with("0x100000")));
+        let piece = |l: &String| l.split(' ').nth(2).unwrap().to_string();
+        assert_ne!(piece(resumes[0]), piece(resumes[1]));
+        // the next frame of the same heap gets its first piece again
+        assert_eq!(piece(resumes[0]), piece(resumes[2]));
+        assert!(!log.iter().any(|l| l.starts_with("abort")));
+        assert_eq!(e.failed_jobs(), 0);
+        // closing the heap gives its pieces back
+        let before = e.st().vas.free_bytes();
+        e.gem_close(heap).unwrap();
+        assert_eq!(
+            e.st().vas.free_bytes(),
+            before + 4096 + 2 * u64::from(HEAP_PIECE)
+        );
+    }
+
+    #[test]
+    fn a_vertex_job_that_needs_too_much_heap_is_aborted_and_counted_as_failed() {
         let (f, e) = emu();
         let bo = e.gem_create(4096, 0).unwrap();
         let gp = lima::GpFrame::default();
@@ -939,10 +1055,17 @@ pub(crate) mod tests {
             0,
         )
         .unwrap();
-        f.finish(uk::NOTIFICATION_GP_STALLED, 1, 77);
+        for c in 0..=HEAP_PIECES as u32 {
+            f.finish(uk::NOTIFICATION_GP_STALLED, 1, 77 + c);
+        }
         f.finish(uk::NOTIFICATION_GP_FINISHED, 1, 1 << 18);
         e.wait_bo(bo, false, now_ns() + 2_000_000_000).unwrap();
-        assert!(f.log.lock().unwrap().contains(&"abort 77".to_string()));
+        let log = f.log.lock().unwrap().clone();
+        assert_eq!(
+            log.iter().filter(|l| l.starts_with("resume")).count(),
+            HEAP_PIECES
+        );
+        assert!(log.contains(&format!("abort {}", 77 + HEAP_PIECES as u32)));
         assert_eq!(e.failed_jobs(), 1);
     }
 
