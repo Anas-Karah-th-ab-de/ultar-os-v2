@@ -110,9 +110,7 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
     // process' own pages there would otherwise stand where the kernel expects the device
     if start < WIN_END && end > WIN_LOW && win_window() {
         set_win_window(false);
-        crate::kprintln!(
-            "[speicher] {start:#x}-{end:#x} liegt im Fenster 0x7c000000-0x80000000: Fenster zu"
-        );
+        crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x7c000000-0x80000000: Fenster zu");
     }
     // the same for the third low window
     if start < BIG_END && end > BIG_LOW && big_window() {
@@ -220,16 +218,13 @@ mod shared;
 mod sicht;
 pub mod wx;
 use frames::tab;
-pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
+pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
 pub fn guard_tables() -> (u64, u64) {
-    (
-        guard::SPLIT.load(Ordering::Relaxed),
-        guard::SKIPPED.load(Ordering::Relaxed),
-    )
+    (guard::SPLIT.load(Ordering::Relaxed), guard::SKIPPED.load(Ordering::Relaxed))
 }
 
 /// Outcome of a page fault in an address space.
@@ -248,16 +243,7 @@ impl AddrSpace {
     pub fn new() -> Option<AddrSpace> {
         let (p, sicht) = sicht::Sicht::neu()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace {
-            pml4: p,
-            sicht,
-            lazy: spin::Mutex::new(alloc::vec::Vec::new()),
-            resident: AtomicU64::new(0),
-            lazy_end: AtomicU64::new(0),
-            fault_hint: AtomicUsize::new(0),
-            shared: spin::Mutex::new(alloc::vec::Vec::new()),
-            smp: mark::Smp::default(),
-        })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -289,11 +275,7 @@ impl AddrSpace {
     }
 
     fn leaf(&self, va: u64) -> Option<&'static mut u64> {
-        let ix = [
-            ((va >> 39) & 511) as usize,
-            ((va >> 30) & 511) as usize,
-            ((va >> 21) & 511) as usize,
-        ];
+        let ix = [((va >> 39) & 511) as usize, ((va >> 30) & 511) as usize, ((va >> 21) & 511) as usize];
         let mut t = self.pml4;
         // KPTI: die Benutzer-Sicht geht denselben Weg mit (`paging/sicht.rs`)
         let mut weg = sicht::Weg::neu(self);
@@ -322,6 +304,8 @@ impl AddrSpace {
     pub fn benutzer_tabelle(&self) -> u64 {
         self.sicht.upml4
     }
+
+
 
     /// Benutzerseite bei `va` (genullt) bereitstellen; liefert die physische Adresse.
     /// `None`: no memory (limit of the group or the machine) – nothing was mapped at `va`.
@@ -416,14 +400,8 @@ impl AddrSpace {
             if l.len() + n + 2 > MAX_RANGES {
                 return false;
             }
-            let Some(mut parts) = crate::mem::try_with_capacity::<(u64, u64)>(n) else {
-                return false;
-            };
-            parts.extend(
-                l.iter()
-                    .filter(|r| r.0 < end && r.1 > va)
-                    .map(|r| (r.0.max(va), r.1.min(end))),
-            );
+            let Some(mut parts) = crate::mem::try_with_capacity::<(u64, u64)>(n) else { return false };
+            parts.extend(l.iter().filter(|r| r.0 < end && r.1 > va).map(|r| (r.0.max(va), r.1.min(end))));
             parts
         };
         if !self.unreserve(va, len) {
@@ -499,8 +477,7 @@ impl AddrSpace {
         }
         // a range that covers the hole on both sides is split in two: one more entry each
         let splits = l.iter().filter(|r| r.0 < va && r.1 > end).count();
-        if splits > 0 && (l.len() + splits > MAX_RANGES || !crate::mem::try_reserve(&mut l, splits))
-        {
+        if splits > 0 && (l.len() + splits > MAX_RANGES || !crate::mem::try_reserve(&mut l, splits)) {
             return false;
         }
         for i in 0..l.len() {
@@ -525,6 +502,8 @@ impl AddrSpace {
         });
         true
     }
+
+
 
     /// Seitenfehler in einem reservierten Bereich: genullte Seite einsetzen
     pub fn fault_in(&self, va: u64) -> Fault {
@@ -564,19 +543,14 @@ impl AddrSpace {
             let mut to = crate::mem::try_with_capacity(from.len())?;
             to.extend_from_slice(&from);
             *n.lazy.lock() = to;
-            n.lazy_end
-                .store(self.lazy_end.load(Ordering::Relaxed), Ordering::Relaxed);
+            n.lazy_end.store(self.lazy_end.load(Ordering::Relaxed), Ordering::Relaxed);
         }
         let mut ok = true;
         self.for_each(|va, pa, fl| {
             if !ok {
                 return;
             }
-            let va = if va & (1 << 47) != 0 {
-                va | 0xffff_0000_0000_0000
-            } else {
-                va
-            };
+            let va = if va & (1 << 47) != 0 { va | 0xffff_0000_0000_0000 } else { va };
             match n.map(va, fl & W != 0, fl & NX == 0) {
                 Some(np) => {
                     // SAFETY: `pa` is an own page of this space, `np` a fresh page of the copy (both
@@ -593,10 +567,7 @@ impl AddrSpace {
     }
 
     pub fn activate(&self) {
-        assert!(
-            self.sicht.upml4 != 0 || !crate::kpti::an(),
-            "KPTI: Adressraum ohne Benutzer-Sicht"
-        );
+        assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
         // SAFETY: `pml4` holds the kernel's upper entries (`new`) besides the user pages, so the
         // kernel stays mapped; with KPTI the user view exists (asserted above).
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };

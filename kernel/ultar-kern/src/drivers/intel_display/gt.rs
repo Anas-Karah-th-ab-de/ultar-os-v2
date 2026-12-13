@@ -136,11 +136,7 @@ pub(super) struct Memory {
 impl Memory {
     /// Nothing yet; buffers and tables will be DMA memory of `dev`.
     pub(super) fn new(dev: &Device) -> Memory {
-        Memory {
-            bufs: Vec::new(),
-            tables: TableMem::new(dev.dma_dev()),
-            ads: 0,
-        }
+        Memory { bufs: Vec::new(), tables: TableMem::new(dev.dma_dev()), ads: 0 }
     }
 
     /// Gives everything back (the GuC is in reset and no engine runs).
@@ -187,10 +183,7 @@ pub(super) fn buffer(dev: &mut Device, bufs: &mut Vec<GgttBuf>, bytes: u64) -> R
 }
 
 /// Asks the running GuC for the hardware config table and checks its structure.
-pub(super) fn hwconfig_table(
-    dev: &mut Device,
-    bufs: &mut Vec<GgttBuf>,
-) -> Result<(u32, usize), String> {
+pub(super) fn hwconfig_table(dev: &mut Device, bufs: &mut Vec<GgttBuf>) -> Result<(u32, usize), String> {
     let size = hxg::get_hwconfig(&mut dev.mmio, 0, 0).map_err(|e| format!("{e}"))?;
     if size == 0 || size > 1 << 20 {
         return Err(format!("implausible table size {size}"));
@@ -296,9 +289,7 @@ pub(super) fn bring_up(
             // what the boot ROM saw of the image (header word) and where the image was mapped
             let header = dev.mmio.read(0xc014);
             let entry = ultar_intel_display::ggtt::read_pte(&mut dev.mmio, image_gtt);
-            let first = file
-                .get(..4)
-                .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            let first = file.get(..4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             crate::kprintln!("[intel-gt] load failed: status {status:#x}, header seen {header:#x} (file starts {first:#x}), image at GGTT {image_gtt:#x} -> entry {entry:#x}, attributes {:#x}, WOPCM {wopcm_size:#x}", dev.pte_attrs);
             Ok(Status::decode(status))
         }

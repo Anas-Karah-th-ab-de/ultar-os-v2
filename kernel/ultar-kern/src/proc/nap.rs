@@ -138,10 +138,7 @@ pub fn device() {
 /// Whether the ready thread `p` must wait because another core works in its address space
 /// inside the kernel. The address space then remembers that a core wanted it.
 pub(super) fn blocked(p: &Proc) -> bool {
-    let waits =
-        p.g.space
-            .as_ref()
-            .is_some_and(crate::paging::mark::wait_for);
+    let waits = p.g.space.as_ref().is_some_and(crate::paging::mark::wait_for);
     if waits {
         SAW[cpu()].store(true, Ordering::Relaxed);
     }
@@ -170,19 +167,10 @@ pub(super) fn vain(raced: bool) -> bool {
 pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     let c = cpu();
     VAIN_RUN[c].store(0, Ordering::Relaxed);
-    let space = |p: &Proc| {
-        p.g.space
-            .as_ref()
-            .map(|s| Arc::as_ptr(s) as usize)
-            .unwrap_or(0)
-    };
+    let space = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
     let mine = space(&ps[i]);
     if let Some(sp) = ps[i].g.space.as_ref().filter(|s| s.is_multi()) {
-        if ps
-            .iter()
-            .enumerate()
-            .any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine)
-        {
+        if ps.iter().enumerate().any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine) {
             crate::paging::mark::want(sp);
         }
     }
@@ -193,13 +181,7 @@ pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     // a thread of another address space could run right now and a core sleeps: that core takes
     // it (threads of this address space follow when its mark comes back, see above)
     if NAPPING.load(Ordering::SeqCst) != 0 {
-        let spare = |p: &Proc| {
-            p.state == State::Ready
-                && !p.on_cpu
-                && space(p) != mine
-                && !crate::groups::freeze::held(p.g.res)
-                && !p.g.space.as_ref().is_some_and(|s| s.mark_taken())
-        };
+        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && space(p) != mine && !crate::groups::freeze::held(p.g.res) && !p.g.space.as_ref().is_some_and(|s| s.mark_taken());
         if ps.iter().enumerate().any(|(k, p)| k != i && spare(p)) {
             wake_one(SPARE);
         }
@@ -270,8 +252,7 @@ pub(super) fn halt() {
         APIC[c].store(crate::apic::id() + 1, Ordering::Relaxed);
     }
     NAPPING.fetch_or(1u64 << c, Ordering::SeqCst);
-    if RELEASES.load(Ordering::SeqCst) == LOOK_SEQ[c].load(Ordering::Relaxed)
-        && crate::waitkey::any() == EVENTS_SEEN[c].load(Ordering::SeqCst)
+    if RELEASES.load(Ordering::SeqCst) == LOOK_SEQ[c].load(Ordering::Relaxed) && crate::waitkey::any() == EVENTS_SEEN[c].load(Ordering::SeqCst)
         && DEV_GEN.load(Ordering::SeqCst) == DEV_SEEN[c].load(Ordering::Relaxed)
     {
         let t = crate::arch::rdtsc();

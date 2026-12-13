@@ -16,12 +16,7 @@ use crate::paging::{NX, P, W};
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// `EFI_MEMORY_ATTRIBUTES_TABLE_GUID`.
-const MAT_GUID: Guid = Guid(
-    0xdcfa911d,
-    0x26eb,
-    0x469f,
-    [0xa2, 0x20, 0x38, 0xb7, 0xdc, 0x46, 0x12, 0x20],
-);
+const MAT_GUID: Guid = Guid(0xdcfa911d, 0x26eb, 0x469f, [0xa2, 0x20, 0x38, 0xb7, 0xdc, 0x46, 0x12, 0x20]);
 /// `EFI_MEMORY_XP` and `EFI_MEMORY_RO`.
 const XP: u64 = 0x4000;
 const RO: u64 = 0x2_0000;
@@ -47,10 +42,7 @@ enum Class {
 
 impl Mat {
     fn class(&self, pa: u64) -> Class {
-        match self.e[..self.n]
-            .iter()
-            .find(|&&(s, e, _)| pa >= s && pa < e)
-        {
+        match self.e[..self.n].iter().find(|&&(s, e, _)| pa >= s && pa < e) {
             Some(&(_, _, a)) if a & XP != 0 => Class::Data,
             Some(&(_, _, a)) if a & RO != 0 => Class::Code,
             _ => Class::Unknown,
@@ -58,14 +50,9 @@ impl Mat {
     }
 }
 
-static MAT: spin::Mutex<Mat> = spin::Mutex::new(Mat {
-    n: 0,
-    e: [(0, 0, 0); MAX_MAT],
-    version: 0,
-});
+static MAT: spin::Mutex<Mat> = spin::Mutex::new(Mat { n: 0, e: [(0, 0, 0); MAX_MAT], version: 0 });
 /// Runs of runtime code to open for a call: (start, end, writable too – not described by the MAT).
-static RUNS: spin::Mutex<alloc::vec::Vec<(u64, u64, bool)>> =
-    spin::Mutex::new(alloc::vec::Vec::new());
+static RUNS: spin::Mutex<alloc::vec::Vec<(u64, u64, bool)>> = spin::Mutex::new(alloc::vec::Vec::new());
 /// Pages by class, and the calls made.
 static CODE: AtomicU64 = AtomicU64::new(0);
 static DATA: AtomicU64 = AtomicU64::new(0);
@@ -82,13 +69,7 @@ pub unsafe fn read_mat(st: *mut SystemTable) {
     let mut m = MAT.lock();
     // SAFETY: the configuration table holds `n_config` entries (UEFI 2.10 §4.3).
     let tables = unsafe { core::slice::from_raw_parts((*st).config, (*st).n_config) };
-    let Some(t) = tables
-        .iter()
-        .find(|c| c.guid == MAT_GUID)
-        .map(|c| c.table as u64)
-    else {
-        return;
-    };
+    let Some(t) = tables.iter().find(|c| c.guid == MAT_GUID).map(|c| c.table as u64) else { return };
     let r32 = |a: u64| core::ptr::read_unaligned(a as *const u32);
     let r64 = |a: u64| core::ptr::read_unaligned(a as *const u64);
     let (version, n, size) = (r32(t), r32(t + 4) as usize, r32(t + 8) as u64);
@@ -148,9 +129,7 @@ fn note(runs: &mut alloc::vec::Vec<(u64, u64, bool)>, a: u64, writable: bool) {
 /// (on every core). Called with interrupts off and the kernel's page table loaded (`efi.rs`). A
 /// call while another one is open on this core (a fault inside the firmware) runs as it is.
 pub fn call<R>(f: impl FnOnce() -> R) -> R {
-    let Some(runs) = RUNS.try_lock() else {
-        return f();
-    };
+    let Some(runs) = RUNS.try_lock() else { return f() };
     open(&runs, true);
     CALLS.fetch_add(1, Relaxed);
     let r = f();
@@ -177,11 +156,5 @@ fn open(runs: &[(u64, u64, bool)], open: bool) {
 /// The line for `/proc/ultar/sicherheit`.
 pub fn text() -> alloc::string::String {
     let version = MAT.lock().version;
-    crate::msg::firmware_state(
-        version,
-        CODE.load(Relaxed),
-        DATA.load(Relaxed),
-        UNKNOWN.load(Relaxed),
-        CALLS.load(Relaxed),
-    )
+    crate::msg::firmware_state(version, CODE.load(Relaxed), DATA.load(Relaxed), UNKNOWN.load(Relaxed), CALLS.load(Relaxed))
 }

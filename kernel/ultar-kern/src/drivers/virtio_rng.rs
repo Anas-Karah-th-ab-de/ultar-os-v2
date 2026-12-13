@@ -32,11 +32,7 @@ impl Driver for Drv {
         let q = t.queue(0, 8)?;
         t.ready();
         let buf = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
-        *RNG.lock() = Some(Rng {
-            q,
-            buf,
-            pci: (d.bus, d.dev, d.func),
-        });
+        *RNG.lock() = Some(Rng { q, buf, pci: (d.bus, d.dev, d.func) });
         let mut z = [0u8; 32];
         let n = fuelle(&mut z);
         if n == 0 {
@@ -44,9 +40,7 @@ impl Driver for Drv {
             return Err("Wirt liefert keinen Zufall".into());
         }
         for c in z.chunks(8) {
-            crate::arch::zufall_mischen(u64::from_le_bytes([
-                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7],
-            ]));
+            crate::arch::zufall_mischen(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
         }
         crate::kprintln!("[virtio-rng] rng0: {n} Byte Zufall vom Wirt in den Vorrat gemischt");
         Ok(())
@@ -60,11 +54,7 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
     let mut fertig = 0;
     while fertig < aus.len() {
         let want = (aus.len() - fertig).min(4096) as u32;
-        r.q.submit(&[Buf {
-            addr: r.buf,
-            len: want,
-            write: true,
-        }]);
+        r.q.submit(&[Buf { addr: r.buf, len: want, write: true }]);
         r.q.kick();
         let Some((_, n)) = r.q.wait(200) else { break };
         let n = (n.min(want)) as usize;
@@ -73,9 +63,7 @@ pub fn fuelle(aus: &mut [u8]) -> usize {
         }
         // SAFETY: `r.buf` is the device's DMA page; `n <= want <= 4096` bytes the device filled, and
         // `aus[fertig..]` holds at least `want` bytes.
-        unsafe {
-            core::ptr::copy_nonoverlapping(r.buf as *const u8, aus[fertig..].as_mut_ptr(), n)
-        };
+        unsafe { core::ptr::copy_nonoverlapping(r.buf as *const u8, aus[fertig..].as_mut_ptr(), n) };
         fertig += n;
     }
     fertig
@@ -93,11 +81,7 @@ pub fn pci() -> Option<(u8, u8, u8)> {
 pub fn write_to(addr: u64, len: u32) -> Option<bool> {
     let mut g = RNG.lock();
     let r = g.as_mut()?;
-    r.q.submit(&[Buf {
-        addr,
-        len,
-        write: true,
-    }]);
+    r.q.submit(&[Buf { addr, len, write: true }]);
     r.q.kick();
     let done = r.q.wait(300).is_some();
     Some(done)
@@ -115,16 +99,11 @@ pub fn dma_probe() -> Option<bool> {
     let page = crate::mem::alloc_pages(1)?;
     // SAFETY: a page just allocated for this check, identity-mapped, 4096 bytes.
     unsafe { core::ptr::write_bytes(page as *mut u8, 0xa5, 4096) };
-    r.q.submit(&[Buf {
-        addr: page,
-        len: 64,
-        write: true,
-    }]);
+    r.q.submit(&[Buf { addr: page, len: 64, write: true }]);
     r.q.kick();
     let _ = r.q.wait(500);
     // SAFETY: as above; the device may have written into it, so volatile.
-    let kept =
-        (0..64u64).all(|i| unsafe { core::ptr::read_volatile((page + i) as *const u8) } == 0xa5);
+    let kept = (0..64u64).all(|i| unsafe { core::ptr::read_volatile((page + i) as *const u8) } == 0xa5);
     // the page is not given back: a device that is not isolated could still write into it
     *g = None;
     Some(kept)

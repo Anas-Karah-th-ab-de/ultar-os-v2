@@ -97,12 +97,7 @@ impl Image {
             return None;
         }
         let table = opt + u16_at(nt + 20);
-        let mut img = Image {
-            base,
-            size: size.next_multiple_of(PAGE),
-            sections: [(0, 0, Kind::ReadOnly); MAX_SECTIONS],
-            n: count,
-        };
+        let mut img = Image { base, size: size.next_multiple_of(PAGE), sections: [(0, 0, Kind::ReadOnly); MAX_SECTIONS], n: count };
         for i in 0..count {
             let s = table + i as u64 * 40;
             let (len, at, ch) = (u32_at(s + 8), u32_at(s + 12), u32_at(s + 36) as u32);
@@ -119,10 +114,7 @@ impl Image {
 
     /// The kind of the page at offset `off` of the image (headers and gaps: read-only).
     pub fn kind_at(&self, off: u64) -> Kind {
-        self.sections[..self.n]
-            .iter()
-            .find(|&&(at, len, _)| off >= at && off < at + len)
-            .map_or(Kind::ReadOnly, |s| s.2)
+        self.sections[..self.n].iter().find(|&&(at, len, _)| off >= at && off < at + len).map_or(Kind::ReadOnly, |s| s.2)
     }
 
     /// Whether physical address `pa` lies in the image.
@@ -229,11 +221,7 @@ fn split_image_block(l2: &mut u64, va: u64, img: &Image) -> bool {
             continue;
         }
         let keep = *e & (ADDR | PWT | PCD | HUGE);
-        *e = if img.holds(pa) {
-            keep | img.kind_at(pa - img.base).bits()
-        } else {
-            keep | P | W | NX
-        };
+        *e = if img.holds(pa) { keep | img.kind_at(pa - img.base).bits() } else { keep | P | W | NX };
     }
     true
 }
@@ -298,27 +286,16 @@ pub fn text() -> alloc::string::String {
     if !ON.load(Ordering::Relaxed) {
         return crate::msg::WX_OFF.into();
     }
-    let state = crate::msg::wx_state(
-        CODE.load(Ordering::Relaxed),
-        READ_ONLY.load(Ordering::Relaxed),
-        WRITABLE.load(Ordering::Relaxed),
-        selfcheck(),
-    );
+    let state = crate::msg::wx_state(CODE.load(Ordering::Relaxed), READ_ONLY.load(Ordering::Relaxed), WRITABLE.load(Ordering::Relaxed), selfcheck());
     let n = count();
-    alloc::format!(
-        "{state}\n{}\n{}",
-        crate::msg::wx_count(n.wx, n.foreign_exec, n.tables),
-        firmware::text()
-    )
+    alloc::format!("{state}\n{}\n{}", crate::msg::wx_count(n.wx, n.foreign_exec, n.tables), firmware::text())
 }
 
 /// Without NX there is no W^X: the kernel refuses to start (a clear message on the screen and the
 /// serial line, then it stops). Called before `paging::init`.
 pub fn nx_required() {
     // CPUID 0x8000_0001 EDX bit 20: NX (Intel calls it XD; a firmware setting can hide it)
-    if core::arch::x86_64::__cpuid(0x8000_0000).eax >= 0x8000_0001
-        && core::arch::x86_64::__cpuid(0x8000_0001).edx & (1 << 20) != 0
-    {
+    if core::arch::x86_64::__cpuid(0x8000_0000).eax >= 0x8000_0001 && core::arch::x86_64::__cpuid(0x8000_0001).edx & (1 << 20) != 0 {
         return;
     }
     crate::console::grafik(false);

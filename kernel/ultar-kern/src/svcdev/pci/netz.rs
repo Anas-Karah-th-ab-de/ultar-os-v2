@@ -41,6 +41,7 @@ const QUEUE: usize = 256;
 const MIN_FRAME: usize = 14;
 const MAX_FRAME: usize = 2048;
 
+
 /// State shared by the interface (network stack) and the handle (driver process).
 struct Shared {
     /// `bus << 8 | device << 3 | function` of the card.
@@ -111,11 +112,7 @@ impl NetDev for Bruecke {
 
 /// The interface the handle `b` drives.
 fn of(b: &Bound) -> Option<Arc<Shared>> {
-    BRIDGES
-        .lock()
-        .iter()
-        .find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1)
-        .cloned()
+    BRIDGES.lock().iter().find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1).cloned()
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
@@ -123,9 +120,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     if b.dev.class != 0x02 {
         return -EACCES;
     }
-    let Some(mac) = with(|p| proc::read_user(p.space(), arg, 6)).flatten() else {
-        return -EFAULT;
-    };
+    let Some(mac) = with(|p| proc::read_user(p.space(), arg, 6)).flatten() else { return -EFAULT };
     // a group address is nobody's own address
     if mac[0] & 1 != 0 || mac.iter().all(|&x| x == 0) {
         return -EINVAL;
@@ -170,9 +165,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
 fn tx(s: &Shared, arg: u64) -> i64 {
     let (buf, cap) = (arg & ((1 << 48) - 1), (arg >> 48) as usize);
     let mut q = s.tx.lock();
-    let Some(len) = q.front().map(|f| f.len()) else {
-        return -EAGAIN;
-    };
+    let Some(len) = q.front().map(|f| f.len()) else { return -EAGAIN };
     if cap < len {
         return -EINVAL;
     }
@@ -186,17 +179,11 @@ fn tx(s: &Shared, arg: u64) -> i64 {
 }
 
 fn rx(s: &Shared, arg: u64) -> i64 {
-    let (buf, len, more) = (
-        arg & ((1 << 48) - 1),
-        (arg >> 48 & 0x7fff) as usize,
-        arg >> 63 != 0,
-    );
+    let (buf, len, more) = (arg & ((1 << 48) - 1), (arg >> 48 & 0x7fff) as usize, arg >> 63 != 0);
     if !(MIN_FRAME..=MAX_FRAME).contains(&len) {
         return -EINVAL;
     }
-    let Some(f) = with(|p| proc::read_user(p.space(), buf, len)).flatten() else {
-        return -EFAULT;
-    };
+    let Some(f) = with(|p| proc::read_user(p.space(), buf, len)).flatten() else { return -EFAULT };
     let mut q = s.rx.lock();
     if q.len() >= QUEUE {
         s.dropped.fetch_add(1, Ordering::Relaxed);
@@ -233,10 +220,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> i64 {
 /// The handle in `slot` is gone: its interface loses the link and what waited in its queues.
 pub fn detach(slot: usize) {
     for s in BRIDGES.lock().iter() {
-        if s.holder
-            .compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-        {
+        if s.holder.compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
             s.up.store(false, Ordering::Relaxed);
             s.tx.lock().clear();
             s.rx.lock().clear();
@@ -248,20 +232,7 @@ pub fn detach(slot: usize) {
 pub fn text(out: &mut String) {
     use core::fmt::Write;
     for s in BRIDGES.lock().iter() {
-        let state = if s.holder.load(Ordering::Acquire) == 0 {
-            "ohne-treiber"
-        } else if s.up.load(Ordering::Relaxed) {
-            "verbunden"
-        } else {
-            "getrennt"
-        };
-        let _ = writeln!(
-            out,
-            "netz {} {state} senden-wartend:{} empfang-wartend:{} verworfen:{}",
-            s.name,
-            s.tx.lock().len(),
-            s.rx.lock().len(),
-            s.dropped.load(Ordering::Relaxed)
-        );
+        let state = if s.holder.load(Ordering::Acquire) == 0 { "ohne-treiber" } else if s.up.load(Ordering::Relaxed) { "verbunden" } else { "getrennt" };
+        let _ = writeln!(out, "netz {} {state} senden-wartend:{} empfang-wartend:{} verworfen:{}", s.name, s.tx.lock().len(), s.rx.lock().len(), s.dropped.load(Ordering::Relaxed));
     }
 }

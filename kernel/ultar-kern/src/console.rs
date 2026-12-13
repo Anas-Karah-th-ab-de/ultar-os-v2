@@ -61,13 +61,7 @@ pub struct Font {
 
 impl Font {
     pub const fn empty() -> Font {
-        Font {
-            data: &[],
-            glyphs: 0,
-            height: 16,
-            map: [(0, 0); 1024],
-            n: 0,
-        }
+        Font { data: &[], glyphs: 0, height: 16, map: [(0, 0); 1024], n: 0 }
     }
     /// PSF1 mit Unicode-Tabelle (Modus 2/3)
     pub fn load(data: &'static [u8]) -> Font {
@@ -109,9 +103,7 @@ impl Font {
             if cp > 0xffff {
                 return None;
             }
-            let i = self.map[..self.n]
-                .binary_search_by_key(&(cp as u16), |e| e.0)
-                .ok()?;
+            let i = self.map[..self.n].binary_search_by_key(&(cp as u16), |e| e.0).ok()?;
             self.map[i].1 as usize
         } else if (cp as usize) < self.glyphs {
             cp as usize
@@ -162,8 +154,7 @@ pub fn bild_halten(an: bool) {
 
 /// Whether console output may reach the screen now.
 fn screen_free() -> bool {
-    !GRAFIK.load(core::sync::atomic::Ordering::Relaxed)
-        && !STILL.load(core::sync::atomic::Ordering::Relaxed)
+    !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) && !STILL.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn grafik(an: bool) {
@@ -175,12 +166,7 @@ pub fn grafik(an: bool) {
                 fill(&f, 0, 0, f.width as usize, f.height as usize, s.bg);
                 fill(&f, 0, 0, f.width as usize, CH * TOP - 4, 0x141821);
                 fill(&f, 0, CH * TOP - 4, f.width as usize, 2, 0xC9A227);
-                let title = concat!(
-                    ultar_brand::product_caps!(),
-                    "  ·  ",
-                    ultar_brand::vendor!(),
-                    "  ·  Rust"
-                );
+                let title = concat!(ultar_brand::product_caps!(), "  ·  ", ultar_brand::vendor!(), "  ·  Rust");
                 for (i, ch) in title.chars().enumerate() {
                     draw_char(&f, 1 + i, 0, ch, 0xE6C454, 0x141821, 8);
                 }
@@ -214,17 +200,8 @@ pub struct Screen {
 const LINE: usize = 256;
 
 static mut SCREEN: Screen = Screen {
-    fb: None,
-    col: 0,
-    row: 0,
-    cols: 0,
-    rows: 0,
-    fg: 0xE6E8EE,
-    bg: 0x0B0D12,
-    esc: 0,
-    cells: [' '; LINE],
-    len: 0,
-    drawn: 0,
+    fb: None, col: 0, row: 0, cols: 0, rows: 0, fg: 0xE6E8EE, bg: 0x0B0D12, esc: 0,
+    cells: [' '; LINE], len: 0, drawn: 0,
 };
 
 /// The console screen, under the console lock. `f` must not print (that would reach the screen
@@ -238,13 +215,7 @@ fn with_screen<R>(f: impl FnOnce(&mut Screen) -> R) -> R {
 
 /// Spalten und Zeilen der Konsole (Bildschirm, sonst 80×25)
 pub fn size() -> (usize, usize) {
-    with_screen(|s| {
-        if s.fb.is_some() {
-            (s.cols, s.rows - TOP)
-        } else {
-            (80, 25)
-        }
-    })
+    with_screen(|s| if s.fb.is_some() { (s.cols, s.rows - TOP) } else { (80, 25) })
 }
 
 const CW: usize = 8;
@@ -253,12 +224,7 @@ const CH: usize = 16;
 const TOP: usize = 2;
 
 pub fn screen_init(fb: Option<Framebuffer>) {
-    FONTS.call_once(|| {
-        (
-            Font::load(include_bytes!("../fonts/terminus16.psf")),
-            Font::load(include_bytes!("../fonts/arabic16.psf")),
-        )
-    });
+    FONTS.call_once(|| (Font::load(include_bytes!("../fonts/terminus16.psf")), Font::load(include_bytes!("../fonts/arabic16.psf"))));
     with_screen(|s| {
         s.fb = fb;
         if let Some(f) = fb {
@@ -269,12 +235,7 @@ pub fn screen_init(fb: Option<Framebuffer>) {
             // Kopfleiste: Gold der Marke KM Code Craft
             fill(&f, 0, 0, f.width as usize, CH * TOP - 4, 0x141821);
             fill(&f, 0, CH * TOP - 4, f.width as usize, 2, 0xC9A227);
-            let title = concat!(
-                ultar_brand::product_caps!(),
-                "  ·  ",
-                ultar_brand::vendor!(),
-                "  ·  Rust"
-            );
+            let title = concat!(ultar_brand::product_caps!(), "  ·  ", ultar_brand::vendor!(), "  ·  Rust");
             for (i, ch) in title.chars().enumerate() {
                 draw_char(&f, 1 + i, 0, ch, 0xE6C454, 0x141821, 8);
             }
@@ -286,11 +247,7 @@ pub fn screen_init(fb: Option<Framebuffer>) {
 /// cell lies inside `cols × rows`).
 #[inline]
 fn px(f: &Framebuffer, x: usize, y: usize, rgb: u32) {
-    let v = if f.bgr {
-        rgb
-    } else {
-        ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff)
-    };
+    let v = if f.bgr { rgb } else { ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff) };
     // SAFETY: `f` is the firmware's (or the display driver's) framebuffer, identity-mapped (paging::init,
     // `grafik.rs`); `y * stride + x` lies inside it by the callers' bounds above.
     unsafe { core::ptr::write_volatile((f.base as *mut u32).add(y * f.stride as usize + x), v) };
@@ -307,19 +264,11 @@ fn fill(f: &Framebuffer, x: usize, y: usize, w: usize, h: usize, rgb: u32) {
 fn draw_char(f: &Framebuffer, col: usize, row: usize, c: char, fg: u32, bg: u32, yoff: usize) {
     let (x0, y0) = (col * CW, row * CH + yoff / 2);
     let (lat, ara) = fonts();
-    let g = lat
-        .glyph(c)
-        .or_else(|| ara.glyph(c))
-        .or_else(|| lat.glyph('?'));
+    let g = lat.glyph(c).or_else(|| ara.glyph(c)).or_else(|| lat.glyph('?'));
     for y in 0..CH {
         let bits = g.map(|g| g.get(y).copied().unwrap_or(0)).unwrap_or(0);
         for x in 0..CW {
-            px(
-                f,
-                x0 + x,
-                y0 + y,
-                if bits & (0x80 >> x) != 0 { fg } else { bg },
-            );
+            px(f, x0 + x, y0 + y, if bits & (0x80 >> x) != 0 { fg } else { bg });
         }
     }
 }
@@ -360,11 +309,7 @@ impl Screen {
         // height`, each row `stride` pixels); `copy` allows the overlap.
         unsafe {
             let base = f.base as *mut u32;
-            core::ptr::copy(
-                base.add((top + CH) * stride),
-                base.add(top * stride),
-                (h - top - CH) * stride,
-            );
+            core::ptr::copy(base.add((top + CH) * stride), base.add(top * stride), (h - top - CH) * stride);
         }
         fill(f, 0, h - CH, f.width as usize, CH, self.bg);
         self.row = self.rows - 1;
@@ -389,14 +334,7 @@ impl Screen {
                             self.redraw(&f);
                         }
                     } else if c == 'J' {
-                        fill(
-                            &f,
-                            0,
-                            TOP * CH,
-                            f.width as usize,
-                            (self.rows - TOP) * CH,
-                            self.bg,
-                        );
+                        fill(&f, 0, TOP * CH, f.width as usize, (self.rows - TOP) * CH, self.bg);
                         self.row = TOP;
                         self.col = 0;
                         self.newline_reset();
@@ -516,15 +454,7 @@ fn lock() -> Guard {
         return Guard(false, was_on);
     }
     let mut n = 0u64;
-    while OWNER
-        .compare_exchange(
-            usize::MAX,
-            me,
-            core::sync::atomic::Ordering::Acquire,
-            core::sync::atomic::Ordering::Relaxed,
-        )
-        .is_err()
-    {
+    while OWNER.compare_exchange(usize::MAX, me, core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
         n += 1;
         if n > 200_000_000 {
@@ -549,12 +479,7 @@ impl Write for Out {
         let _g = lock();
         let n = TAKEOVERS.load(core::sync::atomic::Ordering::Relaxed);
         if TAKEOVERS_SAID.swap(n, core::sync::atomic::Ordering::Relaxed) != n {
-            fmt::write(
-                self,
-                format_args!(
-                    "[konsole] output lock taken over after a long wait ({n} times since boot)\n"
-                ),
-            )?;
+            fmt::write(self, format_args!("[konsole] output lock taken over after a long wait ({n} times since boot)\n"))?;
         }
         fmt::write(self, args)
     }
@@ -739,12 +664,7 @@ pub fn visual_line_rtl(s: &str) -> alloc::vec::Vec<char> {
 
 /// Formen bilden (Zeichen ohne Zelle: Vokalzeichen; Lam+Alef wird eine Zelle)
 fn shape(log: &[char]) -> alloc::vec::Vec<char> {
-    let letters: alloc::vec::Vec<(usize, char)> = log
-        .iter()
-        .copied()
-        .enumerate()
-        .filter(|(_, c)| !is_mark(*c))
-        .collect();
+    let letters: alloc::vec::Vec<(usize, char)> = log.iter().copied().enumerate().filter(|(_, c)| !is_mark(*c)).collect();
     let mut shaped: alloc::vec::Vec<char> = alloc::vec::Vec::with_capacity(log.len());
     let mut i = 0;
     while i < letters.len() {

@@ -123,13 +123,7 @@ impl Sd {
     /// Ein Kommando absetzen und auf „Command Complete" warten. Gibt bei Fehler `Err`.
     fn cmd(&self, index: u8, arg: u32, resp: u16, data: bool) -> Result<()> {
         // warten, bis die Leitung frei ist
-        if !wait(
-            || {
-                self.m.r32(R_PRESENT) & (PS_CMD_INHIBIT | if data { PS_DAT_INHIBIT } else { 0 })
-                    == 0
-            },
-            500,
-        ) {
+        if !wait(|| self.m.r32(R_PRESENT) & (PS_CMD_INHIBIT | if data { PS_DAT_INHIBIT } else { 0 }) == 0, 500) {
             return Err(format!("SD CMD{index}: Leitung belegt"));
         }
         self.m.w16(R_NORMINT, 0xffff); // alte Status-Bits löschen
@@ -145,10 +139,7 @@ impl Sd {
             c |= CMD_DATA;
         }
         self.m.w16(R_CMD, c);
-        if !wait(
-            || self.m.r16(R_NORMINT) & (NI_CMD_DONE | NI_ERROR) != 0,
-            500,
-        ) {
+        if !wait(|| self.m.r16(R_NORMINT) & (NI_CMD_DONE | NI_ERROR) != 0, 500) {
             return Err(format!("SD CMD{index}: keine Antwort"));
         }
         if self.m.r16(R_NORMINT) & NI_ERROR != 0 {
@@ -210,13 +201,7 @@ impl Driver for Drv {
         m.w8(R_PWRCTL, (0x7 << 1) | 1);
         crate::arch::sleep_us(2_000);
 
-        let mut sd = Sd {
-            name: String::new(),
-            m,
-            rca: 0,
-            sdhc: false,
-            sectors: 0,
-        };
+        let mut sd = Sd { name: String::new(), m, rca: 0, sdhc: false, sectors: 0 };
         init_card(&mut sd, base_mhz)?;
 
         let mut bl = BLOCK.lock();
@@ -235,11 +220,7 @@ impl Driver for Drv {
 /// SD-Takt setzen: Teiler aus Basistakt bestimmen, internen Takt an, warten bis stabil, SD-Takt an.
 fn set_clock(m: &Mmio, base_mhz: u32, want_khz: u32) -> Result<()> {
     m.w16(R_CLKCTL, 0); // Takt aus
-    let base_khz = if base_mhz == 0 {
-        50_000
-    } else {
-        base_mhz * 1000
-    };
+    let base_khz = if base_mhz == 0 { 50_000 } else { base_mhz * 1000 };
     // 10-Bit-Teiler (SDHCI 3.0): Taktfrequenz = Basis / (2*div); div 0 = Basis
     let mut div = 1u32;
     while base_khz / (2 * div) > want_khz && div < 0x3ff {
@@ -257,7 +238,7 @@ fn set_clock(m: &Mmio, base_mhz: u32, want_khz: u32) -> Result<()> {
 /// SD-Karte anmelden: Leerlauf, Spannungsprüfung, Betriebsbedingungen, CID/RCA, Kapazität, Auswahl.
 fn init_card(sd: &mut Sd, base_mhz: u32) -> Result<()> {
     sd.cmd(0, 0, RESP_NONE, false)?; // GO_IDLE_STATE
-                                     // CMD8: Prüfmuster 0x1AA (Spannung 2,7–3,6 V). Fehlt die Antwort, ist es eine ältere Karte.
+    // CMD8: Prüfmuster 0x1AA (Spannung 2,7–3,6 V). Fehlt die Antwort, ist es eine ältere Karte.
     let v2 = sd.cmd(8, 0x1aa, RESP_48, false).is_ok() && (sd.resp0() & 0xfff) == 0x1aa;
     // ACMD41-Schleife bis bereit (OCR Bit 31). HCS (Bit 30) nur bei v2.
     let hcs = if v2 { 1 << 30 } else { 0 };
@@ -330,11 +311,7 @@ impl BlockDev for Sd {
         if count == 0 {
             return Ok(());
         }
-        let addr = if self.sdhc {
-            lba as u32
-        } else {
-            (lba * 512) as u32
-        };
+        let addr = if self.sdhc { lba as u32 } else { (lba * 512) as u32 };
         self.m.w16(R_BLKSIZE, 512);
         self.m.w16(R_BLKCNT, count as u16);
         let mut mode = XFER_READ;
@@ -348,10 +325,7 @@ impl BlockDev for Sd {
         // CMD17/18 mit Datenphase
         self.cmd(index, addr, RESP_48, true)?;
         for blk in 0..count {
-            if !wait(
-                || self.m.r16(R_NORMINT) & (NI_BUF_READ | NI_ERROR) != 0,
-                1000,
-            ) {
+            if !wait(|| self.m.r16(R_NORMINT) & (NI_BUF_READ | NI_ERROR) != 0, 1000) {
                 return Err("SD: Lesepuffer nicht bereit".into());
             }
             if self.m.r16(R_NORMINT) & NI_ERROR != 0 {
@@ -364,10 +338,7 @@ impl BlockDev for Sd {
                 buf[off..off + 4].copy_from_slice(&w.to_le_bytes());
             }
         }
-        if !wait(
-            || self.m.r16(R_NORMINT) & (NI_XFER_DONE | NI_ERROR) != 0,
-            1000,
-        ) {
+        if !wait(|| self.m.r16(R_NORMINT) & (NI_XFER_DONE | NI_ERROR) != 0, 1000) {
             return Err("SD: transfer not completed".into());
         }
         self.m.w16(R_NORMINT, NI_XFER_DONE);
@@ -403,34 +374,20 @@ impl BlockDev for Sd {
 impl Sd {
     /// Data line 0 high and the data path free: the card finished programming.
     fn ready(&self, ms: u64) -> bool {
-        wait(
-            || self.m.r32(R_PRESENT) & (PS_DAT0 | PS_DAT_INHIBIT) == PS_DAT0,
-            ms,
-        )
+        wait(|| self.m.r32(R_PRESENT) & (PS_DAT0 | PS_DAT_INHIBIT) == PS_DAT0, ms)
     }
 
     /// One write command (CMD24, or CMD25 with automatic stop) over at most `WRITE_CHUNK` blocks.
     fn write_chunk(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
         let count = buf.len() / 512;
-        let addr = if self.sdhc {
-            lba as u32
-        } else {
-            (lba * 512) as u32
-        };
+        let addr = if self.sdhc { lba as u32 } else { (lba * 512) as u32 };
         self.m.w16(R_BLKSIZE, 512);
         self.m.w16(R_BLKCNT, count as u16);
-        let (index, mode) = if count > 1 {
-            (25, XFER_MULTI | XFER_BLKCNT_EN | XFER_AUTOCMD12)
-        } else {
-            (24, 0)
-        };
+        let (index, mode) = if count > 1 { (25, XFER_MULTI | XFER_BLKCNT_EN | XFER_AUTOCMD12) } else { (24, 0) };
         self.m.w16(R_XFERMODE, mode);
         self.cmd(index, addr, RESP_48, true)?;
         for blk in 0..count {
-            if !wait(
-                || self.m.r16(R_NORMINT) & (NI_BUF_WRITE | NI_ERROR) != 0,
-                1000,
-            ) {
+            if !wait(|| self.m.r16(R_NORMINT) & (NI_BUF_WRITE | NI_ERROR) != 0, 1000) {
                 return Err("SD: write buffer not ready".into());
             }
             if self.m.r16(R_NORMINT) & NI_ERROR != 0 {
@@ -438,14 +395,10 @@ impl Sd {
             }
             self.m.w16(R_NORMINT, NI_BUF_WRITE);
             for w in buf[blk * 512..(blk + 1) * 512].chunks_exact(4) {
-                self.m
-                    .w32(R_BUFDATA, u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
+                self.m.w32(R_BUFDATA, u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
             }
         }
-        if !wait(
-            || self.m.r16(R_NORMINT) & (NI_XFER_DONE | NI_ERROR) != 0,
-            4000,
-        ) {
+        if !wait(|| self.m.r16(R_NORMINT) & (NI_XFER_DONE | NI_ERROR) != 0, 4000) {
             return Err("SD: write not completed".into());
         }
         if self.m.r16(R_NORMINT) & NI_ERROR != 0 {

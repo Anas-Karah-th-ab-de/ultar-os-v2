@@ -29,9 +29,7 @@ const EPERM: i64 = 1;
 
 /// Whether the H4 record is a vendor command.
 fn is_vendor_command(rec: &[u8]) -> bool {
-    rec.len() >= 3
-        && rec[0] == H4_COMMAND
-        && u16::from_le_bytes([rec[1], rec[2]]) >> 10 == OGF_VENDOR
+    rec.len() >= 3 && rec[0] == H4_COMMAND && u16::from_le_bytes([rec[1], rec[2]]) >> 10 == OGF_VENDOR
 }
 
 /// An open controller node.
@@ -108,9 +106,7 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<i64> {
     if n == 0 || n as usize > MAX_WRITE {
         return Some(-EINVAL);
     }
-    let Some(rec) = with(|p| proc::read_user(p.space(), buf, n as usize)).flatten() else {
-        return Some(-EFAULT);
-    };
+    let Some(rec) = with(|p| proc::read_user(p.space(), buf, n as usize)).flatten() else { return Some(-EFAULT) };
     if is_vendor_command(&rec) {
         return Some(-EPERM);
     }

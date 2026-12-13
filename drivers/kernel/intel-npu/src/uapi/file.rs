@@ -1,10 +1,7 @@
 //! What one open of the NPU node owns: a job context, buffers with their NPU addresses, and the
 //! jobs that have not finished. Closing the file ends all of it.
 
-use super::{
-    bo, put32, put64, u32_at, u64_at, Engine, Errno, User, JOB_ABORTED, JOB_TIMEOUT_NS,
-    MAX_JOB_BUFFERS, PRIORITY_MAX,
-};
+use super::{bo, put32, put64, u32_at, u64_at, Engine, Errno, User, JOB_ABORTED, JOB_TIMEOUT_NS, MAX_JOB_BUFFERS, PRIORITY_MAX};
 use crate::ctx::Kind;
 use crate::mem::PAGE;
 use alloc::collections::BTreeMap;
@@ -96,9 +93,7 @@ impl<T: Clone> File<T> {
 
     fn finish(&mut self, eng: &mut impl Engine<T>, job: Job, status: u32) {
         for (i, h) in job.handles.iter().enumerate() {
-            let Some(b) = self.bos.get_mut(h) else {
-                continue;
-            };
+            let Some(b) = self.bos.get_mut(h) else { continue };
             b.busy = b.busy.saturating_sub(1);
             if i == 0 {
                 (b.status, b.running) = (status, false);
@@ -115,11 +110,7 @@ impl<T: Clone> File<T> {
             return;
         }
         let now = eng.now_ns();
-        if self
-            .jobs
-            .iter()
-            .any(|j| now.saturating_sub(j.since_ns) > JOB_TIMEOUT_NS)
-        {
+        if self.jobs.iter().any(|j| now.saturating_sub(j.since_ns) > JOB_TIMEOUT_NS) {
             eng.reset();
         }
         let generation = eng.generation();
@@ -158,17 +149,7 @@ impl<T: Clone> File<T> {
         // hypervisor maps such memory cached), and the program never flushes
         let va = eng.map(ssid, kind, &frames, flags & bo::READ_ONLY != 0, true)?;
         self.next = self.next.checked_add(1).ok_or(Errno::NoMem)?;
-        let b = Bo {
-            mem,
-            va,
-            pages,
-            flags,
-            kind,
-            busy: 0,
-            status: 0,
-            running: false,
-            closed: false,
-        };
+        let b = Bo { mem, va, pages, flags, kind, busy: 0, status: 0, running: false, closed: false };
         self.bos.insert(self.next, b);
         put32(arg, 12, self.next);
         put64(arg, 16, va);
@@ -176,10 +157,7 @@ impl<T: Clone> File<T> {
     }
 
     fn live(&mut self, handle: u32) -> Result<&mut Bo<T>, Errno> {
-        self.bos
-            .get_mut(&handle)
-            .filter(|b| !b.closed)
-            .ok_or(Errno::NoEnt)
+        self.bos.get_mut(&handle).filter(|b| !b.closed).ok_or(Errno::NoEnt)
     }
 
     /// `BO_INFO`: handle → flags, NPU address, mmap offset, size.
@@ -205,20 +183,10 @@ impl<T: Clone> File<T> {
     }
 
     /// `SUBMIT`: a list of buffer handles (the first holds the commands), engine, priority.
-    pub fn submit(
-        &mut self,
-        eng: &mut impl Engine<T>,
-        arg: &mut [u8],
-        user: &mut impl User,
-    ) -> Result<(), Errno> {
+    pub fn submit(&mut self, eng: &mut impl Engine<T>, arg: &mut [u8], user: &mut impl User) -> Result<(), Errno> {
         let (ptr, count, engine) = (u64_at(arg, 0), u32_at(arg, 8), u32_at(arg, 12));
         let (offset, priority) = (u32_at(arg, 20) as u64, u32_at(arg, 24));
-        if count == 0
-            || count > MAX_JOB_BUFFERS
-            || engine != 0
-            || priority > PRIORITY_MAX
-            || offset % 8 != 0
-        {
+        if count == 0 || count > MAX_JOB_BUFFERS || engine != 0 || priority > PRIORITY_MAX || offset % 8 != 0 {
             return Err(Errno::Inval);
         }
         let raw = user.read(ptr, count as usize * 4).ok_or(Errno::Fault)?;
@@ -242,12 +210,7 @@ impl<T: Clone> File<T> {
                 b.running |= i == 0;
             }
         }
-        self.jobs.push(Job {
-            id,
-            generation: eng.generation(),
-            since_ns: eng.now_ns(),
-            handles,
-        });
+        self.jobs.push(Job { id, generation: eng.generation(), since_ns: eng.now_ns(), handles });
         Ok(())
     }
 
@@ -258,11 +221,7 @@ impl<T: Clone> File<T> {
         let now = eng.now_ns();
         let b = self.live(handle).map_err(|_| Errno::Inval)?;
         if b.running {
-            return Err(if limit <= 0 || now >= limit as u64 {
-                Errno::Time
-            } else {
-                Errno::Again
-            });
+            return Err(if limit <= 0 || now >= limit as u64 { Errno::Time } else { Errno::Again });
         }
         let status = b.status;
         put32(arg, 16, status);
@@ -272,10 +231,7 @@ impl<T: Clone> File<T> {
     /// The buffer a program maps at `offset` (from `BO_INFO`): its memory and size in bytes.
     pub fn buffer_at(&self, offset: u64) -> Option<(&T, u64)> {
         let handle = u32::try_from(offset >> 32).ok()?;
-        let b = self
-            .bos
-            .get(&handle)
-            .filter(|b| !b.closed && offset & 0xffff_ffff == 0)?;
+        let b = self.bos.get(&handle).filter(|b| !b.closed && offset & 0xffff_ffff == 0)?;
         (b.flags & bo::MAPPABLE != 0).then_some((&b.mem, b.pages * PAGE))
     }
 

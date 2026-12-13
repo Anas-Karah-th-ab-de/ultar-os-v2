@@ -210,11 +210,7 @@ impl Ipc {
                 }
             }
             mem.write(hp + 12, &[0]); // IPC header free
-            out.push(Received {
-                channel,
-                data_addr,
-                msg,
-            });
+            out.push(Received { channel, data_addr, msg });
         }
         let pending = hw.read(ICB_STATUS_0);
         if pending != u32::MAX && pending & ICB_HOST_IPC_FIFO != 0 {

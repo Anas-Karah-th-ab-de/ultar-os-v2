@@ -26,10 +26,7 @@ pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
 /// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe
 pub fn eingehend_erlaubt(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> bool {
-    if crate::verbund::aktiv()
-        && ((proto == UDP && dport == crate::verbund::UDP_PORT)
-            || (proto == TCP && dport == crate::verbund::TCP_PORT))
-    {
+    if crate::verbund::aktiv() && ((proto == UDP && dport == crate::verbund::UDP_PORT) || (proto == TCP && dport == crate::verbund::TCP_PORT)) {
         return true;
     }
     if REGELN.lock().eingehend(proto, src, dport, ziel) {
@@ -79,17 +76,9 @@ pub fn befehl(z: &str) -> Result<String, String> {
 pub fn text() -> String {
     let mut s = REGELN.lock().text();
     if crate::verbund::aktiv() {
-        s += &alloc::format!(
-            "offen verbund udp {} tcp {}\n",
-            crate::verbund::UDP_PORT,
-            crate::verbund::TCP_PORT
-        );
+        s += &alloc::format!("offen verbund udp {} tcp {}\n", crate::verbund::UDP_PORT, crate::verbund::TCP_PORT);
     }
-    s += &alloc::format!(
-        "verworfen {}\ngesperrt {}\n",
-        VERWORFEN.load(Ordering::Relaxed),
-        GESPERRT.load(Ordering::Relaxed)
-    );
+    s += &alloc::format!("verworfen {}\ngesperrt {}\n", VERWORFEN.load(Ordering::Relaxed), GESPERRT.load(Ordering::Relaxed));
     s
 }
 
@@ -101,10 +90,7 @@ pub fn laden() {
         PING.store(r.ping(), Ordering::Relaxed);
         drop(r);
         for (zeile, f) in fehler {
-            crate::kprintln!(
-                "[firewall] /etc/ultar/firewall Zeile {zeile}: {} - uebergangen",
-                f.text()
-            );
+            crate::kprintln!("[firewall] /etc/ultar/firewall Zeile {zeile}: {} - uebergangen", f.text());
         }
     } else {
         // said, so a missing file is seen at once (HW-3 G5: the image lacked it, no outgoing block was set)

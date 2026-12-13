@@ -31,9 +31,7 @@ impl Disk {
     /// Waits for a request that ran out earlier; until it has completed the buffers stay the device's.
     fn settle(&mut self) -> Result<()> {
         if let Some(head) = self.late {
-            self.q
-                .wait_for(head, REQUEST_MS)
-                .ok_or("Gerät antwortet nicht (frühere Anfrage offen)")?;
+            self.q.wait_for(head, REQUEST_MS).ok_or("Gerät antwortet nicht (frühere Anfrage offen)")?;
             self.late = None;
         }
         Ok(())
@@ -66,14 +64,7 @@ impl Driver for Drv {
         let mut bl = BLOCK.lock();
         let name = format!("vd{}", (b'a' + bl.len() as u8) as char);
         crate::kprintln!("[virtio-blk] {name}: {} MB", sectors / 2048);
-        bl.push(Box::new(Disk {
-            name,
-            q,
-            sectors,
-            req,
-            data,
-            late: None,
-        }));
+        bl.push(Box::new(Disk { name, q, sectors, req, data, late: None }));
         Ok(())
     }
 }
@@ -98,23 +89,7 @@ impl BlockDev for Disk {
                 core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
             }
             self.settle()?;
-            let head = self.q.submit(&[
-                Buf {
-                    addr: self.req,
-                    len: 16,
-                    write: false,
-                },
-                Buf {
-                    addr: self.data,
-                    len: n,
-                    write: true,
-                },
-                Buf {
-                    addr: self.req + 16,
-                    len: 1,
-                    write: true,
-                },
-            ]);
+            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
             self.complete(head)?;
             // SAFETY: the status byte in the request page, written by the device for the completed request.
@@ -123,13 +98,7 @@ impl BlockDev for Disk {
                 return Err(format!("Lesefehler (Status {st})"));
             }
             // SAFETY: a chunk is at most 64 KiB = the 16 DMA pages of `data`; the request completed.
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    self.data as *const u8,
-                    chunk.as_mut_ptr(),
-                    chunk.len(),
-                )
-            };
+            unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
     }
@@ -147,23 +116,7 @@ impl BlockDev for Disk {
                 core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
                 core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
             }
-            let head = self.q.submit(&[
-                Buf {
-                    addr: self.req,
-                    len: 16,
-                    write: false,
-                },
-                Buf {
-                    addr: self.data,
-                    len: n,
-                    write: false,
-                },
-                Buf {
-                    addr: self.req + 16,
-                    len: 1,
-                    write: true,
-                },
-            ]);
+            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: false }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
             self.complete(head)?;
             // SAFETY: as in `read`.

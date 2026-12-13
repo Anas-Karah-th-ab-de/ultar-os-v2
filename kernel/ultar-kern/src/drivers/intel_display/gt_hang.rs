@@ -98,12 +98,7 @@ fn buffers(rt: &mut Runtime, va: u64) {
         let tables = &mut rt.mem.tables;
         let ptes: alloc::vec::Vec<(u64, u32)> = [base, base + size.saturating_sub(1)]
             .iter()
-            .filter_map(|a| {
-                rt.programs
-                    .vms
-                    .values_mut()
-                    .find_map(|vm| vm.entry(tables, *a).filter(|e| e.0 != 0))
-            })
+            .filter_map(|a| rt.programs.vms.values_mut().find_map(|vm| vm.entry(tables, *a).filter(|e| e.0 != 0)))
             .collect();
         crate::kprintln!("[intel-gt]     entries (value, level) first/last: {ptes:x?}");
         crate::kprintln!(

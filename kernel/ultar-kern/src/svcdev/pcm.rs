@@ -59,10 +59,7 @@ pub fn present() -> bool {
 /// Opens the node (the caller holds the right).
 pub fn open() -> Result<FdKind, i64> {
     match gen_hda::pcm_open() {
-        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd {
-            switch: false,
-            usb: None,
-        }))),
+        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None }))),
         Err(PcmError::Gone) => Err(-ENODEV),
         Err(PcmError::Busy) => Err(-EBUSY),
     }
@@ -71,10 +68,7 @@ pub fn open() -> Result<FdKind, i64> {
 /// Opens the node of USB sound card `index` (the caller holds the right).
 pub fn open_usb(index: usize) -> Result<FdKind, i64> {
     match uac::open(index) {
-        Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd {
-            switch: false,
-            usb: Some(id),
-        }))),
+        Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: Some(id) }))),
         Err(UacError::Gone) => Err(-ENODEV),
         Err(UacError::Busy) => Err(-EBUSY),
         Err(UacError::Io) => Err(-super::EIO),
@@ -86,10 +80,7 @@ pub fn open_mono() -> Result<FdKind, i64> {
     if !present() {
         return Err(-ENODEV);
     }
-    Ok(FdKind::Pcm(Arc::new(PcmFd {
-        switch: true,
-        usb: None,
-    })))
+    Ok(FdKind::Pcm(Arc::new(PcmFd { switch: true, usb: None })))
 }
 
 /// Sums the two channels of every whole frame (16 bit little endian, left then right) into both.
@@ -141,11 +132,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
         None => gen_hda::pcm_read(&mut data),
     };
     if got == 0 {
-        return Some(if nonblock {
-            Io::Val(-EAGAIN)
-        } else {
-            Io::Block
-        });
+        return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
     }
     if !with(|p| proc::write_user(p.space(), buf, &data[..got])).unwrap_or(false) {
         return Some(Io::Val(-EFAULT));
@@ -177,11 +164,7 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
         None => gen_hda::pcm_write(&data),
     };
     if taken == 0 {
-        return Some(if nonblock {
-            Io::Val(-EAGAIN)
-        } else {
-            Io::Block
-        });
+        return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
     }
     Some(Io::Val(taken as i64))
 }

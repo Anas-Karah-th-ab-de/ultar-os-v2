@@ -90,13 +90,8 @@ impl Sperre {
         let flags: u64;
         // SAFETY: reads RFLAGS through the stack and clears IF; no memory of the program is touched.
         unsafe { core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags) };
-        let irq = IrqZurueck {
-            war_an: flags & (1 << 9) != 0,
-        };
-        Self {
-            guard: ZUSTAND.lock(),
-            _irq: irq,
-        }
+        let irq = IrqZurueck { war_an: flags & (1 << 9) != 0 };
+        Self { guard: ZUSTAND.lock(), _irq: irq }
     }
 
     /// Releases the lock (then restores IF) and writes the message the state collected, if any.

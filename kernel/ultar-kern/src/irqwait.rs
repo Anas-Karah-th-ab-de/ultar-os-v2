@@ -162,12 +162,7 @@ const SPIN_NS: u64 = 30_000;
 impl Line {
     /// A line without an interrupt yet.
     pub const fn new() -> Line {
-        Line {
-            count: AtomicU64::new(0),
-            missed: AtomicU64::new(0),
-            doubt: AtomicU64::new(0),
-            ready: AtomicBool::new(false),
-        }
+        Line { count: AtomicU64::new(0), missed: AtomicU64::new(0), doubt: AtomicU64::new(0), ready: AtomicBool::new(false) }
     }
 
     /// Whether waits may halt.
@@ -179,11 +174,7 @@ impl Line {
 
     /// Numbers for reports.
     pub fn stats(&self) -> Stats {
-        Stats {
-            count: self.count.load(Ordering::Relaxed),
-            missed: self.missed.load(Ordering::Relaxed),
-            halting: self.usable(),
-        }
+        Stats { count: self.count.load(Ordering::Relaxed), missed: self.missed.load(Ordering::Relaxed), halting: self.usable() }
     }
 
     /// The device's handler: counts and wakes the cores that wait for this line (and only
@@ -212,16 +203,11 @@ impl Line {
     /// Points the device's interrupt (MSI-X entry 0; MSI when the device has no MSI-X or its
     /// table cannot be used) at this core with `handler` (which calls [`Line::fired`]) and marks
     /// it safe during waits.
-    pub fn bind(
-        &self,
-        d: &crate::pci::PciDev,
-        handler: fn(u8),
-    ) -> Result<(u8, Kind), &'static str> {
+    pub fn bind(&self, d: &crate::pci::PciDev, handler: fn(u8)) -> Result<(u8, Kind), &'static str> {
         let vector = crate::msi::alloc(handler).ok_or("no free interrupt vector")?;
         let apic = crate::apic::id();
         let msix = crate::msi::has_msix(d)
-            && crate::msi::program_msix(d, &[crate::msi::MsixEntry { index: 0, vector }], apic)
-                .is_ok();
+            && crate::msi::program_msix(d, &[crate::msi::MsixEntry { index: 0, vector }], apic).is_ok();
         let kind = if msix {
             Kind::MsiX
         } else if let Err(e) = crate::msi::program_msi(d, vector, apic) {
@@ -250,9 +236,7 @@ impl Line {
                     }
                     (false, true) => {
                         let less = |d: u64| Some(d.saturating_sub(1));
-                        let _ = self
-                            .doubt
-                            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
+                        let _ = self.doubt.fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
                     }
                     _ => {}
                 }

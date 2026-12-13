@@ -13,11 +13,7 @@ static POOL_USED: AtomicUsize = AtomicUsize::new(0);
 
 /// A zeroed page from the pool in the kernel image; `None` once all are handed out.
 pub(super) fn pool_page() -> Option<u64> {
-    let i = POOL_USED
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-            (n < POOL_N).then_some(n + 1)
-        })
-        .ok()?;
+    let i = POOL_USED.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < POOL_N).then_some(n + 1)).ok()?;
     // SAFETY: the counter hands slot `i < POOL_N` out exactly once, so this page belongs to the
     // caller alone; it is 4096-aligned (`Page`) and only ever reached through raw pointers.
     unsafe {

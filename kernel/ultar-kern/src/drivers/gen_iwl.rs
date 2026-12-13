@@ -94,10 +94,7 @@ impl Driver for Drv {
         );
         FOUND.lock().push(f);
         // the firmware lies on a file system mounted later: `after_mount` starts the card
-        Err(alloc::format!(
-            "{}WLAN recognised, starts with its firmware after mounting (/proc/ultar/wlan)",
-            crate::driver::DEFERRED
-        ))
+        Err(alloc::format!("{}WLAN recognised, starts with its firmware after mounting (/proc/ultar/wlan)", crate::driver::DEFERRED))
     }
 }
 
@@ -132,26 +129,14 @@ pub fn text() -> String {
             t += b;
         }
         let pnvm = list_firmware(f.prefix, ".pnvm");
-        t += &format!(
-            "pnvm {}\n",
-            if pnvm.is_empty() {
-                String::from("none")
-            } else {
-                pnvm.join(" ")
-            }
-        );
+        t += &format!("pnvm {}\n", if pnvm.is_empty() { String::from("none") } else { pnvm.join(" ") });
     }
     t += &crate::drivers::iwl_dev::text();
     t
 }
 
 /// Karte, Firmware und PNVM der laufenden Karte – für den Wiederanlauf nach einem Firmware-Absturz.
-type Live = (
-    u64,
-    crate::iommu::DmaDev,
-    alloc::sync::Arc<Vec<u8>>,
-    Option<alloc::sync::Arc<Vec<u8>>>,
-);
+type Live = (u64, crate::iommu::DmaDev, alloc::sync::Arc<Vec<u8>>, Option<alloc::sync::Arc<Vec<u8>>>);
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 
 /// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
@@ -168,10 +153,7 @@ pub fn after_mount() {
     // the two switches that do more than the tested path count only with developer access on
     let developer = crate::fs::developer();
     let forced = developer && crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
-    WIDE.store(
-        developer && crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(),
-        core::sync::atomic::Ordering::Relaxed,
-    );
+    WIDE.store(developer && crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
     let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
     let mut found = FOUND.lock();
     let mut running = Vec::new();
@@ -179,26 +161,14 @@ pub fn after_mount() {
         if off || !(forced || AUTO_START.contains(&f.name)) {
             continue;
         }
-        let Some((path, data)) = firmware(f.prefix) else {
-            continue;
-        };
+        let Some((path, data)) = firmware(f.prefix) else { continue };
         crate::kprintln!("[wlan] {}: start with {path}", f.pci);
-        let pnvm = list_firmware(f.prefix, ".pnvm")
-            .first()
-            .and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
+        let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
         let first = !crate::drivers::iwl_dev::present();
-        let mut r = bring_up(
-            f.bar,
-            f.dma,
-            &data,
-            pnvm.as_deref().map(|p| p.as_slice()),
-            first,
-        );
+        let mut r = bring_up(f.bar, f.dma, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
         if first && crate::drivers::iwl_dev::present() {
             let mac = crate::drivers::iwl_dev::mac().unwrap_or_default();
-            crate::driver::NET.lock().push(alloc::boxed::Box::new(
-                crate::drivers::iwl_net::WlanNet::new(mac),
-            ));
+            crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_net::WlanNet::new(mac)));
             crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
             r += "wlan0 ready\n";
             *LIVE.lock() = Some((f.bar, f.dma, data, pnvm));
@@ -209,11 +179,7 @@ pub fn after_mount() {
     drop(found);
     // The probe only recognises the card (the firmware is on a file system mounted later); now
     // that it runs, the device table says so: `/sys/bus/pci/devices/<d>/driver` -> gen-iwl.
-    for b in crate::driver::DEVICES
-        .lock()
-        .iter_mut()
-        .filter(|b| running.contains(&b.dev.id()))
-    {
+    for b in crate::driver::DEVICES.lock().iter_mut().filter(|b| running.contains(&b.dev.id())) {
         b.driver = Some("gen-iwl");
         b.error = None;
         b.tried = None;
@@ -221,13 +187,7 @@ pub fn after_mount() {
 }
 
 /// Firmware starten und – für die Karte im Betrieb (`install`) – die Grundeinstellungen setzen.
-fn bring_up(
-    bar: u64,
-    dma: crate::iommu::DmaDev,
-    fw: &[u8],
-    pnvm: Option<&[u8]>,
-    install: bool,
-) -> String {
+fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
     let (mut r, live) = crate::drivers::iwl_boot::start(bar, dma, fw, pnvm);
     for l in r.lines() {
         crate::kprintln!("[wlan] {l}");
@@ -243,9 +203,7 @@ fn bring_up(
 
 /// Wiederanlauf der Karte im Betrieb nach einem Firmware-Absturz (aus der Netzabfrage).
 pub fn restart() {
-    let Some((bar, dma, fw, pnvm)) = LIVE.lock().clone() else {
-        return;
-    };
+    let Some((bar, dma, fw, pnvm)) = LIVE.lock().clone() else { return };
     crate::kprintln!("[wlan] Firmware-Wiederanlauf");
     bring_up(bar, dma, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
 }
@@ -261,11 +219,7 @@ fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
     let Some(crate::fs::Node::Dir(v)) = crate::fs::open("/lib/firmware") else {
         return Vec::new();
     };
-    let mut n: Vec<String> = v
-        .into_iter()
-        .map(|e| e.name)
-        .filter(|n| n.starts_with(prefix) && n.ends_with(suffix))
-        .collect();
+    let mut n: Vec<String> = v.into_iter().map(|e| e.name).filter(|n| n.starts_with(prefix) && n.ends_with(suffix)).collect();
     n.sort();
     n
 }
@@ -277,24 +231,13 @@ const IWL_CORE_MAX: u32 = 107;
 /// Die neueste passende `.ucode` (Kernversion `cNNN` bis [`IWL_CORE_MAX`] vor API-Nummer) und ihr Inhalt.
 fn firmware(prefix: &str) -> Option<(String, alloc::sync::Arc<Vec<u8>>)> {
     let api = |n: &String| -> Option<u32> {
-        let v = n
-            .rsplit('-')
-            .next()
-            .unwrap_or("")
-            .trim_end_matches(".ucode");
+        let v = n.rsplit('-').next().unwrap_or("").trim_end_matches(".ucode");
         match v.strip_prefix('c') {
-            Some(core) => core
-                .parse::<u32>()
-                .ok()
-                .filter(|c| *c <= IWL_CORE_MAX)
-                .map(|c| c + 1000),
+            Some(core) => core.parse::<u32>().ok().filter(|c| *c <= IWL_CORE_MAX).map(|c| c + 1000),
             None => v.parse().ok(),
         }
     };
-    let best = list_firmware(prefix, ".ucode")
-        .into_iter()
-        .filter(|n| api(n).is_some())
-        .max_by_key(|n| api(n))?;
+    let best = list_firmware(prefix, ".ucode").into_iter().filter(|n| api(n).is_some()).max_by_key(|n| api(n))?;
     let path = format!("/lib/firmware/{best}");
     crate::fs::read_all(&path).map(|d| (path, d))
 }

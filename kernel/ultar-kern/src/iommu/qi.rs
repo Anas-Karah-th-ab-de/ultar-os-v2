@@ -49,21 +49,13 @@ pub(super) fn enable(base: u64) -> Result<bool, &'static str> {
     if !super::warte(base, qi::QIE) {
         return Err("queued invalidation not enabled (GSTS.QIES stays clear)");
     }
-    crate::apic::without_interrupts(|| {
-        QUEUES.lock().push(Unit {
-            base,
-            ring,
-            status,
-            queue: Queue::new(),
-        })
-    });
+    crate::apic::without_interrupts(|| QUEUES.lock().push(Unit { base, ring, status, queue: Queue::new() }));
     Ok(true)
 }
 
 /// Whether the unit `base` uses queued invalidation.
 pub(super) fn on(base: u64) -> bool {
-    rd32(base, GSTS) & qi::QIE != 0
-        && crate::apic::without_interrupts(|| QUEUES.lock().iter().any(|u| u.base == base))
+    rd32(base, GSTS) & qi::QIE != 0 && crate::apic::without_interrupts(|| QUEUES.lock().iter().any(|u| u.base == base))
 }
 
 /// Sends `requests` to the unit `base` and waits for their confirmation. `None` when the unit has

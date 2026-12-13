@@ -192,14 +192,7 @@ pub trait Engine<T> {
     /// Ends a job context (its jobs are dropped, the NPU no longer reaches its buffers).
     fn close(&mut self, ssid: u32);
     /// Maps pages into a context; their NPU address.
-    fn map(
-        &mut self,
-        ssid: u32,
-        kind: Kind,
-        frames: &[u64],
-        read_only: bool,
-        coherent: bool,
-    ) -> Result<u64, Errno>;
+    fn map(&mut self, ssid: u32, kind: Kind, frames: &[u64], read_only: bool, coherent: bool) -> Result<u64, Errno>;
     /// Removes a mapping.
     fn unmap(&mut self, ssid: u32, kind: Kind, va: u64, pages: u64);
     /// Queues the command buffer at `cmd`; the job id.
@@ -252,12 +245,7 @@ fn version(arg: &mut [u8], user: &mut impl User) -> Result<(), Errno> {
     Ok(())
 }
 
-fn get_param<T: Clone>(
-    facts: &Facts,
-    file: &mut File<T>,
-    eng: &mut impl Engine<T>,
-    arg: &mut [u8],
-) -> Result<(), Errno> {
+fn get_param<T: Clone>(facts: &Facts, file: &mut File<T>, eng: &mut impl Engine<T>, arg: &mut [u8]) -> Result<(), Errno> {
     let index = u32_at(arg, 4);
     let value = match u32_at(arg, 0) {
         param::DEVICE_ID => facts.device_id as u64,

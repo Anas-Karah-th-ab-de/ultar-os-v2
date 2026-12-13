@@ -28,18 +28,10 @@ impl Engine<u32> for Fake {
     fn close(&mut self, ssid: u32) {
         self.closed.push(ssid);
     }
-    fn map(
-        &mut self,
-        _ssid: u32,
-        kind: Kind,
-        frames: &[u64],
-        ro: bool,
-        coherent: bool,
-    ) -> Result<u64, Errno> {
+    fn map(&mut self, _ssid: u32, kind: Kind, frames: &[u64], ro: bool, coherent: bool) -> Result<u64, Errno> {
         let va = 0xa000_0000 + self.next_va;
         self.next_va += frames.len() as u64 * 4096;
-        self.maps
-            .insert(va, (frames.len() as u64, ro, coherent, kind));
+        self.maps.insert(va, (frames.len() as u64, ro, coherent, kind));
         Ok(va)
     }
     fn unmap(&mut self, _ssid: u32, _kind: Kind, va: u64, pages: u64) {
@@ -84,10 +76,7 @@ impl User for Prog {
 }
 
 fn prog(handles: &[u32]) -> Prog {
-    Prog(
-        handles.iter().flat_map(|h| h.to_le_bytes()).collect(),
-        Vec::new(),
-    )
+    Prog(handles.iter().flat_map(|h| h.to_le_bytes()).collect(), Vec::new())
 }
 
 const fn iowr(nr_: u32, size: u32) -> u32 {
@@ -95,16 +84,7 @@ const fn iowr(nr_: u32, size: u32) -> u32 {
 }
 
 fn facts() -> Facts {
-    Facts {
-        device_id: 0x7d1d,
-        revision: 4,
-        clock_hz: 1,
-        tile_config: 0,
-        sku: 0x3630,
-        fw_api: vec![0, 0, 0, 0x3_0001],
-        user_base: 0xa000_0000,
-        dma_range: true,
-    }
+    Facts { device_id: 0x7d1d, revision: 4, clock_hz: 1, tile_config: 0, sku: 0x3630, fw_api: vec![0, 0, 0, 0x3_0001], user_base: 0xa000_0000, dma_range: true }
 }
 
 struct Rig {
@@ -115,11 +95,7 @@ struct Rig {
 
 impl Rig {
     fn new() -> Rig {
-        Rig {
-            file: File::default(),
-            eng: Fake::default(),
-            facts: facts(),
-        }
+        Rig { file: File::default(), eng: Fake::default(), facts: facts() }
     }
 
     fn call(&mut self, req: u32, arg: &mut [u8], user: &mut Prog) -> Result<(), Errno> {
@@ -131,8 +107,7 @@ impl Rig {
         let mut a = [0u8; 24];
         put64(&mut a, 0, size);
         put32(&mut a, 8, flags);
-        self.call(iowr(nr::BO_CREATE, 24), &mut a, &mut prog(&[]))
-            .unwrap();
+        self.call(iowr(nr::BO_CREATE, 24), &mut a, &mut prog(&[])).unwrap();
         (u32_at(&a, 12), u64_at(&a, 16))
     }
 
@@ -148,18 +123,13 @@ impl Rig {
         let mut a = [0u8; 24];
         put32(&mut a, 0, handle);
         put64(&mut a, 8, limit as u64);
-        self.call(iowr(nr::BO_WAIT, 24), &mut a, &mut prog(&[]))
-            .map(|_| u32_at(&a, 16))
+        self.call(iowr(nr::BO_WAIT, 24), &mut a, &mut prog(&[])).map(|_| u32_at(&a, 16))
     }
 
     fn close_bo(&mut self, handle: u32) -> Result<(), Errno> {
         let mut a = [0u8; 8];
         put32(&mut a, 0, handle);
-        self.call(
-            1 << 30 | 8 << 16 | (b'd' as u32) << 8 | DRM_GEM_CLOSE,
-            &mut a,
-            &mut prog(&[]),
-        )
+        self.call(1 << 30 | 8 << 16 | (b'd' as u32) << 8 | DRM_GEM_CLOSE, &mut a, &mut prog(&[]))
     }
 }
 
@@ -192,8 +162,7 @@ fn parameters() {
         let mut a = [0u8; 16];
         put32(&mut a, 0, p);
         put32(&mut a, 4, index);
-        r.call(iowr(nr::GET_PARAM, 16), &mut a, &mut prog(&[]))
-            .map(|_| u64_at(&a, 8))
+        r.call(iowr(nr::GET_PARAM, 16), &mut a, &mut prog(&[])).map(|_| u64_at(&a, 8))
     };
     assert_eq!(get(param::DEVICE_ID, 0), Ok(0x7d1d));
     assert_eq!(get(param::NUM_CONTEXTS, 0), Ok(62));
@@ -218,12 +187,8 @@ fn buffers_get_addresses_and_go_again() {
     assert_eq!(r.eng.maps[&va2], (1, true, true, Kind::Dma));
     let mut a = [0u8; 32];
     put32(&mut a, 0, h1);
-    r.call(iowr(nr::BO_INFO, 32), &mut a, &mut prog(&[]))
-        .unwrap();
-    assert_eq!(
-        (u32_at(&a, 4), u64_at(&a, 8), u64_at(&a, 16), u64_at(&a, 24)),
-        (bo::MAPPABLE, va1, 1 << 32, 8192)
-    );
+    r.call(iowr(nr::BO_INFO, 32), &mut a, &mut prog(&[])).unwrap();
+    assert_eq!((u32_at(&a, 4), u64_at(&a, 8), u64_at(&a, 16), u64_at(&a, 24)), (bo::MAPPABLE, va1, 1 << 32, 8192));
     assert_eq!(r.file.buffer_at(1 << 32), Some((&7, 8192)));
     assert_eq!(r.file.buffer_at(2 << 32), None); // not mappable
     assert_eq!(r.file.buffer_at((1 << 32) + 4096), None);
@@ -248,18 +213,9 @@ fn refuses_bad_buffers() {
     r.eng.alloc_fails = true;
     assert_eq!(bad(&mut r, 4096, 0), Err(Errno::NoMem));
     let mut short = [0u8; 8];
-    assert_eq!(
-        r.call(iowr(nr::BO_CREATE, 8), &mut short, &mut prog(&[])),
-        Err(Errno::Inval)
-    );
-    assert_eq!(
-        r.call(iowr(0x33, 8), &mut short, &mut prog(&[])),
-        Err(Errno::Inval)
-    );
-    assert_eq!(
-        r.call(0x5401, &mut short, &mut prog(&[])),
-        Err(Errno::NoTty)
-    );
+    assert_eq!(r.call(iowr(nr::BO_CREATE, 8), &mut short, &mut prog(&[])), Err(Errno::Inval));
+    assert_eq!(r.call(iowr(0x33, 8), &mut short, &mut prog(&[])), Err(Errno::Inval));
+    assert_eq!(r.call(0x5401, &mut short, &mut prog(&[])), Err(Errno::NoTty));
 }
 
 #[test]

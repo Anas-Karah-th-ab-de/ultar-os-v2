@@ -48,23 +48,10 @@ struct Tss {
 pub const MAXCPU: usize = 32;
 // TSS, GDT, IDT und die Doppelfehler-Stapel liegen auf eigenen Seiten (`kpti::Eigen`): mit KPTI
 // bildet die Benutzer-Sicht genau diese Seiten ab, ohne Nachbarn aus den Daten des Kerns.
-static mut TSS: crate::kpti::Eigen<[Tss; MAXCPU]> = crate::kpti::Eigen(
-    [const {
-        Tss {
-            _r0: 0,
-            rsp: [0; 3],
-            _r1: 0,
-            ist: [0; 7],
-            _r2: 0,
-            _r3: 0,
-            iomap: 104,
-        }
-    }; MAXCPU],
-);
+static mut TSS: crate::kpti::Eigen<[Tss; MAXCPU]> = crate::kpti::Eigen([const { Tss { _r0: 0, rsp: [0; 3], _r1: 0, ist: [0; 7], _r2: 0, _r3: 0, iomap: 104 } }; MAXCPU]);
 static mut GDT: crate::kpti::Eigen<[u64; 6 + 2 * MAXCPU]> = crate::kpti::Eigen([0; 6 + 2 * MAXCPU]);
 /// eigener Stapel für Doppelfehler (IST 1) je Kern, damit auch ein übergelaufener Stapel noch gemeldet wird
-static mut DF_STACK: crate::kpti::Eigen<[[u8; 8192]; MAXCPU]> =
-    crate::kpti::Eigen([[0; 8192]; MAXCPU]);
+static mut DF_STACK: crate::kpti::Eigen<[[u8; 8192]; MAXCPU]> = crate::kpti::Eigen([[0; 8192]; MAXCPU]);
 
 /// Die Seiten von TSS, GDT, IDT und Doppelfehler-Stapeln (Kern-Anteil der Benutzer-Sicht, `kpti.rs`).
 pub fn eintritt_bereiche() -> [(u64, u64); 4] {
@@ -98,11 +85,7 @@ unsafe fn set_tss(cpu: usize) {
     ist[0] = (core::ptr::addr_of!(DF_STACK.0[cpu]) as u64 + 8192) & !63; // 64: XSAVE area of a frame from ring 3
     core::ptr::addr_of_mut!(TSS.0[cpu].ist).write_unaligned(ist);
     let lim = (core::mem::size_of::<Tss>() - 1) as u64;
-    GDT.0[6 + 2 * cpu] = (lim & 0xffff)
-        | ((tss_base & 0xffffff) << 16)
-        | (0x89u64 << 40)
-        | (((lim >> 16) & 0xf) << 48)
-        | (((tss_base >> 24) & 0xff) << 56);
+    GDT.0[6 + 2 * cpu] = (lim & 0xffff) | ((tss_base & 0xffffff) << 16) | (0x89u64 << 40) | (((lim >> 16) & 0xf) << 48) | (((tss_base >> 24) & 0xff) << 56);
     GDT.0[7 + 2 * cpu] = tss_base >> 32;
 }
 
@@ -137,10 +120,7 @@ pub fn set_kernel_stack(top: u64) {
 /// 0x08 and the data segments with 0x10, which must be the kernel's flat code and data segments.
 // SAFETY: (contract) see `# Safety`; `dtr` lives on the stack across `lgdt`, the GDT is a static.
 pub unsafe fn load_gdt_ap() {
-    let dtr = Dtr {
-        limit: (core::mem::size_of_val(&(*core::ptr::addr_of!(GDT)).0) - 1) as u16,
-        base: core::ptr::addr_of!(GDT) as u64,
-    };
+    let dtr = Dtr { limit: (core::mem::size_of_val(&(*core::ptr::addr_of!(GDT)).0) - 1) as u16, base: core::ptr::addr_of!(GDT) as u64 };
     asm!(
         "lgdt [{d}]",
         "push 0x08",
@@ -160,10 +140,7 @@ pub unsafe fn load_gdt_ap() {
 /// Ring 0, after `init_idt` filled the gates on the boot core (an empty gate would triple-fault).
 // SAFETY: (contract) see `# Safety`; the IDT is a static, `dtr` lives across `lidt`.
 pub unsafe fn load_idt_ap() {
-    let dtr = Dtr {
-        limit: (core::mem::size_of::<[Gate; 256]>() - 1) as u16,
-        base: core::ptr::addr_of!(IDT) as u64,
-    };
+    let dtr = Dtr { limit: (core::mem::size_of::<[Gate; 256]>() - 1) as u16, base: core::ptr::addr_of!(IDT) as u64 };
     asm!("lidt [{}]", in(reg) &dtr);
 }
 
@@ -180,7 +157,7 @@ pub unsafe fn init_gdt() {
     GDT.0[3] = 0x00cffa000000ffff; // Benutzer-Code 32 Bit (nur Platzhalter für STAR)
     GDT.0[4] = 0x00cff2000000ffff; // Benutzer-Daten
     GDT.0[5] = 0x00affa000000ffff; // Benutzer-Code 64 Bit
-                                   // ab 6: TSS-Deskriptoren (je 16 Byte) für jeden Kern
+    // ab 6: TSS-Deskriptoren (je 16 Byte) für jeden Kern
     load_gdt_ap();
     load_tss(0);
 }
@@ -199,17 +176,7 @@ struct Gate {
     zero: u32,
 }
 
-static mut IDT: crate::kpti::Eigen<[Gate; 256]> = crate::kpti::Eigen(
-    [Gate {
-        off0: 0,
-        sel: 0,
-        ist: 0,
-        attr: 0,
-        off1: 0,
-        off2: 0,
-        zero: 0,
-    }; 256],
-);
+static mut IDT: crate::kpti::Eigen<[Gate; 256]> = crate::kpti::Eigen([Gate { off0: 0, sel: 0, ist: 0, attr: 0, off1: 0, off2: 0, zero: 0 }; 256]);
 
 #[repr(C)]
 pub struct Frame {
@@ -229,15 +196,7 @@ fn set(i: usize, h: u64, ist: u8) {
     // boot core (`init_idt`, `trap::init`) before other cores load the IDT, and no reference to
     // `IDT` outlives the store.
     unsafe {
-        IDT.0[i] = Gate {
-            off0: h as u16,
-            sel: KCODE,
-            ist,
-            attr: 0x8e,
-            off1: (h >> 16) as u16,
-            off2: (h >> 32) as u32,
-            zero: 0,
-        };
+        IDT.0[i] = Gate { off0: h as u16, sel: KCODE, ist, attr: 0x8e, off1: (h >> 16) as u16, off2: (h >> 32) as u32, zero: 0 };
     }
 }
 
@@ -308,10 +267,7 @@ pub unsafe fn init_idt() {
     set(16, e_mf as *const () as u64, 0);
     set(17, e_ac as *const () as u64, 0);
     set(19, e_xm as *const () as u64, 0);
-    let dtr = Dtr {
-        limit: (core::mem::size_of::<[Gate; 256]>() - 1) as u16,
-        base: core::ptr::addr_of!(IDT) as u64,
-    };
+    let dtr = Dtr { limit: (core::mem::size_of::<[Gate; 256]>() - 1) as u16, base: core::ptr::addr_of!(IDT) as u64 };
     asm!("lidt [{}]", in(reg) &dtr);
     // alten 8259-Interruptcontroller stumm schalten (wir arbeiten mit Abfrage; APIC folgt)
     outb(0x21, 0xff);
@@ -395,11 +351,7 @@ unsafe fn calibrate_tsc_pit() {
     if guard > 50_000_000 {
         // PIT zählt nicht (abgeschaltet): Grundtakt des Prozessors nehmen, sonst 2 GHz annehmen
         let max = core::arch::x86_64::__cpuid(0).eax;
-        let basis = if max >= 0x16 {
-            core::arch::x86_64::__cpuid(0x16).eax as u64 & 0xffff
-        } else {
-            0
-        };
+        let basis = if max >= 0x16 { core::arch::x86_64::__cpuid(0x16).eax as u64 & 0xffff } else { 0 };
         khz = if basis != 0 { basis * 1000 } else { 2_000_000 };
         TSC_QUELLE.store(2, Ordering::Relaxed);
     }
@@ -431,10 +383,7 @@ pub fn sleep_us(us: u64) {
 
 /// CPU-Name über CPUID
 pub fn cpu_name(out: &mut [u8; 48]) -> &str {
-    for (i, leaf) in [0x8000_0002u32, 0x8000_0003, 0x8000_0004]
-        .iter()
-        .enumerate()
-    {
+    for (i, leaf) in [0x8000_0002u32, 0x8000_0003, 0x8000_0004].iter().enumerate() {
         let r = core::arch::x86_64::__cpuid(*leaf);
         for (j, v) in [r.eax, r.ebx, r.ecx, r.edx].iter().enumerate() {
             out[i * 16 + j * 4..i * 16 + j * 4 + 4].copy_from_slice(&v.to_le_bytes());

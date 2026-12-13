@@ -34,9 +34,7 @@ static CONFIRMED: AtomicBool = AtomicBool::new(false);
 /// after its health check (`health_wait_seconds`, default 120 s); shorter in emulator tests
 /// (`ULTAR_PROBE_S` at build time).
 pub fn probe_secs() -> u64 {
-    option_env!("ULTAR_PROBE_S")
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(600)
+    option_env!("ULTAR_PROBE_S").and_then(|s| s.parse().ok()).unwrap_or(600)
 }
 static DISK: Mutex<Option<[u8; 16]>> = Mutex::new(None);
 
@@ -74,9 +72,7 @@ pub fn slot() -> Option<Slot> {
 
 /// The loader's rollback floor for this start (`ultar.floor=`), if the A/B loader started a slot.
 pub fn loader_floor() -> Option<u64> {
-    HAS_FLOOR
-        .load(Ordering::Relaxed)
-        .then(|| LOADER_FLOOR.load(Ordering::Relaxed))
+    HAS_FLOOR.load(Ordering::Relaxed).then(|| LOADER_FLOOR.load(Ordering::Relaxed))
 }
 
 /// Whether this start is a counted attempt of a new slot.
@@ -119,12 +115,7 @@ pub fn report() {
     };
     let khz = crate::arch::tsc_khz().max(1);
     let micros = LOADER_TICKS.load(Ordering::Relaxed).saturating_mul(1000) / khz;
-    crate::kprintln!(
-        "[boot] slot {}{}, loader {} us",
-        slot.letter(),
-        if trial() { " (trial)" } else { "" },
-        micros
-    );
+    crate::kprintln!("[boot] slot {}{}, loader {} us", slot.letter(), if trial() { " (trial)" } else { "" }, micros);
 }
 
 /// Whether a trial start is still unconfirmed after [`probe_secs`]: the watchdog stops being
@@ -143,20 +134,11 @@ pub fn table_written() {
     }
     use ultar_slots::layout::{BOOTCTL_PART, TABLE_COPY_OFFSETS};
     use ultar_slots::table::{SlotTable, TABLE_LEN};
-    let copy = |o: u64| {
-        crate::rawpart::read_part(BOOTCTL_PART, o, TABLE_LEN)
-            .and_then(|b| SlotTable::decode(&b).ok())
-    };
-    let Some(t) = SlotTable::newest([copy(TABLE_COPY_OFFSETS[0]), copy(TABLE_COPY_OFFSETS[1])])
-    else {
-        return;
-    };
+    let copy = |o: u64| crate::rawpart::read_part(BOOTCTL_PART, o, TABLE_LEN).and_then(|b| SlotTable::decode(&b).ok());
+    let Some(t) = SlotTable::newest([copy(TABLE_COPY_OFFSETS[0]), copy(TABLE_COPY_OFFSETS[1])]) else { return };
     if t.slot(slot).successful {
         CONFIRMED.store(true, Ordering::Relaxed);
-        crate::kprintln!(
-            "[boot] trial start of slot {} confirmed - trial watchdog disarmed",
-            slot.letter()
-        );
+        crate::kprintln!("[boot] trial start of slot {} confirmed - trial watchdog disarmed", slot.letter());
     }
 }
 
@@ -177,11 +159,7 @@ pub fn report_trial() {
         crate::kprintln!(
             "[boot] trial watchdog armed: unconfirmed after {} s the machine restarts ({})",
             probe_secs(),
-            if crate::wachhund::armed() {
-                "TCO hardware watchdog"
-            } else {
-                "no TCO: kernel timer"
-            }
+            if crate::wachhund::armed() { "TCO hardware watchdog" } else { "no TCO: kernel timer" }
         );
     }
 }
@@ -192,10 +170,7 @@ pub fn report_trial() {
 pub fn start_failed(reason: &str) {
     crate::kprintln!("[boot] start failed: {reason}");
     if trial() {
-        crate::kprintln!(
-            "[boot] trial start of slot {} failed - restarting",
-            slot().map_or("-", |s| s.letter())
-        );
+        crate::kprintln!("[boot] trial start of slot {} failed - restarting", slot().map_or("-", |s| s.letter()));
         // the kernel's own restart (ACPI reset register, then the keyboard controller): the
         // firmware's runtime services are not safe to call from a panic
         crate::power::neustart()

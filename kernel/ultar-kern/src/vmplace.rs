@@ -30,11 +30,7 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if addr & 0xfff != 0 {
             return Err(-EINVAL);
         }
-        return if usable(p, addr, len) {
-            Ok(addr)
-        } else {
-            Err(-EEXIST)
-        };
+        return if usable(p, addr, len) { Ok(addr) } else { Err(-EEXIST) };
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
@@ -86,15 +82,9 @@ pub const STACK_GAP: u64 = 1 << 20;
 /// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
-    let stack = (
-        p.g.vm.stack_top - proc::STACK_MAX - STACK_GAP,
-        p.g.vm.stack_top,
-    );
+    let stack = (p.g.vm.stack_top - proc::STACK_MAX - STACK_GAP, p.g.vm.stack_top);
     let brk = (p.g.brk.start, p.g.brk.limit);
-    paging::user_range(va, len)
-        && !overlaps((va, end), stack)
-        && !overlaps((va, end), brk)
-        && p.space().range_free(va, len)
+    paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }
 
 fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
@@ -105,11 +95,7 @@ fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
 /// window comes first when it is open: what asks for `MAP_32BIT` is large (a runtime's heap), and
 /// the first window stays free for programs bound to fixed addresses and their break.
 fn low_gap(p: &Proc, len: u64) -> Option<u64> {
-    let windows = [
-        (BIG_LOW, BIG_END),
-        (USER_LOW, USER_LOW_END),
-        (WIN_LOW, WIN_END),
-    ];
+    let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (WIN_LOW, WIN_END)];
     for (lo, hi) in windows {
         let mut a = (lo + GRANULE - 1) & !(GRANULE - 1);
         while a + len <= hi {

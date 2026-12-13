@@ -37,9 +37,7 @@ pub(super) fn offered(bss: &Bss) -> Option<HtPeer> {
 /// 802.11ac eines Zugangspunkts aus der Suche: nur im 5-GHz-Band und nur zusammen mit 802.11n.
 /// Der zweite Wert: geboten, aber nach einem gescheiterten Versuch zurückgehalten.
 pub(super) fn offered_vht(bss: &Bss, ht: Option<&HtPeer>) -> (Option<VhtPeer>, bool) {
-    let found = ht
-        .filter(|_| Band::of_channel(bss.channel) == Band::B5)
-        .and_then(|_| VhtPeer::parse(&bss.ies, bss.channel));
+    let found = ht.filter(|_| Band::of_channel(bss.channel) == Band::B5).and_then(|_| VhtPeer::parse(&bss.ies, bss.channel));
     match (found, *VHT.lock()) {
         (Some(v), Trust::Try) => (Some(v), false),
         (Some(_), _) => (None, true),
@@ -71,12 +69,8 @@ impl Wlan {
     /// der Zugangspunkt so breit sendet) und die Ratensteuerung nimmt die VHT-Raten. Sonst bleibt
     /// es bei den alten Raten; die Breite 20/40 MHz bleibt die des Funkkanals.
     pub(super) fn ht_associated(&mut self, ies: &[u8]) -> Result<Option<HtPeer>, String> {
-        let Some(ap) = self.ap.as_mut() else {
-            return Ok(None);
-        };
-        let Some(planned) = ap.radio.ht else {
-            return Ok(None);
-        };
+        let Some(ap) = self.ap.as_mut() else { return Ok(None) };
+        let Some(planned) = ap.radio.ht else { return Ok(None) };
         let Some(mut p) = HtPeer::parse(ies) else {
             ap.radio.ht = None;
             ap.radio.vht = None;
@@ -86,12 +80,7 @@ impl Wlan {
         p.cap = (p.cap & !cap::WIDTH_40) | (planned.cap & cap::WIDTH_40);
         ap.radio.ht = Some(p);
         // die Lage des 80-MHz-Blocks bleibt die aus der Bake, mit der die Verbindung geplant wurde
-        let vht = ap.radio.vht.and_then(|plan| {
-            VhtPeer::parse(ies, ap.channel).map(|v| VhtPeer {
-                centre: plan.centre,
-                ..v
-            })
-        });
+        let vht = ap.radio.vht.and_then(|plan| VhtPeer::parse(ies, ap.channel).map(|v| VhtPeer { centre: plan.centre, ..v }));
         ap.radio.vht = vht;
         let (bssid, channel, band) = (ap.bssid, ap.channel, Band::of_channel(ap.channel));
         let non_ht = cmd::legacy_rates(band);
@@ -100,10 +89,7 @@ impl Wlan {
                 let width = v.width(&p);
                 if width == Width::W80 {
                     let pos = v.ctrl_pos(channel);
-                    self.send(
-                        cmd::PHY_CONTEXT,
-                        &cmd::phy_context(cmd::MODIFY, channel, band, width as u8, pos),
-                    )?;
+                    self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::MODIFY, channel, band, width as u8, pos))?;
                     if let Some(a) = self.ap.as_mut() {
                         a.radio.phy = (width as u8, pos);
                     }

@@ -30,16 +30,8 @@ pub(super) fn reserved_regions(t: u64) -> alloc::vec::Vec<Rmrr> {
             // SAFETY: as above.
             let last = unsafe { core::ptr::read_unaligned((t + off + 16) as *const u64) };
             if last > first {
-                let scopes = if off + slen <= len {
-                    scopes(t + off + 24, t + off + slen)
-                } else {
-                    alloc::vec::Vec::new()
-                };
-                out.push(Rmrr {
-                    first,
-                    last,
-                    scopes,
-                });
+                let scopes = if off + slen <= len { scopes(t + off + 24, t + off + slen) } else { alloc::vec::Vec::new() };
+                out.push(Rmrr { first, last, scopes });
             }
         }
         off += slen;
@@ -64,11 +56,7 @@ impl Rmrr {
 /// Whether the scope `s` names the device `bus:dev.func` or a bridge it lies behind.
 fn covers(s: &Scope, bus: u8, dev: u8, func: u8) -> bool {
     match *s {
-        Scope::Device {
-            bus: b,
-            dev: d,
-            func: f,
-        } => (b, d, f) == (bus, dev, func),
+        Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
         Scope::Bridge { first, last } => (first..=last).contains(&bus),
     }
 }
@@ -189,8 +177,9 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
 /// The unit (index into [`UNITS`]) that translates the device `bus:dev.func` of segment 0: the one
 /// that names it (endpoint, or the bridge in front of it), otherwise the INCLUDE_PCI_ALL unit.
 pub(super) fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize> {
-    let named = units
-        .iter()
-        .position(|u| u.segment == 0 && u.scopes.iter().any(|s| covers(s, bus, dev, func)));
+    let named = units.iter().position(|u| {
+        u.segment == 0
+            && u.scopes.iter().any(|s| covers(s, bus, dev, func))
+    });
     named.or_else(|| units.iter().position(|u| u.segment == 0 && u.include_all))
 }

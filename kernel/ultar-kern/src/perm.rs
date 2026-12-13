@@ -86,14 +86,7 @@ static ATTRS: Mutex<BTreeMap<String, Attr>> = Mutex::new(BTreeMap::new());
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {
-    with(|p| {
-        (
-            p.g.iso.cred,
-            p.g.iso.rights.has(Rights::FILE_ADMIN),
-            p.g.umask,
-        )
-    })
-    .unwrap_or((Cred::ROOT, true, 0o22))
+    with(|p| (p.g.iso.cred, p.g.iso.rights.has(Rights::FILE_ADMIN), p.g.umask)).unwrap_or((Cred::ROOT, true, 0o22))
 }
 
 /// Whether the caller may give an entry set-id bits: with `FILE_ADMIN`, or outside a cell. A cell
@@ -108,13 +101,7 @@ fn may_set_ids() -> bool {
 /// right, and the entry lies on one of the cell's own writable mounts (never the whole host tree).
 /// The same right lets such a cell make symbolic links there (a Linux area's packages carry links).
 pub(crate) fn cell_owns(path: &str) -> bool {
-    let Some((mnt, root, held)) = with(|p| {
-        (
-            p.g.iso.mnt.clone(),
-            p.g.iso.root.clone(),
-            p.g.iso.rights.has(Rights::CELL_CHOWN) && p.g.iso.confined(),
-        )
-    }) else {
+    let Some((mnt, root, held)) = with(|p| (p.g.iso.mnt.clone(), p.g.iso.root.clone(), p.g.iso.rights.has(Rights::CELL_CHOWN) && p.g.iso.confined())) else {
         return false;
     };
     held && !exempt(path) && mnt.owned_by_cell(path, &root)
@@ -124,13 +111,7 @@ pub(crate) fn cell_owns(path: &str) -> bool {
 /// needs the entry to be writable in the cell's view, as the path calls check `read_only` – else a
 /// file opened read-only from a read-only mount (or handed in from outside) could be changed.
 fn fd_writable(path: &str) -> Result<(), i64> {
-    let Some((mnt, root, confined)) = with(|p| {
-        (
-            p.g.iso.mnt.clone(),
-            p.g.iso.root.clone(),
-            p.g.iso.confined(),
-        )
-    }) else {
+    let Some((mnt, root, confined)) = with(|p| (p.g.iso.mnt.clone(), p.g.iso.root.clone(), p.g.iso.confined())) else {
         return Ok(());
     };
     if !confined || mnt.writable_in_view(path, &root, true) {
@@ -142,20 +123,14 @@ fn fd_writable(path: &str) -> Result<(), i64> {
 
 /// The kernel's own trees: no modes, their gates are rights.
 fn exempt(path: &str) -> bool {
-    ["/proc", "/dev", "/sys"]
-        .iter()
-        .any(|d| crate::isolation::mount::below(path, d).is_some())
+    ["/proc", "/dev", "/sys"].iter().any(|d| crate::isolation::mount::below(path, d).is_some())
 }
 
 /// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
 /// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`, and so is the record
 /// of the last kernel stop (`panik.rs`).
 fn kernel_file(path: &str) -> Option<Attr> {
-    (path == crate::ident::PFAD || path == crate::panik::PFAD).then_some(Attr {
-        mode: S_IFREG | 0o400,
-        uid: 0,
-        gid: 0,
-    })
+    (path == crate::ident::PFAD || path == crate::panik::PFAD).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.
@@ -174,42 +149,18 @@ pub fn of(path: &str) -> Option<Attr> {
     if dev_node(path) {
         // the installer's whole-disk nodes (rawpart.rs): root:installer, the medium read only
         if path.starts_with("/dev/ultar/disk/") || path == "/dev/ultar/medium" {
-            let mode = if path == "/dev/ultar/medium" {
-                0o440
-            } else {
-                0o660
-            };
-            return Some(Attr {
-                mode: S_IFBLK | mode,
-                uid: 0,
-                gid: crate::rawpart::INSTALLER_ID,
-            });
+            let mode = if path == "/dev/ultar/medium" { 0o440 } else { 0o660 };
+            return Some(Attr { mode: S_IFBLK | mode, uid: 0, gid: crate::rawpart::INSTALLER_ID });
         }
         // a terminal's slave: its owner's, group tty, like devpts' mode=0620
-        if let Some(owner) = path
-            .strip_prefix("/dev/pts/")
-            .and_then(|n| n.parse().ok())
-            .and_then(crate::pty::owner)
-        {
-            return Some(Attr {
-                mode: S_IFCHR | 0o620,
-                uid: owner,
-                gid: 5,
-            });
+        if let Some(owner) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse().ok()).and_then(crate::pty::owner) {
+            return Some(Attr { mode: S_IFCHR | 0o620, uid: owner, gid: 5 });
         }
-        return Some(Attr {
-            mode: S_IFCHR | if raw_device(path) { 0o600 } else { 0o666 },
-            uid: 0,
-            gid: 0,
-        });
+        return Some(Attr { mode: S_IFCHR | if raw_device(path) { 0o600 } else { 0o666 }, uid: 0, gid: 0 });
     }
     // a link itself (only reached without following it): the disk lookup below would follow it
     if tmpfs::readlink(path).is_some() || fs::disk_link(path).is_some() {
-        return Some(Attr {
-            mode: S_IFLNK | 0o777,
-            uid: 0,
-            gid: 0,
-        });
+        return Some(Attr { mode: S_IFLNK | 0o777, uid: 0, gid: 0 });
     }
     if let Some((mode, uid, gid)) = fs::disk_attr(path) {
         return Some(Attr { mode, uid, gid });
@@ -219,11 +170,7 @@ pub fn of(path: &str) -> Option<Attr> {
         (1, _) => S_IFDIR | 0o755,
         _ => S_IFCHR | 0o666,
     };
-    Some(Attr {
-        mode,
-        uid: 0,
-        gid: 0,
-    })
+    Some(Attr { mode, uid: 0, gid: 0 })
 }
 
 /// Store the attributes of `path`: in the inode on a writable ext4, else in the table.
@@ -243,20 +190,8 @@ pub fn store(path: &str, attr: Attr) {
 /// to `/tmp` refused).
 pub fn standard_dirs() {
     for (dir, mode) in [("/tmp", 0o1777), ("/run", 0o755)] {
-        if fs::stat(dir).is_some()
-            || tmpfs::store(
-                &alloc::format!("{dir}/"),
-                alloc::sync::Arc::new(alloc::vec::Vec::new()),
-            )
-        {
-            store(
-                dir,
-                Attr {
-                    mode: S_IFDIR | mode,
-                    uid: 0,
-                    gid: 0,
-                },
-            );
+        if fs::stat(dir).is_some() || tmpfs::store(&alloc::format!("{dir}/"), alloc::sync::Arc::new(alloc::vec::Vec::new())) {
+            store(dir, Attr { mode: S_IFDIR | mode, uid: 0, gid: 0 });
         }
     }
 }
@@ -269,19 +204,8 @@ pub fn created(path: &str, kind: u32, mode: u32) {
     }
     let (cred, _, umask) = subject();
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
-    let perm = if kind == S_IFLNK {
-        0o777
-    } else {
-        mode & ids & !umask
-    };
-    store(
-        path,
-        Attr {
-            mode: kind | perm,
-            uid: cred.euid(),
-            gid: cred.egid(),
-        },
-    );
+    let perm = if kind == S_IFLNK { 0o777 } else { mode & ids & !umask };
+    store(path, Attr { mode: kind | perm, uid: cred.euid(), gid: cred.egid() });
 }
 
 /// The entry at `path` is gone.
@@ -291,9 +215,7 @@ pub fn forget(path: &str) {
 
 /// A whole tree (a tmpfs) is gone.
 pub fn forget_tree(root: &str) {
-    ATTRS
-        .lock()
-        .retain(|k, _| crate::isolation::mount::below(k, root).is_none());
+    ATTRS.lock().retain(|k, _| crate::isolation::mount::below(k, root).is_none());
 }
 
 /// The entry moved (`rename`; called while the old name is still there). Mode and owner go with it
@@ -314,11 +236,7 @@ pub fn moved(from: &str, to: &str) {
 pub fn moved_tree(from: &str, to: &str) {
     let mut t = ATTRS.lock();
     let below = alloc::format!("{from}/");
-    let keys: alloc::vec::Vec<String> = t
-        .keys()
-        .filter(|k| k.as_str() == from || k.starts_with(&below))
-        .cloned()
-        .collect();
+    let keys: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
     for k in keys {
         if let Some(a) = t.remove(&k) {
             let renamed = alloc::format!("{to}{}", &k[from.len()..]);
@@ -385,11 +303,7 @@ pub fn may_remove(path: &str) -> Result<(), i64> {
         return Ok(());
     }
     match (of(&dir), of(path)) {
-        (Some(d), Some(e))
-            if d.mode & STICKY != 0 && cred.euid() != e.uid && cred.euid() != d.uid =>
-        {
-            Err(-EPERM)
-        }
+        (Some(d), Some(e)) if d.mode & STICKY != 0 && cred.euid() != e.uid && cred.euid() != d.uid => Err(-EPERM),
         _ => Ok(()),
     }
 }
@@ -422,16 +336,7 @@ pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(
         return Err(-6);
     }
     if dev_node(path) {
-        return dev_gate(
-            path,
-            if acc == 0 {
-                R
-            } else if acc == 1 {
-                W
-            } else {
-                R | W
-            },
-        );
+        return dev_gate(path, if acc == 0 { R } else if acc == 1 { W } else { R | W });
     }
     let (_, admin, _) = subject();
     if admin || mode_free(path) {
@@ -477,10 +382,7 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
     let (cred, admin, _) = subject();
     let Some(a) = of(path) else { return -ENOENT };
     if !admin && node_admin(path) {
-        let new = Attr {
-            mode: a.mode & S_IFMT | mode as u32 & 0o777,
-            ..a
-        };
+        let new = Attr { mode: a.mode & S_IFMT | mode as u32 & 0o777, ..a };
         return set_node(path, &a, new, &cred);
     }
     // a cell holding `CELL_CHOWN` may also change the mode of what it handed to another owner on its
@@ -490,13 +392,7 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
         return -EPERM;
     }
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
-    store(
-        path,
-        Attr {
-            mode: a.mode & S_IFMT | mode as u32 & ids,
-            ..a
-        },
-    );
+    store(path, Attr { mode: a.mode & S_IFMT | mode as u32 & ids, ..a });
     0
 }
 
@@ -516,44 +412,23 @@ fn set_node(path: &str, old: &Attr, new: Attr, cred: &Cred) -> i64 {
 fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     let (cred, admin, _) = subject();
     let Some(a) = of(path) else { return -ENOENT };
-    let (new_uid, new_gid) = (
-        if uid == KEEP { a.uid } else { uid },
-        if gid == KEEP { a.gid } else { gid },
-    );
+    let (new_uid, new_gid) = (if uid == KEEP { a.uid } else { uid }, if gid == KEEP { a.gid } else { gid });
     if !admin && node_admin(path) {
-        return set_node(
-            path,
-            &a,
-            Attr {
-                uid: new_uid,
-                gid: new_gid,
-                ..a
-            },
-            &cred,
-        );
+        return set_node(path, &a, Attr { uid: new_uid, gid: new_gid, ..a }, &cred);
     }
     // the id window of the caller bounds what FILE_ADMIN hands out as well: no entry goes to an id
     // outside it (crate::cred::IdWindow, SECURITY-AUDIT V-06)
     let w = with(|p| p.g.iso.ids).flatten();
-    let outside = new_uid != a.uid && !crate::cred::users_ok(w.as_ref(), &[new_uid])
-        || new_gid != a.gid && !crate::cred::groups_ok(w.as_ref(), &[new_gid]);
+    let outside = new_uid != a.uid && !crate::cred::users_ok(w.as_ref(), &[new_uid]) || new_gid != a.gid && !crate::cred::groups_ok(w.as_ref(), &[new_gid]);
     if admin && outside {
         return -EPERM;
     }
-    let own_group_only =
-        cred.euid() == a.uid && new_uid == a.uid && (new_gid == a.gid || cred.in_group(new_gid));
+    let own_group_only = cred.euid() == a.uid && new_uid == a.uid && (new_gid == a.gid || cred.in_group(new_gid));
     if !admin && !own_group_only && !cell_owns(path) {
         return -EPERM;
     }
     let mode = if admin { a.mode } else { a.mode & !0o6000 };
-    store(
-        path,
-        Attr {
-            mode,
-            uid: new_uid,
-            gid: new_gid,
-        },
-    );
+    store(path, Attr { mode, uid: new_uid, gid: new_gid });
     0
 }
 
@@ -586,9 +461,7 @@ pub fn sys_chown(dirfd: i64, path: u64, uid: u64, gid: u64, flags: u64) -> i64 {
 pub fn sys_fchown(fd: u64, uid: u64, gid: u64) -> i64 {
     match fd_path(fd) {
         Ok(host) if exempt(&host) => -EPERM,
-        Ok(host) => {
-            fd_writable(&host).map_or_else(|e| e, |()| chown_host(&host, uid as u32, gid as u32))
-        }
+        Ok(host) => fd_writable(&host).map_or_else(|e| e, |()| chown_host(&host, uid as u32, gid as u32)),
         Err(e) => e,
     }
 }
@@ -600,9 +473,7 @@ pub fn sys_access(dirfd: i64, path: u64, mode: u64, flags: u64) -> i64 {
         Ok(l) => l,
         Err(e) => return e,
     };
-    let Some(a) = of(&loc.host) else {
-        return -ENOENT;
-    };
+    let Some(a) = of(&loc.host) else { return -ENOENT };
     let (mut cred, admin, _) = subject();
     if flags & AT_EACCESS == 0 {
         (cred.uid[1], cred.gid[1]) = (cred.uid[0], cred.gid[0]);

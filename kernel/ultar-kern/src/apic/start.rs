@@ -126,12 +126,9 @@ pub(super) unsafe fn write_start_code(tramp: u64) -> u64 {
     core::ptr::copy_nonoverlapping(start as *const u8, tramp as *mut u8, len as usize);
     // feste Adressen im Startcode auf die gewählte Seite umrechnen
     let off = |p: *const u8| p as u64 - start;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_gdt))) as *mut u32) =
-        (tramp + off(core::ptr::addr_of!(ultar_ap_gdt))) as u32;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j32))) as *mut u32) =
-        (tramp + off(core::ptr::addr_of!(ultar_ap_ap32))) as u32;
-    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j64))) as *mut u32) =
-        (tramp + off(core::ptr::addr_of!(ultar_ap_ap64))) as u32;
+    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_gdt))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_gdt))) as u32;
+    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j32))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_ap32))) as u32;
+    *((tramp + off(core::ptr::addr_of!(ultar_ap_fix_j64))) as *mut u32) = (tramp + off(core::ptr::addr_of!(ultar_ap_ap64))) as u32;
     let vars = tramp + (core::ptr::addr_of!(ultar_ap_cr3) as u64 - start);
     // oberste Seitentabelle für den Start nach unten kopieren (CR3 wird im 32-Bit-Modus geladen)
     let low = tramp + 0x1000;

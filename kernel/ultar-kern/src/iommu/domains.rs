@@ -38,8 +38,7 @@ pub(super) fn build(
     }
     let (ranges, ram_n) = dma_ranges(&reserved, boot, levels);
     let all_rmrr = normalized(reserved.iter().map(|r| (r.first, r.last)).collect(), levels);
-    let tables =
-        build_slpt(&all_rmrr, levels).zip(device_domains(devs, did_count, &reserved, levels));
+    let tables = build_slpt(&all_rmrr, levels).zip(device_domains(devs, did_count, &reserved, levels));
     let Some((shared, built)) = tables else {
         crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
         return None;
@@ -56,13 +55,7 @@ pub(super) fn build(
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_rmrr));
     LEVELS.store(levels, Ordering::Relaxed);
-    Some(Built {
-        root,
-        edges,
-        own,
-        ranges,
-        ram_n,
-    })
+    Some(Built { root, edges, own, ranges, ram_n })
 }
 
 /// RAM of the firmware map and every reserved region (RMRR), as whole 4 KiB pages, sorted,
@@ -77,10 +70,7 @@ fn dma_ranges(
     let ram = ram_regions(boot);
     let ram_n = ram.len();
     let ranges = normalized(
-        ram.iter()
-            .copied()
-            .chain(reserved.iter().map(|r| (r.first, r.last)))
-            .collect(),
+        ram.iter().copied().chain(reserved.iter().map(|r| (r.first, r.last))).collect(),
         levels,
     );
     (ranges, ram_n)
@@ -191,3 +181,4 @@ pub(super) fn print_domains(own: usize, edges: usize, ranges: &[(u64, u64)]) {
         "[iommu] device domains map only their DMA buffers (dma_alloc, dma_map) and their RMRR; no device gets the whole RAM"
     );
 }
+

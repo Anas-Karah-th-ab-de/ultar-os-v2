@@ -22,11 +22,7 @@ static CALLS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// Handler runs, interrupts with a source of ours, re-arms - for reports.
 pub fn counts() -> [u64; 3] {
-    [
-        CALLS[0].load(Ordering::Relaxed),
-        COUNT.load(Ordering::Relaxed),
-        CALLS[1].load(Ordering::Relaxed),
-    ]
+    [CALLS[0].load(Ordering::Relaxed), COUNT.load(Ordering::Relaxed), CALLS[1].load(Ordering::Relaxed)]
 }
 
 /// Whether interrupts arrive (set up and at least one taken).
@@ -84,9 +80,7 @@ fn on_interrupt(_vector: u8) {
     if !ARMED.load(Ordering::Acquire) {
         return; // the IP block may be without power: its registers are not touched
     }
-    let Some(mut guard) = REGS.try_lock() else {
-        return;
-    };
+    let Some(mut guard) = REGS.try_lock() else { return };
     let Some(mmio) = guard.as_mut() else { return };
     let fired = irq::handle(mmio);
     drop(guard);

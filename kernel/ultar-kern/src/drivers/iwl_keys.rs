@@ -26,11 +26,7 @@ impl GroupKey {
     /// A key with index `idx` as `kind` (TKIP: the first frame taken is the one after `rsc`).
     pub(super) fn new(idx: u8, kind: KeyKind, rsc: u64) -> GroupKey {
         let tkip = kind == KeyKind::GroupTkip;
-        GroupKey {
-            idx,
-            tkip: tkip.then(|| Replay::after(rsc)),
-            ccmp: (!tkip).then(|| PnTrack::after(rsc)),
-        }
+        GroupKey { idx, tkip: tkip.then(|| Replay::after(rsc)), ccmp: (!tkip).then(|| PnTrack::after(rsc)) }
     }
 
     /// What the firmware was told the key is (the removal names the same).
@@ -56,8 +52,7 @@ static TKIP_MISUSED: AtomicU32 = AtomicU32::new(0);
 /// fails is dropped and counted, never reported to the access point.
 pub(super) fn admit(ap: Option<&mut Ap>, m: &rx::Mpdu<'_>) -> bool {
     let Some(t) = m.tkip else { return m.ok };
-    let group_data =
-        m.frame_control() & 0x000c == 0x0008 && m.header.get(4).is_some_and(|b| b & 1 != 0);
+    let group_data = m.frame_control() & 0x000c == 0x0008 && m.header.get(4).is_some_and(|b| b & 1 != 0);
     let replay = ap
         .filter(|a| group_data && m.header.get(10..16) == Some(&a.bssid[..]))
         .and_then(|a| a.group_keys.iter_mut().find(|k| k.idx == t.key_id))

@@ -9,11 +9,11 @@
 //! `ivpu_fw.c`, `ivpu_hw_ip.c`, `ivpu_job.c`, `ivpu_jsm_msg.c`).
 
 use crate::bootparams::{self, Areas, Sched, Silicon};
-use crate::ctx::UserCtx;
 use crate::fw::{self, Image, IMAGE_OFFSET};
 use crate::hw::Hw;
 use crate::ident::{Model, Range};
 use crate::ipc::{self, jsm, Ipc, Msg, Received};
+use crate::ctx::UserCtx;
 use crate::layout::{self, Buffer, Region};
 use crate::mem::{Mem, PAGE};
 use crate::mmu::{Event, Mmu, PageTable, SSID_GLOBAL, SSID_RESERVED};
@@ -82,12 +82,7 @@ pub(crate) struct Done {
 /// Completions kept at most; beyond that the oldest goes (its owner is gone).
 const DONE_KEPT: usize = 256;
 
-fn fw_memory(
-    mem: &mut impl Mem,
-    table: &mut PageTable,
-    file: &[u8],
-    image: &Image,
-) -> Result<FwMem> {
+fn fw_memory(mem: &mut impl Mem, table: &mut PageTable, file: &[u8], image: &Image) -> Result<FwMem> {
     let one = |mem: &mut _, table: &mut PageTable, va| -> Result<Buffer> {
         let runs = layout::map_fixed(mem, table, va, 1, 1)?;
         Ok(runs[0])
@@ -109,12 +104,7 @@ fn fw_memory(
 
 impl Device {
     /// Builds tables, memory and buffers for `file` (an NPU firmware) on `model`.
-    pub fn prepare(
-        mem: &mut impl Mem,
-        model: Model,
-        silicon: Silicon,
-        file: &[u8],
-    ) -> Result<Device> {
+    pub fn prepare(mem: &mut impl Mem, model: Model, silicon: Silicon, file: &[u8]) -> Result<Device> {
         let image = fw::parse(file, &model)?;
         let mmu = Mmu::new(mem)?;
         let mut ctx = Contexts {
@@ -189,13 +179,7 @@ impl Device {
     }
 
     /// Starts the firmware on a powered NPU and waits for its boot message.
-    pub fn boot(
-        &mut self,
-        hw: &mut impl Hw,
-        mem: &mut impl Mem,
-        file: &[u8],
-        system_time_us: u64,
-    ) -> Result<()> {
+    pub fn boot(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, file: &[u8], system_time_us: u64) -> Result<()> {
         self.load_image(mem, file)?;
         self.mmu.enable(hw, mem)?;
         let bp = bootparams::cold(&self.silicon, &self.areas(), Sched::Os, system_time_us);
@@ -203,30 +187,13 @@ impl Device {
         self.forget_queues();
         self.done.clear();
         // page table walks do not snoop; substream ids valid for the processor and DMA
-        hw.rmw(
-            TCU_PTW_OVERRIDES,
-            PTW_AW_NOSNOOP,
-            PTW_NOSNOOP_OVERRIDE_EN | PTW_AR_NOSNOOP,
-        );
+        hw.rmw(TCU_PTW_OVERRIDES, PTW_AW_NOSNOOP, PTW_NOSNOOP_OVERRIDE_EN | PTW_AR_NOSNOOP);
         hw.rmw(TBU_MMUSSIDV, 0, TBU_SSID_VALID);
         start_cpu(hw, self.fw.image.entry_point);
-        let r = ipc::wait_for(
-            &mut self.ipc,
-            hw,
-            mem,
-            BOOT_TIMEOUT_US,
-            |m| m.channel == ipc::CHAN_BOOT,
-            |_| {},
-        );
+        let r = ipc::wait_for(&mut self.ipc, hw, mem, BOOT_TIMEOUT_US, |m| m.channel == ipc::CHAN_BOOT, |_| {});
         match r {
             Ok(m) if m.data_addr == ipc::BOOT_MSG => {}
-            Ok(m) => {
-                return Err(Error::Check {
-                    what: "boot message",
-                    reg: HOST_IPC_FIFO_ATM,
-                    val: m.data_addr,
-                })
-            }
+            Ok(m) => return Err(Error::Check { what: "boot message", reg: HOST_IPC_FIFO_ATM, val: m.data_addr }),
             Err(e) => return Err(e),
         }
         hw.write(ICB_CLEAR_0, u32::MAX);
@@ -265,14 +232,7 @@ pub struct Diagnosis {
 
 impl Device {
     /// Sends `req` on `channel` and waits for an answer of type `answer` to it.
-    pub fn request(
-        &mut self,
-        hw: &mut impl Hw,
-        mem: &mut impl Mem,
-        channel: u16,
-        req: &Msg,
-        answer: u32,
-    ) -> Result<Msg> {
+    pub fn request(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, channel: u16, req: &Msg, answer: u32) -> Result<Msg> {
         let id = self.ipc.send(hw, mem, channel, req);
         let (done, outstanding) = (&mut self.done, &mut self.outstanding);
         let r = ipc::wait_for(
@@ -280,20 +240,13 @@ impl Device {
             hw,
             mem,
             JSM_TIMEOUT_US,
-            |m| {
-                m.msg
-                    .as_ref()
-                    .is_some_and(|x| x.kind == answer && x.request_id == id)
-            },
+            |m| m.msg.as_ref().is_some_and(|x| x.kind == answer && x.request_id == id),
             |m| note_job_done(done, outstanding, &m),
         )?;
         let msg = r.msg.ok_or(Error::Invalid("answer without message"))?;
         match msg.result {
             0 => Ok(msg),
-            code => Err(Error::Rejected {
-                what: "request",
-                code,
-            }),
+            code => Err(Error::Rejected { what: "request", code }),
         }
     }
 
@@ -305,13 +258,7 @@ impl Device {
     }
 
     /// Waits until job `id` finished; its status (0: success).
-    pub fn wait_job(
-        &mut self,
-        hw: &mut impl Hw,
-        mem: &mut impl Mem,
-        id: u32,
-        timeout_us: u64,
-    ) -> Result<JobStatus> {
+    pub fn wait_job(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, id: u32, timeout_us: u64) -> Result<JobStatus> {
         let start = hw.now_us();
         loop {
             self.poll(hw, mem)?;
@@ -319,11 +266,7 @@ impl Device {
                 return Ok(status);
             }
             if hw.now_us().saturating_sub(start) >= timeout_us {
-                return Err(Error::Timeout {
-                    what: "job completion",
-                    reg: HOST_IPC_FIFO_STAT,
-                    last: hw.read(HOST_IPC_FIFO_STAT),
-                });
+                return Err(Error::Timeout { what: "job completion", reg: HOST_IPC_FIFO_STAT, last: hw.read(HOST_IPC_FIFO_STAT) });
             }
             hw.delay_us(100);
         }
@@ -343,21 +286,8 @@ impl Device {
     /// Gives every page back (after [`Device::stop`] and the power-down).
     pub fn release(self, mem: &mut impl Mem) {
         let ipc = self.ipc.buffers();
-        let fixed = [
-            self.fw.boot_params,
-            self.fw.version,
-            self.logs.0,
-            self.logs.1,
-            ipc.0,
-            ipc.1,
-        ];
-        let all = self
-            .fw
-            .runs
-            .iter()
-            .chain(&fixed)
-            .chain(&self.queue_pool)
-            .chain(&self.fw.shave);
+        let fixed = [self.fw.boot_params, self.fw.version, self.logs.0, self.logs.1, ipc.0, ipc.1];
+        let all = self.fw.runs.iter().chain(&fixed).chain(&self.queue_pool).chain(&self.fw.shave);
         for b in all {
             mem.free(b.phys, b.pages as usize);
         }
@@ -379,11 +309,7 @@ impl Device {
 
 fn job_done(m: &Received) -> Option<Done> {
     let msg = m.msg.as_ref()?;
-    (msg.kind == jsm::JOB_DONE).then(|| Done {
-        doorbell: msg.get32(4),
-        id: msg.get32(8),
-        status: msg.get32(12),
-    })
+    (msg.kind == jsm::JOB_DONE).then(|| Done { doorbell: msg.get32(4), id: msg.get32(8), status: msg.get32(12) })
 }
 
 /// Keeps a job completion out of `m` (if it is one) and counts the job as no longer outstanding.

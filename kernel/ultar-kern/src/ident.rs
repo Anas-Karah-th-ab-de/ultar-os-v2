@@ -31,10 +31,7 @@ fn smbios_zeilen() -> Vec<String> {
     if let Some(raw) = k.uuid {
         v.push(format!("smbios_uuid={}", uuid_text(&raw, k.uuid_le)));
     }
-    for (art, wert) in [
-        ("product_serial", &k.produkt_serie),
-        ("board_serial", &k.board_serie),
-    ] {
+    for (art, wert) in [("product_serial", &k.produkt_serie), ("board_serial", &k.board_serie)] {
         let wert = sauber(wert);
         if !wert.is_empty() {
             v.push(format!("{art}={wert}"));
@@ -54,14 +51,7 @@ fn mac_zeilen() -> Vec<String> {
 }
 
 fn platten_zeilen() -> Vec<String> {
-    BLOCK
-        .lock()
-        .iter()
-        .filter_map(|b| b.serial())
-        .map(|s| sauber(&s))
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("disk={s}"))
-        .collect()
+    BLOCK.lock().iter().filter_map(|b| b.serial()).map(|s| sauber(&s)).filter(|s| !s.is_empty()).map(|s| format!("disk={s}")).collect()
 }
 
 /// SMBIOS-UUID im üblichen 8-4-4-4-12-Format, Großbuchstaben. `le`: SMBIOS ≥ 2.6 legt die ersten
@@ -73,24 +63,13 @@ pub fn uuid_text(raw: &[u8; 16], le: bool) -> String {
         b[4..6].reverse();
         b[6..8].reverse();
     }
-    let hex =
-        |r: core::ops::Range<usize>| b[r].iter().map(|x| format!("{x:02X}")).collect::<String>();
-    format!(
-        "{}-{}-{}-{}-{}",
-        hex(0..4),
-        hex(4..6),
-        hex(6..8),
-        hex(8..10),
-        hex(10..16)
-    )
+    let hex = |r: core::ops::Range<usize>| b[r].iter().map(|x| format!("{x:02X}")).collect::<String>();
+    format!("{}-{}-{}-{}-{}", hex(0..4), hex(4..6), hex(6..8), hex(8..10), hex(10..16))
 }
 
 /// MAC-Adresse als `aa:bb:cc:dd:ee:ff`
 pub fn mac_text(m: &[u8; 6]) -> String {
-    m.iter()
-        .map(|x| format!("{x:02x}"))
-        .collect::<Vec<_>>()
-        .join(":")
+    m.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(":")
 }
 
 /// Eine vom Hersteller vergebene Einzeladresse: nicht leer, nicht Gruppenadresse (Bit 0) und nicht
@@ -101,10 +80,7 @@ pub fn fest(m: &[u8; 6]) -> bool {
 
 /// Ein Wert auf einer Zeile: nur sichtbare ASCII-Zeichen und Leerzeichen, außen ohne Leerraum
 fn sauber(s: &str) -> String {
-    let t: String = s
-        .chars()
-        .filter(|c| c.is_ascii_graphic() || *c == ' ')
-        .collect();
+    let t: String = s.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').collect();
     String::from(t.trim())
 }
 
@@ -112,25 +88,16 @@ fn sauber(s: &str) -> String {
 mod tests {
     use super::*;
 
-    const RAW: [u8; 16] = [
-        0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
-        0xff,
-    ];
+    const RAW: [u8; 16] = [0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff];
 
     #[test]
     fn uuid_ab_smbios_2_6_little_endian() {
-        assert_eq!(
-            uuid_text(&RAW, true),
-            "00112233-4455-6677-8899-AABBCCDDEEFF"
-        );
+        assert_eq!(uuid_text(&RAW, true), "00112233-4455-6677-8899-AABBCCDDEEFF");
     }
 
     #[test]
     fn uuid_vor_smbios_2_6_wie_gelesen() {
-        assert_eq!(
-            uuid_text(&RAW, false),
-            "33221100-5544-7766-8899-AABBCCDDEEFF"
-        );
+        assert_eq!(uuid_text(&RAW, false), "33221100-5544-7766-8899-AABBCCDDEEFF");
     }
 
     #[test]
@@ -139,9 +106,6 @@ mod tests {
         assert!(!fest(&[0x52, 0x54, 0x00, 0x12, 0x34, 0x56]));
         assert!(!fest(&[0x01, 0x00, 0x5e, 0, 0, 1]));
         assert!(!fest(&[0; 6]));
-        assert_eq!(
-            mac_text(&[0x00, 0x1b, 0x21, 0x0a, 0x0b, 0xff]),
-            "00:1b:21:0a:0b:ff"
-        );
+        assert_eq!(mac_text(&[0x00, 0x1b, 0x21, 0x0a, 0x0b, 0xff]), "00:1b:21:0a:0b:ff");
     }
 }

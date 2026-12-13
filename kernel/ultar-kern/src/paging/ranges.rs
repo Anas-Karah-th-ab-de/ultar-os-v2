@@ -3,10 +3,7 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{
-    big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH,
-    USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW,
-};
+use super::{big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
 /// The low window (start, end) that holds all of `[va, end)`, if any.
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
@@ -24,9 +21,7 @@ pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
 
 /// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
 pub fn user_range(va: u64, len: u64) -> bool {
-    let Some(end) = va.checked_add(len) else {
-        return false;
-    };
+    let Some(end) = va.checked_add(len) else { return false };
     low_window(va, end).is_some() || (va >= USER_HIGH && end <= USER_TOP)
 }
 
@@ -63,26 +58,11 @@ impl AddrSpace {
     /// image, heap, stack). Neighbours with the same rights are joined.
     pub fn ranges(&self) -> alloc::vec::Vec<(u64, u64, bool, bool, bool)> {
         use alloc::vec::Vec;
-        let mut prim: Vec<(u64, u64, bool, bool, bool)> = self
-            .lazy
-            .lock()
-            .iter()
-            .map(|r| (r.0, r.1, r.2, r.3, false))
-            .collect();
-        prim.extend(
-            self.shared
-                .lock()
-                .iter()
-                .map(|r| (r.0, r.1, true, false, true)),
-        );
+        let mut prim: Vec<(u64, u64, bool, bool, bool)> = self.lazy.lock().iter().map(|r| (r.0, r.1, r.2, r.3, false)).collect();
+        prim.extend(self.shared.lock().iter().map(|r| (r.0, r.1, true, false, true)));
         prim.sort_by_key(|r| r.0);
         let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
-        for (lo, hi) in [
-            (USER_LOW, USER_LOW_END),
-            (BIG_LOW, BIG_END),
-            (WIN_LOW, WIN_END),
-            (USER_HIGH, USER_TOP),
-        ] {
+        for (lo, hi) in [(USER_LOW, USER_LOW_END), (BIG_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
             self.page_runs(lo, hi, &mut runs);
         }
         let mut out = prim.clone();
@@ -114,12 +94,7 @@ impl AddrSpace {
         merged
     }
     /// Runs of own, mapped user pages in `[va, end)`: (start, end, writable, executable).
-    pub(super) fn page_runs(
-        &self,
-        va: u64,
-        end: u64,
-        out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>,
-    ) {
+    pub(super) fn page_runs(&self, va: u64, end: u64, out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>) {
         let mut a = va;
         'outer: while a < end {
             let mut t = self.pml4;
@@ -168,9 +143,7 @@ impl AddrSpace {
         let end = va + len;
         // above every reserved range (the usual new mapping): no search through all of them
         let below_reserved = va < self.lazy_end.load(Ordering::Relaxed);
-        if below_reserved && self.lazy.lock().iter().any(|r| r.0 < end && r.1 > va)
-            || self.has_shared(va, len)
-        {
+        if below_reserved && self.lazy.lock().iter().any(|r| r.0 < end && r.1 > va) || self.has_shared(va, len) {
             return false;
         }
         !self.any_page(va, end)
@@ -187,11 +160,7 @@ impl AddrSpace {
         if let Some(r) = l.get(hint).filter(|r| va >= r.0 && va < r.1) {
             return Some((r.2, r.3));
         }
-        let (i, r) = l
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, r)| va >= r.0 && va < r.1)?;
+        let (i, r) = l.iter().enumerate().rev().find(|(_, r)| va >= r.0 && va < r.1)?;
         self.fault_hint.store(i, Ordering::Relaxed);
         Some((r.2, r.3))
     }

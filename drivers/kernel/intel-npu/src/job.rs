@@ -66,10 +66,7 @@ impl JobQueue {
         let mut e = Block::<64>::new();
         e.u64(0, batch);
         e.u32(8, job_id);
-        mem.write(
-            self.buf.phys + JOBQ_HEADER + self.tail as u64 * JOBQ_SLOT,
-            &e.0,
-        );
+        mem.write(self.buf.phys + JOBQ_HEADER + self.tail as u64 * JOBQ_SLOT, &e.0);
         self.tail = next;
         mem.write_u32(self.buf.phys + 8, self.tail);
         Ok(())
@@ -196,11 +193,7 @@ mod tests {
     fn queue_wraps_and_refuses_when_full() {
         let mut m = SimMem::new();
         let phys = m.alloc(1).unwrap();
-        let buf = Buffer {
-            va: 0xa000_0000,
-            phys,
-            pages: 1,
-        };
+        let buf = Buffer { va: 0xa000_0000, phys, pages: 1 };
         let mut q = JobQueue::new(buf).unwrap();
         assert_eq!(q.entries, 63);
         for i in 0..62 {

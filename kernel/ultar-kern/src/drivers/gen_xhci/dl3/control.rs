@@ -35,33 +35,18 @@ pub(super) struct Answer {
 }
 
 fn token() -> [u8; 10] {
-    let (a, b) = (
-        crate::arch::zufall().to_le_bytes(),
-        crate::arch::zufall().to_le_bytes(),
-    );
+    let (a, b) = (crate::arch::zufall().to_le_bytes(), crate::arch::zufall().to_le_bytes());
     core::array::from_fn(|i| if i < 8 { a[i] } else { b[i - 8] })
 }
 
 impl Channel {
     pub(super) fn new(session: &Session) -> Self {
-        Self {
-            key: session.key,
-            riv: session.riv_out,
-            counter: session.step as u16,
-            seq: 0,
-            wait: 10,
-            verbose: false,
-        }
+        Self { key: session.key, riv: session.riv_out, counter: session.step as u16, seq: 0, wait: 10, verbose: false }
     }
 
     /// Seal and send `content` (bytes 4..6 get the counter), then take what the dock answers
     /// within a few short waits.
-    pub(super) fn send(
-        &mut self,
-        hc: &mut Hc,
-        link: &mut Link,
-        content: &mut [u8],
-    ) -> Result<Vec<Answer>, String> {
+    pub(super) fn send(&mut self, hc: &mut Hc, link: &mut Link, content: &mut [u8]) -> Result<Vec<Answer>, String> {
         content[4..6].copy_from_slice(&self.counter.to_le_bytes());
         link.send(hc, &seal::seal(&self.key, &self.riv, self.seq, content))?;
         self.counter = self.counter.wrapping_add(1);
@@ -71,14 +56,7 @@ impl Channel {
     }
 
     /// The usual 32-byte message.
-    pub(super) fn say(
-        &mut self,
-        hc: &mut Hc,
-        link: &mut Link,
-        id: u16,
-        sub: u16,
-        fixed: &[u8],
-    ) -> Result<Vec<Answer>, String> {
+    pub(super) fn say(&mut self, hc: &mut Hc, link: &mut Link, id: u16, sub: u16, fixed: &[u8]) -> Result<Vec<Answer>, String> {
         let mut m = seal::message(id, sub, 0, fixed, &token());
         self.send(hc, link, &mut m)
     }
@@ -93,11 +71,7 @@ impl Channel {
                     let word = |at: usize| u16::from_le_bytes([p[at], p[at + 1]]);
                     if word(2) == 0x0c {
                         // the dock's own log line: what it does and what it refuses
-                        let line: String = p[8..]
-                            .iter()
-                            .filter(|b| (0x20..0x7f).contains(*b))
-                            .map(|b| *b as char)
-                            .collect();
+                        let line: String = p[8..].iter().filter(|b| (0x20..0x7f).contains(*b)).map(|b| *b as char).collect();
                         if line.len() >= 4 {
                             crate::kprintln!("[dl3] dock: {line}");
                         }
@@ -106,26 +80,11 @@ impl Channel {
                         for b in p.iter().skip(22).take(14) {
                             tail += &alloc::format!(" {b:02x}");
                         }
-                        crate::kprintln!(
-                            "[dl3] < {:#x}/{:#x}#{} ({}){tail}",
-                            word(0),
-                            word(2),
-                            word(4),
-                            p.len()
-                        );
+                        crate::kprintln!("[dl3] < {:#x}/{:#x}#{} ({}){tail}", word(0), word(2), word(4), p.len());
                     }
-                    out.push(Answer {
-                        id: word(0),
-                        sub: word(2),
-                        counter: word(4),
-                        body: p,
-                    });
+                    out.push(Answer { id: word(0), sub: word(2), counter: word(4), body: p });
                 }
-                _ => crate::kprintln!(
-                    "[dl3] a frame of {} bytes (sub {:#x}) does not open",
-                    f.len(),
-                    f.get(8).copied().unwrap_or(0)
-                ),
+                _ => crate::kprintln!("[dl3] a frame of {} bytes (sub {:#x}) does not open", f.len(), f.get(8).copied().unwrap_or(0)),
             }
         }
         out
@@ -137,10 +96,7 @@ fn note(what: &str, answers: &[Answer]) -> usize {
     for a in answers.iter().take(8) {
         line += &alloc::format!(" {:#x}/{:#x}#{}({})", a.id, a.sub, a.counter, a.body.len());
     }
-    crate::kprintln!(
-        "[dl3] {what}:{}",
-        if line.is_empty() { " no answer" } else { &line }
-    );
+    crate::kprintln!("[dl3] {what}:{}", if line.is_empty() { " no answer" } else { &line });
     answers.len()
 }
 

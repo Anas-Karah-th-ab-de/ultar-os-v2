@@ -87,13 +87,7 @@ enum Mode {
     FailedBefore = 4,
 }
 
-const MODES: [Mode; 5] = [
-    Mode::Guarded,
-    Mode::On,
-    Mode::Off,
-    Mode::LastStartFailed,
-    Mode::FailedBefore,
-];
+const MODES: [Mode; 5] = [Mode::Guarded, Mode::On, Mode::Off, Mode::LastStartFailed, Mode::FailedBefore];
 
 /// File on the start partition (UEFI path) and the same file for the kernel's FAT driver.
 const FILE_PATH: &str = "\\ultar\\disk-irq";
@@ -156,15 +150,10 @@ fn plan(boot: Option<bool>, found: Word) -> (Mode, Word) {
 /// The driver and setting a load option word names (`ultar.nvme_irq=off`).
 fn option_of(word: &[u16]) -> Option<(Disk, bool)> {
     DISKS.into_iter().find_map(|d| {
-        [("=on", true), ("=off", false)]
-            .into_iter()
-            .find_map(|(tail, on)| {
-                let text = ["ultar.", d.key(), "_irq", tail];
-                text.iter()
-                    .flat_map(|s| s.encode_utf16())
-                    .eq(word.iter().copied())
-                    .then_some((d, on))
-            })
+        [("=on", true), ("=off", false)].into_iter().find_map(|(tail, on)| {
+            let text = ["ultar.", d.key(), "_irq", tail];
+            text.iter().flat_map(|s| s.encode_utf16()).eq(word.iter().copied()).then_some((d, on))
+        })
     })
 }
 
@@ -179,10 +168,7 @@ pub fn take_boot_option(options: &mut [u16], n: usize) -> usize {
     let space = u16::from(b' ');
     let (mut read, mut write) = (0, 0);
     while read < end {
-        let stop = units[read..end]
-            .iter()
-            .position(|u| *u == space)
-            .map_or(end, |k| read + k);
+        let stop = units[read..end].iter().position(|u| *u == space).map_or(end, |k| read + k);
         let word = read..stop;
         read = stop + 1;
         if word.is_empty() {
@@ -231,18 +217,10 @@ pub unsafe fn firmware_phase(image: Handle, st: *mut SystemTable) {
     // also a file of another length is written anew: the kernel can only overwrite it in place
     let stale = found != Some(words) || read != Some(FILE_LEN);
     // SAFETY: firmware phase (caller), the content lives for the call.
-    let written =
-        stale && unsafe { crate::efi::datei_schreiben(image, st, FILE_PATH, &render(words)) };
-    let on_disk = if written {
-        words
-    } else {
-        found.unwrap_or([Word::Auto; 2])
-    };
+    let written = stale && unsafe { crate::efi::datei_schreiben(image, st, FILE_PATH, &render(words)) };
+    let on_disk = if written { words } else { found.unwrap_or([Word::Auto; 2]) };
     for d in DISKS {
-        let i = WORDS
-            .iter()
-            .position(|w| *w == on_disk[d as usize])
-            .unwrap_or(0);
+        let i = WORDS.iter().position(|w| *w == on_disk[d as usize]).unwrap_or(0);
         WORD[d as usize].store(i as u8, Ordering::Relaxed);
     }
     ARMED.store(guarded && written, Ordering::Relaxed);
@@ -275,9 +253,7 @@ pub fn confirm_start() {
             crate::kprintln!("[disk-irq] start guard: start confirmed");
         } else {
             // the guard word stays: the next start polls until a person sets `auto` again
-            crate::kprintln!(
-                "[disk-irq] start guard: {FAT_PATH} could not be written, the next start polls"
-            );
+            crate::kprintln!("[disk-irq] start guard: {FAT_PATH} could not be written, the next start polls");
         }
     }
     crate::kprint!("{}", report());
@@ -293,11 +269,7 @@ pub fn report() -> String {
             (_, Err(why)) => why,
         };
         let s = d.stats();
-        let waits = if s.halting {
-            "waits halt"
-        } else {
-            "waits poll"
-        };
+        let waits = if s.halting { "waits halt" } else { "waits poll" };
         out += &format!(
             "[disk-irq] {}: {how}; {} interrupt(s), {} completion(s) without one, {waits}\n",
             d.key(),
@@ -310,35 +282,19 @@ pub fn report() -> String {
 
 /// Sets `key=word` (`nvme=off`, `ahci=auto`, ...) for the next start.
 fn choose(setting: &str) -> Result<(), &'static str> {
-    let (key, word) = setting
-        .split_once('=')
-        .ok_or("nvme=auto|on|off or ahci=auto|on|off")?;
-    let d = DISKS
-        .into_iter()
-        .find(|d| d.key() == key)
-        .ok_or("drivers: nvme, ahci")?;
-    let word = [Word::Auto, Word::On, Word::Off]
-        .into_iter()
-        .find(|w| w.name() == word)
-        .ok_or("words: auto, on, off")?;
-    let mut words = parse(
-        &crate::fs::fat_read_any(FAT_PATH)
-            .ok_or("the start partition has no ultar/disk-irq (it is created at the next start)")?,
-    );
+    let (key, word) = setting.split_once('=').ok_or("nvme=auto|on|off or ahci=auto|on|off")?;
+    let d = DISKS.into_iter().find(|d| d.key() == key).ok_or("drivers: nvme, ahci")?;
+    let word = [Word::Auto, Word::On, Word::Off].into_iter().find(|w| w.name() == word).ok_or("words: auto, on, off")?;
+    let mut words = parse(&crate::fs::fat_read_any(FAT_PATH).ok_or("the start partition has no ultar/disk-irq (it is created at the next start)")?);
     words[d as usize] = word;
-    crate::fs::fat_overwrite(FAT_PATH, &render(words))
-        .map(drop)
-        .ok_or("ultar/disk-irq could not be written")
+    crate::fs::fat_overwrite(FAT_PATH, &render(words)).map(drop).ok_or("ultar/disk-irq could not be written")
 }
 
 /// Console: `platten irq` reports, `platten irq nvme=off` chooses for the next start.
 pub fn command(setting: Option<&str>) {
     match setting.map(choose) {
         None => crate::kprint!("{}", report()),
-        Some(Ok(())) => crate::kprintln!(
-            "[disk-irq] from the next start: {}",
-            setting.unwrap_or_default()
-        ),
+        Some(Ok(())) => crate::kprintln!("[disk-irq] from the next start: {}", setting.unwrap_or_default()),
         Some(Err(e)) => crate::kprintln!("[disk-irq] {e}"),
     }
 }

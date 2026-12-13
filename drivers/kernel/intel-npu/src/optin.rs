@@ -213,10 +213,7 @@ mod tests {
             run("ultar.slot=b  ultar.intel_npu=maybe"),
             ("ultar.slot=b ultar.intel_npu=maybe".into(), None)
         );
-        assert_eq!(
-            run("ultar.intel_npu=on ultar.intel_npu=off x"),
-            ("x".into(), Some(false))
-        );
+        assert_eq!(run("ultar.intel_npu=on ultar.intel_npu=off x"), ("x".into(), Some(false)));
         assert_eq!(run(""), (String::new(), None));
     }
 
@@ -236,36 +233,15 @@ mod tests {
     #[test]
     fn plans() {
         let p = |b, f| plan(b, f);
-        assert_eq!(
-            p(None, None),
-            Plan {
-                mode: Mode::Guarded,
-                write: Some(Word::Auto)
-            }
-        );
-        assert_eq!(
-            p(None, Some(Word::Auto)),
-            Plan {
-                mode: Mode::Guarded,
-                write: None
-            }
-        );
+        assert_eq!(p(None, None), Plan { mode: Mode::Guarded, write: Some(Word::Auto) });
+        assert_eq!(p(None, Some(Word::Auto)), Plan { mode: Mode::Guarded, write: None });
         assert_eq!(
             p(None, Some(Word::Trying)),
-            Plan {
-                mode: Mode::ReadOnly(Why::LastUseFailed),
-                write: Some(Word::Failed)
-            }
+            Plan { mode: Mode::ReadOnly(Why::LastUseFailed), write: Some(Word::Failed) }
         );
-        assert_eq!(
-            p(None, Some(Word::Failed)).mode,
-            Mode::ReadOnly(Why::FailedBefore)
-        );
+        assert_eq!(p(None, Some(Word::Failed)).mode, Mode::ReadOnly(Why::FailedBefore));
         assert_eq!(p(Some(true), Some(Word::Failed)).mode, Mode::Drive);
-        assert_eq!(
-            p(Some(false), Some(Word::On)).mode,
-            Mode::ReadOnly(Why::Off)
-        );
+        assert_eq!(p(Some(false), Some(Word::On)).mode, Mode::ReadOnly(Why::Off));
         assert_eq!(p(None, Some(Word::On)).mode, Mode::Drive);
     }
 
@@ -274,9 +250,6 @@ mod tests {
         assert!(allowed(0x7d1d, Mode::Guarded, false).is_ok());
         assert_eq!(allowed(0xad1d, Mode::Guarded, false), Err(Why::NoGuard));
         assert!(allowed(0xad1d, Mode::Guarded, true).is_ok());
-        assert_eq!(
-            allowed(0x7d1d, Mode::ReadOnly(Why::Off), true),
-            Err(Why::Off)
-        );
+        assert_eq!(allowed(0x7d1d, Mode::ReadOnly(Why::Off), true), Err(Why::Off));
     }
 }

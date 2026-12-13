@@ -191,9 +191,7 @@ fn pulled(dev: &mut Device) {
     match super::sleep::sleep(dev, 1) {
         Ok(()) => {
             PULLED.store(true, Ordering::Relaxed);
-            crate::kprintln!(
-                "[intel-display] second monitor on port {port} pulled; /dev/fb1 stays"
-            );
+            crate::kprintln!("[intel-display] second monitor on port {port} pulled; /dev/fb1 stays");
         }
         Err(e) => {
             crate::kprintln!("[intel-display] second monitor on port {port} pulled ({e})");
@@ -215,9 +213,7 @@ fn replugged(dev: &mut Device) {
     PULLED.store(false, Ordering::Relaxed);
     match super::sleep::wake(dev, 1) {
         Ok(()) => crate::kprintln!("[intel-display] second monitor on port {port} back"),
-        Err(e) => {
-            crate::kprintln!("[intel-display] second monitor on port {port} not lit again: {e}")
-        }
+        Err(e) => crate::kprintln!("[intel-display] second monitor on port {port} not lit again: {e}"),
     }
 }
 

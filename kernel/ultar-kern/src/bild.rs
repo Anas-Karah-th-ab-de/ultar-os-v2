@@ -78,21 +78,13 @@ fn glyphe<R>(c: char, px: u16, fett: bool, f: impl FnOnce(Option<&Bild>) -> R) -
     let Some(s) = g.as_mut() else { return f(None) };
     if !s.cache.contains_key(&(c, px, fett)) {
         let lat = if fett { &s.fett } else { &s.lat };
-        let font = if ist_ar(c) && s.ar.glyph_id(c).0 != 0 {
-            &s.ar
-        } else {
-            lat
-        };
+        let font = if ist_ar(c) && s.ar.glyph_id(c).0 != 0 { &s.ar } else { lat };
         let gid = font.glyph_id(c);
         let bild = if gid.0 == 0 && c != ' ' {
             None
         } else {
             let lat_sc = PxScale::from(px as f32);
-            let sc = if core::ptr::eq(font, &s.ar) {
-                PxScale::from(px as f32 * 1.22)
-            } else {
-                lat_sc
-            };
+            let sc = if core::ptr::eq(font, &s.ar) { PxScale::from(px as f32 * 1.22) } else { lat_sc };
             // gemeinsame Grundlinie: Aufstieg der lateinischen Schrift
             let asc = lat.as_scaled(lat_sc).ascent();
             let adv = font.as_scaled(sc).h_advance(gid);
@@ -100,10 +92,7 @@ fn glyphe<R>(c: char, px: u16, fett: bool, f: impl FnOnce(Option<&Bild>) -> R) -
             match font.outline_glyph(glyph) {
                 Some(o) => {
                     let b = o.px_bounds();
-                    let (w, h) = (
-                        (b.max.x - b.min.x) as i32 + 1,
-                        (b.max.y - b.min.y) as i32 + 1,
-                    );
+                    let (w, h) = ((b.max.x - b.min.x) as i32 + 1, (b.max.y - b.min.y) as i32 + 1);
                     let mut cov = vec![0u8; (w * h) as usize];
                     o.draw(|x, y, v| {
                         let i = (y as i32 * w + x as i32) as usize;
@@ -111,23 +100,9 @@ fn glyphe<R>(c: char, px: u16, fett: bool, f: impl FnOnce(Option<&Bild>) -> R) -
                             cov[i] = (v.clamp(0.0, 1.0) * 255.0) as u8;
                         }
                     });
-                    Some(Bild {
-                        w,
-                        h,
-                        ox: b.min.x as i32,
-                        oy: b.min.y as i32,
-                        adv: (adv + 0.5) as i32,
-                        cov,
-                    })
+                    Some(Bild { w, h, ox: b.min.x as i32, oy: b.min.y as i32, adv: (adv + 0.5) as i32, cov })
                 }
-                None => Some(Bild {
-                    w: 0,
-                    h: 0,
-                    ox: 0,
-                    oy: 0,
-                    adv: (adv + 0.5) as i32,
-                    cov: Vec::new(),
-                }),
+                None => Some(Bild { w: 0, h: 0, ox: 0, oy: 0, adv: (adv + 0.5) as i32, cov: Vec::new() }),
             }
         };
         s.cache.insert((c, px, fett), bild);
@@ -152,11 +127,7 @@ pub(crate) struct Canvas {
 }
 
 fn sichtbar(s: &str, rtl: bool) -> Vec<char> {
-    if rtl {
-        crate::console::visual_line_rtl(s)
-    } else {
-        crate::console::visual_line(s)
-    }
+    if rtl { crate::console::visual_line_rtl(s) } else { crate::console::visual_line(s) }
 }
 
 impl Canvas {
@@ -165,9 +136,7 @@ impl Canvas {
     /// (nie vergrößert, nie gespiegelt), mit seiner Deckkraft über den Grund gemischt.
     /// Gibt die gezeichnete Höhe zurück (0: kein Logo).
     pub(crate) fn logo(&mut self, x: i32, y: i32, breite: i32) -> i32 {
-        let Ok(bild) = ultar_brand::logo::bitmap() else {
-            return 0;
-        };
+        let Ok(bild) = ultar_brand::logo::bitmap() else { return 0 };
         let (sw, sh) = (bild.width as i64, bild.height as i64);
         let dw = i64::from(breite.clamp(1, bild.width as i32));
         let dh = (dw * sh / sw).max(1);
@@ -176,27 +145,19 @@ impl Canvas {
             if py < 0 || py >= self.h as i64 {
                 continue;
             }
-            let (y0, y1) = (
-                ty * sh / dh,
-                ((ty + 1) * sh / dh).max(ty * sh / dh + 1).min(sh),
-            );
+            let (y0, y1) = (ty * sh / dh, ((ty + 1) * sh / dh).max(ty * sh / dh + 1).min(sh));
             for tx in 0..dw {
                 let px = x as i64 + tx;
                 if px < 0 || px >= self.w as i64 {
                     continue;
                 }
-                let (x0, x1) = (
-                    tx * sw / dw,
-                    ((tx + 1) * sw / dw).max(tx * sw / dw + 1).min(sw),
-                );
+                let (x0, x1) = (tx * sw / dw, ((tx + 1) * sw / dw).max(tx * sw / dw + 1).min(sw));
                 // Summen, mit der Deckkraft gewichtet (kein dunkler Saum an den Kanten)
                 let (mut r, mut g, mut b, mut a, mut n) = (0u64, 0u64, 0u64, 0u64, 0u64);
                 for sy in y0..y1 {
                     for sx in x0..x1 {
                         let i = ((sy * sw + sx) * 4) as usize;
-                        let Some(p) = bild.rgba.get(i..i + 4) else {
-                            continue;
-                        };
+                        let Some(p) = bild.rgba.get(i..i + 4) else { continue };
                         let al = u64::from(p[3]);
                         r += u64::from(p[0]) * al;
                         g += u64::from(p[1]) * al;
@@ -219,10 +180,7 @@ impl Canvas {
 
     pub(crate) fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: u32) {
         let (x0, y0) = (x.max(0) as usize, y.max(0) as usize);
-        let (x1, y1) = (
-            ((x + w).max(0) as usize).min(self.w),
-            ((y + h).max(0) as usize).min(self.h),
-        );
+        let (x1, y1) = (((x + w).max(0) as usize).min(self.w), ((y + h).max(0) as usize).min(self.h));
         for yy in y0..y1 {
             self.px[yy * self.w + x0..yy * self.w + x1.max(x0)].fill(c);
         }
@@ -230,47 +188,18 @@ impl Canvas {
     /// Rechteck mit runden Ecken
     pub(crate) fn rrect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32) {
         for yy in 0..h {
-            let dy = if yy < r {
-                r - yy
-            } else if yy >= h - r {
-                yy - (h - r - 1)
-            } else {
-                0
-            };
-            let inset = if dy > 0 {
-                r - isqrt(r * r - dy * dy)
-            } else {
-                0
-            };
+            let dy = if yy < r { r - yy } else if yy >= h - r { yy - (h - r - 1) } else { 0 };
+            let inset = if dy > 0 { r - isqrt(r * r - dy * dy) } else { 0 };
             self.rect(x + inset, y + yy, w - 2 * inset, 1, c);
         }
     }
     /// gerahmtes Feld: Rahmen in `b`, Fläche in `c`
-    pub(crate) fn frame(
-        &mut self,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        r: i32,
-        b: u32,
-        c: u32,
-        dicke: i32,
-    ) {
+    pub(crate) fn frame(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, b: u32, c: u32, dicke: i32) {
         self.rrect(x, y, w, h, r, b);
-        self.rrect(
-            x + dicke,
-            y + dicke,
-            w - 2 * dicke,
-            h - 2 * dicke,
-            (r - dicke).max(0),
-            c,
-        );
+        self.rrect(x + dicke, y + dicke, w - 2 * dicke, h - 2 * dicke, (r - dicke).max(0), c);
     }
     fn glyph(&mut self, x: i32, y: i32, c: char, s: i32, col: u32) {
-        let Some(g) = crate::console::glyph(c) else {
-            return;
-        };
+        let Some(g) = crate::console::glyph(c) else { return };
         for (gy, &bits) in g.iter().enumerate() {
             for gx in 0..8 {
                 if bits & (0x80 >> gx) != 0 {
@@ -325,10 +254,7 @@ impl Canvas {
     pub(crate) fn text_w(s: &str, scale: i32) -> i32 {
         let px = px_groesse(scale);
         let fett = scale >= 3;
-        crate::console::visual_line(s)
-            .iter()
-            .map(|&c| glyphe(c, px, fett, |b| b.map(|b| b.adv).unwrap_or(8 * scale)))
-            .sum()
+        crate::console::visual_line(s).iter().map(|&c| glyphe(c, px, fett, |b| b.map(|b| b.adv).unwrap_or(8 * scale))).sum()
     }
     pub(crate) fn text_c(&mut self, cx: i32, y: i32, s: &str, scale: i32, col: u32) {
         let w = Self::text_w(s, scale);
@@ -369,11 +295,7 @@ fn isqrt(v: i32) -> i32 {
 }
 
 fn farbe(fb: &Framebuffer, v: u32) -> u32 {
-    if fb.bgr {
-        v
-    } else {
-        ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff)
-    }
+    if fb.bgr { v } else { ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff) }
 }
 
 /// Ausschnitt der Leinwand auf den Bildschirm (z. B. unter dem alten Mauszeiger)
@@ -386,56 +308,27 @@ pub(crate) fn blit_rect(fb: &Framebuffer, cv: &Canvas, x: i32, y: i32, w: i32, h
         for xx in x0..x1 {
             // SAFETY: `fb` is the firmware's 32-bit framebuffer (GOP, stride × height pixels), identity mapped
             // by `paging::init`; yy < fb.height and xx < fb.width <= fb.stride keep the pixel inside it.
-            unsafe {
-                core::ptr::write_volatile(
-                    base.add(yy * fb.stride as usize + xx),
-                    farbe(fb, cv.px[yy * cv.w + xx]),
-                )
-            };
+            unsafe { core::ptr::write_volatile(base.add(yy * fb.stride as usize + xx), farbe(fb, cv.px[yy * cv.w + xx])) };
         }
     }
 }
 
 /// Mauszeiger direkt auf den Bildschirm (die Leinwand bleibt ohne Zeiger)
 const ZEIGER: [u16; 19] = [
-    0b1000000000000000,
-    0b1100000000000000,
-    0b1110000000000000,
-    0b1111000000000000,
-    0b1111100000000000,
-    0b1111110000000000,
-    0b1111111000000000,
-    0b1111111100000000,
-    0b1111111110000000,
-    0b1111111111000000,
-    0b1111111111100000,
-    0b1111111000000000,
-    0b1110111000000000,
-    0b1100011100000000,
-    0b1000011100000000,
-    0b0000001110000000,
-    0b0000001110000000,
-    0b0000000111000000,
-    0b0000000000000000,
+    0b1000000000000000, 0b1100000000000000, 0b1110000000000000, 0b1111000000000000, 0b1111100000000000,
+    0b1111110000000000, 0b1111111000000000, 0b1111111100000000, 0b1111111110000000, 0b1111111111000000,
+    0b1111111111100000, 0b1111111000000000, 0b1110111000000000, 0b1100011100000000, 0b1000011100000000,
+    0b0000001110000000, 0b0000001110000000, 0b0000000111000000, 0b0000000000000000,
 ];
 
 pub(crate) fn zeiger_malen(fb: &Framebuffer, x: i32, y: i32) {
     let base = fb.base as *mut u32;
     let (w, h) = (fb.width as i32, fb.height as i32);
-    let gesetzt = |zx: i32, zy: i32| {
-        zy >= 0
-            && (zy as usize) < ZEIGER.len()
-            && (0..16).contains(&zx)
-            && ZEIGER[zy as usize] & (0x8000 >> zx) != 0
-    };
+    let gesetzt = |zx: i32, zy: i32| zy >= 0 && (zy as usize) < ZEIGER.len() && (0..16).contains(&zx) && ZEIGER[zy as usize] & (0x8000 >> zx) != 0;
     for zy in -1..20 {
         for zx in -1..17 {
             let innen = gesetzt(zx, zy);
-            let rand = !innen
-                && (gesetzt(zx - 1, zy)
-                    || gesetzt(zx + 1, zy)
-                    || gesetzt(zx, zy - 1)
-                    || gesetzt(zx, zy + 1));
+            let rand = !innen && (gesetzt(zx - 1, zy) || gesetzt(zx + 1, zy) || gesetzt(zx, zy - 1) || gesetzt(zx, zy + 1));
             if !(innen || rand) {
                 continue;
             }
@@ -446,12 +339,7 @@ pub(crate) fn zeiger_malen(fb: &Framebuffer, x: i32, y: i32) {
             let c = if innen { 0xFFFFFF } else { 0x000000 };
             // SAFETY: the firmware's framebuffer, identity mapped (`paging::init`); 0 <= px < width <= stride
             // and 0 <= py < height were checked just above, so the pixel lies inside it.
-            unsafe {
-                core::ptr::write_volatile(
-                    base.add(py as usize * fb.stride as usize + px as usize),
-                    farbe(fb, c),
-                )
-            };
+            unsafe { core::ptr::write_volatile(base.add(py as usize * fb.stride as usize + px as usize), farbe(fb, c)) };
         }
     }
 }
@@ -469,10 +357,7 @@ pub(crate) fn blit(fb: &Framebuffer, cv: &Canvas) {
                 core::ptr::copy_nonoverlapping(row.as_ptr(), dst, cv.w.min(fb.width as usize));
             } else {
                 for (x, &v) in row.iter().enumerate().take(fb.width as usize) {
-                    core::ptr::write_volatile(
-                        dst.add(x),
-                        ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff),
-                    );
+                    core::ptr::write_volatile(dst.add(x), ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff));
                 }
             }
         }

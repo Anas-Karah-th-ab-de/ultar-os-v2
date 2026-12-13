@@ -101,57 +101,26 @@ static PTYS: Mutex<BTreeMap<u32, Weak<Pty>>> = Mutex::new(BTreeMap::new());
 pub fn open_master(uid: u32) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
     let mut table = PTYS.lock();
     table.retain(|_, w| w.strong_count() > 0);
-    let num = (0..MAX_PTYS)
-        .find(|n| !table.contains_key(n))
-        .ok_or(-ENOSPC)?;
-    let (inp, out) = (
-        Pipe::with_capacity(PIPE_DEFAULT),
-        Pipe::with_capacity(PIPE_DEFAULT),
-    );
+    let num = (0..MAX_PTYS).find(|n| !table.contains_key(n)).ok_or(-ENOSPC)?;
+    let (inp, out) = (Pipe::with_capacity(PIPE_DEFAULT), Pipe::with_capacity(PIPE_DEFAULT));
     for p in [&inp, &out] {
         p.readers.store(1, Ordering::SeqCst);
         p.writers.store(1, Ordering::SeqCst);
     }
-    let state = State {
-        termios: default_termios(),
-        winsize: [0; 8],
-        locked: true,
-        slave_seen: false,
-        pgrp: 0,
-        sid: 0,
-        line: Vec::new(),
-    };
-    let pty = Arc::new(Pty {
-        num,
-        owner: uid,
-        inp: inp.clone(),
-        out: out.clone(),
-        state: Mutex::new(state),
-    });
+    let state = State { termios: default_termios(), winsize: [0; 8], locked: true, slave_seen: false, pgrp: 0, sid: 0, line: Vec::new() };
+    let pty = Arc::new(Pty { num, owner: uid, inp: inp.clone(), out: out.clone(), state: Mutex::new(state) });
     table.insert(num, Arc::downgrade(&pty));
     Ok((out, inp, Arc::new(End { pty, master: true })))
 }
 
 /// `open("/dev/pts/<n>")` (or `TIOCGPTPEER`): the slave end of terminal `n` – unlocked, and only for the
 /// user that opened the master (or `admin`).
-pub fn open_slave(
-    num: u32,
-    uid: u32,
-    admin: bool,
-) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
-    let pty = PTYS
-        .lock()
-        .get(&num)
-        .and_then(Weak::upgrade)
-        .ok_or(-ENOENT)?;
+pub fn open_slave(num: u32, uid: u32, admin: bool) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
+    let pty = PTYS.lock().get(&num).and_then(Weak::upgrade).ok_or(-ENOENT)?;
     open_slave_of(&pty, uid, admin)
 }
 
-fn open_slave_of(
-    pty: &Arc<Pty>,
-    uid: u32,
-    admin: bool,
-) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
+fn open_slave_of(pty: &Arc<Pty>, uid: u32, admin: bool) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
     if pty.owner != uid && !admin {
         return Err(-EACCES);
     }
@@ -168,31 +137,17 @@ fn open_slave_of(
         pty.out.writers.fetch_add(1, Ordering::SeqCst);
     }
     st.slave_seen = true;
-    Ok((
-        pty.inp.clone(),
-        pty.out.clone(),
-        Arc::new(End {
-            pty: pty.clone(),
-            master: false,
-        }),
-    ))
+    Ok((pty.inp.clone(), pty.out.clone(), Arc::new(End { pty: pty.clone(), master: false })))
 }
 
 /// Numbers of all live terminals (the directory `/dev/pts`; opening one checks its owner).
 pub fn all() -> Vec<u32> {
-    PTYS.lock()
-        .values()
-        .filter_map(Weak::upgrade)
-        .map(|p| p.num)
-        .collect()
+    PTYS.lock().values().filter_map(Weak::upgrade).map(|p| p.num).collect()
 }
 
 /// The user owning live terminal `num` (the one who opened its master): `/dev/pts/N` belongs to them.
 pub fn owner(num: u32) -> Option<u32> {
-    PTYS.lock()
-        .get(&num)
-        .and_then(Weak::upgrade)
-        .map(|p| p.owner)
+    PTYS.lock().get(&num).and_then(Weak::upgrade).map(|p| p.owner)
 }
 
 /// What a write to one end becomes: the bytes for the other end, an echo back to the writer (master
@@ -207,11 +162,7 @@ pub struct Cooked {
 pub fn cook(end: &End, bytes: &[u8]) -> Cooked {
     let mut st = end.pty.state.lock();
     if !end.master {
-        return Cooked {
-            data: output(&st, bytes),
-            echo: Vec::new(),
-            signal: None,
-        };
+        return Cooked { data: output(&st, bytes), echo: Vec::new(), signal: None };
     }
     input(&mut st, bytes)
 }
@@ -235,22 +186,11 @@ fn output(st: &State, bytes: &[u8]) -> Vec<u8> {
 /// Input processing (master → slave): ICRNL, ISIG, ICANON with erase/kill, ECHO.
 fn input(st: &mut State, bytes: &[u8]) -> Cooked {
     let (i, l) = (st.flag(0), st.flag(12));
-    let mut c = Cooked {
-        data: Vec::new(),
-        echo: Vec::new(),
-        signal: None,
-    };
+    let mut c = Cooked { data: Vec::new(), echo: Vec::new(), signal: None };
     for &raw in bytes {
-        let b = if raw == b'\r' && i & ICRNL != 0 {
-            b'\n'
-        } else {
-            raw
-        };
+        let b = if raw == b'\r' && i & ICRNL != 0 { b'\n' } else { raw };
         if l & ISIG != 0 {
-            let sig = [(VINTR, 2u64), (VQUIT, 3), (VSUSP, 20)]
-                .into_iter()
-                .find(|(k, _)| b != 0 && b == st.cc(*k))
-                .map(|(_, s)| s);
+            let sig = [(VINTR, 2u64), (VQUIT, 3), (VSUSP, 20)].into_iter().find(|(k, _)| b != 0 && b == st.cc(*k)).map(|(_, s)| s);
             if let Some(s) = sig {
                 st.line.clear();
                 c.signal = Some((st.pgrp, s));
@@ -279,8 +219,7 @@ fn canonical(st: &mut State, b: u8, echo: bool, c: &mut Cooked) {
         }
     } else if b == st.cc(VKILL) {
         if echo {
-            c.echo
-                .extend(core::iter::repeat_n(b"\x08 \x08", st.line.len()).flatten());
+            c.echo.extend(core::iter::repeat_n(b"\x08 \x08", st.line.len()).flatten());
         }
         st.line.clear();
     } else if b == st.cc(VEOF) {
@@ -311,18 +250,9 @@ pub enum Answer {
     Resized(u64),
 }
 
-pub fn ioctl(
-    end: &End,
-    req: u64,
-    arg_in: Option<&[u8]>,
-    caller_pgid: u64,
-    pending: usize,
-) -> Answer {
+pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, caller_pgid: u64, pending: usize) -> Answer {
     let mut st = end.pty.state.lock();
-    let word = |b: Option<&[u8]>| {
-        b.and_then(|b| b.get(0..4))
-            .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
-    };
+    let word = |b: Option<&[u8]>| b.and_then(|b| b.get(0..4)).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
     match req {
         0x5401 | 0x802c_542a => {
             let mut b = st.termios.to_vec();
@@ -366,20 +296,12 @@ pub fn ioctl(
             Answer::Val(0)
         }
         0x5422 => Answer::Val(0),
-        0x540F => Answer::Bytes(
-            (if st.pgrp != 0 { st.pgrp } else { caller_pgid } as u32)
-                .to_le_bytes()
-                .to_vec(),
-        ),
+        0x540F => Answer::Bytes((if st.pgrp != 0 { st.pgrp } else { caller_pgid } as u32).to_le_bytes().to_vec()),
         0x5410 => {
             st.pgrp = word(arg_in).unwrap_or(0) as u64;
             Answer::Val(0)
         }
-        0x5429 => Answer::Bytes(
-            (if st.sid != 0 { st.sid } else { caller_pgid } as u32)
-                .to_le_bytes()
-                .to_vec(),
-        ),
+        0x5429 => Answer::Bytes((if st.sid != 0 { st.sid } else { caller_pgid } as u32).to_le_bytes().to_vec()),
         0x541B => Answer::Bytes((pending as u32).to_le_bytes().to_vec()),
         // TCSBRK, TCXONC, TCFLSH
         0x5409..=0x540B => Answer::Val(0),

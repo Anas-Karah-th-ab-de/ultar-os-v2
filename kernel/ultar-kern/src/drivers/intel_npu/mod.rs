@@ -79,11 +79,7 @@ impl Driver for Drv {
             Ok(v) => format!("MSI vector {v:#x}"),
             Err(e) => format!("no interrupt ({e}), completions are polled"),
         };
-        kprintln!(
-            "[intel-npu] {}: {facts} ({}); {int}",
-            model.name,
-            guard::text()
-        );
+        kprintln!("[intel-npu] {}: {facts} ({}); {int}", model.name, guard::text());
         let silicon = Silicon {
             bus: d.bus as u32,
             revision: d.r32(0x08) & 0xff,
@@ -107,22 +103,10 @@ pub fn text() -> Option<String> {
     let npu = g.as_mut()?;
     let running = match &npu.dev {
         Some(d) if !d.powered() => format!("powered down, {} job context(s) kept", d.contexts()),
-        Some(d) => format!(
-            "firmware running ({})",
-            d.firmware_version().split('*').next().unwrap_or("")
-        ),
+        Some(d) => format!("firmware running ({})", d.firmware_version().split('*').next().unwrap_or("")),
         None => String::from("powered down until used"),
     };
     let facts = state::read(&mut npu.mmio).map_or_else(|e| format!("{e}"), |f| format!("{f}"));
-    let err = npu
-        .last_error
-        .as_deref()
-        .map(|e| format!("; last start failed: {e}"))
-        .unwrap_or_default();
-    Some(format!(
-        "{}: {facts}; {running}; {} interrupt(s); mode {}{err}",
-        npu.model.name,
-        irq::count(),
-        guard::text()
-    ))
+    let err = npu.last_error.as_deref().map(|e| format!("; last start failed: {e}")).unwrap_or_default();
+    Some(format!("{}: {facts}; {running}; {} interrupt(s); mode {}{err}", npu.model.name, irq::count(), guard::text()))
 }

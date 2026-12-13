@@ -117,14 +117,7 @@ impl PageTable {
     }
 
     /// Maps `pages` pages from `va` to the contiguous physical run at `pa`.
-    pub fn map_run(
-        &mut self,
-        mem: &mut impl Mem,
-        va: u64,
-        pa: u64,
-        pages: u64,
-        flags: u64,
-    ) -> Result<()> {
+    pub fn map_run(&mut self, mem: &mut impl Mem, va: u64, pa: u64, pages: u64, flags: u64) -> Result<()> {
         for i in 0..pages {
             self.map(mem, va + i * PAGE, pa + i * PAGE, flags)?;
         }
@@ -242,26 +235,14 @@ impl Mmu {
 
     fn write_cr0(hw: &mut impl Hw, v: u32) -> Result<()> {
         hw.write(MMU_CR0, v);
-        hw.poll(
-            "MMU CR0 acknowledge",
-            MMU_CR0ACK,
-            u32::MAX,
-            v,
-            REG_TIMEOUT_US,
-        )
-        .map(|_| ())
+        hw.poll("MMU CR0 acknowledge", MMU_CR0ACK, u32::MAX, v, REG_TIMEOUT_US)
+            .map(|_| ())
     }
 
     fn write_irq_ctrl(hw: &mut impl Hw, v: u32) -> Result<()> {
         hw.write(MMU_IRQ_CTRL, v);
-        hw.poll(
-            "MMU interrupt acknowledge",
-            MMU_IRQ_CTRLACK,
-            u32::MAX,
-            v,
-            REG_TIMEOUT_US,
-        )
-        .map(|_| ())
+        hw.poll("MMU interrupt acknowledge", MMU_IRQ_CTRLACK, u32::MAX, v, REG_TIMEOUT_US)
+            .map(|_| ())
     }
 
     fn queue_base(phys: u64) -> u64 {
@@ -281,21 +262,11 @@ impl Mmu {
     fn sync(&mut self, hw: &mut impl Hw, mem: &mut impl Mem) -> Result<()> {
         self.command(mem, CMD_SYNC, 0);
         hw.write(MMU_CMDQ_PROD, self.prod);
-        let r = hw.poll(
-            "MMU command queue",
-            MMU_CMDQ_CONS,
-            MMU_CMDQ_CONS_VAL,
-            self.prod,
-            QUEUE_TIMEOUT_US,
-        );
+        let r = hw.poll("MMU command queue", MMU_CMDQ_CONS, MMU_CMDQ_CONS_VAL, self.prod, QUEUE_TIMEOUT_US);
         match r {
             Ok(_) => Ok(()),
             Err(Error::Timeout { last, .. }) if field(last, MMU_CMDQ_CONS_ERR) != 0 => {
-                Err(Error::Check {
-                    what: "MMU command error",
-                    reg: MMU_CMDQ_CONS,
-                    val: last,
-                })
+                Err(Error::Check { what: "MMU command error", reg: MMU_CMDQ_CONS, val: last })
             }
             Err(e) => Err(e),
         }
@@ -309,12 +280,7 @@ impl Mmu {
     }
 
     /// Invalidates the translations of one context (after its page table changed).
-    pub fn invalidate_context(
-        &mut self,
-        hw: &mut impl Hw,
-        mem: &mut impl Mem,
-        ssid: u32,
-    ) -> Result<()> {
+    pub fn invalidate_context(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, ssid: u32) -> Result<()> {
         self.command(mem, CMD_TLBI_NH_ASID | at(ssid as u64, 48), 0);
         self.sync(hw, mem)
     }
@@ -326,14 +292,8 @@ impl Mmu {
         (self.prod, self.evt_cons) = (0, 0);
         Self::write_cr0(hw, 0)?;
         // tables and queues: inner shareable, write-back
-        hw.write(
-            MMU_CR1,
-            (3 << 10) | (1 << 8) | (1 << 6) | (3 << 4) | (1 << 2) | 1,
-        );
-        hw.write64(
-            MMU_STRTAB_BASE,
-            (1 << 62) | (self.strtab & 0x000f_ffff_ffff_ffc0),
-        );
+        hw.write(MMU_CR1, (3 << 10) | (1 << 8) | (1 << 6) | (3 << 4) | (1 << 2) | 1);
+        hw.write64(MMU_STRTAB_BASE, (1 << 62) | (self.strtab & 0x000f_ffff_ffff_ffc0));
         hw.write(MMU_STRTAB_BASE_CFG, 2); // linear, 4 entries
         hw.write64(MMU_CMDQ_BASE, Self::queue_base(self.cmdq));
         hw.write(MMU_CMDQ_PROD, 0);

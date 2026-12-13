@@ -71,13 +71,7 @@ struct Core {
     sys: AtomicU64,
 }
 
-static CORES: [Core; crate::arch::MAXCPU] = [const {
-    Core {
-        start: AtomicU64::new(0),
-        entered: AtomicU64::new(0),
-        sys: AtomicU64::new(0),
-    }
-}; crate::arch::MAXCPU];
+static CORES: [Core; crate::arch::MAXCPU] = [const { Core { start: AtomicU64::new(0), entered: AtomicU64::new(0), sys: AtomicU64::new(0) } }; crate::arch::MAXCPU];
 
 fn core() -> &'static Core {
     &CORES[crate::percpu::id() % CORES.len()]
@@ -93,9 +87,7 @@ pub fn on() {
 
 /// Entry into the kernel from user code.
 pub fn enter() {
-    core()
-        .entered
-        .store(crate::arch::rdtsc(), Ordering::Relaxed);
+    core().entered.store(crate::arch::rdtsc(), Ordering::Relaxed);
 }
 
 /// Right before user code runs again.
@@ -103,8 +95,7 @@ pub fn leave() {
     let c = core();
     let t = c.entered.swap(0, Ordering::Relaxed);
     if t != 0 {
-        c.sys
-            .fetch_add(crate::arch::rdtsc().wrapping_sub(t), Ordering::Relaxed);
+        c.sys.fetch_add(crate::arch::rdtsc().wrapping_sub(t), Ordering::Relaxed);
     }
 }
 
@@ -112,10 +103,7 @@ pub fn leave() {
 pub fn off() -> (u64, u64) {
     leave();
     let c = core();
-    (
-        crate::arch::rdtsc().wrapping_sub(c.start.load(Ordering::Relaxed)),
-        c.sys.load(Ordering::Relaxed),
-    )
+    (crate::arch::rdtsc().wrapping_sub(c.start.load(Ordering::Relaxed)), c.sys.load(Ordering::Relaxed))
 }
 
 /// The running thread's ticks on this processor since it got it (for the CPU clocks).
@@ -124,10 +112,7 @@ pub fn off() -> (u64, u64) {
 /// otherwise show no processor time to others (`/proc/<pid>/stat`) until it stops.
 pub fn lap() -> (u64, u64) {
     let (c, now) = (core(), crate::arch::rdtsc());
-    (
-        now.wrapping_sub(c.start.swap(now, Ordering::Relaxed)),
-        c.sys.swap(0, Ordering::Relaxed),
-    )
+    (now.wrapping_sub(c.start.swap(now, Ordering::Relaxed)), c.sys.swap(0, Ordering::Relaxed))
 }
 
 pub fn so_far() -> u64 {

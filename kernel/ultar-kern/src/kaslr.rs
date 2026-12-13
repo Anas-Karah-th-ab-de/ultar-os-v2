@@ -32,10 +32,7 @@ static ZUSTAND: AtomicU8 = AtomicU8::new(0);
 
 const ALIGN: u64 = 2 << 20;
 /// Where the copy may go first: above the big window, around Wine's window, below 4 GiB.
-const FIRST: [(u64, u64); 2] = [
-    (crate::paging::BIG_END, crate::paging::WIN_LOW),
-    (crate::paging::WIN_END, 1 << 32),
-];
+const FIRST: [(u64, u64); 2] = [(crate::paging::BIG_END, crate::paging::WIN_LOW), (crate::paging::WIN_END, 1 << 32)];
 /// Only when nothing of [`FIRST`] is free (a machine under 4 GiB, where the big window stays closed).
 const THEN: [(u64, u64); 1] = [(crate::paging::BIG_LOW, crate::paging::BIG_END)];
 const TRIES: usize = 48;
@@ -48,8 +45,7 @@ extern "C" {
     static __ImageBase: u8;
 }
 
-type EfiMain =
-    extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
+type EfiMain = extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
 
 /// A random value from RDRAND (`None` without it or when it keeps failing).
 fn zufall() -> Option<u64> {
@@ -91,19 +87,13 @@ fn kopf(base: *const u8) -> Option<(u64, u32, u32)> {
         return None;
     }
     let size = u32_at(base, opt + 56) as u64;
-    let (rva, len) = (
-        u32_at(base, opt + 112 + 5 * 8),
-        u32_at(base, opt + 112 + 5 * 8 + 4),
-    );
-    (size > 0 && len >= 8 && (rva as u64).checked_add(len as u64)? <= size)
-        .then_some((size, rva, len))
+    let (rva, len) = (u32_at(base, opt + 112 + 5 * 8), u32_at(base, opt + 112 + 5 * 8 + 4));
+    (size > 0 && len >= 8 && (rva as u64).checked_add(len as u64)? <= size).then_some((size, rva, len))
 }
 
 /// The `r`-th of the 2-MiB slots in `bereiche` (wrapping) where an image of `size` bytes fits whole.
 fn platz(bereiche: &[(u64, u64)], size: u64, r: u64) -> Option<u64> {
-    let slots = |&(lo, hi): &(u64, u64)| {
-        (hi.saturating_sub(lo).saturating_sub(size) / ALIGN) + u64::from(hi >= lo + size)
-    };
+    let slots = |&(lo, hi): &(u64, u64)| (hi.saturating_sub(lo).saturating_sub(size) / ALIGN) + u64::from(hi >= lo + size);
     let total: u64 = bereiche.iter().map(slots).sum();
     let mut i = r.checked_rem(total)?;
     for b in bereiche {
@@ -122,14 +112,7 @@ fn platz(bereiche: &[(u64, u64)], size: u64, r: u64) -> Option<u64> {
 /// # Safety
 /// `neu` points to `size` writable bytes holding the copy; `alt` to the loaded image.
 // SAFETY: (contract) see `# Safety`; every write is checked to lie inside the `size` bytes at `neu`.
-unsafe fn relozieren(
-    alt: *const u8,
-    neu: *mut u8,
-    size: u64,
-    rva: u32,
-    len: u32,
-    delta: u64,
-) -> bool {
+unsafe fn relozieren(alt: *const u8, neu: *mut u8, size: u64, rva: u32, len: u32, delta: u64) -> bool {
     let mut at = rva as u64;
     let end = rva as u64 + len as u64;
     while at + 8 <= end {
@@ -148,10 +131,7 @@ unsafe fn relozieren(
                     // SAFETY: inside the copy (checked against its size); unaligned 64-bit slot.
                     unsafe {
                         let p = neu.add((page + off) as usize) as *mut u64;
-                        core::ptr::write_unaligned(
-                            p,
-                            core::ptr::read_unaligned(p).wrapping_add(delta),
-                        );
+                        core::ptr::write_unaligned(p, core::ptr::read_unaligned(p).wrapping_add(delta));
                     }
                 }
                 _ => return false,
@@ -169,23 +149,15 @@ unsafe fn relozieren(
 /// # Safety
 /// Firmware phase; `st` as the firmware passed it.
 // SAFETY: (contract) see `# Safety`; the boot service pointers are transmuted to their UEFI 2.10 signatures.
-unsafe fn reservieren(
-    st: *mut crate::efi::SystemTable,
-    alt: u64,
-    size: u64,
-    pages: usize,
-) -> Result<u64, u8> {
+unsafe fn reservieren(st: *mut crate::efi::SystemTable, alt: u64, size: u64, pages: usize) -> Result<u64, u8> {
     // SAFETY: the boot services table of a firmware-phase system table (caller).
     let bs = |i: usize| unsafe { (*(*st).boot).f[i] };
     // SAFETY: AllocatePages of the boot services table (UEFI 2.10 §7.2), its signature.
-    let alloc: extern "efiapi" fn(u32, u32, usize, *mut u64) -> usize =
-        unsafe { core::mem::transmute(bs(BS_ALLOCATE_PAGES)) };
+    let alloc: extern "efiapi" fn(u32, u32, usize, *mut u64) -> usize = unsafe { core::mem::transmute(bs(BS_ALLOCATE_PAGES)) };
     for bereiche in [&FIRST[..], &THEN[..]] {
         for _ in 0..TRIES {
             let r = zufall().ok_or(3u8)?;
-            let Some(mut a) = platz(bereiche, size, r) else {
-                break;
-            };
+            let Some(mut a) = platz(bereiche, size, r) else { break };
             if a != alt && alloc(ALLOCATE_ADDRESS, LOADER_CODE, pages, &mut a) == 0 {
                 return Ok(a);
             }
@@ -203,13 +175,11 @@ unsafe fn kopie_markieren(delta: u64, alt: u64, size: u64) {
     let in_kopie = |p: *const u8| (p as u64).wrapping_add(delta) as *mut u8;
     // SAFETY: see the contract above.
     unsafe {
-        (*(in_kopie(core::ptr::addr_of!(ULTAR_KASLR_VERLEGT) as *const u8) as *const AtomicU8))
-            .store(1, Relaxed);
+        (*(in_kopie(core::ptr::addr_of!(ULTAR_KASLR_VERLEGT) as *const u8) as *const AtomicU8)).store(1, Relaxed);
         let alt_bereich = in_kopie(core::ptr::addr_of!(ALT) as *const u8) as *const [AtomicU64; 2];
         (*alt_bereich)[0].store(alt, Relaxed);
         (*alt_bereich)[1].store(size, Relaxed);
-        (*(in_kopie(core::ptr::addr_of!(ZUSTAND) as *const u8) as *const AtomicU8))
-            .store(1, Relaxed);
+        (*(in_kopie(core::ptr::addr_of!(ZUSTAND) as *const u8) as *const AtomicU8)).store(1, Relaxed);
     }
 }
 
@@ -220,20 +190,14 @@ unsafe fn kopie_markieren(delta: u64, alt: u64, size: u64) {
 /// The first call of `efi_main`, in the firmware phase, before anything else of the kernel ran;
 /// `image`/`st` as the firmware passed them.
 // SAFETY: (contract) see `# Safety`; each step below names what it relies on.
-pub unsafe fn verlegen(
-    image: crate::efi::Handle,
-    st: *mut crate::efi::SystemTable,
-) -> Option<crate::efi::Status> {
+pub unsafe fn verlegen(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) -> Option<crate::efi::Status> {
     if ULTAR_KASLR_VERLEGT.load(Relaxed) != 0 {
         return None;
     }
     let mut buf = [0u8; 16];
     // SAFETY: firmware phase (caller), buffer valid for the call.
     if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, "\\ultar\\kaslr", &mut buf) } {
-        if buf[..n.min(buf.len())]
-            .trim_ascii()
-            .eq_ignore_ascii_case(b"aus")
-        {
+        if buf[..n.min(buf.len())].trim_ascii().eq_ignore_ascii_case(b"aus") {
             ZUSTAND.store(2, Relaxed);
             return None;
         }
@@ -259,8 +223,7 @@ pub unsafe fn verlegen(
     // SAFETY: the copy holds `size` bytes; relocations read from the loaded image.
     if !unsafe { relozieren(alt, ziel, size, rva, len, delta) } {
         // SAFETY: FreePages of the boot services table (UEFI 2.10 §7.2), its signature; the pages are ours.
-        let free: extern "efiapi" fn(u64, usize) -> usize =
-            unsafe { core::mem::transmute((*(*st).boot).f[BS_FREE_PAGES]) };
+        let free: extern "efiapi" fn(u64, usize) -> usize = unsafe { core::mem::transmute((*(*st).boot).f[BS_FREE_PAGES]) };
         free(neu, pages);
         ZUSTAND.store(5, Relaxed);
         return None;

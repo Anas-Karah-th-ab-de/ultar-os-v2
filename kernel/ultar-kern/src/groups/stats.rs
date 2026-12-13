@@ -17,11 +17,7 @@ pub struct Usage {
 pub fn usage(g: u16) -> Usage {
     let s = slot(g);
     let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
-    Usage {
-        mem: (l(&s.mem), l(&s.mem_peak)),
-        pids: (l(&s.pids), l(&s.pids_peak)),
-        events: [l(&s.events[0]), l(&s.events[1]), l(&s.events[2])],
-    }
+    Usage { mem: (l(&s.mem), l(&s.mem_peak)), pids: (l(&s.pids), l(&s.pids_peak)), events: [l(&s.events[0]), l(&s.events[1]), l(&s.events[2])] }
 }
 
 /// Memory as a process of group `g` may count on it (`/proc/meminfo` inside a cell): the tightest
@@ -29,10 +25,7 @@ pub fn usage(g: u16) -> Usage {
 pub fn view(g: u16, total: u64, free: u64) -> (u64, u64) {
     let mut out = (total, free);
     for x in chain(g) {
-        let (max, used) = (
-            slot(x).mem_max.load(Ordering::Relaxed),
-            slot(x).mem.load(Ordering::Relaxed),
-        );
+        let (max, used) = (slot(x).mem_max.load(Ordering::Relaxed), slot(x).mem.load(Ordering::Relaxed));
         if max != super::NO_LIMIT {
             out = (out.0.min(max), out.1.min(max.saturating_sub(used)));
         }
@@ -123,8 +116,5 @@ pub fn cpu_ran(g: u16, ran: u64, sys: u64) {
 pub fn cpu(g: u16) -> (u64, u64) {
     let s = slot(g);
     let all = crate::acct::ns(s.cpu[0].load(Ordering::Relaxed)) / 1000;
-    (
-        all,
-        (crate::acct::ns(s.cpu[1].load(Ordering::Relaxed)) / 1000).min(all),
-    )
+    (all, (crate::acct::ns(s.cpu[1].load(Ordering::Relaxed)) / 1000).min(all))
 }

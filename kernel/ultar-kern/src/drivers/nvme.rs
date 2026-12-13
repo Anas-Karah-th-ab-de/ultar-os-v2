@@ -95,10 +95,7 @@ fn bind_irq(d: &PciDev) -> bool {
     }
     match LINE.bind(d, on_interrupt) {
         Ok((v, kind)) => {
-            crate::kprintln!(
-                "[nvme] {} vector {v:#x} for the admin and the I/O completion queue",
-                kind.name()
-            );
+            crate::kprintln!("[nvme] {} vector {v:#x} for the admin and the I/O completion queue", kind.name());
             true
         }
         Err(e) => {
@@ -177,11 +174,7 @@ impl Q {
             // longer than to its next timer tick, and reads the queue itself after every wake-up
             // (a lost interrupt costs time, the time limit below still ends the wait); the
             // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
-            let done = if irq {
-                LINE.wait(end, there)
-            } else {
-                poll(end, there)
-            };
+            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
             if !done {
                 break;
             }
@@ -250,12 +243,7 @@ impl Driver for Drv {
         admin.run(&c)?;
         // SAFETY: `ident` is the 17th page of this controller's DMA buffer; Identify Controller
         // completed (`run` waited), bytes 4..24 (SN) and 24..64 (MN) lie inside it.
-        let (serial_raw, model_raw) = unsafe {
-            (
-                core::slice::from_raw_parts((ident + 4) as *const u8, 20),
-                core::slice::from_raw_parts((ident + 24) as *const u8, 40),
-            )
-        };
+        let (serial_raw, model_raw) = unsafe { (core::slice::from_raw_parts((ident + 4) as *const u8, 20), core::slice::from_raw_parts((ident + 24) as *const u8, 40)) };
         let model = alloc::string::ToString::to_string(String::from_utf8_lossy(model_raw).trim());
         let serial = alloc::string::ToString::to_string(String::from_utf8_lossy(serial_raw).trim());
         // Namensraum 1 (CNS 0): Größe und Blockgröße
@@ -301,26 +289,9 @@ impl Driver for Drv {
             slot.store(bar, Ordering::Relaxed);
         }
         let mut bl = BLOCK.lock();
-        let name = format!(
-            "nvme{}n1",
-            bl.iter().filter(|b| b.name().starts_with("nvme")).count()
-        );
-        crate::kprintln!(
-            "[nvme] {name}: {model}, {} MB, Block {lba_size} B",
-            nsze * lba_size as u64 / (1 << 20)
-        );
-        bl.push(Box::new(Nvme {
-            name,
-            admin,
-            io,
-            nsid: 1,
-            lba_size,
-            sectors: nsze,
-            data,
-            prp,
-            cid: 10,
-            serial,
-        }));
+        let name = format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count());
+        crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));
+        bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, cid: 10, serial }));
         Ok(())
     }
 }
@@ -343,13 +314,7 @@ impl BlockDev for Nvme {
         for (i, chunk) in buf.chunks_mut(64 * 1024).enumerate() {
             self.rw(0x02, lba + (i * per) as u64, chunk.len())?;
             // SAFETY: a chunk is at most 64 KiB = the first 16 pages of the DMA buffer `data`; done.
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    self.data as *const u8,
-                    chunk.as_mut_ptr(),
-                    chunk.len(),
-                )
-            };
+            unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         let _ = &self.admin;
         Ok(())
@@ -358,9 +323,7 @@ impl BlockDev for Nvme {
         let per = 64 * 1024 / self.lba_size;
         for (i, chunk) in buf.chunks(64 * 1024).enumerate() {
             // SAFETY: as in `read`; no command uses `data` between two `rw` calls.
-            unsafe {
-                core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len())
-            };
+            unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len()) };
             self.rw(0x01, lba + (i * per) as u64, chunk.len())?;
         }
         Ok(())

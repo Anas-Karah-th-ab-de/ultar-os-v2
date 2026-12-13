@@ -2,10 +2,10 @@
 //! (mice, absolute tablets such as QEMU's `usb-tablet`) is read in report protocol and its reports go
 //! to the device's own input node (`input.rs`).
 
+use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::hid::{self, Layout};
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
-use crate::iommu::dma_alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
@@ -40,24 +40,14 @@ pub(super) fn any(hc: usize) -> bool {
 }
 
 /// Set up interface `d` of the device in `slot` if it is a pointing device; `Ok(None)`: it is not.
-pub(super) fn attach(
-    hc: &mut Hc,
-    slot: u32,
-    ctx: (u64, u64, u32),
-    d: &Desc,
-) -> Result<Option<String>, String> {
-    let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3)
-    else {
-        return Ok(None);
-    };
+pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> Result<Option<String>, String> {
+    let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { return Ok(None) };
     let buf = dma_alloc(hc.dma, 1).ok_or("no memory")?;
     // GET_DESCRIPTOR (HID report descriptor) of the interface
     // a wireless receiver may not answer right after it was configured: ask up to three times
     let mut n = 0;
     for _ in 0..3 {
-        n = hc
-            .control(slot, 0x81, 6, 0x2200, d.iface as u16, 4096, buf)
-            .unwrap_or(0);
+        n = hc.control(slot, 0x81, 6, 0x2200, d.iface as u16, 4096, buf).unwrap_or(0);
         if n > 0 {
             break;
         }
@@ -70,28 +60,14 @@ pub(super) fn attach(
         return Ok(None);
     };
     let dci = (addr as u32 & 0xf) * 2 + 1;
-    config_ep(
-        hc,
-        slot,
-        ctx.0,
-        ctx.1,
-        ctx.2,
-        &[(dci, 7, mp as u32, interval)],
-    )?;
+    config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)])?;
     if d.sub == 1 {
         hc.control(slot, 0x21, 0x0B, 1, d.iface as u16, 0, 0); // SET_PROTOCOL: report
     }
     hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
     let abs = layout.x.abs;
     let len = u32::from(mp).clamp(1, REPORT);
-    PTRS.lock().push(Pointer {
-        hc: hc.index,
-        slot,
-        dci,
-        buf,
-        len,
-        layout,
-    });
+    PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, len, layout });
     for i in 0..AHEAD {
         request(hc, slot, dci, buf + i * u64::from(REPORT), len);
     }
@@ -100,9 +76,7 @@ pub(super) fn attach(
 
 /// Ask for a report (one packet of `len` bytes) into the part of the page at `buf`.
 fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64, len: u32) {
-    let Some(ring) = hc.ring(slot, dci) else {
-        return;
-    };
+    let Some(ring) = hc.ring(slot, dci) else { return };
     ring.push(buf, len, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     w32(hc.db + slot as u64 * 4, dci);
 }
@@ -111,70 +85,33 @@ fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64, len: u32) {
 /// device in `slot` is no pointing device.
 pub(super) fn ranges(hc: &Hc, slot: u32) -> Option<Option<[i32; 4]>> {
     let list = PTRS.lock();
-    let l = &list
-        .iter()
-        .find(|p| p.hc == hc.index && p.slot == slot)?
-        .layout;
+    let l = &list.iter().find(|p| p.hc == hc.index && p.slot == slot)?.layout;
     Some(l.x.abs.then_some([l.x.min, l.x.max, l.y.min, l.y.max]))
 }
 
 /// Pointer reports taken and transfers that ended in an error, since the last look (for the log).
-pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] =
-    [const { core::sync::atomic::AtomicU32::new(0) }; 2];
+pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
 
 /// A transfer of endpoint `(slot, dci)` completed (`code`, `left` bytes not transferred): if it is a
 /// pointer's report, hand it to its input node, ask for the next one and return true.
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
     let (buf, len) = {
         let list = PTRS.lock();
-        let Some(p) = list
-            .iter()
-            .find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci)
-        else {
-            return false;
-        };
-        REPORTS[usize::from(!matches!(code, 1 | 13))]
-            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
+        REPORTS[usize::from(!matches!(code, 1 | 13))].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         // the completed request names its part of the page in its first word
-        let named = if trb != 0 {
-            u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32
-        } else {
-            0
-        };
-        let at = if (p.buf..p.buf + AHEAD * u64::from(REPORT)).contains(&named)
-            && (named - p.buf) % u64::from(REPORT) == 0
-        {
-            named
-        } else {
-            p.buf
-        };
+        let named = if trb != 0 { u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32 } else { 0 };
+        let at = if (p.buf..p.buf + AHEAD * u64::from(REPORT)).contains(&named) && (named - p.buf) % u64::from(REPORT) == 0 { named } else { p.buf };
         if matches!(code, 1 | 13) {
             let n = p.len.saturating_sub(left) as usize;
             // SAFETY: `at` is a REPORT-sized part of this pointer's page; the controller wrote `n` <= REPORT bytes into it.
             let data = unsafe { core::slice::from_raw_parts(at as *const u8, n) };
             let l = &p.layout;
-            let body = if l.id != 0 {
-                data.split_first()
-                    .filter(|(id, _)| **id == l.id)
-                    .map(|x| x.1)
-            } else {
-                Some(data)
-            };
+            let body = if l.id != 0 { data.split_first().filter(|(id, _)| **id == l.id).map(|x| x.1) } else { Some(data) };
             if let Some(body) = body {
-                let buttons = l
-                    .buttons
-                    .iter()
-                    .enumerate()
-                    .fold(0u8, |b, (i, f)| b | ((f.read(body) != 0) as u8) << i);
+                let buttons = l.buttons.iter().enumerate().fold(0u8, |b, (i, f)| b | ((f.read(body) != 0) as u8) << i);
                 let wheel = l.wheel.map_or(0, |f| f.read(body));
-                crate::input::usb_pointer(
-                    hc.index,
-                    slot,
-                    buttons,
-                    l.x.read(body),
-                    l.y.read(body),
-                    wheel,
-                );
+                crate::input::usb_pointer(hc.index, slot, buttons, l.x.read(body), l.y.read(body), wheel);
             }
         }
         (at, p.len)

@@ -35,10 +35,7 @@ static LAST_DELIVERY: AtomicU64 = AtomicU64::new(0);
 
 /// Interrupts taken, and reports the timer found without one.
 pub fn counts() -> (u64, u32) {
-    (
-        COUNT.load(Ordering::Relaxed),
-        MISSED.load(Ordering::Relaxed),
-    )
+    (COUNT.load(Ordering::Relaxed), MISSED.load(Ordering::Relaxed))
 }
 
 /// Gives the started controller an interrupt (its ring is polled as before when this fails).
@@ -63,9 +60,7 @@ pub(super) fn setup(d: &PciDev, op: u64, rt: u64) -> Result<u8, &'static str> {
 
 fn on_interrupt(vector: u8) {
     let Some(regs) = REGS.try_lock() else { return };
-    let Some(&(_, op, rt)) = regs.iter().find(|r| r.0 == vector) else {
-        return;
-    };
+    let Some(&(_, op, rt)) = regs.iter().find(|r| r.0 == vector) else { return };
     drop(regs);
     w32(op + 4, STS_EINT);
     w32(rt + IMAN, r32(rt + IMAN) | 1);
@@ -92,7 +87,5 @@ pub fn timer_pump() {
 /// Whether input reports arrive by interrupt right now: then nobody has to poll fast.
 pub fn delivers() -> bool {
     let t = LAST_DELIVERY.load(Ordering::Relaxed);
-    t != 0
-        && MISSED.load(Ordering::Relaxed) < MISSED_MAX
-        && crate::arch::uptime_ms().saturating_sub(t) < FRESH_MS
+    t != 0 && MISSED.load(Ordering::Relaxed) < MISSED_MAX && crate::arch::uptime_ms().saturating_sub(t) < FRESH_MS
 }

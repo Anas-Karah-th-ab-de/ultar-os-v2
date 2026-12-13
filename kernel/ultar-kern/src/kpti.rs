@@ -39,10 +39,7 @@ pub fn doppelfehler_eintritt() -> u64 {
 
 /// Die Seiten des Eintrittscodes (`trap.rs`, Kern-Anteil der Benutzer-Sicht, ausführbar).
 pub fn eintritt_code() -> (u64, u64) {
-    (
-        core::ptr::addr_of!(ultar_eintritt_anfang) as u64,
-        core::ptr::addr_of!(ultar_eintritt_ende) as u64,
-    )
+    (core::ptr::addr_of!(ultar_eintritt_anfang) as u64, core::ptr::addr_of!(ultar_eintritt_ende) as u64)
 }
 
 /// Ein Wert auf eigenen Seiten: Anfang und Größe auf 4 KiB, kein anderer Wert teilt die Seiten.
@@ -70,26 +67,17 @@ pub struct Daten {
 }
 
 const _: () = assert!(
-    core::mem::offset_of!(Daten, verw_an) == 1
-        && core::mem::offset_of!(Daten, verw_sel) == 2
-        && core::mem::offset_of!(Daten, noflush) == 8
+    core::mem::offset_of!(Daten, verw_an) == 1 && core::mem::offset_of!(Daten, verw_sel) == 2 && core::mem::offset_of!(Daten, noflush) == 8
 );
 
 #[no_mangle]
-pub static ULTAR_KPTI: Eigen<Daten> = Eigen(Daten {
-    an: AtomicU8::new(0),
-    verw_an: AtomicU8::new(0),
-    verw_sel: 0x10,
-    _r: 0,
-    noflush: AtomicU64::new(0),
-});
+pub static ULTAR_KPTI: Eigen<Daten> = Eigen(Daten { an: AtomicU8::new(0), verw_an: AtomicU8::new(0), verw_sel: 0x10, _r: 0, noflush: AtomicU64::new(0) });
 
 /// Größe des Eintrittsstapels je Kern. Darauf liegen kurz der `iretq`-Rahmen eines Ein- oder
 /// Rücksprungs, und im seltenen Fall einer Ausnahme im Kernmodus während des Umschaltens deren
 /// ganzer Rahmen (1216 Byte) samt Meldung.
 const STAPEL: usize = 16384;
-static mut STAPEL_SPEICHER: Eigen<[[u8; STAPEL]; crate::arch::MAXCPU]> =
-    Eigen([[0; STAPEL]; crate::arch::MAXCPU]);
+static mut STAPEL_SPEICHER: Eigen<[[u8; STAPEL]; crate::arch::MAXCPU]> = Eigen([[0; STAPEL]; crate::arch::MAXCPU]);
 
 static PCID: AtomicBool = AtomicBool::new(false);
 static INVPCID: AtomicBool = AtomicBool::new(false);
@@ -164,10 +152,7 @@ pub fn take_boot_option(options: &mut [u16], n: usize) -> usize {
     let space = u16::from(b' ');
     let (mut read, mut write) = (0, 0);
     while read < end {
-        let stop = units[read..end]
-            .iter()
-            .position(|u| *u == space)
-            .map_or(end, |k| read + k);
+        let stop = units[read..end].iter().position(|u| *u == space).map_or(end, |k| read + k);
         let word = read..stop;
         read = stop + 1;
         if word.is_empty() {
@@ -215,16 +200,7 @@ fn bereiche() -> [(u64, u64, bool); 8] {
     let stapel = bereich(unsafe { &*core::ptr::addr_of!(STAPEL_SPEICHER) });
     let daten = bereich(&ULTAR_KPTI);
     let cpus = crate::percpu::bereich();
-    [
-        (ca, ce, true),
-        (daten.0, daten.1, false),
-        (stapel.0, stapel.1, false),
-        (cpus.0, cpus.1, false),
-        (tss.0, tss.1, false),
-        (gdt.0, gdt.1, false),
-        (idt.0, idt.1, false),
-        (df.0, df.1, false),
-    ]
+    [(ca, ce, true), (daten.0, daten.1, false), (stapel.0, stapel.1, false), (cpus.0, cpus.1, false), (tss.0, tss.1, false), (gdt.0, gdt.1, false), (idt.0, idt.1, false), (df.0, df.1, false)]
 }
 
 /// Eine 4-KiB-Seite (Identität) in die Vorlage eintragen.
@@ -234,9 +210,7 @@ fn abbilden(wurzel: u64, va: u64, code: bool) -> bool {
     for sh in [39u64, 30, 21] {
         let e = &mut tabelle(t)[((va >> sh) & 511) as usize];
         if *e & P == 0 {
-            let Some(n) = crate::mem::alloc_page_kernel() else {
-                return false;
-            };
+            let Some(n) = crate::mem::alloc_page_kernel() else { return false };
             *e = n | P | W;
         }
         t = *e & ADDR_MASK;
@@ -263,23 +237,13 @@ pub unsafe fn init() {
     let leer = (0, 0);
     let fenster = [
         (USER_LOW, USER_LOW_END),
-        if big_window() {
-            (BIG_LOW, BIG_END)
-        } else {
-            leer
-        },
-        if win_window() {
-            (WIN_LOW, WIN_END)
-        } else {
-            leer
-        },
+        if big_window() { (BIG_LOW, BIG_END) } else { leer },
+        if win_window() { (WIN_LOW, WIN_END) } else { leer },
         (USER_HIGH, USER_TOP),
     ];
     if b.iter().any(|&(a, e, _)| logik::kollidiert(a, e, &fenster)) {
         FEHLER.call_once(|| "Kern-Anteil liegt in einem Benutzerfenster");
-        crate::kprintln!(
-            "[schutz] KPTI nicht moeglich: Eintrittsseiten liegen in einem Benutzerfenster"
-        );
+        crate::kprintln!("[schutz] KPTI nicht moeglich: Eintrittsseiten liegen in einem Benutzerfenster");
         return;
     }
     // die Kern-Tabelle auf gerader Seite: CR3 Bit 12 heisst sonst faelschlich "Benutzer-Sicht"
@@ -307,10 +271,7 @@ pub unsafe fn init() {
     VORLAGE.store(wurzel, Relaxed);
     PCID.store(e.kpti_pcid, Relaxed);
     INVPCID.store(e.kpti_invpcid, Relaxed);
-    ULTAR_KPTI
-        .0
-        .noflush
-        .store(if e.kpti_pcid { logik::CR3_NOFLUSH } else { 0 }, Relaxed);
+    ULTAR_KPTI.0.noflush.store(if e.kpti_pcid { logik::CR3_NOFLUSH } else { 0 }, Relaxed);
     ULTAR_KPTI.0.an.store(1, Relaxed);
     kern_an(crate::percpu::id());
     crate::kprintln!(
@@ -326,9 +287,7 @@ unsafe fn kern_tabelle_ausrichten() -> bool {
     if alt & 0x1000 == 0 {
         return true;
     }
-    let Some(neu) = crate::mem::alloc_pages(2) else {
-        return false;
-    };
+    let Some(neu) = crate::mem::alloc_pages(2) else { return false };
     let neu = if neu & 0x1000 != 0 { neu + 0x1000 } else { neu };
     crate::paging::tabelle(neu).copy_from_slice(crate::paging::tabelle(alt));
     crate::paging::kern_tabelle_setzen(neu);
@@ -373,9 +332,7 @@ pub fn invlpg_benutzer(va: u64) {
     if INVPCID.load(Relaxed) {
         let d: [u64; 2] = [logik::PCID_BENUTZER, va];
         // SAFETY: INVPCID type 0 (one address of one PCID); CPUID reports INVPCID, CR4.PCIDE is on.
-        unsafe {
-            core::arch::asm!("invpcid {t}, [{d}]", t = in(reg) 0u64, d = in(reg) d.as_ptr(), options(nostack))
-        };
+        unsafe { core::arch::asm!("invpcid {t}, [{d}]", t = in(reg) 0u64, d = in(reg) d.as_ptr(), options(nostack)) };
     } else {
         benutzer_tlb_veraltet();
     }
@@ -401,14 +358,7 @@ fn abgebildet(wurzel: u64, va: u64) -> bool {
 /// Jede abgebildete Seite einer Benutzer-Sicht zählen.
 fn auswerten(wurzel: u64, erlaubt: &[(u64, u64)]) -> logik::Bericht {
     use crate::paging::{tabelle, ADDR_MASK, HUGE, P, U};
-    fn rec(
-        t: u64,
-        lvl: u32,
-        basis: u64,
-        u_bis: bool,
-        erlaubt: &[(u64, u64)],
-        b: &mut logik::Bericht,
-    ) {
+    fn rec(t: u64, lvl: u32, basis: u64, u_bis: bool, erlaubt: &[(u64, u64)], b: &mut logik::Bericht) {
         for (i, &e) in tabelle(t).iter().enumerate() {
             if e & P == 0 {
                 continue;
@@ -437,18 +387,8 @@ pub fn text() -> alloc::string::String {
     let mut s = String::new();
     s += &format!(
         "kpti {}\nnoetig {}\nschalter {:?}\npcid {}\ninvpcid {}\n",
-        if an() {
-            "an"
-        } else if let Some(f) = fehler() {
-            f
-        } else {
-            "aus"
-        },
-        if ultar_cpu_schutz::meltdown(crate::cpuschutz::faehigkeiten()) {
-            "ja (Meltdown: kein RDCL_NO)"
-        } else {
-            "nein"
-        },
+        if an() { "an" } else if let Some(f) = fehler() { f } else { "aus" },
+        if ultar_cpu_schutz::meltdown(crate::cpuschutz::faehigkeiten()) { "ja (Meltdown: kein RDCL_NO)" } else { "nein" },
         schalter(),
         if pcid() { "an" } else { "aus" },
         if INVPCID.load(Relaxed) { "an" } else { "aus" },
@@ -457,10 +397,7 @@ pub fn text() -> alloc::string::String {
         return s;
     }
     let b = BEREICHE.get().copied().unwrap_or_default();
-    let erlaubt: alloc::vec::Vec<(u64, u64)> = b
-        .iter()
-        .map(|&(a, e, _)| (a & !0xfff, (e + 0xfff) & !0xfff))
-        .collect();
+    let erlaubt: alloc::vec::Vec<(u64, u64)> = b.iter().map(|&(a, e, _)| (a & !0xfff, (e + 0xfff) & !0xfff)).collect();
     s += &format!("kern-anteil {} seiten\n", SEITEN.load(Relaxed));
     let Some(sp) = crate::syscall::with(|p| p.g.space.clone()).flatten() else {
         s += "benutzer-sicht (kein Prozess)\n";
@@ -468,10 +405,7 @@ pub fn text() -> alloc::string::String {
     };
     let u = sp.benutzer_tabelle();
     let r = auswerten(u, &erlaubt);
-    s += &format!(
-        "benutzer-sicht benutzerseiten {} kernseiten {} fremde-kernseiten {}\n",
-        r.benutzer, r.kern, r.fremd
-    );
+    s += &format!("benutzer-sicht benutzerseiten {} kernseiten {} fremde-kernseiten {}\n", r.benutzer, r.kern, r.fremd);
     if let Some(f) = r.erste_fremde {
         s += &format!("erste-fremde {f:#x}\n");
     }
@@ -485,11 +419,7 @@ pub fn text() -> alloc::string::String {
         ("kernstapel", stapel, false),
         ("adressraum-tabelle", sp.pml4, false),
         ("eintritt-code", eintritt_code().0, true),
-        (
-            "eintrittsstapel",
-            eintritt_top(crate::percpu::id()) - 8,
-            true,
-        ),
+        ("eintrittsstapel", eintritt_top(crate::percpu::id()) - 8, true),
     ];
     let mut ok = r.fremd == 0;
     for (name, va, soll) in proben {

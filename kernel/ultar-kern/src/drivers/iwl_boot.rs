@@ -70,21 +70,14 @@ fn sections(fw: &[u8]) -> Result<[Vec<&[u8]>; 3], String> {
 }
 
 fn iml(fw: &[u8]) -> Option<&[u8]> {
-    super::iwl_fw::parse(fw)?
-        .1
-        .into_iter()
-        .find(|t| t.typ == 52)
-        .map(|t| t.data)
+    super::iwl_fw::parse(fw)?.1.into_iter().find(|t| t.typ == 52).map(|t| t.data)
 }
 
 /// Karte bereit machen und einschalten (prepare_card_hw + apm_init der Familie BZ).
 fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     h.set(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET);
     if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
-        return Err(format!(
-            "not ready (hw_if_config {:#x})",
-            h.r(CSR_HW_IF_CONFIG)
-        ));
+        return Err(format!("not ready (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
     }
     // Wie Linux beim Erkennen: die MAC übernimmt die AUX-Schnittstelle (Funkteil), dann
     // Neustart der ganzen Karte (BZ: GP_CNTRL Bit 31) und Besitz erneut holen.
@@ -98,10 +91,7 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     crate::arch::sleep_us(15_000);
     h.set(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET);
     if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
-        return Err(format!(
-            "not ready after reset (hw_if_config {:#x})",
-            h.r(CSR_HW_IF_CONFIG)
-        ));
+        return Err(format!("not ready after reset (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
     }
     h.set(CSR_MBOX_SET, 1 << 5); // OS_ALIVE
     h.w(CSR_INT, 0xffff_ffff);
@@ -126,29 +116,14 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     h.w(CSR_INT_COALESCING, 0x40);
     // Wie Linux: MSI-X-Betrieb der Karte (Ursachen in 0x2800/0x2808; der Kern fragt weiter nur ab).
     h.write_umac_prph(UREG_CHICK, UREG_CHICK_MSIX_ENABLE);
-    *log += &format!(
-        "powered gp_cntrl={:#x} wfpm={wfpm:#x}->{:#x}\n",
-        h.r(CSR_GP_CNTRL),
-        h.read_umac_prph(WFPM_CTRL_REG)
-    );
+    *log += &format!("powered gp_cntrl={:#x} wfpm={wfpm:#x}->{:#x}\n", h.r(CSR_GP_CNTRL), h.read_umac_prph(WFPM_CTRL_REG));
     Ok(())
 }
 
 /// Firmware-Abschnitte in DMA-Speicher und ihre Adressen in die DRAM-Karte (ab `map`).
-fn load_sections(
-    h: &Hw,
-    fw: &[u8],
-    scratch: u64,
-    map: usize,
-    log: &mut String,
-) -> Result<(), String> {
+fn load_sections(h: &Hw, fw: &[u8], scratch: u64, map: usize, log: &mut String) -> Result<(), String> {
     let s = sections(fw)?;
-    *log += &format!(
-        "sections lmac={} umac={} paging={}\n",
-        s[0].len(),
-        s[1].len(),
-        s[2].len()
-    );
+    *log += &format!("sections lmac={} umac={} paging={}\n", s[0].len(), s[1].len(), s[2].len());
     // DRAM-Karte: umac_img[64], lmac_img[64], virtual_img[64]
     for (part, slot) in [(1usize, 0usize), (0, 64), (2, 128)] {
         if s[part].len() > 64 {
@@ -174,15 +149,11 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
     let scratch = dma(h, PS_SIZE)?;
     put16(scratch, 0, h.r(CSR_HW_REV) as u16); // version.mac_id
     put16(scratch, 4, (PS_SIZE / 4) as u16); // version.size (DW)
-                                             // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
+    // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
     let mon = dma(h, MONITOR_BYTES)?;
     put64(scratch, 32, mon);
     put32(scratch, 40, MONITOR_BYTES as u32);
-    put32(
-        scratch,
-        8,
-        RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM | EARLY_DEBUG_EN,
-    );
+    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM | EARLY_DEBUG_EN);
     put64(scratch, 48, rx.bd); // rbd_cfg.free_rbd_addr
     load_sections(h, fw, scratch, PS_MAP, log)?;
     let info = dma(h, 4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
@@ -230,29 +201,14 @@ fn wait_alive(t: &mut Trans, log: &mut String) -> Result<[u32; 3], String> {
             t.h.r(CSR_FUNC_SCRATCH)
         ));
     }
-    *log += &format!(
-        "ALIVE interrupt after {} ms\n",
-        crate::arch::uptime_ms() - t0
-    );
+    *log += &format!("ALIVE interrupt after {} ms\n", crate::arch::uptime_ms() - t0);
     t.h.w(CSR_INT, INT_ALIVE);
     t.h.w(CSR_MSIX_HW_CAUSE, INT_ALIVE);
     t.rx.restock(&t.h);
-    let p = t.wait(1000, |p| p.cmd == 0x1).ok_or_else(|| {
-        format!(
-            "no ALIVE packet (int={:#x} stts={})",
-            t.h.ints(),
-            get16(t.rx.stts, 0)
-        )
-    })?;
-    let w = |o: usize| {
-        p.get(o..o + 4)
-            .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
-    };
+    let p = t.wait(1000, |p| p.cmd == 0x1).ok_or_else(|| format!("no ALIVE packet (int={:#x} stts={})", t.h.ints(), get16(t.rx.stts, 0)))?;
+    let w = |o: usize| p.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     let status = (w(0) & 0xffff) as u16;
-    *log += &format!(
-        "alive status={status:#06x}{}\n",
-        if status == 0xcafe { " (ok)" } else { "" }
-    );
+    *log += &format!("alive status={status:#06x}{}\n", if status == 0xcafe { " (ok)" } else { "" });
     // UCODE_ALIVE_NTFY v8: Status, Flags, 2×LMAC (48 B), UMAC (16 B), dann die SKU (3×u32)
     let sku = [0, 1, 2].map(|i| w(116 + i * 4));
     *log += &format!("sku {:#x} {:#x} {:#x}\n", sku[0], sku[1], sku[2]);
@@ -263,10 +219,7 @@ fn wait_alive(t: &mut Trans, log: &mut String) -> Result<[u32; 3], String> {
 
 /// Die zur Karte passenden PNVM-Nutzlasten (SKU aus ALIVE, MAC-/RF-Typ) aus der `.pnvm`-Datei.
 fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8]> {
-    let le = |o: usize| {
-        p.get(o..o + 4)
-            .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
-    };
+    let le = |o: usize| p.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     let (mut o, mut mine, mut hw_ok, mut out) = (0usize, false, false, Vec::new());
     while let (Some(t), Some(l)) = (le(o), le(o + 4)) {
         let (d, l) = (o + 8, l as usize);
@@ -283,23 +236,12 @@ fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8
         }
         o = d + ((l + 3) & !3);
     }
-    if hw_ok {
-        out
-    } else {
-        Vec::new()
-    }
+    if hw_ok { out } else { Vec::new() }
 }
 
 /// PNVM laden: Nutzlasten in DMA (zerteilt, wenn die Firmware das kann), Adresse in den Peripherie-
 /// Bereich, Türklingel, auf PNVM_INIT_COMPLETE warten.
-fn pnvm(
-    t: &mut Trans,
-    scratch: u64,
-    file: &[u8],
-    sku: [u32; 3],
-    fragmented: bool,
-    log: &mut String,
-) -> Result<(), String> {
+fn pnvm(t: &mut Trans, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: bool, log: &mut String) -> Result<(), String> {
     let rev = t.h.r(CSR_HW_REV);
     let rf = super::gen_iwl::rf_id(t.h.bar);
     let chunks = pnvm_chunks(file, sku, (rev >> 4) & 0xfff, (rf >> 12) & 0xfff);
@@ -326,13 +268,9 @@ fn pnvm(
     };
     put64(scratch, 16, base);
     put32(scratch, 24, total as u32);
-    *log += &format!(
-        "pnvm {} chunks {total} bytes fragmented={fragmented}\n",
-        chunks.len()
-    );
+    *log += &format!("pnvm {} chunks {total} bytes fragmented={fragmented}\n", chunks.len());
     t.h.write_umac_prph(0xa0_5c04, 1 << 20); // UREG_DOORBELL_TO_ISR6: PNVM
-    t.wait(2000, |p| p.cmd == 0xfe && p.group == 0xc)
-        .ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", t.h.ints()))?;
+    t.wait(2000, |p| p.cmd == 0xfe && p.group == 0xc).ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", t.h.ints()))?;
     *log += "PNVM_INIT_COMPLETE\n";
     Ok(())
 }
@@ -350,20 +288,12 @@ fn commands(t: &mut Trans, fw: &[u8], log: &mut String) -> Result<(), String> {
     *log += &format!("PHY_CONFIGURATION phy_cfg={phy:#x} calib={flow:#x}/{event:#x}\n");
     t.send((0x1, 0x6a), &p)?;
     if t.wait(5000, |p| p.cmd == 0x4 && p.group <= 1).is_none() {
-        return Err(format!(
-            "no INIT_COMPLETE (int={:#x} stts={}){}",
-            t.h.ints(),
-            get16(t.rx.stts, 0),
-            t.fw_error()
-        ));
+        return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", t.h.ints(), get16(t.rx.stts, 0), t.fw_error()));
     }
     *log += "INIT_COMPLETE\n";
     // NVM_GET_INFO trägt ein leeres u32 (wie Linux); ohne Nutzlast stürzt die Firmware ab (UMAC 0x201002fd).
     let n = t.send((0xc, 0x02), &[0u8; 4])?;
-    let le32 = |o: usize| {
-        n.get(o..o + 4)
-            .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
-    };
+    let le32 = |o: usize| n.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     *log += &format!(
         "NVM_GET_INFO flags={:#x} nvm_version={:#x} hw_addrs={} tx_chains={:#x} rx_chains={:#x}\n",
         le32(0),
@@ -390,56 +320,31 @@ pub(super) fn mac(h: &Hw) -> [u8; 6] {
 }
 
 pub(super) fn fmt_mac(m: &[u8; 6]) -> String {
-    m.iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<Vec<_>>()
-        .join(":")
+    m.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
 }
 
 /// Stufe W1b/W2 für die Karte an `bar` mit der Firmware `fw`: Bericht für `/proc/ultar/wlan` und –
 /// wenn alles lief – die Karte im Betrieb.
-pub fn start(
-    bar: u64,
-    dma: crate::iommu::DmaDev,
-    fw: &[u8],
-    pnvm_file: Option<&[u8]>,
-) -> (String, Option<Trans>) {
+pub fn start(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
     let h = Hw { bar, dma };
     let mut log = String::new();
-    let r = power_up(&h, &mut log)
-        .and_then(|_| Rx::alloc(&h))
-        .and_then(|rx| {
-            let (q, scratch) = context(&h, fw, &rx, &mut log)?;
-            let mut t = Trans::new(Hw { bar, dma }, rx, q)?;
-            let sku = wait_alive(&mut t, &mut log)?;
-            // BZ: das in der Firmware eingebettete PNVM hat Vorrang (passt zur Firmware-Version).
-            let embedded = super::iwl_fw::embedded_pnvm(fw);
-            if let Some(p) = embedded.or(pnvm_file) {
-                log += if embedded.is_some() {
-                    "pnvm embedded\n"
-                } else {
-                    "pnvm file\n"
-                };
-                pnvm(
-                    &mut t,
-                    scratch,
-                    p,
-                    sku,
-                    super::iwl_fw::has_capa(fw, 32),
-                    &mut log,
-                )?;
-            }
-            commands(&mut t, fw, &mut log)?;
-            // die Fassung des Energiebefehls, den die Verbindung nach der Assoziation sendet
-            let power = super::iwl_fw::cmd_version(fw, ultar_iwl::power::MAC_POWER_OPCODE);
-            super::iwl_fw::MAC_POWER_VERSION
-                .store(power.unwrap_or(0), core::sync::atomic::Ordering::Relaxed);
-            log += &format!(
-                "MAC_PM_POWER_TABLE version {}\n",
-                power.map_or(alloc::string::String::from("unnamed"), |v| format!("{v}"))
-            );
-            Ok(t)
-        });
+    let r = power_up(&h, &mut log).and_then(|_| Rx::alloc(&h)).and_then(|rx| {
+        let (q, scratch) = context(&h, fw, &rx, &mut log)?;
+        let mut t = Trans::new(Hw { bar, dma }, rx, q)?;
+        let sku = wait_alive(&mut t, &mut log)?;
+        // BZ: das in der Firmware eingebettete PNVM hat Vorrang (passt zur Firmware-Version).
+        let embedded = super::iwl_fw::embedded_pnvm(fw);
+        if let Some(p) = embedded.or(pnvm_file) {
+            log += if embedded.is_some() { "pnvm embedded\n" } else { "pnvm file\n" };
+            pnvm(&mut t, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
+        }
+        commands(&mut t, fw, &mut log)?;
+        // die Fassung des Energiebefehls, den die Verbindung nach der Assoziation sendet
+        let power = super::iwl_fw::cmd_version(fw, ultar_iwl::power::MAC_POWER_OPCODE);
+        super::iwl_fw::MAC_POWER_VERSION.store(power.unwrap_or(0), core::sync::atomic::Ordering::Relaxed);
+        log += &format!("MAC_PM_POWER_TABLE version {}\n", power.map_or(alloc::string::String::from("unnamed"), |v| format!("{v}")));
+        Ok(t)
+    });
     match r {
         Ok(t) => (log, Some(t)),
         Err(e) => {

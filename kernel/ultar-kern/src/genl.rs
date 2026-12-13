@@ -182,8 +182,7 @@ fn mac_of(v: &[u8]) -> Option<[u8; 6]> {
 }
 
 fn le_u32(v: &[u8]) -> Option<u32> {
-    v.get(..4)
-        .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    v.get(..4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 
 /// Antwort `nlmsgerr` (0: Bestätigung).
@@ -199,11 +198,7 @@ fn wlan_index() -> Option<u32> {
     if !iwl_dev::present() {
         return None;
     }
-    crate::driver::NET
-        .lock()
-        .iter()
-        .position(|d| d.name() == "wlan0")
-        .map(|i| i as u32 + 2)
+    crate::driver::NET.lock().iter().position(|d| d.name() == "wlan0").map(|i| i as u32 + 2)
 }
 
 /// Eine Anfrage an einen Generic-Netlink-Socket (`p`, Port `port`); Antworten in `out`.
@@ -248,9 +243,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
     let name = name.split(|b| *b == 0).next().unwrap_or(&[]);
     let (id, groups): (u16, &[(&str, u32)]) = match name {
         b"nlctrl" => (GENL_ID_CTRL, &[]),
-        b"nl80211" if wlan_index().is_some() => {
-            (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)])
-        }
+        b"nl80211" if wlan_index().is_some() => (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)]),
         _ => return Err(ENOENT),
     };
     let mut list = Vec::new();
@@ -275,15 +268,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
     Ok(Reply::Ack)
 }
 
-fn nl80211(
-    p: &alloc::sync::Arc<Pipe>,
-    command: u8,
-    a: &[u8],
-    dump: bool,
-    seq: u32,
-    port: u32,
-    out: &mut Vec<u8>,
-) -> Result<Reply, i32> {
+fn nl80211(p: &alloc::sync::Arc<Pipe>, command: u8, a: &[u8], dump: bool, seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32> {
     let index = wlan_index().ok_or(ENODEV)?;
     let at = Answer { index, seq, port };
     match command {
@@ -297,9 +282,7 @@ fn nl80211(
         cmd::AUTHENTICATE => authenticate(p, a),
         cmd::ASSOCIATE => associate(a, index),
         cmd::DISCONNECT => {
-            let reason = find(a, attr::REASON_CODE)
-                .and_then(|v| v.get(..2))
-                .map_or(3, |x| u16::from_le_bytes([x[0], x[1]]));
+            let reason = find(a, attr::REASON_CODE).and_then(|v| v.get(..2)).map_or(3, |x| u16::from_le_bytes([x[0], x[1]]));
             iwl_dev::disconnect(reason);
             Ok(Reply::Ack)
         }
@@ -313,10 +296,7 @@ fn nl80211(
         cmd::NEW_KEY => new_key(a),
         cmd::SET_STATION => {
             let f = find(a, attr::STA_FLAGS2).ok_or(EINVAL)?;
-            let (mask, set) = (
-                le_u32(f).unwrap_or(0),
-                f.get(4..).and_then(le_u32).unwrap_or(0),
-            );
+            let (mask, set) = (le_u32(f).unwrap_or(0), f.get(4..).and_then(le_u32).unwrap_or(0));
             if mask & STA_FLAG_AUTHORIZED != 0 && set & STA_FLAG_AUTHORIZED != 0 {
                 iwl_dev::authorize().map_err(fail)?;
             }
@@ -357,33 +337,12 @@ fn get_scan(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
     for b in iwl_dev::scan_results() {
         let mut n = Vec::new();
         put_attr(&mut n, bss::BSSID, &b.bssid);
-        put_attr(
-            &mut n,
-            bss::FREQUENCY,
-            &ultar_iwl::freq_mhz(b.channel).to_le_bytes(),
-        );
-        put_attr(
-            &mut n,
-            bss::BEACON_INTERVAL,
-            &b.beacon_interval.to_le_bytes(),
-        );
+        put_attr(&mut n, bss::FREQUENCY, &ultar_iwl::freq_mhz(b.channel).to_le_bytes());
+        put_attr(&mut n, bss::BEACON_INTERVAL, &b.beacon_interval.to_le_bytes());
         put_attr(&mut n, bss::CAPABILITY, &b.capability.to_le_bytes());
         put_attr(&mut n, bss::INFORMATION_ELEMENTS, &b.ies);
-        put_attr(
-            &mut n,
-            bss::SIGNAL_MBM,
-            &(b.signal_dbm as i32 * 100).to_le_bytes(),
-        );
-        Msg::genl(
-            NL80211_ID,
-            cmd::NEW_SCAN_RESULTS,
-            NLM_F_MULTI,
-            at.seq,
-            at.port,
-        )
-        .u32(attr::IFINDEX, at.index)
-        .attr(attr::BSS, &n)
-        .finish(out);
+        put_attr(&mut n, bss::SIGNAL_MBM, &(b.signal_dbm as i32 * 100).to_le_bytes());
+        Msg::genl(NL80211_ID, cmd::NEW_SCAN_RESULTS, NLM_F_MULTI, at.seq, at.port).u32(attr::IFINDEX, at.index).attr(attr::BSS, &n).finish(out);
     }
     Ok(Reply::Done)
 }
@@ -402,11 +361,7 @@ fn connect(p: &alloc::sync::Arc<Pipe>, a: &[u8], index: u32) -> Result<Reply, i3
         }
     };
     let mut ev = Vec::new();
-    Msg::genl(NL80211_ID, cmd::CONNECT, 0, 0, 0)
-        .u32(attr::IFINDEX, index)
-        .attr(attr::MAC, &bssid)
-        .u16(attr::STATUS_CODE, status)
-        .finish(&mut ev);
+    Msg::genl(NL80211_ID, cmd::CONNECT, 0, 0, 0).u32(attr::IFINDEX, index).attr(attr::MAC, &bssid).u16(attr::STATUS_CODE, status).finish(&mut ev);
     PENDING.lock().push(ev);
     Ok(Reply::Ack)
 }
@@ -418,9 +373,7 @@ fn authenticate(p: &alloc::sync::Arc<Pipe>, a: &[u8]) -> Result<Reply, i32> {
         Some(4) => ultar_iwl::frame::AUTH_SAE,
         _ => return Err(EOPNOTSUPP),
     };
-    let data = find(a, attr::AUTH_DATA)
-        .filter(|d| d.len() >= 4)
-        .ok_or(EINVAL)?;
+    let data = find(a, attr::AUTH_DATA).filter(|d| d.len() >= 4).ok_or(EINVAL)?;
     let word = |o: usize| u16::from_le_bytes([data[o], data[o + 1]]);
     *OWNER.lock() = Some(alloc::sync::Arc::downgrade(p));
     iwl_dev::authenticate(bssid, algorithm, word(0), word(2), &data[4..]).map_err(fail)?;
@@ -432,9 +385,7 @@ fn associate(a: &[u8], index: u32) -> Result<Reply, i32> {
     let bssid = find(a, attr::MAC).and_then(mac_of).ok_or(EINVAL)?;
     let ssid = find(a, attr::SSID).ok_or(EINVAL)?;
     let rsn = find(a, attr::IE).filter(|ie| ie.first() == Some(&48));
-    let mfp = find(a, attr::USE_MFP)
-        .and_then(le_u32)
-        .is_some_and(|v| v != 0);
+    let mfp = find(a, attr::USE_MFP).and_then(le_u32).is_some_and(|v| v != 0);
     let status = match iwl_dev::associate(bssid, ssid, rsn, mfp) {
         Ok(()) => 0u16,
         Err(e) => {
@@ -443,11 +394,7 @@ fn associate(a: &[u8], index: u32) -> Result<Reply, i32> {
         }
     };
     let mut ev = Vec::new();
-    Msg::genl(NL80211_ID, cmd::CONNECT, 0, 0, 0)
-        .u32(attr::IFINDEX, index)
-        .attr(attr::MAC, &bssid)
-        .u16(attr::STATUS_CODE, status)
-        .finish(&mut ev);
+    Msg::genl(NL80211_ID, cmd::CONNECT, 0, 0, 0).u32(attr::IFINDEX, index).attr(attr::MAC, &bssid).u16(attr::STATUS_CODE, status).finish(&mut ev);
     PENDING.lock().push(ev);
     Ok(Reply::Ack)
 }
@@ -461,9 +408,7 @@ const CIPHER_TKIP: u32 = 0x000f_ac02;
 /// network (index 1-3), never as a pairwise key; WEP and every other cipher are refused.
 fn new_key(a: &[u8]) -> Result<Reply, i32> {
     let key = find(a, attr::KEY_DATA).ok_or(EINVAL)?;
-    let idx = find(a, attr::KEY_IDX)
-        .and_then(|v| v.first().copied())
-        .unwrap_or(0);
+    let idx = find(a, attr::KEY_IDX).and_then(|v| v.first().copied()).unwrap_or(0);
     let group = find(a, attr::KEY_TYPE).and_then(le_u32) == Some(0) || find(a, attr::MAC).is_none();
     match (find(a, attr::KEY_CIPHER).and_then(le_u32), key.len()) {
         (None | Some(CIPHER_CCMP | CIPHER_AES_CMAC), 16) => {}
@@ -483,11 +428,7 @@ fn get_station(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
     let (bssid, _, signal) = iwl_dev::link().ok_or(ENOTCONN)?;
     let mut info = Vec::new();
     put_attr(&mut info, STA_INFO_SIGNAL, &[signal as u8]);
-    Msg::genl(NL80211_ID, cmd::NEW_STATION, 0, at.seq, at.port)
-        .u32(attr::IFINDEX, at.index)
-        .attr(attr::MAC, &bssid)
-        .attr(attr::STA_INFO, &info)
-        .finish(out);
+    Msg::genl(NL80211_ID, cmd::NEW_STATION, 0, at.seq, at.port).u32(attr::IFINDEX, at.index).attr(attr::MAC, &bssid).attr(attr::STA_INFO, &info).finish(out);
     Ok(Reply::Ack)
 }
 
@@ -496,19 +437,10 @@ static PENDING: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 
 /// Aus der Netzabfrage: Ereignisse der Karte an die Sockets (ohne zu warten, wenn die Karte belegt ist).
 pub fn poll() {
-    let Some(index) = (if crate::rtnl::any_generic() {
-        wlan_index()
-    } else {
-        None
-    }) else {
-        return;
-    };
+    let Some(index) = (if crate::rtnl::any_generic() { wlan_index() } else { None }) else { return };
     // wie Linux bei NL80211_ATTR_SOCKET_OWNER: schließt der Besitzer seinen Socket (Dienst beendet),
     // endet auch die Verbindung
-    let gone = OWNER.lock().as_ref().is_some_and(|w| {
-        w.upgrade()
-            .is_none_or(|p| p.readers.load(core::sync::atomic::Ordering::SeqCst) == 0)
-    });
+    let gone = OWNER.lock().as_ref().is_some_and(|w| w.upgrade().is_none_or(|p| p.readers.load(core::sync::atomic::Ordering::SeqCst) == 0));
     if gone && iwl_dev::try_disconnect(3) {
         *OWNER.lock() = None;
     }
@@ -518,15 +450,11 @@ pub fn poll() {
         let mut m = Vec::new();
         match e {
             Event::ScanDone => {
-                Msg::genl(NL80211_ID, cmd::NEW_SCAN_RESULTS, 0, 0, 0)
-                    .u32(attr::IFINDEX, index)
-                    .finish(&mut m);
+                Msg::genl(NL80211_ID, cmd::NEW_SCAN_RESULTS, 0, 0, 0).u32(attr::IFINDEX, index).finish(&mut m);
                 crate::rtnl::multicast(GRP_SCAN, &m);
             }
             Event::Disconnected { reason, by_ap } => {
-                let mut msg = Msg::genl(NL80211_ID, cmd::DISCONNECT, 0, 0, 0)
-                    .u32(attr::IFINDEX, index)
-                    .u16(attr::REASON_CODE, reason);
+                let mut msg = Msg::genl(NL80211_ID, cmd::DISCONNECT, 0, 0, 0).u32(attr::IFINDEX, index).u16(attr::REASON_CODE, reason);
                 if by_ap {
                     msg = msg.attr(attr::DISCONNECTED_BY_AP, &[]);
                 }
@@ -534,10 +462,7 @@ pub fn poll() {
                 crate::rtnl::multicast(GRP_MLME, &m);
             }
             Event::AuthFrame { frame } => {
-                Msg::genl(NL80211_ID, cmd::AUTHENTICATE, 0, 0, 0)
-                    .u32(attr::IFINDEX, index)
-                    .attr(attr::FRAME, &frame)
-                    .finish(&mut m);
+                Msg::genl(NL80211_ID, cmd::AUTHENTICATE, 0, 0, 0).u32(attr::IFINDEX, index).attr(attr::FRAME, &frame).finish(&mut m);
                 to_owner(&m);
             }
             Event::Eapol { from, frame } => {

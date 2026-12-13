@@ -54,10 +54,7 @@ impl Default for Grenzen {
         w[12] = (819_200, 819_200); // MSGQUEUE
         w[13] = (0, 0); // NICE
         w[14] = (0, 0); // RTPRIO
-        Grenzen {
-            werte: w,
-            xcpu_bis: 0,
-        }
+        Grenzen { werte: w, xcpu_bis: 0 }
     }
 }
 
@@ -68,10 +65,7 @@ impl Grenzen {
     }
     /// Kopie für ein Kind (`fork`): dieselben Werte, eigene Rechenzeit
     pub fn fuer_kind(&self) -> Grenzen {
-        Grenzen {
-            werte: self.werte,
-            xcpu_bis: 0,
-        }
+        Grenzen { werte: self.werte, xcpu_bis: 0 }
     }
 }
 
@@ -97,9 +91,7 @@ pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
     }
     let r = r as usize;
     let neu = if neu != 0 {
-        let Some(b) = crate::syscall::get(neu, 16) else {
-            return -EFAULT;
-        };
+        let Some(b) = crate::syscall::get(neu, 16) else { return -EFAULT };
         // two little-endian words (rlim_cur, rlim_max); `get` gave exactly 16 bytes
         let wort = |i: usize| {
             let mut w = [0u8; 8];
@@ -113,24 +105,15 @@ pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
     let vorher = {
         let mut ps = PROCS.lock();
         let me = crate::proc::current();
-        let Some(si) = ps.iter().position(|p| p.pid == me) else {
-            return -ESRCH;
-        };
+        let Some(si) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
         let ich = ps[si].g.iso.cred;
         let darf = ps[si].g.iso.rights.has(Rights::MANAGE_GROUPS);
         let ti = if pid == 0 {
             si
         } else {
             // die Nummer gilt im Namensraum des Aufrufers
-            let Some(g) = ps[si].link.ns().global(pid) else {
-                return -ESRCH;
-            };
-            let Some(ti) = ps
-                .iter()
-                .position(|p| p.pid == g && !matches!(p.state, State::Zombie(_) | State::Dead))
-            else {
-                return -ESRCH;
-            };
+            let Some(g) = ps[si].link.ns().global(pid) else { return -ESRCH };
+            let Some(ti) = ps.iter().position(|p| p.pid == g && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return -ESRCH };
             ti
         };
         // ein fremder Prozess: nur mit denselben Kennungen (wie Linux) oder mit MANAGE_GROUPS
@@ -173,10 +156,7 @@ pub fn nproc_voll() -> Option<i64> {
     if grenze == INF || uid == 0 || p.g.iso.rights.has(Rights::MANAGE_GROUPS) {
         return None;
     }
-    let n = ps
-        .iter()
-        .filter(|q| q.g.iso.cred.uid[0] == uid && q.state != State::Dead)
-        .count() as u64;
+    let n = ps.iter().filter(|q| q.g.iso.cred.uid[0] == uid && q.state != State::Dead).count() as u64;
     (n >= grenze).then_some(-EAGAIN)
 }
 
@@ -187,9 +167,7 @@ pub fn as_erlaubt(p: &crate::proc::Proc, mehr: u64) -> bool {
     if grenze == INF || mehr == 0 {
         return true;
     }
-    let Some(sp) = p.g.space.as_ref() else {
-        return true;
-    };
+    let Some(sp) = p.g.space.as_ref() else { return true };
     let jetzt: u64 = sp.ranges().iter().map(|r| r.1 - r.0).sum();
     jetzt.saturating_add(mehr) <= grenze
 }
@@ -211,7 +189,5 @@ pub fn cpu_pruefen(p: &mut crate::proc::Proc) {
 
 /// Größter Hauptstapel nach `RLIMIT_STACK` (nie über den freigehaltenen Bereich hinaus).
 pub fn stapel(p: &crate::proc::Proc) -> u64 {
-    p.g.rlim
-        .weich(STACK)
-        .clamp(128 << 10, crate::proc::STACK_MAX)
+    p.g.rlim.weich(STACK).clamp(128 << 10, crate::proc::STACK_MAX)
 }

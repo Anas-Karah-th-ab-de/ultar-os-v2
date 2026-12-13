@@ -173,16 +173,11 @@ unsafe fn smbios_str(p: u64, len: u8, n: u8) -> String {
     let mut s = String::new();
     while rd8(q) != 0 && s.len() < 64 {
         let c = rd8(q);
-        s.push(if c.is_ascii_graphic() || c == b' ' {
-            c as char
-        } else {
-            '?'
-        });
+        s.push(if c.is_ascii_graphic() || c == b' ' { c as char } else { '?' });
         q += 1;
     }
     let t = s.trim();
-    if t.eq_ignore_ascii_case("Default string") || t.eq_ignore_ascii_case("To be filled by O.E.M.")
-    {
+    if t.eq_ignore_ascii_case("Default string") || t.eq_ignore_ascii_case("To be filled by O.E.M.") {
         String::new()
     } else {
         String::from(t)
@@ -216,17 +211,9 @@ struct Smbios {
 // SAFETY: der Aufrufer übergibt den Einstiegspunkt der Firmware; er liegt wie alle Tabellen 1:1 abgebildet
 unsafe fn smbios_tabelle(ep: u64) -> Option<(u64, u64, (u8, u8))> {
     let (tab, len, version) = if &*(ep as *const [u8; 5]) == b"_SM3_" {
-        (
-            rd64(ep + 0x10),
-            rd32(ep + 0x0c) as u64,
-            (rd8(ep + 7), rd8(ep + 8)),
-        )
+        (rd64(ep + 0x10), rd32(ep + 0x0c) as u64, (rd8(ep + 7), rd8(ep + 8)))
     } else if &*(ep as *const [u8; 4]) == b"_SM_" {
-        (
-            rd32(ep + 0x18) as u64,
-            rd16(ep + 0x16) as u64,
-            (rd8(ep + 6), rd8(ep + 7)),
-        )
+        (rd32(ep + 0x18) as u64, rd16(ep + 0x16) as u64, (rd8(ep + 6), rd8(ep + 7)))
     } else {
         return None;
     };
@@ -267,9 +254,7 @@ unsafe fn smbios(ep: u64) -> Option<Smbios> {
         }
         match typ {
             1 if l >= 6 => system_lesen(p, l, &mut sm),
-            2 if l >= 8 && sm.kennung.board_serie.is_empty() => {
-                sm.kennung.board_serie = smbios_str(p, l, rd8(p + 7))
-            }
+            2 if l >= 8 && sm.kennung.board_serie.is_empty() => sm.kennung.board_serie = smbios_str(p, l, rd8(p + 7)),
             3 if l >= 6 && sm.gehaeuse == 0 => sm.gehaeuse = rd8(p + 5) & 0x7f,
             22 => sm.akku = true,
             127 => break,
@@ -290,31 +275,14 @@ pub fn init(smbios_ep: u64, rsdp: u64) {
     // SAFETY: the caller passes `Boot::smbios` and `Boot::rsdp`, after the page tables (see `smbios`).
     let sm = unsafe { smbios(smbios_ep) };
     // SAFETY: as above; byte 45 (Preferred_PM_Profile) lies in every FADT (ACPI 1.0 and later).
-    let pm = unsafe {
-        crate::acpi::find_table(rsdp, b"FACP")
-            .map(|f| rd8(f + 45))
-            .unwrap_or(0)
-    };
+    let pm = unsafe { crate::acpi::find_table(rsdp, b"FACP").map(|f| rd8(f + 45)).unwrap_or(0) };
     let gefunden = sm.is_some();
-    let Smbios {
-        gehaeuse,
-        akku,
-        hersteller,
-        modell,
-        kennung,
-    } = sm.unwrap_or_default();
+    let Smbios { gehaeuse, akku, hersteller, modell, kennung } = sm.unwrap_or_default();
     let (art, quelle) = if let Some(a) = aus_gehaeuse(gehaeuse) {
         (a, "smbios")
     } else if let Some(a) = aus_pm_profil(pm) {
         // „Mobil“ ohne Akku ist meist ein Mini-PC mit Laptop-Chip
-        (
-            if a == Art::Laptop && gefunden && !akku {
-                Art::Pc
-            } else {
-                a
-            },
-            "acpi",
-        )
+        (if a == Art::Laptop && gefunden && !akku { Art::Pc } else { a }, "acpi")
     } else if akku {
         (Art::Laptop, "akku")
     } else {
@@ -324,33 +292,17 @@ pub fn init(smbios_ep: u64, rsdp: u64) {
         "[geraet] {} ({}{}{}) · Gehäuse {} · Ausgabe {} · Quelle {quelle}",
         art.anzeige_name(),
         hersteller,
-        if hersteller.is_empty() || modell.is_empty() {
-            ""
-        } else {
-            " "
-        },
+        if hersteller.is_empty() || modell.is_empty() { "" } else { " " },
         modell,
         gehaeuse_text(gehaeuse),
         art.ausgabe()
     );
-    *INFO.lock() = Some(Info {
-        art,
-        quelle,
-        gehaeuse,
-        pm_profil: pm,
-        akku,
-        hersteller,
-        modell,
-        kennung,
-    });
+    *INFO.lock() = Some(Info { art, quelle, gehaeuse, pm_profil: pm, akku, hersteller, modell, kennung });
 }
 
 /// Rohwerte für `/proc/ultar/ident` (leer, solange `init` nicht lief oder SMBIOS fehlt)
 pub fn kennung() -> Kennung {
-    INFO.lock()
-        .as_ref()
-        .map(|i| i.kennung.clone())
-        .unwrap_or_default()
+    INFO.lock().as_ref().map(|i| i.kennung.clone()).unwrap_or_default()
 }
 
 pub fn art() -> Art {
@@ -360,9 +312,7 @@ pub fn art() -> Art {
 /// Inhalt von /proc/ultar/geraet (Schlüssel=Wert, von ultar-edition gelesen)
 pub fn text() -> String {
     let g = INFO.lock();
-    let Some(i) = g.as_ref() else {
-        return String::from("art=pc\nausgabe=desktop\nquelle=standard\n");
-    };
+    let Some(i) = g.as_ref() else { return String::from("art=pc\nausgabe=desktop\nquelle=standard\n") };
     format!(
         "art={}\nausgabe={}\nquelle={}\ngehaeuse={} ({})\nacpi_profil={}\nakku={}\nhersteller={}\nmodell={}\n{}",
         i.art.name(),

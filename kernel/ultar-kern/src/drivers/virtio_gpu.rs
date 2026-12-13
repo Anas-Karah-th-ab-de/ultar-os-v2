@@ -220,31 +220,20 @@ impl Gpu {
         if self.fits(self.preferred) {
             list.push(self.preferred);
         }
-        list.extend(
-            MODES
-                .iter()
-                .copied()
-                .filter(|m| self.fits(*m) && *m != self.preferred),
-        );
+        list.extend(MODES.iter().copied().filter(|m| self.fits(*m) && *m != self.preferred));
         list
     }
 
     /// Shows a resource of size `mode`. On failure the picture shown before stays.
     fn set_mode(&mut self, mode: (u32, u32)) -> Result<()> {
         if !self.fits(mode) {
-            return Err(format!(
-                "{}x{} does not fit the picture memory ({} MB)",
-                mode.0,
-                mode.1,
-                self.backing.bytes >> 20
-            ));
+            return Err(format!("{}x{} does not fit the picture memory ({} MB)", mode.0, mode.1, self.backing.bytes >> 20));
         }
         if self.resource != 0 && self.mode == mode {
             return Ok(());
         }
         let (old, id) = (self.resource, if self.resource == 1 { 2 } else { 1 });
-        self.create(id, mode)
-            .map_err(|e| format!("create {}x{}: {e}", mode.0, mode.1))?;
+        self.create(id, mode).map_err(|e| format!("create {}x{}: {e}", mode.0, mode.1))?;
         // `fits`: at most BACKING_MAX_BYTES, far below 4 GiB
         let bytes = bytes_of(mode) as u32;
         if let Err(e) = self.attach(id, bytes).and_then(|()| self.show(id, mode)) {
@@ -272,11 +261,7 @@ impl Gpu {
         let start = self.backing.base + y as u64 * width as u64 * 4;
         let pixels = rows as usize * width;
         let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        let mut mix = |v: u64| {
-            hash = (hash ^ v)
-                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                .rotate_left(29)
-        };
+        let mut mix = |v: u64| hash = (hash ^ v).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
         for i in 0..pixels / 2 {
             // SAFETY: band lies inside the mode's `width * height * 4` bytes of the picture
             // memory (`y + rows <= height`, see `refresh`); 8-byte steps from a page-aligned start.
@@ -284,9 +269,7 @@ impl Gpu {
         }
         if pixels % 2 == 1 {
             // SAFETY: the last pixel of the band, as above.
-            mix(u64::from(unsafe {
-                read_volatile((start + (pixels as u64 - 1) * 4) as *const u32)
-            }));
+            mix(u64::from(unsafe { read_volatile((start + (pixels as u64 - 1) * 4) as *const u32) }));
         }
         hash
     }
@@ -351,36 +334,19 @@ impl Gpu {
     /// The device's "display changed" event (the host's window got another size): the wish and
     /// the EDID are read again. `Some`: the new wish.
     fn display_event(&mut self) -> Option<(u32, u32)> {
-        if self.transport.device == 0
-            || self.transport.dev_r32(CFG_EVENTS_READ) & EVENT_DISPLAY == 0
-        {
+        if self.transport.device == 0 || self.transport.dev_r32(CFG_EVENTS_READ) & EVENT_DISPLAY == 0 {
             return None;
         }
         // SAFETY: `events_clear` of the device configuration in an identity-mapped BAR.
-        unsafe {
-            write_volatile(
-                (self.transport.device + CFG_EVENTS_CLEAR) as *mut u32,
-                EVENT_DISPLAY,
-            )
-        };
-        if self
-            .read_display(false)
-            .and_then(|()| self.read_edid())
-            .is_err()
-        {
+        unsafe { write_volatile((self.transport.device + CFG_EVENTS_CLEAR) as *mut u32, EVENT_DISPLAY) };
+        if self.read_display(false).and_then(|()| self.read_edid()).is_err() {
             return None;
         }
         Some(self.preferred)
     }
 
     fn frame_buffer(&self) -> Framebuffer {
-        Framebuffer {
-            base: self.backing.base,
-            width: self.mode.0,
-            height: self.mode.1,
-            stride: self.mode.0,
-            bgr: true,
-        }
+        Framebuffer { base: self.backing.base, width: self.mode.0, height: self.mode.1, stride: self.mode.0, bgr: true }
     }
 }
 
@@ -401,13 +367,7 @@ fn picture_memory(dma: crate::iommu::DmaDev, wish: u64) -> Option<(u64, u64)> {
         return kept.1;
     }
     let limit = BACKING_MAX_BYTES.min(crate::mem::total_bytes() / BACKING_RAM_SHARE);
-    let sizes = [
-        wish,
-        bytes_of((1920, 1080)),
-        bytes_of((1280, 800)),
-        bytes_of((1024, 768)),
-        bytes_of((640, 480)),
-    ];
+    let sizes = [wish, bytes_of((1920, 1080)), bytes_of((1280, 800)), bytes_of((1024, 768)), bytes_of((640, 480))];
     let mut tried = u64::MAX;
     for bytes in sizes {
         if bytes > limit || bytes >= tried {
@@ -428,11 +388,7 @@ fn start(transport: Transport) -> Result<Gpu> {
     let features = transport.negotiate(F_EDID)?;
     let ctrl = transport.queue(CTRL_QUEUE, QUEUE_LEN)?;
     let request = command_pages(transport.dma).ok_or("no memory for the command pages")?;
-    let scanouts = if transport.device == 0 {
-        1
-    } else {
-        transport.dev_r32(CFG_NUM_SCANOUTS).clamp(1, SCANOUTS_MAX)
-    };
+    let scanouts = if transport.device == 0 { 1 } else { transport.dev_r32(CFG_NUM_SCANOUTS).clamp(1, SCANOUTS_MAX) };
     transport.ready();
     let mut gpu = Gpu {
         transport,
@@ -446,23 +402,12 @@ fn start(transport: Transport) -> Result<Gpu> {
         resource: 0,
         mode: (0, 0),
         preferred: FALLBACK_MODE,
-        edid: Edid {
-            bytes: [0; EDID_MAX],
-            len: 0,
-        },
-        sent: Sent {
-            hashes: [0; BANDS_MAX],
-            fresh: true,
-        },
+        edid: Edid { bytes: [0; EDID_MAX], len: 0 },
+        sent: Sent { hashes: [0; BANDS_MAX], fresh: true },
         stopped: false,
-        counts: Counts {
-            looks: 0,
-            frames: 0,
-            refusals: 0,
-        },
+        counts: Counts { looks: 0, frames: 0, refusals: 0 },
     };
-    gpu.read_display(true)
-        .map_err(|e| format!("display info: {e}"))?;
+    gpu.read_display(true).map_err(|e| format!("display info: {e}"))?;
     if let Err(e) = gpu.read_edid() {
         crate::kprintln!("[virtio-gpu] no EDID: {e}");
         if gpu.stopped {
@@ -470,15 +415,10 @@ fn start(transport: Transport) -> Result<Gpu> {
         }
     }
     let wish = bytes_of(gpu.preferred).max(bytes_of((1920, 1080)));
-    let (backing, backing_bytes) =
-        picture_memory(gpu.transport.dma, wish).ok_or("no memory for the picture")?;
+    let (backing, backing_bytes) = picture_memory(gpu.transport.dma, wish).ok_or("no memory for the picture")?;
     gpu.backing.base = backing;
     gpu.backing.bytes = backing_bytes;
-    let mode = gpu
-        .modes()
-        .first()
-        .copied()
-        .ok_or("no mode fits the picture memory")?;
+    let mode = gpu.modes().first().copied().ok_or("no mode fits the picture memory")?;
     gpu.set_mode(mode)?;
     Ok(gpu)
 }
@@ -567,16 +507,10 @@ pub fn tick() {
     if now < due + if first_of_many { LATE_MS } else { 0 } {
         return;
     }
-    let Some(mut guard) = GPU.try_lock() else {
-        return;
-    };
+    let Some(mut guard) = GPU.try_lock() else { return };
     let Some(gpu) = guard.as_mut() else { return };
     gpu.counts.looks = gpu.counts.looks.wrapping_add(1);
-    let wish = if gpu.counts.looks % EVENT_EVERY == 0 {
-        gpu.display_event()
-    } else {
-        None
-    };
+    let wish = if gpu.counts.looks % EVENT_EVERY == 0 { gpu.display_event() } else { None };
     let outcome = gpu.refresh();
     // a slow look (emulation without KVM) must not eat the core: at most a quarter of its time
     let spent = crate::arch::uptime_ms().saturating_sub(now);
@@ -592,26 +526,15 @@ pub fn tick() {
             ACTIVE.store(false, Ordering::Release);
             crate::kprintln!("[virtio-gpu] the picture stops here: {e}");
         }
-        Err(e) if refusals == 1 => {
-            crate::kprintln!("[virtio-gpu] a part of the picture was not shown: {e}")
-        }
+        Err(e) if refusals == 1 => crate::kprintln!("[virtio-gpu] a part of the picture was not shown: {e}"),
         _ => {}
     }
     if let Some((w, h)) = wish {
         crate::kprintln!("[virtio-gpu] display changed: the host wishes {w}x{h}");
         // programs that list the modes (the display service) look again
         crate::heap::kernel(|| {
-            let vars = [
-                ("DEVNAME", String::from("fb0")),
-                ("MAJOR", String::from("29")),
-                ("MINOR", String::from("0")),
-            ];
-            crate::devices::events::emit(
-                "change",
-                "/devices/virtual/graphics/fb0",
-                "graphics",
-                &vars,
-            );
+            let vars = [("DEVNAME", String::from("fb0")), ("MAJOR", String::from("29")), ("MINOR", String::from("0"))];
+            crate::devices::events::emit("change", "/devices/virtual/graphics/fb0", "graphics", &vars);
         });
     }
 }

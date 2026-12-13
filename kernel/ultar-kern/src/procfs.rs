@@ -20,10 +20,7 @@ fn state_char(s: State) -> char {
 }
 
 pub fn open(path: &str) -> Option<Node> {
-    let rest = path
-        .strip_prefix("/proc")
-        .unwrap_or("")
-        .trim_start_matches('/');
+    let rest = path.strip_prefix("/proc").unwrap_or("").trim_start_matches('/');
     let mut it = rest.splitn(2, '/');
     let first = it.next().unwrap_or("");
     let sub = it.next().unwrap_or("");
@@ -34,63 +31,19 @@ pub fn open(path: &str) -> Option<Node> {
     let host_reader = proc::reader_in_initial_pid_ns();
     match first {
         "" => {
-            let mut v: Vec<DirEnt> = [
-                "meminfo", "uptime", "cpuinfo", "version", "loadavg", "mounts", "stat", "net",
-                "cmdline", "self", "sys", "ultar",
-            ]
-            .iter()
-            .filter(|n| host_reader || **n != "ultar")
-            .map(|n| DirEnt {
-                name: String::from(*n),
-                dir: matches!(*n, "self" | "ultar" | "sys" | "net"),
-                size: 0,
-            })
-            .collect();
+            let mut v: Vec<DirEnt> = ["meminfo", "uptime", "cpuinfo", "version", "loadavg", "mounts", "stat", "net", "cmdline", "self", "sys", "ultar"]
+                .iter()
+                .filter(|n| host_reader || **n != "ultar")
+                .map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "self" | "ultar" | "sys" | "net"), size: 0 })
+                .collect();
             for p in proc::infos() {
-                v.push(DirEnt {
-                    name: format!("{}", p.pid),
-                    dir: true,
-                    size: 0,
-                });
+                v.push(DirEnt { name: format!("{}", p.pid), dir: true, size: 0 });
             }
             Some(Node::Dir(v))
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(
-                [
-                    "verbund",
-                    "firewall",
-                    "sicherheit",
-                    "cpu-schutz",
-                    "kpti",
-                    "geraet",
-                    "ident",
-                    "anzeige",
-                    "protokoll",
-                    "gruppen",
-                    "rechenzeit",
-                    "rechte",
-                    "boot_slot",
-                    "boot_trial",
-                    "verity",
-                    "gpu_busy_ns",
-                    "zeitplan",
-                    "wlan",
-                    "usb4",
-                    "ext4",
-                    "iommu",
-                    "pci-griffe",
-                    "absturz",
-                ]
-                .iter()
-                .map(|n| DirEnt {
-                    name: String::from(*n),
-                    dir: false,
-                    size: 0,
-                })
-                .collect(),
-            )),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "absturz"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -123,10 +76,7 @@ pub fn open(path: &str) -> Option<Node> {
             // verified start: geprueft / ungeprueft / verweigert, counters (OFFEN-PLAN 7.3)
             "verity" => file(crate::verity::proc_text()),
             // time the GPU's engines worked so far (ns, all queues): the desktop's GPU load
-            "gpu_busy_ns" => file(format!(
-                "{}\n",
-                crate::drivers::intel_display::gt_exec::busy_ns()
-            )),
+            "gpu_busy_ns" => file(format!("{}\n", crate::drivers::intel_display::gt_exec::busy_ns())),
             // the record of the last kernel stop, kept by the firmware (panik.rs; root 0400, perm.rs)
             "absturz" => file(crate::panik::text()),
             // Kernprotokoll (Ringpuffer) – für den Entwickler-Zugang (`ssh ultar kernlog`) und Fehlersuche
@@ -139,16 +89,8 @@ pub fn open(path: &str) -> Option<Node> {
         },
         // kernel settings in the Linux layout: only the largest pipe size (see pipe.rs)
         "sys" => match sub {
-            "" => Some(Node::Dir(alloc::vec![DirEnt {
-                name: String::from("fs"),
-                dir: true,
-                size: 0
-            }])),
-            "fs" => Some(Node::Dir(alloc::vec![DirEnt {
-                name: String::from("pipe-max-size"),
-                dir: false,
-                size: 0
-            }])),
+            "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("fs"), dir: true, size: 0 }])),
+            "fs" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("pipe-max-size"), dir: false, size: 0 }])),
             "fs/pipe-max-size" => file(format!("{}\n", crate::pipe::max_size())),
             _ => None,
         },
@@ -158,14 +100,8 @@ pub fn open(path: &str) -> Option<Node> {
             // load display showed "128 MB" on a 96 GB machine)
             let g = crate::syscall::with(|p| p.g.res).unwrap_or(crate::groups::ROOT);
             let path = crate::groups::files::path_of(g);
-            let cell = ["/apps", "/cells"]
-                .iter()
-                .any(|r| path == *r || path.strip_prefix(r).is_some_and(|x| x.starts_with('/')));
-            let (total, free) = if cell {
-                crate::groups::memory_view(g, total, free)
-            } else {
-                (total, free)
-            };
+            let cell = ["/apps", "/cells"].iter().any(|r| path == *r || path.strip_prefix(r).is_some_and(|x| x.starts_with('/')));
+            let (total, free) = if cell { crate::groups::memory_view(g, total, free) } else { (total, free) };
             file(format!(
             "MemTotal:       {:>8} kB\nMemFree:        {:>8} kB\nMemAvailable:   {:>8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapCached:            0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nShmem:                 0 kB\n",
             total >> 10,
@@ -174,39 +110,15 @@ pub fn open(path: &str) -> Option<Node> {
             ))
         }
         // kernel arguments for user space: the installer session names its profile (ultar-init)
-        "cmdline" if sub.is_empty() => file(format!(
-            "{}\n",
-            if crate::install::sitzung_aktiv() {
-                "ultar.profile=installer"
-            } else {
-                ""
-            }
-        )),
-        "uptime" => file(format!(
-            "{}.{:02} {}.{:02}\n",
-            up / 1000,
-            up % 1000 / 10,
-            up / 1000,
-            up % 1000 / 10
-        )),
+        "cmdline" if sub.is_empty() => file(format!("{}\n", if crate::install::sitzung_aktiv() { "ultar.profile=installer" } else { "" })),
+        "uptime" => file(format!("{}.{:02} {}.{:02}\n", up / 1000, up % 1000 / 10, up / 1000, up % 1000 / 10)),
         "loadavg" => {
             let (all, own) = (proc::infos(), proc::current_group());
-            file(format!(
-                "0.00 0.00 0.00 1/{} {}\n",
-                all.len(),
-                all.iter()
-                    .find(|p| p.global == own)
-                    .map(|p| p.pid)
-                    .unwrap_or(0)
-            ))
+            file(format!("0.00 0.00 0.00 1/{} {}\n", all.len(), all.iter().find(|p| p.global == own).map(|p| p.pid).unwrap_or(0)))
         }
         // room below 2 GiB for `MAP_32BIT` (paging.rs): the Android runtime's start program reads it
         "ultar_low_mb" if sub.is_empty() => file(format!("{}\n", crate::paging::low_room_mb())),
-        "version" => file(String::from(concat!(
-            "Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ",
-            ultar_brand::vendor!(),
-            ") #1\n"
-        ))),
+        "version" => file(String::from(concat!("Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ", ultar_brand::vendor!(), ") #1\n"))),
         "mounts" => {
             let mut s = String::new();
             // a process in its own mount namespace reads that namespace's table
@@ -229,10 +141,7 @@ pub fn open(path: &str) -> Option<Node> {
         "stat" => {
             // busy time as user time, idle time: the load of all cores (Linux layout)
             let (busy, idle) = crate::apic::cpu_times();
-            file(format!(
-                "cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\nbtime 0\nprocesses {}\n",
-                proc::infos().len()
-            ))
+            file(format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\nbtime 0\nprocesses {}\n", proc::infos().len()))
         }
         // traffic of the active network interface in the Linux layout
         "net" => {
@@ -240,11 +149,7 @@ pub fn open(path: &str) -> Option<Node> {
             // in another one sees its loopback only (isolation/net.rs)
             let ns = crate::isolation::net::NetView::current().ns;
             match sub {
-                "" => Some(Node::Dir(alloc::vec![DirEnt {
-                    name: String::from("dev"),
-                    dir: false,
-                    size: 0
-                }])),
+                "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("dev"), dir: false, size: 0 }])),
                 "dev" => file(crate::net::dev_text(ns)),
                 "ultar_routes" if ns == crate::isolation::net::HOST => file(crate::route::text()),
                 _ => None,
@@ -344,17 +249,7 @@ fn rechenzeit() -> String {
     let mut s = format!("laufzeit {} ms, aufgegebene Seiten {}\n     pid  rechnen_ms    kern_ms     laeufe    wecken faeden gruppe name\n", crate::arch::uptime_ms(), crate::paging::mark::lost());
     for p in all.iter() {
         let a = p.acct.0;
-        s += &format!(
-            "{:>8} {:>11} {:>10} {:>10} {:>9} {:>6} {:>6} {}\n",
-            p.pid,
-            ms(a.run),
-            ms(a.sys),
-            a.runs,
-            a.waits,
-            p.threads,
-            p.res,
-            p.name.rsplit('/').next().unwrap_or("")
-        );
+        s += &format!("{:>8} {:>11} {:>10} {:>10} {:>9} {:>6} {:>6} {}\n", p.pid, ms(a.run), ms(a.sys), a.runs, a.waits, p.threads, p.res, p.name.rsplit('/').next().unwrap_or(""));
     }
     s
 }
@@ -362,36 +257,17 @@ fn rechenzeit() -> String {
 /// Ids, rights (raw mask) and the number of system calls the filter allows (`None`: unfiltered,
 /// `isolation/sysfilter.rs`) of the thread with kernel-wide id `global`; `None` once it is gone.
 fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>)> {
-    proc::PROCS
-        .lock()
-        .iter()
-        .find(|p| p.pid == global)
-        .map(|p| {
-            (
-                p.g.iso.cred,
-                p.g.iso.rights.bits(),
-                p.sysfilter.as_ref().map(|f| f.anzahl()),
-            )
-        })
+    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl())))
 }
 
 /// The lines `Uid:`, `Gid:` of `/proc/<pid>/status` as on Linux (real, effective, saved, file-system
 /// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
 /// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights, filter)) = identity(global) else {
-        return String::new();
-    };
+    let Some((c, rights, filter)) = identity(global) else { return String::new() };
     format!(
         "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nSeccomp:\t{}\n",
-        c.uid[0],
-        c.uid[1],
-        c.uid[2],
-        c.uid[1],
-        c.gid[0],
-        c.gid[1],
-        c.gid[2],
-        c.gid[1],
+        c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
         if filter.is_some() { 2 } else { 0 }
     )
 }
@@ -402,20 +278,9 @@ fn status_ids(global: u64) -> String {
 fn rechte() -> String {
     let mut s = String::from("     pid    uid    gid rechte gruppe filter name\n");
     for p in proc::infos() {
-        let Some((c, rights, filter)) = identity(p.global) else {
-            continue;
-        };
+        let Some((c, rights, filter)) = identity(p.global) else { continue };
         let filter = filter.map_or(String::from("-"), |n| format!("{n}"));
-        s += &format!(
-            "{:>8} {:>6} {:>6} {:>6x} {:>6} {:>6} {}\n",
-            p.pid,
-            c.euid(),
-            c.egid(),
-            rights,
-            p.res,
-            filter,
-            p.name.rsplit('/').next().unwrap_or("")
-        );
+        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, filter, p.name.rsplit('/').next().unwrap_or(""));
     }
     s
 }
@@ -471,20 +336,8 @@ fn maps() -> Option<String> {
             } else {
                 ""
             };
-            let perms = format!(
-                "r{}{}{}",
-                if w { 'w' } else { '-' },
-                if x { 'x' } else { '-' },
-                if shared { 's' } else { 'p' }
-            );
-            s += &format!(
-                "{a:012x}-{b:012x} {perms} 00000000 00:00 0 {}{name}\n",
-                if name.is_empty() {
-                    ""
-                } else {
-                    "                          "
-                }
-            );
+            let perms = format!("r{}{}{}", if w { 'w' } else { '-' }, if x { 'x' } else { '-' }, if shared { 's' } else { 'p' });
+            s += &format!("{a:012x}-{b:012x} {perms} 00000000 00:00 0 {}{name}\n", if name.is_empty() { "" } else { "                          " });
             if s.len() > 4 << 20 {
                 break;
             }
@@ -534,10 +387,6 @@ pub fn pid_entry(path: &str) -> Option<(u64, &str)> {
     }
     let own = proc::current_group();
     let infos = proc::infos();
-    let p = if pid == "self" {
-        infos.iter().find(|p| p.global == own)?
-    } else {
-        infos.iter().find(|p| Some(p.pid) == pid.parse().ok())?
-    };
+    let p = if pid == "self" { infos.iter().find(|p| p.global == own)? } else { infos.iter().find(|p| Some(p.pid) == pid.parse().ok())? };
     Some((p.global, entry))
 }

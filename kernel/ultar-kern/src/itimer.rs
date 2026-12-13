@@ -32,10 +32,7 @@ fn now_us() -> u64 {
 }
 
 fn recompute(t: &[(u64, u64, u64)]) {
-    NEXT.store(
-        t.iter().map(|e| e.1).min().unwrap_or(u64::MAX),
-        Ordering::Relaxed,
-    );
+    NEXT.store(t.iter().map(|e| e.1).min().unwrap_or(u64::MAX), Ordering::Relaxed);
 }
 
 /// Sets the timer of `tgid`: expiry after `value` µs (0: off), then every `interval` µs. Returns
@@ -60,11 +57,7 @@ fn set(tgid: u64, value: u64, interval: u64) -> Result<(u64, u64), i64> {
 /// The timer of `tgid` now: (remaining, interval) in µs.
 fn current(tgid: u64) -> (u64, u64) {
     let now = now_us();
-    TIMERS
-        .lock()
-        .iter()
-        .find(|e| e.0 == tgid)
-        .map_or((0, 0), |e| (e.1.saturating_sub(now).max(1), e.2))
+    TIMERS.lock().iter().find(|e| e.0 == tgid).map_or((0, 0), |e| (e.1.saturating_sub(now).max(1), e.2))
 }
 
 /// The thread group `tgid` ended: its timer goes.
@@ -90,13 +83,7 @@ pub fn fire(ps: &mut Vec<Box<Proc>>) {
         for e in t.iter_mut().filter(|e| e.1 <= now) {
             due.push(e.0);
             // an interval starts again from the expiry; one that fell far behind, from now
-            e.1 = if e.2 == 0 {
-                0
-            } else if e.1 + e.2 > now {
-                e.1 + e.2
-            } else {
-                now + e.2
-            };
+            e.1 = if e.2 == 0 { 0 } else if e.1 + e.2 > now { e.1 + e.2 } else { now + e.2 };
         }
         t.retain(|e| e.1 != 0);
         recompute(&t);

@@ -81,8 +81,7 @@ impl Rights {
     /// its own user 851 (`set_id`; the session keeps no right at all) and signal the surface and
     /// leftover sessions (`kill_any`). Not the firewall, raw partitions, drivers, mounts or a restart.
     /// The list with its reasons: `system/core/ultar-init/tests/kernel_started.rs`.
-    pub const DEVELOPER: Rights =
-        Rights(Rights::KILL_ANY.0 | Rights::SET_ID.0 | Rights::FILE_ADMIN.0);
+    pub const DEVELOPER: Rights = Rights(Rights::KILL_ANY.0 | Rights::SET_ID.0 | Rights::FILE_ADMIN.0);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {

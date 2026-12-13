@@ -7,25 +7,13 @@ use super::{nx, AddrSpace, OWN, P, U, W};
 impl AddrSpace {
     /// Map `frames` (pages this address space does not own) at `va` and remember `what` keeps them alive.
     /// `false`: no memory for a page table or the list – nothing stays mapped.
-    pub fn map_shared(
-        &self,
-        va: u64,
-        frames: &[u64],
-        writable: bool,
-        what: crate::memfd::Backing,
-    ) -> bool {
+    pub fn map_shared(&self, va: u64, frames: &[u64], writable: bool, what: crate::memfd::Backing) -> bool {
         let end = va + frames.len() as u64 * 4096;
         // write-combining objects: past the caches (PAT entry 1, see `arch::pat_setzen`)
         let wc = matches!(&what, crate::memfd::Backing::Obj(o, ..) if o.write_combining());
         // device registers: uncached (PCD | PWT, PAT entry 3)
         let uc = matches!(&what, crate::memfd::Backing::Pci(m) if m.uncached());
-        let cache = if uc {
-            super::PCD | super::PWT
-        } else if wc {
-            super::PWT
-        } else {
-            0
-        };
+        let cache = if uc { super::PCD | super::PWT } else if wc { super::PWT } else { 0 };
         {
             let mut l = self.shared.lock();
             if !crate::mem::try_reserve(&mut l, 1) {
@@ -64,9 +52,7 @@ impl AddrSpace {
         }
         let end = va + len;
         let mut l = self.shared.lock();
-        l.iter_mut()
-            .filter(|r| r.0 < end && r.1 > va)
-            .all(|r| r.2.make_writable())
+        l.iter_mut().filter(|r| r.0 < end && r.1 > va).all(|r| r.2.make_writable())
     }
 
     /// Remove the shared mappings inside `[va, va + len)`: the pages leave the page table, entries that
@@ -107,9 +93,7 @@ impl AddrSpace {
 
     /// Move the own page at `from` (if any) to `to`, where nothing is mapped. `false`: no page table.
     pub fn move_page(&self, from: u64, to: u64) -> bool {
-        let Some(e) = self.walk(from) else {
-            return true;
-        };
+        let Some(e) = self.walk(from) else { return true };
         if *e & P == 0 || *e & OWN == 0 {
             return true;
         }
@@ -129,10 +113,7 @@ impl AddrSpace {
 
     /// Whether a shared mapping touches `[va, va + len)`.
     pub fn has_shared(&self, va: u64, len: u64) -> bool {
-        self.shared
-            .lock()
-            .iter()
-            .any(|r| r.0 < va + len && r.1 > va)
+        self.shared.lock().iter().any(|r| r.0 < va + len && r.1 > va)
     }
 
     /// The child of `fork` maps the same shared pages (they stay shared, as on Linux), each with the
@@ -153,11 +134,7 @@ impl AddrSpace {
             while v < *b {
                 // a page of the object (shared pages carry no ownership bit; an own page mapped over a
                 // hole since is copied by `fork` itself)
-                if let Some(e) = self
-                    .walk(v)
-                    .map(|e| *e)
-                    .filter(|e| *e & P != 0 && *e & OWN == 0)
-                {
+                if let Some(e) = self.walk(v).map(|e| *e).filter(|e| *e & P != 0 && *e & OWN == 0) {
                     let Some(t) = n.leaf(v) else { return false };
                     *t = e;
                 }

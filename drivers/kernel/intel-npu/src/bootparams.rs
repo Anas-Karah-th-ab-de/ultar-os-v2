@@ -111,7 +111,7 @@ fn memory(b: &mut Block<SIZE>, a: &Areas) {
     b.u64(0x124, a.user.start);
     b.u32(0x12c, (a.user.end - a.user.start) as u32);
     b.u32(0x130, 1); // autoconfig of the L2 page table cache
-                     // L2 cache for the inference engines: on, configured for the SHAVE range
+    // L2 cache for the inference engines: on, configured for the SHAVE range
     b.u8(0x136, 1);
     b.u8(0x137, (a.shave_start >> 31) as u8);
     b.u64(0x144, a.shave_nn);
@@ -141,22 +141,12 @@ mod tests {
             device_id: 0x7d1d,
             tile_fuse: 0,
             sku: 0x3630,
-            ratios: Ratios {
-                min: 10,
-                max: 48,
-                pn: 21,
-            },
+            ratios: Ratios { min: 10, max: 48, pn: 21 },
             telemetry: (0x100, 0x200, 1),
         };
         let a = Areas {
-            global: Range {
-                start: 0x9000_0000,
-                end: 0xa000_0000,
-            },
-            user: Range {
-                start: 0xa000_0000,
-                end: 0xa000_0000 + (511 << 20),
-            },
+            global: Range { start: 0x9000_0000, end: 0xa000_0000 },
+            user: Range { start: 0xa000_0000, end: 0xa000_0000 + (511 << 20) },
             ipc_rx: buf(0x9000_4000, 4),
             log_crit: buf(0x9001_0000, 128),
             log_verbose: buf(0x9010_0000, 256),

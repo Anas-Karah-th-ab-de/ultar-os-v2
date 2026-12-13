@@ -39,15 +39,10 @@ pub(super) fn random<const N: usize>() -> [u8; N] {
 /// passed over.
 fn reply(hc: &mut Hc, link: &mut Link, want: u8, least: usize) -> Result<Vec<u8>, String> {
     for _ in 0..24 {
-        let f = link
-            .recv(hc, 1000)
-            .ok_or_else(|| format!("no answer while waiting for message {want}"))?;
+        let f = link.recv(hc, 1000).ok_or_else(|| format!("no answer while waiting for message {want}"))?;
         if let Some((got, payload)) = wire::exchange_reply(&f) {
             if want != 0 && (got != want || payload.len() < least) {
-                return Err(format!(
-                    "message {got} with {} bytes instead of message {want}",
-                    payload.len()
-                ));
+                return Err(format!("message {got} with {} bytes instead of message {want}", payload.len()));
             }
             return Ok(payload.to_vec());
         }
@@ -82,12 +77,7 @@ struct Keys {
 }
 
 /// Certificate to the delivery of the session key.
-fn authenticate(
-    hc: &mut Hc,
-    link: &mut Link,
-    step: &mut u32,
-    rtx: &[u8; 8],
-) -> Result<Keys, String> {
+fn authenticate(hc: &mut Hc, link: &mut Link, step: &mut u32, rtx: &[u8; 8]) -> Result<Keys, String> {
     link.send(hc, &wire::ake_init(*step, rtx))?;
     *step += 1;
     let cert = reply(hc, link, id::AKE_SEND_CERT, 1 + 5 + rsa::K + 3)?;
@@ -98,8 +88,7 @@ fn authenticate(
     *step += 1;
     reply(hc, link, 0, 0)?;
     let km: [u8; 16] = random();
-    let encrypted = rsa::oaep(&km, &random(), &modulus, &exponent)
-        .ok_or("the dock's public key does not take the master key")?;
+    let encrypted = rsa::oaep(&km, &random(), &modulus, &exponent).ok_or("the dock's public key does not take the master key")?;
     link.send(hc, &wire::no_stored_km(*step, &encrypted))?;
     *step += 1;
     let r = reply(hc, link, id::AKE_SEND_RRX, 8)?;
@@ -107,9 +96,7 @@ fn authenticate(
     let h = reply(hc, link, id::AKE_SEND_H_PRIME, 32)?;
     let kd = hdcp::kd(&km, rtx, &rrx);
     if hdcp::h(&kd, rtx, repeater)[..] != h[..32] {
-        return Err(String::from(
-            "H' does not match: the dock holds another master key",
-        ));
+        return Err(String::from("H' does not match: the dock holds another master key"));
     }
     // the pairing message that follows is not used: every session exchanges a new master key
     reply(hc, link, 0, 0)?;
@@ -122,29 +109,13 @@ fn authenticate(
     }
     let ks: [u8; 16] = random();
     let riv: [u8; 8] = random();
-    link.send(
-        hc,
-        &wire::send_eks(*step, &hdcp::masked_ks(&km, rtx, &rrx, &rn, &ks), &riv),
-    )?;
+    link.send(hc, &wire::send_eks(*step, &hdcp::masked_ks(&km, rtx, &rrx, &rn, &ks), &riv))?;
     *step += 1;
-    Ok(Keys {
-        modulus,
-        exponent,
-        kd,
-        repeater,
-        key: hdcp::control_key(&ks),
-        riv,
-    })
+    Ok(Keys { modulus, exponent, kd, repeater, key: hdcp::control_key(&ks), riv })
 }
 
 /// The repeater part: the dock's list of receivers with V', our acknowledgment, the streams.
-fn repeater(
-    hc: &mut Hc,
-    link: &mut Link,
-    step: &mut u32,
-    kd: &[u8; 32],
-    mut complete: bool,
-) -> Result<Vec<u8>, String> {
+fn repeater(hc: &mut Hc, link: &mut Link, step: &mut u32, kd: &[u8; 32], mut complete: bool) -> Result<Vec<u8>, String> {
     let list = reply(hc, link, id::RECEIVER_ID_LIST, 16)?;
     let split = list.len() - 16;
     let v = hdcp::v(kd, &list[..split]);
@@ -164,8 +135,7 @@ fn repeater(
         match link.recv(hc, 5) {
             Some(f) => {
                 quiet = 0;
-                complete |=
-                    wire::head(&f).is_some_and(|h| h.inner_id == 0x0b && h.inner_sub == 0x84);
+                complete |= wire::head(&f).is_some_and(|h| h.inner_id == 0x0b && h.inner_sub == 0x84);
             }
             None if complete => {
                 quiet += 1;
@@ -192,28 +162,9 @@ pub(super) fn run(hc: &mut Hc, link: &mut Link) -> Result<Session, String> {
     let complete = echo(hc, link, step);
     step += 1;
     let rtx: [u8; 8] = random();
-    let Keys {
-        modulus,
-        exponent,
-        kd,
-        repeater: is_repeater,
-        key,
-        riv: mut riv_out,
-    } = authenticate(hc, link, &mut step, &rtx)?;
+    let Keys { modulus, exponent, kd, repeater: is_repeater, key, riv: mut riv_out } = authenticate(hc, link, &mut step, &rtx)?;
     // what we send is counted from the delivered start with one bit of its last byte turned
     riv_out[7] ^= 0x04;
-    let receivers = if is_repeater {
-        repeater(hc, link, &mut step, &kd, complete)?
-    } else {
-        Vec::new()
-    };
-    Ok(Session {
-        key,
-        riv_out,
-        step,
-        repeater: is_repeater,
-        receivers,
-        modulus,
-        exponent,
-    })
+    let receivers = if is_repeater { repeater(hc, link, &mut step, &kd, complete)? } else { Vec::new() };
+    Ok(Session { key, riv_out, step, repeater: is_repeater, receivers, modulus, exponent })
 }

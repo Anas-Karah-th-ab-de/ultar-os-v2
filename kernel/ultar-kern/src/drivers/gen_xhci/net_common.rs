@@ -3,9 +3,9 @@
 //! auf DMA-Puffer. Jeder Treiber (`rndis`, `cdc_ecm`) behält seine eigene Rahmen-Aufbereitung und
 //! seine eigene Bindung an [`NetDev`]; hier liegt nur der geteilte Teil, damit nichts kopiert wird.
 
+use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::{w32, Hc, TRB_NORMAL};
-use crate::iommu::dma_alloc;
 
 /// Gleichzeitig armierte Bulk-IN-Übertragungen (eine Seite je Übertragung).
 pub(super) const TDS: usize = 8;
@@ -57,18 +57,12 @@ impl InEp {
             *b = p;
             n += 1;
         }
-        Some(InEp {
-            dci,
-            bufs,
-            trb: [0; TDS],
-        })
+        Some(InEp { dci, bufs, trb: [0; TDS] })
     }
 
     /// Übertragung `i` einreihen und als NORMAL-TRB mit ISP|IOC armeren.
     pub fn arm(&mut self, hc: &mut Hc, slot: u32, i: usize) {
-        let Some(ring) = hc.ring(slot, self.dci) else {
-            return;
-        };
+        let Some(ring) = hc.ring(slot, self.dci) else { return };
         self.trb[i] = ring.push(self.bufs[i], TD, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     }
 
