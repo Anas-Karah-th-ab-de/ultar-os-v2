@@ -1,6 +1,9 @@
-//! `ultar-netztreiber`: drives a virtio network card from user mode (see the crate's
-//! documentation). Without the card, or when the kernel keeps it (`\ultar\treiberprozess` does
-//! not name it), it ends with success: there is nothing to drive.
+//! `ultar-netztreiber`: drives a virtio network card or an Intel E610 from user mode (see the
+//! crate's documentation). Without the card, or when the kernel keeps it (`\ultar\treiberprozess`
+//! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
+//! nothing to drive. `--adresse bb:dd.f` picks one card of several (the two ports of an E610).
+
+mod e610;
 
 use std::io;
 use std::process::ExitCode;
@@ -211,10 +214,54 @@ impl<'a> Card<'a> {
     }
 }
 
+/// The card at `--adresse`, if one was named.
+fn named() -> Option<ultar_hal_pci::Address> {
+    let args: Vec<String> = std::env::args().collect();
+    let i = args.iter().position(|a| a == "--adresse")?;
+    ultar_hal_pci::Address::parse(args.get(i + 1)?)
+}
+
+fn run_e610(at: ultar_hal_pci::Address) -> io::Result<()> {
+    let dev = match Device::bind(at) {
+        Ok(d) => d,
+        Err(e) if e.raw_os_error() == Some(1) => {
+            say(&format!("{:02x}:{:02x}.{}: der kern behaelt das geraet - nichts zu tun", at.bus, at.dev, at.func));
+            return Ok(());
+        }
+        Err(e) => return Err(fail("binden", e)),
+    };
+    let mut card = e610::Card::open(&dev).map_err(|e| fail("e610", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} e610 gebunden, schnittstelle eth{nic}, mac {:02x?}, {}",
+        at.bus, at.dev, at.func, card.mac, card.firmware
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen",
+        card.frames_in, card.frames_out
+    ));
+    card.stop();
+    r
+}
+
 fn run() -> io::Result<()> {
-    let Some(at) = DEVICES.iter().find_map(|&d| ultar_hal_pci::find(VENDOR, d)) else {
-        say("keine virtio-netzkarte - nichts zu tun");
-        return Ok(());
+    let e610_at = named().or_else(|| {
+        ultar_netztreiber::e610::DEVICES
+            .iter()
+            .find_map(|&d| ultar_hal_pci::find(0x8086, d))
+    });
+    let virtio = DEVICES.iter().find_map(|&d| ultar_hal_pci::find(VENDOR, d));
+    let Some(at) = virtio.filter(|_| named().is_none()) else {
+        return match e610_at {
+            Some(at) => run_e610(at),
+            None => {
+                say("keine virtio-netzkarte und keine e610 - nichts zu tun");
+                Ok(())
+            }
+        };
     };
     let dev = match Device::bind(at) {
         Ok(d) => d,

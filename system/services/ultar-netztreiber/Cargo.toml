@@ -4,7 +4,7 @@ version = "0.9.5"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Network card driver in user mode: virtio-net (virtio 1.x over PCI) through the Ultar kernel's device handle, frames to and from the kernel's network stack over the frame bridge (system services)"
+description = "Network card driver in user mode: virtio-net (virtio 1.x over PCI) and the Intel E610 through the Ultar kernel's device handle, frames to and from the kernel's network stack over the frame bridge (system services)"
 
 [[bin]]
 name = "ultar-netztreiber"
@@ -12,3 +12,5 @@ path = "src/main.rs"
 
 [dependencies]
 ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
+# what a receive descriptor of the E610 reports is checked as in the kernel driver (no_std, pure logic)
+ultar-ringe = { path = "../../../drivers/kernel/ringe" }
