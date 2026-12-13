@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart dreimal hintereinander mit je 100 MB (Laufe 54/56/57, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
 
 ## Zweck
 
@@ -124,8 +124,9 @@ Inhabers `ultar-pruefung/pruefung5{4,6,7}.sh`): Lauf 54/56 mit Schalter `8086:57
 (setzt das Gerätefenster, dann `execv`): Port `ad:00.1` gebunden als `eth1`, Firmware 7.8.18 API 1.7, DHCP, 100 MB
 von G2 in 10,1 s (100-Mbit/s-Anschluss), Router-Seite; nmap von G2 über alle 65 535 TCP-Ports: alle gefiltert;
 `kill` → `[pci-griff] ad:00.1 8086:57b0 freigegeben: bus-master aus, meldungen aus, flr, 258 dma-seiten zurueck`;
-zweiter und dritter Start je mit 100 MB. Lauf 57 ohne Schalter (USER_MODE): zwei Prozesse `--e610` nehmen je einen
-Port, ein dritter findet keinen freien und endet mit 0.
+zweiter und dritter Start je mit 100 MB. Lauf 59 ohne Schalter (USER_MODE, Kern-Meldung `[treiber] ad:00.x 8086:57b0 -> benutzermodus`): zwei
+Prozesse `--e610` nehmen `ad:00.0` und `ad:00.1`, 100 MB über `eth2` in 10,1 s, ein dritter findet keinen freien Port
+und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
