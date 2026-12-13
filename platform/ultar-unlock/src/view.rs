@@ -29,6 +29,9 @@ pub fn translator(lang: ultar_i18n::Lang) -> Translator {
 fn error(s: &Screen) -> Option<Label> {
     match &s.phase {
         Phase::Wrong => Some(Label::key("unlock.wrong")),
+        Phase::NewPin {
+            problem: Some(key), ..
+        } => Some(Label::key(*key)),
         Phase::Failed(reason) => Some(Label::key_with("unlock.failed", &[("reason", reason)])),
         _ => None,
     }
@@ -59,15 +62,21 @@ pub fn build(s: &Screen, size: (u32, u32), scale: f32) -> Result<Ui, UiError> {
         Text::new(Label::data(ultar_brand::PRODUCT)).spec(title),
     )?;
     let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
+    let title_key = if matches!(s.phase, Phase::NewPin { .. }) {
+        "unlock.pin.title"
+    } else {
+        "unlock.title"
+    };
     ui.add(
         middle,
-        Text::new(Label::key("unlock.title"))
+        Text::new(Label::key(title_key))
             .spec(heading)
             .align(TextAlign::Center),
     )?;
     let hint = match s.phase {
         Phase::Checking => "unlock.checking",
         Phase::Done => "unlock.done",
+        Phase::NewPin { .. } => "unlock.pin.hint",
         _ => "unlock.hint",
     };
     ui.add(
@@ -85,7 +94,12 @@ pub fn build(s: &Screen, size: (u32, u32), scale: f32) -> Result<Ui, UiError> {
 /// Caps Lock warning.
 fn field(ui: &mut Ui, middle: NodeId, s: &Screen, width: f32) -> Result<(), UiError> {
     let dots: String = "x".repeat(s.typed);
-    let field = TextField::password(Label::key("unlock.field"))
+    let label = match s.phase {
+        Phase::NewPin { second: false, .. } => "unlock.pin.field",
+        Phase::NewPin { second: true, .. } => "unlock.pin.again",
+        _ => "unlock.field",
+    };
+    let field = TextField::password(Label::key(label))
         .labelled()
         .text(&dots);
     let field = ui.add_sized(middle, field, Sizing::width(width))?;

@@ -55,6 +55,11 @@ static MAPPINGS: Mutex<Vec<Arc<Mapping>>> = Mutex::new(Vec::new());
 /// clears them on drop) before the machine goes down; a cold-boot reader finds no key.
 pub fn wipe_keys() {
     // never wait at shutdown: a lock still held elsewhere is skipped
+    if let Some(mut s) = SEALED.try_lock() {
+        if let Some(mut p) = s.payload.take() {
+            wipe(&mut p);
+        }
+    }
     if let Some(maps) = MAPPINGS.try_lock() {
         for m in maps.iter() {
             if let Some(mut xts) = m.xts.try_lock() {
@@ -157,10 +162,62 @@ enum State {
 
 static STATE: Mutex<State> = Mutex::new(State::None);
 
+/// VS-1: what the loader said about the TPM-sealed key (`ultar_slots::seal`), and the key itself until
+/// the data partition is found (then used once and wiped).
+struct Sealed {
+    state: ultar_slots::seal::State,
+    payload: Option<[u8; ultar_slots::seal::PAYLOAD_LEN]>,
+    tpm: bool,
+}
+
+static SEALED: Mutex<Sealed> = Mutex::new(Sealed { state: ultar_slots::seal::State::None, payload: None, tpm: false });
+
+/// Firmware phase (`efi_main`): the loader's handoff (`None`: the loader gave none – an installation
+/// medium, an older loader) and whether the firmware has a TPM.
+pub fn take_handoff(handoff: Option<&[u8]>, tpm: bool) {
+    let mut s = SEALED.lock();
+    s.tpm = tpm;
+    if let Some((state, payload)) = handoff.and_then(ultar_slots::seal::handoff_decode) {
+        s.state = state;
+        s.payload = (state == ultar_slots::seal::State::Key).then_some(payload);
+    }
+}
+
+/// Contents of `/sys/kernel/ultar/seal`: the loader's word (`none`, `key`, `changed`, `tpm-locked`,
+/// `wrong-pin`, `tpm-failed`, `rejected` when the sealed key did not open the partition) and `tpm` or
+/// `no-tpm`.
+pub fn seal_status() -> String {
+    let s = SEALED.lock();
+    let word = if s.state == ultar_slots::seal::State::Key && s.payload.is_none() && !matches!(*STATE.lock(), State::Open) {
+        "rejected"
+    } else {
+        s.state.word()
+    };
+    alloc::format!("{word} {}", if s.tpm { "tpm" } else { "no-tpm" })
+}
+
 /// `fs::mount`: the data partition (`first`, `sectors` on `disk`) is encrypted.
 pub fn found(disk: usize, first: u64, sectors: u64) {
-    *STATE.lock() = State::Locked(Locked { disk, first, sectors });
+    let l = Locked { disk, first, sectors };
+    *STATE.lock() = State::Locked(l);
     crate::rawpart::add_data(disk, first, sectors);
+    // VS-1: the key the loader read from the TPM opens it at once; used once, then wiped
+    let payload = SEALED.lock().payload.take();
+    if let Some(mut p) = payload {
+        let off = u64::from_le_bytes([p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]]);
+        let mut key = [0u8; 64];
+        key.copy_from_slice(&p[8..]);
+        wipe(&mut p);
+        *STATE.lock() = State::Opening;
+        let r = crate::heap::kernel(|| open_key(l, off, &mut key));
+        wipe(&mut key);
+        *STATE.lock() = if r.is_ok() { State::Open } else { State::Locked(l) };
+        if r.is_ok() {
+            crate::kprintln!("[crypt] ultar-data opened with the key sealed in the TPM");
+            return;
+        }
+        crate::kprintln!("[crypt] the TPM-sealed key does not open ultar-data");
+    }
     crate::kprintln!("[crypt] ultar-data is encrypted (LUKS2): /data waits for the passphrase");
 }
 
@@ -219,6 +276,17 @@ fn open(l: Locked, off: &str, hex: &str) -> core::result::Result<(), i64> {
                 return Err(-EINVAL);
             }
         }
+    }
+    let r = open_key(l, off, &mut key);
+    wipe(&mut key[..]);
+    r
+}
+
+/// Maps the data segment at byte `off` with `key` (wiped here) and mounts it as `/data`.
+fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(), i64> {
+    if off % SECTOR != 0 || off / SECTOR >= l.sectors {
+        wipe(&mut key[..]);
+        return Err(-EINVAL);
     }
     let xts = Xts128::new(Aes256::new(GenericArray::from_slice(&key[..32])), Aes256::new(GenericArray::from_slice(&key[32..])));
     wipe(&mut key[..]);

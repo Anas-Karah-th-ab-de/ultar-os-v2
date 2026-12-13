@@ -80,6 +80,17 @@ pub fn hash_password(password: &Secret) -> Result<String, HashError> {
         .map_err(|_| HashError)
 }
 
+/// What the user typed that must never be written or printed.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Secrets {
+    /// The user's password and its repetition (the first start gets an Argon2id hash).
+    pub password: [Secret; 2],
+    /// The passphrase of the encryption and its repetition – with [`crate::wizard::Encryption::Tpm`] the PIN.
+    pub passphrase: [Secret; 2],
+    /// The recovery key of a device-chip installation (shown on the last step).
+    pub recovery: Option<Secret>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

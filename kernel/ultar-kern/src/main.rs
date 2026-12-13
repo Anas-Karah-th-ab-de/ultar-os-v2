@@ -140,6 +140,14 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     if let Some(status) = unsafe { kaslr::verlegen(image, st) } {
         return status;
     }
+    // VS-1: the sealed data key from the loader (or why there is none), copied and wiped at the source
+    {
+        let mut h = [0u8; ultar_slots::seal::HANDOFF_LEN];
+        // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
+        let (got, tpm) = unsafe { efi::seal_handoff(image, st, &mut h) };
+        crypt::take_handoff(got.then_some(&h[..]), tpm);
+        crypt::wipe(&mut h);
+    }
     // A/B start: the slot the loader chose (load options), before anything else depends on it
     let mut options = [0u16; ultar_slots::layout::OPTIONS_MAX];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.

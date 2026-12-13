@@ -226,7 +226,7 @@ fn manual(cx: &mut Cx<'_>, body: NodeId) -> Result<(), UiError> {
         Button::new(k("installer.manual.create")),
         Act::ManualCreate,
     )?;
-    if let Ok(src) = Plan::minimum(&w.source) {
+    if let Ok(src) = Plan::minimum(&w.machine.source) {
         let mib = |s: u64| (s / ultar_slots::install::MIB).to_string();
         muted(
             cx.ui,
@@ -298,44 +298,55 @@ fn encryption(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let w = cx.model.wizard.clone();
     let (card, _) = card(cx, row, "installer.enc", "installer.enc.sub")?;
     let body = body(cx, card)?;
-    let index = match w.encryption {
-        Encryption::None | Encryption::Tpm => 0,
-        Encryption::Passphrase => 1,
-    };
-    let group = RadioGroup::new(
-        k("installer.enc.mode"),
-        vec![k("installer.enc.none"), k("installer.enc.pass")],
-    )
-    .selected(index)
-    .layout(RadioLayout::Cards)
-    .detail(0, k("installer.enc.none.sub"))
-    .detail(1, k("installer.enc.pass.sub"));
-    cx.act(body, group, Act::EncMode)?;
-    if w.encryption == Encryption::Passphrase {
-        passphrase_fields(cx, body, &w)?;
+    // VS-1: always encrypted – device chip + PIN where there is a TPM, else the passphrase
+    let offered = Encryption::offered(w.machine.tpm);
+    let index = offered.iter().position(|m| *m == w.encryption).unwrap_or(0);
+    let (labels, details): (Vec<_>, Vec<_>) = offered
+        .iter()
+        .map(|m| match m {
+            Encryption::Tpm => (k("installer.enc.tpm"), k("installer.enc.tpm.sub")),
+            _ => (k("installer.enc.pass"), k("installer.enc.pass.sub")),
+        })
+        .unzip();
+    let mut group = RadioGroup::new(k("installer.enc.mode"), labels)
+        .selected(index)
+        .layout(RadioLayout::Cards);
+    for (i, d) in details.into_iter().enumerate() {
+        group = group.detail(i, d);
     }
-    // TPM: shown, not available while the kernel has no TPM driver.
-    let tpm = cx.ui.add(
-        body,
-        Card::padded().flex(Flex::column().padding(Padding::all(Space::S12))),
-    )?;
-    let title = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
-    cx.ui.add(
-        tpm,
-        Text::new(k("installer.enc.tpm"))
-            .spec(title)
-            .color(ColorRole::ControlBorder),
-    )?;
-    muted(cx.ui, tpm, k("installer.enc.tpm.reason"))?;
+    cx.act(body, group, Act::EncMode)?;
+    match w.encryption {
+        Encryption::Passphrase => passphrase_fields(cx, body, &w, false)?,
+        Encryption::Tpm => passphrase_fields(cx, body, &w, true)?,
+        Encryption::None => {}
+    }
+    if !w.machine.tpm {
+        muted(cx.ui, body, k("installer.enc.tpm.reason"))?;
+    }
     Ok(())
 }
 
-/// The passphrase, its repetition and the show button beside the first field.
+/// The passphrase (or, with `pin`, the device chip's PIN), its repetition and the show button
+/// beside the first field.
 fn passphrase_fields(
     cx: &mut Cx<'_>,
     body: NodeId,
     w: &crate::wizard::Wizard,
+    pin: bool,
 ) -> Result<(), UiError> {
+    let (field, again_key, max) = if pin {
+        (
+            "installer.enc.pin.field",
+            "installer.enc.pin.again",
+            ultar_slots::seal::PIN_MAX,
+        )
+    } else {
+        (
+            "installer.enc.pass.field",
+            "installer.enc.pass.again",
+            crate::secret::MAX_SECRET,
+        )
+    };
     let fields = cx.ui.add(
         body,
         Flex::column().gap(Space::S8).padding(Padding {
@@ -346,21 +357,21 @@ fn passphrase_fields(
     let line = cx
         .ui
         .add(fields, Flex::row().gap(Space::S8).cross(CrossAlign::End))?;
-    let first = TextField::password(k("installer.enc.pass.field"))
+    let first = TextField::password(k(field))
         .direction(TextDirection::Auto)
         .labelled()
         .reveal_outside()
         .text(w.secrets.passphrase[0].expose_for_field())
-        .max_len(crate::secret::MAX_SECRET);
+        .max_len(max);
     let a = cx.act_sized(line, first, Sizing::grow(1), Act::EncPass(0))?;
     let show = IconButton::new(IconId::Eye, k("installer.enc.show"));
     cx.act(line, show, Act::EncShow)?;
-    let again = TextField::password(k("installer.enc.pass.again"))
+    let again = TextField::password(k(again_key))
         .direction(TextDirection::Auto)
         .labelled()
         .reveal_outside()
         .text(w.secrets.passphrase[1].expose_for_field())
-        .max_len(crate::secret::MAX_SECRET);
+        .max_len(max);
     let b = cx.act(fields, again, Act::EncPass(1))?;
     cx.view.passes = vec![a, b];
     let [p1, p2] = &w.secrets.passphrase;

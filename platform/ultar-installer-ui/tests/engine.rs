@@ -110,6 +110,118 @@ fn installs_encrypted_data_as_luks2() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// VS-1: device chip + PIN – the recovery key opens the LUKS2 volume, the enrolment record on
+/// `ULTAR-BOOTCTL` holds the PIN, the data offset and exactly the volume's master key.
+#[test]
+fn installs_with_the_device_chip_and_leaves_the_enrolment_record() {
+    use ultar_installer_ui::secret::Secret;
+    use ultar_installer_ui::wizard::Encryption;
+    let dir = scratch("tpm");
+    let src = medium(&dir);
+    let tgt = target(&dir, 300 * MIB);
+    let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
+    w.machine.tpm = true;
+    w.encryption = Encryption::Tpm;
+    w.secrets.passphrase = [Secret::new("12345"), Secret::new("12345")];
+    w.replan();
+    w.erase_confirmed = true;
+    assert_eq!(w.blocked(), Some("installer.reason.pin_short"));
+    w.secrets.passphrase = [Secret::new("482915"), Secret::new("482916")];
+    assert_eq!(w.blocked(), Some("installer.reason.pin_mismatch"));
+    w.secrets.passphrase = [Secret::new("482915"), Secret::new("482915")];
+    assert_eq!(w.blocked(), None);
+    w.erase_confirmed = true;
+    let (confirm, mut plan) = w.confirm_install().expect("confirm");
+    let shown = w.secrets.recovery.clone().expect("a recovery key to show");
+    assert_eq!(shown.len(), 55, "48 digits in 8 groups");
+    plan.luks = ultar_luks::Params::TEST;
+    write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
+    let data = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
+    let ctl = plan
+        .layout
+        .iter()
+        .find(|t| t.name == "ULTAR-BOOTCTL")
+        .unwrap();
+    let mut dst = FileDevice::open_read(&tgt).unwrap();
+    let mut meta = vec![0u8; ultar_luks::DATA_OFFSET as usize];
+    dst.read_at(data.first * 512, &mut meta).unwrap();
+    assert!(
+        ultar_luks::open_bytes(&meta, b"482915").is_err(),
+        "the PIN is no keyslot"
+    );
+    let digits = ultar_luks::recovery_secret(shown.expose_for_field());
+    let opened = ultar_luks::open_bytes(&meta, digits.as_bytes()).expect("the recovery key opens");
+    let mut rec = [0u8; ultar_slots::seal::ENROL_LEN];
+    dst.read_at(ctl.first * 512 + ultar_slots::seal::ENROL_OFFSET, &mut rec)
+        .unwrap();
+    let e = ultar_slots::seal::Enrol::decode(&rec).expect("enrolment record");
+    assert_eq!(e.pin(), b"482915");
+    assert_eq!(&e.payload[..8], &opened.offset.to_le_bytes());
+    assert_eq!(&e.payload[8..], &opened.key[..]);
+    // the installer's answers (128 KiB) are untouched
+    let mut ans = vec![0u8; 16 * 1024];
+    dst.read_at(ctl.first * 512 + 128 * 1024, &mut ans).unwrap();
+    assert_eq!(&ans[..4], b"UIAN");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// VS-1: who has the recovery key reads the data from another system on purpose – the data
+/// partition of a device-chip installation is plain LUKS2, Linux `cryptsetup` accepts the key
+/// (digits without dashes) and refuses the PIN. Skipped where cryptsetup is not installed.
+#[test]
+fn another_system_opens_the_data_with_the_recovery_key() {
+    use std::process::Command;
+    use ultar_installer_ui::secret::Secret;
+    if Command::new("cryptsetup")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!(
+            "note: cryptsetup missing, another_system_opens_the_data_with_the_recovery_key skipped"
+        );
+        return;
+    }
+    let dir = scratch("foreign");
+    let src = medium(&dir);
+    let tgt = target(&dir, 300 * MIB);
+    let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
+    w.machine.tpm = true;
+    w.encryption = ultar_installer_ui::wizard::Encryption::Tpm;
+    w.secrets.passphrase = [Secret::new("482915"), Secret::new("482915")];
+    w.replan();
+    w.erase_confirmed = true;
+    let (confirm, mut plan) = w.confirm_install().expect("confirm");
+    plan.luks = ultar_luks::Params::TEST;
+    write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
+    let data = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
+    let mut part = vec![0u8; (data.sectors * 512) as usize];
+    FileDevice::open_read(&tgt)
+        .unwrap()
+        .read_at(data.first * 512, &mut part)
+        .unwrap();
+    let (image, keyfile) = (dir.join("data.luks"), dir.join("key"));
+    std::fs::write(&image, &part).unwrap();
+    let shown = w.secrets.recovery.clone().expect("recovery key");
+    let accepts = |secret: &str| {
+        std::fs::write(&keyfile, secret).unwrap();
+        Command::new("cryptsetup")
+            .args(["open", "--test-passphrase", "--key-file"])
+            .arg(&keyfile)
+            .arg(&image)
+            .status()
+            .unwrap()
+            .success()
+    };
+    let digits = ultar_luks::recovery_secret(shown.expose_for_field());
+    assert!(accepts(&digits), "cryptsetup opens with the recovery key");
+    assert!(
+        !accepts("482915"),
+        "the PIN opens nothing outside this machine"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn installs_onto_a_loop_device() {
     let dir = scratch("loop");

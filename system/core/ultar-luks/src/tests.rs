@@ -107,3 +107,16 @@ fn af_split_merge() {
     let s = af::split(&key, 10).unwrap();
     assert_eq!(&af::merge(&s, 64, 10)[..], &key[..]);
 }
+
+#[test]
+fn recovery_keys_are_48_digits_in_groups() {
+    let a = crate::recovery_key().unwrap();
+    let b = crate::recovery_key().unwrap();
+    assert_ne!(*a, *b);
+    let groups: Vec<&str> = a.split('-').collect();
+    assert_eq!(groups.len(), 8);
+    assert!(groups
+        .iter()
+        .all(|g| g.len() == 6 && g.chars().all(|c| c.is_ascii_digit())));
+    assert_eq!(crate::recovery_secret(&a).len(), 48);
+}

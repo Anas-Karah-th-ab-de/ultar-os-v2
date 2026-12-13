@@ -125,9 +125,57 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      against e2fsck, debugfs and a Linux loop mount (`ultar-ext4grow/tests`), the kernel writing into
      grown groups (`tools/kern-test/ext4-grow.sh`), installer whole-disk installs plain and encrypted
      (`platform/ultar-installer-ui/tests/grow.rs`). All scripts are in `tools/kern-test/ci.sh`.
-   - Limits: the key schedule stays in kernel memory until power off; TPM still shown as not available
-     (no TPM driver); the kernel's ext4 allocator reads one descriptor block per group it looks at
-     (slow on very large disks once the first groups are full, correct).
+   - Limits: the key schedule stays in kernel memory until power off; the kernel's ext4 allocator reads
+     one descriptor block per group it looks at (slow on very large disks once the first groups are
+     full, correct).
+   - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
+     headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
+     offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
+     With the device chip:
+     - The installer asks a PIN (6–16 characters, twice), creates a recovery key (48 random digits in 8
+       groups of 6, shown on the Install and Done pages) and makes it the LUKS2 keyslot passphrase
+       (without dashes). It writes an enrolment record (`USEAL`, PIN, data offset, 64-byte master key,
+       CRC32; `ultar_slots::seal`) into ULTAR-BOOTCTL at 160 KiB.
+     - At the next start the loader (`kernel/ultar-loader/src/seal.rs`, `sealfw.rs`), before it loads any
+       image, defines TPM NV index `0x0180554E` (POLICYWRITE|WRITEALL|POLICYREAD|READ_STCLEAR, no NO_DA)
+       with authValue = PIN and authPolicy = PolicyPCR(SHA-256 PCR 0, 2, 4, 7) + PolicyPassword, writes
+       offset + key and zeroes the record (fail-closed: zeroed even when sealing fails).
+     - Every start: the loader compares the policy of the current PCRs with the index's authPolicy. Equal
+       → it asks the PIN on the console (3 tries; the TPM's dictionary-attack lockout counts every wrong
+       one), reads the key and locks the index for this start (NV_ReadLock). Different → "start chain
+       changed", no PIN is asked and no lockout strike is spent.
+     - The key goes only to the verified slot kernel: a UEFI protocol (`ULTSEAL1`, GUID
+       `55c0a1e5-5ea1-4d0b-9e1a-756c74617231`) on the kernel's image handle, uninstalled and wiped after
+       start; the rescue image never gets it. The loader sets `MemoryOverwriteRequestControl` so the
+       firmware clears RAM after an unclean reset. The kernel takes it after KASLR, opens the mapping in
+       `crypt::found` and wipes the copy; `/sys/kernel/ultar/seal` says `none|key|changed|tpm-locked|
+       wrong-pin|tpm-failed|rejected` and `tpm|no-tpm`.
+     - Otherwise `ultar-unlock` / `ultar-luks unlock` asks the recovery key (with or without dashes) and
+       afterwards a new PIN twice; it writes a new enrolment record over `/dev/ultar/part/ULTAR-BOOTCTL`
+       that the loader seals at the next start.
+     - Why PCR 0/2/4/7 and not 9: PCR 4 holds the loader (measured by the firmware, the seal step runs
+       before any LoadImage), PCR 7 the Secure Boot state and keys, 0/2 firmware and option ROMs. The
+       loader itself checks the kernel's signature and version floor, so a kernel update needs no
+       re-seal; PCR 9 changes with every update.
+     - What another system sees: an ext4 nobody can read (LUKS2 AES-XTS); a foreign boot medium or OS
+       changes PCR 4 (or 7), so the TPM refuses the index without asking the PIN; the PIN alone opens
+       nothing without that TPM; the disk taken out needs the 48-digit recovery key.
+     - Reading on purpose from another system: the partition is plain LUKS2, so whoever has the recovery
+       key (digits without dashes) or the passphrase opens it with `cryptsetup open` on Linux; the PIN
+       opens nothing outside this machine (installer test
+       `another_system_opens_the_data_with_the_recovery_key`). The graphical installer offers no
+       unencrypted installation: sharing is the owner's act with the key, not a property of the disk.
+     - Limits: the policy session is unsalted (PIN and key cross the TPM bus in plain text: a bus probe
+       on the board can read them); the enrolment record lies in plain text on ULTAR-BOOTCTL between
+       installation (or re-seal) and the next start, flash may keep copies of it; any firmware update,
+       Secure Boot key change or new loader asks the recovery key once; no attestation to a server.
+     - Tests: `cargo test` of `ultar-loader` (`seal_tests.rs`, against swtpm when installed: enrol,
+       unseal, read lock, wrong PIN, lockout, foreign PCR 4 → changed, password and owner reads refused);
+       `tools/kern-test/seal-e2e.sh` (OVMF + swtpm + loader + kernel + LUKS2 made by cryptsetup:
+       enrolment, wrong then right PIN, release loader as foreign program → changed, tpm2-tools as other
+       OS refused, Escape); installer `installs_with_the_device_chip_and_leaves_the_enrolment_record`;
+       `tools/kern-test/installer-e2e.py` installs with swtpm and checks that the first start opens
+       `/data` with the sealed key.
 3. **Restart after the installation.** Done → Restart asks the service manager over the bus
    (`init.power` with `Reboot`; the policy gives `system.installer` `init.power` and the pseudo method
    `init.shutdown`, the installer runs only in the profile `installer`). ultar-init ends every service in order,
@@ -187,7 +235,7 @@ kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not ru
 
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
 * OFFEN-PLAN B3 – installation test in VMware Workstation on the Windows PC.
-* OFFEN-PLAN C (TPM 2.0) – the installer shows TPM as not available, there is no TPM driver.
+* VS-1 – sealed data key proven in QEMU/swtpm (seal-e2e, installer-e2e, 13.12.2026); not on the Beelink; policy session unsalted.
 
 ## History
 

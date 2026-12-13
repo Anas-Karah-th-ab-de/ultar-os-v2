@@ -238,6 +238,9 @@ pub fn app_with(
 /// A wizard on `step` with everything before it filled in (as on the boards).
 pub fn wizard_at(source: &Path, disks: Vec<DiskInfo>, step: Step) -> Wizard {
     let mut w = Wizard::new(source.to_path_buf(), disks);
+    // plain data unless a test chooses: the engine tests check the copy itself. The graphical
+    // installer never offers this (VS-1); tests of the encryption step set it.
+    w.encryption = ultar_installer_ui::wizard::Encryption::None;
     w.account = [
         "أنس".into(),
         "anas".into(),

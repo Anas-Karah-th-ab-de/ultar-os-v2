@@ -45,19 +45,26 @@ fn hex(key: &[u8]) -> zeroize::Zeroizing<String> {
     s
 }
 
-/// Tries every candidate text of the strokes; `Ok(true)` when one opened the data.
-fn try_open(header: &File, typed: &Typed, first: Layout) -> Result<bool, String> {
-    for pass in typed.candidates(first) {
-        match ultar_luks::open(&mut reader(header), pass.as_bytes()) {
-            Ok(o) => {
-                crypt::hand_key(o.offset, &hex(&o.key[..])).map_err(|e| e.to_string())?;
-                return Ok(true);
+/// Tries every candidate text of the strokes (a recovery key also without its dashes); the data
+/// offset and master key when one opened the data (already handed to the kernel).
+fn try_open(
+    header: &File,
+    typed: &Typed,
+    first: Layout,
+) -> Result<Option<(u64, ultar_luks::Key)>, String> {
+    for cand in typed.candidates(first) {
+        for pass in crypt::recovery_forms(&cand) {
+            match ultar_luks::open(&mut reader(header), pass.as_bytes()) {
+                Ok(o) => {
+                    crypt::hand_key(o.offset, &hex(&o.key[..])).map_err(|e| e.to_string())?;
+                    return Ok(Some((o.offset, o.key)));
+                }
+                Err(ultar_luks::Error::Passphrase) => {}
+                Err(e) => return Err(e.to_string()),
             }
-            Err(ultar_luks::Error::Passphrase) => {}
-            Err(e) => return Err(e.to_string()),
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 fn submit(
@@ -66,23 +73,105 @@ fn submit(
     typed: &mut Typed,
     header: &File,
     first: Layout,
-) -> Result<bool, String> {
+) -> Result<Option<(u64, ultar_luks::Key)>, String> {
     screen.phase = Phase::Checking;
     show(fb, screen)?;
     let opened = try_open(header, typed, first);
     typed.clear();
     screen.typed = 0;
     match opened {
-        Ok(true) => {
+        Ok(Some(k)) => {
             screen.phase = Phase::Done;
             show(fb, screen)?;
-            Ok(true)
+            Ok(Some(k))
         }
-        Ok(false) => {
+        Ok(None) => {
             screen.phase = Phase::Wrong;
-            Ok(false)
+            Ok(None)
         }
         Err(e) => Err(e),
+    }
+}
+
+/// The digits of the strokes (in whichever layout gives digits only).
+fn pin_of(typed: &Typed, first: Layout) -> Option<zeroize::Zeroizing<String>> {
+    typed
+        .candidates(first)
+        .into_iter()
+        .find(|t| t.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// One submitted new PIN: the PIN when it was typed the same twice, else the next phase.
+fn pin_step(
+    pin: &mut Option<zeroize::Zeroizing<String>>,
+    now: Option<zeroize::Zeroizing<String>>,
+) -> Result<zeroize::Zeroizing<String>, Phase> {
+    let ok = now
+        .as_ref()
+        .is_some_and(|p| ultar_slots::seal::pin_ok(p.as_bytes()));
+    let phase = |second, problem| Phase::NewPin { second, problem };
+    match (pin.take(), now) {
+        (None, Some(p)) if ok => {
+            *pin = Some(p);
+            Err(phase(true, None))
+        }
+        (None, _) => Err(phase(false, Some("unlock.pin.short"))),
+        (Some(a), Some(b)) if *a == *b => Ok(a),
+        (Some(_), _) => Err(phase(false, Some("unlock.pin.differ"))),
+    }
+}
+
+/// VS-1: a new PIN, twice; written as the enrolment record for the loader (sealed at the next start).
+fn new_pin(
+    fb: &FbDev,
+    input: &Evdev,
+    screen: &mut Screen,
+    first: Layout,
+    offset: u64,
+    key: &ultar_luks::Key,
+) -> Result<(), String> {
+    let mut typed = Typed::default();
+    let mut pin: Option<zeroize::Zeroizing<String>> = None;
+    screen.phase = Phase::NewPin {
+        second: false,
+        problem: None,
+    };
+    show(fb, screen)?;
+    loop {
+        std::thread::sleep(TICK);
+        let mut changed = false;
+        for ev in input.poll(0).map_err(|e| format!("{e:?}"))? {
+            let InputEventKind::Key { code, state } = ev.kind else {
+                continue;
+            };
+            match typed.key(code, state != KeyState::Released) {
+                Action::None => {}
+                Action::Changed => {
+                    screen.typed = typed.len();
+                    screen.caps = typed.caps();
+                    changed = true;
+                }
+                Action::Submit => {
+                    let now = pin_of(&typed, first);
+                    typed.clear();
+                    screen.typed = 0;
+                    changed = true;
+                    match pin_step(&mut pin, now) {
+                        Err(phase) => screen.phase = phase,
+                        Ok(p) => {
+                            crypt::write_enrol(p.as_bytes(), offset, key)
+                                .map_err(|e| format!("PIN: {e}"))?;
+                            screen.phase = Phase::Done;
+                            show(fb, screen)?;
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+        }
+        if changed {
+            show(fb, screen)?;
+        }
     }
 }
 
@@ -111,7 +200,10 @@ fn run(
                     changed = true;
                 }
                 Action::Submit if !typed.is_empty() => {
-                    if submit(fb, screen, &mut typed, header, first)? {
+                    if let Some((offset, key)) = submit(fb, screen, &mut typed, header, first)? {
+                        if crypt::needs_reseal() {
+                            new_pin(fb, input, screen, first, offset, &key)?;
+                        }
                         return Ok(());
                     }
                     changed = true;

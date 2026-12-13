@@ -48,6 +48,23 @@ pub fn set_variable(var: &str, attrs: u32, data: &[u8]) -> Status {
     )
 }
 
+/// `MemoryOverwriteRequestControl` (TCG Platform Reset Attack Mitigation): bit 0 set = the firmware
+/// clears the memory at the next start unless the operating system ended cleanly (it clears the bit
+/// then). Set once the data key is handed to the kernel (cold-boot attack after a reset).
+pub fn request_memory_overwrite() -> bool {
+    const MOR: Guid = Guid(
+        0xe20939be,
+        0x32d4,
+        0x41be,
+        [0xa1, 0x50, 0x89, 0x7f, 0x85, 0xd4, 0x98, 0x29],
+    );
+    // SAFETY: SetVariable per UEFI 2.10 §8.2; name 0-terminated, one data byte.
+    let sv: SetVariable = unsafe { core::mem::transmute(uefi::runtime_fn(RT_SET_VARIABLE)) };
+    let name = var_name("MemoryOverwriteRequestControl");
+    // non-volatile, boot services, runtime
+    sv(name.as_ptr(), &MOR, 0x7, 1, [1u8].as_ptr().cast()) == 0
+}
+
 /// Reads the loader's variable `var` into `buf` (room for whatever is stored there).
 pub fn get_variable<'a>(var: &str, buf: &'a mut [u8]) -> Read<'a> {
     // SAFETY: GetVariable per UEFI 2.10 §8.2; `size` is the room in `buf`.

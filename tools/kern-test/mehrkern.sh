@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Threads of one program on several cores (OFFEN-PLAN 3.8): `mehrkern` computes with 4 threads on
-# 4 processors and must gain more than x2.5 over one thread; threads map, protect and unmap memory
+# Threads of one program on several cores (OFFEN-PLAN 3.8): `mehrkern` computes with N threads on
+# N processors (N = host processors, 2 to 4) and must gain more than x(1 + (N-1)/2) over one thread; threads map, protect and unmap memory
 # side by side; a page one thread took away must be gone for a thread on another core when the
 # call returns; execve and exit work while sibling threads run. Then `schlaftest` (3.2): a group
 # is held, the kernel tells that data arrived for it, it goes on, it is ended while held. Needs the image from
@@ -8,7 +8,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 L="$(mktemp)"; trap 'rm -f "$L"' EXIT
-SMP=4 MEM=1024 WAIT="${WAIT:-300}" timeout 600 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/mehrkern 4" "/bin/fadentest 50" "/bin/schlaftest" "cat /proc/ultar/gruppen" > "$L" 2>&1 || true
+# as many threads as the host has processors, at most 4, at least 2: on a hosted runner with 2 processors (from
+# 12.12.2026) 4 virtual cores share 2 real ones and the gain stops at x1.9 – that measures the host, not the kernel
+N=$(nproc); N=$(( N > 4 ? 4 : N < 2 ? 2 : N ))
+SMP=$N MEM=1024 WAIT="${WAIT:-300}" timeout 600 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/mehrkern $N" "/bin/fadentest 50" "/bin/schlaftest" "cat /proc/ultar/gruppen" > "$L" 2>&1 || true
 fail=0
 grep -aq "MEHRKERN: ALLES OK" "$L" || { echo "FAIL  MEHRKERN"; grep -a "MEHRKERN\|\[proc\]\|\[smp\]" "$L" | tail -12; fail=1; }
 grep -aq "faeden: .* kB verloren" "$L" || { echo "FAIL  fadentest after mehrkern"; fail=1; }

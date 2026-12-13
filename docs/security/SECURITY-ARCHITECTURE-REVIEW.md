@@ -31,7 +31,7 @@ kein unabhängiger Prüfer hat Kern oder Lader je gesehen.
 | Signatur Rettungsabbild | eigene Rolle, eigene Untergrenze; verändertes Rettungsabbild abgelehnt | E4 (T1-01) |
 | Manipulierte Startkette | veränderter Kern, fremde Wurzel, Entwicklungsschlüssel am Release-Lader: abgelehnt | E4 |
 | TPM-PCR | PCR 9: Slot-Eintrag, Verity-Wurzel, Kern, Optionen; nachgerechnet | E4 (swtpm) |
-| TPM-Sealing | **fehlt** | E2 (V-05) |
+| TPM-Sealing | Datenschlüssel an PCR 0/2/4/7 + PIN (VS-1, 13.12.2026) | E4 (swtpm, `seal-e2e.sh`) |
 | Anti-Rollback | Untergrenze im TPM-NV-Zähler, System-Floor `ultar.floor=`, Update-Rollback-Index | E4 (swtpm), E3 |
 | Schlüsselrotation | Update-Schlüssel per Rotationsdokument; Lader-Wurzeln nur mit neuem Lader | E2 |
 | Schlüsselwiderruf | Widerrufsliste für App-/Systemschlüssel (`ultar-pkg`); **dbx nicht genutzt** | E3 (Host); dbx E0 |

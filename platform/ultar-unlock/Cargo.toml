@@ -26,6 +26,8 @@ ultar-hal = { path = "../../system/hal/ultar-hal" }
 ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
 ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
 zeroize = "1"
+# VS-1: PIN rule of the TPM-sealed key
+ultar-slots = { path = "../../system/core/ultar-slots" }
 
 [dev-dependencies]
 # PNG encoding of the renders
