@@ -6,7 +6,7 @@
 
 use crate::line::{Key, LineError, LineEvent, Status};
 use crate::Line;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use ultar_bus::messages::call::{End, Failure, Media, Way};
 use ultar_bus::messages::modem::{
@@ -26,6 +26,10 @@ pub struct ModemLine {
     slot: u8,
     /// Modem index → (key, last status).
     known: HashMap<u8, (Key, ModemCallStatus)>,
+    /// Modem indices we released that the modem may still list in a state sent before it
+    /// handled the release: ignored until a state no longer lists them (else the call came back
+    /// as a new incoming call, rang and was logged a second time as missed - TELEFON e2e).
+    released: HashSet<u8>,
     /// Outgoing calls dialled but not yet in the modem's list.
     pending: Vec<Key>,
     next_key: Key,
@@ -52,6 +56,7 @@ impl ModemLine {
             timeout,
             slot,
             known: HashMap::new(),
+            released: HashSet::new(),
             pending: Vec::new(),
             next_key: OUTGOING_BASE,
             last: None,
@@ -84,7 +89,12 @@ impl ModemLine {
             out.push(LineEvent::Status(Status::Cellular(state.cellular, sims)));
         }
         let way = Way::Cellular(self.slot);
+        self.released
+            .retain(|i| state.calls.iter().any(|c| c.index == *i));
         for call in &state.calls {
+            if self.released.contains(&call.index) {
+                continue;
+            }
             match self.known.get(&call.index).copied() {
                 None if call.incoming => {
                     let key = Key::from(call.index);
@@ -165,6 +175,7 @@ impl Line for ModemLine {
         match self.index_of(key) {
             Ok(index) => {
                 self.known.remove(&index);
+                self.released.insert(index);
                 self.call(&ModemRelease { index })
             }
             // Dialled but not listed yet: forget it; the modem drops what it never set up.

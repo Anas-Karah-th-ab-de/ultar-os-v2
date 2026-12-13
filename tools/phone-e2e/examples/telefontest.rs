@@ -192,9 +192,20 @@ fn call_flow(
     });
     click(app, Click::Hangup(call), "auflegen");
     until(app, states, "beendet", |s| s.calls.is_empty());
-    if app.model().log.len() != 1 || !std::fs::read_to_string(log).is_ok_and(|t| t.contains("0933"))
-    {
-        fail("Anrufliste");
+    let shown = app.model().log.len();
+    let file = std::fs::read_to_string(log);
+    if shown != 1 || !file.as_ref().is_ok_and(|t| t.contains("0933")) {
+        // which half is missing: the app's list (fetched from the service) or the file on disk
+        let file = match &file {
+            Ok(t) => {
+                let number = if t.contains("0933") { "da" } else { "fehlt" };
+                format!("{} Bytes, Nummer {number}", t.len())
+            }
+            Err(e) => format!("nicht lesbar ({e})"),
+        };
+        fail(&format!(
+            "Anrufliste (App zeigt {shown} Eintraege, Datei {file})"
+        ));
     }
     println!("ok    Anrufliste auf dem Datentraeger");
 }
