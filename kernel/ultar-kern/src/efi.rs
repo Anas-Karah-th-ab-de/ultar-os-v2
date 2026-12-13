@@ -321,6 +321,30 @@ unsafe fn protokoll(st: *mut SystemTable, h: Handle, g: &Guid) -> *mut c_void {
     p
 }
 
+/// VS-1: the loader's answer about the sealed data key (`ultar_slots::seal::Handoff`) from this image's
+/// handle, copied into `out` and overwritten at the source; and whether the firmware offers a TPM
+/// (`EFI_TCG2_PROTOCOL`). `false` for the first value when the loader gave nothing.
+///
+/// # Safety
+/// Firmware phase; `image`/`st` as the firmware passed them.
+// SAFETY: (contract) see `# Safety`; the handoff interface holds HANDOFF_LEN bytes (loader, sealfw.rs).
+pub unsafe fn seal_handoff(image: Handle, st: *mut SystemTable, out: &mut [u8; ultar_slots::seal::HANDOFF_LEN]) -> (bool, bool) {
+    const TCG2: Guid = Guid(0x607f766c, 0x7455, 0x42be, [0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f]);
+    let g = ultar_slots::seal::HANDOFF_GUID;
+    let p = protokoll(st, image, &Guid(g.0, g.1, g.2, g.3)) as *mut u8;
+    let got = !p.is_null();
+    if got {
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = core::ptr::read_volatile(p.add(i));
+            core::ptr::write_volatile(p.add(i), 0);
+        }
+    }
+    let locate: extern "efiapi" fn(*const Guid, *mut c_void, *mut *mut c_void) -> Status = core::mem::transmute(bs(st, BS_LOCATE_PROTOCOL));
+    let mut tcg: *mut c_void = core::ptr::null_mut();
+    let tpm = locate(&TCG2, core::ptr::null_mut(), &mut tcg) == 0 && !tcg.is_null();
+    (got, tpm)
+}
+
 /// Gibt es die Datei auf dem Dateisystem dieses Geräts?
 ///
 /// # Safety

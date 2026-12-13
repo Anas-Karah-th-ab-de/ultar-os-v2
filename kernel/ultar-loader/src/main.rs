@@ -13,6 +13,8 @@
 //! together with the rescue floor (`nvfloor::rescue_look`), handed to the kernel (`ultar.floor=`).
 //! TPM (PCR 9, `EV_IPL`): slot entry, verity root, image, load options (`ultar_loader::measure`);
 //! with a TPM an image whose measurement failed is not started (B-09, fail-closed).
+//! Sealed data key (VS-1, `sealfw`): enrolment record sealed / PIN asked once at entry, the key handed
+//! only to a slot kernel (UEFI protocol on its image handle), never to `RESCUE.EFI`.
 #![no_std]
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -20,6 +22,7 @@
 mod blockio;
 mod firmware;
 mod nvfloor;
+mod sealfw;
 mod uefi;
 
 use blockio::{path_bytes, BootDisk};
@@ -87,6 +90,8 @@ struct Ctx {
     floor: Floor,
     /// Its TPM half, when there is a TPM and the anchor is in order (`nvfloor`).
     anchor: Option<nvfloor::Anchor>,
+    /// The sealed data key of this start (VS-1, `sealfw`); only a slot kernel gets it.
+    sealed: sealfw::Sealed,
 }
 
 /// Prints why `what` is not started.
@@ -341,7 +346,10 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
     if start.trial {
         uefi::watchdog(300);
     }
+    // VS-1: the data key (or why there is none) for this kernel only; gone again if it returns
+    let handoff = sealfw::Handoff::give(&ctx.sealed, child);
     let _ = uefi::start_image(child);
+    drop(handoff);
     uefi::watchdog(0);
     uefi::unload_image(child);
 }
@@ -434,6 +442,8 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
     let (floor, anchor) = nvfloor::start(scratch.bytes());
+    // VS-1: before any image is loaded (PCR 4 = firmware + this loader only)
+    let sealed = sealfw::run(&mut disk, &parts, block.bytes());
     let mut ctx = Ctx {
         image,
         esp,
@@ -442,9 +452,12 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         scratch,
         floor,
         anchor,
+        sealed,
     };
     let _why = boot::run(&mut disk, &parts, block.bytes(), &mut |d, s| {
         start_slot(&mut ctx, d, s)
     });
+    // the sealed key never reaches the rescue image: overwritten before it is looked at
+    drop(ctx);
     rescue(image, esp, Some(parts.disk_guid), msg::NO_SLOT)
 }

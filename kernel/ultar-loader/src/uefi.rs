@@ -225,6 +225,9 @@ struct Services<const N: usize> {
 }
 
 const ALLOCATE_PAGES: usize = 2;
+const WAIT_FOR_EVENT: usize = 9;
+const INSTALL_PROTOCOL: usize = 13;
+const UNINSTALL_PROTOCOL: usize = 15;
 const FREE_PAGES: usize = 3;
 const HANDLE_PROTOCOL: usize = 16;
 const LOAD_IMAGE: usize = 22;
@@ -280,6 +283,58 @@ pub fn print(text: &str) {
     buf[n] = 0;
     // SAFETY: as above.
     unsafe { ((*out).output_string)(out, buf.as_ptr()) };
+}
+
+/// `EFI_SIMPLE_TEXT_INPUT_PROTOCOL`.
+#[repr(C)]
+struct TextIn {
+    reset: usize,
+    read_key_stroke: extern "efiapi" fn(*mut TextIn, *mut [u16; 2]) -> Status,
+    wait_for_key: *mut c_void,
+}
+
+/// One key from the firmware console: `(scan code, character)`; waits for it. `None` without a
+/// console keyboard.
+pub fn read_key() -> Option<(u16, u16)> {
+    let st = SYSTEM.load(Ordering::Relaxed);
+    // SAFETY: see `boot_fn`; ConIn may be null on headless firmware, which is checked.
+    let input = unsafe { (*st).con_in } as *mut TextIn;
+    if input.is_null() {
+        return None;
+    }
+    let wfe: extern "efiapi" fn(usize, *const *mut c_void, *mut usize) -> Status =
+        // SAFETY: WaitForEvent per UEFI 2.10 §7.1.
+        unsafe { core::mem::transmute(boot_fn(WAIT_FOR_EVENT)) };
+    loop {
+        let mut key = [0u16; 2];
+        // SAFETY: `input` is the firmware's text input protocol; `key` is an EFI_INPUT_KEY.
+        if unsafe { ((*input).read_key_stroke)(input, &mut key) } == 0 {
+            return Some((key[0], key[1]));
+        }
+        // SAFETY: `wait_for_key` is the protocol's event; one event, `index` a valid pointer.
+        let event = unsafe { (*input).wait_for_key };
+        let mut index = 0usize;
+        if wfe(1, &event, &mut index) != 0 {
+            return None;
+        }
+    }
+}
+
+/// Installs the interface `iface` with `guid` on `handle` (an image handle).
+pub fn install_protocol(handle: Handle, guid: &Guid, iface: *mut c_void) -> bool {
+    let mut h = handle;
+    // SAFETY: InstallProtocolInterface per UEFI 2.10 §7.3 (EFI_NATIVE_INTERFACE = 0).
+    let ip: extern "efiapi" fn(*mut Handle, *const Guid, u32, *mut c_void) -> Status =
+        unsafe { core::mem::transmute(boot_fn(INSTALL_PROTOCOL)) };
+    ip(&mut h, guid, 0, iface) == 0
+}
+
+/// Removes what [`install_protocol`] installed.
+pub fn uninstall_protocol(handle: Handle, guid: &Guid, iface: *mut c_void) {
+    // SAFETY: UninstallProtocolInterface per UEFI 2.10 §7.3.
+    let up: extern "efiapi" fn(Handle, *const Guid, *mut c_void) -> Status =
+        unsafe { core::mem::transmute(boot_fn(UNINSTALL_PROTOCOL)) };
+    up(handle, guid, iface);
 }
 
 /// The protocol interface `guid` on `handle`, or null.

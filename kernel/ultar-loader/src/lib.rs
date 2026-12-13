@@ -39,6 +39,7 @@ pub mod msg;
 #[path = "msg/anker.rs"]
 pub mod msg_anker;
 pub mod rescue;
+pub mod seal;
 pub mod sig;
 pub mod tpm;
 pub use ultar_verity::pe;

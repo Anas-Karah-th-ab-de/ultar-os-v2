@@ -10,6 +10,7 @@
 //!   `ULTAR-BOOTCTL` partition, the size rules, and the `ultar.slot=` load option;
 //! * [`meta`] – the per-slot record (verity root hash) written by the updater;
 //! * [`install`] – the installer's target layout, boot control image and partition table;
+//! * [`seal`] – the data key sealed in the TPM: enrolment record and loader → kernel handoff (VS-1);
 //! * [`gpt`] – a strict, allocation-free reader of GUID partition tables.
 //!
 //! Everything is pure (no I/O, no allocation, `no_std`), so the same code runs in the firmware
@@ -25,6 +26,7 @@ pub mod gpt;
 pub mod install;
 pub mod layout;
 pub mod meta;
+pub mod seal;
 pub mod slot;
 pub mod table;
 
