@@ -151,6 +151,47 @@ pub mod e610 {
         (up, mbit)
     }
 
+    /// What a legacy receive descriptor reports (same rules as the kernel's `ultar_ringe::e1000::Rx`):
+    /// a frame counts only when it ends in one buffer (EOP), carries no receive error and has a length
+    /// `1..=BUF`; a frame over several descriptors is dropped whole, its rest with EOP included.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Rx {
+        /// Nothing yet (DD not set): leave the descriptor.
+        Empty,
+        /// Take a frame of this length.
+        Frame(usize),
+        /// Take the descriptor back, drop its content.
+        Drop,
+    }
+
+    /// Receive state of a ring (whether the rest of a dropped frame is coming).
+    #[derive(Default, Debug)]
+    pub struct RxCheck {
+        drop_rest: bool,
+    }
+
+    impl RxCheck {
+        /// Classifies a descriptor with `status` (byte 12), `errors` (byte 13), `len` (bytes 8–9).
+        pub fn classify(&mut self, status: u8, errors: u8, len: u16) -> Rx {
+            // DD, EOP; errors CE, SE, SEQ, CXE, RXE
+            if status & 1 == 0 {
+                return Rx::Empty;
+            }
+            if status & 2 == 0 {
+                self.drop_rest = true;
+                return Rx::Drop;
+            }
+            if core::mem::take(&mut self.drop_rest) {
+                return Rx::Drop;
+            }
+            let len = len as usize;
+            if errors & (0x01 | 0x02 | 0x04 | 0x10 | 0x80) != 0 || len == 0 || len > BUF {
+                return Rx::Drop;
+            }
+            Rx::Frame(len)
+        }
+    }
+
     /// The MAC from receive address 0 (`RAL0`, `RAH0`); `None` for none or a broadcast address.
     pub fn mac(ral: u32, rah: u32) -> Option<[u8; 6]> {
         let lo = ral.to_le_bytes();
@@ -221,6 +262,15 @@ mod tests {
         assert_eq!(link(&l), (true, 1_000));
         assert_eq!(mac(0x0436_5578, 0x0000_95b2), Some([0x78, 0x55, 0x36, 0x04, 0xb2, 0x95]));
         assert_eq!(mac(0, 0), None);
+        let mut rx = RxCheck::default();
+        assert_eq!(rx.classify(0, 0, 60), Rx::Empty);
+        assert_eq!(rx.classify(3, 0, 60), Rx::Frame(60));
+        assert_eq!(rx.classify(3, 0x01, 60), Rx::Drop, "crc error");
+        assert_eq!(rx.classify(3, 0, 0), Rx::Drop);
+        assert_eq!(rx.classify(3, 0, (BUF + 1) as u16), Rx::Drop);
+        assert_eq!(rx.classify(1, 0, 2048), Rx::Drop, "no EOP: first part");
+        assert_eq!(rx.classify(3, 0, 100), Rx::Drop, "its rest");
+        assert_eq!(rx.classify(3, 0, 100), Rx::Frame(100));
         assert_eq!(mac(0xffff_ffff, 0xffff), None);
     }
 }

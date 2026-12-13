@@ -2,14 +2,13 @@
 //! the kernel driver `gen-ixgbe` (reset, receive address 0, legacy descriptor rings, MSI-X entry 0 for
 //! receive queue 0), the link from the firmware's Admin Command Interface. The card's DMA reaches only
 //! the four buffers below (its own IOMMU domain); what it reports in a receive descriptor is checked by
-//! `ultar_ringe::e1000::Rx` before a byte goes to the kernel.
+//! `e610::RxCheck` (the rules of the kernel's `ultar_ringe::e1000::Rx`) before a byte goes to the kernel.
 
 use std::io;
 use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
-use ultar_netztreiber::e610::{self, BUF, LINK_LEN, RING};
+use ultar_netztreiber::e610::{self, Rx, RxCheck, BUF, LINK_LEN, RING};
 use ultar_netztreiber::sendable;
-use ultar_ringe::e1000::{Empfang, Rx};
 
 const CTRL: usize = 0x00000;
 const STATUS: usize = 0x00008;
@@ -78,7 +77,7 @@ pub struct Card<'a> {
     tx_ring: DmaBuffer<'a>,
     tx_bufs: DmaBuffer<'a>,
     rx_next: usize,
-    rx_check: Rx,
+    rx_check: RxCheck,
     tx_next: usize,
     link: (bool, u32),
     link_asked: Instant,
@@ -121,7 +120,7 @@ impl<'a> Card<'a> {
             tx_ring: page(1)?,
             tx_bufs: page(RING * BUF / 4096)?,
             rx_next: 0,
-            rx_check: Rx::default(),
+            rx_check: RxCheck::default(),
             tx_next: 0,
             link: (false, 0),
             link_asked: Instant::now(),
@@ -301,10 +300,10 @@ impl<'a> Card<'a> {
             let status = self.rx_ring.read8(d + 12).unwrap_or(0);
             let errors = self.rx_ring.read8(d + 13).unwrap_or(0xff);
             let len = self.rx_ring.read16(d + 8).unwrap_or(0);
-            let n = match self.rx_check.einordnen(status, errors, len, BUF) {
-                Empfang::Leer => break,
-                Empfang::Rahmen(n) => n,
-                Empfang::Verwerfen => 0,
+            let n = match self.rx_check.classify(status, errors, len) {
+                Rx::Empty => break,
+                Rx::Frame(n) => n,
+                Rx::Drop => 0,
             };
             if n >= 14 {
                 let mut f = vec![0u8; n];
