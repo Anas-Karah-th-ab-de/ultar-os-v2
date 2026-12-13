@@ -2,7 +2,8 @@
 //!
 //! Finds the lines of text in a picture and reads them, on the device and without a network.
 //! Two models do the work (PP-OCRv5, Apache-2.0, run in `tract`): one marks where text is
-//! ([`find`]), one reads a line ([`read`]). Arabic lines come out in reading order.
+//! ([`find`]), one reads a line ([`read`]). Arabic lines come out in reading order. Where the
+//! device has an NPU and the translated models are there, both run on it ([`npu`]).
 //!
 //! The service `ultar-ocrd` ([`service`]) offers this on the bus as `ocr.read`: a picture file
 //! comes in, its lines go out. The models are loaded at the first request and stay loaded;
@@ -18,6 +19,7 @@
 
 pub mod file;
 pub mod find;
+pub mod npu;
 pub mod picture;
 pub mod read;
 pub mod service;
@@ -62,11 +64,18 @@ const LATIN_BONUS: f32 = 0.05;
 impl Engine {
     /// Loads the models from `dir`.
     pub fn load(dir: &Path) -> TractResult<Engine> {
+        let npu = npu::open();
+        let npu = npu.as_ref();
         Ok(Engine {
-            finder: find::Finder::load(&dir.join(FIND_MODEL))?,
-            reader: read::Reader::load(&dir.join(READ_MODEL.0), &dir.join(READ_MODEL.1))?,
-            latin: read::Reader::load(&dir.join(LATIN_MODEL.0), &dir.join(LATIN_MODEL.1)).ok(),
+            finder: find::Finder::load(&dir.join(FIND_MODEL), npu)?,
+            reader: read::Reader::load(&dir.join(READ_MODEL.0), &dir.join(READ_MODEL.1), npu)?,
+            latin: read::Reader::load(&dir.join(LATIN_MODEL.0), &dir.join(LATIN_MODEL.1), npu).ok(),
         })
+    }
+
+    /// Whether the models run on the NPU (finding lines; reading follows per width).
+    pub fn on_npu(&self) -> bool {
+        self.finder.on_npu()
     }
 
     /// The lines of text of `picture`, from the top down.

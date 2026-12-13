@@ -3,7 +3,9 @@
 //! Zwei Gesichter gehören zur selben Person, wenn der Kosinus ihrer Merkmale hoch genug ist.
 //! Modelle: OpenCV-Zoo (YuNet: MIT, SFace: Apache-2.0), siehe docs/legacy/GESICHT.md.
 
+use std::sync::{Arc, Mutex};
 use tract_onnx::prelude::*;
+use ultar_hal_npu::{Net, Npu};
 
 /// Bild als 0x00RRGGBB, zeilenweise.
 #[derive(Clone)]
@@ -103,6 +105,37 @@ pub struct Engine {
     det: Model,
     rec: Model,
     pub det_size: usize,
+    /// Dieselben Netze auf der NPU (`npu/yunet-<det_size>.blob`, `npu/sface-112.blob` neben den Modellen);
+    /// ohne NPU, Laufzeit oder Blob rechnet `tract` auf dem Prozessor. `ULTAR_FACE_NPU=0` schaltet ab.
+    npu_det: Option<Mutex<Net>>,
+    npu_rec: Option<Mutex<Net>>,
+}
+
+/// Die NPU, wenn vorhanden, erlaubt und ihre Laufzeit ladbar
+fn open_npu() -> Option<Arc<Npu>> {
+    if std::env::var("ULTAR_FACE_NPU").is_ok_and(|v| v == "0") {
+        return None;
+    }
+    Npu::open().ok().map(Arc::new)
+}
+
+/// Blob `npu/<name>.blob` im Ordner von `model` auf die NPU laden (`None`: fehlt oder laedt nicht)
+fn npu_net(npu: &Arc<Npu>, model: &str, name: &str) -> Option<Mutex<Net>> {
+    let dir = std::path::Path::new(model).parent()?;
+    let blob = std::fs::read(dir.join("npu").join(format!("{name}.blob"))).ok()?;
+    Net::load(npu, &blob).ok().map(Mutex::new)
+}
+
+/// Alle Ausgaenge eines NPU-Netzes nach einem Lauf mit `input`
+fn npu_run(net: &Mutex<Net>, input: &[f32]) -> TractResult<Vec<Vec<f32>>> {
+    let err = |e: ultar_hal_npu::NpuError| TractError::msg(e.to_string());
+    let mut net = net
+        .lock()
+        .map_err(|_| TractError::msg("NPU-Netz gesperrt (Panik)"))?;
+    net.input(0, input).map_err(err)?;
+    net.run().map_err(err)?;
+    let outs = net.args().filter(|a| a.output).count();
+    (0..outs).map(|i| net.output(i).map_err(err)).collect()
 }
 
 /// Standardpunkte für 112×112 (ArcFace-Vorlage, wie OpenCV FaceRecognizerSF)
@@ -128,7 +161,23 @@ impl Engine {
             .with_input_fact(0, f32::fact([1, 3, 112, 112]).into())?
             .into_optimized()?
             .into_runnable()?;
-        Ok(Engine { det, rec, det_size })
+        let npu = open_npu();
+        let npu_det = npu
+            .as_ref()
+            .and_then(|n| npu_net(n, det_path, &format!("yunet-{det_size}")));
+        let npu_rec = npu.as_ref().and_then(|n| npu_net(n, rec_path, "sface-112"));
+        Ok(Engine {
+            det,
+            rec,
+            det_size,
+            npu_det,
+            npu_rec,
+        })
+    }
+
+    /// Ob Erkennung und Merkmale auf der NPU laufen
+    pub fn on_npu(&self) -> (bool, bool) {
+        (self.npu_det.is_some(), self.npu_rec.is_some())
     }
 
     /// Gesichter finden (beste zuerst).
@@ -152,14 +201,26 @@ impl Engine {
                 t[[0, 2, y, x]] = c[0];
             }
         }
-        let out = self.det.run(tvec!(t.into_tensor().into()))?;
+        let out: Vec<Vec<f32>> = match &self.npu_det {
+            Some(net) => npu_run(net, t.as_slice().unwrap_or(&[]))?,
+            None => {
+                let out = self.det.run(tvec!(t.into_tensor().into()))?;
+                out.iter().map(sl).collect::<TractResult<_>>()?
+            }
+        };
+        if out.len() < 12 {
+            return Err(TractError::msg(format!(
+                "YuNet: {} statt 12 Ausgaenge",
+                out.len()
+            )));
+        }
         // Ausgaben: cls_8,16,32, obj_8,16,32, bbox_8,16,32, kps_8,16,32
         let mut faces = Vec::new();
         for (k, stride) in [8usize, 16, 32].iter().enumerate() {
-            let cls = &sl(&out[k])?;
-            let obj = &sl(&out[3 + k])?;
-            let bb = &sl(&out[6 + k])?;
-            let kp = &sl(&out[9 + k])?;
+            let cls = &out[k];
+            let obj = &out[3 + k];
+            let bb = &out[6 + k];
+            let kp = &out[9 + k];
             let cols = s / stride;
             for i in 0..cls.len() {
                 let sc = (cls[i].clamp(0.0, 1.0) * obj[i].clamp(0.0, 1.0)).sqrt();
@@ -214,8 +275,10 @@ impl Engine {
                 t[[0, 2, y, x]] = (p & 255) as f32;
             }
         }
-        let out = self.rec.run(tvec!(t.into_tensor().into()))?;
-        let v: Vec<f32> = sl(&out[0])?;
+        let v: Vec<f32> = match &self.npu_rec {
+            Some(net) => npu_run(net, t.as_slice().unwrap_or(&[]))?.swap_remove(0),
+            None => sl(&self.rec.run(tvec!(t.into_tensor().into()))?[0])?,
+        };
         Ok(normalize(v))
     }
 }

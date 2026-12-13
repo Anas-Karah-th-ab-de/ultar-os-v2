@@ -1,6 +1,6 @@
 # Texterkennung (`system/services/ultar-ocr`)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit den echten Modellen, 02.12.2026); am Gerät nicht gelaufen
+Stand: 13.12.2026 · geprüft gegen `main` 023af35f (NPU-Weg: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Tests mit den echten Modellen, 02.12.2026; NPU-Weg server1 .17, 13.12.2026); am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -46,6 +46,12 @@ Im Bildbetrachter ist „Text scannen“ gebaut (seit 03.12.2026, Commit 95d3495
 PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus dem Projekt „GreatV/oar-ocr“ v0.3.0; Herkunft und Lizenzhinweis in
 `ocr/README.md`. `tools/vm/make-vmware.sh` kopiert sie nach `/usr/lib/ultar/ocr/`.
 
+**NPU-Weg (13.12.2026):** dieselben Modelle, am Bau-Rechner für die NPU übersetzt (`tools/npu/blobs.py`:
+`npu/find.blob`, `npu/read-{ar,la}-{160,320,640,1280}.blob`, `npu/manifest.txt`), laufen über `ultar-hal-npu`
+(Level Zero, kein OpenVINO am Gerät; `src/npu.rs`). Fehlen NPU, Laufzeit oder ein Blob, rechnet `tract` wie bisher;
+`ULTAR_OCR_NPU=0` schaltet ab. Die Blobs sind noch nicht im Abbild (OFFEN-PLAN 4.5c). Fachdokument der NPU:
+`intel-npu.md`, N4b.
+
 ## Verhalten und Grenzen
 
 **Nur bei Bedarf** (`docs/architecture/adr-wecken-und-ruhe.md`): `ocrd` läuft nicht dauernd. Ein Aufruf von `ocr` weckt es
@@ -69,6 +75,9 @@ und dunkel, 1800×600, fünf Zeilen (Englisch, Deutsch mit Umlauten/ß/€, Arab
 Zeilen gefunden; vier von fünf je Seite zeichengenau oder mit einem falschen Zeichen (dunkel: „Os“ statt „OS“); die
 gemischte Zeile „الإصدار 2.0 متوفر الآن“ hat die Wörter richtig, die Zahl wird zu „٢“ – Schwäche des kleinen Modells.
 Zeit je Seite rund 1,3 s auf einem Kern des Bau-Rechners (Laden 0,1 s).
+Auf server1 .17 (13.12.2026): mit `tract` 0,75–0,77 s je Seite, auf der NPU 0,26–0,27 s (Laden 0,14 s); auf der NPU
+fehlt in der gemischten Zeile zusätzlich das Leerzeichen vor „٢“ (hell 5 statt 4 falsche Zeichen, der Test erlaubt
+dort auf der NPU 5).
 
 Weitere Tests: Unit-Tests in `system/services/ultar-ocr/src` (`find.rs`, `read.rs`, `picture.rs`, `file.rs`,
 `service.rs`), `system/services/ultar-ocr/tests/quiet.rs`, im Bildbetrachter `apps/ultar-images/tests/text.rs` (mit
