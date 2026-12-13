@@ -26,7 +26,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 |---|---|---|---|---|
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
-| 5.1g | Tempo `ultar-infer` auf server1 (.17): MoE-Kerne, Hardware-Grenzen (fertig im Zweig, wartet auf Zusammenführen) | Rechenweg-Tempo 13.12. (Claude, server1 .17) | `offen/5.1g-tempo` | 13.12.2026 |
 | 4.5c | NPU-Inferenz: Spracherkennung (Whisper), OCR und Gesicht (YuNet/SFace) ganz auf der NPU, vorab übersetzte Modelle, zuerst Linux (server1 .17) | NPU-Modelle 13.12. (Claude, server1 .17) | `offen/4.5c-npu-modelle` | 13.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
