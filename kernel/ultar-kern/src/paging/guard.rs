@@ -4,6 +4,12 @@ use super::{kernel_pml4, tab, ADDR, HUGE, NX, P, PCD, PWT, W};
 
 /// Bit 11 (free for software) of a kernel 4-KiB entry: the page is the guard page below a kernel stack.
 const GUARD_PAGE: u64 = 0x800;
+/// Bit 11 of a kernel page-directory entry (ignored by the processor in an entry that points to a
+/// table): this table of 4-KiB pages was made here for a guard page, so it may be given back here.
+/// Tables split elsewhere (`wx.rs`: the kernel image, `set_page`) come partly from the start-up pool
+/// and are not this module's: merging and freeing one of them freed a page twice or one the page
+/// allocator never handed out (HW-9 D2: `fehlfreigaben-orte seiten:src/paging/guard.rs`).
+const GUARD_TABLE: u64 = 0x800;
 /// Tables of 4-KiB pages made for guard pages and not freed yet (`/proc/ultar/gruppen`).
 pub static SPLIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Accessed and dirty bits: the processor sets them, they say nothing about the mapping.
@@ -44,7 +50,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         for (i, e) in tab(pt).iter_mut().enumerate() {
             *e = (base + i as u64 * 4096) | flags;
         }
-        *l2 = pt | P | W;
+        *l2 = pt | P | W | GUARD_TABLE;
         SPLIT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
     let pt = *l2 & ADDR;
@@ -55,7 +61,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
     // the last guard of this 2-MiB page went: one 2-MiB page again, the table goes once no core can
     // walk it any more (else every stack ever made would leave a table behind)
-    if !guard {
+    if !guard && *l2 & GUARD_TABLE != 0 {
         let t = tab(pt);
         let first = t[0] & !AD;
         let same = t.iter().enumerate().all(|(i, &x)| x & !AD == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
@@ -84,6 +90,12 @@ fn free_flushed(retired: &mut alloc::vec::Vec<(u64, u64)>) {
         SPLIT.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
         false
     });
+    // a burst of ending processes grew the list to thousands of entries; it gives the room back once
+    // they are freed (HW-9 E3: after the flood of 8191 processes the kernel kept 128 KiB = 8192 entries)
+    if retired.capacity() > 64 && retired.len() * 4 < retired.capacity() {
+        let keep = (retired.len() * 2).max(16);
+        crate::heap::kernel(|| retired.shrink_to(keep));
+    }
 }
 
 /// Frees retired tables when nobody else is at the list (the scheduler calls this now and then,

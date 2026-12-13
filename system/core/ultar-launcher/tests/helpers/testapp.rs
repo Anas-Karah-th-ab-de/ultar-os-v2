@@ -7,7 +7,8 @@
 //! ultar-launcher-testapp run                   print "TESTAPP running", then wait to be stopped
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
-//!                               [--port N] [--memory] [--forks N]
+//!                               [--port N] [--memory] [--forks N] [--peek-pid N]
+//!                               [--person-files DIR] [--see-processes]
 //! ```
 
 #![forbid(unsafe_code)]

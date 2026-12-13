@@ -115,16 +115,34 @@ impl Envelope<'_> {
 
 /// Signs `body` and wraps it. `None` when the body does not fit the 16-bit length or is empty.
 pub fn seal(magic: &[u8; 4], domain: &[u8], body: &[u8], secret: &[u8; 32]) -> Option<Vec<u8>> {
-    let body_len = u16::try_from(body.len()).ok().filter(|len| *len > 0)?;
     let key = SigningKey::from_bytes(secret);
-    let signature = key.sign(&message(domain, body));
+    let signed: Result<_, core::convert::Infallible> =
+        seal_with(magic, domain, body, &key.verifying_key().to_bytes(), |m| {
+            Ok(key.sign(m).to_bytes())
+        });
+    signed.ok().flatten()
+}
+
+/// [`seal`] with the signature made by `sign` for the key `public` – an external signer (key
+/// service) holds the secret. `Ok(None)` when the body does not fit the 16-bit length or is empty.
+pub fn seal_with<E>(
+    magic: &[u8; 4],
+    domain: &[u8],
+    body: &[u8],
+    public: &PublicKey,
+    sign: impl FnOnce(&[u8]) -> Result<[u8; 64], E>,
+) -> Result<Option<Vec<u8>>, E> {
+    let Some(body_len) = u16::try_from(body.len()).ok().filter(|len| *len > 0) else {
+        return Ok(None);
+    };
+    let signature = sign(&message(domain, body))?;
     let mut out = Vec::with_capacity(body.len() + ENVELOPE_OVERHEAD);
     out.extend_from_slice(magic);
     out.extend_from_slice(&body_len.to_le_bytes());
     out.extend_from_slice(body);
-    out.extend_from_slice(&key_id(&key.verifying_key().to_bytes()));
-    out.extend_from_slice(&signature.to_bytes());
-    Some(out)
+    out.extend_from_slice(&key_id(public));
+    out.extend_from_slice(&signature);
+    Ok(Some(out))
 }
 
 /// The public key that belongs to a secret key.

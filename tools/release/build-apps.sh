@@ -44,7 +44,11 @@ while read -r crate bin feats role more; do
   case "$crate" in ''|'#'*) continue ;; esac
   PKGS+=(-p "$crate")
   # fifth column: more crates of the same package (their programs are put into the payload by prepare-payload.sh)
-  for extra in ${more//,/ }; do PKGS+=(-p "$extra"); done
+  # (`crate/feature` builds that crate with one feature, e.g. the kit's runtime window)
+  for extra in ${more//,/ }; do
+    PKGS+=(-p "${extra%%/*}")
+    [[ "$extra" == */* ]] && FEATS+=("$extra")
+  done
   [ "$feats" != - ] && FEATS+=("$crate/$feats")
 done < "$LIST"
 FEATURE_ARG=()

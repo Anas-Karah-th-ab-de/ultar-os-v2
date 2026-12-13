@@ -1,6 +1,6 @@
 # Werkstatt: Der Helfer baut Apps, Abläufe und Treiber auf Ultar – Plan
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: teilweise – der Plan gilt; Abschnitt 12 (W5 App-Nachbau) ist Plan vom 05.12.2026 ohne Code; die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
+Stand: 12.12.2026 · geprüft gegen `main` aa642f5 (Abschnitt 8 „Stand je Stufe“ und 10: Apps aus Vorlagen, Zweig `claude/project-thread-m4gcsn`; übrige Abschnitte gegen 4eee87dd) · Art: Plan · Gilt: teilweise – der Plan gilt; Abschnitt 12 (W5 App-Nachbau) ist Plan vom 05.12.2026 ohne Code; die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
 
 KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · Auftrag des Inhabers vom 03.12.
 Baut auf `ultar-agentd`, `ultar-llm`/`ultar-llm-bus`/`ultar-llm-cloud`, `ultar-zellen`, `tools/ultar-paketbau`,
@@ -162,7 +162,8 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 
 **Stand je Stufe (05.12.2026, am Code nachgesehen):** W1 teilweise – Abläufe im Helfer
 (`system/services/ultar-agentd/src/flows.rs`); einen Dienst `ultar-werkstattd` gibt es nicht · W2 teilweise –
-`apps/ultar-appkit` und `apps/ultar-appbuilder` sind im Baum (Abschnitt 10) · W3 offen – hängt an Fäden auf mehreren
+`apps/ultar-appkit` und `apps/ultar-appbuilder` sind im Baum (Abschnitt 10); seit 12.12.2026 baut der Helfer Apps
+nach Wunsch aus Vorlagen und erweitert sie in geprüften Schritten (Linux; am Gerät offen: `OFFEN-PLAN.md` 11.13) · W3 offen – hängt an Fäden auf mehreren
 Kernen (`docs/OFFEN-PLAN.md` 3.8) und an `/pkg` (5.1f) · W4 offen · W5 offen – nur Plan (Abschnitt 12; `OFFEN-PLAN.md` Abschnitt C, Fragen B25–B27). Die Werkstatt hat in `OFFEN-PLAN.md` keinen eigenen
 Abschnitt; berührt sind 3.8, 5.1, 5.3a und 6.5. NPU: Intels Level-Zero-Laufzeit läuft inzwischen (ZETEST, OFFEN-PLAN 4.5c).
 
@@ -187,7 +188,11 @@ Abschnitt; berührt sind 3.8, 5.1, 5.3a und 6.5. NPU: Intels Level-Zero-Laufzeit
 | Aus Excel | `.xlsx`/`.csv` → Feldarten aus Namen und Werten (Text, Zahl, Geld, Datum, Ja/Nein, Auswahl, Kennung), Lager-Felder (Bestand, Mindestbestand) in Deutsch, Englisch, Arabisch, dazu die üblichen Bildschirme und Dokumente |
 | Dokumente | PDF über den Export der Textverarbeitung (geformter Text, Arabisch geprüft) und `.xlsx` |
 | Geprüft | 6 Tests; `appkit_make` macht aus einer Lagerliste Plan, Daten, zwei PDF und eine Tabelle |
-| **Fehlt** | das Fenster, das die Bildschirme zeigt (Laufzeit mit `ultar-ui`), Werkzeuge des Helfers (`app_plan`, `app_from_sheet`), Installation als App im Profil `app.standard`, Spaltenbreiten der PDF-Tabelle nach Inhalt, Excel-Datumszahlen, Bausteine aus `universal-pos-erp` über Lager hinaus (Belege, Kasse, Termine) |
+| Vorlagen (12.12.) | `templates.rs`: Lager (`stock`), Termine mit Kunden (`appointments`), Aufgaben (`tasks`), Rechnungen (`invoices`), Kontakte (`contacts`) – jede ein geprüfter Plan; Tabellen, Felder und Auswahlen heißen nach dem Katalog `appkit.tpl.*` in der Sprache der Person und sind danach Daten des Plans |
+| Erweitern (12.12.) | `change.rs`: Schritte als JSON (`add_field`, `remove_field`, `set_choices`, `add_table`, `add_screen`, `add_part`, `remove_part`, `remove_screen`, `add_document`, `set_stock`, `rename`; höchstens 24). Sie wirken auf eine Kopie; nur wenn der ganze Plan danach stimmt, bleibt sie – sonst kommt der Grund in Worten zurück. Neue Bildschirme erscheinen in Menüs und Reitern. Ein Baustein, den der Katalog nicht hat, wird abgelehnt („kann kein Baustein“) – neue Logik ist W3 |
+| Laufzeit (12.12.) | `run.rs` (rein, testbar) und `window.rs` (`ultar-ui`, Feature `gui`), Programm `ultar-appkit-run`: Menü/Reiter, Tabelle, Liste, Formular (Text, Ja/Nein-Schalter, Auswahl), Einzelansicht, Suche, Filter, Kacheln, Diagramm (Balken), Kalender (Monat, Einträge je Tag), Code eintippen statt Scannen, Zugang/Abgang, Löschen erst beim zweiten Druck, laufende Nummer, Dokumente und `.xlsx` in `Dokumente/<App>`. Zeilen je Tabelle in `rows-<tabelle>.json` im Datenbereich der App; Startzeilen aus dem Paket |
+| App-Builder (12.12.) | `kit.rs`: legt `Dokumente/Apps/<name>` an (Id `local.<name>`, Laufzeit aus dem eigenen Paket kopiert, Plan, Startzeilen), schreibt das Manifest selbst (eigener Datenbereich; Dokumente nur, wenn der Plan schreibt; kein Netz, kein Bus, kein Hintergrund), hält den Plan vor jeder Änderung als `app.uapp.prev` (Zurücknehmen) und zählt die Version hoch; Bus-Methoden `app_templates`, `app_start`, `app_change`, `app_show`; im Helfer die Werkzeuge gleichen Namens (`integration/ultar-agentd.md`) |
+| **Fehlt** | Lauf am Gerät (11.13); Einlesen einer Tabelle in die laufende App und Scannen mit der Kamera; Spaltenbreiten der PDF-Tabelle nach Inhalt, Excel-Datumszahlen, Bausteine aus `universal-pos-erp` über Lager hinaus (Kasse, Belege mit Positionen) |
 
 ## 11. Kern-Vorarbeiten L1 und L2 – Befund am Quelltext und Entwurf (03.12., noch nicht gebaut)
 

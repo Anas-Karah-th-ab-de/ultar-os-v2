@@ -2,8 +2,10 @@
 # The app launcher on the Ultar kernel: ultar-init (not PID 1) starts the shipped logd, bus and launcher
 # definitions; launchtest installs signed packages over the bus, starts apps in their cells (own user ids,
 # mount + pid namespaces, memory groups apps/<app>, no kernel rights) and lets a malicious app attack its
-# cell: another app's data and process, root, kernel rights, namespaces, mounts, the system's files,
-# privileged sockets, memory and processes beyond its group's limits. Verdict line: "LAUNCHER: ALLES OK".
+# cell: another app's data, process, environment and memory, the processes it can see, the person's files and
+# autostart, a service on the loopback, root, kernel rights, namespaces, mounts, the system's files,
+# privileged sockets, memory and processes beyond its group's limits (the same program and list run as an
+# ordinary program on Ubuntu in tools/angriffstest/vergleich.sh). Verdict line: "LAUNCHER: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # LAUNCH_BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-launcher, ultar-launcher-testapp and
 # examples/launchtest (else they are built here).

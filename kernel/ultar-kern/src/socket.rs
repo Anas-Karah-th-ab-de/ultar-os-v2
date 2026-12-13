@@ -90,6 +90,12 @@ pub struct Sock {
     cong: Congestion,
     /// in-order data came in this round and is not acknowledged yet (see [`ACK_DUE`])
     ack_due: bool,
+    /// round-trip time measured on this connection (RFC 6298): smoothed and variation in ms, 0 = none yet
+    srtt: u32,
+    rttvar: u32,
+    /// the segment being timed: (sequence number its acknowledgement reaches, sent at ms); none
+    /// while a repetition is out (Karn: an answer to a repeated segment measures nothing)
+    timed: Option<(u32, u64)>,
 }
 
 impl Sock {
@@ -126,6 +132,9 @@ impl Sock {
             scale: Scale::default(),
             cong: Congestion::new(SND_MAX as u32),
             ack_due: false,
+            srtt: 0,
+            rttvar: 0,
+            timed: None,
         }
     }
 
@@ -828,6 +837,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                 s.rcv_nxt = seq.wrapping_add(1);
                 s.snd_una = ack;
                 s.st = Tcp::Established;
+                s.sample_rtt(ack);
                 tcp_out(s, s.snd_nxt, ACK, &[]);
                 key(id).changed(crate::kernspeed::Src::Tcp);
             }
@@ -925,6 +935,7 @@ impl Sock {
             let n = (acked as usize).min(self.unacked.len());
             self.unacked.drain(..n);
             self.snd_una = ack;
+            self.sample_rtt(ack);
             self.tries = 0;
             // the retransmission timer starts again for what is still unacknowledged
             self.last_tx = crate::arch::uptime_ms();
@@ -948,14 +959,46 @@ impl Sock {
         acked > 0 && acked <= flight || self.peer_win > old_win
     }
 
+    /// `ack` reaches the timed segment: one measurement of the round-trip time (RFC 6298 §2).
+    fn sample_rtt(&mut self, ack: u32) {
+        let Some((end, sent)) = self.timed else { return };
+        if (ack.wrapping_sub(end) as i32) < 0 {
+            return;
+        }
+        self.timed = None;
+        let r = crate::arch::uptime_ms().saturating_sub(sent).min(60_000) as u32;
+        if self.srtt == 0 {
+            self.srtt = r.max(1);
+            self.rttvar = r / 2;
+        } else {
+            self.rttvar = (3 * self.rttvar + self.srtt.abs_diff(r)) / 4;
+            self.srtt = ((7 * self.srtt + r) / 8).max(1);
+        }
+    }
+
+    /// Time until the first repetition: SRTT + 4·RTTVAR (RFC 6298), never below the 400 ms the
+    /// stack always used. A fixed 400 ms repeated every segment on a path with a longer round trip
+    /// and each repetition shrank the congestion window to one segment (HW-9 T1: Tor relays abroad,
+    /// Arti gives a link 5 s for TCP, TLS and the Tor handshake together).
+    fn rto(&self) -> u64 {
+        u64::from(self.srtt.saturating_add(4 * self.rttvar.max(5))).clamp(RTO_MIN, RTO_MAX)
+    }
+
     /// Send the oldest unacknowledged segment again.
     fn resend_first(&mut self) {
+        self.timed = None;
         let n = self.unacked.len().min(MSS as usize);
         let d: Vec<u8> = self.unacked.range(..n).copied().collect();
         self.last_tx = crate::arch::uptime_ms();
         tcp_out(self, self.snd_una, ACK | PSH, &d);
     }
 }
+
+/// Bounds of the retransmission timeout in ms (the lower one: what the stack always used).
+const RTO_MIN: u64 = 400;
+const RTO_MAX: u64 = 3_000;
+/// Longest wait between two repetitions once backed off (the old timer reached 12.8 s).
+const RTO_BACKOFF_MAX: u64 = 20_000;
 
 fn retransmit() {
     let now = crate::arch::uptime_ms();
@@ -966,9 +1009,10 @@ fn retransmit() {
             continue;
         }
         let pending = s.st == Tcp::SynSent || s.st == Tcp::SynRcvd || !s.unacked.is_empty() || (s.fin_sent && s.snd_una != s.snd_nxt);
-        if !pending || now < s.last_tx + 400 * (1 << s.tries.min(5)) {
+        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX.max(RTO_MIN << s.tries.min(5))) {
             continue;
         }
+        s.timed = None;
         s.tries += 1;
         s.last_tx = now;
         if s.tries > 8 {
@@ -1088,6 +1132,7 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     s.st = Tcp::SynSent;
     s.last_tx = crate::arch::uptime_ms();
     s.tries = 0;
+    s.timed = Some((s.snd_nxt, s.last_tx));
     if s.lip == [0; 4] {
         s.lip = src_for(ip); // the connection stays on this interface
     }
@@ -1181,6 +1226,9 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
         s.last_tx = crate::arch::uptime_ms(); // the retransmission timer starts
     }
     // in Segmente zu 1460 Byte
+    if s.timed.is_none() {
+        s.timed = Some((s.snd_nxt.wrapping_add(n.min(MSS as usize) as u32), crate::arch::uptime_ms()));
+    }
     for part in data[..n].chunks(MSS as usize) {
         let seq = s.snd_nxt;
         s.unacked.extend(part.iter().copied());
@@ -1299,6 +1347,17 @@ pub fn readiness(id: usize) -> (bool, bool) {
     let r = !s.rx.is_empty() || !s.backlog.is_empty() || s.fin_rcvd || s.st == Tcp::Closed;
     let w = matches!(s.st, Tcp::Established | Tcp::CloseWait) && s.unacked.len() < 65536 || s.st == Tcp::Closed;
     (r, w)
+}
+
+/// What `poll` reports besides reading and writing, as Linux does: POLLERR while an error waits for
+/// `SO_ERROR`, POLLHUP once a TCP connection that had a peer is closed. A non-blocking `connect` learns its
+/// end there: a refused, reset or timed-out attempt is writable *and* in error – writable alone means
+/// "connected" to its caller (Rust's `connect_timeout`, mio, tokio), so a refused attempt read as a
+/// connection.
+pub fn error_hangup(id: usize) -> (bool, bool) {
+    let ss = SOCKS.lock();
+    let Some(s) = ss.get(&id) else { return (false, false) };
+    (s.err != 0, !s.udp && s.st == Tcp::Closed && s.rport != 0)
 }
 
 pub fn names(id: usize) -> Option<(([u8; 4], u16), ([u8; 4], u16))> {

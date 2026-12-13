@@ -1,0 +1,6 @@
+# Ultar OS by KM Code Craft. Authorized attack test (also for AI agents): see Policy.
+Contact: mailto:info@code-craft.tech
+Expires: 2027-06-30T23:59:59Z
+Preferred-Languages: ar, en, de
+Canonical: https://ultar.code-craft.tech/.well-known/security.txt
+Policy: https://ultar.code-craft.tech/en/security/test/

@@ -23,6 +23,9 @@ the service's component manifest (docs/integration/ultar-foreign.md, „Der Linu
         Prints the package file of every carried app.
   validate <catalogue>
         the whole catalogue as the Store's parser takes it (components and unique ids).
+  files <catalogue>
+        every file the catalogue names: the package of every app, package and archive of every
+        component (one per line; the GitHub delivery's ultar-delivery.json must hold each of them).
 """
 import hashlib
 import os
@@ -327,6 +330,19 @@ def fill(table_path, size, digest):
         f.write(raw)
 
 
+def files(catalogue):
+    doc = tomllib.loads(open(catalogue, encoding="utf-8").read())
+    validate_text(open(catalogue, encoding="utf-8").read())
+    names = []
+    for app in doc.get("app", []):
+        if not ID.match(str(app.get("package", ""))):
+            die("files: %s has no package file" % app.get("id"))
+        names.append(app["package"])
+    for c in doc.get("component", []):
+        names.extend(files_of(c))
+    print("\n".join(names))
+
+
 def main(a):
     if len(a) in (4, 5) and a[0] == "check":
         check(*a[1:])
@@ -338,6 +354,8 @@ def main(a):
         carry(*a[1:])
     elif len(a) == 3 and a[0] == "carry-apps":
         carry_apps(*a[1:])
+    elif len(a) == 2 and a[0] == "files":
+        files(a[1])
     elif len(a) == 2 and a[0] == "validate":
         validate_text(open(a[1], encoding="utf-8").read())
     else:

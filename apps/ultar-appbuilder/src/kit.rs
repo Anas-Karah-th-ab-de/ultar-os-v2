@@ -1,0 +1,304 @@
+//! Apps from the kit (`ultar-appkit`, WERKSTATT-PLAN stage W2): the App-Builder lays out an
+//! app project from a template or a sheet, changes its plan in checked steps, and shows it.
+//! The project is a normal App-Builder project ([`crate::project`]) – checked, packed,
+//! signed and installed like any other – whose program is the kit's runtime
+//! (`ultar-appkit-run`, shipped in the App-Builder's own package) and whose payload holds the
+//! plan (`app.uapp`) and the starting rows.
+//!
+//! What such an app may do is fixed here, not by the plan: its own data area, the person's
+//! documents only when the plan writes documents, no network, no bus, no background. The
+//! person sees and grants these like for any app.
+
+use crate::error::AppError;
+use crate::project::{MANIFEST, PAYLOAD};
+use std::path::{Path, PathBuf};
+use ultar_appkit::change::{self, Step};
+use ultar_appkit::data::Row;
+use ultar_appkit::plan::{self, Plan};
+
+/// The folder of the documents where new app projects go.
+pub const APPS: &str = "Apps";
+/// The plan's file in the payload.
+pub const PLAN: &str = "app.uapp";
+/// The plan before the last change (beside the payload, never packed).
+pub const PREVIOUS: &str = "app.uapp.prev";
+/// The runtime's name in the payload.
+pub const RUNTIME: &str = "ultar-appkit-run";
+/// The publisher of apps made on this device (signed with the developer key).
+pub const PUBLISHER: &str = "local";
+/// Largest plan or sheet read.
+const MAX_FILE: u64 = 32 * 1024 * 1024;
+
+const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- An app made with the App-Builder from the kit: the `apps` glyph of the system icon set. -->
+  <rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>
+</svg>
+"#;
+
+/// The app word of an id from the app's name: lower-case latin letters and digits joined by
+/// `-`; `fallback` when the name has none (a name in Arabic script).
+pub fn slug(name: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let mut out: String = out.trim_matches('-').chars().take(40).collect();
+    out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() {
+        out = fallback.to_owned();
+    }
+    if !out.starts_with(|c: char| c.is_ascii_lowercase()) {
+        out = format!("app-{out}");
+    }
+    out
+}
+
+/// Whether the plan writes documents (and so needs the person's documents).
+fn writes_documents(p: &Plan) -> bool {
+    !p.documents.is_empty()
+        || p.screens
+            .iter()
+            .flat_map(|s| &s.parts)
+            .any(|u| u.part == "export_sheet")
+}
+
+/// The manifest of a kit app.
+pub fn manifest(id: &str, version: &str, p: &Plan) -> String {
+    let word = id.rsplit('.').next().unwrap_or(id);
+    let files = if writes_documents(p) {
+        r#"["app:data:rw", "documents:rw"]"#
+    } else {
+        r#"["app:data:rw"]"#
+    };
+    format!(
+        r#"# An app made with the App-Builder from the kit (ultar-appkit): its plan is payload/app.uapp,
+# its program the kit's runtime. Rewritten by the App-Builder on every change of the plan.
+id          = "{id}"
+version     = "{version}"
+publisher   = "{PUBLISHER}"
+kind        = "native"
+min_os      = "2.0"
+category    = "productivity"
+name        = "app.{word}.name"
+description = "app.{word}.desc"
+icon        = "assets/icon.svg"
+arch        = "{arch}"
+exec        = "/app/{RUNTIME}"
+
+[form]
+factors     = ["tablet", "laptop", "desktop"]
+modes       = ["desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[permissions]
+# The rows stay in the app's own data area; documents only when the plan writes documents.
+bus         = []
+files       = {files}
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 120
+cpu         = "foreground"
+"#,
+        arch = std::env::consts::ARCH,
+    )
+}
+
+fn read_capped(path: &Path) -> Result<Vec<u8>, AppError> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(AppError::Io);
+    }
+    Ok(bytes)
+}
+
+/// The plan of the project `dir`.
+pub fn load(dir: &Path) -> Result<Plan, AppError> {
+    let bytes = read_capped(&dir.join(PAYLOAD).join(PLAN))?;
+    serde_json::from_slice(&bytes).map_err(|_| AppError::Io)
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, bytes)?;
+    std::fs::rename(&part, path)?;
+    Ok(())
+}
+
+fn plan_bytes(p: &Plan) -> Result<Vec<u8>, AppError> {
+    serde_json::to_vec_pretty(p).map_err(|_| AppError::Io)
+}
+
+/// An app made from a sheet (`.xlsx` or `.csv`): its plan and rows (`None`: no table in it).
+pub fn from_sheet(path: &Path, name: &str) -> Result<Option<(Plan, Vec<Row>)>, AppError> {
+    let bytes = read_capped(path)?;
+    let csv = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    let book = if csv {
+        let mut book = ultar_office::sheet::Workbook::new();
+        book.sheets = vec![ultar_office::sheet::read_csv(&String::from_utf8_lossy(
+            &bytes,
+        ))];
+        book
+    } else {
+        match ultar_office::xlsx::read(&bytes) {
+            Ok(book) => book,
+            Err(_) => return Ok(None),
+        }
+    };
+    Ok(ultar_appkit::import::from_workbook(name, &book))
+}
+
+/// Lays out a new project for `p` below `documents/Apps` (a free folder named after the
+/// app) with the runtime, the plan and the starting rows. Answers the project folder.
+pub fn start(
+    documents: &Path,
+    runtime: &Path,
+    p: &Plan,
+    rows: &[(String, Vec<Row>)],
+    fallback: &str,
+) -> Result<PathBuf, AppError> {
+    use std::os::unix::fs::PermissionsExt;
+    if plan::fault(p).is_some() {
+        return Err(AppError::Io);
+    }
+    let word = slug(&p.name, fallback);
+    let apps = documents.join(APPS);
+    std::fs::create_dir_all(&apps)?;
+    let dir = (1..1000)
+        .map(|n| {
+            if n == 1 {
+                apps.join(&word)
+            } else {
+                apps.join(format!("{word}-{n}"))
+            }
+        })
+        .find(|d| std::fs::symlink_metadata(d).is_err())
+        .ok_or(AppError::Io)?;
+    let id = format!(
+        "{PUBLISHER}.{}",
+        dir.file_name().and_then(|n| n.to_str()).unwrap_or(&word)
+    );
+    let made = (|| {
+        let payload = dir.join(PAYLOAD);
+        std::fs::create_dir_all(payload.join("assets"))?;
+        std::fs::create_dir_all(dir.join("assets"))?;
+        std::fs::write(dir.join("assets/icon.svg"), ICON)?;
+        std::fs::write(payload.join("assets/icon.svg"), ICON)?;
+        let program = payload.join(RUNTIME);
+        std::fs::copy(runtime, &program).map_err(|_| AppError::NoRuntime)?;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+        for (table, kept) in rows {
+            let file = payload.join(format!("rows-{table}.json"));
+            let bytes = serde_json::to_vec_pretty(kept).map_err(|_| AppError::Io)?;
+            std::fs::write(file, bytes)?;
+        }
+        std::fs::write(payload.join(PLAN), plan_bytes(p)?)?;
+        std::fs::write(dir.join(MANIFEST), manifest(&id, "1.0.0", p))?;
+        Ok(())
+    })();
+    if let Err(e) = made {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    Ok(dir)
+}
+
+/// The manifest's id and the next version (`x.y.z+1`).
+fn next_version(dir: &Path) -> Result<(String, String), AppError> {
+    let body = String::from_utf8(read_capped(&dir.join(MANIFEST))?).map_err(|_| AppError::Io)?;
+    let t: toml::Table = body.parse().map_err(|_| AppError::Io)?;
+    let get = |k: &str| t.get(k).and_then(toml::Value::as_str).unwrap_or("");
+    let id = get("id").to_owned();
+    let parts: Vec<u64> = get("version")
+        .split('.')
+        .filter_map(|p| p.parse().ok())
+        .collect();
+    let [a, b, c] = parts.as_slice() else {
+        return Err(AppError::Io);
+    };
+    if !crate::project::valid_id(&id, PUBLISHER) {
+        return Err(AppError::Io);
+    }
+    Ok((id, format!("{a}.{b}.{}", c.saturating_add(1))))
+}
+
+/// What a change did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Changed {
+    /// The plan was changed and kept; the new plan in words.
+    Kept(String),
+    /// Nothing changed; why, in words.
+    Refused(String),
+}
+
+fn keep(dir: &Path, old: &Plan, new: &Plan) -> Result<(), AppError> {
+    let (id, version) = next_version(dir)?;
+    write_new(&dir.join(PREVIOUS), &plan_bytes(old)?)?;
+    write_new(&dir.join(PAYLOAD).join(PLAN), &plan_bytes(new)?)?;
+    write_new(&dir.join(MANIFEST), manifest(&id, &version, new).as_bytes())
+}
+
+/// Applies `steps` (JSON) to the plan of the project `dir`; kept only when every step
+/// applies and the plan stays sound. The plan before is kept for [`undo`].
+pub fn change(dir: &Path, steps: &str) -> Result<Changed, AppError> {
+    let old = load(dir)?;
+    let steps: Vec<Step> = match change::read(steps) {
+        Ok(steps) => steps,
+        Err(why) => return Ok(Changed::Refused(why)),
+    };
+    match change::change(&old, steps) {
+        Ok(new) => {
+            keep(dir, &old, &new)?;
+            Ok(Changed::Kept(change::summary(&new)))
+        }
+        Err(why) => Ok(Changed::Refused(why)),
+    }
+}
+
+/// Takes back the last change (the plan before it becomes the plan again).
+pub fn undo(dir: &Path) -> Result<Changed, AppError> {
+    let Ok(bytes) = read_capped(&dir.join(PREVIOUS)) else {
+        return Ok(Changed::Refused(
+            "there is no change to take back".to_owned(),
+        ));
+    };
+    let before: Plan = serde_json::from_slice(&bytes).map_err(|_| AppError::Io)?;
+    if plan::fault(&before).is_some() {
+        return Err(AppError::Io);
+    }
+    let now = load(dir)?;
+    keep(dir, &now, &before)?;
+    Ok(Changed::Kept(change::summary(&before)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slugs_are_words_of_an_id() {
+        assert_eq!(slug("Kunden-Termine 2027", "x"), "kunden-termine-2027");
+        assert_eq!(slug("مواعيد العملاء", "appointments"), "appointments");
+        assert_eq!(slug("2027 Plan", "x"), "app-2027-plan");
+        assert_eq!(slug("  ", "tasks"), "tasks");
+        assert!(crate::project::valid_id(
+            &format!("local.{}", slug("Ölfass & Co!", "x")),
+            "local"
+        ));
+    }
+}

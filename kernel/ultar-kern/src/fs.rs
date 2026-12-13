@@ -1070,6 +1070,9 @@ fn ext4_errno(e: &str) -> i64 {
         -2
     } else if e == crate::ext4::NOT_DIR {
         -20
+    } else if e == crate::ext4::BAD_NAME {
+        // ENAMETOOLONG: a name the directory cannot hold
+        -36
     } else {
         -5
     }

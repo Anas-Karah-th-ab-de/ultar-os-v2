@@ -5,4 +5,4 @@
 # km-code-craft.ed25519, Schluessel-Id a09e7cf8b7f624f8), damit bestehende Signaturen weiter gehen.
 # Er wird durch die Offline-Wurzel ersetzt, sobald der Inhaber die Schluesselzeremonie macht
 # (docs/integration/secure-boot.md, "Key ceremony"); erst dann ist SECURITY-AUDIT B-01 geschlossen.
-18bd0ed195191eaa08f481daf23d6246b6b048f2bb10e67ac1dfae9a006bbdc6
+0ac52a6dce5b50f915566520890a89d63a534114175e5adc51a6d85d16afcb74

@@ -6,15 +6,22 @@ use crate::error::UpdateError;
 use crate::fsutil::{read_bounded, write_atomic};
 use crate::keys::{load_burned, read_secret_file};
 use crate::manifest::Manifest;
-use crate::sign::{key_id, public_of};
+use crate::sign::key_id;
 use crate::signtool::{
-    build_manifest, check_times, keygen, make_bundle, make_rotation, parse_payload_arg,
-    read_public_keys, sign_manifest, verify_bundle, write_key_file, PayloadFile,
+    build_manifest, check_times, keygen, make_bundle, make_rotation_with, parse_payload_arg,
+    read_public_keys, sign_manifest_with, verify_bundle, write_key_file, PayloadFile,
 };
 use crate::version::Version;
 use std::io::Write;
 use std::path::Path;
 use ultar_i18n::{Arg, Translator};
+
+/// `--key`: a secret key file, or `ext:<name>` – a key of the signer program in `ULTAR_SIGNER`
+/// (AWS KMS in the GitHub delivery; docs/integration/delivery.md). Nothing of the secret passes here.
+fn signing_key(spec: &str) -> Result<ultar_signer::Ed25519Key, UpdateError> {
+    ultar_signer::Ed25519Key::open(spec, |path| read_secret_file(Path::new(path)))
+        .map_err(|e| UpdateError::Io(std::io::Error::other(e)))
+}
 
 const MAX_INPUT: u64 = 128 * 1024;
 
@@ -118,12 +125,12 @@ impl Tool<'_> {
 
     fn sign(&mut self, args: &Args) -> Result<(), UpdateError> {
         args.only(&["--manifest", "--key", "--out", "--lang"])?;
-        let secret = read_secret_file(Path::new(args.required("--key")?))?;
-        let signed = sign_manifest(&read_file(args.required("--manifest")?)?, &secret)?;
+        let key = signing_key(args.required("--key")?)?;
+        let signed = sign_manifest_with(&read_file(args.required("--manifest")?)?, &key)?;
         let out = args.required("--out")?;
         write_atomic(Path::new(out), &signed)?;
         self.wrote(out);
-        self.key_line(&public_of(&secret));
+        self.key_line(&key.public());
         Ok(())
     }
 
@@ -136,13 +143,13 @@ impl Tool<'_> {
             "--public",
             "--lang",
         ])?;
-        let secret = read_secret_file(Path::new(args.required("--key")?))?;
+        let key = signing_key(args.required("--key")?)?;
         let keys = read_public_keys(&args.all("--public"))?;
-        let signed = make_rotation(
+        let signed = make_rotation_with(
             number(args, "--serial")?,
             number(args, "--created")?,
             &keys,
-            &secret,
+            &key,
         )?;
         let out = args.required("--out")?;
         write_atomic(Path::new(out), &signed)?;

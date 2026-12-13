@@ -23,6 +23,8 @@ sha2 = { version = "0.10", default-features = false }
 ed25519-dalek = { version = "2", default-features = false }
 # the key generator of uverity-mk (`kern-keygen`, the operating system's random source); tool only
 getrandom = { version = "0.2", optional = true }
+# keys of a key service for uverity-mk (`ext:<name>`, system/core/ultar-signer); tool only
+ultar-signer = { path = "../ultar-signer", optional = true }
 
 [features]
 default = ["alloc"]
@@ -30,4 +32,4 @@ default = ["alloc"]
 # builds this crate without default features
 alloc = []
 # the build tool uverity-mk (std; never part of the kernel)
-werkzeug = ["alloc", "dep:getrandom"]
+werkzeug = ["alloc", "dep:getrandom", "dep:ultar-signer"]

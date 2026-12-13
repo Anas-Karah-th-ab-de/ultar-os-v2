@@ -64,7 +64,7 @@
 //! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
-//! | `appbuilder.check_project` / `build_package` / `install_package` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
+//! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
@@ -320,6 +320,10 @@ mod tests {
         check_call::<super::appbuilder::CheckProject>();
         check_call::<super::appbuilder::BuildPackage>();
         check_call::<super::appbuilder::InstallPackage>();
+        check_call::<super::appbuilder::AppTemplates>();
+        check_call::<super::appbuilder::StartApp>();
+        check_call::<super::appbuilder::ChangeApp>();
+        check_call::<super::appbuilder::ShowApp>();
         check_call::<super::mesh_received::Inbox>();
         check_call::<super::mesh_received::SetInbox>();
         check_call::<super::camera::Prepare>();

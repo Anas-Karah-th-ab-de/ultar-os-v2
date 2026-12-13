@@ -86,6 +86,7 @@ long group_mem(const char *group);
 /* wait until the kernel has released everything of ended cells: `cells` back at `base` bytes and no
  * removed group left with memory; returns 1 on success */
 int settled(long base);
+void say_line(const char *path, const char *key);
 /* run a normal program (hallo-glibc) and return 1 if it ended with success */
 int normal_program_runs(void);
 

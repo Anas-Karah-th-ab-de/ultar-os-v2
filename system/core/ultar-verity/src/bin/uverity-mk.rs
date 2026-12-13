@@ -8,11 +8,12 @@
 //! uverity-mk check  --image <file> [--offset <bytes>] [--length <bytes>] [--lab] [--record-root <hex>] [--floor <n>]
 //!                   the kernel's start decision, then every data block against the tree
 //! uverity-mk sign-lab --image <file> [--offset <bytes>] --key <secret>          laboratory: seal + embed in one step
-//! uverity-mk kern-sign  --image <file> [--part <name>] --role kernel|rescue --version <n> --key <secret> [--cert <file>]
+//! uverity-mk kern-sign  --image <file> [--part <name>] --role kernel|rescue --version <n> --key <secret|ext:name> [--cert <file>]
 //!                   start-image signature (kernsig, UKS2) behind the PE image; a plain file is cut to image + trailer.
 //!                   With --cert, --key is the subkey that certificate names; without, the key certifies itself
 //!                   (root = subkey, the role asked for, every version: laboratory, or the root itself)
-//! uverity-mk kern-cert --root <secret> --sub <64 hex | secret file> --roles kernel,rescue --from <n> --until <n> --out <file>
+//! uverity-mk kern-cert --root <secret|ext:name> --sub <64 hex | secret file | ext:name> --roles kernel,rescue --from <n> --until <n> --out <file>
+//!                   (ext:<name>: a key of the signer program in ULTAR_SIGNER – a key service, docs/integration/delivery.md)
 //!                   the 128-byte certificate (UKC1) by which a root allows a subkey roles and versions
 //! uverity-mk kern-keygen --out <secret file>                                   a new key (0600); prints public key and id
 //! uverity-mk part --image <disk image> --part <name>                            prints "<byte offset> <bytes>"
@@ -248,6 +249,12 @@ fn read_secret(path: &str) -> Result<[u8; 32], String> {
     Ok(secret)
 }
 
+/// A signing key: a secret key file, or `ext:<name>` – a key of the signer program in `ULTAR_SIGNER`
+/// (a key service: AWS KMS in the GitHub delivery, docs/integration/delivery.md; the secret never passes here).
+fn signing_key(spec: &str) -> Result<ultar_signer::Ed25519Key, String> {
+    ultar_signer::Ed25519Key::open(spec, read_secret)
+}
+
 fn sign_lab(a: &Args) -> Result<(), String> {
     let (mut f, off) = open(a, true)?;
     let secret = read_secret(a.get("--key").ok_or("--key missing")?)?;
@@ -274,23 +281,20 @@ fn kern_role(a: &Args) -> Result<kernsig::Role, String> {
     kernsig::Role::from_name(name).ok_or_else(|| format!("--role {name}: kernel or rescue"))
 }
 
-/// The certificate for `kern-sign`: `--cert <file>` (it must name the subkey `secret` and allow
-/// `role` at `version`), else one of `secret` for itself.
+/// The certificate for `kern-sign`: `--cert <file>` (it must name the subkey `key` and allow
+/// `role` at `version`), else one of `key` for itself.
 fn kern_cert_for(
     a: &Args,
     role: kernsig::Role,
     version: u64,
-    secret: &[u8; 32],
+    key: &ultar_signer::Ed25519Key,
 ) -> Result<[u8; kerncert::CERT_LEN], String> {
-    let public = kernsig::public_key(secret);
+    let public = key.public();
     let Some(path) = a.get("--cert") else {
-        return Ok(kerncert::certificate(
-            secret,
-            &public,
-            role.bit(),
-            0,
-            u64::MAX,
-        ));
+        return kerncert::certificate_by(&public, &public, role.bit(), 0, u64::MAX, |m| {
+            key.sign(m)
+        })
+        .map_err(|e| e.to_string());
     };
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
     let cert: [u8; kerncert::CERT_LEN] = bytes
@@ -308,8 +312,8 @@ fn kern_cert_for(
 fn kern_sign(a: &Args) -> Result<String, String> {
     let role = kern_role(a)?;
     let version = a.num("--version")?.ok_or("--version missing")?;
-    let secret = read_secret(a.get("--key").ok_or("--key missing")?)?;
-    let cert = kern_cert_for(a, role, version, &secret)?;
+    let key = signing_key(a.get("--key").ok_or("--key missing")?)?;
+    let cert = kern_cert_for(a, role, version, &key)?;
     let (mut f, off, len, plain) = kern_region(a, true)?;
     let head = read_at(&mut f, off, len.min(pe::HEADER_READ as u64) as usize)?;
     let image_len = pe::image_len(&head, pe::MACHINE).map_err(|e| format!("no PE image: {e:?}"))?;
@@ -325,7 +329,8 @@ fn kern_sign(a: &Args) -> Result<String, String> {
         ));
     }
     let image = read_at(&mut f, off, image_len as usize)?;
-    let t = kernsig::trailer_with(&image, role, version, &secret, &cert);
+    let t = kernsig::trailer_by(&image, role, version, &cert, |m| key.sign(m))
+        .map_err(|e| e.to_string())?;
     write_at(&mut f, off + image_len, &t)?;
     if plain {
         f.set_len(off + image_len + t.len() as u64)
@@ -335,17 +340,17 @@ fn kern_sign(a: &Args) -> Result<String, String> {
     Ok(format!(
         "{} signed: image {image_len} bytes, version {version}, key {}",
         role.name(),
-        hex::encode(&kernsig::key_id(&kernsig::public_key(&secret)))
+        hex::encode(&kernsig::key_id(&key.public()))
     ))
 }
 
-/// The public key of `--sub`: 64 hex digits, or a secret key file.
+/// The public key of `--sub`: 64 hex digits, a secret key file, or `ext:<name>`.
 fn sub_public(arg: &str) -> Result<[u8; 32], String> {
     let mut key = [0u8; 32];
     if hex::decode_into(arg, &mut key) {
         return Ok(key);
     }
-    Ok(kernsig::public_key(&read_secret(arg)?))
+    Ok(signing_key(arg)?.public())
 }
 
 fn roles_text(mask: u8) -> String {
@@ -358,7 +363,7 @@ fn roles_text(mask: u8) -> String {
 }
 
 fn kern_cert(a: &Args) -> Result<String, String> {
-    let root = read_secret(a.get("--root").ok_or("--root missing")?)?;
+    let root = signing_key(a.get("--root").ok_or("--root missing")?)?;
     let sub = sub_public(a.get("--sub").ok_or("--sub missing")?)?;
     let list = a.get("--roles").ok_or("--roles missing")?;
     let roles =
@@ -369,13 +374,14 @@ fn kern_cert(a: &Args) -> Result<String, String> {
         return Err("--from is above --until".into());
     }
     let out = a.get("--out").ok_or("--out missing")?;
-    let cert = kerncert::certificate(&root, &sub, roles, from, until);
+    let cert = kerncert::certificate_by(&root.public(), &sub, roles, from, until, |m| root.sign(m))
+        .map_err(|e| e.to_string())?;
     std::fs::write(out, cert).map_err(|e| format!("{out}: {e}"))?;
     Ok(format!(
         "certificate: roles {}, versions {from}..={until}, subkey {}, root {}",
         roles_text(roles),
         hex::encode(&kernsig::key_id(&sub)),
-        hex::encode(&kernsig::key_id(&kernsig::public_key(&root)))
+        hex::encode(&kernsig::key_id(&root.public()))
     ))
 }
 

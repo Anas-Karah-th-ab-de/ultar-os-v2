@@ -17,7 +17,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::agent::{Area, Reach, StepOutcome};
 use ultar_bus::messages::appbuilder::{
-    BuildPackage, CheckProject, InstallPackage, PackageBuilt, PackageInstalled, ProjectReport,
+    AppChanged, AppStarted, BuildPackage, ChangeApp, CheckProject, InstallPackage, PackageBuilt,
+    PackageInstalled, ProjectReport, StartApp,
 };
 use ultar_bus::messages::llm::{LlmState, ModelClass};
 use ultar_bus::{Call, ErrorCode, TextArg};
@@ -31,7 +32,8 @@ publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "ag
            "agent.operating"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state"]
 call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
-        "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package"]
+        "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
+        "appbuilder.app_start", "appbuilder.app_change"]
 
 [[rule]]
 identity = "app.km-code-craft.appbuilder"
@@ -96,10 +98,37 @@ fn serve_appbuilder(world: &World, calls: &Arc<Mutex<Vec<String>>>) {
                     })
                 })
             } else {
-                request.fail(ErrorCode::UnknownMethod)
+                serve_kit(request, &method)
             };
         },
     );
+}
+
+/// The stand-in's answers to `app_start` and `app_change` (a step naming `send_mail` is
+/// refused as the real service refuses a part that does not exist).
+fn serve_kit(request: ultar_bus::IncomingRequest, method: &str) -> Result<(), ultar_bus::BusError> {
+    if method == StartApp::METHOD {
+        request.respond(|c: StartApp| {
+            Ok::<_, ErrorCode>(AppStarted {
+                project: format!("files://documents/Apps/{}", c.template),
+                summary: format!("app {}\ntable tasks: title (text)", c.name),
+            })
+        })
+    } else if method == ChangeApp::METHOD {
+        request.respond(|c: ChangeApp| {
+            let refused = if c.steps.contains("send_mail") {
+                "step 1: no such part: send_mail".to_owned()
+            } else {
+                String::new()
+            };
+            Ok::<_, ErrorCode>(AppChanged {
+                summary: if c.undo { "undone" } else { "app x" }.into(),
+                refused,
+            })
+        })
+    } else {
+        request.fail(ErrorCode::UnknownMethod)
+    }
 }
 
 /// The helper with the App-Builder installed (`there`) or not.
@@ -243,4 +272,43 @@ fn without_the_app_builder_the_person_is_told_so() {
     let build = ask(&b, &use_tool("build_package", "project", PROJECT));
     assert_eq!(build.text.key, "agent.appbuilder.unavailable");
     assert_eq!(asked(&b), 0);
+}
+
+/// A wish becomes an app: `app_start` from a template and `app_change` with steps work
+/// without the system dialog (they only write a project of the documents, the plan before
+/// a change is kept); a refused step is a failed step with the reason; a start with both a
+/// template and a sheet never reaches the App-Builder.
+#[test]
+fn an_app_is_started_from_a_template_and_extended_without_a_dialog() {
+    let (b, calls) = bench("agent-appbuilder-kit", true);
+    let start = ask(
+        &b,
+        r#"{"tool":"app_start","args":{"template":"tasks","name":"Meine Aufgaben"}}"#,
+    );
+    assert_eq!(start.steps[0].outcome, StepOutcome::Done);
+    let change = ask(
+        &b,
+        r#"{"tool":"app_change","args":{"project":"files://documents/Apps/tasks","steps":[{"op":"add_field","table":"tasks","field":{"name":"Kosten","kind":"money"}}]}}"#,
+    );
+    assert_eq!(change.steps[0].outcome, StepOutcome::Done);
+    let refused = ask(
+        &b,
+        r#"{"tool":"app_change","args":{"project":"files://documents/Apps/tasks","steps":[{"op":"add_part","screen":"overview","part":"send_mail"}]}}"#,
+    );
+    assert_eq!(refused.steps[0].outcome, StepOutcome::Failed);
+    let undo = ask(
+        &b,
+        r#"{"tool":"app_change","args":{"project":"files://documents/Apps/tasks","steps":"undo"}}"#,
+    );
+    assert_eq!(undo.steps[0].outcome, StepOutcome::Done);
+    let both = ask(
+        &b,
+        r#"{"tool":"app_start","args":{"template":"tasks","sheet":"files://documents/a.csv","name":"x"}}"#,
+    );
+    assert_eq!(both.steps[0].outcome, StepOutcome::Failed);
+    assert_eq!(asked(&b), 0, "nobody is asked to confirm");
+    assert_eq!(
+        called(&calls),
+        ["app_start", "app_change", "app_change", "app_change"]
+    );
 }

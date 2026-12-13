@@ -151,8 +151,9 @@ fi
 # signed kernel refused once a newer one was confirmed (UEFI variable, NV|BS), PCR 9 event of the started image,
 # the floor anchored in TPM NV indices (variable store or TPM indices cleared alone → still refused, restored), an
 # older signed RESCUE.EFI refused, the loader's floor bounds the system floor (B-04), start options, slot entry and
-# verity root in PCR 9 (B-09), the release loader and the installation medium as the release chain signs them (B-07)
-# (secureboot.sh, SECUREBOOT: ALLES OK; 30 starts, about 3 minutes under TCG + a laboratory kernel build).
+# verity root in PCR 9 (B-09), with a TPM no image whose measurement failed starts (B-09 fail-closed, tpm-fault), the
+# release loader and the installation medium as the release chain signs them (B-07)
+# (secureboot.sh, SECUREBOOT: ALLES OK; 36 starts, about 4 minutes under TCG + a laboratory kernel build).
 # SECUREBOOT=0 skips it.
 if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"

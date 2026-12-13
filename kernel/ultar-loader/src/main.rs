@@ -11,7 +11,8 @@
 //! return to the firmware, which goes on with its next boot option (installation medium).
 //! Rollback floor: variable + TPM anchor at entry (`nvfloor::start`), raised at a confirmed start
 //! together with the rescue floor (`nvfloor::rescue_look`), handed to the kernel (`ultar.floor=`).
-//! TPM (PCR 9, `EV_IPL`): slot entry, verity root, image, load options (`ultar_loader::measure`).
+//! TPM (PCR 9, `EV_IPL`): slot entry, verity root, image, load options (`ultar_loader::measure`);
+//! with a TPM an image whose measurement failed is not started (B-09, fail-closed).
 #![no_std]
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -118,41 +119,77 @@ fn load(ctx_image: Handle, esp: Handle, file: &str, what: &str, image: &[u8]) ->
     }
 }
 
-/// Measures `data` with the event data `event` into the TPM (if there is one); a failure is a line
-/// and the start goes on (B-09).
-fn measure_data(data: &[u8], event: &str, name: &str) {
-    if let Some(status) = firmware::measure(data, event) {
-        if status != 0 {
-            let mut buf = [0u8; 512];
-            uefi::print(msg_anker::line(Line::MeasureFailed, name, &mut buf));
+/// Measures `data` with the event data `event` into the TPM (if there is one) for the image `what`.
+/// `false`: with a TPM the measurement failed – `what` must not be started (B-09, fail-closed,
+/// `measure::Outcome`); a line says so.
+#[must_use]
+fn measure_data(data: &[u8], event: &str, name: &str, what: &str) -> bool {
+    let status = firmware::measure(data, event).map(|s| s as u64);
+    let outcome = measure::Outcome::of(status);
+    let mut buf = [0u8; 512];
+    match outcome {
+        measure::Outcome::NoTpm | measure::Outcome::Measured => {}
+        measure::Outcome::LogFull => {
+            uefi::print(msg_anker::line(Line::MeasureLogFull, name, &mut buf));
+        }
+        measure::Outcome::Failed(status) => {
+            let mut reason = [0u8; 64];
+            refuse_for(
+                what,
+                Why::Measurement,
+                failed_reason(name, status, &mut reason),
+            );
         }
     }
+    outcome.may_start()
 }
 
-/// Measures the image that is about to be loaded into the TPM (if there is one).
-fn measure(image: &[u8], what: &str, version: u64) {
+/// `<event name> 0x<status, 16 hex digits>` in `out`.
+fn failed_reason<'a>(name: &str, status: u64, out: &'a mut [u8; 64]) -> &'a str {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let n = name.len().min(out.len() - 19);
+    out[..n].copy_from_slice(&name.as_bytes()[..n]);
+    out[n..n + 3].copy_from_slice(b" 0x");
+    for i in 0..16 {
+        out[n + 3 + i] = HEX[((status >> (60 - 4 * i)) & 15) as usize];
+    }
+    core::str::from_utf8(&out[..n + 19]).unwrap_or("ultar")
+}
+
+/// Measures the image `what` (event `ultar:<kind>:v<version>`) that is about to be loaded into the
+/// TPM (if there is one); `false`: not to be started.
+#[must_use]
+fn measure(image: &[u8], kind: &str, version: u64, what: &str) -> bool {
     let mut text = [0u8; 64];
-    let event = firmware::event_text(what, version, &mut text);
-    measure_data(image, event, event);
+    let event = firmware::event_text(kind, version, &mut text);
+    measure_data(image, event, event, what)
 }
 
-/// Measures one of the texts of [`measure`] (its own event data).
-fn measure_text(text: Option<measure::Text>) {
-    if let Some(t) = text {
-        measure_data(t.as_str().as_bytes(), t.as_str(), t.name());
+/// Measures one of the texts of [`measure`] (its own event data) for the image `what`; `false`: not
+/// to be started. No text (options that do not encode) measures nothing.
+#[must_use]
+fn measure_text(text: Option<measure::Text>, what: &str) -> bool {
+    match text {
+        Some(t) => measure_data(t.as_str().as_bytes(), t.as_str(), t.name(), what),
+        None => true,
     }
 }
 
-/// Measures the started slot's entry of the slot table and the verity root of its record (B-09).
-fn measure_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: &Start) {
+/// Measures the started slot's entry of the slot table and the verity root of its record (B-09);
+/// `false`: the slot's kernel is not started.
+#[must_use]
+fn measure_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: &Start) -> bool {
+    let what = slot_name(start.slot);
     let (flags, record) = measure::slot_facts(disk, &ctx.parts, ctx.scratch.bytes(), start.slot);
-    measure_text(Some(measure::slot(
-        start.slot,
-        flags,
-        start.trial,
-        start.confirmed,
-    )));
-    measure_text(Some(measure::verity(start.slot, record)));
+    measure_text(
+        Some(measure::slot(
+            start.slot,
+            flags,
+            start.trial,
+            start.confirmed,
+        )),
+        what,
+    ) && measure_text(Some(measure::verity(start.slot, record)), what)
 }
 
 /// The rollback floor handed to the kernel: the one in force after this start's raise (B-04).
@@ -268,9 +305,14 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
     } else {
         "\\EFI\\ULTAR\\KERNEL-B.EFI"
     };
-    measure_slot(ctx, disk, &start);
+    // B-09: every measurement before the image runs; one that fails stops this slot (fail-closed)
+    if !measure_slot(ctx, disk, &start) {
+        return;
+    }
     let image = &pages.bytes()[..signed.len];
-    measure(image, what, signed.version);
+    if !measure(image, what, signed.version, what) {
+        return;
+    }
     let Some(child) = load(ctx.image, ctx.esp, name, what, image) else {
         return;
     };
@@ -290,8 +332,7 @@ fn start_slot(ctx: &mut Ctx, disk: &mut BootDisk, start: Start) {
         rescue: false,
         floor: floor_value(ctx.floor),
     };
-    measure_text(measure::options(&opts));
-    if !set_options(child, &opts) {
+    if !measure_text(measure::options(&opts), what) || !set_options(child, &opts) {
         uefi::unload_image(child);
         return;
     }
@@ -329,7 +370,10 @@ fn start_rescue(
         return None;
     }
     let rescue_image = &bytes[..signed.len];
-    measure(rescue_image, "rescue", signed.version);
+    // B-09: the rescue image too – it could otherwise extend PCR 9 itself to a genuine start's value
+    if !measure(rescue_image, "rescue", signed.version, "RESCUE.EFI") {
+        return None;
+    }
     let child = load(image, esp, RESCUE_PATH, "RESCUE.EFI", rescue_image)?;
     drop(pages);
     let opts = BootOptions {
@@ -337,8 +381,7 @@ fn start_rescue(
         rescue: true,
         ..BootOptions::default()
     };
-    measure_text(measure::options(&opts));
-    if set_options(child, &opts) {
+    if measure_text(measure::options(&opts), "RESCUE.EFI") && set_options(child, &opts) {
         uefi::print(msg::RESCUE);
         return Some(uefi::start_image(child));
     }

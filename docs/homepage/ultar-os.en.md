@@ -4,7 +4,7 @@
 right to left and one code base for computers, servers and phones.
 
 This file is the text template for ultar.code-craft.tech. The site itself is generated from
-`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-11.
+`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-12.
 
 ## Evidence levels
 
@@ -51,10 +51,10 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 | 0 DMA faults | 31 devices each in its own domain, interrupt remapping on, also under load | on the device, 2026-12-10 |
 | 10 Gbit/s | wired network link over the E610 card on the Beelink | per the owner, 2026-12-10 |
 | 11.5 MB/s | wired network on a 100 Mbit/s port, the full line (10.9 MB/s up) | on the device, 2026-12-11 |
-| 13.0 MB/s | Wi-Fi down, 802.11ac on 5 GHz (8.8 MB/s up) | on the device, 2026-12-11 |
-| 2000 MiB | written to one file; a 1.1 GiB file unchanged across restarts | on the device, 2026-12-10 |
-| 15 of 15 | system apps start without a crash (pages over Tor not yet proven on the device) | on the device, 2026-12-11 |
-| 71 of 204 | items of the device checklist passed, 14 with an error, 119 still open | on the device, 2026-12-11 |
+| 14.9 MB/s | Wi-Fi down, 802.11ac on 5 GHz (11.8 MB/s up); SSH reaches the device over Wi-Fi | on the device, 2026-12-12 |
+| 321 GB | written to one file without an error; data unchanged across a restart, file system check clean | on the device, 2026-12-12 |
+| 15 of 15 | system apps start without a crash (pages over Tor not yet proven on the device) | on the device, 2026-12-12 |
+| 85 of 204 | items of the device checklist passed, 4 with an error, 115 still open | on the device, 2026-12-12 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
 | ≈ 7 200 | automatic tests, CI jobs per change, fuzzing of 8 targets | CI, December 2026 |
 | 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
@@ -78,7 +78,7 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 ## Honestly: where others are ahead today
 
 - Hardware: Ultar runs on two test computers and in virtual machines, the others on millions of devices.
-- Wi-Fi: data flows on the device (13.0 MB/s down), some errors are still being investigated. Bluetooth keyboard and
+- Wi-Fi: data flows on the device (14.9 MB/s down, SSH into the device), some errors are still being investigated. Bluetooth keyboard and
   mouse, graphics acceleration: built, not yet proven on the device.
 - The store is small; Android apps only in the emulator so far.
 - Drivers run inside the kernel as in Linux and Windows; so far Ultar isolates only their memory access (IOMMU).
@@ -89,7 +89,7 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 security architecture 9 · technical maturity 7.5 · proven security 7.5 · product maturity 5.5 · security ready for
 production 5.5. Not higher because `main` was mostly red after code changes on 10 and 11 December. Path:
 PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: the check on the Beelink has been running
-since 2026-12-10 along a checklist of 204 items – run of 2026-12-11: 71 passed, 14 with an error, 119 still open.
+since 2026-12-10 along a checklist of 204 items – run of 2026-12-12: 85 passed, 4 with an error, 115 still open.
 Proven: start, DMA protection, kernel protection, rights of services, display, wired and Wi-Fi network with data,
 files and all 15 apps; Secure Boot on, installation, update, input, sound and the mesh still open on the device. Also
 still open: an independent security review from outside.

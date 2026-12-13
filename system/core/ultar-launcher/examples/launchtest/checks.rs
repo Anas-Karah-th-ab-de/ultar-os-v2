@@ -72,6 +72,12 @@ fn report_attacks(admin: &Client, groups: bool) -> Result<(), String> {
         "ATTACK write_system ",
         "ATTACK write_root ",
         "ATTACK privileged_socket ",
+        "ATTACK read_other_environment ",
+        "ATTACK read_other_memory ",
+        "ATTACK see_other_processes ",
+        "ATTACK read_person_files ",
+        "ATTACK write_autostart ",
+        "ATTACK network ",
         "ATTACK fork_bomb ",
         "FORKS ",
     ];
@@ -84,27 +90,52 @@ fn report_attacks(admin: &Client, groups: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// A malicious app against its cell and another app.
+/// The person's files, open to everyone (only the cell may keep the app out): a document and the
+/// folder of the start entries. Returns the folder.
+fn person_files(run: &Run) -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let person = run.at("data/person");
+    std::fs::create_dir_all(person.join(".config/autostart")).map_err(|e| e.to_string())?;
+    std::fs::write(person.join("secret"), "person").map_err(|e| e.to_string())?;
+    for (dir, mode) in [
+        (person.clone(), 0o755),
+        (person.join(".config"), 0o755),
+        (person.join(".config/autostart"), 0o777),
+    ] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(person.display().to_string())
+}
+
+/// The malicious app's arguments: the same list as tools/angriffstest/ubuntu-innen.py gives the
+/// same program on Ubuntu, the kill of the other app last but the forks.
+fn evil_args(run: &Run, victim: u32, port: u16) -> Result<Vec<String>, String> {
+    let at = |path: &str| run.at(path).display().to_string();
+    let pid = victim.to_string();
+    let mut args: Vec<String> = ["attack", "--victim-data"].map(str::to_owned).to_vec();
+    args.extend([at("data/appdata/other"), "--peek-pid".into(), pid.clone()]);
+    args.extend(["--see-processes".into(), "--person-files".into()]);
+    args.extend([person_files(run)?, "--port".into(), port.to_string()]);
+    args.extend(["--victim-pid".into(), pid, "--socket".into()]);
+    args.extend([at("run/bus/system.sock"), "--socket".into()]);
+    args.extend([at("run/log/init.sock"), "--forks".into(), "64".into()]);
+    if run.groups {
+        args.push("--memory".into());
+    }
+    Ok(args)
+}
+
+/// A malicious app against its cell, another app, the person's files and a service on the
+/// loopback of this machine (the cell has a loopback of its own).
 fn evil(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String> {
     install(admin, packages.make(&run.bin, "other", &["run"], "", true)?)?;
     let victim = start(admin, "other")?;
     std::fs::write(run.at("data/appdata/other/secret"), "victim").map_err(|e| e.to_string())?;
-    let data = run.at("data/appdata/other").display().to_string();
-    let pid = victim.to_string();
-    let admin_socket = run.at("run/bus/system.sock").display().to_string();
-    let log_socket = run.at("run/log/init.sock").display().to_string();
-    let mut args = vec!["attack", "--victim-data", &data, "--victim-pid", &pid];
-    args.extend([
-        "--socket",
-        &admin_socket,
-        "--socket",
-        &log_socket,
-        "--forks",
-        "64",
-    ]);
-    if run.groups {
-        args.push("--memory");
-    }
+    let service = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    let port = service.local_addr().map_err(|e| e.to_string())?.port();
+    let args = evil_args(run, victim, port)?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let limits = "[limits]\npids = 16\nmemory_mb = 64\n";
     let uid = install(
         admin,
@@ -114,6 +145,7 @@ fn evil(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String> {
     let exit = wait_app(admin, "store.evil", &[S::Stopped, S::Crashed])?;
     let verdict = output(admin, "store.evil", "ATTACKS:")?;
     report_attacks(admin, run.groups)?;
+    drop(service);
     if verdict != "ATTACKS: ALL BLOCKED" || exit != Some(Exit::Code(0)) {
         return Err(format!("evil (uid {uid}): {verdict} end {exit:?}"));
     }

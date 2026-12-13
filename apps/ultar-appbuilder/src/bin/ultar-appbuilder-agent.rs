@@ -7,7 +7,9 @@
 //! `--bus PATH` (default `$ULTAR_BUS_SOCKET`); `--token-file FILE` only where the bus knows
 //! its clients by token (tests); `--allow-root` is accepted and means nothing here.
 //! Environment: `ULTAR_AREAS` (default `/areas`), `ULTAR_APP_DATA` (default `/data`),
-//! `ULTAR_APPBUILDER_IDLE_S` (seconds of quiet before it leaves, 1 to 86400; default 120).
+//! `ULTAR_APPBUILDER_IDLE_S` (seconds of quiet before it leaves, 1 to 86400; default 120),
+//! `ULTAR_APPKIT_RUNTIME` (the kit's runtime; default `/app/ultar-appkit-run`), `ULTAR_LANG`
+//! (the language the tables and fields of a new app from a template are named in).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -70,6 +72,7 @@ fn main() -> ExitCode {
     let place = Place {
         areas: path_var("ULTAR_AREAS", "/areas"),
         data: path_var("ULTAR_APP_DATA", "/data"),
+        runtime: path_var("ULTAR_APPKIT_RUNTIME", "/app/ultar-appkit-run"),
     };
     // No reconnecting: a service without its bus has nobody to serve; it ends, and the next
     // caller has it started again.

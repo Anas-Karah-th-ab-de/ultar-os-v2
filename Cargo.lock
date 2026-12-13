@@ -8749,10 +8749,13 @@ version = "0.9.5"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
+ "serde_json",
  "tempfile",
  "toml 0.8.23",
+ "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
  "ultar-pkg",
  "ultar-surface",
  "ultar-ui",
@@ -8764,9 +8767,12 @@ version = "0.9.5"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "ultar-doc",
  "ultar-i18n",
  "ultar-office",
+ "ultar-surface",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9808,6 +9814,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-sb-sign"
+version = "0.9.5"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.2.17",
+ "rsa 0.10.0",
+ "sha2 0.11.1",
+ "ultar-signer",
+]
+
+[[package]]
 name = "ultar-screend"
 version = "0.8.0"
 dependencies = [
@@ -9829,6 +9846,7 @@ dependencies = [
  "nix 0.29.0",
  "sha2 0.10.9",
  "tempfile",
+ "ultar-signer",
 ]
 
 [[package]]
@@ -9930,6 +9948,13 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
+]
+
+[[package]]
+name = "ultar-signer"
+version = "0.9.5"
+dependencies = [
+ "ed25519-dalek 2.2.0",
 ]
 
 [[package]]
@@ -10058,7 +10083,9 @@ dependencies = [
  "rustls-graviola",
  "rustls-rustcrypto",
  "tokio",
+ "tor-netdoc",
  "tor-rtcompat",
+ "tracing",
  "ureq 3.5.2",
 ]
 
@@ -10124,6 +10151,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-service",
+ "ultar-signer",
  "ultar-slots",
  "ureq 3.5.2",
 ]
@@ -10154,6 +10182,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
  "sha2 0.10.9",
+ "ultar-signer",
 ]
 
 [[package]]

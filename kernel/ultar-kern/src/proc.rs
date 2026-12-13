@@ -1217,6 +1217,7 @@ pub fn run_all() {
 /// Nothing to run on this core: sleep until the next interrupt – soon if threads wait for the GPU.
 /// With interrupts from the GPU the waiting threads are woken by those, not by the timer.
 fn idle() {
+    trim_pending();
     if crate::percpu::id() == 0 {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
@@ -1415,10 +1416,63 @@ fn has_sigfd(p: &Proc) -> bool {
 }
 
 fn reap_orphans() {
-    let mut ps = PROCS.lock();
-    let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
-    ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
+    {
+        let mut ps = PROCS.lock();
+        let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
+        ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
+    }
+    trim_table();
 }
+
+/// Gives back the room of the process table once most of it is unused: a flood of processes left
+/// room for tens of thousands of entries for good before (HW-7 E3: 256 KiB stayed with the kernel
+/// after the fork attack on a machine with 96 GiB). The new, smaller table is made without the lock
+/// held, so nothing is allocated under it; when the lock is busy or memory is refused, it waits for
+/// the next call. Call without holding `PROCS`.
+///
+/// A call that finds the lock busy (16 cores whose schedulers walk thousands of entries under it) or
+/// gets no memory leaves a note, and an idle core tries again (`trim_pending`): the last ends of a
+/// flood are often reaped exactly then, and without the retry nothing called it again (HW-8 E3: the
+/// kernel kept 128 KiB = room for 16384 entries after two floods of 8191 processes).
+pub fn trim_table() {
+    let Some((len, cap)) = PROCS.try_lock().map(|ps| (ps.len(), ps.capacity())) else {
+        TRIM_PENDING.store(true, Ordering::Relaxed);
+        return;
+    };
+    if cap < TABLE_KEEP || len.saturating_mul(4) > cap {
+        TRIM_PENDING.store(false, Ordering::Relaxed);
+        return;
+    }
+    let want = len.saturating_mul(2).max(TABLE_KEEP / 4);
+    let Some(mut fresh) = crate::heap::kernel(|| crate::mem::try_with_capacity::<Box<Proc>>(want)) else {
+        TRIM_PENDING.store(true, Ordering::Relaxed);
+        return;
+    };
+    let old = {
+        let mut ps = PROCS.lock();
+        if ps.len() > fresh.capacity() {
+            None
+        } else {
+            fresh.extend(ps.drain(..));
+            Some(core::mem::replace(&mut *ps, fresh))
+        }
+    };
+    TRIM_PENDING.store(old.is_none(), Ordering::Relaxed);
+    drop(old);
+}
+
+/// A trim of the process table that could not be done yet (see [`trim_table`]).
+static TRIM_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Called by a core with nothing to run (no lock held): the trim that was left over.
+fn trim_pending() {
+    if TRIM_PENDING.load(Ordering::Relaxed) {
+        trim_table();
+    }
+}
+
+/// Entries the process table keeps room for without trimming.
+const TABLE_KEEP: usize = 1024;
 
 pub fn kill_all() {
     crate::arch::kernel_cr3();
@@ -1881,10 +1935,11 @@ pub fn table_probe() -> (u64, u64, u64) {
 }
 
 /// Entries of the process table by state: (all, ready, blocked, running, zombie, exiting or dead).
-pub fn table_states() -> (usize, usize, usize, usize, usize, usize) {
+/// (entries, ready, blocked, running, zombies, exiting or dead, room of the table in entries)
+pub fn table_states() -> (usize, usize, usize, usize, usize, usize, usize) {
     let ps = PROCS.lock();
     let n = |f: &dyn Fn(&State) -> bool| ps.iter().filter(|p| f(&p.state)).count();
-    (ps.len(), n(&|s| *s == State::Ready), n(&|s| matches!(s, State::Blocked(_))), n(&|s| matches!(s, State::Running(_))), n(&|s| matches!(s, State::Zombie(_))), n(&|s| matches!(s, State::Exiting | State::Dead)))
+    (ps.len(), n(&|s| *s == State::Ready), n(&|s| matches!(s, State::Blocked(_))), n(&|s| matches!(s, State::Running(_))), n(&|s| matches!(s, State::Zombie(_))), n(&|s| matches!(s, State::Exiting | State::Dead)), ps.capacity())
 }
 
 pub struct Info {

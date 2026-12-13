@@ -10,6 +10,17 @@ description = "Ultar OS app kit: apps put together from finished parts (tables, 
 name = "ultar_appkit"
 path = "src/lib.rs"
 
+# The runtime of an app made from a plan (the App-Builder puts it into the app's package).
+[[bin]]
+name = "ultar-appkit-run"
+path = "src/bin/ultar-appkit-run.rs"
+required-features = ["gui"]
+
+[features]
+default = []
+# The window of a running app: widgets and the compositor surface.
+gui = ["dep:ultar-ui", "dep:ultar-surface"]
+
 [dependencies]
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 # Sheets (.xlsx/.csv) to start an app from, and the document model of the standard documents.
@@ -18,3 +29,9 @@ ultar-office = { path = "../ultar-office" }
 ultar-doc = { path = "../ultar-doc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false, optional = true }
+ultar-surface = { path = "../../platform/ultar-surface", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }

@@ -10,8 +10,9 @@
 #   PKCS#11 token (SoftHSM, when installed) signs as well · sb.sh keys makes encrypted keys, sb.sh sign refuses an
 #   unencrypted key that is not marked laboratory.
 #   test-authenticode.sh <uverity-mk> <kernel.efi> <release loader.efi> <out dir>
-# <out dir> receives medium-signed.img (signed as above), medium-unsigned.img (as built), keys/ (the test's release-
-# type db with passphrase file keys/pass, for sb.sh vars) – secureboot.py starts them under Secure Boot.
+# <out dir> receives medium-signed.img (signed as above), medium-signed-ext.img (the same with the db key in a key
+# service: ultar-sb-sign + the stand-in signer), medium-unsigned.img (as built), keys/ (the test's release-type db with
+# passphrase file keys/pass, for sb.sh vars) – secureboot.py starts them under Secure Boot.
 # Verdict line: "AUTHENTICODE-TEST: ALLES OK (<n> checks)". Needs sbsigntool, openssl, mtools, dosfstools, python3.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -152,6 +153,46 @@ elif command -v softhsm2-util >/dev/null && command -v pkcs11-tool >/dev/null &&
 else
   echo "skip  PKCS#11 token (softhsm2, opensc missing)"
 fi
+
+# 6) the db key in a key service (ext:<name>; AWS KMS in the GitHub delivery, docs/integration/delivery.md): ultar-sb-sign
+#    builds Authenticode itself and lets the signer program (here the stand-in test-signer.sh, holding the SAME test db
+#    key) sign only the digest. medium-signed-ext.img: the medium signed that way – secureboot.py starts it under Secure
+#    Boot with the test db enrolled (the firmware's own check of this code path).
+SBT=${ULTAR_SB_SIGN:-}
+if [ -z "$SBT" ]; then
+  cargo build -q --locked -p ultar-sb-sign
+  SBT=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/ultar-sb-sign
+fi
+mkdir -p "$T/kms"; (umask 077; openssl pkey -in "$O/keys/db.key" -passin "file:$T/pass" -out "$T/kms/sb-db.pem")
+(umask 077; openssl pkey -in "$T/foreign/db.key" -passin "file:$T/pass" -out "$T/kms/sb-other.pem")
+export ULTAR_TEST_SIGNER_DIR=$T/kms ULTAR_SIGNER=$PWD/tools/release/test-signer.sh ULTAR_SB_SIGN=$SBT ULTAR_TEST_SIGNER_LOG=$T/kms.log
+ME=$O/medium-signed-ext.img; cp "$O/medium-unsigned.img" "$ME"
+expect 0 "key service (ext:sb-db): Authenticode on the medium's 4 start images, sbverify with the db certificate" \
+  env -u SB_PASS_FILE SB_DB_KEY=ext:sb-db bash -c ". '$LIB'; sb_open; sb_medium '$MK' '$ME'; sb_medium_check '$MK' '$ME'; sb_close"
+[ "$(grep -c '^AUTHENTICODE-CHECK: OK' "$T/out")" = 4 ] && [ "$(grep -c '^sign-digest sb-db 32$' "$T/kms.log")" = 4 ] \
+  && ok "... 4 images, 4 digests signed by the key service, no key file opened" || bad "... counts ($(wc -l <"$T/kms.log") signatures)"
+cp "$KERN" "$T/ext.efi"
+expect 1 "key service: a key that is not the certificate's is refused before anything is written" \
+  env -u SB_PASS_FILE SB_DB_KEY=ext:sb-other bash -c ". '$LIB'; sb_open; sb_file '$MK' '$T/ext.efi'"
+has "does not belong to the db certificate" || bad "... with its reason"
+cmp -s "$KERN" "$T/ext.efi" && ok "... the image is unchanged" || bad "... image changed"
+expect 1 "key service: without ULTAR_SIGNER refused" env -u SB_PASS_FILE -u ULTAR_SIGNER SB_DB_KEY=ext:sb-db bash -c ". '$LIB'; sb_open"
+expect 1 "key service: laboratory certificate refused as with a key file" \
+  env -u SB_PASS_FILE SB_DB_KEY=ext:sb-db SB_DB_CERT="$T/lab/db.crt" bash -c ". '$LIB'; sb_open"
+has "laboratory key" || bad "... with its reason"
+# the same digest as sbsign (the code paths differ, the image digest must not)
+cp "$KERN" "$T/k-sbsign.efi"; cp "$KERN" "$T/k-ext.efi"
+bash -c ". '$LIB'; sb_open; sb_file '$MK' '$T/k-sbsign.efi'; sb_close" >"$T/k.log" 2>&1 || { cat "$T/k.log"; bad "sbsign of the comparison image"; }
+env -u SB_PASS_FILE SB_DB_KEY=ext:sb-db bash -c ". '$LIB'; sb_open; sb_file '$MK' '$T/k-ext.efi'; sb_close" >"$T/k.log" 2>&1 || { cat "$T/k.log"; bad "ultar-sb-sign of the comparison image"; }
+if command -v osslsigncode >/dev/null; then
+  # (verify itself fails here: the test certificates have no chain osslsigncode trusts; only the digests are read)
+  d1=$( (osslsigncode verify -in "$T/k-sbsign.efi" 2>&1 || true) | sed -n 's/^Current message digest *: *\([0-9A-F]*\).*/\1/p')
+  d2=$( (osslsigncode verify -in "$T/k-ext.efi" 2>&1 || true) | sed -n 's/^Calculated message digest *: *\([0-9A-F]*\).*/\1/p')
+  [ -n "$d1" ] && [ "$d1" = "$d2" ] && ok "osslsigncode: image digest of ultar-sb-sign = that of sbsign ($d1)" || bad "digest sbsign '$d1' vs ultar-sb-sign '$d2'"
+else
+  echo "skip  osslsigncode (comparison of the digests)"
+fi
+unset ULTAR_TEST_SIGNER_DIR ULTAR_SIGNER ULTAR_TEST_SIGNER_LOG
 
 echo "AUTHENTICODE-TEST: $([ "$FAILS" = 0 ] && echo "ALLES OK ($N checks)" || echo "FEHLER ($FAILS of $N checks)")"
 [ "$FAILS" = 0 ]

@@ -2781,9 +2781,11 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Console => r(inp) | w(true),
         FdKind::PipeR(pp) => r(!pp.buf.lock().is_empty() || pp.writers.load(Ordering::SeqCst) == 0) | if pp.writers.load(Ordering::SeqCst) == 0 { 0x10 } else { 0 },
         FdKind::PipeW(pp) => w(pp.writable()) | if pp.read_closed() { 8 } else { 0 },
+        // POLLERR and POLLHUP are reported whether asked for or not (socket::error_hangup)
         FdKind::Sock(h) => {
             let (rr, ww) = crate::socket::readiness(h.0);
-            r(rr) | w(ww)
+            let (err, hup) = crate::socket::error_hangup(h.0);
+            r(rr) | w(ww) | if err { 8 } else { 0 } | if hup { 0x10 } else { 0 }
         }
         FdKind::SigFd(m) => r(pending & *m != 0),
         // end of file: readable; POLLRDHUP when the peer stopped sending (or we shut reading down),
@@ -3115,7 +3117,8 @@ fn poll_done() {
 
 /// A wait time given as `timespec` in milliseconds, rounded up (1 ns waits 1 ms, not 0); huge values saturate.
 fn timespec_ms_up(b: &[u8]) -> u64 {
-    let (sec, ns) = (u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])), u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])));
+    // a short buffer reads as 0 (the slices panicked on fewer than 16 bytes)
+    let (sec, ns) = (crate::le::u64_at(b, 0).unwrap_or(0), crate::le::u64_at(b, 8).unwrap_or(0));
     sec.saturating_mul(1000).saturating_add(ns.min(999_999_999).div_ceil(1_000_000)).min(i64::MAX as u64)
 }
 
@@ -3914,8 +3917,12 @@ const MMAP_MAX: u64 = 1 << 36;
 
 /// The content of the file `fd` names for `mmap`: `-EBADF` for no file, `-EPERM` for executable
 /// pages of a file below a `noexec` mount (as Linux).
-/// The data of the file `fd` for a private mapping, and whether it lies below a `noexec` mount.
-fn mmap_file(fd: i64, prot: u64) -> Result<(Arc<Vec<u8>>, bool), i64> {
+/// The data of the file `fd` for a private mapping, and whether it lies below a `noexec` mount;
+/// `-EINVAL` for an `off` that is no page of it (as Linux, and as for `MAP_SHARED`).
+fn mmap_file(fd: i64, prot: u64, off: u64) -> Result<(Arc<Vec<u8>>, bool), i64> {
+    if off & 0xfff != 0 {
+        return Err(-EINVAL);
+    }
     match with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
         Some(FdKind::File { of, no_exec, .. }) => Some((of.data(), *no_exec)),
         _ => None,
@@ -3983,7 +3990,7 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         }
     }
     let data = if flags & 0x20 == 0 {
-        match mmap_file(fd, prot) {
+        match mmap_file(fd, prot, off) {
             Ok(d) => Some(d),
             Err(e) => return e,
         }
@@ -4027,7 +4034,9 @@ fn map_copy(p: &mut Proc, va: u64, len: u64, (w, x): (bool, bool), data: Option<
             p.space().mark_noexec_file(a);
         }
         if let Some((d, off)) = data {
-            let s = (off + (a - va)) as usize;
+            // `off` is the caller's: a sum past the end of the numbers is past the file (it wrapped
+            // around to the file's start before)
+            let s = off.checked_add(a - va).and_then(|s| usize::try_from(s).ok()).unwrap_or(usize::MAX);
             if s < d.len() {
                 let n = (d.len() - s).min(4096);
                 // SAFETY: `pa` is the page just mapped for `a` (own, 4 KiB); `n` bytes fit in it and in `d`.
@@ -4514,6 +4523,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
         let c = ps.remove(i);
         proc::took_child(&mut ps, &c);
         drop(ps);
+        proc::trim_table();
         if status != 0 {
             put(status, &st.to_le_bytes());
         }

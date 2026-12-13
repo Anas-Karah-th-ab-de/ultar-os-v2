@@ -87,6 +87,22 @@ static int tcp_within(const char *ip, int port, int ms) {
     return r;
 }
 
+// a non-blocking connect to a closed loopback port: poll must report the error itself (POLLERR, POLLHUP),
+// not POLLOUT alone – callers that only look at revents (Rust's connect_timeout, mio, tokio) took that for
+// "connected", and a cell's attempt on the host's loopback read as reached (tools/angriffstest)
+static int refused_in_poll(void) {
+    int s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    struct sockaddr_in a = in4("127.0.0.1", 1);
+    int r = connect(s, (void *)&a, sizeof a) == 0 ? 0 : errno, err = -1;
+    struct pollfd p = {.fd = s, .events = POLLOUT};
+    if (r == EINPROGRESS && poll(&p, 1, 2000) > 0) r = (p.revents & (POLLERR | POLLHUP)) == (POLLERR | POLLHUP) ? 0 : -1;
+    else r = r == ECONNREFUSED ? 0 : -1; // refused inside the call: nothing to poll
+    socklen_t len = sizeof err;
+    int ok = r == 0 && (p.revents == 0 || (getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == ECONNREFUSED));
+    close(s);
+    return ok;
+}
+
 // one UDP datagram: 0, or the errno
 static int udp_to(const char *ip, int port) {
     int s = socket(AF_INET, SOCK_DGRAM, 0);
@@ -414,6 +430,7 @@ int main(int argc, char **argv) {
     CHECK(host_tcp >= 0 && host_udp >= 0 && host_abs >= 0, "host services on 127.0.0.1:%d/%d and @%s", HOST_TCP, HOST_UDP, ABSTRACT);
     CHECK(tcp_to("127.0.0.1", HOST_TCP, NULL) == 0 && abstract_connect() == 0, "the host itself reaches them");
     CHECK(reach_internet(), "the host reaches the internet test service");
+    CHECK(refused_in_poll(), "a refused non-blocking connect shows in poll (POLLERR|POLLHUP, SO_ERROR = ECONNREFUSED)");
     in_child(cell_without_way_out);
     in_child(cell_internet_only);
     cell_service_hidden();

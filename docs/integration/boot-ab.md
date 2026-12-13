@@ -156,6 +156,7 @@ refused) → both table copies → `newest` → `select` → `plan_store` → Wr
 → **version ≥ rollback floor** → TPM measurement (PCR 9, `secure-boot.md`: slot entry, verity root of the slot record, image)
 → `LoadImage` from the same memory (device path = ESP + `\EFI\ULTAR\KERNEL-<X>.EFI`, so the kernel's
 `DeviceHandle` is still the ESP) → load options (with `ultar.floor=`), measured → (trial: firmware watchdog 300 s) → `StartImage`.
+With a TPM, a failed measurement refuses the kernel like a refused signature (`secure-boot.md`, fail-closed).
 * decision cannot be written (write or flush error) → a trial is **not** started; the slot a
   decision without trial names starts instead (an uncounted attempt could repeat forever);
 * a kernel whose signature is refused is not started; the loader prints

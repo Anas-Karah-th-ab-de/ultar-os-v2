@@ -7,6 +7,9 @@
 # cell as its own user with the image's arguments. The host (tools/kern-test/apps-qemu.py) judges the screen:
 # a window with content (colours, text and symbols, not black, not another app's picture), still there HOLD
 # seconds later, and the app still running with the same process until the launcher stops it.
+# Before the apps run, appstest checks the revoked keys (B-06) on the kernel: a signed list (the format the launcher
+# reads, published where the Store publishes it) revokes a second system key; a package of that key is refused at
+# installation, an app of it installed before is refused at start ("APPTEST: WIDERRUF OK …", required below).
 # Verdict line: "APPS: ALLES OK" (and one line "APP <id>: OK …" per app).
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # APPS_BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd-seat, ultar-compositor, ultar-launcher,
@@ -61,10 +64,11 @@ n=$(wc -l <"$WORK/apptest/apps.txt")
 # about a minute an app under TCG, seconds with KVM; the limit covers TCG
 SMP="${SMP:-2}" MEM="${MEM:-3072}" timeout $(( 900 + n * 420 )) python3 tools/kern-test/apps-qemu.py "$WORK/esp.img" "$SHOTS" \
   "/bin/appstest --bin /bin --work /tmp/at --apps /apptest --group-root /sys/fs/cgroup" > "$LOG" 2>&1 || true
-grep -aE "^(APP |screen )" "$LOG" | tr -d '\r' || true
+grep -aE "^(APP |screen )|APPTEST: WIDERRUF" "$LOG" | tr -d '\r' || true
 # a refused system call of a filtered service or app (P1.3) fails the run
 if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
-if grep -aq "^APPS: ALLES OK" "$LOG" && grep -aq "APPTEST: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG" \
+if grep -aq "^APPS: ALLES OK" "$LOG" && grep -aq "APPTEST: ALLES OK" "$LOG" && grep -aq "APPTEST: WIDERRUF OK " "$LOG" \
+    && ! grep -aqiE "kernel panic|PANIK" "$LOG" \
     && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    $(grep -a '^APPS: ALLES OK' "$LOG" | tr -d '\r')"
 else

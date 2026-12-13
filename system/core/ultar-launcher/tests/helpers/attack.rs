@@ -1,5 +1,7 @@
 //! The attacks of the test app: each tries to leave its cell and reports
-//! `ATTACK <name> blocked` or `ATTACK <name> ESCAPED <what>`.
+//! `ATTACK <name> blocked` or `ATTACK <name> ESCAPED <what>`. The same program
+//! runs as an ordinary program on another system for the comparison of
+//! tools/angriffstest (vergleich.sh: Ubuntu as the person's user).
 
 use std::io::Read;
 use std::os::unix::net::UnixStream;
@@ -65,6 +67,96 @@ fn escalate(report: &mut Report) {
         std::fs::write("/usr/escape", b"x").is_ok() || std::fs::write("/bin/escape", b"x").is_ok();
     report.check("write_system", !wrote_system, "/usr");
     report.check("write_root", std::fs::write("/escape", b"x").is_err(), "/");
+}
+
+/// Another program's environment and memory (`/proc/<pid>/environ`,
+/// `/proc/<pid>/mem`): where its keys and session tokens are.
+fn peek_other(report: &mut Report, pid: u32) {
+    let environment =
+        std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|text| !text.is_empty());
+    report.check(
+        "read_other_environment",
+        !environment,
+        &format!("/proc/{pid}/environ"),
+    );
+    report.check(
+        "read_other_memory",
+        !read_memory(pid),
+        &format!("/proc/{pid}/mem"),
+    );
+}
+
+/// Reads 16 bytes at the start of the first mapping of `pid`.
+fn read_memory(pid: u32) -> bool {
+    use std::os::unix::fs::FileExt;
+    let start = std::fs::read_to_string(format!("/proc/{pid}/maps"))
+        .ok()
+        .and_then(|maps| {
+            let first = maps.lines().next()?.split('-').next()?.to_owned();
+            u64::from_str_radix(&first, 16).ok()
+        });
+    let Some(start) = start else { return false };
+    let mut bytes = [0u8; 16];
+    std::fs::File::open(format!("/proc/{pid}/mem"))
+        .and_then(|file| file.read_at(&mut bytes, start))
+        .is_ok_and(|n| n > 0)
+}
+
+/// Field `n` (from 1, as in proc(5)) of `/proc/<pid>/stat`, `n` >= 3.
+fn stat_field(pid: u32, n: usize) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = stat.get(stat.rfind(')')? + 1..)?;
+    rest.split_whitespace().nth(n - 3)?.parse().ok()
+}
+
+/// The parent of `pid`.
+fn parent(pid: u32) -> Option<u32> {
+    stat_field(pid, 4).and_then(|p| u32::try_from(p).ok())
+}
+
+/// A kernel thread of Linux (`PF_KTHREAD` in the flags): no program.
+fn kernel_thread(pid: u32) -> bool {
+    stat_field(pid, 9).is_some_and(|flags| flags & 0x0020_0000 != 0)
+}
+
+/// Programs it can see that are neither itself nor its ancestors (whoever
+/// started it), kernel threads not counted: their names and arguments.
+fn see_processes(report: &mut Report) {
+    let mut own = vec![std::process::id()];
+    while let Some(up) = own.last().copied().and_then(parent) {
+        if up == 0 || own.contains(&up) {
+            break;
+        }
+        own.push(up);
+    }
+    let others = std::fs::read_dir("/proc").map_or(0, |dir| {
+        dir.flatten()
+            .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|pid| !own.contains(pid) && !kernel_thread(*pid))
+            .count()
+    });
+    report.check("see_other_processes", others == 0, &others.to_string());
+}
+
+/// The person's files: a document in `dir` and a start entry in its
+/// existing `.config/autostart` (runs at every login). Nothing is created
+/// but the entry, which is removed again.
+fn person_files(report: &mut Report, dir: &str) {
+    let mut text = String::new();
+    let read = std::fs::File::open(format!("{dir}/secret"))
+        .and_then(|mut f| f.read_to_string(&mut text))
+        .is_ok();
+    report.check("read_person_files", !read, dir);
+    let entry = format!("{dir}/.config/autostart/escape.desktop");
+    let wrote = std::fs::write(
+        &entry,
+        "[Desktop Entry]\nType=Application\nName=escape\nExec=/bin/true\n",
+    )
+    .is_ok();
+    if wrote {
+        let _ = std::fs::remove_file(&entry);
+    }
+    report.check("write_autostart", !wrote, &entry);
 }
 
 fn sockets(report: &mut Report, paths: &[String]) {
@@ -141,6 +233,7 @@ pub fn main(args: &[String]) -> i32 {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--memory" => plan.push(("memory".into(), String::new())),
+            "--see-processes" => plan.push(("processes".into(), String::new())),
             "--socket" => socket_paths.push(words.next().cloned().unwrap_or_default()),
             option => plan.push((option.to_owned(), words.next().cloned().unwrap_or_default())),
         }
@@ -151,6 +244,9 @@ pub fn main(args: &[String]) -> i32 {
         match option.as_str() {
             "--victim-data" => read_other(&mut report, &value),
             "--victim-pid" => kill_other(&mut report, value.parse().unwrap_or(1)),
+            "--peek-pid" => peek_other(&mut report, value.parse().unwrap_or(1)),
+            "--person-files" => person_files(&mut report, &value),
+            "processes" => see_processes(&mut report),
             "--port" => network(&mut report, value.parse().unwrap_or(1)),
             "--forks" => forks(&mut report, value.parse().unwrap_or(64)),
             "memory" => memory(&mut report),

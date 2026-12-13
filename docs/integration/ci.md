@@ -35,6 +35,7 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Reproduzierbar | `tools/ci/reproduzierbar.sh` | reproducible, repro_image |
 | Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, repro_image |
 | Fuzzing | `tools/fuzz/` (eigener Workspace) | fuzz |
+| Angriffstest | `tools/angriffstest/` (Vergleich mit Ubuntu, Prompt; eigener Workflow `vergleich.yml`, `docs/integration/angriffstest.md`) | keiner |
 | Design-Werkzeug | `tools/design-conformance/` | design |
 | Signierdienst | `server/ultar-signd/` | sign-chain-staging |
 | Crate | Ordner eines Workspace-Mitglieds (`Cargo.toml` `members`) | test, design, static, sign-chain-staging, reproducible, QEMU-Gruppe; dazu supply-chain, wenn dessen `Cargo.toml` geändert ist |
@@ -112,3 +113,5 @@ OFFEN-PLAN 1.11.
 
 - 10.12.2026: Jobauswahl nach Bereichen, Sammel-Job `CI result`, Nacht- und Handlauf (CI-1); `CI result` als
   erforderlicher Check für `main` gesetzt.
+- 12.12.2026: Bereich „Angriffstest“ (`tools/angriffstest/`, keine Jobs der Haupt-CI); der Vergleich mit Ubuntu
+  läuft im eigenen Workflow `vergleich.yml` (`integration/angriffstest.md`).

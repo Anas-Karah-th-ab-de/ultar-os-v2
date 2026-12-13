@@ -84,6 +84,13 @@ pub mod mem {
     pub fn try_vec(n: usize) -> Option<alloc::vec::Vec<u8>> {
         (n <= crate::MEMORY_LIMIT).then(|| alloc::vec![0u8; n])
     }
+
+    /// An empty vector with room for `n` elements, or `None` above [`crate::MEMORY_LIMIT`]
+    /// bytes – a corrupt image asking for more counts as refused memory, as in the kernel.
+    pub fn try_with_capacity<T>(n: usize) -> Option<alloc::vec::Vec<T>> {
+        let bytes = n.checked_mul(core::mem::size_of::<T>())?;
+        (bytes <= crate::MEMORY_LIMIT).then(|| alloc::vec::Vec::with_capacity(n))
+    }
 }
 
 /// The undo scope of the kernel's heap (refusals inside are forced): nothing to do here.

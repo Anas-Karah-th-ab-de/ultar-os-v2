@@ -10,7 +10,8 @@ use ultar_bus::Client;
 pub fn operated_app(tool: &str) -> Option<&'static str> {
     match tool {
         "office_tools" | "office_read" | "office_change" => Some(office::APP),
-        "check_project" | "build_package" | "install_package" => Some(appbuilder::APP),
+        "check_project" | "build_package" | "install_package" | "app_start" | "app_change"
+        | "app_templates" | "app_show" => Some(appbuilder::APP),
         _ => None,
     }
 }

@@ -141,16 +141,40 @@ pub fn certificate(
     valid_until: u64,
 ) -> [u8; CERT_LEN] {
     let root = SigningKey::from_bytes(root_secret);
+    let c: Result<_, core::convert::Infallible> = certificate_by(
+        &root.verifying_key().to_bytes(),
+        subkey,
+        roles,
+        valid_from,
+        valid_until,
+        |m| Ok(root.sign(m).to_bytes()),
+    );
+    match c {
+        Ok(c) => c,
+        Err(never) => match never {},
+    }
+}
+
+/// [`certificate`] with the root's signature made by `sign` for the root key `root_public` (the
+/// offline root in a key service: `uverity-mk kern-cert --root ext:boot-root`, key ceremony).
+pub fn certificate_by<E>(
+    root_public: &[u8; 32],
+    subkey: &[u8; 32],
+    roles: u8,
+    valid_from: u64,
+    valid_until: u64,
+    sign: impl FnOnce(&[u8]) -> Result<[u8; 64], E>,
+) -> Result<[u8; CERT_LEN], E> {
     let mut c = [0u8; CERT_LEN];
     c[..4].copy_from_slice(&CERT_MAGIC);
     c[4] = roles;
     c[8..16].copy_from_slice(&valid_from.to_le_bytes());
     c[16..24].copy_from_slice(&valid_until.to_le_bytes());
     c[24..56].copy_from_slice(subkey);
-    c[56..64].copy_from_slice(&key_id(&root.verifying_key().to_bytes()));
-    let s = root.sign(&signed_message(&c));
-    c[CERT_SIGNED_LEN..].copy_from_slice(&s.to_bytes());
-    c
+    c[56..64].copy_from_slice(&key_id(root_public));
+    let s = sign(&signed_message(&c))?;
+    c[CERT_SIGNED_LEN..].copy_from_slice(&s);
+    Ok(c)
 }
 
 /// The role mask of a list like `kernel,rescue`; `None` for an empty list or an unknown word.

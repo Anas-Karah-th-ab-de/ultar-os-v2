@@ -127,9 +127,25 @@ pub fn build_manifest(
 
 /// Signs canonical manifest bytes (refused when they are not canonical).
 pub fn sign_manifest(manifest: &[u8], secret: &[u8; 32]) -> Result<Vec<u8>, UpdateError> {
+    sign_manifest_with(manifest, &ultar_signer::Ed25519Key::from_secret(secret))
+}
+
+/// [`sign_manifest`] with a key file's secret or a key of the signer program (`ext:<name>`, the
+/// update key in AWS KMS for the GitHub delivery, docs/integration/delivery.md).
+pub fn sign_manifest_with(
+    manifest: &[u8],
+    key: &ultar_signer::Ed25519Key,
+) -> Result<Vec<u8>, UpdateError> {
     Manifest::parse(manifest)?;
-    sign::seal(&MANIFEST_MAGIC, MANIFEST_DOMAIN, manifest, secret)
-        .ok_or(UpdateError::Malformed(Malformed::Length))
+    sign::seal_with(
+        &MANIFEST_MAGIC,
+        MANIFEST_DOMAIN,
+        manifest,
+        &key.public(),
+        |m| key.sign(m),
+    )
+    .map_err(|e| UpdateError::Io(std::io::Error::other(e.to_string())))?
+    .ok_or(UpdateError::Malformed(Malformed::Length))
 }
 
 /// Builds a signed rotation to the key set `public_keys`.
@@ -139,6 +155,21 @@ pub fn make_rotation(
     public_keys: &[PublicKey],
     secret: &[u8; 32],
 ) -> Result<Vec<u8>, UpdateError> {
+    make_rotation_with(
+        serial,
+        created,
+        public_keys,
+        &ultar_signer::Ed25519Key::from_secret(secret),
+    )
+}
+
+/// [`make_rotation`] with a key file's secret or a key of the signer program.
+pub fn make_rotation_with(
+    serial: u64,
+    created: u64,
+    public_keys: &[PublicKey],
+    key: &ultar_signer::Ed25519Key,
+) -> Result<Vec<u8>, UpdateError> {
     let mut keys = public_keys.to_vec();
     keys.sort_unstable();
     keys.dedup();
@@ -146,7 +177,7 @@ pub fn make_rotation(
         set: KeySet { serial, keys },
         created,
     };
-    Ok(rotation.sign(secret)?)
+    rotation.sign_with(key)
 }
 
 /// Writes a bundle to `out` (via a temporary file) and verifies while writing that every

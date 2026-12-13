@@ -33,3 +33,4 @@ appbuilder.error.verify = The built package failed its signature check; it was d
 appbuilder.error.not-checked = Check the project and build the package first.
 appbuilder.error.no-launcher = The launcher service is not available in this session.
 appbuilder.error.refused = The system refused the package: the key is not trusted on this device or the right is missing.
+appbuilder.error.no-runtime = The runtime for apps from templates is missing; reinstall the App-Builder.

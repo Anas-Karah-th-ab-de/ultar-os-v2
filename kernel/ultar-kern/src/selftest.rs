@@ -195,6 +195,12 @@ pub fn run() {
                     Ok(_) => crate::proc::run_all(),
                     Err(e) => kprintln!("  Fehler: {e}"),
                 }
+                // a removed group that still holds memory after this program: which step left it (HW-9 E3:
+                // 4112 bytes of a cell were there before `grenztest`, from one of the steps before)
+                let (groups, bytes) = crate::groups::lingering();
+                if groups != 0 {
+                    kprintln!("[test] nach {p}: entfernte Gruppen mit Rest {groups}, {bytes} Bytes:{}", crate::groups::lingering_text());
+                }
             }
             None => kprintln!("[test] Programm {p}: nicht auf dem Stick"),
         }

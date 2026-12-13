@@ -1,0 +1,15 @@
+[package]
+name = "ultar-signer"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "External signer for the release tools: the private key stays in a key service (AWS KMS in the GitHub delivery, a stand-in in tests); the tools only send the bytes to be signed and check every answer against the public key."
+publish = false
+
+[lib]
+name = "ultar_signer"
+path = "src/lib.rs"
+
+[dependencies]
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }

@@ -250,26 +250,41 @@ pub fn detect() -> Profile {
     }
 }
 
-/// Zählt 30 ms lang und gibt zurück, wie weit es kam.
+/// Zählt 30 ms lang und gibt zurück, wie weit es kam. Die Uhr wird nur alle 2^16 Schritte gelesen:
+/// Auf Ultar ist jedes Lesen der Uhr ein Systemaufruf, und zwei Fäden, die fast nur die Uhr lesen,
+/// messen den Kern statt der Rechenkerne (HW-9 X4: so ergab die Messung am Gerät immer „nein“).
 fn count_30ms() -> u64 {
     let start = std::time::Instant::now();
     let mut n = 0u64;
     while start.elapsed() < std::time::Duration::from_millis(30) {
-        n = std::hint::black_box(n.wrapping_add(1));
+        for _ in 0..(1u64 << 16) {
+            n = std::hint::black_box(n.wrapping_add(1));
+        }
     }
     n
 }
 
-/// Rechnen zwei Fäden dieses Programms wirklich zugleich? Einmal gemessen (60 ms): Zwei Fäden
-/// zählen je 30 ms; teilen sie sich einen Kern, schaffen sie zusammen nur so viel wie einer allein.
+/// Rechnen zwei Fäden dieses Programms wirklich zugleich? Zwei Fäden starten gemeinsam (Schranke)
+/// und zählen je 30 ms; teilen sie sich einen Kern, schaffen sie zusammen nur so viel wie einer
+/// allein. Bis zu drei Versuche: Beim Start des Dienstes sind oft alle Kerne kurz belegt, ein
+/// einzelner Versuch ergab dann am Gerät „nein“ und der Dienst rechnete für immer mit einem Faden,
+/// obwohl 8 Fäden 5-mal so schnell erzeugen (HW-8 X4: 1,4 → 7,6 Token/s).
 fn threads_run_together() -> bool {
     static MEASURED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *MEASURED.get_or_init(|| {
-        let alone = count_30ms();
-        let other = std::thread::spawn(count_30ms);
-        let together = count_30ms() + other.join().unwrap_or(0);
-        together as f64 > alone as f64 * 1.4
-    })
+    *MEASURED.get_or_init(|| (0..3).any(|_| two_threads_at_once()))
+}
+
+fn two_threads_at_once() -> bool {
+    let alone = count_30ms();
+    let gate = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let g = gate.clone();
+    let other = std::thread::spawn(move || {
+        g.wait();
+        count_30ms()
+    });
+    gate.wait();
+    let together = count_30ms() + other.join().unwrap_or(0);
+    together as f64 > alone as f64 * 1.4
 }
 
 impl Profile {
@@ -293,10 +308,12 @@ impl Profile {
                 };
                 (gen as i32, self.cpus.min(8) as i32)
             }
-            Kind::Desktop => {
-                let n = self.cores.clamp(1, 16) as i32;
-                (n, n)
-            }
+            // Erzeugen ist durch die Speicherbandbreite begrenzt: mehr als 8 Fäden bringen nichts
+            // mehr und bremsen eher (Beelink, 16 CPUs: 8 Fäden 7,6 Token/s, 16 Fäden 7,0 – HW-8 X4)
+            Kind::Desktop => (
+                self.cores.clamp(1, 8) as i32,
+                self.cores.clamp(1, 16) as i32,
+            ),
         }
     }
 

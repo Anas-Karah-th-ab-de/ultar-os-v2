@@ -184,18 +184,35 @@ pub fn check_rollback(signed: u64, floor: u64) -> Result<(), VerifyError> {
 /// Erzeugt den Inhalt von verity.sig für `conf` (Release-Werkzeug `uverity-sign`).
 /// None, wenn `conf` leer oder größer als [`MAX_CONF`] ist.
 pub fn seal(conf: &[u8], secret: &[u8; 32]) -> Option<Vec<u8>> {
-    let len = u16::try_from(conf.len())
-        .ok()
-        .filter(|len| *len > 0 && usize::from(*len) <= MAX_CONF)?;
     let key = SigningKey::from_bytes(secret);
-    let signature = key.sign(&message(conf));
+    let signed: Result<_, std::convert::Infallible> =
+        seal_with(conf, &key.verifying_key().to_bytes(), |m| {
+            Ok(key.sign(m).to_bytes())
+        });
+    signed.ok().flatten()
+}
+
+/// Wie [`seal`], die Signatur macht `sign` für den Schlüssel `public` (ein Schlüsseldienst hält das
+/// Geheimnis: `uverity-sign sign --key ext:<name>`). `Ok(None)` bei leerer oder zu langer `conf`.
+pub fn seal_with<E>(
+    conf: &[u8],
+    public: &PublicKey,
+    sign: impl FnOnce(&[u8]) -> Result<[u8; 64], E>,
+) -> Result<Option<Vec<u8>>, E> {
+    let Some(len) = u16::try_from(conf.len())
+        .ok()
+        .filter(|len| *len > 0 && usize::from(*len) <= MAX_CONF)
+    else {
+        return Ok(None);
+    };
+    let signature = sign(&message(conf))?;
     let mut out = Vec::with_capacity(conf.len() + OVERHEAD);
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&len.to_le_bytes());
     out.extend_from_slice(conf);
-    out.extend_from_slice(&key_id(&key.verifying_key().to_bytes()));
-    out.extend_from_slice(&signature.to_bytes());
-    Some(out)
+    out.extend_from_slice(&key_id(public));
+    out.extend_from_slice(&signature);
+    Ok(Some(out))
 }
 
 /// Der öffentliche Schlüssel zu einem geheimen.

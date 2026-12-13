@@ -4,7 +4,7 @@
 Oberfläche von rechts nach links und eine Codebasis für Rechner, Server und Handy.
 
 Diese Datei ist die Textvorlage für ultar.code-craft.tech. Maßgeblich für die Seite ist
-`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 11.12.2026.
+`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 12.12.2026.
 
 ## Belegstufen
 
@@ -51,10 +51,10 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 | 0 DMA-Fehler | 31 Geräte je in eigener Domäne, Unterbrechungs-Umleitung an, auch unter Last | am Gerät, 10.12.2026 |
 | 10 Gbit/s | Kabelnetz-Verbindung über die E610-Karte am Beelink | laut Inhaber, 10.12.2026 |
 | 11,5 MB/s | Kabelnetz am 100-Mbit/s-Anschluss, volle Leitung (hoch 10,9 MB/s) | am Gerät, 11.12.2026 |
-| 13,0 MB/s | WLAN herunter, 802.11ac auf 5 GHz (hoch 8,8 MB/s) | am Gerät, 11.12.2026 |
-| 2000 MiB | in eine Datei geschrieben; 1,1-GiB-Datei über Neustarts unverändert | am Gerät, 10.12.2026 |
-| 15 von 15 | System-Apps starten ohne Absturz (Seiten über Tor am Gerät noch nicht belegt) | am Gerät, 11.12.2026 |
-| 71 von 204 | Punkte der Geräte-Prüfliste bestanden, 14 mit Fehler, 119 noch offen | am Gerät, 11.12.2026 |
+| 14,9 MB/s | WLAN herunter, 802.11ac auf 5 GHz (hoch 11,8 MB/s); SSH erreicht das Gerät über WLAN | am Gerät, 12.12.2026 |
+| 321 GB | in eine Datei geschrieben, ohne Fehler; Daten über einen Neustart unverändert, Dateisystemprüfung sauber | am Gerät, 12.12.2026 |
+| 15 von 15 | System-Apps starten ohne Absturz (Seiten über Tor am Gerät noch nicht belegt) | am Gerät, 12.12.2026 |
+| 85 von 204 | Punkte der Geräte-Prüfliste bestanden, 4 mit Fehler, 115 noch offen | am Gerät, 12.12.2026 |
 | 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
 | ≈ 7 200 | automatische Tests, CI-Aufträge je Änderung, Fuzzing für 8 Ziele | CI, Dezember 2026 |
 | 18,1 Token/s | eigener Rechenweg `ultar-infer`, Qwen3.6 35B (llama.cpp: 14,7–16,1; mit MTP 22–32); noch nicht im System | unter Linux, 05.12.2026 |
@@ -78,7 +78,7 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 ## Ehrlich: wo andere heute noch vorne sind
 
 - Hardware: Ultar läuft auf zwei Testrechnern und in virtuellen Maschinen, die anderen auf Millionen Geräten.
-- WLAN: Daten fließen am Gerät (13,0 MB/s herunter), einzelne Fehler werden noch untersucht. Bluetooth-Tastatur und
+- WLAN: Daten fließen am Gerät (14,9 MB/s herunter, SSH zum Gerät), einzelne Fehler werden noch untersucht. Bluetooth-Tastatur und
   -Maus, Grafikbeschleunigung: gebaut, am Gerät noch nicht belegt.
 - Der Store ist klein; Android-Apps bisher nur im Emulator.
 - Treiber laufen wie bei Linux und Windows im Kern; Ultar schottet bisher nur ihren Speicherzugriff ab (IOMMU).
@@ -89,8 +89,8 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 Sicherheitsarchitektur 9 · Technische Reife 7,5 · Nachgewiesene Sicherheit 7,5 · Produktreife 5,5 ·
 Sicherheit für Produktion 5,5. Nicht höher, weil `main` nach Code-Änderungen am 10. und 11.12. meist rot war.
 Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
-Hardware: die Prüfung am Beelink läuft seit 10.12.2026 nach einer Prüfliste mit 204 Punkten – Durchgang 11.12.:
-71 bestanden, 14 mit Fehler, 119 noch offen. Belegt sind Start, DMA-Schutz, Kern-Schutz, Rechte der Dienste, Anzeige,
+Hardware: die Prüfung am Beelink läuft seit 10.12.2026 nach einer Prüfliste mit 204 Punkten – Durchgang 12.12.:
+85 bestanden, 4 mit Fehler, 115 noch offen. Belegt sind Start, DMA-Schutz, Kern-Schutz, Rechte der Dienste, Anzeige,
 Kabel- und WLAN-Netz mit Daten, Dateien und alle 15 Apps; Secure Boot an, Installation, Update, Eingabe, Ton und
 Verbund am Gerät noch offen. Noch offen außerdem: unabhängige Sicherheitsprüfung von außen.
 

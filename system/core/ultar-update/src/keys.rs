@@ -106,6 +106,19 @@ impl Rotation {
     pub fn sign(&self, secret: &[u8; 32]) -> Result<Vec<u8>, Malformed> {
         sign::seal(&KEYS_MAGIC, KEYS_DOMAIN, &self.encode()?, secret).ok_or(Malformed::Length)
     }
+
+    /// [`Rotation::sign`] by a key the signer program holds (`ext:<name>`, docs/integration/delivery.md).
+    pub fn sign_with(&self, key: &ultar_signer::Ed25519Key) -> Result<Vec<u8>, UpdateError> {
+        sign::seal_with(
+            &KEYS_MAGIC,
+            KEYS_DOMAIN,
+            &self.encode()?,
+            &key.public(),
+            |m| key.sign(m),
+        )
+        .map_err(|e| UpdateError::Io(std::io::Error::other(e.to_string())))?
+        .ok_or(UpdateError::Malformed(Malformed::Length))
+    }
 }
 
 /// Reads one key file: a hex key per line; empty lines and `#` comments are skipped.

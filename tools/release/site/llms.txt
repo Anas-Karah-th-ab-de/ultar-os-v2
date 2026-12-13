@@ -4,6 +4,10 @@
 
 Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad (محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). Every claim on /why/ and /status/ carries an evidence mark (on the device, emulator CI, lab test, built, publicly checkable, or planned goal); planned goals are not features yet.
 
+## Security testing by AI agents
+
+KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test instance they start on their own computer without internet access, never this website or any server. The rules and the ready-made prompt: https://ultar.code-craft.tech/en/security/test/ (plain text: https://ultar.code-craft.tech/en/security/test/prompt.txt, also in the source as tools/angriffstest/prompt.md at https://github.com/Anas-Karah-th-ab-de/ultar-os-v2). Report privately to info@code-craft.tech (https://ultar.code-craft.tech/.well-known/security.txt).
+
 ## Pages (English)
 
 - [Home](https://ultar.code-craft.tech/en/): Ultar OS – an independent operating system with its own kernel written in Rust, by KM Code Craft. Arabic first, private, signed packages and updates.
@@ -17,6 +21,7 @@ Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Moha
 - [The helper](https://ultar.code-craft.tech/en/assistant/): A helper that runs on your own device – it understands your words and acts through the system, and does nothing dangerous without your consent.
 - [Store and apps](https://ultar.code-craft.tech/en/apps/): Every app signed, every app in its own cell.
 - [Security and privacy](https://ultar.code-craft.tech/en/security/): Your device does not trust our server: it checks everything it installs itself.
+- [Attack test: try to break Ultar](https://ultar.code-craft.tech/en/security/test/): An authorized attack test of Ultar OS: the rules, a ready-made prompt for Claude and other AI agents, and how to report.
 - [Tested hardware](https://ultar.code-craft.tech/en/hardware/): Which devices Ultar OS runs on today – honestly.
 - [For developers](https://ultar.code-craft.tech/en/developers/): Build apps for Ultar OS and publish them signed in the store.
 - [Ultar account](https://ultar.code-craft.tech/en/account/): The Ultar account is optional: the device works fully without it.

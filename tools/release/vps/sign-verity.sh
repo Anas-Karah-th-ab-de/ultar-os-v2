@@ -32,6 +32,9 @@
 #   else $BOOT_DIR/<role>.secret + $BOOT_DIR/<role>.cert when both are there (BOOT_DIR default /var/lib/ultar-sign/boot:
 #   the subkey and the certificate the offline root issued; the root never comes onto this server);
 #   else, as before, the update key certifying itself – valid only while it is itself a root (boot-root.ed25519).
+# A key may also be `ext:<name>` (a key service; ULTAR_SIGNER names the signer program, system/core/ultar-signer):
+# VERITY_SECRET=ext:update; BOOT_KEY=ext:boot-{role} BOOT_CERT=<dir>/{role}.cert – `{role}` stands for kernel or rescue
+# (the GitHub delivery, docs/integration/delivery.md).
 # Secure Boot (docs/integration/secure-boot.md, "Release chain"; audit B-07): BEFORE its trailer every start image
 # gets Authenticode with the db key (authenticode.sh beside this script: SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; an
 # encrypted key or a PKCS#11 token, never the update key). `kernel` signs the kernel file; `installer` signs the
@@ -42,7 +45,14 @@
 set -eu
 SECRET=${VERITY_SECRET:-/var/lib/ultar-sign/update/update.secret}
 fail() { echo "SIGN-VERITY: FEHLER ($*)" >&2; exit 1; }
-[ -r "$SECRET" ] || fail "no update key; run: publish-update.sh keygen <uupdate-sign>"
+# key_ok <key>: a readable key file, or ext:<name> with a signer program
+key_ok() {
+  case "$1" in
+  ext:?*) [ -n "${ULTAR_SIGNER:-}" ] || fail "$1 needs ULTAR_SIGNER (the signer program)" ;;
+  *) [ -r "$1" ] ;;
+  esac
+}
+key_ok "$SECRET" || fail "no update key; run: publish-update.sh keygen <uupdate-sign>"
 # publication lock (release-guard.sh): a private build, a laboratory loader or kernel is never signed
 guard() { sh "$(dirname "$0")/release-guard.sh" "$@" >/dev/null || fail "release-guard refused $*"; }
 # Authenticode with the Secure Boot db key (sb_open, sb_file, sb_medium, sb_check, …)
@@ -64,11 +74,11 @@ sign_area() {
 # sign_start <uverity-mk> <file> <role> <version> [--part <name>]: start-image signature, then the loader's check
 sign_start() {
   SMK=$1; SF=$2; SROLE=$3; SVER=$4; shift 4
-  SKEY=${BOOT_KEY:-}; SCERT=${BOOT_CERT:-}
+  SKEY=$(printf '%s' "${BOOT_KEY:-}" | sed "s/{role}/$SROLE/g"); SCERT=$(printf '%s' "${BOOT_CERT:-}" | sed "s/{role}/$SROLE/g")
   BD=${BOOT_DIR:-/var/lib/ultar-sign/boot}
   if [ -z "$SKEY$SCERT" ] && [ -r "$BD/$SROLE.secret" ] && [ -r "$BD/$SROLE.cert" ]; then SKEY=$BD/$SROLE.secret; SCERT=$BD/$SROLE.cert; fi
   [ -n "$SKEY" ] || SKEY=$SECRET
-  [ -r "$SKEY" ] || fail "no start-image key $SKEY"
+  key_ok "$SKEY" || fail "no start-image key $SKEY"
   if [ -n "$SCERT" ]; then
     [ -r "$SCERT" ] || fail "no certificate $SCERT"
     "$SMK" kern-sign --image "$SF" "$@" --role "$SROLE" --version "$SVER" --key "$SKEY" --cert "$SCERT" >/dev/null || fail "start-image signature of $SF ($SROLE, certificate $SCERT)"

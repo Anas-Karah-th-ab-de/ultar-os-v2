@@ -1,5 +1,6 @@
-//! The helper's rules in the shipped policy that close SECURITY-AUDIT S-05 and S-13: who says
-//! whether the session is locked, and who may take the helper's changes back.
+//! The helper's rules in the shipped policy: those that close SECURITY-AUDIT S-05 and S-13 (who
+//! says whether the session is locked, who may take the helper's changes back) and its door to
+//! the App-Builder.
 
 use crate::policy_tests::{id, policy};
 use ultar_bus::Pattern;
@@ -49,4 +50,35 @@ fn only_the_persons_own_surfaces_take_the_helpers_changes_back() {
     ] {
         assert!(!policy.may_call(&id(other), "agent", "undo"), "{other}");
     }
+}
+
+/// The App-Builder's service (`appbuilder`): registered only by the App-Builder's cell,
+/// called only by the helper – its seven methods and nothing else (apps from templates:
+/// `app_templates`, `app_start`, `app_change`, `app_show`).
+#[test]
+fn only_the_helper_calls_the_app_builder() {
+    let policy = policy();
+    let helper = id("system.agentd");
+    let builder = id("app.km-code-craft.appbuilder");
+    assert!(policy.may_register(&builder, "appbuilder"));
+    assert!(!policy.may_register(&helper, "appbuilder"));
+    let methods = [
+        "check_project",
+        "build_package",
+        "install_package",
+        "app_templates",
+        "app_start",
+        "app_change",
+        "app_show",
+    ];
+    for method in methods {
+        assert!(policy.may_call(&helper, "appbuilder", method), "{method}");
+        for other in ["app.some-other", "system.shell", "app.files"] {
+            assert!(
+                !policy.may_call(&id(other), "appbuilder", method),
+                "{other} {method}"
+            );
+        }
+    }
+    assert!(!policy.may_call(&helper, "appbuilder", "sign"));
 }

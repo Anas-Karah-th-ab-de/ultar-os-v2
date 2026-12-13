@@ -309,7 +309,7 @@ pub fn table() -> String {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
     let mut s = format!(
-        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nreste-liste{}\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nereignisse{}\nsystemaufrufe {}\nsystemaufrufe-top{}\nteile{}\npoll-geweckt{}\ndreher{}\nepoll {}\nheap-zeit {}\nprozesstabelle {:?}\nheap {} {} {}\n",
+        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nfehlfreigaben-orte{}\nreste {} gruppen {} bytes\nreste-liste{}\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nereignisse{}\nsystemaufrufe {}\nsystemaufrufe-top{}\nteile{}\npoll-geweckt{}\ndreher{}\nepoll {}\nheap-zeit {}\nprozesstabelle {:?}\nheap {} {} {}\n",
         mib(crate::mem::total_bytes()),
         mib(crate::mem::free_bytes()),
         mib(crate::mem::reserve_bytes()),
@@ -320,6 +320,7 @@ pub fn table() -> String {
         crate::heap::emergency_uses(),
         crate::oom::kills(),
         crate::mem::bad_frees(),
+        crate::mem::bad_free_text(),
         lingering,
         lingering_bytes,
         super::stats::lingering_text(),

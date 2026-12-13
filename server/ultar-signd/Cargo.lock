@@ -419,7 +419,15 @@ dependencies = [
  "sha2",
  "tar",
  "tempfile",
+ "ultar-signer",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-signer"
+version = "0.9.5"
+dependencies = [
+ "ed25519-dalek",
 ]
 
 [[package]]

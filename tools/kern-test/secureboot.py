@@ -3,7 +3,8 @@
 (called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
-   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi and
+   (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi,
+   tpm-fault.efi and
    rel/ from tools/release/test-authenticode.sh; keys dir from tools/secureboot/sb.sh lab-keys)
 
 Secure Boot runs use OVMF_CODE_4M.secboot.fd (SMM) with a copy of the variable store that has our PK/KEK/db
@@ -39,10 +40,23 @@ def image(name, version, role="kernel", key=sb.DEV_KEY, src=None, sbsign=True):
     return dst
 
 
+# seconds without one visible character on the serial line after which a start counts as a silent firmware
+SILENT_S = 90
+# processors of the test machines: 2 unless SB_SMP says otherwise. ci.sh exports SMP=8 for KVM; with 8 the
+# OVMF Secure Boot build resets (MemoryTypeInformation) and, under KVM on .68, often stopped after its first
+# escape sequences for good (HW-9 C1: 5 silent starts in one run, one check red) - the loader is what is tested
+# here, not the firmware with many processors
+SB_SMP = os.environ.get("SB_SMP", "2")
+# and without KVM unless SB_KVM=1: ci.sh puts a wrapper in front of QEMU that adds KVM; on .68 the Secure Boot
+# firmware with SMM and the swtpm then stayed silent in 11 of the TPM starts of one run (with 2 processors too)
+# and the part outran ci.sh's 20 minutes; under pure emulation (as in GitHub's CI) it never did
+SB_ENV = dict(os.environ, ULTAR_KVM=os.environ.get("SB_KVM", "0"))
+
+
 def boot_once(img, vars_, until, code, secure, tpm, timeout):
     """One QEMU start of `img`: (serial log, True when QEMU ended by itself before `until` appeared)."""
     args = ["qemu-system-x86_64", "-machine", "q35,smm=on" if secure else "q35", "-m", "1024",
-            "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot",
+            "-smp", SB_SMP, "-cpu", "max", "-display", "none", "-no-reboot",
             "-serial", "stdio", "-nic", "none",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
             "-drive", f"file={img},if=none,id=d0,format=raw", "-device", "virtio-blk-pci,drive=d0"]
@@ -51,10 +65,19 @@ def boot_once(img, vars_, until, code, secure, tpm, timeout):
     if tpm:
         args += ["-chardev", f"socket,id=chrtpm,path={tpm}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
                  "-device", "tpm-tis,tpmdev=tpm0"]
-    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=SB_ENV)
     os.set_blocking(p.stdout.fileno(), False)
     log, end, pat, ended = b"", time.time() + timeout, re.compile(until.encode()), False
+    # OVMF prints its boot option within seconds; under KVM with 8 processors it once stayed silent for the
+    # whole time limit after a start on a changed TPM state (HW-9 C1, ci.sh on .68): treated like the
+    # firmware's own reset below - stopped, started again (a real machine is reset by its watchdog or user)
+    silent = time.time() + min(timeout, SILENT_S)
     while time.time() < end:
+        if time.time() > silent and not re.sub(rb"\x1b\[[0-9;?=]*[A-Za-z]", b"", log).strip():
+            print(f"note  {os.path.basename(os.path.dirname(img)) or img}: no output from the firmware for "
+                  f"{SILENT_S} s - stopped")
+            ended = True
+            break
         chunk = p.stdout.read(65536)
         if chunk:
             log += chunk
@@ -221,6 +244,8 @@ def release_chain(vars_sb):
     # 3) the medium: signed by the release chain it starts its kernel; as built (no Authenticode) it is refused; the
     #    signed medium under another db (the laboratory one) is refused as well
     for n, disk, v, good, what in ((4, signed, vars_rel, True, "signed medium starts its kernel"),
+                                   (7, os.path.join(rel, "medium-signed-ext.img"), vars_rel, True,
+                                    "medium signed through the key service (ultar-sb-sign, ext:sb-db) starts its kernel"),
                                    (5, os.path.join(rel, "medium-unsigned.img"), vars_rel, False,
                                     "medium without Authenticode refused by the firmware"),
                                    (6, signed, vars_sb, False, "signed medium refused where its db is not enrolled")):
@@ -328,14 +353,17 @@ def tpm_boot(img, vars_, until, st, timeout=300):
     firmware itself (`firmware_reset`) the swtpm has ended with QEMU (--terminate) and is started again."""
     os.makedirs(st, exist_ok=True)
     sock = os.path.join(st, "sock")
-    for _ in range(3):
+    busy_retries = 2
+    for _ in range(5):
         if os.path.exists(sock):
             os.unlink(sock)
         sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
                                f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(50):
-            if os.path.exists(sock):
+        # 30 s, not 5: in the whole ci.sh on a busy machine (.68, HW-7/HW-8 C1) swtpm needed longer
+        # to make its socket, and the TPM part alone always passed
+        for _ in range(300):
+            if os.path.exists(sock) or sw.poll() is not None:
                 break
             time.sleep(0.1)
         try:
@@ -343,9 +371,31 @@ def tpm_boot(img, vars_, until, st, timeout=300):
         finally:
             sw.kill()
             sw.wait()
-        if not firmware_reset(img, text, ended):
-            break
+        if firmware_reset(img, text, ended):
+            continue
+        # the TPM did not answer the loader's first reads (the loader then fails closed: with the UEFI
+        # variable gone the floor is unreadable and no kernel starts – "floor-unreadable" in ci.sh on
+        # .68). That is the host, not the loader: one more start on the same state, said in the log.
+        # (also in the fault runs: none of their faults touches the anchor's reads, HW-9 C1)
+        if busy_retries and TPM_UNUSABLE in text:
+            busy_retries -= 1
+            print("note  TPM: the swtpm did not answer the loader (busy machine) - started once more")
+            continue
+        # the firmware found no TPM at all (OVMF asks the swtpm once while it starts; on a busy host
+        # it got no answer and installed no TCG2 protocol): the fault runs then hooked nothing and the
+        # loader started unmeasured - HW-9 C1, four fail-closed checks red in the whole ci.sh on .68
+        if busy_retries and NO_TCG2 in text:
+            busy_retries -= 1
+            print("note  TPM: the firmware saw no TPM (swtpm did not answer, busy machine) - started once more")
+            continue
+        break
     return text
+
+
+# the loader's line when its first TPM reads fail (msg/anker.rs, Line::TpmError)
+TPM_UNUSABLE = "TPM anchor of the rollback floor not usable"
+# the line of the fault program (kernel/ultar-loader/src/fault.rs) when the firmware has no TCG2
+NO_TCG2 = "TPM-FAULT: no TCG2 protocol"
 
 
 def record(slot, root):
@@ -434,9 +484,91 @@ def tpm(vars_sb, loader_sb):
           and e0[1][1] == "ultar:verity:a_root=unknown", str(e0[:2]))
 
 
+def fault_disk(name, fault_sb, loader_sb, mode, ka, kb, tbl, rescue=None):
+    """A disk whose BOOTX64.EFI is tpm-fault (db-signed): it makes the firmware's TCG2 protocol fail as `mode` says
+    (FAULT.TXT) and starts the unchanged loader from \\EFI\\ULTAR\\LOADER.EFI."""
+    img = sb.build(name, fault_sb, ka, kb, tbl, rescue)
+    off, _ = sb.part(img, "ULTAR-EFI")
+    txt = os.path.join(W, name, "fault.txt")
+    open(txt, "w").write(mode + "\n")
+    for src, dst in ((loader_sb, "::/EFI/ULTAR/LOADER.EFI"), (txt, "::/EFI/ULTAR/FAULT.TXT")):
+        subprocess.run(["mcopy", "-i", f"{img}@@{off}", src, dst], check=True)
+    return img
+
+
+def measure_refused(log, what, event):
+    return f"{what} not started - TPM measurement failed ({event}" in log
+
+
+def tpm_fault(vars_sb, loader_sb):
+    """B-09 fail-closed: with a TPM an image whose measurement failed is not started; the other slot and the rescue
+    image are tried, each measured on its own; firmware without a TPM present starts unmeasured."""
+    if not shutil.which("swtpm"):
+        print("skip  TPM fail-closed (swtpm missing)")
+        return
+    fault_sb = authenticode(os.path.join(W, "tpm-fault.efi"), os.path.join(W, "tpm-fault-sb.efi"))
+    k7, r7 = image("fa-k7.efi", 7), image("fa-r7.efi", 7, role="rescue")
+    until = r"no system slot can be started|\[boot\] (slot [ab]|RETTUNGSMODUS)"
+    dev = "0x8000000000000007"  # EFI_DEVICE_ERROR
+
+    def run(n, mode, ka, kb, tbl, rescue=None):
+        img = fault_disk(f"fa{n}", fault_sb, loader_sb, mode, ka, kb, tbl, rescue)
+        log = tpm_boot(img, shutil.copy(vars_sb, os.path.join(W, f"fa{n}-vars.fd")), until,
+                       os.path.join(W, f"tpm-fa{n}"), timeout=240)
+        # hooked only when the fault program changed the firmware's TPM (not "no TCG2 protocol")
+        return log, f"TPM-FAULT: {mode}" in log and "TPM-FAULT: not set" not in log
+
+    # 1) the kernel's measurement fails: kernel-a not started, RESCUE.EFI (measured fine) starts
+    log, hooked = run(1, "fail ultar:kernel-a", k7, sb.KERNEL, sb.table(), r7)
+    check("TPM fail-closed: kernel measurement failed - kernel-a not started, the rescue image starts", hooked
+          and measure_refused(log, "kernel-a", f"ultar:kernel-a:v7 {dev}") and "[boot] slot a" not in log
+          and "[boot] RETTUNGSMODUS" in log, log[-500:])
+    # 2) slot entry of A fails: A not started (an attempt as any refusal), the confirmed B starts
+    log, hooked = run(2, "fail ultar:slot:a", k7, k7, sb.table(a="bs", b="bs"))
+    check("TPM fail-closed: slot entry of A not measured - A not started, the confirmed slot B starts", hooked
+          and measure_refused(log, "kernel-a", f"ultar:slot:a {dev}") and "[boot] slot a" not in log
+          and "[boot] slot b" in log, log[-500:])
+    # 3) every options measurement fails: both slots (image loaded, then unloaded) and RESCUE.EFI refused
+    log, hooked = run(3, "fail ultar:options", k7, k7, sb.table(a="bs", b="bs"), r7)
+    check("TPM fail-closed: load options not measured - kernel-a, kernel-b and RESCUE.EFI not started", hooked
+          and all(measure_refused(log, w, f"ultar:options {dev}") for w in ("kernel-a", "kernel-b", "RESCUE.EFI"))
+          and "[boot]" not in log and "starting rescue mode" not in log
+          and "no system slot can be started" in log, log[-600:])
+    # 4) every measurement fails (a broken TPM): nothing starts, the loader returns to the firmware
+    log, hooked = run(4, "fail ultar:", k7, sb.KERNEL, sb.table(), r7)
+    check("TPM fail-closed: no measurement succeeds - neither kernel nor RESCUE.EFI starts, back to the firmware",
+          hooked and measure_refused(log, "kernel-a", "ultar:slot:a") and measure_refused(log, "RESCUE.EFI",
+                                                                                        "ultar:rescue:v7")
+          and "[boot]" not in log and "no system slot can be started" in log, log[-600:])
+    # 5) PCR extended but the event log full: the start goes on with a line
+    log, hooked = run(5, "full ultar:kernel-a", k7, sb.KERNEL, sb.table())
+    check("TPM fail-closed: event log full (PCR extended) - the start goes on with a line", hooked
+          and "TPM event log full, PCR 9 extended, the start goes on: ultar:kernel-a:v7" in log
+          and "[boot] slot a" in log, log[-500:])
+    # 6) firmware with the protocol but no TPM present (switched off in its setup): not measured, starts
+    log, hooked = run(6, "absent", k7, sb.KERNEL, sb.table())
+    check("TPM fail-closed: no TPM present (protocol installed) - not measured, kernel-a starts", hooked
+          and "[boot] slot a" in log and "TPM measurement failed" not in log, log[-500:])
+
+
 def tpm_floor_of(st):
-    with tpmnv.Tpm(st) as t:
-        return t.floor()
+    """The floor in the TPM state `st`, or None (with a line why) when the swtpm cannot be asked."""
+    try:
+        with tpmnv.Tpm(st) as t:
+            return t.floor()
+    except tpmnv.TpmError as e:
+        print(f"note  TPM state {os.path.basename(st)}: {e}")
+        return None
+
+
+def tpm_remove(st):
+    """Removes the floor's NV indices from the TPM state `st`: the response codes, or None (with a line why)."""
+    try:
+        with tpmnv.Tpm(st) as tp:
+            return tp.remove()
+    except tpmnv.TpmError as e:
+        print(f"note  TPM state {os.path.basename(st)}: {e}")
+        return None
 
 
 def tpm_anchor(vars_sb, loader_sb):
@@ -475,8 +607,7 @@ def tpm_anchor(vars_sb, loader_sb):
     check("TPM floor: ... and the variable is restored from the TPM (7)", "rollback floor restored from the TPM: 7"
           in log and floor_var(v2) == (3, 7), f"{floor_var(v2)} {log[-300:]}")
     # 3) TPM indices removed (root with the empty owner authorization): v5 refused, indices made again
-    with tpmnv.Tpm(st) as tp:
-        removed = tp.remove()
+    removed = tpm_remove(st)
     log = tpm_boot(img, v2, r"\[boot\] slot [ab]|no system slot", st)
     t = tpm_floor_of(st)
     check("TPM floor: indices removed, older v5 still refused (variable), confirmed B starts", removed == [0, 0]
@@ -501,12 +632,15 @@ def run():
     vars_sb = os.path.join(W, "vars-sb.fd")
     subprocess.run(["bash", SB, "vars", KEYS, vars_sb], check=True, stdout=subprocess.DEVNULL)
     loader_sb = authenticode(os.path.join(W, "loader-labor.efi"), os.path.join(W, "loader-labor-sb.efi"))
-    secure_boot(vars_sb, loader_sb)
-    release_chain(vars_sb)
-    rollback()
-    system_floor()
-    tpm(vars_sb, loader_sb)
-    tpm_anchor(vars_sb, loader_sb)
+    # SB_NUR=<part,…> runs only these parts (a local run; the CI runs all)
+    only = [p for p in os.environ.get("SB_NUR", "").split(",") if p]
+    for name, part in (("secure_boot", lambda: secure_boot(vars_sb, loader_sb)),
+                       ("release_chain", lambda: release_chain(vars_sb)), ("rollback", rollback),
+                       ("system_floor", system_floor), ("tpm", lambda: tpm(vars_sb, loader_sb)),
+                       ("tpm_fault", lambda: tpm_fault(vars_sb, loader_sb)),
+                       ("tpm_anchor", lambda: tpm_anchor(vars_sb, loader_sb))):
+        if not only or name in only:
+            part()
     n, bad_n = len(sb.RESULTS), sb.RESULTS.count(False)
     print(f"SECUREBOOT: ALLES OK ({n} checks)" if bad_n == 0 else f"SECUREBOOT: FEHLER ({bad_n} of {n} checks)")
     return 0 if bad_n == 0 else 1

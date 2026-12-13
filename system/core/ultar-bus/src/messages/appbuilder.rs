@@ -8,6 +8,11 @@
 //! with the developer key in the app's own data area – the key never leaves it – and installs
 //! through the launcher, which checks the signature again and asks an administrator.
 //!
+//! Apps from the kit (stage W2): `app_templates` lists the templates and parts, `app_start`
+//! lays out a new project from a template or a sheet below `files://documents/Apps/`,
+//! `app_change` extends or changes its plan in checked steps (or takes the last change
+//! back), `app_show` tells the plan. Such a project is then built and installed like any.
+//!
 //! Who may call is the bus policy's matter (the helper only); what the person confirms is
 //! the helper's: `check_project` only looks, `build_package` and `install_package` are
 //! confirmed in the system dialog first (manifest `[agent] confirm`).
@@ -39,6 +44,17 @@ pub const ERROR_PACK: u32 = 3;
 pub const ERROR_LAUNCHER: u32 = 4;
 /// `Service(code)`: the launcher refused the package (an untrusted key, no administrator).
 pub const ERROR_REFUSED: u32 = 5;
+
+/// `Service(code)`: there is no such template, or the sheet holds no table.
+pub const ERROR_TEMPLATE: u32 = 6;
+/// `Service(code)`: the kit's runtime is not beside the App-Builder.
+pub const ERROR_RUNTIME: u32 = 7;
+/// `Service(code)`: the project is not an app from the kit (no readable plan).
+pub const ERROR_PLAN: u32 = 8;
+/// Longest text of steps passed to [`ChangeApp`].
+pub const MAX_STEPS_TEXT: usize = 16 * 1024;
+/// Longest app name.
+pub const MAX_NAME: usize = 80;
 
 /// `appbuilder.check_project` – checks the manifest and the payload of a project.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -93,6 +109,75 @@ pub struct PackageInstalled {
     pub app: String,
 }
 
+/// `appbuilder.app_templates` – the templates and the parts of the kit, in words.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppTemplates {}
+
+/// Reply to [`AppTemplates`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct TemplateList {
+    /// One line per template: `id: what it is for`.
+    pub templates: String,
+    /// One line per part: `id [kind] (needs): what it does; settings: …`.
+    pub parts: String,
+}
+
+/// `appbuilder.app_start` – a new app project from a template, or from a sheet of the
+/// documents (its first table becomes the app's table, its rows the starting rows).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct StartApp {
+    /// The template's id (empty when `sheet` is given).
+    pub template: String,
+    /// A sheet, `files://documents/<path>.xlsx` or `.csv` (empty for a template).
+    pub sheet: String,
+    /// The app's name as the person calls it.
+    pub name: String,
+}
+
+/// Reply to [`StartApp`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppStarted {
+    /// The project, `files://documents/Apps/<folder>`.
+    pub project: String,
+    /// The plan in words (tables, fields, screens, parts, documents).
+    pub summary: String,
+}
+
+/// `appbuilder.app_change` – changes the plan of a kit app in checked steps (JSON, see
+/// `ultar_appkit::change::Step`), or takes the last change back.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ChangeApp {
+    /// The project, as [`AppStarted::project`] names it.
+    pub project: String,
+    /// The steps as JSON (at most [`MAX_STEPS_TEXT`] bytes; ignored with `undo`).
+    pub steps: String,
+    /// Take the last change back instead.
+    pub undo: bool,
+}
+
+/// Reply to [`ChangeApp`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppChanged {
+    /// The plan now, in words.
+    pub summary: String,
+    /// Why nothing changed (empty: the change was kept).
+    pub refused: String,
+}
+
+/// `appbuilder.app_show` – the plan of a kit app in words.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ShowApp {
+    /// The project.
+    pub project: String,
+}
+
+/// Reply to [`ShowApp`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppShown {
+    /// The plan in words.
+    pub summary: String,
+}
+
 macro_rules! message {
     ($($t:ty),*) => {$(
         impl Message for $t {
@@ -107,7 +192,15 @@ message!(
     BuildPackage,
     PackageBuilt,
     InstallPackage,
-    PackageInstalled
+    PackageInstalled,
+    AppTemplates,
+    TemplateList,
+    StartApp,
+    AppStarted,
+    ChangeApp,
+    AppChanged,
+    ShowApp,
+    AppShown
 );
 
 impl Call for CheckProject {
@@ -126,6 +219,43 @@ impl Call for InstallPackage {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "install_package";
     type Reply = PackageInstalled;
+}
+
+impl Call for AppTemplates {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "app_templates";
+    type Reply = TemplateList;
+}
+
+impl Call for StartApp {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "app_start";
+    type Reply = AppStarted;
+}
+
+impl Call for ChangeApp {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "app_change";
+    type Reply = AppChanged;
+}
+
+impl Call for ShowApp {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "app_show";
+    type Reply = AppShown;
+}
+
+/// Whether `place` can name a sheet to start an app from: a file of the documents ending in
+/// `.xlsx` or `.csv`.
+pub fn sheet_ok(place: &str) -> bool {
+    in_documents(place).is_some_and(|parts| {
+        parts.last().is_some_and(|n| {
+            let lower = n.to_ascii_lowercase();
+            [".xlsx", ".csv"]
+                .iter()
+                .any(|end| lower.len() > end.len() && lower.ends_with(end))
+        })
+    })
 }
 
 /// The folders (and name) below the documents that `place` names, decoded; `None` for
@@ -189,5 +319,16 @@ mod tests {
         assert_eq!(CheckProject::METHOD, "check_project");
         assert_eq!(BuildPackage::METHOD, "build_package");
         assert_eq!(InstallPackage::METHOD, "install_package");
+        assert!(sheet_ok("files://documents/Lager.XLSX"));
+        assert!(sheet_ok("files://documents/a/b.csv"));
+        for bad in [
+            "files://documents/.csv",
+            "files://documents/a.xls",
+            "files://home/a.csv",
+        ] {
+            assert!(!sheet_ok(bad), "{bad}");
+        }
+        assert_eq!(StartApp::METHOD, "app_start");
+        assert_eq!(ChangeApp::METHOD, "app_change");
     }
 }

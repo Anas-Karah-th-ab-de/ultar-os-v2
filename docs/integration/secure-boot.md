@@ -1,6 +1,6 @@
 # Secure Boot with own keys and the TPM measurement of the loader
 
-Status: 2026-12-08 · checked against `main` be7a33507 (branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; not run on a device, no real release keys yet)
+Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (retry of the swtpm start also in the fault runs, device report HW-9) and `main` ffbfd40a (swtpm start under load, one more start: branch `claude/project-thread-qonhm8`, device report HW-8; before: `main` 91749a9f, `tpmnv.py` waits at most 30 s for the swtpm: branch `claude/project-thread-pcqd38`, device report HW-7; before: `main` fac2087, db in a key service, `ultar-sb-sign`: branch `claude/project-thread-jorqdj`, Linux only; before: 2026-12-11, `main` 871a2c57e, branch `offen/produktionsreife`; before: `main` be7a33507, branch `offen/p2-authenticode`) · Evidence: QEMU (`tools/kern-test/secureboot.sh`, OVMF Secure Boot firmware with own PK/KEK/db and swtpm, 45 checks incl. the release loader and the installation medium signed by the release chain, plus 23 host checks of the release chain's Authenticode step, 2026-12-08; fail-closed TPM measurement (B-09): `secureboot.py` parts `tpm` + `tpm_fault` 15 checks under TCG, 2026-12-11 – the whole `secureboot.sh` with the new part not run yet; not run on a device, no real release keys yet)
 
 ## Purpose
 
@@ -9,24 +9,26 @@ itself: whoever could write `ULTAR-EFI` could replace it. UEFI Secure Boot close
 only programs signed (Authenticode) with a certificate in its `db`, and Ultar enrols **its own** keys (PK, KEK, db;
 no Microsoft keys). Besides, the loader measures into the TPM (PCR 9) every image it starts and, for a slot, the
 slot table's entry, the verity root of the slot record and the load options it hands to the kernel, so that what ran
-and how can be proved afterwards (sealing, attestation – not built), and anchors its rollback floor in two TPM NV indices (`boot-ab.md`).
+and how can be proved afterwards (sealing, attestation – not built); with a TPM, an image whose measurement failed is
+not started (fail-closed, B-09). It also anchors its rollback floor in two TPM NV indices (`boot-ab.md`).
 ROADMAP-SECURITY S8, OFFEN-PLAN P3.1, P3.3; audit B-09 (measured options, slot entry, verity root).
 
 ## Structure
 
 | Where | What |
 |---|---|
-| `tools/secureboot/sb.sh` | `keys <dir>`: release keys PK, KEK, db (RSA 2048, self-signed X.509, `SB_DAYS`, default 3650 days, `openssl`) + owner GUID, every private key encrypted (AES-256, PKCS#8) with a passphrase of at least 12 characters (`SB_PASS_FILE` or asked twice on the terminal; B-11); `lab-keys <dir>`: unencrypted laboratory keys (CN "… (laboratory)", a file `LABOR`) for tests only; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`) – encrypted key, or `db.pkcs11` with a PKCS#11 URI (smartcard/token, `SB_PKCS11_MODULE`); an unencrypted key without `LABOR` is refused; `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`); `auth <dir> <out>`: enrolment files for a device (`.esl`, signed `.auth`, `.cer`; efitools). |
+| `tools/secureboot/sb.sh` | `keys <dir>`: release keys PK, KEK, db (RSA 2048, self-signed X.509, `SB_DAYS`, default 3650 days, `openssl`) + owner GUID, every private key encrypted (AES-256, PKCS#8) with a passphrase of at least 12 characters (`SB_PASS_FILE` or asked twice on the terminal; B-11); `lab-keys <dir>`: unencrypted laboratory keys (CN "… (laboratory)", a file `LABOR`) for tests only; `sign <dir> <in> <out>`: Authenticode with the db key (`sbsign`, checked with `sbverify`) – encrypted key, or `db.pkcs11` with a PKCS#11 URI (smartcard/token, `SB_PKCS11_MODULE`); an unencrypted key without `LABOR` is refused; `vars <dir> <out> [<in>]`: an OVMF variable store with PK/KEK/db enrolled and Secure Boot on (`virt-fw-vars`, `--no-microsoft`); `auth <dir> <out>`: enrolment files for a device (`.esl`, signed `.auth`, `.cer`; efitools); `enrol <dir> <out> [<db.crt>]`: the same for the **release db of the GitHub delivery** – PK/KEK of `<dir>`, db = `tools/release/keys/sb-db.crt` (laboratory refused, SHA-256 printed), `.cer`/`.esl` with openssl and python3 only, `.auth` only with efitools. |
 | `tools/release/vps/authenticode.sh` | the release server's Authenticode step, sourced by `sign-verity.sh`: opens the db key once per run (`SB_DB_KEY`, `SB_DB_CERT`, passphrase from `SB_PASS_FILE`, the systemd credential `ultar-sb-db-pass` or the terminal; or a PKCS#11 URI), refuses an unencrypted key, a key not matching its certificate and a laboratory certificate; `sb_file`/`sb_part`/`sb_fat` sign a start image in a file, a raw partition or on a FAT partition, `sb_check` checks it again after the trailer, `sb_medium`/`sb_medium_check` do all four images of an installation medium. |
 | `uverity-mk kern-len` | prints the PE image's length (with its certificate table), whether it carries Authenticode (`pe::cert_table`), and what lies behind it (`end`, `zero` = the trailer's place, `data`); `authenticode.sh` signs only `authenticode=no` with `after=end\|zero`. |
 | `tools/release/test-authenticode.sh` | host test of the release chain's Authenticode step (below), run by `secureboot.sh`; leaves a signed and an unsigned medium and the test db for the QEMU part. |
 | `target/secureboot-lab/` | laboratory keys, made per build tree on first use by `secureboot.sh` (`sb.sh lab-keys`; `SB_KEYS=` another directory); `target/` is ignored by git, the keys are never committed. |
-| `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the given bytes into PCR 9, event type `EV_IPL` – an image with the event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`, a text of `measure.rs` with itself as event data; `submit`: raw TPM 2.0 commands through `SubmitCommand`; also the floor variables (`boot-ab.md`). |
+| `kernel/ultar-loader/src/firmware.rs` | `measure`: `EFI_TCG2_PROTOCOL.HashLogExtendEvent` of the given bytes into PCR 9, event type `EV_IPL` – an image with the event text `ultar:<kernel-a\|kernel-b\|rescue>:v<version>`, a text of `measure.rs` with itself as event data; only through `measuring_tpm`: the protocol **and** `GetCapability` reporting a TPM present (`measure::tpm_present`), else "no TPM"; `submit`: raw TPM 2.0 commands through `SubmitCommand`; also the floor variables (`boot-ab.md`). |
 | `kernel/ultar-loader/src/tpm.rs`, `anchor.rs`, `nvfloor.rs` | the TPM anchor of the rollback floor: NV counter `0x0180554C` + locked base `0x0180554D` in the owner hierarchy, commands marshalled by hand (`TPM2_NV_ReadPublic/DefineSpace/UndefineSpace/Increment/Read/Write/WriteLock`, password session with empty password); decision and limits in `boot-ab.md`. |
-| `kernel/ultar-loader/src/measure.rs` | the texts measured besides the images (B-09), host-tested: `ultar:slot:<a\|b> bootable=… successful=… trial=… confirmed=…` (flags of the newest slot table, `flags=unknown` if unreadable), `ultar:verity:<a\|b> root=<64 hex>\|none\|unknown` (the slot record on `ULTAR-BOOTCTL`), `ultar:options <load options>` (all of them except `ultar.loader_tsc=`, which changes at every start; `ultar.floor=` included). Each text is both the hashed data and the event data: a verifier recomputes every digest from the event log alone. |
+| `kernel/ultar-loader/src/measure.rs` | the texts measured besides the images (B-09), host-tested: `ultar:slot:<a\|b> bootable=… successful=… trial=… confirmed=…` (flags of the newest slot table, `flags=unknown` if unreadable), `ultar:verity:<a\|b> root=<64 hex>\|none\|unknown` (the slot record on `ULTAR-BOOTCTL`), `ultar:options <load options>` (all of them except `ultar.loader_tsc=`, which changes at every start; `ultar.floor=` included). Each text is both the hashed data and the event data: a verifier recomputes every digest from the event log alone. `Outcome` (the decision of B-09, host-tested): no TPM → go on; `EFI_SUCCESS` → go on; `EFI_VOLUME_FULL` (PCR extended, log full) → go on with a line; any other status → the image is **not started**. `tpm_present`: the `TPMPresentFlag` of `EFI_TCG2_BOOT_SERVICE_CAPABILITY` (1.1 at offset 16, 1.0 at offset 7, as systemd-boot reads it); a failed `GetCapability` counts as present (the measurement decides). |
 | `tools/kern-test/tpmnv.py` | test helper: reads and removes those indices in the swtpm state between two QEMU starts (raw commands, no tpm2-tools). |
-| `kernel/ultar-loader/src/main.rs` | `load`: a `LoadImage` refused by the firmware is printed (`<what> not started - refused by the firmware (access-denied\|security-violation\|load-error)`); for a slot: slot entry and verity root, then the image before `LoadImage`, then the load options before `StartImage`; for `RESCUE.EFI`: the image, then its load options. A failed measurement prints `TPM measurement failed, the start goes on: <event>`. |
+| `kernel/ultar-loader/src/main.rs` | `load`: a `LoadImage` refused by the firmware is printed (`<what> not started - refused by the firmware (access-denied\|security-violation\|load-error)`); for a slot: slot entry and verity root, then the image before `LoadImage`, then the load options before `StartImage`; for `RESCUE.EFI`: the image, then its load options. A failed measurement stops that image (an image already loaded is unloaded) and prints `<what> not started - TPM measurement failed (<event> 0x<status>)`; a full event log prints `TPM event log full, PCR 9 extended, the start goes on: <event>`. |
 | `kernel/ultar-loader/src/probe.rs` (bin `tpm-probe`, feature `probe`) | test program only: started by the loader in place of a kernel, prints PCR 9 (`TPM2_PCR_Read` through `SubmitCommand`) and the PCR 9 events of the TCG 2 event log (event data with `_` for a space). |
+| `kernel/ultar-loader/src/fault.rs` (bin `tpm-fault`, feature `probe`) | test program only: started by the firmware in place of the loader (db-signed), it changes the firmware's own TCG2 protocol as `\EFI\ULTAR\FAULT.TXT` says – `fail <prefix>` (`EFI_DEVICE_ERROR` for events beginning with it), `full <prefix>` (extended, then `EFI_VOLUME_FULL`), `absent` (`GetCapability` without TPM, every extend fails) – and starts the unchanged loader from `\EFI\ULTAR\LOADER.EFI`. |
 | `tools/kern-test/secureboot.sh`, `secureboot.py` | the QEMU gate (below), called from `tools/kern-test/ci.sh` after `startbild-signatur.sh` (`SECUREBOOT=0` skips it); builds the release loader as well and runs `test-authenticode.sh` first. |
 
 **Two signatures on one start image.** Under Secure Boot the firmware also checks every image the loader hands to
@@ -89,10 +91,22 @@ and `test-authenticode.sh` skips its two token checks with a `skip` line (it sti
 `openssl` in front that answers as that one does). Signing with a token through a PKCS#11 *provider* is not built
 (OFFEN-PLAN P3.1); the release server runs OpenSSL 3.
 
+**db in a key service, without OpenSSL** (2026-12-12, `delivery.md`): `tools/ultar-sb-sign` computes the PE/COFF
+Authenticode digest, builds the PKCS#7 `SignedData` and the X.509 certificate itself and gets only the RSA signature
+of a digest from a signer (`ext:sb-db` → `secret-signer.sh` with the environment secret, or `kms-signer.sh` → AWS KMS; RSA 2048, PKCS#1 v1.5 SHA-256); it
+checks that signature against the certificate's key before it writes the image. `authenticode.sh` uses it when
+`SB_DB_KEY` is `ext:<name>` (`ULTAR_SB_SIGN`); the certificate is self-signed by the same KMS key (`ultar-sb-sign
+cert`, `kms-ceremony.sh files`) and enrolled like any db (`sb.sh auth`). This is how the GitHub delivery signs; a
+token through OpenSSL stays possible on a computer with OpenSSL 3. PK and KEK stay offline.
+
 **Enrolling the keys on a device** (owner, physical access; not done on a device yet):
 
-1. Offline: `sb.sh auth <keys> <out>` – `db.auth`, `KEK.auth`, `PK.auth` (signed updates: db by KEK, KEK and PK by
-   PK), the `.esl` lists and the certificates as `.cer` (DER). Copy `<out>` to a FAT-formatted USB stick.
+1. Offline: `sb.sh keys <keys>` (PK and KEK; its db key stays unused when the GitHub delivery signs), then
+   `sb.sh enrol <keys> <out>` – PK and KEK of `<keys>`, db = the delivery's certificate `tools/release/keys/sb-db.crt`
+   (SHA-256 `15:4E:37:4C:…:40:BE` since the key ceremony of 2026-12-12), each as `.cer` (DER) and `.esl`, with
+   efitools also the signed `.auth`. (`sb.sh auth` enrols the db of `<keys>` – right only when the db key of `<keys>`
+   signs, not for the delivery: its media would be refused.) Copy `<out>` to a FAT-formatted USB stick. Only media
+   of an `os` delivery are signed with that db; a medium built without the delivery starts only with Secure Boot off.
 2. Firmware setup: set a setup password, then put Secure Boot into **setup mode** ("Clear Secure Boot keys" /
    "Delete all keys"; some firmwares call it "Custom mode"). Write down which keys were there (Microsoft's) – they
    are not enrolled again.
@@ -100,6 +114,10 @@ and `test-authenticode.sh` skips its two token checks with a `skip` line (it sti
    firmware setup ("Key management" → "Set/Append db/KEK/PK from file": `.auth` where it takes authenticated
    variables, else `.esl` or `.cer`), or with KeyTool.efi (efitools) started from the stick, or from a running
    Linux in setup mode: `efi-updatevar -f db.auth db`, `efi-updatevar -f KEK.auth KEK`, `efi-updatevar -f PK.auth PK`.
+   Beelink GTi15 (AMI Aptio, menu names may differ by version): `Security` → `Secure Boot` → `Secure Boot Mode` =
+   `Custom` → `Key Management` → `Reset To Setup Mode` (or `Delete all Secure Boot Variables`), then `db` →
+   `Update` → "from file" → the stick → `db.cer` (type "Public Key Certificate"), same for `KEK` (`KEK.cer`), `PK`
+   last (`PK.cer`). Answer "No" where it offers the factory defaults.
 4. Turn Secure Boot on ("User mode", "Enabled"), save. Check: the installed Ultar OS starts (Authenticode of the
    release db), a stick with an unsigned or foreign-signed boot program is refused.
 5. Undo: setup mode again and the firmware's default keys ("Restore factory keys").
@@ -125,9 +143,29 @@ The root of the start-image signature is a separate offline key (`release.md`, "
   adds its own. The verity root measured is the one the updater **recorded**; the loader does not read
   `verity.conf` – the kernel compares the two at start (`verity-start.md`) and refuses a mismatch, so the measured
   root is the one the running system was verified against. No TPM → nothing measured, the start goes on.
-* **Limit:** a failed measurement does not stop the start either – the loader prints a line and goes on (the TPM
-  proves, it does not decide). A verifier that sees a missing or short event sequence must treat the start as
-  unmeasured; nothing in the start itself enforces that.
+* **Fail-closed (B-09, decision of 2026-12-11):** with a TPM, an image is started only when every one of its
+  measurements reached PCR 9. Reason: a measurement that is missing lets whatever runs next extend the missing digest
+  itself and reach the PCR 9 of a genuine start – a disk key sealed to PCR 9 or an attestation would then accept a
+  start that was not measured (measure before execute). Hence:
+  * slot start: slot entry, verity root, kernel image (all before `LoadImage`) or the load options (after
+    `LoadImage`, the image is unloaded again) fail → that kernel is not started; the start counts as a failed attempt
+    like a refused signature (`boot-ab.md`): a trial spends its attempt, a regular start goes to the other slot if it
+    is confirmed, then to `RESCUE.EFI`; each is measured on its own (a transient fault only costs that slot);
+  * `RESCUE.EFI` follows the same rule: it is signed and not below its floor, but a rescue system with a shell could
+    likewise extend PCR 9 to a genuine start's value; if its measurement fails, the loader prints the line, then
+    `no system slot can be started - connect the installation medium` and returns to the firmware, which goes on with
+    its next boot option (installation medium);
+  * a confirmed start whose load options fail to measure has already raised the rollback floor and looked at
+    `RESCUE.EFI` (both happen before the options are made, the options carry the raised floor): correct, the kernel is
+    valid and confirmed; only its start is refused;
+  * **no bricking without a TPM:** no `EFI_TCG2_PROTOCOL`, or the protocol with `TPMPresentFlag` = 0 (firmware with
+    the TPM switched off in its setup – it then fails every extend) → nothing is measured, the start goes on as
+    before. A TPM that refuses every measurement (broken, failure mode) stops the loader's starts; recovery: the
+    installation medium, or switching the TPM off in the firmware setup (physical access), after which the device
+    starts unmeasured;
+  * `EFI_VOLUME_FULL` (the firmware extended PCR 9 but could not log the event) → the start goes on with a line:
+    PCR 9 holds the right value, so sealing is unaffected; a verifier replaying the log sees the gap and must treat
+    the start as unmeasured.
 * TPM anchor of the floor (`boot-ab.md`): here the TPM does decide – the floor in force is the higher of the UEFI
   variable and counter − base. Secure Boot is what makes the anchor worth having: without it any boot program
   could clear the variable store and run TPM commands (the owner authorization is empty); with it only
@@ -147,10 +185,13 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 | Check | Result |
 |---|---|
+| `secureboot.py` parts `tpm` + `tpm_fault` (`SB_NUR=tpm,tpm_fault`; QEMU TCG, no KVM, OVMF 4M Secure Boot with own laboratory PK/KEK/db, swtpm, 2 cores; loader, `tpm-probe` and `tpm-fault` from branch `offen/produktionsreife`, kernel = an existing release build of 2026-12-10 from the main checkout, not rebuilt) | 2026-12-11: `SECUREBOOT: ALLES OK (15 checks)` – the 9 checks of the TPM part as before, plus 6 of the fail-closed rule (each a start with `tpm-fault` before the unchanged laboratory loader): kernel image not measured → `kernel-a not started - TPM measurement failed (ultar:kernel-a:v7 0x8000000000000007)`, `RESCUE.EFI` starts; slot entry of A not measured → A not started, the confirmed B starts; load options not measured → kernel-a, kernel-b and `RESCUE.EFI` refused, `no system slot can be started`; every measurement fails → nothing starts; `EFI_VOLUME_FULL` → line, kernel-a starts; protocol without TPM present → kernel-a starts unmeasured. Gegenprobe: the same 6 checks with the laboratory loader of `main` 871a2c57e: `SECUREBOOT: FEHLER (6 of 6 checks)` (it starts kernel-a in every case). The whole `secureboot.sh` (45 + 6 checks) was not run with this change. |
 | `test-authenticode.sh` (host, called by `secureboot.sh`; sbsigntool 0.9.4, OpenSSL 3.0.13, SoftHSM 2 as the token) | 2026-12-08 (branch `offen/p2-authenticode`): `AUTHENTICODE-TEST: ALLES OK (23 checks)` – `sb.sh keys` encrypts PK/KEK/db; `sb.sh sign` refuses an unencrypted key without `LABOR`; a medium laid out as `make-vmware.sh` does: Authenticode on 4 start images, then the trailers, both hold afterwards (`kern-check --lab`, `sbverify` of the PE image), the loader on it verifies with the test db and not with a foreign one; signing twice refused; trailer first → refused; Gegenprobe: `sbsign` after the trailer makes `kern-check` fail with `truncated`; db key unencrypted, laboratory certificate, wrong passphrase, key of another certificate, no key → refused; the decrypted key is gone after the run; `sign-verity.sh kernel` without db key refuses and leaves the file unchanged, with it signs Authenticode then trailer and stops only at the release roots' check (development key); db key on a PKCS#11 token signs. Gegenprobe of the test: with the refusal of `after=data` removed from `authenticode.sh` the test fails (3 failures). 2026-12-11 (branch `claude/project-thread-masay7`, Linux, OpenSSL 3.0.13): `AUTHENTICODE-TEST: ALLES OK (24 checks)` with the new check that a token key is refused with its reason where `openssl` has no engines; with an `openssl` in front of the whole test that answers `version -e` as OpenSSL 4 does: `ALLES OK (22 checks)` and the `skip` line (on the device check's build computer .68 this was `FAIL PKCS#11 token`, HW-5f70e717 C1). |
+| `sb.sh enrol` (Linux, 2026-12-12, branch `claude/project-thread-s37h73`; OpenSSL 3.0.13, efitools 1.9.2) | `sb.sh keys` (passphrase) then `enrol`: PK/KEK of the key directory, db = `tools/release/keys/sb-db.crt` (SHA-256 `15:4E:37:4C:…:40:BE`), `.cer` and `.esl` for all three; `db.esl` byte for byte equal to `cert-to-efi-sig-list` of the same certificate and owner GUID; without efitools no `.auth` and a line, with efitools `db.auth`, `KEK.auth`, `PK.auth`; a laboratory key directory is refused. Not enrolled in a firmware (neither OVMF nor the Beelink). |
 | `secureboot.sh`, release chain part (QEMU TCG, OVMF 4M Secure Boot, the test db of `test-authenticode.sh` enrolled) | 2026-12-08: `SECUREBOOT: ALLES OK (45 checks)` with the kernel built – the 38 below plus 7: the RELEASE loader as the release chain signed it (taken from the medium) starts under Secure Boot and refuses the development-signed kernel itself (`unknown-root`, no laboratory line, nothing started); the release loader unsigned and signed with a db that is not enrolled are refused by the firmware; the signed medium starts its kernel (`Ultar-Kern` on the serial line); the medium as built (no Authenticode) is refused; the signed medium under the laboratory db (its db not enrolled) is refused. |
 | `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, swtpm 0.7.3, **8 cores**: `SMP=8`) | 2026-12-11 (branch `claude/project-thread-masay7`, HW-5): `SECUREBOOT: ALLES OK (45 checks)` with two lines `note  a1/a2: firmware reset before the boot option (MemoryTypeInformation), started again`. The device report HW-8d7b36cb (C1/C15: KVM, `SMP=8`) had 3 TPM checks fail with an empty serial log. Cause, reproduced here under TCG with `SMP=8` and read from the swtpm command log: with a TPM and 8 processors a start needs 154 pages of ACPI NVS memory, more than the 128 of OVMF's first `MemoryTypeInformation`; on the second start of a variable store OVMF enlarges the variable (193) and resets the machine before it loads the boot option (the last TPM command is `TPM2_Shutdown`, after the separators of PCR 0-6). QEMU runs with `-no-reboot` and ended. A real machine passes through that reset; `secureboot.py` now starts again (with the swtpm, which ends with QEMU) when QEMU ended by itself without a line of output. With 2 cores (CI) the reset does not happen. |
 | `secureboot.sh` (QEMU TCG, OVMF 4M Secure Boot build with SMM, own PK/KEK/db, swtpm 0.7, 2 cores) | 2026-12-08 (branch `offen/p3-systemfloor`): `SECUREBOOT: ALLES OK (38 checks)` in 150 s with the release kernel built (the laboratory kernel built by the script, incremental) – the TPM part now checks four `EV_IPL` events in PCR 9 in the order slot entry, verity root (of a slot record written into the test disk), kernel, load options; text events' digest = SHA-256 of their event data; options carry `ultar.floor=7` and no time stamp; PCR 9 = the four replayed from 0; the same disk with floor 0 and floor 5 in the variable store: only the options event differs and PCR 9 differs; plus 3 checks of the system floor (`verity-start.md`). Earlier the same day: `SECUREBOOT: ALLES OK (29 checks)` in 87 s with the kernel built – as below, plus 1 rollback check (line without a TPM) and 10 checks of the TPM anchor and the rescue floor (swtpm state kept across starts; `boot-ab.md`). 2026-12-07: `SECUREBOOT: ALLES OK (18 checks)` in 42 s with kernel and tools already built – Secure Boot: signed loader + kernel with Authenticode and trailer start; unsigned loader refused; changed signed loader refused; kernel without Authenticode refused by the firmware (loader line, floor not raised); foreign trailer refused by the loader · rollback floor (7 checks, `boot-ab.md`) · TPM: exactly one `EV_IPL` event in PCR 9 with text `ultar:kernel-a:v7`, its digest = SHA-256 of the started image, PCR 9 = extend(0, digest) |
+| `test-authenticode.sh` with `ultar-sb-sign` (Linux, 2026-12-12, branch `claude/project-thread-jorqdj`, synthetic PE images) | `AUTHENTICODE-TEST: ALLES OK (29 checks)`: in addition `ultar-sb-sign` with the stand-in signer (`ext:sb-db`) gives the same Authenticode digest as `sbsign` for the same image and key, `sbverify` accepts it, and the test writes `medium-signed-ext.img`, which `secureboot.py` starts under Secure Boot (part 7; first run in CI with the pull request). |
 
 ## Open
 
@@ -159,6 +200,39 @@ The root of the start-image signature is a separate offline key (`release.md`, "
 
 ## History
 
+* 2026-12-13 (device report HW-9, `main` 9acec0c0): in the whole `ci.sh` on .68 four fail-closed checks of
+  `tpm_fault` failed again, without a `note` line: the retry above left out exactly the fault-injection runs, and
+  the logs of the failing runs show a kernel starting where none may (the loader found no usable TPM). Since branch
+  `fix/hw9-befunde` `tpm_boot` starts once more (up to twice) also in those runs when the loader prints the TPM
+  anchor line – none of the injected faults touches the anchor's reads, the six fault runs alone never print it –
+  and when the fault program says `TPM-FAULT: no TCG2 protocol` (the firmware saw no TPM at all); a fault run
+  counts as hooked only without `TPM-FAULT: not set`. Evidence on .68 (16 cores, 13.12.): `secureboot.sh`
+  alone `ALLES OK (52 checks)`, and again with 32 busy loops beside it `ALLES OK (52 checks)` – load was not it.
+  The whole `ci.sh` then failed two other TPM checks: it exports `SMP=8` and KVM, and `secureboot.py` took
+  that. Run alone with the kvm shim and `SMP=8`: the OVMF Secure Boot build stopped five times after its first
+  escape sequences and printed nothing more (QEMU idle until the time limit), besides its resets; one check red,
+  1140 s for the run (ci.sh allows 1200). With 2 processors under KVM the same: the whole `ci.sh` saw 11 silent
+  TPM starts and the part ran out of its 20 minutes. Under pure emulation it never happened (all runs alone,
+  and GitHub's CI). Now `secureboot.py` starts its test machines without KVM (`ULTAR_KVM=0` for the wrapper;
+  `SB_KVM=1` brings KVM back) and with 2 processors (`SB_SMP`), and a start without one visible character for
+  90 s is stopped and started again like a reset (`note  …: no output from the firmware for 90 s - stopped`).
+* 2026-12-12 (device report HW-8): in the whole `ci.sh` on .68 the TPM part failed again – the loader wrote
+  `kernel-a not started - older than the confirmed release (floor-unreadable)`: its first TPM reads failed (the swtpm
+  did not answer in time on the busy machine), the floor variable of a fresh store was missing, and the loader stayed
+  closed as it must (`anchor::decide`: TPM error and no variable = unreadable). `secureboot.sh` alone on the same
+  machine passed 52/52. `tpm_boot` now waits up to 30 s for the swtpm's socket (5 s before) and starts once more on
+  the same state when the loader prints `TPM anchor of the rollback floor not usable` outside the fault-injection
+  runs (line `note  TPM: the swtpm did not answer the loader (busy machine) - started once more`).
+* 2026-12-12 (device report HW-7): `tpmnv.py` waited for ever when the swtpm closed the connection or did not answer
+  (`recv` returned `b""` in a loop): `SMP=8 secureboot.sh` on the build machine .68 (Ubuntu 26.10, swtpm 0.10.1)
+  stood 3 h 38 min in the TPM anchor part. Now a socket time limit of 30 s, a closed connection ends the command,
+  and `secureboot.py` reports `note  TPM state …: <reason>` with the swtpm's own words; the checks that needed the
+  answer fail with it. The four TPM lines that failed only in `ci.sh` on .68 (the same checks passed in
+  `secureboot.sh` alone on .68, on server1 and in CI) need the serial logs of those starts: `SB_KEEP=1` keeps them.
+
+* 2026-12-12: db through a signer program (GitHub secret or AWS KMS) with `ultar-sb-sign` (own Authenticode, no OpenSSL engine or provider needed); medium `medium-signed-ext.img` in the Secure Boot test.
+
+* 2026-12-11: fail-closed TPM measurement (B-09): with a TPM an image whose measurement failed is not started (slots and `RESCUE.EFI`), `EFI_VOLUME_FULL` goes on with a line, a protocol without TPM present counts as no TPM; test program `tpm-fault` and the part `tpm_fault` of `secureboot.py`.
 * 2026-12-08: release chain with Authenticode (B-07): db key on the release server (encrypted or token), PK/KEK offline; `sign-verity.sh` signs update kernel, medium kernel, release loader, `RESCUE.EFI` and `ultar-kernel` before the trailer; release loader and medium tested under Secure Boot; keys with passphrase, laboratory keys marked, enrolment guide (B-11).
 
 * 2026-12-08: PCR 9 also measures slot entry, verity root of the slot record and load options (audit B-09); a failed measurement prints a line.

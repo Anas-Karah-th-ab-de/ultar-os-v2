@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 10.12.2026 · geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 13.12.2026 · Zeitablauf aus der Umlaufzeit: Zweig `fix/hw9-befunde` (Gerätebericht HW-9), Kernbau G2 13.12., Gerät siehe OFFEN-PLAN HW-9 · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -35,8 +35,12 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
   und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.
 * **Verlust:** drei doppelte Bestätigungen → das älteste Segment sofort wieder, Staufenster halbiert;
-  jede Teilbestätigung in der Erholung schickt die nächste Lücke. Zeitablauf 400 ms, je Versuch verdoppelt,
-  nach 8 Versuchen `ETIMEDOUT`; danach Staufenster ein Segment. Beantwortet die Gegenstelle die Proben eines
+  jede Teilbestätigung in der Erholung schickt die nächste Lücke. Zeitablauf aus der gemessenen Umlaufzeit
+  (RFC 6298: SRTT + 4·RTTVAR, Karn: Antworten auf Wiederholungen messen nicht; je Verbindung ein Segment
+  zugleich gemessen, auch das SYN), nie unter 400 ms (der alte feste Wert) und nicht über 3 s, je Versuch
+  verdoppelt bis höchstens 20 s, nach 8 Versuchen `ETIMEDOUT`. Vorher fest 400 ms: auf Wegen mit längerer
+  Umlaufzeit lief jedes Segment ab und jede Wiederholung setzte das Staufenster auf ein Segment (Verdacht zu
+  HW-9 T1: Arti gibt einer Tor-Verbindung 5 s für TCP, TLS und Tor-Handshake zusammen); danach Staufenster ein Segment. Beantwortet die Gegenstelle die Proben eines
   geschlossenen Fensters, bleibt die Verbindung (Probe höchstens alle 6,4 s) und das Staufenster unberührt.
   Keine SACK, keine Zeitstempel, kein Aufblähen des Fensters während der Erholung.
 * **Bestätigen:** Daten in Reihenfolge bestätigt eine Bestätigung am Ende jeder Runde der Netzabfrage
@@ -46,6 +50,11 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 * **Sendeweg:** Pakete stehen in einer Warteschlange des Kerns (1024 Pakete, 4 MiB). Meldet eine Karte
   „voll“, warten ihre Pakete in Reihenfolge auf die nächste Runde, höchstens eine Sekunde. Das WLAN gibt
   Plätze erst frei, wenn die Abfrage die Meldungen der Firmware liest (`BA_NOTIF`).
+* **`poll` meldet Fehler wie Linux:** `POLLERR`, solange ein Fehler auf `SO_ERROR` wartet, `POLLHUP`, sobald eine
+  TCP-Verbindung mit Gegenstelle geschlossen ist – ungefragt (`socket::error_hangup`). Ein abgelehntes,
+  zurückgesetztes oder abgelaufenes nicht-blockierendes `connect` ist damit beschreibbar *und* fehlerhaft; vorher
+  kam nur `POLLOUT`, und Aufrufer, die nur `revents` lesen (Rusts `connect_timeout`, mio, tokio), hielten den
+  Versuch für verbunden. Prüfung: `zellnetz` („a refused non-blocking connect shows in poll“).
 * Der Netzstapel läuft ohne Unterbrechungen der Karten: je Runde des Planers und bei jedem Socket-Aufruf;
   ein Kern im Leerlauf weckt mit 100 Hz. Die Umlaufzeit eines blockierten Lesers oder Schreibers ist deshalb
   bis zu 10 ms – mit 64 KiB je Umlauf war das die Grenze (≈ 6,5 MB/s), mit 1 MiB ist es keine mehr.
@@ -91,3 +100,6 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
 * 10.12.2026: Fensterskalierung, Staukontrolle, Bestätigung je Runde, Rückstau zum Sendering, `write` in Stücken
   (Crate `ultar-tcp`); vorher höchstens 64 KiB unbestätigt, Fenster ≤ 65535, Bestätigung je Segment, Wiederholung
   nur nach Zeitablauf.
+* 12.12.2026: `poll`/`epoll` melden `POLLERR`/`POLLHUP` für TCP-Sockets (Befund des Angriffstests AT-2: die
+  bösartige Test-App „erreichte“ mit `connect_timeout` einen Dienst auf dem Loopback des Rechners, den ein
+  blockierendes `connect` aus ihrer Zelle richtig abgelehnt bekam).
