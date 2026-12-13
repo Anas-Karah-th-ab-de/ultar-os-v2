@@ -223,7 +223,9 @@ fn named() -> Option<ultar_hal_pci::Address> {
 
 /// Binds the named E610 port or, without `--adresse`, the first port no other driver process holds
 /// (each port has its own service: `netztreiber-e610.toml`, `netztreiber-e610-b.toml`).
-fn bind_e610(named: Option<ultar_hal_pci::Address>) -> io::Result<Option<(Device, ultar_hal_pci::Address)>> {
+fn bind_e610(
+    named: Option<ultar_hal_pci::Address>,
+) -> io::Result<Option<(Device, ultar_hal_pci::Address)>> {
     let ports: Vec<_> = match named {
         Some(at) => vec![at],
         None => ultar_netztreiber::e610::DEVICES

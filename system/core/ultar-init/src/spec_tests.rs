@@ -237,7 +237,12 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
     assert!(with(right, three, "zufallsquelle").is_err());
     assert_eq!(
         DEVICE_HANDLE_SERVICES,
-        ["zufallsquelle", "netztreiber", "netztreiber-e610", "netztreiber-e610-b"]
+        [
+            "zufallsquelle",
+            "netztreiber",
+            "netztreiber-e610",
+            "netztreiber-e610-b"
+        ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();
     assert_eq!(none.confinement.devices, None);

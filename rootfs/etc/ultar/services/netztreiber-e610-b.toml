@@ -10,6 +10,7 @@
 exec = "/usr/bin/ultar-netztreiber"
 args = ["--e610"]
 user = 858
+# right device_handle: binds one E610 port of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
 geraete = ["8086:57b0", "8086:57b1"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app

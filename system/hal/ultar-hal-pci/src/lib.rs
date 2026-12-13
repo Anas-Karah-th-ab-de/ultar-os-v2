@@ -514,7 +514,11 @@ mod tests {
             })
         );
         assert_eq!(find_in(&dir, 0x1af4, 0x1005), None);
-        let port = |func| Address { bus: 0xad, dev: 0, func };
+        let port = |func| Address {
+            bus: 0xad,
+            dev: 0,
+            func,
+        };
         assert_eq!(all_in(&dir, 0x8086, 0x57b0), vec![port(0), port(1)]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
