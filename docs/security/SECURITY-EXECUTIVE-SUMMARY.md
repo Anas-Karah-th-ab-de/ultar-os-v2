@@ -74,7 +74,53 @@ Die Noten liegen unter denen in `PRE-PRODUCTION-READINESS.md` (11.12.: Sicherhei
 weil SA-1 die fehlende ASLR, die Admin-Umgehung und den roten Vollauf als Nachweislücken wertet und Herstellerdokumentation des
 Projekts nicht als Beleg zählt.
 
+## Bewertung ohne GitHub (Vorgabe des Inhabers, 13.12.2026)
+
+Der Inhaber hat am 13.12.2026 festgelegt: **GitHub (Repository-Einstellungen, Actions-Pipeline, Secrets) gehört nicht zur echten
+Produktion.** Diese Bewertung lässt GitHub deshalb weg und bewertet nur das System selbst: Kern, Lader, Dienste, Update, Schlüsselmodell,
+Geräte. Die Tests bleiben gültig, weil sie Skripte im Repository sind und unabhängig von GitHub laufen (SA-1 hat sie lokal ausgeführt).
+
+**Entfällt** für die Produktionsbewertung: V-03 (Branch-Schutz), V-09 (Zustand der GitHub-CI), V-17 (Umgebung `ultar-release`), aus V-10
+der Workflow `llama-arm64.yml` und die abgeschalteten GitHub-Warnungen. Diese Punkte bleiben Risiken der **Entwicklung**, nicht des Produkts.
+
+**Bleibt**, weil es im Produkt steckt:
+
+| Befund | Warum es ohne GitHub bleibt |
+|---|---|
+| V-01 keine ASLR (HIGH) | Kern-Code, betrifft jedes Gerät |
+| V-02 Wurzel = Update-Schlüssel (HIGH) | Schlüsselmodell im Abbild (`boot-root.ed25519` = Update-Anker); gleich, wo der private Schlüssel liegt. Der andere Weg im Repo (`tools/release/vps/`) hält Schlüssel ebenfalls online auf einem Server |
+| V-04 Secure Boot am Gerät nicht eingeschrieben (HIGH) | Gerätezustand |
+| V-07 Treiber in Ring 0 (HIGH) | Kernarchitektur |
+| V-12 A30 ohne Verified Boot (HIGH, nur Plattform B) | Mobilabbild |
+| V-05, V-06, V-15 (MEDIUM) | Sealing/Attestierung, Rechte von Launcher und SSH-Lauscher |
+| V-10 Rest, V-11 (MEDIUM/LOW) | vorgebautes `wpa_supplicant` im Abbild; Abhängigkeiten mit Meldungen und ungeprüften Lizenzen |
+| V-13, V-16 (LOW) | Spekulation, kein VPN-Kill-Switch |
+
+**Neu sichtbar:** Ohne GitHub gibt es im Repository **keinen festgelegten Produktions-Weg für Bau und Signatur**. Für die Produktion muss
+er erst entstehen: Bau auf einem eigenen, abgeschotteten Rechner, reproduzierbar (die Skripte gibt es), Wurzel offline, Online-Unterschlüssel
+in einem HSM oder Hardware-Token, Freigabe durch zwei Personen, alle Sicherheitstore (`SECURITY-CI-REQUIREMENTS.md`, unabhängig von
+GitHub ausführbar) vor jeder Signatur.
+
+### Noten ohne GitHub (0–10)
+
+| Bereich | Note | Änderung zur Note oben, Grund |
+|---|---|---|
+| Sicherheitsarchitektur | **6** | gleich; GitHub war nicht Teil der Architektur |
+| Kernel Security | **5** | gleich (V-01, V-13, ungeprüfte `unsafe`) |
+| Prozessisolation | **6** | gleich |
+| Treiberisolation | **3** | gleich |
+| Netzwerksecurity | **6** | gleich |
+| Boot Security | **5** | gleich: Mechanik E4 in QEMU, Wurzel = Update-Schlüssel, Gerät nicht eingeschrieben |
+| Update Security | **5** | gleich: Prüfung im Gerät E3/E4, Schlüsselmodell schwach |
+| Supply-Chain Security | **3** | −1: Die GitHub-Kontrollen (SHA-Pins, SBOM-Job, Mehrfach-Builder) zählen nicht mehr, ein Produktions-Ersatz existiert nicht; was bleibt: `Cargo.lock`, `deny.toml`, reproduzierbare Bau-Skripte |
+| Hardware Security | **2** | gleich |
+| Security Testing | **6** | gleich: Tests sind Skripte im Repo, lokal reproduziert; kein externer Test |
+| Produktionssicherheit | **3** | gleich: kein Produktions-Bau- und Signierweg, kein Gerätebeleg, keine unabhängige Prüfung |
+
+Ohne GitHub blockieren **Pre-Production**: V-01, V-02 und das Fehlen eines Produktions-Bau- und Signierwegs. **Produktion** blockieren
+zusätzlich V-04, V-05, V-07, V-12 (falls B ausgeliefert wird), Gerätebelege (E5) und eine unabhängige Prüfung (E6).
+
 ## Nächster Schritt
 
-R-01 bis R-03 (Inhaber: Branch-Schutz, Umgebungsschutz, Offline-Wurzel) kosten zusammen etwa einen Tag und schließen den
-größten Angriffspfad. Danach R-04 (ASLR) als erste Codeänderung – **erst nach Freigabe**.
+Ohne GitHub: zuerst R-03 (Offline-Wurzel, getrennt vom Update-Schlüssel) und ein eigener Produktions-Weg für Bau und Signatur (R-22).
+Danach R-04 (ASLR) als erste Codeänderung – **erst nach Freigabe**.

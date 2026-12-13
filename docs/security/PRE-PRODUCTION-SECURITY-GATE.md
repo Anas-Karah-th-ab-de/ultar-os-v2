@@ -2,6 +2,8 @@
 
 Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Regel · Gilt: ja – Vorschlag des Audits SA-1; verbindlich, sobald der Inhaber zustimmt
 
+Vorgabe des Inhabers 13.12.2026: GitHub gehört nicht zur Produktion; das Tor verlangt deshalb einen eigenen Bau- und Signierweg.
+
 Ergänzt `docs/PRE-PRODUCTION-READINESS.md` (Freigabekriterien des Inhabers). Dieses Tor ist strenger: Es verlangt für jede Stufe
 eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die Befunde, die eine Freigabe heute verhindern.
 
@@ -9,7 +11,7 @@ eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die B
 
 | Stufe | Ergebnis | Grund |
 |---|---|---|
-| PRE-PRODUCTION (Software, ohne Hardware) | **NICHT BESTANDEN** | V-01, V-02, V-03, V-09 offen; letzter Vollauf rot |
+| PRE-PRODUCTION (Software, ohne Hardware) | **NICHT BESTANDEN** | V-01, V-02 offen; kein Produktions-Weg für Bau und Signatur (GitHub zählt laut Inhaber nicht) |
 | HARDWARE-VALIDATION | **NICHT BEGONNEN** für SA-1 (kein Gerätelauf auf aa9ca905) | V-04, Prüfaufträge P-01–P-08 offen |
 | PRODUCTION | **NICHT BESTANDEN** | zusätzlich V-05, V-07, V-12 (falls B ausgeliefert), keine unabhängige Prüfung |
 
@@ -17,11 +19,11 @@ eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die B
 
 | Nr | Bedingung | Mindest-Evidenz | Heute |
 |---|---|---|---|
-| G-P1 | Kein offener Befund CRITICAL; jeder HIGH behoben oder mit Datum und Begründung vom Inhaber akzeptiert | Register | 0 CRITICAL; 6 HIGH offen (V-01, V-02, V-03, V-04, V-07, V-12) |
+| G-P1 | Kein offener Befund CRITICAL; jeder HIGH des Produkts behoben oder mit Datum und Begründung vom Inhaber akzeptiert | Register | 0 CRITICAL; 5 HIGH im Produkt offen (V-01, V-02, V-04, V-07, V-12); V-03 nur Entwicklung |
 | G-P2 | ASLR im Benutzerraum | E4 (Tor CI-S02) | fehlt |
 | G-P3 | Wurzel der Startkette offline | E2 + CI-S15 | online |
-| G-P4 | Pflicht-Review, `enforce_admins`, kein Merge ohne grüne CI | API + CI-S16 | nein |
-| G-P5 | Vollständiger grüner Lauf aller Tore CI-S01–CI-S15 auf dem Freigabe-Commit | E4 je Tor, ein Lauf | letzter Vollauf rot (`80f4e64c`) |
+| G-P4 | Produktions-Weg für Bau und Signatur außerhalb GitHub: abgeschotteter Bau-Rechner, reproduzierbar, Wurzel offline, Unterschlüssel in HSM/Token, Freigabe durch zwei Personen | Dokument + ein Probelauf | fehlt |
+| G-P5 | Vollständiger grüner Lauf aller Tore CI-S01–CI-S15 auf dem Freigabe-Commit, auf dem Produktions-Bau-Rechner (nicht GitHub) | E4 je Tor, ein Lauf, Protokoll mit SHA | nicht vorhanden; SA-1 hat Teile lokal auf aa9ca905 belegt |
 | G-P6 | Lizenz- und Schwachstellenprüfung ohne unbegründeten Eintrag | E3 | Lizenzen rot, 1 Meldung unbegründet |
 | G-P7 | Liste aller `unsafe` in Kern/Lader mit zweiter Durchsicht | E2 + Prüfer | Begründungen vorhanden, Zweitprüfung fehlt |
 | G-P8 | Sicherheitsdokumente ohne Widerspruch zum Code | Durchsicht | V-14 offen |
@@ -38,7 +40,7 @@ eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die B
 | G-H6 | Treiber-Isolation: mindestens USB und Netz im Benutzermodus **oder** schriftlich akzeptiertes Restrisiko mit USB-Sperre im gesperrten Zustand | E4 + Entscheidung |
 | G-H7 | Unabhängige externe Prüfung (Pentest + Code-Review Kern, Lader, Update, Lieferkette) ohne offene CRITICAL/HIGH | **E6** |
 | G-H8 | Plattform B nur mit Verified Boot und gepflegtem Kern – sonst nicht ausliefern | E5 |
-| G-H9 | Signier-Umgebung mit Pflicht-Prüfer, belegt (V-17) | Nachweis |
+| G-H9 | Signier-Umgebung der Produktion mit Zwei-Personen-Freigabe, belegt | Nachweis |
 | G-H10 | Melde- und Behebungsweg für Schwachstellen (security.txt, privates Melden aktiv – OFFEN-PLAN B30) | Nachweis |
 
 ## 4. Tests, die vor jeder Veröffentlichung bestanden sein müssen

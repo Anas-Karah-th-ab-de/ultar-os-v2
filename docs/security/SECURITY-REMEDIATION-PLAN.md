@@ -9,12 +9,12 @@ Regel des Auftrags: **Kein produktiver Code wird vor der Freigabe geändert.** D
 
 | Nr | Befund | Schritt | Wer | Aufwand (grob) | Abnahme |
 |---|---|---|---|---|---|
-| R-01 | V-03 | Pflicht-Review (≥1, nicht Autor), `enforce_admins` an, signierte Commits, CODEOWNERS für `.github/`, `tools/release/`, `kernel/`, `system/core/ultar-secure/`, `rootfs/etc/ultar/` | Inhaber | 30 min | API `branches/main/protection` zeigt alles an |
-| R-02 | V-17 | Umgebung `ultar-release`: Pflicht-Prüfer, nur `main`, Wartezeit; Bildschirmfoto als Beleg | Inhaber | 15 min | Foto + ein Lieferlauf wartet auf Freigabe |
+| R-01 | V-03 (nur Entwicklung) | Pflicht-Review (≥1, nicht Autor), `enforce_admins` an, signierte Commits, CODEOWNERS für `.github/`, `tools/release/`, `kernel/`, `system/core/ultar-secure/`, `rootfs/etc/ultar/` | Inhaber | 30 min | API `branches/main/protection` zeigt alles an |
+| R-02 | V-17 (nur Entwicklung) | Umgebung `ultar-release`: Pflicht-Prüfer, nur `main`, Wartezeit; Bildschirmfoto als Beleg | Inhaber | 15 min | Foto + ein Lieferlauf wartet auf Freigabe |
 | R-03 | V-02 | Offline-Wurzel (Schlüsselzeremonie B-01), Unterschlüssel online; `boot-root.ed25519` ≠ jeder Online-Schlüssel; Rotationsdokument | Inhaber + Sitzung | 1 Tag | CI-Prüfung R-15 grün; STARTBILD mit neuer Wurzel |
 | R-04 | V-01 | ASLR im Kern: zufällige PIE-Basis, mmap-Basis, Stapelende, `brk`-Beginn je `execve` (≥28 Bit); Wine/ET_EXEC-Ausnahmen; dann KASLR im Lader | Sitzung | 2–4 Tage | Tor `ASLR: ALLES OK` (R-16) + alle bestehenden Kern-Tore grün |
 | R-05 | V-04 | `sb.sh keys` + `sb.sh enrol` am Beelink, BIOS-Passwort, Secure Boot an | Inhaber | 1 h | Prüfauftrag P-01 bestanden |
-| R-06 | V-09 | Sicherheitstore unabhängig: `ci.sh` sammelt Fehler statt abzubrechen (rot am Ende) oder eigener Job je Gruppe; Plattenplatz im Test-Job; Merge nur mit grünem Vollauf | Sitzung | 1 Tag | Nachtlauf zeigt jedes Tor einzeln |
+| R-06 | V-09 (nur Entwicklung) | Sicherheitstore unabhängig: `ci.sh` sammelt Fehler statt abzubrechen (rot am Ende) oder eigener Job je Gruppe; Plattenplatz im Test-Job; Merge nur mit grünem Vollauf | Sitzung | 1 Tag | Nachtlauf zeigt jedes Tor einzeln |
 | R-07 | Auftrag §4B | Liste aller 548 `unsafe` in Kern/Lader mit Risikoklasse (MMIO, DMA, Seitentabellen, Benutzerspeicher, Asm, FFI) und Durchsicht durch eine zweite Person | Sitzung + Prüfer | 3–5 Tage | Tabelle im Fachdokument `kernel-isolation.md`, jede Zeile mit Prüfer |
 | R-08 | V-06 | Launcher teilen: Start-Helfer mit `set_id` nur auf App-uid-Bereich; `file_admin` ersetzen; uid-0-Prüfungen im Kern (Roh-ICMP, `/proc/ultar/ident`) in Rechte umwandeln | Sitzung | 3 Tage | `shipped_services.rs` Höchstliste; RECHTETEST erweitert |
 | R-09 | V-15 | SSH-Lauscher ohne Rechte, Rechte nur im Sitzungsstarter | Sitzung | 1–2 Tage | SSH-Tor: „listener 00000“ |
@@ -29,6 +29,7 @@ Regel des Auftrags: **Kein produktiver Code wird vor der Freigabe geändert.** D
 | R-18 | V-13 | Retpoline-Option und BHI-Schleife (OFFEN-PLAN 7.16) | Sitzung | 2 Tage | Kern meldet am Gerät `spectre-v2-kern geschuetzt` |
 | R-19 | V-16 | VPN-Kill-Switch (Brandmauer sperrt ausgehend außer Tunnel, solange VPN gewünscht) + DNS-Lecktest | Sitzung | 1–2 Tage | Kern-Tor: Tunnel weg → keine Pakete außer zum VPN-Server |
 | R-20 | V-14 | Doku berichtigen (OFFEN-PLAN 7.2, Köpfe der Schlüsseldateien, READINESS neu bewerten) | Sitzung | ½ Tag | `doku-check.py` + Durchsicht |
+| R-22 | ohne GitHub | Produktions-Weg für Bau und Signatur: abgeschotteter Bau-Rechner, `build-release.sh` reproduzierbar, alle Tore CI-S01–CI-S15 vor der Signatur, Unterschlüssel in HSM/Token, Zwei-Personen-Freigabe; GitHub nur Entwicklung | Inhaber + Sitzung | 2–3 Tage | Probelauf mit Protokoll und SHA, Signatur ohne Netz |
 | R-21 | alle | Unabhängige externe Prüfung (Pentest + Code-Review Kern/Lader/Update) | Inhaber | extern | Bericht eines Dritten (E6) |
 
 ## 2. Minimale reproduzierbare Tests der bestätigten Befunde
