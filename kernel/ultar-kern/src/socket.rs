@@ -86,6 +86,8 @@ pub struct Sock {
     pub icmp: Icmp,
     /// window scale shifts agreed in the handshake (none: both 0)
     scale: Scale,
+    /// largest segment we send to this peer: its MSS option, at most our own (`tcpwin::send_mss`)
+    smss: u32,
     /// congestion window and recovery state
     cong: Congestion,
     /// in-order data came in this round and is not acknowledged yet (see [`ACK_DUE`])
@@ -130,6 +132,7 @@ impl Sock {
             uid: 0,
             icmp: Icmp::No,
             scale: Scale::default(),
+            smss: MSS,
             cong: Congestion::new(SND_MAX as u32),
             ack_due: false,
             srtt: 0,
@@ -750,6 +753,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                     c.uid = ss[&lid].uid;
                     c.rcv_nxt = seq.wrapping_add(1);
                     c.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
+                    c.smss = tcpwin::send_mss(opts);
                     c.peer_win = c.scale.peer_window(win, true);
                     let iss = crate::arch::zufall() as u32;
                     c.snd_una = iss;
@@ -834,6 +838,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
             if fl & SYN != 0 && fl & ACK != 0 && ack == s.snd_nxt {
                 // the SYN-ACK says whether scaling holds (our SYN offered it); its own window is unshifted
                 s.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
+                s.smss = tcpwin::send_mss(opts);
                 s.rcv_nxt = seq.wrapping_add(1);
                 s.snd_una = ack;
                 s.st = Tcp::Established;
@@ -987,7 +992,7 @@ impl Sock {
     /// Send the oldest unacknowledged segment again.
     fn resend_first(&mut self) {
         self.timed = None;
-        let n = self.unacked.len().min(MSS as usize);
+        let n = self.unacked.len().min(self.smss as usize);
         let d: Vec<u8> = self.unacked.range(..n).copied().collect();
         self.last_tx = crate::arch::uptime_ms();
         tcp_out(self, self.snd_una, ACK | PSH, &d);
@@ -1225,11 +1230,12 @@ pub fn send(id: usize, data: &[u8], to: Option<([u8; 4], u16)>) -> i64 {
     if s.unacked.is_empty() {
         s.last_tx = crate::arch::uptime_ms(); // the retransmission timer starts
     }
-    // in Segmente zu 1460 Byte
+    // in segments of the size the peer accepts (`smss`)
+    let smss = s.smss as usize;
     if s.timed.is_none() {
-        s.timed = Some((s.snd_nxt.wrapping_add(n.min(MSS as usize) as u32), crate::arch::uptime_ms()));
+        s.timed = Some((s.snd_nxt.wrapping_add(n.min(smss) as u32), crate::arch::uptime_ms()));
     }
-    for part in data[..n].chunks(MSS as usize) {
+    for part in data[..n].chunks(smss) {
         let seq = s.snd_nxt;
         s.unacked.extend(part.iter().copied());
         s.snd_nxt = s.snd_nxt.wrapping_add(part.len() as u32);
@@ -1250,7 +1256,7 @@ impl Sock {
         match self.unacked.len() {
             0 => limit.max(1),
             flight => match limit.saturating_sub(flight) {
-                room if room < MSS as usize => 0,
+                room if room < self.smss as usize => 0,
                 room => room,
             },
         }
