@@ -447,12 +447,11 @@ impl Shell {
                     .find(|w| w.app_id.contains(app.as_str()))
             });
         if let Some(w) = window {
-            if !w.focused {
-                let _ = self.host.client.send(&Request::WindowAction {
-                    window: w.id,
-                    action: WindowAction::Activate,
-                });
-            }
+            // always: the list's focus flag can be older than the home key that took the focus
+            let _ = self.host.client.send(&Request::WindowAction {
+                window: w.id,
+                action: WindowAction::Activate,
+            });
             self.starting = None;
         }
     }
