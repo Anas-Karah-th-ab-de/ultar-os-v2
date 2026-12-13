@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 13.12.2026 · geprüft gegen `main` ca194da0 · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -53,7 +53,7 @@ Dazu gehören in `rootfs/etc/ultar/bus-policy.toml` die Regel `system.voiced`, `
 | Aufgabe | Wahl | Lizenz | Wie eingebunden |
 |---|---|---|---|
 | Spracherkennung | whisper.cpp 1.9.6 (`whisper-server`, CPU, SSE4.2) | MIT | eigener Prozess, nur bei Bedarf gestartet, nach 120 s Leerlauf beendet |
-| Modelle | `ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-medium.bin` (Whisper-Gewichte von OpenAI) | MIT | Dateien in `/data/ultar/voice/models`, kommen mit dem Offline-Update, nicht im Paket |
+| Modelle | `ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-medium.bin` (Whisper-Gewichte von OpenAI) | MIT | Dateien in `/data/ultar/models/voice` (Dienstdatei `--models`, seit 13.12.2026), kommen mit einem signierten Modellpaket (Netz oder USB-Stick, `architecture/adr-modellpakete.md`), nicht im Paket |
 | Sprachausgabe | eSpeak NG 1.52.0 | GPL-3.0-or-later | eigener Prozess (CLI), Text über stdin, WAV über stdout; nicht gelinkt |
 | Weckwort / Geheimwort | eigene Vorlagen-Erkennung (MFCC + DTW), in Rust | eigen | im Dienst |
 | Stimmabdruck | eigener Mittelwert/Streuung der MFCC, in Rust | eigen | im Dienst |
@@ -191,8 +191,10 @@ Folgerungen:
    der Prozess-Test läuft gegen ihn mit einer Fake-Karte. Mit einem echten Mikrofon ist es
    nicht gelaufen (Kernel: keine Aufnahme-Abtastrate getrennt von der Wiedergabe, siehe dort).
    Die Anfrage `audio.capture` ist eine Leihe von 60 s; voiced erneuert sie alle 20 s.
-4. **Modelle.** Die Whisper-Modelle sind nicht im Paket; sie kommen mit dem Offline-Update
-   nach `/data/ultar/voice/models`. Das Modell
+4. **Modelle.** Die Whisper-Modelle sind nicht im Paket; sie kommen mit einem signierten
+   Modellpaket der Ersteinrichtung (`ultar-modelpack`, `architecture/adr-modellpakete.md`) nach
+   `/data/ultar/models/voice` (nur der Installationsdienst schreibt dort; ohne `--models` gilt
+   weiter `/data/ultar/voice/models`). Das Modell
    `small` (466 MB, etwa 1 GB RAM) ist der Standard und für Arabisch die Untergrenze; `tiny`
    und `base` taugen dafür nicht. Auch die Zeit (etwa 16 s je Anfrage) ist offen.
 5. **Auslieferung.** `tools/vm/make-vmware.sh` baut `ultar-voiced` mit und legt
@@ -238,3 +240,4 @@ Alle Tests laufen ohne Mikrofon; am 05.12.2026 nicht neu ausgeführt.
   Zwischenspeicher macht jede Dateiprüfung teuer).
 - siehe OFFEN-PLAN 3.6 – Dauerläufer auf Start bei Bedarf umstellen.
 - siehe OFFEN-PLAN 5.6 – Sprachsteuerung.
+- siehe OFFEN-PLAN 5.14 – Modellpakete der Ersteinrichtung (whisper-Modelle).

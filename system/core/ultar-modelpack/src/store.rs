@@ -1,0 +1,342 @@
+//! The model store on the device: parts are staged with resume, each checked by its SHA-256
+//! before it counts; then every file is assembled part by part (each part removed as soon as
+//! it is in the file, so the pack never takes twice its space), checked as a whole, synced and
+//! renamed into place. A crash at any point leaves either the old state or a state the next
+//! run continues from.
+//!
+//! ```text
+//! <root>/.staging/<pack-id>/<part-sha>            checked part
+//! <root>/.staging/<pack-id>/<part-sha>.partial    part being received (resume point = its length)
+//! <root>/<folder>/.<name>.tmp                     file being assembled
+//! <root>/<folder>/<name>                          installed file (0644; llm/ for ultar-llm, voice/ for ultar-voiced)
+//! <root>/installed.toml                           the installed packs (id, version, files)
+//! ```
+
+use crate::manifest::{plain_name, Manifest};
+use crate::source::Source;
+use crate::Error;
+use sha2::{Digest, Sha256};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+/// Name of the record of installed packs.
+pub const RECORD: &str = "installed.toml";
+/// Read/write buffer.
+const BUF: usize = 1 << 20;
+
+/// One part still to receive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartRef {
+    /// Index of the file in the manifest.
+    pub file: usize,
+    /// Index of the part in the file.
+    pub part: usize,
+    /// Its SHA-256 (also its name in the source).
+    pub sha256: String,
+    /// Its length.
+    pub len: u64,
+    /// Bytes of it already received (resume from here).
+    pub have: u64,
+}
+
+/// Progress: bytes of the pack present so far, bytes in total.
+pub type Progress<'a> = &'a mut dyn FnMut(u64, u64);
+
+/// The model store below `root` (by default `/data/ultar/models`).
+#[derive(Debug, Clone)]
+pub struct Store {
+    root: PathBuf,
+}
+
+fn hash_file(path: &Path) -> Result<(u64, String), Error> {
+    let mut f = File::open(path)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; BUF];
+    let mut n = 0u64;
+    loop {
+        let r = f.read(&mut buf)?;
+        if r == 0 {
+            break;
+        }
+        h.update(&buf[..r]);
+        n += r as u64;
+    }
+    Ok((n, hex::encode(h.finalize())))
+}
+
+#[cfg(unix)]
+fn readable(path: &Path, dir: bool) -> Result<(), Error> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if dir { 0o755 } else { 0o644 };
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn readable(_path: &Path, _dir: bool) -> Result<(), Error> {
+    Ok(())
+}
+
+fn sync_dir(dir: &Path) {
+    if let Ok(d) = File::open(dir) {
+        let _ = d.sync_all();
+    }
+}
+
+impl Store {
+    /// The store below `root`.
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    fn staging(&self, m: &Manifest) -> PathBuf {
+        self.root.join(".staging").join(&m.id)
+    }
+
+    /// Where a file of the pack is installed.
+    pub fn target(&self, m: &Manifest, file: usize) -> PathBuf {
+        let f = &m.files[file];
+        self.root.join(f.role.folder()).join(&f.name)
+    }
+
+    fn tmp(&self, m: &Manifest, file: usize) -> PathBuf {
+        let f = &m.files[file];
+        self.root
+            .join(f.role.folder())
+            .join(format!(".{}.tmp", f.name))
+    }
+
+    /// Whether the record says this pack in this version is installed.
+    pub fn installed(&self, m: &Manifest) -> bool {
+        self.record()
+            .iter()
+            .any(|(id, v)| *id == m.id && *v == m.version)
+    }
+
+    /// The installed packs (id, version), from the record.
+    pub fn record(&self) -> Vec<(String, String)> {
+        let text = fs::read_to_string(self.root.join(RECORD)).unwrap_or_default();
+        let table: toml::Table = text.parse().unwrap_or_default();
+        table
+            .iter()
+            .filter_map(|(id, v)| {
+                let version = v.get("version")?.as_str()?.to_owned();
+                plain_name(id).then(|| (id.clone(), version))
+            })
+            .collect()
+    }
+
+    /// How many leading parts of file `i` are already in its assembly file (they need not be
+    /// received again; the whole-file check at the end covers them).
+    fn assembled_parts(&self, m: &Manifest, i: usize) -> usize {
+        let len = fs::metadata(self.tmp(m, i)).map(|x| x.len()).unwrap_or(0);
+        let f = &m.files[i];
+        let mut sum = 0;
+        for p in 0..f.parts.len() {
+            if sum == len {
+                return p;
+            }
+            sum += f.part_len(p, m.part_size);
+        }
+        if sum == len {
+            f.parts.len()
+        } else {
+            0
+        }
+    }
+
+    /// The parts still to receive (in order), each with what of it is already there.
+    pub fn missing(&self, m: &Manifest) -> Vec<PartRef> {
+        if self.installed(m) {
+            return Vec::new();
+        }
+        let dir = self.staging(m);
+        let mut out = Vec::new();
+        for (i, f) in m.files.iter().enumerate() {
+            if self.file_done(m, i) {
+                continue;
+            }
+            let skip = self.assembled_parts(m, i);
+            for (p, sha) in f.parts.iter().enumerate().skip(skip) {
+                if dir.join(sha).is_file() {
+                    continue;
+                }
+                let have = fs::metadata(dir.join(format!("{sha}.partial")))
+                    .map(|x| x.len())
+                    .unwrap_or(0);
+                let len = f.part_len(p, m.part_size);
+                out.push(PartRef {
+                    file: i,
+                    part: p,
+                    sha256: sha.clone(),
+                    len,
+                    have: have.min(len),
+                });
+            }
+        }
+        out
+    }
+
+    fn mark(&self, m: &Manifest, file: usize) -> PathBuf {
+        let f = &m.files[file];
+        self.root
+            .join(f.role.folder())
+            .join(format!(".{}.sha256", f.name))
+    }
+
+    /// A file counts as done when it is in place with its size and its mark names the pinned
+    /// hash (written only after the whole-file check and the rename), and no assembly is pending.
+    fn file_done(&self, m: &Manifest, i: usize) -> bool {
+        let f = &m.files[i];
+        fs::metadata(self.target(m, i)).is_ok_and(|x| x.len() == f.size)
+            && fs::read_to_string(self.mark(m, i)).is_ok_and(|t| t.trim() == f.sha256)
+            && !self.tmp(m, i).exists()
+    }
+
+    /// Bytes of the pack still to receive.
+    pub fn remaining(&self, m: &Manifest) -> u64 {
+        self.missing(m).iter().map(|p| p.len - p.have).sum()
+    }
+
+    /// Receives one part from `from` (which yields the bytes from `part.have` on), appends them
+    /// to its `.partial`, then checks the whole part; a part that does not hash right is deleted.
+    pub fn receive(
+        &self,
+        m: &Manifest,
+        part: &PartRef,
+        from: &mut dyn Read,
+        prog: Progress,
+    ) -> Result<(), Error> {
+        let dir = self.staging(m);
+        fs::create_dir_all(&dir)?;
+        let partial = dir.join(format!("{}.partial", part.sha256));
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&partial)?;
+        let mut have = f.metadata()?.len();
+        if have != part.have {
+            return Err(Error::SizeMismatch(format!("{} resume point", part.sha256)));
+        }
+        let total = m.total_size();
+        let base = total - self.remaining(m);
+        let mut buf = vec![0u8; BUF];
+        while have < part.len {
+            let want = ((part.len - have) as usize).min(BUF);
+            let r = from.read(&mut buf[..want])?;
+            if r == 0 {
+                break;
+            }
+            f.write_all(&buf[..r])?;
+            have += r as u64;
+            prog(base + (have - part.have), total);
+        }
+        f.sync_all()?;
+        drop(f);
+        if have != part.len {
+            return Err(Error::Missing(format!("{} ended early", part.sha256)));
+        }
+        let (n, sha) = hash_file(&partial)?;
+        if n != part.len || sha != part.sha256 {
+            let _ = fs::remove_file(&partial);
+            return Err(Error::HashMismatch(format!("part {}", part.sha256)));
+        }
+        fs::rename(&partial, dir.join(&part.sha256))?;
+        sync_dir(&dir);
+        Ok(())
+    }
+
+    /// Receives every missing part from `source`.
+    pub fn fetch(&self, m: &Manifest, source: &dyn Source, prog: Progress) -> Result<(), Error> {
+        for part in self.missing(m) {
+            let mut r = source.open(&part.sha256, part.have)?;
+            self.receive(m, &part, &mut r, prog)?;
+        }
+        Ok(())
+    }
+
+    /// Assembles every file from its checked parts, checks it whole, syncs and renames it into
+    /// place, and records the pack. Each part is removed once it is in the file.
+    pub fn assemble(&self, m: &Manifest) -> Result<(), Error> {
+        if !self.missing(m).is_empty() {
+            return Err(Error::Missing("parts not all received".into()));
+        }
+        let dir = self.staging(m);
+        for (i, f) in m.files.iter().enumerate() {
+            if self.file_done(m, i) {
+                continue;
+            }
+            let folder = self.root.join(f.role.folder());
+            fs::create_dir_all(&folder)?;
+            readable(&folder, true)?;
+            let tmp = self.tmp(m, i);
+            let skip = self.assembled_parts(m, i);
+            let mut out = OpenOptions::new().create(true).append(true).open(&tmp)?;
+            let mut buf = vec![0u8; BUF];
+            for sha in f.parts.iter().skip(skip) {
+                let p = dir.join(sha);
+                let mut src = File::open(&p)?;
+                loop {
+                    let r = src.read(&mut buf)?;
+                    if r == 0 {
+                        break;
+                    }
+                    out.write_all(&buf[..r])?;
+                }
+                out.sync_data()?;
+                fs::remove_file(&p)?;
+            }
+            out.sync_all()?;
+            drop(out);
+            let (n, sha) = hash_file(&tmp)?;
+            if n != f.size || sha != f.sha256 {
+                let _ = fs::remove_file(&tmp);
+                return Err(Error::HashMismatch(format!("file {}", f.name)));
+            }
+            readable(&tmp, false)?;
+            let _ = fs::remove_file(self.mark(m, i));
+            fs::rename(&tmp, self.target(m, i))?;
+            fs::write(self.mark(m, i), format!("{}\n", f.sha256))?;
+            sync_dir(&folder);
+        }
+        self.write_record(m)?;
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    fn write_record(&self, m: &Manifest) -> Result<(), Error> {
+        let path = self.root.join(RECORD);
+        let mut table: toml::Table = fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .unwrap_or_default();
+        let mut entry = toml::Table::new();
+        entry.insert("version".into(), m.version.clone().into());
+        entry.insert("tier".into(), m.tier.id().into());
+        let files: Vec<toml::Value> = (0..m.files.len())
+            .map(|i| {
+                let f = &m.files[i];
+                format!("{}/{}", f.role.folder(), f.name).into()
+            })
+            .collect();
+        entry.insert("files".into(), files.into());
+        table.insert(m.id.clone(), entry.into());
+        let tmp = self.root.join(format!(".{RECORD}.tmp"));
+        let mut f = File::create(&tmp)?;
+        f.write_all(toml::to_string(&table).unwrap_or_default().as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        readable(&tmp, false)?;
+        fs::rename(&tmp, &path)?;
+        sync_dir(&self.root);
+        Ok(())
+    }
+}
+
+/// Seeks a freshly opened file to `offset` (helper for sources).
+pub fn open_at(path: &Path, offset: u64) -> Result<File, Error> {
+    let mut f = File::open(path).map_err(|_| Error::Missing(path.display().to_string()))?;
+    f.seek(SeekFrom::Start(offset))?;
+    Ok(f)
+}
