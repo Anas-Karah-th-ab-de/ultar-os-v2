@@ -44,8 +44,10 @@ use crate::driver::Driver;
 /// Devices whose driver runs as a process (ADR `adr-treiber-benutzermodus`, SECURITY-AUDIT V-07):
 /// `(vendor, device)`. The kernel binds no driver to them; the driver process gets the device
 /// through `/dev/ultar/pci` (`svcdev/pci.rs`) and `ultar-init` restarts it when it ends. A device
-/// whose kernel driver is retired goes here; none is yet (13.12.2026).
-pub const USER_MODE: &[(u16, u16)] = &[];
+/// whose kernel driver is retired goes here. First: the Intel E610 (`gen_ixgbe` stays only for the
+/// kernel console without init), driven by `ultar-netztreiber --e610`, one process per port
+/// (measured on the Beelink G1, 13.12.2026: link, DHCP, 100 MB, restart after FLR).
+pub const USER_MODE: &[(u16, u16)] = &[(0x8086, 0x57ae), (0x8086, 0x57af), (0x8086, 0x57b0), (0x8086, 0x57b1), (0x8086, 0x57b2)];
 
 /// Path of the owner's switch on the boot partition: `vvvv:dddd` ids (hex, up to [`SWITCH_IDS`],
 /// separated by space, comma or line) whose kernel driver stays unused and whose device goes to its

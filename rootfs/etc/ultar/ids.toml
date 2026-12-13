@@ -105,6 +105,11 @@ zufallsquelle = 855
 # virtio-net through /dev/ultar/pci (right device_handle, device window 1af4:1041 / 1af4:1000); the
 # frames cross the handle's frame bridge to the kernel's network stack. No bus, no folder, no socket.
 netztreiber = 856
+# The two ports of an Intel E610 (Beelink GTi15 Ultra, 8086:57b0), each by its own process of the same
+# program (netztreiber-e610.toml, netztreiber-e610-b.toml): the kernel keeps no driver for the card
+# (drivers::USER_MODE), a broken frame breaks one port's process, not the kernel. Same rights as above.
+netztreiber_e610 = 857
+netztreiber_e610_b = 858
 nobody = 65534
 
 [groups]

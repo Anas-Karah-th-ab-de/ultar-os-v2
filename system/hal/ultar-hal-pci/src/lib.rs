@@ -76,22 +76,37 @@ pub fn find(vendor: u16, device: u16) -> Option<Address> {
     find_in(Path::new("/sys/bus/pci/devices"), vendor, device)
 }
 
+/// Every device `vendor:device` in `/sys/bus/pci/devices`, in address order (the ports of a card
+/// with several functions).
+pub fn find_all(vendor: u16, device: u16) -> Vec<Address> {
+    all_in(Path::new("/sys/bus/pci/devices"), vendor, device)
+}
+
 fn find_in(dir: &Path, vendor: u16, device: u16) -> Option<Address> {
+    all_in(dir, vendor, device).into_iter().next()
+}
+
+fn all_in(dir: &Path, vendor: u16, device: u16) -> Vec<Address> {
     let hex = |p: &Path| -> Option<u16> {
         let text = std::fs::read_to_string(p).ok()?;
         u16::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()
     };
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .ok()?
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .collect();
     names.sort();
-    names.into_iter().find_map(|name| {
-        let at = dir.join(&name);
-        (hex(&at.join("vendor"))? == vendor && hex(&at.join("device"))? == device)
-            .then(|| Address::parse(&name))
-            .flatten()
-    })
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let at = dir.join(&name);
+            (hex(&at.join("vendor"))? == vendor && hex(&at.join("device"))? == device)
+                .then(|| Address::parse(&name))
+                .flatten()
+        })
+        .collect()
 }
 
 /// One BAR as the kernel reports it.
@@ -482,6 +497,8 @@ mod tests {
         for (name, v, d) in [
             ("0000:00:04.0", "0x8086", "0x100e"),
             ("0000:00:03.0", "0x1af4", "0x1044"),
+            ("0000:ad:00.1", "0x8086", "0x57b0"),
+            ("0000:ad:00.0", "0x8086", "0x57b0"),
         ] {
             let at = dir.join(name);
             std::fs::create_dir_all(&at).unwrap();
@@ -497,6 +514,8 @@ mod tests {
             })
         );
         assert_eq!(find_in(&dir, 0x1af4, 0x1005), None);
+        let port = |func| Address { bus: 0xad, dev: 0, func };
+        assert_eq!(all_in(&dir, 0x8086, 0x57b0), vec![port(0), port(1)]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

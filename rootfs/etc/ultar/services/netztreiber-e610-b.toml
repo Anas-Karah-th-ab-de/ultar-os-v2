@@ -1,0 +1,22 @@
+# Intel E610 network card (the second port) driven by a process instead of by the kernel (ADR
+# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/pci-griff.md).
+# The kernel lists the E610 in drivers::USER_MODE: it binds no driver to it and hands each port over
+# through /dev/ultar/pci (register pages, DMA buffers in the card's own IOMMU domain, MSI-X). Two
+# services of the same program, one per port: each binds the first port nobody holds. When the
+# process ends the kernel resets the port (FLR, configuration written back) and init starts it again.
+#
+# Its own user (858), the one right device_handle, only E610 functions; no bus, no folder, no socket.
+# Without an E610 it ends with success and stays off.
+exec = "/usr/bin/ultar-netztreiber"
+args = ["--e610"]
+user = 858
+rights = ["device_handle"]
+geraete = ["8086:57b0", "8086:57b1"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "4"
+"cpu.weight" = "100"
