@@ -2,7 +2,7 @@
 
 /// Every key a service file may have (checked before parsing: the parts
 /// below are flattened, which `deny_unknown_fields` does not support).
-pub const KEYS: [&str; 32] = [
+pub const KEYS: [&str; 33] = [
     "name",
     "description",
     "exec",
