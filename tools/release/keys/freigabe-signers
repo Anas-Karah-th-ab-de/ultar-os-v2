@@ -1,0 +1,4 @@
+# Who may approve a release on the production path (tools/release/freigabe.sh, SECURITY-AUDIT R-22).
+# One line per person, OpenSSH allowed-signers format; at least two different people must approve each release:
+#   <name> namespaces="ultar-freigabe" ssh-ed25519 AAAA…        (or sk-ssh-ed25519@openssh.com for a hardware token)
+# The owner adds the lines; an empty list approves nothing.

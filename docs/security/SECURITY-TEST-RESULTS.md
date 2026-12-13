@@ -1,6 +1,6 @@
 # Sicherheitsaudit SA-1 – Testergebnisse
 
-Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Stand · Gilt: ja – Momentaufnahme des Audits SA-1, wird nicht fortgeschrieben
+Stand: 13.12.2026 · geprüft gegen `main` aa9ca905, Nachtrag SA-2 gegen Zweig `claude/project-thread-5tco68` · Art: Stand · Gilt: ja – Momentaufnahme des Audits SA-1 mit Nachtrag SA-2 (Abschnitt 6)
 
 Teil des Audits SA-1 (Index: `security/SECURITY-EXECUTIVE-SUMMARY.md`). Hier steht **nur, was tatsächlich gelaufen ist**,
 mit Commit, Umgebung, Kommando und Protokoll. Was nicht lief, steht unter „Nicht ausgeführt“ und zählt nirgends als bestanden.
@@ -67,3 +67,22 @@ untersucht – Zeit-/Lastabhängigkeit wahrscheinlich, **nicht belegt**.
 Erster Versuch scheiterte an fehlenden Werkzeugen im Container (`sbsign`, dann `virt-fw-vars`); nach `apt-get install sbsigntool
 efitools python3-virt-firmware` lief derselbe Befehl am 13.12.2026 12:41–12:47 UTC mit `SECUREBOOT: ALLES OK (52 checks)`. Belegt
 ist das Verhalten von OVMF und swtpm, **nicht** das der Beelink-Firmware oder eines Hardware-TPM (V-04).
+
+## 6. Nachtrag SA-2: Behebung (13.12.2026, Zweig `claude/project-thread-5tco68`)
+
+Lokal, QEMU/TCG, `CPU=max,+smep,+smap`, Kern aus `IMG=1 bash scripts/build-kern.sh` des jeweiligen Stands. Protokolle im
+Projektordner `sicherheitsaudit/belege/sa2/`.
+
+| ID | Test | Kommando | Ergebnis | Protokoll |
+|---|---|---|---|---|
+| T2-03 | ASLR im Benutzerraum | `qtest.py out/ultar-kern-esp.img sicherheit /bin/aslrtest /bin/hallo-glibc /bin/stapeltest …` (`aslrtest`: 8 Starts per fork + execve, static PIE) | **bestanden**: Programm, Stapel, mmap und Heap in allen 8 Starts verschieden (z. B. Programm `0x5559f8087010` / `0x562a25335010`, Stapel `0x7ffff516f9e4` / `0x7ffcc1cb89e4`); fork behält die Lage; dynamisches glibc-Programm läuft; `STAPELTEST: ALLES OK` | `aslrtest-qemu.log` |
+| T2-04 | KASLR | 6 Starts desselben Kerns, QEMU-Monitor `info registers` im Leerlauf | **bestanden**: RIP 1 GiB `0x149ccb82`, `0x28d22ee7`, `0x15d22ee7`, `0x10d22ee7`; 6 GiB `0x77922ee7`, `0x6df22ee7` (das große Fenster bleibt dort frei); `/proc/ultar/sicherheit`: `kaslr an (…)` | `kaslr-rip.txt` |
+| T3-01 | Kennungsfenster (V-06) | `qtest.py … "init /bin/rechtetest" /bin/kerntest /bin/rechtetest` | **bestanden**: 15 Fälle, u. a. `setuid(0)`, `setresgid(0)`, Gruppe 0, Signal an root, `chown` an root trotz Recht abgelehnt; Fenster wird nie weiter | `rechtetest.log` |
+| T3-02 | Launcher mit Fenster | `IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh` (ausgelieferte `launcher.toml` mit `id_window`) | **bestanden**: `LAUNCHER: ALLES OK` (Apps in Zellen, Angriffs-App abgewehrt) | `launcher-e2e.log` |
+| T2-05 | Kern-Tore wie `ci.sh` | Liste aus `tools/kern-test/ci.sh` mit `/bin/aslrtest` | **bestanden** bis auf `BUS SELFCHECK` (`/bin/busck` legt `ci.sh` selbst ins Abbild, im Einzelaufruf fehlt es) | `kern-tore.log` |
+| T2-06 | Regression | `panik-test.sh`, `iommu-fehler.sh`, `sysfuzz.sh`, `wine-kern.sh`, `startbild-signatur.sh`, `secureboot.sh` | **bestanden**: 25, IOMMU, SYSFUZZ, WINE-KERN, 21, 52 | `t-*.log` |
+| T6-02 | Host | `cargo test -p ultar-init` (mit neuer Prüfung `the_id_window_bounds_set_id_and_is_checked`) | **bestanden** (57 + Integrationstests) | – |
+| G-03 | Lizenzen | `python3 tools/ci/lieferkette.py` | **bestanden**: 826 fremde Crates, 0 nicht erlaubt → V-11 berichtigt | – |
+
+Nicht gelaufen: Gerät (Beelink) mit ASLR/KASLR und Kennungsfenster; Desktop-Gesamtabbild (`make-vmware.sh`); GitHub-CI auf
+dem Zweig (nur Entwicklung).

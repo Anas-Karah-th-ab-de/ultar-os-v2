@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-12 · checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
+Status: 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
 
 ## Purpose
 
@@ -108,6 +108,29 @@ medium. With the secret `ULTAR_OLD_UPDATE_KEY` it runs `key-ceremony.sh all` ins
 rotation). The root is an online key as before (in GitHub instead of on the release server); an offline root
 (SECURITY-AUDIT B-01) stays a later step. The release server's `update.secret` is no longer needed (2.21).
 
+### Production path (without GitHub)
+
+The owner's decision of 2026-12-13: GitHub is for development only, production does not stay there (SECURITY-AUDIT
+R-22). The same signing scripts run on an **offline signing computer**; what GitHub's protected environment did is
+done by `tools/release/freigabe.sh` and the signer wrapper `tools/release/freigabe-signer.sh`:
+
+1. `freigabe.sh tore` on the release commit, clean tree: documents, fmt, clippy, workspace tests, licences
+   (`lieferkette.py`), advisories, the kernel gates (`ci.sh`), start chain, Secure Boot/TPM, reproducibility of kernel,
+   loader and programs – verdict `FREIGABE-TORE: ALLES OK <commit>`.
+2. Build (`build-release.sh`, `pack-upload.sh`) and `freigabe.sh liste <dir> freigabe.txt`: commit and the SHA-256 of
+   every file that will be signed.
+3. Two different people approve: `freigabe.sh zeichnen freigabe.txt <key> <name>` (`ssh-keygen -Y sign`, namespace
+   `ultar-freigabe`, key on a hardware token possible); who may approve: `tools/release/keys/freigabe-signers`.
+4. On the signing computer without network: `ULTAR_SIGNER=tools/release/freigabe-signer.sh FREIGABE_LISTE=…
+   FREIGABE_DIR=… deliver.sh …`. Every `sign`/`sign-digest` first checks "no interface but `lo`, no route" and that the
+   files are exactly the approved ones with two valid approvals of different people, then hands the call to the real
+   signer (`secret-signer.sh` with the keys on the encrypted medium, or a token's signer).
+
+Limits: the two-person rule is enforced by the signing computer's software – whoever controls that computer and the
+key medium can bypass it; a key store with its own quorum (HSM, M of N) would enforce it in hardware. The roots
+(start chain, Secure Boot PK/KEK) stay offline and never come to this computer. Not run with real keys or a real
+release (only `test-freigabe.sh`).
+
 ## Behaviour and limits
 
 * **Run:** Actions → "Delivery" → "Run workflow" on `main` (kind, apps or runtime, edition, channel, notes ar/en/de).
@@ -162,6 +185,10 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   checked 2026-12-12 with `nginx -t` on a copy (**Linux**).
 * In CI (`ci.yml`, job `sign-chain-staging`): the `deliver.sh tools` build, `CHAIN=delivery` and `test-deliver.sh`
   – first run with this branch's pull request.
+
+* `tools/release/test-freigabe.sh` (**Linux**, 2026-12-13, `FREIGABE-TEST: ALLES OK`, 9 checks): one approval, a
+  key not listed under an approver's name, a changed or added file after approval and a network are refused; two
+  people approve → the real signer gets the call unchanged.
 
 Not run: the workflow itself, real GitHub secrets, AWS, a real release repo, the portal on the VPS, a device
 taking a delivery through it, the OVMF boot of a start image signed this way (CI kernel job).

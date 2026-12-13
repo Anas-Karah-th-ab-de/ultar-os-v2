@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Production path without GitHub (SECURITY-AUDIT R-22, docs/integration/delivery.md "Production path"): a release is
+# signed only on an offline signing computer, only for exactly the files two different people approved, and only
+# after every gate passed on that commit.
+#
+#   freigabe.sh tore                          every gate of the commit, locally (verdict line FREIGABE-TORE: ALLES OK)
+#   freigabe.sh liste <dir> <freigabe.txt>    the approval list: commit, then "sha256  path" of every file below <dir>
+#   freigabe.sh zeichnen <freigabe.txt> <ssh-key> <name>
+#                                             one person's approval: <freigabe.txt>.<name>.sig (ssh-keygen -Y sign,
+#                                             namespace ultar-freigabe; the key may live on a hardware token, -sk)
+#   freigabe.sh pruefen <freigabe.txt> <dir>  exit 0 only if <dir> holds exactly the listed files with the listed
+#                                             digests and at least two approvals of different people in
+#                                             FREIGABE_SIGNERS verify
+#   freigabe.sh offline                       exit 0 only without a network: no interface but lo up, no route
+#
+# FREIGABE_SIGNERS (default tools/release/keys/freigabe-signers): who may approve, OpenSSH allowed-signers format
+# ("<name> namespaces=\"ultar-freigabe\" <key>"); the owner keeps it, each line one person.
+# tools/release/freigabe-signer.sh wraps the signer program of deliver.sh / publish-*.sh with `pruefen` and `offline`.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
+SIGNERS="${FREIGABE_SIGNERS:-$ROOT/tools/release/keys/freigabe-signers}"
+NS=ultar-freigabe
+MIN=2
+
+fail() { echo "FREIGABE: $*" >&2; exit 1; }
+
+liste() {
+  local dir=$1 out=$2
+  [ -d "$dir" ] || fail "kein Ordner: $dir"
+  {
+    echo "ultar-freigabe 1"
+    echo "commit $(git -C "$ROOT" rev-parse HEAD)"
+    (cd "$dir" && find . -type f ! -name '*.sig' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum)
+  } > "$out"
+  echo "FREIGABE: $(($(wc -l < "$out") - 2)) Dateien in $out – jetzt zwei Personen: freigabe.sh zeichnen $out <schlüssel> <name>"
+}
+
+zeichnen() {
+  local list=$1 key=$2 name=$3
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Name nur aus Buchstaben, Ziffern, . _ -"
+  ssh-keygen -q -Y sign -n "$NS" -f "$key" "$list" >/dev/null
+  mv "$list.sig" "$list.$name.sig"
+  echo "FREIGABE: $list.$name.sig"
+}
+
+pruefen() {
+  local list=$1 dir=$2
+  [ -s "$SIGNERS" ] || fail "keine Freigabe-Berechtigten ($SIGNERS)"
+  [ "$(head -1 "$list")" = "ultar-freigabe 1" ] || fail "keine Freigabeliste: $list"
+  # the files: exactly those listed, with their digests (nothing added, nothing changed)
+  local want have
+  want=$(tail -n +3 "$list")
+  have=$(cd "$dir" && find . -type f ! -name '*.sig' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum)
+  [ "$want" = "$have" ] || fail "Dateien in $dir passen nicht zur Freigabe $list"
+  # the approvals: one per person, each verified against the allowed signers under its own name
+  local ok=0 seen=" " sig name
+  for sig in "$list".*.sig; do
+    [ -e "$sig" ] || continue
+    name=${sig#"$list".}; name=${name%.sig}
+    case "$seen" in *" $name "*) continue ;; esac
+    if ssh-keygen -Y verify -f "$SIGNERS" -I "$name" -n "$NS" -s "$sig" < "$list" >/dev/null 2>&1; then
+      ok=$((ok + 1)); seen="$seen$name "
+    else
+      echo "FREIGABE: Unterschrift $sig gilt nicht" >&2
+    fi
+  done
+  [ "$ok" -ge "$MIN" ] || fail "$ok gültige Freigabe(n), verlangt $MIN verschiedene Personen"
+  echo "FREIGABE: $ok Personen ($seen) – $(($(wc -l < "$list") - 2)) Dateien unverändert"
+}
+
+offline() {
+  local up
+  up=$(ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | grep -v '^lo$' || true)
+  [ -z "$up" ] || fail "Netz ist an ($up): Signieren nur ohne Netz"
+  [ -z "$(ip route show 2>/dev/null)" ] || fail "es gibt Routen: Signieren nur ohne Netz"
+  echo "FREIGABE: ohne Netz"
+}
+
+# Every gate a release commit must pass (docs/security/SECURITY-CI-REQUIREMENTS.md), run here instead of in GitHub.
+tore() {
+  local fail=0
+  cd "$ROOT"
+  run() { local name=$1; shift; if "$@" >"/tmp/freigabe-$name.log" 2>&1; then echo "ok    $name"; else echo "FAIL  $name (/tmp/freigabe-$name.log)"; fail=1; fi; }
+  [ -z "$(git status --porcelain)" ] || fail "Arbeitsbaum nicht sauber"
+  run doku python3 tools/doku-check.py
+  run fmt cargo fmt --all --check
+  run clippy cargo clippy --locked --workspace --all-targets -- -D warnings
+  run tests cargo test --locked --workspace
+  run lizenzen python3 tools/ci/lieferkette.py
+  run advisories cargo deny --locked check advisories bans sources
+  run kern bash tools/kern-test/ci.sh
+  run startbild bash tools/kern-test/startbild-signatur.sh
+  run secureboot bash tools/kern-test/secureboot.sh
+  run reproduzierbar bash tools/ci/reproduzierbar.sh kern lader programme
+  [ "$fail" = 0 ] || { echo "FREIGABE-TORE: FEHLER"; exit 1; }
+  echo "FREIGABE-TORE: ALLES OK ($(git rev-parse HEAD))"
+}
+
+case "${1:-}" in
+  tore) tore ;;
+  liste) [ $# = 3 ] || fail "liste <dir> <freigabe.txt>"; liste "$2" "$3" ;;
+  zeichnen) [ $# = 4 ] || fail "zeichnen <freigabe.txt> <ssh-key> <name>"; zeichnen "$2" "$3" "$4" ;;
+  pruefen) [ $# = 3 ] || fail "pruefen <freigabe.txt> <dir>"; pruefen "$2" "$3" ;;
+  offline) offline ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
+esac

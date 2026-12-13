@@ -204,6 +204,9 @@ jobs:
       - name: Store delivery (four store releases, device check, refusals)
         run: ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/test-deliver.sh
 
+      - name: Production path approvals (two people, unchanged files, no network; SECURITY-AUDIT R-22)
+        run: bash tools/release/test-freigabe.sh
+
       - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
         run: bash tools/release/component-e2e.sh
 
