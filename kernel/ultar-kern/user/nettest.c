@@ -547,6 +547,12 @@ int main(int argc, char **argv) {
     field(ipv4, "active", active, sizeof active);
     CHECK(bound && !strncmp(addr, "10.0.2.", 7) && !strcmp(gw, "10.0.2.2") && dns[0] && atoi(lease) > 0,
           "%s: DHCP lease %s router %s dns %s for %s s", ifn, addr, gw, dns, lease);
+    /* the kernel shows the lease a moment before it moves the default route (dhcp.rs: `settle_active`
+     * follows the state change; another core reads in between) */
+    for (int i = 0; i < 20 && strcmp(active, "1"); i++) {
+        usleep(100000);
+        if (active_of(ifn)) strcpy(active, "1");
+    }
     CHECK(!strcmp(active, "1"), "%s carries the default route", ifn);
 
     // 3. DNS through the leased server

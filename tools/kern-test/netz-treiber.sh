@@ -19,8 +19,9 @@ cd "$(dirname "$0")/../.."
 IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${NETZ_TREIBER_LOG:-out/netz-treiber.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/netz-treiber.XXXXXX")
-PORT=$((20000 + RANDOM % 20000))
-python3 - "$PORT" > "$SCRATCH/listener.log" 2>&1 <<'PY' &
+# the host side of the TCP check: answers every line with "OK <line>"; a port another program holds
+# (the range overlaps the host's ephemeral ports) ends the listener at once – take the next one
+cat > "$SCRATCH/listener.py" <<'PY'
 import socket, sys, threading
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(8)
@@ -32,7 +33,16 @@ def serve(c):
 while True:
     c, _ = s.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
 PY
-LISTENER=$!
+LISTENER=
+for _ in 1 2 3 4 5; do
+  PORT=$((20000 + RANDOM % 12000))
+  python3 "$SCRATCH/listener.py" "$PORT" > "$SCRATCH/listener.log" 2>&1 &
+  LISTENER=$!
+  sleep 0.5
+  kill -0 "$LISTENER" 2>/dev/null && break
+  LISTENER=
+done
+[ -n "$LISTENER" ] || { echo "FAIL  netz-treiber: no free port for the host listener"; exit 1; }
 trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 # the driver as a static program (the test image has no C library)
 RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-netztreiber \
@@ -69,4 +79,5 @@ for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldunge
 done
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  netz-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" | sed 's/^/      /'
+if [ "$fail" != 0 ]; then echo "      listener: $(tr '\n' ' ' < "$SCRATCH/listener.log" | tail -c 300)"; fi
 if [ "$fail" = 0 ]; then echo "NETZ-TREIBER: ALLES OK"; else echo "NETZ-TREIBER: FEHLER (log: $LOG)"; exit 1; fi
