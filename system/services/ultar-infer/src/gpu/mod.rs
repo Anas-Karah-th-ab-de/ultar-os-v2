@@ -6,5 +6,6 @@ pub mod cli;
 pub mod model;
 pub mod run;
 pub mod spec;
+pub mod stream;
 
 pub use model::{GpuModel, Key, Opts, Out, MAXN};

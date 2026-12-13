@@ -49,7 +49,7 @@ ultar-llm info                         # Gerät, wirksame Einstellungen, gewähl
 ultar-llm status | models | unload | load [MODELL]
 ultar-llm ask "Wie spät ist es in Damaskus?" [--json] [--stats]
 ultar-llm chat                         # Gespräch im Terminal
-ultar-llm bench [--tokens 64]          # Tempo je Thread-Zahl messen, Empfehlung für llm.toml
+ultar-llm bench [--tokens 64]          # Tempo messen: infer (Grafik, MTP) oder je Thread-Zahl, Empfehlung für llm.toml
 ultar-llm serve --model mock:          # Test-Engine ohne Modell (Schnittstellen-Tests, CI)
 ```
 
@@ -59,6 +59,29 @@ ultar-llm serve --model mock:          # Test-Engine ohne Modell (Schnittstellen
 - Auf einem normalen Ubuntu-PC: `scripts/package-ultar-llm.sh` baut `ultar-llm_<ver>_amd64.deb`
   (mit systemd-Dienst `ultar-llm.service` bzw. Nutzer-Dienst). Modelle nach `/var/lib/ultar/models`.
 - Grafikkarte: Features `gpu-vulkan` / `gpu-cuda` (dann nicht mehr vollständig statisch). Standard ist CPU.
+
+## Rechenkern `infer` (eigener Rechenweg auf der Grafik, seit 13.12.2026)
+Der Bau mit Grafikeinheit (`gpu-vulkan`, `scripts/build-ultar-llm-gpu.sh`) enthält zusätzlich den eigenen
+Rechenweg `ultar-infer` (Feature `infer`; Fachdokument `docs/integration/ultar-infer.md`, Abschnitt „Im Dienst“).
+Er rechnet Qwen3.5/3.6-MoE-Modelle (`qwen35moe`, z. B. Qwen3.6-35B-A3B) mit eigenen Vulkan-Kernen und
+**MTP-Spekulation** – die Ausgabe bleibt Token für Token gleich dem Verfahren ohne Entwurf.
+- **Wahl:** `engine` in `llm.toml`: `"auto"` (Standard: `infer`, wenn das Modell passt, sonst llama.cpp; scheitert
+  das Laden, weiter mit llama.cpp und einer Zeile im Protokoll), `"llama"`, `"infer"` (ohne Rückfall).
+  `draft` = höchste Zahl der Entwürfe je Runde (Standard 4, 0 = ohne MTP, höchstens 7; je Runde angepasst).
+- **Temperatur 0** (der Helfer): greedy mit Entwurf. Die JSON-Grammatik (`response_format`) prüft jedes Token;
+  ein abgelehntes ersetzt das beste zugelassene aus den Logits derselben Prüfspalte – wie greedy mit Grammatik
+  ohne Entwurf. Die Wiederholungsstrafe gilt bei Temperatur 0 hier nicht (reines Argmax des Modells).
+- **Temperatur > 0:** ohne Entwurf, gleiche Kette wie bei llama.cpp (Strafe über 64 Token, Top-k, Top-p, Min-p).
+- **Zwischenspeicher:** die Zustände des Modells (DeltaNet) laufen nur vorwärts. Wiederverwendet wird der Stand
+  nach der letzten Antwort, wenn der neue Prompt mit allem Eingespeisten beginnt, sonst ein Sicherungspunkt vor
+  der letzten Nachricht (der System-Prompt des Helfers wird einmal gerechnet).
+- **Nicht im Rechenkern `infer`:** Bilder und andere Grammatiken als JSON (Fehlermeldung mit Hinweis auf
+  `engine = "llama"`). Einlesen langer Prompts ist langsamer als bei llama.cpp (Linux 05.12.: 51 statt 221 Tok/s).
+- **Teilvokabular für Entwürfe:** liegt `<modell>.gguf.mtp-vocab` (u32-IDs, `ultar-infer vocab`) neben dem Modell,
+  rechnet der Entwurfskopf nur diese Zeilen (schnellere Entwürfe; für Arabisch ungeeignet, siehe Fachdokument).
+- **Messen:** `ultar-llm bench [--tokens 128] [--engine infer|llama]` misst den Rechenkern, den der Dienst nehmen
+  würde: freier Text, eine JSON-Antwort wie beim Helfer und eine zweite mit demselben System-Prompt (Token/s,
+  wiederverwendete Token, angenommene Entwürfe).
 
 ## Bauen
 ```
