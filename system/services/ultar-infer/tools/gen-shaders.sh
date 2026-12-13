@@ -33,4 +33,13 @@ for t in q8_0 q4_k q5_k q6_k q6_kx; do
   { hdr $t moe_gate_up; echo "#include \"dot_$t.glsl\""; echo '#include "moe_gate_up.glsl"'; } > moe_gate_up_$t.comp
   { hdr $t moe_down; echo "#include \"dot_$t.glsl\""; echo '#include "moe_down.glsl"'; } > moe_down_$t.comp
 done
+# 5.1g (c): MoE mit f32-x in Einheiten-Bauart (16 Byte je Lane, R Zeilen je Subgruppe, x einmal je Einheit)
+for t in q4_k q5_k; do
+  for p in gate_up down; do
+    { printf '#version 460\n// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format %s, Teil moef_%s.\n' $t $p
+      echo '#include "common.glsl"'; echo 'layout(local_size_x_id = 0) in;'
+      echo 'layout(constant_id = 2) const uint R = 4;'
+      echo "#include \"dotf_$t.glsl\""; echo "#include \"moef_$p.glsl\""; } > moef_${p}_$t.comp
+  done
+done
 ls

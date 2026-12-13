@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -162,6 +162,12 @@ posix_spawn returns while the child sleeps, failed execve → `ENOENT`, vfork sh
 parent; shutdown RD/RDWR/WR and peer close wake readers (0) and writers (`EPIPE`); poll/epoll readiness; accept ends
 at shutdown (`EINVAL`); signalfd read by a second thread, poll in the main thread. `ultar-sys`: message parsing and
 socket open. `ultar-init` process test: waits for the launcher's move into its group (posix_spawn returns earlier).
+
+`weckziel netz` (WECKZIEL-NETZ): until 2026-12-13 one run in about 40 failed – one UDP reader heard nothing at all.
+Its socket had drawn 47800 or 47801 as its free local port; while the device group (`verbund`) is off, the kernel
+drops every segment and datagram from or to those ports. `socket::give_port` skips them now (`verbund::reserviert`);
+afterwards 200 of 200 runs `ALLES OK` (G1, KVM, SMP 8). The hang of thread 0 at the computing writer that the GitHub
+runners show (commit 694dd74c2) is a different finding.
 
 ### Device tree check on bigger machines
 

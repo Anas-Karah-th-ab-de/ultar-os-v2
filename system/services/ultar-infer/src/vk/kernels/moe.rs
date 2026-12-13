@@ -3,6 +3,28 @@
 use super::*;
 
 impl Kernels {
+    /// Zeilen je Subgruppe der f32-MoE-Kerne in Einheiten-Bauart (`moef_*`, Q4_K/Q5_K) oder `None` fuer die
+    /// alten Kerne. `ULTAR_MOEF=0` schaltet zurueck; `ULTAR_MOEF_RG` (gate+up, Standard 1) und `ULTAR_MOEF_RD`
+    /// (down, Standard 2) setzen R (1..8). Gemessen 13.12. auf .17 (Profil N=1 / Pruefblock N=4, ms):
+    /// gate+up R=1 6,7 / 22,4, R=2 7,3 / 23,5, R=4 7,8 / 24,7; down R=2 4,6 / 13,7, R=4 5,1 / 14,4, R=8 7,2 / 12,4;
+    /// alte Kerne 7,3 / 26,2 und 5,4 / 17,2.
+    fn moef_rows_for(ty: GgmlType, down: bool) -> Option<u32> {
+        if !matches!(ty, GgmlType::Q4K | GgmlType::Q5K)
+            || std::env::var("ULTAR_MOEF").is_ok_and(|v| v == "0")
+        {
+            return None;
+        }
+        let (var, def) = if down {
+            ("ULTAR_MOEF_RD", 2)
+        } else {
+            ("ULTAR_MOEF_RG", 1)
+        };
+        Some(env_u32(var).unwrap_or(def).clamp(1, 8))
+    }
+
+    fn moef_rows(ty: GgmlType) -> Option<u32> {
+        Self::moef_rows_for(ty, true)
+    }
     /// Zeilen je Subgruppe (gemessen: Q8_0 profitiert bis N=4 von R=2, K-Quants nur bei N=1;
     /// bei vielen Spalten R=1 wegen Registern). `ULTAR_R` setzt den Wert fuer die guenstigen Faelle.
     pub fn rows_for(&self, ty: GgmlType, ncols: u32) -> u32 {
@@ -32,14 +54,25 @@ impl Kernels {
             return verr("gate/up unterschiedlich");
         }
         check_k(gate.ty, gate.ne[0])?;
-        let k = self.get(
-            Self::name_k("moe_gate_up", gate.ty, gate.ne[0])?,
-            self.sg * self.nsg,
-            self.sg,
-            &[1, 2],
-            72,
-        )?;
+        let rf = Self::moef_rows_for(gate.ty, false);
+        let k = match rf {
+            Some(r) => self.get(
+                Self::name("moef_gate_up", gate.ty)?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, r],
+                72,
+            )?,
+            None => self.get(
+                Self::name_k("moe_gate_up", gate.ty, gate.ne[0])?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, 2],
+                72,
+            )?,
+        };
         let m = gate.ne[1];
+        let rows_per_group = self.nsg as u64 * rf.unwrap_or(1) as u64;
         let p = Push::new()
             .u64(gate.addr)
             .u64(up.addr)
@@ -52,8 +85,13 @@ impl Kernels {
             .u32(gate.row_bytes as u32)
             .u32(n_used)
             .u32(x_stride);
-        rec.dispatch(&k, [m.div_ceil(self.nsg as u64) as u32, n_used, ncols], &p);
+        rec.dispatch(&k, [m.div_ceil(rows_per_group) as u32, n_used, ncols], &p);
         Ok(())
+    }
+
+    /// Gibt es fuer dieses Format die f32-MoE-Kerne in Einheiten-Bauart (und sind sie eingeschaltet)?
+    pub fn moef_on(ty: GgmlType) -> bool {
+        Self::moef_rows(ty).is_some()
     }
 
     /// MoE down mit gewichteter Summe: y[c] (+)= Σ_s wts[c][s] · down_{ids[c][s]} · h[c][s]
@@ -71,15 +109,48 @@ impl Kernels {
         ncols: u32,
         accumulate: bool,
     ) -> VkResult<()> {
+        self.moe_down_ex(
+            rec, down, h, ids, wts, n_used, y, y_stride, ncols, accumulate, None,
+        )
+    }
+
+    /// Wie `moe_down`, zusaetzlich + sw[c] · sy[c][row] (down des geteilten Experten, Abstand M je Spalte)
+    /// im selben Kern – nur mit den Kernen `moef_*` (`moef_on`), sonst Fehler.
+    #[allow(clippy::too_many_arguments)]
+    pub fn moe_down_ex(
+        &self,
+        rec: &mut Recorder,
+        down: &WRef,
+        h: u64,
+        ids: u64,
+        wts: u64,
+        n_used: u32,
+        y: u64,
+        y_stride: u32,
+        ncols: u32,
+        accumulate: bool,
+        shared: Option<(u64, u64)>,
+    ) -> VkResult<()> {
         check_k(down.ty, down.ne[0])?;
-        let k = self.get(
-            Self::name_k("moe_down", down.ty, down.ne[0])?,
-            self.sg * self.nsg,
-            self.sg,
-            &[1, 1],
-            72,
-        )?;
+        let rf = Self::moef_rows_for(down.ty, true);
+        let k = match rf {
+            Some(r) => self.get(
+                Self::name("moef_down", down.ty)?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, r],
+                88,
+            )?,
+            None => self.get(
+                Self::name_k("moe_down", down.ty, down.ne[0])?,
+                self.sg * self.nsg,
+                self.sg,
+                &[1, 1],
+                72,
+            )?,
+        };
         let m = down.ne[1];
+        let rows_per_group = self.nsg as u64 * rf.unwrap_or(1) as u64;
         let p = Push::new()
             .u64(down.addr)
             .u64(h)
@@ -92,8 +163,18 @@ impl Kernels {
             .u32(down.row_bytes as u32)
             .u32(n_used)
             .u32(y_stride)
-            .u32(accumulate as u32);
-        rec.dispatch(&k, [m.div_ceil(self.nsg as u64) as u32, 1, ncols], &p);
+            .u32(accumulate as u32 | (shared.is_some() as u32) << 1);
+        let p = match (rf, shared) {
+            (Some(_), sh) => {
+                let (sy, sw) = sh.unwrap_or((0, 0));
+                p.u64(sy).u64(sw)
+            }
+            (None, None) => p,
+            (None, Some(_)) => {
+                return verr("moe_down_ex: geteilter Experte nur mit den Kernen moef_*")
+            }
+        };
+        rec.dispatch(&k, [m.div_ceil(rows_per_group) as u32, 1, ncols], &p);
         Ok(())
     }
 

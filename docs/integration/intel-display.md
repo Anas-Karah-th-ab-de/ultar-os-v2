@@ -1,6 +1,6 @@
 # Intel display driver (Ultar kernel)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (Beelink bare metal, 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
+Status: 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
 
 ## Purpose
 
@@ -35,8 +35,13 @@ format). Nothing on the screen changes. DC5/DC6 are turned off (no DMC handling)
 (`BootFacts::skipped`) instead of failing the others. The firmware plane must be linear, unrotated, uncompressed RGB
 (else it is left alone and reported). GGTT: table size from `GGC`; kernel buffers go into a window of the aperture
 range above the firmware buffer (or the upper half of the GGTT when the aperture is small; all window arithmetic in
-`u64` with checked rounding, a 4 GiB aperture is not truncated); entries copy the firmware entry's attribute bits
-(display 14 without firmware entry: PAT index 2 = uncached). **Scratch page:** one zeroed page; every entry of the
+`u64` with checked rounding, a 4 GiB aperture is not truncated); entries copy the firmware entry's attribute bits –
+on display 14 only its PAT index (bits 53:52): the firmware's surface lies in stolen memory, and its further bits
+made the display read our system-memory buffers wrongly (patterns A and B gave the same pipe CRC, device 13.12.);
+without firmware entry PAT index 2 = uncached.
+The flip-back check compares the firmware surface's CRC before and after the flips; while it runs the console
+writes to the serial line and the log only (`console::bild_halten`), since a line another core prints meanwhile
+changes the picture (device 13.12.: `[dl3] mirror …` in the window, CRC 6fa756fe → 88d7da57). **Scratch page:** one zeroed page; every entry of the
 window points at it at takeover and again when a buffer is released (as i915: the display prefetches past a
 surface, older parts ignore the valid bit) – no entry is 0 or a stale address.
 

@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-13 · modem line ignores released calls until the modem drops them: branch `fix/hw9-befunde` on `main` d31cb1b54 (TELEFON on the Ultar kernel 60/60, before 39/40) · before: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -247,3 +247,8 @@ the driver.
 - 2026-12-04: the call band is `ultar-sysdialog`'s, not the app's (security rule S-7).
 - 2026-12-10: phone settings dialog, ringtone in the call service, blocked numbers can be set free (OFFEN-PLAN 11.11).
 - 2026-12-10: vibration when ringing (power service, App-Welle 4).
+- 2026-12-13: hanging up a mobile call no longer brings it back. `ModemLine::release` forgot the modem index at once;
+  a `modem.state` the modem had sent before it handled the release still listed the call, which then looked like a
+  new incoming call: it rang shortly and went into the history a second time as missed (`telefontest`: "App zeigt 2
+  Eintraege", 1 of 40 runs on the Ultar kernel). Released indices are now ignored until a state no longer lists
+  them; `telefontest` names which half of the history check failed. TELEFON 60/60 under KVM on G1.

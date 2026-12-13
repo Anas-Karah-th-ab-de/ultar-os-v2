@@ -114,7 +114,7 @@ pub fn text_of(body: &[u8]) -> Result<String, EngineError> {
 
 impl Transcriber for WhisperServer {
     fn installed(&self, model: &str) -> bool {
-        self.bin.is_file() && self.models.resolve(model).is_some()
+        self.bin.is_file() && self.models.resolve_ggml(model).is_some()
     }
 
     fn transcribe(
@@ -129,7 +129,7 @@ impl Transcriber for WhisperServer {
         }
         let model = self
             .models
-            .resolve(model)
+            .resolve_ggml(model)
             .ok_or(EngineError::Missing("model"))?;
         let mut slot = self
             .running

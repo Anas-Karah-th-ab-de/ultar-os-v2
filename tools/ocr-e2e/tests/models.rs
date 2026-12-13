@@ -70,7 +70,7 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
     };
     let t0 = Instant::now();
     let mut engine = Engine::load(std::path::Path::new(&dir)).unwrap();
-    eprintln!("load: {:?}", t0.elapsed());
+    eprintln!("load: {:?} (NPU: {})", t0.elapsed(), engine.on_npu());
     let wanted = [
         "Ultar OS 2.0 runs on your own hardware",
         "Rechnung Nr. 4711 vom 02.12.2026",
@@ -97,11 +97,13 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
         let read: Vec<&str> = lines.iter().map(|l| l.text.trim()).collect();
         assert_eq!(read.len(), wanted.len(), "{theme:?}: every line is found");
         // at most one character wrong in a line; in the mixed Arabic line with a number (a known
-        // weakness of the small model: "2.0" becomes one Arabic digit) at most four
+        // weakness of the small model: "2.0" becomes one Arabic digit) at most four – five on the
+        // NPU, which computes in 16-bit floats and drops the space before that digit (13.12.)
         let mut wrong = 0;
+        let weak = if engine.on_npu() { 5 } else { 4 };
         for (i, (got, want)) in read.iter().zip(wanted).enumerate() {
             let d = distance(got, want);
-            let allowed = if i == 3 { 4 } else { 1 };
+            let allowed = if i == 3 { weak } else { 1 };
             assert!(
                 d <= allowed,
                 "{theme:?}: {got:?} is not {want:?} ({d} wrong)"

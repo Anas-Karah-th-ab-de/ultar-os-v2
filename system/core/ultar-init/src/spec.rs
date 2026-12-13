@@ -50,9 +50,9 @@ pub const RIGHT_NAMES: [&str; 18] = [
     "device_nodes",
     "device_handle",
 ];
-/// The services that may keep the internal right `compute` (the GPU's compute node): fixed here,
-/// at the factory – a service file of any other name that asks for it is refused.
-pub const COMPUTE_SERVICES: [&str; 1] = ["llm"];
+/// The services that may keep the internal right `compute` (the GPU's and the NPU's nodes: model,
+/// speech, text recognition): fixed here, at the factory – any other name asking for it is refused.
+pub const COMPUTE_SERVICES: [&str; 3] = ["llm", "voiced", "ocrd"];
 /// The services that may keep the internal right `device_nodes` (group and mode of device nodes
 /// below `/dev`): fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
@@ -394,7 +394,7 @@ fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     let named = !name.is_empty() && name.len() <= 48 && name.chars().all(plain);
     let confine = &file.confine;
-    // `compute` opens the GPU's compute node and nothing else: switching such a service decides
+    // `compute` opens the GPU's and the NPU's compute nodes and nothing else: switching such a service decides
     // where a model is computed, not what the system is protected by
     let rightless = confine.rights.iter().all(|r| r == "compute");
     let harmless = file.life.manual && rightless && confine.user.is_some();

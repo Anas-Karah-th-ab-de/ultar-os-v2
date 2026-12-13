@@ -25,20 +25,46 @@ pub fn syn_options(shift: Option<u8>) -> ([u8; 8], usize) {
 /// The shift in the window scale option among the options of a SYN (`opts`: the bytes after the
 /// 20-byte header). `None`: there is none, or the options are malformed - then nothing is scaled.
 pub fn scale_option(opts: &[u8]) -> Option<u8> {
+    find_option(opts, 3, 3).map(|v| v[0].min(MAX_SHIFT))
+}
+
+/// Smallest segment size a peer may ask for that is still taken (RFC 9293 §3.7.1: IPv4 needs 68
+/// bytes of MTU; RFC 6691 discusses 536 as the default). Smaller values in an option are raised.
+pub const MIN_MSS: u32 = 88;
+/// Segment size when the peer's SYN carries no MSS option (RFC 9293 §3.7.1).
+pub const DEFAULT_MSS: u32 = 536;
+
+/// The maximum segment size the peer announced in its SYN (option kind 2, length 4), `None` when
+/// there is none or the options are malformed.
+pub fn mss_option(opts: &[u8]) -> Option<u16> {
+    find_option(opts, 2, 4).map(|v| u16::from_be_bytes([v[0], v[1]]))
+}
+
+/// How large our segments to this peer may be: its MSS option, at most our own [`MSS`], at least
+/// [`MIN_MSS`]; without the option [`DEFAULT_MSS`]. A router on a path with a smaller MTU (PPPoE,
+/// tunnels, mobile networks) lowers the option in the SYN-ACK ("MSS clamping"); segments larger
+/// than that are dropped on the way, so a request over one segment never arrived (HW-10 T1: the
+/// 1.5-KiB TLS ClientHello of a Tor link over WLAN).
+pub fn send_mss(opts: &[u8]) -> u32 {
+    mss_option(opts).map_or(DEFAULT_MSS, |m| u32::from(m).clamp(MIN_MSS, MSS))
+}
+
+/// The value bytes of option `kind` with total length `len` (`None`: missing or malformed list).
+fn find_option(opts: &[u8], kind: u8, len: usize) -> Option<&[u8]> {
     let mut i = 0;
-    while let Some(&kind) = opts.get(i) {
-        match kind {
+    while let Some(&k) = opts.get(i) {
+        match k {
             0 => return None,
             1 => i += 1,
             _ => {
-                let len = *opts.get(i + 1)? as usize;
-                if len < 2 || i + len > opts.len() {
+                let l = *opts.get(i + 1)? as usize;
+                if l < 2 || i + l > opts.len() {
                     return None;
                 }
-                if kind == 3 && len == 3 {
-                    return Some(opts[i + 2].min(MAX_SHIFT));
+                if k == kind && l == len {
+                    return opts.get(i + 2..i + l);
                 }
-                i += len;
+                i += l;
             }
         }
     }

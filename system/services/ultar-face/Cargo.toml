@@ -8,6 +8,8 @@ authors.workspace = true
 
 [dependencies]
 tract-onnx = "0.23"
+# Dieselben Modelle auf der NPU (Blobs vom Bau-Rechner, tools/npu/blobs.py), wenn es eine gibt
+ultar-hal-npu = { path = "../../hal/ultar-hal-npu" }
 
 [[bin]]
 name = "ultar-face"

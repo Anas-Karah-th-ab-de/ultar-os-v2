@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-13 · seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -173,7 +173,8 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
        unseal, read lock, wrong PIN, lockout, foreign PCR 4 → changed, password and owner reads refused);
        `tools/kern-test/seal-e2e.sh` (OVMF + swtpm + loader + kernel + LUKS2 made by cryptsetup:
        enrolment, wrong then right PIN, release loader as foreign program → changed, tpm2-tools as other
-       OS refused, Escape); installer `installs_with_the_device_chip_and_leaves_the_enrolment_record`;
+       OS refused, Escape; its QEMU runs without KVM unless `SEAL_KVM=1` - under `ci.sh`'s KVM wrapper the
+       firmware on .68 often found no TPM, 13.12.2026); installer `installs_with_the_device_chip_and_leaves_the_enrolment_record`;
        `tools/kern-test/installer-e2e.py` installs with swtpm and checks that the first start opens
        `/data` with the sealed key.
 3. **Restart after the installation.** Done → Restart asks the service manager over the bus

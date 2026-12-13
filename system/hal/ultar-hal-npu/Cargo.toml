@@ -1,0 +1,16 @@
+[package]
+name = "ultar-hal-npu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "NPU-HAL: vorab uebersetzte Netze (Blob aus dem Bau, Intel NPU 37xx) ueber Level Zero und die Graph-Erweiterung laden und rechnen, ohne OpenVINO – alles unsafe hier, sichere Schnittstelle nach aussen (system HAL, Bereich 3)"
+
+[lib]
+name = "ultar_hal_npu"
+path = "src/lib.rs"
+
+[dependencies]
+# Level Zero wird zur Laufzeit geladen (dlopen libze_loader.so.1); fehlt es, meldet `Npu::open` einen Fehler
+libloading = "0.8"
+

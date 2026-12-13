@@ -1,0 +1,171 @@
+# Ultar NPU-Laufzeit: what a program needs to run networks on the Intel NPU (Meteor/Arrow/Lunar
+# Lake, `/dev/accel/accel0`) – the Level Zero loader and Intel's NPU user-space driver, built from
+# the unmodified upstream releases; stands on the package `grafik-laufzeit` (C library and loader
+# come from there, nothing from a distribution).
+#
+# No compiler for the NPU in the package: the networks are translated ahead of time on the build
+# side (`tools/npu/blobs.py`, `tools/npu/whisper.py`) and only loaded on the device
+# (`system/hal/ultar-hal-npu`, docs/integration/intel-npu.md). The firmware belongs to the kernel
+# (`intel/vpu/vpu_37xx_v1.bin`), not to this package.
+#
+# The loader looks for drivers only in the system's library folders (/lib, /usr/lib, ld.so.conf), not
+# in its own: a program names the package's driver with `ZE_ENABLE_ALT_DRIVERS`
+# (`/pkg/npu-laufzeit/lib/libze_intel_npu.so.1`). `ultar-hal-npu` opens
+# `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there and then sets that variable itself.
+#
+# Build it in the same work directory as `grafik-laufzeit`: the build tools are then built only
+# once. Update from upstream: `ultar-paketbau outdated` lists newer releases; change `version` and
+# `sha256` of the part (and the commits the driver names for its submodules), build, run the checks.
+# No patches.
+
+id = "npu-laufzeit"
+name = "Ultar NPU-Laufzeit"
+version = "1"
+arch = "x86_64"
+prefix = "/pkg/npu-laufzeit"
+uses = ["/pkg/grafik-laufzeit"]
+host_needs = ["gcc", "g++", "make", "python3", "git", "curl", "tar", "patch", "xz"]
+
+env = [
+  ["PKG_CONFIG_ALLOW_SYSTEM_CFLAGS", "1"],
+  ["PKG_CONFIG_ALLOW_SYSTEM_LIBS", "1"],
+]
+runtime_env = [
+  ["CC", "gcc -isystem {prefix}/include -isystem /pkg/grafik-laufzeit/include -B/pkg/grafik-laufzeit/lib"],
+  ["CXX", "g++ -isystem /pkg/grafik-laufzeit/include -B/pkg/grafik-laufzeit/lib"],
+  ["LDFLAGS", "-L{prefix}/lib -L/pkg/grafik-laufzeit/lib -Wl,-rpath,{prefix}/lib:/pkg/grafik-laufzeit/lib -Wl,--dynamic-linker=/pkg/grafik-laufzeit/lib/ld-linux-x86-64.so.2 -static-libstdc++ -static-libgcc"],
+]
+remove = ["include", "lib/*.a", "lib/cmake", "lib/pkgconfig", "share/doc"]
+
+# ---- build tools (not shipped; the same parts as in llama and whisper) -----------------------
+
+[[part]]
+name = "ninja"
+kind = "tool"
+version = "1.13.2"
+source = "https://github.com/ninja-build/ninja/archive/refs/tags/v{version}.tar.gz"
+sha256 = "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+upstream = "https://github.com/ninja-build/ninja"
+tag = "v{version}"
+license = "Apache-2.0"
+why = "runs the builds cmake describes"
+build = ["python3 configure.py --bootstrap", "install -Dm755 ninja {tools}/bin/ninja"]
+
+[[part]]
+name = "cmake"
+kind = "tool"
+version = "4.5.1"
+source = "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}.tar.gz"
+sha256 = "a79bf33cbe05686fdf79c2bbbcfe5e8e62ad16d3d540fa737cbedfeed41fb69e"
+upstream = "https://github.com/Kitware/CMake"
+tag = "v{version}"
+license = "BSD-3-Clause"
+why = "build system of the loader and the driver"
+build = ["./bootstrap --prefix={tools} --parallel={jobs} -- -DCMAKE_USE_OPENSSL=OFF -DBUILD_TESTING=OFF", "make -j{jobs}", "make install"]
+
+# ---- sources the driver takes as git submodules: exactly the commits it names -----------------
+
+[[part]]
+name = "level-zero-npu-extensions"
+kind = "tool"
+version = "1.39.1"
+follows = "linux-npu-driver"
+source = "https://github.com/intel/level-zero-vpu-extensions/archive/ddbf8d65e2e22150e23efd383839aa80f84d4dac.tar.gz"
+sha256 = "0c8e27a3da0ed0b6947cfa8e6019dfd3d104226f6217a557de723ad288db79a4"
+upstream = "https://github.com/intel/level-zero-vpu-extensions"
+tag = ""
+license = "MIT"
+why = "the graph extension of Level Zero (headers) the driver implements"
+build = ["test -f ze_graph_ext.h"]
+
+[[part]]
+name = "npu-compiler-elf"
+kind = "tool"
+version = "1.39.1"
+follows = "linux-npu-driver"
+source = "https://github.com/openvinotoolkit/npu_compiler_elf/archive/5f0cf383811c2481fac8799b31bbe88d83e1562d.tar.gz"
+sha256 = "76b1c2c0f8b92b3b77807e186932893f961983cc55f93c8eaac3be0c147018f4"
+upstream = "https://github.com/openvinotoolkit/npu_compiler_elf"
+tag = ""
+license = "Apache-2.0"
+why = "reads the ELF of a translated network (built into the driver)"
+build = ["test -f CMakeLists.txt"]
+
+[[part]]
+name = "yaml-cpp"
+kind = "tool"
+version = "1.39.1"
+follows = "linux-npu-driver"
+source = "https://github.com/jbeder/yaml-cpp/archive/f7320141120f720aecc4c32be25586e7da9eb978.tar.gz"
+sha256 = "2fd3bf695ccc056835a70dd6d3046312cc1004e8338b8b5c91646918a27b7ef6"
+upstream = "https://github.com/jbeder/yaml-cpp"
+tag = ""
+license = "MIT"
+why = "named by the driver's build (its test programs, not shipped)"
+build = ["test -f CMakeLists.txt"]
+
+[[part]]
+name = "googletest"
+kind = "tool"
+version = "1.39.1"
+follows = "linux-npu-driver"
+source = "https://github.com/google/googletest/archive/063de7e9578f82b369302001269680b4b1553359.tar.gz"
+sha256 = "623fe05d283020f37a579a8985ba338091ac7229da62b5591ff40acdf05b95e2"
+upstream = "https://github.com/google/googletest"
+tag = ""
+license = "BSD-3-Clause"
+why = "named by the driver's build (its test programs, not shipped)"
+build = ["test -f CMakeLists.txt"]
+
+# ---- the package ----------------------------------------------------------------------------
+
+[[part]]
+name = "level-zero"
+kind = "runtime"
+version = "1.34.0"
+source = "https://github.com/oneapi-src/level-zero/archive/refs/tags/v{version}.tar.gz"
+sha256 = "5856f6ff3ad465f8ea5dc7b7dc4f8b3d436d826f2751f91896d204b638fdc0d9"
+upstream = "https://github.com/oneapi-src/level-zero"
+tag = "v{version}"
+license = "MIT"
+why = "the Level Zero loader: finds the NPU driver and hands a program its functions"
+# The C++ headers of the compiler must come before the C headers of the package below (see the
+# llama recipe): the first command asks the compiler where its C++ headers are.
+build = [
+  "echo | g++ -xc++ -E -v - 2>&1 | grep '^ /.*c++' | sed 's/^ / -isystem /' | tr -d '\\n' > cxx-dirs",
+  "CXX=\"g++ $(cat cxx-dirs) -isystem /pkg/grafik-laufzeit/include -B/pkg/grafik-laufzeit/lib\" cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX={prefix} -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_L0_LOADER_TESTS=0 -DCMAKE_SKIP_RPATH=OFF -DCMAKE_INSTALL_RPATH={prefix}/lib:/pkg/grafik-laufzeit/lib",
+  "cmake --build build -j{jobs}",
+  "cmake --install build",
+]
+
+[[part]]
+name = "linux-npu-driver"
+kind = "runtime"
+version = "1.39.1"
+source = "https://github.com/intel/linux-npu-driver/archive/refs/tags/v{version}.tar.gz"
+sha256 = "afd07d0283f2a52894d7a52bad993897ed5709126f33b316012af094bc969d4a"
+upstream = "https://github.com/intel/linux-npu-driver"
+tag = "v{version}"
+license = "MIT"
+why = "Intel's user-space driver of the NPU (Level Zero, graph extension); without the compiler: networks arrive translated"
+build = [
+  "for d in level-zero-npu-extensions npu-compiler-elf yaml-cpp googletest; do t=third_party/$(echo $d | sed 's/npu-compiler-elf/npu_compiler_elf/'); rm -rf $t; cp -a {build}/$d $t; done",
+  "echo | g++ -xc++ -E -v - 2>&1 | grep '^ /.*c++' | sed 's/^ / -isystem /' | tr -d '\\n' > cxx-dirs",
+  "CXX=\"g++ $(cat cxx-dirs) -isystem /pkg/grafik-laufzeit/include -B/pkg/grafik-laufzeit/lib\" cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX={prefix} -DENABLE_VALIDATION_BUILD=OFF -DENABLE_NPU_COMPILER_BUILD=OFF -DENABLE_NPU_PERFETTO_BUILD=OFF",
+  "cmake --build build -j{jobs} --target ze_intel_npu",
+  "install -Dm755 build/lib/libze_intel_npu.so.{version} {prefix}/lib/libze_intel_npu.so.{version}",
+  "ln -sf libze_intel_npu.so.{version} {prefix}/lib/libze_intel_npu.so.1",
+]
+
+# ---- proof that the package works with nothing but itself and the package below ------------
+
+[[check]]
+name = "the loader finds the NPU through the package's driver (NPU of the build machine)"
+build = [
+  "mkdir -p {prefix}/share/ultar/pruefung",
+  "$CC -O2 -o {prefix}/share/ultar/pruefung/ze-probe {recipe}/pruefung/ze-probe.c $LDFLAGS -lze_loader",
+]
+run = "{prefix}/share/ultar/pruefung/ze-probe"
+expect = "NPU-LAUFZEIT: ALLES OK"
+share = ["/dev/accel", "/sys"]
+

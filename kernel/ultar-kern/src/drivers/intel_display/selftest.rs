@@ -254,13 +254,16 @@ fn crc_check(dev: &mut Device, p: u8, r: &mut Report) {
     a.draw(|x, y| pattern_a(x, y, w));
     b.draw(pattern_b);
     crc::start(&mut dev.mmio, p, crc::SOURCE_PIPE);
-    // the picture shown before the test, to compare the flip back with
+    // the picture shown before the test, to compare the flip back with; the console stays off the
+    // screen until the flip back (a line printed meanwhile changes the picture, not the hardware)
+    crate::console::bild_halten(true);
     let before = crc::collect(&mut dev.mmio, p, 2, 4, 100_000);
     let ra = show_and_crc(dev, p, a.gtt);
     let rb = show_and_crc(dev, p, b.gtt);
     let ra2 = show_and_crc(dev, p, a.gtt);
     let fw = dev.pipes[p as usize].fw_surf;
     let back = fw.map(|s| show_and_crc(dev, p, s));
+    crate::console::bild_halten(false);
     crc::stop(&mut dev.mmio, p);
     check_scanout(dev, p, r);
     check_crcs(r, ra, rb, ra2);

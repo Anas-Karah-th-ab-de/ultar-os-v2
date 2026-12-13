@@ -42,7 +42,7 @@ else – state of releases that ran the service as root – is handed over, link
 `public_dirs` (the same with `0755`, for socket directories), `notify` (started only when `READY` arrived),
 `start_timeout_ms` (default 10 s), `stop_timeout_ms` (default `shutdown_grace_ms`). Unknown keys, unknown rights,
 relative paths, bad names, out-of-bound values: the file is refused as a whole (`refused file=… reason=…`).
-The internal rights are fixed to one service each in `spec.rs`: `compute` only for `llm` (`COMPUTE_SERVICES`),
+The internal rights are fixed to services in `spec.rs`: `compute` only for `llm`, `voiced` and `ocrd` (`COMPUTE_SERVICES`; GPU and NPU nodes),
 `device_nodes` only for `seat` (`DEVICE_NODE_SERVICES`); a file of any other name that asks for them is refused.
 
 Start on demand: `manual` (not started at boot), `wake` (triggers `call:`, `topic:`, `path:`, `timer:`),

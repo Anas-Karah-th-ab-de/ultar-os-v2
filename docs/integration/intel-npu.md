@@ -1,6 +1,6 @@
 # Intel NPU driver – "AI Boost" (Ultar kernel)
 
-Status: 2026-12-06 · checked against `main` 4eee87dd (DMA isolation paragraph: 8faa4d00, branch `claude/project-thread-nf9tvo`) · Evidence: device through VFIO only (NPU of server .8, 2026-12-03: NPUTEST, ACCELTEST); directly on the Beelink only detection (2026-12-05); no inference
+Status: 2026-12-13 · checked against `main` 023af35f (branch `offen/4.5c-npu-modelle`: N4b on Linux) · Evidence: device through VFIO only for the Ultar kernel (NPU of server .8, 2026-12-03: NPUTEST, ACCELTEST); directly on the Beelink only detection (2026-12-05); inference with real models on Linux (server1 .17, Intel driver 1.39.1, 2026-12-13: OCR, face, Whisper in Rust)
 
 ## Purpose
 
@@ -151,6 +151,68 @@ the NPU until the next start. Built and host-tested; not run on hardware yet (`T
 What the NPU brings for local models (to be measured in N4, no numbers promised here): low power draw for small
 and medium models with fixed shapes through OpenVINO; large models belong on the GPU or the processor.
 
+### N4b on Linux: precompiled networks without OpenVINO (2026-12-13)
+
+Goal of the owner (13.12.): speech recognition, text recognition and face recognition run entirely on the NPU; the
+large language model stays on the GPU. First on Linux (server1 .17, Core Ultra 9 285H, NPU 3720, Ubuntu 24.04,
+kernel 6.8, Intel `linux-npu-driver` 1.39.1 with firmware `20261028`, Level Zero loader 1.34, OpenVINO 2026.4.1 only
+on the build side).
+
+* **Way:** the build machine translates each ONNX model with a fixed input shape for the NPU (`tools/npu/blobs.py`,
+  OpenVINO `export_model`): an ELF (`compiler=8.5;npu=3720;elf=1.2.0`) with OpenVINO's trailer `OVNPU`. The device
+  needs no OpenVINO: `system/hal/ultar-hal-npu` loads the blob through Level Zero and the graph extension
+  (`ZE_extension_graph_1_2`, `ZE_GRAPH_FORMAT_NATIVE`, trailer may stay), binds inputs and outputs in host memory,
+  records initialise and execute once and runs synchronously. Loading a blob takes 0.3–5 ms (driver cache).
+* **Same result as OpenVINO:** YuNet through the HAL is bit-identical to OpenVINO on the NPU (12 outputs, 0 difference);
+  against OpenVINO on the processor up to 1e-2 relative (the NPU computes in fp16).
+* **Time per call** (median, input shape fixed; processor = OpenVINO with 16 threads / 1 thread; NPU through the HAL):
+
+| Model | NPU | Processor 16 threads | Processor 1 thread |
+|---|---|---|---|
+| OCR find lines 960×960 | 58.7 ms | 33.0 ms | 185 ms |
+| OCR read Arabic 48×160 / 640 / 1280 | 5.5 / 17.6 / 36.7 ms | 3.6 / 8.5 / 15.6 ms | 10.1 / 46.1 / 102 ms |
+| YuNet 320×320 | 1.8 ms | 1.0 ms | 2.4 ms |
+| SFace 112×112 | 4.1 ms | 2.4 ms | 9.7 ms |
+| Whisper base / small (openvino-genai, per spoken request) | 228 / 686 ms | 196 / 719 ms | – |
+
+  The NPU is about as fast as all 16 processor threads together and 2–4× faster than one; what it brings is that the
+  processor and the GPU stay free (the processor and the GPU share one memory bus with the NPU: when the processor
+  reads 41 GB/s, the GPU drops from 21.5 to 11.7 tokens/s, `integration/ultar-infer.md` Part F).
+* **In the services** (Linux, 2026-12-13): `ultar-ocr` (page 1800×600: 0.26 s instead of 0.75–0.77 s with `tract`,
+  `tools/ocr-e2e`) and `ultar-face` (lena/messi samples: detection 11–17 ms instead of 22–24 ms, features 7–9 ms
+  instead of 22 ms, similarity 0.8583 / 0.1530 instead of 0.8590 / 0.1530). Both fall back to `tract` when there is
+  no NPU, no runtime or no blob; switches `ULTAR_OCR_NPU=0`, `ULTAR_FACE_NPU=0`.
+* **Precision:** the compiler offers no fp32; `compute-layers-with-higher-precision=Softmax` fails for the reading
+  models (`ConvertPrecisionToFP`) and gives NaN for the finding model. Text: the mixed Arabic line with a number loses
+  one space more (5 instead of 4 characters wrong; the test allows 5 on the NPU).
+* **Whisper (`ultar-voiced`, Rust):** `tools/npu/whisper.py` translates a Whisper IR (`OpenVINO/whisper-{base,small}-fp16-ov`)
+  into three networks with fixed shapes, the same computation as openvino-genai's static pipeline: `enc` (log-mel
+  1×80×3000 → encoder state 1×1500×d), `kv` (encoder state → cross-attention keys/values per layer, once per 30 s
+  window) and `dec` (the stateless decoder for one token: `input_ids`, `pos`, an additive `mask` 1×1×1×448, own keys/values
+  1×h×447×64 per layer, the cross ones; out the logits and only the new token's keys/values). Keys, values and the
+  encoder state are f16 (as in openvino-genai), mel, mask and logits f32. The blob keeps the node names of the original
+  model, so the Rust side counts the arguments in the order the script fixes (and checks the shapes against
+  `whisper-<name>.json`). `ultar-voiced` (`logmel.rs`, `npu_whisper.rs`, `npu_tokens.rs`) computes the log-mel
+  spectrogram itself (Slaney filters, Hann 400/160, equal to numpy within 1e-5), runs the prompt
+  `<|sot|><|lang|><|transcribe|><|notimestamps|>` token by token, decodes greedily with whisper's suppressed tokens,
+  writes each new key/value into its slot of the decoder's input buffer and stops a repeating loop. Same text as
+  openvino-genai on the processor for the same samples (base: `What? I will it.`, small: `What time is it?`).
+  Time per espeak request on server1: **small 0.7–0.8 s, base 0.2–0.3 s** (openvino-genai: small 686 ms NPU / 719 ms
+  processor); loading the networks the first time 1.3 s (small). Blobs: small 584 MB, base 206 MB. Without NPU, runtime
+  or networks the service starts `whisper-server` as before (`engine::Fallback`); `ULTAR_VOICED_NPU=0` switches off.
+* **Runtime package `npu-laufzeit`** (`tools/ultar-paketbau/pakete/npu-laufzeit`): Level Zero loader 1.34.0 and Intel's
+  user-space driver 1.39.1 (`libze_intel_npu.so`, without the compiler) from the upstream sources, the driver's
+  submodules pinned to the commits it names. The loader looks for drivers only in the system's library folders, so
+  `ultar-hal-npu` opens `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there and names the package's driver with
+  `ZE_ENABLE_ALT_DRIVERS`. Built with `ultar-paketbau` on server1 (on `grafik-laufzeit`): closure 5 programs and
+  libraries, nothing outside `/pkg/npu-laufzeit`; the check `ze-probe` in an empty root with only the packages,
+  `/dev/accel` and `/sys` finds `Intel(R) AI Boost` (`NPU-LAUFZEIT: ALLES OK`). Whisper through the packaged loader and
+  driver gives the same text and times as with Intel's packages.
+* **In the system:** `voiced.toml` and `ocrd.toml` get the right `compute` (factory list `COMPUTE_SERVICES` in
+  `ultar-init` now `llm`, `voiced`, `ocrd`; the kernel opens `/dev/accel/accel0` with it), `voiced` reads the networks from
+  `/data/ultar/models/voice/npu` (model packs: role `stt-npu`, `ultar-modelpack`), `tools/vm/make-vmware.sh` copies the
+  OCR networks into the image when `OCR_NPU=<folder>` is given (they are built where a NPU compiler is and are not in git).
+
 ## Verification
 
 What is proven, by level – each line is a separate claim:
@@ -162,11 +224,11 @@ What is proven, by level – each line is a separate claim:
 | Driver N1/N2 (MMU, firmware boot, heartbeat, jobs) | device through VFIO (NPU of server .8), 03.12.2026: `NPUTEST: ALLES OK` |
 | Interface N3 (`/dev/accel/accel0`, commit 04a5d663) | device through VFIO, 03.12.2026: `ACCELTEST: ALLES OK`; with the interrupt 116 µs mean per job (1.0 ms before) |
 | Level Zero (N4, first part) | ZETEST through VFIO, 03.12.2026: six steps ok (`zeInit` … buffer); the log has **no** `ZETEST: ALLES OK` line. Program and medium script are in the tree (commit dad383cc); 814cdbdd fixed that the run ended before ZETEST. A later complete run is not recorded in the repository |
-| OpenVINO inference with a model | **none** – never run |
+| Inference with a model | Linux, server1 .17, 2026-12-13: OCR, YuNet, SFace and Whisper (`ultar-voiced`, `tests/real_speech.rs` with `ULTAR_WHISPER_NPU`) through `ultar-hal-npu` (no OpenVINO on the device), also with loader and driver built from source. Ultar kernel: **none** |
 | Connection to the model service | **none** – `ultar-llm` has no NPU branch; outside `tools/kern-test` nothing opens `/dev/accel` |
 | Directly on the Beelink (no VFIO) | 05.12.2026: detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90); no job |
 
 ## Open
 
-* OFFEN-PLAN 4.5c – NPU inference: compiler and OpenVINO, a network that computes, an NPU branch in `ultar-llm`, a
-  job directly on the device.
+* OFFEN-PLAN 4.5c – NPU inference: the package `npu-laufzeit` and the networks in the image / model packs (built where a NPU compiler is); the HAL on the Ultar kernel (N4
+  runtime + blob); a job directly on the device.

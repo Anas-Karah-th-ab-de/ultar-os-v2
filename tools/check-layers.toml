@@ -149,6 +149,14 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal-vk"]
 
+# ultar-hal-npu: networks translated ahead of time for the NPU (blobs from tools/npu/blobs.py), loaded and run
+# through Level Zero and its graph extension; used by ultar-ocr and ultar-face (and later ultar-voiced). All
+# unsafe of the NPU path lives in the HAL crate (docs/integration/intel-npu.md, N4b); only this crate.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-hal-npu"]
+
 # ultar-infer: the own inference path (Vulkan kernels, MTP speculation) as a compute engine inside the model
 # service ultar-llm (feature `infer`, part of the build for the graphics unit); a library, no own process.
 [[allow]]

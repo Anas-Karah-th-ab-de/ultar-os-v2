@@ -1,6 +1,7 @@
 # Voice control "Hey KM" (docs/integration/ultar-voiced.md): listens through the audio service
-# only while the person has switched it on, recognises the words on the device (whisper.cpp,
-# started on demand), speaks the answer (eSpeak NG) and hands the request to the helper.
+# only while the person has switched it on, recognises the words on the device (whisper on the
+# NPU when the device has one and the model pack brought its networks, else whisper.cpp started on
+# demand), speaks the answer (eSpeak NG) and hands the request to the helper.
 exec = "/usr/bin/ultar-voiced"
 args = [
     "--bus", "/run/ultar/bus/voiced.sock",
@@ -8,11 +9,15 @@ args = [
     # whisper models of the model packs (ultar-modelpack, docs/architecture/adr-modellpakete.md):
     # world-readable files below /data/ultar/models/voice, written only by the pack installer
     "--models", "/data/ultar/models/voice",
+    # the same models translated for the NPU (role stt-npu of the model packs, tools/npu/whisper.py)
+    "--npu-models", "/data/ultar/models/voice/npu",
     "--log-socket", "/run/ultar/log/voiced.sock",
 ]
 # Its own user (842) without kernel rights. Its files: the settings, the person's trained
 # words and voice (no recordings) and the speech models the update brought.
 user = 842
+# right compute: the NPU's node /dev/accel/accel0 (whisper on the NPU, package npu-laufzeit)
+rights = ["compute"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
 dirs = ["/data/ultar/voice"]

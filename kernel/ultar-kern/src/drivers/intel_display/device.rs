@@ -246,6 +246,14 @@ impl Device {
             fw_start = fw_start.min(p.cfg.surf as u64);
             pte_attrs = ggtt::read_pte(mmio, p.cfg.surf);
         }
+        if plat.is_xelpdp() {
+            // only the PAT index (bits 53:52) of the firmware's entry: its scan-out lies in stolen
+            // memory, and a further bit there (bit 1, "device memory" in xe) made the display read
+            // our system-memory buffers wrongly – two different patterns gave the same pipe CRC
+            // (INTELTEST, device G1 13.12.2026: with this mask A != B, all checks OK)
+            crate::kprintln!("[intel-display] firmware GGTT entry {pte_attrs:#x}");
+            pte_attrs &= 3 << 52;
+        }
         let entries = ggtt::entries_from_ggc(mmio.read(ggtt::GGC)).max(1 << 18);
         let win = match aperture {
             // the GOP's scan-out may sit anywhere (bare metal: near the top of the table, above a

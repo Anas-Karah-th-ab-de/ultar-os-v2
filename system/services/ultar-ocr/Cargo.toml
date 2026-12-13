@@ -17,6 +17,8 @@ path = "src/bin/ultar-ocrd.rs"
 [dependencies]
 # The models (PP-OCRv5: finding lines, reading a line) run in tract - pure Rust, as in ultar-face.
 tract-onnx = "0.23"
+# The same models on the NPU (blobs translated on the build machine), when there is one.
+ultar-hal-npu = { path = "../../hal/ultar-hal-npu" }
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }

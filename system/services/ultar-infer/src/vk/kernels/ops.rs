@@ -181,6 +181,25 @@ impl Kernels {
         Ok(())
     }
 
+    /// Spitzenleistungs-Kern `peak` (MODE siehe `shaders/peak.comp`): `groups` × `local` Threads, `iters` Runden
+    #[allow(clippy::too_many_arguments)]
+    pub fn peak(
+        &self,
+        rec: &mut Recorder,
+        mode: u32,
+        buf: u64,
+        mask16: u32,
+        flag: u64,
+        groups: u32,
+        local: u32,
+        iters: u32,
+    ) -> VkResult<()> {
+        let kern = self.get("peak", local, 16, &[mode], 24)?;
+        let p = Push::new().u64(buf).u64(flag).u32(iters).u32(mask16);
+        rec.dispatch(&kern, [groups, 1, 1], &p);
+        Ok(())
+    }
+
     /// Lesekern des Bandbreitentests (`n16` × 16 Byte ab `a`); `chunk16` = 0: Raster-Schritt,
     /// sonst zusammenhaengende Abschnitte je Arbeitsgruppe; `local` Threads (Subgruppe 16)
     #[allow(clippy::too_many_arguments)]

@@ -6,7 +6,9 @@
 use crate::picture::{Picture, Rect};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tract_onnx::prelude::*;
+use ultar_hal_npu::{Net, Npu};
 
 /// Height of a line as the model takes it.
 pub const HEIGHT: usize = 48;
@@ -22,6 +24,10 @@ pub struct Reader {
     models: HashMap<usize, Model>,
     /// Character of every class after "nothing" (class 0).
     chars: Vec<String>,
+    /// The NPU, if the reading runs there (blobs `npu/<stem>-<width>.blob` beside the model).
+    npu: Option<Arc<Npu>>,
+    /// Loaded per width on first use; `None`: no blob for that width (then `tract`).
+    nets: HashMap<usize, Option<Net>>,
 }
 
 /// The classes named along a line (`classes` per column, likelihoods) as characters: the best
@@ -86,7 +92,7 @@ pub fn reading_order(seen: &str) -> String {
 
 impl Reader {
     /// Loads the characters; the model is prepared per width when first needed.
-    pub fn load(model: &Path, chars: &Path) -> TractResult<Reader> {
+    pub fn load(model: &Path, chars: &Path, npu: Option<&Arc<Npu>>) -> TractResult<Reader> {
         let text = std::fs::read_to_string(chars)?;
         let mut chars: Vec<String> = text.lines().map(str::to_owned).collect();
         // the last class is the space between words
@@ -95,7 +101,22 @@ impl Reader {
             path: model.to_owned(),
             models: HashMap::new(),
             chars,
+            npu: npu.cloned(),
+            nets: HashMap::new(),
         })
+    }
+
+    /// The NPU net for `width`, loaded on first use (`None`: no NPU or no blob for this width).
+    fn net(&mut self, width: usize) -> Option<&mut Net> {
+        if !self.nets.contains_key(&width) {
+            let net = self.npu.as_ref().and_then(|npu| {
+                let dir = self.path.parent()?;
+                let stem = self.path.file_stem()?.to_str()?;
+                crate::npu::load(npu, dir, &format!("{stem}-{width}"))
+            });
+            self.nets.insert(width, net);
+        }
+        self.nets.get_mut(&width).and_then(Option::as_mut)
     }
 
     fn model(&mut self, width: usize) -> TractResult<&Model> {
@@ -134,10 +155,22 @@ impl Reader {
             }
         }
         let chars = self.chars.clone();
-        let out = self.model(width)?.run(tvec!(t.into_tensor().into()))?;
-        let probs = out[0].to_plain_array_view::<f32>()?;
-        let classes = probs.shape().last().copied().unwrap_or(1);
-        let flat: Vec<f32> = probs.iter().copied().collect();
+        let (flat, classes) = match self.net(width) {
+            Some(net) => {
+                let flat = crate::npu::run(net, t.as_slice().unwrap_or(&[]))?;
+                let classes = net
+                    .args()
+                    .filter(|a| a.output)
+                    .find_map(|a| a.dims.last().copied());
+                (flat, classes.unwrap_or(1))
+            }
+            None => {
+                let out = self.model(width)?.run(tvec!(t.into_tensor().into()))?;
+                let probs = out[0].to_plain_array_view::<f32>()?;
+                let classes = probs.shape().last().copied().unwrap_or(1);
+                (probs.iter().copied().collect::<Vec<f32>>(), classes)
+            }
+        };
         let (seen, sure) = decode(&flat, classes, &chars);
         Ok((reading_order(&seen), sure))
     }

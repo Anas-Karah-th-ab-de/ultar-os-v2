@@ -23,6 +23,7 @@ type Model = std::sync::Arc<TypedRunnableModel>;
 /// The model that finds lines.
 pub struct Finder {
     model: Model,
+    npu: Option<ultar_hal_npu::Net>,
 }
 
 /// Bounds of an area (x0, y0, x1, y1) and its pixels.
@@ -101,7 +102,10 @@ pub fn lines(map: &[f32], w: usize) -> Vec<Rect> {
 
 impl Finder {
     /// Loads the model.
-    pub fn load(path: &Path) -> TractResult<Finder> {
+    pub fn load(
+        path: &Path,
+        npu: Option<&std::sync::Arc<ultar_hal_npu::Npu>>,
+    ) -> TractResult<Finder> {
         let model = tract_onnx::onnx()
             // the file names sizes that only hold for its own free input size
             .with_ignore_output_shapes(true)
@@ -110,11 +114,18 @@ impl Finder {
             .with_input_fact(0, f32::fact([1, 3, SIDE, SIDE]).into())?
             .into_optimized()?
             .into_runnable()?;
-        Ok(Finder { model })
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let npu = npu.and_then(|n| crate::npu::load(n, dir, "find"));
+        Ok(Finder { model, npu })
+    }
+
+    /// Whether this model runs on the NPU.
+    pub fn on_npu(&self) -> bool {
+        self.npu.is_some()
     }
 
     /// Where the lines of text are in `picture`, from the top down.
-    pub fn find(&self, picture: &Picture) -> TractResult<Vec<Rect>> {
+    pub fn find(&mut self, picture: &Picture) -> TractResult<Vec<Rect>> {
         let scale = (SIDE as f32 / picture.w as f32).min(SIDE as f32 / picture.h as f32);
         let (nw, nh) = (
             ((picture.w as f32 * scale) as usize).clamp(1, SIDE),
@@ -133,9 +144,17 @@ impl Finder {
                 }
             }
         }
-        let out = self.model.run(tvec!(t.into_tensor().into()))?;
-        let map = out[0].to_plain_array_view::<f32>()?;
-        let map: Vec<f32> = map.iter().copied().collect();
+        let map: Vec<f32> = match self.npu.as_mut() {
+            Some(net) => crate::npu::run(net, t.as_slice().unwrap_or(&[]))?,
+            None => {
+                let out = self.model.run(tvec!(t.into_tensor().into()))?;
+                out[0]
+                    .to_plain_array_view::<f32>()?
+                    .iter()
+                    .copied()
+                    .collect()
+            }
+        };
         let (pw, ph) = (picture.w as f32, picture.h as f32);
         let found = lines(&map, SIDE).into_iter().map(|r| {
             let (x, y) = ((r.x / scale).max(0.0), (r.y / scale).max(0.0));

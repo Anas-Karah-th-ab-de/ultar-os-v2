@@ -1,5 +1,5 @@
 use crate::congestion::{Act, Congestion, INITIAL};
-use crate::window::{scale_option, syn_options, Scale, MAX_SHIFT};
+use crate::window::{mss_option, scale_option, send_mss, syn_options, Scale, DEFAULT_MSS, MAX_SHIFT, MIN_MSS};
 use crate::{before, MSS};
 
 #[test]
@@ -211,4 +211,20 @@ fn recovery_end_across_sequence_wrap() {
         "before the wrap: partial"
     );
     assert_eq!(c.acked(MSS, 5), Act::Nothing, "reaches the end: full");
+}
+
+#[test]
+fn mss_option_and_send_mss() {
+    let linux = [
+        2, 4, 5, 0xb4, 4, 2, 8, 10, 0, 0, 0, 1, 0, 0, 0, 0, 1, 3, 3, 7,
+    ];
+    assert_eq!(mss_option(&linux), Some(1460));
+    assert_eq!(send_mss(&linux), MSS);
+    // a router clamping for PPPoE or a tunnel
+    assert_eq!(send_mss(&[1, 1, 2, 4, 0x05, 0x50]), 1360);
+    assert_eq!(send_mss(&[2, 4, 0x23, 0x28]), MSS, "jumbo option: never more than our own");
+    assert_eq!(send_mss(&[2, 4, 0, 10]), MIN_MSS);
+    assert_eq!(send_mss(&[1, 3, 3, 7]), DEFAULT_MSS, "no option");
+    assert_eq!(send_mss(&[2, 3, 5, 0xb4]), DEFAULT_MSS, "wrong length");
+    assert_eq!(mss_option(&[2, 4, 5]), None, "cut off");
 }

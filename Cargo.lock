@@ -9208,6 +9208,7 @@ name = "ultar-face"
 version = "0.9.5"
 dependencies = [
  "tract-onnx",
+ "ultar-hal-npu",
 ]
 
 [[package]]
@@ -9285,6 +9286,13 @@ version = "0.9.5"
 dependencies = [
  "libc",
  "rustix 1.1.6",
+]
+
+[[package]]
+name = "ultar-hal-npu"
+version = "0.9.5"
+dependencies = [
+ "libloading",
 ]
 
 [[package]]
@@ -9682,6 +9690,7 @@ dependencies = [
  "png 0.17.16",
  "tract-onnx",
  "ultar-bus",
+ "ultar-hal-npu",
  "ultar-service",
  "ultar-svckit",
  "zune-jpeg",
@@ -10214,6 +10223,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ultar-bus",
+ "ultar-hal-npu",
  "ultar-i18n",
  "ultar-service",
  "ultar-svckit",

@@ -1,10 +1,11 @@
 //! `ultar-voiced` – the voice control service (see the library documentation).
 //!
 //! ```text
-//! ultar-voiced --bus PATH --state DIR [--models DIR] [--whisper PATH] [--espeak PATH]
+//! ultar-voiced --bus PATH --state DIR [--models DIR] [--npu-models DIR] [--whisper PATH] [--espeak PATH]
 //!              [--espeak-data DIR] [--port N] [--threads N] [--log-socket PATH] [--token-file PATH]
 //! ```
-//! `--models` holds the `ggml-<name>.bin` files, `--whisper` is the speech-to-text server
+//! `--models` holds the `ggml-<name>.bin` files, `--npu-models` (default `<models>/npu`) the
+//! whisper networks for the NPU (`whisper-<name>-{enc,kv,dec}.blob`, used first when the NPU is there), `--whisper` is the speech-to-text server
 //! program and `--espeak` the speech output program of the packages `whisper` and `espeak-ng`.
 
 #![forbid(unsafe_code)]
@@ -14,8 +15,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use ultar_svckit::msg::Msg;
+use ultar_voiced::engine::Fallback;
 use ultar_voiced::espeak::EspeakSpeaker;
 use ultar_voiced::models::ModelCatalog;
+use ultar_voiced::npu_whisper::NpuWhisper;
 use ultar_voiced::state::Store;
 use ultar_voiced::whisper::WhisperServer;
 use ultar_voiced::VoiceService;
@@ -32,6 +35,7 @@ fn main() -> ExitCode {
     let options = [
         "state",
         "models",
+        "npu-models",
         "whisper",
         "espeak",
         "espeak-data",
@@ -51,17 +55,26 @@ fn main() -> ExitCode {
                 .map(|v| v.parse::<u32>().map_err(|_| Msg::BadArguments))
                 .transpose()
         };
-        let models = ModelCatalog::new(&path("models", MODELS)?);
+        let models_dir = path("models", MODELS)?;
+        let npu_dir = args
+            .path("npu-models")
+            .map_err(|_| Msg::BadArguments)?
+            .unwrap_or_else(|| models_dir.join("npu"));
+        let models = ModelCatalog::new(&models_dir).with_npu(&npu_dir);
         let port = number("port")?
             .map(|p| u16::try_from(p).map_err(|_| Msg::BadArguments))
             .transpose()?
             .unwrap_or(PORT);
-        let stt = WhisperServer::new(
+        let server = WhisperServer::new(
             path("whisper", WHISPER)?,
             models.clone(),
             port,
             number("threads")?.unwrap_or(THREADS),
         );
+        let stt = Fallback {
+            first: NpuWhisper::new(&npu_dir),
+            second: server,
+        };
         let tts = EspeakSpeaker::new(
             path("espeak", ESPEAK)?,
             args.path("espeak-data").map_err(|_| Msg::BadArguments)?,
