@@ -129,7 +129,9 @@ impl<'a> Card<'a> {
             firmware: String::new(),
         };
         if card.r(STATUS) == u32::MAX {
-            return Err(io::Error::other("geraet antwortet nicht (BAR0 liest 0xffffffff)"));
+            return Err(io::Error::other(
+                "geraet antwortet nicht (BAR0 liest 0xffffffff)",
+            ));
         }
         card.reset()?;
         card.mac = e610::mac(card.r(RAL0), card.r(RAH0))
@@ -148,7 +150,10 @@ impl<'a> Card<'a> {
         card.firmware = match card.aci(e610::GET_VER, [0; 4], None) {
             Ok(a) => {
                 let (fw, api) = (a[6].to_le_bytes(), a[7].to_le_bytes());
-                format!("firmware {}.{}.{} api {}.{}", fw[1], fw[2], fw[3], api[1], api[2])
+                format!(
+                    "firmware {}.{}.{} api {}.{}",
+                    fw[1], fw[2], fw[3], api[1], api[2]
+                )
             }
             Err(e) => e,
         };
@@ -186,7 +191,8 @@ impl<'a> Card<'a> {
 
     fn rings(&self) -> io::Result<()> {
         for i in 0..RING {
-            self.rx_ring.write64(i * 16, self.rx_bufs.device_address(i * BUF));
+            self.rx_ring
+                .write64(i * 16, self.rx_bufs.device_address(i * BUF));
             self.rx_ring.write64(i * 16 + 8, 0);
         }
         let (lo, hi) = split(self.rx_ring.device_address(0));
@@ -244,10 +250,14 @@ impl<'a> Card<'a> {
             self.w(hida(i), *v);
         }
         self.w(PF_HICR, (self.r(PF_HICR) | HICR_C) & !(HICR_SV | HICR_EV));
-        self.until(1000, |c| c.r(PF_HICR) & HICR_SV != 0 || c.r(PF_HICR) & HICR_C == 0);
+        self.until(1000, |c| {
+            c.r(PF_HICR) & HICR_SV != 0 || c.r(PF_HICR) & HICR_C == 0
+        });
         let mut h = self.r(PF_HICR);
         if h & HICR_SV != 0 && h & HICR_C != 0 {
-            self.until(3000, |c| c.r(PF_HICR) & HICR_EV != 0 || c.r(PF_HICR) & HICR_C == 0);
+            self.until(3000, |c| {
+                c.r(PF_HICR) & HICR_EV != 0 || c.r(PF_HICR) & HICR_C == 0
+            });
             h = self.r(PF_HICR);
         }
         if h & HICR_C != 0 {
@@ -311,7 +321,8 @@ impl<'a> Card<'a> {
                     frames.push(f);
                 }
             }
-            self.rx_ring.write64(d, self.rx_bufs.device_address(self.rx_next * BUF));
+            self.rx_ring
+                .write64(d, self.rx_bufs.device_address(self.rx_next * BUF));
             self.rx_ring.write64(d + 8, 0);
             last = Some(self.rx_next);
             self.rx_next = (self.rx_next + 1) % RING;
@@ -337,15 +348,19 @@ impl<'a> Card<'a> {
             if used && self.tx_ring.read8(d + 12).unwrap_or(0) & 1 == 0 {
                 break; // the card still owns it
             }
-            let Some(n) = self.dev.net_fetch(&mut frame)? else { break };
+            let Some(n) = self.dev.net_fetch(&mut frame)? else {
+                break;
+            };
             if !sendable(n) {
                 continue;
             }
             self.tx_bufs.write_bytes(self.tx_next * BUF, &frame[..n]);
-            self.tx_ring.write64(d, self.tx_bufs.device_address(self.tx_next * BUF));
+            self.tx_ring
+                .write64(d, self.tx_bufs.device_address(self.tx_next * BUF));
             self.tx_ring.write8(d + 12, 0);
             // legacy: length, CMD = EOP | IFCS | RS
-            self.tx_ring.write64(d + 8, n.max(60) as u64 | (1u64 | 2 | 8) << 24);
+            self.tx_ring
+                .write64(d + 8, n.max(60) as u64 | (1u64 | 2 | 8) << 24);
             self.tx_next = (self.tx_next + 1) % RING;
             self.frames_out += 1;
             sent = true;
@@ -371,7 +386,11 @@ impl<'a> Card<'a> {
                     self.dev.net_link(self.link.0, self.link.1)?;
                     eprintln!(
                         "netztreiber: verbindung {}",
-                        if self.link.0 { format!("da ({} Mbit/s)", self.link.1) } else { "weg".into() }
+                        if self.link.0 {
+                            format!("da ({} Mbit/s)", self.link.1)
+                        } else {
+                            "weg".into()
+                        }
                     );
                 }
             }

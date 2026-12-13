@@ -144,10 +144,17 @@ pub mod e610 {
     pub fn link(answer: &[u8; LINK_LEN]) -> (bool, u32) {
         let up = answer[2] & 1 != 0;
         let sp = u16::from_le_bytes([answer[10], answer[11]]) & 0x7ff;
-        let mbit = [(5, 10_000), (4, 5_000), (3, 2_500), (2, 1_000), (1, 100), (0, 10)]
-            .iter()
-            .find(|(bit, _)| sp & 1 << bit != 0)
-            .map_or(0, |(_, m)| *m);
+        let mbit = [
+            (5, 10_000),
+            (4, 5_000),
+            (3, 2_500),
+            (2, 1_000),
+            (1, 100),
+            (0, 10),
+        ]
+        .iter()
+        .find(|(bit, _)| sp & 1 << bit != 0)
+        .map_or(0, |(_, m)| *m);
         (up, mbit)
     }
 
@@ -245,8 +252,14 @@ mod tests {
         let d = descriptor(GET_LINK, LINK_LEN, false, [0; 4]);
         assert_eq!(d[0], 0x3000 | (GET_LINK as u32) << 16);
         assert_eq!(d[1], 56);
-        assert_eq!(descriptor(RESTART_AN, 0, false, [0x06 << 16, 0, 0, 0])[4], 0x06 << 16);
-        assert_eq!(descriptor(1, 600, true, [0; 4])[0] & 0xffff, 0x2000 | 0x1000 | 0x400 | 0x200);
+        assert_eq!(
+            descriptor(RESTART_AN, 0, false, [0x06 << 16, 0, 0, 0])[4],
+            0x06 << 16
+        );
+        assert_eq!(
+            descriptor(1, 600, true, [0; 4])[0] & 0xffff,
+            0x2000 | 0x1000 | 0x400 | 0x200
+        );
         let mut a = [0u32; 8];
         a[0] = (GET_LINK as u32) << 16;
         assert!(answer_ok(GET_LINK, &a).is_ok());
@@ -260,7 +273,10 @@ mod tests {
         assert_eq!(link(&l), (true, 10_000));
         l[10] = 1 << 2;
         assert_eq!(link(&l), (true, 1_000));
-        assert_eq!(mac(0x0436_5578, 0x0000_95b2), Some([0x78, 0x55, 0x36, 0x04, 0xb2, 0x95]));
+        assert_eq!(
+            mac(0x0436_5578, 0x0000_95b2),
+            Some([0x78, 0x55, 0x36, 0x04, 0xb2, 0x95])
+        );
         assert_eq!(mac(0, 0), None);
         let mut rx = RxCheck::default();
         assert_eq!(rx.classify(0, 0, 60), Rx::Empty);

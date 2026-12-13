@@ -225,7 +225,10 @@ fn run_e610(at: ultar_hal_pci::Address) -> io::Result<()> {
     let dev = match Device::bind(at) {
         Ok(d) => d,
         Err(e) if e.raw_os_error() == Some(1) => {
-            say(&format!("{:02x}:{:02x}.{}: der kern behaelt das geraet - nichts zu tun", at.bus, at.dev, at.func));
+            say(&format!(
+                "{:02x}:{:02x}.{}: der kern behaelt das geraet - nichts zu tun",
+                at.bus, at.dev, at.func
+            ));
             return Ok(());
         }
         Err(e) => return Err(fail("binden", e)),
