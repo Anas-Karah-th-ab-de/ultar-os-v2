@@ -14,6 +14,7 @@ extern crate alloc;
 mod acct;
 mod acpi;
 mod cpuschutz;
+mod kaslr;
 mod kpti;
 mod rlimit;
 mod prio;
@@ -134,6 +135,11 @@ pub fn stop(why: core::fmt::Arguments) -> ! {
 
 #[no_mangle]
 pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -> efi::Status {
+    // KASLR first: the kernel continues in a copy at a random place (kaslr.rs); nothing ran before
+    // SAFETY: the first step of the first call, firmware phase, `image`/`st` as the firmware passed them.
+    if let Some(status) = unsafe { kaslr::verlegen(image, st) } {
+        return status;
+    }
     // A/B start: the slot the loader chose (load options), before anything else depends on it
     let mut options = [0u16; ultar_slots::layout::OPTIONS_MAX];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.
@@ -229,6 +235,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
             kprintln!("{}", msg::WX_REFUSED);
             arch::halt_forever();
         }
+        // the image the firmware loaded is not the running one any more (KASLR): wiped, nothing stays
+        // at the predictable address
+        kaslr::alte_kopie_loeschen();
         kprintln!("{}", msg::wx_selfcheck(paging::wx::selfcheck()));
         // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
         kpti::init();
@@ -357,10 +366,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx {}\n{}\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx {}\n{}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         paging::wx::text(),
+        kaslr::text(),
         { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         iommu::ir::text(),
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
