@@ -963,6 +963,8 @@ Modell; zwei Läufe je Stand, Werte gleich bis auf ±1 %.
 - `mvf`-Einstellungen (`ULTAR_MVF_L` 4/16, `_NSG` 2/8, `_MAXC` 2): keine besser als der Standard. `ULTAR_MVF_R=2`
   liefert falsche Werte (Annahme 0/6 bei MTP) – nicht Standard, Ursache offen.
 - MoE-Zeilen je Subgruppe R=4/8 für gate+up, R=4/8 für down (Zahlen im Kommentar von `moef_rows_for`).
+- MoE-Kerne mit 4 oder 8 statt 16 Lanes je Zeile (mehrere Zeilengruppen je Subgruppe, Summe per Shuffle-Xor),
+  auch mit R=1/2: alle Varianten innerhalb ±3 % (Rauschen) – nicht übernommen.
 - Höchstes k 3/5/6 statt 4 beim anpassbaren k: gleich oder schlechter (code 35,1 / 35,4 / 34,5 gegen 36,0).
 - Teilvokabular 32768 statt 65536: en/ar gleich, code 31,7 statt 35,9.
 - Modellvariante dense5 (dichte Teile Q5_K, nicht Standard): tg128 22,0, mit MTP en 23,0 / ar 23,2 – ohne Gewinn,
@@ -980,6 +982,7 @@ Modell; zwei Läufe je Stand, Werte gleich bis auf ±1 %.
 | Grafik-Cache lesen | 882 GB/s (16 KB), 540–596 GB/s (256 KB–16 MB) | x-Ladezugriffe je Spalte laufen hier |
 | geteilter Speicher lesen | 2,5 TB/s | nur mit genug Gruppen je Xe-Kern nutzbar (siehe Versuche) |
 | Grafiktakt beim Erzeugen | 1750 MHz statt 2350 (RP0) | `throttle_reason_pl4=1` (Spitzenstrom-Grenze aus Firmware/BIOS); Paket 38 W bei PL1/PL2 54 W; Takt per sysfs nicht verstellbar (`Invalid argument`) |
+| Grenzen laut MSR (nur gelesen) | PL1 = PL2 = 54 W (nicht gesperrt), IccMax 205 A, TjMax 105 °C − 15 = 90 °C | `IA32_THERM_STATUS` meldet beim Erzeugen Strombegrenzung aktiv (Bit 12); die Grenze des Grafik-Spannungsreglers stellt nur das BIOS sicher ein |
 | NPU | `intel_vpu` geladen, `/dev/accel0` | ohne Laufzeit (kein OpenVINO/Level Zero); hängt am selben Speicherbus |
 
 **Grenze je Abschnitt (Decode-Schritt N=1, 46,0 ms; Bytefloor bei 80 GB/s):** qkv/gate/alpha/beta 11,8 ms gegen
