@@ -116,8 +116,12 @@ pub fn entwickler_starten() {
         .iter()
         .map(|s| String::from(*s))
         .collect();
-    match crate::proc::spawn_hintergrund(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER) {
-        Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid}"),
+    // the id window (cred.rs IdWindow, SECURITY-AUDIT V-15): set_id, kill_any and the owner changes of file_admin
+    // reach only the owner of the developer folder (850, ultar-sshd orte.rs hands it root's old entries) and the
+    // session user (851), besides the listener's own root ids – never another service, a person or an app
+    const FENSTER: (u32, u32) = (850, 851);
+    match crate::proc::spawn_hintergrund(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER)) {
+        Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1),
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }
 }

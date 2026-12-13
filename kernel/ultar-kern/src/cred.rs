@@ -122,6 +122,13 @@ pub struct IdWindow {
     base: Cred,
 }
 
+impl IdWindow {
+    /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
+    pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
+        IdWindow { lo, hi, base }
+    }
+}
+
 /// `prctl` option: narrow the id window to `[arg & 0xffff_ffff, arg >> 32]`.
 pub const PR_ULTAR_ID_WINDOW: u64 = 0x554c_5208;
 /// `prctl` option: the id window as `lo | hi << 32`; `ENODATA` without one.

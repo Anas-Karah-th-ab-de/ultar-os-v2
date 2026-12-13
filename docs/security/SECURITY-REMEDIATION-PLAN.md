@@ -17,7 +17,7 @@ Regel des Auftrags: **Kein produktiver Code wird vor der Freigabe geändert.** D
 | R-18 | **entschieden, nicht umgesetzt**: Retpoline kostet auf eIBRS-Geräten Leistung ohne Schutzgewinn; Schutz über eIBRS + `BHI_DIS_S`/IBRS/IBPB besteht | V-13 |
 | R-19 | **entfällt vorerst**: kein TUN im Ultar-Kern, VPN dort nicht verfügbar; Kill-Switch gehört zur Einführung von TUN | V-16 |
 | R-22 | **Werkzeug erledigt**: `freigabe.sh` (Tore, Liste, Zwei-Personen-Freigabe, offline) und `freigabe-signer.sh`; mit echten Schlüsseln nicht gelaufen | `test-freigabe.sh` 9/9 |
-| R-09 | **offen**: SSH-Lauscher braucht für die Fernsteuerung `file_admin` und `kill_any` auf die Oberfläche; Umbau mit SSH-Ende-zu-Ende-Test | – |
+| R-09 | **teilweise**: Lauscher läuft mit Kennungsfenster 850–851 (`set_id`/`kill_any`/`chown` nur dorthin); uid 0 und `file_admin` bleiben, weil die Fernsteuerung die root-Oberfläche braucht | `ssh-e2e.sh` 13.12.: `SSH: ALLES OK` mit `Kennungsfenster 850-851` |
 | R-03, R-05, R-12, R-13, R-21 | **offen**: Inhaber (Offline-Wurzel, Secure Boot am Gerät, externe Prüfung) bzw. große Arbeiten (Sealing, Benutzermodus-Treiber) | – |
 
 ## 1. Reihenfolge

@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 10.12.2026 · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK`; in der CI `SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026); Gerät (05.12.2026, Stand vor 5.1)
+Stand: 13.12.2026 (Kennungsfenster; Rest 10.12.2026) · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK`; in der CI `SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026); Gerät (05.12.2026, Stand vor 5.1); QEMU 13.12.2026 lokal unter TCG, Zweig `claude/project-thread-5tco68`: `SSH: ALLES OK` mit Prüfung `Kennungsfenster 850-851`
 
 ## Zweck
 
@@ -40,7 +40,10 @@ Schlüssel, nur wenn er eingeschaltet ist.
   - `ultar-sshd schluessel "<öffentlicher Schlüssel>"` (auch RSA).
 - Nur Schlüssel, kein Kennwort, keine Tastatur-Abfrage; Weiterleitung nur zu 127.0.0.1.
 - **Als wer er läuft (ab 10.12.2026, SECURITY-AUDIT S-03, Behebungsplan 5.1):** Der Kern startet `ultar-sshd` als root
-  nur mit `Rights::DEVELOPER` (`kill_any`, `set_id`, `file_admin` = `308`) und öffnet Port 2222 nur für Sockets dieses
+  nur mit `Rights::DEVELOPER` (`kill_any`, `set_id`, `file_admin` = `308`) und – seit 13.12.2026 (SA-2, V-15) – mit dem
+  Kennungsfenster **850–851** (`proc::spawn_hintergrund`, `cred::IdWindow`): `set_id`, `kill_any` und `chown` reichen nur
+  bis 850/851 und die eigenen Kennungen, nicht zu root-Prozessen anderer Dienste oder zu Nutzern ab 1000; der Kern meldet
+  `Kennungsfenster 850-851`. Er öffnet Port 2222 nur für Sockets dieses
   Benutzers (`offen tcp 2222 nutzer 0`); endet der Dienst, bleibt der Port zu. Jede Sitzung – Shell, Befehl, SFTP (eigener
   Prozess `ultar-sshd sftp-server`) – läuft als Benutzer **851** (`entwickler`) ohne Zusatzgruppen, ohne Kern-Rechte
   (`UltarRights 00000`), mit `no_new_privs`, im Heim `/data/ultar/entwickler-heim`; die eingebauten Befehle (`kernlog`,
@@ -156,7 +159,7 @@ kommt an; scp 1 MiB hin und zurück (sha256 gleich); sftp `ls`; fremder Schlüss
 Kennwort abgewiesen; 3 Sitzungen nacheinander und 2 gleichzeitig; Hochladen hält mit dem Herunterladen
 Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit. Grün auf .12 und .8.
 Seit 10.12.2026 (Behebungsplan 5.1) dazu: eine Sitzung ist 851 ohne Kern-Rechte (`UltarRights 00000`, `id -u` 851),
-der Dienst root nur mit `308`, Port 2222 nur für uid 0; die Schlüsselliste ist aus einer Sitzung weder lesbar noch
+der Dienst root nur mit `308` und Kennungsfenster 850–851 (seit 13.12.2026), Port 2222 nur für uid 0; die Schlüsselliste ist aus einer Sitzung weder lesbar noch
 änderbar (Ordner, Abbild-Liste, `ultar-sshd schluessel`, sftp put). scp schreibt als 851 nach `/tmp`: der Kern
 führt `/tmp` immer mit `1777` (`perm::standard_dirs`), auch wenn die Platte ein mit `mkdir` angelegtes `0755`-`/tmp`
 hat – vorher übernahm er dessen Modus, und scp bekam „Permission denied“ (Kern-Job nach dem Merge von 5.1).

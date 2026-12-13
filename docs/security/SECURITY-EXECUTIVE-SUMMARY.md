@@ -143,7 +143,7 @@ Regel des Auftrags: keine 10 aus eigenen Tests, keine künstlich hohen Noten. Ei
 |---|---|---|---|---|
 | Sicherheitsarchitektur | 6 | **7** | ASLR/KASLR, Kennungsfenster | Treiber außerhalb Ring 0 (V-07), Offline-Wurzel (V-02), externe Prüfung |
 | Kernel Security | 5 | **7** | ASLR + KASLR E4 (QEMU), Tor | Gerätelauf, Zweitdurchsicht der `unsafe` (R-07), externe Prüfung |
-| Prozessisolation | 6 | **7** | Launcher ohne Weg zu root | SSH-Lauscher (V-15), `file_admin` im Launcher teilen, Gerät |
+| Prozessisolation | 6 | **7** | Launcher ohne Weg zu root; SSH-Lauscher im Kennungsfenster 850–851 | SSH-Lauscher noch uid 0 mit `file_admin` (V-15), `file_admin` im Launcher teilen, Gerät |
 | Treiberisolation | 3 | **3** | – | Benutzermodus-Treiber (R-13, Wochen) |
 | Netzwerksecurity | 6 | **6** | V-16 berichtigt | externer Netztest, Gerät, IPv6/VPN mit Leckschutz |
 | Boot Security | 5 | **5** | – | Offline-Wurzel (Inhaber), Secure Boot am Gerät eingeschrieben (Inhaber), Sealing (R-12) |
