@@ -71,8 +71,8 @@ int main(int argc,char**argv){
   U v=cs(GL_VERTEX_SHADER),f=cs(GL_FRAGMENT_SHADER); ss(v,1,&vs,0); cps(v); ss(f,1,&fs,0); cps(f); I ok1,ok2,ok3; gsi(v,GL_COMPILE_STATUS,&ok1); gsi(f,GL_COMPILE_STATUS,&ok2);
   U pr=cp(); as(pr,v); as(pr,f); bal(pr,0,"p"); lp(pr); gpi(pr,GL_LINK_STATUS,&ok3); printf("shaders %d %d link %d\n",ok1,ok2,ok3); up(pr);
   float tri[]={-1,-1, 1,-1, -1,1}; vap(0,2,GL_FLOAT,0,0,tri); eva(0);
-  double t0=now(); int frames=argc>1?atoi(argv[1]):1;
-  for(int i=0;i<frames;i++){ clearc(1,0,0,1); clear(GL_COLOR_BUFFER_BIT); da(GL_TRIANGLES,0,3); finish(); }
+  double t0=now(); int frames=argc>1?atoi(argv[1]):1, draws=argc>4?atoi(argv[4]):1; /* draws: same triangle N times per frame (fills the tile heap) */
+  for(int i=0;i<frames;i++){ clearc(1,0,0,1); clear(GL_COLOR_BUFFER_BIT); for(int d=0;d<draws;d++) da(GL_TRIANGLES,0,3); finish(); }
   double t1=now();
   uint8_t *px=malloc((size_t)W*H*4); memset(px,0x55,(size_t)W*H*4); read(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,px);
   uint8_t*a=px+(2*W+2)*4,*b=px+((H-3)*W+W-3)*4;
