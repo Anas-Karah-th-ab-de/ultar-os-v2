@@ -59,6 +59,9 @@
 #       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
 #       it only narrows, and random calls with random arguments under it do not stop the kernel; the service
 #       profiles "time" (app + clock_settime) and "mount" (app + mount/umount2) add only their call,
+#   5o2. address-space layout randomisation (aslrtest, ASLRTEST: ALLES OK, SECURITY-AUDIT V-01): eight starts
+#       put program, stack, mmap area and heap at eight different places, fork keeps the parent's layout,
+#       and the kernel itself runs at a random place (kaslr.rs, "kaslr an (" in `sicherheit`),
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -223,9 +226,9 @@ LOG="${LOG:-$(mktemp)}"
 # SMEP and SMAP are required (remediation plan 3.4, K-06): TCG emulates both; schutztest demands them "an" and
 # provokes a violation of each (the kernel catches the fault, reports it and runs on)
 KCPU="${KCPU:-max,+smep,+smap}"
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi

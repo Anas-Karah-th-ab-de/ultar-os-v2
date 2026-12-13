@@ -149,7 +149,7 @@ pub fn starten() {
         .map(|s| String::from(*s))
         .collect();
     let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(LOOP)];
-    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp.clone(), crate::isolation::rights::Rights::ALL) {
+    if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp.clone(), crate::isolation::rights::Rights::ALL, None) {
         crate::kprintln!("[ferntest] no record loop: {e}");
     }
     pruefung(envp);
@@ -170,7 +170,7 @@ fn pruefung(envp: Vec<String>) {
         return;
     }
     let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(SKRIPT_LAUF), String::from("pruefung-lauf"), String::from(text)];
-    match crate::proc::spawn_hintergrund(SHELL, argv, envp, crate::isolation::rights::Rights::ALL) {
+    match crate::proc::spawn_hintergrund(SHELL, argv, envp, crate::isolation::rights::Rights::ALL, None) {
         Ok(pid) => crate::kprintln!("[ferntest] {SKRIPT} ({} bytes) runs as root, pid {pid}, output /data/ultar/ferntest/pruefung.txt", text.len()),
         Err(e) => crate::kprintln!("[ferntest] {SKRIPT} not started: {e}"),
     }

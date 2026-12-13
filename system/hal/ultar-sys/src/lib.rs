@@ -30,7 +30,7 @@
 //! |---|---|
 //! | [`block_signals`], [`set_signal_mask`], [`signal_fd`] | no `signalfd` at all (listed under `not_implemented`); `sigprocmask` only in the unsupported `runtime` feature |
 //! | [`peer_credentials`] | `rustix::net::sockopt::socket_peercred` **panics** when the kernel returns fewer than 12 bytes and builds a non-zero process id type from whatever it got. The Ultar kernel answers unknown socket options with 4 zero bytes; this crate has to recognise that and fail closed |
-//! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_syscall_profile`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
+//! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_id_window`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_syscall_profile`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
 //! | [`cell::unshare`] | `rustix` marks `unshare` unsafe because of `CLONE_FILES`; the raw call here passes namespace flags only |
 //! | [`kernel_log`] | `syslog(2)` is not in `rustix` |
 //! | [`key_bits`], [`cellnet::set_link_up`] | `EVIOCGBIT` and `SIOC[GS]IFFLAGS`: `rustix` has the generic `ioctl`, but this crate keeps all `unsafe` in `raw` |
@@ -63,8 +63,8 @@ pub use identity::{
 pub use inherit::{take_inherited, InheritError, Inherited};
 pub use raw::{
     block_signals, is_open, kernel_log, key_bits, peer_credentials, set_signal_mask, signal_fd,
-    ultar_drop_rights, ultar_net_guard, ultar_net_guarded, ultar_rights, ultar_syscall_profile,
-    ultar_syscalls_filtered, Ucred, KEY_BITS_BYTES,
+    ultar_drop_rights, ultar_id_window, ultar_id_window_get, ultar_net_guard, ultar_net_guarded,
+    ultar_rights, ultar_syscall_profile, ultar_syscalls_filtered, Ucred, KEY_BITS_BYTES,
 };
 /// The system call filter's profiles and bitmap (`ultar-sysfilter`).
 pub use ultar_sysfilter as sysfilter;

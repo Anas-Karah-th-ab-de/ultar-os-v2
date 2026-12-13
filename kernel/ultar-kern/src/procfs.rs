@@ -322,12 +322,12 @@ fn maps() -> Option<String> {
     crate::syscall::with(|p| {
         let sp = p.g.space.as_ref()?;
         let mut v = sp.ranges();
-        let stack_lo = proc::STACK_TOP - proc::STACK_MAX;
+        let (stack_lo, stack_top) = (p.g.vm.stack_top - proc::STACK_MAX, p.g.vm.stack_top);
         let (brk0, brk) = (p.g.brk.start, p.g.brk.end);
         v.sort_by_key(|r| r.0);
         let mut s = String::new();
         for (a, b, w, x, shared) in v {
-            let name = if a >= stack_lo && b <= proc::STACK_TOP {
+            let name = if a >= stack_lo && b <= stack_top {
                 "[stack]"
             } else if brk > brk0 && a >= brk0 && b <= brk.next_multiple_of(4096) {
                 "[heap]"

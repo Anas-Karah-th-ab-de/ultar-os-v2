@@ -11,7 +11,8 @@
 #      another connection open), and what left group and parent ends with the last connection;
 #   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is root with Rights::DEVELOPER only (308:
 #      kill_any, set_id, file_admin), a session is user 851 without any kernel right, the port is open only for
-#      the listener's user (offen tcp 2222 nutzer 0) – listed in system/core/ultar-init/tests/kernel_started.rs;
+#      the listener's user (offen tcp 2222 nutzer 0) – listed in system/core/ultar-init/tests/kernel_started.rs; its
+#      id window is 850-851 (set_id, kill_any, chown reach no other user, SECURITY-AUDIT V-15);
 #   k) a session cannot reach the key list: the folder of 850 is closed to it, the image's list is not writable,
 #      `ultar-sshd schluessel` and an sftp put into the folder fail, a foreign key stays rejected;
 #   j) the switch decides: a disk with program and key but no switch starts nothing, opens no firewall port and
@@ -188,6 +189,12 @@ if grep -qE '^ *[0-9]+ +0 +0 +308 +1 +- +ultar-sshd$' "$WORK/wer.out"; then
   ok "the listener is root with kill_any, set_id, file_admin only (308) in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
 else
   bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
+fi
+# its rights over other users reach only 850 (the folder's owner) and 851 (the sessions): SECURITY-AUDIT V-15
+if grep -aq 'Kennungsfenster 850-851' "$LOG"; then
+  ok "the listener's id window: set_id, kill_any and chown reach only 850-851 ($(grep -ao '\[entwickler\].*Kennungsfenster [0-9-]*' "$LOG" | head -1))"
+else
+  bad "id window of the listener ($(grep -ao '\[entwickler\].*' "$LOG" | head -1))"
 fi
 if grep -qx 'offen tcp 2222 nutzer 0' "$WORK/wer.out"; then
   ok "the port is open for the listener's user only (offen tcp 2222 nutzer 0)"

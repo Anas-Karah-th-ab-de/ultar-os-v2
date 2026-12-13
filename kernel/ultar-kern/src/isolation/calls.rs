@@ -113,6 +113,8 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
             with(|p| p.g.iso.net.guard = true);
             0
         }
+        crate::cred::PR_ULTAR_ID_WINDOW => crate::cred::set_window(arg),
+        crate::cred::PR_ULTAR_ID_WINDOW_GET => crate::cred::get_window(),
         net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard as i64).unwrap_or(0),
         net::PR_ULTAR_NET_NS_GET => with(|p| p.g.iso.net.ns as i64).unwrap_or(0),
         PR_ULTAR_RIGHTS_GET => with(|p| p.g.iso.rights.bits() as i64).unwrap_or(0),

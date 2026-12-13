@@ -36,6 +36,8 @@ pub struct Plan {
     pub identity: Option<ultar_sys::Identity>,
     /// Kernel rights to drop (bit mask); `None`: the kernel has none.
     pub drop_rights: Option<u64>,
+    /// Id window (`lo`, `hi`) of the rights `set_id`/`kill_any`; `None`: none set.
+    pub id_window: Option<(u32, u32)>,
     /// System call filter profile; `None`: no filter (or the kernel has none).
     pub syscalls: Option<ultar_sys::sysfilter::Profil>,
     /// Memory group to move into.
@@ -112,6 +114,9 @@ pub fn command(launcher: &Path, plan: &Plan) -> Command {
     if let Some(mask) = plan.drop_rights {
         command.args(["--drop", &format!("{mask:x}")]);
     }
+    if let Some((lo, hi)) = plan.id_window {
+        command.args(["--ids", &format!("{lo}-{hi}")]);
+    }
     if let Some(profile) = plan.syscalls {
         command.args(["--syscalls", profile.wort()]);
     }
@@ -158,6 +163,10 @@ pub fn parse(words: &[String]) -> Option<Plan> {
                     "--gid" => gid = Some(number(value)?),
                     "--groups" => identity.groups = ids(value)?,
                     "--drop" => plan.drop_rights = Some(u64::from_str_radix(value, 16).ok()?),
+                    "--ids" => {
+                        let (lo, hi) = value.split_once('-')?;
+                        plan.id_window = Some((number(lo)?, number(hi)?));
+                    }
                     "--syscalls" => {
                         plan.syscalls = Some(ultar_sys::sysfilter::Profil::aus_wort(value)?)
                     }
@@ -213,6 +222,14 @@ fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
             return Err(LaunchFailure::Rights);
         }
     }
+    // after the switch of ids: the service's own ids stay reachable, nothing else outside the window
+    if let Some((lo, hi)) = plan.id_window {
+        ultar_sys::ultar_id_window(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+        match ultar_sys::ultar_id_window_get() {
+            Ok((l, h)) if l >= lo && h <= hi => {}
+            _ => return Err(LaunchFailure::Rights),
+        }
+    }
     if let Some(profile) = plan.syscalls {
         ultar_sys::ultar_syscall_profile(profile).map_err(|_| LaunchFailure::Rights)?;
         if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
@@ -265,6 +282,7 @@ mod tests {
                 groups: vec![801, 803],
             }),
             drop_rights: Some(!0x180),
+            id_window: Some((20000, 50015)),
             syscalls: Some(ultar_sys::sysfilter::Profil::App),
             group_dir: Some("/sys/fs/cgroup/system/logd".into()),
             workdir: Some("/".into()),

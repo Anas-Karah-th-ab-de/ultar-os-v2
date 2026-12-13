@@ -29,6 +29,9 @@
 
 #define PR_ULTAR_RIGHTS_GET 0x554c5200
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
+#define PR_ULTAR_ID_WINDOW 0x554c5208
+#define PR_ULTAR_ID_WINDOW_GET 0x554c5209
+#define R_KILL_ANY 0x10UL
 #define R_LOAD_DRIVER 0x4UL
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
@@ -198,6 +201,40 @@ static void id_tests(const char *self) {
     check("Kennungen: fork und execve vererben alle Nummern und Zusatzgruppen", st == 0);
     gid_t many[49] = {0};
     denied("Kennungen: mehr als 48 Zusatzgruppen", setgroups(49, many), EINVAL);
+}
+
+/* the id window (SECURITY-AUDIT V-06): a service such as the launcher keeps SET_ID, KILL_ANY and
+ * FILE_ADMIN, but they reach only the ids 20000..20010 and its own (30000) – never root */
+static int window_bounds(void) {
+    int f0 = fails;
+    unsigned long w = 20000UL | 20010UL << 32;
+    check("Ausweisfenster: setzen", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, w, 0, 0, 0) == 0);
+    check("Ausweisfenster: lesen", (unsigned long)syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_GET, 0, 0, 0, 0) == w);
+    syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, 0UL | 60000UL << 32, 0, 0, 0);
+    check("Ausweisfenster: wird nie weiter", (unsigned long)syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_GET, 0, 0, 0, 0) == w);
+    denied("Ausweisfenster: setuid(0) trotz SET_ID", setuid(0), EPERM);
+    denied("Ausweisfenster: setresgid(0) trotz SET_ID", setresgid(0, 0, 0), EPERM);
+    gid_t root_group[1] = {0};
+    denied("Ausweisfenster: Zusatzgruppe 0 trotz SET_ID", setgroups(1, root_group), EPERM);
+    denied("Ausweisfenster: Signal an root (Elternprozess) trotz KILL_ANY", kill(getppid(), 0), EPERM);
+    denied("Ausweisfenster: chown an root trotz FILE_ADMIN", chown("/tmp/rt-fenster", 0, 0), EPERM);
+    check("Ausweisfenster: chown an eine Kennung im Fenster", chown("/tmp/rt-fenster", 20004, 20004) == 0);
+    gid_t app_group[1] = {20003};
+    check("Ausweisfenster: Zusatzgruppe im Fenster", setgroups(1, app_group) == 0);
+    check("Ausweisfenster: setresgid im Fenster", setresgid(20005, 20005, 20005) == 0);
+    check("Ausweisfenster: setresuid im Fenster", setresuid(20005, 20005, 20005) == 0);
+    check("Ausweisfenster: zurück zur eigenen Kennung", setresuid(30000, 30000, 30000) == 0 && getuid() == 30000);
+    denied("Ausweisfenster: danach setuid(0) weiter verboten", setuid(0), EPERM);
+    return fails != f0;
+}
+
+static void window_tests(void) {
+    say("== Ausweisfenster der Rechte SET_ID, KILL_ANY, FILE_ADMIN\n");
+    int fd = open("/tmp/rt-fenster", O_CREAT | O_WRONLY, 0600);
+    if (fd >= 0) close(fd);
+    if (chown("/tmp/rt-fenster", 20001, 20001) != 0) check("Ausweisfenster: Vorbereitung", 0);
+    as_with(30000, 30000, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN, window_bounds);
+    unlink("/tmp/rt-fenster");
 }
 
 /* ------------------------------------------------------------------ modes and owners */
@@ -599,6 +636,7 @@ int main(int argc, char **argv) {
     say("RECHTETEST: Kennungen, Dateirechte, Unix-Sockel, fsync\n");
     check("Vorbereitung: root mit allen Rechten", (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && getuid() == 0);
     id_tests(self);
+    window_tests();
     mode_tests();
     device_node_tests();
     socket_tests();

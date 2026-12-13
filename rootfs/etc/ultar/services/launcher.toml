@@ -25,6 +25,9 @@ user = 805
 # No camera right: no cell keeps it – an app that declares the camera gets the camera
 # service's socket (apps_camera in launcher.toml); ultar-camerad alone opens the camera.
 rights = ["mount", "set_id", "file_admin", "manage_groups", "kill_any"]
+# The three rights over other users reach only the apps' and the jobs' ids (ids.toml [ranges] apps,
+# jobs) and the launcher's own: not root, not any service (kernel cred.rs IdWindow, SECURITY-AUDIT V-06).
+id_window = "20000-50015"
 # programs: the payloads of installed packages (launcher.toml [paths] programs_root)
 dirs = ["/data/ultar/launcher", "/data/ultar/appdata", "/data/ultar/areas", "/data/ultar/programs"]
 # The user's files group: owner group of the file areas (/data/ultar/areas/*, launcher.toml);

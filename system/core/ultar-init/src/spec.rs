@@ -13,6 +13,7 @@
 //! | `user`, `group` | user and group id | init's own (root); `group` defaults to `user` |
 //! | `groups` | supplementary group ids (≤ 16) | none |
 //! | `rights` | kernel rights the service keeps (names, see [`RIGHT_NAMES`]; `all` only with the administrator's override in `init.toml`) | none |
+//! | `id_window` | `"lo-hi"`: the only ids the right `set_id` (and `kill_any`) still reaches besides the service's own (Ultar kernel, `kernel/ultar-kern/src/cred.rs` `IdWindow`) | all ids |
 //! | `slice` | memory group parent: `system`, `session`, `apps` | `system` |
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
@@ -108,40 +109,9 @@ impl Slice {
     }
 }
 
-/// Every key a service file may have (checked before parsing: the parts
-/// below are flattened, which `deny_unknown_fields` does not support).
-pub const KEYS: [&str; 30] = [
-    "name",
-    "description",
-    "exec",
-    "args",
-    "env",
-    "workdir",
-    "console",
-    "compat",
-    "restart",
-    "after",
-    "oneshot",
-    "manual",
-    "switch",
-    "wake",
-    "idle_stop",
-    "editions",
-    "profiles",
-    "notify",
-    "start_timeout_ms",
-    "stop_timeout_ms",
-    "user",
-    "group",
-    "groups",
-    "rights",
-    "slice",
-    "cgroup",
-    "dirs",
-    "public_dirs",
-    "root_on_linux",
-    "syscalls",
-];
+#[path = "spec_keys.rs"]
+mod keys;
+pub use keys::KEYS;
 
 /// A service file as written.
 #[derive(Debug, Deserialize, Clone)]
@@ -218,6 +188,8 @@ struct ConfineFile {
     groups: Vec<u32>,
     #[serde(default)]
     rights: Vec<String>,
+    #[serde(default)]
+    id_window: Option<String>,
     #[serde(default)]
     slice: Slice,
     #[serde(default)]
@@ -301,6 +273,8 @@ pub struct Confinement {
     /// The file asks for `all` rights: refused at start unless the
     /// administrator named the service in `all_rights_allowed`.
     pub all_rights: bool,
+    /// The ids `set_id`/`kill_any` still reach (`id_window`); `None`: all.
+    pub id_window: Option<(u32, u32)>,
     /// Parent of its memory group.
     pub slice: Slice,
     /// Limits for its memory group.
@@ -363,6 +337,13 @@ impl std::fmt::Display for SpecError {
 /// under in the log service).
 pub fn valid_name(name: &str) -> bool {
     ultar_service::log::output::valid_name(name)
+}
+
+/// `"lo-hi"` with `lo <= hi < 2^31` (the kernel reports the window as one positive number).
+fn id_window(text: &str) -> Option<(u32, u32)> {
+    let (lo, hi) = text.split_once('-')?;
+    let (lo, hi): (u32, u32) = (lo.trim().parse().ok()?, hi.trim().parse().ok()?);
+    (lo <= hi && hi < 1 << 31).then_some((lo, hi))
 }
 
 /// The rights mask of `names`.
@@ -503,6 +484,10 @@ impl ServiceSpec {
             groups: confine.groups,
             rights: rights_mask(&confine.rights)?,
             all_rights: confine.rights.iter().any(|name| name == "all"),
+            id_window: match &confine.id_window {
+                None => None,
+                Some(text) => Some(id_window(text).ok_or(SpecError::Bound("id_window"))?),
+            },
             slice: confine.slice,
             limits: confine.cgroup,
             dirs: paths(confine.dirs),

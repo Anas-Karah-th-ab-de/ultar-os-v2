@@ -107,10 +107,96 @@ fn set_three(ids: &mut [u32; 3], new: [u32; 3], privileged: bool) -> i64 {
     0
 }
 
-/// Run `f` on the caller's ids; the flag says whether it holds the right `SET_ID`.
-fn change(f: impl FnOnce(&mut Cred, bool) -> i64) -> i64 {
+/// The id window of a process (SECURITY-AUDIT V-06): which ids the right `SET_ID` may still give out.
+/// Without a window the right reaches every id, root included; a service that builds cells for apps
+/// (the launcher) gets the window of the app ids, so even a taken-over launcher cannot become root or
+/// give an app a system id. Ids the process held when the window was set stay allowed (it may go back
+/// to them). Set by `prctl(PR_ULTAR_ID_WINDOW)`, inherited by children, kept across `execve`; it only
+/// ever narrows. The same window bounds the right `KILL_ANY` (isolation/signals.rs) and the credentials
+/// a process may claim on a Unix socket (scm.rs).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IdWindow {
+    pub lo: u32,
+    pub hi: u32,
+    /// the ids held when the window was first set
+    base: Cred,
+}
+
+impl IdWindow {
+    /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
+    pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
+        IdWindow { lo, hi, base }
+    }
+}
+
+/// `prctl` option: narrow the id window to `[arg & 0xffff_ffff, arg >> 32]`.
+pub const PR_ULTAR_ID_WINDOW: u64 = 0x554c_5208;
+/// `prctl` option: the id window as `lo | hi << 32`; `ENODATA` without one.
+pub const PR_ULTAR_ID_WINDOW_GET: u64 = 0x554c_5209;
+const ENODATA: i64 = 61;
+
+impl IdWindow {
+    fn inside(&self, id: u32) -> bool {
+        self.lo <= id && id <= self.hi
+    }
+
+    /// Whether a user id may be given with `SET_ID`.
+    pub fn user_ok(&self, id: u32) -> bool {
+        id == KEEP || self.inside(id) || self.base.uid.contains(&id)
+    }
+
+    /// Whether a group id (primary or supplementary) may be given with `SET_ID`.
+    pub fn group_ok(&self, id: u32) -> bool {
+        id == KEEP || self.inside(id) || self.base.gid.contains(&id) || self.base.groups().contains(&id)
+    }
+}
+
+/// Whether `SET_ID` (or `KILL_ANY`) of a process with window `w` reaches the user ids `ids`.
+pub fn users_ok(w: Option<&IdWindow>, ids: &[u32]) -> bool {
+    w.is_none_or(|w| ids.iter().all(|&i| w.user_ok(i)))
+}
+
+/// Whether `SET_ID` of a process with window `w` reaches the group ids `ids`.
+pub fn groups_ok(w: Option<&IdWindow>, ids: &[u32]) -> bool {
+    w.is_none_or(|w| ids.iter().all(|&i| w.group_ok(i)))
+}
+
+/// `prctl(PR_ULTAR_ID_WINDOW)`: set or narrow the caller's window (`lo > hi`: no id beyond its own).
+pub fn set_window(arg: u64) -> i64 {
+    let (lo, hi) = (arg as u32, (arg >> 32) as u32);
     with(|p| {
-        let privileged = p.g.iso.rights.has(Rights::SET_ID);
+        let iso = &mut p.g.iso;
+        iso.ids = Some(match iso.ids {
+            // narrowing only: the new window is the overlap with the old one, the held ids stay the first ones
+            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base },
+            None => IdWindow { lo, hi, base: iso.cred },
+        });
+        0
+    })
+    .unwrap_or(-EPERM)
+}
+
+/// `prctl(PR_ULTAR_ID_WINDOW_GET)`.
+pub fn get_window() -> i64 {
+    with(|p| p.g.iso.ids.map_or(-ENODATA, |w| (w.lo as u64 | (w.hi as u64) << 32) as i64)).unwrap_or(-ENODATA)
+}
+
+/// Which ids a `set*id` call gives.
+enum Kind {
+    User,
+    Group,
+}
+
+/// Run `f` on the caller's ids; the flag says whether it holds the right `SET_ID` and its window
+/// allows every id in `wanted` (outside the window the call is judged as an unprivileged one).
+fn change(kind: Kind, wanted: &[u32], f: impl FnOnce(&mut Cred, bool) -> i64) -> i64 {
+    with(|p| {
+        let w = p.g.iso.ids.as_ref();
+        let inside = match kind {
+            Kind::User => users_ok(w, wanted),
+            Kind::Group => groups_ok(w, wanted),
+        };
+        let privileged = p.g.iso.rights.has(Rights::SET_ID) && inside;
         f(&mut p.g.iso.cred, privileged)
     })
     .unwrap_or(-EPERM)
@@ -153,12 +239,13 @@ fn set_groups(size: u64, ptr: u64) -> i64 {
         return -EINVAL;
     }
     let Some(raw) = with(|p| crate::proc::read_user(p.space(), ptr, n * 4)).flatten() else { return -EFAULT };
-    change(|c, privileged| {
+    let wanted: alloc::vec::Vec<u32> = raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    change(Kind::Group, &wanted, |c, privileged| {
         if !privileged {
             return -EPERM;
         }
-        for (slot, b) in c.groups.iter_mut().zip(raw.chunks_exact(4)) {
-            *slot = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        for (slot, &g) in c.groups.iter_mut().zip(&wanted) {
+            *slot = g;
         }
         c.ngroups = n;
         0
@@ -174,12 +261,12 @@ pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
         107 => c.uid[1] as i64,
         104 => c.gid[0] as i64,
         108 => c.gid[1] as i64,
-        105 => change(|c, p| set_one(&mut c.uid, x, p)),
-        106 => change(|c, p| set_one(&mut c.gid, x, p)),
-        113 => change(|c, p| set_two(&mut c.uid, x, y, p)),
-        114 => change(|c, p| set_two(&mut c.gid, x, y, p)),
-        117 => change(|c, p| set_three(&mut c.uid, [x, y, z], p)),
-        119 => change(|c, p| set_three(&mut c.gid, [x, y, z], p)),
+        105 => change(Kind::User, &[x], |c, p| set_one(&mut c.uid, x, p)),
+        106 => change(Kind::Group, &[x], |c, p| set_one(&mut c.gid, x, p)),
+        113 => change(Kind::User, &[x, y], |c, p| set_two(&mut c.uid, x, y, p)),
+        114 => change(Kind::Group, &[x, y], |c, p| set_two(&mut c.gid, x, y, p)),
+        117 => change(Kind::User, &[x, y, z], |c, p| set_three(&mut c.uid, [x, y, z], p)),
+        119 => change(Kind::Group, &[x, y, z], |c, p| set_three(&mut c.gid, [x, y, z], p)),
         118 => put_ids([a[0], a[1], a[2]], c.uid),
         120 => put_ids([a[0], a[1], a[2]], c.gid),
         115 => get_groups(a[0] & 0xffff_ffff, a[1]),

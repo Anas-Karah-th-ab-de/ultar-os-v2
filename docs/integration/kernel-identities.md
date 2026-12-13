@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05)
+Status: 2026-12-13 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
@@ -49,6 +49,16 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
   on a change away from uid 0). A service that wants to be held by file modes must drop `FILE_ADMIN`; to change
   its ids it must do so **before** dropping `SET_ID`. `ultar-service` drops by default-deny mask (`!keep`), so
   both new rights are gone after its drop; `RightSet::ALL_BITS` there is still `0x7f` (only used in its own test).
+* **Id window** (`cred.rs` `IdWindow`, SECURITY-AUDIT V-06, 13.12.2026): `prctl(PR_ULTAR_ID_WINDOW = 0x554c_5208,
+  lo | hi << 32)` narrows what the rights reach over other users: `SET_ID` (every `set*id`, `setgroups`, the
+  credentials claimed with `SCM_CREDENTIALS`), `KILL_ANY` (signals) and the owner changes of `FILE_ADMIN`
+  (`chown`) then reach only ids in `lo..=hi` and the ids the process held when the window was first set (it may go
+  back to them; `KILL_ANY` only the window). A target outside is judged as by an unprivileged process (`EPERM`).
+  Inherited by children, kept across `execve`, only ever narrowed (a second call intersects).
+  `PR_ULTAR_ID_WINDOW_GET` (0x554c_5209) answers `lo | hi << 32` or `ENODATA`. ultar-init sets it from the
+  service key `id_window = "lo-hi"` (launcher: `20000-50015`, the apps' and jobs' ids): a taken-over launcher can
+  no longer become root, signal a service or hand a file to root. `FILE_ADMIN`'s reading and writing of every
+  file is not narrowed by it.
 * `setfsuid` 122 / `setfsgid` 123: return the effective id and change nothing (the file-system ids are the
   effective ids).
 * `SO_PEERCRED` pid is translated into the reader's pid namespace (0 if the peer is not visible there).
@@ -152,7 +162,9 @@ the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond
 
 ## Verification
 
-* `user/rechtetest.c` (102 checks, `RECHTETEST: ALLES OK`): ids (get/set families, rights check, inheritance by
+* `user/rechtetest.c` (117 checks, among them 15 of the id window: set/read, never wider, `setuid(0)`,
+  `setresgid(0)`, group 0, signal to root, `chown` to root refused; ids inside and the own id allowed;
+  `RECHTETEST: ALLES OK`): ids (get/set families, rights check, inheritance by
   fork/exec, `setgroups`), modes and owners on tmpfs (create/umask, chmod/chown rules, open/exec/unlink/rename/
   sticky/search checks as another uid, rename keeps attributes), socket nodes (`EADDRINUSE`, unlink, `EACCES`
   on connect, `ECONNREFUSED` without listener, `ENXIO` on open, `SO_PEERCRED` values and errors), fsync per

@@ -311,6 +311,27 @@ pub fn ultar_drop_rights(mask: u64) -> Result<(), Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_RIGHTS_DROP, mask as usize, 0, 0, 0]) }).map(|_| ())
 }
 
+/// `prctl` option of the Ultar kernel: narrow the id window (`lo | hi << 32`).
+const PR_ULTAR_ID_WINDOW: usize = 0x554c_5208;
+/// `prctl` option of the Ultar kernel: the id window, `ENODATA` without one.
+const PR_ULTAR_ID_WINDOW_GET: usize = 0x554c_5209;
+
+/// Narrows the ids the right `set_id` (and `kill_any`) still reaches on the
+/// Ultar kernel to `lo..=hi` and the ids this process holds now. Inherited by
+/// every later child, never widened. Other kernels answer with an error.
+pub fn ultar_id_window(lo: u32, hi: u32) -> Result<(), Errno> {
+    let arg = lo as u64 | (hi as u64) << 32;
+    // SAFETY: the option takes the window as a plain integer, no pointer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW, arg as usize, 0, 0, 0]) }).map(|_| ())
+}
+
+/// The id window of this process as `(lo, hi)`; `Err(ENODATA)` without one.
+pub fn ultar_id_window_get() -> Result<(u32, u32), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_GET, 0, 0, 0, 0]) })
+        .map(|v| (v as u64 as u32, (v as u64 >> 32) as u32))
+}
+
 /// `prctl` option of the Ultar kernel: set the "internet only" barrier (one way, inherited).
 const PR_ULTAR_NET_GUARD: usize = 0x554c_5202;
 /// `prctl` option of the Ultar kernel: whether the barrier is set.

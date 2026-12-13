@@ -1,0 +1,37 @@
+//! The keys a service file may have (part of [`super`]).
+
+/// Every key a service file may have (checked before parsing: the parts
+/// below are flattened, which `deny_unknown_fields` does not support).
+pub const KEYS: [&str; 31] = [
+    "name",
+    "description",
+    "exec",
+    "args",
+    "env",
+    "workdir",
+    "console",
+    "compat",
+    "restart",
+    "after",
+    "oneshot",
+    "manual",
+    "switch",
+    "wake",
+    "idle_stop",
+    "editions",
+    "profiles",
+    "notify",
+    "start_timeout_ms",
+    "stop_timeout_ms",
+    "user",
+    "group",
+    "groups",
+    "rights",
+    "id_window",
+    "slice",
+    "cgroup",
+    "dirs",
+    "public_dirs",
+    "root_on_linux",
+    "syscalls",
+];

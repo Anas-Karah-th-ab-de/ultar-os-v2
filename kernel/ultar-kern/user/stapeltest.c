@@ -27,7 +27,18 @@
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
 
-#define STACK_TOP 0x7ffffffff000UL
+/* the top of the main stack lies elsewhere at every start (ASLR): the end of the [stack] line in /proc/self/maps */
+static unsigned long stack_top(void) {
+    FILE *f = fopen("/proc/self/maps", "r");
+    unsigned long top = 0;
+    char line[256];
+    while (f && fgets(line, sizeof line, f)) {
+        unsigned long a, b;
+        if (strstr(line, "[stack]") && sscanf(line, "%lx-%lx", &a, &b) == 2 && b > top) top = b;
+    }
+    if (f) fclose(f);
+    return top;
+}
 #define STACK_MAX (8UL << 20)
 #define STACK_GAP (1UL << 20)
 #define PAGE 4096UL
@@ -68,7 +79,9 @@ static int main_stack_child(void) {
 }
 
 static void main_stack(void) {
-    unsigned long area = STACK_TOP - STACK_MAX;
+    unsigned long top = stack_top();
+    check("/proc/self/maps nennt den Stapel", top != 0);
+    unsigned long area = top - STACK_MAX;
     unsigned long hint = area - PAGE;
     /* a wish right below the growth area is not granted */
     void *h = mmap((void *)hint, PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

@@ -311,3 +311,24 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
         assert!(ServiceSpec::parse(&file(more), "a").is_err(), "{more}");
     }
 }
+
+#[test]
+fn the_id_window_bounds_set_id_and_is_checked() {
+    let with =
+        |w: &str| ServiceSpec::parse(&format!("exec = \"/usr/bin/a\"\nid_window = \"{w}\""), "a");
+    assert_eq!(
+        with("20000-50015").unwrap().confinement.id_window,
+        Some((20000, 50015))
+    );
+    for bad in ["50015-20000", "x-1", "1", "0-2147483648", ""] {
+        assert!(with(bad).is_err(), "{bad}");
+    }
+    let none = ServiceSpec::parse("exec = \"/usr/bin/a\"", "a").unwrap();
+    assert_eq!(none.confinement.id_window, None);
+    // the launcher's rights over other users never reach root or a service id
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services");
+    let (specs, _) = load_dir(&[dir]);
+    let launcher = specs.iter().find(|s| s.name == "launcher").unwrap();
+    let (lo, hi) = launcher.confinement.id_window.unwrap();
+    assert!(lo >= 20000 && hi <= 50015, "{lo}-{hi}");
+}

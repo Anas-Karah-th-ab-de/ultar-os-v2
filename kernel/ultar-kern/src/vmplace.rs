@@ -43,9 +43,9 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     // the next free place upwards: a mapping put at an address wish or grown in place by `mremap`
     // may already lie above `mmap_next` – handing that range out again would give two mappings one
     // address (glibc then unmaps the old block and takes the new one with it)
-    let mut v = p.g.mmap_next;
+    let mut v = p.g.vm.mmap_next;
     loop {
-        if v + len + 4096 > proc::STACK_TOP - (1 << 30) {
+        if v + len + 4096 > p.g.vm.stack_top - (1 << 30) {
             return Err(-ENOMEM);
         }
         if usable(p, v, len) {
@@ -53,7 +53,7 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         }
         v += GRANULE;
     }
-    p.g.mmap_next = v + len + 4096;
+    p.g.vm.mmap_next = v + len + 4096;
     Ok(v)
 }
 
@@ -82,7 +82,7 @@ pub const STACK_GAP: u64 = 1 << 20;
 /// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
-    let stack = (proc::STACK_TOP - proc::STACK_MAX - STACK_GAP, proc::STACK_TOP);
+    let stack = (p.g.vm.stack_top - proc::STACK_MAX - STACK_GAP, p.g.vm.stack_top);
     let brk = (p.g.brk.start, p.g.brk.limit);
     paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }

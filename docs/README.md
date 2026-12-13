@@ -100,6 +100,16 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `PRE-PRODUCTION-READINESS.md` | Reifegrade getrennt (Sicherheit, Technik, Produkt) und alle Kriterien mit PASS/PARTIAL/FAIL/NOT VERIFIED |
 | `PRE-PRODUCTION-REMEDIATION-PLAN.md` | Behebungsplan in Phasen 0–7 mit Nachweis je Aufgabe |
 | `HARDWARE-TESTANLEITUNG.md` | Prüfliste A bis Z der Hardware-Prüfung am Beelink (Prüfweg, Befehl, Erwartung je Punkt) mit fester Berichtsvorlage und Vollständigkeitsprüfung, für `main` ab 5f25456e; Ergebnisse gehen in `STAND.md`, `OFFEN-PLAN.md`, `TREIBER-STAND.md` |
+| `security/SECURITY-EXECUTIVE-SUMMARY.md` | Sicherheitsaudit SA-1 (13.12.2026, gegen `main` aa9ca905): Antworten, Noten 0–10, Index der zehn Berichte |
+| `security/SECURITY-ARCHITECTURE-REVIEW.md` | SA-1: Architektur je Bereich (Start, Kern, Dienste, Treiber, Netz, Dateien, Lieferkette), Plattformen getrennt |
+| `security/SECURITY-TEST-RESULTS.md` | SA-1: ausgeführte Tests mit Kommando, Commit, Protokoll; nicht Ausgeführtes mit Grund |
+| `security/SECURITY-EVIDENCE-MATRIX.md` | SA-1: Sicherheitsbehauptungen mit Evidenzklasse E0–E6 |
+| `security/SECURITY-COMPARISON.md` | SA-1: Vergleich mit GrapheneOS, Qubes OS, Ubuntu, Fedora, Tails nach offiziellen Quellen |
+| `security/THREAT-MODEL.md` | SA-1: zehn Angreifermodelle, Grenzen, Restrisiken (ergänzt `SECURITY-THREAT-MODEL.md`) |
+| `security/VULNERABILITY-REGISTER.md` | SA-1: Befunde V-01–V-17 mit Stufe, Nachweis, Status |
+| `security/SECURITY-REMEDIATION-PLAN.md` | SA-1: Behebung R-01–R-21, Prüfaufträge P-01–P-08 für das Gerät |
+| `security/SECURITY-CI-REQUIREMENTS.md` | SA-1: Pflicht-Tore der CI (CI-S01–CI-S16) und Ist-Zustand |
+| `security/PRE-PRODUCTION-SECURITY-GATE.md` | SA-1: Freigabebedingungen mit Mindest-Evidenz und Ergebnis vom 13.12.2026 |
 
 ## Entscheidungen (ADR)
 
@@ -136,7 +146,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Gruppe | Dateien |
 |---|---|
-| Kern | `kernel-device-interfaces.md`, `kernel-stopp.md`, `kernel-ext4.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `kernel-tcp.md`, `boot-ab.md`, `verity-start.md`, `secure-boot.md`, `iommu.md`, `kern-zufall.md` |
+| Kern | `kernel-device-interfaces.md`, `kernel-stopp.md`, `kernel-ext4.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kernel-aslr.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `kernel-tcp.md`, `boot-ab.md`, `verity-start.md`, `secure-boot.md`, `iommu.md`, `kern-zufall.md` |
 | Treiber | `treiber-sicherheit.md`, `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-docsign.md`, `ultar-print.md`, `ultar-voiced.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `sprachpakete.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |

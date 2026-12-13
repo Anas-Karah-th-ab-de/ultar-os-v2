@@ -51,7 +51,9 @@ pub fn verdict(ps: &[Box<Proc>], sender: usize, target: u64, sig: u64) -> Verdic
     if s.link.ns().local(target).is_none() {
         return Verdict::Invisible;
     }
-    if target != s.tgid && !s.g.iso.rights.has(Rights::KILL_ANY) && !is_descendant(ps, s.tgid, target) {
+    // KILL_ANY reaches only the users inside the sender's id window (crate::cred::IdWindow)
+    let any = s.g.iso.rights.has(Rights::KILL_ANY) && crate::cred::users_ok(s.g.iso.ids.as_ref(), &t.g.iso.cred.uid);
+    if target != s.tgid && !any && !is_descendant(ps, s.tgid, target) {
         return Verdict::Denied;
     }
     let tns = t.link.ns();

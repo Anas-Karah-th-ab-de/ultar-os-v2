@@ -34,7 +34,9 @@ kernel's test programs. `ultar-sshd` therefore has no service file and runs as r
 `user`, `group` (default: `user`), `groups` (≤ 16), `rights` (`all` – refused at start unless named in `init.toml`'s
 `all_rights_allowed` – or names from `RIGHT_NAMES` in `spec.rs`: `mount net_admin load_driver kill_any set_time
 raw_device reboot manage_groups set_id file_admin bluetooth input_inject sound camera cell_chown compute
-device_nodes`; **default: none**), `slice` (`system` | `session` |
+device_nodes`; **default: none**), `id_window` (`"lo-hi"`, `lo <= hi < 2^31`: the only ids besides its own
+that `set_id`, `kill_any` and the owner changes of `file_admin` still reach – launch step `--ids`, set after the
+rights are dropped and read back, `kernel-identities.md`; launcher `20000-50015`; default: none), `slice` (`system` | `session` |
 `apps`, default `system`), `dirs` (created, owned by the service, `0700`; what lies below and belongs to someone
 else – state of releases that ran the service as root – is handed over, links not followed, ≤ 10 000 entries),
 `public_dirs` (the same with `0755`, for socket directories), `notify` (started only when `READY` arrived),

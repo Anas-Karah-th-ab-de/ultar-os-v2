@@ -25,9 +25,12 @@ pub const KSTACK: usize = 128 * 1024;
 const KSTACK_DEEP: usize = 32 * 1024;
 /// How many deep kernel stacks were reported (the first few are named in the log).
 static KSTACK_REPORTS: AtomicU64 = AtomicU64::new(0);
+/// Highest possible top of a main stack; the real top of a program lies up to 16 GiB lower (ASLR).
 pub const STACK_TOP: u64 = 0x7fff_ffff_f000;
 pub const STACK_MAX: u64 = 8 << 20;
-pub const MMAP_BASE: u64 = 0x7f00_0000_0000;
+/// Lowest start of the mmap area; the real start lies up to 1 TiB higher (ASLR).
+pub const MMAP_BASE: u64 = 0x7e00_0000_0000;
+/// Lowest load address of a position-independent program; the real one lies up to 1 TiB higher (ASLR).
 pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
@@ -295,6 +298,13 @@ pub struct Brk {
     pub limit: u64,
 }
 
+/// Placement state of an address space: next free `mmap` address and top of the main stack.
+#[derive(Clone, Copy)]
+pub struct Places {
+    pub mmap_next: u64,
+    pub stack_top: u64,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -304,7 +314,8 @@ pub struct Group {
     pub cwd: String,
     /// the program break (`brk`)
     pub brk: Brk,
-    pub mmap_next: u64,
+    /// where the next `mmap` goes and where the main stack ends (drawn anew at every start, [`Layout`])
+    pub vm: Places,
     pub umask: u32,
     pub exe: String,
     pub cmdline: Vec<String>,
@@ -597,6 +608,51 @@ pub struct Image {
     pub sp: u64,
     pub brk: u64,
     pub brk_limit: u64,
+    /// top of the main stack and start of the mmap area of this program ([`Layout`])
+    pub stack_top: u64,
+    pub mmap_base: u64,
+}
+
+/// Address-space layout randomisation (ASLR, SECURITY-AUDIT V-01): every program start draws new
+/// places for the program (PIE), the dynamic loader, the main stack, the mmap area and the break.
+/// An attacker who finds a memory bug can no longer jump to known addresses; each process differs.
+/// Entropy as Linux x86-64 (`mmap_rnd_bits` 28, stack 22 bits of pages, break 13 bits of pages); the
+/// loader gets 24 bits in its own band. The bands do not overlap, so no draw can make two meet:
+///
+/// | what | band |
+/// |---|---|
+/// | program (PIE) | `0x5555_5555_4000` + up to 1 TiB |
+/// | mmap area (grows upwards, skips what is taken) | `0x7e00_0000_0000` + up to 1 TiB |
+/// | dynamic loader | `0x7fe0_0000_0000` + up to 64 GiB |
+/// | main stack (top) | `0x7fff_ffff_f000` − up to 16 GiB |
+///
+/// Programs bound to fixed addresses (`ET_EXEC`, the low windows of Wine) keep their addresses, as on Linux.
+pub struct Layout {
+    pub pie: u64,
+    pub interp: u64,
+    pub stack_top: u64,
+    pub mmap: u64,
+    pub brk_off: u64,
+}
+
+/// Lowest load address of the dynamic loader.
+pub const INTERP_LOW: u64 = 0x7fe0_0000_0000;
+
+impl Layout {
+    /// A random page offset below `1 << (bits + 12)`.
+    fn pages(bits: u32) -> u64 {
+        (crate::syscall::random_u64() & ((1u64 << bits) - 1)) << 12
+    }
+
+    pub fn draw() -> Layout {
+        Layout {
+            pie: PIE_BASE + Self::pages(28),
+            interp: INTERP_LOW + Self::pages(24),
+            stack_top: STACK_TOP - Self::pages(22),
+            mmap: MMAP_BASE + Self::pages(28),
+            brk_off: Self::pages(13),
+        }
+    }
 }
 
 // Fields of an ELF header or program header: every caller checked the record's length first (64 bytes
@@ -626,8 +682,6 @@ fn file_part(data: &[u8], off: u64, len: u64) -> Option<&[u8]> {
     let off = usize::try_from(off).ok()?;
     data.get(off..off.checked_add(usize::try_from(len).ok()?)?)
 }
-
-pub const INTERP_BASE: u64 = 0x7ff0_0000_0000;
 
 /// Segmente eines ELF an `base` laden; liefert (Ende, Programmkopf-Adresse)
 fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64), &'static str> {
@@ -694,6 +748,8 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         return Err("kein x86_64-ELF-Programm");
     }
     let typ = u16le(data, 16);
+    let lay = Layout::draw();
+    let stack_top = lay.stack_top;
     let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
     let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3).map(|p| {
         // the loader's name: the part of it that lies inside the file
@@ -708,7 +764,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
             }
             0
         }
-        3 => PIE_BASE,
+        3 => lay.pie,
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
     let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
@@ -721,8 +777,8 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
             if idata.len() < 64 || &idata[0..4] != b"\x7fELF" || u16le(&idata, 16) != 3 {
                 return Err("Programmlader ist kein ELF");
             }
-            load_segments(&mut sp, &idata, INTERP_BASE)?;
-            (INTERP_BASE.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, INTERP_BASE)
+            load_segments(&mut sp, &idata, lay.interp)?;
+            (lay.interp.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, lay.interp)
         }
         None => (prog_entry, 0),
     };
@@ -730,13 +786,14 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     if entry >= crate::syscall::USER_TOP {
         return Err(OUTSIDE_USER);
     }
-    let brk = (top + 4095) & !4095;
+    // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
+    let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
     // a fixed-address program's break grows only inside the window its segments lie in
     let brk_limit = if base == 0 { crate::paging::low_window(brk, brk).map_or(USER_LOW_END, |w| w.1) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
-    let mut a = STACK_TOP - 256 * 1024;
-    while a < STACK_TOP {
+    let mut a = stack_top - 256 * 1024;
+    while a < stack_top {
         sp.map(a, true, false).ok_or(NO_MEMORY)?;
         a += 4096;
     }
@@ -757,7 +814,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     let r2 = crate::syscall::random_u64().to_le_bytes();
     strs.extend_from_slice(&r);
     strs.extend_from_slice(&r2);
-    let sbase = (STACK_TOP - 16 - strs.len() as u64) & !15;
+    let sbase = (stack_top - 16 - strs.len() as u64) & !15;
     let mut words: Vec<u64> = vec![argv.len() as u64];
     words.extend(argo.iter().map(|o| sbase + o));
     words.push(0);
@@ -794,12 +851,12 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     for w in &words {
         wb.extend_from_slice(&w.to_le_bytes());
     }
-    if STACK_TOP - start > 200 * 1024 {
+    if stack_top - start > 200 * 1024 {
         return Err("Argumente zu groß");
     }
     copy_to(&mut sp, start, &wb, true, false)?;
     copy_to(&mut sp, sbase, &strs, true, false)?;
-    Ok(Image { auxv, space: sp, entry, sp: start, brk, brk_limit })
+    Ok(Image { auxv, space: sp, entry, sp: start, brk, brk_limit, stack_top, mmap_base: lay.mmap })
 }
 
 pub fn fresh_frame(entry: u64, sp: u64) -> TrapFrame {
@@ -827,8 +884,16 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// Dienst im Hintergrund starten (z. B. Entwickler-Zugang ultar-sshd): läuft neben Konsole und Oberfläche weiter;
 /// `run_all` wartet nicht auf ihn und seine Nachkommen. `rights`: what it may do (the developer access
 /// gets `Rights::DEVELOPER`, not every right).
-pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights) -> Result<u64, String> {
-    let pid = spawn_as(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights)?;
+///
+/// `ids`: the id window of the rights over other users (`cred::IdWindow`); `None`: all ids.
+pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
+    let mut p = made?;
+    if let Some((lo, hi)) = ids {
+        p.g.iso.ids = Some(crate::cred::IdWindow::new(lo, hi, p.g.iso.cred));
+    }
+    let pid = p.pid;
+    PROCS.lock().push(p);
     crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
     Ok(pid)
 }
@@ -929,7 +994,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
             if c.is_empty() { String::from("/") } else { c }
         },
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        mmap_next: MMAP_BASE,
+        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1785,7 +1850,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
                 Some(p) => {
                     crate::heap::set_context(p.g.res);
                     match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < STACK_TOP && cr2 >= STACK_TOP - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
+                        Some(Fault::NotReserved) if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
                             Some(_) => Fault::Mapped,
                             None => Fault::NoMemory,
                         },
