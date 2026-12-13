@@ -231,6 +231,12 @@ impl Manifest {
         if !self.name.contains_key("ar") || !self.name.contains_key("en") {
             return bad("name needs ar and en");
         }
+        self.check_files()
+    }
+
+    /// The rules for the files of the pack.
+    fn check_files(&self) -> Result<(), Error> {
+        let bad = |r: &str| Err(Error::BadManifest(r.to_owned()));
         if self.files.is_empty() || self.files.len() > MAX_FILES {
             return bad("number of files out of range");
         }
