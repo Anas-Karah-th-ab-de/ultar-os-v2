@@ -108,5 +108,9 @@ pub fn text() -> Option<String> {
     };
     let facts = state::read(&mut npu.mmio).map_or_else(|e| format!("{e}"), |f| format!("{f}"));
     let err = npu.last_error.as_deref().map(|e| format!("; last start failed: {e}")).unwrap_or_default();
-    Some(format!("{}: {facts}; {running}; {} interrupt(s); mode {}{err}", npu.model.name, irq::count(), guard::text()))
+    let peak = match run::peak_mhz() {
+        0 => String::new(),
+        p => format!("; highest clock {p} MHz"),
+    };
+    Some(format!("{}: {facts}{peak}; {running}; {} interrupt(s); mode {}{err}", npu.model.name, irq::count(), guard::text()))
 }

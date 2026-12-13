@@ -9,6 +9,7 @@
 //! Alles `unsafe` steht hier; die Schnittstelle nach aussen ist sicher.
 
 mod ffi;
+pub mod handover;
 mod net;
 
 pub use net::{Arg, Net, Precision};
@@ -86,6 +87,13 @@ impl Npu {
     /// Systems), ersten Treiber und erstes Geraet nehmen, Kontext und Warteschlange anlegen, Graph-Erweiterung 1.2
     /// holen
     pub fn open() -> NpuResult<Npu> {
+        // ein statisches Programm kann keine gemeinsame Bibliothek nachladen (dlopen im statischen Bau)
+        if handover::STATIC {
+            return Err(NpuError(format!(
+                "statischer Bau ohne Lader; die NPU rechnet der NPU-Bau unter {}",
+                handover::DIR
+            )));
+        }
         let path = std::env::var("ULTAR_ZE_LOADER").unwrap_or_else(|_| {
             if std::path::Path::new(PKG_LOADER).is_file() {
                 PKG_LOADER.into()

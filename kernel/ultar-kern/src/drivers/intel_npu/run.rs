@@ -166,6 +166,7 @@ pub fn stop(npu: &mut Npu) -> Result<(), String> {
     if dev.powered() {
         super::irq::disarm(&mut npu.mmio);
         dev.stop(&mut npu.mmio);
+        crate::kprintln!("[intel-npu] power-down; highest clock while running: {} MHz", peak_mhz());
         r = power::down(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
         npu.generation += 1;
     }
@@ -186,6 +187,20 @@ static BUSY_LOOK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 /// Set while the firmware runs (lets [`idle_tick`] return without touching the lock).
 static RUNNING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// Highest PLL ratio seen while the firmware ran (the power unit raises it under load).
+static PEAK_RATIO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Notes the ratio in use (from the periodic tick and the interrupt).
+pub fn note_clock(hw: &mut impl Hw) {
+    let r = hw.read(regs::CURRENT_PLL) & regs::CURRENT_PLL_RATIO;
+    PEAK_RATIO.fetch_max(r, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Highest clock seen while the firmware ran, in MHz (0: never ran).
+pub fn peak_mhz() -> u32 {
+    ultar_intel_npu::pll::ratio_to_mhz(PEAK_RATIO.load(core::sync::atomic::Ordering::Relaxed))
+}
+
 /// Powers the NPU down when it has been idle long enough (call periodically).
 pub fn idle_tick() {
     if !RUNNING.load(core::sync::atomic::Ordering::Relaxed) {
@@ -197,6 +212,7 @@ pub fn idle_tick() {
     let Some(npu) = g.as_mut() else {
         return;
     };
+    note_clock(&mut npu.mmio);
     let idle = crate::arch::uptime_ns().saturating_sub(npu.last_use);
     if idle > IDLE_OFF_NS {
         // a job nobody waits for right now still runs: it keeps the NPU on (not for ever - a job

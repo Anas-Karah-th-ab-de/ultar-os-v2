@@ -134,6 +134,7 @@ PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
 # the model service of the helper (docs/legacy/LLM-DIENST.md): static, computes on the processor; started by
 # ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
 # LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
+# NPU_DIR=<dir from scripts/build-npu-dienste.sh> the NPU builds of ultar-voiced and ultar-ocrd come along too
 # (/usr/lib/ultar/llm-gpu); the service hands over to it where the package grafik-laufzeit is installed.
 PROGRAMS="$PROGRAMS ultar-llm"
 # developer access (SSH, docs/integration/ssh.md): the kernel starts it at boot only when switched on
@@ -185,6 +186,10 @@ mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ult
 if [ -n "${LLM_GPU_DIR:-}" ]; then
   [ -x "$LLM_GPU_DIR/ultar-llm" ] || fail "LLM_GPU_DIR: no ultar-llm in $LLM_GPU_DIR"
   mkdir -p "$R/usr/lib/ultar/llm-gpu" && cp "$LLM_GPU_DIR"/* "$R/usr/lib/ultar/llm-gpu/"
+fi
+if [ -n "${NPU_DIR:-}" ]; then
+  [ -x "$NPU_DIR/ultar-voiced" ] && [ -x "$NPU_DIR/ultar-ocrd" ] || fail "NPU_DIR: ultar-voiced and ultar-ocrd missing in $NPU_DIR"
+  mkdir -p "$R/usr/lib/ultar/npu" && cp "$NPU_DIR"/* "$R/usr/lib/ultar/npu/"
 fi
 cp "$BIN/ultar-init" "$R/sbin/"
 for p in $PROGRAMS; do [ "$p" = ultar-init ] || cp "$BIN/$p" "$R/usr/bin/"; done

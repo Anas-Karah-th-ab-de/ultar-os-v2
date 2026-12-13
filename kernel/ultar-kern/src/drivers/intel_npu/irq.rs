@@ -83,6 +83,7 @@ fn on_interrupt(_vector: u8) {
     let Some(mut guard) = REGS.try_lock() else { return };
     let Some(mmio) = guard.as_mut() else { return };
     let fired = irq::handle(mmio);
+    super::run::note_clock(mmio);
     drop(guard);
     if fired != 0 {
         MASKED.store(true, Ordering::Release);
