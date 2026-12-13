@@ -1,6 +1,6 @@
 # Sicherheitsaudit SA-1 – Zusammenfassung für Entscheider
 
-Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Stand · Gilt: ja – Momentaufnahme des Audits SA-1, wird nicht fortgeschrieben
+Stand: 13.12.2026 · geprüft gegen `main` aa9ca905, Abschnitt „Nach der Behebung SA-2“ gegen Zweig `claude/project-thread-5tco68` · Art: Stand · Gilt: ja – Momentaufnahme des Audits SA-1 mit Nachtrag SA-2
 
 Prüfgegenstand: `Anas-Karah-th-ab-de/ultar-os-v2`, `main` `aa9ca9053607244fb261577a42588513e44ecee7` (13.12.2026), Version 0.9.5,
 keine Releases, kein Versions-Tag. Prüfer: KI-Sitzung SA-1 (Claude) im Auftrag des Inhabers – **das ist keine unabhängige
@@ -120,6 +120,41 @@ Ohne GitHub blockieren **Pre-Production**: V-01, V-02 und das Fehlen eines Produ
 zusätzlich V-04, V-05, V-07, Gerätebelege (E5) und eine unabhängige Prüfung (E6).
 
 Vorgabe des Inhabers 13.12.2026: Der A30-Code ist Altbestand und wird später komplett überholt; er zählt nicht in der Bewertung (Plattform D). Für die Neufassung gilt G-H8 (Verified Boot, gepflegter Kern).
+
+## Nach der Behebung SA-2 (13.12.2026)
+
+Freigabe des Inhabers 13.12.2026 13:39 UTC: die Befunde im Code beheben, Ziel mindestens 9 je Bereich. Umgesetzt im Zweig
+`claude/project-thread-5tco68` (noch nicht auf `main`), belegt in QEMU/TCG (`SECURITY-TEST-RESULTS.md` Abschnitt 6):
+
+* **V-01 behoben**: ASLR für Programm, Lader, Stapel, mmap und Heap; KASLR – der Kern verlegt sich beim Start
+  (`docs/integration/kernel-aslr.md`). Tor in `ci.sh`.
+* **V-06 auf LOW**: Kennungsfenster im Kern; der Launcher erreicht mit `set_id`, `kill_any` und `chown` nur noch App- und
+  Job-Kennungen, nie root.
+* **Produktions-Weg ohne GitHub** als Werkzeug: Tore auf dem Freigabe-Commit, zwei Personen geben die Dateien frei,
+  signiert wird nur ohne Netz (`tools/release/freigabe.sh`); das Tor lehnt heute die Online-Wurzel ab (V-02).
+* **Berichtigt**: V-11 (Lizenzen werden geprüft), V-13 (BHI_DIS_S ist gesetzt), V-16 (kein VPN auf dem Ultar-Kern).
+
+### Noten nach SA-2, ohne GitHub (0–10)
+
+Regel des Auftrags: keine 10 aus eigenen Tests, keine künstlich hohen Noten. Ein Bereich erreicht 9 erst mit Gerätebeleg
+(E5) und unabhängiger Prüfung (E6) – beides gibt es noch nicht.
+
+| Bereich | SA-1 | SA-2 | Was sich änderte | Was für 9 fehlt |
+|---|---|---|---|---|
+| Sicherheitsarchitektur | 6 | **7** | ASLR/KASLR, Kennungsfenster | Treiber außerhalb Ring 0 (V-07), Offline-Wurzel (V-02), externe Prüfung |
+| Kernel Security | 5 | **7** | ASLR + KASLR E4 (QEMU), Tor | Gerätelauf, Zweitdurchsicht der `unsafe` (R-07), externe Prüfung |
+| Prozessisolation | 6 | **7** | Launcher ohne Weg zu root | SSH-Lauscher (V-15), `file_admin` im Launcher teilen, Gerät |
+| Treiberisolation | 3 | **3** | – | Benutzermodus-Treiber (R-13, Wochen) |
+| Netzwerksecurity | 6 | **6** | V-16 berichtigt | externer Netztest, Gerät, IPv6/VPN mit Leckschutz |
+| Boot Security | 5 | **5** | – | Offline-Wurzel (Inhaber), Secure Boot am Gerät eingeschrieben (Inhaber), Sealing (R-12) |
+| Update Security | 5 | **5** | – | Offline-Wurzel, Gerätelauf eines echten Updates |
+| Supply-Chain Security | 3 | **5** | Lizenzbefund berichtigt, Produktions-Weg mit Zwei-Personen-Freigabe und Offline-Signatur | Probelauf mit echten Schlüsseln, Schlüssel im HSM/Token, zweite Person benannt |
+| Hardware Security | 2 | **2** | – | Gerätebelege P-01–P-08, Sealing, Attestierung |
+| Security Testing | 6 | **7** | neue Tore (ASLR, KASLR, Kennungsfenster, Freigabe) | Vollauf aller Tore auf dem Freigabe-Commit, externer Pentest |
+| Produktionssicherheit | 3 | **4** | Produktions-Weg vorhanden | erster echter Produktionslauf, Gerätefreigabe, externe Prüfung |
+
+Ehrlich gesagt: Mit Code allein sind in dieser Runde 7 das Höchste. Die Schritte zur 9 liegen beim Inhaber (Offline-Wurzel,
+Secure Boot am Gerät, zweite Person für die Freigabe, Gerätelauf) und bei einer unabhängigen Prüfung.
 
 ## Nächster Schritt
 

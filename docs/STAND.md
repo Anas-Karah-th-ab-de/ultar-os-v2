@@ -211,7 +211,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 
 ## 2. In QEMU belegt (am Gerät offen, wenn nicht in Abschnitt 1)
 
-**Sicherheitsaudit SA-1 (13.12.2026, `main` aa9ca905, QEMU/TCG lokal):** Kernschutz, Rechte, Zellen, Filter, IOMMU-Fehler, Startbild (21), Secure Boot mit TPM (52), Netzangriff (12) bestanden; **ASLR fehlt** (gleiche Adressen in jedem Prozess, OFFEN-PLAN 7.23). Einzelheiten: `docs/security/SECURITY-TEST-RESULTS.md`.
+**Sicherheitsaudit SA-1 (13.12.2026, `main` aa9ca905, QEMU/TCG lokal):** Kernschutz, Rechte, Zellen, Filter, IOMMU-Fehler, Startbild (21), Secure Boot mit TPM (52), Netzangriff (12) bestanden; **ASLR fehlt** (gleiche Adressen in jedem Prozess, OFFEN-PLAN 7.23). Einzelheiten: `docs/security/SECURITY-TEST-RESULTS.md`. **Behebung SA-2 (13.12.2026, Zweig `claude/project-thread-5tco68`, QEMU/TCG):** ASLR (8 Starts, 8 Lagen) und KASLR (6 Starts, 6 Kernadressen, `docs/integration/kernel-aslr.md`), Kennungsfenster für den Launcher (`rechtetest`, `launcher-e2e`), Produktions-Weg mit Zwei-Personen-Freigabe (`test-freigabe.sh`); Kern-Tore, Panik, IOMMU, Fuzz, Wine, Startbild (21), Secure Boot (52) danach grün. Gerät offen.
 
 | Was | Ergebnis in QEMU |
 |---|---|

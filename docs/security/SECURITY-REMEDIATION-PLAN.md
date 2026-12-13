@@ -1,9 +1,24 @@
 # Sicherheitsaudit SA-1 – Behebungsplan
 
-Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Plan · Gilt: ja – Umsetzung erst nach Freigabe durch den Inhaber; Stand je Schritt in `docs/OFFEN-PLAN.md` 7.23 und B32
+Stand: 13.12.2026 · geprüft gegen `main` aa9ca905, Umsetzung SA-2 gegen Zweig `claude/project-thread-5tco68` · Art: Plan · Gilt: ja – Freigabe des Inhabers 13.12.2026 13:39 UTC; Stand je Schritt in Abschnitt 0 und `docs/OFFEN-PLAN.md` 7.23, B32
 
 Regel des Auftrags: **Kein produktiver Code wird vor der Freigabe geändert.** Dieser Plan schlägt vor; jeder Schritt nennt Befund,
 Änderung, Regressionstest und Abnahme. „Inhaber“ = nur der Inhaber kann es tun (Konto, Schlüssel, Gerät).
+
+## 0. Umsetzung SA-2 (13.12.2026)
+
+| Nr | Stand | Beleg |
+|---|---|---|
+| R-04 | **erledigt im Zweig**: ASLR (PIE, Lader, Stapel, mmap, Heap) und KASLR (`kaslr.rs`) | T2-03, T2-04; `docs/integration/kernel-aslr.md` |
+| R-16 | **erledigt**: `aslrtest` und `kaslr an (` als Tor in `tools/kern-test/ci.sh` | T2-05 |
+| R-08 | **teilweise**: Kennungsfenster (`set_id`, `kill_any`, `chown` nur App-/Job-Kennungen) statt Launcher-Teilung; `file_admin`-Lesen bleibt | T3-01, T3-02 |
+| R-11 | **berichtigt**: Lizenzen prüft `lieferkette.py` (CI und lokal); crypto-bigint 0.5.5 nicht gebaut | G-03 |
+| R-15 | **erledigt als Produktions-Tor**: `freigabe.sh tore` lehnt eine Wurzel ab, die ein Online-Schlüssel ist – heute rot, bis R-03 | – |
+| R-18 | **entschieden, nicht umgesetzt**: Retpoline kostet auf eIBRS-Geräten Leistung ohne Schutzgewinn; Schutz über eIBRS + `BHI_DIS_S`/IBRS/IBPB besteht | V-13 |
+| R-19 | **entfällt vorerst**: kein TUN im Ultar-Kern, VPN dort nicht verfügbar; Kill-Switch gehört zur Einführung von TUN | V-16 |
+| R-22 | **Werkzeug erledigt**: `freigabe.sh` (Tore, Liste, Zwei-Personen-Freigabe, offline) und `freigabe-signer.sh`; mit echten Schlüsseln nicht gelaufen | `test-freigabe.sh` 9/9 |
+| R-09 | **offen**: SSH-Lauscher braucht für die Fernsteuerung `file_admin` und `kill_any` auf die Oberfläche; Umbau mit SSH-Ende-zu-Ende-Test | – |
+| R-03, R-05, R-12, R-13, R-21 | **offen**: Inhaber (Offline-Wurzel, Secure Boot am Gerät, externe Prüfung) bzw. große Arbeiten (Sealing, Benutzermodus-Treiber) | – |
 
 ## 1. Reihenfolge
 

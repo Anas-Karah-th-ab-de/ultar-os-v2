@@ -48,3 +48,7 @@ Nachweis verwendet. Wiederholbarkeit: Alle lokalen Kommandos stehen in `SECURITY
 | EV-30 | Galaxy A30 mit geprüftem Start | `kernel/linux/samsung-a30/LIESMICH.md` | aa9ca905 | Doku | – | vbmeta leer, Flags 2 | – | E1 (Gegenbeweis) | → V-12 |
 | EV-31 | VPN-Kill-Switch | `system/services/ultar-vpnd/src` | aa9ca905 | Code-Suche | vorhanden | nicht gefunden | – | E0 | → V-16 |
 | EV-32 | Helfer (KI) kann sich keine Rechte geben, Audit vor Änderung | `system/services/ultar-agentd`, `ultar-settingsd` | – | nicht selbst geprüft; laut READINESS Linux-Tests | – | – | – | E1 (aus Doku) | in SA-1 nicht nachgeprüft |
+| EV-33 | ASLR im Benutzerraum (SA-2) | `proc.rs` `Layout`, `user/aslrtest.c` | Zweig SA-2 | QEMU T2-03 | 8 Starts verschieden | 8/8 verschieden, fork gleich | `aslrtest-qemu.log` | E4 | ersetzt EV zu V-01; Gerät offen |
+| EV-34 | KASLR (SA-2) | `kaslr.rs` | Zweig SA-2 | QEMU T2-04, Monitor | Kernadresse je Start anders | 6 Starts, 6 Adressen | `kaslr-rip.txt` | E4 | Gerät offen |
+| EV-35 | Kennungsfenster: Launcher erreicht root nicht (SA-2) | `cred.rs` `IdWindow`, `launcher.toml` | Zweig SA-2 | QEMU T3-01, T3-02 | `setuid(0)` u. a. abgelehnt; Launcher läuft | 15/15, `LAUNCHER: ALLES OK` | `rechtetest.log`, `launcher-e2e.log` | E4 | V-06 → LOW |
+| EV-36 | Produktions-Weg: zwei Personen, offline (SA-2) | `tools/release/freigabe.sh`, `freigabe-signer.sh` | Zweig SA-2 | Linux `test-freigabe.sh` | Ablehnung ohne zwei Freigaben, bei Änderung, mit Netz | 9/9 | – | E3 | mit echten Schlüsseln nicht gelaufen |
