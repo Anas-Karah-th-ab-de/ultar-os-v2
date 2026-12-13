@@ -72,18 +72,27 @@ fn every_clickable_is_named_and_reachable_on_every_step() {
 
 /// The password and its repetition, typed into their fields by keyboard only.
 fn type_password(app: &mut ultar_installer_ui::InstallerApp) {
+    type_twice(
+        app,
+        ultar_installer_ui::action::Act::Password,
+        "km-secret-1",
+    );
+}
+
+/// `text` typed into the fields `act(0)` and `act(1)` by keyboard only.
+fn type_twice(
+    app: &mut ultar_installer_ui::InstallerApp,
+    act: fn(usize) -> ultar_installer_ui::action::Act,
+    text: &str,
+) {
     for n in 0..2 {
-        let field = app
-            .view
-            .registry
-            .node(ultar_installer_ui::action::Act::Password(n))
-            .unwrap();
+        let field = app.view.registry.node(act(n)).unwrap();
         let mut guard = 0;
         while app.ui.focused() != Some(field) && guard < 300 {
             key(app, Key::Tab);
             guard += 1;
         }
-        for c in "km-secret-1".chars() {
+        for c in text.chars() {
             key(app, Key::Char(c));
         }
     }
@@ -97,6 +106,8 @@ fn keyboard_only_from_language_to_summary_and_install() {
     let world = world();
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Language);
     w.reached = Step::Language;
+    // as on a machine without a TPM: the passphrase is the only mode and must be typed
+    w.encryption = ultar_installer_ui::wizard::Encryption::Passphrase;
     let mut app = app_with(
         &world,
         w,
@@ -110,6 +121,22 @@ fn keyboard_only_from_language_to_summary_and_install() {
         }
         if app.model.wizard.step == Step::Account && app.ui.is_disabled(app.view.next.unwrap()) {
             type_password(&mut app);
+        }
+        // VS-1: always encrypted – no TPM on the test host, so the passphrase
+        if matches!(app.model.wizard.step, Step::Disk | Step::Encryption)
+            && app.ui.is_disabled(app.view.next.unwrap())
+            && app
+                .view
+                .registry
+                .node(ultar_installer_ui::action::Act::EncPass(0))
+                .is_some()
+            && app.model.wizard.secrets.passphrase[0].is_empty()
+        {
+            type_twice(
+                &mut app,
+                ultar_installer_ui::action::Act::EncPass,
+                "km-passphrase-2026",
+            );
         }
         let next = app.view.next.unwrap();
         let mut guard = 0;

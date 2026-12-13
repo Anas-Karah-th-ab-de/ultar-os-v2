@@ -455,7 +455,7 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 |---|---|---|
 | ACPI-AML (Akku, Thermik) | feste Tabellen; Ausschalten über FADT und `\_S5` (`power.rs`) | AML-Interpreter, Akku, Thermik-Zonen – kein Code |
 | Energie (C-Zustände, Schlafen) | Leichtschlaf (`proc/nap.rs`; CI laut `STAND.md`) | tiefe C-Zustände, S3/s2idle – kein Code gefunden |
-| TPM 2.0 | Lader über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9, NV-Zähler für die Untergrenze (P3.1, P3.3; QEMU-CI mit swtpm) | Kerntreiber, Versiegeln (Sealing), Attestierung |
+| TPM 2.0 | Lader über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9, NV-Zähler für die Untergrenze (P3.1, P3.3; QEMU-CI mit swtpm); Datenschlüssel versiegelt an PCR 0/2/4/7 + PIN (VS-1, swtpm 13.12.2026) | Kerntreiber, gesalzene Sitzung (Bus-Mitlesen), Attestierung, Gerätebeleg VS-1 |
 | ladbare Kern-Module | Treiber fest im Kern (`drivers/`), Logik in `drivers/kernel/*` | Laden zur Laufzeit – kein Code |
 | ARM64 ausführen, A30-Abbild | `devices/a30/`, `tools/release/build-a30.sh` (ungeprüft, was es heute baut) | kein `aarch64` in `kernel/ultar-kern` |
 | Video-Dekodierung (Xe) | H.264 in Software (`platform/ultar-playback`); `drivers/kernel/intel-gt` kennt die Engines | Dekodieren über die Grafikeinheit – kein Pfad |

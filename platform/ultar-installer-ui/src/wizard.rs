@@ -120,16 +120,30 @@ pub enum DiskMode {
     Manual,
 }
 
-/// Encryption of the data.
+/// Encryption of the data (VS-1: the graphical installer always encrypts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Encryption {
-    /// None.
-    #[default]
+    /// None – never offered by the graphical installer; only an image built for tests or a
+    /// developer machine (`ultar-install-headless`) has plain data.
     None,
     /// Passphrase at every start.
     Passphrase,
-    /// Device chip (TPM) – shown as not available while the kernel has no TPM driver.
+    /// Device chip (TPM) + PIN: the master key is sealed in the TPM at the first start (bound to
+    /// this machine's start chain, `ultar_slots::seal`); a recovery key (48 digits, shown at the
+    /// end) opens the data when the start chain changed. The default where there is a TPM.
+    #[default]
     Tpm,
+}
+
+impl Encryption {
+    /// The modes the encryption step offers, in this order: the device chip only where there is a TPM.
+    pub fn offered(tpm: bool) -> &'static [Encryption] {
+        if tpm {
+            &[Encryption::Tpm, Encryption::Passphrase]
+        } else {
+            &[Encryption::Passphrase]
+        }
+    }
 }
 
 /// The simple choices of steps 1–6, 9 and 13.
@@ -167,7 +181,7 @@ pub struct DiskUse {
 pub struct Secrets {
     /// The user's password and its repetition (the first start gets an Argon2id hash).
     pub password: [Secret; 2],
-    /// The passphrase of the encryption and its repetition.
+    /// The passphrase of the encryption and its repetition – with [`Encryption::Tpm`] the PIN.
     pub passphrase: [Secret; 2],
 }
 
@@ -203,8 +217,19 @@ pub struct Wizard {
     pub secrets: Secrets,
     /// The erase box on the summary.
     pub erase_confirmed: bool,
+    /// The machine has a TPM the loader can seal with (`/sys/kernel/ultar/seal`).
+    pub tpm: bool,
+    /// The recovery key of a device-chip installation (shown on the last step).
+    pub recovery: Option<Secret>,
     /// The plan for the chosen disk, or why there is none.
     pub plan: Option<Result<Plan, EngineError>>,
+}
+
+/// The kernel's word about the TPM-sealed key ends with `tpm` when the firmware has a TPM
+/// (`/sys/kernel/ultar/seal`, VS-1).
+fn machine_has_tpm() -> bool {
+    std::fs::read_to_string("/sys/kernel/ultar/seal")
+        .is_ok_and(|s| s.split_ascii_whitespace().nth(1) == Some("tpm"))
 }
 
 /// Time zones offered (IANA ids), Damascus first.
@@ -252,9 +277,17 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 impl Wizard {
-    /// A wizard for a medium and the disks the launcher offers.
+    /// A wizard for a medium and the disks the launcher offers; the device chip is offered (and
+    /// preselected) when the kernel reports a TPM.
     pub fn new(source: PathBuf, disks: Vec<DiskInfo>) -> Wizard {
+        Wizard::with_tpm(source, disks, machine_has_tpm())
+    }
+
+    /// [`Wizard::new`] with the TPM given (tests, screenshots).
+    pub fn with_tpm(source: PathBuf, disks: Vec<DiskInfo>, tpm: bool) -> Wizard {
         Wizard {
+            tpm,
+            encryption: Encryption::offered(tpm)[0],
             source,
             disks,
             prefs: Prefs {
@@ -290,6 +323,9 @@ impl Wizard {
             Step::Account => self.password_blocked(),
             Step::Summary if !self.erase_confirmed => Some("installer.reason.confirm"),
             Step::Summary if !matches!(self.plan, Some(Ok(_))) => Some("installer.reason.disk"),
+            // the encryption secrets once more before anything is erased (VS-1: a PIN the loader
+            // could not seal must never reach the disk)
+            Step::Summary => self.disk_blocked(),
             Step::Install | Step::Done => Some("installer.reason.running"),
             _ => None,
         }
@@ -310,7 +346,17 @@ impl Wizard {
         }
         match self.encryption {
             Encryption::None => None,
-            Encryption::Tpm => Some("installer.reason.tpm"),
+            Encryption::Tpm if !self.tpm => Some("installer.reason.tpm"),
+            Encryption::Tpm => {
+                let [a, b] = &self.secrets.passphrase;
+                if !ultar_slots::seal::pin_ok(a.expose().as_bytes()) {
+                    Some("installer.reason.pin_short")
+                } else if a != b {
+                    Some("installer.reason.pin_mismatch")
+                } else {
+                    None
+                }
+            }
             Encryption::Passphrase => {
                 let [a, b] = &self.secrets.passphrase;
                 if a.len() < MIN_PASSPHRASE {
@@ -399,7 +445,7 @@ impl Wizard {
     pub fn replan(&mut self) {
         self.erase_confirmed = false;
         let answers = self.answers();
-        let encrypt = self.encryption == Encryption::Passphrase;
+        let encrypt = self.encryption != Encryption::None;
         self.plan = self.disk.map(|i| {
             let d = &self.disks[i];
             let plan = match self.layout.mode {
@@ -532,7 +578,14 @@ impl Wizard {
         plan.answers.set("password_hash", &hash);
         plan.encrypt = match self.encryption {
             Encryption::Passphrase => Some(self.secrets.passphrase[0].clone()),
-            _ => None,
+            Encryption::Tpm => {
+                let shown = ultar_luks::recovery_key().map_err(|_| "installer.reason.random")?;
+                let secret = ultar_luks::recovery_secret(&shown);
+                plan.seal_pin = Some(self.secrets.passphrase[0].clone());
+                self.recovery = Some(Secret::new(&shown));
+                Some(Secret::new(&secret))
+            }
+            Encryption::None => None,
         };
         let confirmation = EraseConfirmation {
             target: plan.target.clone(),

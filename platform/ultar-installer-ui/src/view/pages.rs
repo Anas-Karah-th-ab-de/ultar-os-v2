@@ -300,6 +300,17 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
             .padding(Padding::symmetric(Space::S16, Space::S8)),
     )?;
     logo(cx, head)?;
+    // VS-1: the recovery key of a device-chip installation, while the system is written and at the end
+    if let Some(key) = cx.model.wizard.recovery.clone() {
+        let bar = InfoBar::new(Tone::Warning, k("installer.recovery"))
+            .message(k("installer.recovery.sub"));
+        cx.ui.add(card, bar)?;
+        let spec = TextSpec::new(TypeSize::S20).weight(ultar_ui::text::Weight::Semibold);
+        cx.ui.add(
+            card,
+            Text::new(Label::data(key.expose_for_field())).spec(spec),
+        )?;
+    }
     if step == Step::Done {
         cx.ui.add(
             card,

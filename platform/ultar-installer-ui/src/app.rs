@@ -234,10 +234,12 @@ impl InstallerApp {
                 view::footer_state(&mut self.ui, &self.model, &self.view)
             }
             (Act::EncMode, Selected(i)) => {
-                w.encryption = [Encryption::None, Encryption::Passphrase, Encryption::Tpm]
+                w.encryption = Encryption::offered(w.tpm)
                     .get(i)
                     .copied()
-                    .unwrap_or_default();
+                    .unwrap_or(Encryption::Passphrase);
+                // PIN and passphrase share the two fields: a mode change starts them empty
+                w.secrets.passphrase = Default::default();
                 // encrypted data needs room for the LUKS2 metadata: plan again
                 w.replan();
                 self.rebuild()

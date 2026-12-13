@@ -239,6 +239,9 @@ pub fn confirm(
         return Err(HeadlessError::EraseNotConfirmed);
     }
     let mut w = Wizard::new(source, disks);
+    // the headless installer builds test images and the developer machine (make-vmware.sh): plain
+    // data, as before; the graphical installer always encrypts (VS-1, docs/integration/installer-boot.md)
+    w.encryption = crate::wizard::Encryption::None;
     while w.step != Step::Summary {
         let step = w.step;
         fill(&mut w, step, spec)?;
