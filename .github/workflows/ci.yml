@@ -525,7 +525,9 @@ jobs:
             ~/.cargo/git/db
             target
           key: conformance-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: test-${{ runner.os }}-
+          # only this job's own cache: the `test-` cache (whole workspace target) fills the runner's disk
+          # when Cargo.lock changed and the exact key misses ("No space left on device", 13.12.2026)
+          restore-keys: conformance-${{ runner.os }}-
 
       - name: Board renderer (playwright with the runner's Chrome, Pillow)
         # Into the system's site-packages: the conformance scripts run with `python3 -I`,
