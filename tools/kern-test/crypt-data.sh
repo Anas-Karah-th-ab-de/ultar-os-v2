@@ -44,6 +44,9 @@ truncate -s 64M "$W/luks2.img"
 echo "$PASS" | "$TOOL" format "$W/luks2.img" "$W/plain.img" --test
 python3 tools/kern-test/gptimg.py "$W/disk2.img" "ultar-data:linux:$W/luks2.img"
 cp out/ultar-kern-esp.img "$W/esp.img"
+# room for ultar-luks and ultar-unlock (about 10 MiB): the 64-MiB test start partition had 8 MiB left
+# (13.12., "Disk full" from mcopy); the compositor test client (7.6 MiB) is not needed here
+mdel -i "$W/esp.img" ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mcopy -i "$W/esp.img" "$TOOL" ::/bin/ultar-luks
 QARGS="-drive file=$W/disk2.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=15 \
   timeout 300 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@falsch" "@$PASS" \
