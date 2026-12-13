@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
 
 ## Zweck
 

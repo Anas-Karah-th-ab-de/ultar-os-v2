@@ -1,6 +1,6 @@
 # ADR: Treiber im Benutzermodus – Weg und Reihenfolge
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: erster Treiber auf echter
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: erster Treiber auf echter
 Hardware **Gerät** (Beelink G1, Laborkern, 13.12.2026: E610-Port als Prozess, 100 MB, Neustart nach FLR,
 `integration/pci-griff.md`); Geräte-Handle QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`); Ring-Prüfung:
 Host-Tests mit Zufalls-Fuzzing `drivers/kernel/ringe` (10.12.2026); CI offen

@@ -1,6 +1,6 @@
 # Pre-Production-Reife Ultar OS
 
-Stand: 13.12.2026 · geprüfter Commit `eaf94e2a` (`main`; Sicherheitsachsen 13.12.2026 gegen Zweig `fix/sa4-nachweis` auf `main` 50b3aaa80 (SA-4, Gerätebelege G1); Neubewertung 11.12.2026; Zeile „TPM-Messung vollständig“ 11.12. gegen Zweig `offen/produktionsreife` auf `871a2c57e`; davor 10.12. gegen `49bf26a05`, 09.12. gegen `a74941cb0`, Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
+Stand: 13.12.2026 · geprüfter Commit `eaf94e2a` (`main`; Sicherheitsachsen 13.12.2026 gegen Zweig `fix/sa4-nachweis` auf `main` 709e1bd5e (SA-4, Gerätebelege G1); Neubewertung 11.12.2026; Zeile „TPM-Messung vollständig“ 11.12. gegen Zweig `offen/produktionsreife` auf `871a2c57e`; davor 10.12. gegen `49bf26a05`, 09.12. gegen `a74941cb0`, Erstbewertung 07.12.2026 gegen `f099985d5`) · Befunde mit IDs in `SECURITY-AUDIT.md`
 
 Ziel „PRE-PRODUCTION-READY“: alle softwareseitigen Freigabekriterien erfüllt, Hardware-Abnahme getrennt ausstehend.
 Bewertet wird, was **nachgewiesen** ist. Ein Kriterium ist nur `PASS`, wenn es vollständig umgesetzt **und** durch einen
