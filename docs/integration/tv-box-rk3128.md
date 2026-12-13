@@ -367,3 +367,8 @@ Bildschirmfotos über die USB-Tür und den Protokollen von `ulog`:
   dem Start aktiviert, a60689b; vorher blieb der Fokus bei der Startseite). Video aus `ultarmppdec` mit gecachtem
   ION-Speicher (`tvbox-mpp-patch.sh`, `ULTAR_MPP_CACHED`) ohne verworfene Bilder; GPU-Weg (`mali-utgard.md`) Standard;
   `/var/tmp` zeigt auf `/data/tmp` (WebKits Medien-Zwischendateien).
+- 13.12.2026 (Sitzung TV-1): `main` 41b7fef in `tv-box` gemergt (fa9867b, Konflikte nur in Dokumenten). Startseite
+  aktiviert das Fenster einer schon laufenden App immer (ab44221; die Fokusangabe der Fensterliste konnte älter
+  sein als die Home-Taste – die Kachel brachte den laufenden Browser nicht nach vorn). `ultar-osk` und
+  `ultar-sysdialog` laden im Leerlauf keine Übersetzungen mehr je Runde (je ~3 % CPU auf der Box, 384ef25).
+  Beides noch nicht im Abbild auf der Box (Bau-Rechner war nicht erreichbar).

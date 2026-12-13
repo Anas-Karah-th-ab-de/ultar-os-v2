@@ -42,19 +42,21 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
 | `PRIME_FD_TO_HANDLE` | Größe über `MEM_DMA_BUF_GET_SIZE` (der Kernel 3.10 kann auf dma-buf nicht `lseek`en), Bindung wie oben; derselbe Puffer bekommt dieselbe Nummer – erkannt über `ION_IOC_IMPORT`, weil der Kernel 3.10 allen dma-bufs dieselbe Inode gibt |
 | `PRIME_HANDLE_TO_FD` | Duplikat des dma-buf-Deskriptors; privater Speicher: `ENOSYS` |
 | `LIMA_GEM_SUBMIT` | `GP2_START_JOB` / `PP_START_JOB`; die Reihenfolge zu früheren Aufträgen (Schreiber vor Lesern, Leser vor dem nächsten Schreiber, `in_sync`) als Zeitleisten-Punkte des Herstellerzauns (`fence.points[GP/PP]`), der Punkt jedes Auftrags kommt über `timeline_point_ptr` zurück |
-| `LIMA_GEM_WAIT`, `SYNCOBJ_*` | eigene Sync-Objekte im Nutzerraum; ein Thread liest `WAIT_FOR_NOTIFICATION` (Ende von GP/PP, Abbruch); ein angehaltener GP-Auftrag (Heap voll) wird mit `GP2_SUSPEND_RESPONSE` abgebrochen und als fehlgeschlagen gezählt; Sync-Dateien werden beim Einführen abgewartet, Ausführen nicht angeboten |
+| `LIMA_GEM_WAIT`, `SYNCOBJ_*` | eigene Sync-Objekte im Nutzerraum; ein Thread liest `WAIT_FOR_NOTIFICATION` (Ende von GP/PP, Abbruch); Sync-Dateien werden beim Einführen abgewartet, Ausführen nicht angeboten |
+| Tile-Heap voll (`GP_STALLED`) | Mesa nimmt bei Version 1.0 einen festen Heap von 1 MiB; läuft er über, bekommt der GP-Auftrag per `GP2_SUSPEND_RESPONSE` (`RESUME_WITH_NEW_HEAP`) ein weiteres Stück von 1 MiB aus dem Chip-Speicher, bis 15 Stücke (16 MiB, wie Mesas wachsender Heap); erst danach Abbruch (als fehlgeschlagen gezählt). Die Stücke gehören zum Heap (Startadresse aus `tile_heap_start` des GP-Rahmens), werden im nächsten Bild desselben Heaps wiederverwendet – dessen GP-Auftrag startet erst nach den PP-Aufträgen des vorigen (Pufferordnung) – und mit dem Heap freigegeben |
 
 ## Prüfung
 
-- Host: `cargo test -p ultar-hal-mali` (15 Tests: Adressraum, Übersetzung, Reihenfolge über Zäune, Warten mit
-  Zeitgrenze, Sync-Objekte, Abbruch, dma-buf-Puffer mit Ein- und Ausführen, Anfragen samt `DRM_IOCTL_VERSION` in
+- Host: `cargo test -p ultar-hal-mali` (16 Tests: Adressraum, Übersetzung, Reihenfolge über Zäune, Warten mit
+  Zeitgrenze, Sync-Objekte, wachsender Tile-Heap und Abbruch, dma-buf-Puffer mit Ein- und Ausführen, Anfragen samt `DRM_IOCTL_VERSION` in
   beiden Durchgängen von libdrm); Zwischenschicht unter Linux vorgeladen (andere Dateien unberührt).
 - Box: `ld-linux-armhf.so.3 --library-path /usr/lib/ultar/web/lib /usr/lib/ultar/web/libexec/ultar-mali-probe`
   (am 12.12. von Hand nach `/android/ultar-tv` gelegt). Sie schickt auch Fragment-Aufträge ohne Polygone über die
   Lima-Schnittstelle an den Chip (jede Kachel mit der Löschfarbe gefüllt und zurückgeschrieben, Kacheln auf beide
-  Kerne verteilt wie bei Mesa) und prüft jedes Bildpunkt: 64×64, 1280×720 und 1920×1088 richtig; 1920×1080 nicht –
-  die letzte, nur halb im Bild liegende Kachelzeile bleibt ab der dritten Kachel ungeschrieben und der Auftrag endet
-  mit Status 0 (offen, Punkt 4).
+  Kerne verteilt wie bei Mesa) und prüft jedes Bildpunkt: 64×64, 1280×720, 1920×1080 und 1920×1088 richtig
+  (seit 13.12. mit Mesas Rahmenwerten; vorher scheiterte 1080 an einer zu kleinen Bounding Box der Probe).
+  `limatest Bilder Breite Höhe Dreiecke` (`tools/tvbox-gpu/limatest.c`) prüft Mesa lima über den Treiber; mit
+  vielen Dreiecken je Bild auch den wachsenden Tile-Heap (`ULTAR_MALI_TRACE=1` zeigt `heap +1 MiB`).
 - Bau: `tools/release/build-tvbox.sh` baut Bibliothek und Probe mit dem Bündel (`WEB_BUNDLE`) gegen dessen C-Bibliothek
   und legt sie nach `/usr/lib/ultar/web/{lib,libexec}`; die Ramdisk öffnet `/dev/mali` für alle (wie Android).
 
@@ -66,12 +68,16 @@ die Lima-Schnittstelle an. Mesa lima läuft so unverändert auf dem Kernel der B
    Engine-Profil, sonst an, wenn Treiber im Bündel und `/dev/mali` offen). Das frühere Stehenbleiben nach acht
    Bildern war ein Prüffehler (Tasten gingen an die Startseite, siehe Verlauf). Offen: Seitenstart im GPU-Weg
    manchmal langsam, nicht vermessen.
-3. Wachsende Heaps (`GP_STALLED` mit neuem Heap statt Abbruch), Sync-Dateien ausführen, mehrere Prozesse an einem
-   Puffer (ION-Puffer sind teilbar; geprüft nur in einem Prozess).
-4. Kacheln, die über den Bildrand (Bounding Box) hinausragen: Auftrag endet vorzeitig (1920×1080, siehe Prüfung);
-   bis zur Klärung Zielhöhen auf ganze Kacheln runden.
+3. Sync-Dateien ausführen, mehrere Prozesse an einem Puffer (ION-Puffer sind teilbar; geprüft nur in einem
+   Prozess).
 
 ## Verlauf
+
+- 13.12.2026 (Gerät, Abbild aus `tv-box` 655ae72 mit `main` 41b7fef gemergt): Probe aus dem Abbild grün, jetzt
+  auch 1920×1080 (5,4 ms) – der frühere Fehlschlag lag an der Probe, nicht am Treiber: Bounding Box, `origin_y`
+  und Zielpuffer jetzt wie Mesa lima (Breite/Höhe, 2·Höhe, Puffer ganze Kacheln hoch). Wachsender Tile-Heap:
+  `limatest` mit 400 bzw. 2000 Dreiecken je Bild (1280×720) zeichnet richtig, Spur zeigt `heap +1 MiB` und die
+  Wiederverwendung der Stücke im nächsten Bild; vorher wäre der GP-Auftrag abgebrochen worden.
 
 - 12.12.2026 spät (Gerät): GPU-Weg als Standard; YouTube TV über die echte Fernbedienungsfolge (Kachel, OK, OK auf
   dem ersten Video) spielt mit Ton (`pcm0p` RUNNING), Treiber im WebProcess geladen. Video (sintel 720p, 6 s):
