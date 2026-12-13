@@ -250,12 +250,16 @@ pub fn detect() -> Profile {
     }
 }
 
-/// Zählt 30 ms lang und gibt zurück, wie weit es kam.
+/// Zählt 30 ms lang und gibt zurück, wie weit es kam. Die Uhr wird nur alle 2^16 Schritte gelesen:
+/// Auf Ultar ist jedes Lesen der Uhr ein Systemaufruf, und zwei Fäden, die fast nur die Uhr lesen,
+/// messen den Kern statt der Rechenkerne (HW-9 X4: so ergab die Messung am Gerät immer „nein“).
 fn count_30ms() -> u64 {
     let start = std::time::Instant::now();
     let mut n = 0u64;
     while start.elapsed() < std::time::Duration::from_millis(30) {
-        n = std::hint::black_box(n.wrapping_add(1));
+        for _ in 0..(1u64 << 16) {
+            n = std::hint::black_box(n.wrapping_add(1));
+        }
     }
     n
 }

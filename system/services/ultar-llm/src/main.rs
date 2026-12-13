@@ -63,7 +63,7 @@ fn main() {
         "serve" => serve(&args),
         "info" => load_cfg(&args).map(|(c, p)| {
             let chosen = ultar_llm::config::pick_model(&c, p.mem_total);
-            println!("{}", serde_json::to_string_pretty(&json!({"profile": p, "config": c, "model": chosen, "models": ultar_llm::config::list_models(&c)})).unwrap());
+            println!("{}", serde_json::to_string_pretty(&json!({"profile": p, "auto_threads": p.auto_threads(), "config": c, "model": chosen, "models": ultar_llm::config::list_models(&c)})).unwrap());
         }),
         "catalog" | "recommend" => {
             let p = platform::detect();
