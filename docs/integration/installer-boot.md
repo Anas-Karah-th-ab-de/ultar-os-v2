@@ -230,7 +230,7 @@ kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not ru
 
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
 * OFFEN-PLAN B3 – installation test in VMware Workstation on the Windows PC.
-* VS-1 – sealed data key only proven in QEMU/swtpm (13.12.2026); not on the Beelink; policy session unsalted.
+* VS-1 – sealed data key proven in QEMU/swtpm (seal-e2e, installer-e2e, 13.12.2026); not on the Beelink; policy session unsalted.
 
 ## History
 
