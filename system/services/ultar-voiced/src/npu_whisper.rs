@@ -28,7 +28,20 @@ fn fail(what: &str) -> impl Fn(ultar_hal_npu::NpuError) -> EngineError + '_ {
     move |e| EngineError::Failed(format!("npu {what}: {e}"))
 }
 
+/// Where the time of the last request went (the first window): encoder and cross keys/values,
+/// decoder steps and their time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Times {
+    /// Log-mel, encoder and cross keys/values.
+    pub encode: Duration,
+    /// Decoder steps (4 for the prompt, then one per token).
+    pub steps: u32,
+    /// All decoder steps with the choice of the next token.
+    pub decode: Duration,
+}
+
 struct Loaded {
+    times: Times,
     name: String,
     meta: Meta,
     vocab: Vec<Vec<u8>>,
@@ -76,6 +89,7 @@ impl Loaded {
             kv: net("kv")?,
             dec: net("dec")?,
             last_used: Instant::now(),
+            times: Times::default(),
         })
     }
 
@@ -181,7 +195,9 @@ impl Loaded {
 
     fn window(&mut self, samples: &[f32], language: &str) -> Result<Vec<i64>, EngineError> {
         let a = self.dec_args()?;
+        let start = Instant::now();
         self.encode(&a, samples)?;
+        let encoded = Instant::now();
         self.reset(&a)?;
         let m = self.meta.clone();
         let mut pos = 0;
@@ -229,6 +245,11 @@ impl Loaded {
             logits = self.step(&a, tok, pos)?;
             pos += 1;
         }
+        self.times = Times {
+            encode: encoded - start,
+            steps: pos as u32,
+            decode: encoded.elapsed(),
+        };
         Ok(out)
     }
 
@@ -288,6 +309,11 @@ impl NpuWhisper {
             .iter()
             .find(|n| self.has(n))
             .map(|n| (*n).to_owned())
+    }
+
+    /// Where the time of the last request went (`None`: nothing loaded).
+    pub fn last_times(&self) -> Option<Times> {
+        self.loaded.lock().ok()?.as_ref().map(|l| l.times)
     }
 
     /// Whether the networks are loaded now.

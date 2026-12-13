@@ -33,9 +33,13 @@ fn main() -> Result<(), String> {
         let text = npu
             .transcribe(&wav.samples, wav.rate, &args[2], model)
             .map_err(|e| e.to_string())?;
+        let t = npu.last_times().unwrap_or_default();
         println!(
-            "Runde {round}: {:.3} s  {text}",
-            start.elapsed().as_secs_f32()
+            "Runde {round}: {:.3} s  {text}  (Encoder {:.0} ms, {} Decoder-Schritte {:.0} ms)",
+            start.elapsed().as_secs_f32(),
+            t.encode.as_secs_f64() * 1e3,
+            t.steps,
+            t.decode.as_secs_f64() * 1e3
         );
     }
     Ok(())
