@@ -1,10 +1,10 @@
 # ADR: Treiber im Benutzermodus – Weg und Reihenfolge
 
-Stand: 10.12.2026 · geprüft gegen Zweig `offen/phase4-amd` (auf `offen/phase4-qi`) · Beleg: keiner für den Umzug selbst (Plan);
-die Ring-Prüfung davor ist gebaut: Host-Tests mit Zufalls-Fuzzing `drivers/kernel/ringe` (10.12.2026), QEMU/TCG `netz-e2e.sh`
-und `vmware-like.sh` (10.12.2026)
+Stand: 13.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` auf `main` c7bb193 · Beleg: Geräte-Handle und erster
+Treiber im Benutzermodus QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`, 35/35); Ring-Prüfung: Host-Tests mit
+Zufalls-Fuzzing `drivers/kernel/ringe` (10.12.2026), QEMU/TCG `netz-e2e.sh` und `vmware-like.sh` (10.12.2026); CI und Gerät offen
 
-Status: **angenommen, Umzug nicht gebaut** · Befund: SECURITY-AUDIT K-03 · Plan: PRE-PRODUCTION-REMEDIATION-PLAN 4.4 ·
+Status: **angenommen; Grundlage (Geräte-Handle) und erster Treiber gebaut (13.12.2026), Umzug der Gerätetreiber offen** · Befund: SECURITY-AUDIT K-03 · Plan: PRE-PRODUCTION-REMEDIATION-PLAN 4.4 ·
 Rahmen: `ARCHITECTURE-DECISION-SECURITY.md` („kein Neuschreiben als Mikrokernel; Treiber wandern hinter die IOMMU nach außen“)
 
 ## Befund
@@ -30,8 +30,11 @@ BAR-Seiten, DMA-Puffer oder Unterbrechungen eines Geräts bekäme (kein UIO/VFIO
    **Geräte-Handle** genau eines Geräts: dessen BAR-Seiten (ohne Konfigurationsraum-Schreibrecht außer erlaubten
    Feldern), DMA-Puffer aus dessen Domäne (der Kern trägt sie ein und nimmt sie beim Ende zurück) und je Vektor ein
    Warte-Objekt (`architecture/adr-warten-je-objekt.md`).
-3. **Rechte statt root.** Das Handle setzt das Recht `LOAD_DRIVER` **und** eine Zuweisung je Gerät (Klasse/ID) voraus;
-   der Prozess hat sonst keine Rechte (Rahmen S1–S8 in `ROADMAP-SECURITY.md`).
+3. **Rechte statt root.** Das Handle setzt ein eigenes Recht `DEVICE_HANDLE` **und** eine Zuweisung je Gerät voraus
+   (Gerätefenster `vendor:device`, aus dem Dienst-Schlüssel `geraete`, nur enger); der Prozess hat sonst keine Rechte
+   (Rahmen S1–S8 in `ROADMAP-SECURITY.md`). Geändert am 13.12.2026: nicht `LOAD_DRIVER` – das hieße Kerncode laden und
+   kein Dienst behält es (`Rights::INIT`); `DEVICE_HANDLE` erreicht nur Register, Domänen-Puffer und Meldungen eines
+   Geräts, und nur die Dienste in `DEVICE_HANDLE_SERVICES` (ultar-init) dürfen es behalten.
 4. **Neustart statt Stillstand.** Stirbt ein Treiberprozess, schaltet der Kern das Gerät ab (Bus-Master aus, Domäne
    leer, Vektoren frei, Quarantäne wie heute `inval.rs`), `ultar-init` startet den Treiber neu (begrenzt wie andere
    Dienste); Benutzer des Geräts sehen einen Fehler, keinen Kernstillstand.
@@ -41,6 +44,22 @@ BAR-Seiten, DMA-Puffer oder Unterbrechungen eines Geräts bekäme (kein UIO/VFIO
    2. große Treiber ohne Startbedarf: NPU, NVIDIA-Anzeige;
    3. zuletzt Netz per Kabel, xHCI-Kern, Intel-Anzeige; Massenspeicher (NVMe, AHCI, virtio-blk) bleibt im Kern, solange
       das Wurzel-Dateisystem davon gelesen wird.
+
+### Umsetzung der Grundlage (13.12.2026)
+
+Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, Anweisung des Inhabers 10.12.):
+
+* **Fail-closed:** ein Gerät geht an einen Prozess nur mit eigener VT-d-Domäne **und** Interrupt Remapping – ohne
+  Remapping könnte ein DMA-Deskriptor des Treibers an `0xFEE…` jede Unterbrechung auslösen.
+* **MSI-X bleibt beim Kern:** die Seiten der MSI-X-Tabelle und -PBA sind nicht abbildbar, MSI-/MSI-X-Felder im
+  Konfigurationsraum nicht schreibbar; geschrieben wird nur das Befehlsregister (Dekodierung, Bus-Master, INTx aus).
+* **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest, heute leer) oder dem Schalter
+  `\ultar\treiberprozess` des Inhabers; Geräte eines Kerntreibers nie.
+* **Abbau** am letzten Bezug (Deskriptor und Abbildungen), damit kein Prozess nach dem Ende noch Register oder Puffer
+  erreicht; Neustart über `ultar-init` (`restart`).
+* **Erster Treiber:** virtio-rng (`ultar-zufallsquelle`) statt eines USB-Klassentreibers – USB-Klassentreiber hängen
+  nicht an einem PCI-Gerät, sondern brauchen eine Endpunkt-Schnittstelle am xHCI des Kerns; virtio-rng ist in QEMU
+  vollständig prüfbar (DMA, MSI-X, Absturz). Einzelheiten: `integration/pci-griff.md`.
 
 ## Folgen
 
@@ -56,5 +75,8 @@ BAR-Seiten, DMA-Puffer oder Unterbrechungen eines Geräts bekäme (kein UIO/VFIO
 
 ## Offen
 
-* Geräte-Handle im Kern (Systemaufrufe, Rechte, Abschalten beim Prozessende) – nicht begonnen.
-* Erster Treiber im Benutzermodus (Vorschlag: ein USB-Klassentreiber) – nicht begonnen.
+* Geräte-Handle im Kern – gebaut 13.12.2026 (`integration/pci-griff.md`); CI-Lauf und Gerät offen.
+* Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
+* Nächste Schritte (`OFFEN-PLAN.md` 7.24): Rahmenbrücke Treiberprozess ↔ Netzstapel des Kerns, dann WLAN (`iwl_*`) und
+  e1000/e1000e als Prozess; Endpunkt-Schnittstelle des xHCI für USB-Klassentreiber; Geräte mit ausgezogenem Treiber
+  fest in `drivers::USER_MODE`.

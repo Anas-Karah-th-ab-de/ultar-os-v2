@@ -1,0 +1,10 @@
+[package]
+name = "ultar-hal-pci"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The device handle of the Ultar kernel (/dev/ultar/pci) for drivers in user mode: register pages, DMA buffers in the device's own IOMMU domain, message interrupts (hardware layer, area 2)"
+
+[dependencies]
+libc = "0.2"

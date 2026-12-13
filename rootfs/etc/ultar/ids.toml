@@ -97,6 +97,10 @@ docsignd = 853
 # printer is added and before each job. It reads no document: the app hands the data over through a
 # pipe. With it the bus daemon is in 37 groups.
 printd = 854
+# First driver in user mode (ultar-zufallsquelle, ADR adr-treiber-benutzermodus, SECURITY-AUDIT V-07):
+# drives the virtio random source through /dev/ultar/pci (right device_handle, device window
+# 1af4:1044) and hands its bytes to the kernel's pool. No bus, no folder, no other right.
+zufallsquelle = 855
 nobody = 65534
 
 [groups]

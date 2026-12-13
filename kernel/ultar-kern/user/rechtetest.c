@@ -36,7 +36,7 @@
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
 #define R_DEVICE_NODES 0x10000UL
-#define R_ALL 0x1ffffUL
+#define R_ALL 0x3ffffUL
 /* the set ultar-init starts with (Rights::INIT, kernel/ultar-kern/src/isolation/rights.rs) */
 #define R_INIT (R_ALL & ~R_LOAD_DRIVER)
 #define D "/tmp/rt"

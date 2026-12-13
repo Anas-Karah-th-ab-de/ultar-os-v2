@@ -9288,6 +9288,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-pci"
+version = "0.9.5"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "ultar-hal-system"
 version = "0.9.5"
 dependencies = [
@@ -10286,6 +10293,13 @@ dependencies = [
 [[package]]
 name = "ultar-zufall"
 version = "0.9.5"
+
+[[package]]
+name = "ultar-zufallsquelle"
+version = "0.9.5"
+dependencies = [
+ "ultar-hal-pci",
+]
 
 [[package]]
 name = "uncased"

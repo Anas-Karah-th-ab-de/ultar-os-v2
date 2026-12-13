@@ -273,7 +273,7 @@ fn status_ids(global: u64) -> String {
 }
 
 /// `/proc/ultar/rechte`: every process the reader sees with its effective user and group id, its
-/// kernel rights (hexadecimal mask; `1ffff` = all), its resource group and its system call filter
+/// kernel rights (hexadecimal mask; `3ffff` = all), its resource group and its system call filter
 /// (number of allowed calls; `-` = none) – who still runs as root, with rights or unfiltered, at one look.
 fn rechte() -> String {
     let mut s = String::from("     pid    uid    gid rechte gruppe filter name\n");

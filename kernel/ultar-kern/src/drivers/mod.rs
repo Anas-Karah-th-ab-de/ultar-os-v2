@@ -43,18 +43,62 @@ use crate::driver::Driver;
 
 /// Devices whose driver runs as a process (ADR `adr-treiber-benutzermodus`, SECURITY-AUDIT V-07):
 /// `(vendor, device)`. The kernel binds no driver to them; the driver process gets the device
-/// through `/dev/ultar/pci` (`svcdev/pci.rs`) and `ultar-init` restarts it when it ends.
+/// through `/dev/ultar/pci` (`svcdev/pci.rs`) and `ultar-init` restarts it when it ends. A device
+/// whose kernel driver is retired goes here; none is yet (13.12.2026).
+pub const USER_MODE: &[(u16, u16)] = &[];
+
+/// Path of the owner's switch on the boot partition: `vvvv:dddd` ids (hex, up to [`SWITCH_IDS`],
+/// separated by space, comma or line) whose kernel driver stays unused and whose device goes to its
+/// driver process. First use: virtio-rng without legacy interface (`1af4:1044`) for
+/// `ultar-zufallsquelle`; without the switch the kernel driver `virtio_rng` keeps it (the IOMMU
+/// checks use it as their test device). The switch only takes devices from the kernel; who may then
+/// bind one decides the service file (right `device_handle`, key `geraete`).
+pub const SWITCH_PATH: &str = "\\ultar\\treiberprozess";
+/// Most ids the switch names.
+pub const SWITCH_IDS: usize = 4;
+static SWITCH: [core::sync::atomic::AtomicU32; SWITCH_IDS] = [const { core::sync::atomic::AtomicU32::new(0) }; SWITCH_IDS];
+
+/// The ids of the switch's text (unknown words are skipped).
+pub fn parse_switch(text: &[u8]) -> [u32; SWITCH_IDS] {
+    let mut out = [0u32; SWITCH_IDS];
+    let words = text.split(|b| b.is_ascii_whitespace() || *b == b',').filter(|w| !w.is_empty());
+    let ids = words.filter_map(|w| {
+        let w = core::str::from_utf8(w).ok()?;
+        let (v, d) = w.split_once(':')?;
+        if v.len() != 4 || d.len() != 4 {
+            return None;
+        }
+        let id = u32::from_str_radix(v, 16).ok()? << 16 | u32::from_str_radix(d, 16).ok()?;
+        (id != 0).then_some(id)
+    });
+    for (slot, id) in out.iter_mut().zip(ids) {
+        *slot = id;
+    }
+    out
+}
+
+/// Reads the switch while the firmware is still there.
 ///
-/// * `1af4:1044` – virtio-rng without the legacy interface (`disable-legacy=on`): the first driver
-///   moved out (`system/services/ultar-zufallsquelle`). The transitional `1af4:1005` stays with
-///   the kernel driver `virtio_rng`, which the IOMMU checks use as their test device.
-pub const USER_MODE: &[(u16, u16)] = &[(0x1af4, 0x1044)];
+/// # Safety
+/// Firmware phase; `image`/`st` are what the firmware passed.
+// SAFETY: an `unsafe fn`; its contract is the `# Safety` section above.
+pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) {
+    let mut buf = [0u8; 128];
+    // SAFETY: firmware phase (caller), buffer valid for the call.
+    if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, SWITCH_PATH, &mut buf) } {
+        for (slot, id) in SWITCH.iter().zip(parse_switch(&buf[..n.min(buf.len())])) {
+            slot.store(id, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 /// What `Bound::driver` names for such a device (`/sys/kernel/ultar/devices`, `lspci -k`).
 pub const USER_MODE_NAME: &str = "benutzermodus";
 
 /// Whether the driver of `d` runs as a process.
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
-    USER_MODE.contains(&(d.vendor, d.device))
+    let id = (d.vendor as u32) << 16 | d.device as u32;
+    USER_MODE.contains(&(d.vendor, d.device)) || SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id)
 }
 
 pub static ALL: &[&dyn Driver] = &[

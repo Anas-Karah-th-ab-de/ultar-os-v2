@@ -198,8 +198,43 @@ fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
     assert!(!seat.confinement.root_on_linux);
     assert!(ServiceSpec::parse(file, "a").is_err());
     assert_eq!(DEVICE_NODE_SERVICES, ["seat"]);
-    assert_eq!(RIGHT_NAMES.len(), 17);
+    assert_eq!(RIGHT_NAMES.len(), 18);
     assert_eq!(ALL_RIGHTS, (1 << RIGHT_NAMES.len()) - 1);
+}
+
+#[test]
+fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
+    let with = |rights: &str, geraete: &str, name: &str| {
+        ServiceSpec::parse(
+            &format!("exec = \"/usr/bin/a\"\nuser = 855\n{rights}{geraete}"),
+            name,
+        )
+    };
+    let right = "rights = [\"device_handle\"]\n";
+    let driver = with(right, "geraete = [\"1af4:1044\"]\n", "zufallsquelle").unwrap();
+    assert_eq!(driver.confinement.rights, 1 << 17);
+    assert_eq!(driver.confinement.devices, Some([0x1af4_1044, 0]));
+    let two = with(
+        right,
+        "geraete = [\"1af4:1044\", \"8086:2723\"]\n",
+        "zufallsquelle",
+    );
+    assert_eq!(
+        two.unwrap().confinement.devices,
+        Some([0x1af4_1044, 0x8086_2723])
+    );
+    // the right without devices, devices without the right, another service, bad ids
+    assert!(with(right, "", "zufallsquelle").is_err());
+    assert!(with("", "geraete = [\"1af4:1044\"]\n", "zufallsquelle").is_err());
+    assert!(with(right, "geraete = [\"1af4:1044\"]\n", "a").is_err());
+    for bad in ["1af4", "1af4:104", "0000:0000", "1af4:10g4", "x1af4:1044"] {
+        assert!(with(right, &format!("geraete = [\"{bad}\"]\n"), "zufallsquelle").is_err());
+    }
+    let three = "geraete = [\"1af4:1044\", \"1af4:1044\", \"1af4:1044\"]\n";
+    assert!(with(right, three, "zufallsquelle").is_err());
+    assert_eq!(DEVICE_HANDLE_SERVICES, ["zufallsquelle"]);
+    let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();
+    assert_eq!(none.confinement.devices, None);
 }
 
 #[test]
