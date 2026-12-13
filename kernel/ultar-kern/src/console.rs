@@ -143,6 +143,20 @@ pub fn visual_line(s: &str) -> alloc::vec::Vec<char> {
 /// Solange eine grafische Anwendung (Installation) den Bildschirm hat, schreibt die Konsole nur seriell
 static GRAFIK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// While set, output goes to the serial line and the kernel log only, not to the screen, and nothing
+/// is redrawn afterwards: a display self test compares the screen before and after a few flips, and a
+/// line another core prints meanwhile (`[dl3] mirror …`) changed it (INTELTEST, device 13.12.2026).
+static STILL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+pub fn bild_halten(an: bool) {
+    STILL.store(an, core::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether console output may reach the screen now.
+fn screen_free() -> bool {
+    !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) && !STILL.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn grafik(an: bool) {
     let war = GRAFIK.swap(an, core::sync::atomic::Ordering::SeqCst);
     if !an && war {
@@ -478,7 +492,7 @@ impl Write for Out {
             }
             serial_put(b);
         }
-        if !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) {
+        if screen_free() {
             with_screen(|scr| s.chars().for_each(|c| scr.put(c)));
         }
         crate::klog::record(s);
@@ -500,7 +514,7 @@ impl Write for UserOut {
             }
             serial_put(b);
         }
-        if !GRAFIK.load(core::sync::atomic::Ordering::Relaxed) {
+        if screen_free() {
             with_screen(|scr| s.chars().for_each(|c| scr.put(c)));
         }
         // The remote hardware test has no serial line to read: its only evidence is the log file, so program output is kept there too.
