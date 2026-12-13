@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -117,6 +117,9 @@ sysfuzz: sysfuzz.c
 # user stacks that run over their end: SIGSEGV, nothing beside them written (tools/kern-test/panik-test.sh)
 stapeltest: stapeltest.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
+# address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
+aslrtest: aslrtest.c
+	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
 fdtest: fdtest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 

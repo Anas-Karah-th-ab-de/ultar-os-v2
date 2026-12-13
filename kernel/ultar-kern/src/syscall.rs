@@ -4226,6 +4226,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 cwd: p.g.cwd.clone(),
                 brk: p.g.brk,
                 mmap_next: p.g.mmap_next,
+                stack_top: p.g.stack_top,
                 umask: p.g.umask,
                 exe: p.g.exe.clone(),
                 acct: Default::default(),
@@ -4437,7 +4438,8 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.auxv = img.auxv.clone();
         p.g.space = Some(Arc::new(img.space));
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
-        p.g.mmap_next = proc::MMAP_BASE;
+        p.g.mmap_next = img.mmap_base;
+        p.g.stack_top = img.stack_top;
         p.fs_base = 0;
         p.gs_base = 0;
         p.altstack = proc::AltStack::default();
