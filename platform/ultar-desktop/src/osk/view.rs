@@ -53,7 +53,11 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
             }
             let grow = if k.dpad {
                 // the space bar stays wide, every other key is one cell of the grid
-                if key.act == Act::Space { 40 } else { 10 }
+                if key.act == Act::Space {
+                    40
+                } else {
+                    10
+                }
             } else {
                 (key.weight * 10.0).round().clamp(1.0, 255.0) as u8
             };

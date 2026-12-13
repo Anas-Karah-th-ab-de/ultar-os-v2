@@ -212,9 +212,18 @@ impl OskApp {
         let rows: Vec<String> = k
             .rows()
             .iter()
-            .map(|r| r.keys.iter().map(|key| format!("{:?}{}", key.act, key.label)).collect())
+            .map(|r| {
+                r.keys
+                    .iter()
+                    .map(|key| format!("{:?}{}", key.act, key.label))
+                    .collect()
+            })
             .collect();
-        let words = if k.dpad { String::new() } else { k.suggestions().join(" ") };
+        let words = if k.dpad {
+            String::new()
+        } else {
+            k.suggestions().join(" ")
+        };
         format!(
             "{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}|{}|{}",
             k.lang,
@@ -232,11 +241,13 @@ impl OskApp {
     /// Opens the panel when it should be seen, closes it when not, rebuilds it after a
     /// change.
     fn show(&mut self) -> Result<(), AppError> {
-        let tr = crate::i18n::translator_or_keys(self.look.lang);
+        // the translations are parsed only when the panel is built (every turn cost ~3 % CPU
+        // on the TV box while the keyboard was hidden)
+        let tr = || crate::i18n::translator_or_keys(self.look.lang);
         match (self.keyboard.visible(), self.surface) {
             (true, None) => {
                 self.built = Some(self.shape());
-                let built = view::build(&self.keyboard, self.look, self.size, &tr)?;
+                let built = view::build(&self.keyboard, self.look, self.size, &tr())?;
                 let config = WindowConfig::with_role(Role::InputPanel, "keyboard", false);
                 self.surface = Some(self.host.open(&config, built, None)?);
             }
@@ -245,7 +256,8 @@ impl OskApp {
                 if self.built.as_ref() == Some(&shape) {
                     // the same keys: only the D-pad's focus ring moves
                     if self.keyboard.dpad {
-                        let (r, i) = crate::osk::dpad::clamp(&self.keyboard.rows(), self.keyboard.cursor);
+                        let (r, i) =
+                            crate::osk::dpad::clamp(&self.keyboard.rows(), self.keyboard.cursor);
                         if let Some(view) = self.host.view_mut(surface) {
                             if let Some(node) = view.node(&Target::OskKey(r, i)) {
                                 let _ = view.ui.focus_with_ring(node);
@@ -253,7 +265,7 @@ impl OskApp {
                         }
                     }
                 } else {
-                    let built = view::build(&self.keyboard, self.look, self.size, &tr)?;
+                    let built = view::build(&self.keyboard, self.look, self.size, &tr())?;
                     self.host.replace(surface, built, None);
                     self.built = Some(shape);
                 }

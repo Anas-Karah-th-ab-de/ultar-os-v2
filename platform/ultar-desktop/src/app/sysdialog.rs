@@ -369,6 +369,12 @@ impl DialogApp {
         if signature.is_some() && signature == self.shown_as {
             return Ok(());
         }
+        // nothing to ask and nothing open: no translations parsed, nothing built (this ran
+        // every turn while idle, ~3 % CPU on the TV box)
+        if signature.is_none() && self.shown.is_none() {
+            self.shown_as = None;
+            return Ok(());
+        }
         self.shown_as = signature;
         let current = self.dialogs.current().map(|e| e.id);
         let tr = crate::i18n::translator_or_keys(self.look.lang);
