@@ -10,7 +10,7 @@ cd "$(dirname "$0")/../.."
 export ULTAR_LANG=en CARGO_TERM_COLOR=never
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
-if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 ))}"; fi
+if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 < 2 ? 2 : $(nproc) / 2 ))}"; fi
 
 # name | script | verdict line | seconds (timeout)
 CHECKS='

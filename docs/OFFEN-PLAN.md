@@ -28,6 +28,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | SA-1 | Unabhängiges Sicherheitsaudit mit Evidenzmatrix und Vergleich (GrapheneOS, Qubes, Ubuntu, Fedora), nur Doku, Code erst nach Freigabe | Sicherheitsaudit 13.12. (claude.ai/code/session_01NBpLe9anQf7Xo8LiQcEXAm) | `claude/project-thread-5tco68` | 13.12.2026 |
 | ME-1 | Ersteinrichtung: Gerät erkennen, passendes Helfer-/Sprachmodellpaket signiert laden (Netz oder USB-Stick); Prüfung Helfer/„Hey KM“ (5.1a, 5.6) | Modell-Einrichtung 13.12. (claude.ai/code/session_01NBpLeB5Hh5KcL3V2qz5TDb) | `claude/project-thread-ut85cx` | 13.12.2026 |
+| SA-2 | Sicherheitsbefunde aus SA-1 beheben (7.23): ASLR, Rechte Launcher/SSH, VPN-Kill-Switch, Spectre-Härtung, Prüftore, Bau-/Signierweg | Sicherheit 9/10 13.12. (claude.ai/code/session_01NBpLe9anQf7Xo8LiQcEXAm) | `claude/project-thread-5tco68` | 13.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
