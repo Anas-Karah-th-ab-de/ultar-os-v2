@@ -181,9 +181,6 @@ impl Kernels {
         Ok(())
     }
 
-    /// Lesekern des Bandbreitentests (`n16` × 16 Byte ab `a`); `chunk16` = 0: Raster-Schritt,
-    /// sonst zusammenhaengende Abschnitte je Arbeitsgruppe; `local` Threads (Subgruppe 16)
-    #[allow(clippy::too_many_arguments)]
     /// Spitzenleistungs-Kern `peak` (MODE siehe `shaders/peak.comp`): `groups` × `local` Threads, `iters` Runden
     #[allow(clippy::too_many_arguments)]
     pub fn peak(
@@ -203,6 +200,9 @@ impl Kernels {
         Ok(())
     }
 
+    /// Lesekern des Bandbreitentests (`n16` × 16 Byte ab `a`); `chunk16` = 0: Raster-Schritt,
+    /// sonst zusammenhaengende Abschnitte je Arbeitsgruppe; `local` Threads (Subgruppe 16)
+    #[allow(clippy::too_many_arguments)]
     pub fn bw_read(
         &self,
         rec: &mut Recorder,
