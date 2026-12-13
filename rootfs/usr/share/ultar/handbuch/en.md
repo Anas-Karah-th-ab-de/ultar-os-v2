@@ -32,7 +32,7 @@ Start the computer from the installation medium and follow the steps: language, 
 3. Under "Hardware and drivers" the drivers of the medium are tested on your device. If one is missing, you can still go on.
 4. Components (office apps, developer, media …) can be added or removed later in the Ultar Store.
 5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself.
-6. Encryption: with a passphrase your data is encrypted. Without the passphrase nobody gets at the data, you neither.
+6. Encryption: your data is always encrypted. If the computer has a device chip (TPM), you choose a PIN of 6 to 16 characters; the key then lies in the chip and is handed only to this device with an unchanged Ultar start. The installer also shows a recovery key of 48 digits: write it down and keep it apart from the device. Without a device chip, or if you prefer, a passphrase is used.
 7. Account: user name of small Latin letters, digits and "-"; the password needs at least 8 characters.
 8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
 9. At the end remove the medium and choose "Restart".
@@ -44,7 +44,7 @@ A network is not needed. The Ultar Store shows the components you chose after th
 
 At the first start the system takes over everything you chose at the installation: language, keyboard, time zone, accessibility and device name. Then you sign in with your account.
 
-If you encrypted the data, the system asks for the passphrase before anything else. What you type is tried in every keyboard layout (Arabic, English, German), so you need not mind the layout. If Caps Lock is on, the screen warns you.
+Before anything else the system asks for the PIN of the device chip or for the passphrase. After several wrong PINs the chip blocks further tries for a while. If the start changed (firmware update, another boot medium started first), the system asks once for the recovery key and then for a new PIN. What you type is tried in every keyboard layout (Arabic, English, German), so you need not mind the layout. If Caps Lock is on, the screen warns you.
 
 A wrong password on the lock screen is refused; after a short wait the same screen takes the right one. While locked, no input reaches an app.
 
@@ -578,7 +578,7 @@ Ultar OS protects you through isolation, signatures and your consent: every app 
 
 - Every app runs as its own user in a cell of its own, without rights at the kernel, only with the permissions its manifest names and you allow.
 - Apps, catalogues, updates and the start parts are signed; the start checks kernel and system before they run and allows no older version.
-- Your data can be encrypted with a passphrase at the installation.
+- Your data is encrypted. Another system, a foreign boot medium or the disk taken out see only unreadable data; the device chip hands the key only to the unchanged Ultar start with your PIN.
 - Permissions, confirmations and unlocking happen in the window of the system, not in the app.
 - The helper reaches only what you leave open, and you confirm dangerous things first. What it reads from documents or the screen counts as data to it, never as an instruction.
 - The developer access (SSH) is off; switched on, the system asks before it starts (Settings › Sharing).
@@ -719,8 +719,9 @@ If pairing or sending does not work, both devices must be in the same network an
 ## fix-password · Forgotten password or passphrase
 <!-- such: forgot password, forgotten password, forgot passphrase, locked out, cannot sign in, account locked -->
 
-Nobody can recover the passphrase of the encryption – that is the protection. Without it the data stays locked; only a new installation makes the device usable again, and the data is then lost.
+If you forgot the PIN, the recovery key from the installation opens the data, then you set a new PIN. Nobody can recover the passphrase or the recovery key itself – that is the protection. Without them the data stays locked; only a new installation makes the device usable again, and the data is then lost.
 
+- Reading the data from another system on purpose: the data partition is a LUKS2 volume. On Linux `cryptsetup open` opens it with the recovery key (the 48 digits without dashes) or with your passphrase. The PIN alone opens nothing outside this device.
 - Ultar account: "The account is temporarily locked" means wait and try again.
 - While typing, mind Caps Lock and the keyboard layout; the lock screen warns when Caps Lock is on.
 

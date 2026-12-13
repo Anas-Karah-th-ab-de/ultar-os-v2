@@ -104,7 +104,7 @@ fn copy_encrypted(
     done: &mut u64,
     total: u64,
     progress: &mut dyn Progress,
-) -> Result<ultar_luks::Sectors, EngineError> {
+) -> Result<(ultar_luks::Sectors, ultar_luks::Key), EngineError> {
     let random = |_| EngineError::Io("luks", std::io::ErrorKind::Other);
     // the unlock screen at start speaks the installation's language and knows its keyboard
     let start = ultar_luks::StartInfo {
@@ -135,7 +135,7 @@ fn copy_encrypted(
         *done += n as u64;
         progress.step(*done, total);
     }
-    Ok(sectors)
+    Ok((sectors, volume.key))
 }
 
 fn bootctl(answers: &Answers) -> Vec<u8> {
@@ -178,20 +178,23 @@ fn kept_entries(
     Ok((entries, disk))
 }
 
-/// Copies, zeroes and fills the planned partitions, each read back.
+/// Copies, zeroes and fills the planned partitions, each read back; the data's master key when
+/// it was encrypted.
 fn write_parts(
     plan: &Plan,
     src: &mut dyn BlockDevice,
     dst: &mut dyn BlockDevice,
     progress: &mut dyn Progress,
-) -> Result<(), EngineError> {
+) -> Result<Option<ultar_luks::Key>, EngineError> {
+    let mut master = None;
     let total = plan.copy_bytes().max(1);
     let mut done = 0u64;
     for t in install::parts(&plan.layout) {
         match (t.fill, &plan.encrypt) {
             (Fill::Copy(range), Some(pass)) if t.name == ultar_slots::layout::DATA_PART => {
-                let xts =
+                let (xts, key) =
                     copy_encrypted(src, dst, t, range, plan, pass, &mut done, total, progress)?;
+                master = Some(key);
                 let (base, bytes) = (
                     t.first * 512 + ultar_luks::DATA_OFFSET,
                     t.sectors * 512 - ultar_luks::DATA_OFFSET,
@@ -213,7 +216,34 @@ fn write_parts(
             }
         }
     }
-    Ok(())
+    Ok(master)
+}
+
+/// VS-1: the enrolment record (PIN, data offset, master key) at `ENROL_OFFSET` of `ULTAR-BOOTCTL`,
+/// read back. The loader seals it in the TPM at the first start and overwrites it with zeros.
+/// Nothing without a PIN (passphrase or plain installation) or without a master key.
+fn write_enrol(
+    plan: &Plan,
+    dst: &mut dyn BlockDevice,
+    master: Option<ultar_luks::Key>,
+) -> Result<(), EngineError> {
+    use ultar_slots::seal::{Enrol, ENROL_LEN, ENROL_OFFSET};
+    let (Some(pin), Some(key)) = (&plan.seal_pin, master) else {
+        return Ok(());
+    };
+    let ctl = plan
+        .layout
+        .iter()
+        .find(|t| t.name == ultar_slots::layout::BOOTCTL_PART)
+        .ok_or(EngineError::Gpt)?;
+    if ctl.sectors * 512 < ultar_slots::seal::ENROL_MIN_BOOTCTL {
+        return Err(EngineError::Gpt);
+    }
+    let e = Enrol::new(pin.expose().as_bytes(), ultar_luks::DATA_OFFSET, &key)
+        .ok_or(EngineError::Io("pin", std::io::ErrorKind::InvalidInput))?;
+    let mut rec = zeroize::Zeroizing::new([0u8; ENROL_LEN]);
+    e.encode(&mut rec);
+    write_verified(dst, ctl.first * 512 + ENROL_OFFSET, &rec[..], ctl.name)
 }
 
 /// Writes `plan` from `src` onto `dst`. Needs the user's [`EraseConfirmation`] for exactly
@@ -249,7 +279,8 @@ pub fn execute_on(
             None
         }
     };
-    write_parts(plan, src, dst, progress)?;
+    let master = write_parts(plan, src, dst, progress)?;
+    write_enrol(plan, dst, master)?;
     let (guids, disk) = random_guids()?;
     let (mut front, mut back) = (Box::new([0u8; FRONT_BYTES]), Box::new([0u8; BACK_BYTES]));
     let back_lba = match &kept {

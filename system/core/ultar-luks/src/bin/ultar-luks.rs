@@ -110,6 +110,39 @@ fn hex(key: &[u8]) -> Zeroizing<String> {
     s
 }
 
+/// VS-1: the key was sealed in the TPM but not readable this start; after the recovery key a new
+/// PIN (twice) seals it again at the next start (enrolment record on `ULTAR-BOOTCTL`).
+fn reseal(console: &mut std::fs::File, offset: u64, key: &[u8; 64]) {
+    let _ = console.write_all(
+        b"Geraetechip (TPM): neue PIN festlegen, 6-16 Ziffern / TPM: set a new PIN, 6-16 digits\n",
+    );
+    for _ in 0..3 {
+        let (Some(a), Some(b)) = (
+            crypt::read_hidden(console, b"Neue PIN / new PIN: "),
+            crypt::read_hidden(console, b"PIN wiederholen / repeat PIN: "),
+        ) else {
+            return;
+        };
+        if a != b || !ultar_slots::seal::pin_ok(&a) {
+            let _ =
+                console.write_all(b"PINs verschieden oder ungueltig / PINs differ or invalid\n");
+            continue;
+        }
+        match crypt::write_enrol(&a, offset, key) {
+            Ok(()) => {
+                let _ = console.write_all(
+                    b"Wird beim naechsten Start im TPM versiegelt / sealed in the TPM at the next start\n",
+                );
+            }
+            Err(e) => {
+                let _ = console
+                    .write_all(format!("PIN nicht gespeichert / not stored: {e}\n").as_bytes());
+            }
+        }
+        return;
+    }
+}
+
 fn unlock() -> Result<(), String> {
     if !crypt::locked() {
         return Ok(());
@@ -125,17 +158,31 @@ fn unlock() -> Result<(), String> {
         let Some(pass) = crypt::read_hidden(&mut console, b"Passwort / passphrase: ") else {
             return Err("no console input".into());
         };
-        match ultar_luks::open(&mut reader(&data), &pass) {
-            Ok(o) => {
+        let typed = Zeroizing::new(String::from_utf8_lossy(&pass).into_owned());
+        let mut opened = None;
+        for form in crypt::recovery_forms(&typed) {
+            match ultar_luks::open(&mut reader(&data), form.as_bytes()) {
+                Ok(o) => {
+                    opened = Some(o);
+                    break;
+                }
+                Err(Error::Passphrase) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        match opened {
+            Some(o) => {
                 crypt::hand_key(o.offset, &hex(&o.key[..]))
                     .map_err(|e| format!("kernel refused the key: {e}"))?;
                 let _ = console.write_all(b"Daten entsperrt / data unlocked\n");
+                if crypt::needs_reseal() {
+                    reseal(&mut console, o.offset, &o.key);
+                }
                 return Ok(());
             }
-            Err(Error::Passphrase) => {
+            None => {
                 let _ = console.write_all(b"Falsches Passwort / wrong passphrase\n");
             }
-            Err(e) => return Err(e.to_string()),
         }
     }
 }

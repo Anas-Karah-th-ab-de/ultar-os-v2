@@ -7,6 +7,15 @@ use std::time::Duration;
 use ultar_bus::messages::device_service as dev;
 use ultar_bus::{BusError, Client, ErrorCode, Text};
 
+/// The machine the installer runs on.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Machine {
+    /// Installation medium.
+    pub source: PathBuf,
+    /// It has a TPM the loader can seal with (`ultar_hal_system::crypt::has_tpm`, VS-1).
+    pub tpm: bool,
+}
+
 /// Why a call did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PortError {

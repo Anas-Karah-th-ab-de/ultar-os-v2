@@ -12,9 +12,12 @@ USB tablet, PS/2 keyboard, no virtio):
    (Latin layout: Super+Space), the password twice and the PC's SSH key; on the summary it ticks the erase line (Space) and presses
    Install. Then it waits for "installation written", presses Restart on the last step and waits until the
    machine restarts (the service manager ends every service, the kernel resets; QEMU has -no-reboot).
-2. The target alone (NVMe) starts: loader (A/B) -> kernel -> ultar-init (profile system) -> ultar-firstboot turns
-   the installer's answers into the first account and the settings (language, keyboard, time zone,
-   accessibility, device name) plus the selection record; the image's check service lists the accounts.
+   The machine has a TPM (swtpm, one state for both starts, as on a device): the encryption step offers the device
+   chip first and the driver types the PIN twice (VS-1: the installer always encrypts).
+2. The target alone (NVMe) starts: the loader seals the data key in the TPM from the installer's enrolment record
+   (and clears it), the kernel opens the LUKS2 data partition with it -> ultar-init (profile system) ->
+   ultar-firstboot turns the installer's answers into the first account and the settings (language, keyboard,
+   time zone, accessibility, device name) plus the selection record; the image's check service lists the accounts.
 Verdict line: "INSTALLER-E2E: OK …" (exit 0) or "INSTALLER-E2E: FEHLER (…)".
 Environment: SMP (2), MEM (1024), WAIT (seconds per phase, 900), USER_NAME (anas)."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
@@ -30,6 +33,8 @@ FULL = "Anas Kara"
 PASSWORD = "km-Secret-2026"
 # the PC's public SSH key typed on the account step; the first start puts it into the developer access
 SSH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc"
+# the device chip's PIN typed on the encryption step (VS-1)
+PIN = "482915"
 # The kernel polls the USB keyboard (no interrupts): a key is held long enough to be seen down and up.
 HOLD_MS = int(os.environ.get("HOLD_MS", "300"))
 # Pause after each typed character: under TCG one frame of the installer takes long, and the kernel polls the
@@ -40,9 +45,10 @@ REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)\r?\n")
 
 
 class Vm:
-    def __init__(self, disks, log):
+    def __init__(self, disks, log, tpm=None):
         self.dir = tempfile.mkdtemp(prefix="ultar-inst-e2e-")
         self.mon = os.path.join(self.dir, "monitor")
+        self.swtpm = None
         shutil.copy(VARS, os.path.join(self.dir, "vars.fd"))
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "1024"), "-smp", os.environ.get("SMP", "2"),
@@ -54,6 +60,19 @@ class Vm:
                 # loses keys typed through the monitor (open point in docs/integration/installer-boot.md)
                 "-device", "qemu-xhci,id=xh", "-device", "usb-tablet,bus=xh.0",
                 "-monitor", f"unix:{self.mon},server,nowait", "-serial", "stdio"]
+        if tpm:
+            # a TPM 2.0 (swtpm) whose state `tpm` outlives this start, as the chip of a device
+            os.makedirs(tpm, exist_ok=True)
+            sock = os.path.join(self.dir, "tpm.sock")
+            self.swtpm = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={tpm}", "--ctrl",
+                                           f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(300):
+                if os.path.exists(sock):
+                    break
+                time.sleep(0.1)
+            args += ["-chardev", f"socket,id=chrtpm,path={sock}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+                     "-device", "tpm-tis,tpmdev=tpm0"]
         for i, (path, controller) in enumerate(disks):
             args += ["-drive", f"file={path},if=none,id=d{i},format=raw"]
             args += ["-device", f"nvme,serial=ultar{i},drive=d{i}" if controller == "nvme" else f"ide-hd,bus=ide.{i},drive=d{i}"]
@@ -120,6 +139,10 @@ class Vm:
         if self.p.poll() is None:
             self.p.kill()
         self.p.wait()
+        if self.swtpm:
+            if self.swtpm.poll() is None:
+                self.swtpm.kill()
+            self.swtpm.wait()
         self.log.close()
         shutil.rmtree(self.dir, ignore_errors=True)
 
@@ -175,14 +198,15 @@ class Driver:
         self.vm.rest(1.0)
 
 
-def install(medium, target, prefix):
-    vm = Vm([(medium, "ahci"), (target, "nvme")], prefix + "-install.log")
+def install(medium, target, prefix, tpm):
+    vm = Vm([(medium, "ahci"), (target, "nvme")], prefix + "-install.log", tpm)
     d = Driver(vm)
     try:
         if not vm.wait_for(REPORT, WAIT):
             return "the installer did not report (session not started)"
         vm.pump(3)
         latin = False
+        typed_pin = False
         for _ in range(60):
             r = last_report(vm)
             step, focus, nxt, _ = r
@@ -204,6 +228,20 @@ def install(medium, target, prefix):
                     vm.monitor(f"screendump {prefix}-account.ppm")
                     vm.pump(2)
                     return "the account step stays blocked after typing name and password: " + last_report(vm)[2]
+                continue
+            if step in ("Disk", "Encryption") and nxt.startswith("off") and not typed_pin:
+                # VS-1: always encrypted; with the TPM the device chip is preselected - its PIN twice
+                for field in ("EncPass(0)", "EncPass(1)"):
+                    if not d.focus(field):
+                        return f"Tab does not reach {field} (the device chip's PIN)"
+                    d.type(PIN)
+                typed_pin = True
+                d.press("tab")
+                end = time.time() + 15
+                while last_report(vm)[2] != "on" and time.time() < end:
+                    vm.pump(0.2)
+                if last_report(vm)[2] != "on":
+                    return "the encryption step stays blocked after typing the PIN twice"
                 continue
             if step == "Summary" and nxt.startswith("off"):
                 if not d.focus("Confirm"):
@@ -256,8 +294,8 @@ def install(medium, target, prefix):
         vm.end()
 
 
-def first_start(target, prefix):
-    vm = Vm([(target, "nvme")], prefix + "-first.log")
+def first_start(target, prefix, tpm):
+    vm = Vm([(target, "nvme")], prefix + "-first.log", tpm)
     try:
         created = vm.wait_for(re.compile(rb"\[firstboot\] account (\S+) created"), WAIT)
         listed = vm.wait_for(re.compile(rb"\[firstboot\] account " + re.escape(USER.encode()) + rb"\r?\n"), WAIT)
@@ -274,6 +312,10 @@ def first_start(target, prefix):
             problems.append("settings not applied: " + settings.group(0).decode(errors="replace"))
         elif settings.group(5) != b"Added":
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
+        if not re.search(rb"data key sealed in the TPM", vm.buf):
+            problems.append("the loader did not seal the data key in the TPM")
+        if not re.search(rb"\[crypt\] ultar-data opened with the key sealed in the TPM", vm.buf):
+            problems.append("the kernel did not open the encrypted data with the TPM-sealed key")
         if not slot:
             problems.append("not started by the A/B loader from a slot")
         # the system the installer copied carries its signed verity area: slot A is mounted verified
@@ -288,13 +330,17 @@ def first_start(target, prefix):
 
 def main():
     medium, target, prefix = sys.argv[1:4]
+    if not shutil.which("swtpm"):
+        print("INSTALLER-E2E: FEHLER (swtpm missing: the machine needs a TPM, VS-1)")
+        return 1
+    tpm = tempfile.mkdtemp(prefix="ultar-inst-tpm-")
     t0 = time.time()
-    err = install(medium, target, prefix)
+    err = install(medium, target, prefix, tpm)
     if err:
         print(f"INSTALLER-E2E: FEHLER (installation: {err}; log {prefix}-install.log)")
         return 1
     t1 = time.time()
-    err = first_start(target, prefix)
+    err = first_start(target, prefix, tpm)
     if err:
         print(f"INSTALLER-E2E: FEHLER (first start of the installed disk: {err}; log {prefix}-first.log)")
         return 1

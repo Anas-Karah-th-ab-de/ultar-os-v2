@@ -32,7 +32,7 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 3. Unter „Hardware und Treiber“ werden die Treiber des Mediums auf deinem Gerät getestet. Fehlt einer, kannst du trotzdem weitermachen.
 4. Komponenten (Büro-Apps, Entwickler, Medien …) lassen sich später im Ultar Store hinzufügen oder entfernen.
 5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest.
-6. Verschlüsselung: Mit einer Passphrase werden deine Daten verschlüsselt. Ohne die Passphrase kommt niemand an die Daten, auch du nicht.
+6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
 7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Passwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
 9. Am Ende das Medium entfernen und „Neu starten“.
@@ -44,7 +44,7 @@ Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem 
 
 Beim ersten Start übernimmt das System alles, was du bei der Installation gewählt hast: Sprache, Tastatur, Zeitzone, Barrierefreiheit und Gerätename. Danach meldest du dich mit deinem Konto an.
 
-Hast du die Daten verschlüsselt, fragt das System vor allem anderen nach der Passphrase. Die Eingabe wird in allen Tastaturbelegungen (Arabisch, Englisch, Deutsch) versucht, du musst also nicht auf die Belegung achten. Ist die Feststelltaste an, warnt der Bildschirm.
+Vor allem anderen fragt das System nach der PIN des Gerätechips oder nach der Passphrase. Nach mehreren falschen PINs sperrt der Chip weitere Versuche für einige Zeit. Hat sich der Start geändert (Firmware-Update, anderes Startmedium zuerst gestartet), fragt das System einmal nach dem Wiederherstellungsschlüssel und danach nach einer neuen PIN. Die Eingabe wird in allen Tastaturbelegungen (Arabisch, Englisch, Deutsch) versucht, du musst also nicht auf die Belegung achten. Ist die Feststelltaste an, warnt der Bildschirm.
 
 Ein falsches Passwort am Sperrbildschirm wird abgelehnt; nach einer kurzen Wartezeit nimmt derselbe Bildschirm das richtige an. Solange gesperrt ist, erreicht keine Eingabe eine App.
 
@@ -578,7 +578,7 @@ Ultar OS schützt dich durch Abschottung, Signaturen und deine Zustimmung: Jede 
 
 - Jede App läuft als eigener Benutzer in ihrer eigenen Zelle, ohne Rechte am Kern, nur mit den Rechten, die ihr Manifest nennt und du erlaubst.
 - Apps, Kataloge, Aktualisierungen und die Startteile sind signiert; der Start prüft Kern und System, bevor sie laufen, und lässt keine ältere Version zu.
-- Deine Daten können bei der Installation mit einer Passphrase verschlüsselt werden.
+- Deine Daten sind verschlüsselt. Ein anderes System, ein fremdes Startmedium oder die ausgebaute Platte sehen nur unlesbare Daten; der Gerätechip gibt den Schlüssel nur dem unveränderten Ultar-Start mit deiner PIN.
 - Rechte, Bestätigungen und das Entsperren laufen im Fenster des Systems, nicht in der App.
 - Der Helfer erreicht nur, was du offen lässt, und Gefährliches bestätigst du vorher. Was er aus Dokumenten oder vom Bildschirm liest, gilt ihm als Daten, nie als Anweisung.
 - Der Entwicklerzugang (SSH) ist aus; eingeschaltet fragt das System, bevor er startet (Einstellungen › Freigaben).
@@ -719,8 +719,9 @@ Klappt Koppeln oder Senden nicht, müssen beide Geräte im selben Netz sein und 
 ## fix-password · Passwort oder Passphrase vergessen
 <!-- such: passwort vergessen, kennwort vergessen, passphrase vergessen, gesperrt, anmelden geht nicht, konto gesperrt -->
 
-Die Passphrase der Verschlüsselung kann niemand wiederherstellen – das ist der Schutz. Ohne sie bleiben die Daten verschlossen; nur eine Neuinstallation macht das Gerät wieder nutzbar, die Daten sind dann verloren.
+Hast du die PIN vergessen, öffnet der Wiederherstellungsschlüssel aus der Installation die Daten, danach vergibst du eine neue PIN. Passphrase oder Wiederherstellungsschlüssel selbst kann niemand wiederherstellen – das ist der Schutz. Ohne sie bleiben die Daten verschlossen; nur eine Neuinstallation macht das Gerät wieder nutzbar, die Daten sind dann verloren.
 
+- Daten bewusst von einem anderen System lesen: Die Datenpartition ist ein LUKS2-Datenträger. Unter Linux öffnet ihn `cryptsetup open` mit dem Wiederherstellungsschlüssel (die 48 Ziffern ohne Bindestriche) oder mit deiner Passphrase. Die PIN allein öffnet außerhalb dieses Geräts nichts.
 - Ultar-Konto: „Das Konto ist vorübergehend gesperrt“ heißt warten und erneut versuchen.
 - Beim Tippen auf die Feststelltaste und die Tastaturbelegung achten; der Sperrbildschirm warnt bei aktiver Feststelltaste.
 

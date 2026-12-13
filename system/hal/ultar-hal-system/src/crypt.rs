@@ -21,6 +21,59 @@ pub fn locked() -> bool {
     std::fs::read_to_string(CONTROL).is_ok_and(|s| s.trim() == "locked")
 }
 
+/// VS-1: the kernel's word about the TPM-sealed key (`/sys/kernel/ultar/seal`: `none`, `key`,
+/// `changed`, `tpm-locked`, `wrong-pin`, `tpm-failed`, `rejected`) and whether the machine has a TPM.
+pub const SEAL: &str = "/sys/kernel/ultar/seal";
+/// Raw boot control partition (the enrolment record lies on it).
+pub const BOOTCTL_NODE: &str = "/dev/ultar/part/ULTAR-BOOTCTL";
+
+/// `(word, tpm)` from [`SEAL`]; `None` on a kernel without it.
+pub fn seal_status() -> Option<(String, bool)> {
+    let s = std::fs::read_to_string(SEAL).ok()?;
+    let mut w = s.split_ascii_whitespace();
+    let word = w.next()?.to_owned();
+    Some((word, w.next() == Some("tpm")))
+}
+
+/// Whether the key was sealed in the TPM but could not be read this start (start chain changed,
+/// PIN forgotten or locked out, TPM error): after the recovery key a new PIN seals it again.
+pub fn needs_reseal() -> bool {
+    matches!(seal_status(), Some((w, true)) if matches!(w.as_str(), "changed" | "wrong-pin" | "tpm-locked" | "tpm-failed" | "rejected"))
+}
+
+/// The machine has a TPM the loader can seal with.
+pub fn has_tpm() -> bool {
+    seal_status().is_some_and(|(_, tpm)| tpm)
+}
+
+/// Writes the enrolment record (PIN + data offset + master key) to `ULTAR-BOOTCTL`; the loader
+/// seals it at the next start and overwrites it at once. The buffer is wiped afterwards.
+pub fn write_enrol(pin: &[u8], offset: u64, key: &[u8; 64]) -> io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    let e = ultar_slots::seal::Enrol::new(pin, offset, key)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "PIN: 6 to 16 digits"))?;
+    let mut rec = Zeroizing::new([0u8; ultar_slots::seal::ENROL_LEN]);
+    e.encode(&mut rec);
+    let f = OpenOptions::new().write(true).open(BOOTCTL_NODE)?;
+    f.write_all_at(&rec[..], ultar_slots::seal::ENROL_OFFSET)?;
+    f.sync_all()
+}
+
+/// The texts a typed recovery key may stand for: as typed, and – when it is digits with dashes
+/// or spaces between groups – the digits alone (the keyslot's passphrase).
+pub fn recovery_forms(typed: &str) -> Vec<Zeroizing<String>> {
+    let mut out = vec![Zeroizing::new(typed.to_owned())];
+    let digits: Zeroizing<String> =
+        Zeroizing::new(typed.chars().filter(|c| !matches!(c, '-' | ' ')).collect());
+    if digits.len() != typed.len()
+        && !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit())
+    {
+        out.push(digits);
+    }
+    out
+}
+
 /// The locked data partition for reading its header.
 pub fn open_header() -> io::Result<File> {
     File::open(DATA_NODE)

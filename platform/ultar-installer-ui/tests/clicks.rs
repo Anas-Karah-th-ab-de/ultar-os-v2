@@ -50,7 +50,23 @@ fn at(
         app.load_devices();
         app.rebuild().unwrap();
     }
+    // a machine with a TPM: both encryption modes are offered, the device chip first (VS-1)
+    app.model.wizard.machine.tpm = true;
+    app.model.wizard.encryption = Encryption::Tpm;
+    app.model.wizard.replan();
+    app.rebuild().unwrap();
     (dir, world, app)
+}
+
+/// Types `text` into both encryption fields (PIN or passphrase).
+fn type_both(app: &mut InstallerApp, text: &str) {
+    for i in 0..2 {
+        let f = app.view.passes[i];
+        click(app, f);
+        for c in text.chars() {
+            key(app, Key::Char(c));
+        }
+    }
 }
 
 fn radio(app: &mut InstallerApp, act: Act, index: usize) {
@@ -134,13 +150,38 @@ fn steps_prev_next_scope_and_components() {
 }
 
 #[test]
-fn disk_and_encryption() {
+fn the_device_chip_needs_its_pin_twice() {
     let (dir, _w, mut app) = at(Step::Disk);
     let next = node(&app, Act::Next);
     assert!(
-        !app.ui.is_disabled(next),
-        "whole disk, no encryption: can go on"
+        app.ui.is_disabled(next),
+        "always encrypted: the device chip needs its PIN first"
     );
+    assert_eq!(
+        app.model.wizard.blocked(),
+        Some("installer.reason.pin_short")
+    );
+    type_both(&mut app, "48291");
+    assert_eq!(
+        app.model.wizard.blocked(),
+        Some("installer.reason.pin_short"),
+        "5 digits"
+    );
+    type_both(&mut app, "5");
+    assert!(
+        app.model.wizard.blocked().is_none(),
+        "6 digits twice: can go on"
+    );
+    assert!(!app.ui.is_disabled(node(&app, Act::Next)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn disk_and_encryption() {
+    let (dir, _w, mut app) = at(Step::Disk);
+    type_both(&mut app, "482915");
+    let next = node(&app, Act::Next);
+    assert!(!app.ui.is_disabled(next));
     radio(&mut app, Act::DiskMode, 1);
     assert_eq!(app.model.wizard.layout.mode, DiskMode::Beside);
     let next = node(&app, Act::Next);
@@ -169,6 +210,8 @@ fn disk_and_encryption() {
     );
     radio(&mut app, Act::DiskMode, 0);
     radio(&mut app, Act::EncMode, 0);
+    assert_eq!(app.model.wizard.encryption, Encryption::Tpm);
+    type_both(&mut app, "48291577");
     let select = node(&app, Act::DiskSelect);
     click(&mut app, select);
     assert!(app.ui.is_open(select), "disk choice opens");

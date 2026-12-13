@@ -171,6 +171,22 @@ else
     echo "FAIL  SECUREBOOT"; grep -E "^(FAIL|SECUREBOOT)" "$SECLOG" | tail -20; tail -15 "$SECLOG"; exit 1
   fi
 fi
+# the data key sealed in the TPM (VS-1, V-05): enrolment, PIN (wrong refused, right opens /data), a foreign boot
+# program first → start chain changed, no PIN asked; tpm2-tools as another OS refused; Escape keeps /data locked
+# (seal-e2e.sh, SEAL-E2E: ALLES OK; about 5 starts under TCG; needs swtpm and cryptsetup). SEAL=0 skips it.
+if [ "${SEAL:-1}" = 0 ]; then
+  echo "skip  SEAL-E2E (SEAL=0)"
+elif ! command -v swtpm >/dev/null || ! command -v cryptsetup >/dev/null; then
+  echo "skip  SEAL-E2E (no swtpm or cryptsetup)"
+else
+  SEALLOG=$(mktemp)
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
+  if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
+    echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG")"
+  else
+    echo "FAIL  SEAL-E2E"; grep -E "^(FAIL|SEAL-E2E)" "$SEALLOG" | tail -20; tail -15 "$SEALLOG"; exit 1
+  fi
+fi
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
   echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1

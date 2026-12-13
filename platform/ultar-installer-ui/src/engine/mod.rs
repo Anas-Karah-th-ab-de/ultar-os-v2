@@ -260,6 +260,10 @@ pub struct Plan {
     pub encrypt: Option<crate::secret::Secret>,
     /// Cost of the LUKS2 key derivation (tests use [`ultar_luks::Params::TEST`]).
     pub luks: ultar_luks::Params,
+    /// VS-1: the PIN of the device chip. With it, the data's master key and this PIN go to the
+    /// enrolment record on `ULTAR-BOOTCTL` (`ultar_slots::seal`), which the loader seals in the TPM
+    /// at the first start and overwrites at once; [`Plan::encrypt`] then holds the recovery key.
+    pub seal_pin: Option<crate::secret::Secret>,
 }
 
 /// Whole disk: the data partition (the last one) takes the rest of the disk, MiB aligned
@@ -338,6 +342,7 @@ impl Plan {
             removed: Vec::new(),
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
+            seal_pin: None,
         })
     }
 
@@ -368,6 +373,7 @@ impl Plan {
             removed: Vec::new(),
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
+            seal_pin: None,
         })
     }
 
@@ -420,6 +426,7 @@ impl Plan {
             removed,
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
+            seal_pin: None,
         })
     }
 
