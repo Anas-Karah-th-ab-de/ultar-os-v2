@@ -208,6 +208,12 @@ on the build side).
   libraries, nothing outside `/pkg/npu-laufzeit`; the check `ze-probe` in an empty root with only the packages,
   `/dev/accel` and `/sys` finds `Intel(R) AI Boost` (`NPU-LAUFZEIT: ALLES OK`). Whisper through the packaged loader and
   driver gives the same text and times as with Intel's packages.
+* **On the Beelink (Ubuntu, 13.12.):** the same package and networks run on the device itself, faster than on server1
+  (kernel 7.3 instead of 6.8): `small` 0.32–0.36 s per request. The package lies in the Ubuntu disk's `/pkg`, which
+  the Ultar kernel shows at `/pkg` with developer access (`fs::packages`).
+* **Model pack:** `tools/npu/whisper-modelpack.sh <networks> <model> <out>` cuts the five files of a model into a pack
+  `whisper-npu-<model>` of tier `extra` (role `stt-npu`); checked on server1: sign with a test key, `verify`,
+  `install` into an empty root puts them in `voice/npu/`, and `npu_transcribe` reads them from there (same text).
 * **In the system:** `voiced.toml` and `ocrd.toml` get the right `compute` (factory list `COMPUTE_SERVICES` in
   `ultar-init` now `llm`, `voiced`, `ocrd`; the kernel opens `/dev/accel/accel0` with it), `voiced` reads the networks from
   `/data/ultar/models/voice/npu` (model packs: role `stt-npu`, `ultar-modelpack`), `tools/vm/make-vmware.sh` copies the
@@ -226,9 +232,10 @@ What is proven, by level – each line is a separate claim:
 | Level Zero (N4, first part) | ZETEST through VFIO, 03.12.2026: six steps ok (`zeInit` … buffer); the log has **no** `ZETEST: ALLES OK` line. Program and medium script are in the tree (commit dad383cc); 814cdbdd fixed that the run ended before ZETEST. A later complete run is not recorded in the repository |
 | Inference with a model | Linux, server1 .17, 2026-12-13: OCR, YuNet, SFace and Whisper (`ultar-voiced`, `tests/real_speech.rs` with `ULTAR_WHISPER_NPU`) through `ultar-hal-npu` (no OpenVINO on the device), also with loader and driver built from source. Ultar kernel: **none** |
 | Connection to the model service | **none** – `ultar-llm` has no NPU branch; outside `tools/kern-test` nothing opens `/dev/accel` |
-| Directly on the Beelink (no VFIO) | 05.12.2026: detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90); no job |
+| Directly on the Beelink (no VFIO) | Ultar kernel 05.12.2026: detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90); no job. **Ubuntu on the Beelink** (server3 .68, kernel 7.3.0-15, `intel_vpu` firmware 20261028, 13.12.2026): package `npu-laufzeit` in `/pkg` (next to `grafik-laufzeit`), `ze-probe` `NPU-LAUFZEIT: ALLES OK`; Whisper `small` through `npu_transcribe` (example of `ultar-voiced`) 0.32–0.36 s per request after loading (first 1.0–1.2 s), `base` 0.12 s; texts `Turn the Wi-Fi off.`, `What time is it?`, `Schalte das WLAN aus!` (same as server1) |
 
 ## Open
 
-* OFFEN-PLAN 4.5c – NPU inference: the package `npu-laufzeit` and the networks in the image / model packs (built where a NPU compiler is); the HAL on the Ultar kernel (N4
+* OFFEN-PLAN 4.5c – NPU inference: delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
+  signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.

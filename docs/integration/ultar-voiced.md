@@ -211,6 +211,11 @@ Folgerungen:
 
 ## Prüfung
 
+- Whisper auf der NPU am Beelink (server3 .68, Ubuntu, 13.12.2026): `cargo run --release -p ultar-voiced --example
+  npu_transcribe -- <netze> <aufnahme.wav> <sprache> [modell]` mit dem Paket `npu-laufzeit` in `/pkg`: `small`
+  0,32–0,36 s je Anfrage (erste mit Laden 1,0–1,2 s), `base` 0,12 s; „Turn the Wi-Fi off.“, „What time is it?“,
+  „Schalte das WLAN aus!“. Modellpaket: `tools/npu/whisper-modelpack.sh` schneidet die Netze (Stufe `extra`, Rolle
+  `stt-npu`); signiert, geprüft und installiert liest der Dienst sie aus `voice/npu/`.
 - Whisper auf der NPU (server1 .17, 13.12.2026): `ULTAR_WHISPER_NPU=<ordner mit den Netzen> cargo test -p ultar-voiced
   --test real_speech -- --nocapture` schreibt die eSpeak-Anfragen auf der NPU ab: `small` Englisch 75 %, Deutsch 38 %,
   Arabisch 10 % (Vokalzeichen 0 %), 0,7–0,8 s je Anfrage; `base` 0,2–0,3 s. Für dieselben Abtastwerte gibt der Rust-Weg

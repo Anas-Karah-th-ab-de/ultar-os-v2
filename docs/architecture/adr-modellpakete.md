@@ -53,7 +53,8 @@ Ergebnis: Helfer-Oberfläche und Modell-Dienst laufen mit einem Modell, sobald e
    Manifest. Lizenzen nur Apache-2.0 und MIT (beim Packen geprüft; Qwen2.5-VL 3B fällt deshalb weg).
 4. **Ablage `/data/ultar/models`.** `llm/` für `ultar-llm`, `voice/` für `ultar-voiced` (Dienstdatei bekommt
    `--models /data/ultar/models/voice`), `voice/npu/` für dieselben Whisper-Modelle als Netze der NPU (Rolle `stt-npu`:
-   `whisper-<name>-{enc,kv,dec}.blob`, `.json`, `-vocab.json`, gebaut mit `tools/npu/whisper.py`); Dateien 0644, Ordner 0755, geschrieben nur vom Installationsdienst.
+   `whisper-<name>-{enc,kv,dec}.blob`, `.json`, `-vocab.json`, gebaut mit `tools/npu/whisper.py`, als Paket
+   `whisper-npu-<name>` der Stufe `extra` geschnitten mit `tools/npu/whisper-modelpack.sh`); Dateien 0644, Ordner 0755, geschrieben nur vom Installationsdienst.
    `installed.toml` hält die installierten Pakete. Teile liegen in `.staging/<id>/`; beim Zusammensetzen wird jeder Teil
    gelöscht, sobald er in der Datei ist (kein doppelter Platz); erst nach der Ganzprüfung, `fsync` und `rename` gilt eine
    Datei als da (Marke `.<name>.sha256`). Jeder Abbruch – Strom, Netz, Stick gezogen – setzt dort fort, wo er war.
