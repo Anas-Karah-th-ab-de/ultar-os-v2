@@ -358,6 +358,18 @@ pub fn mischen(data: &[u8], credit: u32, virtio: bool) {
     QUELLEN.fetch_or(if virtio { Q_VIRTIO } else { Q_ANDERE }, Ordering::Relaxed);
 }
 
+/// Bytes a program wrote to `/dev/random` (the user-mode virtio-rng driver, `rngd`-like tools):
+/// hashed into the pool without credit, as on Linux – they can add to the pool, never take from
+/// it, and they mark no source in `sicherheit`.
+pub fn von_programm(data: &[u8]) {
+    let mut z = Sperre::nehmen();
+    z.drbg.mischen(data, 0);
+    VON_PROGRAMM.fetch_add(data.len() as u64, Ordering::Relaxed);
+}
+
+/// Bytes programs wrote to `/dev/random` since the start.
+pub static VON_PROGRAMM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// Whether the key came from a pool with a full credit.
 pub fn seeded() -> bool {
     Sperre::nehmen().drbg.gesaet()

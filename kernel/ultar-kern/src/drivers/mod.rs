@@ -41,6 +41,22 @@ pub mod gen_xhci;
 
 use crate::driver::Driver;
 
+/// Devices whose driver runs as a process (ADR `adr-treiber-benutzermodus`, SECURITY-AUDIT V-07):
+/// `(vendor, device)`. The kernel binds no driver to them; the driver process gets the device
+/// through `/dev/ultar/pci` (`svcdev/pci.rs`) and `ultar-init` restarts it when it ends.
+///
+/// * `1af4:1044` – virtio-rng without the legacy interface (`disable-legacy=on`): the first driver
+///   moved out (`system/services/ultar-zufallsquelle`). The transitional `1af4:1005` stays with
+///   the kernel driver `virtio_rng`, which the IOMMU checks use as their test device.
+pub const USER_MODE: &[(u16, u16)] = &[(0x1af4, 0x1044)];
+/// What `Bound::driver` names for such a device (`/sys/kernel/ultar/devices`, `lspci -k`).
+pub const USER_MODE_NAME: &str = "benutzermodus";
+
+/// Whether the driver of `d` runs as a process.
+pub fn user_mode(d: &crate::pci::PciDev) -> bool {
+    USER_MODE.contains(&(d.vendor, d.device))
+}
+
 pub static ALL: &[&dyn Driver] = &[
     &virtio_blk::DRV,
     &virtio_net::DRV,

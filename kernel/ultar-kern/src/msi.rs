@@ -19,7 +19,7 @@ use spin::Mutex;
 /// Syscall-Vektor 0x80 und den spurious-Vektor und fasst 96 Vektoren.
 const POOL_FIRST: u8 = 0x90;
 const POOL_LAST: u8 = 0xef;
-const POOL_LEN: usize = (POOL_LAST - POOL_FIRST + 1) as usize;
+pub const POOL_LEN: usize = (POOL_LAST - POOL_FIRST + 1) as usize;
 
 /// Lokale-APIC-Nachrichtenadresse (Intel SDM Bd. 3 §11.11.1): physisches Ziel in Bit 19:12.
 const MSI_ADDRESS_BASE: u32 = 0xfee0_0000;
@@ -57,6 +57,11 @@ pub fn free(vector: u8) {
         HANDLERS.lock()[(vector - POOL_FIRST) as usize] = None;
         crate::iommu::ir::release(vector);
     }
+}
+
+/// Index of a pool vector in tables of [`POOL_LEN`] entries.
+pub fn pool_index(vector: u8) -> Option<usize> {
+    in_pool(vector).then(|| (vector - POOL_FIRST) as usize)
 }
 
 /// Ob ein Vektor im vergebbaren Bereich liegt (für die Fallunterscheidung im Trap).

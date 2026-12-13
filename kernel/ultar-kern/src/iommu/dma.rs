@@ -77,6 +77,12 @@ fn managed() -> bool {
     matches!(state(), State::Partial | State::Complete) && ROOT.load(Ordering::Relaxed) != 0
 }
 
+/// Whether DMA of `dev` goes through a domain of its own: VT-d tables in force and the unit that
+/// translates the device switched on. A driver process gets a device only then (`svcdev/pci.rs`).
+pub fn isolates(dev: DmaDev) -> bool {
+    managed() && super::dma_blocked(dev.bus, dev.dev, dev.func).is_none()
+}
+
 fn mem() -> super::tables::Phys {
     super::tables::Phys { flush: FLUSH.load(Ordering::Relaxed) }
 }

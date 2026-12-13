@@ -37,6 +37,8 @@ enum Source {
     Gpu(Arc<crate::svcdev::dri::DriFd>),
     /// The NPU node: `off` names one of the opener's buffers (svcdev/accel.rs).
     Npu(Arc<crate::svcdev::accel::AccelFd>),
+    /// A device handle `/dev/ultar/pci` (svcdev/pci.rs): `off` names a BAR or a DMA buffer.
+    Pci(Arc<crate::svcdev::pci::PciFd>),
 }
 
 /// `mmap` of a memory object or the framebuffer; `None`: the descriptor is neither (or not open).
@@ -46,6 +48,7 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
         Some((FdKind::Fb(f), mode)) => Some(Source::Fb(mode != 0, f.1)),
         Some((FdKind::Dri(d), _)) => Some(Source::Gpu(d.clone())),
         Some((FdKind::Accel(d), _)) => Some(Source::Npu(d.clone())),
+        Some((FdKind::Pci(d), _)) => Some(Source::Pci(d.clone())),
         _ => None,
     })
     .flatten()?;
@@ -71,6 +74,11 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
         Source::Npu(d) => match crate::svcdev::accel::mmap_object(&d, off, len) {
             Some(m) if shared => Backing::of(m, write, 0),
             _ => return Some(-EINVAL),
+        },
+        Source::Pci(_) if !shared || prot & PROT_EXEC != 0 => return Some(-EINVAL),
+        Source::Pci(d) => match crate::svcdev::pci::mmap_region(&d, off, len) {
+            Ok(m) => Backing::Pci(Arc::new(m)),
+            Err(e) => return Some(e),
         },
         Source::Fb(..) if !shared => return Some(-ENODEV),
         Source::Fb(false, _) if write => return Some(-EACCES),

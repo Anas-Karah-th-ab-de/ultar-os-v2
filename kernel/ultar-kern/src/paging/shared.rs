@@ -11,7 +11,9 @@ impl AddrSpace {
         let end = va + frames.len() as u64 * 4096;
         // write-combining objects: past the caches (PAT entry 1, see `arch::pat_setzen`)
         let wc = matches!(&what, crate::memfd::Backing::Obj(o, ..) if o.write_combining());
-        let cache = if wc { super::PWT } else { 0 };
+        // device registers: uncached (PCD | PWT, PAT entry 3)
+        let uc = matches!(&what, crate::memfd::Backing::Pci(m) if m.uncached());
+        let cache = if uc { super::PCD | super::PWT } else if wc { super::PWT } else { 0 };
         {
             let mut l = self.shared.lock();
             if !crate::mem::try_reserve(&mut l, 1) {

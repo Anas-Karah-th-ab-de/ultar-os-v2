@@ -89,6 +89,8 @@ pub enum FdKind {
     Pcm(Arc<crate::svcdev::pcm::PcmFd>),
     /// Camera pictures `/dev/ultar/kamera` (svcdev/kamera.rs)
     Kamera(Arc<crate::svcdev::kamera::KameraFd>),
+    /// Device handle `/dev/ultar/pci` of a driver process (svcdev/pci.rs)
+    Pci(Arc<crate::svcdev::pci::PciFd>),
 }
 
 pub enum UnixState {
@@ -167,6 +169,7 @@ impl Fd {
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
             FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), *pos),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
+            FdKind::Pci(h) => FdKind::Pci(h.clone()),
             FdKind::Uinput(u) => FdKind::Uinput(u.clone()),
             FdKind::Dri(d) => FdKind::Dri(d.clone()),
             FdKind::Accel(d) => FdKind::Accel(d.clone()),

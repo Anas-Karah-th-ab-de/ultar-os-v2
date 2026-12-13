@@ -32,7 +32,7 @@ mod fault;
 pub mod ir;
 mod qi;
 mod tables;
-pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, text, DmaDev};
+pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, isolates, text, DmaDev};
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 
