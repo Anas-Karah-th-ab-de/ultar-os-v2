@@ -10069,6 +10069,7 @@ dependencies = [
  "rustls-graviola",
  "rustls-rustcrypto",
  "tokio",
+ "tor-netdoc",
  "tor-rtcompat",
  "tracing",
  "ureq 3.5.2",

@@ -15,6 +15,8 @@ path = "src/lib.rs"
 # bundled and linked statically.
 arti-client = { version = "0.49", default-features = false, features = ["tokio", "rustls", "static-sqlite"] }
 tor-rtcompat = { version = "0.49", default-features = false, features = ["tokio", "rustls"] }
+# the address patterns of `path_rules.reachable_addrs` (ports 80/443 only on a filtered network)
+tor-netdoc = { version = "0.49", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
 getrandom = "0.4"
 # Arti says why a link to a relay failed only through `tracing` (why.rs, device report HW-8 T1)

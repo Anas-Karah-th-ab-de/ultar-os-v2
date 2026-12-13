@@ -117,12 +117,20 @@ impl Tor {
         let config = builder
             .build()
             .map_err(|e| std::io::Error::other(e.to_string()))?;
+        // the same with links to relays on ports 80 and 443 only: taken when the network lets
+        // nothing else out (see `FILTERED_AFTER`)
+        builder.path_rules().set_reachable_addrs(web_ports());
+        let only_web = builder
+            .build()
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         let secret = (user.clone(), password.clone());
         let listeners = [listener, http_listener];
         let (unix, unix_rx) = tokio::sync::mpsc::unbounded_channel();
         std::thread::Builder::new()
             .name("ultar-tor".into())
-            .spawn(move || runtime.block_on(run(listeners, config, tx, secret, unix_rx)))?;
+            .spawn(move || {
+                runtime.block_on(run(listeners, [config, only_web], tx, secret, unix_rx))
+            })?;
         Ok(Tor {
             port,
             http_port,
@@ -172,7 +180,7 @@ impl Tor {
 /// ends.
 async fn run(
     listeners: [std::net::TcpListener; 2],
-    config: arti_client::config::TorClientConfig,
+    config: [arti_client::config::TorClientConfig; 2],
     tx: watch::Sender<State>,
     secret: (String, String),
     mut unix_requests: tokio::sync::mpsc::UnboundedReceiver<std::os::unix::net::UnixListener>,
@@ -224,6 +232,23 @@ async fn run(
     serve(socks_listener, port, Front::Socks).await;
 }
 
+/// How long Arti may call the network filtered before only relays on web ports are used.
+const FILTERED_AFTER: Duration = Duration::from_secs(40);
+
+/// Whether Arti's bootstrap status says that links to relays do not get through.
+fn looks_filtered(status: &str) -> bool {
+    let s = status.to_ascii_lowercase();
+    s.contains("filtered") || s.contains("blocked")
+}
+
+/// `*:80` and `*:443`: the relays a network that lets only web traffic out can reach.
+fn web_ports() -> Vec<tor_netdoc::types::policy::AddrPortPattern> {
+    ["*:80", "*:443"]
+        .iter()
+        .filter_map(|p| p.parse().ok())
+        .collect()
+}
+
 /// How often the bootstrap is looked at while it runs.
 const PROGRESS_EVERY: Duration = Duration::from_secs(2);
 /// After this long without a change the last state is said again.
@@ -234,11 +259,13 @@ type Client = Arc<TorClient<tor_rtcompat::PreferredRuntime>>;
 /// Builds the client and bootstraps it. While that runs, standard error says where it stands:
 /// a bootstrap that neither ended nor failed left no line at all (device report HW-5f70e717 T1:
 /// 60 s after the start the app's log had no word of Tor, and nothing told why).
-async fn bootstrap(config: arti_client::config::TorClientConfig) -> arti_client::Result<Client> {
+async fn bootstrap(
+    [config, only_web]: [arti_client::config::TorClientConfig; 2],
+) -> arti_client::Result<Client> {
     let client = TorClient::builder()
         .config(config)
         .create_unbootstrapped()?;
-    let progress = tokio::spawn(report_progress(client.clone()));
+    let progress = tokio::spawn(report_progress(client.clone(), only_web));
     let outcome = client.bootstrap().await;
     progress.abort();
     outcome.map(|()| client)
@@ -247,12 +274,35 @@ async fn bootstrap(config: arti_client::config::TorClientConfig) -> arti_client:
 /// One line whenever the state of the bootstrap changes, and one every [`PROGRESS_REPEAT`] while
 /// it does not (Arti's own words: the share done, what it waits for, why it is stuck). No
 /// address and no name of a site is in them.
-async fn report_progress(client: Client) {
+async fn report_progress(client: Client, only_web: arti_client::config::TorClientConfig) {
     let start = std::time::Instant::now();
     let mut said = (String::new(), start);
+    let mut filtered_since: Option<std::time::Instant> = None;
+    let mut restricted = false;
     loop {
         tokio::time::sleep(PROGRESS_EVERY).await;
         let state = client.bootstrap_status().to_string();
+        // a network that lets only web ports out (HW-9/HW-10 T1: the Beelink's cable network let
+        // port 443 through, not 80, not 9001, not ICMP; Arti stayed at "filtered"): relays on
+        // ports 80 and 443 only, once
+        if looks_filtered(&state) {
+            let since = *filtered_since.get_or_insert_with(std::time::Instant::now);
+            if !restricted && since.elapsed() >= FILTERED_AFTER {
+                restricted = true;
+                let r =
+                    client.reconfigure(&only_web, arti_client::config::Reconfigure::WarnOnFailures);
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ultar-tor: the network seems filtered - relays on ports 80 and 443 only ({})",
+                    match r {
+                        Ok(()) => "set".to_string(),
+                        Err(e) => e.to_string(),
+                    }
+                );
+            }
+        } else {
+            filtered_since = None;
+        }
         if state != said.0 || said.1.elapsed() >= PROGRESS_REPEAT {
             let waited = start.elapsed().as_secs();
             let _ = writeln!(
@@ -403,5 +453,21 @@ mod tests {
         let (a, b) = (secret().unwrap_or_default(), secret().unwrap_or_default());
         assert_eq!(a.len(), 32);
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn filtered_network_and_web_ports() {
+        assert!(looks_filtered(
+            "Stuck at 8%: Our internet connection seems filtered (our internet connection seems to be filtered)"
+        ));
+        assert!(!looks_filtered(
+            "8%: handshaking with Tor relays; directory is fetching a consensus"
+        ));
+        let p = web_ports();
+        assert_eq!(p.len(), 2);
+        assert_eq!(
+            p.iter().map(|x| x.to_string()).collect::<Vec<_>>(),
+            ["*:80", "*:443"]
+        );
     }
 }

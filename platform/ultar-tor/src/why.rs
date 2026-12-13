@@ -16,6 +16,22 @@ use tracing::{Event, Level, Metadata, Subscriber};
 
 /// Most lines one process writes (a stuck bootstrap retries for ever).
 const MAX_LINES: u32 = 200;
+/// With `ULTAR_TOR_WHY=trace` (a diagnosis run): every step of the link parts and up to
+/// [`MAX_LINES_TRACE`] lines – where a link to a relay stands when it runs out of time.
+const MAX_LINES_TRACE: u32 = 5000;
+
+fn trace() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ULTAR_TOR_WHY").is_ok_and(|v| v == "trace"))
+}
+
+fn max_lines() -> u32 {
+    if trace() {
+        MAX_LINES_TRACE
+    } else {
+        MAX_LINES
+    }
+}
 
 /// Install once per process; an app that set its own subscriber keeps it.
 pub fn install() {
@@ -43,8 +59,8 @@ fn wanted(m: &Metadata<'_>) -> bool {
         "tor_rtcompat",
         "tor_dirmgr::bootstrap",
     ];
-    *m.level() <= Level::WARN
-        || *m.level() <= Level::DEBUG && links.iter().any(|l| t.starts_with(l))
+    let detail = if trace() { Level::TRACE } else { Level::DEBUG };
+    *m.level() <= Level::WARN || *m.level() <= detail && links.iter().any(|l| t.starts_with(l))
 }
 
 /// Messages that only announce an attempt or say the same as the line before.
@@ -96,7 +112,7 @@ impl Visit for Text {
 
 impl Subscriber for Why {
     fn enabled(&self, m: &Metadata<'_>) -> bool {
-        !m.is_span() && wanted(m) && self.lines.load(Ordering::Relaxed) < MAX_LINES
+        !m.is_span() && wanted(m) && self.lines.load(Ordering::Relaxed) < max_lines()
     }
 
     fn new_span(&self, _: &Attributes<'_>) -> Id {
@@ -112,8 +128,8 @@ impl Subscriber for Why {
         let mut text = Text(String::new());
         e.record(&mut text);
         // each attempt says that it starts: only what came of it is worth a line
-        if NOISE.iter().any(|n| text.0.contains(n))
-            || self.lines.fetch_add(1, Ordering::Relaxed) >= MAX_LINES
+        if !trace() && NOISE.iter().any(|n| text.0.contains(n))
+            || self.lines.fetch_add(1, Ordering::Relaxed) >= max_lines()
         {
             return;
         }
