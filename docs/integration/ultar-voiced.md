@@ -14,6 +14,12 @@ Crate `system/services/ultar-voiced`: `pipeline.rs` (Zustandsmaschine), `service
 (Bus-Seite), `vad.rs`, `mfcc.rs`, `features.rs`, `detect.rs` (Weckwort), `speech.rs`, `whisper.rs`, `http.rs`,
 `npu_whisper.rs`, `npu_tokens.rs`, `logmel.rs` (Whisper auf der NPU), `espeak.rs`, `engine.rs`, `models.rs`, `state.rs`.
 Dienstdatei `rootfs/etc/ultar/services/voiced.toml`: Nutzer 842, Kernrecht `compute` (nur der Knoten der NPU), läuft dauernd (`restart = "always"`), Speichergrenze 3 GB.
+**NPU-Bau:** der Dienst im Abbild ist statisch und kann den Level-Zero-Lader nicht nachladen (`ultar-hal-npu`
+lehnt im statischen Bau ab, statt abzustürzen). `scripts/build-npu-dienste.sh` baut ihn ein zweites Mal gegen das
+Paket `grafik-laufzeit` (dessen Lader und C-Bibliothek, `libgcc_s` daneben); `tools/vm/make-vmware.sh` legt das mit
+`NPU_DIR=<ordner>` nach `/usr/lib/ultar/npu`. Sind dieser Bau und die Pakete `grafik-laufzeit` und `npu-laufzeit` da,
+übergibt der statische Dienst beim Start an ihn (`ultar_hal_npu::handover`, gleiche Argumente; `ULTAR_NPU_BAU=0`
+schaltet ab), sonst schreibt er wie bisher mit `whisper-server` ab.
 
 ### Ablauf einer Anfrage
 
@@ -215,6 +221,10 @@ Folgerungen:
   Zusatzprogramm des Selbsttests): „Schalte das WLAN aus!“ / „Turn the Wi-Fi off.“, `small` 0,48–0,50 s je Anfrage
   (erste mit Laden 3,9 s). Der Dienst im Abbild ist statisch gebaut und kann den Treiber nicht laden; er braucht
   einen Bau gegen `grafik-laufzeit` wie `ultar-llm` (offen, OFFEN-PLAN 4.5c).
+- Übergabe an den NPU-Bau (server1 .17, 14.12.2026): statischer `ultar-voiced` (`crt-static`), NPU-Bau aus
+  `scripts/build-npu-dienste.sh` unter `/usr/lib/ultar/npu`, beide Pakete in `/pkg`: `strace -e execve` zeigt den
+  Wechsel auf `/usr/lib/ultar/npu/ultar-voiced` mit denselben Argumenten; mit `ULTAR_NPU_BAU=0` kein Wechsel. Der
+  NPU-Bau braucht nur `libc`, `libm` (Paket) und `libgcc_s` (daneben). Einheit: `handover`-Test in `ultar-hal-npu`.
 - Whisper auf der NPU am Beelink (server3 .68, Ubuntu, 13.12.2026): `cargo run --release -p ultar-voiced --example
   npu_transcribe -- <netze> <aufnahme.wav> <sprache> [modell]` mit dem Paket `npu-laufzeit` in `/pkg`: `small`
   0,32–0,36 s je Anfrage (erste mit Laden 1,0–1,2 s), `base` 0,12 s; „Turn the Wi-Fi off.“, „What time is it?“,
@@ -263,4 +273,5 @@ Alle Tests laufen ohne Mikrofon; am 05.12.2026 nicht neu ausgeführt.
 - siehe OFFEN-PLAN 3.6 – Dauerläufer auf Start bei Bedarf umstellen.
 - siehe OFFEN-PLAN 5.6 – Sprachsteuerung.
 - siehe OFFEN-PLAN 5.14 – Modellpakete der Ersteinrichtung (whisper-Modelle).
-- siehe OFFEN-PLAN 4.5c – Whisper auf der NPU am Gerät (Paket `npu-laufzeit`, Netze im Modellpaket).
+- siehe OFFEN-PLAN 4.5c – Whisper auf der NPU am Gerät: der ganze Dienst mit Übergabe im Labor (bisher das
+  Beispiel `npu_transcribe` unter dem Ultar-Kern), Auslieferung von `npu-laufzeit` und des Modellpakets.

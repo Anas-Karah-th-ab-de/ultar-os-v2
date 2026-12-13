@@ -51,8 +51,9 @@ PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus dem Projekt „GreatV/oar-ocr“
 (Level Zero, kein OpenVINO am Gerät; `src/npu.rs`). Fehlen NPU, Laufzeit oder ein Blob, rechnet `tract` wie bisher;
 `ULTAR_OCR_NPU=0` schaltet ab. Ins Abbild kommen die Blobs mit `OCR_NPU=<ordner>` von `tools/vm/make-vmware.sh`
 (nach `/usr/lib/ultar/ocr/npu`; sie entstehen dort, wo ein NPU-Compiler ist, und liegen nicht in Git); `ocrd.toml` hat
-dafür das Recht `compute` (nur der Knoten der NPU). Fachdokument der NPU:
-`intel-npu.md`, N4b.
+dafür das Recht `compute` (nur der Knoten der NPU). Der statische Dienst des Abbilds übergibt an seinen NPU-Bau
+(`scripts/build-npu-dienste.sh`, `/usr/lib/ultar/npu/ultar-ocrd`, wie bei `ultar-voiced`), wenn die Pakete
+`grafik-laufzeit` und `npu-laufzeit` da sind. Fachdokument der NPU: `intel-npu.md`, N4b.
 
 ## Verhalten und Grenzen
 

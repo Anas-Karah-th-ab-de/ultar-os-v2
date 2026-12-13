@@ -32,14 +32,7 @@ const PORT: u16 = 38_080;
 const THREADS: u32 = 4;
 
 fn main() -> ExitCode {
-    // mit den Paketen der NPU rechnet der NPU-Bau (ultar_hal_npu::handover)
-    #[cfg(unix)]
-    if let Some(why) = ultar_hal_npu::handover::hand_over(
-        "ultar-voiced",
-        &std::env::args().skip(1).collect::<Vec<_>>(),
-    ) {
-        eprintln!("ultar-voiced: {why} - Spracherkennung ohne NPU");
-    }
+    npu_build();
     let options = [
         "state",
         "models",
@@ -94,4 +87,16 @@ fn main() -> ExitCode {
             models,
         ))
     })
+}
+
+/// Mit den Paketen der NPU rechnet der NPU-Bau dieses Dienstes (`ultar_hal_npu::handover`); kehrt nur zurueck,
+/// wenn nicht uebergeben wurde.
+fn npu_build() {
+    #[cfg(unix)]
+    if let Some(why) = ultar_hal_npu::handover::hand_over(
+        "ultar-voiced",
+        &std::env::args().skip(1).collect::<Vec<_>>(),
+    ) {
+        eprintln!("ultar-voiced: {why} - Spracherkennung ohne NPU");
+    }
 }

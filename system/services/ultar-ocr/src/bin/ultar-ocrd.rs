@@ -12,7 +12,18 @@ use ultar_ocr::OcrService;
 use ultar_svckit::msg::Msg;
 
 fn main() -> ExitCode {
-    // mit den Paketen der NPU rechnet der NPU-Bau (ultar_hal_npu::handover)
+    npu_build();
+    ultar_svckit::main("ultar-ocrd", &["models"], None, |args, _| {
+        let dir = args
+            .required_path("models")
+            .map_err(|_| Msg::BadArguments)?;
+        Ok(OcrService::new(dir))
+    })
+}
+
+/// Mit den Paketen der NPU rechnet der NPU-Bau dieses Dienstes (`ultar_hal_npu::handover`); kehrt nur zurueck,
+/// wenn nicht uebergeben wurde.
+fn npu_build() {
     #[cfg(unix)]
     if let Some(why) = ultar_hal_npu::handover::hand_over(
         "ultar-ocrd",
@@ -20,10 +31,4 @@ fn main() -> ExitCode {
     ) {
         eprintln!("ultar-ocrd: {why} - Texterkennung ohne NPU");
     }
-    ultar_svckit::main("ultar-ocrd", &["models"], None, |args, _| {
-        let dir = args
-            .required_path("models")
-            .map_err(|_| Msg::BadArguments)?;
-        Ok(OcrService::new(dir))
-    })
 }
