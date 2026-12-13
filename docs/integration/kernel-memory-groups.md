@@ -437,8 +437,11 @@ in that round counts as a leak (line `(zweiter Lauf: frei vorher N KiB, jetzt M 
 Device report HW-8 (`main` 1d3a528d, 2026-12-12): the flood now ends at 8191 processes, and the kernel still held
 130 KiB more – the room of 16384 entries: `trim_table` had never shrunk the table. Its calls come with the last reaps
 of the flood, when the schedulers of the other 15 cores hold `PROCS` (each walks thousands of entries under it), so
-`try_lock` failed, and nothing called it again. Now a call that finds the lock busy or gets no memory leaves a note
-(`TRIM_PENDING`), and a core going idle (`proc::idle`, no lock held) does the trim. `/proc/ultar/gruppen`
+`try_lock` failed, and nothing called it again. Since 2026-12-13 the sure call is `reap_orphans`: core 0 runs it on
+every pass of its scheduler loop and every 20 ms while only background services run, and it trims with the size it
+read under its own lock (`trim_to`); the calls after a `wait` still only try the lock. (HW-8 had the retry in
+`proc::idle` – a core between its look and its `hlt`, `proc/nap.rs` – and from then on `WECKZIEL` under KVM in the CI
+lost a woken thread for 46 s.) `/proc/ultar/gruppen`
 `prozesstabelle (…)` names the room as its last number; `grenztest` prints that line and `heap …` when the
 accounting check fails. The pid namespace of a cell (`isolation/pid.rs`) keeps its number table (16 bytes per
 process, charged to the kernel) as long as the namespace lives: it gives the room back as well. Device report HW-9
