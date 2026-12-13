@@ -9571,6 +9571,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-modelpack"
+version = "0.9.5"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "serde",
+ "sha2 0.10.9",
+ "tempfile",
+ "toml 0.8.23",
+ "ultar-catalog",
+]
+
+[[package]]
 name = "ultar-modem"
 version = "0.9.5"
 dependencies = [

@@ -5,6 +5,9 @@ exec = "/usr/bin/ultar-voiced"
 args = [
     "--bus", "/run/ultar/bus/voiced.sock",
     "--state", "/data/ultar/voice",
+    # whisper models of the model packs (ultar-modelpack, docs/architecture/adr-modellpakete.md):
+    # world-readable files below /data/ultar/models/voice, written only by the pack installer
+    "--models", "/data/ultar/models/voice",
     "--log-socket", "/run/ultar/log/voiced.sock",
 ]
 # Its own user (842) without kernel rights. Its files: the settings, the person's trained
