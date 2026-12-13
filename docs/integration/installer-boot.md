@@ -160,6 +160,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      - What another system sees: an ext4 nobody can read (LUKS2 AES-XTS); a foreign boot medium or OS
        changes PCR 4 (or 7), so the TPM refuses the index without asking the PIN; the PIN alone opens
        nothing without that TPM; the disk taken out needs the 48-digit recovery key.
+     - Reading on purpose from another system: the partition is plain LUKS2, so whoever has the recovery
+       key (digits without dashes) or the passphrase opens it with `cryptsetup open` on Linux; the PIN
+       opens nothing outside this machine (installer test
+       `another_system_opens_the_data_with_the_recovery_key`). The graphical installer offers no
+       unencrypted installation: sharing is the owner's act with the key, not a property of the disk.
      - Limits: the policy session is unsalted (PIN and key cross the TPM bus in plain text: a bus probe
        on the board can read them); the enrolment record lies in plain text on ULTAR-BOOTCTL between
        installation (or re-seal) and the next start, flash may keep copies of it; any firmware update,
