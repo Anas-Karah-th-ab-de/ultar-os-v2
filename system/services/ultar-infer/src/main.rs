@@ -9,6 +9,7 @@
 //!   tensors <modell.gguf>       Tensorliste (Name, Format, Form)
 //!   vkinfo                      Vulkan-Geraet und Faehigkeiten
 //!   bw [modell.gguf]            R0: Bandbreitentest Grafik/Prozessor (mit Modell: Lesen der importierten Gewichte)
+//!   peak                        Spitzenleistung der Grafik je Einheit (FP32/FP16/dp4a/Wandlung/Cache/geteilter Speicher)
 //!   kbench <modell.gguf> [N..]  Mikro-Bench aller Grafik-Kerne (N = Spaltenzahlen, Standard 1 4 16)
 //!   kcheck <modell.gguf>        Grafik-Kerne gegen die CPU-Referenz pruefen
 //!   tokbench <modell.gguf> [N] [Token]  Geruest-Token (alle Gewichtszugriffe eines Decode-Schritts, ein Befehlspuffer)
@@ -38,6 +39,7 @@ fn main() {
         Some("tensors") => tensors(Path::new(&args[2])),
         Some("vkinfo") => vkinfo(),
         Some("bw") => bw(args.get(2).map(Path::new)),
+        Some("peak") => peak(),
         Some("kbench") => kbench(Path::new(&args[2]), &args[3..]),
         Some("kcheck") => kcheck(Path::new(&args[2])),
         Some("tokbench") => tokbench(Path::new(&args[2]), &args[3..]),
@@ -278,6 +280,12 @@ fn load(p: &Path) -> Result<(vk::Ctx, Gguf, vk::Weights), Box<dyn std::error::Er
         t0.elapsed().as_secs_f64()
     );
     Ok((ctx, g, w))
+}
+
+fn peak() -> Res {
+    let ctx = vk::open()?;
+    vk::bench::peak(&ctx)?;
+    Ok(())
 }
 
 fn bw(p: Option<&Path>) -> Res {

@@ -254,3 +254,73 @@ pub fn layer_tensors(g: &Gguf, w: &Weights, suffix: &str) -> Vec<WRef> {
         .filter_map(|i| w.get(g, &format!("blk.{i}.{suffix}")))
         .collect()
 }
+
+/// Spitzenleistung der Grafik je Einheit (`ultar-infer peak`): FP32/FP16/int8 (dp4a), Nibble-Wandlung wie die
+/// MoE-Kerne, Lesen aus dem Cache (16 KB … 16 MB) und aus dem geteilten Speicher. Jede Zeile: bestes aus
+/// mehreren Rastern, Zeit aus Grafik-Zeitstempeln.
+pub fn peak(ctx: &Ctx) -> VkResult<()> {
+    let k = Kernels::new(ctx)?;
+    let flag = ctx.buffer(16, MemKind::Readback)?;
+    let buf = ctx.buffer(16 << 20, MemKind::Device)?;
+    let threads = |g: u32, l: u32| g as f64 * l as f64;
+    let run = |mode: u32,
+               mask: u32,
+               iters: u32,
+               per_iter: f64,
+               unit: &str,
+               label: &str|
+     -> VkResult<()> {
+        let mut best = 0.0f64;
+        let mut cfg = String::new();
+        for (g, l) in [(512u32, 256u32), (2048, 256), (8192, 128), (4096, 64)] {
+            let us = time_us(ctx, 3, |rec, _| {
+                k.peak(rec, mode, buf.addr, mask, flag.addr, g, l, iters)
+            })?;
+            let v = threads(g, l) * iters as f64 * per_iter / us / 1e3;
+            if v > best {
+                best = v;
+                cfg = format!("{g}×{l}");
+            }
+        }
+        println!("{label:<44} {best:>9.1} {unit}  ({cfg})");
+        Ok(())
+    };
+    run(0, 0, 512, 64.0, "GFLOPS", "FP32 FMA")?;
+    run(1, 0, 512, 64.0, "GFLOPS", "FP16 FMA (f16vec4)")?;
+    run(
+        2,
+        0,
+        512,
+        64.0,
+        "GOPS",
+        "int8 dp4a (8 Ketten, 2 Op je Paar)",
+    )?;
+    run(
+        3,
+        0,
+        256,
+        32.0,
+        "G Werte/s",
+        "Nibble→f32 + dot (MoE-f32-x-Innenschleife)",
+    )?;
+    for kb in [16u32, 256, 4096, 16384] {
+        let mask = kb * 1024 / 16 - 1;
+        run(
+            4,
+            mask,
+            256,
+            64.0,
+            "GB/s",
+            &format!("Lesen aus Cache, Puffer {kb} KB"),
+        )?;
+    }
+    run(
+        5,
+        0,
+        256,
+        64.0,
+        "GB/s",
+        "Lesen aus geteiltem Speicher (16 KB)",
+    )?;
+    Ok(())
+}

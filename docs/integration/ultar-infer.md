@@ -957,7 +957,9 @@ Modell; zwei Läufe je Stand, Werte gleich bis auf ±1 %.
 
 - `mvf` mit Wandlung der Gewichte vor der Spaltenschleife: Prüfblock qkv 16,3 → 23,4 ms (Register).
 - `mvf` mit x aller Spalten im geteilten Speicher (32-Bit-Adressen, mehrere Zeilenblöcke je Gruppe): richtig,
-  aber qkv 16,3 → 58 ms (Bankkonflikte: benachbarte Lanes lesen x im Abstand von 256 Byte).
+  aber qkv 16,3 → 58 ms; mit Polster gegen Bankkonflikte (1 vec4 je 16) und 128–256 Threads je Gruppe 31–53 ms.
+  Ursache: 35 KB geteilter Speicher je Gruppe erlauben nur eine Gruppe je Xe-Kern – zu wenig Threads, um die
+  Speicherlatenz zu verdecken.
 - `mvf`-Einstellungen (`ULTAR_MVF_L` 4/16, `_NSG` 2/8, `_MAXC` 2): keine besser als der Standard. `ULTAR_MVF_R=2`
   liefert falsche Werte (Annahme 0/6 bei MTP) – nicht Standard, Ursache offen.
 - MoE-Zeilen je Subgruppe R=4/8 für gate+up, R=4/8 für down (Zahlen im Kommentar von `moef_rows_for`).
@@ -965,6 +967,30 @@ Modell; zwei Läufe je Stand, Werte gleich bis auf ±1 %.
 - Teilvokabular 32768 statt 65536: en/ar gleich, code 31,7 statt 35,9.
 - Modellvariante dense5 (dichte Teile Q5_K, nicht Standard): tg128 22,0, mit MTP en 23,0 / ar 23,2 – ohne Gewinn,
   weil die Q5_K-Matvecs mit f32-x keinen Einheiten-Kern wie `mvf` haben.
+
+**Hardware-Grenzen von server1 (gemessen 13.12., `ultar-infer peak`, `ultar-infer bw`, STREAM mit OpenMP):**
+
+| Teil | gemessen | Bemerkung |
+|---|---|---|
+| Arbeitsspeicher | 2 × 48 GB DDR5-5600 (theoretisch 89,6 GB/s) | Grafik liest 78,8–80,3 GB/s (89 %), Prozessor 16 Fäden 73–75 GB/s, 1 Faden 18–25 GB/s; ein gemeinsamer Speicherbus |
+| Grafik FP32 FMA | 3,38 TFLOPS | bei 1750 MHz (94 % von 128 EU × 16 FLOP × 1,75 GHz) |
+| Grafik FP16 FMA | 6,37 TFLOPS | |
+| Grafik int8 dp4a | 11,0 TOPS | |
+| Nibble → f32 + dot | 564 G Werte/s | Innenschleife der MoE-Kerne mit f32-x |
+| Grafik-Cache lesen | 882 GB/s (16 KB), 540–596 GB/s (256 KB–16 MB) | x-Ladezugriffe je Spalte laufen hier |
+| geteilter Speicher lesen | 2,5 TB/s | nur mit genug Gruppen je Xe-Kern nutzbar (siehe Versuche) |
+| Grafiktakt beim Erzeugen | 1750 MHz statt 2350 (RP0) | `throttle_reason_pl4=1` (Spitzenstrom-Grenze aus Firmware/BIOS); Paket 38 W bei PL1/PL2 54 W; Takt per sysfs nicht verstellbar (`Invalid argument`) |
+| NPU | `intel_vpu` geladen, `/dev/accel0` | ohne Laufzeit (kein OpenVINO/Level Zero); hängt am selben Speicherbus |
+
+**Grenze je Abschnitt (Decode-Schritt N=1, 46,0 ms; Bytefloor bei 80 GB/s):** qkv/gate/alpha/beta 11,8 ms gegen
+10,2 (87 %); ssm_out/attn_output 6,2 gegen 4,5 (72 %); q/k/v 2,9 gegen 2,5 (86 %); Router + geteilter Experte
+gate/up 3,5 gegen 2,2 (63 %); Experten gate+up (+ geteilter down) 6,7 gegen 5,3 (79 %); Experten down 4,5 gegen
+2,9 (64 %); Ausgabekopf 7,1 gegen 6,8 (95 %); Rest (DeltaNet-Zustand, Normen, Attention, Barrieren) ≈ 3,4 gegen
+≈ 2. Summe Bytefloor ≈ 36 ms (27,5 Token/s ohne Entwurf), erreicht 79 %. **Prüfblock N=4 (83 ms):** die dichten
+Q8_0-Matvecs lesen x (f32) je Spalte und Gewicht aus dem Cache – 4 Spalten × 0,8 G Gewichte × 4 Byte ≈ 12,8 GB je
+Runde allein für qkv, bei 540–880 GB/s Cache ≈ 15 ms: dort begrenzt der Cache, nicht der Speicher und nicht FP32.
+Die MoE-Kerne liegen bei N=4 bei 79–85 % des Bytefloors. Ein höherer Grafiktakt (ohne PL4-Grenze) hilft nur den
+rechen- bzw. cachebegrenzten Teilen (Schätzung, nicht messbar, weil der Takt nicht verstellbar ist).
 
 **Einordnung zum Ziel über 50 Token/s.** Ein Schritt liest 2,75 GB; bei 80 GB/s (R0) ist die Decke ohne Entwurf
 34 ms ≈ 29 Token/s, erreicht 46 ms. Jede weitere Prüfspalte kostet jetzt ≈ 12 ms (vorher ≈ 16), davon ≈ 7,6 ms

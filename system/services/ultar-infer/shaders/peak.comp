@@ -1,0 +1,80 @@
+#version 460
+// Spitzenleistung der Grafik je Einheit (`ultar-infer peak`, 5.1g Tempo 13.12.): MODE waehlt den Teil.
+//   0 FP32-FMA (8 unabhaengige vec4-Ketten)      1 FP16-FMA (8 f16vec4-Ketten)
+//   2 int8-Skalarprodukt dp4a (8 Ketten)          3 Nibble → f32 wandeln + dot (wie die MoE-Kerne mit f32-x)
+//   4 Lesen aus dem Cache (Puffer ≤ mask16+1 mal 16 Byte)   5 Lesen aus dem geteilten Speicher (16 KB)
+// Das Ergebnis wird nur bei einem unmoeglichen Wert geschrieben, damit nichts wegoptimiert wird.
+#include "common.glsl"
+#extension GL_EXT_spirv_intrinsics : require
+spirv_instruction(extensions = ["SPV_KHR_integer_dot_product"], capabilities = [6019, 6018], id = 4453)
+int sdotacc4x8(uint a, uint b, int c, spirv_literal int fmt);
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint MODE = 0;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t buf;       // Lesepuffer (MODE 4)
+    uint64_t out_flag;  // u32
+    uint iters;
+    uint mask16;        // Eintraege-1 (Zweierpotenz-1) fuer MODE 4
+} pc;
+
+shared vec4 sm[1024];
+
+void main() {
+    uint t = gl_LocalInvocationID.x, g = gl_GlobalInvocationID.x;
+    float r = 0.0;
+    if (MODE == 0u) {
+        vec4 a[8];
+        for (uint k = 0; k < 8u; k++) a[k] = vec4(float(g + k) * 1e-9);
+        vec4 b = vec4(0.9999), c = vec4(1e-7);
+        for (uint i = 0; i < pc.iters; i++)
+            for (uint k = 0; k < 8u; k++) a[k] = fma(a[k], b, c);
+        for (uint k = 0; k < 8u; k++) r += hsum(a[k]);
+    } else if (MODE == 1u) {
+        f16vec4 a[8];
+        for (uint k = 0; k < 8u; k++) a[k] = f16vec4(float16_t(float(k) * 1e-3));
+        f16vec4 b = f16vec4(float16_t(0.999)), c = f16vec4(float16_t(1e-4));
+        for (uint i = 0; i < pc.iters; i++)
+            for (uint k = 0; k < 8u; k++) a[k] = fma(a[k], b, c);
+        for (uint k = 0; k < 8u; k++) r += float(a[k].x + a[k].y + a[k].z + a[k].w);
+    } else if (MODE == 2u) {
+        int a[8];
+        for (uint k = 0; k < 8u; k++) a[k] = int(g + k);
+        uint x = 0x01020304u ^ g, w = 0x05060708u;
+        for (uint i = 0; i < pc.iters; i++)
+            for (uint k = 0; k < 8u; k++) a[k] = sdotacc4x8(x + k, w, a[k], 0);
+        for (uint k = 0; k < 8u; k++) r += float(a[k]);
+    } else if (MODE == 3u) {
+        vec4 x0 = vec4(1.0, 2.0, 3.0, 4.0) * float(g), x1 = x0 + 1.0;
+        float acc = 0.0;
+        uint q = g * 2654435761u;
+        for (uint i = 0; i < pc.iters; i++) {
+            // 8 Woerter à 4 Nibble-Werte wie unit_sum: maskieren, wandeln, dot
+            q = q * 1664525u + 1013904223u;
+            for (uint k = 0; k < 8u; k++) {
+                uint w = (q >> k) & 0x0F0F0F0Fu;
+                acc += dot(u8x4(w), (k & 1u) == 0u ? x0 : x1);
+            }
+        }
+        r = acc;
+    } else if (MODE == 4u) {
+        uvec4 acc = uvec4(0);
+        for (uint i = 0; i < pc.iters; i++) {
+            uint j = (g * 4u + i * 1024u) & pc.mask16;
+            RU4 p = RU4(pc.buf + uint64_t(j) * 16u);
+            acc ^= (p.v[0] ^ p.v[1]) ^ (p.v[2] ^ p.v[3]);
+        }
+        r = float(acc.x ^ acc.y ^ acc.z ^ acc.w);
+    } else {
+        sm[t & 1023u] = vec4(float(g));
+        barrier();
+        vec4 acc = vec4(0.0);
+        for (uint i = 0; i < pc.iters; i++) {
+            uint j = (t + i * 64u) & 1023u;
+            acc += sm[j] + sm[(j + 256u) & 1023u] + sm[(j + 512u) & 1023u] + sm[(j + 768u) & 1023u];
+        }
+        r = hsum(acc);
+    }
+    if (r == 1234.5678) WU(pc.out_flag).v[0] = 1u;
+}
+
