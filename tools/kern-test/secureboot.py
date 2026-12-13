@@ -40,10 +40,23 @@ def image(name, version, role="kernel", key=sb.DEV_KEY, src=None, sbsign=True):
     return dst
 
 
+# seconds without one visible character on the serial line after which a start counts as a silent firmware
+SILENT_S = 90
+# processors of the test machines: 2 unless SB_SMP says otherwise. ci.sh exports SMP=8 for KVM; with 8 the
+# OVMF Secure Boot build resets (MemoryTypeInformation) and, under KVM on .68, often stopped after its first
+# escape sequences for good (HW-9 C1: 5 silent starts in one run, one check red) - the loader is what is tested
+# here, not the firmware with many processors
+SB_SMP = os.environ.get("SB_SMP", "2")
+# and without KVM unless SB_KVM=1: ci.sh puts a wrapper in front of QEMU that adds KVM; on .68 the Secure Boot
+# firmware with SMM and the swtpm then stayed silent in 11 of the TPM starts of one run (with 2 processors too)
+# and the part outran ci.sh's 20 minutes; under pure emulation (as in GitHub's CI) it never did
+SB_ENV = dict(os.environ, ULTAR_KVM=os.environ.get("SB_KVM", "0"))
+
+
 def boot_once(img, vars_, until, code, secure, tpm, timeout):
     """One QEMU start of `img`: (serial log, True when QEMU ended by itself before `until` appeared)."""
     args = ["qemu-system-x86_64", "-machine", "q35,smm=on" if secure else "q35", "-m", "1024",
-            "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot",
+            "-smp", SB_SMP, "-cpu", "max", "-display", "none", "-no-reboot",
             "-serial", "stdio", "-nic", "none",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
             "-drive", f"file={img},if=none,id=d0,format=raw", "-device", "virtio-blk-pci,drive=d0"]
@@ -52,10 +65,19 @@ def boot_once(img, vars_, until, code, secure, tpm, timeout):
     if tpm:
         args += ["-chardev", f"socket,id=chrtpm,path={tpm}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
                  "-device", "tpm-tis,tpmdev=tpm0"]
-    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=SB_ENV)
     os.set_blocking(p.stdout.fileno(), False)
     log, end, pat, ended = b"", time.time() + timeout, re.compile(until.encode()), False
+    # OVMF prints its boot option within seconds; under KVM with 8 processors it once stayed silent for the
+    # whole time limit after a start on a changed TPM state (HW-9 C1, ci.sh on .68): treated like the
+    # firmware's own reset below - stopped, started again (a real machine is reset by its watchdog or user)
+    silent = time.time() + min(timeout, SILENT_S)
     while time.time() < end:
+        if time.time() > silent and not re.sub(rb"\x1b\[[0-9;?=]*[A-Za-z]", b"", log).strip():
+            print(f"note  {os.path.basename(os.path.dirname(img)) or img}: no output from the firmware for "
+                  f"{SILENT_S} s - stopped")
+            ended = True
+            break
         chunk = p.stdout.read(65536)
         if chunk:
             log += chunk
@@ -331,8 +353,8 @@ def tpm_boot(img, vars_, until, st, timeout=300):
     firmware itself (`firmware_reset`) the swtpm has ended with QEMU (--terminate) and is started again."""
     os.makedirs(st, exist_ok=True)
     sock = os.path.join(st, "sock")
-    busy_retries = 1
-    for _ in range(4):
+    busy_retries = 2
+    for _ in range(5):
         if os.path.exists(sock):
             os.unlink(sock)
         sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
@@ -354,9 +376,17 @@ def tpm_boot(img, vars_, until, st, timeout=300):
         # the TPM did not answer the loader's first reads (the loader then fails closed: with the UEFI
         # variable gone the floor is unreadable and no kernel starts – "floor-unreadable" in ci.sh on
         # .68). That is the host, not the loader: one more start on the same state, said in the log.
-        if busy_retries and TPM_UNUSABLE in text and "TPM-FAULT:" not in text:
+        # (also in the fault runs: none of their faults touches the anchor's reads, HW-9 C1)
+        if busy_retries and TPM_UNUSABLE in text:
             busy_retries -= 1
             print("note  TPM: the swtpm did not answer the loader (busy machine) - started once more")
+            continue
+        # the firmware found no TPM at all (OVMF asks the swtpm once while it starts; on a busy host
+        # it got no answer and installed no TCG2 protocol): the fault runs then hooked nothing and the
+        # loader started unmeasured - HW-9 C1, four fail-closed checks red in the whole ci.sh on .68
+        if busy_retries and NO_TCG2 in text:
+            busy_retries -= 1
+            print("note  TPM: the firmware saw no TPM (swtpm did not answer, busy machine) - started once more")
             continue
         break
     return text
@@ -364,6 +394,8 @@ def tpm_boot(img, vars_, until, st, timeout=300):
 
 # the loader's line when its first TPM reads fail (msg/anker.rs, Line::TpmError)
 TPM_UNUSABLE = "TPM anchor of the rollback floor not usable"
+# the line of the fault program (kernel/ultar-loader/src/fault.rs) when the firmware has no TCG2
+NO_TCG2 = "TPM-FAULT: no TCG2 protocol"
 
 
 def record(slot, root):
@@ -483,7 +515,8 @@ def tpm_fault(vars_sb, loader_sb):
         img = fault_disk(f"fa{n}", fault_sb, loader_sb, mode, ka, kb, tbl, rescue)
         log = tpm_boot(img, shutil.copy(vars_sb, os.path.join(W, f"fa{n}-vars.fd")), until,
                        os.path.join(W, f"tpm-fa{n}"), timeout=240)
-        return log, f"TPM-FAULT: {mode}" in log
+        # hooked only when the fault program changed the firmware's TPM (not "no TCG2 protocol")
+        return log, f"TPM-FAULT: {mode}" in log and "TPM-FAULT: not set" not in log
 
     # 1) the kernel's measurement fails: kernel-a not started, RESCUE.EFI (measured fine) starts
     log, hooked = run(1, "fail ultar:kernel-a", k7, sb.KERNEL, sb.table(), r7)
