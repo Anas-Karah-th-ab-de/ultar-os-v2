@@ -416,6 +416,13 @@ fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     if !admin && node_admin(path) {
         return set_node(path, &a, Attr { uid: new_uid, gid: new_gid, ..a }, &cred);
     }
+    // the id window of the caller bounds what FILE_ADMIN hands out as well: no entry goes to an id
+    // outside it (crate::cred::IdWindow, SECURITY-AUDIT V-06)
+    let w = with(|p| p.g.iso.ids).flatten();
+    let outside = new_uid != a.uid && !crate::cred::users_ok(w.as_ref(), &[new_uid]) || new_gid != a.gid && !crate::cred::groups_ok(w.as_ref(), &[new_gid]);
+    if admin && outside {
+        return -EPERM;
+    }
     let own_group_only = cred.euid() == a.uid && new_uid == a.uid && (new_gid == a.gid || cred.in_group(new_gid));
     if !admin && !own_group_only && !cell_owns(path) {
         return -EPERM;
