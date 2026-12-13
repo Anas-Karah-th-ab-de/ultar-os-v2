@@ -30,6 +30,7 @@ KVM-G1 und G2 – Belegstufe **Gerät (Ferntest/Labor)** bzw. **KVM/QEMU**. Logs
 | Durchsatz WLAN | 3,57 MB HTTP von zwei Verzeichnis-Autoritäten in 1,4–1,7 s; G2 (Linux) im selben WLAN 1,05–9,9 s |
 | GRENZTEST nach TR-1 | behoben: TR-1 (PR #134) hob die Rechte-Maske auf 0x3ffff (`DEVICE_HANDLE`), `grenztest.h` erwartete noch 0x1ffff (4 Fehler); KVM-stage1 und Gerät ALLES OK |
 | INTELTEST Rückblättern | behoben: eine Konsolenzeile eines anderen Kerns (`[dl3] mirror …`) zwischen den CRC-Messungen änderte das Bild der Firmware-Fläche; die Konsole bleibt während des Vergleichs vom Bildschirm (`console::bild_halten`), Gerät: CRC vorher = nachher |
+| SEAL-E2E in `ci.sh` | behoben: unter dem KVM-Shim von `ci.sh` fand die Firmware auf .68 oft kein TPM (2/2 `ci.sh`-Läufe rot, für sich mit Shim 1/2); `seal-e2e.py` startet QEMU ohne KVM wie `secureboot.py`, mit Shim danach 4/4 ALLES OK |
 | TELEFON (Anrufliste) | behoben: nach dem Auflegen meldete der Modem-Dienst den Anruf in einem schon gesendeten Zustand noch einmal; `ultar-calld` hielt ihn für einen neuen Anruf (kurzes Klingeln, zweiter Eintrag „verpasst“). Freigegebene Modem-Indizes werden ignoriert, bis der Modem sie nicht mehr meldet; TELEFON auf dem Ultar-Kern 60/60 (vorher 39/40) |
 | WECKZIEL-NETZ | behoben: freie lokale Ports trafen die Verbund-Ports 47800/47801, deren Verkehr der Kern bei ausgeschaltetem Verbund verwirft – ein UDP-Leser hörte nichts (1 Fehler in 40 Läufen unter KVM); danach 200/200 Läufe `WECKZIEL-NETZ: ALLES OK` (G1, KVM, SMP 8) |
 
