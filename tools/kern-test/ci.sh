@@ -109,10 +109,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # With a usable /dev/kvm every test VM runs with KVM (tools/kern-test/kvm-shim) and gets more processors;
-# without it (or ULTAR_KVM=0) it stays pure emulation with two. The tests run one after another.
+# without it (or ULTAR_KVM=0) it stays pure emulation with two. Never fewer than two: WECKZIEL (a writer that
+# computes while its reader must run on another core) and the SMP tests need a second core – a hosted runner
+# with 2 or 3 processors gave SMP=1 from 12.12.2026 on, and WECKZIEL hung for 46 s on every run. The tests run one after another.
 export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
 if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-  export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 ))}"
+  export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 < 2 ? 2 : $(nproc) / 2 ))}"
   echo "ci: KVM, SMP=$SMP"
 else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
