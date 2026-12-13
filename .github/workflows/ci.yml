@@ -626,8 +626,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.kernel != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
-    # with KVM about 35 minutes on the owner's runner; a hosted runner has 4 processors and builds cold
-    timeout-minutes: 120
+    # with KVM about 35 minutes on the owner's runner. A hosted runner has had 2 processors since 12.12.2026 and
+    # builds cold: 101 min on 13.12. (3d8324a0), and after TR-1/VS-1 (PCI-GRIFF, NETZ-TREIBER, sealing) the run
+    # reached PANIK-TEST, the last step, at the 120-minute limit
+    timeout-minutes: 170
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
