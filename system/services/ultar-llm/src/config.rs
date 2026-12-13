@@ -25,6 +25,11 @@ pub struct Config {
     pub batch: u32,
     /// Schichten auf der Grafikkarte (nur mit Feature gpu-*)
     pub gpu_layers: u32,
+    /// Rechenkern: "auto" (eigener Rechenweg `infer` für Qwen3.5/3.6-MoE auf der Grafik, sonst llama.cpp),
+    /// "llama" oder "infer"
+    pub engine: String,
+    /// höchste Zahl der MTP-Entwürfe je Runde beim Rechenkern `infer` (0 = ohne Entwurf, höchstens 7)
+    pub draft: u32,
     /// KV-Cache als Q8_0 (halber Speicher, minimal ungenauer)
     pub kv_q8: bool,
     /// Nur auf den schnellen Kernen rechnen
@@ -80,6 +85,8 @@ impl Config {
             } else {
                 0
             },
+            engine: "auto".into(),
+            draft: 4,
             kv_q8: mobile,
             big_cores_only: false,
             idle_unload_secs: if mobile { 300 } else { 1800 },

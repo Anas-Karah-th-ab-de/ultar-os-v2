@@ -149,6 +149,13 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal-vk"]
 
+# ultar-infer: the own inference path (Vulkan kernels, MTP speculation) as a compute engine inside the model
+# service ultar-llm (feature `infer`, part of the build for the graphics unit); a library, no own process.
+[[allow]]
+from = "system-services"
+to = "system-services"
+crates = ["system/services/ultar-infer"]
+
 # ultar-vpnd: the VPN (library) runs inside the network service's process –
 # busd and logd were at the kernel's 16 supplementary groups when it was split off (32 now).
 [[allow]]

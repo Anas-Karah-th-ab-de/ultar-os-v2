@@ -19,7 +19,9 @@ default = ["llama", "vision"]
 # Rechenkern llama.cpp (statisch inkl. libstdc++, ohne OpenMP – eigener ggml-Thread-Pool). Ohne: nur Test-Engine "mock:".
 llama = ["dep:llama-cpp-2", "dep:self_cell"]
 # Desktop mit Grafikkarte (nicht statisch: braucht die Treiberbibliotheken des Systems)
-gpu-vulkan = ["llama", "llama-cpp-2/vulkan"]
+gpu-vulkan = ["llama", "llama-cpp-2/vulkan", "infer"]
+# Eigener Rechenweg ultar-infer (Vulkan, MTP) für Qwen3.5/3.6-MoE; braucht wie gpu-vulkan die Laufzeit der Grafikeinheit
+infer = ["dep:ultar-infer", "dep:self_cell"]
 # Bilder verstehen (Bildschirm, Kamera, mitgebrachte Fotos): llama.cpp mtmd + mmproj-Datei neben dem Modell
 vision = ["llama", "llama-cpp-2/mtmd"]
 gpu-cuda = ["llama", "llama-cpp-2/cuda"]
@@ -35,4 +37,5 @@ sha2 = "0.10"
 base64 = "0.22"
 # Modell und Kontext in einem Wert, ohne unsafe (der Kontext leiht das Modell)
 self_cell = { version = "1", optional = true }
+ultar-infer = { path = "../ultar-infer", optional = true }
 llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common", "static-stdcxx"], optional = true }

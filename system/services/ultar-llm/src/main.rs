@@ -114,7 +114,7 @@ fn main() {
         "chat" => chat(&args),
         "bench" => bench(&args),
         "--version" | "version" => {
-            println!("ultar-llm {} ({})", env!("CARGO_PKG_VERSION"), if cfg!(feature = "llama") { "llama.cpp" } else { "ohne Rechenkern" });
+            println!("ultar-llm {} ({}{})", env!("CARGO_PKG_VERSION"), if cfg!(feature = "llama") { "llama.cpp" } else { "ohne Rechenkern" }, if cfg!(feature = "infer") { ", ultar-infer" } else { "" });
             Ok(())
         }
         "help" | "--help" | "-h" => {
@@ -267,14 +267,96 @@ fn chat(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(feature = "llama")]
+/// `bench [--tokens N] [--engine infer|llama] [--threads T]`: misst den Rechenkern, den der Dienst nehmen würde
 fn bench(args: &[String]) -> Result<(), String> {
-    use ultar_llm::engine::{GenParams, Msg};
     let (mut c, p) = load_cfg(args)?;
+    if let Some(e) = opt(args, "--engine") {
+        c.engine = e;
+    }
     let m = ultar_llm::config::pick_model(&c, p.mem_total).ok_or("kein Modell")?;
     let n: u32 = opt(args, "--tokens")
         .and_then(|t| t.parse().ok())
         .unwrap_or(64);
+    #[cfg(feature = "infer")]
+    if c.engine != "llama" && ultar_llm::infer::fits(&m.path) {
+        return bench_infer(&c, &m, n);
+    }
+    bench_llama(args, c, p, m, n)
+}
+
+/// Rechenkern `infer`: freier Text greedy (zweimal: der zweite Lauf nutzt den Anfang wieder) und eine
+/// JSON-Antwort wie beim Helfer; Token/s und Annahme der MTP-Entwürfe
+#[cfg(feature = "infer")]
+fn bench_infer(
+    c: &ultar_llm::config::Config,
+    m: &ultar_llm::config::ModelFile,
+    n: u32,
+) -> Result<(), String> {
+    use ultar_llm::engine::{GenParams, Msg, Session, JSON_GBNF};
+    let mut s = ultar_llm::infer::open_session(c, &m.id, &m.path)?;
+    let info = s.info();
+    println!(
+        "model {} ({} MB), {}, loaded in {:.1} s",
+        m.path,
+        m.bytes >> 20,
+        info.engine,
+        info.load_ms / 1000.0
+    );
+    let sys = Msg::text("system", "You are the helper on this computer. Answer with exactly one JSON object and nothing else: {\"say\":\"text\"}");
+    let ask = |q: &str| vec![sys.clone(), Msg::text("user", q)];
+    let json = || Some(JSON_GBNF.to_string());
+    let runs: [(&str, Vec<Msg>, Option<String>); 3] = [
+        (
+            "Text",
+            vec![Msg::text(
+                "user",
+                "Explain in three sentences how a battery works.",
+            )],
+            None,
+        ),
+        (
+            "JSON like the helper",
+            ask("What time is it in Tokyo when it is noon in Berlin?"),
+            json(),
+        ),
+        (
+            "JSON, same system prompt",
+            ask("Open the Wi-Fi settings."),
+            json(),
+        ),
+    ];
+    for (label, msgs, grammar) in runs {
+        let prompt = s.chat_prompt(&msgs, grammar.is_some())?;
+        let gp = GenParams {
+            max_tokens: n,
+            temperature: 0.0,
+            grammar,
+            ..Default::default()
+        };
+        let mut text = String::new();
+        let st = s.generate(&prompt, &gp, &mut |t| {
+            text.push_str(t);
+            true
+        })?;
+        let (r, d, a) = s.last_spec;
+        println!(
+            "{label}: prompt {:>7.1} tok/s ({} tokens, {} reused)  generate {:>6.2} tok/s ({} tokens, {})  MTP {a}/{d} drafts accepted in {r} rounds",
+            st.prompt_tps(), st.prompt_tokens, st.cached_tokens, st.gen_tps(), st.completion_tokens, st.finish
+        );
+        println!("  {:?}", text.chars().take(160).collect::<String>());
+    }
+    Ok(())
+}
+
+#[cfg(feature = "llama")]
+fn bench_llama(
+    args: &[String],
+    mut c: ultar_llm::config::Config,
+    p: ultar_llm::platform::Profile,
+    m: ultar_llm::config::ModelFile,
+    n: u32,
+) -> Result<(), String> {
+    use ultar_llm::engine::{GenParams, Msg};
     let mut cands: Vec<i32> = vec![
         p.big_cpus.len() as i32,
         2,
@@ -335,6 +417,12 @@ fn bench(args: &[String]) -> Result<(), String> {
 }
 
 #[cfg(not(feature = "llama"))]
-fn bench(_: &[String]) -> Result<(), String> {
-    Err("ohne Rechenkern gebaut".into())
+fn bench_llama(
+    _: &[String],
+    _: ultar_llm::config::Config,
+    _: ultar_llm::platform::Profile,
+    _: ultar_llm::config::ModelFile,
+    _: u32,
+) -> Result<(), String> {
+    Err("ohne Rechenkern llama.cpp gebaut".into())
 }
