@@ -237,6 +237,15 @@ impl Net {
         self.slots.iter().map(|s| &s.arg)
     }
 
+    /// Index des Ein- (`output == false`) oder Ausgangs (`true`) namens `name`, gezaehlt wie bei
+    /// [`Net::input`] bzw. [`Net::output`]
+    pub fn index(&self, output: bool, name: &str) -> Option<usize> {
+        self.slots
+            .iter()
+            .filter(|s| s.arg.output == output)
+            .position(|s| s.arg.name == name)
+    }
+
     fn slot(&self, output: bool, i: usize) -> NpuResult<&Slot> {
         self.slots
             .iter()

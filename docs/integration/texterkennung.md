@@ -49,7 +49,9 @@ PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus dem Projekt „GreatV/oar-ocr“
 **NPU-Weg (13.12.2026):** dieselben Modelle, am Bau-Rechner für die NPU übersetzt (`tools/npu/blobs.py`:
 `npu/find.blob`, `npu/read-{ar,la}-{160,320,640,1280}.blob`, `npu/manifest.txt`), laufen über `ultar-hal-npu`
 (Level Zero, kein OpenVINO am Gerät; `src/npu.rs`). Fehlen NPU, Laufzeit oder ein Blob, rechnet `tract` wie bisher;
-`ULTAR_OCR_NPU=0` schaltet ab. Die Blobs sind noch nicht im Abbild (OFFEN-PLAN 4.5c). Fachdokument der NPU:
+`ULTAR_OCR_NPU=0` schaltet ab. Ins Abbild kommen die Blobs mit `OCR_NPU=<ordner>` von `tools/vm/make-vmware.sh`
+(nach `/usr/lib/ultar/ocr/npu`; sie entstehen dort, wo ein NPU-Compiler ist, und liegen nicht in Git); `ocrd.toml` hat
+dafür das Recht `compute` (nur der Knoten der NPU). Fachdokument der NPU:
 `intel-npu.md`, N4b.
 
 ## Verhalten und Grenzen

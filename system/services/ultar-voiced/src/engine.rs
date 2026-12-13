@@ -51,6 +51,41 @@ pub trait Speaker: Send + Sync {
     fn synthesize(&self, text: &str, language: &str) -> Result<Play, EngineError>;
 }
 
+/// Two transcribers: the first (whisper on the NPU) when it has a model, else – or when it
+/// fails – the second (the `whisper-server` of the package).
+pub struct Fallback<A, B> {
+    pub first: A,
+    pub second: B,
+}
+
+impl<A: Transcriber, B: Transcriber> Transcriber for Fallback<A, B> {
+    fn installed(&self, model: &str) -> bool {
+        self.first.installed(model) || self.second.installed(model)
+    }
+
+    fn transcribe(
+        &self,
+        pcm16: &[i16],
+        rate: u32,
+        language: &str,
+        model: &str,
+    ) -> Result<String, EngineError> {
+        if self.first.installed(model) {
+            match self.first.transcribe(pcm16, rate, language, model) {
+                Ok(text) => return Ok(text),
+                Err(e) if !self.second.installed(model) => return Err(e),
+                Err(_) => {}
+            }
+        }
+        self.second.transcribe(pcm16, rate, language, model)
+    }
+
+    fn idle_check(&self) {
+        self.first.idle_check();
+        self.second.idle_check();
+    }
+}
+
 /// Stand-ins that say "not installed".
 #[derive(Default)]
 pub struct Silent;
@@ -97,6 +132,51 @@ mod tests {
             Silent.synthesize("x", "ar"),
             Err(EngineError::Missing("espeak-ng"))
         );
+    }
+
+    struct Fixed(bool, Result<String, EngineError>);
+
+    impl Transcriber for Fixed {
+        fn installed(&self, _model: &str) -> bool {
+            self.0
+        }
+        fn transcribe(&self, _: &[i16], _: u32, _: &str, _: &str) -> Result<String, EngineError> {
+            self.1.clone()
+        }
+    }
+
+    #[test]
+    fn the_npu_comes_first_and_the_server_takes_over() {
+        let ok = |t: &str| Ok(t.to_owned());
+        let failed = || Err(EngineError::Failed("npu".into()));
+        let t = |a: Fixed, b: Fixed| {
+            Fallback {
+                first: a,
+                second: b,
+            }
+            .transcribe(&[0; 16], 16_000, "ar", "")
+        };
+        assert_eq!(
+            t(Fixed(true, ok("npu")), Fixed(true, ok("server"))),
+            ok("npu")
+        );
+        assert_eq!(
+            t(Fixed(false, ok("npu")), Fixed(true, ok("server"))),
+            ok("server")
+        );
+        assert_eq!(
+            t(Fixed(true, failed()), Fixed(true, ok("server"))),
+            ok("server")
+        );
+        assert_eq!(
+            t(Fixed(true, failed()), Fixed(false, ok("server"))),
+            failed()
+        );
+        assert!(!Fallback {
+            first: Silent,
+            second: Silent
+        }
+        .installed(""));
     }
 
     #[test]

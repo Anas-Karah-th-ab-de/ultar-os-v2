@@ -87,6 +87,10 @@ pub enum Role {
     VisionProjector,
     /// A speech-to-text model of whisper (`ggml-<name>.bin`), read by `ultar-voiced`.
     Stt,
+    /// The same model translated for the NPU (`whisper-<name>-{enc,kv,dec}.blob`, its
+    /// `whisper-<name>.json` and `whisper-<name>-vocab.json`; `tools/npu/whisper.py`), read by
+    /// `ultar-voiced` before the GGML file when the device has an NPU.
+    SttNpu,
 }
 
 impl Role {
@@ -95,6 +99,7 @@ impl Role {
         match self {
             Role::Chat | Role::MtpSubset | Role::Vision | Role::VisionProjector => "llm",
             Role::Stt => "voice",
+            Role::SttNpu => "voice/npu",
         }
     }
 
@@ -111,12 +116,20 @@ impl Role {
                         .iter()
                         .any(|n| name == format!("ggml-{n}.bin"))
             }
+            Role::SttNpu => STT_NAMES.iter().any(|n| {
+                STT_NPU_FILES
+                    .iter()
+                    .any(|s| name == format!("whisper-{n}{s}"))
+            }),
         }
     }
 }
 
 /// The whisper models `ultar-voiced` knows (`ultar-voiced/src/models.rs`, `KNOWN`).
 pub const STT_NAMES: [&str; 4] = ["tiny", "base", "small", "medium"];
+
+/// The files of a whisper model for the NPU (`ultar-voiced/src/models.rs`, `NPU_FILES`).
+pub const STT_NPU_FILES: [&str; 5] = ["-enc.blob", "-kv.blob", "-dec.blob", ".json", "-vocab.json"];
 
 /// What a device needs for the pack.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Default)]
@@ -370,6 +383,12 @@ parts = [{}]
         assert!(!Role::Chat.accepts("mmproj-x.gguf"));
         assert!(Role::VisionProjector.accepts("mmproj-x.gguf"));
         assert_eq!(Role::Stt.folder(), "voice");
+        assert_eq!(Role::SttNpu.folder(), "voice/npu");
+        assert!(Role::SttNpu.accepts("whisper-small-dec.blob"));
+        assert!(Role::SttNpu.accepts("whisper-base-vocab.json"));
+        assert!(!Role::SttNpu.accepts("whisper-evil-dec.blob"));
+        assert!(!Role::SttNpu.accepts("ggml-small.bin"));
+        assert!(!Role::Stt.accepts("whisper-small-dec.blob"));
         assert_eq!(Role::MtpSubset.folder(), "llm");
         assert!(Role::MtpSubset.accepts("m.gguf.mtp-vocab"));
         assert!(!Role::MtpSubset.accepts("m.bin"));

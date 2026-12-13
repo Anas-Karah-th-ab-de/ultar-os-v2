@@ -39,6 +39,9 @@ pub(crate) fn check(r: ffi::ZeResult, what: &str) -> NpuResult<()> {
     }
 }
 
+/// Der Level-Zero-Lader des Pakets `npu-laufzeit` (`tools/ultar-paketbau/pakete/npu-laufzeit`)
+pub const PKG_LOADER: &str = "/pkg/npu-laufzeit/lib/libze_loader.so.1";
+
 /// Eine geoeffnete NPU: Lader, Treiber, Geraet, Kontext, synchrone Befehlswarteschlange, Graph-Tabelle
 pub struct Npu {
     fns: Fns,
@@ -51,10 +54,17 @@ pub struct Npu {
 }
 
 impl Npu {
-    /// Lader `libze_loader.so.1` (oder `ULTAR_ZE_LOADER`) oeffnen, ersten Treiber und erstes Geraet nehmen,
-    /// Kontext und Warteschlange anlegen, Graph-Erweiterung 1.2 holen
+    /// Lader oeffnen (`ULTAR_ZE_LOADER`, sonst der des Pakets `npu-laufzeit`, sonst `libze_loader.so.1` des
+    /// Systems), ersten Treiber und erstes Geraet nehmen, Kontext und Warteschlange anlegen, Graph-Erweiterung 1.2
+    /// holen
     pub fn open() -> NpuResult<Npu> {
-        let path = std::env::var("ULTAR_ZE_LOADER").unwrap_or_else(|_| "libze_loader.so.1".into());
+        let path = std::env::var("ULTAR_ZE_LOADER").unwrap_or_else(|_| {
+            if std::path::Path::new(PKG_LOADER).is_file() {
+                PKG_LOADER.into()
+            } else {
+                "libze_loader.so.1".into()
+            }
+        });
         // SAFETY: Der Lader hat keine Initialisierung mit Nebenwirkungen beim Laden, die Rust-Annahmen
         // verletzt; seine Funktionen werden nur mit den Signaturen aus `ffi` aufgerufen.
         let lib = unsafe { libloading::Library::new(&path) }

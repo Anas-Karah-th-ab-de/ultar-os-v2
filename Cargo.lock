@@ -10223,6 +10223,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ultar-bus",
+ "ultar-hal-npu",
  "ultar-i18n",
  "ultar-service",
  "ultar-svckit",

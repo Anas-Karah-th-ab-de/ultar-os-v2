@@ -19,6 +19,8 @@ ultar-bus = { path = "../../core/ultar-bus" }
 ultar-i18n = { path = "../../core/ultar-i18n" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
+# Whisper auf der NPU (vorab uebersetzte Netze, Laden zur Laufzeit; ohne NPU der Server)
+ultar-hal-npu = { path = "../../hal/ultar-hal-npu" }
 serde = { version = "1", features = ["derive"] }
 # the answer of the speech-to-text server (already used by ultar-agentd)
 serde_json = "1"

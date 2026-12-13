@@ -14,6 +14,14 @@
 //! cargo test -p ultar-voiced --test real_speech -- --nocapture
 //! ```
 //!
+//! The same requests go to whisper on the NPU when `ULTAR_WHISPER_NPU` names the folder with the
+//! networks of `tools/npu/whisper.py` (`ULTAR_WHISPER_MODEL_NAMES` and `ULTAR_ESPEAK` as above):
+//!
+//! ```text
+//! ULTAR_WHISPER_NPU=/data/ultar/voice/models/npu ULTAR_ESPEAK=... \
+//! cargo test -p ultar-voiced --test real_speech -- --nocapture
+//! ```
+//!
 //! eSpeak is a synthetic voice, not a person: the numbers say how well the model reads clean,
 //! clearly spoken requests, which is the best case, not what a room and a microphone give.
 
@@ -23,6 +31,7 @@ use ultar_voiced::audio::{f32_to_pcm16, pcm16_to_f32};
 use ultar_voiced::engine::{Speaker, Transcriber};
 use ultar_voiced::espeak::EspeakSpeaker;
 use ultar_voiced::models::ModelCatalog;
+use ultar_voiced::npu_whisper::NpuWhisper;
 use ultar_voiced::whisper::WhisperServer;
 
 /// Group, request. The group is the language; `ar-marks` is Arabic written with its vowel
@@ -263,4 +272,54 @@ fn accuracy_counts_missing_wrong_and_extra_words() {
     assert_eq!(accuracy("one two", "three"), 0.0);
     assert_eq!(accuracy("افتح الإعدادات", "افتح الاعدادات."), 1.0);
     assert_eq!(accuracy("", "anything"), 0.0);
+}
+
+#[test]
+fn npu_whisper_reads_espeak_requests_in_arabic_english_and_german() {
+    let Some(dir) = env_path("ULTAR_WHISPER_NPU") else {
+        println!("ULTAR_WHISPER_NPU is not set: real speech test on the NPU skipped");
+        return;
+    };
+    let espeak = env_path("ULTAR_ESPEAK").expect("ULTAR_ESPEAK");
+    let names = std::env::var("ULTAR_WHISPER_MODEL_NAMES").unwrap_or_else(|_| "small,base".into());
+    let clips = speak_requests(espeak);
+    let npu = NpuWhisper::new(&dir);
+    let mut all = Vec::new();
+    for model in names.split(',').map(str::trim).filter(|m| !m.is_empty()) {
+        if npu.resolve(model).as_deref() != Some(model) {
+            println!(
+                "model {model}: no NPU networks in {}, skipped",
+                dir.display()
+            );
+            continue;
+        }
+        assert!(npu.installed(model), "NPU not available");
+        let started = Instant::now();
+        npu.transcribe(&clips[0].2, 16_000, "ar", model)
+            .unwrap_or_else(|e| panic!("{model}: {e}"));
+        println!(
+            "  ({model}/npu: loading the networks and the first clip {:.2} s)",
+            started.elapsed().as_secs_f32()
+        );
+        for (lang, request, pcm) in &clips {
+            let started = Instant::now();
+            let heard = npu
+                .transcribe(pcm, 16_000, language_of(lang), model)
+                .unwrap_or_else(|e| panic!("{model} {lang}: {e}"));
+            all.push(Measure {
+                model: format!("{model}/npu"),
+                language: lang,
+                request,
+                accuracy: accuracy(request, &heard),
+                heard,
+                seconds: started.elapsed().as_secs_f32(),
+            });
+        }
+    }
+    assert!(!all.is_empty(), "no requested model has NPU networks");
+    let best_english = report(&all);
+    assert!(
+        best_english >= 0.5,
+        "English at {best_english}: chain broken?"
+    );
 }

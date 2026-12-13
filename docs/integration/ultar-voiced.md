@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 13.12.2026 · geprüft gegen `main` ca194da0 · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 13.12.2026 · geprüft gegen `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -12,8 +12,8 @@ wird vorgelesen. Arabisch zuerst, dann Englisch und Deutsch. Alles läuft auf de
 
 Crate `system/services/ultar-voiced`: `pipeline.rs` (Zustandsmaschine), `service.rs` und `service_calls.rs`
 (Bus-Seite), `vad.rs`, `mfcc.rs`, `features.rs`, `detect.rs` (Weckwort), `speech.rs`, `whisper.rs`, `http.rs`,
-`espeak.rs`, `engine.rs`, `models.rs`, `state.rs`. Dienstdatei `rootfs/etc/ultar/services/voiced.toml`: Nutzer 842,
-kein Kernrecht, läuft dauernd (`restart = "always"`), Speichergrenze 3 GB.
+`npu_whisper.rs`, `npu_tokens.rs`, `logmel.rs` (Whisper auf der NPU), `espeak.rs`, `engine.rs`, `models.rs`, `state.rs`.
+Dienstdatei `rootfs/etc/ultar/services/voiced.toml`: Nutzer 842, Kernrecht `compute` (nur der Knoten der NPU), läuft dauernd (`restart = "always"`), Speichergrenze 3 GB.
 
 ### Ablauf einer Anfrage
 
@@ -21,7 +21,7 @@ kein Kernrecht, läuft dauernd (`restart = "always"`), Speichergrenze 3 GB.
 audio.mic ─► Vad (10-ms-Schritte, anpassbare Rauschgrenze) ─► Segmenter (Pause 300 ms)
           ─► Weckwort (DTW über MFCC)  ─► Signalton (audio.play)
           ─► Aufnahme (Ende nach 1,2 s Stille, Start-Timeout 6 s, höchstens 15 s)
-          ─► Sprecherprüfung (Stimmabdruck)  ─► Whisper (whisper-server, 127.0.0.1)
+          ─► Sprecherprüfung (Stimmabdruck)  ─► Whisper (NPU, sonst whisper-server, 127.0.0.1)
           ─► agent.ask_voice  ─► eSpeak NG ─► audio.play
 ```
 
@@ -52,8 +52,9 @@ Dazu gehören in `rootfs/etc/ultar/bus-policy.toml` die Regel `system.voiced`, `
 
 | Aufgabe | Wahl | Lizenz | Wie eingebunden |
 |---|---|---|---|
-| Spracherkennung | whisper.cpp 1.9.6 (`whisper-server`, CPU, SSE4.2) | MIT | eigener Prozess, nur bei Bedarf gestartet, nach 120 s Leerlauf beendet |
-| Modelle | `ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-medium.bin` (Whisper-Gewichte von OpenAI) | MIT | Dateien in `/data/ultar/models/voice` (Dienstdatei `--models`, seit 13.12.2026), kommen mit einem signierten Modellpaket (Netz oder USB-Stick, `architecture/adr-modellpakete.md`), nicht im Paket |
+| Spracherkennung auf der NPU | Whisper als drei vorab übersetzte Netze (`tools/npu/whisper.py`), Level Zero über `ultar-hal-npu`, Paket `npu-laufzeit` | MIT (Lader, Treiber) | im Dienst; Netze beim ersten Bedarf geladen, nach 120 s Leerlauf freigegeben; vor `whisper-server` (`engine::Fallback`) |
+| Spracherkennung | whisper.cpp 1.9.6 (`whisper-server`, CPU, SSE4.2) | MIT | eigener Prozess, nur bei Bedarf gestartet, nach 120 s Leerlauf beendet; Rückfall ohne NPU oder ohne Netze |
+| Modelle | `ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-medium.bin` (Whisper-Gewichte von OpenAI); für die NPU `npu/whisper-<name>-{enc,kv,dec}.blob` mit `whisper-<name>.json` und `-vocab.json` | MIT | Dateien in `/data/ultar/models/voice` und `…/voice/npu` (Dienstdatei `--models`, `--npu-models`, seit 13.12.2026; Rolle `stt-npu` im Modellpaket), kommen mit einem signierten Modellpaket (Netz oder USB-Stick, `architecture/adr-modellpakete.md`), nicht im Paket |
 | Sprachausgabe | eSpeak NG 1.52.0 | GPL-3.0-or-later | eigener Prozess (CLI), Text über stdin, WAV über stdout; nicht gelinkt |
 | Weckwort / Geheimwort | eigene Vorlagen-Erkennung (MFCC + DTW), in Rust | eigen | im Dienst |
 | Stimmabdruck | eigener Mittelwert/Streuung der MFCC, in Rust | eigen | im Dienst |
@@ -82,7 +83,10 @@ Gründe:
 - `espeak-ng/paket.toml`: eSpeak NG 1.52.0 (ohne MBROLA, Sonic, PCAudio, SpeechPlayer, Async).
   Prüfungen: `--voices=ar` nennt „Arabic“, `-v ar --stdout hello` liefert „RIFF“.
 
-Beide Pakete werden am Zielpräfix (`/pkg/whisper`, `/pkg/espeak-ng`) gebaut und sind mit
+- `npu-laufzeit/paket.toml`: Level-Zero-Lader 1.34.0 und Intels NPU-Treiber 1.39.1 (ohne Compiler) für Whisper auf
+  der NPU (Fachdokument `intel-npu.md`). Prüfung: `ze-probe` findet die NPU des Bau-Rechners.
+
+Die Pakete werden am Zielpräfix (`/pkg/whisper`, `/pkg/espeak-ng`, `/pkg/npu-laufzeit`) gebaut und sind mit
 `sha256` der Quellen fixiert.
 
 ### Einstellungen
@@ -196,7 +200,9 @@ Folgerungen:
    `/data/ultar/models/voice` (nur der Installationsdienst schreibt dort; ohne `--models` gilt
    weiter `/data/ultar/voice/models`). Das Modell
    `small` (466 MB, etwa 1 GB RAM) ist der Standard und für Arabisch die Untergrenze; `tiny`
-   und `base` taugen dafür nicht. Auch die Zeit (etwa 16 s je Anfrage) ist offen.
+   und `base` taugen dafür nicht. Auf dem Prozessor dauert eine Anfrage etwa 16 s; auf der NPU (server1 .17,
+   Core Ultra 9 285H) 0,7–0,8 s mit `small` (Netze 584 MB). Die NPU rechnet in fp16: für dieselben Abtastwerte
+   dieselben Wörter wie openvino-genai auf dem Prozessor; gegen whisper.cpp nicht verglichen.
 5. **Auslieferung.** `tools/vm/make-vmware.sh` baut `ultar-voiced` mit und legt
    Programm und `voiced.toml` ins Abbild (der Dienst startet, ist aber aus, bis die Person ihn
    in den Einstellungen einschaltet). Die Pakete `whisper` und `espeak-ng` und die Modelle
@@ -204,6 +210,13 @@ Folgerungen:
    „keine Sprachausgabe“.
 
 ## Prüfung
+
+- Whisper auf der NPU (server1 .17, 13.12.2026): `ULTAR_WHISPER_NPU=<ordner mit den Netzen> cargo test -p ultar-voiced
+  --test real_speech -- --nocapture` schreibt die eSpeak-Anfragen auf der NPU ab: `small` Englisch 75 %, Deutsch 38 %,
+  Arabisch 10 % (Vokalzeichen 0 %), 0,7–0,8 s je Anfrage; `base` 0,2–0,3 s. Für dieselben Abtastwerte gibt der Rust-Weg
+  denselben Text wie openvino-genai auf dem Prozessor und dieselbe Rechnung in Python; Log-Mel gegen numpy ≤ 1e-5.
+  Einheit: Log-Mel (Filterbank, Ton, Stille), Byte-Token, Schleifenschutz, Rückfall NPU → Server, Modellkatalog mit
+  NPU-Netzen.
 
 Alle Tests laufen ohne Mikrofon; am 05.12.2026 nicht neu ausgeführt.
 
@@ -241,3 +254,4 @@ Alle Tests laufen ohne Mikrofon; am 05.12.2026 nicht neu ausgeführt.
 - siehe OFFEN-PLAN 3.6 – Dauerläufer auf Start bei Bedarf umstellen.
 - siehe OFFEN-PLAN 5.6 – Sprachsteuerung.
 - siehe OFFEN-PLAN 5.14 – Modellpakete der Ersteinrichtung (whisper-Modelle).
+- siehe OFFEN-PLAN 4.5c – Whisper auf der NPU am Gerät (Paket `npu-laufzeit`, Netze im Modellpaket).

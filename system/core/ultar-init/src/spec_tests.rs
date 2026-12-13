@@ -187,7 +187,10 @@ fn the_internal_right_compute_is_kept_only_by_the_services_fixed_at_the_factory(
     // any other service file that asks for it is refused, switched or not
     assert!(ServiceSpec::parse(file, "a").is_err());
     assert!(ServiceSpec::parse(&format!("{file}switch = \"system.llmbus\""), "helper").is_err());
-    assert_eq!(COMPUTE_SERVICES, ["llm"]);
+    assert_eq!(COMPUTE_SERVICES, ["llm", "voiced", "ocrd"]);
+    // speech and text recognition for the NPU's node
+    assert!(ServiceSpec::parse(file, "voiced").is_ok());
+    assert!(ServiceSpec::parse(file, "ocrd").is_ok());
 }
 
 #[test]

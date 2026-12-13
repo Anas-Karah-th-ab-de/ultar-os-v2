@@ -206,6 +206,9 @@ cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 # helper has it built in, docs/integration/ultar-agentd.md "Handbuch")
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
+# the same models translated for the NPU (tools/npu/blobs.py, built where a NPU compiler is; not in git):
+# OCR_NPU=<folder with find.blob, read-*.blob, manifest.txt>; without them ultar-ocrd reads on the processor
+if [ -n "${OCR_NPU:-}" ]; then mkdir -p "$R/usr/lib/ultar/ocr/npu"; cp "$OCR_NPU"/find.blob "$OCR_NPU"/read-*.blob "$OCR_NPU"/manifest.txt "$R/usr/lib/ultar/ocr/npu/" || fail "OCR_NPU"; fi
 cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/share/ultar/"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
