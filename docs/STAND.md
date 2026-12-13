@@ -211,6 +211,8 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 
 ## 2. In QEMU belegt (am Gerät offen, wenn nicht in Abschnitt 1)
 
+**Sicherheitsaudit SA-1 (13.12.2026, `main` aa9ca905, QEMU/TCG lokal):** Kernschutz, Rechte, Zellen, Filter, IOMMU-Fehler, Startbild (21), Secure Boot mit TPM (52), Netzangriff (12) bestanden; **ASLR fehlt** (gleiche Adressen in jedem Prozess, OFFEN-PLAN 7.23). Einzelheiten: `docs/security/SECURITY-TEST-RESULTS.md`.
+
 | Was | Ergebnis in QEMU |
 |---|---|
 | Befunde HW-3 (Gerät `main` 2e173279) behoben, 11.12.2026, Zweig `claude/project-thread-masay7` (OFFEN-PLAN „Erledigt“ HW-4): Bus-Budget 4096 Deskriptoren + `netd` mit `set_time`; ext4-Spool reserviert nur | `dienste-e2e.sh`: `DIENSTE: ALLES OK` (vorher Bus im Neustart-Kreis, dann `netd … rights 2`); `ext4-gross.sh`: `GROSSDATEI: ALLES OK`, `e2fsck -fn` nach offen gelassenem Anhängen sauber (TCG) |
