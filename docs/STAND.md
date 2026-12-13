@@ -13,7 +13,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0g `main` 2be215a6c (Zweig `fix/hw9-befunde`), 13.12.2026 – Nachprüfung der HW-9-Befunde (server3)
+### 1.0g `main` 68bd57481 (Zweig `fix/hw9-befunde`), 13.12.2026 – Nachprüfung der HW-9-Befunde (server3)
 
 Ferntest-Kern viermal am Gerät, ein Laborlauf mit Laborkern dieses Stands und neuem `ultar-llm` aus `ultar-data`,
 KVM-G1 und G2 – Belegstufe **Gerät (Ferntest/Labor)** bzw. **KVM/QEMU**. Logs: G1 `/root/hw12/logs/`, G2 `/root/ci16.txt`.
@@ -24,10 +24,12 @@ KVM-G1 und G2 – Belegstufe **Gerät (Ferntest/Labor)** bzw. **KVM/QEMU**. Logs
 | C1 SECUREBOOT im ganzen `ci.sh` (G2) | `SECUREBOOT: ALLES OK (52 checks)` nach der Änderung (ohne KVM, 2 Prozessoren); vorher 2–4 FAIL |
 | X4 Fäden von `ultar-llm` | Gerät: `auto_threads [8,16]` dreimal, `bench` 8 Fäden 14,5 Token/s; Dienst im Abbild erst mit dem nächsten Abbild |
 | E3 GRENZTEST am Gerät | behoben (nachts): ext4-Zwischenspeicher zu Lasten des Kerns, Liste der Wächter-Tabellen schrumpft; Ferntest-Kern am Gerät `GRENZTEST: ALLES OK` |
-| T1 Tor am Gerät | behoben: der Kern sandte immer 1460-Byte-Segmente statt höchstens der MSS der Gegenstelle. Laborkern aus dem Endstand 2be215a6c: TLS-Hello 1563 B über Kabel und WLAN von 5/5 Relais beantwortet (vorher über WLAN 0/5), `ultar-tor` `bootstrapped` |
+| T1 Tor am Gerät | behoben: der Kern sandte immer 1460-Byte-Segmente statt höchstens der MSS der Gegenstelle. Laborkern aus dem Endstand 68bd57481: TLS-Hello 1563 B über Kabel und WLAN von 5/5 Relais beantwortet (vorher über WLAN 0/5), `ultar-tor` `bootstrapped` |
 | INTELTEST `pipe CRC` | behoben: GGTT-Einträge nur mit dem PAT-Index der Firmware; Ferntest-Kern `INTELTEST: ALLES OK` (A≠B, A=A) |
-| Selbsttests Endstand (E1) | Ferntest-Kern aus 2be215a6c (13.12.): GRENZ-, ZELL-, RECHTE-, GERÄTE-, WECKER-, SPAWN-, FENSTER-, INTEL-, GT-, NPU- und USB4TEST ALLES OK |
+| Selbsttests Endstand (E1) | Ferntest-Kern aus 68bd57481 (13.12.): GRENZ-, ZELL-, RECHTE-, GERÄTE-, WECKER-, SPAWN-, FENSTER-, INTEL-, GT-, NPU- und USB4TEST ALLES OK |
 | Durchsatz WLAN | 3,57 MB HTTP von zwei Verzeichnis-Autoritäten in 1,4–1,7 s; G2 (Linux) im selben WLAN 1,05–9,9 s |
+| GRENZTEST nach TR-1 | behoben: TR-1 (PR #134) hob die Rechte-Maske auf 0x3ffff (`DEVICE_HANDLE`), `grenztest.h` erwartete noch 0x1ffff (4 Fehler); KVM-stage1 und Gerät ALLES OK |
+| INTELTEST Rückblättern | behoben: eine Konsolenzeile eines anderen Kerns (`[dl3] mirror …`) zwischen den CRC-Messungen änderte das Bild der Firmware-Fläche; die Konsole bleibt während des Vergleichs vom Bildschirm (`console::bild_halten`), Gerät: CRC vorher = nachher |
 | TELEFON (Anrufliste) | behoben: nach dem Auflegen meldete der Modem-Dienst den Anruf in einem schon gesendeten Zustand noch einmal; `ultar-calld` hielt ihn für einen neuen Anruf (kurzes Klingeln, zweiter Eintrag „verpasst“). Freigegebene Modem-Indizes werden ignoriert, bis der Modem sie nicht mehr meldet; TELEFON auf dem Ultar-Kern 60/60 (vorher 39/40) |
 | WECKZIEL-NETZ | behoben: freie lokale Ports trafen die Verbund-Ports 47800/47801, deren Verkehr der Kern bei ausgeschaltetem Verbund verwirft – ein UDP-Leser hörte nichts (1 Fehler in 40 Läufen unter KVM); danach 200/200 Läufe `WECKZIEL-NETZ: ALLES OK` (G1, KVM, SMP 8) |
 
