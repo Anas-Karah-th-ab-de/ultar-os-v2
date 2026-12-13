@@ -111,6 +111,7 @@ fn platz(bereiche: &[(u64, u64)], size: u64, r: u64) -> Option<u64> {
 ///
 /// # Safety
 /// `neu` points to `size` writable bytes holding the copy; `alt` to the loaded image.
+// SAFETY: (contract) see `# Safety`; every write is checked to lie inside the `size` bytes at `neu`.
 unsafe fn relozieren(alt: *const u8, neu: *mut u8, size: u64, rva: u32, len: u32, delta: u64) -> bool {
     let mut at = rva as u64;
     let end = rva as u64 + len as u64;
@@ -142,12 +143,53 @@ unsafe fn relozieren(alt: *const u8, neu: *mut u8, size: u64, rva: u32, len: u32
     true
 }
 
+/// Reserves `pages` pages at a random 2-MiB place (first in `FIRST`, then `THEN`) other than `alt`.
+/// `Err` carries the state for [`text`].
+///
+/// # Safety
+/// Firmware phase; `st` as the firmware passed it.
+// SAFETY: (contract) see `# Safety`; the boot service pointers are transmuted to their UEFI 2.10 signatures.
+unsafe fn reservieren(st: *mut crate::efi::SystemTable, alt: u64, size: u64, pages: usize) -> Result<u64, u8> {
+    // SAFETY: the boot services table of a firmware-phase system table (caller).
+    let bs = |i: usize| unsafe { (*(*st).boot).f[i] };
+    // SAFETY: AllocatePages of the boot services table (UEFI 2.10 §7.2), its signature.
+    let alloc: extern "efiapi" fn(u32, u32, usize, *mut u64) -> usize = unsafe { core::mem::transmute(bs(BS_ALLOCATE_PAGES)) };
+    for bereiche in [&FIRST[..], &THEN[..]] {
+        for _ in 0..TRIES {
+            let r = zufall().ok_or(3u8)?;
+            let Some(mut a) = platz(bereiche, size, r) else { break };
+            if a != alt && alloc(ALLOCATE_ADDRESS, LOADER_CODE, pages, &mut a) == 0 {
+                return Ok(a);
+            }
+        }
+    }
+    Err(4)
+}
+
+/// Gives the not yet running copy its own state: moved, where the old image lies, state "on".
+///
+/// # Safety
+/// `delta` is the distance from the running image to a complete, relocated copy that runs nothing yet.
+// SAFETY: (contract) see `# Safety`; the statics lie inside the copy at the same offset.
+unsafe fn kopie_markieren(delta: u64, alt: u64, size: u64) {
+    let in_kopie = |p: *const u8| (p as u64).wrapping_add(delta) as *mut u8;
+    // SAFETY: see the contract above.
+    unsafe {
+        (*(in_kopie(core::ptr::addr_of!(ULTAR_KASLR_VERLEGT) as *const u8) as *const AtomicU8)).store(1, Relaxed);
+        let alt_bereich = in_kopie(core::ptr::addr_of!(ALT) as *const u8) as *const [AtomicU64; 2];
+        (*alt_bereich)[0].store(alt, Relaxed);
+        (*alt_bereich)[1].store(size, Relaxed);
+        (*(in_kopie(core::ptr::addr_of!(ZUSTAND) as *const u8) as *const AtomicU8)).store(1, Relaxed);
+    }
+}
+
 /// Moves the kernel to a random place and continues there: returns only when it stays where it is
 /// (already moved, switched off, or not possible); then `efi_main` goes on in this image.
 ///
 /// # Safety
 /// The first call of `efi_main`, in the firmware phase, before anything else of the kernel ran;
 /// `image`/`st` as the firmware passed them.
+// SAFETY: (contract) see `# Safety`; each step below names what it relies on.
 pub unsafe fn verlegen(image: crate::efi::Handle, st: *mut crate::efi::SystemTable) -> Option<crate::efi::Status> {
     if ULTAR_KASLR_VERLEGT.load(Relaxed) != 0 {
         return None;
@@ -166,53 +208,28 @@ pub unsafe fn verlegen(image: crate::efi::Handle, st: *mut crate::efi::SystemTab
         return None;
     };
     let pages = size.div_ceil(4096) as usize;
-    // SAFETY: the boot services table of a firmware-phase system table (caller).
-    let bs = |i: usize| unsafe { (*(*st).boot).f[i] };
-    // SAFETY: AllocatePages and FreePages of the boot services table (UEFI 2.10 §7.2), their signatures.
-    let alloc: extern "efiapi" fn(u32, u32, usize, *mut u64) -> usize = unsafe { core::mem::transmute(bs(BS_ALLOCATE_PAGES)) };
-    // SAFETY: as above.
-    let free: extern "efiapi" fn(u64, usize) -> usize = unsafe { core::mem::transmute(bs(BS_FREE_PAGES)) };
-    let mut neu = 0u64;
-    'suche: for bereiche in [&FIRST[..], &THEN[..]] {
-        for _ in 0..TRIES {
-            let Some(r) = zufall() else {
-                ZUSTAND.store(3, Relaxed);
-                return None;
-            };
-            let Some(mut a) = platz(bereiche, size, r) else { break };
-            if a == alt as u64 {
-                continue;
-            }
-            if alloc(ALLOCATE_ADDRESS, LOADER_CODE, pages, &mut a) == 0 {
-                neu = a;
-                break 'suche;
-            }
+    // SAFETY: firmware phase (caller).
+    let neu = match unsafe { reservieren(st, alt as u64, size, pages) } {
+        Ok(a) => a,
+        Err(z) => {
+            ZUSTAND.store(z, Relaxed);
+            return None;
         }
-    }
-    if neu == 0 {
-        ZUSTAND.store(4, Relaxed);
-        return None;
-    }
+    };
     let ziel = neu as *mut u8;
-    // SAFETY: `pages` pages at `neu` are ours (allocated above); the old image is `size` readable bytes.
+    // SAFETY: `pages` pages at `neu` are ours (reserved above); the old image is `size` readable bytes.
     unsafe { core::ptr::copy_nonoverlapping(alt, ziel, size as usize) };
     let delta = neu.wrapping_sub(alt as u64);
     // SAFETY: the copy holds `size` bytes; relocations read from the loaded image.
     if !unsafe { relozieren(alt, ziel, size, rva, len, delta) } {
+        // SAFETY: FreePages of the boot services table (UEFI 2.10 §7.2), its signature; the pages are ours.
+        let free: extern "efiapi" fn(u64, usize) -> usize = unsafe { core::mem::transmute((*(*st).boot).f[BS_FREE_PAGES]) };
         free(neu, pages);
         ZUSTAND.store(5, Relaxed);
         return None;
     }
-    // the copy's own state: moved, where the old image lies, where it is itself
-    let in_kopie = |p: *const u8| (p as u64).wrapping_add(delta) as *mut u8;
-    // SAFETY: the statics lie inside the copy at the same offset; nothing runs there yet.
-    unsafe {
-        (*(in_kopie(core::ptr::addr_of!(ULTAR_KASLR_VERLEGT) as *const u8) as *const AtomicU8)).store(1, Relaxed);
-        let alt_bereich = in_kopie(core::ptr::addr_of!(ALT) as *const u8) as *const [AtomicU64; 2];
-        (*alt_bereich)[0].store(alt as u64, Relaxed);
-        (*alt_bereich)[1].store(size, Relaxed);
-        (*(in_kopie(core::ptr::addr_of!(ZUSTAND) as *const u8) as *const AtomicU8)).store(1, Relaxed);
-    }
+    // SAFETY: the copy is complete and relocated; nothing runs there yet.
+    unsafe { kopie_markieren(delta, alt as u64, size) };
     // serialise before running the bytes just written (cross-modifying code, Intel SDM 3A §8.1.3)
     let _ = core::arch::x86_64::__cpuid(0);
     let main = crate::efi_main as EfiMain as usize as u64;

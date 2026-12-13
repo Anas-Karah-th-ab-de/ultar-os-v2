@@ -170,8 +170,9 @@ fn the_developer_access_starts_only_behind_its_switch() {
     let gate = body.find("if !an {\n        return;\n    }");
     let spawn = body.find("proc::spawn_hintergrund(");
     let port = body.find("firewall::befehl(");
-    // the listener's rights and the port only for its user (SECURITY-AUDIT S-03)
-    assert!(body.contains("crate::isolation::rights::Rights::DEVELOPER)"));
+    // the listener's rights, bounded to the ids 850-851 (SA-2, V-15), and the port only for its user (S-03)
+    assert!(body.contains("crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER))"));
+    assert!(body.contains("const FENSTER: (u32, u32) = (850, 851);"));
     assert!(body.contains("\"offen {port} nutzer 0\""));
     assert!(body.contains(".filter(|_| crate::fs::developer_dir_sealed())"));
     assert!(

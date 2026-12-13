@@ -298,6 +298,13 @@ pub struct Brk {
     pub limit: u64,
 }
 
+/// Placement state of an address space: next free `mmap` address and top of the main stack.
+#[derive(Clone, Copy)]
+pub struct Places {
+    pub mmap_next: u64,
+    pub stack_top: u64,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -307,9 +314,8 @@ pub struct Group {
     pub cwd: String,
     /// the program break (`brk`)
     pub brk: Brk,
-    pub mmap_next: u64,
-    /// top of the main stack (drawn anew at every program start, [`Layout`])
-    pub stack_top: u64,
+    /// where the next `mmap` goes and where the main stack ends (drawn anew at every start, [`Layout`])
+    pub vm: Places,
     pub umask: u32,
     pub exe: String,
     pub cmdline: Vec<String>,
@@ -988,8 +994,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
             if c.is_empty() { String::from("/") } else { c }
         },
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        mmap_next: img.mmap_base,
-        stack_top: img.stack_top,
+        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1845,7 +1850,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
                 Some(p) => {
                     crate::heap::set_context(p.g.res);
                     match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < p.g.stack_top && cr2 >= p.g.stack_top - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
+                        Some(Fault::NotReserved) if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
                             Some(_) => Fault::Mapped,
                             None => Fault::NoMemory,
                         },

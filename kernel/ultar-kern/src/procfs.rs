@@ -322,7 +322,7 @@ fn maps() -> Option<String> {
     crate::syscall::with(|p| {
         let sp = p.g.space.as_ref()?;
         let mut v = sp.ranges();
-        let (stack_lo, stack_top) = (p.g.stack_top - proc::STACK_MAX, p.g.stack_top);
+        let (stack_lo, stack_top) = (p.g.vm.stack_top - proc::STACK_MAX, p.g.vm.stack_top);
         let (brk0, brk) = (p.g.brk.start, p.g.brk.end);
         v.sort_by_key(|r| r.0);
         let mut s = String::new();
