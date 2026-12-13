@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 13.12.2026 · Zeitablauf aus der Umlaufzeit: Zweig `fix/hw9-befunde` (Gerätebericht HW-9), Kernbau G2 13.12., Gerät siehe OFFEN-PLAN HW-9 · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 986298e56 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -30,7 +30,9 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   Verbindungen aus SYN-Cookies (SYN-Flut) skalieren nie. Das angesagte Fenster wird abgerundet: die
   Gegenstelle bekommt nie mehr angeboten, als in den Puffer passt. UDP und ICMP behalten 256 KiB.
 * **Senden:** im Flug höchstens das Kleinste aus Staufenster, Fenster der Gegenstelle und Sendepuffer;
-  Anfangsfenster 10 Segmente (RFC 6928), MSS fest 1460. Ist nichts im Flug, geht mindestens ein Byte hinaus
+  Anfangsfenster 10 Segmente (RFC 6928). Segmente höchstens so groß wie die MSS-Option im SYN/SYN-ACK der
+  Gegenstelle (höchstens 1460, mindestens 88, ohne Option 536; `ultar_tcp::window::send_mss`): ein Router auf einem
+  Weg mit kleinerer MTU klemmt die Option, größere Segmente gehen unterwegs verloren. Ist nichts im Flug, geht mindestens ein Byte hinaus
   (Probe eines geschlossenen Fensters); ist weniger als ein Segment frei, wartet der Schreiber (keine
   Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
   und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.
@@ -100,6 +102,10 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
 * 10.12.2026: Fensterskalierung, Staukontrolle, Bestätigung je Runde, Rückstau zum Sendering, `write` in Stücken
   (Crate `ultar-tcp`); vorher höchstens 64 KiB unbestätigt, Fenster ≤ 65535, Bestätigung je Segment, Wiederholung
   nur nach Zeitablauf.
+* 13.12.2026: Segmentgröße aus der MSS der Gegenstelle (HW-9 T1). Vorher immer 1460 Byte: über das WLAN des
+  Prüfplatzes kam keine Anfrage über einem Segment an – der 1,5-KiB-ClientHello jeder Tor-Verbindung blieb
+  unbeantwortet (`ChanTimeout`), kleine HTTP-Anfragen und Downloads gingen. Gerät G1 (Laborkern): Hello 1563 B
+  von 5/5 Relais beantwortet (vorher 0/5), `ultar-tor` über WLAN `bootstrapped`.
 * 12.12.2026: `poll`/`epoll` melden `POLLERR`/`POLLHUP` für TCP-Sockets (Befund des Angriffstests AT-2: die
   bösartige Test-App „erreichte“ mit `connect_timeout` einen Dienst auf dem Loopback des Rechners, den ein
   blockierendes `connect` aus ihrer Zelle richtig abgelehnt bekam).
