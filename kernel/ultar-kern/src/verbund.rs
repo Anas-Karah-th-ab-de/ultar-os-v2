@@ -15,6 +15,11 @@ use spin::Mutex;
 pub const UDP_PORT: u16 = 47800;
 pub const TCP_PORT: u16 = 47801;
 
+/// Whether `port` is one of the two ports above (never handed out as a free local port).
+pub fn reserviert(port: u16) -> bool {
+    port == UDP_PORT || port == TCP_PORT
+}
+
 pub static AKTIV: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone)]

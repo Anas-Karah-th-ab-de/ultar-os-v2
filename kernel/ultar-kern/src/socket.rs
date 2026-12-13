@@ -324,7 +324,10 @@ fn give_port(ss: &mut BTreeMap<usize, Sock>, id: usize) {
     }
     let mut p = (40000 + crate::arch::zufall() % 20000) as u16;
     for _ in 0..256 {
-        if !ss.values().any(|s| s.lport == p) {
+        // never the ports of the device group (`verbund`): while it is off, every segment and
+        // datagram from or to them is dropped – a socket that drew one received nothing
+        // (WECKZIEL-NETZ: one UDP reader in about 40 runs heard nothing at all)
+        if !ss.values().any(|s| s.lport == p) && !crate::verbund::reserviert(p) {
             break;
         }
         p = (40000 + crate::arch::zufall() % 20000) as u16;
