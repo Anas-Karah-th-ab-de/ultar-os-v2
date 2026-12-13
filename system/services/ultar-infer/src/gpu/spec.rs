@@ -25,6 +25,7 @@ use super::model::{
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
+mod serve;
 mod tool;
 pub use tool::{cli, vocab_cli};
 

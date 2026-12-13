@@ -5,10 +5,14 @@ pub mod client;
 pub mod config;
 pub mod engine;
 pub mod gpubuild;
+pub mod guide;
 pub mod http;
+#[cfg(feature = "infer")]
+pub mod infer;
 #[cfg(feature = "llama")]
 pub mod llama;
 pub mod models;
 pub mod place;
 pub mod platform;
+pub mod sample;
 pub mod service;

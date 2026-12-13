@@ -4,7 +4,7 @@
 Oberfläche von rechts nach links und eine Codebasis für Rechner, Server und Handy.
 
 Diese Datei ist die Textvorlage für ultar.code-craft.tech. Maßgeblich für die Seite ist
-`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 12.12.2026.
+`tools/release/site-src/pages.py`; hier steht dasselbe in Kurzform. Stand: 13.12.2026.
 
 ## Belegstufen
 
@@ -34,6 +34,8 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
   lokale Modell, das Helfer-Blatt ist dort noch nicht geprüft.
 - **Eine Werkstatt: der Helfer baut** (am Gerät im Test, 03.12.2026). Aus einem Satz wird ein Ablauf, aus einer Excel- oder
   CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
+  Apps nach Wunsch aus fünf Vorlagen, geändert in geprüften Schritten, mit eigenem Fenster und als signiertes Paket
+  (Linux-Tests, 12.12.2026; am Gerät noch nicht gelaufen).
 - **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
   6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
 - **Ruhig im Leerlauf** (am Gerät, 10. und 11.12.2026). Der Kern ruht 98,3–99,6 % der Zeit über 16 Kerne.
@@ -99,9 +101,13 @@ Verbund am Gerät noch offen. Noch offen außerdem: unabhängige Sicherheitsprü
 - Schneller als Linux-basierte Systeme auf derselben Hardware – Messreihe gegen Ubuntu auf demselben Beelink
   (Start, Leerlauf, Speicher, Bildzeit) ist Teil der Hardware-Prüfung; bis dahin behaupten wir es nicht.
 - 100 Token/s mit einem 35B-Sprachmodell auf dem Beelink.
-- Sprachsteuerung „Hey KM“, Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.
-- Werkstatt: Apps im eigenen Fenster, der Baukasten als Werkzeug des Helfers, programmierte Apps und der Nachbau
-  einer Windows-App.
-- Unabhängige Sicherheitsprüfung, Ausgaben mit offline verwahrtem Wurzelschlüssel.
+- Sprachsteuerung „Hey KM“ am Gerät – der Ablauf ist gebaut und unter Linux getestet; Spracherkennung, Sprachausgabe
+  und ihre Modelle fehlen noch im Systemabbild.
+- Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.
+- Werkstatt: App nach Wunsch am Gerät mit echtem Modell bis zum Start in ihrer Zelle, programmierte Apps und der
+  Nachbau einer Windows-App.
+- Unabhängige Sicherheitsprüfung von außen.
+- Ausgaben mit offline verwahrtem Wurzelschlüssel – Zeremonie-Skript und Lieferweg gebaut und unter Linux getestet,
+  die Zeremonie selbst steht aus.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech

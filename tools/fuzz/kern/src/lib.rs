@@ -99,6 +99,10 @@ pub mod heap {
     pub fn undo<R>(f: impl FnOnce() -> R) -> R {
         f()
     }
+    /// Runs `f` (the kernel charges these allocations to itself; no groups here).
+    pub fn kernel<R>(f: impl FnOnce() -> R) -> R {
+        f()
+    }
 }
 
 /// Time and random numbers: fixed, so a run can be repeated.

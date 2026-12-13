@@ -4,7 +4,7 @@
 right to left and one code base for computers, servers and phones.
 
 This file is the text template for ultar.code-craft.tech. The site itself is generated from
-`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-12.
+`tools/release/site-src/pages.py`; this is the same in short form. As of 2026-12-13.
 
 ## Evidence levels
 
@@ -34,6 +34,8 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
   answers; the helper sheet is not yet tested there.
 - **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
   becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
+  Apps on request from five templates, changed in checked steps, with their own window and as a signed package
+  (Linux tests, 2026-12-12; not yet run on the device).
 - **Small** (published, 2026-12-10). Installer image 0.8.3: 51 MB compressed; Ubuntu 26.04.1 Desktop: 6.5 GB. Ultar
   brings fewer programs; more come from the store.
 - **Calm when idle** (on the device, 2026-12-10 and 2026-12-11). The kernel rests 98.3–99.6 % of the time across 16 cores.
@@ -99,9 +101,13 @@ still open: an independent security review from outside.
 - Faster than Linux-based systems on the same hardware – the measurement series against Ubuntu on the same Beelink
   (start, idle, memory, frame time) is part of the hardware check; until then we do not claim it.
 - 100 tokens per second with a 35B language model on the Beelink.
-- Voice control “Hey KM”, the phone edition on real phones, the Ultar kernel for ARM64.
-- Workshop: apps in their own window, the kit as a tool of the helper, programmed apps and rebuilding a Windows
-  app.
-- An independent security review, releases with a root key kept offline.
+- Voice control “Hey KM” on the device – the path is built and tested on Linux; speech recognition, speech output
+  and their models are not in the system image yet.
+- The phone edition on real phones, the Ultar kernel for ARM64.
+- Workshop: an app on request on the device with a real model up to its start in its own cell, programmed apps and
+  rebuilding a Windows app.
+- An independent security review from outside.
+- Releases with a root key kept offline – ceremony script and delivery path built and tested on Linux, the ceremony
+  itself has not taken place yet.
 
 KM Code Craft · Mohamad Anas Kara Mohamad · info@code-craft.tech

@@ -192,6 +192,26 @@ fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, String> {
             avail >> 20
         ));
     }
+    #[cfg(feature = "infer")]
+    let fits = crate::infer::fits(&m.path);
+    #[cfg(not(feature = "infer"))]
+    let fits = false;
+    match pick_engine(&c.engine, cfg!(feature = "infer"), fits) {
+        Pick::Infer { fallback } => {
+            #[cfg(feature = "infer")]
+            match crate::infer::open(c, &m.id, &m.path) {
+                Ok(s) => return Ok(s),
+                Err(e) if fallback => {
+                    eprintln!("ultar-llm: Rechenkern infer: {e} – weiter mit llama.cpp")
+                }
+                Err(e) => return Err(e),
+            }
+            #[cfg(not(feature = "infer"))]
+            let _ = fallback;
+        }
+        Pick::Llama => {}
+        Pick::Refuse(e) => return Err(e),
+    }
     #[cfg(feature = "llama")]
     {
         crate::llama::open(c, &m.id, &m.path)
@@ -199,6 +219,33 @@ fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, String> {
     #[cfg(not(feature = "llama"))]
     {
         Err("ohne Rechenkern gebaut (Feature llama)".into())
+    }
+}
+
+/// Welcher Rechenkern rechnet?
+#[derive(Debug, PartialEq, Eq)]
+enum Pick {
+    /// eigener Rechenweg; `fallback`: scheitert das Laden, llama.cpp nehmen
+    Infer {
+        fallback: bool,
+    },
+    Llama,
+    Refuse(String),
+}
+
+/// `engine` aus llm.toml, ob der Bau den Rechenkern `infer` hat und ob das Modell zu ihm passt
+fn pick_engine(engine: &str, built: bool, fits: bool) -> Pick {
+    match engine {
+        "llama" => Pick::Llama,
+        "infer" if !built => Pick::Refuse(
+            "engine = \"infer\": not in this build (needs the build for the graphics unit)".into(),
+        ),
+        "infer" if !fits => {
+            Pick::Refuse("engine = \"infer\": the model is no Qwen3.5/3.6 MoE (qwen35moe)".into())
+        }
+        "infer" => Pick::Infer { fallback: false },
+        _ if built && fits => Pick::Infer { fallback: true },
+        _ => Pick::Llama,
     }
 }
 
@@ -388,5 +435,27 @@ fn ensure(
             s.last_error = Some(e.clone());
             Err(e)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rechenkern_wahl() {
+        assert_eq!(
+            pick_engine("auto", true, true),
+            Pick::Infer { fallback: true }
+        );
+        assert_eq!(pick_engine("auto", true, false), Pick::Llama);
+        assert_eq!(pick_engine("auto", false, true), Pick::Llama);
+        assert_eq!(pick_engine("llama", true, true), Pick::Llama);
+        assert_eq!(
+            pick_engine("infer", true, true),
+            Pick::Infer { fallback: false }
+        );
+        assert!(matches!(pick_engine("infer", false, true), Pick::Refuse(_)));
+        assert!(matches!(pick_engine("infer", true, false), Pick::Refuse(_)));
     }
 }

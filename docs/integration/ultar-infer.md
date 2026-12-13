@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 05.12.2026 · geprüft gegen `main` dfd39f0f (Umbau ultar-hal-vk: Zweig `fix/repo-regeln`) · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2; Umbau nur Linux mit lavapipe); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 13.12.2026 · geprüft gegen `main` 41b7fef (Zweig `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12.); Teil E nur Linux mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -61,7 +61,18 @@ Gemessen auf .12 (Linux), Original Qwen3.6-35B-A3B UD-Q4_K_XL, f32-Weg, Fremdlas
   kohärent: Puffer immer über `write`/`read` (flush/invalidate).
 - Formate ohne Dequantisierung (z. B. Q4_0, Q2_K, Q3_K) weist `ModelDesc::from_gguf` schon beim Laden mit Fehler ab;
   die CPU-Referenz bricht deshalb nie mitten in der Rechnung ab.
-- Noch kein Dienst: `ultar-llm` rechnet weiter über llama.cpp; Qwen4 (`qwen4exp`) kann `ultar-infer` noch nicht.
+- Im Dienst seit 13.12. (Teil E): `ultar-llm` nimmt `ultar-infer` im Bau mit Grafikeinheit für `qwen35moe`-Modelle
+  (Rechenkern `infer`); am Gerät noch nicht gelaufen. Qwen4 (`qwen4exp`) kann `ultar-infer` noch nicht.
+
+**Tempo-Einordnung (Ziel des Inhabers 13.12.: 40–60 Token/s erzeugen am Beelink).** Rechnung aus den Messungen
+vom 05.12., nicht am Gerät gemessen: ein Schritt liest 2,74 GB (dichte Teile Q8_0 2,14 GB, Experten 0,61 GB); bei
+80 GB/s Grafik-Lesebandbreite liegt die Decke ohne Entwurf bei 29 Token/s, erreicht sind 18,1 (62 %). Mit MTP
+kostet jede Prüfspalte ≈ 17 ms (Experten je Spalte, benachbarte Token wählen meist andere Experten). Verlustfrei
+sind damit bei ~85 % der Bandbreite etwa 30 Token/s bei Fließtext und um 40 bei Code/JSON erreichbar (gemessen:
+22 / 32). 40–60 auch bei Fließtext gibt es nur mit weniger Bytes je Token: Variante mit dichten Teilen in Q5_K
+und K/V/Kopf in Q6_K (`RW-dense5`, Projektablage `claude/LEISTUNG-MESSUNGEN.md`: 1,9 GB je Token, llama.cpp
++23 %, Perplexität +1,1 %) – nach der Vorgabe „Geschwindigkeit darf keine Qualität kosten“ nicht Standard,
+aber vom Rechenkern ohne Änderung lesbar (Q5_K/Q6_K-Kerne vorhanden).
 
 ## Prüfung
 
@@ -70,6 +81,9 @@ llama-tokenize; `tests/vk_kernels.rs` und `tests/gpu_seq.rs` brauchen die Intel-
 `/opt/udl/models/` und überspringen sonst). Am Modell: `ultar-infer kcheck <modell>` (alle Kerne gegen die
 CPU-Referenz), `gcheck` (ganze Rechnung gegen die CPU-Referenz mit Lehrerzwang), `ppl` (Perplexität und KL gegen den
 f32-Weg), `tools/ref-check.sh` (CPU-Referenz gegen `llama-server`). Die Messreihen der vier Arbeitsschritte folgen.
+
+Erzeugen für den Dienst (Teil E): `tests/stream.rs` mit den Testmodellen aus `tools/mini-model.py`
+(`ULTAR_INFER_MINI=<mini.gguf>`, `ULTAR_INFER_ECHO=<echo.gguf>`, sonst übersprungen).
 
 Ohne Intel-Grafik (Linux, Mesa lavapipe): `ULTAR_VK_DEVICE=0 LP_NATIVE_VECTOR_WIDTH=512 ULTAR_Q6_OLD=1` (Subgruppe 16;
 der neue Q6_K-Kern bricht lavapipe ab). So laufen `cargo test -p ultar-infer -p ultar-hal-vk` (inkl. `tests/gpu_seq.rs`)
@@ -868,6 +882,44 @@ gruen.
 4. Kleine K=4096-Matrizen mit wenig Zeilen (ssm_out/attn_output Q8_0): 72–81 %, nur 2048 Zeilen = 512 Gruppen.
 5. Q6_K-f32 bei K = 512 nur halbe Lanes (s. 6).
 
+### Teil E – Im Dienst (`gpu::stream`, Rechenkern `infer` von `ultar-llm`)
+
+Stand 13.12.2026, gebaut und geprüft nur unter Linux mit lavapipe und Testmodellen; Tempo am Gerät offen.
+
+**Aufbau.** `src/gpu/stream.rs`: `Session` (ein geladenes Modell für viele Anfragen) mit `generate(prompt,
+mark_at, max, eos, policy, sink)`; Bausteine der Spekulation in `src/gpu/spec/serve.rs` (Prefill ab beliebiger
+Position, Prüfrunde mit Wächter, Rücksprung). Im Dienst: `system/services/ultar-llm/src/infer.rs` (Rechenkern,
+Chat-Vorlage über `tokenizer::chatml`), `guide.rs` (JSON-Wächter Byte für Byte, Sprache wie `JSON_GBNF`),
+`sample.rs` (Temperatur-Kette); Wahl in `service.rs` (`pick_engine`), Bau-Feature `infer` (in `gpu-vulkan`).
+
+**Auswahlregel (`Policy`).** Greedy → Prüfrunden mit MTP; jedes ausgegebene Token fragt `allows`. Lehnt die
+Regel Token i einer Runde ab, wählt sie aus den Logits der Prüfspalte i (`Out::All` hält alle Spalten), die Runde
+endet dort und die Zustände springen auf Spalte i zurück (`rb = i`, wie bei einem abgelehnten Entwurf). Das ist
+genau greedy mit Grammatik ohne Entwurf. Erstes Token: die Logits nach dem Prefill werden **vor** dem MTP-Block
+gelesen (der schreibt denselben Logit-Puffer – erster Fehler im Test). Temperatur > 0 → Einzelschritte ohne Entwurf.
+
+**Wiederverwendung.** Zustände (DeltaNet, Conv) laufen nur vorwärts: (a) Stand der letzten Anfrage, wenn der neue
+Prompt mit allen eingespeisten Token beginnt; endet eine Runde mitten im Block (Ende-Token, Stoppwort, Länge), springen
+die Zustände zuerst auf die letzte behaltene Spalte zurück; (b) Sicherungspunkt (Kopie von `conv`/`ssm`,
+~66 MB beim 35B-Modell) am zweitletzten `<|im_start|>` – der System-Prompt des Helfers wird einmal gerechnet.
+KV ab der Wiederaufnahme wird überschrieben; der KV-Platz des MTP-Blocks kann an der Nahtstelle veraltet sein, das
+ändert nur Entwürfe. Bei einem Fehler verwirft die Sitzung beides und rechnet beim nächsten Mal von vorn.
+
+**Testmodelle.** `tools/mini-model.py` (Python `gguf`) schreibt `qwen35moe` mit den festen Breiten (2048, 16 Köpfe,
+DeltaNet 32×128), 4 Hauptschichten + MTP-Block, 16 Experten, 268 Token (440 MB, Q8_0/F32, Zufall). `--echo`:
+Ausgangsmatrizen aller Mixer/FFN = 0 und MTP-Eingang = Embedding → nächstes Token hängt nur vom aktuellen ab, der
+Entwurf trifft (37/37) – so laufen Annahme, Rücksprung und Wächter mitten in einer Runde.
+
+**Belege (Linux, lavapipe, 13.12.).** `tests/stream.rs` (1 Test, ~3 min): beide Modelle, Entwurf 0 und 4, greedy
+und Wächter (jedes 5. Token verboten) gleich der Einzelschritt-Rechnung mit allen Logits; Wiederaufnahme (a) und
+(b) gleich der Rechnung von vorn. Zwei Tests parallel mit je eigenem Vulkan-Gerät brachen lavapipe ab (SIGSEGV) –
+deshalb ein Test. `ultar-llm bench` am Echo-Modell: JSON-Antwort mit Wächter 37/39 Entwürfe angenommen, zweite
+Anfrage mit demselben System-Prompt 100 von 162 Token wiederverwendet. Unit-Tests in `ultar-llm`: Wächter (5),
+Ziehen (3), Regel (3), Rechenkern-Wahl (1).
+
+**Am Gerät zu messen** (Bau mit Grafikeinheit, Paket `grafik-laufzeit`): `ultar-llm bench --tokens 128` (Rechenkern
+infer, drei Läufe) und zum Vergleich `--engine llama`; `ultar-infer bw` (Bandbreite unter Ultar).
+
 ## Offen
 
 OFFEN-PLAN 5.1g.
@@ -880,3 +932,5 @@ OFFEN-PLAN 5.1g.
 - 05.12.2026: Vulkan-Schicht nach `system/hal/ultar-hal-vk` (sichere API, `unsafe` nur dort), große Dateien und
   Funktionen für die Regeln von `ultar-check` zerlegt. Verhalten gleich: Regressionslauf auf lavapipe (desc,
   tokenize, cpu-gen, gen, gcheck, MTP, spec, tokbench, kcheck) vor und nach dem Umbau mit gleicher Ausgabe.
+- 13.12.2026: Teil E – Erzeugen für den Dienst (`gpu::stream`, Wächter, Wiederverwendung), Rechenkern `infer` in
+  `ultar-llm`, Testmodelle (`tools/mini-model.py`), `tests/stream.rs`; Tempo-Einordnung zum Ziel 40–60 Token/s.
