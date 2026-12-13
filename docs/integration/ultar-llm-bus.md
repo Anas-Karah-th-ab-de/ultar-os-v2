@@ -87,3 +87,4 @@ Am 10.12.2026 mit `cargo test --locked -p ultar-llm-bus` alle 15 grün (Linux).
 - siehe OFFEN-PLAN 5.1b – Antwort Stück für Stück (Vertrag für Teilstücke am Bus).
 - siehe OFFEN-PLAN 5.1c – `ultar-llm` und Dienstdatei am Gerät nachsehen.
 - siehe OFFEN-PLAN 5.1a – Modell als Vorgabe.
+- siehe OFFEN-PLAN 5.14 – Modellpakete der Ersteinrichtung (signiert, Netz oder USB-Stick).

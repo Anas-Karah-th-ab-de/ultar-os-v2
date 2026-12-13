@@ -1,0 +1,27 @@
+[package]
+name = "ultar-modelpack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Signed model packs for the helper and voice control: manifest, signature, choice by device, resumable part store, USB stick discovery (system/core). Data only, never programs."
+
+[lib]
+name = "ultar_modelpack"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-modelpack"
+path = "src/bin/ultar-modelpack.rs"
+
+[dependencies]
+ultar-catalog = { path = "../ultar-catalog" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+sha2 = "0.10"
+ed25519-dalek = "2"
+base64 = "0.22"
+hex = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
