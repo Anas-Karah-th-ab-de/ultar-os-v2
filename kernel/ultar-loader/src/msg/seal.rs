@@ -13,6 +13,8 @@ pub const SEALED: &str = "Ultar: Datenschlüssel im TPM versiegelt / data key se
 pub const SEAL_FAILED: &str = "Ultar: TPM-Versiegelung fehlgeschlagen / TPM sealing failed\r\n";
 /// The PCRs differ from the sealed policy.
 pub const CHANGED: &str = "Ultar: Startkette geändert – Wiederherstellungsschlüssel nötig / start chain changed – recovery key needed\r\n";
+/// A switch on the start partition weakens the kernel (SA-3 N-02): the key stays sealed.
+pub const SWITCHES: &str = "Ultar: Schutz abschwächender Schalter auf der Startpartition – Wiederherstellungsschlüssel nötig / a switch on the start partition weakens the protection – recovery key needed\r\n";
 /// Dictionary-attack lockout.
 pub const LOCKED: &str = "Ultar: TPM gesperrt (zu viele falsche PINs) / TPM locked out\r\n";
 /// Three wrong PINs or Escape.

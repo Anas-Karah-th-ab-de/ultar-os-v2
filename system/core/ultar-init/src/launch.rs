@@ -38,6 +38,8 @@ pub struct Plan {
     pub drop_rights: Option<u64>,
     /// Id window (`lo`, `hi`) of the rights `set_id`/`kill_any`; `None`: none set.
     pub id_window: Option<(u32, u32)>,
+    /// The id window also reaches id 0 inside a cell (`id_window_cell_root`).
+    pub id_window_cell_root: bool,
     /// Device window (`vendor << 16 | device`, 0 = empty) of the right `device_handle`; `None`: none set.
     pub devices: Option<[u32; 2]>,
     /// System call filter profile; `None`: no filter (or the kernel has none).
@@ -119,6 +121,9 @@ pub fn command(launcher: &Path, plan: &Plan) -> Command {
     if let Some((lo, hi)) = plan.id_window {
         command.args(["--ids", &format!("{lo}-{hi}")]);
     }
+    if plan.id_window_cell_root {
+        command.args(["--ids-zelle", "1"]);
+    }
     if let Some([a, b]) = plan.devices {
         command.args(["--geraete", &format!("{a:x},{b:x}")]);
     }
@@ -172,6 +177,7 @@ pub fn parse(words: &[String]) -> Option<Plan> {
                         let (lo, hi) = value.split_once('-')?;
                         plan.id_window = Some((number(lo)?, number(hi)?));
                     }
+                    "--ids-zelle" => plan.id_window_cell_root = value == "1",
                     "--geraete" => {
                         let (a, b) = value.split_once(',')?;
                         plan.devices = Some([
@@ -236,10 +242,18 @@ fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
     }
     // after the switch of ids: the service's own ids stay reachable, nothing else outside the window
     if let Some((lo, hi)) = plan.id_window {
-        ultar_sys::ultar_id_window(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+        if plan.id_window_cell_root {
+            ultar_sys::ultar_id_window_cell_root(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+        } else {
+            ultar_sys::ultar_id_window(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+        }
         match ultar_sys::ultar_id_window_get() {
             Ok((l, h)) if l >= lo && h <= hi => {}
             _ => return Err(LaunchFailure::Rights),
+        }
+        // the flag is never added afterwards: what the kernel reports must be what was asked for
+        if ultar_sys::ultar_id_window_cell_root_get() != Ok(plan.id_window_cell_root) {
+            return Err(LaunchFailure::Rights);
         }
     }
     // the devices the right `device_handle` binds (it holds the right: init checked the file)
@@ -303,6 +317,7 @@ mod tests {
             }),
             drop_rights: Some(!0x180),
             id_window: Some((20000, 50015)),
+            id_window_cell_root: true,
             devices: Some([0x1af4_1044, 0]),
             syscalls: Some(ultar_sys::sysfilter::Profil::App),
             group_dir: Some("/sys/fs/cgroup/system/logd".into()),

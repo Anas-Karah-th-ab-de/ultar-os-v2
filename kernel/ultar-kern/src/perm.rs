@@ -419,7 +419,7 @@ fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     // the id window of the caller bounds what FILE_ADMIN hands out as well: no entry goes to an id
     // outside it (crate::cred::IdWindow, SECURITY-AUDIT V-06)
     let w = with(|p| p.g.iso.ids).flatten();
-    let outside = new_uid != a.uid && !crate::cred::users_ok(w.as_ref(), &[new_uid]) || new_gid != a.gid && !crate::cred::groups_ok(w.as_ref(), &[new_gid]);
+    let outside = new_uid != a.uid && !crate::cred::users_ok(w.as_ref(), &[new_uid], false) || new_gid != a.gid && !crate::cred::groups_ok(w.as_ref(), &[new_gid], false);
     if admin && outside {
         return -EPERM;
     }

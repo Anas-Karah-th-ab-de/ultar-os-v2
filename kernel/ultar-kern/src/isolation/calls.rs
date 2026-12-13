@@ -115,6 +115,8 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
         }
         crate::cred::PR_ULTAR_ID_WINDOW => crate::cred::set_window(arg),
         crate::cred::PR_ULTAR_ID_WINDOW_GET => crate::cred::get_window(),
+        crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT => crate::cred::set_window_cell_root(arg),
+        crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT_GET => crate::cred::get_window_cell_root(),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW => crate::svcdev::pci::set_window(arg),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW_GET => crate::svcdev::pci::get_window(),
         net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard as i64).unwrap_or(0),

@@ -151,8 +151,10 @@ fn prompt(ask: Ask) -> Pin {
     }
 }
 
-/// Step 1–4 of `ultar_loader::seal` for this start.
-pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
+/// Step 1–4 of `ultar_loader::seal` for this start. `weakened`: a switch on the start partition lowers
+/// the kernel's protection (`ultar_loader::schalter`): the key is not read, the start goes on as after a
+/// changed start chain (recovery key).
+pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8], weakened: bool) -> Sealed {
     let enrol = take_enrol(disk, parts, block);
     let Some(tcg) = firmware::measuring_tpm() else {
         if enrol.is_some() {
@@ -189,6 +191,11 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
                 uefi::print(M::SEAL_FAILED);
             }
         }
+        return out;
+    }
+    if weakened {
+        uefi::print(M::SWITCHES);
+        out.state = State::Changed;
         return out;
     }
     let mut payload = [0u8; PAYLOAD_LEN];

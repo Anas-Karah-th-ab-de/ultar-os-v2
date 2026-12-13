@@ -41,6 +41,7 @@ pub mod msg_anker;
 #[path = "msg/seal.rs"]
 pub mod msg_seal;
 pub mod rescue;
+pub mod schalter;
 pub mod seal;
 pub mod sig;
 pub mod tpm;

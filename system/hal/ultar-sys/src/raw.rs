@@ -332,6 +332,30 @@ pub fn ultar_id_window_get() -> Result<(u32, u32), Errno> {
         .map(|v| (v as u64 as u32, (v as u64 >> 32) as u32))
 }
 
+/// `prctl` option of the Ultar kernel: like [`PR_ULTAR_ID_WINDOW`], a window made by it also reaches
+/// id 0 while the process sits in a cell.
+const PR_ULTAR_ID_WINDOW_CELL_ROOT: usize = 0x554c_520c;
+/// `prctl` option of the Ultar kernel: 1 when the window reaches id 0 in a cell, `ENODATA` without one.
+const PR_ULTAR_ID_WINDOW_CELL_ROOT_GET: usize = 0x554c_520d;
+
+/// Like [`ultar_id_window`], and the window (when this call makes it) also reaches id 0, but only
+/// while this process sits in a cell (a mount namespace of its own or a root other than `/`): for a
+/// service that is root of its cells, never of the host tree. On a process with a window it only
+/// narrows. Other kernels answer with an error.
+pub fn ultar_id_window_cell_root(lo: u32, hi: u32) -> Result<(), Errno> {
+    let arg = lo as u64 | (hi as u64) << 32;
+    // SAFETY: the option takes the window as a plain integer, no pointer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT, arg as usize, 0, 0, 0]) })
+        .map(|_| ())
+}
+
+/// Whether the id window of this process reaches id 0 in a cell; `Err(ENODATA)` without a window.
+pub fn ultar_id_window_cell_root_get() -> Result<bool, Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0]) })
+        .map(|v| v == 1)
+}
+
 /// `prctl` option of the Ultar kernel: set or narrow the device window.
 const PR_ULTAR_DEVICE_WINDOW: usize = 0x554c_520a;
 /// `prctl` option of the Ultar kernel: the device window.

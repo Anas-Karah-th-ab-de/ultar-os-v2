@@ -114,18 +114,25 @@ fn set_three(ids: &mut [u32; 3], new: [u32; 3], privileged: bool) -> i64 {
 /// to them). Set by `prctl(PR_ULTAR_ID_WINDOW)`, inherited by children, kept across `execve`; it only
 /// ever narrows. The same window bounds the right `KILL_ANY` (isolation/signals.rs) and the credentials
 /// a process may claim on a Unix socket (scm.rs).
+///
+/// `root_in_cell` (set only together with a new window, `PR_ULTAR_ID_WINDOW_CELL_ROOT`): id 0 is inside
+/// the window too, but only while the process sits in a confined view (a cell). For a service that
+/// installs packages as root of its cells (`ultar-foreign`, SA-3 N-01): taken over, it can neither
+/// become a person or another service nor root of the host tree.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct IdWindow {
     pub lo: u32,
     pub hi: u32,
     /// the ids held when the window was first set
     base: Cred,
+    /// id 0 inside a confined view (see above)
+    pub root_in_cell: bool,
 }
 
 impl IdWindow {
     /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
     pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
-        IdWindow { lo, hi, base }
+        IdWindow { lo, hi, base, root_in_cell: false }
     }
 }
 
@@ -140,36 +147,61 @@ impl IdWindow {
         self.lo <= id && id <= self.hi
     }
 
-    /// Whether a user id may be given with `SET_ID`.
-    pub fn user_ok(&self, id: u32) -> bool {
-        id == KEEP || self.inside(id) || self.base.uid.contains(&id)
+    /// Id 0 by `root_in_cell`: only for a process in a confined view (`Isolation::confined`).
+    fn cell_root(&self, id: u32, confined: bool) -> bool {
+        id == 0 && self.root_in_cell && confined
+    }
+
+    /// Whether a user id may be given with `SET_ID`; `confined`: the caller sits in a cell.
+    pub fn user_ok(&self, id: u32, confined: bool) -> bool {
+        id == KEEP || self.inside(id) || self.base.uid.contains(&id) || self.cell_root(id, confined)
     }
 
     /// Whether a group id (primary or supplementary) may be given with `SET_ID`.
-    pub fn group_ok(&self, id: u32) -> bool {
-        id == KEEP || self.inside(id) || self.base.gid.contains(&id) || self.base.groups().contains(&id)
+    pub fn group_ok(&self, id: u32, confined: bool) -> bool {
+        id == KEEP || self.inside(id) || self.base.gid.contains(&id) || self.base.groups().contains(&id) || self.cell_root(id, confined)
     }
 }
 
-/// Whether `SET_ID` (or `KILL_ANY`) of a process with window `w` reaches the user ids `ids`.
-pub fn users_ok(w: Option<&IdWindow>, ids: &[u32]) -> bool {
-    w.is_none_or(|w| ids.iter().all(|&i| w.user_ok(i)))
+/// Whether `SET_ID` (or `KILL_ANY`) of a process with window `w` reaches the user ids `ids`;
+/// `confined`: the process sits in a cell and asks to change its own ids (`set*id`) – only then can
+/// `root_in_cell` reach id 0. Signals (`KILL_ANY`), claimed socket credentials and `chown` pass `false`:
+/// root in a cell never acts on the host's root processes, never claims root on a socket.
+pub fn users_ok(w: Option<&IdWindow>, ids: &[u32], confined: bool) -> bool {
+    w.is_none_or(|w| ids.iter().all(|&i| w.user_ok(i, confined)))
 }
 
 /// Whether `SET_ID` of a process with window `w` reaches the group ids `ids`.
-pub fn groups_ok(w: Option<&IdWindow>, ids: &[u32]) -> bool {
-    w.is_none_or(|w| ids.iter().all(|&i| w.group_ok(i)))
+pub fn groups_ok(w: Option<&IdWindow>, ids: &[u32], confined: bool) -> bool {
+    w.is_none_or(|w| ids.iter().all(|&i| w.group_ok(i, confined)))
 }
+
+/// `prctl` option: like `PR_ULTAR_ID_WINDOW`, and a window made by this call also reaches id 0 inside
+/// a cell (`root_in_cell`). On a process that has a window already it only narrows, the flag stays as it
+/// was: no call ever widens a window.
+pub const PR_ULTAR_ID_WINDOW_CELL_ROOT: u64 = 0x554c_520c;
+/// `prctl` option: 1 when the caller's window has `root_in_cell`, 0 when not, `ENODATA` without one.
+pub const PR_ULTAR_ID_WINDOW_CELL_ROOT_GET: u64 = 0x554c_520d;
 
 /// `prctl(PR_ULTAR_ID_WINDOW)`: set or narrow the caller's window (`lo > hi`: no id beyond its own).
 pub fn set_window(arg: u64) -> i64 {
+    window(arg, false)
+}
+
+/// `prctl(PR_ULTAR_ID_WINDOW_CELL_ROOT)`.
+pub fn set_window_cell_root(arg: u64) -> i64 {
+    window(arg, true)
+}
+
+fn window(arg: u64, root_in_cell: bool) -> i64 {
     let (lo, hi) = (arg as u32, (arg >> 32) as u32);
     with(|p| {
         let iso = &mut p.g.iso;
         iso.ids = Some(match iso.ids {
-            // narrowing only: the new window is the overlap with the old one, the held ids stay the first ones
-            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base },
-            None => IdWindow { lo, hi, base: iso.cred },
+            // narrowing only: the new window is the overlap with the old one, the held ids stay the first
+            // ones, and `root_in_cell` is never added to a window that did not have it
+            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base, root_in_cell: old.root_in_cell && root_in_cell },
+            None => IdWindow { lo, hi, base: iso.cred, root_in_cell },
         });
         0
     })
@@ -179,6 +211,11 @@ pub fn set_window(arg: u64) -> i64 {
 /// `prctl(PR_ULTAR_ID_WINDOW_GET)`.
 pub fn get_window() -> i64 {
     with(|p| p.g.iso.ids.map_or(-ENODATA, |w| (w.lo as u64 | (w.hi as u64) << 32) as i64)).unwrap_or(-ENODATA)
+}
+
+/// `prctl(PR_ULTAR_ID_WINDOW_CELL_ROOT_GET)`.
+pub fn get_window_cell_root() -> i64 {
+    with(|p| p.g.iso.ids.map_or(-ENODATA, |w| w.root_in_cell as i64)).unwrap_or(-ENODATA)
 }
 
 /// Which ids a `set*id` call gives.
@@ -192,9 +229,10 @@ enum Kind {
 fn change(kind: Kind, wanted: &[u32], f: impl FnOnce(&mut Cred, bool) -> i64) -> i64 {
     with(|p| {
         let w = p.g.iso.ids.as_ref();
+        let confined = p.g.iso.confined();
         let inside = match kind {
-            Kind::User => users_ok(w, wanted),
-            Kind::Group => groups_ok(w, wanted),
+            Kind::User => users_ok(w, wanted, confined),
+            Kind::Group => groups_ok(w, wanted, confined),
         };
         let privileged = p.g.iso.rights.has(Rights::SET_ID) && inside;
         f(&mut p.g.iso.cred, privileged)

@@ -14,6 +14,7 @@
 //! | `groups` | supplementary group ids (≤ 16) | none |
 //! | `rights` | kernel rights the service keeps (names, see [`RIGHT_NAMES`]; `all` only with the administrator's override in `init.toml`) | none |
 //! | `id_window` | `"lo-hi"`: the only ids the right `set_id` (and `kill_any`) still reaches besides the service's own (Ultar kernel, `kernel/ultar-kern/src/cred.rs` `IdWindow`) | all ids |
+//! | `id_window_cell_root` | `true`: the window also reaches id 0, but only while the process sits in a cell (a confined view) – for a service that is root of its cells, never of the host tree (`ultar-foreign`, SA-3 N-01); only beside `id_window` | `false` |
 //! | `geraete` | `["vvvv:dddd", …]` (hex, ≤ 2): the only PCI devices the right `device_handle` binds (Ultar kernel, `kernel/ultar-kern/src/svcdev/pci.rs`); only beside that right | none |
 //! | `slice` | memory group parent: `system`, `session`, `apps` | `system` |
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
@@ -198,6 +199,8 @@ struct ConfineFile {
     #[serde(default)]
     id_window: Option<String>,
     #[serde(default)]
+    id_window_cell_root: bool,
+    #[serde(default)]
     geraete: Vec<String>,
     #[serde(default)]
     slice: Slice,
@@ -284,6 +287,8 @@ pub struct Confinement {
     pub all_rights: bool,
     /// The ids `set_id`/`kill_any` still reach (`id_window`); `None`: all.
     pub id_window: Option<(u32, u32)>,
+    /// The window also reaches id 0 inside a cell (`id_window_cell_root`).
+    pub id_window_cell_root: bool,
     /// The PCI devices (`vendor << 16 | device`) the right `device_handle` binds (`geraete`);
     /// `None`: none.
     pub devices: Option<[u32; 2]>,
@@ -500,6 +505,11 @@ impl ServiceSpec {
             id_window: match &confine.id_window {
                 None => None,
                 Some(text) => Some(id_window(text).ok_or(SpecError::Bound("id_window"))?),
+            },
+            // only beside a window: alone it would mean "every id", the opposite of what it says
+            id_window_cell_root: match (confine.id_window_cell_root, &confine.id_window) {
+                (true, None) => return Err(SpecError::Bound("id_window_cell_root")),
+                (on, _) => on,
             },
             devices: crate::spec_devices::window(&confine.geraete)?,
             slice: confine.slice,

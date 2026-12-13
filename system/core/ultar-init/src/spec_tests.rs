@@ -363,6 +363,14 @@ fn the_id_window_bounds_set_id_and_is_checked() {
     }
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"", "a").unwrap();
     assert_eq!(none.confinement.id_window, None);
+    // root only in a cell, and only beside a window
+    let cell = |more: &str| {
+        ServiceSpec::parse(&format!("exec = \"/usr/bin/a\"\n{more}"), "a")
+    };
+    let foreign = cell("id_window = \"65534-65534\"\nid_window_cell_root = true").unwrap();
+    assert!(foreign.confinement.id_window_cell_root);
+    assert!(cell("id_window_cell_root = true").is_err());
+    assert!(!none.confinement.id_window_cell_root);
     // the launcher's rights over other users never reach root or a service id
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services");
     let (specs, _) = load_dir(&[dir]);

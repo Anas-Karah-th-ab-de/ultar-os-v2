@@ -213,6 +213,23 @@ def run():
     check("5 Escape at the PIN: /data stays locked (recovery key)", re.search(WAITS, log) is not None
           and re.search(OPENED, log) is None, log[-600:])
 
+    # 6) SA-3 N-02: a switch on the start partition that weakens the kernel (no VT-d needed for
+    # drivers) – the key stays sealed, no PIN is asked, the recovery key is needed; without the file
+    # the PIN opens /data again
+    off, _ = sb.part(img, "ULTAR-EFI")
+    sw = os.path.join(W, "dma-schutz")
+    with open(sw, "w") as f:
+        f.write("ohne-vtd-erlauben\n")
+    subprocess.run(["mmd", "-D", "s", "-i", f"{img}@@{off}", "::/ultar"], capture_output=True)
+    subprocess.run(["mcopy", "-o", "-i", f"{img}@@{off}", sw, "::/ultar/dma-schutz"], check=True)
+    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180)
+    check("6 weakening switch on the start partition: no PIN asked, the key stays sealed",
+          "weakens the protection" in log and "PIN:" not in log, log[-600:])
+    check("6 weakening switch: /data not opened (recovery key)", re.search(OPENED, log) is None, log[-600:])
+    subprocess.run(["mdel", "-i", f"{img}@@{off}", "::/ultar/dma-schutz"], check=True)
+    log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"" + PIN + b"\r")])
+    check("6 switch removed: the PIN opens /data again", re.search(OPENED, log) is not None, log[-600:])
+
     n, bad = len(sb.RESULTS), sb.RESULTS.count(False)
     print(f"SEAL-E2E: ALLES OK ({n} checks)" if not bad else f"SEAL-E2E: FEHLER ({bad} of {n})")
     sys.exit(1 if bad else 0)

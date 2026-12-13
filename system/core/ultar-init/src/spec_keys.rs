@@ -28,6 +28,7 @@ pub const KEYS: [&str; 32] = [
     "groups",
     "rights",
     "id_window",
+    "id_window_cell_root",
     "geraete",
     "slice",
     "cgroup",

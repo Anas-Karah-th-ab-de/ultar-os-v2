@@ -212,6 +212,32 @@ fn every_kept_right_is_justified_and_no_service_keeps_every_right() {
     }
 }
 
+/// SA-3 N-01: the rights over other users' ids (`set_id`, `kill_any`) never go without an id window –
+/// without one they reach every id, a person's and root's included. A service that must be root of its
+/// cells says so with `id_window_cell_root` (id 0 only inside a cell).
+#[test]
+fn set_id_and_kill_any_go_only_with_an_id_window() {
+    let over_others = ["set_id", "kill_any"]
+        .iter()
+        .map(|n| 1u64 << RIGHT_NAMES.iter().position(|r| r == n).unwrap())
+        .fold(0, |a, b| a | b);
+    for (path, _, spec) in shipped() {
+        if spec.confinement.rights & over_others != 0 {
+            let (lo, hi) = spec
+                .confinement
+                .id_window
+                .unwrap_or_else(|| panic!("{path:?} keeps set_id/kill_any without id_window"));
+            // the window itself never holds root: root only through id_window_cell_root
+            assert!(lo > 0, "{path:?}: id_window {lo}-{hi} reaches root");
+        }
+    }
+    let foreign = shipped()
+        .into_iter()
+        .find(|(_, _, s)| s.name == "foreign")
+        .expect("foreign.toml");
+    assert!(foreign.2.confinement.id_window_cell_root);
+}
+
 /// The sound server is the only holder of the kernel's pcm node: every other program plays and
 /// records through its stream socket (docs/integration/ultar-audiod.md).
 #[test]

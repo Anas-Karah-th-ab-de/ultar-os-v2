@@ -94,7 +94,7 @@ fn credentials_in(ctl: &[u8]) -> Vec<(i32, u32, u32)> {
 fn may_claim(p: &Proc, (pid, uid, gid): (i32, u32, u32)) -> bool {
     let cred = p.g.iso.cred;
     let w = p.g.iso.ids.as_ref();
-    let privileged = p.g.iso.rights.has(crate::isolation::rights::Rights::SET_ID) && crate::cred::users_ok(w, &[uid]) && crate::cred::groups_ok(w, &[gid]);
+    let privileged = p.g.iso.rights.has(crate::isolation::rights::Rights::SET_ID) && crate::cred::users_ok(w, &[uid], false) && crate::cred::groups_ok(w, &[gid], false);
     let own_pid = pid >= 0 && p.link.ns().local(p.tgid) == Some(pid as u64);
     privileged || (own_pid && cred.uid.contains(&uid) && cred.gid.contains(&gid))
 }

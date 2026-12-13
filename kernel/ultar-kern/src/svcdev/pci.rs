@@ -161,6 +161,10 @@ impl Drop for Bound {
         let cmd = d.r32(0x04) & 0xffff;
         d.w32(0x04, cmd & !(1 << 2));
         messages_off(d);
+        // 1b. SA-3 N-05: a function-level reset where the device offers it – nothing the process left in
+        // the device (queues, firmware state, half-done DMA) survives into the next binding or a kernel
+        // driver; then bus master stays off as reset leaves it
+        let reset = function_level_reset(d);
         // 2. its vectors
         let inner = core::mem::take(&mut *self.inner.lock());
         for &v in &inner.vectors {
@@ -176,9 +180,29 @@ impl Drop for Bound {
         drop(inner);
         SLOT_USED.lock()[self.slot] = false;
         HELD.lock().retain(|b| *b != (d.bus, d.dev, d.func));
-        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {} dma-seiten zurueck", d.id(), pages);
+        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {}, {} dma-seiten zurueck", d.id(), if reset { "flr" } else { "ohne flr (geraet kann es nicht)" }, pages);
         key(self.slot).changed(crate::kernspeed::Src::Geraet);
     }
+}
+
+/// PCIe function-level reset (PCIe Base 6.x §6.6.2): the PCI Express capability (id 0x10) says in Device
+/// Capabilities bit 28 whether the function has it; bit 15 of Device Control starts it, and the
+/// function is ready again after 100 ms. `false`: the function has no FLR (nothing was done).
+fn function_level_reset(d: &PciDev) -> bool {
+    let Some((at, _)) = d.caps().into_iter().find(|&(_, id)| id == 0x10) else { return false };
+    if d.r32(at + 4) >> 28 & 1 == 0 {
+        return false;
+    }
+    let ctl = d.r32(at + 8);
+    d.w32(at + 8, ctl | 1 << 15);
+    let end = crate::arch::uptime_ms() + 100;
+    while crate::arch::uptime_ms() < end {
+        core::hint::spin_loop();
+    }
+    // bus master off as the reset left it (the command register is cleared by FLR; kept explicit)
+    let cmd = d.r32(0x04) & 0xffff;
+    d.w32(0x04, cmd & !(1 << 2));
+    true
 }
 
 /// Devices bound to a handle now (bus, device, function).

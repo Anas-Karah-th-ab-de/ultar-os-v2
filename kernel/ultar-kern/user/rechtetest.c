@@ -31,6 +31,9 @@
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 #define PR_ULTAR_ID_WINDOW 0x554c5208
 #define PR_ULTAR_ID_WINDOW_GET 0x554c5209
+#define PR_ULTAR_ID_WINDOW_CELL_ROOT 0x554c520c
+#define PR_ULTAR_ID_WINDOW_CELL_ROOT_GET 0x554c520d
+#define R_MOUNT 0x1UL
 #define R_KILL_ANY 0x10UL
 #define R_LOAD_DRIVER 0x4UL
 #define R_SET_ID 0x100UL
@@ -228,12 +231,57 @@ static int window_bounds(void) {
     return fails != f0;
 }
 
+/* a child that becomes root (uid and group 0) – inside a cell of its own (`cell`) or in the host view */
+static int root_from(int cell) {
+    pid_t c = cell ? syscall(SYS_clone, CLONE_NEWNS | SIGCHLD, 0, 0, 0, 0) : fork();
+    if (c == 0) _exit(setresgid(0, 0, 0) == 0 && setresuid(0, 0, 0) == 0 && getuid() == 0 ? 0 : 1);
+    int st = -1;
+    waitpid(c, &st, 0);
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+/* SA-3 N-01: a service that is root of its cells (ultar-foreign) gets the window "nobody" plus root in a
+ * cell: never a person, another service or root of the host tree */
+static int window_cell_root(void) {
+    int f0 = fails;
+    unsigned long w = 65534UL | 65534UL << 32;
+    check("Zellen-root: Fenster setzen", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_CELL_ROOT, w, 0, 0, 0) == 0);
+    check("Zellen-root: Fenster und Zeichen lesen", (unsigned long)syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_GET, 0, 0, 0, 0) == w && syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0) == 1);
+    check("Zellen-root: root im eigenen Dateibaum (Zelle)", root_from(1));
+    check("Zellen-root: kein root im Wirtsbaum", !root_from(0));
+    denied("Zellen-root: setuid(0) im Wirtsbaum", setuid(0), EPERM);
+    denied("Zellen-root: setuid einer Person (1000)", setuid(1000), EPERM);
+    denied("Zellen-root: setuid eines Dienstes (802)", setuid(802), EPERM);
+    gid_t root_group[1] = {0};
+    denied("Zellen-root: Zusatzgruppe 0 im Wirtsbaum", setgroups(1, root_group), EPERM);
+    denied("Zellen-root: Signal an root (Elternprozess) trotz KILL_ANY", kill(getppid(), 0), EPERM);
+    pid_t c = syscall(SYS_clone, CLONE_NEWNS | SIGCHLD, 0, 0, 0, 0);
+    if (c == 0) _exit(kill(getppid(), 0) == -1 && errno == EPERM ? 0 : 1);
+    int st = -1;
+    waitpid(c, &st, 0);
+    check("Zellen-root: auch aus der Zelle kein Signal an root", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    check("Zellen-root: nobody (65534) bleibt erreichbar", setresuid(65534, 65534, 65534) == 0 && getuid() == 65534);
+    return fails != f0;
+}
+
+/* a plain window never gains root in a cell afterwards */
+static int window_no_cell_root_later(void) {
+    int f0 = fails;
+    syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, 20000UL | 20010UL << 32, 0, 0, 0);
+    syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_CELL_ROOT, 20000UL | 20010UL << 32, 0, 0, 0);
+    check("Zellen-root: wird einem Fenster nie nachträglich gegeben", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0) == 0);
+    check("Zellen-root: ohne das Zeichen auch in der Zelle kein root", !root_from(1));
+    return fails != f0;
+}
+
 static void window_tests(void) {
     say("== Ausweisfenster der Rechte SET_ID, KILL_ANY, FILE_ADMIN\n");
     int fd = open("/tmp/rt-fenster", O_CREAT | O_WRONLY, 0600);
     if (fd >= 0) close(fd);
     if (chown("/tmp/rt-fenster", 20001, 20001) != 0) check("Ausweisfenster: Vorbereitung", 0);
     as_with(30000, 30000, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN, window_bounds);
+    as_with(30000, 30000, 0, R_SET_ID | R_KILL_ANY | R_MOUNT, window_cell_root);
+    as_with(30000, 30000, 0, R_SET_ID | R_MOUNT, window_no_cell_root_later);
     unlink("/tmp/rt-fenster");
 }
 

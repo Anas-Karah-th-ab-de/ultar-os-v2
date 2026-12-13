@@ -180,6 +180,25 @@ fn measure_text(text: Option<measure::Text>, what: &str) -> bool {
     }
 }
 
+/// Reads the kernel's switches on the start partition (`ultar_loader::schalter`); when one weakens the
+/// kernel, measures what was found into PCR 9 and says so (`true`).
+fn weakening_switches(esp: Handle) -> bool {
+    let mut found = ultar_loader::schalter::Found::default();
+    for (i, path) in ultar_loader::schalter::FILES.iter().enumerate() {
+        match uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
+            Ok((mut pages, n)) => found.note(i, Some(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)])),
+            Err(_) => found.note(i, None),
+        }
+    }
+    if found.any() {
+        let mut buf = [0u8; 96];
+        let text = found.text(&mut buf);
+        // a failed measurement changes nothing here: the key stays closed either way
+        let _ = firmware::measure(text.as_bytes(), text);
+    }
+    found.any()
+}
+
 /// Measures the started slot's entry of the slot table and the verity root of its record (B-09);
 /// `false`: the slot's kernel is not started.
 #[must_use]
@@ -442,8 +461,11 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
     let (floor, anchor) = nvfloor::start(scratch.bytes());
+    // SA-3 N-02: switches of the start partition that weaken the kernel – measured, and the sealed key
+    // stays closed while one of them is there
+    let weakened = weakening_switches(esp);
     // VS-1: before any image is loaded (PCR 4 = firmware + this loader only)
-    let sealed = sealfw::run(&mut disk, &parts, block.bytes());
+    let sealed = sealfw::run(&mut disk, &parts, block.bytes(), weakened);
     let mut ctx = Ctx {
         image,
         esp,

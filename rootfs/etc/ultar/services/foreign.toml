@@ -30,6 +30,11 @@ public_dirs = ["/data/ultar/foreign"]
 #   mounts (the Linux area), never elsewhere (docs/integration/zell-chown.md)
 # Every other right is dropped in the cells before a program of the area runs.
 rights = ["mount", "set_id", "cell_chown"]
+# set_id reaches nobody (65534, the inspection cell) and root only inside a cell (the installation
+# cell): never a person, another service or root of the host tree (SA-3 N-01,
+# kernel/ultar-kern/src/cred.rs IdWindow::root_in_cell)
+id_window = "65534-65534"
+id_window_cell_root = true
 notify = true
 after = ["bus", "launcher"]
 restart = "always"
