@@ -5,7 +5,13 @@ use ultar_i18n::Lang;
 use ultar_ui::snapshot::Image;
 use ultar_unlock::{render, view, Phase, Screen};
 
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 14] = [
+    "unlock.pin.title",
+    "unlock.pin.hint",
+    "unlock.pin.field",
+    "unlock.pin.again",
+    "unlock.pin.short",
+    "unlock.pin.differ",
     "unlock.title",
     "unlock.hint",
     "unlock.field",
@@ -36,6 +42,14 @@ fn renders_every_phase() {
         Phase::Wrong,
         Phase::Failed("I/O".into()),
         Phase::Done,
+        Phase::NewPin {
+            second: false,
+            problem: None,
+        },
+        Phase::NewPin {
+            second: true,
+            problem: Some("unlock.pin.differ"),
+        },
     ];
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         for (i, phase) in phases.iter().enumerate() {

@@ -157,7 +157,7 @@ def run():
     img = sb.build("seal", lab, ka, ka, sb.table(), extra=(f"ultar-data:linux:{luks}",))
     ctl, _ = sb.part(img, "ULTAR-BOOTCTL")
     with open(img, "r+b") as f:
-        f.seek(ctl + (128 << 10))
+        f.seek(ctl + (160 << 10))
         f.write(enrol_record(PIN, 16 << 20, key))
     vars_ = shutil.copy(sb.VARS0, os.path.join(W, "vars.fd"))
     st = os.path.join(W, "tpm")
@@ -172,7 +172,7 @@ def run():
           log[-600:])
     check("1 enrolment: /data mounted from the decrypted partition", "ultar-data-crypt as /data" in log, log[-400:])
     with open(img, "rb") as f:
-        f.seek(ctl + (128 << 10))
+        f.seek(ctl + (160 << 10))
         rec = f.read(512)
     check("1 enrolment: the record on ULTAR-BOOTCTL is zeros afterwards", rec == bytes(512), rec[:16].hex())
     disk = open(img, "rb").read()

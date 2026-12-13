@@ -9,6 +9,10 @@
 //! the installation's layout first, so a passphrase typed in any layout at installation opens.
 //! Without a framebuffer it ends with [`NO_DISPLAY`] and ultar-init asks on the text console
 //! (`ultar-luks unlock`).
+//! A recovery key (`123456-…`, `ultar_luks::recovery_key`) is accepted with or without its dashes.
+//! When the key had been sealed in the TPM but could not be read this start (start chain changed,
+//! PIN forgotten or locked out: `/sys/kernel/ultar/seal`), the screen asks for a new PIN after the
+//! recovery key and leaves it for the loader to seal at the next start (VS-1).
 
 pub mod keys;
 pub mod view;
@@ -29,6 +33,14 @@ pub enum Phase {
     Failed(String),
     /// Opened: `/data` is mounted.
     Done,
+    /// VS-1: opened with the recovery key, the TPM-sealed key could not be read this start – a new
+    /// PIN is chosen (`second`: the repetition), sealed at the next start.
+    NewPin {
+        /// Asking for the repetition.
+        second: bool,
+        /// Catalog key of what was wrong with the last entry (`unlock.pin.short`, `unlock.pin.differ`).
+        problem: Option<&'static str>,
+    },
 }
 
 /// What the screen shows.

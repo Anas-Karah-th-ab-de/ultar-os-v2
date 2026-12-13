@@ -9294,6 +9294,7 @@ dependencies = [
  "nix 0.29.0",
  "ultar-driverpkg",
  "ultar-profile",
+ "ultar-slots",
  "zeroize",
 ]
 
@@ -9493,6 +9494,7 @@ dependencies = [
  "sha2 0.10.9",
  "ultar-brand",
  "ultar-hal-system",
+ "ultar-slots",
  "xts-mode",
  "zeroize",
 ]
@@ -10132,6 +10134,7 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-luks",
+ "ultar-slots",
  "ultar-surface",
  "ultar-ui",
  "zeroize",

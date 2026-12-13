@@ -119,6 +119,35 @@ pub(crate) fn random(buf: &mut [u8]) -> Result<(), Error> {
     getrandom::getrandom(buf).map_err(|_| Error::Random)
 }
 
+/// A recovery key: 48 random decimal digits in eight groups of six (`123456-…`), about 159 bits.
+/// Its keyslot holds the digits without dashes; the unlock screens accept it with or without them.
+pub fn recovery_key() -> Result<Zeroizing<String>, Error> {
+    let mut out = Zeroizing::new(String::with_capacity(55));
+    let mut n = 0;
+    while n < 48 {
+        let mut b = [0u8; 32];
+        random(&mut b)?;
+        // rejection sampling: 250 = 25 · 10, so every digit is equally likely
+        for x in b.iter().copied().filter(|x| *x < 250) {
+            if n == 48 {
+                break;
+            }
+            if n > 0 && n % 6 == 0 {
+                out.push('-');
+            }
+            out.push(char::from(b'0' + x % 10));
+            n += 1;
+        }
+        b.fill(0);
+    }
+    Ok(out)
+}
+
+/// The keyslot passphrase of a recovery key as shown (the digits only).
+pub fn recovery_secret(shown: &str) -> Zeroizing<String> {
+    Zeroizing::new(shown.chars().filter(char::is_ascii_digit).collect())
+}
+
 /// Whether `head` (at least 8 bytes of the partition start) begins a LUKS2 header.
 pub fn is_luks(head: &[u8]) -> bool {
     head.len() >= 8 && head[..6] == MAGIC && head[6..8] == [0, 2]

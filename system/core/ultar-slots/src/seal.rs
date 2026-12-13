@@ -29,9 +29,10 @@ pub const PAYLOAD_LEN: usize = 72;
 pub const PIN_MIN: usize = 6;
 /// See [`PIN_MIN`].
 pub const PIN_MAX: usize = 16;
-/// Byte offset of the enrolment record on `ULTAR-BOOTCTL` (behind the slot records, on a 32 KiB
+/// Byte offset of the enrolment record on `ULTAR-BOOTCTL` (behind the slot records and the installer's
+/// answers at 128 KiB, at most 16 KiB; on a 32 KiB
 /// block of its own).
-pub const ENROL_OFFSET: u64 = 128 * 1024;
+pub const ENROL_OFFSET: u64 = 160 * 1024;
 /// Size of the enrolment record area (one sector of the largest block size the loader reads).
 pub const ENROL_LEN: usize = 512;
 /// Smallest `ULTAR-BOOTCTL` that can hold the record.

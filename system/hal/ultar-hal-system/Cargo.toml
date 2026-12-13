@@ -11,3 +11,5 @@ ultar-profile = { path = "../../core/ultar-profile" }
 ultar-driverpkg = { path = "../../core/ultar-driverpkg" }
 nix = { version = "0.29", features = ["term"] }
 zeroize = "1"
+# VS-1: the enrolment record of the TPM-sealed data key (`crypt::write_enrol`)
+ultar-slots = { path = "../../core/ultar-slots" }
