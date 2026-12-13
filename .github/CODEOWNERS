@@ -1,0 +1,12 @@
+# Code owners (SECURITY-AUDIT V-03, SA-3 N-03): every change needs the owner's review once branch protection
+# requires code-owner reviews (setting of the owner in GitHub, docs/OFFEN-PLAN.md B32). The security-relevant
+# paths are listed on their own so a second reviewer can be added there without touching the rest.
+*                                   @Anas-Karah-th-ab-de
+
+/kernel/                            @Anas-Karah-th-ab-de
+/system/core/ultar-secure/          @Anas-Karah-th-ab-de
+/system/core/ultar-init/            @Anas-Karah-th-ab-de
+/tools/release/                     @Anas-Karah-th-ab-de
+/tools/secureboot/                  @Anas-Karah-th-ab-de
+/.github/                           @Anas-Karah-th-ab-de
+/rootfs/etc/ultar/services/         @Anas-Karah-th-ab-de

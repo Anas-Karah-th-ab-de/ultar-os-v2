@@ -1,8 +1,9 @@
 # ADR: Treiber im Benutzermodus – Weg und Reihenfolge
 
-Stand: 13.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` auf `main` c7bb193 · Beleg: Geräte-Handle und erster
-Treiber im Benutzermodus QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`, 35/35); Ring-Prüfung: Host-Tests mit
-Zufalls-Fuzzing `drivers/kernel/ringe` (10.12.2026), QEMU/TCG `netz-e2e.sh` und `vmware-like.sh` (10.12.2026); CI und Gerät offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: erster Treiber auf echter
+Hardware **Gerät** (Beelink G1, Laborkern, 13.12.2026: E610-Port als Prozess, 100 MB, Neustart nach FLR,
+`integration/pci-griff.md`); Geräte-Handle QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`); Ring-Prüfung:
+Host-Tests mit Zufalls-Fuzzing `drivers/kernel/ringe` (10.12.2026); CI offen
 
 Status: **angenommen; Grundlage (Geräte-Handle) und erster Treiber gebaut (13.12.2026), Umzug der Gerätetreiber offen** · Befund: SECURITY-AUDIT K-03 · Plan: PRE-PRODUCTION-REMEDIATION-PLAN 4.4 ·
 Rahmen: `ARCHITECTURE-DECISION-SECURITY.md` („kein Neuschreiben als Mikrokernel; Treiber wandern hinter die IOMMU nach außen“)
@@ -53,7 +54,7 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Remapping könnte ein DMA-Deskriptor des Treibers an `0xFEE…` jede Unterbrechung auslösen.
 * **MSI-X bleibt beim Kern:** die Seiten der MSI-X-Tabelle und -PBA sind nicht abbildbar, MSI-/MSI-X-Felder im
   Konfigurationsraum nicht schreibbar; geschrieben wird nur das Befehlsregister (Dekodierung, Bus-Master, INTx aus).
-* **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest, heute leer) oder dem Schalter
+* **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest; seit 13.12.2026 die E610) oder dem Schalter
   `\ultar\treiberprozess` des Inhabers; Geräte eines Kerntreibers nie.
 * **Abbau** am letzten Bezug (Deskriptor und Abbildungen), damit kein Prozess nach dem Ende noch Register oder Puffer
   erreicht; Neustart über `ultar-init` (`restart`).
@@ -79,6 +80,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Rahmenbrücke Treiberprozess ↔ Netzstapel und virtio-net als Prozess – gebaut 13.12.2026 (QEMU/TCG lokal,
   `tools/kern-test/netz-treiber.sh`); e1000/e1000e, WLAN, USB-Klassentreiber, Blockgeräte offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
+* Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
+  mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24): Rahmenbrücke Treiberprozess ↔ Netzstapel des Kerns, dann WLAN (`iwl_*`) und
   e1000/e1000e als Prozess; Endpunkt-Schnittstelle des xHCI für USB-Klassentreiber; Geräte mit ausgezogenem Treiber
   fest in `drivers::USER_MODE`.

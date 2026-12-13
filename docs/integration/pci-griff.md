@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` auf `main` c7bb193 · Beleg: QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: 35 Prüfungen, `PCI-GRIFF: ALLES OK`; dazu `rechtetest`, `zellbind` grün); Rahmenbrücke und Netztreiber: QEMU/TCG lokal 13.12.2026 (`tools/kern-test/netz-treiber.sh`, `NETZ-TREIBER: ALLES OK`; Gegenprobe `netz-e2e.sh` virtio und e1000 mit Kerntreiber grün); Host-Tests `ultar-init`, `ultar-service`, `ultar-sys`, `ultar-launcher`, `ultar-hal-pci`, `ultar-zufallsquelle`, `ultar-netztreiber` (13.12.2026); CI und Gerät offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 50b3aaa80 · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart dreimal hintereinander mit je 100 MB (Laufe 54/56/57, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
 
 ## Zweck
 
@@ -66,9 +66,21 @@ Rahmen; ein gemeldeter Sendepuffer, der nicht unterwegs war, beendet den Treiber
 Dienst `rootfs/etc/ultar/services/netztreiber.toml`: uid 856, nur `device_handle`, Fenster `1af4:1041`/`1af4:1000`,
 Filter `app`, `restart = "on-failure"`. Kein Paket kann das Recht nennen (`ultar-launcher` `INTERNAL_RIGHTS`).
 
+**E610 (Beelink GTi15 Ultra, `8086:57b0`, 2 × 10GBASE-T):** steht in `drivers::USER_MODE` – der Kern bindet
+`gen_ixgbe` nicht mehr (nur noch für die Kern-Konsole ohne init) und gibt jeden Port über den Handle ab.
+`ultar-netztreiber --e610` (`src/e610.rs`, Regeln in `lib.rs` `e610`): Konfiguration nur Speicher + Bus-Master, BAR 0
+(0x86000 Byte), Rücksetzen, MAC aus RAL/RAH, je ein Empfangs- und Sendering zu 256 Deskriptoren mit 2-KiB-Puffern in
+vier DMA-Puffern, MSI-X-Eintrag 0 (GPIE/IVAR/EITR/EIAC/EIAM/EIMS), Firmware über die Admin-Warteschlange (ACI
+`GET_VER`, `GET_LINK`, `RESTART_AN`), Verbindung alle 2 s geprüft. Jeder zurückgemeldete Deskriptor durchläuft
+`RxCheck` (Index im Ring, Länge 14…1518, kein Fehlerbit, ein Rahmen je Deskriptor) – die Regeln von `ultar-ringe`,
+hier eigenständig, weil `ultar-ringe` ein eigener Arbeitsbereich ist. Zwei Dienste desselben Programms, einer je Port:
+`netztreiber-e610.toml` (uid 857), `netztreiber-e610-b.toml` (uid 858), Fenster `8086:57b0`/`8086:57b1`; ohne
+`--adresse` bindet jeder den ersten Port, den niemand hält (`EBUSY` → nächster, `EPERM` → Kern behält ihn).
+`ultar-hal-pci::find_all` liefert die Ports in Adressreihenfolge.
+
 ## Verhalten und Grenzen
 
-* Ohne Schalter ändert sich nichts: `USER_MODE` ist leer, jede Karte bleibt beim Kerntreiber, beide Dienste enden
+* Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) beim Kerntreiber, die virtio-Dienste enden
   still mit 0 (Gegenprobe 13.12.2026: `netz-e2e.sh` virtio und e1000 grün auf demselben Kern).
 * Die Rahmenbrücke kopiert jeden Rahmen zweimal (Gerätepuffer → Prozess → Kern) und kostet einen Systemaufruf je
   Rahmen; Durchsatz nicht gemessen. Für schnelle Karten ist ein geteilter Ring der nächste Schritt.
@@ -82,8 +94,12 @@ Filter `app`, `restart = "on-failure"`. Kein Paket kann das Recht nennen (`ultar
   kennt damit physische Adressen seiner eigenen Puffer, erreicht aber nichts außerhalb der Domäne.
 * Ein Treiber, der seine Registerseiten einem Systemaufruf als Puffer gibt, lässt den Kern sein eigenes Gerät lesen –
   nur sein Gerät; die GPU nimmt solche Seiten nicht an (`gt_userptr`).
-* Kein INTx (nur MSI/MSI-X), kein I/O-Port-Zugriff, kein Function Level Reset beim Abbau (der nächste Treiber setzt
-  das Gerät selbst zurück).
+* Kein INTx (nur MSI/MSI-X), kein I/O-Port-Zugriff.
+* Abbau (SA-3 N-05): Bus-Master und Meldungen aus, DMA-Seiten zurück, dann Function Level Reset, wo das Gerät ihn kann
+  (PCIe DevCap Bit 28). FLR löscht auch BARs und Device Control: der Kern sichert Kopf 0x0c–0x3c, Command, Device
+  Control und Device Control 2 vorher und schreibt sie nach 100 ms zurück, Bus-Master bleibt aus (wie Linux
+  `pci_save_state`/`pci_restore_state`). Ohne das Zurückschreiben las der nächste Treiber BAR 0 als `0xffffffff`
+  (Gerät, Lauf 54); seither startet er (Läufe 56/57).
 
 ## Prüfung
 
@@ -103,6 +119,14 @@ Schreiben, 3 MiB an einen späten Leser, Firewall, Erneuern, feste Adresse); Kab
 absturz` (`SIGKILL`: Schnittstelle bleibt ohne Verbindung und Treiber, Karte frei); neu gestarteter Treiber, `nettest`
 noch einmal. Lokal 13.12.2026 unter TCG grün.
 
+Am Gerät (Beelink G1, Laborkern mit `ferntest`, `ultar/pruefung.sh` auf der ESP; Skripte des Laufs auf dem PC des
+Inhabers `ultar-pruefung/pruefung5{4,6,7}.sh`): Lauf 54/56 mit Schalter `8086:57b0`, Treiber über `fenster-start`
+(setzt das Gerätefenster, dann `execv`): Port `ad:00.1` gebunden als `eth1`, Firmware 7.8.18 API 1.7, DHCP, 100 MB
+von G2 in 10,1 s (100-Mbit/s-Anschluss), Router-Seite; nmap von G2 über alle 65 535 TCP-Ports: alle gefiltert;
+`kill` → `[pci-griff] ad:00.1 8086:57b0 freigegeben: bus-master aus, meldungen aus, flr, 258 dma-seiten zurueck`;
+zweiter und dritter Start je mit 100 MB. Lauf 57 ohne Schalter (USER_MODE): zwei Prozesse `--e610` nehmen je einen
+Port, ein dritter findet keinen freien und endet mit 0.
+
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (e1000/e1000e und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000/e1000e und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI, Gerätelauf); ADR-Abschnitt „Offen“.

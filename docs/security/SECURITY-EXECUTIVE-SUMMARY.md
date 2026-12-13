@@ -124,7 +124,7 @@ Vorgabe des Inhabers 13.12.2026: Der A30-Code ist Altbestand und wird später ko
 ## Nach der Behebung SA-2 (13.12.2026)
 
 Freigabe des Inhabers 13.12.2026 13:39 UTC: die Befunde im Code beheben, Ziel mindestens 9 je Bereich. Umgesetzt im Zweig
-`claude/project-thread-5tco68` (noch nicht auf `main`), belegt in QEMU/TCG (`SECURITY-TEST-RESULTS.md` Abschnitt 6):
+`claude/project-thread-5tco68` (seit 13.12.2026 auf `main`), belegt in QEMU/TCG (`SECURITY-TEST-RESULTS.md` Abschnitt 6):
 
 * **V-01 behoben**: ASLR für Programm, Lader, Stapel, mmap und Heap; KASLR – der Kern verlegt sich beim Start
   (`docs/integration/kernel-aslr.md`). Tor in `ci.sh`.
