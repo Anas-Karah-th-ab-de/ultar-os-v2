@@ -117,7 +117,11 @@ impl PidNs {
         if local == 1 {
             self.init.store(global, Ordering::Relaxed);
         }
-        self.map.lock().push((local, global));
+        // charged to the kernel: the table belongs to the namespace, which can outlive the group of
+        // the process that made the entry (HW-9 E3: a removed cell kept 4112 bytes = room for 256
+        // numbers; `unregister` already gave room back as the kernel's)
+        let mut map = self.map.lock();
+        crate::heap::kernel(|| map.push((local, global)));
     }
 
     fn unregister(&self, global: u64) {
