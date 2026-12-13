@@ -35,7 +35,10 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 - **Eine Werkstatt: der Helfer baut** (am Gerät im Test, 03.12.2026). Aus einem Satz wird ein Ablauf, aus einer Excel- oder
   CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
   Apps nach Wunsch aus fünf Vorlagen, geändert in geprüften Schritten, mit eigenem Fenster und als signiertes Paket
-  (Linux-Tests, 12.12.2026; am Gerät noch nicht gelaufen).
+  (Linux-Tests, 12.12.2026; am Gerät noch nicht gelaufen). Wo kein Baustein passt, programmiert der Helfer die Logik
+  in Rust – getestet und offline gebaut mit der Rust-Werkzeugkette im Paket, eine Prüfung lehnt unsicheren Code, Netz
+  und fremde Programme ab; ein Windows-Programm liest er, ohne es zu starten, und schreibt Beschreibung, Bauplan und
+  Testliste für den Nachbau (Linux-Tests, 13.12.2026; nicht auf dem Ultar-Kern und nicht am Gerät gelaufen).
 - **Klein** (veröffentlicht, 10.12.2026). Installationsabbild 0.8.3: 51 MB komprimiert; Ubuntu 26.04.1 Desktop:
   6,5 GB. Ultar bringt weniger Programme mit, weitere kommen aus dem Store.
 - **Ruhig im Leerlauf** (am Gerät, 10. und 11.12.2026). Der Kern ruht 98,3–99,6 % der Zeit über 16 Kerne.
@@ -104,8 +107,8 @@ Verbund am Gerät noch offen. Noch offen außerdem: unabhängige Sicherheitsprü
 - Sprachsteuerung „Hey KM“ am Gerät – der Ablauf ist gebaut und unter Linux getestet; Spracherkennung, Sprachausgabe
   und ihre Modelle fehlen noch im Systemabbild.
 - Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.
-- Werkstatt: App nach Wunsch am Gerät mit echtem Modell bis zum Start in ihrer Zelle, programmierte Apps und der
-  Nachbau einer Windows-App.
+- Werkstatt: App nach Wunsch am Gerät mit echtem Modell bis zum Start in ihrer Zelle, programmierte Apps am Gerät
+  (Rust-Werkzeugkette auf dem Ultar-Kern, eigene Bau-Zelle) und der Nachbau mit laufendem Original nebeneinander.
 - Unabhängige Sicherheitsprüfung von außen.
 - Ausgaben mit offline verwahrtem Wurzelschlüssel – Zeremonie-Skript und Lieferweg gebaut und unter Linux getestet,
   die Zeremonie selbst steht aus.

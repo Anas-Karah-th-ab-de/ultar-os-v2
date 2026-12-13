@@ -1,0 +1,43 @@
+[package]
+name = "ultar-codewerk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Code-Werkstatt: the helper programs an app in Rust (judged sources, offline build in the app's cell) and studies a Windows program to rebuild it (WERKSTATT-PLAN W3/W5)."
+
+[lib]
+name = "ultar_codewerk"
+path = "src/lib.rs"
+
+# The helper's door (`[service]` of the manifest): the bus service `codewerk`.
+[[bin]]
+name = "ultar-codewerk-agent"
+path = "src/bin/ultar-codewerk-agent.rs"
+required-features = ["bus"]
+
+# The helper's door on a real bus (needs the service: `--features bus`).
+[[test]]
+name = "agent"
+path = "tests/agent.rs"
+required-features = ["bus"]
+
+[features]
+default = []
+bus = ["dep:ultar-bus"]
+
+[dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+hex = "0.4"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+# the rebuild plan is checked against the kit it is made for
+ultar-appkit = { path = "../ultar-appkit" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# a built project is handed to the App-Builder's own check (it packs and signs it)
+ultar-appbuilder = { path = "../ultar-appbuilder" }

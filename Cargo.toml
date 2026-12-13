@@ -63,6 +63,7 @@ members = [
     "apps/ultar-settings",
     "apps/ultar-store",
     "apps/ultar-appbuilder",
+    "apps/ultar-codewerk",
     "apps/ultar-web",
     "apps/ultar-phone",
     "apps/ultar-files",

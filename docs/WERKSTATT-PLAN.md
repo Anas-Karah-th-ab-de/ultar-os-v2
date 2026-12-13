@@ -1,6 +1,6 @@
 # Werkstatt: Der Helfer baut Apps, Abläufe und Treiber auf Ultar – Plan
 
-Stand: 12.12.2026 · geprüft gegen `main` aa642f5 (Abschnitt 8 „Stand je Stufe“ und 10: Apps aus Vorlagen, Zweig `claude/project-thread-m4gcsn`; übrige Abschnitte gegen 4eee87dd) · Art: Plan · Gilt: teilweise – der Plan gilt; Abschnitt 12 (W5 App-Nachbau) ist Plan vom 05.12.2026 ohne Code; die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
+Stand: 13.12.2026 · geprüft gegen `main` aa642f5 (Abschnitt 8 „Stand je Stufe“, W3 und 12.9: Code-Werkstatt, Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804; Abschnitt 10: Apps aus Vorlagen, Zweig `claude/project-thread-m4gcsn`; übrige Abschnitte gegen 4eee87dd) · Art: Plan · Gilt: teilweise – der Plan gilt; Abschnitt 12 (W5 App-Nachbau) ist Plan vom 05.12.2026, gebaut ist seit 13.12. nur der statische Teil (12.9); die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
 
 KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · Auftrag des Inhabers vom 03.12.
 Baut auf `ultar-agentd`, `ultar-llm`/`ultar-llm-bus`/`ultar-llm-cloud`, `ultar-zellen`, `tools/ultar-paketbau`,
@@ -37,7 +37,7 @@ dort, wo **kein Compiler** nötig ist, und wächst nach oben. Jede Stufe liefert
 |---|---|---|---|
 | **W1 Abläufe** | „Wenn … dann …“: Auslöser (Zeit, Datei, Nachricht, Gerät) + Schritte aus den Werkzeugen am Bus | Beschreibung als Datei (`.uflow`), ausgeführt von `ultar-werkstattd`; nichts wird übersetzt | lokal |
 | **W2 Baukasten-Apps** | App aus Formularen, Listen, Tabellen, Diagrammen, eigenem Datenbestand | Beschreibung (`.uapp-plan`), die eine feste Laufzeit (`ultar-appkit`, ein signiertes Programm von uns) darstellt; Bedienbaum, RTL, Rechte kommen von der Laufzeit | lokal |
-| **W3 Programmierte Apps** | App mit eigener Logik in Rust | Rust-Werkzeugkette als Paket (`/pkg/rust`, Quellen der Crates mitgeliefert, Bau ohne Netz) in einer Bau-Zelle | lokal + Schlüssel |
+| **W3 Programmierte Apps** | App mit eigener Logik in Rust | Rust-Werkzeugkette im Paket der Code-Werkstatt (`/app/rust`, Quellen der Crates mitgeliefert, Bau ohne Netz; `integration/ultar-codewerk.md`), später in einer eigenen Bau-Zelle | lokal + Schlüssel |
 | **W4 Treiber** | Treiber für ein neues Gerät | Logik-Crate ohne `unsafe` + Host-Tests + Wiedergabe von Mitschnitten, dann Gerät unter Startwache | Schlüssel + wir |
 | **W5 App-Nachbau** | Verhaltensbeschreibung, Bauplan und Nachbau einer vorhandenen Windows-App | Original (Wine) und Nachbau nebeneinander in zwei Zellen, Vergleich nach jedem Schritt (Abschnitt 12) | lokal + Server + Schlüssel |
 
@@ -163,8 +163,11 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 **Stand je Stufe (05.12.2026, am Code nachgesehen):** W1 teilweise – Abläufe im Helfer
 (`system/services/ultar-agentd/src/flows.rs`); einen Dienst `ultar-werkstattd` gibt es nicht · W2 teilweise –
 `apps/ultar-appkit` und `apps/ultar-appbuilder` sind im Baum (Abschnitt 10); seit 12.12.2026 baut der Helfer Apps
-nach Wunsch aus Vorlagen und erweitert sie in geprüften Schritten (Linux; am Gerät offen: `OFFEN-PLAN.md` 11.13) · W3 offen – hängt an Fäden auf mehreren
-Kernen (`docs/OFFEN-PLAN.md` 3.8) und an `/pkg` (5.1f) · W4 offen · W5 offen – nur Plan (Abschnitt 12; `OFFEN-PLAN.md` Abschnitt C, Fragen B25–B27). Die Werkstatt hat in `OFFEN-PLAN.md` keinen eigenen
+nach Wunsch aus Vorlagen und erweitert sie in geprüften Schritten (Linux; am Gerät offen: `OFFEN-PLAN.md` 11.13) · W3 teilweise – seit 13.12.2026 die
+Code-Werkstatt (`apps/ultar-codewerk`, `integration/ultar-codewerk.md`): Rust-Projekt, Richter, Tests und Bau offline
+mit der Werkzeugkette im Paket (Linux); am Ultar-Kern und Gerät offen (`OFFEN-PLAN.md` 11.21, 3.8) · W4 offen · W5
+teilweise – der statische Teil (12.9, Linux 13.12.); Beobachten, Spiegel und Dauerlauf offen (Abschnitt 12; `OFFEN-PLAN.md`
+Abschnitt C, Fragen B25–B27). Die Werkstatt hat in `OFFEN-PLAN.md` keinen eigenen
 Abschnitt; berührt sind 3.8, 5.1, 5.3a und 6.5. NPU: Intels Level-Zero-Laufzeit läuft inzwischen (ZETEST, OFFEN-PLAN 4.5c).
 
 ## 9. Entscheidungen des Inhabers (03.12.2026)
@@ -229,7 +232,7 @@ Abnahme: 4-GiB-Datei schreiben und lesen mit Prüfsumme; Ladezeit des 35B-Modell
 
 Beides sind Arbeiten von Tagen mit je mehreren CI-Runden (70 min je Runde), kein Teil dieses Laufs.
 
-## 12. W5 App-Nachbau: der Helfer studiert eine Windows-App und baut sie nach (Plan vom 05.12.2026, offen – kein Code)
+## 12. W5 App-Nachbau: der Helfer studiert eine Windows-App und baut sie nach (Plan vom 05.12.2026; statischer Teil gebaut 13.12.2026, 12.9)
 
 Auftrag des Inhabers vom 05.12.2026: Der Helfer lässt das Original und seinen Nachbau nebeneinander laufen, studiert
 das Original samt Dateien und gleicht den Nachbau an – selbständig, bis er fertig ist, auch über Tage.
@@ -353,3 +356,16 @@ Erst nach A7 an einer fremden App: zuerst eine kleine .NET-App, dann eine kleine
 - Kopierschutz und Lizenzprüfung werden nicht umgangen; erkennt die Werkstatt einen, bricht sie ab.
 - Kein Code, keine Grafik, kein Text des Originals im Nachbau.
 - Vor A3 an einer fremden App entscheidet der Inhaber über die rechtliche Zulässigkeit (Frage B25).
+
+### 12.9 Gebaut: der statische Teil (13.12.2026, Linux)
+
+Ohne Wine, Spiegel und Zellen-Spur kann der Helfer heute mit der Code-Werkstatt (`integration/ultar-codewerk.md`):
+
+| Schritt aus 12.1–12.5 | Werkzeug | Stand |
+|---|---|---|
+| Original lesen (statt Erkunden im Lauf) | `win_inspect`: Imports mit Bedeutung (Dateien, Netz, Registry, Drucken …), Dialoge mit Steuerelementen, Menüs, Zeichenketten, Version, .NET, Packer | gebaut; das Programm wird nie gestartet |
+| Karte, Beschreibung, Bauplan, Testliste | `rebuild_start` → `Dokumente/Werkstatt/<name>/` mit `karte.json`, `beschreibung.md`, `bauplan.json` (Schritte für `ultar-appkit`), `tests.md`, `stand.json` | gebaut; gepackt/geschützt → `stopped-packed` (12.7, 12.8) |
+| Beschreiben | `rebuild_note` (Abschnitt der Beschreibung ergänzen) | gebaut |
+| Nachbauen | Bauplan mit `app_change` (W2), Logik mit `code_*` (W3) | gebaut, Linux |
+| Vergleichen | `rebuild_compare`: zwei Ausgabedateien, Zahlen und Daten normalisiert, Spalten ausnehmbar; Ergebnis in `tests.md`/`stand.json` | gebaut; Ausgaben legt die Person oder der Helfer bereit |
+| Beobachten, Spiegel, Abdeckung, Dauerlauf (A1, A2, A4, A6, A7) | `aw_*`, `ultar-appwerk`, `ultar-werkstattd` | offen |

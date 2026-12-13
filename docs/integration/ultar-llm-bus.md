@@ -1,6 +1,6 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 13.12.2026 · geprüft gegen `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -34,7 +34,7 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 - Alle 10 s fragt der Dienst `/health` und `/v1/models`. Bereit heißt: der Modell-Dienst antwortet
   und ein Modell ist da. Es zählt das geladene Modell, sonst das größte vorhandene.
 - Klasse nach Dateigröße: bis 1,7 GB klein, bis 5,8 GB mittel, darüber groß.
-- `llm.complete` geht als `/v1/chat/completions` weiter, höchstens 110 s; Antwort höchstens 16 KiB.
+- `llm.complete` geht als `/v1/chat/completions` weiter; Wartezeit `think_time(max_tokens)`: 110 s, bei vielen erbetenen Token 0,1 s je Token (die Werkstatt des Helfers bittet um 4096 Token → 410 s); Antwort höchstens 32 KiB (seit 13.12.2026, vorher 16 KiB).
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.
 - Die Anfrage geht mit `"stream": false` an den Modell-Dienst (`src/backend.rs`): die Antwort kommt als Ganzes,
   `llm.complete` hat kein Teilstück.

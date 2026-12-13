@@ -6,11 +6,18 @@ use std::collections::BTreeMap;
 
 /// Longest answer of the model in tokens.
 pub const MAX_TOKENS: u32 = 256;
+/// Longest answer in the workshop: a whole source file is one answer.
+pub const WORKSHOP_TOKENS: u32 = 4096;
 
 /// Something that lets a model answer.
 pub trait Thinker {
     /// The model's answer to `prompt` under `system`; `None` when no model answered.
     fn think(&self, system: &str, prompt: &str) -> Option<String>;
+
+    /// The same with room for a long answer ([`WORKSHOP_TOKENS`]): a source file in the workshop.
+    fn think_long(&self, system: &str, prompt: &str) -> Option<String> {
+        self.think(system, prompt)
+    }
 }
 
 /// What a model decided.
@@ -24,11 +31,22 @@ pub enum Move {
 
 /// The rules for the model: who it is, the tools the person left open, and the one form its answers have.
 pub fn system_prompt(limits: &Limits) -> String {
+    prompt_for(limits, false)
+}
+
+/// The rules for the model in the workshop: its tools and how it works there.
+pub fn workshop_prompt(limits: &Limits) -> String {
+    prompt_for(limits, true)
+}
+
+fn prompt_for(limits: &Limits, workshop: bool) -> String {
     let mut text = String::from(
         "You are the helper of this device. You answer in the language of the person, \
          Arabic first. You can only act through these tools:\n",
     );
-    for tool in TOOLS.iter().filter(|t| limits.closes(t).is_none()) {
+    let open =
+        |t: &&crate::tools::Tool| limits.closes(t).is_none() && crate::tools::listed(t, workshop);
+    for tool in TOOLS.iter().filter(open) {
         text.push_str(&format!(
             "- {}({}): {}\n",
             tool.name,
@@ -52,9 +70,23 @@ pub fn system_prompt(limits: &Limits) -> String {
          how much battery is left -> {\"tool\":\"battery\",\"args\":{}} ; \
          thank you -> {\"say\":\"You are welcome.\"}\n",
     );
+    if workshop {
+        text.push_str(WORKSHOP_RULES);
+    }
     text.push_str(crate::untrusted::RULES);
     text
 }
+
+/// How the model works in the workshop (WERKSTATT-PLAN §4: the judge is a program).
+const WORKSHOP_RULES: &str =
+    "Workshop: first try the templates (app_templates, app_start, app_change); \
+program in Rust (code_start) only for logic no part has. Work in small steps: keep every rule of \
+the app in src/lib.rs with #[test] tests, run code_test after each change, fix what it reports \
+(file:line), then code_build; build_package and install_package only when both pass. \
+A rebuild of a Windows program: win_inspect, rebuild_start, then rebuild the screens with \
+app_change and the logic with code_*, write what you learn with rebuild_note, and prove each \
+function with rebuild_compare. Never copy code, pictures or long texts of the original. \
+Use code_write for a new or short file and code_edit for a change in a long one.\n";
 
 fn plain(value: &serde_json::Value) -> String {
     match value {
@@ -133,9 +165,15 @@ mod tests {
             see_screen: true,
             ..Limits::default()
         };
-        let rules = system_prompt(&open);
+        let (rules, workshop) = (system_prompt(&open), workshop_prompt(&open));
         for tool in TOOLS {
-            assert!(rules.contains(tool.name), "{}", tool.name);
+            // the workshop's tools are told once it is open, the others before
+            let told = if crate::tools::WORKSHOP.contains(&tool.name) {
+                &workshop
+            } else {
+                &rules
+            };
+            assert!(told.contains(tool.name), "{}", tool.name);
         }
         assert!(rules.contains("{\"say\":\"text\"}"));
         // Seeing the screen is not told to the model until the person allowed it.

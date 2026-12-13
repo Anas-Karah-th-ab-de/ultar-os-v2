@@ -65,6 +65,7 @@
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
+//! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `km-code-craft.codewerk`, see [`codewerk`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
@@ -136,6 +137,7 @@ pub mod calendar;
 pub mod call;
 pub mod camera;
 pub mod capture;
+pub mod codewerk;
 pub mod contacts;
 pub mod device_service;
 pub mod devices;
@@ -324,6 +326,7 @@ mod tests {
         check_call::<super::appbuilder::StartApp>();
         check_call::<super::appbuilder::ChangeApp>();
         check_call::<super::appbuilder::ShowApp>();
+        check_call::<super::codewerk::Act>();
         check_call::<super::mesh_received::Inbox>();
         check_call::<super::mesh_received::SetInbox>();
         check_call::<super::camera::Prepare>();
