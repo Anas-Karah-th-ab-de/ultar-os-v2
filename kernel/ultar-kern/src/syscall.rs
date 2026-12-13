@@ -68,6 +68,10 @@ pub fn poll_input() {
 }
 
 fn poll_terminal() {
+    // only background services run: the keys belong to the kernel console (`proc::run_all`)
+    if !proc::vordergrund_laeuft() {
+        return;
+    }
     let mut t = TTY.lock();
     for _ in 0..64 {
         let c = match crate::console::serial_get() {
@@ -773,6 +777,12 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
     if let Some(r) = crate::svcdev::uinput::sys_read(fd) {
         return Res::Val(r);
     }
+    match crate::svcdev::pci::sys_read(fd, buf, n) {
+        Some(crate::svcdev::pci::Io::Val(v)) => return Res::Val(v),
+        // the device's interrupt moves the key; a second as the net below (waitkey)
+        Some(crate::svcdev::pci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, crate::arch::uptime_ms() + 1000)),
+        None => {}
+    }
     match crate::svcdev::pcm::sys_read(fd, buf, n) {
         Some(crate::svcdev::pcm::Io::Val(v)) => return Res::Val(v),
         // the stream moves 192 bytes per millisecond: look again in 5 ms
@@ -894,7 +904,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Console => Src::Console,
             FdKind::Null => Src::Data(Vec::new()),
             // handled above (copied straight into the caller's memory)
-            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) => Src::Err(-EBADF),
+            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
@@ -1175,6 +1185,10 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         None => piece,
     };
     let Some(data) = get(buf, piece) else { return Res::Val(-EFAULT) };
+    // `/dev/random`: into the pool without credit (outside the process table's lock)
+    if with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::Random))).unwrap_or(false) {
+        crate::zufall::von_programm(&data);
+    }
     // a key of a terminal's line discipline that signals its foreground group (^C …)
     let mut tty_signal: Option<(u64, u64)> = None;
     let r = with(|p| {
@@ -1750,6 +1764,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Ns(_) => Ok(stat_buf(0o100444, 0, 12, 0)),
             FdKind::RawPart(r) => Ok(stat_buf(0o060600, r.size(), 13, 0)),
             FdKind::Hci(_) | FdKind::Uinput(_) => Ok(stat_buf(0o020600, 0, 14, 0)),
+            FdKind::Pci(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pci::NODE).unwrap_or(0))),
             FdKind::Pcm(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pcm::NODE).unwrap_or(0))),
             FdKind::Kamera(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::kamera::NODE).unwrap_or(0))),
             FdKind::Dri(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::dri::NODE).unwrap_or(0))),
@@ -2648,6 +2663,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::accel::sys_ioctl(fd, req, arg) {
         return r;
     }
+    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Fb(f)) => Some(Err(f.1)),
         Some(FdKind::Eingabe(e)) => Some(Ok(e.0)),
@@ -2805,6 +2823,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Epoll(_) => 0,
         FdKind::Eingabe(e) => r(crate::eingabe::bereit(e.0, e.2)),
         FdKind::Hci(h) => r(crate::svcdev::hci::ready(h)) | w(true),
+        FdKind::Pci(h) => r(crate::svcdev::pci::ready(h)),
         FdKind::Uinput(_) => w(true),
         FdKind::Pcm(f) => {
             let (rd, wr) = crate::svcdev::pcm::ready(f);

@@ -332,6 +332,31 @@ pub fn ultar_id_window_get() -> Result<(u32, u32), Errno> {
         .map(|v| (v as u64 as u32, (v as u64 >> 32) as u32))
 }
 
+/// `prctl` option of the Ultar kernel: set or narrow the device window.
+const PR_ULTAR_DEVICE_WINDOW: usize = 0x554c_520a;
+/// `prctl` option of the Ultar kernel: the device window.
+const PR_ULTAR_DEVICE_WINDOW_GET: usize = 0x554c_520b;
+
+/// Sets (first call) or narrows the PCI devices the right `device_handle`
+/// binds on the Ultar kernel: `packed` holds two ids `vendor << 16 | device`
+/// (low and high half, 0 = empty). Inherited, never widened.
+pub fn ultar_device_window(packed: u64) -> Result<(), Errno> {
+    // SAFETY: the option takes the window as a plain integer, no pointer.
+    check(unsafe {
+        raw(
+            nr::PRCTL,
+            [PR_ULTAR_DEVICE_WINDOW, packed as usize, 0, 0, 0],
+        )
+    })
+    .map(|_| ())
+}
+
+/// The device window of this process, packed as for [`ultar_device_window`].
+pub fn ultar_device_window_get() -> Result<u64, Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_DEVICE_WINDOW_GET, 0, 0, 0, 0]) }).map(|v| v as u64)
+}
+
 /// `prctl` option of the Ultar kernel: set the "internet only" barrier (one way, inherited).
 const PR_ULTAR_NET_GUARD: usize = 0x554c_5202;
 /// `prctl` option of the Ultar kernel: whether the barrier is set.

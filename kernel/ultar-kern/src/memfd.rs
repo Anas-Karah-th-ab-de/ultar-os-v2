@@ -432,6 +432,8 @@ impl Drop for MemObj {
 pub enum Backing {
     Obj(Arc<MemObj>, bool, u64),
     Framebuffer(u8, u64),
+    /// Register pages or a DMA buffer of a device bound to a driver process (`svcdev/pci.rs`).
+    Pci(Arc<crate::svcdev::pci::Mapping>),
 }
 
 /// Live mappings of each framebuffer: a mode switch replaces the buffer, so it waits until there are none.
@@ -472,6 +474,7 @@ impl Backing {
                 out.extend((0..n).map(|i| fb.base + off + i * 4096));
                 Some(out)
             }
+            Backing::Pci(m) => m.frames(len),
         }
     }
 
@@ -494,7 +497,7 @@ impl Backing {
                 *w = true;
                 true
             }
-            Backing::Framebuffer(..) => false,
+            Backing::Framebuffer(..) | Backing::Pci(_) => false,
         }
     }
 
@@ -502,7 +505,7 @@ impl Backing {
     pub fn writable(&self) -> bool {
         match self {
             Backing::Obj(_, w, _) => *w,
-            Backing::Framebuffer(..) => true,
+            Backing::Framebuffer(..) | Backing::Pci(_) => true,
         }
     }
 }
@@ -512,6 +515,7 @@ impl Clone for Backing {
         match self {
             Backing::Obj(o, w, off) => Backing::of(o.clone(), *w, *off),
             Backing::Framebuffer(idx, off) => Backing::framebuffer(*idx, *off),
+            Backing::Pci(m) => Backing::Pci(m.clone()),
         }
     }
 }
@@ -529,6 +533,7 @@ impl Drop for Backing {
                     n.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
                 }
             }
+            Backing::Pci(_) => {}
         }
     }
 }

@@ -131,7 +131,7 @@ crates = ["platform/ultar-surface", "platform/ultar-compositor"]
 [[allow]]
 from = "system-services"
 to = "system-hal"
-crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink"]
+crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink", "system/hal/ultar-hal-pci"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).

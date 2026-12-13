@@ -14,6 +14,7 @@
 //! | `groups` | supplementary group ids (≤ 16) | none |
 //! | `rights` | kernel rights the service keeps (names, see [`RIGHT_NAMES`]; `all` only with the administrator's override in `init.toml`) | none |
 //! | `id_window` | `"lo-hi"`: the only ids the right `set_id` (and `kill_any`) still reaches besides the service's own (Ultar kernel, `kernel/ultar-kern/src/cred.rs` `IdWindow`) | all ids |
+//! | `geraete` | `["vvvv:dddd", …]` (hex, ≤ 2): the only PCI devices the right `device_handle` binds (Ultar kernel, `kernel/ultar-kern/src/svcdev/pci.rs`); only beside that right | none |
 //! | `slice` | memory group parent: `system`, `session`, `apps` | `system` |
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
@@ -29,7 +30,7 @@ use std::path::{Path, PathBuf};
 
 /// Names of the kernel rights a service file may keep, in bit order
 /// (`kernel/ultar-kern/src/isolation/rights.rs`).
-pub const RIGHT_NAMES: [&str; 17] = [
+pub const RIGHT_NAMES: [&str; 18] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -47,6 +48,7 @@ pub const RIGHT_NAMES: [&str; 17] = [
     "cell_chown",
     "compute",
     "device_nodes",
+    "device_handle",
 ];
 /// The services that may keep the internal right `compute` (the GPU's compute node): fixed here,
 /// at the factory – a service file of any other name that asks for it is refused.
@@ -55,7 +57,12 @@ pub const COMPUTE_SERVICES: [&str; 1] = ["llm"];
 /// below `/dev`): fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
 /// Mask of every right the kernel knows.
-pub const ALL_RIGHTS: u64 = 0x1ffff;
+pub const ALL_RIGHTS: u64 = 0x3ffff;
+/// The services that may keep the right `device_handle` (drive a PCI device from user mode, ADR
+/// `adr-treiber-benutzermodus`): the driver processes, fixed here like [`COMPUTE_SERVICES`].
+pub const DEVICE_HANDLE_SERVICES: [&str; 2] = ["zufallsquelle", "netztreiber"];
+/// Most devices in a service's device window (`geraete`).
+pub const MAX_DEVICES: usize = 2;
 /// Default deadline for `READY`.
 pub const DEFAULT_START_TIMEOUT_MS: u64 = 10_000;
 /// Longest accepted deadline (start or stop).
@@ -191,6 +198,8 @@ struct ConfineFile {
     #[serde(default)]
     id_window: Option<String>,
     #[serde(default)]
+    geraete: Vec<String>,
+    #[serde(default)]
     slice: Slice,
     #[serde(default)]
     cgroup: BTreeMap<String, String>,
@@ -275,6 +284,9 @@ pub struct Confinement {
     pub all_rights: bool,
     /// The ids `set_id`/`kill_any` still reach (`id_window`); `None`: all.
     pub id_window: Option<(u32, u32)>,
+    /// The PCI devices (`vendor << 16 | device`) the right `device_handle` binds (`geraete`);
+    /// `None`: none.
+    pub devices: Option<[u32; 2]>,
     /// Parent of its memory group.
     pub slice: Slice,
     /// Limits for its memory group.
@@ -449,6 +461,7 @@ impl ServiceSpec {
         if sets_nodes && !DEVICE_NODE_SERVICES.contains(&name.as_str()) {
             return Err(SpecError::Right("device_nodes".to_owned()));
         }
+        crate::spec_devices::check(&file.confine.rights, &file.confine.geraete, &name)?;
         if file.confine.root_on_linux && file.confine.user.is_none() {
             return Err(SpecError::Bound("root_on_linux without user"));
         }
@@ -488,6 +501,7 @@ impl ServiceSpec {
                 None => None,
                 Some(text) => Some(id_window(text).ok_or(SpecError::Bound("id_window"))?),
             },
+            devices: crate::spec_devices::window(&confine.geraete)?,
             slice: confine.slice,
             limits: confine.cgroup,
             dirs: paths(confine.dirs),

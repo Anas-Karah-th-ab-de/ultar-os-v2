@@ -216,6 +216,15 @@ pub fn bind_all(devs: Vec<PciDev>) {
             out.push(b);
             continue;
         }
+        // its driver runs as a process: no kernel driver, bus mastering off until that process binds it
+        if crate::drivers::user_mode(&d) {
+            let cmd = d.r32(0x04) & 0xffff;
+            d.w32(0x04, cmd & !(1 << 2));
+            crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
+            b.driver = Some(crate::drivers::USER_MODE_NAME);
+            out.push(b);
+            continue;
+        }
         if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
             let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
             crate::kernspeed::mark(drv.name());

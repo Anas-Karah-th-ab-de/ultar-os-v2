@@ -61,10 +61,16 @@ impl Rights {
     /// and the bits for everybody never grow – so nothing the holder sets opens a device to itself.
     /// The seat service needs it (`ultar-devd-seat`: input and display nodes for the group `seat`).
     pub const DEVICE_NODES: Rights = Rights(1 << 16);
+    /// Drive one PCI device from a process (`/dev/ultar/pci`, `svcdev/pci.rs`; ADR
+    /// `adr-treiber-benutzermodus`): its register pages, DMA buffers in its own IOMMU domain and its
+    /// message interrupts – only devices the kernel leaves to user mode and only those in the
+    /// process's device window (`prctl(PR_ULTAR_DEVICE_WINDOW)`); without a window it opens nothing.
+    /// Far narrower than `LOAD_DRIVER` (no kernel code, no other device, no memory outside the domain).
+    pub const DEVICE_HANDLE: Rights = Rights(1 << 17);
     /// No right at all.
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
-    pub const ALL: Rights = Rights(0x1ffff);
+    pub const ALL: Rights = Rights(0x3ffff);
     /// The set `ultar-init` starts with as PID 1 (SECURITY-AUDIT K-11): what the shipped service files keep
     /// and what it needs itself (mount, set_id, file_admin, manage_groups for the start of a service,
     /// reboot for power off and restart) - every right but `LOAD_DRIVER`, which no service keeps. A

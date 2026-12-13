@@ -1,0 +1,14 @@
+[package]
+name = "ultar-zufallsquelle"
+version = "0.9.5"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "First driver in user mode: the virtio random source (virtio 1.x over PCI) through the Ultar kernel's device handle, its bytes into /dev/random (system services)"
+
+[[bin]]
+name = "ultar-zufallsquelle"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }

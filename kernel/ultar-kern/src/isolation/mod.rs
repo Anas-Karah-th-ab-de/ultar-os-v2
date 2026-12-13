@@ -62,12 +62,14 @@ pub struct Isolation {
     pub net: net::NetView,
     /// Which ids the rights `SET_ID` and `KILL_ANY` still reach (`None`: all, crate::cred::IdWindow).
     pub ids: Option<crate::cred::IdWindow>,
+    /// Which PCI devices the right `DEVICE_HANDLE` reaches (`None`: none, crate::svcdev::pci::DeviceWindow).
+    pub devices: Option<crate::svcdev::pci::DeviceWindow>,
 }
 
 impl Isolation {
     /// State of a program started by the kernel: the host tree, the initial pid namespace, every right.
     pub fn host() -> Isolation {
-        Isolation { mnt: MountNs::initial(), root: String::from("/"), root_id: 0, pid_ns_children: PidNs::initial(), rights: Rights::ALL, cred: crate::cred::Cred::ROOT, net: net::NetView::HOST, ids: None }
+        Isolation { mnt: MountNs::initial(), root: String::from("/"), root_id: 0, pid_ns_children: PidNs::initial(), rights: Rights::ALL, cred: crate::cred::Cred::ROOT, net: net::NetView::HOST, ids: None, devices: None }
     }
 
     /// Whether the view is narrower than the host tree (anything but the initial namespace with root `/`).

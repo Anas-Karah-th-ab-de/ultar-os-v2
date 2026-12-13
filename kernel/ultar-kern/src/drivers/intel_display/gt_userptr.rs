@@ -54,6 +54,8 @@ pub fn user_pages(dev: &mut Device, addr: u64, len: u64) -> Result<UserPages<Pin
                 uncached &= o.write_combining();
                 pages.extend_from_slice(frames);
             }
+            // another device's registers or DMA buffers: never handed to the GPU
+            Backing::Pci(_) => return Err(Errno::Fault),
         }
         if !crate::mem::try_reserve(&mut keep, 1) {
             return Err(Errno::NoMem);

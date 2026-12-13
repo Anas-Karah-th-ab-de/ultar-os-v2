@@ -62,6 +62,14 @@
 #   5o2. address-space layout randomisation (aslrtest, ASLRTEST: ALLES OK, SECURITY-AUDIT V-01): eight starts
 #       put program, stack, mmap area and heap at eight different places, fork keeps the parent's layout,
 #       and the kernel itself runs at a random place (kaslr.rs, "kaslr an (" in `sicherheit`),
+#   5o3. drivers in user mode (pci-griff.sh, PCI-GRIFF: ALLES OK, SECURITY-AUDIT V-07): the device handle
+#       /dev/ultar/pci only with the right device_handle and the device in the window, never a device of a
+#       kernel driver, no BAR/MSI-X/configuration write beyond the command bits, DMA only in the device's
+#       domain; ultar-zufallsquelle drives virtio-rng from a process; a killed driver frees the device
+#       and the restarted one takes it over,
+#   5o4. a network card driven by a process (netz-treiber.sh, NETZ-TREIBER: ALLES OK): ultar-netztreiber with
+#       the one right device_handle drives virtio-net, the frames cross the handle's frame bridge to the kernel's
+#       network stack – the wired-network check of 5n over it, cable out and in, SIGKILL and restart,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -288,6 +296,20 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/iommu-fehler.sh > "${IOMMU_SU
   echo "ok    $(tail -1 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}")"
 else
   echo "FAIL  IOMMU-FEHLER"; tail -30 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}"; exit 1
+fi
+# Drivers in user mode (SECURITY-AUDIT V-07): the device handle /dev/ultar/pci and the first driver in user
+# mode (ultar-zufallsquelle) behind VT-d and interrupt remapping, crash and restart (tools/kern-test/pci-griff.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh > "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}")"
+else
+  echo "FAIL  PCI-GRIFF"; tail -40 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}"; exit 1
+fi
+# A network card driven by a process (ultar-netztreiber, virtio-net) over the handle's frame bridge: the whole
+# wired-network check, cable out and in, crash and restart of the driver (tools/kern-test/netz-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/netz-treiber.sh > "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}")"
+else
+  echo "FAIL  NETZ-TREIBER"; tail -40 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}"; exit 1
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then

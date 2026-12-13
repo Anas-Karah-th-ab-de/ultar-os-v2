@@ -21,6 +21,10 @@
 //! * `/dev/accel/accel0` – the NPU for programs (`accel.rs`, Linux `ivpu` uAPI); right
 //!   [`Rights::RAW_DEVICE`] or `COMPUTE`, present once the NPU driver bound a device.
 //!
+//! * `/dev/ultar/pci` – the device handle (`pci.rs`): one PCI device the kernel leaves to user mode,
+//!   driven by a driver process; right [`Rights::DEVICE_HANDLE`] plus the device in the caller's
+//!   device window.
+//!
 //! The gate of these nodes is their right alone (default deny): `RAW_DEVICE`, `FILE_ADMIN`, the
 //! node's owner and mode open nothing here. The nodes report root-owned `0600`.
 
@@ -32,6 +36,7 @@ pub mod accel;
 pub mod dri;
 pub mod hci;
 pub mod kamera;
+pub mod pci;
 pub mod pcm;
 pub mod uinput;
 
@@ -48,6 +53,9 @@ const USB_MIC_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = ["ultar/
 pub fn node(d: &str) -> Option<&'static str> {
     if d == UINPUT_NODE {
         return Some(UINPUT_NODE);
+    }
+    if d == pci::NODE {
+        return Some(pci::NODE);
     }
     if d == pcm::NODE {
         return pcm::present().then_some(pcm::NODE);
@@ -79,6 +87,7 @@ pub fn node(d: &str) -> Option<&'static str> {
 pub fn names() -> Vec<String> {
     let mut v: Vec<String> = crate::drivers::gen_xhci::bt::nodes().into_iter().map(|i| alloc::format!("hci{i}")).collect();
     v.push(String::from("uinput"));
+    v.push(String::from("pci"));
     if pcm::present() {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
@@ -100,6 +109,8 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::SOUND)
     } else if d == kamera::NODE || d == kamera::FULL_NODE {
         Some(Rights::CAMERA)
+    } else if d == pci::NODE {
+        Some(pci::RIGHT)
     } else if d == dri::NODE {
         Some(dri::RIGHT)
     } else if d == accel::NODE {
@@ -135,6 +146,9 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
     if !opens(&alloc::format!("/dev/{d}"), rights).ok_or(-ENOENT)? {
         return Err(-EACCES);
     }
+    if d == pci::NODE {
+        return pci::open();
+    }
     if d == dri::NODE {
         return dri::open();
     }
@@ -167,6 +181,10 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
 pub fn rdev(d: &str) -> Option<u64> {
     if d == UINPUT_NODE {
         return Some(10 << 8 | 223);
+    }
+    if d == pci::NODE {
+        // misc major, a minor of its own
+        return Some(10 << 8 | 239);
     }
     if d == dri::NODE {
         // DRM major 226, render nodes start at minor 128

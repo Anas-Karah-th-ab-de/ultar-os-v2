@@ -1,7 +1,8 @@
 //! Programs the Ultar kernel starts itself – outside `ultar-init` and so outside the service
 //! files and their allow-list (`shipped_services.rs`). Each of them starts as root with every
 //! kernel right (`Isolation::host`) – except ultar-init, which starts with the fixed set of
-//! `init_rights.rs`, and the developer access with `Rights::DEVELOPER` – so each stands here with
+//! `init_rights.rs`, the developer access with `Rights::DEVELOPER`, and a driver process of the
+//! console with `Rights::DEVICE_HANDLE` alone – so each stands here with
 //! the condition under which it starts and the reason it may. The test reads the kernel's sources: a start that is not
 //! listed, a listed one that is gone, a new way to start a program, or the developer access
 //! without its switch fails it.
@@ -11,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The kernel's calls that start a program (`kernel/ultar-kern/src/proc.rs`).
-const START_CALLS: [&str; 3] = ["spawn", "spawn_hintergrund", "spawn_init"];
+const START_CALLS: [&str; 4] = ["spawn", "spawn_hintergrund", "spawn_init", "spawn_treiber"];
 
 /// One place in the kernel that starts programs.
 struct Started {
@@ -29,7 +30,7 @@ struct Started {
     why: &'static str,
 }
 
-const KERNEL_STARTED: [Started; 5] = [
+const KERNEL_STARTED: [Started; 6] = [
     Started {
         file: "shell.rs",
         call: "spawn_init",
@@ -53,6 +54,14 @@ const KERNEL_STARTED: [Started; 5] = [
         program: "ultar-sshd, the developer access (port 2222, keys only)",
         when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image, or /data/ultar/entwickler/an in the sealed folder (a real folder of user 850, 0700: fs::developer_dir_sealed), and no .../aus; the port opens for the listener's user only (offen PORT nutzer 0); the program listens only once a key is allowed",
         why: "root with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03): it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
+    },
+    Started {
+        file: "shell.rs",
+        call: "spawn_treiber",
+        times: 1,
+        program: "a driver in user mode named at the kernel console (console command treiberprozess, e.g. ultar-netztreiber on a kernel without init)",
+        when: "only while the console is open (test image, installation medium, or developer access on: console_open), typed there with the program and one or two PCI ids",
+        why: "the opposite of every right: it starts with the one right device_handle and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
     },
     Started {
         file: "ferntest.rs",
@@ -149,7 +158,7 @@ fn the_kernel_has_no_other_way_to_start_a_program() {
     public.sort_unstable();
     assert_eq!(
         public,
-        ["", "_hintergrund", "_init"],
+        ["", "_hintergrund", "_init", "_treiber"],
         "pub fn spawn* in proc.rs"
     );
     // what the list says about every one of them: root with every right
