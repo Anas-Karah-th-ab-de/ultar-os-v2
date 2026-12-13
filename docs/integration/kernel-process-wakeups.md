@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-13 · free local ports never the device-group ports: `main` 68bd57481 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 

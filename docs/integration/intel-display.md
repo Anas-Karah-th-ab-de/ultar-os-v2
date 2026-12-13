@@ -1,6 +1,6 @@
 # Intel display driver (Ultar kernel)
 
-Status: 2026-12-13 · checked against `main` 68bd57481 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
+Status: 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
 
 ## Purpose
 
