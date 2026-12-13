@@ -2,8 +2,12 @@
  * Ausgabe "NPU-LAUFZEIT: ALLES OK", wenn ein Geraet vom Typ VPU (NPU) mit Namen da ist. */
 #include <level_zero/ze_api.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 int main(void) {
+    /* Der Lader sucht Treiber nur in den Bibliotheksordnern des Systems, nicht in seinem eigenen Ordner:
+     * wie ultar-hal-npu ihm den Treiber des Pakets nennen. */
+    setenv("ZE_ENABLE_ALT_DRIVERS", "/pkg/npu-laufzeit/lib/libze_intel_npu.so.1", 0);
     ze_result_t r = zeInit(0);
     printf("zeInit: 0x%x\n", (unsigned)r);
     if (r != ZE_RESULT_SUCCESS) return 1;

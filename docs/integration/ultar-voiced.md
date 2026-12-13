@@ -84,7 +84,7 @@ Gründe:
   Prüfungen: `--voices=ar` nennt „Arabic“, `-v ar --stdout hello` liefert „RIFF“.
 
 - `npu-laufzeit/paket.toml`: Level-Zero-Lader 1.34.0 und Intels NPU-Treiber 1.39.1 (ohne Compiler) für Whisper auf
-  der NPU (Fachdokument `intel-npu.md`). Prüfung: `ze-probe` findet die NPU des Bau-Rechners.
+  der NPU (Fachdokument `intel-npu.md`). Prüfung: `ze-probe` findet die NPU des Bau-Rechners (server1 .17, 13.12.2026: `NPU-LAUFZEIT: ALLES OK`).
 
 Die Pakete werden am Zielpräfix (`/pkg/whisper`, `/pkg/espeak-ng`, `/pkg/npu-laufzeit`) gebaut und sind mit
 `sha256` der Quellen fixiert.

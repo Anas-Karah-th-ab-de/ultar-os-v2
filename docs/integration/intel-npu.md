@@ -202,9 +202,12 @@ on the build side).
   or networks the service starts `whisper-server` as before (`engine::Fallback`); `ULTAR_VOICED_NPU=0` switches off.
 * **Runtime package `npu-laufzeit`** (`tools/ultar-paketbau/pakete/npu-laufzeit`): Level Zero loader 1.34.0 and Intel's
   user-space driver 1.39.1 (`libze_intel_npu.so`, without the compiler) from the upstream sources, the driver's
-  submodules pinned to the commits it names; the loader carries `/pkg/npu-laufzeit/lib` as run path and `ultar-hal-npu`
-  opens `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there. Built by hand from exactly these sources on server1,
-  the pair loads the driver from its own folder and gives the same Whisper text and times as Intel's packages.
+  submodules pinned to the commits it names. The loader looks for drivers only in the system's library folders, so
+  `ultar-hal-npu` opens `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there and names the package's driver with
+  `ZE_ENABLE_ALT_DRIVERS`. Built with `ultar-paketbau` on server1 (on `grafik-laufzeit`): closure 5 programs and
+  libraries, nothing outside `/pkg/npu-laufzeit`; the check `ze-probe` in an empty root with only the packages,
+  `/dev/accel` and `/sys` finds `Intel(R) AI Boost` (`NPU-LAUFZEIT: ALLES OK`). Whisper through the packaged loader and
+  driver gives the same text and times as with Intel's packages.
 * **In the system:** `voiced.toml` and `ocrd.toml` get the right `compute` (factory list `COMPUTE_SERVICES` in
   `ultar-init` now `llm`, `voiced`, `ocrd`; the kernel opens `/dev/accel/accel0` with it), `voiced` reads the networks from
   `/data/ultar/models/voice/npu` (model packs: role `stt-npu`, `ultar-modelpack`), `tools/vm/make-vmware.sh` copies the
@@ -227,6 +230,5 @@ What is proven, by level – each line is a separate claim:
 
 ## Open
 
-* OFFEN-PLAN 4.5c – NPU inference: the package `npu-laufzeit` built with `ultar-paketbau` and its check on a machine
-  with NPU; the networks in the image / model packs (built where a NPU compiler is); the HAL on the Ultar kernel (N4
+* OFFEN-PLAN 4.5c – NPU inference: the package `npu-laufzeit` and the networks in the image / model packs (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.

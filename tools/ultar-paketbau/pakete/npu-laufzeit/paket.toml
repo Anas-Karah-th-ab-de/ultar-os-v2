@@ -8,9 +8,10 @@
 # (`system/hal/ultar-hal-npu`, docs/integration/intel-npu.md). The firmware belongs to the kernel
 # (`intel/vpu/vpu_37xx_v1.bin`), not to this package.
 #
-# The loader opens the driver `libze_intel_npu.so.1` by name; both live in {prefix}/lib and the
-# loader carries that directory as its run path. `ultar-hal-npu` opens
-# `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there.
+# The loader looks for drivers only in the system's library folders (/lib, /usr/lib, ld.so.conf), not
+# in its own: a program names the package's driver with `ZE_ENABLE_ALT_DRIVERS`
+# (`/pkg/npu-laufzeit/lib/libze_intel_npu.so.1`). `ultar-hal-npu` opens
+# `/pkg/npu-laufzeit/lib/libze_loader.so.1` when it is there and then sets that variable itself.
 #
 # Build it in the same work directory as `grafik-laufzeit`: the build tools are then built only
 # once. Update from upstream: `ultar-paketbau outdated` lists newer releases; change `version` and

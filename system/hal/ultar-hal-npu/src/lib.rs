@@ -41,6 +41,8 @@ pub(crate) fn check(r: ffi::ZeResult, what: &str) -> NpuResult<()> {
 
 /// Der Level-Zero-Lader des Pakets `npu-laufzeit` (`tools/ultar-paketbau/pakete/npu-laufzeit`)
 pub const PKG_LOADER: &str = "/pkg/npu-laufzeit/lib/libze_loader.so.1";
+/// Der NPU-Treiber desselben Pakets
+pub const PKG_DRIVER: &str = "/pkg/npu-laufzeit/lib/libze_intel_npu.so.1";
 
 /// Eine geoeffnete NPU: Lader, Treiber, Geraet, Kontext, synchrone Befehlswarteschlange, Graph-Tabelle
 pub struct Npu {
@@ -65,6 +67,11 @@ impl Npu {
                 "libze_loader.so.1".into()
             }
         });
+        // Der Lader sucht Treiber nur in den Bibliotheksordnern des Systems (/lib, /usr/lib, ld.so.conf), nicht in
+        // seinem eigenen Ordner: beim Lader des Pakets ihm den Treiber des Pakets nennen
+        if path == PKG_LOADER && std::env::var_os("ZE_ENABLE_ALT_DRIVERS").is_none() {
+            std::env::set_var("ZE_ENABLE_ALT_DRIVERS", PKG_DRIVER);
+        }
         // SAFETY: Der Lader hat keine Initialisierung mit Nebenwirkungen beim Laden, die Rust-Annahmen
         // verletzt; seine Funktionen werden nur mit den Signaturen aus `ffi` aufgerufen.
         let lib = unsafe { libloading::Library::new(&path) }
