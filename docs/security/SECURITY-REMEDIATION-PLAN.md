@@ -25,7 +25,7 @@ Regel des Auftrags: **Kein produktiver Code wird vor der Freigabe geändert.** D
 | R-14 | V-10 | Workflow-Prüfung in CI: jede Action per SHA, jeder Workflow mit `permissions`, kein `git clone` ohne Pin | Sitzung | ½ Tag | eigener Schritt in „Format and repository rules“ |
 | R-15 | V-02 | CI-Prüfung: Wurzel ≠ Online-Schlüssel | Sitzung | 1 h | Schritt rot bei Gleichheit |
 | R-16 | V-01 | `aslrprobe` ins Testabbild + Tor | Sitzung | 1 h | rot heute (erwartet), grün nach R-04 |
-| R-17 | V-12 | Plattform B: Entscheidung des Inhabers – A30 nicht ausliefern **oder** aktueller Kern + AVB mit eigenem Schlüssel (nur mit Bootloader-Sperre möglich, Hersteller-abhängig) | Inhaber | – | Entscheidung in OFFEN-PLAN B |
+| R-17 | V-12 | Entschieden 13.12.2026: A30 ist Altbestand und wird komplett überholt; die Neufassung braucht aktuellen Kern und Verified Boot mit eigenem Schlüssel (G-H8) | Inhaber | – | Neufassung erfüllt G-H8 |
 | R-18 | V-13 | Retpoline-Option und BHI-Schleife (OFFEN-PLAN 7.16) | Sitzung | 2 Tage | Kern meldet am Gerät `spectre-v2-kern geschuetzt` |
 | R-19 | V-16 | VPN-Kill-Switch (Brandmauer sperrt ausgehend außer Tunnel, solange VPN gewünscht) + DNS-Lecktest | Sitzung | 1–2 Tage | Kern-Tor: Tunnel weg → keine Pakete außer zum VPN-Server |
 | R-20 | V-14 | Doku berichtigen (OFFEN-PLAN 7.2, Köpfe der Schlüsseldateien, READINESS neu bewerten) | Sitzung | ½ Tag | `doku-check.py` + Durchsicht |

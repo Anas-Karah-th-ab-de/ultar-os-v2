@@ -39,6 +39,8 @@ Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Stand · Gilt: ja �
 
 ## 2. Mobil: Ultar B (Galaxy A30) gegen GrapheneOS und AOSP
 
+Vorgabe des Inhabers 13.12.2026: Der A30-Code ist Altbestand und wird später komplett überholt; er zählt nicht in der Bewertung (Plattform D). Die Tabelle zeigt nur den heutigen Stand des Altbestands.
+
 | Bereich | Ultar B | GrapheneOS | Android AOSP |
 |---|---|---|---|
 | Verified Boot | 0 (vbmeta leer, Flags 2; V-12) | 3+ H („Enhanced verified boot“, Prüfung von Firmware und OS bei jedem Start) | UNBEKANNT in SA-1 (AOSP-Doku nicht abgerufen) |

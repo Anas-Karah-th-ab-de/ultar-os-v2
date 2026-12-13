@@ -13,13 +13,13 @@ eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die B
 |---|---|---|
 | PRE-PRODUCTION (Software, ohne Hardware) | **NICHT BESTANDEN** | V-01, V-02 offen; kein Produktions-Weg für Bau und Signatur (GitHub zählt laut Inhaber nicht) |
 | HARDWARE-VALIDATION | **NICHT BEGONNEN** für SA-1 (kein Gerätelauf auf aa9ca905) | V-04, Prüfaufträge P-01–P-08 offen |
-| PRODUCTION | **NICHT BESTANDEN** | zusätzlich V-05, V-07, V-12 (falls B ausgeliefert), keine unabhängige Prüfung |
+| PRODUCTION | **NICHT BESTANDEN** | zusätzlich V-05, V-07, keine unabhängige Prüfung |
 
 ## 2. Bedingungen PRE-PRODUCTION (alle Pflicht)
 
 | Nr | Bedingung | Mindest-Evidenz | Heute |
 |---|---|---|---|
-| G-P1 | Kein offener Befund CRITICAL; jeder HIGH des Produkts behoben oder mit Datum und Begründung vom Inhaber akzeptiert | Register | 0 CRITICAL; 5 HIGH im Produkt offen (V-01, V-02, V-04, V-07, V-12); V-03 nur Entwicklung |
+| G-P1 | Kein offener Befund CRITICAL; jeder HIGH des Produkts behoben oder mit Datum und Begründung vom Inhaber akzeptiert | Register | 0 CRITICAL; 4 HIGH im Produkt offen (V-01, V-02, V-04, V-07); V-03 nur Entwicklung, V-12 Altbestand A30 |
 | G-P2 | ASLR im Benutzerraum | E4 (Tor CI-S02) | fehlt |
 | G-P3 | Wurzel der Startkette offline | E2 + CI-S15 | online |
 | G-P4 | Produktions-Weg für Bau und Signatur außerhalb GitHub: abgeschotteter Bau-Rechner, reproduzierbar, Wurzel offline, Unterschlüssel in HSM/Token, Freigabe durch zwei Personen | Dokument + ein Probelauf | fehlt |
@@ -39,7 +39,7 @@ eine **Evidenzklasse** (Matrix in `SECURITY-EVIDENCE-MATRIX.md`) und nennt die B
 | G-H5 | Update und Downgrade-Abwehr am Gerät (P-07), Rückfall nach Fehlstart | E5 |
 | G-H6 | Treiber-Isolation: mindestens USB und Netz im Benutzermodus **oder** schriftlich akzeptiertes Restrisiko mit USB-Sperre im gesperrten Zustand | E4 + Entscheidung |
 | G-H7 | Unabhängige externe Prüfung (Pentest + Code-Review Kern, Lader, Update, Lieferkette) ohne offene CRITICAL/HIGH | **E6** |
-| G-H8 | Plattform B nur mit Verified Boot und gepflegtem Kern – sonst nicht ausliefern | E5 |
+| G-H8 | Mobile Plattform (Neufassung statt A30-Altbestand) nur mit Verified Boot und gepflegtem Kern | E5 |
 | G-H9 | Signier-Umgebung der Produktion mit Zwei-Personen-Freigabe, belegt | Nachweis |
 | G-H10 | Melde- und Behebungsweg für Schwachstellen (security.txt, privates Melden aktiv – OFFEN-PLAN B30) | Nachweis |
 

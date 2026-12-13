@@ -91,7 +91,6 @@ der Workflow `llama-arm64.yml` und die abgeschalteten GitHub-Warnungen. Diese Pu
 | V-02 Wurzel = Update-Schlüssel (HIGH) | Schlüsselmodell im Abbild (`boot-root.ed25519` = Update-Anker); gleich, wo der private Schlüssel liegt. Der andere Weg im Repo (`tools/release/vps/`) hält Schlüssel ebenfalls online auf einem Server |
 | V-04 Secure Boot am Gerät nicht eingeschrieben (HIGH) | Gerätezustand |
 | V-07 Treiber in Ring 0 (HIGH) | Kernarchitektur |
-| V-12 A30 ohne Verified Boot (HIGH, nur Plattform B) | Mobilabbild |
 | V-05, V-06, V-15 (MEDIUM) | Sealing/Attestierung, Rechte von Launcher und SSH-Lauscher |
 | V-10 Rest, V-11 (MEDIUM/LOW) | vorgebautes `wpa_supplicant` im Abbild; Abhängigkeiten mit Meldungen und ungeprüften Lizenzen |
 | V-13, V-16 (LOW) | Spekulation, kein VPN-Kill-Switch |
@@ -118,7 +117,9 @@ GitHub ausführbar) vor jeder Signatur.
 | Produktionssicherheit | **3** | gleich: kein Produktions-Bau- und Signierweg, kein Gerätebeleg, keine unabhängige Prüfung |
 
 Ohne GitHub blockieren **Pre-Production**: V-01, V-02 und das Fehlen eines Produktions-Bau- und Signierwegs. **Produktion** blockieren
-zusätzlich V-04, V-05, V-07, V-12 (falls B ausgeliefert wird), Gerätebelege (E5) und eine unabhängige Prüfung (E6).
+zusätzlich V-04, V-05, V-07, Gerätebelege (E5) und eine unabhängige Prüfung (E6).
+
+Vorgabe des Inhabers 13.12.2026: Der A30-Code ist Altbestand und wird später komplett überholt; er zählt nicht in der Bewertung (Plattform D). Für die Neufassung gilt G-H8 (Verified Boot, gepflegter Kern).
 
 ## Nächster Schritt
 
