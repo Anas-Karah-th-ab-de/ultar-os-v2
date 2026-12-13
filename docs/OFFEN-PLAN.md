@@ -24,7 +24,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| D-TV | Erfahrung der TV-Box (Herstellerkern, Mali, VPU, Fokus) als Leitfaden für fremde Treiber | TV-1 13.12. | `doku/treiber-fremdkern` | 13.12.2026 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | TR-1 | Treiber aus Ring 0 in abgeschottete Prozesse (Audit V-07, ADR adr-treiber-benutzermodus): Geräte-Handle im Kern, erster Treiber im Benutzermodus | Treiber-Isolation 13.12. (claude.ai/code/session_01NBpLeCeDP2eGYQB8qYUGKy) | `claude/project-thread-cb11up` | 13.12.2026 |

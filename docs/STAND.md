@@ -208,6 +208,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 | NVMe-Schreiben über das Dateisystem | 491 MB, Prüfsummen gleich, auch nach Neustart | 02.12. |
 | Fremde Platten nur lesend: NTFS der Windows-Platte, Ubuntu-Platte (LVM) | gelesen | 03.12. |
 | Hardware-Wachhund (Intel TCO) | startet neu | 29.11. |
+| TV-Box RK3128 (Zweig `tv-box` des Forks, nicht `main`): Mali-400 über Mesa lima mit eigenem Übersetzer im Benutzerraum, Video ohne verworfene Bilder, Browser über die GPU | läuft dort; Vorgehen in `integration/treiber-herstellerkern.md`; Arbeit an der Box ruht | 13.12. |
 
 ## 2. In QEMU belegt (am Gerät offen, wenn nicht in Abschnitt 1)
 
