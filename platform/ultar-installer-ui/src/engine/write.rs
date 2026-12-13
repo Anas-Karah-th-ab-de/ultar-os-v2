@@ -221,13 +221,16 @@ fn write_parts(
 
 /// VS-1: the enrolment record (PIN, data offset, master key) at `ENROL_OFFSET` of `ULTAR-BOOTCTL`,
 /// read back. The loader seals it in the TPM at the first start and overwrites it with zeros.
+/// Nothing without a PIN (passphrase or plain installation) or without a master key.
 fn write_enrol(
     plan: &Plan,
     dst: &mut dyn BlockDevice,
-    pin: &crate::secret::Secret,
-    key: &ultar_luks::Key,
+    master: Option<ultar_luks::Key>,
 ) -> Result<(), EngineError> {
     use ultar_slots::seal::{Enrol, ENROL_LEN, ENROL_OFFSET};
+    let (Some(pin), Some(key)) = (&plan.seal_pin, master) else {
+        return Ok(());
+    };
     let ctl = plan
         .layout
         .iter()
@@ -236,7 +239,7 @@ fn write_enrol(
     if ctl.sectors * 512 < ultar_slots::seal::ENROL_MIN_BOOTCTL {
         return Err(EngineError::Gpt);
     }
-    let e = Enrol::new(pin.expose().as_bytes(), ultar_luks::DATA_OFFSET, key)
+    let e = Enrol::new(pin.expose().as_bytes(), ultar_luks::DATA_OFFSET, &key)
         .ok_or(EngineError::Io("pin", std::io::ErrorKind::InvalidInput))?;
     let mut rec = zeroize::Zeroizing::new([0u8; ENROL_LEN]);
     e.encode(&mut rec);
@@ -277,10 +280,7 @@ pub fn execute_on(
         }
     };
     let master = write_parts(plan, src, dst, progress)?;
-    if let (Some(pin), Some(key)) = (&plan.seal_pin, &master) {
-        write_enrol(plan, dst, pin, key)?;
-    }
-    drop(master);
+    write_enrol(plan, dst, master)?;
     let (guids, disk) = random_guids()?;
     let (mut front, mut back) = (Box::new([0u8; FRONT_BYTES]), Box::new([0u8; BACK_BYTES]));
     let back_lba = match &kept {

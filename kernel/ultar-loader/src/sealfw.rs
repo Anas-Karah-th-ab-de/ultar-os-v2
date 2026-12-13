@@ -13,6 +13,7 @@ use crate::blockio::BootDisk;
 use crate::firmware::{self, Tcg2};
 use crate::uefi::{self, Guid, Handle, Pages};
 use ultar_loader::disk::{Disk, Parts, MAX_BLOCK};
+use ultar_loader::msg_seal as M;
 use ultar_loader::seal::{self, Ask, Enrol, Pin, State, Tpm, BUF, PAYLOAD_LEN, PIN_MAX};
 use ultar_slots::seal::{
     handoff_encode, ENROL_LEN, ENROL_MIN_BOOTCTL, ENROL_OFFSET, HANDOFF_GUID, HANDOFF_LEN,
@@ -91,9 +92,7 @@ fn take_enrol(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Option<En
         // anything in the record area (also a damaged record) is cleared
         wipe(&mut block[..bs]);
         if disk.write(lba, &block[..bs]).is_err() || disk.flush().is_err() {
-            uefi::print(
-                "Ultar: enrolment record not cleared / Einrichtungsdaten nicht gelöscht\r\n",
-            );
+            uefi::print(M::NOT_CLEARED);
         }
     }
     wipe(&mut block[..bs]);
@@ -112,9 +111,9 @@ fn nonce() -> [u8; 16] {
 /// The console PIN prompt: digits shown as `*`, Backspace, Enter; Escape skips to the recovery key.
 fn prompt(ask: Ask) -> Pin {
     match ask {
-        Ask::First => uefi::print("\r\nUltar – PIN: "),
+        Ask::First => uefi::print(M::PIN),
         Ask::Again { left } => {
-            let mut t = *b"\r\nPIN falsch / wrong PIN (0 left) - PIN: ";
+            let mut t = M::AGAIN;
             if let Some(at) = t.iter().position(|&b| b == b'0') {
                 t[at] = b'0' + left.min(9) as u8;
             }
@@ -157,9 +156,7 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
     let enrol = take_enrol(disk, parts, block);
     let Some(tcg) = firmware::measuring_tpm() else {
         if enrol.is_some() {
-            uefi::print(
-                "Ultar: kein TPM – Schlüssel nicht versiegelt / no TPM – key not sealed\r\n",
-            );
+            uefi::print(M::NO_TPM);
         }
         return Sealed::NONE;
     };
@@ -171,9 +168,7 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
                 // the user chose the PIN just now: this start opens without asking
                 out.state = State::Key;
                 out.payload = e.payload;
-                uefi::print(
-                    "Ultar: Datenschlüssel im TPM versiegelt / data key sealed in the TPM\r\n",
-                );
+                uefi::print(M::SEALED);
                 // and nothing later in this start reads the index again
                 let mut scratch = [0u8; PAYLOAD_LEN];
                 let mut pin = [0u8; PIN_MAX];
@@ -191,7 +186,7 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
             }
             Err(_) => {
                 out.state = State::Failed;
-                uefi::print("Ultar: TPM-Versiegelung fehlgeschlagen / TPM sealing failed\r\n");
+                uefi::print(M::SEAL_FAILED);
             }
         }
         return out;
@@ -200,12 +195,10 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8]) -> Sealed {
     out.state = seal::unseal(&mut tpm, &nonce(), &mut prompt, &mut payload);
     match out.state {
         State::Key => out.payload = payload,
-        State::Changed => uefi::print(
-            "Ultar: Startkette geändert – Wiederherstellungsschlüssel nötig / start chain changed – recovery key needed\r\n",
-        ),
-        State::Locked => uefi::print("Ultar: TPM gesperrt (zu viele falsche PINs) / TPM locked out\r\n"),
-        State::WrongPin => uefi::print("Ultar: PIN nicht angenommen / PIN not accepted\r\n"),
-        State::Failed => uefi::print("Ultar: TPM-Fehler / TPM error\r\n"),
+        State::Changed => uefi::print(M::CHANGED),
+        State::Locked => uefi::print(M::LOCKED),
+        State::WrongPin => uefi::print(M::WRONG_PIN),
+        State::Failed => uefi::print(M::FAILED),
         State::None => {}
     }
     wipe(&mut payload);
@@ -232,7 +225,7 @@ impl Handoff {
         pages.bytes()[..HANDOFF_LEN].copy_from_slice(&rec);
         wipe(&mut rec);
         if sealed.state == State::Key && !firmware::request_memory_overwrite() {
-            uefi::print("Ultar: MOR nicht gesetzt / memory overwrite request not set\r\n");
+            uefi::print(M::NO_MOR);
         }
         let iface = pages.bytes().as_mut_ptr() as *mut c_void;
         if !uefi::install_protocol(child, &GUID, iface) {

@@ -226,7 +226,7 @@ fn manual(cx: &mut Cx<'_>, body: NodeId) -> Result<(), UiError> {
         Button::new(k("installer.manual.create")),
         Act::ManualCreate,
     )?;
-    if let Ok(src) = Plan::minimum(&w.source) {
+    if let Ok(src) = Plan::minimum(&w.machine.source) {
         let mib = |s: u64| (s / ultar_slots::install::MIB).to_string();
         muted(
             cx.ui,
@@ -299,7 +299,7 @@ fn encryption(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let (card, _) = card(cx, row, "installer.enc", "installer.enc.sub")?;
     let body = body(cx, card)?;
     // VS-1: always encrypted – device chip + PIN where there is a TPM, else the passphrase
-    let offered = Encryption::offered(w.tpm);
+    let offered = Encryption::offered(w.machine.tpm);
     let index = offered.iter().position(|m| *m == w.encryption).unwrap_or(0);
     let (labels, details): (Vec<_>, Vec<_>) = offered
         .iter()
@@ -320,7 +320,7 @@ fn encryption(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
         Encryption::Tpm => passphrase_fields(cx, body, &w, true)?,
         Encryption::None => {}
     }
-    if !w.tpm {
+    if !w.machine.tpm {
         muted(cx.ui, body, k("installer.enc.tpm.reason"))?;
     }
     Ok(())

@@ -38,6 +38,8 @@ pub mod msg;
 /// The lines of the floor anchor and the rescue floor (a message file of their own).
 #[path = "msg/anker.rs"]
 pub mod msg_anker;
+#[path = "msg/seal.rs"]
+pub mod msg_seal;
 pub mod rescue;
 pub mod seal;
 pub mod sig;

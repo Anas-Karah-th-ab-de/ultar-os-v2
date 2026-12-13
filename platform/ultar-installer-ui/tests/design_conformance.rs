@@ -161,7 +161,7 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, _signed_in: bool) -> Built {
         w.layout.mode = DiskMode::Beside;
         // VS-1: the board's two modes are "none" and "passphrase"; the installer now offers the
         // device chip and the passphrase (a machine with a TPM), never "none" (known-boards.txt)
-        w.tpm = true;
+        w.machine.tpm = true;
         w.encryption = Encryption::Passphrase;
         w.secrets.passphrase = [
             ultar_installer_ui::secret::Secret::new("correct horse"),

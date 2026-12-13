@@ -6,7 +6,9 @@ use crate::components::{Component, Scope};
 use crate::engine::{
     answers::Answers, DiskInfo, EngineError, EraseConfirmation, ManualPart, PartRole, Plan,
 };
+pub use crate::ports::Machine;
 use crate::secret::Secret;
+pub use crate::secret::Secrets;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -176,15 +178,6 @@ pub struct DiskUse {
     pub manual: Vec<ManualPart>,
 }
 
-/// What the user typed that must never be written or printed.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Secrets {
-    /// The user's password and its repetition (the first start gets an Argon2id hash).
-    pub password: [Secret; 2],
-    /// The passphrase of the encryption and its repetition – with [`Encryption::Tpm`] the PIN.
-    pub passphrase: [Secret; 2],
-}
-
 /// Everything entered.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Wizard {
@@ -200,8 +193,8 @@ pub struct Wizard {
     pub scope: Scope,
     /// Chosen components.
     pub components: BTreeSet<Component>,
-    /// Installation medium.
-    pub source: PathBuf,
+    /// Installation medium and TPM.
+    pub machine: Machine,
     /// Disks offered.
     pub disks: Vec<DiskInfo>,
     /// Chosen disk.
@@ -217,19 +210,8 @@ pub struct Wizard {
     pub secrets: Secrets,
     /// The erase box on the summary.
     pub erase_confirmed: bool,
-    /// The machine has a TPM the loader can seal with (`/sys/kernel/ultar/seal`).
-    pub tpm: bool,
-    /// The recovery key of a device-chip installation (shown on the last step).
-    pub recovery: Option<Secret>,
     /// The plan for the chosen disk, or why there is none.
     pub plan: Option<Result<Plan, EngineError>>,
-}
-
-/// The kernel's word about the TPM-sealed key ends with `tpm` when the firmware has a TPM
-/// (`/sys/kernel/ultar/seal`, VS-1).
-fn machine_has_tpm() -> bool {
-    std::fs::read_to_string("/sys/kernel/ultar/seal")
-        .is_ok_and(|s| s.split_ascii_whitespace().nth(1) == Some("tpm"))
 }
 
 /// Time zones offered (IANA ids), Damascus first.
@@ -280,15 +262,14 @@ impl Wizard {
     /// A wizard for a medium and the disks the launcher offers; the device chip is offered (and
     /// preselected) when the kernel reports a TPM.
     pub fn new(source: PathBuf, disks: Vec<DiskInfo>) -> Wizard {
-        Wizard::with_tpm(source, disks, machine_has_tpm())
+        Wizard::with_tpm(source, disks, ultar_hal_system::crypt::has_tpm())
     }
 
     /// [`Wizard::new`] with the TPM given (tests, screenshots).
     pub fn with_tpm(source: PathBuf, disks: Vec<DiskInfo>, tpm: bool) -> Wizard {
         Wizard {
-            tpm,
             encryption: Encryption::offered(tpm)[0],
-            source,
+            machine: Machine { source, tpm },
             disks,
             prefs: Prefs {
                 install: true,
@@ -346,7 +327,7 @@ impl Wizard {
         }
         match self.encryption {
             Encryption::None => None,
-            Encryption::Tpm if !self.tpm => Some("installer.reason.tpm"),
+            Encryption::Tpm if !self.machine.tpm => Some("installer.reason.tpm"),
             Encryption::Tpm => {
                 let [a, b] = &self.secrets.passphrase;
                 if !ultar_slots::seal::pin_ok(a.expose().as_bytes()) {
@@ -449,9 +430,13 @@ impl Wizard {
         self.plan = self.disk.map(|i| {
             let d = &self.disks[i];
             let plan = match self.layout.mode {
-                DiskMode::Whole => Plan::new(&self.source, d, answers),
-                DiskMode::Beside => Plan::beside(&self.source, d, self.layout.share, answers),
-                DiskMode::Manual => Plan::manual(&self.source, d, &self.layout.manual, answers),
+                DiskMode::Whole => Plan::new(&self.machine.source, d, answers),
+                DiskMode::Beside => {
+                    Plan::beside(&self.machine.source, d, self.layout.share, answers)
+                }
+                DiskMode::Manual => {
+                    Plan::manual(&self.machine.source, d, &self.layout.manual, answers)
+                }
             };
             // room for the LUKS2 metadata; the passphrase itself is taken at confirmation
             match plan {
@@ -582,7 +567,7 @@ impl Wizard {
                 let shown = ultar_luks::recovery_key().map_err(|_| "installer.reason.random")?;
                 let secret = ultar_luks::recovery_secret(&shown);
                 plan.seal_pin = Some(self.secrets.passphrase[0].clone());
-                self.recovery = Some(Secret::new(&shown));
+                self.secrets.recovery = Some(Secret::new(&shown));
                 Some(Secret::new(&secret))
             }
             Encryption::None => None,

@@ -98,6 +98,23 @@ fn type_twice(
     }
 }
 
+/// What a step needs before Next: the account's password, the encryption's passphrase (VS-1:
+/// always encrypted – no TPM on the test host, so the passphrase).
+fn fill_step(app: &mut ultar_installer_ui::InstallerApp) {
+    let blocked = app.ui.is_disabled(app.view.next.unwrap());
+    if app.model.wizard.step == Step::Account && blocked {
+        type_password(app);
+    }
+    let pass = ultar_installer_ui::action::Act::EncPass;
+    if matches!(app.model.wizard.step, Step::Disk | Step::Encryption)
+        && blocked
+        && app.view.registry.node(pass(0)).is_some()
+        && app.model.wizard.secrets.passphrase[0].is_empty()
+    {
+        type_twice(app, pass, "km-passphrase-2026");
+    }
+}
+
 #[test]
 fn keyboard_only_from_language_to_summary_and_install() {
     let dir = scratch("kbd");
@@ -119,25 +136,7 @@ fn keyboard_only_from_language_to_summary_and_install() {
         if app.model.wizard.step == Step::Summary {
             break;
         }
-        if app.model.wizard.step == Step::Account && app.ui.is_disabled(app.view.next.unwrap()) {
-            type_password(&mut app);
-        }
-        // VS-1: always encrypted – no TPM on the test host, so the passphrase
-        if matches!(app.model.wizard.step, Step::Disk | Step::Encryption)
-            && app.ui.is_disabled(app.view.next.unwrap())
-            && app
-                .view
-                .registry
-                .node(ultar_installer_ui::action::Act::EncPass(0))
-                .is_some()
-            && app.model.wizard.secrets.passphrase[0].is_empty()
-        {
-            type_twice(
-                &mut app,
-                ultar_installer_ui::action::Act::EncPass,
-                "km-passphrase-2026",
-            );
-        }
+        fill_step(&mut app);
         let next = app.view.next.unwrap();
         let mut guard = 0;
         while app.ui.focused() != Some(next) && guard < 300 {

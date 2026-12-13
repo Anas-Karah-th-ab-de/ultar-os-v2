@@ -101,6 +101,26 @@ fn pin_of(typed: &Typed, first: Layout) -> Option<zeroize::Zeroizing<String>> {
         .find(|t| t.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// One submitted new PIN: the PIN when it was typed the same twice, else the next phase.
+fn pin_step(
+    pin: &mut Option<zeroize::Zeroizing<String>>,
+    now: Option<zeroize::Zeroizing<String>>,
+) -> Result<zeroize::Zeroizing<String>, Phase> {
+    let ok = now
+        .as_ref()
+        .is_some_and(|p| ultar_slots::seal::pin_ok(p.as_bytes()));
+    let phase = |second, problem| Phase::NewPin { second, problem };
+    match (pin.take(), now) {
+        (None, Some(p)) if ok => {
+            *pin = Some(p);
+            Err(phase(true, None))
+        }
+        (None, _) => Err(phase(false, Some("unlock.pin.short"))),
+        (Some(a), Some(b)) if *a == *b => Ok(a),
+        (Some(_), _) => Err(phase(false, Some("unlock.pin.differ"))),
+    }
+}
+
 /// VS-1: a new PIN, twice; written as the enrolment record for the loader (sealed at the next start).
 fn new_pin(
     fb: &FbDev,
@@ -136,35 +156,14 @@ fn new_pin(
                     typed.clear();
                     screen.typed = 0;
                     changed = true;
-                    let ok = now
-                        .as_ref()
-                        .is_some_and(|p| ultar_slots::seal::pin_ok(p.as_bytes()));
-                    match (pin.take(), now) {
-                        (None, Some(p)) if ok => {
-                            pin = Some(p);
-                            screen.phase = Phase::NewPin {
-                                second: true,
-                                problem: None,
-                            };
-                        }
-                        (None, _) => {
-                            screen.phase = Phase::NewPin {
-                                second: false,
-                                problem: Some("unlock.pin.short"),
-                            };
-                        }
-                        (Some(a), Some(b)) if *a == *b => {
-                            crypt::write_enrol(a.as_bytes(), offset, key)
+                    match pin_step(&mut pin, now) {
+                        Err(phase) => screen.phase = phase,
+                        Ok(p) => {
+                            crypt::write_enrol(p.as_bytes(), offset, key)
                                 .map_err(|e| format!("PIN: {e}"))?;
                             screen.phase = Phase::Done;
                             show(fb, screen)?;
                             return Ok(());
-                        }
-                        (Some(_), _) => {
-                            screen.phase = Phase::NewPin {
-                                second: false,
-                                problem: Some("unlock.pin.differ"),
-                            };
                         }
                     }
                 }

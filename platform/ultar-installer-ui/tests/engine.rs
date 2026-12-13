@@ -120,7 +120,7 @@ fn installs_with_the_device_chip_and_leaves_the_enrolment_record() {
     let src = medium(&dir);
     let tgt = target(&dir, 300 * MIB);
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
-    w.tpm = true;
+    w.machine.tpm = true;
     w.encryption = Encryption::Tpm;
     w.secrets.passphrase = [Secret::new("12345"), Secret::new("12345")];
     w.replan();
@@ -132,7 +132,7 @@ fn installs_with_the_device_chip_and_leaves_the_enrolment_record() {
     assert_eq!(w.blocked(), None);
     w.erase_confirmed = true;
     let (confirm, mut plan) = w.confirm_install().expect("confirm");
-    let shown = w.recovery.clone().expect("a recovery key to show");
+    let shown = w.secrets.recovery.clone().expect("a recovery key to show");
     assert_eq!(shown.len(), 55, "48 digits in 8 groups");
     plan.luks = ultar_luks::Params::TEST;
     write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();

@@ -51,7 +51,7 @@ fn at(
         app.rebuild().unwrap();
     }
     // a machine with a TPM: both encryption modes are offered, the device chip first (VS-1)
-    app.model.wizard.tpm = true;
+    app.model.wizard.machine.tpm = true;
     app.model.wizard.encryption = Encryption::Tpm;
     app.model.wizard.replan();
     app.rebuild().unwrap();
@@ -150,7 +150,7 @@ fn steps_prev_next_scope_and_components() {
 }
 
 #[test]
-fn disk_and_encryption() {
+fn the_device_chip_needs_its_pin_twice() {
     let (dir, _w, mut app) = at(Step::Disk);
     let next = node(&app, Act::Next);
     assert!(
@@ -172,6 +172,14 @@ fn disk_and_encryption() {
         app.model.wizard.blocked().is_none(),
         "6 digits twice: can go on"
     );
+    assert!(!app.ui.is_disabled(node(&app, Act::Next)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn disk_and_encryption() {
+    let (dir, _w, mut app) = at(Step::Disk);
+    type_both(&mut app, "482915");
     let next = node(&app, Act::Next);
     assert!(!app.ui.is_disabled(next));
     radio(&mut app, Act::DiskMode, 1);

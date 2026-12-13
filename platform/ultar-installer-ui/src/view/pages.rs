@@ -301,7 +301,7 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
     )?;
     logo(cx, head)?;
     // VS-1: the recovery key of a device-chip installation, while the system is written and at the end
-    if let Some(key) = cx.model.wizard.recovery.clone() {
+    if let Some(key) = cx.model.wizard.secrets.recovery.clone() {
         let bar = InfoBar::new(Tone::Warning, k("installer.recovery"))
             .message(k("installer.recovery.sub"));
         cx.ui.add(card, bar)?;

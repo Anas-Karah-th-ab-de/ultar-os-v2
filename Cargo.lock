@@ -9378,6 +9378,7 @@ dependencies = [
  "ultar-brand",
  "ultar-bus",
  "ultar-ext4grow",
+ "ultar-hal-system",
  "ultar-i18n",
  "ultar-installer-ui",
  "ultar-luks",

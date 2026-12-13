@@ -234,7 +234,7 @@ impl InstallerApp {
                 view::footer_state(&mut self.ui, &self.model, &self.view)
             }
             (Act::EncMode, Selected(i)) => {
-                w.encryption = Encryption::offered(w.tpm)
+                w.encryption = Encryption::offered(w.machine.tpm)
                     .get(i)
                     .copied()
                     .unwrap_or(Encryption::Passphrase);
