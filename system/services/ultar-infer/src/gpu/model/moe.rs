@@ -5,6 +5,11 @@ use super::layer::LayerW;
 use super::{moe_grouped, GpuModel, D};
 use crate::vk::{EltOp, QAct, Recorder, VkError, VkResult};
 
+/// Zeilen des geteilten Experten (gate/up) bzw. Eingangslaenge seines down
+const SH_FF: u64 = 512;
+/// Abstand von up hinter gate im Puffer h (Bytes): MAXN Spalten zu SH_FF f32
+const SH_UP: u64 = super::MAXN as u64 * SH_FF * 4;
+
 impl GpuModel<'_> {
     /// MoE mit f32-Aktivierungen; Residuum direkt in x (mit Barriere am Ende)
     pub(super) fn rec_moe(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
@@ -15,6 +20,9 @@ impl GpuModel<'_> {
         rec.mark("MoE gate+up (+ geteilter Experte down)");
         if moe_grouped() {
             return self.rec_moe_grouped(rec, l, n);
+        }
+        if self.shared_f(l) {
+            return self.rec_moe_experts_f(rec, l, n);
         }
         k.moe_gate_up(
             rec,
@@ -73,17 +81,25 @@ impl GpuModel<'_> {
         )?;
         rec.barrier();
         rec.mark("Router + geteilter Experte gate/up");
-        k.moe_gate_up(
-            rec,
-            &l.sh_gate,
-            &l.sh_up,
-            b.act.xn.addr,
-            D,
-            b.moe.zero.addr,
-            1,
-            b.moe.hs.addr,
-            n,
-        )?;
+        let shf = self.shared_f(l);
+        if shf {
+            // gate → h[c][0..512], up → h + SH_UP (h ist bis zu den Experten frei); SiluMul nach der Barriere
+            let xn = b.act.xn.addr;
+            self.s.matvec_f(rec, &l.sh_gate, SH_FF, xn, D, b.moe.h.addr, SH_FF as u32, n, false)?;
+            self.s.matvec_f(rec, &l.sh_up, SH_FF, xn, D, b.moe.h.addr + SH_UP, SH_FF as u32, n, false)?;
+        } else {
+            k.moe_gate_up(
+                rec,
+                &l.sh_gate,
+                &l.sh_up,
+                b.act.xn.addr,
+                D,
+                b.moe.zero.addr,
+                1,
+                b.moe.hs.addr,
+                n,
+            )?;
+        }
         k.matvec_ex(
             rec,
             &l.sh_inp,
@@ -95,7 +111,54 @@ impl GpuModel<'_> {
             n,
             false,
         )?;
-        self.rec_router_sigmoid(rec, l, n)
+        self.rec_router_sigmoid(rec, l, n)?;
+        if shf {
+            let h = b.moe.h.addr;
+            let f = SH_FF as u32;
+            k.eltwise(rec, EltOp::SiluMul, h, f, h + SH_UP, f, 1, b.moe.hs.addr, f, f, n, 0.0)?;
+        }
+        Ok(())
+    }
+
+    /// Geteilter Experte ueber `matvec_f` (Q8_0, exakt, Gewicht einmal fuer alle Spalten) und Experten-down mit
+    /// dem geteilten Beitrag im selben Kern (`moe_down_ex`) – nur wenn alle Formate passen (5.1g Tempo).
+    /// `ULTAR_SHF=0` schaltet auf den alten Weg (geteilter Experte als MoE mit einem Platz je Spalte).
+    pub(super) fn shared_f(&self, l: &LayerW) -> bool {
+        use crate::vk::{kernels_seq::SeqKernels, Kernels};
+        !self.opts.q8moe
+            && std::env::var("ULTAR_SHF").map_or(true, |v| v != "0")
+            && SeqKernels::has_f(&l.sh_gate)
+            && SeqKernels::has_f(&l.sh_up)
+            && SeqKernels::has_f(&l.sh_down)
+            && l.sh_gate.ne[1] == SH_FF
+            && l.sh_down.ne[0] == SH_FF
+            && Kernels::moef_on(l.down_exps.ty)
+    }
+
+    /// Experten gate+up und down des geteilten Experten (ohne Gewicht nach ysh), Barriere, Experten-down
+    /// plus sigmoid-Gewicht · ysh in einem Kern; Residuum direkt in x (mit Barriere am Ende)
+    fn rec_moe_experts_f(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
+        let (k, b) = (&self.k, &self.b);
+        k.moe_gate_up(rec, &l.gate_exps, &l.up_exps, b.act.xn.addr, D, b.moe.ids.addr, 8, b.moe.h.addr, n)?;
+        let f = SH_FF as u32;
+        self.s.matvec_f(rec, &l.sh_down, D as u64, b.moe.hs.addr, f, b.moe.ysh.addr, D, n, false)?;
+        rec.barrier();
+        rec.mark("MoE down");
+        k.moe_down_ex(
+            rec,
+            &l.down_exps,
+            b.moe.h.addr,
+            b.moe.ids.addr,
+            b.moe.wts.addr,
+            8,
+            b.act.x.addr,
+            D,
+            n,
+            true,
+            Some((b.moe.ysh.addr, b.moe.wsh.addr)),
+        )?;
+        rec.barrier();
+        Ok(())
     }
 
     /// Router: Matvec, Barriere, Top-8; sigmoid(Gate des geteilten Experten) im selben Abschnitt wie Top-8

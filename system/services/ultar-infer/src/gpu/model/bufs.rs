@@ -33,6 +33,8 @@ pub struct MoeBufs {
     pub hs: Buffer,
     pub gs: Buffer,
     pub wsh: Buffer,
+    /// down des geteilten Experten je Spalte [MAXN][2048] (ohne Gewicht; Weg `shared_f`)
+    pub ysh: Buffer,
     pub zero: Buffer,
     /// 8-Bit-Aktivierungen der MoE-Zwischenwerte (geteilter Experte / Experten)
     pub qhs: Buffer,
@@ -141,6 +143,7 @@ impl MoeBufs {
             hs: dev(ctx, 512)?,
             gs: dev(ctx, 1)?,
             wsh: dev(ctx, 1)?,
+            ysh: dev(ctx, D as u64)?,
             zero: dev(ctx, 1)?,
             qhs: buf(ctx, QAct::bytes(512, MAXN))?,
             qh: buf(ctx, QAct::bytes(512, 8 * MAXN))?,
