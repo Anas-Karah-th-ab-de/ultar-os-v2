@@ -76,12 +76,26 @@ offline() {
   echo "FREIGABE: ohne Netz"
 }
 
+# The root of the start chain differs from every online key the devices trust (update anchors, store, os).
+wurzel_getrennt() {
+  local root k
+  root=$(grep -v '^#' system/core/ultar-secure/keys/boot-root.ed25519 | tr -d ' \n')
+  [ ${#root} = 64 ] || { echo "keine Wurzel"; return 1; }
+  for k in rootfs/etc/ultar/update-keys/*.ed25519 rootfs/etc/ultar/trusted-keys/*; do
+    [ -f "$k" ] || continue
+    if grep -v '^#' "$k" | tr -d ' \n' | grep -qi "$root"; then echo "Wurzel = Online-Schlüssel $k"; return 1; fi
+  done
+  echo "Wurzel $root ist kein Online-Schlüssel"
+}
+
 # Every gate a release commit must pass (docs/security/SECURITY-CI-REQUIREMENTS.md), run here instead of in GitHub.
 tore() {
   local fail=0
   cd "$ROOT"
   run() { local name=$1; shift; if "$@" >"/tmp/freigabe-$name.log" 2>&1; then echo "ok    $name"; else echo "FAIL  $name (/tmp/freigabe-$name.log)"; fail=1; fi; }
   [ -z "$(git status --porcelain)" ] || fail "Arbeitsbaum nicht sauber"
+  # the start chain's root is an offline key: it must not be one a server or a job signs with (SECURITY-AUDIT V-02, R-15)
+  run wurzel-offline wurzel_getrennt
   run doku python3 tools/doku-check.py
   run fmt cargo fmt --all --check
   run clippy cargo clippy --locked --workspace --all-targets -- -D warnings

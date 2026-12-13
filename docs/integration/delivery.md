@@ -114,7 +114,8 @@ The owner's decision of 2026-12-13: GitHub is for development only, production d
 R-22). The same signing scripts run on an **offline signing computer**; what GitHub's protected environment did is
 done by `tools/release/freigabe.sh` and the signer wrapper `tools/release/freigabe-signer.sh`:
 
-1. `freigabe.sh tore` on the release commit, clean tree: documents, fmt, clippy, workspace tests, licences
+1. `freigabe.sh tore` on the release commit, clean tree: the start chain's root is no online key (refused today: root =
+   update key, SECURITY-AUDIT V-02, until the offline-root ceremony), documents, fmt, clippy, workspace tests, licences
    (`lieferkette.py`), advisories, the kernel gates (`ci.sh`), start chain, Secure Boot/TPM, reproducibility of kernel,
    loader and programs – verdict `FREIGABE-TORE: ALLES OK <commit>`.
 2. Build (`build-release.sh`, `pack-upload.sh`) and `freigabe.sh liste <dir> freigabe.txt`: commit and the SHA-256 of
