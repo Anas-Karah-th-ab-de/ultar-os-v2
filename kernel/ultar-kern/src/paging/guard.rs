@@ -90,6 +90,12 @@ fn free_flushed(retired: &mut alloc::vec::Vec<(u64, u64)>) {
         SPLIT.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
         false
     });
+    // a burst of ending processes grew the list to thousands of entries; it gives the room back once
+    // they are freed (HW-9 E3: after the flood of 8191 processes the kernel kept 128 KiB = 8192 entries)
+    if retired.capacity() > 64 && retired.len() * 4 < retired.capacity() {
+        let keep = (retired.len() * 2).max(16);
+        crate::heap::kernel(|| retired.shrink_to(keep));
+    }
 }
 
 /// Frees retired tables when nobody else is at the list (the scheduler calls this now and then,

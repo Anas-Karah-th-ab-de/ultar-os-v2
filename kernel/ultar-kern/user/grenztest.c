@@ -209,9 +209,17 @@ int settled(long base) {
     }
 }
 
+/* the ext4 metadata cache (at most 4 MiB, each block with its 16-byte heap header) is the kernel's since its
+ * blocks are no longer charged to the reader (HW-9 E3), and it fills while the tests read files on a machine
+ * with an ext4 root: not memory the kernel kept by mistake */
+static long ext4_cache(void) {
+    long n = keyed_num("/proc/ultar/ext4", "eintraege"), bytes = keyed_num("/proc/ultar/ext4", "bytes");
+    return n < 0 || bytes < 0 ? 0 : bytes + 16 * n;
+}
+
 /* bytes charged to the kernel itself: everything minus the four branches */
 static long kernel_own(void) {
-    return group_mem("") - group_mem("/system") - group_mem("/session") - group_mem("/apps") - group_mem("/cells");
+    return group_mem("") - group_mem("/system") - group_mem("/session") - group_mem("/apps") - group_mem("/cells") - ext4_cache();
 }
 
 int normal_program_runs(void) {

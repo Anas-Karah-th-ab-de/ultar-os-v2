@@ -247,12 +247,17 @@ impl Ext4 {
         let mut bl = crate::driver::BLOCK.lock();
         crate::driver::read_dev(&mut bl, self.disk, lba, &mut buf).ok()?;
         if cacheable {
-            let mut c = CACHE.lock();
-            for k in 0..n {
-                let Some(mut one) = crate::mem::try_vec(bs) else { break };
-                one.copy_from_slice(&buf[k as usize * bs..][..bs]);
-                c.insert(key(k), one);
-            }
+            // the cached blocks outlive the reader: they are the kernel's, not the group of the process
+            // that happened to read first (HW-9 E3: a cell that read the ext4 root left 4112 bytes =
+            // one 4-KiB block with its heap header charged to the removed cell)
+            crate::heap::kernel(|| {
+                let mut c = CACHE.lock();
+                for k in 0..n {
+                    let Some(mut one) = crate::mem::try_vec(bs) else { break };
+                    one.copy_from_slice(&buf[k as usize * bs..][..bs]);
+                    c.insert(key(k), one);
+                }
+            });
         }
         drop(bl);
         Some(buf)
