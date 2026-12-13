@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/syscall.h>
 #include <sys/eventfd.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -52,7 +53,7 @@ static int net_listener = -1;
 struct waiter {
     int kind, rd, wr, idle, ep;
     atomic_ulong got, sum;
-    atomic_int done;
+    atomic_int done, tid;
     pthread_t thread;
 };
 static struct waiter W[MAX_THREADS];
@@ -101,6 +102,7 @@ static int wait_ready(struct waiter *w) {
 
 static void *waiter_main(void *arg) {
     struct waiter *w = arg;
+    atomic_store(&w->tid, (int)syscall(SYS_gettid));
     for (;;) {
         uint64_t v = 0;
         if (!wait_ready(w))
@@ -183,6 +185,25 @@ static int make_waiter(struct waiter *w, int kind) {
         if (epoll_ctl(w->ep, EPOLL_CTL_ADD, q[0], &e)) return 0;
     }
     return pthread_create(&w->thread, NULL, waiter_main, w) == 0;
+}
+
+// For a writer whose reader hangs: one line from each of the kernel's views of the scheduler –
+// the time of all cores (/proc/stat: busy, idle in ticks), its counters (/proc/ultar/zeitplan,
+// first line) and the reader thread's state (/proc/<tid>/stat, third field).
+static void sched_view(char *out, size_t cap, int i) {
+    char path[64], buf[512];
+    const char *files[3] = {"/proc/stat", "/proc/ultar/zeitplan", path};
+    snprintf(path, sizeof path, "/proc/%d/stat", atomic_load(&W[i].tid));
+    size_t at = 0;
+    out[0] = 0;
+    for (int k = 0; k < 3 && at + 2 < cap; k++) {
+        FILE *f = fopen(files[k], "r");
+        if (!f || !fgets(buf, sizeof buf, f)) buf[0] = 0;
+        if (f) fclose(f);
+        buf[strcspn(buf, "\n")] = 0;
+        at += (size_t)snprintf(out + at, cap - at, "%s[%s]", k ? " " : "", buf);
+        if (at >= cap) at = cap - 1;
+    }
 }
 
 // The kernel's count of threads woken from poll-like and from blocking waits since the start
@@ -400,6 +421,8 @@ int main(int argc, char **argv) {
     int busy_rounds = 100;
     for (int r = 0; r < busy_rounds && !failures; r++) {
         int i = r % n;
+        static char before[1600], after[1600];
+        sched_view(before, sizeof before, i);
         uint64_t v = 2000000 + (uint64_t)r, t0 = now_us(), dt = 0;
         if (write(W[i].wr, &v, 8) != 8) fail("write (rechnend)", i);
         sent[i]++, sums[i] += v;
@@ -407,7 +430,17 @@ int main(int argc, char **argv) {
         // that the woken thread of this very process needs to be resumed)
         for (uint64_t spins = 0; atomic_load(&W[i].got) < sent[i] && spins < 4000000000ull; spins++) __builtin_ia32_pause();
         dt = now_us() - t0;
-        if (atomic_load(&W[i].got) < sent[i]) fail("haengt (Schreiber rechnet weiter)", i);
+        if (atomic_load(&W[i].got) < sent[i]) {
+            fail("haengt (Schreiber rechnet weiter)", i);
+            // what the scheduler did meanwhile, and whether the message arrives once the writer
+            // goes into the kernel itself (CI 13.12.2026: 46 s under KVM, never under TCG)
+            sched_view(after, sizeof after, i);
+            printf("weckziel: vorher %s\nweckziel: danach %s\n", before, after);
+            nap_us(100000);
+            sched_view(after, sizeof after, i);
+            printf("weckziel: nach 100 ms Schlaf des Schreibers: %s; %s\n", atomic_load(&W[i].got) < sent[i] ? "Nachricht weiter nicht da" : "Nachricht da", after);
+            fflush(stdout);
+        }
         busy_sum += dt;
         if (dt > busy_max) busy_max = dt;
         nap_us(2000);
