@@ -75,7 +75,7 @@ impl GpuModel<'_> {
     }
 
     /// Logits (erste `rows` Zeilen von `out`) aus xn bzw. den 8-Bit-Aktivierungen
-    fn head_matvec(
+    pub(super) fn head_matvec(
         &self,
         rec: &mut Recorder,
         out: &WRef,
@@ -133,6 +133,9 @@ impl GpuModel<'_> {
         let n = key.n;
         if n == 0 || n > MAXN {
             return Err(VkError(format!("Blockgroesse {n} nicht in 1..{MAXN}")));
+        }
+        if self.io.q4.is_some() {
+            return self.record_block_q4(rec, key);
         }
         let b = &self.b;
         rec.mark("Embedding");
@@ -225,6 +228,7 @@ impl GpuModel<'_> {
                 qn: t("attn_q_norm.weight")?,
                 kn: t("attn_k_norm.weight")?,
                 slot: self.shape.n_full,
+                idx: None,
             }),
             router: t("ffn_gate_inp.weight")?,
             gate_exps: t("ffn_gate_exps.weight")?,

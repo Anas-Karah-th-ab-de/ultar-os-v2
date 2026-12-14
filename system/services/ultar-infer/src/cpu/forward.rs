@@ -6,6 +6,7 @@ use crate::gguf::Gguf;
 use crate::model::{LayerDesc, Mixer, ModelDesc};
 
 mod blocks;
+mod hc;
 use blocks::{full_attn, linear_attn, moe_ffn};
 
 /// Klein gehaltene f32-Gewichte einer Schicht (einmal gelesen)
@@ -18,12 +19,36 @@ struct LayerSmall {
     dt_bias: Vec<f32>,
     ssm_a: Vec<f32>,
     ssm_norm: Vec<f32>,
+    /// Ausgangs-Gate der DeltaNet-Norm: sigmoid (Qwen4) statt silu
+    z_sigmoid: bool,
+    /// Qwen4: Normen des Indexers (Query je Kopf, gepoolter Schluessel)
+    iq_norm: Vec<f32>,
+    ik_norm: Vec<f32>,
+    /// Qwen4: Normen und Conv-Kern der N-Gramm-Einbettung
+    ple: Option<PleSmall>,
+}
+
+struct PleSmall {
+    norm_key: Vec<f32>,
+    norm_query: Vec<f32>,
+    norm_conv: Vec<f32>,
+    /// [Kanal][Kern]
+    conv1d: Vec<f32>,
 }
 
 /// Zustand einer Schicht
 enum LayerState {
-    Full { k: Vec<f32>, v: Vec<f32> },
-    Linear { conv: Vec<f32>, ssm: Vec<f32> },
+    /// KV-Cache; Qwen4 dazu rohe Indexer-Schluessel je Position (`ik`) und gepoolte je Block (`pk`)
+    Full {
+        k: Vec<f32>,
+        v: Vec<f32>,
+        ik: Vec<f32>,
+        pk: Vec<f32>,
+    },
+    Linear {
+        conv: Vec<f32>,
+        ssm: Vec<f32>,
+    },
 }
 
 /// Schalter fuer Vergleichsversuche (Umgebung): ULTAR_GDN_MAP=div (k-Kopf h / r statt h % n_k),
@@ -57,6 +82,9 @@ pub struct CpuModel<'g> {
     pub n_past: usize,
     pub threads: usize,
     pub variant: Variant,
+    /// Qwen4: alle Token der Sequenz (N-Gramm-Hash) und Verlauf der PLE-Conv (aelteste zuerst)
+    tokens: Vec<u32>,
+    ple_hist: Vec<f32>,
 }
 
 impl<'g> CpuModel<'g> {
@@ -73,6 +101,8 @@ impl<'g> CpuModel<'g> {
             n_past: 0,
             threads,
             variant,
+            tokens: Vec::new(),
+            ple_hist: Vec::new(),
         };
         m.reset();
         m
@@ -88,17 +118,31 @@ impl<'g> CpuModel<'g> {
             dt_bias: Vec::new(),
             ssm_a: Vec::new(),
             ssm_norm: Vec::new(),
+            z_sigmoid: false,
+            iq_norm: Vec::new(),
+            ik_norm: Vec::new(),
+            ple: l.ple.as_ref().map(|p| PleSmall {
+                norm_key: ops::load_f32(g, &p.norm_key),
+                norm_query: ops::load_f32(g, &p.norm_query),
+                norm_conv: ops::load_f32(g, &p.norm_conv),
+                conv1d: ops::load_f32(g, &p.conv1d),
+            }),
         };
         match &l.mixer {
             Mixer::Full(a) => {
                 s.q_norm = ops::load_f32(g, &a.q_norm);
                 s.k_norm = ops::load_f32(g, &a.k_norm);
+                if let Some(i) = &a.indexer {
+                    s.iq_norm = ops::load_f32(g, &i.q_norm);
+                    s.ik_norm = ops::load_f32(g, &i.k_norm);
+                }
             }
             Mixer::Linear(a) => {
                 s.conv1d = ops::load_f32(g, &a.conv1d);
                 s.dt_bias = ops::load_f32(g, &a.dt_bias);
                 s.ssm_a = ops::load_f32(g, &a.a);
                 s.ssm_norm = ops::load_f32(g, &a.norm);
+                s.z_sigmoid = a.z_sigmoid;
             }
         }
         s
@@ -115,6 +159,8 @@ impl<'g> CpuModel<'g> {
                 Mixer::Full(_) => LayerState::Full {
                     k: Vec::new(),
                     v: Vec::new(),
+                    ik: Vec::new(),
+                    pk: Vec::new(),
                 },
                 Mixer::Linear(_) => LayerState::Linear {
                     conv: vec![0.0; (ssm.conv_kernel - 1) * ssm.conv_channels()],
@@ -123,10 +169,18 @@ impl<'g> CpuModel<'g> {
             })
             .collect();
         self.n_past = 0;
+        self.tokens.clear();
+        self.ple_hist = match &d.q4 {
+            Some(q) => vec![0.0; (q.ple_conv_kernel.max(1) - 1) * q.ple_ngram * q.hc * d.n_embd],
+            None => Vec::new(),
+        };
     }
 
     /// Ein Token an Position `n_past` verarbeiten, liefert die Logits (n_vocab).
     pub fn forward(&mut self, token: u32) -> Vec<f32> {
+        if self.desc.q4.is_some() {
+            return self.forward_hc(token);
+        }
         let d = &self.desc;
         let g = self.g;
         let n_embd = d.n_embd;
@@ -149,9 +203,19 @@ impl<'g> CpuModel<'g> {
             let small = &self.small[il];
             ops::rms_norm(&x, &small.attn_norm, eps, &mut xn);
             let a = match (&layer.mixer, &mut self.state[il]) {
-                (Mixer::Full(fa), LayerState::Full { k, v }) => {
-                    full_attn(g, d, fa, small, &xn, pos, k, v, self.threads, self.variant)
-                }
+                (Mixer::Full(fa), LayerState::Full { k, v, .. }) => full_attn(
+                    g,
+                    d,
+                    fa,
+                    small,
+                    &xn,
+                    pos,
+                    k,
+                    v,
+                    self.threads,
+                    self.variant,
+                    None,
+                ),
                 (Mixer::Linear(la), LayerState::Linear { conv, ssm }) => {
                     linear_attn(g, d, la, small, &xn, conv, ssm, self.threads, self.variant)
                 }

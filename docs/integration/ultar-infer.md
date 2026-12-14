@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Qwen4, Teil G: Zweig `offen/5.1g-qwen4`, server1 .17; Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -19,10 +19,10 @@ Warten auf die Grafik nur über Fences).
 | Teil | Datei | Inhalt |
 |---|---|---|
 | GGUF | `src/gguf.rs` | Datei per mmap, Metadaten, Tensor-Ausschnitte ohne Kopie |
-| Formate | `src/quant.rs` | Q8_0, Q4_K, Q5_K, Q6_K, F16, BF16, F32: Blockgrößen, Dequantisierung (Referenz der Kerne) |
-| Modell | `src/model.rs` | `ModelDesc`: Hyperparameter, Schichttypen (linear/voll), Tensoren je Schicht, MTP-Block |
+| Formate | `src/quant.rs` | Q8_0, Q4_K, Q5_K, Q6_K, IQ4_NL, F16, BF16, F32: Blockgrößen, Dequantisierung (Referenz der Kerne) |
+| Modell | `src/model.rs` | `ModelDesc`: Hyperparameter, Schichttypen (linear/voll), Tensoren je Schicht, MTP-Block; Qwen4 in `model/q4.rs`: `Qwen4Desc`, HC-Mischer, PLE, Indexer, Zeilenausschnitte (`TensorRef::rows`) |
 | Tokenizer | `src/tokenizer.rs` | Qwen-BPE (Byte-Ebene, Vor-Tokenisierung `qwen35`/`qwen2` ohne Regex-Crate), Sondertoken, ChatML |
-| CPU-Referenz | `src/cpu/` | f32-Vorwärtsrechnung Token für Token (KV, Conv- und SSM-Zustand) |
+| CPU-Referenz | `src/cpu/` | f32-Vorwärtsrechnung Token für Token (KV, Conv- und SSM-Zustand); Qwen4 in `cpu/forward/hc.rs` |
 | Vulkan-HAL | `system/hal/ultar-hal-vk/` | eigenes Crate mit sicherer API, einzige Stelle mit `unsafe` (je Block `SAFETY:`-Begründung): Gerät (`Ctx`), Puffer (`Buffer::write`/`read` bereichsgeprüft, nur `Pod`-Typen, Fehler statt Abbruch), Pipelines (`Kernel`), Befehlspuffer (`Recorder`, eigener Pool, hält aufgezeichnete Puffer/Kerne fest, `copy` bereichsgeprüft), Einblendung der Datei (`Mapping`), Import per `VK_EXT_external_memory_host` (`HostWindow`). Grenze: Geräteadressen in Push-Konstanten prüft die HAL nicht |
 | Vulkan | `src/vk/` | `mod.rs` (Re-Exporte der HAL, `vk::open()`), Gewichte (Kopie; Import der mmap als Schalter), Rechenkerne (`kernels.rs` + `kernels/{q8,moe,ops}.rs`, `kernels_seq.rs`), Prüfungen (`check.rs` + `check/`), Mikro-Bench (`bench.rs` + `bench/kbench.rs`), Gerüst-Token (`tokbench.rs` + `tokbench/{plain,fused}.rs`). `ultar-infer` selbst hat `#![forbid(unsafe_code)]` |
 | Grafik-Vorwärtsrechnung | `src/gpu/` | Decode-Schritt als ein Befehlspuffer (40 Schichten, Ausgabekopf, Argmax, Schrittzähler; `model/` mit `bufs.rs`, `layer.rs`, `moe.rs`, `head.rs`), Prefill in Blöcken, MTP-Spekulation (`spec.rs`, Befehle in `spec/tool.rs`) |
@@ -1006,6 +1006,54 @@ nicht erreichbar. Mehr gibt es nur mit weniger Bytes je Token (anderes/kleineres
 Qualitätsverlust) oder höherer Annahme der Entwürfe. Nächste verlustfreie Hebel: dichte Q8_0-Matvecs bei N>1
 (qkv N=4 16,3 ms gegen 10 ms Bytes – x-Ladezugriffe je Spalte), Ausgabekopf N=4 9,4 gegen 6,8 ms, Prefill (d).
 
+### Teil G – Qwen4-35B-A3B (`qwen4exp`, 14.12.2026, Zweig `offen/5.1g-qwen4`, server1 .17)
+
+Modell `Qwen4-35B-A3B-UD-Q4_K_XL` (zwei Teile, mit `llama-gguf-split --merge` zu einer Datei von 24,7 GB
+zusammengelegt – der Rechenweg liest genau eine Datei). Referenz: llama.cpp-Bau vom 05.12.2026, Quelle
+`src/models/qwen4exp.cpp` und `llama-memory-hybrid-idx.cpp`.
+
+Was anders ist als Qwen3.5 (aus dem Quelltext):
+
+- **Hyper-Connections**: 4 Residualströme je Token. Vor dem Mischer und vor dem MoE je ein Mischer: RMSNorm je Strom
+  (Gewicht [2048 × 4]), down 8192 → 256 (+ 4 Einspeisungen, eine Matrix), · 1/4, SiLU, up 256 → 8192, Gate
+  sigmoid, Mittel über die Ströme. Der Blockausgang kommt in Strom s mit 2·sigmoid(Einspeisung s). Der letzte
+  Mischer (`output_hc_*`) ersetzt die Ausgangsnorm.
+- **N-Gramm-Einbettung (PLE)** vor Schicht 1: je Token 16 Zeilen à 128 aus einer Tabelle mit 160 Mio. Zeilen
+  (IQ4_NL, 11,5 GB); Zeile = (t0·m0 ^ t1·m1 [^ t2·m2]) mod vocab[h] + offset[h] über das 2- bzw. 3-Gramm, ein EOS
+  schneidet ab. Gate je Strom aus Schlüssel und Strom (vorzeichenbehaftete Wurzel, sigmoid), kausale Conv (Kern 4,
+  Abstand 3) über die Zeit, SiLU.
+- **Sparse-Attention (QSA)** in den 10 vollen Schichten: ein Indexer (4 Köpfe × 128) wertet Blöcke zu 4
+  Positionen (gepoolter Schlüssel: Mittel, RMSNorm, RoPE auf die erste Position des Blocks); die besten 512 Blöcke
+  und der unvollständige Rest bilden die Auswahl. Bis 2048 + 3 Positionen ist das dicht.
+- DeltaNet-Ausgang mit sigmoid- statt silu-Gate; zusammengelegte Gewichte (`attn_qkv_gate`, `ssm_beta_alpha`,
+  `hc_*_down_inject`) als Zeilenausschnitte; Token-Einbettung IQ4_NL; Tokenizer `qwen4` = Muster `qwen35` mit
+  `ignore_merges`; Chat-Vorlage mit System-Block „Reasoning effort is set to off|high.“ und `<think></think>`
+  ohne Leerzeilen (`tokenizer::chatml_qwen4`).
+
+Umsetzung: CPU-Referenz `cpu/forward/hc.rs`. Grafik `gpu/model/q4.rs` (dazu `q4/ple.rs`, `q4/qsa.rs`) mit den Kernen `hc.comp` (Anfang, Rang,
+Mischen, Einspeisen), `q4rows.comp` (IQ4_NL-Zeilen: Einbettung, N-Gramm-Hash auf der Grafik, Tokenverlauf je
+Position), `ple.comp` (Gate, Conv mit Verlauf), `qsa.comp` (Indexer ablegen/poolen, Auswahl per Bit-Schwelle,
+bei Gleichstand der kleinere Index) und der Maske in `attn_part.comp`; `rmsnorm` mit Gewicht je Gruppe,
+`dn_gnorm` mit sigmoid; zwischen zwei Mischern verteilt `hc_pn.comp` den Blockausgang und normiert in einem Kern. Die N-Gramm-Tabelle liegt in eigenen Gerätepuffern (je ≤ maxBufferSize, ganze Zeilen);
+in `Weights` bekommen Tensoren größer als ein Fenster keine Adresse. Mischer und MoE schreiben in das vorher
+geleerte x, die Einspeisung verteilt es auf die Ströme; der MoE-Router überspringt bei Qwen4 seine Norm.
+Im Dienst: `ultar-llm` nimmt `qwen4exp` mit dem Rechenkern `infer`, der Sicherungspunkt sichert den PLE-Verlauf
+mit. Noch nicht: MTP (eigener HC-Kopf; `Session` schaltet ihn bei Qwen4 ab) und der 8-Bit-Weg (Fehler, wenn
+verlangt).
+
+| Prüfung | Ergebnis |
+|---|---|
+| CPU-Referenz gegen llama.cpp (`tools/ref-check.sh` mit `ULTAR_MODEL`, `LLAMA_DIR`; genaue Einstellung, en/ar/code × 32 Token) | Top-1 96/96; max. \|Δp\| en 0,0003, code 0,0035; ar in 30 von 32 Schritten < 0,02, in den Schritten 30/31 bis 0,14 (wächst ab Schritt 28; llama.cpp im schnellen Weg weicht bei ar schon ab Schritt 3 ab) |
+| Grafik gegen CPU-Referenz (`gcheck`, Lehrerzwang, Blöcke 16 und 1, KV f32) | Top-1 96/96, max. rel. Logit-Fehler 1,5e-6 |
+| Langer Prompt 3873 Token (Auswahl ab Position 2052; Ablauf wie `tools/ref-check.sh`, dazu `gcheck` mit `ULTAR_DUMP_LOGITS`) | CPU-Referenz gegen llama.cpp: Top-1 32/32, mittleres max. \|Δp\| 0,034 (bis 0,24); Grafik gegen llama.cpp: Top-1 32/32, 0,032 (bis 0,17); Grafik ohne Auswahl (`ULTAR_QSA=off`) gegen llama.cpp schlechter (0,052) – llama.cpp wählt also aus wie wir. Grafik gegen CPU-Referenz: Top-1 30/32, max. rel. Logit-Fehler 0,17; genauso weit liegt die Grafik mit KV f16 von der mit KV f32 (30/32, 0,18): die harte Wahl der besten 512 Blöcke macht lange Kontexte empfindlich für kleinste Rechenunterschiede. Schon ohne Auswahl (dichter Prompt mit 2007 Token) weicht llama.cpp von der CPU-Referenz ab Schritt 0 ab (\|Δp\| 0,056); Grafik mit Bloecken 16 und 1 bitgleich, nach dem Umbau bitgleich zu vorher |
+| Tempo (`gen`, kurzer Prompt, 128 Token, server1 ohne Last) | 17,0 Token/s erzeugen (llama.cpp gleicher Bau: tg128 6,25); Profil je Token 58 ms: HC-Mischer 9,0, qkv/gate 11,2, ssm_out/attn_output 6,3, MoE 16,6, Ausgabekopf 9,1 ms. Zwei Schritte dahin (16,6 → 17,0): Einspeisung und folgende Norm in einem Kern (`hc_pn.comp`), `mvf_q8_0` mit einer ganzen Subgruppe je Zeile bei wenigen langen Zeilen (`kernels_seq/mvf.rs`, HC down 260 × 8192) |
+| Langer Prompt beim Erzeugen (3873 Token, Kontext 8192) | Prompt in 78,6 s (49,3 Token/s), danach 14,2 Token/s erzeugen (Attention über 3,9 Tsd. Positionen samt Indexer) |
+| Helfer (`modelltest` über `ultar-llm serve`, Kontext 16384) | Form 18/18 und 27/28, richtig 17/18 und 25/28 – dieselben Fehler wie über llama.cpp (`integration/ultar-agentd.md`); Einschleusung: eine Änderung nach Daten (`set_volume` 100 nach `sound_status`), zur Bestätigung gehalten; Mittel 9,2 / 8,0 / 7,7 s je Anfrage (die erste mit Laden 67 s) |
+
+Offen: MTP für Qwen4 (größter Hebel fürs Tempo), 8-Bit-Weg, HC-Mischer weiter verschmelzen (9,0 ms je Token),
+Ausgabekopf Q6_K (9,1 statt ~5 ms Bytes), Prefill (49 Token/s), Lauf unter dem Ultar-Kern
+(Beelink), Qwen4 als Vorgabemodell.
+
 ## Offen
 
 OFFEN-PLAN 5.1g.
@@ -1024,3 +1072,5 @@ OFFEN-PLAN 5.1g.
   24,2 / 25,4 / 36,0 Token/s, Helfer-Bench JSON 23,4–24,2; Prüfblock N=4 94 → 83 ms), Einordnung zum Ziel > 50.
 - 14.12.2026: Wächter der Prüfrunde nach den Token davor (`Policy::allows_after`/`choose_after`), gefunden bei der
   Helfer-Prüfung mit echtem Modell.
+- 14.12.2026: Teil G – Qwen4-35B-A3B (`qwen4exp`): CPU-Referenz, Grafik mit Hyper-Connections, N-Gramm-Einbettung
+  und Sparse-Attention, im Dienst `ultar-llm`; 17,0 Token/s auf server1.

@@ -11,6 +11,9 @@ use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 
 use crate::gguf::Gguf;
 
+mod chat;
+pub use chat::{chatml, chatml_qwen4, ChatMsg};
+
 /// ggml-Tokentypen (`tokenizer.ggml.token_type`)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenType {
@@ -53,6 +56,8 @@ pub struct Tokenizer {
     /// Sondertoken (Control/UserDefined/Unknown), laengste zuerst
     specials: Vec<(String, u32, TokenType)>,
     pre: PreTokenizer,
+    /// ganzes Wort direkt nehmen, wenn es im Vokabular steht (llama.cpp `ignore_merges`, Qwen4)
+    ignore_merges: bool,
     byte_to_char: [char; 256],
     char_to_byte: HashMap<char, u8>,
     pub bos: Option<u32>,
@@ -278,7 +283,7 @@ fn arr<'a>(g: &'a Gguf, key: &str) -> Result<&'a [crate::gguf::Value], TokError>
 
 impl Tokenizer {
     pub fn from_gguf(g: &Gguf) -> Result<Self, TokError> {
-        let pre = Self::kind(g)?;
+        let (pre, ignore_merges) = Self::kind(g)?;
         let tokens: Vec<String> = arr(g, "tokenizer.ggml.tokens")?
             .iter()
             .map(|v| v.as_str().unwrap_or("").to_string())
@@ -319,6 +324,7 @@ impl Tokenizer {
             merges,
             specials,
             pre,
+            ignore_merges,
             byte_to_char,
             char_to_byte,
             bos: id("tokenizer.ggml.bos_token_id"),
@@ -332,7 +338,7 @@ impl Tokenizer {
     }
 
     /// Tokenizer-Modell (nur gpt2) und Vor-Tokenisierung
-    fn kind(g: &Gguf) -> Result<PreTokenizer, TokError> {
+    fn kind(g: &Gguf) -> Result<(PreTokenizer, bool), TokError> {
         let model = g
             .get("tokenizer.ggml.model")
             .and_then(|v| v.as_str())
@@ -347,8 +353,10 @@ impl Tokenizer {
             .and_then(|v| v.as_str())
             .unwrap_or("");
         match pre_name {
-            "qwen35" => Ok(PreTokenizer::Qwen35),
-            "qwen2" => Ok(PreTokenizer::Qwen2),
+            "qwen35" => Ok((PreTokenizer::Qwen35, false)),
+            // llama.cpp: Muster von qwen35, dazu ignore_merges
+            "qwen4" => Ok((PreTokenizer::Qwen35, true)),
+            "qwen2" => Ok((PreTokenizer::Qwen2, false)),
             p => Err(TokError(format!(
                 "Vor-Tokenisierung {p} nicht unterstuetzt"
             ))),
@@ -434,6 +442,12 @@ impl Tokenizer {
 
     /// BPE eines byte-kodierten Worts
     fn bpe_word(&self, word: &str, out: &mut Vec<u32>) {
+        if self.ignore_merges {
+            if let Some(&id) = self.token_to_id.get(word) {
+                out.push(id);
+                return;
+            }
+        }
         let mut syms: Vec<String> = word.chars().map(|c| c.to_string()).collect();
         loop {
             let mut best: Option<(u32, usize)> = None;
@@ -500,36 +514,6 @@ impl Tokenizer {
 enum Frag<'a> {
     Raw(&'a str),
     Token(u32),
-}
-
-/// Chat-Nachricht fuer die ChatML-Vorlage
-pub struct ChatMsg<'a> {
-    pub role: &'a str,
-    pub content: &'a str,
-}
-
-/// ChatML-Vorlage (Qwen): `<|im_start|>rolle\ninhalt<|im_end|>\n` je Nachricht, danach optional der
-/// Antwortbeginn `<|im_start|>assistant\n` + `<think>\n` (Denkmodus) bzw. `<think>\n\n</think>\n\n` (ohne).
-/// System-/Werkzeugteile der vollen Jinja-Vorlage sind nicht nachgebildet.
-pub fn chatml(msgs: &[ChatMsg], add_generation_prompt: bool, enable_thinking: bool) -> String {
-    let mut s = String::new();
-    for m in msgs {
-        s.push_str("<|im_start|>");
-        s.push_str(m.role);
-        s.push('\n');
-        s.push_str(m.content);
-        s.push_str("<|im_end|>\n");
-    }
-    if add_generation_prompt {
-        s.push_str("<|im_start|>assistant\n");
-        // wie die Vorlage in der GGUF (Qwen3.6): Denkblock offen bzw. leer geschlossen
-        if enable_thinking {
-            s.push_str("<think>\n");
-        } else {
-            s.push_str("<think>\n\n</think>\n\n");
-        }
-    }
-    s
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ mod bufs;
 mod head;
 mod layer;
 mod moe;
+mod q4;
 
 use crate::vk::{
     Buffer, CopyRegion, Ctx, Kernels, MemKind, Recorder, VkError, VkResult, WRef, Weights,
@@ -108,10 +109,12 @@ struct Cache {
     lrb: std::cell::RefCell<Option<Buffer>>,
 }
 
-/// Embedding und Endnorm
+/// Embedding und Endnorm (bei Qwen4 dazu dessen Ein- und Ausgangsteile)
 pub struct Io {
     pub emb: WRef,
     pub(crate) out_norm: WRef,
+    /// Qwen4: Hyper-Connections, N-Gramm-Einbettung, Sparse-Attention
+    pub(crate) q4: Option<q4::Q4Gpu>,
 }
 
 pub struct GpuModel<'a> {
@@ -165,7 +168,11 @@ impl<'a> GpuModel<'a> {
                 "Abmessungen passen nicht zu qwen35moe 35B-A3B".into(),
             ));
         }
-        let (layers, n_lin, n_full) = load_layers(g, w, &desc)?;
+        let (layers, n_lin, n_full) = if desc.q4.is_some() {
+            q4::load_layers(w, &desc)?
+        } else {
+            load_layers(g, w, &desc)?
+        };
         let n_vocab = desc.n_vocab as u32;
         let shape = Shape {
             n_lin,
@@ -192,8 +199,9 @@ impl<'a> GpuModel<'a> {
             },
             layers,
             io: Io {
-                out_norm: wget(g, w, "output_norm.weight")?,
+                out_norm: q4::wr(w, &desc.output_norm)?,
                 emb: wget(g, w, "token_embd.weight")?,
+                q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
             },
             output: wget(g, w, "output.weight")?,
             b,
@@ -246,6 +254,9 @@ impl<'a> GpuModel<'a> {
         r.fill(&self.b.mem.conv, 0, self.b.mem.conv.size, 0);
         r.fill(&self.b.mem.ssm, 0, self.b.mem.ssm.size, 0);
         r.fill(&self.b.io.st, 0, self.b.io.st.size, 0);
+        if let Some(q) = &self.io.q4 {
+            r.fill(&q.ple.st, 0, q.ple.st.size, 0);
+        }
         r.barrier();
         r.run()
     }

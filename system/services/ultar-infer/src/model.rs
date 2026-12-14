@@ -5,6 +5,9 @@
 use crate::gguf::{Gguf, TensorInfo};
 use crate::quant::GgmlType;
 
+mod q4;
+pub use q4::{HcLayer, HcMix, Indexer, PleLayer, Qwen4Desc};
+
 /// Verweis auf einen Tensor in der eingeblendeten Datei (keine Kopie).
 #[derive(Debug, Clone)]
 pub struct TensorRef {
@@ -44,6 +47,22 @@ impl TensorRef {
     pub fn bytes<'a>(&self, g: &'a Gguf) -> &'a [u8] {
         &g.map[self.offset..self.offset + self.n_bytes]
     }
+    /// Ausschnitt der Zeilen r0..r0+n einer 2D-Matrix (zusammengelegte Gewichte wie `attn_qkv_gate`)
+    pub fn rows(&self, r0: usize, n: usize) -> TensorRef {
+        let rb = self.row_bytes();
+        assert!(
+            self.dims.len() == 2 && r0 + n <= self.n_out(),
+            "{}: Zeilen ausserhalb",
+            self.name
+        );
+        TensorRef {
+            name: format!("{}[{r0}..{}]", self.name, r0 + n),
+            ty: self.ty,
+            dims: vec![self.dims[0], n as u64],
+            offset: self.offset + r0 * rb,
+            n_bytes: n * rb,
+        }
+    }
 }
 
 /// Rope-Variante (wie ggml-Modus)
@@ -75,6 +94,8 @@ pub struct FullAttn {
     pub wo: TensorRef,
     pub q_norm: TensorRef,
     pub k_norm: TensorRef,
+    /// Qwen4: Indexer der Sparse-Attention (QSA); fehlt er, rechnet die Schicht dicht
+    pub indexer: Option<Indexer>,
 }
 
 /// Gated DeltaNet (lineare Attention)
@@ -92,6 +113,8 @@ pub struct LinearAttn {
     pub alpha: TensorRef,
     pub norm: TensorRef,
     pub out: TensorRef,
+    /// Ausgangs-Gate der Norm: sigmoid (Qwen4) statt silu (Qwen3.5)
+    pub z_sigmoid: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -124,10 +147,16 @@ pub struct MoeFfn {
 pub struct LayerDesc {
     pub index: usize,
     pub kind: LayerKind,
+    /// Qwen3.5: RMSNorm vor dem Mischer; Qwen4: Norm der HC-Mischung vor dem Mischer [n_embd x hc]
     pub attn_norm: TensorRef,
+    /// Qwen3.5: RMSNorm vor dem MoE; Qwen4: Norm der HC-Mischung vor dem MoE [n_embd x hc]
     pub post_attn_norm: TensorRef,
     pub mixer: Mixer,
     pub ffn: MoeFfn,
+    /// Qwen4: Hyper-Connections (hc parallele Residualstroeme statt Normen)
+    pub hc: Option<HcLayer>,
+    /// Qwen4: N-Gramm-Einbettung (PLE) vor dieser Schicht
+    pub ple: Option<PleLayer>,
 }
 
 /// MTP-Block (NextN): eigene Schicht hinter dem Hauptstapel, fuer spekulatives Dekodieren
@@ -169,6 +198,8 @@ pub struct AttnDims {
     pub head_dim: usize,
     /// jede wievielte Schicht volle Attention hat (Rest: linear)
     pub full_attention_interval: usize,
+    /// Kontextlaenge des Trainings
+    pub ctx_train: usize,
 }
 
 /// Abmessungen der Mixture-of-Experts
@@ -188,7 +219,6 @@ pub struct ModelDesc {
     pub n_layer: usize,
     pub attn: AttnDims,
     pub n_vocab: usize,
-    pub n_ctx_train: usize,
     pub rms_eps: f32,
     pub rope: RopeDesc,
     pub ssm: SsmDesc,
@@ -198,6 +228,8 @@ pub struct ModelDesc {
     pub output: TensorRef,
     pub layers: Vec<LayerDesc>,
     pub mtp: Vec<MtpDesc>,
+    /// nur bei `qwen4exp`
+    pub q4: Option<Box<Qwen4Desc>>,
 }
 
 #[derive(Debug)]
@@ -230,10 +262,31 @@ impl LayerDesc {
     fn tensors(&self) -> Vec<&TensorRef> {
         let mut v = vec![&self.attn_norm, &self.post_attn_norm];
         match &self.mixer {
-            Mixer::Full(a) => v.extend([&a.wq, &a.wk, &a.wv, &a.wo, &a.q_norm, &a.k_norm]),
+            Mixer::Full(a) => {
+                v.extend([&a.wq, &a.wk, &a.wv, &a.wo, &a.q_norm, &a.k_norm]);
+                if let Some(i) = &a.indexer {
+                    v.extend([&i.q_proj, &i.k_proj, &i.q_norm, &i.k_norm]);
+                }
+            }
             Mixer::Linear(a) => v.extend([
                 &a.wqkv, &a.wgate, &a.conv1d, &a.dt_bias, &a.a, &a.beta, &a.alpha, &a.norm, &a.out,
             ]),
+        }
+        if let Some(h) = &self.hc {
+            for x in [&h.attn, &h.ffn] {
+                v.extend([&x.norm, &x.down, &x.up]);
+                v.extend(x.inject.as_ref());
+            }
+        }
+        if let Some(p) = &self.ple {
+            v.extend([
+                &p.key,
+                &p.value,
+                &p.norm_key,
+                &p.norm_query,
+                &p.norm_conv,
+                &p.conv1d,
+            ]);
         }
         let f = &self.ffn;
         v.extend([&f.router, &f.gate_exps, &f.up_exps, &f.down_exps]);
@@ -263,7 +316,8 @@ impl ModelDesc {
 
     pub fn from_gguf(g: &Gguf) -> Result<Self, ModelError> {
         let arch = g.arch().to_string();
-        if arch != "qwen35moe" {
+        let is_q4 = arch == "qwen4exp";
+        if arch != "qwen35moe" && !is_q4 {
             return Err(ModelError(format!("Architektur {arch} nicht unterstuetzt")));
         }
         let block_count = need_u(g, "block_count")?;
@@ -275,45 +329,85 @@ impl ModelDesc {
             .arch_f32("attention.layer_norm_rms_epsilon")
             .unwrap_or(1e-6);
         let rope = Self::rope_desc(g, &arch, attn.head_dim);
-        let ssm = SsmDesc {
-            conv_kernel: need_u(g, "ssm.conv_kernel")?,
-            state_size: need_u(g, "ssm.state_size")?,
-            n_group: need_u(g, "ssm.group_count")?,
-            n_v_heads: need_u(g, "ssm.time_step_rank")?,
-            inner_size: need_u(g, "ssm.inner_size")?,
-        };
+        let ssm = Self::ssm_desc(g)?;
         let tok_embd = tref(g, "token_embd.weight")?;
         let n_vocab = tok_embd.n_out();
         let output = opt(g, "output.weight").unwrap_or_else(|| tok_embd.clone());
         let interval = attn.full_attention_interval;
-        let layers = (0..n_layer)
-            .map(|il| Self::layer(g, il, Self::layer_kind(il, interval)))
-            .collect::<Result<Vec<_>, _>>()?;
-        let mtp = Self::mtp_blocks(g, n_layer, block_count)?;
+        let q4 = if is_q4 {
+            Some(Box::new(Self::qwen4_desc(g)?))
+        } else {
+            None
+        };
+        let hc = q4.as_ref().map_or(0, |q| q.hc);
+        let layers = Self::main_layers(g, n_layer, interval, hc)?;
+        // MTP von Qwen4 (eigener HC-Kopf) ist noch nicht umgesetzt
+        let mtp = if is_q4 {
+            Vec::new()
+        } else {
+            Self::mtp_blocks(g, n_layer, block_count)?
+        };
         let d = ModelDesc {
             arch,
             n_embd,
             n_layer,
             attn,
             n_vocab,
-            n_ctx_train: g.arch_u64("context_length").unwrap_or(4096) as usize,
             rms_eps,
             rope,
             ssm,
-            moe: MoeDims {
-                n_expert: need_u(g, "expert_count")?,
-                n_expert_used: need_u(g, "expert_used_count")?,
-                n_ff_exp: need_u(g, "expert_feed_forward_length")?,
-                n_ff_shexp: g.arch_u64("expert_shared_feed_forward_length").unwrap_or(0) as usize,
-            },
+            moe: Self::moe_dims(g)?,
             tok_embd,
-            output_norm: tref(g, "output_norm.weight")?,
+            output_norm: match &q4 {
+                Some(q) => q.head.norm.clone(),
+                None => tref(g, "output_norm.weight")?,
+            },
             output,
             layers,
             mtp,
+            q4,
         };
         d.check_types()?;
         Ok(d)
+    }
+
+    fn ssm_desc(g: &Gguf) -> Result<SsmDesc, ModelError> {
+        Ok(SsmDesc {
+            conv_kernel: need_u(g, "ssm.conv_kernel")?,
+            state_size: need_u(g, "ssm.state_size")?,
+            n_group: need_u(g, "ssm.group_count")?,
+            n_v_heads: need_u(g, "ssm.time_step_rank")?,
+            inner_size: need_u(g, "ssm.inner_size")?,
+        })
+    }
+
+    fn moe_dims(g: &Gguf) -> Result<MoeDims, ModelError> {
+        Ok(MoeDims {
+            n_expert: need_u(g, "expert_count")?,
+            n_expert_used: need_u(g, "expert_used_count")?,
+            n_ff_exp: need_u(g, "expert_feed_forward_length")?,
+            n_ff_shexp: g.arch_u64("expert_shared_feed_forward_length").unwrap_or(0) as usize,
+        })
+    }
+
+    /// Hauptschichten; Typ aus `attention.recurrent_layers` (Qwen4), sonst nach dem Abstand der vollen
+    fn main_layers(
+        g: &Gguf,
+        n_layer: usize,
+        interval: usize,
+        hc: usize,
+    ) -> Result<Vec<LayerDesc>, ModelError> {
+        let recurrent = q4::q4_bools(g, "attention.recurrent_layers");
+        (0..n_layer)
+            .map(|il| {
+                let kind = match recurrent.get(il) {
+                    Some(false) => LayerKind::FullAttention,
+                    Some(true) => LayerKind::LinearAttention,
+                    None => Self::layer_kind(il, interval),
+                };
+                Self::layer(g, il, kind, hc)
+            })
+            .collect()
     }
 
     fn attn_dims(g: &Gguf, n_embd: usize) -> Result<AttnDims, ModelError> {
@@ -326,6 +420,7 @@ impl ModelDesc {
                 .map(|v| v as usize)
                 .unwrap_or(n_embd / n_head),
             full_attention_interval: g.arch_u64("full_attention_interval").unwrap_or(4) as usize,
+            ctx_train: g.arch_u64("context_length").unwrap_or(4096) as usize,
         })
     }
 
@@ -359,7 +454,7 @@ impl ModelDesc {
         let mut mtp = Vec::new();
         for il in n_layer..block_count {
             // MTP-Block hat volle Attention (Tensoren attn_q/k/v im Block)
-            let layer = Self::layer(g, il, LayerKind::FullAttention)?;
+            let layer = Self::layer(g, il, LayerKind::FullAttention, 0)?;
             let p = format!("blk.{il}.nextn.");
             mtp.push(MtpDesc {
                 layer,
@@ -391,9 +486,12 @@ impl ModelDesc {
         }
     }
 
-    fn layer(g: &Gguf, il: usize, kind: LayerKind) -> Result<LayerDesc, ModelError> {
+    fn layer(g: &Gguf, il: usize, kind: LayerKind, hc: usize) -> Result<LayerDesc, ModelError> {
         let p = format!("blk.{il}.");
         let t = |n: &str| tref(g, &format!("{p}{n}"));
+        if hc > 0 {
+            return Self::layer_q4(g, il, kind, hc);
+        }
         let mixer = match kind {
             LayerKind::FullAttention => Mixer::Full(Box::new(FullAttn {
                 wq: t("attn_q.weight")?,
@@ -402,6 +500,7 @@ impl ModelDesc {
                 wo: t("attn_output.weight")?,
                 q_norm: t("attn_q_norm.weight")?,
                 k_norm: t("attn_k_norm.weight")?,
+                indexer: None,
             })),
             LayerKind::LinearAttention => Mixer::Linear(Box::new(LinearAttn {
                 wqkv: t("attn_qkv.weight")?,
@@ -413,25 +512,33 @@ impl ModelDesc {
                 alpha: t("ssm_alpha.weight")?,
                 norm: t("ssm_norm.weight")?,
                 out: t("ssm_out.weight")?,
+                z_sigmoid: false,
             })),
         };
-        let o = |n: &str| opt(g, &format!("{p}{n}"));
         Ok(LayerDesc {
             index: il,
             kind,
             attn_norm: t("attn_norm.weight")?,
             post_attn_norm: t("post_attention_norm.weight")?,
             mixer,
-            ffn: MoeFfn {
-                router: t("ffn_gate_inp.weight")?,
-                gate_exps: t("ffn_gate_exps.weight")?,
-                up_exps: t("ffn_up_exps.weight")?,
-                down_exps: t("ffn_down_exps.weight")?,
-                shared_gate_inp: o("ffn_gate_inp_shexp.weight"),
-                shared_gate: o("ffn_gate_shexp.weight"),
-                shared_up: o("ffn_up_shexp.weight"),
-                shared_down: o("ffn_down_shexp.weight"),
-            },
+            hc: None,
+            ple: None,
+            ffn: Self::moe(g, &p)?,
+        })
+    }
+
+    fn moe(g: &Gguf, p: &str) -> Result<MoeFfn, ModelError> {
+        let t = |n: &str| tref(g, &format!("{p}{n}"));
+        let o = |n: &str| opt(g, &format!("{p}{n}"));
+        Ok(MoeFfn {
+            router: t("ffn_gate_inp.weight")?,
+            gate_exps: t("ffn_gate_exps.weight")?,
+            up_exps: t("ffn_up_exps.weight")?,
+            down_exps: t("ffn_down_exps.weight")?,
+            shared_gate_inp: o("ffn_gate_inp_shexp.weight"),
+            shared_gate: o("ffn_gate_shexp.weight"),
+            shared_up: o("ffn_up_shexp.weight"),
+            shared_down: o("ffn_down_shexp.weight"),
         })
     }
 

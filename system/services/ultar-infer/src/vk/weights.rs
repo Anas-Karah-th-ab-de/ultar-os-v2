@@ -94,8 +94,11 @@ fn plan_windows(
     align: usize,
     max: usize,
 ) -> Vec<(usize, usize)> {
+    // Tensoren ueber ein Fenster hinaus (N-Gramm-Tabelle von Qwen4) bekommen keine Adresse; wer sie braucht,
+    // legt eigene Puffer an
     let mut t: Vec<(usize, usize)> = tensors
         .iter()
+        .filter(|t| t.n_bytes + align <= max)
         .map(|t| (t.offset, t.offset + t.n_bytes))
         .collect();
     t.sort();

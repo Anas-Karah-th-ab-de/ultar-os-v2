@@ -16,6 +16,9 @@ use super::ctx::{Ctx, Dev, VkResult};
 use super::pipeline::Kernel;
 use super::verr;
 
+mod mvf;
+use mvf::MvfParams;
+
 type Key = (&'static str, u32, u32, Vec<u32>);
 
 /// Positionen je Attention-Abschnitt (geteilte Softmax)
@@ -72,8 +75,7 @@ impl SeqKernels {
         Ok(k)
     }
 
-    /// Kausale Conv1d (Kern 4) + SiLU ueber `ncols` Spalten nacheinander; Zustand f32 [ch][3].
-    /// `hist` != 0: Zustand nach jeder Spalte nach hist[c][ch][3].
+    /// Kausale Conv1d (Kern 4) + SiLU ueber `ncols` Spalten nacheinander; Zustand f32 [ch][3]; `hist` != 0: je Spalte nach hist[c][ch][3].
     #[allow(clippy::too_many_arguments)]
     pub fn conv_step(
         &self,
@@ -148,7 +150,7 @@ impl SeqKernels {
         Ok(())
     }
 
-    /// Gated RMSNorm je Kopf (Kopfgroesse 128): y = RMSNorm(x)·w·silu(z); darf an Ort und Stelle rechnen.
+    /// Gated RMSNorm je Kopf (Kopfgroesse 128): y = RMSNorm(x)·w·silu(z) (`sig`: sigmoid(z)); darf an Ort und Stelle rechnen.
     #[allow(clippy::too_many_arguments)]
     pub fn gated_norm(
         &self,
@@ -163,8 +165,9 @@ impl SeqKernels {
         heads: u32,
         ncols: u32,
         eps: f32,
+        sig: bool,
     ) -> VkResult<()> {
-        let k = self.get("dn_gnorm", 128, 16, &[], 56)?;
+        let k = self.get("dn_gnorm", 128, 16, &[], 60)?;
         let rows = heads * ncols;
         let p = Push::new()
             .u64(x)
@@ -176,7 +179,8 @@ impl SeqKernels {
             .u32(x_stride)
             .u32(z_stride)
             .u32(y_stride)
-            .f32(eps);
+            .f32(eps)
+            .u32(sig as u32);
         rec.dispatch(&k, [rows, 1, 1], &p);
         Ok(())
     }
@@ -232,8 +236,8 @@ impl SeqKernels {
         ncols as u64 * max_chunks as u64 * nh as u64 * 258 * 4
     }
 
-    /// Volle Attention (Kopf 256, GQA nh/nkv) fuer `ncols` Spalten: geteilte Softmax ueber Abschnitte,
-    /// Zusammenfuehrung mit sigmoid(Gate) → out [c][nh·256]. Zwei Dispatches, Barriere dazwischen.
+    /// Volle Attention (Kopf 256, GQA nh/nkv) fuer `ncols` Spalten: geteilte Softmax, dann sigmoid(Gate) →
+    /// out [c][nh·256] (zwei Dispatches); `mask`: Auswahl (Adresse, Woerter je Spalte) oder (0, 0).
     #[allow(clippy::too_many_arguments)]
     pub fn attn(
         &self,
@@ -251,17 +255,20 @@ impl SeqKernels {
         nkv: u32,
         max_chunks: u32,
         ncols: u32,
+        mask: (u64, u32),
     ) -> VkResult<()> {
         let g = nh / nkv;
-        let k1 = self.get("attn_part", 256, 16, &[ATTN_CHUNK, g, self.kv32 as u32], 52)?;
+        let k1 = self.get("attn_part", 256, 16, &[ATTN_CHUNK, g, self.kv32 as u32], 64)?;
         let p1 = Push::new()
             .u64(q)
             .u64(kc)
             .u64(vc)
             .u64(pos)
             .u64(part)
+            .u64(mask.0)
             .u32(nkv)
             .u32(max_chunks)
+            .u32(mask.1)
             .f32(1.0 / 16.0);
         rec.dispatch(&k1, [max_chunks, nkv, ncols], &p1);
         rec.barrier();
@@ -314,7 +321,7 @@ impl SeqKernels {
             nsg,
             r,
             maxc,
-        } = self.mvf_params(kx);
+        } = self.mvf_params(kx, m);
         let mut c0 = 0;
         while c0 < ncols {
             let n = maxc.min(ncols - c0);
@@ -339,30 +346,6 @@ impl SeqKernels {
             c0 += n;
         }
         Ok(())
-    }
-
-    /// Aufteilung von `matvec_f` fuer K = kx (Umgebung `ULTAR_MVF_L|NSG|R|MAXC` ueberschreibt)
-    fn mvf_params(&self, kx: u32) -> MvfParams {
-        let env = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<u32>().ok());
-        let u = kx / 64;
-        // wie im Kern: kleinste Zweierpotenz >= Einheiten je Zeile, hoechstens Subgruppe
-        let lmax: u32 = env("ULTAR_MVF_L")
-            .unwrap_or(8u32)
-            .clamp(1, 16)
-            .next_power_of_two(); // gemessen: 8 knapp vor 16 und 4
-        let lpr = if u >= lmax {
-            lmax
-        } else {
-            u.next_power_of_two()
-        };
-        MvfParams {
-            lmax,
-            slots: 16 / lpr,
-            nsg: env("ULTAR_MVF_NSG").unwrap_or(4u32).clamp(1, 16),
-            // Zeilen je Lane-Gruppe (x-Ladezugriffe werden fuer R Zeilen genutzt), `ULTAR_MVF_R`
-            r: env("ULTAR_MVF_R").unwrap_or(self.mvf_r).clamp(1, 4),
-            maxc: env("ULTAR_MVF_MAXC").unwrap_or(self.mvf_maxc).clamp(1, 8),
-        }
     }
 
     /// Bytes der Hilfspuffer von `moe_grouped` (grp, hg, p) fuer n_used Plaetze und Ausgangslaenge m
@@ -564,15 +547,6 @@ impl SeqKernels {
         rec.dispatch(&k, [1, 1, 1], &p);
         Ok(())
     }
-}
-
-/// Aufteilung von `matvec_f`
-struct MvfParams {
-    lmax: u32,
-    slots: u32,
-    nsg: u32,
-    r: u32,
-    maxc: u32,
 }
 
 /// Argumente von `moe_grouped` (fuer die Bloecke zu 8 Spalten)

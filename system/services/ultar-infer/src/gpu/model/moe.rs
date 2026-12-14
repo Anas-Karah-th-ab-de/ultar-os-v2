@@ -68,18 +68,21 @@ impl GpuModel<'_> {
     /// Norm vor dem MoE, gate/up des geteilten Experten, sein Gate, Router (Top-8) und sigmoid(Gate)
     fn rec_moe_router(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         let (k, b, eps) = (&self.k, &self.b, self.eps);
-        k.rmsnorm(
-            rec,
-            b.act.x.addr,
-            D,
-            Some((l.post_norm.addr, D)),
-            b.act.xn.addr,
-            D,
-            D,
-            n,
-            eps,
-        )?;
-        rec.barrier();
+        // Qwen4: der HC-Mischer hat die Eingabe schon nach xn geschrieben
+        if self.io.q4.is_none() {
+            k.rmsnorm(
+                rec,
+                b.act.x.addr,
+                D,
+                Some((l.post_norm.addr, D)),
+                b.act.xn.addr,
+                D,
+                D,
+                n,
+                eps,
+            )?;
+            rec.barrier();
+        }
         rec.mark("Router + geteilter Experte gate/up");
         let shf = self.shared_f(l);
         self.rec_shared_gate_up(rec, l, n, shf)?;

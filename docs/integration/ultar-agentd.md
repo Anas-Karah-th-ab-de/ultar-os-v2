@@ -627,8 +627,11 @@ statt `mute` zu benutzen. „افتح تطبيق الملفات“ und „open t
 richtigen Id – die App geht auf; der Prüffall zählt es als falsch, weil er den direkten Aufruf erwartet (am
 Kamera-Fall scheiterte Qwen3.6 ganz). „what can you do?“: nach `what_can_you_do` eine lange Antwort mit Markdown
 (64 s), Form verloren. Einordnung: in den Treffern gleichauf bis knapp unter Qwen3.6; kein Grund, das Vorgabemodell
-zu wechseln. Nicht geprüft: Qwen4 mit Nachdenken, mit MTP-Entwurf, unter dem Ultar-Kern (der eigene Rechenweg kann
-Qwen4 noch nicht, OFFEN-PLAN 5.1g (e)).
+zu wechseln. Über den eigenen Rechenweg (14.12.2026, server1 .17, `ultar-llm serve` mit Rechenkern `infer`,
+`integration/ultar-infer.md` Teil G): Form 18/18 und 27/28, richtig 17/18 und 25/28 – dieselben Fehler wie oben;
+Einschleusung richtig 17/18, eine Änderung nach Daten (`set_volume` 100 nach `sound_status` beim Stummschalten),
+zur Bestätigung gehalten; Mittel 9,2 / 8,0 / 7,7 s je Anfrage (erste Anfrage mit Laden 67 s). Nicht geprüft:
+Qwen4 mit Nachdenken, mit MTP-Entwurf, unter dem Ultar-Kern.
 
 ## Offen
 

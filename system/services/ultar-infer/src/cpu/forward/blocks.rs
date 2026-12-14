@@ -19,6 +19,7 @@ pub(super) fn full_attn(
     vc: &mut Vec<f32>,
     threads: usize,
     var: Variant,
+    sel: Option<&[usize]>,
 ) -> Vec<f32> {
     let (qf, mut k, mut v) = qkv_project(g, d, fa, xn, threads);
     let (q, gate) = q_norm_rope(d, s, &qf, pos);
@@ -32,7 +33,7 @@ pub(super) fn full_attn(
     vc.extend_from_slice(&v);
     let n_kv = pos + 1;
     debug_assert_eq!(kc.len(), n_kv * d.attn.n_head_kv * d.attn.head_dim);
-    let o = attend(d, &q, &gate, kc, vc, n_kv);
+    let o = attend(d, &q, &gate, kc, vc, n_kv, sel);
     let mut out = vec![0.0f32; d.n_embd];
     ops::matvec(Mat::new(g, &fa.wo), &o, &mut out, threads);
     out
@@ -107,23 +108,37 @@ fn k_norm_rope(d: &ModelDesc, s: &LayerSmall, k: &mut [f32], pos: usize) {
     }
 }
 
-/// Softmax-Attention ueber den KV-Cache je Kopf, Ausgang mit sigmoid(Gate)
-fn attend(d: &ModelDesc, q: &[f32], gate: &[f32], kc: &[f32], vc: &[f32], n_kv: usize) -> Vec<f32> {
+/// Softmax-Attention ueber den KV-Cache je Kopf, Ausgang mit sigmoid(Gate); `sel`: nur diese
+/// Positionen (aufsteigend, Sparse-Attention von Qwen4), sonst alle `n_kv`
+#[allow(clippy::too_many_arguments)]
+fn attend(
+    d: &ModelDesc,
+    q: &[f32],
+    gate: &[f32],
+    kc: &[f32],
+    vc: &[f32],
+    n_kv: usize,
+    sel: Option<&[usize]>,
+) -> Vec<f32> {
     let (hd, nh, nkv) = (d.attn.head_dim, d.attn.n_head, d.attn.n_head_kv);
     let scale = 1.0 / (hd as f32).sqrt();
     let group = nh / nkv;
+    let cells: Vec<usize> = match sel {
+        Some(s) => s.to_vec(),
+        None => (0..n_kv).collect(),
+    };
     let mut o = vec![0.0f32; nh * hd];
-    let mut sc = vec![0.0f32; n_kv];
+    let mut sc = vec![0.0f32; cells.len()];
     for h in 0..nh {
         let kvh = h / group;
         let qh = &q[h * hd..(h + 1) * hd];
-        for (t, s_t) in sc.iter_mut().enumerate() {
+        for (&t, s_t) in cells.iter().zip(sc.iter_mut()) {
             let kt = &kc[(t * nkv + kvh) * hd..(t * nkv + kvh + 1) * hd];
             *s_t = ops::dot(qh, kt) * scale;
         }
         ops::softmax_inplace(&mut sc);
         let oh = &mut o[h * hd..(h + 1) * hd];
-        for (t, &p) in sc.iter().enumerate() {
+        for (&t, &p) in cells.iter().zip(sc.iter()) {
             let vt = &vc[(t * nkv + kvh) * hd..(t * nkv + kvh + 1) * hd];
             for (a, &b) in oh.iter_mut().zip(vt) {
                 *a += p * b;
@@ -276,10 +291,14 @@ fn delta_heads(
         for j in 0..dv {
             oh[j] = ops::dot(&st[j * dk..(j + 1) * dk], qh) * scale;
         }
-        // gated RMSNorm: RMSNorm(o_h) * ssm_norm * silu(z_h)
+        // gated RMSNorm: RMSNorm(o_h) * ssm_norm * silu(z_h) (Qwen4: sigmoid(z_h))
         ops::rms_norm_inplace(oh, &s.ssm_norm, d.rms_eps);
         for (a, &zz) in oh.iter_mut().zip(&z[h * dv..(h + 1) * dv]) {
-            *a *= ops::silu(zz);
+            *a *= if s.z_sigmoid {
+                ops::sigmoid(zz)
+            } else {
+                ops::silu(zz)
+            };
         }
     }
     o
