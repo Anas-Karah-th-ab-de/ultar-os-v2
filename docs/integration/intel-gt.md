@@ -173,6 +173,12 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
 * OFFEN-PLAN 4.5b – the integrated GPU at the model service.
 * OFFEN-PLAN C – video decoding through the graphics unit (no path).
 * see OFFEN-PLAN 4.13.
+* Generating with `ultar-infer` on the same Beelink: Linux xe 56 ms per step (GPU time), Ubuntu i915 65 ms, Ultar
+  67 ms – every section 15–20 % slower than Linux xe, so the cause is in this kernel (clock or memory path), not in
+  Mesa's xe path; PAT and MOCS tables equal, GT clock only reported coarsely (> 2.2 GHz). To do: read the actual GT
+  clock and measure memory bandwidth on both (OFFEN-PLAN 5.1g, `integration/ultar-infer.md` Teil G). Since 15.12.2026 the 2-MiB runs of GPU buffers are zeroed with stores that
+  bypass the CPU caches (`memfd.rs` `zero_uncached`) instead of zeroing and `clflush` per line: a 36-GB model loads in
+  31 instead of 78 s.
 
 ## History
 

@@ -6,6 +6,7 @@
 # /dev/ultar/medium (read only) and /dev/ultar/disk/<device> (never the
 # medium itself). Its lines (step and focus, never typed text) go to the
 # console with --report.
+# --auto: remote installation from a spec on the medium (see the args).
 editions = ["desktop", "phone", "server"]
 exec = "/usr/bin/ultar-installer-ui"
 args = [
@@ -15,6 +16,9 @@ args = [
     "--disks-dir", "/dev/ultar/disk",
     "--plans", "/tmp",
     "--report",
+    # remote installation: a spec ultar-fern.conf on the medium's start partition installs without a
+    # screen and restarts (docs/integration/installer-boot.md, "Remote installation")
+    "--auto", "ultar-fern.conf",
 ]
 console = true
 after = ["compositor", "bus"]

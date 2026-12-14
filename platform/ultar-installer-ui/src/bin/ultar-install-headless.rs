@@ -19,11 +19,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use ultar_installer_ui::engine::{inspect, write, DiskInfo};
-use ultar_installer_ui::headless::{self, disks_in, Spec, MAX_SPEC_BYTES};
+use ultar_installer_ui::headless::{self, disks_in, read_spec, Spec};
 
 /// One line on standard error in a single write: the console is shared with the service manager and
 /// the kernel, and a line written in pieces gets theirs in between (the gate reads these lines).
@@ -63,39 +61,12 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Options> {
     })
 }
 
-/// The spec file's text (never more than a spec may be long, plus one byte to notice it).
-fn read_spec(path: &Path) -> Result<String, String> {
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .map_err(|e| format!("spec: {}", e.kind()))?
-        .take(MAX_SPEC_BYTES as u64 + 1)
-        .read_to_string(&mut text)
-        .map_err(|e| format!("spec: {}", e.kind()))?;
-    Ok(text)
-}
-
 /// Installs; returns the number of partitions written.
 fn install(o: Options) -> Result<usize, String> {
     let spec = Spec::parse(&read_spec(&o.spec)?).map_err(|e| format!("spec: {e}"))?;
-    let disks: Vec<DiskInfo> = o
-        .disks
-        .iter()
-        .filter_map(|(path, name)| inspect(path, name).ok())
-        .collect();
-    say!("[install-headless] disks offered: {}", disks.len());
-    let mut report = |step| say!("[install-headless] step={step:?}");
-    let (confirmation, plan) =
-        headless::confirm(&spec, o.source, disks, &mut report).map_err(|e| e.to_string())?;
-    let mut tenth = 0;
-    let mut progress = |done: u64, total: u64| {
-        let now = done.saturating_mul(10) / total.max(1);
-        if now > tenth {
-            tenth = now;
-            say!("[install-headless] written {} %", now * 10);
-        }
-    };
-    write::execute(&plan, &confirmation, &mut progress).map_err(|e| e.to_string())?;
-    Ok(ultar_slots::install::parts(&plan.layout).count())
+    headless::install(&spec, o.source, &o.disks, &mut |line| {
+        say!("[install-headless] {line}")
+    })
 }
 
 fn main() -> ExitCode {

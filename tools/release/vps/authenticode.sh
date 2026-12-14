@@ -160,13 +160,34 @@ sb_part() {
 }
 
 # sb_fat <mk> <disk> <part> <path>: Authenticode of a file on a FAT partition of a disk image
+# sb_esp_open <file> <offset>: a parked start partition (tools/release/esp-park.py: the first byte of its FAT boot
+# sector inverted, so the firmware's boot menu does not offer it) opened for mtools; prints parked|open
+sb_esp_open() {
+  sb_b=$(od -An -tx1 -j "$2" -N1 "$1" | tr -d ' \n')
+  case "$sb_b" in
+    14|16) printf "\\$(printf %03o $((0x$sb_b ^ 0xff)))" | dd of="$1" bs=1 seek="$2" conv=notrunc status=none; echo parked ;;
+    *) echo open ;;
+  esac
+}
+
+# sb_esp_close <file> <offset> <parked|open>: parks it again when it was parked
+sb_esp_close() {
+  [ "$3" = parked ] || return 0
+  sb_b=$(od -An -tx1 -j "$2" -N1 "$1" | tr -d ' \n')
+  case "$sb_b" in
+    eb|e9) printf "\\$(printf %03o $((0x$sb_b ^ 0xff)))" | dd of="$1" bs=1 seek="$2" conv=notrunc status=none ;;
+  esac
+}
+
 sb_fat() {
   command -v mcopy >/dev/null || sb_fail "mtools missing (files on the medium's FAT partitions)"
   sb_where=$("$1" part --image "$2" --part "$3") || sb_fail "$2 has no partition $3"
   sb_off=${sb_where% *}
+  sb_park=$(sb_esp_open "$2" "$sb_off")
   mcopy -n -i "$2@@$sb_off" "::$4" "$SB_DIR/fat.efi" 2>/dev/null || sb_fail "$2 has no $4 on $3"
   sb_file "$1" "$SB_DIR/fat.efi" >/dev/null
   mcopy -o -i "$2@@$sb_off" "$SB_DIR/fat.efi" "::$4" || sb_fail "writing $4 back to $3 of $2"
+  sb_esp_close "$2" "$sb_off" "$sb_park"
   echo "AUTHENTICODE: OK ($2 $3:$4: $(stat -c %s "$SB_DIR/fat.efi") bytes)"
   rm -f "$SB_DIR/fat.efi"
 }
@@ -189,7 +210,9 @@ sb_check() {
 # sb_fat_check <mk> <disk> <part> <path>
 sb_fat_check() {
   sb_where=$("$1" part --image "$2" --part "$3") || sb_fail "$2 has no partition $3"
+  sb_park=$(sb_esp_open "$2" "${sb_where% *}")
   mcopy -n -i "$2@@${sb_where% *}" "::$4" "$SB_DIR/fatc.efi" 2>/dev/null || sb_fail "$2 has no $4 on $3"
+  sb_esp_close "$2" "${sb_where% *}" "$sb_park"
   sb_check "$1" "$SB_DIR/fatc.efi" >"$SB_DIR/fatc.out"
   sed "s|$SB_DIR/fatc.efi|$2 $3:$4|" "$SB_DIR/fatc.out"
   rm -f "$SB_DIR/fatc.efi"

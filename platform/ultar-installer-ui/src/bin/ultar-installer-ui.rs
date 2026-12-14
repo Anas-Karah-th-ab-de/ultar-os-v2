@@ -3,7 +3,14 @@
 //! ```text
 //! ultar-installer-ui --source PATH (--disk PATH=NAME [--disk …] | --disks-dir DIR) [--plans DIR]
 //!                    [--compositor PATH] [--bus PATH] [--lang ar|en|de] [--light] [--report]
+//!                    [--auto NAME]
 //! ```
+//! `--auto NAME` – remote installation: when the medium's start partition carries a spec file of
+//! this name (looked for as `/boot/efi/NAME`, `/NAME` and `/media/*/NAME`, where the kernel mounts
+//! the medium's FAT partitions), the installer installs from it without a screen
+//! (`ultar_installer_ui::headless`; the spec must name a partition under `require` that the target
+//! holds now) and restarts; without the file the graphical installer opens as before. Lines:
+//! `[installer-ui] remote: …`.
 //! The live session's launcher passes the installation medium and the disks it offers. On the
 //! Ultar kernel's installation medium (profile `installer`) these are the kernel's whole-disk
 //! nodes: `--source /dev/ultar/medium --disks-dir /dev/ultar/disk` (every entry of the
@@ -46,6 +53,7 @@ struct Options {
     disks: Vec<(PathBuf, String)>,
     plans: PathBuf,
     report: bool,
+    auto: Option<String>,
 }
 
 /// Most disks taken from a `--disks-dir` directory.
@@ -74,6 +82,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         disks: Vec::new(),
         plans: PathBuf::from("."),
         report: false,
+        auto: None,
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -85,6 +94,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
             "--source" => o.source = Some(args.next()?.into()),
             "--plans" => o.plans = args.next()?.into(),
             "--report" => o.report = true,
+            "--auto" => o.auto = Some(args.next()?).filter(|n| !n.contains('/') && !n.is_empty()),
             "--disks-dir" => o
                 .disks
                 .extend(disks_in(std::path::Path::new(&args.next()?))?),
@@ -288,11 +298,76 @@ fn restart(bus: Option<&std::path::Path>) -> Result<(), String> {
         .map_err(|e| format!("{e:?}"))
 }
 
+/// Where the kernel mounts the medium's FAT partitions: the spec file `name` on one of them.
+fn auto_spec(name: &str) -> Option<PathBuf> {
+    let mut places = vec![
+        PathBuf::from("/boot/efi").join(name),
+        PathBuf::from("/").join(name),
+    ];
+    if let Ok(media) = std::fs::read_dir("/media") {
+        let mut more: Vec<PathBuf> = media
+            .filter_map(|e| Some(e.ok()?.path().join(name)))
+            .collect();
+        more.sort();
+        places.extend(more);
+    }
+    places.into_iter().find(|p| p.is_file())
+}
+
+/// The remote installation from a spec on the medium; `None` when there is none.
+fn remote(o: &Options) -> Option<bool> {
+    let path = auto_spec(o.auto.as_deref()?)?;
+    let source = o.source.clone()?;
+    say(&format!("[installer-ui] remote: spec {}", path.display()));
+    let result = ultar_installer_ui::headless::read_spec(&path)
+        .and_then(|text| {
+            ultar_installer_ui::headless::Spec::parse(&text).map_err(|e| format!("spec: {e}"))
+        })
+        .and_then(|spec| {
+            if spec.require.is_none() {
+                return Err("spec: require missing (the remote installation needs it)".to_owned());
+            }
+            ultar_installer_ui::headless::install(&spec, source, &o.disks, &mut |line| {
+                say(&format!("[installer-ui] remote: {line}"))
+            })
+        });
+    match result {
+        Ok(parts) => {
+            say(&format!(
+                "[installer-ui] remote: installed: A/B layout, {parts} partitions, slot A active"
+            ));
+            Some(true)
+        }
+        Err(e) => {
+            say(&format!("[installer-ui] remote: failed: {e}"));
+            Some(false)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let Some(options) = parse(std::env::args().skip(1)) else {
         return ExitCode::from(2);
     };
     let (bus, report) = (options.bus.clone(), options.report);
+    if let Some(installed) = remote(&options) {
+        if !installed {
+            // nothing was written before the wizard confirmed; the graphical installer stays possible
+            return match run(options) {
+                Run::Exit(Exit::Cancelled) => ExitCode::from(3),
+                Run::Exit(Exit::Restart) => {
+                    let _ = restart(bus.as_deref());
+                    ExitCode::SUCCESS
+                }
+                Run::Failed => ExitCode::FAILURE,
+            };
+        }
+        say("[installer-ui] restart requested");
+        if let Err(e) = restart(bus.as_deref()) {
+            say(&format!("[installer-ui] restart not possible: {e}"));
+        }
+        return ExitCode::SUCCESS;
+    }
     match run(options) {
         Run::Exit(Exit::Restart) => {
             // said before the call: the service manager may end this process before the answer arrives
