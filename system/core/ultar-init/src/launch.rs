@@ -209,6 +209,28 @@ pub fn parse(words: &[String]) -> Option<Plan> {
     Some(plan)
 }
 
+/// Step 5 of [`confine`]: the id window of `set_id`/`kill_any` (and `root_in_cell`), checked against
+/// what the kernel reports.
+fn id_window(plan: &Plan) -> Result<(), LaunchFailure> {
+    let Some((lo, hi)) = plan.id_window else {
+        return Ok(());
+    };
+    if plan.id_window_cell_root {
+        ultar_sys::ultar_id_window_cell_root(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+    } else {
+        ultar_sys::ultar_id_window(lo, hi).map_err(|_| LaunchFailure::Rights)?;
+    }
+    match ultar_sys::ultar_id_window_get() {
+        Ok((l, h)) if l >= lo && h <= hi => {}
+        _ => return Err(LaunchFailure::Rights),
+    }
+    // the flag is never added afterwards: what the kernel reports must be what was asked for
+    if ultar_sys::ultar_id_window_cell_root_get() != Ok(plan.id_window_cell_root) {
+        return Err(LaunchFailure::Rights);
+    }
+    Ok(())
+}
+
 /// Steps 1–6 (see the module documentation).
 fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
     if let Some(dir) = &plan.group_dir {
@@ -241,21 +263,7 @@ fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
         }
     }
     // after the switch of ids: the service's own ids stay reachable, nothing else outside the window
-    if let Some((lo, hi)) = plan.id_window {
-        if plan.id_window_cell_root {
-            ultar_sys::ultar_id_window_cell_root(lo, hi).map_err(|_| LaunchFailure::Rights)?;
-        } else {
-            ultar_sys::ultar_id_window(lo, hi).map_err(|_| LaunchFailure::Rights)?;
-        }
-        match ultar_sys::ultar_id_window_get() {
-            Ok((l, h)) if l >= lo && h <= hi => {}
-            _ => return Err(LaunchFailure::Rights),
-        }
-        // the flag is never added afterwards: what the kernel reports must be what was asked for
-        if ultar_sys::ultar_id_window_cell_root_get() != Ok(plan.id_window_cell_root) {
-            return Err(LaunchFailure::Rights);
-        }
-    }
+    id_window(plan)?;
     // the devices the right `device_handle` binds (it holds the right: init checked the file)
     if let Some([a, b]) = plan.devices {
         let packed = a as u64 | (b as u64) << 32;

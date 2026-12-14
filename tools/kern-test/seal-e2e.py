@@ -11,7 +11,9 @@ One disk, one swtpm state and one variable store across all starts, as on a devi
  3. another EFI program as BOOTX64.EFI (here the release loader: same disk, other binary = other PCR 4, as a live
     stick's boot loader): the TPM gives nothing out, no PIN is even asked, /data stays locked;
  4. the TPM read by tpm2-tools as another operating system would (right PIN, PCRs of that start): refused;
- 5. the genuine loader again, PIN prompt left with Escape: /data stays locked (waits for the recovery key).
+ 5. the genuine loader again, PIN prompt left with Escape: /data stays locked (waits for the recovery key);
+ 6. a weakening switch on the start partition (SA-3 N-02): no PIN asked, /data waits for the recovery key; the
+    switch removed (and the TPM's lockout from the killed starts cleared), the PIN opens /data again.
 The disk never holds the probe text in plain form."""
 import os, re, shutil, struct, subprocess, sys, time, zlib
 
@@ -79,6 +81,39 @@ def swtpm(st):
             break
         time.sleep(0.1)
     return sw, sock
+
+
+def da_reset(st):
+    """TPM2_DictionaryAttackLockReset with the (empty) lockout authorization on the swtpm state `st`, as the
+    machine's owner would after a lockout. Needed because every start here ends with QEMU killed: the TPM sees
+    a non-orderly shutdown after the PIN was used and counts it as a dictionary-attack strike at the next
+    start (TPM 2.0 Part 1, "Dictionary attack protection"); the Ultar kernel sends no TPM2_Shutdown yet
+    (docs/OFFEN-PLAN.md 7.25), so after start 1, 2 and the wrong PIN of step 2 the TPM is locked out.
+    Returns the response code (0: reset)."""
+    import socket
+    port = 2521 + os.getpid() % 1000 * 2
+    sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--flags",
+                           "not-need-init,startup-clear", "--server", f"type=tcp,port={port}",
+                           "--ctrl", f"type=tcp,port={port + 1}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                c = socket.create_connection(("127.0.0.1", port), timeout=5)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            return -1
+        # TPM_ST_SESSIONS, size, TPM_CC_DictionaryAttackLockReset, TPM_RH_LOCKOUT, password session (empty)
+        auth = struct.pack(">IHBH", 0x4000_0009, 0, 0, 0)
+        body = struct.pack(">II", 0x139, 0x4000_000A) + struct.pack(">I", len(auth)) + auth
+        c.sendall(struct.pack(">HI", 0x8002, 6 + len(body)) + body)
+        answer = c.recv(64)
+        c.close()
+        return struct.unpack(">I", answer[6:10])[0] if len(answer) >= 10 else -1
+    finally:
+        sw.kill()
+        sw.wait()
 
 
 def start(img, vars_, st, until, keys=(), timeout=240):
@@ -227,6 +262,8 @@ def run():
           "weakens the protection" in log and "PIN:" not in log, log[-600:])
     check("6 weakening switch: /data not opened (recovery key)", re.search(OPENED, log) is None, log[-600:])
     subprocess.run(["mdel", "-i", f"{img}@@{off}", "::/ultar/dma-schutz"], check=True)
+    # the starts above left the TPM locked out (killed QEMU = non-orderly shutdown, see da_reset)
+    check("6 lockout of the killed starts cleared (lockout authorization)", da_reset(st) == 0)
     log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"" + PIN + b"\r")])
     check("6 switch removed: the PIN opens /data again", re.search(OPENED, log) is not None, log[-600:])
 
