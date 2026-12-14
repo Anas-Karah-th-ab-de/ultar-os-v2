@@ -138,7 +138,7 @@ impl<'a> Session<'a> {
         let m = GpuModel::new(ctx, g, w, opts)?;
         let mtp = if has_mtp {
             // Qwen4: jede weitere Pruefspalte laedt eigene Experten (Pruefblock 2 Spalten 74 statt 58 ms),
-            // ein Entwurf je Runde ist am schnellsten (server1 14.12.: 21???22 statt 18???20 t/s mit bis zu 3)
+            // ein Entwurf je Runde ist am schnellsten (server1 14.12.: 21-22 statt 18-20 t/s mit bis zu 3)
             let kmax = if g.arch() == "qwen4exp" { 1 } else { 7 };
             let mut t = Mtp::new(&m, w, so.draft.min(kmax), m.n_vocab)?;
             t.adaptive = true;
