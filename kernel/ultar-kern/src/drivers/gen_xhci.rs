@@ -907,13 +907,22 @@ struct UsbDisk {
     bsize: usize,
     buf: u64,
     tag: u32,
+    /// Read cache of whole 32-KiB windows (at most [`FENSTER_ZAHL`], most recent last). Without it the
+    /// file systems read a stick in 4-KiB pieces, one SCSI command (~3.6 ms on G1) each: ~0.5 MB/s,
+    /// the installer session from the stick took minutes to start (G1, 14.12.2026).
+    fenster: Vec<(u64, Vec<u8>)>,
 }
+
+/// Sectors of one read-ahead window (32 KiB, one Bulk-Only data phase as before).
+const FENSTER: u64 = 64;
+/// Windows kept (2 MiB).
+const FENSTER_ZAHL: usize = 64;
 
 impl UsbDisk {
     fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1 };
+        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new() };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
             if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
@@ -1000,6 +1009,50 @@ impl UsbDisk {
     }
 }
 
+impl UsbDisk {
+    /// Reads through the window cache (512-byte sectors): every window is one 32-KiB READ(10), the
+    /// last window of the device is shorter.
+    fn read_fenster(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        let mut done = 0usize;
+        while done < buf.len() {
+            let s = lba + (done / 512) as u64;
+            let base = s - s % FENSTER;
+            let at = match self.fenster.iter().position(|(b, _)| *b == base) {
+                Some(i) => {
+                    let w = self.fenster.remove(i);
+                    self.fenster.push(w);
+                    self.fenster.len() - 1
+                }
+                None => {
+                    let n = FENSTER.min(self.sectors.saturating_sub(base)) as usize;
+                    if n == 0 {
+                        return Err("Lesen hinter dem Ende".into());
+                    }
+                    self.rw(false, base, n)?;
+                    let mut w = alloc::vec![0u8; n * 512];
+                    // SAFETY: READ(10) of `n <= 64` sectors put `n * 512 <= 32 KiB` bytes into the
+                    // 64-KiB data part of the disk's own DMA buffer.
+                    unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, w.as_mut_ptr(), w.len()) };
+                    if self.fenster.len() >= FENSTER_ZAHL {
+                        self.fenster.remove(0);
+                    }
+                    self.fenster.push((base, w));
+                    self.fenster.len() - 1
+                }
+            };
+            let w = &self.fenster[at].1;
+            let off = ((s - base) * 512) as usize;
+            if off >= w.len() {
+                return Err("Lesen hinter dem Ende".into());
+            }
+            let n = (w.len() - off).min(buf.len() - done);
+            buf[done..done + n].copy_from_slice(&w[off..off + n]);
+            done += n;
+        }
+        Ok(())
+    }
+}
+
 impl BlockDev for UsbDisk {
     fn name(&self) -> String {
         self.name.clone()
@@ -1011,22 +1064,19 @@ impl BlockDev for UsbDisk {
         512
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        if self.bsize == 512 {
+            return self.read_fenster(lba, buf);
+        }
         // Kern rechnet in 512-Byte-Sektoren; Gerät evtl. größer
         let per = self.bsize / 512;
         for (i, chunk) in buf.chunks_mut(32 * 1024).enumerate() {
             let s = lba + (i * 64) as u64;
-            if per <= 1 {
-                self.rw(false, s, chunk.len() / 512)?;
-                // SAFETY: a chunk is at most 32 KiB, inside the 64-KiB data part of the DMA buffer.
-                unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, chunk.as_mut_ptr(), chunk.len()) };
-            } else {
-                let first = s / per as u64;
-                let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
-                self.rw(false, first, (last - first) as usize)?;
-                let off = ((s % per as u64) * 512) as usize;
-                // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
-                unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
-            }
+            let first = s / per as u64;
+            let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
+            self.rw(false, first, (last - first) as usize)?;
+            let off = ((s % per as u64) * 512) as usize;
+            // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
+            unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
     }
@@ -1039,6 +1089,9 @@ impl BlockDev for UsbDisk {
             unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.buf as *mut u8, chunk.len()) };
             self.rw(true, lba + (i * 64) as u64, chunk.len() / 512)?;
         }
+        // written windows are read again from the device
+        let end = lba + (buf.len() / 512) as u64;
+        self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
         Ok(())
     }
 }
