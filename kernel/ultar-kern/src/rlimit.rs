@@ -106,7 +106,7 @@ pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
         let mut ps = PROCS.lock();
         let me = crate::proc::current();
         let Some(si) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
-        let ich = ps[si].g.iso.cred;
+        let ich = ps[si].g.iso.outward_cred();
         let darf = ps[si].g.iso.rights.has(Rights::MANAGE_GROUPS);
         let ti = if pid == 0 {
             si
@@ -153,7 +153,8 @@ pub fn nproc_voll() -> Option<i64> {
     let p = ps.iter().find(|p| p.pid == me)?;
     let grenze = p.g.rlim.weich(NPROC);
     let uid = p.g.iso.cred.uid[0];
-    if grenze == INF || uid == 0 || p.g.iso.rights.has(Rights::MANAGE_GROUPS) {
+    // root of a cell is not exempt (SA-3b N-10)
+    if grenze == INF || uid == 0 && p.g.iso.outward_cred().uid[0] == 0 || p.g.iso.rights.has(Rights::MANAGE_GROUPS) {
         return None;
     }
     let n = ps.iter().filter(|q| q.g.iso.cred.uid[0] == uid && q.state != State::Dead).count() as u64;

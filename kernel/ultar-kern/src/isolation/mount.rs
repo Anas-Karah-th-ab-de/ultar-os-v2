@@ -124,6 +124,10 @@ pub struct Mount {
     source: Source,
     opts: Opts,
     fstype: &'static str,
+    /// The mount is the cell's own: a tmpfs made in this namespace, a bind of a tree that belonged to
+    /// the process that bound it, or a bind out of such a mount (SA-3b N-10). Only there the right
+    /// `CELL_CHOWN` changes owners and id 0 of a cell's root counts as root.
+    owned: bool,
 }
 
 /// Result of translating a namespace path.
@@ -136,6 +140,8 @@ pub struct Target {
     pub mount_point: bool,
     /// The covering mount shows the whole host tree (the initial root, or a bind of it).
     pub whole_host: bool,
+    /// The covering mount is the cell's own ([`Mount`]).
+    pub owned: bool,
 }
 
 /// One mount namespace.
@@ -180,7 +186,7 @@ impl MountNs {
             .call_once(|| {
                 // lives as long as the machine: it belongs to the kernel, not to whoever asks first
                 crate::heap::kernel(|| {
-                    let root = Mount { at: String::from("/"), source: Source::Tree(String::from("/")), opts: Opts::default(), fstype: "rootfs" };
+                    let root = Mount { at: String::from("/"), source: Source::Tree(String::from("/")), opts: Opts::default(), fstype: "rootfs", owned: false };
                     Arc::new(MountNs { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), initial: true, epoch: AtomicU64::new(0), mounts: Mutex::new(vec![root]) })
                 })
             })
@@ -212,7 +218,7 @@ impl MountNs {
     pub fn translate(&self, path: &str) -> Target {
         if self.initial {
             if let Some(host) = initial_proc_path(path) {
-                return Target { host, opts: Opts::default(), mount_point: false, whole_host: false };
+                return Target { host, opts: Opts::default(), mount_point: false, whole_host: false, owned: false };
             }
         }
         let mounts = self.mounts.lock();
@@ -230,10 +236,10 @@ impl MountNs {
                 let root = m.source.host_root();
                 let host = join(&root, rest);
                 let host = packages_path(&host).unwrap_or(host);
-                Target { host, opts: m.opts, mount_point: rest.is_empty(), whole_host: root == "/" }
+                Target { host, opts: m.opts, mount_point: rest.is_empty(), whole_host: root == "/", owned: m.owned }
             }
             // unreachable: every table holds "/", kept as a closed door rather than a panic
-            None => Target { host: String::from("/\0tmpfs"), opts: Opts { read_only: true, no_exec: true }, mount_point: false, whole_host: false },
+            None => Target { host: String::from("/\0tmpfs"), opts: Opts { read_only: true, no_exec: true }, mount_point: false, whole_host: false, owned: false },
         }
     }
 
@@ -253,8 +259,8 @@ impl MountNs {
     }
 
     /// What a bind mount of the namespace path `path` shows: the covering mount's source, narrowed to
-    /// `path`, and that mount's flags.
-    pub fn source_of(&self, path: &str) -> (Source, Opts) {
+    /// `path`, that mount's flags, and whether that mount is the cell's own.
+    pub fn source_of(&self, path: &str) -> (Source, Opts, bool) {
         let mounts = self.mounts.lock();
         let mut best: Option<(&Mount, &str)> = None;
         for m in mounts.iter() {
@@ -270,17 +276,23 @@ impl MountNs {
                     Source::Tree(p) => Source::Tree(join(p, rest)),
                     Source::Tmpfs(t, sub) => Source::Tmpfs(t.clone(), alloc::format!("{sub}{rest}")),
                 };
-                (src, m.opts)
+                (src, m.opts, m.owned)
             }
-            None => (Source::Tree(String::from("/\0tmpfs")), Opts { read_only: true, no_exec: true }),
+            None => (Source::Tree(String::from("/\0tmpfs")), Opts { read_only: true, no_exec: true }, false),
         }
     }
 
     /// Whether the host entry `host` is the cell's own: reachable below the root `root` through a
-    /// writable mount of this namespace that does not show the whole host tree (what the right
-    /// `CELL_CHOWN` may change).
+    /// writable mount of this namespace that is the cell's own ([`Mount`]) and does not show the whole
+    /// host tree (what the right `CELL_CHOWN` may change).
     pub fn owned_by_cell(&self, host: &str, root: &str) -> bool {
-        self.writable_in_view(host, root, false)
+        self.shown(host, root, |t| !t.opts.read_only && !t.whole_host && t.owned)
+    }
+
+    /// Whether the host entry `host` lies in the cell's own part of the view, writable or not: there id
+    /// 0 of a cell's root counts as root (`crate::cred::outward` everywhere else).
+    pub fn in_own_mount(&self, host: &str, root: &str) -> bool {
+        self.shown(host, root, |t| !t.whole_host && t.owned)
     }
 
     /// Whether the host entry `host` can be changed through the view with root `root`: it is visible at
@@ -289,33 +301,29 @@ impl MountNs {
     /// the host side, so it also holds for a descriptor (`fchmod`, `fchown`) that was opened through a
     /// read-only mount or came from outside the view.
     pub fn writable_in_view(&self, host: &str, root: &str, whole_host: bool) -> bool {
+        self.shown(host, root, |t| !t.opts.read_only && (whole_host || !t.whole_host))
+    }
+
+    /// Whether `host` is visible at some path below `root` whose covering mount (not one hidden below a
+    /// later mount) passes `pick`.
+    fn shown(&self, host: &str, root: &str, pick: impl Fn(&Target) -> bool) -> bool {
         let candidates: Vec<String> = {
             let mounts = self.mounts.lock();
-            mounts
-                .iter()
-                .filter(|m| !m.opts.read_only && below(&m.at, root).is_some())
-                .filter_map(|m| {
-                    let src = m.source.host_root();
-                    if src == "/" && !whole_host {
-                        return None;
-                    }
-                    below(host, &src).map(|rest| join(&m.at, rest))
-                })
-                .collect()
+            mounts.iter().filter(|m| below(&m.at, root).is_some()).filter_map(|m| below(host, &m.source.host_root()).map(|rest| join(&m.at, rest))).collect()
         };
         candidates.iter().any(|at| {
             let t = self.translate(at);
-            t.host == host && !t.opts.read_only && (whole_host || !t.whole_host)
+            t.host == host && pick(&t)
         })
     }
 
-    /// Add a mount at the namespace path `at`.
-    pub fn add(&self, at: &str, source: Source, opts: Opts, fstype: &'static str) -> Result<(), MountError> {
+    /// Add a mount at the namespace path `at`; `owned`: it is the cell's own ([`Mount`]).
+    pub fn add(&self, at: &str, source: Source, opts: Opts, fstype: &'static str, owned: bool) -> Result<(), MountError> {
         let mut mounts = self.mounts.lock();
         if mounts.len() >= MAX_MOUNTS {
             return Err(MountError::Full);
         }
-        mounts.push(Mount { at: at.to_string(), source, opts, fstype });
+        mounts.push(Mount { at: at.to_string(), source, opts, fstype, owned });
         Ok(())
     }
 

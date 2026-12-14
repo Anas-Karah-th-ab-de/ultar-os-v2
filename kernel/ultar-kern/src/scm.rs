@@ -92,7 +92,8 @@ fn credentials_in(ctl: &[u8]) -> Vec<(i32, u32, u32)> {
 
 /// Whether the caller may claim the credentials `(pid, uid, gid)` (see the module text).
 fn may_claim(p: &Proc, (pid, uid, gid): (i32, u32, u32)) -> bool {
-    let cred = p.g.iso.cred;
+    // a cell's root claims no root on a socket, not even as "its own id" (SA-3b N-10)
+    let cred = p.g.iso.outward_cred();
     let w = p.g.iso.ids.as_ref();
     let privileged = p.g.iso.rights.has(crate::isolation::rights::Rights::SET_ID) && crate::cred::users_ok(w, &[uid], false) && crate::cred::groups_ok(w, &[gid], false);
     let own_pid = pid >= 0 && p.link.ns().local(p.tgid) == Some(pid as u64);

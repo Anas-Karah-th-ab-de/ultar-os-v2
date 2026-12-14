@@ -59,7 +59,7 @@ const KERNEL_STARTED: [Started; 6] = [
         times: 1,
         program: "ultar-sshd, the developer access (port 2222, keys only)",
         when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image, or /data/ultar/entwickler/an in the sealed folder (a real folder of user 850, 0700: fs::developer_dir_sealed), and no .../aus; the port opens for the listener's user only (offen PORT nutzer 850); the program listens only once a key is allowed",
-        why: "user 850 (not root since SA-5, SECURITY-AUDIT V-15) with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03) inside the id window 850-851: it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
+        why: "user 850 (not root since SA-5, SECURITY-AUDIT V-15) with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03) inside the id window 850-851, which bounds file_admin as a whole since SA-6 (cred.rs IdWindow::files: entries of 850/851, device nodes, /run/ultar; no file of root, a person, an app or another service): it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
     },
     Started {
         file: "shell.rs",

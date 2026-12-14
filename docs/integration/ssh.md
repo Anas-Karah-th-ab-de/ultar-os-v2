@@ -144,6 +144,13 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 * **Seit SA-5 (14.12.2026, SECURITY-AUDIT V-15) nicht mehr root:** der Kern startet den Lauscher als Nutzer 850 (Besitzer
   des Entwicklerordners, `shell.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
   weiter als 851 (`sitzung.rs` `als()`: Server root oder 850). Ssh-e2e prüft `850 850 308 … ultar-sshd`.
+* **Seit SA-6 (14.12.2026, V-15) begrenzt das Kennungsfenster auch `file_admin`** (`cred::IdWindow::files`, `perm.rs`
+  `admin_reaches`): der Lauscher liest und schreibt Einträge von 850 und 851, Geräteknoten (Bildschirm, Eingabe) und
+  `/run/ultar`; nur lesend die eigenen Dateien des Abbilds (`/etc/ultar/entwickler*`) und was die Fernsteuerung liest
+  (`/data/ultar/screen.png`, `tastatur`, `settings.toml`, `settings/system.toml`) – keine andere Datei von root, einer
+  Person, einer App oder eines anderen Dienstes, auch nicht über `chown` an 851. Das Sitzungsheim `/data/ultar/entwickler-heim` legt deshalb der Kern an (`shell.rs`), bevor er den Lauscher
+  startet. Beleg: `rechtetest` „Dateifenster“ (14 Prüfungen) und `ssh-e2e.sh` 24/24 (QEMU/TCG, 14.12.2026); die
+  Fernsteuerung (Bildschirmfoto, Eingabe) ist mit der Grenze **nicht** gelaufen – am Gerät prüfen.
 * **Restrisiko:** der lauschende Prozess verarbeitet Daten vor der Anmeldung mit `kill_any`,
   `set_id` und `file_admin` – begrenzt auf die Kennungen 850–851; eine Lücke in russh gäbe diese Rechte. Die Trennung des Vor-Anmelde-Teils in einen
   Prozess ohne Rechte ist offen. Ob der Ultar-Kern `no_new_privs` und PDEATHSIG umsetzt, ist nicht belegt (das Beenden

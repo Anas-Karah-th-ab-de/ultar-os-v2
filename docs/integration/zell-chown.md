@@ -1,6 +1,6 @@
 # Single files in a cell's view and `chown` inside a cell
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-bind-e2e.sh` in `ci.sh`)
+Status: 2026-12-14 · checked against `main` 4eee87dd, own mounts against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a · Evidence: QEMU (`zell-bind-e2e.sh` and `rechtetest` in `ci.sh`)
 
 ## Purpose
 
@@ -58,6 +58,13 @@ Why this is safe: a cell can already write its own writable mounts, so owning en
 nothing it could not do with their contents. What `chown` is dangerous for on Linux is closed off:
 taking over files of others outside the area (not reachable), handing out set-id programs (bits
 cleared, never honoured), and the kernel's control files (excluded).
+
+**The cell's own mounts (SA-3b N-10, 14.12.2026).** "Own" is a property of the mount, fixed when it is made
+(`isolation/mount.rs` `Mount::owned`, `isolation/calls.rs` `mount_source`): a tmpfs made in the namespace; a bind of an
+entry that belongs to the caller or lies in a directory that belongs to it; a bind out of a mount that is already the
+cell's own. Before, every writable mount that did not show the whole host tree counted – a service holding `mount` and
+`cell_chown` could bind another user's tree into a namespace of its own and take its files. A cell's root is never an
+owner by being id 0 (`docs/integration/kernel-identities.md`).
 
 ### No set-id bits in a cell, and changes through a descriptor
 

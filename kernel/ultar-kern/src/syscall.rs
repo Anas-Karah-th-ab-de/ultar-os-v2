@@ -296,9 +296,7 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
     let (view, base, cred, admin) = snap.unwrap_or(Err(-ENOENT))?;
     let loc = view.walk(&base, path, follow).map_err(|e| e.errno())?;
     // search permission on the directories that lead there (see perm.rs)
-    if !admin {
-        crate::perm::search(&view, &loc, &cred)?;
-    }
+    crate::perm::search(&view, &loc, &cred, admin)?;
     Ok(loc)
 }
 

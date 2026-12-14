@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
     paths: [".github/workflows/llama-arm64.yml"]
+permissions:
+  contents: read
+env:
+  # der gebaute Stand von llama.cpp: Tag b13269 (SA-3 V-10: nie der gerade oberste Commit eines fremden Repositorys)
+  LLAMA_COMMIT: 467be7e230bcba3ba9464fd6b3e594b3c6ed1beb
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -14,7 +19,12 @@ jobs:
       - name: Werkzeuge
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu cmake
       - name: llama.cpp holen
-        run: git clone --depth 1 https://github.com/ggml-org/llama.cpp && git -C llama.cpp log -1 --format='%h %cd' > llama-version.txt
+        run: |
+          git init -q llama.cpp
+          git -C llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_COMMIT"
+          git -C llama.cpp checkout -q FETCH_HEAD
+          test "$(git -C llama.cpp rev-parse HEAD)" = "$LLAMA_COMMIT"
+          git -C llama.cpp log -1 --format='%H %cd' > llama-version.txt
       - name: Bauen (statisch, ARMv8-Grundbefehlssatz)
         run: |
           cmake -S llama.cpp -B b -DCMAKE_BUILD_TYPE=Release \
