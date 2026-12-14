@@ -158,6 +158,9 @@ SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd n
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
 SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
+# the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
+# without it the switch in Settings does nothing (G1 14.12.2026)
+SERVICES_UP="$SERVICES_UP sshd"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -228,11 +231,6 @@ sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
-# every program a service of rootfs starts is in the tree with that service (a program without its service never runs:
-# ultar-netztreiber was in the image without netztreiber-e610, and the E610 had no driver at all)
-for f in rootfs/etc/ultar/services/netztreiber-e610*.toml; do
-  [ -f "$R/etc/ultar/services/$(basename "$f")" ] || fail "service missing in the image: $(basename "$f")"
-done
 # The launcher as shipped, but accepting a missing network namespace. The Ultar kernel has them now
 # (docs/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
 # loopback only; the acceptance only keeps an image bootable with an older kernel.
@@ -454,6 +452,17 @@ mkext4() { # label source-dir image size
   MKE2FS_CONFIG=$W/mke2fs.conf mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" \
     -E "hash_seed=$(fixed_uuid "$1-hash"),no_copy_xattrs" -d "$2" "$3" "$4"
 }
+# every service of rootfs whose program is in the tree is in the tree too: a program without its service never runs
+# (14.12.2026 on G1: ultar-netztreiber without netztreiber-e610 – no LAN; ultar-sshd without sshd – the SSH switch in
+# Settings did nothing). Left out on purpose: netztreiber (virtio-net) and zufallsquelle (virtio-rng) only take a device
+# the owner's switch \ultar\treiberprozess hands over; heartbeat is a test service.
+for f in rootfs/etc/ultar/services/*.toml; do
+  n=$(basename "$f" .toml); e=$(sed -n 's/^exec = "\(.*\)"$/\1/p' "$f")
+  case " netztreiber zufallsquelle heartbeat " in *" $n "*) continue ;; esac
+  if [ -n "$e" ] && [ -e "$R$e" ] && [ ! -f "$R/etc/ultar/services/$n.toml" ]; then
+    fail "service missing in the image: $n ($e is there)"
+  fi
+done
 normalise_tree "$R"
 # the size from the content (files in 4 KiB blocks, 4 KiB for every other entry), not from `du`, which counts what
 # the build computer's file system allocates (another file system, or another fragmentation, gave another size)

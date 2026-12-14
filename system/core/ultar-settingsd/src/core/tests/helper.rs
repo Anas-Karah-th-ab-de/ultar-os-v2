@@ -63,3 +63,31 @@ fn the_helper_sees_its_own_settings_as_not_writable() {
     assert_eq!(writable(&helper, "appearance.theme"), Some(true));
     assert_eq!(writable(&admin(), "assistant.act"), Some(true));
 }
+
+#[test]
+fn the_settings_app_sets_the_ssh_switch_and_nobody_else_without_admin() {
+    // sharing.ssh is AdminOnly; its service (ultar-sshd schalter) asks an administrator itself,
+    // so the Settings app may set it without settings.admin (access.rs CONFIRMED_BY_SERVICE)
+    let kit = Kit::new("core-ssh-switch");
+    let mut core = kit.open();
+    let app = Caller::user(crate::access::SETTINGS_APP);
+    let writable = |core: &Core, caller: &Caller, key: &str| {
+        let panels = core.list(caller, None).unwrap();
+        let mut items = panels.into_iter().flat_map(|p| p.items);
+        items.find(|i| i.key == key).map(|i| i.writable)
+    };
+    assert_eq!(writable(&core, &app, "sharing.ssh"), Some(true));
+    assert_eq!(writable(&core, &app, "sharing.remote_control"), Some(false));
+    assert_eq!(writable(&core, &Caller::user(HELPER), "sharing.ssh"), Some(false));
+    assert_eq!(core.set(&app, "sharing.ssh", Value::Bool(true)), Ok(true));
+    for other in [Caller::user(HELPER), Caller::user("app.terminal")] {
+        assert_eq!(
+            core.set(&other, "sharing.ssh", Value::Bool(false)),
+            Err(SettingsError::NotPermitted)
+        );
+    }
+    assert_eq!(
+        core.set(&app, "sharing.remote_control", Value::Bool(true)),
+        Err(SettingsError::NotPermitted)
+    );
+}

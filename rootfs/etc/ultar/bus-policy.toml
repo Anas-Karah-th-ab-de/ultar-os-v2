@@ -261,7 +261,8 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 
 # The Settings app (identity app.settings: the launcher's app map names its user id). Exactly
 # the methods and topics of its pages: settings (list, set, confirm/revert a pending change -
-# never settings.admin: keys only an administrator may change are refused by settingsd),
+# never settings.admin: keys only an administrator may change are refused by settingsd – except
+# sharing.ssh, whose service asks an administrator's password itself, access.rs CONFIRMED_BY_SERVICE),
 # displays, drivers (devices.switch/rollback are confirmed by devd as administrator actions),
 # firmware updates, the Ultar account and the users, network, Bluetooth, sound and the energy
 # state (read), update check and progress, how full the storage and the mounted drives are
