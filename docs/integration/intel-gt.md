@@ -174,7 +174,7 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
 * OFFEN-PLAN C – video decoding through the graphics unit (no path).
 * see OFFEN-PLAN 4.13.
 * Generating with `ultar-infer` is ~10 % slower than on Ubuntu (i915) on the same Beelink; GT clock, PAT and MOCS
-  equal; per-section GPU time nearly equal (MoE gate+up +12 %). Next: compare with Linux xe (OFFEN-PLAN 5.1g,
+  equal; per-section GPU time nearly equal (MoE gate+up +12 %). To do: compare with Linux xe (OFFEN-PLAN 5.1g,
   `integration/ultar-infer.md` Teil G). Since 15.12.2026 the 2-MiB runs of GPU buffers are zeroed with stores that
   bypass the CPU caches (`memfd.rs` `zero_uncached`) instead of zeroing and `clflush` per line: a 36-GB model loads in
   31 instead of 78 s.
