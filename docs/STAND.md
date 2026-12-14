@@ -13,6 +13,13 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0i Zweig `fix/sa5-rest` (SA-5), 14.12.2026 – Restrisiken N-04 und V-15
+
+| Was | Ergebnis |
+|---|---|
+| N-04 KASLR | Kernplätze in 4-KiB-Schritten (`kaslr.rs` `ALIGN = 4096`): ~700 000 Plätze, ~19,4 Bit (vorher 1376, 10,4 Bit); W^X teilt jeden berührten 2-MiB-Block, keine Statik über 4 KiB ausgerichtet. Kern baut (G2); `ci.sh` (enthält „kaslr an (“, ASLRTEST, PANIK-TEST) lief bei der Übergabe noch |
+| V-15 SSH-Lauscher | Kern startet `ultar-sshd` als Nutzer 850 (`spawn_hintergrund_als`), Port nur für 850; QEMU ssh-e2e (G2, 14.12.): 22 Prüfungen ok bis zum Abbruch durch einen fremden Neustart von G2, darunter Sitzung 851 ohne Rechte, Lauscher `850 850 308`, Fenster 850–851, `offen tcp 2222 nutzer 850`; Host-Tests `ultar-init` (kernel_started) und `ultar-sshd` grün |
+
 ### 1.0h Zweig `fix/sa4-nachweis` (SA-4), 13.12.2026 – Befunde des Audits SA-3 und Gerätebelege der Härtung (G1)
 
 Beelink G1 (server3), Ferntest-Kern und Laborkerne dieses Zweigs (`verity-labor ferntest`, mit dem offenen
