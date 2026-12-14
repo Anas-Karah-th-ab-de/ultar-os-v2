@@ -25,6 +25,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | SA-6 | Offene Befunde der Nachprüfung SA-3b schließen: N-10 (Zellen-root über bloßes CLONE_NEWNS), V-15 (file_admin des SSH-Lauschers), V-10 (llama.cpp-Pin), Rest N-02/N-04, CI-Tore | SA-6 14.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/sa6-offene-befunde` | 14.12.2026 |
+| SA-7 | Reste aus SA-3b: KASLR ohne RDRAND nicht mehr an festem Ort (N-04), Opt-in-Dateien der Treiber in PCR 9 gemessen (N-02 Rest), `ci.sh` läuft nach einem roten Tor weiter (V-09); baut auf PR #139 auf | SA-7 14.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/sa7-rest` | 14.12.2026 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 
