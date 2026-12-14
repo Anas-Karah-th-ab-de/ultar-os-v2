@@ -94,6 +94,22 @@ impl View {
     /// Resolve `path` relative to the view directory `base`. With `follow_last` a symbolic link in the
     /// last component is followed too.
     pub fn walk(&self, base: &str, path: &str, follow_last: bool) -> Result<Loc, PathError> {
+        if !self.confined {
+            // the unconfined host view walks lexically (ext4 follows links inside itself); only a path that
+            // does not exist that way is walked again with its links resolved here: a link into another
+            // mount (`/etc/resolv.conf -> ../run/ultar/net/resolv.conf`) was "No such file" before
+            // (G1 14.12.2026: no name resolution on the device)
+            let lexical = self.walk_with(base, path, follow_last, false)?;
+            if crate::fs::stat(&lexical.host).is_some() || tmpfs::stat(&lexical.host).is_some() {
+                return Ok(lexical);
+            }
+            return self.walk_with(base, path, follow_last, true);
+        }
+        self.walk_with(base, path, follow_last, true)
+    }
+
+    /// [`Self::walk`] with links resolved here (`links_here`) or purely lexical.
+    fn walk_with(&self, base: &str, path: &str, follow_last: bool, links_here: bool) -> Result<Loc, PathError> {
         let mut parts: Vec<String> = Vec::new();
         if !path.starts_with('/') {
             parts.extend(base.split('/').filter(|c| !c.is_empty()).map(String::from));
@@ -109,8 +125,7 @@ impl View {
                 }
                 _ => parts.push(c),
             }
-            // the unconfined host view has no links the walker must resolve: purely lexical, as before
-            if !self.confined {
+            if !links_here {
                 continue;
             }
             if todo.iter().all(|c| c.is_empty() || c == ".") && !follow_last {
@@ -142,12 +157,12 @@ pub fn link_at(loc: &Loc) -> Option<String> {
     if tmpfs::is_private(&loc.host) {
         return tmpfs::readlink(&loc.host);
     }
-    // The unconfined host view keeps the old behaviour: links exist only on ext4 and ext4 follows them itself.
-    // A confined view must not leave that to ext4 (it would resolve absolute targets against the disk's root).
-    if loc.confined {
-        return crate::fs::disk_link(&loc.host);
-    }
-    None
+    // Links on ext4 are followed here in every view: ext4 alone resolves a target only inside its own file
+    // system, so a link into another mount (`/etc/resolv.conf -> ../run/ultar/net/resolv.conf`, the tmpfs of
+    // the network service) was "No such file" on the host (G1 14.12.2026: no name resolution at all), and a
+    // confined view must not leave absolute targets to ext4 either (it would resolve them against the disk's
+    // root). Resolved against the view's root, as on Linux.
+    crate::fs::disk_link(&loc.host)
 }
 
 /// Parent directory of an absolute normalised path.
