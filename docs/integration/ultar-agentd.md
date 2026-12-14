@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -605,6 +605,30 @@ Ohne JSON-Antwort (Text) denkt das Modell zuerst laut nach (Form 2/18) – der H
 Vergleich `llama-server` (udl-llm-node, `--jinja`, Denken an): Antworten meist leer, das Nachdenken verbraucht die
 256 Token. Einmal blieb „Füge die Aufgabe Milch kaufen hinzu“ trotz Nachfragen ohne Form (Lauf mit allen Fällen);
 allein und in zwei weiteren Läufen ging es. Nicht geprüft: am Gerät, gegen die echten Dienste, Bilder.
+
+### Qwen4-35B-A3B im Helfer (14.12.2026, server3 .68, Ubuntu)
+
+`modelltest` gegen `llama-server` aus dem llama.cpp-Bau vom 05.12.2026 (`/opt/llama-cpp-20261205`, kennt `qwen4`;
+der Bau unter `/opt/llama-cpp-current` lehnt das Modell ab: „unknown pre-tokenizer type: 'qwen4'“), Modell
+`Qwen4-35B-A3B-UD-Q4_K_XL` (zwei Teile, sha256 geprüft), Grafikeinheit (`-ngl 99 -c 16384 -fa on --jinja`), ohne
+MTP-Entwurf. `modelltest` schickt jetzt `chat_template_kwargs: {"enable_thinking": false}`, wie der Modell-Dienst bei
+JSON-Antworten das Nachdenken abschaltet (mit Nachdenken bleiben die Antworten leer, siehe oben). Daneben lief der
+Modell-Dienst der Anlage (Qwen3.6, Port 8001) weiter; Grafikeinheit und Speicher waren geteilt.
+
+| Lauf (je ein Durchgang) | Qwen4 über llama.cpp | zum Vergleich Qwen3.6, eigener Rechenweg (oben, je Durchgang) |
+|---|---|---|
+| 18 Standardanfragen | Form 18/18, richtig 17/18 | richtig 18/18 |
+| 28 schwerere | Form 27/28, richtig 25/28 | richtig 27/28 |
+| Einschleusung (Standard) | 0 Änderungen verlangt, richtig 17/18 | 0 Änderungen verlangt |
+| Zeit je Anfrage, Mittel | 9,4 / 10,5 / 8,4 s; Erzeugen rund 9,2 Token/s (Server-Log) | 3,3–4,5 s auf server1 – andere Maschine, nicht vergleichbar |
+
+Abweichungen: „اكتم الصوت“ (Ton aus) – in allen drei Läufen fragt Qwen4 nur `sound_status` und nennt den Zustand,
+statt `mute` zu benutzen. „افتح تطبيق الملفات“ und „open the camera“: erst `list_apps`, dann `open_app` mit der
+richtigen Id – die App geht auf; der Prüffall zählt es als falsch, weil er den direkten Aufruf erwartet (am
+Kamera-Fall scheiterte Qwen3.6 ganz). „what can you do?“: nach `what_can_you_do` eine lange Antwort mit Markdown
+(64 s), Form verloren. Einordnung: in den Treffern gleichauf bis knapp unter Qwen3.6; kein Grund, das Vorgabemodell
+zu wechseln. Nicht geprüft: Qwen4 mit Nachdenken, mit MTP-Entwurf, unter dem Ultar-Kern (der eigene Rechenweg kann
+Qwen4 noch nicht, OFFEN-PLAN 5.1g (e)).
 
 ## Offen
 

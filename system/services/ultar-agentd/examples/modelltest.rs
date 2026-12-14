@@ -59,6 +59,9 @@ impl Thinker for Http {
         });
         if self.json {
             ask["response_format"] = serde_json::json!({"type": "json_object"});
+            // as the model bridge does: no thinking aloud before the object (`llama-server --jinja`
+            // reads this; the system's model service switches thinking off for JSON by itself)
+            ask["chat_template_kwargs"] = serde_json::json!({"enable_thinking": false});
         }
         let ask = ask.to_string();
         let mut s = TcpStream::connect(&self.addr).ok()?;
