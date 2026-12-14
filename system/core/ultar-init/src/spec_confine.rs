@@ -26,6 +26,10 @@ pub(super) fn confinement(confine: ConfineFile) -> Result<Confinement, SpecError
             (true, None) => return Err(SpecError::Bound("id_window_cell_root")),
             (on, _) => on,
         },
+        id_window_files: match (confine.id_window_files, &confine.id_window) {
+            (true, None) => return Err(SpecError::Bound("id_window_files")),
+            (on, _) => on,
+        },
         devices: crate::spec_devices::window(&confine.geraete)?,
         slice: confine.slice,
         limits: confine.cgroup,

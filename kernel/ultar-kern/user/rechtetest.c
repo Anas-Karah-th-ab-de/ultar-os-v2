@@ -348,6 +348,20 @@ static int window_bounds_files(void) {
     check("Dateifenster: Ordner von 851 (0700) betreten", open("/tmp/rt-v15/heim/drin", O_RDONLY) >= 0);
     check("Dateifenster: Einstellungen der Fernsteuerung lesen", open("/data/ultar/settings/system.toml", O_RDONLY) >= 0);
     denied("Dateifenster: Einstellungen der Fernsteuerung nicht schreiben", open("/data/ultar/settings/system.toml", O_WRONLY | O_CREAT, 0600), EACCES);
+    /* a tmpfs the process mounts itself (root-owned root, as the launcher's view of a cell) stays reachable;
+     * the host tree seen through the new namespace does not */
+    pid_t c = syscall(SYS_clone, CLONE_NEWNS | SIGCHLD, 0, 0, 0, 0);
+    if (c == 0) {
+        int bad = 0;
+        if (mount("tmpfs", "/tmp/rt-v15/sicht", "tmpfs", 0, "size=65536,mode=0755") != 0) bad |= 1;
+        if (mkdir("/tmp/rt-v15/sicht/dev", 0755) != 0) bad |= 2;
+        if (!(open("/tmp/rt-v15/root", O_RDONLY) == -1 && errno == EACCES)) bad |= 4;
+        if (bad) say("       Dateifenster: eigene Einhängung, Fehlerbits 0x%x\n", bad);
+        _exit(bad ? 1 : 0);
+    }
+    int st = -1;
+    waitpid(c, &st, 0);
+    check("Dateifenster: eigenes tmpfs (Wurzel gehört root) beschreibbar, Wirtsdatei von root weiter zu", WIFEXITED(st) && WEXITSTATUS(st) == 0);
     return fails != f0;
 }
 
@@ -357,6 +371,7 @@ static void file_window_tests(void) {
     mkdir("/tmp/rt-v15", 0755);
     mkdir("/tmp/rt-v15/zu", 0700);
     mkdir("/tmp/rt-v15/heim", 0700);
+    mkdir("/tmp/rt-v15/sicht", 0755);
     for (unsigned i = 0; i < sizeof files / sizeof *files; i++) {
         if ((fd = open(files[i], O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
         chmod(files[i], 0600);
@@ -369,7 +384,7 @@ static void file_window_tests(void) {
     if ((fd = open("/data/ultar/settings/system.toml", O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
     chmod("/data/ultar/settings", 0700);
     chmod("/data/ultar/settings/system.toml", 0600);
-    as_with(850, 850, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN, window_bounds_files);
+    as_with(850, 850, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN | R_MOUNT, window_bounds_files);
 }
 
 static void window_tests(void) {

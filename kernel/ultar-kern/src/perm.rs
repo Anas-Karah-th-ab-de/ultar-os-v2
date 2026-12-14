@@ -103,14 +103,20 @@ const REMOTE_CONTROL_READS: [&str; 5] = ["/data/ultar/screen.png", "/data/ultar/
 /// Whether the caller's right `FILE_ADMIN` reaches the entry at host path `path`. Without an id window
 /// that bounds files (`IdWindow::files`) it reaches every entry. With one (the developer access,
 /// SECURITY-AUDIT V-15): entries owned by a user of the window, the run directory and the developer
-/// access's own files of the image – not a file of
+/// access's own files of the image, and what lies on a mount the caller made itself (`Mount::owned`:
+/// the tmpfs a launcher builds a cell's view in) – not a file of
 /// root, a person, an app or another service; an entry that does not exist yet is judged by its
 /// directory like for a process without the right. `write`: the caller wants to change the entry.
 fn admin_reaches(path: &str, write: bool) -> bool {
-    match with(|p| p.g.iso.ids).flatten() {
-        Some(w) if w.files => crate::isolation::mount::below(path, RUN_DIR).is_some() || !write && (path.starts_with(DEVELOPER_IMAGE) || REMOTE_CONTROL_READS.contains(&path)) || of(path).is_some_and(|a| w.user_ok(a.uid, false)),
-        _ => true,
+    let Some(w) = with(|p| p.g.iso.ids).flatten().filter(|w| w.files) else {
+        return true;
+    };
+    if crate::isolation::mount::below(path, RUN_DIR).is_some() || !write && (path.starts_with(DEVELOPER_IMAGE) || REMOTE_CONTROL_READS.contains(&path)) || of(path).is_some_and(|a| w.user_ok(a.uid, false)) {
+        return true;
     }
+    // what the caller mounted itself (a tmpfs of its namespace, a bind of its own tree: `Mount::owned`) – the
+    // launcher builds a cell's view in such a tmpfs, whose root belongs to root
+    with(|p| p.g.iso.mnt.in_own_mount(path, &p.g.iso.root)).unwrap_or(false)
 }
 
 /// The calling process's ids `cred` as they count for the entry at host path `path`: a cell's root is

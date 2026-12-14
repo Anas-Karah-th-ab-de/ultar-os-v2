@@ -13,6 +13,16 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0l Zweig `fix/sa8-launcher` (SA-8), 14.12.2026 – V-06 `file_admin` des Launchers
+
+Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0k auf.
+
+| Was | Ergebnis |
+|---|---|
+| Launcher mit `id_window_files` | `launcher-e2e.sh`: **LAUNCHER: ALLES OK** (Pakete installieren, Apps in Zellen starten, Angriffe der bösen App); der erste Lauf ohne die Regel „eigene Einhängung“ endete mit `Setup(113)` |
+| Kern | `rechtetest` „Dateifenster“ mit eigenem tmpfs; RECHTETEST(-INIT), kerntest, ZELLTEST, SCHUTZTEST, FDTEST, FILTERTEST, ASLRTEST, ZELL-BIND, SSH (24), FOREIGN-APP-KERN (Installation und Start über den Launcher): ALLES OK |
+| Host | `ultar-init` (Schlüssel `id_window_files`, 34 Schlüssel) und `ultar-busd` grün |
+
 ### 1.0k Zweig `fix/sa7-rest` (SA-7), 14.12.2026 – Reste N-04, N-02, V-09
 
 Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0j auf.

@@ -19,7 +19,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 | `system/core/ultar-bus` | contracts `messages::launcher` (calls below, error codes), `launcher_files.rs` (open files), `launcher_space.rs` (room on the device) |
 | `system/core/ultar-pkg` | `verify_manifest_bytes` (the **signed** manifest bytes); `permissions` may be the `[permissions]` table of the app rules (packing/signing such manifests failed before) |
 | `platform/ultar-compositor` | `app_rights::AppRights`: the launcher's file for app uids (`--app-rights FILE --app-uids FIRST-LAST --app-rights-owner UID`), re-read when it changed at every `Hello` |
-| `rootfs/etc/ultar/launcher.toml`, `services/launcher.toml` | configuration; service file (user 805; rights `mount`, `set_id`, `file_admin`, `manage_groups`, `kill_any`, `camera`, each justified; `memory.max = 64M`) |
+| `rootfs/etc/ultar/launcher.toml`, `services/launcher.toml` | configuration; service file (user 805; rights `mount`, `set_id`, `file_admin` (bounded by the id window since SA-8: `id_window_files`, SECURITY-AUDIT V-06), `manage_groups`, `kill_any`, `camera`, each justified; `memory.max = 64M`) |
 | `rootfs/etc/ultar/ids.toml`, `bus-policy.toml` | user `launcher = 805`, `[ranges] apps = "20000-49999"`; the rules of `system.launcher` and of its callers |
 | `tools/kern-test/launcher-e2e.sh`, `ci.sh` | QEMU run on the Ultar kernel, verdict `LAUNCHER: ALLES OK` |
 
