@@ -26,6 +26,9 @@
 # boots it in QEMU with an empty NVMe disk until the installer reports its first step (screenshot). It also
 # writes the VMware machine out/vmware/UltarOS-v2-installer.zip (medium as SATA disk, empty NVMe target of
 # TARGET_GIB, default 32, sparse) to try the installation in VMware Workstation.
+# LABOR=1 (with INSTALLER_IMG=1): a laboratory installation medium for the owner's own test machines – laboratory
+# kernel and loader, kernel, RESCUE.EFI and system signed here with the open development key (as the private VMware
+# image), so it installs a system that starts without the release server; never published or passed on (HW-8 rule 6).
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
@@ -67,6 +70,7 @@ export EDITION=${EDITION:-desktop}
 case "$EDITION" in desktop | phone) ;; *) echo "MAKE-VMWARE: FEHLER (EDITION must be desktop or phone)"; exit 1 ;; esac
 NAME=UltarOS-v2
 [ "$EDITION" = phone ] && NAME=UltarOS-v2-phone
+[ "${LABOR:-0}" = 1 ] && NAME=$NAME-labor
 OUT=out/vmware
 VM=$OUT/$NAME
 W=$OUT/work
@@ -97,22 +101,22 @@ if [ -z "$TREE_ONLY" ]; then
   # verified start (OFFEN-PLAN 7.3a): the installation image and the update get the release kernel (a slot needs a
   # verity area signed on the release server); the private VMware image of step 3 is signed here with the open
   # development key and gets the laboratory kernel that trusts it (feature verity-labor, never published)
-  if [ -n "${INSTALLER_IMG:-}" ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
+  if [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
   KERN_FEATURES=$KERN_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
   # start-image signature (P3.2/P3.5): the installation image gets the release loader (kernel and RESCUE.EFI are
   # signed on the release server, sign-verity.sh installer); the private image the laboratory loader, which trusts
   # the development key its kernel and RESCUE.EFI are signed with below
-  if [ -n "${INSTALLER_IMG:-}" ]; then LOADER_FEATURES=; else LOADER_FEATURES=labor; fi
+  if [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then LOADER_FEATURES=; else LOADER_FEATURES=labor; fi
   LOADER_FEATURES=$LOADER_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
-if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
 fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
-if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   LADER_LABOR=0 bash tools/release/check-loader.sh "$LOADER" || fail "loader built with labor"
 fi
 # the session: service manager, bus, log, settings, devices, seat, compositor, lock, dialogs, shell
@@ -452,7 +456,7 @@ root_owned "$W/system.ext4" "$R"
 # it. Release: unsigned here, signed on the release server (tools/release/vps/sign-verity.sh image); private image:
 # signed with the open development key for its laboratory kernel.
 bash tools/release/mkverity.sh "$W/system.ext4" "$ROLLBACK_INDEX" \
-  $([ -z "$INSTALLER_IMG" ] && echo --sign-lab) >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
+  $({ [ -z "$INSTALLER_IMG" ] || [ "${LABOR:-0}" = 1 ]; } && echo --sign-lab) >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
 mkdir -p "$W/data-root/ultar/auth"
 # the user's file areas (ultar-launcher areas.rs makes the rest; it sets group and mode at start) with a
 # first file in the home folder, so the Files app has something to list
@@ -498,7 +502,7 @@ mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 # (sign-verity.sh installer / kernel) – after Authenticode, which makes the image longer: ultar-kernel keeps 64 KiB
 # more room for the certificate table
 cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
-if [ -z "$INSTALLER_IMG" ]; then
+if [ -z "$INSTALLER_IMG" ] || [ "${LABOR:-0}" = 1 ]; then
   VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
   "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature (laboratory)"
   "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature (laboratory)"

@@ -4,6 +4,8 @@
 # and ultar-installer-ui, no desktop), an empty second disk; the installer is driven by keys through the
 # QEMU monitor (language -> … -> disk -> account -> summary -> install), then the installed disk starts alone
 # and its first start creates the account the installer was given (ultar-firstboot).
+# FERN=1: the remote installation instead (installer.toml --auto: a spec ultar-fern.conf on the medium, no key pressed,
+# the target found by its old ultar-data, a second foreign disk untouched).
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
@@ -98,6 +100,24 @@ root_owned "$W/data.ext4" "$W/data-root"
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
+# FERN=1: remote installation – the spec beside the marker (installer.toml --auto ultar-fern.conf); the target is the
+# disk that holds an old ultar-data, a second foreign disk must stay as it is
+if [ "${FERN:-0}" = 1 ]; then
+  cat >"$W/fern.conf" <<'SPEC'
+disk = *
+erase = *
+require = ultar-data
+user = anas
+full_name = Anas Kara
+password = km-Secret-2026
+lang = en
+keyboard = us
+timezone = UTC
+device = fern-test
+ssh_key = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc
+SPEC
+  mcopy -i "$W/install.fat" "$W/fern.conf" ::/ultar-fern.conf
+fi
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
@@ -109,6 +129,14 @@ python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
 truncate -s "${DISK_MIB:-2048}M" "$W/target.raw"
+if [ "${FERN:-0}" = 1 ]; then
+  # the old Ultar disk (only its partition names count) and a foreign disk with data
+  truncate -s 1M "$W/part.bin"
+  python3 tools/kern-test/gptimg.py "$W/target.raw" --size "${DISK_MIB:-2048}" "ULTAR-EFI:esp:$W/part.bin" "ultar-data:linux:$W/part.bin" >/dev/null
+  python3 tools/kern-test/gptimg.py "$W/other.raw" --size 1024 "EFI system:esp:$W/part.bin" "root:linux:$W/part.bin" >/dev/null
+  head -c 4M /dev/urandom | dd of="$W/other.raw" bs=1M seek=8 conv=notrunc status=none
+  export FERN="$W/other.raw"
+fi
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"
 # a refused system call of a filtered service (installer, first start; plan 5.6) fails the run
 LOGS=("$PREFIX-install.log" "$PREFIX-first.log")

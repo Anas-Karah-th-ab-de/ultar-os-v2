@@ -19,7 +19,11 @@ USB tablet, PS/2 keyboard, no virtio):
    ultar-firstboot turns the installer's answers into the first account and the settings (language, keyboard,
    time zone, accessibility, device name) plus the selection record; the image's check service lists the accounts.
 Verdict line: "INSTALLER-E2E: OK …" (exit 0) or "INSTALLER-E2E: FEHLER (…)".
-Environment: SMP (2), MEM (1024), WAIT (seconds per phase, 900), USER_NAME (anas)."""
+Environment: SMP (2), MEM (1024), WAIT (seconds per phase, 900), USER_NAME (anas).
+FERN=<other disk>: remote installation – the medium carries ultar-fern.conf (installer-e2e.sh writes it), no key is
+pressed; the installer installs onto the target (which holds an old ultar-data) by itself and restarts; <other disk>
+(a second, foreign disk) stays unchanged. Its data is not encrypted (the spec installs plain), so the first start
+does not check the TPM sealing."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -294,6 +298,41 @@ def install(medium, target, prefix, tpm):
         vm.end()
 
 
+def remote(medium, target, other, prefix, tpm):
+    """FERN: nothing typed – the installer finds the spec on the medium, installs and restarts."""
+    before = sha(other)
+    vm = Vm([(medium, "ahci"), (target, "nvme"), (other, "nvme")], prefix + "-install.log", tpm)
+    try:
+        done = vm.wait_for(re.compile(rb"\[installer-ui\] remote: (installed[^\n]*|failed[^\n]*)"), WAIT)
+        if not done:
+            return "the installer did not install from the spec on the medium"
+        if not done.group(1).startswith(b"installed"):
+            return done.group(1).decode(errors="replace").strip()
+        if not vm.wait_for(re.compile(rb"\[installer-ui\] restart requested"), 120):
+            return "no restart after the remote installation"
+        end = time.time() + WAIT
+        while time.time() < end and vm.p.poll() is None:
+            vm.pump(0.5)
+        if vm.p.poll() is None:
+            return "the machine did not restart after the remote installation"
+        if not re.search(rb"halt Reboot", vm.buf):
+            return "the machine ended without the service manager's ordered restart"
+    finally:
+        vm.end()
+    if sha(other) != before:
+        return "the other disk was changed"
+    return None
+
+
+def sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def first_start(target, prefix, tpm):
     vm = Vm([(target, "nvme")], prefix + "-first.log", tpm)
     try:
@@ -312,9 +351,11 @@ def first_start(target, prefix, tpm):
             problems.append("settings not applied: " + settings.group(0).decode(errors="replace"))
         elif settings.group(5) != b"Added":
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
-        if not re.search(rb"data key sealed in the TPM", vm.buf):
+        if os.environ.get("FERN"):
+            pass  # the spec installs plain data: nothing sealed
+        elif not re.search(rb"data key sealed in the TPM", vm.buf):
             problems.append("the loader did not seal the data key in the TPM")
-        if not re.search(rb"\[crypt\] ultar-data opened with the key sealed in the TPM", vm.buf):
+        elif not re.search(rb"\[crypt\] ultar-data opened with the key sealed in the TPM", vm.buf):
             problems.append("the kernel did not open the encrypted data with the TPM-sealed key")
         if not slot:
             problems.append("not started by the A/B loader from a slot")
@@ -335,7 +376,8 @@ def main():
         return 1
     tpm = tempfile.mkdtemp(prefix="ultar-inst-tpm-")
     t0 = time.time()
-    err = install(medium, target, prefix, tpm)
+    fern = os.environ.get("FERN")
+    err = remote(medium, target, fern, prefix, tpm) if fern else install(medium, target, prefix, tpm)
     if err:
         print(f"INSTALLER-E2E: FEHLER (installation: {err}; log {prefix}-install.log)")
         return 1
@@ -344,7 +386,8 @@ def main():
     if err:
         print(f"INSTALLER-E2E: FEHLER (first start of the installed disk: {err}; log {prefix}-first.log)")
         return 1
-    print(f"INSTALLER-E2E: OK (installed through the graphical installer in {t1 - t0:.0f} s, "
+    how = "remotely from the spec on the medium" if fern else "through the graphical installer"
+    print(f"INSTALLER-E2E: OK (installed {how} in {t1 - t0:.0f} s, "
           f"first start from the installed disk alone with the account {USER}, {time.time() - t1:.0f} s)")
     return 0
 

@@ -78,6 +78,28 @@ fixed-seed fuzz of the record.
   a failed phase gets Reset Recovery (Stop/Reset Endpoint, Set TR Dequeue, CLEAR_FEATURE(HALT), BOT reset) and up
   to three tries; the counter line prints every 10 s while the stick is read.
 
+### Remote installation (since 14.12.2026)
+
+Installing a machine without anyone at its screen (no camera, no keyboard bridge): the medium carries a spec file
+`ultar-fern.conf` on its `ULTAR-INSTALL` partition (`tools/release/fern-stick.sh put <stick> <spec>`, from any Linux
+host). `installer.toml` starts `ultar-installer-ui … --auto ultar-fern.conf`: it looks for the file at `/boot/efi/`,
+`/` and `/media/*/` (where the kernel mounts the medium's FAT partitions) and, when it is there, installs from it
+with the headless path (`headless::install`, the same wizard and writing engine; data unencrypted as with
+`ultar-install-headless`) and restarts over the bus (`init.power`). Without the file the graphical installer opens as
+before; a spec that is refused or a failed installation (nothing is written before the wizard confirmed) is logged
+and the graphical installer opens.
+
+Guard against the wrong disk: the remote installation needs `require = <partition name>` – the target must hold a
+partition of that name now; `disk = *` with `erase = *` picks the one offered disk that holds it (none or several:
+nothing is installed). For a machine with an old Ultar disk beside another system: `require = ultar-data`. The disk
+names of the medium need not be known (Linux and the Ultar kernel number NVMe disks differently).
+
+The spec holds the account password in clear text: take it off the stick afterwards (`fern-stick.sh remove`); the
+installed system gets only its Argon2id hash. `ssh_key` in the spec gives the developer access (SSH) on the installed
+system. Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
+with the old `ultar-data` is installed, a second foreign disk stays byte for byte unchanged, the installed disk starts
+alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`.
+
 ### Installation without a screen (test tool)
 
 `ultar-install-headless --source PATH (--disk PATH=NAME | --disks-dir DIR) --spec FILE` (bin of
@@ -255,6 +277,7 @@ All in QEMU, none on a device:
 * `tools/kern-test/installer-disk.sh` + `kernel/ultar-kern/user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in
   `ci.sh`) – the nodes of installer mode and who may open them.
 * `tools/kern-test/ab-test.sh` – installs with `ultar-install-headless` (see `boot-ab.md`).
+* `FERN=1 tools/kern-test/installer-e2e.sh` (INSTALLER-FERN in `ci.sh`) – the remote installation.
 * Parked medium (14.12.2026, G2, branch `fix/installer-usb`): `installer-e2e.sh` INSTALLER: ALLES OK with the parked
   `ULTAR-EFI` (the target starts from the unparked copy); OVMF starts an open ESP with the kernel and does not offer
   the parked one; `cargo test -p ultar-slots -p ultar-installer-ui` and clippy green. Device G1 (14.12.2026): the

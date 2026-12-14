@@ -575,6 +575,18 @@ else
     echo "FAIL  INSTALLER"; tail -30 "$ILOG"; exit 1
   fi
 fi
+# Remote installation: the same medium with a spec ultar-fern.conf, no key pressed – the installer installs onto the
+# disk with the old ultar-data, leaves the foreign disk alone and restarts (installer-e2e.sh FERN=1). INSTALLER_FERN=0 skips it.
+if [ "${INSTALLER_E2E:-1}" = 0 ] || [ "${INSTALLER_FERN:-1}" = 0 ]; then
+  echo "skip  INSTALLER-FERN"
+else
+  FLOG=$(mktemp)
+  if FERN=1 SMP="${SMP:-2}" bash tools/kern-test/installer-e2e.sh > "$FLOG" 2>&1 && grep -q "^INSTALLER: ALLES OK" "$FLOG"; then
+    echo "ok    INSTALLER-FERN: ALLES OK ($(grep -o 'installed remotely[^)]*' "$FLOG"))"
+  else
+    echo "FAIL  INSTALLER-FERN"; tail -30 "$FLOG"; exit 1
+  fi
+fi
 # Bluetooth: USB controller node, ultar-btd on it as its own user, virtual input devices.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/bt-e2e.sh
 # A/B start chain (installer, loader, slot table, raw partitions, the real updater, fallback, power loss):
