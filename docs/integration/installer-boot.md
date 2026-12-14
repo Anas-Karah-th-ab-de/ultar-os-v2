@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-14 · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -49,6 +49,34 @@ report, and `installer-e2e` – which reads whole lines only – waited in vain:
 checks every value (user name rules of authd, Argon2id PHC only, display name bounds), writes the account file
 atomically unless one exists, then wipes the record; `--list` prints the accounts. Unit tests incl. a
 fixed-seed fuzz of the record.
+
+### Installation medium: one boot entry, no key, nothing written to the stick (since 14.12.2026)
+
+* **One entry in the firmware's boot menu.** The medium carries two FAT partitions: `ULTAR-INSTALL` (the
+  installer kernel as `\EFI\BOOT\BOOTX64.EFI`) and `ULTAR-EFI`, the start partition the installer copies to the
+  target. Both carried a boot file, so firmware menus offered "Partition 1" and "Partition 2" (Beelink F7), and
+  Partition 2 started the A/B loader on a medium without an installed system. `ULTAR-EFI` is now **parked** on the
+  medium: the first byte of its FAT boot sector (the x86 jump `0xEB`/`0xE9`) is inverted
+  (`tools/release/esp-park.py hide|show|state`, `ultar_slots::park`). The builders park it after `gptimg.py`
+  (`make-vmware.sh`, `sign-chain-staging.sh`, `installer-e2e.sh`, `ab-test.sh`, `test-authenticode.sh`); the
+  signing scripts open it around their mtools steps and park it again (`authenticode.sh` `sb_esp_open/close`,
+  `sign-verity.sh`), `sign-chain-staging.sh` refuses a released medium that is not parked; the installer's writing
+  engine unparks the copy on the target (`engine/write.rs` `unpark_esp`, test
+  `the_parked_start_partition_of_the_medium_is_opened_on_the_target`). The kernel's own FAT reader and mtools read
+  a parked FAT (they check only `55 AA`); EDK2's FAT driver does not mount it (OVMF, G2 14.12.2026: open medium
+  starts, parked one is not offered).
+* **The installation starts without a key.** On a medium beside an installed disk, `efi::kettenstart` waited
+  3 s for "i" and otherwise started the installed system – on the Beelink the installer hardly ever came up.
+  Now the installation starts; **S** within 3 s starts the installed disk.
+* **`/data` of the medium lives in memory** (`fs::nur_ram`, `efi::VOM_INSTALLER`): the medium's `ultar-data`
+  is not mounted; writes to the stick's ext4 had failed with ENOSPC/EIO on G1, and the medium stays unchanged
+  (its signature too).
+* **USB sticks are read in 32-KiB windows** (`gen_xhci` `UsbDisk::read_fenster`, 2 MiB cache, written windows
+  dropped): the file systems read in 4-KiB pieces, one Bulk-Only command (~3.6 ms on G1) each – 0.5 MB/s, the
+  installer session needed minutes and logd ran into its ready timeout (G1 14.12.2026, counter line
+  `[usb-disk] in 10000 ms: 1216 commands, 4659 KiB, 4424 ms in them`). Bulk-Only transfers match their own TRBs,
+  a failed phase gets Reset Recovery (Stop/Reset Endpoint, Set TR Dequeue, CLEAR_FEATURE(HALT), BOT reset) and up
+  to three tries; the counter line prints every 10 s while the stick is read.
 
 ### Installation without a screen (test tool)
 
@@ -227,6 +255,10 @@ All in QEMU, none on a device:
 * `tools/kern-test/installer-disk.sh` + `kernel/ultar-kern/user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in
   `ci.sh`) – the nodes of installer mode and who may open them.
 * `tools/kern-test/ab-test.sh` – installs with `ultar-install-headless` (see `boot-ab.md`).
+* Parked medium (14.12.2026, G2, branch `fix/installer-usb`): `installer-e2e.sh` INSTALLER: ALLES OK with the parked
+  `ULTAR-EFI` (the target starts from the unparked copy); OVMF starts an open ESP with the kernel and does not offer
+  the parked one; `cargo test -p ultar-slots -p ultar-installer-ui` and clippy green. Device G1 (14.12.2026): the
+  0.9.5 installer with this kernel (Partition 1 only) came up without a key in ~75 s.
 * `tools/kern-test/luks-interop.sh`, `crypt-data.sh`, `ext4-grow.sh`; unit tests of `ultar-luks`,
   `ultar-ext4grow`, `ultar-init`, `ultar-installer-ui` (`tests/grow.rs`, `installs_encrypted_data_as_luks2`),
   `platform/ultar-unlock/tests/screen.rs`.
@@ -250,3 +282,5 @@ kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not ru
   vmware-like gate fail on some checkouts.
 * 2026-12-05: the kernel's own installer removed (3.7 S4); a medium without a `session=` line only gets a
   message and the console.
+* 2026-12-14: installation medium simplified (one boot entry, installation without "i", `/data` in memory, USB read
+  windows) after the owner could not start the installer on G1.

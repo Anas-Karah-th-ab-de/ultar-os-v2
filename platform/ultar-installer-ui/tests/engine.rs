@@ -92,8 +92,14 @@ fn the_parked_start_partition_of_the_medium_is_opened_on_the_target() {
     };
     let n = ((l - f + 1) * 512) as usize;
     let (mut a, mut b) = (vec![0u8; n], vec![0u8; n]);
-    FileDevice::open_read(&src).unwrap().read_at(f * 512, &mut a).unwrap();
-    FileDevice::open_read(&tgt).unwrap().read_at(esp.first * 512, &mut b).unwrap();
+    FileDevice::open_read(&src)
+        .unwrap()
+        .read_at(f * 512, &mut a)
+        .unwrap();
+    FileDevice::open_read(&tgt)
+        .unwrap()
+        .read_at(esp.first * 512, &mut b)
+        .unwrap();
     assert_eq!((a[0], b[0]), (0x14, 0xEB));
     assert!(a[1..] == b[1..], "rest of ULTAR-EFI copied");
     std::fs::remove_dir_all(dir).unwrap();

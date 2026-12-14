@@ -13,6 +13,14 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0k Zweig `fix/installer-usb`, 14.12.2026 – Installationsmedium einfacher (G1)
+
+| Was | Ergebnis |
+|---|---|
+| Installation ohne Taste | `efi::kettenstart`: neben einer installierten Platte startet die Installation; **S** in 3 s startet die Platte (vorher nur mit rechtzeitigem „i“). G1: 0.9.5-Installer mit diesem Kern (nur Partition 1 ersetzt) zeigte die Sprachwahl ~75 s nach dem Neustart, ohne Taste |
+| Ein Starteintrag | `ULTAR-EFI` des Mediums geparkt (erstes Byte des FAT-Startsektors invertiert, `tools/release/esp-park.py`), Installer legt die Kopie auf dem Ziel frei. G2: OVMF startet die offene ESP, die geparkte nicht; `installer-e2e.sh` ALLES OK mit geparktem Medium; Host-Tests `ultar-slots`, `ultar-installer-ui` und clippy grün. Am Beelink-Startmenü (F7) noch nicht gesehen: das neue Medium ist nicht gebaut |
+| `/data` im Speicher | G1: keine ENOSPC/EIO mehr, Protokoll `[fs] installation medium: /data in memory` |
+| USB-Lesen | G1 vorher: `[usb-disk] in 10000 ms: 1216 commands, 4659 KiB, 4424 ms in them` (4-KiB-Befehle, ~3,6 ms je Befehl, 0,5 MB/s, logd lief in die Bereitschaftsfrist); jetzt 32-KiB-Fenster mit 2-MiB-Zwischenspeicher. Messung mit Fenstern am Gerät offen |
 ### 1.0j Zweig `fix/sa6-offene-befunde` (SA-6), 14.12.2026 – Nachprüfung SA-3b: N-10, V-15, V-10, N-07
 
 Belegstufe **QEMU/TCG** (Container ohne KVM, QEMU 8.2.2, swtpm 0.7.3), nichts am Gerät. Register:
