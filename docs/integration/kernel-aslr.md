@@ -1,6 +1,6 @@
 # Ultar kernel – address-space layout randomisation (ASLR, KASLR)
 
-Status: 2026-12-13 · checked against branch `claude/project-thread-5tco68` (SA-2, on top of `main` f52c1e7f) · Evidence: QEMU/TCG 13.12.2026 (`aslrtest` 8 starts, kernel at 6 different places in 6 starts with 1 GiB and 6 GiB, `ci.sh` gate list, `panik-test`, `iommu-fehler`, `sysfuzz`, `wine-kern`, `launcher-e2e`, `startbild-signatur`); device: not run
+Status: 2026-12-14 · kernel places in 4-KiB steps: branch `fix/sa5-rest` (SA-5) on `main` e1b170de0, KVM/QEMU result in `STAND.md` 1.0i · before: 2026-12-13, branch `claude/project-thread-5tco68` (SA-2, on top of `main` f52c1e7f) · Evidence: QEMU/TCG 13.12.2026 (`aslrtest` 8 starts, kernel at 6 different places in 6 starts with 1 GiB and 6 GiB, `ci.sh` gate list, `panik-test`, `iommu-fehler`, `sysfuzz`, `wine-kern`, `launcher-e2e`, `startbild-signatur`); device: not run
 
 ## Purpose
 
@@ -39,10 +39,11 @@ addresses, as on Linux; their mmap area and stack are still random. A `fork` chi
 ### Kernel
 
 `efi_main` first copies the whole image (`SizeOfImage` from the PE header) to pages allocated at a random
-2-MiB-aligned address below 4 GiB (`AllocatePages` with `AllocateAddress`, type loader code: the kernel never hands
+page-aligned (4 KiB) address below 4 GiB (`AllocatePages` with `AllocateAddress`, type loader code: the kernel never hands
 those pages out, `efi::usable`), applies the image's own base relocations (`.reloc`, only `DIR64`; any other type
-leaves the kernel in place), and continues in the copy. Places: first 1.25–1.94 GiB and 2–4 GiB (1376 slots, about
-10.4 bits); only when none of them is free the big window under 2 GiB (256 MiB–1.25 GiB, 512 slots) – that window
+leaves the kernel in place), and continues in the copy. Places: first 1.25–1.94 GiB and 2–4 GiB in 4-KiB steps (about
+700 000 places, 19.4 bits; until 14.12.2026 2-MiB steps, 1376 slots, 10.4 bits – SA-3 N-04); only when none of them
+is free the big window under 2 GiB (256 MiB–1.25 GiB, about 260 000 places) – that window
 opens only with 4 GiB of memory, so a machine that needs the fallback loses nothing. The window for programs bound
 to fixed addresses (4–256 MiB) and Wine's window are never taken. Random source: RDRAND (the DRBG does not run yet).
 After the kernel's page tables are up the old image is overwritten with zeros: no code and no data stays at the

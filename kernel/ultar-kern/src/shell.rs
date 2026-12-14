@@ -109,19 +109,21 @@ pub fn entwickler_starten() {
         .filter(|_| crate::fs::developer_dir_sealed())
         .and_then(|d| core::str::from_utf8(&d).ok().and_then(|s| s.trim().parse().ok()))
         .unwrap_or(2222);
-    // open only for sockets of the listener's user (root, as started here): a program of another user
-    // cannot take the port, and with the listener gone the port stays closed
-    let _ = crate::firewall::befehl(&alloc::format!("offen {port} nutzer 0"));
-    let envp: alloc::vec::Vec<String> = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "USER=root", "TERM=linux", "LANG=C.UTF-8", "ULTAR_KERN=1"]
+    // the listener is not root (SECURITY-AUDIT V-15, SA-5): it runs as the owner of the developer folder
+    // (850), with Rights::DEVELOPER inside the id window below; open only for sockets of that user: a program
+    // of another user cannot take the port, and with the listener gone the port stays closed
+    const LAUSCHER: u32 = crate::fs::DEVELOPER_OWNER;
+    let _ = crate::firewall::befehl(&alloc::format!("offen {port} nutzer {LAUSCHER}"));
+    let envp: alloc::vec::Vec<String> = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/data/ultar/entwickler", "USER=sshd", "TERM=linux", "LANG=C.UTF-8", "ULTAR_KERN=1"]
         .iter()
         .map(|s| String::from(*s))
         .collect();
     // the id window (cred.rs IdWindow, SECURITY-AUDIT V-15): set_id, kill_any and the owner changes of file_admin
-    // reach only the owner of the developer folder (850, ultar-sshd orte.rs hands it root's old entries) and the
-    // session user (851), besides the listener's own root ids – never another service, a person or an app
+    // reach only the owner of the developer folder (850, the listener itself) and the session user (851) – never
+    // root, another service, a person or an app
     const FENSTER: (u32, u32) = (850, 851);
-    match crate::proc::spawn_hintergrund(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER)) {
-        Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1),
+    match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
+        Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {LAUSCHER}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1),
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }
 }

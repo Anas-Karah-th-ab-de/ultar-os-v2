@@ -35,9 +35,11 @@ pub const HEIM: &str = "/data/ultar/entwickler-heim";
 /// A file in the home: a session asks the server to switch the access off.
 pub const AUS_ANFRAGE: &str = "zugang-aus";
 
-/// The user sessions get: [`UID`] when the server is root, otherwise its own.
+/// The user sessions get: [`UID`] when the server is root or the folder's owner
+/// ([`crate::orte::BESITZER`], how the kernel starts it since SA-5, SECURITY-AUDIT V-15), otherwise
+/// its own (tests, development).
 fn als() -> Option<u32> {
-    (effective_uid() == 0).then_some(UID)
+    matches!(effective_uid(), 0 | crate::orte::BESITZER).then_some(UID)
 }
 
 /// The owner the home must have.

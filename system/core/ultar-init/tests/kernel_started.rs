@@ -12,7 +12,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The kernel's calls that start a program (`kernel/ultar-kern/src/proc.rs`).
-const START_CALLS: [&str; 4] = ["spawn", "spawn_hintergrund", "spawn_init", "spawn_treiber"];
+const START_CALLS: [&str; 5] = [
+    "spawn",
+    "spawn_hintergrund",
+    "spawn_hintergrund_als",
+    "spawn_init",
+    "spawn_treiber",
+];
 
 /// One place in the kernel that starts programs.
 struct Started {
@@ -49,11 +55,11 @@ const KERNEL_STARTED: [Started; 6] = [
     },
     Started {
         file: "shell.rs",
-        call: "spawn_hintergrund",
+        call: "spawn_hintergrund_als",
         times: 1,
         program: "ultar-sshd, the developer access (port 2222, keys only)",
-        when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image, or /data/ultar/entwickler/an in the sealed folder (a real folder of user 850, 0700: fs::developer_dir_sealed), and no .../aus; the port opens for the listener's user only (offen PORT nutzer 0); the program listens only once a key is allowed",
-        why: "root with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03): it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
+        when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image, or /data/ultar/entwickler/an in the sealed folder (a real folder of user 850, 0700: fs::developer_dir_sealed), and no .../aus; the port opens for the listener's user only (offen PORT nutzer 850); the program listens only once a key is allowed",
+        why: "user 850 (not root since SA-5, SECURITY-AUDIT V-15) with Rights::DEVELOPER only (kill_any, set_id, file_admin; SECURITY-AUDIT S-03) inside the id window 850-851: it reads the folder of 850 and serves the remote-control commands, and starts every session as user 851 in no other group and without any right (ultar-sshd sitzung.rs), so a session loads no driver, writes no raw partition or key list, changes no firewall and restarts nothing; a shipped system has no switch and starts nothing",
     },
     Started {
         file: "shell.rs",
@@ -177,12 +183,13 @@ fn the_developer_access_starts_only_behind_its_switch() {
     let body = &body[..end];
     let switch = body.find("let an = crate::fs::developer();");
     let gate = body.find("if !an {\n        return;\n    }");
-    let spawn = body.find("proc::spawn_hintergrund(");
+    let spawn = body.find("proc::spawn_hintergrund_als(");
     let port = body.find("firewall::befehl(");
     // the listener's rights, bounded to the ids 850-851 (SA-2, V-15), and the port only for its user (S-03)
-    assert!(body.contains("crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER))"));
+    assert!(body.contains("crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER)"));
+    assert!(body.contains("const LAUSCHER: u32 = crate::fs::DEVELOPER_OWNER;"));
     assert!(body.contains("const FENSTER: (u32, u32) = (850, 851);"));
-    assert!(body.contains("\"offen {port} nutzer 0\""));
+    assert!(body.contains("\"offen {port} nutzer {LAUSCHER}\""));
     assert!(body.contains(".filter(|_| crate::fs::developer_dir_sealed())"));
     assert!(
         switch.is_some() && gate.is_some(),

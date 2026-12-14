@@ -9,9 +9,9 @@
 #   g) three connections one after another and two at the same time work;
 #   l) nothing a command started outlives its channel (cut connection, background job of an ended command, with
 #      another connection open), and what left group and parent ends with the last connection;
-#   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is root with Rights::DEVELOPER only (308:
+#   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is user 850 (not root, V-15/SA-5) with Rights::DEVELOPER only (308:
 #      kill_any, set_id, file_admin), a session is user 851 without any kernel right, the port is open only for
-#      the listener's user (offen tcp 2222 nutzer 0) – listed in system/core/ultar-init/tests/kernel_started.rs; its
+#      the listener's user (offen tcp 2222 nutzer 850) – listed in system/core/ultar-init/tests/kernel_started.rs; its
 #      id window is 850-851 (set_id, kill_any, chown reach no other user, SECURITY-AUDIT V-15);
 #   k) a session cannot reach the key list: the folder of 850 is closed to it, the image's list is not writable,
 #      `ultar-sshd schluessel` and an sftp put into the folder fail, a foreign key stays rejected;
@@ -175,7 +175,7 @@ else
   fi
 fi
 
-# i) who the access is. The kernel starts the listener as root with Rights::DEVELOPER only (308), in the system
+# i) who the access is. The kernel starts the listener as user 850 (not root, V-15) with Rights::DEVELOPER only (308), in the system
 #    group; every session is user 851 without groups and without any kernel right. This is the documented
 #    state (kernel_started.rs): a change here must change the list.
 "${SSH[@]}" 'cat /proc/self/status; id -u; id -G; cat /proc/ultar/rechte; cat /proc/ultar/firewall' > "$WORK/wer.out" 2>/dev/null || true
@@ -185,8 +185,8 @@ if grep -qP '^Uid:\t851\t851\t851\t851$' "$WORK/wer.out" && grep -qP '^UltarRigh
 else
   bad "identity of a session ($(grep -aE 'Uid|Gid|UltarRights|^[0-9 ]+$' "$WORK/wer.out" | head -4 | tr '\n\t' '  '))"
 fi
-if grep -qE '^ *[0-9]+ +0 +0 +308 +1 +- +ultar-sshd$' "$WORK/wer.out"; then
-  ok "the listener is root with kill_any, set_id, file_admin only (308) in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
+if grep -qE '^ *[0-9]+ +850 +850 +308 +1 +- +ultar-sshd$' "$WORK/wer.out"; then
+  ok "the listener is user 850 (not root) with kill_any, set_id, file_admin only (308) in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
 else
   bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
 fi
@@ -196,8 +196,8 @@ if grep -aq 'Kennungsfenster 850-851' "$LOG"; then
 else
   bad "id window of the listener ($(grep -ao '\[entwickler\].*' "$LOG" | head -1))"
 fi
-if grep -qx 'offen tcp 2222 nutzer 0' "$WORK/wer.out"; then
-  ok "the port is open for the listener's user only (offen tcp 2222 nutzer 0)"
+if grep -qx 'offen tcp 2222 nutzer 850' "$WORK/wer.out"; then
+  ok "the port is open for the listener's user only (offen tcp 2222 nutzer 850)"
 else
   bad "firewall rule of the access ($(grep -a '2222' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
 fi

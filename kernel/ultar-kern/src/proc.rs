@@ -890,8 +890,18 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 ///
 /// `ids`: the id window of the rights over other users (`cred::IdWindow`); `None`: all ids.
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>) -> Result<u64, String> {
+    spawn_hintergrund_als(path, argv, envp, rights, ids, 0)
+}
+
+/// [`spawn_hintergrund`] as user and group `uid` (no supplementary groups) instead of root: the
+/// developer access's listener runs as the owner of its folder (850, SECURITY-AUDIT V-15, SA-5).
+pub fn spawn_hintergrund_als(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>, uid: u32) -> Result<u64, String> {
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
     let mut p = made?;
+    if uid != 0 {
+        p.g.iso.cred.uid = [uid; 3];
+        p.g.iso.cred.gid = [uid; 3];
+    }
     if let Some((lo, hi)) = ids {
         p.g.iso.ids = Some(crate::cred::IdWindow::new(lo, hi, p.g.iso.cred));
     }

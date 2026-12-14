@@ -2,8 +2,8 @@
 //!
 //! The firmware loads the kernel image where its allocator puts it – on one machine always the same
 //! address. An attacker who knows a kernel bug would know every function and every static. So the first
-//! step of `efi_main` copies the whole image (`SizeOfImage`) to pages taken at a random 2-MiB-aligned
-//! address below 4 GiB (`AllocatePages`, `AllocateAddress`, loader code: the kernel never hands those
+//! step of `efi_main` copies the whole image (`SizeOfImage`) to pages taken at a random page-aligned
+//! (4 KiB) address below 4 GiB (`AllocatePages`, `AllocateAddress`, loader code: the kernel never hands those
 //! pages out, `efi::usable`), applies the image's own base relocations (`.reloc`, only
 //! `DIR64`) for the distance and continues in the copy. The old copy is wiped once the firmware is gone
 //! ([`alte_kopie_loeschen`]): nothing of it, not even data, stays at the predictable address.
@@ -11,8 +11,10 @@
 //! The low windows of the user half (paging.rs: programs bound to fixed addresses 4–256 MiB, Wine's
 //! 0x7c00_0000–0x8000_0000) are never taken, and the big window under 2 GiB (Android runtime,
 //! 256 MiB–1.25 GiB) only when nothing else is free – there the window is closed anyway (it opens only
-//! with 4 GiB of memory). Entropy: one of 1376 slots (1.25–1.94 GiB and 2–4 GiB, about 10.4 bits;
-//! Linux x86-64: 9 bits), on small machines one of 512 (9 bits).
+//! with 4 GiB of memory). Entropy: one of about 700 000 places (1.25–1.94 GiB and 2–4 GiB in 4-KiB steps, about 19.4 bits;
+//! Linux x86-64: 9 bits; until 14.12.2026 2-MiB steps, 10.4 bits, SA-3 N-04), on small machines about
+//! 260 000 (18 bits). Nothing in the kernel needs a coarser alignment: no static is aligned above
+//! 4 KiB, and W^X (`paging/wx.rs`) splits every 2-MiB block the image touches into 4-KiB pages.
 //!
 //! Anything that does not fit (no random source, no free slot after 64 tries, a relocation type other
 //! than `DIR64`, no relocation table) leaves the kernel where it is and says so in
@@ -30,7 +32,8 @@ static ALT: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 /// source, 4 no free place, 5 image not movable.
 static ZUSTAND: AtomicU8 = AtomicU8::new(0);
 
-const ALIGN: u64 = 2 << 20;
+/// Step of the places: one page (SA-3 N-04; 2 MiB before, 10.4 bits).
+const ALIGN: u64 = 4096;
 /// Where the copy may go first: above the big window, around Wine's window, below 4 GiB.
 const FIRST: [(u64, u64); 2] = [(crate::paging::BIG_END, crate::paging::WIN_LOW), (crate::paging::WIN_END, 1 << 32)];
 /// Only when nothing of [`FIRST`] is free (a machine under 4 GiB, where the big window stays closed).
@@ -91,7 +94,7 @@ fn kopf(base: *const u8) -> Option<(u64, u32, u32)> {
     (size > 0 && len >= 8 && (rva as u64).checked_add(len as u64)? <= size).then_some((size, rva, len))
 }
 
-/// The `r`-th of the 2-MiB slots in `bereiche` (wrapping) where an image of `size` bytes fits whole.
+/// The `r`-th of the page-aligned slots in `bereiche` (wrapping) where an image of `size` bytes fits whole.
 fn platz(bereiche: &[(u64, u64)], size: u64, r: u64) -> Option<u64> {
     let slots = |&(lo, hi): &(u64, u64)| (hi.saturating_sub(lo).saturating_sub(size) / ALIGN) + u64::from(hi >= lo + size);
     let total: u64 = bereiche.iter().map(slots).sum();
@@ -143,7 +146,7 @@ unsafe fn relozieren(alt: *const u8, neu: *mut u8, size: u64, rva: u32, len: u32
     true
 }
 
-/// Reserves `pages` pages at a random 2-MiB place (first in `FIRST`, then `THEN`) other than `alt`.
+/// Reserves `pages` pages at a random page-aligned place (first in `FIRST`, then `THEN`) other than `alt`.
 /// `Err` carries the state for [`text`].
 ///
 /// # Safety
@@ -253,7 +256,7 @@ pub fn alte_kopie_loeschen() {
 /// The line for `/proc/ultar/sicherheit`.
 pub fn text() -> &'static str {
     match ZUSTAND.load(Relaxed) {
-        1 => "kaslr an (Kernabbild an zufaelliger Stelle unter 4 GiB, 2-MiB-Raster)",
+        1 => "kaslr an (Kernabbild an zufaelliger Stelle unter 4 GiB, 4-KiB-Raster)",
         2 => "kaslr AUS (Schalter \\ultar\\kaslr)",
         3 => "kaslr AUS (keine Zufallsquelle beim Start)",
         4 => "kaslr AUS (kein freier Platz gefunden)",
