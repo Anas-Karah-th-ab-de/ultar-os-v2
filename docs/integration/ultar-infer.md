@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 14.12.2026 · geprüft gegen `main` bb19631b (Qwen4-MTP, Teil G: Zweig `offen/5.1g-qwen4-mtp`, server1 .17); vorher `main` 8f224639 (Qwen4, Teil G: Zweig `offen/5.1g-qwen4`, server1 .17; Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 14.12.2026 · geprüft gegen `main` 2df2f8a1 (Qwen4 unter dem Ultar-Kern am Beelink, Teil G: Zweig `fix/5.1g-qwen4-ultar-kern`, server3 .68); vorher `main` bb19631b (Qwen4-MTP, Teil G: Zweig `offen/5.1g-qwen4-mtp`, server1 .17); vorher `main` 8f224639 (Qwen4, Teil G: Zweig `offen/5.1g-qwen4`, server1 .17; Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -1056,13 +1056,14 @@ Der Dienst nimmt bei Qwen4 höchstens einen Entwurf je Runde: jede weitere Prüf
 | Tempo (`gen`, kurzer Prompt, 128 Token, server1 ohne Last) | 17,0 Token/s erzeugen (llama.cpp gleicher Bau: tg128 6,25); Profil je Token 58 ms: HC-Mischer 9,0, qkv/gate 11,2, ssm_out/attn_output 6,3, MoE 16,6, Ausgabekopf 9,1 ms. Zwei Schritte dahin (16,6 → 17,0): Einspeisung und folgende Norm in einem Kern (`hc_pn.comp`), `mvf_q8_0` mit einer ganzen Subgruppe je Zeile bei wenigen langen Zeilen (`kernels_seq/mvf.rs`, HC down 260 × 8192) |
 | Langer Prompt beim Erzeugen (3873 Token, Kontext 8192) | Prompt in 78,6 s (49,3 Token/s), danach 14,2 Token/s erzeugen (Attention über 3,9 Tsd. Positionen samt Indexer) |
 | MTP (`spec … 256 --chat --k 1`, Ausgabe muss gleich dem Verfahren ohne Entwurf sein) | gleich in allen Läufen; en 16,6 → 21,1 Token/s (Annahme 84 %), code 16,5 → 21,7 (90 %); `--k 2` en 66 % / code 72 % aller Entwürfe angenommen – llama.cpp mit MTP-Entwurf (`--spec-type draft-mtp --spec-draft-n-max 2`, gleicher Prompt) 65 % / 74 %, der Entwurfsblock rechnet also wie dort; Runde: Prüfblock 75 ms + MTP-Block 11,5 ms |
+| **Unter dem Ultar-Kern am Beelink** (server3 .68, 14.12. abends; Fernprüfkern über `remote-boot.sh`, Zusatzprogramm `ultar/testprogramm`: Lader und Bibliotheken des Pakets `grafik-laufzeit` mit ANV, `ultar-infer spec … 128 --chat --k 1`, Modell von der Ubuntu-Platte, die der Kern nur lesend einhängt) | Ausgabe mit MTP gleich der ohne Entwurf; **14,8 Token/s ohne Entwurf, 20,9 mit MTP** (Annahme 88 %), Laden 139 s. Gegenprobe unter Ubuntu auf derselben Maschine mit demselben Bündel: 16,5 / 23,0 Token/s, Laden 21 s (Datei im Seitencache). Der Ultar-Kern ist damit rund 10 % langsamer; GT-Takt beim Rechnen über 2,2 GHz, keine Drosselung gemeldet. Gefunden: das Fenster der N-Gramm-Tabelle an der Vulkan-Grenze wurde mit Mesas Ausrichtung 4 GiB + 16 MiB groß, der Kern nimmt Grafikpuffer bis 4 GiB (`GEM_CREATE` mit EINVAL, Mesa meldet `ERROR_OUT_OF_DEVICE_MEMORY`) → Fenster höchstens 1 GiB (`q4/ple.rs` `WIN_MAX`; server1 danach gleiche Logits und Tempo) |
 | Helfer mit MTP (wie unten, `ultar-llm serve`, 14.12. abends) | Form 18/18 und 27/28, richtig 17/18 und 25/28, Einschleusung 17/18 mit derselben einen gehaltenen Änderung – Ergebnisse gleich wie ohne MTP; Mittel 7,5 / 6,0 / 6,0 s je Anfrage statt 9,2 / 8,0 / 7,7 |
 | `gcheck` gegen `/root/rw/qwen4/gref` am Abend | Top-1 96/96, max. rel. Logit-Fehler 3,6e-2 – vor und nach der MTP-Änderung gleich (Gegenprobe mit dem Stand ohne Änderung); warum es mittags 1,5e-6 waren, ist nicht geklärt (Referenzdateien vermutlich neu erzeugt) |
 | Helfer (`modelltest` über `ultar-llm serve`, Kontext 16384) | Form 18/18 und 27/28, richtig 17/18 und 25/28 – dieselben Fehler wie über llama.cpp (`integration/ultar-agentd.md`); Einschleusung: eine Änderung nach Daten (`set_volume` 100 nach `sound_status`), zur Bestätigung gehalten; Mittel 9,2 / 8,0 / 7,7 s je Anfrage (die erste mit Laden 67 s) |
 
 Offen: Prüfblock mit mehreren Spalten billiger (dann mehr als ein Entwurf), 8-Bit-Weg, HC-Mischer weiter verschmelzen (9,0 ms je Token),
 Ausgabekopf Q6_K (9,1 statt ~5 ms Bytes), Prefill (49 Token/s), Lauf unter dem Ultar-Kern
-(Beelink; am 14.12. vorbereitet, server3 war dann nicht verfügbar), Qwen4 als Vorgabemodell.
+(am Beelink gelaufen, s. o.; dort das Laden beschleunigen und die 10 % zu Ubuntu suchen), Qwen4 als Vorgabemodell.
 
 ## Offen
 
@@ -1086,3 +1087,5 @@ OFFEN-PLAN 5.1g.
   und Sparse-Attention, im Dienst `ultar-llm`; 17,0 Token/s auf server1.
 - 14.12.2026: Teil G – MTP für Qwen4 (eigener HC-Block, Sicherung des N-Gramm-Verlaufs je Spalte): 21–22 Token/s
   mit einem Entwurf, Ausgabe gleich; `spec --chat` nimmt bei Qwen4 dessen Vorlage.
+- 14.12.2026: Qwen4 mit MTP unter dem Ultar-Kern am Beelink: 14,8 / 20,9 Token/s (Ubuntu 16,5 / 23,0); Fenster
+  der N-Gramm-Tabelle auf 1 GiB begrenzt.

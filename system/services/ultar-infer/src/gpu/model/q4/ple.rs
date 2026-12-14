@@ -8,6 +8,9 @@ use crate::model::{PleLayer, Qwen4Desc};
 use crate::vk::kernels::RowsPar;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
+/// Groesstes Fenster der N-Gramm-Tabelle (Bytes)
+const WIN_MAX: u64 = 1 << 30;
+
 /// Gewichte der N-Gramm-Einbettung einer Schicht
 pub(crate) struct PleW {
     key: WRef,
@@ -122,9 +125,10 @@ impl PleGpu {
         }
         let (rows, rowb) = (t.n_out(), t.row_bytes());
         let info = ctx.info();
-        let rpw = (info.max_buffer.min(info.max_alloc) as usize / rowb)
-            .min(rows)
-            .min(u32::MAX as usize);
+        // Fenster hoechstens 1 GiB: Mesa legt um den Puffer noch Ausrichtung an, und der Ultar-Kern nimmt
+        // Grafikpuffer nur bis 4 GiB (Beelink 14.12.: Fenster an der Vulkan-Grenze → 4 GiB + 16 MiB abgelehnt)
+        let cap = info.max_buffer.min(info.max_alloc).min(WIN_MAX);
+        let rpw = (cap as usize / rowb).min(rows).min(u32::MAX as usize);
         let (mut tab, mut addrs) = (Vec::new(), Vec::<u64>::new());
         let mut r0 = 0;
         while r0 < rows {
