@@ -251,7 +251,7 @@ Alle Apps sind signiert (Ed25519); das Gerät lehnt Unsigniertes ab. Ablauf:
 1. Einmalig Herausgeber-Schlüssel erzeugen: `upkg-keygen` → privaten Teil geheim auf dem Signier-
    rechner halten, öffentlichen Teil ins Gerät-Image (`/etc/ultar/trusted-keys/kmcodecraft.ed25519`).
 2. App paketieren + signieren: `upkg-sign <manifest.toml> <ordner> <app.uap> <privkey-datei>`.
-3. Mit `ultraos-admin publish-app` veröffentlichen (§9). Format-Details: devices/a30/docs/A30-APP-PAKET.md.
+3. Mit `ultraos-admin publish-app` veröffentlichen (§9). Format-Details: devices/a30/docs/A30-APP-PAKET.md (removed 2026-12-14, git history).
 
 ## Feste Grenzen des Prozesses (ohne Einstellung)
 

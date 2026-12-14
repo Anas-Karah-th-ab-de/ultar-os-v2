@@ -1,7 +1,7 @@
 # Prüfung: Konten, Cloud, Kommunikation, Sicherheit – Altsystem gegen DESKTOP-SPEC.md
 
 Stand 22.11.2026 · nur gelesen, nichts gebaut · Pfade relativ zu `/home/claude/ultar-os-v2`
-Kürzel: `shell/` = `platform/ultar-shell/src/` · `svc/` = `system/services/` · `core/` = `system/core/` · `a30/` = `devices/a30/docs/`
+Kürzel: `shell/` = `platform/ultar-shell/src/` · `svc/` = `system/services/` · `core/` = `system/core/` · `a30/` = `devices/a30/docs/` (entfernt 14.12.2026, Git-Verlauf)
 Bewertung: **fehlt** = im Entwurf nicht genannt · **teilweise** = nur als Stichwort, Elemente/Zustände fehlen · **vorhanden** = abgedeckt
 Hinweis: Die Adresse `ultraos.code-craft.tech` kommt im Repo nicht vor; überall steht `ultar.code-craft.tech` (37 Stellen).
 

@@ -90,7 +90,7 @@ Ordner im Repo und wie der Teil aktualisiert wird. Was nicht eindeutig zuzuordne
 
 | Bereich | heutige Crates / Dateien |
 |---|---|
-| 1 Kernel | `kernel/ultar-kern` ohne `install.rs`, `startseite.rs`, `shell.rs` (Bedienteil), `sprache.rs`; `kernel/samsung-a30` (Linux-Gerätekern) |
+| 1 Kernel | `kernel/ultar-kern` ohne `install.rs`, `startseite.rs`, `shell.rs` (Bedienteil), `sprache.rs`; (`kernel/samsung-a30`, Linux-Gerätekern: seit 14.12.2026 entfernt) |
 | 2 Treiber | `kernel/ultar-kern/src/drivers/*`, Werkstatt-Baupläne; Linux-Module/Firmware aus dem Ubuntu-Bereich; A30-Teile aus der Shell (`decon.rs` …) als HAL-Backend |
 | 3 Systemkern | `ultar-init`, `ultar-ctl`, `ultar-edition`, `ultar-pkg`, `ultar-apps` (Installer-Logik), `ultar-secure` (+stage0), `hw.rs`×2, `update.rs`, `sys.rs`-Einstellungen, `ultar-sprache`→i18n |
 | 4 Systemdienste | `ultar-net`, `-audio`, `-modem`, `-ril`, `-radio`, `-bt`, `-notify`, `-vpn`, `-cloud`, `-call`, `-verbund`, `-zellen`, `-llm`, `-face`, `-sshd`, `-admin`, `-compat`; aus der Shell: `sysd.rs`, `privacy.rs`, `gnss.rs`, `sensors.rs`, `wifi.rs`, `voice.rs`, `fp.rs` |

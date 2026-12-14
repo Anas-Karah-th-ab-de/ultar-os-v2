@@ -29,9 +29,9 @@
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
-# TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account): used by
-# tools/release/build-a30.sh for the Galaxy A30 on its Linux kernel, with BIN=<aarch64 programs> and TOOL_BIN=<host
-# programs> (upkg-keygen, upkg-sign run here).
+# TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account), with
+# BIN=<programs of another target> and TOOL_BIN=<host programs> (upkg-keygen, upkg-sign run here); it served the
+# Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and

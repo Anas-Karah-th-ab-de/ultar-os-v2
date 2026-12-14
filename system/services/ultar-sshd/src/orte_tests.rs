@@ -203,10 +203,6 @@ fn kein_auslieferungsabbild_schaltet_ein() {
             "build-release.sh",
             include_str!("../../../../tools/release/build-release.sh"),
         ),
-        (
-            "build-a30.sh",
-            include_str!("../../../../tools/release/build-a30.sh"),
-        ),
     ] {
         for z in text.lines().filter(|z| !z.trim_start().starts_with('#')) {
             assert!(
