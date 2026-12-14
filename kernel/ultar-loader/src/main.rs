@@ -202,6 +202,18 @@ fn weakening_switches(esp: Handle) -> bool {
     found.any()
 }
 
+/// Measures every driver opt-in file of the start partition that exists into PCR 9
+/// (`ultar_loader::schalter::OPT_INS`): name as the event, content as the data. Nothing is refused.
+fn measure_opt_ins(esp: Handle) {
+    for path in ultar_loader::schalter::OPT_INS {
+        if let Ok((mut pages, n)) = uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
+            let mut buf = [0u8; 48];
+            let event = ultar_loader::schalter::opt_in_event(path, &mut buf);
+            let _ = firmware::measure(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)], event);
+        }
+    }
+}
+
 /// Measures the started slot's entry of the slot table and the verity root of its record (B-09);
 /// `false`: the slot's kernel is not started.
 #[must_use]
@@ -467,6 +479,7 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
     // SA-3 N-02: switches of the start partition that weaken the kernel – measured, and the sealed key
     // stays closed while one of them is there
     let weakened = weakening_switches(esp);
+    measure_opt_ins(esp);
     // VS-1: before any image is loaded (PCR 4 = firmware + this loader only)
     let sealed = sealfw::run(&mut disk, &parts, block.bytes(), weakened);
     let mut ctx = Ctx {

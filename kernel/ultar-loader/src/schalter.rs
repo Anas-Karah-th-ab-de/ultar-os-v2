@@ -18,6 +18,31 @@ pub const FILES: [&str; 3] = [
     "\\ultar\\dma-schutz",
     "\\ultar\\treiberprozess",
 ];
+/// Files of the start partition that switch a driver of the kernel on or change how it runs (the
+/// opt-ins of the Intel and NVIDIA display drivers and of the NPU, the Intel GT start, the disk
+/// interrupt mode). They lower no protection, so the sealed key still opens – but they are as unsigned
+/// as the switches above: the loader measures each one that exists into PCR 9 (name and content), so
+/// the event log shows with which of them a start ran (SA-3 N-02, the rest).
+pub const OPT_INS: [&str; 5] = [
+    "\\ultar\\intel-display",
+    "\\ultar\\intel-npu",
+    "\\ultar\\nvidia-display",
+    "\\ultar\\intel-gt",
+    "\\ultar\\disk-irq",
+];
+
+/// The event text of an opt-in file: `ultar-optin <name>` (the name without the folder).
+pub fn opt_in_event<'a>(path: &str, out: &'a mut [u8; 48]) -> &'a str {
+    let name = path.rsplit('\\').next().unwrap_or(path);
+    let mut n = 0;
+    for part in ["ultar-optin ", name] {
+        let take = part.len().min(out.len() - n);
+        out[n..n + take].copy_from_slice(&part.as_bytes()[..take]);
+        n += take;
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("ultar-optin")
+}
+
 /// The most bytes read of one file (the kernel reads 16, 32 and 128).
 pub const MAX: usize = 128;
 
@@ -119,6 +144,41 @@ mod tests {
                 && !weakens(2, b"wort")
         );
         assert!(!weakens(3, b"aus"));
+    }
+
+    #[test]
+    fn opt_ins_are_the_kernels_files_and_name_their_event() {
+        // the paths the kernel reads (drivers/kernel/*/optin.rs, nvidia_display.rs, gt_start.rs, disk_irq.rs)
+        for (file, text) in [
+            (
+                include_str!("../../../drivers/kernel/intel-display/src/optin.rs"),
+                OPT_INS[0],
+            ),
+            (
+                include_str!("../../../drivers/kernel/intel-npu/src/optin.rs"),
+                OPT_INS[1],
+            ),
+            (
+                include_str!("../../ultar-kern/src/drivers/nvidia_display.rs"),
+                OPT_INS[2],
+            ),
+            (
+                include_str!("../../ultar-kern/src/drivers/intel_display/gt_start.rs"),
+                OPT_INS[3],
+            ),
+            (
+                include_str!("../../ultar-kern/src/drivers/disk_irq.rs"),
+                OPT_INS[4],
+            ),
+        ] {
+            let literal = text.replace('\\', "\\\\");
+            assert!(
+                file.contains(&format!("FILE_PATH: &str = \"{literal}\"")),
+                "{text}"
+            );
+        }
+        let mut buf = [0u8; 48];
+        assert_eq!(opt_in_event(OPT_INS[1], &mut buf), "ultar-optin intel-npu");
     }
 
     #[test]
