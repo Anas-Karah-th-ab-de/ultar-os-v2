@@ -164,7 +164,7 @@ fn the_kernel_has_no_other_way_to_start_a_program() {
     public.sort_unstable();
     assert_eq!(
         public,
-        ["", "_hintergrund", "_init", "_treiber"],
+        ["", "_hintergrund", "_hintergrund_als", "_init", "_treiber"],
         "pub fn spawn* in proc.rs"
     );
     // what the list says about every one of them: root with every right
