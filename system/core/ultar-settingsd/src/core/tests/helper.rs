@@ -78,7 +78,10 @@ fn the_settings_app_sets_the_ssh_switch_and_nobody_else_without_admin() {
     };
     assert_eq!(writable(&core, &app, "sharing.ssh"), Some(true));
     assert_eq!(writable(&core, &app, "sharing.remote_control"), Some(false));
-    assert_eq!(writable(&core, &Caller::user(HELPER), "sharing.ssh"), Some(false));
+    assert_eq!(
+        writable(&core, &Caller::user(HELPER), "sharing.ssh"),
+        Some(false)
+    );
     assert_eq!(core.set(&app, "sharing.ssh", Value::Bool(true)), Ok(true));
     for other in [Caller::user(HELPER), Caller::user("app.terminal")] {
         assert_eq!(

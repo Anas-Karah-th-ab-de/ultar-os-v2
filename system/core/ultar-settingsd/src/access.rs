@@ -122,8 +122,7 @@ impl Caller {
     /// Settings app for a setting whose service asks an administrator itself
     /// ([`CONFIRMED_BY_SERVICE`]).
     pub fn passes_admin(&self, def: &SettingDef) -> bool {
-        self.admin
-            || (self.identity == SETTINGS_APP && CONFIRMED_BY_SERVICE.contains(&def.key))
+        self.admin || (self.identity == SETTINGS_APP && CONFIRMED_BY_SERVICE.contains(&def.key))
     }
 
     /// Whether this caller may change the setting `def` at all, before the
