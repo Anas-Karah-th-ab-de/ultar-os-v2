@@ -15,12 +15,15 @@ identity = "system.logd"
 register = ["log"]
 
 # Settings service: offers `settings`, publishes its four topics and listens
-# to the device service's capability set.
+# to the device service's capability set. A setting only an administrator may change that the
+# Settings app asks for waits for an administrator's password in the system dialog
+# (sysdialog.authenticate with a subject naming key and value; the service checks the grant).
 [[rule]]
 identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report"]
 subscribe = ["devices.capabilities"]
+call      = ["sysdialog.authenticate"]
 
 # Device service: offers `devices` and publishes its two topics.
 [[rule]]
@@ -261,8 +264,9 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 
 # The Settings app (identity app.settings: the launcher's app map names its user id). Exactly
 # the methods and topics of its pages: settings (list, set, confirm/revert a pending change -
-# never settings.admin: keys only an administrator may change are refused by settingsd – except
-# sharing.ssh, whose service asks an administrator's password itself, access.rs CONFIRMED_BY_SERVICE),
+# never settings.admin: a key only an administrator may change waits in settingsd for an
+# administrator's password in the system dialog – sharing.ssh is confirmed by its own service,
+# access.rs CONFIRMED_BY_SERVICE),
 # displays, drivers (devices.switch/rollback are confirmed by devd as administrator actions),
 # firmware updates, the Ultar account and the users, network, Bluetooth, sound and the energy
 # state (read), update check and progress, how full the storage and the mounted drives are

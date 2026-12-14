@@ -97,7 +97,7 @@ impl Core {
             risk: risk_info(def.risk),
             scope: scope_info(def.scope),
             writable: caller.may_write(def)
-                && (def.risk != Risk::AdminOnly || caller.passes_admin(def)),
+                && (def.risk != Risk::AdminOnly || caller.admin_reachable(def)),
             pending: self.pending.contains_key(&found.key),
             template,
         }

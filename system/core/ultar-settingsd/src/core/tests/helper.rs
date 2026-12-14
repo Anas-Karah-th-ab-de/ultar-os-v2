@@ -77,7 +77,9 @@ fn the_settings_app_sets_the_ssh_switch_and_nobody_else_without_admin() {
         items.find(|i| i.key == key).map(|i| i.writable)
     };
     assert_eq!(writable(&core, &app, "sharing.ssh"), Some(true));
-    assert_eq!(writable(&core, &app, "sharing.remote_control"), Some(false));
+    // every other AdminOnly setting: shown writable to the app (the service asks an administrator
+    // first, server/confirm.rs), refused when set without that confirmation (below)
+    assert_eq!(writable(&core, &app, "sharing.remote_control"), Some(true));
     assert_eq!(
         writable(&core, &Caller::user(HELPER), "sharing.ssh"),
         Some(false)

@@ -125,6 +125,22 @@ impl Caller {
         self.admin || (self.identity == SETTINGS_APP && CONFIRMED_BY_SERVICE.contains(&def.key))
     }
 
+    /// Whether `def` is open to this caller once an administrator confirmed it: an administrator
+    /// at once, the Settings app after the administrator's password in the system dialog
+    /// (the service asks, `server` [`crate::server`]; G1 15.12.2026: the main user switches
+    /// every administrator setting with his own password instead of a root console).
+    pub fn admin_reachable(&self, def: &SettingDef) -> bool {
+        self.passes_admin(def) || self.identity == SETTINGS_APP
+    }
+
+    /// Whether a change of `def` by this caller waits for an administrator's password: an
+    /// `AdminOnly` setting the Settings app asks for, unless its own service confirms it.
+    pub fn needs_confirmation(&self, def: &SettingDef) -> bool {
+        def.risk == crate::schema::Risk::AdminOnly
+            && !self.passes_admin(def)
+            && self.identity == SETTINGS_APP
+    }
+
     /// Whether this caller may change the setting `def` at all, before the
     /// risk class is looked at. The helper never changes what widens its own
     /// reach: its own settings (panel "assistant", keys `assistant.*`) and

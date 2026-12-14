@@ -80,11 +80,12 @@ Schlüssel, nur wenn er eingeschaltet ist.
   bestätigt, nach der Frage ausgestellt, höchstens 60 s alt und seine Nonce unverbraucht ist
   (`sysdialog::grant::Ledger`), schreibt er `an`. Sonst setzt er `sharing.ssh` zurück auf `false`.
 - **Wer `sharing.ssh` setzen darf:** die Einstellung ist `AdminOnly`; die Einstellungen-App (`app.settings`) hat
-  kein `settings.admin`, darf diese eine Einstellung aber trotzdem setzen (`ultar-settingsd` `access.rs`
+  kein `settings.admin`, darf diese eine Einstellung aber setzen (`ultar-settingsd` `access.rs`
   `CONFIRMED_BY_SERVICE`), weil der Schalter selbst das Kennwort eines Verwalters verlangt und sonst zurücksetzt.
-  Andere Apps und der Helfer nicht. Bis 14.12.2026 zeigte die App den Schalter deshalb mit Schloss (nicht
-  schreibbar), und das Abbild enthielt den Dienst `sshd` (Schalter) gar nicht (`make-vmware.sh` `SERVICES_UP`) –
-  einschalten ging nur über den Installer oder die Konsole (G1, 14.12.2026).
+  Jede andere `AdminOnly`-Einstellung, die die App ändert, hält `ultar-settingsd` an und fragt selbst im
+  Systemdialog nach dem Kennwort eines Verwalters (`server/confirm.rs`, Subjekt `settings.confirm.set` mit Schlüssel
+  und Wert, Grant einmal, höchstens 60 s); ohne Bestätigung bleibt alles, wie es war. Andere Apps und der Helfer
+  nie. Bis 14.12.2026 zeigte die App solche Schalter mit Schloss, und das Abbild enthielt den Dienst `sshd` gar nicht.
 - **Ausschalten** ohne Frage (die sichere Richtung): `aus`; der laufende SSH-Dienst schließt Port und Sitzungen
   binnen 4 s (zwei Prüftakte von 2 s hintereinander zu, damit die Sitzung, die `ultar-sshd aus` ausführt,
   ihre Antwort noch erhält).
