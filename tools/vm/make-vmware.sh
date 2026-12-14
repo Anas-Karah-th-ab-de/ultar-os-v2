@@ -463,6 +463,9 @@ for f in rootfs/etc/ultar/services/*.toml; do
     fail "service missing in the image: $n ($e is there)"
   fi
 done
+# name resolution for every program: /etc/resolv.conf is the network service's file (netd.toml; the kernel's own DHCP
+# writes the file itself when it drives the card). Missing until 14.12.2026: no name resolution outside netd on G1
+ln -sfn ../run/ultar/net/resolv.conf "$R/etc/resolv.conf"
 normalise_tree "$R"
 # the size from the content (files in 4 KiB blocks, 4 KiB for every other entry), not from `du`, which counts what
 # the build computer's file system allocates (another file system, or another fragmentation, gave another size)
