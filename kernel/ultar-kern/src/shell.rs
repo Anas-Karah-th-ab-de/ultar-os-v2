@@ -122,6 +122,12 @@ pub fn entwickler_starten() {
     // reach only the owner of the developer folder (850, the listener itself) and the session user (851) – never
     // root, another service, a person or an app
     const FENSTER: (u32, u32) = (850, 851);
+    // the session home: made here, for the listener's FILE_ADMIN is bounded by the window (IdWindow::files,
+    // SECURITY-AUDIT V-15) and no longer writes into root's /data/ultar
+    const HEIM: &str = "/data/ultar/entwickler-heim";
+    if crate::fs::stat(HEIM).is_none() && crate::fs::mkdir(HEIM) {
+        crate::perm::store(HEIM, crate::perm::Attr { mode: crate::perm::S_IFDIR | 0o700, uid: FENSTER.1, gid: FENSTER.1 });
+    }
     match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
         Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {LAUSCHER}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1),
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),

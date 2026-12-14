@@ -89,6 +89,45 @@ fn subject() -> (Cred, bool, u32) {
     with(|p| (p.g.iso.cred, p.g.iso.rights.has(Rights::FILE_ADMIN), p.g.umask)).unwrap_or((Cred::ROOT, true, 0o22))
 }
 
+/// Where services keep their sockets and switches: the one tree a bounded `FILE_ADMIN` reaches whoever
+/// owns the entry (the developer access steers the surface and the services through it).
+const RUN_DIR: &str = "/run/ultar";
+/// The developer access's files of the image (`/etc/ultar/entwickler`, `.keys`, `.host`: switch, key
+/// list and host key of a developer image, root `0600` on the read-only system tree).
+const DEVELOPER_IMAGE: &str = "/etc/ultar/entwickler";
+/// What the remote control of the developer access reads (never writes): the surface's screenshot, the
+/// keyboard layout it remembered and the settings with the switch `sharing.remote_control`
+/// (`system/services/ultar-sshd/src/steuern.rs`).
+const REMOTE_CONTROL_READS: [&str; 5] = ["/data/ultar/screen.png", "/data/ultar/tastatur", "/data/ultar/settings.toml", "/data/ultar/settings", "/data/ultar/settings/system.toml"];
+
+/// Whether the caller's right `FILE_ADMIN` reaches the entry at host path `path`. Without an id window
+/// that bounds files (`IdWindow::files`) it reaches every entry. With one (the developer access,
+/// SECURITY-AUDIT V-15): entries owned by a user of the window, the run directory and the developer
+/// access's own files of the image – not a file of
+/// root, a person, an app or another service; an entry that does not exist yet is judged by its
+/// directory like for a process without the right. `write`: the caller wants to change the entry.
+fn admin_reaches(path: &str, write: bool) -> bool {
+    match with(|p| p.g.iso.ids).flatten() {
+        Some(w) if w.files => crate::isolation::mount::below(path, RUN_DIR).is_some() || !write && (path.starts_with(DEVELOPER_IMAGE) || REMOTE_CONTROL_READS.contains(&path)) || of(path).is_some_and(|a| w.user_ok(a.uid, false)),
+        _ => true,
+    }
+}
+
+/// The calling process's ids `cred` as they count for the entry at host path `path`: a cell's root is
+/// root on the cell's own mounts only (`Isolation::cred_at`, SA-3b N-10).
+pub(crate) fn at(path: &str, cred: &Cred) -> Cred {
+    with(|p| {
+        let iso = &p.g.iso;
+        let out = crate::cred::outward(*cred, iso.ids.as_ref());
+        if out == *cred || iso.mnt.in_own_mount(path, &iso.root) {
+            *cred
+        } else {
+            out
+        }
+    })
+    .unwrap_or(*cred)
+}
+
 /// Whether the caller may give an entry set-id bits: with `FILE_ADMIN`, or outside a cell. A cell
 /// never makes a set-user-id or set-group-id file (the Ultar kernel ignores the bits at `execve`
 /// anyway; this keeps such files from leaving the cell for a system that would honour them). The
@@ -203,6 +242,7 @@ pub fn created(path: &str, kind: u32, mode: u32) {
         return;
     }
     let (cred, _, umask) = subject();
+    let cred = at(path, &cred);
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
     let perm = if kind == S_IFLNK { 0o777 } else { mode & ids & !umask };
     store(path, Attr { mode: kind | perm, uid: cred.euid(), gid: cred.egid() });
@@ -258,11 +298,11 @@ pub fn allows(attr: &Attr, cred: &Cred, want: u32) -> bool {
 }
 
 fn check_as(path: &str, cred: &Cred, admin: bool, want: u32) -> Result<(), i64> {
-    if admin || mode_free(path) {
+    if admin && admin_reaches(path, want & W != 0) || mode_free(path) {
         return Ok(());
     }
     match of(path) {
-        Some(a) if !allows(&a, cred, want) => Err(-EACCES),
+        Some(a) if !allows(&a, &at(path, cred), want) => Err(-EACCES),
         _ => Ok(()),
     }
 }
@@ -274,13 +314,18 @@ pub fn check(path: &str, want: u32) -> Result<(), i64> {
     check_as(path, &cred, admin, want)
 }
 
-/// Search permission on every directory that leads to `loc` in the view it was resolved in.
-pub fn search(view: &View, loc: &Loc, cred: &Cred) -> Result<(), i64> {
+/// Search permission on every directory that leads to `loc` in the view it was resolved in. `admin`:
+/// the caller holds `FILE_ADMIN` – it passes every directory, or with a window that bounds files
+/// (`admin_reaches`) only the directories that right reaches.
+pub fn search(view: &View, loc: &Loc, cred: &Cred, admin: bool) -> Result<(), i64> {
+    if admin && !with(|p| p.g.iso.ids).flatten().is_some_and(|w| w.files) {
+        return Ok(());
+    }
     let mut end = 0;
     loop {
         // "/" first, then every longer prefix that ends before a "/"
         let dir = if end == 0 { "/" } else { &loc.view[..end] };
-        check_as(&view.host_of(dir), cred, false, X)?;
+        check_as(&view.host_of(dir), cred, admin, X)?;
         match loc.view[end + 1..].find('/') {
             Some(i) => end += 1 + i,
             None => return Ok(()),
@@ -299,9 +344,10 @@ pub fn may_remove(path: &str) -> Result<(), i64> {
     let (cred, admin, _) = subject();
     let dir = parent(path);
     check_as(&dir, &cred, admin, W | X)?;
-    if admin || exempt(path) {
+    if admin && admin_reaches(path, true) || exempt(path) {
         return Ok(());
     }
+    let cred = at(path, &cred);
     match (of(&dir), of(path)) {
         (Some(d), Some(e)) if d.mode & STICKY != 0 && cred.euid() != e.uid && cred.euid() != d.uid => Err(-EPERM),
         _ => Ok(()),
@@ -311,6 +357,8 @@ pub fn may_remove(path: &str) -> Result<(), i64> {
 /// May the caller execute the file at `path`? Even `FILE_ADMIN` needs one execute bit to be set.
 pub fn may_exec(path: &str) -> Result<(), i64> {
     let (cred, admin, _) = subject();
+    let cred = at(path, &cred);
+    let admin = admin && admin_reaches(path, false);
     match of(path) {
         Some(a) if admin && a.mode & 0o111 == 0 => Err(-EACCES),
         Some(a) if !admin && !allows(&a, &cred, X) => Err(-EACCES),
@@ -339,7 +387,7 @@ pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(
         return dev_gate(path, if acc == 0 { R } else if acc == 1 { W } else { R | W });
     }
     let (_, admin, _) = subject();
-    if admin || mode_free(path) {
+    if admin && admin_reaches(path, acc != 0 || truncate) || mode_free(path) {
         return Ok(());
     }
     match of(path) {
@@ -380,6 +428,8 @@ fn fd_path(fd: u64) -> Result<String, i64> {
 
 fn chmod_host(path: &str, mode: u64) -> i64 {
     let (cred, admin, _) = subject();
+    let cred = at(path, &cred);
+    let admin = admin && admin_reaches(path, true);
     let Some(a) = of(path) else { return -ENOENT };
     if !admin && node_admin(path) {
         let new = Attr { mode: a.mode & S_IFMT | mode as u32 & 0o777, ..a };
@@ -411,6 +461,8 @@ fn set_node(path: &str, old: &Attr, new: Attr, cred: &Cred) -> i64 {
 /// Without `FILE_ADMIN` the set-id bits are cleared, as on Linux.
 fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     let (cred, admin, _) = subject();
+    let cred = at(path, &cred);
+    let admin = admin && admin_reaches(path, true);
     let Some(a) = of(path) else { return -ENOENT };
     let (new_uid, new_gid) = (if uid == KEEP { a.uid } else { uid }, if gid == KEEP { a.gid } else { gid });
     if !admin && node_admin(path) {
@@ -475,6 +527,7 @@ pub fn sys_access(dirfd: i64, path: u64, mode: u64, flags: u64) -> i64 {
     };
     let Some(a) = of(&loc.host) else { return -ENOENT };
     let (mut cred, admin, _) = subject();
+    let admin = admin && admin_reaches(&loc.host, mode as u32 & W != 0);
     if flags & AT_EACCESS == 0 {
         (cred.uid[1], cred.gid[1]) = (cred.uid[0], cred.gid[0]);
     }
@@ -484,7 +537,7 @@ pub fn sys_access(dirfd: i64, path: u64, mode: u64, flags: u64) -> i64 {
     } else if admin {
         want & X != 0 && a.mode & S_IFMT == S_IFREG && a.mode & 0o111 == 0
     } else {
-        !mode_free(&loc.host) && !allows(&a, &cred, want)
+        !mode_free(&loc.host) && !allows(&a, &at(&loc.host, &cred), want)
     };
     if refused {
         return -EACCES;

@@ -127,12 +127,17 @@ pub struct IdWindow {
     base: Cred,
     /// id 0 inside a confined view (see above)
     pub root_in_cell: bool,
+    /// The window bounds the right `FILE_ADMIN` as a whole, not only what it hands out (`perm.rs`
+    /// `admin_reaches`): entries of the users in the window, device nodes and the run directory. Set for
+    /// the developer access the kernel starts (SECURITY-AUDIT V-15, SA-3b): taken over before the login,
+    /// it reads and writes no file of root, a person, an app or another service.
+    pub files: bool,
 }
 
 impl IdWindow {
     /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
     pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
-        IdWindow { lo, hi, base, root_in_cell: false }
+        IdWindow { lo, hi, base, root_in_cell: false, files: true }
     }
 }
 
@@ -141,6 +146,35 @@ pub const PR_ULTAR_ID_WINDOW: u64 = 0x554c_5208;
 /// `prctl` option: the id window as `lo | hi << 32`; `ENODATA` without one.
 pub const PR_ULTAR_ID_WINDOW_GET: u64 = 0x554c_5209;
 const ENODATA: i64 = 61;
+
+/// The id a cell's root has wherever it is not root: outside the mounts that are the cell's own, on
+/// sockets, towards other processes (Linux shows an id without a mapping as this overflow id).
+pub const NOBODY: u32 = 65534;
+
+impl Cred {
+    /// These ids with user id 0 (`users`) and group id 0 (`groups`) replaced by [`NOBODY`].
+    fn without_root(mut self, users: bool, groups: bool) -> Cred {
+        if users {
+            self.uid.iter_mut().filter(|u| **u == 0).for_each(|u| *u = NOBODY);
+        }
+        if groups {
+            self.gid.iter_mut().filter(|g| **g == 0).for_each(|g| *g = NOBODY);
+            self.groups[..self.ngroups].iter_mut().filter(|g| **g == 0).for_each(|g| *g = NOBODY);
+        }
+        self
+    }
+}
+
+/// The ids a process with ids `cred` and window `w` has outside its own cells. Id 0 reached through
+/// `root_in_cell` is root of the cell's own mounts only (SA-3b N-10): everywhere else – a file of the
+/// host tree, the peer credentials of a socket, the limits of another process – it counts as
+/// [`NOBODY`]. Ids the process held when the window was set stay what they are.
+pub fn outward(cred: Cred, w: Option<&IdWindow>) -> Cred {
+    match w {
+        Some(w) if w.root_in_cell => cred.without_root(!w.base.uid.contains(&0), !w.base.gid.contains(&0) && !w.base.groups().contains(&0)),
+        _ => cred,
+    }
+}
 
 impl IdWindow {
     fn inside(&self, id: u32) -> bool {
@@ -197,15 +231,36 @@ fn window(arg: u64, root_in_cell: bool) -> i64 {
     let (lo, hi) = (arg as u32, (arg >> 32) as u32);
     with(|p| {
         let iso = &mut p.g.iso;
+        // a process that is root of its cells keeps the mark: without it the same id 0 would count as
+        // root of the host tree (SA-3b N-10)
+        if !root_in_cell && iso.ids.is_some_and(|old| old.root_in_cell) && outward(iso.cred, iso.ids.as_ref()) != iso.cred {
+            return -EPERM;
+        }
         iso.ids = Some(match iso.ids {
             // narrowing only: the new window is the overlap with the old one, the held ids stay the first
             // ones, and `root_in_cell` is never added to a window that did not have it
-            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base, root_in_cell: old.root_in_cell && root_in_cell },
-            None => IdWindow { lo, hi, base: iso.cred, root_in_cell },
+            Some(old) => IdWindow { lo: lo.max(old.lo), hi: hi.min(old.hi), base: old.base, root_in_cell: old.root_in_cell && root_in_cell, files: old.files },
+            None => IdWindow { lo, hi, base: iso.cred, root_in_cell, files: false },
         });
         0
     })
     .unwrap_or(-EPERM)
+}
+
+/// `prctl` option: from now on the caller's id window bounds its right `FILE_ADMIN` as a whole
+/// (`IdWindow::files`); `ENODATA` without a window. Never taken back.
+pub const PR_ULTAR_ID_WINDOW_FILES: u64 = 0x554c_520e;
+
+/// `prctl(PR_ULTAR_ID_WINDOW_FILES)`.
+pub fn set_window_files() -> i64 {
+    with(|p| match p.g.iso.ids.as_mut() {
+        Some(w) => {
+            w.files = true;
+            0
+        }
+        None => -ENODATA,
+    })
+    .unwrap_or(-ENODATA)
 }
 
 /// `prctl(PR_ULTAR_ID_WINDOW_GET)`.

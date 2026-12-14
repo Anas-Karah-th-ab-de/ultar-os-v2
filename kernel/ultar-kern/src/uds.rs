@@ -47,7 +47,11 @@ pub struct Peer {
 
 /// Identity of the calling process.
 pub fn me() -> Peer {
-    with(|p| Peer { pid: p.tgid, uid: p.g.iso.cred.euid(), gid: p.g.iso.cred.egid() }).unwrap_or(Peer { pid: 0, uid: 0, gid: 0 })
+    with(|p| {
+        // a cell's root is not root towards the other end of a socket (SA-3b N-10)
+        let c = p.g.iso.outward_cred();
+        Peer { pid: p.tgid, uid: c.euid(), gid: c.egid() }
+    }).unwrap_or(Peer { pid: 0, uid: 0, gid: 0 })
 }
 
 /// Mark both directions of a fresh connection: `ours` is what the caller writes to, `theirs` what

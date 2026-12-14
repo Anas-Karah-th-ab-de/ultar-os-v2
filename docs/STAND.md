@@ -13,6 +13,18 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0j Zweig `fix/sa6-offene-befunde` (SA-6), 14.12.2026 – Nachprüfung SA-3b: N-10, V-15, V-10, N-07
+
+Belegstufe **QEMU/TCG** (Container ohne KVM, QEMU 8.2.2, swtpm 0.7.3), nichts am Gerät. Register:
+`docs/security/VULNERABILITY-REGISTER.md`, Nachtrag SA-6.
+
+| Was | Ergebnis |
+|---|---|
+| N-10 Zellen-root | Vor der Behebung (`main` 7ae91def, PoC): Dienst mit `set_id`+`mount` und Zellen-root-Fenster liest und beschreibt nach `clone(CLONE_NEWNS)` eine Datei root `0600` des Wirtsbaums. Danach: `rechtetest` „Zellen-root N-10“ ok (Wirtsdatei `EACCES`, fremder eingebundener Baum weder lesbar noch per `chown` zu nehmen, neue Datei im Wirtsbaum gehört 65534, root im eigenen Baum, Zeichen nicht ablegbar) |
+| V-15 Dateifenster | `rechtetest` „Dateifenster“ 14 Prüfungen ok; `ssh-e2e.sh` **SSH: ALLES OK** (24 Prüfungen, Lauscher `850 850 308`, Sitzung 851) mit begrenztem `file_admin`; Fernsteuerung nicht gelaufen |
+| Übrige Tore mit diesem Kern | RECHTETEST-INIT, kerntest, ZELLTEST, RECHTETEST, SCHUTZTEST, FDTEST, FILTERTEST, ASLRTEST, ZELL-BIND, FREMD-KERN, ZELLTEST-EXT4, SYSFUZZ, PCI-GRIFF: ALLES OK; **FOREIGN-APP-KERN: ALLES OK** (mousepad.deb über `foreign.install`, dpkg als root der Zelle – der Weg, den N-10 berührt); Host-Tests `ultar-init` grün. `ci.sh` als Ganzes lief hier nicht – das entscheidet die CI des Pull Requests |
+| V-10, N-07 | `llama-arm64.yml` mit festem Commit; vier Programme ohne Verwendung entfernt, drei festgeschrieben; `tools/ci/binaerdateien.py`: BINAERDATEIEN: ALLES OK |
+
 ### 1.0i Zweig `fix/sa5-rest` (SA-5), 14.12.2026 – Restrisiken N-04 und V-15
 
 | Was | Ergebnis |

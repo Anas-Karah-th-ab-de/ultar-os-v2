@@ -117,6 +117,7 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
         crate::cred::PR_ULTAR_ID_WINDOW_GET => crate::cred::get_window(),
         crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT => crate::cred::set_window_cell_root(arg),
         crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT_GET => crate::cred::get_window_cell_root(),
+        crate::cred::PR_ULTAR_ID_WINDOW_FILES => crate::cred::set_window_files(),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW => crate::svcdev::pci::set_window(arg),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW_GET => crate::svcdev::pci::get_window(),
         net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard as i64).unwrap_or(0),
@@ -171,14 +172,23 @@ fn dir_in_ns(iso: &Isolation, path: u64, follow: bool) -> Result<String, i64> {
 /// What a mount shows. `onto_dir`: the mount point is a directory – a bind needs a source of the same
 /// kind (a file onto a file, a directory onto a directory, else `ENOTDIR` as on Linux), every other
 /// file system a directory.
-fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64, onto_dir: bool) -> Result<(Source, Opts, &'static str), i64> {
+/// The last value: the mount is the cell's own (`mount::Mount`) – a new tmpfs, a bind out of such a
+/// mount, or a bind of an entry that belongs to the caller (its own, or one in a directory of its
+/// own). A cell's root is never an owner by being id 0 (`cred::outward`), so a bind of another
+/// user's or the system's tree gives neither `CELL_CHOWN` nor root there (SA-3b N-10).
+fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64, onto_dir: bool) -> Result<(Source, Opts, &'static str, bool), i64> {
     if flags & MS_BIND != 0 {
+        let p = ustr(source).ok_or(-EFAULT)?;
+        let host = locate(-100, &p, true)?.host;
         let (from, from_dir) = node_in_ns(iso, source, true)?;
         if from_dir != onto_dir {
             return Err(-ENOTDIR);
         }
-        let (src, opts) = iso.mnt.source_of(&from);
-        return Ok((src, opts, "none"));
+        let (src, opts, covered) = iso.mnt.source_of(&from);
+        let me = iso.outward_cred().euid();
+        let mine = |path: &str| crate::perm::of(path).is_some_and(|a| a.uid == me);
+        let owned = covered || mine(&host) || mine(&crate::isolation::path::parent(&host));
+        return Ok((src, opts, "none", owned));
     }
     if !onto_dir {
         return Err(-ENOTDIR);
@@ -192,12 +202,12 @@ fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64
             let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
             let tree = Tmpfs::create(quota);
             crate::perm::store(&tree.host_root(), crate::perm::Attr { mode: crate::perm::S_IFDIR | mode, uid, gid });
-            Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs"))
+            Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs", true))
         }
         // the group tree, for a cell whose manager wants it visible inside
-        "cgroup2" => Ok((Source::Tree(String::from(crate::groups::files::ROOT_PATH)), Opts::default(), "cgroup2")),
-        "proc" => Ok((Source::Tree(String::from("/proc")), Opts::default(), "proc")),
-        "devtmpfs" => Ok((Source::Tree(String::from("/dev")), Opts::default(), "devtmpfs")),
+        "cgroup2" => Ok((Source::Tree(String::from(crate::groups::files::ROOT_PATH)), Opts::default(), "cgroup2", false)),
+        "proc" => Ok((Source::Tree(String::from("/proc")), Opts::default(), "proc", false)),
+        "devtmpfs" => Ok((Source::Tree(String::from("/dev")), Opts::default(), "devtmpfs", false)),
         _ => Err(-ENODEV),
     }
 }
@@ -239,7 +249,7 @@ pub fn sys_mount(source: u64, target: u64, fstype: u64, flags: u64, data: u64) -
     } else {
         match mount_source(&iso, source, fstype, flags, data, at_dir) {
             // a bind keeps what its source forbids
-            Ok((src, src_opts, kind)) => iso.mnt.add(&at, src, opts.union(src_opts), kind),
+            Ok((src, src_opts, kind, owned)) => iso.mnt.add(&at, src, opts.union(src_opts), kind, owned),
             Err(e) => return e,
         }
     };

@@ -274,6 +274,104 @@ static int window_no_cell_root_later(void) {
     return fails != f0;
 }
 
+/* SA-3b N-10: root of a cell is root on the cell's own mounts only. A new mount namespace alone is a copy
+ * of the host tree: id 0 reached there reads no file of root, owns nothing it makes, and a bound tree of
+ * another user is neither its own for `chown` nor a place where it is root. */
+#define R_CELL_CHOWN 0x4000UL
+static int cell_root_only_on_own_mounts(void) {
+    int f0 = fails;
+    unsigned long w = 65534UL | 65534UL << 32;
+    check("Zellen-root N-10: Fenster setzen", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_CELL_ROOT, w, 0, 0, 0) == 0);
+    check("Zellen-root N-10: eigenes Verzeichnis anlegen", mkdir("/tmp/rt-n10/eigen", 0700) == 0);
+    pid_t c = syscall(SYS_clone, CLONE_NEWNS | SIGCHLD, 0, 0, 0, 0);
+    if (c == 0) {
+        struct stat st;
+        int bad = 0, fd;
+        /* the binds come first, as in the installation cell; then root */
+        if (mount("/tmp/rt-n10/eigen", "/tmp/rt-n10/eigen", NULL, MS_BIND, NULL) != 0) bad |= 1;
+        if (mount("/tmp/rt-n10/fremd", "/tmp/rt-n10/sicht", NULL, MS_BIND, NULL) != 0) bad |= 2;
+        if (setresgid(0, 0, 0) != 0 || setresuid(0, 0, 0) != 0 || getuid() != 0) bad |= 4;
+        if (!(open("/tmp/rt-n10/rootgeheim", O_RDWR) == -1 && errno == EACCES)) bad |= 8;
+        if (!(open("/tmp/rt-n10/sicht/geheim", O_RDONLY) == -1 && errno == EACCES)) bad |= 16;
+        if (!(chown("/tmp/rt-n10/sicht/geheim", 0, 0) == -1 && errno == EPERM)) bad |= 32;
+        if (!(chmod("/tmp/rt-n10/rootgeheim", 0666) == -1 && errno == EPERM)) bad |= 64;
+        /* its own tree: handed to root of the cell with CELL_CHOWN, then root there */
+        fd = chown("/tmp/rt-n10/eigen", 0, 0) == 0 ? open("/tmp/rt-n10/eigen/f", O_CREAT | O_WRONLY, 0600) : -1;
+        if (fd < 0) bad |= 128; else close(fd);
+        if (stat("/tmp/rt-n10/eigen/f", &st) != 0 || st.st_uid != 0) bad |= 256;
+        if (chown("/tmp/rt-n10/eigen/f", 1000, 1000) != 0 || chown("/tmp/rt-n10/eigen/f", 0, 0) != 0 || open("/tmp/rt-n10/eigen/f", O_RDWR) < 0) bad |= 512;
+        fd = open("/tmp/rt-n10/offen/neu", O_CREAT | O_WRONLY, 0600);
+        if (fd >= 0) close(fd);
+        if (stat("/tmp/rt-n10/offen/neu", &st) != 0 || st.st_uid != 65534) bad |= 1024;
+        if (syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, w, 0, 0, 0) != -1) bad |= 2048;
+        if (bad) say("       Zellen-root N-10: Fehlerbits 0x%x\n", bad);
+        _exit(bad ? 1 : 0);
+    }
+    int st = -1;
+    waitpid(c, &st, 0);
+    check("Zellen-root N-10: root nur auf eigenen Einhängungen (Wirtsdatei, fremder Baum, chown, chmod, neue Datei, Fenster)", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    return fails != f0;
+}
+
+static void cell_root_tests(void) {
+    int fd;
+    mkdir("/tmp/rt-n10", 0755);
+    mkdir("/tmp/rt-n10/fremd", 0755);
+    mkdir("/tmp/rt-n10/sicht", 0755);
+    mkdir("/tmp/rt-n10/offen", 0777);
+    chmod("/tmp/rt-n10/offen", 0777);
+    if ((fd = open("/tmp/rt-n10/rootgeheim", O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
+    if ((fd = open("/tmp/rt-n10/fremd/geheim", O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
+    chmod("/tmp/rt-n10/rootgeheim", 0600);
+    chmod("/tmp/rt-n10/fremd/geheim", 0600);
+    chmod("/tmp/rt-n10", 0777);
+    if (chown("/tmp/rt-n10/fremd", 1000, 1000) != 0 || chown("/tmp/rt-n10/fremd/geheim", 1000, 1000) != 0) check("Zellen-root N-10: Vorbereitung", 0);
+    as_with(844, 844, 0, R_SET_ID | R_MOUNT | R_CELL_CHOWN, cell_root_only_on_own_mounts);
+}
+
+/* SECURITY-AUDIT V-15 (SA-3b): a window that bounds FILE_ADMIN as a whole – the developer access reads and
+ * writes entries of the users in its window and the run directory, no file of root or of another user */
+#define PR_ULTAR_ID_WINDOW_FILES 0x554c520e
+static int window_bounds_files(void) {
+    int f0 = fails;
+    check("Dateifenster: FILE_ADMIN reicht vorher an die Datei von root", open("/tmp/rt-v15/root", O_RDWR) >= 0);
+    denied("Dateifenster: ohne Fenster nicht zu setzen", (int)syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_FILES, 0, 0, 0, 0), ENODATA);
+    check("Dateifenster: Fenster 850-851 mit Dateigrenze", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, 850UL | 851UL << 32, 0, 0, 0) == 0 && syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_FILES, 0, 0, 0, 0) == 0);
+    denied("Dateifenster: Datei von root lesen", open("/tmp/rt-v15/root", O_RDONLY), EACCES);
+    denied("Dateifenster: Datei einer Person (1000) schreiben", open("/tmp/rt-v15/person", O_WRONLY), EACCES);
+    denied("Dateifenster: Datei von root an 851 geben", chown("/tmp/rt-v15/root", 851, 851), EPERM);
+    denied("Dateifenster: chmod der Datei von root", chmod("/tmp/rt-v15/root", 0666), EPERM);
+    denied("Dateifenster: Datei im Ordner von root anlegen", open("/tmp/rt-v15/zu/neu", O_CREAT | O_WRONLY, 0600), EACCES);
+    denied("Dateifenster: Datei von root löschen", unlink("/tmp/rt-v15/zu/drin"), EACCES);
+    check("Dateifenster: Datei des Sitzungsnutzers (851) lesen und schreiben", open("/tmp/rt-v15/sitzung", O_RDWR) >= 0);
+    check("Dateifenster: Datei von 851 an 850 geben", chown("/tmp/rt-v15/sitzung", 850, 850) == 0);
+    check("Dateifenster: Ordner von 851 (0700) betreten", open("/tmp/rt-v15/heim/drin", O_RDONLY) >= 0);
+    check("Dateifenster: Einstellungen der Fernsteuerung lesen", open("/data/ultar/settings/system.toml", O_RDONLY) >= 0);
+    denied("Dateifenster: Einstellungen der Fernsteuerung nicht schreiben", open("/data/ultar/settings/system.toml", O_WRONLY | O_CREAT, 0600), EACCES);
+    return fails != f0;
+}
+
+static void file_window_tests(void) {
+    int fd;
+    const char *files[] = {"/tmp/rt-v15/root", "/tmp/rt-v15/person", "/tmp/rt-v15/sitzung", "/tmp/rt-v15/zu/drin", "/tmp/rt-v15/heim/drin"};
+    mkdir("/tmp/rt-v15", 0755);
+    mkdir("/tmp/rt-v15/zu", 0700);
+    mkdir("/tmp/rt-v15/heim", 0700);
+    for (unsigned i = 0; i < sizeof files / sizeof *files; i++) {
+        if ((fd = open(files[i], O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
+        chmod(files[i], 0600);
+    }
+    if (chown("/tmp/rt-v15/person", 1000, 1000) != 0 || chown("/tmp/rt-v15/sitzung", 851, 851) != 0 || chown("/tmp/rt-v15/heim/drin", 851, 851) != 0 || chown("/tmp/rt-v15/heim", 851, 851) != 0)
+        check("Dateifenster: Vorbereitung", 0);
+    mkdir("/data", 0755);
+    mkdir("/data/ultar", 0755);
+    mkdir("/data/ultar/settings", 0700);
+    if ((fd = open("/data/ultar/settings/system.toml", O_CREAT | O_WRONLY, 0600)) >= 0) close(fd);
+    chmod("/data/ultar/settings", 0700);
+    chmod("/data/ultar/settings/system.toml", 0600);
+    as_with(850, 850, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN, window_bounds_files);
+}
+
 static void window_tests(void) {
     say("== Ausweisfenster der Rechte SET_ID, KILL_ANY, FILE_ADMIN\n");
     int fd = open("/tmp/rt-fenster", O_CREAT | O_WRONLY, 0600);
@@ -282,6 +380,8 @@ static void window_tests(void) {
     as_with(30000, 30000, 0, R_SET_ID | R_KILL_ANY | R_FILE_ADMIN, window_bounds);
     as_with(30000, 30000, 0, R_SET_ID | R_KILL_ANY | R_MOUNT, window_cell_root);
     as_with(30000, 30000, 0, R_SET_ID | R_MOUNT, window_no_cell_root_later);
+    cell_root_tests();
+    file_window_tests();
     unlink("/tmp/rt-fenster");
 }
 

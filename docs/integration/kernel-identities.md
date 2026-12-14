@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-13 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
+Status: 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
@@ -63,6 +63,19 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
   effective ids).
 * `SO_PEERCRED` pid is translated into the reader's pid namespace (0 if the peer is not visible there).
 
+* **Root of a cell and the cell's own mounts** (SA-3b N-10, 14.12.2026): id 0 reached through `root_in_cell` is root
+  only on the cell's **own** mounts. A mount is the cell's own (`isolation/mount.rs` `Mount::owned`) when it is a tmpfs
+  made in the namespace, a bind of an entry that belongs to the process that binds it (or lies in a directory of its
+  own), or a bind out of such a mount; a copy of the host tree (`CLONE_NEWNS` alone) or a bound tree of another user is
+  not. Everywhere else the process counts as 65534 (`cred::outward`): permission checks, owner of what it creates,
+  `chmod`/`chown`, the peer credentials of a socket, claimed socket credentials, `prlimit`, the process limit. While it
+  holds id 0 this way the mark cannot be dropped with `PR_ULTAR_ID_WINDOW`. The right `cell_chown` follows the same
+  rule (`docs/integration/zell-chown.md`).
+* **A window that bounds `file_admin`** (`IdWindow::files`, SECURITY-AUDIT V-15, 14.12.2026): set by the kernel for the
+  developer access and by `prctl(PR_ULTAR_ID_WINDOW_FILES = 0x554c_520e)` (needs a window, `ENODATA` without; never
+  taken back). `file_admin` then passes only for entries owned by a user of the window, for device nodes, below
+  `/run/ultar`, and read-only for the developer access's files of the image and what its remote control reads
+  (`perm.rs` `admin_reaches`); directories on the way are searched the same way, a new entry is judged by its directory.
 ### File modes and owners
 
 **Where they live**

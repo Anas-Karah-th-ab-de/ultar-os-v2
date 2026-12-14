@@ -76,6 +76,7 @@ pub(super) fn dev_gate(path: &str, want: u32) -> Result<(), i64> {
         return Ok(());
     }
     let (cred, admin, _) = subject();
+    let cred = super::at(path, &cred);
     let raw = with(|p| p.g.iso.rights.has(Rights::RAW_DEVICE)).unwrap_or(true);
     if admin || raw && raw_device(path) {
         return Ok(());
