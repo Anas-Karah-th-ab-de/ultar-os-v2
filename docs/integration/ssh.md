@@ -1,6 +1,6 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand: 13.12.2026 (Kennungsfenster; Rest 10.12.2026) · geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK`; in der CI `SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026); Gerät (05.12.2026, Stand vor 5.1); QEMU 13.12.2026 lokal unter TCG, Zweig `claude/project-thread-5tco68`: `SSH: ALLES OK` mit Prüfung `Kennungsfenster 850-851`
+Stand: 14.12.2026 (Lauscher als 850, SA-5; Kennungsfenster 13.12.; Rest 10.12.2026) · geprüft gegen Zweig `fix/sa5-rest` auf `main` e1b170de0 (Lauscher), sonst wie zuvor: geprüft gegen Zweig `claude/project-thread-xyrk2o` (Behebungsplan 5.1, SECURITY-AUDIT S-03; übriger Aufbau gegen `main` 4eee87dd) · Beleg: Linux (10.12.2026: `cargo test -p ultar-sshd` als root und als nobody, Rauchtest gegen den echten Dienst – Sitzung als 851, Schlüsselliste aus der Sitzung unerreichbar, SFTP, pty, Weiterleitung, Fristen); QEMU (`ssh-e2e.sh` in `ci.sh`, erweitert 10.12.; 10.12.2026 lokal unter TCG gegen `main` e65fb01f + `/tmp`-Fix: `SSH: ALLES OK`; in der CI `SSH: ALLES OK` im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026); Gerät (05.12.2026, Stand vor 5.1); QEMU 13.12.2026 lokal unter TCG, Zweig `claude/project-thread-5tco68`: `SSH: ALLES OK` mit Prüfung `Kennungsfenster 850-851`
 
 ## Zweck
 
@@ -141,8 +141,11 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
   (OFFEN-PLAN 7.6a). Ausschalten wirkt sofort.
 * Die Schlüsselliste schreiben der Schalter (Benutzer 850) und der Installer (Besitzer 850); der SSH-Dienst nimmt
   seit 10.12.2026 nur Dateien dieses Besitzers mit 0600 an.
-* **Restrisiko (10.12.2026):** der lauschende Prozess verarbeitet Daten vor der Anmeldung noch als root mit `kill_any`,
-  `set_id` und `file_admin`; eine Lücke in russh gäbe diese Rechte. Die Trennung des Vor-Anmelde-Teils in einen
+* **Seit SA-5 (14.12.2026, SECURITY-AUDIT V-15) nicht mehr root:** der Kern startet den Lauscher als Nutzer 850 (Besitzer
+  des Entwicklerordners, `shell.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
+  weiter als 851 (`sitzung.rs` `als()`: Server root oder 850). Ssh-e2e prüft `850 850 308 … ultar-sshd`.
+* **Restrisiko:** der lauschende Prozess verarbeitet Daten vor der Anmeldung mit `kill_any`,
+  `set_id` und `file_admin` – begrenzt auf die Kennungen 850–851; eine Lücke in russh gäbe diese Rechte. Die Trennung des Vor-Anmelde-Teils in einen
   Prozess ohne Rechte ist offen. Ob der Ultar-Kern `no_new_privs` und PDEATHSIG umsetzt, ist nicht belegt (das Beenden
   aller 851-Prozesse beim Zumachen fängt es ab); `/dev/pts/N` gehören weiter root.
 * Im Mitschnitt gibt es weiter Wiederholungen (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz); sie
