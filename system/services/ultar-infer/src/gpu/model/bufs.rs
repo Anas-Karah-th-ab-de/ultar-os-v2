@@ -125,7 +125,8 @@ impl ActBufs {
             vv: dev(ctx, (NKV * HD) as u64)?,
             qr: dev(ctx, (NH * HD) as u64)?,
             y: dev(ctx, D as u64)?,
-            hm: dev(ctx, D as u64)?,
+            // breit genug fuer den Residualstrom von Qwen4 (4 Stroeme)
+            hm: dev(ctx, 4 * D as u64)?,
             qx: buf(ctx, QAct::bytes(D, MAXN))?,
             qo: buf(ctx, QAct::bytes(ZD, MAXN))?,
         })
@@ -164,7 +165,7 @@ impl IoBufs {
             out_ids: buf(ctx, (opts.ctx as u64 + 64) * 4)?,
             acc: buf(ctx, 16)?,
             vout: dev(ctx, 1)?,
-            hmtp: buf(ctx, D as u64 * 4)?,
+            hmtp: buf(ctx, 4 * D as u64 * 4)?,
         })
     }
 }

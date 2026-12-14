@@ -135,7 +135,8 @@ impl Kernels {
         Ok(())
     }
 
-    /// Zeilen aus einer IQ4_NL-Tabelle: op 0 Token-Einbettung (schreibt den Tokenverlauf), op 1 N-Gramm
+    /// Zeilen aus einer IQ4_NL-Tabelle: op 0 Token-Einbettung (schreibt den Tokenverlauf), op 1 N-Gramm,
+    /// op 2 Token-Einbettung ohne Tokenverlauf (MTP-Block)
     #[allow(clippy::too_many_arguments)]
     pub fn q4_rows(
         &self,
@@ -153,7 +154,7 @@ impl Kernels {
         rp: RowsPar,
     ) -> VkResult<()> {
         let kern = self.get("q4rows", 64, 0, &[], 88)?;
-        let heads = if op == 0 { 1 } else { rp.heads };
+        let heads = if op == 1 { rp.heads } else { 1 };
         let p = Push::new()
             .u64(tab)
             .u64(tok)
@@ -181,7 +182,7 @@ impl Kernels {
         &self,
         rec: &mut Recorder,
         op: u32,
-        addrs: [u64; 5],
+        addrs: [u64; 6],
         n: u32,
         d: u32,
         hc: u32,
@@ -189,13 +190,14 @@ impl Kernels {
         dil: u32,
     ) -> VkResult<()> {
         let local = if op == 0 { 256 } else { 64 };
-        let kern = self.get("ple", local, 0, &[], 64)?;
+        let kern = self.get("ple", local, 0, &[], 72)?;
         let p = Push::new()
             .u64(addrs[0])
             .u64(addrs[1])
             .u64(addrs[2])
             .u64(addrs[3])
             .u64(addrs[4])
+            .u64(addrs[5])
             .u32(n)
             .u32(d)
             .u32(hc)

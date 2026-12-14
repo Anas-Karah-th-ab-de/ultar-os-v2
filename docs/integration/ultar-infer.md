@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Qwen4, Teil G: Zweig `offen/5.1g-qwen4`, server1 .17; Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 14.12.2026 · geprüft gegen `main` bb19631b (Qwen4-MTP, Teil G: Zweig `offen/5.1g-qwen4-mtp`, server1 .17); vorher `main` 8f224639 (Qwen4, Teil G: Zweig `offen/5.1g-qwen4`, server1 .17; Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -1038,8 +1038,15 @@ bei Gleichstand der kleinere Index) und der Maske in `attn_part.comp`; `rmsnorm`
 in `Weights` bekommen Tensoren größer als ein Fenster keine Adresse. Mischer und MoE schreiben in das vorher
 geleerte x, die Einspeisung verteilt es auf die Ströme; der MoE-Router überspringt bei Qwen4 seine Norm.
 Im Dienst: `ultar-llm` nimmt `qwen4exp` mit dem Rechenkern `infer`, der Sicherungspunkt sichert den PLE-Verlauf
-mit. Noch nicht: MTP (eigener HC-Kopf; `Session` schaltet ihn bei Qwen4 ab) und der 8-Bit-Weg (Fehler, wenn
-verlangt).
+mit. Noch nicht: der 8-Bit-Weg (Fehler, wenn verlangt).
+
+**MTP für Qwen4** (Zweig `offen/5.1g-qwen4-mtp`, `gpu/model/q4/mtp.rs`, wie llama.cpp `graph_mtp`): Eingang je
+Strom `eh_proj · [enorm(emb(t)) | hnorm(h_s)]` mit h = breiter Residualstrom (4 · 2048) des Hauptmodells vor dem
+Ausgabe-Mischer bzw. des vorigen Entwurfsschritts; eine volle Schicht mit HC (eigener KV- und Indexer-Platz), Kopf
+über den eigenen Mischer `nextn.hc_head_*`. Für die Prüfrunde sichert der Hauptblock je Spalte auch den Verlauf der
+N-Gramm-Conv (`ple.comp`, Ruecksprung `rec_ple_rollback`) und legt den breiten Endzustand aller Spalten nach `hm`.
+Der Dienst nimmt bei Qwen4 höchstens einen Entwurf je Runde: jede weitere Prüfspalte lädt eigene Experten
+(Prüfblock mit 2 Spalten 74–75 ms statt 58), mit bis zu 3 Entwürfen (anpassbar) waren es nur 18–20 Token/s.
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -1048,11 +1055,14 @@ verlangt).
 | Langer Prompt 3873 Token (Auswahl ab Position 2052; Ablauf wie `tools/ref-check.sh`, dazu `gcheck` mit `ULTAR_DUMP_LOGITS`) | CPU-Referenz gegen llama.cpp: Top-1 32/32, mittleres max. \|Δp\| 0,034 (bis 0,24); Grafik gegen llama.cpp: Top-1 32/32, 0,032 (bis 0,17); Grafik ohne Auswahl (`ULTAR_QSA=off`) gegen llama.cpp schlechter (0,052) – llama.cpp wählt also aus wie wir. Grafik gegen CPU-Referenz: Top-1 30/32, max. rel. Logit-Fehler 0,17; genauso weit liegt die Grafik mit KV f16 von der mit KV f32 (30/32, 0,18): die harte Wahl der besten 512 Blöcke macht lange Kontexte empfindlich für kleinste Rechenunterschiede. Schon ohne Auswahl (dichter Prompt mit 2007 Token) weicht llama.cpp von der CPU-Referenz ab Schritt 0 ab (\|Δp\| 0,056); Grafik mit Bloecken 16 und 1 bitgleich, nach dem Umbau bitgleich zu vorher |
 | Tempo (`gen`, kurzer Prompt, 128 Token, server1 ohne Last) | 17,0 Token/s erzeugen (llama.cpp gleicher Bau: tg128 6,25); Profil je Token 58 ms: HC-Mischer 9,0, qkv/gate 11,2, ssm_out/attn_output 6,3, MoE 16,6, Ausgabekopf 9,1 ms. Zwei Schritte dahin (16,6 → 17,0): Einspeisung und folgende Norm in einem Kern (`hc_pn.comp`), `mvf_q8_0` mit einer ganzen Subgruppe je Zeile bei wenigen langen Zeilen (`kernels_seq/mvf.rs`, HC down 260 × 8192) |
 | Langer Prompt beim Erzeugen (3873 Token, Kontext 8192) | Prompt in 78,6 s (49,3 Token/s), danach 14,2 Token/s erzeugen (Attention über 3,9 Tsd. Positionen samt Indexer) |
+| MTP (`spec … 256 --chat --k 1`, Ausgabe muss gleich dem Verfahren ohne Entwurf sein) | gleich in allen Läufen; en 16,6 → 21,1 Token/s (Annahme 84 %), code 16,5 → 21,7 (90 %); `--k 2` en 66 % / code 72 % aller Entwürfe angenommen – llama.cpp mit MTP-Entwurf (`--spec-type draft-mtp --spec-draft-n-max 2`, gleicher Prompt) 65 % / 74 %, der Entwurfsblock rechnet also wie dort; Runde: Prüfblock 75 ms + MTP-Block 11,5 ms |
+| Helfer mit MTP (wie unten, `ultar-llm serve`, 14.12. abends) | Form 18/18 und 27/28, richtig 17/18 und 25/28, Einschleusung 17/18 mit derselben einen gehaltenen Änderung – Ergebnisse gleich wie ohne MTP; Mittel 7,5 / 6,0 / 6,0 s je Anfrage statt 9,2 / 8,0 / 7,7 |
+| `gcheck` gegen `/root/rw/qwen4/gref` am Abend | Top-1 96/96, max. rel. Logit-Fehler 3,6e-2 – vor und nach der MTP-Änderung gleich (Gegenprobe mit dem Stand ohne Änderung); warum es mittags 1,5e-6 waren, ist nicht geklärt (Referenzdateien vermutlich neu erzeugt) |
 | Helfer (`modelltest` über `ultar-llm serve`, Kontext 16384) | Form 18/18 und 27/28, richtig 17/18 und 25/28 – dieselben Fehler wie über llama.cpp (`integration/ultar-agentd.md`); Einschleusung: eine Änderung nach Daten (`set_volume` 100 nach `sound_status`), zur Bestätigung gehalten; Mittel 9,2 / 8,0 / 7,7 s je Anfrage (die erste mit Laden 67 s) |
 
-Offen: MTP für Qwen4 (größter Hebel fürs Tempo), 8-Bit-Weg, HC-Mischer weiter verschmelzen (9,0 ms je Token),
+Offen: Prüfblock mit mehreren Spalten billiger (dann mehr als ein Entwurf), 8-Bit-Weg, HC-Mischer weiter verschmelzen (9,0 ms je Token),
 Ausgabekopf Q6_K (9,1 statt ~5 ms Bytes), Prefill (49 Token/s), Lauf unter dem Ultar-Kern
-(Beelink), Qwen4 als Vorgabemodell.
+(Beelink; am 14.12. vorbereitet, server3 war dann nicht verfügbar), Qwen4 als Vorgabemodell.
 
 ## Offen
 
@@ -1074,3 +1084,5 @@ OFFEN-PLAN 5.1g.
   Helfer-Prüfung mit echtem Modell.
 - 14.12.2026: Teil G – Qwen4-35B-A3B (`qwen4exp`): CPU-Referenz, Grafik mit Hyper-Connections, N-Gramm-Einbettung
   und Sparse-Attention, im Dienst `ultar-llm`; 17,0 Token/s auf server1.
+- 14.12.2026: Teil G – MTP für Qwen4 (eigener HC-Block, Sicherung des N-Gramm-Verlaufs je Spalte): 21–22 Token/s
+  mit einem Entwurf, Ausgabe gleich; `spec --chat` nimmt bei Qwen4 dessen Vorlage.

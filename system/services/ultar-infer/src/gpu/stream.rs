@@ -124,9 +124,7 @@ pub struct SessionOpts {
 
 impl<'a> Session<'a> {
     pub fn new(ctx: &'a Ctx, g: &'a Gguf, w: &'a Weights, so: SessionOpts) -> VkResult<Self> {
-        // MTP von Qwen4 (eigener HC-Kopf) ist noch nicht umgesetzt
         let has_mtp = so.draft > 0
-            && g.arch() != "qwen4exp"
             && g.tensor(&format!("blk.{}.nextn.eh_proj.weight", n_main(g)))
                 .is_some();
         let opts = Opts {
@@ -139,7 +137,10 @@ impl<'a> Session<'a> {
         };
         let m = GpuModel::new(ctx, g, w, opts)?;
         let mtp = if has_mtp {
-            let mut t = Mtp::new(&m, w, so.draft.min(7), m.n_vocab)?;
+            // Qwen4: jede weitere Pruefspalte laedt eigene Experten (Pruefblock 2 Spalten 74 statt 58 ms),
+            // ein Entwurf je Runde ist am schnellsten (server1 14.12.: 21???22 statt 18???20 t/s mit bis zu 3)
+            let kmax = if g.arch() == "qwen4exp" { 1 } else { 7 };
+            let mut t = Mtp::new(&m, w, so.draft.min(kmax), m.n_vocab)?;
             t.adaptive = true;
             Some(t)
         } else {

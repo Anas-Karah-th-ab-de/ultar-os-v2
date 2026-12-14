@@ -11,7 +11,7 @@ use std::time::Instant;
 use super::model::{GpuModel, Opts};
 use super::run;
 use crate::gguf::Gguf;
-use crate::tokenizer::{chatml, ChatMsg, Tokenizer};
+use crate::tokenizer::{chatml, chatml_qwen4, ChatMsg, Tokenizer};
 use crate::vk::{self, Ctx, Weights};
 
 pub type Res = Result<(), Box<dyn std::error::Error>>;
@@ -83,18 +83,22 @@ pub fn load(p: &Path) -> Result<(Ctx, Gguf, Weights, f64), Box<dyn std::error::E
     Ok((ctx, g, w, t))
 }
 
-fn prompt_ids(g: &Gguf, tok: &Tokenizer, a: &str, chat: bool) -> std::io::Result<Vec<u32>> {
-    let _ = g;
+pub(crate) fn prompt_ids(
+    g: &Gguf,
+    tok: &Tokenizer,
+    a: &str,
+    chat: bool,
+) -> std::io::Result<Vec<u32>> {
     let mut p = text_arg(a)?;
     if chat {
-        p = chatml(
-            &[ChatMsg {
-                role: "user",
-                content: &p,
-            }],
-            true,
-            false,
-        );
+        let msgs = [ChatMsg {
+            role: "user",
+            content: &p,
+        }];
+        p = match g.arch() {
+            "qwen4exp" => chatml_qwen4(&msgs, true, false),
+            _ => chatml(&msgs, true, false),
+        };
     }
     Ok(tok.encode(&p, true))
 }

@@ -4,7 +4,8 @@
 //         gate = sigmoid(sign(sc)·sqrt(max(|sc|, 1e-6))), g[c][s][i] = v[c][i]·gate
 // 1 Conv: ein Thread je Kanal ch (hc·d), Spalten der Reihe nach: kausale Conv (Kern kern, Abstand dil)
 //         ueber nd mit dem Verlauf st[(kern-1)·dil][hc·d] (aelteste zuerst);
-//         r[c][ch] += g[c][ch] + silu(Σ_k w[ch][k]·nd[t − (kern−1−k)·dil][ch]); danach Verlauf fortschreiben
+//         r[c][ch] += g[c][ch] + silu(Σ_k w[ch][k]·nd[t − (kern−1−k)·dil][ch]); danach Verlauf fortschreiben;
+//         mit hist zusaetzlich der Verlauf nach jeder Spalte (Ruecksprung der Spekulation)
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
 
@@ -14,6 +15,7 @@ layout(push_constant, scalar) uniform PC {
     uint64_t c;   // 0: v  [c][d]      1: st
     uint64_t w;   //                   1: Conv-Kern f16 [ch][kern]
     uint64_t y;   // 0: g              1: r
+    uint64_t hist; //                  1: Verlauf nach jeder Spalte [c][(kern-1)·dil][hc·d] oder 0
     uint n;
     uint d;
     uint hc;
@@ -63,6 +65,13 @@ void main() {
         }
         uint o = col * wd + ch;
         WF(pc.y).v[o] = RF(pc.y).v[o] + (RF(pc.b).v[o] + silu(acc));
+        if (pc.hist != 0ul) {
+            WF hs = WF(pc.hist + uint64_t(col * nh * wd) * 4u);
+            for (uint j = 0u; j < nh; j++) {
+                int at = int(col) + 1 - int(nh) + int(j);
+                hs.v[j * wd + ch] = at >= 0 ? nd.v[uint(at) * wd + ch] : st.v[(col + 1u + j) * wd + ch];
+            }
+        }
     }
     for (uint j = 0u; j < nh; j++) {
         int at = int(pc.n) - int(nh) + int(j);

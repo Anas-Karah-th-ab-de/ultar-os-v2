@@ -2,11 +2,11 @@
 //! Puffer), Token-Einbettung und N-Gramm-Zeilen per Hash (`q4rows.comp`), Gate und Conv mit Verlauf
 //! (`ple.comp`).
 
-use super::{dev, wr, GpuModel, Opts, Q4Gpu, D, MAXN, PD};
+use super::{dev, wr, GpuModel, Opts, Q4Gpu, D, MAXN, PD, SNAPN};
 use crate::gguf::Gguf;
 use crate::model::{PleLayer, Qwen4Desc};
 use crate::vk::kernels::RowsPar;
-use crate::vk::{Buffer, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
+use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
 /// Gewichte der N-Gramm-Einbettung einer Schicht
 pub(crate) struct PleW {
@@ -55,6 +55,8 @@ pub(crate) struct PleGpu {
     th: Buffer,
     /// Verlauf der Conv [(kern-1)·dil][hc·D]
     pub(crate) st: Buffer,
+    /// Verlauf nach jeder Spalte (nur mit Spekulation): [SNAPN][(kern-1)·dil][hc·D]
+    hist: Option<Buffer>,
     _par: Buffer,
     win: Buffer,
     _tab: Vec<Buffer>,
@@ -93,6 +95,10 @@ impl PleGpu {
             },
             th: ctx.buffer((opts.ctx as u64 + MAXN as u64) * 4, MemKind::Device)?,
             st: ctx.buffer(st_len.max(1) * 4, MemKind::Device)?,
+            hist: match opts.snapshots {
+                true => Some(ctx.buffer(st_len.max(1) * 4 * SNAPN as u64, MemKind::Device)?),
+                false => None,
+            },
             _par: parb,
             win,
             _tab: tab,
@@ -144,7 +150,31 @@ impl PleGpu {
     }
 }
 
+impl PleGpu {
+    /// Adresse des Tokenverlaufs (der MTP-Block liest seine Einbettung ohne ihn zu schreiben)
+    pub(super) fn th_addr(&self) -> u64 {
+        self.th.addr
+    }
+}
+
 impl GpuModel<'_> {
+    /// Verlauf der N-Gramm-Conv auf die Sicherung der Spalte c setzen (Ruecksprung der Spekulation)
+    pub(crate) fn rec_ple_rollback(&self, rec: &mut Recorder, c: u32) -> VkResult<()> {
+        let Some(p) = self.io.q4.as_ref().map(|q| &q.ple) else {
+            return Ok(());
+        };
+        let Some(h) = &p.hist else {
+            return Err(VkError("Sicherung der PLE-Zustaende fehlt".into()));
+        };
+        let reg = [CopyRegion {
+            src_offset: c as u64 * p.st.size,
+            dst_offset: 0,
+            size: p.st.size,
+        }];
+        rec.copy(h, &p.st, &reg)?;
+        Ok(())
+    }
+
     /// Token-Einbettung (schreibt den Tokenverlauf), hc Kopien in die Stroeme, N-Gramm-Zeilen
     pub(super) fn rec_q4_rows(&self, rec: &mut Recorder, q: &Q4Gpu, n: u32) -> VkResult<()> {
         let (b, p) = (&self.b, &q.ple);
@@ -173,7 +203,14 @@ impl GpuModel<'_> {
     }
 
     /// N-Gramm-Einbettung einer Schicht auf den Residualstrom
-    pub(super) fn rec_ple(&self, rec: &mut Recorder, q: &Q4Gpu, w: &PleW, n: u32) -> VkResult<()> {
+    pub(super) fn rec_ple(
+        &self,
+        rec: &mut Recorder,
+        q: &Q4Gpu,
+        w: &PleW,
+        n: u32,
+        snap: bool,
+    ) -> VkResult<()> {
         let (k, p, eps) = (&self.k, &q.ple, self.eps);
         let (pb, wd, rows) = (&p.bufs, q.hc * D, n * q.hc);
         let res = q.bufs.res.addr;
@@ -195,7 +232,7 @@ impl GpuModel<'_> {
         )?;
         k.rmsnorm_grouped(rec, res, D, w.nq.addr, q.hc, pb.pqn.addr, D, D, rows, eps)?;
         rec.barrier();
-        let gate = [pb.pkn.addr, pb.pqn.addr, pb.pv.addr, 0, pb.pg.addr];
+        let gate = [pb.pkn.addr, pb.pqn.addr, pb.pv.addr, 0, pb.pg.addr, 0];
         k.ple(rec, 0, gate, n, D, q.hc, p.kern, p.dil)?;
         rec.barrier();
         k.rmsnorm_grouped(
@@ -211,7 +248,11 @@ impl GpuModel<'_> {
             eps,
         )?;
         rec.barrier();
-        let conv = [pb.pnd.addr, pb.pg.addr, p.st.addr, w.conv.addr, res];
+        let hist = match (&p.hist, snap) {
+            (Some(h), true) => h.addr,
+            _ => 0,
+        };
+        let conv = [pb.pnd.addr, pb.pg.addr, p.st.addr, w.conv.addr, res, hist];
         k.ple(rec, 1, conv, n, D, q.hc, p.kern, p.dil)?;
         rec.barrier();
         Ok(())

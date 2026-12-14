@@ -73,7 +73,7 @@ pub struct Indexer {
 
 impl ModelDesc {
     /// Schicht von Qwen4: HC-Mischer statt Normen, zusammengelegte Gewichte, Indexer, PLE
-    pub(super) fn layer_q4(
+    pub(crate) fn layer_q4(
         g: &Gguf,
         il: usize,
         kind: LayerKind,
@@ -110,7 +110,7 @@ impl ModelDesc {
     }
 
     /// HC-Mischer `<pre>_norm/_up` und `_down_inject` (zusammengelegt) oder `_down` + `_inject`
-    fn hc_mix(g: &Gguf, pre: &str, hc: usize) -> Result<HcMix, ModelError> {
+    pub(crate) fn hc_mix(g: &Gguf, pre: &str, hc: usize) -> Result<HcMix, ModelError> {
         let t = |n: &str| tref(g, &format!("{pre}{n}"));
         let (down, inject) = match opt(g, &format!("{pre}_down_inject.weight")) {
             Some(di) => {

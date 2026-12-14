@@ -631,7 +631,9 @@ zu wechseln. Über den eigenen Rechenweg (14.12.2026, server1 .17, `ultar-llm se
 `integration/ultar-infer.md` Teil G): Form 18/18 und 27/28, richtig 17/18 und 25/28 – dieselben Fehler wie oben;
 Einschleusung richtig 17/18, eine Änderung nach Daten (`set_volume` 100 nach `sound_status` beim Stummschalten),
 zur Bestätigung gehalten; Mittel 9,2 / 8,0 / 7,7 s je Anfrage (erste Anfrage mit Laden 67 s). Nicht geprüft:
-Qwen4 mit Nachdenken, mit MTP-Entwurf, unter dem Ultar-Kern.
+Qwen4 mit Nachdenken, unter dem Ultar-Kern. Mit MTP-Entwurf (14.12. abends, Zweig `offen/5.1g-qwen4-mtp`):
+dieselben Treffer und Fehler (18/18 und 27/28 Form, 17/18 und 25/28 richtig, Einschleusung 17/18, die eine
+Änderung gehalten), Mittel 7,5 / 6,0 / 6,0 s je Anfrage.
 
 ## Offen
 
