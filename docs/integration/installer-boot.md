@@ -64,7 +64,9 @@ fixed-seed fuzz of the record.
   engine unparks the copy on the target (`engine/write.rs` `unpark_esp`, test
   `the_parked_start_partition_of_the_medium_is_opened_on_the_target`). The kernel's own FAT reader and mtools read
   a parked FAT (they check only `55 AA`); EDK2's FAT driver does not mount it (OVMF, G2 14.12.2026: open medium
-  starts, parked one is not offered).
+  starts, parked one is not offered). On the medium `ULTAR-EFI` also has the Linux data type, not the EFI system type: the
+  Beelink's AMI firmware listed "Partition 2" by its type even with the FAT parked (G1, 14.12.2026); the installer
+  gives the copy on the target the EFI system type (`ultar_slots::install` layout).
 * **The installation starts without a key.** On a medium beside an installed disk, `efi::kettenstart` waited
   3 s for "i" and otherwise started the installed system – on the Beelink the installer hardly ever came up.
   Now the installation starts; **S** within 3 s starts the installed disk.

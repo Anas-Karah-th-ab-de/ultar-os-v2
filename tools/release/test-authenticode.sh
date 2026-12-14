@@ -55,7 +55,7 @@ cp "$KERN" "$T/kernel-slot.efi"; head -c $((256 + 65536)) /dev/zero >>"$T/kernel
 truncate -s 64M "$T/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$T/esp.fat" >/dev/null
 mmd -i "$T/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR; mcopy -i "$T/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$T/esp.fat" "$T/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
-python3 tools/kern-test/gptimg.py "$O/medium-unsigned.img" "ULTAR-INSTALL:esp:$T/install.fat" "ULTAR-EFI:esp:$T/esp.fat" \
+python3 tools/kern-test/gptimg.py "$O/medium-unsigned.img" "ULTAR-INSTALL:esp:$T/install.fat" "ULTAR-EFI:linux:$T/esp.fat" \
   "ultar-kernel:raw:$T/kernel-slot.efi" >/dev/null
 python3 tools/release/esp-park.py "$O/medium-unsigned.img" hide >/dev/null
 M=$O/medium-signed.img; cp "$O/medium-unsigned.img" "$M"

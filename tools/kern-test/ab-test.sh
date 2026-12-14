@@ -223,7 +223,7 @@ mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' > "$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 mkdir -p "$W/data-root/ultar"; cp "$W/verity-mess" "$W/data-root/verity-mess"; mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 256M
 root_owned "$W/data.ext4" "$W/data-root"; rm -rf "$W/data-root"
-python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
+python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:linux:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel.efi" "ultar-compat:linux:$W/sys-a.ext4" "ultar-data:linux:$W/data.ext4"
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # 4) The stick with the offline bundles (FAT32, no partition table)

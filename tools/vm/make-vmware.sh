@@ -154,6 +154,10 @@ PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
+# drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
+# (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
+# network (G1, 14.12.2026: no LAN address after installing an image built without them)
+SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -224,6 +228,11 @@ sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
+# every program a service of rootfs starts is in the tree with that service (a program without its service never runs:
+# ultar-netztreiber was in the image without netztreiber-e610, and the E610 had no driver at all)
+for f in rootfs/etc/ultar/services/netztreiber-e610*.toml; do
+  [ -f "$R/etc/ultar/services/$(basename "$f")" ] || fail "service missing in the image: $(basename "$f")"
+done
 # The launcher as shipped, but accepting a missing network namespace. The Ultar kernel has them now
 # (docs/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
 # loopback only; the acceptance only keeps an image bootable with an older kernel.
@@ -514,9 +523,11 @@ mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.f
 mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 printf '%s\n' "$LANG_CODE" >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
-python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
+python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:linux:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
-# the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
+# the payload start partition parked and typed as data, not as EFI system partition: the firmware boot menu offers only
+# the installer (tools/release/esp-park.py; the Beelink's AMI firmware listed "Partition 2" by its type even when its
+# FAT was parked, G1 14.12.2026); the installer writes the copy on the target with the EFI system type
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # UPDATE_OUT=<dir>: the payloads of a system update with exactly this image's kernel and system tree
 # (tools/release/build-release.sh makes the update manifest from them)

@@ -243,7 +243,7 @@ mmd -i "$M/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar
 mcopy -i "$M/esp.fat" "$T/kernel.efi" ::/EFI/BOOT/BOOTX64.EFI; mcopy -i "$M/esp.fat" "$M/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 cp "$T/system-unsigned.ext4" "$M/system.ext4"
 mkfs.ext4 -q -F -b 4096 -L ultar-data "$M/data.ext4" 8M
-python3 tools/kern-test/gptimg.py "$M/medium.img" "ULTAR-INSTALL:esp:$M/install.fat" "ULTAR-EFI:esp:$M/esp.fat" \
+python3 tools/kern-test/gptimg.py "$M/medium.img" "ULTAR-INSTALL:esp:$M/install.fat" "ULTAR-EFI:linux:$M/esp.fat" \
   "ultar-kernel:raw:$M/kernel-slot.efi" "ultar-compat:linux:$M/system.ext4" "ultar-data:linux:$M/data.ext4" >/dev/null
 # the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
 python3 tools/release/esp-park.py "$M/medium.img" hide >/dev/null
