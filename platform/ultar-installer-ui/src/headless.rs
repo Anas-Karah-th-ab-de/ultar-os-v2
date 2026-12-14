@@ -220,7 +220,10 @@ impl std::fmt::Display for HeadlessError {
                 write!(f, "no offered disk holds the partition named under require")
             }
             HeadlessError::Ambiguous => {
-                write!(f, "more than one disk holds the partition named under require")
+                write!(
+                    f,
+                    "more than one disk holds the partition named under require"
+                )
             }
         }
     }
@@ -394,22 +397,39 @@ mod tests {
             disk("nvme0n1", &["", "", ""]),
             disk("nvme1n1", &["ULTAR-EFI", "ultar-data"]),
         ];
-        let spec = |text: &str| Spec::parse(&format!("user = anas\npassword = 24680135792\n{text}")).unwrap();
+        let spec = |text: &str| {
+            Spec::parse(&format!("user = anas\npassword = 24680135792\n{text}")).unwrap()
+        };
         let star = spec("disk = *\nerase = *\nrequire = ultar-data\n");
         assert_eq!(target(&disks, &star), Ok(1));
         // named: only when it holds the partition
-        assert_eq!(target(&disks, &spec("disk = nvme1n1\nerase = nvme1n1\nrequire = ultar-data\n")), Ok(1));
         assert_eq!(
-            target(&disks, &spec("disk = nvme0n1\nerase = nvme0n1\nrequire = ultar-data\n")),
+            target(
+                &disks,
+                &spec("disk = nvme1n1\nerase = nvme1n1\nrequire = ultar-data\n")
+            ),
+            Ok(1)
+        );
+        assert_eq!(
+            target(
+                &disks,
+                &spec("disk = nvme0n1\nerase = nvme0n1\nrequire = ultar-data\n")
+            ),
             Err(HeadlessError::Required)
         );
         // `*` never without `require`, never with two candidates, never with none
-        assert_eq!(target(&disks, &spec("disk = *\nerase = *\n")), Err(HeadlessError::Required));
+        assert_eq!(
+            target(&disks, &spec("disk = *\nerase = *\n")),
+            Err(HeadlessError::Required)
+        );
         let two = [disk("a", &["ultar-data"]), disk("b", &["ultar-data"])];
         assert_eq!(target(&two, &star), Err(HeadlessError::Ambiguous));
         assert_eq!(target(&disks[..1], &star), Err(HeadlessError::Required));
         // without `require` a named disk is taken as before
-        assert_eq!(target(&disks, &spec("disk = nvme0n1\nerase = nvme0n1\n")), Ok(0));
+        assert_eq!(
+            target(&disks, &spec("disk = nvme0n1\nerase = nvme0n1\n")),
+            Ok(0)
+        );
     }
 
     #[test]
