@@ -90,9 +90,9 @@ fully signed start chain and A/B updates – in one small system with Arabic fir
 
 ## Where we stand
 
-**Pre-production, 6 of 10** (software, assessment of 2026-12-11 in `docs/PRE-PRODUCTION-READINESS.md`):
-security architecture 9 · technical maturity 7.5 · proven security 7.5 · product maturity 5.5 · security ready for
-production 5.5. Not higher because `main` was mostly red after code changes on 10 and 11 December. Path:
+**Pre-production, 6 of 10** (software, assessment of 2026-12-11, security axes 2026-12-13, in `docs/PRE-PRODUCTION-READINESS.md`):
+security architecture 9.5 · technical maturity 7.5 · proven security 8.5 · product maturity 5.5 · security ready for
+production 6. Not higher because `main` was mostly red after code changes on 10 and 11 December. Path:
 PRE-PRODUCTION-READY → HARDWARE-VALIDATION → PRODUCTION-READY. Hardware: the check on the Beelink has been running
 since 2026-12-10 along a checklist of 204 items – run of 2026-12-12: 85 passed, 4 with an error, 115 still open.
 Proven: start, DMA protection, kernel protection, rights of services, display, wired and Wi-Fi network with data,

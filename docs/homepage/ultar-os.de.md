@@ -90,9 +90,9 @@ durchgehend signierte Startkette und A/B-Updates – in einem kleinen System, Ar
 
 ## Wo wir stehen
 
-**Pre-Production, 6 von 10** (Software, Bewertung 11.12.2026 in `docs/PRE-PRODUCTION-READINESS.md`):
-Sicherheitsarchitektur 9 · Technische Reife 7,5 · Nachgewiesene Sicherheit 7,5 · Produktreife 5,5 ·
-Sicherheit für Produktion 5,5. Nicht höher, weil `main` nach Code-Änderungen am 10. und 11.12. meist rot war.
+**Pre-Production, 6 von 10** (Software, Bewertung 11.12.2026, Sicherheitsachsen 13.12.2026, in `docs/PRE-PRODUCTION-READINESS.md`):
+Sicherheitsarchitektur 9,5 · Technische Reife 7,5 · Nachgewiesene Sicherheit 8,5 · Produktreife 5,5 ·
+Sicherheit für Produktion 6. Nicht höher, weil `main` nach Code-Änderungen am 10. und 11.12. meist rot war.
 Weg: Pre-Production-reif → Hardware-Prüfung → Produktionsreif.
 Hardware: die Prüfung am Beelink läuft seit 10.12.2026 nach einer Prüfliste mit 204 Punkten – Durchgang 12.12.:
 85 bestanden, 4 mit Fehler, 115 noch offen. Belegt sind Start, DMA-Schutz, Kern-Schutz, Rechte der Dienste, Anzeige,
