@@ -240,11 +240,11 @@ def d_helper(lang):
 # ------------------------------------------------------------------ 5. maturity (bar chart, one series)
 AXES = [
     (L("ما قبل الإنتاج (البرمجيات) – الإجمالي", "Pre-production (software) – overall", "Pre-Production (Software) – gesamt"), 6.0, True),
-    (L("بنية الأمان", "Security architecture", "Sicherheitsarchitektur"), 9.0, False),
+    (L("بنية الأمان", "Security architecture", "Sicherheitsarchitektur"), 9.5, False),
     (L("النضج التقني", "Technical maturity", "Technische Reife"), 7.5, False),
-    (L("أمان مُثبَت", "Proven security", "Nachgewiesene Sicherheit"), 7.5, False),
+    (L("أمان مُثبَت", "Proven security", "Nachgewiesene Sicherheit"), 8.5, False),
     (L("نضج المنتج", "Product maturity", "Produktreife"), 5.5, False),
-    (L("أمان جاهز للإنتاج", "Security ready for production", "Sicherheit für Produktion"), 5.5, False),
+    (L("أمان جاهز للإنتاج", "Security ready for production", "Sicherheit für Produktion"), 6.0, False),
 ]
 
 
@@ -257,10 +257,10 @@ def d_maturity(lang):
     W, top, rh = 960, 34, 46
     H = top + len(AXES) * rh + 40
     c = Canvas("maturity", lang, W, H,
-               L("درجات النضج من 10 (2026-12-11)", "Maturity scores out of 10 (2026-12-11)", "Reifegrade von 10 (11.12.2026)"),
-               L("الإجمالي 6؛ بنية الأمان 9؛ النضج التقني 7.5؛ أمان مُثبَت 7.5؛ نضج المنتج 5.5؛ أمان جاهز للإنتاج 5.5.",
-                 "Overall 6; security architecture 9; technical maturity 7.5; proven security 7.5; product maturity 5.5; security ready for production 5.5.",
-                 "Gesamt 6; Sicherheitsarchitektur 9; technische Reife 7,5; nachgewiesene Sicherheit 7,5; Produktreife 5,5; Sicherheit für Produktion 5,5."))
+               L("درجات النضج من 10 (2026-12-13)", "Maturity scores out of 10 (2026-12-13)", "Reifegrade von 10 (13.12.2026)"),
+               L("الإجمالي 6؛ بنية الأمان 9.5؛ النضج التقني 7.5؛ أمان مُثبَت 8.5؛ نضج المنتج 5.5؛ أمان جاهز للإنتاج 6.",
+                 "Overall 6; security architecture 9.5; technical maturity 7.5; proven security 8.5; product maturity 5.5; security ready for production 6.",
+                 "Gesamt 6; Sicherheitsarchitektur 9,5; technische Reife 7,5; nachgewiesene Sicherheit 8,5; Produktreife 5,5; Sicherheit für Produktion 6."))
     lx, bx, bw = 12, 330, 560
     for t in range(0, 11, 1):
         x = bx + bw * t / 10
@@ -305,9 +305,9 @@ def d_road(lang):
     c.parts.append(f'<rect class="bar hi" x="{c.x(px, pw * 0.6):.1f}" y="{py}" width="{pw * 0.6:.1f}" height="10" rx="5"/>')
     c.text(px, py - 9, L("نحن هنا: 6 من 10", "We are here: 6 of 10", "Wir sind hier: 6 von 10"), "s g", "start")
     c.text(12 + bw + gap + 20, py - 9, L("جارٍ منذ 2026-12-10", "Running since 2026-12-10", "Läuft seit 10.12.2026"), "s", "start")
-    c.text(W / 2, H - 14, L("تقييم 2026-12-11 مقابل main ‏(eaf94e2a)؛ فحص العتاد جارٍ منذ 2026-12-10 ولا يدخل في هذه الدرجة",
-                           "Assessment 2026-12-11 against main (eaf94e2a); the hardware check has been running since 2026-12-10 and does not count here",
-                           "Bewertung 11.12.2026 gegen main (eaf94e2a); die Hardware-Prüfung läuft seit 10.12.2026 und zählt hier nicht mit"), "s mu")
+    c.text(W / 2, H - 14, L("تقييم 2026-12-11 مقابل main ‏(eaf94e2a)، ومحاور الأمان 13 ديسمبر؛ فحص العتاد جارٍ منذ 2026-12-10 ولا يدخل في هذه الدرجة",
+                           "Assessment 2026-12-11 against main (eaf94e2a), security axes 2026-12-13; the hardware check has been running since 2026-12-10 and does not count here",
+                           "Bewertung 11.12.2026 gegen main (eaf94e2a), Sicherheitsachsen 13.12.2026; die Hardware-Prüfung läuft seit 10.12.2026 und zählt hier nicht mit"), "s mu")
     return c.svg()
 
 

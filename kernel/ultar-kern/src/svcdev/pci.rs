@@ -85,6 +85,7 @@ const EPERM: i64 = 1;
 const EACCES: i64 = 13;
 
 mod netz;
+mod reset;
 mod window;
 pub use window::{get_window, set_window, DeviceWindow};
 
@@ -160,11 +161,11 @@ impl Drop for Bound {
         // 1. the device stops: no DMA, no messages (before any buffer leaves the domain)
         let cmd = d.r32(0x04) & 0xffff;
         d.w32(0x04, cmd & !(1 << 2));
-        messages_off(d);
+        reset::messages_off(d);
         // 1b. SA-3 N-05: a function-level reset where the device offers it – nothing the process left in
         // the device (queues, firmware state, half-done DMA) survives into the next binding or a kernel
         // driver; then bus master stays off as reset leaves it
-        let reset = function_level_reset(d);
+        let flr = reset::function_level_reset(d);
         // 2. its vectors
         let inner = core::mem::take(&mut *self.inner.lock());
         for &v in &inner.vectors {
@@ -180,58 +181,13 @@ impl Drop for Bound {
         drop(inner);
         SLOT_USED.lock()[self.slot] = false;
         HELD.lock().retain(|b| *b != (d.bus, d.dev, d.func));
-        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {}, {} dma-seiten zurueck", d.id(), if reset { "flr" } else { "ohne flr (geraet kann es nicht)" }, pages);
+        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {}, {} dma-seiten zurueck", d.id(), if flr { "flr" } else { "ohne flr (geraet kann es nicht)" }, pages);
         key(self.slot).changed(crate::kernspeed::Src::Geraet);
     }
 }
 
-/// PCIe function-level reset (PCIe Base 6.x §6.6.2): the PCI Express capability (id 0x10) says in Device
-/// Capabilities bit 28 whether the function has it; bit 15 of Device Control starts it, and the
-/// function is ready again after 100 ms. `false`: the function has no FLR (nothing was done).
-///
-/// The reset clears the function's configuration as well (BARs, Device Control): like Linux
-/// (`pci_save_state`/`pci_restore_state`) the header and the PCIe Device Control registers are kept
-/// and written back, the command register last with bus mastering off – otherwise the next binding
-/// found BAR 0 at address 0 and read only `0xffffffff` (device G1, E610, 13.12.2026).
-fn function_level_reset(d: &PciDev) -> bool {
-    let Some((at, _)) = d.caps().into_iter().find(|&(_, id)| id == 0x10) else { return false };
-    if d.r32(at + 4) >> 28 & 1 == 0 {
-        return false;
-    }
-    // header dwords 0x0c..=0x3c (cache line, BARs, subsystem, ROM, interrupt line), the command word,
-    // Device Control (+0x08) and Device Control 2 (+0x28) of the PCIe capability
-    let header: [u32; 13] = core::array::from_fn(|i| d.r32(0x0c + i as u8 * 4));
-    let cmd = d.r32(0x04) & 0xffff;
-    let (devctl, devctl2) = (d.r32(at + 8) & 0xffff, d.r32(at + 0x28) & 0xffff);
-    d.w32(at + 8, devctl | 1 << 15);
-    let end = crate::arch::uptime_ms() + 100;
-    while crate::arch::uptime_ms() < end {
-        core::hint::spin_loop();
-    }
-    for (i, v) in header.iter().enumerate() {
-        d.w32(0x0c + i as u8 * 4, *v);
-    }
-    // (the status halves are RW1C: writing 0 there leaves them)
-    d.w32(at + 8, devctl & !(1 << 15));
-    d.w32(at + 0x28, devctl2);
-    d.w32(0x04, cmd & !(1 << 2));
-    true
-}
-
 /// Devices bound to a handle now (bus, device, function).
 static HELD: Mutex<Vec<(u8, u8, u8)>> = Mutex::new(Vec::new());
-
-/// MSI and MSI-X of `d` off (capability bits only; vectors are freed by the caller).
-fn messages_off(d: &PciDev) {
-    for (at, id) in d.caps() {
-        let head = d.r32(at);
-        match id {
-            0x05 => d.w32(at, head & !(1 << 16)),
-            0x11 => d.w32(at, (head & !(1 << 31)) | 1 << 30),
-            _ => {}
-        }
-    }
-}
 
 /// An open node: unbound until `UPCI_BIND`.
 pub struct PciFd {
