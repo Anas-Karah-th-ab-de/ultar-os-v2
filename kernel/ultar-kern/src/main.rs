@@ -229,6 +229,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::haerten();
         arch::pat_setzen();
         arch::hwp_an();
+        // how idle cores sleep (before any core sleeps; reported with the speed of the core)
+        let _ = proc::nap::choose_sleep();
         // without NX there is no W^X: no start (clear message)
         paging::wx::nx_required();
         paging::init(mem::top(&boot), fb);

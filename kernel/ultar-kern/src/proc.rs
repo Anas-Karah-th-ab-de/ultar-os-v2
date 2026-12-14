@@ -1328,7 +1328,12 @@ fn idle() {
         crate::iommu::idle();
     }
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
-    if pictures || crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
+    // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it
+    // (and the core stays in C1); with interrupts the cores sleep deep, so the NPU gets its full clock
+    let short = pictures
+        || crate::svcdev::accel::waiting() && !crate::drivers::intel_npu::irq::working()
+        || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working();
+    if short {
         crate::apic::fast_timer(true);
     }
     // the pictures of a USB dock's screens are the work of a core with nothing else to do (no
@@ -1337,7 +1342,7 @@ fn idle() {
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
     crate::apic::set_idle(true);
-    nap::halt();
+    nap::halt(short);
     crate::apic::set_idle(false);
 }
 

@@ -230,8 +230,16 @@ on the build side).
   1.42 times slower, the clock 1.50 times lower: the gap is the NPU clock, not the job path (interrupts, wake-ups) and
   not the processor's part. The work point request is the same as Linux's (`min`/`max` of the fuses, target the
   nominal ratio, two tiles, divider 4/3); a test kernel that asked for `min = target = max` (1600 MHz) still got at
-  most 1100 MHz, so the power unit caps the NPU under the Ultar kernel. Not yet found why; candidate: the package
-  power budget (the processor's idle states under the Ultar kernel) – open. Also learnt: the extra program needs
+  most 1100 MHz, so the power unit caps the NPU under the Ultar kernel. **Cause and fix (14.12.):** idle cores slept
+  only with `hlt` (C1). The package then drew 52 W at rest (cores 40 W; Ubuntu 10 W) against its limit (MSR 0x64F:
+  PL2 limiting), and the power unit gave the NPU what was left. On Ubuntu, allowing only C1 brought the NPU down to
+  1366 MHz and half the speed. The scheduler now sleeps with MWAIT in the deepest C-state of CPUID leaf 5 (`nap.rs`,
+  `choose_sleep`; only with MWAIT that ends on interrupts and ARAT, else `hlt` as before), each core watching a cache
+  line of its own – a first try watched `NAPPING`, which every core writes, so every MWAIT ended at once and nothing
+  changed. A core whose thread waits for a device without interrupt stays in C1. Result on the Beelink: package 26 W
+  at rest, NPU at 1600 MHz, encoder 228 ms, 12 decoder steps 133 ms, `small` 0.363 s per request (Ubuntu 0.356 s);
+  the self tests unchanged (same results as with `hlt`). Ruled out on the way (Ubuntu): energy/performance bias,
+  HWP request, scheduling mode of the firmware (OS like Ultar or HW: both 1600 MHz). Also learnt: the extra program needs
   `ZE_ENABLE_ALT_DRIVERS=<driver>` when the loader comes from the bundle and not from `/pkg/npu-laufzeit` (the remote
   test kernel shows no `/pkg`), and the boot partition needs firmware 20261028 (with 20260630 `zeInit` finds no NPU
   through the 1.39.1 driver).
@@ -271,7 +279,6 @@ What is proven, by level – each line is a separate claim:
 ## Open
 
 * OFFEN-PLAN 4.5c – NPU inference: the whole service with the hand-over in the laboratory (so far the example
-  `npu_transcribe` under the Ultar kernel); the NPU clock under the Ultar kernel (at most 1066–1100 MHz instead of
-  1600 MHz, power unit caps it, cause open); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
+  `npu_transcribe` under the Ultar kernel); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
   signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.

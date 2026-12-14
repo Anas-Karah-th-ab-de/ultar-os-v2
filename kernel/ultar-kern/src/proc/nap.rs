@@ -72,13 +72,15 @@ static APIC: [AtomicU32; MAXCPU] = [const { AtomicU32::new(0) }; MAXCPU];
 /// sleeps of the scheduler in all and their time stamp ticks, cores woken for an event, cores
 /// woken for a ready thread, cores woken for a device, device events that woke nobody (this
 /// core looks itself, or none sleeps).
-static STAT: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
+static STAT: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
 const PASSES: usize = 0;
 const VAIN: usize = 1;
 const NAPS: usize = 2;
 const WOKEN: usize = 3;
 const HALTS: usize = 4;
 const SLEPT: usize = 5;
+/// Sleeps in the deep C-state (MWAIT) among [`HALTS`].
+const DEEP_NAPS: usize = 10;
 const KICKS: usize = 6;
 const SPARE: usize = 7;
 const DEVICE: usize = 8;
@@ -243,10 +245,53 @@ fn wake_one(stat: usize) -> bool {
     false
 }
 
+/// No MWAIT: cores sleep with `hlt` (C1).
+const NO_MWAIT: u32 = u32::MAX;
+/// MWAIT hint of the deepest C-state the processor offers ([`choose_sleep`]), or [`NO_MWAIT`].
+static DEEP: AtomicU32 = AtomicU32::new(NO_MWAIT);
+
+/// One cache line per core for MONITOR that nobody writes: a watched line that other cores write
+/// (like [`NAPPING`]) would end every MWAIT at once and keep the cores awake.
+#[repr(align(64))]
+struct Line(#[allow(dead_code)] u64);
+static WATCH: [Line; MAXCPU] = [const { Line(0) }; MAXCPU];
+
+/// How an idle core sleeps, chosen once at the start. With `hlt` alone a core never goes below C1:
+/// sixteen idle cores drew about 40 W, the package ran into its power limit and the power unit gave
+/// the NPU at most 1066 MHz instead of 1600 (Beelink, 14.12.2026: Whisper 0.50 instead of 0.36 s;
+/// with MWAIT the package draws 26 W at rest and Whisper takes 0.36 s, as under Ubuntu).
+/// The deepest C-state of CPUID leaf 5 is used when the processor offers MONITOR/MWAIT, lets an
+/// interrupt end MWAIT with interrupts off (leaf 5 ECX bits 0 and 1) and its local APIC timer
+/// runs on in deep C-states (ARAT, leaf 6 EAX bit 2 – the scheduler's tick comes from it). A
+/// virtual machine usually reports none of this and keeps `hlt`. Returns the hint for the report.
+pub fn choose_sleep() -> Option<u32> {
+    use core::arch::x86_64::__cpuid;
+    // the leaves are read only below the reported maximum
+    let (max, l1) = (__cpuid(0).eax, __cpuid(1).ecx);
+    if max < 6 || l1 & (1 << 3) == 0 {
+        return None;
+    }
+    let (l5, arat) = (__cpuid(5), __cpuid(6).eax & (1 << 2) != 0);
+    if l5.ecx & 0b11 != 0b11 || !arat {
+        return None;
+    }
+    // EDX: four bits per C-state with the number of its MWAIT sub-states; hint = (C-state - 1) << 4
+    let n = (1..8u32).rev().find(|n| (l5.edx >> (4 * n)) & 0xF != 0)?;
+    let hint = (n - 1) << 4;
+    DEEP.store(hint, Ordering::Relaxed);
+    Some(hint)
+}
+
+/// The MWAIT hint idle cores use, if any (for the report).
+pub fn deep_hint() -> Option<u32> {
+    Some(DEEP.load(Ordering::Relaxed)).filter(|&h| h != NO_MWAIT)
+}
+
 /// Sleeps until the next interrupt – unless a wanted mark came back or an event or device event
-/// was reported since this core's last look.
+/// was reported since this core's last look. `short`: a thread waits for a device and the fast
+/// timer runs – the core stays in C1 (`hlt`), a deep C-state would only add its exit time.
 /// Interrupts are off on entry and on afterwards.
-pub(super) fn halt() {
+pub(super) fn halt(short: bool) {
     let c = cpu();
     if APIC[c].load(Ordering::Relaxed) == 0 {
         APIC[c].store(crate::apic::id() + 1, Ordering::Relaxed);
@@ -256,9 +301,23 @@ pub(super) fn halt() {
         && DEV_GEN.load(Ordering::SeqCst) == DEV_SEEN[c].load(Ordering::Relaxed)
     {
         let t = crate::arch::rdtsc();
-        // SAFETY: `sti; hlt` in one step – an interrupt that arrived since the look above is
-        // pending and ends the halt at once; no memory is touched.
-        unsafe { core::arch::asm!("sti; hlt") };
+        let deep = DEEP.load(Ordering::Relaxed);
+        if short || deep == NO_MWAIT {
+            // SAFETY: `sti; hlt` in one step – an interrupt that arrived since the look above is
+            // pending and ends the halt at once; no memory is touched.
+            unsafe { core::arch::asm!("sti; hlt") };
+        } else {
+            let watch = core::ptr::addr_of!(WATCH[c]) as u64;
+            // SAFETY: MONITOR on a static of the kernel (only watched, not written); MWAIT with
+            // ECX bit 0 ends on an interrupt although interrupts are still off, so one that arrived
+            // since the look above ends it at once, as with `sti; hlt`; `sti` then lets it in.
+            unsafe {
+                core::arch::asm!("monitor", in("rax") watch, in("ecx") 0, in("edx") 0, options(nostack));
+                core::arch::asm!("mwait", in("eax") deep, in("ecx") 1, options(nostack));
+                core::arch::asm!("sti", options(nostack));
+            }
+            count(DEEP_NAPS, 1);
+        }
         count(SLEPT, crate::arch::rdtsc().wrapping_sub(t));
         count(HALTS, 1);
     } else {
@@ -273,7 +332,7 @@ pub(super) fn halt() {
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
-        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
+        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
         crate::arch::uptime_ms(),
         s(PASSES),
         s(VAIN),
@@ -286,6 +345,7 @@ pub fn text() -> alloc::string::String {
         crate::irqwait::line_wakes(),
         crate::apic::wake_ipis(),
         s(HALTS),
+        s(DEEP_NAPS),
         crate::acct::ns(s(SLEPT)) / 1_000_000,
         crate::waitkey::any(),
         crate::socket::paced().0,

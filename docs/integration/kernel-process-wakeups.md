@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-14 · MWAIT in deep C-states (branch `offen/4.5c-npu-takt`, Beelink remote test) · before: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -103,6 +103,14 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   writes the completion before its MSI, and the handler reads the entries after a `SeqCst` fence. If the look missed
   the completion, the entry was visible before it and the handler sees it; a wake-up sent between the look and
   `sti; hlt` stays pending and ends the halt at once. A stale entry costs one wake-up for nothing.
+* **How a core sleeps** (`nap::halt`, `nap::choose_sleep`, 14.12.2026): with MONITOR/MWAIT that an interrupt ends
+  although interrupts are off (CPUID leaf 5 ECX bits 0 and 1) and an APIC timer that runs on (ARAT), an idle core
+  sleeps with MWAIT in the deepest C-state leaf 5 names (Arrow Lake H: hint 0x60), watching a cache line of its own
+  (`WATCH`; a line other cores write would end every MWAIT at once); otherwise, and while a thread waits for a device
+  without interrupt (fast timer), `sti; hlt` as before. MWAIT runs with interrupts off and ECX bit 0, so an interrupt
+  that arrived since the last look ends it at once – the same guarantee as `sti; hlt`. Why: in C1 sixteen idle cores
+  drew about 40 W and the power limit took the NPU's clock (`intel-npu.md`). `/proc/ultar/zeitplan` counts the deep
+  sleeps (`tiefschlaf`); the core line of the start report names the way (`Ruhe MWAIT 0x60` or `Ruhe hlt`).
 * **Device event for blocked threads** (`apic::wake_waiters` from `proc::device_wake` – GPU, NPU –, `input.rs`,
   `groups/freeze.rs`, `gen_ixgbe.rs`): wakes **at most one** core sleeping in the scheduler (`proc::nap::device`,
   the same claim of a bit in `NAPPING` as the other wake-ups of `nap`), none when this core is itself in the
