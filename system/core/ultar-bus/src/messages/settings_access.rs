@@ -150,7 +150,10 @@ mod confirm_texts {
                     .find(|l| l.starts_with(&format!("{key} =")))
                     .unwrap_or_else(|| panic!("{lang}: {key}"));
                 for i in 0..args {
-                    assert!(line.contains(&format!("{{arg{i}}}")), "{lang}: {key} arg{i}");
+                    assert!(
+                        line.contains(&format!("{{arg{i}}}")),
+                        "{lang}: {key} arg{i}"
+                    );
                 }
             }
         }

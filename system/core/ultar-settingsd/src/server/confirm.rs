@@ -14,7 +14,7 @@ use crate::core::Core;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 use ultar_bus::messages::settings::{Reset, Set};
-use ultar_bus::messages::settings_access::{ACTION_RESET, ACTION_SET};
+use ultar_bus::messages::settings::{ACTION_RESET, ACTION_SET};
 use ultar_bus::messages::sysdialog::grant::now_ms;
 use ultar_bus::messages::sysdialog::{
     ActionSubject, AuthResult, Authenticate, Grant, CALL_TIMEOUT_MS,
@@ -91,7 +91,7 @@ pub(super) fn ask(
 
 #[cfg(test)]
 mod tests {
-    use ultar_bus::messages::settings_access::{ACTION_RESET, ACTION_SET};
+    use ultar_bus::messages::settings::{ACTION_RESET, ACTION_SET};
     use ultar_bus::messages::sysdialog::grant::Ledger;
     use ultar_bus::messages::sysdialog::{ActionSubject, Grant};
 
@@ -99,16 +99,30 @@ mod tests {
     #[test]
     fn a_grant_is_bound_to_the_key_and_the_value() {
         let asked = 1_000;
-        let subject = ActionSubject::new(ACTION_SET, &[("key", "sharing.remote_control"), ("value", "true")]);
+        let subject = ActionSubject::new(
+            ACTION_SET,
+            &[("key", "sharing.remote_control"), ("value", "true")],
+        );
         let grant = Grant::new(&subject, [7; 16], asked + 10);
-        let other = ActionSubject::new(ACTION_SET, &[("key", "sharing.remote_control"), ("value", "false")]);
+        let other = ActionSubject::new(
+            ACTION_SET,
+            &[("key", "sharing.remote_control"), ("value", "false")],
+        );
         let reset = ActionSubject::new(ACTION_RESET, &[("key", "sharing.remote_control")]);
         let ledger = Ledger::new();
-        assert!(ledger.spend(Some(&grant), &other, asked, asked + 20).is_err());
-        assert!(ledger.spend(Some(&grant), &reset, asked, asked + 20).is_err());
+        assert!(ledger
+            .spend(Some(&grant), &other, asked, asked + 20)
+            .is_err());
+        assert!(ledger
+            .spend(Some(&grant), &reset, asked, asked + 20)
+            .is_err());
         assert!(ledger.spend(None, &subject, asked, asked + 20).is_err());
-        assert!(ledger.spend(Some(&grant), &subject, asked, asked + 20).is_ok());
+        assert!(ledger
+            .spend(Some(&grant), &subject, asked, asked + 20)
+            .is_ok());
         // used once
-        assert!(ledger.spend(Some(&grant), &subject, asked, asked + 30).is_err());
+        assert!(ledger
+            .spend(Some(&grant), &subject, asked, asked + 30)
+            .is_err());
     }
 }

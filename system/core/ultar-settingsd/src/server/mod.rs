@@ -195,8 +195,7 @@ impl Worker {
     /// `set`, `reset`, `undo` (each kept in the history) and `history`.
     fn change(&mut self, request: IncomingRequest) {
         if !self.confirmed {
-            if let Some(subject) =
-                confirm::subject_for(&self.core, self.access.as_ref(), &request)
+            if let Some(subject) = confirm::subject_for(&self.core, self.access.as_ref(), &request)
             {
                 confirm::ask(&self.bus, &self.inputs, request, subject);
                 return;
