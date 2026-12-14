@@ -351,6 +351,8 @@ def first_start(target, prefix, tpm):
             problems.append("settings not applied: " + settings.group(0).decode(errors="replace"))
         elif settings.group(5) != b"Added":
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
+        elif os.environ.get("FERN") and not re.search(rb"\[firstboot\] settings .*ssh_on=true", vm.buf):
+            problems.append("the remote installation's ssh = on did not switch the developer access on")
         if os.environ.get("FERN"):
             pass  # the spec installs plain data: nothing sealed
         elif not re.search(rb"data key sealed in the TPM", vm.buf):

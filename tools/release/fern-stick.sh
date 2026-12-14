@@ -15,6 +15,7 @@
 #   password = …
 #   lang = ar
 #   ssh_key = ssh-ed25519 AAAA… pc
+#   ssh = on                 (developer access on at the first start: SSH port 2222)
 # Needs mtools and python3. Writes only to the medium's ULTAR-INSTALL (the signed partitions stay as they are).
 set -euo pipefail
 cd "$(dirname "$0")/../.."

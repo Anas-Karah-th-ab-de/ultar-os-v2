@@ -206,6 +206,10 @@ pub struct Wizard {
     /// Full name, user name, device name and – optional – the PC's public SSH key for the
     /// developer access (`ultar-sshd`, [`crate::ssh_key`]).
     pub account: [String; 4],
+    /// Switch the developer access (SSH) on at the first start, with the key above – asked for by
+    /// the remote installation's spec (`ssh = on`, [`crate::headless`]); the graphical installer
+    /// leaves it off (only the server edition switches it on, `firstboot_ssh`).
+    pub ssh_on: bool,
     /// Password and passphrase as typed (memory only).
     pub secrets: Secrets,
     /// The erase box on the summary.
@@ -533,6 +537,9 @@ impl Wizard {
         a.set("device", &self.account[2]);
         if !self.account[3].trim().is_empty() {
             a.set("ssh_key", self.account[3].trim());
+            if self.ssh_on {
+                a.set("ssh", "on");
+            }
         }
         a.set(
             "disk_mode",

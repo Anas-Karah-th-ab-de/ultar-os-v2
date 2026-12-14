@@ -20,6 +20,7 @@
 //! full_name = …            default empty
 //! device    = ultar-pc     device name, default as in the wizard
 //! ssh_key   = ssh-ed25519 …    public key for the developer access, default none
+//! ssh       = on           switch the developer access on at the first start (with ssh_key)
 //! require   = ultar-data   the target must hold a partition of this name now (optional here,
 //!                          required for the remote installation, see below)
 //! ```
@@ -48,7 +49,7 @@ pub const MAX_SPEC_BYTES: usize = 16 * 1024;
 /// The languages of the first step, in the wizard's order.
 const LANGS: [&str; 3] = ["ar", "en", "de"];
 /// Every key a spec may have.
-const KEYS: [&str; 11] = [
+const KEYS: [&str; 12] = [
     "disk",
     "erase",
     "user",
@@ -60,6 +61,7 @@ const KEYS: [&str; 11] = [
     "device",
     "ssh_key",
     "require",
+    "ssh",
 ];
 
 /// Most disks taken from a disk directory.
@@ -104,6 +106,8 @@ pub struct Spec {
     pub ssh_key: String,
     /// A partition the target must hold now (`None`: no such condition).
     pub require: Option<String>,
+    /// `ssh = on`: the developer access switched on at the first start (needs `ssh_key`).
+    pub ssh_on: bool,
 }
 
 /// `disk = *`: the one disk that holds the partition under `require`.
@@ -191,6 +195,7 @@ impl Spec {
             device: text_of("device"),
             ssh_key: text_of("ssh_key").unwrap_or_default(),
             require: text_of("require").filter(|v| !v.is_empty()),
+            ssh_on: choice("ssh", &["off", "on"])? == 1,
         })
     }
 }
@@ -243,6 +248,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
                 w.account[2].clone_from(device);
             }
             w.account[3].clone_from(&spec.ssh_key);
+            w.ssh_on = spec.ssh_on;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}

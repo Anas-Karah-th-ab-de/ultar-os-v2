@@ -115,6 +115,7 @@ keyboard = us
 timezone = UTC
 device = fern-test
 ssh_key = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc
+ssh = on
 SPEC
   mcopy -i "$W/install.fat" "$W/fern.conf" ::/ultar-fern.conf
 fi

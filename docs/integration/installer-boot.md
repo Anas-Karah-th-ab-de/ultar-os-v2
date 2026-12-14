@@ -95,8 +95,8 @@ nothing is installed). For a machine with an old Ultar disk beside another syste
 names of the medium need not be known (Linux and the Ultar kernel number NVMe disks differently).
 
 The spec holds the account password in clear text: take it off the stick afterwards (`fern-stick.sh remove`); the
-installed system gets only its Argon2id hash. `ssh_key` in the spec gives the developer access (SSH) on the installed
-system. Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
+installed system gets only its Argon2id hash. `ssh_key` in the spec is an allowed key of the developer access, `ssh = on`
+switches that access on at the first start (port 2222; otherwise only the server edition does). Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
 with the old `ultar-data` is installed, a second foreign disk stays byte for byte unchanged, the installed disk starts
 alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`.
 
