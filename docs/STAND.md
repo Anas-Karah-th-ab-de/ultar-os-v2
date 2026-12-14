@@ -236,7 +236,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 | Bluetooth-Gerätesuche | laut Inhaber in Ordnung | 03.12. |
 | Intel-Anzeige: Übernahme vom Firmware-Bild, Moduswechsel, 60–144 Hz | läuft (`integration/intel-display.md`) | 30.11. |
 | Grafikkern direkt auf dem Beelink (ohne VFIO) | in fünf Starts nacheinander | 02.12. |
-| Modell-Dienst auf der Grafikeinheit (`llama-bench`); Helfer mit dem 35B-Modell | gemessen (`TREIBER-STAND.md`); Helfer: `integration/ultar-agentd.md` | 03.12. (`llama-bench`); Helfer: Datum im Fachdokument |
+| Modell-Dienst auf der Grafikeinheit (`llama-bench`); Helfer mit dem 35B-Modell | gemessen (`TREIBER-STAND.md`); Helfer: `integration/ultar-agentd.md` (14.12. auch Qwen4 über llama.cpp, server3) | 03.12. (`llama-bench`); Helfer: Datum im Fachdokument |
 | USB: Tastatur, Maus, Dock (Hubs); Maus-Trägheit behoben | läuft; vom Inhaber bestätigt | 30.11. / 02.12. |
 | DisplayLink-Dock (`dl3`): beide Dock-Bildschirme zeigen ein Bild | gesehen (USB-Kamera) | 02.12. |
 | USB-Kamera (UVC, Logitech C920) | 14,5 Bilder/s | 02.12. |
