@@ -14,13 +14,16 @@
 //! 3. Ein Befehlspuffer: Ruecksprung der Conv-/DeltaNet-Zustaende auf Spalte m (falls m < k), MTP-Block ueber die
 //!    m+1 angenommenen Positionen P+1..P' (Token d1..dm, vout[m]; Zustaende hm[0..m]) → d1' nach tok[1], dann
 //!    k-1 Einzelschritte → tok[2..k].
+//!
+//! Qwen4 (`qwen4exp`): eigener Block mit Hyper-Connections (`model::q4::mtp`); h ist dort der breite
+//! Residualstrom (4·D je Spalte), der Kopf geht ueber den HC-Mischer `nextn.hc_head_*`.
 
 use std::collections::HashMap;
 use std::time::Instant;
 
 use super::cli::{self, Res};
 use super::model::{
-    GpuModel, Key, LayerW, Out, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
+    GpuModel, Key, LayerW, Out, Q4Mtp, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
 };
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
@@ -46,12 +49,23 @@ pub struct SpecStats {
     pub prof: Vec<(&'static str, f64)>,
 }
 
-pub struct Mtp {
+/// MTP-Block mit einer Schicht und `shared_head_norm` (Qwen3.5/3-Next)
+struct StdBlock {
     layer: LayerW,
     eh: WRef,
     enorm: WRef,
     hnorm: WRef,
     shn: WRef,
+}
+
+/// Gewichte des MTP-Blocks je Modellart
+enum Block {
+    Std(Box<StdBlock>),
+    Q4(Box<Q4Mtp>),
+}
+
+pub struct Mtp {
+    blk: Block,
     pub k: u32,
     /// Zeilen des Ausgabekopfs fuer Entwuerfe (Teilvokabular moeglich, Pruefung immer voll)
     pub head_rows: u32,
@@ -84,12 +98,18 @@ impl Mtp {
         }
         let il = m.layers.len();
         let p = format!("blk.{il}.nextn.");
+        let blk = match m.io.q4 {
+            Some(_) => Block::Q4(Box::new(Q4Mtp::new(m, w)?)),
+            None => Block::Std(Box::new(StdBlock {
+                layer: m.mtp_layer(w, il)?,
+                eh: wget(m, w, &format!("{p}eh_proj.weight"))?,
+                enorm: wget(m, w, &format!("{p}enorm.weight"))?,
+                hnorm: wget(m, w, &format!("{p}hnorm.weight"))?,
+                shn: wget(m, w, &format!("{p}shared_head_norm.weight"))?,
+            })),
+        };
         Ok(Mtp {
-            layer: m.mtp_layer(w, il)?,
-            eh: wget(m, w, &format!("{p}eh_proj.weight"))?,
-            enorm: wget(m, w, &format!("{p}enorm.weight"))?,
-            hnorm: wget(m, w, &format!("{p}hnorm.weight"))?,
-            shn: wget(m, w, &format!("{p}shared_head_norm.weight"))?,
+            blk,
             k,
             head_rows: head_rows.clamp(1, m.n_vocab),
             mtok: m.ctx.buffer(MAXN as u64 * 4, MemKind::Device)?,
@@ -139,16 +159,22 @@ impl Mtp {
         n: u32,
         dst: u64,
     ) -> VkResult<()> {
-        let b = &m.b;
-        let mpos = b.io.st.addr + 8;
-        self.rec_input(m, rec, ids, h, n)?;
-        m.rec_layer(rec, &self.layer, n, mpos, false)?;
-        self.rec_output(m, rec, n, dst, mpos)
+        let sb = match &self.blk {
+            Block::Std(sb) => sb,
+            Block::Q4(q) => {
+                let sub = self.sub.as_ref().map(|(_, t, w)| (w, t.addr));
+                return m.rec_q4_mtp(rec, q, ids, h, n, dst, sub, self.head_rows);
+            }
+        };
+        let mpos = m.b.io.st.addr + 8;
+        Self::rec_input(sb, m, rec, ids, h, n)?;
+        m.rec_layer(rec, &sb.layer, n, mpos, false)?;
+        self.rec_output(sb, m, rec, n, dst, mpos)
     }
 
     /// Eingang des MTP-Blocks: Embedding, beide Normen nebeneinander, Projektion eh → x
     fn rec_input(
-        &self,
+        sb: &StdBlock,
         m: &GpuModel,
         rec: &mut Recorder,
         ids: u64,
@@ -164,7 +190,7 @@ impl Mtp {
             rec,
             b.act.x.addr,
             D,
-            Some((self.enorm.addr, D)),
+            Some((sb.enorm.addr, D)),
             cat,
             2 * D,
             D,
@@ -175,7 +201,7 @@ impl Mtp {
             rec,
             h,
             D,
-            Some((self.hnorm.addr, D)),
+            Some((sb.hnorm.addr, D)),
             cat + D as u64 * 4,
             2 * D,
             D,
@@ -183,7 +209,7 @@ impl Mtp {
             eps,
         )?;
         rec.barrier();
-        m.mv(rec, &self.eh, cat, 2 * D, None, b.act.x.addr, D, n, false)?;
+        m.mv(rec, &sb.eh, cat, 2 * D, None, b.act.x.addr, D, n, false)?;
         rec.barrier();
         Ok(())
     }
@@ -191,15 +217,42 @@ impl Mtp {
     /// Ausgang des MTP-Blocks: hmtp aus der letzten Spalte, Entwurfskopf → `dst`, Positionszaehler
     fn rec_output(
         &self,
+        sb: &StdBlock,
         m: &GpuModel,
         rec: &mut Recorder,
         n: u32,
         dst: u64,
         mpos: u64,
     ) -> VkResult<()> {
-        let (k, b, eps) = (&m.k, &m.b, m.eps);
+        let b = &m.b;
         rec.mark("MTP");
         let xl = b.act.x.addr + ((n - 1) * D) as u64 * 4;
+        Self::rec_hmtp(sb, m, rec, xl)?;
+        match &self.sub {
+            Some((_, table, w)) => {
+                m.rec_head_ex(rec, xl, &sb.shn, w, 1, w.ne[1] as u32, dst)?;
+                m.s.map_id(rec, dst, table.addr)?;
+                rec.barrier();
+            }
+            None => m.rec_head_ex(rec, xl, &sb.shn, &m.output, 1, self.head_rows, dst)?,
+        }
+        rec.mark("MTP");
+        m.s.advance(
+            rec,
+            mpos,
+            b.io.tok.addr,
+            b.io.out_ids.addr,
+            b.io.acc.addr,
+            n,
+            0,
+        )?;
+        rec.barrier();
+        Ok(())
+    }
+
+    /// normierter (oder roher) Ausgang der letzten Spalte → hmtp
+    fn rec_hmtp(sb: &StdBlock, m: &GpuModel, rec: &mut Recorder, xl: u64) -> VkResult<()> {
+        let (k, b, eps) = (&m.k, &m.b, m.eps);
         if super::model::mtp_h_raw() {
             k.eltwise(
                 rec,
@@ -220,7 +273,7 @@ impl Mtp {
                 rec,
                 xl,
                 D,
-                Some((self.shn.addr, D)),
+                Some((sb.shn.addr, D)),
                 b.io.hmtp.addr,
                 D,
                 D,
@@ -228,29 +281,11 @@ impl Mtp {
                 eps,
             )?;
         }
-        match &self.sub {
-            Some((_, table, w)) => {
-                m.rec_head_ex(rec, xl, &self.shn, w, 1, w.ne[1] as u32, dst)?;
-                m.s.map_id(rec, dst, table.addr)?;
-                rec.barrier();
-            }
-            None => m.rec_head_ex(rec, xl, &self.shn, &m.output, 1, self.head_rows, dst)?,
-        }
-        rec.mark("MTP");
-        m.s.advance(
-            rec,
-            mpos,
-            b.io.tok.addr,
-            b.io.out_ids.addr,
-            b.io.acc.addr,
-            n,
-            0,
-        )?;
-        rec.barrier();
         Ok(())
     }
 
-    /// Conv-/DeltaNet-Zustaende aller linearen Schichten auf die Sicherung der Spalte c setzen
+    /// Conv-/DeltaNet-Zustaende aller linearen Schichten (bei Qwen4 auch den Verlauf der N-Gramm-Conv) auf
+    /// die Sicherung der Spalte c setzen
     fn rec_rollback(&self, m: &GpuModel, rec: &mut Recorder, c: u32) -> VkResult<()> {
         let b = &m.b;
         let (Some(ch), Some(sh)) = (b.mem.conv_hist.as_ref(), b.mem.ssm_hist.as_ref()) else {
@@ -276,6 +311,7 @@ impl Mtp {
         rec.mark("Ruecksprung");
         rec.copy(ch, &b.mem.conv, &regs_c)?;
         rec.copy(sh, &b.mem.ssm, &regs_s)?;
+        m.rec_ple_rollback(rec, c)?;
         rec.barrier();
         Ok(())
     }

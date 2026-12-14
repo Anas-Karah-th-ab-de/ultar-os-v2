@@ -4,15 +4,18 @@
 //! geleerte) x; die HC-Einspeisung verteilt ihn auf die Stroeme. Rechnung wie die CPU-Referenz
 //! (`cpu/forward/hc.rs`), f32-Aktivierungen.
 
+mod mtp;
 mod ple;
 mod qsa;
 
+pub(crate) use mtp::Q4Mtp;
+
 use super::layer::{FullW, IdxW, LayerW, LinW, Mix};
-use super::{GpuModel, Key, Opts, Out, ADV_HM, ADV_SKIP, ADV_SNAP, ADV_VOUT, D, MAXN};
+use super::{GpuModel, Key, Opts, Out, ADV_HM, ADV_SKIP, ADV_SNAP, ADV_VOUT, D, MAXN, SNAPN};
 use crate::gguf::Gguf;
 use crate::model::{FullAttn, HcMix, LayerDesc, LayerKind, Mixer, ModelDesc, TensorRef};
 use crate::vk::kernels::{HcDims, HcOp};
-use crate::vk::{Buffer, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
+use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 use ple::{PleGpu, PleW};
 use qsa::QsaBufs;
 
@@ -91,7 +94,7 @@ impl HcBufs {
 }
 
 /// Gewichte einer Schicht: HC vor dem Mischer, HC vor dem MoE, N-Gramm-Einbettung
-type LayerHc = (HcW, HcW, Option<PleW>);
+pub(crate) type LayerHc = (HcW, HcW, Option<PleW>);
 
 /// Teile von Qwen4 auf der Grafik: Gewichte, Arbeitspuffer, Zustaende
 pub(crate) struct Q4Gpu {
@@ -116,9 +119,9 @@ impl Q4Gpu {
         let Some(q) = &desc.q4 else {
             return Ok(None);
         };
-        if opts.q8 || opts.q8moe || opts.snapshots {
+        if opts.q8 || opts.q8moe {
             return Err(VkError(
-                "Qwen4: 8-Bit-Aktivierungen und Spekulation noch nicht umgesetzt".into(),
+                "Qwen4: 8-Bit-Aktivierungen noch nicht umgesetzt".into(),
             ));
         }
         let layers = desc
@@ -137,7 +140,7 @@ impl Q4Gpu {
         }))
     }
 
-    fn layer_w(w: &Weights, l: &LayerDesc) -> VkResult<LayerHc> {
+    pub(super) fn layer_w(w: &Weights, l: &LayerDesc) -> VkResult<LayerHc> {
         let h =
             l.hc.as_ref()
                 .ok_or_else(|| VkError(format!("Schicht {} ohne HC", l.index)))?;
@@ -162,7 +165,7 @@ pub(super) fn load_layers(w: &Weights, desc: &ModelDesc) -> VkResult<(Vec<LayerW
 }
 
 /// Mischer einer Schicht; zaehlt lineare (`n.0`) und volle (`n.1`) Schichten fuer die Zustandsplaetze
-fn mix_w(w: &Weights, l: &LayerDesc, n: &mut (u64, u64)) -> VkResult<Mix> {
+pub(super) fn mix_w(w: &Weights, l: &LayerDesc, n: &mut (u64, u64)) -> VkResult<Mix> {
     Ok(match (&l.mixer, l.kind) {
         (Mixer::Linear(a), LayerKind::LinearAttention) => {
             n.0 += 1;
@@ -210,7 +213,7 @@ fn idx_w(w: &Weights, a: &FullAttn) -> VkResult<Option<IdxW>> {
 }
 
 /// Normen und MoE einer Schicht
-fn layer_w(w: &Weights, l: &LayerDesc, mix: Mix) -> VkResult<LayerW> {
+pub(super) fn layer_w(w: &Weights, l: &LayerDesc, mix: Mix) -> VkResult<LayerW> {
     let f = &l.ffn;
     let need = |t: &Option<TensorRef>| -> VkResult<WRef> {
         match t {
@@ -329,18 +332,33 @@ impl GpuModel<'_> {
             .q4
             .as_ref()
             .ok_or_else(|| VkError("kein Qwen4".into()))?;
-        if key.adv & (ADV_SNAP | ADV_HM) != 0 {
-            return Err(VkError("Qwen4: Spekulation noch nicht umgesetzt".into()));
+        let snap = key.adv & ADV_SNAP != 0;
+        if snap && key.n > SNAPN {
+            return Err(VkError(format!(
+                "Zustandssicherung nur fuer <= {SNAPN} Spalten"
+            )));
         }
         self.rec_q4_rows(rec, q, key.n)?;
         // die Einspeisung des MoE verschmilzt mit der Norm des naechsten Mischers
         let mut pend: Option<&HcW> = None;
+        let pos = self.b.io.st.addr;
         for (l, lw) in self.layers.iter().zip(&q.layers) {
-            self.rec_q4_layer(rec, q, l, lw, key.n, pend)?;
+            self.rec_q4_layer(rec, q, l, lw, key.n, pend, pos, snap)?;
             pend = Some(&lw.1);
         }
         if let Some(h) = pend {
             self.rec_hc_post(rec, q, h, key.n)?;
+        }
+        if key.adv & ADV_HM != 0 {
+            // breiter Endzustand aller Spalten: Eingang h des MTP-Blocks
+            let size = key.n as u64 * (q.hc * D) as u64 * 4;
+            let reg = [CopyRegion {
+                src_offset: 0,
+                dst_offset: 0,
+                size,
+            }];
+            rec.copy(&q.bufs.res, &self.b.act.hm, &reg)?;
+            rec.barrier();
         }
         self.rec_q4_head(rec, q, key)?;
         if key.adv & ADV_SKIP == 0 {
@@ -361,7 +379,8 @@ impl GpuModel<'_> {
     }
 
     /// Eine Schicht: N-Gramm-Einbettung, Mischer mit HC, MoE mit HC. `pend`: Einspeisung der vorigen Schicht
-    /// steht noch aus; die eigene des MoE bleibt fuer die naechste Schicht offen.
+    /// steht noch aus; die eigene des MoE bleibt fuer die naechste Schicht offen. `pos`: Adresse der Position,
+    /// `snap`: Zustaende je Spalte sichern (Spekulation).
     #[allow(clippy::too_many_arguments)]
     fn rec_q4_layer(
         &self,
@@ -371,6 +390,8 @@ impl GpuModel<'_> {
         lw: &LayerHc,
         n: u32,
         mut pend: Option<&HcW>,
+        pos: u64,
+        snap: bool,
     ) -> VkResult<()> {
         let (b, (ha, hf, ple)) = (&self.b, lw);
         let xbytes = n as u64 * D as u64 * 4;
@@ -378,7 +399,7 @@ impl GpuModel<'_> {
             if let Some(h) = pend.take() {
                 self.rec_hc_post(rec, q, h, n)?;
             }
-            self.rec_ple(rec, q, p, n)?;
+            self.rec_ple(rec, q, p, n, snap)?;
         }
         rec.mark("HC");
         let res = q.bufs.res.addr;
@@ -386,13 +407,13 @@ impl GpuModel<'_> {
         rec.fill(&b.act.x, 0, xbytes, 0);
         rec.barrier();
         match &l.mix {
-            Mix::Lin(m) => self.rec_lin(rec, m, None, n, false)?,
+            Mix::Lin(m) => self.rec_lin(rec, m, None, n, snap)?,
             Mix::Full(m) => {
                 let mask = match (&q.qsa, &m.idx) {
-                    (Some(qs), Some(ix)) => self.rec_qsa(rec, qs, ix, m.slot, n)?,
+                    (Some(qs), Some(ix)) => self.rec_qsa(rec, qs, ix, m.slot, n, pos)?,
                     _ => (0, 0),
                 };
-                self.rec_full(rec, m, None, n, b.io.st.addr, mask)?
+                self.rec_full(rec, m, None, n, pos, mask)?
             }
         }
         rec.barrier();

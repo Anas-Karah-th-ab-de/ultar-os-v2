@@ -1,6 +1,7 @@
 #version 460
 // Zeilen aus IQ4_NL-Tabellen nach f32 (Qwen4), eine Arbeitsgruppe je (Spalte c, Kopf h):
 // op 0 Token-Einbettung: y[c][0..k] = Zeile tok[c] von tab; schreibt tok[c] in den Tokenverlauf th[pos+c].
+// op 2 wie op 0, aber ohne Tokenverlauf (MTP-Block).
 // op 1 N-Gramm-Einbettung (PLE): Kopf h des N-Gramms n = 2 + h/per nimmt die Zeile
 //      (t0·m0 ^ t1·m1 ^ … ^ t(n-1)·m(n-1)) % vocab[h] + off[h]; t_s = Token s Positionen zurueck, ab einem
 //      EOS (oder vor dem Anfang) gilt EOS. Die Tabelle liegt in Fenstern zu rpw Zeilen (Adressen in tab),
@@ -51,15 +52,15 @@ int prev_tok(uint c, uint s, uint p0) {
 
 void main() {
     uint g = wg_linear();
-    uint heads = pc.op == 0u ? 1u : pc.heads;
+    uint heads = pc.op == 1u ? pc.heads : 1u;
     if (g >= pc.n * heads) return;
     uint c = g / heads, h = g - c * heads;
     uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
     uint p0 = RU(pc.pos).v[0];
     uint64_t row;
-    if (pc.op == 0u) {
+    if (pc.op != 1u) {
         uint tk = RU(pc.tok).v[c];
-        if (t == 0u) WU(pc.th).v[p0 + c] = tk;
+        if (t == 0u && pc.op == 0u) WU(pc.th).v[p0 + c] = tk;
         row = pc.tab + uint64_t(tk) * uint64_t(pc.rowb);
     } else {
         RU64 par = RU64(pc.par);

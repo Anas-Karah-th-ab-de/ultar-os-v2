@@ -28,6 +28,7 @@ use bufs::Sizes;
 pub use bufs::{ActBufs, Bufs, IoBufs, MoeBufs, StateBufs};
 pub(crate) use layer::LayerW;
 use layer::{load_layers, Mix};
+pub(crate) use q4::Q4Mtp;
 
 /// Hoechste Spaltenzahl eines Blocks
 pub const MAXN: u32 = 16;

@@ -34,11 +34,13 @@ impl QsaBufs {
         if q.kpool == 0 || opts.ctx as usize <= dense || off {
             return Ok(None);
         }
+        // dazu ein Platz fuer den MTP-Block (Spekulation)
         let n_full = desc
             .layers
             .iter()
             .filter(|l| l.kind == LayerKind::FullAttention)
-            .count() as u64;
+            .count() as u64
+            + opts.snapshots as u64;
         let (dim, heads, kp) = (q.idx_dim as u64, q.idx_heads as u64, q.kpool as u64);
         let n_ctx = opts.ctx;
         let pools = (n_ctx as u64).div_ceil(kp);
@@ -77,6 +79,7 @@ impl GpuModel<'_> {
         ix: &IdxW,
         slot: u64,
         n: u32,
+        pos: u64,
     ) -> VkResult<(u64, u32)> {
         let (b, d) = (&self.b, &qs.dims);
         rec.mark("Sparse-Attention (Indexer)");
@@ -102,7 +105,7 @@ impl GpuModel<'_> {
             kn: ix.kn.addr,
             qn: ix.qn.addr,
             rope: b.mem.rope.addr,
-            pos: b.io.st.addr,
+            pos,
             mask: qs.mask.addr,
             sc: qs.sc.addr,
         };

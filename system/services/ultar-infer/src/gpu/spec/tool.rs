@@ -3,25 +3,6 @@
 
 use super::*;
 
-/// Prompt aus den Argumenten (Text oder @datei, optional als Chat) in Token
-fn prompt_ids(args: &[String], tok: &Tokenizer) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
-    let mut text = match args[1].strip_prefix('@') {
-        Some(p) => std::fs::read_to_string(p)?,
-        None => args[1].clone(),
-    };
-    if cli::flag(args, "--chat") {
-        text = crate::tokenizer::chatml(
-            &[crate::tokenizer::ChatMsg {
-                role: "user",
-                content: &text,
-            }],
-            true,
-            false,
-        );
-    }
-    Ok(tok.encode(&text, true))
-}
-
 /// Bezug ohne Entwurf: Token und mittlere t/s ueber `runs` Laeufe
 fn baseline(
     m: &mut GpuModel,
@@ -87,7 +68,7 @@ fn report(k: u32, rows: u32, st: &SpecStats, tps: &[f64], out: &[u32], base: &[u
 pub fn cli(args: &[String]) -> Res {
     let (ctx, g, w, _) = cli::load(std::path::Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
-    let ids = prompt_ids(args, &tok)?;
+    let ids = cli::prompt_ids(&g, &tok, &args[1], cli::flag(args, "--chat"))?;
     let n: u32 = args[2].parse()?;
     let mut o = cli::opts(args);
     o.snapshots = true;
