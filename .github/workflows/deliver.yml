@@ -94,7 +94,11 @@ jobs:
             linux) sudo -E env PATH="$PATH" sh tools/foreign/make-linux-runtime.sh out/foreign-linux; D=out/foreign-linux ;;
             windows) sudo -E env PATH="$PATH" COMPONENTS=windows sh tools/foreign/make-linux-runtime.sh out/foreign-windows
               D=out/foreign-windows ;;
-            android) sudo -E env PATH="$PATH" sh tools/foreign/make-android-runtime.sh out/foreign-android; D=out/foreign-android ;;
+            # the Android component is built on a Linux area with Wine (its catalogue entry provides "windows");
+            # make-android-runtime.sh takes that area first, then its own output directory
+            android) sudo -E env PATH="$PATH" COMPONENTS=windows sh tools/foreign/make-linux-runtime.sh out/foreign-windows
+              sudo -E env PATH="$PATH" sh tools/foreign/make-android-runtime.sh out/foreign-windows/linux out/foreign-android
+              D=out/foreign-android ;;
             esac
             sudo chown -R "$(id -u):$(id -g)" "$D/component"
             bash tools/release/pack-upload.sh components "$D/component"

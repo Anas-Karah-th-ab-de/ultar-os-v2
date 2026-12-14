@@ -70,7 +70,11 @@ programs run on the Linux kernel; 64-bit ones are the target here. The same limi
 4 GiB (`MAP_32BIT`: the two windows) and for machines whose firmware puts tables into `0x7c000000–0x80000000`
 (the window stays closed; the boot line says so).
 
-### Limits (as of 2026-11-28; not re-checked against current `main`)
+### Limits (as of 2026-11-28; WoW64 re-checked 2026-12-15 against `main` 3fe4984c7)
+
+* 2026-12-15 (G2, QEMU/KVM, `foreign-e2e.sh` with `MEM=1900`, area of Ubuntu 26.04 with Wine): window
+  `0x7c000000–0x80000000` free, `wineboot` stops at the same place – `#GP` code `0x402` at `cd 80` (`int $0x80`).
+  With `MEM=2048` and `4096` the window is closed and Wine stops earlier with `c0000018` (shared user data).
 
 * WoW64 (above): `int $0x80` with `set_thread_area`, selector `0x23`, room below 4 GiB.
 * `wine cmd` on the kernel: find the exception of the 64-bit `cmd.exe` (`WINEDEBUG=+seh` in the cell).

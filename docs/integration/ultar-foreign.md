@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
+Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
 
 ## Purpose
 
@@ -191,8 +191,11 @@ ZIP; it is uploaded in the portal and approved; the release server signs the `.u
 the table into the catalogue (replacing one of the same id and arch), signs the catalogue and switches the
 store set (`tools/release/vps/publish-component.sh`). Publishing apps carries the components over. Checked in
 a container with a fake area and a stand-in signer (`tools/release/component-e2e.sh`,
-`tools/release/vps/test-portal-publish.sh`); **nothing has been published yet** – until then the store
-server offers no component and the Store shows none.
+`tools/release/vps/test-portal-publish.sh`). Published over the portal on 2026-12-03; since the switch to the
+GitHub delivery (`deliver.yml`, store set of 2026-12-12) the store server offers **no** component again – the first
+apps delivery had no earlier release to carry them over from (OFFEN-PLAN 2.21a). Until a `components` delivery
+runs the Store shows none. The Android branch of `deliver.yml` now builds the Linux area with Wine first and passes
+it to `make-android-runtime.sh` (before 2026-12-15 it passed no area and could not build).
 
 **Shown only when offered.** The Store lists a component with the apps (Discover, search, its
 category, the app page) only when the loaded catalogue has the table **and** `arch` is this device's.
