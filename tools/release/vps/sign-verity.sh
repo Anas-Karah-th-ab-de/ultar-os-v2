@@ -99,9 +99,11 @@ sign_medium_start() {
   sign_start "$MK" "$MI" kernel "$MVER" --part ultar-kernel
   command -v mcopy >/dev/null || fail "mtools missing (RESCUE.EFI on the medium's ULTAR-EFI)"
   EOFF=$("$MK" part --image "$MI" --part ULTAR-EFI | cut -d' ' -f1) || fail "$MI has no ULTAR-EFI"
+  EPARK=$(sb_esp_open "$MI" "$EOFF")
   mcopy -n -i "$MI@@$EOFF" ::/EFI/ULTAR/RESCUE.EFI "$T/rescue.efi" 2>/dev/null || fail "$MI has no \\EFI\\ULTAR\\RESCUE.EFI"
   sign_start "$MK" "$T/rescue.efi" rescue "$MVER"
   mcopy -o -i "$MI@@$EOFF" "$T/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI || fail "writing RESCUE.EFI back"
+  sb_esp_close "$MI" "$EOFF" "$EPARK"
 }
 
 case "${1:-}" in

@@ -105,6 +105,8 @@ printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/install
 printf 'en\n' >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+# the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
+python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
 truncate -s "${DISK_MIB:-2048}M" "$W/target.raw"
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"

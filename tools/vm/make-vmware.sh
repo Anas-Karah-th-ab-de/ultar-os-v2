@@ -512,6 +512,8 @@ printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/install
 printf '%s\n' "$LANG_CODE" >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+# the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
+python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # UPDATE_OUT=<dir>: the payloads of a system update with exactly this image's kernel and system tree
 # (tools/release/build-release.sh makes the update manifest from them)
 if [ -n "${UPDATE_OUT:-}" ]; then

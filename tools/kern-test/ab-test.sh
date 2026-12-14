@@ -225,6 +225,7 @@ mkdir -p "$W/data-root/ultar"; cp "$W/verity-mess" "$W/data-root/verity-mess"; m
 root_owned "$W/data.ext4" "$W/data-root"; rm -rf "$W/data-root"
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel.efi" "ultar-compat:linux:$W/sys-a.ext4" "ultar-data:linux:$W/data.ext4"
+python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # 4) The stick with the offline bundles (FAT32, no partition table)
 rm -f "$W/stick.img"; truncate -s 512M "$W/stick.img"; mkfs.vfat -F 32 -n UPDATES "$W/stick.img" >/dev/null
 mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" ::/
