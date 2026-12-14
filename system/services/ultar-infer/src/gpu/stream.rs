@@ -101,6 +101,8 @@ struct Mark {
     toks: Vec<u32>,
     conv: Buffer,
     ssm: Buffer,
+    /// Qwen4: Verlauf der N-Gramm-Conv
+    ple: Option<Buffer>,
 }
 
 /// Ein geladenes Modell für viele Anfragen
@@ -122,7 +124,9 @@ pub struct SessionOpts {
 
 impl<'a> Session<'a> {
     pub fn new(ctx: &'a Ctx, g: &'a Gguf, w: &'a Weights, so: SessionOpts) -> VkResult<Self> {
+        // MTP von Qwen4 (eigener HC-Kopf) ist noch nicht umgesetzt
         let has_mtp = so.draft > 0
+            && g.arch() != "qwen4exp"
             && g.tensor(&format!("blk.{}.nextn.eh_proj.weight", n_main(g)))
                 .is_some();
         let opts = Opts {
@@ -318,12 +322,19 @@ impl<'a> Session<'a> {
                 toks: Vec::new(),
                 conv: self.m.ctx.buffer(cs, MemKind::Device)?,
                 ssm: self.m.ctx.buffer(ss, MemKind::Device)?,
+                ple: match &self.m.io.q4 {
+                    Some(q) => Some(self.m.ctx.buffer(q.ple.st.size, MemKind::Device)?),
+                    None => None,
+                },
             },
         };
         let mut r = self.m.ctx.recorder()?;
         r.begin()?;
         r.copy(&self.m.b.mem.conv, &mk.conv, &[region(cs)])?;
         r.copy(&self.m.b.mem.ssm, &mk.ssm, &[region(ss)])?;
+        if let (Some(q), Some(p)) = (&self.m.io.q4, &mk.ple) {
+            r.copy(&q.ple.st, p, &[region(q.ple.st.size)])?;
+        }
         r.run()?;
         self.mark = Some(Mark {
             toks: toks.to_vec(),
@@ -341,6 +352,9 @@ impl<'a> Session<'a> {
         r.begin()?;
         r.copy(&mk.conv, &self.m.b.mem.conv, &[region(cs)])?;
         r.copy(&mk.ssm, &self.m.b.mem.ssm, &[region(ss)])?;
+        if let (Some(q), Some(p)) = (&self.m.io.q4, &mk.ple) {
+            r.copy(p, &q.ple.st, &[region(q.ple.st.size)])?;
+        }
         r.run()?;
         self.seq = mk.toks.clone();
         Ok(())

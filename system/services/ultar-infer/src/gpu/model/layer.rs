@@ -18,6 +18,8 @@ pub(crate) struct LinW {
     pub(crate) a: WRef,
     pub(crate) norm: WRef,
     pub(crate) slot: u64,
+    /// Gate der Norm sigmoid (Qwen4) statt silu
+    pub(crate) zsig: bool,
 }
 
 pub(crate) struct FullW {
@@ -28,6 +30,16 @@ pub(crate) struct FullW {
     pub(crate) qn: WRef,
     pub(crate) kn: WRef,
     pub(crate) slot: u64,
+    /// Qwen4: Indexer der Sparse-Attention
+    pub(crate) idx: Option<IdxW>,
+}
+
+/// Indexer einer vollen Schicht (Qwen4)
+pub(crate) struct IdxW {
+    pub(crate) qp: WRef,
+    pub(crate) kp: WRef,
+    pub(crate) qn: WRef,
+    pub(crate) kn: WRef,
 }
 
 pub(crate) enum Mix {
@@ -74,6 +86,7 @@ pub(super) fn load_layers(
                     a: t("ssm_a")?,
                     norm: t("ssm_norm.weight")?,
                     slot: n_lin - 1,
+                    zsig: false,
                 })
             }
             LayerKind::FullAttention => {
@@ -86,6 +99,7 @@ pub(super) fn load_layers(
                     qn: t("attn_q_norm.weight")?,
                     kn: t("attn_k_norm.weight")?,
                     slot: n_full - 1,
+                    idx: None,
                 })
             }
         };
@@ -212,7 +226,7 @@ impl GpuModel<'_> {
         let qx = self.norm_q(rec, b.act.x.addr, l.attn_norm.addr, n, self.opts.q8)?;
         match &l.mix {
             Mix::Lin(m) => self.rec_lin(rec, m, qx.as_ref(), n, snap)?,
-            Mix::Full(m) => self.rec_full(rec, m, qx.as_ref(), n, pos)?,
+            Mix::Full(m) => self.rec_full(rec, m, qx.as_ref(), n, pos, (0, 0))?,
         }
         rec.barrier();
         rec.mark("Normen/Elementweise");
@@ -223,7 +237,7 @@ impl GpuModel<'_> {
     }
 
     /// Gated DeltaNet: Projektionen, Conv, Schritt, Norm, Ausgang (+= x)
-    fn rec_lin(
+    pub(super) fn rec_lin(
         &self,
         rec: &mut Recorder,
         m: &LinW,
@@ -317,19 +331,21 @@ impl GpuModel<'_> {
             NV,
             n,
             eps,
+            m.zsig,
         )?;
         rec.barrier();
         Ok(())
     }
 
     /// Volle Attention: q/k/v, Norm + RoPE + KV, Softmax, Ausgang (+= x)
-    fn rec_full(
+    pub(super) fn rec_full(
         &self,
         rec: &mut Recorder,
         m: &FullW,
         qx: Option<&QAct>,
         n: u32,
         pos: u64,
+        mask: (u64, u32),
     ) -> VkResult<()> {
         let b = &self.b;
         rec.mark("Matvec q/k/v");
@@ -339,7 +355,7 @@ impl GpuModel<'_> {
         self.mv(rec, &m.v, xn, D, qx, b.act.vv.addr, NKV * HD, n, false)?;
         rec.barrier();
         rec.mark("Attention (Norm, RoPE, KV, Softmax)");
-        self.rec_attn(rec, m, n, pos)?;
+        self.rec_attn(rec, m, n, pos, mask)?;
         let qo = self.quant(rec, b.act.o.addr, ZD, n, b.act.qo.addr)?;
         rec.mark("Matvec ssm_out/attn_output");
         self.mv(
@@ -356,7 +372,14 @@ impl GpuModel<'_> {
     }
 
     /// Norm, RoPE und KV-Eintrag (attn_prep), dann Attention ueber den KV-Cache → o (mit Barrieren)
-    fn rec_attn(&self, rec: &mut Recorder, m: &FullW, n: u32, pos: u64) -> VkResult<()> {
+    fn rec_attn(
+        &self,
+        rec: &mut Recorder,
+        m: &FullW,
+        n: u32,
+        pos: u64,
+        mask: (u64, u32),
+    ) -> VkResult<()> {
         let (s, b) = (&self.s, &self.b);
         let kvoff =
             m.slot * self.opts.ctx as u64 * (NKV * HD) as u64 * if self.opts.kv32 { 4 } else { 2 };
@@ -397,6 +420,7 @@ impl GpuModel<'_> {
             NKV,
             self.shape.max_chunks,
             n,
+            mask,
         )?;
         rec.barrier();
         Ok(())

@@ -20,6 +20,8 @@ pub enum GgmlType {
     Q5K,
     Q6K,
     BF16,
+    /// IQ4_NL: 32er-Bloecke, f16-Skala, 4-Bit-Indizes in eine feste Wertetabelle (Qwen4-Einbettungen)
+    IQ4NL,
 }
 
 impl GgmlType {
@@ -37,6 +39,7 @@ impl GgmlType {
             12 => Self::Q4K,
             13 => Self::Q5K,
             14 => Self::Q6K,
+            20 => Self::IQ4NL,
             30 => Self::BF16,
             _ => return None,
         })
@@ -55,6 +58,7 @@ impl GgmlType {
             Self::Q4K => 12,
             Self::Q5K => 13,
             Self::Q6K => 14,
+            Self::IQ4NL => 20,
             Self::BF16 => 30,
         }
     }
@@ -73,6 +77,7 @@ impl GgmlType {
             Self::Q4K => (QK_K, 144),
             Self::Q5K => (QK_K, 176),
             Self::Q6K => (QK_K, 210),
+            Self::IQ4NL => (32, 18),
         }
     }
     pub fn row_bytes(self, n: usize) -> usize {
@@ -112,7 +117,14 @@ impl GgmlType {
     pub fn can_dequant(self) -> bool {
         matches!(
             self,
-            Self::F32 | Self::F16 | Self::BF16 | Self::Q8_0 | Self::Q4K | Self::Q5K | Self::Q6K
+            Self::F32
+                | Self::F16
+                | Self::BF16
+                | Self::Q8_0
+                | Self::Q4K
+                | Self::Q5K
+                | Self::Q6K
+                | Self::IQ4NL
         )
     }
 }
@@ -142,7 +154,26 @@ pub fn dequant_row(ty: GgmlType, src: &[u8], dst: &mut [f32]) {
         GgmlType::Q4K => deq_q4k(src, dst),
         GgmlType::Q5K => deq_q5k(src, dst),
         GgmlType::Q6K => deq_q6k(src, dst),
+        GgmlType::IQ4NL => deq_iq4nl(src, dst),
         _ => dst.fill(f32::NAN),
+    }
+}
+
+/// Wertetabelle von IQ4_NL (ggml `kvalues_iq4nl`)
+const KVALUES_IQ4NL: [i8; 16] = [
+    -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113,
+];
+
+/// IQ4_NL: je Block d (f16) und 16 Bytes; untere Haelfte = Elemente 0..16, obere = 16..32
+fn deq_iq4nl(src: &[u8], dst: &mut [f32]) {
+    for (bi, out) in dst.chunks_mut(32).enumerate() {
+        let b = &src[bi * 18..bi * 18 + 18];
+        let d = h(b, 0);
+        for j in 0..16 {
+            let x = b[2 + j];
+            out[j] = d * KVALUES_IQ4NL[(x & 0xF) as usize] as f32;
+            out[j + 16] = d * KVALUES_IQ4NL[(x >> 4) as usize] as f32;
+        }
     }
 }
 

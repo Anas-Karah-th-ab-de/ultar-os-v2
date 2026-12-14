@@ -1,0 +1,72 @@
+#version 460
+// N-Gramm-Einbettung (PLE) von Qwen4, Modus op:
+// 0 Gate: eine Arbeitsgruppe je (Spalte c, Strom s): sc = (kn·qn)/sqrt(d),
+//         gate = sigmoid(sign(sc)·sqrt(max(|sc|, 1e-6))), g[c][s][i] = v[c][i]·gate
+// 1 Conv: ein Thread je Kanal ch (hc·d), Spalten der Reihe nach: kausale Conv (Kern kern, Abstand dil)
+//         ueber nd mit dem Verlauf st[(kern-1)·dil][hc·d] (aelteste zuerst);
+//         r[c][ch] += g[c][ch] + silu(Σ_k w[ch][k]·nd[t − (kern−1−k)·dil][ch]); danach Verlauf fortschreiben
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t a;   // 0: kn [c][s][d]   1: nd [c][hc·d]
+    uint64_t b;   // 0: qn [c][s][d]   1: g  [c][hc·d]
+    uint64_t c;   // 0: v  [c][d]      1: st
+    uint64_t w;   //                   1: Conv-Kern f16 [ch][kern]
+    uint64_t y;   // 0: g              1: r
+    uint n;
+    uint d;
+    uint hc;
+    uint kern;
+    uint dil;
+    uint op;
+} pc;
+
+shared float red[64];
+
+void main() {
+    if (pc.op == 0u) {
+        uint r = wg_linear();
+        if (r >= pc.n * pc.hc) return;
+        uint col = r / pc.hc;
+        uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
+        RF kn = RF(pc.a + uint64_t(r * pc.d) * 4u);
+        RF qn = RF(pc.b + uint64_t(r * pc.d) * 4u);
+        float s = 0.0;
+        for (uint i = t; i < pc.d; i += nt) s += kn.v[i] * qn.v[i];
+        s = subgroupAdd(s);
+        if (subgroupElect()) red[gl_SubgroupID] = s;
+        barrier();
+        float tot = 0.0;
+        for (uint i = 0u; i < gl_NumSubgroups; i++) tot += red[i];
+        float sc = tot / sqrt(float(pc.d));
+        float gate = sigmoid(sign(sc) * sqrt(max(abs(sc), 1e-6)));
+        RF v = RF(pc.c + uint64_t(col * pc.d) * 4u);
+        WF g = WF(pc.y + uint64_t(r * pc.d) * 4u);
+        for (uint i = t; i < pc.d; i += nt) g.v[i] = v.v[i] * gate;
+        return;
+    }
+    uint ch = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    uint wd = pc.hc * pc.d;
+    if (ch >= wd) return;
+    uint nh = (pc.kern - 1u) * pc.dil;
+    RF nd = RF(pc.a);
+    WF st = WF(pc.c);
+    RU16 wk = RU16(pc.w + uint64_t(ch * pc.kern) * 2u);
+    for (uint col = 0u; col < pc.n; col++) {
+        float acc = 0.0;
+        for (uint k = 0u; k < pc.kern; k++) {
+            int back = int((pc.kern - 1u - k) * pc.dil);
+            int at = int(col) - back;
+            float v = at >= 0 ? nd.v[uint(at) * wd + ch] : st.v[uint(int(nh) + at) * wd + ch];
+            acc += unpackHalf2x16(uint(wk.v[k])).x * v;
+        }
+        uint o = col * wd + ch;
+        WF(pc.y).v[o] = RF(pc.y).v[o] + (RF(pc.b).v[o] + silu(acc));
+    }
+    for (uint j = 0u; j < nh; j++) {
+        int at = int(pc.n) - int(nh) + int(j);
+        float v = at >= 0 ? nd.v[uint(at) * wd + ch] : st.v[uint(int(pc.n) + int(j)) * wd + ch];
+        st.v[j * wd + ch] = v;
+    }
+}

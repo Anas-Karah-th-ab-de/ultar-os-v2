@@ -1,0 +1,47 @@
+#version 460
+// Hyper-Connections von Qwen4, Einspeisen und Normieren in einem Schritt (eine Arbeitsgruppe je Zeile
+// r = c·hc + s): r[c][s] += x[c] · 2·sigmoid(lo[c][lr+s]); danach y[c][s] = RMSNorm(r[c][s]) · w[s].
+// Ersetzt `hc.comp` (Einspeisen) + `rmsnorm.comp` (Norm je Strom) zwischen zwei Mischern.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t r;    // f32 [c][hc][d] (wird fortgeschrieben)
+    uint64_t x;    // f32 [c][d] Blockausgang
+    uint64_t lo;   // f32 [c][ls], Einspeisung ab lr
+    uint64_t w;    // f32 [hc][d] Normgewicht
+    uint64_t y;    // f32 [c][hc][d]
+    uint rows;     // Spalten · hc
+    uint d;
+    uint hc;
+    uint lr;
+    uint ls;
+    float eps;
+} pc;
+
+shared float red[64];
+
+void main() {
+    uint r = wg_linear();
+    if (r >= pc.rows) return;
+    uint c = r / pc.hc, s = r - c * pc.hc;
+    uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
+    float wv = 2.0 * sigmoid(RF(pc.lo).v[c * pc.ls + pc.lr + s]);
+    WF rp = WF(pc.r + uint64_t(r * pc.d) * 4u);
+    RF xp = RF(pc.x + uint64_t(c * pc.d) * 4u);
+    float acc = 0.0;
+    for (uint i = t; i < pc.d; i += nt) {
+        float v = rp.v[i] + xp.v[i] * wv;
+        rp.v[i] = v;
+        acc += v * v;
+    }
+    acc = subgroupAdd(acc);
+    if (subgroupElect()) red[gl_SubgroupID] = acc;
+    barrier();
+    float tot = 0.0;
+    for (uint i = 0u; i < gl_NumSubgroups; i++) tot += red[i];
+    float sc = inversesqrt(tot / float(pc.d) + pc.eps);
+    WF yp = WF(pc.y + uint64_t(r * pc.d) * 4u);
+    RF wp = RF(pc.w + uint64_t(s * pc.d) * 4u);
+    for (uint i = t; i < pc.d; i += nt) yp.v[i] = rp.v[i] * sc * wp.v[i];
+}

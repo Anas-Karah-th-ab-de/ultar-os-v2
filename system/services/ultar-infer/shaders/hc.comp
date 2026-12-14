@@ -1,0 +1,55 @@
+#version 460
+// Hyper-Connections von Qwen4: je Spalte hc Residualstroeme der Laenge d. Modus op:
+// 0 Anfang:     r[c][s][i] = x[c][i]
+// 1 Rang:       lo[c][j] = silu(f·lo[c][j]) fuer j < lr, f·lo[c][j] fuer lr <= j < lr+hc (Einspeisung)
+// 2 Mischen:    m[c][i] = f · Σ_s xn[c][s][i]·sigmoid(g[c][s][i])
+// 3 Einspeisen: r[c][s][i] += x[c][i] · 2·sigmoid(lo[c][lr+s])
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t a;   // 0: x, 1: lo, 2: xn, 3: x
+    uint64_t b;   // 2: g, 3: lo
+    uint64_t y;   // 0: r, 2: m, 3: r
+    uint n;       // Spalten
+    uint d;       // Laenge je Strom
+    uint hc;      // Stroeme
+    uint lr;      // Rang
+    uint ls;      // Abstand der lo-Spalten (Floats)
+    uint op;
+    float f;
+} pc;
+
+void main() {
+    uint idx = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (pc.op == 1u) {
+        uint per = pc.lr + pc.hc;
+        if (idx >= pc.n * per) return;
+        uint c = idx / per, j = idx - c * per;
+        uint k = c * pc.ls + j;
+        float v = RF(pc.a).v[k] * pc.f;
+        WF(pc.a).v[k] = j < pc.lr ? silu(v) : v;
+        return;
+    }
+    if (pc.op == 2u) {
+        if (idx >= pc.n * pc.d) return;
+        uint c = idx / pc.d, i = idx - c * pc.d;
+        float s = 0.0;
+        for (uint t = 0u; t < pc.hc; t++) {
+            uint k = (c * pc.hc + t) * pc.d + i;
+            s += RF(pc.a).v[k] * sigmoid(RF(pc.b).v[k]);
+        }
+        WF(pc.y).v[idx] = s * pc.f;
+        return;
+    }
+    uint w = pc.hc * pc.d;
+    if (idx >= pc.n * w) return;
+    uint c = idx / w, r = idx - c * w, s = r / pc.d, i = r - s * pc.d;
+    float xv = RF(pc.a).v[c * pc.d + i];
+    if (pc.op == 0u) {
+        WF(pc.y).v[idx] = xv;
+        return;
+    }
+    float wv = 2.0 * sigmoid(RF(pc.b).v[c * pc.ls + pc.lr + s]);
+    WF(pc.y).v[idx] = RF(pc.y).v[idx] + xv * wv;
+}

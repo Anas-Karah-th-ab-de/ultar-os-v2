@@ -20,9 +20,12 @@ use super::verr;
 use super::weights::WRef;
 use crate::quant::GgmlType;
 
+mod hc;
 mod moe;
 mod ops;
 mod q8;
+
+pub use hc::{HcDims, HcOp, QsaAddr, QsaDims, RowsPar};
 
 /// Hoechste Spaltenzahl der Matvec-Kerne
 pub const MAX_COLS: u32 = 16;

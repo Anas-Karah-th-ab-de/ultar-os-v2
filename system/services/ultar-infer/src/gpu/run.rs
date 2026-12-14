@@ -163,6 +163,7 @@ pub fn check(
         } else {
             m.step_logits(forced[i - 1])?
         };
+        dump_logits(&gl);
         let r = &refl[i * nv..(i + 1) * nv];
         let amax = |v: &[f32]| {
             v.iter()
@@ -290,4 +291,19 @@ pub fn ppl_kl<'a>(
     r.kl_mean /= n;
     r.dnll_sd = mean_sd(&d).1;
     Ok(r)
+}
+
+/// Versuch (`ULTAR_DUMP_LOGITS=<datei>`): Logits der Grafik je Schritt anhaengen (f32, wie `cpu-gen --dump-logits`)
+fn dump_logits(l: &[f32]) {
+    use std::io::Write;
+    let Ok(p) = std::env::var("ULTAR_DUMP_LOGITS") else {
+        return;
+    };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)
+    {
+        let _ = f.write_all(bytemuck::cast_slice(l));
+    }
 }

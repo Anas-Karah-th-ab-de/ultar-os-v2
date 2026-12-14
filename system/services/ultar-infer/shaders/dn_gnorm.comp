@@ -1,5 +1,5 @@
 #version 460
-// Gated RMSNorm je Kopf (Agent C): y = x / sqrt(mean(x^2) + eps) * w[i] * silu(z).
+// Gated RMSNorm je Kopf (Agent C): y = x / sqrt(mean(x^2) + eps) * w[i] * silu(z) (sig: sigmoid(z), Qwen4).
 // Eine Arbeitsgruppe je Zeile (Spalte c, Kopf h), Zeilenlaenge n = Arbeitsgruppengroesse (128).
 // Darf an Ort und Stelle rechnen (x == y).
 #include "common.glsl"
@@ -16,6 +16,7 @@ layout(push_constant, scalar) uniform PC {
     uint z_stride;
     uint y_stride;
     float eps;
+    uint sig;
 } pc;
 
 shared float red[32];
@@ -32,6 +33,6 @@ void main() {
     float tot = 0.0;
     for (uint k = 0; k < gl_NumSubgroups; k++) tot += red[k];
     float zv = RF(pc.z).v[c * pc.z_stride + h * n + i];
-    float o = v * inversesqrt(tot / float(n) + pc.eps) * RF(pc.w).v[i] * silu(zv);
+    float o = v * inversesqrt(tot / float(n) + pc.eps) * RF(pc.w).v[i] * (pc.sig != 0u ? sigmoid(zv) : silu(zv));
     WF(pc.y).v[c * pc.y_stride + h * n + i] = o;
 }

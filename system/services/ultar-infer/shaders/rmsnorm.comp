@@ -1,6 +1,6 @@
 #version 460
 // RMSNorm (auch je Kopf) bzw. L2-Norm: eine Arbeitsgruppe je Zeile.
-// RMS: y = x · 1/sqrt(mean(x²) + eps) [· w[i % wn]];  L2 (Bit1): y = x / max(sqrt(Σx²), eps) [· w].
+// RMS: y = x · 1/sqrt(mean(x²) + eps) [· w[i % wn]] (Bit2: w[(r % wn)·n + i], Gewicht je Gruppe);  L2 (Bit1): y = x / max(sqrt(Σx²), eps) [· w].
 // Darf an Ort und Stelle rechnen (x == y).
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
@@ -14,7 +14,7 @@ layout(push_constant, scalar) uniform PC {
     uint x_stride;    // Floats zwischen Zeilenanfaengen
     uint y_stride;
     uint wn;          // Gewichtslaenge (Index i % wn)
-    uint flags;       // Bit0: Gewicht, Bit1: L2-Norm
+    uint flags;       // Bit0: Gewicht, Bit1: L2-Norm, Bit2: Gewicht je Gruppe
     float eps;
 } pc;
 
@@ -37,7 +37,7 @@ void main() {
     bool hw = (pc.flags & 1u) != 0u;
     for (uint i = t; i < pc.n; i += nt) {
         float v = xp.v[i] * sc;
-        if (hw) v *= RF(pc.w).v[i % pc.wn];
+        if (hw) v *= RF(pc.w).v[(pc.flags & 4u) != 0u ? (r % pc.wn) * pc.n + i : i % pc.wn];
         yp.v[i] = v;
     }
 }

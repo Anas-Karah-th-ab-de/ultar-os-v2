@@ -17,7 +17,7 @@ use ultar_infer::gguf::Gguf;
 #[cfg(test)]
 use ultar_infer::gpu::stream;
 use ultar_infer::gpu::stream::{End, Policy, Session as GpuSession, SessionOpts};
-use ultar_infer::tokenizer::{chatml as infer_chatml, ChatMsg, Tokenizer};
+use ultar_infer::tokenizer::{chatml as infer_chatml, chatml_qwen4, ChatMsg, Tokenizer};
 use ultar_infer::vk::{self, Ctx, Weights};
 
 use crate::config::Config;
@@ -48,13 +48,15 @@ pub struct InferSession {
     eos: Vec<u32>,
     im_start: Option<u32>,
     info: ModelInfo,
+    /// Qwen4: eigene Chat-Vorlage
+    qwen4: bool,
     /// letzte Anfrage: Prüfrunden, Entwürfe, angenommene Entwürfe
     pub last_spec: (u64, u64, u64),
 }
 
 /// Ist das ein Modell für diesen Rechenkern? (nur die Metadaten, ohne zu laden)
 pub fn fits(path: &str) -> bool {
-    Gguf::open(Path::new(path)).is_ok_and(|g| g.arch() == "qwen35moe")
+    Gguf::open(Path::new(path)).is_ok_and(|g| matches!(g.arch(), "qwen35moe" | "qwen4exp"))
 }
 
 /// Datei mit dem Teilvokabular für den Entwurfskopf neben dem Modell (`ultar-infer vocab`)
@@ -74,6 +76,7 @@ pub fn open_session(c: &Config, id: &str, path: &str) -> Result<InferSession, St
     let tok = Tokenizer::from_gguf(&g).map_err(|e| format!("Tokenizer: {e}"))?;
     let w = Weights::load(&ctx, &g, Path::new(path)).map_err(|e| format!("Gewichte laden: {e}"))?;
     let n_params: u64 = g.tensors.iter().map(|t| t.n_elements()).sum();
+    let qwen4 = g.arch() == "qwen4exp";
     let n_ctx = if c.ctx > 0 { c.ctx } else { 8192 };
     let n_ctx = n_ctx.min(g.arch_u64("context_length").unwrap_or(4096) as u32);
     let so = SessionOpts {
@@ -94,6 +97,7 @@ pub fn open_session(c: &Config, id: &str, path: &str) -> Result<InferSession, St
         pieces,
         eos,
         last_spec: (0, 0, 0),
+        qwen4,
         info: ModelInfo {
             id: id.to_string(),
             path: path.to_string(),
@@ -244,7 +248,11 @@ impl Session for InferSession {
             .collect();
         // ohne Denkphase für JSON (wie llama.rs) oder auf Wunsch (/no_think)
         let think = !(json_only || msgs.iter().any(|x| x.content.contains("/no_think")));
-        Ok(infer_chatml(&chat, true, think))
+        Ok(if self.qwen4 {
+            chatml_qwen4(&chat, true, think)
+        } else {
+            infer_chatml(&chat, true, think)
+        })
     }
 
     fn generate(

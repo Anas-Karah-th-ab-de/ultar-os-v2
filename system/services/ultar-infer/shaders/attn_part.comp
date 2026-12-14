@@ -6,6 +6,7 @@
 //   2) je Kopf Maximum m und Summe l der exp(s - m)
 //   3) o[g][d] = Σ_t exp(s - m) v_t[d]
 // Ausgabe part[c][Abschnitt][Kopf] = (o[256], m, l); leere Abschnitte (t0 >= L) schreiben nichts.
+// Auswahl (Sparse-Attention Qwen4): mask != 0 und mask[c][0] != 0 → nur Positionen mit Bit in mask[c][1 ..].
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
 layout(constant_id = 1) const uint CH = 128;  // Positionen je Abschnitt
@@ -18,8 +19,10 @@ layout(push_constant, scalar) uniform PC {
     uint64_t vc;
     uint64_t pos;
     uint64_t part;   // f32 [c][max_chunks][NH][258]
+    uint64_t mask;   // u32 [c][mw] oder 0
     uint nkv;
     uint max_chunks;
+    uint mw;
     float scale;
 } pc;
 
@@ -44,8 +47,15 @@ void main() {
     }
     barrier();
     uint sg = gl_SubgroupID, l = gl_SubgroupInvocationID;
+    RU mk = RU(pc.mask + uint64_t(c * pc.mw) * 4u);
+    bool masked = pc.mask != 0ul && mk.v[0] != 0u;
     for (uint tt = sg; tt < CH; tt += gl_NumSubgroups) {
-        if (tt < n) {
+        bool keep = tt < n;
+        if (keep && masked) {
+            uint cell = t0 + tt;
+            keep = ((mk.v[1u + cell / 32u] >> (cell % 32u)) & 1u) != 0u;
+        }
+        if (keep) {
             uint64_t kidx = uint64_t((t0 + tt) * pc.nkv + kvh) * HD + l * 16u;
             float kv[16];
             if (KV32) {
@@ -84,7 +94,7 @@ void main() {
         m = subgroupMax(m);
         float s = 0.0;
         for (uint i = l; i < CH; i += 16u) {
-            float e = i < n ? exp(sc[sg * CH + i] - m) : 0.0;
+            float e = i < n && sc[sg * CH + i] > -1e29 ? exp(sc[sg * CH + i] - m) : 0.0;
             sc[sg * CH + i] = e;
             s += e;
         }

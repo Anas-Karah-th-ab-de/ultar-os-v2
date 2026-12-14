@@ -272,6 +272,7 @@ impl AttnBufs {
             NKV as u32,
             self.maxc,
             n,
+            (0, 0),
         )
         .unwrap();
         rec.run().unwrap();

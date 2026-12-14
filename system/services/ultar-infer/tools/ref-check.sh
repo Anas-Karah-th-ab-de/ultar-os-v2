@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 NGL=${1:-99}
 THREADS=${2:-16}
 M=${ULTAR_MODEL:-/opt/udl/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf}
-LL=/opt/udl/llama-cpp-current
+LL=${LLAMA_DIR:-/opt/udl/llama-cpp-current}
 PORT=${PORT:-18080}
 N=${N_PREDICT:-32}
 OUT=${OUT:-ref-out}

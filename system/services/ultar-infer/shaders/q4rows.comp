@@ -1,0 +1,83 @@
+#version 460
+// Zeilen aus IQ4_NL-Tabellen nach f32 (Qwen4), eine Arbeitsgruppe je (Spalte c, Kopf h):
+// op 0 Token-Einbettung: y[c][0..k] = Zeile tok[c] von tab; schreibt tok[c] in den Tokenverlauf th[pos+c].
+// op 1 N-Gramm-Einbettung (PLE): Kopf h des N-Gramms n = 2 + h/per nimmt die Zeile
+//      (t0·m0 ^ t1·m1 ^ … ^ t(n-1)·m(n-1)) % vocab[h] + off[h]; t_s = Token s Positionen zurueck, ab einem
+//      EOS (oder vor dem Anfang) gilt EOS. Die Tabelle liegt in Fenstern zu rpw Zeilen (Adressen in tab),
+//      y[c][h·k..].
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(buffer_reference, scalar, buffer_reference_align = 1) readonly buffer RU8 { uint8_t v[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer RU64 { uint64_t v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t tab;  // op 0: Tabelle; op 1: Fensteradressen (u64)
+    uint64_t tok;  // u32 [n]
+    uint64_t th;   // u32 Tokenverlauf je Position
+    uint64_t pos;  // u32: Position der Spalte 0
+    uint64_t par;  // op 1: u64 mult[ngram], vocab[heads], off[heads]
+    uint64_t y;
+    uint n;
+    uint k;        // Elemente je Zeile
+    uint heads;
+    uint ngram;
+    uint per;      // Koepfe je N-Gramm
+    uint eos;
+    uint rpw;      // Zeilen je Fenster
+    uint rowb;     // Bytes je Zeile
+    uint ys;       // Abstand der y-Spalten (Floats)
+    uint op;
+} pc;
+
+const float KV[16] = float[16](-127.0, -104.0, -83.0, -65.0, -49.0, -35.0, -22.0, -10.0,
+                               1.0, 13.0, 25.0, 38.0, 53.0, 69.0, 89.0, 113.0);
+
+float deq(uint64_t row, uint j) {
+    RU8 p = RU8(row + uint64_t(j / 32u) * 18u);
+    float d = unpackHalf2x16(uint(p.v[0]) | (uint(p.v[1]) << 8)).x;
+    uint e = j % 32u;
+    uint q = uint(p.v[2u + (e & 15u)]);
+    return d * KV[e < 16u ? (q & 15u) : (q >> 4)];
+}
+
+// Token s Positionen vor Spalte c (-1: keiner)
+int prev_tok(uint c, uint s, uint p0) {
+    int ic = int(c) - int(s);
+    if (ic >= 0) return int(RU(pc.tok).v[ic]);
+    int ip = int(p0) + ic;
+    return ip >= 0 ? int(RU(pc.th).v[ip]) : -1;
+}
+
+void main() {
+    uint g = wg_linear();
+    uint heads = pc.op == 0u ? 1u : pc.heads;
+    if (g >= pc.n * heads) return;
+    uint c = g / heads, h = g - c * heads;
+    uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
+    uint p0 = RU(pc.pos).v[0];
+    uint64_t row;
+    if (pc.op == 0u) {
+        uint tk = RU(pc.tok).v[c];
+        if (t == 0u) WU(pc.th).v[p0 + c] = tk;
+        row = pc.tab + uint64_t(tk) * uint64_t(pc.rowb);
+    } else {
+        RU64 par = RU64(pc.par);
+        uint64_t ctxv[8];
+        ctxv[0] = uint64_t(RU(pc.tok).v[c]);
+        bool cut = false;
+        for (uint s = 1u; s < pc.ngram; s++) {
+            int tp = cut ? -1 : prev_tok(c, s, p0);
+            cut = cut || tp < 0 || uint(tp) == pc.eos;
+            ctxv[s] = cut ? uint64_t(pc.eos) : uint64_t(tp);
+        }
+        uint ng = 2u + h / pc.per;
+        uint64_t mixed = ctxv[0] * par.v[0];
+        for (uint j = 1u; j < ng; j++) mixed ^= ctxv[j] * par.v[j];
+        uint64_t r = mixed % par.v[pc.ngram + h] + par.v[pc.ngram + pc.heads + h];
+        uint64_t w = r / uint64_t(pc.rpw);
+        row = RU64(pc.tab).v[uint(w)] + (r - w * uint64_t(pc.rpw)) * uint64_t(pc.rowb);
+    }
+    WF y = WF(pc.y + uint64_t(c * pc.ys + h * pc.k) * 4u);
+    for (uint j = t; j < pc.k; j += nt) y.v[j] = deq(row, j);
+}
