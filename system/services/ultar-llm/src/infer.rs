@@ -142,7 +142,35 @@ fn allowed(json: &Option<Json>, pieces: &[Vec<u8>], eos: &[u32], t: u32) -> bool
     !b.is_empty() && j.would_accept(b)
 }
 
+impl Rule<'_> {
+    /// Der Wächter nach `before` (noch nicht angenommene Token einer Prüfrunde); `None`: `before`
+    /// passt selbst nicht (dann passt auch nichts danach)
+    fn json_after(&self, before: &[u32]) -> Option<Option<Json>> {
+        let mut j = self.json.clone();
+        if let Some(j) = j.as_mut() {
+            for &b in before {
+                if self.eos.contains(&b) || !j.feed_all(&self.pieces[b as usize]) {
+                    return None;
+                }
+            }
+        }
+        Some(j)
+    }
+}
+
 impl Policy for Rule<'_> {
+    fn allows_after(&self, before: &[u32], t: u32) -> bool {
+        self.json_after(before)
+            .is_some_and(|j| allowed(&j, self.pieces, self.eos, t))
+    }
+    fn choose_after(&mut self, before: &[u32], logits: &[f32]) -> Option<u32> {
+        if self.sampler.is_some() || before.is_empty() {
+            return self.choose(logits);
+        }
+        let j = self.json_after(before)?;
+        let ok = |t: u32| allowed(&j, self.pieces, self.eos, t);
+        top_n(logits, 1, &ok).first().map(|x| x.0)
+    }
     fn greedy(&self) -> bool {
         self.sampler.is_none()
     }
@@ -331,6 +359,34 @@ mod tests {
         }
         assert!(r.allows(6), "nach dem Objekt darf das Ende kommen");
         assert!(!r.allows(5));
+    }
+
+    /// Eine Prüfrunde fragt jedes Token nach den noch nicht angenommenen davor (Fehler bis 14.12.2026:
+    /// alle gegen den Stand vor der Runde – der Helfer bekam `"args\":{\"on\":true}}}}…` statt JSON).
+    #[test]
+    fn in_einer_runde_gilt_der_waechter_nach_den_token_davor() {
+        let p = pieces();
+        let eos = [6u32];
+        let mut r = Rule {
+            pieces: &p,
+            eos: &eos,
+            json: Some(Json::new()),
+            sampler: None,
+        };
+        // vor der Runde: nur `{`; nach `{"a"` der Doppelpunkt, nach dem ganzen Objekt das Ende
+        assert!(!r.allows(2) && r.allows_after(&[0, 1], 2));
+        assert!(
+            !r.allows_after(&[0, 1], 3),
+            "Wert erst nach dem Doppelpunkt"
+        );
+        assert!(r.allows_after(&[0, 1, 2, 3, 4], 6) && !r.allows_after(&[0, 1, 2, 3], 6));
+        assert!(
+            !r.allows_after(&[5], 0),
+            "nach einem unpassenden Token passt nichts"
+        );
+        let l = [0.0, 0.0, 5.0, 9.0, 0.0, 0.0, 0.0];
+        assert_eq!(r.choose_after(&[0, 1], &l), Some(2));
+        assert_eq!(r.choose(&l), Some(0), "der Stand selbst bleibt");
     }
 
     #[test]

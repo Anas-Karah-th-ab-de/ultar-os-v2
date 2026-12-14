@@ -13,6 +13,6 @@ which network am I on?	network_status
 Schalte den Flugmodus ein	airplane	true
 Sperr den Bildschirm	lock	
 Welche Benachrichtigungen habe ich?	notifications	
-Wie koppele ich ein Gerät?	help	pairing
+Wie koppele ich ein Gerät?	help	
 Mach den Ton aus	mute	true
 Wie laut ist es gerade?	sound_status	

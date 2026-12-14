@@ -70,13 +70,14 @@ impl Mtp {
     ) -> VkResult<Round> {
         let (mut emit, _) = Self::verify(m, a, pos, k, st)?;
         for i in 0..emit.len() {
-            if pol.allows(emit[i]) {
+            // die Token davor sind noch nicht angenommen: der Wächter prüft nach ihnen
+            if pol.allows_after(&emit[..i], emit[i]) {
                 continue;
             }
             // Spalte i hat die Logits für die Stelle von emit[i]
             let logits = m.logits(i as u32)?;
             emit.truncate(i);
-            return Ok(match pol.choose(&logits) {
+            return Ok(match pol.choose_after(&emit, &logits) {
                 Some(t) => {
                     emit.push(t);
                     Round { emit, dead: false }

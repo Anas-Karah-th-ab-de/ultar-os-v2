@@ -160,8 +160,23 @@ fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     }
 }
 
-/// Lets a model work on the request; `None` when the model did not keep to the form
-/// (the caller falls back to the smallest help).
+/// Told to the model once when its answer was not one readable object. A straight quote inside a
+/// text ends the JSON string – the German „…“ often ends with one (real model, 14.12.2026) – and
+/// what follows can no longer be read.
+pub const RETRY: &str = "Your last answer was not one valid JSON object. Answer again with exactly one JSON object; inside a text write a quotation mark as \\\" or use „ “ or « » instead.";
+
+/// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
+/// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
+fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<Move> {
+    if let Some(m) = model::read(&work.think(thinker)?) {
+        return Some(m);
+    }
+    work.add(RETRY);
+    model::read(&work.think(thinker)?)
+}
+
+/// Lets a model work on the request; `None` when the model did not keep to the form, also after
+/// one more try (the caller falls back to the smallest help).
 fn with_model(
     request: &str,
     thinker: &dyn Thinker,
@@ -181,7 +196,7 @@ fn with_model(
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
         }
-        match model::read(&work.think(thinker)?)? {
+        match next_move(&mut work, thinker)? {
             Move::Say(text) => return Some((checked(text, limits), steps)),
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
@@ -316,6 +331,20 @@ mod tests {
         assert_eq!(a.steps.len(), 2);
         assert_eq!(a.text.key, "agent.says");
         assert_eq!(notes.0.borrow().len(), 2);
+    }
+
+    /// An answer that cannot be read is asked for once more (nothing was done for it); a second
+    /// one that cannot be read gives the smallest help, and no tool was used.
+    #[test]
+    fn an_unreadable_answer_is_asked_for_once_more() {
+        let notes = Notes::default();
+        let model = script(&["{\"say\":\"Die Aufgabe ", "{\"say\":\"Erledigt.\"}"]);
+        let a = answer("Milch kaufen", Brain::Local, &model, &notes, &open());
+        assert_eq!((a.brain, a.text.key.as_str()), (Brain::Local, "agent.says"));
+        let model = script(&["nonsense", "still nonsense", "{\"say\":\"too late\"}"]);
+        let b = answer("Milch kaufen", Brain::Local, &model, &notes, &open());
+        assert_ne!(b.brain, Brain::Local);
+        assert!(notes.0.borrow().is_empty());
     }
 
     /// A part of the system that is not on this device: the person gets the catalogue's

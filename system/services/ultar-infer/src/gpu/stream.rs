@@ -28,6 +28,18 @@ pub trait Policy {
     fn accept(&mut self, t: u32);
     /// Aus den Logits wählen (nur zugelassene Token); `None`: keines zugelassen
     fn choose(&mut self, logits: &[f32]) -> Option<u32>;
+    /// Wie [`Policy::allows`], aber nach `before`: Token derselben Prüfrunde, die vor `t` stehen und noch
+    /// nicht angenommen sind. Eine Regel mit Zustand (Grammatik) muss das überschreiben – sonst prüft sie
+    /// jedes Token der Runde gegen den Stand vor dem ersten.
+    fn allows_after(&self, before: &[u32], t: u32) -> bool {
+        let _ = before;
+        self.allows(t)
+    }
+    /// Wie [`Policy::choose`], nach `before` (siehe [`Policy::allows_after`])
+    fn choose_after(&mut self, before: &[u32], logits: &[f32]) -> Option<u32> {
+        let _ = before;
+        self.choose(logits)
+    }
 }
 
 /// Greedy ohne Einschränkung

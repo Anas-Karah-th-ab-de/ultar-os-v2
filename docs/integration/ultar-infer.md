@@ -1,6 +1,6 @@
 # ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
 
-Stand: 13.12.2026 · geprüft gegen `main` fd6cdfb7 (Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
+Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Wächter der Prüfrunde: Zweig `doku/helfer-pruefung`; vorher `main` fd6cdfb7, Zweig `offen/5.1g-tempo`: Tempo, Teil F; vorher `claude/project-thread-irjzsb`: Rechenkern im Dienst, Teil E) · Beleg: Linux (.12 = server1 .17, Core Ultra 9 285H, Arc 140T, Mesa 25.2) für Tempo und echtes Modell (05.12., Teil F 13.12.); Teil E zusätzlich mit lavapipe und Testmodellen (13.12.); am Ultar-Kern und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -897,6 +897,9 @@ Regel Token i einer Runde ab, wählt sie aus den Logits der Prüfspalte i (`Out:
 endet dort und die Zustände springen auf Spalte i zurück (`rb = i`, wie bei einem abgelehnten Entwurf). Das ist
 genau greedy mit Grammatik ohne Entwurf. Erstes Token: die Logits nach dem Prefill werden **vor** dem MTP-Block
 gelesen (der schreibt denselben Logit-Puffer – erster Fehler im Test). Temperatur > 0 → Einzelschritte ohne Entwurf.
+Die Regel prüft jedes Token der Runde **nach** den Token davor (`allows_after`, `choose_after`; eine Regel mit
+Zustand muss beide überschreiben). Bis 14.12.2026 prüfte sie alle gegen den Stand vor der Runde: mit echtem Modell
+brach das JSON des Helfers (`"args\":{\"on\":true}}}}…`, Form 10/36); danach 36/36 (`ultar-agentd.md`, Prüfung).
 
 **Wiederverwendung.** Zustände (DeltaNet, Conv) laufen nur vorwärts: (a) Stand der letzten Anfrage, wenn der neue
 Prompt mit allen eingespeisten Token beginnt; endet eine Runde mitten im Block (Ende-Token, Stoppwort, Länge), springen
@@ -1019,3 +1022,5 @@ OFFEN-PLAN 5.1g.
   `ultar-llm`, Testmodelle (`tools/mini-model.py`), `tests/stream.rs`; Tempo-Einordnung zum Ziel 40–60 Token/s.
 - 13.12.2026: Teil F – MoE-Kerne `moef_*`, geteilter Experte über `matvec_f` (server1 .17: gen en/ar/code
   24,2 / 25,4 / 36,0 Token/s, Helfer-Bench JSON 23,4–24,2; Prüfblock N=4 94 → 83 ms), Einordnung zum Ziel > 50.
+- 14.12.2026: Wächter der Prüfrunde nach den Token davor (`Policy::allows_after`/`choose_after`), gefunden bei der
+  Helfer-Prüfung mit echtem Modell.
