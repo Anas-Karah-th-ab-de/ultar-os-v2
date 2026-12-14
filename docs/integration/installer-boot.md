@@ -64,9 +64,9 @@ fixed-seed fuzz of the record.
   engine unparks the copy on the target (`engine/write.rs` `unpark_esp`, test
   `the_parked_start_partition_of_the_medium_is_opened_on_the_target`). The kernel's own FAT reader and mtools read
   a parked FAT (they check only `55 AA`); EDK2's FAT driver does not mount it (OVMF, G2 14.12.2026: open medium
-  starts, parked one is not offered). On the medium `ULTAR-EFI` also has the Linux data type, not the EFI system type: the
-  Beelink's AMI firmware listed "Partition 2" by its type even with the FAT parked (G1, 14.12.2026); the installer
-  gives the copy on the target the EFI system type (`ultar_slots::install` layout).
+  starts, parked one is not offered). The Beelink's AMI firmware still lists "Partition 2" (by partition, whatever its
+  type and content), but nothing starts from it. On the medium `ULTAR-EFI` also has the Linux data type, not the EFI system type (the
+  installer gives the copy on the target the EFI system type, `ultar_slots::install` layout).
 * **The installation starts without a key.** On a medium beside an installed disk, `efi::kettenstart` waited
   3 s for "i" and otherwise started the installed system – on the Beelink the installer hardly ever came up.
   Now the installation starts; **S** within 3 s starts the installed disk.
@@ -100,7 +100,10 @@ The spec holds the account password in clear text: take it off the stick afterwa
 installed system gets only its Argon2id hash. `ssh_key` in the spec is an allowed key of the developer access, `ssh = on`
 switches that access on at the first start (port 2222; otherwise only the server edition does). Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
 with the old `ultar-data` is installed, a second foreign disk stays byte for byte unchanged, the installed disk starts
-alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`.
+alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`. Device G1 (14.12.2026): installed
+twice this way from Ubuntu over SSH (stick written, spec beside it, BootNext), the Ubuntu disk untouched.
+A medium for the owner's own test machines: `make-vmware.sh INSTALLER_IMG=1 LABOR=1` (laboratory kernel and loader,
+signed with the development key; never published).
 
 ### Installation without a screen (test tool)
 

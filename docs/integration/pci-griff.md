@@ -76,7 +76,9 @@ vier DMA-Puffern, MSI-X-Eintrag 0 (GPIE/IVAR/EITR/EIAC/EIAM/EIMS), Firmware übe
 hier eigenständig, weil `ultar-ringe` ein eigener Arbeitsbereich ist. Zwei Dienste desselben Programms, einer je Port:
 `netztreiber-e610.toml` (uid 857), `netztreiber-e610-b.toml` (uid 858), Fenster `8086:57b0`/`8086:57b1`; ohne
 `--adresse` bindet jeder den ersten Port, den niemand hält (`EBUSY` → nächster, `EPERM` → Kern behält ihn).
-`ultar-hal-pci::find_all` liefert die Ports in Adressreihenfolge.
+`ultar-hal-pci::find_all` liefert die Ports in Adressreihenfolge. Beide Dienste müssen im Abbild stehen (`make-vmware.sh` `SERVICES_UP`, Bau bricht
+sonst ab): ohne sie hat eine Maschine mit E610 kein LAN, weil der Kern die Karte nicht selbst treibt (G1 14.12.2026,
+installiertes Abbild ohne die Dienste; mit ihnen zwei Prozesse, DHCP, SSH über `eth1`).
 
 ## Verhalten und Grenzen
 
