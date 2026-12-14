@@ -25,7 +25,12 @@ fn main() -> Result<(), String> {
     let rounds: usize = args.get(4).and_then(|r| r.parse().ok()).unwrap_or(3);
     let npu = NpuWhisper::new(std::path::Path::new(&args[0]));
     if !npu.installed(model) {
-        return Err(format!("keine NPU oder keine Netze in {}", args[0]));
+        // warum: die NPU selbst oder die Netze
+        let why = match ultar_hal_npu::Npu::open() {
+            Ok(_) => "NPU da, Netze fehlen".to_string(),
+            Err(e) => e.to_string(),
+        };
+        return Err(format!("keine NPU oder keine Netze in {} ({why})", args[0]));
     }
     println!("Modell: {}", npu.resolve(model).unwrap_or_default());
     for round in 1..=rounds {

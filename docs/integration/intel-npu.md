@@ -223,6 +223,18 @@ on the build side).
   3. **NPUTEST after a program.** A program that used `/dev/accel/accel0` left the firmware running; NPUTEST's power
      cycle switched the NPU off under it and its first round read only ones. NPUTEST now stops such firmware first.
   Result: `small` 0.48–0.50 s per request (Ubuntu on the same machine 0.32–0.36 s), same text; 42 NPU interrupts.
+* **Why the Ultar kernel is slower (14.12.):** `npu_transcribe` now prints the time per phase and the kernel the
+  highest NPU clock it saw while the firmware ran (`[intel-npu] power-down; highest clock while running`, also in
+  the device line). Beelink, same networks and bundle: Ubuntu encoder 227 ms, 12 decoder steps 129 ms, NPU at
+  1600 MHz (`npu_current_frequency_mhz`); Ultar kernel 323 ms and 183 ms, highest clock **1066 MHz**. Both phases are
+  1.42 times slower, the clock 1.50 times lower: the gap is the NPU clock, not the job path (interrupts, wake-ups) and
+  not the processor's part. The work point request is the same as Linux's (`min`/`max` of the fuses, target the
+  nominal ratio, two tiles, divider 4/3); a test kernel that asked for `min = target = max` (1600 MHz) still got at
+  most 1100 MHz, so the power unit caps the NPU under the Ultar kernel. Not yet found why; candidate: the package
+  power budget (the processor's idle states under the Ultar kernel) – open. Also learnt: the extra program needs
+  `ZE_ENABLE_ALT_DRIVERS=<driver>` when the loader comes from the bundle and not from `/pkg/npu-laufzeit` (the remote
+  test kernel shows no `/pkg`), and the boot partition needs firmware 20261028 (with 20260630 `zeInit` finds no NPU
+  through the 1.39.1 driver).
 * **On the Beelink (Ubuntu, 13.12.):** the same package and networks run on the device itself, faster than on server1
   (kernel 7.3 instead of 6.8): `small` 0.32–0.36 s per request. The package lies in the Ubuntu disk's `/pkg`, which
   the Ultar kernel shows at `/pkg` with developer access (`fs::packages`).
@@ -233,6 +245,13 @@ on the build side).
   `ultar-init` now `llm`, `voiced`, `ocrd`; the kernel opens `/dev/accel/accel0` with it), `voiced` reads the networks from
   `/data/ultar/models/voice/npu` (model packs: role `stt-npu`, `ultar-modelpack`), `tools/vm/make-vmware.sh` copies the
   OCR networks into the image when `OCR_NPU=<folder>` is given (they are built where a NPU compiler is and are not in git).
+* **NPU builds of the services (14.12.):** the services of the image are static (`crt-static`) and cannot load the
+  Level Zero loader; `Npu::open` now says so instead of trying. `scripts/build-npu-dienste.sh` builds `ultar-voiced`
+  and `ultar-ocrd` a second time against `grafik-laufzeit` (its `ld-linux`, `libc`, `libm`; `libgcc_s` beside them),
+  `make-vmware.sh` puts them to `/usr/lib/ultar/npu` with `NPU_DIR=<folder>`. Where that build and the packages
+  `grafik-laufzeit` and `npu-laufzeit` are there, the static service hands over to it at start
+  (`ultar_hal_npu::handover`, same arguments, `ULTAR_NPU_BAU=0` turns it off) – the same pattern as `ultar-llm`'s
+  GPU build. Checked on server1: `strace -e execve` shows the switch, with the switch at 0 none.
 
 ## Verification
 
@@ -251,8 +270,8 @@ What is proven, by level – each line is a separate claim:
 
 ## Open
 
-* OFFEN-PLAN 4.5c – NPU inference: the service `ultar-voiced` itself on the device (its build against
-  `grafik-laufzeit` and a hand-over like `ultar-llm`'s GPU build – the static build cannot load the driver); why the
-  Ultar kernel is slower than Linux (0.48 vs 0.34 s); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
+* OFFEN-PLAN 4.5c – NPU inference: the whole service with the hand-over in the laboratory (so far the example
+  `npu_transcribe` under the Ultar kernel); the NPU clock under the Ultar kernel (at most 1066–1100 MHz instead of
+  1600 MHz, power unit caps it, cause open); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
   signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.
