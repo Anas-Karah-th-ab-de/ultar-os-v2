@@ -9,6 +9,7 @@
 #define _GNU_SOURCE
 #include <asm/prctl.h>
 #include <dirent.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
@@ -697,6 +698,58 @@ static void wow64(void) {
     if (!WIFEXITED(st)) printf("       wow64 child ended by signal %d\n", WIFSIGNALED(st) ? WTERMSIG(st) : -1);
 }
 
+// ------------------------------------------------------------------ signals reach blocked threads
+// Wine stops and inspects other threads with a signal (SIGUSR1 from the wineserver) while they
+// wait in a system call – on a Unix socket, a pipe, a futex, poll. The handler must run at once
+// (SA_RESTART: the call goes on afterwards); a handler that waits until the call ends by itself
+// deadlocks Wine (a service's lock held by a thread that never answers).
+static volatile int blk_hits;
+static void blk_handler(int s) { (void)s; blk_hits++; }
+struct blk { int kind; int fd; volatile int done; };
+static int blk_word;
+static void *blk_waiter(void *arg) {
+    struct blk *b = arg;
+    char c;
+    if (b->kind == 0) recv(b->fd, &c, 1, 0);
+    else if (b->kind == 1) { if (read(b->fd, &c, 1) < 0) c = 0; }
+    else if (b->kind == 2) { struct pollfd pf = {b->fd, POLLIN, 0}; poll(&pf, 1, -1); }
+    else if (b->kind == 3) { while (!b->done && __atomic_load_n(&blk_word, __ATOMIC_SEQ_CST) == 0) syscall(SYS_futex, &blk_word, 0 /*WAIT*/, 0, NULL, NULL, 0); }
+    b->done = 1;
+    return NULL;
+}
+static void signal_reaches_blocked(void) {
+    struct sigaction sa = {0};
+    sa.sa_handler = blk_handler;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &sa, NULL);
+    static const char *what[] = {"recv on a Unix socket", "read on a pipe", "poll", "futex wait"};
+    for (int k = 0; k < 4; k++) {
+        int sv[2] = {-1, -1};
+        if ((k == 1 ? pipe(sv) : socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) != 0) { check(0, "signal: pipe/socketpair"); return; }
+        struct blk b = {k, sv[0], 0};
+        pthread_t t;
+        pthread_create(&t, NULL, blk_waiter, &b);
+        usleep(200000);
+        int before = blk_hits;
+        pthread_kill(t, SIGUSR1);
+        for (int i = 0; i < 100 && blk_hits == before; i++) usleep(10000);
+        char msg[120];
+        snprintf(msg, sizeof msg, "signal: a thread blocked in %s runs its handler at once (SA_RESTART)", what[k]);
+        // poll is never restarted (EINTR, as Linux); the others go on waiting
+        check(blk_hits == before + 1 && (k == 2 || !b.done), msg);
+        // let the waiter end: a byte for the fd kinds, a wake for the futex
+        if (k < 3) {
+            if (write(sv[1], "x", 1) != 1) check(0, "signal: wake the waiter");
+        } else {
+            __atomic_store_n(&blk_word, 1, __ATOMIC_SEQ_CST);
+            syscall(SYS_futex, &blk_word, 1 /*WAKE*/, 1, NULL, NULL, 0);
+        }
+        pthread_join(t, NULL);
+        close(sv[0]);
+        close(sv[1]);
+    }
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
@@ -716,6 +769,7 @@ int main(int argc, char **argv) {
     fatal_signals();
     socket_rights();
     wow64();
+    signal_reaches_blocked();
     if (failures == 0)
         printf("WINETEST: ALLES OK\n");
     else
