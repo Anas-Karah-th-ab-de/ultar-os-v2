@@ -34,7 +34,8 @@ WAIT = float(os.environ.get("WAIT", "900"))
 SETTINGS_STORED = 9
 USER = os.environ.get("USER_NAME", "anas")
 FULL = "Anas Kara"
-PASSWORD = "km-Secret-2026"
+# the password of this run (installer-e2e.sh makes one); run alone: one of its own
+PASSWORD = os.environ.get("INSTALL_PW") or "k" + os.urandom(6).hex() + "-Zx"
 # the PC's public SSH key typed on the account step; the first start puts it into the developer access
 SSH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc"
 # the device chip's PIN typed on the encryption step (VS-1)
