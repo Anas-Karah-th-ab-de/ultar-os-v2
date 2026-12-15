@@ -40,6 +40,8 @@ pub struct Plan {
     pub id_window: Option<(u32, u32)>,
     /// The id window also reaches id 0 inside a cell (`id_window_cell_root`).
     pub id_window_cell_root: bool,
+    /// The id window bounds `file_admin` as a whole (`id_window_files`).
+    pub id_window_files: bool,
     /// Device window (`vendor << 16 | device`, 0 = empty) of the right `device_handle`; `None`: none set.
     pub devices: Option<[u32; 2]>,
     /// System call filter profile; `None`: no filter (or the kernel has none).
@@ -124,6 +126,9 @@ pub fn command(launcher: &Path, plan: &Plan) -> Command {
     if plan.id_window_cell_root {
         command.args(["--ids-zelle", "1"]);
     }
+    if plan.id_window_files {
+        command.args(["--ids-dateien", "1"]);
+    }
     if let Some([a, b]) = plan.devices {
         command.args(["--geraete", &format!("{a:x},{b:x}")]);
     }
@@ -178,6 +183,7 @@ pub fn parse(words: &[String]) -> Option<Plan> {
                         plan.id_window = Some((number(lo)?, number(hi)?));
                     }
                     "--ids-zelle" => plan.id_window_cell_root = value == "1",
+                    "--ids-dateien" => plan.id_window_files = value == "1",
                     "--geraete" => {
                         let (a, b) = value.split_once(',')?;
                         plan.devices = Some([
@@ -227,6 +233,10 @@ fn id_window(plan: &Plan) -> Result<(), LaunchFailure> {
     // the flag is never added afterwards: what the kernel reports must be what was asked for
     if ultar_sys::ultar_id_window_cell_root_get() != Ok(plan.id_window_cell_root) {
         return Err(LaunchFailure::Rights);
+    }
+    // from here on the window bounds file_admin too; a kernel that cannot do it starts nothing
+    if plan.id_window_files {
+        ultar_sys::ultar_id_window_files().map_err(|_| LaunchFailure::Rights)?;
     }
     Ok(())
 }
@@ -326,6 +336,7 @@ mod tests {
             drop_rights: Some(!0x180),
             id_window: Some((20000, 50015)),
             id_window_cell_root: true,
+            id_window_files: true,
             devices: Some([0x1af4_1044, 0]),
             syscalls: Some(ultar_sys::sysfilter::Profil::App),
             group_dir: Some("/sys/fs/cgroup/system/logd".into()),

@@ -36,7 +36,8 @@ kernel's test programs. `ultar-sshd` therefore has no service file and runs as r
 raw_device reboot manage_groups set_id file_admin bluetooth input_inject sound camera cell_chown compute
 device_nodes`; **default: none**), `id_window` (`"lo-hi"`, `lo <= hi < 2^31`: the only ids besides its own
 that `set_id`, `kill_any` and the owner changes of `file_admin` still reach – launch step `--ids`, set after the
-rights are dropped and read back, `kernel-identities.md`; launcher `20000-50015`; default: none), `slice` (`system` | `session` |
+rights are dropped and read back, `kernel-identities.md`; launcher `20000-50015`; default: none), `id_window_files` (`true`, only beside `id_window`: the window bounds
+`file_admin` as a whole – launch step `--ids-dateien`, kernel `IdWindow::files`; launcher since SA-8; default: off), `slice` (`system` | `session` |
 `apps`, default `system`), `dirs` (created, owned by the service, `0700`; what lies below and belongs to someone
 else – state of releases that ran the service as root – is handed over, links not followed, ≤ 10 000 entries),
 `public_dirs` (the same with `0755`, for socket directories), `notify` (started only when `READY` arrived),

@@ -203,6 +203,7 @@ pub fn start(spec: &ServiceSpec, env: &Environment, now: Instant) -> Result<Run,
         // the id window exists on the Ultar kernel only, like the rights it bounds
         id_window: confinement.id_window.filter(|_| env.kernel_rights),
         id_window_cell_root: confinement.id_window_cell_root,
+        id_window_files: confinement.id_window_files && env.kernel_rights,
         // the device window as well (Ultar kernel, `svcdev/pci.rs`)
         devices: confinement.devices.filter(|_| env.kernel_rights),
         // the system call filter exists on the Ultar kernel only (the kernel with rights)

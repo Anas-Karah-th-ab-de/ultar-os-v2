@@ -74,7 +74,7 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 * **A window that bounds `file_admin`** (`IdWindow::files`, SECURITY-AUDIT V-15, 14.12.2026): set by the kernel for the
   developer access and by `prctl(PR_ULTAR_ID_WINDOW_FILES = 0x554c_520e)` (needs a window, `ENODATA` without; never
   taken back). `file_admin` then passes only for entries owned by a user of the window, for device nodes, below
-  `/run/ultar`, and read-only for the developer access's files of the image and what its remote control reads
+  `/run/ultar`, on mounts the process made itself (`Mount::owned` – the tmpfs a launcher builds a cell's view in), and read-only for the developer access's files of the image and what its remote control reads
   (`perm.rs` `admin_reaches`); directories on the way are searched the same way, a new entry is judged by its directory.
 ### File modes and owners
 
