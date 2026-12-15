@@ -156,7 +156,8 @@ jobs:
     name: Sign and publish (runner ultar-signer, environment ultar-release)
     needs: build
     if: ${{ !cancelled() && inputs.freigabe != '' && inputs.build_run != '' }}
-    runs-on: [self-hosted, ultar-signer]
+    # only the label ultar-signer: that runner carries no self-hosted label, so no CI job lands on it
+    runs-on: ultar-signer
     timeout-minutes: 120
     environment: ultar-release
     permissions:
