@@ -27,7 +27,7 @@ Person und signiert nur nach ihrem Ja im Systemdialog.
 | Vorbereitung im PDF | `ultar-office` `pdfedit/sign.rs`: `prepare`, `Prepared::digest`, `finish`, `signatures`, `covered_digest` |
 | Leser | `apps/ultar-pdf/src/edit_sign.rs` (`SignPort`, `BusSigner`), Knopf „Digital signieren“ in der Bearbeiten-Leiste, nur mit Bus |
 | Systemdialog | Frage `DocSign` in `ultar-dialog-core`, Desktop (`dialog/view.rs`) und Handy (`dialog/questions.rs`) |
-| Verdrahtung | `rootfs/etc/ultar/ids.toml` (`docsignd = 853`), `services/docsignd.toml`, `services/bus.toml` und `services/logd.toml` (eigene Sockel, Gruppe 853), `bus-policy.toml` (Regeln `system.docsignd` und `app.pdf`), `tools/vm/make-vmware.sh`, `tools/release/build-a30.sh` |
+| Verdrahtung | `rootfs/etc/ultar/ids.toml` (`docsignd = 853`), `services/docsignd.toml`, `services/bus.toml` und `services/logd.toml` (eigene Sockel, Gruppe 853), `bus-policy.toml` (Regeln `system.docsignd` und `app.pdf`), `tools/vm/make-vmware.sh` |
 
 Ablauf einer Signatur: Der Leser schreibt das Update mit einem unsichtbaren Signaturfeld auf der
 gezeigten Seite, berechnet den SHA-256 aller Bytes außer dem Platz für die Signatur und schickt nur

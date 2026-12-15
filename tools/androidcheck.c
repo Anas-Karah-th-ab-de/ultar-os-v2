@@ -80,6 +80,6 @@ int main(void){
     node("/data/ultar/android/system.img");
     node("/data/ultar/android/data.img");
 
-    printf("\nFazit: siehe devices/a30/docs/A30-ANDROID.md (Sicherheitsmodell + Testreihenfolge).\n");
+    printf("\nFazit: siehe devices/a30/docs/A30-ANDROID.md (removed 2026-12-14, git history) (Sicherheitsmodell + Testreihenfolge).\n");
     return 0;
 }

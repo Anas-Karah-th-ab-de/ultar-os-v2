@@ -73,7 +73,6 @@ Der Kern-Test braucht `rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf 
 ## Geräte
 
 - Testrechner: Lenovo ThinkPad P1 Gen 3 und Beelink GTi15 Ultra – [docs/DRIVER-TARGETS.md](docs/DRIVER-TARGETS.md)
-- Samsung Galaxy A30 (Übergang mit Samsung-Kernel): [devices/a30/](devices/a30/)
 
 ## Weitere Dokumente
 

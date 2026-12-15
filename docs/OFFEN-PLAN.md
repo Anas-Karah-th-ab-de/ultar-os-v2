@@ -428,7 +428,7 @@ Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
 | B9 | **F:** Wo erscheint „An Gerät senden“ in „Dateien“ (Kontextmenü, „Senden an ▸“)? Dafür fehlt die Tafel | Logik und Test sind da (`apps/ultar-files/src/update.rs` `send_to_device`, `Effect::SendToDevice`, `tests/send.rs`); `Command` hat keinen Menüeintrag |
 | B10 | **H:** D0-Tafeln des neuen Explorers freigeben, sobald sie vorliegen (9.3) | Tafeln fehlen |
 | B11 | **F:** `docs/legacy/` (v1; 24 Einträge, 74 Dateien) löschen oder behalten? | – |
-| B12 | **F:** `devices/a30/docs/` (25 Dateien) löschen oder behalten? | – |
+| B12 | **F:** `devices/a30/docs/` (25 Dateien) löschen oder behalten? | **A (Inhaber, 14.12.2026):** löschen – der A30 wird nicht weiter bearbeitet, ein neues Handy kommt später. Entfernt im Zweig `fix/a30-entfernen` samt Kernbau, Helfern, Abbildbau und den drei fertigen aarch64-Programmen |
 | B13 | **F:** `docs/PLAN.md` behalten oder die Verweise umschreiben? | 10 Dateien verweisen darauf: `Cargo.toml`, `tools/budgets.toml`, `apps/ultar-settings/tests/access.rs`, `drivers/depot/build.sh`, sechs Dateien in `drivers/manifests/` |
 | B14 | **F:** Medien-Leiste im Arabischen spiegeln (heute: „zurück“ rechts) oder wie üblich von links nach rechts lassen? | `integration/ultar-media.md` |
 | B15 | **F:** Ton T3–T6 (8.2c): aus dem Projektdokument in `integration/netz-ton-mehrfach.md` ausschreiben oder streichen? | siehe 8.2c |
@@ -462,7 +462,7 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 | Energie (C-Zustände, Schlafen) | Leichtschlaf (`proc/nap.rs`; CI laut `STAND.md`) | tiefe C-Zustände, S3/s2idle – kein Code gefunden |
 | TPM 2.0 | Lader über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9, NV-Zähler für die Untergrenze (P3.1, P3.3; QEMU-CI mit swtpm); Datenschlüssel versiegelt an PCR 0/2/4/7 + PIN (VS-1, swtpm 13.12.2026) | Kerntreiber, gesalzene Sitzung (Bus-Mitlesen), Attestierung, Gerätebeleg VS-1 |
 | ladbare Kern-Module | Treiber fest im Kern (`drivers/`), Logik in `drivers/kernel/*` | Laden zur Laufzeit – kein Code |
-| ARM64 ausführen, A30-Abbild | `devices/a30/`, `tools/release/build-a30.sh` (ungeprüft, was es heute baut) | kein `aarch64` in `kernel/ultar-kern` |
+| ARM64 ausführen (A30-Abbild entfällt seit 14.12.2026, B12) | – (`devices/a30/`, `tools/release/build-a30.sh` entfernt) | kein `aarch64` in `kernel/ultar-kern` |
 | Video-Dekodierung (Xe) | H.264 in Software (`platform/ultar-playback`); `drivers/kernel/intel-gt` kennt die Engines | Dekodieren über die Grafikeinheit – kein Pfad |
 | Secure Boot | eigene PK/KEK/db, Lader, Kern und `RESCUE.EFI` mit Authenticode signiert, Release-Lader unter Secure Boot (P3.1; QEMU-CI) | echte Schlüssel, Einschreiben am Gerät, dbx/Rotation (Inhaber) |
 | KPTI | getrennte Benutzer-Seitentabellen auf betroffenen CPUs (`kpti.rs`, `/proc/ultar/kpti`; Punkt 7.14, QEMU 05.12.2026 ohne PCID) | PCID-Weg und Gerät unbelegt |

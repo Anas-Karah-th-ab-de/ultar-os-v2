@@ -45,7 +45,7 @@ Nachweis verwendet. Wiederholbarkeit: Alle lokalen Kommandos stehen in `SECURITY
 | EV-27 | Abbild reproduzierbar | `ci.yml` Jobs `reproducible-image` | 80f4e64c | CI 49056875280 (3 Builder) | gleich | gleich | Job-Protokolle | E3 | gleicher Code, verschiedene Runner |
 | EV-28 | Abhängigkeiten frei von bekannten Schwachstellen | `Cargo.lock`, `deny.toml` | aa9ca905 | G-01, G-02 | 0 | deny ok; audit 3 + 6 Warnungen | `t-deny.log`, `t-audit.log` | E3 (teilweise) | → V-11 |
 | EV-29 | Geräteeigenschaften (Secure Boot an, VT-d, TPM-Hardware) | – | – | – | – | – | – | **E0** in diesem Audit | Prüfauftrag P-01 bis P-08 |
-| EV-30 | Galaxy A30 mit geprüftem Start | `kernel/linux/samsung-a30/LIESMICH.md` | aa9ca905 | Doku | – | vbmeta leer, Flags 2 | – | E1 (Gegenbeweis) | → V-12 |
+| EV-30 | Galaxy A30 mit geprüftem Start | `kernel/linux/samsung-a30/LIESMICH.md` | aa9ca905 | Doku | – | vbmeta leer, Flags 2 | – | E1 (Gegenbeweis) | → V-12; Quelle seit 14.12.2026 entfernt (A30-X) |
 | EV-31 | VPN-Kill-Switch | `system/services/ultar-vpnd/src` | aa9ca905 | Code-Suche | vorhanden | nicht gefunden | – | E0 | → V-16 |
 | EV-32 | Helfer (KI) kann sich keine Rechte geben, Audit vor Änderung | `system/services/ultar-agentd`, `ultar-settingsd` | – | nicht selbst geprüft; laut READINESS Linux-Tests | – | – | – | E1 (aus Doku) | in SA-1 nicht nachgeprüft |
 | EV-33 | ASLR im Benutzerraum (SA-2) | `proc.rs` `Layout`, `user/aslrtest.c` | Zweig SA-2 | QEMU T2-03 | 8 Starts verschieden | 8/8 verschieden, fork gleich | `aslrtest-qemu.log` | E4 | ersetzt EV zu V-01; Gerät offen |

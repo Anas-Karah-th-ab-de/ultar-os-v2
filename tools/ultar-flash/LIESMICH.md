@@ -91,4 +91,4 @@ prüft sie gegen `SHA256SUMS` und startet die Installation. Solange das Projekt 
 
 Das Start-Ramdisk `ultar-initramfs-aarch64.cpio.gz` wird nicht mehr gebaut (das alte Linux-Abbild ist
 gestrichen, Updates alter A30-Installationen entfallen). Ultar Flash kann damit nur noch ein vorhandenes,
-altes Ramdisk einspielen; der A30-Baum kommt aus `tools/release/build-a30.sh`.
+altes Ramdisk einspielen; der A30-Baum kam aus `tools/release/build-a30.sh` (seit 14.12.2026 entfernt – der A30 wird nicht weiter bearbeitet).

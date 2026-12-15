@@ -335,7 +335,7 @@ pub struct CameraWorker {
 }
 
 /// Samsung (Exynos fimc-is, z. B. Galaxy A30): Die Kamera läuft nur über Samsungs Bildkette.
-/// Das übernimmt der Helfer `ultar-cam` (tools/a30-cam) und liefert fertige RGB-Bilder als Strom.
+/// Das übernimmt der Helfer `ultar-cam` (tools/a30-cam, removed 14.12.2026 with the Galaxy A30) und liefert fertige RGB-Bilder als Strom.
 const SAMSUNG_HELPER: &str = "/usr/bin/ultar-cam";
 pub fn samsung_available() -> bool {
     std::path::Path::new("/sys/class/camera/rear/fw_update").exists()
