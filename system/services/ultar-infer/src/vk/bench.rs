@@ -145,6 +145,68 @@ pub fn touch_weights(ctx: &Ctx, w: &Weights) -> VkResult<f64> {
     Ok(t0.elapsed().as_secs_f64())
 }
 
+/// Kosten je Rechenauftrag (`ultar-infer disp`, Grafik-Zeitstempel): kleine Auftraege (1 KiB lesen, eine Gruppe)
+/// mit und ohne Barriere dazwischen, dazu Auftraege in der Groesse eines Matvec (4 MiB lesen) mit Barriere. Ein
+/// Token rechnet rund 600 Auftraege; damit lassen sich Kerne (Ultar, Linux xe/i915) Auftrag fuer Auftrag vergleichen.
+pub fn disp(ctx: &Ctx) -> VkResult<()> {
+    let k = Kernels::new(ctx)?;
+    let flag = ctx.buffer(16, MemKind::Readback)?;
+    let sz = 64u64 << 20;
+    let buf = ctx.buffer(sz, MemKind::Device)?;
+    let mut rec = ctx.recorder()?;
+    rec.begin()?;
+    rec.fill(&buf, 0, sz, 1);
+    rec.run()?;
+    let small = |rec: &mut Recorder| k.bw_read(rec, buf.addr, 64, flag.addr, 1, 0, 64);
+    let with = time_us(ctx, 4000, |rec, _| small(rec))?;
+    let without = time_us(ctx, 400, |rec, _| (0..10).try_for_each(|_| small(rec)))? / 10.0;
+    let mid = time_us(ctx, 2000, |rec, i| {
+        let off = (i as u64 % 16) << 22;
+        k.bw_read(rec, buf.addr + off, (4 << 20) / 16, flag.addr, 256, 0, 256)
+    })?;
+    println!(
+        "Auftrag klein mit Barriere {with:.2} µs, ohne Barriere {without:.2} µs; 4 MiB lesen mit Barriere {mid:.2} µs ({:.1} GB/s)",
+        (4u64 << 20) as f64 / mid / 1e3
+    );
+    drop(buf);
+    disp_wide(ctx, &k, flag.addr)
+}
+
+/// Grosser Speicher wie ein Modell (24 GB in Puffern zu 2 GB; der Ultar-Kern nimmt Grafikpuffer bis 4 GiB): der Reihe nach lesen (GB/s) und verstreut je
+/// 64 KiB aus immer anderen 2-MiB-Bereichen (µs je Lesen) – zeigt Kosten der Adressuebersetzung der Grafik.
+fn disp_wide(ctx: &Ctx, k: &Kernels, flag: u64) -> VkResult<()> {
+    let part = 2u64 << 30;
+    let bufs: Vec<_> = (0..12)
+        .map(|_| ctx.buffer(part, MemKind::Device))
+        .collect::<VkResult<_>>()?;
+    let mut rec = ctx.recorder()?;
+    rec.begin()?;
+    for b in &bufs {
+        rec.fill(b, 0, part, 3);
+    }
+    rec.run()?;
+    let ranges: Vec<(u64, u64)> = bufs.iter().map(|b| (b.addr, part)).collect();
+    let seq = time_us(ctx, 2, |rec, _| {
+        ranges
+            .iter()
+            .try_for_each(|&(a, n)| k.bw_read(rec, a, n / 16, flag, 16384, 1024, 64))
+    })?;
+    let regions = (12 * part) >> 21;
+    let scat = time_us(ctx, 200, |rec, i| {
+        (0..64u64).try_for_each(|j| {
+            let r = (i as u64 * 64 + j).wrapping_mul(7919) % regions;
+            let a = bufs[(r / (part >> 21)) as usize].addr + (r % (part >> 21)) * (2 << 20);
+            k.bw_read(rec, a, 4096, flag, 16, 0, 64)
+        })
+    })? / 64.0;
+    println!(
+        "24 GB der Reihe nach: {:.1} GB/s; verstreut 64 KiB je 2-MiB-Bereich: {scat:.2} µs ({:.1} GB/s)",
+        (12 * part) as f64 / seq / 1e3,
+        65536.0 / scat / 1e3
+    );
+    Ok(())
+}
+
 /// R0: Bandbreitentest. Gibt die gemessene Decke (GB/s, Grafik auf Gewichten bzw. Geraetespeicher) zurueck.
 pub fn bw(ctx: &Ctx, model: Option<(&Gguf, &Weights)>) -> VkResult<f64> {
     let k = Kernels::new(ctx)?;
@@ -203,7 +265,9 @@ fn bw_model(ctx: &Ctx, k: &Kernels, g: &Gguf, w: &Weights, flag: u64) -> VkResul
                 break;
             }
             let n = (t.n_bytes as u64) / 16 * 16;
-            ranges.push((w.wref(t)?.addr.next_multiple_of(16), n - 16));
+            // Tensoren ausserhalb der Fenster (N-Gramm-Tabelle von Qwen4, eigene Puffer) auslassen
+            let Ok(r) = w.wref(t) else { continue };
+            ranges.push((r.addr.next_multiple_of(16), n - 16));
             tot += n - 16;
         }
         let (g_w, grp) = gpu_read_gbs(ctx, k, &ranges, flag)?;

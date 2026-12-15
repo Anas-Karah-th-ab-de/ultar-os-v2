@@ -3,7 +3,7 @@
 //! a map). Entry format (VT-d specification 9.8): bit 0 read, bit 1 write, bit 7 PS (a 2 MiB leaf
 //! on level 2), bits 51:12 the address.
 
-use crate::{Page, PageSize, ADDR_MASK, PAGE_4K};
+use crate::{Page, PageSize, ADDR_MASK, PAGE_2M, PAGE_4K};
 
 /// The memory the tables live in.
 pub trait Memory {
@@ -106,29 +106,118 @@ pub fn translates<M: Memory>(m: &mut M, root: u64, levels: u32, gpa: u64) -> boo
     }
 }
 
-/// Enters the 4 KiB pages `first..=last` (page numbers). On a missing table page the pages entered
-/// by this call are removed again and the call fails – the caller then gives the buffer back.
+/// Marks a 2 MiB entry that [`map_run`] made for a buffer (bit 10 is ignored by the unit): only
+/// such entries are split or cleared again by [`unmap_run`]; the large pages of reserved regions
+/// and of the shared domain stay as they are.
+const BUFFER: u64 = 1 << 10;
+
+/// Pages per 2 MiB entry.
+const SPAN: u64 = PAGE_2M / PAGE_4K;
+
+/// Whether the level-2 slot of `addr` is still empty (no 2 MiB page, no level-1 table): only then
+/// may a whole 2 MiB block of a buffer go in as one entry.
+fn large_slot_free<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> bool {
+    let mut tbl = root;
+    let mut lvl = levels;
+    loop {
+        let ent = m.read(tbl + index(addr, lvl) * 8);
+        if ent & 1 == 0 {
+            return true;
+        }
+        if lvl == 2 || ent & PS != 0 {
+            return false;
+        }
+        tbl = ent & ADDR_MASK;
+        lvl -= 1;
+    }
+}
+
+/// Enters the pages `first..=last` (page numbers): every aligned 2 MiB block wholly inside the run
+/// whose slot is still empty as one 2 MiB entry (one IOTLB entry of the unit instead of 512 â€“ a
+/// device streaming large buffers, such as the GPU reading the weights of a model, would otherwise
+/// miss the IOTLB every 4 KiB), the rest as 4 KiB pages. On a missing table page the pages entered
+/// by this call are removed again and the call fails â€“ the caller then gives the buffer back.
 pub fn map_run<M: Memory>(m: &mut M, root: u64, levels: u32, first: u64, last: u64) -> Option<()> {
-    for p in first..=last {
-        let page = Page {
-            addr: p * PAGE_4K,
-            size: PageSize::Small,
-        };
-        if map(m, root, levels, page).is_none() {
-            for q in first..p {
-                unmap(m, root, levels, q * PAGE_4K);
+    let mut p = first;
+    while p <= last {
+        let addr = p * PAGE_4K;
+        let large = p.is_multiple_of(SPAN) && last - p >= SPAN - 1 && large_slot_free(m, root, levels, addr);
+        let size = if large { PageSize::Large } else { PageSize::Small };
+        let done = map(m, root, levels, Page { addr, size });
+        if done.is_none() {
+            if p > first {
+                unmap_run(m, root, levels, first, p - 1);
             }
             return None;
+        }
+        if large {
+            let e = level2_entry(m, root, levels, addr)?;
+            let v = m.read(e);
+            m.write(e, v | BUFFER);
+            p += SPAN;
+        } else {
+            p += 1;
         }
     }
     Some(())
 }
 
-/// Removes the 4 KiB pages `first..=last` (page numbers); how many entries were cleared.
+/// Address of the level-2 entry that covers `addr`, if the tables above it exist.
+fn level2_entry<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> Option<u64> {
+    let mut tbl = root;
+    let mut lvl = levels;
+    while lvl > 2 {
+        let ent = m.read(tbl + index(addr, lvl) * 8);
+        if ent & 1 == 0 || ent & PS != 0 {
+            return None;
+        }
+        tbl = ent & ADDR_MASK;
+        lvl -= 1;
+    }
+    Some(tbl + index(addr, 2) * 8)
+}
+
+/// Replaces the buffer's 2 MiB entry at `e` (block from `base`) by a level-1 table with the same
+/// 512 pages, so single pages can leave. `false` without memory for the table.
+fn split<M: Memory>(m: &mut M, e: u64, base: u64) -> bool {
+    let Some(t) = m.zeroed_page() else { return false };
+    for i in 0..SPAN {
+        let a = base + i * PAGE_4K;
+        m.write(t + i * 8, a | RW);
+    }
+    m.write(e, t | RW);
+    true
+}
+
+/// Removes the pages `first..=last` (page numbers); how many 4 KiB pages left the table. A 2 MiB
+/// entry of a buffer goes as a whole where the run covers its block, otherwise it is split first.
+/// Without memory for that split the whole block goes: the device then faults on pages it may
+/// still use, but never reaches one that was given back.
 pub fn unmap_run<M: Memory>(m: &mut M, root: u64, levels: u32, first: u64, last: u64) -> u64 {
-    (first..=last)
-        .filter(|&p| unmap(m, root, levels, p * PAGE_4K) == Unmapped::Cleared)
-        .count() as u64
+    let (mut p, mut cleared) = (first, 0);
+    while p <= last {
+        let addr = p * PAGE_4K;
+        match unmap(m, root, levels, addr) {
+            Unmapped::Cleared => cleared += 1,
+            Unmapped::Absent => {}
+            Unmapped::InLarge => {
+                let base = p - p % SPAN;
+                let Some(e) = level2_entry(m, root, levels, addr) else { break };
+                if m.read(e) & BUFFER == 0 {
+                    // a reserved region's or the shared domain's large page: left alone
+                } else if (base >= first && base + SPAN - 1 <= last) || !split(m, e, base * PAGE_4K) {
+                    m.write(e, 0);
+                    cleared += SPAN;
+                    p = base + SPAN;
+                    continue;
+                } else {
+                    continue;
+                }
+            }
+        }
+        p += 1;
+    }
+    cleared
 }
 
 #[cfg(test)]
@@ -235,6 +324,53 @@ mod tests {
         for p in 0x1fe..=0x201 {
             assert!(!translates(&mut m, r, 4, p * PAGE_4K), "page {p:#x}");
         }
+    }
+
+    #[test]
+    fn whole_blocks_of_a_buffer_go_in_as_2_mib_entries() {
+        let mut m = Mem::new(100);
+        let r = root(&mut m);
+        // 0x3ff..=0xa00: one 4 KiB page, 3 whole 2 MiB blocks (0x400..0x9ff), one 4 KiB page
+        map_run(&mut m, r, 4, 0x3ff, 0xa00).unwrap();
+        for p in [0x3ffu64, 0x400, 0x5ff, 0x9ff, 0xa00] {
+            assert!(translates(&mut m, r, 4, p * PAGE_4K), "page {p:#x}");
+        }
+        assert!(!translates(&mut m, r, 4, 0xa01 * PAGE_4K));
+        assert_eq!(unmap(&mut m, r, 4, 0x400 * PAGE_4K), Unmapped::InLarge);
+        assert_eq!(unmap_run(&mut m, r, 4, 0x3ff, 0xa00), 0xa00 - 0x3ff + 1);
+        for p in 0x3ff..=0xa00 {
+            assert!(!translates(&mut m, r, 4, p * PAGE_4K), "page {p:#x}");
+        }
+    }
+
+    #[test]
+    fn part_of_a_2_mib_entry_leaves_by_a_split() {
+        let mut m = Mem::new(100);
+        let r = root(&mut m);
+        map_run(&mut m, r, 4, 0x400, 0x5ff).unwrap();
+        assert_eq!(unmap_run(&mut m, r, 4, 0x410, 0x41f), 16);
+        for p in 0x400..=0x5ff {
+            assert_eq!(translates(&mut m, r, 4, p * PAGE_4K), !(0x410..=0x41f).contains(&p), "page {p:#x}");
+        }
+    }
+
+    #[test]
+    fn without_memory_for_a_split_the_whole_block_goes() {
+        // root + 2 intermediate tables + level-2 table, nothing left for a split
+        let mut m = Mem::new(3);
+        let r = root(&mut m);
+        map_run(&mut m, r, 4, 0x400, 0x5ff).unwrap();
+        assert_eq!(unmap_run(&mut m, r, 4, 0x410, 0x410), SPAN);
+        assert!(!translates(&mut m, r, 4, 0x400 * PAGE_4K));
+    }
+
+    #[test]
+    fn a_block_with_4_kib_pages_already_in_stays_4_kib() {
+        let mut m = Mem::new(100);
+        let r = root(&mut m);
+        map_run(&mut m, r, 4, 0x405, 0x405).unwrap();
+        map_run(&mut m, r, 4, 0x400, 0x5ff).unwrap();
+        assert_eq!(unmap(&mut m, r, 4, 0x400 * PAGE_4K), Unmapped::Cleared);
     }
 
     #[test]

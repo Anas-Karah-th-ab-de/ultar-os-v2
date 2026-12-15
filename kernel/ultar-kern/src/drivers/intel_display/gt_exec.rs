@@ -63,6 +63,8 @@ struct Usage {
     mhz_sum: u64,
     mhz_low: u32,
     mhz_high: u32,
+    /// Power and uncore clock at the same looks.
+    power: super::gt_power::Power,
     /// Of those looks, how many saw the GT held back by heat, by the power budget, by other
     /// limits.
     limited: [u64; 3],
@@ -77,6 +79,7 @@ impl Usage {
         }
         self.mhz[bucket] += 1;
         self.mhz_sum += u64::from(mhz);
+        self.power.look();
         self.mhz_low = self.mhz_low.min(mhz);
         self.mhz_high = self.mhz_high.max(mhz);
         for (i, bits) in [LIMIT_HEAT, LIMIT_POWER, LIMIT_OTHER].iter().enumerate() {
@@ -566,6 +569,7 @@ impl Backend for Gpu {
                     .iter()
                     .map(|n| n.load(Ordering::Relaxed))
                     .collect();
+                crate::kprintln!("[intel-gt] power while busy: {}", q.usage.power.text());
                 crate::kprintln!(
                     "[intel-gt] queue ends: {} jobs, engine busy {} ms, GT frequency while busy <1000/<1700/<2200/more MHz: {}/{}/{}/{} looks (mean {} MHz, {}–{}), held back by heat/power/other {:?}; GPU interrupts taken/engine/GuC/lost {:?}; pages bound per cache attribute asked 0..4: {asked:?}; 2 MiB entries {}; unbinds that waited for jobs {}",
                     q.submitted,
