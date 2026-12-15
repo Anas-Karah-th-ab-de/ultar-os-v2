@@ -59,6 +59,10 @@ struct Usage {
     busy_from: u64,
     /// Looks at the frequency while busy: below 1000, below 1700, below 2200 MHz, above.
     mhz: [u64; 4],
+    /// Sum, lowest and highest of the frequencies seen while busy (MHz), for the mean.
+    mhz_sum: u64,
+    mhz_low: u32,
+    mhz_high: u32,
     /// Of those looks, how many saw the GT held back by heat, by the power budget, by other
     /// limits.
     limited: [u64; 3],
@@ -68,7 +72,13 @@ impl Usage {
     fn working(&mut self, mhz: u32, reasons: u32) {
         use ultar_intel_gt::freq::{LIMIT_HEAT, LIMIT_OTHER, LIMIT_POWER};
         let bucket = [1000, 1700, 2200].iter().take_while(|b| mhz >= **b).count();
+        if self.mhz.iter().all(|n| *n == 0) {
+            self.mhz_low = mhz;
+        }
         self.mhz[bucket] += 1;
+        self.mhz_sum += u64::from(mhz);
+        self.mhz_low = self.mhz_low.min(mhz);
+        self.mhz_high = self.mhz_high.max(mhz);
         for (i, bits) in [LIMIT_HEAT, LIMIT_POWER, LIMIT_OTHER].iter().enumerate() {
             self.limited[i] += u64::from(reasons & bits != 0);
         }
@@ -557,10 +567,13 @@ impl Backend for Gpu {
                     .map(|n| n.load(Ordering::Relaxed))
                     .collect();
                 crate::kprintln!(
-                    "[intel-gt] queue ends: {} jobs, engine busy {} ms, GT frequency while busy <1000/<1700/<2200/more MHz: {}/{}/{}/{} looks, held back by heat/power/other {:?}; GPU interrupts taken/engine/GuC/lost {:?}; pages bound per cache attribute asked 0..4: {asked:?}; 2 MiB entries {}; unbinds that waited for jobs {}",
+                    "[intel-gt] queue ends: {} jobs, engine busy {} ms, GT frequency while busy <1000/<1700/<2200/more MHz: {}/{}/{}/{} looks (mean {} MHz, {}–{}), held back by heat/power/other {:?}; GPU interrupts taken/engine/GuC/lost {:?}; pages bound per cache attribute asked 0..4: {asked:?}; 2 MiB entries {}; unbinds that waited for jobs {}",
                     q.submitted,
                     q.usage.busy_ns / 1_000_000,
                     m[0], m[1], m[2], m[3],
+                    q.usage.mhz_sum / m.iter().sum::<u64>().max(1),
+                    q.usage.mhz_low,
+                    q.usage.mhz_high,
                     q.usage.limited,
                     super::gt_irq::counts(),
                     HUGE_ENTRIES.load(Ordering::Relaxed),
