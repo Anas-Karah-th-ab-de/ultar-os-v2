@@ -28,7 +28,7 @@ Sicherheitszertifikat**; er belegt nur die Tore, die tatsächlich gelaufen sind.
 | Wurzel offline | – | **nein** | – (V-02) |
 | Workflow-Regeln | Actions-Pins nur per Dependabot gepflegt | **nicht geprüft** | – (V-10) |
 
-**Strukturelle Mängel (V-09):** (1) `ci.sh` hält am ersten roten Tor an – im Nachtlauf 49056875280 liefen deshalb ~40 Tore nicht.
+**Strukturelle Mängel (V-09):** (1) – seit SA-7 (14.12.2026, Zweig `fix/sa7-rest`) behoben: `ci.sh` läuft nach einem roten Tor weiter und endet rot; davor: `ci.sh` hält am ersten roten Tor an – im Nachtlauf 49056875280 liefen deshalb ~40 Tore nicht.
 (2) Doku-Änderungen erzeugen ein grünes „CI result“ mit übersprungenen Sicherheitsjobs. (3) Merges vor Ende oder mit roter CI sind
 möglich (V-03). (4) Der Test-Job scheitert an Plattenplatz. (5) Kein Hardware-Runner: nichts davon belegt das Gerät.
 

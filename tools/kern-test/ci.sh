@@ -145,6 +145,11 @@ echo "ok    the kernel build leaves the checkout as it was"
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with ferntest"; exit 1; }
 echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
+# SA-1 V-09: a red gate does not end the run – the gates after it still run, so one failure never hides another
+# (before, everything behind the first red gate simply did not run). The run is red at its end; only the build and
+# the two checks of the built kernel above stop at once, for nothing after them would mean anything.
+GATES_FAILED=0
+gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
 # start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back
 # to the other slot and to the rescue image (startbild-signatur.sh, STARTBILD: ALLES OK; 6 starts, about 2 minutes
 # under TCG; the kernel just built is used). STARTBILD=0 skips it.
@@ -156,7 +161,7 @@ else
   if grep -q "^STARTBILD: ALLES OK" "$SBLOG"; then
     echo "ok    $(grep '^STARTBILD:' "$SBLOG") $(grep -o 'StartImage incl.*' "$SBLOG" || true)"
   else
-    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20; tail -15 "$SBLOG"; exit 1
+    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20 || true; tail -15 "$SBLOG"; gate_failed
   fi
 fi
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader
@@ -176,7 +181,7 @@ else
   if grep -q "^SECUREBOOT: ALLES OK" "$SECLOG"; then
     echo "ok    $(grep '^SECUREBOOT:' "$SECLOG")$(grep -q '^skip' "$SECLOG" && echo ' (TPM part skipped: no swtpm)')"
   else
-    echo "FAIL  SECUREBOOT"; grep -E "^(FAIL|SECUREBOOT)" "$SECLOG" | tail -20; tail -15 "$SECLOG"; exit 1
+    echo "FAIL  SECUREBOOT"; grep -E "^(FAIL|SECUREBOOT)" "$SECLOG" | tail -20; tail -15 "$SECLOG"; gate_failed
   fi
 fi
 # the data key sealed in the TPM (VS-1, V-05): enrolment, PIN (wrong refused, right opens /data), a foreign boot
@@ -192,17 +197,17 @@ else
   if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
     echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG")"
   else
-    echo "FAIL  SEAL-E2E"; grep -E "^(FAIL|SEAL-E2E)" "$SEALLOG" | tail -20; tail -15 "$SEALLOG"; exit 1
+    echo "FAIL  SEAL-E2E"; grep -E "^(FAIL|SEAL-E2E)" "$SEALLOG" | tail -20; tail -15 "$SEALLOG"; gate_failed
   fi
 fi
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
-  echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1
+  echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; gate_failed
 fi
 echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed' | head -1))"
 # the system call filter's bitmap and profiles (system/core/ultar-sysfilter, used by the kernel)
 if ! sfout=$(cargo test -q --manifest-path system/core/ultar-sysfilter/Cargo.toml 2>&1); then
-  echo "FAIL  ultar-sysfilter unit tests"; echo "$sfout" | tail -30; exit 1
+  echo "FAIL  ultar-sysfilter unit tests"; echo "$sfout" | tail -30; gate_failed
 fi
 echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passed' | head -1))"
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
@@ -217,7 +222,7 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
 for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
-    echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
+    echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
   echo "ok    $crate unit tests ($(echo "$cout" | grep -oE '[0-9]+ passed' | head -1))"
 done
@@ -225,7 +230,7 @@ done
 # the unit tests above (random, not coverage-guided; PRE-PRODUCTION-REMEDIATION-PLAN 4.4, coverage-guided is 6.1)
 FSEED="${FUZZ_SEED:-$(date +%s)}"; FITERS="${FUZZ_ITERS:-20000000}"
 if ! fout=$(FUZZ_ITERS="$FITERS" FUZZ_SEED="$FSEED" cargo test -q --release --manifest-path drivers/kernel/ringe/Cargo.toml fuzz_ 2>&1); then
-  echo "FAIL  ringe fuzz (again with FUZZ_SEED=$FSEED)"; echo "$fout" | tail -30; exit 1
+  echo "FAIL  ringe fuzz (again with FUZZ_SEED=$FSEED)"; echo "$fout" | tail -30; gate_failed
 fi
 echo "ok    ringe fuzz ($(echo "$fout" | grep -oE '[0-9]+ passed' | head -1), $FITERS inputs each, FUZZ_SEED=$FSEED)"
 # the loader's pure part (kernel floor, signature roles, slot fallback): release and laboratory build. From /tmp,
@@ -233,7 +238,7 @@ echo "ok    ringe fuzz ($(echo "$fout" | grep -oE '[0-9]+ passed' | head -1), $F
 REPO=$PWD
 for feat in "" labor; do
   if ! lout=$(cd /tmp && cargo test -q --manifest-path "$REPO/kernel/ultar-loader/Cargo.toml" --lib ${feat:+--features "$feat"} 2>&1); then
-    echo "FAIL  ultar-loader unit tests ${feat:-release}"; echo "$lout" | tail -30; exit 1
+    echo "FAIL  ultar-loader unit tests ${feat:-release}"; echo "$lout" | tail -30; gate_failed
   fi
   echo "ok    ultar-loader unit tests ${feat:-release} ($(echo "$lout" | grep -oE '[0-9]+ passed' | head -1))"
 done
@@ -257,7 +262,7 @@ for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (a
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 grep -o "\[kern\] bereit nach [0-9]* ms" "$LOG" || true
-[ "$fail" = 0 ] || { tail -40 "$LOG"; exit 1; }
+[ "$fail" = 0 ] || { tail -40 "$LOG"; gate_failed; }
 # The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI
 # self-check of the user view (remediation plan 3.4)
 KIMG=$(mktemp "${TMPDIR:-/tmp}/kpti-XXXXXX.img"); KFILE=$(mktemp)
@@ -271,7 +276,7 @@ for expect in "fremde-kernseiten 0" "selbstpruefung ok" "w+x-seiten 0 (ausfuehrb
   if grep -aq "$expect" "$KLOG"; then echo "ok    kpti an: $expect"; else echo "FAIL  kpti an: $expect"; fail=1; fi
 done
 if grep -aqiE "kernel panic|PANIK" "$KLOG"; then echo "FAIL  kpti an: kernel panic"; fail=1; fi
-[ "$fail" = 0 ] || { tail -40 "$KLOG"; exit 1; }
+[ "$fail" = 0 ] || { tail -40 "$KLOG"; gate_failed; }
 # Many devices: 57 extra PCI functions (seven multifunction slots, one behind a PCIe root port) and four USB
 # devices make the generated tables larger than a page; geraetetest reads them in pieces. With this device set
 # QEMU 8.2 with one host thread per vCPU (MTTCG) itself crashed (SIGSEGV, exit 139) in about one boot of three at
@@ -288,41 +293,41 @@ big=$(grep -aoE "Tabellen: devices [0-9]+ Bytes" "$MLOG" | grep -oE "[0-9]+" | h
 if grep -aq "GERAETETEST: ALLES OK" "$MLOG" && grep -aq "alle Geräte haben einen Treiber" "$MLOG" && [ "${big:-0}" -gt 4096 ]; then
   echo "ok    GERAETETEST: ALLES OK with many devices (device table $big bytes, read in pieces)"
 else
-  echo "FAIL  GERAETETEST with many devices (device table ${big:-0} bytes)"; grep -aE "FEHLER|GERAETETEST" "$MLOG" | tail -20; exit 1
+  echo "FAIL  GERAETETEST with many devices (device table ${big:-0} bytes)"; grep -aE "FEHLER|GERAETETEST" "$MLOG" | tail -20; gate_failed
 fi
 # IOMMU fault injection (emulated VT-d): blocked DMA reported by the fault event, unconfirmed invalidations
 # hold memory back or stop the device (tools/kern-test/iommu-fehler.sh, log out/iommu-fehler.log).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/iommu-fehler.sh > "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}")"
 else
-  echo "FAIL  IOMMU-FEHLER"; tail -30 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}"; exit 1
+  echo "FAIL  IOMMU-FEHLER"; tail -30 "${IOMMU_SUMMARY:-"${TMPDIR:-/tmp}/iommu-fehler.txt"}"; gate_failed
 fi
 # Drivers in user mode (SECURITY-AUDIT V-07): the device handle /dev/ultar/pci and the first driver in user
 # mode (ultar-zufallsquelle) behind VT-d and interrupt remapping, crash and restart (tools/kern-test/pci-griff.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh > "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}")"
 else
-  echo "FAIL  PCI-GRIFF"; tail -40 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}"; exit 1
+  echo "FAIL  PCI-GRIFF"; tail -40 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}"; gate_failed
 fi
 # A network card driven by a process (ultar-netztreiber, virtio-net) over the handle's frame bridge: the whole
 # wired-network check, cable out and in, crash and restart of the driver (tools/kern-test/netz-treiber.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/netz-treiber.sh > "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}")"
 else
-  echo "FAIL  NETZ-TREIBER"; tail -40 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}"; exit 1
+  echo "FAIL  NETZ-TREIBER"; tail -40 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}"; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"
 else
-  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}"; exit 1
+  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}"; gate_failed
 fi
 # The kernel console runs every command with the kernel's rights and without a login: an installed system
 # offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
 if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}" 2>&1; then
   echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}")"
 else
-  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}"; exit 1
+  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}"; gate_failed
 fi
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2,
 # VMware SVGA II): tools/kern-test/vmware-like.sh. VMWARE_LIKE=0 skips it.
@@ -346,7 +351,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/netz-e2e.sh > "$NLOG" 2>&1 && grep -q "^NETZ: ALLES OK" "$NLOG"; then
     grep -E "^(ok|skip)" "$NLOG"; echo "ok    NETZ: ALLES OK"
   else
-    echo "FAIL  NETZ"; tail -40 "$NLOG"; exit 1
+    echo "FAIL  NETZ"; tail -40 "$NLOG"; gate_failed
   fi
 fi
 # Two cards in two networks (netz-zwei.sh): both reached at once, the metric and a pulled cable move the
@@ -356,7 +361,7 @@ if [ "${NETZ:-1}" != 0 ]; then
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/netz-zwei.sh > "$ZLOG" 2>&1 && grep -q "^NETZ-ZWEI: ALLES OK" "$ZLOG"; then
     grep -E "^ok" "$ZLOG"; echo "ok    NETZ-ZWEI: ALLES OK"
   else
-    echo "FAIL  NETZ-ZWEI"; tail -40 "$ZLOG"; exit 1
+    echo "FAIL  NETZ-ZWEI"; tail -40 "$ZLOG"; gate_failed
   fi
 fi
 # SSH into the Ultar kernel end to end (ssh-e2e.sh): the pure-Rust ultar-sshd on the Ultar kernel with a
@@ -369,7 +374,7 @@ else
   if SMP="${SMP:-2}" bash tools/kern-test/ssh-e2e.sh > "$SLOG" 2>&1 && grep -q "^SSH: ALLES OK" "$SLOG"; then
     grep -E "^(ok|skip|info)" "$SLOG"; echo "ok    SSH: ALLES OK"
   else
-    echo "FAIL  SSH"; tail -50 "$SLOG"; exit 1
+    echo "FAIL  SSH"; tail -50 "$SLOG"; gate_failed
   fi
 fi
 # Network isolation of cells (zell-netz-e2e.sh): network namespaces with their own loopback, the "internet
@@ -381,7 +386,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" ZELL_NETZ_LOG="$ZLOG" bash tools/kern-test/zell-netz-e2e.sh > "$ZLOG.out" 2>&1 && grep -q "^ZELL-NETZ: ALLES OK" "$ZLOG.out"; then
     echo "ok    ZELL-NETZ: ALLES OK ($(grep -c '^ok ' "$ZLOG.out") checks)"
   else
-    echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out"; exit 1
+    echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out"; gate_failed
   fi
 fi
 # Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
@@ -392,14 +397,14 @@ fi
 if [ "${ANGRIFF:-1}" = 0 ]; then
   echo "skip  ANGRIFF (ANGRIFF=0)"
 elif ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; } || ! command -v ip >/dev/null; then
-  if [ -n "${CI:-}" ]; then echo "FAIL  ANGRIFF (needs root or sudo -n and iproute2)"; exit 1; fi
+  if [ -n "${CI:-}" ]; then echo "FAIL  ANGRIFF (needs root or sudo -n and iproute2)"; gate_failed; fi
   echo "skip  ANGRIFF (no root, sudo -n or ip)"
 else
   ALOG="${ANGRIFF_LOG:-$(mktemp)}"
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" timeout 900 bash tools/kern-test/angriff-test.sh > "$ALOG" 2>&1 && grep -q "^ANGRIFF: ALLES OK" "$ALOG"; then
     grep -E "^OK " "$ALOG"; echo "ok    ANGRIFF: ALLES OK"
   else
-    echo "FAIL  ANGRIFF"; tail -40 "$ALOG"; exit 1
+    echo "FAIL  ANGRIFF"; tail -40 "$ALOG"; gate_failed
   fi
 fi
 # Single files in a cell's view and chown inside a cell (zell-bind-e2e.sh): device nodes, a file and a socket
@@ -411,7 +416,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" ZELL_BIND_LOG="$BLOG" bash tools/kern-test/zell-bind-e2e.sh > "$BLOG.out" 2>&1 && grep -q "^ZELL-BIND: ALLES OK" "$BLOG.out"; then
     echo "ok    ZELL-BIND: ALLES OK ($(grep -c '^ok ' "$BLOG.out") checks)"
   else
-    echo "FAIL  ZELL-BIND"; tail -40 "$BLOG.out"; exit 1
+    echo "FAIL  ZELL-BIND"; tail -40 "$BLOG.out"; gate_failed
   fi
 fi
 # What programs of other systems need (fremd-kern.sh): exec signal reset, rmdir/unlink, close_range, fchdir, ptys.
@@ -422,7 +427,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" FREMD_KERN_LOG="$FLOG" bash tools/kern-test/fremd-kern.sh > "$FLOG.out" 2>&1 && grep -q "^FREMD-KERN: ALLES OK" "$FLOG.out"; then
     echo "ok    FREMD-KERN: ALLES OK ($(grep -c '^ok ' "$FLOG.out") checks)"
   else
-    echo "FAIL  FREMD-KERN"; tail -40 "$FLOG.out"; exit 1
+    echo "FAIL  FREMD-KERN"; tail -40 "$FLOG.out"; gate_failed
   fi
 fi
 # What Wine and other Linux programs need (wine-kern.sh): mmap address wishes and the second low window,
@@ -434,7 +439,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" WINE_KERN_LOG="$WLOG" bash tools/kern-test/wine-kern.sh > "$WLOG.out" 2>&1 && grep -q "^WINE-KERN: ALLES OK" "$WLOG.out"; then
     echo "ok    WINE-KERN: ALLES OK ($(grep -c '^ok ' "$WLOG.out") checks)"
   else
-    echo "FAIL  WINE-KERN"; tail -40 "$WLOG.out"; exit 1
+    echo "FAIL  WINE-KERN"; tail -40 "$WLOG.out"; gate_failed
   fi
 fi
 # A program from another system the way a person gets it (foreign-app-kern.sh): install through the service,
@@ -446,7 +451,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" LOG="$ALOG" bash tools/kern-test/foreign-app-kern.sh > "$ALOG.out" 2>&1 && grep -q "^ok    FOREIGN-APP-KERN: ALLES OK" "$ALOG.out"; then
     grep "^ok    FOREIGN-APP-KERN" "$ALOG.out"
   else
-    echo "FAIL  FOREIGN-APP-KERN"; tail -40 "$ALOG.out"; exit 1
+    echo "FAIL  FOREIGN-APP-KERN"; tail -40 "$ALOG.out"; gate_failed
   fi
 fi
 # USB network (usb-net-e2e.sh): bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM is
@@ -458,7 +463,7 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/usb-net-e2e.sh > "$ULOG" 2>&1 && grep -qE "^USBNET: (ALLES OK|TEILWEISE)" "$ULOG"; then
     echo "ok    $(grep -oE '^USBNET:.*' "$ULOG")"
   else
-    echo "FAIL  USBNET"; tail -40 "$ULOG"; exit 1
+    echo "FAIL  USBNET"; tail -40 "$ULOG"; gate_failed
   fi
 fi
 HLOG="${HLOG:-$(mktemp)}"
@@ -466,7 +471,7 @@ SMP="${SMP:-2}" WAIT=180 timeout 360 python3 tools/kern-test/geraete-hotplug.py 
 if grep -q "GERAETETEST-USB: ALLES OK" "$HLOG" && ! grep -qiE "kernel panic|PANIK" "$HLOG"; then
   echo "ok    GERAETETEST-USB: ALLES OK"
 else
-  echo "FAIL  GERAETETEST-USB"; tail -30 "$HLOG"; exit 1
+  echo "FAIL  GERAETETEST-USB"; tail -30 "$HLOG"; gate_failed
 fi
 # ultar-devd on the kernel: reads the device tree and binds a driver through it (DEVD=/UDRV= prebuilt)
 bash tools/kern-test/devd-qemu.sh
@@ -507,7 +512,7 @@ ZLOG="${ZUTEIL_LOG:-$(mktemp)}"
 if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/zuteilfehler.sh > "$ZLOG" 2>&1 && grep -q "^ZUTEILFEHLER: ALLES OK" "$ZLOG"; then
   grep -E "^(ok|skip)" "$ZLOG"; echo "ok    ZUTEILFEHLER: ALLES OK"
 else
-  echo "FAIL  ZUTEILFEHLER"; tail -40 "$ZLOG"; exit 1
+  echo "FAIL  ZUTEILFEHLER"; tail -40 "$ZLOG"; gate_failed
 fi
 # Fuzzing of the whole system call entry (OFFEN-PLAN P4.7): a fixed and a new seed, unfiltered and under the
 # filter, and the new seed as root with rights (sysfuzz.sh, about 2 minutes under TCG, ended after 350 s; the
@@ -516,7 +521,7 @@ FLOG="${SYSFUZZ_LOG:-$(mktemp)}"
 if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > "$FLOG" 2>&1 && grep -q "^SYSFUZZ: ALLES OK" "$FLOG"; then
   grep -E "^(ok|info)" "$FLOG"; echo "ok    SYSFUZZ: ALLES OK"
 else
-  echo "FAIL  SYSFUZZ"; tail -40 "$FLOG"; exit 1
+  echo "FAIL  SYSFUZZ"; tail -40 "$FLOG"; gate_failed
 fi
 # Resource groups: the test brings the machine to its memory limits on purpose, so it gets its own boots
 # (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log).
@@ -526,7 +531,7 @@ for mem in ${GRENZ_MEM:-512 2048}; do
   if grep -q "GRENZTEST: ALLES OK" "$GLOG" && ! grep -qiE "kernel panic|PANIK" "$GLOG"; then
     echo "ok    GRENZTEST: ALLES OK ($mem MiB, $(grep -c '^ok ' "$GLOG") checks)"
   else
-    echo "FAIL  GRENZTEST ($mem MiB)"; grep -E "FEHLER|PANIK|GRENZTEST" "$GLOG" | tail -40; tail -15 "$GLOG"; exit 1
+    echo "FAIL  GRENZTEST ($mem MiB)"; grep -E "FEHLER|PANIK|GRENZTEST" "$GLOG" | tail -40; tail -15 "$GLOG"; gate_failed
   fi
 done
 # The service manager with the shipped system services, each as its own user.
@@ -572,7 +577,7 @@ else
   if SMP="${SMP:-2}" bash tools/kern-test/installer-e2e.sh > "$ILOG" 2>&1 && grep -q "^INSTALLER: ALLES OK" "$ILOG"; then
     echo "ok    INSTALLER: ALLES OK ($(grep -o 'installed through[^)]*' "$ILOG"))"
   else
-    echo "FAIL  INSTALLER"; tail -30 "$ILOG"; exit 1
+    echo "FAIL  INSTALLER"; tail -30 "$ILOG"; gate_failed
   fi
 fi
 # Remote installation: the same medium with a spec ultar-fern.conf, no key pressed – the installer installs onto the
@@ -599,10 +604,10 @@ elif command -v mke2fs >/dev/null && command -v mkfs.vfat >/dev/null && command 
   if grep -q "^AB-TEST: ALLES OK" "$ABLOG"; then
     echo "ok    $(grep '^AB-TEST:' "$ABLOG")"
   else
-    echo "FAIL  AB-TEST"; grep -E "^(FAIL|AB-TEST)" "$ABLOG" | tail -20; tail -15 "$ABLOG"; exit 1
+    echo "FAIL  AB-TEST"; grep -E "^(FAIL|AB-TEST)" "$ABLOG" | tail -20; tail -15 "$ABLOG"; gate_failed
   fi
 else
-  echo "FAIL  AB-TEST (e2fsprogs, dosfstools or mtools missing)"; exit 1
+  echo "FAIL  AB-TEST (e2fsprogs, dosfstools or mtools missing)"; gate_failed
 fi
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): panik-test.sh builds its own test kernel
 # (ULTAR_TEST_FEHLER, faults on order) and puts the shipped kernel back afterwards; about 10 minutes under TCG.
@@ -614,6 +619,8 @@ else
   if IMG=out/ultar-kern-esp.img bash tools/kern-test/panik-test.sh > "$PLOG" 2>&1 && grep -q "^PANIK-TEST: ALLES OK" "$PLOG"; then
     grep -E "^ok" "$PLOG"; echo "ok    $(grep '^PANIK-TEST:' "$PLOG")"
   else
-    echo "FAIL  PANIK-TEST"; grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; tail -40 "$PLOG"; exit 1
+    echo "FAIL  PANIK-TEST"; grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; tail -40 "$PLOG"; gate_failed
   fi
 fi
+if [ "$GATES_FAILED" != 0 ]; then echo "FAIL  ci.sh: $GATES_FAILED gate(s) failed (every FAIL line above)"; exit 1; fi
+echo "CI-KERN: ALLES OK (every gate ran)"

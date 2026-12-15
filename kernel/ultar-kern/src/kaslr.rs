@@ -50,19 +50,54 @@ extern "C" {
 
 type EfiMain = extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
 
-/// A random value from RDRAND (`None` without it or when it keeps failing).
+/// Set when the place came from the time-stamp counter instead of the processor's random source
+/// (copied with the image, so the moved kernel knows it too).
+static SCHWACH: AtomicU8 = AtomicU8::new(0);
+
+/// A random value: RDRAND, else RDSEED, else – so that a processor without both (or one that keeps
+/// failing) still does not leave the kernel at its fixed address (SA-3 N-04) – the jitter of the
+/// time-stamp counter, far weaker and said so in `/proc/ultar/sicherheit`.
 fn zufall() -> Option<u64> {
-    if core::arch::x86_64::__cpuid(1).ecx & (1 << 30) == 0 {
-        return None;
-    }
-    for _ in 0..32 {
-        let mut v = 0u64;
-        // SAFETY: the processor reports RDRAND in CPUID.1.ECX[30].
-        if unsafe { core::arch::x86_64::_rdrand64_step(&mut v) } == 1 {
-            return Some(v);
+    if core::arch::x86_64::__cpuid(1).ecx & (1 << 30) != 0 {
+        for _ in 0..32 {
+            let mut v = 0u64;
+            // SAFETY: the processor reports RDRAND in CPUID.1.ECX[30].
+            if unsafe { core::arch::x86_64::_rdrand64_step(&mut v) } == 1 {
+                return Some(v);
+            }
         }
     }
-    None
+    if core::arch::x86_64::__cpuid(0).eax >= 7
+        && core::arch::x86_64::__cpuid_count(7, 0).ebx & (1 << 18) != 0
+    {
+        for _ in 0..64 {
+            let mut v = 0u64;
+            // SAFETY: the processor reports RDSEED in CPUID.(7,0).EBX[18].
+            if unsafe { core::arch::x86_64::_rdseed64_step(&mut v) } == 1 {
+                return Some(v);
+            }
+        }
+    }
+    SCHWACH.store(1, Relaxed);
+    Some(zeit_zufall())
+}
+
+/// 64 bits mixed from 256 readings of the time-stamp counter, each after a serialising CPUID whose
+/// duration varies with interrupts, caches and (in a virtual machine) the host. No random source in
+/// the strict sense: a few unpredictable bits per reading at best.
+fn zeit_zufall() -> u64 {
+    let mut h = 0x9e37_79b9_7f4a_7c15u64;
+    for i in 0..256u64 {
+        let _ = core::arch::x86_64::__cpuid(0);
+        // SAFETY: RDTSC exists on every x86-64 processor and is not restricted in the firmware phase.
+        let t = unsafe { core::arch::x86_64::_rdtsc() };
+        // splitmix64 over the running value and the reading
+        h = (h ^ t).wrapping_add(i).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
+        h ^= h >> 31;
+    }
+    h
 }
 
 fn u16_at(p: *const u8, off: usize) -> u16 {
@@ -256,6 +291,7 @@ pub fn alte_kopie_loeschen() {
 /// The line for `/proc/ultar/sicherheit`.
 pub fn text() -> &'static str {
     match ZUSTAND.load(Relaxed) {
+        1 if SCHWACH.load(Relaxed) != 0 => "kaslr an (Kernabbild an zufaelliger Stelle unter 4 GiB, 4-KiB-Raster; SCHWACHE Zufallsquelle: Zeitstempel, kein RDRAND/RDSEED)",
         1 => "kaslr an (Kernabbild an zufaelliger Stelle unter 4 GiB, 4-KiB-Raster)",
         2 => "kaslr AUS (Schalter \\ultar\\kaslr)",
         3 => "kaslr AUS (keine Zufallsquelle beim Start)",

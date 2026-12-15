@@ -27,7 +27,12 @@ pub fn fixture(name: &str) -> PathBuf {
 
 /// A fresh places directory with `documents/` (the files are copied from the fixtures).
 pub fn areas(test: &str, fixtures: &[&str]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ultar-pdf-{test}-{}", std::process::id()));
+    // one directory per call: two tests of one binary that pass the same name (perf.rs: both 300-page tests
+    // say "long300") ran in parallel, and one removed the tree the other was just creating ("create areas:
+    // No such file or directory", CI 14.12.2026)
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("ultar-pdf-{test}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("documents")).expect("create areas");
     for name in fixtures {

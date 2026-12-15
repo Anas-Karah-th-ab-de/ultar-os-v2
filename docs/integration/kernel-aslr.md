@@ -45,11 +45,13 @@ leaves the kernel in place), and continues in the copy. Places: first 1.25–1.9
 700 000 places, 19.4 bits; until 14.12.2026 2-MiB steps, 1376 slots, 10.4 bits – SA-3 N-04); only when none of them
 is free the big window under 2 GiB (256 MiB–1.25 GiB, about 260 000 places) – that window
 opens only with 4 GiB of memory, so a machine that needs the fallback loses nothing. The window for programs bound
-to fixed addresses (4–256 MiB) and Wine's window are never taken. Random source: RDRAND (the DRBG does not run yet).
+to fixed addresses (4–256 MiB) and Wine's window are never taken. Random source: RDRAND, else RDSEED, else (SA-7, 14.12.2026, SA-3 N-04) 256 mixed readings of the time-stamp
+counter – far weaker, reported as `kaslr an (…; SCHWACHE Zufallsquelle: Zeitstempel, kein RDRAND/RDSEED)`; how many
+bits that gives is not measured (the DRBG does not run yet).
 After the kernel's page tables are up the old image is overwritten with zeros: no code and no data stays at the
 address the firmware chose.
 
-Nothing of this stops a start: no RDRAND, no free slot after 48 tries per range, an image without relocation table
+Nothing of this stops a start: no free slot after 48 tries per range, an image without relocation table
 or with another relocation type – the kernel stays where the firmware put it and `/proc/ultar/sicherheit` says
 `kaslr AUS (…)` with the reason. The file `\ultar\kaslr` with `aus` on the start partition switches the move off
 (a firmware that does not run loader code it allocated).
