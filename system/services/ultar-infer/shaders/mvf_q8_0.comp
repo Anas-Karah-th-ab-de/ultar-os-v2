@@ -22,7 +22,8 @@ layout(push_constant, scalar) uniform PC {
     uint row_bytes;
     uint x_stride;
     uint y_stride;
-    uint flags;      // Bit0: y += statt y =
+    uint flags;      // Bit0: y += statt y =; Bit1: HC-Aktivierung, Bit2: HC-Mischen (s. unten)
+    uint64_t aux;    // Bit2: xn f32 [c][hc][M/hc]
 } pc;
 
 uvec4 wq[4 * R];
@@ -55,6 +56,11 @@ void main() {
     uint row0 = (sgi * slots + slot) * R;
     uint64_t rows_a[R];
     for (uint r = 0; r < R; r++) rows_a[r] = pc.w + uint64_t(min(row0 + r, pc.M - 1u)) * pc.row_bytes;
+    // Bit2 (HC-Mischen, nur R = 1 und slots = hc): Platz s der Subgruppe rechnet Zeile s·d + i mit i = sgi,
+    // d = M/hc – die hc Zeilen eines i liegen in einer Subgruppe und werden unten gemischt
+    bool mix = (pc.flags & 4u) != 0u;
+    uint dmix = pc.M / max(slots, 1u);
+    if (mix) rows_a[0] = pc.w + uint64_t(min(slot * dmix + sgi, pc.M - 1u)) * pc.row_bytes;
     for (uint i = 0; i < R * NCOLS; i++) acc[i] = 0.0;
     for (uint u = ul; u < U; u += lpr) {
         for (uint r = 0; r < R; r++) w_load(r, rows_a[r], u);
@@ -74,6 +80,15 @@ void main() {
     }
     for (uint i = 0; i < R * NCOLS; i++)
         for (uint m = lpr >> 1; m > 0u; m >>= 1) acc[i] += subgroupShuffleXor(acc[i], m);
+    if (mix) {
+        // m[c][i] = f · Σ_s xn[c][s][i] · sigmoid(g[c][s][i]) (wie `hc.comp` op 2), f = 1/hc
+        for (uint c = 0; c < NCOLS; c++) {
+            float t = RF(pc.aux).v[(c * slots + slot) * dmix + sgi] * sigmoid(acc[c]);
+            for (uint m = lpr; m < SG; m <<= 1) t += subgroupShuffleXor(t, m);
+            if (lane == 0u && sgi < dmix) WF(pc.y + uint64_t(c * pc.y_stride + sgi) * 4u).v[0] = t / float(slots);
+        }
+        return;
+    }
     if (ul == 0u) {
         for (uint r = 0; r < R; r++) {
             if (row0 + r >= pc.M) break;
@@ -81,6 +96,12 @@ void main() {
                 WF yp = WF(pc.y + uint64_t(c * pc.y_stride + row0 + r) * 4u);
                 float s = acc[r * NCOLS + c];
                 if ((pc.flags & 1u) != 0u) s += yp.v[0];
+                // Bit1: Rang-Aktivierung der HC-Mischer (wie `hc.comp` op 1): s·f mit f = 1/hc (Bits 8..15),
+                // Zeilen unter lr (Bits 16..31) zusaetzlich SiLU
+                if ((pc.flags & 2u) != 0u) {
+                    s *= 1.0 / float((pc.flags >> 8) & 255u);
+                    if (row0 + r < (pc.flags >> 16)) s = silu(s);
+                }
                 yp.v[0] = s;
             }
         }

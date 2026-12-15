@@ -17,7 +17,6 @@ use super::pipeline::Kernel;
 use super::verr;
 
 mod mvf;
-use mvf::MvfParams;
 
 type Key = (&'static str, u32, u32, Vec<u32>);
 
@@ -284,67 +283,6 @@ impl SeqKernels {
             .u32(qg_stride)
             .u32(out_stride);
         rec.dispatch(&k2, [nh, ncols, 1], &p2);
-        Ok(())
-    }
-
-    /// Kann `matvec_f` diese Matrix? (Q8_0, K Vielfaches von 64)
-    pub fn has_f(w: &super::weights::WRef) -> bool {
-        w.ty == crate::quant::GgmlType::Q8_0
-            && w.ne[0].is_multiple_of(64)
-            && std::env::var("ULTAR_MVF_OFF").is_err()
-    }
-
-    /// Matvec Q8_0 × f32-x (exakt): y[c] (+)= W·x[c] fuer m Zeilen, ncols Spalten (je Dispatch bis 8).
-    #[allow(clippy::too_many_arguments)]
-    pub fn matvec_f(
-        &self,
-        rec: &mut Recorder,
-        w: &super::weights::WRef,
-        m: u64,
-        x: u64,
-        x_stride: u32,
-        y: u64,
-        y_stride: u32,
-        ncols: u32,
-        accumulate: bool,
-    ) -> VkResult<()> {
-        if !Self::has_f(w) {
-            return verr(format!(
-                "matvec_f: {:?} K={} nicht unterstuetzt",
-                w.ty, w.ne[0]
-            ));
-        }
-        let kx = w.ne[0] as u32;
-        let MvfParams {
-            lmax,
-            slots,
-            nsg,
-            r,
-            maxc,
-        } = self.mvf_params(kx, m);
-        let mut c0 = 0;
-        while c0 < ncols {
-            let n = maxc.min(ncols - c0);
-            let k = self.get("mvf_q8_0", 16 * nsg, 16, &[n, r, kx, lmax], 44)?;
-            let p = Push::new()
-                .u64(w.addr)
-                .u64(x + c0 as u64 * x_stride as u64 * 4)
-                .u64(y + c0 as u64 * y_stride as u64 * 4)
-                .u32(m as u32)
-                .u32(w.row_bytes as u32)
-                .u32(x_stride)
-                .u32(y_stride)
-                .u32(accumulate as u32);
-            let groups = m.div_ceil((slots * nsg * r) as u64);
-            let mx = 65535u64;
-            let grid = if groups <= mx {
-                [groups as u32, 1, 1]
-            } else {
-                [mx as u32, groups.div_ceil(mx) as u32, 1]
-            };
-            rec.dispatch(&k, grid, &p);
-            c0 += n;
-        }
         Ok(())
     }
 
