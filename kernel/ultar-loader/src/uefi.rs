@@ -142,6 +142,18 @@ pub fn read_ends(
     })
 }
 
+/// The size of the file `path` and its first bytes in `head` (as many as fit; an empty file gives
+/// `(0, 0)`). For the small files of the start partition of which the kernel, too, reads only the
+/// beginning: a file longer than `head` is still seen.
+pub fn read_prefix(device: Handle, path: &str, head: &mut [u8]) -> Result<(u64, usize), FileError> {
+    with_file(device, path, |file| {
+        let size = file_size(file)?;
+        let n = head.len().min(usize::try_from(size).unwrap_or(usize::MAX));
+        read_at(file, 0, &mut head[..n])?;
+        Ok((size, n))
+    })
+}
+
 /// The size of an open file (position at its start afterwards).
 fn file_size(file: *mut File) -> Result<u64, FileError> {
     let mut size = 0u64;

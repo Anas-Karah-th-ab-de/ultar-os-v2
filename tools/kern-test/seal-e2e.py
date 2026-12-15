@@ -13,6 +13,7 @@ One disk, one swtpm state and one variable store across all starts, as on a devi
  4. the TPM read by tpm2-tools as another operating system would (right PIN, PCRs of that start): refused;
  5. the genuine loader again, PIN prompt left with Escape: /data stays locked (waits for the recovery key);
  6. a weakening switch on the start partition (SA-3 N-02): no PIN asked, /data waits for the recovery key; the
+    same for the switch in a padded, longer file; the
     switch removed (and the TPM's lockout from the killed starts cleared), the PIN opens /data again.
 The disk never holds the probe text in plain form."""
 import os, re, shutil, struct, subprocess, sys, time, zlib
@@ -261,6 +262,14 @@ def run():
     check("6 weakening switch on the start partition: no PIN asked, the key stays sealed",
           "weakens the protection" in log and "PIN:" not in log, log[-600:])
     check("6 weakening switch: /data not opened (recovery key)", re.search(OPENED, log) is None, log[-600:])
+    # the same switch in a file longer than the loader's limit: the kernel reads only its beginning
+    # and would still take it, so the loader must (it once skipped such a file as unreadable)
+    with open(sw, "w") as f:
+        f.write("ohne-vtd-erlauben\n" + "\n" * 400)
+    subprocess.run(["mcopy", "-o", "-i", f"{img}@@{off}", sw, "::/ultar/dma-schutz"], check=True)
+    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180)
+    check("6 the switch in a padded file (418 bytes): no PIN asked, the key stays sealed",
+          "weakens the protection" in log and "PIN:" not in log, log[-600:])
     subprocess.run(["mdel", "-i", f"{img}@@{off}", "::/ultar/dma-schutz"], check=True)
     # the starts above left the TPM locked out (killed QEMU = non-orderly shutdown, see da_reset)
     check("6 lockout of the killed starts cleared (lockout authorization)", da_reset(st) == 0)
