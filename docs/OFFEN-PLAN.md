@@ -24,7 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| 5.1g(e15) | Helfer-Treffer mit Qwen4: Stummschalten auf Arabisch, „was kannst du?“; danach Lauf unter dem Ultar-Kern | Ultar-GPU-Sitzung 15.12. | offen/5.1g-helfer-treffer | 2026-12-15 |
+| 5.1g(e15) | Helfer-Treffer mit Qwen4: Stummschalten auf Arabisch, „was kannst du?“; danach Lauf unter dem Ultar-Kern | Ultar-GPU-Sitzung 15.12. | offen/5.1g-helfer-treffer | 15.12.2026 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | HW-10 | Gerätebelege zu den Sicherheitspunkten am Beelink (server3), Stand `main` f346c26e: KVM-G1 (D1), Laborlauf mit Laborkern (F, G, H), Rückbau Z1; kein Code | HW-10 15.12. (Claude-Sitzung, Auftrag des Inhabers) | – (nur Bericht) | 15.12.2026 |
