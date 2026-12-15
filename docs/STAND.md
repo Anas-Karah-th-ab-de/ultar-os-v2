@@ -13,6 +13,15 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0o Zweig `fix/fremd-lieferung`, 15.12.2026 – Subsysteme (Linux, Windows, Android) und Store
+
+| Was | Ergebnis |
+|---|---|
+| Store zeigt nichts (G1) | Zwei Ursachen. (1) Auf G1 meldet `lstat /etc/resolv.conf` „nicht gefunden“, obwohl `ls /etc` den Eintrag zeigt – G1 läuft mit dem Kern vom 14.12. (SA-5) ohne die Link-Korrektur aus 1.0k, also löst nichts Namen auf (`wget`: „bad address“, `nslookup` mit 8.8.8.8 geht). Neues Labor-Medium von `main` 3fe4984c7 gebaut (G2, MAKE-VMWARE: ALLES OK), auf G1 noch nicht installiert. (2) Der Store-Server bietet 16 Apps und keine Laufzeit-Komponente (OFFEN-PLAN 2.21a) |
+| Linux-Programme | G2 (KVM, `main` 3fe4984c7): Bereich Ubuntu 26.04 mit Wine gebaut; `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK; unter dem Ultar-Kern `fremd-kern.sh` FREMD-KERN: ALLES OK und `foreign-e2e.sh` FOREIGN: ALLES OK (Zellen, `.deb` über apt in der Installationszelle) |
+| Windows-Programme | Linux-Wirt: `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (`.exe` und `.msi`). Ultar-Kern: `wineboot` hält wie am 28.11. am ersten 32-Bit-Prozess (`int $0x80`, OFFEN-PLAN 3.16); mit 2 oder 4 GiB in QEMU ist das Fenster `0x7c000000` zu (Firmware), erst mit 1900 MiB frei. Am Gerät: Fensterzeile beim Start prüfen |
+| Android-Apps | Bau nicht möglich auf G2: gitlab.com antwortet mit 403; nur auf dem GitHub-Läufer. `deliver.yml` rief `make-android-runtime.sh` ohne Bereich auf – behoben (erst Bereich mit Wine, dann Android) |
+
 ### 1.0n Zweig `fix/main-ci-rot`, 15.12.2026 – `main` wieder grün
 
 Belegstufe **QEMU/TCG** und Host, nichts am Gerät. `main` war seit 14.12. abends in drei Jobs rot; #140–#142 wurden so zusammengeführt.
@@ -44,7 +53,6 @@ Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0j auf.
 | N-02 Opt-in-Dateien | Lader misst sie nach PCR 9; Host-Tests des Laders 62/62; SEAL-E2E: ALLES OK (19 Prüfungen, swtpm); STARTBILD: ALLES OK (21); RECHTETEST(-INIT), kerntest, ZELLTEST, SCHUTZTEST, ASLRTEST mit diesem Kern: ALLES OK |
 | V-09 `ci.sh` | läuft nach rotem Tor weiter, endet rot (`bash -n` ok); als Ganzes nur in der CI des Pull Requests |
 | Nachbesserung 15.12. (Review PR #140) | Opt-in-Messung mit Name, Länge, Inhalt, vor dem Rettungsstart, Messfehler hält an; Schalter-Datei über 128 Byte zählt; RDSEED nur mit CPUID-Blatt 7; `ci.sh` alle Tore über `gate_failed`. Host-Tests des Laders 64/64; SEAL-E2E: ALLES OK (20 Prüfungen, neu: Schalter in 418-Byte-Datei); STARTBILD: ALLES OK (21); `-cpu max,-rdrand,-rdseed` und `-cpu qemu64,level=4`: Kern startet, „SCHWACHE Zufallsquelle“; kerntest und ASLRTEST: ALLES OK. Nicht gelaufen: übrige Kern-Tore lokal (CI), Messfehler-Pfad mit TPM, `ci.sh` mit rotem Tor |
-
 ### 1.0k Zweig `fix/installer-usb`, 14.12.2026 – Installationsmedium einfacher (G1)
 
 | Was | Ergebnis |
