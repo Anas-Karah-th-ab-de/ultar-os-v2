@@ -120,8 +120,10 @@ pub fn cli(args: &[String]) -> Res {
     Ok(())
 }
 
-/// `vocab <modell> <ausgabe> <n> <dateien...>`: Token-Haeufigkeit ueber Textdateien, die n haeufigsten IDs
-/// (u32 LE) fuer den Entwurfskopf (`spec --subset`); Abdeckung je Datei wird ausgegeben.
+/// `vocab <modell> <ausgabe> <n> [--arabic] <dateien...>`: Token-Haeufigkeit ueber Textdateien, die n haeufigsten IDs
+/// (u32 LE) fuer den Entwurfskopf (`spec --subset`); Abdeckung je Datei wird ausgegeben. `--arabic` nimmt dazu alle
+/// Token mit arabischer Schrift (Qwen4: 8828) – ein kleiner arabischer Textbestand deckt sie nicht ab, und ein
+/// fehlendes Token senkt die Annahme der Entwuerfe (gemessen 15.12.: ohne sie Arabisch 75 → 62 %).
 pub fn vocab_cli(args: &[String]) -> Res {
     let g = crate::gguf::Gguf::open(std::path::Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
@@ -132,7 +134,8 @@ pub fn vocab_cli(args: &[String]) -> Res {
     let n: usize = args[2].parse()?;
     let mut cnt = vec![0u64; nv];
     let mut per_file: Vec<(String, Vec<u32>)> = vec![];
-    for f in &args[3..] {
+    let arabic = args[3..].iter().any(|a| a == "--arabic");
+    for f in args[3..].iter().filter(|a| !a.starts_with("--")) {
         let Ok(t) = std::fs::read_to_string(f) else {
             continue;
         };
@@ -145,7 +148,12 @@ pub fn vocab_cli(args: &[String]) -> Res {
     let mut order: Vec<usize> = (0..nv).collect();
     order.sort_by(|&a, &b| cnt[b].cmp(&cnt[a]).then(a.cmp(&b)));
     let mut sel: Vec<u32> = order[..n.min(nv)].iter().map(|&i| i as u32).collect();
+    if arabic {
+        let n_tok = (tok.n_vocab() as usize).min(nv) as u32;
+        sel.extend((0..n_tok).filter(|&t| arabic_script(&tok.token_bytes(t, false))));
+    }
     sel.sort_unstable();
+    sel.dedup();
     let total: u64 = cnt.iter().sum();
     let distinct = cnt.iter().filter(|&&c| c > 0).count();
     println!(
@@ -156,4 +164,11 @@ pub fn vocab_cli(args: &[String]) -> Res {
     let bytes: Vec<u8> = sel.iter().flat_map(|v| v.to_le_bytes()).collect();
     std::fs::write(&args[1], bytes)?;
     Ok(())
+}
+
+/// Enthalten die Bytes eines Tokens arabische Schrift? (UTF-8 von U+0600..U+06FF, U+0750..U+077F: Lead-Bytes
+/// D8..DB, DD; Darstellungsformen U+FB50..U+FDFF, U+FE70..U+FEFF: EF AD.., EF BB..; auch Teilstuecke)
+fn arabic_script(b: &[u8]) -> bool {
+    b.iter().any(|&c| (0xD8..=0xDB).contains(&c) || c == 0xDD)
+        || b.windows(2).any(|w| w == [0xEF, 0xAD] || w == [0xEF, 0xBB])
 }
