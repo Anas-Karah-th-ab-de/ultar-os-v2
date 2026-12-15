@@ -114,6 +114,34 @@ impl<E: WebEngine> Browser<E> {
         let Some(t) = self.state.tabs.by_engine(tab) else {
             return Ok(());
         };
+        // the engine gave the address up (its page process did not start or ended at once): keep
+        // the address the person asked for and say why, with the engine's last line – an empty
+        // address showed the start page again as if nothing had been asked (G1, 15.12.2026)
+        if url.is_empty() && !t.url.is_empty() {
+            t.loading = false;
+            t.crashed = true;
+            let why = self.engine.last_words();
+            let _ = std::io::Write::write_fmt(
+                &mut std::io::stderr(),
+                format_args!(
+                    "ultar-web: the engine gave the address up: {}\n",
+                    why.as_deref().unwrap_or("-")
+                ),
+            );
+            self.toast_id = self.toast_id.wrapping_add(1);
+            let text = format!(
+                "{}{}",
+                self.ui.translator().t("web.crashed"),
+                why.map(|w| format!(" – {w}")).unwrap_or_default()
+            );
+            let toast = ultar_ui::widgets::Toast::new(
+                self.toast_id,
+                ultar_ui::widgets::Tone::Danger,
+                ultar_ui::widgets::Label::data(&text),
+            );
+            let _ = self.ui.show_toast(toast);
+            return Ok(());
+        }
         t.url = url.clone();
         t.can_back = can_back;
         t.can_forward = can_forward;
