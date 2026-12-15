@@ -33,10 +33,13 @@ impl SeqKernels {
             };
         }
         // wie im Kern: kleinste Zweierpotenz >= Einheiten je Zeile, hoechstens Subgruppe
+        // gemessen 15.12. (Qwen4, .17): viele Zeilen (qkv, Ausgabekopf 248k) und sehr wenige (alpha/beta) mit 16 Lanes
+        // je Zeile schneller (Schritt 56,4 → 56,0 ms), mittlere (ssm_out 2048, geteilter Experte 512) mit 8 (4: +0,4 ms)
+        let def = if !(256..4096).contains(&m) { 16 } else { 8 };
         let lmax: u32 = env("ULTAR_MVF_L")
-            .unwrap_or(8u32)
+            .unwrap_or(def)
             .clamp(1, 16)
-            .next_power_of_two(); // gemessen: 8 knapp vor 16 und 4
+            .next_power_of_two();
         let lpr = if u >= lmax {
             lmax
         } else {
