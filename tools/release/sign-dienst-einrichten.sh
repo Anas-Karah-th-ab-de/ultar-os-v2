@@ -4,7 +4,7 @@
 #
 #   sign-dienst-einrichten.sh <freigabe-signers> [<min people>]
 #
-#   * user ultar-signer (no login): the only one who reads the keys (/srv/ultar-keys, sign-schluessel.sh)
+#   * user ultar-signer (no login): the only one who reads the keys (/opt/ultar/schluessel, sign-schluessel.sh)
 #   * the service: /usr/local/lib/ultar-sign/{sign-dienst.py, freigabe.sh, secret-signer.sh} (root's copies, not the
 #     job's), systemd ultar-sign.socket (/run/ultar-sign/sock, group ultar-sign) + ultar-sign@.service (no network,
 #     read-only system, audit log /var/log/ultar-sign/audit.log)
@@ -32,8 +32,9 @@ install -d -m 755 /usr/local/lib/ultar-sign /etc/ultar-sign
 install -m 755 "$SRC/sign-dienst.py" "$SRC/freigabe.sh" "$SRC/secret-signer.sh" /usr/local/lib/ultar-sign/
 install -m 644 "$SIGNERS" /etc/ultar-sign/freigabe-signers
 install -d -m 700 -o ultar-signer -g ultar-signer /var/lib/ultar-sign /var/log/ultar-sign
-install -d -m 755 /srv/ultar-keys
-printf 'SIGN_MIN=%s\nSIGN_WINDOW=7200\nSIGN_KEY_DIR=/srv/ultar-keys/keys\n' "$MIN" > /etc/ultar-sign/dienst.env
+BASE=${ULTAR_SIGN_BASE:-/opt/ultar}
+install -d -m 755 "$BASE" "$BASE/schluessel"
+printf 'SIGN_MIN=%s\nSIGN_WINDOW=7200\nSIGN_KEY_DIR=%s/schluessel/keys\n' "$MIN" "$BASE" > /etc/ultar-sign/dienst.env
 
 cat > /etc/systemd/system/ultar-sign.socket <<'EOF'
 [Unit]

@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# The encrypted volume of the signing service's keys (docs/integration/delivery.md, "Signing service"), run by the
+# The encrypted volume of the signing service's keys (/opt/ultar/schluessel; ULTAR_SIGN_BASE changes /opt/ultar) (docs/integration/delivery.md, "Signing service"), run by the
 # owner as root on the machine of sign-dienst-einrichten.sh. The passphrase is typed by the owner and stored nowhere;
 # after every restart of the machine the volume is closed until the owner opens it again.
 #
-#   sign-schluessel.sh anlegen            makes the LUKS container /srv/ultar-keys.luks (asks for the passphrase)
-#   sign-schluessel.sh oeffnen            opens and mounts it on /srv/ultar-keys (after a restart)
+#   sign-schluessel.sh anlegen            makes the LUKS container /opt/ultar/schluessel.luks (asks for the passphrase)
+#   sign-schluessel.sh oeffnen            opens and mounts it on /opt/ultar/schluessel (after a restart)
 #   sign-schluessel.sh einlegen <dir>     copies the seven online keys (<name>.pem) from <dir> into it, checks each
 #                                         against the public key the repository trusts, prints what it found
 #   sign-schluessel.sh schliessen         unmounts and closes it: the service signs nothing until it is opened
 #   sign-schluessel.sh status
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "SCHLUESSEL: als root ausführen" >&2; exit 1; }
-IMG=/srv/ultar-keys.luks MAP=ultar-keys MNT=/srv/ultar-keys
+BASE=${ULTAR_SIGN_BASE:-/opt/ultar}
+IMG=$BASE/schluessel.luks MAP=ultar-keys MNT=$BASE/schluessel
 KEYS="store system os update boot-kernel boot-rescue sb-db"
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 fail() { echo "SCHLUESSEL: $*" >&2; exit 1; }
@@ -27,7 +28,7 @@ oeffnen() {
 case "${1:-}" in
   anlegen)
     [ ! -e "$IMG" ] || fail "$IMG gibt es schon"
-    install -d -m 755 "$MNT"
+    install -d -m 755 "$BASE" "$MNT"
     fallocate -l 64M "$IMG"; chmod 600 "$IMG"
     cryptsetup luksFormat --type luks2 --pbkdf argon2id "$IMG"
     cryptsetup open "$IMG" "$MAP"

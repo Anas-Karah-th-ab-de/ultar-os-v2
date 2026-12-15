@@ -18,7 +18,7 @@ answered by one JSON line {"ok": true, "out": <base64>} or {"ok": false, "error"
 
 Run by systemd socket activation (ultar-sign.socket, Accept=yes: stdin/stdout are the connection) or, for the
 staging test, with --listen <socket path>. Configuration in the environment of the unit:
-  SIGN_KEY_DIR (default /srv/ultar-keys/keys), SIGN_SIGNERS (default /etc/ultar-sign/freigabe-signers),
+  SIGN_KEY_DIR (default /opt/ultar/schluessel/keys), SIGN_SIGNERS (default /etc/ultar-sign/freigabe-signers),
   SIGN_MIN (default 2), SIGN_WINDOW (seconds, default 7200), SIGN_STATE (default /var/lib/ultar-sign),
   SIGN_LOG (default /var/log/ultar-sign/audit.log), SIGN_LIB (default: the directory of this file - freigabe.sh and
   secret-signer.sh are taken from there).
@@ -35,7 +35,7 @@ import tempfile
 import time
 
 LIB = os.environ.get("SIGN_LIB") or os.path.dirname(os.path.abspath(__file__))
-KEY_DIR = os.environ.get("SIGN_KEY_DIR", "/srv/ultar-keys/keys")
+KEY_DIR = os.environ.get("SIGN_KEY_DIR", "/opt/ultar/schluessel/keys")
 SIGNERS = os.environ.get("SIGN_SIGNERS", "/etc/ultar-sign/freigabe-signers")
 MIN = os.environ.get("SIGN_MIN", "2")
 WINDOW = int(os.environ.get("SIGN_WINDOW", "7200"))

@@ -122,8 +122,8 @@ rotation). The root is an online key as before (in GitHub instead of on the rele
 ### Signing service (owner's runner `ultar-signer`)
 
 The owner's decision of 2026-12-15: deliveries stay on GitHub, but GitHub no longer holds a key. The seven online keys
-live on one of the owner's machines in an encrypted volume (`tools/release/sign-schluessel.sh`, LUKS, opened by the
-owner after every restart) and are readable only by the user `ultar-signer`. The service `tools/release/sign-dienst.py`
+live on one of the owner's machines in an encrypted volume (`/opt/ultar/schluessel`, `tools/release/sign-schluessel.sh`,
+LUKS, opened by the owner after every restart) and are readable only by the user `ultar-signer`. The service `tools/release/sign-dienst.py`
 (systemd socket `/run/ultar-sign/sock`, no network, read-only system; `sign-dienst-einrichten.sh`) answers the signer
 protocol for the job `sign`, which runs on the runner with the label `ultar-signer` (user `ultar-run`, group
 `ultar-sign`) and calls it through `tools/release/dienst-signer.sh`. The service signs only when
