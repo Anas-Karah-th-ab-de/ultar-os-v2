@@ -45,8 +45,13 @@ Ergebnis: Helfer-Oberfläche und Modell-Dienst laufen mit einem Modell, sobald e
    |---|---|---|---|---|
    | `klein` | Handy, kleine PCs | Qwen3 1.7B Q4_K_M (ca. 1,1 GB) | whisper `base` (142 MB) | 4 GB Speicher |
    | `standard` | PC mit 16 GB | Qwen3 8B Q4_K_M (ca. 5 GB) | whisper `small` (466 MB) | 12 GB Speicher |
-   | `gross` | PC mit 32 GB und Grafik (Beelink) | Qwen3.6-35B-A3B UD-Q4_K_XL (Größe beim Packen gemessen, rund 22 GB) + `.mtp-vocab` | whisper `small` | 30 GB Speicher, Vulkan |
+   | `gross` | PC mit 48 GB und Grafik (Beelink, 96 GB) | Qwen4-35B-A3B UD-Q4_K_XL (36,2 GB, Apache-2.0) + `.mtp-vocab` (Entscheidung des Inhabers 15.12.2026, vorher Qwen3.6-35B-A3B) | whisper `small` | 40 GB Speicher, Vulkan |
    | `extra` | Zusatz, nie allein | Sehen: Qwen2.5-VL 7B + Projektor | – | 8 GB Speicher |
+
+   Zur Stufe `gross` (15.12.2026): Qwen4 läuft im eigenen Rechenweg unter dem Ultar-Kern mit 17,8 / 26,5 Token/s
+   ohne/mit MTP (`integration/ultar-infer.md`, Teil G); im Helfer-Test lag es bei den Werkzeugaufrufen gleichauf bis
+   knapp unter Qwen3.6 (richtig 17/18 und 25/28 gegen 18/18 und 27/28, `integration/ultar-agentd.md`). Die Datei ist
+   mit 36,2 GB größer als Qwen3.6 (rund 22 GB): Geräte mit 32 GB fallen aus der Stufe. Paket: `tools/llm-modelpack.sh`.
 
    Wer keine Stufe nimmt, behält den Helfer mit festen Befehlen oder nutzt das Modell eines Geräts im Verbund
    (`Brain::Mesh`). Die Größen in der Tabelle sind die des Katalogs in `ultar-llm/src/models.rs`; verbindlich ist das
