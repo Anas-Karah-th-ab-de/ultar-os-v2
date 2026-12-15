@@ -7,7 +7,7 @@ use super::wired::{change, Follower};
 use super::{click, open, setup::Run, texts};
 use std::time::Duration;
 use ultar_bus::messages::auth::{Secret, UserInfo};
-use ultar_bus::messages::settings::{Set, SettingValue};
+use ultar_bus::messages::settings::{Get, Set, SettingValue};
 use ultar_bus::Client;
 use ultar_desktop::lock::{emergency, prefs::LockPrefs, view as lock_view, LockState, SignInError};
 use ultar_desktop::view::{Look, Target};
@@ -124,15 +124,26 @@ fn user_list(
 }
 
 /// Only an administrator changes the parental window: the Settings app (never
-/// `settings.admin`, see the bus policy) shows the switch but cannot use it.
+/// `settings.admin`, see the bus policy) may use the switch, but the service changes the value only
+/// after an administrator's password in the system dialog (`ultar-settingsd` `server/confirm.rs`).
+/// Here no one answers that question: the value stays as it was.
 fn app_cannot_switch_parental(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     let mut app = users_page(bus, run)?;
-    match change((&mut app, admin), ("users", "users.parental"), None) {
-        Ok(_) => {
-            Err("the Settings app switched users.parental without administrator rights".into())
-        }
-        Err(_) => Ok(()),
+    let get = Get {
+        key: "users.parental".into(),
+    };
+    let before = admin
+        .call(&get, WAIT)
+        .map_err(|e| format!("get {e}"))?
+        .value;
+    let after = match change((&mut app, admin), ("users", "users.parental"), None) {
+        Ok(v) => Some(v),
+        Err(_) => before.clone(),
+    };
+    if after != before {
+        return Err("the Settings app switched users.parental without administrator rights".into());
     }
+    Ok(())
 }
 
 /// users.parental: the lock screen refuses a standard user outside the window; the
