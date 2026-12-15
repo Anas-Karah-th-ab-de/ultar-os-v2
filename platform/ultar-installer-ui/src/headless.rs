@@ -49,7 +49,7 @@ pub const MAX_SPEC_BYTES: usize = 16 * 1024;
 /// The languages of the first step, in the wizard's order.
 const LANGS: [&str; 3] = ["ar", "en", "de"];
 /// Every key a spec may have.
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 13] = [
     "disk",
     "erase",
     "user",
