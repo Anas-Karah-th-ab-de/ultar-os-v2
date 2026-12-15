@@ -1,0 +1,1 @@
+Write several complete, well-commented programs: a Rust command line tool that parses CSV and prints statistics, a Python script that calls a REST API and stores JSON results, a small JavaScript web page with a form, and SQL queries for an inventory database. Answer in JSON where asked: return a JSON object describing each program with fields name, language, purpose and lines.
