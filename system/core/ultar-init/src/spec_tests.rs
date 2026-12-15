@@ -376,6 +376,14 @@ fn the_id_window_bounds_set_id_and_is_checked() {
     let foreign = cell("id_window = \"65534-65534\"\nid_window_cell_root = true").unwrap();
     assert!(foreign.confinement.id_window_cell_root);
     assert!(cell("id_window_cell_root = true").is_err());
+    assert!(
+        cell("id_window = \"20000-50015\"\nid_window_files = true")
+            .unwrap()
+            .confinement
+            .id_window_files
+    );
+    assert!(cell("id_window_files = true").is_err());
+    assert!(!foreign.confinement.id_window_files);
     assert!(!none.confinement.id_window_cell_root);
     // the launcher's rights over other users never reach root or a service id
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services");

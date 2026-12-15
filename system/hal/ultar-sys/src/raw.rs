@@ -360,6 +360,18 @@ pub fn ultar_id_window_cell_root_get() -> Result<bool, Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_CELL_ROOT_GET, 0, 0, 0, 0]) }).map(|v| v == 1)
 }
 
+/// `prctl` option of the Ultar kernel: the id window bounds the right `file_admin` as a whole.
+const PR_ULTAR_ID_WINDOW_FILES: usize = 0x554c_520e;
+
+/// From now on the id window of this process bounds its right `file_admin` as a whole: entries of the
+/// users in the window (and the ids held when it was set), device nodes and `/run/ultar` – no file of
+/// root, a person or another service. Never taken back. `Err(ENODATA)` without a window; other
+/// kernels answer with an error.
+pub fn ultar_id_window_files() -> Result<(), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_ID_WINDOW_FILES, 0, 0, 0, 0]) }).map(|_| ())
+}
+
 /// `prctl` option of the Ultar kernel: set or narrow the device window.
 const PR_ULTAR_DEVICE_WINDOW: usize = 0x554c_520a;
 /// `prctl` option of the Ultar kernel: the device window.

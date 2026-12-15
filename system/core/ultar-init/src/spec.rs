@@ -15,6 +15,7 @@
 //! | `rights` | kernel rights the service keeps (names, see [`RIGHT_NAMES`]; `all` only with the administrator's override in `init.toml`) | none |
 //! | `id_window` | `"lo-hi"`: the only ids the right `set_id` (and `kill_any`) still reaches besides the service's own (Ultar kernel, `kernel/ultar-kern/src/cred.rs` `IdWindow`) | all ids |
 //! | `id_window_cell_root` | `true`: the window also reaches id 0, but only while the process sits in a cell (a confined view) – for a service that is root of its cells, never of the host tree (`ultar-foreign`, SA-3 N-01); only beside `id_window` | `false` |
+//! | `id_window_files` | `true`: the window bounds the right `file_admin` as a whole – entries of the users in the window (and of the service itself), device nodes and `/run/ultar`; no file of root, a person or another service (kernel `cred.rs` `IdWindow::files`, SECURITY-AUDIT V-06/V-15). Only beside `id_window` |
 //! | `geraete` | `["vvvv:dddd", …]` (hex, ≤ 2): the only PCI devices the right `device_handle` binds (Ultar kernel, `kernel/ultar-kern/src/svcdev/pci.rs`); only beside that right | none |
 //! | `slice` | memory group parent: `system`, `session`, `apps` | `system` |
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
@@ -208,6 +209,8 @@ struct ConfineFile {
     #[serde(default)]
     id_window_cell_root: bool,
     #[serde(default)]
+    id_window_files: bool,
+    #[serde(default)]
     geraete: Vec<String>,
     #[serde(default)]
     slice: Slice,
@@ -296,6 +299,8 @@ pub struct Confinement {
     pub id_window: Option<(u32, u32)>,
     /// The window also reaches id 0 inside a cell (`id_window_cell_root`).
     pub id_window_cell_root: bool,
+    /// The window bounds `file_admin` as a whole (`id_window_files`).
+    pub id_window_files: bool,
     /// The PCI devices (`vendor << 16 | device`) the right `device_handle` binds (`geraete`);
     /// `None`: none.
     pub devices: Option<[u32; 2]>,
