@@ -98,6 +98,11 @@ fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBu
     let (profile, downloads) = (folder.join("profile"), folder.join("downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
+    // `ULTAR_SHOT_GATE=1`: through the browser's gate, as the browser does (device check of the gate)
+    let gate = std::env::var("ULTAR_SHOT_GATE")
+        .is_ok_and(|v| v == "1")
+        .then(ultar_web::privacy::gate::Gate::start)
+        .transpose()?;
     let config = HostConfig {
         program: program.into(),
         cell: None,
@@ -105,10 +110,10 @@ fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBu
         downloads,
         user_agent: "UltarWeb/shot".into(),
         filter,
-        proxy: None,
+        proxy: gate.as_ref().map(|g| g.proxy_url()),
         proxy_socket: None,
         audio_socket: None,
-        direct: true,
+        direct: gate.is_none(),
         spatial: false,
     };
     Ok((RemoteEngine::start(&config)?, profile))

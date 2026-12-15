@@ -114,6 +114,12 @@ impl Gate {
                         .spawn(move || {
                             if own_user(&client, addr) {
                                 let _ = serve(client, via.as_ref().as_ref());
+                            } else {
+                                // the app's log says why a page got no answer (no address in it)
+                                let _ = writeln!(
+                                    io::stderr(),
+                                    "ultar-web: gate: a connection of another user (or the kernel's table without it) – no answer"
+                                );
                             }
                             count.fetch_sub(1, Ordering::SeqCst);
                         });
@@ -414,6 +420,7 @@ fn socks_connect(s: &mut TcpStream, socks: &Socks, host: &str, port: u16) -> io:
 
 fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
     let status = refusal.status();
+    let _ = writeln!(io::stderr(), "ultar-web: gate: {status}");
     write!(
         client,
         "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
