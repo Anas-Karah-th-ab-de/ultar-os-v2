@@ -2,6 +2,3 @@
 # Geprueft von tools/ci/binaerdateien.py (CI, Job "Supply chain"). Eine neue oder geaenderte Datei braucht hier eine
 # Zeile im selben Pull Request. Herkunft: rootfs/usr/lib/ultar/{wpa_supplicant,wpa_cli,iw} sind aarch64-Programme der
 # Plattform B (A30) ohne Bauweg im Repository – offen: OFFEN-PLAN, Sicherheitsregister N-07.
-9d6259364e4946bc90fc962412ef2ff25cd3d304851c2719f1d664f0bc291604  rootfs/usr/lib/ultar/iw
-89e7199321421f0edded0849e72bcc2d842749b9bf54a94abda221e05f16977c  rootfs/usr/lib/ultar/wpa_cli
-4e6f923682892b7b7c1dd2002883d87b03fbb0ec0ea16aff688d6b75fdf23e75  rootfs/usr/lib/ultar/wpa_supplicant

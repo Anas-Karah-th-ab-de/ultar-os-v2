@@ -174,7 +174,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 - `docs/legacy/` – Dokumente des Vorgängers (v1, Linux-basiert, 22.11.2026). Code der alten Hülle `ultar-shell` und
   einzelner Dienste verweist noch darauf. **Nicht** als Beschreibung von v2 lesen.
-- `devices/a30/docs/` – Samsung Galaxy A30 mit Samsung-Kernel; eingefroren, Updates alter A30-Installationen
-  entfallen.
+- Samsung Galaxy A30: Gerätebaum, Kernbau und Unterlagen (`devices/a30/`, `kernel/linux/samsung-a30`, `tools/a30-cam`,
+  `tools/a30-mic`, `tools/release/build-a30.sh`) sind seit 14.12.2026 nicht mehr im Repository (Entscheidung des Inhabers, A30 wird nicht weiter bearbeitet; Git-Verlauf bis `main` 42009dba).
 - `platform/ultar-shell/src/*_INTEGRATION.md`, `system/services/ultar-audio/src/*_INTEGRATION.md`,
   `system/services/ultar-ril/src/*_INTEGRATION.md` – Notizen zur alten Hülle (22.11.2026).

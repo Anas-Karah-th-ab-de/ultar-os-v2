@@ -42,8 +42,8 @@ Bereichs (nur lokal) werden nicht gemeldet.
 
 ### Einbindung
 
-Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm/make-vmware.sh`,
-`tools/release/build-a30.sh` (Eintrag `ultar-sheet`); `system/core/ultar-launcher/tests/app_manifests.rs`
+Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm/make-vmware.sh`
+(Eintrag `ultar-sheet`); `system/core/ultar-launcher/tests/app_manifests.rs`
 (Liste der Manifeste); in `apps/ultar-office`: `calc.rs`, `sheet_refs.rs`, `sheet_edit.rs`,
 `sheet_find.rs`, `numfmt.rs`, `sheet.rs`, `xlsx.rs`.
 

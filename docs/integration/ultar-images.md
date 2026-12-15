@@ -28,7 +28,7 @@ main action of the text bar (DESKTOP-SPEC §3/§4). Groups: 4 inside, 12 between
 points): name, turn and text above the picture; below it the zoom as signs and two large stepping
 buttons in thumb reach (before: four buttons in one bar, the German words were cut off).
 - In the image and the Store: `tools/vm/make-vmware.sh` (programs, app list `images:ultar-images`),
-  `tools/release/build-a30.sh`, `tools/release/apps.list`.
+  `tools/release/apps.list`.
 
 ## Behaviour and limits
 

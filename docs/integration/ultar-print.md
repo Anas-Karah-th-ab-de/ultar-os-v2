@@ -28,7 +28,7 @@ PDF-Leser (`apps/ultar-pdf`, Strg+P).
 | Raster | `ultar-office` `pwg.rs` (PWG 5102.4: Kopf 1796 Byte, Zeilenwiederholung und Lauflängen) und `pdf.rs` `render_print` (RGB oder Grau nach BT.601, höchstens 40 Mio. Pixel je Seite) |
 | Leser | `apps/ultar-pdf/src/print.rs` (`PrintPort`, `BusPrinter`, Pipe und Schreib-Thread), `print_build.rs` (Knopf „Drucken“, Dialog) |
 | Systemdialog | Frage `Print` in `ultar-dialog-core`, Desktop (`dialog/view.rs`) und Handy (`dialog/questions.rs`): Drucker hinzufügen (Adresse) oder Auftrag (App, Dokument, Drucker, Seiten, Kopien) |
-| Verdrahtung | `rootfs/etc/ultar/ids.toml` (`printd = 854`), `services/printd.toml`, `services/bus.toml` und `services/logd.toml` (eigene Sockel, Gruppe 854), `bus-policy.toml` (Regeln `system.printd` und `app.pdf`), `tools/vm/make-vmware.sh`, `tools/release/build-a30.sh` |
+| Verdrahtung | `rootfs/etc/ultar/ids.toml` (`printd = 854`), `services/printd.toml`, `services/bus.toml` und `services/logd.toml` (eigene Sockel, Gruppe 854), `bus-policy.toml` (Regeln `system.printd` und `app.pdf`), `tools/vm/make-vmware.sh` |
 
 ## Verhalten und Grenzen
 
