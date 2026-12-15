@@ -44,21 +44,32 @@ KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 cp "$KERN" "$W/kernel.efi"
 # The broken release: a copy of the kernel source with one panic right after the clock is set up
 # (the product source has no such hook)
-KP=$W/kpanic
+# It is kept in AB_KPANIC_DIR (default target/ab-kpanic) with its own target/: the sources are copied with their
+# times, so a runner that keeps target/ rebuilds only the patched kernel crate, not every dependency.
+KP=${AB_KPANIC_DIR:-$ROOT/target/ab-kpanic}
+# copies directory $1 to $2 with file times, $2/target stays (what was removed from $1 goes from $2 too)
+copy_kept() {
+  mkdir -p "$2"
+  find "$2" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+  tar -C "$1" --exclude=./target -cf - . | tar -C "$2" -xpf -
+}
+find "$KP" -mindepth 1 -maxdepth 1 ! -name kernel ! -name drivers ! -name system ! -name platform 2>/dev/null \
+  -exec rm -rf {} + || true
 mkdir -p "$KP/kernel" "$KP/assets"
-cp -r kernel/ultar-kern "$KP/kernel/"; rm -rf "$KP/kernel/ultar-kern/target"
-cp -r assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mark (ultar-brand, feature bitmaps)
+copy_kept kernel/ultar-kern "$KP/kernel/ultar-kern"
+cp -a assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mark (ultar-brand, feature bitmaps)
 # every path dependency of the kernel, read from its manifest (a new one - the Intel GT and NPU
 # drivers - was missing from a fixed list: the copy did not build and the gate ended without a word)
 for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml); do
-  mkdir -p "$KP/$(dirname "$dep")"; cp -r "$dep" "$KP/$dep"; rm -rf "${KP:?}/${dep:?}/target"
+  copy_kept "$dep" "$KP/$dep"
 done
 # files the dependencies build in (ultar-verity: the release key and the development key)
 mkdir -p "$KP/rootfs/etc/ultar" "$KP/system/core/ultar-secure"
-cp -r rootfs/etc/ultar/update-keys "$KP/rootfs/etc/ultar/"; cp -r system/core/ultar-secure/keys "$KP/system/core/ultar-secure/"
+rm -rf "$KP/rootfs/etc/ultar/update-keys" "$KP/system/core/ultar-secure/keys"
+cp -a rootfs/etc/ultar/update-keys "$KP/rootfs/etc/ultar/"; cp -a system/core/ultar-secure/keys "$KP/system/core/ultar-secure/"
 # the repository's toolchain (rust-toolchain.toml), as for the product kernel: outside the repository rustup's
 # default toolchain would build the copy (without rust-src on some hosts)
-cp rust-toolchain.toml "$KP/"
+cp -p rust-toolchain.toml "$KP/"
 python3 - "$KP/kernel/ultar-kern/src/main.rs" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -69,7 +80,6 @@ PY
 ( cd "$KP/kernel/ultar-kern" && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features verity-labor >"$W/kpanic-build.log" 2>&1 ) \
   || { tail -20 "$W/kpanic-build.log"; echo "AB-TEST: FEHLER (the kernel that panics did not build)"; exit 1; }
 cp "$KP/kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi" "$W/kernel-panic.efi"
-rm -rf "$KP"
 # laboratory loader: it starts only kernels with a start-image signature and trusts the development key they are
 # signed with below (P3.2/P3.5, docs/integration/boot-ab.md)
 ( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features labor )
