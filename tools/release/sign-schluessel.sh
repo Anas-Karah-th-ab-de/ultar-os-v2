@@ -27,10 +27,13 @@ oeffnen() {
 
 case "${1:-}" in
   anlegen)
-    [ ! -e "$IMG" ] || fail "$IMG gibt es schon"
+    # a file from an attempt that stopped before luksFormat holds nothing: it is replaced
+    if [ -e "$IMG" ] && ! cryptsetup isLuks "$IMG"; then rm -f "$IMG"; fi
+    [ ! -e "$IMG" ] || fail "$IMG gibt es schon (verschlüsselt) - oeffnen, nicht anlegen"
     install -d -m 755 "$BASE" "$MNT"
     fallocate -l 64M "$IMG"; chmod 600 "$IMG"
-    cryptsetup luksFormat --type luks2 --pbkdf argon2id "$IMG"
+    echo "SCHLUESSEL: gleich fragt cryptsetup: Bestätigung mit YES in GROSSBUCHSTABEN, dann zweimal die Passphrase"
+    cryptsetup luksFormat --type luks2 --pbkdf argon2id "$IMG" || { rm -f "$IMG"; fail "abgebrochen, nichts angelegt"; }
     cryptsetup open "$IMG" "$MAP"
     mkfs.ext4 -q -L ultar-keys "/dev/mapper/$MAP"
     oeffnen ;;
