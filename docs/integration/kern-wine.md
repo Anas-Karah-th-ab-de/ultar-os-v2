@@ -94,6 +94,13 @@ it gets `EEXIST` and gives the gap up on any other error (`try_map_free_area`); 
 0x140000000 that does not fit there made it search from 4 GiB upwards – through the identity map up to 16 TiB,
 hundreds of millions of steps (`services.exe` hung in `wineboot`, also with Wine's 32-bit part removed).
 
+Server requests (2026-12-15): Wine sends each request to its server with one `writev` on a blocking pipe and ends
+the thread on a short write ("wine client error: partial write 65536"). The kernel delivered what fitted into the
+pipe and returned; now a blocking `writev` waits for room and goes on with the rest (`Res::PartialSame`, as
+`write` did). Before, a service process died that way while `services.exe` waited for it – `msiexec` and every
+later step hung. Since then on the kernel (QEMU/KVM, G2): `cmd`, `msiexec` 7-Zip x64, `7z.exe`, the 32-bit NSIS
+installer of Notepad++ x64 (`foreign-e2e.sh WIN_EXE=`). `wineboot -i` still ends with code 1 (0 on Linux).
+
 Still open: room below 4 GiB. The kernel maps physical memory 1:1 at its physical addresses, so below 4 GiB only
 the windows are free for processes (about 250 MiB at `0x400000`, 1 GiB at `0x10000000` on machines with 4 GiB or
 more, 64 MiB at `0x7c000000`). Small 32-bit programs such as installers fit there; large ones need the kernel's
