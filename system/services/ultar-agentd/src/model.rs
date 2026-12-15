@@ -68,17 +68,18 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          person's words, answer from the section it returns and name that section; what it \
          marks as planned is not available yet. \
          Keep what you say short: at most three sentences of plain text, no lists, no Markdown, \
-         no emoji.\n\
-         Examples: mute the sound or اكتم الصوت -> {\"tool\":\"mute\",\"args\":{\"on\":\"true\"}} ; \
-         how much battery is left -> {\"tool\":\"battery\",\"args\":{}} ; \
-         thank you -> {\"say\":\"You are welcome.\"}\n",
+         no emoji.\n",
     );
+    text.push_str(EXAMPLES);
     if workshop {
         text.push_str(WORKSHOP_RULES);
     }
     text.push_str(crate::untrusted::RULES);
     text
 }
+
+/// Examples of the answer form, in English and Arabic (data, not text shown to anyone).
+const EXAMPLES: &str = include_str!("prompt_examples.txt");
 
 /// How the model works in the workshop (WERKSTATT-PLAN §4: the judge is a program).
 const WORKSHOP_RULES: &str =
