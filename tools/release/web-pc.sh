@@ -25,7 +25,10 @@ echo "== engine host (x86_64, Buildroot's glibc)"
 TARGET=x86_64-unknown-linux-gnu
 # with --target the flags reach only the host program, not the build scripts (they run here, with this machine's C library)
 export CC_x86_64_unknown_linux_gnu="$CC" CXX_x86_64_unknown_linux_gnu="${CC%gcc}g++"
-export RUSTFLAGS="-C linker=$CC -C link-arg=--sysroot=$SYSROOT"
+# the linker is the compiler behind Buildroot's wrapper: the wrapper refuses rustc's own library path (/usr/lib/rust-*,
+# "unsafe header/library path"), the sysroot is given explicitly
+LINK=$CC; [ -x "$CC.br_real" ] && LINK=$CC.br_real
+export RUSTFLAGS="-C linker=$LINK -C link-arg=--sysroot=$SYSROOT"
 (cd "$here/external/wpe-host" && cargo build --release --locked --features wpe --target "$TARGET" --bin ultar-web-engine)
 unset RUSTFLAGS
 install -m 0755 "$here/external/wpe-host/target/$TARGET/release/ultar-web-engine" "$eng/libexec/ultar-web-engine"

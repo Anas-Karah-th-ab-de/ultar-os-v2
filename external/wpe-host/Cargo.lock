@@ -2004,6 +2004,7 @@ dependencies = [
  "nix",
  "ultar-driverpkg",
  "ultar-profile",
+ "ultar-slots",
  "zeroize",
 ]
 
@@ -2054,6 +2055,10 @@ dependencies = [
  "serde",
  "toml",
 ]
+
+[[package]]
+name = "ultar-slots"
+version = "0.9.5"
 
 [[package]]
 name = "ultar-surface"
