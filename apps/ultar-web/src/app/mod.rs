@@ -410,14 +410,14 @@ impl<E: WebEngine> Browser<E> {
         }
         self.toast_id = self.toast_id.wrapping_add(1);
         let label = match why {
-            Some(line) => ultar_ui::widgets::Label::data(format!(
+            Some(line) => ultar_ui::widgets::Label::data(&format!(
                 "{} – {line}",
                 self.ui.translator().t("web.engine-gone")
             )),
             None => ultar_ui::widgets::Label::key("web.engine-gone"),
         };
         let toast =
-            ultar_ui::widgets::Toast::new(self.toast_id, ultar_ui::widgets::Tone::Error, label);
+            ultar_ui::widgets::Toast::new(self.toast_id, ultar_ui::widgets::Tone::Danger, label);
         let _ = self.ui.show_toast(toast);
     }
 
