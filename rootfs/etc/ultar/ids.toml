@@ -110,6 +110,9 @@ netztreiber = 856
 # (drivers::USER_MODE), a broken frame breaks one port's process, not the kernel. Same rights as above.
 netztreiber_e610 = 857
 netztreiber_e610_b = 858
+# The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
+# /data/ultar/models; no kernel right, no network.
+modeld = 859
 nobody = 65534
 
 [groups]
@@ -173,6 +176,7 @@ screend = ["busd", "logd"]
 accountrelay = ["accountd", "mesh"]
 agentd = ["busd", "logd"]
 llmbus = ["busd", "logd"]
+modeld = ["busd", "logd"]
 llmcloud = ["busd", "logd"]
 osk = ["busd"]
 voiced = ["busd", "logd"]

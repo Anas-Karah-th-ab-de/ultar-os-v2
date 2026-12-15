@@ -182,6 +182,10 @@ pub enum Act {
     VoiceForget(usize),
     /// Test whether the wake word is heard.
     VoiceTest,
+    /// Install the model pack `n` (in the order shown).
+    ModelInstall(usize),
+    /// Look at the drives for model packs again.
+    ModelScan,
     /// Mesh on or off.
     MeshToggle,
     /// Copy this device's id.
@@ -337,6 +341,8 @@ impl Act {
             Act::CloudProvider => "assistant.cloud.provider",
             Act::CloudModel => "assistant.cloud.model",
             Act::CloudAddress => "assistant.cloud.address",
+            Act::ModelInstall(_) => "assistant.models.install",
+            Act::ModelScan => "assistant.models.scan",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
             Act::MeshInbox => "mesh.inbox",

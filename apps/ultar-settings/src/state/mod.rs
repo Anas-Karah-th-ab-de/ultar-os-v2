@@ -194,6 +194,8 @@ pub struct StatusView {
     pub cloud: Option<ultar_bus::messages::llm_cloud::CloudState>,
     /// Voice control (Settings > Assistant; `None`: no such service).
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The model packs (Settings > Assistant; `None`: no such service).
+    pub models: Option<ultar_bus::messages::model::ModelState>,
     /// What the helper thinks with right now (`None`: no helper).
     pub brain: Option<ultar_bus::messages::agent::Brain>,
     /// What the helper did lately (`None`: no helper).

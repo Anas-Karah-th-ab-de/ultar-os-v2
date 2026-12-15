@@ -597,6 +597,21 @@ publish   = ["llm.state"]
 call      = ["settings.get", "init.switch"]
 subscribe = ["settings.changed"]
 
+# The model packs (859): offers `model` (state, install, scan). Before an installation it asks an
+# administrator in the system dialog (subject: pack, size, licence, drive); nothing else.
+[[rule]]
+identity  = "system.modeld"
+register  = ["model"]
+publish   = ["model.state"]
+call      = ["sysdialog.authenticate"]
+
+# Settings › Assistant sets up the helper: it shows the packs and asks for an installation
+# (the model-pack service asks the administrator itself).
+[[rule]]
+identity  = "app.settings"
+call      = ["model.install", "model.scan"]
+subscribe = ["model.state"]
+
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
 # Settings app may set or clear the person's key, and nobody can read it.
 # The bought helper key (docs/PORTAL-KONTO.md): the cloud model service sees only the account's

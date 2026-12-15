@@ -1,0 +1,275 @@
+//! The bus side: `model.state` (retained), `model.install` and `model.scan`.
+//!
+//! An installation is a question first: an administrator confirms pack, size, licence and
+//! drive in the system dialog (`sysdialog.authenticate` with the subject of exactly that
+//! installation). Only then does the job's thread copy and check.
+
+use crate::job::{self, Progress, Shared};
+use crate::packs::{self, installable, Look};
+use std::path::PathBuf;
+use std::time::Duration;
+use ultar_bus::messages::model::{
+    Failure, Install, ModelState, Phase, Refusal, Scan, Started, CONFIRM_INSTALL, SERVICE,
+};
+use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Authenticate};
+use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_modelpack::source::Found;
+use ultar_modelpack::store::Store;
+use ultar_svckit::{Bus, Service};
+
+/// How often the progress of a job is published.
+pub const TICK: Duration = Duration::from_secs(2);
+/// Every this many ticks without a job the drives are looked at again.
+pub const LOOK_EVERY: u32 = 3;
+/// How long the administrator has to answer.
+pub const CONFIRM_TIME: Duration = Duration::from_secs(180);
+/// The identity the system dialog names.
+pub const APP_ID: &str = "system.modeld";
+
+/// Where the service looks and writes.
+#[derive(Debug, Clone)]
+pub struct Paths {
+    /// Mount points of the drives (`/media`).
+    pub media: PathBuf,
+    /// Trusted keys (`/etc/ultar/trusted-keys`).
+    pub trusted: PathBuf,
+    /// The model folder (`/data/ultar/models`).
+    pub models: PathBuf,
+}
+
+/// The model packs on the bus.
+pub struct ModelD {
+    paths: Paths,
+    found: Vec<Found>,
+    state: ModelState,
+    published: Option<ModelState>,
+    progress: Shared,
+    ticks: u32,
+}
+
+/// The size for the question, in gigabytes with one decimal.
+pub fn size_text(bytes: u64) -> String {
+    let tenths = bytes / 100_000_000;
+    format!("{}.{} GB", tenths / 10, tenths % 10)
+}
+
+/// The name of the drive a pack lies on (the folder below the mount points).
+pub fn drive_of(found: &Found) -> String {
+    let drive = found.dir.parent().and_then(|d| d.file_name());
+    drive.map_or_else(|| "USB".to_owned(), |d| d.to_string_lossy().into_owned())
+}
+
+/// What the administrator confirms: pack, size, licence, drive – shown and bound to the grant.
+pub fn subject(found: &Found) -> ActionSubject {
+    let m = &found.manifest;
+    let pack = packs::pack_of(m, ultar_modelpack::Fit::Addition, false);
+    ActionSubject::new(
+        CONFIRM_INSTALL,
+        &[
+            ("name", &pack.name),
+            ("size", &size_text(pack.size)),
+            ("licence", &pack.licence),
+            ("drive", &drive_of(found)),
+        ],
+    )
+}
+
+impl ModelD {
+    /// The service over `paths`.
+    pub fn new(paths: Paths) -> Self {
+        Self {
+            paths,
+            found: Vec::new(),
+            state: ModelState::default(),
+            published: None,
+            progress: Shared::default(),
+            ticks: 0,
+        }
+    }
+
+    fn store(&self) -> Store {
+        Store::new(&self.paths.models)
+    }
+
+    fn progress(&self) -> Progress {
+        self.progress.lock().map(|p| *p).unwrap_or_default()
+    }
+
+    fn set_progress(&self, phase: Phase, failure: Failure) {
+        if let Ok(mut p) = self.progress.lock() {
+            p.phase = phase;
+            p.failure = failure;
+        }
+    }
+
+    /// Looks at the drives and the device (the files of a few manifests and two numbers).
+    fn look(&mut self) {
+        let device = crate::device::now(&self.paths.models);
+        let Look {
+            found,
+            packs,
+            refused,
+        } = packs::look(
+            &self.paths.media,
+            &self.paths.trusted,
+            &self.store(),
+            &device,
+        );
+        self.found = found;
+        self.state.packs = packs;
+        self.state.refused = refused;
+        self.state.ram_mb = device.ram_mb;
+        self.state.vulkan = device.gpu == ultar_modelpack::Gpu::Vulkan;
+        self.state.free = device.free;
+    }
+
+    fn publish(&mut self, bus: &Bus<'_, Self>) {
+        let p = self.progress();
+        self.state.phase = p.phase;
+        self.state.done = p.done;
+        self.state.total = p.total;
+        self.state.failure = p.failure;
+        if self.state.phase == Phase::Idle {
+            self.state.job.clear();
+        }
+        if self.published.as_ref() != Some(&self.state) {
+            bus.retain(&self.state);
+            self.published = Some(self.state.clone());
+        }
+    }
+
+    fn busy(&self) -> bool {
+        let p = self.progress();
+        p.running() || p.phase == Phase::Confirming
+    }
+
+    /// Checks the request; on success the question goes to the system dialog.
+    fn install(&mut self, ask: &Install, bus: &Bus<'_, Self>) -> Started {
+        let refused = |refusal| Started { ok: false, refusal };
+        if self.busy() {
+            return refused(Refusal::Busy);
+        }
+        self.look();
+        let Some(at) = self.found.iter().position(|f| f.manifest.id == ask.id) else {
+            return refused(Refusal::Unknown);
+        };
+        let found = self.found[at].clone();
+        let shown = self.state.packs.iter().find(|p| p.id == ask.id);
+        if !shown.is_some_and(|p| installable(p.fit) && !p.installed) {
+            return refused(Refusal::DoesNotFit);
+        }
+        self.set_progress(Phase::Confirming, Failure::None);
+        self.state.job = found.manifest.id.clone();
+        let subject = subject(&found);
+        let question = Authenticate {
+            app_id: APP_ID.to_owned(),
+            app_name: found.manifest.name_in("en").to_owned(),
+            action: subject.text(),
+            subject: Some(subject),
+        };
+        let asked = bus.later(move |client| {
+            let yes = client
+                .call(&question, CONFIRM_TIME)
+                .is_ok_and(|r| r.result == AuthResult::Authorized);
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                service.confirmed(yes, found, bus)
+            })
+        });
+        if !asked {
+            self.set_progress(Phase::Idle, Failure::None);
+            return refused(Refusal::Busy);
+        }
+        self.publish(bus);
+        Started {
+            ok: true,
+            refusal: Refusal::None,
+        }
+    }
+
+    fn confirmed(&mut self, yes: bool, found: Found, bus: &Bus<'_, Self>) {
+        if !yes {
+            self.set_progress(Phase::Failed, Failure::Declined);
+        } else if job::start(found, self.store(), self.progress.clone()).is_err() {
+            self.set_progress(Phase::Failed, Failure::Io);
+        }
+        self.publish(bus);
+    }
+}
+
+impl Service for ModelD {
+    fn name(&self) -> &'static str {
+        SERVICE
+    }
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(TICK)
+    }
+
+    fn start(&mut self, bus: &Bus<'_, Self>) {
+        self.look();
+        self.publish(bus);
+    }
+
+    fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let reply = match request.method() {
+            m if m == Install::METHOD => match request.decode::<Install>() {
+                Ok(ask) => self.install(&ask, bus),
+                Err(_) => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                    return;
+                }
+            },
+            m if m == Scan::METHOD => {
+                if !self.busy() {
+                    self.look();
+                }
+                self.publish(bus);
+                Started {
+                    ok: true,
+                    refusal: Refusal::None,
+                }
+            }
+            _ => {
+                let _ = request.fail(ErrorCode::UnknownMethod);
+                return;
+            }
+        };
+        let _ = request.reply(&reply);
+    }
+
+    fn tick(&mut self, bus: &Bus<'_, Self>) {
+        self.ticks = self.ticks.wrapping_add(1);
+        let was_done = self.state.phase == Phase::Done;
+        let p = self.progress();
+        // a finished job changes what is installed; otherwise the drives every few ticks
+        if (p.phase == Phase::Done && !was_done)
+            || (!self.busy() && self.ticks.is_multiple_of(LOOK_EVERY))
+        {
+            self.look();
+        }
+        self.publish(bus);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_are_shown_in_gigabytes_with_one_decimal() {
+        assert_eq!(size_text(36_239_741_332), "36.2 GB");
+        assert_eq!(size_text(0), "0.0 GB");
+        assert_eq!(size_text(1_100_000_000), "1.1 GB");
+    }
+
+    #[test]
+    fn a_new_service_publishes_an_idle_state() {
+        let d = ModelD::new(Paths {
+            media: "/nowhere".into(),
+            trusted: "/nowhere".into(),
+            models: "/nowhere".into(),
+        });
+        assert_eq!(d.progress(), Progress::default());
+        assert!(!d.busy());
+    }
+}
