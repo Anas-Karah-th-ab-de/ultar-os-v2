@@ -10,8 +10,11 @@
 uid_first = 20000
 uid_last = 49999
 
-# What every cell sees of the system, read-only (missing ones are left out).
-system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts"]
+# What every cell sees of the system, read-only (missing ones are left out). The trusted public
+# keys (/etc/ultar/trusted-keys: publishers, system, revoked list) are there for the Store, which
+# checks the signature of the online catalogue in its cell – without them every catalogue of the
+# store server was "not signed with a key trusted on this device" (G1, 15.12.2026).
+system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts", "/etc/ultar/trusted-keys"]
 # Socket directories every cell sees read-only: the compositor. The apps' bus
 # socket is NOT here: see [paths] app_bus.
 shares = ["/run/ultar/ui"]
