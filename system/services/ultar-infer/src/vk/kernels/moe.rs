@@ -22,6 +22,18 @@ impl Kernels {
         Some(env_u32(var).unwrap_or(def).clamp(1, 8))
     }
 
+    /// Zeilen je Subgruppe von `moef_down` fuer ncols Spalten: ab 2 Spalten (MTP-Pruefrunde) 4 – gemessen 15.12. auf
+    /// .17 MoE down 9,4 → 8,9 ms je Runde (Qwen4; eine Spalte bleibt mit 2 besser); `ULTAR_MOEF_RD` gilt fuer alle Faelle
+    fn moef_down_rows(ty: GgmlType, ncols: u32) -> Option<u32> {
+        Self::moef_rows_for(ty, true).map(|r| {
+            if ncols >= 2 && std::env::var("ULTAR_MOEF_RD").is_err() {
+                4
+            } else {
+                r
+            }
+        })
+    }
+
     fn moef_rows(ty: GgmlType) -> Option<u32> {
         Self::moef_rows_for(ty, true)
     }
@@ -132,15 +144,7 @@ impl Kernels {
         shared: Option<(u64, u64)>,
     ) -> VkResult<()> {
         check_k(down.ty, down.ne[0])?;
-        // ab 2 Spalten (MTP-Pruefrunde) 4 Zeilen je Subgruppe: gemessen 15.12. auf .17 MoE down 9,4 → 8,9 ms je
-        // Runde (Qwen4, eine Spalte unveraendert besser mit 2); `ULTAR_MOEF_RD` setzt den Wert fuer alle Faelle
-        let rf = Self::moef_rows_for(down.ty, true).map(|r| {
-            if ncols >= 2 && std::env::var("ULTAR_MOEF_RD").is_err() {
-                4
-            } else {
-                r
-            }
-        });
+        let rf = Self::moef_down_rows(down.ty, ncols);
         let k = match rf {
             Some(r) => self.get(
                 Self::name("moef_down", down.ty)?,
