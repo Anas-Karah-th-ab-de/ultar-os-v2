@@ -62,6 +62,7 @@ const KEYS: [&str; 12] = [
     "ssh_key",
     "require",
     "ssh",
+    "remote",
 ];
 
 /// Most disks taken from a disk directory.
@@ -108,6 +109,10 @@ pub struct Spec {
     pub require: Option<String>,
     /// `ssh = on`: the developer access switched on at the first start (needs `ssh_key`).
     pub ssh_on: bool,
+    /// `remote = on` (only together with `ssh = on`): remote control for the developer
+    /// (`sharing.remote_control`) on at the first start – a test machine of the owner is driven over
+    /// SSH without a person switching it on after every installation (G1, 15.12.2026).
+    pub remote_on: bool,
 }
 
 /// `disk = *`: the one disk that holds the partition under `require`.
@@ -196,6 +201,7 @@ impl Spec {
             ssh_key: text_of("ssh_key").unwrap_or_default(),
             require: text_of("require").filter(|v| !v.is_empty()),
             ssh_on: choice("ssh", &["off", "on"])? == 1,
+            remote_on: choice("remote", &["off", "on"])? == 1,
         })
     }
 }
@@ -249,6 +255,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
             }
             w.account[3].clone_from(&spec.ssh_key);
             w.prefs.ssh_on = spec.ssh_on;
+            w.prefs.remote_on = spec.ssh_on && spec.remote_on;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}

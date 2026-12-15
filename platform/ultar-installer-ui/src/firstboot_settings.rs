@@ -87,6 +87,10 @@ pub fn settings_from(a: &Answers) -> Vec<(&'static str, Value)> {
             out.push((key, Value::Bool(flag)));
         }
     }
+    // remote control only with the developer access the same spec asked for (headless `remote = on`)
+    if a.get("ssh") == Some("on") && a.get("remote") == Some("on") {
+        out.push(("sharing.remote_control", Value::Bool(true)));
+    }
     if let Some(device) = a.get("device") {
         out.push(("sharing.device_name", Value::text(device)));
     }
@@ -516,5 +520,24 @@ mod tests {
             .map(|c| c.id())
             .collect();
         assert_eq!(ids, COMPONENT_IDS);
+    }
+
+    #[test]
+    fn remote_control_only_together_with_the_developer_access() {
+        let has = |pairs: &[(&str, &str)]| {
+            settings_from(&answers(pairs))
+                .iter()
+                .any(|(k, v)| *k == "sharing.remote_control" && *v == Value::Bool(true))
+        };
+        assert!(has(&[("ssh", "on"), ("remote", "on")]));
+        assert!(!has(&[("remote", "on")]));
+        assert!(!has(&[("ssh", "off"), ("remote", "on")]));
+        assert!(!has(&[("ssh", "on")]));
+        // and the store takes it (a key of the seed schema, system scope)
+        let dir = scratch("remote");
+        let mut report = SettingsReport::default();
+        apply_settings(&answers(&[("ssh", "on"), ("remote", "on")]), &dir, "default", &mut report);
+        assert!(report.refused.is_empty(), "{report:?}");
+        assert!(report.stored.contains(&"sharing.remote_control".to_owned()), "{report:?}");
     }
 }

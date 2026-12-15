@@ -73,6 +73,9 @@ pub struct Prefs {
     /// for by the remote installation's spec (`ssh = on`, [`crate::headless`]); the graphical
     /// installer leaves it off (only the server edition switches it on, `firstboot_ssh`).
     pub ssh_on: bool,
+    /// Remote control for the developer on at the first start (`sharing.remote_control`) – only with
+    /// [`Prefs::ssh_on`], only from the remote installation's spec (`remote = on`).
+    pub remote_on: bool,
 }
 
 /// How the chosen disk is used.
@@ -443,6 +446,9 @@ impl Wizard {
             a.set("ssh_key", self.account[3].trim());
             if self.prefs.ssh_on {
                 a.set("ssh", "on");
+                if self.prefs.remote_on {
+                    a.set("remote", "on");
+                }
             }
         }
         a.set(

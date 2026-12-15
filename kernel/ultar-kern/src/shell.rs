@@ -91,6 +91,7 @@ pub fn leerlauf() {
         }
         crate::proc::hintergrund_schritt();
         crate::ferntest::tick();
+        entwickler_nachsehen();
     }
 }
 
@@ -98,7 +99,37 @@ pub fn leerlauf() {
 /// `/data/ultar/entwickler/an` (`…/aus` schaltet ab); Port aus `/data/ultar/entwickler/port` (Standard 2222). Öffnet nur diesen Port.
 /// The program runs as root with `Rights::DEVELOPER` only; it starts every session as a user of its own
 /// without any right (SECURITY-AUDIT S-03, `system/services/ultar-sshd/src/sitzung.rs`).
+/// Whether the kernel started the SSH listener in this boot (once per boot).
+static SSH_GESTARTET: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// When the switch was last looked at (ms since start).
+static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// From the kernel's loops: switched on while running (the first start writes `an` from the
+/// installer's answers only after the kernel looked at boot; `ultar-sshd an`; the switch in Settings),
+/// the listener starts now instead of after the next start (OFFEN-PLAN 7.6a; G1 15.12.2026: after every
+/// installation SSH stayed closed until a second start). The same switch, the same sealed folder and
+/// the same rights as at boot; a look every 2 s, three file lookups, nothing once started.
+pub fn entwickler_nachsehen() {
+    use core::sync::atomic::Ordering;
+    if SSH_GESTARTET.load(Ordering::Relaxed) {
+        return;
+    }
+    let t = arch::uptime_ms();
+    if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 {
+        return;
+    }
+    SSH_BLICK.store(t, Ordering::Relaxed);
+    if crate::fs::developer() {
+        // a process's table may be loaded here (process loop); the start builds a new one from the kernel's
+        arch::kernel_cr3();
+        entwickler_starten();
+    }
+}
+
 pub fn entwickler_starten() {
+    if SSH_GESTARTET.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let an = crate::fs::developer();
     let Some(prog) = ["/usr/bin/ultar-sshd", "/boot/efi/bin/ultar-sshd"].iter().find(|p| matches!(crate::fs::stat(p), Some((0, _)))) else { return };
     if !an {
@@ -129,7 +160,10 @@ pub fn entwickler_starten() {
         crate::perm::store(HEIM, crate::perm::Attr { mode: crate::perm::S_IFDIR | 0o700, uid: FENSTER.1, gid: FENSTER.1 });
     }
     match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
-        Ok(pid) => kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {LAUSCHER}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1),
+        Ok(pid) => {
+            SSH_GESTARTET.store(true, core::sync::atomic::Ordering::Relaxed);
+            kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {LAUSCHER}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1);
+        }
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }
 }
