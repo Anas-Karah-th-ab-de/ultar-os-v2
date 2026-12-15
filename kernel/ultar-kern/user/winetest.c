@@ -68,6 +68,13 @@ static void placement(void) {
     // the Ultar kernel keeps 0x10000000..0x7c000000 for itself (EEXIST); Linux maps it there – never elsewhere
     check(kern == MAP_FAILED ? errno == EEXIST : kern == (char *)0x20000000,
           "MAP_FIXED_NOREPLACE: a range the kernel keeps -> EEXIST, never another address");
+    // above 4 GiB the kernel's range answers ENOMEM (outside the address space, as Linux beyond its end):
+    // Wine gives such a gap up at once instead of stepping through it 64 KiB at a time (a 64-bit image's
+    // base 0x140000000 starts that search); Linux has free room there and maps it
+    char *hi = map_at((void *)0x140000000UL, PG, PROT_READ, MAP_FIXED_NOREPLACE);
+    check(hi == (char *)0x140000000UL || (hi == MAP_FAILED && errno == ENOMEM),
+          "MAP_FIXED_NOREPLACE above 4 GiB: that address or ENOMEM (never EEXIST from the kernel's range)");
+    if (hi != MAP_FAILED) munmap(hi, PG);
     if (kern != MAP_FAILED) munmap(kern, PG);
     got[0] = 42;
     char *fx = map_at(got, PG, PROT_READ | PROT_WRITE, MAP_FIXED);

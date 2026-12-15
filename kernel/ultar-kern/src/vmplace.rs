@@ -3,7 +3,11 @@
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
-//! upper area lies the kernel's identity map; nothing of a process may go there.
+//! upper area lies the kernel's identity map; nothing of a process may go there. `MAP_FIXED_NOREPLACE`
+//! there answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
+//! `EEXIST` below: Wine searches a gap in 64-KiB steps while it gets `EEXIST` and gives a gap up on any
+//! other error – from 4 GiB up to the upper area that search would take hundreds of millions of steps
+//! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
 use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
 use crate::proc::{self, Proc};
@@ -30,7 +34,10 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if addr & 0xfff != 0 {
             return Err(-EINVAL);
         }
-        return if usable(p, addr, len) { Ok(addr) } else { Err(-EEXIST) };
+        if usable(p, addr, len) {
+            return Ok(addr);
+        }
+        return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EEXIST });
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
@@ -55,6 +62,12 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     }
     p.g.vm.mmap_next = v + len + 4096;
     Ok(v)
+}
+
+/// Whether `[addr, addr + len)` reaches above 4 GiB and is no user range at all (the kernel's identity
+/// map below the upper user area, or beyond the user half).
+fn outside_above_4g(addr: u64, len: u64) -> bool {
+    addr.saturating_add(len) > 1 << 32 && !paging::user_range(addr, len)
 }
 
 /// `MAP_FIXED`: whatever the range held (pages, reservations, shared mappings) is removed.
