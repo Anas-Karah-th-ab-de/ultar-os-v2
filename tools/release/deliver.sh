@@ -16,7 +16,7 @@
 #   deliver.sh os <version> <channel> <notes.json> <out> <file>...   installation media (build-release.sh)
 #
 # Environment:
-#   ULTAR_SIGNER          the signer program (system/core/ultar-signer; secret-signer.sh or kms-signer.sh in the workflow)
+#   ULTAR_SIGNER          the signer program (system/core/ultar-signer; dienst-signer.sh, secret-signer.sh or kms-signer.sh in the workflow)
 #   ULTAR_TOOLS           the programs of `deliver.sh tools`
 #   ULTAR_KEYS            public files of the key ceremony (default tools/release/keys; tools/release/kms-ceremony.sh
 #                         writes them): boot-kernel.cert, boot-rescue.cert (start-image subkey certificates of the

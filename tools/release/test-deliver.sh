@@ -262,7 +262,7 @@ d = json.load(open(sys.argv[1])); d["tag"] = "store-29991231-000000"; json.dump(
 PY
 printf 'x' >>"$T/s2b/files-1.1.0.uap"
 refused "a file changed after the index" "changed after the index" "${GHD[@]}" publish "$T/s2b"
-refused "the test signer towards github.com" "only through tools/release/secret-signer.sh or kms-signer.sh" \
+refused "the test signer towards github.com" "is signed only through tools/release/" \
   env GITHUB_API_URL=https://api.github.com ULTAR_SIGNER="$R/test-signer.sh" "${GHD[@]}" publish "$T/s2b"
 gh_start "$T/gh-public" PUB --public
 refused "a public repository" "is not private" env GITHUB_API_URL="http://127.0.0.1:$PUB" "${GHD[@]}" current "$T/x2"
