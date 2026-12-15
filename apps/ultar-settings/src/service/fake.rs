@@ -463,10 +463,8 @@ pub struct SystemWorld {
     pub foreign: Option<super::foreign::ForeignWorld>,
     /// The cloud model (`None`: no such service).
     pub cloud: Option<ultar_bus::messages::llm_cloud::CloudState>,
-    /// What the helper did (`None`: no helper).
-    pub activity: Option<ultar_bus::messages::agent::Activity>,
-    /// Voice control (`None`: no such service).
-    pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The helper's activity, voice control and model packs.
+    pub helper: HelperWorld,
     /// The picker of files and folders (Files started for a setting).
     pub picker: super::picker::PickerWorld,
     /// Minute of the local day settingsd resolves the theme `auto` at (0: midnight, dark).
@@ -480,6 +478,17 @@ pub struct SystemWorld {
     pub security: SecurityWorld,
     /// What the account service was sent and reports beyond the users.
     pub accounts: AccountsWorld,
+}
+
+/// What the fake helper, voice service and model-pack service hold.
+#[derive(Debug, Clone, Default)]
+pub struct HelperWorld {
+    /// What the helper did (`None`: no helper).
+    pub activity: Option<ultar_bus::messages::agent::Activity>,
+    /// Voice control (`None`: no such service).
+    pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The model packs (`None`: no such service).
+    pub models: Option<ultar_bus::messages::model::ModelState>,
 }
 
 /// settingsd's change history, `security.state` and the updater's last progress.
@@ -518,7 +527,10 @@ pub fn ports(world: &Shared) -> Ports {
         mesh: Box::new(super::mesh::FakeMesh(world.clone())),
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
         cloud: Box::new(super::cloud::FakeCloud(world.clone())),
-        voice: Box::new(super::voice::FakeVoice(world.clone())),
+        assistant: super::AssistantPorts {
+            voice: Box::new(super::voice::FakeVoice(world.clone())),
+            models: Box::new(super::models::FakeModels(world.clone())),
+        },
         system: f(),
         files: f(),
         picker: Box::new(super::picker::FakePicker(world.clone())),

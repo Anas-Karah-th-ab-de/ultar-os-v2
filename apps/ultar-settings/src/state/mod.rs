@@ -194,12 +194,21 @@ pub struct StatusView {
     pub cloud: Option<ultar_bus::messages::llm_cloud::CloudState>,
     /// Voice control (Settings > Assistant; `None`: no such service).
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The model packs (Settings > Assistant; `None`: no such service).
+    pub models: Option<ultar_bus::messages::model::ModelState>,
+    /// What the helper thinks with and did lately (Settings › Assistant).
+    pub helper: HelperStatus,
+    /// Why the open status page's service could not be read.
+    pub error: Option<Text>,
+}
+
+/// What the helper thinks with and did lately.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HelperStatus {
     /// What the helper thinks with right now (`None`: no helper).
     pub brain: Option<ultar_bus::messages::agent::Brain>,
     /// What the helper did lately (`None`: no helper).
     pub activity: Option<ultar_bus::messages::agent::Activity>,
-    /// Why the open status page's service could not be read.
-    pub error: Option<Text>,
 }
 
 /// The whole app.

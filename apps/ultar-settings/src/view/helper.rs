@@ -120,7 +120,7 @@ pub(crate) fn allowed(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 
 /// Adds the section; nothing on a device without the helper.
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let Some(activity) = cx.state.status.activity.clone() else {
+    let Some(activity) = cx.state.status.helper.activity.clone() else {
         return Ok(());
     };
     let (card, head) = section(

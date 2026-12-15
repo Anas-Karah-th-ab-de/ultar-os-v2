@@ -1,0 +1,1 @@
+Examples: mute the sound or اكتم الصوت -> {"tool":"mute","args":{"on":"true"}} ; how much battery is left -> {"tool":"battery","args":{}} ; thank you -> {"say":"You are welcome."}

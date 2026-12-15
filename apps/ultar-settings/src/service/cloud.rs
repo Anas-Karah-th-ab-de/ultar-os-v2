@@ -200,13 +200,13 @@ impl CloudPort for FakeCloud {
     }
 
     fn activity(&mut self) -> Option<Activity> {
-        self.0.borrow().system.activity.clone()
+        self.0.borrow().system.helper.activity.clone()
     }
 
     fn clear_activity(&mut self) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
         world.log.push("agent.clear_activity".to_owned());
-        let activity = world.system.activity.as_mut();
+        let activity = world.system.helper.activity.as_mut();
         activity.ok_or(PortError::Unavailable)?.entries.clear();
         Ok(())
     }

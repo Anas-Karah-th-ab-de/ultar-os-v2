@@ -27,6 +27,7 @@ pub use more::has_top;
 pub(crate) mod panel;
 pub mod security;
 pub use panel::{control_of, is_place_format, place_text, Control};
+mod models;
 mod shell;
 mod sound;
 mod state_line;
@@ -166,6 +167,7 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             panel::generic(cx, content, id)?;
             if id == "assistant" {
                 helper::build(cx, content)?;
+                models::build(cx, content)?;
                 cloud::build(cx, content)?;
                 voice::build(cx, content)?;
             }

@@ -168,6 +168,25 @@ pub fn current_edition() -> Edition {
     current_profile().edition
 }
 
+/// Total memory of the device in megabytes (`MemTotal` of `/proc/meminfo`; 0 when unreadable) –
+/// for services that size their work by it (the model packs, `ultar-modeld`).
+pub fn memory_total_mb() -> u64 {
+    fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|m| {
+            m.lines()
+                .find_map(|line| line.strip_prefix("MemTotal:"))
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|kb| kb.parse::<u64>().ok())
+        })
+        .map_or(0, |kb| kb / 1024)
+}
+
+/// Whether the device has a render node of a graphics unit (`/dev/dri/renderD128`).
+pub fn render_node_present() -> bool {
+    std::path::Path::new("/dev/dri/renderD128").exists()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

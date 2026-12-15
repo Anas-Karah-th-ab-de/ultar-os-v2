@@ -300,7 +300,7 @@ fn the_key_of_the_cloud_model_goes_in_hidden_and_is_never_shown() {
     // the order of the four ways, with the mark on the one in use: no key, so the fixed commands
     assert_eq!(text.matches("app.settings.cloud.order.now").count(), 1);
     assert_eq!(
-        app.state.status.brain,
+        app.state.status.helper.brain,
         Some(ultar_bus::messages::agent::Brain::Minimal)
     );
     assert!(
@@ -330,7 +330,7 @@ fn the_key_of_the_cloud_model_goes_in_hidden_and_is_never_shown() {
         "{text}"
     );
     let cloud = Some(ultar_bus::messages::agent::Brain::Cloud);
-    assert_eq!(app.state.status.brain, cloud);
+    assert_eq!(app.state.status.helper.brain, cloud);
 
     press(&mut app, Act::CloudClear);
     press(&mut app, Act::DialogOk);

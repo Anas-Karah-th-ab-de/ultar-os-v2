@@ -17,7 +17,7 @@ pub const KINDS: [EnrollKind; 3] = [EnrollKind::Wake, EnrollKind::Secret, Enroll
 
 /// Reads the state (`None`: no voice service on this device).
 pub fn load(state: &mut State, ports: &mut Ports) {
-    state.status.voice = ports.voice.state().ok();
+    state.status.voice = ports.assistant.voice.state().ok();
 }
 
 /// `true` for the actions of this section.
@@ -56,24 +56,24 @@ pub fn installed(state: &State) -> Vec<String> {
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     let result = match (act, kind) {
-        (Act::VoiceToggle, ActionKind::Toggled(on)) => c.ports.voice.set_enabled(on),
+        (Act::VoiceToggle, ActionKind::Toggled(on)) => c.ports.assistant.voice.set_enabled(on),
         (Act::VoiceLanguage, ActionKind::Selected(i)) => match LANGUAGES.get(i) {
-            Some(tag) => c.ports.voice.set_language(tag),
+            Some(tag) => c.ports.assistant.voice.set_language(tag),
             None => return Outcome::default(),
         },
         (Act::VoiceModel, ActionKind::Selected(i)) => match installed(c.state).get(i) {
-            Some(name) => c.ports.voice.set_model(name),
+            Some(name) => c.ports.assistant.voice.set_model(name),
             None => return Outcome::default(),
         },
         (Act::VoiceTrain(i), ActionKind::Activated) => match KINDS.get(i) {
-            Some(kind) => c.ports.voice.enroll(*kind),
+            Some(kind) => c.ports.assistant.voice.enroll(*kind),
             None => return Outcome::default(),
         },
         (Act::VoiceForget(i), ActionKind::Activated) => match KINDS.get(i) {
-            Some(kind) => c.ports.voice.forget(*kind),
+            Some(kind) => c.ports.assistant.voice.forget(*kind),
             None => return Outcome::default(),
         },
-        (Act::VoiceTest, ActionKind::Activated) => c.ports.voice.test(),
+        (Act::VoiceTest, ActionKind::Activated) => c.ports.assistant.voice.test(),
         _ => return Outcome::default(),
     };
     done(c, result)

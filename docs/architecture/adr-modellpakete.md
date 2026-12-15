@@ -2,7 +2,7 @@
 
 Stand: 13.12.2026 · geprüft gegen `main` ca194da0 · Beleg: Linux (Baustein `ultar-modelpack`, 13.12.2026); Dienst, Oberfläche und Lieferung unbelegt (noch nicht gebaut)
 
-Status: **angenommen (Entwurf des Inhabers vom 13.12.2026, Entscheidungen nach Sicherheit und Tempo selbst getroffen); Schritt 1 gebaut, Schritte 2–7 offen – `docs/OFFEN-PLAN.md` 5.14** · gehört zu
+Status: **angenommen (Entwurf des Inhabers vom 13.12.2026, Entscheidungen nach Sicherheit und Tempo selbst getroffen); Schritt 1 gebaut, Dienst `ultar-modeld` und Tafel in Einstellungen › Assistent seit 15.12.2026 gebaut ([../integration/ultar-modeld.md](../integration/ultar-modeld.md)), Rest offen – `docs/OFFEN-PLAN.md` 5.14** · gehört zu
 [../HELFER-AYO-PLAN.md](../HELFER-AYO-PLAN.md), [../integration/ultar-llm-bus.md](../integration/ultar-llm-bus.md),
 [../integration/ultar-voiced.md](../integration/ultar-voiced.md), [../integration/delivery.md](../integration/delivery.md)
 

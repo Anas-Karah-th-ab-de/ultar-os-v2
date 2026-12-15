@@ -109,7 +109,7 @@ impl VoicePort for BusVoice {
     }
 }
 
-/// The voice service of the test world (`World::system.voice`). Training counts takes like
+/// The voice service of the test world (`World::system.helper.voice`). Training counts takes like
 /// the real service; the test hears the word once a word is trained.
 #[derive(Debug, Clone)]
 pub struct FakeVoice(pub Shared);
@@ -118,7 +118,12 @@ impl FakeVoice {
     fn with<T>(&self, line: String, f: impl FnOnce(&mut VoiceState) -> T) -> PortResult<T> {
         let mut world = self.0.borrow_mut();
         world.log.push(line);
-        let state = world.system.voice.as_mut().ok_or(PortError::Unavailable)?;
+        let state = world
+            .system
+            .helper
+            .voice
+            .as_mut()
+            .ok_or(PortError::Unavailable)?;
         Ok(f(state))
     }
 
@@ -132,6 +137,7 @@ impl VoicePort for FakeVoice {
         self.0
             .borrow()
             .system
+            .helper
             .voice
             .clone()
             .ok_or(PortError::Unavailable)

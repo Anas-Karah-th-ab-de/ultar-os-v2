@@ -190,7 +190,7 @@ if cmp -s "$SMK" "$RMK"; then fail "the staging uverity-mk is the release one"; 
 if [ "$CHAIN" = delivery ]; then
   # deliver.sh's programs: the staging uverity-mk/uverity-sign, the rest as built
   DT=$T/deliver-tools; mkdir -p "$DT"
-  cp "$SMK" "$SSIGN" "$DT/"; cp "$UUS" "$ULTAR_TOOLS/ultar-signd" "$ULTAR_TOOLS/ultar-sb-sign" "$ULTAR_TOOLS/catalog-check" "$DT/"
+  cp "$SMK" "$SSIGN" "$DT/"; cp "$UUS" "$ULTAR_TOOLS/ultar-signd" "$ULTAR_TOOLS/ultar-sb-sign" "$ULTAR_TOOLS/catalog-check" "$ULTAR_TOOLS/ultar-modelpack" "$DT/"
 fi
 ok "uverity-mk, uverity-sign (trust only this run's root and update key)"
 

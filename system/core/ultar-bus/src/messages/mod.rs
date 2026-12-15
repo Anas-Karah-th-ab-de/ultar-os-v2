@@ -166,6 +166,7 @@ pub mod mesh_model;
 pub mod mesh_received;
 pub mod mesh_remote;
 pub mod mesh_view;
+pub mod model;
 pub mod modem;
 pub mod net;
 pub mod notify;

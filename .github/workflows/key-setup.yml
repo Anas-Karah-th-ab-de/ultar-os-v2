@@ -41,7 +41,7 @@ jobs:
       - name: Tools
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::key setup runs from main only"; exit 1; }
-          sudo apt-get update -qq
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -qq
           sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
             openssl openssh-client python3
       - name: Programs from this commit

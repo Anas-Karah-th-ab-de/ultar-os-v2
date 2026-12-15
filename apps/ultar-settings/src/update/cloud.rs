@@ -16,8 +16,8 @@ pub const PANEL: &str = "assistant";
 /// Reads the state (`None`: no cloud-model service on this device).
 pub fn load(state: &mut State, ports: &mut Ports) {
     state.status.cloud = ports.cloud.state().ok();
-    state.status.brain = ports.cloud.brain();
-    state.status.activity = ports.cloud.activity();
+    state.status.helper.brain = ports.cloud.brain();
+    state.status.helper.activity = ports.cloud.activity();
 }
 
 /// `true` for the actions of this section.

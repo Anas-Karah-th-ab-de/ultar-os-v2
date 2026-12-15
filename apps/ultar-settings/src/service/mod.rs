@@ -9,6 +9,7 @@ pub mod fake;
 pub mod foreign;
 pub mod ident;
 pub mod mesh;
+pub mod models;
 pub mod picker;
 pub mod system;
 pub mod update_contract;
@@ -251,8 +252,8 @@ pub struct Ports {
     pub foreign: Box<dyn foreign::ForeignPort>,
     /// The cloud model (the helper's last way to think).
     pub cloud: Box<dyn cloud::CloudPort>,
-    /// Voice control ("Hey KM").
-    pub voice: Box<dyn voice::VoicePort>,
+    /// Voice control and the helper's model packs (Settings › Assistant).
+    pub assistant: AssistantPorts,
     /// Users, apps and drives (Users, Apps and Storage pages).
     pub system: Box<dyn system::SystemPort>,
     /// Documents.
@@ -264,6 +265,14 @@ pub struct Ports {
     /// The installed release's os-release file (About: version and build), `None` when the
     /// system has none.
     pub os_release: Option<std::path::PathBuf>,
+}
+
+/// The ports of Settings › Assistant beyond the cloud model.
+pub struct AssistantPorts {
+    /// Voice control ("Hey KM").
+    pub voice: Box<dyn voice::VoicePort>,
+    /// The model packs of the helper.
+    pub models: Box<dyn models::ModelsPort>,
 }
 
 impl std::fmt::Debug for Ports {
