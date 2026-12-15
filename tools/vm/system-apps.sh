@@ -16,7 +16,7 @@ system_apps() {
 }
 
 system_app_manifest() {
-  local id=$1 prog=$2 args=$3 version=$4 dir=${5:-/usr/bin} perms="" open=""
+  local id=$1 prog=$2 args=$3 version=$4 dir=${5:-/usr/bin} perms="" open="" limits="memory_mb = 384"
   # what the app declares: the [permissions] table of its own manifest (apps/<crate>/ultar-app.toml,
   # one source with the release packages) - bus access (the launcher binds the apps' bus socket only
   # then and names the app to the broker as app.<id>), file areas, network, ui rights. An app without
@@ -30,6 +30,15 @@ system_app_manifest() {
   # page over as `--area <page>`.
   if [ -f "apps/$prog/ultar-app.toml" ] && grep -q '^\[open\]' "apps/$prog/ultar-app.toml"; then
     open=$'[open]\n'$(awk '/^\[open\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml")$'\n'
+  fi
+  # its limits: the [limits] table of its own manifest (the browser: WebKit's page and network
+  # processes each hold their own copy of the engine library, 384 MB made their start fail with
+  # "failed to map segment", G1 15.12.2026); without one 384 MB
+  if [ -f "apps/$prog/ultar-app.toml" ] && grep -q '^\[limits\]' "apps/$prog/ultar-app.toml"; then
+    # (memory never below the 384 MB every system app had before)
+    limits=$(awk '/^\[limits\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml" | sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' |
+      awk -F= '$1 ~ /^[[:space:]]*memory_mb[[:space:]]*$/ { v = $2 + 0; if (v < 384) v = 384; print "memory_mb = " v; m = 1; next } { print }
+               END { if (!m) print "memory_mb = 384" }')
   fi
   [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\n'
   cat <<MANIFEST
@@ -46,6 +55,6 @@ $open
 $perms
 
 [limits]
-memory_mb = 384
+$limits
 MANIFEST
 }
