@@ -13,6 +13,16 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0m Zweig `fix/sa8-launcher` (SA-8), 14.12.2026 – V-06 `file_admin` des Launchers
+
+Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0l auf.
+
+| Was | Ergebnis |
+|---|---|
+| Launcher mit `id_window_files` | `launcher-e2e.sh`: **LAUNCHER: ALLES OK** (Pakete installieren, Apps in Zellen starten, Angriffe der bösen App); der erste Lauf ohne die Regel „eigene Einhängung“ endete mit `Setup(113)` |
+| Kern | `rechtetest` „Dateifenster“ mit eigenem tmpfs; RECHTETEST(-INIT), kerntest, ZELLTEST, SCHUTZTEST, FDTEST, FILTERTEST, ASLRTEST, ZELL-BIND, SSH (24), FOREIGN-APP-KERN (Installation und Start über den Launcher): ALLES OK |
+| Host | `ultar-init` (Schlüssel `id_window_files`, 34 Schlüssel) und `ultar-busd` grün |
+
 ### 1.0l Zweig `fix/sa7-rest` (SA-7), 14.12.2026 – Reste N-04, N-02, V-09
 
 Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0j auf.
@@ -22,6 +32,7 @@ Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0j auf.
 | N-04 KASLR ohne RDRAND | `-cpu max,-rdrand,-rdseed`, 3 Starts: Kern verlegt sich („kaslr an (…; SCHWACHE Zufallsquelle: Zeitstempel, kein RDRAND/RDSEED)“), kerntest ALLES OK; mit RDRAND unverändert „kaslr an (…)“ und ASLRTEST ALLES OK. Nicht gemessen: ob die Lage mit der Ersatzquelle von Start zu Start wechselt |
 | N-02 Opt-in-Dateien | Lader misst sie nach PCR 9; Host-Tests des Laders 62/62; SEAL-E2E: ALLES OK (19 Prüfungen, swtpm); STARTBILD: ALLES OK (21); RECHTETEST(-INIT), kerntest, ZELLTEST, SCHUTZTEST, ASLRTEST mit diesem Kern: ALLES OK |
 | V-09 `ci.sh` | läuft nach rotem Tor weiter, endet rot (`bash -n` ok); als Ganzes nur in der CI des Pull Requests |
+| Nachbesserung 15.12. (Review PR #140) | Opt-in-Messung mit Name, Länge, Inhalt, vor dem Rettungsstart, Messfehler hält an; Schalter-Datei über 128 Byte zählt; RDSEED nur mit CPUID-Blatt 7; `ci.sh` alle Tore über `gate_failed`. Host-Tests des Laders 64/64; SEAL-E2E: ALLES OK (20 Prüfungen, neu: Schalter in 418-Byte-Datei); STARTBILD: ALLES OK (21); `-cpu max,-rdrand,-rdseed` und `-cpu qemu64,level=4`: Kern startet, „SCHWACHE Zufallsquelle“; kerntest und ASLRTEST: ALLES OK. Nicht gelaufen: übrige Kern-Tore lokal (CI), Messfehler-Pfad mit TPM, `ci.sh` mit rotem Tor |
 
 ### 1.0k Zweig `fix/installer-usb`, 14.12.2026 – Installationsmedium einfacher (G1)
 
