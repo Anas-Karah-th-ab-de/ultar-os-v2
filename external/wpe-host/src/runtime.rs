@@ -83,7 +83,10 @@ pub fn gpu_mode(
     match choice.map(|c| c.to_string_lossy().into_owned()).as_deref() {
         Some("1") => true,
         Some("0") => false,
-        _ => is_file(&root.join("lib/libultar_hal_mali.so")) && opens(Path::new("/dev/mali")),
+        _ => {
+            is_file(&root.join("lib/libultar_hal_mali.so"))
+                && opens(Path::new(ultar_hal_gfx::MALI_DEVICE))
+        }
     }
 }
 

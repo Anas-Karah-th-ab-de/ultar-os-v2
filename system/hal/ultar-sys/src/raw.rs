@@ -11,48 +11,8 @@
 use crate::Errno;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
-#[cfg(target_arch = "x86_64")]
-mod nr {
-    pub const CLOSE: usize = 3;
-    pub const RT_SIGPROCMASK: usize = 14;
-    pub const GETSOCKOPT: usize = 55;
-    pub const FCNTL: usize = 72;
-    pub const PRCTL: usize = 157;
-    pub const UNSHARE: usize = 272;
-    pub const SIGNALFD4: usize = 289;
-    pub const IOCTL: usize = 16;
-    pub const SYSLOG: usize = 103;
-}
-
-#[cfg(target_arch = "aarch64")]
-mod nr {
-    pub const FCNTL: usize = 25;
-    pub const CLOSE: usize = 57;
-    pub const SIGNALFD4: usize = 74;
-    pub const RT_SIGPROCMASK: usize = 135;
-    pub const UNSHARE: usize = 97;
-    pub const PRCTL: usize = 167;
-    pub const GETSOCKOPT: usize = 209;
-    pub const IOCTL: usize = 29;
-    pub const SYSLOG: usize = 116;
-}
-
-/// 32-bit ARM (EABI): Linux of the RK3128 TV box (docs/integration/tv-box-rk3128.md).
-#[cfg(target_arch = "arm")]
-mod nr {
-    pub const CLOSE: usize = 6;
-    pub const IOCTL: usize = 54;
-    pub const FCNTL: usize = 55;
-    pub const SYSLOG: usize = 103;
-    pub const PRCTL: usize = 172;
-    pub const RT_SIGPROCMASK: usize = 175;
-    pub const GETSOCKOPT: usize = 295;
-    pub const UNSHARE: usize = 337;
-    pub const SIGNALFD4: usize = 355;
-}
-
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")))]
-compile_error!("ultar-sys supports x86_64, aarch64 and arm only");
+#[path = "raw_nr.rs"]
+mod nr;
 
 /// Issues one system call with up to five arguments.
 ///
@@ -617,27 +577,5 @@ pub fn key_bits(device: BorrowedFd<'_>, bits: &mut [u8; KEY_BITS_BYTES]) -> Resu
 }
 
 #[cfg(test)]
-mod ucred_tests {
-    use super::*;
-
-    #[test]
-    fn a_peer_outside_our_pid_namespace_is_accepted_with_its_user_id() {
-        let c = parse_ucred([0, 1000, 100], 12).unwrap();
-        assert_eq!((c.pid, c.uid, c.gid), (0, 1000, 100));
-        assert_eq!(
-            parse_ucred([0, 0, 0], 12).unwrap().uid,
-            0,
-            "a root peer is root"
-        );
-    }
-
-    #[test]
-    fn a_short_answer_or_an_unconnected_socket_is_refused() {
-        assert!(
-            parse_ucred([0, 0, 0], 4).is_err(),
-            "old kernel: four zero bytes"
-        );
-        assert!(parse_ucred([7, 1000, 100], 8).is_err());
-        assert!(parse_ucred([0, u32::MAX, u32::MAX], 12).is_err());
-    }
-}
+#[path = "raw_tests.rs"]
+mod ucred_tests;

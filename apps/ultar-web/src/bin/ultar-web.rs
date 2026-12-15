@@ -181,6 +181,13 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         return start_direct(a, lang, Paths { profile, downloads });
     }
     let _ = writeln!(std::io::stderr(), "ultar-web: route tor");
+    start_tor(a, lang, Paths { profile, downloads })
+}
+
+/// The way through Tor (the browser's setting `tor`): WPE WebKit through Tor's SOCKS port, else
+/// Servo, else the reader engine over Tor; without Tor no page goes out at all.
+fn start_tor(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
+    let Paths { profile, downloads } = paths;
     // Pages go only through Tor (the persona of privacy::persona, the site never sees this
     // device's address); if Tor cannot start, no page goes out at all. The Tor client lives in
     // this process for the whole session, the engine reaches it only through its secret port.

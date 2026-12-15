@@ -49,4 +49,8 @@ pub mod uevent;
 pub mod xe;
 pub mod xeblit;
 
+/// The device of the Mali graphics processor (RK3128 TV box): the browser engine uses the
+/// processor only where it opens (`external/wpe-host` `runtime::gpu_mode`).
+pub const MALI_DEVICE: &str = "/dev/mali";
+
 pub use error::GfxError;
