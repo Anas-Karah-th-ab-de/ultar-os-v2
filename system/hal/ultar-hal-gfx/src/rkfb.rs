@@ -136,7 +136,11 @@ mod tests {
         std::fs::write(dir.join("fb0").join("disp_info"), "").unwrap();
         assert!(is_rk_fb_in(&dir, "fb0"));
         assert!(!is_rk_fb_in(&dir, "fb1"));
-        std::os::unix::fs::symlink("../../devices/platform/rockchip-fb", dir.join("fb1").join("device")).unwrap();
+        std::os::unix::fs::symlink(
+            "../../devices/platform/rockchip-fb",
+            dir.join("fb1").join("device"),
+        )
+        .unwrap();
         assert!(is_rk_fb_in(&dir, "fb1"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
