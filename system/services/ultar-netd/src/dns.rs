@@ -45,6 +45,12 @@ pub fn write(path: &Path, servers: &[IpAddr]) -> std::io::Result<()> {
         .truncate(true)
         .mode(0o644)
         .open(&tmp)?;
+    // readable for every program whatever the service's umask (077): the resolver of each
+    // program reads it (G1 14.12.2026: 0600, no name resolution outside netd)
+    {
+        use std::os::unix::fs::PermissionsExt;
+        f.set_permissions(std::fs::Permissions::from_mode(0o644))?;
+    }
     f.write_all(render(servers).as_bytes())?;
     f.sync_all()?;
     std::fs::rename(&tmp, path)?;
@@ -160,6 +166,10 @@ mod tests {
         let path = dir.join("resolv.conf");
         write(&path, &list).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        // readable by every program, whatever the umask of the service
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
         assert!(write(Path::new("/"), &list).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

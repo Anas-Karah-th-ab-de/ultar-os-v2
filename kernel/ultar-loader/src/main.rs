@@ -209,7 +209,12 @@ fn measure_opt_ins(esp: Handle) {
         if let Ok((mut pages, n)) = uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
             let mut buf = [0u8; 48];
             let event = ultar_loader::schalter::opt_in_event(path, &mut buf);
-            let _ = firmware::measure(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)], event);
+            let mut measured = [0u8; 49 + ultar_loader::schalter::MAX];
+            let name_len = event.len();
+            let n = n.min(ultar_loader::schalter::MAX);
+            measured[..name_len].copy_from_slice(event.as_bytes());
+            measured[name_len + 1..name_len + 1 + n].copy_from_slice(&pages.bytes()[..n]);
+            let _ = firmware::measure(&measured[..name_len + 1 + n], event);
         }
     }
 }

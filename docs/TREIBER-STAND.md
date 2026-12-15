@@ -50,7 +50,7 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 | `gen-intel-eth` (e1000/e1000e) | DHCP, DNS, TCP, statisch, Kabel raus/rein | CI (NETZ e1000, e1000e) – echter I219 (ThinkPad) nie |
 | `vmxnet3` | wie oben | CI (NETZ vmxnet3, von QEMU nachgebildet) – in echtem VMware nicht von mir belegt |
 | Zwei Netzkarten zugleich | Metrik, Routenwechsel, Kabel raus/rein | CI (NETZ-ZWEI) |
-| NVMe | lesen, schreiben, Flush | CI (q35-nvme, ext4-Prüfungen) · Gerät: Schreiben über das Dateisystem 02.12. (B6), MSI-X 05.12. |
+| NVMe | lesen, schreiben, Flush; große Lesevorgänge als bis zu 8 Befehle zu 128 KiB gleichzeitig (15.12., 256 → ~1000 MB/s am Beelink, SHA-256 der gelesenen Dateien gleich) | CI (q35-nvme, ext4-Prüfungen) · Gerät: Schreiben über das Dateisystem 02.12. (B6), MSI-X 05.12., Lesen mit mehreren Befehlen 15.12. (Fernprüfkern) |
 | AHCI (SATA) | lesen, schreiben, Flush | CI (q35-ahci) – echte SATA-Platte nie |
 | xHCI (USB) | Tastatur, Maus/Tablet, Hubs bis 5 Ebenen, Sticks/Platten, Ein-/Ausstecken | CI (VMWARE-INPUT usb, GERAETETEST-USB) · Gerät: Tastatur/Maus/Dock am Beelink (Doku 30.11.) |
 | USB-Kamera (UVC) | 320×240 und 1280×720 MJPEG, wiederholtes Öffnen | Gerät: Logitech C920, 14,5 Bilder/s (diese Sitzung, 02.12.) |

@@ -404,8 +404,10 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 }
 
 /// Vom Installationsmedium (Datei \ultar-installer) gestartet und eine installierte Platte vorhanden
-/// (\ultar\installiert oder \ultar\vmlinuz)? Dann nach 3 Sekunden deren Startprogramm starten –
-/// Taste „i“ bleibt in der Installation.
+/// (\ultar\installiert oder \ultar\vmlinuz)? Seit 14.12.2026 bleibt der Start in der Installation –
+/// wer vom Medium startet, will installieren (am Beelink startete vorher nach 3 s still das alte System,
+/// die Installation nur mit rechtzeitig gedrücktem „i“). Taste „S“ in den 3 s startet die installierte
+/// Platte.
 /// vom Installationsmedium gestartet (Datei \ultar-installer auf der eigenen Startpartition)
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -442,18 +444,23 @@ pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
     if ziel.is_null() {
         return;
     }
-    print(st, concat!("\n", ultar_brand::product!(), " ist bereits installiert – Start in 3 s.   Taste I: Installation\n", ultar_brand::product!(), " installed - starting in 3 s.   Key I: installer\n", ultar_brand::product!(), " مثبت – يبدأ خلال 3 ثوانٍ. اضغط I للتثبيت\n"));
+    print(st, concat!("\nInstallation von ", ultar_brand::product!(), " startet in 3 s.   Taste S: installiertes System starten\n", ultar_brand::product!(), " installer starts in 3 s.   Key S: start the installed system\n", "يبدأ تثبيت ", ultar_brand::product!(), " خلال 3 ثوانٍ. اضغط S لتشغيل النظام المثبت\n"));
     let stall: extern "efiapi" fn(usize) -> Status = core::mem::transmute(bs(st, BS_STALL));
     let cin = (*st).con_in as *mut SimpleTextIn;
+    let mut installiert_starten = false;
     for _ in 0..30 {
         if !cin.is_null() {
             let mut k = [0u16; 2];
-            if ((*cin).read_key)(cin, &mut k) == 0 && (k[1] == b'i' as u16 || k[1] == b'I' as u16) {
-                print(st, "-> Installation\n");
-                return;
+            if ((*cin).read_key)(cin, &mut k) == 0 && (k[1] == b's' as u16 || k[1] == b'S' as u16) {
+                installiert_starten = true;
+                break;
             }
         }
         stall(100_000);
+    }
+    if !installiert_starten {
+        print(st, "-> Installation\n");
+        return;
     }
     // Gerätepfad des Ziels + Dateipfad-Knoten + Ende
     let dp = protokoll(st, ziel, &DEVICE_PATH_GUID) as *const u8;

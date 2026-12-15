@@ -267,7 +267,13 @@ pub fn mount() {
         m.push((String::from("/"), Mnt::Ext4(x, rw)));
         root_taken = true;
     }
-    if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data") {
+    if vom_installer {
+        // installation medium: /data in memory (nur_ram), the medium's data partition stays untouched
+        if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data" && auf_installer(&e.2)) {
+            let (_, _, w) = exts.remove(i);
+            crate::kprintln!("[fs] installation medium: /data in memory, {w} unchanged");
+        }
+    } else if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data") {
         let (_, x, w) = exts.remove(i);
         crate::kprintln!("[fs] ext4 auf {w} als /data");
         m.push((String::from("/data"), Mnt::Ext4(x, true)));
@@ -827,12 +833,23 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
     }
 }
 
+/// Trees that live only in the RAM layer: `/dev`, `/proc`, `/tmp`, `/run`, `/sys` – and `/data` when the machine
+/// started from an installation medium. The medium stays unchanged (it is the signed image; the installer only
+/// reads it): its own data partition is not mounted, and what the installer session writes to `/data` (logs,
+/// device profile) lives in memory. On the Beelink G1 (14.12.2026) every write to the USB stick's data partition
+/// failed slowly (EIO/ENOSPC), and the session stood still for minutes before the installer appeared.
+fn nur_ram(path: &str) -> bool {
+    let unter = |d: &str| path == d || path.starts_with(&alloc::format!("{d}/"));
+    ["/dev", "/proc", "/tmp", "/run", "/sys"].iter().any(|d| unter(d))
+        || (crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed) && unter("/data"))
+}
+
 /// ext4-Einhängepunkt für einen Pfad, wenn dort geschrieben werden kann: (Mount-Index, relativer Pfad)
 pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
     if tmpfs::is_private(path) {
         return None;
     }
-    if ["/dev", "/proc", "/tmp", "/run", "/sys"].iter().any(|d| path == *d || path.starts_with(&alloc::format!("{d}/"))) {
+    if nur_ram(path) {
         return None;
     }
     let m = MOUNTS.lock();
@@ -845,7 +862,7 @@ pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
 
 /// The ext4 mount (also a read-only one) that holds `path`, and the path inside it.
 pub(crate) fn ext4_at(path: &str) -> Option<(usize, String)> {
-    if tmpfs::is_private(path) || ["/dev", "/proc", "/tmp", "/run", "/sys"].iter().any(|d| path == *d || path.starts_with(&alloc::format!("{d}/"))) {
+    if tmpfs::is_private(path) || nur_ram(path) {
         return None;
     }
     let m = MOUNTS.lock();

@@ -243,8 +243,10 @@ mmd -i "$M/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar
 mcopy -i "$M/esp.fat" "$T/kernel.efi" ::/EFI/BOOT/BOOTX64.EFI; mcopy -i "$M/esp.fat" "$M/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 cp "$T/system-unsigned.ext4" "$M/system.ext4"
 mkfs.ext4 -q -F -b 4096 -L ultar-data "$M/data.ext4" 8M
-python3 tools/kern-test/gptimg.py "$M/medium.img" "ULTAR-INSTALL:esp:$M/install.fat" "ULTAR-EFI:esp:$M/esp.fat" \
+python3 tools/kern-test/gptimg.py "$M/medium.img" "ULTAR-INSTALL:esp:$M/install.fat" "ULTAR-EFI:linux:$M/esp.fat" \
   "ultar-kernel:raw:$M/kernel-slot.efi" "ultar-compat:linux:$M/system.ext4" "ultar-data:linux:$M/data.ext4" >/dev/null
+# the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
+python3 tools/release/esp-park.py "$M/medium.img" hide >/dev/null
 IMGN=ultar-os-$VER-installer-x86_64.img
 xz -T0 -1 -c "$M/medium.img" >"$T/files/$IMGN.xz"
 IVM=$T/vm/UltarOS-v2-installer; mkdir -p "$IVM"
@@ -438,7 +440,9 @@ medium_ok() {
     || fail "$2: system partition"
   "$SMK" kern-check --image "$img" --part ultar-kernel --role kernel | grep -q "^kernel ok: .* version $RBI," || fail "$2: kernel partition"
   local off; off=$("$SMK" part --image "$img" --part ULTAR-EFI | cut -d' ' -f1)
-  rm -f "$T/check/rescue.efi"; mcopy -i "$img@@$off" ::/EFI/ULTAR/RESCUE.EFI "$T/check/rescue.efi"
+  python3 tools/release/esp-park.py "$img" state | grep -q parked || fail "$2: ULTAR-EFI not parked"
+  rm -f "$T/check/rescue.efi"; cp "$img" "$T/check/open.img"; python3 tools/release/esp-park.py "$T/check/open.img" show >/dev/null
+  mcopy -i "$T/check/open.img@@$off" ::/EFI/ULTAR/RESCUE.EFI "$T/check/rescue.efi"; rm -f "$T/check/open.img"
   "$SMK" kern-check --image "$T/check/rescue.efi" --role rescue | grep -q "^rescue ok: .* version $RBI," || fail "$2: RESCUE.EFI"
   auth_ok "$T/check/rescue.efi" "$2: RESCUE.EFI"
   local part; part=$("$SMK" part --image "$img" --part ultar-kernel) || fail "$2: no ultar-kernel"

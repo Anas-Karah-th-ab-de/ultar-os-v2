@@ -161,7 +161,7 @@ else
   if grep -q "^STARTBILD: ALLES OK" "$SBLOG"; then
     echo "ok    $(grep '^STARTBILD:' "$SBLOG") $(grep -o 'StartImage incl.*' "$SBLOG" || true)"
   else
-    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20; tail -15 "$SBLOG"; gate_failed
+    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20 || true; tail -15 "$SBLOG"; gate_failed
   fi
 fi
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader
@@ -578,6 +578,18 @@ else
     echo "ok    INSTALLER: ALLES OK ($(grep -o 'installed through[^)]*' "$ILOG"))"
   else
     echo "FAIL  INSTALLER"; tail -30 "$ILOG"; gate_failed
+  fi
+fi
+# Remote installation: the same medium with a spec ultar-fern.conf, no key pressed – the installer installs onto the
+# disk with the old ultar-data, leaves the foreign disk alone and restarts (installer-e2e.sh FERN=1). INSTALLER_FERN=0 skips it.
+if [ "${INSTALLER_E2E:-1}" = 0 ] || [ "${INSTALLER_FERN:-1}" = 0 ]; then
+  echo "skip  INSTALLER-FERN"
+else
+  FLOG=$(mktemp)
+  if FERN=1 SMP="${SMP:-2}" bash tools/kern-test/installer-e2e.sh > "$FLOG" 2>&1 && grep -q "^INSTALLER: ALLES OK" "$FLOG"; then
+    echo "ok    INSTALLER-FERN: ALLES OK ($(grep -o 'installed remotely[^)]*' "$FLOG"))"
+  else
+    echo "FAIL  INSTALLER-FERN"; tail -30 "$FLOG"; exit 1
   fi
 fi
 # Bluetooth: USB controller node, ultar-btd on it as its own user, virtual input devices.

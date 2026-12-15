@@ -197,7 +197,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     // SAFETY: firmware phase (ConOut valid); `st` is what the firmware passed.
     unsafe { efi::print(st, concat!(ultar_brand::product!(), " ...\n")) };
-    // Installationsmedium mit bereits installierter Platte: installiertes System starten (Taste I = Installation)
+    // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     unsafe { efi::kettenstart(image, st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own

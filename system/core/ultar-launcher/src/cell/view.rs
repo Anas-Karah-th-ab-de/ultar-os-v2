@@ -195,8 +195,21 @@ fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
         }
         write_readable(&at, text.as_bytes()).map_err(|_| CellFailure::Mounts)?;
     }
+    // the device's name servers as the network service wrote them at the cell's start: an app
+    // granted the network resolves names itself (Rust std, libc), and a cell sees neither /run
+    // nor the host's /etc (G1 14.12.2026: no name resolution in apps)
+    let at = etc.join("resolv.conf");
+    if std::fs::symlink_metadata(&at).is_err() {
+        if let Some(text) = HOST_RESOLV.iter().find_map(|p| std::fs::read(p).ok()) {
+            let text = &text[..text.len().min(4096)];
+            write_readable(&at, text).map_err(|_| CellFailure::Mounts)?;
+        }
+    }
     Ok(())
 }
+
+/// Where the host keeps its name servers (ultar-netd, then the kernel's own DHCP).
+const HOST_RESOLV: [&str; 2] = ["/run/ultar/net/resolv.conf", "/etc/resolv.conf"];
 
 /// A new file with mode 0644 whatever the umask: the launcher runs with 077 (service hardening);
 /// a database only its writer can read is the same as none for the app.

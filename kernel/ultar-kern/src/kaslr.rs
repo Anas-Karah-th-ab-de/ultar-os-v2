@@ -67,7 +67,9 @@ fn zufall() -> Option<u64> {
             }
         }
     }
-    if core::arch::x86_64::__cpuid_count(7, 0).ebx & (1 << 18) != 0 {
+    if core::arch::x86_64::__cpuid(0).eax >= 7
+        && core::arch::x86_64::__cpuid_count(7, 0).ebx & (1 << 18) != 0
+    {
         for _ in 0..64 {
             let mut v = 0u64;
             // SAFETY: the processor reports RDSEED in CPUID.(7,0).EBX[18].

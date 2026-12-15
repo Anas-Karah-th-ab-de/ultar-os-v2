@@ -20,7 +20,19 @@
 //! full_name = …            default empty
 //! device    = ultar-pc     device name, default as in the wizard
 //! ssh_key   = ssh-ed25519 …    public key for the developer access, default none
+//! ssh       = on           switch the developer access on at the first start (with ssh_key)
+//! require   = ultar-data   the target must hold a partition of this name now (optional here,
+//!                          required for the remote installation, see below)
 //! ```
+//!
+//! `disk = *` (with `erase = *`) picks the one offered disk that holds the partition named under
+//! `require` – the disk names of the installation medium need not be known (Linux and the Ultar
+//! kernel number disks differently). No such disk or more than one: nothing is installed.
+//!
+//! **Remote installation** (`ultar-installer-ui --auto NAME`, `docs/integration/installer-boot.md`):
+//! a spec with this name on the medium's start partition makes the graphical installer install from
+//! it without a screen and restart – only with `require`, so that it never erases a disk that does
+//! not already carry what the spec names (e.g. the old Ultar disk beside another system).
 //!
 //! A key given twice, an unknown key or an unknown choice is refused: a spec that is not
 //! understood as a whole installs nothing. The file holds a password in clear text: this is a
@@ -37,7 +49,7 @@ pub const MAX_SPEC_BYTES: usize = 16 * 1024;
 /// The languages of the first step, in the wizard's order.
 const LANGS: [&str; 3] = ["ar", "en", "de"];
 /// Every key a spec may have.
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 12] = [
     "disk",
     "erase",
     "user",
@@ -48,6 +60,8 @@ const KEYS: [&str; 10] = [
     "full_name",
     "device",
     "ssh_key",
+    "require",
+    "ssh",
 ];
 
 /// Most disks taken from a disk directory.
@@ -90,7 +104,14 @@ pub struct Spec {
     pub password: Secret,
     /// Public SSH key for the developer access.
     pub ssh_key: String,
+    /// A partition the target must hold now (`None`: no such condition).
+    pub require: Option<String>,
+    /// `ssh = on`: the developer access switched on at the first start (needs `ssh_key`).
+    pub ssh_on: bool,
 }
+
+/// `disk = *`: the one disk that holds the partition under `require`.
+pub const ANY_DISK: &str = "*";
 
 /// Why a spec was refused (line numbers start at 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +194,8 @@ impl Spec {
             full_name: text_of("full_name").unwrap_or_default(),
             device: text_of("device"),
             ssh_key: text_of("ssh_key").unwrap_or_default(),
+            require: text_of("require").filter(|v| !v.is_empty()),
+            ssh_on: choice("ssh", &["off", "on"])? == 1,
         })
     }
 }
@@ -186,6 +209,10 @@ pub enum HeadlessError {
     EraseNotConfirmed,
     /// The wizard refused to leave a step (step, catalog key of the reason).
     Blocked(Step, &'static str),
+    /// The target does not hold the partition under `require`, or `disk = *` without `require`.
+    Required,
+    /// `disk = *`: more than one disk holds the partition under `require`.
+    Ambiguous,
 }
 
 impl std::fmt::Display for HeadlessError {
@@ -194,6 +221,15 @@ impl std::fmt::Display for HeadlessError {
             HeadlessError::NoSuchDisk => write!(f, "the disk named in the spec is not offered"),
             HeadlessError::EraseNotConfirmed => write!(f, "erase does not name the target disk"),
             HeadlessError::Blocked(step, reason) => write!(f, "step {step:?} refused: {reason}"),
+            HeadlessError::Required => {
+                write!(f, "no offered disk holds the partition named under require")
+            }
+            HeadlessError::Ambiguous => {
+                write!(
+                    f,
+                    "more than one disk holds the partition named under require"
+                )
+            }
         }
     }
 }
@@ -204,14 +240,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
         Step::Language => w.prefs.lang = spec.lang,
         Step::Keyboard => w.prefs.keyboard = spec.keyboard,
         Step::TimeZone => w.prefs.timezone = spec.timezone,
-        Step::Disk => {
-            let index = w
-                .disks
-                .iter()
-                .position(|d| d.name == spec.disk)
-                .ok_or(HeadlessError::NoSuchDisk)?;
-            w.choose_disk(index);
-        }
+        Step::Disk => w.choose_disk(target(&w.disks, spec)?),
         Step::Account => {
             w.account[0].clone_from(&spec.full_name);
             w.account[1].clone_from(&spec.user);
@@ -219,11 +248,41 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
                 w.account[2].clone_from(device);
             }
             w.account[3].clone_from(&spec.ssh_key);
+            w.ssh_on = spec.ssh_on;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}
     }
     Ok(())
+}
+
+/// The index of the disk the spec names: by name, or with `disk = *` the one disk that holds the
+/// partition under `require`; a named disk must hold it too when `require` is given.
+pub fn target(disks: &[DiskInfo], spec: &Spec) -> Result<usize, HeadlessError> {
+    let holds = |d: &DiskInfo| {
+        spec.require
+            .as_ref()
+            .is_none_or(|p| d.partitions.iter().any(|n| n == p))
+    };
+    if spec.disk == ANY_DISK {
+        if spec.require.is_none() {
+            return Err(HeadlessError::Required);
+        }
+        let mut found = disks.iter().enumerate().filter(|(_, d)| holds(d));
+        let (index, _) = found.next().ok_or(HeadlessError::Required)?;
+        if found.next().is_some() {
+            return Err(HeadlessError::Ambiguous);
+        }
+        return Ok(index);
+    }
+    let index = disks
+        .iter()
+        .position(|d| d.name == spec.disk)
+        .ok_or(HeadlessError::NoSuchDisk)?;
+    if !holds(&disks[index]) {
+        return Err(HeadlessError::Required);
+    }
+    Ok(index)
 }
 
 /// Walks the wizard from its first step to the summary and confirms the installation there:
@@ -256,6 +315,51 @@ pub fn confirm(
         .map_err(|reason| HeadlessError::Blocked(Step::Summary, reason))
 }
 
+/// The spec file's text (never more than a spec may be long, plus one byte to notice it).
+pub fn read_spec(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .map_err(|e| format!("spec: {}", e.kind()))?
+        .take(MAX_SPEC_BYTES as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("spec: {}", e.kind()))?;
+    Ok(text)
+}
+
+/// Installs what `spec` says from `source` onto one of `disks` (path, name): confirms through the
+/// wizard, then writes. `say` hears one line per step, per tenth written and the disks offered.
+/// Returns the number of partitions written.
+pub fn install(
+    spec: &Spec,
+    source: PathBuf,
+    disks: &[(PathBuf, String)],
+    say: &mut dyn FnMut(String),
+) -> Result<usize, String> {
+    let disks: Vec<DiskInfo> = disks
+        .iter()
+        .filter_map(|(path, name)| crate::engine::inspect(path, name).ok())
+        .collect();
+    say(format!("disks offered: {}", disks.len()));
+    let mut steps = Vec::new();
+    let confirmed = confirm(spec, source, disks, &mut |step| steps.push(step));
+    for step in steps {
+        say(format!("step={step:?}"));
+    }
+    let (confirmation, plan) = confirmed.map_err(|e| e.to_string())?;
+    let mut tenth = 0;
+    let mut progress = |done: u64, total: u64| {
+        let now = done.saturating_mul(10) / total.max(1);
+        if now > tenth {
+            tenth = now;
+            say(format!("written {} %", now * 10));
+        }
+    };
+    crate::engine::write::execute(&plan, &confirmation, &mut progress)
+        .map_err(|e| e.to_string())?;
+    Ok(ultar_slots::install::parts(&plan.layout).count())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +385,57 @@ mod tests {
         assert_eq!((s.lang, s.keyboard, s.timezone), (1, 2, 5));
         assert_eq!(s.full_name, "Anas = K");
         assert_eq!(s.device.as_deref(), Some("box-1"));
+    }
+
+    fn disk(name: &str, parts: &[&str]) -> DiskInfo {
+        DiskInfo {
+            path: PathBuf::from(format!("/dev/ultar/disk/{name}")),
+            name: name.to_owned(),
+            bytes: 1 << 40,
+            partitions: parts.iter().map(|p| (*p).to_owned()).collect(),
+            table: None,
+        }
+    }
+
+    #[test]
+    fn the_target_holds_the_required_partition_and_star_picks_the_only_one() {
+        let disks = [
+            disk("nvme0n1", &["", "", ""]),
+            disk("nvme1n1", &["ULTAR-EFI", "ultar-data"]),
+        ];
+        let spec = |text: &str| {
+            Spec::parse(&format!("user = anas\npassword = 24680135792\n{text}")).unwrap()
+        };
+        let star = spec("disk = *\nerase = *\nrequire = ultar-data\n");
+        assert_eq!(target(&disks, &star), Ok(1));
+        // named: only when it holds the partition
+        assert_eq!(
+            target(
+                &disks,
+                &spec("disk = nvme1n1\nerase = nvme1n1\nrequire = ultar-data\n")
+            ),
+            Ok(1)
+        );
+        assert_eq!(
+            target(
+                &disks,
+                &spec("disk = nvme0n1\nerase = nvme0n1\nrequire = ultar-data\n")
+            ),
+            Err(HeadlessError::Required)
+        );
+        // `*` never without `require`, never with two candidates, never with none
+        assert_eq!(
+            target(&disks, &spec("disk = *\nerase = *\n")),
+            Err(HeadlessError::Required)
+        );
+        let two = [disk("a", &["ultar-data"]), disk("b", &["ultar-data"])];
+        assert_eq!(target(&two, &star), Err(HeadlessError::Ambiguous));
+        assert_eq!(target(&disks[..1], &star), Err(HeadlessError::Required));
+        // without `require` a named disk is taken as before
+        assert_eq!(
+            target(&disks, &spec("disk = nvme0n1\nerase = nvme0n1\n")),
+            Ok(0)
+        );
     }
 
     #[test]
