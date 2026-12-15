@@ -1,5 +1,5 @@
-# Ultar browser – app manifest (docs/APP-RULES.md §3). The release bundle carries the full
-# engine (aarch64); without it the browser shows pages with its reader engine.
+# Ultar browser – app manifest (docs/APP-RULES.md §3). The PC image carries the full engine (WPE WebKit,
+# /usr/lib/ultar/web, docs/integration/wpe-engine.md); without it the browser shows pages with its reader engine.
 id          = "browser"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -35,5 +35,7 @@ bus         = ["sysdialog.permission"]
 kernel      = []
 
 [limits]
-memory_mb   = 768
+# WebKit's page and network processes run in the browser's group (each page process ends itself at two fifths
+# of the memory, wpe-engine.md)
+memory_mb   = 2048
 cpu         = "foreground"

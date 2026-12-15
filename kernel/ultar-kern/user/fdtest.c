@@ -446,6 +446,8 @@ static void tcp_table(void) {
     text[n] = 0;
     int found = 0, uid_ok = 0;
     char *save = NULL;
+    char shown[16384];
+    memcpy(shown, text, (size_t)n + 1);
     for (char *row = strtok_r(text, "\n", &save); row; row = strtok_r(NULL, "\n", &save)) {
         char *at = strchr(row, ':');
         if (!at) continue;
@@ -458,6 +460,7 @@ static void tcp_table(void) {
     }
     check(n > 0, "tcp: /proc/net/tcp is readable");
     check(found == 2, "tcp: /proc/net/tcp lists both ends as established");
+    if (found != 2) printf("       wanted %s / %s in:\n%s", want_c, want_s, shown);
     check(uid_ok == 2, "tcp: with the owner's user id");
     if (s >= 0) close(s);
     close(c);

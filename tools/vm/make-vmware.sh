@@ -37,7 +37,7 @@
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
-# DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
+# WEB_BUNDLE (the browser's full engine, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
 # Needs: rustc/cargo 1.97 (+ rust-src), gcc, make, qemu-system-x86, qemu-utils (qemu-img), ovmf, mtools,
@@ -197,6 +197,14 @@ mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ult
 if [ -n "${LLM_GPU_DIR:-}" ]; then
   [ -x "$LLM_GPU_DIR/ultar-llm" ] || fail "LLM_GPU_DIR: no ultar-llm in $LLM_GPU_DIR"
   mkdir -p "$R/usr/lib/ultar/llm-gpu" && cp "$LLM_GPU_DIR"/* "$R/usr/lib/ultar/llm-gpu/"
+fi
+# WEB_BUNDLE=<ultar-web-bundle-x86_64.tar.zst> (tools/release/web-pc.sh): the browser's full engine, WPE WebKit, under
+# /usr/lib/ultar/web with the two links WebKit looks its processes up by (docs/integration/wpe-engine.md, "PC"); the
+# browser starts it as soon as libexec/ultar-web-engine is there, else it shows pages with its reader engine
+if [ -n "${WEB_BUNDLE:-}" ]; then
+  [ -f "$WEB_BUNDLE" ] || fail "WEB_BUNDLE: no file $WEB_BUNDLE"
+  tar --zstd -xpf "$WEB_BUNDLE" -C "$R" || fail "WEB_BUNDLE: unpacking"
+  [ -x "$R/usr/lib/ultar/web/libexec/ultar-web-engine" ] || fail "WEB_BUNDLE: no libexec/ultar-web-engine"
 fi
 if [ -n "${NPU_DIR:-}" ]; then
   [ -x "$NPU_DIR/ultar-voiced" ] && [ -x "$NPU_DIR/ultar-ocrd" ] || fail "NPU_DIR: ultar-voiced and ultar-ocrd missing in $NPU_DIR"
