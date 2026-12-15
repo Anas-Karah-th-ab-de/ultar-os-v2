@@ -29,8 +29,9 @@ there, from the release named there.
 
 Environment of current and publish: ULTAR_RELEASE_REPO (owner/name; must be PRIVATE), ULTAR_RELEASE_TOKEN (fine-grained,
 contents read/write on that repository only), GITHUB_API_URL (default https://api.github.com). publish to github.com
-takes only signatures of the delivery's keys: ULTAR_SIGNER must be tools/release/secret-signer.sh (keys as secrets
-of the environment ultar-release) or kms-signer.sh (AWS KMS).
+takes only signatures of the delivery's keys: ULTAR_SIGNER must be tools/release/dienst-signer.sh (the owner's signing
+service on the runner `ultar-signer`, sign-dienst.py), secret-signer.sh (keys as secrets of the environment
+ultar-release) or kms-signer.sh (AWS KMS).
 """
 import datetime
 import hashlib
@@ -344,8 +345,8 @@ def current(dest):
 
 def check_signer(api):
     signer = os.path.basename(os.environ.get("ULTAR_SIGNER", ""))
-    if urllib.parse.urlparse(api).hostname == "api.github.com" and signer not in ("secret-signer.sh", "kms-signer.sh"):
-        die("a release on GitHub is signed only through tools/release/secret-signer.sh or kms-signer.sh (ULTAR_SIGNER=%s)" % signer)
+    if urllib.parse.urlparse(api).hostname == "api.github.com" and signer not in ("dienst-signer.sh", "secret-signer.sh", "kms-signer.sh"):
+        die("a release on GitHub is signed only through tools/release/dienst-signer.sh, secret-signer.sh or kms-signer.sh (ULTAR_SIGNER=%s)" % signer)
 
 
 def upload(gh, rel, path, name, size):

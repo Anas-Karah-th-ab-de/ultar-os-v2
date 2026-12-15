@@ -15,12 +15,16 @@
 #
 # FREIGABE_SIGNERS (default tools/release/keys/freigabe-signers): who may approve, OpenSSH allowed-signers format
 # ("<name> namespaces=\"ultar-freigabe\" <key>"); the owner keeps it, each line one person.
+# FREIGABE_MIN (default 2): how many different people must approve; the signing service of the GitHub delivery
+# (sign-dienst.py) sets it from its own configuration. FREIGABE_COMMIT: the commit written into a new list (default
+# the checkout's HEAD; freigabe-geben.sh writes the commit the delivery was built from).
 # tools/release/freigabe-signer.sh wraps the signer program of deliver.sh / publish-*.sh with `pruefen` and `offline`.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 SIGNERS="${FREIGABE_SIGNERS:-$ROOT/tools/release/keys/freigabe-signers}"
 NS=ultar-freigabe
-MIN=2
+MIN=${FREIGABE_MIN:-2}
+[[ "$MIN" =~ ^[1-9][0-9]*$ ]] || { echo "FREIGABE: FREIGABE_MIN muss eine Zahl ab 1 sein" >&2; exit 1; }
 
 fail() { echo "FREIGABE: $*" >&2; exit 1; }
 
@@ -29,7 +33,7 @@ liste() {
   [ -d "$dir" ] || fail "kein Ordner: $dir"
   {
     echo "ultar-freigabe 1"
-    echo "commit $(git -C "$ROOT" rev-parse HEAD)"
+    echo "commit ${FREIGABE_COMMIT:-$(git -C "$ROOT" rev-parse HEAD)}"
     (cd "$dir" && find . -type f ! -name '*.sig' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum)
   } > "$out"
   echo "FREIGABE: $(($(wc -l < "$out") - 2)) Dateien in $out – jetzt zwei Personen: freigabe.sh zeichnen $out <schlüssel> <name>"
@@ -64,7 +68,7 @@ pruefen() {
       echo "FREIGABE: Unterschrift $sig gilt nicht" >&2
     fi
   done
-  [ "$ok" -ge "$MIN" ] || fail "$ok gültige Freigabe(n), verlangt $MIN verschiedene Personen"
+  [ "$ok" -ge "$MIN" ] || fail "$ok gültige Freigabe(n), verlangt $MIN verschiedene Person(en)"
   echo "FREIGABE: $ok Personen ($seen) – $(($(wc -l < "$list") - 2)) Dateien unverändert"
 }
 

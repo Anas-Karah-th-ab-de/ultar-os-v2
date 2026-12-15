@@ -119,6 +119,35 @@ medium. With the secret `ULTAR_OLD_UPDATE_KEY` it runs `key-ceremony.sh all` ins
 rotation). The root is an online key as before (in GitHub instead of on the release server); an offline root
 (SECURITY-AUDIT B-01) stays a later step. The release server's `update.secret` is no longer needed (2.21).
 
+### Signing service (owner's runner `ultar-signer`)
+
+The owner's decision of 2026-12-15: deliveries stay on GitHub, but GitHub no longer holds a key. The seven online keys
+live on one of the owner's machines in an encrypted volume (`/opt/ultar/schluessel`, `tools/release/sign-schluessel.sh`,
+LUKS, opened by the owner after every restart) and are readable only by the user `ultar-signer`. The service `tools/release/sign-dienst.py`
+(systemd socket `/run/ultar-sign/sock`, no network, read-only system; `sign-dienst-einrichten.sh`) answers the signer
+protocol for the job `sign`, which runs on the runner with the label `ultar-signer` (only that label, without `self-hosted`, so no other job lands there; user `ultar-run`, group
+`ultar-sign`) and calls it through `tools/release/dienst-signer.sh`. The service signs only when
+
+1. the job sends the owner's approval list (`freigabe.sh liste`) with his SSH signature, checked by the service's own
+   copies of `freigabe.sh` and the allowed signers in `/etc/ultar-sign/freigabe-signers` (root's file on that machine;
+   `SIGN_MIN` people, today 1), and the release files are exactly the approved ones;
+2. the approval is used within `SIGN_WINDOW` (7200 s) of its first use – it is spent afterwards, a copied or an old
+   approval signs nothing;
+3. the key is one of the seven (the roots never come here). Every signature and refusal goes to
+   `/var/log/ultar-sign/audit.log`.
+
+**Test phase (owner's decision 2026-12-15): `SIGN_MIN=0`** – the service signs without an approval and a delivery is
+one run (build, then `sign` on `ultar-signer`). The keys still never reach GitHub. For production: `SIGN_MIN=1`
+(`sign-dienst-einrichten.sh <signers> 1`); then a delivery is two runs of `deliver.yml`: without `freigabe` the job `build` builds and keeps `delivery-in`
+(with `ultar-build.json`: kind, channel, edition, commit); the owner runs `tools/release/freigabe-geben.sh <run id>`
+on his computer (downloads and checks the artifact, shows it, asks, signs the list with `~/.ssh/id_ed25519`) and that
+starts the second run with `build_run` and `freigabe`; `sign` checks out the build's commit, takes kind, channel and
+edition from the approved `ultar-build.json`, signs through the service and publishes as before.
+
+Limits: whoever is root on the signing machine while the volume is open can read the keys (a hardware token would
+not let them out); whoever controls GitHub and catches an approval before its run can use that one approval's window.
+Test: `tools/release/test-sign-dienst.sh` (CI, job "Signing chain").
+
 ### Production path (without GitHub)
 
 The owner's decision of 2026-12-13: GitHub is for development only, production does not stay there (SECURITY-AUDIT

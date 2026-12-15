@@ -3,14 +3,19 @@
 # Devices and the website get everything only through the portal (codecraft-platform), which reads those releases
 # with its own token; no key and no token is ever in what is delivered.
 #
-# Start: Actions -> "Delivery" -> "Run workflow" on main. The job `sign` runs in the environment `ultar-release`:
-# it waits for the owner's approval (required reviewer); only that environment holds the signing keys – a pull
-# request or another branch cannot sign.
-# Keys: the secrets ULTAR_KEY_<NAME> of the environment (tools/release/key-ceremony.sh, signed through
-# secret-signer.sh), or – when the variable ULTAR_AWS_ROLE is set – AWS KMS through OIDC (kms-ceremony.sh,
-# kms-signer.sh). Set up once by the owner (docs/integration/delivery.md, "Setting up"): the environment
-# ultar-release with the variable ULTAR_RELEASE_REPO, the secret ULTAR_RELEASE_TOKEN (fine-grained, contents
-# read/write on the release repository only) and the keys.
+# Test phase (the signing service with SIGN_MIN=0): one run builds and signs, no approval. Later, with the
+# owner's approval required (SIGN_MIN=1), two runs (docs/integration/delivery.md, "Signing service"):
+#   1. Actions -> "Delivery" -> "Run workflow" on main without `freigabe`: the job `build` builds (no keys) and keeps
+#      the artifact delivery-in (with ultar-build.json: what was asked for, and the commit).
+#   2. The owner checks it on his own computer and signs the approval there (tools/release/freigabe-geben.sh <run id>,
+#      his SSH key); that tool starts this workflow again with `build_run` and `freigabe`. The job `sign` runs on the
+#      owner's runner `ultar-signer`, in the environment `ultar-release`, and signs through the owner's signing
+#      service (tools/release/sign-dienst.py): the keys are on that runner's encrypted volume, the job never sees
+#      them, and the service signs only exactly the approved files within the approval's time window. Whoever
+#      controls GitHub alone cannot sign. Option: the variable ULTAR_AWS_ROLE signs with AWS KMS instead.
+# Set up once by the owner: the environment ultar-release with the variable ULTAR_RELEASE_REPO and the secret
+# ULTAR_RELEASE_TOKEN (fine-grained, contents read/write on the release repository only); the signing service and
+# its runner (tools/release/sign-dienst-einrichten.sh, sign-schluessel.sh).
 name: Delivery
 on:
   workflow_dispatch:
@@ -48,6 +53,12 @@ on:
       notes_de:
         description: "os: what is new (German)"
         default: ""
+      build_run:
+        description: "sign: id of the run that built the delivery (only with freigabe)"
+        default: ""
+      freigabe:
+        description: "sign: the owner's approval (tools/release/freigabe-geben.sh; empty = build and sign in this run)"
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -56,6 +67,7 @@ concurrency:
 jobs:
   build:
     name: Build (no keys)
+    if: inputs.freigabe == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -121,7 +133,11 @@ jobs:
               python3 -c 'import json,os; json.dump({k: os.environ["NOTES_" + k.upper()] or "-" for k in ("ar","en","de")}, open("delivery-in/notes.json","w"), ensure_ascii=False)'
             fi ;;
           esac
+          # what was asked for and the commit: part of what the owner approves, the job `sign` takes it from here
+          python3 -c 'import json,os; json.dump({k: os.environ[k.upper()] for k in ("kind","apps","model","runtime","edition","channel")} | {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"]}, open("delivery-in/ultar-build.json","w"), indent=1)'
           (cd delivery-in && sha256sum -- * | tee SHA256SUMS)
+          { echo "### Built"; echo "Signed in this run (test phase). With the owner's approval required:"; echo '```'
+            echo "bash tools/release/freigabe-geben.sh $GITHUB_RUN_ID"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-in
@@ -138,48 +154,79 @@ jobs:
             out/vmware/*.log
 
   sign:
-    name: Sign and publish (environment ultar-release)
+    name: Sign and publish (runner ultar-signer, environment ultar-release)
     needs: build
-    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.freigabe != '' && inputs.build_run != '')) }}
+    # only the label ultar-signer: that runner carries no self-hosted label, so no CI job lands on it
+    runs-on: ultar-signer
     timeout-minutes: 120
     environment: ultar-release
     permissions:
       contents: read
+      actions: read         # the artifact of the build run
       id-token: write       # only for the optional AWS KMS way (OIDC token for the role ultar-release-signer)
     env:
-      KIND: ${{ inputs.kind }}
-      CHANNEL: ${{ inputs.channel }}
+      BUILD_RUN: ${{ inputs.build_run || github.run_id }}
       ULTAR_RELEASE_REPO: ${{ vars.ULTAR_RELEASE_REPO }}
       ULTAR_AWS_ROLE: ${{ vars.ULTAR_AWS_ROLE }}
       AWS_REGION: ${{ vars.ULTAR_AWS_REGION || 'eu-central-1' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Tools
+      - name: The build run (this workflow, on main, succeeded)
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::deliveries are signed from main only"; exit 1; }
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -qq
-          sudo apt-get install -y -q --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src gcc make \
-            sbsigntool openssl mtools dosfstools qemu-utils xz-utils unzip openssh-client python3
+          [[ $BUILD_RUN =~ ^[0-9]+$ ]] || { echo "::error::build_run '$BUILD_RUN'"; exit 1; }
+          if [ "$BUILD_RUN" = "$GITHUB_RUN_ID" ]; then echo "sha=$GITHUB_SHA" >>"$GITHUB_OUTPUT"; exit 0; fi
+          read -r path branch concl sha < <(curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["path"], r["head_branch"], r["conclusion"], r["head_sha"])')
+          [ "$path" = .github/workflows/deliver.yml ] && [ "$branch" = main ] && [ "$concl" = success ] \
+            || { echo "::error::run $BUILD_RUN is not a successful Delivery build on main ($path $branch $concl)"; exit 1; }
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.build.outputs.sha }}
+          persist-credentials: false
+      - name: Tools (present on the runner, nothing installed)
+        run: |
+          missing=""
+          for p in rustc-1.97 cargo-1.97 rust-1.97-src gcc make sbsigntool openssl mtools dosfstools qemu-utils xz-utils unzip openssh-client python3; do
+            dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"
+          done
+          [ -z "$missing" ] || { echo "::error::missing on the runner ultar-signer:$missing"; exit 1; }
+          [ -S "${ULTAR_SIGN_SOCKET:-/run/ultar-sign/sock}" ] || { echo "::error::the signing service is not running (sign-dienst-einrichten.sh)"; exit 1; }
       - name: Programs from this commit (nothing of the build is executed)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/release/deliver.sh tools "$RUNNER_TEMP/tools"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: delivery-in
           path: delivery-in
+          run-id: ${{ inputs.build_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The owner's approval
+        if: inputs.freigabe != ''
+        env:
+          FREIGABE: ${{ inputs.freigabe }}
+        run: |
+          set -euo pipefail
+          F=$RUNNER_TEMP/freigabe; rm -rf "$F"; mkdir -p "$F"
+          printf '%s' "$FREIGABE" | base64 -d >"$F/freigabe.tgz" || { echo "::error::freigabe is not base64"; exit 1; }
+          tar -tzf "$F/freigabe.tgz" | grep -vxE 'freigabe\.txt|freigabe\.txt\.[A-Za-z0-9._-]+\.sig' \
+            && { echo "::error::freigabe holds other files"; exit 1; } || true
+          tar -xzf "$F/freigabe.tgz" -C "$F" --no-same-owner --no-same-permissions
+          sed -n '1,2p' "$F/freigabe.txt"
+          grep -q "^commit $(git rev-parse HEAD)$" "$F/freigabe.txt" || { echo "::error::the approval is for another commit"; exit 1; }
+          K=$(python3 -c 'import json; print(json.load(open("delivery-in/ultar-build.json"))["kind"])')
+          [ "$K" = "${{ inputs.kind }}" ] || { echo "::error::kind ${{ inputs.kind }} – the build was $K"; exit 1; }
       - name: Sign and publish into the private release repository
         env:
           ULTAR_RELEASE_TOKEN: ${{ secrets.ULTAR_RELEASE_TOKEN }}
-          ULTAR_KEY_STORE: ${{ secrets.ULTAR_KEY_STORE }}
-          ULTAR_KEY_SYSTEM: ${{ secrets.ULTAR_KEY_SYSTEM }}
-          ULTAR_KEY_OS: ${{ secrets.ULTAR_KEY_OS }}
-          ULTAR_KEY_UPDATE: ${{ secrets.ULTAR_KEY_UPDATE }}
-          ULTAR_KEY_BOOT_KERNEL: ${{ secrets.ULTAR_KEY_BOOT_KERNEL }}
-          ULTAR_KEY_BOOT_RESCUE: ${{ secrets.ULTAR_KEY_BOOT_RESCUE }}
-          ULTAR_KEY_SB_DB: ${{ secrets.ULTAR_KEY_SB_DB }}
         run: |
           set -euo pipefail
+          # what was built is what is delivered: kind, channel, edition from the approved ultar-build.json
+          eval "$(python3 -c 'import json,shlex; m=json.load(open("delivery-in/ultar-build.json")); print("export " + " ".join("%s=%s" % (k.upper(), shlex.quote(m[k])) for k in ("kind","channel","edition")))')"
           for v in ULTAR_RELEASE_REPO ULTAR_RELEASE_TOKEN; do
             [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/integration/delivery.md)"; exit 1; }
           done
@@ -190,8 +237,6 @@ jobs:
             -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$ULTAR_RELEASE_REPO")
           [ "$code" = 200 ] || { echo "::error::ULTAR_RELEASE_TOKEN cannot read $ULTAR_RELEASE_REPO (HTTP $code; contents read/write on that repo)"; exit 1; }
           (cd delivery-in && sha256sum -c --quiet SHA256SUMS) || { echo "::error::the build's files changed"; exit 1; }
-          KD=$RUNNER_TEMP/keys
-          trap 'rm -rf "$KD"' EXIT
           if [ -n "$ULTAR_AWS_ROLE" ]; then
             command -v aws >/dev/null || { echo "::error::aws CLI missing on the runner"; exit 1; }
             # OIDC -> AWS without a third-party action: credentials of the role for one hour, in this step only
@@ -205,16 +250,12 @@ jobs:
             export AWS_ACCESS_KEY_ID=$AK AWS_SECRET_ACCESS_KEY=$SK AWS_SESSION_TOKEN=$ST
             export ULTAR_SIGNER=$PWD/tools/release/kms-signer.sh
           else
-            # the keys of the environment, in a directory of this step only (0700), gone at its end
-            (umask 077; mkdir "$KD"
-             for n in store system os update boot-kernel boot-rescue sb-db; do
-               v=ULTAR_KEY_$(printf '%s' "$n" | tr 'a-z-' 'A-Z_')
-               [ -n "${!v}" ] || { echo "::error::secret $v is not set in the environment ultar-release"; exit 1; }
-               printf '%s\n' "${!v}" >"$KD/$n.pem"
-             done)
-            export ULTAR_SIGNER=$PWD/tools/release/secret-signer.sh ULTAR_KEY_DIR=$KD
+            # the owner's signing service on this runner: no key in this job (with the owner's approval, if given)
+            export ULTAR_SIGNER=$PWD/tools/release/dienst-signer.sh
+            if [ -f "$RUNNER_TEMP/freigabe/freigabe.txt" ] && [ -n "${{ inputs.freigabe }}" ]; then
+              export FREIGABE_LISTE=$RUNNER_TEMP/freigabe/freigabe.txt FREIGABE_DIR=$PWD/delivery-in
+            fi
           fi
-          unset ULTAR_KEY_STORE ULTAR_KEY_SYSTEM ULTAR_KEY_OS ULTAR_KEY_UPDATE ULTAR_KEY_BOOT_KERNEL ULTAR_KEY_BOOT_RESCUE ULTAR_KEY_SB_DB
           export ULTAR_TOOLS=$RUNNER_TEMP/tools
           OUT=$RUNNER_TEMP/out
           case "$KIND" in
@@ -233,6 +274,6 @@ jobs:
               delivery-in/*installer*.img.xz delivery-in/*installer*-vmware.zip ;;
           *) echo "::error::kind $KIND"; exit 1 ;;
           esac
-          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN ULTAR_KEY_DIR; rm -rf "$KD"
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
           python3 -I tools/release/gh-deliver.py publish "$OUT" | tee "$RUNNER_TEMP/publish.log"
           tail -1 "$RUNNER_TEMP/publish.log" >>"$GITHUB_STEP_SUMMARY"
