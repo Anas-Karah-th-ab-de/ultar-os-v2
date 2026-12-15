@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| 5.1g(e5) | Kosten je Rechenauftrag der Grafik unter dem Ultar-Kern gegen Linux messen und beheben | Ultar-Auftrag 15.12. (Claude-Sitzung, server1/server3) | `offen/5.1g-ultar-auftrag` | 15.12.2026 |
 | SA-6 | Offene Befunde der Nachprüfung SA-3b schließen: N-10 (Zellen-root über bloßes CLONE_NEWNS), V-15 (file_admin des SSH-Lauschers), V-10 (llama.cpp-Pin), Rest N-02/N-04, CI-Tore | SA-6 14.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/sa6-offene-befunde` | 14.12.2026 |
 | SA-7 | Reste aus SA-3b: KASLR ohne RDRAND nicht mehr an festem Ort (N-04), Opt-in-Dateien der Treiber in PCR 9 gemessen (N-02 Rest), `ci.sh` läuft nach einem roten Tor weiter (V-09); baut auf PR #139 auf | SA-7 14.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/sa7-rest` | 14.12.2026 |
 | SA-8 | `file_admin` des Launchers durch sein Kennungsfenster begrenzen (V-06, `id_window_files`); baut auf PR #139 und #140 auf | SA-8 14.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/sa8-launcher` | 14.12.2026 |
