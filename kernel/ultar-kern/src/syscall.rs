@@ -392,9 +392,13 @@ pub fn trace_tick() {
     NEXT.store(now + 10_000, Ordering::Relaxed);
     let Some(word) = TRACE_ERR.try_lock() else { return };
     let Some(word) = word.as_deref() else { return };
-    proc::each_state(|pid, name, st| {
-        if word.is_empty() || name.contains(word) || name.ends_with(".exe") {
-            crate::kprintln!("[spur-zustand {pid} {name}] {st:?}");
+    proc::each_state(|p, f, cmd| {
+        if word.is_empty() || p.name.contains(word) || p.name.ends_with(".exe") {
+            crate::kprint!("[spur-zustand {} {}] {:?} tgid {} cs {:#x} rip {:#x} rax {:#x} |", p.pid, p.name, p.state, p.tgid, f.cs, f.rip, f.rax);
+            for a in cmd.iter().take(4) {
+                crate::kprint!(" {}", a.get(..a.len().min(60)).unwrap_or(""));
+            }
+            crate::kprintln!("");
         }
     });
 }

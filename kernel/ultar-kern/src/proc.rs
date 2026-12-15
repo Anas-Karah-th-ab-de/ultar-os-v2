@@ -2201,12 +2201,13 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
     }
 }
 
-/// Calls `each(pid, name, state)` for every thread – nothing when the table is busy (from an
-/// interrupt: never waits for the lock, allocates nothing).
-pub fn each_state(mut each: impl FnMut(u64, &str, State)) {
+/// Calls `each(thread, saved frame, command line)` for every thread – nothing when the table is busy
+/// (from an interrupt: never waits for the lock, allocates nothing). The frame is the one saved when
+/// the thread last stopped.
+pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
     if let Some(ps) = PROCS.try_lock() {
         for p in ps.iter() {
-            each(p.pid, &p.name, p.state);
+            each(p, &p.frame, &p.g.cmdline);
         }
     }
 }
