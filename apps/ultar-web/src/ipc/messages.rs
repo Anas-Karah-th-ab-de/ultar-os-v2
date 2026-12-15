@@ -283,14 +283,31 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
             download: DownloadId(r.u32()?),
             ok: r.flag()?,
         },
+        113..=115 => decode_page_event(kind, r)?,
+        k => return Err(DecodeError::UnknownKind(k)),
+    })
+}
+
+/// What a page does on its own: it asks for a tab, its process ends, a text field of it gets
+/// or loses the keyboard.
+fn decode_page_event(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeError> {
+    let tab = TabId(r.u32()?);
+    Ok(match kind {
         113 => EngineEvent::NewTab {
-            opener: TabId(r.u32()?),
+            opener: tab,
             url: r.str()?,
         },
-        114 => EngineEvent::Crashed {
-            tab: TabId(r.u32()?),
-        },
-        k => return Err(DecodeError::UnknownKind(k)),
+        114 => EngineEvent::Crashed { tab },
+        _ => {
+            let (focused, kind) = (r.flag()?, r.u8()?);
+            if kind >= crate::engine::TEXT_FIELD_KINDS {
+                return Err(DecodeError::BadValue);
+            }
+            EngineEvent::TextField {
+                tab,
+                field: focused.then_some(kind),
+            }
+        }
     })
 }
 
@@ -348,5 +365,9 @@ fn encode_engine(e: &EngineEvent) -> Writer {
         }
         EngineEvent::NewTab { opener, url } => Writer::new(113).u32(opener.0).str(url),
         EngineEvent::Crashed { tab } => Writer::new(114).u32(tab.0),
+        EngineEvent::TextField { tab, field } => Writer::new(115)
+            .u32(tab.0)
+            .u8(u8::from(field.is_some()))
+            .u8(field.unwrap_or(0)),
     }
 }

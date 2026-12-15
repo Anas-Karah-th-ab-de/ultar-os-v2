@@ -1,9 +1,16 @@
 //! `ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR]
-//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private]`
+//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]`
 //!
 //! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
 //! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
-//! `--no-cell` (development only) starts the engine host unconfined.
+//! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image):
+//! a remote control operates the window (a text field is typed in after OK), and Up and Down
+//! go from link to link of a page in the reader engine. `--direct`
+//! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
+//! the bundle of the box's full engine (WPE WebKit) is installed, that engine shows them; its
+//! host confines itself, because the kernel of the box gives no cell, and reaches the internet
+//! only through the browser's gate (docs/integration/wpe-engine.md). Either engine reaches only
+//! public addresses, never this device or the local network.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
@@ -35,6 +42,8 @@ struct Args {
     lang: Option<Lang>,
     light: bool,
     private: bool,
+    dpad: bool,
+    direct: bool,
 }
 
 fn parse() -> Option<Args> {
@@ -57,6 +66,8 @@ fn parse() -> Option<Args> {
             "--no-cell" => a.no_cell = true,
             "--light" => a.light = true,
             "--private" => a.private = true,
+            "--dpad" => a.dpad = true,
+            "--direct" => a.direct = true,
             s if s.starts_with("--") => return None,
             s => a.url = Some(s.to_string()),
         }
@@ -141,6 +152,8 @@ fn start_engine(
         proxy,
         proxy_socket,
         audio_socket,
+        direct: false,
+        spatial: false,
     };
     Ok(RemoteEngine::start(&config)?)
 }
@@ -157,6 +170,9 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| home().join("Downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
+    if a.direct {
+        return start_direct(a, lang, Paths { profile, downloads });
+    }
     // Pages go only through Tor (the persona of privacy::persona, the site never sees this
     // device's address); if Tor cannot start, no page goes out at all. The Tor client lives in
     // this process for the whole session, the engine reaches it only through its secret port.
@@ -186,6 +202,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             match ReaderEngine::new(lang, &route) {
                 Ok(reader) => {
                     let _ = writeln!(std::io::stderr(), "ultar-web: reader engine started");
+                    let reader = reader.with_dpad(a.dpad);
                     show(reader, a, lang, Paths { profile, downloads })
                 }
                 Err(e) => {
@@ -194,6 +211,76 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
                     show(engine, a, lang, Paths { profile, downloads })
                 }
             }
+        }
+    }
+}
+
+/// The full engine of the TV box (WPE WebKit, `external/wpe-host`): to the internet without
+/// Tor, through the browser's gate (`privacy::gate`), which keeps pages off this device and the
+/// local network; the arrow keys of the remote move from link to link. Its host builds no cell – the kernel of
+/// the box gives a process without privileges none – and confines itself instead: it refuses to
+/// run as root, gives up new privileges and filters its system calls before WebKit starts. A
+/// host that cannot ends, and the box keeps the reader engine, which runs no code of a page.
+fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
+    let program = a
+        .engine
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(BUNDLE).join("libexec/ultar-web-engine"));
+    let bundle = program
+        .parent()
+        .and_then(|p| p.parent())
+        .map_or_else(|| PathBuf::from(BUNDLE), PathBuf::from);
+    let engine_dir = paths.profile.join("engine");
+    std::fs::create_dir_all(&engine_dir)?;
+    let gate = ultar_web::privacy::gate::Gate::start()?;
+    let mut agent = ultar_brand::release::Line::<160>::new();
+    ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
+    let config = HostConfig {
+        program,
+        cell: None,
+        profile: engine_dir,
+        downloads: paths.downloads.clone(),
+        user_agent: agent.as_str().to_string(),
+        filter: a
+            .filter
+            .clone()
+            .or_else(|| Some(bundle.join("share/ultar-web/filter.json")).filter(|p| p.is_file())),
+        // the way out: the browser's gate, which reaches only the internet – never this
+        // device or the local network – and serves only the browser's own user
+        proxy: Some(gate.proxy_url()),
+        proxy_socket: None,
+        // no cell, so no relay: the page processes run under the browser's user id and play
+        // into the browser's own stream socket of the sound server
+        audio_socket: Some(PathBuf::from(ultar_web::media::relay::AUDIO_SOCKET)),
+        direct: false,
+        spatial: a.dpad,
+    };
+    Ok(RemoteEngine::start(&config)?)
+}
+
+/// The TV box (`--direct`): pages straight to the internet, no Tor client started. The full
+/// engine where it may start ([`start_box_engine`]), else the reader engine.
+fn start_direct(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
+    match start_box_engine(&a, &paths) {
+        Ok(engine) => {
+            let _ = writeln!(std::io::stderr(), "ultar-web: full engine started");
+            return show(engine, a, lang, paths);
+        }
+        Err(e) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "ultar-web: full engine not available: {e}"
+            );
+        }
+    }
+    match ReaderEngine::new(lang, &Route::Direct) {
+        Ok(reader) => {
+            let reader = reader.with_dpad(a.dpad);
+            show(reader, a, lang, paths)
+        }
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "ultar-web: reader engine: {e}");
+            show(OfflineEngine::new(Offline::NoEngine), a, lang, paths)
         }
     }
 }
@@ -220,7 +307,8 @@ fn show<E: WebEngine>(
     let files = Box::new(FilesApp {
         program: PathBuf::from("/usr/bin/ultar-files"),
     });
-    let mut browser = Browser::new(engine, ui, Some(paths), files)?;
+    // the TV image: arrows, OK and Back of a remote control operate the window too
+    let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
@@ -246,7 +334,7 @@ fn show<E: WebEngine>(
 
 fn main() -> ExitCode {
     let Some(args) = parse() else {
-        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private]");
+        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
         return ExitCode::from(2);
     };
     match start(args) {

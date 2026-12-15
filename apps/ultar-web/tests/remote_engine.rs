@@ -145,6 +145,8 @@ fn a_missing_host_program_is_a_start_error() {
         proxy: Some("http://u:p@127.0.0.1:9".into()),
         proxy_socket: None,
         audio_socket: None,
+        direct: false,
+        spatial: false,
     };
     assert!(config.args().iter().any(|a| a == "--no-cell"));
     let args = config.args();
@@ -154,6 +156,39 @@ fn a_missing_host_program_is_a_start_error() {
         RemoteEngine::start(&config),
         Err(EngineError::Start(_))
     ));
+}
+
+#[test]
+fn the_tv_box_names_the_direct_route_and_the_remote_control() {
+    let config = HostConfig {
+        program: "/usr/lib/ultar/web/libexec/ultar-web-engine".into(),
+        cell: None,
+        profile: "/p".into(),
+        downloads: "/d".into(),
+        user_agent: "UltarWeb/0.9".into(),
+        filter: None,
+        proxy: None,
+        proxy_socket: None,
+        audio_socket: None,
+        direct: true,
+        spatial: true,
+    };
+    let args = config.args();
+    for option in ["--direct", "--spatial", "--no-cell"] {
+        assert!(args.iter().any(|a| a == option), "{option}");
+    }
+    assert!(!args.iter().any(|a| a == "--proxy" || a == "--proxy-socket"));
+    // every other engine is told neither
+    let other = HostConfig {
+        direct: false,
+        spatial: false,
+        proxy: Some("http://u:p@127.0.0.1:9".into()),
+        ..config
+    };
+    assert!(!other
+        .args()
+        .iter()
+        .any(|a| a == "--direct" || a == "--spatial"));
 }
 
 #[test]
@@ -175,6 +210,8 @@ fn a_cell_without_network_starts_the_host_with_its_socket_and_without_a_tcp_prox
         proxy: None,
         proxy_socket: Some(ultar_web::cell::proxy_socket(engine)),
         audio_socket: None,
+        direct: false,
+        spatial: false,
     };
     let args: Vec<String> = config
         .args()

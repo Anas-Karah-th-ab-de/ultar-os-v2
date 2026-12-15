@@ -6,9 +6,11 @@
 //! The C side mirrors this module in `external/wpe-webkit/host/proto.h`.
 
 mod codec;
+mod host;
 mod messages;
 
 pub use codec::{Reader, Writer, MAX_STRING};
+pub use host::{HostLink, LinkError};
 pub use messages::{Command, HostEvent, PROTOCOL_VERSION};
 
 use std::fmt;

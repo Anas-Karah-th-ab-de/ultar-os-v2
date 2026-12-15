@@ -6,7 +6,9 @@ use super::page::{self, MediaBox, MediaView};
 use super::{fetch, ReaderEngine, Tab};
 use crate::engine::{EngineEvent, FrameDamage, TabId};
 use crate::media::player::{Fetch, Player, Status};
+use crate::media::Picture;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use ultar_i18n::{Arg, Translator};
 
 /// The players of one tab, by file.
@@ -30,13 +32,19 @@ impl TabMedia {
         self.shown.clear();
     }
 
-    /// What the box of `src` shows now.
-    pub(super) fn view(&self, src: &str, tr: &Translator) -> MediaView {
+    /// What the box of `src` shows now; `poster` is its still picture, shown until the
+    /// player has a picture of its own.
+    pub(super) fn view(
+        &self,
+        src: &str,
+        tr: &Translator,
+        poster: Option<Arc<Picture>>,
+    ) -> MediaView {
         let Some(p) = self.players.get(src) else {
             return MediaView {
                 label: tr.t("web.media.play").into_owned(),
                 progress: None,
-                picture: None,
+                picture: poster,
             };
         };
         let (pos, length) = p.position();
@@ -44,6 +52,7 @@ impl TabMedia {
             .filter(|l| !l.is_zero())
             .map(|l| pos.as_secs_f32() / l.as_secs_f32());
         let picture = p.picture().1;
+        let playing = picture.is_some();
         let (label, progress) = match p.status() {
             Status::Loading(done) => {
                 let percent = done.map_or(0, |d| d / 10);
@@ -53,7 +62,7 @@ impl TabMedia {
                 );
                 (label, done.map(|d| d as f32 / 1000.0))
             }
-            Status::Playing if picture.is_some() => (String::new(), played),
+            Status::Playing if playing => (String::new(), played),
             Status::Playing => (tr.t("web.media.playing").into_owned(), played),
             Status::Paused => (tr.t("web.media.paused").into_owned(), played),
             Status::Ended => (tr.t("web.media.ended").into_owned(), Some(1.0)),
@@ -69,7 +78,7 @@ impl TabMedia {
         MediaView {
             label,
             progress,
-            picture,
+            picture: picture.or(poster),
         }
     }
 }
@@ -118,6 +127,8 @@ impl ReaderEngine {
             laid,
             frame,
             scroll,
+            doc,
+            pictures,
             ..
         } = t;
         let (Some(laid), Some(canvas)) = (laid.as_ref(), frame.as_mut()) else {
@@ -136,7 +147,8 @@ impl ReaderEngine {
                 continue;
             }
             media.shown.insert(b.src.clone(), now);
-            let view = media.view(&b.src, &self.tr);
+            let poster = doc.as_ref().and_then(|d| pictures.poster(d, &b.src));
+            let view = media.view(&b.src, &self.tr, poster);
             if let Some(d) =
                 self.painting
                     .draw_media_box(canvas, &b, *scroll, &view, &name_of(&b.src))
@@ -190,7 +202,7 @@ fn fetch_reason(e: &fetch::FetchError) -> String {
         fetch::FetchError::Unreachable(why) => why.clone(),
         fetch::FetchError::Status(code) => format!("HTTP {code}"),
         fetch::FetchError::NotText(mime) => mime.clone(),
-        fetch::FetchError::TooLarge => format!("> {} MB", fetch::MAX_MEDIA >> 20),
+        fetch::FetchError::TooLarge => format!("> {} MB", fetch::max_media() >> 20),
         fetch::FetchError::Blocked(_) => "blocked".into(),
     }
 }

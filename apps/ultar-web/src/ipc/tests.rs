@@ -72,6 +72,14 @@ fn other_events() -> Vec<HostEvent> {
             url: "https://b/".into(),
         }),
         HostEvent::Engine(EngineEvent::Crashed { tab: t }),
+        HostEvent::Engine(EngineEvent::TextField {
+            tab: t,
+            field: Some(7),
+        }),
+        HostEvent::Engine(EngineEvent::TextField {
+            tab: t,
+            field: None,
+        }),
     ]
 }
 
@@ -273,6 +281,22 @@ fn invalid_messages_are_refused() {
     ] {
         assert!(!e.to_string().is_empty());
     }
+}
+
+#[test]
+fn a_text_field_of_an_unknown_kind_is_refused() {
+    // tab 1, focused, kind 10: the input method knows the kinds 0 to 9
+    assert_eq!(
+        HostEvent::decode(115, &[1, 0, 0, 0, 1, 10]),
+        Err(DecodeError::BadValue)
+    );
+    assert_eq!(
+        HostEvent::decode(115, &[1, 0, 0, 0, 1, 9]),
+        Ok(HostEvent::Engine(EngineEvent::TextField {
+            tab: TabId(1),
+            field: Some(9),
+        }))
+    );
 }
 
 #[test]

@@ -11,6 +11,7 @@
 //! | `/slow` | loading does not end until `stop` |
 //! | `/crash` | the page process ends |
 //! | `/title/<t>` | the page title is `<t>` (else "Page <host>") |
+//! | `/field/<kind>` | the page puts the keyboard into a text field of kind `<kind>` (0 to 9) |
 
 use super::{
     DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PermissionKind,
@@ -31,6 +32,8 @@ struct TestTab {
     pixels: Vec<u8>,
     protection: bool,
     visible: bool,
+    /// Kind of the text field the shown page keeps the keyboard in.
+    field: Option<u8>,
 }
 
 /// Everything the browser sent that is not navigation (for assertions).
@@ -191,7 +194,23 @@ impl TestEngine {
             });
         }
         self.paint(tab);
+        self.scripted_field(tab, &url);
         self.scripted_requests(tab, &url, host);
+    }
+
+    /// A page with `/field/<kind>` focuses a text field after loading; the next page without
+    /// one has none.
+    fn scripted_field(&mut self, tab: TabId, url: &str) {
+        let field = segment(url, "field")
+            .and_then(|kind| kind.parse::<u8>().ok())
+            .filter(|kind| *kind < super::TEXT_FIELD_KINDS);
+        let Some(t) = self.tabs.get_mut(&tab) else {
+            return;
+        };
+        if t.field != field {
+            t.field = field;
+            self.events.push_back(EngineEvent::TextField { tab, field });
+        }
     }
 
     fn scripted_requests(&mut self, tab: TabId, url: &str, host: String) {

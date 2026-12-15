@@ -2,6 +2,12 @@
 //! quotes, preformatted text) with links, the title and the base address. Scripts, styles
 //! and everything invisible are left out; no script ever runs. Input is hostile: sizes are
 //! bounded, unknown tags are text containers, broken markup ends a block, nothing panics.
+//! Pictures, sound and video become blocks of their own ([`embed`]).
+
+mod embed;
+
+pub use embed::MAX_IMAGES;
+use embed::{end_media, image_element, media_element, PendingMedia};
 
 /// Most blocks of one page.
 pub const MAX_BLOCKS: usize = 5000;
@@ -21,8 +27,11 @@ pub enum Kind {
     Quote,
     /// Preformatted text (line breaks kept).
     Pre,
-    /// A sound or a video; its one link is the file, its text the name shown.
+    /// A sound or a video; its first link is the file, its text the name shown.
     Media(MediaKind),
+    /// A picture; its first link is the file, its text the description. Width and height as
+    /// the page declares them in CSS pixels (0 when it does not).
+    Image(u16, u16),
 }
 
 /// What a media block plays.
@@ -33,56 +42,6 @@ pub enum MediaKind {
     /// `<video>`.
     Video,
 }
-
-/// A `<video>` or `<audio>` being read.
-struct PendingMedia {
-    kind: MediaKind,
-    src: Option<String>,
-    label: String,
-}
-
-impl Block {
-    /// A media block for the file at `src` shown as `label`.
-    pub fn media(kind: MediaKind, src: &str, label: &str) -> Block {
-        let text = if label.trim().is_empty() {
-            file_name(src)
-        } else {
-            label.trim().to_owned()
-        };
-        Block {
-            kind: Kind::Media(kind),
-            links: vec![Link {
-                start: 0,
-                end: text.len(),
-                href: src.to_owned(),
-            }],
-            text,
-        }
-    }
-
-    /// The file of a media block.
-    pub fn media_src(&self) -> Option<&str> {
-        matches!(self.kind, Kind::Media(_)).then(|| self.links.first().map(|l| l.href.as_str()))?
-    }
-}
-
-/// The last part of an address, decoded loosely (the name of a media file).
-fn file_name(src: &str) -> String {
-    let path = src.split(['?', '#']).next().unwrap_or(src);
-    let last = path
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or(path);
-    if last.is_empty() {
-        src.to_owned()
-    } else {
-        last.replace("%20", " ")
-    }
-}
-
-/// Media types the player plays best (a `<source>` of one of them is taken first).
-const PLAYABLE: [&str; 7] = ["mp4", "mpeg", "aac", "wav", "ogg", "flac", "m4a"];
 
 /// A link inside a block: bytes `start..end` of its text lead to `href` (absolute).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,6 +121,8 @@ struct Builder {
     pre: usize,
     base: String,
     media: Option<PendingMedia>,
+    /// Picture blocks so far.
+    images: usize,
 }
 
 impl Builder {
@@ -239,6 +200,7 @@ pub fn read(html: &str, url: &str) -> Document {
         pre: 0,
         base: url.to_owned(),
         media: None,
+        images: 0,
     };
     let mut hidden: Option<String> = None;
     let mut in_title = false;
@@ -320,11 +282,7 @@ fn element(b: &mut Builder, name: &str, closing: bool, attrs: &str) {
                 b.flush();
             }
         }
-        ("img", false) => {
-            if let Some(alt) = attr(attrs, "alt").filter(|a| !a.trim().is_empty()) {
-                b.push_text(&format!(" [{}] ", alt.trim()));
-            }
-        }
+        ("img", false) => image_element(b, attrs),
         ("td" | "th", false) => b.push_text(" "),
         ("video" | "audio" | "source", _) => media_element(b, name, closing, attrs),
         _ if BLOCKS.contains(&name) => {
@@ -351,55 +309,6 @@ fn element(b: &mut Builder, name: &str, closing: bool, attrs: &str) {
         }
         _ => {}
     }
-}
-
-/// `<video>`, `<audio>` and their `<source>`s.
-fn media_element(b: &mut Builder, name: &str, closing: bool, attrs: &str) {
-    match (name, closing) {
-        ("source", false) => {
-            let src = attr(attrs, "src").and_then(|s| join(&b.base, &s));
-            let kind = attr(attrs, "type").unwrap_or_default().to_ascii_lowercase();
-            let Some((m, src)) = b.media.as_mut().zip(src) else {
-                return;
-            };
-            let playable = PLAYABLE.iter().any(|p| kind.contains(p)) || is_playable(&src);
-            if m.src.is_none() || (playable && !m.src.as_deref().is_some_and(is_playable)) {
-                m.src = Some(src);
-            }
-        }
-        ("source", true) => {}
-        (_, true) => end_media(b),
-        (_, false) => {
-            end_media(b);
-            b.flush();
-            let kind = if name == "video" {
-                MediaKind::Video
-            } else {
-                MediaKind::Audio
-            };
-            let label = attr(attrs, "title")
-                .or_else(|| attr(attrs, "aria-label"))
-                .unwrap_or_default();
-            let src = attr(attrs, "src").and_then(|s| join(&b.base, &s));
-            b.media = Some(PendingMedia { kind, src, label });
-        }
-    }
-}
-
-/// The `<video>`/`<audio>` being read becomes a block (when it named a file).
-fn end_media(b: &mut Builder) {
-    if let Some(m) = b.media.take() {
-        if let Some(src) = m.src {
-            if b.doc.blocks.len() < MAX_BLOCKS {
-                b.doc.blocks.push(Block::media(m.kind, &src, &m.label));
-            }
-        }
-    }
-}
-
-fn is_playable(src: &str) -> bool {
-    let lower = src.to_ascii_lowercase();
-    PLAYABLE.iter().any(|p| lower.contains(p))
 }
 
 /// End of a tag starting at `s[0] == '<'`: the `>` outside quotes.

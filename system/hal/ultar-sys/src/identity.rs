@@ -58,22 +58,81 @@ pub fn switch_identity(identity: &Identity) -> Result<(), IdentityError> {
     if identity.groups.len() > MAX_GROUPS {
         return Err(IdentityError::TooManyGroups);
     }
+    let kernel = |error: rustix::io::Errno| IdentityError::Kernel(error.into());
+    let mut identity = std::borrow::Cow::Borrowed(identity);
+    if needs_inet_group(&identity) {
+        let mut with = identity.into_owned();
+        with.groups.push(ANDROID_INET_GROUP);
+        identity = std::borrow::Cow::Owned(with);
+    }
     let groups: Vec<Gid> = identity
         .groups
         .iter()
         .map(|gid| Gid::from_raw_unchecked(*gid))
         .collect();
-    let kernel = |error: rustix::io::Errno| IdentityError::Kernel(error.into());
     rustix::thread::set_thread_groups(&groups).map_err(kernel)?;
     let gid = Gid::from_raw_unchecked(identity.gid);
     rustix::thread::set_thread_res_gid(gid, gid, gid).map_err(kernel)?;
     let uid = Uid::from_raw_unchecked(identity.uid);
     rustix::thread::set_thread_res_uid(uid, uid, uid).map_err(kernel)?;
-    if current_identity_matches(identity) {
+    if current_identity_matches(&identity) {
         Ok(())
     } else {
         Err(IdentityError::NotApplied)
     }
+}
+
+/// The group an Android kernel ("paranoid network", `CONFIG_ANDROID_PARANOID_NETWORK`)
+/// demands of every process that opens an internet socket (`AID_INET`). Ultar on such a
+/// kernel (the TV box's Rockchip kernel, `docs/integration/tv-box-rk3128.md`) gives it to
+/// every identity it switches to that the kernel would otherwise refuse: the same as any
+/// process may on a plain Linux kernel. What may reach the network stays decided where it
+/// is everywhere else (cells, net guard), not by this group.
+pub const ANDROID_INET_GROUP: u32 = 3003;
+
+/// Whether `identity` would be refused internet sockets by the kernel for lack of
+/// [`ANDROID_INET_GROUP`]: asked the kernel itself, with the effective user id switched
+/// for the test only (the saved id stays root, so the switch back is allowed). Only a
+/// root caller switching to another user asks; any other case, and a kernel that refuses
+/// a step of the test, answers no (the switch itself then reads back what it set).
+fn needs_inet_group(identity: &Identity) -> bool {
+    if !cfg!(target_os = "linux")
+        || identity.uid == 0
+        || identity.groups.contains(&ANDROID_INET_GROUP)
+        || identity.groups.len() >= MAX_GROUPS
+        || !rustix::process::geteuid().is_root()
+        || !rustix::process::getuid().is_root()
+    {
+        return false;
+    }
+    let root = Uid::ROOT;
+    let uid = Uid::from_raw_unchecked(identity.uid);
+    let groups: Vec<Gid> = identity
+        .groups
+        .iter()
+        .map(|gid| Gid::from_raw_unchecked(*gid))
+        .collect();
+    let Ok(before) = rustix::process::getgroups() else {
+        return false;
+    };
+    if rustix::thread::set_thread_groups(&groups).is_err() {
+        return false;
+    }
+    if rustix::thread::set_thread_res_uid(root, uid, root).is_err() {
+        let _ = rustix::thread::set_thread_groups(&before);
+        return false;
+    }
+    let refused = matches!(
+        rustix::net::socket(
+            rustix::net::AddressFamily::INET,
+            rustix::net::SocketType::DGRAM,
+            None
+        ),
+        Err(rustix::io::Errno::ACCESS)
+    );
+    let _ = rustix::thread::set_thread_res_uid(root, root, root);
+    let _ = rustix::thread::set_thread_groups(&before);
+    refused
 }
 
 /// Whether the real and effective ids and the groups are `identity`.

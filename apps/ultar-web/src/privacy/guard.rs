@@ -104,7 +104,8 @@ fn number(p: &str) -> Option<u64> {
     }
 }
 
-fn local_ip(ip: IpAddr) -> bool {
+/// An address of this device or the local network (never reached by a page).
+pub fn local_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => local_v4(v4),
         IpAddr::V6(v6) => {

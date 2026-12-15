@@ -8,6 +8,10 @@
 //! * **Nothing from the internet reaches the system** ([`guard`]): only `http`/`https`; no
 //!   address of this device or the local network (also not after a redirect); pages run no
 //!   program; the browser itself runs in its own cell without rights to the system.
+//!
+//! On the TV box (`--direct`, no Tor) the full engine's only way to the internet is the
+//! browser's [`gate`], which keeps the second rule there.
 
+pub mod gate;
 pub mod guard;
 pub mod persona;

@@ -44,6 +44,8 @@ fn main() -> Result<(), Failure> {
             proxy: Some(proxy.clone()),
             proxy_socket: None,
             audio_socket: None,
+            direct: false,
+            spatial: false,
         };
         std::fs::create_dir_all(&config.profile)?;
         let mut browser = Browser::new(

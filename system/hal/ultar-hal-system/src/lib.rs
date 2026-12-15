@@ -12,7 +12,8 @@
 //! [`kernel_drivers`] reads which built-in kernel drivers exist and what they operate.
 //! This crate is the only place where hardware paths (`/proc/ultar/…`, `/sys/…`) appear.
 //! [`load`] reads processor load and memory in use, [`torch`] finds and switches the camera light,
-//! [`vibrator`] finds and pulses the vibration motor.
+//! [`vibrator`] finds and pulses the vibration motor. [`tcp_peers`] names the users at both
+//! ends of a local TCP connection.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
@@ -22,6 +23,7 @@ pub mod hardware;
 pub mod kernel_drivers;
 pub mod load;
 pub mod seat_nodes;
+pub mod tcp_peers;
 pub mod torch;
 pub mod vibrator;
 

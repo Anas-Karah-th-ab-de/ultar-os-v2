@@ -3,11 +3,12 @@ Ultar Web zeichnet ohne GPU: WEBKIT_DISABLE_HARDWARE_ACCELERATION=1 schaltet Ski
 
 --- a/Source/WebKit/UIProcess/API/glib/WebKitSettings.cpp
 +++ b/Source/WebKit/UIProcess/API/glib/WebKitSettings.cpp
-@@ -73,6 +73,13 @@
+@@ -72,6 +72,13 @@
+         pictographFontFamily = preferences->pictographFontFamily().utf8();
          mathFontFamily = preferences->mathFontFamily().utf8();
          defaultCharset = preferences->defaultTextEncodingName().utf8();
 +#if PLATFORM(WPE)
-+        if (const char* v = getenv("WEBKIT_DISABLE_HARDWARE_ACCELERATION"); v && strcmp(v, "0")) {
++        if (const char* disabled = g_getenv("WEBKIT_DISABLE_HARDWARE_ACCELERATION"); disabled && g_strcmp0(disabled, "0")) {
 +            preferences->setHardwareAccelerationEnabled(false);
 +            preferences->setAcceleratedCompositingEnabled(false);
 +            preferences->setForceCompositingMode(false);

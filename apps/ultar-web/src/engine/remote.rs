@@ -38,7 +38,8 @@ pub const READY_TIMEOUT: Duration = Duration::from_secs(20);
 pub struct HostConfig {
     /// The host program (`<bundle>/libexec/ultar-web-engine`).
     pub program: PathBuf,
-    /// The cell; `None` only for development (`--no-cell`), never in a release.
+    /// The cell. `None` (`--no-cell`): development, never in a release – and the host of the
+    /// TV box, which builds no cell and confines itself (docs/integration/wpe-engine.md).
     pub cell: Option<CellSpec>,
     /// Profile folder (cookies, cache, local storage).
     pub profile: PathBuf,
@@ -49,8 +50,9 @@ pub struct HostConfig {
     /// Compiled content-blocker list (`ultar-web-filter` output), if any.
     pub filter: Option<PathBuf>,
     /// The only way out to the internet for the engine: the browser's Tor port for HTTP
-    /// `CONNECT` with its secret (`http://user:password@127.0.0.1:port`). An engine host given
-    /// a proxy sends nothing past it.
+    /// `CONNECT` with its secret (`http://user:password@127.0.0.1:port`), or on the TV box the
+    /// browser's gate to the internet without Tor (`privacy::gate`, `http://127.0.0.1:port`).
+    /// An engine host given a proxy sends nothing past it.
     pub proxy: Option<String>,
     /// The way out of an engine in a cell **without network**: the Unix socket of the browser's
     /// Tor client (`ultar_tor::Tor::unix_proxy`, in the engine's folder, see
@@ -60,6 +62,14 @@ pub struct HostConfig {
     /// The sound socket of the engine (`--audio-socket`): in a cell the relay's socket in the
     /// engine's folder, without a cell the browser's stream socket of the sound server.
     pub audio_socket: Option<PathBuf>,
+    /// The engine goes straight to the internet (`--direct`), with nothing between it and the
+    /// local network: only for trying the engine (the probe of `tvbox-web-host`); the browser
+    /// of the TV box gives its gate as `proxy` instead (docs/integration/tv-box-rk3128.md).
+    /// Never together with a proxy; an engine host told neither refuses to run.
+    pub direct: bool,
+    /// The arrow keys of a remote control move the focus from link to link of a page
+    /// (`--spatial`, the TV box).
+    pub spatial: bool,
 }
 
 /// The environment of the host (it starts with an empty one): the time zone every page sees
@@ -92,6 +102,12 @@ impl HostConfig {
         if let Some(socket) = &self.audio_socket {
             args.push("--audio-socket".into());
             args.push(socket.clone().into_os_string());
+        }
+        if self.direct {
+            args.push("--direct".into());
+        }
+        if self.spatial {
+            args.push("--spatial".into());
         }
         match &self.cell {
             Some(cell) => args.extend(cell.args()),
@@ -265,7 +281,9 @@ impl RemoteEngine {
         let fd = self.fds.pop_front().ok_or(EngineError::Disconnected)?;
         let file = File::from(fd);
         let size = u64::from(stride) * u64::from(height);
-        let len = file.metadata().map_err(EngineError::Io)?.len();
+        // how much shared memory the host gave: a memory file, or an ashmem region on a kernel
+        // without memory files (the TV box)
+        let len = ultar_surface::shared::len(&file).map_err(EngineError::Io)?;
         if size > MAX_BUFFER || len < size || !self.tabs.contains_key(&tab) {
             return Err(EngineError::Limit);
         }

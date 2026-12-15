@@ -1,27 +1,38 @@
 //! The reader engine: shows web pages without a browser engine, in pure Rust. Pages are
 //! fetched over HTTP(S) on a worker thread ([`fetch`]), read as text with links ([`html`]),
 //! laid out with the system's fonts (Arabic from the right) and drawn into the tab's frame
-//! ([`page`]). No script runs, nothing is stored on disk; images and styles are not shown.
+//! ([`page`]). Pictures are fetched and shown in the text ([`images`]), sound and video play
+//! in their boxes ([`playing`]). No script runs, nothing is stored on disk; styles are not
+//! applied.
 //! Used when the full engine bundle (`/usr/lib/ultar/web`) is not installed, e.g. on the PC
 //! image and on the Ultar kernel.
 
+mod answer;
+mod dpad;
 pub mod fetch;
 pub mod html;
+mod images;
 pub mod page;
 mod playing;
+mod public_dns;
+
+/// The addresses a page may reach on the direct route (also the full engine's gate,
+/// `privacy::gate`).
+pub use public_dns::public as public_addresses;
 
 use super::{
     DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PointerInput,
     RequestId, TabId, WebEngine, MAX_TABS,
 };
 use crate::privacy::persona::Persona;
-use html::{Block, Document, Kind};
+use dpad::{dpad, visible, View};
+use html::Document;
 use page::{Laid, Painting};
 use rustix::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use ultar_i18n::{Arg, Lang, Translator};
+use ultar_i18n::{Lang, Translator};
 use ultar_ui::canvas::Canvas;
 
 /// Lines one arrow key scrolls, in points.
@@ -38,6 +49,8 @@ mod code {
     pub const END: u16 = 107;
     pub const DOWN: u16 = 108;
     pub const PAGE_DOWN: u16 = 109;
+    /// Enter, and OK of a remote control (the HAL reports it as Enter).
+    pub const ENTER: u16 = 28;
 }
 
 struct Tab {
@@ -53,6 +66,15 @@ struct Tab {
     pressed: Option<(f32, f32)>,
     /// Sound and video playing in the page.
     media: playing::TabMedia,
+    /// The links, linked pictures and players of the laid page, the stops of the D-pad
+    /// ([`page::link_stops`]).
+    stops: Vec<page::LinkStop>,
+    /// The link the D-pad is on (an index into `stops`), shown with a ring; OK opens it.
+    focus: Option<usize>,
+    /// The pictures of the page.
+    pictures: images::Pictures,
+    /// The tab is the one being looked at.
+    visible: bool,
 }
 
 struct Done {
@@ -60,6 +82,12 @@ struct Done {
     load: u64,
     url: String,
     result: Result<fetch::Fetched, fetch::FetchError>,
+}
+
+/// What the worker threads send: the answer for a page or for one of its pictures.
+enum Arrival {
+    Page(Done),
+    Picture(images::Came),
 }
 
 /// The engine.
@@ -71,10 +99,12 @@ pub struct ReaderEngine {
     client: fetch::Client,
     painting: Painting,
     tr: Translator,
-    done_tx: Sender<Done>,
-    done_rx: Receiver<Done>,
+    done_tx: Sender<Arrival>,
+    done_rx: Receiver<Arrival>,
     wake_read: OwnedFd,
     wake_write: OwnedFd,
+    /// Up and Down move between the links (the D-pad of a TV remote) instead of scrolling.
+    dpad: bool,
 }
 
 impl ReaderEngine {
@@ -100,7 +130,15 @@ impl ReaderEngine {
             done_rx,
             wake_read,
             wake_write,
+            dpad: false,
         })
+    }
+
+    /// The engine for a D-pad (a TV remote): Up and Down go from link to link ([`dpad`]), OK
+    /// opens the focused one. Without it Up and Down scroll, as with a keyboard.
+    pub fn with_dpad(mut self, on: bool) -> ReaderEngine {
+        self.dpad = on;
+        self
     }
 
     fn tab(&mut self, tab: TabId) -> Result<&mut Tab, EngineError> {
@@ -117,7 +155,7 @@ impl ReaderEngine {
             progress: 0.1,
         });
         if url == "about:blank" {
-            let _ = self.done_tx.send(Done {
+            let _ = self.done_tx.send(Arrival::Page(Done {
                 tab,
                 load,
                 url: url.clone(),
@@ -126,7 +164,7 @@ impl ReaderEngine {
                     mime: "text/html".into(),
                     text: String::new(),
                 }),
-            });
+            }));
             let _ = rustix::io::write(&self.wake_write, &[1]);
             return Ok(());
         }
@@ -136,12 +174,12 @@ impl ReaderEngine {
         let fetch_url = plain_search(&url);
         std::thread::spawn(move || {
             let result = client.get(&fetch_url);
-            let _ = tx.send(Done {
+            let _ = tx.send(Arrival::Page(Done {
                 tab,
                 load,
                 url,
                 result,
-            });
+            }));
             let _ = rustix::io::write(&wake, &[1]);
         });
         Ok(())
@@ -155,7 +193,7 @@ impl ReaderEngine {
         if !current {
             return;
         }
-        let tab = done.tab;
+        let (tab, load) = (done.tab, done.load);
         let (url, doc, secure) = self.document(done);
         let Some(t) = self.tabs.get_mut(&tab) else {
             return;
@@ -174,7 +212,10 @@ impl ReaderEngine {
         t.doc = Some(doc);
         t.scroll = 0.0;
         t.laid = None;
+        t.focus = None;
         t.media.clear();
+        // the workers of the page before stop; its pixels are given back
+        t.pictures = images::Pictures::for_load(load);
         let (can_back, can_forward) = (t.index > 0, t.index + 1 < t.history.len());
         self.events.extend([
             EngineEvent::Navigated {
@@ -192,77 +233,9 @@ impl ReaderEngine {
             },
         ]);
         self.render(tab);
+        self.start_pictures(tab);
         if autoplay {
             self.autoplay(tab);
-        }
-    }
-
-    /// The page that came (or the page that says why none came): address, text, secure?
-    fn document(&self, done: Done) -> (String, Document, bool) {
-        match done.result {
-            Ok(f) => {
-                let secure = f.url.starts_with("https://");
-                let doc = if fetch::is_media(&f.mime) {
-                    let kind = if f.mime.starts_with("video/") {
-                        html::MediaKind::Video
-                    } else {
-                        html::MediaKind::Audio
-                    };
-                    Document {
-                        title: String::new(),
-                        blocks: vec![Block::media(kind, &f.url, "")],
-                    }
-                } else if f.mime == "text/plain" {
-                    Document {
-                        title: String::new(),
-                        blocks: vec![Block {
-                            kind: Kind::Pre,
-                            text: f.text,
-                            links: Vec::new(),
-                        }],
-                    }
-                } else {
-                    html::read(&f.text, &f.url)
-                };
-                (f.url, doc, secure)
-            }
-            Err(e) => {
-                let doc = self.error_page(&done.url, &e);
-                (done.url, doc, false)
-            }
-        }
-    }
-
-    fn error_page(&self, url: &str, e: &fetch::FetchError) -> Document {
-        let reason = match e {
-            fetch::FetchError::Unreachable(why) => self
-                .tr
-                .t_args("web.reader.unreachable", &[("reason", Arg::Str(why))]),
-            fetch::FetchError::Status(code) => self
-                .tr
-                .t_args("web.reader.status", &[("code", Arg::Int(i64::from(*code)))]),
-            fetch::FetchError::NotText(mime) => self
-                .tr
-                .t_args("web.reader.not_text", &[("type", Arg::Str(mime))]),
-            fetch::FetchError::TooLarge => self.tr.t("web.reader.too_large").into_owned(),
-            fetch::FetchError::Blocked(_) => self.tr.t("web.reader.blocked").into_owned(),
-        };
-        let para = |text: String| Block {
-            kind: Kind::Para,
-            text,
-            links: Vec::new(),
-        };
-        Document {
-            title: self.tr.t("web.reader.failed").into_owned(),
-            blocks: vec![
-                Block {
-                    kind: Kind::Heading(2),
-                    text: self.tr.t("web.reader.failed").into_owned(),
-                    links: Vec::new(),
-                },
-                para(url.to_owned()),
-                para(reason),
-            ],
         }
     }
 
@@ -278,16 +251,23 @@ impl ReaderEngine {
         let Some(doc) = &t.doc else {
             return;
         };
+        let (media, pictures, tr) = (&t.media, &t.pictures, &self.tr);
         if t.laid.is_none() {
-            t.laid = Some(self.painting.lay_out(doc, w, scale));
+            let known = |src: &str| pictures.known(src);
+            let laid = self.painting.lay_out(doc, w, scale, &known);
+            t.stops = page::link_stops(&laid);
+            t.laid = Some(laid);
         }
         let Some(laid) = &t.laid else {
             return;
         };
         t.scroll = t.scroll.clamp(0.0, (laid.height - h as f32).max(0.0));
-        let (media, tr) = (&t.media, &self.tr);
-        let view = |src: &str| media.view(src, tr);
-        t.frame = self.painting.draw(laid, (w, h), t.scroll, &view);
+        let boxes = page::Boxes {
+            media: &|src| media.view(src, tr, pictures.poster(doc, src)),
+            pictures: &|src| pictures.get(src),
+            focus: t.focus.and_then(|i| t.stops.get(i)).map(|l| l.rect),
+        };
+        t.frame = self.painting.draw(laid, (w, h), t.scroll, &boxes);
         if t.frame.is_some() {
             self.events.push(EngineEvent::Frame {
                 tab,
@@ -298,6 +278,46 @@ impl ReaderEngine {
                     y1: h,
                 },
             });
+        }
+    }
+
+    /// Up or down on the D-pad: to the previous or next link when it is near, else one step
+    /// of scrolling ([`dpad`]).
+    fn step_link(&mut self, tab: TabId, down: bool) -> Result<(), EngineError> {
+        let t = self.tab(tab)?;
+        let (h, s) = (t.size.1 as f32, t.size.2);
+        let Some(laid) = &t.laid else {
+            return Ok(());
+        };
+        let spans: Vec<(f32, f32)> = t.stops.iter().map(|l| (l.rect.1, l.rect.3)).collect();
+        let view = View {
+            scroll: t.scroll,
+            height: h,
+            max: (laid.height - h).max(0.0),
+            step: STEP * s,
+        };
+        (t.focus, t.scroll) = dpad(&spans, t.focus, view, down);
+        self.render(tab);
+        Ok(())
+    }
+
+    /// OK on the D-pad: the focused link opens; a focused player starts or pauses.
+    fn open_focused(&mut self, tab: TabId) -> Result<(), EngineError> {
+        let t = self.tab(tab)?;
+        let Some(stop) = t.focus.and_then(|i| t.stops.get(i)).cloned() else {
+            return Ok(());
+        };
+        match stop.plays {
+            Some(kind) => {
+                let player = page::MediaBox {
+                    src: stop.href,
+                    kind,
+                    rect: stop.rect,
+                };
+                self.click_media(tab, &player);
+                Ok(())
+            }
+            None => self.navigate(tab, stop.href),
         }
     }
 
@@ -347,6 +367,10 @@ impl WebEngine for ReaderEngine {
                 loading: None,
                 pressed: None,
                 media: playing::TabMedia::default(),
+                stops: Vec::new(),
+                focus: None,
+                pictures: images::Pictures::default(),
+                visible: false,
             },
         );
         Ok(tab)
@@ -406,6 +430,7 @@ impl WebEngine for ReaderEngine {
         if t.size != size {
             if t.size.0 != width || t.size.2 != scale {
                 t.laid = None;
+                t.focus = None;
             }
             t.size = size;
             self.render(tab);
@@ -413,9 +438,11 @@ impl WebEngine for ReaderEngine {
         Ok(())
     }
     fn set_visible(&mut self, tab: TabId, visible: bool) -> Result<(), EngineError> {
-        self.tab(tab)?;
+        self.tab(tab)?.visible = visible;
         if visible {
             self.render(tab);
+            // pictures it gave up for another tab while in the background
+            self.start_pictures(tab);
         }
         Ok(())
     }
@@ -455,18 +482,32 @@ impl WebEngine for ReaderEngine {
         };
         let page = (h - STEP * s).max(STEP * s);
         let by = match input.code {
+            code::UP | code::DOWN if self.dpad => {
+                return self.step_link(tab, input.code == code::DOWN)
+            }
             code::UP => -STEP * s,
             code::DOWN => STEP * s,
+            code::ENTER => return self.open_focused(tab),
             code::PAGE_UP => -page,
             code::PAGE_DOWN | code::SPACE => page,
             code::HOME => f32::MIN / 4.0,
             code::END => f32::MAX / 4.0,
             _ => return Ok(()),
         };
-        self.scroll_by(tab, by)
+        let t = self.tab(tab)?;
+        let max = t.laid.as_ref().map_or(0.0, |l| (l.height - h).max(0.0));
+        t.scroll = (t.scroll + by).clamp(0.0, max);
+        // a link that left the screen is no longer the D-pad's (OK would open it unseen)
+        let (scroll, stops) = (t.scroll, &t.stops);
+        t.focus = t
+            .focus
+            .filter(|i| stops.get(*i).is_some_and(|l| visible(l.rect, scroll, h)));
+        self.render(tab);
+        Ok(())
     }
     fn set_protection(&mut self, tab: TabId, _on: bool) -> Result<(), EngineError> {
-        // nothing runs and nothing third-party is fetched: there is nothing to block
+        // no script runs, no cookie is kept, no referrer is sent; pictures are fetched like
+        // pages, with the persona's headers only: there is nothing more to block
         self.tab(tab).map(|_| ())
     }
     fn answer_permission(&mut self, _request: RequestId, _allow: bool) -> Result<(), EngineError> {
@@ -478,7 +519,7 @@ impl WebEngine for ReaderEngine {
     fn poll(&mut self, timeout: Option<Duration>) -> Result<Vec<EngineEvent>, EngineError> {
         let mut buf = [0u8; 64];
         while rustix::io::read(&self.wake_read, &mut buf).is_ok_and(|n| n > 0) {}
-        let mut arrived: Vec<Done> = self.done_rx.try_iter().collect();
+        let mut arrived: Vec<Arrival> = self.done_rx.try_iter().collect();
         if arrived.is_empty() && self.events.is_empty() {
             if let Some(t) = timeout.filter(|t| !t.is_zero()) {
                 if let Ok(done) = self.done_rx.recv_timeout(t) {
@@ -486,8 +527,16 @@ impl WebEngine for ReaderEngine {
                 }
             }
         }
-        for done in arrived {
-            self.arrived(done);
+        // pictures that came together are fitted into their page together
+        let mut fitted = std::collections::BTreeSet::new();
+        for arrival in arrived {
+            match arrival {
+                Arrival::Page(done) => self.arrived(done),
+                Arrival::Picture(came) => fitted.extend(self.picture_came(came)),
+            }
+        }
+        for tab in fitted {
+            self.settle(tab);
         }
         self.refresh_all_media();
         Ok(std::mem::take(&mut self.events))
