@@ -10,6 +10,8 @@
 #   deliver.sh tools <dir>                                  builds the programs (release profile) into <dir>
 #   deliver.sh apps       <upload.zip> <out>                store packages (pack-upload.sh apps)
 #   deliver.sh components <upload.zip> <out>                one runtime component (pack-upload.sh components)
+#   deliver.sh models <id>.modelpack.toml <out>             a model pack's manifest (tools/release/models), signed with
+#                                                           the store key; its parts go on sticks (model-stick.sh)
 #   deliver.sh update     <upload.zip> <out>                system update (pack-upload.sh update)
 #   deliver.sh os <version> <channel> <notes.json> <out> <file>...   installation media (build-release.sh)
 #
@@ -41,12 +43,13 @@ if [ "$KIND" = tools ]; then
   mkdir -p "$DIR"
   (cd "$REPO" && cargo build -q --locked --release -p ultar-verity -p ultar-secure -p ultar-update -p ultar-sb-sign \
     --features ultar-verity/werkzeug --bin uverity-mk --bin uverity-sign --bin uupdate-sign --bin ultar-sb-sign \
-    && cargo build -q --locked --release -p ultar-catalog --example catalog-check)
+    && cargo build -q --locked --release -p ultar-catalog --example catalog-check \
+    && cargo build -q --locked --release -p ultar-modelpack --bin ultar-modelpack)
   (cd "$REPO/server/ultar-signd" && cargo build -q --locked --release)
   TD=$(cd "$REPO" && cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
   SD=$(cd "$REPO/server/ultar-signd" && cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
   install -m 0755 "$TD/release/uverity-mk" "$TD/release/uverity-sign" "$TD/release/uupdate-sign" "$TD/release/ultar-sb-sign" \
-    "$TD/release/examples/catalog-check" "$SD/release/ultar-signd" "$DIR/"
+    "$TD/release/examples/catalog-check" "$TD/release/ultar-modelpack" "$SD/release/ultar-signd" "$DIR/"
   echo "DELIVER: OK (tools in $DIR)"
   exit 0
 fi
@@ -55,7 +58,7 @@ TOOLS=${ULTAR_TOOLS:?ULTAR_TOOLS: the programs of deliver.sh tools}
 KEYS=${ULTAR_KEYS:-$REPO/tools/release/keys}
 TRUST=${ULTAR_TRUST:-$REPO/rootfs/etc/ultar}
 [ -n "${ULTAR_SIGNER:-}" ] && [ -x "$ULTAR_SIGNER" ] || fail "ULTAR_SIGNER is not a program: ${ULTAR_SIGNER:-}"
-for p in uverity-mk uverity-sign uupdate-sign ultar-sb-sign ultar-signd catalog-check; do
+for p in uverity-mk uverity-sign uupdate-sign ultar-sb-sign ultar-signd catalog-check ultar-modelpack; do
   [ -x "$TOOLS/$p" ] || fail "$TOOLS/$p missing (deliver.sh tools)"
 done
 export ULTAR_SIGNER ULTAR_SB_SIGN=$TOOLS/ultar-sb-sign ULTAR_SIGN_SOCK=ext: ULTAR_SIGND=$TOOLS/ultar-signd
@@ -123,6 +126,14 @@ os)
   ULTAR_DOWNLOADS=$T/dl ULTAR_BACKUP_DIR=$T/backup bash "$V/publish-release.sh" "$VER" "$CH" "$NOTES" "$@" \
     || fail "publish-release.sh"
   python3 -I "$GH" index os "$T/dl" "$OUT" --version "$VER" --commit "$COMMIT" ;;
+models)
+  M=${2:?manifest}; OUT=$(out_dir "${3:?out}")
+  case $M in *.modelpack.toml) ;; *) fail "not a model pack manifest: $M" ;; esac
+  mkdir -p "$T/m"; cp "$M" "$T/m/"
+  # the store key, checked against the public key the devices trust (tools/release/keys/store.ed25519)
+  "$TOOLS/ultar-modelpack" sign-ext "$T/m/$(basename "$M")" --signer "$ULTAR_SIGNER" --name store \
+    --expect "$KEYS/store.ed25519" || fail "signing the manifest"
+  python3 -I "$GH" index models "$T/m" "$OUT" --commit "$COMMIT" ;;
 *) sed -n '9,14p' "$0"; exit 2 ;;
 esac
 echo "DELIVER: OK ($KIND -> $(ls "${OUT:-$3}" | wc -l) files, ultar-delivery.json)"

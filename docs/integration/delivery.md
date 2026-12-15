@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
+Status: 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
 
 ## Purpose
 
@@ -29,7 +29,8 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 | Part | Path |
 |---|---|
 | Workflow (jobs `build` on `main`, `sign` in environment `ultar-release`) | `.github/workflows/deliver.yml` |
-| Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`) |
+| Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`, `models`) |
+| Model packs: manifests to deliver, stick | `tools/release/models/<id>.modelpack.toml` (made with `tools/llm-modelpack.sh`), `tools/release/model-stick.sh` |
 | Release index, publishing to the release repo | `tools/release/gh-deliver.py` (`unpack`, `index`, `current`, `publish`) |
 | Signer for `ext:<name>` keys | `tools/release/secret-signer.sh` (the environment's secrets as files of the step; only the seven online keys), `kms-signer.sh` (option: AWS KMS), `test-signer.sh` (throw-away keys) |
 | Key ceremony of the owner | `tools/release/key-ceremony.sh` (`keys`, `github`, `files`, `anchors`, `rotation`, `all`, `fresh`); for KMS `kms-ceremony.sh` |
@@ -38,7 +39,7 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 | Authenticode signing without OpenSSL engines | `tools/ultar-sb-sign/` (PE/COFF digest, PKCS#7, X.509, Rust) |
 | Signer protocol shared by all tools | `system/core/ultar-signer/` |
 | nginx on the VPS | `tools/release/vps/nginx-delivery.conf`, `ultar-delivery-proxy.conf`, `install-delivery.sh` |
-| Tests | `tools/release/test-deliver.sh`, `sign-chain-staging.sh` with `CHAIN=delivery`, `fake-github.py`, `fake-aws.sh` |
+| Tests | `tools/release/test-models.sh`, `tools/release/test-deliver.sh`, `sign-chain-staging.sh` with `CHAIN=delivery`, `fake-github.py`, `fake-aws.sh` |
 
 ### Keys
 
@@ -75,12 +76,22 @@ third-party action), in the one step that signs, and masks them.
 
 ### Release repo and index
 
-Tags: `store-<UTC yyyymmdd-HHMMSS>`, `update-<version>-<edition>-<arch>-<channel>`, `os-v<version>`. Each release
+Tags: `store-<UTC yyyymmdd-HHMMSS>`, `update-<version>-<edition>-<arch>-<channel>`, `os-v<version>`,
+`models-<id>-<version>`. Each release
 carries `ultar-delivery.json` (format `ultar-delivery-v1`): `kind`, `tag`, `created`, `commit`, and `files` – served
 path → `{asset, size, sha256}`, or `{release: <older store tag>, asset, size, sha256}` for a file that stays in an
 earlier store release (a store delivery uploads only what changed). An update index adds `update` (channel,
 version, arch, edition, roothash, sig, file); an OS index adds `os` (version, date, channel, notes, files with their
 `.sig`). Asset names replace `/` by `--`; GitHub allows at most 2 GiB per asset.
+
+**Model packs** (`kind = models`, architecture/adr-modellpakete.md): the release holds only
+`ultar-models/<id>.modelpack.toml` and its `.sig` – the manifest committed in `tools/release/models/`, signed in the
+job `sign` with the **store key** (`ultar-modelpack sign-ext` over the signer protocol, refused unless the key is
+`tools/release/keys/store.ed25519`); the index adds `models` (id, version, tier). The files themselves (Qwen4:
+36 GB in 34 parts) are not uploaded: `tools/release/model-stick.sh <manifest> <files> <stick>` cuts them again where
+they are and puts only parts whose hashes are the signed ones onto the stick (`ultar-models/`), next to the manifest
+and signature from the release; the device finds the pack there and checks every part and file again. Deliver:
+Actions → "Delivery" → kind `models`, model = the manifest id.
 
 The current store is the newest published (not pre-release) `store-*` release. **Taking a delivery back** = marking
 its release as pre-release on GitHub; the portal then serves the one before (within 60 s).
@@ -191,7 +202,13 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   key not listed under an approver's name, a changed or added file after approval and a network are refused; two
   people approve → the real signer gets the call unchanged.
 
-Not run: the workflow itself, real GitHub secrets, AWS, a real release repo, the portal on the VPS, a device
+* Model packs (**Linux**, server1, 2026-12-15): `bash tools/release/test-models.sh`: `TEST-MODELS: OK` – a
+  throw-away store key through `secret-signer.sh` (`sign-ext` refuses a key other than the expected one), index
+  `models-mini-1` with only manifest and signature, `model-stick.sh` + `find` + `install` give the same bytes, a
+  changed file never reaches the stick. Qwen4 cut with `tools/llm-modelpack.sh` (manifest
+  `tools/release/models/qwen4-35b-a3b-ud-q4_k_xl.modelpack.toml`).
+
+Not run: the workflow itself (also not kind `models`), real GitHub secrets, AWS, a real release repo, the portal on the VPS, a device
 taking a delivery through it, the OVMF boot of a start image signed this way (CI kernel job).
 
 ## Open
@@ -199,6 +216,9 @@ taking a delivery through it, the OVMF boot of a start image signed this way (CI
 OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
+
+* 2026-12-15: kind `models` – model pack manifests signed with the store key and published; parts on sticks
+  (`model-stick.sh`). The portal does not serve `models` releases yet (codecraft-platform).
 
 * 2026-12-12: first real `deliver.yml` run (update): build and signing OK (version 9005, start chain from the new root),
   upload refused – `ULTAR_RELEASE_REPO` ended in a dot; the sign job now checks repo name and token access first.
