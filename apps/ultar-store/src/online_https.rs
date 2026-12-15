@@ -39,8 +39,17 @@ pub fn tls_available() -> bool {
 }
 
 /// HTTPS `GET` with ureq.
+///
+/// Two clients: the usual one offers the post-quantum key exchange (X25519MLKEM768), whose
+/// ClientHello is larger than one segment; some networks drop such a hello without an answer
+/// (the cable network of the test bench, OFFEN-PLAN 7.20 – Ubuntu fails there too). When the
+/// handshake breaks off, the request is made once more with the classic groups only (X25519,
+/// P-256), a hello of one segment; once that worked, it is tried first. The certificate check is
+/// the same for both.
 pub struct UreqFetch {
     agent: ureq::Agent,
+    classic: ureq::Agent,
+    prefer_classic: std::sync::atomic::AtomicBool,
 }
 
 impl UreqFetch {
@@ -49,9 +58,28 @@ impl UreqFetch {
         if !tls_available() {
             return None;
         }
+        Some(UreqFetch {
+            agent: agent(false),
+            classic: agent(true),
+            prefer_classic: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+}
+
+/// A client; `classic`: without the post-quantum key exchange (a ClientHello of one segment).
+fn agent(classic: bool) -> ureq::Agent {
+    let mut provider = rustls_graviola::default_provider();
+    if classic {
+        provider.kx_groups.retain(|g| {
+            !format!("{:?}", g.name())
+                .to_ascii_uppercase()
+                .contains("MLKEM")
+        });
+    }
+    {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls_graviola::default_provider()))
+            .unversioned_rustls_crypto_provider(Arc::new(provider))
             .root_certs(RootCerts::WebPki)
             .disable_verification(false)
             .build();
@@ -71,9 +99,39 @@ impl UreqFetch {
             .timeout_recv_response(Some(TIMEOUT))
             .timeout_per_read(Some(TIMEOUT))
             .build();
-        Some(UreqFetch {
-            agent: ureq::Agent::new_with_config(config),
-        })
+        ureq::Agent::new_with_config(config)
+    }
+}
+
+impl UreqFetch {
+    /// The response of `url` (with `range` from that byte): the preferred client first, the
+    /// other one when the connection or the handshake broke off.
+    fn call(&self, url: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        use std::sync::atomic::Ordering;
+        let classic_first = self.prefer_classic.load(Ordering::Relaxed);
+        let order = if classic_first {
+            [&self.classic, &self.agent]
+        } else {
+            [&self.agent, &self.classic]
+        };
+        let mut last = None;
+        for (i, a) in order.into_iter().enumerate() {
+            let mut request = a.get(url);
+            if from > 0 {
+                request = request.header("Range", format!("bytes={from}-"));
+            }
+            match request.call() {
+                Ok(r) => {
+                    let used_classic = (i == 0) == classic_first;
+                    self.prefer_classic.store(used_classic, Ordering::Relaxed);
+                    return Ok(r);
+                }
+                // statuses are answers (http_status_as_error is off): an error here is the
+                // connection, the handshake or a time-out
+                Err(e) => last = Some(e),
+            }
+        }
+        Err(last.expect("two clients were tried"))
     }
 }
 
@@ -92,11 +150,7 @@ impl Fetch for UreqFetch {
         max: u64,
         sink: &mut dyn Write,
     ) -> Result<u64, FetchError> {
-        let mut request = self.agent.get(url);
-        if from > 0 {
-            request = request.header("Range", format!("bytes={from}-"));
-        }
-        let response = request.call().map_err(|_| FetchError::Unreachable)?;
+        let response = self.call(url, from).map_err(|_| FetchError::Unreachable)?;
         let status = response.status().as_u16();
         if status != if from > 0 { 206 } else { 200 } {
             return Err(FetchError::Status(status));
@@ -136,8 +190,22 @@ pub fn check(url: &str) -> String {
         out.push_str("client: none (TLS provider not usable on this CPU)\n");
         return out;
     };
-    let target = format!("{}/{}", url.trim_end_matches('/'), crate::source::CATALOG_FILE);
-    match fetch.agent.get(&target).call() {
+    let target = format!(
+        "{}/{}",
+        url.trim_end_matches('/'),
+        crate::source::CATALOG_FILE
+    );
+    for (name, a) in [("pq", &fetch.agent), ("classic", &fetch.classic)] {
+        out.push_str(&format!("{name}: "));
+        out.push_str(&probe(a, &target));
+    }
+    out
+}
+
+/// One `GET` of `target`: status and size, or the client's error.
+fn probe(a: &ureq::Agent, target: &str) -> String {
+    let mut out = String::new();
+    match a.get(target).call() {
         Ok(r) => {
             let status = r.status().as_u16();
             let n = r
