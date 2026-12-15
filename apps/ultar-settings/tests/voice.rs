@@ -34,7 +34,7 @@ fn voice() -> VoiceState {
 
 fn open(lang: Lang, state: Option<VoiceState>) -> (Shared, App) {
     let world = board_world(1, true);
-    world.borrow_mut().system.voice = state;
+    world.borrow_mut().system.helper.voice = state;
     let app = app(
         &world,
         lang,
@@ -83,7 +83,7 @@ fn choose(app: &mut App, act: Act, index: usize) {
 }
 
 fn state(world: &Shared) -> VoiceState {
-    world.borrow().system.voice.clone().unwrap()
+    world.borrow().system.helper.voice.clone().unwrap()
 }
 
 #[test]

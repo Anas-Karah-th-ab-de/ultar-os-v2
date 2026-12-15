@@ -11,7 +11,7 @@ use ultar_ui::widgets::Tone;
 
 /// Reads the state (`None`: no model-pack service on this device).
 pub fn load(state: &mut State, ports: &mut Ports) {
-    state.status.models = ports.models.state().ok();
+    state.status.models = ports.assistant.models.state().ok();
 }
 
 /// `true` for the actions of this section.
@@ -47,13 +47,13 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     match (act, kind) {
         (Act::ModelInstall(i), ActionKind::Activated) => match shown(c.state).get(i) {
             Some(pack) => {
-                let result = c.ports.models.install(&pack.id);
+                let result = c.ports.assistant.models.install(&pack.id);
                 done(c, result, "app.settings.models.asked")
             }
             None => Outcome::default(),
         },
         (Act::ModelScan, ActionKind::Activated) => {
-            let result = c.ports.models.scan();
+            let result = c.ports.assistant.models.scan();
             done(c, result, "app.settings.models.scanned")
         }
         _ => Outcome::default(),

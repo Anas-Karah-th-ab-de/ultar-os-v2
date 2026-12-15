@@ -503,16 +503,20 @@ fn kernel_fault(f: &TrapFrame, v: u64) -> ! {
     crate::panik::ende()
 }
 
+/// Entry from ring 3: the core and the accounting switch to the kernel, and the thread takes its
+/// address space's turn (one thread of an address space works in the kernel at a time,
+/// paging/mark.rs). Returns whether the thread was told to end meanwhile.
+#[inline(always)]
+fn enter_from_user() -> bool {
+    crate::apic::enter_kernel();
+    crate::acct::enter();
+    crate::paging::mark::enter()
+}
+
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     crate::panik::bei_nmi(f.vector); // the halt NMI of a kernel stop: park before touching any lock
-    let mut gone = false;
-    if f.from_user() {
-        crate::apic::enter_kernel();
-        crate::acct::enter();
-        // one thread of an address space works in the kernel at a time (paging/mark.rs)
-        gone = crate::paging::mark::enter();
-    }
+    let gone = f.from_user() && enter_from_user();
     // a thread told to end (a sibling's `execve`) does so before it acts for its group; if an
     // interrupt brought it here, only after that interrupt was acknowledged (below)
     if gone && (f.vector < 32 || f.vector == VEC_SYSCALL) {

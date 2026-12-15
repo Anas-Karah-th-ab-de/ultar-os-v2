@@ -13,13 +13,13 @@ mod fix;
 mod foreign;
 mod home;
 mod mesh;
+pub(crate) mod models;
 mod more;
 mod network;
 mod panel;
 pub mod security;
 mod sound;
 mod users;
-pub(crate) mod models;
 pub(crate) mod voice;
 mod wifi;
 

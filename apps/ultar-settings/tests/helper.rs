@@ -53,7 +53,7 @@ fn what_the_helper_did_is_listed_with_its_outcome_and_forgotten_after_asking() {
     let plain = app(&world, Lang::En, ThemeKind::Dark, size, "assistant");
     assert!(!shown(&plain).contains("app.settings.helper.did"));
 
-    world.borrow_mut().system.activity = Some(Activity::default());
+    world.borrow_mut().system.helper.activity = Some(Activity::default());
     let empty = app(&world, Lang::Ar, ThemeKind::Dark, size, "assistant");
     assert!(shown(&empty).contains("app.settings.helper.none"));
     assert!(
@@ -65,7 +65,7 @@ fn what_the_helper_did_is_listed_with_its_outcome_and_forgotten_after_asking() {
         entry("make it dark", StepOutcome::Done),
         entry("and again", StepOutcome::NotAllowed),
     ];
-    world.borrow_mut().system.activity = Some(Activity { entries });
+    world.borrow_mut().system.helper.activity = Some(Activity { entries });
     let mut app = app(&world, Lang::Ar, ThemeKind::Dark, size, "assistant");
     let text = shown(&app);
     for wanted in [

@@ -1020,10 +1020,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
     let g = Group {
         space: Some(Arc::new(img.space)),
         fds: console_fds(),
-        cwd: {
-            let c = SHELL_CWD.lock().clone();
-            if c.is_empty() { String::from("/") } else { c }
-        },
+        cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
         vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top },
         umask: 0o22,
@@ -1072,6 +1069,12 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         sysfilter: None, zuteilfehler: false,
     };
     Ok(Box::new(p))
+}
+
+/// The working directory a process the kernel starts gets: the shell's, else `/`.
+fn shell_cwd() -> String {
+    let c = SHELL_CWD.lock().clone();
+    if c.is_empty() { String::from("/") } else { c }
 }
 
 pub fn new_pid() -> u64 {

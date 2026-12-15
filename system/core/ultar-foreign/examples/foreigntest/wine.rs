@@ -7,6 +7,29 @@ use std::process::Command;
 use std::time::Duration;
 use ultar_sys::cell::{self as sys_cell, BindMode};
 
+const MSI: &str = "/opt/ultar-test/program.msi";
+const WIN_MSI: &[&str] = &[
+    "/usr/bin/wine",
+    "msiexec",
+    "/i",
+    "Z:\\opt\\ultar-test\\program.msi",
+    "/qn",
+];
+const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i"];
+// a 32-bit installer of a 64-bit program (foreign-e2e.sh WIN_EXE=…, Notepad++ x64: NSIS)
+const EXE: &str = "/opt/ultar-test/setup.exe";
+const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
+const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
+const STEPS: [(&[&str], &str, u64); 3] = [
+    (&["/usr/bin/wine", "--version"], "wine-", 300),
+    (&["/usr/bin/wineboot", "-i"], "", 1500),
+    (
+        &["/usr/bin/wine", "cmd", "/c", "echo", "ultar-wine"],
+        "ultar-wine",
+        900,
+    ),
+];
+
 /// Wine of the area's component „Windows programs“ under the Linux ABI: `wine --version`, a
 /// new prefix (`wineboot -i`, which starts `wineserver`) and a Windows program (`cmd`). In a
 /// private mount namespace with the area as root, its own `/proc`, `/tmp` and device nodes
@@ -16,28 +39,28 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
     wine_mounts(area)?;
     std::os::unix::fs::chroot(area).map_err(|e| format!("chroot {e}"))?;
     std::env::set_current_dir("/").map_err(|e| e.to_string())?;
-    const MSI: &str = "/opt/ultar-test/program.msi";
-    const WIN_MSI: &[&str] = &[
-        "/usr/bin/wine",
-        "msiexec",
-        "/i",
-        "Z:\\opt\\ultar-test\\program.msi",
-        "/qn",
-    ];
-    const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i"];
-    // a 32-bit installer of a 64-bit program (foreign-e2e.sh WIN_EXE=…, Notepad++ x64: NSIS)
-    const EXE: &str = "/opt/ultar-test/setup.exe";
-    const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
-    const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
-    const STEPS: [(&[&str], &str, u64); 3] = [
-        (&["/usr/bin/wine", "--version"], "wine-", 300),
-        (&["/usr/bin/wineboot", "-i"], "", 1500),
-        (
-            &["/usr/bin/wine", "cmd", "/c", "echo", "ultar-wine"],
-            "ultar-wine",
-            900,
-        ),
-    ];
+    let mut failed = run_steps();
+    if Path::new(EXE).exists() {
+        let there = Path::new(NPP).exists();
+        println!(
+            "FOREIGN-WINDOWS: 32-bit installer put the 64-bit program in place {}",
+            if there { "ok" } else { "FEHLT" }
+        );
+        if !there {
+            failed.push(format!("{NPP} missing after the installer"));
+        }
+    }
+    let result = if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join(" || "))
+    };
+    stop_server();
+    result.map_err(with_prefix)
+}
+
+/// Runs [`STEPS`] and the real programs the test put into the area; what failed.
+fn run_steps() -> Vec<String> {
     // a real program when the test put one into the area (foreign-e2e.sh WIN_MSI=…): 7-Zip's MSI;
     // every step runs (a prefix that stops half-way can still run a 64-bit program)
     let real = [(WIN_MSI, "", 1500), (SEVEN, "7-Zip", 600)];
@@ -63,22 +86,11 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         println!("FOREIGN-WINDOWS: {} {verdict}", program.join(" "));
         failed.extend(why.map(|w| format!("{}: {w}", program.join(" "))));
     }
-    if Path::new(EXE).exists() {
-        let there = Path::new(NPP).exists();
-        println!(
-            "FOREIGN-WINDOWS: 32-bit installer put the 64-bit program in place {}",
-            if there { "ok" } else { "FEHLT" }
-        );
-        if !there {
-            failed.push(format!("{NPP} missing after the installer"));
-        }
-    }
-    let result = if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(failed.join(" || "))
-    };
-    // Ubuntu keeps the server out of PATH
+    failed
+}
+
+/// Stops the prefix's `wineserver` (Ubuntu keeps the server out of PATH).
+fn stop_server() {
     if let Some(server) = [
         "/usr/lib/x86_64-linux-gnu/wine/wineserver",
         "/usr/bin/wineserver",
@@ -88,7 +100,6 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
     {
         let _ = run_for(&[server, "-k"], 60);
     }
-    result.map_err(with_prefix)
 }
 
 /// The area's own `/proc`, `/tmp` and device nodes for Wine. `/tmp` holds the prefix: with Wine's
@@ -133,25 +144,7 @@ fn with_prefix(e: String) -> String {
 /// Runs a program of the area for at most `secs`; its output (stdout and stderr) when it ends
 /// with 0.
 fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
-    // more Wine channels for a search (foreign-e2e.sh WINEDEBUG_EXTRA=…): one line in the area
-    let debug = std::fs::read_to_string("/opt/ultar-test/winedebug")
-        .map(|extra| format!("err+all,warn-all,fixme-all,{}", extra.trim()))
-        .unwrap_or_else(|_| "err+all,warn-all,fixme-all".into());
-    let mut child = Command::new(program[0])
-        .args(&program[1..])
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", "/tmp")
-        // no TMPDIR: Ubuntu's Wine 10 server breaks with it (as in ultar-wine-app)
-        .env("WINEPREFIX", "/tmp/wine")
-        // Wine's own errors, not its notes about what it does not implement
-        .env("WINEDEBUG", debug)
-        .env("WINEDLLOVERRIDES", "mscoree,mshtml=")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    let mut child = wine_command(program).spawn().map_err(|e| e.to_string())?;
     let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
         let _ = child.wait();
@@ -203,6 +196,30 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         Some(s) => Err(format!("exit {:?}: {}", s.code(), tail(&text))),
         None => Err(format!("still running after {secs} s: {}", tail(&text))),
     }
+}
+
+/// The command for a program of the area: a clean environment with the prefix in `/tmp/wine`,
+/// output piped.
+fn wine_command(program: &[&str]) -> Command {
+    // more Wine channels for a search (foreign-e2e.sh WINEDEBUG_EXTRA=…): one line in the area
+    let debug = std::fs::read_to_string("/opt/ultar-test/winedebug")
+        .map(|extra| format!("err+all,warn-all,fixme-all,{}", extra.trim()))
+        .unwrap_or_else(|_| "err+all,warn-all,fixme-all".into());
+    let mut command = Command::new(program[0]);
+    command
+        .args(&program[1..])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", "/tmp")
+        // no TMPDIR: Ubuntu's Wine 10 server breaks with it (as in ultar-wine-app)
+        .env("WINEPREFIX", "/tmp/wine")
+        // Wine's own errors, not its notes about what it does not implement
+        .env("WINEDEBUG", debug)
+        .env("WINEDLLOVERRIDES", "mscoree,mshtml=")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    command
 }
 
 /// The last lines of a program's output, short enough for one report line.

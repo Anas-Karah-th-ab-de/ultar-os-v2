@@ -180,7 +180,7 @@ jobs:
           restore-keys: sign-chain-${{ runner.os }}-
 
       - name: Packages (FAT tools, qemu-img for the VMware medium, python3-cryptography for the stand-in signer)
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode
 
       - name: Signing service (fmt, clippy, tests, release binary)
         run: bash tools/release/ci-release.sh signd
@@ -424,7 +424,7 @@ jobs:
 
       - name: Packages of the image build (no QEMU; busybox-static as in a release image)
         if: matrix.builder != 'c'
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs busybox-static
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs busybox-static
 
       - name: Build once and list every artefact
         env:
@@ -489,7 +489,7 @@ jobs:
       - name: diffoscope on the files that differ
         if: failure()
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils || true
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils || true
           { bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b || true
             bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-c --teilmenge || true
           } > out/repro/diffoscope.txt 2>&1

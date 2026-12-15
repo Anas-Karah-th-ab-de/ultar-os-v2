@@ -69,7 +69,7 @@ fn order(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         k("app.settings.cloud.order"),
         Some(k("app.settings.cloud.order.sub")),
     )?;
-    let now = cx.state.status.brain.clone();
+    let now = cx.state.status.helper.brain.clone();
     let ways = [
         ("own", matches!(now, Some(Brain::Local))),
         ("lent", matches!(now, Some(Brain::Mesh(_)))),

@@ -74,7 +74,7 @@ impl ModelsPort for BusModels {
     }
 }
 
-/// The model-pack service of the test world (`World::system.models`): an installation is
+/// The model-pack service of the test world (`World::system.helper.models`): an installation is
 /// confirmed and done at once.
 #[derive(Debug, Clone)]
 pub struct FakeModels(pub Shared);
@@ -82,13 +82,23 @@ pub struct FakeModels(pub Shared);
 impl ModelsPort for FakeModels {
     fn state(&mut self) -> PortResult<ModelState> {
         let world = self.0.borrow();
-        world.system.models.clone().ok_or(PortError::Unavailable)
+        world
+            .system
+            .helper
+            .models
+            .clone()
+            .ok_or(PortError::Unavailable)
     }
 
     fn install(&mut self, id: &str) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
         world.log.push(format!("model.install {id}"));
-        let state = world.system.models.as_mut().ok_or(PortError::Unavailable)?;
+        let state = world
+            .system
+            .helper
+            .models
+            .as_mut()
+            .ok_or(PortError::Unavailable)?;
         let Some(pack) = state.packs.iter_mut().find(|p| p.id == id) else {
             return started(Ok(Started {
                 ok: false,
