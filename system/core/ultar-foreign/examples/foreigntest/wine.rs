@@ -166,7 +166,7 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         std::thread::spawn(move || {
             use std::io::BufRead;
             for line in std::io::BufReader::new(r).lines().map_while(Result::ok) {
-                if shown.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 400 {
+                if shown.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6000 {
                     println!(
                         "FOREIGN-WINE-OUT: {}",
                         line.get(..line.len().min(240)).unwrap_or(&line)
