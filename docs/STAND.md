@@ -13,7 +13,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0n Zweig `fix/main-ci-rot` (CI-1), 15.12.2026 – `main` wieder grün
+### 1.0n Zweig `fix/main-ci-rot`, 15.12.2026 – `main` wieder grün
 
 Belegstufe **QEMU/TCG** und Host, nichts am Gerät. `main` war seit 14.12. abends in drei Jobs rot; #140–#142 wurden so zusammengeführt.
 
