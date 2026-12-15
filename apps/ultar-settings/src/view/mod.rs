@@ -34,6 +34,7 @@ pub mod status;
 mod summary;
 mod troubleshoot;
 mod users;
+mod models;
 mod voice;
 pub mod wifi;
 mod wifi_hidden;
@@ -166,6 +167,7 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             panel::generic(cx, content, id)?;
             if id == "assistant" {
                 helper::build(cx, content)?;
+                models::build(cx, content)?;
                 cloud::build(cx, content)?;
                 voice::build(cx, content)?;
             }

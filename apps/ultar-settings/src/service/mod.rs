@@ -12,6 +12,7 @@ pub mod mesh;
 pub mod picker;
 pub mod system;
 pub mod update_contract;
+pub mod models;
 pub mod voice;
 
 use ultar_bus::messages::account_service::{AccountService, AccountState};
@@ -253,6 +254,8 @@ pub struct Ports {
     pub cloud: Box<dyn cloud::CloudPort>,
     /// Voice control ("Hey KM").
     pub voice: Box<dyn voice::VoicePort>,
+    /// The model packs of the helper (Settings › Assistant).
+    pub models: Box<dyn models::ModelsPort>,
     /// Users, apps and drives (Users, Apps and Storage pages).
     pub system: Box<dyn system::SystemPort>,
     /// Documents.

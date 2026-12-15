@@ -41,7 +41,12 @@ else N=UltarOS-v2; IMG=ultar-os-$VER-installer-x86_64.img; SHOT=installer-screen
 # unsigned manifest; publish-update.sh signs it on the release server and builds the .uup there.
 UPD=$REL/update-$EDITION; rm -rf "$UPD"
 # a release carries the Intel GuC/NPU/WLAN firmware: a missing file stops the build (OFFEN-PLAN 4.21)
-INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
+# The build of ultar-llm for the graphics unit (OFFEN-PLAN 5.1d): without it the image computes the helper's
+# model on the processor only, and Qwen4 (tier gross) not at all. Own compute path infer (Vulkan, MTP) beside
+# llama.cpp; its kernels need glslc – a release without them would silently fall back, so it stops here.
+command -v glslc >/dev/null || { echo "BUILD-RELEASE: FEHLER (glslc missing for the graphics build of ultar-llm)"; exit 1; }
+LLM_GPU_FEATURES=infer bash scripts/build-ultar-llm-gpu.sh out/llm-gpu >"$REL/build-llm-gpu.log" 2>&1 || { tail -20 "$REL/build-llm-gpu.log"; echo "BUILD-RELEASE: FEHLER (llm-gpu)"; exit 1; }
+LLM_GPU_DIR=$PWD/out/llm-gpu INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
 # the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
 # ... and without the laboratory feature of the verified start (mark in the kernel, OFFEN-PLAN 7.3a)

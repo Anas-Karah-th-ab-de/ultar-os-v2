@@ -1,0 +1,26 @@
+# The model packs of the helper (docs/integration/ultar-modeld.md, ADR adr-modellpakete):
+# offers `model.state` and `model.install`. It finds signed packs on the drives
+# (/media/<drive>/ultar-models), asks an administrator in the system dialog and installs into
+# /data/ultar/models, checking every part and every file against the signed manifest.
+exec = "/usr/bin/ultar-modeld"
+args = [
+    "--bus", "/run/ultar/bus/modeld.sock",
+    "--media", "/media",
+    "--trusted", "/etc/ultar/trusted-keys",
+    "--models", "/data/ultar/models",
+    "--log-socket", "/run/ultar/log/modeld.sock",
+]
+# Its own user (859) without kernel rights and without network. It is the only writer of the
+# model folder; mode 0755, so the model service (ultar-llm) and voice control read the models.
+user = 859
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+public_dirs = ["/data/ultar/models"]
+notify = true
+after = ["bus"]
+restart = "always"
+
+[cgroup]
+"memory.max" = "32M"
+"pids.max" = "16"
+"cpu.weight" = "30"

@@ -19,6 +19,7 @@ mod panel;
 pub mod security;
 mod sound;
 mod users;
+pub(crate) mod models;
 pub(crate) mod voice;
 mod wifi;
 
@@ -123,6 +124,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             if id == cloud::PANEL {
                 cloud::load(state, ports);
                 voice::load(state, ports);
+                models::load(state, ports);
             }
         }
         PageKind::Home => home::load(state, ports),
@@ -209,7 +211,11 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
         PageKind::Status(kind) => load_status(state, ports, kind),
         PageKind::Mesh => mesh::load(state, ports),
         // the training counts and the test result change while the person speaks
-        PageKind::Panel(id) if id == cloud::PANEL => voice::load(state, ports),
+        PageKind::Panel(id) if id == cloud::PANEL => {
+            voice::load(state, ports);
+            // the progress of an installation
+            models::load(state, ports);
+        }
         _ => {}
     }
 }
@@ -344,6 +350,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if foreign::owns(a) => foreign::handle(c, a, kind),
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),
+        a if models::owns(a) => models::handle(c, a, kind),
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),

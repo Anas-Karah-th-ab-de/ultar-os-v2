@@ -13,6 +13,16 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0t Zweig `offen/5.14-modelle-einrichten`, 15.12.2026 – Modelle einrichten (Dienst, Tafel, Grafik-Bau, Stick)
+
+| Was | Ergebnis |
+|---|---|
+| Dienst `ultar-modeld` (5.14a) | gebaut, Linux-Tests grün (`cargo test -p ultar-modeld`, `ultar-bus`, `ultar-busd`); Vertrag `model`, Benutzer 859, Bus-Regeln, im Abbild. Nicht am Gerät gelaufen. |
+| Tafel in Einstellungen › Assistent (5.14b) | gebaut (`view/models.rs`), Texte ar/en/de; nicht am Gerät gesehen. |
+| Grafik-Bau von `ultar-llm` im Release (5.1d) | `build-release.sh` + Lieferung (`glslc`); Bau auf server1 siehe `integration/ultar-modeld.md`. |
+| Stick | SanDisk 57 GB (ext4) mit `ultar-models/qwen4-35b-a3b-ud-q4_k_xl` (36,2 GB, Teile aus `ultar-modelpack stick`); die Signatur aus der Lieferung fehlt noch. |
+| Bekannte rote Tests, auch ohne diesen Zweig | `ultar-i18n` und `ultar-desktop` (deutscher Katalog auf server1 nicht geladen), `ultar-settings` `account_clicks` (1 Fall), `ultar-mobile` `handoff_flow`. |
+
 ### 1.0s Zweig `offen/5.1g-helfer-treffer`, 15.12.2026 – Helfer mit Qwen4: Stummschalten und „was kannst du?“
 
 | Was | Ergebnis |

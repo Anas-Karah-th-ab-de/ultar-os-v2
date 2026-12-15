@@ -467,6 +467,8 @@ pub struct SystemWorld {
     pub activity: Option<ultar_bus::messages::agent::Activity>,
     /// Voice control (`None`: no such service).
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The model packs (`None`: no such service).
+    pub models: Option<ultar_bus::messages::model::ModelState>,
     /// The picker of files and folders (Files started for a setting).
     pub picker: super::picker::PickerWorld,
     /// Minute of the local day settingsd resolves the theme `auto` at (0: midnight, dark).
@@ -519,6 +521,7 @@ pub fn ports(world: &Shared) -> Ports {
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
         cloud: Box::new(super::cloud::FakeCloud(world.clone())),
         voice: Box::new(super::voice::FakeVoice(world.clone())),
+        models: Box::new(super::models::FakeModels(world.clone())),
         system: f(),
         files: f(),
         picker: Box::new(super::picker::FakePicker(world.clone())),
