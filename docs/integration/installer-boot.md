@@ -98,7 +98,11 @@ names of the medium need not be known (Linux and the Ultar kernel number NVMe di
 
 The spec holds the account password in clear text: take it off the stick afterwards (`fern-stick.sh remove`); the
 installed system gets only its Argon2id hash. `ssh_key` in the spec is an allowed key of the developer access, `ssh = on`
-switches that access on at the first start (port 2222; otherwise only the server edition does). Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
+switches that access on at the first start (port 2222; otherwise only the server edition does); since 15.12.2026 the
+port opens in that first start (the kernel looks at the switch every 2 s until it started the listener, `ssh.md`), before
+only from the second. `remote = on` (only with `ssh = on`, else without effect) also stores `sharing.remote_control` =
+true at the first start: a test machine of the owner is driven over SSH (`fernbild`, `tippen`) without a person
+switching it on after every installation; unit test `remote_control_only_together_with_the_developer_access`. Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
 with the old `ultar-data` is installed, a second foreign disk stays byte for byte unchanged, the installed disk starts
 alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`. Device G1 (14.12.2026): installed
 twice this way from Ubuntu over SSH (stick written, spec beside it, BootNext), the Ubuntu disk untouched.

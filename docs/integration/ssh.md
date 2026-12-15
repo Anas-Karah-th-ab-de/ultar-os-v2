@@ -28,7 +28,7 @@ Schlüssel, nur wenn er eingeschaltet ist.
 - **Server-Ausgabe** (seit 10.12.2026): wie jede Ausgabe standardmäßig **aus**. Der Installer trägt einen eingegebenen
   Schlüssel ein; nur bei der Server-Ausgabe schreibt `ultar-firstboot` mit einem gültigen Schlüssel zusätzlich `an` (die
   Schlüsseleingabe ist dort die eine bewusste Handlung, einen bestätigten Schalter in den Einstellungen gibt es auf dem
-  Server nicht). Wirksam ab dem zweiten Start, weil der Kern den Schalter vor `ultar-init` liest.
+  Server nicht). Wirksam schon im ersten Start (seit 15.12.2026 sieht der Kern alle 2 s nach dem Schalter, „Offen“).
 - Schlüssel: `/data/ultar/entwickler/authorized_keys` und `/etc/ultar/entwickler.keys` (Abbild). Hinein
   kommen sie über
   - den **Installer**: Schritt „Konto", Feld „SSH-Schlüssel des PCs (freiwillig)" – eine Zeile
@@ -143,9 +143,8 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
   Auftrag, der länger laufen soll als die Sitzung (`nohup … &`), geht über SSH nicht – dafür ist der Prüfweg am
   Gerät da (`ultar/pruefung.sh`). Ein Befehl, der länger als 15 Minuten nichts ausgibt, wird getrennt und beendet:
   lange Läufe müssen etwas ausgeben.
-* **Einschalten zur Laufzeit** öffnet den Port nur, wenn der SSH-Dienst schon wartet (er war beim Start des Kerns
-  eingeschaltet); sonst erst nach dem nächsten Start – der Kern startet `ultar-sshd` nur beim Hochfahren
-  (OFFEN-PLAN 7.6a). Ausschalten wirkt sofort.
+* **Einschalten zur Laufzeit** öffnet den Port innerhalb von 2 s: der Kern sieht nach dem Schalter, bis er `ultar-sshd`
+  in diesem Start einmal gestartet hat (seit 15.12.2026, „Offen“). Ausschalten wirkt sofort.
 * Die Schlüsselliste schreiben der Schalter (Benutzer 850) und der Installer (Besitzer 850); der SSH-Dienst nimmt
   seit 10.12.2026 nur Dateien dieses Besitzers mit 0600 an.
 * **Seit SA-5 (14.12.2026, SECURITY-AUDIT V-15) nicht mehr root:** der Kern startet den Lauscher als Nutzer 850 (Besitzer
@@ -202,5 +201,9 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 ## Offen
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
-* siehe OFFEN-PLAN 7.6a – Einschalten zur Laufzeit startet den SSH-Dienst nicht; Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät.
+* siehe OFFEN-PLAN 7.6a – Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät. Einschalten zur Laufzeit startet den
+  Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`shell.rs` `entwickler_nachsehen`, aus der Prozess- und der
+  Leerlaufschleife), bis er den Dienst einmal gestartet hat – gleicher Schalter, gleicher versiegelter Ordner, gleiche Rechte wie beim
+  Hochfahren; ausgeschaltet und wieder eingeschaltet in derselben Sitzung braucht weiter einen Neustart. Anlass: G1, nach jeder
+  Installation blieb Port 2222 bis zum zweiten Start zu (der erste Start schreibt `an` erst nach dem Blick des Kerns).
 * siehe OFFEN-PLAN 8.3 – TCP-Durchsatz am Gerät nicht gemessen (Fensterskalierung seit 10.12. gebaut).
