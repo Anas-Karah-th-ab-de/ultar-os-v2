@@ -32,6 +32,9 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 - **Ein Helfer, der zuerst fragt** (Labor). Zuerst lokal, standardmäßig aus, nur freigegebene Fähigkeiten, die er
   nicht selbst erweitern kann; Senden, Löschen und Zahlen fragt das System im eigenen Fenster. Am Gerät antwortet das
   lokale Modell, das Helfer-Blatt ist dort noch nicht geprüft.
+- **Helfer geprüft** (Linux, 14.12.2026, Qwen4 35B, eigener Rechenweg). 17 von 18 Standardbitten und 25 von 28
+  schwereren richtig; eingeschleuste Befehle änderten nichts von selbst; etwa 6 s je Bitte mit MTP. Offen: „Ton aus“
+  auf Arabisch, „was kannst du?“, Lauf unter dem Ultar-Kern, Modell im Abbild.
 - **Eine Werkstatt: der Helfer baut** (am Gerät im Test, 03.12.2026). Aus einem Satz wird ein Ablauf, aus einer Excel- oder
   CSV-Liste der Plan einer App mit Bildschirmen und Dokumenten – aus geprüften Bausteinen, nicht aus fremdem Code.
   Apps nach Wunsch aus fünf Vorlagen, geändert in geprüften Schritten, mit eigenem Fenster und als signiertes Paket

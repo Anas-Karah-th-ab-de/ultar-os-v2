@@ -13,6 +13,12 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0r Zweig `offen/5.1g-webseite-helfer`, 15.12.2026 ??? Webseite: Helfer-Pr??fung
+
+| Was | Ergebnis |
+|---|---|
+| `/assistant/` und `docs/homepage/ultar-os.*.md` | Abschnitt ???Was wir gepr??ft haben???: 17/18 und 25/28 richtig, Einschleusung ohne eigenm??chtige ??nderung, ~6 s je Bitte mit MTP (Linux, 14.12., `integration/ultar-agentd.md`); Laden unter dem Ultar-Kern 31 s (Ger??t, 15.12.); offen: Stummschalten auf Arabisch, ???was kannst du????, Lauf unter dem Ultar-Kern, Modell und Grafik-Bau im Abbild (OFFEN-PLAN 5.1a???f). |
+
 ### 1.0q Zweig `offen/5.1g-webseite-qwen4`, 15.12.2026 ??? Webseite mit Qwen4-Zahlen
 
 | Was | Ergebnis |

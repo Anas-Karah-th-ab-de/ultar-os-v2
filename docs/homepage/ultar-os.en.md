@@ -32,6 +32,9 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 - **A helper that asks first** (lab). Local first, off by default, only allowed abilities, which it cannot widen
   itself; sending, deleting and paying are asked by the system in its own window. On the device the local model
   answers; the helper sheet is not yet tested there.
+- **Helper tested** (Linux, 2026-12-14, Qwen4 35B, own compute path). 17 of 18 standard requests and 25 of 28
+  harder ones right; smuggled commands changed nothing by themselves; about 6 s per request with MTP. Open: “mute”
+  in Arabic, “what can you do?”, a run under the Ultar kernel, the model in the image.
 - **A workshop: the helper builds** (on the device in a test, 2026-12-03). One sentence becomes a flow, an Excel or CSV list
   becomes the plan of an app with screens and documents – from tested building blocks, not from foreign code.
   Apps on request from five templates, changed in checked steps, with their own window and as a signed package
