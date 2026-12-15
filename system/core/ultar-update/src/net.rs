@@ -91,6 +91,9 @@ pub struct HttpSource {
     base: String,
     token: Option<String>,
     agent: ureq::Agent,
+    /// Without the post-quantum key exchange: a ClientHello of one segment, for networks that
+    /// drop the larger one (the request is made once more with it when the handshake breaks off)
+    classic: ureq::Agent,
 }
 
 fn status_error(status: u16) -> UpdateError {
@@ -106,7 +109,7 @@ fn status_error(status: u16) -> UpdateError {
 const PROTOCOL: UpdateError = UpdateError::Network(NetworkError::Protocol);
 const TRANSPORT: UpdateError = UpdateError::Network(NetworkError::Transport);
 
-fn tls_config(roots: &Roots) -> TlsConfig {
+fn tls_config(roots: &Roots, classic: bool) -> TlsConfig {
     let root_certs = match roots {
         Roots::Mozilla => RootCerts::WebPki,
         Roots::Certificates(ders) => {
@@ -114,9 +117,17 @@ fn tls_config(roots: &Roots) -> TlsConfig {
             RootCerts::Specific(Arc::new(certs.collect()))
         }
     };
+    let mut provider = rustls_graviola::default_provider();
+    if classic {
+        provider.kx_groups.retain(|g| {
+            !format!("{:?}", g.name())
+                .to_ascii_uppercase()
+                .contains("MLKEM")
+        });
+    }
     TlsConfig::builder()
         .provider(TlsProvider::Rustls)
-        .unversioned_rustls_crypto_provider(Arc::new(rustls_graviola::default_provider()))
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
         .root_certs(root_certs)
         .disable_verification(false)
         .build()
@@ -135,9 +146,9 @@ pub fn user_agent() -> String {
     }
 }
 
-fn agent(https: bool, roots: &Roots, timeouts: &Timeouts) -> ureq::Agent {
+fn agent(https: bool, roots: &Roots, timeouts: &Timeouts, classic: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
-        .tls_config(tls_config(roots))
+        .tls_config(tls_config(roots, classic))
         .user_agent(user_agent())
         // The source follows at most one redirect, by hand (token scope, https check).
         .max_redirects(0)
@@ -185,8 +196,12 @@ impl HttpSource {
         let token = token
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_graphic()));
-        let agent = agent(https, roots, timeouts);
-        Ok(Self { base, token, agent })
+        Ok(Self {
+            base,
+            token,
+            agent: agent(https, roots, timeouts, false),
+            classic: agent(https, roots, timeouts, true),
+        })
     }
 
     /// Absolute URL of a location the server gave, and whether it lies on this server.
@@ -222,17 +237,28 @@ impl HttpSource {
         range: Option<&str>,
     ) -> Result<ureq::http::Response<ureq::Body>, UpdateError> {
         let (url, ours) = self.resolve(location)?;
-        let mut request = self.agent.get(&url);
-        for (key, value) in query {
-            request = request.query(*key, *value);
-        }
-        if let Some(range) = range {
-            request = request.header("range", range);
-        }
-        if let (true, Some(token)) = (ours, &self.token) {
-            request = request.header("authorization", format!("Bearer {token}"));
-        }
-        let response = request.call().map_err(|error| match error {
+        let call = |agent: &ureq::Agent| {
+            let mut request = agent.get(&url);
+            for (key, value) in query {
+                request = request.query(*key, *value);
+            }
+            if let Some(range) = range {
+                request = request.header("range", range);
+            }
+            if let (true, Some(token)) = (ours, &self.token) {
+                request = request.header("authorization", format!("Bearer {token}"));
+            }
+            request.call()
+        };
+        // a handshake that breaks off (a network that drops the large ClientHello of the
+        // post-quantum key exchange, OFFEN-PLAN 7.20): once more with the classic groups
+        let response = match call(&self.agent) {
+            Err(ureq::Error::Io(_) | ureq::Error::Tls(_) | ureq::Error::Timeout(_)) => {
+                call(&self.classic)
+            }
+            other => other,
+        };
+        let response = response.map_err(|error| match error {
             ureq::Error::StatusCode(status) => status_error(status),
             ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => {
                 PROTOCOL

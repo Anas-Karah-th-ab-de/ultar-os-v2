@@ -109,6 +109,9 @@ const MAX_REDIRECTS: usize = 10;
 #[derive(Clone)]
 pub struct Client {
     agent: ureq::Agent,
+    /// The same without the post-quantum key exchange (a ClientHello of one segment): asked
+    /// once more when a handshake breaks off, as some networks drop the larger hello
+    classic: ureq::Agent,
     persona: Arc<Persona>,
     /// Tests on this machine reach their local server (never in the browser).
     #[cfg(test)]
@@ -118,7 +121,27 @@ pub struct Client {
 impl Client {
     /// A client for `persona` along `route`.
     pub fn new(persona: Persona, route: &Route) -> Client {
-        let provider = crypto_provider();
+        let agent = Self::agent(&persona, route, false);
+        let classic = Self::agent(&persona, route, true);
+        Client {
+            agent,
+            classic,
+            persona: Arc::new(persona),
+            #[cfg(test)]
+            allow_local: false,
+        }
+    }
+
+    /// One HTTP client along `route`; `classic` leaves the post-quantum key exchange out.
+    fn agent(persona: &Persona, route: &Route, classic: bool) -> ureq::Agent {
+        let mut provider = crypto_provider();
+        if classic {
+            provider.kx_groups.retain(|g| {
+                !format!("{:?}", g.name())
+                    .to_ascii_uppercase()
+                    .contains("MLKEM")
+            });
+        }
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
             .unversioned_rustls_crypto_provider(Arc::new(provider))
@@ -143,7 +166,7 @@ impl Client {
             .timeout_recv_response(Some(TIMEOUT))
             .timeout_per_read(Some(TIMEOUT))
             .build();
-        let agent = match route {
+        match route {
             // Tor resolves the names (socks5h)
             Route::Tor(_) => ureq::Agent::new_with_config(config),
             Route::Direct => ureq::Agent::with_parts(
@@ -151,12 +174,6 @@ impl Client {
                 ureq::unversioned::transport::DefaultConnector::new(),
                 super::public_dns::PublicResolver::default(),
             ),
-        };
-        Client {
-            agent,
-            persona: Arc::new(persona),
-            #[cfg(test)]
-            allow_local: false,
         }
     }
 
@@ -187,14 +204,22 @@ impl Client {
         let mut url = url.to_owned();
         for _ in 0..=MAX_REDIRECTS {
             self.check(&url)?;
-            let mut request = self.agent.get(&url);
-            for (name, value) in self.persona.headers() {
-                let value = accept.filter(|_| name == "Accept").unwrap_or(value);
-                request = request.header(name, value);
+            let call = |agent: &ureq::Agent| {
+                let mut request = agent.get(&url);
+                for (name, value) in self.persona.headers() {
+                    let value = accept.filter(|_| name == "Accept").unwrap_or(value);
+                    request = request.header(name, value);
+                }
+                request.call()
+            };
+            let response = match call(&self.agent) {
+                // a handshake that broke off: once more with a hello of one segment
+                Err(ureq::Error::Io(_) | ureq::Error::Timeout(_)) if url.starts_with("https:") => {
+                    call(&self.classic)
+                }
+                other => other,
             }
-            let response = request
-                .call()
-                .map_err(|e| FetchError::Unreachable(e.to_string()))?;
+            .map_err(|e| FetchError::Unreachable(e.to_string()))?;
             if !response.status().is_redirection() {
                 return Ok((response, url));
             }

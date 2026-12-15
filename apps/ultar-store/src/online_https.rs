@@ -131,7 +131,7 @@ impl UreqFetch {
                 Err(e) => last = Some(e),
             }
         }
-        Err(last.expect("two clients were tried"))
+        Err(last.unwrap_or(ureq::Error::ConnectionFailed))
     }
 }
 
@@ -208,12 +208,13 @@ fn probe(a: &ureq::Agent, target: &str) -> String {
     match a.get(target).call() {
         Ok(r) => {
             let status = r.status().as_u16();
+            let mut sink = Vec::new();
             let n = r
                 .into_body()
                 .into_reader()
-                .take(crate::source::MAX_CATALOG_BYTES as u64 + 1)
-                .bytes()
-                .count();
+                .take(crate::source::MAX_CATALOG_BYTES + 1)
+                .read_to_end(&mut sink)
+                .unwrap_or(0);
             out.push_str(&format!("{target}: status {status}, {n} bytes\n"));
         }
         Err(e) => out.push_str(&format!("{target}: error {e}\n")),
