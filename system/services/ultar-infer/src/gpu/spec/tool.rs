@@ -149,7 +149,7 @@ pub fn vocab_cli(args: &[String]) -> Res {
     order.sort_by(|&a, &b| cnt[b].cmp(&cnt[a]).then(a.cmp(&b)));
     let mut sel: Vec<u32> = order[..n.min(nv)].iter().map(|&i| i as u32).collect();
     if arabic {
-        let n_tok = (tok.n_vocab() as usize).min(nv) as u32;
+        let n_tok = tok.n_vocab().min(nv) as u32;
         sel.extend((0..n_tok).filter(|&t| arabic_script(&tok.token_bytes(t, false))));
     }
     sel.sort_unstable();
