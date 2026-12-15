@@ -536,8 +536,16 @@ mod tests {
         // and the store takes it (a key of the seed schema, system scope)
         let dir = scratch("remote");
         let mut report = SettingsReport::default();
-        apply_settings(&answers(&[("ssh", "on"), ("remote", "on")]), &dir, "default", &mut report);
+        apply_settings(
+            &answers(&[("ssh", "on"), ("remote", "on")]),
+            &dir,
+            "default",
+            &mut report,
+        );
         assert!(report.refused.is_empty(), "{report:?}");
-        assert!(report.stored.contains(&"sharing.remote_control".to_owned()), "{report:?}");
+        assert!(
+            report.stored.contains(&"sharing.remote_control".to_owned()),
+            "{report:?}"
+        );
     }
 }
