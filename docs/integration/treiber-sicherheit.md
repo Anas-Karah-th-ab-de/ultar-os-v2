@@ -17,7 +17,10 @@ Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`)
 1. **DMA nur über die IOMMU.** Eigene Puffer kommen aus `iommu::dma_alloc` (in der Domäne des Geräts eingetragen) und
    gehen über `iommu::dma_free` zurück (erst aus der Domäne, IOTLB geleert, dann an den Allokator; unbestätigt →
    Quarantäne). Fremder Speicher (Programmpuffer von GPU und NPU) nur über `dma_map`/`dma_unmap`; ein unbestätigtes
-   oder fehlerhaftes Austragen schaltet den Bus-Master des Geräts ab (`iommu.md`, V2b). Kein Gerät bekommt den ganzen
+   oder fehlerhaftes Austragen schaltet den Bus-Master des Geräts ab (`iommu.md`, V2b). Ganze, ausgerichtete
+   2-MiB-Blöcke eines Puffers stehen seit 15.12.2026 als ein 2-MiB-Eintrag in der Domäne (weniger IOTLB-Fehltreffer);
+   wird nur ein Teil davon ausgetragen, wird der Eintrag erst geteilt – ohne Speicher dafür geht der ganze Block
+   (das Gerät verliert dann eher zu viel als zu wenig). Kein Gerät bekommt den ganzen
    RAM. Durchgesetzt von der Regel `dma` in `ultar-check` (`integration/ultar-check.md`): ein Aufruf des
    Seitenallokators (`mem::alloc_pages`, `mem::free_run` …) in `drivers/` oder `svcdev/` ist ein Fehler, außer mit
    einem Kommentar `// NOT-DMA:` (reiner CPU-Speicher; heute zwei Stellen, s. unten).

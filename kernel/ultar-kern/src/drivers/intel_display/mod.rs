@@ -22,6 +22,7 @@ pub mod gt;
 pub mod gt_exec;
 pub mod gt_hang;
 pub mod gt_irq;
+mod gt_power;
 pub mod gt_job;
 pub mod gt_mem;
 pub mod gt_run;

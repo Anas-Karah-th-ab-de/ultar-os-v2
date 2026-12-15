@@ -40,6 +40,7 @@ fn main() {
         Some("vkinfo") => vkinfo(),
         Some("bw") => bw(args.get(2).map(Path::new)),
         Some("peak") => peak(),
+        Some("disp") => disp(),
         Some("kbench") => kbench(Path::new(&args[2]), &args[3..]),
         Some("kcheck") => kcheck(Path::new(&args[2])),
         Some("tokbench") => tokbench(Path::new(&args[2]), &args[3..]),
@@ -285,6 +286,12 @@ fn load(p: &Path) -> Result<(vk::Ctx, Gguf, vk::Weights), Box<dyn std::error::Er
 fn peak() -> Res {
     let ctx = vk::open()?;
     vk::bench::peak(&ctx)?;
+    Ok(())
+}
+
+fn disp() -> Res {
+    let ctx = vk::open()?;
+    vk::bench::disp(&ctx)?;
     Ok(())
 }
 

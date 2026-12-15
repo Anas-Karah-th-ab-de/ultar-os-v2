@@ -393,3 +393,27 @@ pub fn proc_text() -> alloc::string::String {
 pub fn measure(idx: usize) {
     SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);
 }
+
+/// Intel processors whose energy counters (RAPL: package, cores, graphics) and uncore status this kernel
+/// reads: Meteor Lake, Arrow Lake, Lunar Lake (family 6).
+fn rapl_known() -> bool {
+    let v = core::arch::x86_64::__cpuid(0);
+    let intel = (v.ebx, v.edx, v.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
+    let l1 = core::arch::x86_64::__cpuid(1).eax;
+    let family = (l1 >> 8) & 0xf;
+    let model = ((l1 >> 4) & 0xf) | ((l1 >> 12) & 0xf0);
+    intel && family == 6 && matches!(model, 0xAA | 0xAC | 0xB5 | 0xC5 | 0xC6 | 0xBD)
+}
+
+/// Energy counters of package, cores and graphics unit (32 bit, in units of 2^-`shift` J), `shift`, and
+/// the uncore clock now (MHz) – `None` on other processors. Read only (MSR 0x606, 0x611, 0x639, 0x641, 0x621).
+pub fn power_sample() -> Option<([u64; 3], u32, u32)> {
+    if !rapl_known() {
+        return None;
+    }
+    use crate::paging::rdmsr;
+    // SAFETY: `rapl_known` checked for processors that have these MSRs; reading has no effect.
+    let (unit, pkg, cores, gt, unc) = unsafe { (rdmsr(0x606), rdmsr(0x611), rdmsr(0x639), rdmsr(0x641), rdmsr(0x621)) };
+    let low = |v: u64| v & 0xffff_ffff;
+    Some(([low(pkg), low(cores), low(gt)], ((unit >> 8) & 0x1f) as u32, (unc & 0x7f) as u32 * 100))
+}
