@@ -56,19 +56,38 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
   (`[syscall] noch nicht umgesetzt: N`).
 * `tools/kern-test/foreign-e2e.sh` takes `FOREIGN_PRE="spur fehler wine"` (a shell command before foreigntest).
 
-### 32-bit Windows programs (WoW64): not built
+### 32-bit Windows programs (WoW64): stage 1 built (branch `offen/3.16-wow64`, 2026-12-15)
 
-Not built in this stage. A 32-bit program needs a code selector `0x23` for compatibility mode, `modify_ldt`
-(154) for its `%fs`, and above all most of the address space below 4 GiB for its stack, heap and DLLs. On the
-Ultar kernel `0x23` is the user data selector (layout kcode 0x08, kdata 0x10, user32 0x18, udata 0x20, ucode
-0x28), and the kernel maps physical memory 1:1 at its physical addresses: below 4 GiB only the two windows
-(about 250 MiB at `0x400000` and 64 MiB at `0x7c000000`) are free for processes. Changing the selector layout
-and adding a per-process LDT (saved and loaded on every switch, user segment registers saved too) would give
-32-bit code a selector but no room to run. The prerequisite is a kernel direct map in the upper half (no
-1:1 map in the low half) – a larger change of every physical access in the kernel. Until then 32-bit Windows
-programs run on the Linux kernel; 64-bit ones are the target here. The same limit holds for ART's heap below
-4 GiB (`MAP_32BIT`: the two windows) and for machines whose firmware puts tables into `0x7c000000–0x80000000`
-(the window stays closed; the boot line says so).
+Wine 10 runs 32-bit Windows code inside its 64-bit process (new WoW64) and needs from the kernel what Linux gives
+(`dlls/ntdll/unix/signal_x86_64.c`): the code selector `0x23` (hard-coded), `set_thread_area` through `int $0x80`
+for the `%fs` of the 32-bit TEB (`alloc_fs_sel`), `%ds/%es/%fs` that stay the thread's, and a signal context whose
+`csgsfs` names the code selector (Wine resumes 32-bit code through `rt_sigreturn`). Even a 64-bit program needs
+this when its installer is 32 bit (all Inno Setup and most NSIS installers), and `wineboot -i` starts 32-bit
+helpers while it makes a prefix.
+
+Built (`arch.rs`, `trap.rs`, `trap/tore.rs`, `proc.rs`, `syscall.rs` `int80`, `signal.rs`):
+
+* one GDT per core, laid out as Linux's: 0x08 kernel code, 0x10 kernel data, **0x23 user code 32 bit**, 0x2b
+  user data, 0x33 user code 64 bit (STAR base 0x20), 0x40 the core's TSS, 0x63/0x6b/0x73 the running thread's
+  three TLS entries;
+* `int 0x80` (gate DPL 3, vector 0x80 – a delivered interrupt there sets the ISR bit and stays stray):
+  `set_thread_area` (243, entry -1 picks a free one; 16-bit, conforming code and the 64-bit flag are refused as
+  Linux refuses them, every entry is DPL 3) and `get_thread_area` (244), any other number `ENOSYS`;
+* per thread: TLS entries and `%ds/%es/%fs` saved when it stops and loaded when it runs (a selector it may not
+  have becomes 0, so no load can fault in the kernel); inherited by `clone`/`fork`, cleared by `execve`;
+* signals: `csgsfs` carries the code selector, `%fs` and `%ss`; the handler always runs in 64-bit mode;
+  `rt_sigreturn` returns to `0x23` when the context says so (instruction pointer above 4 GiB: `SIGSEGV`);
+* `syscall` in compatibility mode (AMD) becomes the program's `#UD`, `sysenter` faults (`SYSENTER_CS` 0).
+
+Check: `winetest` (in `wine-kern.sh`) runs 32-bit code in a child: `int 0x80` entry 12..14, refusals, 32-bit code
+reads its TLS through `%fs`, `ud2` in 32-bit code gives a signal with cs `0x23` and `rt_sigreturn` goes back into
+it, 200 million `%fs` reads while a thread on the same core loads null `%ds/%es`. Linux 6.18 (reference):
+all 13 checks ok.
+
+Still open: room below 4 GiB. The kernel maps physical memory 1:1 at its physical addresses, so below 4 GiB only
+the windows are free for processes (about 250 MiB at `0x400000`, 1 GiB at `0x10000000` on machines with 4 GiB or
+more, 64 MiB at `0x7c000000`). Small 32-bit programs such as installers fit there; large ones need the kernel's
+direct map in the upper half (OFFEN-PLAN 3.16).
 
 ### Limits (as of 2026-11-28; WoW64 re-checked 2026-12-15 against `main` 3fe4984c7)
 

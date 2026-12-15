@@ -2201,6 +2201,16 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
     }
 }
 
+/// Calls `each(pid, name, state)` for every thread – nothing when the table is busy (from an
+/// interrupt: never waits for the lock, allocates nothing).
+pub fn each_state(mut each: impl FnMut(u64, &str, State)) {
+    if let Some(ps) = PROCS.try_lock() {
+        for p in ps.iter() {
+            each(p.pid, &p.name, p.state);
+        }
+    }
+}
+
 pub fn list() -> Vec<(u64, u64, String, State)> {
     PROCS.lock().iter().map(|p| (p.pid, p.ppid, p.name.clone(), p.state)).collect()
 }

@@ -378,6 +378,27 @@ static TRACE_ERR_ON: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 static TRACE_ERR_LEFT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const TRACE_ERR_MAX: u32 = 4000;
 
+/// With the trace of failing calls on: every 10 s one line per traced thread with its state (what a
+/// hanging Windows program waits for). From the timer on core 0; skipped when the table is busy.
+pub fn trace_tick() {
+    static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    if !TRACE_ERR_ON.load(Ordering::Relaxed) || crate::percpu::id() != 0 {
+        return;
+    }
+    let now = crate::arch::uptime_ms();
+    if now < NEXT.load(Ordering::Relaxed) {
+        return;
+    }
+    NEXT.store(now + 10_000, Ordering::Relaxed);
+    let Some(word) = TRACE_ERR.try_lock() else { return };
+    let Some(word) = word.as_deref() else { return };
+    proc::each_state(|pid, name, st| {
+        if word.is_empty() || name.contains(word) || name.ends_with(".exe") {
+            crate::kprintln!("[spur-zustand {pid} {name}] {st:?}");
+        }
+    });
+}
+
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
     *TRACE_ERR.lock() = word.map(String::from);
@@ -736,8 +757,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     }
     if TRACE_ERR_ON.load(Ordering::Relaxed) {
         if let Res::Val(v) = &r {
-            // mmap's EEXIST is Wine probing for free space with MAP_FIXED_NOREPLACE: thousands, all expected
-            if *v < 0 && !matches!(*v, -2 | -11 | -4) && !(nr == 9 && *v == -17) {
+            // expected by the thousand and harmless (they filled the 4000 lines before the interesting ones):
+            // mmap's EEXIST (Wine probing with MAP_FIXED_NOREPLACE), readlink's EINVAL (not a link),
+            // ioctl's ENOTTY, the xattr calls' EOPNOTSUPP
+            let expected = matches!((nr, *v), (9, -17) | (89, -22) | (16, -25) | (188..=199, -95));
+            if *v < 0 && !matches!(*v, -2 | -11 | -4) && !expected {
                 trace_error(nr, &a, *v);
             }
         }

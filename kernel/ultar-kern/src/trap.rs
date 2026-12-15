@@ -527,6 +527,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
         VEC_TIMER => {
             crate::apic::tick();
             crate::apic::eoi();
+            crate::syscall::trace_tick();
             if f.from_user() {
                 crate::irqwait::replay();
                 crate::proc::on_timer(f);
