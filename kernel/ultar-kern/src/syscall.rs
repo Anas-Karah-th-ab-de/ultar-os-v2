@@ -378,6 +378,10 @@ static TRACE_ERR_ON: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 static TRACE_ERR_LEFT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const TRACE_ERR_MAX: u32 = 4000;
 
+/// mmap's EEXIST answers while the trace runs (Wine probing for free space) and the last address asked.
+static MMAP_EEXIST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static MMAP_EEXIST_LAST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// With the trace of failing calls on: every 10 s one line per traced thread with its state (what a
 /// hanging Windows program waits for). From the timer on core 0; skipped when the table is busy.
 pub fn trace_tick() {
@@ -390,6 +394,7 @@ pub fn trace_tick() {
         return;
     }
     NEXT.store(now + 10_000, Ordering::Relaxed);
+    crate::kprintln!("[spur-mmap] EEXIST {} letzte Adresse {:#x}", MMAP_EEXIST.load(Ordering::Relaxed), MMAP_EEXIST_LAST.load(Ordering::Relaxed));
     let Some(word) = TRACE_ERR.try_lock() else { return };
     let Some(word) = word.as_deref() else { return };
     proc::each_state(|p, f, cmd| {
@@ -765,6 +770,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             // mmap's EEXIST (Wine probing with MAP_FIXED_NOREPLACE), readlink's EINVAL (not a link),
             // ioctl's ENOTTY, the xattr calls' EOPNOTSUPP
             let expected = matches!((nr, *v), (9, -17) | (89, -22) | (16, -25) | (188..=199, -95));
+            if nr == 9 && *v == -17 {
+                MMAP_EEXIST.fetch_add(1, Ordering::Relaxed);
+                MMAP_EEXIST_LAST.store(a[0], Ordering::Relaxed);
+            }
             if *v < 0 && !matches!(*v, -2 | -11 | -4) && !expected {
                 trace_error(nr, &a, *v);
             }
