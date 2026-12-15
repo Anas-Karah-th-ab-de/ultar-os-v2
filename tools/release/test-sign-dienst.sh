@@ -34,6 +34,7 @@ start() {  # <name> <min> <window>
 start a 1 600
 start b 1 1
 start c 2 600
+start d 0 600
 sign() {  # <socket> <key> [message file]; CMD=sign-digest for the RSA key
   ULTAR_SIGN_SOCKET="$W/$1.sock" FREIGABE_LISTE="$W/f.txt" FREIGABE_DIR="$W/rel" \
     sh tools/release/dienst-signer.sh "${CMD:-sign}" "$2" < "${3:-$W/msg}" 2>"$W/err"
@@ -71,6 +72,10 @@ r=0; sign a update > /dev/null || r=$?; refused "zusätzliche Datei nach der Fre
 rm "$W/rel/extra"
 r=0; sign c update > /dev/null || r=$?; refused "verlangt zwei Personen, eine hat freigegeben" "$r"
 
+r=0; ULTAR_SIGN_SOCKET="$W/d.sock" sh tools/release/dienst-signer.sh sign update < "$W/msg" > "$W/sig-d" || r=$?
+check "Testphase (SIGN_MIN=0): signiert ohne Freigabe" "$r"
+r=0; ULTAR_SIGN_SOCKET="$W/a.sock" sh tools/release/dienst-signer.sh sign update < "$W/msg" > /dev/null 2>&1 || r=$?
+refused "mit Freigabepflicht: ohne Liste" "$r"
 r=0; sign b update > /dev/null || r=$?; check "Fenster: erste Nutzung signiert" "$r"
 sleep 2
 r=0; sign b update > /dev/null || r=$?; refused "Fenster abgelaufen: dieselbe Freigabe noch einmal" "$r"

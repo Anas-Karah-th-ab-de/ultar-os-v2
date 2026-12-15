@@ -19,7 +19,7 @@ answered by one JSON line {"ok": true, "out": <base64>} or {"ok": false, "error"
 Run by systemd socket activation (ultar-sign.socket, Accept=yes: stdin/stdout are the connection) or, for the
 staging test, with --listen <socket path>. Configuration in the environment of the unit:
   SIGN_KEY_DIR (default /opt/ultar/schluessel/keys), SIGN_SIGNERS (default /etc/ultar-sign/freigabe-signers),
-  SIGN_MIN (default 2), SIGN_WINDOW (seconds, default 7200), SIGN_STATE (default /var/lib/ultar-sign),
+  SIGN_MIN (default 2; 0 = test phase: signs without an approval, the keys still never leave), SIGN_WINDOW (seconds, default 7200), SIGN_STATE (default /var/lib/ultar-sign),
   SIGN_LOG (default /var/log/ultar-sign/audit.log), SIGN_LIB (default: the directory of this file - freigabe.sh and
   secret-signer.sh are taken from there).
 """
@@ -121,7 +121,7 @@ def handle(req):
         raise Refused("Nachricht nicht base64")
     if not 0 < len(msg) <= MAX_MSG:
         raise Refused("Nachricht 1..%d Bytes" % MAX_MSG)
-    approval = check_approval(req)
+    approval = "ohne-freigabe" if MIN == "0" else check_approval(req)
     out = inner([cmd, name], msg)
     audit("SIGNIERT %s %s freigabe=%s nachricht=%s" % (cmd, name, approval[:16], hashlib.sha256(msg).hexdigest()))
     return out

@@ -21,15 +21,14 @@ cmd, name = args
 req = {"cmd": cmd, "name": name}
 if cmd != "public":
     liste, folder = os.environ.get("FREIGABE_LISTE"), os.environ.get("FREIGABE_DIR")
-    if not liste or not folder:
-        sys.exit("dienst-signer: FREIGABE_LISTE und FREIGABE_DIR fehlen")
     req["msg"] = base64.b64encode(sys.stdin.buffer.read(4097)).decode()
-    req["liste"] = open(liste, encoding="utf-8").read()
-    req["sigs"] = {}
-    for p in sorted(glob.glob(glob.escape(liste) + ".*.sig")):
-        who = p[len(liste) + 1:-4]
-        req["sigs"][who] = open(p, encoding="utf-8").read()
-    req["dir"] = os.path.abspath(folder)
+    if liste and folder:  # without a list: only a service in the test phase (SIGN_MIN=0) signs
+        req["liste"] = open(liste, encoding="utf-8").read()
+        req["sigs"] = {}
+        for p in sorted(glob.glob(glob.escape(liste) + ".*.sig")):
+            who = p[len(liste) + 1:-4]
+            req["sigs"][who] = open(p, encoding="utf-8").read()
+        req["dir"] = os.path.abspath(folder)
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(900)
 try:

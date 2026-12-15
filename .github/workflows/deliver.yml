@@ -3,7 +3,8 @@
 # Devices and the website get everything only through the portal (codecraft-platform), which reads those releases
 # with its own token; no key and no token is ever in what is delivered.
 #
-# Two runs (docs/integration/delivery.md, "Signing service"):
+# Test phase (the signing service with SIGN_MIN=0): one run builds and signs, no approval. Later, with the
+# owner's approval required (SIGN_MIN=1), two runs (docs/integration/delivery.md, "Signing service"):
 #   1. Actions -> "Delivery" -> "Run workflow" on main without `freigabe`: the job `build` builds (no keys) and keeps
 #      the artifact delivery-in (with ultar-build.json: what was asked for, and the commit).
 #   2. The owner checks it on his own computer and signs the approval there (tools/release/freigabe-geben.sh <run id>,
@@ -53,10 +54,10 @@ on:
         description: "os: what is new (German)"
         default: ""
       build_run:
-        description: "sign: id of the run that built the delivery (empty = build only)"
+        description: "sign: id of the run that built the delivery (only with freigabe)"
         default: ""
       freigabe:
-        description: "sign: the owner's approval (tools/release/freigabe-geben.sh writes it; empty = build only)"
+        description: "sign: the owner's approval (tools/release/freigabe-geben.sh; empty = build and sign in this run)"
         default: ""
 permissions:
   contents: read
@@ -135,7 +136,7 @@ jobs:
           # what was asked for and the commit: part of what the owner approves, the job `sign` takes it from here
           python3 -c 'import json,os; json.dump({k: os.environ[k.upper()] for k in ("kind","apps","model","runtime","edition","channel")} | {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"]}, open("delivery-in/ultar-build.json","w"), indent=1)'
           (cd delivery-in && sha256sum -- * | tee SHA256SUMS)
-          { echo "### Built – now approve on your own computer"; echo; echo '```'
+          { echo "### Built"; echo "Signed in this run (test phase). With the owner's approval required:"; echo '```'
             echo "bash tools/release/freigabe-geben.sh $GITHUB_RUN_ID"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -155,7 +156,7 @@ jobs:
   sign:
     name: Sign and publish (runner ultar-signer, environment ultar-release)
     needs: build
-    if: ${{ !cancelled() && inputs.freigabe != '' && inputs.build_run != '' }}
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.freigabe != '' && inputs.build_run != '')) }}
     # only the label ultar-signer: that runner carries no self-hosted label, so no CI job lands on it
     runs-on: ultar-signer
     timeout-minutes: 120
@@ -165,7 +166,7 @@ jobs:
       actions: read         # the artifact of the build run
       id-token: write       # only for the optional AWS KMS way (OIDC token for the role ultar-release-signer)
     env:
-      BUILD_RUN: ${{ inputs.build_run }}
+      BUILD_RUN: ${{ inputs.build_run || github.run_id }}
       ULTAR_RELEASE_REPO: ${{ vars.ULTAR_RELEASE_REPO }}
       ULTAR_AWS_ROLE: ${{ vars.ULTAR_AWS_ROLE }}
       AWS_REGION: ${{ vars.ULTAR_AWS_REGION || 'eu-central-1' }}
@@ -177,6 +178,7 @@ jobs:
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::deliveries are signed from main only"; exit 1; }
           [[ $BUILD_RUN =~ ^[0-9]+$ ]] || { echo "::error::build_run '$BUILD_RUN'"; exit 1; }
+          if [ "$BUILD_RUN" = "$GITHUB_RUN_ID" ]; then echo "sha=$GITHUB_SHA" >>"$GITHUB_OUTPUT"; exit 0; fi
           read -r path branch concl sha < <(curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
             | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["path"], r["head_branch"], r["conclusion"], r["head_sha"])')
@@ -201,9 +203,10 @@ jobs:
         with:
           name: delivery-in
           path: delivery-in
-          run-id: ${{ inputs.build_run }}
+          run-id: ${{ inputs.build_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: The owner's approval
+        if: inputs.freigabe != ''
         env:
           FREIGABE: ${{ inputs.freigabe }}
         run: |
@@ -247,9 +250,11 @@ jobs:
             export AWS_ACCESS_KEY_ID=$AK AWS_SECRET_ACCESS_KEY=$SK AWS_SESSION_TOKEN=$ST
             export ULTAR_SIGNER=$PWD/tools/release/kms-signer.sh
           else
-            # the owner's signing service on this runner: no key in this job, only the approval
+            # the owner's signing service on this runner: no key in this job (with the owner's approval, if given)
             export ULTAR_SIGNER=$PWD/tools/release/dienst-signer.sh
-            export FREIGABE_LISTE=$RUNNER_TEMP/freigabe/freigabe.txt FREIGABE_DIR=$PWD/delivery-in
+            if [ -f "$RUNNER_TEMP/freigabe/freigabe.txt" ] && [ -n "${{ inputs.freigabe }}" ]; then
+              export FREIGABE_LISTE=$RUNNER_TEMP/freigabe/freigabe.txt FREIGABE_DIR=$PWD/delivery-in
+            fi
           fi
           export ULTAR_TOOLS=$RUNNER_TEMP/tools
           OUT=$RUNNER_TEMP/out

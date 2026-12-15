@@ -136,7 +136,9 @@ protocol for the job `sign`, which runs on the runner with the label `ultar-sign
 3. the key is one of the seven (the roots never come here). Every signature and refusal goes to
    `/var/log/ultar-sign/audit.log`.
 
-A delivery is two runs of `deliver.yml`: without `freigabe` the job `build` builds and keeps `delivery-in`
+**Test phase (owner's decision 2026-12-15): `SIGN_MIN=0`** – the service signs without an approval and a delivery is
+one run (build, then `sign` on `ultar-signer`). The keys still never reach GitHub. For production: `SIGN_MIN=1`
+(`sign-dienst-einrichten.sh <signers> 1`); then a delivery is two runs of `deliver.yml`: without `freigabe` the job `build` builds and keeps `delivery-in`
 (with `ultar-build.json`: kind, channel, edition, commit); the owner runs `tools/release/freigabe-geben.sh <run id>`
 on his computer (downloads and checks the artifact, shows it, asks, signs the list with `~/.ssh/id_ed25519`) and that
 starts the second run with `build_run` and `freigabe`; `sign` checks out the build's commit, takes kind, channel and

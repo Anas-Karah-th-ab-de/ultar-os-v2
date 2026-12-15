@@ -17,7 +17,8 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "SIGN-DIENST: als root ausführen" >&2; exit 1; }
 SIGNERS=${1:?"sign-dienst-einrichten.sh <freigabe-signers> [<min people>]"}
 MIN=${2:-1}
-[[ $MIN =~ ^[1-9]$ ]] || { echo "SIGN-DIENST: Mindestzahl 1..9" >&2; exit 1; }
+# 0 = test phase: the service signs without the owner's approval (the keys still stay on this machine)
+[[ $MIN =~ ^[0-9]$ ]] || { echo "SIGN-DIENST: Mindestzahl 0..9" >&2; exit 1; }
 SRC=$(cd "$(dirname "$0")" && pwd -P)
 grep -q 'namespaces="ultar-freigabe"' "$SIGNERS" || { echo "SIGN-DIENST: $SIGNERS ist keine Freigabe-Liste" >&2; exit 1; }
 for t in python3 openssl ssh-keygen sha256sum cryptsetup; do command -v "$t" >/dev/null || { echo "SIGN-DIENST: $t fehlt" >&2; exit 1; }; done
