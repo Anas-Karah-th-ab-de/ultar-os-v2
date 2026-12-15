@@ -363,6 +363,11 @@ pub struct Proc {
     pub frame: Box<TrapFrame>,
     pub kstack: crate::kstack::KStack,
     pub fs_base: u64,
+    /// The thread's TLS entries (`set_thread_area` via `int 0x80`, GDT 12–14 while it runs; Wine's
+    /// %fs for 32-bit Windows code)
+    pub tls: [u64; crate::arch::TLS_COUNT],
+    /// Its %ds, %es, %fs selectors (saved when it stops, loaded when it runs; 32-bit code needs them)
+    pub segs: [u16; 3],
     /// GS base of the thread (`arch_prctl(ARCH_SET_GS)`; Wine keeps its thread block there)
     pub gs_base: u64,
     /// alternate signal stack (`sigaltstack`)
@@ -1042,6 +1047,8 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         frame: Box::new(fresh_frame(img.entry, img.sp)),
         kstack,
         fs_base: 0,
+        tls: [0; crate::arch::TLS_COUNT],
+        segs: [0; 3],
         gs_base: 0,
         altstack: AltStack::default(),
         fault: None,
@@ -1188,6 +1195,10 @@ fn run_one() -> Option<bool> {
             core::arch::asm!("cli");
             crate::percpu::me().kstack_top = top;
             crate::arch::set_kernel_stack(top);
+            // TLS entries into this core's GDT, then the selectors (loading %fs sets its base), then
+            // the FS base itself (a 64-bit thread's arch_prctl value; a 32-bit one's equals its entry)
+            crate::arch::set_tls(&p.tls);
+            crate::arch::load_user_segs(&p.segs, &p.tls);
             crate::paging::wrmsr(0xC000_0100, p.fs_base);
             // the user's GS base waits in KERNEL_GS_BASE until `swapgs` on the way out
             crate::paging::wrmsr(0xC000_0102, p.gs_base);
@@ -1602,6 +1613,7 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             // SAFETY: reads this core's FS/GS base MSRs – the leaving thread's own values; no memory is touched.
             p.fs_base = unsafe { crate::paging::rdmsr(0xC000_0100) };
             p.gs_base = unsafe { crate::paging::rdmsr(0xC000_0102) };
+            p.segs = crate::arch::user_segs();
             p.g.acct.0.waits += state.is_some() as u64;
             if state.is_some() {
                 p.blocked_at = crate::arch::uptime_ms();
@@ -2186,6 +2198,17 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
         "mnt" => Some(crate::isolation::NsRef::Mnt(p.g.iso.mnt.clone())),
         "pid" => Some(crate::isolation::NsRef::Pid(p.link.ns().clone())),
         _ => None,
+    }
+}
+
+/// Calls `each(thread, saved frame, command line)` for every thread – nothing when the table is busy
+/// (from an interrupt: never waits for the lock, allocates nothing). The frame is the one saved when
+/// the thread last stopped.
+pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
+    if let Some(ps) = PROCS.try_lock() {
+        for p in ps.iter() {
+            each(p, &p.frame, &p.g.cmdline);
+        }
     }
 }
 

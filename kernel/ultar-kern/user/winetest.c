@@ -9,10 +9,12 @@
 #define _GNU_SOURCE
 #include <asm/prctl.h>
 #include <dirent.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/un.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -68,6 +70,13 @@ static void placement(void) {
     // the Ultar kernel keeps 0x10000000..0x7c000000 for itself (EEXIST); Linux maps it there – never elsewhere
     check(kern == MAP_FAILED ? errno == EEXIST : kern == (char *)0x20000000,
           "MAP_FIXED_NOREPLACE: a range the kernel keeps -> EEXIST, never another address");
+    // above 4 GiB the kernel's range answers ENOMEM (outside the address space, as Linux beyond its end):
+    // Wine gives such a gap up at once instead of stepping through it 64 KiB at a time (a 64-bit image's
+    // base 0x140000000 starts that search); Linux has free room there and maps it
+    char *hi = map_at((void *)0x140000000UL, PG, PROT_READ, MAP_FIXED_NOREPLACE);
+    check(hi == (char *)0x140000000UL || (hi == MAP_FAILED && errno == ENOMEM),
+          "MAP_FIXED_NOREPLACE above 4 GiB: that address or ENOMEM (never EEXIST from the kernel's range)");
+    if (hi != MAP_FAILED) munmap(hi, PG);
     if (kern != MAP_FAILED) munmap(kern, PG);
     got[0] = 42;
     char *fx = map_at(got, PG, PROT_READ | PROT_WRITE, MAP_FIXED);
@@ -549,6 +558,230 @@ static void socket_rights(void) {
     unlink(sa.sun_path);
 }
 
+// ------------------------------------------------------------------ 32-bit code (WoW64)
+// What Wine's 32-bit Windows code needs (kern-wine.md): the code selector 0x23, `int 0x80` with
+// set_thread_area (Wine's %fs for the 32-bit TEB), %ds/%es/%fs kept across task switches while
+// 32-bit code runs, a signal in 32-bit code (csgsfs says 0x23) and sigreturn back into it.
+// The 32-bit piece is copied into a page below 2 GiB; it gets ebx = data, ecx = %fs selector,
+// esi = loop count, edi = the 64-bit way back (w32_tramp in the same page).
+__asm__(".text\n"
+        ".globl w32_begin\n.globl w32_tramp\n.globl w32_end\n"
+        "w32_begin:\n.code32\n"
+        "  movw %cx, %fs\n"
+        "  movl %fs:0, %eax\n"
+        "  movl %eax, 4(%ebx)\n"
+        "  ud2\n"
+        "  movl $1, 12(%ebx)\n"
+        "1: movl %fs:0, %edx\n"
+        "  cmpl (%ebx), %edx\n"
+        "  jne 2f\n"
+        "  decl %esi\n"
+        "  jnz 1b\n"
+        "2: movl %esi, 16(%ebx)\n"
+        "  movw %ds, 20(%ebx)\n"
+        "  pushl $0x33\n"
+        "  pushl %edi\n"
+        "  lret\n"
+        ".code64\n"
+        "w32_tramp:\n"
+        "  movl %ebx, %ebx\n"
+        "  movq 32(%rbx), %rsp\n"
+        "  ret\n"
+        "w32_end:\n");
+extern const unsigned char w32_begin[], w32_tramp[], w32_end[];
+
+static volatile int w32_sig_cs, w32_sig_count;
+
+static void w32_ill(int sig, siginfo_t *si, void *ctx) {
+    (void)sig;
+    (void)si;
+    ucontext_t *uc = ctx;
+    w32_sig_cs = (int)(uc->uc_mcontext.gregs[REG_CSGSFS] & 0xffff);
+    w32_sig_count++;
+    uc->uc_mcontext.gregs[REG_RIP] += 2; // over ud2, back into 32-bit code
+}
+
+static long raw_syscall2(long nr, long a, long b) {
+    long r;
+    __asm__ volatile("syscall" : "=a"(r) : "0"(nr), "D"(a), "S"(b) : "rcx", "r11", "memory");
+    return r;
+}
+
+static long int80(long nr, void *arg) {
+    long r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "0"(nr), "b"(arg) : "memory");
+    return r;
+}
+
+static volatile int w32_spin = 1;
+static void *w32_noise(void *arg) {
+    (void)arg;
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    sched_setaffinity(0, sizeof one, &one);
+    while (w32_spin) __asm__ volatile("movw %w0, %%ds\n\tmovw %w0, %%es" ::"r"(0));
+    return NULL;
+}
+
+static int wow64_child(void) {
+    unsigned char *code = mmap(NULL, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    uint32_t *data = mmap(NULL, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    check(code != MAP_FAILED && data != MAP_FAILED && (uintptr_t)code < 0x80000000u && (uintptr_t)data < 0x80000000u,
+          "wow64: two pages below 2 GiB (MAP_32BIT)");
+    if (code == MAP_FAILED || data == MAP_FAILED) return 1;
+    struct { uint32_t entry, base, limit, flags; } *d = (void *)(data + 64);
+    *d = (typeof(*d)){0xffffffffu, (uint32_t)(uintptr_t)data, 0xfff, 0x41};
+    long r = int80(243, d);
+    check(r == 0 && d->entry >= 12 && d->entry <= 14, "wow64: int 0x80 set_thread_area(-1) -> a TLS entry 12..14");
+    if (r != 0) return 1;
+    uint16_t sel = (uint16_t)(d->entry * 8 + 3);
+    *d = (typeof(*d)){5, 0, 0xfff, 0x41};
+    check(int80(243, d) == -EINVAL, "wow64: set_thread_area outside the TLS entries -> EINVAL");
+    *d = (typeof(*d)){sel >> 3, 0, 0xfff, 0x40};
+    check(int80(243, d) == -EINVAL, "wow64: a 16-bit TLS segment -> EINVAL");
+    *d = (typeof(*d)){sel >> 3, 0, 0, 0};
+    check(int80(244, d) == 0 && d->base == (uint32_t)(uintptr_t)data, "wow64: get_thread_area gives the base back");
+    check(int80(4000, d) == -ENOSYS, "wow64: any other 32-bit call -> ENOSYS");
+    memcpy(code, w32_begin, (size_t)(w32_end - w32_begin));
+    check(mprotect(code, PG, PROT_READ | PROT_EXEC) == 0, "wow64: the 32-bit code page becomes executable");
+    struct sigaction sa = {0};
+    sa.sa_sigaction = w32_ill;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigaction(SIGILL, &sa, NULL);
+    // the handler is 64-bit code: its own stack, as Wine's (the 32-bit stack is small and low)
+    stack_t ss = {.ss_sp = malloc(65536), .ss_size = 65536, .ss_flags = 0};
+    sigaltstack(&ss, NULL);
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    sched_setaffinity(0, sizeof one, &one);
+    pthread_t t;
+    pthread_create(&t, NULL, w32_noise, NULL);
+    long fsbase = 0;
+    raw_syscall2(SYS_arch_prctl, ARCH_GET_FS, (long)&fsbase);
+    data[0] = 0x55aa1234u;
+    data[1] = data[3] = data[5] = 0;
+    data[4] = 0xffffffffu;
+    uint32_t tramp = (uint32_t)(uintptr_t)code + (uint32_t)(w32_tramp - w32_begin);
+    register long r12v __asm__("r12") = fsbase;
+    uint64_t rdx = (uintptr_t)code, rcx = sel, rsi = 200000000u, rdi = tramp;
+    __asm__ volatile("push %%rbp\n\t"
+                     "movw $0x2b, %%ax\n\tmovw %%ax, %%ds\n\tmovw %%ax, %%es\n\t"
+                     "lea 1f(%%rip), %%rax\n\tpush %%rax\n\t"
+                     "movq %%rsp, 32(%%rbx)\n\t"
+                     "leaq 4096(%%rbx), %%rsp\n\t" // a stack below 4 GiB for the 32-bit code
+                     "pushq $0x23\n\tpushq %%rdx\n\tlretq\n"
+                     "1:\n\t"
+                     "movl $158, %%eax\n\tmovl $0x1002, %%edi\n\tmovq %%r12, %%rsi\n\tsyscall\n\t"
+                     "pop %%rbp"
+                     : "+b"(data), "+d"(rdx), "+c"(rcx), "+S"(rsi), "+D"(rdi), "+r"(r12v)
+                     :
+                     : "rax", "r8", "r9", "r10", "r11", "r13", "r14", "r15", "memory", "cc");
+    w32_spin = 0;
+    pthread_join(t, NULL);
+    check(data[1] == 0x55aa1234u, "wow64: 32-bit code (cs 0x23) reads its TLS through %fs");
+    check(w32_sig_count == 1 && w32_sig_cs == 0x23, "wow64: a signal in 32-bit code reports cs 0x23");
+    check(data[3] == 1, "wow64: sigreturn goes back into 32-bit code");
+    check(data[4] == 0, "wow64: %fs and %ds stay the thread's across task switches (200M reads)");
+    check((data[5] & 0xffff) == 0x2b, "wow64: %ds is the user data segment 0x2b in 32-bit code");
+    return failures != 0;
+}
+
+static void wow64(void) {
+    pid_t c = fork();
+    if (c == 0) {
+        _exit(wow64_child());
+    }
+    int st = 0;
+    waitpid(c, &st, 0);
+    check(WIFEXITED(st) && WEXITSTATUS(st) == 0, "wow64: 32-bit code end to end (child)");
+    if (!WIFEXITED(st)) printf("       wow64 child ended by signal %d\n", WIFSIGNALED(st) ? WTERMSIG(st) : -1);
+}
+
+// ------------------------------------------------------------------ signals reach blocked threads
+// Wine stops and inspects other threads with a signal (SIGUSR1 from the wineserver) while they
+// wait in a system call – on a Unix socket, a pipe, a futex, poll. The handler must run at once
+// (SA_RESTART: the call goes on afterwards); a handler that waits until the call ends by itself
+// deadlocks Wine (a service's lock held by a thread that never answers).
+static volatile int blk_hits;
+static void blk_handler(int s) { (void)s; blk_hits++; }
+struct blk { int kind; int fd; volatile int done; };
+static int blk_word;
+static void *blk_waiter(void *arg) {
+    struct blk *b = arg;
+    char c;
+    if (b->kind == 0) recv(b->fd, &c, 1, 0);
+    else if (b->kind == 1) { if (read(b->fd, &c, 1) < 0) c = 0; }
+    else if (b->kind == 2) { struct pollfd pf = {b->fd, POLLIN, 0}; poll(&pf, 1, -1); }
+    else if (b->kind == 3) { while (!b->done && __atomic_load_n(&blk_word, __ATOMIC_SEQ_CST) == 0) syscall(SYS_futex, &blk_word, 0 /*WAIT*/, 0, NULL, NULL, 0); }
+    b->done = 1;
+    return NULL;
+}
+static void signal_reaches_blocked(void) {
+    struct sigaction sa = {0};
+    sa.sa_handler = blk_handler;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &sa, NULL);
+    static const char *what[] = {"recv on a Unix socket", "read on a pipe", "poll", "futex wait"};
+    for (int k = 0; k < 4; k++) {
+        int sv[2] = {-1, -1};
+        if ((k == 1 ? pipe(sv) : socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) != 0) { check(0, "signal: pipe/socketpair"); return; }
+        struct blk b = {k, sv[0], 0};
+        pthread_t t;
+        pthread_create(&t, NULL, blk_waiter, &b);
+        usleep(200000);
+        int before = blk_hits;
+        pthread_kill(t, SIGUSR1);
+        for (int i = 0; i < 100 && blk_hits == before; i++) usleep(10000);
+        char msg[120];
+        snprintf(msg, sizeof msg, "signal: a thread blocked in %s runs its handler at once (SA_RESTART)", what[k]);
+        // poll is never restarted (EINTR, as Linux); the others go on waiting
+        check(blk_hits == before + 1 && (k == 2 || !b.done), msg);
+        // let the waiter end: a byte for the fd kinds, a wake for the futex
+        if (k < 3) {
+            if (write(sv[1], "x", 1) != 1) check(0, "signal: wake the waiter");
+        } else {
+            __atomic_store_n(&blk_word, 1, __ATOMIC_SEQ_CST);
+            syscall(SYS_futex, &blk_word, 1 /*WAKE*/, 1, NULL, NULL, 0);
+        }
+        pthread_join(t, NULL);
+        close(sv[0]);
+        close(sv[1]);
+    }
+}
+
+// ------------------------------------------------------------------ writev waits on a full pipe
+// Wine sends each request to its server with one writev on a blocking pipe; a short write ends the
+// program ("wine client error: partial write"). Linux blocks until every byte is in.
+static void *slow_reader(void *arg) {
+    int fd = *(int *)arg;
+    static char sink[4096];
+    long got = 0;
+    ssize_t r;
+    usleep(100000);
+    while ((r = read(fd, sink, sizeof sink)) > 0) {
+        got += r;
+        if ((got & 0xffff) == 0) usleep(1000);
+    }
+    return (void *)got;
+}
+static void writev_full_pipe(void) {
+    int pf[2];
+    if (pipe(pf) != 0) { check(0, "writev: pipe"); return; }
+    pthread_t t;
+    pthread_create(&t, NULL, slow_reader, &pf[0]);
+    static char a[100000], b[200000], c[7];
+    struct iovec v[3] = {{a, sizeof a}, {b, sizeof b}, {c, sizeof c}};
+    ssize_t n = writev(pf[1], v, 3);
+    close(pf[1]);
+    void *got;
+    pthread_join(t, &got);
+    close(pf[0]);
+    check(n == (ssize_t)(sizeof a + sizeof b + sizeof c) && (long)got == n,
+          "writev of 300 KiB to a blocking pipe waits for room and writes it all");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
@@ -567,6 +800,9 @@ int main(int argc, char **argv) {
     proc_in_chroot();
     fatal_signals();
     socket_rights();
+    wow64();
+    signal_reaches_blocked();
+    writev_full_pipe();
     if (failures == 0)
         printf("WINETEST: ALLES OK\n");
     else

@@ -12,7 +12,8 @@
 # (make-linux-runtime.sh COMPONENTS=windows) also runs Wine; the kernel's "noch nicht umgesetzt" lines
 # while it ran are listed as "FOREIGN-WINDOWS: syscall N". FOREIGN_PRE=<shell command> runs before foreigntest
 # (e.g. "spur fehler wine": the kernel logs Wine's failing calls); WIN_MSI=<file>: a Windows program (7-Zip's
-# MSI) that foreigntest installs and starts with Wine.
+# MSI) that foreigntest installs and starts with Wine; WIN_EXE=<file>: an NSIS installer (Notepad++ x64, a
+# 32-bit installer of a 64-bit program) run silently, its program checked afterwards.
 # With the component "Android apps" (AREA = out dir of tools/foreign/make-android-runtime.sh, with its
 # hello.dex; DEB= e.g. the Linux area's mousepad.deb) foreigntest also lets ART run hello.dex (check android-art).
 # SOUND_BIN=<static ultar-sound> and an area with aplay/arecord (TEST_EXTRA=alsa-utils): the check area-sound –
@@ -44,6 +45,12 @@ mkdir -p "$WORK/data/foreign"
 cp -a "$AREA/linux" "$WORK/data/foreign/linux"
 # WIN_MSI=<file>: a Windows program (7-Zip's MSI) that foreigntest installs and starts with Wine
 if [ -n "${WIN_MSI:-}" ]; then mkdir -p "$WORK/data/foreign/linux/opt/ultar-test"; cp "$WIN_MSI" "$WORK/data/foreign/linux/opt/ultar-test/program.msi"; fi
+# WIN_EXE=<file>: an NSIS installer (Notepad++ x64: the installer itself is 32-bit code, run through
+# Wine's WoW64) that foreigntest runs silently (/S); the installed program must exist afterwards
+# WINEDEBUG_EXTRA=<channels> (e.g. "+explorer,+seh"): more of Wine's debug channels for every Windows step;
+# foreigntest prints Wine's output line by line as "FOREIGN-WINE-OUT:" (also of a step that hangs)
+if [ -n "${WINEDEBUG_EXTRA:-}" ]; then mkdir -p "$WORK/data/foreign/linux/opt/ultar-test"; printf '%s\n' "$WINEDEBUG_EXTRA" > "$WORK/data/foreign/linux/opt/ultar-test/winedebug"; fi
+if [ -n "${WIN_EXE:-}" ]; then mkdir -p "$WORK/data/foreign/linux/opt/ultar-test"; cp "$WIN_EXE" "$WORK/data/foreign/linux/opt/ultar-test/setup.exe"; fi
 DEB_ARG=""
 if [ -n "$DEB" ]; then cp "$DEB" "$WORK/data/foreign/mousepad.deb"; DEB_ARG="--deb /data/foreign/mousepad.deb"; fi
 SOUNDARG=""

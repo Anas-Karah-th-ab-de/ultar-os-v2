@@ -13,6 +13,15 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0p Zweig `offen/3.16-wow64`, 15.12.2026 – 32-Bit-Code für Wine auf dem Ultar-Kern (Stufe 1)
+
+| Was | Ergebnis |
+|---|---|
+| Kern | GDT je Kern wie Linux (0x23 32-Bit-Code, 0x2b Daten, 0x33 64-Bit-Code, TSS 0x40, TLS 0x63/0x6b/0x73), `int 0x80` (`set_thread_area`/`get_thread_area`), TLS und `%ds/%es/%fs` je Faden, `csgsfs` im Signalrahmen, `rt_sigreturn` zurück in 32-Bit-Code, `syscall` im Kompatibilitätsmodus = `#UD`; `MAP_FIXED_NOREPLACE` im Kernbereich über 4 GiB `ENOMEM` |
+| `winetest` | 13 WoW64-Prüfungen (32-Bit-Code liest TLS über `%fs`, Signal mit cs 0x23 und Rückkehr, 200 Mio. Lesezugriffe über Fadenwechsel) und die neue Prüfung über 4 GiB: Linux 6.18 grün; Ultar-Kern QEMU/KVM (G2) `WINE-KERN: ALLES OK` |
+| Wine 10 mit 32-Bit-Teil | Ultar-Kern, QEMU/KVM (G2), 6 GiB (1 GiB unter 4 GiB): `wine --version`, `cmd /c echo`, `msiexec /i` 7-Zip x64, `7z.exe i` und der 32-Bit-NSIS-Installer von Notepad++ x64 (`setup.exe /S`, Programm danach in `Program Files`) **ok**; `wineboot -i` Code 1 (unter Linux 0). Zwei Kernfehler dafür behoben: Wines Lückensuche ab 4 GiB (`ENOMEM`) und `writev` kurz auf voller Pipe (`partial write 65536`, danach Stillstand in `services.exe`). Präfix mit 32-Bit-Teil 1,2 GiB |
+| Kern-Tore (`ci.sh`, KVM, G2) | 145 Prüfschritte grün; rot nur VMWARE-CHECK (E610-Dienst endet in der VM, Korrektur `fix/vmware-e610`) und SETTINGS (Test veraltet seit der Kennwort-Bestätigung; Korrektur dort, danach `SETTINGS: ALLES OK`). `winetest` mit Signalen an wartende Fäden und `writev` auf volle Pipe: `WINE-KERN: ALLES OK` |
+
 ### 1.0o Zweig `fix/fremd-lieferung`, 15.12.2026 – Subsysteme (Linux, Windows, Android) und Store
 
 | Was | Ergebnis |

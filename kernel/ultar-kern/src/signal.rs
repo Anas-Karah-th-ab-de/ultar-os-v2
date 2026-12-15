@@ -122,8 +122,10 @@ fn frame_bytes(f: &TrapFrame, restorer: u64, sig: u64, old_mask: u64, (alt, faul
     let mut b = alloc::vec![0u8; FRAME];
     w64(&mut b, 0, restorer);
     let cr2 = fault.map_or(0, |x| x.0);
+    // csgsfs as Linux: cs, gs, fs, ss – the code selector tells Wine whether 32-bit code was running
+    let csgsfs = (f.cs & 0xffff) | ((crate::arch::user_segs()[2] as u64) << 32) | ((f.ss & 0xffff) << 48);
     let regs = [
-        f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rdi, f.rsi, f.rbp, f.rbx, f.rdx, f.rax, f.rcx, f.rsp, f.rip, f.rflags, 0x2b, f.err, f.vector, old_mask, cr2,
+        f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rdi, f.rsi, f.rbp, f.rbx, f.rdx, f.rax, f.rcx, f.rsp, f.rip, f.rflags, csgsfs, f.err, f.vector, old_mask, cr2,
     ];
     for (i, r) in regs.iter().enumerate() {
         w64(&mut b, UC + 40 + i * 8, *r);
@@ -207,6 +209,9 @@ fn enter_handler(f: &mut TrapFrame, handler: u64, sig: u64, frame: u64) {
     f.rdx = frame + UC as u64;
     f.rax = 0;
     f.rflags &= !0x400; // DF
+    // the handler is 64-bit code, also when the signal came while 32-bit code ran
+    f.cs = crate::arch::UCODE;
+    f.ss = crate::arch::UDATA;
 }
 
 /// Den vom Programm zurückgegebenen Sicherungsbereich so beschneiden, dass `fxrstor`/`xrstor` keinen #GP auslösen:
@@ -250,7 +255,12 @@ pub fn sigreturn(p: &mut Proc, f: &mut TrapFrame) -> bool {
         return false;
     }
     f.rflags = (g(17) & 0xcd5) | 0x202;
-    f.cs = crate::arch::UCODE;
+    // back into 32-bit code if the context says so (Wine resumes Windows code this way); any other
+    // code selector means 64 bit. In compatibility mode the instruction pointer has 32 bits.
+    f.cs = if g(18) & 0xffff == crate::arch::UCODE32 { crate::arch::UCODE32 } else { crate::arch::UCODE };
+    if f.cs == crate::arch::UCODE32 && f.rip > u32::MAX as u64 {
+        return false;
+    }
     f.ss = crate::arch::UDATA;
     let fx = r64(&b, 224);
     if fx != 0 {

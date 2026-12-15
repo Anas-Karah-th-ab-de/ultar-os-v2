@@ -324,6 +324,9 @@ enum Res {
     /// `write` delivered this many bytes and must wait for room to deliver the rest: the call is
     /// repeated for the remainder, its result is the sum
     Partial(u64, Wait),
+    /// `writev` delivered this many bytes (in this round) and must wait for room: the same call is
+    /// repeated unchanged, it skips what earlier rounds delivered (`io_done`), its result is the sum
+    PartialSame(u64, Wait),
 }
 
 /// Error number of a refused request for memory.
@@ -348,7 +351,7 @@ fn refused_errno(r: Res) -> Res {
 /// `writev` then reported bytes the pipe never got (ZUTEILFEHLER, `readv – Daten falsch`).
 fn continued(nr: u64, r: Res) -> Res {
     match r {
-        Res::Val(v) if matches!(nr, 1 | 44) => match with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64 {
+        Res::Val(v) if matches!(nr, 1 | 20 | 44) => match with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64 {
             0 => Res::Val(v),
             done if v < 0 => Res::Val(done),
             done => Res::Val(v + done),
@@ -377,6 +380,36 @@ static TRACE_ERR: spin::Mutex<Option<String>> = spin::Mutex::new(None);
 static TRACE_ERR_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static TRACE_ERR_LEFT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const TRACE_ERR_MAX: u32 = 4000;
+
+/// mmap's EEXIST answers while the trace runs (Wine probing for free space) and the last address asked.
+static MMAP_EEXIST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static MMAP_EEXIST_LAST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// With the trace of failing calls on: every 10 s one line per traced thread with its state (what a
+/// hanging Windows program waits for). From the timer on core 0; skipped when the table is busy.
+pub fn trace_tick() {
+    static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    if !TRACE_ERR_ON.load(Ordering::Relaxed) || crate::percpu::id() != 0 {
+        return;
+    }
+    let now = crate::arch::uptime_ms();
+    if now < NEXT.load(Ordering::Relaxed) {
+        return;
+    }
+    NEXT.store(now + 10_000, Ordering::Relaxed);
+    crate::kprintln!("[spur-mmap] EEXIST {} letzte Adresse {:#x}", MMAP_EEXIST.load(Ordering::Relaxed), MMAP_EEXIST_LAST.load(Ordering::Relaxed));
+    let Some(word) = TRACE_ERR.try_lock() else { return };
+    let Some(word) = word.as_deref() else { return };
+    proc::each_state(|p, f, cmd| {
+        if word.is_empty() || p.name.contains(word) || p.name.ends_with(".exe") {
+            crate::kprint!("[spur-zustand {} {}] {:?} tgid {} cs {:#x} rip {:#x} rax {:#x} |", p.pid, p.name, p.state, p.tgid, f.cs, f.rip, f.rax);
+            for a in cmd.iter().take(4) {
+                crate::kprint!(" {}", a.get(..a.len().min(60)).unwrap_or(""));
+            }
+            crate::kprintln!("");
+        }
+    });
+}
 
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
@@ -736,8 +769,15 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     }
     if TRACE_ERR_ON.load(Ordering::Relaxed) {
         if let Res::Val(v) = &r {
-            // mmap's EEXIST is Wine probing for free space with MAP_FIXED_NOREPLACE: thousands, all expected
-            if *v < 0 && !matches!(*v, -2 | -11 | -4) && !(nr == 9 && *v == -17) {
+            // expected by the thousand and harmless (they filled the 4000 lines before the interesting ones):
+            // mmap's EEXIST (Wine probing with MAP_FIXED_NOREPLACE), readlink's EINVAL (not a link),
+            // ioctl's ENOTTY, the xattr calls' EOPNOTSUPP
+            let expected = matches!((nr, *v), (9, -17) | (89, -22) | (16, -25) | (188..=199, -95));
+            if nr == 9 && *v == -17 {
+                MMAP_EEXIST.fetch_add(1, Ordering::Relaxed);
+                MMAP_EEXIST_LAST.store(a[0], Ordering::Relaxed);
+            }
+            if *v < 0 && !matches!(*v, -2 | -11 | -4) && !expected {
                 trace_error(nr, &a, *v);
             }
         }
@@ -751,6 +791,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             with(|p| p.io_done += done);
             f.rsi += done;
             f.rdx -= done;
+            block(f, w, true, 0)
+        }
+        Res::PartialSame(done, w) => {
+            with(|p| p.io_done += done);
             block(f, w, true, 0)
         }
     }
@@ -1361,12 +1405,20 @@ fn iov(base: u64, cnt: u64) -> Vec<(u64, u64)> {
     b.chunks_exact(16).filter_map(|c| Some((crate::le::u64_at(c, 0)?, crate::le::u64_at(c, 8)?))).collect()
 }
 
+/// `writev`: the vectors one after another. A blocking write to a full pipe or socket waits and
+/// goes on with the rest, as Linux (Wine's requests to its server are one `writev` and a short
+/// write ends the program: "partial write"); the bytes of earlier rounds (`io_done`) are skipped
+/// and added to the result by `continued`.
 fn sys_writev(fd: u64, base: u64, cnt: u64) -> Res {
+    let mut skip = with(|p| p.io_done).unwrap_or(0);
     let mut total = 0;
     for (b, l) in iov(base, cnt) {
-        if l == 0 {
+        if l <= skip {
+            skip -= l;
             continue;
         }
+        let (b, l) = (b + skip, l - skip);
+        skip = 0;
         match write_res(fd, b, l) {
             Res::Val(r) if r < 0 => return Res::Val(if total > 0 { total } else { r }),
             Res::Val(r) => {
@@ -1375,9 +1427,9 @@ fn sys_writev(fd: u64, base: u64, cnt: u64) -> Res {
                     break;
                 }
             }
-            // full pipe: what was delivered so far is the result (a short write); nothing yet: wait
-            Res::Partial(done, _) => return Res::Val(total + done as i64),
-            other => return if total > 0 { Res::Val(total) } else { other },
+            Res::Partial(done, w) => return Res::PartialSame(total as u64 + done, w),
+            Res::Block(w) if total > 0 => return Res::PartialSame(total as u64, w),
+            other => return other,
         }
     }
     Res::Val(total)
@@ -4286,6 +4338,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             frame: alloc::boxed::Box::new(fr),
             kstack,
             fs_base: if flags & SETTLS != 0 { tls } else { fs_now },
+            // TLS entries and segment selectors as the parent's (a new TLS base clears %fs, as Linux)
+            tls: p.tls,
+            segs: {
+                let mut s = crate::arch::user_segs();
+                if flags & SETTLS != 0 {
+                    s[2] = 0;
+                }
+                s
+            },
             // SAFETY: reads the user GS base waiting in KERNEL_GS_BASE on this core; no memory is touched.
             gs_base: unsafe { crate::paging::rdmsr(0xC000_0102) },
             // a new thread starts without an alternate signal stack; a forked child keeps it (as Linux)
@@ -4457,6 +4518,8 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top };
         p.fs_base = 0;
         p.gs_base = 0;
+        p.tls = [0; crate::arch::TLS_COUNT];
+        p.segs = [0; 3];
         p.altstack = proc::AltStack::default();
         p.name = argv.first().cloned().unwrap_or_default();
         record_program(p, loc, exe_behind.clone());
@@ -4473,8 +4536,11 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     if let Some(sp) = with(|p| p.g.space.clone()).flatten() {
         crate::paging::mark::exec(sp);
     }
-    // SAFETY: a fresh program starts with FS and GS base 0; writing these MSRs touches no memory.
+    crate::arch::set_tls(&[0; crate::arch::TLS_COUNT]);
+    // SAFETY: a fresh program starts with null data segments and FS and GS base 0 (the selectors
+    // first: loading %fs sets its base); writing these MSRs touches no memory.
     unsafe {
+        crate::arch::load_user_segs(&[0; 3], &[0; crate::arch::TLS_COUNT]);
         crate::paging::wrmsr(0xC000_0100, 0);
         crate::paging::wrmsr(0xC000_0102, 0);
     }
@@ -4718,6 +4784,66 @@ fn sys_arch_prctl(code: u64, addr: u64) -> i64 {
     } else {
         -EFAULT
     }
+}
+
+/// `int 0x80` of a program: the 32-bit system call (i386 numbers: eax, then ebx …). Only what
+/// Wine needs for 32-bit Windows code (kern-wine.md): `set_thread_area` (243) and
+/// `get_thread_area` (244); every other number is `ENOSYS`. Pointers are 32 bit (ebx).
+pub fn int80(f: &mut TrapFrame) {
+    let r = match f.rax as u32 {
+        243 => thread_area(f.rbx as u32 as u64, true),
+        244 => thread_area(f.rbx as u32 as u64, false),
+        _ => -ENOSYS,
+    };
+    f.rax = r as u64;
+}
+
+/// `set_thread_area` / `get_thread_area` on `struct user_desc` (16 bytes: entry_number, base_addr,
+/// limit, flags) at `desc`. Entry -1 picks the first free TLS entry and writes its number back.
+fn thread_area(desc: u64, set: bool) -> i64 {
+    let Some(b) = get(desc, 16) else { return -EFAULT };
+    let word = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    let (entry, base, limit, flags) = (word(0) as i32, word(4), word(8), word(12));
+    let range = crate::arch::TLS_FIRST..crate::arch::TLS_FIRST + crate::arch::TLS_COUNT;
+    let tls = with(|p| p.tls).unwrap_or_default();
+    if !set {
+        if entry < 0 || !range.contains(&(entry as usize)) {
+            return -EINVAL;
+        }
+        let d = tls[entry as usize - crate::arch::TLS_FIRST];
+        let base = ((d >> 16) & 0xff_ffff) | (((d >> 56) & 0xff) << 24);
+        let limit = (d & 0xffff) | (((d >> 48) & 0xf) << 16);
+        let typ = (d >> 40) & 0xf;
+        let flags = ((d >> 54) & 1) | (((typ >> 2) & 3) << 1) | ((((typ >> 1) & 1) ^ 1) << 3) | (((d >> 55) & 1) << 4) | ((((d >> 47) & 1) ^ 1) << 5) | (((d >> 52) & 1) << 6);
+        let mut out = [0u8; 16];
+        out[0..4].copy_from_slice(&(entry as u32).to_le_bytes());
+        out[4..8].copy_from_slice(&(base as u32).to_le_bytes());
+        out[8..12].copy_from_slice(&(limit as u32).to_le_bytes());
+        out[12..16].copy_from_slice(&(if d == 0 { 0x28 } else { flags as u32 }).to_le_bytes());
+        return if put(desc, &out) { 0 } else { -EFAULT };
+    }
+    let index = if entry == -1 {
+        match tls.iter().position(|d| *d == 0) {
+            Some(i) => crate::arch::TLS_FIRST + i,
+            None => return -ESRCH,
+        }
+    } else if entry >= 0 && range.contains(&(entry as usize)) {
+        entry as usize
+    } else {
+        return -EINVAL;
+    };
+    let Some(d) = crate::arch::tls_descriptor(base, limit, flags) else { return -EINVAL };
+    if entry == -1 && !put(desc, &(index as u32).to_le_bytes()) {
+        return -EFAULT;
+    }
+    let tls = with(|p| {
+        p.tls[index - crate::arch::TLS_FIRST] = d;
+        p.tls
+    })
+    .unwrap_or_default();
+    // the entry takes effect at once on this core (the thread runs here); a selector of it loads only now
+    crate::arch::set_tls(&tls);
+    0
 }
 
 fn sys_sysinfo(buf: u64) -> i64 {

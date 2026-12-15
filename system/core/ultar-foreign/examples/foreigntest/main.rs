@@ -332,9 +332,12 @@ fn windows_check(me: &Path, area: &Path) {
         return;
     }
     println!("FOREIGN-WINDOWS: start");
+    // its own output goes straight to the console (a step that hangs still shows Wine's lines);
+    // only its error text is collected for the verdict
     let out = Command::new(me)
         .args(["--check", "windows-programs", "--area"])
         .arg(area)
+        .stdout(std::process::Stdio::inherit())
         .output();
     println!("FOREIGN-WINDOWS: end");
     // reported on its own line: Wine on the Ultar kernel is the next kernel stage and does

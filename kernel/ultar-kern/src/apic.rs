@@ -53,6 +53,12 @@ pub fn eoi() {
     wr(0xB0, 0);
 }
 
+/// Whether the local APIC holds `vector` in service (ISR bit set): a delivered interrupt, not an
+/// `int` instruction of a program (which never sets it).
+pub fn in_service(vector: u8) -> bool {
+    rd(0x100 + 0x10 * (vector as u32 / 32)) & (1 << (vector % 32)) != 0
+}
+
 /// Timer interrupts on all cores, fast or slow: a thread waiting for the GPU looks again after each.
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 /// Cores whose timer runs fast (one bit per core).
@@ -384,7 +390,7 @@ extern "sysv64" fn ap_main() -> ! {
     // no other core has (`NEXT_CPU`); order as on the boot core: per-core data, GDT, TSS, IDT, MSRs.
     unsafe {
         crate::percpu::init(idx);
-        arch::load_gdt_ap();
+        arch::load_gdt_ap(idx);
         arch::load_tss(idx);
         // KPTI: PCID und TSS.RSP0 auf den Eintrittsstapel dieses Kerns (CR3 noch mit Kennung 0)
         crate::kpti::kern_an(idx);

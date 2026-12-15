@@ -25,6 +25,10 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         "/qn",
     ];
     const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i"];
+    // a 32-bit installer of a 64-bit program (foreign-e2e.sh WIN_EXE=…, Notepad++ x64: NSIS)
+    const EXE: &str = "/opt/ultar-test/setup.exe";
+    const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
+    const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
     const STEPS: [(&[&str], &str, u64); 3] = [
         (&["/usr/bin/wine", "--version"], "wine-", 300),
         (&["/usr/bin/wineboot", "-i"], "", 1500),
@@ -43,7 +47,13 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         &[]
     };
     let mut failed: Vec<String> = Vec::new();
-    for &(program, expect, secs) in STEPS.iter().chain(more) {
+    let exe = [(WIN_EXE, "", 1500)];
+    let more_exe = if Path::new(EXE).exists() {
+        &exe[..]
+    } else {
+        &[]
+    };
+    for &(program, expect, secs) in STEPS.iter().chain(more).chain(more_exe) {
         let why = match run_for(program, secs) {
             Ok(out) if out.contains(expect) => None,
             Ok(out) => Some(tail(&out)),
@@ -52,6 +62,16 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         let verdict = if why.is_none() { "ok" } else { "FEHLT" };
         println!("FOREIGN-WINDOWS: {} {verdict}", program.join(" "));
         failed.extend(why.map(|w| format!("{}: {w}", program.join(" "))));
+    }
+    if Path::new(EXE).exists() {
+        let there = Path::new(NPP).exists();
+        println!(
+            "FOREIGN-WINDOWS: 32-bit installer put the 64-bit program in place {}",
+            if there { "ok" } else { "FEHLT" }
+        );
+        if !there {
+            failed.push(format!("{NPP} missing after the installer"));
+        }
     }
     let result = if failed.is_empty() {
         Ok(())
@@ -71,11 +91,13 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
     result.map_err(with_prefix)
 }
 
-/// The area's own `/proc`, `/tmp` and device nodes for Wine.
+/// The area's own `/proc`, `/tmp` and device nodes for Wine. `/tmp` holds the prefix: with Wine's
+/// 32-bit part it takes 1.2 GiB (Ubuntu 26.04, `wineboot -i`, 2026-12-15) – 768 MiB ran out.
 fn wine_mounts(area: &Path) -> Result<(), String> {
     let errno = |what: &'static str| move |e: ultar_sys::Errno| format!("{what} {e:?}");
     sys_cell::mount_proc(&area.join("proc")).map_err(errno("proc"))?;
-    sys_cell::mount_tmpfs(&area.join("tmp"), "size=805306368,mode=1777").map_err(errno("tmpfs"))?;
+    sys_cell::mount_tmpfs(&area.join("tmp"), "size=2147483648,mode=1777")
+        .map_err(errno("tmpfs"))?;
     let dev = area.join("dev");
     sys_cell::mount_tmpfs(&dev, "size=65536,mode=0755").map_err(errno("dev"))?;
     for node in sys_cell::DEV_NODES {
@@ -111,7 +133,10 @@ fn with_prefix(e: String) -> String {
 /// Runs a program of the area for at most `secs`; its output (stdout and stderr) when it ends
 /// with 0.
 fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
-    use std::io::Read;
+    // more Wine channels for a search (foreign-e2e.sh WINEDEBUG_EXTRA=…): one line in the area
+    let debug = std::fs::read_to_string("/opt/ultar-test/winedebug")
+        .map(|extra| format!("err+all,warn-all,fixme-all,{}", extra.trim()))
+        .unwrap_or_else(|_| "err+all,warn-all,fixme-all".into());
     let mut child = Command::new(program[0])
         .args(&program[1..])
         .env_clear()
@@ -120,25 +145,41 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         // no TMPDIR: Ubuntu's Wine 10 server breaks with it (as in ultar-wine-app)
         .env("WINEPREFIX", "/tmp/wine")
         // Wine's own errors, not its notes about what it does not implement
-        .env("WINEDEBUG", "err+all,warn-all,fixme-all")
+        .env("WINEDEBUG", debug)
         .env("WINEDLLOVERRIDES", "mscoree,mshtml=")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
+    let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
         let _ = child.wait();
         return Err("no output pipes".into());
     };
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = out.read_to_string(&mut text);
-        let mut more = String::new();
-        let _ = err.read_to_string(&mut more);
-        text + &more
-    });
+    // every line goes to the console at once (a step that hangs still shows what Wine said; the
+    // verdicts come only at the end) and into the text the step is judged by
+    let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let shown = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let pipe = |r: Box<dyn std::io::Read + Send>| {
+        let (text, shown) = (text.clone(), shown.clone());
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(r).lines().map_while(Result::ok) {
+                if shown.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6000 {
+                    println!(
+                        "FOREIGN-WINE-OUT: {}",
+                        line.get(..line.len().min(240)).unwrap_or(&line)
+                    );
+                }
+                if let Ok(mut t) = text.lock() {
+                    t.push_str(&line);
+                    t.push('\n');
+                }
+            }
+        })
+    };
+    let readers = [pipe(Box::new(out)), pipe(Box::new(err))];
     let end = std::time::Instant::now() + Duration::from_secs(secs);
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -151,15 +192,16 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         }
         std::thread::sleep(Duration::from_millis(200));
     };
-    let text = if status.is_some() {
-        reader.join().unwrap_or_default()
-    } else {
-        String::new()
-    };
+    if status.is_some() {
+        for r in readers {
+            let _ = r.join();
+        }
+    }
+    let text = text.lock().map(|t| t.clone()).unwrap_or_default();
     match status {
         Some(s) if s.success() => Ok(text),
         Some(s) => Err(format!("exit {:?}: {}", s.code(), tail(&text))),
-        None => Err(format!("still running after {secs} s")),
+        None => Err(format!("still running after {secs} s: {}", tail(&text))),
     }
 }
 
