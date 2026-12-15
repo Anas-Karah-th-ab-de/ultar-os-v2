@@ -125,7 +125,7 @@ The owner's decision of 2026-12-15: deliveries stay on GitHub, but GitHub no lon
 live on one of the owner's machines in an encrypted volume (`/opt/ultar/schluessel`, `tools/release/sign-schluessel.sh`,
 LUKS, opened by the owner after every restart) and are readable only by the user `ultar-signer`. The service `tools/release/sign-dienst.py`
 (systemd socket `/run/ultar-sign/sock`, no network, read-only system; `sign-dienst-einrichten.sh`) answers the signer
-protocol for the job `sign`, which runs on the runner with the label `ultar-signer` (user `ultar-run`, group
+protocol for the job `sign`, which runs on the runner with the label `ultar-signer` (only that label, without `self-hosted`, so no other job lands there; user `ultar-run`, group
 `ultar-sign`) and calls it through `tools/release/dienst-signer.sh`. The service signs only when
 
 1. the job sends the owner's approval list (`freigabe.sh liste`) with his SSH signature, checked by the service's own
