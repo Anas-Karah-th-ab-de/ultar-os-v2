@@ -181,16 +181,18 @@ fn measure_text(text: Option<measure::Text>, what: &str) -> bool {
 }
 
 /// Reads the kernel's switches on the start partition (`ultar_loader::schalter`); when one weakens the
-/// kernel, measures what was found into PCR 9 and says so (`true`).
+/// kernel, measures what was found into PCR 9 and says so (`true`). Only the beginning of a file is
+/// read, as the kernel does – a longer file counts by it; one that is there but unreadable counts as
+/// weakening.
 fn weakening_switches(esp: Handle) -> bool {
-    let mut found = ultar_loader::schalter::Found::default();
-    for (i, path) in ultar_loader::schalter::FILES.iter().enumerate() {
-        match uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
-            Ok((mut pages, n)) => found.note(
-                i,
-                Some(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)]),
-            ),
-            Err(_) => found.note(i, None),
+    use ultar_loader::schalter::{Found, FILES, MAX};
+    let mut found = Found::default();
+    for (i, path) in FILES.iter().enumerate() {
+        let mut head = [0u8; MAX];
+        match uefi::read_prefix(esp, path, &mut head) {
+            Ok((_, n)) => found.note(i, Some(&head[..n])),
+            Err(FileError::NotFound) => found.note(i, None),
+            Err(FileError::Unusable) => found.note_unreadable(i),
         }
     }
     if found.any() {
@@ -203,15 +205,25 @@ fn weakening_switches(esp: Handle) -> bool {
 }
 
 /// Measures every driver opt-in file of the start partition that exists into PCR 9
-/// (`ultar_loader::schalter::OPT_INS`): name as the event, content as the data. Nothing is refused.
-fn measure_opt_ins(esp: Handle) {
-    for path in ultar_loader::schalter::OPT_INS {
-        if let Ok((mut pages, n)) = uefi::read_file(esp, path, ultar_loader::schalter::MAX) {
-            let mut buf = [0u8; 48];
-            let event = ultar_loader::schalter::opt_in_event(path, &mut buf);
-            let _ = firmware::measure(&pages.bytes()[..n.min(ultar_loader::schalter::MAX)], event);
-        }
+/// (`ultar_loader::schalter::OPT_INS`): name, length and content in the digest
+/// (`schalter::opt_in_payload`), also for an empty, a longer or an unreadable file. `false`: with a
+/// TPM a measurement failed – nothing is started (B-09, as for an image).
+#[must_use]
+fn measure_opt_ins(esp: Handle) -> bool {
+    use ultar_loader::schalter::{opt_in_event, opt_in_payload, MAX, OPT_INS, PAYLOAD};
+    let mut all = true;
+    for path in OPT_INS {
+        let mut head = [0u8; MAX];
+        let file = match uefi::read_prefix(esp, path, &mut head) {
+            Ok((size, n)) => Some((size, &head[..n])),
+            Err(FileError::NotFound) => continue,
+            Err(FileError::Unusable) => None,
+        };
+        let (mut name, mut data) = ([0u8; 48], [0u8; PAYLOAD]);
+        let event = opt_in_event(path, &mut name);
+        all &= measure_data(opt_in_payload(path, file, &mut data), event, event, "start");
     }
+    all
 }
 
 /// Measures the started slot's entry of the slot table and the verity root of its record (B-09);
@@ -468,6 +480,13 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
     else {
         return LOAD_ERROR;
     };
+    // SA-3 N-02: switches of the start partition that weaken the kernel – measured, and the sealed key
+    // stays closed while one of them is there; the drivers' opt-in files – measured. Before anything
+    // is started, the rescue image included: it reads the same files.
+    let weakened = weakening_switches(esp);
+    if !measure_opt_ins(esp) {
+        return LOAD_ERROR;
+    }
     let Some(mut disk) = BootDisk::of_partition(esp) else {
         return rescue(image, esp, None, msg::NO_LAYOUT);
     };
@@ -476,10 +495,6 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
         Err(_) => return rescue(image, esp, None, msg::NO_LAYOUT),
     };
     let (floor, anchor) = nvfloor::start(scratch.bytes());
-    // SA-3 N-02: switches of the start partition that weaken the kernel – measured, and the sealed key
-    // stays closed while one of them is there
-    let weakened = weakening_switches(esp);
-    measure_opt_ins(esp);
     // VS-1: before any image is loaded (PCR 4 = firmware + this loader only)
     let sealed = sealfw::run(&mut disk, &parts, block.bytes(), weakened);
     let mut ctx = Ctx {

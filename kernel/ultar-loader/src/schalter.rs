@@ -77,6 +77,33 @@ fn names_a_device(text: &[u8]) -> bool {
         })
 }
 
+/// Room for [`opt_in_payload`]: event text, separator, state, length, content.
+pub const PAYLOAD: usize = 48 + 1 + 1 + 8 + MAX;
+
+/// What is hashed into PCR 9 for an opt-in file: the event text (`ultar-optin <name>`), a zero byte,
+/// the state (1 read, 2 there but unreadable), the file's length (8 bytes, little endian) and the
+/// first [`MAX`] bytes of its content (`None`: unreadable). The name is part of the digest – the
+/// event text alone is only a label in the log –, and an empty file or one longer than the kernel
+/// reads is measured too.
+pub fn opt_in_payload<'a>(
+    path: &str,
+    file: Option<(u64, &[u8])>,
+    out: &'a mut [u8; PAYLOAD],
+) -> &'a [u8] {
+    let mut name = [0u8; 48];
+    let event = opt_in_event(path, &mut name).as_bytes();
+    let (state, size, content) = match file {
+        Some((size, content)) => (1u8, size, &content[..content.len().min(MAX)]),
+        None => (2u8, 0, &[][..]),
+    };
+    let mut n = 0;
+    for part in [event, &[0, state][..], &size.to_le_bytes()[..], content] {
+        out[n..n + part.len()].copy_from_slice(part);
+        n += part.len();
+    }
+    &out[..n]
+}
+
 /// What was found: one bit per file of [`FILES`] that weakens the kernel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Found(pub u8);
@@ -87,6 +114,12 @@ impl Found {
         if content.is_some_and(|c| weakens(index, c)) {
             self.0 |= 1 << index;
         }
+    }
+
+    /// Notes that `FILES[index]` is there but could not be read: counted as weakening (the kernel
+    /// may read what the loader could not).
+    pub fn note_unreadable(&mut self, index: usize) {
+        self.0 |= 1 << index;
     }
 
     /// Whether any switch weakens the kernel.
@@ -179,6 +212,36 @@ mod tests {
         }
         let mut buf = [0u8; 48];
         assert_eq!(opt_in_event(OPT_INS[1], &mut buf), "ultar-optin intel-npu");
+    }
+
+    #[test]
+    fn opt_in_payload_binds_name_length_and_content() {
+        let (mut a, mut b) = ([0u8; PAYLOAD], [0u8; PAYLOAD]);
+        // same content under two names
+        assert_ne!(
+            opt_in_payload(OPT_INS[0], Some((3, b"on\n")), &mut a),
+            opt_in_payload(OPT_INS[1], Some((3, b"on\n")), &mut b)
+        );
+        // same beginning, longer file
+        let long = [b' '; 200];
+        assert_ne!(
+            opt_in_payload(OPT_INS[0], Some((128, &long[..128])), &mut a),
+            opt_in_payload(OPT_INS[0], Some((200, &long)), &mut b)
+        );
+        // empty, and unreadable, each its own
+        let empty = opt_in_payload(OPT_INS[0], Some((0, b"")), &mut a).to_vec();
+        assert_ne!(empty, opt_in_payload(OPT_INS[0], None, &mut b));
+        assert!(empty.starts_with(b"ultar-optin intel-display\0\x01"));
+        // the longest name with a full file fits
+        let all = opt_in_payload(OPT_INS[2], Some((u64::MAX, &long)), &mut a);
+        assert_eq!(all.len(), "ultar-optin nvidia-display".len() + 10 + MAX);
+    }
+
+    #[test]
+    fn an_unreadable_switch_counts_as_weakening() {
+        let mut f = Found::default();
+        f.note_unreadable(0);
+        assert!(f.any());
     }
 
     #[test]
