@@ -132,7 +132,15 @@ impl Kernels {
         shared: Option<(u64, u64)>,
     ) -> VkResult<()> {
         check_k(down.ty, down.ne[0])?;
-        let rf = Self::moef_rows_for(down.ty, true);
+        // ab 2 Spalten (MTP-Pruefrunde) 4 Zeilen je Subgruppe: gemessen 15.12. auf .17 MoE down 9,4 → 8,9 ms je
+        // Runde (Qwen4, eine Spalte unveraendert besser mit 2); `ULTAR_MOEF_RD` setzt den Wert fuer alle Faelle
+        let rf = Self::moef_rows_for(down.ty, true).map(|r| {
+            if ncols >= 2 && std::env::var("ULTAR_MOEF_RD").is_err() {
+                4
+            } else {
+                r
+            }
+        });
         let k = match rf {
             Some(r) => self.get(
                 Self::name("moef_down", down.ty)?,
