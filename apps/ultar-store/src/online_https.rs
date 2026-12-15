@@ -126,3 +126,29 @@ fn copy(reader: &mut dyn Read, sink: &mut dyn Write) -> Result<u64, FetchError> 
         done += n as u64;
     }
 }
+
+/// The device check of the online source (`ultar-store --online-check`): whether this CPU runs the
+/// TLS provider, and what a `GET` of the catalogue answers – with the client's own error, which
+/// the store itself keeps to `Unreachable`. One line each, for the device check list.
+pub fn check(url: &str) -> String {
+    let mut out = format!("tls_available {}\n", tls_available());
+    let Some(fetch) = UreqFetch::new() else {
+        out.push_str("client: none (TLS provider not usable on this CPU)\n");
+        return out;
+    };
+    let target = format!("{}/{}", url.trim_end_matches('/'), crate::source::CATALOG_FILE);
+    match fetch.agent.get(&target).call() {
+        Ok(r) => {
+            let status = r.status().as_u16();
+            let n = r
+                .into_body()
+                .into_reader()
+                .take(crate::source::MAX_CATALOG_BYTES as u64 + 1)
+                .bytes()
+                .count();
+            out.push_str(&format!("{target}: status {status}, {n} bytes\n"));
+        }
+        Err(e) => out.push_str(&format!("{target}: error {e}\n")),
+    }
+    out
+}

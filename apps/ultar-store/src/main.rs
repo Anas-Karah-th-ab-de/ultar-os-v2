@@ -51,6 +51,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().skip(1).any(|arg| arg == "--service") {
         return ultar_store::service::run();
     }
+    // the device check of the online source: TLS on this CPU and what the server answers
+    #[cfg(feature = "online")]
+    if std::env::args().skip(1).any(|arg| arg == "--online-check") {
+        let url = std::env::var("ULTAR_STORE_URL")
+            .unwrap_or_else(|_| ultar_store::online::DEFAULT_URL.to_string());
+        print!("{}", ultar_store::online_https::check(&url));
+        return Ok(());
+    }
     let lang = Lang::from_env();
     let translator = i18n::full_translator(lang)?;
     // the person's theme, accent and text size, handed over by the app launcher

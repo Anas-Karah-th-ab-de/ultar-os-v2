@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-12 · checked against `main` 1b79a82d (Arti's reasons per relay, `ultar-tor: why`: `main` ffbfd40a + branch `claude/project-thread-qonhm8`, Linux; start lines of Tor and the engine: `main` 8d7b36cb + branch `claude/project-thread-masay7`, built) · Evidence: Linux (unit, click, conformance and headless window tests over the test engine, the reader engine and the offline engine, run 2026-12-10); the Servo engine alone: QEMU (2026-11-28, `servo-run.sh`, through the test program `shot`, not run again); started by the browser, on the Ultar kernel or on a device: untested
+Status: 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -24,7 +24,7 @@ reader engine when the host is missing or refuses, and a headless test engine.
 | `chrome` | the window tree per board *DesktopBottom* (tab strip 48+1 `raised`, chips, toolbar 48+1, start page) and `panels` (page panel, download list, menu, settings) |
 | `app` | `Browser<E: WebEngine>`: clicks, keys, pointer, engine events, overlays, page picture and size; `Handoff` ("Show in folder" → Files app `ultar-files --select`, toast when it is missing) |
 | `window` | compositor loop: one toplevel, `ui.paint` into a BGRX canvas, `Window::present` (sealed shared memory where the kernel has it), waits on compositor + engine sockets together |
-| `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private]` |
+| `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private] [--dpad] [--direct]` |
 
 Also in `src/`: `engine/reader` (the reader engine), `engine/offline.rs`, `media` (the browser's sound relay on
 `platform/ultar-playback`), `privacy`, `catalog.rs`. For the page cell as it is built today (`network: false`,
@@ -50,6 +50,28 @@ the link handshake), at most 200 lines per process, addresses replaced by `[addr
 (`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the Servo bundle, a package of its own that is not
 published yet – OFFEN-PLAN 2.5a, 2.5b): there `full engine not available: engine host could not start: No such file or
 directory` followed by `reader engine started` is the expected state, not a finding.
+
+The reader engine (`engine/reader`) shows text, links, pictures (`images.rs`: fetched after the page, decoded
+in pure Rust within fixed bounds, kept per tab within a budget) and plays sound and video files in their boxes;
+no script runs and no style is applied. `--dpad` (Up and Down go from link to link; the TV box)
+and `--direct` (no Tor client starts, the reader engine reaches the internet straight and keeps only public
+addresses of a name); both are set by the TV box image, `docs/integration/tv-box-rk3128.md` describes them; on the PC the
+setting `tor` decides (below). Where the bundle of the box's full engine is installed (WPE WebKit, `docs/integration/wpe-engine.md`:
+`HostConfig` with `direct` and `spatial`), `--direct` starts that engine instead; its host builds no cell on the
+kernel of the box and confines itself (never root, no new privileges, a system call filter). It reaches the
+internet only through the browser's gate (`privacy/gate.rs`): an HTTP proxy on 127.0.0.1 that resolves every
+name itself, connects only to public addresses and serves only processes of the browser's own user. The sound of its
+pages goes to the browser's own stream socket of the sound server, which the browser names (`--audio-socket`);
+without a cell there is no relay in between.
+
+Typing without keys (2026-12-11, from branch `tv-box`, on `main` since 2026-12-15, `app/text.rs`, `window.rs`): the window names the
+text field that is typed in to the compositor (`Request::TextInput`), whose on-screen keyboard shows only for a
+named field – the address field (kind "address"), the start page's search field, a text field of the page the
+engine reports (`EngineEvent::TextField`, message 115: tab, focused, kind 0–9 of `ultar-ime`; an unknown kind is
+refused). The keyboard's text (`Event::Text`) goes into the window's field or, while the page has the keyboard,
+to the page as key presses with characters. With `--dpad` a remote control operates
+the whole window (`Browser::with_remote`, `Ui::set_remote`); `docs/integration/tv-box-rk3128.md` has the rules.
+The test engine scripts a page with a focused field by `/field/<kind>`.
 
 ### What it uses outside the crate
 
@@ -90,6 +112,28 @@ kept for the site (in a private tab only until the window closes), "This time" a
 "No" and no answer refuse and keep nothing. Without the bus (`ULTAR_BUS_SOCKET` unset) every request
 is refused, never allowed unasked. At most 16 requests wait, more are refused.
 
+### Way to the internet: direct by default, Tor as a switch (OFFEN-PLAN 2.5c, 2026-12-15)
+
+Since 2026-12-15 the browser on `main` goes **straight to the internet** by default, as on the TV box; Tor is a
+switch in the browser's settings ("Browse through Tor", `web.settings.tor`, key `tor` in `settings.tsv`, default
+off). The switch is read when the browser starts: a change shows the toast `web.settings.tor-restart` and applies
+from the next start. `bin/ultar-web` says which way it took (`ultar-web: route direct` / `ultar-web: route tor`).
+
+- **Direct** (`tor` off, or `--direct`): the full engine where its bundle is installed (WPE WebKit,
+  `/usr/lib/ultar/web`, `wpe-engine.md`), through the browser's gate (`privacy/gate.rs`: resolves every name itself,
+  connects only to public addresses, serves only the browser's own user); else the reader engine straight
+  (`Route::Direct`, only public addresses of a name).
+- **Tor** (`tor` on): the Tor client starts in the browser as before. The full engine gets the same gate, but the gate
+  reaches every site through Tor's SOCKS port by its name (`Gate::start_via`, SOCKS5 with the name, RFC 1928, user and
+  password RFC 1929 – the engine never sees Tor's password, no name is resolved outside Tor; an address or a name of
+  this device or the local network is refused with 403). If the WPE host does not start, the Servo host with its cell
+  is tried, then the reader engine over Tor; if Tor itself does not start, no page goes out (`Offline::NoTor`).
+
+Why: the cable network of the test bench filters Tor (OFFEN-PLAN 7.20, `Stuck at 8%` also on Ubuntu there), and with
+Tor as the only way the browser showed no page at all in such networks. The gate needs the kernel's table of TCP
+connections (`/proc/net/tcp`, `ultar-hal-system` `tcp_peers`): the Ultar kernel has it since 2026-12-15
+(`procfs.rs` `net/tcp`, `socket.rs` `tcp_text`; an accepted loopback connection keeps 127.0.0.1 as its local address).
+
 ### Limits
 
 - **Menu button:** the board has no menu button; the menu is reachable by keyboard and secondary
@@ -108,9 +152,8 @@ is refused, never allowed unasked. At most 16 requests wait, more are refused.
   stopped working. Reload to try again", which a reload never cured.
 - Downloads go to the download folder only; the system's picker (`platform/ultar-pick`) is not used, there is
   no upload through it. The browser reports no activity to the mesh.
-- `scripts/build-ultar-web.sh` and `tools/ultar-web-br/` still describe the former in-process WPE WebKit
-  build, and the head comment of `apps/ultar-web/src/lib.rs` still names the WPE host; neither is the engine
-  that is built.
+- `scripts/build-ultar-web.sh` still describes the former in-process WPE WebKit build; the PC's engine bundle is
+  built by `tools/release/web-pc.sh` (`wpe-engine.md`, "PC").
 - Not tested: on a real display/compositor session with the Servo engine started by the browser, on aarch64,
   the browser on the Ultar kernel.
 
@@ -128,6 +171,10 @@ all green (72 before).
 | `tests/offline.rs` | 2 – the offline engine: opening an address and Reload say that no page can be loaded and why (no Tor, no engine), not "the page stopped working" (red with the old text); the texts in ar/en/de |
 | `tests/remote_engine.rs` | 4 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host, the cell without network |
 | `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button (not run 2026-12-10) |
+
+Branch `tv-box`, 2026-12-11 (Linux): `cargo test -p ultar-web` green with `tests/typing.rs` (7) and two more
+protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real compositor with an input method
+(`docs/integration/tv-box-rk3128.md`, Prüfung).
 
 Not covered by a test: the choice of engine in `bin/ultar-web` (Servo host → reader engine → offline engine) – each
 engine is tested alone; bookmarks, a history page, saved passwords and translation (DESKTOP-SPEC §9) are not built;
