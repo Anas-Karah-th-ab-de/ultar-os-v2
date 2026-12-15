@@ -152,6 +152,8 @@ def windows_on(path):
 # mark ultar-init writes for every oneshot unit (supervisor_exit.rs). The app installations are
 # matched by their name as well, for images whose init does not write the mark yet.
 ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-time step done(?:$|:)|app-[a-z]+ pid=\d+ code=0 )")
+# the user-mode network drivers end with success where their card is absent (see `check`)
+NO_DEVICE_DONE = re.compile(rb"\] exit netztreiber-e610(-b)? pid=\d+ code=0 ")
 
 
 def lock_screen(width, height, counts):
@@ -186,8 +188,10 @@ def check(disk, fmt, controller, prefix):
         # a service may not end; a one-time step (oneshot = true: the app installations, ident,
         # firstboot - ultar-init marks their exit line "one-time step done") ends on purpose, and with
         # code 0 that is no problem. Any other code or a signal stays a failure.
+        # A driver process for hardware the machine lacks (the E610 user-mode driver in a VM) ends with
+        # code 0 by design (rootfs/etc/ultar/services/netztreiber-e610.toml): no problem either.
         ended = [m.group(0).decode(errors="replace") for m in re.finditer(rb"\[ultar-init[^\]]*\] (refused|exit|failed) [^\r\n]*", vm.buf)
-                 if not ONE_TIME_DONE.search(m.group(0))]
+                 if not ONE_TIME_DONE.search(m.group(0)) and not NO_DEVICE_DONE.search(m.group(0))]
         if ended:
             problems.append("a service was refused or ended: " + "; ".join(ended[:3]))
         slot = re.search(rb"\[boot\] slot ([ab])", vm.buf)
