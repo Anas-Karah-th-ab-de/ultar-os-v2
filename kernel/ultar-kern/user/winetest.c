@@ -549,6 +549,147 @@ static void socket_rights(void) {
     unlink(sa.sun_path);
 }
 
+// ------------------------------------------------------------------ 32-bit code (WoW64)
+// What Wine's 32-bit Windows code needs (kern-wine.md): the code selector 0x23, `int 0x80` with
+// set_thread_area (Wine's %fs for the 32-bit TEB), %ds/%es/%fs kept across task switches while
+// 32-bit code runs, a signal in 32-bit code (csgsfs says 0x23) and sigreturn back into it.
+// The 32-bit piece is copied into a page below 2 GiB; it gets ebx = data, ecx = %fs selector,
+// esi = loop count, edi = the 64-bit way back (w32_tramp in the same page).
+__asm__(".text\n"
+        ".globl w32_begin\n.globl w32_tramp\n.globl w32_end\n"
+        "w32_begin:\n.code32\n"
+        "  movw %cx, %fs\n"
+        "  movl %fs:0, %eax\n"
+        "  movl %eax, 4(%ebx)\n"
+        "  ud2\n"
+        "  movl $1, 12(%ebx)\n"
+        "1: movl %fs:0, %edx\n"
+        "  cmpl (%ebx), %edx\n"
+        "  jne 2f\n"
+        "  decl %esi\n"
+        "  jnz 1b\n"
+        "2: movl %esi, 16(%ebx)\n"
+        "  movw %ds, 20(%ebx)\n"
+        "  pushl $0x33\n"
+        "  pushl %edi\n"
+        "  lret\n"
+        ".code64\n"
+        "w32_tramp:\n"
+        "  movl %ebx, %ebx\n"
+        "  movq 32(%rbx), %rsp\n"
+        "  ret\n"
+        "w32_end:\n");
+extern const unsigned char w32_begin[], w32_tramp[], w32_end[];
+
+static volatile int w32_sig_cs, w32_sig_count;
+
+static void w32_ill(int sig, siginfo_t *si, void *ctx) {
+    (void)sig;
+    (void)si;
+    ucontext_t *uc = ctx;
+    w32_sig_cs = (int)(uc->uc_mcontext.gregs[REG_CSGSFS] & 0xffff);
+    w32_sig_count++;
+    uc->uc_mcontext.gregs[REG_RIP] += 2; // over ud2, back into 32-bit code
+}
+
+static long raw_syscall2(long nr, long a, long b) {
+    long r;
+    __asm__ volatile("syscall" : "=a"(r) : "0"(nr), "D"(a), "S"(b) : "rcx", "r11", "memory");
+    return r;
+}
+
+static long int80(long nr, void *arg) {
+    long r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "0"(nr), "b"(arg) : "memory");
+    return r;
+}
+
+static volatile int w32_spin = 1;
+static void *w32_noise(void *arg) {
+    (void)arg;
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    sched_setaffinity(0, sizeof one, &one);
+    while (w32_spin) __asm__ volatile("movw %w0, %%ds\n\tmovw %w0, %%es" ::"r"(0));
+    return NULL;
+}
+
+static int wow64_child(void) {
+    unsigned char *code = mmap(NULL, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    uint32_t *data = mmap(NULL, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    check(code != MAP_FAILED && data != MAP_FAILED && (uintptr_t)code < 0x80000000u && (uintptr_t)data < 0x80000000u,
+          "wow64: two pages below 2 GiB (MAP_32BIT)");
+    if (code == MAP_FAILED || data == MAP_FAILED) return 1;
+    struct { uint32_t entry, base, limit, flags; } *d = (void *)(data + 64);
+    *d = (typeof(*d)){0xffffffffu, (uint32_t)(uintptr_t)data, 0xfff, 0x41};
+    long r = int80(243, d);
+    check(r == 0 && d->entry >= 12 && d->entry <= 14, "wow64: int 0x80 set_thread_area(-1) -> a TLS entry 12..14");
+    if (r != 0) return 1;
+    uint16_t sel = (uint16_t)(d->entry * 8 + 3);
+    *d = (typeof(*d)){5, 0, 0xfff, 0x41};
+    check(int80(243, d) == -EINVAL, "wow64: set_thread_area outside the TLS entries -> EINVAL");
+    *d = (typeof(*d)){sel >> 3, 0, 0xfff, 0x40};
+    check(int80(243, d) == -EINVAL, "wow64: a 16-bit TLS segment -> EINVAL");
+    *d = (typeof(*d)){sel >> 3, 0, 0, 0};
+    check(int80(244, d) == 0 && d->base == (uint32_t)(uintptr_t)data, "wow64: get_thread_area gives the base back");
+    check(int80(4000, d) == -ENOSYS, "wow64: any other 32-bit call -> ENOSYS");
+    memcpy(code, w32_begin, (size_t)(w32_end - w32_begin));
+    check(mprotect(code, PG, PROT_READ | PROT_EXEC) == 0, "wow64: the 32-bit code page becomes executable");
+    struct sigaction sa = {0};
+    sa.sa_sigaction = w32_ill;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigaction(SIGILL, &sa, NULL);
+    // the handler is 64-bit code: its own stack, as Wine's (the 32-bit stack is small and low)
+    stack_t ss = {.ss_sp = malloc(65536), .ss_size = 65536, .ss_flags = 0};
+    sigaltstack(&ss, NULL);
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    sched_setaffinity(0, sizeof one, &one);
+    pthread_t t;
+    pthread_create(&t, NULL, w32_noise, NULL);
+    long fsbase = 0;
+    raw_syscall2(SYS_arch_prctl, ARCH_GET_FS, (long)&fsbase);
+    data[0] = 0x55aa1234u;
+    data[1] = data[3] = data[5] = 0;
+    data[4] = 0xffffffffu;
+    uint32_t tramp = (uint32_t)(uintptr_t)code + (uint32_t)(w32_tramp - w32_begin);
+    register long r12v __asm__("r12") = fsbase;
+    uint64_t rdx = (uintptr_t)code, rcx = sel, rsi = 200000000u, rdi = tramp;
+    __asm__ volatile("push %%rbp\n\t"
+                     "movw $0x2b, %%ax\n\tmovw %%ax, %%ds\n\tmovw %%ax, %%es\n\t"
+                     "lea 1f(%%rip), %%rax\n\tpush %%rax\n\t"
+                     "movq %%rsp, 32(%%rbx)\n\t"
+                     "leaq 4096(%%rbx), %%rsp\n\t" // a stack below 4 GiB for the 32-bit code
+                     "pushq $0x23\n\tpushq %%rdx\n\tlretq\n"
+                     "1:\n\t"
+                     "movl $158, %%eax\n\tmovl $0x1002, %%edi\n\tmovq %%r12, %%rsi\n\tsyscall\n\t"
+                     "pop %%rbp"
+                     : "+b"(data), "+d"(rdx), "+c"(rcx), "+S"(rsi), "+D"(rdi), "+r"(r12v)
+                     :
+                     : "rax", "r8", "r9", "r10", "r11", "r13", "r14", "r15", "memory", "cc");
+    w32_spin = 0;
+    pthread_join(t, NULL);
+    check(data[1] == 0x55aa1234u, "wow64: 32-bit code (cs 0x23) reads its TLS through %fs");
+    check(w32_sig_count == 1 && w32_sig_cs == 0x23, "wow64: a signal in 32-bit code reports cs 0x23");
+    check(data[3] == 1, "wow64: sigreturn goes back into 32-bit code");
+    check(data[4] == 0, "wow64: %fs and %ds stay the thread's across task switches (200M reads)");
+    check((data[5] & 0xffff) == 0x2b, "wow64: %ds is the user data segment 0x2b in 32-bit code");
+    return failures != 0;
+}
+
+static void wow64(void) {
+    pid_t c = fork();
+    if (c == 0) {
+        _exit(wow64_child());
+    }
+    int st = 0;
+    waitpid(c, &st, 0);
+    check(WIFEXITED(st) && WEXITSTATUS(st) == 0, "wow64: 32-bit code end to end (child)");
+    if (!WIFEXITED(st)) printf("       wow64 child ended by signal %d\n", WIFSIGNALED(st) ? WTERMSIG(st) : -1);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
@@ -567,6 +708,7 @@ int main(int argc, char **argv) {
     proc_in_chroot();
     fatal_signals();
     socket_rights();
+    wow64();
     if (failures == 0)
         printf("WINETEST: ALLES OK\n");
     else

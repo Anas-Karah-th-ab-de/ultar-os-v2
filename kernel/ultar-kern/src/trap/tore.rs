@@ -28,6 +28,7 @@ extern "sysv64" {
     fn ultar_trap67();
     fn ultar_trap255();
     fn ultar_syscall();
+    fn ultar_syscall32();
     /// Adresstabelle der 224 Einsprünge der Vektoren 32..255 (darin MSI/MSI-X 0x90..0xEF), in .rodata erzeugt.
     static ULTAR_VEC_STUBS: [u64; 224];
     /// Prozess fortsetzen: `frame` liegt auf seinem Kernstapel; kehrt mit dem Grund aus `back` zurück
@@ -44,8 +45,12 @@ extern "sysv64" {
 // SAFETY: (contract) see `# Safety`; EFER/STAR/LSTAR/FMASK exist on every x86_64 processor.
 pub unsafe fn init_msrs() {
     wrmsr(0xC000_0080, rdmsr(0xC000_0080) | 1);
-    wrmsr(0xC000_0081, (0x18u64 << 48) | (0x08u64 << 32));
+    // sysret: CS = 0x20+16 = 0x33, SS = 0x20+8 = 0x2b (Linux's layout, arch.rs); syscall: 0x08/0x10
+    wrmsr(0xC000_0081, (0x20u64 << 48) | (0x08u64 << 32));
     wrmsr(0xC000_0082, ultar_syscall as *const () as usize as u64);
+    // `syscall` in compatibility mode (AMD) becomes the program's #UD; `sysenter` faults (#GP: CS 0)
+    wrmsr(0xC000_0083, ultar_syscall32 as *const () as usize as u64);
+    wrmsr(0x174, 0);
     wrmsr(0xC000_0084, 0x4_7700);
 }
 
@@ -89,6 +94,8 @@ pub unsafe fn init() {
     for (i, h) in v {
         arch::set_gate(i, h as usize as u64);
     }
+    // `int 0x80` from ring 3: the 32-bit system call Wine uses for `set_thread_area` (trap.rs, 0x180)
+    arch::set_user_gate(0x80, *stubs.add(0x80 - 32));
     // syscall/sysret: EFER.SCE, Einsprung, Kern-Segmente, beim Eintritt IF/DF/TF/AC löschen
     init_msrs();
 }

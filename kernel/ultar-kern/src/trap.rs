@@ -384,13 +384,37 @@ ultar_syscall:
     mov cr3, rsp
 1:
     mov rsp, gs:[8]
-    push 0x23
+    push 0x2b
     push qword ptr gs:[0]
     push r11
-    push 0x2b
+    push 0x33
     push rcx
     push 0
     push 0x80
+    jmp ultar_trap_common_noswap
+
+# `syscall` aus dem Kompatibilitaetsmodus (32-Bit-Code, Selektor 0x23; nur AMD springt hierher, Intel
+# meldet #UD selbst): kein Systemaufruf, sondern ein #UD des Programms (SIGILL) - wie ultar_syscall
+# bis zum Rahmen, dann Vektor 6 mit dem 32-Bit-Code-Selektor.
+.global ultar_syscall32
+ultar_syscall32:
+    swapgs
+    mov gs:[0], rsp
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    je 1f
+    mov rsp, cr3
+    and rsp, -0x1801
+    or rsp, qword ptr [rip + ULTAR_KPTI + 8]
+    mov cr3, rsp
+1:
+    mov rsp, gs:[8]
+    push 0x2b
+    push qword ptr gs:[0]
+    push r11
+    push 0x23
+    push rcx
+    push 0
+    push 6
     jmp ultar_trap_common_noswap
 
 .global ultar_resume
@@ -525,6 +549,9 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             }
             crate::apic::eoi();
         }
+        // `int 0x80` of a program (DPL-3 gate): the 32-bit system call (`set_thread_area` for Wine's
+        // 32-bit code, kern-wine.md); a delivered interrupt on 0x80 sets the ISR bit and stays stray
+        0x180 if f.from_user() && !crate::apic::in_service(0x80) => crate::syscall::int80(f),
         // a vector nobody owns (32..255, and 0x80 as 0x180): a stray message, perhaps forced by a
         // device where no interrupt remapping stands in between – acknowledged and counted
         v if (32..0x200).contains(&v) => {

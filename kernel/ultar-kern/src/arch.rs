@@ -49,7 +49,16 @@ pub const MAXCPU: usize = 32;
 // TSS, GDT, IDT und die Doppelfehler-Stapel liegen auf eigenen Seiten (`kpti::Eigen`): mit KPTI
 // bildet die Benutzer-Sicht genau diese Seiten ab, ohne Nachbarn aus den Daten des Kerns.
 static mut TSS: crate::kpti::Eigen<[Tss; MAXCPU]> = crate::kpti::Eigen([const { Tss { _r0: 0, rsp: [0; 3], _r1: 0, ist: [0; 7], _r2: 0, _r3: 0, iomap: 104 } }; MAXCPU]);
-static mut GDT: crate::kpti::Eigen<[u64; 6 + 2 * MAXCPU]> = crate::kpti::Eigen([0; 6 + 2 * MAXCPU]);
+/// One GDT per core, laid out as Linux's (the selectors are what 32-bit Windows programs under Wine
+/// expect, kern-wine.md): 0x08 kernel code, 0x10 kernel data, 0x23 user code 32 bit, 0x2b user data,
+/// 0x33 user code 64 bit, 0x40 this core's TSS (16 bytes), 0x63/0x6b/0x73 the running thread's three
+/// TLS entries (`set_thread_area`, written by [`set_tls`] at every switch).
+static mut GDT: crate::kpti::Eigen<[[u64; GDT_LEN]; MAXCPU]> = crate::kpti::Eigen([[0; GDT_LEN]; MAXCPU]);
+const GDT_LEN: usize = 16;
+const GDT_TSS: usize = 8;
+/// First GDT index of the TLS entries (as Linux: 12, 13, 14).
+pub const TLS_FIRST: usize = 12;
+pub const TLS_COUNT: usize = 3;
 /// eigener Stapel für Doppelfehler (IST 1) je Kern, damit auch ein übergelaufener Stapel noch gemeldet wird
 static mut DF_STACK: crate::kpti::Eigen<[[u8; 8192]; MAXCPU]> = crate::kpti::Eigen([[0; 8192]; MAXCPU]);
 
@@ -85,24 +94,104 @@ unsafe fn set_tss(cpu: usize) {
     ist[0] = (core::ptr::addr_of!(DF_STACK.0[cpu]) as u64 + 8192) & !63; // 64: XSAVE area of a frame from ring 3
     core::ptr::addr_of_mut!(TSS.0[cpu].ist).write_unaligned(ist);
     let lim = (core::mem::size_of::<Tss>() - 1) as u64;
-    GDT.0[6 + 2 * cpu] = (lim & 0xffff) | ((tss_base & 0xffffff) << 16) | (0x89u64 << 40) | (((lim >> 16) & 0xf) << 48) | (((tss_base >> 24) & 0xff) << 56);
-    GDT.0[7 + 2 * cpu] = tss_base >> 32;
+    GDT.0[cpu][GDT_TSS] = (lim & 0xffff) | ((tss_base & 0xffffff) << 16) | (0x89u64 << 40) | (((lim >> 16) & 0xf) << 48) | (((tss_base >> 24) & 0xff) << 56);
+    GDT.0[cpu][GDT_TSS + 1] = tss_base >> 32;
 }
 
-/// TSS des Kerns `cpu` laden (Selektor 0x30 + 16·cpu)
+/// TSS des Kerns `cpu` laden (Selektor 0x40 in seiner eigenen GDT)
 ///
 /// # Safety
 /// As for `set_tss`, on core `cpu` itself after `load_gdt_ap` (`ltr` needs the GDT that holds it).
 // SAFETY: (contract) see `# Safety`; `ltr` marks the descriptor busy, so it is loaded once per core.
 pub unsafe fn load_tss(cpu: usize) {
     set_tss(cpu);
-    let sel = (0x30 + 16 * cpu) as u16;
+    let sel = (GDT_TSS * 8) as u16;
     asm!("ltr ax", in("ax") sel);
 }
 
 pub const KCODE: u16 = 0x08;
-pub const UDATA: u64 = 0x20 | 3;
-pub const UCODE: u64 = 0x28 | 3;
+/// User code in compatibility mode (32 bit) – the selector Wine hard-codes for 32-bit Windows code.
+pub const UCODE32: u64 = 0x20 | 3;
+pub const UDATA: u64 = 0x28 | 3;
+pub const UCODE: u64 = 0x30 | 3;
+
+/// Writes the running thread's TLS entries into this core's GDT (at every switch, before the thread's
+/// segment registers are loaded). An entry is 0 or a descriptor [`tls_descriptor`] built.
+pub fn set_tls(tls: &[u64; TLS_COUNT]) {
+    let cpu = crate::percpu::id();
+    // SAFETY: core `cpu` alone writes the TLS slots of its own GDT, with interrupts off (the
+    // scheduler's switch); the slots are plain data to the processor until a selector is loaded.
+    unsafe {
+        let g = core::ptr::addr_of_mut!(GDT.0[cpu]);
+        for (i, d) in tls.iter().enumerate() {
+            core::ptr::addr_of_mut!((*g)[TLS_FIRST + i]).write_volatile(*d);
+        }
+    }
+}
+
+/// The `struct user_desc` of `set_thread_area` as Linux reads it: (entry, base, limit, flags).
+/// Returns the descriptor (0 = an empty entry) or `None` for one Linux refuses too: 16-bit, a
+/// conforming code segment, the 64-bit flag. Always DPL 3, never a system segment.
+pub fn tls_descriptor(base: u32, limit: u32, flags: u32) -> Option<u64> {
+    let seg_32bit = flags & 1;
+    let contents = (flags >> 1) & 3;
+    let read_exec_only = (flags >> 3) & 1;
+    let limit_in_pages = (flags >> 4) & 1;
+    let not_present = (flags >> 5) & 1;
+    let useable = (flags >> 6) & 1;
+    let lm = (flags >> 7) & 1;
+    // LDT_empty / LDT_zero of Linux: the entry is cleared
+    let empty = base == 0 && limit == 0 && contents == 0 && read_exec_only == 1 && seg_32bit == 0 && limit_in_pages == 0 && not_present == 1 && useable == 0;
+    if empty || (base == 0 && limit == 0 && flags == 0) {
+        return Some(0);
+    }
+    if seg_32bit == 0 || lm == 1 || (contents == 3 && not_present == 0) {
+        return None;
+    }
+    let (base, limit) = (base as u64, limit as u64);
+    let typ = ((read_exec_only ^ 1) << 1) | (contents << 2) | 1;
+    let access = typ as u64 | 0x10 | (3 << 5) | (((not_present ^ 1) as u64) << 7);
+    let gran = (useable as u64) | ((seg_32bit as u64) << 2) | ((limit_in_pages as u64) << 3);
+    Some((limit & 0xffff) | ((base & 0xff_ffff) << 16) | (access << 40) | (((limit >> 16) & 0xf) << 48) | (gran << 52) | (((base >> 24) & 0xff) << 56))
+}
+
+/// The user's %ds, %es, %fs selectors (the kernel never loads them while it runs for a thread).
+pub fn user_segs() -> [u16; 3] {
+    let (ds, es, fs): (u16, u16, u16);
+    // SAFETY: reading segment registers has no side effect.
+    unsafe { asm!("mov {0:x}, ds", "mov {1:x}, es", "mov {2:x}, fs", out(reg) ds, out(reg) es, out(reg) fs, options(nomem, nostack, preserves_flags)) };
+    [ds, es, fs]
+}
+
+/// Loads a thread's %ds, %es, %fs; a selector it may not have (see [`user_selector_ok`]) becomes 0.
+///
+/// # Safety
+/// Ring 0, interrupts off, after [`set_tls`] wrote `tls` into this core's GDT (a TLS selector loads
+/// that descriptor). The kernel itself addresses nothing through these registers.
+// SAFETY: (contract) see `# Safety`; every selector loaded is null or names a present DPL-3 data or
+// readable code segment of this core's GDT, so none of the loads can fault.
+pub unsafe fn load_user_segs(segs: &[u16; 3], tls: &[u64; TLS_COUNT]) {
+    let ok = |s: u16| if user_selector_ok(s, tls) { s } else { 0 };
+    let (ds, es, fs) = (ok(segs[0]), ok(segs[1]), ok(segs[2]));
+    asm!("mov ds, {0:x}", "mov es, {1:x}", "mov fs, {2:x}", in(reg) ds, in(reg) es, in(reg) fs, options(nostack, preserves_flags));
+}
+
+/// The selector a TLS entry has (`entry` 12..=14).
+pub fn tls_selector(entry: usize) -> u16 {
+    (entry * 8 + 3) as u16
+}
+
+/// Whether `sel` may stay in a user data segment register when the thread runs again: null, the user
+/// data segment, the 32-bit code segment (readable) or one of the thread's present TLS entries.
+pub fn user_selector_ok(sel: u16, tls: &[u64; TLS_COUNT]) -> bool {
+    let idx = (sel >> 3) as usize;
+    match sel {
+        0 => true,
+        s if s as u64 == UDATA || s as u64 == UCODE32 => true,
+        s if s & 7 == 3 && (TLS_FIRST..TLS_FIRST + TLS_COUNT).contains(&idx) => tls[idx - TLS_FIRST] & (1 << 47) != 0,
+        _ => false,
+    }
+}
 
 /// Kernstapel für Unterbrechungen aus Benutzerprogrammen (Ring 3 → 0)
 pub fn set_kernel_stack(top: u64) {
@@ -116,11 +205,12 @@ pub fn set_kernel_stack(top: u64) {
 /// GDT (ohne TSS) erneut laden – für weitere Prozessorkerne
 ///
 /// # Safety
-/// Ring 0 with interrupts off, after `init_gdt` filled entries 1–5: the far return reloads CS with
-/// 0x08 and the data segments with 0x10, which must be the kernel's flat code and data segments.
+/// Ring 0 with interrupts off, after `init_gdt` filled entries 1–6 of every core: the far return
+/// reloads CS with 0x08 and the data segments with 0x10, which must be the kernel's flat code and
+/// data segments. `cpu` is the calling core (its own GDT).
 // SAFETY: (contract) see `# Safety`; `dtr` lives on the stack across `lgdt`, the GDT is a static.
-pub unsafe fn load_gdt_ap() {
-    let dtr = Dtr { limit: (core::mem::size_of_val(&(*core::ptr::addr_of!(GDT)).0) - 1) as u16, base: core::ptr::addr_of!(GDT) as u64 };
+pub unsafe fn load_gdt_ap(cpu: usize) {
+    let dtr = Dtr { limit: (GDT_LEN * 8 - 1) as u16, base: core::ptr::addr_of!(GDT.0[cpu]) as u64 };
     asm!(
         "lgdt [{d}]",
         "push 0x08",
@@ -151,14 +241,17 @@ pub unsafe fn load_idt_ap() {
 /// reads or writes `GDT` then).
 // SAFETY: (contract) sole user of `GDT` – see `# Safety`.
 pub unsafe fn init_gdt() {
-    GDT.0[0] = 0;
-    GDT.0[1] = 0x00af9a000000ffff; // Kern-Code 64 Bit
-    GDT.0[2] = 0x00cf92000000ffff; // Kern-Daten
-    GDT.0[3] = 0x00cffa000000ffff; // Benutzer-Code 32 Bit (nur Platzhalter für STAR)
-    GDT.0[4] = 0x00cff2000000ffff; // Benutzer-Daten
-    GDT.0[5] = 0x00affa000000ffff; // Benutzer-Code 64 Bit
-    // ab 6: TSS-Deskriptoren (je 16 Byte) für jeden Kern
-    load_gdt_ap();
+    for g in (*core::ptr::addr_of_mut!(GDT)).0.iter_mut() {
+        g[0] = 0;
+        g[1] = 0x00af9a000000ffff; // Kern-Code 64 Bit
+        g[2] = 0x00cf92000000ffff; // Kern-Daten
+        g[3] = 0;
+        g[4] = 0x00cffa000000ffff; // Benutzer-Code 32 Bit (0x23, Kompatibilitätsmodus)
+        g[5] = 0x00cff2000000ffff; // Benutzer-Daten (0x2b)
+        g[6] = 0x00affa000000ffff; // Benutzer-Code 64 Bit (0x33)
+        // 8/9: TSS dieses Kerns, 12–14: TLS des laufenden Fadens
+    }
+    load_gdt_ap(0);
     load_tss(0);
 }
 
@@ -189,6 +282,13 @@ pub struct Frame {
 
 pub fn set_gate(i: usize, h: u64) {
     set(i, h, 0)
+}
+
+/// A gate ring 3 may raise with `int` (DPL 3): only `int 0x80`.
+pub fn set_user_gate(i: usize, h: u64) {
+    set(i, h, 0);
+    // SAFETY: as in `set` – start-up on the boot core; only the attribute byte changes (DPL 3).
+    unsafe { IDT.0[i].attr = 0xee };
 }
 
 fn set(i: usize, h: u64, ist: u8) {
