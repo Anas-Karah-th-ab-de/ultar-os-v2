@@ -1,0 +1,117 @@
+#version 460
+// Matvec Q6_K × f32-Aktivierungen (exakt, ohne 8-Bit-Rundung von x). Aufbau wie `mvf_q8_0`: eine Lane
+// rechnet je Schritt eine Einheit = 64 Werte einer Zeile (Block b = u/4, Haelfte hh = (u/2)%2, l16 = u%2;
+// 4 Gruppen g à 16 Werte bei hh·128 + 32g + 16·l16, Skala sc[8hh + 2g + l16]), Gewichte mit 16-Byte-
+// Ladezugriffen in Register (wie `dotx_q6_k`), dann alle NCOLS Spalten dagegen (jedes Gewicht einmal gelesen).
+// Der alte Kern (`mv_q6_k`) las je Block 11 Mal 2 Byte und blieb bei ~45 GB/s (Ausgabekopf von Qwen4).
+// Voraussetzung: Zeilenanfang 4-Byte-ausgerichtet, Bloecke je Zeile gerade (K % 512 == 0).
+#extension GL_EXT_control_flow_attributes : require
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 1;
+layout(constant_id = 3) const uint KX = 2048;
+layout(constant_id = 4) const uint LMAX = 16;  // hoechstens so viele Lanes je Zeile
+
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer RU4a { uvec4 v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t w;      // Q6_K-Zeilen
+    uint64_t x;      // f32 [c][x_stride]
+    uint64_t y;      // f32 [c][y_stride]
+    uint M;
+    uint row_bytes;
+    uint x_stride;
+    uint y_stride;
+    uint flags;      // Bit0: y += statt y =
+    uint64_t aux;    // ungenutzt (gleiches Layout wie `mvf_q8_0`)
+} pc;
+
+uvec4 wq[4 * R];
+vec4 wsc[R];
+float acc[R * NCOLS];
+
+// 16 Byte ab 2-Byte-ausgerichteter Adresse a; e = das folgende Wort (fuer d)
+uvec4 ld16(uint64_t a, out uint e) {
+    uint64_t a0 = a & ~uint64_t(3);
+    uvec4 v = RU4a(a0).v[0];
+    e = RU(a0 + 16u).v[0];
+    bool odd = (uint(a) & 2u) != 0u;
+    uvec4 s = (v >> 16) | (uvec4(v.yzw, e) << 16);
+    if (odd) e = e >> 16;
+    return odd ? s : v;
+}
+
+// 6-Bit-Werte (0..63, je Byte) → q − 32 als int8
+uvec4 s6(uvec4 q) {
+    uvec4 t = q ^ 0x20202020u;
+    uvec4 m = t & 0x20202020u;
+    return t | (m << 1) | (m << 2);
+}
+
+void w_load(uint r, uint64_t ra, uint u) {
+    uint64_t ba = ra + uint64_t(u >> 2) * 210u;
+    uint hh = (u >> 1) & 1u, l16 = u & 1u;
+    uint e;
+    uvec4 A = ld16(ba + hh * 64u + l16 * 16u, e);
+    uvec4 B = ld16(ba + hh * 64u + 32u + l16 * 16u, e);
+    uvec4 H = ld16(ba + 128u + hh * 32u + l16 * 16u, e);
+    uvec4 S = ld16(ba + 192u, e);
+    float d = unpackHalf2x16(e).x;
+    const uint M4 = 0x0F0F0F0Fu;
+    wq[4u * r] = s6((A & M4) | ((H & 0x03030303u) << 4));
+    wq[4u * r + 1u] = s6((B & M4) | ((H & 0x0C0C0C0Cu) << 2));
+    wq[4u * r + 2u] = s6(((A >> 4) & M4) | (H & 0x30303030u));
+    wq[4u * r + 3u] = s6(((B >> 4) & M4) | ((H >> 2) & 0x30303030u));
+    uint s0 = hh == 0u ? S.x : S.z, s1 = hh == 0u ? S.y : S.w;
+    int o = int(8u * l16);
+    wsc[r] = d * vec4(float(bitfieldExtract(int(s0), o, 8)), float(bitfieldExtract(int(s0), o + 16, 8)),
+                      float(bitfieldExtract(int(s1), o, 8)), float(bitfieldExtract(int(s1), o + 16, 8)));
+}
+
+void main() {
+    uint SG = gl_SubgroupSize;
+    const uint U = KX / 64u;
+    uint lmax = min(SG, LMAX);
+    uint lpr = U >= lmax ? lmax : (1u << findMSB(2u * U - 1u));
+    uint slots = SG / lpr;
+    uint lane = gl_SubgroupInvocationID;
+    uint slot = lane / lpr, ul = lane - slot * lpr;
+    uint sgi = wg_linear() * gl_NumSubgroups + gl_SubgroupID;
+    if (sgi * slots * R >= pc.M) return;
+    uint row0 = (sgi * slots + slot) * R;
+    uint64_t rows_a[R];
+    for (uint r = 0; r < R; r++) rows_a[r] = pc.w + uint64_t(min(row0 + r, pc.M - 1u)) * pc.row_bytes;
+    for (uint i = 0; i < R * NCOLS; i++) acc[i] = 0.0;
+    for (uint u = ul; u < U; u += lpr) {
+        for (uint r = 0; r < R; r++) w_load(r, rows_a[r], u);
+        uint xo = (u >> 2) * 256u + ((u >> 1) & 1u) * 128u + (u & 1u) * 16u;
+        // Spaltenschleife nicht aufrollen (wie `mvf_q8_0`: sonst Registerueberlauf)
+        [[dont_unroll]] for (uint c = 0; c < NCOLS; c++) {
+            RF4 xp = RF4(pc.x + uint64_t(c * pc.x_stride + xo) * 4u);
+            for (uint r = 0; r < R; r++) {
+                vec4 g4;
+                for (uint g = 0; g < 4u; g++) {
+                    uvec4 a = wq[4u * r + g];
+                    vec4 t = i8x4(a.x) * xp.v[8u * g] + i8x4(a.y) * xp.v[8u * g + 1u]
+                           + i8x4(a.z) * xp.v[8u * g + 2u] + i8x4(a.w) * xp.v[8u * g + 3u];
+                    g4[g] = hsum(t);
+                }
+                acc[r * NCOLS + c] += dot(wsc[r], g4);
+            }
+        }
+    }
+    for (uint i = 0; i < R * NCOLS; i++)
+        for (uint m = lpr >> 1; m > 0u; m >>= 1) acc[i] += subgroupShuffleXor(acc[i], m);
+    if (ul == 0u) {
+        for (uint r = 0; r < R; r++) {
+            if (row0 + r >= pc.M) break;
+            for (uint c = 0; c < NCOLS; c++) {
+                WF yp = WF(pc.y + uint64_t(c * pc.y_stride + row0 + r) * 4u);
+                float s = acc[r * NCOLS + c];
+                if ((pc.flags & 1u) != 0u) s += yp.v[0];
+                yp.v[0] = s;
+            }
+        }
+    }
+}

@@ -282,6 +282,8 @@ impl<'a> GpuModel<'a> {
             None => {
                 let mut r = self.ctx.recorder()?;
                 r.profiling = self.opts.profile && key.reps == 1;
+                // nur fuer Messungen: Barrieren weglassen (Ergebnisse dann falsch), Dispatches zaehlen
+                r.no_barriers = std::env::var("ULTAR_NOBARRIER").is_ok();
                 r.begin()?;
                 r.timestamp();
                 for _ in 0..key.reps {
@@ -290,6 +292,12 @@ impl<'a> GpuModel<'a> {
                 r.mark("Ende");
                 r.timestamp();
                 r.end()?;
+                if std::env::var("ULTAR_ZAEHL").is_ok() {
+                    eprintln!(
+                        "Aufzeichnung n={} reps={}: {} Dispatches",
+                        key.n, key.reps, r.n_dispatch
+                    );
+                }
                 r
             }
         };

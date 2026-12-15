@@ -14,7 +14,9 @@ use super::layer::{FullW, IdxW, LayerW, LinW, Mix};
 use super::{GpuModel, Key, Opts, Out, ADV_HM, ADV_SKIP, ADV_SNAP, ADV_VOUT, D, MAXN, SNAPN};
 use crate::gguf::Gguf;
 use crate::model::{FullAttn, HcMix, LayerDesc, LayerKind, Mixer, ModelDesc, TensorRef};
+use crate::quant::GgmlType;
 use crate::vk::kernels::{HcDims, HcOp};
+use crate::vk::kernels_seq::SeqKernels;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 use ple::{PleGpu, PleW};
 use qsa::QsaBufs;
@@ -250,7 +252,7 @@ impl GpuModel<'_> {
         out: u64,
         post: Option<&HcW>,
     ) -> VkResult<()> {
-        let (wd, hb) = (q.hc * D, &q.bufs);
+        let hb = &q.bufs;
         let rows = nc * q.hc;
         match post {
             Some(p) => {
@@ -274,27 +276,76 @@ impl GpuModel<'_> {
             )?,
         }
         rec.barrier();
-        self.mv(rec, &h.di, hb.hxn.addr, wd, None, hb.lo.addr, LS, nc, false)?;
+        self.rec_hc_rank(rec, q, h, nc)?;
         rec.barrier();
+        self.rec_hc_gate(rec, q, h, nc, out)?;
+        rec.barrier();
+        Ok(())
+    }
+
+    /// Rang des HC-Mischers: lo = di·hxn, dann SiLU(f·lo) bzw. f·lo (im Matvec, sonst eigener Auftrag)
+    fn rec_hc_rank(&self, rec: &mut Recorder, q: &Q4Gpu, h: &HcW, nc: u32) -> VkResult<()> {
+        let (wd, hb) = (q.hc * D, &q.bufs);
         let dm = Self::hc_dims(q, h, nc);
         let f = 1.0 / q.hc as f32;
-        self.k.hc(rec, HcOp::Act, hb.lo.addr, 0, 0, dm, f)?;
-        rec.barrier();
-        self.mv(
-            rec,
-            &h.up,
-            hb.lo.addr,
-            LS,
-            None,
-            hb.gate.addr,
-            wd,
-            nc,
-            false,
-        )?;
-        rec.barrier();
-        self.k
-            .hc(rec, HcOp::Pre, hb.hxn.addr, hb.gate.addr, out, dm, f)?;
-        rec.barrier();
+        if SeqKernels::has_f(&h.di) && h.di.ty == GgmlType::Q8_0 && q.hc < 256 && h.lr < 65536 {
+            // Rang-Aktivierung im Matvec (ein Auftrag und eine Barriere weniger je Mischer)
+            let fl = 2 | (q.hc << 8) | (h.lr << 16);
+            let rows = h.di.rows();
+            self.s
+                .matvec_f_flags(rec, &h.di, rows, hb.hxn.addr, wd, hb.lo.addr, LS, nc, fl)?;
+        } else {
+            self.mv(rec, &h.di, hb.hxn.addr, wd, None, hb.lo.addr, LS, nc, false)?;
+            rec.barrier();
+            self.k.hc(rec, HcOp::Act, hb.lo.addr, 0, 0, dm, f)?;
+        }
+        Ok(())
+    }
+
+    /// Gate des HC-Mischers und Mittel: out = f·Σ_s hxn·sigmoid(up·lo) (im Matvec, sonst eigener Auftrag)
+    fn rec_hc_gate(
+        &self,
+        rec: &mut Recorder,
+        q: &Q4Gpu,
+        h: &HcW,
+        nc: u32,
+        out: u64,
+    ) -> VkResult<()> {
+        let (wd, hb) = (q.hc * D, &q.bufs);
+        let dm = Self::hc_dims(q, h, nc);
+        let f = 1.0 / q.hc as f32;
+        if self.s.hc_mix_fits(&h.up, q.hc) {
+            // Mischen im Matvec: die hc Zeilen eines i rechnet eine Subgruppe (kein Puffer g, eine Barriere weniger)
+            let fl = 4 | (q.hc << 8);
+            let rows = h.up.rows();
+            self.s.matvec_f_aux(
+                rec,
+                &h.up,
+                rows,
+                hb.lo.addr,
+                LS,
+                out,
+                D,
+                nc,
+                fl,
+                hb.hxn.addr,
+            )?;
+        } else {
+            self.mv(
+                rec,
+                &h.up,
+                hb.lo.addr,
+                LS,
+                None,
+                hb.gate.addr,
+                wd,
+                nc,
+                false,
+            )?;
+            rec.barrier();
+            self.k
+                .hc(rec, HcOp::Pre, hb.hxn.addr, hb.gate.addr, out, dm, f)?;
+        }
         Ok(())
     }
 
