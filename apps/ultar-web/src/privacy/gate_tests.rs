@@ -211,7 +211,10 @@ fn a_process_of_another_user_gets_no_answer() {
 #[test]
 fn a_socks_address_is_read_only_on_this_device() {
     let s = Socks::parse("socks5h://u:p@127.0.0.1:9050").unwrap();
-    assert_eq!((s.user.as_str(), s.password.as_str(), s.addr.port()), ("u", "p", 9050));
+    assert_eq!(
+        (s.user.as_str(), s.password.as_str(), s.addr.port()),
+        ("u", "p", 9050)
+    );
     assert!(Socks::parse("socks5h://u:p@10.0.0.1:9050").is_none());
     assert!(Socks::parse("http://u:p@127.0.0.1:9050").is_none());
     assert!(Socks::parse("socks5h://127.0.0.1:9050").is_none());
@@ -276,7 +279,12 @@ fn through_tor_the_name_goes_to_the_socks_port_unresolved() {
 fn through_tor_local_names_and_addresses_are_refused() {
     let (url, _asked) = fake_tor();
     let gate = Gate::start_via(Socks::parse(&url)).unwrap();
-    for target in ["192.168.1.1:80", "printer.local:80", "localhost:80", "10.1.2.3:443"] {
+    for target in [
+        "192.168.1.1:80",
+        "printer.local:80",
+        "localhost:80",
+        "10.1.2.3:443",
+    ] {
         let (status, _) = through(&gate, &format!("CONNECT {target} HTTP/1.1\r\n\r\n"));
         assert!(status.contains("403"), "{target}: {status}");
     }

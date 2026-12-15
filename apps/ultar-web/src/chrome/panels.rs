@@ -258,7 +258,10 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         Switch::new(Label::key("web.settings.protection"), settings.protection),
     )?;
     let row = ui.add(dialog, Row::new(Label::key("web.settings.tor")))?;
-    let tor = ui.add(row, Switch::new(Label::key("web.settings.tor"), settings.tor))?;
+    let tor = ui.add(
+        row,
+        Switch::new(Label::key("web.settings.tor"), settings.tor),
+    )?;
     let buttons = ui.add(dialog, Flex::row().gap(Space::S8))?;
     let clear = ui.add(buttons, Button::new(Label::key("web.settings.clear")))?;
     let mut close = Button::new(Label::key("web.settings.close"));
