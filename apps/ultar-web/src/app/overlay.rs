@@ -265,6 +265,10 @@ impl<E: WebEngine> Browser<E> {
                     self.engine.set_protection(id, on)?;
                 }
             }
+            ActionKind::Toggled(on) if action.node == d.tor => {
+                self.state.settings.tor = on;
+                self.notify("web.settings.tor-restart");
+            }
             ActionKind::Activated if action.node == d.clear => {
                 self.state.history.clear();
                 self.notify("web.settings.clear");

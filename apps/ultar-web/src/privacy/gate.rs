@@ -20,6 +20,11 @@
 //! * Anything else `400`, an address off the internet `403`, a name that cannot be reached
 //!   `502`; a connection of another user is closed without an answer.
 //!
+//! **Through Tor** (the browser's setting `tor`, [`Gate::start_via`]): the gate checks the request
+//! the same way, but does not resolve the name itself – it asks Tor's SOCKS port to connect to the
+//! name (SOCKS5 with the name, RFC 1928, user and password RFC 1929), so neither the name nor the
+//! page reaches the network outside Tor. The engine needs no password for it: the gate has it.
+//!
 //! [`guard::local_ip`]: crate::privacy::guard::local_ip
 
 use std::io::{self, Read, Write};
@@ -49,9 +54,44 @@ pub struct Gate {
     addr: SocketAddrV4,
 }
 
+/// A SOCKS5 proxy the gate connects through (Tor's port, `socks5h://user:password@127.0.0.1:port`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Socks {
+    /// Where the proxy listens (only 127.0.0.1 is taken).
+    pub addr: SocketAddrV4,
+    /// User name for RFC 1929.
+    pub user: String,
+    /// Password for RFC 1929.
+    pub password: String,
+}
+
+impl Socks {
+    /// Reads `socks5h://user:password@127.0.0.1:port`; anything else is `None`.
+    pub fn parse(url: &str) -> Option<Socks> {
+        let rest = url.strip_prefix("socks5h://")?;
+        let (cred, at) = rest.rsplit_once('@')?;
+        let (user, password) = cred.split_once(':')?;
+        let addr: SocketAddrV4 = at.parse().ok()?;
+        if !addr.ip().is_loopback() || user.len() > 255 || password.len() > 255 {
+            return None;
+        }
+        Some(Socks {
+            addr,
+            user: user.to_string(),
+            password: password.to_string(),
+        })
+    }
+}
+
 impl Gate {
     /// Listens on a free port of 127.0.0.1 and serves in its own threads.
     pub fn start() -> io::Result<Gate> {
+        Gate::start_via(None)
+    }
+
+    /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name.
+    pub fn start_via(socks: Option<Socks>) -> io::Result<Gate> {
+        let socks = Arc::new(socks);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let SocketAddr::V4(addr) = listener.local_addr()? else {
             return Err(io::Error::other("the gate is not on IPv4"));
@@ -67,12 +107,13 @@ impl Gate {
                         continue;
                     }
                     let count = open.clone();
+                    let via = socks.clone();
                     let spawned = std::thread::Builder::new()
                         .name("gate-conn".into())
                         .stack_size(STACK)
                         .spawn(move || {
                             if own_user(&client, addr) {
-                                let _ = serve(client);
+                                let _ = serve(client, via.as_ref().as_ref());
                             }
                             count.fetch_sub(1, Ordering::SeqCst);
                         });
@@ -140,7 +181,7 @@ impl Refusal {
 }
 
 /// Serves one connection of the engine.
-fn serve(mut client: TcpStream) -> io::Result<()> {
+fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
     client.set_read_timeout(Some(HEAD_TIMEOUT))?;
     let (head, rest) = match read_head(&mut client) {
         Ok(read) => read,
@@ -153,7 +194,11 @@ fn serve(mut client: TcpStream) -> io::Result<()> {
     let (host, port) = match &ask {
         Ask::Tunnel { host, port } | Ask::Plain { host, port, .. } => (host.as_str(), *port),
     };
-    let mut site = match reach(host, port) {
+    let reached = match via {
+        Some(socks) => reach_via(socks, host, port),
+        None => reach(host, port),
+    };
+    let mut site = match reached {
         Ok(site) => site,
         Err(refusal) => return answer(&mut client, &refusal),
     };
@@ -297,6 +342,74 @@ fn reach(host: &str, port: u16) -> Result<TcpStream, Refusal> {
         .iter()
         .find_map(|addr| TcpStream::connect_timeout(addr, CONNECT_TIMEOUT).ok())
         .ok_or(Refusal::Unreachable)
+}
+
+/// A connection to `host:port` through the SOCKS5 proxy `socks`, by name (the proxy resolves it).
+/// A host that is an address must be on the internet ([`guard::local_ip`]); a name ending in
+/// `.local` or `localhost` is refused here, the rest is Tor's to reach.
+///
+/// [`guard::local_ip`]: crate::privacy::guard::local_ip
+fn reach_via(socks: &Socks, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        if crate::engine::reader::public_addresses(&[SocketAddr::new(ip, port)]).is_empty() {
+            return Err(Refusal::Forbidden);
+        }
+    }
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local") {
+        return Err(Refusal::Forbidden);
+    }
+    if host.is_empty() || host.len() > 255 {
+        return Err(Refusal::Unreachable);
+    }
+    let mut s = TcpStream::connect_timeout(&SocketAddr::V4(socks.addr), CONNECT_TIMEOUT)
+        .map_err(|_| Refusal::Unreachable)?;
+    socks_connect(&mut s, socks, host, port).map_err(|_| Refusal::Unreachable)?;
+    Ok(s)
+}
+
+/// The SOCKS5 handshake: user and password, then `CONNECT` to the name.
+fn socks_connect(s: &mut TcpStream, socks: &Socks, host: &str, port: u16) -> io::Result<()> {
+    // Tor answers within its own circuit time; a site may take a while
+    s.set_read_timeout(Some(Duration::from_secs(120)))?;
+    s.write_all(&[5, 1, 2])?;
+    let mut two = [0u8; 2];
+    s.read_exact(&mut two)?;
+    if two != [5, 2] {
+        return Err(io::Error::other("socks: no user/password method"));
+    }
+    let mut auth = vec![1, socks.user.len() as u8];
+    auth.extend_from_slice(socks.user.as_bytes());
+    auth.push(socks.password.len() as u8);
+    auth.extend_from_slice(socks.password.as_bytes());
+    s.write_all(&auth)?;
+    s.read_exact(&mut two)?;
+    if two[1] != 0 {
+        return Err(io::Error::other("socks: refused the password"));
+    }
+    let mut req = vec![5, 1, 0, 3, host.len() as u8];
+    req.extend_from_slice(host.as_bytes());
+    req.extend_from_slice(&port.to_be_bytes());
+    s.write_all(&req)?;
+    let mut head = [0u8; 4];
+    s.read_exact(&mut head)?;
+    if head[0] != 5 || head[1] != 0 {
+        return Err(io::Error::other("socks: connect refused"));
+    }
+    let skip = match head[3] {
+        1 => 4,
+        4 => 16,
+        3 => {
+            let mut n = [0u8; 1];
+            s.read_exact(&mut n)?;
+            n[0] as usize
+        }
+        _ => return Err(io::Error::other("socks: bad reply")),
+    };
+    let mut rest = vec![0u8; skip + 2];
+    s.read_exact(&mut rest)?;
+    s.set_read_timeout(None)?;
+    Ok(())
 }
 
 fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {

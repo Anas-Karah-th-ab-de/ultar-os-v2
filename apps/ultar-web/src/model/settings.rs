@@ -17,6 +17,9 @@ pub struct Settings {
     pub protection: bool,
     /// Hosts where protection is off ("Protection for this site").
     pub exceptions: BTreeSet<String>,
+    /// Pages through Tor instead of straight to the internet (default off; read when the
+    /// browser starts, so a change applies from the next start).
+    pub tor: bool,
 }
 
 impl Default for Settings {
@@ -25,6 +28,7 @@ impl Default for Settings {
             search: SearchEngine::default(),
             protection: true,
             exceptions: BTreeSet::new(),
+            tor: false,
         }
     }
 }
@@ -57,6 +61,7 @@ impl Settings {
                     s.search = SearchEngine::from_id(v).ok_or(StoreError::Damaged(n + 1))?
                 }
                 [k, v] if k == "protection" => s.protection = v != "off",
+                [k, v] if k == "tor" => s.tor = v == "on",
                 [k, v] if k == "exception" && s.exceptions.len() < MAX_EXCEPTIONS => {
                     s.exceptions.insert(v.clone());
                 }
@@ -73,6 +78,10 @@ impl Settings {
             vec![
                 "protection".to_string(),
                 if self.protection { "on" } else { "off" }.to_string(),
+            ],
+            vec![
+                "tor".to_string(),
+                if self.tor { "on" } else { "off" }.to_string(),
             ],
         ];
         rows.extend(
@@ -95,6 +104,8 @@ mod tests {
         assert!(s.set_site_protection("a.example", false));
         assert!(!s.protects("a.example"));
         s.search = SearchEngine::Brave;
+        assert!(!s.tor, "pages go straight by default");
+        s.tor = true;
         let dir = std::env::temp_dir().join(format!("ultar-web-settings-{}", std::process::id()));
         let path = dir.join("settings.tsv");
         s.save(&path).unwrap();

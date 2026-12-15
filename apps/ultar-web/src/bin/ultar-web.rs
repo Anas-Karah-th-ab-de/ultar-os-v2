@@ -170,9 +170,17 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| home().join("Downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
-    if a.direct {
+    // The way out: straight to the internet (default), or through Tor when the browser's
+    // setting says so (`tor` in settings.tsv, switched in the browser's settings; read here, so
+    // a change applies from the next start). `--direct` always goes straight (the TV box).
+    let tor_wanted = ultar_web::model::settings::Settings::load(&profile.join("settings.tsv"))
+        .map(|s| s.tor)
+        .unwrap_or(false);
+    if a.direct || !tor_wanted {
+        let _ = writeln!(std::io::stderr(), "ultar-web: route direct");
         return start_direct(a, lang, Paths { profile, downloads });
     }
+    let _ = writeln!(std::io::stderr(), "ultar-web: route tor");
     // Pages go only through Tor (the persona of privacy::persona, the site never sees this
     // device's address); if Tor cannot start, no page goes out at all. The Tor client lives in
     // this process for the whole session, the engine reaches it only through its secret port.
@@ -184,7 +192,19 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             return show(engine, a, lang, Paths { profile, downloads });
         }
     };
-    match start_engine(&a, &profile, &downloads, &tor) {
+    let paths = Paths {
+        profile: profile.clone(),
+        downloads: downloads.clone(),
+    };
+    let socks = ultar_web::privacy::gate::Socks::parse(&tor.proxy_url());
+    let full = match start_box_engine(&a, &paths, socks) {
+        Ok(engine) => Ok(engine),
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "ultar-web: wpe engine: {e}");
+            start_engine(&a, &profile, &downloads, &tor)
+        }
+    };
+    match full {
         Ok(engine) => {
             // the evidence in the app's log that the page engine is there (device check list T1)
             let _ = writeln!(std::io::stderr(), "ultar-web: full engine started");
@@ -221,7 +241,11 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
 /// the box gives a process without privileges none – and confines itself instead: it refuses to
 /// run as root, gives up new privileges and filters its system calls before WebKit starts. A
 /// host that cannot ends, and the box keeps the reader engine, which runs no code of a page.
-fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
+fn start_box_engine(
+    a: &Args,
+    paths: &Paths,
+    socks: Option<ultar_web::privacy::gate::Socks>,
+) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
     let program = a
         .engine
         .clone()
@@ -232,7 +256,8 @@ fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std
         .map_or_else(|| PathBuf::from(BUNDLE), PathBuf::from);
     let engine_dir = paths.profile.join("engine");
     std::fs::create_dir_all(&engine_dir)?;
-    let gate = ultar_web::privacy::gate::Gate::start()?;
+    // with Tor: the gate reaches every site through Tor's SOCKS port by name
+    let gate = ultar_web::privacy::gate::Gate::start_via(socks)?;
     let mut agent = ultar_brand::release::Line::<160>::new();
     ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
     let config = HostConfig {
@@ -261,7 +286,7 @@ fn start_box_engine(a: &Args, paths: &Paths) -> Result<RemoteEngine, Box<dyn std
 /// The TV box (`--direct`): pages straight to the internet, no Tor client started. The full
 /// engine where it may start ([`start_box_engine`]), else the reader engine.
 fn start_direct(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
-    match start_box_engine(&a, &paths) {
+    match start_box_engine(&a, &paths, None) {
         Ok(engine) => {
             let _ = writeln!(std::io::stderr(), "ultar-web: full engine started");
             return show(engine, a, lang, paths);

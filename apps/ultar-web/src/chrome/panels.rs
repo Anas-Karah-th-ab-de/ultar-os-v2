@@ -227,6 +227,8 @@ pub struct SettingsDialog {
     pub search: NodeId,
     /// Protection switch.
     pub protection: NodeId,
+    /// Tor switch (applies from the next start).
+    pub tor: NodeId,
     /// Clear history.
     pub clear: NodeId,
     /// Close.
@@ -255,6 +257,8 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         row,
         Switch::new(Label::key("web.settings.protection"), settings.protection),
     )?;
+    let row = ui.add(dialog, Row::new(Label::key("web.settings.tor")))?;
+    let tor = ui.add(row, Switch::new(Label::key("web.settings.tor"), settings.tor))?;
     let buttons = ui.add(dialog, Flex::row().gap(Space::S8))?;
     let clear = ui.add(buttons, Button::new(Label::key("web.settings.clear")))?;
     let mut close = Button::new(Label::key("web.settings.close"));
@@ -267,6 +271,7 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         dialog,
         search,
         protection,
+        tor,
         clear,
         close,
     })
