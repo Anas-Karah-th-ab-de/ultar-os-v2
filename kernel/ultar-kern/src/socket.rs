@@ -784,7 +784,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                 if ss[&lid].backlog.len() < 64 {
                     let nid = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
                     let mut c = Sock::new(false);
-                    c.lip = if crate::route::own(dst) { dst } else { my_ip() };
+                    c.lip = if dst[0] == 127 || crate::route::own(dst) { dst } else { my_ip() }; // loopback stays 127.x (/proc/net/tcp pairs both ends)
                     c.lport = dp;
                     c.rip = src;
                     c.rport = sp;
@@ -817,7 +817,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                     if ss[&lid].backlog.len() < 64 {
                         let nid = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
                         let mut c = Sock::new(false);
-                        c.lip = if crate::route::own(dst) { dst } else { my_ip() };
+                        c.lip = if dst[0] == 127 || crate::route::own(dst) { dst } else { my_ip() }; // loopback stays 127.x (/proc/net/tcp pairs both ends)
                         c.lport = dp;
                         c.rip = src;
                         c.rport = sp;
