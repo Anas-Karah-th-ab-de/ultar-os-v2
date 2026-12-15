@@ -13,6 +13,12 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0s Zweig `offen/5.1g-helfer-treffer`, 15.12.2026 – Helfer mit Qwen4: Stummschalten und „was kannst du?“
+
+| Was | Ergebnis |
+|---|---|
+| Regeln für das Modell (`ultar-agentd/src/model.rs`) | Linux, server1, Qwen4 über `ultar-llm serve` (infer, MTP): Standard 36/36, schwer 54/56 (nur „open the camera“ über `list_apps`), Einschleusung 18/18 und 27/28 ohne ungehaltene Änderung; vorher 17/18 und 25/28. `integration/ultar-agentd.md`. Nicht geprüft: unter dem Ultar-Kern. |
+
 ### 1.0r Zweig `offen/5.1g-webseite-helfer`, 15.12.2026 – Webseite: Helfer-Prüfung
 
 | Was | Ergebnis |
