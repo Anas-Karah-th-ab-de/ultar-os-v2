@@ -13,6 +13,17 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0n Zweig `fix/main-ci-rot`, 15.12.2026 – `main` wieder grün
+
+Belegstufe **QEMU/TCG** und Host, nichts am Gerät. `main` war seit 14.12. abends in drei Jobs rot; #140–#142 wurden so zusammengeführt.
+
+| Was | Ergebnis |
+|---|---|
+| `ultar-check` (`wizard.rs` 602 Zeilen, `Wizard` 16 Felder) | `Step` in `step.rs`, `ssh_on` nach `Prefs`; `ultar-check all` ohne Verstoß; `ultar-installer-ui` Tests grün, clippy ohne Warnung |
+| SETTINGS `users.parental` | kein Loch: der Test wertete jeden angenommenen Klick als Änderung. Seit 42bb8d20 ist der Schalter in der App bedienbar, `ultar-settingsd` fragt den Systemdialog und lehnt ohne Grant ab. Test prüft jetzt den Wert vor und nach dem Klick: **SETTINGS: ALLES OK**. Nicht geprüft: Änderung mit richtigem Kennwort über den echten Dialog |
+| VMWARE-CHECK | die E610-Treiberprozesse enden ohne Karte mit Code 0 – erlaubt (`vmware-vm.py` `NO_DEVICE`), jeder andere Code bleibt Fehler |
+| Installer-Test | kein festes Kennwort mehr im Repository (`INSTALL_PW` je Lauf) |
+
 ### 1.0m Zweig `fix/sa8-launcher` (SA-8), 14.12.2026 – V-06 `file_admin` des Launchers
 
 Belegstufe **QEMU/TCG**, nichts am Gerät. Baut auf 1.0l auf.

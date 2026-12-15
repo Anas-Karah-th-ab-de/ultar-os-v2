@@ -84,7 +84,7 @@ Schlüssel, nur wenn er eingeschaltet ist.
   `CONFIRMED_BY_SERVICE`), weil der Schalter selbst das Kennwort eines Verwalters verlangt und sonst zurücksetzt.
   Jede andere `AdminOnly`-Einstellung, die die App ändert, hält `ultar-settingsd` an und fragt selbst im
   Systemdialog nach dem Kennwort eines Verwalters (`server/confirm.rs`, Subjekt `settings.confirm.set` mit Schlüssel
-  und Wert, Grant einmal, höchstens 60 s); ohne Bestätigung bleibt alles, wie es war. Andere Apps und der Helfer
+  und Wert, Grant einmal, höchstens 60 s); ohne Bestätigung bleibt alles, wie es war (settings-e2e `app_cannot_switch_parental`, seit 15.12.2026: der Klick in der App lässt `users.parental` ohne Dialog unverändert – QEMU/TCG; der Weg mit richtigem Kennwort ist dort nicht geprüft). Andere Apps und der Helfer
   nie. Bis 14.12.2026 zeigte die App solche Schalter mit Schloss, und das Abbild enthielt den Dienst `sshd` gar nicht.
 - **Ausschalten** ohne Frage (die sichere Richtung): `aus`; der laufende SSH-Dienst schließt Port und Sitzungen
   binnen 4 s (zwei Prüftakte von 2 s hintereinander zu, damit die Sitzung, die `ultar-sshd aus` ausführt,

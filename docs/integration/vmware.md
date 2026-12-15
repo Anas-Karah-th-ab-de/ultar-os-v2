@@ -73,7 +73,7 @@ start page).
 * Checks (`tools/vm/vmware-vm.py check`, each on a copy-on-write layer, the `.vmdk` is delivered unstarted):
   the raw disk on NVMe, the `.vmdk` on NVMe with the VMware SVGA II adapter, the `.vmdk` on AHCI. Verdict
   `VMWARE-CHECK: OK` needs the `[boot] slot` line of the loader, `ready` of the six services, `start` of
-  both windows, `settled`, no refused or ended service, no panic, no virtio device, and at least 1 000 pixels
+  both windows, `settled`, no refused or ended service (a one-time step may end; so may, with code 0, the two E610 driver processes `netztreiber-e610*`, whose card the virtual machine does not have – `tools/vm/vmware-vm.py` `NO_DEVICE`), no panic, no virtio device, and at least 1 000 pixels
   of each window colour on the screenshot. A one-time step (`oneshot = true`: the app installations, `ident`,
   `firstboot`) ends on purpose: its exit line with `code=0` and the mark `one-time step done` that ultar-init
   writes for every oneshot unit is not counted as ended; another code or a signal is.

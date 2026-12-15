@@ -7,7 +7,7 @@ use super::wired::{change, Follower};
 use super::{click, open, setup::Run, texts};
 use std::time::Duration;
 use ultar_bus::messages::auth::{Secret, UserInfo};
-use ultar_bus::messages::settings::{Set, SettingValue};
+use ultar_bus::messages::settings::{Get, Set, SettingValue};
 use ultar_bus::Client;
 use ultar_desktop::lock::{emergency, prefs::LockPrefs, view as lock_view, LockState, SignInError};
 use ultar_desktop::view::{Look, Target};
@@ -123,16 +123,30 @@ fn user_list(
     Ok(())
 }
 
-/// Only an administrator changes the parental window: the Settings app (never
-/// `settings.admin`, see the bus policy) shows the switch but cannot use it.
+/// Only an administrator changes the parental window: the Settings app holds no `settings.admin`.
+/// Since 15.12.2026 the switch is enabled in the app and the settings service asks the system
+/// dialog for an administrator's password (`ultar-settingsd` `server/confirm.rs`); no dialog runs
+/// here, so nobody confirms – the click must leave the value as it was.
 fn app_cannot_switch_parental(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
+    let get = Get {
+        key: "users.parental".into(),
+    };
+    let held = |when: &str| {
+        admin
+            .call(&get, WAIT)
+            .map(|reply| reply.value)
+            .map_err(|e| format!("get users.parental {when}: {e}"))
+    };
+    let before = held("before")?;
     let mut app = users_page(bus, run)?;
-    match change((&mut app, admin), ("users", "users.parental"), None) {
-        Ok(_) => {
-            Err("the Settings app switched users.parental without administrator rights".into())
-        }
-        Err(_) => Ok(()),
+    // refused in the app, or accepted there and refused by the service: both leave the value
+    let _ = change((&mut app, admin), ("users", "users.parental"), None);
+    if held("after")? != before {
+        return Err(
+            "the Settings app switched users.parental without an administrator's password".into(),
+        );
     }
+    Ok(())
 }
 
 /// users.parental: the lock screen refuses a standard user outside the window; the

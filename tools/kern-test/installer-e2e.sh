@@ -100,16 +100,19 @@ root_owned "$W/data.ext4" "$W/data-root"
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
+# the account's password of this run only (letters, digits, a dash – what the emulated keyboard types): made here,
+# never a fixed one in the repository
+export INSTALL_PW="${INSTALL_PW:-k$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')-Zx}"
 # FERN=1: remote installation – the spec beside the marker (installer.toml --auto ultar-fern.conf); the target is the
 # disk that holds an old ultar-data, a second foreign disk must stay as it is
 if [ "${FERN:-0}" = 1 ]; then
-  cat >"$W/fern.conf" <<'SPEC'
+  cat >"$W/fern.conf" <<SPEC
 disk = *
 erase = *
 require = ultar-data
 user = anas
 full_name = Anas Kara
-password = km-Secret-2026
+password = $INSTALL_PW
 lang = en
 keyboard = us
 timezone = UTC

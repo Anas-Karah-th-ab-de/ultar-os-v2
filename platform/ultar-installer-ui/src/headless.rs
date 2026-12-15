@@ -248,7 +248,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
                 w.account[2].clone_from(device);
             }
             w.account[3].clone_from(&spec.ssh_key);
-            w.ssh_on = spec.ssh_on;
+            w.prefs.ssh_on = spec.ssh_on;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}

@@ -9,105 +9,9 @@ use crate::engine::{
 pub use crate::ports::Machine;
 use crate::secret::Secret;
 pub use crate::secret::Secrets;
+pub use crate::step::Step;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-
-/// The steps, numbered as on the boards.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub enum Step {
-    /// 1 Language.
-    #[default]
-    Language = 1,
-    /// 2 Accessibility.
-    Access,
-    /// 3 Keyboard.
-    Keyboard,
-    /// 4 Network.
-    Network,
-    /// 5 Try or install.
-    TryOrInstall,
-    /// 6 Kind of installation (desktop or server).
-    Kind,
-    /// 7 Hardware and drivers.
-    Drivers,
-    /// 8 Components.
-    Components,
-    /// 9 Extras.
-    Extras,
-    /// 10 Disk (shown together with 11).
-    Disk,
-    /// 11 Encryption.
-    Encryption,
-    /// 12 Account.
-    Account,
-    /// 13 Time zone.
-    TimeZone,
-    /// 14 Summary.
-    Summary,
-    /// 15 Installation.
-    Install,
-    /// 16 Done.
-    Done,
-}
-
-impl Step {
-    /// Every step in order.
-    pub const ALL: [Step; 16] = [
-        Step::Language,
-        Step::Access,
-        Step::Keyboard,
-        Step::Network,
-        Step::TryOrInstall,
-        Step::Kind,
-        Step::Drivers,
-        Step::Components,
-        Step::Extras,
-        Step::Disk,
-        Step::Encryption,
-        Step::Account,
-        Step::TimeZone,
-        Step::Summary,
-        Step::Install,
-        Step::Done,
-    ];
-
-    /// 1-based number.
-    pub fn number(self) -> usize {
-        self as usize
-    }
-
-    /// Catalog key of the name.
-    pub fn key(self) -> String {
-        format!("installer.step.{}", self.number())
-    }
-
-    /// The page this step is shown on (10 and 11 share one).
-    pub fn page(self) -> Step {
-        if self == Step::Encryption {
-            Step::Disk
-        } else {
-            self
-        }
-    }
-
-    fn next(self) -> Step {
-        match self {
-            Step::Disk | Step::Encryption => Step::Account,
-            s => Step::ALL.get(s.number()).copied().unwrap_or(Step::Done),
-        }
-    }
-
-    fn prev(self) -> Step {
-        match self {
-            Step::Account => Step::Disk,
-            Step::Disk | Step::Encryption => Step::Extras,
-            s => Step::ALL
-                .get(s.number().saturating_sub(2))
-                .copied()
-                .unwrap_or(Step::Language),
-        }
-    }
-}
 
 /// How the disk is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -165,6 +69,10 @@ pub struct Prefs {
     pub extras: [bool; 2],
     /// Time zone index.
     pub timezone: usize,
+    /// Switch the developer access (SSH) on at the first start, with the account's SSH key – asked
+    /// for by the remote installation's spec (`ssh = on`, [`crate::headless`]); the graphical
+    /// installer leaves it off (only the server edition switches it on, `firstboot_ssh`).
+    pub ssh_on: bool,
 }
 
 /// How the chosen disk is used.
@@ -206,10 +114,6 @@ pub struct Wizard {
     /// Full name, user name, device name and – optional – the PC's public SSH key for the
     /// developer access (`ultar-sshd`, [`crate::ssh_key`]).
     pub account: [String; 4],
-    /// Switch the developer access (SSH) on at the first start, with the key above – asked for by
-    /// the remote installation's spec (`ssh = on`, [`crate::headless`]); the graphical installer
-    /// leaves it off (only the server edition switches it on, `firstboot_ssh`).
-    pub ssh_on: bool,
     /// Password and passphrase as typed (memory only).
     pub secrets: Secrets,
     /// The erase box on the summary.
@@ -537,7 +441,7 @@ impl Wizard {
         a.set("device", &self.account[2]);
         if !self.account[3].trim().is_empty() {
             a.set("ssh_key", self.account[3].trim());
-            if self.ssh_on {
+            if self.prefs.ssh_on {
                 a.set("ssh", "on");
             }
         }
