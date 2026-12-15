@@ -36,8 +36,11 @@ kernel      = []
 
 [limits]
 # WebKit's page and network processes run in the browser's group (each page process ends itself at two fifths
-# of the memory, wpe-engine.md)
-memory_mb   = 2048
+# of the memory, wpe-engine.md). On the Ultar kernel every process holds its own copy of the mapped libraries
+# (no shared file pages yet: libWPEWebKit alone is 118 MiB): engine about 200 MB, network process 280 MB, each page
+# process 360 MB and more; a second tab or a new site (a new page process) went past 2048 MB and the kernel ended
+# the page process at the group's limit (G1 15.12.2026: "oom-end WPEWebProcess reason=group-limit", nothing opened)
+memory_mb   = 8192
 # processes and threads of the browser's user (RLIMIT_NPROC of its cell): WebKit's network and page
 # processes run many threads each (JavaScript, garbage collection, media, workers); the default of
 # 128 ended page processes on G1 ("the page loads again, empty", 15.12.2026)
