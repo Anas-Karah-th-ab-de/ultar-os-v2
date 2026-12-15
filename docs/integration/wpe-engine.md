@@ -1,6 +1,6 @@
-# WPE WebKit als volle Engine des Browsers auf der TV-Box (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
+# WPE WebKit als volle Engine des Browsers – TV-Box und PC (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 12.12.2026 · geprüft gegen `main` 6b4fbf3f (Zweig `tv-box`, wird nicht nach `main` geführt) · Beleg: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton; aus der Laufzeit und aus dem Bündel allein) und unter qemu-system-arm (Kernel 6.1, Filter für Systemaufrufe aktiv, WebKit darunter), Linux (Host-Tests ohne WebKit; Filter für Systemaufrufe am echten Kernel; Ton-Ausgabe mit GStreamer 1.24 gegen einen Ersatz des Tondienstes; Pforte mit libsoup 3), qemu-user (ARMv7-Tests ohne WebKit), gebaut; auf der Box nicht gelaufen
+Stand: 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
 
 ## Zweck
 
@@ -30,6 +30,29 @@ Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 Schichtregel (`tools/check-layers.toml`): `external` darf `system/hal/ultar-hal-wpe`, `system/hal/ultar-hal-gfx`
 und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Speichers über `ultar_surface::shared::len` (ashmem auf Kerneln ohne
 `memfd_create`).
+
+### PC (x86_64, OFFEN-PLAN 2.5c, seit 15.12.2026)
+
+Auf `main` ist WPE WebKit auch die volle Engine des PC-Abbilds (Entscheidung des Inhabers 15.12.2026: Browser wie auf
+der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg (`bin/ultar-web.rs`).
+
+| Schritt | Werkzeug | Ergebnis |
+|---|---|---|
+| Laufzeit | `tools/ultar-web-br/br-ext/configs/ultar_x86_64_defconfig` (x86-64-v2, Kernel-Header 6.1, glibc), Buildroot 2026.08.2 mit `br-build.sh x86_64` | `out-x86_64/` (G2, 16 Threads: etwa 1 h mit leerem Cache) |
+| Engine-Prozess, Ton, Bündel | `tools/release/web-pc.sh <out-x86_64> [<Ziel>]` | `ultar-web-bundle-x86_64.tar.zst` (`web-bundle.sh --arch x86_64`: Lader und Laufpfade im Bündel, jede Abhängigkeit aufgelöst, `CHECK.txt`) |
+| Abbild | `tools/vm/make-vmware.sh` mit `WEB_BUNDLE=<…tar.zst>` | `/usr/lib/ultar/web` und die zwei Verknüpfungen unter `/usr/libexec`, `/usr/lib` |
+
+- Gebaut wird der Engine-Prozess gegen das Sysroot der Laufzeit; als Linker dient der Compiler hinter Buildroots
+  Hülle (`…-gcc.br_real`), weil die Hülle den Bibliothekspfad von rustc als „unsafe path“ ablehnt.
+- Der Browser sieht `/usr` in seiner Zelle (`launcher.toml` `system_view`), die Engine startet ohne eigene Zelle
+  (`--no-cell`, Selbstbeschränkung wie auf der Box) unter der Kennung der Browser-App; Speichergrenze der App
+  2048 MB (`ultar-app.toml`).
+- Weg ins Internet: die Pforte des Browsers, direkt oder über Tor (`ultar-web.md`, „Way to the internet“). Die
+  Pforte braucht `/proc/net/tcp`; der Ultar-Kern hat es seit 15.12.2026 (`fdtest` „tcp:“, QEMU/KVM).
+- Tracking-Schutz: `FILTER_LISTS="<easylist> <easyprivacy>"` für `web-pc.sh`; ohne Listen keine Filterliste im
+  Bündel (so am 15.12. gebaut).
+- Unbelegt (15.12.): die Engine unter dem Ultar-Kern (WebKits Prozesse, gemeinsamer Speicher, Filter für
+  Systemaufrufe); am Gerät G1 zu prüfen.
 
 ## Verhalten und Grenzen
 
@@ -283,6 +306,8 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
 - 11.12.2026 (nachts): Pforte des Browsers – die volle Engine der Box erreicht nur noch Adressen im Internet.
 - 11.12.2026 (nachts): Bündel für das Abbild der Box (`tools/release/tvbox-web-bundle.sh`, `WEB_BUNDLE` in
   `build-tvbox.sh`); der Engine-Prozess lädt im Bündel nur dessen Plug-ins und Module.
+- 15.12.2026: PC – Laufzeit für x86_64, `web-pc.sh`, `web-bundle.sh --arch`, `WEB_BUNDLE` in `make-vmware.sh`;
+  auf `main` übernommen (2.5c).
 - 12.12.2026: erste Seite mit WebKit für ARMv7 (CI, qemu-user), aus der Laufzeit und aus dem Bündel allein, mit
   Ton; `HOME` im Profil; Probe unter einem echten ARM-Kernel mit dem Filter eingerichtet. Tracking-Schutz im
   Bündel; WebKit übersetzt die Regeln nur noch einmal je Liste statt bei jedem Start. Bei Speichermangel endet
