@@ -14,6 +14,7 @@
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/un.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -750,6 +751,37 @@ static void signal_reaches_blocked(void) {
     }
 }
 
+// ------------------------------------------------------------------ writev waits on a full pipe
+// Wine sends each request to its server with one writev on a blocking pipe; a short write ends the
+// program ("wine client error: partial write"). Linux blocks until every byte is in.
+static void *slow_reader(void *arg) {
+    int fd = *(int *)arg;
+    static char sink[4096];
+    long got = 0;
+    ssize_t r;
+    usleep(100000);
+    while ((r = read(fd, sink, sizeof sink)) > 0) {
+        got += r;
+        if ((got & 0xffff) == 0) usleep(1000);
+    }
+    return (void *)got;
+}
+static void writev_full_pipe(void) {
+    int pf[2];
+    if (pipe(pf) != 0) { check(0, "writev: pipe"); return; }
+    pthread_t t;
+    pthread_create(&t, NULL, slow_reader, &pf[0]);
+    static char a[100000], b[200000], c[7];
+    struct iovec v[3] = {{a, sizeof a}, {b, sizeof b}, {c, sizeof c}};
+    ssize_t n = writev(pf[1], v, 3);
+    close(pf[1]);
+    void *got;
+    pthread_join(t, &got);
+    close(pf[0]);
+    check(n == (ssize_t)(sizeof a + sizeof b + sizeof c) && (long)got == n,
+          "writev of 300 KiB to a blocking pipe waits for room and writes it all");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
@@ -770,6 +802,7 @@ int main(int argc, char **argv) {
     socket_rights();
     wow64();
     signal_reaches_blocked();
+    writev_full_pipe();
     if (failures == 0)
         printf("WINETEST: ALLES OK\n");
     else

@@ -324,6 +324,9 @@ enum Res {
     /// `write` delivered this many bytes and must wait for room to deliver the rest: the call is
     /// repeated for the remainder, its result is the sum
     Partial(u64, Wait),
+    /// `writev` delivered this many bytes (in this round) and must wait for room: the same call is
+    /// repeated unchanged, it skips what earlier rounds delivered (`io_done`), its result is the sum
+    PartialSame(u64, Wait),
 }
 
 /// Error number of a refused request for memory.
@@ -348,7 +351,7 @@ fn refused_errno(r: Res) -> Res {
 /// `writev` then reported bytes the pipe never got (ZUTEILFEHLER, `readv – Daten falsch`).
 fn continued(nr: u64, r: Res) -> Res {
     match r {
-        Res::Val(v) if matches!(nr, 1 | 44) => match with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64 {
+        Res::Val(v) if matches!(nr, 1 | 20 | 44) => match with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64 {
             0 => Res::Val(v),
             done if v < 0 => Res::Val(done),
             done => Res::Val(v + done),
@@ -788,6 +791,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             with(|p| p.io_done += done);
             f.rsi += done;
             f.rdx -= done;
+            block(f, w, true, 0)
+        }
+        Res::PartialSame(done, w) => {
+            with(|p| p.io_done += done);
             block(f, w, true, 0)
         }
     }
@@ -1398,12 +1405,20 @@ fn iov(base: u64, cnt: u64) -> Vec<(u64, u64)> {
     b.chunks_exact(16).filter_map(|c| Some((crate::le::u64_at(c, 0)?, crate::le::u64_at(c, 8)?))).collect()
 }
 
+/// `writev`: the vectors one after another. A blocking write to a full pipe or socket waits and
+/// goes on with the rest, as Linux (Wine's requests to its server are one `writev` and a short
+/// write ends the program: "partial write"); the bytes of earlier rounds (`io_done`) are skipped
+/// and added to the result by `continued`.
 fn sys_writev(fd: u64, base: u64, cnt: u64) -> Res {
+    let mut skip = with(|p| p.io_done).unwrap_or(0);
     let mut total = 0;
     for (b, l) in iov(base, cnt) {
-        if l == 0 {
+        if l <= skip {
+            skip -= l;
             continue;
         }
+        let (b, l) = (b + skip, l - skip);
+        skip = 0;
         match write_res(fd, b, l) {
             Res::Val(r) if r < 0 => return Res::Val(if total > 0 { total } else { r }),
             Res::Val(r) => {
@@ -1412,9 +1427,9 @@ fn sys_writev(fd: u64, base: u64, cnt: u64) -> Res {
                     break;
                 }
             }
-            // full pipe: what was delivered so far is the result (a short write); nothing yet: wait
-            Res::Partial(done, _) => return Res::Val(total + done as i64),
-            other => return if total > 0 { Res::Val(total) } else { other },
+            Res::Partial(done, w) => return Res::PartialSame(total as u64 + done, w),
+            Res::Block(w) if total > 0 => return Res::PartialSame(total as u64, w),
+            other => return other,
         }
     }
     Res::Val(total)
