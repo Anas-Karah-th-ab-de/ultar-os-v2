@@ -74,6 +74,16 @@ impl Access for AllowAll {
     }
 }
 
+/// The Settings app's bus identity.
+pub const SETTINGS_APP: &str = "app.settings";
+
+/// `AdminOnly` settings the Settings app may still set: the service that follows each asks an
+/// administrator's password in the system dialog itself before it acts, and sets the setting back
+/// when nobody confirmed (`sharing.ssh`: `ultar-sshd schalter`, grant with action subject, nonce
+/// used once). The app holds no `settings.admin`; without this list the switch could not be
+/// turned on from Settings at all (G1, 14.12.2026). Never the helper, never another app.
+pub const CONFIRMED_BY_SERVICE: [&str; 1] = ["sharing.ssh"];
+
 /// The party a request comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
@@ -106,6 +116,29 @@ impl Caller {
             identity: identity.to_owned(),
             admin: false,
         }
+    }
+
+    /// Whether this caller passes the `AdminOnly` check for `def`: an administrator, or the
+    /// Settings app for a setting whose service asks an administrator itself
+    /// ([`CONFIRMED_BY_SERVICE`]).
+    pub fn passes_admin(&self, def: &SettingDef) -> bool {
+        self.admin || (self.identity == SETTINGS_APP && CONFIRMED_BY_SERVICE.contains(&def.key))
+    }
+
+    /// Whether `def` is open to this caller once an administrator confirmed it: an administrator
+    /// at once, the Settings app after the administrator's password in the system dialog
+    /// (the service asks, `server` [`crate::server`]; G1 15.12.2026: the main user switches
+    /// every administrator setting with his own password instead of a root console).
+    pub fn admin_reachable(&self, def: &SettingDef) -> bool {
+        self.passes_admin(def) || self.identity == SETTINGS_APP
+    }
+
+    /// Whether a change of `def` by this caller waits for an administrator's password: an
+    /// `AdminOnly` setting the Settings app asks for, unless its own service confirms it.
+    pub fn needs_confirmation(&self, def: &SettingDef) -> bool {
+        def.risk == crate::schema::Risk::AdminOnly
+            && !self.passes_admin(def)
+            && self.identity == SETTINGS_APP
     }
 
     /// Whether this caller may change the setting `def` at all, before the
@@ -167,6 +200,21 @@ call = ["settings.admin", "settings.set_displays"]
                 admin: false
             }
         );
+    }
+
+    #[test]
+    fn only_the_settings_app_passes_for_a_setting_its_service_confirms() {
+        use crate::schema::Risk;
+        let ssh = SettingDef::flag("sharing.ssh", Panel::Sharing, false).risk(Risk::AdminOnly);
+        let remote =
+            SettingDef::flag("sharing.remote_control", Panel::Sharing, false).risk(Risk::AdminOnly);
+        assert!(Caller::user(SETTINGS_APP).passes_admin(&ssh));
+        // another AdminOnly setting: still an administrator only
+        assert!(!Caller::user(SETTINGS_APP).passes_admin(&remote));
+        // never the helper, never another app
+        assert!(!Caller::user(HELPER).passes_admin(&ssh));
+        assert!(!Caller::user("app.terminal").passes_admin(&ssh));
+        assert!(Caller::admin("system.admin").passes_admin(&remote));
     }
 
     #[test]

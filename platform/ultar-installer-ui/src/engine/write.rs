@@ -203,6 +203,9 @@ fn write_parts(
             }
             (Fill::Copy(range), _) => {
                 copy(src, dst, t, range, &mut done, total, progress)?;
+                if t.name == ultar_slots::layout::EFI_PART {
+                    unpark_esp(dst, t.first * 512)?;
+                }
                 if t.name == ultar_slots::layout::DATA_PART {
                     super::grow::data(dst, t.first * 512, t.sectors * 512, None)?;
                 }
@@ -217,6 +220,17 @@ fn write_parts(
         }
     }
     Ok(master)
+}
+
+/// The medium's start partition is parked (`ultar_slots::park`, `tools/release/esp-park.py`): the
+/// copy on the target gets its FAT boot sector's first byte back, or the firmware would not start it.
+fn unpark_esp(dst: &mut dyn BlockDevice, at: u64) -> Result<(), EngineError> {
+    let mut first = [0u8; 1];
+    dst.read_at(at, &mut first)?;
+    match ultar_slots::park::unpark(first[0]) {
+        Some(b) => write_verified(dst, at, &[b], ultar_slots::layout::EFI_PART),
+        None => Ok(()),
+    }
 }
 
 /// VS-1: the enrolment record (PIN, data offset, master key) at `ENROL_OFFSET` of `ULTAR-BOOTCTL`,

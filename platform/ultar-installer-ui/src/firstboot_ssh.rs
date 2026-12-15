@@ -6,7 +6,8 @@
 //! then, SECURITY-AUDIT S-03), a key that is there already is not added twice, and a link at the
 //! directory's or the file's place is never followed.
 //!
-//! A key is not a switch: the access stays off. Only the server edition (answer `edition`
+//! A key is not a switch: the access stays off. Only the remote installation's spec with `ssh = on`
+//! (answer `ssh` `on`, the person asked for remote access in the spec itself) and the server edition (answer `edition`
 //! `server`, no settings app with the confirmed switch) is switched on (`<dir>/an`), and only when
 //! the person typed a valid key – the one deliberate act that asks for remote access. The kernel
 //! starts the access at the next start (it looks at the switch before the first start runs).
@@ -59,8 +60,8 @@ pub fn apply_ssh_key(a: &Answers, dir: &Path, owner: Option<u32>) -> SshKey {
 /// Switches the access on when the person asked for it (see the module): the server edition and a
 /// key that is now allowed. Whether `dir/an` was written.
 pub fn apply_switch(a: &Answers, key: SshKey, dir: &Path, owner: Option<u32>) -> bool {
-    let asked =
-        matches!(key, SshKey::Added | SshKey::Present) && a.get("edition") == Some("server");
+    let asked = matches!(key, SshKey::Added | SshKey::Present)
+        && (a.get("edition") == Some("server") || a.get("ssh") == Some("on"));
     asked && switch_on(dir, owner).is_ok()
 }
 
@@ -242,6 +243,28 @@ mod tests {
                 let mode = fs::metadata(d.join(ON)).unwrap().permissions().mode();
                 assert_eq!(mode & 0o777, 0o600);
             }
+            let _ = fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn the_remote_installation_switches_on_with_a_valid_key_only() {
+        for (key, ssh, on) in [
+            (Some(ED), Some("on"), true),
+            (Some(ED), Some("off"), false),
+            (Some(ED), None, false),
+            (None, Some("on"), false),
+            (Some("ssh-rsa AAAA x"), Some("on"), false),
+        ] {
+            let d = tmp("remote");
+            let mut a = answers(key);
+            a.set("edition", "desktop");
+            if let Some(v) = ssh {
+                a.set("ssh", v);
+            }
+            let k = apply_ssh_key(&a, &d, None);
+            assert_eq!(apply_switch(&a, k, &d, None), on, "{key:?} {ssh:?}");
+            assert_eq!(d.join(ON).exists(), on);
             let _ = fs::remove_dir_all(&d);
         }
     }

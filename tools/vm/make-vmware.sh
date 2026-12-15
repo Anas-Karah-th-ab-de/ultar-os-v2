@@ -26,6 +26,9 @@
 # boots it in QEMU with an empty NVMe disk until the installer reports its first step (screenshot). It also
 # writes the VMware machine out/vmware/UltarOS-v2-installer.zip (medium as SATA disk, empty NVMe target of
 # TARGET_GIB, default 32, sparse) to try the installation in VMware Workstation.
+# LABOR=1 (with INSTALLER_IMG=1): a laboratory installation medium for the owner's own test machines – laboratory
+# kernel and loader, kernel, RESCUE.EFI and system signed here with the open development key (as the private VMware
+# image), so it installs a system that starts without the release server; never published or passed on (HW-8 rule 6).
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
@@ -67,6 +70,7 @@ export EDITION=${EDITION:-desktop}
 case "$EDITION" in desktop | phone) ;; *) echo "MAKE-VMWARE: FEHLER (EDITION must be desktop or phone)"; exit 1 ;; esac
 NAME=UltarOS-v2
 [ "$EDITION" = phone ] && NAME=UltarOS-v2-phone
+[ "${LABOR:-0}" = 1 ] && NAME=$NAME-labor
 OUT=out/vmware
 VM=$OUT/$NAME
 W=$OUT/work
@@ -97,22 +101,22 @@ if [ -z "$TREE_ONLY" ]; then
   # verified start (OFFEN-PLAN 7.3a): the installation image and the update get the release kernel (a slot needs a
   # verity area signed on the release server); the private VMware image of step 3 is signed here with the open
   # development key and gets the laboratory kernel that trusts it (feature verity-labor, never published)
-  if [ -n "${INSTALLER_IMG:-}" ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
+  if [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then KERN_FEATURES=; else KERN_FEATURES=verity-labor; fi
   KERN_FEATURES=$KERN_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
   # start-image signature (P3.2/P3.5): the installation image gets the release loader (kernel and RESCUE.EFI are
   # signed on the release server, sign-verity.sh installer); the private image the laboratory loader, which trusts
   # the development key its kernel and RESCUE.EFI are signed with below
-  if [ -n "${INSTALLER_IMG:-}" ]; then LOADER_FEATURES=; else LOADER_FEATURES=labor; fi
+  if [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then LOADER_FEATURES=; else LOADER_FEATURES=labor; fi
   LOADER_FEATURES=$LOADER_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
-if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
 fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
-if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ]; then
+if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   LADER_LABOR=0 bash tools/release/check-loader.sh "$LOADER" || fail "loader built with labor"
 fi
 # the session: service manager, bus, log, settings, devices, seat, compositor, lock, dialogs, shell
@@ -150,6 +154,13 @@ PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
+# drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
+# (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
+# network (G1, 14.12.2026: no LAN address after installing an image built without them)
+SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
+# the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
+# without it the switch in Settings does nothing (G1 14.12.2026)
+SERVICES_UP="$SERVICES_UP sshd"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -441,6 +452,20 @@ mkext4() { # label source-dir image size
   MKE2FS_CONFIG=$W/mke2fs.conf mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" \
     -E "hash_seed=$(fixed_uuid "$1-hash"),no_copy_xattrs" -d "$2" "$3" "$4"
 }
+# every service of rootfs whose program is in the tree is in the tree too: a program without its service never runs
+# (14.12.2026 on G1: ultar-netztreiber without netztreiber-e610 – no LAN; ultar-sshd without sshd – the SSH switch in
+# Settings did nothing). Left out on purpose: netztreiber (virtio-net) and zufallsquelle (virtio-rng) only take a device
+# the owner's switch \ultar\treiberprozess hands over; heartbeat is a test service.
+for f in rootfs/etc/ultar/services/*.toml; do
+  n=$(basename "$f" .toml); e=$(sed -n 's/^exec = "\(.*\)"$/\1/p' "$f")
+  case " netztreiber zufallsquelle heartbeat " in *" $n "*) continue ;; esac
+  if [ -n "$e" ] && [ -e "$R$e" ] && [ ! -f "$R/etc/ultar/services/$n.toml" ]; then
+    fail "service missing in the image: $n ($e is there)"
+  fi
+done
+# name resolution for every program: /etc/resolv.conf is the network service's file (netd.toml; the kernel's own DHCP
+# writes the file itself when it drives the card). Missing until 14.12.2026: no name resolution outside netd on G1
+ln -sfn ../run/ultar/net/resolv.conf "$R/etc/resolv.conf"
 normalise_tree "$R"
 # the size from the content (files in 4 KiB blocks, 4 KiB for every other entry), not from `du`, which counts what
 # the build computer's file system allocates (another file system, or another fragmentation, gave another size)
@@ -452,7 +477,7 @@ root_owned "$W/system.ext4" "$R"
 # it. Release: unsigned here, signed on the release server (tools/release/vps/sign-verity.sh image); private image:
 # signed with the open development key for its laboratory kernel.
 bash tools/release/mkverity.sh "$W/system.ext4" "$ROLLBACK_INDEX" \
-  $([ -z "$INSTALLER_IMG" ] && echo --sign-lab) >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
+  $({ [ -z "$INSTALLER_IMG" ] || [ "${LABOR:-0}" = 1 ]; } && echo --sign-lab) >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
 mkdir -p "$W/data-root/ultar/auth"
 # the user's file areas (ultar-launcher areas.rs makes the rest; it sets group and mode at start) with a
 # first file in the home folder, so the Files app has something to list
@@ -498,7 +523,7 @@ mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 # (sign-verity.sh installer / kernel) – after Authenticode, which makes the image longer: ultar-kernel keeps 64 KiB
 # more room for the certificate table
 cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
-if [ -z "$INSTALLER_IMG" ]; then
+if [ -z "$INSTALLER_IMG" ] || [ "${LABOR:-0}" = 1 ]; then
   VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
   "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature (laboratory)"
   "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature (laboratory)"
@@ -510,8 +535,12 @@ mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.f
 mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 printf '%s\n' "$LANG_CODE" >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
-python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
+python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:linux:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+# the payload start partition parked and typed as data, not as EFI system partition: the firmware boot menu offers only
+# the installer (tools/release/esp-park.py; the Beelink's AMI firmware listed "Partition 2" by its type even when its
+# FAT was parked, G1 14.12.2026); the installer writes the copy on the target with the EFI system type
+python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # UPDATE_OUT=<dir>: the payloads of a system update with exactly this image's kernel and system tree
 # (tools/release/build-release.sh makes the update manifest from them)
 if [ -n "${UPDATE_OUT:-}" ]; then

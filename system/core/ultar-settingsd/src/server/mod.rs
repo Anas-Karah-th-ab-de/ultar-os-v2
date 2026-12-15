@@ -25,6 +25,7 @@ use ultar_bus::messages::settings_history::{History as HistoryCall, HistoryReply
 use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
 mod accessibility;
+mod confirm;
 mod convert;
 mod history;
 mod stats;
@@ -47,6 +48,8 @@ enum Input {
     Record(Box<IncomingRequest>),
     Capabilities(devices::Capabilities),
     Tick(SyncSender<()>),
+    /// A request that waited for an administrator's password (`confirm.rs`).
+    Confirmed(Box<confirm::Answer>),
     Stop,
 }
 
@@ -126,6 +129,12 @@ struct Worker {
     clock: Arc<dyn Clock>,
     on_error: ErrorSink,
     stats: Arc<ServerStats>,
+    /// The service thread's own queue (answers of the system dialog come back here).
+    inputs: SyncSender<Input>,
+    /// Grants of the system dialog already used.
+    ledger: ultar_bus::messages::sysdialog::grant::Ledger,
+    /// The request being served was confirmed by an administrator's password.
+    confirmed: bool,
 }
 
 impl Worker {
@@ -171,7 +180,9 @@ impl Worker {
         request: IncomingRequest,
         run: impl FnOnce(&mut Core, &Caller, C) -> Result<C::Reply, SettingsError>,
     ) {
-        let caller = Caller::new(request.caller(), self.access.as_ref());
+        let mut caller = Caller::new(request.caller(), self.access.as_ref());
+        // confirmed in the system dialog for exactly this change (confirm.rs)
+        caller.admin |= self.confirmed;
         let outcome = decode::<C>(&request)
             .and_then(|call| run(&mut self.core, &caller, call).map_err(|error| error.code()));
         self.publish_events();
@@ -183,6 +194,13 @@ impl Worker {
 
     /// `set`, `reset`, `undo` (each kept in the history) and `history`.
     fn change(&mut self, request: IncomingRequest) {
+        if !self.confirmed {
+            if let Some(subject) = confirm::subject_for(&self.core, self.access.as_ref(), &request)
+            {
+                confirm::ask(&self.bus, &self.inputs, request, subject);
+                return;
+            }
+        }
         let mut history = std::mem::take(&mut self.history);
         match request.method() {
             "set" => self.serve::<Set>(request, |core, caller, call| {
@@ -324,6 +342,26 @@ impl Worker {
                     let _ = done.send(());
                     continue;
                 }
+                Input::Confirmed(answer) => {
+                    let confirm::Answer {
+                        request,
+                        subject,
+                        grant,
+                        asked_ms,
+                    } = *answer;
+                    let now = ultar_bus::messages::sysdialog::grant::now_ms();
+                    if self
+                        .ledger
+                        .spend(grant.as_ref(), &subject, asked_ms, now)
+                        .is_ok()
+                    {
+                        self.confirmed = true;
+                        self.change(*request);
+                        self.confirmed = false;
+                    } else {
+                        let _ = request.fail(SettingsError::NotPermitted.code());
+                    }
+                }
                 Input::Stop => break,
             }
             self.tick();
@@ -423,6 +461,9 @@ impl Server {
             clock,
             on_error,
             stats: Arc::clone(&stats),
+            inputs: input.clone(),
+            ledger: ultar_bus::messages::sysdialog::grant::Ledger::new(),
+            confirmed: false,
         };
         let thread = spawn("settingsd", move || worker.run(&inputs))?;
         Ok(Server {

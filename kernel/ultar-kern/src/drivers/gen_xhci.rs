@@ -327,6 +327,67 @@ impl Hc {
         Some(len - (e.status & 0xff_ffff) as usize)
     }
 
+    /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
+    /// one for the TRB where the device stopped (and the end event after it, if the controller sends one).
+    /// With `transfer` the first event of the endpoint counts: a late event of an earlier transfer then
+    /// answered the next one, every later transfer of the endpoint was one event behind, and a failed or
+    /// timed-out transfer left the endpoint halted – every further read waited its full timeout (Beelink
+    /// G1, USB stick: the installer's session needed minutes per step). A failure now resets the endpoint
+    /// (stop, reset, dequeue behind the abandoned TRBs) so the next transfer starts clean.
+    fn transfer_msc(&mut self, slot: u32, dci: u32, buf: u64, len: usize, ms: u64) -> Option<usize> {
+        let ring = self.ring(slot, dci)?;
+        let mut off = 0usize;
+        // (address, offset, length) of every TRB of this transfer
+        let mut trbs: Vec<(u64, usize, usize)> = Vec::new();
+        loop {
+            let a = buf + off as u64;
+            let n = (4096 - (a & 0xfff) as usize).min(len - off);
+            let end = off + n >= len;
+            let at = ring.push(a, n as u32, (TRB_NORMAL << 10) | if end { (1 << 5) | (1 << 2) } else { (1 << 4) | (1 << 2) });
+            trbs.push((at, off, n));
+            off += n;
+            if end {
+                break;
+            }
+        }
+        let last = trbs.last().map(|t| t.0).unwrap_or(0);
+        w32(self.db + slot as u64 * 4, dci);
+        let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci && trbs.iter().any(|t| t.0 == e.param);
+        let Some(e) = self.wait_for(ours, ms) else {
+            self.recover(slot, dci);
+            return None;
+        };
+        if !matches!(e.code(), 1 | 13) {
+            self.recover(slot, dci);
+            return None;
+        }
+        let rest = (e.status & 0xff_ffff) as usize;
+        let Some(&(_, at, n)) = trbs.iter().find(|t| t.0 == e.param) else { return None };
+        if e.param != last {
+            // short packet in the middle: the controller may still report the end of the TD
+            let _ = self.wait_for(|x| x.typ() == EV_TRANSFER && x.slot() == slot && x.ep() == dci && x.param == last, 20);
+        }
+        Some(at + n.saturating_sub(rest))
+    }
+
+    /// An endpoint after a failed or abandoned transfer: Stop Endpoint (15), Reset Endpoint (14, for a
+    /// halted one), then Set TR Dequeue Pointer (16) to the ring's next free TRB, so TRBs the device never
+    /// finished are skipped; and the device's own halt cleared (CLEAR_FEATURE ENDPOINT_HALT).
+    fn recover(&mut self, slot: u32, dci: u32) {
+        let _ = self.command(0, (15 << 10) | (dci << 16) | (slot << 24));
+        let _ = self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
+        let Some(r) = self.ring(slot, dci) else { return };
+        let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
+        let _ = self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
+        // drop late events of the abandoned transfer
+        self.pump();
+        self.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
+        if dci > 1 {
+            let addr = (dci / 2) as u16 | if dci % 2 == 1 { 0x80 } else { 0 };
+            let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
+        }
+    }
+
     fn kbd_report(&mut self, k: usize, code: u32) {
         let (slot, dci, buf) = (self.kbds[k].slot, self.kbds[k].dci, self.kbds[k].buf);
         if matches!(code, 1 | 13) {
@@ -730,7 +791,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             let (din, dout) = ((ina as u32 & 0xf) * 2 + 1, (outa as u32 & 0xf) * 2);
             config_ep(hc, slot, inp, out, speed, &[(din, 6, inmp as u32, 0), (dout, 2, outmp as u32, 0)])?;
             let _ = d.config;
-            let disk = UsbDisk::new(hc, slot, din, dout)?;
+            let disk = UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
             what = format!("Datenträger {} {} MB ({what})", disk.name, disk.sectors * disk.bsize as u64 >> 20);
             BLOCK.lock().push(Box::new(disk));
         }
@@ -813,7 +874,30 @@ fn config_ep_x(
 
 // ------------------------------------------------------------------ USB-Massenspeicher
 
+/// Mass storage figures since the last line (commands, bytes, milliseconds, slowest command, failures):
+/// a line every 10 s while the disk is used, so a slow stick shows where its time goes.
+static MSC: Mutex<(u64, u64, u64, u64, u64, u64)> = Mutex::new((0, 0, 0, 0, 0, 0));
+
+fn msc_stat(len: usize, ms: u64, failed: bool) {
+    let mut m = MSC.lock();
+    m.0 += 1;
+    m.1 += len as u64;
+    m.2 += ms;
+    m.3 = m.3.max(ms);
+    m.4 += failed as u64;
+    let now = crate::arch::uptime_ms();
+    if m.5 == 0 {
+        m.5 = now;
+    }
+    if now - m.5 >= 10_000 {
+        crate::kprintln!("[usb-disk] in {} ms: {} commands, {} KiB, {} ms in them, slowest {} ms, {} failed", now - m.5, m.0, m.1 >> 10, m.2, m.3, m.4);
+        *m = (0, 0, 0, 0, 0, now);
+    }
+}
+
 struct UsbDisk {
+    /// Interface number of the mass storage interface (Bulk-Only Mass Storage Reset goes to it)
+    iface: u16,
     name: String,
     hc: usize,
     slot: u32,
@@ -823,16 +907,25 @@ struct UsbDisk {
     bsize: usize,
     buf: u64,
     tag: u32,
+    /// Read cache of whole 32-KiB windows (at most [`FENSTER_ZAHL`], most recent last). Without it the
+    /// file systems read a stick in 4-KiB pieces, one SCSI command (~3.6 ms on G1) each: ~0.5 MB/s,
+    /// the installer session from the stick took minutes to start (G1, 14.12.2026).
+    fenster: Vec<(u64, Vec<u8>)>,
 }
 
+/// Sectors of one read-ahead window (32 KiB, one Bulk-Only data phase as before).
+const FENSTER: u64 = 64;
+/// Windows kept (2 MiB).
+const FENSTER_ZAHL: usize = 64;
+
 impl UsbDisk {
-    fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32) -> core::result::Result<UsbDisk, String> {
+    fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
-        let mut d = UsbDisk { name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1 };
+        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new() };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
-            if d.scsi(hc, &[0u8; 6], 0, false).is_ok() {
+            if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
                 break;
             }
             crate::arch::sleep_us(100_000);
@@ -852,8 +945,28 @@ impl UsbDisk {
         Ok(d)
     }
 
-    /// SCSI-Befehl über Bulk-Only: CBW → Daten (im Puffer) → CSW
+    /// SCSI-Befehl über Bulk-Only, with the reset recovery of the Bulk-Only spec (5.3.4) and up to three
+    /// attempts: a failed phase leaves the device waiting for a CBW it will never get, so it is reset
+    /// (Bulk-Only Mass Storage Reset, both endpoints cleared) before the next try.
     fn scsi(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
+        let mut last = String::new();
+        for _ in 0..3 {
+            let t0 = crate::arch::uptime_ms();
+            let r = self.scsi_once(hc, cb, len, input);
+            msc_stat(len, crate::arch::uptime_ms() - t0, r.is_err());
+            match r {
+                Ok(n) => return Ok(n),
+                Err(e) => last = e,
+            }
+            let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
+            hc.recover(self.slot, self.din);
+            hc.recover(self.slot, self.dout);
+        }
+        Err(last)
+    }
+
+    /// One SCSI command: CBW → Daten (im Puffer) → CSW
+    fn scsi_once(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let cbw = self.buf + 64 * 1024;
         // SAFETY: the CBW lies in page 17 of the disk's own DMA buffer (64 KiB + 64 < 68 KiB).
         unsafe { core::ptr::write_bytes(cbw as *mut u8, 0, 64) };
@@ -867,13 +980,13 @@ impl UsbDisk {
             *((cbw + 14) as *mut u8) = cb.len() as u8;
             core::ptr::copy_nonoverlapping(cb.as_ptr(), (cbw + 15) as *mut u8, cb.len());
         }
-        hc.transfer(self.slot, self.dout, cbw, 31, 2000).ok_or("CBW")?;
+        hc.transfer_msc(self.slot, self.dout, cbw, 31, 2000).ok_or("CBW")?;
         let mut got = 0;
         if len > 0 {
-            got = hc.transfer(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000).ok_or("Daten")?;
+            got = hc.transfer_msc(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000).ok_or("Daten")?;
         }
         let csw = cbw + 512;
-        hc.transfer(self.slot, self.din, csw, 13, 2000).ok_or("CSW")?;
+        hc.transfer_msc(self.slot, self.din, csw, 13, 2000).ok_or("CSW")?;
         if r32(csw) != 0x5342_5355 {
             return Err("CSW ungültig".into());
         }
@@ -896,6 +1009,50 @@ impl UsbDisk {
     }
 }
 
+impl UsbDisk {
+    /// Reads through the window cache (512-byte sectors): every window is one 32-KiB READ(10), the
+    /// last window of the device is shorter.
+    fn read_fenster(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        let mut done = 0usize;
+        while done < buf.len() {
+            let s = lba + (done / 512) as u64;
+            let base = s - s % FENSTER;
+            let at = match self.fenster.iter().position(|(b, _)| *b == base) {
+                Some(i) => {
+                    let w = self.fenster.remove(i);
+                    self.fenster.push(w);
+                    self.fenster.len() - 1
+                }
+                None => {
+                    let n = FENSTER.min(self.sectors.saturating_sub(base)) as usize;
+                    if n == 0 {
+                        return Err("Lesen hinter dem Ende".into());
+                    }
+                    self.rw(false, base, n)?;
+                    let mut w = alloc::vec![0u8; n * 512];
+                    // SAFETY: READ(10) of `n <= 64` sectors put `n * 512 <= 32 KiB` bytes into the
+                    // 64-KiB data part of the disk's own DMA buffer.
+                    unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, w.as_mut_ptr(), w.len()) };
+                    if self.fenster.len() >= FENSTER_ZAHL {
+                        self.fenster.remove(0);
+                    }
+                    self.fenster.push((base, w));
+                    self.fenster.len() - 1
+                }
+            };
+            let w = &self.fenster[at].1;
+            let off = ((s - base) * 512) as usize;
+            if off >= w.len() {
+                return Err("Lesen hinter dem Ende".into());
+            }
+            let n = (w.len() - off).min(buf.len() - done);
+            buf[done..done + n].copy_from_slice(&w[off..off + n]);
+            done += n;
+        }
+        Ok(())
+    }
+}
+
 impl BlockDev for UsbDisk {
     fn name(&self) -> String {
         self.name.clone()
@@ -907,22 +1064,19 @@ impl BlockDev for UsbDisk {
         512
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        if self.bsize == 512 {
+            return self.read_fenster(lba, buf);
+        }
         // Kern rechnet in 512-Byte-Sektoren; Gerät evtl. größer
         let per = self.bsize / 512;
         for (i, chunk) in buf.chunks_mut(32 * 1024).enumerate() {
             let s = lba + (i * 64) as u64;
-            if per <= 1 {
-                self.rw(false, s, chunk.len() / 512)?;
-                // SAFETY: a chunk is at most 32 KiB, inside the 64-KiB data part of the DMA buffer.
-                unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, chunk.as_mut_ptr(), chunk.len()) };
-            } else {
-                let first = s / per as u64;
-                let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
-                self.rw(false, first, (last - first) as usize)?;
-                let off = ((s % per as u64) * 512) as usize;
-                // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
-                unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
-            }
+            let first = s / per as u64;
+            let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
+            self.rw(false, first, (last - first) as usize)?;
+            let off = ((s % per as u64) * 512) as usize;
+            // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
+            unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
     }
@@ -935,6 +1089,9 @@ impl BlockDev for UsbDisk {
             unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.buf as *mut u8, chunk.len()) };
             self.rw(true, lba + (i * 64) as u64, chunk.len() / 512)?;
         }
+        // written windows are read again from the device
+        let end = lba + (buf.len() / 512) as u64;
+        self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
         Ok(())
     }
 }

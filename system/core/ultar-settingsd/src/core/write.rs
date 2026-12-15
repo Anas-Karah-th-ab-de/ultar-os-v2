@@ -46,7 +46,7 @@ impl Core {
         if !caller.may_write(found.def) {
             return Err(SettingsError::NotPermitted);
         }
-        if found.def.risk == Risk::AdminOnly && !caller.admin {
+        if found.def.risk == Risk::AdminOnly && !caller.passes_admin(found.def) {
             return Err(SettingsError::NotPermitted);
         }
         let Some(value) = value else {

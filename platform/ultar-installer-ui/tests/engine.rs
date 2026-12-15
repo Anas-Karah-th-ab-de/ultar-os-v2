@@ -71,6 +71,41 @@ fn installs_onto_an_image_file() {
 }
 
 #[test]
+fn the_parked_start_partition_of_the_medium_is_opened_on_the_target() {
+    // tools/release/esp-park.py hides ULTAR-EFI on the medium from the boot menu (first byte 0xEB
+    // inverted); the target must get the open FAT back, every other byte as on the medium
+    let dir = scratch("parked");
+    let src = medium(&dir);
+    {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut f = std::fs::OpenOptions::new().write(true).open(&src).unwrap();
+        f.seek(SeekFrom::Start(2048 * 512)).unwrap();
+        f.write_all(&[0x14]).unwrap();
+    }
+    let tgt = target(&dir, 300 * MIB);
+    let (confirm, plan) = confirmed(&src, &tgt);
+    write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
+    let esp = plan.layout[0];
+    assert_eq!(esp.name, "ULTAR-EFI");
+    let Fill::Copy((f, l)) = esp.fill else {
+        panic!("ULTAR-EFI is copied")
+    };
+    let n = ((l - f + 1) * 512) as usize;
+    let (mut a, mut b) = (vec![0u8; n], vec![0u8; n]);
+    FileDevice::open_read(&src)
+        .unwrap()
+        .read_at(f * 512, &mut a)
+        .unwrap();
+    FileDevice::open_read(&tgt)
+        .unwrap()
+        .read_at(esp.first * 512, &mut b)
+        .unwrap();
+    assert_eq!((a[0], b[0]), (0x14, 0xEB));
+    assert!(a[1..] == b[1..], "rest of ULTAR-EFI copied");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn installs_encrypted_data_as_luks2() {
     use ultar_installer_ui::secret::Secret;
     use ultar_installer_ui::wizard::Encryption;

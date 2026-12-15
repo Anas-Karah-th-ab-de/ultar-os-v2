@@ -55,8 +55,9 @@ cp "$KERN" "$T/kernel-slot.efi"; head -c $((256 + 65536)) /dev/zero >>"$T/kernel
 truncate -s 64M "$T/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$T/esp.fat" >/dev/null
 mmd -i "$T/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR; mcopy -i "$T/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$T/esp.fat" "$T/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
-python3 tools/kern-test/gptimg.py "$O/medium-unsigned.img" "ULTAR-INSTALL:esp:$T/install.fat" "ULTAR-EFI:esp:$T/esp.fat" \
+python3 tools/kern-test/gptimg.py "$O/medium-unsigned.img" "ULTAR-INSTALL:esp:$T/install.fat" "ULTAR-EFI:linux:$T/esp.fat" \
   "ultar-kernel:raw:$T/kernel-slot.efi" >/dev/null
+python3 tools/release/esp-park.py "$O/medium-unsigned.img" hide >/dev/null
 M=$O/medium-signed.img; cp "$O/medium-unsigned.img" "$M"
 export SB_DB_KEY=$O/keys/db.key SB_DB_CERT=$O/keys/db.crt SB_PASS_FILE=$T/pass
 
@@ -67,9 +68,11 @@ release_medium() (
   sb_medium "$MK" "$1"
   "$MK" kern-sign --image "$1" --part ultar-kernel --role kernel --version 7 --key "$DEV"
   off=$("$MK" part --image "$1" --part ULTAR-EFI | cut -d' ' -f1)
+  park=$(sb_esp_open "$1" "$off")
   mcopy -n -i "$1@@$off" ::/EFI/ULTAR/RESCUE.EFI "$T/r.efi"
   "$MK" kern-sign --image "$T/r.efi" --role rescue --version 7 --key "$DEV"
   mcopy -o -i "$1@@$off" "$T/r.efi" ::/EFI/ULTAR/RESCUE.EFI
+  sb_esp_close "$1" "$off" "$park"
   "$MK" kern-check --image "$1" --part ultar-kernel --role kernel --lab
   "$MK" kern-check --image "$T/r.efi" --role rescue --lab
   sb_medium_check "$MK" "$1"
@@ -80,6 +83,8 @@ expect 0 "medium: Authenticode on 4 start images, then the trailers; both signat
   || { bad "... counts"; cat "$T/out"; }
 grep -q 'ultar-kernel: image [0-9]* bytes, after=data' "$T/out" && ok "... ultar-kernel: Authenticode image, trailer behind it" \
   || bad "... ultar-kernel state"
+python3 tools/release/esp-park.py "$M" state | grep -q parked && ok "... ULTAR-EFI stays parked after signing (one boot entry)" \
+  || bad "... ULTAR-EFI not parked after signing"
 expect 0 "release loader on the medium: Authenticode of the test db" bash -c ". '$LIB'; sb_open; sb_fat_check '$MK' '$M' ULTAR-EFI /EFI/BOOT/BOOTX64.EFI; sb_close"
 expect 1 "... and not of a foreign db" env SB_DB_CERT="$T/foreign/db.crt" SB_DB_KEY="$T/foreign/db.key" \
   bash -c ". '$LIB'; sb_open; sb_fat_check '$MK' '$M' ULTAR-EFI /EFI/BOOT/BOOTX64.EFI"

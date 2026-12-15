@@ -19,6 +19,15 @@ pub static DRV: Drv = Drv;
 
 const QN: u16 = 64;
 
+/// Large reads go out as up to [`SLOTS`] commands at once (the drive works on them together; one
+/// command after the other read 256 MB/s on the Beelink, a language model of 36 GB took 139 s;
+/// 8 at once 80 s, 32 at once 78 s – the rest is no longer the drive). 8 keeps the buffer at 1 MiB.
+const SLOTS: usize = 8;
+/// Pages of the PRP lists of all slots (256 bytes per slot).
+const PRP_PAGES: usize = (SLOTS * 256).div_ceil(4096);
+/// Pages of one slot of the read buffer (128 KiB; smaller when the drive allows less per command).
+const SLOT_PAGES: usize = 32;
+
 /// BAR0 of every controller in use (0 = free), for the shutdown notification at power-off and restart.
 static IN_USE: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
@@ -69,6 +78,12 @@ struct Nvme {
     sectors: u64,
     data: u64,
     prp: u64,
+    /// Read buffer for [`SLOTS`] commands at once (`SLOTS * SLOT_PAGES` pages) and their PRP lists
+    /// ([`PRP_PAGES`], 256 bytes per slot); 0: not there, reads use `data` one command at a time.
+    big: u64,
+    big_prp: u64,
+    /// Bytes per command in `big` (at most `SLOT_PAGES` pages, and no more than the drive's MDTS).
+    slot_bytes: usize,
     cid: u16,
     /// Seriennummer aus Identify Controller (Bytes 4–23)
     serial: String,
@@ -153,6 +168,65 @@ impl Q {
             qid,
         })
     }
+    /// Puts command `cmd` into the submission queue without ringing the doorbell.
+    fn put(&mut self, cmd: &[u32; 16]) {
+        let e = self.sq + self.sq_tail as u64 * 64;
+        for (i, v) in cmd.iter().enumerate() {
+            w32(e + i as u64 * 4, *v);
+        }
+        self.sq_tail = (self.sq_tail + 1) % QN;
+    }
+
+    /// Rings the doorbell for the commands put so far and waits for the completions of the `n`
+    /// commands with ids `first, first + 1, …` (wrapping), in any order. A completion of an earlier
+    /// command whose wait ran out is passed over as in [`Q::run`].
+    fn run_many(&mut self, first: u16, n: u16) -> Result<()> {
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        w32(self.sq_db, self.sq_tail as u32);
+        let end = crate::arch::uptime_ms() + 3000;
+        let (mut left, mut failed) = (n, None);
+        for _ in 0..2 * QN {
+            if left == 0 {
+                break;
+            }
+            let c = self.cq + self.cq_head as u64 * 16;
+            let (phase, irq) = (self.phase, self.irq);
+            let there = || (rd::<u16>(c + 14) & 1 == 1) == phase;
+            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
+            if !done {
+                break;
+            }
+            let dw3 = r32(c + 12);
+            // one of ours: ask for exactly its id (only the queue checks can refuse it); else for an id
+            // it does not carry, so that it counts as earlier
+            let id = dw3 as u16;
+            let want = if id.wrapping_sub(first) < n { id } else { id.wrapping_add(1) };
+            let entry = einordnen(r32(c), r32(c + 8), dw3, want, self.qid, QN);
+            self.cq_head = (self.cq_head + 1) % QN;
+            if self.cq_head == 0 {
+                self.phase = !self.phase;
+            }
+            w32(self.cq_db, self.cq_head as u32);
+            match entry {
+                Eintrag::Meiner(a) => {
+                    left -= 1;
+                    if a.status != 0 {
+                        failed = Some(a.status);
+                    }
+                }
+                Eintrag::Veraltet => {
+                    STALE.fetch_add(1, Ordering::Relaxed);
+                }
+                Eintrag::Falsch => return Err("NVMe: impossible completion (faulty device)".into()),
+            }
+        }
+        match (left, failed) {
+            (0, None) => Ok(()),
+            (0, Some(st)) => Err(format!("NVMe-Fehler {st:#x}")),
+            _ => Err("NVMe: no answer in time".into()),
+        }
+    }
+
     /// Befehl (16 Doppelwörter) einstellen und auf die Erledigung warten. Liefert (Status, DW0).
     fn run(&mut self, cmd: &[u32; 16]) -> Result<u32> {
         let e = self.sq + self.sq_tail as u64 * 64;
@@ -245,6 +319,11 @@ impl Driver for Drv {
         // completed (`run` waited), bytes 4..24 (SN) and 24..64 (MN) lie inside it.
         let (serial_raw, model_raw) = unsafe { (core::slice::from_raw_parts((ident + 4) as *const u8, 20), core::slice::from_raw_parts((ident + 24) as *const u8, 40)) };
         let model = alloc::string::ToString::to_string(String::from_utf8_lossy(model_raw).trim());
+        // MDTS (byte 77): most a command may move, in units of the smallest page (CAP.MPSMIN); 0 = no limit
+        let mdts = rd::<u8>(ident + 77) as u32;
+        let min_page = 4096usize << ((cap >> 48) & 0xf);
+        let max_bytes = if mdts == 0 || mdts > 20 { usize::MAX } else { min_page << mdts };
+        let slot_bytes = (SLOT_PAGES * 4096).min(max_bytes);
         let serial = alloc::string::ToString::to_string(String::from_utf8_lossy(serial_raw).trim());
         // Namensraum 1 (CNS 0): Größe und Blockgröße
         c = [0u32; 16];
@@ -285,13 +364,18 @@ impl Driver for Drv {
         c[11] = (1 << 16) | 1; // gehört zu CQ 1, zusammenhängend
         admin.run(&c)?;
         let prp = dma_alloc(dma, 1).ok_or("kein Speicher")?;
+        // without it every read is one command after the other (works, only slower)
+        let (big, big_prp) = match (slot_bytes >= 8192).then(|| (dma_alloc(dma, SLOTS * SLOT_PAGES), dma_alloc(dma, PRP_PAGES))) {
+            Some((Some(b), Some(l))) => (b, l),
+            _ => (0, 0),
+        };
         if let Some(slot) = IN_USE.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
             slot.store(bar, Ordering::Relaxed);
         }
         let mut bl = BLOCK.lock();
         let name = format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count());
         crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));
-        bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, cid: 10, serial }));
+        bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, big, big_prp, slot_bytes, cid: 10, serial }));
         Ok(())
     }
 }
@@ -310,6 +394,9 @@ impl BlockDev for Nvme {
         self.lba_size
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        if self.big != 0 && buf.len() > 64 * 1024 {
+            return self.read_many(lba, buf);
+        }
         let per = 64 * 1024 / self.lba_size;
         for (i, chunk) in buf.chunks_mut(64 * 1024).enumerate() {
             self.rw(0x02, lba + (i * per) as u64, chunk.len())?;
@@ -340,6 +427,63 @@ impl BlockDev for Nvme {
 }
 
 impl Nvme {
+    /// Reads `buf` from `lba` on with up to [`SLOTS`] commands at a time (each `slot_bytes`, its own
+    /// part of `big` and its own PRP list), then copies each part out.
+    fn read_many(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
+        let sb = self.slot_bytes;
+        let per = (sb / self.lba_size) as u64;
+        let mut at = lba;
+        for batch in buf.chunks_mut(SLOTS * sb) {
+            let first = self.cid.wrapping_add(1);
+            let parts = batch.len().div_ceil(sb);
+            for k in 0..parts {
+                let len = sb.min(batch.len() - k * sb);
+                let data = self.big + (k * SLOT_PAGES * 4096) as u64;
+                let list = self.big_prp + k as u64 * 256;
+                self.cid = self.cid.wrapping_add(1);
+                let c = self.command(0x02, at + k as u64 * per, len, data, list);
+                self.io.put(&c);
+            }
+            self.io.run_many(first, parts as u16)?;
+            for (k, part) in batch.chunks_mut(sb).enumerate() {
+                let data = self.big + (k * SLOT_PAGES * 4096) as u64;
+                // SAFETY: slot `k` of the DMA buffer `big` (`SLOT_PAGES` pages, `part.len()` <= `sb`
+                // <= that); its read completed (`run_many` waited for all).
+                unsafe { core::ptr::copy_nonoverlapping(data as *const u8, part.as_mut_ptr(), part.len()) };
+            }
+            at += parts as u64 * per;
+        }
+        Ok(())
+    }
+
+    /// Command `op` (0x02 read, 0x01 write) of `len` bytes at `start` with the data at `data`;
+    /// pages after the second are named in the PRP list at `list`.
+    fn command(&self, op: u32, start: u64, len: usize, data: u64, list: u64) -> [u32; 16] {
+        let blocks = len.div_ceil(self.lba_size);
+        let pages = len.div_ceil(4096);
+        let mut c = [0u32; 16];
+        c[0] = op | ((self.cid as u32) << 16);
+        c[1] = self.nsid;
+        c[6] = data as u32;
+        c[7] = (data >> 32) as u32;
+        let prp2 = match pages {
+            0 | 1 => 0,
+            2 => data + 4096,
+            _ => {
+                for p in 1..pages {
+                    w64(list + (p as u64 - 1) * 8, data + p as u64 * 4096);
+                }
+                list
+            }
+        };
+        c[8] = prp2 as u32;
+        c[9] = (prp2 >> 32) as u32;
+        c[10] = start as u32;
+        c[11] = (start >> 32) as u32;
+        c[12] = (blocks - 1) as u32;
+        c
+    }
+
     /// Lese-/Schreibbefehl (0x02/0x01) über den DMA-Puffer
     fn rw(&mut self, op: u32, start: u64, len: usize) -> Result<()> {
         let blocks = len.div_ceil(self.lba_size);

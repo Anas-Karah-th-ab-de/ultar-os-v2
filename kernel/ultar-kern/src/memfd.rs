@@ -48,6 +48,19 @@ fn flush_page(p: u64) {
     }
 }
 
+/// Zeroes the run at `base` (`bytes`, a multiple of 8) with stores that go around the CPU's caches
+/// (`movnti`, a line still in a cache is written back and dropped first): what a write-combining user
+/// or a non-coherent GPU reads is the zero, as after zeroing and flushing every line ([`flush_page`]),
+/// at a fraction of the cost (a model of 36 GB in GPU buffers is 560 million flushed lines).
+fn zero_uncached(base: u64, bytes: u64) {
+    for at in (base..base + bytes).step_by(8) {
+        // SAFETY: `at` lies in the run just taken from the allocator (identity-mapped, 8-aligned).
+        unsafe { core::arch::x86_64::_mm_stream_si64(at as *mut i64, 0) };
+    }
+    // SAFETY: orders the streaming stores before the pages are handed out.
+    unsafe { core::arch::x86_64::_mm_sfence() };
+}
+
 /// Pages of a contiguous run of a GPU buffer (2 MiB).
 const RUN_PAGES: usize = 512;
 
@@ -213,10 +226,11 @@ impl MemObj {
         }
         let Ok(base) = crate::mem::alloc_run(RUN_PAGES as u64, crate::heap::context(), true) else { return false };
         let bytes = RUN_PAGES as u64 * 4096;
-        // SAFETY: the run was just taken from the allocator and is identity-mapped in the kernel.
-        unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes as usize) };
         if self.write_combining {
-            (base..base + bytes).step_by(4096).for_each(flush_page);
+            zero_uncached(base, bytes);
+        } else {
+            // SAFETY: the run was just taken from the allocator and is identity-mapped in the kernel.
+            unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes as usize) };
         }
         for (k, slot) in pages[i..i + RUN_PAGES].iter_mut().enumerate() {
             *slot = base + k as u64 * 4096;
