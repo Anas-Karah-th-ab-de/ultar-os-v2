@@ -161,7 +161,7 @@ else
   if grep -q "^STARTBILD: ALLES OK" "$SBLOG"; then
     echo "ok    $(grep '^STARTBILD:' "$SBLOG") $(grep -o 'StartImage incl.*' "$SBLOG" || true)"
   else
-    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20; tail -15 "$SBLOG"; gate_failed
+    echo "FAIL  STARTBILD"; grep -E "^(FAIL|STARTBILD)" "$SBLOG" | tail -20 || true; tail -15 "$SBLOG"; gate_failed
   fi
 fi
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader
