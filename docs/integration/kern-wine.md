@@ -50,10 +50,14 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 
 ### Finding what a program misses
 
-* `spur fehler <word>` in the kernel shell logs the failing calls (not `ENOENT`, `EAGAIN`, `EINTR`, nor mmap's
-  `EEXIST` probes) of processes whose name holds the word or ends in `.exe`, at most 4000 lines
+* `spur fehler <word>` in the kernel shell logs the failing calls (not `ENOENT`, `EAGAIN`, `EINTR`, nor the
+  expected ones by the thousand: mmap's `EEXIST` probes, `readlink`'s `EINVAL`, `ioctl`'s `ENOTTY`, the xattr
+  calls' `EOPNOTSUPP`) of processes whose name holds the word or ends in `.exe`, at most 4000 lines
   (`[spur-fehler pid name] nr(args) = errno path`); `spur aus` ends it. Unknown calls are logged once each
-  (`[syscall] noch nicht umgesetzt: N`).
+  (`[syscall] noch nicht umgesetzt: N`). While it runs, core 0 writes every 10 s `[spur-mmap]` (mmap's
+  `EEXIST` answers so far and the last address asked – a program searching for a gap) and one
+  `[spur-zustand pid name]` line per traced thread: state (what it waits for), thread group, the code selector,
+  instruction pointer and `rax` of its last saved frame, the command line (`wine C:\windows\…\x.exe`).
 * `tools/kern-test/foreign-e2e.sh` takes `FOREIGN_PRE="spur fehler wine"` (a shell command before foreigntest).
 
 ### 32-bit Windows programs (WoW64): stage 1 built (branch `offen/3.16-wow64`, 2026-12-15)
@@ -83,6 +87,12 @@ Check: `winetest` (in `wine-kern.sh`) runs 32-bit code in a child: `int 0x80` en
 reads its TLS through `%fs`, `ud2` in 32-bit code gives a signal with cs `0x23` and `rt_sigreturn` goes back into
 it, 200 million `%fs` reads while a thread on the same core loads null `%ds/%es`. Linux 6.18 (reference):
 all 13 checks ok.
+
+Address search (2026-12-15): `MAP_FIXED_NOREPLACE` into the kernel's range above 4 GiB answers `ENOMEM` (as Linux
+beyond the end of the address space), below 4 GiB still `EEXIST`. Wine steps through a gap 64 KiB at a time while
+it gets `EEXIST` and gives the gap up on any other error (`try_map_free_area`); a 64-bit image with base
+0x140000000 that does not fit there made it search from 4 GiB upwards – through the identity map up to 16 TiB,
+hundreds of millions of steps (`services.exe` hung in `wineboot`, also with Wine's 32-bit part removed).
 
 Still open: room below 4 GiB. The kernel maps physical memory 1:1 at its physical addresses, so below 4 GiB only
 the windows are free for processes (about 250 MiB at `0x400000`, 1 GiB at `0x10000000` on machines with 4 GiB or
@@ -119,7 +129,8 @@ direct map in the upper half (OFFEN-PLAN 3.16).
   at „The explorer process failed to start“ (no display server in this test), and one later start of the
   loader failed with `libc.so.6: file too short` – see Limits.
 * What was found on the way and is built: `creat`, `getrusage`, `get_mempolicy`, passing Unix sockets.
-  Expected and harmless in the trace: `EEXIST` of Wine's `MAP_FIXED_NOREPLACE` probes below 2 GiB,
+  Expected and harmless in the trace: `EEXIST` of Wine's `MAP_FIXED_NOREPLACE` probes below 4 GiB (above,
+  the kernel's range answers `ENOMEM` since 2026-12-15 – see the WoW64 section),
   `ENOTTY` of FAT/ext2 ioctls, `EOPNOTSUPP` of `fgetxattr`, `ENOSYS` of `rseq`.
 
 * ART: the Android runtime runs on the Ultar kernel with its JIT code area (QEMU, `foreign-e2e.sh`, check

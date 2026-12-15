@@ -71,11 +71,12 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
     result.map_err(with_prefix)
 }
 
-/// The area's own `/proc`, `/tmp` and device nodes for Wine.
+/// The area's own `/proc`, `/tmp` and device nodes for Wine. `/tmp` holds the prefix: with Wine's
+/// 32-bit part it takes 1.2 GiB (Ubuntu 26.04, `wineboot -i`, 2026-12-15) – 768 MiB ran out.
 fn wine_mounts(area: &Path) -> Result<(), String> {
     let errno = |what: &'static str| move |e: ultar_sys::Errno| format!("{what} {e:?}");
     sys_cell::mount_proc(&area.join("proc")).map_err(errno("proc"))?;
-    sys_cell::mount_tmpfs(&area.join("tmp"), "size=805306368,mode=1777").map_err(errno("tmpfs"))?;
+    sys_cell::mount_tmpfs(&area.join("tmp"), "size=2147483648,mode=1777").map_err(errno("tmpfs"))?;
     let dev = area.join("dev");
     sys_cell::mount_tmpfs(&dev, "size=65536,mode=0755").map_err(errno("dev"))?;
     for node in sys_cell::DEV_NODES {
