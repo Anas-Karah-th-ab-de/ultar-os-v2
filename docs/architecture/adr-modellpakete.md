@@ -54,7 +54,7 @@ Ergebnis: Helfer-Oberfläche und Modell-Dienst laufen mit einem Modell, sobald e
 4. **Ablage `/data/ultar/models`.** `llm/` für `ultar-llm`, `voice/` für `ultar-voiced` (Dienstdatei bekommt
    `--models /data/ultar/models/voice`), `voice/npu/` für dieselben Whisper-Modelle als Netze der NPU (Rolle `stt-npu`:
    `whisper-<name>-{enc,kv,dec}.blob`, `.json`, `-vocab.json`, gebaut mit `tools/npu/whisper.py`, als Paket
-   `whisper-npu-<name>` der Stufe `extra` geschnitten mit `tools/npu/whisper-modelpack.sh`); Dateien 0644, Ordner 0755, geschrieben nur vom Installationsdienst.
+   `whisper-npu-<name>` der Stufe `extra` geschnitten mit `tools/npu/whisper-modelpack.sh`); Helfer-Modelle für `ultar-llm` schneidet `tools/llm-modelpack.sh <modell.gguf> <ziel> [stufe]` (Rollen `chat` + `mtp-subset`, Lizenz aus `general.license`, nur Apache-2.0/MIT; ohne `<modell>.gguf.mtp-vocab` bricht es ab – erzeugt mit `system/services/ultar-infer/tools/mkvocab.sh`); Dateien 0644, Ordner 0755, geschrieben nur vom Installationsdienst.
    `installed.toml` hält die installierten Pakete. Teile liegen in `.staging/<id>/`; beim Zusammensetzen wird jeder Teil
    gelöscht, sobald er in der Datei ist (kein doppelter Platz); erst nach der Ganzprüfung, `fsync` und `rename` gilt eine
    Datei als da (Marke `.<name>.sha256`). Jeder Abbruch – Strom, Netz, Stick gezogen – setzt dort fort, wo er war.
