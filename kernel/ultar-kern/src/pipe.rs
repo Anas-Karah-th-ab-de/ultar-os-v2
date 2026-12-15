@@ -46,6 +46,8 @@ pub enum PushError {
     Full,
     /// The buffer could not grow: no memory for the writer's group.
     NoMemory,
+    /// Packet mode: the message is larger than the buffer can ever hold (`EMSGSIZE`).
+    TooBig,
 }
 
 /// One direction of data flow.
@@ -71,6 +73,9 @@ pub struct Pipe {
     rights: Mutex<VecDeque<(u64, alloc::vec::Vec<crate::proc::Fd>)>>,
     /// Bytes taken out of `buf` so far: the stream offset of its first byte. Changed under `buf`.
     taken: AtomicU64,
+    /// Unix socket pair: the type it was made with (`SOCK_STREAM` 1, `SOCK_DGRAM` 2,
+    /// `SOCK_SEQPACKET` 5); the last two keep message boundaries (packet mode).
+    pub sock_type: AtomicU64,
     /// Unix socket: `SO_RCVTIMEO` of the end that reads this direction, in milliseconds (0 = none).
     pub read_timeout_ms: AtomicU64,
 }
@@ -83,7 +88,7 @@ impl Pipe {
 
     /// Empty pipe with the given capacity and no open ends.
     pub fn with_capacity(cap: u64) -> Arc<Pipe> {
-        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), read_timeout_ms: AtomicU64::new(0) })
+        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), sock_type: AtomicU64::new(1), read_timeout_ms: AtomicU64::new(0) })
     }
 
     /// Empty pipe in packet mode: every [`Pipe::push_packet`] is read back as one message.
@@ -263,6 +268,26 @@ impl Pipe {
     }
 
     fn push_locked(&self, b: &mut VecDeque<u8>, data: &[u8]) -> Result<usize, PushError> {
+        // packet mode (a SOCK_SEQPACKET or SOCK_DGRAM pair): every write is one whole message
+        {
+            let mut lens = self.lens.lock();
+            if let Some(lens) = lens.as_mut() {
+                if data.len() as u64 > self.capacity() || data.len() > u32::MAX as usize {
+                    return Err(PushError::TooBig);
+                }
+                if b.len() as u64 + data.len() as u64 > self.capacity() {
+                    return Err(PushError::Full);
+                }
+                if crate::heap::fallible(|| b.try_reserve(data.len()).and(lens.try_reserve(1))).is_err() {
+                    return Err(PushError::NoMemory);
+                }
+                b.extend(data);
+                lens.push_back(data.len() as u32);
+                drop(lens);
+                self.changed(crate::kernspeed::Src::PipeIn);
+                return Ok(data.len());
+            }
+        }
         let room = self.capacity().saturating_sub(b.len() as u64) as usize;
         let n = room.min(data.len());
         if n == 0 && !data.is_empty() || data.len() <= PIPE_BUF && n < data.len() {

@@ -124,6 +124,18 @@ pub fn unix_pair() -> (FdKind, FdKind) {
     (FdKind::UnixConn(a.clone(), b.clone()), FdKind::UnixConn(b, a))
 }
 
+/// A Unix socket pair that keeps message boundaries (`SOCK_DGRAM` 2 / `SOCK_SEQPACKET` 5): both
+/// directions in packet mode, each write one message, each read one message.
+pub fn unix_pair_packets(stype: u64) -> (FdKind, FdKind) {
+    let (a, b) = (Pipe::packets(crate::pipe::UNIX_DEFAULT), Pipe::packets(crate::pipe::UNIX_DEFAULT));
+    for p in [&a, &b] {
+        p.readers.store(1, Ordering::SeqCst);
+        p.writers.store(1, Ordering::SeqCst);
+        p.sock_type.store(stype, Ordering::SeqCst);
+    }
+    (FdKind::UnixConn(a.clone(), b.clone()), FdKind::UnixConn(b, a))
+}
+
 pub struct Fd {
     pub kind: FdKind,
     pub cloexec: bool,

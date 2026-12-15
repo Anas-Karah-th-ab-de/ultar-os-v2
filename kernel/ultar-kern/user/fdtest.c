@@ -12,7 +12,9 @@
 //     the loopback only,
 //  4. /proc/net/tcp lists both ends of a loopback TCP connection as established (01), with the
 //     addresses as Linux prints them and the user id of their owner (the browser's gate,
-//     ultar-hal-system tcp_peers).
+//     ultar-hal-system tcp_peers),
+//  5. Unix socket pairs as WebKit's processes use them: SOCK_SEQPACKET keeps message boundaries (also
+//     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -467,6 +469,45 @@ static void tcp_table(void) {
     close(l);
 }
 
+// a sequenced-packet pair: two messages come out as two, with a descriptor; the socket's own answers
+static void seqpacket(void) {
+    int sv[2];
+    check(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) == 0, "seqpacket: socketpair");
+    check(write(sv[0], "abc", 3) == 3 && write(sv[0], "hello", 5) == 5, "seqpacket: two writes");
+    char b[64];
+    ssize_t a = read(sv[1], b, sizeof b), c = read(sv[1], b, sizeof b);
+    check(a == 3 && c == 5, "seqpacket: two reads give the two messages");
+    int p2[2];
+    check(pipe(p2) == 0, "seqpacket: a pipe to send");
+    struct msghdr m = {0};
+    struct iovec io = {.iov_base = "x", .iov_len = 1};
+    union { char buf[CMSG_SPACE(sizeof(int))]; struct cmsghdr al; } u;
+    memset(&u, 0, sizeof u);
+    m.msg_iov = &io; m.msg_iovlen = 1; m.msg_control = u.buf; m.msg_controllen = sizeof u.buf;
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&m);
+    cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS; cm->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(cm), &p2[1], sizeof(int));
+    check(sendmsg(sv[0], &m, 0) == 1 && write(sv[0], "yz", 2) == 2, "seqpacket: message with a descriptor, then one without");
+    char rb[64];
+    struct msghdr r = {0};
+    struct iovec rio = {.iov_base = rb, .iov_len = sizeof rb};
+    union { char buf[CMSG_SPACE(sizeof(int))]; struct cmsghdr al; } ru;
+    r.msg_iov = &rio; r.msg_iovlen = 1; r.msg_control = ru.buf; r.msg_controllen = sizeof ru.buf;
+    ssize_t n = recvmsg(sv[1], &r, 0);
+    struct cmsghdr *rc = CMSG_FIRSTHDR(&r);
+    check(n == 1 && rc && rc->cmsg_type == SCM_RIGHTS, "seqpacket: the descriptor arrives with its message");
+    check(read(sv[1], rb, sizeof rb) == 2, "seqpacket: the next message alone");
+    struct sockaddr_storage sa; socklen_t sl = sizeof sa;
+    check(getsockname(sv[0], (struct sockaddr *)&sa, &sl) == 0 && sa.ss_family == AF_UNIX, "unix: getsockname names AF_UNIX");
+    int v = 0; socklen_t vl = sizeof v;
+    check(getsockopt(sv[0], SOL_SOCKET, SO_TYPE, &v, &vl) == 0 && v == SOCK_SEQPACKET, "unix: SO_TYPE of a seqpacket pair");
+    vl = sizeof v;
+    check(getsockopt(sv[0], SOL_SOCKET, SO_PROTOCOL, &v, &vl) == 0 && v == 0, "unix: SO_PROTOCOL");
+    int t = socket(AF_INET, SOCK_STREAM, 0); vl = sizeof v;
+    check(t >= 0 && getsockopt(t, SOL_SOCKET, SO_DOMAIN, &v, &vl) == 0 && v == AF_INET, "tcp: SO_DOMAIN");
+    close(t); close(p2[0]); close(p2[1]); close(sv[0]); close(sv[1]);
+}
+
 int main(void) {
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -488,6 +529,7 @@ int main(void) {
     at_calls();
     network_namespace();
     tcp_table();
+    seqpacket();
     static const char *const made[] = {"sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");

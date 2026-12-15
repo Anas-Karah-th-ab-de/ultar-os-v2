@@ -1127,6 +1127,7 @@ fn pipe_write(pp: &Pipe, data: &[u8], nonblock: bool) -> Result<usize, Res> {
     match pp.push(data) {
         Ok(k) => Ok(k),
         Err(crate::pipe::PushError::NoMemory) => Err(Res::Val(-ENOMEM)),
+        Err(crate::pipe::PushError::TooBig) => Err(Res::Val(-90)),
         Err(crate::pipe::PushError::Full) if nonblock => Err(Res::Val(-11)),
         Err(crate::pipe::PushError::Full) => Err(Res::Block(Wait::Net(seen))),
     }
@@ -3461,7 +3462,12 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
     if domain != 1 {
         return -95;
     }
-    let (a, b) = proc::unix_pair();
+    // SOCK_DGRAM and SOCK_SEQPACKET keep message boundaries (WebKit's IPC: SEQPACKET pairs)
+    let stype = _typ & 0xf;
+    let (a, b) = match stype {
+        2 | 5 => proc::unix_pair_packets(stype),
+        _ => proc::unix_pair(),
+    };
     // each end's peer is the creator
     if let FdKind::UnixConn(r, w) = &a {
         crate::uds::mark(r, w, crate::uds::me());
@@ -3922,6 +3928,20 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
         put(lenp, &12u32.to_le_bytes());
         return 0;
     }
+    // a Unix socket: its family and no name (GLib's GSocket asks before it adopts a descriptor;
+    // ENOTSOCK made WebKit's processes fail to adopt their IPC socket)
+    if with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)))).unwrap_or(false) {
+        if peer {
+            return 0;
+        }
+        let Some(room) = with(|p| crate::proc::read_user(p.space(), lenp, 4)).flatten() else { return -EFAULT };
+        let room = u32::from_le_bytes([room[0], room[1], room[2], room[3]]) as usize;
+        if room >= 2 {
+            put(addr, &1u16.to_le_bytes());
+        }
+        put(lenp, &2u32.to_le_bytes());
+        return 0;
+    }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some((l, r)) = crate::socket::names(id) else { return -EBADF };
     let (ip, port) = if peer { r } else { l };
@@ -3935,7 +3955,15 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
 
 fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let Some(id) = sock_id(fd) else { return crate::uds::getsockopt(fd, level, opt, val, lenp) };
-    let v: i32 = if level == 1 && opt == 4 { -(crate::socket::pending_error(id) as i32) } else if level == 1 && opt == 3 { if crate::socket::names(id).is_some() { 1 } else { 2 } } else { 0 };
+    let stream = crate::socket::names(id).is_some();
+    let v: i32 = match (level, opt) {
+        (1, 4) => -(crate::socket::pending_error(id) as i32),
+        // SO_TYPE, SO_DOMAIN (AF_INET), SO_PROTOCOL (TCP / UDP)
+        (1, 3) => if stream { 1 } else { 2 },
+        (1, 39) => 2,
+        (1, 38) => if stream { 6 } else { 17 },
+        _ => 0,
+    };
     put(val, &v.to_le_bytes());
     put(lenp, &4u32.to_le_bytes());
     0

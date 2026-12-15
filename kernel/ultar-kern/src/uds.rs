@@ -143,6 +143,15 @@ enum Kind {
     Unbound,
 }
 
+/// The type of a Unix socket (`SOCK_STREAM` unless it is a datagram or sequenced-packet pair).
+fn sock_type(fd: u64) -> u64 {
+    with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(rx, _)) => rx.sock_type.load(core::sync::atomic::Ordering::Relaxed),
+        _ => 1,
+    })
+    .unwrap_or(1)
+}
+
 fn kind_of(fd: u64) -> Option<Kind> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::UnixConn(rx, _)) => Some(Kind::Connected(rx.writer())),
@@ -201,9 +210,11 @@ pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
         // SO_PEERCRED
         (17, Kind::Connected(peer)) => return reply(val, lenp, &ucred(*peer)),
         (17, _) => return reply(val, lenp, &ucred(None)),
-        // SO_TYPE (stream), SO_ERROR, SO_DOMAIN (AF_UNIX), SO_PASSCRED (never on)
-        (3, _) | (39, _) => 1,
-        (4, _) | (16, _) => 0,
+        // SO_TYPE: the type of a pair (stream, datagram, sequenced packets)
+        (3, _) => sock_type(fd) as i32,
+        // SO_DOMAIN (AF_UNIX); SO_ERROR, SO_PASSCRED (never on), SO_PROTOCOL (0)
+        (39, _) => 1,
+        (4, _) | (16, _) | (38, _) => 0,
         // SO_ACCEPTCONN
         (30, Kind::Listening) => 1,
         (30, _) => 0,

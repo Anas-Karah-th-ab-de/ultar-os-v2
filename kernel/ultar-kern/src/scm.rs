@@ -158,6 +158,7 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
             Err((PushError::Full, _)) if nonblock => Step::Val(-EAGAIN),
             Err((PushError::Full, _)) => Step::Wait(seen),
             Err((PushError::NoMemory, _)) => Step::Val(-ENOMEM),
+            Err((PushError::TooBig, _)) => Step::Val(-90),
         }
     })
     .unwrap_or(Step::Val(-EBADF))
