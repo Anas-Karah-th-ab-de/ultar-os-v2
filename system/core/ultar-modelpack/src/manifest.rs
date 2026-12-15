@@ -13,13 +13,13 @@
 //!
 //! [name]                         # shown by the setup, Arabic first
 //! ar = "…"
-//! en = "Large: Qwen3.6 35B-A3B with fast drafting"
+//! en = "Large: Qwen4 35B-A3B with fast drafting"
 //! de = "…"
 //!
 //! [[file]]
 //! role = "chat"                  # chat | mtp-subset | vision | vision-projector | stt
 //!                                # mtp-subset: `<chat name>.mtp-vocab` (ultar-llm, src/infer.rs)
-//! name = "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"
+//! name = "Qwen4-35B-A3B-UD-Q4_K_XL.gguf"
 //! size = 22123456789
 //! sha256 = "…"                   # of the whole file
 //! licence = "Apache-2.0"
