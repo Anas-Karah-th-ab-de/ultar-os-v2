@@ -23,8 +23,11 @@ use ultar_hal::{
 pub const INPUT_DIR: &str = "/dev/input";
 /// Most event devices opened.
 pub const MAX_DEVICES: usize = 32;
-/// Size of one `struct input_event` on 64-bit targets.
-pub const RECORD: usize = 24;
+/// Size of one `struct input_event`: the time (`struct timeval`, two `long`s) and 8 bytes of
+/// type, code and value – 24 bytes on 64-bit targets, 16 on 32-bit ones (RK3128 TV box).
+pub const RECORD: usize = TIME + 8;
+/// Bytes of the time at the start of a record.
+pub const TIME: usize = 2 * std::mem::size_of::<std::ffi::c_long>();
 /// Events kept between two `SYN_REPORT`s before the rest is dropped.
 const MAX_PENDING: usize = 64;
 /// `O_NONBLOCK`.
@@ -100,6 +103,8 @@ pub struct Decoder {
     slot: usize,
     slots: [Slot; SLOTS],
     held: Vec<u16>,
+    /// A TV remote control ([`remote_code`] maps its keys).
+    remote: bool,
 }
 
 impl Decoder {
@@ -123,7 +128,14 @@ impl Decoder {
             slot: 0,
             slots: [Slot::default(); SLOTS],
             held: Vec::new(),
+            remote: false,
         }
+    }
+
+    /// Marks the device as a TV remote control: its OK, home, menu and D-pad keys are
+    /// reported as the keys the system understands ([`remote_code`]).
+    pub fn set_remote(&mut self, remote: bool) {
+        self.remote = remote;
     }
 
     fn push(&mut self, time_us: u64, kind: InputEventKind) {
@@ -136,14 +148,19 @@ impl Decoder {
         }
     }
 
-    /// Feeds one 24-byte record; complete frames are appended to `out`.
+    /// Feeds one record ([`RECORD`] bytes); complete frames are appended to `out`.
     pub fn feed(&mut self, record: &[u8; RECORD], out: &mut Vec<InputEvent>) {
-        let sec = u64::from_ne_bytes(record[0..8].try_into().unwrap_or([0; 8]));
-        let usec = u64::from_ne_bytes(record[8..16].try_into().unwrap_or([0; 8]));
+        let sec = time_field(&record[..TIME / 2]);
+        let usec = time_field(&record[TIME / 2..TIME]);
         let time_us = sec.saturating_mul(1_000_000).saturating_add(usec);
-        let kind = u16::from_ne_bytes([record[16], record[17]]);
-        let code = u16::from_ne_bytes([record[18], record[19]]);
-        let value = i32::from_ne_bytes([record[20], record[21], record[22], record[23]]);
+        let kind = u16::from_ne_bytes([record[TIME], record[TIME + 1]]);
+        let code = u16::from_ne_bytes([record[TIME + 2], record[TIME + 3]]);
+        let value = i32::from_ne_bytes([
+            record[TIME + 4],
+            record[TIME + 5],
+            record[TIME + 6],
+            record[TIME + 7],
+        ]);
         match kind {
             EV_KEY => self.key(time_us, code, value),
             EV_REL => match code {
@@ -182,6 +199,7 @@ impl Decoder {
     }
 
     fn key(&mut self, time_us: u64, code: u16, value: i32) {
+        let code = if self.remote { remote_code(code) } else { code };
         self.track(code, value);
         let button = match code {
             BTN_LEFT => Some(PointerButton::Primary),
@@ -334,6 +352,46 @@ pub use devices::{Evdev, SeatPolicy};
 
 #[path = "evdev_query.rs"]
 pub mod query;
+
+/// `KEY_HOMEPAGE`: the home key of a remote control (the TV shell's own key, never an app's).
+pub const KEY_HOMEPAGE: u16 = 172;
+
+/// The key a TV remote control's key stands for. Remotes report OK as `KEY_OK`, `KEY_SELECT`
+/// or `KEY_REPLY` (Rockchip's IR receiver), home as `KEY_HOME` (on a keyboard that is Pos1,
+/// so only for remotes), the menu key as `KEY_MENU` and the D-pad sometimes as gamepad
+/// `BTN_DPAD_*`: they become Enter, `KEY_HOMEPAGE`, the menu key (`KEY_COMPOSE`) and the
+/// arrow keys. `KEY_BACK` stays (the toolkit reads it as Escape).
+pub fn remote_code(code: u16) -> u16 {
+    match code {
+        232 | 352 | 353 => 28,
+        102 => KEY_HOMEPAGE,
+        139 => 127,
+        0x220 => 103,
+        0x221 => 108,
+        0x222 => 105,
+        0x223 => 106,
+        other => other,
+    }
+}
+
+/// Whether a device with key bitmap `keys` and no letter keys is a remote control: it has the
+/// four arrow keys (or the gamepad D-pad) and an OK key.
+pub fn looks_like_remote(keys: &[u8; crate::evdev::query::KEY_BITS_BYTES]) -> bool {
+    use crate::evdev::query::has_key;
+    let arrows = [103, 105, 106, 108].iter().all(|k| has_key(keys, *k))
+        || (0x220..=0x223).all(|k| has_key(keys, k));
+    let ok = [28, 232, 352, 353].iter().any(|k| has_key(keys, *k));
+    arrows && ok && !has_key(keys, 30)
+}
+
+/// One `long` of the record's time: 8 bytes on 64-bit targets, 4 on 32-bit ones.
+fn time_field(bytes: &[u8]) -> u64 {
+    match bytes.len() {
+        8 => u64::from_ne_bytes(bytes.try_into().unwrap_or([0; 8])),
+        4 => u64::from(u32::from_ne_bytes(bytes.try_into().unwrap_or([0; 4]))),
+        _ => 0,
+    }
+}
 
 #[cfg(test)]
 #[path = "evdev_tests.rs"]

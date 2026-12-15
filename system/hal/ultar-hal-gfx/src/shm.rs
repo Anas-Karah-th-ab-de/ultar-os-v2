@@ -47,10 +47,15 @@ impl SharedBuffer {
         if len == 0 || len as u64 > MAX_SHARED_BYTES {
             return Err(GfxError::InvalidArgument);
         }
-        let fd = memfd_create(
+        let fd = match memfd_create(
             "ultar-surface",
             MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )?;
+        ) {
+            Ok(fd) => fd,
+            // Linux before 3.17 (Android kernels of TV boxes): an ashmem region instead
+            Err(rustix::io::Errno::NOSYS) => return Self::create_ashmem(len),
+            Err(e) => return Err(e.into()),
+        };
         ftruncate(&fd, len as u64)?;
         // Allocate every page now: the pages are charged to this process
         // (the app), and the compositor refuses buffers without them.
@@ -75,6 +80,33 @@ impl SharedBuffer {
         // can punch holes or map it writable again, so the pages the
         // compositor checked stay allocated and charged to this process.
         fcntl_add_seals(&buffer.fd, SealFlags::FUTURE_WRITE | SealFlags::SEAL)?;
+        Ok(buffer)
+    }
+
+    /// [`SharedBuffer::create`] on a kernel without `memfd_create`: an ashmem region of fixed
+    /// size whose later mappings are read-only ([`crate::ashmem`]).
+    fn create_ashmem(len: usize) -> Result<SharedBuffer, GfxError> {
+        let fd = crate::ashmem::create("ultar-surface", len)?;
+        // SAFETY: a fresh mapping (null hint) of the `len` bytes of a region that has exactly
+        // that size and can no longer change it once mapped.
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )
+        }?;
+        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        let buffer = SharedBuffer { fd, ptr, len };
+        // Allocate every page now, as `fallocate` does for a memory file: the pages are
+        // charged to this process (the app), and the compositor refuses a region with a page
+        // that is not in memory.
+        // SAFETY: `ptr` is this buffer's own writable mapping of `len` bytes.
+        unsafe { std::ptr::write_bytes(buffer.ptr.as_ptr().cast::<u8>(), 0, len) };
+        crate::ashmem::restrict_read_only(&buffer.fd)?;
         Ok(buffer)
     }
 
@@ -137,7 +169,13 @@ impl SealedMapping {
     /// [`MAX_SHARED_BYTES`]. The descriptor is closed when this returns; the
     /// mapping keeps the memory alive.
     pub fn map(fd: OwnedFd, min_len: u64) -> Result<SealedMapping, GfxError> {
-        let seals = fcntl_get_seals(&fd).map_err(|_| GfxError::NotSealed)?;
+        let seals = match fcntl_get_seals(&fd) {
+            Ok(seals) => seals,
+            // Linux before 3.17 only: an ashmem region in place of a sealed memory file
+            // (crate::ashmem; never on a kernel that has memfd_create)
+            Err(_) if crate::ashmem::accepted(&fd) => return Self::map_ashmem(fd, min_len),
+            Err(_) => return Err(GfxError::NotSealed),
+        };
         if !seals.contains(REQUIRED_SEALS) {
             return Err(GfxError::NotSealed);
         }
@@ -145,9 +183,7 @@ impl SealedMapping {
         let size = u64::try_from(stat.st_size).map_err(|_| GfxError::InvalidArgument)?;
         // Sparse files cost the sender nothing and would be allocated (and
         // charged) on the compositor's side when it reads them: refused.
-        let allocated = u64::try_from(stat.st_blocks)
-            .unwrap_or(0)
-            .saturating_mul(512);
+        let allocated = non_negative(stat.st_blocks).saturating_mul(512);
         if size > MAX_SHARED_BYTES {
             return Err(GfxError::TooLarge);
         }
@@ -176,6 +212,52 @@ impl SealedMapping {
         }?;
         let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
         Ok(SealedMapping { ptr, len })
+    }
+
+    /// [`SealedMapping::map`] for an ashmem region (kernels without `memfd_create`; the caller
+    /// checked that `fd` is the ashmem device). Refuses a region whose later mappings could
+    /// write, whose size changed between the check and the mapping, or with a page not in
+    /// memory.
+    fn map_ashmem(fd: OwnedFd, min_len: u64) -> Result<SealedMapping, GfxError> {
+        let size = crate::ashmem::size(&fd).ok_or(GfxError::NotSealed)?;
+        if !crate::ashmem::is_read_only(&fd) {
+            return Err(GfxError::NotSealed);
+        }
+        if size as u64 > MAX_SHARED_BYTES {
+            return Err(GfxError::TooLarge);
+        }
+        if (size as u64) < min_len {
+            return Err(GfxError::TooSmall {
+                needed: min_len,
+                actual: size as u64,
+            });
+        }
+        // SAFETY: a fresh read-only shared mapping (null hint) of `size` bytes; nothing reads
+        // it before the size is confirmed below, and `mapping` unmaps it on every return.
+        let raw = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                size,
+                ProtFlags::READ,
+                MapFlags::SHARED,
+                &fd,
+                0,
+            )
+        }?;
+        let ptr = NonNull::new(raw).ok_or(GfxError::Sys(12))?;
+        let mapping = SealedMapping { ptr, len: size };
+        // The first mapping (the app's, or this one) fixed the size. A client that changed it
+        // between the check above and this mapping would leave pages past the end of the
+        // region in the mapping, and reading them would raise SIGBUS in the compositor.
+        if crate::ashmem::size(&fd) != Some(size) {
+            return Err(GfxError::NotSealed);
+        }
+        // Pages the app never wrote would be allocated (and charged) here on the first read;
+        // an unpinned part may be dropped by the kernel at any time.
+        if !crate::ashmem::allocated(&fd, size) || !crate::ashmem::pinned(&fd) {
+            return Err(GfxError::Sparse);
+        }
+        Ok(mapping)
     }
 
     /// Size of the mapping in bytes.
@@ -210,6 +292,12 @@ impl SealedMapping {
         }
         Ok(())
     }
+}
+
+/// A count from `fstat` as `u64` (`st_blocks` is signed on 64-bit targets, unsigned on 32-bit
+/// ones); a negative count is 0.
+fn non_negative<T: TryInto<u64>>(count: T) -> u64 {
+    count.try_into().unwrap_or(0)
 }
 
 impl Drop for SealedMapping {

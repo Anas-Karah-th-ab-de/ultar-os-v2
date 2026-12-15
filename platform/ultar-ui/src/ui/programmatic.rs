@@ -25,6 +25,15 @@ impl Ui {
         Ok(())
     }
 
+    /// Like [`Ui::focus`], and the focus ring shows at once: for a program that moves the
+    /// focus itself with keys the tree never sees (the TV shell on a remote control's D-pad),
+    /// where nothing else would tell the tree that the person works with keys.
+    pub fn focus_with_ring(&mut self, id: NodeId) -> Result<(), UiError> {
+        self.focus(id)?;
+        self.set_focus(Some(id), true);
+        Ok(())
+    }
+
     /// Gives a node an accessible name of its own (`None` goes back to the visible label).
     /// For a control whose visible label needs its context to be understood out of the
     /// screen: "استرجاع السابق" is announced "بطاقة الرسوميات: استرجاع التعريف السابق".

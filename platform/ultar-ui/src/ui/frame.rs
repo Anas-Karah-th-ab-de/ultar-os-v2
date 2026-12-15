@@ -36,6 +36,7 @@ impl Ui {
     /// what changed); with another buffer call [`Ui::paint_all`].
     pub fn paint(&mut self, canvas: &mut Canvas) {
         self.layout();
+        self.remote_resume();
         let surface = Rect::new(0.0, 0.0, self.size().w, self.size().h);
         let full = std::mem::take(&mut self.dirty.full);
         let mut regions = std::mem::take(&mut self.dirty.rects);

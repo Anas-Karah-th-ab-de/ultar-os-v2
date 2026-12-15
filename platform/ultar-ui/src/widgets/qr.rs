@@ -45,6 +45,8 @@ pub struct QrCode {
     width: usize,
     /// Dark modules, row by row.
     dark: Vec<bool>,
+    /// Edge of the code in points.
+    edge: u16,
 }
 
 impl QrCode {
@@ -63,7 +65,15 @@ impl QrCode {
                 .into_iter()
                 .map(|c| c == qrcode::Color::Dark)
                 .collect(),
+            edge: EDGE as u16,
         })
+    }
+
+    /// The same code with an edge of `points` instead of 96 (never smaller): a television
+    /// shows it large enough for a phone to read it from the sofa.
+    pub fn edge(mut self, points: u16) -> QrCode {
+        self.edge = points.max(EDGE as u16);
+        self
     }
 
     /// Modules per side (without the quiet zone).
@@ -77,12 +87,13 @@ impl QrCode {
     }
 
     pub(crate) fn measure(&self) -> Size {
-        Size::new(EDGE, EDGE)
+        Size::new(f32::from(self.edge), f32::from(self.edge))
     }
 
     /// Light ground with rounded corners, then the dark modules on whole device pixels.
     pub(crate) fn paint(&self, p: &mut Painter<'_>, rect: Rect) {
-        let box_ = Rect::new(rect.x, rect.y, EDGE.min(rect.w), EDGE.min(rect.h));
+        let edge = f32::from(self.edge);
+        let box_ = Rect::new(rect.x, rect.y, edge.min(rect.w), edge.min(rect.h));
         let (ground, ink) = (LIGHT.get(ColorRole::Raised), LIGHT.get(ColorRole::Text));
         p.fill(box_, Some(Radius::Control), ground);
         let scale = p.env().scale;
@@ -137,5 +148,9 @@ mod tests {
         );
         assert!(!QrCodeError::Encoding.to_string().is_empty());
         assert!(QrCode::new(Label::key("qr"), &vec![0u8; MAX_QR_BYTES]).is_ok());
+        // 96 points unless a larger edge is asked for
+        assert_eq!(code.measure(), Size::new(96.0, 96.0));
+        assert_eq!(code.clone().edge(320).measure(), Size::new(320.0, 320.0));
+        assert_eq!(code.edge(10).measure(), Size::new(96.0, 96.0));
     }
 }

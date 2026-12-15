@@ -324,8 +324,15 @@ fn open_device(path: &Path, id: InputDeviceId) -> Option<Device> {
             name,
             internal: true,
         },
+        decoder: {
+            let mut decoder = Decoder::new(id, x, y, multitouch);
+            let remote = kind == InputDeviceKind::Buttons
+                && crate::evdev::query::key_bits(&file)
+                    .is_some_and(|keys| crate::evdev::looks_like_remote(&keys));
+            decoder.set_remote(remote);
+            decoder
+        },
         file,
-        decoder: Decoder::new(id, x, y, multitouch),
         partial: Vec::new(),
     })
 }
@@ -334,7 +341,8 @@ fn open_device(path: &Path, id: InputDeviceId) -> Option<Device> {
 /// `SYN_DROPPED` path) and `DeviceRemoved` is reported.
 fn retire(device: &mut Device, out: &mut Vec<InputEvent>) {
     let mut dropped = [0u8; RECORD];
-    dropped[18..20].copy_from_slice(&SYN_DROPPED.to_ne_bytes());
+    dropped[crate::evdev::TIME + 2..crate::evdev::TIME + 4]
+        .copy_from_slice(&SYN_DROPPED.to_ne_bytes());
     device.decoder.feed(&dropped, out);
     out.push(InputEvent {
         device: device.info.id,

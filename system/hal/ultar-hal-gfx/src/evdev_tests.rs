@@ -3,11 +3,12 @@ use std::io::Write;
 
 fn record(kind: u16, code: u16, value: i32) -> [u8; RECORD] {
     let mut r = [0u8; RECORD];
-    r[0..8].copy_from_slice(&1u64.to_ne_bytes());
-    r[8..16].copy_from_slice(&500u64.to_ne_bytes());
-    r[16..18].copy_from_slice(&kind.to_ne_bytes());
-    r[18..20].copy_from_slice(&code.to_ne_bytes());
-    r[20..24].copy_from_slice(&value.to_ne_bytes());
+    let (sec, usec): (std::ffi::c_long, std::ffi::c_long) = (1, 500);
+    r[..TIME / 2].copy_from_slice(&sec.to_ne_bytes());
+    r[TIME / 2..TIME].copy_from_slice(&usec.to_ne_bytes());
+    r[TIME..TIME + 2].copy_from_slice(&kind.to_ne_bytes());
+    r[TIME + 2..TIME + 4].copy_from_slice(&code.to_ne_bytes());
+    r[TIME + 4..TIME + 8].copy_from_slice(&value.to_ne_bytes());
     r
 }
 
@@ -267,4 +268,68 @@ fn only_seat_devices_are_admitted() {
     };
     assert!(!other.admits(&path, &file), "node of another group refused");
     std::fs::remove_file(&path).unwrap();
+}
+
+/// The record follows `struct input_event` of the target: two `long`s of time (8 bytes each
+/// on 64-bit targets, 4 on 32-bit ones such as the RK3128 TV box), then type, code and value.
+/// The time itself is checked in every decoder test (`feed`).
+#[test]
+fn the_record_has_the_layout_of_the_target() {
+    assert_eq!(TIME, 2 * std::mem::size_of::<std::ffi::c_long>());
+    assert_eq!(RECORD, TIME + 8);
+    #[cfg(target_pointer_width = "32")]
+    assert_eq!(RECORD, 16);
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(RECORD, 24);
+}
+
+/// A TV remote control: OK (`KEY_REPLY` of Rockchip's IR receiver, `KEY_OK`, `KEY_SELECT`)
+/// is Enter, its `KEY_HOME` the shell's home key, the gamepad D-pad the arrow keys; on a
+/// keyboard `KEY_HOME` stays Pos1.
+#[test]
+fn a_remote_control_reports_the_keys_the_system_understands() {
+    let keys = |d: &mut Decoder, code: u16| {
+        let mut out = Vec::new();
+        d.feed(&record(EV_KEY, code, 1), &mut out);
+        d.feed(&record(EV_SYN, SYN_REPORT, 0), &mut out);
+        d.feed(&record(EV_KEY, code, 0), &mut out);
+        d.feed(&record(EV_SYN, SYN_REPORT, 0), &mut out);
+        out.into_iter()
+            .filter_map(|e| match e.kind {
+                InputEventKind::Key { code, .. } => Some(code),
+                _ => None,
+            })
+            .collect::<Vec<u16>>()
+    };
+    let mut remote = decoder(false);
+    remote.set_remote(true);
+    for (sent, seen) in [
+        (232, 28),
+        (352, 28),
+        (353, 28),
+        (102, KEY_HOMEPAGE),
+        (139, 127),
+    ] {
+        assert_eq!(keys(&mut remote, sent), vec![seen, seen], "{sent}");
+    }
+    assert_eq!(keys(&mut remote, 0x222), vec![105, 105]);
+    assert_eq!(keys(&mut remote, 158), vec![158, 158], "Back stays Back");
+    let mut keyboard = decoder(false);
+    assert_eq!(keys(&mut keyboard, 102), vec![102, 102]);
+}
+
+#[test]
+fn a_remote_is_told_from_a_keyboard_by_its_keys() {
+    let mut bits = [0u8; query::KEY_BITS_BYTES];
+    let set = |bits: &mut [u8; query::KEY_BITS_BYTES], code: u16| {
+        bits[usize::from(code / 8)] |= 1 << (code % 8);
+    };
+    for code in [103, 105, 106, 108, 116, 158] {
+        set(&mut bits, code);
+    }
+    assert!(!looks_like_remote(&bits), "no OK key");
+    set(&mut bits, 232);
+    assert!(looks_like_remote(&bits));
+    set(&mut bits, 30);
+    assert!(!looks_like_remote(&bits), "letters: a keyboard");
 }

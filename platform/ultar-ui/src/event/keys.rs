@@ -14,11 +14,12 @@ impl Ui {
 
     /// Operable, enabled nodes in logical order; only those of the topmost dialog while one
     /// is open (the focus trap).
-    fn focusable(&self) -> impl Iterator<Item = NodeId> + '_ {
+    pub(crate) fn focusable(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.reachable()
             .iter()
             .copied()
             .filter(|id| self.interactive(*id) && !self.is_disabled(*id))
+            .filter(|id| !self.remote_skips(*id))
     }
 
     /// Moves keyboard focus to the next or previous widget. `wrap` continues at the other
@@ -57,6 +58,7 @@ impl Ui {
         match next {
             Some(id) if Some(id) != current || !self.input.focus_visible => {
                 self.set_focus(Some(id), true);
+                self.remote_arrived(id);
                 // Coming back with Shift+Tab, the show-password button is the first stop.
                 if !forward {
                     self.set_eye_focus(id, true);
@@ -163,6 +165,11 @@ impl Ui {
         }
         if self.toast_focus_key(key, out) {
             return true;
+        }
+        if self.input.remote.on {
+            if let Some(done) = self.remote_key(key, modifiers, out) {
+                return done;
+            }
         }
         let focus = self.input.focus.filter(|id| !self.is_disabled(*id));
         if let (Some(id), Key::Escape) = (focus, key) {

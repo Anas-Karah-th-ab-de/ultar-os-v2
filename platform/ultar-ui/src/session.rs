@@ -11,6 +11,14 @@ pub const SESSION_THEME: &str = "ULTAR_THEME";
 pub const SESSION_ACCENT: &str = "ULTAR_ACCENT";
 /// Environment variable with the session's text size in percent (80–200).
 pub const SESSION_FONT_SIZE: &str = "ULTAR_FONT_SIZE";
+/// Environment variable with the device the keys come from: `remote` on a TV box (four
+/// arrows, OK and Back – see [`crate::ui::Ui::set_remote`]); anything else is a keyboard.
+pub const SESSION_INPUT: &str = "ULTAR_INPUT";
+
+/// `true` when the app launcher says the keys come from a remote control (`ULTAR_INPUT`).
+pub fn remote_input() -> bool {
+    std::env::var(SESSION_INPUT).is_ok_and(|v| v.trim() == "remote")
+}
 
 impl PaintEnv {
     /// The look the app launcher hands every app (environment `ULTAR_THEME` = `dark` |

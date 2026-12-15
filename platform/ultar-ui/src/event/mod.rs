@@ -9,11 +9,13 @@ mod data_keys;
 mod gesture;
 mod keys;
 mod pointer;
+mod remote;
 mod scroll_input;
 mod selection;
 
 pub(crate) use gesture::{Gestures, Grab, Hold};
 pub(crate) use keys::{next_match, starts_with};
+pub(crate) use remote::Remote;
 
 use crate::geom::Point;
 use crate::ui::{NodeId, Pointer, Ui};
@@ -265,6 +267,7 @@ impl Ui {
     /// Feeds one input event through the widget state machine.
     pub fn handle(&mut self, event: Event) -> Response {
         self.layout();
+        self.remote_resume();
         let mut actions = std::mem::take(&mut self.pending);
         let consumed = match event {
             Event::PointerMove { pos } => {
