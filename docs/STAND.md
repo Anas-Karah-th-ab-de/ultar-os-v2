@@ -13,6 +13,15 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0m Zweig `offen/3.16-wow64`, 15.12.2026 – 32-Bit-Code für Wine auf dem Ultar-Kern (Stufe 1)
+
+| Was | Ergebnis |
+|---|---|
+| Kern | GDT je Kern wie Linux (0x23 32-Bit-Code, 0x2b Daten, 0x33 64-Bit-Code, TSS 0x40, TLS 0x63/0x6b/0x73), `int 0x80` (`set_thread_area`/`get_thread_area`), TLS und `%ds/%es/%fs` je Faden, `csgsfs` im Signalrahmen, `rt_sigreturn` zurück in 32-Bit-Code, `syscall` im Kompatibilitätsmodus = `#UD`; `MAP_FIXED_NOREPLACE` im Kernbereich über 4 GiB `ENOMEM` |
+| `winetest` | 13 WoW64-Prüfungen (32-Bit-Code liest TLS über `%fs`, Signal mit cs 0x23 und Rückkehr, 200 Mio. Lesezugriffe über Fadenwechsel) und die neue Prüfung über 4 GiB: Linux 6.18 grün; Ultar-Kern QEMU/KVM (G2) `WINE-KERN: ALLES OK` |
+| Wine 10 mit 32-Bit-Teil | Ultar-Kern, QEMU/KVM, 6 GiB (1 GiB unter 4 GiB): `wineboot -i` vollständig (services, winedevice, plugplay, `syswow64\rundll32.exe … Wow64Install` in 32 Bit, explorer), danach wartet `msiexec` dauerhaft – unter Linux mit derselben Umgebung: `wineboot` 2 s, `msiexec` 0 s, 7-Zip installiert. Präfix mit 32-Bit-Teil 1,2 GiB (`/tmp` der Testzelle jetzt 2 GiB) |
+| Kern-Tore (`ci.sh`, KVM) | siehe unten, Lauf vom 15.12. |
+
 ### 1.0l Zweig `fix/fremd-lieferung`, 15.12.2026 – Subsysteme (Linux, Windows, Android) und Store
 
 | Was | Ergebnis |
