@@ -12,6 +12,9 @@
         the bundle and <bundle>.json of publish-update.sh (ULTAR_UPDATE_OUT)
   index os <downloads-dir> <out> --version V --commit C
         the installation media of publish-release.sh (ULTAR_DOWNLOADS): files, SSHSIG, ultar-allowed-signers
+  index models <dir> <out> --commit C
+        one signed model pack manifest (<id>.modelpack.toml and .sig, deliver.sh models); the parts of its files
+        are not in the release – they reach devices on sticks (tools/release/model-stick.sh)
   current <dir>
         the newest published store release: its ultar-delivery.json and ultar-catalog.toml into <dir>; prints its
         tag (nothing when there is none)
@@ -19,9 +22,9 @@
         a draft release in ULTAR_RELEASE_REPO named by ultar-delivery.json's tag, every file of <out> as an asset
         (ultar-delivery.json last), then published; on any error the draft is deleted again
 
-ultar-delivery.json (format ultar-delivery-v1): kind (store, update, os), tag, created, commit, files: the path a
+ultar-delivery.json (format ultar-delivery-v1): kind (store, update, os, models), tag, created, commit, files: the path a
 device asks for -> {asset, size, sha256} or {release, asset, size, sha256} (a file of an earlier release), and for
-kind update an object `update`, for kind os an object `os`. The portal (codecraft-platform) serves only paths named
+kind update an object `update`, for kind os an object `os`, for kind models an object `models` (id, version, tier). The portal (codecraft-platform) serves only paths named
 there, from the release named there.
 
 Environment of current and publish: ULTAR_RELEASE_REPO (owner/name; must be PRIVATE), ULTAR_RELEASE_TOKEN (fine-grained,
@@ -222,6 +225,25 @@ def index_os(dl, out, version, commit):
     write_index(out, {"kind": "os", "tag": "os-v" + version, "commit": commit, "files": files, "os": osd})
 
 
+def index_models(src, out, commit):
+    import tomllib
+    os.makedirs(out, exist_ok=True)
+    mans = [n for n in os.listdir(src) if n.endswith(".modelpack.toml")]
+    if len(mans) != 1 or sorted(os.listdir(src)) != sorted([mans[0], mans[0] + ".sig"]):
+        die("expected exactly <id>.modelpack.toml and its .sig in " + src)
+    m = tomllib.load(open(os.path.join(src, mans[0]), "rb"))
+    mid, ver, tier = m.get("id", ""), m.get("version", ""), m.get("tier", "")
+    if mans[0] != mid + ".modelpack.toml" or not re.match(r"^[a-z0-9][a-z0-9._-]{0,63}$", mid) \
+            or not re.match(r"^[0-9A-Za-z.+-]{1,32}$", ver):
+        die("id/version of " + mans[0])
+    files = {}
+    for n in mans[0], mans[0] + ".sig":
+        put_file(os.path.join(src, n), out, "ultar-models/" + n, files)
+    md = {"id": mid, "version": ver, "tier": tier}
+    write_index(out, {"kind": "models", "tag": "models-%s-%s" % (mid, ver), "commit": commit, "files": files,
+                      "models": md})
+
+
 # ---------------------------------------------------------------------------------------------- GitHub
 
 
@@ -398,6 +420,8 @@ def main(a):
             index_update(a[2], a[3], commit)
         elif a[1] == "os":
             index_os(a[2], a[3], opt(a, "--version") or die("--version"), commit)
+        elif a[1] == "models":
+            index_models(a[2], a[3], commit)
         else:
             sys.exit(__doc__)
     elif len(a) == 2 and a[0] == "current":

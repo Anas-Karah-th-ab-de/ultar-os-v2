@@ -8,7 +8,18 @@
 //! ultar-modelpack verify <manifest> [--trusted DIR]
 //! ultar-modelpack find <media-dir> [--trusted DIR]       signed packs on sticks
 //! ultar-modelpack install <manifest> --from DIR --to ROOT [--trusted DIR]
+//! ultar-modelpack sign-ext <manifest> [--signer PROG] [--name store] [--expect <key file>]
+//!                                                      sign with the delivery's signer program
+//! ultar-modelpack stick <signed manifest> --from DIR --to ROOT
+//!                                                      the pack onto a stick: ROOT/ultar-models/
 //! ```
+//!
+//! `sign-ext` speaks the protocol of the delivery's signer (`ULTAR_SIGNER`, system/core/ultar-signer:
+//! `public <name>` → hex of the DER key, `sign <name>` message on stdin → raw Ed25519 signature) and checks the
+//! signature before it writes `<manifest>.sig`; `--expect` is the public key the delivery must use
+//! (tools/release/keys/store.ed25519). `stick` cuts every file the signed manifest names from `--from` again and
+//! takes only parts whose hashes are the signed ones – the model's 36 GB reach a device on a stick, only the
+//! manifest and its signature come from the release.
 //!
 //! `make` and `sign` run on the publisher's side (the delivery signs with the Store key in
 //! GitHub Actions); the device only verifies and installs.
@@ -157,6 +168,119 @@ fn sign(args: &[String]) -> Result<(), String> {
     std::fs::write(&sig, blob).map_err(|e| e.to_string())
 }
 
+/// DER prefix of an Ed25519 SubjectPublicKeyInfo (the signer's `public` answer before the 32 key bytes).
+const SPKI_ED25519: &str = "302a300506032b6570032100";
+
+/// Runs the signer program `prog` with `args`, `input` on stdin; its stdout.
+fn signer(prog: &str, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(prog)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{prog}: {e}"))?;
+    child
+        .stdin
+        .take()
+        .ok_or("signer: no stdin")?
+        .write_all(input)
+        .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("signer {}: {}", args.join(" "), err.trim()));
+    }
+    Ok(out.stdout)
+}
+
+fn sign_ext(args: &[String]) -> Result<(), String> {
+    let path = PathBuf::from(args.first().ok_or("sign-ext: <manifest> missing")?);
+    let prog = opt(args, "--signer")
+        .or_else(|| std::env::var("ULTAR_SIGNER").ok())
+        .ok_or("sign-ext: --signer or ULTAR_SIGNER missing")?;
+    let name = opt(args, "--name").unwrap_or_else(|| "store".into());
+    let body = std::fs::read(&path).map_err(|e| e.to_string())?;
+    Manifest::parse(&String::from_utf8_lossy(&body)).map_err(|e| e.to_string())?;
+    let der = String::from_utf8_lossy(&signer(&prog, &["public", &name], &[])?)
+        .trim()
+        .to_string();
+    let raw = der
+        .strip_prefix(SPKI_ED25519)
+        .ok_or("signer: not an Ed25519 key")?;
+    if let Some(want) = opt(args, "--expect") {
+        let want = std::fs::read_to_string(&want).map_err(|e| format!("{want}: {e}"))?;
+        if !want.lines().any(|l| l.trim().eq_ignore_ascii_case(raw)) {
+            return Err(format!("signer: key {name} is not the expected one"));
+        }
+    }
+    let pk = hex::decode(raw)
+        .ok()
+        .and_then(|b| <[u8; 32]>::try_from(b).ok());
+    let vk = pk
+        .and_then(|b| ed25519_dalek::VerifyingKey::from_bytes(&b).ok())
+        .ok_or("signer: public key")?;
+    let msg = ultar_modelpack::sign::message(&body);
+    let sig = signer(&prog, &["sign", &name], &msg)?;
+    let sig =
+        <[u8; 64]>::try_from(sig.as_slice()).map_err(|_| "signer: not a 64-byte signature")?;
+    vk.verify_strict(&msg, &ed25519_dalek::Signature::from_bytes(&sig))
+        .map_err(|_| "signer: the signature does not verify")?;
+    use base64::Engine;
+    let blob = format!(
+        "{}\n{}",
+        ultar_catalog::sign::key_id(&vk),
+        base64::engine::general_purpose::STANDARD.encode(sig)
+    );
+    let mut out = path.into_os_string();
+    out.push(".sig");
+    std::fs::write(&out, blob).map_err(|e| e.to_string())?;
+    println!("signed {} with {name}", PathBuf::from(out).display());
+    Ok(())
+}
+
+fn stick(args: &[String]) -> Result<(), String> {
+    let path = PathBuf::from(args.first().ok_or("stick: <manifest> missing")?);
+    let from = PathBuf::from(opt(args, "--from").ok_or("stick: --from missing")?);
+    let root = PathBuf::from(opt(args, "--to").ok_or("stick: --to missing")?);
+    let body = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut sig = path.clone().into_os_string();
+    sig.push(".sig");
+    let sig = std::fs::read(&sig).map_err(|e| format!("{}.sig: {e}", path.display()))?;
+    let m = Manifest::parse(&body).map_err(|e| e.to_string())?;
+    let dir = root.join("ultar-models");
+    let tmp = dir.join(".stick");
+    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    for f in &m.files {
+        eprintln!("cutting {}", f.name);
+        let got = cut(&from.join(&f.name), &tmp, m.part_size);
+        let ok = matches!(&got, Ok((size, sha, parts)) if *size == f.size && *sha == f.sha256 && *parts == f.parts);
+        if !ok {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(match got {
+                Err(e) => e,
+                Ok(_) => format!("{}: not the file the manifest signs", f.name),
+            });
+        }
+        for p in &f.parts {
+            std::fs::rename(tmp.join(p), dir.join(p)).map_err(|e| e.to_string())?;
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    let name = format!("{}{SUFFIX}", m.id);
+    std::fs::write(dir.join(&name), &body).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{name}.sig")), sig).map_err(|e| e.to_string())?;
+    println!(
+        "stick {} {} files={} bytes={}",
+        m.id,
+        m.version,
+        m.files.len(),
+        m.total_size()
+    );
+    Ok(())
+}
+
 fn verify(args: &[String]) -> Result<(), String> {
     let path = PathBuf::from(args.first().ok_or("verify: <manifest> missing")?);
     let (m, signer) =
@@ -219,7 +343,9 @@ fn main() -> ExitCode {
         Some("verify") => verify(rest),
         Some("find") => find_cmd(rest),
         Some("install") => install(rest),
-        _ => Err("usage: ultar-modelpack make|sign|verify|find|install …".into()),
+        Some("sign-ext") => sign_ext(rest),
+        Some("stick") => stick(rest),
+        _ => Err("usage: ultar-modelpack make|sign|verify|find|install|sign-ext|stick …".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

@@ -18,10 +18,13 @@ on:
       kind:
         description: "What is delivered"
         type: choice
-        options: [apps, components, update, os]
+        options: [apps, components, update, os, models]
         required: true
       apps:
         description: "apps: only these (crate, binary or short name, space-separated; empty = all of apps.list)"
+        default: ""
+      model:
+        description: "models: id of a manifest in tools/release/models (its parts go on sticks: model-stick.sh)"
         default: ""
       runtime:
         description: "components: which runtime"
@@ -58,6 +61,7 @@ jobs:
     env:
       KIND: ${{ inputs.kind }}
       APPS: ${{ inputs.apps }}
+      MODEL: ${{ inputs.model }}
       RUNTIME: ${{ inputs.runtime }}
       EDITION: ${{ inputs.edition }}
       CHANNEL: ${{ inputs.channel }}
@@ -99,6 +103,10 @@ jobs:
             sudo chown -R "$(id -u):$(id -g)" "$D/component"
             bash tools/release/pack-upload.sh components "$D/component"
             mv out/upload/ultar-component-*.zip delivery-in/ ;;
+          models)
+            case "$MODEL" in ''|*[!a-z0-9._-]*) echo "::error::model id '$MODEL'"; exit 1 ;; esac
+            [ -f "tools/release/models/$MODEL.modelpack.toml" ] || { echo "::error::no tools/release/models/$MODEL.modelpack.toml"; exit 1; }
+            cp "tools/release/models/$MODEL.modelpack.toml" delivery-in/ ;;
           update|os)
             EDITION=$EDITION UPDATE_CHANNEL=$CHANNEL bash tools/release/build-release.sh | tee build.log
             if [ "$KIND" = update ]; then
@@ -213,6 +221,8 @@ jobs:
             ULTAR_STORE_CURRENT=$RUNNER_TEMP/current bash tools/release/deliver.sh "$KIND" delivery-in/*.zip "$OUT" ;;
           update)
             bash tools/release/deliver.sh update delivery-in/*.zip "$OUT" ;;
+          models)
+            bash tools/release/deliver.sh models delivery-in/*.modelpack.toml "$OUT" ;;
           os)
             VER=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
             bash tools/release/deliver.sh os "$VER" "$CHANNEL" delivery-in/notes.json "$OUT" \

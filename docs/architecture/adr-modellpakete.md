@@ -51,7 +51,7 @@ Ergebnis: Helfer-Oberfläche und Modell-Dienst laufen mit einem Modell, sobald e
    Zur Stufe `gross` (15.12.2026): Qwen4 läuft im eigenen Rechenweg unter dem Ultar-Kern mit 17,8 / 26,5 Token/s
    ohne/mit MTP (`integration/ultar-infer.md`, Teil G); im Helfer-Test lag es bei den Werkzeugaufrufen gleichauf bis
    knapp unter Qwen3.6 (richtig 17/18 und 25/28 gegen 18/18 und 27/28, `integration/ultar-agentd.md`). Die Datei ist
-   mit 36,2 GB größer als Qwen3.6 (rund 22 GB): Geräte mit 32 GB fallen aus der Stufe. Paket: `tools/llm-modelpack.sh`.
+   mit 36,2 GB größer als Qwen3.6 (rund 22 GB): Geräte mit 32 GB fallen aus der Stufe. Paket: `tools/llm-modelpack.sh`; geliefert als Lieferung `models` (Manifest `tools/release/models/`, signiert mit dem Store-Schlüssel), Teile per Stick mit `tools/release/model-stick.sh` (`integration/delivery.md`).
 
    Wer keine Stufe nimmt, behält den Helfer mit festen Befehlen oder nutzt das Modell eines Geräts im Verbund
    (`Brain::Mesh`). Die Größen in der Tabelle sind die des Katalogs in `ultar-llm/src/models.rs`; verbindlich ist das
