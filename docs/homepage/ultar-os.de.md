@@ -62,7 +62,7 @@ Emulator QEMU), **Labor** (Unit-Tests oder unter Linux), **gebaut** (noch ohne P
 | 85 von 204 | Punkte der Geräte-Prüfliste bestanden, 4 mit Fehler, 115 noch offen | am Gerät, 12.12.2026 |
 | 51 MB | Installationsabbild 0.8.3 (Ubuntu 26.04.1 Desktop: 6,5 GB) | Liste der Ausgaben, releases.ubuntu.com, 10.12.2026 |
 | ≈ 7 200 | automatische Tests, CI-Aufträge je Änderung, Fuzzing für 8 Ziele | CI, Dezember 2026 |
-| 18,1 Token/s | eigener Rechenweg `ultar-infer`, Qwen3.6 35B (llama.cpp: 14,7–16,1; mit MTP 22–32); noch nicht im System | unter Linux, 05.12.2026 |
+| 26,5 Token/s | Qwen4 35B auf Ultar selbst (Beelink), eigener Rechenweg `ultar-infer` mit MTP, ohne Genauigkeitsverlust; ohne MTP 17,8; Testprogramm mit Laborkern, der Helfer im System rechnet noch auf dem Prozessor | am Gerät, 15.12.2026 |
 
 ## Im Vergleich (Ubuntu, Windows, macOS, Android)
 
@@ -103,7 +103,7 @@ Verbund am Gerät noch offen. Noch offen außerdem: unabhängige Sicherheitsprü
 
 - Schneller als Linux-basierte Systeme auf derselben Hardware – Messreihe gegen Ubuntu auf demselben Beelink
   (Start, Leerlauf, Speicher, Bildzeit) ist Teil der Hardware-Prüfung; bis dahin behaupten wir es nicht.
-- 100 Token/s mit einem 35B-Sprachmodell auf dem Beelink.
+- 100 Token/s mit einem 35B-Sprachmodell auf dem Beelink – heute auf Ultar 17,8 ohne und 26,5 mit Vorausschau (Qwen4).
 - Sprachsteuerung „Hey KM“ am Gerät – der Ablauf ist gebaut und unter Linux getestet; Spracherkennung, Sprachausgabe
   und ihre Modelle fehlen noch im Systemabbild.
 - Handy-Ausgabe auf echten Handys, Ultar-Kern für ARM64.

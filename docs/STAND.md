@@ -13,6 +13,12 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.0q Zweig `offen/5.1g-webseite-qwen4`, 15.12.2026 ??? Webseite mit Qwen4-Zahlen
+
+| Was | Ergebnis |
+|---|---|
+| Webseite (`/why/`, Ziele, `docs/homepage/ultar-os.*.md`) | Karte ???18,1 Token/s (Qwen3.6, Linux)??? ersetzt durch **26,5 Token/s** mit MTP auf Ultar am Beelink (Qwen4-35B-A3B, Testprogramm mit Laborkern, verlustfrei), ohne MTP 17,8; Ziel 100 Token/s nennt den neuen Stand. Messung zum Helfer auf dem Prozessor (Qwen3.6, 7,6 Token/s) bleibt als datierter Ger??tewert. |
+
 ### 1.0p Zweig `offen/3.16-wow64`, 15.12.2026 – 32-Bit-Code für Wine auf dem Ultar-Kern (Stufe 1)
 
 | Was | Ergebnis |
