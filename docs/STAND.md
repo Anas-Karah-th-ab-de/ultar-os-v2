@@ -13,17 +13,17 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0r Zweig `offen/5.1g-webseite-helfer`, 15.12.2026 ??? Webseite: Helfer-Pr??fung
+### 1.0r Zweig `offen/5.1g-webseite-helfer`, 15.12.2026 – Webseite: Helfer-Prüfung
 
 | Was | Ergebnis |
 |---|---|
-| `/assistant/` und `docs/homepage/ultar-os.*.md` | Abschnitt ???Was wir gepr??ft haben???: 17/18 und 25/28 richtig, Einschleusung ohne eigenm??chtige ??nderung, ~6 s je Bitte mit MTP (Linux, 14.12., `integration/ultar-agentd.md`); Laden unter dem Ultar-Kern 31 s (Ger??t, 15.12.); offen: Stummschalten auf Arabisch, ???was kannst du????, Lauf unter dem Ultar-Kern, Modell und Grafik-Bau im Abbild (OFFEN-PLAN 5.1a???f). |
+| `/assistant/` und `docs/homepage/ultar-os.*.md` | Abschnitt „Was wir geprüft haben“: 17/18 und 25/28 richtig, Einschleusung ohne eigenmächtige Änderung, ~6 s je Bitte mit MTP (Linux, 14.12., `integration/ultar-agentd.md`); Laden unter dem Ultar-Kern 31 s (Gerät, 15.12.); offen: Stummschalten auf Arabisch, „was kannst du?“, Lauf unter dem Ultar-Kern, Modell und Grafik-Bau im Abbild (OFFEN-PLAN 5.1a–f). |
 
-### 1.0q Zweig `offen/5.1g-webseite-qwen4`, 15.12.2026 ??? Webseite mit Qwen4-Zahlen
+### 1.0q Zweig `offen/5.1g-webseite-qwen4`, 15.12.2026 – Webseite mit Qwen4-Zahlen
 
 | Was | Ergebnis |
 |---|---|
-| Webseite (`/why/`, Ziele, `docs/homepage/ultar-os.*.md`) | Karte ???18,1 Token/s (Qwen3.6, Linux)??? ersetzt durch **26,5 Token/s** mit MTP auf Ultar am Beelink (Qwen4-35B-A3B, Testprogramm mit Laborkern, verlustfrei), ohne MTP 17,8; Ziel 100 Token/s nennt den neuen Stand. Messung zum Helfer auf dem Prozessor (Qwen3.6, 7,6 Token/s) bleibt als datierter Ger??tewert. |
+| Webseite (`/why/`, Ziele, `docs/homepage/ultar-os.*.md`) | Karte „18,1 Token/s (Qwen3.6, Linux)“ ersetzt durch **26,5 Token/s** mit MTP auf Ultar am Beelink (Qwen4-35B-A3B, Testprogramm mit Laborkern, verlustfrei), ohne MTP 17,8; Ziel 100 Token/s nennt den neuen Stand. Messung zum Helfer auf dem Prozessor (Qwen3.6, 7,6 Token/s) bleibt als datierter Gerätewert. |
 
 ### 1.0p Zweig `offen/3.16-wow64`, 15.12.2026 – 32-Bit-Code für Wine auf dem Ultar-Kern (Stufe 1)
 
