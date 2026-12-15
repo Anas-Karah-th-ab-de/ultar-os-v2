@@ -142,6 +142,8 @@ pub struct Browser<E: WebEngine> {
     page_size: Option<(TabId, u32, u32)>,
     toast_id: u32,
     closed: bool,
+    /// The engine host is gone; the window stays ([`Browser::engine_lost`]).
+    engine_gone: bool,
     /// The way to the system dialog for site permissions.
     asker: Box<dyn Asker>,
     /// The request the system dialog is asked about now.
@@ -197,6 +199,7 @@ impl<E: WebEngine> Browser<E> {
             page_size: None,
             toast_id: 0,
             closed: false,
+            engine_gone: false,
             asker: Box::new(NoDialog),
             asking: None,
             text: text::PageText::default(),
@@ -379,6 +382,48 @@ impl<E: WebEngine> Browser<E> {
             self.state.unsaved_visits = 0;
         }
         Ok(())
+    }
+
+    /// The engine host is gone (it ended or broke the protocol): the window stays and says so
+    /// once, with the host's last line of output (why it ended); later calls of the engine fail
+    /// and are not shown again. Before 2026-12-15 the error ended the browser, which the launcher
+    /// started again on an empty start page – "the page loads again, empty" (G1).
+    pub fn engine_lost(&mut self) {
+        if self.engine_gone {
+            return;
+        }
+        self.engine_gone = true;
+        let why = self.engine.last_words();
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!(
+                "ultar-web: engine host gone: {}",
+                why.as_deref().unwrap_or("-")
+            ),
+        );
+        let ids: Vec<_> = self.state.tabs.list().iter().map(|t| t.engine).collect();
+        for id in ids {
+            if let Some(t) = self.state.tabs.by_engine(id) {
+                t.loading = false;
+                t.crashed = true;
+            }
+        }
+        self.toast_id = self.toast_id.wrapping_add(1);
+        let label = match why {
+            Some(line) => ultar_ui::widgets::Label::data(format!(
+                "{} – {line}",
+                self.ui.translator().t("web.engine-gone")
+            )),
+            None => ultar_ui::widgets::Label::key("web.engine-gone"),
+        };
+        let toast =
+            ultar_ui::widgets::Toast::new(self.toast_id, ultar_ui::widgets::Tone::Error, label);
+        let _ = self.ui.show_toast(toast);
+    }
+
+    /// Whether the engine host is gone ([`Browser::engine_lost`]).
+    pub fn is_engine_gone(&self) -> bool {
+        self.engine_gone
     }
 
     /// Shows a short message (toast) with a catalog key.

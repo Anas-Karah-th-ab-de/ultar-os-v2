@@ -239,6 +239,24 @@ impl Surface {
     }
 }
 
+/// An error of the engine host (gone, out of protocol, its socket broken) does not end the
+/// window: the browser says so once and stays ([`Browser::engine_lost`]); every other error ends it.
+fn survive<E: WebEngine>(
+    browser: &mut Browser<E>,
+    r: Result<(), WindowError>,
+) -> Result<(), WindowError> {
+    use crate::engine::EngineError;
+    match r {
+        Err(WindowError::App(AppError::Engine(
+            EngineError::Disconnected | EngineError::Io(_) | EngineError::Protocol(_),
+        ))) => {
+            browser.engine_lost();
+            Ok(())
+        }
+        other => other,
+    }
+}
+
 /// Shows `browser` in a new toplevel window of `client` until the window is closed or the
 /// last tab closes. Settings, history and permissions are written at the end.
 pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result<(), WindowError> {
@@ -255,13 +273,22 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
         while let Some(event) = s.client.next_event(Some(Duration::ZERO))? {
-            s.event(browser, event)?;
+            let r = s.event(browser, event);
+            survive(browser, r)?;
             if browser.is_closed() || s.window.close_requested() {
                 break;
             }
         }
-        browser.pump(Some(Duration::ZERO))?;
-        browser.tick(s.started.elapsed().as_millis() as u64)?;
+        if !browser.is_engine_gone() {
+            let r = browser
+                .pump(Some(Duration::ZERO))
+                .map_err(WindowError::from);
+            survive(browser, r)?;
+        }
+        let r = browser
+            .tick(s.started.elapsed().as_millis() as u64)
+            .map_err(WindowError::from);
+        survive(browser, r)?;
         s.announce(browser)?;
         s.draw(browser)?;
     }

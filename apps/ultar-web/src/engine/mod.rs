@@ -349,6 +349,10 @@ pub trait WebEngine {
     fn unable(&self) -> Option<&'static str> {
         None
     }
+    /// The last line the engine's own process wrote before it ended (why it ended), if any.
+    fn last_words(&self) -> Option<String> {
+        None
+    }
     /// A descriptor that becomes readable when [`WebEngine::poll`] has events (the window
     /// waits on it together with the compositor); `None` for engines without one.
     fn wake_fd(&self) -> Option<BorrowedFd<'_>> {

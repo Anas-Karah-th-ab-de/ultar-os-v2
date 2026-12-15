@@ -56,6 +56,7 @@ web.error.too-long = The address is too long.
 web.error.invalid = This address is not valid.
 web.error.scheme = The browser does not open this kind of address.
 web.crashed = This page stopped working. Reload to try again.
+web.engine-gone = The page engine has ended; the browser shows no pages until it is started again
 web.offline.no_tor = Pages cannot be opened: the protected connection (Tor) did not start, and no page is loaded without it. Open the browser again.
 web.offline.no_engine = Pages cannot be shown: the page engine did not start. Open the browser again.
 web.handoff.missing = The Files app is not installed.

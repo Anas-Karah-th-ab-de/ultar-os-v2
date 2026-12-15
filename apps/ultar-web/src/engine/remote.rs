@@ -136,6 +136,8 @@ pub struct RemoteEngine {
     buffers: BTreeMap<TabId, Buffer>,
     tabs: BTreeMap<TabId, bool>,
     next_tab: u32,
+    /// The host's last lines of standard error (passed on to the browser's own).
+    last: std::sync::Arc<std::sync::Mutex<VecDeque<String>>>,
 }
 
 impl RemoteEngine {
@@ -154,10 +156,37 @@ impl RemoteEngine {
             .envs(HOST_ENV)
             .stdin(Stdio::from(theirs))
             .stdout(Stdio::null())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(EngineError::Start)?;
         let mut engine = RemoteEngine::with_socket(ours);
+        let mut child = child;
+        if let Some(err) = child.stderr.take() {
+            let last = engine.last.clone();
+            // the host's lines go on to the app's log; the last few stay for `last_words`
+            let _ = std::thread::Builder::new()
+                .name("engine-stderr".into())
+                .stack_size(64 * 1024)
+                .spawn(move || {
+                    use std::io::BufRead;
+                    for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
+                        let _ = std::io::Write::write_fmt(
+                            &mut std::io::stderr(),
+                            format_args!("{line}\n"),
+                        );
+                        let line = line.trim();
+                        if line.is_empty() {
+                            continue;
+                        }
+                        if let Ok(mut l) = last.lock() {
+                            if l.len() >= 8 {
+                                l.pop_front();
+                            }
+                            l.push_back(line.chars().take(300).collect());
+                        }
+                    }
+                });
+        }
         engine.child = Some(child);
         engine.wait_ready(READY_TIMEOUT)?;
         Ok(engine)
@@ -173,6 +202,7 @@ impl RemoteEngine {
             buffers: BTreeMap::new(),
             tabs: BTreeMap::new(),
             next_tab: 0,
+            last: Default::default(),
         }
     }
 
@@ -349,6 +379,10 @@ impl RemoteEngine {
 }
 
 impl WebEngine for RemoteEngine {
+    fn last_words(&self) -> Option<String> {
+        self.last.lock().ok().and_then(|l| l.back().cloned())
+    }
+
     fn create_tab(&mut self, private: bool) -> Result<TabId, EngineError> {
         if self.tabs.len() >= MAX_TABS {
             return Err(EngineError::Limit);

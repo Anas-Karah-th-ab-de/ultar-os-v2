@@ -38,4 +38,8 @@ kernel      = []
 # WebKit's page and network processes run in the browser's group (each page process ends itself at two fifths
 # of the memory, wpe-engine.md)
 memory_mb   = 2048
+# processes and threads of the browser's user (RLIMIT_NPROC of its cell): WebKit's network and page
+# processes run many threads each (JavaScript, garbage collection, media, workers); the default of
+# 128 ended page processes on G1 ("the page loads again, empty", 15.12.2026)
+pids        = 1024
 cpu         = "foreground"
