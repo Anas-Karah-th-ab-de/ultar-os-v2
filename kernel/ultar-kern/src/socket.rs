@@ -236,6 +236,45 @@ impl Sock {
 pub static SOCKS: Mutex<BTreeMap<usize, Sock>> = Mutex::new(BTreeMap::new());
 /// Obergrenzen gegen Überflutung aus dem Netz
 const MAX_SOCKS: usize = 4096;
+/// The TCP sockets of network namespace `ns` as Linux lists them in `/proc/net/tcp` (addresses as
+/// the bytes in memory read as a number of this machine, ports in hex, Linux's state numbers, the
+/// creator's user id). The browser's gate reads it to serve only its own user (`ultar-hal-system`
+/// `tcp_peers`).
+pub fn tcp_text(ns: u64) -> alloc::string::String {
+    use core::fmt::Write;
+    let mut t = alloc::string::String::from(
+        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n",
+    );
+    let ss = SOCKS.lock();
+    let tcp = ss.values().filter(|k| !k.udp && k.icmp == Icmp::No && k.ns == ns);
+    for (i, k) in tcp.enumerate() {
+        let st = match k.st {
+            Tcp::Established => 0x01,
+            Tcp::SynSent => 0x02,
+            Tcp::SynRcvd => 0x03,
+            Tcp::FinWait => 0x04,
+            Tcp::Closed => 0x07,
+            Tcp::CloseWait => 0x08,
+            Tcp::LastAck => 0x09,
+            Tcp::Listen => 0x0A,
+        };
+        let _ = writeln!(
+            t,
+            "{:4}: {:08X}:{:04X} {:08X}:{:04X} {:02X} {:08X}:{:08X} 00:00000000 00000000 {:5}        0 0",
+            i,
+            u32::from_ne_bytes(k.lip),
+            k.lport,
+            u32::from_ne_bytes(k.rip),
+            k.rport,
+            st,
+            k.unacked.len(),
+            k.rx.len(),
+            k.uid
+        );
+    }
+    t
+}
+
 /// Sockets one group below `apps`/`cells` may hold (the rest of the table stays for the others)
 const MAX_SOCKS_GROUP: usize = MAX_SOCKS / 8;
 /// Bytes waiting in the send queue (packets for addresses that are still being resolved)

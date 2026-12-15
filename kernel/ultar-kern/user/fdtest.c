@@ -9,10 +9,15 @@
 //     not open EBADF, for openat, fstatat, unlinkat, mkdirat, renameat, linkat, symlinkat, readlinkat,
 //     faccessat, fchownat, fchmodat and utimensat; nothing is touched in the working directory,
 //  3. in a new network namespace /proc/net/dev and the route socket (links, addresses, routes) show
-//     the loopback only.
+//     the loopback only,
+//  4. /proc/net/tcp lists both ends of a loopback TCP connection as established (01), with the
+//     addresses as Linux prints them and the user id of their owner (the browser's gate,
+//     ultar-hal-system tcp_peers).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <errno.h>
+#include <netinet/in.h>
 #include <fcntl.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
@@ -417,6 +422,48 @@ static void network_namespace(void) {
     check(listed_interfaces(&after) >= 0 && after == foreign, "host: /proc/net/dev is as before");
 }
 
+// both rows of a loopback connection in /proc/net/tcp: local and remote address swapped, state 01, our uid
+static void tcp_table(void) {
+    int l = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET};
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    socklen_t len = sizeof a;
+    check(l >= 0 && c >= 0 && bind(l, (struct sockaddr *)&a, sizeof a) == 0 && listen(l, 1) == 0 &&
+              getsockname(l, (struct sockaddr *)&a, &len) == 0,
+          "tcp: a listener on 127.0.0.1");
+    check(connect(c, (struct sockaddr *)&a, sizeof a) == 0, "tcp: connected over the loopback");
+    int s = accept(l, NULL, NULL);
+    struct sockaddr_in me;
+    len = sizeof me;
+    getsockname(c, (struct sockaddr *)&me, &len);
+    char want_c[32], want_s[32], text[16384];
+    snprintf(want_c, sizeof want_c, "%08X:%04X %08X:%04X 01", me.sin_addr.s_addr, ntohs(me.sin_port), a.sin_addr.s_addr, ntohs(a.sin_port));
+    snprintf(want_s, sizeof want_s, "%08X:%04X %08X:%04X 01", a.sin_addr.s_addr, ntohs(a.sin_port), me.sin_addr.s_addr, ntohs(me.sin_port));
+    int fd = open("/proc/net/tcp", O_RDONLY);
+    ssize_t n = 0, got;  // Linux hands the table out a page at a time
+    while (fd >= 0 && n < (ssize_t)sizeof text - 1 && (got = read(fd, text + n, sizeof text - 1 - n)) > 0) n += got;
+    if (fd >= 0) close(fd);
+    text[n] = 0;
+    int found = 0, uid_ok = 0;
+    char *save = NULL;
+    for (char *row = strtok_r(text, "\n", &save); row; row = strtok_r(NULL, "\n", &save)) {
+        char *at = strchr(row, ':');
+        if (!at) continue;
+        at += 2;
+        int both = strncmp(at, want_c, strlen(want_c)) == 0 || strncmp(at, want_s, strlen(want_s)) == 0;
+        if (!both) continue;
+        found++;
+        unsigned uid = ~0u;
+        if (sscanf(at, "%*s %*s %*s %*s %*s %*s %u", &uid) == 1 && uid == (unsigned)getuid()) uid_ok++;
+    }
+    check(n > 0, "tcp: /proc/net/tcp is readable");
+    check(found == 2, "tcp: /proc/net/tcp lists both ends as established");
+    check(uid_ok == 2, "tcp: with the owner's user id");
+    if (s >= 0) close(s);
+    close(c);
+    close(l);
+}
+
 int main(void) {
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -437,6 +484,7 @@ int main(void) {
     taken_by_a_link(dir);
     at_calls();
     network_namespace();
+    tcp_table();
     static const char *const made[] = {"sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");

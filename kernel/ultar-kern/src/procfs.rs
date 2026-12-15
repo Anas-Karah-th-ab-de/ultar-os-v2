@@ -149,8 +149,13 @@ pub fn open(path: &str) -> Option<Node> {
             // in another one sees its loopback only (isolation/net.rs)
             let ns = crate::isolation::net::NetView::current().ns;
             match sub {
-                "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("dev"), dir: false, size: 0 }])),
+                "" => Some(Node::Dir(alloc::vec![
+                    DirEnt { name: String::from("dev"), dir: false, size: 0 },
+                    DirEnt { name: String::from("tcp"), dir: false, size: 0 },
+                ])),
                 "dev" => file(crate::net::dev_text(ns)),
+                // TCP sockets of the reader's namespace with their owners (Linux layout)
+                "tcp" => file(crate::socket::tcp_text(ns)),
                 "ultar_routes" if ns == crate::isolation::net::HOST => file(crate::route::text()),
                 _ => None,
             }
