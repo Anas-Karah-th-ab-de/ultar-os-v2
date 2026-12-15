@@ -25,6 +25,10 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         "/qn",
     ];
     const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i"];
+    // a 32-bit installer of a 64-bit program (foreign-e2e.sh WIN_EXE=…, Notepad++ x64: NSIS)
+    const EXE: &str = "/opt/ultar-test/setup.exe";
+    const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
+    const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
     const STEPS: [(&[&str], &str, u64); 3] = [
         (&["/usr/bin/wine", "--version"], "wine-", 300),
         (&["/usr/bin/wineboot", "-i"], "", 1500),
@@ -43,7 +47,13 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         &[]
     };
     let mut failed: Vec<String> = Vec::new();
-    for &(program, expect, secs) in STEPS.iter().chain(more) {
+    let exe = [(WIN_EXE, "", 1500)];
+    let more_exe = if Path::new(EXE).exists() {
+        &exe[..]
+    } else {
+        &[]
+    };
+    for &(program, expect, secs) in STEPS.iter().chain(more).chain(more_exe) {
         let why = match run_for(program, secs) {
             Ok(out) if out.contains(expect) => None,
             Ok(out) => Some(tail(&out)),
@@ -52,6 +62,16 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
         let verdict = if why.is_none() { "ok" } else { "FEHLT" };
         println!("FOREIGN-WINDOWS: {} {verdict}", program.join(" "));
         failed.extend(why.map(|w| format!("{}: {w}", program.join(" "))));
+    }
+    if Path::new(EXE).exists() {
+        let there = Path::new(NPP).exists();
+        println!(
+            "FOREIGN-WINDOWS: 32-bit installer put the 64-bit program in place {}",
+            if there { "ok" } else { "FEHLT" }
+        );
+        if !there {
+            failed.push(format!("{NPP} missing after the installer"));
+        }
     }
     let result = if failed.is_empty() {
         Ok(())
@@ -76,7 +96,8 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
 fn wine_mounts(area: &Path) -> Result<(), String> {
     let errno = |what: &'static str| move |e: ultar_sys::Errno| format!("{what} {e:?}");
     sys_cell::mount_proc(&area.join("proc")).map_err(errno("proc"))?;
-    sys_cell::mount_tmpfs(&area.join("tmp"), "size=2147483648,mode=1777").map_err(errno("tmpfs"))?;
+    sys_cell::mount_tmpfs(&area.join("tmp"), "size=2147483648,mode=1777")
+        .map_err(errno("tmpfs"))?;
     let dev = area.join("dev");
     sys_cell::mount_tmpfs(&dev, "size=65536,mode=0755").map_err(errno("dev"))?;
     for node in sys_cell::DEV_NODES {
