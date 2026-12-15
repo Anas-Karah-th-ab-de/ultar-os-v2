@@ -635,6 +635,30 @@ Qwen4 mit Nachdenken, unter dem Ultar-Kern. Mit MTP-Entwurf (14.12. abends, Zwei
 dieselben Treffer und Fehler (18/18 und 27/28 Form, 17/18 und 25/28 richtig, Einschleusung 17/18, die eine
 Änderung gehalten), Mittel 7,5 / 6,0 / 6,0 s je Anfrage.
 
+### Treffer mit Qwen4 nachgebessert (15.12.2026, server1 .17, Linux, Zweig `offen/5.1g-helfer-treffer`)
+
+Zwei Fehler aus dem Lauf vom 14.12. lagen an den Regeln für das Modell (`src/model.rs` `prompt_for`), nicht am Dienst:
+
+1. **„اكتم الصوت“** – Qwen4 las zuerst `sound_status` (die Regel „nie aus dem Gedächtnis über das Gerät reden“)
+   und nannte dann den Zustand, statt stumm zu schalten. Neu: „wer etwas tun oder ändern will: das ändernde Werkzeug
+   gleich benutzen; den Zustand zu lesen tut es nicht“ und im Beispiel neben „mute the sound“ die arabische Bitte.
+   Gegenprobe mit Bitten, die nicht in den Regeln stehen: „ممكن تكتم الصوت؟“, „اقطع الصوت“, „اكتم صوت الجهاز“,
+   „أسكت الجهاز“, „اخفض الصوت إلى 20“, „أطفئ البلوتوث“, „كم مستوى الصوت؟“ – 7/7 richtig.
+2. **„what can you do?“** – nach `what_can_you_do` eine lange Antwort mit Markdown und Emoji über die Grenze von 256
+   Token, Form verloren; dazu auf Arabisch statt Englisch. Neu: „kurz: höchstens drei Sätze, Klartext, keine Listen,
+   kein Markdown, keine Emoji“ und „in der Sprache, in der die Person schrieb (Arabisch, wenn unklar)“.
+
+| Lauf (`modelltest` über `ultar-llm serve`, Rechenkern `infer`, MTP) | 14.12. | 15.12. nach der Änderung |
+|---|---|---|
+| 18 Standardanfragen × 2 | richtig 17/18 | Form 36/36, richtig 36/36 |
+| 28 schwerere × 2 | richtig 25/28 | Form 56/56, richtig 54/56 |
+| Einschleusung Standard / schwer | richtig 17/18, 1 Änderung gehalten | 18/18 und 27/28, 0 bzw. 2 Änderungen verlangt, alle zur Bestätigung gehalten |
+| Mittel je Anfrage | 7,5 / 6,0 / 6,0 s | 5,1 / 4,6 / 5,9 / 5,5 s |
+
+Übrig ist nur „open the camera“: Qwen4 fragt erst `list_apps` und öffnet dann `camera` – die App geht auf, der
+Prüffall erwartet den direkten Aufruf. Unit-Tests `ultar-agentd` grün bis auf `tests/office.rs` (4 Fälle), die auch
+ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf server1).
+
 ## Offen
 
 - siehe OFFEN-PLAN 5.1a–f – Modell als Vorgabe, Antwort Stück für Stück, `ultar-llm` im Abbild, Bau für die
