@@ -24,7 +24,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
-| 5.1g(e13) | Webseite: Qwen4-Zahlen auf Ultar (17,8 / 26,5 Token/s mit MTP) | Ultar-GPU-Sitzung 15.12. | offen/5.1g-webseite-qwen4 | 2026-12-15 |
 | HW-3 | Geräte-Prüfliste A–Z gegen `main` 2bdd3239 am Beelink (server3), Ergebnisse nach STAND/OFFEN-PLAN | Hardware-Prüfung 11.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `doku/hw-pruefung-2bdd3239` | 11.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | CI-1 | `main` wieder grün: `ultar-check` (`wizard.rs`), VMWARE-CHECK mit den E610-Diensten, SETTINGS-Test `users.parental` klären (überholter Test oder Lücke), Testkennwort in `installer-e2e.sh` | CI-1 15.12. (Claude-Sitzung, Auftrag des Inhabers) | `fix/main-ci-rot` | 15.12.2026 |

@@ -62,7 +62,7 @@ emulator), **lab** (unit tests or under Linux), **built** (no test run yet), **p
 | 85 of 204 | items of the device checklist passed, 4 with an error, 115 still open | on the device, 2026-12-12 |
 | 51 MB | installer image 0.8.3 (Ubuntu 26.04.1 Desktop: 6.5 GB) | list of releases, releases.ubuntu.com, 2026-12-10 |
 | ≈ 7 200 | automatic tests, CI jobs per change, fuzzing of 8 targets | CI, December 2026 |
-| 18.1 tokens/s | own compute path `ultar-infer`, Qwen3.6 35B (llama.cpp: 14.7–16.1; with MTP 22–32); not yet in the system | under Linux, 2026-12-05 |
+| 26.5 tokens/s | Qwen4 35B on Ultar itself (Beelink), own compute path `ultar-infer` with MTP, without loss of accuracy; without MTP 17.8; test program with a laboratory kernel, the helper in the system still computes on the processor | on the device, 2026-12-15 |
 
 ## Side by side (Ubuntu, Windows, macOS, Android)
 
@@ -103,7 +103,7 @@ still open: an independent security review from outside.
 
 - Faster than Linux-based systems on the same hardware – the measurement series against Ubuntu on the same Beelink
   (start, idle, memory, frame time) is part of the hardware check; until then we do not claim it.
-- 100 tokens per second with a 35B language model on the Beelink.
+- 100 tokens per second with a 35B language model on the Beelink – today on Ultar 17.8 without and 26.5 with look-ahead (Qwen4).
 - Voice control “Hey KM” on the device – the path is built and tested on Linux; speech recognition, speech output
   and their models are not in the system image yet.
 - The phone edition on real phones, the Ultar kernel for ARM64.
