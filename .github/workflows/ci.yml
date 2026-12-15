@@ -209,6 +209,8 @@ jobs:
 
       - name: Production path approvals (two people, unchanged files, no network; SECURITY-AUDIT R-22)
         run: bash tools/release/test-freigabe.sh
+      - name: Signing service of the GitHub delivery (approval, window, refusals; throw-away keys)
+        run: bash tools/release/test-sign-dienst.sh
 
       - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
         run: bash tools/release/component-e2e.sh
