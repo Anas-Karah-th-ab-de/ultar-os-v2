@@ -21,6 +21,10 @@ pub const OWN: u64 = 0x200;
 /// Bit 10 (free for software): the page holds a copy of a file below a `noexec` mount – `mprotect`
 /// never makes it executable.
 pub const NOEXEC_FILE: u64 = 0x400;
+/// Bit 52 (free for software): a page of a file object mapped privately and read-only (`mmap`
+/// `MAP_PRIVATE` without `PROT_WRITE`, `filemap::object_same`): shared between processes; before it
+/// becomes writable, `mprotect` puts a private copy in its place (`copy_private_file`).
+pub const PRIVATE_FILE: u64 = 1 << 52;
 pub const NX: u64 = 1 << 63;
 const ADDR: u64 = 0x000f_ffff_ffff_f000;
 
@@ -358,7 +362,7 @@ impl AddrSpace {
                     if shared && w && x {
                         return false;
                     }
-                    if shared && x && e & nx() != 0 && !own {
+                    if shared && x && e & nx() != 0 && !own && e & PRIVATE_FILE == 0 {
                         return false;
                     }
                     if shared && w && e & W == 0 && !own {

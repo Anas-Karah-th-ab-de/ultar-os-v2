@@ -4086,6 +4086,13 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
+    // a private read-only mapping of a file (a library's code and read-only data): the pages of one
+    // object for every process instead of a copy each (filemap::object_same)
+    if flags & 0x20 == 0 && flags & 0xf == 2 && prot & 2 == 0 && len >= PRIVATE_SHARE_MIN {
+        if let Some(r) = mmap_file_private_ro(addr, len, prot, flags, fd, off) {
+            return r;
+        }
+    }
     let data = if flags & 0x20 == 0 {
         match mmap_file(fd, prot, off) {
             Ok(d) => Some(d),
@@ -4112,6 +4119,51 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         map_copy(p, va, len, (w || prot & 1 != 0 || prot == 0, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
     })
     .unwrap_or(-ENOMEM)
+}
+
+/// Private read-only file mappings from this size on share the file object's pages; smaller ones
+/// stay a private copy (a page or two: not worth an object).
+const PRIVATE_SHARE_MIN: u64 = 64 * 1024;
+
+/// `MAP_PRIVATE` without `PROT_WRITE` of a file: its pages from the file's object (`filemap::object_same`),
+/// shared with every other such mapping, never writable until `mprotect` copies them
+/// (`copy_private_file`); what lies past the file's last page is zeros as before. `None`: not such a
+/// case (no file, a `noexec` file, an object that differs from the file now, no memory) – the caller
+/// makes a private copy.
+fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
+    let (data, path, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
+        Some(FdKind::File { of, path, no_exec, .. }) if !of.spooled() => Some((of.data(), path.clone(), *no_exec)),
+        _ => None,
+    })
+    .flatten()?;
+    if no_exec || off & 0xfff != 0 || data.is_empty() {
+        return None;
+    }
+    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
+    if off >= file_pages {
+        return None;
+    }
+    let obj = crate::filemap::object_same(&path, &data)?;
+    drop(data);
+    let what = crate::memfd::Backing::of(obj, false, off);
+    let frames = what.frames(len.min(file_pages - off))?;
+    let mapped = frames.len() as u64 * 4096;
+    with(|p| {
+        let va = match place(p, addr, len, flags) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
+            return -ENOMEM;
+        }
+        // past the file: zeros, read-only like the rest (as the copy had them)
+        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
+            p.space().unmap_shared(va, mapped);
+            return -ENOMEM;
+        }
+        va as i64
+    })
+    .or(Some(-ENOMEM))
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or
@@ -4177,6 +4229,10 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
             (true, false) => sp.own_objects_writable(addr, len, p.tgid),
             _ => false,
         };
+        // a private read-only file mapping that becomes writable gets its own copy of those pages first
+        if w && !sp.copy_private_file(addr, len) {
+            return -ENOMEM;
+        }
         if !sp.may_protect(addr, len, w, x, own) {
             return -EACCES;
         }

@@ -8,6 +8,37 @@ impl AddrSpace {
     /// Map `frames` (pages this address space does not own) at `va` and remember `what` keeps them alive.
     /// `false`: no memory for a page table or the list – nothing stays mapped.
     pub fn map_shared(&self, va: u64, frames: &[u64], writable: bool, what: crate::memfd::Backing) -> bool {
+        self.map_shared_as(va, frames, if writable { W } else { 0 } | nx(), what)
+    }
+
+    /// The pages of a file object for a private read-only mapping (`PRIVATE_FILE`), executable when
+    /// `exec`: never writable here; `copy_private_file` puts a private copy in place first.
+    pub fn map_private_file(&self, va: u64, frames: &[u64], exec: bool, what: crate::memfd::Backing) -> bool {
+        self.map_shared_as(va, frames, super::PRIVATE_FILE | if exec { 0 } else { nx() }, what)
+    }
+
+    /// Before `[va, va + len)` becomes writable: every page there that is a shared page of a private
+    /// file mapping becomes an own page with the same bytes and the same execute right (as Linux's copy
+    /// on write, done at once). `false`: no memory – pages copied so far stay copied.
+    pub fn copy_private_file(&self, va: u64, len: u64) -> bool {
+        let mut a = va;
+        while a < va + len {
+            let e = self.walk(a).map(|e| *e).unwrap_or(0);
+            if e & P != 0 && e & super::OWN == 0 && e & super::PRIVATE_FILE != 0 {
+                let from = e & super::ADDR;
+                let x = e & super::NX == 0;
+                self.unmap(a);
+                let Some(to) = self.map(a, false, x) else { return false };
+                // SAFETY: `from` is a page of the file object (still held by the mapping's entry) and
+                // `to` the own page just made for `a`; both 4 KiB, identity-mapped for the kernel.
+                unsafe { core::ptr::copy_nonoverlapping(from as *const u8, to as *mut u8, 4096) };
+            }
+            a += 4096;
+        }
+        true
+    }
+
+    fn map_shared_as(&self, va: u64, frames: &[u64], rights: u64, what: crate::memfd::Backing) -> bool {
         let end = va + frames.len() as u64 * 4096;
         // write-combining objects: past the caches (PAT entry 1, see `arch::pat_setzen`)
         let wc = matches!(&what, crate::memfd::Backing::Obj(o, ..) if o.write_combining());
@@ -28,7 +59,7 @@ impl AddrSpace {
                 self.unmap_shared(va, end - va);
                 return false;
             };
-            *e = pa | P | U | cache | if writable { W } else { 0 } | nx();
+            *e = pa | P | U | cache | rights;
         }
         true
     }

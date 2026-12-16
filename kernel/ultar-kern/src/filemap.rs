@@ -19,6 +19,9 @@ struct Entry {
     path: String,
     obj: Arc<MemObj>,
     written: bool,
+    /// The file content last found equal to the object (`object_same`): the same bytes of the same
+    /// open file are not compared again while they exist.
+    checked: alloc::sync::Weak<Vec<u8>>,
 }
 
 static FILES: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
@@ -39,8 +42,57 @@ pub fn object(path: &str, data: &[u8], writable: bool) -> Option<Arc<MemObj>> {
     if !crate::mem::try_reserve(&mut l, 1) {
         return None;
     }
-    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable });
+    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new() });
     Some(obj)
+}
+
+/// The object for a private read-only mapping of the file `path` whose content is `data`: the pages
+/// of one object serve every such mapping in every process (a library's code is in memory once, not
+/// once per process – G1 16.12.2026: each WebKit process held its own 118 MiB copy of its library).
+/// An object already there serves only while its bytes are exactly `data` (the file may have been
+/// replaced since): `None` then, and the caller makes a private copy as before.
+pub fn object_same(path: &str, data: &Arc<Vec<u8>>) -> Option<Arc<MemObj>> {
+    {
+        let mut l = FILES.lock();
+        if let Some(e) = l.iter_mut().find(|e| e.path == path) {
+            if e.checked.upgrade().is_some_and(|c| Arc::ptr_eq(&c, data)) {
+                return Some(e.obj.clone());
+            }
+            let obj = e.obj.clone();
+            drop(l);
+            if !same(&obj, data) {
+                return None;
+            }
+            let mut l = FILES.lock();
+            if let Some(e) = l.iter_mut().find(|e| Arc::ptr_eq(&e.obj, &obj)) {
+                e.checked = Arc::downgrade(data);
+            }
+            return Some(obj);
+        }
+    }
+    let obj = object(path, data, false)?;
+    if let Some(e) = FILES.lock().iter_mut().find(|e| Arc::ptr_eq(&e.obj, &obj)) {
+        e.checked = Arc::downgrade(data);
+    }
+    Some(obj)
+}
+
+/// Whether `obj` holds exactly `data` (compared a MiB at a time).
+fn same(obj: &MemObj, data: &[u8]) -> bool {
+    if obj.size() != data.len() as u64 {
+        return false;
+    }
+    const STEP: usize = 1 << 20;
+    let mut pos = 0;
+    while pos < data.len() {
+        let n = STEP.min(data.len() - pos);
+        match obj.read(pos as u64, n) {
+            Ok(b) if b[..] == data[pos..pos + n] => {}
+            _ => return false,
+        }
+        pos += n;
+    }
+    true
 }
 
 /// The object of `path` while the file is mapped shared somewhere.
