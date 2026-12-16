@@ -1,0 +1,27 @@
+# Task service (docs/integration/ultar-tasks.md): what runs on the machine and how busy it is, for
+# the task manager app. Reads /proc in the machine's own process view and the service files (how a
+# service is started); ends nothing itself and holds no kernel right – an app is ended through the
+# launcher, a service through the service manager under init.tasks (never a protected one or one
+# that runs as root) after an administrator confirmed it in the system dialog.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-taskd"
+args = [
+    "--bus", "/run/ultar/bus/taskd.sock",
+    "--log-socket", "/run/ultar/log/taskd.sock",
+]
+user = 860
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+notify = true
+# Runs only while the task manager is open (docs/architecture/adr-wecken-und-ruhe.md): a call of
+# `tasks` starts it, a minute of quiet ends it.
+after = ["bus"]
+manual = true
+wake = ["call:tasks"]
+idle_stop = 60
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"

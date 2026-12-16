@@ -17,6 +17,7 @@ ultar-remote         ultar-remote       -         system
 ultar-images         ultar-images       -         system
 ultar-media          ultar-media        -         system
 ultar-disks          ultar-disks        -         system
+ultar-tasks          ultar-tasks        -         system
 ultar-web            ultar-web          -         system
 ultar-phone          ultar-phone        -         system
 ultar-camera         ultar-camera       -         system

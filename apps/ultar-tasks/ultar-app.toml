@@ -1,0 +1,35 @@
+# Ultar task manager – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-tasks.md).
+id          = "tasks"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.tasks.name"
+description = "app.tasks.desc"
+icon        = "chip"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+schemes      = []
+multi_window = false
+
+[permissions]
+# The task service: what runs and how busy the device is, ending an app (through the launcher),
+# a service only after an administrator confirmed it in the system dialog (the service asks);
+# how full the drives are (the drive service).
+bus         = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "volumes.usage"]
+files       = []
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 128
+cpu         = "foreground"

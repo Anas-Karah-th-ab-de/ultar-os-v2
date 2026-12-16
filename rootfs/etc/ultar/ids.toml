@@ -115,6 +115,11 @@ netztreiber_e610_b = 858
 modeld = 859
 nobody = 65534
 
+# Task service (ultar-taskd, docs/integration/ultar-tasks.md): reads the process view for the task
+# manager, ends apps and services only through the launcher and the service manager. With it the
+# bus daemon is in one more group.
+taskd = 860
+
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
 # ultar-devd-seat (user seatd 848, rootfs/etc/ultar/devd-seat.toml).
@@ -165,6 +170,7 @@ powerd = ["busd", "logd"]
 sessiond = ["busd", "logd"]
 notifyd = ["busd", "logd"]
 calendard = ["busd", "logd"]
+taskd = ["busd", "logd"]
 audiod = ["busd", "logd"]
 mediad = ["busd", "logd"]
 captured = ["busd", "logd"]

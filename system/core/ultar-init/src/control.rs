@@ -22,8 +22,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{
     Control, ControlReply, Power, PowerAction, PowerReply, Status, StatusReply, Switch,
-    ADMIN_METHOD, ERROR_ALREADY, ERROR_SHUTTING_DOWN, ERROR_TOO_SOON, ERROR_UNKNOWN_SERVICE,
-    MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD, WAKE_METHOD,
+    ADMIN_METHOD, ERROR_ALREADY, ERROR_PROTECTED, ERROR_SHUTTING_DOWN, ERROR_TOO_SOON,
+    ERROR_UNKNOWN_SERVICE, MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD, TASKS_METHOD,
+    WAKE_METHOD,
 };
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
@@ -152,6 +153,15 @@ impl Admins {
         Identity::new(identity).is_ok_and(|id| policy.may_call(&id, SERVICE, SHUTDOWN_METHOD))
     }
 
+    /// Whether `identity` has the task service's pseudo method `init.tasks` (status, and
+    /// control of services that are not protected).
+    pub fn allows_tasks(&self, identity: &str) -> bool {
+        let Some(policy) = &self.policy else {
+            return false;
+        };
+        Identity::new(identity).is_ok_and(|id| policy.may_call(&id, SERVICE, TASKS_METHOD))
+    }
+
     /// Whether `identity` has `init.admin`.
     pub fn allows(&self, identity: &str) -> bool {
         let Some(policy) = &self.policy else {
@@ -261,11 +271,28 @@ pub fn answer(
         }
         return None;
     }
+    answer_managed(request, supervisor, admins, now);
+    None
+}
+
+/// `status` and `control`: for administrators, and narrowed (`init.tasks`) for the task
+/// service, which may not touch protected or root services.
+fn answer_managed(
+    request: IncomingRequest,
+    supervisor: &mut Supervisor,
+    admins: &Admins,
+    now: Instant,
+) {
     let caller = request.caller().to_owned();
-    if !admins.allows(&caller) {
+    let admin = admins.allows(&caller);
+    if !admin && !admins.allows_tasks(&caller) {
         supervisor.note(&format!("refused request caller={caller} reason=not_admin"));
         let _ = request.fail(ErrorCode::PermissionDenied);
-        return None;
+        return;
+    }
+    if !admin && request.method() == "control" {
+        answer_tasks_control(request, supervisor, &caller, now);
+        return;
     }
     let _ = match request.method() {
         "status" => request.respond::<Status>(|_| {
@@ -281,7 +308,50 @@ pub fn answer(
         }),
         _ => request.fail(ErrorCode::UnknownMethod),
     };
-    None
+}
+
+/// Whether the task service may act on `service`: not one the system cannot run without, and
+/// not one that runs as root (a service the supervisor does not know is left to `control`,
+/// which answers "unknown").
+pub(crate) fn tasks_may_control(supervisor: &Supervisor, service: &str) -> bool {
+    if ultar_bus::messages::tasks::is_protected(service) {
+        return false;
+    }
+    // without a user of its own a service runs as init (root on the system): refused too
+    match supervisor.own_user(service) {
+        None => true,
+        Some(uid) => uid.is_some_and(|uid| uid != 0),
+    }
+}
+
+/// `init.control` from the task service: a protected service is refused (and noted).
+fn answer_tasks_control(
+    request: IncomingRequest,
+    supervisor: &mut Supervisor,
+    caller: &str,
+    now: Instant,
+) {
+    let mut refused = None;
+    let _ = request.respond::<Control>(|control| {
+        if !tasks_may_control(supervisor, &control.service) {
+            refused = Some(control.service.clone());
+            return Err(ErrorCode::Service(ERROR_PROTECTED));
+        }
+        supervisor.note(&format!(
+            "tasks control caller={caller} action={} service={}",
+            control.action.word(),
+            control.service
+        ));
+        supervisor
+            .control(control.action, &control.service, now)
+            .map(|state| ControlReply { state })
+            .map_err(control_code)
+    });
+    if let Some(service) = refused {
+        supervisor.note(&format!(
+            "refused request caller={caller} reason=protected service={service}"
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -301,6 +371,9 @@ call = ["init.status", "init.control"]
 [[rule]]
 identity = "system.powerd"
 call = ["init.power", "init.shutdown"]
+[[rule]]
+identity = "system.taskd"
+call = ["init.status", "init.control", "init.tasks"]
 "#,
         )
         .unwrap();
@@ -308,6 +381,8 @@ call = ["init.power", "init.shutdown"]
         assert!(admins.allows("system.admin"));
         assert!(admins.allows_power("system.powerd") && !admins.allows("system.powerd"));
         assert!(!admins.allows("app.viewer"));
+        assert!(admins.allows_tasks("system.taskd") && !admins.allows("system.taskd"));
+        assert!(!admins.allows_power("system.taskd") && !admins.allows_tasks("app.viewer"));
         assert!(!admins.allows("Not A Name"));
         assert!(!Admins::new(None).allows("system.admin"));
         assert!(!admins.allows_power("app.viewer") && !Admins::new(None).allows_power("x.y"));

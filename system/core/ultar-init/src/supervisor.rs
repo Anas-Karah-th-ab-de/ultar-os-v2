@@ -455,6 +455,12 @@ impl Supervisor {
             .collect()
     }
 
+    /// The user a service runs as: `None` for an unknown service, `Some(None)` for one without
+    /// a `user` of its own (it runs as init, root on the system).
+    pub fn own_user(&self, name: &str) -> Option<Option<u32>> {
+        self.units.get(name).map(|unit| unit.spec.confinement.uid)
+    }
+
     /// State of one service.
     #[cfg(test)]
     fn state_of(&self, name: &str) -> Option<ServiceState> {

@@ -10171,6 +10171,26 @@ name = "ultar-sysfilter"
 version = "0.9.8"
 
 [[package]]
+name = "ultar-taskd"
+version = "0.9.8"
+dependencies = [
+ "toml 0.8.23",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-tasks"
+version = "0.9.8"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-telegram"
 version = "0.9.8"
 dependencies = [

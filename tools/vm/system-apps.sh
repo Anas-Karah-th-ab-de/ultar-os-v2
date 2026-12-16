@@ -12,7 +12,7 @@ system_apps() {
   # app.shared, through these. The phone draws its own window header: its manifest asks for
   # ui.client-header (granted to system apps at installation).
   ui="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$lang\""
-  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
+  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
 }
 
 system_app_manifest() {

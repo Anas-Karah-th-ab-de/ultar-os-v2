@@ -443,6 +443,25 @@ identity  = "system.printd"
 register  = ["print"]
 call      = ["sysdialog.print"]
 
+# Task service (860, docs/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
+# task manager. It reads the process view itself; asks the launcher which apps run and ends or
+# starts one (or its background program) as closing or opening it does; asks the service manager
+# which services run and controls one only under init.tasks – the service manager refuses the
+# protected services and every one that runs as root, whoever asks – and only after an
+# administrator confirmed exactly that action in the system dialog (sysdialog.authenticate with a
+# subject). No init.admin, no init.power, no kernel right.
+[[rule]]
+identity  = "system.taskd"
+register  = ["tasks"]
+call      = ["launcher.list", "launcher.stop", "launcher.start", "init.status", "init.control", "init.tasks", "sysdialog.authenticate"]
+
+# The task manager app: what runs and how busy the machine is, ending an app, and a service after
+# the administrator's confirmation (asked by the task service, not by the app); how full the
+# drives are.
+[[rule]]
+identity  = "app.tasks"
+call      = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "volumes.usage"]
+
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"

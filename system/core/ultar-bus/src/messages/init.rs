@@ -16,6 +16,12 @@ pub const ADMIN_METHOD: &str = "admin";
 /// Pseudo method whose call right lets an identity end the machine with
 /// [`Power`] (the power service; a rule listing only `init.power` is not enough).
 pub const SHUTDOWN_METHOD: &str = "shutdown";
+/// Pseudo method of the task service (`ultar-taskd`): `init.status`, and `init.control` of a
+/// service that is not protected (`crate::messages::tasks::PROTECTED_SERVICES`) and does not
+/// run as root – never an administrator, never `init.power`.
+pub const TASKS_METHOD: &str = "tasks";
+/// Error code of `init.control`: the task service asked about a protected service.
+pub const ERROR_PROTECTED: u32 = 5;
 /// Most services one reply lists.
 pub const MAX_SERVICES: usize = 256;
 /// Method of [`Switch`].

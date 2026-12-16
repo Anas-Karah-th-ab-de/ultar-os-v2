@@ -79,6 +79,7 @@
 //! | `vpn.import` / `set` / `remove` | calls | – | VPN service |
 //! | `bluetooth.state` | topic | yes | Bluetooth service (`ultar-btd`) |
 //! | `bluetooth.set` / `devices` / `connect` / `disconnect` | calls | – | Bluetooth service |
+//! | `tasks.snapshot` / `services` / `end` / `service` | calls | – | task service (`ultar-taskd`) |
 //! | `volumes.state` | topic | yes | removable-drive service (`ultar-volumed`) |
 //! | `volumes.eject` / `mount` | calls | – | removable-drive service |
 //! | `files.picked` | topic | no | Files as the picker of a file or folder (see [`filepick`]) |
@@ -185,6 +186,7 @@ pub mod settings_history;
 pub mod shell;
 pub mod ssh;
 pub mod sysdialog;
+pub mod tasks;
 pub mod update;
 pub mod voice;
 pub mod volumes;
@@ -284,6 +286,14 @@ mod tests {
         check_topic::<super::account_service::AccountFeatures>();
         check_call::<super::account_service::HelperTicket>();
         check_call::<super::account_service::SignIn>();
+    }
+
+    #[test]
+    fn task_service_contract_names_are_valid() {
+        check_call::<super::tasks::Snapshot>();
+        check_call::<super::tasks::Services>();
+        check_call::<super::tasks::End>();
+        check_call::<super::tasks::ServiceControl>();
     }
 
     #[test]

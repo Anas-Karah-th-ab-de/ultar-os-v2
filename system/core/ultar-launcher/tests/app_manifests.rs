@@ -20,6 +20,7 @@ fn base_app_manifests_parse() {
         "ultar-images",
         "ultar-media",
         "ultar-disks",
+        "ultar-tasks",
         "ultar-web",
     ] {
         let file = apps.join(app).join("ultar-app.toml");

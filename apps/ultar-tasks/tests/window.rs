@@ -1,0 +1,337 @@
+//! The task manager window on a stand-in task service: what is shown, that an app is ended only
+//! after the question, that a service change goes to the service (which asks in the system
+//! dialog) and a protected one offers nothing, and that every button fits a phone in Arabic.
+#![allow(clippy::unwrap_used)]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use ultar_bus::messages::tasks::{
+    AppService, Interface, Outcome, Owner, Process, Service, ServiceAction, ServicesReply,
+    SnapshotReply, Start,
+};
+use ultar_bus::messages::volumes::{Space, INTERNAL};
+use ultar_i18n::Lang;
+use ultar_tasks::app::{Ask, TasksApp};
+use ultar_tasks::model::Tab;
+use ultar_tasks::port::{Fake, Tasks};
+use ultar_tasks::view::Target;
+use ultar_ui::event::{Action, ActionKind};
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::Ui;
+use ultar_ui::Size;
+
+/// The fake, shared with the test so that it can see what was asked.
+struct Shared(Rc<RefCell<Fake>>);
+
+impl Tasks for Shared {
+    fn snapshot(&mut self) -> Option<SnapshotReply> {
+        self.0.borrow_mut().snapshot()
+    }
+    fn services(&mut self) -> Option<ServicesReply> {
+        self.0.borrow_mut().services()
+    }
+    fn usage(&mut self) -> Option<Vec<Space>> {
+        self.0.borrow_mut().usage()
+    }
+    fn end(&mut self, pid: u32) -> Outcome {
+        self.0.borrow_mut().end(pid)
+    }
+    fn control(&mut self, action: ServiceAction, name: &str, app: bool) -> Option<Outcome> {
+        self.0.borrow_mut().control(action, name, app)
+    }
+    fn answered(&mut self) -> Option<Outcome> {
+        self.0.borrow_mut().answered()
+    }
+}
+
+fn process(pid: u32, name: &str, owner: Owner, cpu: u32) -> Process {
+    Process {
+        pid,
+        ppid: 1,
+        name: name.into(),
+        uid: 20001,
+        owner,
+        cpu_permille: cpu,
+        memory_bytes: u64::from(pid) << 20,
+        threads: 2,
+        main: true,
+    }
+}
+
+fn snapshot() -> SnapshotReply {
+    SnapshotReply {
+        uptime_ms: 3 * 3_600_000 + 12 * 60_000,
+        processors: 8,
+        cpu_permille: Some(237),
+        memory_total: 16 << 30,
+        memory_available: 9 << 30,
+        gpu_permille: Some(41),
+        interfaces: vec![Interface {
+            name: "eth0".into(),
+            rx_per_s: 1_250_000,
+            tx_per_s: 20_000,
+            rx_total: 1 << 30,
+            tx_total: 1 << 20,
+        }],
+        processes: vec![
+            process(30, "ultar-web", Owner::App("browser".into()), 180),
+            process(12, "ultar-calendard", Owner::Service("calendard".into()), 3),
+            process(1, "ultar-init", Owner::System, 1),
+        ],
+    }
+}
+
+fn service(name: &str, state: &str, start: Start, protected: bool) -> Service {
+    Service {
+        name: name.into(),
+        state: state.into(),
+        pid: if state == "running" { 12 } else { 0 },
+        uid: 822,
+        restarts: 0,
+        start,
+        protected,
+    }
+}
+
+fn services() -> ServicesReply {
+    ServicesReply {
+        services: vec![
+            service("bus", "running", Start::Boot, true),
+            service("calendard", "running", Start::OnDemand, false),
+            service("printd", "stopped", Start::OnDemand, false),
+        ],
+        app_services: vec![AppService {
+            app: "mail".into(),
+            state: "running".into(),
+            pid: 40,
+        }],
+    }
+}
+
+fn open(lang: Lang, size: Size) -> (TasksApp, Rc<RefCell<Fake>>) {
+    let fake = Rc::new(RefCell::new(Fake::default()));
+    fake.borrow_mut().snapshots.push_back(snapshot());
+    fake.borrow_mut().services = Some(services());
+    fake.borrow_mut().spaces = Some(vec![Space {
+        id: INTERNAL.into(),
+        name: String::new(),
+        total_bytes: 512 << 30,
+        free_bytes: 300 << 30,
+    }]);
+    let ui = Ui::new(
+        PaintEnv::new(lang, ThemeKind::Dark),
+        InputMode::Pointer,
+        size,
+        ultar_tasks::i18n::translator(lang),
+    )
+    .unwrap();
+    let app = TasksApp::new(ui, Box::new(Shared(fake.clone()))).unwrap();
+    (app, fake)
+}
+
+fn act(app: &mut TasksApp, target: Target, kind: ActionKind) {
+    let node = app.node(&target).unwrap_or_else(|| panic!("{target:?}"));
+    app.actions(vec![Action { node, kind }]).unwrap();
+}
+
+fn press(app: &mut TasksApp, target: Target) {
+    act(app, target, ActionKind::Activated);
+}
+
+fn tab(app: &mut TasksApp, tab: Tab) {
+    act(app, Target::Tabs, ActionKind::Selected(tab.index()));
+    assert_eq!(app.tab(), tab);
+}
+
+fn row_of(app: &TasksApp, pid: u32) -> usize {
+    app.shown_processes()
+        .iter()
+        .position(|p| p.pid == pid)
+        .unwrap()
+}
+
+const WIDE: Size = Size::new(1000.0, 700.0);
+
+/// With `ULTAR_TASKS_SHOTS=<dir>`: the window as a picture.
+fn shot(app: &mut TasksApp, file: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_TASKS_SHOTS") {
+        let img = ultar_ui::snapshot::Image::from_canvas(
+            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
+        );
+        let png = img.encode_png().unwrap();
+        ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
+    }
+}
+
+#[test]
+fn the_busiest_process_comes_first_and_an_app_is_ended_only_after_the_question() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    assert_eq!(app.shown_processes()[0].pid, 30);
+    shot(&mut app, "processes-en.png");
+    // nothing chosen: "End" does nothing
+    press(&mut app, Target::End);
+    assert!(app.asking().is_none());
+    let row = row_of(&app, 30);
+    act(&mut app, Target::Table, ActionKind::Selected(row));
+    assert_eq!(app.chosen().pid, Some(30));
+    press(&mut app, Target::End);
+    assert!(matches!(app.asking(), Some(Ask::End { pid: 30, .. })));
+    assert!(fake.borrow().ended.is_empty(), "nothing before the answer");
+    press(&mut app, Target::Cancel);
+    assert!(app.asking().is_none() && fake.borrow().ended.is_empty());
+    press(&mut app, Target::End);
+    shot(&mut app, "end-question-en.png");
+    press(&mut app, Target::Confirm);
+    assert_eq!(fake.borrow().ended, [30]);
+    assert_eq!(
+        app.notice(),
+        Some(&("tasks.notice.done", "ultar-web".to_owned()))
+    );
+}
+
+#[test]
+fn a_service_process_is_not_ended_and_the_answer_names_the_service() {
+    let (mut app, fake) = open(Lang::De, WIDE);
+    fake.borrow_mut().outcome = Some(Outcome::IsService("calendard".into()));
+    let row = row_of(&app, 12);
+    act(&mut app, Target::Table, ActionKind::Selected(row));
+    press(&mut app, Target::End);
+    press(&mut app, Target::Confirm);
+    assert_eq!(
+        app.notice(),
+        Some(&("tasks.notice.is_service", "calendard".to_owned()))
+    );
+}
+
+#[test]
+fn the_search_and_the_sort_choose_what_is_shown() {
+    let (mut app, _) = open(Lang::En, WIDE);
+    let search = app.node(&Target::Search).unwrap();
+    app.ui.set_text(search, "calend").unwrap();
+    act(&mut app, Target::Search, ActionKind::TextChanged);
+    assert_eq!(app.shown_processes().len(), 1);
+    app.ui.set_text(search, "").unwrap();
+    act(&mut app, Target::Search, ActionKind::TextChanged);
+    act(&mut app, Target::Table, ActionKind::Sorted(4, true));
+    let pids: Vec<u32> = app.shown_processes().iter().map(|p| p.pid).collect();
+    assert_eq!(pids, [1, 12, 30]);
+}
+
+#[test]
+fn a_service_change_goes_to_the_service_and_a_protected_one_offers_nothing() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    tab(&mut app, Tab::Services);
+    act(&mut app, Target::Table, ActionKind::Selected(0));
+    for action in [
+        ServiceAction::Start,
+        ServiceAction::Stop,
+        ServiceAction::Restart,
+    ] {
+        assert!(
+            app.node(&Target::Service(action)).is_none(),
+            "bus is protected"
+        );
+    }
+    act(&mut app, Target::Table, ActionKind::Selected(1));
+    let start = app.node(&Target::Service(ServiceAction::Start)).unwrap();
+    assert!(app.ui.is_disabled(start), "it runs already");
+    // the answer comes later (the administrator is asked in the system dialog)
+    fake.borrow_mut().later = true;
+    press(&mut app, Target::Service(ServiceAction::Restart));
+    assert_eq!(
+        fake.borrow().controlled,
+        [(ServiceAction::Restart, "calendard".to_owned(), false)]
+    );
+    assert_eq!(app.notice().map(|n| n.0), Some("tasks.notice.waiting"));
+    let restart = app.node(&Target::Service(ServiceAction::Restart)).unwrap();
+    assert!(app.ui.is_disabled(restart), "one change at a time");
+    shot(&mut app, "services-en.png");
+    assert!(app.poll().unwrap());
+    assert_eq!(app.notice().map(|n| n.0), Some("tasks.notice.done"));
+    assert!(!app.poll().unwrap());
+}
+
+#[test]
+fn an_apps_background_program_is_stopped_after_the_question() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    tab(&mut app, Tab::Startup);
+    let items = app.shown_startup();
+    assert_eq!(
+        items.len(),
+        2,
+        "the bus and the mail app's background program"
+    );
+    let row = items.iter().position(|i| i.app).unwrap();
+    act(&mut app, Target::Table, ActionKind::Selected(row));
+    press(&mut app, Target::Service(ServiceAction::Stop));
+    assert_eq!(app.asking(), Some(&Ask::StopApp("mail".into())));
+    assert!(fake.borrow().controlled.is_empty());
+    press(&mut app, Target::Confirm);
+    assert_eq!(
+        fake.borrow().controlled,
+        [(ServiceAction::Stop, "mail".to_owned(), true)]
+    );
+    shot(&mut app, "startup-en.png");
+}
+
+#[test]
+fn every_button_fits_a_phone_and_without_a_service_it_says_so() {
+    for (lang, size) in [
+        (Lang::Ar, Size::new(360.0, 640.0)),
+        (Lang::De, Size::new(360.0, 640.0)),
+        (Lang::En, WIDE),
+    ] {
+        let (mut app, _) = open(lang, size);
+        let row = row_of(&app, 30);
+        act(&mut app, Target::Table, ActionKind::Selected(row));
+        press(&mut app, Target::End);
+        app.ui.layout();
+        for target in [Target::End, Target::Cancel, Target::Confirm, Target::Tabs] {
+            let r = app.ui.rect(app.node(&target).unwrap()).unwrap();
+            assert!(
+                r.x >= 0.0 && r.x + r.w <= size.w + 0.5,
+                "{lang:?} {target:?} {r:?}"
+            );
+        }
+        tab(&mut app, Tab::Performance);
+        app.refresh().unwrap();
+        if lang == Lang::Ar {
+            shot(&mut app, "performance-ar.png");
+        }
+        tab(&mut app, Tab::Services);
+        app.refresh().unwrap();
+    }
+    let fake = Rc::new(RefCell::new(Fake::default()));
+    let ui = Ui::new(
+        PaintEnv::new(Lang::En, ThemeKind::Dark),
+        InputMode::Pointer,
+        WIDE,
+        ultar_tasks::i18n::translator(Lang::En),
+    )
+    .unwrap();
+    let app = TasksApp::new(ui, Box::new(Shared(fake))).unwrap();
+    assert!(
+        app.node(&Target::Table).is_none(),
+        "the empty state instead"
+    );
+}
+
+#[test]
+fn every_text_exists_in_every_language() {
+    let keys: Vec<String> = include_str!("../locales/en.ftl")
+        .lines()
+        .filter_map(|l| l.split_once(" = ").map(|(k, _)| k.trim().to_owned()))
+        .collect();
+    for (lang, file) in [
+        ("ar", include_str!("../locales/ar.ftl")),
+        ("de", include_str!("../locales/de.ftl")),
+    ] {
+        for key in &keys {
+            assert!(
+                file.lines().any(|l| l.starts_with(&format!("{key} ="))),
+                "{lang}: {key}"
+            );
+        }
+    }
+}
