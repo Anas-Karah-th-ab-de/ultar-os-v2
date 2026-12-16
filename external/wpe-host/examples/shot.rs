@@ -195,7 +195,10 @@ fn watch(engine: &mut RemoteEngine, tab: TabId, built_in: bool) -> Result<bool, 
 /// `ULTAR_SHOT_LINGER=<s>`: keeps the page for that long after it came and prints what it still
 /// does (titles a test page sets while its requests finish).
 fn linger(engine: &mut RemoteEngine, seen: &mut Seen) -> Result<(), Failure> {
-    let secs = std::env::var("ULTAR_SHOT_LINGER").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let secs = std::env::var("ULTAR_SHOT_LINGER")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let until = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < until {
         for event in engine.poll(Some(Duration::from_millis(200)))? {
