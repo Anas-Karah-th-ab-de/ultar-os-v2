@@ -317,11 +317,11 @@ pub(crate) fn tasks_may_control(supervisor: &Supervisor, service: &str) -> bool 
     if ultar_bus::messages::tasks::is_protected(service) {
         return false;
     }
-    let status = supervisor.status();
-    status
-        .iter()
-        .find(|s| s.name == service)
-        .is_none_or(|s| s.uid != 0)
+    // without a user of its own a service runs as init (root on the system): refused too
+    match supervisor.own_user(service) {
+        None => true,
+        Some(uid) => uid.is_some_and(|uid| uid != 0),
+    }
 }
 
 /// `init.control` from the task service: a protected service is refused (and noted).
