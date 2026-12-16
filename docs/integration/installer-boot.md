@@ -102,7 +102,13 @@ switches that access on at the first start (port 2222; otherwise only the server
 port opens in that first start (the kernel looks at the switch every 2 s until it started the listener, `ssh.md`), before
 only from the second. `remote = on` (only with `ssh = on`, else without effect) also stores `sharing.remote_control` =
 true at the first start: a test machine of the owner is driven over SSH (`fernbild`, `tippen`) without a person
-switching it on after every installation; unit test `remote_control_only_together_with_the_developer_access`. Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
+switching it on after every installation; unit test `remote_control_only_together_with_the_developer_access`. `lock = off` (16.12.2026) stores `users.auto_login` = the account: the account service lets it sign in by itself only
+on an encrypted, opened data partition or under a laboratory kernel (`/proc/ultar/verity` says `bau labor`, never shipped);
+unit tests `automatic_sign_in_names_the_first_account`, `a_laboratory_kernel_allows_automatic_sign_in_on_plain_data`.
+`encrypt = labor` encrypts the data with the device chip and the known laboratory PIN (`ultar_slots::seal::LAB_PIN`); a
+laboratory loader enters it by itself when the start partition carries `\ultar\labor-pin`, every later question goes to
+the person (unit test `a_laboratory_start_answers_only_the_first_question_with_the_laboratory_pin`). Without it the data
+stays plain as before (Ubuntu beside it can still read logs and copy a model in). Test: `FERN=1 tools/kern-test/installer-e2e.sh` (in `ci.sh` as INSTALLER-FERN) – no key pressed, the disk
 with the old `ultar-data` is installed, a second foreign disk stays byte for byte unchanged, the installed disk starts
 alone with the account. Unit test `the_target_holds_the_required_partition_and_star_picks_the_only_one`. Device G1 (14.12.2026): installed
 twice this way from Ubuntu over SSH (stick written, spec beside it, BootNext), the Ubuntu disk untouched.
