@@ -34,6 +34,8 @@ pub const SETUP_METHOD: &str = "setup";
 pub const RESYNC: Duration = Duration::from_secs(2);
 /// The kernel's control file of the encrypted data partition (`none`, `locked`, `open`).
 pub const CRYPT_STATE: &str = ultar_hal_system::crypt::CONTROL;
+/// The kernel's verity state; `bau labor` marks a laboratory kernel (automatic sign-in on plain data).
+pub const LAB_STATE: &str = "/proc/ultar/verity";
 
 /// Command line of `ultar-accountd`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -276,6 +278,7 @@ pub fn run(
         uids: args.uids,
         system,
         crypt: Some(args.crypt_state.clone()),
+        lab: Some(LAB_STATE.into()),
     };
     let (link_tx, link_rx) = channel::<Box<IncomingRequest>>();
     let mut service = Service {

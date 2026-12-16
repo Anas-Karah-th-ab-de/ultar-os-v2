@@ -77,7 +77,7 @@ pub struct Prefs {
     /// [`Prefs::ssh_on`], only from the remote installation's spec (`remote = on`).
     pub remote_on: bool,
     /// The first account signs in by itself at every start (`users.auto_login`) – only from the
-    /// remote installation's spec (`lock = off` with `encrypt = labor`).
+    /// remote installation's spec (`lock = off`; the account service decides whether it takes effect).
     pub auto_login: bool,
 }
 
@@ -454,7 +454,7 @@ impl Wizard {
                 }
             }
         }
-        if self.prefs.auto_login && self.encryption != Encryption::None {
+        if self.prefs.auto_login {
             a.set("auto_login", "on");
         }
         a.set(

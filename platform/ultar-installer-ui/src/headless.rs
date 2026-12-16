@@ -120,8 +120,8 @@ pub struct Spec {
     /// partition carries the marker – the remote installation needs no person at the start. Without
     /// it the data stays plain, as before.
     pub encrypt_lab: bool,
-    /// `lock = off` (only with `encrypt = labor`): the first account signs in by itself
-    /// (`users.auto_login`; the account service allows it only on an encrypted, opened data partition).
+    /// `lock = off`: the first account signs in by itself (`users.auto_login`); the account service
+    /// allows it only on an encrypted, opened data partition or under a laboratory kernel.
     pub auto_login: bool,
 }
 
@@ -268,7 +268,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
             w.account[3].clone_from(&spec.ssh_key);
             w.prefs.ssh_on = spec.ssh_on;
             w.prefs.remote_on = spec.ssh_on && spec.remote_on;
-            w.prefs.auto_login = spec.encrypt_lab && spec.auto_login;
+            w.prefs.auto_login = spec.auto_login;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}

@@ -129,6 +129,7 @@ impl Rig {
             uids: (1000, 1003),
             system,
             crypt: Some(dir.join("crypt")),
+            lab: None,
         };
         let rig = Rig {
             creds: FakeCreds::default(),
@@ -216,6 +217,7 @@ fn creating_users_checks_names_ids_and_passwords() {
             uids: (1000, 1003),
             system: parse_ids("").unwrap(),
             crypt: None,
+            lab: None,
         }),
     );
     assert_eq!(again.view(true).users.len(), 3, "stored");
@@ -433,6 +435,7 @@ fn a_damaged_account_file_refuses_everything() {
         uids: (1000, 1003),
         system: Default::default(),
         crypt: None,
+        lab: None,
     });
     assert!(!acc.usable());
     assert_eq!(

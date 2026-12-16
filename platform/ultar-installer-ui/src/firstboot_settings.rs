@@ -91,7 +91,7 @@ pub fn settings_from(a: &Answers) -> Vec<(&'static str, Value)> {
     if a.get("ssh") == Some("on") && a.get("remote") == Some("on") {
         out.push(("sharing.remote_control", Value::Bool(true)));
     }
-    // automatic sign-in only from the remote installation's spec, only with encrypted data (headless)
+    // automatic sign-in only from the remote installation's spec (`lock = off`); accountd decides
     if a.get("auto_login") == Some("on") {
         if let Some(user) = a.get("user") {
             out.push(("users.auto_login", Value::text(user)));

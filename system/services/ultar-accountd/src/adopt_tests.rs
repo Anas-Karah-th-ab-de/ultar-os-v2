@@ -20,6 +20,7 @@ fn reopen(dir: &Dir, uids: (u32, u32)) -> Accounts {
         uids,
         system,
         crypt: None,
+        lab: None,
     })
 }
 

@@ -14,13 +14,15 @@
 use super::Accounts;
 
 impl Accounts {
-    /// The kernel says the data partition is encrypted and open (unreadable: no).
+    /// The kernel says the data partition is encrypted and open (unreadable: no) – or this is a
+    /// laboratory kernel, which never ships (see [`crate::core::Config::lab`]).
     pub fn auto_login_possible(&self) -> bool {
-        self.config
-            .crypt
-            .as_ref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .is_some_and(|s| s.trim() == "open")
+        let read = |p: &Option<std::path::PathBuf>| {
+            p.as_ref().and_then(|p| std::fs::read_to_string(p).ok())
+        };
+        read(&self.config.crypt).is_some_and(|s| s.trim() == "open")
+            || read(&self.config.lab)
+                .is_some_and(|s| s.lines().any(|l| l.trim() == "bau labor"))
     }
 
     /// The old setting's value as settingsd answered it at start; `true` when a user was

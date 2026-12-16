@@ -36,6 +36,10 @@ pub struct Config {
     /// The kernel's state of the encrypted data partition (`none`, `locked`, `open`); automatic
     /// sign-in only with `open`. `None` or unreadable: never (fail closed).
     pub crypt: Option<PathBuf>,
+    /// The kernel's verity state (`/proc/ultar/verity`): a laboratory kernel (`bau labor`) allows
+    /// automatic sign-in also on plain data – a test machine of the owner, driven without a person
+    /// (G1, 16.12.2026). `None` or unreadable: only the encrypted, open data partition counts.
+    pub lab: Option<PathBuf>,
 }
 
 /// A change of local users.

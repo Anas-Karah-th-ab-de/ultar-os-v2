@@ -30,6 +30,7 @@ fn reopen(rig: &Rig) -> Accounts {
         uids: (1000, 1003),
         system: parse_ids("[users]\nroot = 0\ndaemon = 1000\n").unwrap(),
         crypt: Some(rig.dir.join("crypt")),
+        lab: None,
     })
 }
 
@@ -61,6 +62,22 @@ fn automatic_sign_in_needs_the_encrypted_data_partition_unlocked() {
     assert_eq!(flags(&acc), vec![true, false], "one user at a time");
     acc.perform(auto(None), &rig.ports(), 0).unwrap();
     assert_eq!(flags(&acc), vec![false, false]);
+}
+
+#[test]
+fn a_laboratory_kernel_allows_automatic_sign_in_on_plain_data() {
+    let (rig, acc) = two_users("auto-lab");
+    std::fs::write(rig.dir.join("crypt"), "none\n").unwrap();
+    let with_lab = |text: &str| {
+        std::fs::write(rig.dir.join("verity"), text).unwrap();
+        let mut a = reopen(&rig);
+        a.config.lab = Some(rig.dir.join("verity"));
+        a.view(true).auto_login_possible
+    };
+    assert!(with_lab("aktiv ja\nbau labor\n"));
+    assert!(!with_lab("aktiv ja\nbau release\n"));
+    assert!(!with_lab("bau laboratory\n"));
+    drop(acc);
 }
 
 #[test]
