@@ -11,8 +11,8 @@ exec = "/usr/bin/ultar-llm"
 args = ["serve", "--socket", "/run/ultar/llm/llm.sock"]
 # Identity and rights: its own user (810) with one narrow kernel right. It reads the
 # models (world-readable files below /data/ultar), listens on its socket in
-# its own directory /run/ultar/llm (mode 0755, so clients reach the socket;
-# the socket itself is 0666 like before) and on 127.0.0.1:8080 (no
+# its own directory /run/ultar/llm (mode 0755); the socket is 0660, group llm – only
+# ultar-llm-bus is a member (ids.toml) – and on 127.0.0.1:8080 (no
 # privileged port). The fallback socket /run/ultar/llm.sock is root-only and
 # no longer used by the service.
 user = 810

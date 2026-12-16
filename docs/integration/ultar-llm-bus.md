@@ -9,6 +9,10 @@ Helfer (`ultar-agentd`) und Verbund (`ultar-mesh`) sprechen nur über den Bus. D
 womit er rechnet (Prozessor, iGPU, NPU). Dieser Dienst verbindet beide, ohne `ultar-llm` zu ändern.
 Er schaltet außerdem den Modell-Dienst ein und aus, je nachdem ob die Person den Assistenten eingeschaltet hat.
 
+Die Buchse hat Modus 0660 und Gruppe `llm`; nur dieser Dienst (Benutzer `llmbus`) ist Mitglied (`ids.toml`,
+`[members] llm`). Vorher fehlte die Mitgliedschaft: der Verbindungsaufbau scheiterte still, der Zustand blieb
+„kein Modell“, und der Helfer kannte nur feste Befehle, obwohl `model.gguf` lag und `ultar-llm serve` lief (G1, 16.12.2026).
+
 ## Aufbau
 
 Crate `system/services/ultar-llm-bus` (`src/backend.rs` Weg zum Modell-Dienst, `src/service.rs` Bus-Seite,
