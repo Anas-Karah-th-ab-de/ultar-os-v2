@@ -436,7 +436,22 @@ fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
         client,
         "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     )?;
-    client.flush()
+    client.flush()?;
+    // A close with unread bytes waiting (a head too long, a request body) is a reset, and the reset
+    // can overtake the answer: the engine then sees "connection reset" instead of the status (seen
+    // under load, 16.12.2026). So the answer is finished first and what is still coming is read away,
+    // a little and briefly.
+    let _ = client.shutdown(std::net::Shutdown::Write);
+    let _ = client.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+    let mut sink = [0u8; 4096];
+    let mut left = 64 * 1024;
+    while left > 0 {
+        match io::Read::read(client, &mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => left = left.saturating_sub(n),
+        }
+    }
+    Ok(())
 }
 
 /// Copies both ways. The engine closing its side ends the request to the site; the site
