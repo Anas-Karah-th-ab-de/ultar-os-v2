@@ -286,6 +286,15 @@ from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-pkg"]
 
+# Files' RAR unpacker (apps/ultar-files/src/bin/ultar-unrar.rs) limits itself before it reads an archive:
+# no new privileges, no Ultar rights, the system call filter, resource limits – the safe calls of the HAL,
+# no unsafe in the app. Files asks the same crate which kernel it runs on (whether to flush every copied
+# file, fs/copy.rs).
+[[allow]]
+from = "apps"
+to = "system-hal"
+crates = ["system/hal/ultar-sys"]
+
 # The browser plays the sound of pages through the sound card: the node's path from the HAL.
 [[allow]]
 from = "apps"

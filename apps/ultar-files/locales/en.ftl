@@ -236,3 +236,22 @@ files.notice.packed = The archive was created
 files.notice.sent = “{name}” was offered to the device; it asks there before it takes it
 files.notice.send_no_device = The device cannot take “{name}” now
 files.notice.send_failed = “{name}” could not be sent
+
+# Tabs, two sides, quick look (as in rustyfiles)
+files.cmd.open_tab = Open in new tab
+files.cmd.glance = Quick look
+files.tab.new = New tab
+files.tab.close = Close tab “{name}”
+files.dual.on = Two folders side by side
+files.dual.off = Show one folder
+files.other = Items of the other side
+files.glance.picture = Picture
+files.glance.more = The text goes on; open it for all of it.
+files.glance.folders = {count ->
+    [one] 1 folder
+   *[other] {count} folders
+}
+files.glance.files = {count ->
+    [one] 1 file
+   *[other] {count} files
+}

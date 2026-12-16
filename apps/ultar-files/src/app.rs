@@ -17,6 +17,7 @@ use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
 mod selection;
+mod sides;
 
 /// Which surface the app shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,7 +145,7 @@ impl App {
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
-            self.state.has_trash = false;
+            self.state.places.trash = false;
             self.state.outside.pick = Some(crate::pick::Pick {
                 purpose,
                 ticket: ticket.to_owned(),
@@ -221,12 +222,20 @@ impl App {
         };
         match listed {
             Ok(items) => {
-                let old = std::mem::replace(&mut s.items, items);
+                // pictures made before stay with their unchanged item: looked up by name (one
+                // pass, not one search of the old list per item – a folder of 50,000 items
+                // would otherwise take seconds)
+                let mut old: std::collections::HashMap<String, Item> =
+                    std::mem::replace(&mut s.items, items)
+                        .into_iter()
+                        .map(|o| (o.entry.name.clone(), o))
+                        .collect();
                 for i in &mut s.items {
-                    i.thumb = old
-                        .iter()
-                        .find(|o| o.entry == i.entry)
-                        .and_then(|o| o.thumb.clone());
+                    if let Some(o) = old.remove(&i.entry.name) {
+                        if o.entry == i.entry {
+                            i.thumb = o.thumb;
+                        }
+                    }
                 }
                 s.error = None;
             }
@@ -235,8 +244,9 @@ impl App {
                 s.error = Some(e);
             }
         }
-        let names: Vec<String> = s.items.iter().map(|i| i.entry.name.clone()).collect();
-        s.selected.retain(|n| names.contains(n));
+        let names: std::collections::HashSet<&str> =
+            s.items.iter().map(|i| i.entry.name.as_str()).collect();
+        s.selected.retain(|n| names.contains(n.as_str()));
         s.search.hits = (!s.search.query.trim().is_empty()).then(|| {
             s.items
                 .iter()
@@ -247,6 +257,7 @@ impl App {
                 .collect()
         });
         self.start_thumbnails();
+        self.reload_other();
     }
 
     fn start_thumbnails(&mut self) {
@@ -352,13 +363,14 @@ impl App {
         let mut effects = Vec::new();
         let mut rebuild = false;
         let before = fingerprint(&self.state);
+        if self.is_space_on_items(&actions, key_input) {
+            let effects = self.space_glance(actions);
+            return self.finish(effects, true);
+        }
         for a in actions {
             let target = self.built.targets.get(&a.node).cloned();
             match (&target, &a.kind) {
-                (_, ActionKind::ToastAction(_)) => effects.extend(update::command(
-                    &mut self.state,
-                    crate::action::Command::Undo,
-                )),
+                (_, ActionKind::ToastAction(_)) => effects.extend(self.undo()),
                 (_, ActionKind::ToastClosed(_)) => self.state.notice = None,
                 (_, ActionKind::SelectionChanged | ActionKind::Selected(_))
                     if Some(a.node) == self.built.items =>
@@ -379,11 +391,10 @@ impl App {
                 (Some(Target::PlacesMenu), kind) => {
                     effects.extend(self.places_action(a.node, kind)?)
                 }
-                (Some(Target::Items), ActionKind::RowActivated(row)) => {
-                    if let Some(name) = self.built.rows.get(*row).cloned() {
-                        effects.extend(update::open_item(&mut self.state, &name));
-                    }
-                }
+                (
+                    Some(t @ (Target::Items | Target::OtherSide)),
+                    kind @ (ActionKind::Selected(_) | ActionKind::RowActivated(_)),
+                ) => effects.extend(self.row_action(t, kind)),
                 (
                     Some(Target::Item(_)),
                     ActionKind::DragEnded {
@@ -450,6 +461,7 @@ impl App {
             return Ok(());
         }
         let mut effects = Vec::new();
+        let before = fingerprint(&self.state);
         for e in events {
             if let Event::Key { key, modifiers } = e {
                 self.read_selection();
@@ -463,8 +475,11 @@ impl App {
                 }
             }
         }
-        // the selection may have changed (select all, Escape): the tiles or rows show it
-        let changed = !effects.is_empty() || !self.tree_shows_selection();
+        // the selection may have changed (select all, Escape): the tiles or rows show it; a
+        // shortcut may have changed what the tree shows without an effect (Ctrl+1, Ctrl+2)
+        let changed = !effects.is_empty()
+            || !self.tree_shows_selection()
+            || fingerprint(&self.state) != before;
         self.finish(effects, changed)
     }
 }
@@ -472,7 +487,7 @@ impl App {
 /// What the tree shows besides the selection (a change means: build it again).
 fn fingerprint(s: &State) -> String {
     format!(
-        "{:?}{:?}{:?}{:?}{:?}{:?}{}{}{}",
+        "{:?}{:?}{:?}{:?}{:?}{:?}{}{}{}{}",
         s.folder,
         s.dialog,
         s.look.view,
@@ -481,7 +496,8 @@ fn fingerprint(s: &State) -> String {
         s.error,
         s.job.is_some(),
         s.edit.clipboard.is_some(),
-        s.search.query
+        s.search.query,
+        crate::panes::fingerprint(s)
     )
 }
 

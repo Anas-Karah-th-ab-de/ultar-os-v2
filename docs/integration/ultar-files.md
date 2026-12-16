@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 102 tests green, 1 more with root; window pictures headless, no device)
+Status: 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -11,14 +11,20 @@ the entry for packages of other systems. Boards *Main* and *DesktopTop*, CLICKS 
 
 ## Structure
 
-- Crate `apps/ultar-files` (lib `ultar_files` + bin `ultar-files`): `model.rs`, `action.rs`, `update.rs`,
+- Crate `apps/ultar-files` (lib `ultar_files` + bins `ultar-files` and `ultar-unrar`, the RAR unpacker
+  in a process of its own, see "RAR" below): `model.rs`, `action.rs`, `update.rs`, `panes.rs` (tabs, two
+  sides), `glance.rs` (the look by Space),
   `update_jobs.rs`, `jobs.rs`, `app.rs`, `app_effects.rs`, `view/`, `uri.rs`, `pick.rs` (the picker),
   `foreign.rs` (packages of other systems: `foreign.inspect`, `foreign.install`, see
   `docs/integration/ultar-foreign.md`), `service.rs`, `service/bus.rs`, `fs/` (`area.rs`, `safe.rs`,
-  `name.rs`, `copy.rs`, `archive.rs`, `archive_more.rs`).
+  `name.rs`, `copy.rs`, `archive.rs`, `archive_more.rs`, `rar.rs`), `unrar_wire.rs` (frames between Files
+  and `ultar-unrar`).
 - Manifest `apps/ultar-files/ultar-app.toml`: `[open] schemes = ["trash", "file", "files"]`,
   `multi_window = true`; files `home`, `documents`, `downloads`, `media:pictures`, `media:music`,
-  `media:videos`, `desktop`, `trash`, `removable` (all `rw`); no network; 60 MB.
+  `media:videos`, `desktop`, `trash`, `removable` (all `rw`); no network; 384 MB for the cell (the app
+  about 60, the rest for `ultar-unrar`; 60 MB before 2026-12-16).
+- Package: `prepare-payload.sh` puts `ultar-unrar` beside `ultar-files` and the MIT licence of its decoder
+  (`licenses/rarchive-MIT.txt`) under `assets/licenses/`.
 - Bus rule `app.files` (`rootfs/etc/ultar/bus-policy.toml`): call `launcher.start`, `launcher.list`,
   `launcher.resolve`, `volumes.eject`, `volumes.format`, `foreign.inspect`, `foreign.install`; subscribe
   `volumes.state`, `foreign.progress`; publish `files.picked`; a second rule for "Send to device"
@@ -93,9 +99,45 @@ characters of a name never reach the screen.
 `JobKind::Unlock`. A wrong password unpacks nothing and leaves no folder behind. The password lives
 in the job only; it is not stored.
 
-Not there: rar (its decoder's licence), taking one file out of an archive, packing as tar, a message
-that says "wrong password" rather than "could not be unpacked", locked archives in "Show contents"
-when the list itself is locked.
+### RAR (2026-12-16)
+
+`.rar` (RAR 1.5 to 7: LZ, PPMd, the standard filters, AES-128/AES-256, encrypted names) unpacks, shows
+its contents and asks for its password like zip and 7z. The decoder is `rarchive` 0.1.2 (MIT, pinned
+`=0.1.2`), the archive engine of rustyfiles (github.com/gelenmedya/rustyfiles); by its own notes
+(`docs/research.md` of rarchive) it was written without the UnRAR source, from the RARLAB technote, `rars`
+(Apache-2.0), libarchive (BSD-2) and compcol (MIT) – so the unrar licence question (B7) does not arise, and
+Files uses only decompression anyway. rarchive has `unsafe` in its inner loops (about 30 places: unchecked
+indexing, raw copies of matches) and reads hostile input, so **it never runs inside Files**:
+
+- `src/fs/rar.rs` opens the archive itself (below a granted area, `O_NOFOLLOW`), starts
+  `ultar-unrar extract|list` beside its own program with that descriptor as standard input, an empty
+  environment, `/` as working folder, standard error closed, and one end of a socket pair as standard output.
+  It writes the password (if any) on the socket and reads frames (`unrar_wire.rs`: entry, data ≤ 1 MiB,
+  end, failure, done; a name ≤ 4096 bytes; anything else ends the run).
+- `src/bin/ultar-unrar.rs` limits itself before it reads a byte: `no_new_privs` (else it stops), every
+  Ultar right dropped, the system call filter of `ultar_sys::seccomp` (else it stops), `RLIMIT_CORE` 0,
+  address space 2 GiB, 4096 descriptors, working folder `/`. It opens nothing but its own standard input again (or the parts of a set, below)
+  (`ultar_sys::own_descriptor_path(0)`), reads only archives that start with the RAR signature (zip and 7z
+  keep their own readers in Files), refuses an entry whose dictionary is larger than 256 MiB before decoding,
+  and writes no file: names and bytes go over the socket.
+- Files treats every frame as hostile: the names go through `archive::parts_of` (no `..`, no root, checked
+  names; a `\` is a separator, so `..\x` is refused too), links are reported and never made, the bounds of
+  `archive.rs` (200,000 entries, 64 GiB) hold, a file that fails (checksum, a stop of the program) is
+  removed, and a program silent for 60 s or a cancel ends it (`kill` + `wait` when the run is dropped).
+- Part sets (`name.part1.rar` …, or `name.rar` with `name.r00` …; `src/fs/rar_set.rs`): the decoder finds
+  the parts by name beside the one it opens. Files first checks that every part of the set there is a plain
+  file (a link anywhere in the set: the program gets only the one descriptor, the set reads as damaged),
+  then sends the folder as an open descriptor with the first byte on the socket (`SCM_RIGHTS`,
+  `ultar_sys::fdpass`) and the chosen part's name; the program checks that name (no `/`, ending `.rar` or
+  `.rNN`) and opens the parts under `own_descriptor_path(<folder>)`. Any part can be chosen; the set unpacks
+  into one folder named without `.partN` (`Film.part2.rar` → `Film`). 4096 descriptors for the program
+  (each part, once per reader thread). A `.r00` itself is not offered as an archive (choose `name.rar`).
+- Not yet: the Ultar kernel's own limits for the program (rlimits are ignored there so far; the dictionary
+  bound holds), a run under the Ultar kernel at all (also whether a folder descriptor reached through
+  `/proc/self/fd/N` can be walked there).
+
+Not there: taking one file out of an archive, packing as tar, a message that says "wrong password" rather
+than "could not be unpacked", locked archives in "Show contents" when the list itself is locked.
 
 ### Send to device, `--select`
 
@@ -110,11 +152,39 @@ when the list itself is locked.
 - The binary knows no `--select <file>`. The browser starts Files that way for "show in folder"
   (`apps/ultar-web/src/app/handoff.rs`); what Files does with the unknown argument: unchecked.
 
+### Tabs, two sides, the look by Space (2026-12-16, after rustyfiles)
+
+Layout and handling follow rustyfiles (github.com/gelenmedya/rustyfiles, MIT), built only from `ultar-ui`
+parts in the design system (no code or picture of rustyfiles is used):
+
+- **Tabs** (`src/panes.rs`, `view/sides.rs`): the strip appears above the toolbar once there are two tabs (as
+  the browser's: chip, close ×, "+"); one tab shows the board's window unchanged. Ctrl+T new tab (same
+  folder), Ctrl+W close, Ctrl+Shift+T reopen (16 kept), Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown/PageUp,
+  a middle click on a folder or "Open in new tab" in its menu. At most 32 tabs per side; a tab behind
+  keeps folder, selection, view and history, but no items (listed again when it comes to the front).
+- **Two sides** (Ctrl+Shift+D or the toolbar button, not on phones, not in a picker, in a narrow window only
+  by key): a second folder beside the first, each side with a head and its own tabs. F6 brings the other
+  side to the front (the sides keep their places; in Arabic the start edge is right), a click on the other
+  side does the same with that item chosen, Shift+F5 copies and Shift+F6 moves the selection into the other
+  side's folder (the usual job: conflicts ask, undo works). The other side is listed again with every
+  reload of the front.
+- **Address bar**: the area, at most two folders above (a deeper path starts with "…") and the folder
+  shown; each part above is a button. Narrow windows and phones show only the folder.
+- **Look by Space** (`src/glance.rs`, `view/glance.rs`): Space on a tile or row looks at the item instead of
+  opening it (Enter and double click still open; the toolkit's `Ui::last_key` tells Space from Enter): a
+  picture fitted into the dialog (PNG/JPEG, the thumbnail limits: 16 MiB file, 8192 px edge, 24 MP), the
+  first 120 lines of a text (at most 16 KiB read; NUL or bad UTF-8 = no text; control characters shown as
+  �), what an archive holds (RAR through `ultar-unrar`), how many folders and files a folder holds, else the
+  facts (kind, size, date, place, rights). Arrows go to the next or previous item, Space or Esc closes.
+  "Quick look" is also in the item menu.
+
 ### Shortcuts
 
 Ctrl+C/X/V copy/cut/paste, Ctrl+Z undo, Ctrl+A select all, Ctrl+Shift+N new folder, Delete
 to trash (in the trash: delete permanently, asks), Alt+Left/Right back/forward, Alt+Up and
 Backspace parent folder, Ctrl+1/2 grid/list, Esc clears the search, else the selection.
+Tabs, sides and the look: see above. Ctrl+1/2 switch the view at once since 2026-12-16 (before,
+the tree was built again only at the next click or key that changed something else).
 Drag an item onto a folder tile or a sidebar place: move; onto Trash: to the trash.
 
 ### Security (cell)
@@ -131,7 +201,16 @@ Drag an item onto a folder tile or a sidebar place: move; onto Trash: to the tra
   checked; a fixed-seed fuzz test feeds random records. Thumbnails: PNG (`png` 0.17) and JPEG
   (`zune-jpeg` 0.5), file ≤ 16 MiB, edge ≤ 8192, ≤ 24 MP, decoder limits set, box-filtered to
   96 px, decoded on a worker thread; fuzzed with mutated pictures.
-- Copies are written as `.<name>.part` + fsync + rename; cancel removes the part file.
+- Copies are written as `.<name>.part` + rename; cancel removes the part file. A file that replaces
+  another is flushed (`fsync`) before the rename; under the Ultar kernel every file is (there the flush is
+  the store itself and the only way to learn that it failed). Under Linux new files are not flushed one by
+  one: the job flushes the file system once at its end (`syncfs`), and a move flushes before it deletes the
+  source (2026-12-16; 5,000 files of 2 kB: 1.23 s before, 0.22 s after, Linux, release build). After the
+  one walk to the target folder, create, mode (`fchmod`) and rename happen relative to that open folder;
+  the copy buffer is made once per job.
+- Reading a folder again keeps the pictures of unchanged items by a lookup by name (2026-12-16; before,
+  one search of the old list per item: 4.5 s for a folder of 50,000 files, release build; listing it takes
+  about 50 ms).
 
 ### Known differences from the boards
 
@@ -141,13 +220,15 @@ Taken over from the app's first round (base 7744e78); not checked again one by o
   protocol in the compositor) → coverage `different`.
 - `files.eject`: "Eject anyway" and naming the app that holds files need a force flag and the
   holder in `volumes.eject` → `different`.
-- `files.item`: Space preview is missing (no previewer) → `different`. F2 rename: the toolkit
-  has no function keys (rename is in the menu and dialog).
+- `files.item`: Space looks at the item (since 2026-12-16; the board has no picture of the look). F2
+  renames.
 - New folder: the name is not *selected* in the field (toolkit text fields have no selection).
 - Drag to other windows/the bar's trash: no cross-surface drag protocol in the compositor.
 - Desktop icons on DesktopTop start 24 below the screen top, not below the top panel (the
   background surface does not know the panel height).
-- Network places, tabs, multi-rename, permission editing (DESKTOP-SPEC §9) are not there. Trash on
+- Tabs, two sides, the address bar and the look (2026-12-16) have no board yet (9.3); they use the
+  browser's tab chips and the toolkit's dialog. Network places, multi-rename, permission editing
+  (DESKTOP-SPEC §9) are not there. Trash on
   removable drives: items are copied into the user's trash.
 - Snapshot reference images are not committed;
   `screens.rs` checks paint, mirroring and names, and writes pictures on request.
@@ -186,6 +267,22 @@ notices after copy, move, trash and restore and the title of "Delete permanently
 zero, one, two, few, many and other). The CI step "i18n check" runs it on every commit. Then
 `cargo test --locked -p ultar-files`: 102 passed, 1 ignored (the full-drive test).
 
+Run on 2026-12-16 (Linux, `cargo test -p ultar-files`): every test green, among them `tests/rar.rs` (9: a
+WinRAR 7.12 archive and a RAR 4 PPMd archive from rarchive's tests unpack to the known SHA-256, "Show
+contents", names pointing outside with `/` and `\`, a link, wrong and right password, cut, flipped, false and
+empty archives, the program refuses a wrong call) and `tests/fsops.rs` `many_small_files_*` (2). The limits
+of `ultar-unrar` were read from `/proc/<pid>/status` and `limits` while it waited: `NoNewPrivs 1`,
+`Seccomp 2`, core 0, 64 files, address space as set then. Fuzzing: target `rar` of `tools/fuzz` (rarchive under
+AddressSanitizer and overflow checks), 180 s, 4,670 runs, no finding (Linux, 2026-12-16).
+
+Run on 2026-12-16 later (Linux, `cargo test -p ultar-files -p ultar-ui`): every test green, new
+`tests/panes.rs` (9: tabs by keys and clicks, middle click and menu, the address bar, two sides with copy
+and move across and F6, where the sides stand in Arabic and English, Space on a tile and on a table row
+with a picture, text, folder and the arrows, every new control named in ar/en/de, pictures of both in
+ar/en × dark/light) and `tests/rar_parts.rs` (3: a set of parts from any part, an old-style set listed and
+unpacked, a part that is a link is not followed); unit tests in `panes.rs`, `glance.rs`, `rar_set.rs`,
+`view/glance.rs`. The pictures were looked at (written with `ULTAR_FILES_SHOTS`).
+
 Not run: the app on a device with its window looked at; archives on a device. On the device
 (2026-12-05) only the mesh's `files_gate` ran (`docs/integration/ultar-mesh.md`).
 
@@ -193,7 +290,8 @@ Not run: the app on a device with its window looked at; archives on a device. On
 
 - see OFFEN-PLAN 6.1d – menu entry for "Send to device".
 - see OFFEN-PLAN 9.1, 9.2a – the picker together with Settings and with `launcher.pick` in a real run.
-- see OFFEN-PLAN 9.4, 9.5 – the new explorer (D2–D4) is not begun.
+- see OFFEN-PLAN 9.4, 9.5 – the rest of the new explorer (D2–D4): "This device", areas, start page,
+  search everywhere, a preview side panel; boards for tabs, two sides and the look (9.3).
 - see OFFEN-PLAN 9.6b, 9.6c – network places, mesh devices as a place.
-- see OFFEN-PLAN 9.8a, 9.8b – rar; taking one file out of an archive.
+- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; taking one file out of an archive.
 - see OFFEN-PLAN Abschnitt D.

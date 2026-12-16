@@ -1,4 +1,4 @@
-//! Archives: unpacking `.zip`, `.tar` and `.tar.gz`/`.tgz` into a new folder beside the
+//! Archives: unpacking `.zip`, `.tar`, `.tar.gz`/`.tgz` and `.rar` (`rar.rs`) into a new folder beside the
 //! archive, and packing items into a `.zip`. An archive is hostile input: every entry name
 //! is taken apart and walked one checked name at a time below the new folder (nothing can
 //! land outside it), links and device entries are never created, nothing is made
@@ -37,10 +37,12 @@ pub enum Format {
     TarBz2,
     /// `.7z`.
     SevenZ,
+    /// `.rar` (RAR 1.5 to 7), read by `ultar-unrar` in a process without rights (`fs/rar.rs`).
+    Rar,
 }
 
 /// The endings of [`Format`], longest first.
-const ENDINGS: [(&str, Format); 12] = [
+const ENDINGS: [(&str, Format); 13] = [
     (".tar.bz2", Format::TarBz2),
     (".tar.zst", Format::TarZst),
     (".tar.xz", Format::TarXz),
@@ -53,6 +55,7 @@ const ENDINGS: [(&str, Format); 12] = [
     (".tgz", Format::TarGz),
     (".tar", Format::Tar),
     (".zip", Format::Zip),
+    (".rar", Format::Rar),
 ];
 
 /// The format a file name says, with the name without that ending (the new folder's name).
@@ -131,6 +134,16 @@ impl Unpack<'_, '_> {
         Ok(())
     }
 
+    /// Whether the person cancelled (looked at while a reader waits).
+    pub(super) fn cancelled(&mut self) -> bool {
+        self.job.check().is_err()
+    }
+
+    /// `n` more archive bytes were read elsewhere (the RAR unpacker reads the archive itself).
+    pub(super) fn read_more(&mut self, n: u64) {
+        self.read.set(self.read.get().saturating_add(n));
+    }
+
     fn progress(&mut self) {
         let now = self.read.get();
         self.job.tick(now.saturating_sub(self.seen), 0);
@@ -205,6 +218,11 @@ fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64
         .name()
         .and_then(format_of)
         .ok_or(FsError::BadRecord)?;
+    // the parts of a RAR set unpack into one folder named after the set
+    let stem = match format {
+        Format::Rar => super::rar_set::folder_stem(stem),
+        _ => stem,
+    };
     let parent = archive.parent().ok_or(FsError::BadName)?;
     let taken = |n: &str| parent.child(n).map_or(true, |l| fs.exists(&l));
     let name = free_name(stem, taken).ok_or(FsError::Exists)?;
@@ -253,6 +271,10 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         Format::Zip => unzip(&mut unpack, input, password, &mut failed),
         Format::Tar => untar(&mut unpack, input, &mut failed),
         Format::SevenZ => super::archive_more::un7z(&mut unpack, input, password, &mut failed),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            super::rar::unrar(&mut unpack, input.inner, set, password, &mut failed)
+        }
         packed => match super::archive_more::unpacked(packed, input) {
             Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
             Err(e) => Err(e),
@@ -485,10 +507,11 @@ mod tests {
             ("c.tar.gz", Format::TarGz, "c"),
             ("d.TGZ", Format::TarGz, "d"),
             ("e.v2.tar.gz", Format::TarGz, "e.v2"),
+            ("f.rar", Format::Rar, "f"),
         ] {
             assert_eq!(format_of(name), Some((format, stem)), "{name}");
         }
-        for name in [".zip", "a.gz", "a.rar", "zip", "a.zip.txt", ""] {
+        for name in [".zip", "a.gz", ".rar", "zip", "a.zip.txt", ""] {
             assert_eq!(format_of(name), None, "{name}");
         }
     }

@@ -149,6 +149,8 @@ pub(crate) struct InputState {
     pub(crate) remote: crate::event::Remote,
     /// The node a middle press landed on (a middle click is reported on release over it).
     pub(crate) middle: Option<NodeId>,
+    /// The last key pressed, while no pointer or touch press came after it.
+    pub(crate) last_key: Option<(crate::event::Key, crate::event::Modifiers)>,
 }
 
 impl InputState {

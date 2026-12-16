@@ -180,6 +180,13 @@ pub fn egid() -> u32 {
     rustix::process::getegid().as_raw()
 }
 
+/// The path that opens this process's own descriptor `fd` again, with a read position of its
+/// own (`/proc/self/fd/<fd>`; the Ultar kernel answers it like Linux): for a library that only
+/// opens files by path, given a descriptor the caller opened itself.
+pub fn own_descriptor_path(fd: u32) -> String {
+    format!("/proc/self/fd/{fd}")
+}
+
 /// Forbids this process and its children to gain privileges through
 /// `execve` (`PR_SET_NO_NEW_PRIVS`).
 pub fn set_no_new_privileges() -> Result<(), Errno> {

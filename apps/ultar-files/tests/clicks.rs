@@ -31,7 +31,7 @@ fn docs(app: &mut ultar_files::App) {
 fn files_place_opens_each_place_in_this_window() {
     let r = board_root();
     let (mut app, _) = app(&r, Mode::Window, Lang::Ar, None);
-    let places = app.state.places.clone();
+    let places = app.state.places.to_vec();
     assert_eq!(
         places[..5],
         [

@@ -10,6 +10,8 @@ pub mod archive_more;
 mod area;
 pub mod copy;
 mod name;
+pub mod rar;
+pub mod rar_set;
 mod safe;
 pub mod search;
 pub mod thumb;

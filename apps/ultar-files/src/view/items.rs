@@ -91,32 +91,10 @@ fn table(
     s: &State,
     shown: &[usize],
 ) -> Result<(), UiError> {
-    let columns = [
-        "files.col.name",
-        "files.col.size",
-        "files.col.modified",
-        "files.col.kind",
-    ];
-    let tr = ui.translator();
-    let rows: Vec<Vec<Label>> = shown
-        .iter()
-        .map(|&i| {
-            let e = &s.items[i].entry;
-            let size = match e.kind {
-                crate::fs::Kind::File => ultar_i18n::units::format_size(e.size, tr),
-                _ => String::new(),
-            };
-            vec![
-                Label::data(&e.name),
-                Label::data(&size),
-                Label::data(&date(e.modified, s.outside.date_order, tr)),
-                Label::key(file_kind(e).key()),
-            ]
-        })
-        .collect();
+    let rows = rows_of(ui, &s.items, shown, s.outside.date_order);
     let mut t = Table::new(
         Label::key("files.items"),
-        columns.iter().map(|c| Label::key(*c)).collect(),
+        COLUMNS.iter().map(|c| Label::key(*c)).collect(),
     )
     .multi()
     .rows(rows);
@@ -154,6 +132,40 @@ fn table(
     ui.set_context_menu(id, Some(item_menu(s)))?;
     Ok(())
 }
+
+/// The cells of the table's rows: name, size, date, kind.
+pub(super) fn rows_of(
+    ui: &Ui,
+    items: &[crate::model::Item],
+    shown: &[usize],
+    order: ultar_i18n::datefmt::DateOrder,
+) -> Vec<Vec<Label>> {
+    let tr = ui.translator();
+    shown
+        .iter()
+        .map(|&i| {
+            let e = &items[i].entry;
+            let size = match e.kind {
+                crate::fs::Kind::File => ultar_i18n::units::format_size(e.size, tr),
+                _ => String::new(),
+            };
+            vec![
+                Label::data(&e.name),
+                Label::data(&size),
+                Label::data(&date(e.modified, order, tr)),
+                Label::key(file_kind(e).key()),
+            ]
+        })
+        .collect()
+}
+
+/// The keys of the table's columns.
+pub(super) const COLUMNS: [&str; 4] = [
+    "files.col.name",
+    "files.col.size",
+    "files.col.modified",
+    "files.col.kind",
+];
 
 /// A date as the user's locale writes it, in the person's order of day, month and year.
 pub fn date(
@@ -198,6 +210,13 @@ pub fn item_menu(s: &State) -> Menu {
             .all(|n| crate::foreign::is_installable_name(n));
     if one_package {
         items.insert(1, entry(Command::Install));
+    }
+    // a look without opening (Space); a folder can be opened in a new tab
+    items.insert(1, entry(Command::Glance));
+    let one_folder = matches!(s.selected.as_slice(),
+        [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder));
+    if one_folder && s.outside.pick.is_none() {
+        items.insert(1, entry(Command::OpenInTab));
     }
     // an archive is unpacked into a new folder; anything can be packed into a zip
     let one_archive =

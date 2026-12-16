@@ -14,6 +14,10 @@ path = "src/lib.rs"
 name = "ultar-files"
 path = "src/bin/ultar-files.rs"
 
+[[bin]]
+name = "ultar-unrar"
+path = "src/bin/ultar-unrar.rs"
+
 [dependencies]
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
@@ -32,12 +36,19 @@ zip = { version = "9", default-features = false, features = ["deflate", "aes-cry
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # More archive formats, all decoders in pure Rust: xz (lzma-rust2, Apache-2.0), zstd (ruzstd, MIT),
-# 7z (sevenz-rust2, Apache-2.0). rar is left out: its decoder's licence forbids free reuse.
+# 7z (sevenz-rust2, Apache-2.0).
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # bzip2 in pure Rust (default backend libbz2-rs-sys, bzip2-1.0.6 licence); a block takes at most 900 kB
 bzip2 = "0.6"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256"] }
+# RAR 1.5–7 (rarchive, MIT, the archive engine of rustyfiles; written without the UnRAR source, see
+# docs/integration/ultar-files.md). Only the program `ultar-unrar` uses it, in a process of its own
+# without rights: it has `unsafe` in its inner loops and reads hostile input, so it never runs inside
+# Files. Pinned: a new version is reviewed before it is taken.
+rarchive = "=0.1.2"
+# the unpacker limits itself (no new privileges, no rights, system call filter, limits)
+ultar-sys = { path = "../../system/hal/ultar-sys" }
 
 [dev-dependencies]
 # encoders, to make the archives the tests unpack
@@ -46,3 +57,8 @@ sevenz-rust2 = { version = "0.27", default-features = false, features = ["compre
 ultar-ui = { path = "../../platform/ultar-ui" }
 png = "0.17"
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
+# RAR archives for the tests of the unpacker (rars: writer, Apache-2.0), checksums to mend a header
+# made hostile on purpose, and the digests of the unpacked files
+rars = { version = "=0.12.4", default-features = false, features = ["write", "encryption"] }
+crc32fast = "1"
+sha2 = "0.10"

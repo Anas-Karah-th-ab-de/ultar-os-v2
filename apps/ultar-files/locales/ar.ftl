@@ -264,3 +264,30 @@ files.notice.packed = تم إنشاء الأرشيف
 files.notice.sent = عُرض «{name}» على الجهاز، وسيُسأل هناك قبل استلامه
 files.notice.send_no_device = الجهاز لا يستطيع استلام «{name}» الآن
 files.notice.send_failed = تعذّر إرسال «{name}»
+
+# الألسنة، المجلدان المتجاوران، النظرة السريعة (كما في rustyfiles)
+files.cmd.open_tab = فتح في لسان جديد
+files.cmd.glance = نظرة سريعة
+files.tab.new = لسان جديد
+files.tab.close = إغلاق لسان «{name}»
+files.dual.on = مجلدان جنبًا إلى جنب
+files.dual.off = عرض مجلد واحد
+files.other = عناصر الجانب الآخر
+files.glance.picture = صورة
+files.glance.more = النص أطول من ذلك؛ افتحه لترى كله.
+files.glance.folders = {count ->
+    [zero] لا مجلدات
+    [one] مجلد واحد
+    [two] مجلدان
+    [few] {count} مجلدات
+    [many] {count} مجلدًا
+   *[other] {count} مجلد
+}
+files.glance.files = {count ->
+    [zero] لا ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] {count} ملفات
+    [many] {count} ملفًا
+   *[other] {count} ملف
+}

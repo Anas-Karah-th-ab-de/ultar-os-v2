@@ -1,5 +1,5 @@
 id          = "files"
-version     = "0.7.1"
+version     = "0.8.0"
 publisher   = "km-code-craft"
 kind        = "native"
 min_os      = "2.0"
@@ -35,5 +35,7 @@ network     = "none"
 background  = false
 
 [limits]
-memory_mb   = 60
+# 60 MiB for the app itself; the rest is for the RAR unpacker, a process of its own in the same cell
+# (src/bin/ultar-unrar.rs: a dictionary of at most 256 MiB, plus the decoder's blocks in flight)
+memory_mb   = 384
 cpu         = "foreground"
