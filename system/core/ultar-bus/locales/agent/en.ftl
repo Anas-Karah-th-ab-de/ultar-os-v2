@@ -11,6 +11,7 @@ agent.says_checked = {arg0}
 agent.link_warning = Be careful: this answer contains a link that looks suspicious. Check it before you open it.
 agent.too_many_steps = Too many steps. Ask again in a shorter way.
 agent.minimal.help = There is no language model on this device and none on a paired device that lends it. For now I understand fixed commands only: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
+agent.model_silent = The language model did not answer this time – it may still be starting. Please ask again in a moment. Until then I understand fixed commands: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
 agent.action.suspend = Put this device to sleep

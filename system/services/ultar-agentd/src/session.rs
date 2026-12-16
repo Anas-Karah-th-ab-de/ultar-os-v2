@@ -255,7 +255,13 @@ pub fn answer(
         Some((text, steps)) => Answer { text, brain, steps },
         None => {
             // No model, or it failed: the smallest help, and the answer says so.
-            let (text, steps) = smallest(request, toolbox, limits);
+            let (mut text, steps) = smallest(request, toolbox, limits);
+            // A model is there but gave no usable answer (still loading after a start, busy):
+            // "there is no language model" would be wrong – the person may simply ask again
+            // (G1 15.12.2026: the first question after the start got the no-model text).
+            if !matches!(brain, Brain::Minimal) && text.key == "agent.minimal.help" {
+                text = says("agent.model_silent");
+            }
             Answer {
                 text,
                 brain: Brain::Minimal,
@@ -316,6 +322,17 @@ mod tests {
             (b.text.key.as_str(), b.steps.len()),
             ("agent.minimal.help", 0)
         );
+    }
+
+    #[test]
+    fn a_model_that_does_not_answer_is_not_called_missing() {
+        // the model is there but silent (still loading): not "there is no language model"
+        let notes = Notes::default();
+        let a = answer("tell me a story", Brain::Local, &script(&[]), &notes, &open());
+        assert_eq!((a.text.key.as_str(), a.brain), ("agent.model_silent", Brain::Minimal));
+        // a fixed command still works meanwhile
+        let b = answer("mute", Brain::Local, &script(&[]), &notes, &open());
+        assert_eq!(b.text.key, "agent.done");
     }
 
     #[test]

@@ -191,6 +191,7 @@ fn every_text_the_helper_can_say_exists_in_all_three_languages() {
         "agent.act_off",
         "agent.stopped",
         "agent.minimal.help",
+        "agent.model_silent",
         "agent.action.restart",
         "agent.action.power_off",
         "agent.action.suspend",
