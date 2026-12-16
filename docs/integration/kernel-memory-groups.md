@@ -383,6 +383,17 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
 * `selftest::run` on real hardware runs `grenztest`, which fills memory on purpose (minutes on machines
   with much RAM; with more than 64 GiB free it stood until the remote test's deadline before 2026-12-11).
 
+### Giving memory back (`madvise`)
+
+`madvise(MADV_DONTNEED)` and `MADV_FREE` free the own pages of a range that came from an anonymous
+reservation (`paging/ranges.rs` `drop_anonymous`); the next access faults in a zeroed page, as on
+Linux. Shared pages and private copies of a file stay. Before 16.12.2026 the call returned 0 and did
+nothing: JavaScriptCore's allocator gives memory back this way and expects zeros afterwards – YouTube's
+page process hung at 100 % in its garbage collection on G1, and the memory never went back to the
+system. `kerntest` checks zeros, neighbours and a file copy. Each system call also finds its process
+through a per-core hint (`proc::my_index`) instead of a linear search of the process table (G1:
+`getpid` 3.6 → 0.23 µs, `clock_gettime` 3.8 → 0.4 µs; there is no vDSO, every clock read is a call).
+
 ## Verification
 
 ### What the tests cover (`grenztest`, sections `positiv | grenzen | angriffe | dynamik`)
@@ -537,17 +548,6 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
     seeds 11 and 7). Now the dispatcher ends every continued `write`/`sendto` itself: what it delivered plus
     the last part, or what it delivered when the last part failed, and the count is 0 afterwards. QEMU TCG
     2026-12-11: before 2 of 6 ZUTEILTEST verdicts wrong, after `ZUTEILFEHLER: ALLES OK`.
-
-## Giving memory back (`madvise`)
-
-`madvise(MADV_DONTNEED)` and `MADV_FREE` free the own pages of a range that came from an anonymous
-reservation (`paging/ranges.rs` `drop_anonymous`); the next access faults in a zeroed page, as on
-Linux. Shared pages and private copies of a file stay. Before 16.12.2026 the call returned 0 and did
-nothing: JavaScriptCore's allocator gives memory back this way and expects zeros afterwards – YouTube's
-page process hung at 100 % in its garbage collection on G1, and the memory never went back to the
-system. `kerntest` checks zeros, neighbours and a file copy. Each system call also finds its process
-through a per-core hint (`proc::my_index`) instead of a linear search of the process table (G1:
-`getpid` 3.6 → 0.23 µs, `clock_gettime` 3.8 → 0.4 µs; there is no vDSO, every clock read is a call).
 
 ## Open
 
