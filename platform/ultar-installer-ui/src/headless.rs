@@ -49,7 +49,7 @@ pub const MAX_SPEC_BYTES: usize = 16 * 1024;
 /// The languages of the first step, in the wizard's order.
 const LANGS: [&str; 3] = ["ar", "en", "de"];
 /// Every key a spec may have.
-const KEYS: [&str; 13] = [
+const KEYS: [&str; 15] = [
     "disk",
     "erase",
     "user",
@@ -63,6 +63,8 @@ const KEYS: [&str; 13] = [
     "require",
     "ssh",
     "remote",
+    "encrypt",
+    "lock",
 ];
 
 /// Most disks taken from a disk directory.
@@ -113,6 +115,14 @@ pub struct Spec {
     /// (`sharing.remote_control`) on at the first start – a test machine of the owner is driven over
     /// SSH without a person switching it on after every installation (G1, 15.12.2026).
     pub remote_on: bool,
+    /// `encrypt = labor`: the data partition encrypted with the device chip and the known laboratory
+    /// PIN (`ultar_slots::seal::LAB_PIN`), which a laboratory loader enters by itself when the start
+    /// partition carries the marker – the remote installation needs no person at the start. Without
+    /// it the data stays plain, as before.
+    pub encrypt_lab: bool,
+    /// `lock = off` (only with `encrypt = labor`): the first account signs in by itself
+    /// (`users.auto_login`; the account service allows it only on an encrypted, opened data partition).
+    pub auto_login: bool,
 }
 
 /// `disk = *`: the one disk that holds the partition under `require`.
@@ -202,6 +212,8 @@ impl Spec {
             require: text_of("require").filter(|v| !v.is_empty()),
             ssh_on: choice("ssh", &["off", "on"])? == 1,
             remote_on: choice("remote", &["off", "on"])? == 1,
+            encrypt_lab: choice("encrypt", &["off", "labor"])? == 1,
+            auto_login: choice("lock", &["on", "off"])? == 1,
         })
     }
 }
@@ -256,6 +268,7 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
             w.account[3].clone_from(&spec.ssh_key);
             w.prefs.ssh_on = spec.ssh_on;
             w.prefs.remote_on = spec.ssh_on && spec.remote_on;
+            w.prefs.auto_login = spec.encrypt_lab && spec.auto_login;
             w.secrets.password = [spec.password.clone(), spec.password.clone()];
         }
         _ => {}
@@ -308,6 +321,11 @@ pub fn confirm(
     // the headless installer builds test images and the developer machine (make-vmware.sh): plain
     // data, as before; the graphical installer always encrypts (VS-1, docs/integration/installer-boot.md)
     w.encryption = crate::wizard::Encryption::None;
+    if spec.encrypt_lab {
+        let pin = std::str::from_utf8(ultar_slots::seal::LAB_PIN).unwrap_or_default();
+        w.encryption = crate::wizard::Encryption::Tpm;
+        w.secrets.passphrase = [Secret::new(pin), Secret::new(pin)];
+    }
     while w.step != Step::Summary {
         let step = w.step;
         fill(&mut w, step, spec)?;

@@ -29,6 +29,12 @@ pub const PAYLOAD_LEN: usize = 72;
 pub const PIN_MIN: usize = 6;
 /// See [`PIN_MIN`].
 pub const PIN_MAX: usize = 16;
+/// The PIN of a laboratory installation that opens without a person (`encrypt = labor` in the remote
+/// installation's spec, `ultar-installer-ui` headless): known to everyone, so only a laboratory loader
+/// tries it by itself, and only when the start partition carries [`LAB_PIN_FILE`] (G1, 16.12.2026).
+pub const LAB_PIN: &[u8] = b"20262026";
+/// The marker on the start partition that lets a laboratory loader try [`LAB_PIN`] first.
+pub const LAB_PIN_FILE: &str = "\\ultar\\labor-pin";
 /// Byte offset of the enrolment record on `ULTAR-BOOTCTL` (behind the slot records and the installer's
 /// answers at 128 KiB, at most 16 KiB; on a 32 KiB
 /// block of its own).
@@ -239,6 +245,7 @@ mod tests {
         assert!(Enrol::new(b"12345a", 0, &[0; 64]).is_none());
         assert!(Enrol::new(b"12345678901234567", 0, &[0; 64]).is_none());
         assert!(pin_ok(b"0000000000000000"));
+        assert!(pin_ok(LAB_PIN));
     }
 
     #[test]

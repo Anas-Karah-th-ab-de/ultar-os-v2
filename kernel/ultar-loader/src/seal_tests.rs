@@ -251,3 +251,15 @@ fn sealed_key_against_swtpm() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_laboratory_start_answers_only_the_first_question_with_the_laboratory_pin() {
+    match lab_answer(Ask::First, true) {
+        Some(Pin::Typed(d, n)) => assert_eq!(&d[..n], LAB_PIN),
+        _ => panic!("the laboratory PIN"),
+    }
+    // a wrong laboratory PIN: the installation chose its own, the person answers
+    assert!(lab_answer(Ask::Again { left: 2 }, true).is_none());
+    // without the marker or in a release loader: always the person
+    assert!(lab_answer(Ask::First, false).is_none());
+}

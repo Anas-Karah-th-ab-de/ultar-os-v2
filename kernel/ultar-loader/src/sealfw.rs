@@ -153,8 +153,9 @@ fn prompt(ask: Ask) -> Pin {
 
 /// Step 1–4 of `ultar_loader::seal` for this start. `weakened`: a switch on the start partition lowers
 /// the kernel's protection (`ultar_loader::schalter`): the key is not read, the start goes on as after a
-/// changed start chain (recovery key).
-pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8], weakened: bool) -> Sealed {
+/// changed start chain (recovery key). `lab`: a laboratory start that tries the laboratory PIN first
+/// (`seal::lab_answer`).
+pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8], weakened: bool, lab: bool) -> Sealed {
     let enrol = take_enrol(disk, parts, block);
     let Some(tcg) = firmware::measuring_tpm() else {
         if enrol.is_some() {
@@ -199,7 +200,8 @@ pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8], weakened: bool)
         return out;
     }
     let mut payload = [0u8; PAYLOAD_LEN];
-    out.state = seal::unseal(&mut tpm, &nonce(), &mut prompt, &mut payload);
+    let mut ask = |a: Ask| seal::lab_answer(a, lab).unwrap_or_else(|| prompt(a));
+    out.state = seal::unseal(&mut tpm, &nonce(), &mut ask, &mut payload);
     match out.state {
         State::Key => out.payload = payload,
         State::Changed => uefi::print(M::CHANGED),

@@ -91,6 +91,12 @@ pub fn settings_from(a: &Answers) -> Vec<(&'static str, Value)> {
     if a.get("ssh") == Some("on") && a.get("remote") == Some("on") {
         out.push(("sharing.remote_control", Value::Bool(true)));
     }
+    // automatic sign-in only from the remote installation's spec, only with encrypted data (headless)
+    if a.get("auto_login") == Some("on") {
+        if let Some(user) = a.get("user") {
+            out.push(("users.auto_login", Value::text(user)));
+        }
+    }
     if let Some(device) = a.get("device") {
         out.push(("sharing.device_name", Value::text(device)));
     }
@@ -520,6 +526,21 @@ mod tests {
             .map(|c| c.id())
             .collect();
         assert_eq!(ids, COMPONENT_IDS);
+    }
+
+    #[test]
+    fn automatic_sign_in_names_the_first_account() {
+        let login = |pairs: &[(&str, &str)]| {
+            settings_from(&answers(pairs))
+                .into_iter()
+                .find(|(k, _)| *k == "users.auto_login")
+                .map(|(_, v)| v)
+        };
+        assert_eq!(
+            login(&[("user", "anas"), ("auto_login", "on")]),
+            Some(Value::text("anas"))
+        );
+        assert_eq!(login(&[("user", "anas")]), None);
     }
 
     #[test]

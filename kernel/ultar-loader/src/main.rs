@@ -496,7 +496,12 @@ pub extern "efiapi" fn efi_main(image: Handle, st: *mut SystemTable) -> Status {
     };
     let (floor, anchor) = nvfloor::start(scratch.bytes());
     // VS-1: before any image is loaded (PCR 4 = firmware + this loader only)
-    let sealed = sealfw::run(&mut disk, &parts, block.bytes(), weakened);
+    // a laboratory loader with the marker of a remote installation opens with the known PIN (G1)
+    let lab = ultar_loader::sig::LAB && {
+        let mut head = [0u8; 1];
+        uefi::read_prefix(esp, ultar_loader::seal::LAB_PIN_FILE, &mut head).is_ok()
+    };
+    let sealed = sealfw::run(&mut disk, &parts, block.bytes(), weakened, lab);
     let mut ctx = Ctx {
         image,
         esp,

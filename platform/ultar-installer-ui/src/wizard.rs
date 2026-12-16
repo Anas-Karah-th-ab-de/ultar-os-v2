@@ -76,6 +76,9 @@ pub struct Prefs {
     /// Remote control for the developer on at the first start (`sharing.remote_control`) – only with
     /// [`Prefs::ssh_on`], only from the remote installation's spec (`remote = on`).
     pub remote_on: bool,
+    /// The first account signs in by itself at every start (`users.auto_login`) – only from the
+    /// remote installation's spec (`lock = off` with `encrypt = labor`).
+    pub auto_login: bool,
 }
 
 /// How the chosen disk is used.
@@ -450,6 +453,9 @@ impl Wizard {
                     a.set("remote", "on");
                 }
             }
+        }
+        if self.prefs.auto_login && self.encryption != Encryption::None {
+            a.set("auto_login", "on");
         }
         a.set(
             "disk_mode",

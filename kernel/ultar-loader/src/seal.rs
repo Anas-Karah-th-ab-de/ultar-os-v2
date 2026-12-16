@@ -22,7 +22,7 @@
 //! in `docs/integration/installer-boot.md`.
 
 use sha2::{Digest, Sha256};
-pub use ultar_slots::seal::{Enrol, State, NV_INDEX, PAYLOAD_LEN, PCRS, PIN_MAX};
+pub use ultar_slots::seal::{Enrol, State, LAB_PIN, LAB_PIN_FILE, NV_INDEX, PAYLOAD_LEN, PCRS, PIN_MAX};
 
 /// PIN attempts per start before the loader gives up (the TPM's lockout counts on top).
 pub const MAX_TRIES: usize = 3;
@@ -411,6 +411,18 @@ pub enum Pin {
     Typed([u8; PIN_MAX], usize),
     /// The user gave up (Escape): go on to the recovery key.
     Skip,
+}
+
+/// A laboratory start that may open by itself (`lab`: a laboratory loader and [`LAB_PIN_FILE`] on the
+/// start partition): the first question is answered with [`LAB_PIN`]; every later one – a wrong PIN,
+/// so the installation chose its own – goes to the person. `None`: ask the person.
+pub fn lab_answer(ask: Ask, lab: bool) -> Option<Pin> {
+    if !lab || ask != Ask::First {
+        return None;
+    }
+    let mut digits = [0u8; PIN_MAX];
+    digits[..LAB_PIN.len()].copy_from_slice(LAB_PIN);
+    Some(Pin::Typed(digits, LAB_PIN.len()))
 }
 
 /// What the prompt is told before asking.
