@@ -30,6 +30,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | 2.5c | Browser am PC wie auf der TV-Box: Reader-Engine direkt (Tor als Schalter), volle Engine WPE WebKit für x86_64 im Abbild; Release 1 | Release-1-Sitzung 15.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/2.5c-browser-wpe` | 15.12.2026 |
 | 4.22 | Treiber für weitere Geräte außer den Testrechnern (Realtek RTL8111/8168/8101, RTL8139, IDE/PATA, AC97; Quelle: Redox-Treiber, MIT) | Treiber-Ergänzung 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/4.22-treiber-weitere-geraete` | 16.12.2026 |
 | 9.8a, 9.4 | rar im Datei-Explorer über rarchive (MIT, aus rustyfiles) in einem Entpacker-Prozess ohne Rechte, auch Teilarchive; Muster aus rustyfiles für große Ordner/viele kleine Dateien; „Dateien“ wie rustyfiles: Reiter, zwei Seiten, Vorschau per Leertaste, Pfadleiste | rustyfiles 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/9.8a-rar-rustyfiles` | 16.12.2026 |
+| 11.22 | Taskmanager-App „Aufgaben“: Prozesse/Apps/Dienste anzeigen und beenden (nur über Starter bzw. Dienstverwalter, Rechtemodell), Auslastung CPU/RAM/Platte/Netz/GPU, Start-Dienste; Argus (AGPL, Windows) nur als Vorbild | Taskmanager 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/11.22-taskmanager` | 16.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
