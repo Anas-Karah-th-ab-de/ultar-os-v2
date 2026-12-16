@@ -913,6 +913,9 @@ static void settings_setup(const UwConfig *config)
     webkit_settings_set_enable_2d_canvas_acceleration(uw.settings, FALSE);
     webkit_settings_set_enable_developer_extras(uw.settings, FALSE);
     webkit_settings_set_enable_spatial_navigation(uw.settings, config->spatial != 0);
+    /* diagnosis only (`shot`): the pages' console on standard output; the browser clears it */
+    if (g_getenv("ULTAR_WEB_CONSOLE"))
+        webkit_settings_set_enable_write_console_messages_to_stdout(uw.settings, TRUE);
 }
 
 int32_t uw_init(const UwConfig *config, char **error)
