@@ -190,6 +190,9 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         assert!(can_connect(&addr, Duration::from_secs(1)));
         drop(listener);
-        assert!(!can_connect(&addr, Duration::from_millis(300)));
+        // the freed port may be taken at once by another test running at the same time (seen
+        // under load, 16.12.2026): the closed port is tcpmux (1), where nothing listens
+        let closed: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        assert!(!can_connect(&closed, Duration::from_millis(300)));
     }
 }

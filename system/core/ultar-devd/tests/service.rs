@@ -132,14 +132,22 @@ fn the_service_sleeps_until_a_request_or_a_device_event() {
     let caller = Client::connect(&socket, ClientOptions::named("caller")).unwrap();
     let before = caller.call(&List {}, WAIT).unwrap().devices.len();
     assert_eq!(before, 14);
-    // quiet: no request, no event – the serving thread stays asleep (before: one wake a second)
+    // quiet: no request, no event – the serving thread stays asleep (before: one wake a second).
+    // Device events of the host itself (other tests running at the same time make and remove
+    // devices) do wake it, as they should: they are counted on a socket of their own and allowed
+    // (a loaded host woke it 7 times in 4 s, 16.12.2026).
     std::thread::sleep(Duration::from_millis(300));
+    let watch = ultar_sys::uevent::UeventSocket::open().unwrap();
     let w0 = waits_of("devd-serve").expect("serving thread");
     std::thread::sleep(Duration::from_secs(4));
     let w1 = waits_of("devd-serve").expect("serving thread");
+    let mut events = 0;
+    while let Ok(Some(_)) = watch.next(Some(Duration::from_millis(1))) {
+        events += 1;
+    }
     assert!(
-        w1 - w0 <= 1,
-        "the daemon woke {} times in 4 s of quiet",
+        w1 - w0 <= 1 + events,
+        "the daemon woke {} times in 4 s with {events} device events",
         w1 - w0
     );
     // a device went: the kernel's event makes it read the hardware again
