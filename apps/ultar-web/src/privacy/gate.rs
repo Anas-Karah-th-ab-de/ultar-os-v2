@@ -147,22 +147,11 @@ fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
     let Ok(SocketAddr::V4(peer)) = client.peer_addr() else {
         return false;
     };
-    // The kernel's table is read in pieces: while many connections come and go, a read can miss a
-    // row of this very connection (Linux, loaded host 16.12.2026: the gate dropped one of its own
-    // connections, "connection reset"). A missing row is looked for again; a row of another user
-    // is final.
-    for attempt in 0..LOOKUPS {
-        match ultar_hal_system::tcp_peers::loopback_users(peer, gate) {
-            Ok(Some((theirs, ours))) => return theirs == ours,
-            _ if attempt + 1 < LOOKUPS => std::thread::sleep(std::time::Duration::from_millis(20)),
-            _ => {}
-        }
-    }
-    false
+    matches!(
+        ultar_hal_system::tcp_peers::loopback_users(peer, gate),
+        Ok(Some((theirs, ours))) if theirs == ours
+    )
 }
-
-/// How often the gate looks for a connection in the kernel's table before it gives up.
-const LOOKUPS: u32 = 4;
 
 /// What a request asks for.
 #[derive(Debug, PartialEq)]
