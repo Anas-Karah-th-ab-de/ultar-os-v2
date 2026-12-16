@@ -31,7 +31,7 @@ pub(super) fn unpacked<'a>(
         ),
         // (several streams in a row, as parallel packers write them, are one file)
         Format::TarBz2 => Box::new(bzip2::read::MultiBzDecoder::new(input)),
-        Format::Zip | Format::SevenZ => return Err(FsError::BadRecord),
+        Format::Zip | Format::SevenZ | Format::Rar => return Err(FsError::BadRecord),
     })
 }
 
@@ -113,6 +113,7 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
                     .is_err_and(|e| needs(&e)),
             }
         }
+        Format::Rar => super::rar::locked(file),
         _ => false,
     }
 }
@@ -139,7 +140,7 @@ pub struct Listing {
 
 impl Listing {
     /// Takes one entry; `false` when the list is full (the walk can end).
-    fn take(&mut self, path: &[u8], size: u64, folder: bool) -> bool {
+    pub(super) fn take(&mut self, path: &[u8], size: u64, folder: bool) -> bool {
         if self.entries.len() >= MAX_LISTED {
             self.more = true;
             return false;
@@ -176,6 +177,7 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
                 }
             }
         }
+        Format::Rar => return super::rar::list(file),
         Format::SevenZ => {
             let archive = reader(file, None)?;
             for entry in &archive.archive().files {

@@ -26,6 +26,7 @@ pub mod jobs;
 pub mod model;
 pub mod pick;
 pub mod service;
+pub mod unrar_wire;
 pub mod update;
 mod update_jobs;
 pub mod uri;

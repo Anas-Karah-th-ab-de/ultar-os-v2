@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 102 tests green, 1 more with root; window pictures headless, no device)
+Status: 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` included; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -11,14 +11,19 @@ the entry for packages of other systems. Boards *Main* and *DesktopTop*, CLICKS 
 
 ## Structure
 
-- Crate `apps/ultar-files` (lib `ultar_files` + bin `ultar-files`): `model.rs`, `action.rs`, `update.rs`,
+- Crate `apps/ultar-files` (lib `ultar_files` + bins `ultar-files` and `ultar-unrar`, the RAR unpacker
+  in a process of its own, see "RAR" below): `model.rs`, `action.rs`, `update.rs`,
   `update_jobs.rs`, `jobs.rs`, `app.rs`, `app_effects.rs`, `view/`, `uri.rs`, `pick.rs` (the picker),
   `foreign.rs` (packages of other systems: `foreign.inspect`, `foreign.install`, see
   `docs/integration/ultar-foreign.md`), `service.rs`, `service/bus.rs`, `fs/` (`area.rs`, `safe.rs`,
-  `name.rs`, `copy.rs`, `archive.rs`, `archive_more.rs`).
+  `name.rs`, `copy.rs`, `archive.rs`, `archive_more.rs`, `rar.rs`), `unrar_wire.rs` (frames between Files
+  and `ultar-unrar`).
 - Manifest `apps/ultar-files/ultar-app.toml`: `[open] schemes = ["trash", "file", "files"]`,
   `multi_window = true`; files `home`, `documents`, `downloads`, `media:pictures`, `media:music`,
-  `media:videos`, `desktop`, `trash`, `removable` (all `rw`); no network; 60 MB.
+  `media:videos`, `desktop`, `trash`, `removable` (all `rw`); no network; 384 MB for the cell (the app
+  about 60, the rest for `ultar-unrar`; 60 MB before 2026-12-16).
+- Package: `prepare-payload.sh` puts `ultar-unrar` beside `ultar-files` and the MIT licence of its decoder
+  (`licenses/rarchive-MIT.txt`) under `assets/licenses/`.
 - Bus rule `app.files` (`rootfs/etc/ultar/bus-policy.toml`): call `launcher.start`, `launcher.list`,
   `launcher.resolve`, `volumes.eject`, `volumes.format`, `foreign.inspect`, `foreign.install`; subscribe
   `volumes.state`, `foreign.progress`; publish `files.picked`; a second rule for "Send to device"
@@ -93,9 +98,37 @@ characters of a name never reach the screen.
 `JobKind::Unlock`. A wrong password unpacks nothing and leaves no folder behind. The password lives
 in the job only; it is not stored.
 
-Not there: rar (its decoder's licence), taking one file out of an archive, packing as tar, a message
-that says "wrong password" rather than "could not be unpacked", locked archives in "Show contents"
-when the list itself is locked.
+### RAR (2026-12-16)
+
+`.rar` (RAR 1.5 to 7: LZ, PPMd, the standard filters, AES-128/AES-256, encrypted names) unpacks, shows
+its contents and asks for its password like zip and 7z. The decoder is `rarchive` 0.1.2 (MIT, pinned
+`=0.1.2`), the archive engine of rustyfiles (github.com/gelenmedya/rustyfiles); by its own notes
+(`docs/research.md` of rarchive) it was written without the UnRAR source, from the RARLAB technote, `rars`
+(Apache-2.0), libarchive (BSD-2) and compcol (MIT) – so the unrar licence question (B7) does not arise, and
+Files uses only decompression anyway. rarchive has `unsafe` in its inner loops (about 30 places: unchecked
+indexing, raw copies of matches) and reads hostile input, so **it never runs inside Files**:
+
+- `src/fs/rar.rs` opens the archive itself (below a granted area, `O_NOFOLLOW`), starts
+  `ultar-unrar extract|list` beside its own program with that descriptor as standard input, an empty
+  environment, `/` as working folder, standard error closed, and one end of a socket pair as standard output.
+  It writes the password (if any) on the socket and reads frames (`unrar_wire.rs`: entry, data ≤ 1 MiB,
+  end, failure, done; a name ≤ 4096 bytes; anything else ends the run).
+- `src/bin/ultar-unrar.rs` limits itself before it reads a byte: `no_new_privs` (else it stops), every
+  Ultar right dropped, the system call filter of `ultar_sys::seccomp` (else it stops), `RLIMIT_CORE` 0,
+  address space 2 GiB, 64 descriptors, working folder `/`. It opens nothing but its own standard input again
+  (`ultar_sys::own_descriptor_path(0)`), reads only archives that start with the RAR signature (zip and 7z
+  keep their own readers in Files), refuses an entry whose dictionary is larger than 256 MiB before decoding,
+  and writes no file: names and bytes go over the socket.
+- Files treats every frame as hostile: the names go through `archive::parts_of` (no `..`, no root, checked
+  names; a `\` is a separator, so `..\x` is refused too), links are reported and never made, the bounds of
+  `archive.rs` (200,000 entries, 64 GiB) hold, a file that fails (checksum, a stop of the program) is
+  removed, and a program silent for 60 s or a cancel ends it (`kill` + `wait` when the run is dropped).
+- Not yet: volume sets (`.part1.rar`, `.r00`; the program sees only one descriptor, the parts after it are
+  reported as unsupported), the Ultar kernel's own limits for the program (rlimits are ignored there so far;
+  the dictionary bound holds), a run under the Ultar kernel at all.
+
+Not there: taking one file out of an archive, packing as tar, a message that says "wrong password" rather
+than "could not be unpacked", locked archives in "Show contents" when the list itself is locked.
 
 ### Send to device, `--select`
 
@@ -131,7 +164,16 @@ Drag an item onto a folder tile or a sidebar place: move; onto Trash: to the tra
   checked; a fixed-seed fuzz test feeds random records. Thumbnails: PNG (`png` 0.17) and JPEG
   (`zune-jpeg` 0.5), file ≤ 16 MiB, edge ≤ 8192, ≤ 24 MP, decoder limits set, box-filtered to
   96 px, decoded on a worker thread; fuzzed with mutated pictures.
-- Copies are written as `.<name>.part` + fsync + rename; cancel removes the part file.
+- Copies are written as `.<name>.part` + rename; cancel removes the part file. A file that replaces
+  another is flushed (`fsync`) before the rename; under the Ultar kernel every file is (there the flush is
+  the store itself and the only way to learn that it failed). Under Linux new files are not flushed one by
+  one: the job flushes the file system once at its end (`syncfs`), and a move flushes before it deletes the
+  source (2026-12-16; 5,000 files of 2 kB: 1.23 s before, 0.22 s after, Linux, release build). After the
+  one walk to the target folder, create, mode (`fchmod`) and rename happen relative to that open folder;
+  the copy buffer is made once per job.
+- Reading a folder again keeps the pictures of unchanged items by a lookup by name (2026-12-16; before,
+  one search of the old list per item: 4.5 s for a folder of 50,000 files, release build; listing it takes
+  about 50 ms).
 
 ### Known differences from the boards
 
@@ -186,6 +228,14 @@ notices after copy, move, trash and restore and the title of "Delete permanently
 zero, one, two, few, many and other). The CI step "i18n check" runs it on every commit. Then
 `cargo test --locked -p ultar-files`: 102 passed, 1 ignored (the full-drive test).
 
+Run on 2026-12-16 (Linux, `cargo test -p ultar-files`): every test green, among them `tests/rar.rs` (9: a
+WinRAR 7.12 archive and a RAR 4 PPMd archive from rarchive's tests unpack to the known SHA-256, "Show
+contents", names pointing outside with `/` and `\`, a link, wrong and right password, cut, flipped, false and
+empty archives, the program refuses a wrong call) and `tests/fsops.rs` `many_small_files_*` (2). The limits
+of `ultar-unrar` were read from `/proc/<pid>/status` and `limits` while it waited: `NoNewPrivs 1`,
+`Seccomp 2`, core 0, 64 files, address space as set then. Fuzzing: target `rar` of `tools/fuzz` (rarchive under
+AddressSanitizer and overflow checks), 180 s, 4,670 runs, no finding (Linux, 2026-12-16).
+
 Not run: the app on a device with its window looked at; archives on a device. On the device
 (2026-12-05) only the mesh's `files_gate` ran (`docs/integration/ultar-mesh.md`).
 
@@ -195,5 +245,5 @@ Not run: the app on a device with its window looked at; archives on a device. On
 - see OFFEN-PLAN 9.1, 9.2a – the picker together with Settings and with `launcher.pick` in a real run.
 - see OFFEN-PLAN 9.4, 9.5 – the new explorer (D2–D4) is not begun.
 - see OFFEN-PLAN 9.6b, 9.6c – network places, mesh devices as a place.
-- see OFFEN-PLAN 9.8a, 9.8b – rar; taking one file out of an archive.
+- see OFFEN-PLAN 9.8a, 9.8b – rar volume sets and a run under the Ultar kernel; taking one file out of an archive.
 - see OFFEN-PLAN Abschnitt D.

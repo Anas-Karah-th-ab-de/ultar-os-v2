@@ -31,6 +31,8 @@ ultar-verity = { path = "../../system/core/ultar-verity" }
 # packages and network
 ultar-pkg = { path = "../../system/core/ultar-pkg" }
 ultar-netproto = { path = "../../system/core/ultar-netproto" }
+# RAR archives as Files' unpacker process reads them (apps/ultar-files/src/bin/ultar-unrar.rs); pinned alike
+rarchive = "=0.1.2"
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
 aes-kw = "0.3"
 
@@ -93,6 +95,13 @@ bench = false
 [[bin]]
 name = "netproto"
 path = "fuzz_targets/netproto.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rar"
+path = "fuzz_targets/rar.rs"
 test = false
 doc = false
 bench = false

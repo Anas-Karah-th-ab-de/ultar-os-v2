@@ -221,12 +221,20 @@ impl App {
         };
         match listed {
             Ok(items) => {
-                let old = std::mem::replace(&mut s.items, items);
+                // pictures made before stay with their unchanged item: looked up by name (one
+                // pass, not one search of the old list per item – a folder of 50,000 items
+                // would otherwise take seconds)
+                let mut old: std::collections::HashMap<String, Item> =
+                    std::mem::replace(&mut s.items, items)
+                        .into_iter()
+                        .map(|o| (o.entry.name.clone(), o))
+                        .collect();
                 for i in &mut s.items {
-                    i.thumb = old
-                        .iter()
-                        .find(|o| o.entry == i.entry)
-                        .and_then(|o| o.thumb.clone());
+                    if let Some(o) = old.remove(&i.entry.name) {
+                        if o.entry == i.entry {
+                            i.thumb = o.thumb;
+                        }
+                    }
                 }
                 s.error = None;
             }
@@ -235,8 +243,9 @@ impl App {
                 s.error = Some(e);
             }
         }
-        let names: Vec<String> = s.items.iter().map(|i| i.entry.name.clone()).collect();
-        s.selected.retain(|n| names.contains(n));
+        let names: std::collections::HashSet<&str> =
+            s.items.iter().map(|i| i.entry.name.as_str()).collect();
+        s.selected.retain(|n| names.contains(n.as_str()));
         s.search.hits = (!s.search.query.trim().is_empty()).then(|| {
             s.items
                 .iter()

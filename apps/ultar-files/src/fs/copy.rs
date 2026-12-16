@@ -85,6 +85,14 @@ pub struct Job<'a> {
     cancel: Cancel,
     sink: &'a mut dyn FnMut(Progress),
     progress: Progress,
+    /// The copy buffer, made once per job (not once per file).
+    buf: Vec<u8>,
+    /// A folder written to without a flush per file (Linux only, see [`Job::copy_file`]): its
+    /// file system is flushed once at the end of the job.
+    unflushed: Option<rustix::fd::OwnedFd>,
+    /// Each file is flushed by itself: always under the Ultar kernel, where the flush is the
+    /// store itself and the only way to learn that it failed (`close` errors are lost).
+    flush_each: bool,
 }
 
 impl<'a> Job<'a> {
@@ -95,6 +103,26 @@ impl<'a> Job<'a> {
             cancel,
             sink,
             progress: Progress::default(),
+            buf: Vec::new(),
+            unflushed: None,
+            flush_each: ultar_sys::ultar_rights().is_ok(),
+        }
+    }
+
+    /// Flushes the file system that files were written to without a flush of their own; a
+    /// failure is reported against `dest` (the data may not be on the disk).
+    fn flush(&mut self, dest: &Loc, report: &mut Report) {
+        if let Err(e) = self.flush_now() {
+            report.failed.push((dest.clone(), e));
+        }
+    }
+
+    /// Flushes now what was written without a flush of its own. A move calls it before it
+    /// deletes the source: the copy is on the disk first.
+    fn flush_now(&mut self) -> Result<(), FsError> {
+        match self.unflushed.take() {
+            Some(dir) => rustix::fs::syncfs(&dir).map_err(super::safe::errno_of),
+            None => Ok(()),
         }
     }
 
@@ -179,6 +207,7 @@ impl<'a> Job<'a> {
                 Err(Step::Failed(e)) => report.failed.push((src.clone(), e)),
             }
         }
+        self.flush(dest, &mut report);
         report
     }
 
@@ -223,6 +252,7 @@ impl<'a> Job<'a> {
         }
         self.copy_item(src, &to, replace, 0)?;
         if moving {
+            self.flush_now()?;
             self.remove_tree(src, 0)?;
         }
         Ok(Some(to))
@@ -246,6 +276,7 @@ impl<'a> Job<'a> {
             }
             Err(FsError::Busy) => {
                 self.copy_item(src, to, false, 0)?;
+                self.flush_now()?;
                 self.remove_tree(src, 0)
             }
             Err(e) => Err(e),
@@ -296,28 +327,46 @@ impl<'a> Job<'a> {
         }
     }
 
+    /// Copies one file through a hidden `.name.part` beside the target, renamed into place
+    /// when complete. Everything after the one walk to the target folder happens relative to
+    /// that open folder (create, mode, rename). A file replacing another is flushed before the
+    /// rename (the old one must never be lost); a new file is flushed by itself only under the
+    /// Ultar kernel (see [`Job::flush_each`]) – under Linux the file system is flushed once at
+    /// the end of the job (a flush per file was 3/4 of the time of 5,000 small files).
     fn copy_file(&mut self, src: &Loc, to: &Loc, replace: bool, mode: u32) -> Result<(), FsError> {
         let (dir, name) = self.fs.parent(to)?;
         let part = free_name(&format!(".{name}.part"), |n| {
             rustix::fs::statat(&dir, n, rustix::fs::AtFlags::SYMLINK_NOFOLLOW).is_ok()
         })
         .ok_or(FsError::Exists)?;
-        let part_loc = to.parent().ok_or(FsError::BadName)?.child(&part)?;
         let mut input = self.fs.open_read(src)?;
         let mut output = Fs::create_in(&dir, &part, mode | 0o600)?;
-        let result = self.pump(&mut input, &mut output);
-        let result = result
-            .and_then(|()| output.sync_all().map_err(|e| FsError::from_io(&e)))
+        let flush = replace || self.flush_each;
+        let result = self
+            .pump(&mut input, &mut output)
             .and_then(|()| {
-                if replace && self.fs.stat(to).is_ok_and(|t| t.kind == Kind::Folder) {
+                rustix::fs::fchmod(&output, rustix::fs::Mode::from_raw_mode(mode & 0o777))
+                    .map_err(super::safe::errno_of)
+            })
+            .and_then(|()| {
+                if flush {
+                    output.sync_all().map_err(|e| FsError::from_io(&e))
+                } else {
+                    Ok(())
+                }
+            })
+            .and_then(|()| {
+                if replace && Fs::stat_in(&dir, &name).is_ok_and(|t| t.kind == Kind::Folder) {
                     self.remove_tree(to, 0)?;
                 }
-                self.fs.rename(&part_loc, to, replace)
+                Fs::rename_in(&dir, &part, &name, replace)
             });
         if result.is_err() {
-            let _ = self.fs.remove_one(&part_loc, false);
+            let _ = rustix::fs::unlinkat(&dir, part.as_str(), rustix::fs::AtFlags::empty());
         } else {
-            let _ = self.fs.set_mode(to, mode);
+            if !flush && self.unflushed.is_none() {
+                self.unflushed = Some(dir);
+            }
             self.tick(0, 1);
         }
         result
@@ -328,8 +377,9 @@ impl<'a> Job<'a> {
         input: &mut std::fs::File,
         output: &mut std::fs::File,
     ) -> Result<(), FsError> {
-        let mut buf = vec![0u8; CHUNK];
-        loop {
+        let mut buf = std::mem::take(&mut self.buf);
+        buf.resize(CHUNK, 0);
+        let result = (|| loop {
             self.check()?;
             let n = input.read(&mut buf).map_err(|e| FsError::from_io(&e))?;
             if n == 0 {
@@ -339,7 +389,9 @@ impl<'a> Job<'a> {
                 .write_all(&buf[..n])
                 .map_err(|e| FsError::from_io(&e))?;
             self.tick(n as u64, 0);
-        }
+        })();
+        self.buf = buf;
+        result
     }
 
     /// Deletes each item for good (folders with everything in them).

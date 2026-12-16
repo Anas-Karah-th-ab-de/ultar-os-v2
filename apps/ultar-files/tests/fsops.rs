@@ -454,3 +454,58 @@ fn thumbnails_are_decoded_within_limits() {
     r.write("media-pictures/مخطط.png", &png_bytes);
     assert!(thumb::thumbnail(&r.fs(), &loc(AreaId::Pictures, &["مخطط.png"])).is_ok());
 }
+
+/// 6 folders of 50 small files below `documents/src`.
+fn small_files(root: &Root) {
+    for d in 0..6 {
+        for i in 0..50 {
+            let data = format!("{d}-{i}").repeat(i + 1);
+            root.write(&format!("documents/src/d{d}/f{i}.txt"), data.as_bytes());
+        }
+    }
+    let first = root.path("documents/src/d0/f0.txt");
+    std::fs::set_permissions(first, std::fs::Permissions::from_mode(0o640)).unwrap();
+}
+
+#[test]
+fn many_small_files_copy_whole_without_leftovers() {
+    // the copy flushes once per job, not once per file (Linux): every byte and mode still
+    // arrives, and no hidden `.part` stays
+    let root = Root::new();
+    small_files(&root);
+    let fs = root.fs();
+    let mut sink = |_: Progress| {};
+    let (src, home) = (loc(AreaId::Documents, &["src"]), loc(AreaId::Home, &[]));
+    let report = job(&fs, &mut sink).copy(&[src], &home, Policy::Ask);
+    assert!(
+        report.failed.is_empty() && report.conflicts.is_empty(),
+        "{report:?}"
+    );
+    for d in 0..6 {
+        for i in 0..50 {
+            let got = std::fs::read(root.path(&format!("home/src/d{d}/f{i}.txt"))).unwrap();
+            assert_eq!(got, format!("{d}-{i}").repeat(i + 1).as_bytes());
+        }
+        let names = std::fs::read_dir(root.path(&format!("home/src/d{d}"))).unwrap();
+        let parts = names
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".part"));
+        assert_eq!(parts.count(), 0);
+    }
+    let meta = std::fs::metadata(root.path("home/src/d0/f0.txt")).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o640);
+}
+
+#[test]
+fn many_small_files_move_and_the_source_goes_after_the_copy() {
+    let root = Root::new();
+    small_files(&root);
+    let fs = root.fs();
+    let mut sink = |_: Progress| {};
+    let (src, desk) = (loc(AreaId::Documents, &["src"]), loc(AreaId::Desktop, &[]));
+    let report = job(&fs, &mut sink).move_to(&[src], &desk, Policy::Ask);
+    assert!(report.failed.is_empty(), "{report:?}");
+    let last = std::fs::read(root.path("desktop/src/d5/f49.txt")).unwrap();
+    assert_eq!(last, "5-49".repeat(50).as_bytes());
+    assert!(!exists(&root.path("documents/src")));
+}

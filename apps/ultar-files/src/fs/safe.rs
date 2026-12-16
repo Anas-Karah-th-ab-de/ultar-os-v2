@@ -21,6 +21,11 @@ pub struct Fs {
     roots: Vec<(AreaId, OwnedFd)>,
 }
 
+/// The error of a refused system call, as Files names it.
+pub(crate) fn errno_of(e: rustix::io::Errno) -> FsError {
+    errno(e)
+}
+
 fn errno(e: rustix::io::Errno) -> FsError {
     FsError::from_errno(e)
 }
@@ -182,6 +187,24 @@ impl Fs {
             rustix::io::Errno::XDEV => FsError::Busy,
             other => errno(other),
         })
+    }
+
+    /// Renames `from` to `to` inside the open folder `dir` (as [`Fs::rename`], without walking
+    /// the folder's path again: a copy of many small files renames each one).
+    pub(crate) fn rename_in(dir: &OwnedFd, from: &str, to: &str, replace: bool) -> R<()> {
+        super::check_name(to)?;
+        if !replace && exists_in(dir, to) {
+            return Err(FsError::Exists);
+        }
+        rustix::fs::renameat(dir, from, dir, to).map_err(|e| match e {
+            rustix::io::Errno::XDEV => FsError::Busy,
+            other => errno(other),
+        })
+    }
+
+    /// What `name` in the open folder `dir` is (a link is reported as a link).
+    pub(crate) fn stat_in(dir: &OwnedFd, name: &str) -> R<Entry> {
+        stat_in(dir, name)
     }
 
     /// `true` when `loc` exists (links count, they are items too).

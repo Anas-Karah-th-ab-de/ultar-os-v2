@@ -1,0 +1,302 @@
+//! RAR archives: unpacked and looked into through `ultar-unrar`, a process of its own without
+//! rights (see `src/bin/ultar-unrar.rs`). Files opens the archive itself (below a granted area,
+//! without following a link), hands the descriptor over as the program's standard input and
+//! reads frames (`unrar_wire`) from a socket pair. Everything the frames say is hostile input:
+//! names go through the same checked walk as every other archive (`archive::parts_of`), the
+//! bounds of `archive` (entries, unpacked bytes) hold, links are never made, and a program that
+//! stops answering is ended.
+
+use super::archive::{note, parts_of, Unpack};
+use super::archive_more::Listing;
+use super::FsError;
+use crate::unrar_wire::{read_frame, write_password, Failure, Frame, Kind};
+use std::io::{self, BufReader, Read};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+/// The program's name, beside Files' own program.
+pub const PROGRAM: &str = "ultar-unrar";
+/// How long the program may stay silent before it counts as stuck and is ended.
+const SILENCE: Duration = Duration::from_secs(60);
+/// One wait on the socket (the person's cancel is looked at in between).
+const TICK: Duration = Duration::from_millis(250);
+
+static PROGRAM_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Uses `path` as the unpacker (tests: the program Cargo built). Set once, before the first use.
+#[doc(hidden)]
+pub fn use_program(path: PathBuf) {
+    let _ = PROGRAM_PATH.set(path);
+}
+
+/// The unpacker: set by [`use_program`], else beside Files' own program.
+fn program() -> Option<PathBuf> {
+    if let Some(p) = PROGRAM_PATH.get() {
+        return Some(p.clone());
+    }
+    let own = std::env::current_exe().ok()?;
+    Some(own.with_file_name(PROGRAM))
+}
+
+/// What a stop of the program means for Files.
+fn error_of(why: Failure) -> FsError {
+    match why {
+        Failure::TooLarge => FsError::TooDeep,
+        Failure::Io => FsError::Io,
+        // damaged, locked, wrong password, unsupported: the archive could not be read
+        _ => FsError::BadRecord,
+    }
+}
+
+/// One run of the program.
+struct Run {
+    child: Child,
+    socket: BufReader<UnixStream>,
+    /// The last frame came before this moment.
+    heard: Instant,
+    /// The program stopped (failure or done); nothing more is read.
+    over: bool,
+}
+
+impl Run {
+    fn start(
+        archive: std::fs::File,
+        extract: bool,
+        password: Option<&str>,
+    ) -> Result<Self, FsError> {
+        let program = program().ok_or(FsError::NotFound)?;
+        if !program.is_file() {
+            return Err(FsError::NotFound);
+        }
+        let (mine, theirs) = UnixStream::pair().map_err(|e| FsError::from_io(&e))?;
+        let child = Command::new(&program)
+            .arg(if extract { "extract" } else { "list" })
+            .env_clear()
+            .current_dir("/")
+            .stdin(Stdio::from(archive))
+            .stdout(Stdio::from(std::os::fd::OwnedFd::from(theirs)))
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| FsError::from_io(&e))?;
+        let run = Run {
+            child,
+            socket: BufReader::with_capacity(
+                1 << 20,
+                mine.try_clone().map_err(|e| FsError::from_io(&e))?,
+            ),
+            heard: Instant::now(),
+            over: false,
+        };
+        let mut writing = mine;
+        write_password(&mut writing, password).map_err(|_| FsError::Io)?;
+        run.socket
+            .get_ref()
+            .set_read_timeout(Some(TICK))
+            .map_err(|e| FsError::from_io(&e))?;
+        Ok(run)
+    }
+
+    /// The next frame; a stuck program, a broken frame or a cancel ends the run.
+    fn next(&mut self, cancelled: &mut dyn FnMut() -> bool) -> Result<Frame, FsError> {
+        if self.over {
+            return Err(FsError::BadRecord);
+        }
+        loop {
+            match read_frame(&mut self.socket) {
+                Ok(frame) => {
+                    self.heard = Instant::now();
+                    if matches!(frame, Frame::Fail(_) | Frame::Done) {
+                        self.over = true;
+                    }
+                    return Ok(frame);
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    // a frame read in part is lost with the time-out: only a whole silence
+                    // waits on, anything else ends the run
+                    if !self.socket.buffer().is_empty() {
+                        self.over = true;
+                        return Err(FsError::BadRecord);
+                    }
+                    if cancelled() {
+                        self.over = true;
+                        return Err(FsError::Cancelled);
+                    }
+                    if self.heard.elapsed() > SILENCE {
+                        self.over = true;
+                        return Err(FsError::BadRecord);
+                    }
+                }
+                Err(_) => {
+                    self.over = true;
+                    return Err(FsError::BadRecord);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        // done or not: the program never outlives what Files does with it
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The data of the current file, frame by frame, up to its end.
+struct Data<'a> {
+    run: &'a mut Run,
+    held: Vec<u8>,
+    at: usize,
+    ended: bool,
+    failed: Option<FsError>,
+}
+
+impl Read for Data<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        while self.at == self.held.len() {
+            if self.ended {
+                return Ok(0);
+            }
+            match self.run.next(&mut || false) {
+                Ok(Frame::Data(bytes)) => {
+                    self.held = bytes;
+                    self.at = 0;
+                }
+                Ok(Frame::End) => self.ended = true,
+                Ok(Frame::Fail(why)) => {
+                    let e = error_of(why);
+                    self.failed = Some(e);
+                    return Err(io::Error::other("unrar: failed"));
+                }
+                Ok(_) | Err(_) => {
+                    self.failed = Some(FsError::BadRecord);
+                    self.run.over = true;
+                    return Err(io::Error::other("unrar: broken frame"));
+                }
+            }
+        }
+        let n = buf.len().min(self.held.len() - self.at);
+        buf[..n].copy_from_slice(&self.held[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+impl Data<'_> {
+    /// Reads what is left of the file without keeping it (an entry Files refused).
+    fn skip(&mut self) -> Result<(), FsError> {
+        let mut sink = [0u8; 64 * 1024];
+        loop {
+            match self.read(&mut sink) {
+                Ok(0) => return Ok(()),
+                Ok(_) => {}
+                Err(_) => return Err(self.failed.unwrap_or(FsError::BadRecord)),
+            }
+        }
+    }
+}
+
+/// Unpacks a RAR archive through the program.
+pub(super) fn unrar(
+    unpack: &mut Unpack<'_, '_>,
+    archive: std::fs::File,
+    password: Option<&str>,
+    failed: &mut Vec<FsError>,
+) -> Result<(), FsError> {
+    let mut run = Run::start(archive, true, password)?;
+    loop {
+        let frame = run.next(&mut || unpack.cancelled())?;
+        let (kind, packed, name) = match frame {
+            Frame::Done => return Ok(()),
+            Frame::Fail(why) => return Err(error_of(why)),
+            Frame::Entry {
+                kind, packed, name, ..
+            } => (kind, packed, name),
+            // data or an end outside a file: a broken program
+            _ => return Err(FsError::BadRecord),
+        };
+        unpack.entry()?;
+        unpack.read_more(packed);
+        match kind {
+            Kind::Folder => note(
+                parts_of(&name).and_then(|p| unpack.folder(&p).map(|_| ())),
+                failed,
+            )?,
+            Kind::Link | Kind::Locked => failed.push(FsError::Link),
+            Kind::File => {
+                let mut data = Data {
+                    run: &mut run,
+                    held: Vec::new(),
+                    at: 0,
+                    ended: false,
+                    failed: None,
+                };
+                let one = parts_of(&name).and_then(|parts| unpack.file(&parts, &mut data));
+                // a stop of the program inside a file ends the archive
+                if let Some(e) = data.failed {
+                    failed.push(e);
+                    return Err(e);
+                }
+                let refused = one.is_err();
+                // cancelled, disk full, a bound reached: the archive ends here
+                note(one, failed)?;
+                // a refused entry (bad name, a file in the way) only skips its bytes
+                if refused && !data.ended {
+                    data.skip()?;
+                }
+            }
+        }
+    }
+}
+
+/// The entries of a RAR archive, without unpacking anything.
+pub(super) fn list(archive: std::fs::File) -> Result<Listing, FsError> {
+    let mut run = Run::start(archive, false, None)?;
+    let mut out = Listing::default();
+    loop {
+        match run.next(&mut || false)? {
+            Frame::Entry {
+                kind, size, name, ..
+            } => {
+                if !out.take(&name, size, kind == Kind::Folder) {
+                    return Ok(out);
+                }
+            }
+            Frame::Done => return Ok(out),
+            Frame::Fail(why) => return Err(error_of(why)),
+            _ => return Err(FsError::BadRecord),
+        }
+    }
+}
+
+/// Whether a RAR archive needs a password: its list of names is locked, or a file in it is.
+pub(super) fn locked(archive: std::fs::File) -> bool {
+    let Ok(mut run) = Run::start(archive, false, None) else {
+        return false;
+    };
+    let mut seen = 0usize;
+    loop {
+        match run.next(&mut || false) {
+            Ok(Frame::Entry { kind, .. }) => {
+                if kind == Kind::Locked {
+                    return true;
+                }
+                seen += 1;
+                if seen >= super::archive_more::MAX_LISTED {
+                    return false;
+                }
+            }
+            Ok(Frame::Fail(Failure::NeedPassword)) => return true,
+            _ => return false,
+        }
+    }
+}
