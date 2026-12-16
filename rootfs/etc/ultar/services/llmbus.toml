@@ -10,6 +10,8 @@ args = [
 ]
 # Its own user (835) without kernel rights; member of group llm for the model service's socket (ids.toml).
 user = 835
+# group llm (810): the model service's socket is 0660 (ids.toml [members])
+groups = [810]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
 # Its own directory (mode 0755): the checked model place (assistant.model_place) for the
