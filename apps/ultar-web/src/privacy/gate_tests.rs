@@ -98,6 +98,25 @@ fn a_tunnel_carries_bytes_both_ways() {
 }
 
 #[test]
+fn the_engine_closing_a_tunnel_ends_it_at_the_site_too() {
+    // a site that never closes (an idle HTTP/2 connection): the gate must not keep it open
+    let site = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = site.local_addr().unwrap().port();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut s, _) = site.accept().unwrap();
+        let mut b = [0u8; 16];
+        let n = s.read(&mut b).unwrap_or(1);
+        let _ = tx.send(n);
+    });
+    let gate = Gate::start().unwrap();
+    let (status, reader) = through(&gate, &format!("CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n"));
+    assert_eq!(status, "HTTP/1.1 200 Connection established");
+    drop(reader);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(0), "the site saw the end");
+}
+
+#[test]
 fn a_plain_request_reaches_the_site_in_origin_form_without_the_proxys_headers() {
     let site = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = site.local_addr().unwrap().port();

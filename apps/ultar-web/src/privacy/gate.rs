@@ -102,29 +102,18 @@ impl Gate {
             .stack_size(STACK)
             .spawn(move || {
                 for client in listener.incoming().flatten() {
-                    if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-                        open.fetch_sub(1, Ordering::SeqCst);
+                    // Full: the new connection waits for a free place instead of being closed
+                    // unanswered – WebKit showed "Connection terminated unexpectedly" for the
+                    // whole page (YouTube in the app, G1 17.12.2026).
+                    let waited = wait_for_place(&open);
+                    if !waited {
+                        let _ = writeln!(io::stderr(), "ultar-web: gate: full ({MAX_CONNECTIONS} connections) – one closed unanswered");
                         continue;
                     }
-                    let count = open.clone();
-                    let via = socks.clone();
-                    let spawned = std::thread::Builder::new()
-                        .name("gate-conn".into())
-                        .stack_size(STACK)
-                        .spawn(move || {
-                            if own_user(&client, addr) {
-                                let _ = serve(client, via.as_ref().as_ref());
-                            } else {
-                                // the app's log says why a page got no answer (no address in it)
-                                let _ = writeln!(
-                                    io::stderr(),
-                                    "ultar-web: gate: a connection of another user (or the kernel's table without it) – no answer"
-                                );
-                            }
-                            count.fetch_sub(1, Ordering::SeqCst);
-                        });
-                    if spawned.is_err() {
+                    let slot = Arc::new(std::sync::Mutex::new(Some(client)));
+                    if !spawn_conn(slot, open.clone(), socks.clone(), addr) {
                         open.fetch_sub(1, Ordering::SeqCst);
+                        let _ = writeln!(io::stderr(), "ultar-web: gate: no thread for a connection – closed unanswered");
                     }
                 }
             })?;
@@ -140,6 +129,63 @@ impl Gate {
     pub fn addr(&self) -> SocketAddrV4 {
         self.addr
     }
+}
+
+/// How long a new connection waits at most for a free place.
+const PLACE_WAIT: Duration = Duration::from_secs(20);
+
+/// Takes a place for one connection; waits while all are taken (up to [`PLACE_WAIT`]).
+fn wait_for_place(open: &AtomicUsize) -> bool {
+    let until = std::time::Instant::now() + PLACE_WAIT;
+    loop {
+        let now = open.load(Ordering::SeqCst);
+        if now < MAX_CONNECTIONS
+            && open.compare_exchange(now, now + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+        {
+            return true;
+        }
+        if std::time::Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Serves the connection in `slot` on a thread of its own; a failed thread start (the cell's
+/// limit of processes reached for a moment) is tried again for a while. The place in `open` is
+/// given back when the connection ends; `false`: no thread, the place is still taken.
+fn spawn_conn(
+    slot: Arc<std::sync::Mutex<Option<TcpStream>>>,
+    open: Arc<AtomicUsize>,
+    socks: Arc<Option<Socks>>,
+    addr: SocketAddrV4,
+) -> bool {
+    for _ in 0..50 {
+        let (slot, count, via) = (slot.clone(), open.clone(), socks.clone());
+        let spawned = std::thread::Builder::new()
+            .name("gate-conn".into())
+            .stack_size(STACK)
+            .spawn(move || {
+                let client = slot.lock().ok().and_then(|mut c| c.take());
+                if let Some(client) = client {
+                    if own_user(&client, addr) {
+                        let _ = serve(client, via.as_ref().as_ref());
+                    } else {
+                        // the app's log says why a page got no answer (no address in it)
+                        let _ = writeln!(
+                            io::stderr(),
+                            "ultar-web: gate: a connection of another user (or the kernel's table without it) – no answer"
+                        );
+                    }
+                }
+                count.fetch_sub(1, Ordering::SeqCst);
+            });
+        if spawned.is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
 }
 
 /// Whether the other end of `client` belongs to the user the gate runs as.
@@ -443,8 +489,9 @@ fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies both ways. The engine closing its side ends the request to the site; the site
-/// closing ends the connection.
+/// Copies both ways. Either end closing ends the connection: the engine closing its side ends
+/// the tunnel at once (else a site keeping an idle HTTP/2 connection open held two threads and
+/// a place of [`MAX_CONNECTIONS`] for minutes, until new connections were refused).
 fn splice(client: TcpStream, site: TcpStream) -> io::Result<()> {
     let (mut client_in, mut site_out) = (client.try_clone()?, site.try_clone()?);
     let up = std::thread::Builder::new()
@@ -452,7 +499,7 @@ fn splice(client: TcpStream, site: TcpStream) -> io::Result<()> {
         .stack_size(STACK)
         .spawn(move || {
             let _ = pump(&mut client_in, &mut site_out);
-            let _ = site_out.shutdown(Shutdown::Write);
+            let _ = site_out.shutdown(Shutdown::Both);
         })?;
     let (mut site_in, mut client_out) = (site, client);
     let _ = pump(&mut site_in, &mut client_out);
