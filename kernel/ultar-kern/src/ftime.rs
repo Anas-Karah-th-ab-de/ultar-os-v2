@@ -20,11 +20,15 @@ const MAX: usize = 65536;
 /// `path` was stored now.
 pub fn touch(path: &str) {
     let now = crate::syscall::wall_ns();
-    let mut t = TIMES.lock();
-    if t.len() >= MAX && !t.contains_key(path) {
-        t.clear();
-    }
-    t.insert(String::from(path), now);
+    // a kernel table that outlives the writer: charged to the kernel, never to the writer's group
+    // (a cell's files would otherwise stay on its account after the cell is gone, GRENZTEST)
+    crate::heap::kernel(|| {
+        let mut t = TIMES.lock();
+        if t.len() >= MAX && !t.contains_key(path) {
+            t.clear();
+        }
+        t.insert(String::from(path), now);
+    });
 }
 
 /// `path` is gone.
