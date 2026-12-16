@@ -7,9 +7,11 @@
 #   q35-ahci-usb    q35, start disk on the built-in AHCI controller, e1000e, xHCI + usb-kbd + usb-tablet
 #   q35-nvme-ps2    q35, start disk on NVMe, e1000, input only through the i8042
 #   pc-nvme-svga    i440FX/PIIX (PCI through the ports only, as on VMware's 440BX), NVMe, e1000e, xHCI and the
-#                   VMware SVGA II adapter: the kernel has no driver for that adapter and none for the PIIX IDE
-#                   controller, so it must keep the firmware's GOP frame buffer; here the marker "every device
-#                   has a driver" is replaced by "only the IDE controller and the display are without one"
+#                   VMware SVGA II adapter: the kernel has no driver for that adapter, so it must keep the
+#                   firmware's GOP frame buffer; here the marker "every device has a driver" is replaced by
+#                   "only the display is without one" (the PIIX IDE controller has `gen-ide` since 16.12.2026)
+#   pc-ide-rtl8139  i440FX/PIIX, start disk on the PIIX IDE controller (PIO, `gen-ide`), Realtek RTL8139
+#                   (`gen-rtl8139`), xHCI – an old PC or a VM with default devices
 # RUNS="q35-ahci-usb" limits the list; REPEAT=3 repeats every run; VL_LOG=<prefix> keeps the serial logs.
 # IMG=<esp image> (default out/ultar-kern-esp.img, built when missing); BUSCK=<file> as in ci.sh.
 # Needs what ci.sh needs. QEMU is the test bed: VMware Workstation itself is not started here.
@@ -48,9 +50,9 @@ run() { # name machine disk-device network-card extra-arguments [display]
     bad=""
     for expect in "${WANT[@]}"; do
       if [ "$vga" = vmware ] && [ "$expect" = "${WANT[0]}" ]; then
-        # driverless: exactly the IDE controller (class 0101) and the display (class 0300), and the GOP picture is there
+        # driverless: exactly the display (class 0300), and the GOP picture is there
         grep -aq "^WERKSTATT " "$log" || bad="$bad [no report of the driverless devices]"
-        if grep -a "^WERKSTATT " "$log" | grep -avqE '"klasse":"(0101|0300)[0-9a-f]{2}"'; then bad="$bad [another device has no driver]"; fi
+        if grep -a "^WERKSTATT " "$log" | grep -avqE '"klasse":"0300[0-9a-f]{2}"'; then bad="$bad [another device has no driver]"; fi
         grep -aqE "\[kern\] Bildschirm [0-9]+x[0-9]+" "$log" || bad="$bad [no GOP frame buffer]"
       else
         grep -aq "$expect" "$log" || bad="$bad [$expect]"
@@ -65,11 +67,12 @@ run() { # name machine disk-device network-card extra-arguments [display]
     fi
   done
 }
-for r in ${RUNS:-q35-ahci-usb q35-nvme-ps2 pc-nvme-svga}; do
+for r in ${RUNS:-q35-ahci-usb q35-nvme-ps2 pc-nvme-svga pc-ide-rtl8139}; do
   case "$r" in
     q35-ahci-usb) run "$r" q35 "ide-hd,bus=ide.0" e1000e "$USB" ;;
     q35-nvme-ps2) run "$r" q35 "nvme,serial=ultar" e1000 "" ;;
     pc-nvme-svga) run "$r" pc "nvme,serial=ultar" e1000e "$USB" vmware ;;
+    pc-ide-rtl8139) run "$r" pc "ide-hd,bus=ide.0" rtl8139 "$USB" ;;
     *) echo "FAIL  VMWARE-LIKE unknown run: $r"; fail=1 ;;
   esac
 done

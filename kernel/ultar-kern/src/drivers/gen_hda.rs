@@ -441,7 +441,10 @@ pub enum PcmError {
 /// Opens the running streams for one program.
 pub fn pcm_open() -> core::result::Result<(), PcmError> {
     let mut g = HDA.lock();
-    let h = g.as_mut().ok_or(PcmError::Gone)?;
+    let Some(h) = g.as_mut() else {
+        // without HDA the AC'97 output (`gen_ac97`) serves the node
+        return super::gen_ac97::pcm_open();
+    };
     if h.offen {
         return Err(PcmError::Busy);
     }
@@ -452,15 +455,21 @@ pub fn pcm_open() -> core::result::Result<(), PcmError> {
 
 /// The program let go: the streams stop.
 pub fn pcm_close() {
-    if let Some(h) = HDA.lock().as_mut() {
-        h.pcm_stop();
-        h.offen = false;
+    match HDA.lock().as_mut() {
+        Some(h) => {
+            h.pcm_stop();
+            h.offen = false;
+        }
+        None => super::gen_ac97::pcm_close(),
     }
 }
 
 /// Queues sound (48 kHz, 16 bit, stereo interleaved, little endian); returns the bytes taken.
 pub fn pcm_write(data: &[u8]) -> usize {
-    HDA.lock().as_mut().map_or(0, |h| h.pcm_write(data))
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_write(data),
+        None => super::gen_ac97::pcm_write(data),
+    }
 }
 
 /// Reads recorded sound (same format); returns the bytes read.
@@ -475,17 +484,23 @@ pub fn pcm_readable() -> bool {
 
 /// Whether the output has room.
 pub fn pcm_writable() -> bool {
-    HDA.lock().as_mut().is_some_and(|h| h.pcm_writable())
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_writable(),
+        None => super::gen_ac97::pcm_writable(),
+    }
 }
 
 /// Whether a sound card is there (the node exists).
 pub fn pcm_present() -> bool {
-    HDA.lock().is_some()
+    HDA.lock().is_some() || super::gen_ac97::pcm_present()
 }
 
 /// Beschreibung der Tonausgabe (für `ton` ohne Angaben und die Geräteliste)
 pub fn info() -> Option<String> {
-    HDA.lock().as_ref().map(|h| format!("{} · Pin {} ← DAC {} · 48 kHz 16 Bit Stereo", h.name, h.pin, h.dac))
+    HDA.lock()
+        .as_ref()
+        .map(|h| format!("{} · Pin {} ← DAC {} · 48 kHz 16 Bit Stereo", h.name, h.pin, h.dac))
+        .or_else(super::gen_ac97::info)
 }
 
 /// Abtastwerte (16 Bit, Stereo verschachtelt, 48 kHz) ausgeben – höchstens ~1,36 s je Aufruf

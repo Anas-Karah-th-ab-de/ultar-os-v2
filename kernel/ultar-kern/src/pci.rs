@@ -187,6 +187,12 @@ impl PciDev {
         let cmd = self.r32(0x04);
         self.w32(0x04, (cmd & 0xffff_0000) | (cmd & 0xffff) | 0x0006 | 0x0400);
     }
+    /// Like [`PciDev::enable`], and the I/O space decoded too (bit 0): for drivers that reach their
+    /// device through I/O ports (IDE, AC97).
+    pub fn enable_io(&self) {
+        let cmd = self.r32(0x04);
+        self.w32(0x04, (cmd & 0xffff_0000) | (cmd & 0xffff) | 0x0007 | 0x0400);
+    }
     /// Fähigkeitsliste: (Position, Kennung)
     pub fn caps(&self) -> Vec<(u8, u8)> {
         let mut v = Vec::new();

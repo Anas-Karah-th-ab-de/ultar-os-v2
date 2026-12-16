@@ -13,6 +13,7 @@
 #   virtio     q35, virtio-net (KVM/QEMU, cloud)
 #   e1000e     pc (i440FX like VMware's 440BX), Intel 82574L (VMware's "e1000e")
 #   vmxnet3    pc, VMware's paravirtual card (when this QEMU has the device)
+#   rtl8139    pc, Realtek RTL8139 (QEMU's default card of the pc machine, old PCs)
 # IMG=<esp image> (else scripts/build-kern.sh builds one); NETZ_NICS="e1000 virtio …" selects cases.
 # Verdict line: "NETZ: ALLES OK".
 set -euo pipefail
@@ -53,8 +54,8 @@ run() {
   else
     echo "FAIL  NETZ $name ($drv)"
     # the run's own lines; when there are none (no boot, QEMU refused), the end of the whole log
-    if grep -aqE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|netz)\]" "$log"; then
-      grep -aE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|netz)\]" "$log" | tail -30
+    if grep -aqE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|rtl8139|rtl8168|netz)\]" "$log"; then
+      grep -aE "FEHLER|NETTEST|\[(intel-eth|virtio-net|vmxnet3|rtl8139|rtl8168|netz)\]" "$log" | tail -30
     else
       tail -c 3000 "$log"
     fi
@@ -62,12 +63,13 @@ run() {
   fi
   if [ -n "${NETZ_LOG:-}" ]; then cp "$log" "$NETZ_LOG-$name.log"; fi
 }
-for c in ${NETZ_NICS:-e1000 virtio e1000e vmxnet3}; do
+for c in ${NETZ_NICS:-e1000 virtio e1000e vmxnet3 rtl8139}; do
   case "$c" in
     e1000) run e1000 q35 e1000 gen-intel-eth virtio-blk-pci ;;
     virtio) run virtio q35 virtio-net-pci virtio-net virtio-blk-pci ;;
     e1000e) run e1000e pc e1000e gen-intel-eth "nvme,serial=ultar" ;;
     vmxnet3) run vmxnet3 pc vmxnet3 vmxnet3 "nvme,serial=ultar" ;;
+    rtl8139) run rtl8139 pc rtl8139 gen-rtl8139 "nvme,serial=ultar" ;;
   esac
 done
 [ "$fail" = 0 ] && echo "NETZ: ALLES OK" || { echo "NETZ: FEHLER"; exit 1; }
