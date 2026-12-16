@@ -980,6 +980,14 @@ pub fn store_file(path: &str, data: Arc<Vec<u8>>) -> bool {
 /// place is **not** kept in memory instead: `Err(-ENOSPC)` (no space) or `Err(-EIO)`, and the
 /// disk keeps the old content. RAM trees: `Err(-ENOSPC)` when their quota is exhausted.
 pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
+    let stored = store_file_inner(path, data);
+    if stored.is_ok() {
+        crate::ftime::touch(path);
+    }
+    stored
+}
+
+fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
@@ -1150,6 +1158,7 @@ pub fn unlink(path: &str) -> bool {
     if crate::devices::sysfs::is_tree(path) {
         return false;
     }
+    crate::ftime::forget(path);
     if tmpfs::is_private(path) {
         return tmpfs::unlink(path);
     }
@@ -1210,6 +1219,15 @@ pub fn disk_ino_links(path: &str) -> Option<(u64, u64)> {
     let (i, rel) = ext4_at(path)?;
     let (ino, links) = with_ext4(i, |x| x.ino_links(&rel))??;
     Some(((i as u64 + 1) << 40 | ino, links))
+}
+
+/// Modification time (seconds) an ext4 keeps for the file at `path`; `None` off ext4.
+pub fn disk_mtime(path: &str) -> Option<u64> {
+    if RAM.lock().contains_key(path) {
+        return None;
+    }
+    let (i, rel) = ext4_at(path)?;
+    with_ext4(i, |x| x.lookup(&rel).map(|(_, inode)| u64::from(inode.mtime)))?
 }
 
 /// ganzen Inhalt einer Datei lesen

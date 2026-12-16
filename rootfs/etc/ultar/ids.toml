@@ -182,6 +182,10 @@ screend = ["busd", "logd"]
 accountrelay = ["accountd", "mesh"]
 agentd = ["busd", "logd"]
 llmbus = ["busd", "logd"]
+# The model service's socket (/run/ultar/llm/llm.sock, mode 0660, group llm) is reached by the
+# bus side of the language model only. Without this the helper never saw a model (G1, 16.12.2026:
+# "only fixed commands" with model.gguf in place and ultar-llm serving).
+llm = ["llmbus"]
 modeld = ["busd", "logd"]
 llmcloud = ["busd", "logd"]
 osk = ["busd"]

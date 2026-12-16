@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -121,6 +122,29 @@ int main(void) {
     int madv_ok = md == 0 && mf == 0 && zero && kept && file_kept == 1;
     printf("madvise: DONTNEED gibt Nullen, Nachbarn und Dateikopie bleiben %s\n", madv_ok ? "OK" : "FEHLER");
     ok &= madv_ok;
+    // stat: a file keeps its time while nobody writes it (a watcher must not see a change every
+    // look), and a new write makes it newer
+    char tpath[] = "/tmp/kerntest-zeit-XXXXXX";
+    int tf = mkstemp(tpath), times_ok = tf < 0;
+    if (tf >= 0) {
+        if (write(tf, "a", 1) == 1) {
+            close(tf);
+            struct stat s1, s2, s3;
+            stat(tpath, &s1);
+            sleep(2);
+            stat(tpath, &s2);
+            FILE *again = fopen(tpath, "w");
+            if (again) { fputs("bb", again); fclose(again); }
+            stat(tpath, &s3);
+            times_ok = s1.st_mtime == s2.st_mtime && s1.st_ctime == s2.st_ctime && s3.st_mtime >= s2.st_mtime + 2;
+            if (!times_ok) printf("(mtime %ld %ld %ld) ", (long)s1.st_mtime, (long)s2.st_mtime, (long)s3.st_mtime);
+        } else {
+            close(tf);
+        }
+        unlink(tpath);
+    }
+    printf("stat: Zeit bleibt ohne Schreiben gleich, neues Schreiben macht sie neuer %s\n", times_ok ? "OK" : "FEHLER");
+    ok &= times_ok;
     printf("Ergebnis: %s\n", ok ? "ALLES OK" : "FEHLER");
     return !ok;
 }
