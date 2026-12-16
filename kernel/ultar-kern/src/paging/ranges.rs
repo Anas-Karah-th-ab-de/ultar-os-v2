@@ -137,6 +137,31 @@ impl AddrSpace {
             a += 4096;
         }
     }
+    /// `madvise(MADV_DONTNEED/MADV_FREE)`: the own pages of `[va, end)` that came from a reserved
+    /// (anonymous) range are given back; the next access finds a zeroed page as after `mmap`, as on
+    /// Linux. Shared pages and private copies of a file stay as they are. Before, the call did
+    /// nothing: JavaScriptCore's allocator gives memory back this way and takes it again expecting
+    /// zeros (YouTube's page hung in its garbage collection, G1 16.12.2026), and the memory never
+    /// went back to the system.
+    pub fn drop_anonymous(&self, va: u64, end: u64) {
+        let mut a = va;
+        'outer: while a < end {
+            let mut t = self.pml4;
+            for sh in [39u64, 30, 21] {
+                let e = tab(t)[((a >> sh) & 511) as usize];
+                if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
+                    a = ((a >> sh) + 1) << sh;
+                    continue 'outer;
+                }
+                t = e & ADDR;
+            }
+            let e = tab(t)[((a >> 12) & 511) as usize];
+            if e & P != 0 && e & OWN != 0 && self.reserved_rights(a).is_some() {
+                self.unmap(a);
+            }
+            a += 4096;
+        }
+    }
     /// Whether nothing of this address space lies in `[va, va + len)`: no reserved range, no shared
     /// mapping, no own user page (`mmap` with an address wish or `MAP_FIXED_NOREPLACE`).
     pub fn range_free(&self, va: u64, len: u64) -> bool {

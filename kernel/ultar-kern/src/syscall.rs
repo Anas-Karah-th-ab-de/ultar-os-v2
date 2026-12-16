@@ -509,7 +509,8 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 | 28 | 273 => Res::Val(0),
+        149 | 150 | 151 | 152 | 273 => Res::Val(0),
+        28 => Res::Val(sys_madvise(a[0], a[1], a[2])),
         // setpgid, getpgid: real process groups (the terminal stops a program with all it started)
         109 => Res::Val(sys_setpgid(a[0] as i32 as i64, a[1] as i32 as i64)),
         121 => Res::Val(sys_getpgid(a[0] as i32 as i64)),
@@ -4252,6 +4253,19 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
         0
     })
     .unwrap_or(-ENOMEM)
+}
+
+/// `madvise`: `MADV_DONTNEED` (4) and `MADV_FREE` (8) give anonymous pages back (zeros on the next
+/// access, `drop_anonymous`); every other advice is only a hint and accepted as before.
+fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
+    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+        return -EINVAL;
+    }
+    if matches!(advice, 4 | 8) {
+        let end = addr + ((len + 4095) & !4095);
+        with(|p| p.space().drop_anonymous(addr, end));
+    }
+    0
 }
 
 fn sys_munmap(addr: u64, len: u64) -> i64 {

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -92,6 +93,34 @@ int main(void) {
     if (!tty_ok) printf(" (get %d/%d, lflag %x/%x, set %d, aus %x, wieder %x)", g1, g2, lf1, lf2, s2, lf3, lf4);
     printf("\n");
     ok &= tty_ok;
+    // madvise(MADV_DONTNEED) of anonymous memory: zeros on the next access (JavaScriptCore's
+    // allocator relies on it), a private copy of a file keeps its content; MADV_FREE is accepted
+    // (Linux may keep the old bytes until memory runs short, so its content is not checked)
+    size_t mlen = 64 * 4096;
+    unsigned char *mp = mmap(0, mlen, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    memset(mp, 0xab, mlen);
+    int md = madvise(mp + 4096, 8 * 4096, MADV_DONTNEED);
+    int zero = 1, kept = mp[0] == 0xab && mp[9 * 4096] == 0xab;
+    for (size_t i = 4096; i < 9 * 4096; i++) zero &= mp[i] == 0;
+    memset(mp, 0xcd, mlen);
+    int mf = madvise(mp, mlen, 8 /* MADV_FREE */);
+    munmap(mp, mlen);
+    char fpath[] = "/tmp/kerntest-madvise-XXXXXX";
+    int fd = mkstemp(fpath), file_kept = fd < 0; /* without a writable /tmp only the anonymous part */
+    if (fd >= 0) {
+        if (write(fd, "datei", 5) != 5) file_kept = -1;
+        char *fm = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+        if (fm != MAP_FAILED) {
+            madvise(fm, 4096, MADV_DONTNEED);
+            file_kept = file_kept == 0 && !memcmp(fm, "datei", 5);
+            munmap(fm, 4096);
+        }
+        close(fd);
+        unlink(fpath);
+    }
+    int madv_ok = md == 0 && mf == 0 && zero && kept && file_kept == 1;
+    printf("madvise: DONTNEED gibt Nullen, Nachbarn und Dateikopie bleiben %s\n", madv_ok ? "OK" : "FEHLER");
+    ok &= madv_ok;
     printf("Ergebnis: %s\n", ok ? "ALLES OK" : "FEHLER");
     return !ok;
 }
