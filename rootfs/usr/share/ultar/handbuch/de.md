@@ -348,6 +348,15 @@ Bekannte Grenze: Ein ausgeworfenes Laufwerk lässt sich in der App nicht wieder 
 
 > Ziel: Einhängen eines ausgeworfenen Laufwerks per Knopf.
 
+## app-tasks · Aufgaben
+<!-- such: aufgaben, taskmanager, task manager, prozesse, prozess beenden, hängt, reagiert nicht, auslastung, cpu, prozessor, arbeitsspeicher, ram, dienste, autostart, leistung -->
+
+Aufgaben zeigt, was auf dem Rechner läuft und wie stark er ausgelastet ist.
+
+Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Administrator-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
+
+> Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
+
 ## app-terminal · Terminal
 <!-- such: terminal, konsole, befehl, kommandozeile, shell, programm ausführen, strg c, reiter, tab, kopieren, suchen, link öffnen, schriftgröße, profil -->
 

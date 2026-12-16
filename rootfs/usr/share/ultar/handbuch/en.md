@@ -348,6 +348,15 @@ Known limit: an ejected drive cannot be mounted again in the app. Unplug it and 
 
 > Planned: mounting an ejected drive with a button.
 
+## app-tasks · Tasks
+<!-- such: tasks, task manager, processes, end process, kill, not responding, frozen, load, cpu, processor, memory, ram, services, startup, performance -->
+
+Tasks shows what runs on the computer and how busy it is.
+
+The "Processes" tab lists every process with its owner, CPU and memory; the search and a click on a column help you find one. "End" is there only for apps: it asks first and closes the app like its window. Processes of the system cannot be ended here. "Performance" shows processor, memory, graphics, network and the space on the drives. Under "Services" you can start, stop or restart system services – only after confirming with the administrator password, and never the protected services of the system. "Startup" shows what starts with the system and what starts only when needed.
+
+> Planned: load per processor core, drive throughput and history graphs.
+
 ## app-terminal · Terminal
 <!-- such: terminal, console, command, command line, shell, run program, ctrl c, tab, tabs, copy, search, open link, text size, profile -->
 

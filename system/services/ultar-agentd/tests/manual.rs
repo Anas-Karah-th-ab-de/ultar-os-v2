@@ -98,7 +98,7 @@ fn every_app_of_the_image_has_its_section() {
         .split('|')
         .filter_map(|entry| entry.split(':').next())
         .collect();
-    assert_eq!(apps.len(), 15, "{apps:?}");
+    assert_eq!(apps.len(), 16, "{apps:?}");
     let de = ids("de");
     for app in apps {
         let id = format!("app-{app}");
