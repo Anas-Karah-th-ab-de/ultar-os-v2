@@ -9,7 +9,7 @@ description = "Device identification of Ultar OS (docs/DEVICE-IDENTITY.md §12):
 [dependencies]
 ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 sha2 = "0.10"
-hmac = "0.12"
+hmac = "0.13"
 getrandom = { version = "0.2", features = ["std"] }
 
 [dev-dependencies]

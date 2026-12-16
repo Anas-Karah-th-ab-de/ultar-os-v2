@@ -8958,7 +8958,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
  "hkdf 0.13.0",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "jpeg-encoder",
  "md5 0.7.0",
  "rand_core 0.6.4",
@@ -9402,7 +9402,7 @@ name = "ultar-ident"
 version = "0.9.8"
 dependencies = [
  "getrandom 0.2.17",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "sha2 0.10.9",
  "tempfile",
  "ultar-hal-system",
@@ -9524,7 +9524,7 @@ name = "ultar-llm-cloud"
 version = "0.9.8"
 dependencies = [
  "aes-gcm 0.10.3",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -9572,7 +9572,7 @@ dependencies = [
  "argon2 0.5.3",
  "base64 0.22.1",
  "getrandom 0.2.17",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "pbkdf2 0.12.2",
  "serde_json",
  "sha2 0.10.9",
@@ -9612,7 +9612,7 @@ version = "0.9.8"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -9730,7 +9730,7 @@ version = "0.9.8"
 dependencies = [
  "aes 0.8.4",
  "aes-kw",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "p256 0.14.0",
  "pbkdf2 0.12.2",
  "sha1 0.10.7",
@@ -10296,7 +10296,7 @@ name = "ultar-verbund"
 version = "0.9.8"
 dependencies = [
  "base64 0.22.1",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "lz4_flex",
  "rand 0.8.8",
  "serde",
