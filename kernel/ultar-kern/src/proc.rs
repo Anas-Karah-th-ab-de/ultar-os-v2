@@ -498,6 +498,22 @@ pub fn current() -> u64 {
     crate::percpu::me().current
 }
 
+/// Position of the calling thread in the process table `ps` (`PROCS` held). Every system call looks
+/// itself up there, and a search through hundreds of entries cost microseconds per call (a page of
+/// YouTube calls `clock_gettime` thousands of times a second; 3.8 µs each on G1, 16.12.2026): the
+/// core remembers the last position, which is checked against the id and searched again only when
+/// the table changed or another thread ran here.
+pub fn my_index(ps: &[Box<Proc>]) -> Option<usize> {
+    let me = current();
+    let hint = crate::percpu::me().proc_hint as usize;
+    if ps.get(hint).is_some_and(|p| p.pid == me) {
+        return Some(hint);
+    }
+    let i = ps.iter().position(|p| p.pid == me)?;
+    crate::percpu::me().proc_hint = i as u64;
+    Some(i)
+}
+
 fn sched_ctx() -> *mut u64 {
     core::ptr::addr_of_mut!(crate::percpu::me().sched_ctx)
 }
@@ -2010,14 +2026,14 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let t1 = crate::arch::rdtsc();
     let nr = f.rax;
     // the system call filter (isolation/sysfilter.rs): one bit of the thread already looked up
-    let (killed, res, allowed, inject) = ps
-        .iter()
-        .find(|p| p.pid == me)
+    let mine = my_index(&ps);
+    let (killed, res, allowed, inject) = mine
+        .map(|i| &ps[i])
         .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr), p.zuteilfehler))
         .unwrap_or((None, crate::groups::ROOT, true, false));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
     if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
-        if let Some(p) = ps.iter().find(|p| p.pid == me) {
+        if let Some(p) = mine.map(|i| &ps[i]) {
             crate::kernspeed::spinner(p.tgid, &p.name);
         }
     }
@@ -2046,7 +2062,10 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::oom::after_syscall(res, before);
     // the lowest bytes of the thread's kernel stack are never used: when they are not zero the call
     // ran over the stack – stop at once instead of going on with whatever it wrote below
-    let (killed, over) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, p.kstack[..64].iter().any(|b| *b != 0))).unwrap_or((None, false));
+    let (killed, over) = {
+        let ps = PROCS.lock();
+        my_index(&ps).map(|i| &ps[i]).map(|p| (p.killed, p.kstack[..64].iter().any(|b| *b != 0))).unwrap_or((None, false))
+    };
     if over {
         crate::stop(format_args!("kernel stack overflow in a system call of process {me}"));
     }

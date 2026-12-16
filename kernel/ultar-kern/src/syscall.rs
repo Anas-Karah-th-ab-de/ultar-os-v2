@@ -256,8 +256,8 @@ fn now_ns(clk: u64) -> u64 {
 
 pub(crate) fn with<R>(f: impl FnOnce(&mut Proc) -> R) -> Option<R> {
     let mut ps = PROCS.lock();
-    let me = proc::current();
-    ps.iter_mut().find(|p| p.pid == me).map(|p| f(p))
+    let i = proc::my_index(&ps)?;
+    Some(f(&mut ps[i]))
 }
 
 pub(crate) fn ustr(path: u64) -> Option<String> {
