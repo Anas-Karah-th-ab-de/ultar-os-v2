@@ -240,6 +240,28 @@ fn set_clock(at: u64, other: bool) -> i64 {
     0
 }
 
+/// `utimensat`: a missing file is `ENOENT` (`touch` creates it only then); without times (`NULL`,
+/// `touch` of an existing file) the file's time becomes now. Given times are not kept.
+fn sys_utimensat(dirfd: i64, path: u64, times: u64, nofollow: u64) -> i64 {
+    let r = crate::perm::sys_access(dirfd, path, 0, nofollow);
+    if r == 0 && times == 0 {
+        if let Some(l) = ustr(path).and_then(|p| locate(dirfd, &p, nofollow == 0).ok()) {
+            crate::ftime::touch(&l.host);
+        }
+    }
+    r
+}
+
+/// The wall clock in ns (`CLOCK_REALTIME`).
+pub(crate) fn wall_ns() -> u64 {
+    now_ns(0)
+}
+
+/// The wall-clock time of the system's start in ns.
+pub(crate) fn start_ns() -> u64 {
+    EPOCH.load(Ordering::Relaxed) * 1_000_000_000
+}
+
 fn now_ns(clk: u64) -> u64 {
     // CLOCK_PROCESS_CPUTIME_ID, CLOCK_THREAD_CPUTIME_ID: time on a processor, not time passed
     if clk == 2 || clk == 3 {
@@ -600,7 +622,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
         // the file only after this fails (a plain 0 made `touch new` create nothing)
         280 if a[1] == 0 => Res::Val(0),
-        280 => Res::Val(crate::perm::sys_access(a[0] as i32 as i64, a[1], 0, a[3] & 0x100)),
+        280 => Res::Val(sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3] & 0x100)),
         235 | 132 => Res::Val(crate::perm::sys_access(-100, a[0], 0, 0)),
         82 => Res::Val(sys_rename(-100, a[0], -100, a[1])),
         264 | 316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3])),
@@ -1684,10 +1706,8 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
     b[48..56].copy_from_slice(&size.to_le_bytes());
     b[56..64].copy_from_slice(&4096u64.to_le_bytes());
     b[64..72].copy_from_slice(&size.div_ceil(512).to_le_bytes());
-    let t = now_ns(0) / 1_000_000_000;
-    for o in [72usize, 88, 104] {
-        b[o..o + 8].copy_from_slice(&t.to_le_bytes());
-    }
+    // pipes, sockets, devices: the start of the system, never "now" (a watcher would see a change)
+    crate::ftime::put(&mut b, start_ns());
     b
 }
 
@@ -1696,6 +1716,7 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
 fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let a = crate::perm::of(host).unwrap_or(crate::perm::Attr { mode: fallback, uid: 0, gid: 0 });
     let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
+    crate::ftime::put(&mut b, crate::ftime::of(host));
     b[28..32].copy_from_slice(&a.uid.to_le_bytes());
     b[32..36].copy_from_slice(&a.gid.to_le_bytes());
     // a regular file on ext4: its inode and link count (two names of a hard link are one file)
