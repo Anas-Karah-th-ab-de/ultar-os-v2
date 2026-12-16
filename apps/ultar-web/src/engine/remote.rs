@@ -76,6 +76,17 @@ pub struct HostConfig {
 /// (`privacy::persona`), never the device's.
 pub const HOST_ENV: [(&str, &str); 2] = [("TZ", "UTC"), ("LANG", "en_US.UTF-8")];
 
+/// GStreamer's own debug output, passed on to the host (and WebKit's page processes) only when set
+/// for the browser: the way to see why a page's video does not play (G1 16.12.2026).
+const DEBUG_ENV: [&str; 3] = ["GST_DEBUG", "GST_DEBUG_FILE", "GST_DEBUG_NO_COLOR"];
+
+fn debug_env() -> Vec<(&'static str, OsString)> {
+    DEBUG_ENV
+        .iter()
+        .filter_map(|k| std::env::var_os(k).map(|v| (*k, v)))
+        .collect()
+}
+
 impl HostConfig {
     /// The host's arguments.
     pub fn args(&self) -> Vec<OsString> {
@@ -154,6 +165,7 @@ impl RemoteEngine {
             .args(config.args())
             .env_clear()
             .envs(HOST_ENV)
+            .envs(debug_env())
             .stdin(Stdio::from(theirs))
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
