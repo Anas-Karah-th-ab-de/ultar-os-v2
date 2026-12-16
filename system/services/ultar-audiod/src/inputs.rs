@@ -93,13 +93,25 @@ pub fn mic_node(node: &Path, choice: &Choice, output: Option<&str>) -> Option<Pa
     }
 }
 
+/// The name shown for microphone `id`, in the form the output list uses for the same cards
+/// ("Audio", "USB Audio 1"): the kernel gives the cards no names of their own, and the bare ids
+/// (card0, usb1, mic0) said nothing in the settings (G1 16.12.2026).
+fn shown_name(id: &str) -> String {
+    match (id, id.strip_prefix("usb"), id.strip_prefix("mic")) {
+        (BUILT_IN, _, _) => "Audio".to_owned(),
+        (_, Some(n), _) => format!("USB Audio {n}"),
+        (_, _, Some(n)) => format!("USB Microphone {n}"),
+        _ => id.to_owned(),
+    }
+}
+
 /// The list for the bus.
 pub fn list(node: &Path, choice: &Choice, output: Option<&str>) -> Vec<Output> {
     let active = active(node, choice, output);
     ids(node)
         .into_iter()
         .map(|id| Output {
-            name: id.clone(),
+            name: shown_name(&id),
             active: active.as_ref() == Some(&id),
             id,
         })
@@ -109,6 +121,13 @@ pub fn list(node: &Path, choice: &Choice, output: Option<&str>) -> Vec<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn microphones_are_named_like_the_outputs_of_the_same_cards() {
+        assert_eq!(shown_name(BUILT_IN), "Audio");
+        assert_eq!(shown_name("usb1"), "USB Audio 1");
+        assert_eq!(shown_name("mic2"), "USB Microphone 2");
+    }
 
     fn nodes(names: &[&str]) -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!(
