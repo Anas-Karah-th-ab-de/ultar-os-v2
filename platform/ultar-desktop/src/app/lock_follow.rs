@@ -11,6 +11,8 @@ use ultar_surface::proto::Request;
 
 /// How often the settings are read again until the service answers (ms).
 const SETTINGS_RETRY_MS: u64 = 2000;
+/// How often "nobody marked" is asked again before it is believed (×`SETTINGS_RETRY_MS`: 20 s).
+const AUTO_UNMARKED_TRIES: u8 = 10;
 
 impl LockApp {
     /// Tells the bus whether the session is locked now (`lock.state`, retained): the helper
@@ -108,6 +110,13 @@ impl LockApp {
         let Ok(sessions) = ports.session_users() else {
             return;
         };
+        if marked.is_none()
+            && sessions.is_empty()
+            && self.pending.auto_unmarked < AUTO_UNMARKED_TRIES
+        {
+            self.pending.auto_unmarked += 1;
+            return;
+        }
         self.pending.auto_decided = true;
         let Some(name) = marked.filter(|_| sessions.is_empty()) else {
             return;

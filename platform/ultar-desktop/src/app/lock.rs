@@ -68,6 +68,10 @@ pub(super) struct Pending {
     pub(super) auto_decided: bool,
     /// When automatic sign-in is asked about again (ms).
     pub(super) auto_next_ms: u64,
+    /// "Nobody marked" answers so far: at a fresh start the account service takes over the
+    /// installer's choice a moment after it first answers, so "nobody" is believed only a few
+    /// times in a row (G1 16.12.2026: marked 2 s after the screen had decided "no").
+    pub(super) auto_unmarked: u8,
 }
 
 /// The topics the lock screen follows: the services' state and the settings changes.
@@ -131,6 +135,7 @@ impl LockApp {
                 auto: false,
                 auto_decided: false,
                 auto_next_ms: 0,
+                auto_unmarked: 0,
             },
             clock,
             user,
