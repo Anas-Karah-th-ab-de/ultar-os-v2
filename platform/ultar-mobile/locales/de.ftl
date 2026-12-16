@@ -3,6 +3,7 @@ mobile.app.appbuilder = App-Builder
 mobile.app.assistant = Assistent
 mobile.app.browser = Browser
 mobile.app.camera = Kamera
+mobile.app.tasks = Aufgaben
 mobile.app.disks = Datenträger
 mobile.app.doc = Textverarbeitung
 mobile.app.editor = Texteditor

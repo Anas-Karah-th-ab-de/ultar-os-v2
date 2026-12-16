@@ -511,3 +511,25 @@ fn a_ready_report_waiting_unread_is_read_before_the_deadline_judges() {
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
+
+/// The task service (`init.tasks`) may act on a service of its own user, never on a protected
+/// one or one that runs as root.
+#[test]
+fn the_task_service_may_not_touch_protected_or_root_services() {
+    let dir = temp("tasks");
+    let specs = vec![
+        spec(
+            "printd",
+            "exec = \"/bin/true\"\nuser = 854\nmanual = true\n",
+        ),
+        spec("logd", "exec = \"/bin/true\"\nuser = 802\nmanual = true\n"),
+        spec("rooted", "exec = \"/bin/true\"\nmanual = true\n"),
+    ];
+    let sup = supervisor(&dir, specs);
+    assert!(crate::control::tasks_may_control(&sup, "printd"));
+    assert!(!crate::control::tasks_may_control(&sup, "logd"));
+    assert!(!crate::control::tasks_may_control(&sup, "rooted"));
+    assert!(!crate::control::tasks_may_control(&sup, "bus"));
+    // unknown: left to `control`, which says so
+    assert!(crate::control::tasks_may_control(&sup, "nothing"));
+}

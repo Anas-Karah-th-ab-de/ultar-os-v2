@@ -79,6 +79,7 @@ pub fn system_apps() -> Vec<App> {
         App::system("org.ultar.terminal", "terminal", IconId::Terminal),
         App::system("org.ultar.remote", "remote", IconId::Monitor),
         App::system("org.ultar.disks", "disks", IconId::Disk),
+        App::system("org.ultar.tasks", "tasks", IconId::Chip),
         App::system(ASSISTANT, "assistant", IconId::Spark),
         App::system("km-code-craft.appbuilder", "appbuilder", IconId::Code),
     ]

@@ -28,6 +28,8 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     tr.add_part(&ultar_bus::messages::model::PART)?;
     // the developer access's questions before SSH is switched on or its keys change (7.6)
     tr.add_part(&ultar_bus::messages::ssh::PART)?;
+    // the task manager's question before a system service is started, stopped or restarted
+    tr.add_part(&ultar_bus::messages::tasks::PART)?;
     // the settings service's question before a setting only an administrator may change
     tr.add_part(&ultar_bus::messages::settings::PART)?;
     Ok(tr)

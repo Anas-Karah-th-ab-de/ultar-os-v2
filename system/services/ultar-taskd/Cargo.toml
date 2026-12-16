@@ -1,0 +1,24 @@
+[package]
+name = "ultar-taskd"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Task service of Ultar OS: what runs and how busy the machine is, for the task manager; ends apps and services only through the launcher and the service manager (system services, area 4)"
+
+[lib]
+name = "ultar_taskd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-taskd"
+path = "src/bin/ultar-taskd.rs"
+
+[dependencies]
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

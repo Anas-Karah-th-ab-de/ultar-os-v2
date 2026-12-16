@@ -166,6 +166,12 @@ fn media_base_apps() -> Vec<AppInfo> {
             IconId::Disk,
             Category::System,
         ),
+        base(
+            "org.ultar.tasks",
+            "desk.app.tasks",
+            IconId::Chip,
+            Category::System,
+        ),
     ]
 }
 
@@ -179,7 +185,7 @@ pub const ASSISTANT: &str = "org.ultar.assistant";
 /// not offered as buttons.
 pub const CALENDAR: &str = "org.ultar.calendar";
 
-/// Every app of the base system the shell names (16): the pinned ones of the bar, the
+/// Every app of the base system the shell names (17): the pinned ones of the bar, the
 /// further ones, the media and drive apps.
 pub fn all_base_apps() -> Vec<AppInfo> {
     base_apps()
@@ -488,7 +494,7 @@ mod tests {
         // bounded, the assistant included
         let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
         assert_eq!(from_launcher(&many).len(), MAX_APPS);
-        assert_eq!(all_base_apps().len(), 16);
+        assert_eq!(all_base_apps().len(), 17);
     }
 
     #[test]

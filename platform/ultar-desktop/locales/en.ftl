@@ -598,6 +598,7 @@ desk.app.sheet = Spreadsheet
 desk.app.pdf = PDF reader
 desk.app.media = Media
 desk.app.images = Pictures
+desk.app.tasks = Tasks
 desk.app.disks = Drives
 dialog.view.title = {name} wants to see and control this screen
 dialog.view.text = The person at {name}, your paired device, will see everything on this screen and can type and click here. You can stop it at any time. Nothing is shown before you allow it.

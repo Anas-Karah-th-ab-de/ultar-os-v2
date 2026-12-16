@@ -3,6 +3,7 @@ mobile.app.appbuilder = منشئ التطبيقات
 mobile.app.assistant = المساعد
 mobile.app.browser = المتصفح
 mobile.app.camera = الكاميرا
+mobile.app.tasks = المهام
 mobile.app.disks = الأقراص
 mobile.app.doc = معالج النصوص
 mobile.app.editor = محرر النصوص
