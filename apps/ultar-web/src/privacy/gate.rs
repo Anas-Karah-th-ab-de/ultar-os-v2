@@ -140,7 +140,9 @@ fn wait_for_place(open: &AtomicUsize) -> bool {
     loop {
         let now = open.load(Ordering::SeqCst);
         if now < MAX_CONNECTIONS
-            && open.compare_exchange(now, now + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+            && open
+                .compare_exchange(now, now + 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
         {
             return true;
         }
