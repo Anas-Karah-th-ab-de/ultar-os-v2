@@ -103,6 +103,27 @@ fn announce(devpath: &str) -> bool {
     .is_ok()
 }
 
+/// Quiet: no request, no event – the serving thread stays asleep (before: one wake a second).
+/// Device events of the host itself (other tests running at the same time make and remove
+/// devices) do wake it, as they should: they are counted on a socket of their own and allowed
+/// (a loaded host woke it 7 times in 4 s, 16.12.2026).
+fn stays_asleep_while_nothing_happens() {
+    std::thread::sleep(Duration::from_millis(300));
+    let watch = ultar_sys::uevent::UeventSocket::open().unwrap();
+    let w0 = waits_of("devd-serve").expect("serving thread");
+    std::thread::sleep(Duration::from_secs(4));
+    let w1 = waits_of("devd-serve").expect("serving thread");
+    let mut events = 0;
+    while let Ok(Some(_)) = watch.next(Some(Duration::from_millis(1))) {
+        events += 1;
+    }
+    assert!(
+        w1 - w0 <= 1 + events,
+        "the daemon woke {} times in 4 s with {events} device events",
+        w1 - w0
+    );
+}
+
 /// OFFEN-PLAN 3.19: the daemon waits for the bus and the kernel's device events in one `poll`
 /// without a time limit – it does not wake while nothing happens (it used to every second) – and a
 /// device event still makes it read the hardware again at once.
@@ -132,24 +153,7 @@ fn the_service_sleeps_until_a_request_or_a_device_event() {
     let caller = Client::connect(&socket, ClientOptions::named("caller")).unwrap();
     let before = caller.call(&List {}, WAIT).unwrap().devices.len();
     assert_eq!(before, 14);
-    // quiet: no request, no event – the serving thread stays asleep (before: one wake a second).
-    // Device events of the host itself (other tests running at the same time make and remove
-    // devices) do wake it, as they should: they are counted on a socket of their own and allowed
-    // (a loaded host woke it 7 times in 4 s, 16.12.2026).
-    std::thread::sleep(Duration::from_millis(300));
-    let watch = ultar_sys::uevent::UeventSocket::open().unwrap();
-    let w0 = waits_of("devd-serve").expect("serving thread");
-    std::thread::sleep(Duration::from_secs(4));
-    let w1 = waits_of("devd-serve").expect("serving thread");
-    let mut events = 0;
-    while let Ok(Some(_)) = watch.next(Some(Duration::from_millis(1))) {
-        events += 1;
-    }
-    assert!(
-        w1 - w0 <= 1 + events,
-        "the daemon woke {} times in 4 s with {events} device events",
-        w1 - w0
-    );
+    stays_asleep_while_nothing_happens();
     // a device went: the kernel's event makes it read the hardware again
     let gone = machine.pci.pop().expect("a PCI device");
     machine.write_ultar_root(&rig.root);

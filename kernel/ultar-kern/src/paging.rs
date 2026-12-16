@@ -309,8 +309,6 @@ impl AddrSpace {
         self.sicht.upml4
     }
 
-
-
     /// Benutzerseite bei `va` (genullt) bereitstellen; liefert die physische Adresse.
     /// `None`: no memory (limit of the group or the machine) – nothing was mapped at `va`.
     pub fn map(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
@@ -506,8 +504,6 @@ impl AddrSpace {
         });
         true
     }
-
-
 
     /// Seitenfehler in einem reservierten Bereich: genullte Seite einsetzen
     pub fn fault_in(&self, va: u64) -> Fault {
