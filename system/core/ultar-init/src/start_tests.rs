@@ -91,6 +91,23 @@ fn directories_are_created_private() {
 }
 
 #[test]
+fn a_manual_service_has_its_public_directories_before_its_first_start() {
+    let base = std::env::temp_dir().join(format!("ultar-init-public-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let text = format!(
+        "exec = \"/bin/true\"\nmanual = true\ndirs = [\"{0}/state\"]\npublic_dirs = [\"{0}/sock\"]",
+        base.display()
+    );
+    let service = spec(&text);
+    prepare_public(&service, &env(false)).unwrap();
+    let mode = std::fs::metadata(base.join("sock")).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    // only the public ones: the private state stays the service's to make at its start
+    assert!(!base.join("state").exists());
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
 fn a_tree_left_by_a_root_service_is_handed_over() {
     if ultar_sys::euid() != 0 {
         return;

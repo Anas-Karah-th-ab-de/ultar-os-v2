@@ -145,7 +145,31 @@ fn prepare_dirs(
 ) -> Result<(), StartError> {
     let private = spec.confinement.dirs.iter().map(|dir| (dir, 0o700));
     let public = spec.confinement.public_dirs.iter().map(|dir| (dir, 0o755));
-    for (dir, mode) in private.chain(public) {
+    make_dirs(private.chain(public), env, uid, gid)
+}
+
+/// Creates the `public_dirs` of a service that is not started now (a manual service, started
+/// at the first call), owned by it: a program that binds such a directory into a cell before
+/// the service ran must find it. The camera app started before `camerad` (manual, woken by the
+/// app's `camera.prepare`) got a cell without `/.ultar-camera` – "no camera" on G1 16.12.2026.
+pub fn prepare_public(spec: &ServiceSpec, env: &Environment) -> Result<(), StartError> {
+    if spec.confinement.public_dirs.is_empty() {
+        return Ok(());
+    }
+    let (uid, gid) = identity(spec, env)?
+        .as_ref()
+        .map_or((ultar_sys::euid(), ultar_sys::gid()), |id| (id.uid, id.gid));
+    let public = spec.confinement.public_dirs.iter().map(|dir| (dir, 0o755));
+    make_dirs(public, env, uid, gid)
+}
+
+fn make_dirs<'a>(
+    dirs: impl Iterator<Item = (&'a PathBuf, u32)>,
+    env: &Environment,
+    uid: u32,
+    gid: u32,
+) -> Result<(), StartError> {
+    for (dir, mode) in dirs {
         std::fs::create_dir_all(dir)
             .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
         if env.root {

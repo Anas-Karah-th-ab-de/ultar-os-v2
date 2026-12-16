@@ -6,7 +6,7 @@
 use crate::order::{order, Order};
 use crate::output::{Forwarder, INIT_NAME};
 use crate::spec::ServiceSpec;
-use crate::start::{start, Environment};
+use crate::start::{prepare_public, start, Environment};
 use crate::unit::{PipeNews, Unit, UnitState};
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
@@ -121,6 +121,15 @@ impl Supervisor {
         let mut added = 0;
         for spec in specs {
             if !self.units.contains_key(&spec.name) {
+                // a manual service's public directories exist from now on, not only from its
+                // first start (another program may bind them into a cell before that)
+                if spec.life.manual {
+                    if let Err(e) = prepare_public(&spec, &self.env) {
+                        let line = format!("dirs {} {}: {}", spec.name, e.word, e.detail);
+                        (self.journal)(&line);
+                        self.forwarder.push(INIT_NAME, Stream::Err, &line);
+                    }
+                }
                 self.units.insert(spec.name.clone(), Unit::new(spec));
                 added += 1;
             }
