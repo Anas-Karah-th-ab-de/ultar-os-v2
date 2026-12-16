@@ -21,8 +21,7 @@ impl Accounts {
             p.as_ref().and_then(|p| std::fs::read_to_string(p).ok())
         };
         read(&self.config.crypt).is_some_and(|s| s.trim() == "open")
-            || read(&self.config.lab)
-                .is_some_and(|s| s.lines().any(|l| l.trim() == "bau labor"))
+            || read(&self.config.lab).is_some_and(|s| s.lines().any(|l| l.trim() == "bau labor"))
     }
 
     /// The old setting's value as settingsd answered it at start; `true` when a user was
