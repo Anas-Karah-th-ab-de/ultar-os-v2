@@ -53,7 +53,6 @@ dependencies = [
  "cfg-if",
  "cipher 0.4.4",
  "cpufeatures 0.2.17",
- "zeroize",
 ]
 
 [[package]]
@@ -9568,7 +9567,7 @@ dependencies = [
 name = "ultar-luks"
 version = "0.9.8"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "argon2 0.5.3",
  "base64 0.22.1",
  "getrandom 0.2.17",
@@ -9728,7 +9727,7 @@ dependencies = [
 name = "ultar-netproto"
 version = "0.9.8"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "aes-kw",
  "hmac 0.12.1",
  "p256 0.14.0",
