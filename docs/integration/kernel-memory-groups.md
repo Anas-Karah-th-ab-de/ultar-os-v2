@@ -538,6 +538,17 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
     the last part, or what it delivered when the last part failed, and the count is 0 afterwards. QEMU TCG
     2026-12-11: before 2 of 6 ZUTEILTEST verdicts wrong, after `ZUTEILFEHLER: ALLES OK`.
 
+## Giving memory back (`madvise`)
+
+`madvise(MADV_DONTNEED)` and `MADV_FREE` free the own pages of a range that came from an anonymous
+reservation (`paging/ranges.rs` `drop_anonymous`); the next access faults in a zeroed page, as on
+Linux. Shared pages and private copies of a file stay. Before 16.12.2026 the call returned 0 and did
+nothing: JavaScriptCore's allocator gives memory back this way and expects zeros afterwards – YouTube's
+page process hung at 100 % in its garbage collection on G1, and the memory never went back to the
+system. `kerntest` checks zeros, neighbours and a file copy. Each system call also finds its process
+through a per-core hint (`proc::my_index`) instead of a linear search of the process table (G1:
+`getpid` 3.6 → 0.23 µs, `clock_gettime` 3.8 → 0.4 µs; there is no vDSO, every clock read is a call).
+
 ## Open
 
 * A pipe or Unix-socket `read` takes the bytes out of the buffer before it copies them to the caller; if the
