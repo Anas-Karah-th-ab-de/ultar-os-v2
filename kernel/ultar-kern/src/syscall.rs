@@ -4054,6 +4054,15 @@ fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u6
     Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
 }
 
+/// Why the file behind `fd` cannot be mapped at all: opened write-only, whatever the protection
+/// (Linux: `EACCES`), or not held in memory (`ofile/large.rs`, `ENOMEM`).
+fn file_unmappable(fd: i64) -> Option<i64> {
+    if with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
+        return Some(-EACCES);
+    }
+    crate::ofile::spooled_fd(fd as u64).then_some(-ENOMEM)
+}
+
 fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i64 {
     if len == 0 || len > MMAP_MAX {
         return -EINVAL;
@@ -4063,15 +4072,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
     if !with(|p| crate::rlimit::as_erlaubt(p, len)).unwrap_or(true) {
         return -ENOMEM;
     }
-    // nothing is mapped from a file opened write-only, whatever the protection (Linux: `EACCES`)
-    if flags & 0x20 == 0 && with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
-        return -EACCES;
-    }
-    // a file that is not held in memory cannot be mapped (ofile/large.rs)
-    if flags & 0x20 == 0 && crate::ofile::spooled_fd(fd as u64) {
-        return -ENOMEM;
-    }
     if flags & 0x20 == 0 {
+        if let Some(e) = file_unmappable(fd) {
+            return e;
+        }
         // a memory object or the framebuffer: shared pages or a copy
         if let Some(r) = crate::shm::mmap(addr, len, prot, flags, fd, off) {
             return r;

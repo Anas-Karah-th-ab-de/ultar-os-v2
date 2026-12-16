@@ -505,14 +505,19 @@ pub fn current() -> u64 {
 /// the table changed or another thread ran here.
 pub fn my_index(ps: &[Box<Proc>]) -> Option<usize> {
     let me = current();
-    let hint = crate::percpu::me().proc_hint as usize;
+    let slot = &PROC_HINT[crate::percpu::id() % crate::arch::MAXCPU];
+    let hint = slot.load(core::sync::atomic::Ordering::Relaxed);
     if ps.get(hint).is_some_and(|p| p.pid == me) {
         return Some(hint);
     }
     let i = ps.iter().position(|p| p.pid == me)?;
-    crate::percpu::me().proc_hint = i as u64;
+    slot.store(i, core::sync::atomic::Ordering::Relaxed);
     Some(i)
 }
+
+/// The per-core hints of [`my_index`].
+static PROC_HINT: [core::sync::atomic::AtomicUsize; crate::arch::MAXCPU] =
+    [const { core::sync::atomic::AtomicUsize::new(0) }; crate::arch::MAXCPU];
 
 fn sched_ctx() -> *mut u64 {
     core::ptr::addr_of_mut!(crate::percpu::me().sched_ctx)
