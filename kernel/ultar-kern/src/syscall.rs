@@ -4081,8 +4081,7 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
-    // MAP_SHARED | MAP_ANONYMOUS: memory the children made after the call share (it was a private copy,
-    // so a child's writes never reached its parent – found by sysfuzz, OFFEN-PLAN P4.7)
+    // MAP_SHARED | MAP_ANONYMOUS: shared with the children made after the call (sysfuzz, P4.7)
     if flags & 0x20 != 0 && matches!(flags & 0xf, 1 | 3) {
         return crate::shm::anon_shared(addr, len, prot, flags);
     }
@@ -4091,8 +4090,7 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
-    // a private read-only mapping of a file (a library's code and read-only data): the pages of one
-    // object for every process instead of a copy each (filemap::object_same)
+    // a private read-only file mapping (libraries): one object's pages for all (filemap::object_same)
     if flags & 0x20 == 0 && flags & 0xf == 2 && prot & 2 == 0 && len >= PRIVATE_SHARE_MIN {
         if let Some(r) = mmap_file_private_ro(addr, len, prot, flags, fd, off) {
             return r;
