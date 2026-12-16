@@ -151,6 +151,38 @@ fn prompt(ask: Ask) -> Pin {
     }
 }
 
+/// The enrolment the installer left: sealed now; the PIN the person chose just now opens this start.
+fn enrol_now(tpm: &mut Fw, e: &Enrol) -> Sealed {
+    let mut out = Sealed::NONE;
+    match seal::enrol(tpm, e, &nonce()) {
+        Ok(()) => {
+            // the user chose the PIN just now: this start opens without asking
+            out.state = State::Key;
+            out.payload = e.payload;
+            uefi::print(M::SEALED);
+            // and nothing later in this start reads the index again
+            let mut scratch = [0u8; PAYLOAD_LEN];
+            let mut pin = [0u8; PIN_MAX];
+            pin[..e.pin().len()].copy_from_slice(e.pin());
+            let n = e.pin().len();
+            let mut once = Some(Pin::Typed(pin, n));
+            let _ = seal::unseal(
+                tpm,
+                &nonce(),
+                &mut |_| once.take().unwrap_or(Pin::Skip),
+                &mut scratch,
+            );
+            wipe(&mut scratch);
+            wipe(&mut pin);
+        }
+        Err(_) => {
+            out.state = State::Failed;
+            uefi::print(M::SEAL_FAILED);
+        }
+    }
+    out
+}
+
 /// Step 1–4 of `ultar_loader::seal` for this start. `weakened`: a switch on the start partition lowers
 /// the kernel's protection (`ultar_loader::schalter`): the key is not read, the start goes on as after a
 /// changed start chain (recovery key). `lab`: a laboratory start that tries the laboratory PIN first
@@ -172,33 +204,7 @@ pub fn run(
     let mut tpm = Fw(tcg);
     let mut out = Sealed::NONE;
     if let Some(e) = enrol {
-        match seal::enrol(&mut tpm, &e, &nonce()) {
-            Ok(()) => {
-                // the user chose the PIN just now: this start opens without asking
-                out.state = State::Key;
-                out.payload = e.payload;
-                uefi::print(M::SEALED);
-                // and nothing later in this start reads the index again
-                let mut scratch = [0u8; PAYLOAD_LEN];
-                let mut pin = [0u8; PIN_MAX];
-                pin[..e.pin().len()].copy_from_slice(e.pin());
-                let n = e.pin().len();
-                let mut once = Some(Pin::Typed(pin, n));
-                let _ = seal::unseal(
-                    &mut tpm,
-                    &nonce(),
-                    &mut |_| once.take().unwrap_or(Pin::Skip),
-                    &mut scratch,
-                );
-                wipe(&mut scratch);
-                wipe(&mut pin);
-            }
-            Err(_) => {
-                out.state = State::Failed;
-                uefi::print(M::SEAL_FAILED);
-            }
-        }
-        return out;
+        return enrol_now(&mut tpm, &e);
     }
     if weakened {
         uefi::print(M::SWITCHES);

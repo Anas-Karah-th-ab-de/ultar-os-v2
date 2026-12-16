@@ -9,6 +9,8 @@ use zeroize::Zeroizing;
 
 /// The kernel's control file: `none`, `locked` or `open`; takes `open <offset> <hex key>`.
 pub const CONTROL: &str = "/sys/kernel/ultar/crypt";
+/// The kernel's verity state; the line `bau labor` marks a laboratory kernel (never shipped).
+pub const LAB_STATE: &str = "/proc/ultar/verity";
 /// The locked data partition, read only (its LUKS2 header).
 pub const DATA_NODE: &str = "/dev/ultar/part/ultar-data";
 /// The system console.
