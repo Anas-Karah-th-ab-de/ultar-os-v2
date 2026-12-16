@@ -49,17 +49,20 @@ pub fn forward(s: &mut State) -> Vec<Effect> {
 
 /// The items shown, in order: search applied, folders first, then by the sort key.
 pub fn visible(s: &State) -> Vec<usize> {
-    let mut idx: Vec<usize> = (0..s.items.len())
-        .filter(|&i| {
-            s.search
-                .hits
-                .as_ref()
-                .is_none_or(|h| h.contains(&s.items[i].entry.name))
-        })
+    visible_of(&s.items, s.search.hits.as_deref(), s.look.sort)
+}
+
+/// [`visible`] of any list of items (also those of the other side).
+pub fn visible_of(
+    items: &[crate::model::Item],
+    hits: Option<&[String]>,
+    (key, ascending): (SortKey, bool),
+) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..items.len())
+        .filter(|&i| hits.is_none_or(|h| h.contains(&items[i].entry.name)))
         .collect();
-    let (key, ascending) = s.look.sort;
     idx.sort_by(|&a, &b| {
-        let (ea, eb) = (&s.items[a].entry, &s.items[b].entry);
+        let (ea, eb) = (&items[a].entry, &items[b].entry);
         let folders = (eb.kind == Kind::Folder).cmp(&(ea.kind == Kind::Folder));
         let by = match key {
             SortKey::Name => std::cmp::Ordering::Equal,
@@ -76,6 +79,9 @@ pub fn visible(s: &State) -> Vec<usize> {
 /// A click or other action on a node with meaning `target`. `key_input`: the action came
 /// from a key press (Enter on an item opens it; a click only selects).
 pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool) -> Vec<Effect> {
+    if let Some(effects) = crate::panes::action(s, target, kind) {
+        return effects;
+    }
     match (target, kind) {
         (Target::Back, ActionKind::Activated) => back(s),
         (Target::Forward, ActionKind::Activated) => forward(s),
@@ -95,7 +101,7 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             .get(*i)
             .map(|d| vec![Effect::Eject(d.id.clone())])
             .unwrap_or_default(),
-        (Target::TrashPlace, ActionKind::Activated) if s.has_trash => {
+        (Target::TrashPlace, ActionKind::Activated) if s.places.trash => {
             go(s, Loc::root(AreaId::Trash))
         }
         (Target::PickOk, ActionKind::Activated) => match crate::pick::target(s) {
@@ -421,7 +427,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         Command::Restore if !busy && s.in_trash() && !s.selected.is_empty() => {
             vec![Effect::Job(JobKind::Restore(s.selected_ids()))]
         }
-        Command::EmptyTrash if s.has_trash && !busy => {
+        Command::EmptyTrash if s.places.trash && !busy => {
             s.dialog = Some(Dialog::ConfirmEmpty);
             Vec::new()
         }
@@ -437,6 +443,19 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
+        Command::Glance => match sel.into_iter().next() {
+            Some(loc) if !s.in_trash() => vec![Effect::Glance(loc)],
+            _ => Vec::new(),
+        },
+        Command::OpenInTab => match sel.into_iter().next() {
+            Some(loc)
+                if s.item(loc.name().unwrap_or_default())
+                    .is_some_and(|i| i.entry.kind == Kind::Folder) =>
+            {
+                crate::panes::new_tab(s, Some(loc))
+            }
+            _ => Vec::new(),
+        },
         Command::Format => {
             crate::update_jobs::format_command(s);
             Vec::new()
@@ -506,11 +525,17 @@ pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
 /// them): Alt with an arrow.
 pub fn is_shortcut(event: &ultar_ui::event::Event) -> bool {
     use Key::{ArrowLeft as Back, ArrowRight as Ahead, ArrowUp as Up}; // physical
-    matches!(event, ultar_ui::event::Event::Key { key: Back | Ahead | Up, modifiers } if modifiers.alt && !modifiers.ctrl)
+    let ultar_ui::event::Event::Key { key, modifiers: m } = *event else {
+        return false;
+    };
+    matches!(key, Back | Ahead | Up) && m.alt && !m.ctrl || crate::panes::is_shortcut(key, m)
 }
 
 /// Keys the widgets did not use: the shortcuts of Files.
 pub fn key(s: &mut State, key: Key, m: Modifiers) -> Vec<Effect> {
+    if let Some(effects) = crate::panes::key(s, key, m) {
+        return effects;
+    }
     let ctrl = m.ctrl && !m.alt;
     match key {
         Key::Char(c) if ctrl => match (c.to_ascii_lowercase(), m.shift) {

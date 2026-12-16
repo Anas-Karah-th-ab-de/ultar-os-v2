@@ -15,6 +15,7 @@
 //! | `verity` | `ultar-verity` (area, signature envelope, hash tree, start-image trailer, PE) | system partition, start images |
 //! | `pkg` | `ultar-pkg` (outer archive and signature, payload, revocation list) | app packages from the store or a stick |
 //! | `netproto` | `ultar-netproto` (DHCP, EAPOL 4-way and group handshake, RSN, SAE, IEs) | the network |
+//! | `rar` | `rarchive` (RAR 1.5–7: headers, LZ, PPMd, filters, AES), as `ultar-unrar` runs it for Files | archives from downloads, sticks, mail |
 //!
 //! Disk targets read an [`image`]: a few patches over a built-in valid volume or over zeros, so
 //! the fuzzer changes structures deep inside a volume with inputs of a few bytes. The seeds
@@ -29,6 +30,7 @@ pub mod lvm;
 pub mod netproto;
 pub mod ntfs;
 pub mod pkg;
+pub mod rar;
 pub mod seed;
 pub mod verity;
 
@@ -42,7 +44,7 @@ mod regressions {
     #[test]
     fn the_inputs_of_fixed_findings_run_clean() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions");
-        let targets: [(&str, fn(&[u8])); 8] = [
+        let targets: [(&str, fn(&[u8])); 9] = [
             ("ext4", crate::ext4::run),
             ("exfat", crate::exfat::run),
             ("ntfs", crate::ntfs::run),
@@ -51,6 +53,7 @@ mod regressions {
             ("verity", crate::verity::run),
             ("pkg", crate::pkg::run),
             ("netproto", crate::netproto::run),
+            ("rar", crate::rar::run),
         ];
         let mut seen = 0;
         for (name, run) in targets {

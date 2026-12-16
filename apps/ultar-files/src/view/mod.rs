@@ -4,7 +4,9 @@
 pub mod desk;
 mod dialogs;
 mod foreign;
+mod glance;
 mod items;
+mod sides;
 mod window;
 
 pub use items::item_menu;
@@ -61,6 +63,8 @@ pub struct Built {
     pub sheet: Option<NodeId>,
     /// A picker's "Choose" button.
     pub pick_ok: Option<NodeId>,
+    /// Names in the order of the other side's rows.
+    pub other_rows: Vec<String>,
 }
 
 impl Built {

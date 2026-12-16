@@ -89,7 +89,7 @@ fn the_new_endings_are_known() {
     ] {
         assert_eq!(format_of(name), Some((format, stem)), "{name}");
     }
-    assert_eq!(format_of("a.rar"), None, "rar is not unpacked");
+    assert_eq!(format_of("a.RAR"), Some((Format::Rar, "a")));
     assert_eq!(format_of(".7z"), None);
 }
 

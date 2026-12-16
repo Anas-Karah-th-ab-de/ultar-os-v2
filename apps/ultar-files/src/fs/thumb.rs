@@ -59,6 +59,11 @@ pub fn is_picture_name(name: &str) -> bool {
 
 /// The thumbnail of the picture file `loc`.
 pub fn thumbnail(fs: &Fs, loc: &Loc) -> Result<Picture, ThumbError> {
+    picture_at(fs, loc, THUMB_EDGE)
+}
+
+/// The picture file `loc`, its longer edge at most `edge` (the same limits as thumbnails).
+pub fn picture_at(fs: &Fs, loc: &Loc, edge: u32) -> Result<Picture, ThumbError> {
     let file = fs.open_read(loc).map_err(ThumbError::Fs)?;
     let mut bytes = Vec::new();
     file.take(MAX_FILE + 1)
@@ -67,19 +72,23 @@ pub fn thumbnail(fs: &Fs, loc: &Loc) -> Result<Picture, ThumbError> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(ThumbError::TooLarge);
     }
-    from_bytes(&bytes)
+    decode(&bytes).map(|full| shrink(&full, edge))
 }
 
 /// The thumbnail of a picture in memory.
 pub fn from_bytes(bytes: &[u8]) -> Result<Picture, ThumbError> {
-    let full = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        decode_png(bytes)?
+    decode(bytes).map(|full| shrink(&full, THUMB_EDGE))
+}
+
+/// A PNG or JPEG in memory, at its own size.
+fn decode(bytes: &[u8]) -> Result<Picture, ThumbError> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        decode_png(bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        decode_jpeg(bytes)?
+        decode_jpeg(bytes)
     } else {
-        return Err(ThumbError::Unsupported);
-    };
-    Ok(shrink(&full, THUMB_EDGE))
+        Err(ThumbError::Unsupported)
+    }
 }
 
 fn check_size(w: u64, h: u64) -> Result<(), ThumbError> {

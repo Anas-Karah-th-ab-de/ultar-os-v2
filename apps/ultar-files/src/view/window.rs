@@ -1,9 +1,9 @@
 //! The Files window: sidebar of places and drives, the folder toolbar, the items, the job
 //! bar, dialogs. Compact screens (phones) drop the sidebar for a places menu.
 
-use super::{dialogs, items, place_icon, Built, SEARCH, SIDEBAR, TOOLBAR};
+use super::{dialogs, items, place_icon, sides, Built, SEARCH, SIDEBAR, TOOLBAR};
 use crate::action::Target;
-use crate::fs::AreaId;
+use crate::fs::{AreaId, Loc};
 use crate::model::State;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -26,6 +26,9 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         sidebar(ui, &mut b, root, s)?;
     }
     let main = ui.add_sized(root, Flex::column(), Sizing::grow(1))?;
+    if !compact && s.sides.tabs.count() > 1 {
+        sides::tab_strip(ui, &mut b, main, s)?;
+    }
     toolbar(ui, &mut b, main, s, compact)?;
     let line = Card::bar(BarEdge::Top);
     ui.add_sized(
@@ -33,7 +36,10 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         line,
         Sizing::AUTO.with_height(ultar_ui::tokens::size::BORDER),
     )?;
-    items::build(ui, &mut b, main, s)?;
+    match &s.sides.other {
+        Some(d) if !compact => two_sides(ui, &mut b, main, s, d)?,
+        _ => items::build(ui, &mut b, main, s)?,
+    }
     if let Some(job) = &s.job {
         job_bar(ui, &mut b, main, job.progress.fraction())?;
     }
@@ -64,7 +70,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         if s.folder.area == *area {
             item = item.selected();
         }
-        if i == last && (!s.drives.is_empty() || s.has_trash) {
+        if i == last && (!s.drives.is_empty() || s.places.trash) {
             item = item.separator();
         }
         let id = ui.add(list, item)?;
@@ -84,7 +90,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             b.mark(eject, Target::Eject(i));
         }
     }
-    if s.has_trash {
+    if s.places.trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);
         if s.in_trash() {
             item = item.selected();
@@ -95,12 +101,71 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
     Ok(())
 }
 
-fn title(s: &State) -> Label {
-    match (&s.folder.area, s.folder.name()) {
-        (_, Some(name)) => Label::data(name),
-        (AreaId::Drive(d), None) => Label::key_with("files.place.drive", &[("name", d)]),
-        (area, None) => Label::key(area.label_key()),
+/// The two sides beside each other, the other side where it stood (F6 keeps the places).
+fn two_sides(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    d: &crate::model::Dual,
+) -> Result<(), UiError> {
+    let row = ui.add_sized(
+        main,
+        Flex::row().cross(CrossAlign::Stretch),
+        Sizing::grow(1),
+    )?;
+    // a line between the sides: the end edge of the first one
+    let column = |ui: &mut Ui, first: bool| {
+        if first {
+            ui.add_sized(
+                row,
+                Card::bar(BarEdge::End).flex(Flex::column()),
+                Sizing::grow(1),
+            )
+        } else {
+            ui.add_sized(row, Flex::column(), Sizing::grow(1))
+        }
+    };
+    for first in [true, false] {
+        let side = column(ui, first)?;
+        if first == d.at_start {
+            sides::head(ui, b, side, &d.pane.folder, false)?;
+            sides::other(ui, b, side, d, s.outside.date_order)?;
+        } else {
+            sides::head(ui, b, side, &s.folder, true)?;
+            items::build(ui, b, side, s)?;
+        }
     }
+    Ok(())
+}
+
+/// The address bar: the area, at most two folders above, the folder shown (a deeper path
+/// starts with "…"); each part above is a button that goes there.
+fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
+    let depth = s.folder.parts.len();
+    if whole && depth > 0 {
+        let first = depth.saturating_sub(2);
+        let mut part = |ui: &mut Ui, label: Label, to: usize| -> Result<(), UiError> {
+            let id = ui.add(bar, Button::new(label).variant(ButtonVariant::Quiet))?;
+            b.mark(id, Target::Crumb(to));
+            ui.add(bar, Text::new(Label::data("/")).color(ColorRole::TextMuted))?;
+            Ok(())
+        };
+        part(
+            ui,
+            sides::folder_label(&Loc::root(s.folder.area.clone())),
+            0,
+        )?;
+        if first > 0 {
+            part(ui, Label::data("…"), first)?;
+        }
+        for to in first..depth - 1 {
+            part(ui, Label::data(&s.folder.parts[to]), to + 1)?;
+        }
+    }
+    let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
+    ui.add(bar, Text::new(sides::folder_label(&s.folder)).spec(heading))?;
+    Ok(())
 }
 
 fn toolbar(
@@ -136,10 +201,9 @@ fn toolbar(
         )?;
         b.mark(places, Target::PlacesMenu);
     }
-    let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-    ui.add(bar, Text::new(title(s)).spec(heading))?;
     // A window too narrow for the whole toolbar: no count, the search field fills what is left.
     let narrow = !compact && ui.size().w < super::TOOLBAR_WHOLE;
+    crumbs(ui, b, bar, s, !compact && !narrow)?;
     if !narrow {
         let count = crate::update::visible(s).len() as i64;
         let small = TextSpec::new(TypeSize::S13);
@@ -198,6 +262,17 @@ fn tools(
         IconButton::new(IconId::Grid, Label::key("files.view_mode")),
     )?;
     b.mark(view, Target::ViewMode);
+    // two folders side by side (not on a phone, not in a picker; in a narrow window only by
+    // Ctrl+Shift+D, the search field keeps its room)
+    if !compact && !narrow && s.outside.pick.is_none() {
+        let key = if s.sides.other.is_some() {
+            "files.dual.off"
+        } else {
+            "files.dual.on"
+        };
+        let dual = ui.add(bar, IconButton::new(IconId::Workspaces, Label::key(key)))?;
+        b.mark(dual, Target::DualPane);
+    }
     Ok(())
 }
 
