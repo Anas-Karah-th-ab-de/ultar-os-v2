@@ -8,14 +8,17 @@
 
 use super::archive::{note, parts_of, Unpack};
 use super::archive_more::Listing;
+use super::rar_set::Set;
 use super::FsError;
 use crate::unrar_wire::{read_frame, write_password, Failure, Frame, Kind};
 use std::io::{self, BufReader, Read};
+use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+use ultar_sys::fdpass::send_with_fds;
 
 /// The program's name, beside Files' own program.
 pub const PROGRAM: &str = "ultar-unrar";
@@ -64,6 +67,7 @@ struct Run {
 impl Run {
     fn start(
         archive: std::fs::File,
+        set: Option<Set>,
         extract: bool,
         password: Option<&str>,
     ) -> Result<Self, FsError> {
@@ -91,6 +95,13 @@ impl Run {
             over: false,
         };
         let mut writing = mine;
+        // the first byte says whether a set follows; its folder travels with that byte
+        let sent = match &set {
+            Some(set) => send_with_fds(writing.as_fd(), b"V", &[set.dir.as_fd()])
+                .and_then(|_| write_password(&mut writing, Some(&set.name))),
+            None => send_with_fds(writing.as_fd(), b"-", &[]).map(|_| ()),
+        };
+        sent.map_err(|_| FsError::Io)?;
         write_password(&mut writing, password).map_err(|_| FsError::Io)?;
         run.socket
             .get_ref()
@@ -209,10 +220,11 @@ impl Data<'_> {
 pub(super) fn unrar(
     unpack: &mut Unpack<'_, '_>,
     archive: std::fs::File,
+    set: Option<Set>,
     password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
-    let mut run = Run::start(archive, true, password)?;
+    let mut run = Run::start(archive, set, true, password)?;
     loop {
         let frame = run.next(&mut || unpack.cancelled())?;
         let (kind, packed, name) = match frame {
@@ -259,8 +271,8 @@ pub(super) fn unrar(
 }
 
 /// The entries of a RAR archive, without unpacking anything.
-pub(super) fn list(archive: std::fs::File) -> Result<Listing, FsError> {
-    let mut run = Run::start(archive, false, None)?;
+pub(super) fn list(archive: std::fs::File, set: Option<Set>) -> Result<Listing, FsError> {
+    let mut run = Run::start(archive, set, false, None)?;
     let mut out = Listing::default();
     loop {
         match run.next(&mut || false)? {
@@ -279,8 +291,8 @@ pub(super) fn list(archive: std::fs::File) -> Result<Listing, FsError> {
 }
 
 /// Whether a RAR archive needs a password: its list of names is locked, or a file in it is.
-pub(super) fn locked(archive: std::fs::File) -> bool {
-    let Ok(mut run) = Run::start(archive, false, None) else {
+pub(super) fn locked(archive: std::fs::File, set: Option<Set>) -> bool {
+    let Ok(mut run) = Run::start(archive, set, false, None) else {
         return false;
     };
     let mut seen = 0usize;

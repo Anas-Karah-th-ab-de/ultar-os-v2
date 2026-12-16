@@ -113,7 +113,7 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
                     .is_err_and(|e| needs(&e)),
             }
         }
-        Format::Rar => super::rar::locked(file),
+        Format::Rar => super::rar::locked(file, super::rar_set::of(fs, archive)),
         _ => false,
     }
 }
@@ -177,7 +177,7 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
                 }
             }
         }
-        Format::Rar => return super::rar::list(file),
+        Format::Rar => return super::rar::list(file, super::rar_set::of(fs, archive)),
         Format::SevenZ => {
             let archive = reader(file, None)?;
             for entry in &archive.archive().files {

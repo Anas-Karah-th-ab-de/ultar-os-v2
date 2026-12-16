@@ -55,6 +55,20 @@ pub enum Target {
     ForeignLan,
     /// Install sheet: one of the person's folders (contract word).
     ForeignFolder(String),
+    /// A tab of the strip: its index.
+    Tab(usize),
+    /// The close button of tab `index`.
+    CloseTab(usize),
+    /// "New tab" at the end of the strip.
+    NewTab,
+    /// A part of the path in the address bar: how many folders below the area's top.
+    Crumb(usize),
+    /// Shows or hides the second side.
+    DualPane,
+    /// The items of the other side (a click brings that side to the front).
+    OtherSide,
+    /// An item of the other side: its name.
+    OtherItem(String),
 }
 
 /// Commands of the context menus and shortcuts.
@@ -101,6 +115,10 @@ pub enum Command {
     /// Offer the one selected file to a paired device of the mesh (its devices are the
     /// entries of the submenu, [`SEND_TARGET`] + index).
     SendToDevice,
+    /// Open the selected folder in a new tab.
+    OpenInTab,
+    /// A quick look at the selected item (Space).
+    Glance,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -109,7 +127,7 @@ pub const SEND_TARGET: u32 = 1000;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 20] = [
+    pub const ALL: [Command; 22] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -130,6 +148,8 @@ impl Command {
         Command::Peek,
         Command::Format,
         Command::SendToDevice,
+        Command::OpenInTab,
+        Command::Glance,
     ];
 
     /// Menu item id.
@@ -163,6 +183,8 @@ impl Command {
             Command::Extract => "files.cmd.extract",
             Command::Compress => "files.cmd.compress",
             Command::Peek => "files.cmd.peek",
+            Command::OpenInTab => "files.cmd.open_tab",
+            Command::Glance => "files.cmd.glance",
             Command::Format => "files.cmd.format",
             Command::SendToDevice => "files.cmd.send_to_device",
         }
@@ -178,6 +200,8 @@ pub enum Effect {
     Job(JobKind),
     /// Look into an archive and show what it holds.
     Peek(crate::fs::Loc),
+    /// A quick look at an item (Space).
+    Glance(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
     /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.

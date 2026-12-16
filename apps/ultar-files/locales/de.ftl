@@ -236,3 +236,22 @@ files.notice.packed = Das Archiv wurde erstellt
 files.notice.sent = „{name}“ wurde dem Gerät angeboten; dort wird vor der Annahme gefragt
 files.notice.send_no_device = Das Gerät kann „{name}“ gerade nicht annehmen
 files.notice.send_failed = „{name}“ ließ sich nicht senden
+
+# Reiter, zwei Seiten, Vorschau (wie rustyfiles)
+files.cmd.open_tab = In neuem Reiter öffnen
+files.cmd.glance = Vorschau
+files.tab.new = Neuer Reiter
+files.tab.close = Reiter „{name}“ schließen
+files.dual.on = Zwei Ordner nebeneinander
+files.dual.off = Nur einen Ordner zeigen
+files.other = Elemente der anderen Seite
+files.glance.picture = Bild
+files.glance.more = Der Text geht weiter; zum ganzen Text öffnen.
+files.glance.folders = {count ->
+    [one] 1 Ordner
+   *[other] {count} Ordner
+}
+files.glance.files = {count ->
+    [one] 1 Datei
+   *[other] {count} Dateien
+}

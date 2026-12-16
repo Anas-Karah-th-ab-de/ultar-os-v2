@@ -11,7 +11,9 @@
 //!   dump; the Ultar kernel ignores limits so far – the dictionary bound below holds there too),
 //! * takes nothing from its environment or its arguments except the mode (`list` or `extract`),
 //! * opens nothing but its own standard input again (`ultar_sys::own_descriptor_path`, an own
-//!   read position).
+//!   read position) – or, for a set of parts (`name.part1.rar` …), the parts by name in the one
+//!   folder Files hands over as an open descriptor with the first byte on the socket (Files
+//!   checked that every part there is a plain file).
 //!
 //! It never writes a file: names and bytes go over the socket (`ultar_files::unrar_wire`), and
 //! Files writes them with its own checked walk below the new folder, within its own bounds.
@@ -20,7 +22,7 @@
 
 use rarchive::{Archive, Entry, Error, Sink};
 use std::io::{BufWriter, Read, Write};
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use ultar_files::unrar_wire::{
     read_password, write_data, write_frame, Failure, Frame, Kind, MAX_NAME,
@@ -36,8 +38,11 @@ const MAX_DICT: u64 = 256 << 20;
 const ADDRESS_SPACE: u64 = 2 << 30;
 /// Memory the decoder may hold for blocks in flight.
 const BUDGET: u64 = 256 << 20;
-/// Open descriptors (the archive, re-opened once per reader thread, and the socket).
-const OPEN_FILES: u64 = 64;
+/// Open descriptors (the archive or each part of a set, re-opened once per reader thread, and
+/// the socket).
+const OPEN_FILES: u64 = 4096;
+/// Longest name of a part.
+const MAX_PART_NAME: usize = 255;
 
 fn main() {
     let mode = std::env::args().nth(1);
@@ -54,9 +59,20 @@ fn main() {
         std::process::exit(2);
     };
     let mut out = BufWriter::with_capacity(1 << 20, socket);
-    let code = match read_password(&mut reading) {
-        Ok(password) => run(list, password.as_deref(), &mut out),
-        Err(_) => Err(Failure::Io),
+    let code = match (set(&mut reading), read_password(&mut reading)) {
+        (Ok(set), Ok(password)) => {
+            let path = match &set {
+                Some((dir, name)) => {
+                    format!(
+                        "{}/{name}",
+                        ultar_sys::own_descriptor_path(dir.as_raw_fd() as u32)
+                    )
+                }
+                None => ultar_sys::own_descriptor_path(0),
+            };
+            run(&path, list, password.as_deref(), &mut out)
+        }
+        _ => Err(Failure::Io),
     };
     let last = match code {
         Ok(()) => Frame::Done,
@@ -65,6 +81,37 @@ fn main() {
     let _ = write_frame(&mut out, &last);
     let _ = out.flush();
     std::process::exit(if last == Frame::Done { 0 } else { 1 });
+}
+
+/// The first byte: `V` with the folder of a set (and then the chosen part's name), or `-`.
+fn set(socket: &mut UnixStream) -> Result<Option<(OwnedFd, String)>, Failure> {
+    let mut first = [0u8; 1];
+    let got =
+        ultar_sys::fdpass::recv_with_fds(socket.as_fd(), &mut first, 1).map_err(|_| Failure::Io)?;
+    match (got.bytes, first[0], got.fds.into_iter().next()) {
+        (1, b'-', None) => Ok(None),
+        (1, b'V', Some(dir)) => {
+            let name = read_password(socket)
+                .map_err(|_| Failure::Io)?
+                .unwrap_or_default();
+            let lower = name.to_ascii_lowercase();
+            let rar = lower.ends_with(".rar")
+                || lower.rsplit_once('.').is_some_and(|(_, e)| {
+                    e.len() == 3 && e.starts_with('r') && e[1..].bytes().all(|b| b.is_ascii_digit())
+                });
+            let plain = !name.is_empty()
+                && name.len() <= MAX_PART_NAME
+                && !name.contains(['/', '\0'])
+                && name != "."
+                && name != "..";
+            if rar && plain {
+                Ok(Some((dir, name)))
+            } else {
+                Err(Failure::Damaged)
+            }
+        }
+        _ => Err(Failure::Io),
+    }
 }
 
 /// Standard output as the socket it is (Files passes one end of a socket pair).
@@ -113,14 +160,19 @@ fn is_rar(path: &str) -> bool {
     f.read_exact(&mut sig).is_ok() && &sig[..6] == b"Rar!\x1a\x07" && sig[6] <= 1
 }
 
-fn run(list: bool, password: Option<&str>, out: &mut dyn Write) -> Result<(), Failure> {
-    // the archive: standard input, opened again for an own read position
-    let archive_path = ultar_sys::own_descriptor_path(0);
-    if !is_rar(&archive_path) {
+/// Reads the archive at `archive_path`: standard input opened again for an own read position, or
+/// a part of a set in the folder Files handed over.
+fn run(
+    archive_path: &str,
+    list: bool,
+    password: Option<&str>,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    if !is_rar(archive_path) {
         return Err(Failure::Damaged);
     }
     let mut archive =
-        Archive::open_with_password(&archive_path, password).map_err(|e| failure(&e))?;
+        Archive::open_with_password(archive_path, password).map_err(|e| failure(&e))?;
     archive.set_memory_budget(BUDGET);
     if list {
         for e in archive.entries() {

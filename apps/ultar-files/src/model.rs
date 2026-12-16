@@ -142,6 +142,9 @@ pub enum Dialog {
     Format(String, String),
     /// What an archive holds (a look into it, nothing unpacked).
     Contents(Loc, Box<crate::fs::archive_more::Listing>),
+    /// A quick look at an item (Space): its picture, the start of its text, what an archive
+    /// or folder holds.
+    Glance(Loc, Box<crate::glance::Glance>),
 }
 
 /// A short message at the bottom (toast), optionally with Undo.
@@ -160,10 +163,8 @@ pub struct Notice {
 /// The whole state of the window.
 #[derive(Debug)]
 pub struct State {
-    /// Granted fixed areas (sidebar, in order), without the trash.
-    pub places: Vec<AreaId>,
-    /// The trash is granted.
-    pub has_trash: bool,
+    /// Granted fixed areas (sidebar, in order) and the trash.
+    pub places: Places,
     /// Mounted drives.
     pub drives: Vec<Drive>,
     /// The folder shown.
@@ -190,6 +191,103 @@ pub struct State {
     pub edit: Edit,
     /// What the window follows or answers outside itself.
     pub outside: Outside,
+    /// The other tabs and the second side.
+    pub sides: Sides,
+}
+
+/// The other tabs of the side in front and the second side of the window.
+#[derive(Debug, Default)]
+pub struct Sides {
+    /// The other tabs of the side in front.
+    pub tabs: Tabs,
+    /// The second side of the window (two folders side by side), when shown.
+    pub other: Option<Dual>,
+}
+
+/// The granted fixed areas of the sidebar, in order (without the trash; a slice of them is
+/// what the sidebar lists), and whether the trash is granted.
+#[derive(Debug, Default)]
+pub struct Places {
+    /// The areas.
+    pub areas: Vec<AreaId>,
+    /// The trash is granted (not in a picker).
+    pub trash: bool,
+}
+
+impl std::ops::Deref for Places {
+    type Target = [AreaId];
+
+    fn deref(&self) -> &[AreaId] {
+        &self.areas
+    }
+}
+
+/// A folder view that is not in front: another tab, or the second side of the window.
+#[derive(Debug)]
+pub struct Pane {
+    /// The folder.
+    pub folder: Loc,
+    /// Its items (a tab behind keeps none: they are listed again when it comes to the front).
+    pub items: Vec<Item>,
+    /// Names of the selected items.
+    pub selected: Vec<String>,
+    /// Why the folder cannot be shown.
+    pub error: Option<FsError>,
+    /// Grid or list, sort.
+    pub look: Look,
+    /// The search in the folder.
+    pub search: Search,
+    /// Back/forward.
+    pub history: History,
+}
+
+impl Pane {
+    /// A view of `folder` (listed when it is shown).
+    pub fn at(folder: Loc, look: Look) -> Pane {
+        Pane {
+            folder,
+            items: Vec::new(),
+            selected: Vec::new(),
+            error: None,
+            look,
+            search: Search::default(),
+            history: History::default(),
+        }
+    }
+}
+
+/// Most tabs of one side (each kept tab is small: no items).
+pub const MAX_TABS: usize = 32;
+/// Most closed tabs kept for Ctrl+Shift+T.
+pub const MAX_CLOSED: usize = 16;
+
+/// The tabs of one side besides the one in front, in their order around it.
+#[derive(Debug, Default)]
+pub struct Tabs {
+    /// Tabs before the one in front (its index is `before.len()`).
+    pub before: Vec<Pane>,
+    /// Tabs after it.
+    pub after: Vec<Pane>,
+    /// Closed tabs, newest last.
+    pub closed: Vec<Pane>,
+}
+
+impl Tabs {
+    /// All tabs, the one in front included.
+    pub fn count(&self) -> usize {
+        self.before.len() + 1 + self.after.len()
+    }
+}
+
+/// The second side of the window: its view and tabs, and where it stands.
+#[derive(Debug)]
+pub struct Dual {
+    /// The view of the other side (its items are kept listed).
+    pub pane: Pane,
+    /// Its tabs.
+    pub tabs: Tabs,
+    /// The other side stands at the start edge (left in English, right in Arabic).
+    pub at_start: bool,
 }
 
 /// What the window follows or answers outside itself.
@@ -239,8 +337,10 @@ impl State {
     /// A window on `folder`.
     pub fn new(places: Vec<AreaId>, has_trash: bool, folder: Loc) -> State {
         State {
-            places,
-            has_trash,
+            places: Places {
+                areas: places,
+                trash: has_trash,
+            },
             drives: Vec::new(),
             folder,
             items: Vec::new(),
@@ -257,6 +357,7 @@ impl State {
             notice: None,
             edit: Edit::default(),
             outside: Outside::default(),
+            sides: Sides::default(),
         }
     }
 

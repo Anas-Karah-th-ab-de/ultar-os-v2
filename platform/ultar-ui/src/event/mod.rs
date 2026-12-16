@@ -264,11 +264,22 @@ pub struct Response {
 }
 
 impl Ui {
+    /// The key of the last key press with its modifiers, until a pointer or touch press comes
+    /// after it: an app tells Space on an item (a look at it) from Enter (open it) with it.
+    pub fn last_key(&self) -> Option<(Key, Modifiers)> {
+        self.input.last_key
+    }
+
     /// Feeds one input event through the widget state machine.
     pub fn handle(&mut self, event: Event) -> Response {
         self.layout();
         self.remote_resume();
         let mut actions = std::mem::take(&mut self.pending);
+        match event {
+            Event::Key { key, modifiers } => self.input.last_key = Some((key, modifiers)),
+            Event::PointerDown { .. } | Event::TouchDown { .. } => self.input.last_key = None,
+            _ => {}
+        }
         let consumed = match event {
             Event::PointerMove { pos } => {
                 self.input.pointer = Some(pos);

@@ -218,6 +218,11 @@ fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64
         .name()
         .and_then(format_of)
         .ok_or(FsError::BadRecord)?;
+    // the parts of a RAR set unpack into one folder named after the set
+    let stem = match format {
+        Format::Rar => super::rar_set::folder_stem(stem),
+        _ => stem,
+    };
     let parent = archive.parent().ok_or(FsError::BadName)?;
     let taken = |n: &str| parent.child(n).map_or(true, |l| fs.exists(&l));
     let name = free_name(stem, taken).ok_or(FsError::Exists)?;
@@ -266,7 +271,10 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         Format::Zip => unzip(&mut unpack, input, password, &mut failed),
         Format::Tar => untar(&mut unpack, input, &mut failed),
         Format::SevenZ => super::archive_more::un7z(&mut unpack, input, password, &mut failed),
-        Format::Rar => super::rar::unrar(&mut unpack, input.inner, password, &mut failed),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            super::rar::unrar(&mut unpack, input.inner, set, password, &mut failed)
+        }
         packed => match super::archive_more::unpacked(packed, input) {
             Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
             Err(e) => Err(e),

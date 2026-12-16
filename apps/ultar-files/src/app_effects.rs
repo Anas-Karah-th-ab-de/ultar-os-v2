@@ -26,6 +26,10 @@ impl App {
         for e in effects {
             match e {
                 Effect::Reload => self.reload(),
+                Effect::Glance(loc) => {
+                    let look = crate::glance::of(&self.fs, &loc);
+                    self.state.dialog = Some(crate::model::Dialog::Glance(loc, Box::new(look)));
+                }
                 Effect::Job(kind) => self.start_job(kind),
                 Effect::Launch { app, uri } => self.launch(&app, &uri),
                 Effect::Open { uri, name } => self.open_default(&uri, &name),
@@ -416,7 +420,7 @@ impl App {
                 Label::key_with("files.place.drive", &[("name", &d.name)]),
             )
         }));
-        if s.has_trash {
+        if s.places.trash {
             items.push(
                 MenuItem::new(
                     base + s.drives.len() as u32,

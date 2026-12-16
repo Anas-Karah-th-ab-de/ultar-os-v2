@@ -54,6 +54,7 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
             Label::key_with("files.contents.title", &[("name", &display_name(loc))]),
             false,
         ),
+        D::Glance(loc, _) => (Label::data(&display_name(loc)), false),
     };
     let mut dialog = Dialog::new(title);
     if alert {
@@ -113,6 +114,9 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
         D::Contents(_, listing) => contents(ui, id, listing)?,
+        D::Glance(loc, look) => {
+            super::glance::body(ui, id, look, |ui| properties(ui, id, fs, loc, s))?
+        }
         D::Password(_) => {
             let field = TextField::password(Label::key("files.password.field")).labelled();
             let field = ui.add(id, field)?;
@@ -144,7 +148,7 @@ pub fn hint(e: crate::fs::FsError) -> &'static str {
 const SHOWN: usize = 14;
 
 /// What an archive holds: how many entries, and the first of them with their sizes.
-fn contents(
+pub(super) fn contents(
     ui: &mut Ui,
     dialog: NodeId,
     listing: &crate::fs::archive_more::Listing,
@@ -251,7 +255,7 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
             true,
         ),
         D::ConfirmPurge(_) => (Some("files.cancel"), None, Some("files.cmd.purge"), true),
-        D::Properties(_) | D::Failed(..) | D::Contents(..) => {
+        D::Properties(_) | D::Failed(..) | D::Contents(..) | D::Glance(..) => {
             (Some("files.close"), None, None, false)
         }
         D::Conflict(..) => (
