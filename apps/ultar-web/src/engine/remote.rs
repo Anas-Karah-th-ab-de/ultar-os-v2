@@ -77,8 +77,15 @@ pub struct HostConfig {
 pub const HOST_ENV: [(&str, &str); 2] = [("TZ", "UTC"), ("LANG", "en_US.UTF-8")];
 
 /// GStreamer's own debug output, passed on to the host (and WebKit's page processes) only when set
-/// for the browser: the way to see why a page's video does not play (G1 16.12.2026).
-const DEBUG_ENV: [&str; 3] = ["GST_DEBUG", "GST_DEBUG_FILE", "GST_DEBUG_NO_COLOR"];
+/// for the browser: the way to see why a page's video does not play (G1 16.12.2026); WebKit's
+/// log channels and the pages' console (`ULTAR_WEB_CONSOLE`) the same way.
+const DEBUG_ENV: [&str; 5] = [
+    "GST_DEBUG",
+    "GST_DEBUG_FILE",
+    "GST_DEBUG_NO_COLOR",
+    "WEBKIT_DEBUG",
+    "ULTAR_WEB_CONSOLE",
+];
 
 fn debug_env() -> Vec<(&'static str, OsString)> {
     DEBUG_ENV
