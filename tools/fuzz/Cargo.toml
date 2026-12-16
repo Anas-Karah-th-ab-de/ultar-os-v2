@@ -3,7 +3,7 @@
 # repository's workspace (no member there builds it). Run: bash tools/fuzz/run.sh (see there).
 [package]
 name = "ultar-fuzz"
-version = "0.9.6"
+version = "0.9.7"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]

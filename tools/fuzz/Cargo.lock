@@ -1056,19 +1056,19 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-exfat"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-ext4"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-fuzz"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "aes-kw",
  "libfuzzer-sys",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-fuzz-kern"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "spin",
  "ultar-ext4",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-loader"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "sha2",
  "ultar-brand",
@@ -1103,11 +1103,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-lvm"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-netproto"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "aes 0.8.4",
  "aes-kw",
@@ -1122,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-ntfs"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "binrw",
  "ntfs",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-pkg"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1146,15 +1146,15 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-sprache"
-version = "0.9.6"
+version = "0.9.7"
 
 [[package]]
 name = "ultar-verity"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "ed25519-dalek",
  "sha2",
