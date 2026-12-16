@@ -184,11 +184,25 @@ fn watch(engine: &mut RemoteEngine, tab: TabId, built_in: bool) -> Result<bool, 
         };
         if done {
             println!("frames: {}", seen.frames);
+            linger(engine, &mut seen)?;
             return Ok(true);
         }
     }
     println!("gave up: title {:?}, {} frames", seen.title, seen.frames);
     Ok(false)
+}
+
+/// `ULTAR_SHOT_LINGER=<s>`: keeps the page for that long after it came and prints what it still
+/// does (titles a test page sets while its requests finish).
+fn linger(engine: &mut RemoteEngine, seen: &mut Seen) -> Result<(), Failure> {
+    let secs = std::env::var("ULTAR_SHOT_LINGER").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let until = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < until {
+        for event in engine.poll(Some(Duration::from_millis(200)))? {
+            seen.note(event);
+        }
+    }
+    Ok(())
 }
 
 fn main() -> Result<(), Failure> {
