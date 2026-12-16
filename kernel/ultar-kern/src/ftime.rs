@@ -1,0 +1,53 @@
+//! Modification times of files for `stat` (`st_mtime`, `st_ctime`, `st_atime`).
+//!
+//! Before 16.12.2026 every `stat` gave the current time: a service that watches its policy file for
+//! a change (logd, busd, settingsd, devd compare device, inode, size and change time) saw a "new"
+//! file at every look and reloaded it – `log.policy_reloaded` every 2 s on G1. Now a file keeps
+//! the time it was last stored (`fs::store_file_res`, which also covers `rename` and `truncate`);
+//! a file not written since the start has the time its ext4 inode records, everything else the
+//! start of the system.
+
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use spin::Mutex;
+
+/// Times of files stored since the start, in ns of the wall clock.
+static TIMES: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+/// Most paths remembered; when full the table starts again (every file then shows its ext4 or start
+/// time once more – one extra reload for a watcher, nothing lost).
+const MAX: usize = 65536;
+
+/// `path` was stored now.
+pub fn touch(path: &str) {
+    let now = crate::syscall::wall_ns();
+    let mut t = TIMES.lock();
+    if t.len() >= MAX && !t.contains_key(path) {
+        t.clear();
+    }
+    t.insert(String::from(path), now);
+}
+
+/// `path` is gone.
+pub fn forget(path: &str) {
+    TIMES.lock().remove(path);
+}
+
+/// The modification time of `path` in ns of the wall clock.
+pub fn of(path: &str) -> u64 {
+    if let Some(t) = TIMES.lock().get(path) {
+        return *t;
+    }
+    match crate::fs::disk_mtime(path) {
+        Some(s) if s > 0 => s * 1_000_000_000,
+        _ => crate::syscall::start_ns(),
+    }
+}
+
+/// The three time fields of a `struct stat` (x86_64: seconds at 72, 88, 104, ns after each) set to `ns`.
+pub fn put(stat: &mut [u8], ns: u64) {
+    let (s, n) = (ns / 1_000_000_000, ns % 1_000_000_000);
+    for o in [72usize, 88, 104] {
+        stat[o..o + 8].copy_from_slice(&s.to_le_bytes());
+        stat[o + 8..o + 16].copy_from_slice(&n.to_le_bytes());
+    }
+}
