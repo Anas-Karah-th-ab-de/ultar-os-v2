@@ -136,7 +136,14 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
     let (node, bus) = (o.node.clone(), o.bus.clone());
     let opener: Opener = Box::new(move || {
         prepare(bus.as_deref());
-        ServiceCamera::open_named(node.as_deref()).map(|c| Box::new(c) as Box<dyn Source>)
+        let opened = ServiceCamera::open_named(node.as_deref());
+        if let Err(fault) = &opened {
+            // one line for the log (the launcher passes the app's output on): which step
+            // failed, so "no camera" on the screen can be told from a missing socket
+            let seen = node.as_deref().map(|n| (n.display().to_string(), n.exists()));
+            eprintln!("camera.open_failed fault={fault:?} socket={seen:?}");
+        }
+        opened.map(|c| Box::new(c) as Box<dyn Source>)
     });
     let mut app = CameraApp::new(tree, opener, Places::from_env()).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
