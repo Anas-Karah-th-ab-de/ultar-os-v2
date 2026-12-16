@@ -2649,6 +2649,17 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
                 None => -16,
             }
         }
+        // F_GETLK / F_OFD_GETLK: record locks are not kept (F_SETLK/F_SETLKW always succeed), so
+        // nothing ever conflicts – the answer must say so (`l_type = F_UNLCK`). Before, the caller's
+        // own request came back unchanged, i.e. "someone holds this lock": SQLite in WAL mode then
+        // waited for a holder that did not exist, and a page's localStorage blocked the page
+        // (YouTube in the browser with its profile on disk, G1 16.12.2026).
+        5 | 36 => {
+            if with(|p| p.fd(fd).is_none()).unwrap_or(true) {
+                return -EBADF;
+            }
+            if put(arg, &2u16.to_le_bytes()) { 0 } else { -EFAULT }
+        }
         _ => 0,
     }
 }

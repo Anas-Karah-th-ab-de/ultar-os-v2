@@ -8,6 +8,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -145,6 +146,17 @@ int main(void) {
     }
     printf("stat: Zeit bleibt ohne Schreiben gleich, neues Schreiben macht sie neuer %s\n", times_ok ? "OK" : "FEHLER");
     ok &= times_ok;
+    // F_GETLK on a region nobody locked answers F_UNLCK (SQLite's WAL mode waits otherwise)
+    char lpath[] = "/tmp/kerntest-lock-XXXXXX";
+    int lf = mkstemp(lpath), lock_ok = lf < 0;
+    if (lf >= 0) {
+        struct flock fl = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 120, .l_len = 1};
+        lock_ok = fcntl(lf, F_GETLK, &fl) == 0 && fl.l_type == F_UNLCK;
+        close(lf);
+        unlink(lpath);
+    }
+    printf("fcntl: F_GETLK ohne Halter meldet F_UNLCK %s\n", lock_ok ? "OK" : "FEHLER");
+    ok &= lock_ok;
     printf("Ergebnis: %s\n", ok ? "ALLES OK" : "FEHLER");
     return !ok;
 }
