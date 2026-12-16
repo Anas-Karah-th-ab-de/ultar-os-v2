@@ -433,7 +433,7 @@ fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
     let _ = client.shutdown(std::net::Shutdown::Write);
     let _ = client.set_read_timeout(Some(std::time::Duration::from_millis(200)));
     let mut sink = [0u8; 4096];
-    let mut left = 64 * 1024;
+    let mut left: usize = 64 * 1024;
     while left > 0 {
         match io::Read::read(client, &mut sink) {
             Ok(0) | Err(_) => break,
