@@ -18,6 +18,10 @@ pub const AREAS: &str = "/areas";
 pub const PUBLISH: &str = "/publish";
 /// The private temporary directory.
 pub const TMP: &str = "/tmp";
+/// The same private temporary directory under the name some libraries hard-code: WebKit buffers a
+/// page's video in `/var/tmp/WebKit-Media-XXXXXX` (no `TMPDIR`); without it no video played
+/// (G1 16.12.2026: "Could not create temp file", `MEDIA_ERR_SRC_NOT_SUPPORTED`).
+pub const VAR_TMP: &str = "/var/tmp";
 /// Name of the old root during the switch.
 const OLD: &str = ".old";
 /// Size of the cell's root tree (only directories for mount points).
@@ -236,6 +240,9 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     match &plan.foreign.runtime {
         Some(runtime) => bind_runtime(root, runtime)?,
         None => {
+            let var_tmp = mount_point(root, Path::new(VAR_TMP))?;
+            sys_cell::bind(&tmp, &var_tmp, BindMode::WritableNoExec)
+                .map_err(|_| CellFailure::Mounts)?;
             bind_dirs(root, &plan.view)?;
             if let (true, Some(identity)) = (plan.own.user_db, plan.identity) {
                 user_db(root, identity)?;
