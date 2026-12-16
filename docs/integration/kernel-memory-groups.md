@@ -322,6 +322,14 @@ merged now); files and pipes are faster by orders of magnitude because small obj
 
 ## Behaviour and limits
 
+**Shared pages of libraries (16.12.2026).** A private read-only file mapping (`MAP_PRIVATE` without `PROT_WRITE`,
+64 KiB or more – a library's code and read-only data) maps the pages of the file's object (`filemap::object_same`)
+instead of a copy per process; the object serves only while its bytes equal the file (a replaced file gets a copy
+as before). The pages carry `PRIVATE_FILE` (bit 52), are never writable and executable only with `PROT_EXEC`;
+`mprotect` with a write right copies them to own pages first (`copy_private_file`). Their memory is charged once,
+to the group that filled the object. Before, each WebKit process held its own 118 MiB of `libWPEWebKit` (G1). Belegt:
+QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autologin` e831675; not yet measured on a device.
+
 ### Rules for users of this area (launcher, init, kernel code)
 
 * Kernel log lines of this area are codes, not sentences (rule `text` of `ultar-check`): `[mem] oom-kill group|largest-of <path> free=… procs=… used=…`
