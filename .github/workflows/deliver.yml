@@ -106,6 +106,9 @@ jobs:
             bash tools/release/pack-upload.sh apps out/store-staging
             mv out/upload/ultar-apps-*.zip delivery-in/ ;;
           components)
+            # out/ as the runner's own: the root build below would create it as root, and pack-upload.sh
+            # could not make out/upload (run 49674206830: "cannot create directory 'out/upload'")
+            mkdir -p out/upload
             case "$RUNTIME" in
             linux) sudo -E env PATH="$PATH" sh tools/foreign/make-linux-runtime.sh out/foreign-linux; D=out/foreign-linux ;;
             windows) sudo -E env PATH="$PATH" COMPONENTS=windows sh tools/foreign/make-linux-runtime.sh out/foreign-windows
