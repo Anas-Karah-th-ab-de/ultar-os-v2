@@ -118,7 +118,10 @@ fn a_laboratory_spec_asks_for_the_device_chip_and_automatic_sign_in() {
     let spec = Spec::parse(&lab).unwrap();
     assert!(spec.encrypt_lab && spec.auto_login);
     let plain = Spec::parse(SPEC).unwrap();
-    assert!(!plain.encrypt_lab && !plain.auto_login, "plain data, as before");
+    assert!(
+        !plain.encrypt_lab && !plain.auto_login,
+        "plain data, as before"
+    );
     assert!(Spec::parse(&format!("{SPEC}encrypt = passphrase\n")).is_err());
     assert!(Spec::parse(&format!("{SPEC}lock = maybe\n")).is_err());
 }

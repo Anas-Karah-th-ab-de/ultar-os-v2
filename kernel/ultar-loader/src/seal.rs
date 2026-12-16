@@ -22,7 +22,9 @@
 //! in `docs/integration/installer-boot.md`.
 
 use sha2::{Digest, Sha256};
-pub use ultar_slots::seal::{Enrol, State, LAB_PIN, LAB_PIN_FILE, NV_INDEX, PAYLOAD_LEN, PCRS, PIN_MAX};
+pub use ultar_slots::seal::{
+    Enrol, State, LAB_PIN, LAB_PIN_FILE, NV_INDEX, PAYLOAD_LEN, PCRS, PIN_MAX,
+};
 
 /// PIN attempts per start before the loader gives up (the TPM's lockout counts on top).
 pub const MAX_TRIES: usize = 3;

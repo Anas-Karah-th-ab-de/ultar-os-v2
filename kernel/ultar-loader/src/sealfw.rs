@@ -155,7 +155,13 @@ fn prompt(ask: Ask) -> Pin {
 /// the kernel's protection (`ultar_loader::schalter`): the key is not read, the start goes on as after a
 /// changed start chain (recovery key). `lab`: a laboratory start that tries the laboratory PIN first
 /// (`seal::lab_answer`).
-pub fn run(disk: &mut BootDisk, parts: &Parts, block: &mut [u8], weakened: bool, lab: bool) -> Sealed {
+pub fn run(
+    disk: &mut BootDisk,
+    parts: &Parts,
+    block: &mut [u8],
+    weakened: bool,
+    lab: bool,
+) -> Sealed {
     let enrol = take_enrol(disk, parts, block);
     let Some(tcg) = firmware::measuring_tpm() else {
         if enrol.is_some() {
