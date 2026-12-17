@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-5) auf `main` 0567818c · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6) auf `main` d2ea4c8b · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -11,7 +11,7 @@ dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den
 Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
 
 Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
-(TR-4, bis fünf Ebenen) und **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+(TR-4, bis fünf Ebenen), **Tabletts** und andere Zeiger mit absoluten Koordinaten (TR-6) und **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
 
 ## Aufbau
 
@@ -20,6 +20,7 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Regeln ohne `unsafe` | `system/services/ultar-usbtreiber/src/lib.rs`, `input.rs` | TRB-Kodierung, Ereignisprüfung (`Event::valid`: Slot und Anschluss in den Grenzen des Controllers), Deskriptor-Zerlegung mit festen Obergrenzen (`interfaces`, höchstens 16), HID-Boot-Berichte → Eingabeereignisse |
 | Controller | `src/xhci.rs`, `src/arena.rs` | Übernahme von der Firmware, Reset, DCBAA/Scratchpad/Befehls- und Ereignisring in einem DMA-Puffer von 128 Seiten, eine Unterbrechung, Befehle und Steuerübertragungen mit Frist |
 | Geräte | `src/geraete.rs` | Anschluss zurücksetzen, Adresse, Deskriptoren, Konfiguration, Bericht-Endpunkt; je Gerät ein virtuelles Eingabegerät; Abziehen gibt Slot und Seiten zurück |
+| Tablett | `src/hid.rs` (Regeln ohne `unsafe`: HID-Berichtsdeskriptor, soweit ein absoluter Zeiger ihn braucht), `src/tablett.rs` | Berichtsdeskriptor lesen; Tasten, X, Y und Rad nach ihrer Lage im Bericht als virtuelles Tablett („USB-Tablett (Treiberprozess)“) |
 | Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
 | Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
 | Kern | `svcdev/pci.rs`, `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
@@ -47,6 +48,13 @@ benennen), höchstens fünf Ebenen, höchstens 32 Hub-Durchsichten je Schleifenr
 High-Speed-Hub spricht über dessen Übersetzer (TT, Slot und Anschluss im Slot-Kontext). Geht ein Hub, gehen alle
 Geräte hinter ihm.
 
+**Tablett (TR-6):** Eine HID-Schnittstelle ohne Boot-Protokoll, deren Berichtsdeskriptor X und Y als absolute Werte
+beschreibt (Grafiktablett, Zeiger einer virtuellen Maschine oder eines KVM-Umschalters), wird ein virtuelles Tablett.
+Der Deskriptor ist das Wort des Geräts: höchstens 512 Einträge, 16 Verwendungen je Eintrag, 8 Berichtskennungen,
+Berichte bis 64 Byte; ein Feld außerhalb davon wird nicht übernommen, ein zu kurzer Bericht verworfen. Koordinaten
+werden auf höchstens 65 535 Schritte je Achse gebracht. Andere HID-Geräte ohne Boot-Protokoll (Spielsteuerungen,
+Medientasten, Tabletts mit Stiftdruck als eigenem Gerät) bleiben unbedient.
+
 **Netzadapter (TR-5):** Der Prozess meldet einen CDC-ECM-Adapter über die Rahmenbrücke als Schnittstelle `ethN`
 (Treibername `treiberprozess`) an; der Netzstapel bleibt im Kern, der Prozess bewegt nur Rahmen. Bietet ein Gerät
 mehrere Konfigurationen (QEMUs `usb-net`: RNDIS zuerst, CDC-ECM als zweite), nimmt der Prozess die mit der
@@ -63,7 +71,7 @@ beim nächsten Anmelden wieder übernommen.
 
 ## Verhalten und Grenzen
 
-* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über CDC-NCM, Tabletts und Tastaturen ohne Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über CDC-NCM, Tastaturen ohne Boot-Protokoll und Berührungsbildschirme mit mehreren Fingern. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
   und lässt es in Ruhe.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
 * Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
@@ -90,11 +98,13 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | Tastatur und Maus hinter einem Hub (`HUB=1`, QEMU `usb-hub`, Full Speed) | Hub mit 8 Anschlüssen erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab/an über den Status-Endpunkt; `SIGKILL` und Neustart |
 | USB-Netzadapter als einzige Netzkarte (`NETZ=1`, QEMU `usb-net`, CDC-ECM, Full Speed) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` (DHCP, DNS, TCP zum Wirt, Ping, Firewall, statisch und zurück) dreimal `NETTEST: ALLES OK`: nach dem Start, nach Abziehen und Anstecken des Adapters, nach `SIGKILL` und Neustart des Treibers |
 | Derselbe Adapter über RNDIS (`--rndis-zuerst`) | `eth0 … (rndis)`, `NETTEST: ALLES OK` nach dem Start und nach Abziehen und Anstecken |
+| USB-Tablett (`TABLETT=1`, QEMU `usb-tablet`) | Eingabeknoten „USB-Tablett (Treiberprozess)“; die über QMP gesetzte Lage 12345/23456 kommt als absolutes X/Y an, linke Taste gedrückt und gelöst; Abziehen entfernt das Gerät |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
 
 Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
 Baum, Hub-Deskriptor, Statuswörter, CDC-ECM: Funktion finden auch bei abgeschnittenem Deskriptor, Adresse,
-Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adresse und Rahmen in ihren Grenzen).
+Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adresse und Rahmen in ihren Grenzen; HID: Deskriptor von QEMUs Tablett,
+Berichtskennungen, abgeschnittene und überlaufende Deskriptoren).
 
 ## Offen
 
@@ -106,4 +116,4 @@ Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adres
   weg) werden nicht ausgewertet; CDC-NCM fehlt.
 * Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
   Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
-* HID-Berichtsdeskriptoren (Tabletts, Medientasten); Fuzzing der Deskriptor-Zerlegung über `usb-redir`.
+* HID über den absoluten Zeiger hinaus (Medientasten, Mehrfinger-Berührung, Stiftdruck); echtes Tablett am Gerät; Fuzzing der Deskriptor-Zerlegung über `usb-redir`.

@@ -17,6 +17,8 @@
 #    DNS, TCP to the host, ping, firewall), again after pulling and plugging the adapter and after
 #    killing and restarting the driver; then the same adapter over RNDIS (`--rndis-zuerst`), the
 #    protocol of phone tethering, with pulling and plugging;
+#  - a USB tablet (TABLETT=1, QEMU's `usb-tablet`): the driver reads its report descriptor and the
+#    position and click the host sets arrive at a virtual tablet; pulling it removes the node;
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
@@ -115,6 +117,12 @@ for pair in "2:(rndis)" "2:NETTEST: ALLES OK" "0:(cdc-ecm)"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.rndis" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber rndis: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber rndis: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
+# a pointer with absolute coordinates: placed by its report descriptor, not by the boot protocol
+TABLETT=1 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "$START" "/bin/usbproz tablett" '!device_del tab' "?anschluss 7: geraet weg" > "$LOG.tablett" 2>&1 || true
+for expect in "anschluss 7: tablett" "USBPROZ-TABLETT: ALLES OK" "anschluss 7: geraet weg"; do
+  if grep -aqF -- "$expect" "$LOG.tablett"; then echo "ok    usb-treiber tablett: $expect"; else echo "FAIL  usb-treiber tablett: $expect"; fail=1; fi
+done
 # counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
 # over; the kernel's driver keeps it and the process finds nothing to take
 IOMMU=0 SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" > "$LOG.ohne" 2>&1 || true
@@ -122,6 +130,6 @@ for expect in "behaelt der kern) - nichts zu tun" "gen-xhci"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
-grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" | sed 's/^/      /'
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

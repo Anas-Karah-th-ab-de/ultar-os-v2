@@ -8,6 +8,7 @@ mod arena;
 mod geraete;
 mod hubs;
 mod netz;
+mod tablett;
 mod xhci;
 
 use std::io;
