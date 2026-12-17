@@ -28,9 +28,9 @@ if ! command -v tesseract >/dev/null || ! tesseract --list-langs 2>/dev/null | g
 fi
 mkdir -p "$OUT"
 if [ -z "${VMDK:-}" ]; then
-  # the test password (digits), kept beside the image like every image's password
+  # the test password (digits; zxcvbn score 4 – the installer refuses guessable ones), kept beside the image
   PW=$OUT/test.password
-  (umask 077; printf '24680135792\n' >"$PW")
+  (umask 077; printf '739104826153\n' >"$PW")
   ACCEL=${ACCEL:-$([ -w /dev/kvm ] && echo kvm || echo tcg)} VM_PASSWORD_FILE="$PW" CHECK=0 \
     bash tools/vm/make-vmware.sh >"$OUT/input-build.log" 2>&1 || { tail -20 "$OUT/input-build.log"; echo "VMWARE-INPUT-E2E: FEHLER build"; exit 1; }
   VMDK=$OUT/UltarOS-v2/UltarOS-v2.vmdk
