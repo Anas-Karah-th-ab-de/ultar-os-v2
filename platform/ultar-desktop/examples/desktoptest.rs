@@ -84,7 +84,7 @@ const ETC: [(&str, &str); 3] = [
 /// The test account.
 const USER: &str = "tester";
 /// Its password unless `--password-file` names another (digits: the same keys in every layout).
-const PASSWORD: &str = "24680135792";
+const PASSWORD: &str = "739104826153";
 const WAIT: Duration = Duration::from_secs(240);
 const CALL: Duration = Duration::from_secs(30);
 

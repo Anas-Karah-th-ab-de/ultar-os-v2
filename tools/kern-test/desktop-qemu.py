@@ -25,7 +25,7 @@ Screenshots: <shot-prefix>-desktop.ppm, -locked.ppm, -wrong.ppm, -unlocked.ppm."
 import os, re, select, socket, subprocess, sys, time
 
 img, prefix = sys.argv[1], sys.argv[2]
-PASSWORD = os.environ.get("PASSWORD", "24680135792")
+PASSWORD = os.environ.get("PASSWORD", "739104826153")
 mon = f"/tmp/ultar-desk-mon-{os.getpid()}.sock"
 code = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 vars_ = f"/tmp/ultar-desk-vars-{os.getpid()}.fd"
