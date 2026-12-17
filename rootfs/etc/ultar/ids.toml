@@ -114,6 +114,10 @@ netztreiber_e610_b = 858
 # (netztreiber-e1000.toml) wherever the kernel can isolate the card (drivers::USER_MODE_ISOLATED);
 # without VT-d the kernel driver keeps it and this process ends at once. Same rights as above.
 netztreiber_e1000 = 861
+# A USB host controller by a process (ultar-usbtreiber, usbtreiber.toml, docs/integration/usb-treiber.md),
+# only where the owner's switch names it and the kernel can isolate it. Rights device_handle and
+# input_inject (its keyboards and mice are virtual input devices); the seat accepts them by this id.
+usbtreiber = 862
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

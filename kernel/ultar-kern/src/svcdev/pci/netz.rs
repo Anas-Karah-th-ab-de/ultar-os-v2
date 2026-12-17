@@ -116,8 +116,9 @@ fn of(b: &Bound) -> Option<Arc<Shared>> {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // a network card only (class 02): no other device becomes an interface of the stack
-    if b.dev.class != 0x02 {
+    // a network card (class 02) or a USB host controller (0c/03) whose driver found a network
+    // adapter behind it: no other device becomes an interface of the stack
+    if b.dev.class != 0x02 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
         return -EACCES;
     }
     let Some(mac) = with(|p| proc::read_user(p.space(), arg, 6)).flatten() else { return -EFAULT };

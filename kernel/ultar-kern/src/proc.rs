@@ -952,8 +952,12 @@ pub fn spawn_hintergrund_als(path: &str, argv: Vec<String>, envp: Vec<String>, r
 /// A driver process in the background, started by the kernel console (`treiberprozess`, for kernels
 /// that run without init): the one right `DEVICE_HANDLE` and the device window `window`, as init
 /// gives a service with `geraete` (docs/integration/pci-griff.md).
-pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
-    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+///
+/// `input`: also `INPUT_INJECT`, for a driver whose devices are keyboards and mice (the USB
+/// controller's driver hands them over through `/dev/ultar/uinput`, docs/integration/usb-treiber.md).
+pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: crate::svcdev::pci::DeviceWindow, input: bool) -> Result<u64, String> {
+    let rights = if input { Rights::INPUT_DRIVER } else { Rights::DEVICE_HANDLE };
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
     let mut p = made?;
     p.g.iso.devices = Some(window);
     let pid = p.pid;

@@ -22,13 +22,13 @@ const INIT_RIGHTS: [(&str, &str); 17] = [
     ("set_id", "init switches every service to its user (launch.rs); launcher and foreign keep it"),
     ("file_admin", "init gives a service its directories (start.rs); accountd, captured, launcher, firstboot keep it"),
     ("bluetooth", "btd keeps it for the raw HCI node"),
-    ("input_inject", "btd and screend keep it for virtual input devices"),
+    ("input_inject", "btd, screend and usbtreiber keep it for virtual input devices"),
     ("sound", "audiod keeps it for the sound streams"),
     ("camera", "camerad keeps it for the camera node"),
     ("cell_chown", "foreign keeps it for the install cell of foreign packages"),
     ("compute", "llm keeps it for the graphics unit's compute node"),
     ("device_nodes", "seat keeps it for the input and display nodes"),
-    ("device_handle", "zufallsquelle and netztreiber keep it to drive their PCI device from user mode (svcdev/pci.rs)"),
+    ("device_handle", "zufallsquelle, netztreiber and usbtreiber keep it to drive their PCI device from user mode (svcdev/pci.rs)"),
 ];
 
 /// What init does with its rights itself, beside handing them on. Not `load_driver`: the kernel

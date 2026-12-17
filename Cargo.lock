@@ -10515,6 +10515,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-usbtreiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-linux",
+ "ultar-hal-pci",
+]
+
+[[package]]
 name = "ultar-verbund"
 version = "0.9.8"
 dependencies = [

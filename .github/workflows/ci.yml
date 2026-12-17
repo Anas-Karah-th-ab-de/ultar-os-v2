@@ -7,7 +7,7 @@
 # Only what a change can reach runs (docs/integration/ci.md): the job `changes` sorts the changed files into the
 # areas of tools/ci/betroffen.py and every other job runs only when its area changed; `gate` runs always. A pull
 # request is judged by its whole change against main; a push to main by everything since the last main run that
-# passed (a newer run cancels the one in progress, on any branch: at most one CI run at a time); the nightly run runs every job when main
+# passed (at most two CI runs at a time: one for main, one for the pull requests); the nightly run runs every job when main
 # changed since the last nightly run that passed, else only the advisories; "Run workflow" runs every job. The QEMU
 # jobs on the owner's runners skip a source tree that already passed there with the same tools
 # (tools/ci/bestanden.sh). A skipped job counts as passed, `CI result` fails when a job that ran did not pass.
@@ -29,13 +29,14 @@ on:
 permissions:
   contents: read
 
-# At most one CI run at a time (the owner's four runners): a newer run cancels the one in progress, whatever its
-# branch or pull request. Nothing is lost on main: the job `changes` of its next run compares against the last main
-# run that passed. A pull request whose run another run cancelled runs again on its next push or with "Re-run jobs".
-# The nightly run has its own group (a push does not cancel it).
+# At most two CI runs at a time (the owner's four runners): one for main and one for all pull requests.
+# main (push, nightly run, "Run workflow" on main): the run in progress finishes, only the newest waits – a newer push
+# replaces the waiting one, and its job `changes` compares against the last main run that passed, so nothing is lost.
+# Pull requests: a newer run cancels the one in progress, whatever the pull request; a cancelled one runs again on its
+# next push or with "Re-run jobs".
 concurrency:
-  group: ci-${{ github.event_name == 'schedule' && 'nacht' || 'einer' }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref == 'refs/heads/main' && 'main' || 'pr' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -47,7 +48,7 @@ env:
   STATIC_PACKAGES: ultar-bus ultar-driverpkg ultar-i18n ultar-service ultar-sys ultar-busd ultar-logd ultar-update
   # Crates written under the v2 rules: linted with -D warnings. Code carried over from the old
   # repository is held by the ratchet in tools/check-baseline.toml until it is rebuilt.
-  STRICT_PACKAGES: -p ultar-i18n -p ultar-profile -p ultar-hal -p ultar-hal-system -p ultar-bus -p ultar-driverpkg -p ultar-devd -p ultar-settingsd -p ultar-ui -p ultar-update -p ultar-slots -p ultar-zufall -p ab-agent -p ultar-service -p ultar-sys -p ultar-busd -p ultar-logd -p ultar-init -p ultar-launcher -p ultar-compositor -p ultar-surface -p ultar-hal-gfx -p ultar-check -p ultar-store -p ultar-agentd -p ultar-sshd -p ultar-netd -p ultar-mesh -p ultar-verbund -p ultar-signer -p ultar-sb-sign -p ultar-hal-pci -p ultar-zufallsquelle -p ultar-netztreiber
+  STRICT_PACKAGES: -p ultar-i18n -p ultar-profile -p ultar-hal -p ultar-hal-system -p ultar-bus -p ultar-driverpkg -p ultar-devd -p ultar-settingsd -p ultar-ui -p ultar-update -p ultar-slots -p ultar-zufall -p ab-agent -p ultar-service -p ultar-sys -p ultar-busd -p ultar-logd -p ultar-init -p ultar-launcher -p ultar-compositor -p ultar-surface -p ultar-hal-gfx -p ultar-check -p ultar-store -p ultar-agentd -p ultar-sshd -p ultar-netd -p ultar-mesh -p ultar-verbund -p ultar-signer -p ultar-sb-sign -p ultar-hal-pci -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber
   # The UI toolkit checks its token copy against the one source of design values.
   ULTAR_TOKENS: ${{ github.workspace }}/design/tokens.toml
   # ultar-llm builds llama.cpp (C++) and has its own workflow.
@@ -319,7 +320,8 @@ jobs:
         run: |
           # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
           # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
-          sudo apt-get install -y -q patchelf >/dev/null
+          # the owner's runners have it; apt there can be busy (exit 100, 17.12.2026)
+          command -v patchelf >/dev/null || sudo apt-get install -y -q patchelf >/dev/null
           bash tools/werkstatt/make-rust-toolchain.sh "$RUNNER_TEMP/werkstatt-rust" "$RUNNER_TEMP/werkstatt-rust"
           ULTAR_TEST_RUST="$RUNNER_TEMP/werkstatt-rust" cargo test --locked -p ultar-codewerk --test toolchain -- --nocapture
           # Room for the workspace tests that follow (the toolchain is a few GiB).

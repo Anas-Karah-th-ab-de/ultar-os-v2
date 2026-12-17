@@ -30,7 +30,7 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 
 | Was | Wie |
 |---|---|
-| Anmelden | `UPCI_NET_ATTACH` (Zeiger auf 6 Byte MAC): nur Geräte der PCI-Klasse 02, keine Gruppen- oder Nulladresse; legt die Schnittstelle `ethN` an (Treibername `treiberprozess`) oder übernimmt die vorhandene desselben Geräts |
+| Anmelden | `UPCI_NET_ATTACH` (Zeiger auf 6 Byte MAC): nur Geräte der PCI-Klasse 02 und USB-Host-Controller (0c/03, deren Treiberprozess einen Netzadapter gefunden hat), keine Gruppen- oder Nulladresse; legt die Schnittstelle `ethN` an (Treibername `treiberprozess`) oder übernimmt die vorhandene desselben Geräts |
 | Empfangen | `UPCI_NET_RX` (`Puffer \| Länge << 48`, Bit 63 = weitere folgen): 14 bis 2048 Byte, sonst `EINVAL`; der Rahmen gilt wie einer vom Kabel – der Kern prüft ihn in seinem Stapel, nichts davon wird vertraut |
 | Senden | `UPCI_NET_TX` (`Puffer \| Platz << 48`) holt einen Rahmen des Stapels, `EAGAIN` ohne; Bit 63 der `read`-Maske weckt den Treiber |
 | Verbindung | `UPCI_NET_LINK` (Bit 0, Mbit/s ab Bit 8); der DHCP-Zustand des Kerns folgt ihr wie bei einem Kerntreiber |
@@ -94,6 +94,13 @@ Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei 
 was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (kein MSI, der Handle kennt keine
 Leitungsunterbrechung) und I210/I211/I225/I226 (anderes Unterbrechungsschema, in QEMU nicht belegbar). Der
 Konsolenbefehl `treiberprozess` reicht, was auf `--` folgt, an das Programm weiter.
+
+**USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
+im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
+`ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
+abschotten kann, sonst bindet der Kerntreiber (`drivers::user_mode`); die Kernkonsole gibt mit
+`treiberprozess … +eingabe` zusätzlich das Recht `input_inject`. Seit TR-5 meldet der Prozess einen
+USB-Netzadapter (CDC-ECM) über die Rahmenbrücke an.
 
 ## Verhalten und Grenzen
 

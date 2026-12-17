@@ -66,8 +66,8 @@ const KERNEL_STARTED: [Started; 6] = [
         call: "spawn_treiber",
         times: 1,
         program: "a driver in user mode named at the kernel console (console command treiberprozess, e.g. ultar-netztreiber on a kernel without init)",
-        when: "only while the console is open (test image, installation medium, or developer access on: console_open), typed there with the program and one or two PCI ids",
-        why: "the opposite of every right: it starts with the one right device_handle and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
+        when: "only while the console is open (test image, installation medium, or developer access on: console_open), typed there with the program and one or two PCI ids (and `+eingabe` for a driver of keyboards and mice)",
+        why: "the opposite of every right: it starts with the one right device_handle (with `+eingabe` also input_inject, as the service usbtreiber has it) and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
     },
     Started {
         file: "ferntest.rs",

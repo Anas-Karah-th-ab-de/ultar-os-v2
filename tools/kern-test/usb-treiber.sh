@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/integration/usb-treiber.md):
+# the switch \ultar\treiberprozess names the xHCI controller 1b36:000d, the kernel binds no driver to
+# it, and ultar-usbtreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; a
+# boot keyboard and a boot mouse reach the kernel as virtual input devices (/dev/ultar/uinput).
+#
+#  - the kernel console starts the driver with the rights device_handle and input_inject and its
+#    device window (`treiberprozess … +eingabe`);
+#  - usbproz pruefe voll: both devices are input nodes, a key and the pointer arrive (the host types
+#    and moves through the QEMU monitor), the keyboard is pulled and plugged in again;
+#  - usbproz absturz: SIGKILL to the driver – its input nodes go, the kernel stops the controller
+#    (bus mastering and messages off), the driver started again takes it over;
+#  - usbproz pruefe over the restarted driver;
+#  - the same with keyboard and mouse behind a USB hub (HUB=1): the driver serves the hub's ports;
+#  - a USB network adapter (QEMU's `usb-net`, CDC-ECM) as the only network card (NETZ=1): the driver
+#    announces it over the frame bridge; nettest runs the whole wired-network check over it (DHCP,
+#    DNS, TCP to the host, ping, firewall), again after pulling and plugging the adapter and after
+#    killing and restarting the driver;
+#  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
+#    gen-xhci keeps it and the process ends with nothing to do.
+# Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
+# Log: $USB_TREIBER_LOG (default out/usb-treiber.log).
+set -u
+cd "$(dirname "$0")/../.."
+IMG="${IMG:-out/ultar-kern-esp.img}"
+LOG="${USB_TREIBER_LOG:-out/usb-treiber.log}"
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/usb-treiber.XXXXXX")
+# the host side of nettest's TCP check: answers every line with "OK <line>"; a port another program
+# holds ends the listener at once – take the next one
+cat > "$SCRATCH/listener.py" <<'PY'
+import socket, sys, threading
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(8)
+def serve(c):
+    with c:
+        f = c.makefile("rb"); line = f.readline().strip()
+        print("listener:", line.decode(errors="replace"), flush=True)
+        c.sendall(b"OK " + line + b"\n")
+while True:
+    c, _ = s.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
+PY
+LISTENER=
+for _ in 1 2 3 4 5; do
+  PORT=$((20000 + RANDOM % 12000))
+  python3 "$SCRATCH/listener.py" "$PORT" > "$SCRATCH/listener.log" 2>&1 &
+  LISTENER=$!
+  sleep 0.5
+  kill -0 "$LISTENER" 2>/dev/null && break
+  LISTENER=
+done
+[ -n "$LISTENER" ] || { echo "FAIL  usb-treiber: no free port for the host listener"; exit 1; }
+trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+# the driver as a static program (the test image has no C library)
+RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-usbtreiber \
+  --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: driver build"; exit 1; }
+cp "$IMG" "$SCRATCH/esp.img"
+mcopy -i "$SCRATCH/esp.img" "${USB_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release/ultar-usbtreiber" ::/bin/
+mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
+printf '1b36:000d\n' > "$SCRATCH/treiberprozess"
+mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
+START="treiberprozess /bin/ultar-usbtreiber 1b36:000d +eingabe"
+SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "$START" "/bin/usbproz pruefe voll" "/bin/usbproz absturz" "$START" "/bin/usbproz pruefe" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
+fail=0
+count() { grep -acF -- "$1" "$LOG" || true; }
+want() { # <count> <text>
+  local n; n=$(count "$2")
+  if [ "$n" = "$1" ]; then echo "ok    usb-treiber: $2 (x$n)"; else echo "FAIL  usb-treiber: $2 (x$n, erwartet $1)"; fail=1; fi
+}
+want 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
+want 2 "die rechte device_handle und input_inject"
+want 2 "xhci gebunden"
+want 2 "USBPROZ-PRUEFE: ALLES OK"
+want 1 "USBPROZ-ABSTURZ: ALLES OK"
+want 1 "geraet weg"
+for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldungen aus"; do
+  if grep -aqF -- "$expect" "$LOG"; then echo "ok    usb-treiber: $expect"; else echo "FAIL  usb-treiber: $expect"; fail=1; fi
+done
+# the same behind a hub: the driver powers the hub's ports, attaches what is plugged in there and
+# follows the hub's status endpoint when the keyboard goes and comes (the hub sits at root port 6:
+# port 2 of the controller's USB 2 half)
+HUB=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "$START" "/bin/usbproz pruefe voll" "/bin/usbproz absturz" "$START" "/bin/usbproz pruefe" > "$LOG.hub" 2>&1 || true
+hub() { # <count> <text>
+  local n; n=$(grep -acF -- "$2" "$LOG.hub" || true)
+  if [ "$n" = "$1" ]; then echo "ok    usb-treiber hub: $2 (x$n)"; else echo "FAIL  usb-treiber hub: $2 (x$n, erwartet $1)"; fail=1; fi
+}
+hub 2 "hub mit 8 anschluessen"
+hub 2 "anschluss 6.2: maus"
+hub 3 "anschluss 6.1: tastatur"
+hub 1 "anschluss 6.1: geraet weg"
+hub 2 "USBPROZ-PRUEFE: ALLES OK"
+hub 1 "USBPROZ-ABSTURZ: ALLES OK"
+# a USB network adapter as the only network card: the frames of the kernel's stack go through the
+# driver process (QEMU's adapter offers RNDIS first and CDC-ECM second; the driver takes the standard class)
+NETZ=1 SMP="${SMP:-2}" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
+  '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
+  "/bin/usbproz absturz" "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe" > "$LOG.netz" 2>&1 || true
+netz() { # <count> <text>
+  local n; n=$(grep -acF -- "$2" "$LOG.netz" || true)
+  if [ "$n" = "$1" ]; then echo "ok    usb-treiber netz: $2 (x$n)"; else echo "FAIL  usb-treiber netz: $2 (x$n, erwartet $1)"; fail=1; fi
+}
+netz 3 "netzadapter eth0"
+netz 3 "(treiberprozess, rahmenbruecke)"
+netz 3 "NETTEST: ALLES OK"
+netz 1 "USBPROZ-ABSTURZ: ALLES OK"
+netz 1 "netz eth0 verbunden"
+# counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
+# over; the kernel's driver keeps it and the process finds nothing to take
+IOMMU=0 SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" > "$LOG.ohne" 2>&1 || true
+for expect in "behaelt der kern) - nichts zu tun" "gen-xhci"; do
+  if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
+done
+if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" | sed 's/^/      /'
+if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

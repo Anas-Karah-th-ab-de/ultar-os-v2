@@ -1,0 +1,105 @@
+# USB-Controller als Prozess (`ultar-usbtreiber`)
+
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-5) auf `main` 0567818c · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+
+## Zweck
+
+Der xHCI-Treiber des Kerns (`kernel/ultar-kern/src/drivers/gen_xhci.rs` samt Klassentreibern, rund 4 500 Zeilen,
+45 `unsafe`) verarbeitet in Ring 0, was fremde USB-Geräte liefern: Ereignisse, Deskriptoren, Berichte. Ein Fehler
+dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den Controller stattdessen als Prozess
+über das Geräte-Handle `/dev/ultar/pci` (`pci-griff.md`): Register, DMA-Puffer in der Domäne des Controllers und seine
+Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
+
+Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
+(TR-4, bis fünf Ebenen) und **Netzadapter der Standardklasse CDC-ECM** (TR-5). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+
+## Aufbau
+
+| Teil | Ort | Aufgabe |
+|---|---|---|
+| Regeln ohne `unsafe` | `system/services/ultar-usbtreiber/src/lib.rs`, `input.rs` | TRB-Kodierung, Ereignisprüfung (`Event::valid`: Slot und Anschluss in den Grenzen des Controllers), Deskriptor-Zerlegung mit festen Obergrenzen (`interfaces`, höchstens 16), HID-Boot-Berichte → Eingabeereignisse |
+| Controller | `src/xhci.rs`, `src/arena.rs` | Übernahme von der Firmware, Reset, DCBAA/Scratchpad/Befehls- und Ereignisring in einem DMA-Puffer von 128 Seiten, eine Unterbrechung, Befehle und Steuerübertragungen mit Frist |
+| Geräte | `src/geraete.rs` | Anschluss zurücksetzen, Adresse, Deskriptoren, Konfiguration, Bericht-Endpunkt; je Gerät ein virtuelles Eingabegerät; Abziehen gibt Slot und Seiten zurück |
+| Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
+| Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
+| Kern | `svcdev/pci.rs`, `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
+| Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
+
+**Abgabe:** Der Kern überlässt einen USB-Controller nur dann einem Prozess, wenn der Inhaber ihn in
+`\ultar\treiberprozess` nennt (`vvvv:dddd`) **und** der Kern ihn abschotten kann (eigene VT-d-Domäne und Interrupt
+Remapping). Fehlt die Abschottung, bindet der Kerntreiber wie bisher – ein Rechner mit USB-Tastatur bleibt bedienbar –
+und der Prozess endet mit Erfolg („nichts zu tun“).
+
+**Gerätefenster:** Der Geräteteil `fffe` steht für jeden USB-Host-Controller (Klasse 0c, Unterklasse 03) des
+Herstellers, so wie `ffff` für jeden Netz-Controller. Es weitet nichts: gebunden wird nur, was der Kern abgibt.
+
+**Eingabe:** Der Prozess legt je Tastatur und Maus ein Gerät über `/dev/ultar/uinput` an („USB-Tastatur
+(Treiberprozess)“, „USB-Maus (Treiberprozess)“). Der Kern nennt den Erzeuger (uid 862); Sitz und Oberfläche lassen
+solche Geräte nur von den eingetragenen Kennungen zu (`devd-seat.toml` `virtual_owners`, `compositor.toml`
+`--allow-virtual-owner`). Die Ratenbegrenzung des Knotens gilt auch hier.
+
+**Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
+gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
+
+**Hubs:** Ein Gerät sitzt an einer Lage (`Place`: Wurzelanschluss, Route mit vier Bit je Ebene, Tiefe). Was ein Hub
+über sich sagt, ist das Wort eines fremden Geräts: höchstens 15 Anschlüsse je Hub (mehr kann eine Route nicht
+benennen), höchstens fünf Ebenen, höchstens 32 Hub-Durchsichten je Schleifenrunde. Ein langsames Gerät hinter einem
+High-Speed-Hub spricht über dessen Übersetzer (TT, Slot und Anschluss im Slot-Kontext). Geht ein Hub, gehen alle
+Geräte hinter ihm.
+
+**Netzadapter (TR-5):** Der Prozess meldet einen CDC-ECM-Adapter über die Rahmenbrücke als Schnittstelle `ethN`
+(Treibername `treiberprozess`) an; der Netzstapel bleibt im Kern, der Prozess bewegt nur Rahmen. Bietet ein Gerät
+mehrere Konfigurationen (QEMUs `usb-net`: RNDIS zuerst, CDC-ECM als zweite), nimmt der Prozess die mit der
+Standardklasse – kein Herstellerprotokoll mit eigenem Nachrichtenformat im Treiber. Die Adresse stammt aus der
+Zeichenkette des Geräts (zwölf Hex-Ziffern); eine Gruppen- oder Nulladresse wird abgelehnt, das Gerät dann nicht
+bedient. Rahmen von 14 bis 1518 Byte; was nicht passt, wird verworfen. Ein Adapter je Controller (die Brücke kennt
+eine Schnittstelle je Handle); ein zweiter wird genannt und in Ruhe gelassen. Ohne Meldung des Adapters gilt die
+Verbindung als da (wie bei Linux); die Geschwindigkeit ist die Obergrenze des USB-Anschlusses, bis der Adapter eine
+nennt. Zieht man den Adapter ab oder endet der Prozess, bleibt die Schnittstelle ohne Verbindung bestehen und wird
+beim nächsten Anmelden wieder übernommen.
+
+## Verhalten und Grenzen
+
+* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über **RNDIS** (Handy-Tethering von
+  Android) und CDC-NCM, Tabletts und Tastaturen ohne Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+  und lässt es in Ruhe.
+* Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
+* Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
+  ab; der neu gestartete Prozess übernimmt ihn und findet die Geräte erneut.
+* Kein USB3-Streams-, kein isochroner Transfer, kein Energiesparen der Anschlüsse.
+* Mit dem Netzadapter kann der Prozess Rahmen in den Netzstapel geben und dessen Rahmen sehen – wie jeder
+  Netztreiber als Prozess; die Firewall und der Stapel des Kerns stehen dahinter. Dafür braucht er kein weiteres Recht
+  als `device_handle`, aber der Kern nimmt eine Schnittstelle nur von einem Netz- oder USB-Host-Controller an.
+* Was der Prozess vom Gerät liest, bleibt in ihm: Ereignisse, die nicht zu Slot/Anschluss passen, werden verworfen
+  und gezählt; ein Endpunkt mit acht Fehlern in Folge ruht.
+
+## Prüfung
+
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (in `tools/kern-test/ci.sh` als 5o6):
+QEMU `qemu-xhci` hinter `intel-iommu` mit Remapping, `usb-kbd` und `usb-mouse`; `usb-treiber.py` spielt über den
+QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
+
+| Was | Ergebnis 17.12.2026 (QEMU/TCG lokal) |
+|---|---|
+| Abgabe und Start mit `device_handle` + `input_inject` | Controller gebunden, Tastatur und Maus als Eingabeknoten |
+| Taste A, Zeigerbewegung und linke Taste | kommen am jeweiligen Knoten an |
+| Tastatur abziehen und wieder anstecken | Knoten verschwindet, Maus bleibt, neuer Knoten, Taste B kommt an |
+| `SIGKILL` an den Treiber, Neustart | Knoten weg, Controller frei („bus-master aus, meldungen aus“), Neustart übernimmt, Taste und Zeiger wieder da |
+| Tastatur und Maus hinter einem Hub (`HUB=1`, QEMU `usb-hub`, Full Speed) | Hub mit 8 Anschlüssen erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab/an über den Status-Endpunkt; `SIGKILL` und Neustart |
+| USB-Netzadapter als einzige Netzkarte (`NETZ=1`, QEMU `usb-net`, CDC-ECM, Full Speed) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` (DHCP, DNS, TCP zum Wirt, Ping, Firewall, statisch und zurück) dreimal `NETTEST: ALLES OK`: nach dem Start, nach Abziehen und Anstecken des Adapters, nach `SIGKILL` und Neustart des Treibers |
+| Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
+
+Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
+Baum, Hub-Deskriptor, Statuswörter, CDC-ECM: Funktion finden auch bei abgeschnittenem Deskriptor, Adresse,
+Meldungen, Längen).
+
+## Offen
+
+* CI-Lauf unter KVM; echte Hardware (Intel-xHCI am Beelink) – dort mit Abbild, `ultar-init` und Dienst `usbtreiber`.
+* Hubs: der Übersetzer-Weg (langsames Gerät hinter High-Speed-Hub), USB-3-Hubs und geschachtelte Hubs sind
+  geschrieben, aber in QEMU nicht prüfbar (`usb-hub` ist Full Speed) – am Gerät mit Dockingstation zu belegen.
+* Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
+  schickt keine), Durchsatz ungemessen; RNDIS und CDC-NCM fehlen.
+* Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
+  Bluetooth, RNDIS im Prozess – erst danach kann der Prozess Vorgabe werden.
+* HID-Berichtsdeskriptoren (Tabletts, Medientasten); Fuzzing der Deskriptor-Zerlegung über `usb-redir`.
