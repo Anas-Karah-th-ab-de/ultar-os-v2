@@ -394,7 +394,9 @@ jobs:
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
     needs: changes
-    if: needs.changes.outputs.reproducible != 'false'
+    # not when reproducible-image runs: its builders build kernel, loader and every program of the image on two
+    # runners and compare every file – this job's check and more
+    if: needs.changes.outputs.reproducible != 'false' && needs.changes.outputs.repro_image != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -811,7 +813,9 @@ jobs:
   vmware-input:
     name: VMware disk driven by emulated input (QEMU, lock screen to apps)
     needs: changes
-    if: needs.changes.outputs.vmware != 'false'
+    # the shipped image end to end: main, the nightly run, "Run workflow" and ci-voll – not in the fast lane of a
+    # pull request (about 45 minutes of one runner; the app and installer jobs cover the pull request)
+    if: needs.changes.outputs.vmware != 'false' && needs.changes.outputs.tiefe == 'voll'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     permissions:
       contents: read
@@ -842,8 +846,7 @@ jobs:
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Lock screen, unlock, start menu, system apps, settings pages
         env:
-          # fast lane: the usb run (as the .vmx); main and the nightly run: usb ps2 usb-hd usb-xga bt
-          INPUT_RUNS: ${{ needs.changes.outputs.tiefe != 'voll' && 'usb' || 'usb ps2 usb-hd usb-xga bt' }}
+          INPUT_RUNS: usb ps2 usb-hd usb-xga bt
         if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
