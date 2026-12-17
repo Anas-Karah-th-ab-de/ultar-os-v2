@@ -53,7 +53,7 @@ pub const PREFIX: &str = "foreign.linux-runtime-";
 pub const MAX_UAP: u64 = 4 << 20;
 /// How deep below a source the service looks (a drive's top, `Downloads` of an area).
 const DEPTH: usize = 3;
-/// How many entries it looks at in all.
+/// How many entries it looks at below each source.
 const MAX_ENTRIES: usize = 8192;
 /// Room left over after the copy and the unpacked tree.
 const SPARE: u64 = 256 << 20;
@@ -139,26 +139,32 @@ pub fn version_key(v: &str) -> Vec<u64> {
 }
 
 /// The `.uap` files of components below the sources (plain files only, links never
-/// followed, at most [`DEPTH`] levels and [`MAX_ENTRIES`] entries).
+/// followed, at most [`DEPTH`] levels and [`MAX_ENTRIES`] entries per source). The sources
+/// are looked at in their order, each level by level: the person's areas (where the Store
+/// puts its downloads) come before the drives. Before, the walk began with the last source and
+/// went deep first: a mounted Linux disk used up the entries before `Downloads` was reached,
+/// and the Store's component was „not accepted“ (G1, 17.12.2026).
 pub fn candidates(sources: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut seen = 0usize;
-    let mut stack: Vec<(PathBuf, usize)> = sources.iter().map(|s| (s.clone(), 0)).collect();
-    while let Some((dir, depth)) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            seen += 1;
-            if seen > MAX_ENTRIES {
-                return found;
-            }
-            let Ok(kind) = e.file_type() else { continue };
-            let name = e.file_name().to_string_lossy().into_owned();
-            if kind.is_dir() && depth + 1 < DEPTH && !name.starts_with('.') {
-                stack.push((e.path(), depth + 1));
-            } else if kind.is_file() && name.starts_with(PREFIX) && name.ends_with(".uap") {
-                found.push(e.path());
+    for source in sources {
+        let mut seen = 0usize;
+        let mut queue = std::collections::VecDeque::from([(source.clone(), 0usize)]);
+        'walk: while let Some((dir, depth)) = queue.pop_front() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for e in entries.flatten() {
+                seen += 1;
+                if seen > MAX_ENTRIES {
+                    break 'walk;
+                }
+                let Ok(kind) = e.file_type() else { continue };
+                let name = e.file_name().to_string_lossy().into_owned();
+                if kind.is_dir() && depth + 1 < DEPTH && !name.starts_with('.') {
+                    queue.push_back((e.path(), depth + 1));
+                } else if kind.is_file() && name.starts_with(PREFIX) && name.ends_with(".uap") {
+                    found.push(e.path());
+                }
             }
         }
     }
