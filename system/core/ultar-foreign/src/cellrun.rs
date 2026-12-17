@@ -526,7 +526,10 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
         assert_eq!(inbox, Ok(root.join(INBOX_IN_CELL.trim_start_matches('/'))));
         assert_eq!(mode(&root.join("run")), 0o755);
-        assert_eq!(mode(&root.join(INBOX_IN_CELL.trim_start_matches('/'))), 0o755);
+        assert_eq!(
+            mode(&root.join(INBOX_IN_CELL.trim_start_matches('/'))),
+            0o755
+        );
         // an existing directory keeps its mode
         assert_eq!(tmp, Ok(root.join("tmp")));
         assert_eq!(mode(&root.join("tmp")), 0o1777);
