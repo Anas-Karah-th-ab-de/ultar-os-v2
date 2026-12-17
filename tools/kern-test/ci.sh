@@ -67,6 +67,9 @@
 #       kernel driver, no BAR/MSI-X/configuration write beyond the command bits, DMA only in the device's
 #       domain; ultar-zufallsquelle drives virtio-rng from a process; a killed driver frees the device
 #       and the restarted one takes it over,
+#   5o3b. AMD-Vi (amd-vi.sh, AMD-VI: ALLES OK, plan 4.3): QEMU's AMD IOMMU takes over, a domain and an interrupt
+#       table per device, the IOMMU checks of iommu-fehler.sh that QEMU 8.2's AMD IOMMU allows, an AMD machine is
+#       no longer locked; with AMD_GRIFF=1 (main, nightly) pci-griff.sh once more behind AMD-Vi,
 #   5o4. a network card driven by a process (netz-treiber.sh, NETZ-TREIBER: ALLES OK): ultar-netztreiber with
 #       the one right device_handle drives virtio-net, the frames cross the handle's frame bridge to the kernel's
 #       network stack – the wired-network check of 5n over it, cable out and in, SIGKILL and restart,
@@ -324,6 +327,21 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh > "${PCI_SUMMARY
   echo "ok    $(tail -1 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}")"
 else
   echo "FAIL  PCI-GRIFF"; tail -40 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}" || true; gate_failed
+fi
+# AMD-Vi (plan 4.3): QEMU's AMD IOMMU instead of VT-d (tools/kern-test/amd-vi.sh, log out/amd-vi.log), and on
+# main/nightly the driver in user mode behind it (pci-griff.sh with IOMMU=amd, log out/pci-griff-amd.log).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/amd-vi.sh > "${TMPDIR:-/tmp}/amd-vi.txt" 2>&1; then
+  echo "ok    $(tail -1 "${TMPDIR:-/tmp}/amd-vi.txt")"
+else
+  echo "FAIL  AMD-VI"; tail -40 "${TMPDIR:-/tmp}/amd-vi.txt" || true; gate_failed
+fi
+if [ "${AMD_GRIFF:-1}" = 1 ]; then
+  if IOMMU=amd PCI_LOG=out/pci-griff-amd.log IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh \
+    > "${TMPDIR:-/tmp}/pci-griff-amd.txt" 2>&1; then
+    echo "ok    $(tail -1 "${TMPDIR:-/tmp}/pci-griff-amd.txt") (amd-vi)"
+  else
+    echo "FAIL  PCI-GRIFF (amd-vi)"; tail -40 "${TMPDIR:-/tmp}/pci-griff-amd.txt" || true; gate_failed
+  fi
 fi
 # A network card driven by a process (ultar-netztreiber, virtio-net) over the handle's frame bridge: the whole
 # wired-network check, cable out and in, crash and restart of the driver (tools/kern-test/netz-treiber.sh).

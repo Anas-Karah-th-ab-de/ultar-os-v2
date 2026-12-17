@@ -84,7 +84,7 @@ pub fn isolates(dev: DmaDev) -> bool {
 }
 
 fn mem() -> super::tables::Phys {
-    super::tables::Phys { flush: FLUSH.load(Ordering::Relaxed) }
+    super::tables::Phys::new(FLUSH.load(Ordering::Relaxed))
 }
 
 /// Polls (at most this often, with a pause between) for a unit to finish an invalidation: some
@@ -135,6 +135,9 @@ fn outcome(r: Result<(), Unconfirmed>) -> Result<(), Unconfirmed> {
 /// it: then no translation of the domain's removed pages is left in a unit. Every unit gets the
 /// request even when an earlier one failed.
 fn invalidate_iotlb(did: u16) -> Result<(), Unconfirmed> {
+    if super::amd::on() {
+        return outcome(super::amd::flush_domain(did));
+    }
     let mut r = Ok(());
     for u in UNITS.lock().iter().filter(|u| u.on) {
         let cap = rd64(u.base, CAP);

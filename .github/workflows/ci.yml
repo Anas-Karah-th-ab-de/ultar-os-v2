@@ -164,7 +164,16 @@ jobs:
               # before this push (a new branch: 000…, then every job runs)
               base=$(last_green push); base=${base:-$BEFORE}
               git fetch -q --depth=1 origin "$base" 2>/dev/null || true
-              python3 -I tools/ci/betroffen.py --basis "$base" ;;
+              # per job against the commit of its own last pass on main (tools/ci/letzter_erfolg.py): a job that
+              # passed need not run again only because another job of that run failed
+              if python3 -I tools/ci/letzter_erfolg.py >"$RUNNER_TEMP/basen.json"; then
+                for sha in $(python3 -I -c 'import json,sys; print(" ".join(set(json.load(open(sys.argv[1])).values())))' "$RUNNER_TEMP/basen.json"); do
+                  git fetch -q --depth=1 origin "$sha" 2>/dev/null || true
+                done
+                python3 -I tools/ci/betroffen.py --basis "$base" --basen "$RUNNER_TEMP/basen.json"
+              else
+                python3 -I tools/ci/betroffen.py --basis "$base"
+              fi ;;
             schedule)
               if [ "$(last_green schedule)" = "$GITHUB_SHA" ]; then
                 python3 -I tools/ci/betroffen.py --nur supply_chain "nightly: main unchanged since the last nightly run that passed"
@@ -719,6 +728,7 @@ jobs:
           WINE_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           FREMD_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           USBNET: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          AMD_GRIFF: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           VMWARE_LIKE: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           GRENZ_MEM: ${{ needs.changes.outputs.tiefe != 'voll' && '512' || '512 2048' }}
           FUZZ_ITERS: ${{ needs.changes.outputs.tiefe != 'voll' && '2000000' || '20000000' }}
