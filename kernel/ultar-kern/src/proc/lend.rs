@@ -48,10 +48,15 @@ pub fn active() -> bool {
 /// The system calls a lent thread makes at once (`f`: its call); see the module text.
 pub fn may(f: &TrapFrame) -> bool {
     match f.rax {
-        // read, ioctl: only on its device handle
-        0 | 16 => crate::svcdev::pci::is_handle(f.rdi),
-        // write: only its own output
-        1 => matches!(f.rdi, 1 | 2),
+        // read: only on its device handle
+        0 => crate::svcdev::pci::is_handle(f.rdi),
+        // ioctl: on its device handle, or on a virtual input device it holds open (a USB
+        // controller's process passes key presses on; that path takes none of the waiter's locks)
+        16 => crate::svcdev::pci::is_handle(f.rdi) || crate::svcdev::uinput::is_node(f.rdi),
+        // write: its own output, or events of such an input device
+        1 => matches!(f.rdi, 1 | 2) || crate::svcdev::uinput::is_node(f.rdi),
+        // close: only such an input device (the device was pulled)
+        3 => crate::svcdev::uinput::is_node(f.rdi),
         // mmap: only memory of its own (no file)
         9 => f.r8 as i64 == -1,
         // mprotect, munmap, brk, signal mask and return, sched_yield, madvise, nanosleep, getpid,
@@ -182,6 +187,11 @@ fn ready(ps: &[Box<Proc>], pid: u64) -> core::result::Result<usize, Step> {
     let Some(i) = ps.iter().position(|p| p.pid == pid) else { return Err(Step::Gone) };
     let p = &ps[i];
     if p.killed.is_some() || p.quit || p.g.space.is_none() || matches!(p.state, State::Zombie(_) | State::Dead | State::Exiting) {
+        return Err(Step::Gone);
+    }
+    // threads of one address space wait for each other in the kernel (`paging::mark`) and for
+    // the other cores' flushes: one of them is never run from a path that cannot be left
+    if p.g.space.as_ref().is_some_and(|s| s.is_multi()) {
         return Err(Step::Gone);
     }
     if p.on_cpu || matches!(p.state, State::Running(_)) {

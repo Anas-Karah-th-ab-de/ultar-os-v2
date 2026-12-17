@@ -258,6 +258,7 @@ pub fn boot_device(i: &Interface) -> Option<(Boot, u8, u16, u8)> {
     Some((kind, addr, packet.clamp(1, 64), interval))
 }
 
+pub mod bot;
 pub mod ecm;
 pub mod hid;
 pub mod hub;

@@ -34,7 +34,7 @@ dieser Kern selbst auf `BLOCK` wartet, und auf einem Rechner mit einem Kern gibt
 
 | Aufruf | Bedeutung |
 |---|---|
-| `UPCI_BLK_ATTACH` 0x5550_4310 | Zeiger auf `[Sektoren: u64, Sektorgröße: u64]`; nur Geräte der PCI-Klasse 01, nur 512 Byte. Antwort: Nummer der Platte. Die Platte heißt `treiberprozess <bb:dd.f vvvv:dddd>` und bleibt für immer in der Liste; ein neuer Prozess desselben Controllers übernimmt sie (gleiche Größe, sonst `EINVAL`), damit sich keine Plattennummer im Kern verschiebt. `EAGAIN`, wenn die Blockschicht gerade belegt ist (ihre Sperre wird nicht abgewartet) |
+| `UPCI_BLK_ATTACH` 0x5550_4310 | Zeiger auf `[Sektoren: u64, Sektorgröße: u64]`; nur Geräte der PCI-Klasse 01 und USB-Host-Controller (0c/03, für USB-Speicher), nur 512 Byte, nur von einem Prozess ohne weitere Fäden (`EACCES`). Antwort: Nummer der Platte. Die Platte heißt `treiberprozess <bb:dd.f vvvv:dddd>` und bleibt für immer in der Liste; ein neuer Prozess desselben Controllers übernimmt sie (gleiche Größe, sonst `EINVAL`), damit sich keine Plattennummer im Kern verschiebt. `EAGAIN`, wenn die Blockschicht gerade belegt ist (ihre Sperre wird nicht abgewartet) |
 | `UPCI_BLK_NEXT` 0x5550_4311 | Zeiger auf 48 Byte: der Kern füllt Kennung, Art (0 lesen, 1 schreiben, 2 leeren), ersten Sektor, Sektoren; die letzten zwei Wörter nennen Puffer und Platz des Prozesses – Schreibdaten kopiert der Kern dorthin. `EAGAIN` ohne Auftrag |
 | `UPCI_BLK_DONE` 0x5550_4312 | Zeiger auf `[Kennung, Status, Puffer]`; Status 0 = erledigt, der Puffer hält, was ein Lesen ergab |
 | Bit 61 der `read`-Maske | ein Auftrag wartet (oder: der Kern bittet den Treiber, nach seinem Gerät zu sehen, s. u.) |
@@ -68,12 +68,19 @@ Was der Prozess liefert, wird nur in der Länge geprüft: es ist der Inhalt eine
 
 Was das sicher hält – der wartende Pfad hält seine Sperren weiter:
 
-* **Systemaufrufe des geliehenen Fadens** sind auf eine kurze Liste beschränkt (`lend::may`): `read` und `ioctl` nur
-  auf dem Geräte-Handle, `write` nur auf die eigene Ausgabe, Speicher ohne Datei (`mmap` anonym, `munmap`,
+* **Systemaufrufe des geliehenen Fadens** sind auf eine kurze Liste beschränkt (`lend::may`): `read` nur
+  auf dem Geräte-Handle, `ioctl` dort und auf einem offenen Knoten für virtuelle Eingabegeräte, `write` nur auf die
+  eigene Ausgabe und auf einen solchen Knoten, `close` nur für einen solchen Knoten (der USB-Prozess reicht
+  Tastendrücke weiter; dieser Weg nimmt keine Sperre des Wartenden), Speicher ohne Datei (`mmap` anonym, `munmap`,
   `mprotect`, `brk`, `madvise`), Zeit und Warten (`clock_gettime`, `nanosleep`, `futex`, `sched_yield`), Signalmaske,
   `getpid`/`gettid`, `getrandom`, `exit`. Jeder andere Aufruf wird **nicht** hier ausgeführt: der Faden verlässt den
   Prozessor mit dem Aufruf noch vor sich und macht ihn, wenn ein Scheduler ihn laufen lässt; bis dahin wird er nicht
   wieder geliehen.
+* **Nur einfädige Treiberprozesse:** Fäden eines Adressraums warten im Kern aufeinander (`paging/mark.rs`) und auf
+  die anderen Kerne; ein Prozess mit Fäden kann keine Platte anmelden, und einer, der später Fäden bekommt, wird
+  nicht mehr geliehen (seine Aufträge scheitern). Befund aus dem Bau des USB-Speichers: mit einem zweiten Faden im
+  Treiber lief ein Auftrag in die Frist und einmal startete die Maschine neu (zwei Kerne, in etwa zehn Läufen;
+  Ursache vermutet, nicht belegt).
 * **Die Prozesstabelle** wird vor dem Leihen nur mit `try_lock` genommen: ein Pfad, der sie schon hält, bekommt nach
   der Frist einen Fehler, statt an sich selbst zu hängen.
 * **Seitenfehler des Treibers** brauchen keine Platte: Programme liegen beim Start ganz im Speicher, Fehler gibt es
@@ -129,7 +136,7 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
 * **Nur virtio-blk, NVMe und AHCI.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine
   Platte je Controller), kein NCQ, kein ATAPI, kein An- und Abstecken im Betrieb. Kein echter Controller geprüft.
-  IDE und SD-Leser bleiben im Kern; USB-Speicher im USB-Prozess kann dieselbe Brücke nehmen (`UPCI_BLK_ATTACH` verlangt heute Klasse 01).
+  IDE und SD-Leser bleiben im Kern. USB-Speicher treibt der USB-Prozess über dieselbe Brücke (`usb-treiber.md`).
 * **Ein Auftrag zur Zeit, zwei Kopien je Auftrag** (Kern ↔ Prozess ↔ DMA-Puffer); Durchsatz nicht gemessen.
 * **Schreiben aus einem Systemaufruf** ist nicht geprüft (spät eingehängte Dateisysteme sind nur lesbar); Schreiben
   und Leeren nur über `platten probe`.

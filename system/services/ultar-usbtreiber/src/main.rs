@@ -5,9 +5,11 @@
 //! success: there is nothing to drive.
 
 mod arena;
+mod eingabe;
 mod geraete;
 mod hubs;
 mod netz;
+mod speicher;
 mod tablett;
 mod xhci;
 
@@ -58,7 +60,9 @@ fn run() -> io::Result<()> {
         "{:02x}:{:02x}.{} xhci gebunden: {} anschluesse, {} slots, kontext {} byte",
         at.bus, at.dev, at.func, c.ports, c.max_slots, c.ctx
     ));
-    let mut usb = geraete::Usb::new(c, uinput);
+    let mut usb = geraete::Usb::new(c, eingabe::Inputs::start(uinput)?);
+    // what crosses the block bridge; allocated before a disk is announced
+    let mut block = vec![0u8; ultar_hal_pci::BLK_MAX];
     usb.rndis_first = std::env::args().any(|a| a == "--rndis-zuerst");
     usb.scan();
     usb.hubs();
@@ -68,6 +72,8 @@ fn run() -> io::Result<()> {
         if let Err(e) = dev.wait() {
             break Err(fail("warten", e));
         }
+        // first of all: a request of the kernel's block layer waits on a processor
+        usb.store_serve(&mut block);
         if !usb.c.alive() {
             break Err(io::Error::other(
                 "geraet nicht vertrauenswuerdig: controller steht oder ist weg",
@@ -81,12 +87,15 @@ fn run() -> io::Result<()> {
         usb.reports();
         usb.hubs();
         usb.net_send();
+        usb.store_serve(&mut block);
     };
     let (rx, tx) = usb.net_frames();
     say(&format!(
-        "ende mit {} geraet(en) nach {} berichten, {rx}/{tx} rahmen, {} verworfenen ereignissen",
+        "ende mit {} geraet(en) nach {} berichten, {rx}/{tx} rahmen, {}/{} plattenauftraegen, {} verworfenen ereignissen",
         usb.devices(),
         usb.reports_in,
+        usb.store_served.0,
+        usb.store_served.1,
         usb.c.dropped
     ));
     usb.c.stop();

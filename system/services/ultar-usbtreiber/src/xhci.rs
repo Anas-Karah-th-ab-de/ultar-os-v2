@@ -293,7 +293,7 @@ impl<'a> Controller<'a> {
         }
     }
 
-    fn wait_for(
+    pub(crate) fn wait_for(
         &mut self,
         is_report: &dyn Fn(u32, u32) -> bool,
         f: impl Fn(&Event) -> bool,

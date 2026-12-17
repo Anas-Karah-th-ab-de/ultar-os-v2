@@ -10,7 +10,8 @@ Prints the serial log.
                                   IOMMU=0: without VT-d – the kernel keeps the controller,
                                   HUB=1: keyboard and mouse sit behind a USB hub,
                                   NETZ=1: the only network card is a USB adapter (`usb-net`, id unet) at the controller,
-                                  TABLETT=1: a USB tablet (`usb-tablet`, id tab) at the controller)"""
+                                  TABLETT=1: a USB tablet (`usb-tablet`, id tab) at the controller,
+                                  SPEICHER=<image>: a USB stick (`usb-storage`, id stick) with that image)"""
 import codecs, json, os, re, socket, subprocess, sys, tempfile, time, select
 
 img = sys.argv[1]
@@ -18,6 +19,7 @@ work = tempfile.mkdtemp()
 mon_path = os.path.join(work, "monitor")
 qmp_path = os.path.join(work, "qmp")
 tablett = os.environ.get("TABLETT") == "1"
+speicher = os.environ.get("SPEICHER")
 vars_ = os.path.join(work, "vars.fd")
 subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
 iommu = os.environ.get("IOMMU", "1") != "0"
@@ -36,7 +38,10 @@ args = ["qemu-system-x86_64", "-machine", "q35,kernel-irqchip=split" if iommu el
         "-netdev", "user,id=n", *([] if netz else ["-device", karte]),
         "-device", "qemu-xhci,id=xhci", *(["-device", "usb-hub,bus=xhci.0,port=2,id=hub"] if hub else []),
         "-device", kbd, "-device", maus, *(["-device", karte] if netz else []),
-        *(["-device", "usb-tablet,bus=xhci.0,id=tab"] if tablett else []), "-qmp", f"unix:{qmp_path},server,nowait",
+        *(["-device", "usb-tablet,bus=xhci.0,id=tab"] if tablett else []),
+        # (a block node, not -drive: it stays when the stick is pulled, so that it can be plugged in again)
+        *(["-blockdev", f"driver=file,filename={speicher},node-name=usf", "-blockdev", "driver=raw,file=usf,node-name=us",
+           "-device", "usb-storage,bus=xhci.0,drive=us,id=stick"] if speicher else []), *os.environ.get("QARGS", "").split(), "-qmp", f"unix:{qmp_path},server,nowait",
         "-monitor", f"unix:{mon_path},server,nowait", "-serial", "stdio"]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 buf = b""

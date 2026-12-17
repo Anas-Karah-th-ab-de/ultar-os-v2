@@ -73,6 +73,11 @@ pub fn open() -> FdKind {
     FdKind::Uinput(Arc::new(UinputFd(Mutex::new(State { caps: Caps::default(), node: None, tokens: BURST * 1000, filled_ms: crate::arch::uptime_ms() }))))
 }
 
+/// Whether `fd` of the current process is a node for virtual input devices (`proc::lend::may`).
+pub fn is_node(fd: u64) -> bool {
+    handle(fd).is_some()
+}
+
 fn handle(fd: u64) -> Option<Arc<UinputFd>> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Uinput(u)) => Some(u.clone()),

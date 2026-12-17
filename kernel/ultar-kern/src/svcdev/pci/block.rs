@@ -193,8 +193,13 @@ fn word(b: &[u8], i: usize) -> u64 {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // a mass-storage controller only (class 01): no other device becomes a disk of the block layer
-    if b.dev.class != 0x01 {
+    // a mass-storage controller (class 01) or a USB host controller (a stick or disk behind it):
+    // no other device becomes a disk of the block layer
+    if b.dev.class != 0x01 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
+        return -EACCES;
+    }
+    // a process with threads cannot be run by the waiting processor (`proc::lend`)
+    if with(|p| p.space().is_multi()).unwrap_or(true) {
         return -EACCES;
     }
     let Some(a) = with(|p| proc::read_user(p.space(), arg, 16)).flatten() else { return -EFAULT };

@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6) auf `main` d2ea4c8b · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9) auf `main` eb395bf2 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -23,7 +23,7 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Tablett | `src/hid.rs` (Regeln ohne `unsafe`: HID-Berichtsdeskriptor, soweit ein absoluter Zeiger ihn braucht), `src/tablett.rs` | Berichtsdeskriptor lesen; Tasten, X, Y und Rad nach ihrer Lage im Bericht als virtuelles Tablett („USB-Tablett (Treiberprozess)“) |
 | Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
 | Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
-| Kern | `svcdev/pci.rs`, `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
+| Kern | `svcdev/pci.rs`, `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
 
 **Abgabe:** Der Kern überlässt einen USB-Controller nur dann einem Prozess, wenn der Inhaber ihn in
@@ -37,7 +37,18 @@ Herstellers, so wie `ffff` für jeden Netz-Controller. Es weitet nichts: gebunde
 **Eingabe:** Der Prozess legt je Tastatur und Maus ein Gerät über `/dev/ultar/uinput` an („USB-Tastatur
 (Treiberprozess)“, „USB-Maus (Treiberprozess)“). Der Kern nennt den Erzeuger (uid 862); Sitz und Oberfläche lassen
 solche Geräte nur von den eingetragenen Kennungen zu (`devd-seat.toml` `virtual_owners`, `compositor.toml`
-`--allow-virtual-owner`). Die Ratenbegrenzung des Knotens gilt auch hier.
+`--allow-virtual-owner`). Die Ratenbegrenzung des Knotens gilt auch hier. Der Prozess öffnet beim Start 16 Knoten
+im Voraus (`src/eingabe.rs`): seit er eine Platte treiben kann, darf er später keine Datei mehr öffnen müssen
+(siehe Speicher).
+
+**Speicher:** Ein USB-Stick oder eine USB-Platte (Klasse 08, SCSI transparent, Bulk-Only: `src/bot.rs` Regeln,
+`src/speicher.rs`) wird über die Blockbrücke des Handles eine Platte der Blockschicht des Kerns
+(`block-bruecke.md`): `TEST UNIT READY`, `READ CAPACITY (10)`, dann `READ (10)`/`WRITE (10)` in Befehlen zu
+höchstens 4 KiB und `SYNCHRONIZE CACHE`. Der wartende Kern lässt den Prozess auf sich laufen; dort darf er nur
+Aufrufe auf dem Handle, auf seiner Ausgabe und auf schon offenen Eingabeknoten machen (`lend::may`). Deshalb
+bedient die Schleife Plattenaufträge zuerst, bleibt der Prozess einfädig und sind die Eingabeknoten vorab offen.
+Abgezogen: die Platte bleibt in der Blockschicht, Aufträge enden sofort mit Fehler; wieder eingesteckt (gleiche
+Größe) geht es weiter.
 
 **Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
 gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
@@ -71,7 +82,7 @@ beim nächsten Anmelden wieder übernommen.
 
 ## Verhalten und Grenzen
 
-* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über CDC-NCM, Tastaturen ohne Boot-Protokoll und Berührungsbildschirme mit mehreren Fingern. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+* Mit Schalter gehen am betroffenen Controller verloren: **Ton**, **Kamera**, **Bluetooth**, USB-Netz über CDC-NCM, Tastaturen ohne Boot-Protokoll und Berührungsbildschirme mit mehreren Fingern. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
   und lässt es in Ruhe.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
 * Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
@@ -99,12 +110,14 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | USB-Netzadapter als einzige Netzkarte (`NETZ=1`, QEMU `usb-net`, CDC-ECM, Full Speed) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` (DHCP, DNS, TCP zum Wirt, Ping, Firewall, statisch und zurück) dreimal `NETTEST: ALLES OK`: nach dem Start, nach Abziehen und Anstecken des Adapters, nach `SIGKILL` und Neustart des Treibers |
 | Derselbe Adapter über RNDIS (`--rndis-zuerst`) | `eth0 … (rndis)`, `NETTEST: ALLES OK` nach dem Start und nach Abziehen und Anstecken |
 | USB-Tablett (`TABLETT=1`, QEMU `usb-tablet`) | Eingabeknoten „USB-Tablett (Treiberprozess)“; die über QMP gesetzte Lage 12345/23456 kommt als absolutes X/Y an, linke Taste gedrückt und gelöst; Abziehen entfernt das Gerät |
+| USB-Stick (QEMU `usb-storage`, 64 MiB ext4), je mit einem und zwei Kernen | Platte 1 über die Blockbrücke; `platten probe` (lesen, schreiben, leeren, zurücklesen) 15–106 ms; ext4 eingehängt, zwei Fäden lesen 1 MB mit richtigen Summen; Tastatur und Maus arbeiten daneben; abgezogen: Lesen endet sofort mit Fehler; wieder eingesteckt: Probe grün; `SIGKILL` und Neustart: Datei liest; kein Auftrag lief in die Frist; Abbild danach unverändert |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
 
 Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
 Baum, Hub-Deskriptor, Statuswörter, CDC-ECM: Funktion finden auch bei abgeschnittenem Deskriptor, Adresse,
 Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adresse und Rahmen in ihren Grenzen; HID: Deskriptor von QEMUs Tablett,
-Berichtskennungen, abgeschnittene und überlaufende Deskriptoren).
+Berichtskennungen, abgeschnittene und überlaufende Deskriptoren; Speicher: Funktion finden, Hüllen CBW/CSW,
+Größe, Sense, Aufträge prüfen und in Befehle schneiden).
 
 ## Offen
 
@@ -114,6 +127,10 @@ Berichtskennungen, abgeschnittene und überlaufende Deskriptoren).
 * Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
   schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
   weg) werden nicht ausgewertet; CDC-NCM fehlt.
-* Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
-  Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
+* Ton, Kamera, Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
+* Speicher: ein Medium je Controller, nur LUN 0, nur 512-Byte-Blöcke, höchstens 2 TiB, ein Befehl zu 4 KiB zur Zeit
+  (Durchsatz ungemessen), kein UAS; nach einem Transportfehler ruht das Medium bis zum neuen Einstecken (keine
+  Wiederherstellung); spät eingehängte Dateisysteme sind nur lesbar; echter Stick am Gerät ungeprüft. Sind die 16
+  vorab geöffneten Eingabeknoten verbraucht, öffnet der Prozess einen weiteren – trifft das auf einem Rechner mit
+  einem Kern auf einen wartenden Plattenauftrag, läuft dieser in die Frist (10 s).
 * HID über den absoluten Zeiger hinaus (Medientasten, Mehrfinger-Berührung, Stiftdruck); echtes Tablett am Gerät; Fuzzing der Deskriptor-Zerlegung über `usb-redir`.
