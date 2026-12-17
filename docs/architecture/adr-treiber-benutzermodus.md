@@ -104,8 +104,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
-     verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe, Hubs und Netzadapter der Standardklasse CDC-ECM
-     (über die Rahmenbrücke, 17.12.2026) stehen; es fehlen Ton, Kamera, Bluetooth, RNDIS und Speicher (Punkt 2). Solange sie fehlen, gingen
+     verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe samt Tablett, Hubs und Netzadapter (CDC-ECM und RNDIS
+     über die Rahmenbrücke, 17.12.2026) stehen; es fehlen Ton, Kamera, Bluetooth und Speicher (Punkt 2). Solange sie fehlen, gingen
      Funktionen verloren – deshalb Schalter des Inhabers, keine Vorgabe.
   2. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
      `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`, rund 48 Stellen), und ein Systemaufruf wartet

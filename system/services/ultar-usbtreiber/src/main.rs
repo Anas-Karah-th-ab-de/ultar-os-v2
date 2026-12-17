@@ -8,6 +8,7 @@ mod arena;
 mod geraete;
 mod hubs;
 mod netz;
+mod tablett;
 mod xhci;
 
 use std::io;
@@ -58,6 +59,7 @@ fn run() -> io::Result<()> {
         at.bus, at.dev, at.func, c.ports, c.max_slots, c.ctx
     ));
     let mut usb = geraete::Usb::new(c, uinput);
+    usb.rndis_first = std::env::args().any(|a| a == "--rndis-zuerst");
     usb.scan();
     usb.hubs();
     usb.reports();

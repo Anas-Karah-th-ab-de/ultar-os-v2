@@ -4,9 +4,11 @@
 //                          arrive ("USBPROZ: BEREIT (taste)" / "(zeiger)": the host types and moves
 //                          through the QEMU monitor); voll: the keyboard is pulled ("(ab)") and
 //                          plugged in again ("(an)", then "(taste2)")
+//   usbproz tablett        the driver's tablet is an input node; a position and a click arrive
+//                          ("(tablett)": the host places the pointer at 12345/23456 and clicks)
 //   usbproz absturz        SIGKILL the driver: its input nodes go, the controller is bound to nobody
 //
-// Verdict lines: "USBPROZ-PRUEFE: ALLES OK" / "USBPROZ-ABSTURZ: ALLES OK".
+// Verdict lines: "USBPROZ-PRUEFE: ALLES OK" / "USBPROZ-TABLETT: ALLES OK" / "USBPROZ-ABSTURZ: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +23,7 @@
 
 #define KEYBOARD "USB-Tastatur (Treiberprozess)"
 #define MOUSE "USB-Maus (Treiberprozess)"
+#define TABLET "USB-Tablett (Treiberprozess)"
 
 static int fails;
 #define CHECK(c, ...)                                                                                                   \
@@ -140,9 +143,33 @@ static int pruefe(int voll) {
     return fails != 0;
 }
 
+/* The tablet: the position the host sets arrives as absolute X and Y, its click as the left button. */
+static int tablett(void) {
+    CHECK(wait_node(TABLET, 1, 30), "the tablet of the driver process is an input node");
+    int fd = node(TABLET), seen = 0;
+    ready("tablett");
+    for (int i = 0; fd >= 0 && i < 200 && seen != 15; i++) {
+        struct pollfd pf = {fd, POLLIN, 0};
+        struct input_event ev[32];
+        if (poll(&pf, 1, 100) <= 0) continue;
+        ssize_t n = read(fd, ev, sizeof ev);
+        for (ssize_t k = 0; n > 0 && k < n / (ssize_t)sizeof ev[0]; k++) {
+            if (ev[k].type == EV_ABS && ev[k].code == ABS_X && ev[k].value == 12345) seen |= 1;
+            if (ev[k].type == EV_ABS && ev[k].code == ABS_Y && ev[k].value == 23456) seen |= 2;
+            if (ev[k].type == EV_KEY && ev[k].code == BTN_LEFT && ev[k].value == 1) seen |= 4;
+            if (ev[k].type == EV_KEY && ev[k].code == BTN_LEFT && ev[k].value == 0 && (seen & 4)) seen |= 8;
+        }
+    }
+    CHECK((seen & 3) == 3, "the position 12345/23456 arrives as absolute X and Y");
+    CHECK((seen & 12) == 12, "the left button is pressed and released");
+    printf(fails ? "USBPROZ-TABLETT: %d FEHLER\n" : "USBPROZ-TABLETT: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 2 && !strcmp(argv[1], "pruefe")) return pruefe(argc >= 3 && !strcmp(argv[2], "voll"));
+    if (argc >= 2 && !strcmp(argv[1], "tablett")) return tablett();
     if (argc >= 2 && !strcmp(argv[1], "absturz")) {
         pid_t pid = driver_pid();
         CHECK(pid > 1 && wait_node(KEYBOARD, 1, 1), "driver %d drives the keyboard", (int)pid);
@@ -156,6 +183,6 @@ int main(int argc, char **argv) {
         printf(fails ? "USBPROZ-ABSTURZ: %d FEHLER\n" : "USBPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "usbproz pruefe [voll] | absturz\n");
+    fprintf(stderr, "usbproz pruefe [voll] | tablett | absturz\n");
     return 2;
 }

@@ -33,7 +33,7 @@ Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
 |---|---|
 | RNDIS: Binden, Steuerung, Senden, Empfang | QEMU: `usb0: RNDIS`, DHCP-Lease 10.0.2.15, DNS-Antwort, TCP zum Wirt, statische Adresse, erneutes DHCP – `NETTEST: ALLES OK` |
 | Abziehen / Anstecken | QEMU: `device_del` → „usb0: entfernt“, `device_add` → `usb1: RNDIS`, Lease und Standardroute auf `usb1`, zweites `NETTEST: ALLES OK` |
-| CDC-ECM im Treiberprozess | 17.12.2026, QEMU/TCG lokal: `ultar-usbtreiber` wählt an QEMUs `usb-net` die ECM-Konfiguration und trägt die Rahmen über die Rahmenbrücke – `tools/kern-test/usb-treiber.sh`, dreimal `NETTEST: ALLES OK` (`usb-treiber.md`); das belegt den Prozess, nicht `cdc_ecm.rs` im Kern |
+| CDC-ECM im Treiberprozess | 17.12.2026, QEMU/TCG lokal: `ultar-usbtreiber` wählt an QEMUs `usb-net` die ECM-Konfiguration und trägt die Rahmen über die Rahmenbrücke – `tools/kern-test/usb-treiber.sh`, dreimal `NETTEST: ALLES OK` (`usb-treiber.md`); ebenso RNDIS im Prozess (zweimal grün); das belegt den Prozess, nicht `cdc_ecm.rs` im Kern |
 | CDC-ECM | gebaut (Bind, Daten-Alternative, MAC-Zeichenkette, Interrupt-Meldungen); in QEMU nicht prüfbar, weil QEMUs `usb-net` zuerst die RNDIS-Konfiguration anbietet – unbelegt, braucht einen echten ECM-Dongle |
 
 * RNDIS-`SET` (Paketfilter): nach RNDIS zählt `InformationBufferOffset` ab der RequestID (+8); der Kopf ist

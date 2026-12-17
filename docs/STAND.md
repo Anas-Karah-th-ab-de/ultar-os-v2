@@ -25,14 +25,15 @@ Belegstufe **QEMU/TCG lokal** gegen `main` d2ea4c8b, nichts am Gerät, CI-Lauf o
 | Bestand auf demselben Kern | `netz-treiber.sh` virtio und `KARTE=e1000e`, `pci-griff.sh`, `usb-treiber.sh` grün |
 | Nicht geprüft | echte 8254x/RTL8139, CI unter KVM, Abbild mit `ultar-init` und Dienst `netztreiber-rtl8139` |
 
-### 1.0w Zweig `claude/project-thread-cb11up` (TR-3 bis TR-5), 17.12.2026 – USB-Controller als Prozess (Tastatur, Maus, Hubs, Netzadapter)
+### 1.0w Zweig `claude/project-thread-cb11up` (TR-3 bis TR-6), 17.12.2026 – USB-Controller als Prozess (Tastatur, Maus, Hubs, Netzadapter, Tablett)
 
 Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf offen. Einzelheiten: `integration/usb-treiber.md`.
 
 | Was | Ergebnis |
 |---|---|
 | `tools/kern-test/usb-treiber.sh` (`qemu-xhci` hinter VT-d mit Remapping, `ultar-usbtreiber` mit `device_handle` + `input_inject`) | Controller abgegeben; Tastatur und Maus als Eingabeknoten; Taste, Zeiger und Maustaste kommen an; Tastatur ab und wieder an; `SIGKILL` und Neustart des Treibers: `USB-TREIBER: ALLES OK` |
-| USB-Netzadapter (TR-5, `NETZ=1` im selben Skript: QEMU `usb-net` als einzige Netzkarte, CDC-ECM über die Rahmenbrücke) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` dreimal `NETTEST: ALLES OK` (Start, nach Abziehen und Anstecken, nach `SIGKILL` und Neustart) |
+| USB-Netzadapter (TR-5, `NETZ=1` im selben Skript: QEMU `usb-net` als einzige Netzkarte, CDC-ECM über die Rahmenbrücke) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` dreimal `NETTEST: ALLES OK` (Start, nach Abziehen und Anstecken, nach `SIGKILL` und Neustart); derselbe Adapter über RNDIS (`--rndis-zuerst`): zweimal `NETTEST: ALLES OK` |
+| USB-Tablett (TR-6, `TABLETT=1` im selben Skript: QEMU `usb-tablet`) | virtuelles Tablett; gesetzte Lage und Klick kommen an (`USBPROZ-TABLETT: ALLES OK`), Abziehen entfernt es |
 | Gegenprobe im selben Skript | ohne IOMMU behält der Kerntreiber `gen-xhci` den Controller trotz Schalter – kein Verlust der USB-Tastatur, wo nicht abgeschottet werden kann |
 | Nicht geprüft | echter xHCI (Beelink), CI unter KVM, Abbild mit `ultar-init`, Dienst `usbtreiber` und Oberfläche; echter USB-Netzadapter. `netz-treiber.sh` (virtio) und `pci-griff.sh` auf dem Stand TR-5 wiederholt: grün |
 | TR-4, selbes Skript mit `HUB=1` (QEMU `usb-hub`, Tastatur und Maus an dessen Anschlüssen) | Hub erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab und an (Status-Endpunkt des Hubs); `SIGKILL` und Neustart |

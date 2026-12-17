@@ -1,4 +1,4 @@
-//! A USB network adapter (CDC-ECM) behind the controller: its two bulk endpoints carry Ethernet
+//! A USB network adapter (CDC-ECM or RNDIS) behind the controller: its two bulk endpoints carry Ethernet
 //! frames between the adapter and the kernel's network stack over the frame bridge of the device
 //! handle (`UPCI_NET_*`). The stack stays in the kernel; this process only moves frames. One
 //! adapter per controller is served (the bridge knows one interface per handle).
@@ -9,8 +9,8 @@ use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
 use ultar_hal_pci::MAX_FRAME;
-use ultar_usbtreiber::ecm::{self, Ecm, Notice, FRAME_MAX, FRAME_MIN, RX_LEN};
-use ultar_usbtreiber::{interval, trb, Event};
+use ultar_usbtreiber::ecm::{self, Function, Notice, FRAME_MAX, FRAME_MIN, RX_LEN};
+use ultar_usbtreiber::{interval, rndis, trb, Event};
 
 /// Buffers queued for receiving and kept for sending (one page each).
 const BUFFERS: usize = 8;
@@ -18,6 +18,10 @@ const BUFFERS: usize = 8;
 const ERRORS_MAX: u32 = 8;
 /// Frames fetched from the kernel in one turn of the loop.
 const BATCH: usize = 32;
+/// Frames taken from one RNDIS transfer.
+const PACKETS_MAX: usize = 8;
+/// Times the answer to an RNDIS request is asked for (10 ms apart).
+const ANSWER_TRIES: usize = 20;
 
 fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
@@ -25,6 +29,7 @@ fn err(what: &str) -> io::Error {
 
 pub(crate) struct Net {
     control: u8,
+    rndis: bool,
     in_dci: u32,
     out_dci: u32,
     rx_ring: Ring,
@@ -41,11 +46,12 @@ pub(crate) struct Net {
 }
 
 impl Net {
-    fn new(a: &mut Arena, e: &Ecm, speed: u32) -> io::Result<Net> {
+    fn new(a: &mut Arena, e: &Function, speed: u32) -> io::Result<Net> {
         let rx_ring = Ring::new(a)?;
         let tx_ring = Ring::new(a).inspect_err(|_| a.release(rx_ring.page))?;
         Ok(Net {
             control: e.control,
+            rndis: e.rndis,
             in_dci: (e.bulk_in.0 as u32 & 0xf) * 2 + 1,
             out_dci: (e.bulk_out.0 as u32 & 0xf) * 2,
             rx_ring,
@@ -102,17 +108,34 @@ impl Net {
             return;
         };
         let n = RX_LEN.saturating_sub(e.left()) as usize;
-        let mut frame = [0u8; FRAME_MAX];
-        // what the kernel refuses (queue full, no interface) is dropped, as a card would drop it
-        if (FRAME_MIN..=FRAME_MAX).contains(&n)
-            && c.a.read(buf, &mut frame[..n])
-            && c.dev.net_deliver(&frame[..n], false).is_ok()
-        {
-            self.frames.0 += 1;
+        let mut raw = [0u8; RX_LEN as usize];
+        if c.a.read(buf, &mut raw[..n]) {
+            self.received(c, &raw[..n]);
         }
         let at = self.rx_ring.push(&c.a, trb::normal(c.a.addr(buf), RX_LEN));
         self.rx.push_back((at, buf));
         c.doorbell(slot, self.in_dci);
+    }
+
+    /// Hands the kernel the frames of one transfer. What the kernel refuses (queue full, no
+    /// interface) is dropped, as a card would drop it.
+    fn received(&mut self, c: &Controller, mut raw: &[u8]) {
+        if !self.rndis {
+            if (FRAME_MIN..=FRAME_MAX).contains(&raw.len()) && c.dev.net_deliver(raw, false).is_ok()
+            {
+                self.frames.0 += 1;
+            }
+            return;
+        }
+        for _ in 0..PACKETS_MAX {
+            let Some((frame, total)) = rndis::frame(raw) else {
+                return;
+            };
+            if c.dev.net_deliver(frame, false).is_ok() {
+                self.frames.0 += 1;
+            }
+            raw = raw.get(total..).unwrap_or(&[]);
+        }
     }
 
     /// The endpoint stopped on an error: reset it and start over with its buffers.
@@ -141,15 +164,24 @@ impl Net {
         let Some(buf) = self.tx_free.pop() else {
             return false;
         };
-        let n = ecm::sent_len(frame.len(), self.packet_out);
-        c.a.write(buf, frame);
-        if n > frame.len() {
+        let n = if self.rndis {
+            c.a.write(buf, &rndis::header(frame.len()));
+            c.a.write(buf + rndis::HEADER, frame);
+            rndis::HEADER + frame.len()
+        } else {
+            c.a.write(buf, frame);
             c.a.write(buf + frame.len(), &[0]);
-        }
+            ecm::sent_len(frame.len(), self.packet_out)
+        };
         let at = self
             .tx_ring
             .push(&c.a, trb::normal(c.a.addr(buf), n as u32));
         self.tx_busy.push_back((at, buf));
+        // a message that ends on a packet boundary is closed by an empty packet (an added byte
+        // would count as the start of the next message)
+        if self.rndis && ecm::sent_len(n, self.packet_out) != n {
+            self.tx_ring.push(&c.a, trb::normal(c.a.addr(buf), 0));
+        }
         c.doorbell(slot, self.out_dci);
         true
     }
@@ -173,17 +205,22 @@ impl Net {
 impl Usb<'_> {
     /// Starts the network function of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn net_start(&mut self, d: &mut UsbDevice, cd: &[u8]) -> io::Result<Option<String>> {
-        let Some(e) = ecm::find(cd) else {
+        let Some(e) = ecm::function(cd, self.rndis_first) else {
             return Ok(None);
         };
         if self.devs.iter().any(|o| o.net.is_some()) {
             return Ok(Some("netzadapter (ein zweiter wird nicht bedient)".into()));
         }
-        let mac = self
-            .net_mac(d, e.mac_string)
-            .ok_or_else(|| err("netzadapter ohne gueltige adresse"))?;
-        self.control(d, (0x01, 11, e.alt as u16, e.data as u16, 0))
-            .ok_or_else(|| err("datenschnittstelle waehlen fehlgeschlagen"))?;
+        let mac = if e.rndis {
+            self.rndis_start(d, e.control as u16)?
+        } else {
+            self.net_mac(d, e.mac_string)
+                .ok_or_else(|| err("netzadapter ohne gueltige adresse"))?
+        };
+        if e.alt != 0 || !e.rndis {
+            self.control(d, (0x01, 11, e.alt as u16, e.data as u16, 0))
+                .ok_or_else(|| err("datenschnittstelle waehlen fehlgeschlagen"))?;
+        }
         // from here on the device holds the pages: a failure gives them back with the device
         let net = d.net.insert(Net::new(&mut self.c.a, &e, d.speed)?);
         for _ in 0..BUFFERS {
@@ -199,17 +236,62 @@ impl Usb<'_> {
             self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
                 .ok_or_else(|| err("endpunkt einrichten fehlgeschlagen"))?;
         }
-        // optional for the adapter: without it the filter it starts with stays
-        self.control(d, (0x21, 0x43, ecm::FILTER, e.control as u16, 0));
+        if e.rndis {
+            let set = rndis::set(3, rndis::OID_FILTER, rndis::FILTER);
+            self.rndis_request(d, e.control as u16, &set, (rndis::SET, 3))
+                .ok_or_else(|| err("rndis: paketfilter setzen fehlgeschlagen"))?;
+        } else {
+            // optional for the adapter: without it the filter it starts with stays
+            self.control(d, (0x21, 0x43, ecm::FILTER, e.control as u16, 0));
+        }
         let nic = self.c.dev.net_attach(mac);
         let nic = nic.map_err(|e| err(&format!("schnittstelle anmelden: {e}")))?;
         if let Some(net) = d.net.as_mut() {
             net.arm(&self.c, d.slot);
             let _ = self.c.dev.net_link(true, net.mbit);
         }
-        self.net_notify(d, &e);
+        if !e.rndis {
+            self.net_notify(d, &e);
+        }
         let m = mac.map(|b| format!("{b:02x}")).join(":");
-        Ok(Some(format!("netzadapter eth{nic} {m}")))
+        let kind = if e.rndis { "rndis" } else { "cdc-ecm" };
+        Ok(Some(format!("netzadapter eth{nic} {m} ({kind})")))
+    }
+
+    /// One RNDIS request over endpoint 0 and its successful completion `(kind, id)`.
+    fn rndis_request(
+        &mut self,
+        d: &mut UsbDevice,
+        iface: u16,
+        msg: &[u8],
+        (kind, id): (u32, u32),
+    ) -> Option<Vec<u8>> {
+        self.c.a.write(d.buf, msg);
+        self.control(d, (0x21, 0, 0, iface, msg.len() as u16))?;
+        for _ in 0..ANSWER_TRIES {
+            let got = self.control(d, (0xa1, 1, 0, iface, 1024));
+            if let Some(n) = got.filter(|n| *n >= 16) {
+                let mut b = vec![0u8; n.min(1024)];
+                self.c.a.read(d.buf, &mut b);
+                // anything else (a status the device volunteers) is skipped
+                if rndis::completed(&b, kind, id) {
+                    return Some(b);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        None
+    }
+
+    /// Starts the RNDIS protocol and asks the adapter for its address.
+    fn rndis_start(&mut self, d: &mut UsbDevice, iface: u16) -> io::Result<[u8; 6]> {
+        self.rndis_request(d, iface, &rndis::init(1), (rndis::INIT, 1))
+            .ok_or_else(|| err("rndis: geraet antwortet nicht"))?;
+        let query = rndis::query(2, rndis::OID_ADDRESS);
+        let answer = self.rndis_request(d, iface, &query, (rndis::QUERY, 2));
+        answer
+            .and_then(|b| rndis::address(&b, 2))
+            .ok_or_else(|| err("netzadapter ohne gueltige adresse"))
     }
 
     /// The adapter's address from its string descriptor.
@@ -222,7 +304,7 @@ impl Usb<'_> {
 
     /// Adds the interrupt endpoint that says when the link comes and goes; without it the link
     /// counts as there.
-    fn net_notify(&mut self, d: &mut UsbDevice, e: &Ecm) {
+    fn net_notify(&mut self, d: &mut UsbDevice, e: &Function) {
         let Some((addr, packet, b_interval)) = e.notify else {
             return;
         };
