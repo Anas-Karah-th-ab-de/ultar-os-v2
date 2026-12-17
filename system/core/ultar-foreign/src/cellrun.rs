@@ -451,9 +451,17 @@ pub fn stage_two(words: &[String]) -> i32 {
     match job.mode {
         Mode::Unpack => {
             let archive = Path::new(&job.program[0]);
-            let ok = archive.starts_with(INBOX_IN_CELL)
-                && crate::component::unpack(archive, Path::new("/"), true).is_ok();
-            return if ok { 0 } else { SETUP_FAILED + 3 };
+            if !archive.starts_with(INBOX_IN_CELL) {
+                return SETUP_FAILED + 3;
+            }
+            // the reason goes to the service with the output (its log names it)
+            return match crate::component::unpack(archive, Path::new("/"), true) {
+                Ok(()) => 0,
+                Err(e) => {
+                    println!("unpack: {:?}: {e}", e.kind());
+                    SETUP_FAILED + 3
+                }
+            };
         }
         Mode::Clear => {
             return if crate::component::empty(Path::new("/")).is_ok() {

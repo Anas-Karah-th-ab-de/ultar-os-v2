@@ -451,6 +451,18 @@ pub fn put_in_place(
         && field_in(&new, "components") == part.components
         && field_in(&new, "android") == part.android;
     if !ok {
+        // the service's standard error goes to the system log: why the area was refused
+        let (code, said) = match &unpacked {
+            Ok(r) => (r.code, String::from_utf8_lossy(&r.output).chars().take(300).collect()),
+            Err(e) => (None, format!("cell not started: {:?}", e.kind())),
+        };
+        eprintln!(
+            "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
+             components {:?}; {}",
+            field_in(&new, "version"),
+            field_in(&new, "components"),
+            said.trim()
+        );
         let _ = clear(ctx, &new);
         return Err(Failure::Damaged);
     }
