@@ -279,6 +279,10 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
         Ask::Plain { head, .. } => site.write_all(&head)?,
     }
     site.write_all(&rest)?;
+    if tracing() {
+        let ms = started.elapsed().as_millis();
+        let _ = writeln!(io::stderr(), "gate-trace: {target} open ms {ms}");
+    }
     let (up, down) = splice(client, site)?;
     if tracing() {
         let ms = started.elapsed().as_millis();
