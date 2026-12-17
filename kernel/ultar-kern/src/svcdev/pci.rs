@@ -96,7 +96,7 @@ const EACCES: i64 = 13;
 
 mod bar;
 mod leitung;
-mod block;
+pub mod block;
 mod text;
 pub use block::probe as block_probe;
 pub use text::text;

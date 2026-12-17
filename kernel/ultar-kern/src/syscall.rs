@@ -277,7 +277,7 @@ fn now_ns(clk: u64) -> u64 {
 }
 
 pub(crate) fn with<R>(f: impl FnOnce(&mut Proc) -> R) -> Option<R> {
-    let mut ps = PROCS.lock();
+    let mut ps = proc::PROCS.lock();
     let i = proc::my_index(&ps)?;
     Some(f(&mut ps[i]))
 }
@@ -1171,6 +1171,8 @@ enum Out {
     Sock(usize),
     Fb(u8),
     Group(String),
+    /// A file: its content is changed after the process lock is let go.
+    File(Arc<crate::ofile::OpenFile>, bool, String),
     Res(Res),
 }
 
@@ -1277,24 +1279,10 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) {
                     return Out::Group(path.clone());
                 }
-                // the end is taken under the content's lock: two appenders add up
-                let append = *append;
-                // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
-                let written = of.spool_write(append, &data, max_file_bytes()).unwrap_or_else(|| {
-                    of.change(|bytes| {
-                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                        let at = pos;
-                        file_write(bytes, &mut pos, path, &data).map(|()| (at, pos))
-                    })
-                });
-                match written {
-                    Ok((at, end)) => {
-                        of.set_pos(end);
-                        crate::filemap::wrote(path, at, &data);
-                        Out::Done(data.len())
-                    }
-                    Err(e) => Out::Res(Res::Val(e)),
-                }
+                // the file's content and its file system are worked on without the process lock
+                // (a write may reach the disk, and a disk behind a driver process is asked through
+                // the process table - svcdev/pci/block.rs)
+                Out::File(of.clone(), *append, path.clone())
             }
             FdKind::Sock(h) => Out::Sock(h.0),
             FdKind::Fb(f) => Out::Fb(f.1),
@@ -1348,6 +1336,25 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
             data.len() as i64
         }
         Out::Done(k) => k as i64,
+        Out::File(of, append, path) => {
+            // the end is taken under the content's lock: two appenders add up
+            // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
+            let written = of.spool_write(append, &data, max_file_bytes()).unwrap_or_else(|| {
+                of.change(|bytes| {
+                    let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                    let at = pos;
+                    file_write(bytes, &mut pos, &path, &data).map(|()| (at, pos))
+                })
+            });
+            match written {
+                Ok((at, end)) => {
+                    of.set_pos(end);
+                    crate::filemap::wrote(&path, at, &data);
+                    data.len() as i64
+                }
+                Err(e) => e,
+            }
+        }
         Out::Sock(id) => return sock_send(id, buf, data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
         Out::Group(path) => {
@@ -4725,7 +4732,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     } else {
         pid
     };
-    let mut ps = PROCS.lock();
+    let mut ps = proc::PROCS.lock();
     let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && (pid <= 0 || c.pid == pid as u64);
     if !ps.iter().any(|c| mine(&c)) {
         return Res::Val(-ECHILD);
@@ -4759,7 +4766,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
 
 /// `setpgid(pid, pgid)`: the rules are in isolation::signals::set_group.
 fn sys_setpgid(pid: i64, pgid: i64) -> i64 {
-    let mut ps = PROCS.lock();
+    let mut ps = proc::PROCS.lock();
     let me = proc::current();
     let Some(caller) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
     signals::set_group(&mut ps, caller, pid, pgid)
@@ -4776,7 +4783,7 @@ fn sys_getpgid(pid: i64) -> i64 {
 /// `kill`: the targets are named in the caller's pid namespace; visibility, the pid 1 rule and the
 /// `KILL_ANY` right are decided in isolation::signals.
 fn sys_kill(pid: i64, sig: u64) -> i64 {
-    let mut ps = PROCS.lock();
+    let mut ps = proc::PROCS.lock();
     let me = proc::current();
     let Some(sender) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
     let targets = match signals::kill_targets(&ps, sender, pid) {
@@ -4805,7 +4812,7 @@ fn sys_kill(pid: i64, sig: u64) -> i64 {
 
 /// `tkill(tid, sig)` (`tgid` = None) and `tgkill(tgid, tid, sig)`: signal one thread, same rules as `kill`.
 fn sys_tgkill(tgid: Option<u64>, tid: u64, sig: u64) -> i64 {
-    let mut ps = PROCS.lock();
+    let mut ps = proc::PROCS.lock();
     let me = proc::current();
     let Some(sender) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
     let ns = ps[sender].link.ns().clone();

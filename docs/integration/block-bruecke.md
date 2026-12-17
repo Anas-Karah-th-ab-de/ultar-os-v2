@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-9, NVMe und AHCI nachgezogen) auf `main` eb395bf2 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`); CI-Lauf unter KVM und Gerät offen.
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-9, NVMe, AHCI und Startplatte nachgezogen) auf `main` 55b7f091 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); CI-Lauf unter KVM und Gerät offen.
 
 ## Zweck
 
@@ -9,7 +9,8 @@ meldet (SECURITY-AUDIT V-07). Netzkarten, USB und Ton laufen seit TR-1 bis TR-8 
 `/dev/ultar/pci` (`pci-griff.md`); bei Platten ging das bisher nicht, weil die Blockschicht des Kerns nicht auf einen
 Prozess warten konnte. Dieser Schritt baut die zwei fehlenden Teile und belegt sie an einer
 **zweiten** Platte: `ultar-blocktreiber` treibt virtio-blk, mit `--nvme` einen NVMe-Controller und mit `--ahci` die erste
-SATA-Platte eines AHCI-Controllers. Die Startplatte bleibt beim Kerntreiber (siehe Grenzen).
+SATA-Platte eines AHCI-Controllers. Auch die **Startplatte** kann so laufen, mit einem Kern, der den Treiber in
+seinem eigenen Abbild mitbringt (Abschnitt „Startplatte“); im ausgelieferten Kern bleibt sie beim Kerntreiber.
 
 **Warum die Blockschicht nicht einfach warten kann:** `BlockDev::read/write/flush` laufen synchron unter der Sperre `driver::BLOCK`, aufgerufen aus Pfaden, die weitere
 Sperren halten (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`) und nicht verlassen und neu betreten werden können.
@@ -98,6 +99,37 @@ Kerntreiber – eine genannte Platte ohne Abschottung wäre sonst ganz weg (`dri
 Keine Vorgabe, kein Dienst im Abbild: gestartet wird von der Kernkonsole (`treiberprozess /bin/ultar-blocktreiber
 1af4:1042`), eingehängt mit `einhaengen`.
 
+### Startplatte
+
+Das Treiberprogramm kann nicht von der Platte kommen, die es treiben soll. Ein Kern, der mit dem Merkmal
+`startplatte` gebaut ist (`KERN_FEATURES=startplatte bash scripts/build-kern.sh`), trägt deshalb das statisch
+gebundene `ultar-blocktreiber` in seinem Abbild (`proc/carried.rs`); Secure Boot und die Messung des Kerns decken es
+mit ab. Ablauf beim Start, gleich nach dem Binden der Kerntreiber und **vor** der Suche nach Dateisystemen:
+
+1. Für jeden Controller der Klasse 01, den der Kern nach der Regel unter „Abgabe“ abgegeben hat (Schalter **und**
+   Abschottung), startet er das mitgebrachte Programm mit dem einen Recht `device_handle` und dem Gerätefenster
+   genau dieses Controllers. Die Art (`--nvme`, `--ahci`, virtio) liest der Kern aus Klasse und Kennung.
+2. Er wartet höchstens 8 s darauf, dass der Prozess die Platte anmeldet. Meldet er keine (Art, die der Treiber
+   nicht kann, etwa NVMe mit 4-KiB-Blöcken), beendet der Kern ihn und bindet den **Kerntreiber** nach
+   (`driver::bind_late`, Zeile `kerntreiber … uebernimmt`): lieber Ring 0 als ein System, das nicht startet.
+3. `/`, `/data` und alles Weitere werden danach wie sonst eingehängt; jeder Blockzugriff geht über die Brücke.
+
+**Ein Ersatzprozess steht bereit.** Stirbt der Treiber der Platte, auf der `/` liegt, kann kein neuer gestartet
+werden: schon das Anlaufen eines Programms (Pfade auflösen, `/proc/self/exe`, `/sys`) braucht Sperren des
+Dateisystems, die ein wartender Plattenauftrag hält. Deshalb hält der Kern je Startplatte einen zweiten Prozess
+desselben Programms (`--ersatz`): er hat den Geräteknoten schon offen und versucht alle 250 ms `UPCI_BIND`, was
+scheitert, solange der erste lebt. Beim Ende des Treibers nimmt er den Controller, setzt ihn zurück und meldet die
+Platte neu – dafür braucht er nur Aufrufe am Handle und anonymen Speicher, die auch auf einem geliehenen Prozessor
+erlaubt sind. Ein Auftrag, dessen Treiber starb, leiht seinen Kern bis zu 5 s dem Ersatz und wird dann **einmal
+wiederholt** (Zähler `wiederholt:` in `/proc/ultar/pci-griffe`); der Aufrufer sieht keinen Fehler. Der Scheduler
+rückt den Ersatz zum Treiber auf und startet einen neuen Ersatz, sobald die Platte wieder bedient wird (höchstens
+fünf je Minute).
+
+**Dabei gefundener Fehler im Kern:** `write` auf eine Datei tat die Dateisystemarbeit unter der Prozesssperre
+`PROCS`. Ein wartender Plattenauftrag leiht mit `PROCS.try_lock`; hält ein zweiter Kern `PROCS` und wartet selbst
+auf die Sperre des Dateisystems, stehen beide (mit zwei Kernen bis zum Neustart durch den Wächter). Der Schreibpfad
+arbeitet jetzt nach dem Lösen der Sperre (`syscall.rs`, `Out::File`). Andere Stellen derselben Art siehe „Offen“.
+
 ## Prüfung
 
 QEMU/TCG lokal, 17.12.2026.
@@ -123,15 +155,33 @@ Und mit einer SATA-Platte am AHCI-Controller der q35-Maschine (`8086:2922`, `ide
 (der Controller kann kein FLR, der Treiber setzt ihn beim Start selbst zurück), Gegenprobe ohne IOMMU
 (`[ahci] sata0` beim Kerntreiber) grün.
 
+**Startplatte:** `tools/kern-test/start-platte.sh` (in `ci.sh` als 5o9) baut den Kern mit `startplatte` als zweites
+Abbild (`out/ultar-kern-startplatte-esp.img`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
+(`/data`). Je mit virtio-blk (`1af4:1042`), NVMe (`1b36:0010`) und AHCI (`8086:2922`), je mit einem und zwei Kernen,
+hinter `intel-iommu` mit Remapping – 85 Prüfungen:
+
+| Was | Ergebnis |
+|---|---|
+| Start | kein Kerntreiber an der Platte, `/` und `/data` über die Brücke; `kerntest` und `zelltest` laufen von ihr |
+| `plattenproz wechsel` (16 MiB und 8 MiB): Treiber wird mit `SIGKILL` beendet, während ein Programm schreibt und `fsync` ruft | der Ersatz übernimmt, kein Aufruf scheitert, ein anderer Prozess bedient danach, die Datei liest zurück wie geschrieben; zweimal hintereinander; `fehler:0–2 wiederholt:0–2` bei rund 6900 Aufträgen je Lauf |
+| Platte danach auf dem Host | beide Dateien tragen das geschriebene Muster (`debugfs dump`), `e2fsck -fn` ohne Befund |
+| Rückfall: zweite NVMe-Platte mit 4096-Byte-Blöcken | `kerntreiber nvme uebernimmt`, der Start geht weiter |
+| Gegenprobe ohne IOMMU | der Kern behält die Startplatte trotz Schalter |
+
 Dazu nach den Kernänderungen wiederholt: `usb-treiber.sh`, `netz-treiber.sh` (virtio und e1000e), `pci-griff.sh`,
-`ton-treiber.sh`. Befund aus dem Bau: unter TCG kommt im Fenster `sti; pause; cli` keine Unterbrechung an (jeder
+`ton-treiber.sh`, `platten-treiber.sh`. Befund aus dem Bau: unter TCG kommt im Fenster `sti; pause; cli` keine Unterbrechung an (jeder
 Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli`.
 
 ## Offen
 
-* **Startplatte:** nicht möglich, solange das Treiberprogramm von der Platte geladen wird, die es treiben soll, und
-  Dateisysteme nur beim Start eingehängt werden. Nötig: Treiberprogramme, die vor der Platte im Speicher liegen
-  (vom Lader mitgegeben), und das Einhängen von `/` nach dem Start des Treibers.
+* **Startplatte nur mit eigenem Kernbau, nicht ausgeliefert.** Der Auslieferungskern ist ohne `startplatte`
+  gebaut. Vor einer Vorgabe fehlen: Beleg unter KVM und am Gerät, Start über A/B-Slot, verity und verschlüsselte
+  Daten durch die Brücke, mehr als zwei Kerne, Durchsatz (zwei Kopien je Auftrag), Wiederholungsläufe gegen
+  seltene Wettläufe. Der Ersatzprozess wacht viermal je Sekunde auf. Fällt der Treiber aus, bevor ein Ersatz
+  steht, endet der Auftrag nach der Wiederholung mit Fehler.
+* **Dateisystemarbeit unter `PROCS`:** behoben ist `write`. Nicht durchgesehen und mögliche Stellen derselben
+  Verklemmung, sobald die Startplatte ein Prozess ist: Lesen über `filemap::live`, `ftruncate` (`fs::grow`),
+  `munmap`/`msync` (`filemap::sync_range`), große Dateien in `ofile/large.rs`, Schließen und Prozessende.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
 * **Nur virtio-blk, NVMe und AHCI.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine

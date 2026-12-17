@@ -123,8 +123,12 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      **Gebaut 17.12.2026 (TR-9)** wie unten entworfen, belegt mit virtio-blk, NVMe und AHCI an einer zweiten Platte in QEMU
      (`integration/block-bruecke.md`); gegenüber dem Entwurf dazugekommen: die Liste erlaubter Systemaufrufe des
      geliehenen Fadens (alles andere wird aufgeschoben), Schlafen mit schnellem Zeitgeber und Nachsehen im Takt statt
-     Vertrauen auf die Geräteunterbrechung, Weck-IPI bei der Antwort. Offen bleiben die Startplatte (Treiber vor der
-     Platte laden), NVMe/AHCI als eigene Treiber und der Beleg unter KVM.
+     Vertrauen auf die Geräteunterbrechung, Weck-IPI bei der Antwort. NVMe, AHCI und USB-Speicher folgten am selben Tag.
+     **Startplatte (17.12.2026):** entschieden für einen Treiber im Kernabbild (Merkmal `startplatte`, von Secure
+     Boot und Messung gedeckt) statt eines vom Lader gereichten Programms; für einen bereitstehenden Ersatzprozess
+     statt eines Neustarts des Treibers, weil ein Programmstart das Dateisystem braucht, das gerade wartet; und für
+     den Rückfall auf den Kerntreiber, wenn der Prozess die Platte nicht anmeldet (Verfügbarkeit vor Herauslösung).
+     Nicht Vorgabe, bis KVM, Gerät, A/B-Slot und verity belegt sind. Offen bleibt der Beleg unter KVM.
      Entwurf (17.12.2026, am Code geprüft): `proc::lend(pid)` lässt genau den Treiberfaden auf
      dem wartenden Kern laufen, bis er den Prozessor einmal verlässt; die Blockbrücke am Geräte-Handle ruft es, bis
      der Auftrag erledigt ist. Vor dem Leihen zu sichern und danach wiederherzustellen, weil der Lauf sie für den

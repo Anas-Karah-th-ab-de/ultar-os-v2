@@ -202,6 +202,51 @@ pub static DEVICES: Mutex<Vec<Bound>> = Mutex::new(Vec::new());
 /// mounted), not a failure.
 pub const DEFERRED: &str = "deferred: ";
 
+/// The kernel's own driver for `b`, if it has one: probe and note the outcome.
+fn bind_kernel(b: &mut Bound) {
+    let d = b.dev.clone();
+    if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
+        let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
+        crate::kernspeed::mark(drv.name());
+        b.slots = slots;
+        match r {
+            Ok(()) => {
+                crate::kprintln!("[treiber] {} -> {} ({}) ok", d.id(), drv.name(), drv.origin());
+                b.driver = Some(drv.name());
+            }
+            // recognised, started later (its firmware lies on a file system mounted after the
+            // probe): not an error (OFFEN-PLAN 4.3g); the driver marks itself bound once it runs
+            Err(e) if e.starts_with(DEFERRED) => {
+                crate::kprintln!("[treiber] {} -> {} wartet: {}", d.id(), drv.name(), &e[DEFERRED.len()..]);
+                b.error = Some(e);
+                b.tried = Some(drv.name());
+            }
+            Err(e) => {
+                crate::kprintln!("[treiber] {} -> {} FEHLER: {e}", d.id(), drv.name());
+                b.error = Some(e);
+                b.tried = Some(drv.name());
+            }
+        }
+    }
+}
+
+/// A device that was held back for a driver process (`drivers::user_mode`) gets the kernel's
+/// driver after all - its process did not come up (`proc/carried.rs`). `addr`:
+/// `bus << 8 | device << 3 | function`. Returns the driver's name.
+pub fn bind_late(addr: u16) -> Option<&'static str> {
+    let at = |d: &PciDev| (d.bus as u16) << 8 | (d.dev as u16) << 3 | d.func as u16;
+    let dev = DEVICES.lock().iter().find(|b| at(&b.dev) == addr && b.driver == Some(crate::drivers::USER_MODE_NAME))?.dev.clone();
+    let mut b = Bound { dev, driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+    // (the probe runs without the list's lock: drivers look into it)
+    bind_kernel(&mut b);
+    let name = b.driver;
+    let mut list = DEVICES.lock();
+    if let Some(i) = list.iter().position(|x| at(&x.dev) == addr) {
+        list[i] = b;
+    }
+    name
+}
+
 pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
@@ -225,29 +270,7 @@ pub fn bind_all(devs: Vec<PciDev>) {
             out.push(b);
             continue;
         }
-        if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
-            let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
-            crate::kernspeed::mark(drv.name());
-            b.slots = slots;
-            match r {
-                Ok(()) => {
-                    crate::kprintln!("[treiber] {} -> {} ({}) ok", d.id(), drv.name(), drv.origin());
-                    b.driver = Some(drv.name());
-                }
-                // recognised, started later (its firmware lies on a file system mounted after the
-                // probe): not an error (OFFEN-PLAN 4.3g); the driver marks itself bound once it runs
-                Err(e) if e.starts_with(DEFERRED) => {
-                    crate::kprintln!("[treiber] {} -> {} wartet: {}", d.id(), drv.name(), &e[DEFERRED.len()..]);
-                    b.error = Some(e);
-                    b.tried = Some(drv.name());
-                }
-                Err(e) => {
-                    crate::kprintln!("[treiber] {} -> {} FEHLER: {e}", d.id(), drv.name());
-                    b.error = Some(e);
-                    b.tried = Some(drv.name());
-                }
-            }
-        }
+        bind_kernel(&mut b);
         out.push(b);
     }
     *DEVICES.lock() = out;

@@ -82,6 +82,9 @@ fn serve(dev: &Device, disk: &mut dyn Backend, buf: &mut [u8], n: &mut Counts) -
     Ok(())
 }
 
+/// Time between two looks of a driver that stands by (`--ersatz`).
+const STAND_BY_MS: u64 = 250;
+
 /// Binds the first of `disks` the kernel hands out: it keeps (EPERM) what the switch file does
 /// not name, hands nobody (EACCES) what it cannot isolate; another driver process may hold one
 /// (EBUSY).
@@ -143,32 +146,62 @@ fn drive(dev: &Device, at: Address, disk: &mut dyn Backend) -> io::Result<()> {
     r
 }
 
+/// Stands by for the driver of one of `disks` (`--ersatz`): everything a start needs from the
+/// file system is done, the node is open. Binds as soon as a disk is free - at once if no driver
+/// holds it - with nothing but calls on the handle, so the kernel can run this process from a
+/// request that waits for the disk (docs/integration/block-bruecke.md "Startplatte").
+fn stand_by(disks: &[Address]) -> io::Result<Option<(Device, Address)>> {
+    let dev = Device::node().map_err(|e| fail("knoten oeffnen", e))?;
+    loop {
+        let mut kept = 0;
+        for at in disks {
+            match dev.try_bind(*at) {
+                Ok(()) => return Ok(Some((dev, *at))),
+                Err(e) if matches!(e.raw_os_error(), Some(1 | 13)) => kept += 1,
+                Err(e) if e.raw_os_error() == Some(16) => {}
+                Err(e) => return Err(fail("binden", e)),
+            }
+        }
+        if kept == disks.len() {
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(STAND_BY_MS));
+    }
+}
+
 fn run() -> io::Result<()> {
-    if std::env::args().any(|a| a == "--nvme") {
-        let found = ultar_hal_pci::find_class(CLASS_NVME);
-        let Some((dev, at)) = bind("nvme", &found)? else {
-            return Ok(());
-        };
-        let mut disk = nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?;
-        return drive(&dev, at, &mut disk);
-    }
-    if std::env::args().any(|a| a == "--ahci") {
-        let found = ultar_hal_pci::find_class(CLASS_AHCI);
-        let Some((dev, at)) = bind("ahci", &found)? else {
-            return Ok(());
-        };
-        let mut disk = ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?;
-        return drive(&dev, at, &mut disk);
-    }
-    let found: Vec<_> = VIRTIO_DISKS
-        .iter()
-        .flat_map(|&d| ultar_hal_pci::find_all(VIRTIO, d))
-        .collect();
-    let Some((dev, at)) = bind("virtio", &found)? else {
+    let has = |o: &str| std::env::args().any(|a| a == o);
+    let (what, found) = if has("--nvme") {
+        ("nvme", ultar_hal_pci::find_class(CLASS_NVME))
+    } else if has("--ahci") {
+        ("ahci", ultar_hal_pci::find_class(CLASS_AHCI))
+    } else {
+        let all = VIRTIO_DISKS
+            .iter()
+            .flat_map(|&d| ultar_hal_pci::find_all(VIRTIO, d));
+        ("virtio", all.collect())
+    };
+    let bound = if has("--ersatz") {
+        stand_by(&found)?
+    } else {
+        bind(what, &found)?
+    };
+    let Some((dev, at)) = bound else {
         return Ok(());
     };
-    let mut disk = virtio_disk::Disk::open(&dev)?;
-    drive(&dev, at, &mut disk)
+    match what {
+        "nvme" => drive(
+            &dev,
+            at,
+            &mut nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?,
+        ),
+        "ahci" => drive(
+            &dev,
+            at,
+            &mut ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?,
+        ),
+        _ => drive(&dev, at, &mut virtio_disk::Disk::open(&dev)?),
+    }
 }
 
 fn main() -> ExitCode {
