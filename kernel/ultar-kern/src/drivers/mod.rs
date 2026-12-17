@@ -129,14 +129,14 @@ pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::Sys
 /// What `Bound::driver` names for such a device (`/sys/kernel/ultar/devices`, `lspci -k`).
 pub const USER_MODE_NAME: &str = "benutzermodus";
 
-/// Whether the driver of `d` runs as a process. A USB host controller the switch names goes to a
-/// process only where the kernel can isolate it: elsewhere the process could not bind it, and a
-/// computer whose keyboard is a USB one would be left without input.
+/// Whether the driver of `d` runs as a process. A USB host controller or an HDA sound controller the
+/// switch names goes to a process only where the kernel can isolate it: elsewhere the process could
+/// not bind it, and a computer would be left without input (a USB keyboard) or without sound.
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
     let named = SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id);
-    let usb = d.class == 0x0c && d.subclass == 0x03;
-    USER_MODE.contains(&(d.vendor, d.device)) || named && (!usb || isolated(d)) || when_isolated(d)
+    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x03));
+    USER_MODE.contains(&(d.vendor, d.device)) || named && (!needs_isolation || isolated(d)) || when_isolated(d)
 }
 
 /// Isolated DMA and interrupts (both are settled before the drivers bind and do not change

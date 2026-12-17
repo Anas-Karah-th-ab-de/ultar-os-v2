@@ -131,6 +131,12 @@ abschotten kann, sonst bindet der Kerntreiber (`drivers::user_mode`); die Kernko
 `treiberprozess … +eingabe` zusätzlich das Recht `input_inject`. Seit TR-5 meldet der Prozess einen
 USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 
+**Ton-Controller (17.12.2026, TR-7):** `ultar-tontreiber` treibt einen Intel-HDA über dasselbe Handle
+(`ton-treiber.md`). Dafür im Kern die Tonbrücke `svcdev/pci/ton.rs` (`UPCI_SND_ATTACH/FETCH/DELIVER/STATE`
+0x5550_430c–0f, Bit 62 der `read`-Maske), vor die `svcdev/pcm.rs` den Knoten `/dev/ultar/pcm` legt; der Geräteteil
+`fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers (`window.rs` `ANY_SOUND`); wie beim USB-Controller
+wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn abschotten kann.
+
 ## Verhalten und Grenzen
 
 * Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie und RTL8139

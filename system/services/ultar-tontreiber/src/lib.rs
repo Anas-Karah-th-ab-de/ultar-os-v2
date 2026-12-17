@@ -1,0 +1,147 @@
+//! # ultar-tontreiber – the HDA sound card as a process
+//!
+//! **Area:** system services. Drives an Intel High Definition Audio controller (PCI class 04/03)
+//! through the Ultar kernel's device handle `/dev/ultar/pci` (crate `ultar-hal-pci`) instead of the
+//! kernel driver `gen-hda`, and carries the running streams of `/dev/ultar/pcm` over the handle's
+//! sound bridge (kernel `svcdev/pci/ton.rs`): what a program writes there reaches this process and
+//! its output ring, what the card records goes back. Norm: „High Definition Audio Specification
+//! 1.0a“ (Intel): section 3 (registers), 4.4 (CORB/RIRB), 4.5 (streams), 7 (codec verbs).
+//!
+//! The rules that decide something are here, without a device, and tested on the host: the codec
+//! word, the connection lists, which pin plays, where the program and the card are in a ring. The
+//! device itself is in `hda.rs` (registers, command rings, streams) and `codec.rs` (the way from
+//! a converter to a pin). No `unsafe`: every access goes through `ultar-hal-pci`.
+
+/// 48 kHz, 16 bit, 2 channels (section 3.7.1).
+pub const FORMAT: u16 = 0x0011;
+/// Bytes of one ring (≈ 341 ms).
+pub const RING: usize = 16 * 4096;
+/// Pages of one ring.
+pub const RING_PAGES: usize = RING / 4096;
+/// Entries of a ring's buffer list: an interrupt every 8 KiB (≈ 43 ms).
+pub const ENTRIES: usize = 8;
+/// Silence put in front after the program fell behind (50 ms).
+pub const LEAD: u64 = 9_600;
+/// Most this process runs ahead of the card (120 ms); with the kernel's 80 ms queue the 200 ms
+/// `/dev/ultar/pcm` promises.
+pub const AHEAD: u64 = 23_040;
+
+/// The 32-bit command word: codec, node, verb (section 7.1.2).
+pub fn command(codec: u8, nid: u8, verb: u32) -> u32 {
+    (codec as u32 & 0xf) << 28 | (nid as u32) << 20 | (verb & 0xf_ffff)
+}
+
+/// The connection list of a node (section 7.3.3.3): `length` is its parameter 0x0e, `entry(i)` the
+/// answer to "get connection list entry" at index `i`. Ranges are resolved; at most 64 entries.
+pub fn connections(length: u32, mut entry: impl FnMut(u32) -> Option<u32>) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let long = length & 0x80 != 0;
+    let n = (length & 0x7f) as usize;
+    let per = if long { 2 } else { 4 };
+    let mut i = 0;
+    while i < n && out.len() < 64 {
+        let Some(r) = entry(i as u32) else { break };
+        for k in 0..per.min(n - i) {
+            let e = if long {
+                (r >> (16 * k)) & 0xffff
+            } else {
+                (r >> (8 * k)) & 0xff
+            };
+            let range = e & if long { 0x8000 } else { 0x80 } != 0;
+            let id = (e & if long { 0x7fff } else { 0x7f }) as u8;
+            match out.last().copied() {
+                Some(last) if range && last < id => (last + 1..=id)
+                    .take(64 - out.len())
+                    .for_each(|x| out.push(x)),
+                _ => out.push(id),
+            }
+        }
+        i += per;
+    }
+    out.truncate(64);
+    out
+}
+
+/// Rank of an output pin by its configuration default (section 7.3.3.31): speaker first, then
+/// headphones, line out, anything else; `None` for a pin with nothing connected.
+pub fn output_rank(config: u32) -> Option<u8> {
+    if config >> 30 == 1 {
+        return None;
+    }
+    Some(match (config >> 20) & 0xf {
+        1 => 0,
+        2 => 1,
+        0 => 2,
+        _ => 3,
+    })
+}
+
+/// Size field and entries of a CORB/RIRB size register's capability bits (largest supported).
+pub fn ring_size(register: u8) -> (u8, u16) {
+    let cap = register >> 4;
+    if cap & 4 != 0 {
+        (2, 256)
+    } else if cap & 2 != 0 {
+        (1, 16)
+    } else {
+        (0, 2)
+    }
+}
+
+/// Where the card (`hw`) and the program (`sw`) are in a ring, counted from the stream's start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pos {
+    last: usize,
+    /// Bytes the card passed.
+    pub hw: u64,
+    /// Bytes the program wrote (output) or read (input).
+    pub sw: u64,
+}
+
+impl Pos {
+    /// Follows the card's position in the ring (LPIB); the range it passed since the last look.
+    pub fn advance(&mut self, lpib: u32) -> (usize, usize) {
+        let lpib = lpib as usize % RING;
+        let passed = (lpib + RING - self.last) % RING;
+        let from = self.last;
+        self.last = lpib;
+        self.hw += passed as u64;
+        (from, passed)
+    }
+
+    /// Output: the program fell behind the card – where [`LEAD`] bytes of silence go before its
+    /// sound continues.
+    pub fn behind(&mut self) -> Option<usize> {
+        (self.sw < self.hw).then(|| {
+            self.sw = self.hw + LEAD;
+            (self.hw % RING as u64) as usize
+        })
+    }
+
+    /// Output: bytes that may still be queued in front of the card (whole frames).
+    pub fn room(&self) -> usize {
+        AHEAD.saturating_sub(self.sw.saturating_sub(self.hw)) as usize & !3
+    }
+
+    /// Input: bytes ready to read; a reader that fell behind more than the ring loses the oldest.
+    pub fn ready(&mut self) -> usize {
+        if self.hw.saturating_sub(self.sw) > (RING - 4096) as u64 {
+            self.sw = self.hw - LEAD;
+        }
+        (self.hw.saturating_sub(self.sw) as usize) & !3
+    }
+
+    /// Ring offset of the program.
+    pub fn at(&self) -> usize {
+        (self.sw % RING as u64) as usize
+    }
+}
+
+/// The one or two pieces of `n` bytes from `at` in a ring: `(offset, length)`.
+pub fn pieces(at: usize, n: usize) -> [(usize, usize); 2] {
+    let first = n.min(RING - at % RING);
+    [(at % RING, first), (0, n - first)]
+}
+
+#[cfg(test)]
+mod tests;

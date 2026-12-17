@@ -101,6 +101,10 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * USB-Controller als Prozess, erster Schritt (`ultar-usbtreiber`: xHCI über das Handle, Boot-Tastatur und -Maus an
   den Wurzelanschlüssen über `/dev/ultar/uinput`) – gebaut 17.12.2026, QEMU/TCG lokal (`usb-treiber.sh`); nur mit
   Schalter des Inhabers und Abschottung, sonst Kerntreiber (`integration/usb-treiber.md`); Gerät und CI offen.
+* Ton als Prozess (`ultar-tontreiber`: Intel-HDA über das Handle, Tonbrücke `svcdev/pci/ton.rs` hinter
+  `/dev/ultar/pcm`) – gebaut 17.12.2026, QEMU/TCG lokal (`ton-treiber.sh`: Ausgabe und Aufnahme, 440 Hz im WAV,
+  Absturz und Neustart, Gegenprobe ohne IOMMU); nur mit Schalter des Inhabers und Abschottung, sonst `gen-hda`
+  (`integration/ton-treiber.md`); Gerät und CI offen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
@@ -131,4 +135,4 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      hier zeigen sich erst unter KVM (Zustand der CPU), nicht unter TCG – Beleg nur mit dem CI-Kern-Job. Erster
      Abnehmer: virtio-blk als Prozess an einer **zweiten** Platte; die Startplatte bleibt beim Kerntreiber.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
-  4. Grafik, Ton, NPU, PS/2 – je eine Brücke; übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.

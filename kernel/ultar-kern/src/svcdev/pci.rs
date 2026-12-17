@@ -99,6 +99,7 @@ mod leitung;
 mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod reset;
+pub mod ton;
 pub use leitung::poll as poll_lines;
 mod window;
 pub use window::{get_window, set_window, DeviceWindow};
@@ -203,6 +204,7 @@ impl Drop for Bound {
         }
         leitung::off(self.slot);
         netz::detach(self.slot);
+        ton::detach(self.slot);
         PENDING[self.slot].store(0, Ordering::Release);
         // 3. the buffers leave the domain (no mapping holds them any more: each holds this handle)
         let pages = inner.pages;
@@ -516,7 +518,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => netz::ioctl(&b, req, arg),
+        _ => ton::ioctl(&b, req, arg).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
     })
 }
 
@@ -578,5 +580,6 @@ pub fn text() -> alloc::string::String {
     let _ = writeln!(s, "leitungsmeldungen:{}", leitung::reports());
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
     netz::text(&mut s);
+    ton::text(&mut s);
     s
 }
