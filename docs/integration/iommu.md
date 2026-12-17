@@ -1,6 +1,6 @@
-# IOMMU (Intel VT-d) – DMA-Schutz im Ultar-Kern
+# IOMMU (Intel VT-d, AMD-Vi) – DMA-Schutz im Ultar-Kern
 
-Stand: 10.12.2026 (ohne VT-d, Fehlersturm je Zeit, Quarantäne-Grenze: Zweig `offen/phase4-dma`; Warteschlange, Unterbrechungs-Umleitung, verirrte Vektoren: Zweig `offen/phase4-qi`; übrige Abschnitte 06.12.2026, `main` 8faa4d00) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
+Stand: 17.12.2026 (AMD-Vi: Abschnitt „AMD-Vi“, Zweig `claude/project-thread-mnz37q`; ohne VT-d, Fehlersturm je Zeit, Quarantäne-Grenze: Zweig `offen/phase4-dma`; Warteschlange, Unterbrechungs-Umleitung, verirrte Vektoren: Zweig `offen/phase4-qi`; übrige Abschnitte 06.12.2026, `main` 8faa4d00) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026), V2b und V3 (06.12.2026, `tools/kern-test/iommu-fehler.sh`); V2b und V3 am Gerät nicht belegt
 
 ## Zweck
 
@@ -109,10 +109,9 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
   (ungeschützt); `streng` → auch eine VM ohne VT-d bleibt gesperrt; fehlt die Datei oder steht etwas anderes darin,
   gilt die Vorgabe. Mit VT-d hat die Datei keine Wirkung. `sicherheit`: `keine (kein vt-d) - dma-geraete gesperrt`,
   `keine (virtuelle maschine ohne vt-d) - treiber erlaubt` oder `keine (kein vt-d) - vom inhaber erlaubt, geraete
-  ungeschuetzt`. **AMD** (Plan 4.3, seit 10.12.2026 ausdrücklich gekennzeichnet): der Kern treibt keine AMD-IOMMU
-  (AMD-Vi). Meldet die Firmware eine (ACPI IVRS), steht im Protokoll `AMD IOMMU (IVRS) present - not supported
-  by this kernel (AMD-Vi)` und `sicherheit` zeigt `keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt`;
-  ein AMD-Rechner läuft nur mit `ohne-vtd-erlauben` (ungeschützt) oder in einer VM. AMD-Vi selbst ist offen.
+  ungeschuetzt`. **AMD** (Plan 4.3, seit 17.12.2026): ohne DMAR, aber mit ACPI IVRS treibt der Kern die AMD-IOMMU
+  (Abschnitt „AMD-Vi“) mit denselben Regeln; nur eine IVRS ohne Einheit des Segments 0 zählt als „ohne VT-d“
+  (`keine (ivrs ohne einheit) …`). Vorher (10.12.–17.12.) war jeder AMD-Rechner gesperrt.
 - **Einschalten** (`enable_unit`): RTADDR setzen → GCMD.SRTP (warten auf GSTS.RTPS), Kontext- und
   IOTLB-Zwischenspeicher global leeren, GCMD.TE (warten auf GSTS.TES). GCMD wird immer mit den dauerhaften Bits
   aus GSTS geschrieben (`ultar_iommu::gcmd`; vorher hätte das Leeren des Schreibpuffers TE gelöscht).
@@ -153,6 +152,44 @@ lesen, Ring für den Handler, Zähler je Gerät mit Fehlersturm-Grenze).
 
 Quelle: Intel® Virtualization Technology for Directed I/O, Architecture Specification (öffentlich): Kapitel
 Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADDR/CCMD/IOTLB).
+
+### AMD-Vi
+
+Seit 17.12.2026 (Plan 4.3, Befund K-01). Code: `kernel/ultar-kern/src/iommu/amd.rs` (Einschalten, Zustand,
+`/proc/ultar/iommu`), `iommu/amd/build.rs` (Domänen, Gerätetabelle), `iommu/amd/unit.rs` (Register, Befehlspuffer,
+Ereignisprotokoll), `iommu/amd/irq.rs` (Unterbrechungstabellen); host-getestete Formate in `ultar_iommu::amd`
+(IVRS, Gerätetabelleneintrag, Befehle, IRTE, Ereignisse). Die Seitentabellen teilen sich VT-d und AMD-Vi
+(`ultar_iommu::table`, `Format::AmdVi`: Ebene im Eintrag, leerer Eintrag `1 << 9` statt 0, damit die Einheit einen
+Zugriff als Fehler meldet).
+
+- **Erkennung**: ohne DMAR, mit IVRS. Je Basisadresse gilt der IVHD mit dem höchsten Typ (0x10/0x11/0x40);
+  Geräteeinträge samt Bereichen und Aliasen, IOAPIC-Sondereinträge, IVMD (Unity/Ausschluss). Nur Segment 0.
+- **Domänen** wie bei VT-d: jedes Gerät des PCI-Scans eine eigene Domäne mit eigener Tabelle (4 Ebenen, keine
+  ganze RAM-Abbildung); alle übrigen Anforderer-IDs (Brücken, IOAPIC, HPET, Aliase ohne Scan-Gerät) die gemeinsame
+  Domäne 1 nur mit den Unity-Bereichen der IVRS – nie ein Eintrag mit V=0 (Durchreichen). Teilen sich zwei
+  Scan-Geräte eine Alias-ID, bleiben sie gesperrt. Der Ausschlussbereich der Firmware wird gelöscht.
+- **Einschalten** (`unit::take_over`): Einheit aus, Gerätetabelle (2 MiB), Befehlspuffer (256 Einträge),
+  Ereignisprotokoll (4096 Einträge), dann IommuEn mit Befehls- und Ereignispuffer in einem Schreibvorgang,
+  sofort INVALIDATE_ALL (oder je Gerät DTE+IRT und je Domäne), jede Befehlsfolge mit COMPLETION_WAIT bestätigt.
+  `dma_free`/`dma_unmap` invalidieren je Domäne über den Befehlspuffer; unbestätigt → Quarantäne wie bei VT-d.
+- **Unterbrechungen**: Umleitung nur, wenn jede IVHD einen IOAPIC nennt. Jedes Scan-Gerät bekommt eine Tabelle
+  mit 256 Einträgen (Index = Vektor), Einträge nur für zugeteilte Vektoren; alle anderen Anforderer: IntCtl
+  „abort“. `sicherheit`: `unterbrechungs-umleitung an (amd-vi: tabelle je geraet, fremde vektoren gesperrt)`.
+- **Fehler**: MSI der Einheit selbst → Ereignisprotokoll → `[iommu] fault …` wie bei VT-d. Fail-closed: kann eine
+  Einheit nicht einschalten, bleiben ihre Geräte gesperrt (`teilweise`/`fehlgeschlagen`).
+- **Treiberprozesse**: `iommu::isolates` + `ir::active` gelten unverändert – die Regel „Prozess nur wenn
+  abgeschottet“ greift damit auch auf AMD.
+- **Beleg** (17.12.2026, QEMU 8.2.2 TCG, `-device amd-iommu,intremap=on`): `tools/kern-test/amd-vi.sh` →
+  `AMD-VI: ALLES OK` (18 Prüfungen: `AMD-Vi: 1/1 unit(s) on`, Umleitung an, kerntest, geraetetest mit Abbau über die
+  IOMMU, quarantaene, probe „fremde seite unberuehrt“, grenze, fehlertest, `sicherheit` `an (amd-vi)`, CPU ohne
+  Hypervisor-Bit nichts gesperrt); `IOMMU=amd bash tools/kern-test/pci-griff.sh` → `PCI-GRIFF: ALLES OK`
+  (ultar-zufallsquelle als Prozess, geweckt durch die MSI-X des Geräts über seine eigene Tabelle). Host-Tests 84.
+  VT-d unverändert: `iommu-fehler.sh`, `pci-griff.sh` am selben Tag grün. CI/KVM und Gerät: nicht belegt.
+- **Grenzen von QEMU 8.2** (Ubuntu 24.04, auch CI), am Quelltext geprüft: das Ereignisprotokoll wird nie
+  beschrieben (`amdvi_test_mask` liefert `reg | val`; behoben nach QEMU 10.0), daher erscheint bei `iommu probe`
+  keine Fehlerzeile; Schreibzugriffe eines Geräts per DMA in das Unterbrechungsfenster ordnet QEMU der ID 0xa0
+  (IOAPIC) zu – `iommu umleitung eigen/fremd` ist auf AMD in QEMU nicht aussagekräftig; nur echte MSI/MSI-X
+  tragen die richtige Anforderer-ID (pci-griff.sh). QEMU behandelt Bit 8 der Domänen-ID als reserviert.
 
 ## Verhalten und Grenzen
 
@@ -302,8 +339,8 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   verirrte Unterbrechung ankommen (`nachrichten 0, fehler 0 (grund 0x0), verirrt 1`, TCG 10.12.2026). `IOMMU-FEHLER: ALLES OK`
   (31 Prüfungen). Host-Tests: 69 (`qi` 6, `gcmd` 1, `irte` 5). `kerntest`, `geraetetest`, `rechtetest` ohne
   IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
-  Dazu (Zweig `offen/phase4-amd`) ein Start mit `-device amd-iommu`, CPU ohne Hypervisor-Bit: IVRS erkannt, als
-  nicht unterstützt gemeldet, Treiber gesperrt (34 Prüfungen ALLES OK).
+  (Der frühere Start mit `-device amd-iommu` „nicht unterstützt, gesperrt“ ist seit 17.12.2026 durch
+  `tools/kern-test/amd-vi.sh` ersetzt.)
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
@@ -315,11 +352,11 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 - OFFEN-PLAN 7.12 – V1b, V1c, V2, V2b und V3 am Gerät belegen (Testplan `docs/TREIBER-STAND.md` B14).
 - OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen; Unterbrechungs-Umleitung (seit 10.12. gebaut) am Gerät belegen.
 - Hardware-Prüfung (PR #68) – am Beelink belegen, dass die Einheiten über die Warteschlange einschalten.
-- AMD-Vi (IVRS: Gerätetabelle, Befehlspuffer, eigene Seitentabellen) – bis dahin ist ein AMD-Rechner ohne
-  `ohne-vtd-erlauben` ohne PCI-Treiber (gekennzeichnet seit 10.12.2026).
+- AMD-Vi am Gerät belegen (Ereignisprotokoll, Ausnahmen der IVRS, Interrupt-Tabelle je Gerät mit echter MSI/MSI-X,
+  Einheiten mit mehreren IVHD); in QEMU nicht prüfbar (s. „AMD-Vi“). Kein AMD-Gerät im Projekt.
 - OFFEN-PLAN 7.18 – Fehlersturm in QEMU prüfen.
 - Am Beelink belegt (10.12.2026, Abbild 0.9.5 aus `main` 151e87c2, Normalstart, `STAND.md` 1.0): beide Einheiten
   `queued-invalidation`, `2/2 unit(s) on`, Unterbrechungs-Umleitung an, 0 Geräte gesperrt, `invalidierung unbestaetigt: 0`,
   `dma-puffer` nach Last und App-Starts unverändert (183/807 Seiten), `dma-fehler: 0`; vier Normalstarts hintereinander.
   Damit ist OFFEN-PLAN 7.19 erledigt.
-- Plan 4.3 – AMD-Vi (IVRS); bis dahin ist ein AMD-Rechner ohne `ohne-vtd-erlauben` ohne PCI-Treiber.
+- Plan 4.3 – AMD-Vi gebaut (17.12.2026), Beleg nur QEMU/TCG; Geräteprüfung offen (oben).

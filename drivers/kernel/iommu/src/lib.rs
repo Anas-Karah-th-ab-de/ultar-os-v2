@@ -1,4 +1,4 @@
-//! # ultar-iommu - the arithmetic of Intel VT-d, without hardware
+//! # ultar-iommu - the arithmetic of Intel VT-d and AMD-Vi, without hardware
 //!
 //! **Area:** drivers, kernel part. The kernel's DMA protection (`kernel/ultar-kern/src/iommu.rs`)
 //! builds second-level page tables that map memory 1:1 for devices. What those tables contain is
@@ -26,6 +26,9 @@
 //! * [`irte`]: interrupt remapping – table entries bound to one device's source id, the
 //!   remappable message address, the fault reasons.
 //! * [`gcmd`]: writing the global command register without switching a function off by accident.
+//! * [`amd`]: AMD-Vi – the device table entries, commands, interrupt remapping entries and event
+//!   log of an AMD IOMMU, and the IVRS parser (which unit translates which device, aliases, unity
+//!   regions). The page tables are [`table`] with [`table::Format::AmdVi`].
 //! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
 //!   hardware unless the owner allowed it on purpose, bound inside a virtual machine.
 //!
@@ -40,6 +43,7 @@
 
 extern crate alloc;
 
+pub mod amd;
 pub mod fault;
 pub mod gcmd;
 pub mod inval;
