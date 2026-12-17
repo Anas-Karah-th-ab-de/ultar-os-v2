@@ -71,17 +71,15 @@ impl Compositor {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
-            let Some((output, row)) = self.state.clients.get(&id).and_then(|c| c.capture) else {
-                continue;
-            };
-            if self
+            let Some((output, row)) = self
                 .state
                 .clients
                 .get(&id)
-                .is_some_and(|c| c.conn.pending() > MAX_CHUNK)
-            {
+                .filter(|c| c.conn.pending() <= MAX_CHUNK)
+                .and_then(|c| c.capture)
+            else {
                 continue;
-            }
+            };
             let stale = self
                 .state
                 .damage
@@ -99,7 +97,10 @@ impl Compositor {
             };
             let rows = (MAX_CHUNK / (frame.width() as usize * 4)).max(1) as u32;
             let n = rows.min(frame.height() - row.min(frame.height()));
-            let data = frame.to_bytes(Rect::new(0, row as i32, frame.width() as i32, n as i32));
+            let mut data = frame.to_bytes(Rect::new(0, row as i32, frame.width() as i32, n as i32));
+            // the helper's capture: what is not its to see comes black
+            self.state
+                .mask_capture(id, output, &mut data, frame.width(), row);
             let last = row + n >= frame.height();
             let event = Event::CaptureData {
                 output,
@@ -111,6 +112,7 @@ impl Compositor {
             };
             if let Some(c) = self.state.clients.get_mut(&id) {
                 c.capture = if last { None } else { Some((output, row + n)) };
+                c.capture_masked &= !last;
             }
             self.state.session.recording_until = self.state.now + INDICATOR_MS;
             self.state.send(id, event);

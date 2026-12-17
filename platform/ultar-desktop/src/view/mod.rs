@@ -10,6 +10,7 @@ pub mod bluetooth;
 pub mod calendar;
 pub mod desk;
 pub mod dock;
+pub mod figure;
 pub mod geometry;
 pub mod helper;
 pub mod helper_steps;
@@ -54,6 +55,10 @@ pub enum Target {
     HelperMode,
     /// Helper sheet: incognito on or off.
     HelperIncognito,
+    /// Helper sheet: "What is on the screen?" (looks once, after the system dialog).
+    HelperLook,
+    /// The helper's figure above every window: a click opens the sheet, a drag moves it.
+    HelperFigure,
     /// Quick settings: open the helper (`qs.assistant`).
     Assistant,
     /// Bar: trash.

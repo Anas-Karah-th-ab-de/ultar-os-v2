@@ -153,6 +153,8 @@ pub(super) fn assistant() -> Vec<SettingDef> {
         SettingDef::choice("assistant.model", P, &["small", "medium", "large"], "small"),
         SettingDef::text("assistant.model_place", P, TextFormat::Path, ""),
         SettingDef::flag("assistant.see_screen", P, false),
+        // The helper's figure over every window (the shell, HL-1): on while the helper runs.
+        SettingDef::flag("assistant.figure", P, true),
         // Incognito: the helper writes nothing down and sees nothing; it switches this
         // off again at every start.
         SettingDef::flag("assistant.incognito", P, false),

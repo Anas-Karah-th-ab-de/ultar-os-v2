@@ -148,6 +148,8 @@ pub const WIRED: &[(&str, &str)] = &[
     // whether suspicious links in the model's answers are warned about.
     ("assistant.act", "agentd + shell"),
     ("assistant.see_screen", "agentd"),
+    // the helper's figure over every window (HL-1)
+    ("assistant.figure", "shell"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),
     ("assistant.reach.settings", "agentd"),

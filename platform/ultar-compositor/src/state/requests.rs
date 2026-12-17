@@ -262,13 +262,14 @@ impl State {
             Request::WindowThumbnail { .. }
             | Request::SwitchWorkspace { .. }
             | Request::MoveToWorkspace { .. } => self.apply_overview(client, request),
-            Request::Capture { output } => self.capture(client, output),
+            Request::Capture { output } => self.capture(client, output, false),
+            Request::CaptureMasked { output } => self.capture(client, output, true),
             other => self.apply_transfer(client, other),
         }
     }
 
     /// `Capture`: the client gets the frames of `output` (needs the capture right).
-    fn capture(&mut self, client: ClientId, output: OutputId) -> Outcome {
+    fn capture(&mut self, client: ClientId, output: OutputId, masked: bool) -> Outcome {
         let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
         if !c.rights.contains(Rights::CAPTURE) {
             return Err(ErrorCode::Permission);
@@ -278,6 +279,7 @@ impl State {
         }
         if let Some(c) = self.clients.get_mut(&client) {
             c.capture = Some((output, 0));
+            c.capture_masked = masked;
         }
         Ok(())
     }

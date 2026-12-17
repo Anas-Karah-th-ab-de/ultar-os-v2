@@ -38,6 +38,7 @@ mod msg;
 pub mod origin;
 pub mod service;
 pub mod session;
+mod session_screen;
 pub mod shelf;
 pub mod toolbox;
 mod toolbox_appbuilder;

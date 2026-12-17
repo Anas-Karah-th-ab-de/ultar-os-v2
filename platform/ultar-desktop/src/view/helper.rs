@@ -199,5 +199,23 @@ fn ask(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
     let send = view.ui.add(row, send)?;
     view.ui.set_disabled(send, helper.busy())?;
     view.mark(send, Target::HelperSend);
+    look(view, card, helper)?;
     modes(view, card, helper)
+}
+
+/// "What is on the screen?" with what it does: the helper looks once, after the person
+/// allowed it in the system dialog; system windows and the keyboard stay black.
+fn look(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
+    let button = Button::new(Label::key("desk.helper.look")).icon(IconId::Shot);
+    let button = view.ui.add(card, button)?;
+    view.ui
+        .set_disabled(button, helper.busy() || helper.incognito)?;
+    view.mark(button, Target::HelperLook);
+    let hint = if helper.incognito {
+        "desk.helper.look.incognito"
+    } else {
+        "desk.helper.look.hint"
+    };
+    view.ui.add(card, muted(Label::key(hint)))?;
+    Ok(())
 }

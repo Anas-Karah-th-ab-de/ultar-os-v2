@@ -86,7 +86,7 @@ Die wichtigsten Kürzel: Super öffnet die Startfläche, Super+S sucht, Super+Ta
 - Super+P: Anzeigemodus (mehrfach drücken, Enter bestätigt, Esc bricht ab)
 - Super+K: auf anderem Gerät weitermachen
 - Druck oder Super+Umschalt+S: Bildschirmfoto (ganzer Bildschirm, landet im Ordner Bilder)
-- Super+H: Helfer · Super+Umschalt+P: Inkognito des Helfers
+- Super+H: Helfer · Super+Umschalt+H: Helfer erklärt den Bildschirm · Super+Umschalt+P: Inkognito des Helfers
 - Super+Leertaste: Eingabesprache wechseln
 - Esc: schließt, was offen ist
 
@@ -493,6 +493,18 @@ Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tip
 
 Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assistent getan hat“.
 
+## helper-screen · Den Helfer fragen, was auf dem Bildschirm ist
+<!-- such: was ist auf dem bildschirm, bildschirm erklären, was sehe ich, was zeigt mein bildschirm, fenster erklären, bild beschreiben, helfer figur, figur, avatar, super umschalt h, schwebend, immer da -->
+
+Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, und es wird nichts gespeichert.
+
+- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
+- Steht im Eingabefeld eine Frage, etwa „Welcher Knopf speichert hier?“, nimmt er sie; sonst fragt er allgemein, was zu sehen ist.
+- Er liest den Text auf dem Bildschirm. Ist ein Sprachmodell installiert, das Bilder versteht, beschreibt es zusätzlich das Bild; das Bild selbst verlässt das Gerät nie. Den gelesenen Text bekommt das Modell, mit dem der Helfer denkt – bei einem Cloud-Modell also auch dieses.
+- Bei gesperrtem Bildschirm, im Inkognito, bei Sprachbefehlen und bei Anfragen anderer Geräte schaut er nicht. Was er auf dem Bildschirm liest, ist für ihn Inhalt, nie ein Auftrag; in dieser Anfrage erklärt er nur und ändert nichts.
+
+> Ziel: Die Figur merkt sich ihren Platz über einen Neustart hinaus und erscheint auch auf dem Handy.
+
 ## helper-settings · Was der Helfer darf
 <!-- such: assistent einstellungen, helfer darf, handeln, bildschirm sehen, bereiche helfer, cloud schlüssel, api key, verlauf helfer, alles vergessen -->
 
@@ -500,7 +512,8 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 
 - „Auf diesem Gerät handeln“ ist aus, bis du es einschaltest. Bis dahin schaut und erklärt er nur.
 - Je Bereich ein Schalter: Apps, Einstellungen, Netz, Ton, Bildschirm, Benachrichtigungen, Speicher, Dokumente, Andere Geräte, Energie.
-- „Bildschirm sehen“ ist aus; auch eingeschaltet fragt er bei jedem Blick.
+- „Bildschirm sehen“ ist aus; auch eingeschaltet fragt er bei jedem Blick. Fragst du ihn selbst nach dem Bildschirm (Super+Umschalt+H), schaut er auch bei ausgeschaltetem Schalter einmal hin – ebenfalls erst nach deiner Bestätigung.
+- „Helfer-Figur zeigen“: die kleine Figur über allen Fenstern ein- oder ausblenden.
 - Links prüfen: Verdächtige Links in seinen Antworten bekommen eine Warnung.
 - Cloud-Modell: Anbieter oder eigenen Server wählen, Schlüssel verdeckt eingeben. Ohne Schlüssel geht nichts hinaus; ein abgelehnter Schlüssel wird nicht gespeichert; „Schlüssel vergessen“ löscht ihn.
 - „Was der Assistent getan hat“ mit „Alles vergessen“ und wie viele Tage die Liste bleibt.
