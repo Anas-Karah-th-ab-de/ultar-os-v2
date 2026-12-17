@@ -20,7 +20,7 @@ Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf offen. Einzelheiten: `i
 | Was | Ergebnis |
 |---|---|
 | `tools/kern-test/usb-treiber.sh` (`qemu-xhci` hinter VT-d mit Remapping, `ultar-usbtreiber` mit `device_handle` + `input_inject`) | Controller abgegeben; Tastatur und Maus als Eingabeknoten; Taste, Zeiger und Maustaste kommen an; Tastatur ab und wieder an; `SIGKILL` und Neustart des Treibers: `USB-TREIBER: ALLES OK` |
-| USB-Netzadapter (TR-5, `NETZ=1` im selben Skript: QEMU `usb-net` als einzige Netzkarte, CDC-ECM über die Rahmenbrücke) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` dreimal `NETTEST: ALLES OK` (Start, nach Abziehen und Anstecken, nach `SIGKILL` und Neustart) |
+| USB-Netzadapter (TR-5, `NETZ=1` im selben Skript: QEMU `usb-net` als einzige Netzkarte, CDC-ECM über die Rahmenbrücke) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` dreimal `NETTEST: ALLES OK` (Start, nach Abziehen und Anstecken, nach `SIGKILL` und Neustart); derselbe Adapter über RNDIS (`--rndis-zuerst`): zweimal `NETTEST: ALLES OK` |
 | Gegenprobe im selben Skript | ohne IOMMU behält der Kerntreiber `gen-xhci` den Controller trotz Schalter – kein Verlust der USB-Tastatur, wo nicht abgeschottet werden kann |
 | Nicht geprüft | echter xHCI (Beelink), CI unter KVM, Abbild mit `ultar-init`, Dienst `usbtreiber` und Oberfläche; echter USB-Netzadapter. `netz-treiber.sh` (virtio) und `pci-griff.sh` auf dem Stand TR-5 wiederholt: grün |
 | TR-4, selbes Skript mit `HUB=1` (QEMU `usb-hub`, Tastatur und Maus an dessen Anschlüssen) | Hub erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab und an (Status-Endpunkt des Hubs); `SIGKILL` und Neustart |

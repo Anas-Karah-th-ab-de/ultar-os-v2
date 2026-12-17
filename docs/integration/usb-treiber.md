@@ -11,7 +11,7 @@ dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den
 Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
 
 Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
-(TR-4, bis fünf Ebenen) und **Netzadapter der Standardklasse CDC-ECM** (TR-5). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+(TR-4, bis fünf Ebenen) und **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
 
 ## Aufbau
 
@@ -21,7 +21,7 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Controller | `src/xhci.rs`, `src/arena.rs` | Übernahme von der Firmware, Reset, DCBAA/Scratchpad/Befehls- und Ereignisring in einem DMA-Puffer von 128 Seiten, eine Unterbrechung, Befehle und Steuerübertragungen mit Frist |
 | Geräte | `src/geraete.rs` | Anschluss zurücksetzen, Adresse, Deskriptoren, Konfiguration, Bericht-Endpunkt; je Gerät ein virtuelles Eingabegerät; Abziehen gibt Slot und Seiten zurück |
 | Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
-| Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
+| Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
 | Kern | `svcdev/pci.rs`, `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
 
@@ -50,7 +50,10 @@ Geräte hinter ihm.
 **Netzadapter (TR-5):** Der Prozess meldet einen CDC-ECM-Adapter über die Rahmenbrücke als Schnittstelle `ethN`
 (Treibername `treiberprozess`) an; der Netzstapel bleibt im Kern, der Prozess bewegt nur Rahmen. Bietet ein Gerät
 mehrere Konfigurationen (QEMUs `usb-net`: RNDIS zuerst, CDC-ECM als zweite), nimmt der Prozess die mit der
-Standardklasse – kein Herstellerprotokoll mit eigenem Nachrichtenformat im Treiber. Die Adresse stammt aus der
+Standardklasse. Ein Gerät, das nur **RNDIS** spricht (Handy, das seine Verbindung teilt), wird über RNDIS bedient:
+Start, Adresse und Paketfilter als Nachrichten über Endpunkt 0, jeder Rahmen hinter einem Kopf von 44 Byte; Längen
+und Versätze aus dem Gerät werden gegen den Puffer geprüft, höchstens acht Rahmen je Übertragung. Die Option
+`--rndis-zuerst` kehrt die Vorliebe um (Prüfweg an QEMUs Adapter). Bei CDC-ECM stammt die Adresse stammt aus der
 Zeichenkette des Geräts (zwölf Hex-Ziffern); eine Gruppen- oder Nulladresse wird abgelehnt, das Gerät dann nicht
 bedient. Rahmen von 14 bis 1518 Byte; was nicht passt, wird verworfen. Ein Adapter je Controller (die Brücke kennt
 eine Schnittstelle je Handle); ein zweiter wird genannt und in Ruhe gelassen. Ohne Meldung des Adapters gilt die
@@ -60,8 +63,7 @@ beim nächsten Anmelden wieder übernommen.
 
 ## Verhalten und Grenzen
 
-* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über **RNDIS** (Handy-Tethering von
-  Android) und CDC-NCM, Tabletts und Tastaturen ohne Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, USB-Netz über CDC-NCM, Tabletts und Tastaturen ohne Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
   und lässt es in Ruhe.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
 * Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
@@ -87,11 +89,12 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | `SIGKILL` an den Treiber, Neustart | Knoten weg, Controller frei („bus-master aus, meldungen aus“), Neustart übernimmt, Taste und Zeiger wieder da |
 | Tastatur und Maus hinter einem Hub (`HUB=1`, QEMU `usb-hub`, Full Speed) | Hub mit 8 Anschlüssen erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab/an über den Status-Endpunkt; `SIGKILL` und Neustart |
 | USB-Netzadapter als einzige Netzkarte (`NETZ=1`, QEMU `usb-net`, CDC-ECM, Full Speed) | `eth0` mit der Adresse des Adapters; `nettest treiberprozess` (DHCP, DNS, TCP zum Wirt, Ping, Firewall, statisch und zurück) dreimal `NETTEST: ALLES OK`: nach dem Start, nach Abziehen und Anstecken des Adapters, nach `SIGKILL` und Neustart des Treibers |
+| Derselbe Adapter über RNDIS (`--rndis-zuerst`) | `eth0 … (rndis)`, `NETTEST: ALLES OK` nach dem Start und nach Abziehen und Anstecken |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
 
 Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
 Baum, Hub-Deskriptor, Statuswörter, CDC-ECM: Funktion finden auch bei abgeschnittenem Deskriptor, Adresse,
-Meldungen, Längen).
+Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adresse und Rahmen in ihren Grenzen).
 
 ## Offen
 
@@ -99,7 +102,8 @@ Meldungen, Längen).
 * Hubs: der Übersetzer-Weg (langsames Gerät hinter High-Speed-Hub), USB-3-Hubs und geschachtelte Hubs sind
   geschrieben, aber in QEMU nicht prüfbar (`usb-hub` ist Full Speed) – am Gerät mit Dockingstation zu belegen.
 * Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
-  schickt keine), Durchsatz ungemessen; RNDIS und CDC-NCM fehlen.
+  schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
+  weg) werden nicht ausgewertet; CDC-NCM fehlt.
 * Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
-  Bluetooth, RNDIS im Prozess – erst danach kann der Prozess Vorgabe werden.
+  Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
 * HID-Berichtsdeskriptoren (Tabletts, Medientasten); Fuzzing der Deskriptor-Zerlegung über `usb-redir`.

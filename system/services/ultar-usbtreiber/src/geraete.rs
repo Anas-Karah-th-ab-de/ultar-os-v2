@@ -69,6 +69,8 @@ pub struct Usb<'a> {
     pub reports_in: u64,
     /// Slots of hubs whose ports want a look.
     pub(crate) hub_todo: Vec<u32>,
+    /// Prefer RNDIS where an adapter offers it and the standard class (`--rndis-zuerst`).
+    pub rndis_first: bool,
 }
 
 fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
@@ -85,6 +87,7 @@ impl<'a> Usb<'a> {
             uinput,
             reports_in: 0,
             hub_todo: Vec::new(),
+            rndis_first: false,
         }
     }
 
@@ -272,19 +275,18 @@ impl<'a> Usb<'a> {
         Ok(what)
     }
 
-    /// The configuration to use: the first one, or a later one if only that has a network function
-    /// of the standard class (an adapter that also speaks a vendor's protocol is driven by the standard).
+    /// The configuration to use: the first one, or another one if that has the network function
+    /// this driver prefers (an adapter that speaks the standard class and a vendor's protocol is
+    /// driven by the standard).
     fn configuration(&mut self, d: &mut UsbDevice) -> io::Result<Vec<u8>> {
-        let first = self.config_descriptor(d, 0)?;
-        if ecm::find(&first).is_none() {
-            for i in 1..d.configs.min(CONFIGS_MAX) {
-                match self.config_descriptor(d, i) {
-                    Ok(cd) if ecm::find(&cd).is_some() => return Ok(cd),
-                    _ => {}
-                }
+        let mut all = vec![self.config_descriptor(d, 0)?];
+        for i in 1..d.configs.min(CONFIGS_MAX) {
+            if let Ok(cd) = self.config_descriptor(d, i) {
+                all.push(cd);
             }
         }
-        Ok(first)
+        let pick = ecm::choose(&all, self.rndis_first);
+        Ok(all.swap_remove(pick))
     }
 
     /// The configuration descriptor number `index` with everything that belongs to it.
