@@ -359,8 +359,7 @@ mod tests {
         assert_eq!(
             user.values.get("apps.install_selection"),
             Some(&Value::list(&[
-                "doc",
-                "sheet",
+                "office-suite",
                 "pdf",
                 "editor",
                 "foreign.linux-programs"

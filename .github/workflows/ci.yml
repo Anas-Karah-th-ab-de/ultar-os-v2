@@ -320,7 +320,8 @@ jobs:
         run: |
           # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
           # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
-          sudo apt-get install -y -q patchelf >/dev/null
+          # the owner's runners have it; apt there can be busy (exit 100, 17.12.2026)
+          command -v patchelf >/dev/null || sudo apt-get install -y -q patchelf >/dev/null
           bash tools/werkstatt/make-rust-toolchain.sh "$RUNNER_TEMP/werkstatt-rust" "$RUNNER_TEMP/werkstatt-rust"
           ULTAR_TEST_RUST="$RUNNER_TEMP/werkstatt-rust" cargo test --locked -p ultar-codewerk --test toolchain -- --nocapture
           # Room for the workspace tests that follow (the toolchain is a few GiB).
