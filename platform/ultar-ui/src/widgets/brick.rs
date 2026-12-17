@@ -100,6 +100,9 @@ pub enum BrickKind {
     },
     /// A round picture of a person (lock and login screens).
     Avatar,
+    /// The helper's figure above every window: how it is ([`super::FigureMood`]); opens the
+    /// helper, can be dragged.
+    Figure(super::FigureMood),
     /// A small history chart (the desktop's system display): one bar per sample in percent,
     /// oldest first, the newest at the end in full strength; `second`, when given, a line
     /// over them (the upload beside the download). A picture.
@@ -352,7 +355,7 @@ impl Brick {
                 BrickKind::QuickTile { .. }
                 | BrickKind::ModeCard { .. }
                 | BrickKind::UserCard { .. } => Radius::Card,
-                BrickKind::Avatar => Radius::Round,
+                BrickKind::Avatar | BrickKind::Figure(_) => Radius::Round,
                 _ => Radius::Control,
             };
             style::focus_ring(p, rect, ring);

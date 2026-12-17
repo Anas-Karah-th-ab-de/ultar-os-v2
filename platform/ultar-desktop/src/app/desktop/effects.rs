@@ -450,6 +450,7 @@ impl DesktopApp {
             self.sync_popup(screen)?;
         }
         self.sync_banners()?;
+        self.sync_figure()?;
         self.sync_mesh_toasts()
     }
 

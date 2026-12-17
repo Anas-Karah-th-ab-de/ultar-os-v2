@@ -69,6 +69,7 @@ pub(super) fn measure_kind(cx: &mut MeasureCx<'_>, brick: &Brick) -> Size {
         }
         BrickKind::Rule => Size::new(0.0, size::BORDER),
         BrickKind::Avatar => Size::new(Space::S48.points(), Space::S48.points()),
+        BrickKind::Figure(_) => super::brick_figure::measure(),
         BrickKind::UserCard { .. } => {
             Size::new(40.0 * Space::S4.points(), 26.0 * Space::S4.points())
         }
@@ -111,6 +112,7 @@ pub(super) fn paint_kind(
             selected,
         } => super::brick_desk::paint(p, cx, rect, v, (label, *icon, *side, *selected)),
         BrickKind::Meter { values, second } => super::brick_desk::meter(p, rect, values, second),
+        BrickKind::Figure(mood) => super::brick_figure::paint(p, cx, rect, v, *mood),
         BrickKind::Avatar => {
             let bg = p.color(ColorRole::Raised);
             let border = p.color(ColorRole::ControlBorder);

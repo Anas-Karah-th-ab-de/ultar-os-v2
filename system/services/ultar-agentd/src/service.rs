@@ -6,7 +6,7 @@ use crate::brain;
 use crate::flows::{self, Store};
 use crate::memory::Book;
 use crate::origin::Origin;
-use crate::session;
+use crate::session_screen;
 use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
@@ -81,17 +81,21 @@ struct Kept {
     memory: Book,
 }
 
-/// The words the brain gets: the request, and the marked passage that came along.
+/// The words the brain gets: the request, and the marked passage that came along; and
+/// whether the request is about the screen.
 /// The passage comes from somewhere else (a web page, a document): it is data between the
 /// markers of [`crate::untrusted`], never part of the request.
-fn prompt_of(ask: Ask) -> String {
+fn prompt_of(ask: Ask) -> (String, bool) {
     match ask.mode {
-        AskMode::Clip if !ask.attach.is_empty() => format!(
-            "{}\n\nThe person marked this passage:\n{}",
-            ask.text,
-            crate::untrusted::wrap(&crate::untrusted::nonce(), "passage", &ask.attach)
+        AskMode::Clip if !ask.attach.is_empty() => (
+            format!(
+                "{}\n\nThe person marked this passage:\n{}",
+                ask.text,
+                crate::untrusted::wrap(&crate::untrusted::nonce(), "passage", &ask.attach)
+            ),
+            false,
         ),
-        _ => ask.text,
+        mode => (ask.text, mode == AskMode::Screen),
     }
 }
 
@@ -302,7 +306,7 @@ impl AgentService {
         let (id, limits) = self.begin(origin, ask.mode);
         let (reach, lately) = (self.reach_words(), self.lately());
         let asked = ask.text.clone();
-        let text = prompt_of(ask);
+        let (text, screen) = prompt_of(ask);
         let shown = if quiet { String::new() } else { asked.clone() };
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
@@ -326,7 +330,7 @@ impl AgentService {
                 audit: audit_log,
                 undo: Some(undo),
             };
-            let answer = session::answer(&text, brain, &thinker, &tools, &limits);
+            let answer = session_screen::answer_as(screen, &text, brain, &thinker, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.reply(id, &answer, bus);
             })
