@@ -262,7 +262,8 @@ jobs:
           clean: false   # keep target/ on the owner's runners (cleaned below)
       - name: Leftovers of the last run on the owner's runner (target/ stays)
         if: runner.environment != 'github-hosted'
-        run: git clean -ffdxq -e target -e '/kernel/ultar-kern/target'
+        # as runner-prep.sh: what the QEMU jobs made as root (out/foreign-linux) stays, it is no input of the tests
+        run: git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
 
       - name: Room on a hosted runner (preinstalled SDKs the build does not use)
         if: runner.environment == 'github-hosted'
