@@ -6,9 +6,15 @@ use crate::pci::PciDev;
 use crate::syscall::with;
 
 const ENODATA: i64 = 61;
+/// Device part of a window id that names every network controller of the vendor.
+pub const ANY_NETWORK: u32 = 0xffff;
 
 /// The devices a process may bind (`DEVICE_HANDLE`). Set once, then only narrowed; inherited by
 /// children and kept across `execve` like the id window (`cred::IdWindow`).
+///
+/// An id with the device part [`ANY_NETWORK`] stands for every network controller (class 02) of
+/// that vendor: a driver for a family of sixty ids fits no two slots. It widens nothing by itself –
+/// a bind still needs the device to be one the kernel leaves to user mode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DeviceWindow {
     ids: [u32; 2],
@@ -22,7 +28,8 @@ impl DeviceWindow {
 
     pub(super) fn allows(&self, d: &PciDev) -> bool {
         let id = (d.vendor as u32) << 16 | d.device as u32;
-        id != 0 && self.ids.contains(&id)
+        let family = (d.vendor as u32) << 16 | ANY_NETWORK;
+        id != 0 && (self.ids.contains(&id) || d.class == 0x02 && d.vendor != 0 && self.ids.contains(&family))
     }
 
     fn packed(&self) -> u64 {

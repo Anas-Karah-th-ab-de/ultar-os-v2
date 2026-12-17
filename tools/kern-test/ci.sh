@@ -70,6 +70,8 @@
 #   5o4. a network card driven by a process (netz-treiber.sh, NETZ-TREIBER: ALLES OK): ultar-netztreiber with
 #       the one right device_handle drives virtio-net, the frames cross the handle's frame bridge to the kernel's
 #       network stack – the wired-network check of 5n over it, cable out and in, SIGKILL and restart,
+#   5o5. the same over an Intel 82574L (KARTE=e1000e, `ultar-netztreiber --e1000`, the card's MSI): handed over
+#       because the kernel isolates it; without VT-d, and with the switch word `kern`, the kernel driver keeps it,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -315,6 +317,12 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/netz-treiber.sh > "${NETZ_TRE
   echo "ok    $(tail -1 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}")"
 else
   echo "FAIL  NETZ-TREIBER"; tail -40 "${NETZ_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber.txt"}" || true; gate_failed
+fi
+# The same over an Intel 82574L driven by `ultar-netztreiber --e1000`, with the counter-checks (no VT-d, word `kern`).
+if IMG=out/ultar-kern-esp.img KARTE=e1000e NETZ_TREIBER_LOG=out/netz-treiber-e1000e.log bash tools/kern-test/netz-treiber.sh > "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}") (e1000e)"
+else
+  echo "FAIL  NETZ-TREIBER (e1000e)"; tail -40 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
