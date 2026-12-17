@@ -8,7 +8,7 @@ use crate::kanal::{Kanal, TcpTransport, Transport};
 use crate::proto::{Aufgabe, Ergebnis, Nachricht, Zustand};
 use crate::relay::{Anmeldung, Relais};
 use base64::Engine;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};

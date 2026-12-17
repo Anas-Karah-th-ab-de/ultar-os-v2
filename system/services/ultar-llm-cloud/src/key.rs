@@ -72,7 +72,7 @@ impl KeyStore {
     }
 
     fn cipher(secret: &[u8; SECRET]) -> Option<Aes256Gcm> {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret).ok()?;
+        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(secret).ok()?;
         mac.update(PURPOSE);
         Aes256Gcm::new_from_slice(&mac.finalize().into_bytes()).ok()
     }

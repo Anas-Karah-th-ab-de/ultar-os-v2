@@ -855,15 +855,15 @@ fn router(st: St) -> Router {
         .route("/api/password", post(api_password))
         .route("/api/status", get(api_status))
         .route("/api/services", get(api_services))
-        .route("/api/services/:name/:action", post(api_service_action))
-        .route("/api/logs/:name", get(api_logs))
-        .route("/api/power/:action", post(api_power))
+        .route("/api/services/{name}/{action}", post(api_service_action))
+        .route("/api/logs/{name}", get(api_logs))
+        .route("/api/power/{action}", post(api_power))
         .route("/api/apps", get(api_apps))
         .route(
             "/api/apps/install",
             post(api_install).layer(axum::extract::DefaultBodyLimit::disable()),
         )
-        .route("/api/apps/:id/remove", post(api_app_remove))
+        .route("/api/apps/{id}/remove", post(api_app_remove))
         .route("/api/apt", post(api_apt))
         .route("/api/ssh-keys", get(api_ssh_get).post(api_ssh_set))
         .layer(middleware::from_fn_with_state(st.clone(), guard))

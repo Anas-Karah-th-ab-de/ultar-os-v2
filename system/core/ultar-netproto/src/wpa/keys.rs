@@ -5,7 +5,7 @@
 
 use super::WpaError;
 use crate::Mac;
-use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use hmac::{Hmac, Mac as _};
 use sha1::Sha1;
 use sha2::Sha256;
@@ -77,7 +77,7 @@ fn hex(c: u8) -> u8 {
 /// HMAC-SHA1 of `parts` (concatenated) with `key`.
 pub fn hmac_sha1(key: &[u8], parts: &[&[u8]]) -> [u8; 20] {
     // HMAC accepts keys of any length: the error case cannot happen.
-    let mut mac = match <Hmac<Sha1> as hmac::Mac>::new_from_slice(key) {
+    let mut mac = match <Hmac<Sha1> as hmac::KeyInit>::new_from_slice(key) {
         Ok(m) => m,
         Err(_) => return [0; 20],
     };
@@ -90,7 +90,7 @@ pub fn hmac_sha1(key: &[u8], parts: &[&[u8]]) -> [u8; 20] {
 /// HMAC-SHA256 of `parts` (concatenated) with `key`.
 pub fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     // HMAC accepts keys of any length: the error case cannot happen.
-    let mut mac = match <Hmac<Sha256> as hmac::Mac>::new_from_slice(key) {
+    let mut mac = match <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key) {
         Ok(m) => m,
         Err(_) => return [0; 32],
     };
@@ -115,7 +115,11 @@ pub fn aes_cmac(key: &[u8], msg: &[u8]) -> [u8; 16] {
     let Ok(cipher) = aes::Aes128::new_from_slice(key) else {
         return [0; 16];
     };
-    let enc = |b: &mut [u8; 16]| cipher.encrypt_block(aes::Block::from_mut_slice(b));
+    let enc = |b: &mut [u8; 16]| {
+        let mut blk = aes::Block::from(*b);
+        cipher.encrypt_block(&mut blk);
+        b.copy_from_slice(&blk);
+    };
     let double = |b: &[u8; 16]| {
         let mut o = [0u8; 16];
         for i in 0..16 {
