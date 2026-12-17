@@ -128,7 +128,10 @@ fünf je Minute).
 **Dabei gefundener Fehler im Kern:** `write` auf eine Datei tat die Dateisystemarbeit unter der Prozesssperre
 `PROCS`. Ein wartender Plattenauftrag leiht mit `PROCS.try_lock`; hält ein zweiter Kern `PROCS` und wartet selbst
 auf die Sperre des Dateisystems, stehen beide (mit zwei Kernen bis zum Neustart durch den Wächter). Der Schreibpfad
-arbeitet jetzt nach dem Lösen der Sperre (`syscall.rs`, `Out::File`). Andere Stellen derselben Art siehe „Offen“.
+arbeitet jetzt nach dem Lösen der Sperre (`syscall.rs`, `Out::File`). Danach am Code durchgesehen und ebenso
+umgestellt: Schreiben des Kerns an eine Datei (`write_bytes`: `sendfile`, `sendmsg`), `ftruncate` (`fs::grow` fragt
+die Einhängetabelle), `msync` und das Sichern beim `munmap` (`filemap::sync_range`). `open`, `fsync`, `close`,
+`rename` und `link` speichern schon immer ohne die Sperre. Was bleibt, steht unter „Offen“.
 
 ## Prüfung
 
@@ -179,9 +182,13 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
   Daten durch die Brücke, mehr als zwei Kerne, Durchsatz (zwei Kopien je Auftrag), Wiederholungsläufe gegen
   seltene Wettläufe. Der Ersatzprozess wacht viermal je Sekunde auf. Fällt der Treiber aus, bevor ein Ersatz
   steht, endet der Auftrag nach der Wiederholung mit Fehler.
-* **Dateisystemarbeit unter `PROCS`:** behoben ist `write`. Nicht durchgesehen und mögliche Stellen derselben
-  Verklemmung, sobald die Startplatte ein Prozess ist: Lesen über `filemap::live`, `ftruncate` (`fs::grow`),
-  `munmap`/`msync` (`filemap::sync_range`), große Dateien in `ofile/large.rs`, Schließen und Prozessende.
+* **Dateisystemarbeit unter `PROCS` beim Abbau eines Prozesses:** `proc::end_group` gibt Deskriptoren und
+  Adressraum unter der Prozesssperre frei. Eine geschriebene, nicht geschlossene Datei (`Fd::drop`), eine große Datei
+  auf dem Weg zur Platte (`finish_spool`) und die letzte Abbildung einer beschriebenen Datei (`Backing::drop`,
+  `filemap::unmapped`) werden dabei gespeichert – mit der Startplatte als Prozess und zwei Kernen kann das
+  verklemmen. Nötig ist ein Abbau in zwei Schritten: unter der Sperre herausnehmen, ohne Sperre speichern, und
+  `wait` erst danach den Zombie sehen lassen (sonst liest der Elternprozess alten Inhalt). Das greift in den
+  Pfad jedes Prozessendes ein und ist ein eigener Schritt; bis dahin wird die Startplatte als Prozess nicht Vorgabe.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
 * **Nur virtio-blk, NVMe und AHCI.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine

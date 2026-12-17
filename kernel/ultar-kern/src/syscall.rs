@@ -2039,6 +2039,9 @@ fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
 /// Bytes aus dem Kern an einen Dateideskriptor schreiben. A full pipe takes what fits (short
 /// count); if nothing fits the caller waits and repeats the call, or gets `EAGAIN`.
 fn write_bytes(fd: u64, data: &[u8]) -> Res {
+    // a file is written after the process lock is released, as in `sys_write`: the file system may wait
+    // for a disk that a driver process serves, and that wait needs the process lock (proc::lend)
+    let mut file = None;
     let r = with(|p| {
         let Some(d) = p.fd(fd) else { return Err(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
@@ -2046,20 +2049,8 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
             FdKind::Console => Ok(None),
             FdKind::Null => Ok(Some(data.len())),
             FdKind::File { of, write: true, append, path, .. } => {
-                let append = *append;
-                let written = of.spool_write(append, data, max_file_bytes()).map(|r| r.map(|x| x.1)).unwrap_or_else(|| {
-                    of.change(|bytes| {
-                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                        file_write(bytes, &mut pos, path, data).map(|()| pos)
-                    })
-                });
-                match written {
-                    Ok(end) => {
-                        of.set_pos(end);
-                        Ok(Some(data.len()))
-                    }
-                    Err(e) => Err(Res::Val(e)),
-                }
+                file = Some((of.clone(), *append, path.clone()));
+                Ok(Some(data.len()))
             }
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
                 if pp.read_closed() {
@@ -2072,6 +2063,21 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         }
     })
     .unwrap_or(Err(Res::Val(-EBADF)));
+    if let Some((of, append, path)) = file {
+        let written = of.spool_write(append, data, max_file_bytes()).map(|r| r.map(|x| x.1)).unwrap_or_else(|| {
+            of.change(|bytes| {
+                let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                file_write(bytes, &mut pos, &path, data).map(|()| pos)
+            })
+        });
+        return match written {
+            Ok(end) => {
+                of.set_pos(end);
+                Res::Val(data.len() as i64)
+            }
+            Err(e) => Res::Val(e),
+        };
+    }
     match r {
         Ok(None) => {
             crate::heap::kernel(|| echo(data));
@@ -2380,34 +2386,39 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
         // the pages are charged to the caller's group (set for this call)
         return m.set_size(len).map_or_else(|e| e, |()| 0);
     }
-    with(|p| match p.fd(fd).map(|d| &mut d.kind) {
-        Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => -EFBIG,
+    // the file is taken under the process lock and changed after it: `fs::grow` asks the mount table,
+    // which a call that waits for a disk behind a driver process may hold (proc::lend needs the lock)
+    let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => Err(-EFBIG),
         // a file on its way to the disk piece by piece only grows at its end
-        Some(FdKind::File { of, write: true, .. }) if of.spooled() => -EINVAL,
-        Some(FdKind::File { of, write: true, path, .. }) => {
-            let changed = of.change(|data| {
-                if len as usize > data.len() && !fs::grow(path, len) {
-                    return Err(-ENOSPC);
-                }
-                match file_room(data, len as usize) {
-                    Some(v) => {
-                        v.resize(len as usize, 0);
-                        Ok(())
-                    }
-                    None => Err(-ENOMEM),
-                }
-            });
-            match changed {
-                Ok(()) => {
-                    crate::filemap::truncated(path, len);
-                    0
-                }
-                Err(e) => e,
-            }
-        }
-        _ => -EINVAL,
+        Some(FdKind::File { of, write: true, .. }) if of.spooled() => Err(-EINVAL),
+        Some(FdKind::File { of, write: true, path, .. }) => Ok((of.clone(), path.clone())),
+        _ => Err(-EINVAL),
     })
-    .unwrap_or(-EBADF)
+    .unwrap_or(Err(-EBADF));
+    let (of, path) = match file {
+        Ok(f) => f,
+        Err(e) => return e,
+    };
+    let changed = of.change(|data| {
+        if len as usize > data.len() && !fs::grow(&path, len) {
+            return Err(-ENOSPC);
+        }
+        match file_room(data, len as usize) {
+            Some(v) => {
+                v.resize(len as usize, 0);
+                Ok(())
+            }
+            None => Err(-ENOMEM),
+        }
+    });
+    match changed {
+        Ok(()) => {
+            crate::filemap::truncated(&path, len);
+            0
+        }
+        Err(e) => e,
+    }
 }
 
 fn sys_mkdir(dirfd: i64, path: u64, mode: u64) -> i64 {
@@ -4314,11 +4325,13 @@ fn sys_munmap(addr: u64, len: u64) -> i64 {
     if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
         return -EINVAL;
     }
+    // shared file mappings in the range are written to their files before the process lock is taken for
+    // the unmapping (filemap.rs: the store may wait for a disk behind a driver process)
+    crate::filemap::sync_range(addr, (len + 4095) & !4095);
     with(|p| {
         if !p.space().unreserve(addr, (len + 4095) & !4095) {
             return -ENOMEM;
         }
-        crate::filemap::sync_range(p, addr, (len + 4095) & !4095);
         p.space().unmap_shared(addr, (len + 4095) & !4095);
         p.space().unmap_range(addr, addr + ((len + 4095) & !4095));
         // the pages are freed once no other core can reach them any more (paging/mark.rs)
