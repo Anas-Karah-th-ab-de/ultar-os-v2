@@ -9,6 +9,7 @@
 //! and focus are never disturbed by page events.
 
 pub mod panels;
+pub mod vault;
 
 use crate::engine::TabId;
 use ultar_ui::icon::IconId;

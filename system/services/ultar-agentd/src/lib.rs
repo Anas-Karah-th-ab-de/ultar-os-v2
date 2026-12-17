@@ -26,6 +26,7 @@
 pub mod activity;
 pub mod audit;
 pub mod brain;
+pub mod calc;
 pub mod flows;
 pub mod grant;
 pub mod help;

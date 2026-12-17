@@ -12,6 +12,7 @@ mod input;
 mod overlay;
 mod page;
 mod text;
+mod vault;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
@@ -150,6 +151,8 @@ pub struct Browser<E: WebEngine> {
     asking: Option<Pending>,
     /// The typing in a text field of the page (`text.rs`).
     text: text::PageText,
+    /// The password vault (`vault.rs`).
+    vault: vault::Passwords,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -188,6 +191,12 @@ impl<E: WebEngine> Browser<E> {
             page: None,
         };
         let chrome = Chrome::build(&mut ui, &empty)?;
+        let mut passwords = vault::Passwords::default();
+        if let Some(p) = &paths {
+            let documents = p.downloads.parent().map(|h| h.join("Documents"));
+            let folders = documents.into_iter().chain([p.downloads.clone()]);
+            passwords.set_folders(folders.collect());
+        }
         let mut browser = Browser {
             engine,
             ui,
@@ -203,6 +212,7 @@ impl<E: WebEngine> Browser<E> {
             asker: Box::new(NoDialog),
             asking: None,
             text: text::PageText::default(),
+            vault: passwords,
         };
         browser.new_tab(false)?;
         Ok(browser)

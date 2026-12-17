@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::print::{AddOutcome, Format, PrintJob, PrintOutcome, Printer};
+use ultar_bus::messages::print::{AddOutcome, Format, Found, PrintJob, PrintOutcome, Printer};
 use ultar_i18n::Lang;
 use ultar_pdf::app::App;
 use ultar_pdf::print::{Feed, PrintPort};
@@ -26,6 +26,7 @@ struct Service {
     printers: Mutex<Vec<Printer>>,
     added: Mutex<Vec<String>>,
     jobs: Mutex<Vec<(PrintJob, Vec<u8>)>>,
+    found: Mutex<Vec<Found>>,
 }
 
 impl PrintPort for Service {
@@ -68,6 +69,10 @@ impl PrintPort for Service {
         self.jobs.lock().unwrap().push((job.clone(), data));
         PrintOutcome::Sent { job: 7 }
     }
+
+    fn discover(&self) -> Vec<Found> {
+        self.found.lock().unwrap().clone()
+    }
 }
 
 fn service(yes: bool, printers: Vec<Printer>) -> Arc<Service> {
@@ -76,6 +81,7 @@ fn service(yes: bool, printers: Vec<Printer>) -> Arc<Service> {
         printers: Mutex::new(printers),
         added: Mutex::new(Vec::new()),
         jobs: Mutex::new(Vec::new()),
+        found: Mutex::new(Vec::new()),
     })
 }
 
@@ -165,6 +171,41 @@ fn a_printer_is_added_by_its_address_and_gets_the_file_as_it_is() {
         *data,
         std::fs::read(fixture("plain3.pdf")).expect("fixture")
     );
+}
+
+#[test]
+fn a_printer_found_in_the_home_network_is_added_with_one_tap() {
+    let mut app = opened("print-found", "plain3.pdf");
+    let s = service(true, Vec::new());
+    *s.found.lock().unwrap() = vec![Found {
+        name: "HP LaserJet M110".into(),
+        address: "ipp://192.168.1.44:631/ipp/print".into(),
+    }];
+    app.set_printer(Some(s.clone())).expect("ui");
+    ctrl(&mut app, 'p');
+    settled(&mut app);
+    // no printer yet: the search ran by itself and offers what answered
+    assert!(shows(&mut app, "pdf.print.found"));
+    let id = app
+        .ui
+        .a11y_tree()
+        .into_iter()
+        .find(|n| n.role == Role::Button && n.name == Some(Label::data("HP LaserJet M110")))
+        .map(|n| n.id)
+        .expect("the found printer");
+    app.ui.layout();
+    let r = app.ui.rect(id).expect("on screen");
+    let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let button = PointerButton::Primary;
+    send(&mut app, Event::PointerMove { pos });
+    send(&mut app, Event::PointerDown { pos, button });
+    send(&mut app, Event::PointerUp { pos, button });
+    settled(&mut app);
+    assert_eq!(
+        *s.added.lock().unwrap(),
+        ["ipp://192.168.1.44:631/ipp/print"]
+    );
+    assert_eq!(app.print_status(), None);
 }
 
 #[test]

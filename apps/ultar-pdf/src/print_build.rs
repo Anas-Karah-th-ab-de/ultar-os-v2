@@ -23,6 +23,8 @@ pub(crate) struct PrintNodes {
     pub add: Option<NodeId>,
     pub field: Option<NodeId>,
     pub add_ok: Option<NodeId>,
+    /// One button per printer found in the home network, with its address.
+    pub found: Vec<(NodeId, String)>,
     pub remove: Option<NodeId>,
     pub cancel: Option<NodeId>,
     pub print: Option<NodeId>,
@@ -128,6 +130,7 @@ impl App {
             self.nodes.print.field = Some(field);
             self.nodes.print.add_ok = Some(ok);
             focus = Some(field);
+            self.print_found(dialog)?;
         } else {
             let add = self.ui.add(row, plain("pdf.print.add"))?;
             self.ui.set_disabled(add, busy)?;
@@ -139,6 +142,24 @@ impl App {
             self.nodes.print.remove = Some(remove);
         }
         Ok(focus)
+    }
+
+    /// The printers the search found: one tap adds one (the system dialog still asks).
+    fn print_found(&mut self, dialog: NodeId) -> Result<(), UiError> {
+        if self.system.print.found.is_empty() {
+            return Ok(());
+        }
+        let busy = self.system.print.busy();
+        let list = self.ui.add(dialog, Flex::column().gap(Space::S4))?;
+        let title = Text::new(Label::key("pdf.print.found")).color(ColorRole::TextMuted);
+        self.ui.add(list, title)?;
+        for found in self.system.print.found.clone() {
+            let button = Button::new(Label::data(&found.name)).variant(ButtonVariant::Plain);
+            let id = self.ui.add(list, button)?;
+            self.ui.set_disabled(id, busy)?;
+            self.nodes.print.found.push((id, found.address));
+        }
+        Ok(())
     }
 
     /// A click of the print dialog or of "Print"; `false`: not one of them.
@@ -165,9 +186,11 @@ impl App {
         } else if let Some(&(_, id)) = n.printers.iter().find(|(b, _)| Some(*b) == node) {
             self.system.print.chosen = Some(id);
             self.rebuild()?;
+        } else if let Some((_, address)) = n.found.iter().find(|(b, _)| Some(*b) == node) {
+            let address = address.clone();
+            self.print_add(&address)?;
         } else if node == n.add {
-            self.system.print.adding = true;
-            self.rebuild()?;
+            self.print_search()?;
         } else if node == n.remove {
             self.print_remove()?;
         } else if node == n.fewer || node == n.more {

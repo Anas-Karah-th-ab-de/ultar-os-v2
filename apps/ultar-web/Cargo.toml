@@ -50,11 +50,17 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 ultar-playback = { path = "../../platform/ultar-playback" }
 ultar-tor = { path = "../../platform/ultar-tor", optional = true }
 ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
+# The password vault (model::vault): KeePass files read, never written; no unsafe in the crate.
+keepass = "=0.18.9"
+uuid = "1"
+zeroize = "1"
 
 # Graviola has code only for x86_64 and aarch64; elsewhere (ARMv7 TV boxes) RustCrypto alone.
 [target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
 rustls-graviola = "0.4"
 
 [dev-dependencies]
+keepass = { version = "=0.18.9", features = ["save_kdbx4"] }
+argon2 = { package = "rust-argon2", version = "3" }
 ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }
 ultar-ui = { path = "../../platform/ultar-ui" }

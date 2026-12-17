@@ -21,6 +21,8 @@ pub enum Overlay {
     Downloads(DownloadsPanel),
     /// The settings.
     Settings(SettingsDialog),
+    /// The password vault.
+    Vault(crate::chrome::vault::VaultPanel),
 }
 
 impl Overlay {
@@ -31,6 +33,7 @@ impl Overlay {
             Overlay::Shield(p) => Some(p.dialog),
             Overlay::Downloads(p) => Some(p.dialog),
             Overlay::Settings(d) => Some(d.dialog),
+            Overlay::Vault(p) => Some(p.dialog),
         }
     }
 
@@ -173,6 +176,7 @@ impl<E: WebEngine> Browser<E> {
             Overlay::Shield(p) => return self.shield_action(&p, action),
             Overlay::Downloads(p) => return self.downloads_action(&p, action),
             Overlay::Settings(d) => return self.settings_action(&d, action),
+            Overlay::Vault(p) => return self.vault_action(&p, action),
         }
         Ok(true)
     }

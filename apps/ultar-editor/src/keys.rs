@@ -29,6 +29,8 @@ pub enum Effect {
     New,
     /// Find (Ctrl+F) or find and replace (Ctrl+H: `true`).
     Find(bool),
+    /// Check the spelling from the caret on (F7).
+    Spell,
 }
 
 /// Applies `key` to `doc`; `rtl` tells whether the caret's line runs right to left.
@@ -107,6 +109,7 @@ fn plain_key(doc: &mut Doc, key: Key, shift: bool, rtl: bool) -> Effect {
         Key::Tab => b.insert(INDENT),
         Key::Backspace => b.backspace(),
         Key::Delete => b.delete(),
+        Key::F(7) => return Effect::Spell,
         Key::PageUp => return Effect::Page(false),
         Key::PageDown => return Effect::Page(true),
         _ => return move_caret(doc, key, shift, rtl),

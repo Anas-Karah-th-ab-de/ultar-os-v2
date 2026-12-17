@@ -16,6 +16,7 @@ pub(super) struct FindNodes {
     prev: Option<NodeId>,
     one: Option<NodeId>,
     all: Option<NodeId>,
+    pub(super) spell: super::spell::SpellNodes,
 }
 
 impl Editor {
@@ -33,6 +34,7 @@ impl Editor {
             Ask::Name(_) => Label::key("editor.name.title"),
             Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
             Ask::Find(_) => Label::key("editor.find.title"),
+            Ask::Spell => Label::key("editor.spell.title"),
         };
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
@@ -49,6 +51,7 @@ impl Editor {
                 self.nodes.name_field = Some(self.ui.add(dialog, field)?);
             }
             Ask::Find(_) => self.find_body(dialog)?,
+            Ask::Spell => self.spell_body(dialog)?,
         }
         self.dialog_buttons(dialog, ask)?;
         self.ui.open_dialog(dialog)?;
@@ -94,7 +97,7 @@ impl Editor {
         };
         let (plain, danger) = (ButtonVariant::Plain, ButtonVariant::Danger);
         let cancel_key = match ask {
-            Ask::Find(_) => "editor.close",
+            Ask::Find(_) | Ask::Spell => "editor.close",
             _ => "editor.ask.cancel",
         };
         let cancel = button(cancel_key, plain)?;
@@ -114,8 +117,15 @@ impl Editor {
                 self.nodes.finder.all = Some(button("editor.find.replace_all", plain)?);
                 "editor.find.next"
             }
+            Ask::Spell => "editor.spell.skip",
         };
-        let ok = button(ok_key, ButtonVariant::Primary)?;
+        if ask == Ask::Spell {
+            self.spell_buttons(row)?;
+        }
+        let ok = self.ui.add(
+            row,
+            Button::new(Label::key(ok_key)).variant(ButtonVariant::Primary),
+        )?;
         self.nodes.ask_cancel = Some(cancel);
         self.nodes.ask_save = Some(ok);
         self.ui.set_default_action(dialog, Some(ok))?;
@@ -216,7 +226,8 @@ impl Editor {
             ActionKind::Activated | ActionKind::Submitted => {}
             _ => return Ok(()),
         }
-        if in_find && self.find_button(node)? {
+        let in_spell = self.ask == Some(Ask::Spell);
+        if (in_find && self.find_button(node)?) || (in_spell && self.spell_button(node)?) {
             return Ok(());
         }
         let n = &self.nodes;

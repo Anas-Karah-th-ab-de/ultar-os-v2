@@ -89,6 +89,8 @@ pub struct Secrets {
     pub passphrase: [Secret; 2],
     /// The recovery key of a device-chip installation (shown on the last step).
     pub recovery: Option<Secret>,
+    /// How quickly the password and passphrase are guessed (zxcvbn, kept for the last asked).
+    pub strength: crate::strength::Strength,
 }
 
 #[cfg(test)]

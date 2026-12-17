@@ -1,6 +1,6 @@
 # ultar-print – Drucken auf Netzwerkdruckern im Heimnetz
 
-Stand: 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` · Beleg: Linux (Unit- und Prozesstests mit echtem Broker, echtem Programm und nachgebautem IPP-Drucker; PWG-Raster des Lesers mit `ippevepcl`/`ippeveps` aus CUPS 2.4 gelesen, 10.12.2026); gegen einen echten Drucker, am Gerät und auf dem Ultar-Kern nicht gelaufen
+Stand: 17.12.2026 · geprüft gegen `main` mit Zweig `claude/project-thread-4a93zy` (GH-1: Suche im Heimnetz) · Beleg: Linux (Unit- und Prozesstests mit echtem Broker, echtem Programm und nachgebautem IPP-Drucker; PWG-Raster des Lesers mit `ippevepcl`/`ippeveps` aus CUPS 2.4 gelesen, 10.12.2026; mDNS-Suche gegen einen über mDNS angekündigten Testdrucker im Container, 17.12.2026); gegen einen echten Drucker, am Gerät und auf dem Ultar-Kern nicht gelaufen
 
 ## Zweck
 
@@ -23,8 +23,8 @@ PDF-Leser (`apps/ultar-pdf`, Strg+P).
 
 | Teil | Ort |
 |---|---|
-| Vertrag | `ultar_bus::messages::print`: `Printers` → `PrintersReply`; `AddPrinter { address }` → `AddOutcome` (`Added`, `Declined`, `BadAddress`, `NotLocal`, `Unreachable`, `NotAPrinter`, `Full`, `Busy`); `RemovePrinter { id }`; `PrintJob { printer, document, format, pages, copies, color, duplex }` + ein Deskriptor → `PrintOutcome`; Frage des Dialogs `AskPrint` → `PrintAnswer` (`sysdialog.print`) |
-| Dienst | `system/services/ultar-print`: `address.rs` (getippte Adressen, Heimnetz-Prüfung), `ipp.rs` (RFC 8010/8011: `Get-Printer-Attributes`, `Print-Job`), `http.rs` (POST, Auftrag in Stücken, Antwort höchstens 1 MiB), `store.rs` (höchstens 16 Drucker), `service.rs` |
+| Vertrag | `ultar_bus::messages::print`: `Printers` → `PrintersReply`; `AddPrinter { address }` → `AddOutcome` (`Added`, `Declined`, `BadAddress`, `NotLocal`, `Unreachable`, `NotAPrinter`, `Full`, `Busy`); `RemovePrinter { id }`; `PrintJob { printer, document, format, pages, copies, color, duplex }` + ein Deskriptor → `PrintOutcome`; Frage des Dialogs `AskPrint` → `PrintAnswer` (`sysdialog.print`); `Discover` → `DiscoverReply { found }` (höchstens 16 `Found { name, address }`) |
+| Dienst | `system/services/ultar-print`: `address.rs` (getippte Adressen, Heimnetz-Prüfung), `ipp.rs` (RFC 8010/8011: `Get-Printer-Attributes`, `Print-Job`), `http.rs` (POST, Auftrag in Stücken, Antwort höchstens 1 MiB), `store.rs` (höchstens 16 Drucker), `discover.rs` (mDNS/DNS-SD mit `mdns-sd` =0.23.0, MIT/Apache), `service.rs` |
 | Raster | `ultar-office` `pwg.rs` (PWG 5102.4: Kopf 1796 Byte, Zeilenwiederholung und Lauflängen) und `pdf.rs` `render_print` (RGB oder Grau nach BT.601, höchstens 40 Mio. Pixel je Seite) |
 | Leser | `apps/ultar-pdf/src/print.rs` (`PrintPort`, `BusPrinter`, Pipe und Schreib-Thread), `print_build.rs` (Knopf „Drucken“, Dialog) |
 | Systemdialog | Frage `Print` in `ultar-dialog-core`, Desktop (`dialog/view.rs`) und Handy (`dialog/questions.rs`): Drucker hinzufügen (Adresse) oder Auftrag (App, Dokument, Drucker, Seiten, Kopien) |
@@ -50,6 +50,16 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
   `drucker.fritz.box`, `[fd00::20]:631`, `ipp://host[:port][/pfad]`; ohne Port 631, ohne Pfad
   `/ipp/print`). Beim Hinzufügen fragt der Dienst den Drucker (`Get-Printer-Attributes`) nach Name,
   Formaten, Farbe, Duplex und Auflösungen und behält das in `printers.state` (0600, atomar).
+- **Suche im Heimnetz (GH-1, 17.12.2026).** Ist noch kein Drucker eingerichtet, sucht der
+  Druckdialog von selbst; „Hinzufügen“ sucht erneut. Der Dienst fragt 3 s lang per mDNS nach
+  `_ipp._tcp.local.` (`print.discover`) – er fragt nur, kündigt nie etwas an und meldet sich danach
+  ab. Ein Fund wird zu `ipp://host:port/pfad` (Pfad aus dem TXT-Eintrag `rp`, IPv4 zuerst), muss
+  dieselbe Adressprüfung wie eine getippte Adresse bestehen und im Heimnetz liegen; der Name kommt
+  aus `ty` oder dem Dienstnamen (höchstens 64 Zeichen). Ein Fund ist nur ein Vorschlag: Hinzufügen
+  fragt wie bisher den Systemdialog. Dafür sendet der Kern IPv4-Multicast (224.0.0.0/4) direkt an
+  die Gruppen-MAC 01:00:5e:… ohne ARP (`kernel/ultar-kern/src/socket.rs` `way_out`), und die Firewall
+  öffnet UDP 5353 nur für den Nutzer 854 (`rootfs/etc/ultar/firewall`). Das hebt die APP-4-Entscheidung
+  „Adresse statt Suche“ auf; das Tippen der Adresse bleibt.
 - **Formatwahl im Leser.** Nimmt der Drucker PDF, geht die Datei so, wie sie gerade gezeigt wird
   (Änderungen eingeschlossen); sonst PWG-Raster mit 300 dpi (oder der nächsten Auflösung, die der
   Drucker kann), farbig nur bei Farbdruckern. Ein mit Kennwort geöffnetes Dokument verlässt das
@@ -59,7 +69,7 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
   bei `print.print` einen Deskriptor übergeben. Startet beim ersten Aufruf, endet nach zwei Minuten
   Ruhe; 16 MiB, 16 Tasks.
 
-Grenzen: keine automatische Suche (mDNS/DNS-SD) – die Person tippt die Adresse; kein IPPS (TLS),
+Grenzen: die Suche findet nur IPP-Drucker, die sich per mDNS melden, und nur IPv4- oder IPv6-Adressen im Heimnetz (unter dem Ultar-Kern ungeprüft: Empfang der Multicast-Antworten); kein IPPS (TLS),
 der Auftrag geht im Heimnetz unverschlüsselt; beidseitig kann der Dienst, der Leser bietet es nicht
 an (das Raster der Rückseite müsste je Drucker gedreht werden); kein Seitenbereich, keine Papierwahl, kein Auftragsstatus nach
 dem Senden; bricht das Zeichnen einer Rasterseite mitten im Auftrag ab, bekommt der Drucker einen
@@ -78,7 +88,11 @@ gedruckt wird nur aus dem PDF-Leser (Bearbeiter, Office und Bilder folgen, DESKT
   erreicht den Drucker nicht, Ja fragt den Drucker und behält ihn, der Auftrag kommt Byte für Byte
   mit Ticket an (Format, Name, beidseitig, Farbe, Kopien), ohne Daten / leere Daten / zu viele Kopien /
   unbekannter Drucker abgewiesen; andere Apps dürfen weder drucken noch Drucker hinzufügen.
-- `ultar-office` `pwg.rs` (2) und `ultar-pdf` `tests/print.rs` (3): Strg+P, Drucker über die Adresse
+- `ultar-print` `discover.rs` (4, 17.12.2026): ein Fund wird zur IPP-Adresse (Pfad aus `rp`, Name
+  aus `ty`), fremde Netze und kaputte Einträge fallen weg, ein über einen zweiten mDNS-Dienst
+  angekündigter Testdrucker wird wirklich gefunden.
+- `ultar-office` `pwg.rs` (2) und `ultar-pdf` `tests/print.rs` (4; seit 17.12. auch „ein im Heimnetz
+  gefundener Drucker wird mit einem Tipp hinzugefügt“): Strg+P, Drucker über die Adresse
   hinzufügen, Kopien, die Datei wie sie ist an einen PDF-Drucker; drei Rasterseiten an einen Drucker
   ohne PDF und „Nein“ ist Nein; ein Dokument mit Kennwort geht nur als Raster.
 - Systemdialog: `ultar-mobile` `dialog_clicks` (Tippen nötig, keine Antwort ist Nein) und
@@ -98,3 +112,4 @@ nicht: kein IPv6); am Gerät und auf dem Ultar-Kern (Dienststart als Nutzer 854,
 ## Verlauf
 
 - 10.12.2026: angelegt (App-Welle 4, Zweig `claude/project-thread-6cyy4s`).
+- 17.12.2026: Suche im Heimnetz über mDNS/DNS-SD (GH-1, `mdns-sd`), Kern sendet IPv4-Multicast.

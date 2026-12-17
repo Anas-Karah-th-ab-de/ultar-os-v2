@@ -256,6 +256,8 @@ impl Wizard {
                 let [a, b] = &self.secrets.passphrase;
                 if a.len() < MIN_PASSPHRASE {
                     Some("installer.reason.pass_short")
+                } else if self.secrets.strength.weak(a.expose(), &self.own_words()) {
+                    Some("installer.reason.pass_weak")
                 } else if a != b {
                     Some("installer.reason.pass_mismatch")
                 } else {
@@ -265,12 +267,19 @@ impl Wizard {
         }
     }
 
+    /// The person's own words, which make a password that contains them easier to guess.
+    fn own_words(&self) -> [&str; 3] {
+        [&self.account[0], &self.account[1], &self.account[2]]
+    }
+
     fn password_blocked(&self) -> Option<&'static str> {
         let [a, b] = &self.secrets.password;
         if a.len() < MIN_PASSWORD {
             Some("installer.reason.password_short")
         } else if a.len() > MAX_PASSWORD {
             Some("installer.reason.password_long")
+        } else if self.secrets.strength.weak(a.expose(), &self.own_words()) {
+            Some("installer.reason.password_weak")
         } else if a != b {
             Some("installer.reason.password_mismatch")
         } else {
