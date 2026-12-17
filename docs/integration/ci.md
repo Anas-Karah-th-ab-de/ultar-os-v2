@@ -75,8 +75,11 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 - **Pull Request:** bewertet wird der ganze Pull Request gegen `main` – der Merge-Commit gegen seinen ersten Elternteil
   (`--basis HEAD^1`). Ein späterer reiner Doku-Push in einen Pull Request mit Code ändert daran nichts.
 - **Push auf `main`:** genau wie ein Pull Request, verglichen mit dem Stand des letzten `main`-Laufs, der bestanden hat
-  (seit 17.12.2026; vorher bei jedem Push alle Jobs – 220 Läufe in einer Woche). Ein neuerer Push bricht den älteren
-  Lauf ab, auch auf `main`; der neuere prüft dann beide Änderungen, weil er gegen den letzten grünen Stand vergleicht.
+  (seit 17.12.2026; vorher bei jedem Push alle Jobs – 220 Läufe in einer Woche).
+- **Höchstens ein CI-Lauf gleichzeitig:** ein neuer Lauf bricht den laufenden ab, egal auf welchem Zweig (eine
+  Gruppe `ci-einer`; nachts eigene Gruppe). Auf `main` geht nichts verloren, der nächste Lauf vergleicht gegen den
+  letzten grünen Stand; ein abgebrochener Pull Request läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
+  QEMU-Jobs eines schon abgebrochenen Laufs beenden sich im ersten Schritt (`bestanden.sh` fragt GitHub).
   Ohne lesbaren grünen Stand: Vergleich mit `github.event.before`.
 - **Nacht (02:17 UTC):** alle Jobs, ohne Vergleich – fängt Änderungen außerhalb des Repos (Sicherheitsmeldungen zu
   Crates, Paketspiegel) und alles, was die Auswahl übersehen hat. Ist `main` seit dem letzten bestandenen Nachtlauf

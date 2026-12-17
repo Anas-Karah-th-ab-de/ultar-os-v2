@@ -6,6 +6,9 @@
 # "Run workflow" (they run every job in full, also to catch a flaky pass), and only a passed run is remembered.
 #   bestanden.sh pruefen <job>   writes treffer=true|false to $GITHUB_OUTPUT
 #   bestanden.sh merken <job>    remembers the pass of <job> for this tree
+# pruefen first asks GitHub whether this run is still wanted: a job of a run that was cancelled (GitHub has handed such
+# jobs to the runners after the cancel, 17.12.2026) fails at once instead of holding a runner for an hour (needs
+# GH_TOKEN with actions:read; when GitHub does not answer, the job runs).
 # The key: the job, the tree of HEAD (every file of the checkout), the Rust toolchain, QEMU, OVMF and the kernel of
 # the runner (KVM). Stored in $ULTAR_CI_BESTANDEN (default ~/.cache/ultar-ci-bestanden), shared by the runners of
 # one user on one computer, entries older than 30 days are dropped.
@@ -13,6 +16,17 @@ set -euo pipefail
 cmd=${1:?"pruefen|merken <job>"} job=${2:?"<job>"}
 dir=${ULTAR_CI_BESTANDEN:-$HOME/.cache/ultar-ci-bestanden}
 out=${GITHUB_OUTPUT:-/dev/null}
+
+# a job of a cancelled run: stop before it builds anything
+if [ "$cmd" = pruefen ] && [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
+  stand=$(curl -fsS --max-time 20 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+    "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" 2>/dev/null |
+    python3 -c 'import json,sys; r=json.load(sys.stdin); print(r.get("status",""), r.get("conclusion") or "")' 2>/dev/null || true)
+  if [ "$stand" = "completed cancelled" ]; then
+    echo "BESTANDEN: Lauf $GITHUB_RUN_ID ist schon abgebrochen - der Job endet sofort und gibt den Runner frei"
+    exit 1
+  fi
+fi
 
 aus() {
   echo "BESTANDEN: aus ($1) - der Job läuft"
