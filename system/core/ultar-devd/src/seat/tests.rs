@@ -104,8 +104,8 @@ fn the_configuration_is_checked() {
     assert_eq!((shipped.group, shipped.virtual_allowed.len()), (SEAT, 0));
     assert_eq!(
         shipped.virtual_owners,
-        vec![827],
-        "the Bluetooth service only"
+        vec![827, 862],
+        "the Bluetooth service and the USB controller's driver process only"
     );
 }
 

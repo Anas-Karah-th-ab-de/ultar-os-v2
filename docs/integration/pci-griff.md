@@ -95,6 +95,12 @@ was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (kein MSI,
 Leitungsunterbrechung) und I210/I211/I225/I226 (anderes Unterbrechungsschema, in QEMU nicht belegbar). Der
 Konsolenbefehl `treiberprozess` reicht, was auf `--` folgt, an das Programm weiter.
 
+**USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
+im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
+`ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
+abschotten kann, sonst bindet der Kerntreiber (`drivers::user_mode`); die Kernkonsole gibt mit
+`treiberprozess … +eingabe` zusätzlich das Recht `input_inject`.
+
 ## Verhalten und Grenzen
 
 * Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie

@@ -17,6 +17,8 @@ args = [
     # Bluetooth keyboards and mice: the uinput devices made by ultar-btd (827), named
     # by the kernel (review S-4: no other software device joins the seat).
     "--allow-virtual-owner", "827",
+    # USB keyboards and mice where the controller's driver is a process (ultar-usbtreiber, 862)
+    "--allow-virtual-owner", "862",
     # ui.* permissions of apps: every app has its own user id (20000-49999,
     # ultar-launcher), so per-uid limits are per app; the launcher writes
     # their granted rights here (owner 805, not writable by others).

@@ -61,9 +61,9 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Geräte eines Kerntreibers nie.
 * **Abbau** am letzten Bezug (Deskriptor und Abbildungen), damit kein Prozess nach dem Ende noch Register oder Puffer
   erreicht; Neustart über `ultar-init` (`restart`).
-* **Erster Treiber:** virtio-rng (`ultar-zufallsquelle`) statt eines USB-Klassentreibers – USB-Klassentreiber hängen
-  nicht an einem PCI-Gerät, sondern brauchen eine Endpunkt-Schnittstelle am xHCI des Kerns; virtio-rng ist in QEMU
-  vollständig prüfbar (DMA, MSI-X, Absturz). Einzelheiten: `integration/pci-griff.md`.
+* **Erster Treiber:** virtio-rng (`ultar-zufallsquelle`) statt eines USB-Klassentreibers – virtio-rng ist in QEMU
+  vollständig prüfbar (DMA, MSI-X, Absturz). Einzelheiten: `integration/pci-griff.md`. USB zieht seit 17.12.2026 als
+  ganzer Controller aus, nicht über eine Endpunkt-Schnittstelle am xHCI des Kerns (`integration/usb-treiber.md`).
 
 ## Folgen
 
@@ -87,17 +87,23 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
   mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.
+* USB-Controller als Prozess, erster Schritt (`ultar-usbtreiber`: xHCI über das Handle, Boot-Tastatur und -Maus an
+  den Wurzelanschlüssen über `/dev/ultar/uinput`) – gebaut 17.12.2026, QEMU/TCG lokal (`usb-treiber.sh`); nur mit
+  Schalter des Inhabers und Abschottung, sonst Kerntreiber (`integration/usb-treiber.md`); Gerät und CI offen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
-  1. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
-     `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`), und ein Systemaufruf wartet im Kern nicht an
-     Ort und Stelle, sondern wird neu angesetzt (`Io::Block`). Ein Blocktreiber als Prozess braucht deshalb einen
-     Blockpuffer mit „fehlt → Auftrag an den Treiber, Aufruf wartet und wird wiederholt“. Das ist die Voraussetzung
-     für NVMe/AHCI/virtio-blk **und** für USB-Speicher; dazu müssen die Treiberprogramme der Startplatte vor ihr
-     geladen sein (Firmware-Phase).
-  2. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
-     eigene Domäne, MSI genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst verarbeitet
-     (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil); die Eingabe-Klassentreiber im Kern sind klein. Der Prozess
-     braucht Brücken für Eingabe, Speicher (Punkt 1), Ton, Kamera und Bluetooth; Netz hat die Rahmenbrücke. Ohne diese
-     Brücken gingen Funktionen verloren, deshalb kein Teilumzug als Vorgabe.
+  1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
+     eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
+     verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe steht (oben); es fehlen Hubs, Ton,
+     Kamera, Bluetooth, USB-Netz (Rahmenbrücke vorhanden) und Speicher (Punkt 2). Solange sie fehlen, gingen
+     Funktionen verloren – deshalb Schalter des Inhabers, keine Vorgabe.
+  2. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
+     `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`, rund 48 Stellen), und ein Systemaufruf wartet
+     im Kern nicht an Ort und Stelle, sondern wird neu angesetzt (`proc::switch_out`). Ein „Auftrag an den Treiber,
+     Aufruf wiederholen“ ist für Schreibpfade von ext4 nicht sicher (halb ausgeführte Aufrufe), und „ein anderer Kern
+     bedient den Treiber“ verklemmt sich, sobald dieser Kern selbst auf `BLOCK` wartet. Der tragfähige Weg ist ein
+     geschachtelter Lauf im Scheduler: der wartende Kern leiht seine CPU dem Treiberprozess, bis der Auftrag fertig
+     ist (`ultar_resume`/`ultar_back` mit eigenem Kontext). Das greift in Scheduler, Zustände je Kern (KPTI/PCID,
+     Heap-Kontext, Abrechnung) und Sperrreihenfolge ein und ist ein eigener Schritt; dazu müssen die Treiberprogramme
+     der Startplatte vor ihr geladen sein (Firmware-Phase). Voraussetzung für NVMe/AHCI/virtio-blk **und** USB-Speicher.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
   4. Grafik, Ton, NPU, PS/2 – je eine Brücke; übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.

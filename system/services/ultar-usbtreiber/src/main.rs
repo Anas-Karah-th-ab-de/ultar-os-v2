@@ -1,0 +1,93 @@
+//! `ultar-usbtreiber`: drives a USB host controller (xHCI) from user mode through the Ultar kernel's
+//! device handle and hands boot keyboards and mice to the kernel as virtual input devices. Without
+//! a controller the kernel leaves to user mode (`\ultar\treiberprozess` names none) it ends with
+//! success: there is nothing to drive.
+
+mod arena;
+mod geraete;
+mod xhci;
+
+use std::io;
+use std::path::Path;
+use std::process::ExitCode;
+use ultar_hal_pci::Device;
+
+/// PCI class of an xHCI controller: serial bus, USB, interface 0x30.
+const XHCI: u32 = 0x0c_0330;
+
+fn say(text: &str) {
+    eprintln!("usbtreiber: {text}");
+}
+
+fn fail(what: &str, e: io::Error) -> io::Error {
+    io::Error::new(e.kind(), format!("{what}: {e}"))
+}
+
+/// The first controller no other driver process holds and the kernel does not keep.
+fn bind() -> io::Result<Option<(Device, ultar_hal_pci::Address)>> {
+    let found = ultar_hal_pci::find_class(XHCI);
+    let mut kept = 0;
+    for at in &found {
+        match Device::bind(*at) {
+            Ok(d) => return Ok(Some((d, *at))),
+            // EPERM/EACCES: the kernel keeps it or it is outside the window; EBUSY: another process holds it
+            Err(e) if matches!(e.raw_os_error(), Some(1 | 13)) => kept += 1,
+            Err(e) if e.raw_os_error() == Some(16) => {}
+            Err(e) => return Err(fail("binden", e)),
+        }
+    }
+    say(&format!(
+        "kein freier controller ({} gefunden, {kept} behaelt der kern) - nichts zu tun",
+        found.len()
+    ));
+    Ok(None)
+}
+
+fn run() -> io::Result<()> {
+    let Some((dev, at)) = bind()? else {
+        return Ok(());
+    };
+    let uinput = ultar_hal_linux::uinput::node(Path::new("/"))
+        .ok_or_else(|| io::Error::other("kein uinput-knoten"))?;
+    let c = xhci::Controller::open(&dev).map_err(|e| fail("xhci", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} xhci gebunden: {} anschluesse, {} slots, kontext {} byte",
+        at.bus, at.dev, at.func, c.ports, c.max_slots, c.ctx
+    ));
+    let mut usb = geraete::Usb::new(c, uinput);
+    usb.scan();
+    usb.reports();
+    let r = loop {
+        if let Err(e) = dev.wait() {
+            break Err(fail("warten", e));
+        }
+        if !usb.c.alive() {
+            break Err(io::Error::other(
+                "geraet nicht vertrauenswuerdig: controller steht oder ist weg",
+            ));
+        }
+        usb.c.acknowledge();
+        usb.c.pump(&|_, _| true);
+        usb.reports();
+        usb.ports();
+        usb.reports();
+    };
+    say(&format!(
+        "ende mit {} geraet(en) nach {} berichten, {} verworfenen ereignissen",
+        usb.devices(),
+        usb.reports_in,
+        usb.c.dropped
+    ));
+    usb.c.stop();
+    r
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            say(&format!("FEHLER: {e}"));
+            ExitCode::FAILURE
+        }
+    }
+}

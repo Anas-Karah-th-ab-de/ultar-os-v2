@@ -1,0 +1,76 @@
+# USB-Controller als Prozess (`ultar-usbtreiber`)
+
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-3) auf `main` db10c307 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+
+## Zweck
+
+Der xHCI-Treiber des Kerns (`kernel/ultar-kern/src/drivers/gen_xhci.rs` samt Klassentreibern, rund 4 500 Zeilen,
+45 `unsafe`) verarbeitet in Ring 0, was fremde USB-Geräte liefern: Ereignisse, Deskriptoren, Berichte. Ein Fehler
+dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den Controller stattdessen als Prozess
+über das Geräte-Handle `/dev/ultar/pci` (`pci-griff.md`): Register, DMA-Puffer in der Domäne des Controllers und seine
+Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
+
+Erster Schritt, bewusst begrenzt: **Tastatur und Maus** (HID-Boot-Protokoll) an den **Wurzelanschlüssen**. Alles
+andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+
+## Aufbau
+
+| Teil | Ort | Aufgabe |
+|---|---|---|
+| Regeln ohne `unsafe` | `system/services/ultar-usbtreiber/src/lib.rs`, `input.rs` | TRB-Kodierung, Ereignisprüfung (`Event::valid`: Slot und Anschluss in den Grenzen des Controllers), Deskriptor-Zerlegung mit festen Obergrenzen (`interfaces`, höchstens 16), HID-Boot-Berichte → Eingabeereignisse |
+| Controller | `src/xhci.rs`, `src/arena.rs` | Übernahme von der Firmware, Reset, DCBAA/Scratchpad/Befehls- und Ereignisring in einem DMA-Puffer von 128 Seiten, eine Unterbrechung, Befehle und Steuerübertragungen mit Frist |
+| Geräte | `src/geraete.rs` | Anschluss zurücksetzen, Adresse, Deskriptoren, Konfiguration, Bericht-Endpunkt; je Gerät ein virtuelles Eingabegerät; Abziehen gibt Slot und Seiten zurück |
+| Kern | `svcdev/pci.rs`, `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
+| Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
+
+**Abgabe:** Der Kern überlässt einen USB-Controller nur dann einem Prozess, wenn der Inhaber ihn in
+`\ultar\treiberprozess` nennt (`vvvv:dddd`) **und** der Kern ihn abschotten kann (eigene VT-d-Domäne und Interrupt
+Remapping). Fehlt die Abschottung, bindet der Kerntreiber wie bisher – ein Rechner mit USB-Tastatur bleibt bedienbar –
+und der Prozess endet mit Erfolg („nichts zu tun“).
+
+**Gerätefenster:** Der Geräteteil `fffe` steht für jeden USB-Host-Controller (Klasse 0c, Unterklasse 03) des
+Herstellers, so wie `ffff` für jeden Netz-Controller. Es weitet nichts: gebunden wird nur, was der Kern abgibt.
+
+**Eingabe:** Der Prozess legt je Tastatur und Maus ein Gerät über `/dev/ultar/uinput` an („USB-Tastatur
+(Treiberprozess)“, „USB-Maus (Treiberprozess)“). Der Kern nennt den Erzeuger (uid 862); Sitz und Oberfläche lassen
+solche Geräte nur von den eingetragenen Kennungen zu (`devd-seat.toml` `virtual_owners`, `compositor.toml`
+`--allow-virtual-owner`). Die Ratenbegrenzung des Knotens gilt auch hier.
+
+**Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
+gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
+
+## Verhalten und Grenzen
+
+* Mit Schalter gehen am betroffenen Controller verloren: **Hubs** (also Geräte hinter einem Hub oder einer
+  Dockingstation), **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, **USB-Netz**, Tabletts und Tastaturen ohne
+  Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+  und lässt es in Ruhe.
+* Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
+* Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
+  ab; der neu gestartete Prozess übernimmt ihn und findet die Geräte erneut.
+* Kein USB3-Streams-, kein isochroner Transfer, kein Energiesparen der Anschlüsse.
+* Was der Prozess vom Gerät liest, bleibt in ihm: Ereignisse, die nicht zu Slot/Anschluss passen, werden verworfen
+  und gezählt; ein Endpunkt mit acht Fehlern in Folge ruht.
+
+## Prüfung
+
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (in `tools/kern-test/ci.sh` als 5o6):
+QEMU `qemu-xhci` hinter `intel-iommu` mit Remapping, `usb-kbd` und `usb-mouse`; `usb-treiber.py` spielt über den
+QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
+
+| Was | Ergebnis 17.12.2026 (QEMU/TCG lokal) |
+|---|---|
+| Abgabe und Start mit `device_handle` + `input_inject` | Controller gebunden, Tastatur und Maus als Eingabeknoten |
+| Taste A, Zeigerbewegung und linke Taste | kommen am jeweiligen Knoten an |
+| Tastatur abziehen und wieder anstecken | Knoten verschwindet, Maus bleibt, neuer Knoten, Taste B kommt an |
+| `SIGKILL` an den Treiber, Neustart | Knoten weg, Controller frei („bus-master aus, meldungen aus“), Neustart übernimmt, Taste und Zeiger wieder da |
+| Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
+
+Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte).
+
+## Offen
+
+* CI-Lauf unter KVM; echte Hardware (Intel-xHCI am Beelink) – dort mit Abbild, `ultar-init` und Dienst `usbtreiber`.
+* Hubs, Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
+  Bluetooth, USB-Netz im Prozess – erst danach kann der Prozess Vorgabe werden.
+* HID-Berichtsdeskriptoren (Tabletts, Medientasten); Fuzzing der Deskriptor-Zerlegung über `usb-redir`.

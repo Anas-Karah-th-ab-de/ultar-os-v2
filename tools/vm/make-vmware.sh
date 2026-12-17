@@ -148,7 +148,7 @@ PROGRAMS="$PROGRAMS ultar-sshd"
 # and publishes the device code before the launcher starts (each app gets its per-app id from the launcher)
 PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
-PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber"
+PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber"
 # the system apps (installed as signed packages through the launcher, step 2)
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
@@ -163,6 +163,9 @@ SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
 # Intel LAN of the e1000e family: a process where the kernel isolates the card (drivers::USER_MODE_ISOLATED), else the
 # kernel driver keeps it and the service ends with code 0
 SERVICES_UP="$SERVICES_UP netztreiber-e1000"
+# a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
+# \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
+SERVICES_UP="$SERVICES_UP usbtreiber"
 # the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
 # without it the switch in Settings does nothing (G1 14.12.2026)
 SERVICES_UP="$SERVICES_UP sshd"

@@ -1,0 +1,15 @@
+[package]
+name = "ultar-usbtreiber"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB host controller driver in user mode: xHCI through the Ultar kernel's device handle, boot keyboards and mice as virtual input devices (system services)"
+
+[[bin]]
+name = "ultar-usbtreiber"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
