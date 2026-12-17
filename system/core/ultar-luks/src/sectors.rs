@@ -2,7 +2,7 @@
 //! counted from the start of the encrypted area – as dm-crypt does.
 
 use crate::{Key, KEY_LEN, SECTOR};
-use aes::cipher::{generic_array::GenericArray, KeyInit};
+use aes::cipher::KeyInit;
 use aes::Aes256;
 use xts_mode::{get_tweak_default, Xts128};
 
@@ -12,8 +12,8 @@ pub struct Sectors(Xts128<Aes256>);
 impl Sectors {
     /// XTS with the first half of `key` for the data, the second for the tweak.
     pub fn new(key: &[u8; KEY_LEN]) -> Sectors {
-        let a = Aes256::new(GenericArray::from_slice(&key[..32]));
-        let b = Aes256::new(GenericArray::from_slice(&key[32..]));
+        let a = Aes256::new_from_slice(&key[..32]).expect("32-byte half key");
+        let b = Aes256::new_from_slice(&key[32..]).expect("32-byte half key");
         Sectors(Xts128::new(a, b))
     }
 

@@ -26,6 +26,28 @@ pub unsafe fn inb(port: u16) -> u8 {
     v
 }
 
+/// Writes the word `v` to the I/O port `port`.
+///
+/// # Safety
+/// As for [`outb`].
+// SAFETY: (contract) the port is the caller's – see `# Safety`; `out` touches no memory.
+#[inline]
+pub unsafe fn outw(port: u16, v: u16) {
+    asm!("out dx, ax", in("dx") port, in("ax") v, options(nomem, nostack, preserves_flags));
+}
+
+/// Reads a word from the I/O port `port`.
+///
+/// # Safety
+/// As for [`inb`].
+// SAFETY: (contract) the port is the caller's – see `# Safety`; `in` touches no memory.
+#[inline]
+pub unsafe fn inw(port: u16) -> u16 {
+    let v: u16;
+    asm!("in ax, dx", out("ax") v, in("dx") port, options(nomem, nostack, preserves_flags));
+    v
+}
+
 /// Writes the double word `v` to the I/O port `port`.
 ///
 /// # Safety

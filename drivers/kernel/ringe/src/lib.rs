@@ -11,7 +11,9 @@
 //! * [`nvme`]: Abschlusseintrag – Befehlskennung (CID), SQ-Kopf, SQ-Kennung;
 //! * [`xhci`]: Ereignis-TRB – Typ, Slot, Endpunkt; Obergrenzen für zurückgelegte Ereignisse und
 //!   Ereignisse je Durchlauf;
-//! * [`e1000`]: Empfangsdeskriptor – DD, EOP, Fehlerbits, Länge.
+//! * [`e1000`]: Empfangsdeskriptor – DD, EOP, Fehlerbits, Länge;
+//! * [`rtl8169`]: Realtek RTL8169/8168/8111/8101, Empfangsdeskriptor – OWN, FS/LS, Fehlersumme, Länge;
+//! * [`rtl8139`]: Realtek RTL8139, Kopf im Empfangs-Ringpuffer – Status, Länge, Schritt zum nächsten Kopf.
 //!
 //! Die Tests in `tests.rs` füttern jede Prüfung zusätzlich mit Zufallswerten (eigener xorshift-Generator,
 //! Durchläufe über `FUZZ_ITERS`, Startwert über `FUZZ_SEED`). Das ist **zufallsbasiertes, nicht
@@ -22,6 +24,8 @@
 
 pub mod e1000;
 pub mod nvme;
+pub mod rtl8139;
+pub mod rtl8169;
 pub mod virtq;
 pub mod xhci;
 

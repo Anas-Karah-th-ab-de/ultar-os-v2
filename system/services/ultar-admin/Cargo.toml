@@ -5,7 +5,7 @@ edition.workspace = true
 description = "Ultar OS – Web-Verwaltung für Server und Desktop (HTTPS, Anmeldung, Dienste, Apps, Systemzustand)"
 
 [dependencies]
-axum = { version = "0.7", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }

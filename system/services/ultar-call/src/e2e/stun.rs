@@ -3,7 +3,7 @@
 //! TURN server with long-term credentials, data indications and ChannelData.
 //! The TURN server only ever carries already sealed media (see [`crate::e2e::crypto`]).
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// Magic cookie of every STUN message.
@@ -176,7 +176,7 @@ impl Msg {
         out.extend_from_slice(&self.tx);
         out.extend_from_slice(&body);
         if let Some(a) = auth {
-            let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(&a.key())
+            let mut mac = <Hmac<sha1::Sha1> as KeyInit>::new_from_slice(&a.key())
                 .unwrap_or_else(|_| unreachable!("HMAC takes any key length"));
             mac.update(&out);
             out.extend_from_slice(&attr::INTEGRITY.to_be_bytes());

@@ -37,6 +37,10 @@ pub mod gen_intel_eth;
 pub mod gen_ixgbe;
 pub mod gen_smbus;
 pub mod gen_xhci;
+pub mod gen_rtl8139;
+pub mod gen_rtl8168;
+pub mod gen_ide;
+pub mod gen_ac97;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;
@@ -125,5 +129,9 @@ pub static ALL: &[&dyn Driver] = &[
     &gen_ixgbe::DRV,
     &gen_smbus::DRV,
     &gen_xhci::DRV,
+    &gen_rtl8139::DRV,
+    &gen_rtl8168::DRV,
+    &gen_ide::DRV,
+    &gen_ac97::DRV,
     // WERKSTATT-TREIBER-ENDE
 ];
