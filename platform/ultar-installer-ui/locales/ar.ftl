@@ -230,8 +230,10 @@ installer.component.size = الحجم غير محدَّد بعد
 
 installer.reason.tpm = شريحة الجهاز (TPM) غير متاحة
 installer.reason.pass_short = تحتاج عبارة المرور إلى 12 حرفاً على الأقل
+installer.reason.pass_weak = عبارة المرور سهلة التخمين – استخدم كلمات أكثر لا علاقة بينها
 installer.reason.pass_mismatch = العبارتان غير متطابقتين
 installer.reason.password_short = تحتاج كلمة المرور إلى 8 أحرف على الأقل
+installer.reason.password_weak = كلمة المرور سهلة التخمين – تجنّب الكلمات الشائعة والتسلسلات واسمك
 installer.reason.password_long = كلمة المرور طويلة جداً
 installer.reason.password_mismatch = كلمتا المرور غير متطابقتين
 installer.reason.password_hash = تعذّر تجهيز كلمة المرور

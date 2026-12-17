@@ -24,6 +24,7 @@ pub mod ports;
 pub mod secret;
 pub mod ssh_key;
 pub mod step;
+pub mod strength;
 pub mod view;
 pub mod wizard;
 

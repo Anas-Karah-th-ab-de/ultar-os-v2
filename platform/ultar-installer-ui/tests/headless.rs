@@ -8,7 +8,7 @@ use ultar_installer_ui::headless::{confirm, HeadlessError, Spec};
 use ultar_installer_ui::wizard::Step;
 use ultar_slots::SlotTable;
 
-const SPEC: &str = "disk = Disk\nerase = Disk\nlang = en\nkeyboard = us\ntimezone = UTC\nuser = anas\ndevice = box-1\npassword = 24680135792\n";
+const SPEC: &str = "disk = Disk\nerase = Disk\nlang = en\nkeyboard = us\ntimezone = UTC\nuser = anas\ndevice = box-1\npassword = ab-test-24680135792\n";
 const GIB: u64 = 1 << 30;
 
 #[test]
@@ -97,12 +97,23 @@ fn nothing_is_confirmed_without_the_erase_line_or_against_the_wizards_rules() {
         ))
     );
     assert_eq!(
-        run(&SPEC.replace("24680135792", "short"), &disk),
+        run(&SPEC.replace("ab-test-24680135792", "short"), &disk),
         Err(HeadlessError::Blocked(
             Step::Account,
             "installer.reason.password_short"
         ))
     );
+    // long enough, but among the first guesses of every attacker (zxcvbn)
+    for easy in ["12345678", "password1", "anas2024"] {
+        assert_eq!(
+            run(&SPEC.replace("ab-test-24680135792", easy), &disk),
+            Err(HeadlessError::Blocked(
+                Step::Account,
+                "installer.reason.password_weak"
+            )),
+            "{easy}"
+        );
+    }
     assert_eq!(sha(&disk), before);
     // a disk too small for the layout stops at the disk step
     let small = target(&scratch("headless-small"), 64 << 20);

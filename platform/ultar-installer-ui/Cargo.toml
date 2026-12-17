@@ -47,6 +47,8 @@ getrandom = "0.2"
 # Argon2id hash of the user password for the first start (RustCrypto, pure Rust)
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
 zeroize = "1"
+# Password strength: blocks passwords that are guessed quickly (MIT, github.com/shssoichiro/zxcvbn-rs)
+zxcvbn = { version = "=3.1.2", default-features = false }
 
 [dev-dependencies]
 ultar-slots = { path = "../../system/core/ultar-slots" }

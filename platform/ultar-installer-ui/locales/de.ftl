@@ -230,8 +230,10 @@ installer.component.size = Größe noch unbekannt
 
 installer.reason.tpm = Der Gerätechip (TPM) ist nicht verfügbar
 installer.reason.pass_short = Die Passphrase braucht mindestens 12 Zeichen
+installer.reason.pass_weak = Die Passphrase ist leicht zu erraten – mehr Wörter ohne Zusammenhang nehmen
 installer.reason.pass_mismatch = Die Passphrasen sind verschieden
 installer.reason.password_short = Das Passwort braucht mindestens 8 Zeichen
+installer.reason.password_weak = Das Passwort ist leicht zu erraten – keine gängigen Wörter, Folgen oder den eigenen Namen
 installer.reason.password_long = Das Passwort ist zu lang
 installer.reason.password_mismatch = Die Passwörter sind verschieden
 installer.reason.password_hash = Das Passwort konnte nicht vorbereitet werden
