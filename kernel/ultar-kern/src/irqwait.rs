@@ -48,10 +48,27 @@ pub fn in_wait() -> bool {
     IN_WAIT[crate::percpu::id() % 64].load(Ordering::Relaxed)
 }
 
+/// This core waits in the kernel for a driver process (`proc::lend`): interrupts are taken as in
+/// a wait for a disk. Returns what to hand to [`release`].
+pub fn hold() -> bool {
+    IN_WAIT[crate::percpu::id() % 64].swap(true, Ordering::Relaxed)
+}
+
+/// Ends [`hold`].
+pub fn release(before: bool) {
+    IN_WAIT[crate::percpu::id() % 64].store(before, Ordering::Relaxed);
+}
+
 /// The handler of `vector` only counts: it may run while a core waits.
 pub fn mark_safe(vector: u8) {
     let (i, b) = bit(vector);
     SAFE[i].fetch_or(b, Ordering::Relaxed);
+}
+
+/// The vector goes back to the pool: its next handler is not known to be safe during a wait.
+pub fn unmark_safe(vector: u8) {
+    let (i, b) = bit(vector);
+    SAFE[i].fetch_and(!b, Ordering::Relaxed);
 }
 
 /// A pool vector fired on a waiting core: `true` if its handler may run now, else it is noted

@@ -19,6 +19,11 @@
 #    protocol of phone tethering, with pulling and plugging;
 #  - a USB tablet (TABLETT=1, QEMU's `usb-tablet`): the driver reads its report descriptor and the
 #    position and click the host sets arrive at a virtual tablet; pulling it removes the node;
+#  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
+#    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
+#    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
+#    stick pulled (a read fails at once) and plugged in again, the driver killed and restarted –
+#    with one processor (the waiting processor runs the driver itself) and with two;
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
@@ -123,6 +128,44 @@ TABLETT=1 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$S
 for expect in "anschluss 7: tablett" "USBPROZ-TABLETT: ALLES OK" "anschluss 7: geraet weg"; do
   if grep -aqF -- "$expect" "$LOG.tablett"; then echo "ok    usb-treiber tablett: $expect"; else echo "FAIL  usb-treiber tablett: $expect"; fail=1; fi
 done
+# a USB stick as a disk of the kernel's block layer, driven by the same process over the block bridge
+mkdir "$SCRATCH/inhalt"
+python3 - "$SCRATCH/inhalt" > "$SCRATCH/summen" <<'PY'
+import hashlib, sys
+def content(seed, n):
+    out = b""
+    i = 0
+    while len(out) < n:
+        out += hashlib.sha256(f"{seed}-{i}".encode()).digest(); i += 1
+    return out[:n]
+for name, n in (("eins.bin", 700_000), ("zwei.bin", 300_001), ("drei.bin", 150_000)):
+    data = content(name, n)
+    open(f"{sys.argv[1]}/{name}", "wb").write(data)
+    s = 0
+    for b in data:
+        s = (s * 31 + b) & 0xffffffff
+    print(name, (s + n) & 0xffffffff)
+PY
+sum_of() { awk -v f="$1" '$1 == f { print $2 }' "$SCRATCH/summen"; }
+truncate -s 64M "$SCRATCH/stick.img"
+mkfs.ext4 -q -F -O ^metadata_csum_seed,^orphan_file -d "$SCRATCH/inhalt" "$SCRATCH/stick.img" || { echo "FAIL  usb-treiber: mkfs.ext4"; exit 1; }
+for CORES in 1 2; do
+  cp "$SCRATCH/stick.img" "$SCRATCH/stick-$CORES.img"
+  SPEICHER="$SCRATCH/stick-$CORES.img" SMP="$CORES" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+    "$START" "?speicher platte" "platten probe 1" "einhaengen" \
+    "/bin/plattenproz lies @/eins.bin $(sum_of eins.bin) @/zwei.bin $(sum_of zwei.bin)" "/bin/usbproz pruefe" \
+    '!device_del stick' "?geraet weg" "lesen 1 0" '!device_add usb-storage,bus=xhci.0,drive=us,id=stick' "?speicher platte" "platten probe 1" \
+    "/bin/usbproz absturz" "$START" "?speicher platte" "/bin/plattenproz lies @/drei.bin $(sum_of drei.bin)" \
+    "zeige /proc/ultar/pci-griffe" > "$LOG.speicher$CORES" 2>&1 || true
+  for pair in "3:speicher platte 1, 64 MB" "3:(treiberprozess, blockbruecke)" "2:PLATTEN-PROBE: ALLES OK" "2:PLATTENPROZ-LIES: ALLES OK" \
+      "1:USBPROZ-PRUEFE: ALLES OK" "1:Fehler: treiberprozess meldet einen fehler" "1:USBPROZ-ABSTURZ: ALLES OK" "1:(nur lesen, nachtraeglich)"; do
+    n=$(grep -acF -- "${pair#*:}" "$LOG.speicher$CORES" || true)
+    if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber speicher smp$CORES: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber speicher smp$CORES: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
+  done
+  if grep -aqF -- "treiberprozess antwortet nicht" "$LOG.speicher$CORES"; then echo "FAIL  usb-treiber speicher smp$CORES: a request ran out of time"; fail=1; fi
+  # the stick holds what it held: the probes put their sector back, nothing else writes
+  if cmp -s "$SCRATCH/stick.img" "$SCRATCH/stick-$CORES.img"; then echo "ok    usb-treiber speicher smp$CORES: stick unchanged"; else echo "FAIL  usb-treiber speicher smp$CORES: stick changed"; fail=1; fi
+done
 # counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
 # over; the kernel's driver keeps it and the process finds nothing to take
 IOMMU=0 SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" > "$LOG.ohne" 2>&1 || true
@@ -130,6 +173,6 @@ for expect in "behaelt der kern) - nichts zu tun" "gen-xhci"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

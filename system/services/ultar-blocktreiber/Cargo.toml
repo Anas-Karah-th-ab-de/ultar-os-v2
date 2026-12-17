@@ -1,0 +1,14 @@
+[package]
+name = "ultar-blocktreiber"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Disk driver in user mode: virtio-blk (virtio 1.x over PCI), NVMe and SATA (AHCI) through the Ultar kernel's device handle, the requests of the kernel's block layer over the block bridge (system services)"
+
+[[bin]]
+name = "ultar-blocktreiber"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }

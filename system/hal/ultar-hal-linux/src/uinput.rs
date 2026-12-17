@@ -136,10 +136,20 @@ impl VirtualInput {
 
     /// Creates a device through the `uinput` node at `node` (see [`node`]).
     pub fn create_at(node: &Path, shape: Shape, name: &str) -> std::io::Result<Self> {
-        let file = OpenOptions::new()
+        Self::create_on(Self::open_node(node)?, shape, name)
+    }
+
+    /// Opens the `uinput` node at `node` without creating a device yet: for a caller that must
+    /// not open files later (see [`VirtualInput::create_on`]).
+    pub fn open_node(node: &Path) -> std::io::Result<std::fs::File> {
+        OpenOptions::new()
             .write(true)
             .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)
-            .open(node)?;
+            .open(node)
+    }
+
+    /// Creates a device on `file`, which [`VirtualInput::open_node`] opened.
+    pub fn create_on(file: std::fs::File, shape: Shape, name: &str) -> std::io::Result<Self> {
         set(&file, UI_SET_EVBIT, 1)?; // EV_KEY
         match shape {
             Shape::Keyboard => {

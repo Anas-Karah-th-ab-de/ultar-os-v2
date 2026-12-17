@@ -1,0 +1,182 @@
+//! `ultar-blocktreiber`: drives a disk from user mode (see the crate's documentation): a virtio
+//! disk, with `--nvme` the first NVMe controller, with `--ahci` the first SATA disk of an AHCI
+//! controller. Without such a disk, or when the kernel
+//! keeps every one (`\ultar\treiberprozess` does not name it, or the kernel cannot isolate it),
+//! it ends with success: there is nothing to drive.
+//!
+//! While a request is under way the kernel waits for it in place and runs this process on the
+//! waiting processor: until the answer is reported the loop touches the device handle and its own
+//! memory only. Everything it needs is allocated before the disk is announced; it says nothing
+//! between a request and its answer.
+
+mod ahci_disk;
+mod nvme_disk;
+mod virtio_disk;
+
+use std::io;
+use std::process::ExitCode;
+use ultar_blocktreiber::{job, Job};
+use ultar_hal_pci::{Address, Device, BLK_MAX};
+
+const VIRTIO: u16 = 0x1af4;
+/// virtio-blk: modern, and transitional (driven through its modern interface).
+const VIRTIO_DISKS: [u16; 2] = [0x1042, 0x1001];
+/// Mass storage, non-volatile memory, NVM Express (the sysfs file `class`).
+const CLASS_NVME: u32 = 0x01_08_02;
+/// Mass storage, Serial ATA, AHCI.
+const CLASS_AHCI: u32 = 0x01_06_01;
+
+fn say(text: &str) {
+    eprintln!("blocktreiber: {text}");
+}
+
+fn fail(what: &str, e: io::Error) -> io::Error {
+    io::Error::new(e.kind(), format!("{what}: {e}"))
+}
+
+fn untrusted(what: &str) -> io::Error {
+    io::Error::other(format!("geraet nicht vertrauenswuerdig: {what}"))
+}
+
+/// A disk behind the bridge.
+trait Backend {
+    /// Sectors of 512 bytes.
+    fn capacity(&self) -> u64;
+    /// One line for the start message.
+    fn describe(&self) -> String;
+    /// Before the first request.
+    fn start(&mut self);
+    /// Hands `job` to the device and waits for its answer; a write's data is in `buf`, a read's
+    /// data goes there. `Ok(false)`: the device refused it. `Err`: the device is not to be
+    /// trusted any more.
+    fn transfer(&mut self, job: &Job, buf: &mut [u8]) -> io::Result<bool>;
+    /// After every wait without request: whether the device still works.
+    fn healthy(&mut self) -> io::Result<()>;
+    /// At the end.
+    fn stop(&mut self);
+}
+
+/// Counts of the requests served and refused.
+#[derive(Default)]
+struct Counts {
+    served: u64,
+    refused: u64,
+}
+
+/// Serves every request that waits. A request the kernel gave up meanwhile is not an error (its
+/// answer is refused with `EINVAL`).
+fn serve(dev: &Device, disk: &mut dyn Backend, buf: &mut [u8], n: &mut Counts) -> io::Result<()> {
+    while let Some(r) = dev.blk_next(buf).map_err(|e| fail("auftrag holen", e))? {
+        let ok = match job(&r, disk.capacity()) {
+            Some(j) => disk.transfer(&j, buf)?,
+            None => false,
+        };
+        match dev.blk_done(r.id, ok, buf) {
+            Ok(()) => {}
+            Err(e) if e.raw_os_error() == Some(22) => {}
+            Err(e) => return Err(fail("auftrag melden", e)),
+        }
+        n.served += ok as u64;
+        n.refused += !ok as u64;
+    }
+    Ok(())
+}
+
+/// Binds the first of `disks` the kernel hands out: it keeps (EPERM) what the switch file does
+/// not name, hands nobody (EACCES) what it cannot isolate; another driver process may hold one
+/// (EBUSY).
+fn bind(what: &str, disks: &[Address]) -> io::Result<Option<(Device, Address)>> {
+    let mut kept = 0;
+    for at in disks {
+        match Device::bind(*at) {
+            Ok(d) => return Ok(Some((d, *at))),
+            Err(e) if matches!(e.raw_os_error(), Some(1 | 13)) => kept += 1,
+            Err(e) if e.raw_os_error() == Some(16) => {}
+            Err(e) => return Err(fail("binden", e)),
+        }
+    }
+    say(&format!(
+        "kein freier {what}-datentraeger ({} gefunden, {kept} behaelt der kern) - nichts zu tun",
+        disks.len()
+    ));
+    Ok(None)
+}
+
+/// Announces the disk and serves it until the device or the handle fails.
+fn drive(dev: &Device, at: Address, disk: &mut dyn Backend) -> io::Result<()> {
+    let mut buf = vec![0u8; BLK_MAX];
+    // the kernel's block layer may be busy with another disk of a driver process: try again
+    let nr = loop {
+        match dev.blk_attach(disk.capacity()) {
+            Err(e) if e.raw_os_error() == Some(11) => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            r => break r.map_err(|e| fail("datentraeger anmelden", e))?,
+        }
+    };
+    say(&format!(
+        "{:02x}:{:02x}.{} gebunden, platte {nr}, {} MB, {}",
+        at.bus,
+        at.dev,
+        at.func,
+        disk.capacity() >> 11,
+        disk.describe()
+    ));
+    let mut n = Counts::default();
+    disk.start();
+    let r = loop {
+        if let Err(e) = serve(dev, disk, &mut buf, &mut n) {
+            break Err(e);
+        }
+        if let Err(e) = dev.wait().map_err(|e| fail("warten", e)) {
+            break Err(e);
+        }
+        if let Err(e) = disk.healthy() {
+            break Err(e);
+        }
+    };
+    say(&format!(
+        "ende nach {} bedienten und {} abgelehnten auftraegen",
+        n.served, n.refused
+    ));
+    disk.stop();
+    r
+}
+
+fn run() -> io::Result<()> {
+    if std::env::args().any(|a| a == "--nvme") {
+        let found = ultar_hal_pci::find_class(CLASS_NVME);
+        let Some((dev, at)) = bind("nvme", &found)? else {
+            return Ok(());
+        };
+        let mut disk = nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?;
+        return drive(&dev, at, &mut disk);
+    }
+    if std::env::args().any(|a| a == "--ahci") {
+        let found = ultar_hal_pci::find_class(CLASS_AHCI);
+        let Some((dev, at)) = bind("ahci", &found)? else {
+            return Ok(());
+        };
+        let mut disk = ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?;
+        return drive(&dev, at, &mut disk);
+    }
+    let found: Vec<_> = VIRTIO_DISKS
+        .iter()
+        .flat_map(|&d| ultar_hal_pci::find_all(VIRTIO, d))
+        .collect();
+    let Some((dev, at)) = bind("virtio", &found)? else {
+        return Ok(());
+    };
+    let mut disk = virtio_disk::Disk::open(&dev)?;
+    drive(&dev, at, &mut disk)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            say(&format!("FEHLER: {e}"));
+            ExitCode::FAILURE
+        }
+    }
+}
