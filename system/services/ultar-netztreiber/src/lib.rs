@@ -208,6 +208,56 @@ pub mod e610 {
     }
 }
 
+/// Intel e1000e family (82571–82574, 82583, I217–I219): what `e1000.rs` computes without the card.
+pub mod e1000 {
+    /// Device ids this driver takes – the kernel's `drivers::USER_MODE_ISOLATED` (a test compares).
+    pub const DEVICES: [u16; 36] = [
+        0x105e, 0x105f, 0x10a4, 0x10b9, 0x10d3, 0x10f6, 0x150c, 0x153a, 0x153b, 0x155a, 0x1559,
+        0x15a0, 0x15a1, 0x15a2, 0x15a3, 0x156f, 0x1570, 0x15b7, 0x15b8, 0x15b9, 0x15bb, 0x15bc,
+        0x15bd, 0x15be, 0x15d6, 0x15d7, 0x15d8, 0x15e3, 0x0d4e, 0x0d4f, 0x0d4c, 0x0d4d, 0x15fb,
+        0x15fc, 0x1a1e, 0x1a1f,
+    ];
+    /// Interrupt causes (ICR/IMS): link change, receive ring low, receive overrun, frame received.
+    pub const LSC: u32 = 1 << 2;
+    pub const RXDMT0: u32 = 1 << 4;
+    pub const RXO: u32 = 1 << 6;
+    pub const RXT0: u32 = 1 << 7;
+    /// The causes the driver lets through.
+    pub const CAUSES: u32 = LSC | RXDMT0 | RXO | RXT0;
+
+    /// Link and speed (Mbit/s) from `STATUS` (LU, bits 7:6).
+    pub fn link(status: u32) -> (bool, u32) {
+        if status == u32::MAX || status & 2 == 0 {
+            return (false, 0);
+        }
+        (
+            true,
+            match (status >> 6) & 3 {
+                0 => 10,
+                1 => 100,
+                _ => 1000,
+            },
+        )
+    }
+
+    /// `EERD` value that starts reading NVM word `i` (e1000e layout: address from bit 2).
+    pub fn eerd_start(i: u32) -> u32 {
+        1 | i << 2
+    }
+
+    /// The word of a finished `EERD` read (done: bit 1), else `None`.
+    pub fn eerd_word(v: u32) -> Option<u16> {
+        (v != u32::MAX && v & 2 != 0).then_some((v >> 16) as u16)
+    }
+
+    /// The MAC of NVM words 0–2.
+    pub fn mac_of_words(w: [u16; 3]) -> Option<[u8; 6]> {
+        let b = |i: usize| w[i].to_le_bytes();
+        let mac = [b(0)[0], b(0)[1], b(1)[0], b(1)[1], b(2)[0], b(2)[1]];
+        super::own_address(mac).then_some(mac)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,5 +338,38 @@ mod tests {
         assert_eq!(rx.classify(3, 0, 100), Rx::Drop, "its rest");
         assert_eq!(rx.classify(3, 0, 100), Rx::Frame(100));
         assert_eq!(mac(0xffff_ffff, 0xffff), None);
+    }
+
+    #[test]
+    fn e1000_ids_are_the_kernels_list() {
+        let kernel = include_str!("../../../../kernel/ultar-kern/src/drivers/mod.rs");
+        let list = kernel
+            .split_once("pub const USER_MODE_ISOLATED")
+            .and_then(|(_, rest)| rest.split_once("];"))
+            .map(|(list, _)| list)
+            .expect("kernel list");
+        assert_eq!(list.matches("(0x8086, 0x").count(), e1000::DEVICES.len());
+        for d in e1000::DEVICES {
+            assert!(list.contains(&format!("(0x8086, {d:#06x})")), "{d:#06x}");
+        }
+    }
+
+    #[test]
+    fn e1000_link_and_nvm_words() {
+        assert_eq!(e1000::link(0), (false, 0));
+        assert_eq!(e1000::link(u32::MAX), (false, 0));
+        assert_eq!(e1000::link(2), (true, 10));
+        assert_eq!(e1000::link(2 | 1 << 6), (true, 100));
+        assert_eq!(e1000::link(2 | 2 << 6), (true, 1000));
+        assert_eq!(e1000::eerd_start(2), 0b1001);
+        assert_eq!(e1000::eerd_word(0x1234_0000), None);
+        assert_eq!(e1000::eerd_word(0x1234_0002), Some(0x1234));
+        assert_eq!(e1000::eerd_word(u32::MAX), None);
+        assert_eq!(
+            e1000::mac_of_words([0x5452, 0x1200, 0x5634]),
+            Some([0x52, 0x54, 0x00, 0x12, 0x34, 0x56])
+        );
+        assert_eq!(e1000::mac_of_words([0xffff; 3]), None);
+        assert_eq!(e1000::mac_of_words([0; 3]), None);
     }
 }

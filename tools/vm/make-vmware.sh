@@ -160,6 +160,9 @@ SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd n
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
 SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
+# Intel LAN of the e1000e family: a process where the kernel isolates the card (drivers::USER_MODE_ISOLATED), else the
+# kernel driver keeps it and the service ends with code 0
+SERVICES_UP="$SERVICES_UP netztreiber-e1000"
 # the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
 # without it the switch in Settings does nothing (G1 14.12.2026)
 SERVICES_UP="$SERVICES_UP sshd"

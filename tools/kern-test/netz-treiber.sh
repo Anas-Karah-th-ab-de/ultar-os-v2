@@ -12,6 +12,9 @@
 #  - netzproz absturz: SIGKILL to the driver – the interface stays without link, the kernel stops
 #    the card (bus mastering and messages off), the driver started again takes it over;
 #  - nettest again over the restarted driver.
+# KARTE=e1000e: the same over an Intel 82574L (QEMU e1000e) and `ultar-netztreiber --e1000`. No switch
+# file there: the kernel hands the card over because it can isolate it (drivers::USER_MODE_ISOLATED);
+# a second start without the IOMMU shows the kernel driver gen-intel-eth keeping the card.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: NETZ-TREIBER: ALLES OK.
 # Log: $NETZ_TREIBER_LOG (default out/netz-treiber.log).
 set -u
@@ -50,17 +53,26 @@ RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p u
 cp "$IMG" "$SCRATCH/esp.img"
 mcopy -i "$SCRATCH/esp.img" "${NETZ_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release/ultar-netztreiber" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
-printf '1af4:1041\n' > "$SCRATCH/treiberprozess"
-mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
+KARTE="${KARTE:-virtio}"
 MON="$SCRATCH/mon"
-START="treiberprozess /bin/ultar-netztreiber 1af4:1041 1af4:1000"
+if [ "$KARTE" = e1000e ]; then
+  START="treiberprozess /bin/ultar-netztreiber 8086:ffff -- --e1000"
+  NIC_DEV="e1000e,id=nic0"
+  WARTE="/bin/netzproz warte 8086:ffff"
+else
+  WARTE="/bin/netzproz warte"
+  printf '1af4:1041\n' > "$SCRATCH/treiberprozess"
+  mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
+  START="treiberprozess /bin/ultar-netztreiber 1af4:1041 1af4:1000"
+  NIC_DEV="virtio-net-pci,disable-legacy=on,iommu_platform=on,id=nic0"
+fi
 MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
-  DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="virtio-net-pci,disable-legacy=on,iommu_platform=on,id=nic0" \
+  DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="$NIC_DEV" \
   MONITOR="$MON" QARGS="-monitor unix:$MON,server,nowait" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 1200 \
   python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
-  "$START" "/bin/netzproz warte" "/bin/nettest treiberprozess $PORT" \
+  "$START" "$WARTE" "/bin/nettest treiberprozess $PORT" \
   "!set_link nic0 off" "/bin/nettest link 0 treiberprozess" "!set_link nic0 on" "/bin/nettest link 1 treiberprozess" \
-  "/bin/netzproz absturz" "$START" "/bin/netzproz warte" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
+  "/bin/netzproz absturz" "$START" "$WARTE" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
 fail=0
 count() { grep -acF -- "$1" "$LOG" || true; }
 want() { # <count> <text>
@@ -77,6 +89,25 @@ want 2 "(treiberprozess, rahmenbruecke)"
 for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldungen aus"; do
   if grep -aqF -- "$expect" "$LOG"; then echo "ok    netz-treiber: $expect"; else echo "FAIL  netz-treiber: $expect"; fail=1; fi
 done
+if [ "$KARTE" = e1000e ]; then
+  # counter-check: without VT-d the kernel cannot isolate the card and keeps its own driver; the
+  # driver process finds nothing to take and ends
+  MACHINE="q35" DEV="virtio-blk-pci" NIC="e1000e" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/nettest gen-intel-eth $PORT" > "$LOG.ohne" 2>&1 || true
+  for expect in "-> gen-intel-eth (werkstatt) ok" "behaelt der kern) - nichts zu tun" "NETTEST: ALLES OK"; do
+    if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    netz-treiber ohne iommu: $expect"; else echo "FAIL  netz-treiber ohne iommu: $expect"; fail=1; fi
+  done
+  if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  netz-treiber ohne iommu: card handed over without isolation"; fail=1; fi
+  # the owner's word `kern` in the switch file keeps the kernel driver although the card is isolated
+  printf 'kern\n' > "$SCRATCH/treiberprozess"
+  mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
+  MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
+    DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000e" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/nettest gen-intel-eth $PORT" > "$LOG.kern" 2>&1 || true
+  for expect in "interrupt remapping on at" "-> gen-intel-eth (werkstatt) ok" "NETTEST: ALLES OK"; do
+    if grep -aqF -- "$expect" "$LOG.kern"; then echo "ok    netz-treiber schalter kern: $expect"; else echo "FAIL  netz-treiber schalter kern: $expect"; fail=1; fi
+  done
+fi
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  netz-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" | sed 's/^/      /'
 if [ "$fail" != 0 ]; then echo "      listener: $(tr '\n' ' ' < "$SCRATCH/listener.log" | tail -c 300)"; fi

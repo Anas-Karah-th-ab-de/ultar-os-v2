@@ -241,7 +241,8 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "zufallsquelle",
             "netztreiber",
             "netztreiber-e610",
-            "netztreiber-e610-b"
+            "netztreiber-e610-b",
+            "netztreiber-e1000"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();

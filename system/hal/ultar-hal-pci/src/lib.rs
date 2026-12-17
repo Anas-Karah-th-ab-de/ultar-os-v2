@@ -33,6 +33,8 @@ const UPCI_CFG_WRITE: u64 = 0x5550_4304;
 const UPCI_DMA_ALLOC: u64 = 0x5550_4305;
 const UPCI_DMA_FREE: u64 = 0x5550_4306;
 const UPCI_IRQ: u64 = 0x5550_4307;
+/// Flag of `UPCI_IRQ`: the single MSI even where the device has MSI-X.
+const IRQ_MSI: u64 = 1 << 8;
 const DMA_TAG: u64 = 1 << 46;
 const PAGE: usize = 4096;
 
@@ -285,6 +287,11 @@ impl Device {
     /// `n` message interrupts (MSI-X entries `0..n`, or the one MSI).
     pub fn interrupts(&self, n: usize) -> io::Result<()> {
         self.ioctl(UPCI_IRQ, n as u64).map(|_| ())
+    }
+
+    /// The device's single MSI as entry 0, also where it has MSI-X (kernel: `IRQ_MSI`).
+    pub fn interrupt_msi(&self) -> io::Result<()> {
+        self.ioctl(UPCI_IRQ, 1 | IRQ_MSI).map(|_| ())
     }
 
     /// Waits for an interrupt: the mask of entries that fired since the last call.
