@@ -2,10 +2,12 @@
 //! crate's documentation). Without the card, or when the kernel keeps it (`\ultar\treiberprozess`
 //! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
-//! port, `--e1000` the first free card of the Intel e1000e family.
+//! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
+//! names), `--rtl8139` the first free Realtek RTL8139.
 
 mod e1000;
 mod e610;
+mod rtl8139;
 
 use std::io;
 use std::process::ExitCode;
@@ -273,31 +275,17 @@ fn run_e610(named: Option<ultar_hal_pci::Address>) -> io::Result<()> {
     r
 }
 
-/// Binds the first card of the e1000e family no other driver process holds. The kernel keeps the
-/// card (EPERM) where it cannot isolate it – then its own driver runs it.
+/// Binds the first card of the e1000e family (then of the 8254x) no other driver process holds.
+/// The kernel keeps the card (EPERM) where it cannot isolate it – then its own driver runs it – and
+/// an 8254x unless the owner's switch names it.
 fn run_e1000() -> io::Result<()> {
-    let cards: Vec<_> = ultar_netztreiber::e1000::DEVICES
+    let family = &ultar_netztreiber::e1000::DEVICES;
+    let cards: Vec<_> = family
         .iter()
+        .chain(&ultar_netztreiber::e1000::DEVICES_8254X)
         .flat_map(|&d| ultar_hal_pci::find_all(0x8086, d))
         .collect();
-    let mut kept = 0;
-    let mut bound = None;
-    for at in &cards {
-        match Device::bind(*at) {
-            Ok(d) => {
-                bound = Some((d, *at));
-                break;
-            }
-            Err(e) if e.raw_os_error() == Some(1) => kept += 1,
-            Err(e) if e.raw_os_error() == Some(16) => {}
-            Err(e) => return Err(fail("binden", e)),
-        }
-    }
-    let Some((dev, at)) = bound else {
-        say(&format!(
-            "e1000: keine freie karte ({} gefunden, {kept} behaelt der kern) - nichts zu tun",
-            cards.len()
-        ));
+    let Some((dev, at)) = bind_first("e1000", &cards)? else {
         return Ok(());
     };
     let mut card = e1000::Card::open(&dev).map_err(|e| fail("e1000", e))?;
@@ -317,9 +305,61 @@ fn run_e1000() -> io::Result<()> {
     r
 }
 
+/// Binds the first of `cards` no other driver process holds; `None` (said why) when there is none.
+fn bind_first(
+    what: &str,
+    cards: &[ultar_hal_pci::Address],
+) -> io::Result<Option<(Device, ultar_hal_pci::Address)>> {
+    let mut kept = 0;
+    for at in cards {
+        match Device::bind(*at) {
+            Ok(d) => return Ok(Some((d, *at))),
+            // EPERM: the kernel keeps it; EBUSY: another driver process holds it
+            Err(e) if e.raw_os_error() == Some(1) => kept += 1,
+            Err(e) if e.raw_os_error() == Some(16) => {}
+            Err(e) => return Err(fail("binden", e)),
+        }
+    }
+    say(&format!(
+        "{what}: keine freie karte ({} gefunden, {kept} behaelt der kern) - nichts zu tun",
+        cards.len()
+    ));
+    Ok(None)
+}
+
+/// Binds the first RTL8139 no other driver process holds (the kernel keeps it where it cannot
+/// isolate it: then `gen-rtl8139` runs it).
+fn run_rtl8139() -> io::Result<()> {
+    let cards: Vec<_> = ultar_netztreiber::rtl8139::DEVICES
+        .iter()
+        .flat_map(|&(v, d)| ultar_hal_pci::find_all(v, d))
+        .collect();
+    let Some((dev, at)) = bind_first("rtl8139", &cards)? else {
+        return Ok(());
+    };
+    let mut card = rtl8139::Card::open(&dev).map_err(|e| fail("rtl8139", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} rtl8139 gebunden, schnittstelle eth{nic}, mac {:02x?}, leitungsunterbrechung",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen ({} empfangsneustarts)",
+        card.frames_in, card.frames_out, card.restarts
+    ));
+    card.stop();
+    r
+}
+
 fn run() -> io::Result<()> {
     if std::env::args().any(|a| a == "--e1000") {
         return run_e1000();
+    }
+    if std::env::args().any(|a| a == "--rtl8139") {
+        return run_rtl8139();
     }
     let virtio = DEVICES.iter().find_map(|&d| ultar_hal_pci::find(VENDOR, d));
     let e610 = std::env::args().any(|a| a == "--e610") || named().is_some();
