@@ -82,6 +82,11 @@ pub fn node(e: &mut Editor, name: &str) -> NodeId {
 /// events to the text first, then the tree's actions).
 pub fn click(e: &mut Editor, name: &str) {
     let id = node(e, name);
+    click_node(e, id);
+}
+
+/// A click in the middle of the widget `id`, as [`click`].
+pub fn click_node(e: &mut Editor, id: NodeId) {
     e.ui.layout();
     let r = e.ui.rect(id).unwrap();
     let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);

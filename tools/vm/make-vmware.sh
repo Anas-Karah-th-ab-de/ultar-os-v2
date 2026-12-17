@@ -238,6 +238,9 @@ cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
 # OCR_NPU=<folder with find.blob, read-*.blob, manifest.txt>; without them ultar-ocrd reads on the processor
 if [ -n "${OCR_NPU:-}" ]; then mkdir -p "$R/usr/lib/ultar/ocr/npu"; cp "$OCR_NPU"/find.blob "$OCR_NPU"/read-*.blob "$OCR_NPU"/manifest.txt "$R/usr/lib/ultar/ocr/npu/" || fail "OCR_NPU"; fi
 cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/share/ultar/"
+# the dictionaries of the spelling check (editor F7, apps/ultar-office/src/spell.rs): pinned per commit
+# and SHA-256, not in git; a failed download leaves the check off ("no dictionaries"), not the image
+bash tools/rechtschreibung/hole-woerterbuecher.sh "$R/usr/share/ultar/rechtschreibung" || echo "MAKE-VMWARE: WARNUNG: keine Wörterbücher"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)

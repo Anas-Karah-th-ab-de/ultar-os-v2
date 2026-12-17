@@ -17,6 +17,9 @@ png = "0.17"
 miniz_oxide = "0.8"
 # The digest a digital signature covers (pdfedit::sign; already in the lock file).
 sha2 = "0.10"
+# Spelling (spell.rs): Hunspell dictionaries read by spellbook (MPL-2.0, github.com/helix-editor/spellbook,
+# the library code is used unchanged; MPL covers only its own files). Pinned.
+spellbook = "=0.4.2"
 
 [lib]
 name = "ultar_office"
