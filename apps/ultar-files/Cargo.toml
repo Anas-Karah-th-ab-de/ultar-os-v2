@@ -47,6 +47,10 @@ sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256
 # without rights: it has `unsafe` in its inner loops and reads hostile input, so it never runs inside
 # Files. Pinned: a new version is reviewed before it is taken.
 rarchive = "=0.1.2"
+# Search by content (fs/search.rs): the line searcher of ripgrep (MIT OR Unlicense) – reads in
+# pieces, stops at the first hit, quits on binary data, reads UTF-16 by its byte-order mark. Pinned.
+grep-searcher = { version = "=0.1.18", default-features = false }
+grep-matcher = "=0.1.10"
 # the unpacker limits itself (no new privileges, no rights, system call filter, limits)
 ultar-sys = { path = "../../system/hal/ultar-sys" }
 
