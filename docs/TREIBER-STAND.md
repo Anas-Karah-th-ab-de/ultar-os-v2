@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
+Stand: 16.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2a: Zweig `offen/4.22-treiber-weitere-geraete` auf `main` ff46699, QEMU 16.12.; Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -84,6 +84,20 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 | NVIDIA (Quadro RTX 4000) | nur Erkennung und Vorprüfung, schreibt kein NVIDIA-Register | Start der Karte (GSP-Firmware), Modus, Rechnen | Code |
 | Bluetooth (BE200, `ultar-btd`) | Firmware wird am Gerät geladen, `hci0` offen, eine Kopplung im Dienstprotokoll (05.12.); Gerätesuche laut Inhaber in Ordnung (03.12.); Stack: HCI, L2CAP, SMP, ATT, HID (LE und klassisch) | Beleg für Tastatur/Maus am Gerät; SDP/A2DP/AVRCP/HFP/SCO (Ton, zurückgestellt); der Dienst wird rund 125-mal je Sekunde geweckt (`OFFEN-PLAN.md` 4.2a–c) | Gerät 05.12. |
 
+## 2a. Für weitere Geräte (neu 16.12.2026, nicht für die Testrechner)
+
+Treiber für verbreitete Hardware außerhalb von Beelink und ThinkPad, im Ablauf nach den Redox-Treibern (MIT,
+`drivers/kernel/THIRD-PARTY.md`), für den Ultar-Kern neu geschrieben: Kern-Schnittstellen, IOMMU-Puffer, Abfragebetrieb,
+jede Meldung des Geräts über `ultar-ringe` geprüft. Belege: **QEMU 16.12.** = QEMU 8.2.2/TCG lokal, Zweig
+`offen/4.22-treiber-weitere-geraete`. Offenes: `OFFEN-PLAN.md` 4.22.
+
+| Treiber | Geräte | Umfang | Beleg |
+|---|---|---|---|
+| `gen-rtl8168` | Realtek RTL8169 (PCI), RTL8168/8111 B–H und 8411 (PCIe, Hauptplatinen und Mini-PCs), RTL8101/8102/8103/8105/8106; D-Link DGE-528T, Linksys EG1032, USR 997902 – **nicht** RTL8125/8126 | Rücksetzen, MAC, Ringe zu 128 × 2 KiB, C+-Modus, Autonegotiation über PHYAR, Verbindung und Geschwindigkeit aus PHYstatus; Empfang nur ganzer Rahmen ohne Fehler (`ultar_ringe::rtl8169`) | gebaut; QEMU hat kein Modell, Gerät offen |
+| `gen-rtl8139` | Realtek RTL8139/8138, SMC 1211, D-Link DFE-538/690, Accton (alte PCs, Standardkarte der QEMU-Maschine `pc`) | Empfangs-Ringpuffer 8 KiB mit Kopfprüfung und Neustart bei unbrauchbarem Kopf (`ultar_ringe::rtl8139`), vier Sendeplätze; nur Puffer unter 4 GiB | QEMU 16.12.: `netz-e2e.sh` rtl8139 `NETZ: ALLES OK`, Start mit `vmware-like.sh pc-ide-rtl8139` |
+| `gen-ide` | IDE/PATA-Controller (Klasse 01:01): PIIX/ICH, SATA im IDE-Modus des BIOS, QEMU `pc`, VirtualBox, VMware | IDENTIFY, LBA28/LBA48, Lesen, Schreiben, Cache leeren, Master/Slave, Kompatibilitäts- und PCI-eigene Ports; PIO ohne Unterbrechungen (keine DMA des Geräts); ATAPI übergangen | QEMU 16.12.: Start von der IDE-Platte (`vmware-like.sh pc-ide-rtl8139`, 9 Marken), `ext4-durable.sh` auf IDE `EXT4TEST: ALLES OK` |
+| `gen-ac97` | AC'97 am ICH-Busmaster: Intel ICH–ICH7/440MX, SiS 7012, nVidia nForce, AMD 8111; QEMU `AC97`, VirtualBox | Ausgabe 48 kHz/16 Bit/Stereo als Ring für `/dev/ultar/pcm`, wenn keine HDA-Karte da ist (`gen_hda::pcm_*` fragt zuerst HDA); keine Aufnahme | QEMU 16.12.: `pcm-e2e.sh` mit `PCM_CARD=ac97`, 440 Hz im Mitschnitt, Mono |
+
 ## 3. Fehlt ganz
 
 | Was | Folge |
@@ -93,6 +107,7 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 | Energie (C-Zustände, Schlafen S3/s2idle, RAPL) | kein Stromsparen, kein Ruhezustand |
 | TPM 2.0 im Kern | kein Kerntreiber. Der Lader nutzt das TPM über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9 und NV-Zähler für die Untergrenze der Kerne (QEMU-CI mit swtpm, 09.12.; `integration/secure-boot.md`). Datenträgerschlüssel nicht an das TPM gebunden – Verschlüsselung nur mit Passwort (OFFEN-PLAN P3.1); Hardware-TPM nie |
 | USB-Netz-Vendor-Treiber (AX88179, RTL8153) | viele USB-C-Netz-Dongles gehen nicht |
+| Realtek RTL8125/8126 (2,5/5 GbE), VMware SVGA II, Broadcom/Marvell-Netz | neuere Mini-PCs mit 2,5 GbE ohne Kabelnetz; in VMware nur das Firmware-Bild |
 | Mobilfunk/Handy-Hardware auf dem Ultar-Kern | A30 nie gestartet (ARM64 nur gebaut) |
 
 ## Freigabe Beelink – was dafür an Hardware noch fehlt

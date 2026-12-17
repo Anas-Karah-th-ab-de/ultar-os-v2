@@ -199,3 +199,111 @@ fn fuzz_e1000() {
         mitten = st & EOP == 0;
     }
 }
+
+#[test]
+fn rtl8169_only_whole_frames_without_errors() {
+    use crate::rtl8169::*;
+    assert_eq!(einordnen(OWN | FS | LS | 64, 2048), Empfang::Leer);
+    assert_eq!(einordnen(FS | LS | 64, 2048), Empfang::Rahmen(60));
+    assert_eq!(einordnen(EOR | FS | LS | 64, 2048), Empfang::Rahmen(60));
+    assert_eq!(
+        einordnen(FS | 2048, 2048),
+        Empfang::Verwerfen,
+        "erster Teil"
+    );
+    assert_eq!(
+        einordnen(LS | 100, 2048),
+        Empfang::Verwerfen,
+        "letzter Teil"
+    );
+    assert_eq!(
+        einordnen(FS | LS | RES | 64, 2048),
+        Empfang::Verwerfen,
+        "Fehler"
+    );
+    assert_eq!(
+        einordnen(FS | LS | 2049, 2048),
+        Empfang::Verwerfen,
+        "länger als der Puffer"
+    );
+    assert_eq!(
+        einordnen(FS | LS | 17, 2048),
+        Empfang::Verwerfen,
+        "kürzer als Kopf und CRC"
+    );
+    assert_eq!(einordnen(FS | LS | 18, 2048), Empfang::Rahmen(14));
+}
+
+#[test]
+fn fuzz_rtl8169() {
+    use crate::rtl8169::*;
+    let mut z = Zufall::neu();
+    for _ in 0..durchlaeufe() {
+        let opts1 = if z.next().is_multiple_of(2) {
+            z.u32()
+        } else {
+            (z.u32() & 0xf020_0000) | z.klein(2100)
+        };
+        match einordnen(opts1, 2048) {
+            Empfang::Leer => assert!(opts1 & OWN != 0),
+            Empfang::Rahmen(n) => {
+                assert!(opts1 & OWN == 0 && opts1 & FS != 0 && opts1 & LS != 0 && opts1 & RES == 0);
+                assert!((14..=2048 - CRC).contains(&n) && n + CRC == (opts1 & LEN) as usize);
+            }
+            Empfang::Verwerfen => assert!(opts1 & OWN == 0),
+        }
+    }
+}
+
+#[test]
+fn rtl8139_heads() {
+    use crate::rtl8139::*;
+    assert_eq!(einordnen(ROK, UNFERTIG), Kopf::Warten);
+    assert_eq!(
+        einordnen(ROK, 64),
+        Kopf::Rahmen {
+            len: 60,
+            schritt: 68
+        }
+    );
+    assert_eq!(
+        einordnen(ROK, 65),
+        Kopf::Rahmen {
+            len: 61,
+            schritt: 72
+        }
+    );
+    assert_eq!(einordnen(0, 64), Kopf::Neustart, "ohne ROK");
+    assert_eq!(einordnen(ROK | 0x04, 64), Kopf::Neustart, "CRC");
+    assert_eq!(einordnen(ROK, 17), Kopf::Neustart);
+    assert_eq!(einordnen(ROK, (MAX + 1) as u16), Kopf::Neustart);
+    assert_eq!(
+        einordnen(ROK, MAX as u16),
+        Kopf::Rahmen {
+            len: 1518,
+            schritt: 1528
+        }
+    );
+}
+
+#[test]
+fn fuzz_rtl8139() {
+    use crate::rtl8139::*;
+    let mut z = Zufall::neu();
+    for _ in 0..durchlaeufe() {
+        let (st, len) = (z.u32() as u16, z.klein(1600) as u16);
+        match einordnen(st, len) {
+            Kopf::Warten => assert_eq!(len, UNFERTIG),
+            Kopf::Rahmen { len: n, schritt } => {
+                assert!(st & ROK != 0 && st & FEHLER == 0);
+                assert!(
+                    (14..=1518).contains(&n)
+                        && schritt % 4 == 0
+                        && schritt >= n + CRC + 4
+                        && schritt <= n + CRC + 7
+                );
+            }
+            Kopf::Neustart => {}
+        }
+    }
+}
