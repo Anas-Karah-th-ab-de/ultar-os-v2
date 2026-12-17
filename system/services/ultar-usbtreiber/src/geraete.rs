@@ -1,7 +1,7 @@
 //! The devices at the controller's root ports: address, descriptors, and boot keyboards and mice
 //! whose reports go to the kernel as virtual input devices (`/dev/ultar/uinput`). Hubs, storage,
 //! sound, cameras and network adapters are not driven here yet – such a device is addressed, named
-//! in the log and left alone.
+//! in the log and left alone. Hubs are served by `hubs.rs`.
 
 use crate::arena::Ring;
 use crate::xhci::Controller;
@@ -9,6 +9,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_hal_linux::uinput::{Shape, VirtualInput};
+use ultar_usbtreiber::hub::{HubInfo, Place};
 use ultar_usbtreiber::{
     boot_device, ep0_packet, input, interfaces, interval, port, port_keep, trb, Boot, Event,
     Interface,
@@ -21,32 +22,44 @@ fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
 }
 
-struct Endpoint {
-    dci: u32,
-    ring: Ring,
-    buf: usize,
-    len: u32,
-    kind: Boot,
-    last: [u8; 8],
-    errors: u32,
-    out: VirtualInput,
+/// What an interrupt endpoint is for.
+pub(crate) enum Kind {
+    /// Reports of a boot keyboard or mouse, sent on as events of a virtual input device.
+    Input(Boot, VirtualInput),
+    /// A hub saying that one of its ports changed.
+    Hub,
 }
 
-struct UsbDevice {
-    slot: u32,
-    port: u32,
-    out: usize,
-    inp: usize,
-    buf: usize,
-    ep0: Ring,
-    eps: Vec<Endpoint>,
+pub(crate) struct Endpoint {
+    pub(crate) dci: u32,
+    pub(crate) ring: Ring,
+    pub(crate) buf: usize,
+    pub(crate) len: u32,
+    pub(crate) kind: Kind,
+    pub(crate) last: [u8; 8],
+    pub(crate) errors: u32,
+}
+
+pub(crate) struct UsbDevice {
+    pub(crate) slot: u32,
+    pub(crate) place: Place,
+    pub(crate) speed: u32,
+    pub(crate) out: usize,
+    pub(crate) inp: usize,
+    pub(crate) buf: usize,
+    pub(crate) ep0: Ring,
+    pub(crate) eps: Vec<Endpoint>,
+    /// What its hub descriptor said, if it is a hub whose ports are served.
+    pub(crate) hub: Option<HubInfo>,
 }
 
 pub struct Usb<'a> {
     pub c: Controller<'a>,
-    devs: Vec<UsbDevice>,
+    pub(crate) devs: Vec<UsbDevice>,
     uinput: PathBuf,
     pub reports_in: u64,
+    /// Slots of hubs whose ports want a look.
+    pub(crate) hub_todo: Vec<u32>,
 }
 
 fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
@@ -61,15 +74,20 @@ impl<'a> Usb<'a> {
             devs: Vec::new(),
             uinput,
             reports_in: 0,
+            hub_todo: Vec::new(),
         }
     }
 
-    fn command(&mut self, param: u64, control: u32) -> Option<Event> {
+    pub(crate) fn command(&mut self, param: u64, control: u32) -> Option<Event> {
         let devs = &self.devs;
         self.c.command(&|s, d| known(devs, s, d), param, control)
     }
 
-    fn control(&mut self, d: &mut UsbDevice, req: (u8, u8, u16, u16, u16)) -> Option<usize> {
+    pub(crate) fn control(
+        &mut self,
+        d: &mut UsbDevice,
+        req: (u8, u8, u16, u16, u16),
+    ) -> Option<usize> {
         let devs = &self.devs;
         self.c
             .control(&|s, e| known(devs, s, e), d.slot, &mut d.ep0, req, d.buf)
@@ -101,22 +119,27 @@ impl<'a> Usb<'a> {
         for p in std::mem::take(&mut self.c.changed) {
             let sc = self.c.portsc(p);
             self.c.set_portsc(p, port_keep(sc) | 0x7f << 17);
-            let has = self.devs.iter().any(|d| d.port == p);
+            let has = self.devs.iter().any(|d| d.place.root == p);
             match (port(sc).connected, has) {
-                (false, true) => self.detach(p),
-                (true, false) => match self.attach(p) {
-                    Ok(what) => eprintln!("usbtreiber: anschluss {p}: {what}"),
-                    Err(e) => eprintln!("usbtreiber: anschluss {p}: {e}"),
+                (false, true) => self.detach_under(&Place::root(p)),
+                (true, false) => match self.enable_port(p) {
+                    Some(speed) => self.attach(Place::root(p), speed),
+                    None => eprintln!("usbtreiber: anschluss {p}: geraet meldet sich nicht"),
                 },
                 _ => {}
             }
         }
     }
 
-    fn attach(&mut self, p: u32) -> io::Result<String> {
-        let speed = self
-            .enable_port(p)
-            .ok_or_else(|| err("geraet meldet sich nicht"))?;
+    /// Attaches the device at `place` and says in the log what it is.
+    pub(crate) fn attach(&mut self, place: Place, speed: u32) {
+        match self.attach_at(place, speed) {
+            Ok(what) => eprintln!("usbtreiber: anschluss {}: {what}", place.name()),
+            Err(e) => eprintln!("usbtreiber: anschluss {}: {e}", place.name()),
+        }
+    }
+
+    fn attach_at(&mut self, place: Place, speed: u32) -> io::Result<String> {
         let slot = self
             .command(0, trb::ENABLE_SLOT << 10)
             .map(|e| e.slot())
@@ -136,15 +159,20 @@ impl<'a> Usb<'a> {
         };
         let mut d = UsbDevice {
             slot,
-            port: p,
+            place,
+            speed,
             out,
             inp,
             buf,
             ep0,
             eps: Vec::new(),
+            hub: None,
         };
         match self.enumerate(&mut d, speed) {
             Ok(what) => {
+                if d.hub.is_some() {
+                    self.hub_todo.push(d.slot);
+                }
                 self.devs.push(d);
                 Ok(what)
             }
@@ -155,18 +183,19 @@ impl<'a> Usb<'a> {
         }
     }
 
-    fn ictx(&self, base: usize, idx: usize) -> usize {
+    pub(crate) fn ictx(&self, base: usize, idx: usize) -> usize {
         base + idx * self.c.ctx
     }
 
-    /// Address, descriptors, configuration; binds the boot devices among its interfaces.
-    fn enumerate(&mut self, d: &mut UsbDevice, speed: u32) -> io::Result<String> {
+    /// Gives the device its address and reads its device descriptor: `vendor:product`.
+    fn address(&mut self, d: &mut UsbDevice, speed: u32) -> io::Result<String> {
         let a = &self.c.a;
         a.w64(self.c.dcbaa + d.slot as usize * 8, a.addr(d.out));
         a.w32(d.inp + 4, 0b11);
         let (sc, e0) = (self.ictx(d.inp, 1), self.ictx(d.inp, 2));
-        a.w32(sc, 1 << 27 | speed << 20);
-        a.w32(sc + 4, d.port << 16);
+        a.w32(sc, 1 << 27 | speed << 20 | d.place.route & 0xf_ffff);
+        a.w32(sc + 4, d.place.root << 16);
+        a.w32(sc + 8, d.place.tt_slot | d.place.tt_port << 8);
         let packet = ep0_packet(speed);
         a.w32(e0 + 4, 3 << 1 | 4 << 3 | packet << 16);
         a.w64(e0 + 8, a.addr(d.ep0.page) | 1);
@@ -189,11 +218,14 @@ impl<'a> Usb<'a> {
             .filter(|n| *n >= 12)
             .ok_or_else(|| err("geraetebeschreibung fehlt"))?;
         self.c.a.read(d.buf, &mut head);
-        let mut what = format!(
-            "{:04x}:{:04x}",
-            u16::from_le_bytes([head[8], head[9]]),
-            u16::from_le_bytes([head[10], head[11]])
-        );
+        let id = |at: usize| u16::from_le_bytes([head[at], head[at + 1]]);
+        Ok(format!("{:04x}:{:04x}", id(8), id(10)))
+    }
+
+    /// Address, descriptors, configuration; binds the boot devices among its interfaces and
+    /// starts a hub.
+    fn enumerate(&mut self, d: &mut UsbDevice, speed: u32) -> io::Result<String> {
+        let mut what = self.address(d, speed)?;
         let (value, ifs) = self.configuration(d)?;
         self.control(d, (0x00, 9, value as u16, 0, 0))
             .ok_or_else(|| err("konfiguration setzen fehlgeschlagen"))?;
@@ -210,6 +242,9 @@ impl<'a> Usb<'a> {
                     "maus"
                 }
             );
+        }
+        if let Some(n) = self.hub_start(d, &ifs)? {
+            what = format!("hub mit {n} anschluessen {what}");
         }
         if d.eps.is_empty() {
             what = format!(
@@ -237,8 +272,14 @@ impl<'a> Usb<'a> {
         Ok((head[5], interfaces(&cd)))
     }
 
-    /// The input context that adds the interrupt endpoint `dci` to the device's configuration.
-    fn endpoint_context(&self, d: &UsbDevice, dci: u32, ring: usize, interval: u32, mp: u32) {
+    /// The input context that adds the interrupt endpoint `dci` to the device's configuration;
+    /// for a hub also what the slot says about it (hub bit, ports, think time of its translator).
+    pub(crate) fn endpoint_context(
+        &self,
+        d: &UsbDevice,
+        (dci, ring, interval, mp): (u32, usize, u32, u32),
+        hub: Option<HubInfo>,
+    ) {
         let a = &self.c.a;
         a.zero(d.inp);
         a.w32(d.inp + 4, 1 | 1 << dci);
@@ -248,6 +289,11 @@ impl<'a> Usb<'a> {
         }
         let entries = dci.max((a.r32(d.out) >> 27) & 0x1f);
         a.w32(sc, a.r32(sc) & !(0x1f << 27) | entries << 27);
+        if let Some(h) = hub {
+            a.w32(sc, a.r32(sc) | 1 << 26);
+            a.w32(sc + 4, a.r32(sc + 4) & 0x00ff_ffff | h.ports << 24);
+            a.w32(sc + 8, a.r32(sc + 8) & !(3 << 16) | h.think << 16);
+        }
         let ec = self.ictx(d.inp, dci as usize + 1);
         a.w32(ec, interval << 16);
         a.w32(ec + 4, 3 << 1 | 7 << 3 | mp << 16);
@@ -269,7 +315,7 @@ impl<'a> Usb<'a> {
         }
         let (ring, buf) = (Ring::new(&mut self.c.a)?, self.c.a.page()?);
         let mp = packet as u32;
-        self.endpoint_context(d, dci, ring.page, interval(speed, b_interval), mp);
+        self.endpoint_context(d, (dci, ring.page, interval(speed, b_interval), mp), None);
         let done = self
             .command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
             .is_some();
@@ -289,21 +335,25 @@ impl<'a> Usb<'a> {
         };
         self.control(d, (0x21, 0x0b, 0, i.number as u16, 0));
         self.control(d, (0x21, 0x0a, 0, i.number as u16, 0));
-        let mut ep = Endpoint {
+        let ep = Endpoint {
             dci,
             ring,
             buf,
             len: mp.min(8),
-            kind,
+            kind: Kind::Input(kind, out),
             last: [0; 8],
             errors: 0,
-            out,
         };
-        ep.ring
-            .push(&self.c.a, trb::normal(self.c.a.addr(buf), ep.len));
-        self.c.doorbell(d.slot, dci);
-        d.eps.push(ep);
+        self.add_endpoint(d, ep);
         Ok(())
+    }
+
+    /// Queues the first transfer of an interrupt endpoint and keeps it with its device.
+    pub(crate) fn add_endpoint(&mut self, d: &mut UsbDevice, mut ep: Endpoint) {
+        ep.ring
+            .push(&self.c.a, trb::normal(self.c.a.addr(ep.buf), ep.len));
+        self.c.doorbell(d.slot, ep.dci);
+        d.eps.push(ep);
     }
 
     /// The reports the controller completed: events to the kernel, the buffer queued again.
@@ -320,15 +370,20 @@ impl<'a> Usb<'a> {
                 let n = (ep.len.saturating_sub(e.left()) as usize).min(8);
                 let mut now = [0u8; 8];
                 self.c.a.read(ep.buf, &mut now[..n]);
-                let events = match ep.kind {
-                    Boot::Keyboard => input::keyboard(&ep.last, &now[..n]),
-                    Boot::Mouse => input::mouse(ep.last[0], &now[..n]),
-                };
-                if n >= 3 {
-                    ep.last = now;
+                match &mut ep.kind {
+                    Kind::Input(boot, out) => {
+                        let events = match boot {
+                            Boot::Keyboard => input::keyboard(&ep.last, &now[..n]),
+                            Boot::Mouse => input::mouse(ep.last[0], &now[..n]),
+                        };
+                        if n >= 3 {
+                            ep.last = now;
+                        }
+                        // the kernel limits the rate of a virtual device: what it refuses is dropped
+                        let _ = out.send(&events);
+                    }
+                    Kind::Hub => self.hub_todo.push(slot),
                 }
-                // the kernel limits the rate of a virtual device: what it refuses is dropped
-                let _ = ep.out.send(&events);
                 ep.errors = 0;
                 self.reports_in += 1;
             } else {
@@ -348,10 +403,16 @@ impl<'a> Usb<'a> {
         }
     }
 
-    fn detach(&mut self, p: u32) {
-        while let Some(i) = self.devs.iter().position(|d| d.port == p) {
+    /// Removes the device at `place` and everything behind it.
+    pub(crate) fn detach_under(&mut self, place: &Place) {
+        while let Some(i) = self.devs.iter().position(|d| d.place.below(place)) {
             let d = self.devs.swap_remove(i);
-            eprintln!("usbtreiber: anschluss {p}: geraet weg (slot {})", d.slot);
+            eprintln!(
+                "usbtreiber: anschluss {}: geraet weg (slot {})",
+                d.place.name(),
+                d.slot
+            );
+            self.hub_todo.retain(|s| *s != d.slot);
             self.discard(d);
         }
     }

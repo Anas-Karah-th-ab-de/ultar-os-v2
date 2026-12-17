@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-3) auf `main` db10c307 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-4) auf `main` 55d2c1a7 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -10,8 +10,8 @@ dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den
 über das Geräte-Handle `/dev/ultar/pci` (`pci-griff.md`): Register, DMA-Puffer in der Domäne des Controllers und seine
 Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
 
-Erster Schritt, bewusst begrenzt: **Tastatur und Maus** (HID-Boot-Protokoll) an den **Wurzelanschlüssen**. Alles
-andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
+(TR-4, bis fünf Ebenen). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
 
 ## Aufbau
 
@@ -20,6 +20,7 @@ andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, so
 | Regeln ohne `unsafe` | `system/services/ultar-usbtreiber/src/lib.rs`, `input.rs` | TRB-Kodierung, Ereignisprüfung (`Event::valid`: Slot und Anschluss in den Grenzen des Controllers), Deskriptor-Zerlegung mit festen Obergrenzen (`interfaces`, höchstens 16), HID-Boot-Berichte → Eingabeereignisse |
 | Controller | `src/xhci.rs`, `src/arena.rs` | Übernahme von der Firmware, Reset, DCBAA/Scratchpad/Befehls- und Ereignisring in einem DMA-Puffer von 128 Seiten, eine Unterbrechung, Befehle und Steuerübertragungen mit Frist |
 | Geräte | `src/geraete.rs` | Anschluss zurücksetzen, Adresse, Deskriptoren, Konfiguration, Bericht-Endpunkt; je Gerät ein virtuelles Eingabegerät; Abziehen gibt Slot und Seiten zurück |
+| Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
 | Kern | `svcdev/pci.rs`, `svcdev/uinput.rs` (unverändert), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
 
@@ -39,10 +40,15 @@ solche Geräte nur von den eingetragenen Kennungen zu (`devd-seat.toml` `virtual
 **Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
 gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
 
+**Hubs:** Ein Gerät sitzt an einer Lage (`Place`: Wurzelanschluss, Route mit vier Bit je Ebene, Tiefe). Was ein Hub
+über sich sagt, ist das Wort eines fremden Geräts: höchstens 15 Anschlüsse je Hub (mehr kann eine Route nicht
+benennen), höchstens fünf Ebenen, höchstens 32 Hub-Durchsichten je Schleifenrunde. Ein langsames Gerät hinter einem
+High-Speed-Hub spricht über dessen Übersetzer (TT, Slot und Anschluss im Slot-Kontext). Geht ein Hub, gehen alle
+Geräte hinter ihm.
+
 ## Verhalten und Grenzen
 
-* Mit Schalter gehen am betroffenen Controller verloren: **Hubs** (also Geräte hinter einem Hub oder einer
-  Dockingstation), **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, **USB-Netz**, Tabletts und Tastaturen ohne
+* Mit Schalter gehen am betroffenen Controller verloren: **USB-Speicher**, **Ton**, **Kamera**, **Bluetooth**, **USB-Netz**, Tabletts und Tastaturen ohne
   Boot-Protokoll. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
   und lässt es in Ruhe.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
@@ -64,13 +70,17 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | Taste A, Zeigerbewegung und linke Taste | kommen am jeweiligen Knoten an |
 | Tastatur abziehen und wieder anstecken | Knoten verschwindet, Maus bleibt, neuer Knoten, Taste B kommt an |
 | `SIGKILL` an den Treiber, Neustart | Knoten weg, Controller frei („bus-master aus, meldungen aus“), Neustart übernimmt, Taste und Zeiger wieder da |
+| Tastatur und Maus hinter einem Hub (`HUB=1`, QEMU `usb-hub`, Full Speed) | Hub mit 8 Anschlüssen erkannt, beide Geräte angebunden; Taste, Zeiger, Tastatur ab/an über den Status-Endpunkt; `SIGKILL` und Neustart |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“ |
 
-Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte).
+Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
+Baum, Hub-Deskriptor, Statuswörter).
 
 ## Offen
 
 * CI-Lauf unter KVM; echte Hardware (Intel-xHCI am Beelink) – dort mit Abbild, `ultar-init` und Dienst `usbtreiber`.
-* Hubs, Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
+* Hubs: der Übersetzer-Weg (langsames Gerät hinter High-Speed-Hub), USB-3-Hubs und geschachtelte Hubs sind
+  geschrieben, aber in QEMU nicht prüfbar (`usb-hub` ist Full Speed) – am Gerät mit Dockingstation zu belegen.
+* Speicher (braucht die Blockschicht aus ADR `adr-treiber-benutzermodus`, „Nächste Schritte“), Ton, Kamera,
   Bluetooth, USB-Netz im Prozess – erst danach kann der Prozess Vorgabe werden.
 * HID-Berichtsdeskriptoren (Tabletts, Medientasten); Fuzzing der Deskriptor-Zerlegung über `usb-redir`.

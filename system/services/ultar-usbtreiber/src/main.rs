@@ -5,6 +5,7 @@
 
 mod arena;
 mod geraete;
+mod hubs;
 mod xhci;
 
 use std::io;
@@ -56,6 +57,7 @@ fn run() -> io::Result<()> {
     ));
     let mut usb = geraete::Usb::new(c, uinput);
     usb.scan();
+    usb.hubs();
     usb.reports();
     let r = loop {
         if let Err(e) = dev.wait() {
@@ -70,7 +72,9 @@ fn run() -> io::Result<()> {
         usb.c.pump(&|_, _| true);
         usb.reports();
         usb.ports();
+        usb.hubs();
         usb.reports();
+        usb.hubs();
     };
     say(&format!(
         "ende mit {} geraet(en) nach {} berichten, {} verworfenen ereignissen",
