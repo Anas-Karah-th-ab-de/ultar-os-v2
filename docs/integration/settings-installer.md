@@ -1,6 +1,6 @@
 # Settings app and graphical installer
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
+Status: 2026-12-17 · checked against `main` 5d2efbb (password strength with zxcvbn, branch `claude/project-thread-4a93zy`, Linux 2026-12-17: `ultar-installer-ui` tests green); before `main` 1b79a82d (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
 
 ## Purpose
 
@@ -73,7 +73,12 @@ back, GPT written last, flushed and re-read.
 - Account step: the installer collects full name, user, device
    name and the password (twice); the first start gets an Argon2id PHC hash (`password_hash`
    in the `UIAN` record), never the password. Limits come from the account contract
-   (`MAX_PASSWORD`); the contract itself is unchanged. Signing in to an Ultar account stays in
+   (`MAX_PASSWORD`); the contract itself is unchanged. Since 2026-12-17 a password (and the
+   encryption passphrase) that is easy to guess blocks "Next" (`installer.reason.password_weak`,
+   `pass_weak`): zxcvbn (MIT, github.com/shssoichiro/zxcvbn-rs, pinned `=3.1.2`, `src/strength.rs`)
+   must give a score of at least 2 (more than about 10^6 guesses); full name, user and device name
+   count as the person's own words; only the first 64 characters are judged; the last score is
+   kept by a process-local hash, because the wizard asks on every frame. The TPM PIN is not judged. Signing in to an Ultar account stays in
    Settings › Accounts (no network during installation; nothing is sent before confirmation).
    The first start reads `UIAN` (`ultar-firstboot`). Optional on the same step: the PC's public
    SSH key (`ssh_key`, Ed25519/ECDSA P-256, checked in `src/ssh_key.rs`); the first start adds it
@@ -178,6 +183,7 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
 
 ## History
 
+- 2026-12-17: password strength (zxcvbn) on the account step and for the passphrase – GH-1.
 - Round 1 (w5): settings app and installer written; installer only onto the whole disk.
 - Round 2 (w7, 2026-11-28): "beside an existing system", manual partitioning, LUKS2, account step with password
   hash, branding.

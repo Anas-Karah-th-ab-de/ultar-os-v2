@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 14.12.2026 · geprüft gegen `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 17.12.2026 · geprüft gegen `main` 5d2efbb (Werkzeug `calculate` mit fend-core, Zweig `claude/project-thread-4a93zy`, Linux 17.12.2026: `ultar-agentd` 99 Unit-Tests grün); davor `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -57,14 +57,21 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Speicher | `storage`, `eject` |
 | Andere Geräte | `devices`, `continue_on`, `send_file`, `ask_device` |
 | Energie | `battery`, `suspend`★, `sign_out`★, `restart`★, `power_off`★ |
-| Hilfe | `help`, `what_can_you_do`, `what_did_you_do` |
+| Hilfe | `help`, `calculate`, `what_can_you_do`, `what_did_you_do` |
 | Bildschirm (dazu) | `see_screen` (Zustimmung je Blick) |
 | Dokumente | `office_tools`, `office_read`, `office_change`★ |
 | Abläufe | `flows`, `flow_save`, `flow_run`, `flow_delete`★ |
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
 | System | `updates`, `update_check`, `drivers` (`src/toolbox_update.rs`, `toolbox_system.rs`) |
 
-Stand 10.12.2026: zusammen 55 Werkzeuge (`TOOLS` in `src/tools.rs`).
+Stand 17.12.2026: zusammen 73 Werkzeuge (`TOOLS` in `src/tools.rs`).
+
+`calculate` (`src/calc.rs`, seit 17.12.2026) rechnet mit fend-core (MIT, github.com/printfn/fend,
+`#![forbid(unsafe_code)]`, ohne Abhängigkeiten, Version fest `=1.5.9`): Zahlen beliebiger Länge, Brüche, Prozent,
+Einheiten, Zahlensysteme; ×, ÷, − und arabisch-indische Ziffern werden umgeschrieben. Die Modell-Regel sagt „nie
+selbst rechnen“. Grenzen: Ausdruck höchstens 400 Bytes, Antwort höchstens 400 Zeichen (länger: gekürzt mit „(cut)“),
+250 ms über fend's Unterbrechung; kein Wechselkurs-Handler (Währungen werden abgelehnt), kein Zufall, keine Uhr – das
+Werkzeug erreicht nichts außerhalb des Dienstes.
 
 ### Handbuch (`src/manual.rs`, `rootfs/usr/share/ultar/handbuch/`)
 
@@ -676,6 +683,7 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 ## Verlauf
 
+- 17.12.2026: Werkzeug `calculate` (fend-core) – GH-1.
 - 24./25.11.2026: erster Dienst (zehn Werkzeuge), dann Bereiche und 33 Werkzeuge, Schalter `assistant.act` (aus)
   und `assistant.reach.*`, Liste „Was der Helfer getan hat“, Blatt der Hülle. Dabei behoben: Medientasten, Schlafen,
   Neustart und Ausschalten gingen im echten System nie, weil `ultar-mediad` und `ultar-powerd` nur Aufrufer mit
