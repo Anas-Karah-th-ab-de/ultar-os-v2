@@ -100,7 +100,7 @@ im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Cont
 `ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
 abschotten kann, sonst bindet der Kerntreiber (`drivers::user_mode`); die Kernkonsole gibt mit
 `treiberprozess … +eingabe` zusätzlich das Recht `input_inject`. Seit TR-5 meldet der Prozess einen
-USB-Netzadapter (CDC-ECM) über die Rahmenbrücke an.
+USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 
 ## Verhalten und Grenzen
 
