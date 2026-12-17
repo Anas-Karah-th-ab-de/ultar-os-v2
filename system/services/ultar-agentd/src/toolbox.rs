@@ -414,6 +414,7 @@ impl BusTools<'_> {
             "see_screen" => self.see_screen(),
             "lock" => self.lock(),
             "help" => Self::help(call.arg("topic")),
+            "calculate" => Self::calculate(call.arg("expression")),
             "suspend" => self.suspend(),
             "office_tools" => self.office_tools(call.arg("kind")),
             "office_read" => self.office_read(call),

@@ -154,6 +154,14 @@ impl BusTools<'_> {
 
     /// The handbook's section for `topic` (the person's question or a section id); the
     /// short texts of the smallest help where the handbook has nothing.
+    /// The tool `calculate` (fend-core, see [`crate::calc`]).
+    pub(crate) fn calculate(expression: &str) -> Outcome {
+        match crate::calc::calculate(expression) {
+            Ok(result) => done(true, &result),
+            Err(why) => done(false, &why),
+        }
+    }
+
     pub(crate) fn help(topic: &str) -> Outcome {
         if let Some(text) = manual::for_model(topic) {
             return done(true, &text);

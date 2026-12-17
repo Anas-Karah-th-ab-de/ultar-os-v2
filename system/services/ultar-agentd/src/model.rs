@@ -63,6 +63,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          reading the state first does not do it. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
+         Never work out a number yourself: use calculate and say its result. \
          Never invent a tool. If you cannot help, say so. \
          A question how to use this system or about a problem with it: use help with the \
          person's words, answer from the section it returns and name that section; what it \
