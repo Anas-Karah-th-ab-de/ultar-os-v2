@@ -164,7 +164,16 @@ jobs:
               # before this push (a new branch: 000…, then every job runs)
               base=$(last_green push); base=${base:-$BEFORE}
               git fetch -q --depth=1 origin "$base" 2>/dev/null || true
-              python3 -I tools/ci/betroffen.py --basis "$base" ;;
+              # per job against the commit of its own last pass on main (tools/ci/letzter_erfolg.py): a job that
+              # passed need not run again only because another job of that run failed
+              if python3 -I tools/ci/letzter_erfolg.py >"$RUNNER_TEMP/basen.json"; then
+                for sha in $(python3 -I -c 'import json,sys; print(" ".join(set(json.load(open(sys.argv[1])).values())))' "$RUNNER_TEMP/basen.json"); do
+                  git fetch -q --depth=1 origin "$sha" 2>/dev/null || true
+                done
+                python3 -I tools/ci/betroffen.py --basis "$base" --basen "$RUNNER_TEMP/basen.json"
+              else
+                python3 -I tools/ci/betroffen.py --basis "$base"
+              fi ;;
             schedule)
               if [ "$(last_green schedule)" = "$GITHUB_SHA" ]; then
                 python3 -I tools/ci/betroffen.py --nur supply_chain "nightly: main unchanged since the last nightly run that passed"
@@ -394,7 +403,9 @@ jobs:
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
     needs: changes
-    if: needs.changes.outputs.reproducible != 'false'
+    # not when reproducible-image runs: its builders build kernel, loader and every program of the image on two
+    # runners and compare every file – this job's check and more
+    if: needs.changes.outputs.reproducible != 'false' && needs.changes.outputs.repro_image != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -717,6 +728,7 @@ jobs:
           WINE_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           FREMD_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           USBNET: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          AMD_GRIFF: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           VMWARE_LIKE: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           GRENZ_MEM: ${{ needs.changes.outputs.tiefe != 'voll' && '512' || '512 2048' }}
           FUZZ_ITERS: ${{ needs.changes.outputs.tiefe != 'voll' && '2000000' || '20000000' }}
@@ -811,7 +823,9 @@ jobs:
   vmware-input:
     name: VMware disk driven by emulated input (QEMU, lock screen to apps)
     needs: changes
-    if: needs.changes.outputs.vmware != 'false'
+    # the shipped image end to end: main, the nightly run, "Run workflow" and ci-voll – not in the fast lane of a
+    # pull request (about 45 minutes of one runner; the app and installer jobs cover the pull request)
+    if: needs.changes.outputs.vmware != 'false' && needs.changes.outputs.tiefe == 'voll'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     permissions:
       contents: read
@@ -842,8 +856,7 @@ jobs:
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Lock screen, unlock, start menu, system apps, settings pages
         env:
-          # fast lane: the usb run (as the .vmx); main and the nightly run: usb ps2 usb-hd usb-xga bt
-          INPUT_RUNS: ${{ needs.changes.outputs.tiefe != 'voll' && 'usb' || 'usb ps2 usb-hd usb-xga bt' }}
+          INPUT_RUNS: usb ps2 usb-hd usb-xga bt
         if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log

@@ -77,14 +77,14 @@ fn dma_ranges(
 }
 
 /// `r` through [`ultar_iommu::normalize`] for a table of depth `levels`.
-fn normalized(mut r: alloc::vec::Vec<(u64, u64)>, levels: u32) -> alloc::vec::Vec<(u64, u64)> {
+pub(super) fn normalized(mut r: alloc::vec::Vec<(u64, u64)>, levels: u32) -> alloc::vec::Vec<(u64, u64)> {
     let kept = ultar_iommu::normalize(&mut r, 1u64 << (12 + 9 * levels));
     r.truncate(kept);
     r
 }
 
 /// The bookkeeping of a table that maps `ranges` (one user per page, never removed).
-fn space_of(ranges: &[(u64, u64)]) -> ultar_iommu::space::Space {
+pub(super) fn space_of(ranges: &[(u64, u64)]) -> ultar_iommu::space::Space {
     let mut s = ultar_iommu::space::Space::new();
     for &(first, last) in ranges {
         s.add(first >> 12, last >> 12);
@@ -140,7 +140,7 @@ fn device_domains(
 /// The tables must end exactly at the ranges' edges, otherwise nothing is switched on: every
 /// `(table, ranges)` pair is walked; the number of edges checked, or `None` (with a line) at the
 /// first wrong one.
-fn checked_edges(tables: &[(u64, &[(u64, u64)])], levels: u32) -> Option<usize> {
+pub(super) fn checked_edges(tables: &[(u64, &[(u64, u64)])], levels: u32) -> Option<usize> {
     let mut edges = 0;
     for &(slpt, ranges) in tables {
         match check_edges(slpt, levels, ranges) {

@@ -26,6 +26,11 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+/// AMD-Vi switched remapping on at every unit (`amd`): every device of the scan has its own table.
+pub(super) fn mark_active() {
+    ACTIVE.store(true, Ordering::Relaxed);
+}
+
 /// Switches remapping on at the units `bases` (all of them translate). Leaves it off everywhere
 /// when one unit cannot (no ECAP.IR, no queue, no confirmation); a line says why.
 pub(super) fn enable(bases: &[u64]) {
@@ -115,6 +120,9 @@ pub fn message(bus: u8, dev: u8, func: u8, vector: u8, apic: u32) -> Option<(u32
     if !active() {
         return None;
     }
+    if super::amd::on() {
+        return Some(super::amd::ir_message(bus, dev, func, vector, apic));
+    }
     let handle = vector as u16;
     if !write(handle, irte::entry(vector, apic, irte::sid(bus, dev, func))) {
         crate::kprintln!("[iommu] interrupt remapping: entry {handle:#x} not confirmed - the device keeps no message");
@@ -125,14 +133,18 @@ pub fn message(bus: u8, dev: u8, func: u8, vector: u8, apic: u32) -> Option<(u32
 
 /// The vector went back to the pool: its entry is no longer present.
 pub fn release(vector: u8) {
-    if active() {
+    if active() && super::amd::on() {
+        super::amd::ir_release(vector);
+    } else if active() {
         write(vector as u16, [0, 0]);
     }
 }
 
 /// One line for `sicherheit` and `/proc/ultar/iommu`.
 pub fn text() -> &'static str {
-    if active() {
+    if active() && super::amd::on() {
+        "an (amd-vi: tabelle je geraet, fremde vektoren gesperrt)"
+    } else if active() {
         "an (fremde vektoren und altes format gesperrt)"
     } else {
         "aus"
@@ -160,6 +172,9 @@ pub fn check(case: &str) -> alloc::string::String {
     use alloc::format;
     if !active() {
         return format!("iommu umleitung {case}: umleitung aus");
+    }
+    if super::amd::on() {
+        return super::amd::ir_check(case);
     }
     let Some(vector) = crate::msi::alloc(on_check) else { return format!("iommu umleitung {case}: kein vektor frei") };
     let apic = crate::apic::id();

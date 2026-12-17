@@ -80,9 +80,11 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
   setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,
   Versiegelung, Netz-Angriffe, fremde Programme, Wine, USB-Netz und VMware-ähnliche Hardware, Speichergrenzen nur mit
-  512 MiB; `vmware-input` nur der Durchgang `usb`; Fuzzing 15 s je Ziel; die Code-Werkstatt mit echter Toolchain nur
+  512 MiB; `vmware-input` gar nicht (nur `main`, Nacht, „Run workflow“, `ci-voll`); Fuzzing 15 s je Ziel; die Code-Werkstatt mit echter Toolchain nur
   bei `voll`. Was die schnelle Spur auslässt, prüft der Lauf nach dem Merge. Der Ergebnis-Cache führt beide Tiefen
   getrennt; ein voller Pass gilt auch für die schnelle.
+- **`reproducible` nur ohne `reproducible-image`:** läuft das Abbild auf zwei Bauern (Kern, Lader und jedes
+  Programm, jede Datei verglichen), entfällt der doppelte Bau von Kern, Lader und Programmen auf einem Runner.
 - **Tests auf den eigenen Runnern:** `test` (Clippy, Tests, i18n) läuft auf den Runnern aus `ULTAR_QEMU_RUNNER`;
   `target/` bleibt zwischen den Läufen, kein GitHub-Cache dort. Ohne die Variable wie vorher gehostet.
 - **Höchstens zwei CI-Läufe gleichzeitig** (Gruppen `ci-main` und `ci-pr`): auf `main` (Push, Nacht, „Run workflow“)
@@ -90,6 +92,10 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   gegen den letzten grünen Stand vergleicht, geht nichts verloren. Pull Requests: ein neuer Lauf bricht den laufenden
   ab, egal welcher Pull Request; ein abgebrochener läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
   QEMU-Jobs eines schon abgebrochenen Laufs beenden sich im ersten Schritt (`bestanden.sh` fragt GitHub).
+- **Basis je Job (Push auf `main`, seit 17.12.2026):** jeder Job vergleicht gegen den Commit seines eigenen letzten
+  bestandenen `main`-Laufs (`tools/ci/letzter_erfolg.py`, die neuesten 40 Läufe). Ein Job, der bestanden hat, läuft
+  nicht wieder, nur weil ein anderer Job desselben Laufs rot war. Ohne bekannten Pass, oder wenn GitHub nicht antwortet:
+  die Basis des Laufs wie oben.
 - **Nacht (02:17 UTC):** alle Jobs, ohne Vergleich – fängt Änderungen außerhalb des Repos (Sicherheitsmeldungen zu
   Crates, Paketspiegel) und alles, was die Auswahl übersehen hat. Ist `main` seit dem letzten bestandenen Nachtlauf
   unverändert, läuft nur `supply-chain` (Sicherheitsmeldungen). **„Run workflow“:** immer alle Jobs.
