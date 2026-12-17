@@ -12,8 +12,10 @@ pub struct Sectors(Xts128<Aes256>);
 impl Sectors {
     /// XTS with the first half of `key` for the data, the second for the tweak.
     pub fn new(key: &[u8; KEY_LEN]) -> Sectors {
-        let a = Aes256::new_from_slice(&key[..32]).expect("32-byte half key");
-        let b = Aes256::new_from_slice(&key[32..]).expect("32-byte half key");
+        // the two halves as arrays (no length to check at run time), zeroed when dropped
+        let a = zeroize::Zeroizing::new(std::array::from_fn::<u8, 32, _>(|i| key[i]));
+        let b = zeroize::Zeroizing::new(std::array::from_fn::<u8, 32, _>(|i| key[32 + i]));
+        let (a, b) = (Aes256::new(&(*a).into()), Aes256::new(&(*b).into()));
         Sectors(Xts128::new(a, b))
     }
 
