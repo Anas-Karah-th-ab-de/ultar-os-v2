@@ -130,6 +130,10 @@ fn spread_nics(t: &[Route], now: u64) -> Vec<usize> {
 /// Verbindungen reihum zwischen ihnen – mehrere Verbindungen zugleich (Store-Stücke, Browser)
 /// nutzen so alle Wege zusammen. `None`: nur ein Weg, oder das Ziel liegt im eigenen Netz.
 pub fn spread_from(dst: [u8; 4]) -> Option<[u8; 4]> {
+    // die Schleife (127/8) und die eigenen Adressen gehen nie hinaus, auch wenn kein Netz sie abdeckt
+    if dst[0] == 127 || own(dst) {
+        return None;
+    }
     let t = table();
     if pick(&t, dst, None)?.mask != [0; 4] {
         return None;
