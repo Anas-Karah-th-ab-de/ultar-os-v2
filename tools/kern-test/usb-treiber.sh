@@ -11,6 +11,7 @@
 #  - usbproz absturz: SIGKILL to the driver – its input nodes go, the kernel stops the controller
 #    (bus mastering and messages off), the driver started again takes it over;
 #  - usbproz pruefe over the restarted driver;
+#  - the same with keyboard and mouse behind a USB hub (HUB=1): the driver serves the hub's ports;
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
@@ -47,13 +48,28 @@ want 1 "geraet weg"
 for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldungen aus"; do
   if grep -aqF -- "$expect" "$LOG"; then echo "ok    usb-treiber: $expect"; else echo "FAIL  usb-treiber: $expect"; fail=1; fi
 done
+# the same behind a hub: the driver powers the hub's ports, attaches what is plugged in there and
+# follows the hub's status endpoint when the keyboard goes and comes (the hub sits at root port 6:
+# port 2 of the controller's USB 2 half)
+HUB=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "$START" "/bin/usbproz pruefe voll" "/bin/usbproz absturz" "$START" "/bin/usbproz pruefe" > "$LOG.hub" 2>&1 || true
+hub() { # <count> <text>
+  local n; n=$(grep -acF -- "$2" "$LOG.hub" || true)
+  if [ "$n" = "$1" ]; then echo "ok    usb-treiber hub: $2 (x$n)"; else echo "FAIL  usb-treiber hub: $2 (x$n, erwartet $1)"; fail=1; fi
+}
+hub 2 "hub mit 8 anschluessen"
+hub 2 "anschluss 6.2: maus"
+hub 3 "anschluss 6.1: tastatur"
+hub 1 "anschluss 6.1: geraet weg"
+hub 2 "USBPROZ-PRUEFE: ALLES OK"
+hub 1 "USBPROZ-ABSTURZ: ALLES OK"
 # counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
 # over; the kernel's driver keeps it and the process finds nothing to take
-IOMMU=0 SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "geraete" > "$LOG.ohne" 2>&1 || true
+IOMMU=0 SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" > "$LOG.ohne" 2>&1 || true
 for expect in "behaelt der kern) - nichts zu tun" "gen-xhci"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
-grep -aE "^(FEHLER) " "$LOG" | sed 's/^/      /'
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi
