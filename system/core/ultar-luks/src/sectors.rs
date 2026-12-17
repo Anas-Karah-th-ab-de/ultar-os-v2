@@ -12,9 +12,18 @@ pub struct Sectors(Xts128<Aes256>);
 impl Sectors {
     /// XTS with the first half of `key` for the data, the second for the tweak.
     pub fn new(key: &[u8; KEY_LEN]) -> Sectors {
-        let a = Aes256::new_from_slice(&key[..32]).expect("32-byte half key");
-        let b = Aes256::new_from_slice(&key[32..]).expect("32-byte half key");
-        Sectors(Xts128::new(a, b))
+        let mut data = [0u8; KEY_LEN / 2];
+        let mut tweak = [0u8; KEY_LEN / 2];
+        data.copy_from_slice(&key[..KEY_LEN / 2]);
+        tweak.copy_from_slice(&key[KEY_LEN / 2..]);
+        // fixed-size halves: no length to get wrong, nothing that can fail
+        let pair = Sectors(Xts128::new(
+            Aes256::new(&data.into()),
+            Aes256::new(&tweak.into()),
+        ));
+        data.fill(0);
+        tweak.fill(0);
+        pair
     }
 
     /// From a master key.
