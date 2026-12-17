@@ -105,5 +105,19 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      ist (`ultar_resume`/`ultar_back` mit eigenem Kontext). Das greift in Scheduler, Zustände je Kern (KPTI/PCID,
      Heap-Kontext, Abrechnung) und Sperrreihenfolge ein und ist ein eigener Schritt; dazu müssen die Treiberprogramme
      der Startplatte vor ihr geladen sein (Firmware-Phase). Voraussetzung für NVMe/AHCI/virtio-blk **und** USB-Speicher.
+     Entwurf (17.12.2026, am Code geprüft, **nicht gebaut**): `proc::lend(pid)` lässt genau den Treiberfaden auf
+     dem wartenden Kern laufen, bis er den Prozessor einmal verlässt; die Blockbrücke am Geräte-Handle ruft es, bis
+     der Auftrag erledigt ist. Vor dem Leihen zu sichern und danach wiederherzustellen, weil der Lauf sie für den
+     Treiberfaden überschreibt: `percpu` (`current`, `kstack_top` samt TSS, `sched_ctx`, `sys_rip`, `charge`,
+     `fallible`, `denied`, `errno`, `undo`, `zuteilfehler`), FS-/GS-Basis und Segmente des wartenden Fadens (stehen
+     nur in den Registern), sein Adressraum (`activate`, PCID), die Marke seines Adressraums (`paging/mark.rs`: der
+     Platz je Kern wird sonst von `clear` geleert), Heap-Kontext, Abrechnung (`acct`), `cpuschutz::wechsel`.
+     Gefahren, die vor dem Bau zu klären sind: (a) der wartende Faden hält Sperren (`BLOCK`, Dateisystem) – alles,
+     was während des Leihens auf diesem Kern läuft, darf keine davon brauchen: Systemaufrufe des Treibers, seine
+     Seitenfehler (Programm muss ganz im Speicher liegen), Unterbrechungsbehandler und `irqwait::replay` (im Leihen
+     auszusetzen wie in `irqwait::in_wait`); (b) hält ein Pfad beim Blockzugriff die Prozesssperre `PROCS`, kann nicht
+     geliehen werden – mit `try_lock` erkennen und den Auftrag mit Fehler beenden statt zu verklemmen; (c) Fehler
+     hier zeigen sich erst unter KVM (Zustand der CPU), nicht unter TCG – Beleg nur mit dem CI-Kern-Job. Erster
+     Abnehmer: virtio-blk als Prozess an einer **zweiten** Platte; die Startplatte bleibt beim Kerntreiber.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
   4. Grafik, Ton, NPU, PS/2 – je eine Brücke; übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
