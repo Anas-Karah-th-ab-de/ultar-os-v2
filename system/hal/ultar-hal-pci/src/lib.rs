@@ -15,6 +15,7 @@
 //! ends. This is the only crate with `unsafe` for it; drivers above it have none.
 
 mod netz;
+mod small_bar;
 mod ton;
 pub mod virtio;
 pub use netz::{MAX_FRAME, NET_PENDING};
@@ -37,6 +38,8 @@ const UPCI_DMA_FREE: u64 = 0x5550_4306;
 const UPCI_IRQ: u64 = 0x5550_4307;
 /// Flag of `UPCI_IRQ`: the single MSI even where the device has MSI-X.
 const IRQ_MSI: u64 = 1 << 8;
+/// Flag of `UPCI_IRQ`: the line interrupt (INTx) of a device without MSI.
+const IRQ_LINE: u64 = 1 << 9;
 const DMA_TAG: u64 = 1 << 46;
 const PAGE: usize = 4096;
 
@@ -144,8 +147,11 @@ pub struct Bar {
     pub size: u64,
     /// An I/O window (never mappable).
     pub io: bool,
-    /// The kernel maps it (page-aligned, at least a page, not only MSI-X structures).
+    /// The kernel maps it (page-aligned, at least a page, not only MSI-X structures; or smaller
+    /// than a page and alone in its page).
     pub mappable: bool,
+    /// Where a memory BAR smaller than a page starts in its page (else 0).
+    pub page_offset: u64,
 }
 
 /// Facts of the bound device.
@@ -176,6 +182,7 @@ impl Info {
                 size: u64_at(16 + i * 16),
                 io: flags & 1 != 0,
                 mappable: flags & 2 != 0,
+                page_offset: flags >> 12 & 0xfff,
             };
         }
         Info {
@@ -273,7 +280,7 @@ impl Device {
         })
     }
 
-    fn map(&self, off: u64, len: usize) -> io::Result<*mut u8> {
+    pub(crate) fn map(&self, off: u64, len: usize) -> io::Result<*mut u8> {
         // SAFETY: a new shared mapping chosen by the kernel; nothing else lives there. The kernel
         // checks the offset against the device's BARs and buffers.
         let at = unsafe {
@@ -318,6 +325,13 @@ impl Device {
     /// The device's single MSI as entry 0, also where it has MSI-X (kernel: `IRQ_MSI`).
     pub fn interrupt_msi(&self) -> io::Result<()> {
         self.ioctl(UPCI_IRQ, 1 | IRQ_MSI).map(|_| ())
+    }
+
+    /// The line interrupt of a device without MSI as entry 0 (kernel: `IRQ_LINE`): the line stays
+    /// off at the device, the kernel watches its pending bit. `EINVAL`: no line, or the device
+    /// cannot switch it off (before PCI 2.3).
+    pub fn interrupt_line(&self) -> io::Result<()> {
+        self.ioctl(UPCI_IRQ, 1 | IRQ_LINE).map(|_| ())
     }
 
     /// Waits for an interrupt: the mask of entries that fired since the last call.
@@ -511,7 +525,8 @@ mod tests {
             Bar {
                 size: 0x4000,
                 io: false,
-                mappable: true
+                mappable: true,
+                page_offset: 0
             }
         );
         assert_eq!(
@@ -519,8 +534,22 @@ mod tests {
             Bar {
                 size: 0x1000,
                 io: false,
-                mappable: false
+                mappable: false,
+                page_offset: 0
             }
+        );
+    }
+
+    #[test]
+    fn a_bar_smaller_than_a_page_says_where_it_starts() {
+        // BAR 2: 256 bytes at 0x100 in its page, mappable (an RTL8139's registers)
+        let mut b = [0u8; 112];
+        b[48..56].copy_from_slice(&0x100u64.to_le_bytes());
+        b[56..64].copy_from_slice(&(2u64 | 0x100 << 12).to_le_bytes());
+        let bar = Info::decode(&b).bars[2];
+        assert_eq!(
+            (bar.size, bar.io, bar.mappable, bar.page_offset),
+            (0x100, false, true, 0x100)
         );
     }
 

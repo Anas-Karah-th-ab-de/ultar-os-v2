@@ -1,0 +1,23 @@
+# Realtek RTL8139 (10/100 LAN) driven by a process instead of by the kernel (ADR
+# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/pci-griff.md).
+# The kernel hands such a card over only where it can isolate it (drivers::USER_MODE_ISOLATED: the
+# card's own VT-d domain and interrupt remapping); elsewhere its own driver gen-rtl8139 keeps the card
+# and this process ends with success. The card has no MSI: the kernel watches its line interrupt for
+# it (svcdev/pci/leitung.rs); its 256 bytes of registers are mapped only where no other device's
+# registers share their page. When the process ends the kernel resets the card and init starts it again.
+#
+# Its own user (867), the one right device_handle, only the two Realtek ids; no bus, no folder, no socket.
+exec = "/usr/bin/ultar-netztreiber"
+args = ["--rtl8139"]
+user = 867
+# right device_handle: binds one card of its window through /dev/ultar/pci (svcdev/pci.rs)
+rights = ["device_handle"]
+geraete = ["10ec:8139", "10ec:8138"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "4"
+"cpu.weight" = "100"

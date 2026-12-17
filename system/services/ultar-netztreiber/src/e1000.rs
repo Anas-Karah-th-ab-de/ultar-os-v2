@@ -1,7 +1,9 @@
-//! Intel e1000e family (82571–82574, 82583, I217–I219) driven by this process through the device
-//! handle: the register sequence of the kernel driver `gen-intel-eth` (reset, receive address 0,
-//! legacy descriptor rings), but woken by the card's MSI instead of polled – one interrupt scheme
-//! for the whole family (the PCH cards have no MSI-X). The card's DMA reaches only the four buffers
+//! Intel e1000e family (82571–82574, 82583, I217–I219) and the older 8254x driven by this process
+//! through the device handle: the register sequence of the kernel driver `gen-intel-eth` (reset,
+//! receive address 0, legacy descriptor rings), but woken by the card's MSI instead of polled – one
+//! interrupt scheme for the e1000e family (the PCH cards have no MSI-X). An 8254x has no MSI: it is
+//! woken by its line interrupt, which the kernel watches for it (`Device::interrupt_line`); its NVM
+//! read has the older layout. The card's DMA reaches only the four buffers
 //! below (its own IOMMU domain); what it reports in a receive descriptor is checked by
 //! `e610::RxCheck` (the rules of the kernel's `ultar_ringe::e1000::Rx`) before a byte goes on.
 
@@ -53,6 +55,8 @@ pub struct Card<'a> {
     rx_bufs: DmaBuffer<'a>,
     tx_ring: DmaBuffer<'a>,
     tx_bufs: DmaBuffer<'a>,
+    /// An 8254x (line interrupt, older NVM read).
+    old: bool,
     rx_next: usize,
     rx_check: RxCheck,
     tx_next: usize,
@@ -86,6 +90,7 @@ impl<'a> Card<'a> {
         // what the firmware left (I/O decoding, error reporting)
         dev.set_command(dev.config_read(0x04, 2)? as u16 | 0b110)?;
         let m = dev.map_bar(0, 0, MAP)?;
+        let old = e1000::is_8254x(dev.info()?.device);
         let page = |n| dev.dma(n);
         let mut card = Card {
             dev,
@@ -95,6 +100,7 @@ impl<'a> Card<'a> {
             rx_bufs: page(RING * BUF / 4096)?,
             tx_ring: page(1)?,
             tx_bufs: page(RING * BUF / 4096)?,
+            old,
             rx_next: 0,
             rx_check: RxCheck::default(),
             tx_next: 0,
@@ -113,8 +119,12 @@ impl<'a> Card<'a> {
             card.w(MTA + i * 4, 0);
         }
         card.rings();
-        // one MSI for everything; at most one per ~200 µs (ITR counts 256 ns)
-        dev.interrupt_msi()?;
+        // one MSI for everything (an 8254x: its line); at most one per ~200 µs (ITR counts 256 ns)
+        if old {
+            dev.interrupt_line()?;
+        } else {
+            dev.interrupt_msi()?;
+        }
         card.w(ITR, 800);
         let _ = card.r(ICR);
         card.w(IMS, CAUSES);
@@ -148,11 +158,17 @@ impl<'a> Card<'a> {
             return Ok(mac);
         }
         let mut words = [0u16; 3];
+        type Start = fn(u32) -> u32;
+        type Done = fn(u32) -> Option<u16>;
+        let (start, done): (Start, Done) = if self.old {
+            (e1000::eerd_start_8254x, e1000::eerd_word_8254x)
+        } else {
+            (e1000::eerd_start, e1000::eerd_word)
+        };
         for (i, word) in words.iter_mut().enumerate() {
-            self.w(EERD, e1000::eerd_start(i as u32));
-            self.until(20, |c| e1000::eerd_word(c.r(EERD)).is_some());
-            *word = e1000::eerd_word(self.r(EERD))
-                .ok_or_else(|| io::Error::other("NVM antwortet nicht"))?;
+            self.w(EERD, start(i as u32));
+            self.until(20, |c| done(c.r(EERD)).is_some());
+            *word = done(self.r(EERD)).ok_or_else(|| io::Error::other("NVM antwortet nicht"))?;
         }
         let mac = e1000::mac_of_words(words)
             .ok_or_else(|| io::Error::other("keine MAC-Adresse im NVM"))?;

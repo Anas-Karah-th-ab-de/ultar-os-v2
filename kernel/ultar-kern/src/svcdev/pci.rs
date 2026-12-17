@@ -12,7 +12,8 @@
 //! * **DMA buffers** – `UPCI_DMA_ALLOC` takes zeroed pages and enters them into the device's own
 //!   IOMMU domain (`iommu::dma_alloc`); the call returns the device address, `mmap` at
 //!   `DMA_TAG | address` maps them. The device reaches these buffers and nothing else;
-//! * **interrupts** – `UPCI_IRQ` points MSI-X entries `0..n` (or the single MSI) at kernel vectors;
+//! * **interrupts** – `UPCI_IRQ` points MSI-X entries `0..n` (or the single MSI) at kernel vectors,
+//!   or (`IRQ_LINE`, devices without MSI) watches the device's line interrupt (`pci/leitung.rs`);
 //!   `read` returns the mask of entries that fired since the last `read` (8 bytes) and waits
 //!   while there is none; `poll` reports `POLLIN`;
 //! * **configuration space** – read freely (`UPCI_CFG_READ`); the only write is the command
@@ -68,6 +69,11 @@ pub const UPCI_DMA_FREE: u64 = 0x5550_4306;
 pub const UPCI_IRQ: u64 = 0x5550_4307;
 /// Flag in the argument of [`UPCI_IRQ`]: plain MSI.
 pub const IRQ_MSI: u64 = 1 << 8;
+/// Flag in the argument of [`UPCI_IRQ`] (with `n = 1`): the device's line interrupt (INTx), for a
+/// device without MSI – entry 0 of the `read` mask. The line stays off at the device (command bit 10,
+/// `UPCI_CFG_WRITE` cannot switch it on); the kernel watches its pending bit (`pci/leitung.rs`).
+/// `EINVAL` for a device without a line or one that ignores bit 10 (before PCI 2.3).
+pub const IRQ_LINE: u64 = 1 << 9;
 
 /// `prctl` option: set or narrow the device window; argument `id0 | id1 << 32`, each id
 /// `vendor << 16 | device`, 0 = empty slot.
@@ -88,9 +94,13 @@ const SLOTS: usize = 16;
 const EPERM: i64 = 1;
 const EACCES: i64 = 13;
 
+mod bar;
+mod leitung;
 mod netz;
+use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod reset;
 pub mod ton;
+pub use leitung::poll as poll_lines;
 mod window;
 pub use window::{get_window, set_window, DeviceWindow};
 
@@ -118,7 +128,11 @@ fn fired(vector: u8) {
     if owner == 0 {
         return;
     }
-    let (slot, entry) = ((owner >> 8) as usize - 1, owner & 0xff);
+    report(((owner >> 8) as usize) - 1, owner & 0xff);
+}
+
+/// Entry `entry` of slot `slot` fired: note it, wake the reader. Only atomics.
+fn report(slot: usize, entry: u16) {
     PENDING[slot].fetch_or(1 << entry, Ordering::AcqRel);
     FIRED[slot].fetch_add(1, Ordering::Relaxed);
     key(slot).changed(crate::kernspeed::Src::Geraet);
@@ -144,6 +158,15 @@ struct Inner {
     bufs: Vec<Arc<DmaBuf>>,
     pages: u64,
     vectors: Vec<u8>,
+    /// The line interrupt is in use (`IRQ_LINE`).
+    line: bool,
+}
+
+impl Inner {
+    /// Whether `UPCI_IRQ` set up interrupts of either kind.
+    fn interrupts(&self) -> bool {
+        self.line || !self.vectors.is_empty()
+    }
 }
 
 /// A bound device. Lives while the descriptor or a mapping of it lives; its `Drop` is the
@@ -179,6 +202,7 @@ impl Drop for Bound {
             }
             crate::msi::free(v);
         }
+        leitung::off(self.slot);
         netz::detach(self.slot);
         ton::detach(self.slot);
         PENDING[self.slot].store(0, Ordering::Release);
@@ -315,64 +339,6 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
     0
 }
 
-/// `UPCI_INFO`: 16 bytes of identity, then per BAR its size (8 bytes) and flags (8 bytes: bit 0 an
-/// I/O window, bit 1 mappable).
-fn info(b: &Bound) -> Vec<u8> {
-    let d = &b.dev;
-    let mut v = Vec::with_capacity(112);
-    v.extend_from_slice(&d.vendor.to_le_bytes());
-    v.extend_from_slice(&d.device.to_le_bytes());
-    v.extend_from_slice(&[d.class, d.subclass, d.prog_if, d.rev]);
-    v.extend_from_slice(&d.subsys_vendor.to_le_bytes());
-    v.extend_from_slice(&d.subsys.to_le_bytes());
-    let msix = msix_layout(d).map_or(0u16, |m| m.entries);
-    v.extend_from_slice(&msix.to_le_bytes());
-    v.push(d.caps().iter().any(|c| c.1 == 0x05) as u8);
-    v.push(0);
-    for (i, bar) in d.bars.iter().enumerate() {
-        let (size, flags) = match bar {
-            Some(b) => (b.size, b.io as u64 | (bar_mappable(d, i).is_ok() as u64) << 1),
-            None => (0, 0),
-        };
-        v.extend_from_slice(&size.to_le_bytes());
-        v.extend_from_slice(&flags.to_le_bytes());
-    }
-    v
-}
-
-/// Where a device's MSI-X table and pending bits lie.
-struct MsixLayout {
-    entries: u16,
-    table: (usize, u64),
-    pba: (usize, u64),
-}
-
-fn msix_layout(d: &PciDev) -> Option<MsixLayout> {
-    let at = d.caps().into_iter().find(|c| c.1 == 0x11)?.0;
-    let entries = ((d.r32(at) >> 16) & 0x7ff) as u16 + 1;
-    let t = d.r32(at + 4);
-    let p = d.r32(at + 8);
-    Some(MsixLayout { entries, table: ((t & 7) as usize, (t & !7) as u64), pba: ((p & 7) as usize, (p & !7) as u64) })
-}
-
-/// Whether BAR `i` of `d` may be mapped: its page range, or why not.
-fn bar_mappable(d: &PciDev, i: usize) -> Result<(u64, u64), i64> {
-    let bar = d.bars.get(i).copied().flatten().ok_or(-EINVAL)?;
-    if bar.io || bar.addr & 0xfff != 0 || bar.size < 4096 || bar.size & 0xfff != 0 {
-        return Err(-EACCES);
-    }
-    Ok((bar.addr, bar.size / 4096))
-}
-
-/// Whether the pages `[first, first + n)` of BAR `i` hold none of the MSI-X structures.
-fn clear_of_msix(d: &PciDev, i: usize, first: u64, n: u64) -> bool {
-    let Some(m) = msix_layout(d) else { return true };
-    let table_bytes = m.entries as u64 * 16;
-    let pba_bytes = (m.entries as u64).div_ceil(64) * 8;
-    let hits = |(bir, off): (usize, u64), len: u64| bir == i && off / 4096 < first + n && (off + len).div_ceil(4096) > first;
-    !hits(m.table, table_bytes) && !hits(m.pba, pba_bytes)
-}
-
 /// `mmap` of a handle at offset `off`, `len` bytes.
 pub fn mmap_region(h: &PciFd, off: u64, len: u64) -> Result<Mapping, i64> {
     let b = bound(h)?;
@@ -425,6 +391,10 @@ fn cfg_write(b: &Bound, arg: u64) -> i64 {
     if (want ^ cmd) & !CMD_ALLOWED != 0 {
         return -EPERM;
     }
+    // a line the kernel watches stays off at the device: switched on it would assert an IOAPIC pin
+    if leitung::used(b.slot) && want & leitung::INTX_OFF == 0 {
+        return -EPERM;
+    }
     // the upper half is the status register (write 1 to clear): zeroes there
     b.dev.w32(0x04, want);
     0
@@ -458,13 +428,30 @@ fn dma_free(b: &Bound, addr: u64) -> i64 {
     0
 }
 
+/// `UPCI_IRQ` with [`IRQ_LINE`]: the line interrupt of a device without MSI.
+fn irq_line(b: &Bound) -> i64 {
+    let mut inner = b.inner.lock();
+    if inner.interrupts() {
+        return -EBUSY;
+    }
+    if !leitung::usable(&b.dev) {
+        return -EINVAL;
+    }
+    inner.line = true;
+    leitung::on(b.slot, &b.dev);
+    1
+}
+
 fn irq(b: &Bound, arg: u64) -> i64 {
+    if arg == 1 | IRQ_LINE {
+        return irq_line(b);
+    }
     let (n, msi) = ((arg & !IRQ_MSI) as usize, arg & IRQ_MSI != 0);
     if n == 0 || n > MAX_VECTORS || msi && n != 1 {
         return -EINVAL;
     }
     let mut inner = b.inner.lock();
-    if !inner.vectors.is_empty() {
+    if inner.interrupts() {
         return -EBUSY;
     }
     let msix = msix_layout(&b.dev).filter(|m| m.entries as usize >= n && !msi);
@@ -550,9 +537,11 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
         Ok(b) => b,
         Err(e) => return Some(Io::Val(e)),
     };
-    if n < 8 || b.inner.lock().vectors.is_empty() {
+    if n < 8 || !b.inner.lock().interrupts() {
         return Some(Io::Val(-EINVAL));
     }
+    // the holder looks again: its line too (it took the last cause from its device)
+    leitung::rearm(b.slot);
     // the key before the look: an interrupt between the look and the wait moves it
     let seen = key(b.slot).seen();
     let mask = PENDING[b.slot].swap(0, Ordering::AcqRel);
@@ -588,6 +577,7 @@ pub fn text() -> alloc::string::String {
         let _ = writeln!(s, "{bus:02x}:{dev:02x}.{func} gebunden");
     }
     let _ = writeln!(s, "unterbrechungen:{}", FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>());
+    let _ = writeln!(s, "leitungsmeldungen:{}", leitung::reports());
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
     netz::text(&mut s);
     ton::text(&mut s);

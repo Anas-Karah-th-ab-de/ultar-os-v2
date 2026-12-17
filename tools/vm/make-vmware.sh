@@ -163,6 +163,8 @@ SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
 # Intel LAN of the e1000e family: a process where the kernel isolates the card (drivers::USER_MODE_ISOLATED), else the
 # kernel driver keeps it and the service ends with code 0
 SERVICES_UP="$SERVICES_UP netztreiber-e1000"
+# Realtek RTL8139 likewise (its line interrupt watched by the kernel, svcdev/pci/leitung.rs)
+SERVICES_UP="$SERVICES_UP netztreiber-rtl8139"
 # a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
 # \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
 SERVICES_UP="$SERVICES_UP usbtreiber"
