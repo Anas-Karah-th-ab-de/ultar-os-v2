@@ -221,6 +221,12 @@ pub enum Request {
         /// The output.
         output: OutputId,
     },
+    /// Reads the pixels of an output for the helper, with every surface that is not the
+    /// helper's to see blacked out (needs [`Rights::CAPTURE`]; `proto::capture`).
+    CaptureMasked {
+        /// The output.
+        output: OutputId,
+    },
     /// Ends the session lock after the lock screen authenticated the user
     /// (needs [`Rights::LOCK_SCREEN`] and a lock surface of this client).
     Unlock {
@@ -561,6 +567,7 @@ impl Request {
             Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
             Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
+            Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             _ => 0,
         }
     }
@@ -756,6 +763,7 @@ impl Request {
             r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
                 super::marks::encode(r, w)
             }
+            r @ Request::CaptureMasked { .. } => super::capture::encode(r, w),
             other => other.encode_input(w),
         }
     }

@@ -25,7 +25,10 @@ fn vmware_apps() -> Vec<String> {
         .expect("SYSTEM_APPS= in system-apps.sh");
     let phone = script
         .lines()
-        .find_map(|l| l.split_once("SYSTEM_APPS=\"$SYSTEM_APPS|").map(|(_, rest)| rest))
+        .find_map(|l| {
+            l.split_once("SYSTEM_APPS=\"$SYSTEM_APPS|")
+                .map(|(_, rest)| rest)
+        })
         .expect("the phone's apps in system-apps.sh");
     list.split('|')
         .chain(phone.split('|'))

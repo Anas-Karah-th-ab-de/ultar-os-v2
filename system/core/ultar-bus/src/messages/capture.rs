@@ -41,7 +41,8 @@ pub struct ScreenshotReply {
 }
 
 /// `capture.text` – read the text one output shows (through the text recognition service).
-/// Nothing is saved.
+/// The compositor blacks out what is not the reader's to see first, as for [`Look`]. Nothing
+/// is saved.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Text {
     /// Compositor id of the output; `None`: the primary output.
@@ -68,6 +69,51 @@ pub enum TextOutcome {
 pub struct TextReply {
     /// The result.
     pub outcome: TextOutcome,
+}
+
+/// `capture.look` – a picture of one output for the helper's model (only the helper calls
+/// it). Like `capture.text`, the compositor blacks out what is not the helper's to see
+/// (system dialogs, the on-screen keyboard, secure windows, the shell's sheets and
+/// notifications); nothing is saved.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Look {
+    /// Compositor id of the output; `None`: the primary output.
+    pub output: Option<u32>,
+}
+
+/// Largest picture of [`Look`], in bytes (it travels on the bus and on to the model).
+pub const MAX_LOOK: usize = 512 * 1024;
+
+/// How taking the picture went.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum LookOutcome {
+    /// A JPEG of at most [`MAX_LOOK`] bytes.
+    Jpeg(Vec<u8>),
+    /// No such output, or no compositor.
+    NoDisplay,
+    /// Another capture is running.
+    Busy,
+    /// Reading failed (locked session, …).
+    Failed,
+}
+
+/// Answer to [`Look`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LookReply {
+    /// The result.
+    pub outcome: LookOutcome,
+}
+
+impl Message for Look {
+    const VERSION: u16 = 1;
+}
+impl Message for LookReply {
+    const VERSION: u16 = 1;
+}
+impl Call for Look {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "look";
+    type Reply = LookReply;
 }
 
 impl Message for Text {
@@ -105,6 +151,10 @@ mod tests {
             outcome: ShotOutcome::Saved("/home/amal/Pictures/a.png".into()),
         };
         assert_eq!(decode::<ScreenshotReply>(&encode(&r).unwrap()).unwrap(), r);
+        let l = LookReply {
+            outcome: LookOutcome::Jpeg(vec![0xff, 0xd8]),
+        };
+        assert_eq!(decode::<LookReply>(&encode(&l).unwrap()).unwrap(), l);
         let s = Screenshot { output: Some(2) };
         assert_eq!(decode::<Screenshot>(&encode(&s).unwrap()).unwrap(), s);
     }

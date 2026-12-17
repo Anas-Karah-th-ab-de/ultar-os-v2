@@ -22,7 +22,7 @@ agent.action.task_delete = Delete the task {arg0} from your list (all = every ta
 agent.action.close_app = Close the app {arg0}; unsaved work in it is lost
 agent.action.send_text = Send a message to {arg0} with exactly these words: “{arg1}”
 agent.action.sign_out = Sign out and close the open apps
-agent.action.see_screen = Let the helper see the screen (takes a screenshot)
+agent.action.see_screen = Show the helper once what the screen shows (system windows, the on-screen keyboard and notifications stay black; nothing is saved)
 agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
 agent.audit_down = The system log cannot be reached right now, so I change nothing. Looking and explaining still work; ask again in a moment.
 agent.action.open_app = Open the app {arg0}
@@ -62,3 +62,7 @@ agent.manual = From the handbook, "{arg0}": {arg1}
 agent.undo.button = Undo
 agent.undo.done = Taken back: {arg0} of {arg1} changes.
 agent.undo.nothing = There is nothing the helper can take back.
+agent.screen.text = The screen shows this text:
+    {arg0}
+agent.screen.empty = There is no text to read on the screen.
+agent.screen.off = I do not look at the screen now: not in incognito, not while the device is locked and not for a request from elsewhere.

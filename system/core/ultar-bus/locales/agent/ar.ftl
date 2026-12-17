@@ -22,7 +22,7 @@ agent.action.task_delete = حذف المهمة {arg0} من قائمتك (all = �
 agent.action.close_app = إغلاق التطبيق {arg0}؛ يضيع ما لم يُحفظ فيه
 agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
-agent.action.see_screen = السماح للمساعد برؤية الشاشة (التقاط صورة للشاشة)
+agent.action.see_screen = السماح للمساعد برؤية ما تعرضه الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات سوداء، ولا يُحفظ شيء)
 agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
 agent.audit_down = سجلّ النظام غير متاح الآن، لذلك لا أغيّر شيئًا. ما زلت أستطيع النظر والشرح؛ اسأل مرة أخرى بعد قليل.
 agent.action.open_app = فتح التطبيق {arg0}
@@ -62,3 +62,7 @@ agent.manual = من الدليل، «{arg0}»: {arg1}
 agent.undo.button = تراجع
 agent.undo.done = تم التراجع عن {arg0} من {arg1} من التغييرات.
 agent.undo.nothing = لا يوجد ما يستطيع المساعد التراجع عنه.
+agent.screen.text = تعرض الشاشة هذا النص:
+    {arg0}
+agent.screen.empty = لا يوجد نص يمكن قراءته على الشاشة.
+agent.screen.off = لا أنظر إلى الشاشة الآن: لا في وضع التصفح الخفي، ولا والجهاز مقفل، ولا لطلب من جهاز آخر.

@@ -31,6 +31,9 @@ impl DesktopApp {
         if self.is_background(id) {
             return self.shell.on_desk(&target, kind);
         }
+        if self.is_figure(id) {
+            return self.on_figure(kind);
+        }
         if self.banners.surface.is_some_and(|(b, _)| b == id) {
             return self.on_banner(&target, kind);
         }

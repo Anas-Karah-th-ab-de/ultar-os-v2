@@ -90,6 +90,12 @@ impl Origin {
         limits.locked = self.locked(device_locked);
         limits.from_outside = matches!(self, Self::Mesh | Self::Flow);
         limits.read_only |= matches!(mode, AskMode::General | AskMode::Screen | AskMode::Clip);
+        // the person asked about the screen right here (the tab "On the screen",
+        // Super+Shift+H): the helper may look once, after the system dialog – never for a
+        // request by voice, from a paired device or a flow, never while locked or incognito
+        if mode == AskMode::Screen && self == Self::Ask && !limits.locked {
+            limits.see_screen = true;
+        }
         limits.see_screen &= !incognito;
         limits
     }
@@ -185,6 +191,43 @@ mod tests {
             Origin::Ask
                 .limits(&look, None, AskMode::Act, false)
                 .read_only
+        );
+    }
+
+    #[test]
+    fn asking_about_the_screen_lets_only_the_person_at_the_device_look_once() {
+        // the setting is off: the helper does not look on its own
+        let off = Limits::default();
+        let asked = Origin::Ask.limits(&off, Some(false), AskMode::Screen, false);
+        assert!(asked.see_screen && asked.read_only);
+        assert!(
+            Origin::Ask
+                .limits(&off, None, AskMode::Screen, false)
+                .see_screen
+        );
+        // not while locked, not incognito, not by voice, a paired device or a flow
+        assert!(
+            !Origin::Ask
+                .limits(&off, Some(true), AskMode::Screen, false)
+                .see_screen
+        );
+        assert!(
+            !Origin::Ask
+                .limits(&off, Some(false), AskMode::Screen, true)
+                .see_screen
+        );
+        for origin in [Origin::Voice { locked: false }, Origin::Mesh, Origin::Flow] {
+            assert!(
+                !origin
+                    .limits(&off, Some(false), AskMode::Screen, false)
+                    .see_screen
+            );
+        }
+        // any other tab leaves the setting as it is
+        assert!(
+            !Origin::Ask
+                .limits(&off, Some(false), AskMode::General, false)
+                .see_screen
         );
     }
 }

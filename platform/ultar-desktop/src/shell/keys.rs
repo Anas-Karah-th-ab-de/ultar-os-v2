@@ -5,7 +5,7 @@
 //! bring them back, Super+N = calendar and notifications, Super+K = continue on another
 //! device, Super+P = display modes (steps; Enter confirms, Esc cancels), Super+1…9 = app n
 //! of the bar, Super+I = Settings, Super+E = Files, Print or Super+Shift+S = screenshot,
-//! Super+H = the helper; Super+V (clipboard history) has no service yet. Esc closes what is
+//! Super+H = the helper, Super+Shift+H = ask it what is on the screen; Super+V (clipboard history) has no service yet. Esc closes what is
 //! open. The compositor sends none of them while the session is locked, and keeps
 //! Super+Space for the input language.
 
@@ -63,6 +63,8 @@ pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
         code::M if shift => restore_desktop(s),
         code::M => show_desktop(s, false),
         // The quick question.
+        // "What is on the screen?": Super+Shift+H
+        code::H if shift => super::helper::look(s),
         code::H => super::helper::toggle(s),
         n @ code::ONE..=code::NINE => {
             let index = usize::from(n - code::ONE);

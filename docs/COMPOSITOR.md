@@ -61,6 +61,12 @@ SendData{transfer,chunk,last} · StartDrag{serial,mimes} · ReadDrop{mime} ·
 TextInput{surface,enabled,purpose} · ImeCommit{text} · Capture{output} · Unlock{surface} ·
 RequestActivation{serial} · Activate{surface,token} · ListWindows`
 
+`CaptureMasked{output}` (opcode 68, same `ui.capture` right): the helper's capture. Like `Capture`, but
+what the helper may not see comes black, from the scene as it is drawn at each chunk: system dialogs, the
+input panel, the lock, the call screen, overlays, secure windows with their frame and popups of shell
+panels (sheets, banners, the helper's figure); background, panels, app windows and app menus stay
+(`state/capture_mask.rs`, test `tests/helper_capture.rs`). The person's own screenshot stays whole.
+
 `SetCursorShape{surface, shape}` (opcode 61): the pointer image over the **content** of an own
 window – `Default` (arrow), `Text`, `Hand`, `ResizeEw/Ns/Nwse/Nesw`, `Move`, `Crosshair`,
 `NotAllowed`. The compositor draws it (hot spot: arrow tip, finger tip, else the middle); over title
@@ -263,7 +269,7 @@ table only separates once the app launcher (`ultar-apps`) gives each app its own
 
 Guarantees and how they are tested:
 * **No client reads another client's pixels**: there is no request that returns pixels except
-  `Capture` (right needed; test `capture_*`); object ids are per client.
+  `Capture`/`CaptureMasked` (right needed; tests `capture_*`, `helper_capture.rs`); object ids are per client.
 * **No client sees another client's input**: routing goes to one surface key; tests
   `input_routing.rs` check the other client receives nothing.
 * **Clipboard/drag only on user action**: serials + focus (§7); a drop can be read only by its

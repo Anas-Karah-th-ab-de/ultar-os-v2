@@ -15,7 +15,7 @@ pub const MAX_STEPS: usize = 6;
 /// Longest note of what a step was used on, in bytes.
 const MAX_DETAIL: usize = 96;
 
-fn says(key: &str) -> Text {
+pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
 
@@ -59,7 +59,7 @@ fn not_kept(tool: &str, steps: &[Step]) -> Option<&'static str> {
 
 /// Uses one tool – unless it does not exist or the person closed it – and
 /// writes the step down.
-fn run(
+pub(crate) fn run(
     call: &Call,
     toolbox: &dyn Toolbox,
     limits: &Limits,
@@ -149,7 +149,7 @@ fn checked(words: String, limits: &Limits) -> Text {
 }
 
 /// What a finished tool call tells the person without further words of a model.
-fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
+pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
     if let Some(key) = tools::fixed_answer(&told) {
         says(key)
@@ -177,7 +177,7 @@ fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<
 
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
 /// one more try (the caller falls back to the smallest help).
-fn with_model(
+pub(crate) fn with_model(
     request: &str,
     thinker: &dyn Thinker,
     toolbox: &dyn Toolbox,
