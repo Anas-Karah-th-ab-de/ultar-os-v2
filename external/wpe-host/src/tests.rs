@@ -128,7 +128,10 @@ fn a_picture_reaches_the_browser_as_its_changed_rows() {
     let view = b.browser.frame(tab).unwrap();
     assert_eq!((view.width, view.height, view.stride), (4, 3, 16));
     assert_eq!(b.pixels(tab), [0x40; 48]);
-    assert!(b.turn().is_empty(), "the engine was told when it was copied");
+    assert!(
+        b.turn().is_empty(),
+        "the engine was told when it was copied"
+    );
     // one row changes: only that row is reported and read
     shot.pixels[20..24].copy_from_slice(&[1, 2, 3, 255]);
     assert_eq!(b.paint(tab, shot.clone()), ["picture_done 1"]);
