@@ -259,8 +259,10 @@ pub fn boot_device(i: &Interface) -> Option<(Boot, u8, u16, u8)> {
 }
 
 pub mod ecm;
+pub mod hid;
 pub mod hub;
 pub mod input;
+pub mod rndis;
 
 #[cfg(test)]
 mod tests {
