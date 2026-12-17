@@ -795,7 +795,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
                     c.uid = ss[&lid].uid;
                     c.rcv_nxt = seq.wrapping_add(1);
                     c.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
-                    c.smss = tcpwin::send_mss(opts);
+                    c.smss = path_mss(c.rip, tcpwin::send_mss(opts));
                     c.peer_win = c.scale.peer_window(win, true);
                     let iss = crate::arch::zufall() as u32;
                     c.snd_una = iss;
@@ -880,7 +880,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
             if fl & SYN != 0 && fl & ACK != 0 && ack == s.snd_nxt {
                 // the SYN-ACK says whether scaling holds (our SYN offered it); its own window is unshifted
                 s.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
-                s.smss = tcpwin::send_mss(opts);
+                s.smss = path_mss(s.rip, tcpwin::send_mss(opts));
                 s.rcv_nxt = seq.wrapping_add(1);
                 s.snd_una = ack;
                 s.st = Tcp::Established;
@@ -1047,6 +1047,42 @@ const RTO_MAX: u64 = 3_000;
 /// Longest wait between two repetitions once backed off (the old timer reached 12.8 s).
 const RTO_BACKOFF_MAX: u64 = 20_000;
 
+/// Segment size after a suspected path-MTU black hole: a path with a smaller MTU (PPPoE, tunnels)
+/// that neither lowers the MSS in the SYN-ACK nor lets "fragmentation needed" through drops every
+/// full-size segment, also each repetition – the connection hangs until the peer gives up. Linux
+/// gets past it with the ICMP message; here a full-size first segment that was repeated twice
+/// without an answer is sent again in segments of this size (RFC 4821 §7.1: 1024 and above are
+/// safe for IPv4; 1200 fits every tunnel in practice). G1 17.12.2026: YouTube through the
+/// browser's gate – its requests of about 1500 bytes left as one 1460-byte segment and never
+/// arrived; the site waited 64 s and closed (the network at the test place drops 1500-byte packets).
+const BLACKHOLE_MSS: u32 = 1200;
+/// Destinations with a lowered segment size, so the next connection starts with it at once.
+static PATH_MSS: Mutex<Vec<([u8; 4], u32, u64)>> = Mutex::new(Vec::new());
+const PATH_MSS_ENTRIES: usize = 64;
+/// How long a lowered size is kept for a destination (then the full size is tried again).
+const PATH_MSS_MS: u64 = 10 * 60_000;
+
+/// The segment size learned for `ip`, if lower than `mss`.
+fn path_mss(ip: [u8; 4], mss: u32) -> u32 {
+    let now = crate::arch::uptime_ms();
+    PATH_MSS.lock().iter().find(|e| e.0 == ip && now < e.2 + PATH_MSS_MS).map_or(mss, |e| mss.min(e.1))
+}
+
+/// Keeps the lowered segment size of `ip` (oldest entry out when full).
+fn learn_path_mss(ip: [u8; 4], mss: u32) {
+    let now = crate::arch::uptime_ms();
+    crate::heap::kernel(|| {
+        let mut list = PATH_MSS.lock();
+        list.retain(|e| e.0 != ip && now < e.2 + PATH_MSS_MS);
+        if list.len() >= PATH_MSS_ENTRIES {
+            list.remove(0);
+        }
+        if list.try_reserve(1).is_ok() {
+            list.push((ip, mss, now));
+        }
+    });
+}
+
 fn retransmit() {
     let now = crate::arch::uptime_ms();
     let mut ss = SOCKS.lock();
@@ -1080,6 +1116,13 @@ fn retransmit() {
                     // a timeout: the path is congested – unless the peer's window is closed and this is a probe
                     if s.peer_win != 0 {
                         s.cong.timeout(s.unacked.len() as u32, s.snd_nxt);
+                    }
+                    // a full-size segment unanswered twice: maybe a path-MTU black hole
+                    if s.tries >= 2 && s.smss > BLACKHOLE_MSS && s.unacked.len() > BLACKHOLE_MSS as usize {
+                        s.smss = BLACKHOLE_MSS;
+                        learn_path_mss(s.rip, BLACKHOLE_MSS);
+                        // no address in the log: where the person connects is theirs
+                        crate::kprintln!("[tcp] segments of a connection lowered to {BLACKHOLE_MSS} bytes (no answer to full-size segments)");
                     }
                     s.resend_first();
                 } else if s.fin_sent {
