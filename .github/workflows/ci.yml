@@ -728,6 +728,7 @@ jobs:
           WINE_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           FREMD_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           USBNET: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          AMD_GRIFF: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           VMWARE_LIKE: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           GRENZ_MEM: ${{ needs.changes.outputs.tiefe != 'voll' && '512' || '512 2048' }}
           FUZZ_ITERS: ${{ needs.changes.outputs.tiefe != 'voll' && '2000000' || '20000000' }}

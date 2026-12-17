@@ -9,6 +9,17 @@ use super::{zero_page, Domain};
 /// walks, ECAP.C = 0, reads the tables from memory).
 pub(super) struct Phys {
     pub(super) flush: bool,
+    /// VT-d second-level or AMD-Vi I/O page table entries (whichever IOMMU the kernel drives).
+    pub(super) format: ultar_iommu::table::Format,
+}
+
+impl Phys {
+    /// Table memory in the format of the IOMMU the kernel drives; `flush` writes entries back to
+    /// memory (units that do not snoop the caches).
+    pub(super) fn new(flush: bool) -> Self {
+        let format = if super::amd::on() { ultar_iommu::table::Format::AmdVi } else { ultar_iommu::table::Format::VtD };
+        Phys { flush, format }
+    }
 }
 
 impl ultar_iommu::table::Memory for Phys {
@@ -26,7 +37,19 @@ impl ultar_iommu::table::Memory for Phys {
         }
     }
     fn zeroed_page(&mut self) -> Option<u64> {
-        zero_page()
+        let p = zero_page()?;
+        let empty = self.format.empty();
+        if empty != 0 {
+            for i in 0..512u64 {
+                // SAFETY: the fresh, identity-mapped table page from `zero_page`; i < 512.
+                unsafe { core::ptr::write_volatile((p + i * 8) as *mut u64, empty) };
+            }
+            super::flush_range(p, 4096);
+        }
+        Some(p)
+    }
+    fn format(&self) -> ultar_iommu::table::Format {
+        self.format
     }
 }
 
@@ -37,10 +60,10 @@ impl ultar_iommu::table::Memory for Phys {
 /// stay unmapped even where they share a 2 MiB block with RAM – a device that reaches for them
 /// faults. `levels` = depth of the table (3 at 39 bits, 4 at 48 bits). Returns the root (phys).
 pub(super) fn build_slpt(ranges: &[(u64, u64)], levels: u32) -> Option<u64> {
-    let root = zero_page()?;
+    let root = ultar_iommu::table::Memory::zeroed_page(&mut Phys::new(false))?;
     for &(first, last) in ranges {
         for page in ultar_iommu::Pages::new(first, last) {
-            ultar_iommu::table::map(&mut Phys { flush: false }, root, levels, page)?;
+            ultar_iommu::table::map(&mut Phys::new(false), root, levels, page)?;
         }
     }
     Some(root)
@@ -60,7 +83,7 @@ pub(super) fn check_edges(root: u64, levels: u32, ranges: &[(u64, u64)]) -> Resu
             (last.checked_add(1).filter(|&a| a < limit), false),
         ] {
             if let Some(a) = a {
-                if ultar_iommu::table::translates(&mut Phys { flush: false }, root, levels, a) != want {
+                if ultar_iommu::table::translates(&mut Phys::new(false), root, levels, a) != want {
                     return Err(a);
                 }
                 n += 1;

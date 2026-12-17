@@ -1,7 +1,15 @@
-//! Entering and removing identity pages in a second-level page table, and walking it like the
-//! unit does – over any memory that implements [`Memory`] (the kernel: physical pages; the tests:
-//! a map). Entry format (VT-d specification 9.8): bit 0 read, bit 1 write, bit 7 PS (a 2 MiB leaf
-//! on level 2), bits 51:12 the address.
+//! Entering and removing identity pages in a DMA page table, and walking it like the unit does –
+//! over any memory that implements [`Memory`] (the kernel: physical pages; the tests: a map). Two
+//! entry formats ([`Format`]):
+//!
+//! * Intel VT-d second-level entries (VT-d specification 9.8): bit 0 read, bit 1 write, bit 7 PS
+//!   (a 2 MiB leaf on level 2), bits 51:12 the address; an empty entry is 0.
+//! * AMD-Vi I/O page table entries (AMD I/O Virtualization Technology specification 48882, "I/O
+//!   page tables"): bit 0 PR, bits 11:9 the level of the table the entry points to (0 = a leaf,
+//!   on level 2 a 2 MiB page), bits 51:12 the address, bit 61 IR, bit 62 IW. An empty entry has
+//!   PR = 0 and level field 1 ([`Format::empty`]): the unit ignores every bit of a not-present
+//!   entry, and an emulator that only checks PR on entries with a level field reports the fault
+//!   all the same.
 
 use crate::{Page, PageSize, ADDR_MASK, PAGE_2M, PAGE_4K};
 
@@ -12,12 +20,87 @@ pub trait Memory {
     /// Writes the 64-bit table entry at `addr` (the kernel also writes it back to memory where a
     /// unit does not snoop the caches).
     fn write(&mut self, addr: u64, v: u64);
-    /// A fresh table page, all entries zero; `None` without memory.
+    /// A fresh table page, every entry [`Format::empty`] of [`Memory::format`]; `None` without
+    /// memory.
     fn zeroed_page(&mut self) -> Option<u64>;
+    /// The entry format of the tables (VT-d unless said otherwise).
+    fn format(&self) -> Format {
+        Format::VtD
+    }
 }
 
 const RW: u64 = 0b11;
 const PS: u64 = 1 << 7;
+/// AMD-Vi: IR (bit 61) and IW (bit 62).
+const AMD_RW: u64 = (1 << 61) | (1 << 62);
+
+/// The entry format of a DMA page table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Format {
+    /// Intel VT-d second-level tables.
+    #[default]
+    VtD,
+    /// AMD-Vi I/O page tables (host page tables, version 1 format).
+    AmdVi,
+}
+
+impl Format {
+    /// The value of an entry that maps nothing. VT-d: 0. AMD-Vi: PR = 0 with level field 1 – the
+    /// unit treats it as not present like 0 (all other bits of a not-present entry are ignored).
+    pub const fn empty(self) -> u64 {
+        match self {
+            Format::VtD => 0,
+            Format::AmdVi => 1 << 9,
+        }
+    }
+
+    /// The access bits of an entry (read and write).
+    const fn rw(self) -> u64 {
+        match self {
+            Format::VtD => RW,
+            Format::AmdVi => AMD_RW,
+        }
+    }
+
+    /// Whether `e` is present.
+    const fn present(self, e: u64) -> bool {
+        e & 1 != 0 && e & self.rw() != 0
+    }
+
+    /// Whether the present entry `e` on level `lvl` (above 1) is a leaf (a 2 MiB page on level 2).
+    const fn large(self, e: u64, lvl: u32) -> bool {
+        match self {
+            Format::VtD => e & PS != 0,
+            Format::AmdVi => lvl >= 2 && (e >> 9) & 7 == 0,
+        }
+    }
+
+    /// An entry on level `lvl` that points to the table `next` of level `lvl - 1`.
+    const fn table(self, next: u64, lvl: u32) -> u64 {
+        match self {
+            Format::VtD => next | RW,
+            Format::AmdVi => next | ((lvl as u64 - 1) << 9) | AMD_RW | 1,
+        }
+    }
+
+    /// A leaf on level `lvl` (1: 4 KiB, 2: 2 MiB) that maps `addr` for reading and writing.
+    const fn leaf(self, addr: u64, lvl: u32) -> u64 {
+        match self {
+            Format::VtD if lvl == 2 => addr | PS | RW,
+            Format::VtD => addr | RW,
+            Format::AmdVi => addr | AMD_RW | 1,
+        }
+    }
+
+    /// A bit the unit ignores in a present leaf: marks the 2 MiB entries of buffers
+    /// (VT-d bit 10, AMD-Vi bit 2).
+    const fn buffer(self) -> u64 {
+        match self {
+            Format::VtD => 1 << 10,
+            Format::AmdVi => 1 << 2,
+        }
+    }
+}
 
 /// Index of `gpa` in a table of level `lvl` (1 = the 4 KiB level).
 fn index(gpa: u64, lvl: u32) -> u64 {
@@ -33,24 +116,24 @@ pub fn map<M: Memory>(m: &mut M, root: u64, levels: u32, page: Page) -> Option<(
         PageSize::Large => 2,
         PageSize::Small => 1,
     };
+    let f = m.format();
     let mut tbl = root;
     let mut lvl = levels;
     while lvl > leaf {
         let e = tbl + index(page.addr, lvl) * 8;
         let mut ent = m.read(e);
-        if ent & 1 != 0 && ent & PS != 0 {
+        if f.present(ent) && f.large(ent, lvl) {
             return Some(());
         }
-        if ent & 1 == 0 {
+        if !f.present(ent) {
             let next = m.zeroed_page()?;
-            ent = next | RW;
+            ent = f.table(next, lvl);
             m.write(e, ent);
         }
         tbl = ent & ADDR_MASK;
         lvl -= 1;
     }
-    let ps = if leaf == 2 { PS } else { 0 };
-    m.write(tbl + index(page.addr, leaf) * 8, page.addr | ps | RW);
+    m.write(tbl + index(page.addr, leaf) * 8, f.leaf(page.addr, leaf));
     Some(())
 }
 
@@ -69,19 +152,20 @@ pub enum Unmapped {
 /// Removes the 4 KiB identity page at `addr` from the table at `root`. The intermediate tables
 /// stay (they are few and get reused by the next buffer nearby).
 pub fn unmap<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> Unmapped {
+    let f = m.format();
     let mut tbl = root;
     let mut lvl = levels;
     loop {
         let e = tbl + index(addr, lvl) * 8;
         let ent = m.read(e);
-        if ent & RW == 0 {
+        if !f.present(ent) {
             return Unmapped::Absent;
         }
         if lvl == 1 {
-            m.write(e, 0);
+            m.write(e, f.empty());
             return Unmapped::Cleared;
         }
-        if lvl == 2 && ent & PS != 0 {
+        if lvl == 2 && f.large(ent, lvl) {
             return Unmapped::InLarge;
         }
         tbl = ent & ADDR_MASK;
@@ -91,14 +175,15 @@ pub fn unmap<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> Unmappe
 
 /// Whether the table at `root` translates the device address `gpa` (walks it like the unit).
 pub fn translates<M: Memory>(m: &mut M, root: u64, levels: u32, gpa: u64) -> bool {
+    let f = m.format();
     let mut tbl = root;
     let mut lvl = levels;
     loop {
         let ent = m.read(tbl + index(gpa, lvl) * 8);
-        if ent & RW == 0 {
+        if !f.present(ent) {
             return false;
         }
-        if lvl == 1 || (lvl == 2 && ent & PS != 0) {
+        if lvl == 1 || (lvl == 2 && f.large(ent, lvl)) {
             return true;
         }
         tbl = ent & ADDR_MASK;
@@ -106,10 +191,9 @@ pub fn translates<M: Memory>(m: &mut M, root: u64, levels: u32, gpa: u64) -> boo
     }
 }
 
-/// Marks a 2 MiB entry that [`map_run`] made for a buffer (bit 10 is ignored by the unit): only
-/// such entries are split or cleared again by [`unmap_run`]; the large pages of reserved regions
-/// and of the shared domain stay as they are.
-const BUFFER: u64 = 1 << 10;
+// A 2 MiB entry that [`map_run`] made for a buffer carries [`Format::buffer`] (a bit the unit
+// ignores): only such entries are split or cleared again by [`unmap_run`]; the large pages of
+// reserved regions and of the shared domain stay as they are.
 
 /// Pages per 2 MiB entry.
 const SPAN: u64 = PAGE_2M / PAGE_4K;
@@ -117,14 +201,15 @@ const SPAN: u64 = PAGE_2M / PAGE_4K;
 /// Whether the level-2 slot of `addr` is still empty (no 2 MiB page, no level-1 table): only then
 /// may a whole 2 MiB block of a buffer go in as one entry.
 fn large_slot_free<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> bool {
+    let f = m.format();
     let mut tbl = root;
     let mut lvl = levels;
     loop {
         let ent = m.read(tbl + index(addr, lvl) * 8);
-        if ent & 1 == 0 {
+        if !f.present(ent) {
             return true;
         }
-        if lvl == 2 || ent & PS != 0 {
+        if lvl == 2 || f.large(ent, lvl) {
             return false;
         }
         tbl = ent & ADDR_MASK;
@@ -153,7 +238,8 @@ pub fn map_run<M: Memory>(m: &mut M, root: u64, levels: u32, first: u64, last: u
         if large {
             let e = level2_entry(m, root, levels, addr)?;
             let v = m.read(e);
-            m.write(e, v | BUFFER);
+            let mark = m.format().buffer();
+            m.write(e, v | mark);
             p += SPAN;
         } else {
             p += 1;
@@ -164,11 +250,12 @@ pub fn map_run<M: Memory>(m: &mut M, root: u64, levels: u32, first: u64, last: u
 
 /// Address of the level-2 entry that covers `addr`, if the tables above it exist.
 fn level2_entry<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> Option<u64> {
+    let f = m.format();
     let mut tbl = root;
     let mut lvl = levels;
     while lvl > 2 {
         let ent = m.read(tbl + index(addr, lvl) * 8);
-        if ent & 1 == 0 || ent & PS != 0 {
+        if !f.present(ent) || f.large(ent, lvl) {
             return None;
         }
         tbl = ent & ADDR_MASK;
@@ -180,12 +267,13 @@ fn level2_entry<M: Memory>(m: &mut M, root: u64, levels: u32, addr: u64) -> Opti
 /// Replaces the buffer's 2 MiB entry at `e` (block from `base`) by a level-1 table with the same
 /// 512 pages, so single pages can leave. `false` without memory for the table.
 fn split<M: Memory>(m: &mut M, e: u64, base: u64) -> bool {
+    let f = m.format();
     let Some(t) = m.zeroed_page() else { return false };
     for i in 0..SPAN {
         let a = base + i * PAGE_4K;
-        m.write(t + i * 8, a | RW);
+        m.write(t + i * 8, f.leaf(a, 1));
     }
-    m.write(e, t | RW);
+    m.write(e, f.table(t, 2));
     true
 }
 
@@ -203,10 +291,11 @@ pub fn unmap_run<M: Memory>(m: &mut M, root: u64, levels: u32, first: u64, last:
             Unmapped::InLarge => {
                 let base = p - p % SPAN;
                 let Some(e) = level2_entry(m, root, levels, addr) else { break };
-                if m.read(e) & BUFFER == 0 {
+                let f = m.format();
+                if m.read(e) & f.buffer() == 0 {
                     // a reserved region's or the shared domain's large page: left alone
                 } else if (base >= first && base + SPAN - 1 <= last) || !split(m, e, base * PAGE_4K) {
-                    m.write(e, 0);
+                    m.write(e, f.empty());
                     cleared += SPAN;
                     p = base + SPAN;
                     continue;
@@ -232,6 +321,7 @@ mod tests {
         next: u64,
         budget: usize,
         writes: usize,
+        format: Format,
     }
 
     impl Mem {
@@ -241,7 +331,12 @@ mod tests {
                 next: 1 << 30,
                 budget,
                 writes: 0,
+                format: Format::VtD,
             }
+        }
+
+        fn amd(budget: usize) -> Self {
+            Mem { format: Format::AmdVi, ..Mem::new(budget) }
         }
     }
 
@@ -261,7 +356,13 @@ mod tests {
             self.budget -= 1;
             let p = self.next;
             self.next += PAGE_4K;
+            for i in 0..512 {
+                self.words.insert(p + i * 8, self.format.empty());
+            }
             Some(p)
+        }
+        fn format(&self) -> Format {
+            self.format
         }
     }
 
@@ -382,5 +483,74 @@ mod tests {
         unmap_run(&mut m, r, 4, 0x100, 0x100);
         map_run(&mut m, r, 4, 0x101, 0x101).unwrap();
         assert_eq!(100 - m.budget, used);
+    }
+
+    /// Walks an AMD-Vi table the way the unit (and QEMU's model of it) does: every entry with a
+    /// level field 1..=6 must be present with IR and IW, a level field 0 ends the walk.
+    fn amd_walk(m: &mut Mem, root: u64, levels: u32, addr: u64) -> Option<u64> {
+        let mut tbl = root;
+        let mut lvl = levels as u64;
+        loop {
+            let e = m.read(tbl + ((addr >> (12 + 9 * (lvl - 1))) & 0x1ff) * 8);
+            if e & 1 == 0 || e & AMD_RW != AMD_RW {
+                return None;
+            }
+            let next = (e >> 9) & 7;
+            if next == 0 {
+                let size = 1u64 << (12 + 9 * (lvl - 1));
+                return Some((e & ADDR_MASK) | (addr & (size - 1)));
+            }
+            assert_eq!(next, lvl - 1, "level field names the next table");
+            tbl = e & ADDR_MASK;
+            lvl = next;
+        }
+    }
+
+    #[test]
+    fn amd_entries_are_walked_like_the_unit_does() {
+        let mut m = Mem::amd(100);
+        let r = root(&mut m);
+        // one 4 KiB page, one whole 2 MiB block, one 4 KiB page
+        map_run(&mut m, r, 4, 0x3ff, 0x600).unwrap();
+        for p in [0x3ffu64, 0x400, 0x5ff, 0x600] {
+            assert_eq!(amd_walk(&mut m, r, 4, p * PAGE_4K + 8), Some(p * PAGE_4K + 8), "page {p:#x}");
+            assert!(translates(&mut m, r, 4, p * PAGE_4K));
+        }
+        assert_eq!(amd_walk(&mut m, r, 4, 0x601 * PAGE_4K), None);
+        assert_eq!(amd_walk(&mut m, r, 4, 0x3fe * PAGE_4K), None);
+        // the 2 MiB block is one leaf on level 2 with the buffer mark
+        let e = level2_entry(&mut m, r, 4, 0x400 * PAGE_4K).unwrap();
+        let v = m.read(e);
+        assert_eq!(v, 0x40_0000 | AMD_RW | 1 | Format::AmdVi.buffer());
+    }
+
+    #[test]
+    fn amd_removed_pages_are_empty_not_zero() {
+        let mut m = Mem::amd(100);
+        let r = root(&mut m);
+        map_run(&mut m, r, 3, 0x400, 0x5ff).unwrap();
+        assert_eq!(unmap_run(&mut m, r, 3, 0x410, 0x410), 1);
+        assert_eq!(amd_walk(&mut m, r, 3, 0x410 * PAGE_4K), None);
+        assert_eq!(amd_walk(&mut m, r, 3, 0x411 * PAGE_4K), Some(0x411 * PAGE_4K));
+        // the split table: the removed page is the empty entry (PR = 0, level field 1)
+        let e = level2_entry(&mut m, r, 3, 0x400 * PAGE_4K).unwrap();
+        let t = m.read(e) & ADDR_MASK;
+        assert_eq!(m.read(t + 0x10 * 8), Format::AmdVi.empty());
+        assert_eq!(Format::AmdVi.empty() & 1, 0);
+        assert_eq!(unmap_run(&mut m, r, 3, 0x400, 0x5ff), SPAN - 1);
+        for p in 0x400..=0x5ff {
+            assert_eq!(amd_walk(&mut m, r, 3, p * PAGE_4K), None, "page {p:#x}");
+        }
+    }
+
+    #[test]
+    fn amd_large_page_of_a_reserved_region_is_left_alone() {
+        let mut m = Mem::amd(100);
+        let r = root(&mut m);
+        for page in Pages::new(0x40_0000, 0x7f_ffff) {
+            map(&mut m, r, 4, page).unwrap();
+        }
+        assert_eq!(unmap_run(&mut m, r, 4, 0x400, 0x401), 0);
+        assert_eq!(amd_walk(&mut m, r, 4, 0x40_1000), Some(0x40_1000));
     }
 }

@@ -1,4 +1,4 @@
-//! IOMMU (Intel VT-d): DMA-Umleitung. Ohne sie darf jedes Gerät per Bus-Master in jeden physischen
+//! IOMMU (Intel VT-d, AMD-Vi in [`amd`]): DMA-Umleitung. Ohne sie darf jedes Gerät per Bus-Master in jeden physischen
 //! Speicher schreiben – der klassische Angriff eines bösartigen oder fehlerhaften Geräts (auch über
 //! Modem-/Chip-Firmware). Mit VT-d übersetzt eine Hardware-Einheit jede Geräte-Adresse über
 //! Seitentabellen; was dort nicht abgebildet ist, löst einen Fehler aus statt eines Zugriffs.
@@ -25,6 +25,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 
+mod amd;
 mod dma;
 mod dmar;
 mod domains;
@@ -55,14 +56,15 @@ const TES: u32 = 1 << 31; // Translation Enable Status
 const RTPS: u32 = 1 << 30; // Root Table Pointer Status
 
 static ON: AtomicBool = AtomicBool::new(false);
-/// Phys. Adresse der gemeinsamen Wurzeltabelle (einmal gebaut, von allen Einheiten genutzt).
+/// Phys. Adresse der gemeinsamen Wurzeltabelle (einmal gebaut, von allen Einheiten genutzt); bei
+/// AMD-Vi die Gerätetabelle. Nicht 0: eine Tabelle ist in Kraft.
 static ROOT: AtomicU64 = AtomicU64::new(0);
 /// The outcome of `init` as [`State`] (see there); read by the driver binding and `sicherheit`.
 static STATE: AtomicU8 = AtomicU8::new(State::NoVtd as u8);
 /// The owner's choice for machines without VT-d (`\ultar\dma-schutz`, [`ultar_iommu::policy`]).
 static CHOICE: AtomicU8 = AtomicU8::new(0);
-/// The machine has an AMD IOMMU (ACPI IVRS): the kernel does not drive it (plan 4.3) – it counts
-/// as a machine without VT-d, and says so.
+/// The firmware has an IVRS (AMD IOMMU) but names no unit the kernel can drive: it counts as a
+/// machine without an IOMMU, and says so. With units the kernel drives AMD-Vi ([`amd`]).
 static AMD_VI: AtomicBool = AtomicBool::new(false);
 
 /// Firmware phase, before any driver: the owner's choice for a machine without VT-d. A missing or
@@ -423,9 +425,12 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
     let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"DMAR") }) else {
         // SAFETY: as above (only the firmware's ACPI tables are read).
-        if unsafe { crate::acpi::find_table(rsdp, b"IVRS") }.is_some() {
+        if let Some(ivrs) = unsafe { crate::acpi::find_table(rsdp, b"IVRS") } {
+            amd::init(ivrs, boot, devs);
+            if state() != State::NoVtd {
+                return;
+            }
             AMD_VI.store(true, Ordering::Relaxed);
-            crate::kprintln!("[iommu] AMD IOMMU (IVRS) present - not supported by this kernel (AMD-Vi): handled as a machine without VT-d");
         }
         crate::kprintln!(
             "[iommu] no DMAR - no DMA protection (no VT-d): every device reaches all memory"
@@ -506,6 +511,7 @@ pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
         State::Off => None,
         State::NoVtd => ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor),
         State::Failed => Some("DMA protection could not be set up although the machine has VT-d (locked, fail-closed)"),
+        State::Partial | State::Complete if amd::on() => amd::blocked(bus, dev, func),
         State::Partial | State::Complete => {
             let units = UNITS.lock();
             match owner(&units, bus, dev, func) {
@@ -540,15 +546,16 @@ pub fn quiet_locked(d: &crate::pci::PciDev) {
 pub fn state_text() -> &'static str {
     match state() {
         State::NoVtd => match ultar_iommu::policy::without_iommu(choice(), crate::cpuschutz::faehigkeiten().hypervisor) {
-            Some(_) if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - dma-geraete gesperrt",
+            Some(_) if AMD_VI.load(Ordering::Relaxed) => "keine (ivrs ohne einheit) - dma-geraete gesperrt",
             Some(_) => "keine (kein vt-d) - dma-geraete gesperrt",
-            None if AMD_VI.load(Ordering::Relaxed) => "keine (amd-vi nicht unterstuetzt) - treiber erlaubt, geraete ungeschuetzt",
+            None if AMD_VI.load(Ordering::Relaxed) => "keine (ivrs ohne einheit) - treiber erlaubt, geraete ungeschuetzt",
             None if crate::cpuschutz::faehigkeiten().hypervisor => "keine (virtuelle maschine ohne vt-d) - treiber erlaubt",
             None => "keine (kein vt-d) - vom inhaber erlaubt, geraete ungeschuetzt",
         },
         State::Off => "aus (ferntest noiommu)",
         State::Failed => "fehlgeschlagen - dma-geraete gesperrt",
         State::Partial => "teilweise - geraete abgeschalteter einheiten gesperrt",
+        State::Complete if amd::on() => "an (amd-vi)",
         State::Complete => "an",
     }
 }
@@ -557,6 +564,9 @@ pub fn state_text() -> &'static str {
 /// device, address, reason) go to the log, so a device that fails behind the IOMMU says why. The
 /// fault event ([`fault`]) does the same as soon as a fault happens.
 pub fn report() {
+    if amd::on() {
+        return amd::report();
+    }
     let base = BASE0.load(Ordering::Relaxed);
     if base == 0 {
         return;

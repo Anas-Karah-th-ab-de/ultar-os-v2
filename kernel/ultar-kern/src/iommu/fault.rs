@@ -5,7 +5,9 @@
 //! der Unterbrechung ([`work`]: Leerlauf von Kern 0, `report`, `/proc/ultar/iommu`): jeder Fehler
 //! ins Protokoll (die ersten je Gerät ganz), ein Gerät mit einem Fehlersturm verliert den
 //! Bus-Master ([`super::dma::stop_device`]). Den Zugriff selbst hat die Einheit schon verhindert.
-//! Ohne freien Vektor bleibt es bei der Abfrage (`report`).
+//! Ohne freien Vektor bleibt es bei der Abfrage (`report`). AMD-Vi: die Einheiten schreiben ihre
+//! Ereignisse in ein Protokoll im Speicher und melden sie über die MSI ihrer eigenen PCI-Funktion
+//! ([`arm_with`]); `take_all` liest es in denselben Ring.
 
 use super::{rd32, rd64, wr32, CAP, FSTS, MAX_UNITS};
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -67,6 +69,18 @@ pub(super) fn arm(bases: &[u64]) {
 }
 
 /// The fault event (interrupt): takes the records of every unit into the ring.
+/// The fault event of an AMD IOMMU: a vector with the same handler; `program` sets up the units'
+/// own MSI for it and says how many it reached.
+pub(super) fn arm_with(program: impl FnOnce(u8) -> usize) {
+    let Some(vector) = crate::msi::alloc(on_event) else {
+        crate::kprintln!("[iommu] fault events: no free vector - faults are polled only");
+        return;
+    };
+    VECTOR.store(vector, Ordering::Relaxed);
+    let n = program(vector);
+    crate::kprintln!("[iommu] fault events: vector {vector:#x} on {n} unit(s)");
+}
+
 fn on_event(_vector: u8) {
     EVENTS.fetch_add(1, Ordering::Relaxed);
     take_all();
@@ -81,6 +95,9 @@ fn on_event(_vector: u8) {
 
 /// Masks (bit 31 of FECTL) or unmasks the fault event of every unit that is on.
 fn mask(on: bool) {
+    if super::amd::on() {
+        return super::amd::event_interrupt(!on);
+    }
     for slot in BASES.iter() {
         let base = slot.load(Ordering::Relaxed);
         if base == 0 {
@@ -95,6 +112,13 @@ fn mask(on: bool) {
 /// anyway; elsewhere [`poll`] turns them off).
 fn take_all() {
     let mut ring = RING.lock();
+    if super::amd::on() {
+        super::amd::take_events(&mut |f| {
+            ring.push(f);
+            PENDING.store(true, Ordering::Relaxed);
+        });
+        return;
+    }
     for slot in BASES.iter() {
         let base = slot.load(Ordering::Relaxed);
         if base == 0 {
@@ -154,7 +178,7 @@ fn handle(f: Fault, action: Action) {
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
     LAST_REASON.store(f.reason, Ordering::Relaxed);
     match action {
-        Action::Log => match ultar_iommu::irte::fault_reason(f.reason) {
+        Action::Log => match ultar_iommu::irte::fault_reason(f.reason).or(ultar_iommu::amd::reason(f.reason).filter(|_| f.reason & ultar_iommu::amd::REASON_INTERRUPT != 0)) {
             Some(why) => crate::kprintln!(
                 "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} interrupt message blocked: {why} (reason {:#x})",
                 f.reason
