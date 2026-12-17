@@ -197,19 +197,21 @@ pub fn connections() -> String {
     est.dedup();
     listen.sort();
     listen.dedup();
+    // listening ports first: few and what a security check is about; the tool result is cut to 1500 characters
+    // (tool_result), and on a busy machine the established connections alone filled it
     format!(
-        "ESTABLISHED ({}):\n{}\nLISTENING ({}):\n{}",
-        est.len(),
-        if est.is_empty() {
-            "none".into()
-        } else {
-            est.join("\n")
-        },
+        "LISTENING ({}):\n{}\nESTABLISHED ({}):\n{}",
         listen.len(),
         if listen.is_empty() {
             "none".into()
         } else {
             listen.join("\n")
+        },
+        est.len(),
+        if est.is_empty() {
+            "none".into()
+        } else {
+            est.join("\n")
         }
     )
 }
@@ -498,6 +500,9 @@ impl App {
                 let listen = connections()
                     .split("LISTENING")
                     .nth(1)
+                    .unwrap_or("")
+                    .split("\nESTABLISHED")
+                    .next()
                     .unwrap_or("")
                     .lines()
                     .take(12)
