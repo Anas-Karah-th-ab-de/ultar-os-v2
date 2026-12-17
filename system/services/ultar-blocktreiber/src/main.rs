@@ -1,5 +1,6 @@
 //! `ultar-blocktreiber`: drives a disk from user mode (see the crate's documentation): a virtio
-//! disk, or with `--nvme` the first NVMe controller. Without such a disk, or when the kernel
+//! disk, with `--nvme` the first NVMe controller, with `--ahci` the first SATA disk of an AHCI
+//! controller. Without such a disk, or when the kernel
 //! keeps every one (`\ultar\treiberprozess` does not name it, or the kernel cannot isolate it),
 //! it ends with success: there is nothing to drive.
 //!
@@ -8,6 +9,7 @@
 //! memory only. Everything it needs is allocated before the disk is announced; it says nothing
 //! between a request and its answer.
 
+mod ahci_disk;
 mod nvme_disk;
 mod virtio_disk;
 
@@ -21,6 +23,8 @@ const VIRTIO: u16 = 0x1af4;
 const VIRTIO_DISKS: [u16; 2] = [0x1042, 0x1001];
 /// Mass storage, non-volatile memory, NVM Express (the sysfs file `class`).
 const CLASS_NVME: u32 = 0x01_08_02;
+/// Mass storage, Serial ATA, AHCI.
+const CLASS_AHCI: u32 = 0x01_06_01;
 
 fn say(text: &str) {
     eprintln!("blocktreiber: {text}");
@@ -146,6 +150,14 @@ fn run() -> io::Result<()> {
             return Ok(());
         };
         let mut disk = nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?;
+        return drive(&dev, at, &mut disk);
+    }
+    if std::env::args().any(|a| a == "--ahci") {
+        let found = ultar_hal_pci::find_class(CLASS_AHCI);
+        let Some((dev, at)) = bind("ahci", &found)? else {
+            return Ok(());
+        };
+        let mut disk = ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?;
         return drive(&dev, at, &mut disk);
     }
     let found: Vec<_> = VIRTIO_DISKS
