@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -127,7 +127,14 @@ Bekannte Grenzen:
 * Gerät (server3, Logitech C920, 02.12.2026): der Kern liefert über `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern
   je Sekunde ohne verlorenes Bild, ein gespeichertes Bild ist scharf; die App startet, verbindet sich mit dem Compositor
   und hält den Strom (23 MB Speicher). Je zweimal hintereinander klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.
-* Nicht gelaufen: die Oberfläche am Bildschirm (Livebild, Knöpfe, Scan, Video, QR am Gerät). Prüfschritte dafür:
+* Gerät (G1, Logitech C920, 17.12.2026, Laborabbild Zweig `fix/auto-login-wait` af38f9b6, ohne Person über das
+  Fernbild): **Livebild in der App** nach „Immer erlauben“, grüner Hinweis oben links. Vorher zeigte die App „keine
+  Kamera“: `ultar-init` legte `/run/ultar/camera/app.system` erst beim ersten Start von camerad an (Dienst `manual`), die
+  App startet vor camerad, der Launcher fand den Ordner nicht und band `/.ultar-camera` nicht ein (Protokollzeile der
+  App `camera.open_failed … socket=(…, false)`). Behoben: init legt die `public_dirs` manueller Dienste beim Laden an.
+  Der Systemdialog wartet 55 s; eine spätere Antwort zählt als „nein“ (`camerad.asked allowed=false`). Farben des
+  Livebilds (rotstichig bei Gegenlicht) noch nicht beurteilt; Foto, Scan, Video, QR nicht geprüft.
+* Nicht gelaufen: Knöpfe, Scan, Video, QR am Gerät. Prüfschritte dafür:
 
 1. App erscheint im Startmenü und startet in ihrer Zelle; beim ersten Start fragt der Systemdialog nach der Kamera; der
    Socket `/.ultar-camera/camera.sock` ist dort, der Knoten nicht.

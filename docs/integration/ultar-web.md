@@ -60,7 +60,13 @@ setting `tor` decides (below). Where the bundle of the box's full engine is inst
 `HostConfig` with `direct` and `spatial`), `--direct` starts that engine instead; its host builds no cell on the
 kernel of the box and confines itself (never root, no new privileges, a system call filter). It reaches the
 internet only through the browser's gate (`privacy/gate.rs`): an HTTP proxy on 127.0.0.1 that resolves every
-name itself, connects only to public addresses and serves only processes of the browser's own user. The sound of its
+name itself, connects only to public addresses and serves only processes of the browser's own user. When all 128
+places are taken a new connection waits up to 20 s instead of being closed unanswered, a failed thread start is tried
+again, and the engine closing a tunnel closes it at the site too (2026-12-17; before, idle HTTP/2 tunnels held their
+places for minutes). `ULTAR_WEB_GATE_TRACE=1` (lab and `shot` only) writes one stderr line per connection with site,
+bytes and duration – never set by the browser, the addresses are the person's history. Open (G1 2026-12-17, `shot`
+outside the cell): YouTube loads without the gate (player, 410 frames) but stays at the page skeleton through it;
+the trace shows many tunnels to www.youtube.com that get the TLS handshake and then no answer for 64 s. The sound of its
 pages goes to the browser's own stream socket of the sound server, which the browser names (`--audio-socket`);
 without a cell there is no relay in between.
 

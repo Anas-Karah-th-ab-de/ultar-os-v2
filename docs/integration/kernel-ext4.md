@@ -91,6 +91,14 @@ FAT-Weg und der Verschlüsselung (sie schreibt die Sektoren unter einer Abbildun
 schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen. Die Rechnung nimmt
 512-Byte-Sektoren an wie der Rest von `ext4.rs`; bei anderer Sektorgröße wird hochgerechnet.
 
+Zeiten und Satzsperren (16.12.2026, `ftime.rs`, `syscall.rs`): `stat` meldet als Änderungszeit die des letzten
+Schreibens (Tabelle je Pfad, Kernspeicher, höchstens 65536 Einträge, dann geleert), sonst die mtime der ext4-Inode,
+sonst die Startzeit – vorher die aktuelle Uhrzeit, worauf `logd` seine Regeln alle 2 s neu lud; `utimensat` ohne
+Zeiten setzt sie auf jetzt. Satzsperren (`fcntl` F_SETLK/F_SETLKW) sind weiterhin ohne Wirkung; `F_GETLK` meldet
+`F_UNLCK` (niemand sperrt) statt die Anfrage unverändert zurückzugeben: SQLite im WAL-Modus hielt die Anfrage für einen
+fremden Sperrhalter und wartete ewig – das Browserprofil auf ext4 blieb bei YouTube beim Gerüst stehen. `kerntest`
+prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle, `shot`).
+
 ## Prüfung
 
 - Host: `cargo test --manifest-path drivers/kernel/ext4/Cargo.toml` – 18 Tests, davon 8 für den Zwischenspeicher
@@ -123,5 +131,6 @@ schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
 - 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).
+- 16.12.2026: Änderungszeit des letzten Schreibens in `stat`, `utimensat`, `F_GETLK` meldet `F_UNLCK`.
 - 11.12.2026: Suche nach freien Blöcken beginnt an der Stelle der letzten Zuteilung (HW-5f70e717 I3); zweite Zeile in `/proc/ultar/ext4`.
 - 11.12.2026: Verzeichnisblöcke, Verzeichnisgröße und Inode-Tabellen aus der Platte ohne Index hinter den Block (`ultar_ext4::dirent`, K-07); `mkdir` weist Namen über 255 Bytes ab.
