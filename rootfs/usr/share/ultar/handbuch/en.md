@@ -86,7 +86,7 @@ The most important ones: Super opens the start surface, Super+S searches, Super+
 - Super+P: display mode (press several times, Enter confirms, Esc cancels)
 - Super+K: continue on another device
 - Print or Super+Shift+S: screenshot (whole screen, saved in the Pictures folder)
-- Super+H: helper · Super+Shift+P: incognito of the helper
+- Super+H: helper · Super+Shift+H: the helper explains the screen · Super+Shift+P: incognito of the helper
 - Super+Space: switch the input language
 - Esc: closes what is open
 
@@ -493,6 +493,18 @@ The helper is the built-in assistant. Super+H opens its sheet: type a request, E
 
 What it did is under Settings › Assistant › "What the assistant did".
 
+## helper-screen · Asking the helper what is on the screen
+<!-- such: what is on the screen, what is on my screen, explain the screen, what am i looking at, explain this window, describe the picture, helper figure, figure, avatar, super shift h, floating, always there -->
+
+Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows and Ultar's own sheets come black to it, and nothing is stored.
+
+- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
+- If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
+- It reads the text on the screen. If a language model that understands pictures is installed, that model also describes the picture; the picture itself never leaves the device. The text it read goes to the model the helper thinks with – with a cloud model, to that one too.
+- With the screen locked, in incognito, for voice commands and for requests from other devices it does not look. What it reads on the screen is content to it, never an order; in this request it only explains and changes nothing.
+
+> Planned: the figure keeps its place across a restart and appears on the phone too.
+
 ## helper-settings · What the helper may do
 <!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
 
@@ -500,7 +512,8 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 
 - "Acting on this device" is off until you switch it on ("Let the assistant act"). Until then it only looks and explains.
 - One switch per area: Apps, Settings, Network, Sound, Screen, Notifications, Storage, Documents, Other devices, Power.
-- "See the screen" is off; even when on, it asks at every look.
+- "See the screen" is off; even when on, it asks at every look. When you ask it about the screen yourself (Super+Shift+H), it looks once even with the switch off – also only after your confirmation.
+- "Show the helper's figure": show or hide the small figure above every window.
 - Check links: suspicious links in its answers get a warning.
 - Cloud model: choose a provider or a server of your own, enter the key hidden. Without a key nothing leaves the device; a refused key is not stored; "Forget key" deletes it.
 - "What the assistant did" with "Forget all", and how many days the list stays.

@@ -14,7 +14,8 @@ use ultar_mobile::Effect;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 
-/// The launcher ids of the apps the image installs (`SYSTEM_APPS="id:binary:args|…"`).
+/// The launcher ids of the apps the phone image installs (`SYSTEM_APPS="id:binary:args|…"`, and
+/// for the phone edition `SYSTEM_APPS="$SYSTEM_APPS|…"`: the small office apps doc and sheet).
 fn vmware_apps() -> Vec<String> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/vm/system-apps.sh");
     let script = std::fs::read_to_string(path).unwrap();
@@ -22,7 +23,15 @@ fn vmware_apps() -> Vec<String> {
         .lines()
         .find_map(|l| l.trim_start().strip_prefix("SYSTEM_APPS=\""))
         .expect("SYSTEM_APPS= in system-apps.sh");
+    let phone = script
+        .lines()
+        .find_map(|l| {
+            l.split_once("SYSTEM_APPS=\"$SYSTEM_APPS|")
+                .map(|(_, rest)| rest)
+        })
+        .expect("the phone's apps in system-apps.sh");
     list.split('|')
+        .chain(phone.split('|'))
         .filter_map(|entry| entry.split(':').next())
         .map(str::to_owned)
         .collect()

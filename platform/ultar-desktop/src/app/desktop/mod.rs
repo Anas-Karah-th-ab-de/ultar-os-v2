@@ -4,6 +4,7 @@ mod actions;
 mod autohide;
 mod banners;
 mod effects;
+mod figure;
 mod file_scan;
 pub mod link;
 mod mesh_toasts;
@@ -55,6 +56,8 @@ struct BannerSurface {
     tick: u64,
     /// The mesh's toasts (board MeshStates).
     toasts: mesh_toasts::ToastSurface,
+    /// The helper's figure above every window.
+    figure: figure::FigureSurface,
 }
 
 /// The running shell.
@@ -66,7 +69,8 @@ pub struct DesktopApp {
     /// The dock and the desktop background.
     side: panels::SidePanels,
     popup: Option<PopupSurface>,
-    /// The banners' surface and when their clocks were last looked at.
+    /// The banners' surface and when their clocks were last looked at; the mesh's toasts
+    /// and the helper's figure, which float above the windows as well.
     banners: BannerSurface,
     link: Option<Link>,
     displays: Vec<(OutputId, String)>,
@@ -201,6 +205,7 @@ impl DesktopApp {
         app.apply_keyboard()?;
         app.open_side_panels()?;
         app.sync_background()?;
+        app.sync_figure()?;
         app.report_displays();
         Ok(app)
     }

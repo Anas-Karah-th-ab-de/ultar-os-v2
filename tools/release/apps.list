@@ -9,8 +9,7 @@ ultar-appbuilder     ultar-appbuilder   gui       store   ultar-appkit/gui
 # 3 GiB build limit (app.standard allows 1 GiB)
 ultar-codewerk       ultar-codewerk-agent bus     system
 ultar-editor         ultar-editor       -         system
-ultar-sheet          ultar-sheet        -         system
-ultar-doc            ultar-doc          -         system
+# (the small office apps ultar-doc and ultar-sheet are the phone's, built into its image; the desktop has Ultar Office)
 ultar-pdf            ultar-pdf          -         system
 ultar-terminal       ultar-terminal     -         system
 ultar-remote         ultar-remote       -         system
@@ -21,6 +20,7 @@ ultar-tasks          ultar-tasks        -         system
 ultar-web            ultar-web          -         system
 ultar-phone          ultar-phone        -         system
 ultar-camera         ultar-camera       -         system
-# Ultar Office (desktop): needs ULTAR_OFFICE_BIN=<the ibisOffice built by external/ibis-office/build.sh>, see
-# external/ibis-office/host/prepare-payload.sh. Without it the store is built without this package (a line says so).
+# Ultar Office (desktop): needs ULTAR_OFFICE_BIN=<the ibisOffice built by external/ibis-office/build.sh> and its runtime,
+# see external/ibis-office/host/prepare-payload.sh; tools/release/office-teile.sh builds both (the delivery does).
+# Without it the store is built without this package (a line says so).
 ultar-office-suite   ultar-office-suite -         system  ultar-office-pick

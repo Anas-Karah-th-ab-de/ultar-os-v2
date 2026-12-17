@@ -193,6 +193,7 @@ impl DesktopApp {
         self.open_side_panels()?;
         self.sync_background()?;
         self.sync_banners()?;
+        self.sync_figure()?;
         self.sync_mesh_toasts()
     }
 

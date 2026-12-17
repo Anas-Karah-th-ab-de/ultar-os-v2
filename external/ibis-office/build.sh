@@ -63,6 +63,11 @@ export IBIS_DIST_MENU_SYMBOLS=1
 export IBIS_DIST_MIRROR=1
 # As upstream's scripts/dist-profile.sh builds what it distributes.
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0
+# Our crates linked in above carry the workspace's version, which moves with every release (0.9.0 in the patched
+# lock file); only their entries are brought up to date, every crate from the registry stays as pinned.
+ours=$(sed -n 's/^name = "\(ultar-[a-z0-9-]*\)"$/-p \1/p' Cargo.lock | tr '\n' ' ')
+# shellcheck disable=SC2086
+[ -z "$ours" ] || retry $cargo update --quiet $ours
 retry $cargo fetch --locked
 $cargo build --release --locked -p ibis-office-app -j "$(nproc)"
 ls -l target/release/ibisOffice

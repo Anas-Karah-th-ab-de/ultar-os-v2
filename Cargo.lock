@@ -9733,6 +9733,7 @@ dependencies = [
 name = "ultar-llm-bus"
 version = "0.9.8"
 dependencies = [
+ "base64 0.22.1",
  "serde_json",
  "ultar-bus",
  "ultar-service",

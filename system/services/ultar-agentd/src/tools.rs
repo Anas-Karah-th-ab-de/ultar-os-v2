@@ -80,7 +80,7 @@ pub const TOOLS: [Tool; 73] = [
     tool("mute", Sound, Changes, &["on"], "mutes (true) or unmutes (false) the sound"),
     tool("media", Sound, Changes, &["button"], "presses a media button: play_pause, next or previous"),
     tool("screenshot", Screen, Changes, &[], "takes a screenshot and says where it was saved"),
-    tool("see_screen", Screen, Reads, &[], "asks the person in the system dialog, then reads the text the screen shows and returns it (on a device that cannot read text: takes a screenshot and says where it was saved); only when the person allowed the helper to see the screen"),
+    tool("see_screen", Screen, Reads, &[], "asks the person in the system dialog, then reads the text the screen shows and returns it, with what a model that sees pictures says about it when the device has one (system dialogs, the on-screen keyboard and notifications stay black; nothing is saved); only when the person allowed the helper to see the screen"),
     tool("lock", Screen, Changes, &[], "locks the screen"),
     tool("notifications", Notifications, Reads, &[], "lists the open notifications with their ids"),
     tool("dismiss_notification", Notifications, Changes, &["id"], "removes the notification with this id"),

@@ -49,11 +49,21 @@ pub struct Helper {
     pub incognito: bool,
     /// The card of the request asked here (`agent.card`), while it runs.
     pub own: Option<u64>,
+    /// The person hid the figure (`assistant.figure` off).
+    pub figure_hidden: bool,
+    /// Where the person moved the figure (top-left corner, screen points); `None`: its
+    /// corner ([`crate::model::figure::place`]).
+    pub figure_at: Option<(i32, i32)>,
 }
 
-/// The tabs of the quick question, in the order shown. "On the screen" and "the marked
-/// passage" follow with the helper's sight (plan P2).
-pub const MODES: [AskMode; 3] = [AskMode::Auto, AskMode::General, AskMode::Act];
+/// The tabs of the quick question, in the order shown. "On the screen" looks once, after the
+/// system dialog (HL-1); "the marked passage" follows with the helper's sight (plan P2).
+pub const MODES: [AskMode; 4] = [
+    AskMode::Auto,
+    AskMode::General,
+    AskMode::Screen,
+    AskMode::Act,
+];
 
 /// How a step of the open request stands, as the sheet lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +131,12 @@ impl Helper {
 
     /// Notes a new request; `None` while another one runs or when there is nothing to ask.
     pub fn ask(&mut self, text: &str) -> Option<String> {
+        self.ask_keeping(text, false)
+    }
+
+    /// Like [`Helper::ask`]; `keep` leaves the typed text in the field (a question about the
+    /// screen asked with the button, while the field held something else).
+    pub fn ask_keeping(&mut self, text: &str, keep: bool) -> Option<String> {
         let asked: String = text.trim().chars().take(MAX_ASK).collect();
         if asked.is_empty() || self.busy() {
             return None;
@@ -131,7 +147,9 @@ impl Helper {
         });
         let over = self.turns.len().saturating_sub(MAX_TURNS);
         self.turns.drain(..over);
-        self.query.clear();
+        if !keep {
+            self.query.clear();
+        }
         Some(asked)
     }
 

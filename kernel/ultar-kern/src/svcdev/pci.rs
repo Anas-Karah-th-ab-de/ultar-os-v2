@@ -63,7 +63,11 @@ pub const UPCI_DMA_ALLOC: u64 = 0x5550_4305;
 /// `ioctl`: give a buffer back (argument: its device address); `EBUSY` while it is mapped.
 pub const UPCI_DMA_FREE: u64 = 0x5550_4306;
 /// `ioctl`: `n` (1..=[`MAX_VECTORS`]) message interrupts: MSI-X entries `0..n`, or MSI for `n = 1`.
+/// With [`IRQ_MSI`] set (and `n = 1`) the single MSI even where the device has MSI-X: a driver that
+/// serves a family with and without MSI-X runs one interrupt scheme on all of it.
 pub const UPCI_IRQ: u64 = 0x5550_4307;
+/// Flag in the argument of [`UPCI_IRQ`]: plain MSI.
+pub const IRQ_MSI: u64 = 1 << 8;
 
 /// `prctl` option: set or narrow the device window; argument `id0 | id1 << 32`, each id
 /// `vendor << 16 | device`, 0 = empty slot.
@@ -452,16 +456,16 @@ fn dma_free(b: &Bound, addr: u64) -> i64 {
     0
 }
 
-fn irq(b: &Bound, n: u64) -> i64 {
-    let n = n as usize;
-    if n == 0 || n > MAX_VECTORS {
+fn irq(b: &Bound, arg: u64) -> i64 {
+    let (n, msi) = ((arg & !IRQ_MSI) as usize, arg & IRQ_MSI != 0);
+    if n == 0 || n > MAX_VECTORS || msi && n != 1 {
         return -EINVAL;
     }
     let mut inner = b.inner.lock();
     if !inner.vectors.is_empty() {
         return -EBUSY;
     }
-    let msix = msix_layout(&b.dev).filter(|m| m.entries as usize >= n);
+    let msix = msix_layout(&b.dev).filter(|m| m.entries as usize >= n && !msi);
     if msix.is_none() && (n != 1 || !b.dev.caps().iter().any(|c| c.1 == 0x05)) {
         return -EINVAL;
     }

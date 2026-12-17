@@ -5,6 +5,7 @@
 mod accel;
 mod bounce_keys;
 mod budget;
+pub mod capture_mask;
 mod clipboard_bridge;
 mod compose;
 mod compose_table;
@@ -113,6 +114,9 @@ pub struct Client {
     pub doomed: Option<Option<ErrorCode>>,
     /// A capture in progress (output, next row).
     pub capture: Option<(OutputId, u32)>,
+    /// The capture in progress is the helper's: what is not its to see comes black
+    /// (`Request::CaptureMasked`, `capture_mask.rs`).
+    pub capture_masked: bool,
     /// Where its app comes from (the launcher's file by uid, at connect; never the client).
     pub origin: Option<crate::decor_marks::Badge>,
 }
@@ -131,6 +135,7 @@ impl Client {
             ping: None,
             doomed: None,
             capture: None,
+            capture_masked: false,
             origin: None,
         }
     }

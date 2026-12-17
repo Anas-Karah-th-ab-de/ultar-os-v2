@@ -128,11 +128,30 @@ fn build(recipe: &Recipe, site: &Site) -> Result<(), String> {
     pack(recipe, site)
 }
 
+/// The directory a check shares (`share`: the GPU's or NPU's device files) that this machine lacks – only asked
+/// when the builder said so (`ULTAR_PAKETBAU_NO_DEVICE=1`, a build machine without that device, e.g. a CI runner).
+/// Every other check still runs; without the switch a missing device fails the check as before.
+fn absent_device(check: &recipe::Check, no_device: bool) -> Option<&str> {
+    if !no_device {
+        return None;
+    }
+    check
+        .share
+        .iter()
+        .find(|d| !Path::new(d.as_str()).exists())
+        .map(String::as_str)
+}
+
 fn pack(recipe: &Recipe, site: &Site) -> Result<(), String> {
     work::build_checks(site, recipe)?;
     let out = work::pack(site, recipe)?;
     closure(recipe, &out)?;
+    let no_device = std::env::var_os("ULTAR_PAKETBAU_NO_DEVICE").is_some_and(|v| v == "1");
     for check in &recipe.checks {
+        if let Some(missing) = absent_device(check, no_device) {
+            println!("check SKIPPED: {} (no {missing} on this machine, ULTAR_PAKETBAU_NO_DEVICE=1)", check.name);
+            continue;
+        }
         let text = work::run_check(site, recipe, check)?;
         println!("check ok: {}\n{}", check.name, text.trim_end());
     }

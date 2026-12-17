@@ -73,8 +73,20 @@ pub fn add_chunk(
     Ok(())
 }
 
-/// Reads `output` (or the primary output) from the compositor at `socket`.
+/// Reads `output` (or the primary output) from the compositor at `socket`, whole (the
+/// person's own screenshot).
 pub fn grab(socket: &Path, output: Option<u32>) -> Result<Frame, GrabError> {
+    grab_as(socket, output, false)
+}
+
+/// Reads `output` for the helper: the compositor blacks out system dialogs, the on-screen
+/// keyboard, secure windows and the shell's sheets and notifications
+/// (`Request::CaptureMasked`).
+pub fn grab_masked(socket: &Path, output: Option<u32>) -> Result<Frame, GrabError> {
+    grab_as(socket, output, true)
+}
+
+fn grab_as(socket: &Path, output: Option<u32>, masked: bool) -> Result<Frame, GrabError> {
     let mut client = Client::connect(socket, "ultar-captured").map_err(|_| GrabError::NoDisplay)?;
     let start = Instant::now();
     let mut outputs = Vec::new();
@@ -93,9 +105,12 @@ pub fn grab(socket: &Path, output: Option<u32>) -> Result<Frame, GrabError> {
     }
     .ok_or(GrabError::NoDisplay)?
     .id;
-    client
-        .send(&Request::Capture { output: chosen })
-        .map_err(|_| GrabError::Failed)?;
+    let request = if masked {
+        Request::CaptureMasked { output: chosen }
+    } else {
+        Request::Capture { output: chosen }
+    };
+    client.send(&request).map_err(|_| GrabError::Failed)?;
     let mut frame = None;
     loop {
         let remaining = DEADLINE.saturating_sub(start.elapsed());

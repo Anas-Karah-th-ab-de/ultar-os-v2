@@ -27,14 +27,14 @@ Sprachmodells lesen kann.
 | Aufruf | Wer bietet | Was |
 |---|---|---|
 | `ocr.read` (Bild als JPEG/PNG bis 900 kB, Kante bis 4096) | `ultar-ocrd` (Benutzer 845, keine Rechte, kein Netz) | Zeilen von oben nach unten mit Ort und Sicherheit; `NoModels`, `BadPicture`, `TooLarge`, `Busy`. Modelle werden beim ersten Aufruf geladen und bleiben; ein Bild zur Zeit neben der Bus-Schleife. Nichts wird gespeichert oder protokolliert |
-| `capture.text` | `ultar-captured` | liest die Bildpunkte eines Bildschirms (wie beim Bildschirmfoto), schickt sie als JPEG an `ocr.read` und gibt die Zeilen in Bildschirm-Bildpunkten zurück; **nichts wird gespeichert**; `NoReader`, wenn das Gerät nicht lesen kann |
-| Werkzeug `see_screen` des Helfers | `ultar-agentd` | nach der Zustimmung der Person im Systemdialog: ruft `capture.text` und bekommt **den Text des Bildschirms** (bis 4000 Zeichen) – damit kann auch ein Sprachmodell ohne Bildeingang mit dem Bildschirm arbeiten. Ohne Lesedienst wie bisher: Bildschirmfoto speichern. Inkognito und „Bildschirm sehen: aus“ sperren es wie bisher |
+| `capture.text` | `ultar-captured` | liest die Bildpunkte eines Bildschirms über die Aufnahme des Helfers (`CaptureMasked`: Systemdialoge, sichere Fenster und Blätter der Hülle schwarz, seit 17.12.2026), schickt sie als JPEG an `ocr.read` und gibt die Zeilen in Bildschirm-Bildpunkten zurück; **nichts wird gespeichert**; `NoReader`, wenn das Gerät nicht lesen kann |
+| Werkzeug `see_screen` des Helfers | `ultar-agentd` | nach der Zustimmung der Person im Systemdialog: ruft `capture.text` und bekommt **den Text des Bildschirms** (bis 4000 Zeichen) – damit kann auch ein Sprachmodell ohne Bildeingang mit dem Bildschirm arbeiten. Ist ein Bild-Modell da, zusätzlich `capture.look` (dieselbe geschwärzte Aufnahme als JPEG bis 512 KiB) → `llm.see`, nur lokal. Ohne Lesedienst und ohne Bild-Modell: Fehler, kein Bildschirmfoto mehr (seit 17.12.2026). Inkognito sperrt es; „Bildschirm sehen: aus“ sperrt es, außer die Person fragt selbst im Reiter Bildschirm (Super+Umschalt+H) |
 
 Hilfen im Vertrag (`ultar_bus::messages::ocr`): `plain(lines)` – gesamter Text; `table(lines)` – Zeilen gleicher Höhe
 als Zellen einer Reihe, mit Tabulator getrennt („Als Tabelle kopieren“).
 
 Bus-Regeln (`rootfs/etc/ultar/bus-policy.toml`): `ocr.read` dürfen der Bildschirmfoto-Dienst (`system.captured`) und
-der Bildbetrachter rufen; `capture.text` dürfen Helfer und Hülle. Kamera, PDF und Dateien haben keine Regel für
+der Bildbetrachter rufen; `capture.text` dürfen Helfer und Hülle, `capture.look` und `llm.see` nur der Helfer. Kamera, PDF und Dateien haben keine Regel für
 `ocr.read`.
 
 Im Bildbetrachter ist „Text scannen“ gebaut (seit 03.12.2026, Commit 95d34956): `apps/ultar-images/src/text.rs`,

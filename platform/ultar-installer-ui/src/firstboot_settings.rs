@@ -511,7 +511,7 @@ mod tests {
         assert!(image.get("app").is_none());
         assert_eq!(
             catalog_ids("linux,bogus,office,office,mesh"),
-            ["doc", "sheet", "pdf", "editor", "foreign.linux-programs"]
+            ["office-suite", "pdf", "editor", "foreign.linux-programs"]
         );
         assert_eq!(
             catalog_ids("media,developer"),

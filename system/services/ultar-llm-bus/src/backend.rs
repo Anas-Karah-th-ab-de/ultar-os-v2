@@ -49,6 +49,43 @@ fn model_list(reply: &Value) -> Vec<(String, u64)> {
         .unwrap_or_default()
 }
 
+/// The models of a `/v1/models` reply that see pictures (a projector lies next to them):
+/// the largest first.
+fn seeing_models(reply: &Value) -> Vec<String> {
+    let mut list: Vec<(String, u64)> = reply["data"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter(|m| m["meta"]["vision"].as_bool() == Some(true))
+                .filter_map(|m| {
+                    let id = m["id"].as_str()?.to_owned();
+                    Some((id, m["meta"]["bytes"].as_u64().unwrap_or(0)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    list.sort_by_key(|m| std::cmp::Reverse(m.1));
+    list.into_iter().map(|(id, _)| id).collect()
+}
+
+/// The request body for a question about one JPEG to `model`.
+pub fn see_body(model: &str, system: &str, prompt: &str, jpeg: &[u8], max_tokens: u32) -> Value {
+    use base64::Engine as _;
+    let picture = base64::engine::general_purpose::STANDARD.encode(jpeg);
+    json!({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{picture}")}},
+            ]},
+        ],
+        "max_tokens": max_tokens,
+        "stream": false,
+    })
+}
+
 /// The model service behind its socket.
 #[derive(Clone, Debug)]
 pub struct Backend {
@@ -171,6 +208,28 @@ impl Backend {
         (end > 0).then(|| text[..end].to_owned())
     }
 
+    /// Lets an installed model that sees pictures answer about `jpeg`; `None` when there is
+    /// no such model or it did not answer (the caller works with the picture's text alone).
+    pub fn see(
+        &self,
+        system: &str,
+        prompt: &str,
+        jpeg: &[u8],
+        max_tokens: u32,
+        wait: Duration,
+    ) -> Option<String> {
+        let list = self.request("GET", "/v1/models", "", LOOK_TIME)?;
+        let model = seeing_models(&list).into_iter().next()?;
+        let body = see_body(&model, system, prompt, jpeg, max_tokens);
+        let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
+        let text = reply["choices"][0]["message"]["content"].as_str()?;
+        let mut end = text.len().min(MAX_ANSWER);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        (end > 0).then(|| text[..end].to_owned())
+    }
+
     /// The installed models: id and size in bytes (empty when the service does not answer).
     pub fn models(&self) -> Vec<(String, u64)> {
         self.request("GET", "/v1/models", "", LOOK_TIME)
@@ -247,5 +306,32 @@ mod tests {
         let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
         assert_eq!(nowhere.state(), LlmState::default());
         assert_eq!(nowhere.complete("s", "p", 8, LOOK_TIME), None);
+        assert_eq!(
+            nowhere.see("s", "p", &[0xff, 0xd8, 0xff], 8, LOOK_TIME),
+            None
+        );
+    }
+
+    #[test]
+    fn only_models_with_a_projector_see_and_the_largest_comes_first() {
+        let reply = json!({"data": [
+            {"id": "text", "meta": {"bytes": 9_000, "vision": false}},
+            {"id": "small-vl", "meta": {"bytes": 2_000, "vision": true}},
+            {"id": "large-vl", "meta": {"bytes": 5_000, "vision": true}},
+            {"id": "old"},
+        ]});
+        assert_eq!(seeing_models(&reply), vec!["large-vl", "small-vl"]);
+        assert!(seeing_models(&json!({"data": [{"id": "text"}]})).is_empty());
+    }
+
+    #[test]
+    fn the_picture_goes_as_a_data_address_never_as_a_path() {
+        let body = see_body("vl", "rules", "what?", &[0xff, 0xd8, 0xff], 64);
+        let url = body["messages"][1]["content"][1]["image_url"]["url"]
+            .as_str()
+            .unwrap();
+        assert_eq!(url, "data:image/jpeg;base64,/9j/");
+        assert_eq!(body["model"], "vl");
+        assert_eq!(body["messages"][1]["content"][0]["text"], "what?");
     }
 }

@@ -58,6 +58,43 @@ pub struct Completion {
     pub text: String,
 }
 
+/// `llm.see` – let a model that sees pictures answer about one picture (a JPEG of the screen
+/// that `capture.look` took for the helper). A device without such a model answers `ok:
+/// false`; the caller then works with the text of the picture alone.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct See {
+    /// What the model is and may do (the caller's rules).
+    pub system: String,
+    /// What it is asked about the picture.
+    pub prompt: String,
+    /// The picture: a JPEG of at most [`MAX_PICTURE`] bytes.
+    pub jpeg: Vec<u8>,
+    /// Longest answer in tokens.
+    pub max_tokens: u32,
+}
+
+/// Largest picture of [`See`], in bytes (as `capture::MAX_LOOK`).
+pub const MAX_PICTURE: usize = super::capture::MAX_LOOK;
+
+impl See {
+    /// The call is within its limits and the picture starts like a JPEG.
+    pub fn fits(&self) -> bool {
+        self.system.len() + self.prompt.len() <= MAX_PROMPT
+            && self.jpeg.len() <= MAX_PICTURE
+            && self.jpeg.starts_with(&[0xff, 0xd8, 0xff])
+    }
+}
+
+impl Message for See {
+    const VERSION: u16 = 1;
+}
+
+impl Call for See {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "see";
+    type Reply = Completion;
+}
+
 impl Message for LlmState {
     const VERSION: u16 = 1;
 }
@@ -77,4 +114,37 @@ impl Call for Complete {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "complete";
     type Reply = Completion;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::message::{decode, encode};
+
+    #[test]
+    fn a_picture_call_round_trips_and_only_a_small_jpeg_fits() {
+        let see = See {
+            system: "rules".into(),
+            prompt: "what is on the screen?".into(),
+            jpeg: vec![0xff, 0xd8, 0xff, 0xe0],
+            max_tokens: 200,
+        };
+        assert_eq!(decode::<See>(&encode(&see).unwrap()).unwrap(), see);
+        assert!(see.fits());
+        let png = See {
+            jpeg: vec![0x89, b'P', b'N', b'G'],
+            ..see.clone()
+        };
+        assert!(!png.fits());
+        let large = See {
+            jpeg: [vec![0xff, 0xd8, 0xff], vec![0; MAX_PICTURE]].concat(),
+            ..see.clone()
+        };
+        assert!(!large.fits());
+        let long = See {
+            prompt: "x".repeat(MAX_PROMPT),
+            ..see
+        };
+        assert!(!long.fits());
+    }
 }

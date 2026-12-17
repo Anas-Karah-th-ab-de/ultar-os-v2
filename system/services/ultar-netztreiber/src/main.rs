@@ -1,8 +1,10 @@
 //! `ultar-netztreiber`: drives a virtio network card or an Intel E610 from user mode (see the
 //! crate's documentation). Without the card, or when the kernel keeps it (`\ultar\treiberprozess`
 //! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
-//! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named port.
+//! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
+//! port, `--e1000` the first free card of the Intel e1000e family.
 
+mod e1000;
 mod e610;
 
 use std::io;
@@ -271,7 +273,54 @@ fn run_e610(named: Option<ultar_hal_pci::Address>) -> io::Result<()> {
     r
 }
 
+/// Binds the first card of the e1000e family no other driver process holds. The kernel keeps the
+/// card (EPERM) where it cannot isolate it – then its own driver runs it.
+fn run_e1000() -> io::Result<()> {
+    let cards: Vec<_> = ultar_netztreiber::e1000::DEVICES
+        .iter()
+        .flat_map(|&d| ultar_hal_pci::find_all(0x8086, d))
+        .collect();
+    let mut kept = 0;
+    let mut bound = None;
+    for at in &cards {
+        match Device::bind(*at) {
+            Ok(d) => {
+                bound = Some((d, *at));
+                break;
+            }
+            Err(e) if e.raw_os_error() == Some(1) => kept += 1,
+            Err(e) if e.raw_os_error() == Some(16) => {}
+            Err(e) => return Err(fail("binden", e)),
+        }
+    }
+    let Some((dev, at)) = bound else {
+        say(&format!(
+            "e1000: keine freie karte ({} gefunden, {kept} behaelt der kern) - nichts zu tun",
+            cards.len()
+        ));
+        return Ok(());
+    };
+    let mut card = e1000::Card::open(&dev).map_err(|e| fail("e1000", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} e1000 gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen",
+        card.frames_in, card.frames_out
+    ));
+    card.stop();
+    r
+}
+
 fn run() -> io::Result<()> {
+    if std::env::args().any(|a| a == "--e1000") {
+        return run_e1000();
+    }
     let virtio = DEVICES.iter().find_map(|&d| ultar_hal_pci::find(VENDOR, d));
     let e610 = std::env::args().any(|a| a == "--e610") || named().is_some();
     let Some(at) = virtio.filter(|_| !e610) else {
