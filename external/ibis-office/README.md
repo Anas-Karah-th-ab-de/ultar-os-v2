@@ -4,7 +4,10 @@ The office suite of the desktop edition: **ibisOffice** by ibis inc. (https://gi
 pinned upstream commit (`upstream.env`) with the patch files in `patches/`. It is a foreign engine like `external/servo-host`,
 not an Ultar app (docs/APP-RULES.md §13): own UI toolkit (GPUI), dynamically linked, runs in a cell.
 
-The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the helper's tool for documents.
+Since 2026-12-17 it is part of the desktop image (`tools/vm/make-vmware.sh OFFICE_STAGING`, signed with the system
+key and installed at every start like the system apps) and replaces the small apps doc and sheet there; the phone
+keeps `apps/ultar-doc`, `apps/ultar-sheet` (`apps/ultar-office`: static, no GPU needed); `udoc` stays the helper's
+tool for documents. The PDF reader stays on both (ibisOffice opens no PDF).
 
 ## Licence and name
 
@@ -37,6 +40,15 @@ Needs a stable Rust newer than 1.97.0 (`RUST_TOOLCHAIN=1.98.1`), clang and pkg-c
 The runtime it is started with is built from upstream sources by `tools/ultar-paketbau`
 (`pakete/grafik-laufzeit`: C library, loader, Vulkan loader; `pakete/buero-laufzeit`: Mesa's software Vulkan
 driver). `libgcc_s` is the compiler's own runtime library and comes, like the compiler, from the build machine.
+
+## Where it is built
+
+`tools/release/office-teile.sh <laufzeit|office|env> <work> <out>` makes the parts outside the workspace: the runtime
+(`ultar-paketbau`, as root), its licence texts from the pinned archives (`<out>/pkg/lizenzen`), and ibisOffice
+(`build.sh`, upstream's licence texts beside it in `<out>/src`); `env` prints the variables below. The delivery runs it
+in its job `office` with a cache (docs/integration/delivery.md); `tools/release/build-release.sh` needs it for a
+desktop release. `build.sh` brings the lock file's entries of our linked-in crates up to the workspace's version
+(they move with every release; until 2026-12-17 the build stopped at `cargo fetch --locked`).
 
 ## The store package (`host/`, `pick/`)
 
