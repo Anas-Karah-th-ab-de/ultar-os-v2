@@ -140,7 +140,9 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
         if let Err(fault) = &opened {
             // one line for the log (the launcher passes the app's output on): which step
             // failed, so "no camera" on the screen can be told from a missing socket
-            let seen = node.as_deref().map(|n| (n.display().to_string(), n.exists()));
+            let seen = node
+                .as_deref()
+                .map(|n| (n.display().to_string(), n.exists()));
             eprintln!("camera.open_failed fault={fault:?} socket={seen:?}");
         }
         opened.map(|c| Box::new(c) as Box<dyn Source>)

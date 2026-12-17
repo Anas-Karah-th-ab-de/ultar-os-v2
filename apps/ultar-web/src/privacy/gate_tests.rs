@@ -113,7 +113,11 @@ fn the_engine_closing_a_tunnel_ends_it_at_the_site_too() {
     let (status, reader) = through(&gate, &format!("CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n"));
     assert_eq!(status, "HTTP/1.1 200 Connection established");
     drop(reader);
-    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(0), "the site saw the end");
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)),
+        Ok(0),
+        "the site saw the end"
+    );
 }
 
 #[test]

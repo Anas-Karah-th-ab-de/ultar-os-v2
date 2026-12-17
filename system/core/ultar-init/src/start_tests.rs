@@ -100,7 +100,10 @@ fn a_manual_service_has_its_public_directories_before_its_first_start() {
     );
     let service = spec(&text);
     prepare_public(&service, &env(false)).unwrap();
-    let mode = std::fs::metadata(base.join("sock")).unwrap().permissions().mode();
+    let mode = std::fs::metadata(base.join("sock"))
+        .unwrap()
+        .permissions()
+        .mode();
     assert_eq!(mode & 0o777, 0o755);
     // only the public ones: the private state stays the service's to make at its start
     assert!(!base.join("state").exists());

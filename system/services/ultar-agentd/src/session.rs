@@ -328,8 +328,17 @@ mod tests {
     fn a_model_that_does_not_answer_is_not_called_missing() {
         // the model is there but silent (still loading): not "there is no language model"
         let notes = Notes::default();
-        let a = answer("tell me a story", Brain::Local, &script(&[]), &notes, &open());
-        assert_eq!((a.text.key.as_str(), a.brain), ("agent.model_silent", Brain::Minimal));
+        let a = answer(
+            "tell me a story",
+            Brain::Local,
+            &script(&[]),
+            &notes,
+            &open(),
+        );
+        assert_eq!(
+            (a.text.key.as_str(), a.brain),
+            ("agent.model_silent", Brain::Minimal)
+        );
         // a fixed command still works meanwhile
         let b = answer("mute", Brain::Local, &script(&[]), &notes, &open());
         assert_eq!(b.text.key, "agent.done");
