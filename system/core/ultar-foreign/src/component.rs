@@ -453,7 +453,13 @@ pub fn put_in_place(
     if !ok {
         // the service's standard error goes to the system log: why the area was refused
         let (code, said) = match &unpacked {
-            Ok(r) => (r.code, String::from_utf8_lossy(&r.output).chars().take(300).collect()),
+            Ok(r) => (
+                r.code,
+                String::from_utf8_lossy(&r.output)
+                    .chars()
+                    .take(300)
+                    .collect(),
+            ),
             Err(e) => (None, format!("cell not started: {:?}", e.kind())),
         };
         eprintln!(
