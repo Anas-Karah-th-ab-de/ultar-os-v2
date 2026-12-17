@@ -327,8 +327,22 @@ fn die_ausgelieferte_regeldatei() {
             "Verbund aus: zu"
         );
     }
-    assert_eq!(r.offene().len(), 2, "sonst ist nichts offen");
-    assert!(r.offene().iter().all(|o| o.nutzer == Some(mesh)));
+    // der Druckdienst (ultar-printd): nur UDP 5353 (mDNS-Antworten der Druckersuche) und nur f??r seinen Benutzer
+    let printd = toml_zahl(
+        include_str!("../../../../rootfs/etc/ultar/services/printd.toml"),
+        "user",
+    )
+    .expect("printd.toml: user");
+    assert!(r.eingehend(UDP, FREMD, 5353, dienst(printd)));
+    assert!(!r.eingehend(UDP, FREMD, 5353, ROOT));
+    assert!(!r.eingehend(UDP, FREMD, 5353, dienst(mesh)));
+    assert!(
+        !r.eingehend(TCP, FREMD, 5353, dienst(printd)),
+        "mDNS nur UDP"
+    );
+    assert_eq!(r.offene().len(), 3, "sonst ist nichts offen");
+    assert!(r.offene().iter().all(|o| o.nutzer == Some(mesh)
+        || (o.nutzer == Some(printd) && o.proto == UDP && o.port == 5353)));
     assert!(!r.ping());
     // ausgehend: nur der Metadienst der Cloud-Anbieter gesperrt, alles, was das System braucht, frei
     assert!(!r.ausgehend(TCP, [169, 254, 169, 254], 80));
