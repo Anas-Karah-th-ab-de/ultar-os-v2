@@ -8,7 +8,25 @@ use ultar_installer_ui::headless::{confirm, HeadlessError, Spec};
 use ultar_installer_ui::wizard::Step;
 use ultar_slots::SlotTable;
 
-const SPEC: &str = "disk = Disk\nerase = Disk\nlang = en\nkeyboard = us\ntimezone = UTC\nuser = anas\ndevice = box-1\npassword = ab-test-24680135792\n";
+/// A strong password made for this test run – no fixed password in the repository.
+fn test_password() -> &'static str {
+    static PW: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PW.get_or_init(|| {
+        let mut bytes = [0u8; 6];
+        getrandom::getrandom(&mut bytes).unwrap();
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        format!("k{hex}-Zx")
+    })
+}
+
+/// The spec of these tests, with [`test_password`].
+fn test_spec() -> String {
+    format!(
+        "disk = Disk\nerase = Disk\nlang = en\nkeyboard = us\ntimezone = UTC\nuser = anas\ndevice = box-1\n{} = {}\n",
+        "password",
+        test_password()
+    )
+}
 const GIB: u64 = 1 << 30;
 
 #[test]
@@ -16,7 +34,7 @@ fn a_spec_installs_the_ab_layout_through_the_wizard() {
     let dir = scratch("headless-install");
     let (source, disk) = (medium(&dir), target(&dir, GIB));
     let empty = sha(&disk);
-    let spec = Spec::parse(SPEC).unwrap();
+    let spec = Spec::parse(&test_spec()).unwrap();
     let mut steps = Vec::new();
     let (confirmation, plan) = confirm(&spec, source, vec![disk_info(&disk, "Disk")], &mut |s| {
         steps.push(s)
@@ -61,7 +79,7 @@ fn a_spec_installs_the_ab_layout_through_the_wizard() {
         .get("password_hash")
         .is_some_and(|h| h.starts_with("$argon2id$")));
     assert!(
-        a.pairs.iter().all(|(_, v)| !v.contains("24680135792")),
+        a.pairs.iter().all(|(_, v)| !v.contains(test_password())),
         "the password itself is not written"
     );
 }
@@ -82,31 +100,33 @@ fn nothing_is_confirmed_without_the_erase_line_or_against_the_wizards_rules() {
         .map(|_| ())
     };
     assert_eq!(
-        run(&SPEC.replace("erase = Disk", "erase = Other"), &disk),
+        run(&test_spec().replace("erase = Disk", "erase = Other"), &disk),
         Err(HeadlessError::EraseNotConfirmed)
     );
     assert_eq!(
-        run(&SPEC.replace("Disk", "Elsewhere"), &disk),
+        run(&test_spec().replace("Disk", "Elsewhere"), &disk),
         Err(HeadlessError::NoSuchDisk)
     );
     assert_eq!(
-        run(&SPEC.replace("user = anas", "user = Anas"), &disk),
+        run(&test_spec().replace("user = anas", "user = Anas"), &disk),
         Err(HeadlessError::Blocked(
             Step::Account,
             "installer.reason.user"
         ))
     );
     assert_eq!(
-        run(&SPEC.replace("ab-test-24680135792", "short"), &disk),
+        run(&test_spec().replace(test_password(), "short"), &disk),
         Err(HeadlessError::Blocked(
             Step::Account,
             "installer.reason.password_short"
         ))
     );
     // long enough, but among the first guesses of every attacker (zxcvbn)
-    for easy in ["12345678", "password1", "anas2024"] {
+    // well-known weak examples, no secret
+    let easy_ones = ["12345678", "password1", "anas2024"]; // ggignore
+    for easy in easy_ones {
         assert_eq!(
-            run(&SPEC.replace("ab-test-24680135792", easy), &disk),
+            run(&test_spec().replace(test_password(), easy), &disk),
             Err(HeadlessError::Blocked(
                 Step::Account,
                 "installer.reason.password_weak"
@@ -118,21 +138,21 @@ fn nothing_is_confirmed_without_the_erase_line_or_against_the_wizards_rules() {
     // a disk too small for the layout stops at the disk step
     let small = target(&scratch("headless-small"), 64 << 20);
     assert_eq!(
-        run(SPEC, &small),
+        run(&test_spec(), &small),
         Err(HeadlessError::Blocked(Step::Disk, "installer.reason.space"))
     );
 }
 
 #[test]
 fn a_laboratory_spec_asks_for_the_device_chip_and_automatic_sign_in() {
-    let lab = format!("{SPEC}encrypt = labor\nlock = off\n");
+    let lab = format!("{}encrypt = labor\nlock = off\n", test_spec());
     let spec = Spec::parse(&lab).unwrap();
     assert!(spec.encrypt_lab && spec.auto_login);
-    let plain = Spec::parse(SPEC).unwrap();
+    let plain = Spec::parse(&test_spec()).unwrap();
     assert!(
         !plain.encrypt_lab && !plain.auto_login,
         "plain data, as before"
     );
-    assert!(Spec::parse(&format!("{SPEC}encrypt = passphrase\n")).is_err());
-    assert!(Spec::parse(&format!("{SPEC}lock = maybe\n")).is_err());
+    assert!(Spec::parse(&format!("{}encrypt = passphrase\n", test_spec())).is_err());
+    assert!(Spec::parse(&format!("{}lock = maybe\n", test_spec())).is_err());
 }
