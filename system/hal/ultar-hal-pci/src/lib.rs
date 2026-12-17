@@ -84,6 +84,30 @@ pub fn find_all(vendor: u16, device: u16) -> Vec<Address> {
     all_in(Path::new("/sys/bus/pci/devices"), vendor, device)
 }
 
+/// Every device of class `class` (`class << 16 | subclass << 8 | interface`, the sysfs file
+/// `class`) in `/sys/bus/pci/devices`, in address order.
+pub fn find_class(class: u32) -> Vec<Address> {
+    class_in(Path::new("/sys/bus/pci/devices"), class)
+}
+
+fn class_in(dir: &Path, class: u32) -> Vec<Address> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let text = std::fs::read_to_string(dir.join(&name).join("class")).ok()?;
+            let found = u32::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()?;
+            (found == class).then(|| Address::parse(&name)).flatten()
+        })
+        .collect()
+}
+
 fn find_in(dir: &Path, vendor: u16, device: u16) -> Option<Address> {
     all_in(dir, vendor, device).into_iter().next()
 }

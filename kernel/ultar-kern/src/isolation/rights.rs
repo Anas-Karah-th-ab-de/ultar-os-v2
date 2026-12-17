@@ -82,6 +82,9 @@ impl Rights {
     /// leftover sessions (`kill_any`). Not the firewall, raw partitions, drivers, mounts or a restart.
     /// The list with its reasons: `system/core/ultar-init/tests/kernel_started.rs`.
     pub const DEVELOPER: Rights = Rights(Rights::KILL_ANY.0 | Rights::SET_ID.0 | Rights::FILE_ADMIN.0);
+    /// What the driver process of an input bus holds (ultar-usbtreiber): its controller through the
+    /// device handle, its keyboards and mice as virtual input devices.
+    pub const INPUT_DRIVER: Rights = Rights(Rights::DEVICE_HANDLE.0 | Rights::INPUT_INJECT.0);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {

@@ -18,6 +18,7 @@ members = [
     "system/hal/ultar-hal-pci",
     "system/services/ultar-zufallsquelle",
     "system/services/ultar-netztreiber",
+    "system/services/ultar-usbtreiber",
     "system/core/ultar-busd",
     "system/services/ultar-logd",
     "system/core/ultar-profile",
