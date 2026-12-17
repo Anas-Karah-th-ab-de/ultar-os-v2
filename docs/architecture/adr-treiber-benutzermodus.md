@@ -120,7 +120,12 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      ist (`ultar_resume`/`ultar_back` mit eigenem Kontext). Das greift in Scheduler, Zustände je Kern (KPTI/PCID,
      Heap-Kontext, Abrechnung) und Sperrreihenfolge ein und ist ein eigener Schritt; dazu müssen die Treiberprogramme
      der Startplatte vor ihr geladen sein (Firmware-Phase). Voraussetzung für NVMe/AHCI/virtio-blk **und** USB-Speicher.
-     Entwurf (17.12.2026, am Code geprüft, **nicht gebaut**): `proc::lend(pid)` lässt genau den Treiberfaden auf
+     **Gebaut 17.12.2026 (TR-9)** wie unten entworfen, belegt mit virtio-blk an einer zweiten Platte in QEMU
+     (`integration/block-bruecke.md`); gegenüber dem Entwurf dazugekommen: die Liste erlaubter Systemaufrufe des
+     geliehenen Fadens (alles andere wird aufgeschoben), Schlafen mit schnellem Zeitgeber und Nachsehen im Takt statt
+     Vertrauen auf die Geräteunterbrechung, Weck-IPI bei der Antwort. Offen bleiben die Startplatte (Treiber vor der
+     Platte laden), NVMe/AHCI als eigene Treiber und der Beleg unter KVM.
+     Entwurf (17.12.2026, am Code geprüft): `proc::lend(pid)` lässt genau den Treiberfaden auf
      dem wartenden Kern laufen, bis er den Prozessor einmal verlässt; die Blockbrücke am Geräte-Handle ruft es, bis
      der Auftrag erledigt ist. Vor dem Leihen zu sichern und danach wiederherzustellen, weil der Lauf sie für den
      Treiberfaden überschreibt: `percpu` (`current`, `kstack_top` samt TSS, `sched_ctx`, `sys_rip`, `charge`,

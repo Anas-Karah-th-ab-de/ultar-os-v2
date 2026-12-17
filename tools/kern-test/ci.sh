@@ -82,6 +82,10 @@
 #   5o7. the HDA sound card driven by a process (ton-treiber.sh, TON-TREIBER: ALLES OK): ultar-tontreiber drives
 #       intel-hda behind VT-d, /dev/ultar/pcm plays and records over the sound bridge (440 Hz in QEMU's WAV),
 #       SIGKILL and restart; without VT-d the kernel driver gen-hda keeps the card,
+#   5o8. a disk driven by a process (platten-treiber.sh, PLATTEN-TREIBER: ALLES OK): ultar-blocktreiber drives a
+#       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
+#       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
+#       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -356,6 +360,12 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIB
   echo "ok    $(tail -1 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}")"
 else
   echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
+# A disk driven by a process (ultar-blocktreiber): the block bridge and the processor on loan, with one
+# processor and with two, crash and restart, counter-check without VT-d (tools/kern-test/platten-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
+else
+  echo "FAIL  PLATTEN-TREIBER"; tail -40 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then

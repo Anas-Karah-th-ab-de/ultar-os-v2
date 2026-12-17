@@ -527,7 +527,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     }
     match { f.vector } {
         // a core that waits for a disk inside the kernel only acknowledges the tick (irqwait.rs)
-        VEC_TIMER if crate::irqwait::in_wait() => crate::apic::eoi(),
+        VEC_TIMER if crate::irqwait::in_wait() => crate::proc::lend::tick(f),
         VEC_TIMER => {
             crate::apic::tick();
             crate::apic::eoi();

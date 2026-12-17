@@ -96,6 +96,10 @@ const EACCES: i64 = 13;
 
 mod bar;
 mod leitung;
+mod block;
+mod text;
+pub use block::probe as block_probe;
+pub use text::text;
 mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod reset;
@@ -200,11 +204,12 @@ impl Drop for Bound {
             if let Some(i) = crate::msi::pool_index(v) {
                 VECTOR_OWNER[i].store(0, Ordering::Release);
             }
-            crate::msi::free(v);
+            release_vector(v);
         }
         leitung::off(self.slot);
         netz::detach(self.slot);
         ton::detach(self.slot);
+        block::detach(self.slot);
         PENDING[self.slot].store(0, Ordering::Release);
         // 3. the buffers leave the domain (no mapping holds them any more: each holds this handle)
         let pages = inner.pages;
@@ -266,6 +271,18 @@ pub fn open() -> Result<FdKind, i64> {
 }
 
 /// The node behind descriptor `fd` and whether it is non-blocking.
+/// Gives a vector of a handle back to the pool; the next owner's handler is not known to be safe
+/// during a wait.
+fn release_vector(v: u8) {
+    crate::irqwait::unmark_safe(v);
+    crate::msi::free(v);
+}
+
+/// Whether `fd` of the running process is a device handle.
+pub fn is_handle(fd: u64) -> bool {
+    handle(fd).is_some()
+}
+
 fn handle(fd: u64) -> Option<(Arc<PciFd>, bool)> {
     with(|p| match p.fd(fd) {
         Some(d) => match &d.kind {
@@ -461,9 +478,14 @@ fn irq(b: &Bound, arg: u64) -> i64 {
     let mut vectors = Vec::new();
     for _ in 0..n {
         match crate::msi::alloc(fired) {
-            Some(v) => vectors.push(v),
+            Some(v) => {
+                // only atomics (`fired`): may run while a core waits in the kernel, also for this
+                // very driver (`proc::lend`)
+                crate::irqwait::mark_safe(v);
+                vectors.push(v)
+            }
             None => {
-                vectors.iter().for_each(|&v| crate::msi::free(v));
+                vectors.iter().for_each(|&v| release_vector(v));
                 return -EBUSY;
             }
         }
@@ -486,7 +508,7 @@ fn irq(b: &Bound, arg: u64) -> i64 {
             if let Some(i) = crate::msi::pool_index(v) {
                 VECTOR_OWNER[i].store(0, Ordering::Release);
             }
-            crate::msi::free(v);
+            release_vector(v);
         }
         return -EINVAL;
     }
@@ -518,7 +540,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => ton::ioctl(&b, req, arg).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
+        _ => ton::ioctl(&b, req, arg).or_else(|| block::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
     })
 }
 
@@ -563,23 +585,4 @@ pub fn ready(h: &PciFd) -> bool {
 /// The wait key of an open node (unbound: none).
 pub fn wait_key(h: &PciFd) -> Option<crate::waitkey::Key> {
     h.bound.lock().as_ref().map(|b| key(b.slot))
-}
-
-/// `/proc/ultar/pci-griffe`: one line per bound device.
-pub fn text() -> alloc::string::String {
-    use core::fmt::Write;
-    let mut s = alloc::string::String::new();
-    let held = HELD.lock().clone();
-    if held.is_empty() {
-        s.push_str("keine\n");
-    }
-    for (bus, dev, func) in held {
-        let _ = writeln!(s, "{bus:02x}:{dev:02x}.{func} gebunden");
-    }
-    let _ = writeln!(s, "unterbrechungen:{}", FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>());
-    let _ = writeln!(s, "leitungsmeldungen:{}", leitung::reports());
-    let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
-    netz::text(&mut s);
-    ton::text(&mut s);
-    s
 }

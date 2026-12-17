@@ -17,6 +17,7 @@ members = [
     "system/hal/ultar-sys",
     "system/hal/ultar-hal-pci",
     "system/services/ultar-zufallsquelle",
+    "system/services/ultar-blocktreiber",
     "system/services/ultar-netztreiber",
     "system/services/ultar-usbtreiber",
     "system/services/ultar-tontreiber",

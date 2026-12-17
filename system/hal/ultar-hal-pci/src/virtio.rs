@@ -161,6 +161,24 @@ impl Queue<'_> {
         self.avail_idx = self.avail_idx.wrapping_add(1);
     }
 
+    /// Makes a chain of two descriptors available (a request whose first part the device reads
+    /// or writes and whose second part it writes or reads): `first` leads to `second`. Each part
+    /// is `(descriptor, device address, length, device writes)`.
+    pub fn offer_pair(&mut self, first: (u16, u64, u32, bool), second: (u16, u64, u32, bool)) {
+        let size = self.layout.size;
+        for ((i, addr, len, writes), next) in [(first, Some(second.0)), (second, None)] {
+            let d = 16 * (i % size) as usize;
+            self.mem.write64(d, addr);
+            self.mem.write32(d + 8, len);
+            let flags = if writes { 2 } else { 0 } | next.is_some() as u16;
+            self.mem.write16(d + 12, flags);
+            self.mem.write16(d + 14, next.map_or(0, |n| n % size));
+        }
+        self.mem
+            .write16(self.layout.avail_entry(self.avail_idx), first.0 % size);
+        self.avail_idx = self.avail_idx.wrapping_add(1);
+    }
+
     /// Publishes what was offered and tells the device.
     pub fn kick(&self) {
         fence(Ordering::SeqCst);

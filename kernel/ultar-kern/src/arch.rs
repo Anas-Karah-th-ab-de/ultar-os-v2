@@ -4,7 +4,7 @@ use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 mod cpu;
-pub use cpu::{cli, inb, inl, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
+pub use cpu::{cli, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
 mod tls;
 pub use tls::{load_user_segs, set_tls, tls_descriptor, tls_selector, user_segs, user_selector_ok};
 

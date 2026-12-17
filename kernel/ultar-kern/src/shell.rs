@@ -503,6 +503,19 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         "anzeige" | "aufloesung" | "bildschirm" => crate::grafik::befehl(args.first().copied()),
         "usb4" | "thunderbolt" => crate::drivers::usb4_cmd::befehl(&args),
         "platten" if args.first() == Some(&"irq") => crate::drivers::disk_irq::command(args.get(1).copied()),
+        "platten" if args.first() == Some(&"probe") => match crate::svcdev::pci::block_probe(args.get(1).and_then(|s| s.parse().ok()).unwrap_or(usize::MAX)) {
+            Ok(ms) => kprintln!("PLATTEN-PROBE: ALLES OK (lesen in stuecken, schreiben, leeren, zuruecklesen; {ms} ms)"),
+            Err(e) => kprintln!("PLATTEN-PROBE: FEHLER: {e}"),
+        },
+        "einhaengen" => {
+            let lines = crate::fs::mount_late();
+            for l in &lines {
+                kprintln!("{l}");
+            }
+            if lines.is_empty() {
+                kprintln!("keine neue platte");
+            }
+        }
         "platten" => {
             for (i, b) in BLOCK.lock().iter().enumerate() {
                 kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), b.sectors() * b.sector_size() as u64 >> 20, b.sector_size());

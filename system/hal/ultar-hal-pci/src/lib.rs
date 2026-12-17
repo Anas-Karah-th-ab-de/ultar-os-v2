@@ -14,10 +14,12 @@
 //! command register's decode, bus-master and INTx-off bits), and the teardown when the process
 //! ends. This is the only crate with `unsafe` for it; drivers above it have none.
 
+mod block;
 mod netz;
 mod small_bar;
 mod ton;
 pub mod virtio;
+pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 pub use netz::{MAX_FRAME, NET_PENDING};
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
 
@@ -221,7 +223,7 @@ impl Device {
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {
         // SAFETY: `ioctl` on our own descriptor; requests take a plain integer except `UPCI_INFO` and
-        // the bridges' (`netz.rs`, `ton.rs`), whose callers pass a live buffer of the size the kernel
+        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`), whose callers pass a live buffer of the size the kernel
         // reads or writes.
         errno(unsafe { libc::syscall(libc::SYS_ioctl, self.file.as_raw_fd(), req, arg) })
     }

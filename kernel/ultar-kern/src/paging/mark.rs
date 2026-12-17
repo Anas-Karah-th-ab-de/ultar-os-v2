@@ -224,6 +224,25 @@ pub fn clear() {
     drop(old);
 }
 
+/// What a core held before it lent itself to another thread (`proc/lend.rs`).
+pub struct Parked(Option<Arc<AddrSpace>>, bool);
+
+/// Puts this core's entry aside without giving the mark back: the thread it belongs to waits in
+/// the kernel and goes on after [`unpark`].
+pub fn park() -> Parked {
+    let s = slot();
+    // SAFETY: this core's own slot (see `Slot`); interrupts are off (`proc::lend::until`).
+    Parked(unsafe { (*s.space.get()).take() }, s.held.swap(false, Ordering::Relaxed))
+}
+
+/// Puts back what [`park`] took (the slot is empty: the lent thread's entry was cleared).
+pub fn unpark(p: Parked) {
+    let s = slot();
+    // SAFETY: this core's own slot (see `Slot`); interrupts are off.
+    unsafe { *s.space.get() = p.0 };
+    s.held.store(p.1, Ordering::Relaxed);
+}
+
 /// `execve`: the running thread moves from its old address space to `new` (which nobody else
 /// knows yet) and keeps working in the kernel there.
 pub fn exec(new: Arc<AddrSpace>) {
