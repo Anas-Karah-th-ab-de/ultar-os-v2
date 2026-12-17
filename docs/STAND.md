@@ -13,17 +13,18 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0z Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk an zweiter Platte)
+### 1.0z Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk und NVMe an zweiter Platte)
 
 Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf unter KVM offen. Einzelheiten: `integration/block-bruecke.md`.
 
 | Was | Ergebnis |
 |---|---|
-| `tools/kern-test/platten-treiber.sh` (zweite Platte `1af4:1042` hinter VT-d mit Remapping, `ultar-blocktreiber` mit nur `device_handle`), je mit einem und zwei Kernen | Platte abgegeben; `platten probe` (lesen in Stücken, schreiben, leeren, zurücklesen, Abbild danach unverändert) 5–29 ms; ext4 nachträglich unter `/media`, zwei Fäden lesen zugleich 1 MB in 0,05–0,06 s mit richtigen Summen; `SIGKILL`: Lesen endet mit `EIO`, Neustart übernimmt dieselbe Platte: `PLATTEN-TREIBER: ALLES OK` (36 Prüfungen) |
+| `tools/kern-test/platten-treiber.sh` (zweite Platte `1af4:1042` hinter VT-d mit Remapping, `ultar-blocktreiber` mit nur `device_handle`), je mit einem und zwei Kernen | Platte abgegeben; `platten probe` (lesen in Stücken, schreiben, leeren, zurücklesen, Abbild danach unverändert) 5–29 ms; ext4 nachträglich unter `/media`, zwei Fäden lesen zugleich 1 MB in 0,05–0,06 s mit richtigen Summen; `SIGKILL`: Lesen endet mit `EIO`, Neustart übernimmt dieselbe Platte: `PLATTEN-TREIBER: ALLES OK` (mit NVMe 67 Prüfungen) |
 | Treiber, der die Regel der Brücke bricht (unerlaubter Systemaufruf, keine Antwort in der Frist) | Auftrag endet nach 10 s mit Fehler, Kern und Konsole laufen weiter; mit zwei Kernen macht der andere Kern den aufgeschobenen Aufruf |
 | Gegenprobe im selben Skript | ohne IOMMU behält `virtio-blk` des Kerns die Platte trotz Schalter |
+| Dasselbe mit NVMe (`ultar-blocktreiber --nvme`, QEMU `nvme` `1b36:0010`), ein und zwei Kerne | Probe 17–21 ms, Dateien lesen, Absturz und Neustart, Gegenprobe ohne IOMMU grün; mit `mdts=1` gehen Aufträge in Stücken zu 8 KiB, Summen stimmen |
 | Nach den Kernänderungen wiederholt | `usb-treiber.sh`, `netz-treiber.sh` (virtio, e1000e), `pci-griff.sh`, `ton-treiber.sh` grün |
-| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte, NVMe/AHCI, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
+| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte, echter NVMe-Controller, 4-KiB-Blöcke, AHCI, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
 
 ### 1.0y Zweig `claude/project-thread-03egpq` (TR-7), 17.12.2026 – Ton-Controller (Intel-HDA) als Prozess
 

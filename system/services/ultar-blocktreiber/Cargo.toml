@@ -4,7 +4,7 @@ version = "0.9.8"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Disk driver in user mode: virtio-blk (virtio 1.x over PCI) through the Ultar kernel's device handle, the requests of the kernel's block layer over the block bridge (system services)"
+description = "Disk driver in user mode: virtio-blk (virtio 1.x over PCI) and NVMe through the Ultar kernel's device handle, the requests of the kernel's block layer over the block bridge (system services)"
 
 [[bin]]
 name = "ultar-blocktreiber"

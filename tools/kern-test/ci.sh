@@ -361,7 +361,8 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIB
 else
   echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
 # A disk driven by a process (ultar-blocktreiber): the block bridge and the processor on loan, with one
-# processor and with two, crash and restart, counter-check without VT-d (tools/kern-test/platten-treiber.sh).
+# processor and with two, crash and restart, counter-check without VT-d, virtio-blk and NVMe
+# (tools/kern-test/platten-treiber.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
 else

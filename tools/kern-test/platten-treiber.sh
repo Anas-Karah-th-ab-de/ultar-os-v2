@@ -13,7 +13,8 @@
 #    started again takes the same disk and the file reads;
 #  - a driver that breaks the rule of the bridge (a system call that is not made on loan, no answer in time):
 #    the request fails after its time, the kernel goes on;
-#  - all of it with one processor and with two; counter-check without IOMMU: the kernel keeps the disk.
+#  - all of it with one processor and with two; counter-check without IOMMU: the kernel keeps the disk;
+#  - the same with an NVMe controller (1b36:0010) as the second disk: `ultar-blocktreiber --nvme`.
 # Result: PLATTEN-TREIBER: ALLES OK
 set -u
 cd "$(dirname "$0")/../.."
@@ -28,7 +29,7 @@ RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p u
 cp "$IMG" "$SCRATCH/esp.img"
 mcopy -i "$SCRATCH/esp.img" "$TARGET/x86_64-unknown-linux-gnu/release/ultar-blocktreiber" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
-printf '1af4:1042\n' > "$SCRATCH/treiberprozess"
+printf '1af4:1042\n1b36:0010\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
 # the second disk: ext4 on the whole disk with three files of known content
 mkdir "$SCRATCH/inhalt"
@@ -52,7 +53,9 @@ sum_of() { awk -v f="$1" '$1 == f { print $2 }' "$SCRATCH/summen"; }
 truncate -s 64M "$SCRATCH/platte.img"
 mkfs.ext4 -q -F -O ^metadata_csum_seed,^orphan_file -d "$SCRATCH/inhalt" "$SCRATCH/platte.img" || { echo "FAIL  platten-treiber: mkfs.ext4"; exit 1; }
 truncate -s 64M "$SCRATCH/leer.img"  # (for runs without the files: an ext4 the kernel sees at the start would become its root)
-START="treiberprozess /bin/ultar-blocktreiber 1af4:1042"
+# what differs between the two kinds of disk: the console line that starts the driver, the device
+start_of() { [ "$1" = nvme ] && echo "treiberprozess /bin/ultar-blocktreiber 1b36:0010 -- --nvme" || echo "treiberprozess /bin/ultar-blocktreiber 1af4:1042"; }
+device_of() { [ "$1" = nvme ] && echo "nvme,drive=c,serial=ultarzwei" || echo "virtio-blk-pci,drive=c,disable-legacy=on$2"; }
 LIES="/bin/plattenproz lies @/eins.bin $(sum_of eins.bin) @/zwei.bin $(sum_of zwei.bin)"
 DREI="/bin/plattenproz lies @/drei.bin $(sum_of drei.bin)"
 fail=0
@@ -61,11 +64,13 @@ want() { # <log> <count> <text>
   local n; n=$(count "$1" "$3")
   if [ "$n" = "$2" ]; then echo "ok    platten-treiber $RUN: $3 (x$n)"; else echo "FAIL  platten-treiber $RUN: $3 (x$n, erwartet $2)"; fail=1; fi
 }
+for KIND in ${PLATTEN_ARTEN:-virtio nvme}; do
+START=$(start_of "$KIND")
 for CORES in ${PLATTEN_KERNE:-1 2}; do
-  RUN="smp$CORES"
+  RUN="$KIND-smp$CORES"
   cp "$SCRATCH/platte.img" "$SCRATCH/platte-$CORES.img"
   MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
-    QARGS="-drive file=$SCRATCH/platte-$CORES.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c,disable-legacy=on,iommu_platform=on" \
+    QARGS="-drive file=$SCRATCH/platte-$CORES.img,if=none,id=c,format=raw -device $(device_of "$KIND" ,iommu_platform=on)" \
     SMP="$CORES" WAIT="${WAIT:-180}" timeout 1500 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
     "$START" "/bin/plattenproz warte" "platten" "platten probe 1" "lesen 1 2" "einhaengen" "$LIES" \
     "/bin/plattenproz absturz @/drei.bin" "$START" "/bin/plattenproz warte" "$DREI" "platten probe 1" \
@@ -85,6 +90,20 @@ for CORES in ${PLATTEN_KERNE:-1 2}; do
   # the disk holds what it held: the probe put its sector back, nothing else writes
   if cmp -s "$SCRATCH/platte.img" "$SCRATCH/platte-$CORES.img"; then echo "ok    platten-treiber $RUN: disk unchanged after the probes"; else echo "FAIL  platten-treiber $RUN: disk changed"; fail=1; fi
 done
+done
+# an NVMe controller that moves at most two pages a command (MDTS 1): every larger request of the
+# bridge goes in pieces, the files still read
+if [ "${PLATTEN_ARTEN:-nvme}" != virtio ]; then
+  RUN="nvme-stuecke"
+  MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
+    QARGS="-drive file=$SCRATCH/platte.img,if=none,id=c,format=raw,readonly=on -device nvme,drive=c,serial=ultarzwei,mdts=1" \
+    SMP=2 WAIT="${WAIT:-180}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
+    "$(start_of nvme)" "/bin/plattenproz warte" "lesen 1 2" "einhaengen" "$LIES" "$DREI" > "$LOG.$RUN" 2>&1 || true
+  want "$LOG.$RUN" 1 "hoechstens 8 KiB je befehl"
+  want "$LOG.$RUN" 1 "PLATTENPROZ-WARTE: ALLES OK"
+  want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
+  if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
+fi
 # a driver that breaks the bridge's rule with a request in hand (plattenproz treiber): a system call
 # that is not made on loan, then one that computes past the request's time without answering. With one processor nobody else can run
 # the driver: each request fails after its time, the console is back and programs run on.
@@ -106,12 +125,15 @@ for CORES in ${PLATTEN_KERNE:-1 2}; do
 done
 # counter-check: without VT-d the kernel cannot isolate the disk and keeps its own driver although
 # the switch names it; the driver process finds nothing to take and ends
-RUN="ohne-iommu"
-MACHINE="q35" QARGS="-drive file=$SCRATCH/leer.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c,disable-legacy=on" \
-  SMP=2 WAIT="${WAIT:-180}" timeout 600 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/plattenproz ruhe 3" "platten" > "$LOG.$RUN" 2>&1 || true
-want "$LOG.$RUN" 1 "1af4:1042 -> virtio-blk"
-want "$LOG.$RUN" 1 "behaelt der kern) - nichts zu tun"
-want "$LOG.$RUN" 0 "-> benutzermodus"
-want "$LOG.$RUN" 0 "(treiberprozess, blockbruecke)"
+for KIND in ${PLATTEN_ARTEN:-virtio nvme}; do
+  RUN="$KIND-ohne-iommu"
+  MACHINE="q35" QARGS="-drive file=$SCRATCH/leer.img,if=none,id=c,format=raw -device $(device_of "$KIND" "")" \
+    SMP=2 WAIT="${WAIT:-180}" timeout 600 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$(start_of "$KIND")" "/bin/plattenproz ruhe 3" "platten" > "$LOG.$RUN" 2>&1 || true
+  [ "$KIND" = virtio ] && want "$LOG.$RUN" 1 "1af4:1042 -> virtio-blk"
+  [ "$KIND" = nvme ] && want "$LOG.$RUN" 1 "[nvme] nvme0n1:"
+  want "$LOG.$RUN" 1 "behaelt der kern) - nichts zu tun"
+  want "$LOG.$RUN" 0 "-> benutzermodus"
+  want "$LOG.$RUN" 0 "(treiberprozess, blockbruecke)"
+done
 grep -ahE "^(FEHLER) " "$LOG".* | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "PLATTEN-TREIBER: ALLES OK"; else echo "PLATTEN-TREIBER: FEHLER (log: $LOG.*)"; exit 1; fi

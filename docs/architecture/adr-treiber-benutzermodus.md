@@ -120,7 +120,7 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      ist (`ultar_resume`/`ultar_back` mit eigenem Kontext). Das greift in Scheduler, Zustände je Kern (KPTI/PCID,
      Heap-Kontext, Abrechnung) und Sperrreihenfolge ein und ist ein eigener Schritt; dazu müssen die Treiberprogramme
      der Startplatte vor ihr geladen sein (Firmware-Phase). Voraussetzung für NVMe/AHCI/virtio-blk **und** USB-Speicher.
-     **Gebaut 17.12.2026 (TR-9)** wie unten entworfen, belegt mit virtio-blk an einer zweiten Platte in QEMU
+     **Gebaut 17.12.2026 (TR-9)** wie unten entworfen, belegt mit virtio-blk und NVMe an einer zweiten Platte in QEMU
      (`integration/block-bruecke.md`); gegenüber dem Entwurf dazugekommen: die Liste erlaubter Systemaufrufe des
      geliehenen Fadens (alles andere wird aufgeschoben), Schlafen mit schnellem Zeitgeber und Nachsehen im Takt statt
      Vertrauen auf die Geräteunterbrechung, Weck-IPI bei der Antwort. Offen bleiben die Startplatte (Treiber vor der

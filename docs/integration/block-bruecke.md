@@ -1,14 +1,14 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-9) auf `main` eb395bf2 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`); CI-Lauf unter KVM und Gerät offen.
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-9, NVMe nachgezogen) auf `main` eb395bf2 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`); CI-Lauf unter KVM und Gerät offen.
 
 ## Zweck
 
 Die Plattentreiber des Kerns (NVMe, AHCI, IDE, virtio-blk, USB-Speicher) verarbeiten in Ring 0, was ein Controller
 meldet (SECURITY-AUDIT V-07). Netzkarten, USB und Ton laufen seit TR-1 bis TR-8 als Prozesse hinter dem Geräte-Handle
 `/dev/ultar/pci` (`pci-griff.md`); bei Platten ging das bisher nicht, weil die Blockschicht des Kerns nicht auf einen
-Prozess warten konnte. Dieser Schritt baut die zwei fehlenden Teile und belegt sie mit **einem** Treiber an einer
-**zweiten** Platte: `ultar-blocktreiber` treibt virtio-blk. Die Startplatte bleibt beim Kerntreiber (siehe Grenzen).
+Prozess warten konnte. Dieser Schritt baut die zwei fehlenden Teile und belegt sie an einer
+**zweiten** Platte: `ultar-blocktreiber` treibt virtio-blk und mit `--nvme` einen NVMe-Controller. Die Startplatte bleibt beim Kerntreiber (siehe Grenzen).
 
 **Warum die Blockschicht nicht einfach warten kann:** `BlockDev::read/write/flush` laufen synchron unter der Sperre `driver::BLOCK`, aufgerufen aus Pfaden, die weitere
 Sperren halten (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`) und nicht verlassen und neu betreten werden können.
@@ -25,7 +25,8 @@ dieser Kern selbst auf `BLOCK` wartet, und auf einem Rechner mit einem Kern gibt
 | Nachträglich einhängen | `kernel/ultar-kern/src/fs_late.rs`, Konsolenbefehl `einhaengen` | Dateisysteme einer Platte, die erst nach dem Start erscheint: unter `/media`, nur lesen |
 | HAL | `system/hal/ultar-hal-pci/src/block.rs` (`blk_attach`, `blk_next`, `blk_done`, `BLK_PENDING`), `virtio.rs` `Queue::offer_pair` | die drei Aufrufe der Brücke; Deskriptorkette aus zwei Teilen |
 | Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/lib.rs` | Auftrag gegen die Platte prüfen (`job`), Kopf und Kette von virtio-blk (`header`, `chain`), Antwort prüfen (`finished`) – 4 Tests |
-| Treiber | `system/services/ultar-blocktreiber/src/main.rs` | virtio 1.x über PCI (`1af4:1042`, `1af4:1001` über die moderne Schnittstelle), eine Warteschlange, ein Auftrag zur Zeit |
+| NVMe-Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/nvme.rs` | `CAP` entschlüsseln und ablehnen (`caps`), Identify (`controller`, `namespace`), Auftrag in Stücke nach `MDTS` (`pieces`), Befehl und Seitenliste (`io`, `page_list`), Abschluss gegen den einen Befehl prüfen (`verdict`) – 7 Tests |
+| Treiber | `system/services/ultar-blocktreiber/src/main.rs` (Schleife, `Backend`), `virtio_disk.rs`, `nvme_disk.rs` | virtio 1.x über PCI (`1af4:1042`, `1af4:1001` über die moderne Schnittstelle), eine Warteschlange; mit `--nvme` der erste freie NVMe-Controller (Klasse 01/08/02): Admin- und ein E/A-Schlangenpaar, Namensraum 1, nur 512-Byte-Blöcke, Meldung 0 (MSI-X oder MSI); je ein Auftrag zur Zeit |
 
 ### Die Brücke
 
@@ -103,6 +104,11 @@ QEMU/TCG lokal, 17.12.2026.
 | Regelbruch (`plattenproz treiber frech`: unerlaubter Systemaufruf mit Auftrag in der Hand; `haengt`: rechnet über die Frist) | ein Kern: beide Aufträge enden nach 10 s mit „antwortet nicht“, Konsole und Programme laufen weiter; zwei Kerne: den aufgeschobenen Aufruf macht der andere Kern, der Auftrag wird beantwortet |
 | Gegenprobe ohne IOMMU | `1af4:1042 -> virtio-blk`, der Prozess findet nichts („behält der Kern“) |
 
+Dieselben Läufe mit einem NVMe-Controller als zweiter Platte (QEMU `nvme`, `1b36:0010`, Start mit
+`treiberprozess /bin/ultar-blocktreiber 1b36:0010 -- --nvme`): Probe 17–21 ms, Dateien lesen, Absturz und Neustart,
+Gegenprobe ohne IOMMU (`[nvme] nvme0n1` beim Kerntreiber) grün. Zusatzlauf mit `mdts=1`: der Treiber meldet
+„hoechstens 8 KiB je befehl“, jeder größere Auftrag geht in Stücken, die Dateien lesen mit richtigen Summen.
+
 Dazu nach den Kernänderungen wiederholt: `usb-treiber.sh`, `netz-treiber.sh` (virtio und e1000e), `pci-griff.sh`,
 `ton-treiber.sh`. Befund aus dem Bau: unter TCG kommt im Fenster `sti; pause; cli` keine Unterbrechung an (jeder
 Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli`.
@@ -113,8 +119,9 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
   Dateisysteme nur beim Start eingehängt werden. Nötig: Treiberprogramme, die vor der Platte im Speicher liegen
   (vom Lader mitgegeben), und das Einhängen von `/` nach dem Start des Treibers.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
-* **Nur virtio-blk.** NVMe und AHCI als Prozess sind je ein eigener Treiber über dieselbe Brücke (NVMe in QEMU
-  prüfbar); USB-Speicher im USB-Prozess kann dieselbe Brücke nehmen (`UPCI_BLK_ATTACH` verlangt heute Klasse 01).
+* **Nur virtio-blk und NVMe.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt der
+  Treiber ab), ein Befehl zur Zeit, kein echter Controller geprüft. AHCI als Prozess ist ein eigener Treiber über
+  dieselbe Brücke; USB-Speicher im USB-Prozess kann dieselbe Brücke nehmen (`UPCI_BLK_ATTACH` verlangt heute Klasse 01).
 * **Ein Auftrag zur Zeit, zwei Kopien je Auftrag** (Kern ↔ Prozess ↔ DMA-Puffer); Durchsatz nicht gemessen.
 * **Schreiben aus einem Systemaufruf** ist nicht geprüft (spät eingehängte Dateisysteme sind nur lesbar); Schreiben
   und Leeren nur über `platten probe`.
