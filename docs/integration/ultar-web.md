@@ -64,9 +64,11 @@ name itself, connects only to public addresses and serves only processes of the 
 places are taken a new connection waits up to 20 s instead of being closed unanswered, a failed thread start is tried
 again, and the engine closing a tunnel closes it at the site too (2026-12-17; before, idle HTTP/2 tunnels held their
 places for minutes). `ULTAR_WEB_GATE_TRACE=1` (lab and `shot` only) writes one stderr line per connection with site,
-bytes and duration – never set by the browser, the addresses are the person's history. Open (G1 2026-12-17, `shot`
-outside the cell): YouTube loads without the gate (player, 410 frames) but stays at the page skeleton through it;
-the trace shows many tunnels to www.youtube.com that get the TLS handshake and then no answer for 64 s. The sound of its
+bytes and duration – never set by the browser, the addresses are the person's history. Through the gate WebKit's small writes leave as one write of about 1500 bytes; on a path that drops full-size packets
+these requests never arrived and YouTube stayed at its skeleton – fixed in the kernel (`kernel-tcp.md`, path-MTU black
+hole, 2026-12-17): on G1 YouTube loads through the gate, in `shot` the video shows, in the app the whole page. In the
+app the player then asked "Sign in to confirm you're not a bot" for this profile after dozens of automated loads that
+day; the same engine and gate from the same address with a fresh profile showed the video. The sound of its
 pages goes to the browser's own stream socket of the sound server, which the browser names (`--audio-socket`);
 without a cell there is no relay in between.
 

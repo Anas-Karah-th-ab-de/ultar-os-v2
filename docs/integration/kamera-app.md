@@ -132,8 +132,8 @@ Bekannte Grenzen:
   Kamera“: `ultar-init` legte `/run/ultar/camera/app.system` erst beim ersten Start von camerad an (Dienst `manual`), die
   App startet vor camerad, der Launcher fand den Ordner nicht und band `/.ultar-camera` nicht ein (Protokollzeile der
   App `camera.open_failed … socket=(…, false)`). Behoben: init legt die `public_dirs` manueller Dienste beim Laden an.
-  Der Systemdialog wartet 55 s; eine spätere Antwort zählt als „nein“ (`camerad.asked allowed=false`). Farben des
-  Livebilds (rotstichig bei Gegenlicht) noch nicht beurteilt; Foto, Scan, Video, QR nicht geprüft.
+  Der Systemdialog wartet 55 s; eine spätere Antwort zählt als „nein“ (`camerad.asked allowed=false`). Farben wie
+  unter Ubuntu (ffmpeg-Bild derselben Szene gleich rot – rotes Licht im Raum); Foto, Scan, Video, QR nicht geprüft.
 * Nicht gelaufen: Knöpfe, Scan, Video, QR am Gerät. Prüfschritte dafür:
 
 1. App erscheint im Startmenü und startet in ihrer Zelle; beim ersten Start fragt der Systemdialog nach der Kamera; der

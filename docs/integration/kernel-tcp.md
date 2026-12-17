@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -32,7 +32,11 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 * **Senden:** im Flug höchstens das Kleinste aus Staufenster, Fenster der Gegenstelle und Sendepuffer;
   Anfangsfenster 10 Segmente (RFC 6928). Segmente höchstens so groß wie die MSS-Option im SYN/SYN-ACK der
   Gegenstelle (höchstens 1460, mindestens 88, ohne Option 536; `ultar_tcp::window::send_mss`): ein Router auf einem
-  Weg mit kleinerer MTU klemmt die Option, größere Segmente gehen unterwegs verloren. Ist nichts im Flug, geht mindestens ein Byte hinaus
+  Weg mit kleinerer MTU klemmt die Option, größere Segmente gehen unterwegs verloren. Klemmt er sie nicht und
+  kommt auch „fragmentation needed“ nicht zurück (Pfad-MTU-Schwarzloch, RFC 4821 §7.1): bleibt ein volles
+  Segment zweimal unbeantwortet, sendet die Verbindung ab da in Segmenten zu 1200 Byte, und das Ziel wird 10 min
+  gemerkt (`PATH_MSS`, 64 Einträge), sodass die nächste Verbindung gleich klein beginnt; Kernzeile `[tcp] segments
+  of a connection lowered …` ohne Adresse. Ist nichts im Flug, geht mindestens ein Byte hinaus
   (Probe eines geschlossenen Fensters); ist weniger als ein Segment frei, wartet der Schreiber (keine
   Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
   und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.
@@ -106,6 +110,12 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
   Prüfplatzes kam keine Anfrage über einem Segment an – der 1,5-KiB-ClientHello jeder Tor-Verbindung blieb
   unbeantwortet (`ChanTimeout`), kleine HTTP-Anfragen und Downloads gingen. Gerät G1 (Laborkern): Hello 1563 B
   von 5/5 Relais beantwortet (vorher 0/5), `ultar-tor` über WLAN `bootstrapped`.
+* 17.12.2026: Pfad-MTU-Schwarzloch: volle Segmente nach zwei Wiederholungen auf 1200 Byte, je Ziel gemerkt. Im
+  Kabelnetz des Prüfplatzes kommen 1500-Byte-Pakete nicht an, ohne Klemmung und ohne ICMP. Das Browser-Gate fasst
+  WebKits kleine Schreibvorgänge zu ~1500 Byte zusammen: YouTube-Anfragen kamen nie an (Spur: Handshake ja,
+  Antwort nein, nach 64 s geschlossen). Gerät G1 (Laborabbild f328930): `shot` mit Gate lädt YouTube und zeigt
+  das Video (182 Bilder, Verbindungen über 1 MB), dreimal `[tcp] … lowered to 1200`; in der App lädt die Seite
+  vollständig. QEMU `CI-KERN: ALLES OK` (175).
 * 12.12.2026: `poll`/`epoll` melden `POLLERR`/`POLLHUP` für TCP-Sockets (Befund des Angriffstests AT-2: die
   bösartige Test-App „erreichte“ mit `connect_timeout` einen Dienst auf dem Loopback des Rechners, den ein
   blockierendes `connect` aus ihrer Zelle richtig abgelehnt bekam).

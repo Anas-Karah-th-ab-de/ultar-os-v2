@@ -266,7 +266,11 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
         Ok(site) => site,
         Err(refusal) => {
             if tracing() {
-                let _ = writeln!(io::stderr(), "gate-trace: {target} refused {}", refusal.status());
+                let _ = writeln!(
+                    io::stderr(),
+                    "gate-trace: {target} refused {}",
+                    refusal.status()
+                );
             }
             return answer(&mut client, &refusal);
         }
@@ -286,7 +290,10 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
     let (up, down) = splice(client, site)?;
     if tracing() {
         let ms = started.elapsed().as_millis();
-        let _ = writeln!(io::stderr(), "gate-trace: {target} ms {ms} | up {up} | down {down}");
+        let _ = writeln!(
+            io::stderr(),
+            "gate-trace: {target} ms {ms} | up {up} | down {down}"
+        );
     }
     Ok(())
 }
