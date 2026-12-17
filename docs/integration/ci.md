@@ -85,11 +85,11 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   getrennt; ein voller Pass gilt auch für die schnelle.
 - **Tests auf den eigenen Runnern:** `test` (Clippy, Tests, i18n) läuft auf den Runnern aus `ULTAR_QEMU_RUNNER`;
   `target/` bleibt zwischen den Läufen, kein GitHub-Cache dort. Ohne die Variable wie vorher gehostet.
-- **Höchstens ein CI-Lauf gleichzeitig:** ein neuer Lauf bricht den laufenden ab, egal auf welchem Zweig (eine
-  Gruppe `ci-einer`; nachts eigene Gruppe). Auf `main` geht nichts verloren, der nächste Lauf vergleicht gegen den
-  letzten grünen Stand; ein abgebrochener Pull Request läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
+- **Höchstens zwei CI-Läufe gleichzeitig** (Gruppen `ci-main` und `ci-pr`): auf `main` (Push, Nacht, „Run workflow“)
+  läuft der aktuelle Lauf zu Ende, nur der neueste wartet – ein neuerer Push ersetzt den wartenden, und weil `changes`
+  gegen den letzten grünen Stand vergleicht, geht nichts verloren. Pull Requests: ein neuer Lauf bricht den laufenden
+  ab, egal welcher Pull Request; ein abgebrochener läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
   QEMU-Jobs eines schon abgebrochenen Laufs beenden sich im ersten Schritt (`bestanden.sh` fragt GitHub).
-  Ohne lesbaren grünen Stand: Vergleich mit `github.event.before`.
 - **Nacht (02:17 UTC):** alle Jobs, ohne Vergleich – fängt Änderungen außerhalb des Repos (Sicherheitsmeldungen zu
   Crates, Paketspiegel) und alles, was die Auswahl übersehen hat. Ist `main` seit dem letzten bestandenen Nachtlauf
   unverändert, läuft nur `supply-chain` (Sicherheitsmeldungen). **„Run workflow“:** immer alle Jobs.
