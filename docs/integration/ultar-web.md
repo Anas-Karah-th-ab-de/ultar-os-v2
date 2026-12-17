@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -142,6 +142,30 @@ Tor as the only way the browser showed no page at all in such networks. The gate
 connections (`/proc/net/tcp`, `ultar-hal-system` `tcp_peers`): the Ultar kernel has it since 2026-12-15
 (`procfs.rs` `net/tcp`, `socket.rs` `tcp_text`; an accepted loopback connection keeps 127.0.0.1 as its local address).
 
+### Password vault (KeePass, GH-1, 2026-12-17)
+
+Menu → **Passwords** (`web.menu.passwords`) opens a panel at the shield: while locked it lists the KeePass files
+(`.kdbx`, KDBX 3.1/4, no links, at most 20) in `Documents` beside the download folder and in the download folder,
+and asks for the master password; while open it lists the logins for the page with "Fill in user name" and
+"Fill in password" and "Lock". `src/model/vault.rs` reads the file with `keepass` =0.18.9 (MIT, no `unsafe`),
+`src/app/vault.rs` drives it, `src/chrome/vault.rs` builds the panel.
+
+- **Read only.** The vault is never written; the browser keeps no passwords of its own.
+- **Checked before the key is derived:** file ≤ 32 MiB; Argon2 ≤ 512 MiB memory, ≤ 100 passes, ≤ 16 lanes;
+  AES-KDF ≤ 50 million rounds; KeePass 1 (`.kdb`) refused. A crafted file cannot take the window's memory or
+  minutes of its time. The key is derived on its own thread; the window stays responsive.
+- **The master password** leaves its field at once (the field is emptied, also after a wrong one); the
+  passwords are kept in `Zeroizing` strings and zeroed when the vault locks: "Lock", 5 minutes without use, and
+  the window closing.
+- **Typed in, never copied.** A login goes only into the page's focused field, as keys – never onto the
+  clipboard – and only when the page is https, its host is the login's host or one below it
+  (`login.bank.example` for `bank.example`, never `bank.example.evil.net`), the password only into a password
+  field and the user name never into one. Entries in the KeePass recycle bin and entries without an address or
+  password are left out.
+- Limits: no key files, no YubiKey, no TOTP; one vault at a time; entries are matched by host only (no app
+  links, no `KP2A_URL` fields); not run with the full engine or on the Ultar kernel (whether the browser's cell
+  sees `Documents` there is unchecked).
+
 ### Limits
 
 - **Menu button:** the board has no menu button; the menu is reachable by keyboard and secondary
@@ -177,6 +201,7 @@ all green (72 before).
 | `tests/design_conformance.rs` | 4 – 12 board elements' boxes ±1 point, disabled states, colour samples (strip, lines, chips, field, start page), protection green |
 | `tests/ui_headless.rs` | 3 – ar/en × dark/light: theme colours, RTL mirroring, page pixels in the window, roles/names/translations |
 | `tests/offline.rs` | 2 – the offline engine: opening an address and Reload say that no page can be loaded and why (no Tor, no engine), not "the page stopped working" (red with the old text); the texts in ar/en/de |
+| `tests/vault.rs` + `model::vault` unit (2026-12-17) | 3 + 5 – a login is typed into the fields of its own site (user name not into a password field, password only into one), a look-alike or http site gets nothing, a real KDBX 4 file from `Documents` opens with its master password (a wrong one is refused and emptied) and locks after idle; KDF limits for KDBX 3 and 4, recycle bin left out, host rule, files without links |
 | `tests/remote_engine.rs` | 4 – stand-in host: ready, commands, shared-memory frame via SCM_RIGHTS read by rows, protocol violations, missing host, the cell without network |
 | `ultar-ui tests/w8_browser_bricks.rs` | 2 – picture, region/chip, tab button, status button (not run 2026-12-10) |
 
@@ -185,7 +210,7 @@ protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real 
 (`docs/integration/tv-box-rk3128.md`, Prüfung).
 
 Not covered by a test: the choice of engine in `bin/ultar-web` (Servo host → reader engine → offline engine) – each
-engine is tested alone; bookmarks, a history page, saved passwords and translation (DESKTOP-SPEC §9) are not built;
+engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
@@ -203,3 +228,4 @@ engine is tested alone; bookmarks, a history page, saved passwords and translati
   was planned as WPE WebKit in a host of its own.
 - 2026-11-28: owner's decision for Servo as the full engine (`external/servo-host`); the WPE plan is no
   longer followed (its text is in the Git history of this file).
+- 2026-12-17: password vault from a KeePass file (GH-1, `keepass` crate), typed only into the page's own fields.
