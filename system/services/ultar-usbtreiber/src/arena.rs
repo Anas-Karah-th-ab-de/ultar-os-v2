@@ -56,6 +56,9 @@ impl<'a> Arena<'a> {
     pub fn w64(&self, at: usize, v: u64) {
         self.buf.write64(at, v);
     }
+    pub fn write(&self, at: usize, data: &[u8]) -> bool {
+        self.buf.write_bytes(at, data)
+    }
     pub fn read(&self, at: usize, out: &mut [u8]) -> bool {
         self.buf.read_bytes(at, out)
     }

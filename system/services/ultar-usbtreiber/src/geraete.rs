@@ -1,9 +1,10 @@
 //! The devices at the controller's root ports: address, descriptors, and boot keyboards and mice
 //! whose reports go to the kernel as virtual input devices (`/dev/ultar/uinput`). Hubs, storage,
-//! sound, cameras and network adapters are not driven here yet – such a device is addressed, named
-//! in the log and left alone. Hubs are served by `hubs.rs`.
+//! sound and cameras are not driven here yet – such a device is addressed, named
+//! in the log and left alone. Hubs are served by `hubs.rs`, network adapters by `netz.rs`.
 
 use crate::arena::Ring;
+use crate::netz::Net;
 use crate::xhci::Controller;
 use std::io;
 use std::path::PathBuf;
@@ -11,12 +12,14 @@ use std::time::Duration;
 use ultar_hal_linux::uinput::{Shape, VirtualInput};
 use ultar_usbtreiber::hub::{HubInfo, Place};
 use ultar_usbtreiber::{
-    boot_device, ep0_packet, input, interfaces, interval, port, port_keep, trb, Boot, Event,
+    boot_device, ecm, ep0_packet, input, interfaces, interval, port, port_keep, trb, Boot, Event,
     Interface,
 };
 
 /// Failed reports in a row after which an endpoint is left alone.
 const ERRORS_MAX: u32 = 8;
+/// Configurations of a device looked at for a network function.
+const CONFIGS_MAX: u8 = 4;
 
 fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
@@ -28,6 +31,8 @@ pub(crate) enum Kind {
     Input(Boot, VirtualInput),
     /// A hub saying that one of its ports changed.
     Hub,
+    /// A network adapter saying that its link changed.
+    Notify,
 }
 
 pub(crate) struct Endpoint {
@@ -51,6 +56,10 @@ pub(crate) struct UsbDevice {
     pub(crate) eps: Vec<Endpoint>,
     /// What its hub descriptor said, if it is a hub whose ports are served.
     pub(crate) hub: Option<HubInfo>,
+    /// Its network function, if it is an adapter this process drives.
+    pub(crate) net: Option<Net>,
+    /// Configurations it offers.
+    pub(crate) configs: u8,
 }
 
 pub struct Usb<'a> {
@@ -63,8 +72,9 @@ pub struct Usb<'a> {
 }
 
 fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
+    let net = |d: &UsbDevice| d.net.as_ref().is_some_and(|n| n.has(dci));
     devs.iter()
-        .any(|d| d.slot == slot && d.eps.iter().any(|e| e.dci == dci))
+        .any(|d| d.slot == slot && (net(d) || d.eps.iter().any(|e| e.dci == dci)))
 }
 
 impl<'a> Usb<'a> {
@@ -167,6 +177,8 @@ impl<'a> Usb<'a> {
             ep0,
             eps: Vec::new(),
             hub: None,
+            net: None,
+            configs: 1,
         };
         match self.enumerate(&mut d, speed) {
             Ok(what) => {
@@ -218,6 +230,7 @@ impl<'a> Usb<'a> {
             .filter(|n| *n >= 12)
             .ok_or_else(|| err("geraetebeschreibung fehlt"))?;
         self.c.a.read(d.buf, &mut head);
+        d.configs = head[17].max(1);
         let id = |at: usize| u16::from_le_bytes([head[at], head[at + 1]]);
         Ok(format!("{:04x}:{:04x}", id(8), id(10)))
     }
@@ -226,8 +239,9 @@ impl<'a> Usb<'a> {
     /// starts a hub.
     fn enumerate(&mut self, d: &mut UsbDevice, speed: u32) -> io::Result<String> {
         let mut what = self.address(d, speed)?;
-        let (value, ifs) = self.configuration(d)?;
-        self.control(d, (0x00, 9, value as u16, 0, 0))
+        let cd = self.configuration(d)?;
+        let ifs = interfaces(&cd);
+        self.control(d, (0x00, 9, cd[5] as u16, 0, 0))
             .ok_or_else(|| err("konfiguration setzen fehlgeschlagen"))?;
         for i in &ifs {
             let Some((kind, addr, packet, b_interval)) = boot_device(i) else {
@@ -246,7 +260,10 @@ impl<'a> Usb<'a> {
         if let Some(n) = self.hub_start(d, &ifs)? {
             what = format!("hub mit {n} anschluessen {what}");
         }
-        if d.eps.is_empty() {
+        if let Some(net) = self.net_start(d, &cd)? {
+            what = format!("{net} {what}");
+        }
+        if d.eps.is_empty() && d.net.is_none() {
             what = format!(
                 "{what} (klasse {:02x?}, kein treiber in diesem prozess)",
                 ifs.iter().map(|i| i.class).collect::<Vec<_>>()
@@ -255,29 +272,47 @@ impl<'a> Usb<'a> {
         Ok(what)
     }
 
-    /// The first configuration: its value and interfaces.
-    fn configuration(&mut self, d: &mut UsbDevice) -> io::Result<(u8, Vec<Interface>)> {
+    /// The configuration to use: the first one, or a later one if only that has a network function
+    /// of the standard class (an adapter that also speaks a vendor's protocol is driven by the standard).
+    fn configuration(&mut self, d: &mut UsbDevice) -> io::Result<Vec<u8>> {
+        let first = self.config_descriptor(d, 0)?;
+        if ecm::find(&first).is_none() {
+            for i in 1..d.configs.min(CONFIGS_MAX) {
+                match self.config_descriptor(d, i) {
+                    Ok(cd) if ecm::find(&cd).is_some() => return Ok(cd),
+                    _ => {}
+                }
+            }
+        }
+        Ok(first)
+    }
+
+    /// The configuration descriptor number `index` with everything that belongs to it.
+    fn config_descriptor(&mut self, d: &mut UsbDevice, index: u8) -> io::Result<Vec<u8>> {
         let missing = || err("konfiguration fehlt");
-        self.control(d, (0x80, 6, 0x0200, 0, 9))
+        let get = 0x0200 | index as u16;
+        self.control(d, (0x80, 6, get, 0, 9))
             .filter(|n| *n >= 9)
             .ok_or_else(missing)?;
         let mut head = [0u8; 9];
         self.c.a.read(d.buf, &mut head);
         let total = u16::from_le_bytes([head[2], head[3]]).clamp(9, 4096);
         let got = self
-            .control(d, (0x80, 6, 0x0200, 0, total))
+            .control(d, (0x80, 6, get, 0, total))
+            .filter(|n| *n >= 9)
             .ok_or_else(missing)?;
         let mut cd = vec![0u8; got.min(total as usize)];
         self.c.a.read(d.buf, &mut cd);
-        Ok((head[5], interfaces(&cd)))
+        Ok(cd)
     }
 
-    /// The input context that adds the interrupt endpoint `dci` to the device's configuration;
+    /// The input context that adds the endpoint `dci` of type `kind` (7: interrupt in, 6: bulk in,
+    /// 2: bulk out) to the device's configuration;
     /// for a hub also what the slot says about it (hub bit, ports, think time of its translator).
     pub(crate) fn endpoint_context(
         &self,
         d: &UsbDevice,
-        (dci, ring, interval, mp): (u32, usize, u32, u32),
+        (dci, ring, interval, mp, kind): (u32, usize, u32, u32, u32),
         hub: Option<HubInfo>,
     ) {
         let a = &self.c.a;
@@ -296,9 +331,17 @@ impl<'a> Usb<'a> {
         }
         let ec = self.ictx(d.inp, dci as usize + 1);
         a.w32(ec, interval << 16);
-        a.w32(ec + 4, 3 << 1 | 7 << 3 | mp << 16);
+        a.w32(ec + 4, 3 << 1 | kind << 3 | mp << 16);
         a.w64(ec + 8, a.addr(ring) | 1);
-        a.w32(ec + 16, mp << 16 | mp.min(8));
+        // periodic: payload per interval and a short report; bulk: an average frame
+        a.w32(
+            ec + 16,
+            if kind == 7 {
+                mp << 16 | mp.min(8)
+            } else {
+                1024
+            },
+        );
     }
 
     /// Adds the report endpoint, sets the boot protocol, creates the input device, queues the first report.
@@ -315,7 +358,11 @@ impl<'a> Usb<'a> {
         }
         let (ring, buf) = (Ring::new(&mut self.c.a)?, self.c.a.page()?);
         let mp = packet as u32;
-        self.endpoint_context(d, (dci, ring.page, interval(speed, b_interval), mp), None);
+        self.endpoint_context(
+            d,
+            (dci, ring.page, interval(speed, b_interval), mp, 7),
+            None,
+        );
         let done = self
             .command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
             .is_some();
@@ -363,6 +410,10 @@ impl<'a> Usb<'a> {
                 continue;
             };
             let slot = d.slot;
+            if let Some(net) = d.net.as_mut().filter(|n| n.has(e.ep())) {
+                net.done(&mut self.c, slot, &e);
+                continue;
+            }
             let Some(ep) = d.eps.iter_mut().find(|p| p.dci == e.ep()) else {
                 continue;
             };
@@ -383,6 +434,14 @@ impl<'a> Usb<'a> {
                         let _ = out.send(&events);
                     }
                     Kind::Hub => self.hub_todo.push(slot),
+                    Kind::Notify => {
+                        let mut b = [0u8; 16];
+                        let got = (ep.len.saturating_sub(e.left()) as usize).min(16);
+                        self.c.a.read(ep.buf, &mut b[..got]);
+                        if let Some(net) = d.net.as_mut() {
+                            net.notice(&self.c, &b[..got]);
+                        }
+                    }
                 }
                 ep.errors = 0;
                 self.reports_in += 1;
@@ -395,7 +454,8 @@ impl<'a> Usb<'a> {
                     );
                     continue;
                 }
-                self.c.reset_endpoint(&|_, _| false, slot, ep.dci, &ep.ring);
+                // reports of other endpoints that come meanwhile stay queued for this loop
+                self.c.reset_endpoint(&|_, _| true, slot, ep.dci, &ep.ring);
             }
             ep.ring
                 .push(&self.c.a, trb::normal(self.c.a.addr(ep.buf), ep.len));
@@ -419,11 +479,15 @@ impl<'a> Usb<'a> {
 
     /// Gives the slot and the pages back; the input devices go with the endpoints.
     fn discard(&mut self, d: UsbDevice) {
+        if d.net.is_some() {
+            let _ = self.c.dev.net_link(false, 0);
+        }
         self.command(0, trb::DISABLE_SLOT << 10 | d.slot << 24);
         self.c.a.w64(self.c.dcbaa + d.slot as usize * 8, 0);
         for page in [d.out, d.inp, d.buf, d.ep0.page]
             .into_iter()
             .chain(d.eps.iter().flat_map(|e| [e.ring.page, e.buf]))
+            .chain(d.net.iter().flat_map(|n| n.pages()))
         {
             self.c.a.release(page);
         }

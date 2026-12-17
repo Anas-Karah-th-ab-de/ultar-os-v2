@@ -49,7 +49,7 @@ impl Usb<'_> {
         let mp = packet as u32;
         self.endpoint_context(
             d,
-            (dci, ring.page, interval(d.speed, b_interval), mp),
+            (dci, ring.page, interval(d.speed, b_interval), mp, 7),
             Some(info),
         );
         let input = self.c.a.addr(d.inp);

@@ -4,10 +4,12 @@ controller behind VT-d and interrupt remapping, a USB keyboard and a USB mouse, 
 kernel console and plays the user: types and moves through the QEMU monitor whenever `/bin/usbproz` says
 "USBPROZ: BEREIT (…)", pulls the keyboard and plugs it in again, kills the driver and starts it again.
 Prints the serial log.
-   usb-treiber.py <esp.img> <command> ...   ("?text" waits until the log so far has `text`: a line of
-                                  a program in the background; environment: SMP, MEM, WAIT = seconds for one console command,
+   usb-treiber.py <esp.img> <command> ...   ("?text" waits until the log has `text` once more: a line of
+                                  a program in the background; "!command" goes to the QEMU monitor;
+                                  environment: SMP, MEM, WAIT = seconds for one console command,
                                   IOMMU=0: without VT-d – the kernel keeps the controller,
-                                  HUB=1: keyboard and mouse sit behind a USB hub)"""
+                                  HUB=1: keyboard and mouse sit behind a USB hub,
+                                  NETZ=1: the only network card is a USB adapter (`usb-net`, id unet) at the controller)"""
 import codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
 img = sys.argv[1]
@@ -20,14 +22,17 @@ iommu = os.environ.get("IOMMU", "1") != "0"
 hub = os.environ.get("HUB") == "1"
 kbd = "usb-kbd,bus=xhci.0,id=kbd" + (",port=2.1" if hub else "")
 maus = "usb-mouse,bus=xhci.0,id=maus" + (",port=2.2" if hub else "")
+# the network card: virtio-net with the kernel's driver, or a USB adapter the driver process finds
+netz = os.environ.get("NETZ") == "1"
+karte = "usb-net,netdev=n,bus=xhci.0,id=unet" if netz else "virtio-net-pci,netdev=n" + (",disable-legacy=on,iommu_platform=on" if iommu else "")
 args = ["qemu-system-x86_64", "-machine", "q35,kernel-irqchip=split" if iommu else "q35", "-m", os.environ.get("MEM", "1024"),
         "-smp", os.environ.get("SMP", "2"), "-cpu", "max,+smep,+smap", "-display", "none", "-no-reboot",
         "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", f"if=pflash,format=raw,file={vars_}",
         *(["-device", "intel-iommu,intremap=on,eim=off,caching-mode=on"] if iommu else []),
         "-drive", f"file={img},if=none,id=b,format=raw", "-device", "virtio-blk-pci,drive=b" + (",disable-legacy=on,iommu_platform=on" if iommu else ""),
-        "-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n" + (",disable-legacy=on,iommu_platform=on" if iommu else ""),
+        "-netdev", "user,id=n", *([] if netz else ["-device", karte]),
         "-device", "qemu-xhci,id=xhci", *(["-device", "usb-hub,bus=xhci.0,port=2,id=hub"] if hub else []),
-        "-device", kbd, "-device", maus,
+        "-device", kbd, "-device", maus, *(["-device", karte] if netz else []),
         "-monitor", f"unix:{mon_path},server,nowait", "-serial", "stdio"]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 buf = b""
@@ -99,11 +104,13 @@ def run(cmd, timeout):
             return True
     return False
 
+mark = 0  # where in the log the last "?text" was found
+
 def until(text, timeout):
-    """Read on until the log so far has `text`."""
-    global seen
+    """Read on until the log has `text` behind the place the last call found its text."""
+    global seen, mark
     end = time.time() + timeout
-    while text.encode() not in seen and time.time() < end:
+    while text.encode() not in seen[mark:] and time.time() < end:
         r, _, _ = select.select([p.stdout], [], [], 0.2)
         if r:
             d = os.read(p.stdout.fileno(), 65536)
@@ -111,13 +118,25 @@ def until(text, timeout):
                 break
             seen += d
             sys.stdout.write(decoder.decode(d)); sys.stdout.flush()
-    return text.encode() in seen
+    at = seen.find(text.encode(), mark)
+    if at < 0:
+        return False
+    mark = at + len(text)
+    return True
+
+def step(c):
+    if c.startswith("?"):
+        return until(c[1:], 60)
+    if c.startswith("!"):
+        monitor(c[1:].replace("$KARTE", karte))
+        return True
+    return run(c, wait)
 
 wait = float(os.environ.get("WAIT", "150"))
 try:
     if run("", 60):
         for c in sys.argv[2:]:
-            if not (until(c[1:], 30) if c.startswith("?") else run(c, wait)):
+            if not step(c):
                 break
 finally:
     code = p.poll()
