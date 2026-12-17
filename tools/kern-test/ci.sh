@@ -390,7 +390,7 @@ fi
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
 else
-  echo "FAIL  PLATTEN-TREIBER"; tail -40 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" || true; gate_failed
+  echo "FAIL  PLATTEN-TREIBER"; grep -aE "^FAIL|FEHLER" "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" | head -80 || true; gate_failed
 fi
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
@@ -398,7 +398,7 @@ fi
 if bash tools/kern-test/start-platte.sh > "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}")"
 else
-  echo "FAIL  START-PLATTE"; tail -40 "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" || true; gate_failed
+  echo "FAIL  START-PLATTE"; grep -aE "^FAIL|FEHLER" "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" | head -80 || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
