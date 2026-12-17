@@ -15,4 +15,8 @@ offen 47810 nutzer 833
 offen udp 47810 nutzer 833
 # Metadienst der Cloud-Anbieter (Zugangsdaten einer Server-Ausgabe in der Cloud): kein Programm
 # soll ihn über eine eingeschleuste Adresse erreichen; Ultar braucht ihn nicht.
+# Druckdienst (ultar-printd, Benutzer 854, services/printd.toml): Antworten auf seine mDNS-Frage nach
+# Druckern im Heimnetz (print.discover). Er fragt nur, kündigt nichts an, und lauscht nur die drei
+# Sekunden der Suche – sonst bleibt der Port zu.
+offen udp 5353 nutzer 854
 sperre ziel 169.254.169.254

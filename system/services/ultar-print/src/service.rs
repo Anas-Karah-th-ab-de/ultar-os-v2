@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::print::{
-    AddOutcome, AddPrinter, AddPrinterReply, AskPrint, Format, PrintJob, PrintJobReply,
-    PrintOutcome, Printer, Printers, PrintersReply, RemovePrinter, MAX_ADDRESS, MAX_COPIES,
-    MAX_DOCUMENT_NAME, SERVICE,
+    AddOutcome, AddPrinter, AddPrinterReply, AskPrint, Discover, DiscoverReply, Format, PrintJob,
+    PrintJobReply, PrintOutcome, Printer, Printers, PrintersReply, RemovePrinter, MAX_ADDRESS,
+    MAX_COPIES, MAX_DOCUMENT_NAME, SERVICE,
 };
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent};
@@ -363,6 +363,29 @@ impl PrintService {
         );
     }
 
+    /// Asks the home network for printers beside the loop (a few seconds); one question at a
+    /// time, like adding and printing.
+    fn discover(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if self.shared.busy.swap(true, Ordering::SeqCst) {
+            let _ = request.reply(&DiscoverReply::default());
+            return;
+        }
+        let loopback = self.shared.allow_loopback;
+        let work = move |_: &Client| {
+            crate::discover::find(crate::discover::WAIT, |ip| address::is_local(ip, loopback))
+        };
+        let reply = |found| DiscoverReply { found };
+        beside(
+            bus,
+            &self.shared,
+            request,
+            work,
+            reply,
+            Vec::new(),
+            "printd.discover",
+        );
+    }
+
     fn remove(&mut self, request: IncomingRequest) {
         let Ok(call) = request.decode::<RemovePrinter>() else {
             let _ = request.fail(ErrorCode::BadPayload);
@@ -460,6 +483,7 @@ impl Service for PrintService {
             }
             m if m == AddPrinter::METHOD => self.add(request, bus),
             m if m == RemovePrinter::METHOD => self.remove(request),
+            m if m == Discover::METHOD => self.discover(request, bus),
             m if m == PrintJob::METHOD => self.print(request, bus),
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);
