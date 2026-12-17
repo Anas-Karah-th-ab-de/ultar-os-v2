@@ -1125,6 +1125,27 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
     Some(v)
 }
 
+/// A write into the open file `of` at host path `path` (`append`: at its end, else at the
+/// description's position); `Ok((at, end))`. A file larger than memory holds goes to its disk
+/// piece by piece (ofile.rs). So does a file written at its end whose buffer cannot grow because
+/// the writer's resource group reached its `memory.max`: before, every further write failed with
+/// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
+/// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
+fn write_file(of: &crate::ofile::OpenFile, append: bool, path: &str, data: &[u8]) -> Result<(u64, u64), i64> {
+    if let Some(r) = of.spool_write(append, data, max_file_bytes()) {
+        return r;
+    }
+    let r = of.change(|bytes| {
+        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+        let at = pos;
+        file_write(bytes, &mut pos, path, data).map(|()| (at, pos))
+    });
+    match r {
+        Err(e) if e == -ENOMEM => of.spool_write(append, data, 0).unwrap_or(r),
+        r => r,
+    }
+}
+
 /// Write `data` at `*pos` into the buffer of an open file at host path `path`.
 fn file_write(fd_data: &mut Arc<Vec<u8>>, pos: &mut u64, path: &str, data: &[u8]) -> Result<(), i64> {
     let Some(end) = pos.checked_add(data.len() as u64).filter(|&e| e <= max_file_bytes()) else { return Err(-EFBIG) };
@@ -1280,13 +1301,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 // the end is taken under the content's lock: two appenders add up
                 let append = *append;
                 // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
-                let written = of.spool_write(append, &data, max_file_bytes()).unwrap_or_else(|| {
-                    of.change(|bytes| {
-                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                        let at = pos;
-                        file_write(bytes, &mut pos, path, &data).map(|()| (at, pos))
-                    })
-                });
+                let written = write_file(of, append, path, &data);
                 match written {
                     Ok((at, end)) => {
                         of.set_pos(end);
@@ -2040,12 +2055,7 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
             FdKind::Null => Ok(Some(data.len())),
             FdKind::File { of, write: true, append, path, .. } => {
                 let append = *append;
-                let written = of.spool_write(append, data, max_file_bytes()).map(|r| r.map(|x| x.1)).unwrap_or_else(|| {
-                    of.change(|bytes| {
-                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                        file_write(bytes, &mut pos, path, data).map(|()| pos)
-                    })
-                });
+                let written = write_file(of, append, path, data).map(|x| x.1);
                 match written {
                     Ok(end) => {
                         of.set_pos(end);

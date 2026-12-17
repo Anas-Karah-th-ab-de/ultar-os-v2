@@ -16,7 +16,7 @@ const HEAD: usize = 4096;
 /// What the head of a file says.
 pub fn source_of(head: &[u8], name: &str) -> Source {
     let lower = name.to_ascii_lowercase();
-    if head.starts_with(b"!<arch>\ndebian-binary   ") {
+    if is_deb(head) {
         return Source::Deb;
     }
     if head.starts_with(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") && lower.ends_with(".msi") {
@@ -29,6 +29,17 @@ pub fn source_of(head: &[u8], name: &str) -> Source {
         return Source::Apk;
     }
     Source::Unknown
+}
+
+/// A Debian package: an `ar` archive whose first member is `debian-binary`. The name field has
+/// 16 bytes, padded with spaces; GNU `ar` ends the name with a `/` (`debian-binary/  `), as in
+/// Google's Chrome package – `dpkg` takes both.
+fn is_deb(head: &[u8]) -> bool {
+    let Some(field) = head.strip_prefix(b"!<arch>\n").and_then(|r| r.get(..16)) else {
+        return false;
+    };
+    let name = field.trim_ascii_end();
+    name == b"debian-binary" || name == b"debian-binary/"
 }
 
 /// A Windows program: the DOS header points at a `PE\0\0` signature inside the head.
@@ -158,6 +169,11 @@ mod tests {
         assert_eq!(source_of(b"PK\x03\x04....", "app.apk"), Source::Apk);
         assert_eq!(source_of(b"PK\x03\x04....", "photos.zip"), Source::Unknown);
         assert_eq!(source_of(b"", "a.deb"), Source::Unknown);
+        // GNU ar (Google Chrome's package) ends the member name with a slash
+        let gnu = b"!<arch>\ndebian-binary/  1797289774  0     0     100644  4         `\n2.0\n";
+        assert_eq!(source_of(gnu, "google-chrome-stable_current_amd64.deb"), Source::Deb);
+        assert_eq!(source_of(b"!<arch>\ndebian-binaryX  ", "a.deb"), Source::Unknown);
+        assert_eq!(source_of(b"!<arch>\ndebian-bin", "a.deb"), Source::Unknown);
     }
 
     #[test]
