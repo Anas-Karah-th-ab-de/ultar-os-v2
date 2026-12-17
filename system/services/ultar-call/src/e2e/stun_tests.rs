@@ -44,7 +44,7 @@ fn integrity_covers_the_message_with_the_right_key() {
     // recompute over everything before the attribute, with the length that includes it
     let cut = b.len() - 24;
     let key = md5::compute("1700000000:ab:ultar.code-craft.tech:pw").0;
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(&key).unwrap();
+    let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(&key).unwrap();
     mac.update(&b[..cut]);
     assert_eq!(mi, &mac.finalize().into_bytes()[..]);
     assert_eq!(d.get(attr::USERNAME), Some(&b"1700000000:ab"[..]));

@@ -12,5 +12,5 @@ path = "src/lib.rs"
 
 [dependencies]
 # Level Zero wird zur Laufzeit geladen (dlopen libze_loader.so.1); fehlt es, meldet `Npu::open` einen Fehler
-libloading = "0.8"
+libloading = "0.9"
 

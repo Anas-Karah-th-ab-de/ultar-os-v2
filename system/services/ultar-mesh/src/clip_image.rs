@@ -44,7 +44,10 @@ pub fn is_png(bytes: &[u8]) -> bool {
 
 /// SHA-256 of `bytes`, hexadecimal.
 pub fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The pieces of `png`; none when it is no PNG or larger than [`MAX_IMAGE`].
