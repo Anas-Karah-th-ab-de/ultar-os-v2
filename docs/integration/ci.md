@@ -74,10 +74,36 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 
 - **Pull Request:** bewertet wird der ganze Pull Request gegen `main` – der Merge-Commit gegen seinen ersten Elternteil
   (`--basis HEAD^1`). Ein späterer reiner Doku-Push in einen Pull Request mit Code ändert daran nichts.
-- **Push auf `main`:** grob – nur Doku geändert → nur `gate`; sonst alle Jobs (Vergleich mit `github.event.before`).
-  Jeder Code-Stand von `main` wird also vollständig geprüft; was im Pull Request übersprungen wurde, läuft hier.
-- **Nacht (02:17 UTC) und „Run workflow“:** alle Jobs, ohne Vergleich – fängt Änderungen außerhalb des Repos
-  (Sicherheitsmeldungen zu Crates, Paketspiegel).
+- **Push auf `main`:** genau wie ein Pull Request, verglichen mit dem Stand des letzten `main`-Laufs, der bestanden hat
+  (seit 17.12.2026; vorher bei jedem Push alle Jobs – 220 Läufe in einer Woche).
+- **Schnelle Spur (Pull Requests, seit 17.12.2026):** Ausgabe `tiefe` des Jobs `changes` – `schnell` für einen
+  Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
+  setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,
+  Versiegelung, Netz-Angriffe, fremde Programme, Wine, USB-Netz und VMware-ähnliche Hardware, Speichergrenzen nur mit
+  512 MiB; `vmware-input` nur der Durchgang `usb`; Fuzzing 15 s je Ziel; die Code-Werkstatt mit echter Toolchain nur
+  bei `voll`. Was die schnelle Spur auslässt, prüft der Lauf nach dem Merge. Der Ergebnis-Cache führt beide Tiefen
+  getrennt; ein voller Pass gilt auch für die schnelle.
+- **Tests auf den eigenen Runnern:** `test` (Clippy, Tests, i18n) läuft auf den Runnern aus `ULTAR_QEMU_RUNNER`;
+  `target/` bleibt zwischen den Läufen, kein GitHub-Cache dort. Ohne die Variable wie vorher gehostet.
+- **Höchstens ein CI-Lauf gleichzeitig:** ein neuer Lauf bricht den laufenden ab, egal auf welchem Zweig (eine
+  Gruppe `ci-einer`; nachts eigene Gruppe). Auf `main` geht nichts verloren, der nächste Lauf vergleicht gegen den
+  letzten grünen Stand; ein abgebrochener Pull Request läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
+  QEMU-Jobs eines schon abgebrochenen Laufs beenden sich im ersten Schritt (`bestanden.sh` fragt GitHub).
+  Ohne lesbaren grünen Stand: Vergleich mit `github.event.before`.
+- **Nacht (02:17 UTC):** alle Jobs, ohne Vergleich – fängt Änderungen außerhalb des Repos (Sicherheitsmeldungen zu
+  Crates, Paketspiegel) und alles, was die Auswahl übersehen hat. Ist `main` seit dem letzten bestandenen Nachtlauf
+  unverändert, läuft nur `supply-chain` (Sicherheitsmeldungen). **„Run workflow“:** immer alle Jobs.
+- **`Cargo.lock`:** nicht mehr als Ganzes. Die Einträge, die sich gegenüber der Basis ändern, und alles, was davon
+  abhängt, ergeben die erreichten Crates des Workspaces; sie zählen wie geänderte `Cargo.toml` dieser Crates, dazu
+  `supply-chain`. Ist die alte Datei nicht lesbar oder erreicht die Änderung ein Paket außerhalb des Workspaces: alle Jobs.
+- **Teil-QEMU-Jobs:** `installer` und `apps-kern` bauen nur einen Teil (`PARTIAL_QEMU` in `betroffen.py`: die Pakete,
+  die ihre Skripte mit `-p` nennen, die System-Apps aus `tools/vm/system-apps.sh`, Kern und Lader, mit allen
+  Pfad-Abhängigkeiten). Eine Crate-Änderung außerhalb davon startet sie nicht; `kernel` und `vmware-input` prüfen das
+  ganze System und laufen weiter bei jeder Crate-Änderung. Die Pakete werden bei jedem Lauf aus den Skripten gelesen.
+- **Ergebnis-Cache der QEMU-Jobs** (`tools/ci/bestanden.sh`): auf den eigenen Runnern überspringt ein QEMU-Job einen
+  Quellbaum (`HEAD^{tree}`), der dort mit denselben Werkzeugen (Rust, QEMU, OVMF, Kernel des Runners) schon bestanden
+  hat – typisch der Merge eines Pull Requests, dessen Baum der PR-Lauf schon geprüft hat. Merkt nur bestandene Läufe,
+  nie auf gehosteten Runnern, nie nachts oder bei „Run workflow“; Einträge in `~/.cache/ultar-ci-bestanden` (30 Tage).
 - **Fail-open:** unbekannter Pfad, nicht lesbare Basis (neuer Zweig, `000…`), fehlende Ausgabe oder ein Fehler im
   Skript → der Job läuft. Scheitert `changes` selbst, werden die Jobs übersprungen und `CI result` ist rot.
 - **Übersprungen = bestanden:** GitHub wertet einen per `if` übersprungenen Job als erfolgreich. `CI result` läuft

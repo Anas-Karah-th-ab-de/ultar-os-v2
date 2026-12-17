@@ -105,6 +105,30 @@ pub struct AddPrinterReply {
     pub outcome: AddOutcome,
 }
 
+/// Most printers [`Discover`] returns.
+pub const MAX_FOUND: usize = 16;
+
+/// `print.discover` – the printers that answer in the home network now (mDNS/DNS-SD, a few
+/// seconds). Nothing is added: the person picks one, and that goes through [`AddPrinter`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Discover;
+
+/// A printer [`Discover`] found.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Found {
+    /// Its name as it announces it (make and model; data, not interface text).
+    pub name: String,
+    /// Its address for [`AddPrinter`] (`ipp://host:port/path`, always in the home network).
+    pub address: String,
+}
+
+/// Answer to [`Discover`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct DiscoverReply {
+    /// At most [`MAX_FOUND`]; empty when none answered (or another question is open).
+    pub found: Vec<Found>,
+}
+
 /// `print.remove` – forget a printer.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct RemovePrinter {
@@ -198,7 +222,9 @@ version_one!(
     PrintJob,
     PrintJobReply,
     AskPrint,
-    PrintAnswer
+    PrintAnswer,
+    Discover,
+    DiscoverReply
 );
 
 macro_rules! call {
@@ -213,6 +239,7 @@ macro_rules! call {
 call!(Printers, SERVICE, "printers", PrintersReply);
 call!(AddPrinter, SERVICE, "add", AddPrinterReply);
 call!(RemovePrinter, SERVICE, "remove", PrintersReply);
+call!(Discover, SERVICE, "discover", DiscoverReply);
 call!(PrintJob, SERVICE, "print", PrintJobReply);
 call!(AskPrint, super::sysdialog::SERVICE, "print", PrintAnswer);
 

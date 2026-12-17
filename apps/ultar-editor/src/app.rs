@@ -18,6 +18,7 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
 
 mod dialog;
 mod files;
+mod spell;
 
 /// What the window has to do for the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +63,8 @@ enum Ask {
     Outside(Then),
     /// Find and replace (`true`: opened to replace, the replacement field has the focus).
     Find(bool),
+    /// A word the dictionaries do not know (F7): a suggestion, skip, ignore, or close.
+    Spell,
 }
 
 #[derive(Default)]
@@ -100,6 +103,8 @@ pub struct Editor {
     find: Find,
     /// What follows when the picker hands over the file a copy is saved into.
     pick_then: Option<Then>,
+    /// The spelling check (F7).
+    spell: spell::Spelling,
 }
 
 impl Editor {
@@ -119,6 +124,7 @@ impl Editor {
             out: Vec::new(),
             find: Find::default(),
             pick_then: None,
+            spell: spell::Spelling::default(),
         };
         e.rebuild().map_err(|err| ViewError(format!("{err:?}")))?;
         let title = e.title();
@@ -205,6 +211,7 @@ impl Editor {
         self.nodes.undo = Some(ui.add(bar, plain("editor.undo"))?);
         self.nodes.redo = Some(ui.add(bar, plain("editor.redo"))?);
         self.nodes.find = Some(ui.add(bar, plain("editor.find"))?);
+        self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
         let name = self
             .doc
             .name()
@@ -314,6 +321,7 @@ impl Editor {
             Effect::New => return self.new_doc(),
             Effect::Open => return self.ask_open(),
             Effect::Find(replace) => return self.open_find(replace),
+            Effect::Spell => return self.open_spell(),
             Effect::SaveAs => {
                 let name = self.doc.name().unwrap_or_default();
                 self.pick_then = None;
@@ -452,6 +460,8 @@ impl Editor {
                 self.after(Effect::Open)?;
             } else if node == n.find {
                 self.after(Effect::Find(false))?;
+            } else if node == n.finder.spell.open {
+                self.after(Effect::Spell)?;
             } else if node == n.undo {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();

@@ -19,6 +19,8 @@ serde = { version = "1", features = ["derive"] }
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
+# Finding printers in the home network (mDNS/DNS-SD, only asking, never announcing; MIT OR Apache-2.0, github.com/keepsimple1/mdns-sd)
+mdns-sd = { version = "=0.23.0", default-features = false }
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

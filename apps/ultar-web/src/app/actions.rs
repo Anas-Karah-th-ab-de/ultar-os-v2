@@ -2,7 +2,7 @@
 
 use super::{AppError, Browser};
 use crate::chrome::panels::{
-    self, MENU_DOWNLOADS, MENU_NEW_TAB, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE,
+    self, MENU_DOWNLOADS, MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE,
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
@@ -165,6 +165,7 @@ impl<E: WebEngine> Browser<E> {
             MENU_DOWNLOADS => self.open_downloads(),
             MENU_SITE => self.open_shield(),
             MENU_SETTINGS => self.open_settings(),
+            MENU_PASSWORDS => self.open_vault(),
             id if id >= SUGGESTION_BASE => {
                 let typed = self.ui.text(self.chrome.address)?.to_string();
                 let url = self

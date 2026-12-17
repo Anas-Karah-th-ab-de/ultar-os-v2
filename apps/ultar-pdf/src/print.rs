@@ -16,8 +16,8 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::print::{
-    AddOutcome, AddPrinter, Format, PrintJob, PrintOutcome, Printer, Printers, RemovePrinter,
-    MAX_COPIES,
+    AddOutcome, AddPrinter, Discover, Format, Found, PrintJob, PrintOutcome, Printer, Printers,
+    RemovePrinter, MAX_COPIES,
 };
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::Client;
@@ -38,6 +38,10 @@ pub trait PrintPort: Send + Sync {
     fn remove(&self, id: u32) -> Vec<Printer>;
     /// Prints: `feed` writes the data while the service sends it (the dialog asks first).
     fn print(&self, job: &PrintJob, feed: Feed) -> PrintOutcome;
+    /// The printers that answer in the home network now (a few seconds); only offered.
+    fn discover(&self) -> Vec<Found> {
+        Vec::new()
+    }
 }
 
 /// The print service on the bus.
@@ -92,6 +96,15 @@ impl PrintPort for BusPrinter {
         }
         reply.map_or(PrintOutcome::Unreachable, |(r, _)| r.outcome)
     }
+
+    fn discover(&self) -> Vec<Found> {
+        // the service asks the network for three seconds
+        let wait = Duration::from_secs(10);
+        self.0
+            .call(&Discover, wait)
+            .map(|r| r.found)
+            .unwrap_or_default()
+    }
 }
 
 /// What a print thread hands back.
@@ -99,6 +112,7 @@ enum Done {
     Printers(Vec<Printer>),
     Added(AddOutcome),
     Printed(PrintOutcome),
+    Found(Vec<Found>),
 }
 
 /// The print dialog's state.
@@ -112,6 +126,8 @@ pub(crate) struct Print {
     pub copies: u32,
     /// The address field is shown.
     pub adding: bool,
+    /// The printers the last search in the home network found (offered beside the field).
+    pub found: Vec<Found>,
     /// A message for the dialog (a key).
     pub status: Option<&'static str>,
     /// The password the document was opened with: such a document is printed as pictures
@@ -251,6 +267,19 @@ impl App {
         self.rebuild()
     }
 
+    /// The address field, and a search for printers in the home network beside it.
+    pub(crate) fn print_search(&mut self) -> Result<(), UiError> {
+        let p = &mut self.system.print;
+        p.adding = true;
+        if p.busy() {
+            return self.rebuild();
+        }
+        p.found.clear();
+        p.status = Some("pdf.print.searching");
+        self.print_run(|port| Done::Found(port.discover()));
+        self.rebuild()
+    }
+
     /// Forgets the chosen printer.
     pub(crate) fn print_remove(&mut self) -> Result<(), UiError> {
         let Some(id) = self
@@ -333,10 +362,23 @@ impl App {
             Done::Printers(list) => {
                 p.status = list.is_empty().then_some("pdf.print.none");
                 p.adding = list.is_empty();
+                let search = list.is_empty() && p.found.is_empty();
                 if !list.iter().any(|x| Some(x.id) == p.chosen) {
                     p.chosen = list.first().map(|x| x.id);
                 }
                 p.printers = list;
+                if search {
+                    return self.print_search();
+                }
+            }
+            Done::Found(list) => {
+                let none = if p.printers.is_empty() {
+                    "pdf.print.none"
+                } else {
+                    "pdf.print.found_none"
+                };
+                p.status = list.is_empty().then_some(none);
+                p.found = list;
             }
             Done::Added(AddOutcome::Added(printer)) => {
                 p.printers.retain(|x| x.id != printer.id);

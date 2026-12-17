@@ -26,6 +26,7 @@ pub mod sheet;
 pub mod sheet_edit;
 pub mod sheet_find;
 pub mod sheet_refs;
+pub mod spell;
 pub mod stamp;
 pub mod style;
 pub mod xlsx;

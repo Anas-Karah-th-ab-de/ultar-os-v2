@@ -38,7 +38,7 @@ use Area::{
 use Risk::{Changes, Dangerous, Reads};
 
 /// Every tool of the helper.
-pub const TOOLS: [Tool; 72] = [
+pub const TOOLS: [Tool; 73] = [
     tool("list_apps", Apps, Reads, &[], "lists the ids of the installed apps"),
     tool("open_app", Apps, Changes, &["app"], "opens the app with this id"),
     tool("close_app", Apps, Dangerous, &["app"], "closes the app with this id; unsaved work in it is lost"),
@@ -102,6 +102,7 @@ pub const TOOLS: [Tool; 72] = [
     tool("restart", Power, Dangerous, &[], "restarts this device"),
     tool("power_off", Power, Dangerous, &[], "switches this device off"),
     tool("help", Help, Reads, &["topic"], "explains how to use this system and how to solve its problems, from its handbook: topic = the person's question in their words (or a section id); returns the section to answer from"),
+    tool("calculate", Help, Reads, &["expression"], "calculates exactly: arithmetic, percent, fractions, units (5 km to mi, 100 °C to °F, 3 GiB to MB), number systems (0xff to decimal); expression in the usual notation; returns the result - use it for every number you would otherwise work out yourself"),
     tool("what_can_you_do", Help, Reads, &[], "lists the areas of the system the person lets you reach and those switched off"),
     tool("what_did_you_do", Help, Reads, &[], "lists what you did lately for the person"),
     tool("remember", Help, Changes, &["text"], "keeps a short note (one line, at most 400 bytes); only when the person tells you to remember something, and only their own words"),

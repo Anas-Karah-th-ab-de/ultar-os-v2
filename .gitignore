@@ -8,3 +8,6 @@ target-*/
 *.msi
 kernel/ultar-kern/target/
 __pycache__/
+
+# Hunspell-Wörterbücher (tools/rechtschreibung/hole-woerterbuecher.sh), nicht im Git
+/rootfs/usr/share/ultar/rechtschreibung/

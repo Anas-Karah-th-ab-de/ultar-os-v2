@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -60,6 +60,10 @@ the entry for packages of other systems. Boards *Main* and *DesktopTop*, CLICKS 
   (home, each mounted drive, then the items of the `desktop` area). Double click / Enter opens
   them in a Files window via `launcher.start`; menu Open, Rename, Move to trash, Properties
   (+ Eject on a drive).
+- **Content search** (`src/fs/search.rs`, since 2026-12-17): the search also looks inside files through
+  `grep-searcher` =0.1.18 / `grep-matcher` =0.1.10 from ripgrep (MIT/Unlicense), line by line with the same
+  Arabic normalisation as the name search (vowel marks, letter forms); files up to 16 MiB (before: 1 MiB), lines
+  up to 4 MiB, a byte-order mark is read, a file with a NUL byte counts as binary and is skipped.
 - **Compact** (logical width ≤ `layout.compact_max`): no sidebar; a places button opens a menu.
 
 ### Files as the picker

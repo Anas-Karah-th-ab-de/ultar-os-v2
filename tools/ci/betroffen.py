@@ -6,7 +6,8 @@ can see a change there. A file in no area runs every job, so a new folder is tes
 adds it here. The job `gate` (format, ultar-check, doku-check) runs for every change and is not listed.
 
   betroffen.py --basis <rev>          jobs for the change <rev>..HEAD (pull request: HEAD^1 of the merge commit)
-  betroffen.py --basis <rev> --grob   coarse: only documentation changed -> no job, otherwise every job (main)
+  betroffen.py --nur <job> <reason>   only <job> (nightly run on an unchanged main: advisories only)
+  betroffen.py --basis <rev> --grob   coarse: only documentation changed -> no job, otherwise every job
   betroffen.py --alles <reason>       every job (nightly run, manual run)
   betroffen.py --dateien <path>...    jobs for these paths (trying out a rule)
   betroffen.py --selbsttest           the rules against changes of earlier pull requests
@@ -17,6 +18,7 @@ a base that git cannot read, or any error in here, runs every job.
 
 import fnmatch
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -45,7 +47,7 @@ RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | Q
 # members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
 AREAS = (
     # the selection itself and what every build reads
-    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py"], EVERY),
+    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh"], EVERY),
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
@@ -81,12 +83,27 @@ AREAS = (
     ("angriffstest", ["tools/angriffstest/"], frozenset()),
     # ultar-init and ultar-mobile tests read make-vmware.sh and system-apps.sh; sign-chain-staging.sh vmware-vm.py
     ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"} | REPRO_IMAGE),
+    # the spelling dictionaries: fetched by tools/vm/make-vmware.sh into the image (apps/ultar-office/src/spell.rs)
+    ("spelling", ["tools/rechtschreibung/"], frozenset({"vmware"}) | REPRO_IMAGE),
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
 # tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src/lib.rs compiles by #[path].
 FUZZ_DIR = "tools/fuzz"
 FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/", "kernel/ultar-kern/src/le.rs")
+
+
+# The QEMU jobs that build only a part of the workspace: the packages their script names (`-p <name>`), with the
+# system apps of tools/vm/system-apps.sh (desktop edition) where the script installs them, and the folders it builds
+# besides (kernel, loader). A change inside a workspace crate runs such a job only when the crate is in what it builds:
+# those packages and folders and their path dependencies, followed. The jobs kernel (ci.sh tests the whole system) and
+# vmware (the whole image) keep every crate. Read from the scripts on every run, so a package a script starts to build
+# is followed at once; a name that is no workspace package, or any error, runs the job (fail open).
+PARTIAL_QEMU = {
+    "apps_kern": ("tools/kern-test/apps-e2e.sh", True, ("kernel/ultar-kern/",)),
+    "installer": ("tools/kern-test/installer-e2e.sh", False, ("kernel/ultar-kern/", "kernel/ultar-loader/")),
+}
+SYSTEM_APPS = "tools/vm/system-apps.sh"
 
 
 def crate_dirs():
@@ -108,6 +125,100 @@ def fuzzed_dirs():
             todo += [folder / d["path"] for d in manifest.get(table, {}).values() if isinstance(d, dict) and "path" in d]
         todo += [folder / m for m in manifest.get("workspace", {}).get("members", [])]
     return tuple(sorted(seen)) + FUZZ_INCLUDES
+
+
+def package_dirs(crates):
+    """{package name: folder} of the workspace members."""
+    out = {}
+    for c in crates:
+        name = tomllib.loads((ROOT / c / "Cargo.toml").read_text()).get("package", {}).get("name")
+        if name:
+            out[name] = c
+    return out
+
+
+def path_deps(folder):
+    """Folders of the path dependencies of the crate in <folder> (normal, build, every target; optional ones too)."""
+    manifest = tomllib.loads((folder / "Cargo.toml").read_text())
+    workspace = tomllib.loads((ROOT / "Cargo.toml").read_text()).get("workspace", {}).get("dependencies", {})
+    tables = [manifest.get(t, {}) for t in ("dependencies", "build-dependencies")]
+    for spec in manifest.get("target", {}).values():
+        tables += [spec.get(t, {}) for t in ("dependencies", "build-dependencies")]
+    out = []
+    for table in tables:
+        for name, dep in table.items():
+            if not isinstance(dep, dict):
+                continue
+            if "path" in dep:
+                out.append(folder / dep["path"])
+            elif dep.get("workspace") and isinstance(workspace.get(name), dict) and "path" in workspace[name]:
+                out.append(ROOT / workspace[name]["path"])
+    return out
+
+
+def closure(folders):
+    """The folders (ending in "/") of the crates in <folders> and of every path dependency, followed."""
+    seen, todo = set(), [ROOT / f for f in folders]
+    while todo:
+        folder = todo.pop().resolve()
+        rel = folder.relative_to(ROOT).as_posix() + "/"
+        if rel in seen:
+            continue
+        seen.add(rel)
+        todo += path_deps(folder)
+    return seen
+
+
+def script_packages(script, with_apps):
+    """The packages a QEMU script builds: its `-p <name>`, and the system apps where it installs them."""
+    names = set(re.findall(r"(?<![\w-])-p ([a-z][\w-]*)", (ROOT / script).read_text()))
+    if with_apps:
+        line = next(l for l in (ROOT / SYSTEM_APPS).read_text().splitlines() if l.strip().startswith('SYSTEM_APPS="'))
+        names |= {prog for _id, prog in re.findall(r'(?:"|\|)([\w-]+):([\w-]+):', line)}
+    return names
+
+
+def partial_closures(crates):
+    """{job: folders it builds} for PARTIAL_QEMU; raises on a package that is no workspace member."""
+    dirs = package_dirs(crates)
+    out = {}
+    for job, (script, with_apps, extra) in PARTIAL_QEMU.items():
+        names = script_packages(script, with_apps)
+        unknown = sorted(n for n in names if n not in dirs)
+        if not names or unknown:
+            raise LookupError(f"{script}: no workspace package {unknown or 'named'}")
+        out[job] = tuple(sorted(closure([dirs[n] for n in names] + list(extra))))
+    return out
+
+
+def lock_members(base, crates):
+    """Folders of the workspace members a change of Cargo.lock reaches: the packages whose entry differs, and every
+    package that depends on one of them, followed up to the members. Raises when the old lock is not readable or a
+    reached package without source is no member (then every job runs)."""
+    old = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:Cargo.lock"], capture_output=True,
+                         check=True).stdout.decode("utf-8")
+
+    def entries(text):
+        return {(q["name"], q["version"], q.get("source", "")): q for q in tomllib.loads(text).get("package", [])}
+
+    o, n = entries(old), entries((ROOT / "Cargo.lock").read_text())
+    changed = {k[0] for k in set(o) ^ set(n)} | {k[0] for k in set(o) & set(n) if o[k] != n[k]}
+    users = {}
+    for (name, _v, _s), q in n.items():
+        for dep in q.get("dependencies", []):
+            users.setdefault(dep.split()[0], set()).add(name)
+    reached, todo = set(), list(changed)
+    while todo:
+        x = todo.pop()
+        if x not in reached:
+            reached.add(x)
+            todo += users.get(x, ())
+    local = {name for (name, _v, src) in n if not src} | {name for (name, _v, src) in o if not src}
+    dirs = package_dirs(crates)
+    missing = sorted(m for m in reached & local if m not in dirs)
+    if missing:
+        raise LookupError(f"Cargo.lock reaches packages outside the workspace: {missing[:5]}")
+    return sorted({dirs[m] for m in reached & local})
 
 
 def matches(path, pattern, crates):
@@ -134,11 +245,14 @@ def area_of(path, crates, fuzzed=()):
     return "unknown", EVERY
 
 
-def choose(paths, crates, fuzzed=()):
-    """{job: [why, ...]} for every job that has to run; why = 'area: path'."""
+def choose(paths, crates, fuzzed=(), partial=None):
+    """{job: [why, ...]} for every job that has to run; why = 'area: path'. partial: {job: folders} of the QEMU jobs
+    that build only a part (PARTIAL_QEMU); a crate outside a job's folders does not run it. None: every one runs."""
     why = {}
     for path in paths:
         name, jobs = area_of(path, crates, fuzzed)
+        if name == "crate" and partial:
+            jobs = jobs - {job for job, dirs in partial.items() if not any(path.startswith(d) for d in dirs)}
         for job in jobs:
             why.setdefault(job, []).append(f"{name}: {path}")
     return why
@@ -209,11 +323,42 @@ CASES = (
     ("kernel driver not fuzzed", ["drivers/kernel/iommu/src/lib.rs"], QEMU | {"test", "reproducible"}),
     ("README in a fuzzed crate", ["drivers/kernel/ntfs/testdata/README.md"], set()),
     ("test volume of a fuzz target", ["drivers/kernel/ntfs/testdata/testfs1"], QEMU | {"test", "reproducible", "fuzz"}),
+    ("result cache of the QEMU jobs", ["tools/ci/bestanden.sh"], EVERY),
+    ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "repro_image"}),
+)
+
+# With the partial QEMU jobs (PARTIAL_QEMU): a crate only the phone or the office build runs neither the app job nor
+# the installer; a system app runs the app job, not the installer; what every image starts runs both.
+PARTIAL_CASES = (
+    ("phone-only app (doc)", ["apps/ultar-doc/src/lib.rs"], RUST - {"apps_kern", "installer"}),
+    ("system app (editor)", ["apps/ultar-editor/src/lib.rs"], RUST - {"installer"}),
+    ("init (every image)", ["system/core/ultar-init/src/main.rs"], RUST),
+    ("kernel stays whole", ["kernel/ultar-kern/src/main.rs"], QEMU | {"test", "reproducible"}),
+    ("QEMU script stays whole", ["tools/kern-test/apps-e2e.sh"], QEMU | {"sign_chain"}),
 )
 
 
 def selftest(crates, fuzzed):
     bad = 0
+    try:
+        partial = partial_closures(crates)
+    except Exception as e:                        # a script names a package that is not in the workspace
+        print(f"FAIL  partial QEMU jobs: {type(e).__name__}: {e}")
+        return 1
+    for job, dirs in partial.items():             # what the scripts build is there and is a real part
+        script = PARTIAL_QEMU[job][0]
+        if not any(d.startswith(("apps/", "system/", "platform/")) for d in dirs):
+            bad += 1
+            print(f"FAIL  {job}: {script} builds no crate the table knows")
+        else:
+            print(f"ok    {job}: {len(dirs)} folders from {script}")
+    for name, paths, want in PARTIAL_CASES:
+        got = set(choose(paths, crates, fuzzed, partial))
+        if got != set(want):
+            bad += 1
+            print(f"FAIL  {name}: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
+        else:
+            print(f"ok    {name}: {', '.join(j for j in JOBS if j in got) or 'gate only'}")
     for name, paths, want in CASES:
         got = set(choose(paths, crates, fuzzed))
         if got != set(want):
@@ -245,6 +390,13 @@ def main(argv):
         reason = argv[argv.index("--alles") + 1] if len(argv) > argv.index("--alles") + 1 else "requested"
         report(everything(f"every job: {reason}"), f"Every job ({reason})")
         return 0
+    if "--nur" in argv:
+        rest = argv[argv.index("--nur") + 1:]
+        job, reason = rest[0], " ".join(rest[1:]) or "requested"
+        if job not in JOBS:
+            raise ValueError(f"--nur {job}: no such job")
+        report({job: [reason]}, f"Only {job} ({reason})")
+        return 0
     if "--dateien" in argv:
         paths = argv[argv.index("--dateien") + 1:]
         report(choose(paths, crates, fuzzed), f"{len(paths)} path(s)")
@@ -255,10 +407,28 @@ def main(argv):
     except (subprocess.CalledProcessError, OSError) as e:
         report(everything(f"no diff against {base[:12]} ({type(e).__name__})"), "Every job (base not readable)")
         return 0
-    why = choose(paths, crates, fuzzed)
+    headline = f"{len(paths)} changed file(s) since {base[:12]}"
+    extra = {}
+    if "Cargo.lock" in paths:
+        try:
+            members = lock_members(base, crates)
+        except Exception as e:                    # old lock not readable, a package outside the workspace: area cargo
+            print(f"betroffen.py: Cargo.lock as a whole ({type(e).__name__}: {e})", file=sys.stderr)
+        else:
+            paths = [p for p in paths if p != "Cargo.lock"] + [m + "Cargo.toml" for m in members]
+            extra["supply_chain"] = ["cargo: Cargo.lock"]
+            headline += f"; Cargo.lock reaches {len(members)} crate(s)"
+    try:
+        partial = partial_closures(crates)
+    except Exception as e:                        # fail open: the partial QEMU jobs run like the others
+        print(f"betroffen.py: partial QEMU jobs not narrowed ({type(e).__name__}: {e})", file=sys.stderr)
+        partial = None
+    why = choose(paths, crates, fuzzed, partial)
+    for job, reasons in extra.items():
+        why.setdefault(job, []).extend(reasons)
     if "--grob" in argv and why:
         why = everything(f"main: {len(paths)} file(s), not only documentation")
-    report(why, f"{len(paths)} changed file(s) since {base[:12]}")
+    report(why, headline)
     return 0
 
 

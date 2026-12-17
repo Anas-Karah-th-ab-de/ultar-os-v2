@@ -468,13 +468,11 @@ fn flush_queue() {
         if ns != netns::HOST && crate::route::own(dst) {
             continue; // a namespace never reaches the host through the device's address
         }
-        // the route: a packet stays on the interface its sender address belongs to while that one
-        // reaches the destination; the limited broadcast leaves through the default interface
+        // the route: the interface of the sender address while it reaches the destination (`way_out`)
         let src = [pkt[12], pkt[13], pkt[14], pkt[15]];
-        let limited = dst == [255; 4];
-        let way = if limited { CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }) } else { crate::route::lookup_from(src, dst) };
-        let Some(way) = way else { continue };
-        let (cfg, nic) = (way.cfg, way.nic);
+        let (limited, group) = (dst == [255; 4], dst[0] & 0xf0 == 224);
+        let Some(way) = way_out(src, dst, limited, group) else { continue };
+        let (cfg, nic, hop) = (way.cfg, way.nic, way.via);
         let Some(my) = mac_of(nic) else { continue };
         // Rundruf (255.255.255.255 oder Netz-Broadcast): an alle, ohne ARP
         let bc = [cfg.ip[0] | !cfg.mask[0], cfg.ip[1] | !cfg.mask[1], cfg.ip[2] | !cfg.mask[2], cfg.ip[3] | !cfg.mask[3]];
@@ -482,7 +480,11 @@ fn flush_queue() {
             raw_send(nic, &eth([0xff; 6], my, 0x0800, &pkt));
             continue;
         }
-        let hop = way.via;
+        // IPv4 multicast: no ARP – 01:00:5e and the low 23 bits of the group (RFC 1112 §6.4)
+        if group {
+            raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, &pkt));
+            continue;
+        }
         let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
         match m {
             Some(m) => {
@@ -508,6 +510,19 @@ fn flush_queue() {
     let mut q = TXQ.lock();
     for k in keep.into_iter().rev() {
         q.push_front(k);
+    }
+}
+
+/// The way out for a packet from `src` to `dst`: the limited broadcast leaves through the default
+/// interface; IPv4 multicast (224.0.0.0/4, e.g. mDNS 224.0.0.251) too, unless a route names one.
+fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool) -> Option<crate::route::Hop> {
+    let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst });
+    if limited {
+        default()
+    } else if group {
+        crate::route::lookup_from(src, dst).or_else(default)
+    } else {
+        crate::route::lookup_from(src, dst)
     }
 }
 

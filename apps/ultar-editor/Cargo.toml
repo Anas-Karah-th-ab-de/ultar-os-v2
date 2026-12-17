@@ -26,3 +26,4 @@ ultar-office = { path = "../ultar-office" }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
+spellbook = "=0.4.2"

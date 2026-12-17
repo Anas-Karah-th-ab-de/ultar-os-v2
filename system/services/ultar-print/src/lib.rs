@@ -18,6 +18,7 @@
 //! person added.
 //!
 //! * [`address`] – typed addresses, the local-network check;
+//! * [`discover`] – printers that answer in the home network (mDNS/DNS-SD, only asking);
 //! * [`ipp`] – the IPP encoding;
 //! * [`http`] – the HTTP POST under it;
 //! * [`store`] – the kept printers;
@@ -29,6 +30,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod address;
+pub mod discover;
 pub mod http;
 pub mod ipp;
 pub mod service;
