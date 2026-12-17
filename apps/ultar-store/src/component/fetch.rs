@@ -141,7 +141,7 @@ pub fn fetch_file(
     if digest_of(&done, &mut have) == Some(want.size)
         && hex::encode(have.finalize()).eq_ignore_ascii_case(want.sha256)
     {
-        return Ok(());
+        return readable(&done);
     }
     let _ = std::fs::remove_file(&done);
     std::fs::create_dir_all(dir).map_err(|_| io())?;
@@ -152,13 +152,24 @@ pub fn fetch_file(
             let _ = std::fs::remove_file(&part);
         }
         match fetch_part(source, &part, want, cancel, progress) {
-            Ok(()) => return std::fs::rename(&part, &done).map_err(|_| io()),
+            Ok(()) => {
+                std::fs::rename(&part, &done).map_err(|_| io())?;
+                return readable(&done);
+            }
             Err(Attempt::Again) if !fresh => {}
             Err(Attempt::Again) => return Err(ComponentError::Download.into()),
             Err(Attempt::Stop(stop)) => return Err(stop),
         }
     }
     Err(ComponentError::Download.into())
+}
+
+/// The service `foreign` reads the files (its own user, the areas' group): the Store's cell
+/// writes with umask 077, so a downloaded file was 0600 and the component „not accepted“
+/// (G1, 17.12.2026). The area directory itself stays closed to everyone else (0770).
+fn readable(path: &Path) -> Result<(), Stop> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).map_err(|_| io())
 }
 
 enum Attempt {
