@@ -11,6 +11,10 @@
 # changed since the last nightly run that passed, else only the advisories; "Run workflow" runs every job. The QEMU
 # jobs on the owner's runners skip a source tree that already passed there with the same tools
 # (tools/ci/bestanden.sh). A skipped job counts as passed, `CI result` fails when a job that ran did not pass.
+# Depth (output `tiefe` of `changes`, docs/integration/ci.md "Fast lane"): a pull request runs the fast lane – the
+# kernel gate without the long chains (A/B start chain, kernel stop, Secure Boot, start-image signature, sealing,
+# network attacks, foreign programs, Wine, USB network, VMware-like hardware), one VMware input run, short fuzzing;
+# main, the nightly run, "Run workflow" and a pull request with the label `ci-voll` run everything.
 name: CI
 
 on:
@@ -132,6 +136,8 @@ jobs:
       vmware: ${{ steps.choose.outputs.vmware }}
       apps_kern: ${{ steps.choose.outputs.apps_kern }}
       fuzz: ${{ steps.choose.outputs.fuzz }}
+      # schnell: pull request (fast lane); voll: everything else, or a pull request labelled ci-voll
+      tiefe: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-voll')) && 'schnell' || 'voll' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,7 +246,9 @@ jobs:
     name: Clippy, tests, i18n
     needs: changes
     if: needs.changes.outputs.test != 'false'
-    runs-on: ubuntu-24.04
+    # the owner's runners (ULTAR_QEMU_RUNNER): target/ stays between runs, 12 processors instead of 2, no hosted
+    # minutes; without the variable a hosted runner as before
+    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       # The workspace's debug test binaries outgrew the hosted runner's disk (rustc/ld: "No space left on
@@ -250,6 +258,11 @@ jobs:
       CARGO_PROFILE_DEV_STRIP: debuginfo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # keep target/ on the owner's runners (cleaned below)
+      - name: Leftovers of the last run on the owner's runner (target/ stays)
+        if: runner.environment != 'github-hosted'
+        run: git clean -ffdxq -e target -e '/kernel/ultar-kern/target'
 
       - name: Room on a hosted runner (preinstalled SDKs the build does not use)
         if: runner.environment == 'github-hosted'
@@ -267,6 +280,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -299,6 +313,8 @@ jobs:
           cargo test --locked -p ultar-codewerk --features bus
 
       - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
+        # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
+        if: needs.changes.outputs.tiefe == 'voll'
         run: |
           # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
           # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
@@ -669,7 +685,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen kernel
+        run: bash tools/ci/bestanden.sh pruefen kernel${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -686,6 +702,21 @@ jobs:
         if: steps.bestanden.outputs.treffer != 'true'
         # the graphical installation, the VMware input gate and the system apps run in their own jobs (below):
         # the whole chain in one job passed the 120 minutes of a hosted runner
+        # fast lane (pull request): without the long chains; main and the nightly run run every test
+        env:
+          AB_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          PANIK_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          SECUREBOOT: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          STARTBILD: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          SEAL: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          ANGRIFF: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          FOREIGN_APP: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          WINE_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          FREMD_KERN: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          USBNET: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          VMWARE_LIKE: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
+          GRENZ_MEM: ${{ needs.changes.outputs.tiefe != 'voll' && '512' || '512 2048' }}
+          FUZZ_ITERS: ${{ needs.changes.outputs.tiefe != 'voll' && '2000000' || '20000000' }}
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh
 
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
@@ -709,7 +740,7 @@ jobs:
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken kernel
+        run: bash tools/ci/bestanden.sh merken kernel${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
@@ -731,7 +762,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen installer
+        run: bash tools/ci/bestanden.sh pruefen installer${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -772,7 +803,7 @@ jobs:
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken installer
+        run: bash tools/ci/bestanden.sh merken installer${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   vmware-input:
     name: VMware disk driven by emulated input (QEMU, lock screen to apps)
@@ -794,7 +825,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen vmware
+        run: bash tools/ci/bestanden.sh pruefen vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -807,6 +838,9 @@ jobs:
         if: steps.bestanden.outputs.treffer != 'true'
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Lock screen, unlock, start menu, system apps, settings pages
+        env:
+          # fast lane: the usb run (as the .vmx); main and the nightly run: usb ps2 usb-hd usb-xga bt
+          INPUT_RUNS: ${{ needs.changes.outputs.tiefe != 'voll' && 'usb' || 'usb ps2 usb-hd usb-xga bt' }}
         if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
@@ -840,7 +874,7 @@ jobs:
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken vmware
+        run: bash tools/ci/bestanden.sh merken vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   apps-kern:
     name: Every system app on the Ultar kernel (QEMU, launcher to window)
@@ -863,7 +897,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen apps_kern
+        run: bash tools/ci/bestanden.sh pruefen apps_kern${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -906,7 +940,7 @@ jobs:
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken apps_kern
+        run: bash tools/ci/bestanden.sh merken apps_kern${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   # Coverage-guided fuzzing (PRE-PRODUCTION-REMEDIATION-PLAN 6.1, SECURITY-AUDIT K-10): libFuzzer through cargo-fuzz on
   # the parsers of hostile bytes (tools/fuzz: the kernel's ext4 code, exFAT, NTFS, LVM, the loader's GPT and slot
@@ -926,7 +960,7 @@ jobs:
       # cargo-fuzz needs a nightly compiler (-Zsanitizer); pinned like the stable one
       FUZZ_TOOLCHAIN: nightly-2026-12-01
       # seconds per target: 9 targets, the nightly run five times as long
-      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '300' || '60' }}
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '300' || (needs.changes.outputs.tiefe != 'voll' && '15' || '60') }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
