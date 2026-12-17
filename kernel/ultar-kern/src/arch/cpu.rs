@@ -100,6 +100,15 @@ pub fn cli() {
     unsafe { asm!("cli") };
 }
 
+/// Whether interrupts are let in on this core (RFLAGS.IF).
+#[inline(always)]
+pub fn interrupts_on() -> bool {
+    let flags: u64;
+    // SAFETY: reads RFLAGS through the stack of this function; nothing else is touched.
+    unsafe { asm!("pushfq", "pop {}", out(reg) flags) };
+    flags & (1 << 9) != 0
+}
+
 /// Lets interrupts in again on this core (`sti`).
 #[inline(always)]
 pub fn sti() {

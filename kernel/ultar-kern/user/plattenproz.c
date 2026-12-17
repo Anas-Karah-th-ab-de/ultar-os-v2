@@ -1,0 +1,245 @@
+// A disk behind a driver process (kernel: svcdev/pci/block.rs, proc/lend.rs; driver:
+// ultar-blocktreiber), seen from a program (tools/kern-test/platten-treiber.sh).
+//
+//   plattenproz warte                 wait for the disk of the driver process the kernel console
+//                                     started (`treiberprozess /bin/ultar-blocktreiber 1af4:1042`)
+//   plattenproz lies <datei> <summe> [<datei> <summe>]
+//                                     read the files (two: at the same time, a thread each) and
+//                                     compare length-and-content sums - the reads wait in the
+//                                     kernel while the waiting processor runs the driver
+//   plattenproz absturz <datei>       SIGKILL the driver: the disk stays, without driver; reading
+//                                     a file not read before fails in time instead of hanging
+//   plattenproz ruhe <s>              wait (a program in the background gets its say)
+//   plattenproz ende                  SIGKILL the driver and wait until its disk has none
+//   plattenproz treiber frech|haengt  (started by `treiberprozess /bin/plattenproz 1af4:1042 -- treiber ...`)
+//                                     a driver that breaks the rule of the bridge: it announces a
+//                                     disk and then, with a request in hand, makes a system call
+//                                     that is not made on loan (frech) or computes past the request's time (haengt).
+//                                     The request fails after its time; the kernel goes on.
+//
+// Verdict lines: "PLATTENPROZ-WARTE: ALLES OK" / "PLATTENPROZ-LIES: ALLES OK" /
+// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK".
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+
+static int fails;
+#define CHECK(c, ...)                                                                                                   \
+    do {                                                                                                                \
+        if (c) {                                                                                                        \
+            printf("ok    ");                                                                                           \
+        } else {                                                                                                        \
+            printf("FEHLER ");                                                                                          \
+            fails++;                                                                                                    \
+        }                                                                                                               \
+        printf(__VA_ARGS__);                                                                                            \
+        printf("\n");                                                                                                   \
+        fflush(stdout);                                                                                                 \
+    } while (0)
+
+static double now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static int griffe(const char *needle) {
+    char b[2048];
+    int fd = open("/proc/ultar/pci-griffe", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t k = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (k < 0) return 0;
+    b[k] = 0;
+    return strstr(b, needle) != NULL;
+}
+
+/* The pid of the driver process (the kernel console started it: `treiberprozess`); 0: none. */
+static pid_t driver_pid(void) {
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    pid_t found = 0;
+    while (d && (e = readdir(d))) {
+        char p[300], c[256];
+        int pid = atoi(e->d_name);
+        if (pid <= 0) continue;
+        snprintf(p, sizeof p, "/proc/%d/cmdline", pid);
+        int fd = open(p, O_RDONLY);
+        if (fd < 0) continue;
+        ssize_t k = read(fd, c, sizeof c - 1);
+        close(fd);
+        if (k > 0 && pid != getpid() && (c[k] = 0, strstr(c, "ultar-blocktreiber") || strstr(c, "plattenproz"))) found = pid;
+    }
+    if (d) closedir(d);
+    return found;
+}
+
+/* "@/x" names the file x of the driver process's disk: the first folder /media/treiberprozess-*. */
+static const char *resolve(const char *arg) {
+    static char out[4][400];
+    static int k;
+    if (arg[0] != '@') return arg;
+    char *o = out[k++ % 4], m[4096];
+    snprintf(o, 400, "/media/keine-platte%s", arg + 1);
+    int fd = open("/proc/mounts", O_RDONLY);
+    ssize_t n = fd < 0 ? -1 : read(fd, m, sizeof m - 1);
+    if (fd >= 0) close(fd);
+    char *at = n > 0 ? (m[n] = 0, strstr(m, "/media/treiberprozess-")) : NULL;
+    if (at) snprintf(o, 400, "%.*s%.150s", (int)strcspn(at, " \n"), at, arg + 1);
+    return o;
+}
+
+struct file {
+    const char *path;
+    unsigned long want, got, bytes;
+    int err;
+};
+
+/* Sum over length and content: s = s * 31 + byte, then + length (the script computes the same). */
+static void *sum(void *arg) {
+    struct file *f = arg;
+    static __thread unsigned char buf[65536];
+    int fd = open(f->path, O_RDONLY);
+    if (fd < 0) {
+        f->err = errno;
+        return NULL;
+    }
+    unsigned long s = 0;
+    for (;;) {
+        ssize_t k = read(fd, buf, sizeof buf);
+        if (k < 0) f->err = errno;
+        if (k <= 0) break;
+        for (ssize_t i = 0; i < k; i++) s = (s * 31 + buf[i]) & 0xffffffffUL;
+        f->bytes += (unsigned long)k;
+    }
+    close(fd);
+    f->got = (s + f->bytes) & 0xffffffffUL;
+    return NULL;
+}
+
+#define UPCI_BIND 0x55504301UL
+#define UPCI_IRQ 0x55504307UL
+#define UPCI_BLK_ATTACH 0x55504310UL
+#define UPCI_BLK_NEXT 0x55504311UL
+#define UPCI_BLK_DONE 0x55504312UL
+
+/* bus << 8 | dev << 3 | func of the first virtio disk (1af4:1042), or -1 */
+static long find_disk(void) {
+    DIR *d = opendir("/sys/bus/pci/devices");
+    struct dirent *e;
+    long found = -1;
+    while (d && found < 0 && (e = readdir(d))) {
+        unsigned b, s, f;
+        char p[300], id[2][16] = {"", ""};
+        if (sscanf(e->d_name, "0000:%x:%x.%u", &b, &s, &f) != 3) continue;
+        for (int i = 0; i < 2; i++) {
+            snprintf(p, sizeof p, "/sys/bus/pci/devices/%s/%s", e->d_name, i ? "device" : "vendor");
+            int fd = open(p, O_RDONLY);
+            if (fd >= 0 && read(fd, id[i], 15) < 0) id[i][0] = 0;
+            if (fd >= 0) close(fd);
+        }
+        if (strtoul(id[0], 0, 16) == 0x1af4 && strtoul(id[1], 0, 16) == 0x1042) found = (long)(b << 8 | s << 3 | f);
+    }
+    if (d) closedir(d);
+    return found;
+}
+
+/* A driver that announces a disk of 1 MiB and breaks the bridge's rule with a request in hand. */
+static int bad_driver(const char *how) {
+    static unsigned char buf[128 * 1024];
+    int fd = open("/dev/ultar/pci", O_RDWR);
+    long at = find_disk();
+    unsigned long disk[2] = {2048, 512};
+    /* (one message interrupt: the handle's read waits only with one; the device never sends it) */
+    if (fd < 0 || at < 0 || syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0 || syscall(SYS_ioctl, fd, UPCI_IRQ, 1) < 0 || syscall(SYS_ioctl, fd, UPCI_BLK_ATTACH, disk) < 0) {
+        printf("PLATTENPROZ-TREIBER: FEHLER (fd %d, geraet %ld, errno %d)\n", fd, at, errno);
+        return 1;
+    }
+    printf("PLATTENPROZ-TREIBER: BEREIT (%s)\n", how);
+    for (;;) {
+        unsigned long mask, rec[6] = {0, 0, 0, 0, (unsigned long)buf, sizeof buf};
+        if (read(fd, &mask, 8) != 8) {
+            printf("PLATTENPROZ-TREIBER: FEHLER (warten, errno %d)\n", errno);
+            return 1;
+        }
+        if (syscall(SYS_ioctl, fd, UPCI_BLK_NEXT, rec) < 0) continue;
+        /* haengt: computes past the request's time (10 s) without a word, then goes on. (Not for
+           ever: with one processor a program that only computes keeps the kernel console waiting.) */
+        if (!strcmp(how, "haengt"))
+            for (double start = now(); now() - start < 13.0;) {
+            }
+        syscall(SYS_getppid); /* frech: not made on loan */
+        memset(buf, 0xa5, sizeof buf);
+        unsigned long done[3] = {rec[0], 0, (unsigned long)buf};
+        syscall(SYS_ioctl, fd, UPCI_BLK_DONE, done);
+    }
+}
+
+int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
+    if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
+    if (argc >= 2 && !strcmp(argv[1], "ende")) {
+        pid_t pid = driver_pid();
+        CHECK(pid > 1 && kill(pid, SIGKILL) == 0, "SIGKILL to the driver process %d", (int)pid);
+        int gone = 0;
+        for (int i = 0; i < 50 && !gone; i++) {
+            gone = griffe(" ohne-treiber ");
+            if (!gone) usleep(100000);
+        }
+        CHECK(gone, "the disk stays in the block layer, without driver");
+        printf(fails ? "PLATTENPROZ-ENDE: %d FEHLER\n" : "PLATTENPROZ-ENDE: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "warte")) {
+        int there = 0;
+        for (int i = 0; i < 100 && !there; i++) {
+            there = griffe("platte treiberprozess") && griffe(" bedient ");
+            if (!there) usleep(200000);
+        }
+        CHECK(there, "the driver process serves a disk of the block layer");
+        printf(fails ? "PLATTENPROZ-WARTE: %d FEHLER\n" : "PLATTENPROZ-WARTE: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    if (argc >= 4 && !strcmp(argv[1], "lies")) {
+        struct file f[2] = {{resolve(argv[2]), strtoul(argv[3], 0, 10), 0, 0, 0}, {argc >= 6 ? resolve(argv[4]) : NULL, argc >= 6 ? strtoul(argv[5], 0, 10) : 0, 0, 0, 0}};
+        pthread_t t[2];
+        int n = f[1].path ? 2 : 1;
+        double start = now();
+        for (int i = 0; i < n; i++) pthread_create(&t[i], NULL, sum, &f[i]);
+        for (int i = 0; i < n; i++) pthread_join(t[i], NULL);
+        for (int i = 0; i < n; i++)
+            CHECK(!f[i].err && f[i].got == f[i].want, "%s: %lu bytes, sum %lu (want %lu, errno %d)", f[i].path, f[i].bytes, f[i].got, f[i].want, f[i].err);
+        printf("      %.2f s\n", now() - start);
+        printf(fails ? "PLATTENPROZ-LIES: %d FEHLER\n" : "PLATTENPROZ-LIES: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "absturz")) {
+        pid_t pid = driver_pid();
+        CHECK(pid > 1 && griffe(" bedient "), "driver %d serves the disk", (int)pid);
+        CHECK(kill(pid, SIGKILL) == 0, "SIGKILL to the driver process");
+        int gone = 0;
+        for (int i = 0; i < 50 && !gone; i++) {
+            gone = griffe(" ohne-treiber ");
+            if (!gone) usleep(100000);
+        }
+        CHECK(gone, "after the crash: the disk stays in the block layer, without driver");
+        struct file f = {resolve(argv[2]), 0, 0, 0, 0};
+        double start = now();
+        sum(&f);
+        double took = now() - start;
+        CHECK(f.err == EIO && took < 5.0, "reading %s without a driver fails with EIO (errno %d) after %.2f s instead of hanging", f.path, f.err, took);
+        printf(fails ? "PLATTENPROZ-ABSTURZ: %d FEHLER\n" : "PLATTENPROZ-ABSTURZ: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    fprintf(stderr, "plattenproz warte | lies <datei> <summe> [<datei> <summe>] | absturz <datei> | ruhe <s> | ende | treiber frech|haengt\n");
+    return 2;
+}

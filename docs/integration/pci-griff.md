@@ -137,6 +137,11 @@ USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 `fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers (`window.rs` `ANY_SOUND`); wie beim USB-Controller
 wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn abschotten kann.
 
+**Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
+Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der
+`read`-Maske) und `proc/lend.rs`: der Kern, der auf die Antwort wartet, lässt den Treiberfaden auf sich selbst laufen.
+Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern sie abschotten kann.
+
 ## Verhalten und Grenzen
 
 * Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie und RTL8139

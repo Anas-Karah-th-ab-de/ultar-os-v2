@@ -326,6 +326,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     startseite::startbild(80, "p_disk");
     rawpart::scan();
     fs::mount();
+    fs::seen_at_start();
     fs::packages();
     drivers::intel_display::guard::confirm_start();
     drivers::disk_irq::confirm_start();

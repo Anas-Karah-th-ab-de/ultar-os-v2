@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod lend;
 pub mod nap;
 
 pub const KSTACK: usize = 128 * 1024;
@@ -2050,6 +2051,10 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let t2 = crate::arch::rdtsc();
     if let Some(st) = killed {
         exit_thread(st, true);
+    }
+    // a driver's thread on loan makes only the calls that need none of the waiting path's locks
+    if lend::active() && !lend::may(f) {
+        lend::put_off(f);
     }
     // everything the call allocates is charged to the caller's group
     crate::heap::set_context(res);

@@ -16,6 +16,9 @@ use spin::Mutex;
 
 #[path = "fs_exfat.rs"]
 mod fs_exfat;
+#[path = "fs_late.rs"]
+mod fs_late;
+pub use fs_late::{mount_late, seen_at_start};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 

@@ -4,12 +4,13 @@
 //! in the log and left alone. Hubs are served by `hubs.rs`, network adapters by `netz.rs`.
 
 use crate::arena::Ring;
+use crate::eingabe::{Inputs, Out};
 use crate::netz::Net;
+use crate::speicher::Store;
 use crate::xhci::Controller;
 use std::io;
-use std::path::PathBuf;
 use std::time::Duration;
-use ultar_hal_linux::uinput::{Shape, VirtualInput};
+use ultar_hal_linux::uinput::Shape;
 use ultar_usbtreiber::hid::{self, Pointer};
 use ultar_usbtreiber::hub::{HubInfo, Place};
 use ultar_usbtreiber::{
@@ -31,13 +32,13 @@ fn err(what: &str) -> io::Error {
 /// What an interrupt endpoint is for.
 pub(crate) enum Kind {
     /// Reports of a boot keyboard or mouse, sent on as events of a virtual input device.
-    Input(Boot, VirtualInput),
+    Input(Boot, Out),
     /// A hub saying that one of its ports changed.
     Hub,
     /// A network adapter saying that its link changed.
     Notify,
     /// Reports of a pointer with absolute coordinates, placed by its report descriptor.
-    Tablet(Pointer, VirtualInput),
+    Tablet(Pointer, Out),
 }
 
 pub(crate) struct Endpoint {
@@ -63,6 +64,8 @@ pub(crate) struct UsbDevice {
     pub(crate) hub: Option<HubInfo>,
     /// Its network function, if it is an adapter this process drives.
     pub(crate) net: Option<Net>,
+    /// Its storage function, if this process drives it as a disk of the kernel.
+    pub(crate) store: Option<Store>,
     /// Configurations it offers.
     pub(crate) configs: u8,
 }
@@ -70,8 +73,11 @@ pub(crate) struct UsbDevice {
 pub struct Usb<'a> {
     pub c: Controller<'a>,
     pub(crate) devs: Vec<UsbDevice>,
-    uinput: PathBuf,
+    inputs: Inputs,
     pub reports_in: u64,
+    /// A disk was announced over the block bridge; its requests served and failed.
+    pub(crate) store_attached: bool,
+    pub store_served: (u64, u64),
     /// Slots of hubs whose ports want a look.
     pub(crate) hub_todo: Vec<u32>,
     /// Prefer RNDIS where an adapter offers it and the standard class (`--rndis-zuerst`).
@@ -115,18 +121,20 @@ impl Endpoint {
     }
 }
 
-fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
+pub(crate) fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
     let net = |d: &UsbDevice| d.net.as_ref().is_some_and(|n| n.has(dci));
     devs.iter()
         .any(|d| d.slot == slot && (net(d) || d.eps.iter().any(|e| e.dci == dci)))
 }
 
 impl<'a> Usb<'a> {
-    pub fn new(c: Controller<'a>, uinput: PathBuf) -> Usb<'a> {
+    pub fn new(c: Controller<'a>, inputs: Inputs) -> Usb<'a> {
         Usb {
             c,
             devs: Vec::new(),
-            uinput,
+            inputs,
+            store_attached: false,
+            store_served: (0, 0),
             reports_in: 0,
             hub_todo: Vec::new(),
             rndis_first: false,
@@ -223,6 +231,7 @@ impl<'a> Usb<'a> {
             eps: Vec::new(),
             hub: None,
             net: None,
+            store: None,
             configs: 1,
         };
         match self.enumerate(&mut d, speed) {
@@ -313,7 +322,10 @@ impl<'a> Usb<'a> {
         if let Some(net) = self.net_start(d, &cd)? {
             what = format!("{net} {what}");
         }
-        if d.eps.is_empty() && d.net.is_none() {
+        if let Some(store) = self.store_start(d, &ifs)? {
+            what = format!("{store} {what}");
+        }
+        if d.eps.is_empty() && d.net.is_none() && d.store.is_none() {
             what = format!(
                 "{what} (klasse {:02x?}, kein treiber in diesem prozess)",
                 ifs.iter().map(|i| i.class).collect::<Vec<_>>()
@@ -401,7 +413,7 @@ impl<'a> Usb<'a> {
         (addr, packet, b_interval): (u8, u16, u8),
         shape: Shape,
         name: &str,
-    ) -> io::Result<Option<(u32, Ring, usize, VirtualInput)>> {
+    ) -> io::Result<Option<(u32, Ring, usize, Out)>> {
         let dci = (addr as u32 & 0xf) * 2 + 1;
         if d.eps.iter().any(|e| e.dci == dci) {
             return Ok(None);
@@ -418,7 +430,7 @@ impl<'a> Usb<'a> {
         let done = self
             .command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
             .is_some();
-        let out = done.then(|| VirtualInput::create_at(&self.uinput, shape, name));
+        let out = done.then(|| self.inputs.create(shape, name));
         let Some(Ok(out)) = out else {
             self.c.a.release(ring.page);
             self.c.a.release(buf);
@@ -532,6 +544,7 @@ impl<'a> Usb<'a> {
             .into_iter()
             .chain(d.eps.iter().flat_map(|e| [e.ring.page, e.buf]))
             .chain(d.net.iter().flat_map(|n| n.pages()))
+            .chain(d.store.iter().flat_map(|s| s.pages()))
         {
             self.c.a.release(page);
         }

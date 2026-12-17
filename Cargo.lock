@@ -9099,6 +9099,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-blocktreiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-pci",
+]
+
+[[package]]
 name = "ultar-brand"
 version = "0.9.8"
 
