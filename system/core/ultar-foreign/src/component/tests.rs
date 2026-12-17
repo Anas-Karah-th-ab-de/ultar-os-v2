@@ -168,7 +168,10 @@ fn a_full_drive_does_not_hide_the_downloads() {
         std::fs::write(disk.join(format!("f{i}")), b"").unwrap();
     }
     let found = candidates(&[work.join("areas"), work.join("media")]);
-    assert_eq!(found, vec![downloads.join("foreign.linux-runtime-1-x86_64.uap")]);
+    assert_eq!(
+        found,
+        vec![downloads.join("foreign.linux-runtime-1-x86_64.uap")]
+    );
     let _ = std::fs::remove_dir_all(&work);
 }
 
