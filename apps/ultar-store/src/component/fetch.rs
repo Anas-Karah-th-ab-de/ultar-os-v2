@@ -15,6 +15,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
+use super::segments::PARALLEL_MIN;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The id of a runtime component in its signed manifest.
@@ -33,6 +34,12 @@ pub trait FileSource {
         max: u64,
         sink: &mut dyn Write,
     ) -> Result<u64, FetchError>;
+
+    /// The same source, when it can serve several reads at once (a large file is then
+    /// fetched in pieces over several connections, `segments.rs`); `None`: one at a time.
+    fn parallel(&self) -> Option<&(dyn FileSource + Sync)> {
+        None
+    }
 }
 
 /// How a fetch ended without the files.
@@ -145,6 +152,22 @@ pub fn fetch_file(
     }
     let _ = std::fs::remove_file(&done);
     std::fs::create_dir_all(dir).map_err(|_| io())?;
+    // a large file from a source that serves several reads at once: in pieces
+    if let Some(parallel) = source.parallel().filter(|_| want.size >= PARALLEL_MIN) {
+        use super::segments::{fetch_pieces, remove_pieces, Pieces};
+        match fetch_pieces(parallel, dir, &part, want, cancel, progress) {
+            Pieces::Joined => {
+                std::fs::rename(&part, &done).map_err(|_| io())?;
+                return readable(&done);
+            }
+            // the source cannot continue a file in the middle: in one piece below
+            Pieces::NoRanges => remove_pieces(dir, want.name),
+            Pieces::Broken => return Err(ComponentError::Download.into()),
+            Pieces::Cancelled => return Err(Stop::Cancelled),
+            Pieces::Mismatch => return Err(mismatch()),
+            Pieces::Io => return Err(io()),
+        }
+    }
     // a part from an earlier try is continued; when the source cannot continue it, once more
     // from the beginning
     for fresh in [false, true] {
@@ -271,6 +294,7 @@ pub fn remove_files(dir: &Path, files: &ComponentFiles) {
         if plain(name) {
             let _ = std::fs::remove_file(dir.join(name));
             let _ = std::fs::remove_file(dir.join(format!("{name}.part")));
+            super::segments::remove_pieces(dir, name);
         }
     }
 }

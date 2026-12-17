@@ -16,6 +16,7 @@ pub mod fetch;
 pub mod install;
 #[cfg(feature = "bus")]
 pub mod port;
+pub mod segments;
 
 use crate::action::Command;
 use crate::catalog::{Catalog, Source};
