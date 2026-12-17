@@ -57,16 +57,18 @@ pub const USER_MODE: &[(u16, u16)] = &[(0x8086, 0x57ae), (0x8086, 0x57af), (0x80
 /// `ultar-netztreiber --e1000` **when the kernel can isolate the device** (its own VT-d domain and
 /// interrupt remapping, the condition of every bind). Where it cannot (no VT-d, VMware, VT-d off in
 /// the firmware) the kernel driver `gen-intel-eth` keeps the card: a machine never loses its LAN to
-/// this list. The word `kern` in the switch file keeps the kernel driver everywhere. Not here:
-/// 8254x (no MSI – the handle has no line interrupts) and I210/I211/I225/I226 (other interrupt
-/// scheme, not provable in QEMU).
+/// this list. The word `kern` in the switch file keeps the kernel driver everywhere. Likewise the
+/// Realtek RTL8139 (`ultar-netztreiber --rtl8139`, woken by its line interrupt, which the kernel
+/// watches: `svcdev/pci/leitung.rs`). Not here: 8254x (QEMU's `e1000` is the kernel driver's test
+/// device in many checks – a process only where the switch names it) and I210/I211/I225/I226 (other
+/// interrupt scheme, not provable in QEMU).
 pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
     (0x8086, 0x105e), (0x8086, 0x105f), (0x8086, 0x10a4), (0x8086, 0x10b9), (0x8086, 0x10d3), (0x8086, 0x10f6), (0x8086, 0x150c),
     (0x8086, 0x153a), (0x8086, 0x153b), (0x8086, 0x155a), (0x8086, 0x1559), (0x8086, 0x15a0), (0x8086, 0x15a1), (0x8086, 0x15a2),
     (0x8086, 0x15a3), (0x8086, 0x156f), (0x8086, 0x1570), (0x8086, 0x15b7), (0x8086, 0x15b8), (0x8086, 0x15b9), (0x8086, 0x15bb),
     (0x8086, 0x15bc), (0x8086, 0x15bd), (0x8086, 0x15be), (0x8086, 0x15d6), (0x8086, 0x15d7), (0x8086, 0x15d8), (0x8086, 0x15e3),
     (0x8086, 0x0d4e), (0x8086, 0x0d4f), (0x8086, 0x0d4c), (0x8086, 0x0d4d), (0x8086, 0x15fb), (0x8086, 0x15fc), (0x8086, 0x1a1e),
-    (0x8086, 0x1a1f),
+    (0x8086, 0x1a1f), (0x10ec, 0x8139), (0x10ec, 0x8138),
 ];
 /// The switch's word that keeps the kernel driver for every device of [`USER_MODE_ISOLATED`].
 pub const SWITCH_KEEP: &str = "kern";
@@ -127,14 +129,14 @@ pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::Sys
 /// What `Bound::driver` names for such a device (`/sys/kernel/ultar/devices`, `lspci -k`).
 pub const USER_MODE_NAME: &str = "benutzermodus";
 
-/// Whether the driver of `d` runs as a process. A USB host controller the switch names goes to a
-/// process only where the kernel can isolate it: elsewhere the process could not bind it, and a
-/// computer whose keyboard is a USB one would be left without input.
+/// Whether the driver of `d` runs as a process. A USB host controller or an HDA sound controller the
+/// switch names goes to a process only where the kernel can isolate it: elsewhere the process could
+/// not bind it, and a computer would be left without input (a USB keyboard) or without sound.
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
     let named = SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id);
-    let usb = d.class == 0x0c && d.subclass == 0x03;
-    USER_MODE.contains(&(d.vendor, d.device)) || named && (!usb || isolated(d)) || when_isolated(d)
+    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x03));
+    USER_MODE.contains(&(d.vendor, d.device)) || named && (!needs_isolation || isolated(d)) || when_isolated(d)
 }
 
 /// Isolated DMA and interrupts (both are settled before the drivers bind and do not change

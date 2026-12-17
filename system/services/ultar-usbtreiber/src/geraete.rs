@@ -10,6 +10,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_hal_linux::uinput::{Shape, VirtualInput};
+use ultar_usbtreiber::hid::{self, Pointer};
 use ultar_usbtreiber::hub::{HubInfo, Place};
 use ultar_usbtreiber::{
     boot_device, ecm, ep0_packet, input, interfaces, interval, port, port_keep, trb, Boot, Event,
@@ -20,6 +21,8 @@ use ultar_usbtreiber::{
 const ERRORS_MAX: u32 = 8;
 /// Configurations of a device looked at for a network function.
 const CONFIGS_MAX: u8 = 4;
+/// Bytes of a report passed on.
+const REPORT_MAX: usize = 64;
 
 fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
@@ -33,6 +36,8 @@ pub(crate) enum Kind {
     Hub,
     /// A network adapter saying that its link changed.
     Notify,
+    /// Reports of a pointer with absolute coordinates, placed by its report descriptor.
+    Tablet(Pointer, VirtualInput),
 }
 
 pub(crate) struct Endpoint {
@@ -69,6 +74,45 @@ pub struct Usb<'a> {
     pub reports_in: u64,
     /// Slots of hubs whose ports want a look.
     pub(crate) hub_todo: Vec<u32>,
+    /// Prefer RNDIS where an adapter offers it and the standard class (`--rndis-zuerst`).
+    pub rndis_first: bool,
+}
+
+impl Endpoint {
+    /// Passes on the report that just arrived (`left`: bytes of the buffer the device did not
+    /// fill); `true` if it is a hub asking for a look at its ports.
+    fn deliver(&mut self, c: &Controller, net: Option<&mut Net>, left: u32) -> bool {
+        let got = (self.len.saturating_sub(left) as usize).min(REPORT_MAX);
+        let mut b = [0u8; REPORT_MAX];
+        c.a.read(self.buf, &mut b[..got]);
+        // the kernel limits the rate of a virtual device: what it refuses is dropped
+        match &mut self.kind {
+            Kind::Input(boot, out) => {
+                let n = got.min(8);
+                let events = match boot {
+                    Boot::Keyboard => input::keyboard(&self.last, &b[..n]),
+                    Boot::Mouse => input::mouse(self.last[0], &b[..n]),
+                };
+                if n >= 3 {
+                    self.last.copy_from_slice(&b[..8]);
+                }
+                let _ = out.send(&events);
+            }
+            Kind::Hub => return true,
+            Kind::Notify => {
+                if let Some(net) = net {
+                    net.notice(c, &b[..got.min(16)]);
+                }
+            }
+            Kind::Tablet(pointer, out) => {
+                if let Some((events, held)) = hid::events(pointer, self.last[0], &b[..got]) {
+                    self.last[0] = held;
+                    let _ = out.send(&events);
+                }
+            }
+        }
+        false
+    }
 }
 
 fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
@@ -85,6 +129,7 @@ impl<'a> Usb<'a> {
             uinput,
             reports_in: 0,
             hub_todo: Vec::new(),
+            rndis_first: false,
         }
     }
 
@@ -247,7 +292,7 @@ impl<'a> Usb<'a> {
             let Some((kind, addr, packet, b_interval)) = boot_device(i) else {
                 continue;
             };
-            self.bind(d, speed, i, (kind, addr, packet, b_interval))?;
+            self.bind(d, i, (kind, addr, packet, b_interval))?;
             what = format!(
                 "{} {what}",
                 if kind == Boot::Keyboard {
@@ -256,6 +301,11 @@ impl<'a> Usb<'a> {
                     "maus"
                 }
             );
+        }
+        for i in &ifs {
+            if self.tablet_start(d, i)? {
+                what = format!("tablett {what}");
+            }
         }
         if let Some(n) = self.hub_start(d, &ifs)? {
             what = format!("hub mit {n} anschluessen {what}");
@@ -272,19 +322,18 @@ impl<'a> Usb<'a> {
         Ok(what)
     }
 
-    /// The configuration to use: the first one, or a later one if only that has a network function
-    /// of the standard class (an adapter that also speaks a vendor's protocol is driven by the standard).
+    /// The configuration to use: the first one, or another one if that has the network function
+    /// this driver prefers (an adapter that speaks the standard class and a vendor's protocol is
+    /// driven by the standard).
     fn configuration(&mut self, d: &mut UsbDevice) -> io::Result<Vec<u8>> {
-        let first = self.config_descriptor(d, 0)?;
-        if ecm::find(&first).is_none() {
-            for i in 1..d.configs.min(CONFIGS_MAX) {
-                match self.config_descriptor(d, i) {
-                    Ok(cd) if ecm::find(&cd).is_some() => return Ok(cd),
-                    _ => {}
-                }
+        let mut all = vec![self.config_descriptor(d, 0)?];
+        for i in 1..d.configs.min(CONFIGS_MAX) {
+            if let Ok(cd) = self.config_descriptor(d, i) {
+                all.push(cd);
             }
         }
-        Ok(first)
+        let pick = ecm::choose(&all, self.rndis_first);
+        Ok(all.swap_remove(pick))
     }
 
     /// The configuration descriptor number `index` with everything that belongs to it.
@@ -344,32 +393,31 @@ impl<'a> Usb<'a> {
         );
     }
 
-    /// Adds the report endpoint, sets the boot protocol, creates the input device, queues the first report.
-    fn bind(
+    /// Adds the interrupt-IN endpoint `(address, packet, interval)` and creates the input device its
+    /// reports go to: `(context index, ring, buffer, device)`; `None` if the endpoint is in use.
+    pub(crate) fn input_endpoint(
         &mut self,
         d: &mut UsbDevice,
-        speed: u32,
-        i: &Interface,
-        (kind, addr, packet, b_interval): (Boot, u8, u16, u8),
-    ) -> io::Result<()> {
+        (addr, packet, b_interval): (u8, u16, u8),
+        shape: Shape,
+        name: &str,
+    ) -> io::Result<Option<(u32, Ring, usize, VirtualInput)>> {
         let dci = (addr as u32 & 0xf) * 2 + 1;
         if d.eps.iter().any(|e| e.dci == dci) {
-            return Ok(());
+            return Ok(None);
         }
         let (ring, buf) = (Ring::new(&mut self.c.a)?, self.c.a.page()?);
-        let mp = packet as u32;
-        self.endpoint_context(
-            d,
-            (dci, ring.page, interval(speed, b_interval), mp, 7),
-            None,
+        let spec = (
+            dci,
+            ring.page,
+            interval(d.speed, b_interval),
+            packet as u32,
+            7,
         );
+        self.endpoint_context(d, spec, None);
         let done = self
             .command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
             .is_some();
-        let (shape, name) = match kind {
-            Boot::Keyboard => (Shape::Keyboard, "USB-Tastatur (Treiberprozess)"),
-            Boot::Mouse => (Shape::Mouse, "USB-Maus (Treiberprozess)"),
-        };
         let out = done.then(|| VirtualInput::create_at(&self.uinput, shape, name));
         let Some(Ok(out)) = out else {
             self.c.a.release(ring.page);
@@ -380,13 +428,31 @@ impl<'a> Usb<'a> {
                 "endpunkt einrichten fehlgeschlagen"
             }));
         };
+        Ok(Some((dci, ring, buf, out)))
+    }
+
+    /// Binds a boot keyboard or mouse: endpoint, input device, boot protocol, first report.
+    fn bind(
+        &mut self,
+        d: &mut UsbDevice,
+        i: &Interface,
+        (kind, addr, packet, b_interval): (Boot, u8, u16, u8),
+    ) -> io::Result<()> {
+        let (shape, name) = match kind {
+            Boot::Keyboard => (Shape::Keyboard, "USB-Tastatur (Treiberprozess)"),
+            Boot::Mouse => (Shape::Mouse, "USB-Maus (Treiberprozess)"),
+        };
+        let made = self.input_endpoint(d, (addr, packet, b_interval), shape, name)?;
+        let Some((dci, ring, buf, out)) = made else {
+            return Ok(());
+        };
         self.control(d, (0x21, 0x0b, 0, i.number as u16, 0));
         self.control(d, (0x21, 0x0a, 0, i.number as u16, 0));
         let ep = Endpoint {
             dci,
             ring,
             buf,
-            len: mp.min(8),
+            len: (packet as u32).min(8),
             kind: Kind::Input(kind, out),
             last: [0; 8],
             errors: 0,
@@ -418,30 +484,8 @@ impl<'a> Usb<'a> {
                 continue;
             };
             if e.ok() {
-                let n = (ep.len.saturating_sub(e.left()) as usize).min(8);
-                let mut now = [0u8; 8];
-                self.c.a.read(ep.buf, &mut now[..n]);
-                match &mut ep.kind {
-                    Kind::Input(boot, out) => {
-                        let events = match boot {
-                            Boot::Keyboard => input::keyboard(&ep.last, &now[..n]),
-                            Boot::Mouse => input::mouse(ep.last[0], &now[..n]),
-                        };
-                        if n >= 3 {
-                            ep.last = now;
-                        }
-                        // the kernel limits the rate of a virtual device: what it refuses is dropped
-                        let _ = out.send(&events);
-                    }
-                    Kind::Hub => self.hub_todo.push(slot),
-                    Kind::Notify => {
-                        let mut b = [0u8; 16];
-                        let got = (ep.len.saturating_sub(e.left()) as usize).min(16);
-                        self.c.a.read(ep.buf, &mut b[..got]);
-                        if let Some(net) = d.net.as_mut() {
-                            net.notice(&self.c, &b[..got]);
-                        }
-                    }
+                if ep.deliver(&self.c, d.net.as_mut(), e.left()) {
+                    self.hub_todo.push(slot);
                 }
                 ep.errors = 0;
                 self.reports_in += 1;

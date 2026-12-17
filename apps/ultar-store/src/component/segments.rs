@@ -1,7 +1,11 @@
-//! A large file in several pieces at once (like a download manager): each piece over its own
-//! connection into its own file `<name>.part<i>`, continued after a break, then joined into
-//! `<name>.part` while its SHA-256 is counted. One connection through the Ultar kernel brought
-//! about a third of what the line gives (G1, 17.12.2026); several fill it.
+//! A large file in pieces, several at once (like a download manager): [`WORKERS`] connections
+//! take the pieces of [`PIECE_BYTES`] in turn, each into its own file `<name>.part<i>`
+//! (continued after a break, a broken connection is tried again), then the pieces are joined
+//! into `<name>.part` while its SHA-256 is counted. One connection through the Ultar kernel
+//! brought about a third of what the line gives (G1, 17.12.2026); several fill it. The pieces
+//! are small because a file is held in kernel memory until it is closed, charged to the
+//! Store's cell (120 MiB): four quarters of a 254 MB file starved the connections' buffers
+//! and the download stalled at 69 %.
 //!
 //! Only sources that can serve several reads at once take part ([`FileSource::parallel`]);
 //! a source that cannot continue a file in the middle ([`FetchError::Status`]) makes the
@@ -18,7 +22,11 @@ use std::time::Duration;
 /// Files from this size on are fetched in pieces.
 pub const PARALLEL_MIN: u64 = 16 << 20;
 /// How many pieces (connections) at once.
-pub const PIECES: u64 = 4;
+pub const WORKERS: u64 = 4;
+/// The size of a piece.
+pub const PIECE_BYTES: u64 = 8 << 20;
+/// How often a broken connection of a piece is tried again in one run.
+const TRIES: u32 = 4;
 
 /// How fetching the pieces ended.
 #[derive(Debug, PartialEq, Eq)]
@@ -42,18 +50,32 @@ pub fn piece_path(dir: &Path, name: &str, i: u64) -> PathBuf {
     dir.join(format!("{name}.part{i}"))
 }
 
-/// Removes the pieces of `name`.
+/// Removes the pieces of `name` (`<name>.part` followed by digits).
 pub fn remove_pieces(dir: &Path, name: &str) {
-    for i in 0..PIECES {
-        let _ = std::fs::remove_file(piece_path(dir, name, i));
+    let prefix = format!("{name}.part");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let file = e.file_name();
+        let Some(rest) = file.to_str().and_then(|f| f.strip_prefix(&prefix)) else {
+            continue;
+        };
+        if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
+}
+
+/// How many pieces a file of `size` bytes has.
+pub fn pieces(size: u64) -> u64 {
+    size.div_ceil(PIECE_BYTES)
 }
 
 /// Start and length of piece `i` of a file of `size` bytes.
 pub fn bounds(size: u64, i: u64) -> (u64, u64) {
-    let step = size.div_ceil(PIECES);
-    let start = (step * i).min(size);
-    (start, step.min(size - start))
+    let start = (PIECE_BYTES * i).min(size);
+    (start, PIECE_BYTES.min(size - start))
 }
 
 /// Writes one piece: at most `len` bytes; one more is refused (the source streams to the
@@ -87,7 +109,7 @@ impl Write for PieceSink<'_> {
     }
 }
 
-/// One piece fetched (or continued) to its end.
+/// One piece fetched (or continued) to its end; a broken connection is tried again.
 fn fetch_piece(
     source: &(dyn FileSource + Sync),
     path: &Path,
@@ -102,40 +124,51 @@ fn fetch_piece(
         have = 0;
     }
     total.fetch_add(have, Ordering::Relaxed);
-    if have == len {
-        return Pieces::Joined;
-    }
-    let Ok(file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    else {
-        return Pieces::Io;
-    };
-    let mut sink = PieceSink {
-        file,
-        done: have,
-        len,
-        total,
-        cancel,
-    };
-    let read = source.read_file(name, start + have, len - have, &mut sink);
-    if cancel.load(Ordering::Relaxed) {
-        return Pieces::Cancelled;
-    }
-    let complete = sink.done == len && sink.file.sync_all().is_ok();
-    match read {
-        // the refused byte after the end of the piece ends the stream as a write error
-        _ if complete => Pieces::Joined,
-        Ok(_) | Err(FetchError::TooLarge) => Pieces::Mismatch,
-        Err(FetchError::Status(_)) => Pieces::NoRanges,
-        Err(FetchError::Unreachable) => Pieces::Broken,
-        Err(FetchError::Io) => Pieces::Io,
+    let mut tries = 0;
+    loop {
+        if have == len {
+            return Pieces::Joined;
+        }
+        let Ok(file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        else {
+            return Pieces::Io;
+        };
+        let mut sink = PieceSink {
+            file,
+            done: have,
+            len,
+            total,
+            cancel,
+        };
+        let read = source.read_file(name, start + have, len - have, &mut sink);
+        if cancel.load(Ordering::Relaxed) {
+            return Pieces::Cancelled;
+        }
+        let complete = sink.done == len && sink.file.sync_all().is_ok();
+        have = sink.done;
+        drop(sink);
+        let outcome = match read {
+            // the refused byte after the end of the piece ends the stream as a write error
+            _ if complete => Pieces::Joined,
+            Ok(_) | Err(FetchError::TooLarge) => Pieces::Mismatch,
+            Err(FetchError::Status(_)) => Pieces::NoRanges,
+            Err(FetchError::Unreachable) => Pieces::Broken,
+            Err(FetchError::Io) => Pieces::Io,
+        };
+        tries += 1;
+        if outcome != Pieces::Broken || tries >= TRIES {
+            return outcome;
+        }
+        std::thread::sleep(Duration::from_millis(500));
     }
 }
 
-/// Fetches the pieces of `want` at once into `dir`, then joins them into `part` while the
-/// digest is counted. `progress` gets the fraction of the file, `cancel` stops every piece.
+/// Fetches the pieces of `want` into `dir`, [`WORKERS`] at once, then joins them into
+/// `part` while the digest is counted. `progress` gets the fraction of the file, `cancel`
+/// stops every piece.
 pub fn fetch_pieces(
     source: &(dyn FileSource + Sync),
     dir: &Path,
@@ -144,31 +177,45 @@ pub fn fetch_pieces(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(f32),
 ) -> Pieces {
+    let count = pieces(want.size);
     let total = AtomicU64::new(0);
+    let next = AtomicU64::new(0);
     let ended = AtomicU64::new(0);
+    // the first failure stops the workers from taking further pieces
+    let failed = AtomicBool::new(false);
     let results: Vec<Pieces> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..PIECES)
-            .map(|i| {
-                let (total, ended) = (&total, &ended);
-                let path = piece_path(dir, want.name, i);
+        let handles: Vec<_> = (0..WORKERS)
+            .map(|_| {
+                let (total, next, ended, failed) = (&total, &next, &ended, &failed);
                 s.spawn(move || {
-                    let r = fetch_piece(
-                        source,
-                        &path,
-                        want.name,
-                        bounds(want.size, i),
-                        total,
-                        cancel,
-                    );
-                    // a piece that failed leaves the others running; the next try continues
-                    // whatever is missing
+                    let mut worst = Pieces::Joined;
+                    while !failed.load(Ordering::Relaxed) {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= count {
+                            break;
+                        }
+                        let path = piece_path(dir, want.name, i);
+                        let r = fetch_piece(
+                            source,
+                            &path,
+                            want.name,
+                            bounds(want.size, i),
+                            total,
+                            cancel,
+                        );
+                        if r != Pieces::Joined {
+                            failed.store(true, Ordering::Relaxed);
+                            worst = r;
+                            break;
+                        }
+                    }
                     ended.fetch_add(1, Ordering::Relaxed);
-                    r
+                    worst
                 })
             })
             .collect();
         let mut shown = u64::MAX;
-        while ended.load(Ordering::Relaxed) < PIECES {
+        while ended.load(Ordering::Relaxed) < WORKERS {
             let percent = total.load(Ordering::Relaxed) * 100 / want.size.max(1);
             if percent != shown {
                 shown = percent;
@@ -214,7 +261,7 @@ fn join(dir: &Path, part: &Path, want: &Wanted<'_>) -> Pieces {
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     let mut done = 0u64;
-    for i in 0..PIECES {
+    for i in 0..pieces(want.size) {
         let Ok(mut piece) = std::fs::File::open(piece_path(dir, want.name, i)) else {
             return Pieces::Io;
         };
@@ -311,7 +358,7 @@ mod tests {
         assert_eq!(std::fs::read(&part).unwrap(), bytes);
         assert_eq!(seen.last(), Some(&1.0));
         // only the joined file stays
-        assert!((0..PIECES).all(|i| !piece_path(&downloads, want.name, i).exists()));
+        assert!((0..pieces(want.size)).all(|i| !piece_path(&downloads, want.name, i).exists()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -358,7 +405,7 @@ mod tests {
     fn the_pieces_cover_the_file_once() {
         for size in [0u64, 1, 3, 4, 5, 1000, 16 << 20, (16 << 20) + 3] {
             let mut next = 0;
-            for i in 0..PIECES {
+            for i in 0..pieces(size) {
                 let (start, len) = bounds(size, i);
                 assert_eq!(start, next.min(size), "size {size} piece {i}");
                 next = start + len;

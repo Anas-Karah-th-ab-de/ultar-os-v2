@@ -118,6 +118,14 @@ netztreiber_e1000 = 861
 # only where the owner's switch names it and the kernel can isolate it. Rights device_handle and
 # input_inject (its keyboards and mice are virtual input devices); the seat accepts them by this id.
 usbtreiber = 862
+# Realtek RTL8139 by a process of ultar-netztreiber (netztreiber-rtl8139.toml) wherever the kernel can
+# isolate the card (drivers::USER_MODE_ISOLATED); woken by its line interrupt, which the kernel watches
+# (svcdev/pci/leitung.rs). Without VT-d the kernel driver gen-rtl8139 keeps it. Same rights as above.
+netztreiber_rtl8139 = 867
+# The HDA sound card by a process (ultar-tontreiber, tontreiber.toml, docs/integration/ton-treiber.md),
+# only where the owner's switch names it and the kernel can isolate it. Right device_handle only: the
+# running streams of /dev/ultar/pcm reach it over the handle's sound bridge. No bus, no folder, no socket.
+tontreiber = 863
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

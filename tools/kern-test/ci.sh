@@ -72,9 +72,16 @@
 #       network stack – the wired-network check of 5n over it, cable out and in, SIGKILL and restart,
 #   5o5. the same over an Intel 82574L (KARTE=e1000e, `ultar-netztreiber --e1000`, the card's MSI): handed over
 #       because the kernel isolates it; without VT-d, and with the switch word `kern`, the kernel driver keeps it,
+#   5o5b. the same over cards without MSI, woken by their line interrupt the kernel watches (svcdev/pci/leitung.rs):
+#       an Intel 82540EM (KARTE=e1000, only where the switch names 8086:100e; without it the kernel driver keeps it)
+#       and a Realtek RTL8139 (KARTE=rtl8139, 256-byte register BAR in a page of its own; handed over because the
+#       kernel isolates it, without VT-d and with `kern` gen-rtl8139 keeps it),
 #   5o6. the USB host controller driven by a process (usb-treiber.sh, USB-TREIBER: ALLES OK): ultar-usbtreiber
 #       drives the xHCI controller behind VT-d, its keyboard and mouse are virtual input devices – key, pointer,
 #       unplug and plug, SIGKILL and restart; without VT-d the kernel driver keeps the controller,
+#   5o7. the HDA sound card driven by a process (ton-treiber.sh, TON-TREIBER: ALLES OK): ultar-tontreiber drives
+#       intel-hda behind VT-d, /dev/ultar/pcm plays and records over the sound bridge (440 Hz in QEMU's WAV),
+#       SIGKILL and restart; without VT-d the kernel driver gen-hda keeps the card,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -327,12 +334,28 @@ if IMG=out/ultar-kern-esp.img KARTE=e1000e NETZ_TREIBER_LOG=out/netz-treiber-e10
 else
   echo "FAIL  NETZ-TREIBER (e1000e)"; tail -40 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" || true; gate_failed
 fi
+# Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation.
+for KARTE_LINE in e1000 rtl8139; do
+  SUM="${TMPDIR:-/tmp}/netz-treiber-$KARTE_LINE.txt"
+  if IMG=out/ultar-kern-esp.img KARTE=$KARTE_LINE NETZ_TREIBER_LOG=out/netz-treiber-$KARTE_LINE.log bash tools/kern-test/netz-treiber.sh > "$SUM" 2>&1; then
+    echo "ok    $(tail -1 "$SUM") ($KARTE_LINE)"
+  else
+    echo "FAIL  NETZ-TREIBER ($KARTE_LINE)"; tail -40 "$SUM" || true; gate_failed
+  fi
+done
 # The USB host controller driven by a process (ultar-usbtreiber): keyboard and mouse as virtual input devices,
 # unplug and plug, crash and restart, and the counter-check without VT-d (tools/kern-test/usb-treiber.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-treiber.sh > "${USB_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/usb-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${USB_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/usb-treiber.txt"}")"
 else
   echo "FAIL  USB-TREIBER"; tail -40 "${USB_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/usb-treiber.txt"}" || true; gate_failed
+fi
+# The HDA sound card driven by a process (ultar-tontreiber): sound both ways over the sound bridge, the tone in
+# what the card played, crash and restart, and the counter-check without VT-d (tools/kern-test/ton-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}")"
+else
+  echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then

@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -20,11 +20,24 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 | Welche Geräte überhaupt | nur solche, die der Kern dem Benutzermodus überlässt (`drivers/mod.rs` `USER_MODE`, heute leer, und der Schalter `\ultar\treiberprozess` auf der Startpartition); `bind_all` bindet ihnen keinen Kerntreiber, Bus-Master aus, Anzeige `benutzermodus`; sysfs-`bind` lehnt ab |
 | Schutz vorher | DMA in eigener VT-d-Domäne (`iommu::isolates`) **und** Interrupt Remapping an, sonst `EPERM` (fail-closed) |
 | Ein Halter | zweites Binden `EBUSY`; der Halter lebt, solange Deskriptor oder eine Abbildung lebt |
-| Register | `mmap` Versatz `bar << 40`: nur Speicher-BARs, seitenausgerichtet, ≥ 4 KiB, ungepuffert (PCD/PWT), nie ausführbar, nie die Seiten der MSI-X-Tabelle oder -PBA (`EACCES`) |
+| Register | `mmap` Versatz `bar << 40`: nur Speicher-BARs, seitenausgerichtet, ≥ 4 KiB, ungepuffert (PCD/PWT), nie ausführbar, nie die Seiten der MSI-X-Tabelle oder -PBA (`EACCES`); ein Speicher-BAR **kleiner als eine Seite** (RTL8139: 256 Byte) nur, wenn in seiner Seite kein BAR eines anderen Geräts (oder ein anderer BAR desselben) liegt und die Seite außerhalb 0xfec0_0000–0xfeff_ffff (IOAPIC, HPET, LAPIC) – dann diese eine Seite; `UPCI_INFO` meldet in Bits 12–23 der Merkmale, wo der BAR in ihr beginnt (`svcdev/pci/bar.rs`) |
 | DMA | `UPCI_DMA_ALLOC` (≤ 256 Seiten je Puffer, ≤ 16 MiB je Halter) über `iommu::dma_alloc` in die Domäne des Geräts; `mmap` Versatz `1 << 46 \| Adresse`; Freigeben nur ohne Abbildung (`EBUSY`) |
-| Unterbrechungen | `UPCI_IRQ n` (≤ 8): MSI-X-Einträge `0..n` oder ein MSI, vom Kern programmiert (Remapping-Eintrag mit Quellprüfung); `read` liefert 8 Byte Maske, wartet per `waitkey`, `poll` meldet `POLLIN` |
+| Unterbrechungen | `UPCI_IRQ n` (≤ 8): MSI-X-Einträge `0..n` oder ein MSI, vom Kern programmiert (Remapping-Eintrag mit Quellprüfung); `read` liefert 8 Byte Maske, wartet per `waitkey`, `poll` meldet `POLLIN`. Geräte ohne MSI: `UPCI_IRQ 1 \| IRQ_LINE` (Bit 9) – Leitungsunterbrechung (INTx), unten |
 | Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
 | Abbau | letzter Bezug weg (Schließen, Ende, Absturz): Bus-Master aus, MSI/MSI-X aus, Vektoren frei, Puffer aus der Domäne (IOTLB geleert, Quarantäne wie `dma_free`), Gerät frei für den nächsten Treiber; `/proc/ultar/pci-griffe` |
+
+**Leitungsunterbrechung** (`svcdev/pci/leitung.rs`, TR-8): der Kern treibt keine IOAPIC-Leitung (INTx wird
+abgefragt, `iommu/ir.rs`). Für ein Gerät ohne MSI bleibt deshalb die Leitung **am Gerät** aus (Befehlsbit 10, „INTx
+disable“, PCI 2.3), solange der Handle sie nutzt – `UPCI_CFG_WRITE` kann sie dann nicht einschalten (`EPERM`). Der
+Kern sieht statt dessen das Bit „Unterbrechung steht an“ des Geräts (Status-Bit 3, das das Gerät auch bei
+abgeschalteter Leitung führt) auf demselben Weg nach, auf dem er seine eigenen Netzkarten abfragt (`socket::poll`),
+und meldet es als Eintrag 0 der `read`-Maske. Wie VFIOs INTx-Maskierung eine Meldung je Warten: danach sieht der Kern
+erst wieder nach, wenn der Halter erneut liest – bis dahin hat er die Ursache aus seinem Gerät genommen; steht das Bit
+noch, kommt die nächste Meldung sofort (Pegel-Verhalten). Ein Gerät, das Bit 10 nicht hält (vor PCI 2.3) oder keine
+Leitung hat (Konfigurationsraum 0x3d = 0), bekommt `EINVAL`. Das Gerät erreicht so nichts außer einem Bit in seinem
+eigenen Konfigurationsraum: kein Vektor, keine geteilte Leitung, kein Sturm im Kern; seine Meldungen bleiben wie bei
+jedem Handle von der Remapping-Tabelle gesperrt. Zähler `leitungsmeldungen:` in `/proc/ultar/pci-griffe`. Die
+Wartezeit ist die der Kern-Abfrage (wie bei den Kerntreibern dieser Karten, die ohnehin abfragen).
 
 **Rahmenbrücke** (`svcdev/pci/netz.rs`): der Treiber einer Netzkarte läuft als Prozess, der Netzstapel bleibt im Kern.
 
@@ -91,20 +104,42 @@ Verbindungswechsel (`UPCI_IRQ` mit `IRQ_MSI`, auch wo die Karte MSI-X hat – ei
 Familie, die PCH-Karten haben kein MSI-X), ICR gelesen und zurückgeschrieben, kurze Rahmen mit Nullen aufgefüllt.
 Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:ffff`: der Geräteteil `ffff` steht im Gerätefenster für jeden
 Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei Plätze; gebunden wird trotzdem nur,
-was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (kein MSI, der Handle kennt keine
-Leitungsunterbrechung) und I210/I211/I225/I226 (anderes Unterbrechungsschema, in QEMU nicht belegbar). Der
-Konsolenbefehl `treiberprozess` reicht, was auf `--` folgt, an das Programm weiter.
+was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter) und I210/I211/I225/I226
+(anderes Unterbrechungsschema, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
+folgt, an das Programm weiter.
+
+**Intel 8254x (TR-8, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
+`8086:100e`) treibt derselbe Prozess `--e1000` (Dienst `netztreiber-e1000`, Fenster `8086:ffff` umfasst sie) mit der
+**Leitungsunterbrechung** statt der MSI und dem älteren NVM-Lesen (`EERD` Adresse ab Bit 8, fertig = Bit 4). Der Kern gibt
+eine 8254x **nur ab, wenn der Schalter `\ultar\treiberprozess` sie nennt** (selbst entschieden: viele Kern-Prüfungen –
+`pci-griff.sh`, `iommu-fehler.sh`, `devd-qemu.sh`, `angriff-test.sh` – nutzen QEMUs e1000 als Gerät des Kerntreibers;
+die Karte ist zudem praktisch nur noch in VMs verbreitet).
+
+**Realtek RTL8139 (TR-8, 17.12.2026):** `10ec:8139`/`10ec:8138` stehen in `USER_MODE_ISOLATED` – abgegeben nur, wo der
+Kern abschottet, sonst behält `gen-rtl8139` die Karte; `kern` im Schalter hält überall den Kerntreiber (Klone SMC/D-Link/
+Accton bleiben beim Kern). `ultar-netztreiber --rtl8139` (`src/rtl8139.rs`, Regeln `lib.rs` `rtl8139`, dieselben wie
+`ultar_ringe::rtl8139`): 256-Byte-Register über die Kleinseiten-Regel oben, Rücksetzen, MAC aus IDR0–5, Empfangsring
+8 KiB + Überhang (3 Seiten), vier Sendeplätze zu 2 KiB, beide DMA-Puffer unter 4 GiB (sonst Ende: die Karte adressiert
+32 Bit), jeder Kopf im Ring geprüft (unbrauchbar → Empfang neu starten, nicht überspringen), ISR gelesen und gelöscht,
+Leitungsunterbrechung. Dienst `netztreiber-rtl8139.toml` (uid 867), Fenster `10ec:8139`, `10ec:8138`; im Abbild
+(`make-vmware.sh`), endet ohne Karte mit 0.
 
 **USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
 im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
 `ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
 abschotten kann, sonst bindet der Kerntreiber (`drivers::user_mode`); die Kernkonsole gibt mit
 `treiberprozess … +eingabe` zusätzlich das Recht `input_inject`. Seit TR-5 meldet der Prozess einen
-USB-Netzadapter (CDC-ECM) über die Rahmenbrücke an.
+USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
+
+**Ton-Controller (17.12.2026, TR-7):** `ultar-tontreiber` treibt einen Intel-HDA über dasselbe Handle
+(`ton-treiber.md`). Dafür im Kern die Tonbrücke `svcdev/pci/ton.rs` (`UPCI_SND_ATTACH/FETCH/DELIVER/STATE`
+0x5550_430c–0f, Bit 62 der `read`-Maske), vor die `svcdev/pcm.rs` den Knoten `/dev/ultar/pcm` legt; der Geräteteil
+`fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers (`window.rs` `ANY_SOUND`); wie beim USB-Controller
+wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn abschotten kann.
 
 ## Verhalten und Grenzen
 
-* Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie
+* Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie und RTL8139
   (`USER_MODE_ISOLATED`) beim Kerntreiber, die virtio-Dienste enden
   still mit 0 (Gegenprobe 13.12.2026: `netz-e2e.sh` virtio und e1000 grün auf demselben Kern).
 * Die Rahmenbrücke kopiert jeden Rahmen zweimal (Gerätepuffer → Prozess → Kern) und kostet einen Systemaufruf je
@@ -119,7 +154,7 @@ USB-Netzadapter (CDC-ECM) über die Rahmenbrücke an.
   kennt damit physische Adressen seiner eigenen Puffer, erreicht aber nichts außerhalb der Domäne.
 * Ein Treiber, der seine Registerseiten einem Systemaufruf als Puffer gibt, lässt den Kern sein eigenes Gerät lesen –
   nur sein Gerät; die GPU nimmt solche Seiten nicht an (`gt_userptr`).
-* Kein INTx (nur MSI/MSI-X), kein I/O-Port-Zugriff.
+* INTx nur als nachgesehenes Bit (oben), nie als Leitung; kein I/O-Port-Zugriff.
 * Abbau (SA-3 N-05): Bus-Master und Meldungen aus, DMA-Seiten zurück, dann Function Level Reset, wo das Gerät ihn kann
   (PCIe DevCap Bit 28). FLR löscht auch BARs und Device Control: der Kern sichert Kopf 0x0c–0x3c, Command, Device
   Control und Device Control 2 vorher und schreibt sie nach 100 ms zurück, Bus-Master bleibt aus (wie Linux
@@ -134,7 +169,8 @@ virtio-rng `disable-legacy=on,iommu_platform=on`, e1000 als Gerät des Kerns; Sc
 BAR-Schreiben und IO-Bit `EPERM`; MSI-X-Seite `EACCES`; ausführbar/außerhalb `EINVAL`; DMA-Puffer genullt,
 Freigeben unter Abbildung `EBUSY`; Schließen gibt frei; der Treiber liefert zwei Runden (Unterbrechungen 0 → 2,
 1024 Byte in den Vorrat); nach `SIGKILL` ist das Gerät frei (Kern meldet „2 dma-seiten zurueck“) und der Neustart
-läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35.
+läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35; 17.12.2026 nach TR-8
+wiederholt: `PCI-GRIFF: ALLES OK`.
 
 `bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach; virtio-net `disable-legacy=on,iommu_platform=on`
 hinter VT-d mit Remapping, Schalter `1af4:1041`): die Konsole startet den Treiber nur mit `device_handle`;
@@ -150,6 +186,14 @@ und `--e1000`; dazu zwei Gegenproben: ohne IOMMU bindet `gen-intel-eth`, der Pro
 `nettest gen-intel-eth` grün; mit IOMMU und Schalterwort `kern` ebenso. Lokal 17.12.2026 unter TCG grün (Lauf mit
 `netz-treiber.sh` virtio und `pci-griff.sh` auf demselben Kern: grün). Echte Karte (I219 eines Notebooks): nicht geprüft.
 
+`KARTE=e1000 …` und `KARTE=rtl8139 …` (TR-8, Schritt 5o5b der Kern-CI): dieselbe Folge über eine 82540EM (Schalter
+`8086:100e`) bzw. eine RTL8139 (ohne Schalter), beide nur mit der Leitungsunterbrechung; zusätzlich muss
+`leitungsmeldungen:` in `/proc/ultar/pci-griffe` über 0 stehen. Gegenproben: e1000 ohne Schalter → `gen-intel-eth`,
+Prozess „behaelt der kern“; RTL8139 ohne IOMMU und mit `kern` → `gen-rtl8139`, `nettest gen-rtl8139` grün. Lokal
+17.12.2026 unter TCG gegen `main` d2ea4c8b: beide `NETZ-TREIBER: ALLES OK` (RTL8139: 82 Leitungsmeldungen im Lauf);
+auf demselben Kern wiederholt grün: `netz-treiber.sh` virtio und `KARTE=e1000e`, `pci-griff.sh`, `usb-treiber.sh`.
+Echte Karten: nicht geprüft.
+
 Am Gerät (Beelink G1, Laborkern mit `ferntest`, `ultar/pruefung.sh` auf der ESP; Skripte des Laufs auf dem PC des
 Inhabers `ultar-pruefung/pruefung5{4,6,7}.sh`): Lauf 54/56 mit Schalter `8086:57b0`, Treiber über `fenster-start`
 (setzt das Gerätefenster, dann `execv`): Port `ad:00.1` gebunden als `eth1`, Firmware 7.8.18 API 1.7, DHCP, 100 MB
@@ -161,4 +205,4 @@ und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, 8254x/I210/I225/Realtek/ixgbe und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I210/I225/RTL8111/8168/ixgbe/vmxnet3 und WLAN als Prozess, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.

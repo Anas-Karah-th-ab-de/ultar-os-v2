@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# The sound card driven by a process (SECURITY-AUDIT V-07, docs/integration/ton-treiber.md): the
+# switch \ultar\treiberprozess names QEMU's intel-hda 8086:2668, the kernel binds no driver to it, and
+# ultar-tontreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; the running
+# streams of /dev/ultar/pcm cross the sound bridge (kernel/ultar-kern/src/svcdev/pci/ton.rs).
+#
+#  1. the kernel console starts the driver with the one right device_handle (`treiberprozess`);
+#     tonproz warte: the card is ready behind it, nobody else gets the controller;
+#     pcmtest: 2 s of 440 Hz at the card's pace and recording at the same time (QEMU's silent
+#     backend records silence) – the check of pcm-e2e.sh, now through the process;
+#     tonproz absturz: SIGKILL to the driver – the node stays without driver (ENODEV), the kernel
+#     stops the controller; the driver started again takes it over and pcmtest passes again;
+#  2. the same with QEMU's WAV backend: the tone the program wrote is in what the card played;
+#  3. counter-check without the IOMMU: the kernel cannot isolate the controller and keeps gen-hda,
+#     the driver process finds nothing to take, pcmtest passes through the kernel driver.
+# Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: TON-TREIBER: ALLES OK.
+# Log: $TON_TREIBER_LOG (default out/ton-treiber.log).
+set -u
+cd "$(dirname "$0")/../.."
+IMG="${IMG:-out/ultar-kern-esp.img}"
+LOG="${TON_TREIBER_LOG:-out/ton-treiber.log}"
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ton-treiber.XXXXXX")
+trap 'rm -rf "$SCRATCH"' EXIT
+mkdir -p "$(dirname "$LOG")"
+TARGET="${TON_TREIBER_TARGET:-$SCRATCH/target}"
+# the driver and the sound check as static programs (the test image has no C library)
+RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-tontreiber \
+  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  ton-treiber: driver build"; exit 1; }
+RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
+  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  ton-treiber: pcmtest build"; exit 1; }
+BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+cp "$IMG" "$SCRATCH/esp.img"
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-tontreiber" "$BIN/examples/pcmtest" ::/bin/
+mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
+printf '8086:2668\n' > "$SCRATCH/treiberprozess"
+mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
+START="treiberprozess /bin/ultar-tontreiber 8086:fffd"
+CARD="-device intel-hda -device hda-duplex,audiodev=snd"
+IOMMU=(MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
+  DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on")
+qrun() { # <log> <audiodev> <commands...>
+  local log=$1 audio=$2; shift 2
+  env "${IOMMU[@]}" QARGS="-audiodev $audio $CARD" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 1200 \
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$@" > "$log" 2>&1 || true
+}
+fail=0
+want() { # <log> <count> <text>
+  local n; n=$(grep -acF -- "$3" "$1" || true)
+  if [ "$n" = "$2" ]; then echo "ok    ton-treiber: $3 (x$n)"; else echo "FAIL  ton-treiber: $3 (x$n, erwartet $2)"; fail=1; fi
+}
+# 1. driver, sound both ways, crash and restart
+qrun "$LOG" "none,id=snd" "$START" "/bin/tonproz warte" "/bin/pcmtest" "/bin/tonproz absturz" \
+  "$START" "/bin/tonproz warte" "/bin/pcmtest" "zeige /proc/ultar/pci-griffe"
+want "$LOG" 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
+want "$LOG" 2 "nur das recht device_handle"
+want "$LOG" 2 "(ausgabe und eingabe, treiberprozess, tonbruecke)"
+want "$LOG" 2 "TONPROZ-WARTE: ALLES OK"
+want "$LOG" 2 "PCM: ALLES OK"
+want "$LOG" 1 "TONPROZ-ABSTURZ: ALLES OK"
+for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldungen aus" "hda gebunden: codec 0"; do
+  if grep -aqF -- "$expect" "$LOG"; then echo "ok    ton-treiber: $expect"; else echo "FAIL  ton-treiber: $expect"; fail=1; fi
+done
+if grep -aqF -- "-> gen-hda" "$LOG"; then echo "FAIL  ton-treiber: the kernel driver took the controller"; fail=1; fi
+# 2. what the card played: QEMU writes it into a WAV file (no input there)
+qrun "$LOG.wav" "wav,id=snd,path=$SCRATCH/out.wav" "$START" "/bin/tonproz warte" "/bin/pcmtest --output-only"
+want "$LOG.wav" 1 "PCM: ALLES OK"
+python3 - "$SCRATCH/out.wav" <<'PY' || fail=1
+import math, struct, sys
+raw = open(sys.argv[1], "rb").read() if __import__("os").path.exists(sys.argv[1]) else b""
+if raw[:4] != b"RIFF" or len(raw) < 44:
+    sys.exit("FAIL  ton-treiber: no WAV file (%d bytes)" % len(raw))
+ch, rate = struct.unpack("<HI", raw[22:28])
+body = raw[44:]
+n = len(body) // (2 * ch)
+mono = struct.unpack("<%dh" % (n * ch), body[: n * ch * 2])[0::ch]
+loud = [i for i, s in enumerate(mono) if abs(s) > 2000]
+if len(loud) < rate:
+    sys.exit("FAIL  ton-treiber: only %d loud samples of %d in the WAV file" % (len(loud), len(mono)))
+part = mono[loud[0]:loud[0] + rate // 2]
+def power(hz):
+    k = 2 * math.cos(2 * math.pi * hz / rate); a = b = 0.0
+    for x in part:
+        a, b = x + k * a - b, a
+    return a * a + b * b - k * a * b
+if power(440) < 50 * power(300):
+    sys.exit("FAIL  ton-treiber: no 440 Hz in what the card played")
+print("ok    ton-treiber: 440 Hz in what the card played (%d loud frames)" % len(loud))
+PY
+# 3. counter-check: without VT-d the kernel keeps its driver, the process has nothing to take
+env MACHINE="q35" DEV="virtio-blk-pci" QARGS="-audiodev none,id=snd $CARD" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
+  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/pcmtest" > "$LOG.ohne" 2>&1 || true
+for expect in "-> gen-hda (werkstatt) ok" "behaelt der kern) - nichts zu tun" "PCM: ALLES OK"; do
+  if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    ton-treiber ohne iommu: $expect"; else echo "FAIL  ton-treiber ohne iommu: $expect"; fail=1; fi
+done
+if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  ton-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.wav" "$LOG.ohne"; then echo "FAIL  ton-treiber: panic"; fail=1; fi
+grep -aE "^(FEHLER) |tontreiber: " "$LOG" | sed 's/^/      /' | tail -12
+if [ "$fail" = 0 ]; then echo "TON-TREIBER: ALLES OK"; else echo "TON-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

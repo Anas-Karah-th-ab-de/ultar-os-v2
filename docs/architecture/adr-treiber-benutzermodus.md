@@ -55,10 +55,16 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * **MSI-X bleibt beim Kern:** die Seiten der MSI-X-Tabelle und -PBA sind nicht abbildbar, MSI-/MSI-X-Felder im
   Konfigurationsraum nicht schreibbar; geschrieben wird nur das Befehlsregister (Dekodierung, Bus-Master, INTx aus).
 * **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest; seit 13.12.2026 die E610), aus
-  `drivers::USER_MODE_ISOLATED` (seit 17.12.2026 Intel-LAN der e1000e-Familie – nur wenn VT-d-Domäne und
+  `drivers::USER_MODE_ISOLATED` (seit 17.12.2026 Intel-LAN der e1000e-Familie und Realtek RTL8139 – nur wenn VT-d-Domäne und
   Interrupt-Remapping für das Gerät stehen, sonst bleibt der Kerntreiber: kein Gerät fällt aus, weil die Maschine nicht
   abschotten kann; Schalterwort `kern` hält den Kerntreiber) oder dem Schalter `\ultar\treiberprozess` des Inhabers;
   Geräte eines Kerntreibers nie.
+* **Geräte ohne MSI** (seit 17.12.2026, TR-8): keine IOAPIC-Leitung für Prozesse – die Leitung bleibt am Gerät aus
+  (Befehlsbit 10), der Kern sieht das Status-Bit „Unterbrechung steht an“ auf seinem Abfrageweg nach und meldet es dem
+  Halter, eine Meldung je Warten (`svcdev/pci/leitung.rs`). Gewählt statt echter INTx-Zustellung: der Kern treibt keine
+  IOAPIC-Leitung, eine geteilte Leitung bräuchte Maskierung über alle Teilnehmer, und ein Sturm erreicht so nie den Kern.
+  Preis: Wartezeit der Kern-Abfrage (wie bei den Kerntreibern dieser Karten). Speicher-BARs kleiner als eine Seite
+  (RTL8139) nur, wenn ihre Seite keinem anderen Gerät gehört.
 * **Abbau** am letzten Bezug (Deskriptor und Abbildungen), damit kein Prozess nach dem Ende noch Register oder Puffer
   erreicht; Neustart über `ultar-init` (`restart`).
 * **Erster Treiber:** virtio-rng (`ultar-zufallsquelle`) statt eines USB-Klassentreibers – virtio-rng ist in QEMU
@@ -84,17 +90,26 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   `tools/kern-test/netz-treiber.sh`); WLAN, USB-Klassentreiber, Blockgeräte offen.
 * Intel-LAN der e1000e-Familie als Prozess (`ultar-netztreiber --e1000`, eine MSI) – gebaut 17.12.2026, QEMU/TCG
   lokal (`KARTE=e1000e netz-treiber.sh` mit Gegenproben ohne IOMMU und mit Schalterwort `kern`); echte Karte offen.
+* Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-8): Intel 8254x (`--e1000`, nur mit
+  Schalter, weil Kern-Prüfungen QEMUs e1000 als Kerngerät nutzen) und Realtek RTL8139 (`--rtl8139`, abgeschottet ohne
+  Schalter); QEMU/TCG lokal (`KARTE=e1000`/`KARTE=rtl8139 netz-treiber.sh` mit Gegenproben); echte Karten und CI offen.
+  Im Kern bleiben vom LAN: I210/I211/I225/I226 (`gen-intel-eth`, anderes Schema), RTL8111/8168, ixgbe (außer E610),
+  vmxnet3.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
   mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.
 * USB-Controller als Prozess, erster Schritt (`ultar-usbtreiber`: xHCI über das Handle, Boot-Tastatur und -Maus an
   den Wurzelanschlüssen über `/dev/ultar/uinput`) – gebaut 17.12.2026, QEMU/TCG lokal (`usb-treiber.sh`); nur mit
   Schalter des Inhabers und Abschottung, sonst Kerntreiber (`integration/usb-treiber.md`); Gerät und CI offen.
+* Ton als Prozess (`ultar-tontreiber`: Intel-HDA über das Handle, Tonbrücke `svcdev/pci/ton.rs` hinter
+  `/dev/ultar/pcm`) – gebaut 17.12.2026, QEMU/TCG lokal (`ton-treiber.sh`: Ausgabe und Aufnahme, 440 Hz im WAV,
+  Absturz und Neustart, Gegenprobe ohne IOMMU); nur mit Schalter des Inhabers und Abschottung, sonst `gen-hda`
+  (`integration/ton-treiber.md`); Gerät und CI offen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
-     verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe, Hubs und Netzadapter der Standardklasse CDC-ECM
-     (über die Rahmenbrücke, 17.12.2026) stehen; es fehlen Ton, Kamera, Bluetooth, RNDIS und Speicher (Punkt 2). Solange sie fehlen, gingen
+     verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe samt Tablett, Hubs und Netzadapter (CDC-ECM und RNDIS
+     über die Rahmenbrücke, 17.12.2026) stehen; es fehlen Ton, Kamera, Bluetooth und Speicher (Punkt 2). Solange sie fehlen, gingen
      Funktionen verloren – deshalb Schalter des Inhabers, keine Vorgabe.
   2. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
      `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`, rund 48 Stellen), und ein Systemaufruf wartet
@@ -120,4 +135,4 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      hier zeigen sich erst unter KVM (Zustand der CPU), nicht unter TCG – Beleg nur mit dem CI-Kern-Job. Erster
      Abnehmer: virtio-blk als Prozess an einer **zweiten** Platte; die Startplatte bleibt beim Kerntreiber.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
-  4. Grafik, Ton, NPU, PS/2 – je eine Brücke; übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
