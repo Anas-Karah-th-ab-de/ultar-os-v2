@@ -34,7 +34,7 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 rustix = { version = "1", default-features = false, features = ["std", "thread", "process", "mount", "fs"] }
 # Android apps (src/apk): ZIP inflate, APK Signature Scheme v2/v3 (RSA, ECDSA P-256/P-384)
-miniz_oxide = "0.8"
+miniz_oxide = "0.9"
 sha2 = { version = "0.11", features = ["oid"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }

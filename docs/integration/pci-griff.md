@@ -80,9 +80,25 @@ hier eigenständig, weil `ultar-ringe` ein eigener Arbeitsbereich ist. Zwei Dien
 sonst ab): ohne sie hat eine Maschine mit E610 kein LAN, weil der Kern die Karte nicht selbst treibt (G1 14.12.2026,
 installiertes Abbild ohne die Dienste; mit ihnen zwei Prozesse, DHCP, SSH über `eth1`).
 
+**Intel-LAN der e1000e-Familie:** 82571–82574, 82583 und I217–I219 (36 Kennungen, `drivers::USER_MODE_ISOLATED`)
+gibt der Kern nur dort ab, **wo er die Karte abschotten kann** (eigene VT-d-Domäne und Interrupt-Remapping – die
+Bedingung jedes Bindens, hier schon bei der Treiberwahl geprüft). Ohne VT-d (VMware, VT-d in der Firmware aus) behält
+der Kerntreiber `gen-intel-eth` die Karte: durch diese Liste verliert keine Maschine ihr LAN. Das Wort `kern` im
+Schalter `\ultar\treiberprozess` hält den Kerntreiber überall. `ultar-netztreiber --e1000` (`src/e1000.rs`, Regeln in
+`lib.rs` `e1000`): Befehlsregister nur um Speicher + Bus-Master ergänzt, BAR 0 (0x6000 Byte), Rücksetzen wie der
+Kerntreiber, MAC aus RAL/RAH oder NVM-Wörtern 0–2, Ringe zu 256 Deskriptoren, **eine MSI** für Empfang und
+Verbindungswechsel (`UPCI_IRQ` mit `IRQ_MSI`, auch wo die Karte MSI-X hat – ein Unterbrechungsweg für die ganze
+Familie, die PCH-Karten haben kein MSI-X), ICR gelesen und zurückgeschrieben, kurze Rahmen mit Nullen aufgefüllt.
+Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:ffff`: der Geräteteil `ffff` steht im Gerätefenster für jeden
+Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei Plätze; gebunden wird trotzdem nur,
+was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (kein MSI, der Handle kennt keine
+Leitungsunterbrechung) und I210/I211/I225/I226 (anderes Unterbrechungsschema, in QEMU nicht belegbar). Der
+Konsolenbefehl `treiberprozess` reicht, was auf `--` folgt, an das Programm weiter.
+
 ## Verhalten und Grenzen
 
-* Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) beim Kerntreiber, die virtio-Dienste enden
+* Ohne Schalter bleibt jede Karte außer der E610 (`USER_MODE`) und der abgeschotteten e1000e-Familie
+  (`USER_MODE_ISOLATED`) beim Kerntreiber, die virtio-Dienste enden
   still mit 0 (Gegenprobe 13.12.2026: `netz-e2e.sh` virtio und e1000 grün auf demselben Kern).
 * Die Rahmenbrücke kopiert jeden Rahmen zweimal (Gerätepuffer → Prozess → Kern) und kostet einen Systemaufruf je
   Rahmen; Durchsatz nicht gemessen. Für schnelle Karten ist ein geteilter Ring der nächste Schritt.
@@ -121,6 +137,12 @@ Schreiben, 3 MiB an einen späten Leser, Firewall, Erneuern, feste Adresse); Kab
 absturz` (`SIGKILL`: Schnittstelle bleibt ohne Verbindung und Treiber, Karte frei); neu gestarteter Treiber, `nettest`
 noch einmal. Lokal 13.12.2026 unter TCG grün.
 
+`KARTE=e1000e bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach): dieselbe Folge über eine Intel
+82574L (QEMU `e1000e`) ohne Schalterdatei – Kernmeldung `8086:10d3 -> benutzermodus`, Treiber mit Fenster `8086:ffff`
+und `--e1000`; dazu zwei Gegenproben: ohne IOMMU bindet `gen-intel-eth`, der Prozess endet mit „behaelt der kern“,
+`nettest gen-intel-eth` grün; mit IOMMU und Schalterwort `kern` ebenso. Lokal 17.12.2026 unter TCG grün (Lauf mit
+`netz-treiber.sh` virtio und `pci-griff.sh` auf demselben Kern: grün). Echte Karte (I219 eines Notebooks): nicht geprüft.
+
 Am Gerät (Beelink G1, Laborkern mit `ferntest`, `ultar/pruefung.sh` auf der ESP; Skripte des Laufs auf dem PC des
 Inhabers `ultar-pruefung/pruefung5{4,6,7}.sh`): Lauf 54/56 mit Schalter `8086:57b0`, Treiber über `fenster-start`
 (setzt das Gerätefenster, dann `execv`): Port `ad:00.1` gebunden als `eth1`, Firmware 7.8.18 API 1.7, DHCP, 100 MB
@@ -132,4 +154,4 @@ und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000/e1000e und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, 8254x/I210/I225/Realtek/ixgbe und WLAN als Prozess über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.

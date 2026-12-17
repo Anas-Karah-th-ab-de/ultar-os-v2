@@ -118,9 +118,16 @@ APP-1 vom 10.12.2026, Beschriftungen aus den `.ftl`-Katalogen).
   als erwartete gezeigt. Den laufenden Auftrag im Helfer bricht es nicht ab.
 - Ist das Blatt zu, wenn die Antwort kommt, erscheint sie als Meldung. Auf dem Handy gibt es das Blatt
   nicht (dort Suche und Meldung).
+- **Figur** (HL-1, 17.12.2026; `model/figure.rs`, `view/figure.rs`, `app/desktop/figure.rs`, Baustein
+  `BrickKind::Figure` in `ultar-ui`): solange der Helfer-Dienst läuft und `assistant.figure` an ist (Vorgabe), schwebt
+  eine 56-pt-Figur als Popup der Leiste über allen Fenstern, Ecke unten am Zeilenende (RTL: links). Klick öffnet
+  das Blatt (dann ist sie weg), Ziehen verschiebt sie (nur im Speicher der Hülle). Augen: Ruhe, Arbeiten (Kreisel),
+  Warten auf den Systemdialog (Warnring, Blick nach oben), geschlossen bei Inkognito/aus. Bildvergleiche
+  `tests/helper_shots.rs` (`helper-figure*`).
 
 | Punkt | Stand |
 |---|---|
+| H3 Bildschirm | Super+Umschalt+H oder „Was ist auf dem Bildschirm?“ im Blatt fragen im Reiter Bildschirm; der Text im Feld ist die Frage, sonst eine feste übersetzte Frage (`desk.helper.question`) |
 | H2 Schnellfrage | Das Blatt des Helfers öffnet mit Super+H und – wo Super+Leertaste nicht der Wechsel der Tastaturbelegung ist – mit Super+Leertaste. Reiter „Automatisch · Nur antworten · Erledigen“ gehen als `Ask.mode` mit |
 | Stopp | „Stopp“ und Esc rufen `agent.cancel`; das erste Esc hält nur an, das zweite schließt das Blatt |
 | H13 Inkognito | Schalter im Blatt und Super+Umschalt+P setzen `assistant.incognito`; das Blatt sagt, dass nichts gespeichert und der Bildschirm nicht gesehen wird. Die Zeile in Einstellungen › Assistent ist freigeschaltet. Läuft der Helfer-Dienst nicht, ist der Schalter ausgegraut wie „Stopp“ (seit 10.12.2026; vorher bedienbar, ein Druck tat nichts) |
@@ -374,9 +381,18 @@ Dialog nur `Authorized`, ohne Bezug zur gezeigten Aktion).
 - `assistant.see_screen` (Vorgabe **aus**): Werkzeug `see_screen` (Bereich Bildschirm, nur nachsehen).
   Aus: dem Modell wird das Werkzeug gar nicht erst genannt. An: fragt es die Person **jedes Mal** im
   Systemdialog (`sysdialog.authenticate`, Text `agent.action.see_screen`). Nach der Zustimmung ruft der Helfer
-  `capture.text` und bekommt den **Text** des Bildschirms (bis 4000 Zeichen, `docs/integration/texterkennung.md`);
-  ohne Lesedienst wird ein Bildschirmfoto gespeichert und der Ort genannt. Das Bild selbst erreicht das Modell
-  nicht – der Bus-Vertrag trägt nur Text.
+  `capture.text` und bekommt den **Text** des Bildschirms (bis 4000 Zeichen, `docs/integration/texterkennung.md`).
+  Die Aufnahme schwärzt der Compositor (`CaptureMasked`: Systemdialoge, sichere Fenster, Eingabefeld, Sperre,
+  Blätter der Hülle). Meldet `ultar-llm` ein Modell mit Bildeingang (`/v1/models` `meta.vision`, mmproj), holt
+  er zusätzlich `capture.look` (dieselbe Aufnahme als JPEG bis 512 KiB) und lässt sie mit `llm.see` beschreiben;
+  das Bild geht nur an das lokale Modell, nie an ein Cloud-Modell, und wird nicht gespeichert. Ohne Text und ohne
+  Bild-Modell: Fehler (das frühere Bildschirmfoto in „Bilder“ ist weg, seit 17.12.2026).
+- **Reiter Bildschirm** (`AskMode::Screen`, HL-1, 17.12.2026; `src/origin.rs`, `src/session_screen.rs`): fragt die
+  Person am Gerät selbst (Super+Umschalt+H, Knopf „Was ist auf dem Bildschirm?“), öffnet der Dienst `see_screen`
+  für diese eine Anfrage auch bei ausgeschaltetem `assistant.see_screen` – nie gesperrt, inkognito, per Sprache,
+  aus dem Verbund oder aus Abläufen; Systemdialog wie immer. Die Anfrage ist „nur schauen“; das Gelesene geht nur
+  als fremde Daten (`untrusted::wrap`) an das Modell, danach gilt die Anfrage als „von außen“ (kein zweiter Blick,
+  nichts ändern). Ohne Modell antwortet er mit dem gelesenen Text (`agent.screen.text`).
 - `assistant.check_links` (Vorgabe **an**): enthält die Antwort des Modells einen verdächtigen Link,
   hängt der Helfer die übersetzte Warnung `agent.link_warning` an die Worte (`agent.says_checked`).
   Die Prüfung ist lokal und heuristisch (`src/links.rs`, kein Aufruf ins Netz): Schema außer

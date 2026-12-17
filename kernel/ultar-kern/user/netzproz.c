@@ -112,7 +112,11 @@ int main(int argc, char **argv) {
         int fd = open("/dev/ultar/pci", O_RDWR);
         CHECK(fd >= 0, "/dev/ultar/pci opens for the test");
         if (fd >= 0) {
-            long w = syscall(SYS_prctl, 0x554c520aUL, 0x1af41041UL | 0x1af41000UL << 32, 0, 0, 0);
+            /* the window of the driver under test: virtio-net, or the one `warte vvvv:dddd` names */
+            unsigned long win = 0x1af41041UL | 0x1af41000UL << 32;
+            unsigned v = 0, d = 0;
+            if (argc >= 3 && sscanf(argv[2], "%4x:%4x", &v, &d) == 2) win = (unsigned long)v << 16 | d;
+            long w = syscall(SYS_prctl, 0x554c520aUL, win, 0, 0, 0);
             long r = -1;
             for (int devfn = 0; devfn < 32 * 8 && r != -EBUSY; devfn++) {
                 r = syscall(SYS_ioctl, fd, 0x55504301UL, (unsigned long)devfn);

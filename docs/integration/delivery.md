@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
+Status: 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
 
 ## Purpose
 
@@ -28,7 +28,8 @@ switched over (OFFEN-PLAN 2.21, B31); the store, update client and website need 
 
 | Part | Path |
 |---|---|
-| Workflow (jobs `build` on `main`, `sign` in environment `ultar-release`) | `.github/workflows/deliver.yml` |
+| Workflow (jobs `office`, `build` on `main`, `sign` in environment `ultar-release`) | `.github/workflows/deliver.yml` |
+| Ultar Office's parts (ibisOffice, its runtime from `tools/ultar-paketbau`, licence texts) | `tools/release/office-teile.sh` (`laufzeit`, `office`, `env`) |
 | Building, signing and checking one delivery | `tools/release/deliver.sh` (`tools`, `apps`, `components`, `update`, `os`, `models`) |
 | Model packs: manifests to deliver, stick | `tools/release/models/<id>.modelpack.toml` (made with `tools/llm-modelpack.sh`), `tools/release/model-stick.sh` |
 | Release index, publishing to the release repo | `tools/release/gh-deliver.py` (`unpack`, `index`, `current`, `publish`) |
@@ -178,6 +179,15 @@ release (only `test-freigabe.sh`).
   `build` builds and packs as `pack-upload.sh` does (artifact `delivery-in` with `SHA256SUMS`); `sign` waits for
   approval, checks the sums, builds the release tools, signs, checks everything as a device would and
   publishes. One delivery at a time (concurrency group `ultar-delivery`).
+* **Ultar Office (job `office`):** runs before `build` for `apps` (all, or a list naming `office`) and for `os`/`update`
+  of the desktop. It restores two caches – the runtime (`office-laufzeit-<hash of tools/ultar-paketbau and
+  office-teile.sh>`) and ibisOffice (`office-ibis-<hash of external/ibis-office, the Ultar crates linked into it and
+  Cargo.toml>`) – builds what is missing (`office-teile.sh laufzeit` with `ULTAR_PAKETBAU_NO_DEVICE=1`: the two GPU
+  checks of `grafik-laufzeit` are skipped and say so, the software Vulkan check of `buero-laufzeit` runs; LLVM makes
+  the first run take hours, limit 350 min) and hands everything to `build` as the artifact `office-teile`. `build`
+  sets `ULTAR_OFFICE_BIN`, `ULTAR_OFFICE_RUNTIME`, `ULTAR_OFFICE_RUNTIME_LICENSES`: `build-apps.sh` packs
+  `office-suite`, `build-release.sh` puts it into the desktop image and stops without it. A failed `office` stops
+  `build`; for `components`, `models` and the phone it is skipped.
 * **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,
   `/v1/update/file/<id>` (only update bundles), `/downloads/releases.json`, `/downloads/<version>/<file>`,
   `/downloads/ultar-allowed-signers`. Only what a valid index names, with exactly its size (else 502); `ETag` =
@@ -245,6 +255,10 @@ taking a delivery through it, the OVMF boot of a start image signed this way (CI
 OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
+
+* 2026-12-17: job `office` – Ultar Office (ibisOffice) in the desktop image and the store; before, no delivery
+  built it (`build-apps.sh` left the package out without `ULTAR_OFFICE_BIN`) and the image had only the small apps
+  doc and sheet.
 
 * 2026-12-15: kind `models` – model pack manifests signed with the store key and published; parts on sticks
   (`model-stick.sh`). The portal does not serve `models` releases yet (codecraft-platform).

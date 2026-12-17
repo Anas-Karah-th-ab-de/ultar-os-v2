@@ -54,8 +54,11 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Remapping könnte ein DMA-Deskriptor des Treibers an `0xFEE…` jede Unterbrechung auslösen.
 * **MSI-X bleibt beim Kern:** die Seiten der MSI-X-Tabelle und -PBA sind nicht abbildbar, MSI-/MSI-X-Felder im
   Konfigurationsraum nicht schreibbar; geschrieben wird nur das Befehlsregister (Dekodierung, Bus-Master, INTx aus).
-* **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest; seit 13.12.2026 die E610) oder dem Schalter
-  `\ultar\treiberprozess` des Inhabers; Geräte eines Kerntreibers nie.
+* **Welche Geräte:** der Kern überlässt nur Geräte aus `drivers::USER_MODE` (fest; seit 13.12.2026 die E610), aus
+  `drivers::USER_MODE_ISOLATED` (seit 17.12.2026 Intel-LAN der e1000e-Familie – nur wenn VT-d-Domäne und
+  Interrupt-Remapping für das Gerät stehen, sonst bleibt der Kerntreiber: kein Gerät fällt aus, weil die Maschine nicht
+  abschotten kann; Schalterwort `kern` hält den Kerntreiber) oder dem Schalter `\ultar\treiberprozess` des Inhabers;
+  Geräte eines Kerntreibers nie.
 * **Abbau** am letzten Bezug (Deskriptor und Abbildungen), damit kein Prozess nach dem Ende noch Register oder Puffer
   erreicht; Neustart über `ultar-init` (`restart`).
 * **Erster Treiber:** virtio-rng (`ultar-zufallsquelle`) statt eines USB-Klassentreibers – USB-Klassentreiber hängen
@@ -78,10 +81,23 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 
 * Geräte-Handle im Kern – gebaut 13.12.2026 (`integration/pci-griff.md`); CI-Lauf und Gerät offen.
 * Rahmenbrücke Treiberprozess ↔ Netzstapel und virtio-net als Prozess – gebaut 13.12.2026 (QEMU/TCG lokal,
-  `tools/kern-test/netz-treiber.sh`); e1000/e1000e, WLAN, USB-Klassentreiber, Blockgeräte offen.
+  `tools/kern-test/netz-treiber.sh`); WLAN, USB-Klassentreiber, Blockgeräte offen.
+* Intel-LAN der e1000e-Familie als Prozess (`ultar-netztreiber --e1000`, eine MSI) – gebaut 17.12.2026, QEMU/TCG
+  lokal (`KARTE=e1000e netz-treiber.sh` mit Gegenproben ohne IOMMU und mit Schalterwort `kern`); echte Karte offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
   mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.
-* Nächste Schritte (`OFFEN-PLAN.md` 7.24): Rahmenbrücke Treiberprozess ↔ Netzstapel des Kerns, dann WLAN (`iwl_*`) und
-  e1000/e1000e als Prozess; Endpunkt-Schnittstelle des xHCI für USB-Klassentreiber; Geräte mit ausgezogenem Treiber
-  fest in `drivers::USER_MODE`.
+* Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
+  1. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
+     `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`), und ein Systemaufruf wartet im Kern nicht an
+     Ort und Stelle, sondern wird neu angesetzt (`Io::Block`). Ein Blocktreiber als Prozess braucht deshalb einen
+     Blockpuffer mit „fehlt → Auftrag an den Treiber, Aufruf wartet und wird wiederholt“. Das ist die Voraussetzung
+     für NVMe/AHCI/virtio-blk **und** für USB-Speicher; dazu müssen die Treiberprogramme der Startplatte vor ihr
+     geladen sein (Firmware-Phase).
+  2. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
+     eigene Domäne, MSI genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst verarbeitet
+     (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil); die Eingabe-Klassentreiber im Kern sind klein. Der Prozess
+     braucht Brücken für Eingabe, Speicher (Punkt 1), Ton, Kamera und Bluetooth; Netz hat die Rahmenbrücke. Ohne diese
+     Brücken gingen Funktionen verloren, deshalb kein Teilumzug als Vorgabe.
+  3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
+  4. Grafik, Ton, NPU, PS/2 – je eine Brücke; übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.

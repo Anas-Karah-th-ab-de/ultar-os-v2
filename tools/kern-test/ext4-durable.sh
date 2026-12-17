@@ -4,6 +4,8 @@
 # a file larger than the free space must fail with ENOSPC), stops the machine hard, boots again,
 # runs `ext4test verify` (both files byte for byte), and checks on the host with e2fsck and debugfs.
 # EXT4_BLOCK=<bytes>: block size of the test file system (default: what mke2fs chooses for 160 MiB, 1 KiB).
+# EXT4_DEV=<qemu device> carries the test disk (default virtio-blk-pci); e.g. MACHINE=pc EXT4_DEV=ide-hd,bus=ide.1
+# for the IDE driver (gen-ide, PIO).
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -16,7 +18,7 @@ e2fsck -fyD "$D" >/dev/null 2>&1 || true
 debugfs -R "htree_dump /bigdir" "$D" 2>&1 | grep -q "Root node dump" || echo "note  /bigdir carries no HTree index"
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command
-  QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" \
+  QARGS="-drive file=$DISK,if=none,id=c,format=raw -device ${EXT4_DEV:-virtio-blk-pci},drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" \
     timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "$2" > "$1" 2>&1 || true
 }
 fail=0

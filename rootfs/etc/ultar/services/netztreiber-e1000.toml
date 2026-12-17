@@ -1,0 +1,24 @@
+# Intel LAN of the e1000e family (82571-82574, 82583, I217-I219) driven by a process instead of by the
+# kernel (ADR docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07,
+# docs/integration/pci-griff.md). The kernel hands such a card over only where it can isolate it
+# (drivers::USER_MODE_ISOLATED: the card's own VT-d domain and interrupt remapping); elsewhere its own
+# driver gen-intel-eth keeps the card and this process ends with success. Register pages, DMA buffers
+# in the card's domain and the card's MSI come through /dev/ultar/pci. When the process ends the
+# kernel resets the card and init starts it again.
+#
+# Its own user (861), the one right device_handle, only Intel network cards (8086:ffff = every
+# network controller of the vendor the kernel leaves to user mode); no bus, no folder, no socket.
+exec = "/usr/bin/ultar-netztreiber"
+args = ["--e1000"]
+user = 861
+# right device_handle: binds one card of its window through /dev/ultar/pci (svcdev/pci.rs)
+rights = ["device_handle"]
+geraete = ["8086:ffff"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "4"
+"cpu.weight" = "100"

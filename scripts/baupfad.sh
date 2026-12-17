@@ -21,7 +21,9 @@ baupfad_cargo() {
       echo "BAUPFAD: FEHLER ($link lässt sich nicht auf $repo setzen – gehört er einem anderen Benutzer? ULTAR_BAUPFAD=<Pfad>)"
       exit 1
     fi
-    cd "$link/$pkg" && cargo "$@" --manifest-path "$link/$pkg/Cargo.toml"
+    # 9<&-: cargo and what it starts do not inherit the lock. A compiler cache server (sccache) that cargo starts
+    # outlives the build; holding fd 9 it kept the lock forever and every later build on the computer waited in flock.
+    cd "$link/$pkg" && cargo "$@" --manifest-path "$link/$pkg/Cargo.toml" 9<&-
   )
 }
 

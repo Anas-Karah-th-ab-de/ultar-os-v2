@@ -9,7 +9,9 @@ use crate::place::{self, PLACE_KEY};
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_bus::messages::init::{Switch, ERROR_UNKNOWN_SERVICE};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass, MAX_PROMPT, SERVICE};
+use ultar_bus::messages::llm::{
+    Complete, Completion, LlmState, ModelClass, See, MAX_PROMPT, SERVICE,
+};
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::Topic;
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
@@ -209,6 +211,31 @@ impl LlmBus {
     }
 }
 
+impl LlmBus {
+    /// `llm.see`: a model that sees pictures answers about one; without one the answer is
+    /// `ok: false` at once (the model service is asked for its list, nothing is loaded).
+    fn see(&mut self, request: IncomingRequest, ask: See, bus: &Bus<'_, Self>) {
+        self.next += 1;
+        let id = self.next;
+        let backend = self.backend.clone();
+        let started = bus.later(move |_| {
+            let text = backend.see(
+                &ask.system,
+                &ask.prompt,
+                &ask.jpeg,
+                ask.max_tokens,
+                think_time(ask.max_tokens),
+            );
+            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
+        });
+        if started {
+            self.waiting.push((id, request));
+        } else {
+            let _ = request.fail(ErrorCode::ServiceBusy);
+        }
+    }
+}
+
 impl Service for LlmBus {
     fn name(&self) -> &'static str {
         SERVICE
@@ -256,6 +283,15 @@ impl Service for LlmBus {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() == See::METHOD {
+            match request.decode::<See>() {
+                Ok(ask) if ask.fits() => self.see(request, ask, bus),
+                _ => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                }
+            }
+            return;
+        }
         if request.method() != Complete::METHOD {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;

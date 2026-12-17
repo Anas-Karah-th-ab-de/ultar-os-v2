@@ -171,15 +171,19 @@ pub fn entwickler_starten() {
 /// `treiberprozess <programm> <vvvv:dddd> [<vvvv:dddd>]`: starts a driver process in the background
 /// with the one right `DEVICE_HANDLE` and a device window of the ids named.
 fn treiberprozess(args: &[&str]) {
+    // what follows `--` goes to the program
+    let cut = args.iter().position(|a| *a == "--").unwrap_or(args.len());
+    let (args, rest) = (&args[..cut], args.get(cut + 1..).unwrap_or(&[]));
     let id = |s: &&str| s.split_once(':').and_then(|(v, d)| Some((u32::from_str_radix(v, 16).ok()? & 0xffff) << 16 | u32::from_str_radix(d, 16).ok()? & 0xffff));
     let ids: alloc::vec::Vec<u32> = args.iter().skip(1).filter_map(id).collect();
     let (Some(&path), 1..=2, true) = (args.first(), ids.len(), ids.len() + 1 == args.len()) else {
-        return kprintln!("treiberprozess <programm> <vvvv:dddd> [<vvvv:dddd>]");
+        return kprintln!("treiberprozess <programm> <vvvv:dddd> [<vvvv:dddd>] [-- <argument> ...]");
     };
     let Some(prog) = find_program(path) else { return kprintln!("{path}: nicht gefunden") };
     let window = crate::svcdev::pci::DeviceWindow::of([ids[0], ids.get(1).copied().unwrap_or(0)]);
     let envp = alloc::vec![String::from("PATH=/usr/sbin:/usr/bin:/sbin:/bin")];
-    match crate::proc::spawn_treiber(&prog, alloc::vec![String::from(path)], envp, window) {
+    let argv = core::iter::once(path).chain(rest.iter().copied()).map(String::from).collect();
+    match crate::proc::spawn_treiber(&prog, argv, envp, window) {
         Ok(pid) => kprintln!("[treiber] prozess {pid}: {path}, nur das recht device_handle, geraete {}", args[1..].join(" ")),
         Err(e) => kprintln!("[treiber] {path} startet nicht: {e}"),
     }

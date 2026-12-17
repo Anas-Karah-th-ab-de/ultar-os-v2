@@ -26,7 +26,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state"]
-call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "call.text"]
+call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -103,13 +103,27 @@ struct Bench {
 }
 
 fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{Screenshot, ScreenshotReply, ShotOutcome};
+    use ultar_bus::messages::capture::{LookOutcome, LookReply, TextOutcome, TextReply};
+    use ultar_bus::messages::ocr::TextLine;
     let s = seen.clone();
     world.serve("system.stand_in", "capture", move |request| {
-        if request.decode::<Screenshot>().is_ok() {
-            s.captured.store(true, Ordering::SeqCst);
-            let outcome = ShotOutcome::Saved("/home/amal/Pictures/shot.png".into());
-            let _ = request.reply(&ScreenshotReply { outcome });
+        match request.method() {
+            // the screen's text (the compositor blacked out what is not the helper's to see)
+            "text" => {
+                s.captured.store(true, Ordering::SeqCst);
+                let line = TextLine {
+                    text: "Invoice 42".into(),
+                    ..TextLine::default()
+                };
+                let outcome = TextOutcome::Lines(vec![line]);
+                let _ = request.reply(&TextReply { outcome });
+            }
+            // no model that sees pictures here: the picture is taken but nobody describes it
+            "look" => {
+                let outcome = LookOutcome::Failed;
+                let _ = request.reply(&LookReply { outcome });
+            }
+            _ => {}
         }
     });
 }
@@ -421,6 +435,49 @@ fn the_person_allows_seeing_the_screen_and_consents_before_each_look() {
     // Off again: closed at once.
     say(false);
     wait_outcome(&b, &script, StepOutcome::NotAllowed);
+}
+
+/// HL-1: "What is on the screen?" (tab "On the screen", Super+Shift+H) with the setting off:
+/// the person asked right here, so the helper may look once – but only after the system
+/// dialog, and the model gets the screen's text only as data.
+#[test]
+fn asking_about_the_screen_looks_once_after_the_dialog_even_with_the_setting_off() {
+    use ultar_bus::messages::agent::AskMode;
+    let b = bench("agent-ask-screen");
+    let ask = Ask {
+        text: "what is on my screen?".into(),
+        mode: AskMode::Screen,
+        attach: String::new(),
+    };
+    let first = |b: &Bench, wanted: StepOutcome| {
+        let mut answer = None;
+        assert!(wait_until(WAIT, || {
+            *b.seen.script.lock().unwrap() = vec!["{\"say\":\"An invoice.\"}"];
+            answer = call(&b.shell, &ask).ok();
+            answer
+                .as_ref()
+                .is_some_and(|a| a.steps.first().is_some_and(|s| s.outcome == wanted))
+        }));
+        answer.unwrap()
+    };
+    // declined in the dialog: nothing captured
+    let declined = first(&b, StepOutcome::NotConfirmed);
+    assert_eq!(declined.steps[0].tool, "see_screen");
+    assert!(!b.seen.captured.load(Ordering::SeqCst));
+    assert!(b
+        .seen
+        .asked_to_confirm
+        .lock()
+        .unwrap()
+        .contains(&"agent.action.see_screen".to_owned()));
+    // allowed: the screen is read and the model answers from it
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    let seen = first(&b, StepOutcome::Done);
+    assert!(b.seen.captured.load(Ordering::SeqCst));
+    assert_eq!(
+        seen.text.args,
+        vec![TextArg::Verbatim("An invoice.".into())]
+    );
 }
 
 /// S32: the helper wants to send a message – the system dialog names the receiver and the

@@ -103,7 +103,7 @@ fn thinkpad_p1_gen3() {
             "nvme-1.0.0.utr",
         ]
     );
-    assert_eq!(select_for_install(&plan, true).packages.len(), 11);
+    assert_eq!(select_for_install(&plan, true).packages.len(), 15);
 }
 
 #[test]

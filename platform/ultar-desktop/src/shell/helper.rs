@@ -1,5 +1,6 @@
-//! The helper's sheet (Super+H, the quick settings' button, a request from the search):
-//! ask, see each step, stop waiting, open what the helper may do.
+//! The helper's sheet (Super+H, the helper's figure, the quick settings' button, a request
+//! from the search): ask, ask about the screen (Super+Shift+H), see each step, stop waiting,
+//! open what the helper may do.
 
 use super::bar::{launch, SETTINGS};
 use super::{Effect, Opening, Outcome, Shell};
@@ -31,17 +32,63 @@ pub(super) fn typed(s: &mut Shell, text: &str) -> Outcome {
 }
 
 fn ask(s: &mut Shell, text: &str) -> Outcome {
+    let mode = s.d.overview.helper.mode;
+    ask_as(s, text, mode, false)
+}
+
+fn ask_as(
+    s: &mut Shell,
+    text: &str,
+    mode: ultar_bus::messages::agent::AskMode,
+    keep: bool,
+) -> Outcome {
     if !s.d.overview.sources.helper {
         return Outcome::none();
     }
-    let Some(asked) = s.d.overview.helper.ask(text) else {
+    let Some(asked) = s.d.overview.helper.ask_keeping(text, keep) else {
         return Outcome::none();
     };
     let mut out = Outcome::surfaces();
-    let mode = s.d.overview.helper.mode;
     out.effects
         .push(Effect::Service(Call::AskHelper(asked, mode)));
     out
+}
+
+/// The key of the question the button and Super+Shift+H ask when the field is empty.
+pub const LOOK_QUESTION: &str = "desk.helper.look.question";
+
+/// "What is on the screen?" (the sheet's button, Super+Shift+H): the sheet opens and the
+/// helper is asked about the screen – the typed question, or the plain one. The helper looks
+/// once, after the system dialog; the compositor blacks out system dialogs, the on-screen
+/// keyboard and the shell's sheets (this one too) before anything leaves it.
+pub(super) fn look(s: &mut Shell) -> Outcome {
+    if !s.d.overview.sources.helper {
+        // the sheet says that the helper is off and leads to its settings
+        s.d.open = Open::Helper;
+        return Outcome::surfaces();
+    }
+    let typed = s.d.overview.helper.query.trim().to_owned();
+    let (question, keep) = if typed.is_empty() {
+        (s.tr.t(LOOK_QUESTION).to_string(), true)
+    } else {
+        (typed, false)
+    };
+    s.d.open = Open::Helper;
+    let mut out = ask_as(
+        s,
+        &question,
+        ultar_bus::messages::agent::AskMode::Screen,
+        keep,
+    );
+    out.popup = true;
+    out
+}
+
+impl Shell {
+    /// The helper's figure was clicked: the sheet opens or closes (as Super+H).
+    pub fn toggle_helper(&mut self) -> Outcome {
+        toggle(self)
+    }
 }
 
 /// Enter or "Send": the typed request goes to the helper.

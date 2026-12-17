@@ -155,9 +155,11 @@ Limits that are part of the truth:
   service's own pick, and the state still tells what is really there.
 - `assistant.see_screen`: the consent is asked for every look (`sysdialog.authenticate`,
   the trusted system dialog). The helper then gets the text of the screen (`capture.text`,
-  `docs/integration/texterkennung.md`); without the reading service a picture is saved in the person's
-  `Pictures` folder and the helper tells where it is. The image itself does not reach the model. The tool is not
-  even named to the model while the switch is off.
+  `docs/integration/texterkennung.md`), masked by the compositor; with a local vision model also a description
+  of the masked picture (`capture.look` → `llm.see`, never to a cloud model). Nothing is saved. The tool is not
+  even named to the model while the switch is off – except when the person asks about the screen themselves
+  (Super+Shift+H, screen tab): then it looks once, after the same dialog.
+- `assistant.figure` (default on, follower: the shell): the helper's floating figure above every window.
 - `assistant.check_links` warns, it does not block: the model's words stay verbatim, the
   warning is a translated catalogue text appended to them. The check is heuristic and local
   (no link is fetched).

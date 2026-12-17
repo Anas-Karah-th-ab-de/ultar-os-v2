@@ -110,6 +110,10 @@ netztreiber = 856
 # (drivers::USER_MODE), a broken frame breaks one port's process, not the kernel. Same rights as above.
 netztreiber_e610 = 857
 netztreiber_e610_b = 858
+# Intel LAN of the e1000e family (82571–82574, 82583, I217–I219) by a process of the same program
+# (netztreiber-e1000.toml) wherever the kernel can isolate the card (drivers::USER_MODE_ISOLATED);
+# without VT-d the kernel driver keeps it and this process ends at once. Same rights as above.
+netztreiber_e1000 = 861
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

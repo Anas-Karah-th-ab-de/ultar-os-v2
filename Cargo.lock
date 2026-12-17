@@ -53,7 +53,6 @@ dependencies = [
  "cfg-if",
  "cipher 0.4.4",
  "cpufeatures 0.2.17",
- "zeroize",
 ]
 
 [[package]]
@@ -299,7 +298,7 @@ version = "0.38.0+1.3.281"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f"
 dependencies = [
- "libloading",
+ "libloading 0.8.9",
 ]
 
 [[package]]
@@ -420,13 +419,13 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "axum"
-version = "0.7.9"
+version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edca88bc138befd0323b20752846e6587272d3b03b0343c8ea28a6f819e6e71f"
+checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
- "async-trait",
  "axum-core",
  "bytes",
+ "form_urlencoded",
  "futures-util",
  "http",
  "http-body",
@@ -439,8 +438,7 @@ dependencies = [
  "mime",
  "percent-encoding",
  "pin-project-lite",
- "rustversion",
- "serde",
+ "serde_core",
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
@@ -453,19 +451,17 @@ dependencies = [
 
 [[package]]
 name = "axum-core"
-version = "0.4.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09f2bd6146b97ae3359fa0cc6d6b376d9539582c7b4220f041a33ec24c226199"
+checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
 dependencies = [
- "async-trait",
  "bytes",
- "futures-util",
+ "futures-core",
  "http",
  "http-body",
  "http-body-util",
  "mime",
  "pin-project-lite",
- "rustversion",
  "sync_wrapper",
  "tower-layer",
  "tower-service",
@@ -1027,7 +1023,7 @@ checksum = "157a8ba7b480713b56f4c09fd13fc3e0a22a5dfab8097ba61cbc5feef950788a"
 dependencies = [
  "glob",
  "libc",
- "libloading",
+ "libloading 0.8.9",
 ]
 
 [[package]]
@@ -3758,6 +3754,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
+
+[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3955,9 +3961,9 @@ checksum = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d"
 
 [[package]]
 name = "matchit"
-version = "0.7.3"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e7465ac9959cc2b1404e8e2367b43684a6d13790fe23056cc8c6c5a6b7bcb94"
+checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "matrixmultiply"
@@ -8958,13 +8964,13 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
  "hkdf 0.13.0",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "jpeg-encoder",
  "md5 0.7.0",
  "rand_core 0.6.4",
  "serde",
  "serde_json",
- "sha1 0.10.7",
+ "sha1 0.11.0",
  "sha2 0.11.1",
  "tempfile",
  "tungstenite",
@@ -9203,7 +9209,7 @@ dependencies = [
 name = "ultar-doc"
 version = "0.9.8"
 dependencies = [
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "png 0.17.16",
  "ultar-bus",
  "ultar-i18n",
@@ -9298,7 +9304,7 @@ version = "0.8.1"
 dependencies = [
  "ecdsa 0.17.1",
  "flate2",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "p256 0.14.0",
  "p384 0.14.0",
  "rsa 0.10.0",
@@ -9353,7 +9359,7 @@ dependencies = [
 name = "ultar-hal-npu"
 version = "0.9.8"
 dependencies = [
- "libloading",
+ "libloading 0.9.1",
 ]
 
 [[package]]
@@ -9402,8 +9408,8 @@ name = "ultar-ident"
 version = "0.9.8"
 dependencies = [
  "getrandom 0.2.17",
- "hmac 0.12.1",
- "sha2 0.10.9",
+ "hmac 0.13.0",
+ "sha2 0.11.1",
  "tempfile",
  "ultar-hal-system",
 ]
@@ -9513,6 +9519,7 @@ dependencies = [
 name = "ultar-llm-bus"
 version = "0.9.8"
 dependencies = [
+ "base64 0.22.1",
  "serde_json",
  "ultar-bus",
  "ultar-service",
@@ -9524,11 +9531,11 @@ name = "ultar-llm-cloud"
 version = "0.9.8"
 dependencies = [
  "aes-gcm 0.10.3",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "rand 0.8.8",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
@@ -9568,14 +9575,14 @@ dependencies = [
 name = "ultar-luks"
 version = "0.9.8"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "argon2 0.5.3",
  "base64 0.22.1",
  "getrandom 0.2.17",
- "hmac 0.12.1",
- "pbkdf2 0.12.2",
+ "hmac 0.13.0",
+ "pbkdf2 0.13.0",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "ultar-brand",
  "ultar-hal-system",
  "ultar-slots",
@@ -9612,11 +9619,11 @@ version = "0.9.8"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "rand 0.8.8",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "snow",
  "spake2",
  "tungstenite",
@@ -9728,13 +9735,13 @@ dependencies = [
 name = "ultar-netproto"
 version = "0.9.8"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "aes-kw",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "p256 0.14.0",
- "pbkdf2 0.12.2",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "pbkdf2 0.13.0",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
  "subtle",
  "zeroize",
 ]
@@ -9786,7 +9793,7 @@ version = "0.9.8"
 dependencies = [
  "encoding_rs",
  "hayro",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "png 0.17.16",
  "quick-xml 0.42.0",
  "regex",
@@ -10296,12 +10303,12 @@ name = "ultar-verbund"
 version = "0.9.8"
 dependencies = [
  "base64 0.22.1",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "lz4_flex",
  "rand 0.8.8",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "snow",
  "socket2 0.5.10",
  "tungstenite",
@@ -11228,12 +11235,11 @@ dependencies = [
 
 [[package]]
 name = "xts-mode"
-version = "0.5.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09cbddb7545ca0b9ffa7bdc653e8743303e1712687a6918ced25f2cdbed42520"
+checksum = "e2acb658219ff8afdcedc1ea506709b2b32812719eb6ac36f47ae43f50404157"
 dependencies = [
- "byteorder",
- "cipher 0.4.4",
+ "cipher 0.5.2",
 ]
 
 [[package]]

@@ -4,6 +4,7 @@
 # what the card played into a WAV file; the script checks that the tone is in it.
 # Verdict lines: "PCM: ALLES OK" (in the machine) and "PCM-E2E: ALLES OK" (tone in the recording).
 # IMG=<esp image> to use a built kernel image; PCM_BIN=<dir> with a static examples/pcmtest.
+# PCM_CARD=ac97: the same on QEMU's AC97 (gen-ac97, output only: the steps without recording).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"
@@ -21,18 +22,20 @@ cp "$PCM_BIN/examples/pcmtest" "$WORK/pcmtest"; strip "$WORK/pcmtest" 2>/dev/nul
 mcopy -o -i "$WORK/esp.img" "$WORK/pcmtest" ::/bin/
 LOG="${LOG:-$WORK/pcm-e2e.log}"
 run() { # $1 audiodev, $2 pcmtest arguments
-  QARGS="-audiodev $1 -device intel-hda -device hda-duplex,audiodev=snd" \
+  QARGS="-audiodev $1 $CARD" \
     SMP="${SMP:-2}" MEM="${MEM:-512}" WAIT="${WAIT:-120}" timeout 300 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
     "/bin/pcmtest $2" >> "$LOG" 2>&1 || true
   if [ "$(grep -c "PCM: ALLES OK" "$LOG")" -lt "$3" ] || grep -qiE "kernel panic|PANIK" "$LOG"; then
-    echo "FAIL  PCM ($1)"; grep -aE "PCM|hda|FEHLER" "$LOG" | tail -20; exit 1
+    echo "FAIL  PCM ($1)"; grep -aE "PCM|hda|ac97|FEHLER" "$LOG" | tail -20; exit 1
   fi
 }
 : > "$LOG"
+CARD="-device intel-hda -device hda-duplex,audiodev=snd"; base=1
+if [ "${PCM_CARD:-hda}" = ac97 ]; then CARD="-device AC97,audiodev=snd"; base=0; fi
 # 1. output and input run at the card's pace (QEMU's silent backend records silence)
-run "none,id=snd" "" 1
+if [ "$base" = 1 ]; then run "none,id=snd" "" 1; fi
 # 2. what the card plays reaches the speaker: QEMU writes it into a WAV file (no input there)
-run "wav,id=snd,path=$WORK/out.wav" "--output-only" 2
+run "wav,id=snd,path=$WORK/out.wav" "--output-only" $((base + 1))
 check_wav() { python3 - "$1" "$2" <<'PY'
 import math, struct, sys
 # QEMU finishes the WAV header only on a clean exit; read the fixed 44-byte header directly.
@@ -62,6 +65,6 @@ PY
 check_wav "$WORK/out.wav" 0
 # 3. mono (accessibility): the tone only on the left channel, the switch /dev/ultar/pcm-mono on –
 #    the card plays it on the right one too
-run "wav,id=snd,path=$WORK/mono.wav" "--output-only --mono" 3
+run "wav,id=snd,path=$WORK/mono.wav" "--output-only --mono" $((base + 2))
 check_wav "$WORK/mono.wav" 1
 echo "ok    PCM: ALLES OK"

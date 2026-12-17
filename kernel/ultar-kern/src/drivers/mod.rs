@@ -37,6 +37,10 @@ pub mod gen_intel_eth;
 pub mod gen_ixgbe;
 pub mod gen_smbus;
 pub mod gen_xhci;
+pub mod gen_rtl8139;
+pub mod gen_rtl8168;
+pub mod gen_ide;
+pub mod gen_ac97;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;
@@ -48,6 +52,30 @@ use crate::driver::Driver;
 /// kernel console without init), driven by `ultar-netztreiber --e610`, one process per port
 /// (measured on the Beelink G1, 13.12.2026: link, DHCP, 100 MB, restart after FLR).
 pub const USER_MODE: &[(u16, u16)] = &[(0x8086, 0x57ae), (0x8086, 0x57af), (0x8086, 0x57b0), (0x8086, 0x57b1), (0x8086, 0x57b2)];
+
+/// Intel Ethernet of the e1000e family (82571–82574, 82583, I217–I219; all with MSI) – driven by
+/// `ultar-netztreiber --e1000` **when the kernel can isolate the device** (its own VT-d domain and
+/// interrupt remapping, the condition of every bind). Where it cannot (no VT-d, VMware, VT-d off in
+/// the firmware) the kernel driver `gen-intel-eth` keeps the card: a machine never loses its LAN to
+/// this list. The word `kern` in the switch file keeps the kernel driver everywhere. Not here:
+/// 8254x (no MSI – the handle has no line interrupts) and I210/I211/I225/I226 (other interrupt
+/// scheme, not provable in QEMU).
+pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
+    (0x8086, 0x105e), (0x8086, 0x105f), (0x8086, 0x10a4), (0x8086, 0x10b9), (0x8086, 0x10d3), (0x8086, 0x10f6), (0x8086, 0x150c),
+    (0x8086, 0x153a), (0x8086, 0x153b), (0x8086, 0x155a), (0x8086, 0x1559), (0x8086, 0x15a0), (0x8086, 0x15a1), (0x8086, 0x15a2),
+    (0x8086, 0x15a3), (0x8086, 0x156f), (0x8086, 0x1570), (0x8086, 0x15b7), (0x8086, 0x15b8), (0x8086, 0x15b9), (0x8086, 0x15bb),
+    (0x8086, 0x15bc), (0x8086, 0x15bd), (0x8086, 0x15be), (0x8086, 0x15d6), (0x8086, 0x15d7), (0x8086, 0x15d8), (0x8086, 0x15e3),
+    (0x8086, 0x0d4e), (0x8086, 0x0d4f), (0x8086, 0x0d4c), (0x8086, 0x0d4d), (0x8086, 0x15fb), (0x8086, 0x15fc), (0x8086, 0x1a1e),
+    (0x8086, 0x1a1f),
+];
+/// The switch's word that keeps the kernel driver for every device of [`USER_MODE_ISOLATED`].
+pub const SWITCH_KEEP: &str = "kern";
+static KEEP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Whether the switch's text holds the word [`SWITCH_KEEP`].
+pub fn parse_keep(text: &[u8]) -> bool {
+    text.split(|b| b.is_ascii_whitespace() || *b == b',').any(|w| w == SWITCH_KEEP.as_bytes())
+}
 
 /// Path of the owner's switch on the boot partition: `vvvv:dddd` ids (hex, up to [`SWITCH_IDS`],
 /// separated by space, comma or line) whose kernel driver stays unused and whose device goes to its
@@ -88,9 +116,11 @@ pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::Sys
     let mut buf = [0u8; 128];
     // SAFETY: firmware phase (caller), buffer valid for the call.
     if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, SWITCH_PATH, &mut buf) } {
-        for (slot, id) in SWITCH.iter().zip(parse_switch(&buf[..n.min(buf.len())])) {
+        let text = &buf[..n.min(buf.len())];
+        for (slot, id) in SWITCH.iter().zip(parse_switch(text)) {
             slot.store(id, core::sync::atomic::Ordering::Relaxed);
         }
+        KEEP.store(parse_keep(text), core::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -100,7 +130,17 @@ pub const USER_MODE_NAME: &str = "benutzermodus";
 /// Whether the driver of `d` runs as a process.
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
-    USER_MODE.contains(&(d.vendor, d.device)) || SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id)
+    USER_MODE.contains(&(d.vendor, d.device)) || SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id) || when_isolated(d)
+}
+
+/// A device of [`USER_MODE_ISOLATED`] the kernel can hand to a process: isolated DMA and
+/// interrupts (both are settled before the drivers bind and do not change afterwards).
+fn when_isolated(d: &crate::pci::PciDev) -> bool {
+    d.class == 0x02
+        && USER_MODE_ISOLATED.contains(&(d.vendor, d.device))
+        && !KEEP.load(core::sync::atomic::Ordering::Relaxed)
+        && crate::iommu::isolates(crate::iommu::DmaDev::of(d))
+        && crate::iommu::ir::active()
 }
 
 pub static ALL: &[&dyn Driver] = &[
@@ -125,5 +165,9 @@ pub static ALL: &[&dyn Driver] = &[
     &gen_ixgbe::DRV,
     &gen_smbus::DRV,
     &gen_xhci::DRV,
+    &gen_rtl8139::DRV,
+    &gen_rtl8168::DRV,
+    &gen_ide::DRV,
+    &gen_ac97::DRV,
     // WERKSTATT-TREIBER-ENDE
 ];

@@ -1,6 +1,6 @@
 //! The bus side of the screenshot service.
 
-use crate::grab::{encode_png, grab, jpeg_within, GrabError};
+use crate::grab::{encode_png, grab, grab_masked, jpeg_within, GrabError};
 use crate::save::save;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,7 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::capture::{
-    Screenshot, ScreenshotReply, ShotOutcome, Text, TextOutcome, TextReply, SERVICE,
+    Look, LookOutcome, LookReply, Screenshot, ScreenshotReply, ShotOutcome, Text, TextOutcome,
+    TextReply, MAX_LOOK, SERVICE,
 };
 use ultar_bus::messages::ocr::{self, Coding, ReadOutcome};
 use ultar_bus::messages::session::SessionState;
@@ -112,7 +113,7 @@ impl CaptureService {
         let busy = self.busy.clone();
         let socket = self.compositor.clone();
         let started = bus.later(move |client| {
-            let outcome = match grab(&socket, call.output) {
+            let outcome = match grab_masked(&socket, call.output) {
                 Err(GrabError::NoDisplay) => TextOutcome::NoDisplay,
                 Err(GrabError::Failed) => TextOutcome::Failed,
                 Ok(frame) => match jpeg_within(&frame, ocr::MAX_PICTURE) {
@@ -141,6 +142,46 @@ impl CaptureService {
             let done: Done<Self> = Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
                 // only that it happened: never what was on the screen
                 bus.log(Record::new(Level::Info, "captured.text").flag("read", read));
+            });
+            done
+        });
+        if !started {
+            self.busy.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+impl CaptureService {
+    /// `capture.look`: a picture for the helper's model, with what is not the helper's to see
+    /// blacked out by the compositor. Nothing is saved.
+    fn look(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Ok(call) = request.decode::<Look>() else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        };
+        let answer = |request: IncomingRequest, outcome: LookOutcome| {
+            let _ = request.reply(&LookReply { outcome });
+        };
+        if self.busy.swap(true, Ordering::SeqCst) {
+            return answer(request, LookOutcome::Busy);
+        }
+        let busy = self.busy.clone();
+        let socket = self.compositor.clone();
+        let started = bus.later(move |_| {
+            let outcome = match grab_masked(&socket, call.output) {
+                Err(GrabError::NoDisplay) => LookOutcome::NoDisplay,
+                Err(GrabError::Failed) => LookOutcome::Failed,
+                Ok(frame) => match jpeg_within(&frame, MAX_LOOK) {
+                    Ok((jpeg, _)) => LookOutcome::Jpeg(jpeg),
+                    Err(_) => LookOutcome::Failed,
+                },
+            };
+            busy.store(false, Ordering::SeqCst);
+            let taken = matches!(outcome, LookOutcome::Jpeg(_));
+            answer(request, outcome);
+            let done: Done<Self> = Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
+                // only that it happened: never what was on the screen
+                bus.log(Record::new(Level::Info, "captured.look").flag("taken", taken));
             });
             done
         });
@@ -191,6 +232,8 @@ impl Service for CaptureService {
             self.shoot(request, bus);
         } else if request.method() == Text::METHOD {
             self.text(request, bus);
+        } else if request.method() == Look::METHOD {
+            self.look(request, bus);
         } else {
             let _ = request.fail(ErrorCode::UnknownMethod);
         }

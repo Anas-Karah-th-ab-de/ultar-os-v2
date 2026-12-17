@@ -22,7 +22,7 @@ agent.action.task_delete = Die Aufgabe {arg0} aus deiner Liste löschen (all = a
 agent.action.close_app = Die App {arg0} schließen; Ungespeichertes darin geht verloren
 agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
-agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)
+agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben schwarz; nichts wird gespeichert)
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.audit_down = Das Systemprotokoll ist gerade nicht erreichbar, deshalb ändere ich nichts. Nachsehen und Erklären gehen weiter; frage gleich noch einmal.
 agent.action.open_app = Die App {arg0} öffnen
@@ -62,3 +62,7 @@ agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
 agent.undo.button = Rückgängig
 agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.
+agent.screen.text = Auf dem Bildschirm steht:
+    {arg0}
+agent.screen.empty = Auf dem Bildschirm ist kein Text zu lesen.
+agent.screen.off = Den Bildschirm sehe ich jetzt nicht: im Inkognito-Modus, bei gesperrtem Gerät oder bei einer Anfrage von außen schaue ich nicht hin.

@@ -11,7 +11,7 @@
 //! an older version still reads it). From then on it is accepted only with that key.
 
 use crate::binding::{Binding, DeviceKey};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;

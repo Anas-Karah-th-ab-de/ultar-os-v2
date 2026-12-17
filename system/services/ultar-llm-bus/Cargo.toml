@@ -4,7 +4,7 @@ version = "0.9.8"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "The language model on the system bus: offers llm.state and llm.complete and passes them to the model service's own socket (system services, area 4)"
+description = "The language model on the system bus: offers llm.state, llm.complete and llm.see and passes them to the model service's own socket (system services, area 4)"
 
 [lib]
 name = "ultar_llm_bus"
@@ -19,6 +19,7 @@ ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 serde_json = "1"
+base64 = "0.22"
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
