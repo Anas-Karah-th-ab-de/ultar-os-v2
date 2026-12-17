@@ -199,6 +199,7 @@ impl<E: WebEngine> Browser<E> {
     /// Advances the window's clock and handles what it caused (toast timeouts).
     pub fn tick(&mut self, now_ms: u64) -> Result<(), AppError> {
         self.ui.advance_to(now_ms);
+        self.vault_tick(now_ms)?;
         let actions = self.ui.take_actions();
         self.handle_actions(&actions)
     }

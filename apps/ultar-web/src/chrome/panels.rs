@@ -27,6 +27,8 @@ pub const MENU_DOWNLOADS: u32 = 3;
 pub const MENU_SITE: u32 = 4;
 /// Menu item: settings.
 pub const MENU_SETTINGS: u32 = 5;
+/// Menu item: the password vault.
+pub const MENU_PASSWORDS: u32 = 6;
 
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
@@ -40,6 +42,7 @@ pub fn menu(on_page: bool) -> Menu {
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
         MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads")).icon(IconId::Download),
         site.separated(),
+        MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
         MenuItem::new(MENU_SETTINGS, Label::key("web.menu.settings")).icon(IconId::Gear),
     ])
 }
@@ -72,13 +75,13 @@ pub struct ShieldPanel {
     pub close: NodeId,
 }
 
-fn small(label: Label) -> Text {
+pub(super) fn small(label: Label) -> Text {
     Text::new(label)
         .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted)
 }
 
-fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
+pub(super) fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
     let root = ui.root();
     ui.add_sized(
         root,
@@ -166,7 +169,7 @@ fn status(d: &Download) -> Label {
     }
 }
 
-fn quiet(label: &str) -> Button {
+pub(super) fn quiet(label: &str) -> Button {
     let mut b = Button::new(Label::key(label));
     b.variant = ButtonVariant::Quiet;
     b
