@@ -169,11 +169,14 @@ The image's built-in catalogue lists no app (its former sample entries are only 
 `apps/ultar-store/tests/fixtures/sample-catalog.toml`):
    without a signed catalogue Discover says where apps come from. The runtime components
    („Linux programs“, „Windows programs“, „Android apps“) come only from a signed catalogue's
-   `[[component]]` tables. The installer's choice names the real release ids (Office → `doc`,
-   `sheet`, `pdf`, `editor`; Developer → `km-code-craft.appbuilder`, `terminal`; Media → `media`,
+   `[[component]]` tables. The installer's choice names the real release ids (Office → `office-suite`,
+   `pdf`, `editor`; Developer → `km-code-craft.appbuilder`, `terminal`; Media → `media`,
    `images`; Remote → `remote`); components without a package yet ask the Store for nothing.
 `tools/release/apps.list` names the system apps that are packaged (among them `ultar-web`, `ultar-phone`,
-`ultar-camera`, which have an `ultar-app.toml`) and `ultar-office-suite`.
+`ultar-camera`, which have an `ultar-app.toml`) and `ultar-office-suite`; since 2026-12-17 no longer `ultar-doc`
+and `ultar-sheet` (the phone's small office apps, built into its image). The desktop image carries Ultar Office
+(`office-suite`, `make-vmware.sh OFFICE_STAGING`); `build-release.sh` builds its package from the parts of
+`tools/release/office-teile.sh` and stops for the desktop without them (`ULTAR_OFFICE_BIN`).
 
 ### Pipeline by hand
 

@@ -2,17 +2,21 @@
 # The system apps of the image: one source for tools/vm/make-vmware.sh (installs each as a package signed with
 # the system key, through the launcher, at every start) and tools/kern-test/apps-e2e.sh (starts each through the
 # launcher on the Ultar kernel and judges its window). Sourced from the repository's root.
-#   system_apps <language>   sets SYSTEM_APPS: "launcher id:program:manifest arguments|…"
+#   system_apps <language> [<edition>]   sets SYSTEM_APPS: "launcher id:program:manifest arguments|…"
+#                            (edition phone: with the small office apps doc and sheet, see below; desktop is the default)
 #   system_app_manifest <id> <program> <manifest arguments> <version> [<program directory, /usr/bin>]
 #                            prints the app's manifest
 
 system_apps() {
-  local lang=$1 ui
+  local lang=$1 edition=${2:-desktop} ui
   # The launcher passes no environment of its own; the apps reach the compositor and the apps' bus socket,
   # app.shared, through these. The phone draws its own window header: its manifest asks for
   # ui.client-header (granted to system apps at installation).
   ui="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$lang\""
-  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
+  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
+  # The desktop's documents and workbooks are Ultar Office's (external/ibis-office, the package office-suite that
+  # make-vmware.sh adds with OFFICE_STAGING); the small apps doc and sheet are the phone's only.
+  if [ "$edition" = phone ]; then SYSTEM_APPS="$SYSTEM_APPS|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui"; fi
 }
 
 system_app_manifest() {

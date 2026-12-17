@@ -78,7 +78,8 @@ impl Component {
     /// the store offers no package for it yet: the selection then asks the Store for nothing.
     pub fn catalog_ids(self) -> &'static [&'static str] {
         match self {
-            Component::Office => &["doc", "sheet", "pdf", "editor"],
+            // Ultar Office (external/ibis-office); doc and sheet are the phone's small apps
+            Component::Office => &["office-suite", "pdf", "editor"],
             Component::Developer => &["km-code-craft.appbuilder", "terminal"],
             Component::Media => &["media", "images"],
             Component::Linux => &["foreign.linux-programs"],
