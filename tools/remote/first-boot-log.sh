@@ -8,7 +8,7 @@ pat=${1:-.}
 OUT=out/vmware
 mkdir -p "$OUT"
 PW=$OUT/test.password
-(umask 077; printf '24680135792\n' >"$PW")
+(umask 077; printf '739104826153\n' >"$PW")
 KEEP=1 CHECK=0 VM_PASSWORD_FILE="$PW" ACCEL=${ACCEL:-$([ -w /dev/kvm ] && echo kvm || echo tcg)} \
   bash tools/vm/make-vmware.sh >"$OUT/first-boot-build.log" 2>&1
 echo "MAKE-RC $?"; tail -3 "$OUT/first-boot-build.log" | cut -c1-400
