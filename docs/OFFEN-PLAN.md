@@ -30,6 +30,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | 2.5c | Browser am PC wie auf der TV-Box: Reader-Engine direkt (Tor als Schalter), volle Engine WPE WebKit für x86_64 im Abbild; Release 1 | Release-1-Sitzung 15.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/2.5c-browser-wpe` | 15.12.2026 |
 | 4.22 | Treiber für weitere Geräte außer den Testrechnern (Realtek RTL8111/8168/8101, RTL8139, IDE/PATA, AC97; Quelle: Redox-Treiber, MIT) | Treiber-Ergänzung 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/4.22-treiber-weitere-geraete` | 16.12.2026 |
 | GH-1 | Fremdbausteine von GitHub: Helfer rechnet exakt (fend-core, MIT), Kennwortstärke in der Einrichtung (zxcvbn, MIT) | GitHub-Bausteine 17.12. (claude.ai/code/session_01NBpLeDhv9hZfCPNLUCUyra) | `claude/project-thread-4a93zy` | 17.12.2026 |
+| HL-1 | Helfer überall: schwebende Figur über allen Fenstern, Super+Umschalt+H, „Was ist auf dem Bildschirm?“ mit Freigabe je Aufnahme und geschwärzten Systemflächen (5.2a, 5.4) | Helfer überall 17.12. (claude.ai/code/session_01NBpLeBjDV1xXovfr6rKyFQ) | `claude/project-thread-b6etzz` | 17.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
