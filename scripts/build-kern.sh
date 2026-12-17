@@ -27,7 +27,9 @@ case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR
 VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
-  rm -f "$OUT/ultar-kern-esp.img"; truncate -s 64M "$OUT/ultar-kern-esp.img"
+  # 128 MiB: the gates copy their own programs into a copy of this image (driver processes, pcmtest, devd);
+  # with the compositor and busybox of the CI the former 64 MiB ran full ("Disk full", 17.12.2026)
+  rm -f "$OUT/ultar-kern-esp.img"; truncate -s 128M "$OUT/ultar-kern-esp.img"
   # mtools: file times from SOURCE_DATE_EPOCH, stored as local time – in UTC
   export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)} TZ=UTC
   mkfs.vfat --invariant -F 32 -n ULTAR-KERN "$OUT/ultar-kern-esp.img" >/dev/null

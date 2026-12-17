@@ -30,7 +30,8 @@ RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p u
   --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  ton-treiber: pcmtest build"; exit 1; }
 BIN="$TARGET/x86_64-unknown-linux-gnu/release"
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-tontreiber" "$BIN/examples/pcmtest" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-tontreiber" "$BIN/examples/pcmtest" ::/bin/ \
+  || { echo "FAIL  ton-treiber: driver and pcmtest not copied into the image (full?)"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '8086:2668\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess

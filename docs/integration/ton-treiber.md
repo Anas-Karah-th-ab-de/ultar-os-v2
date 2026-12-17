@@ -74,12 +74,17 @@ Absturz, `pcmtest` (`ultar-call`) den Ton.
 | QEMU-Ausgabe als WAV | 440 Hz in dem, was die Karte gespielt hat (72 577 laute Rahmen) |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
 
+CI unter KVM (main-Läufe 17.12.2026 bis `55b7f091`): `TON-TREIBER: ALLES OK`. Mit TR-9 (#168, CI-Lauf von PR #170) rot, weil das
+64-MiB-Startabbild der CI (dort mit Compositor und busybox) voll war: `mcopy` brach mit „Disk full“ vor `pcmtest` ab,
+auch `devd-qemu.sh` traf es. Seit dem Nachzug baut `scripts/build-kern.sh` das Abbild mit 128 MiB, und das Tor meldet
+einen gescheiterten Kopiervorgang als eigenen Fehler (17.12.2026 lokal: Ton-Tor und `DEVD-QEMU: ALLES OK`).
+
 Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
 Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke).
 
 ## Offen
 
-* CI-Lauf unter KVM; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
+* CI-Lauf unter KVM mit dem 128-MiB-Abbild; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
   `tontreiber`, Lautsprecher und Mikrofon, Klinke ein/aus (Pin-Sense ist auch in `gen-hda` nicht gebaut).
 * Neustart des Treibers, während ein Programm spielt (Knoten bleibt offen), nicht automatisch geprüft.
 * Erst nach dem Gerät kann der Prozess Vorgabe werden (`USER_MODE_ISOLATED` für Ton); bis dahin Schalter des Inhabers.
