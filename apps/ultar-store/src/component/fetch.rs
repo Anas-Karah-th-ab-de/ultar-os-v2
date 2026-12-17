@@ -8,6 +8,7 @@
 //! the small file's own signed manifest – both must agree, and the small file's signature
 //! must be valid for this device ([`check_signed`]), before the archive is fetched at all.
 
+use super::segments::PARALLEL_MIN;
 use super::{ComponentError, ComponentFiles};
 use crate::error::{BackendError, SourceError, StoreError};
 use crate::online::FetchError;
@@ -15,7 +16,6 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
-use super::segments::PARALLEL_MIN;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The id of a runtime component in its signed manifest.
