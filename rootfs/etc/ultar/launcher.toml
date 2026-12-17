@@ -15,9 +15,12 @@ uid_last = 49999
 # checks the signature of the online catalogue in its cell – without them every catalogue of the
 # store server was "not signed with a key trusted on this device" (G1, 15.12.2026).
 system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts", "/etc/ultar/trusted-keys"]
-# Socket directories every cell sees read-only: the compositor. The apps' bus
-# socket is NOT here: see [paths] app_bus.
-shares = ["/run/ultar/ui"]
+# Socket directories every cell sees read-only: the compositor, and the sound server's stream
+# sockets (/run/ultar/audio): audiod lets in at each socket only the one user id it is for
+# (peer credentials, `app.browser:launcher` – the browser's own uid), so seeing the others opens
+# nothing. Without it the browser's engine wrote its pages' sound to a socket it could not see:
+# no sound in the browser (G1 17.12.2026). The apps' bus socket is NOT here: see [paths] app_bus.
+shares = ["/run/ultar/ui", "/run/ultar/audio"]
 
 # Isolation features the operator accepts as missing ("cell", "ids",
 # "groups", "net"). Empty: an app whose cell cannot be built does not start.
