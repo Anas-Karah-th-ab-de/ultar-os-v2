@@ -61,7 +61,7 @@ pub mod trb {
         )
     }
 
-    /// One buffer on an interrupt endpoint: interrupt on completion and on a short packet.
+    /// One buffer on an interrupt or bulk endpoint: interrupt on completion and on a short packet.
     pub fn normal(buf: u64, len: u32) -> (u64, u32, u32) {
         (buf, len, NORMAL << 10 | 1 << 5 | 1 << 2)
     }
@@ -258,6 +258,7 @@ pub fn boot_device(i: &Interface) -> Option<(Boot, u8, u16, u8)> {
     Some((kind, addr, packet.clamp(1, 64), interval))
 }
 
+pub mod ecm;
 pub mod hub;
 pub mod input;
 
