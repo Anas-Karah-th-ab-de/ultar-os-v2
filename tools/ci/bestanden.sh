@@ -46,9 +46,15 @@ tools=$( {
 } )
 key=$(printf '%s\n%s\n%s\n' "$job" "$tree" "$tools" | sha256sum | cut -c1-40)
 mark=$dir/$job-$key
+# the fast lane (<job>-schnell) is also satisfied by a full pass of the same tree
+voll=""
+case "$job" in *-schnell)
+  voll=$dir/${job%-schnell}-$(printf '%s\n%s\n%s\n' "${job%-schnell}" "$tree" "$tools" | sha256sum | cut -c1-40) ;;
+esac
 
 case "$cmd" in
   pruefen)
+    [ -f "$mark" ] || { [ -n "$voll" ] && [ -f "$voll" ] && mark=$voll; }
     if [ -f "$mark" ]; then
       echo "BESTANDEN: Treffer - $job hat mit Baum $tree und diesen Werkzeugen hier schon bestanden:"
       sed 's/^/  /' "$mark"

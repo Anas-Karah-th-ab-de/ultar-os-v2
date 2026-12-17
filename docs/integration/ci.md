@@ -76,6 +76,15 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   (`--basis HEAD^1`). Ein späterer reiner Doku-Push in einen Pull Request mit Code ändert daran nichts.
 - **Push auf `main`:** genau wie ein Pull Request, verglichen mit dem Stand des letzten `main`-Laufs, der bestanden hat
   (seit 17.12.2026; vorher bei jedem Push alle Jobs – 220 Läufe in einer Woche).
+- **Schnelle Spur (Pull Requests, seit 17.12.2026):** Ausgabe `tiefe` des Jobs `changes` – `schnell` für einen
+  Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
+  setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,
+  Versiegelung, Netz-Angriffe, fremde Programme, Wine, USB-Netz und VMware-ähnliche Hardware, Speichergrenzen nur mit
+  512 MiB; `vmware-input` nur der Durchgang `usb`; Fuzzing 15 s je Ziel; die Code-Werkstatt mit echter Toolchain nur
+  bei `voll`. Was die schnelle Spur auslässt, prüft der Lauf nach dem Merge. Der Ergebnis-Cache führt beide Tiefen
+  getrennt; ein voller Pass gilt auch für die schnelle.
+- **Tests auf den eigenen Runnern:** `test` (Clippy, Tests, i18n) läuft auf den Runnern aus `ULTAR_QEMU_RUNNER`;
+  `target/` bleibt zwischen den Läufen, kein GitHub-Cache dort. Ohne die Variable wie vorher gehostet.
 - **Höchstens ein CI-Lauf gleichzeitig:** ein neuer Lauf bricht den laufenden ab, egal auf welchem Zweig (eine
   Gruppe `ci-einer`; nachts eigene Gruppe). Auf `main` geht nichts verloren, der nächste Lauf vergleicht gegen den
   letzten grünen Stand; ein abgebrochener Pull Request läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
